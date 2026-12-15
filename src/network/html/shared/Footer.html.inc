@@ -4,7 +4,7 @@
       <div class="footer-brand"><a class="brand-link" href="/"><img class="brand-logo" src="/assets/crosspoint-icon.svg" alt="" width="28" height="28" />{{PRODUCT_WORDMARK}}</a><p>{{PRODUCT_NAME}} is a fork of CrossPoint Reader.</p></div>
       <nav class="footer-project"><span class="footer-label">Project</span><a href="{{REPOSITORY_URL}}" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://github.com/crosspoint-reader/crosspoint-reader" target="_blank" rel="noopener noreferrer">Upstream CrossPoint Reader</a></nav>
     </div>
-    <div class="footer-bottom"><span>The original CrossPoint Reader code is open-source under the MIT license.</span><span>Built by the community, for the community.</span></div>
+    <div class="footer-bottom"><span>{{PRODUCT_NAME}} and CrossPoint Reader are open-source under the MIT license.</span><span>Built by the community, for the community.</span></div>
   </div>
 </footer>
 <dialog id="webMessageDialog" class="web-dialog" aria-labelledby="webDialogTitle" aria-describedby="webDialogMessage">

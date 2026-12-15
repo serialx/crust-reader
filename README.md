@@ -44,6 +44,29 @@ Crust lacks the release key for LCP-protected books. If you need LCP, use an off
 
 See the [list of differences](docs/crust-differences.md) for details, measurements and known gaps.
 
+## Measurements so far
+
+Measured on one Xteink X3 against CrossPoint (medians of three rounds,
+times include the panel refresh). Details and the full tables are in the
+[list of differences](docs/crust-differences.md#measurements-during-development).
+
+Highlights:
+
+- **About 50% more free memory** from drawing without a framebuffer:
+  free heap at Home is 180,652 bytes against 117,392 (+63 KB).
+- **Page turns are about 10% faster** (antialiased text, 1,076 ms → 973 ms).
+- **Most reader screens are faster or the same**: the reader toolbar opens in
+  326 ms against 687 ms, a chapter change takes 1,184 ms against 1,283 ms.
+- **With a UI font from the SD card, most screens are faster**: 11 of 15
+  measured actions, for example Settings opens in 678 ms against 1,230 ms.
+
+Regressions:
+
+- **List screens such as Settings are slower**: moving down in a list picker
+  takes 631 ms against 530 ms (19% slower).
+- **The firmware image is 6.5% larger** (+354 KB against CrossPoint 2.1.0).
+  It uses 5.4 points more of the application slot (88.5% against 83.1%).
+
 ## Devices
 
 The Xteink X3 and X4 come first. They share one firmware image.

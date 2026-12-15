@@ -11,6 +11,12 @@ void safeCopy(char* dst, size_t dstSize, const char* src, size_t srcLen) {
   dst[n] = '\0';
 }
 
+// A truncated name could match another release or asset.
+template <size_t N>
+void copyName(char (&dst)[N], const char* src, size_t len) {
+  safeCopy(dst, N, src, len < N && !memchr(src, 0, len) ? len : 0);
+}
+
 }  // namespace
 
 ReleaseJsonParser::ReleaseJsonParser()
@@ -20,9 +26,7 @@ ReleaseJsonParser::ReleaseJsonParser()
   reset();
 }
 
-void ReleaseJsonParser::setFirmwareAssetName(const char* name) {
-  safeCopy(firmwareAssetName, sizeof(firmwareAssetName), name, strlen(name));
-}
+void ReleaseJsonParser::setFirmwareAssetName(const char* name) { copyName(firmwareAssetName, name, strlen(name)); }
 
 void ReleaseJsonParser::reset() {
   parser.reset();
@@ -49,7 +53,7 @@ const char* ReleaseJsonParser::getFirmwareUrl() const { return firmwareUrl; }
 size_t ReleaseJsonParser::getFirmwareSize() const { return firmwareSize; }
 
 void ReleaseJsonParser::commitAsset() {
-  if (strcmp(currentAssetName, firmwareAssetName) == 0) {
+  if (firmwareAssetName[0] && strcmp(currentAssetName, firmwareAssetName) == 0) {
     memcpy(firmwareUrl, currentAssetUrl, sizeof(firmwareUrl));
     firmwareSize = currentAssetSize;
     firmwareFound = true;
@@ -98,13 +102,13 @@ void ReleaseJsonParser::sOnString(void* ctx, const char* value, size_t len) {
   switch (self->lastKey) {
     case LastKey::TAG_NAME:
       if (self->position == Position::TOP_LEVEL && self->depth == 1) {
-        safeCopy(self->tagName, sizeof(self->tagName), value, len);
+        copyName(self->tagName, value, len);
         self->tagFound = true;
       }
       break;
     case LastKey::ASSET_NAME:
       if (self->position == Position::IN_ASSET_OBJECT && self->assetDepth == 1)
-        safeCopy(self->currentAssetName, sizeof(self->currentAssetName), value, len);
+        copyName(self->currentAssetName, value, len);
       break;
     case LastKey::ASSET_URL:
       if (self->position == Position::IN_ASSET_OBJECT && self->assetDepth == 1)

@@ -12,7 +12,7 @@
 #include <vector>
 namespace oracle {
 inline std::vector<std::string> trace;
-inline std::string fault, manifest, currentVersion = "1.2.3";
+inline std::string fault, manifest, currentVersion = "1.2.3-crust.1";
 inline std::vector<uint8_t> image, written;
 inline size_t chunk = 4096;
 inline int cut = -1, step = 0;

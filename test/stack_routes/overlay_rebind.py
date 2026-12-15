@@ -407,7 +407,7 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
                 steps[i:i] = [closure] if indirect_owner == toolbar else [indirect_owner, closure]
                 via = [c["name"] for c in by_name[closure]["calls"] if c["name"].startswith("OUTLINED_FUNCTION_")]
                 if f"<{scene}>" not in blocks[closure]:
-                    thunk, = re.findall(r"\bj\s+[0-9a-f]+ <(OUTLINED_FUNCTION_\d+)>", blocks[closure])
+                    thunk, = re.findall(r"\b(?:j\s+|jr\s+-?\d+\(t1\) # )[0-9a-f]+ <(OUTLINED_FUNCTION_\d+)>", blocks[closure])
                     via = [thunk]
                 proof.setdefault("toolbar scene callback", {})[name] = [
                     instruction_edge(a,b) for a,b in zip([closure,*via],[*via,scene])]

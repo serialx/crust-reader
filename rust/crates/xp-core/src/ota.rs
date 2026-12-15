@@ -1,56 +1,58 @@
 //! OTA policy without allocation or platform access.
 
-// Like sscanf("%d.%d.%d"): signed decimal, leading whitespace per component,
-// literal dots, suffix ignored. Missing components are never read.
+type Version = (i32, i32, i32, i32);
+
 fn component(input: &mut &[u8]) -> Option<i32> {
-    while input
-        .first()
-        .is_some_and(|b| b.is_ascii_whitespace() || *b == 0x0b)
-    {
-        *input = input.get(1..)?;
-    }
-    let negative = input.first() == Some(&b'-');
-    if negative || input.first() == Some(&b'+') {
-        *input = input.get(1..)?;
-    }
     let mut value = 0i32;
-    let mut digits = false;
+    let start = input.len();
     while let Some(&byte) = input.first().filter(|b| b.is_ascii_digit()) {
-        digits = true;
-        value = value.checked_mul(10)?.checked_sub(i32::from(byte - b'0'))?;
-        *input = input.get(1..)?;
+        value = value.checked_mul(10)?.checked_add(i32::from(byte - b'0'))?;
+        *input = &input[1..];
     }
-    if !digits {
+    (input.len() != start).then_some(value)
+}
+
+fn version(mut input: &[u8], require_crust: bool) -> Option<(Version, &[u8])> {
+    let major = component(&mut input)?;
+    input = input.strip_prefix(b".")?;
+    let minor = component(&mut input)?;
+    input = input.strip_prefix(b".")?;
+    let patch = component(&mut input)?;
+    let revision = if let Some(mut rest) = input.strip_prefix(b"-crust.") {
+        let n = component(&mut rest)?;
+        input = rest;
+        n
+    } else if require_crust || input.starts_with(b"-crust") {
+        return None;
+    } else {
+        0
+    };
+    Some(((major, minor, patch, revision), input))
+}
+
+pub fn release_version(tag: &[u8]) -> Option<Version> {
+    // Reserve the longest board name and the terminating NUL on every board.
+    if tag.len() > 48 - b"crust--metalio_eink4.bin".len() - 1 {
         return None;
     }
-    if negative {
-        Some(value)
-    } else {
-        value.checked_neg()
-    }
+    let (base, suffix) = version(tag, true)?;
+    suffix.is_empty().then_some(base)
 }
 
 pub fn newer(available: bool, current: &[u8], latest: &[u8]) -> bool {
-    if !available || latest.is_empty() || current == latest {
+    if !available || current == latest {
         return false;
     }
-    let (mut c, mut l) = (current, latest);
-    for part in 0..3 {
-        let (Some(cv), Some(lv)) = (component(&mut c), component(&mut l)) else {
-            return false;
-        };
-        if cv != lv {
-            return lv > cv;
-        }
-        if part < 2 {
-            if c.first() != Some(&b'.') || l.first() != Some(&b'.') {
-                return false;
-            }
-            c = &c[1..];
-            l = &l[1..];
-        }
+    let Some(latest) = release_version(latest) else {
+        return false;
+    };
+    let Some((base, suffix)) = version(current, false) else {
+        return false;
+    };
+    if !suffix.is_empty() && !suffix.starts_with(b"-") && !suffix.starts_with(b"+") {
+        return false;
     }
-    current.windows(3).any(|w| w == b"-rc")
+    latest > base || (latest == base && suffix.starts_with(b"-rc"))
 }
 
 /// ESP ROM crc32_le(UINT32_MAX, little_endian_seq, 4).
@@ -68,20 +70,64 @@ pub fn seq_crc(seq: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
-    fn defined_partial_and_malformed_versions() {
-        assert!(newer(true, b"1.2.3", b"2"));
-        assert!(newer(true, b"1.2.3", b"1.3"));
-        for bad in [
-            b"v2.4.1".as_slice(),
-            b"1.2",
-            b"1.x",
-            b"2147483648.0.0",
-            b"-2147483649.0.0",
+    fn crust_updates() {
+        for (current, latest, expected) in [
+            ("2.1.0-crust.1", "2.1.0-crust.1", false),
+            ("2.1.0-crust.1", "2.1.0-crust.2", true),
+            ("2.1.0-crust.2", "2.1.0-crust.1", false),
+            ("2.1.0-crust.9", "2.1.0-crust.10", true),
+            ("2.1.0-crust.99", "2.1.1-crust.1", true),
+            ("2.1.0-crust.2-rc+abc", "2.1.0-crust.2", true),
+            ("2.1.0-crust.2-rc+abc", "2.1.0-crust.1", false),
+            ("2.1.0-crust.1-dev-main-abc", "2.1.0-crust.1", false),
+            ("2.1.0-crust.1-dev-topic-rc-fix-abc", "2.1.0-crust.1", false),
+            ("2.1.0-crust.1-dev-main-abc", "2.1.0-crust.2", true),
+            ("2.1.0-crust.1-slim", "2.1.0-crust.1", false),
+            ("2.1.0-crust.1-slim", "2.1.0-crust.2", true),
+            ("2.1.0", "2.1.0-crust.1", true),
+            ("2.1.0", "12345.6789.1234-crust.1", true),
         ] {
-            assert!(!newer(true, b"1.2.3", bad));
+            assert_eq!(
+                newer(true, current.as_bytes(), latest.as_bytes()),
+                expected,
+                "{current} -> {latest}"
+            );
         }
-        assert!(newer(true, b"1.2.3-rc+hash", b"1.2.3"));
-        assert!(!newer(true, b"1.2.3-dev-branch-sha", b"1.2.3"));
+        assert!(!newer(false, b"2.1.0", b"2.1.0-crust.1"));
+    }
+
+    #[test]
+    fn invalid_versions() {
+        for bad in [
+            "2.1.1",
+            "v2.1.1-crust.1",
+            "2.1-crust.1",
+            "2.1.0-crust.",
+            "2.1.0-crust.1-rc.1",
+            "2.1.0-crust.1x",
+            "+2.1.0-crust.1",
+            "2.-1.0-crust.1",
+            "2.1.0-crust.+1",
+            "2.1.0-crust.-1",
+            " 2.1.0-crust.1",
+            "2. 1.0-crust.1",
+            "2.1.0-crust.1 ",
+            "2147483648.0.0-crust.1",
+            "2.1.0-crust.4294967296",
+            "12345.6789.12345-crust.1",
+        ] {
+            assert!(!newer(true, b"1.0.0", bad.as_bytes()), "{bad}");
+        }
+        for bad in [
+            "1",
+            "1.2",
+            "1.2.3-crust.",
+            "1.2.3-crust.1x",
+            "1.2.3-crust.4294967296",
+        ] {
+            assert!(!newer(true, bad.as_bytes(), b"2.1.0-crust.1"), "{bad}");
+        }
     }
 }

@@ -79,32 +79,29 @@ struct Release<'a> {
     named: bool,
 }
 impl Release<'_> {
-    fn append(&mut self, text: &[u8], pos: &mut usize) {
-        for &byte in text {
-            if *pos == 47 {
-                break;
-            }
-            self.asset[*pos] = byte;
-            *pos += 1;
-        }
-    }
     unsafe fn name(&mut self) {
-        let mut pos = 0;
-        self.append(b"crosspoint-", &mut pos);
-        self.append(bytes(self.s.call(Op::Tag) as *const u8), &mut pos);
+        self.named = true;
+        let version = bytes(self.s.call(Op::Tag) as *const u8);
+        if xp_core::ota::release_version(version).is_none() {
+            return;
+        }
         let tag = self.s.tag();
         let board = tag.get(20..tag.len().saturating_sub(1)).unwrap_or(&[]);
-        // Preserve the original 20-byte snprintf suffix buffer.
         let board = if board == b"x4" {
             b"x3-x4".as_slice()
         } else {
             board
         };
-        self.append(b"-", &mut pos);
-        self.append(&board[..board.len().min(18)], &mut pos);
-        self.append(b".bin", &mut pos);
+        let mut pos = 0;
+        for part in [b"crust-".as_slice(), version, b"-", board, b".bin"] {
+            let end = pos + part.len();
+            if end >= self.asset.len() {
+                return;
+            }
+            self.asset[pos..end].copy_from_slice(part);
+            pos = end;
+        }
         self.s.op(Op::Asset, self.asset.as_ptr(), 0);
-        self.named = true;
     }
 }
 unsafe extern "C" fn release_chunk(ctx: *mut c_void, data: *const u8, len: usize) -> bool {

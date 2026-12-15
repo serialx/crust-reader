@@ -650,3 +650,17 @@ TEST(ReleaseJsonParser, ChunkedRealisticEveryBoundary) {
     EXPECT_EQ(p.getFirmwareSize(), 9999u) << "split=" << split;
   }
 }
+
+TEST(ReleaseJsonParser, LongestCrustAssetRequiresExactName) {
+  const std::string name = "crust-12345.6789.1234-crust.1-metalio_eink4.bin";
+  ASSERT_EQ(name.size(), 47u);
+  for (const auto& suffix : {"", ".extra"}) {
+    const auto json = R"({"tag_name":"12345.6789.1234-crust.1","assets":[{"name":")" + name + suffix +
+                      R"(","browser_download_url":"https://fw","size":96}]})";
+    ReleaseJsonParser p;
+    p.setFirmwareAssetName(name.c_str());
+    p.feed(json.data(), json.size());
+    EXPECT_STREQ(p.getTagName(), "12345.6789.1234-crust.1");
+    EXPECT_EQ(p.foundFirmware(), !*suffix);
+  }
+}

@@ -15,11 +15,11 @@ static void dump(const std::string& name) {
   std::cout << "CASE " << name << '\n';
   for (const auto& line : oracle::trace) std::cout << line << '\n';
 }
-static void prepare(const std::string& version = "2.1.0", bool asset = true) {
+static void prepare(const std::string& version = "2.1.0-crust.1", bool asset = true) {
   oracle::image.assign(96, 0);
   oracle::image[0] = 0xe9;
   oracle::image[12] = 5;
-  oracle::manifest = "{\"tag_name\":\"" + version + "\",\"assets\":[{\"name\":\"crosspoint-" + version +
+  oracle::manifest = "{\"tag_name\":\"" + version + "\",\"assets\":[{\"name\":\"crust-" + version +
                      (asset ? "-x3-x4.bin" : "-x4pro.bin") +
                      "\",\"size\":96,\"browser_download_url\":\"https://fw\"}]}";
 }
@@ -78,8 +78,9 @@ int main(int argc, char** argv) {
     return 0;
   }
 
-  for (const char* v : {"2.1.0", "1.2.3", "1.2.4", "1.3.0", "1.1.9", "0.9.9", "1.2.3-rc1", "1.2.3+build", " 2.0.0",
-                        "+2.0.0", "-1.2.3", "2", "1.3", "2.0.0rc", "1.6.5rc", "1.5.0-rc-4", "1.2.3-dev-branch-sha"}) {
+  for (const char* v : {"2.1.0-crust.1", "1.2.3-crust.1", "1.2.4-crust.1", "1.2.3", "1.2.4", "1.3.0", "1.1.9", "0.9.9",
+                        "1.2.3-rc1", "1.2.3+build", " 2.0.0", "+2.0.0", "-1.2.3", "2", "1.3", "2.0.0rc", "1.6.5rc",
+                        "1.5.0-rc-4", "1.2.3-dev-branch-sha"}) {
     oracle::reset();
     prepare(v);
     OtaUpdater u;
@@ -90,7 +91,7 @@ int main(int argc, char** argv) {
   }
   for (const char* fault : {"oom", "manifest-fetch", "no-tag", "no-asset"}) {
     oracle::reset();
-    prepare("2.1.0", std::string(fault) != "no-asset");
+    prepare("2.1.0-crust.1", std::string(fault) != "no-asset");
     oracle::fault = fault;
     if (oracle::fault == "no-tag") oracle::manifest = "{}";
     OtaUpdater u;
@@ -102,7 +103,7 @@ int main(int argc, char** argv) {
        {"", "partition", "begin", "fetch", "write", "verify", "select", "abort", "wrong-chip", "wrong-board",
         "same-board", "unknown-chip", "truncated", "empty", "zero-size", "large-size", "write-after"})
     for (size_t chunk : {1, 7, 13, 14, 31, 96}) install(fault, chunk);
-  for (const char* version : {"1.2.3", "0.9.0"}) {
+  for (const char* version : {"1.2.3-crust.1", "0.9.0-crust.1"}) {
     oracle::reset();
     prepare(version);
     OtaUpdater updater;
@@ -156,12 +157,6 @@ int main(int argc, char** argv) {
   };
   for (const auto& current : versions)
     for (const auto& latest : versions) {
-      int cm = 0, cn = 0, cp = 0, lm = 0, ln = 0, lp = 0;
-      int c = sscanf(current.c_str(), "%d.%d.%d", &cm, &cn, &cp), l = sscanf(latest.c_str(), "%d.%d.%d", &lm, &ln, &lp);
-      // Exclude only cases where the original comparison reads an uninitialized component.
-      bool defined = current == latest || latest.empty() ||
-                     (c >= 1 && l >= 1 && (cm != lm || (c >= 2 && l >= 2 && (cn != ln || (c >= 3 && l >= 3)))));
-      if (!defined) continue;
       oracle::reset();
       oracle::currentVersion = current;
       prepare(latest);

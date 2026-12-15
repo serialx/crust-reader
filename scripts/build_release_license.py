@@ -97,6 +97,11 @@ def tree_notice(path: Path) -> str:
     return section(str(path), (PROJECT_DIR / path).read_text(encoding="utf-8-sig"))
 
 
+def sdk_source_reference(revision: str) -> str:
+    url = git("config", "--blob", "HEAD:.gitmodules", "--get", "submodule.freeink-sdk.url")
+    return f"{url.removesuffix('.git')}/tree/{revision}"
+
+
 def build_license(environment: str, repository: str, packages_dir: Path) -> str:
     revision = git("rev-parse", "HEAD")
     sdk_revision = git("rev-parse", "HEAD:freeink-sdk")
@@ -112,7 +117,7 @@ def build_license(environment: str, repository: str, packages_dir: Path) -> str:
         f"Notice collection environment: {environment}\n"
         f"Source archive: {source_url}/archive/{revision}.tar.gz\n"
         f"Source and patches: {source_url}/tree/{revision}\n"
-        f"SDK source: https://github.com/Free-Ink/freeink-sdk/tree/{sdk_revision}\n"
+        f"SDK source: {sdk_source_reference(sdk_revision)}\n"
         f"Build instructions: {source_url}/blob/{revision}/licenses/README.md\n\n"
         "GitHub's source archive omits SDK contents and downloaded libraries.\n"
         "Use the SDK revision and library source packages listed in this file.\n"
@@ -238,7 +243,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--repository",
-        default=os.environ.get("GITHUB_REPOSITORY", "crosspoint-reader/crosspoint-reader"),
+        default=os.environ.get("GITHUB_REPOSITORY", "serialx/crust-reader"),
     )
     args = parser.parse_args()
     text = build_license(args.env, args.repository, args.packages_dir)

@@ -1,4 +1,4 @@
 [submodule "freeink-sdk"]
 	path = freeink-sdk
 	url = https://github.com/serialx/freeink-sdk.git
-	branch = riir/fbfree
+	branch = riir/sync-head

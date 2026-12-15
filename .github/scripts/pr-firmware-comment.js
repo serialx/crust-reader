@@ -71,8 +71,8 @@ module.exports = async ({github, context, core}) => {
     return `- [${device} (\`${name}\`)](https://github.com/${owner}/${repo}/actions/runs/${run.id}/artifacts/${artifact.id})`;
   });
   if (links.length) {
-    body += links.join('\n') + '\n\nDownload and extract the `.bin` for your device, then flash it with ';
-    body += '[CrossPoint Reader Flash Tools](https://crosspointreader.com/#flash-tools). ';
+    body += links.join('\n') + '\n\nDownload and extract the `.bin` for your device, then follow ';
+    body += `[the README flashing instructions](https://github.com/${owner}/${repo}#flashing). `;
     body += '**Make sure you use the correct firmware file for your device.**';
   }
   if (missingBuilds.length) body += `\n\nFirmware unavailable: ${missingBuilds.map(b => b.device).join(', ')}.`;

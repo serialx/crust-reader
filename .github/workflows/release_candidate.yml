@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_name:
-        description: 'Release name for filenames, e.g. 2.1.0rc (1–200 letters, digits, dots, underscores, or hyphens)'
+        description: 'Base firmware version from platformio.ini, e.g. 2.1.0-crust.1'
         required: true
         type: string
 
@@ -46,20 +46,17 @@ jobs:
             device: ws397
             mcu: esp32s3
     steps:
-      - name: Set artifact name
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Validate version and set artifact name
         id: artifact
         env:
           RELEASE_NAME: ${{ inputs.release_name }}
         run: |
-          if [[ ! "$RELEASE_NAME" =~ ^[A-Za-z0-9._-]{1,200}$ ]]; then
-            echo "::error::Enter a release name of 1–200 characters using letters, digits, dots, underscores, or hyphens."
-            exit 1
-          fi
-          echo "name=crosspoint-${RELEASE_NAME}-${{ matrix.device }}" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@v6
-        with:
-          submodules: recursive
+          bash .github/scripts/validate-release-version.sh "$RELEASE_NAME"
+          echo "name=crust-${RELEASE_NAME}-${{ matrix.device }}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@v6
         with:
@@ -118,3 +115,9 @@ jobs:
           name: ${{ steps.artifact.outputs.name }}
           path: ${{ steps.artifact.outputs.name }}.bin
           if-no-files-found: error
+
+      - name: Summarize firmware artifact
+        env:
+          ARTIFACT_NAME: ${{ steps.artifact.outputs.name }}
+          KIND: ${{ matrix.device == 'x3-x4' && 'candidate' || 'preview' }}
+        run: printf '### %s\n\n`%s.bin`\n' "$KIND" "$ARTIFACT_NAME" >> "$GITHUB_STEP_SUMMARY"

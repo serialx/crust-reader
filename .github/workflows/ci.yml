@@ -2,7 +2,7 @@ name: CI (build)
 
 on:
   push:
-    branches: [develop, serialx/riir-1st]
+    branches: [develop]
   pull_request:
   workflow_dispatch:
 
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   clang-format:
-    runs-on: &ci-runner ${{ github.repository == 'serialx/crosspoint-reader' && github.ref == 'refs/heads/serialx/riir-1st' && 'boat' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
         with:
@@ -35,7 +35,7 @@ jobs:
           git diff --exit-code || (echo "Please run 'bin/clang-format-fix' to fix formatting issues" && exit 1)
 
   cppcheck:
-    runs-on: *ci-runner
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
         with:
@@ -92,13 +92,9 @@ jobs:
       - name: Run cppcheck
         run: pio check --fail-on-defect low --fail-on-defect medium --fail-on-defect high
 
-      - name: Report cppcheck version
-        if: always()
-        run: ~/.platformio/packages/tool-cppcheck/cppcheck --version
-
   build:
     name: Build ${{ matrix.env }}
-    runs-on: *ci-runner
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
@@ -228,7 +224,7 @@ jobs:
           if-no-files-found: error
 
   unit-tests:
-    runs-on: ${{ github.repository == 'serialx/crosspoint-reader' && github.ref == 'refs/heads/serialx/riir-1st' && 'boat-large' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     env:
       RUSTC_BOOTSTRAP: '1'
       RUSTUP_TOOLCHAIN: '1.99.0'
@@ -311,7 +307,7 @@ jobs:
       - cppcheck
       - unit-tests
     if: always()
-    runs-on: *ci-runner
+    runs-on: ubuntu-latest
     steps:
       - name: Fail because needed jobs failed
         # Fail if any job failed or was cancelled (skipped jobs are ok)

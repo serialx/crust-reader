@@ -33,7 +33,7 @@ function fixture() {
       throw new Error(method);
     },
   };
-  return {payloads, github, context: {repo: {owner: 'upstream', repo: 'reader'}, payload: {workflow_run: run}}, core: {notice() {}, warning() {}}, run, pullRequest, builds, records, posted,
+  return {payloads, github, context: {repo: {owner: 'serialx', repo: 'crust-reader'}, payload: {workflow_run: run}}, core: {notice() {}, warning() {}}, run, pullRequest, builds, records, posted,
     setRuns(value) {runs = value;}};
 }
 
@@ -82,6 +82,7 @@ test('publisher retains partial downloads and creates one comment', async () => 
   await publish(f);
   assert.equal(f.posted.length, 1);
   assert.match(f.posted[0].body, /artifacts\/30/);
+  assert.ok(f.posted[0].body.includes('[the README flashing instructions](https://github.com/serialx/crust-reader#flashing)'));
   assert.match(f.posted[0].body, /Flash and static RAM usage/);
 });
 test('closed PRs and superseded heads do not publish', async () => {

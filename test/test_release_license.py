@@ -64,7 +64,7 @@ class InventoryTest(unittest.TestCase):
             source = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
             sections = {
                 f"env:{name}" for name in re.findall(
-                    r"^\s*(?:- )?(?:release_env|rc_env|pio_env):\s+(\S+)", source, re.MULTILINE,
+                    r"^\s*(?:- )?(?:PIO_ENV|pio_env):\s+(\S+)", source, re.MULTILINE,
                 )
             }
             self.assertTrue(sections, workflow)
@@ -158,6 +158,14 @@ class SourceReferenceTest(unittest.TestCase):
         with patch.object(release_license, "git", side_effect=["reader-sha", "pinned-sdk", "other-sdk"]):
             with self.assertRaisesRegex(ValueError, "SDK checkout differs"):
                 release_license.build_license("default", "owner/reader", Path("packages"))
+
+    def test_sdk_source_uses_the_url_recorded_in_the_firmware_revision(self):
+        with patch.object(release_license, "git", return_value="https://github.com/example/sdk.git") as git:
+            self.assertEqual(
+                release_license.sdk_source_reference("pinned-sdk"),
+                "https://github.com/example/sdk/tree/pinned-sdk",
+            )
+            git.assert_called_once_with("config", "--blob", "HEAD:.gitmodules", "--get", "submodule.freeink-sdk.url")
 
 
 if __name__ == "__main__":

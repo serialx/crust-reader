@@ -1,5 +1,6 @@
 #include "BootSplashPresentation.h"
 
+#include "Branding.h"
 #include "fontIds.h"
 #include "images/Logo120.h"
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
@@ -51,7 +52,7 @@ XpUiPaint BootSplashPresentation::resources() {
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 bool BootSplashPresentation::prepareRows(GfxRenderer& renderer, DetachedRows& rows) {
-  BootSplashPresentation splash(renderer, CROSSPOINT_VERSION, tr(STR_CROSSPOINT), tr(STR_BOOTING));
+  BootSplashPresentation splash(renderer, CROSSPOINT_VERSION, CRUST_PRODUCT_NAME, tr(STR_BOOTING));
   XpUiScene scene{};
   if (!splash.prepare(scene)) return false;
   auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);

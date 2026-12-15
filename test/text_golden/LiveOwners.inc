@@ -1,5 +1,7 @@
 // Included inside presentation_fixture. The test supplies platform leaves and
 // prebuilt scenes to the production render, fallback, and comparison methods.
+#include "Branding.h"
+
 enum class Fault {
   None,
   Presentation,
@@ -24,8 +26,7 @@ static constexpr char fixtureVersion[] = "1.2.3";
 static MappedInputManager mappedInputManager;
 static const char *STR_SETTINGS_TITLE = "Settings", *STR_FILE_TRANSFER = "File Transfer", *STR_BACK = "« Back",
                   *STR_SELECT = "Select", *STR_DIR_UP = "Up", *STR_DIR_DOWN = "Down", *STR_DIR_LEFT = "Left",
-                  *STR_DIR_RIGHT = "Right", *STR_CRASH_TITLE = "Crash report", *STR_CRASH_REASON = "Reason",
-                  *STR_CROSSPOINT = "CrossPoint";
+                  *STR_DIR_RIGHT = "Right", *STR_CRASH_TITLE = "Crash report", *STR_CRASH_REASON = "Reason";
 static const char* tr(const char* value) { return value; }
 static bool inject(Fault site) {
   if (fault == Fault::FallbackRejected) {

@@ -50,7 +50,7 @@ int main() {
       const int width = renderer.getScreenWidth(), height = renderer.getScreenHeight();
       renderer.clearScreen();
       renderer.drawImage(Logo120, (width - 120) / 2, (height - 120) / 2, 120, 120);
-      renderer.drawCenteredText(UI_10_FONT_ID, height / 2 + 70, "CrossPoint", true, EpdFontFamily::BOLD);
+      renderer.drawCenteredText(UI_10_FONT_ID, height / 2 + 70, "Crust Reader", true, EpdFontFamily::BOLD);
       renderer.drawCenteredText(SMALL_FONT_ID, height / 2 + 95, "Booting…");
       renderer.drawCenteredText(SMALL_FONT_ID, height - 30, "1.2.3");
       const auto expected = display.pixels;
@@ -102,7 +102,7 @@ int main() {
         update(f);
         update(SplashFault::None);
       }
-      BootSplashPresentation splash(renderer, "1.2.3", "CrossPoint", "Booting…");
+      BootSplashPresentation splash(renderer, "1.2.3", "Crust Reader", "Booting…");
       XpUiScene scene{};
       assert(splash.prepare(scene));
       const auto resources = splash.resources();

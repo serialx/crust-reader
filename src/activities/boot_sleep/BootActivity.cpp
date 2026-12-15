@@ -2,6 +2,7 @@
 
 #include <I18n.h>
 
+#include "Branding.h"
 #include "components/BootSplashPresentation.h"
 #if FREEINK_DEVICE_X3 && defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
 #include <PreparedScreenText.h>
@@ -22,7 +23,7 @@ void BootActivity::onEnter() {
 
 #if FREEINK_DEVICE_X3 && defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
 void BootActivity::paintSplash() {
-  BootSplashPresentation splash(renderer, CROSSPOINT_VERSION, tr(STR_CROSSPOINT), tr(STR_BOOTING));
+  BootSplashPresentation splash(renderer, CROSSPOINT_VERSION, CRUST_PRODUCT_NAME, tr(STR_BOOTING));
   XpUiScene scene{};
   {
     PreparedScreenText text(renderer);

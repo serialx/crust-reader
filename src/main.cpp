@@ -46,6 +46,7 @@
 #include <iterator>
 #include <optional>
 
+#include "Branding.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "KOReaderCredentialStore.h"
@@ -1123,7 +1124,7 @@ void setup() {
     SETTINGS.doublePwrBtn = CrossPointSettings::IGNORE;
   }
 
-  LOG_DBG("MAIN", "Starting CrossPoint version %s", CROSSPOINT_VERSION);
+  LOG_DBG("MAIN", "Starting " CRUST_PRODUCT_NAME " version %s", CROSSPOINT_VERSION);
   applySlideSwitchAtWake();
 
   // Resolve the single boot-presentation decision. Skipping the splash also

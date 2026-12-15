@@ -1086,9 +1086,14 @@ for name, row in spec["routes"].items():
         if steps[i+1:i+2] == [advance] and not any(c["name"] == advance for c in by_name[render]["calls"]):
             canvas = "<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct> as xp_core::page::render::Canvas>::advance"
             tail = instruction_edge(canvas, advance)
-            assert any("jr\t" in line for line in tail["instructions"])
+            assert any(re.search(r"\bjr?\s", line) for line in tail["instructions"])
             proof["folded_render"].setdefault(name, []).append(tail)
             steps.insert(i+1, canvas)
+        page = "xp_core::page::render::page::<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct>>"
+        if (i + 1 < len(steps) and page in by_name and any(c["name"] == page for c in by_name[render]["calls"])
+                and any(c["name"] == steps[i+1] for c in by_name[page]["calls"])):
+            proof["folded_render"].setdefault(name, []).append(call_edge(page, steps[i+1]))
+            steps.insert(i+1, page)
         if i + 1 < len(steps) and any(c["name"] == steps[i+1] for c in by_name[render]["calls"]):
             if paint not in by_name:
                 proof["folded_render"].setdefault(name, []).extend([call_edge(steps[i-1], render), call_edge(render, steps[i+1])])

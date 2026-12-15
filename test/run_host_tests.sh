@@ -11,8 +11,8 @@ case "$lane" in
   *) echo "Unknown test lane: $lane" >&2; exit 2 ;;
 esac
 if [ "$lane" = default ]; then
-  cmake --build "$build" --parallel 4
+  cmake --build "$build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 else
-  cmake --build "$build" --target all xp_on_demand_binaries --parallel 4
+  cmake --build "$build" --target all xp_on_demand_binaries --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 fi
-exec ctest --test-dir "$build" --output-on-failure -j 4 "$@"
+exec ctest --test-dir "$build" --output-on-failure -j "${CTEST_PARALLEL_LEVEL:-4}" "$@"

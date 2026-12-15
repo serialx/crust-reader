@@ -9,9 +9,11 @@ on:
 permissions:
   contents: read
 
+# Pushes and manual runs use boat runners. Pull requests stay on GitHub's
+# runners, because boat runs public-repository jobs only for listed users.
 jobs:
   clang-format:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'boat' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -35,7 +37,7 @@ jobs:
           git diff --exit-code || (echo "Please run 'bin/clang-format-fix' to fix formatting issues" && exit 1)
 
   cppcheck:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'boat' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -94,7 +96,7 @@ jobs:
 
   build:
     name: Build ${{ matrix.env }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'boat' }}
     strategy:
       fail-fast: false
       matrix:
@@ -224,13 +226,14 @@ jobs:
           if-no-files-found: error
 
   unit-tests:
-    runs-on: ubuntu-latest
+    # The host tests are the longest job; eight cores halve it.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'boat-large' }}
     env:
       RUSTC_BOOTSTRAP: '1'
       RUSTUP_TOOLCHAIN: '1.99.0'
       CARGO_BUILD_JOBS: '1'
-      CMAKE_BUILD_PARALLEL_LEVEL: '4'
-      CTEST_PARALLEL_LEVEL: '4'
+      CMAKE_BUILD_PARALLEL_LEVEL: ${{ github.event_name == 'pull_request' && '4' || '8' }}
+      CTEST_PARALLEL_LEVEL: ${{ github.event_name == 'pull_request' && '4' || '8' }}
       CC: clang-22
       CXX: c++
     steps:
@@ -307,7 +310,7 @@ jobs:
       - cppcheck
       - unit-tests
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'boat' }}
     steps:
       - name: Fail because needed jobs failed
         # Fail if any job failed or was cancelled (skipped jobs are ok)

@@ -3,9 +3,11 @@
 Crust follows CrossPoint's scope below. For matching releases, the
 [documented LCP limitation](docs/crust-differences.md#lcp-protected-books) applies.
 
-- Both have the same features, settings, file formats and SD-card layout.
-- You can flash either over the other and keep your books, reading positions and settings.
-- Differences are in the implementation only. They are [listed publicly](docs/crust-differences.md).
+Crust is an experiment with this objective, not a guarantee:
+
+- Both should have the same features, settings, file formats and SD-card layout.
+- Flashing either over the other should keep your books, reading positions and settings.
+- Differences should be in the implementation only. They are [listed publicly](docs/crust-differences.md).
 - Crust adds no features or saved state of its own. Feature requests go to CrossPoint.
 
 Implementation work, fixes for Crust-only defects and updates from CrossPoint belong here.

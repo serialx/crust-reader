@@ -24,14 +24,16 @@ The hope is that Crust is useful to CrossPoint in two ways:
   code to Rust, the matching code here can serve as a starting point. That
   saves agent tokens and speeds up the work.
 
-## The compatibility promise
+## Compatibility goal
 
-This promise covers Crust and the CrossPoint release with the same version
-number, subject to the [LCP limitation](docs/crust-differences.md#lcp-protected-books).
+The experiment has one objective: to stay compatible with the CrossPoint
+release that has the same version number. This is a goal of the experiment,
+not a guarantee to users, and the
+[LCP limitation](docs/crust-differences.md#lcp-protected-books) is an exception.
 
-- Both have the same features, settings, file formats and SD-card layout.
-- You can flash either firmware over the other and keep your books, reading positions and settings.
-- Differences are in the implementation only. They are listed publicly.
+- Both should have the same features, settings, file formats and SD-card layout.
+- Flashing either firmware over the other should keep your books, reading positions and settings.
+- Differences should be in the implementation only. They are listed publicly.
 - Crust adds no features or saved state of its own. Feature requests go to CrossPoint.
 
 ## What is different

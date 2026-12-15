@@ -116,6 +116,18 @@ jobs:
           path: ${{ steps.artifact.outputs.name }}.bin
           if-no-files-found: error
 
+      - name: Prepare license asset
+        if: matrix.device == 'x3-x4'
+        run: python3 scripts/build_release_license.py --env gh_release_rc --output dist/LICENSE
+
+      - name: Upload license asset
+        if: matrix.device == 'x3-x4'
+        uses: actions/upload-artifact@v6
+        with:
+          name: release-license
+          path: dist/LICENSE
+          if-no-files-found: error
+
       - name: Summarize firmware artifact
         env:
           ARTIFACT_NAME: ${{ steps.artifact.outputs.name }}

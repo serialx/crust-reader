@@ -1,7 +1,8 @@
 # How Crust differs from CrossPoint
 
 Compare a Crust release with the CrossPoint version before `-crust` in its tag.
-There is no Crust release yet. This list describes the implementation so far.
+The Crust pre-release is for testing. There is no stable release yet.
+The updater does not offer pre-releases.
 The [compatibility goal](../README.md#compatibility-goal) covers
 books, reading positions, settings and the SD-card layout.
 

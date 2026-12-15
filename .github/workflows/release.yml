@@ -12,6 +12,8 @@ permissions:
 
 jobs:
   build-release:
+    # Pre-releases use the manually dispatched candidate artifacts.
+    if: github.event.release.prerelease == false
     runs-on: ubuntu-latest
     env:
       PIO_ENV: gh_release
@@ -26,13 +28,7 @@ jobs:
       - name: Validate release version
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
-        run: |
-          bash .github/scripts/validate-release-version.sh "$RELEASE_TAG"
-          if [[ "$PRERELEASE" == true ]]; then
-            echo "::error::Use the candidate workflow for preview and candidate builds."
-            exit 1
-          fi
+        run: bash .github/scripts/validate-release-version.sh "$RELEASE_TAG"
 
       - uses: actions/setup-python@v6
         with:

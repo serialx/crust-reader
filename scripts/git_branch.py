@@ -3,7 +3,7 @@ PlatformIO pre-build script: inject git branch and short SHA into
 CROSSPOINT_VERSION for development environments.
 
 Results in a version string like:  1.1.0-dev-feat-kosync-xpath-05c6cf8
-Release environments are unaffected; they set CROSSPOINT_VERSION in the ini.
+Use the same version in the ESP app descriptor, including for release builds.
 """
 
 import configparser
@@ -76,6 +76,27 @@ def get_base_version(project_dir):
     return config.get('crosspoint', 'version')
 
 
+def stamp_descriptor(env, version):
+    # The Arduino core caches esp_app_desc from the first SDK build. Update
+    # the linked ELF before elf2image computes the image checksum and hashes.
+    def stamp(source, target, env):
+        from elftools.elf.elffile import ELFFile
+
+        with open(target[0].get_abspath(), 'r+b') as stream:
+            elf = ELFFile(stream)
+            symbol, = elf.get_section_by_name('.symtab').get_symbol_by_name('esp_app_desc')
+            section = elf.get_section(symbol['st_shndx'])
+            offset = section['sh_offset'] + symbol['st_value'] - section['sh_addr']
+            stream.seek(offset)
+            if symbol['st_size'] != 256 or stream.read(4) != bytes.fromhex('3254cdab'):
+                raise RuntimeError('Unexpected ESP app descriptor')
+            # ESP-IDF esp_app_desc_t.version is char[32] at offset 16.
+            stream.seek(offset + 16)
+            stream.write(version.encode()[:31].ljust(32, b'\0'))
+
+    env.AddPostAction('$BUILD_DIR/${PROGNAME}.elf', stamp)
+
+
 def inject_version(env):
     # Only applies to development environments; release envs set the
     # version via build_flags in platformio.ini and are unaffected.
@@ -83,6 +104,10 @@ def inject_version(env):
         'default', 'sticky', 'ws397', 'x4pro', 'x4c', 'metalio_eink4', 'papermono', 'eego_a4',
         'picco', 'onepage'
     ):
+        for flag in env.GetProjectOption('build_flags', []):
+            if flag.startswith('-DCROSSPOINT_VERSION='):
+                stamp_descriptor(env, flag.split('=', 1)[1].strip('\\"'))
+                break
         return
 
     project_dir = env['PROJECT_DIR']
@@ -101,6 +126,7 @@ def inject_version(env):
         return version_env.Object(node)
 
     env.AddBuildMiddleware(add_version)
+    stamp_descriptor(env, version_string)
     print(f'CrossPoint build version: {version_string}')
 
 
@@ -112,6 +138,9 @@ try:
     inject_version(env)     # noqa: F821  # type: ignore[name-defined]
 except NameError:
     class _Env(dict):
+        def AddPostAction(self, *_):
+            pass
+
         def AddBuildMiddleware(self, _):
             # Validation mode only reports the computed version.
             return None

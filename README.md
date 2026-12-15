@@ -7,8 +7,9 @@ Today Crust uses both Rust and C++.
 Crust code does not go to CrossPoint as it is. Fixes and ideas from here may
 reach CrossPoint as separate contributions.
 
-**There is no Crust release yet.** There is no fixed schedule for following
-a new CrossPoint release.
+The [Crust pre-release](https://github.com/serialx/crust-reader/releases) is for testing.
+**There is no stable release yet.** The updater does not offer pre-releases.
+There is no fixed schedule for following a new CrossPoint release.
 
 ## What this project is for
 
@@ -75,12 +76,17 @@ These builds have not been checked on hardware.
 
 ## Installing
 
-There is no release to download yet. CrossPoint's web installer installs CrossPoint.
-To try Crust on an X3 or X4, [build it from source](#development-quick-start).
+For an X3 or X4, download the file ending in `-x3-x4.bin` from the
+[pre-release](https://github.com/serialx/crust-reader/releases) or
+[build it from source](#development-quick-start).
+CrossPoint's web installer installs CrossPoint.
 
 ### Flashing
 
-Use a device that allows USB flashing. Do not use the Xteink Unlocker to install Crust.
+If your reader already has **SD Card Firmware Update**, copy the downloaded
+file to the SD card, open that option in Settings and select the file.
+
+For a source build, use a device that allows USB flashing. Do not use the Xteink Unlocker to install Crust.
 Connect the device with a USB data cable. After the build, use the
 [PlatformIO upload instructions](docs/contributing/getting-started.md#flash)
 from the root of your Crust checkout.

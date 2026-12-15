@@ -1,0 +1,122 @@
+# How Crust differs from CrossPoint
+
+Compare a Crust release with the CrossPoint version before `-crust` in its tag.
+There is no Crust release yet. This list describes the implementation so far.
+The [compatibility promise](../README.md#the-compatibility-promise) covers
+books, reading positions, settings and the SD-card layout.
+
+## Updates
+
+Crust checks the latest stable release of `serialx/crust-reader` on GitHub.
+A tag such as `2.1.0-crust.1` gives the matching CrossPoint version followed by
+the Crust revision. The revision starts at 1 for each CrossPoint version.
+The reader compares the three CrossPoint numbers first, then the revision.
+A release candidate can update to the stable release with the same numbers.
+The reader ignores other tag formats. It looks for `crust-<tag>-<board>.bin`
+so that an update keeps you on Crust and matches your device.
+
+Sync, Plugin Hub and font downloads still use CrossPoint's services.
+
+## LCP-protected books
+
+Crust has no release key to enrol a device for LCP. On a fresh device you
+may be able to download a protected book, but Crust cannot unlock it.
+Use an official CrossPoint release if you rely on LCP.
+
+If you switch from CrossPoint, a book with a usable key already on the card
+can still open. Crust can also try an existing device identity. Whether the
+service will accept it has not been verified.
+
+## Rust and C++
+
+The rewrite is gradual. The [Rust crates](../rust/crates/) divide the work as follows.
+
+- `xp-core` parses EPUBs, stylesheets and fonts and handles image data.
+- `xp-layout` lays out paragraphs, chapters and pages.
+- `xp-ui` describes screens and draws their contents.
+- `xp-display` controls how e-ink panels update.
+- `xp-ffi` connects Rust to C++ and runs application logic, including the EPUB session.
+
+C++ still handles hardware access through the FreeInk SDK, physical file reads
+and writes, the render task and parts of image and font handling.
+The language split requires no book conversion or new settings.
+
+## Drawing without a framebuffer
+
+On the X3 and X4, Crust draws horizontal strips and sends them to the panel.
+It can draw the previous picture again when the panel needs it. This leaves
+more RAM for books, images and fonts. Drawing twice can slow down screen
+changes. The strips do not change the page layout. Boards such as the X4 Pro
+keep a full framebuffer in external RAM.
+
+- **Selection changes.** The X3 can send just the changed columns when you
+  move through a list or menu. The panel still refreshes the same area.
+  The X4 sends full pictures. On the X3 with a UC8253 panel, the toolbar
+  can respond sooner because the firmware starts a refresh without waiting for it to finish.
+- **Progress bars.** On the X4 with a UC8279 panel, Crust compares a checksum
+  of the surrounding picture before refreshing just the progress area.
+  A mismatch causes a full refresh. Different pictures could in theory have the same checksum.
+- **Home.** Crust keeps decoded covers in RAM while Home is open so that
+  moving the selection can reuse them without reading the card again.
+- **SD-card fonts.** Crust collects the characters it needs from the final
+  visible text. It leaves the raw SPIFFS font cache disabled. A missing glyph
+  can appear in the built-in font without changing your saved choice.
+
+## Pictures that differ on purpose
+
+- **Word selection.** In landscape, moving right twice and left once can
+  leave nearby letters partly erased in CrossPoint. Crust redraws the current
+  selection to restore the letters.
+- **Image hints and dictionary overlays.** An earlier font scan could miss
+  these labels. Crust includes them so they use the selected SD-card UI font
+  when it has the glyphs.
+- **Text Settings.** The X3 preview now prepares the sample in display order.
+  This restores missing preview text in Arabic, Persian, Hebrew and Kazakh.
+
+## Measurements during development
+
+These comparisons used different builds. They do not predict the speed
+or size of a future release.
+
+### X3 and X4 image size, 2026-12-15
+
+The shared Crust release build made locally at `8cdc1d72` was **5,800,512 bytes**.
+The CrossPoint 2.1.0 release image (`67cd59b8`) was **5,446,960 bytes**.
+Crust was **353,552 bytes larger**. Much of the extra code prepares and
+redraws screens in place of the framebuffer.
+
+### X3 memory and speed, 2026-12-14
+
+These are medians from three rounds on one X3 with a UC8253 panel.
+Both builds used the same serial instrumentation. The CrossPoint build
+predates 2.1.0. Times include the panel refresh. Menu actions varied
+by 60–120 ms between runs.
+
+| Measurement | CrossPoint `5937ec3a` | Crust `017876ca` |
+| --- | ---: | ---: |
+| Free heap at Home | 117,392 bytes | 180,652 bytes |
+| Free heap in the reader | 101,044 bytes | 154,372 bytes |
+| Largest free block in the reader | 86,004 bytes | 114,676 bytes |
+| Turn a page of antialiased text after reading has started | 1,076 ms | 973 ms |
+| Open the grayscale image viewer | 8,491 ms | 5,350 ms |
+| Boot to Home | 4,521 ms | 4,586 ms |
+| Open the keyboard | 634 ms | 740 ms |
+| Open the Settings picker | 612 ms | 692 ms |
+
+With an SD-card UI font and long Korean names, opening Files took
+1,228 ms on Crust and 1,054 ms on CrossPoint. Moving down a row took
+559 ms and 738 ms respectively. Opening Home was 69 ms slower on Crust.
+Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
+
+## Known gaps
+
+- On screens with more than 512 distinct visible glyphs, the built-in UI
+  font can supply the excess. A tall UI font can push the second image hint
+  off the screen, as in CrossPoint.
+- Timing and panel signals were checked for changed columns on the X3 UC8253.
+  The result still needs a visual check on that panel.
+- X4 UltraChip panels have only been checked in the emulator and host tests.
+  Timing, ghosting, shades of gray and progress bar edges need a hardware check,
+  including in inverted mode.
+- Sleep, wake, rotation and battery behaviour still need hardware checks
+  after the update to the CrossPoint 2.1.0 code. Other boards are previews.

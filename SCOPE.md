@@ -1,3 +1,18 @@
+# Crust Reader scope
+
+Crust follows CrossPoint's scope below. For matching releases, the
+[documented LCP limitation](docs/crust-differences.md#lcp-protected-books) applies.
+
+- Both have the same features, settings, file formats and SD-card layout.
+- You can flash either over the other and keep your books, reading positions and settings.
+- Differences are in the implementation only. They are [listed publicly](docs/crust-differences.md).
+- Crust adds no features or saved state of its own. Feature requests go to CrossPoint.
+
+Implementation work, fixes for Crust-only defects and updates from CrossPoint belong here.
+Propose features, behaviour changes and new settings to CrossPoint.
+
+---
+
 # Project Vision & Scope: CrossPoint Reader
 
 The goal of CrossPoint Reader is to create an efficient, open-source reading experience for ESP32-based e-reader devices. Xteink hardware (X3, X4) is where the project started and remains a primary target, but CrossPoint is explicitly broadening to support the wider ecosystem of small ESP32 e-ink readers. We believe a dedicated e-reader should do one thing exceptionally well: **facilitate focused reading.**

@@ -2,8 +2,10 @@
 
 Crust Reader is a fork of [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader),
 an open-source e-reader firmware. One of CrossPoint's maintainers is rewriting
-the firmware in Rust step by step and regularly sends patches back to CrossPoint.
-Today Crust uses both Rust and C++.
+the firmware in Rust step by step. Today Crust uses both Rust and C++.
+Crust code does not go to CrossPoint as it is: when a fix or an idea from here
+is useful upstream, the maintainer prepares it for CrossPoint by hand, as a
+normal reviewed contribution.
 
 **There is no Crust release yet.** There is no fixed schedule for following
 a new CrossPoint release.

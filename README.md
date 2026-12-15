@@ -8,6 +8,20 @@ Today Crust uses both Rust and C++.
 **There is no Crust release yet.** There is no fixed schedule for following
 a new CrossPoint release.
 
+## What this project is for
+
+Crust is an experiment: a Rust rewrite written entirely by AI coding agents.
+The code has had no human code review. It is **not** meant to be merged into
+CrossPoint as it is, and that is not the goal of this project.
+
+The hope is that Crust is useful to CrossPoint in two ways:
+
+- **As a data point.** It shows what a Rust version of this firmware costs and
+  gains, and some of its designs may be worth taking into CrossPoint.
+- **As a reference.** If CrossPoint's owners decide to move a part of the C++
+  code to Rust, the matching code here can serve as a starting point. That
+  saves agent tokens and speeds up the work.
+
 ## The compatibility promise
 
 This promise covers Crust and the CrossPoint release with the same version

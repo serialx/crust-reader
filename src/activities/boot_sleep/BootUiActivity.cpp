@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 
+#include "Branding.h"
 #include "SleepFrame.h"
 #include "components/BootSplashPresentation.h"
 #include "components/ResidentImageFrame.h"
@@ -37,7 +38,7 @@ const char* BootUiActivity::resourceText(const uint32_t handle) const {
     case XP_UI_BOOT_VERSION:
       return CROSSPOINT_VERSION;
     case XP_UI_BOOT_TITLE:
-      return tr(STR_CROSSPOINT);
+      return CRUST_PRODUCT_NAME;
     case XP_UI_BOOT_SUBTITLE:
       return activeView->subtitle;
     case XP_UI_BOOT_REASON:

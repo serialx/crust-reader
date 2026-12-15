@@ -9,9 +9,13 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_DIR / "scripts"))
+from branding import PRODUCT_NAME, REPOSITORY_URL  # noqa: E402
+
 LIBRARY_NOTICES = {
     "Arduino-wolfSSL": ("LICENSING", "COPYING"),
     "JPEGDEC": ("LICENSE",),
@@ -109,7 +113,7 @@ def build_license(environment: str, repository: str, packages_dir: Path) -> str:
         raise ValueError("The SDK checkout differs from the recorded source revision.")
     source_url = f"https://github.com/{repository}"
     text = (
-        "CrossPoint Reader firmware licenses\n\n"
+        f"{PRODUCT_NAME} firmware licenses\n\n"
         "Original CrossPoint code uses MIT, except where a file states other terms.\n"
         "Third-party code and assets keep their own licenses.\n"
         "The combined firmware executable uses GPLv3 because it includes wolfSSL.\n\n"
@@ -243,7 +247,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--repository",
-        default=os.environ.get("GITHUB_REPOSITORY", "serialx/crust-reader"),
+        default=os.environ.get("GITHUB_REPOSITORY", REPOSITORY_URL.removeprefix("https://github.com/")),
     )
     args = parser.parse_args()
     text = build_license(args.env, args.repository, args.packages_dir)

@@ -13,6 +13,7 @@
 
 #include <cstdio>
 
+#include "Branding.h"
 #include "MappedInputManager.h"
 #include "activities/RenderLock.h"
 #include "components/UITheme.h"
@@ -134,7 +135,7 @@ const char* touchControllerName(const BoardConfig::TouchController c) {
 AboutActivity::AboutActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
     : SettingsUiActivity("About", renderer, mappedInput, XP_UI_SETTINGS_ABOUT) {}
 
-const char* AboutActivity::headerTitle() const { return "About"; }
+const char* AboutActivity::headerTitle() const { return "About " CRUST_PRODUCT_NAME; }
 
 void AboutActivity::onEnter() {
   SettingsUiActivity::onEnter();

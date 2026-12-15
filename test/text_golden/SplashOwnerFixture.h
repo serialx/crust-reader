@@ -8,7 +8,7 @@
 #include "components/SimpleScreenFonts.h"
 
 namespace {
-const char* splashTitle = "CrossPoint";
+const char* splashTitle = "Crust Reader";
 unsigned splashFontRefusals;
 struct ObservedSplashFonts : SimpleScreenFonts {
   using SimpleScreenFonts::SimpleScreenFonts;
@@ -61,7 +61,7 @@ struct BootActivity : Activity {
 using RustActivityAdapter = BootActivity;
 #define FREEINK_DEVICE_X3 1
 #define CROSSPOINT_VERSION "1.2.3"
-#define STR_CROSSPOINT splashTitle
+#define CRUST_PRODUCT_NAME splashTitle
 #define STR_BOOTING "Booting…"
 #define tr(key) key
 #define SimpleScreenFonts ObservedSplashFonts
@@ -69,7 +69,7 @@ using RustActivityAdapter = BootActivity;
 #undef SimpleScreenFonts
 #undef tr
 #undef STR_BOOTING
-#undef STR_CROSSPOINT
+#undef CRUST_PRODUCT_NAME
 #undef CROSSPOINT_VERSION
 #undef FREEINK_DEVICE_X3
 }  // namespace

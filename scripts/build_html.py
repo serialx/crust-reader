@@ -7,6 +7,8 @@ import hashlib
 
 # PlatformIO runs this from the project root without __file__.
 sys.path.insert(0, os.path.abspath(os.path.join("scripts", "vendor")))
+sys.path.insert(0, os.path.abspath("scripts"))
+from branding import PRODUCT_NAME, REPOSITORY_URL  # noqa: E402
 from rcssmin import cssmin  # noqa: E402
 from rjsmin import jsmin  # noqa: E402
 
@@ -30,7 +32,12 @@ def resolve_includes(html: str, base_dir: str) -> str:
         with open(inc_path, "r", encoding="utf-8") as f:
             return f.read()
 
-    return pattern.sub(repl, html)
+    page = pattern.sub(repl, html)
+    brand, _, suffix = PRODUCT_NAME.rpartition(" ")
+    wordmark = f'{brand} <span class="brand-reader">{suffix}</span>'
+    return (page.replace("{{PRODUCT_NAME}}", PRODUCT_NAME)
+                .replace("{{PRODUCT_WORDMARK}}", wordmark)
+                .replace("{{REPOSITORY_URL}}", REPOSITORY_URL))
 
 # rjsmin only treats "/" as a regex literal after one of these or `return`.
 RJSMIN_REGEX_PREFIX = set("(,=:[!&|?{};\n+*-")

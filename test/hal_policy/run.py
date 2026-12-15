@@ -42,6 +42,11 @@ def behavioral_trace(value):
     return ''.join(lines[:-1])
 
 def expected_current_trace(key, original):
+    if key.startswith('system/'):
+        # The new crash heading also changes the write length and short-write diagnostic.
+        trace = original.replace('CrossPoint version: oracle', 'Crust Reader version: oracle', 1)
+        extra = len(trace) - len(original)
+        return re.sub(r'(file write |3 of )(\d+)', lambda m: m[1] + str(int(m[2]) + extra), trace)
     if key.startswith('clock/'):
         # The session clock records the tick of a successful RTC sample and of the NTP write.
         readable = key != 'clock/2'

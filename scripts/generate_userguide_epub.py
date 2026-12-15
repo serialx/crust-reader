@@ -10,6 +10,9 @@ import markdown
 from ebooklib import epub
 from PIL import Image, ImageDraw, ImageFont
 
+from branding import PRODUCT_NAME
+
+GUIDE_TITLE = f"{PRODUCT_NAME} User Guide"
 ROOT = Path(__file__).parent.parent
 SOURCE_MD = ROOT / "USER_GUIDE.md"
 OUTPUT_EPUB = ROOT / "CrossPoint_User_Guide.epub"
@@ -145,7 +148,7 @@ def make_cover_png() -> bytes:
         font_title = ImageFont.load_default()
         font_sub = font_title
 
-    title = 'CrossPoint'
+    title = PRODUCT_NAME
     subtitle = 'User Guide'
 
     # Draw title text
@@ -218,7 +221,7 @@ def split_chapters(html: str):
     positions = [(m.start(), m.group(0), m.group(2)) for m in pattern.finditer(html)]
 
     if not positions:
-        return [('intro', 'CrossPoint User Guide', html)]
+        return [('intro', GUIDE_TITLE, html)]
 
     intro_html = html[:positions[0][0]].strip()
     if intro_html:
@@ -255,7 +258,8 @@ def make_xhtml(title: str, body: str) -> bytes:
 
 def build_epub():
     source = SOURCE_MD.read_text(encoding='utf-8')
-    source = strip_toc(source)
+    source = strip_toc(source).replace("CrossPoint User Guide", GUIDE_TITLE)
+    source = source.replace("Welcome to the **CrossPoint**", f"Welcome to the **{PRODUCT_NAME}**", 1)
     source = preprocess_callouts(source)
 
     md = markdown.Markdown(extensions=['tables', 'fenced_code', 'attr_list'])
@@ -263,9 +267,9 @@ def build_epub():
 
     book = epub.EpubBook()
     book.set_identifier('crosspoint-user-guide-v1')
-    book.set_title('CrossPoint User Guide')
+    book.set_title(GUIDE_TITLE)
     book.set_language('en')
-    book.add_author('CrossPoint Reader Project')
+    book.add_author(f'{PRODUCT_NAME} Project')
 
     style = epub.EpubItem(
         uid='style',
@@ -290,11 +294,11 @@ def build_epub():
     book.add_metadata('OPF', 'meta', '', {'name': 'cover', 'content': 'cover-image'})
 
     # Cover page XHTML — first readable page in the spine
-    cover_page = epub.EpubHtml(title='CrossPoint User Guide', file_name='cover.xhtml', lang='en')
+    cover_page = epub.EpubHtml(title=GUIDE_TITLE, file_name='cover.xhtml', lang='en')
     cover_page.content = make_xhtml(
-        'CrossPoint User Guide',
+        GUIDE_TITLE,
         '<div class="cover-page">'
-        '<img src="images/cover.png" alt="CrossPoint User Guide cover"/>'
+        f'<img src="images/cover.png" alt="{GUIDE_TITLE} cover"/>'
         '</div>',
     )
     cover_page.add_item(style)

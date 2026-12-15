@@ -363,7 +363,7 @@ void committedHeader(Fixture& f) {
 
 void splash(Fixture& f, bool guard = false) {
   f.boot = true;
-  f.labels = {{XP_UI_BOOT_VERSION, "1.2.3"}, {XP_UI_BOOT_TITLE, "CrossPoint"}, {XP_UI_BOOT_SUBTITLE, "Booting…"}};
+  f.labels = {{XP_UI_BOOT_VERSION, "1.2.3"}, {XP_UI_BOOT_TITLE, "Crust Reader"}, {XP_UI_BOOT_SUBTITLE, "Booting…"}};
   XpUiCommand commands[5]{};
   XpUiBuffer buffer{commands, nullptr, 5, 0};
   XpUiBootLayout layout{};

@@ -1,6 +1,6 @@
 # Getting Started
 
-This guide helps you build and run CrossPoint locally.
+This guide helps you build and run Crust Reader locally.
 
 ## Prerequisites
 
@@ -36,7 +36,7 @@ brew install clang-format
 Then verify:
 
 ```sh
-clang-format-21 --version
+clang-format-21 --version || clang-format --version
 ```
 
 The reported major version must be 21 or newer.
@@ -44,8 +44,8 @@ The reported major version must be 21 or newer.
 ## Clone and initialize
 
 ```sh
-git clone --recursive https://github.com/crosspoint-reader/crosspoint-reader
-cd crosspoint-reader
+git clone --recursive https://github.com/serialx/crust-reader
+cd crust-reader
 ```
 
 If you already cloned without submodules:
@@ -54,7 +54,7 @@ If you already cloned without submodules:
 git submodule update --init --recursive
 ```
 
-Enable the repository-managed Git hooks (required once per clone):
+Enable the repository-managed Git hooks if desired:
 
 ```sh
 git config core.hooksPath .githooks
@@ -115,19 +115,4 @@ use the [normal build command](#build).
 pio run --target upload
 ```
 
-## First checks before opening a PR
-
-```sh
-./bin/clang-format-fix
-pio check --fail-on-defect low --fail-on-defect medium --fail-on-defect high
-pio run
-```
-
-Development builds apply the Git version only to sources that use
-`CROSSPOINT_VERSION`, so a branch/SHA change does not invalidate unrelated objects.
-
-## What to read next
-
-- [Architecture Overview](./architecture.md)
-- [Development Workflow](./development-workflow.md)
-- [Testing and Debugging](./testing-debugging.md)
+See [testing and debugging](testing-debugging.md) for checks.

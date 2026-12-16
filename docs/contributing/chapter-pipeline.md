@@ -94,8 +94,9 @@ storage inside the allocator; a larger page still needs a larger contiguous bloc
 lengths and existing page/line count limits, not by a new content-size limit.
 There is no unconditional allocation at a page boundary. Table line/offset scratch is
 local to the synchronous row operation and is freed on every exit. No second paragraph text copy or full-framebuffer allocation is added.
-The evidence report records C3 sizes, transient growth peaks and allocation
-counts; the mock tests alone do not establish those resource costs.
+Measure transient growth and allocation counts on C3 using the
+[resource checks](../../.agents/rules/hardware-resources.md). Mock tests
+alone cannot establish those costs.
 
 The existing 312 section streams and 5,529 layout calls remain the output
 oracles. `chapter-trace` emits the old operation names, replies, field order
@@ -129,7 +130,7 @@ stacks, word fragments, inline continuation, lists, ruby collection, link-label
 collection, and visible-text/XPath counters. Rust assembly owns paragraph storage,
 layout, page records, carry, box and table state. The reader's `BuildOwner` owns
 the Chapter and stable `BuildServices`: input/files, CSS, paths, image scratch,
-framebuffer loans, pending/TOC/completed anchors and Page/LUT records. It drops
+drawing surface loans, pending/TOC/completed anchors and Page/LUT records. It drops
 Chapter before services, and holds no mutable owner borrow across a physical
 callback. Native leaves retain hardware access, font preparation and image I/O.
 Section consumes encoded bytes directly. Styled dictionary definitions and
@@ -246,9 +247,9 @@ byte spans with u32 length; absence is separate from an empty string.
 Paragraph existence/size/style, indent suppression, links, size slots, ruby and
 word insertion are direct Rust operations. They do not cross a C++ paragraph
 wrapper. The captured `Paragraph.*` records and immediately following scalar
-replies are filtered on both sides by the M11 comparator; metric replies nested
-inside those calls remain observable. The explicit `RUST_PARAGRAPH_OPS` set in `test/section_golden/run.py` also lists
-the migrated M10 assembly/scalar operations, including `createParagraph`,
+replies are filtered on both sides by the trace comparator; metric replies nested
+inside those calls remain observable. The explicit `RUST_PARAGRAPH_OPS` set in `test/section_golden/run.py:140` also lists
+the migrated assembly/scalar operations, including `createParagraph`,
 `addPendingFootnote` and `setTableStacked`. Filtering is by those exact names;
 nested metrics and all operations outside the set remain observable.
 

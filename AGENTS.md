@@ -87,8 +87,9 @@ Pick the row that matches the files you changed. Commands are in
 | Host-only scripts, tests or diagnostics | The above, plus the affected host tests and the changed commands, including a failure case |
 | Anything that can change the firmware or its build (C, C++, Rust, build flags, partitions, generated inputs, translations, release scripts) | Formatting, static analysis, Rust tests, host tests, a `default` build, image size and static RAM against the parent, the stack audit, the emulator comparison against the parent on X3 and X4, and heap numbers on affected screens |
 
-Checks that do not use PlatformIO (Rust tests, host tests) may run while a
-build runs or waits. A check that cannot run on your machine (for example, no emulator) is
+Rust tests and host tests may run while a PlatformIO build runs or waits.
+Run the emulator comparison alone: its captures depend on timing, and a
+loaded machine produces false differences. A check that cannot run on your machine (for example, no emulator) is
 reported as not run. It is never reported as passed, and it is not replaced
 by reasoning. For firmware changes follow
 [hand back a change](.agents/skills/firmware-handoff/SKILL.md).

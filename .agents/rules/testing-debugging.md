@@ -46,12 +46,18 @@ cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release
 test/run_host_tests.sh default build/test
 ```
 
-Manual CI dispatch uses `test/run_host_tests.sh full build/test`.
+Manual CI dispatch uses `test/run_host_tests.sh full build/test`. On
+macOS add `-DXP_TEST_NM=` with the path of the Rust toolchain's `llvm-nm`
+to the `cmake` command: the system `nm` cannot read the Rust objects, and
+`reader_lifecycle_abi` then fails on any revision.
 
 Run `pio check` directly after a `default` build of the same revision.
 Its result depends on the state of the shared framework packages. If it
 reports findings in files you did not change, repeat it on the parent in
-the same state before you call them inherited or new.
+the same state before you call them inherited or new. Outside CI's Linux
+image the command can fail on the unchanged code as well. The gate is then
+that the sorted findings of parent and candidate are identical and none is
+in a changed file; report the counts.
 
 ### Build, size and stack
 
@@ -71,8 +77,15 @@ Build the parent the same way and compare the two results. Build the two
 `default` images one after the other. Profiles with `custom_sdkconfig`
 rebuild framework packages that all checkouts on a machine share, and such
 a rebuild can change the image by several kilobytes. If any other profile
-was built between the two, build both again before comparing sizes. An
-unchanged image must be byte-identical to the parent's
+was built between the two, build both again before comparing sizes. The
+development version text contains the branch and the commit
+(`scripts/git_branch.py:101`), so two revisions never give the same bytes
+by default. For the comparison give both builds the same text: put the
+same `-DCROSSPOINT_VERSION=` value in the build flags of both sides
+through `platformio.local.ini`, or build the candidate from the uncommitted
+tree on top of the parent commit. With equal text, a change that should
+not alter the code gives an image that differs from the parent's only in
+the ELF hash, the build time and the checksums
 (`.github/workflows/ci.yml:190`, `.github/workflows/ci.yml:211`). Keep
 generated reports out of commits. Read both stack reports, including the
 inherited excesses, and never raise a ceiling. Report
@@ -101,6 +114,9 @@ have them, ask the coordinator or the person who gave you the task for the
 path of the identity file. If there is none, report the comparison as not
 run.
 
+Run the matrix while no other heavy job runs on the machine. A full run
+takes about half an hour with four sessions.
+
 Compare parent and candidate on X3 and X4, both polarities. Clock is X3-only.
 Use identical version text and the complete [local activity fixtures](../../test/ui_screens/README.md#local-activity-entry-fixtures)
 including the update source and flags. In each worktree build `default` first,
@@ -122,7 +138,11 @@ capture pass; a local patch applied to both sides is allowed and must be
 named in the hand-back.
 
 A change that should not alter any screen must give identical pictures and
-identical refresh sequences. For a change that alters a screen on purpose,
+identical refresh sequences. When a case differs, do not replace the first
+result. Repeat that case on a quiet machine with three parent captures and
+one candidate capture, as described under
+[comparisons and checks](#comparisons-and-checks). Report the first result,
+the repeats, and whether the parent varies against itself. For a change that alters a screen on purpose,
 list each differing state and show that nothing else differs.
 
 ### Panel uploads

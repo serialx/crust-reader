@@ -1811,10 +1811,16 @@
         {
           "id": "crash",
           "activity": "Crash",
-          "steps": [
-            "wait-log:Entering activity: Crash",
-            "wait:2"
-          ]
+          "steps": {
+            "x3": [
+              "wait-log:Entering activity: Crash",
+              "wait-log:Crash bands="
+            ],
+            "x4": [
+              "wait-log:Entering activity: Crash",
+              "wait:2"
+            ]
+          }
         }
       ]
     },

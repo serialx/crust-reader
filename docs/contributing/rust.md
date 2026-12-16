@@ -977,7 +977,7 @@ On catalog firmware, builtin variant selection and readiness checks use the Rust
 loaded-font registry; SD fonts use the Rust SD catalog. Non-catalog builds retain
 the native variant/readiness callbacks. Clipping advance and selection ascent
 use the Rust font owner. The build script derives builtin IDs from
-`src/fontIds.h`. Host oracle tables keep their scalar metric callbacks behind
+`lib/EpdFont/BuiltinFontIds.h`. Host oracle tables keep their scalar metric callbacks behind
 test guards. Rust selects the publication hyphenation language and mirrors only
 the resulting ID into the existing native cache for chapter/Definition clients.
 This one-way write neither allocates nor calls back into Rust.

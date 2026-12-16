@@ -1,5 +1,6 @@
 #include "ReaderFontSizes.h"
 
+#include <algorithm>
 #include <cstring>
 #include <iterator>
 

@@ -11,6 +11,7 @@
 #include <BidiUtils.h>
 #include <BoardConfig.h>
 #include <BuildScratch.h>
+#include <BuiltinReaderFonts.h>
 #include <HalGPIO.h>
 #include <Logging.h>
 #include <MemoryManager.h>
@@ -27,7 +28,6 @@
 #endif
 #include <algorithm>
 
-#include "../../src/ReaderFontSizes.h"
 #include "../Memory/Memory.h"
 #include "FontCacheManager.h"
 

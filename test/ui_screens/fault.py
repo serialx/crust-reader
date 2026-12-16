@@ -1,21 +1,28 @@
-"""One explicit emulator-only reset-cause injection; never connects to hardware."""
+"""Emulator-only boot breakpoints; never connects to hardware."""
 import subprocess
 import tempfile
 import time
 from pathlib import Path
 
 
-def run_crash(cmd, build, case, stdout, stderr, gdb):
+def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault):
     with tempfile.TemporaryDirectory(prefix='ui-oracle-gdb-') as temporary:
         socket = Path(temporary) / 'qemu.sock'
         cmd += ['--qemu-arg=-gdb', '--qemu-arg=unix:' + str(socket) + ',server=on,wait=off', '--qemu-arg=-S']
-        script = case / 'reset-cause.gdb'
-        script.write_text(f'''set pagination off
-set confirm off
-set remotetimeout 30
-file {build / 'firmware.elf'}
-target remote {socket}
-hbreak HalSystem::isRebootFromPanic()
+        if fault in ('boot-exit', 'sd-error'):
+            # Stop before Home replaces Boot or the first loop handles held Power.
+            target = 'Activity::onExit()' if fault == 'boot-exit' else 'src/main.cpp:loop()'
+            script = case / (fault + '.gdb')
+            commands = f'''hbreak {target}
+commands
+silent
+disconnect
+quit
+end
+continue'''
+        elif fault == 'panic-reset':
+            script = case / 'reset-cause.gdb'
+            commands = '''hbreak HalSystem::isRebootFromPanic()
 ignore 1 1
 commands
 silent
@@ -25,7 +32,15 @@ disable 1
 detach
 quit
 end
-continue
+continue'''
+        else:
+            raise ValueError(f'Unknown emulator breakpoint: {fault}')
+        script.write_text(f'''set pagination off
+set confirm off
+set remotetimeout 30
+file {build / 'firmware.elf'}
+target remote {socket}
+{commands}
 ''')
         with subprocess.Popen(cmd, stdout=stdout, stderr=stderr) as process:
             try:

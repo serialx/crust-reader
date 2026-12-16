@@ -101,9 +101,11 @@ have them, ask the coordinator or the person who gave you the task for the
 path of the identity file. If there is none, report the comparison as not
 run.
 
-Compare parent and candidate on X3 and X4, both polarities. Build
-`pio run -e ui_oracle` in each worktree with identical version text and
-the [local activity fixtures](../../test/ui_screens/README.md#local-activity-entry-fixtures).
+Compare parent and candidate on X3 and X4, both polarities. Clock is X3-only.
+Use identical version text and the complete [local activity fixtures](../../test/ui_screens/README.md#local-activity-entry-fixtures)
+including the update source and flags. In each worktree build `default` first,
+then `ui_oracle` as shown in the guide. Both build paths below point to the
+corresponding `.pio/build/ui_oracle` directory.
 Use the same emulator identity and fresh output directories outside the
 repository. Replace the uppercase arguments with paths.
 

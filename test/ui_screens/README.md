@@ -54,6 +54,12 @@ boards and polarities. These are a separate generation from the original
 
 ## Coverage
 
+The current suite has 189 groups and 347 named states. All four orientations
+run for 28 groups. Clock runs only on X3 because the X4 profile lacks the RTC
+settings entry. The 754 board and polarity cases expand to 1,090 runs and
+1,988 screenshots when counted by orientation.
+Historical counts below describe archived generations.
+
 `screens.json` declares each group, settings, fixture, ordered button sequence,
 expected activity, and screenshot name. Groups start on independent fresh cards;
 screens within a group share navigation state. The original 66 groups and 168
@@ -120,7 +126,9 @@ running. The identity JSON must contain `cli`, `cli_sha256`, `qemu`, and
 for capture. Digests and versions define executable identity; locations are
 provenance only and may differ between captures. A relocated QEMU installation
 also needs its unchanged ROM data: for this C3 build, copy `esp32c3-rom.bin`
-into `../share/qemu/` relative to the QEMU executable directory. The recorded executables are:
+into `../share/qemu/` relative to the QEMU executable directory. The historical
+recordings used these executables. Native builds may have different hashes.
+Use one verified identity for both sides.
 
 | Executable | SHA-256 |
 | --- | --- |
@@ -148,27 +156,42 @@ through the shared lock when working in the Phase 9 environment:
 
 ```sh
 EVIDENCE=/path/to/crosspoint-evidence/riir-round-2026-10
-PATH="$HOME/.platformio/penv/bin:$PATH" "$EVIDENCE/harness/tools/pio-lock.sh" pio run -e ui_oracle
+export PATH="$HOME/.platformio/penv/bin:$PATH"
+/usr/bin/lockf -k "$EVIDENCE/harness/pio-global.lock" pio run -e default -j 6
+/usr/bin/lockf -k "$EVIDENCE/harness/pio-global.lock" pio run -e ui_oracle -j 6
 ```
 
+On macOS, build `default` first to populate the Arduino framework cache.
+The framework rebuild compiles a temporary sketch without the firmware HAL
+dependencies and cannot use the forced include below. For the full matrix,
+use the complete environment below before running these commands.
+
 The build directory must contain `firmware.bin`, `firmware.elf`, `bootloader.bin`,
-and `partitions.bin`. The crash fixture also needs the PlatformIO RISC-V GDB at
+and `partitions.bin`. Boot, SD error and Crash also need the PlatformIO RISC-V GDB at
 its standard package path; `capture.py --gdb` can select another installed GDB.
 This logging build is for pixels and refresh policy, not performance equivalence
 with a release build.
 
 ### Local activity-entry fixtures
 
-To record the activity-entry `fixture-*` groups, extend the ignored environment above:
+For the full matrix replace the entire `[env:ui_oracle]` section above with
+this one. The update fixture needs access to private activity fields to stage
+canned states without running real downloads, writes or cache deletion.
 
 ```ini
-build_src_filter = +<*> +<../test/ui_screens/firmware/UiOracleEntry.cpp>
+[env:ui_oracle]
+extends = env:default
+build_src_filter = ${base.build_src_filter} +<../test/ui_screens/firmware/UiOracleEntry.cpp> +<../test/ui_updates/UiUpdateOracle.cpp>
 build_flags =
   ${env:default.build_flags}
   -DSSD1677_PROBE_DEBUG=1
   -DCROSSPOINT_VERSION=\"2.0.0-dev-serialx/riir-p9-o2-ui-539ebafc\"
   -DCROSSPOINT_UI_ORACLE=1
+  -DCROSSPOINT_UPDATE_UI_ORACLE=1
   -include $PROJECT_DIR/test/ui_screens/firmware/UiOracleOverride.h
+extra_scripts =
+  ${base.extra_scripts}
+  pre:test/ui_updates/oracle_flags.py
 ```
 
 Keep this in `platformio.local.ini`; do not add it to shipped environments.
@@ -223,26 +246,29 @@ build and require the corresponding fixture comparison to fail.
 
 ## Capture and compare
 
+The `reader-sync` group uses the same synthetic KOReader account as
+`koreader-auth` to expose the Sync menu entry and reach the offline Wi-Fi gate.
 The full current matrix requires the activity-entry environment above; the
-refresh-only build cannot reach the seven `fixture-*` groups.
+refresh-only build lacks the entry hooks for the 116 `fixture-*` groups.
 Output directories must not already exist. Keep them outside the repository:
 
 ```sh
 python3 test/ui_screens/matrix.py --build .pio/build/ui_oracle \
-  --emulator-identity "$EVIDENCE/harness/tools/emulator.json" \
-  --out "$EVIDENCE/p9-o2/full-a" --jobs 4
+  --emulator-identity "$EVIDENCE/harness/tools/emulator-identity.json" \
+  --out "$EVIDENCE/full-a" --jobs 4
 python3 test/ui_screens/matrix.py --build .pio/build/ui_oracle \
-  --emulator-identity "$EVIDENCE/harness/tools/emulator.json" \
-  --out "$EVIDENCE/p9-o2/full-b" --jobs 4
-python3 test/ui_screens/compare.py "$EVIDENCE/p9-o2/full-a" \
-  "$EVIDENCE/p9-o2/full-b" --json "$EVIDENCE/p9-o2/comparison.json"
+  --emulator-identity "$EVIDENCE/harness/tools/emulator-identity.json" \
+  --out "$EVIDENCE/full-b" --jobs 4
+python3 test/ui_screens/compare.py "$EVIDENCE/full-a" \
+  "$EVIDENCE/full-b" --json "$EVIDENCE/comparison.json"
 python3 -m unittest discover -s test/ui_screens -v
 ```
 
 `matrix.py` runs four independent board/polarity shards with one to four concurrent
 emulators. Use `capture.py` directly for a focused run, for example
 `--machines x3 --orientations 0 --dark 0 --groups reader toolbar`. It accepts the
-same required build, identity, and output arguments. A focused run is not the
+same required build, identity, and output arguments. A selection without any
+declared cases, such as `--machines x4 --groups clock`, fails. A focused run is not the
 complete matrix. Compare it against the full baseline with the same explicit
 selection applied to both manifests:
 
@@ -384,15 +410,22 @@ search after adding an explicit Library initialization wait. Assembly also
 associates the late X4 boot completion log with its measured single paint. The
 exact original recording source is archived as `p9-o2/capture-v5-recording.py`.
 
-Boot uses two display events with zero settle/panel-idle delay, because normal
-readiness has already replaced the splash with Home. SD error ejects only that
-case's emulated `sd-card` before mount. Crash uses a per-process Unix GDB socket
-and forces the **second** `HalSystem::isRebootFromPanic()` result to true, then
-detaches. The second call is the boot routing decision in `src/main.cpp:588`;
+Boot, SD error and Crash use per-process Unix GDB sockets. Boot stops the emulator at
+the first `Activity::onExit()` (`src/activities/Activity.cpp:12`), after the
+synchronous splash paint and before Home. It waits for the X3 Boot band log
+or the X4 SSD1677 refresh log before taking the shot with zero settle and
+panel-idle delays. The initial blank display event cannot establish readiness.
+SD error ejects only that case's emulated `sd-card` before mount. It waits for
+the FullScreenMessage band log and holds the guest at the start of `loop()`
+(`src/main.cpp:1250`). The SD failure return at `src/main.cpp:1021` skips
+normal power input suppression. The emulated held power key can then send
+the device to Sleep. This fixture checks the error paint only.
+Crash forces the **second** `HalSystem::isRebootFromPanic()` result to true, then
+detaches. The second call is the boot routing decision in `src/main.cpp:962`;
 the first is HAL initialization. This renders Crash without causing a real
 panic, writing a panic record, opening a TCP port, or touching hardware. If that
 call ordering or symbol changes, update and revalidate the fixture explicitly.
-These two fault images validate display routes, not recovery behavior.
+These fixtures validate display routes only. Recovery behavior remains untested.
 
 
 ## Explicit schema-1 migration

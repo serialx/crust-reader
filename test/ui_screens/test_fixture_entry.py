@@ -12,7 +12,8 @@ class FixtureEntryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             binary = Path(temporary) / 'fixture-test'
             source = Path(__file__).parent / 'firmware/FixtureTest.cpp'
-            subprocess.run(['c++', '-std=c++17', '-Wall', '-Wextra', '-Werror', str(source),
+            subprocess.run(['c++', '-std=c++17', '-Wall', '-Wextra', '-Werror',
+                            '-I', str(source.parents[3] / 'rust/crates/xp-ffi/include'), str(source),
                             '-o', str(binary)], check=True, capture_output=True)
             subprocess.run([str(binary)], check=True, capture_output=True)
 

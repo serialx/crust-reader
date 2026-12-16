@@ -1,6 +1,6 @@
 # Rust core and C ABI
 
-The firmware links a small Rust static library. `rust/crates/xp-core` contains
+The firmware links a Rust static library. `rust/crates/xp-core` contains
 portable `no_std` code and host tests. `rust/crates/xp-layout` contains EPUB
 paragraph/chapter layout and page construction.
 `rust/crates/xp-ffi` owns the C ABI,
@@ -83,14 +83,14 @@ Keep rustup's Cargo on `PATH`. Sourcing `~/export-esp.sh` is not required for
 this static library: it uses no bindgen, so it needs no `LIBCLANG_PATH`, and
 PlatformIO supplies the GCC linker. The script does not use espup's GCC on `PATH`.
 
-Run portable checks from the workspace:
+For the full [firmware checks](../../.agents/rules/testing-debugging.md), include the UI and display crates. For focused checks from the repository root use
 
 ```sh
 export RUSTC_BOOTSTRAP=1
 cd rust
 cargo fmt --check
 cargo clippy -p xp-core -p xp-layout -p xp-gif --all-targets -- -D warnings
-cargo test -p xp-core -p xp-layout -p xp-gif
+cargo test --locked -p xp-core -p xp-layout -p xp-gif
 ```
 
 The release profile uses `opt-level = "s"` to balance code size and chapter-build
@@ -114,20 +114,10 @@ runs for every line; this does not change host builds.
 Overflow checks retain the release default (off); hash arithmetic wraps
 explicitly. Debug symbols remain in the ELF, not the firmware binary.
 
-With the pinned toolchains, eight codegen units saved 560 bytes on C3 and
-272 bytes on S3 versus one unit. In the default C3 eink-qemu runs, Korean,
-English, mixed matrix, mixed tables, and mixed PNG workloads had identical
-pixels and heap snapshots across three interleaved runs per profile. No recorded
-timing metric's median increased by more than 3 ms plus its baseline range
-(maximum minus minimum). The Korean full chapter build had medians of 2,769 ms
-with one unit and 2,771 ms with eight; baseline samples ranged from 2,768 to
-2,778 ms, and eight-unit samples from 2,771 to 2,775 ms.
-
 ### Refreshing speed attributes
 
 Fat LTO emits one xp-ffi machine-code object. Size optimization can make
-frequently executed loops slower. We trade about 90–150 ms on the first
-large image view on X3 for a smaller image. The generated attributes protect
+frequently executed loops slower. The generated attributes protect
 reader and UI paths. Leave the LLVM outliner at its default.
 
 Run `python3 scripts/rust_speed.py` from the root to regenerate, then
@@ -205,7 +195,7 @@ explicitly disables `CONFIG_ESP_SYSTEM_USE_EH_FRAME`. In the pinned default prof
 (pioarduino 55.03.311, ESP-IDF 5.5.5), that option and
 `CONFIG_ESP_SYSTEM_USE_FRAME_POINTER` are unset and
 `CONFIG_ESP_SYSTEM_NO_BACKTRACE=y`. The RISC-V `panic_print_backtrace` therefore
-prints a raw stack-memory window, rather than parsing `.eh_frame`; CrossPoint's
+prints a raw stack-memory window, rather than parsing `.eh_frame`; Crust's
 `HalSystem.cpp` wrapper also captures a 1,024-byte stack window. Rust still calls
 `abort()` on panic. C++/framework unwind tables, registration and panic handling
 remain unchanged. A framework configuration without the explicit disabled
@@ -213,12 +203,6 @@ EH-frame option keeps the original Rust archive.
 
 S3 remains on its existing build path: its `cargo +esp -Zbuild-std=core,alloc`
 archive contributes no linked `.eh_frame` entries with the pinned toolchain.
-An earlier prebuilt C3 scratch measurement removes 20,964 linked frame-table bytes and saves
-20,976 firmware-image bytes after alignment, with `.flash.text` and
-`.flash.rodata` unchanged. All original CFI address ranges remain in the ELF.
-Whole-firmware table discard is a separate human configuration decision and is
-not part of this filter.
-
 The boot self-check compares Rust FNV-1a and CRC-32 against C++ and miniz and
 logs the ABI version and result. It borrows a constant buffer and allocates
 nothing. Future Rust allocations use byte-addressable internal RAM and must
@@ -227,41 +211,18 @@ Rust panics call C `abort()` to enter the existing ESP-IDF panic path.
 
 ## Rust size rules
 
-Measure the linked image from the same worktree path and profile. Compare
-`firmware.bin`, `.flash.text`, `.flash.rodata`, and static RAM; archive size
-includes exports that the firmware may discard. [`scripts/rust_size.py`](../../scripts/rust_size.py) compares
-saved build directories with the selected target's binutils and counts symbol
-aliases once. Count the remaining C++ facade and callback adapters as part of a
-port. A small Rust entry point can move its cost into shared callees.
+See [image and memory checks](../../.agents/rules/hardware-resources.md).
+Compare the linked firmware using matching paths and profiles.
+[The size tool](../../scripts/rust_size.py) counts symbol aliases once.
+A small Rust entry point can move cost into shared callees or C++ adapters.
+Archive size includes exports that the linker may drop.
 
-Keep internal records naturally aligned when their fields need no padding.
-Read packed input through the existing unaligned-copy boundary and assert wire
-sizes and offsets. In the library port, changing only the internal record
-alignment saved 622 C3 / 621 S3 bytes of archive code without changing the
-64-byte header or 128-byte record. Do not apply this to formats that need padding.
-
-Use bounded, shared algorithms where they remove measured duplication. The
-library's shared sorter and bounded author-token sort reduced linked C3 sorting
-code by 752 bytes. Keep fallible allocation and input checks; the shared panic
-runtime did not grow in the library, BLE, settings, or display ports.
-
-Inspect repeated callback setup and value copies before adding inline hints.
-Rust LTO cannot inline through the separately compiled C++ services. Preserve
-callback lifetime and synchronization contracts when changing these boundaries.
-Seven BLE helpers marked cold and non-inline grew C3 archive code by 68 bytes
-while saving 167 bytes on S3. A separate BLE policy crate at `"z"` grew code by
-116 / 133 bytes. Neither is a general size rule.
-
-Keep ordinary Rust iteration and target-sized indices unless measurement shows
-a benefit. Both firmware targets have 32-bit `usize`; changing it to `u32` does
-not narrow arithmetic. A bounded-slice rewrite of BLE lookup grew archive code
-by 14 / 26 bytes. Check both targets, real text/page goldens, and reader timing
-before retaining an optimization profile or source rewrite.
-
-Function prologue sizes do not bound peak task stack use. Inlining and outlining
-can move stack space between callers and callees whose frames coexist. Device
-stack high-water marks and timing remain to be qualified on C3 and S3; default
-C3 eink-qemu measurements do not establish hardware or S3 runtime behavior.
+Keep internal records naturally aligned. Read packed input through the
+unaligned-copy boundary and check wire sizes and offsets. Inspect repeated
+callback setup, copies and shared algorithms before adding inline hints.
+Rust LTO cannot inline through separately compiled C++ services. Inlining
+can also increase peak stack use on paths that skip the inlined body.
+Check the linked routes and measure on each affected profile.
 
 ## Diagnostics
 
@@ -352,7 +313,7 @@ selection method, archive format and commands. Do not regenerate goldens from
 Rust to make a failing differential test pass.
 
 The host CMake build compiles the same `xp-ffi` static library and links it
-into the hyphenation and line-breaking suites. The existing F1 thresholds
+into the hyphenation and line-breaking suites. The existing regression thresholds
 also run through the C++ `Hyphenator` wrapper. The `HyphenationCommon` predicate facade was
 deleted with the dead-code cleanup; `TokenBoundary` calls `xp_text_break_after_hyphen`
 directly.
@@ -489,7 +450,7 @@ there is no native Section build object or `section_*` service table.
 adapter in `book_section.rs`. `lib/Epub/Epub/SectionPlatform.cpp` retains five
 queries for ProgressMapper: page count, anchor, paragraph, list item and visible
 text offset. It owns only its cache path and call-local file/scratch resources.
-The version-68 codec remains in `xp-core::section`. Header flags preserve native
+The section codec uses [the shared cache versions](../../.agents/rules/generated-files-cache.md#cache-file-format-versioning). Header flags preserve native
 bool normalization; the image setting retains its original byte value.
 
 A loaded partial remains readable while a rebuild has fewer pages. Suspension
@@ -738,9 +699,7 @@ error messages, including the inherited remove-before-rename power-loss window.
 
 Recents/state containers and ArduinoJson document operations stay C++-owned;
 the record codec and save orchestration are Rust-owned. Native access uses
-one-way primitives. Moving the containers is not required for the reader-path
-goal; owner: none planned (SET-OWN family). Settings-save still runs synchronously
-through its existing boundary under ruling 45. Recents UI and Library use their existing facades.
+one-way primitives. Settings saves run synchronously. Recents UI and Library use their existing facades.
 
 Reader time decisions call the Rust time service directly. Native callbacks
 supply the clock, floor storage, SNTP setup and wait operations. State-path
@@ -895,8 +854,6 @@ buffer ownership, long writes and callback cancellation.
 
 The [HTTP ABI](../../rust/crates/xp-ffi/include/xp_http_transfer.h) lends one request whose text, body and callbacks expire before the transfer returns; its five descriptors provide SDK socket/TLS/parser operations, HalFile operations, radio get/set, native `std::string` storage and diagnostics. Log strings stay in `src/network/HttpTransfer.cpp`; Rust selects the diagnostic events and their order.
 
-The `retire_` suffix names the migration cards that must release the last native consumer before removing a facade: N5 OTA, N6 fonts, C2 OPDS, C4 plugin catalog actions, B2 protection/LCP, N7 plugin services, S1 KOReader sync, S2 KOReader UI, W3b web relay/jobs and C1 shared catalog/settings; Z1 marks compatibility cleanup and P19 the final physical-leaf audit.
-
 ## Shared text helpers
 
 `lib/Utf8` and `CjkBreaks` retain their C++ signatures and delegate to
@@ -1022,8 +979,8 @@ the native variant/readiness callbacks. Clipping advance and selection ascent
 use the Rust font owner. The build script derives builtin IDs from
 `src/fontIds.h`. Host oracle tables keep their scalar metric callbacks behind
 test guards. Rust selects the publication hyphenation language and mirrors only
-the resulting ID into the existing native cache for chapter/Definition clients
-(R6); this one-way write neither allocates nor calls back into Rust.
+the resulting ID into the existing native cache for chapter/Definition clients.
+This one-way write neither allocates nor calls back into Rust.
 
 Catalog firmware reads raw reader settings from native state, then selects the
 loaded SD/vector family or nearest builtin size in Rust (lower size on a tie).
@@ -1045,7 +1002,7 @@ paths until the legacy native allocator is retired.
 
 The production paragraph metric table points directly to the Rust font provider.
 The legacy chapter/definition table in `ChapterPlatform.cpp` still uses a native
-provider adapter; its removal belongs to R6.
+provider adapter.
 Shared application translation resolves strings in Rust after querying the current
 native `language` field; this is a one-way native state read, not a physical leaf.
 The reader-path goal does not require moving language ownership. Width and line
@@ -1134,8 +1091,7 @@ before formatting, without pulling in a u128 formatter. Battery
 percentage is sampled once and reused for its icon and text; the clock is formatted
 once per paint. Native height helpers still read settings separately, so the facts
 are not an atomic settings snapshot. The native status painter remains for
-XTC and the settings preview; old EPUB fixture callbacks remain test-only under
-HOST-RETIRE. See [status comparisons](../../test/text_golden/STATUS.md).
+XTC and the settings preview; old EPUB fixture callbacks remain test-only. See [status comparisons](../../test/text_golden/STATUS.md).
 
 The session's inline `render_resources::PageResources` owns the frame, plane and
 scratch buffers, optional strip storage and idle-prewarm scope. `ResourceAccess`
@@ -1217,16 +1173,12 @@ shared-interval registry and invalidates generation before table mutations.
 variants. Reader/chapter callbacks
 use the explicit Rust font owner. Web font and settings routes derive ordered
 family/size choices in Rust; native consumers copy and label borrowed results.
-The native chapter owner-address leaf remains with P18-D2 until that context moves.
-
 Firmware builds enable `sd-font-catalog` and `XP_SD_FONT_CATALOG` together.
 PSRAM builds also enable `vector-fonts`; Rust owns vector sources, face lifetimes,
 registration, the five-entry variant LRU and caches. Native startup/UI drivers
 and Rust EPUB/XTC callers execute typed font effects synchronously, preserving
-save/unload/load order. Under ruling 45,
-the inherited settings-save callback re-enters settings serialization, whose
-native settings and JSON loans are disjoint from reader state; SET-OWN owns its
-retirement. Vector selection, loading and cache policy call Rust directly;
+save/unload/load order. The inherited settings-save callback re-enters settings serialization, whose
+native settings and JSON loans are disjoint from reader state. Vector selection, loading and cache policy call Rust directly;
 the native vector provider is retired from firmware. One Rust policy derives
 selectable sizes; native settings consumers only copy and label the returned
 choices.
@@ -1241,7 +1193,7 @@ C++ supplies the physical operations in
 [`xp_sd_physical.h`](../../rust/crates/xp-ffi/include/xp_sd_physical.h), paired
 allocation domains and diagnostic formatting. Native chapter prepare also
 borrows the explicit owner address through `xp_native_chapter_font_owner`;
-P18-D2 retires that accessor with the chapter/paragraph payload callers.
+
 `xp_native_sd_font_view`, `xp_native_sd_font_resident_slice` and
 `xp_native_sd_font_bitmap` remain only in the named host oracle adapter
 `test/sdfont_legacy/gfx_sd_oracle.inc`. The
@@ -1359,17 +1311,17 @@ are documented at the asset ABI in `xp_ffi.h`. The
 [GIF compatibility checks](../../test/gif_support/README.md) document consumer
 limits, malformed-input rejections, corrected decodes and allocation-failure tests.
 
-Framebuffer writes deliberately retain the former 16-bit byte-offset wrap.
-Full targets above 65,535 bytes can therefore place pixels incorrectly; this
-port does not establish larger-panel correctness. Changing that behavior needs
-separate compatibility review. The [image oracle](../../test/image_golden/README.md)
+The image writer narrows its byte offset to 16 bits
+(`rust/crates/xp-core/src/image/frame.rs:122`). On a full target, offsets
+above 65,535 can wrap and put pixels in the wrong place. Check larger panels
+separately and follow the [display rules](../../.agents/rules/display.md). The [image oracle](../../test/image_golden/README.md)
 records decoder rejection as well as successful output and verifies framebuffer,
 cache, and target-query parity against the pre-port C++ implementation. A
 successful header probe alone does not establish that the decoder accepts an image.
 
 ## Native Rust port gate (default X3)
 
-The port check rejects new native references back into Rust and new unreviewed
+The port check rejects new native references back into Rust and new unlisted
 Rust-callable imports. Run it on matching default-X3 build outputs:
 
 ```sh
@@ -1392,20 +1344,18 @@ function/data-section relocations form a reference graph. Rust is only an archiv
 symbol table: no Rust code or linked instructions are analysed. Symbol names
 such as `xp_native_*` do not determine language.
 
-[`policy.txt`](../../scripts/rust_ports/policy.txt) holds these reviewed contracts:
+[`policy.txt`](../../scripts/rust_ports/policy.txt) holds these contracts:
 
 - `import`: every direct root, including clean ones, with a signature/ownership
-  review reason. A new native helper taking a Rust callback cannot enter silently.
+  reason. A new native helper taking a Rust callback cannot enter silently.
 - `callback`: function-pointer or callback-struct parameters of table slots and
   direct imports, detected from the preprocessed ABI headers. Opaque signatures
-  and pointer retention still need manual review when an import changes.
+  and pointer retention still need inspection when an import changes.
 - `dispatch`: a named native caller and a stored function or specific vtable
   method, including startup-created theme/panel objects and eviction sinks.
 - `rustfill`: the native callers of each field in a Rust-filled table. Stable
   `Struct.field` targets represent Rust-private functions without compiler hashes.
-- `physical`, `inherited`, and `deferred`: exact root/target permissions and task
-  owners. NONREADER, R5/R6/R7, RUNTIME-SHOT, RUNTIME-SLEEP and SET-OWN
-  are explicit deferred owners; their pairs still cannot grow without review.
+- `physical`, `inherited`, and `deferred`: exact root/target permissions.
 
 `ports.lock` records sorted root/target pairs. `dynamic.lock` records each named
 native table/vtable slot that reaches Rust, including slots outside the root
@@ -1413,14 +1363,13 @@ closure, plus the declared Rust-filled tables. Both reject additions and stale
 entries. Declared port tables and Rust-filled tables use header field names, so
 retiring a field does not rename survivors. Other tables, including vtables,
 use indices relative to their own symbol; virtual-method reordering still needs
-a reviewed mapping. File-local symbols include their object path; addresses and
+an explicit mapping. File-local symbols include their object path; addresses and
 internal lambda names are absent. A new root/target pair cannot reuse a physical exception;
 a different Rust caller using the same root remains invisible. A table entry
 that points directly to a Rust function also appears as a reference; it is not
 by itself a Rust/native/Rust execution chain. The summary
 counts pairs by class and owner. “Common path clean” means no inherited/unowned
-pairs remain, not proof of execution reachability. The initial baseline was `5aee6afa`,
-after R1 and R3a; later units retire entries through reviewed lock diffs. Follow the [update and review rules](../../scripts/rust_ports/README.md).
+pairs remain, not proof of execution reachability. See the [lock format](../../scripts/rust_ports/README.md).
 
 This is a **reference check, not an execution proof**. Taking a vtable address,
 infeasible branches, weak definitions and unlinked native objects can over-report.
@@ -1431,15 +1380,14 @@ assigned to BSS at startup can also escape even when its target is new:
 `dynamic.lock` tracks static hot slots, not every runtime assignment or caller.
 Review the store and invocation together. Changes inside
 Rust, callback lifetime, opaque pointers and previously unseen startup stores
-remain R8b review work. The “any indirect call may reach any hot target” bound is
-for the final audit only.
+need a separate check.
 
 Prebuilt archives and ROM bodies are not walked. Weak `compiler_builtins`
 fallbacks are excluded only when target `nm` finds a strong native runtime
 binding that the default link resolves first. Native LTO sections and non-ELF32
 RISC-V objects fail explicitly. x4pro/Xtensa remains **not determined**.
 
-`scripts/reader_chain_guard.py` remains an on-demand linked ELF/map audit for R8b,
+`scripts/reader_chain_guard.py` remains an on-demand linked ELF/map audit,
 with unresolved indirect sites, direct/tail calls and object provenance. It has
 14 physical notes, no large generated uncertainty baseline, and no CTest/build
 gate registration. A passing port check does not complete that linked-image and
@@ -1458,8 +1406,7 @@ Plugin subscription queries borrow the native eight-entry table only for the
 synchronous Rust predicate. Refresh and queries remain on the app task; the
 reader neither retains the pointer nor caches subscription results. Render specs
 resolve their font through the existing settings snapshot, compute compression
-in Rust, then read the remaining raw settings. R1c still owns the snapshot's
-native font resolver; this change does not claim that inherited chain is gone.
+in Rust, then read the remaining raw settings. The snapshot still uses a native font resolver.
 No new allocation, cache or persistent state is introduced.
 
 ### Reader plugin events
@@ -1487,10 +1434,10 @@ for open → session → exit → native sleep, including one shared nonce/count
 eight subscribers, oversize lines, failed opens and short writes. The shipping
 branch of `reader_direct_relays` checks dispatch to the Rust event owner.
 Pre-existing injected EPUB emit fields and their native EPUB adapters remain under
-`app-test`/`XP_APP_TEST` for lifecycle oracles (HOST-RETIRE); those specific fields
+`app-test`/`XP_APP_TEST` for lifecycle oracles; those specific fields
 and bodies are absent from firmware. The native XTC emitter remains shipping code.
 The port gate checks references, not arbitrary runtime
-callback stores; linked-image R8b and physical SD failure checks remain separate.
+callback stores; linked-image and physical SD failure checks remain separate.
 
 ### App-loop HAL calls
 
@@ -1510,7 +1457,7 @@ Runtime keeps the same 34 pointer-sized slots: `idle_wait` → `raw_input_sample
 `frontlight_state` → `light_state`, and `frontlight_set` → `light_output`.
 `runtime_direct_hal` compiles the shipping adapter with the actual Rust HAL
 modules and recorded physical callbacks with exact call-order assertions. Existing injected host callbacks remain
-under `app-test` as HOST-RETIRE debt; no hardware tilt/frontlight result is inferred
+under `app-test` as test fixtures; no hardware tilt/frontlight result is inferred
 from these host tests. Input mapping and BLE delivery are described below; sleep
 orchestration and settings serialization remain separate owners. Native
 `HalPowerManager::setPowerSaving` and `HalFrontlight::setOn`/`setBrightness`
@@ -1538,13 +1485,11 @@ EPUB replaces `input_services` with `input_sources`; facts and snapshot queries
 take an explicit Home argument in their existing slots. The raw source table
 reuses `XpUiReaderInputServices` with `XpEpubInputQuery` as the synchronous callback
 context. `runtime_input_native` and `runtime_input_shipping` test those boundaries.
-The old injected host signatures remain HOST-RETIRE debt, not shipping policy.
+The old injected host signatures remain test fixtures, not shipping policy.
 
 The native feedback step still calls Rust haptic policy when `FREEINK_CAP_HAPTIC`
-is enabled (`lib/hal/HalHaptics.h`); this unit does not establish a clean input
-boundary for profiles with that capability. SDK internals, stored hooks and ROM still need
-the final R8b audit. This change does not resolve the inherited concurrent
-frontlight read/write problem. Sleep and screenshot orchestration remain deferred.
+is enabled (`lib/hal/HalHaptics.h`). The port check cannot establish the
+behaviour of SDK internals, stored hooks or ROM.
 
 ### App-loop BLE calls
 
@@ -1571,18 +1516,18 @@ text run; native code supplies only theme facts and physical refresh.
 The reader paints page-load, empty-chapter and out-of-bounds messages through
 the same styled Rust text run, intersecting the screen clip with the existing
 target clip. Message selection, bold font, centering and y position are unchanged.
-Reader-menu and error-screen chrome remains a provisional `THEME-CHROME`
-exception: UI text and measurement, headers and footers still run Rust → native
+Reader menus and error screens still send text, measurements, headers
+and footers through Rust → native
 chrome → Rust fonts. Its three theme layouts remain shared with home, settings,
-keyboard and dialogs; UI-SCENE CP3 owns their all-screens migration. The reader
+keyboard and dialogs. The reader
 theme sampler itself returns native constants only; Rust reads body line height
-from its font owner before composing the sampled theme. Saved clipping highlights also remain with R6 and can run on
+from its font owner before composing the sampled theme. Saved clipping highlights also remain in the reader and can run on
 page turns; they are not an unreachable path.
 
 Runtime replaces `ble_tick` / `ble_before_screen_change` with `wifi_active` /
 `ble_restart`, preserving its 34 slots. The shipping BLE Host and Services tables
 lose their release/delivery/restart callbacks. Injected app and BLE oracle
-callbacks remain explicitly under `app-test` / `XP_APP_TEST` as HOST-RETIRE debt;
+callbacks remain explicitly under `app-test` / `XP_APP_TEST` as test fixtures;
 there is no retained native application delivery/restart/cache relay body.
 `runtime_direct_ble` compiles the actual shipping adapters, and
 `runtime_ble_native_phases` compiles the shipping restart-phase lambda against
@@ -1592,6 +1537,8 @@ IRQ timing, restart display retention and frontlight restoration require device
 checks; host fixtures and the port-reference gate do not prove them.
 
 ## Reader protected-book boundary
+
+See the [LCP limitation](../crust-differences.md#lcp-protected-books).
 
 The Rust reader probes every book for an encryption manifest before checking its
 file type. It calls the Rust ZIP, package, wrapped-key and trusted-time code
@@ -1614,15 +1561,15 @@ The SDK keeps the session key for the existing decryptor lifetime.
 
 Cache reclaim calls the shared Rust pressure sequence in native sink-priority
 order: 50 render glyphs, 60 SD mini-cache, then 70 vector glyph arenas when
-compiled in. `CROSSPOINT_VECTOR_FONTS` and Rust `vector-fonts` both follow
-`BOARD_HAS_PSRAM`.
+compiled in. Native `CROSSPOINT_VECTOR_FONTS` follows `BOARD_HAS_PSRAM`. The Rust
+build also enables `vector-fonts` on C61 (`scripts/build_rust.py:79`).
 The stream opens its SD handle before reclaim. Persistent SD advances are retained.
 The named physical continuation is the SDK protected byte stream, including
 `lib/miniz/src/MinizCompat.cpp` calls to `xp_inflate_*` and its synchronous byte sink.
 
 `openProtectedBook` remains for native EPUB callers such as sync, sleep covers,
 home progress and thumbnails. The [protection tests](../../test/reader_protection/README.md)
-compare this gate with the shipping Rust gate until native EPUB ownership moves.
+compare these native callers with the Rust reader.
 No key format, protected-book error text or persisted book data changes here.
 
 ## Reader document identity
@@ -1635,10 +1582,10 @@ On success the HAL file closes after the hash diagnostic and before the session 
 reset still follows emission. If there is no subscriber or the session is too
 short, the reader skips file I/O.
 
-The remaining native `KOReaderDocumentId::calculate` serves the XTC/XTCH reader
-(R7, deferred), non-reader callers and the differential oracle. The `xp_sync_samples`
+The remaining native `KOReaderDocumentId::calculate` serves the XTC/XTCH reader,
+non-reader callers and the differential oracle. The `xp_sync_samples`
 export remains for that helper; the EPUB/TXT/Markdown reader calls Rust directly.
-The app-test `document_id` adapter remains HOST-RETIRE fixture debt.
+The app-test `document_id` adapter is a host fixture.
 
 Healthy reads produce identical IDs and operation order, including empty files
 and a final sample shorter than 1 KiB. The plan uses the file size captured once
@@ -1647,8 +1594,8 @@ or incomplete requested sample now produces no ID: the existing
 no-ID session path emits nothing and resets accounting. Book loading and reading
 continue; no ID is cached, and the next worthy subscribed flush tries again.
 This deliberately rejects the native helper's partial digests on short/zero
-reads or failed seeks. A negative native read causes an oversized MD5 access
-(upstream bug 7); the integer conversion itself is defined.
+reads or failed seeks. The native helper rejects negative reads before adding bytes to MD5
+(`lib/KOReaderSync/KOReaderDocumentId.cpp:55`).
 The [document-ID test](../../test/reader_document_id/README.md) covers healthy
 boundary parity, failure cancellation, recovery and an open book's lifetime.
 
@@ -1663,7 +1610,7 @@ path. Native-origin screens retain their existing BaseTheme painter.
 
 Protected-open retry prepares the native restart first. Sleep cancellation
 skips the popup and reset; otherwise Rust paints before native delay/reset.
-Sleep arbitration and retained RTC/frontlight state remain RUNTIME-SLEEP owned.
+Sleep arbitration and retained RTC/frontlight state remain with the sleep owner.
 The old popup callbacks and no-argument restart callback remain only for injected
-host fixtures (HOST-RETIRE); shipping dispatch and native restart-phase tests
+host fixtures; shipping dispatch and native restart-phase tests
 exercise the production signatures separately.

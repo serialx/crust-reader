@@ -8,6 +8,7 @@ Formatting follows the [wrapper rule](testing-debugging.md#code-quality).
 
 ### Build in an existing environment
 
+Check `platformio.ini:4` for local overrides and `.github/workflows/ci.yml:151` for the core pin.
 Use installed tools/packages and preserve local configuration/build caches.
 Run the selected build directly. Install, upgrade, re-pin, or re-download tools
 only for requested setup or a concrete missing/incompatible dependency.

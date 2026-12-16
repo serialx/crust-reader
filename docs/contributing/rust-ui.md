@@ -16,7 +16,7 @@ Legacy activities retain their individual models and resources until their owner
 move. General button remapping stays in `MappedInputManager`; Rust owns Home timing,
 deferred actions, global navigation and loop dispatch.
 
-The scene interface is `rust/crates/xp-ffi/include/xp_ui.h` (ABI version 2).
+The scene interface is `rust/crates/xp-ffi/include/xp_ui.h:8` (ABI version 2).
 `FullScreenMessageActivity` is the synchronous entry-only example;
 `XtcReaderChapterSelectionActivity` is the stateful list example.
 `SettingsUiActivity`, `UpdateUiActivity` and `CatalogUiActivity` share bindings
@@ -35,7 +35,7 @@ Wi-Fi selection is a Rust `StableOwner` in `app/wifi`.
 `xp-ui::network::wifi_owner` owns its model, rows, input, scene and effect sequencing.
 `WifiSelectionActivity` derives from `Activity`; `ActivityManager` identifies it as
 `XP_APP_WIFI` and adopts it into this owner. The native shell retains the SDK target,
-static mutex and auto-connect input. Native result transport remains ZC1 compatibility.
+static mutex and auto-connect input. Native result transport remains for compatibility.
 
 Wi-Fi Save and Forget dialogs use the SDK's FlowText layout. Layout finishes before
 their lines are painted, so SDK layout scratch is absent during cold glyph loads.
@@ -227,21 +227,20 @@ The scene contracts below apply to scene-based activities. The reader uses the
 App owns one fallible clipping-store allocation, independent of the reader session.
 Rust owns the index, file codecs and persistence; the stateless
 `ClippingStoreFacade` forwards native operations to that owner and copies records
-and text into caller storage. Native consumers retire as follows:
+and text into caller storage. Native consumers include the following.
 
-| Native caller | Facade entry | Retirement |
-| --- | --- | --- |
-| ClippingSync | Load, unload, count, row, text and sync transactions | P18 |
-| FileBrowser | Direct `ClippingStoreFacade::moveBook`; delete through BookCacheUtils | P17-L2 |
-| LibraryListActivity | `removeBookFile` → BookCacheUtils → `deleteForFilePath` | P17-L1 |
-| WebDAV and web file jobs | Move and delete | P18 |
+| Native caller | Facade entry  |
+| --- | ---  |
+| ClippingSync | Load, unload, count, row, text and sync transactions  |
+| FileBrowser | Direct `ClippingStoreFacade::moveBook`; delete through BookCacheUtils  |
+| LibraryListActivity | `removeBookFile` → BookCacheUtils → `deleteForFilePath`  |
+| WebDAV and web file jobs | Move and delete  |
 
-The C3 sync activity holds the render lock while lending its framebuffer. Facade
-mutations query `render_owned_by_current_task_retire_p18`: they borrow that
+Facade mutations check render lock ownership. They borrow the
 caller's protection or acquire and release their own guard. A different task's
 lock is never borrowed. The store operation lease remains required in either
 case. Metadata and storage-only facade entries retain their separate service
-access rules. The query retires with the last P18 facade consumer.
+access rules.
 
 ## Storage and publication
 
@@ -266,7 +265,7 @@ have changed. The adapter accepts the next viewport and publishes hits only
 after successful painting. A short model critical section protects snapshots,
 updates and publication. Layout, font services, painting and synchronous panel
 refresh run outside that section. RenderLock still protects activity lifetime
-and the framebuffer; input never takes it. A failed build or paint rejects activation, clears pending gestures and leaves
+and the drawing surface. Input never takes it. A failed build or paint rejects activation, clears pending gestures and leaves
 the previous frame displayed. Back remains available for adapter screens; Home preserves its existing suppressed-Back behavior. A successful publication
 restores routing after held-over input has been released. Rejection arms suppression
 for all buttons and touch. The first loop keeps only held inputs suppressed through
@@ -339,7 +338,7 @@ in use. Menu, Chapters, Clippings and Bookmarks use the typed `RowSlot` codec;
 the native Bookmarks row-resource codec is removed. Physical refresh timing and resource-release order stay at each
 caller, including UpdateUi's release-text-before-publication sequence.
 
-The wire bridges are temporary Phase 18 compatibility seams:
+Native callers still use these bridges.
 `xp_ui_scene_gate_*`, `xp_ui_command_next_capacity` and
 `xp_ui_reader_theme_compose` retire only when their last actual native callers
 retire. Rust owners already call the typed functions directly. Keep the common
@@ -349,6 +348,9 @@ native Bookmarks alone does not remove those consumers. Keep reader/XTC
 exports and physical drawing services for as long as their callers remain.
 
 ## Drawing and resources
+
+See [the display rules](../../.agents/rules/display.md) for C3 band lifetimes,
+deferred transfers and capture. Framebuffer loans apply to buffered profiles.
 
 In shipping builds, Rust-owned screens call `app::scene::paint` directly. It
 borrows the current `XpPageTarget` and clear/text services through `xp_native_render_target`, then
@@ -379,10 +381,7 @@ Text uses the existing font IDs, metrics, bidi, fallback and glyph services.
 `max_lines == 0` paints at the recorded glyph origin; positive values use the
 existing SDK text-box service. XTC hint labels also reuse its existing font
 layout helper. These services remain C++ facades over the existing Rust text
-code; there is no second font or line-breaking engine. This is an intermediate
-migration: inherited SDK component/measurement calls into Rust remain, with
-retirement owner **SDK interface (future)**, until a separately qualified
-interface can consume prepared geometry/text without Rust callbacks. Application
+code. SDK components still call Rust for measurement. Application
 text/chrome policy is not moved by the direct scene entry. The EPUB page status
 bar uses a separate render path, so removing the scene round trip does not
 remove warm-turn status work.
@@ -439,11 +438,7 @@ requests FAST, including the existing renderer's one-shot promotion behavior.
 Run `cargo test -p xp-ui` from `rust` and the `ui_runtime_*` CTest cases. The tests
 compare frozen SDK list geometry, glyph origins, C++ integer widget pixels and
 message placement; they also cover strip equivalence, input transitions,
-resource validation, overlay failure and C/Rust ABI layout. Firmware changes
-also require the normal host/build checks and [UI screen oracle captures](../../test/ui_screens/README.md) for every affected family on both boards and polarities.
-The message and chapter-list examples use the `sd-error` and `xtc` groups. The standard emulator workloads check
-unrelated reading behavior. Device verification remains part of the human
-handoff.
+resource validation, overlay failure and C/Rust ABI layout. See the [verification rules](../../.agents/rules/testing-debugging.md) for emulator and device checks.
 
 ## Reader policy boundary
 

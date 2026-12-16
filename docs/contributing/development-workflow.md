@@ -1,45 +1,43 @@
-# Development Workflow
+# Contributing to Crust Reader
 
-This page defines the expected local workflow before opening a pull request.
+Anyone can open an issue or pull request. Check for duplicates and describe
+the device, firmware version, steps, expected result and actual result.
+Use a small public example that others can reproduce. Remove credentials,
+private filenames and personal data from logs and pictures.
 
-## 1) Fork and create a focused branch
+For a change, start a branch from `develop`. Keep the diff focused and
+target `develop`. Include the reason, how to reproduce the result and any
+checks you could not run. See [testing](testing-debugging.md) and
+[governance](../../GOVERNANCE.md). You can open a pull request without
+hardware results. The [agent workflow](../../AGENTS.md) describes how work
+is integrated.
 
-- Fork the repository to your own GitHub account
-- Clone your fork locally and add the upstream repository if needed
-- Enable repo hooks once per clone: `git config core.hooksPath .githooks && chmod +x .githooks/pre-commit`
+## Publication
 
-- Branch from `develop`
-- Keep each PR focused on one fix or feature area
+This procedure is for the maintainer. See the
+[version validator](../../.github/scripts/validate-release-version.sh#L5),
+[candidate workflow](../../.github/workflows/release_candidate.yml#L3)
+and [stable workflow](../../.github/workflows/release.yml#L6).
 
-## 2) Implement with scope in mind
-
-- Confirm your idea is in project scope: [SCOPE.md](../../SCOPE.md)
-- Prefer incremental changes over broad refactors
-
-## 3) Run local checks
-
-```sh
-./bin/clang-format-fix
-pio check --fail-on-defect low --fail-on-defect medium --fail-on-defect high
-pio run
-```
-
-CI enforces formatting, static analysis, and build checks.
-Use clang-format 21+ locally to match CI.
-If `clang-format` is missing or too old locally, see [Getting Started](./getting-started.md).
-
-## 4) Open the PR
-
-- Target `develop` (the repository's default branch)
-- Use a semantic title (example: `fix: avoid crash when opening malformed epub`)
-- Fill out `.github/PULL_REQUEST_TEMPLATE.md`
-- Describe the problem, approach, and any tradeoffs
-- Include reproduction and verification steps for bug fixes
-
-## 5) Review etiquette
-
-- Be explicit and concise in responses
-- Keep discussions technical and respectful
-- Assume good intent and focus on code-level feedback
-
-For community expectations, see [GOVERNANCE.md](../../GOVERNANCE.md).
+1. Set the base to `M.m.p-crust.n`. Match the CrossPoint version and start
+   the Crust revision at 1 for each version. Verify the configured base,
+   push the integrated commit to `serialx/crust-reader` and confirm the
+   workflows are on the default branch.
+2. For a candidate, append `rc` to the tag only. For example, tag the chosen
+   commit `2.1.0-crust.1rc` and push that tag. Run **Compile Release Candidate**
+   once at the tag with `release_name=2.1.0-crust.1`. Record the run ID, verify
+   its head SHA against the tag and wait for every job to pass.
+3. Download that run's artifacts into a fresh directory. For each board in
+   the [matrix](../../.github/workflows/release_candidate.yml#L16), check the
+   binary is nonempty and copy `crust-<base>-<board>.bin` to
+   `crust-<tag>-<board>.bin`. Copy `release-license/LICENSE` as `LICENSE`.
+   Use only those artifacts. Publish at the verified tag with the base as
+   title, release notes, pre-release on and latest off. Verify it is public,
+   marked pre-release and has ten binaries including
+   `crust-<tag>-x3-x4.bin`, plus the license.
+4. For stable, create a **new** release on the chosen stable commit with the
+   exact base tag, pre-release off and latest on. Never promote the candidate
+   or reuse its binaries. Publish from an account that triggers Actions.
+   **Compile Release** runs automatically. Verify the tag and build, then
+   check for `crust-<tag>-x3-x4.bin` and `LICENSE`. Preview boards get no
+   stable asset in this workflow. See [update behaviour](../crust-differences.md#updates).

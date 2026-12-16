@@ -11,7 +11,7 @@ contracts. Consult the section for the boundary being changed.
 
 ## Route the change
 
-1. Trace the existing owner and callers. Reuse exposed HAL methods and shared
+1. Trace the existing owner and callers through both Rust and C++. Reuse exposed HAL methods and shared
    UI hosts before adding an interface.
 2. UI controls follow [shared UI/input ownership](../../rules/ui-activities.md#shared-ui-and-input);
    geometry follows [orientation](../../rules/ui-activities.md#orientation-aware-logic).

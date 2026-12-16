@@ -7,7 +7,7 @@ body:
     id: device
     attributes:
       label: Device
-      description: Stable builds support X3 and X4. Other listed devices use preview builds.
+      description: X3 and X4 share a build. Other devices use preview builds.
       options:
         - Xteink X3
         - Xteink X4
@@ -61,4 +61,4 @@ body:
     id: logs
     attributes:
       label: Relevant Log Output/Screenshots
-      description: Attach any relevant logs or screenshots.
+      description: Use public examples. Remove credentials, personal data and private content.

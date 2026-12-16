@@ -1,6 +1,6 @@
 # Architecture Overview
 
-CrossPoint is firmware for the Xteink X4 (unaffiliated with Xteink), built with PlatformIO targeting the ESP32-C3 microcontroller.
+Crust Reader combines Rust and C++ on FreeInk boards. The diagrams show the C3 path. See [display contracts](../../.agents/rules/display.md) for controller differences.
 
 At a high level, it is firmware that uses an activity-driven application architecture loop with persistent settings/state, SD-card-first caching, and a rendering pipeline optimized for e-ink constraints.
 
@@ -49,8 +49,8 @@ In each loop iteration, the firmware updates input, runs the active activity, ha
 
 The Rust application owns the activity stack, Home and the EPUB session. Native
 activities derive from `src/activities/Activity.h` and join that stack through the
-legacy activity boundary. Some native flows use
-`src/activities/ActivityWithSubactivity.h` to host nested activities.
+legacy activity boundary. A pushed child keeps its parent alive until the
+stack changes again. See [application ownership](rust-ui.md#application-ownership).
 
 - `onEnter()` and `onExit()` manage setup/teardown
 - `loop()` handles per-frame behavior
@@ -101,7 +101,7 @@ flowchart LR
     G --> H[Build/load book.bin and css_rules.cache]
     H --> I[Section layout over the Rust ReaderBook]
     I --> J[Write section cache]
-    J --> K[Render current page via GfxRenderer]
+    J --> K[Render current page in Rust with native drawing resources]
 ```
 
 Why caching matters:
@@ -143,7 +143,7 @@ flowchart TD
     K --> O[Build page model]
     N --> O
     O --> P[GfxRenderer draw calls]
-    P --> Q[HAL display framebuffer update]
+    P --> Q[HAL display band transfer]
     Q --> R[E-ink refresh policy]
 
     S[SETTINGS singleton] -. influences .-> J
@@ -224,7 +224,7 @@ Some sources are generated and should not be edited manually.
   (`scripts/vendor/`), except pre-minified `*.min.js` files. The build stops on JS that rjsmin
   would corrupt: a template literal nested inside another one's `${...}`, or a regex literal
   after a character rjsmin does not expect, such as `x => /re/` (write `x => (/re/)`).
-- `scripts/gen_i18n.py` generates `lib/I18n/I18nKeys.h`, `I18nStrings.h`, and `I18nStrings.cpp`
+- The [translation generator](../../.agents/rules/generated-files-cache.md#translation-workflow) writes C++ headers and Rust string tables.
 - `scripts/generate_hyphenation_trie.py` validates and copies raw hyphenation
   `.bin` files into `rust/crates/xp-layout/data/hyph/`. Refresh them explicitly with
   `./scripts/update_hyphenation.sh`; normal firmware builds embed the checked-in

@@ -1,38 +1,28 @@
-# Project Governance & Community Principles
+# Crust Reader governance
 
-CrossPoint Reader is a community-driven, open-source project. Our goal is to provide a high-quality, open-source
-firmware alternative for the Xteink X4 hardware. To keep this project productive and welcoming as we grow, we ask all
-contributors to follow these principles.
+Crust Reader is an experiment. It is not meant for stable, everyday use.
+One maintainer sets [scope](SCOPE.md), decides exceptions and controls publication.
+AI coding agents write all the code without human code review. The coordinator
+merges changes that pass the [checks](.agents/rules/testing-debugging.md),
+reports the measurements and follows the maintainer's veto.
 
-### 1. The "Human First" Rule
-Technical discussions can get heated, but they should never be personal.
-- **Assume good intent:** We are all volunteers working on this in our free time. If a comment seems abrasive, assume
-  it’s a language barrier or a misunderstanding before taking offense.
-- **Focus on the code, not the person:** Critique the implementation, the performance, or the UX. Never the intelligence
-  or character of the contributor.
-- **Inflammatory language:** Personal attacks, trolling, or exclusionary language (based on race, gender, background,
-  etc.) are not welcome here and will be moderated.
+## Taking part
 
-### 2. A "Do-ocracy" with Guidance
-CrossPoint thrives because people step up to build what they want to see.
-- If you want a feature, the best way to get it is to start an
-  [Idea Discussion](https://github.com/crosspoint-reader/crosspoint-reader/discussions/categories/ideas) or open a PR.
-- If you want to report a bug, check for duplicates and create an
-  [Issue](https://github.com/crosspoint-reader/crosspoint-reader/issues).
-- While we encourage experimentation, the maintainers reserve the right to guide the project’s technical direction to
-  ensure stability on the ESP32-C3’s constrained hardware.
-- For more guidance on the scope of the project, see the [SCOPE.md](SCOPE.md) document.
+Anyone may open an [issue](https://github.com/serialx/crust-reader/issues)
+or a [pull request](https://github.com/serialx/crust-reader/pulls).
+The maintainer or an agent may take it up, rework it or close it.
+There is no guarantee of a review, a reply within any time or a merge.
+See the [contributor guide](docs/contributing/README.md) for useful evidence.
+Please direct feature requests outside the Rust rewrite to CrossPoint.
 
-### 3. Transparent Communication
-To keep the project healthy, we keep our "work" in the open.
-- **Public by Default:** All technical decisions and project management discussions happen in GitHub Issues, Pull
-  Requests, or the public Discussions tab.
-- **Clarity in Writing:** Because we have a global community with different levels of English proficiency, please be as
-  explicit and clear as possible in your PR descriptions and bug reports.
+## Conduct
 
-### 4. Moderation & Safety
-The maintainers are responsible for keeping the community a safe place to contribute.
-- We reserve the right to hide comments, lock threads, or block users who repeatedly violate these principles or engage
-  in harassment.
-- **Reporting:** If you feel you are being harassed or see behavior that is damaging the community, please reach out
-  privately to @itsthisjustin or @Uri-Tauber.
+Assume good intent. Ask for clarification when language or tone causes
+confusion. Write plainly and discuss the code, performance and experience
+of using the reader. Avoid personal criticism. Personal attacks, trolling,
+harassment and exclusionary language are unwelcome, including discrimination
+based on race, gender or background.
+
+Report harassment privately to the maintainer. The maintainer may hide
+comments, lock discussions or block people who repeatedly break these rules
+or harass others.

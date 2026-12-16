@@ -1,33 +1,118 @@
-# CrossPoint Reader agent guide
+# Crust Reader agent guide
 
-CrossPoint Reader is open-source e-reader firmware for Xteink and other FreeInk-supported devices. Its mission is a lightweight, high-performance reading experience focused on EPUB rendering. The X3/X4's ESP32-C3 remains the resource baseline: roughly 380 KB usable RAM, no PSRAM, and a single framebuffer sized for the selected panel. Other board profiles have different CPUs, display sizes, input, and memory capabilities; check the selected profile before assuming them.
+Crust Reader is a fork of CrossPoint Reader, an e-reader firmware for the
+ESP32-C3 Xteink X3 and X4 and some other boards. It is an experiment: a
+step-by-step rewrite in Rust. It is not meant for stable, everyday use.
+AI coding agents write all the code. There is no human code review, so the
+measured checks below are the only gate. Do not skip one silently.
 
-## FreeInk SDK
+## Rules that always apply
 
-The [FreeInk SDK](freeink-sdk/) supplies the board profiles, hardware drivers,
-and shared UI components. Before adding an API or device-specific code, check
-the firmware HAL and the SDK source at the revision pinned by this repository.
-Use the [SDK documentation](freeink-sdk/docs/README.md) and
-[FreeInk SDK index](https://freeink.org/llms.txt) to find the relevant contract.
-Check `git submodule status`: a different local SDK revision must be accounted
-for, not silently treated as the pinned firmware dependency.
+1. **Compatibility goal.** Keep features, settings, file formats and SD
+   layout the same as the CrossPoint release with the same number. It is a
+   goal, not a guarantee. Never change what files and programs see: paths
+   such as `/.crosspoint/`, stored values, cache versions and protocol
+   identifiers. Names shown to a person may differ. See [scope](SCOPE.md)
+   and [known differences](docs/crust-differences.md).
+2. **Stop and ask** before any of these. Ask the coordinator if you have
+   one, otherwise the person who gave you the task:
+   - a deliberate change to what a person sees or does;
+   - new persistent state or a file-format change;
+   - a change to sleep, power or storage behaviour;
+   - a change to what the panel receives on a C3 board (commands, bytes,
+     order, refresh kinds or counts), see [display](.agents/rules/display.md);
+   - a budget in the task that cannot be met;
+   - a blocking finding without a clean fix.
+   Do not ask for approval of finished work that is inside the task.
+3. **Git.** Work on the branch of the worktree you were given; create a
+   branch only when you start on `develop`. Never push, never open or close a pull
+   request, never merge or rebase `develop`, unless the maintainer told you
+   to in this task. No co-author or generated-by trailers. No bare
+   `git stash`. See [Git rules](.agents/rules/git-workflow.md).
+4. **Secrets and private files.** Never print the environment or a variable
+   that may hold a credential. Never type or ask for a Wi-Fi password.
+   Never copy private books, fonts or dictionaries into the repository,
+   logs or reports. Use the public fixtures under `test/`.
+5. **Devices.** Do not flash a device or open a serial port unless the task
+   says so. Only one agent uses a device at a time. No button presses and
+   no deep sleep in an automated pass unless the maintainer agreed.
+6. **Upstream.** Never open an issue or pull request on CrossPoint. Never
+   add an LCP release key.
+7. **These documents.** Do not edit `AGENTS.md`, `.agents/`, `SCOPE.md`
+   or `GOVERNANCE.md` unless the task is about them. If a rule is wrong,
+   unclear or cannot be followed, say so under open items in the hand-back.
+8. **Claims.** Give a source line or a test for each claim. Report what you
+   ran with its result, and name each check you did not run and why.
+   Write plain English for non-native readers.
 
-## Start here
+## How work moves
 
-At session start, run `uname -s`, `git branch --show-current`, `git remote -v`, and `git status --short`. Integration work targets `develop`.
+- The **maintainer** sets scope, decides the stop-and-ask cases and
+  controls publication. The maintainer can undo any unit with
+  `revert <task>`.
+- A **coordinator** agent writes one task card per unit: parent revision,
+  scope, expected behaviour, budgets and checks. It starts workers, checks
+  each hand-back against the card, merges passing work into `develop` and
+  sends the maintainer a digest. It does not wait for approval.
+- A **worker** agent implements one unit in its own worktree and branch,
+  runs the checks and hands back. It does not merge.
 
-Act as a senior embedded C++ engineer. Base claims on repository evidence: cite the paths and line numbers that justify a proposed change. Explain the mechanism behind performance or memory claims and justify every new heap allocation. For every fix, tell the human how to verify it.
+If you received a task card, you are a worker. If a person gave you a task
+directly and no coordinator is involved, act as a worker and hand back to
+that person; merge only if they ask. There are no independent review
+passes. Hardware checks follow the maintainer's schedule and do not block
+the next unit.
 
-First inspect the relevant code and current behavior to establish whether a change is needed. Before adding an API, setting, task, persistent state, driver change, or scheduling dependency, tie it to the human requirement and check existing mechanisms. Identify unexplained scope inherited from a stash or branch.
+## Start
 
-Use the table to find guidance for the decisions being changed. Read relevant sections, not every file associated with a touched subsystem. Load implementation skills when implementation is needed and `firmware-handoff` at final handoff. Reuse guidance already in context unless it changed or a concrete question requires another read.
+Run `uname -s`, `git branch --show-current`, `git remote -v`,
+`git status --short` and `git submodule status`. Create your branch from
+the parent named in the task, or from `develop`. Record the parent
+revision: every comparison is against it. The [SDK](freeink-sdk/docs/README.md)
+must be at the pinned revision. Explain unexpected changes you find in the
+tree; do not remove them.
+
+Then read only the rule sections that match your change (table below),
+inspect the code and its callers, and state how the change will be checked
+before you edit.
+
+## Checks before hand-back
+
+Pick the row that matches the files you changed. Commands are in
+[verification](.agents/rules/testing-debugging.md).
+
+| Change | Required checks |
+| --- | --- |
+| Documents only | Links and anchors resolve; examples match the source; tests that read the changed files |
+| Host-only scripts, tests or diagnostics | The above, plus the affected host tests and the changed commands, including a failure case |
+| Anything that can change the firmware or its build (C, C++, Rust, build flags, partitions, generated inputs, translations, release scripts) | Formatting, static analysis, Rust tests, host tests, a `default` build, image size and static RAM against the parent, the stack audit, the emulator comparison against the parent on X3 and X4, and heap numbers on affected screens |
+
+Checks that do not use PlatformIO (Rust tests, host tests) may run while a
+build runs or waits. A check that cannot run on your machine (for example, no emulator) is
+reported as not run. It is never reported as passed, and it is not replaced
+by reasoning. For firmware changes follow
+[hand back a change](.agents/skills/firmware-handoff/SKILL.md).
+
+## Hand-back
+
+Commit, then report in this form:
+
+- **What changed:** two or three sentences, with the branch, commit and parent.
+- **Checks:** each check with its command and result; each check not run, with the reason.
+- **Numbers:** before and after for image size, static RAM, and any stack, heap or timing value the change can move. Give the reason for each increase.
+- **Open items:** inherited defects found, problems seen outside the task (report them, do not fix them), hardware steps still to do with the expected result, anything the next unit must know.
+
+The coordinator's digest to the maintainer has the same four parts, in
+short form, and ends with the veto line `revert <task>`.
+
+## Find the relevant rules
 
 | Decision being changed | Relevant guidance |
 | --- | --- |
 | Routine builds or host setup | [existing environment](.agents/rules/environment.md#build-in-an-existing-environment) |
 | Personal build flags or ports | [local overrides](.agents/rules/environment.md#platformiolocalini-personal-overrides) |
 | Allocation size/failure, buffer or cache lifetime, hot-path containers, or hardware limits | [hardware-resources.md](.agents/rules/hardware-resources.md); use `heap-discipline` for allocation decisions |
-| Optional features in shared code, new struct fields or template code, device-specific code, or SDK bumps | [flash size](.agents/rules/hardware-resources.md#flash-size-unused-features-must-cost-nothing) |
+| Optional features in shared code, new struct fields or template code, device-specific code, or SDK bumps | [flash size](.agents/rules/hardware-resources.md#flash-size) |
 | Hardware/storage access, rendering contracts, input ownership, or SDK boundaries | [HAL contracts](.agents/rules/architecture-hal.md#hardware-abstraction-layer-hal) and relevant sections of `hal-and-abstractions` |
 | Build flags, dependencies, or board profiles | [build environment and flags](.agents/rules/architecture-hal.md#build-environment) |
 | C or C++ implementation | [coding conventions](.agents/rules/coding-standards.md#naming-conventions); consult the relevant pitfall/allocation section and use `control-flow-clarity` for state modeling |
@@ -42,41 +127,7 @@ Use the table to find guidance for the decisions being changed. Read relevant se
 | User-facing strings or language metadata | [translation workflow](.agents/rules/generated-files-cache.md#translation-workflow) |
 | Generated HTML/i18n or font assets | [generated sources](.agents/rules/generated-files-cache.md#files-generated-by-build-scripts) or [font generation](.agents/rules/generated-files-cache.md#font-generation) |
 | Cache formats, layout persistence, or invalidation | [versioning](.agents/rules/generated-files-cache.md#cache-file-format-versioning) and [invalidation](.agents/rules/generated-files-cache.md#cache-invalidation-rules) |
-| New features, activities, settings, libraries, or dependencies | `SCOPE.md` and the `scope-discipline` skill |
-| Restructuring, extraction, or separating unrelated cleanup | the `refactor-for-review` skill |
-
-Repository-local skills live under `.agents/skills/`. Their descriptions identify specific procedures to use when needed; a keyword match alone does not require loading a skill.
-
-## Human ownership
-
-A PR is a long-term maintenance commitment. Working code is not enough: prefer the simplest design that meets the real requirement, fits `SCOPE.md`, and can be understood and maintained by its human owner.
-
-Fully autonomous end-to-end agents are forbidden. Review subagents inspect code,
-diffs, history, and recorded checks only. The main agent owns verification:
-reviewers may not write files (including temporary diagnostics), run tests/builds,
-commit, publish, deploy, or flash.
-
-The human must write PR descriptions; agents may give concise factual notes and test
-results, never ready-to-paste PR prose. Push only on an explicit human instruction to push;
-edit/commit approval does not authorize it. Never open or close a PR.
-
-This repository is a fork maintained by one person. Do not ask the human to
-"accept", "approve" or "sign off" a finished change. When a change's checks are
-green and its reviews pass, the coordinating agent merges it into the integration
-branch and sends the human a short digest: what moved, the measured numbers, and
-any inherited defect or maintenance item with its owner. The human keeps a veto
-("revert <task>"). Hardware testing happens on the human's own schedule from a
-running checklist, not as a gate before the next change. Stop and ask the human
-only for: a deliberate change of user-visible behavior, new persistent state or a
-file-format change, sleep/power or storage changes, a budget overrun, or a review
-finding that blocks without a clean fix.
-
-Repository-facing prose: use plain English for non-native readers and standard
-technical terms when clearest. Code comments must be short and useful after merge; follow the
-[comment rules](.agents/rules/coding-standards.md#comment-style).
-
-## Mandatory firmware handoff
-
-For every logical change that can affect shipped firmware or its build—including C/C++, build configuration, partitions, code-generation sources, translations, and release scripts—the main agent must complete [firmware-handoff](.agents/skills/firmware-handoff/SKILL.md) before declaring the work ready or making an approved local commit. That skill owns the required checks, the independent reviews, bounded follow-up, and the digest to the human; it does not ask the human to accept.
-
-Read-only inquiries, audits, and reviewers do not run implementation handoff. Pure tests, diagnostics, documentation, and host-only Python scripts use a lighter review unless they alter firmware output or its build. Hardware testing remains the human's responsibility and is required before a PR is opened.
+| Rust ownership, ABI or callbacks | [Rust boundaries](.agents/rules/architecture-hal.md#ownership-and-language-boundaries) |
+| Panel transfers, replay or screenshots | [display contracts](.agents/rules/display.md) |
+| Power, network or storage changes | [device contracts](.agents/rules/device.md) |
+| Scope or structural changes | [scope](.agents/skills/scope-discipline/SKILL.md) and [refactoring](.agents/skills/refactor-for-review/SKILL.md) |

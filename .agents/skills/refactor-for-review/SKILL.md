@@ -5,15 +5,11 @@ description: Keep structural changes reviewable. Use when restructuring code, ex
 
 # Refactor for Review
 
-This is a multi-contributor, AI-assisted codebase, and the dominant failure mode
-is the sprawl diff: a one-line intent that touches thirty files. The goal is a
-change a reviewer can verify in one sitting. Cleaner structure that makes the
-next change easier is the win, not lines added.
+Keep each change small enough to verify against its parent. Follow [scope](../../../SCOPE.md).
 
 ## One concern per change
 
-- A commit/PR does one thing. A bug fix is not also a rename is not also a
-  reformat. If you spot an unrelated improvement mid-change, leave it or capture
+- Give each commit one purpose. Keep unrelated renaming and formatting separate. If you spot an unrelated improvement mid-change, leave it or capture
   it separately; do not fold it in.
 - When the working tree contains multiple concerns, keep unrelated user work
   intact and stage only the authorized files or hunks. Do not reset the working
@@ -36,7 +32,7 @@ next change easier is the win, not lines added.
   abstraction. Three-plus copies, or a block that needs a name to be understood:
   extract. Two similar lines: leave them.
 - No "while I'm here" scope creep. A signature or type change that ripples to
-  many call sites is its own PR: map every caller first, update them in one
+  many call sites is a separate unit: map every caller first, update them in one
   topological pass, and land it separately, not as a rider on a feature.
 - Match the surrounding code: comment density, naming, idiom. The diff should
   read like the file, not like a different author.
@@ -54,7 +50,7 @@ mixed into a feature change.
 The smallest diff must still meet the full requirement. Preserve trust-boundary
 validation, data-loss prevention, security, accessibility, and required hardware
 calibration. For changed non-trivial behavior, use the smallest meaningful
-regression check in the existing test infrastructure and the relevant device
+regression check in the existing test infrastructure and record any pending device
 checks; follow the [testing rule](../../rules/testing-debugging.md).
 
 ## Comments earn their place
@@ -71,4 +67,4 @@ Apply the [comment rules](../../rules/coding-standards.md#comment-style).
 - [ ] The fix accounts for affected callers; simplicity preserves the required
       failure handling and behavior, with relevant regression checks.
 - [ ] Added or changed comments are short and useful without the diff or PR history.
-- [ ] A reviewer can understand the diff without running it.
+- [ ] Measurements and regression tests show that behaviour is preserved.

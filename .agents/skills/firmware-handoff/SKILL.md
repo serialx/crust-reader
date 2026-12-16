@@ -1,106 +1,31 @@
 ---
 name: firmware-handoff
-description: Final checks and human handoff for completed firmware/build changes. Use after implementation and self-review; excludes read-only audits and reviewer tasks.
+description: Check a change that can affect the firmware or its build against its parent, and report the results. Use before the final commit and hand-back of such a change.
 ---
 
-# Firmware handoff
+# Hand back a change
 
-Run after implementation and main-agent self-review, before calling a firmware
-change ready or making an approved local commit. The main agent owns the result;
-reviewer output is evidence, not authority. This workflow has at most two review
-rounds per logical change, even when slot limits require dispatching in batches.
+1. **Diff.** Inspect the final diff against the parent. Account for every
+   file, including generated inputs and dependency pins. Check that it
+   stays inside the task and inside [scope](../../../SCOPE.md), and that no
+   [stop-and-ask case](../../../AGENTS.md#rules-that-always-apply) was
+   crossed without an answer.
+2. **Checks.** Run the [firmware checks](../../rules/testing-debugging.md#firmware-checks)
+   on the final commit. Changes to build scripts, partitions, translations,
+   generated inputs and release automation count as firmware changes when
+   they can affect the build or its output. Fix failures that belong to the
+   change and repeat the affected checks. A failure you believe is
+   inherited must be reproduced on the parent before you call it inherited.
+3. **Numbers.** Build the parent the same way and give before and after:
+   image size, static RAM, stack routes that changed, and heap numbers on
+   the affected screens. Give a one-line reason for each increase.
+4. **Hardware list.** Write a short checklist for the maintainer: the
+   steps, the expected result and what a failure looks like. Mark it as
+   not yet run unless the task included a device pass.
+5. **Report.** Commit, then hand back in the
+   [form in the guide](../../../AGENTS.md#hand-back). Separate what ran
+   from what did not.
 
-## 1. Prepare the review candidate
-
-Record the human requirement, comparison base, changed files, and current diff,
-including uncommitted work and any SDK changes. Account for every hunk and
-identify unrelated user work. Finish self-review, relevant tests, and
-`./bin/clang-format-fix -g` before dispatch. Build early only when needed to
-resolve a concrete compilation or build-configuration question; the required
-final build belongs after review fixes.
-
-**Done when:** the candidate meets the requirement, every hunk is accounted for,
-and checks run or unavailable checks with their reasons are recorded.
-
-## 2. Dispatch the initial reviews
-
-Launch a separate independent read-only subagent for each axis, reserving a slot
-for the main agent. Never substitute the main agent for a reviewer:
-
-- [review-correctness](../review-correctness/SKILL.md)
-- [review-architecture](../review-architecture/SKILL.md)
-- [review-embedded](../review-embedded/SKILL.md)
-- [review-i18n-docs](../review-i18n-docs/SKILL.md)
-
-Use fresh reviewer contexts where supported. Give each a compact packet: human
-requirement and constraints, repository path, comparison base, pinned diff and
-revision, review axis, and main-agent check results/log paths. Supply necessary
-human discussion without the main agent's analysis or verdict. Include this
-scope in every reviewer task:
-"Inspect code, diffs, history, and recorded checks only. No file writes, tests,
-builds, or new diagnostics; request needed checks from the main agent."
-Reviewers read relevant rule sections and do not run handoff or publish.
-
-Keep the candidate unchanged while reviews run. Collect all four results before
-editing. A reviewer with no applicable changes may return a short explanation.
-
-**Done when:** all four initial results are recorded against the same candidate.
-
-## 3. Resolve findings as one batch
-
-Collapse duplicates by root cause and verify findings against reachable code.
-Explain rejected findings and keep unresolved disagreements visible. Decide
-which advisory cleanups belong to the requirement; defer unrelated improvements.
-Apply all accepted fixes together, then verify the whole diff yourself.
-
-Allow one targeted follow-up round only when fixes invalidate a review's
-conclusions about behavior, ownership, resource costs, interfaces, persistent
-formats, build compatibility, or user-facing information. Reuse the original
-reviewers, giving them the diff since their reviewed candidate and the findings
-to verify. Mechanical corrections, formatting, and comment-only changes receive
-main-agent verification unless they change a substantive contract. Record which
-final changes each review covers.
-
-After this second round, fix verified problems and run affected checks. If a
-substantive concern or independently unreviewed material change remains, report
-it and leave handoff incomplete rather than starting an automatic third round.
-
-**Done when:** no verified finding remains unaddressed and independent reviews
-cover the final substantive changes within the two-round limit.
-
-## 4. Complete final checks
-
-Run formatting and any affected tests not already green for the final change.
-Build each relevant firmware target once after the final substantive firmware or
-build edit, including configuration, code-generation sources, and translations.
-Follow the [testing rule](../../rules/testing-debugging.md). Preserve green
-results after formatting, comments, or documentation alone; repeat a check only
-when a change or failure invalidates it. Record commands, outcomes, and concrete
-reasons for unavailable checks; an unavailable check is not a pass.
-
-**Done when:** relevant tests, formatting, and final firmware builds have passed,
-or missing verification is explicitly reported and handoff remains incomplete.
-
-## 5. Hand off the actual design
-
-Explain old and new behavior, state/resource ownership, affected files, the
-important tradeoff, checks, and remaining risks in plain English. Point to the
-diff. Name the relevant choice: for example, bounded temporary storage and a
-fallback when allocation fails. Do not ask the human to accept it. Merge the
-change into the integration branch once the checks and reviews below are done,
-and send the human a digest: what moved, the measured numbers, inherited defects
-and maintenance items with their owners. The human may veto afterwards. Ask the
-human before merging only when the change deliberately alters user-visible
-behavior, adds persistent state or changes a file format, touches sleep/power or
-storage, exceeds a budget, or when a review finding blocks without a clean fix.
-
-Give applicable hardware steps with expected results and likely failure signs,
-including orientations, resources, and caches when affected. Hardware testing is
-the human's responsibility and must happen before a PR is opened. Never claim
-hardware verification yourself. Publication follows the root guide's human
-ownership policy and the [Git rule](../../rules/git-workflow.md).
-
-**Done when:** checks and independent reviews cover the final change, no verified
-finding remains, the change is merged into the integration branch, and the digest
-with the hardware test steps has been sent. If the human vetoes afterwards, revert
-or ask what must change.
+The coordinator checks the report against the task card, merges passing
+work and sends the digest. There is no independent review round and no
+approval step.

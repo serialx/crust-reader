@@ -19,8 +19,8 @@ when changing a screen.
 - `ButtonNavigator` owns navigation press/hold callbacks (`onPress`,
   `onContinuous`, `onPressAndContinuous`). The release-based helpers were
   deleted with the C++ list hosts.
-- Keep bounded row storage with the activity and reuse it; steady-state
-  repaint must remain allocation-free.
+- Keep bounded row storage with the activity and reuse it; avoid new per-row allocations
+  during repaint. Budget temporary [band plans](display.md) separately.
 - Global Home/Back/control-center gestures and header Back taps have shared
   routing. Reader overlays/end-of-book menus consume input before page turns.
   Reuse these owners instead of per-screen gesture or coordinate handlers.
@@ -40,7 +40,8 @@ follow `SETTINGS.sideButtonLayout`. Inspect
 Rust app driver, which orders `pollRaw`, Rust edge policy, `pollFeedback`, Rust
 Home policy and `pollFinish` before activity dispatch. Native transfer loops
 still use `MappedInputManager::update()`. Activities read that shared snapshot;
-a second update can erase an edge.
+a second update can erase an edge. See `src/MappedInputManager.cpp:24`,
+`rust/crates/xp-ffi/src/app/driver.rs:36` and the `runtime_input_shipping` test.
 
 | Query | Physical-button meaning |
 | --- | --- |
@@ -68,7 +69,7 @@ consume that release frame. Keep independent touch usable.
 
 ### Input verification matrix
 
-The main agent runs applicable host checks; give the human device steps with
+Run applicable host checks and record scheduled device steps with
 button remapping and relevant orientations. Verify these changed paths:
 
 | Scenario | Expected result |
@@ -83,6 +84,7 @@ button remapping and relevant orientations. Verify these changed paths:
 
 ### Activity Lifecycle and Memory Management
 
+See `src/activities/ActivityManager.cpp:111` and the [Rust application](../../docs/contributing/rust-ui.md#application-ownership).
 The Rust application owns the current activity, retained parents and pending
 transition. `ActivityManager` forwards native navigation; an accepted legacy
 pointer transfers to the Rust owner exactly once. Replace/pop calls `onExit()`
@@ -111,7 +113,7 @@ For non-PSRAM dictionary memory and `.dict.dz`, consult [dictionary.md](../../do
 
 ### Global Font Loading
 
-Built-ins are registered in `src/main.cpp`; inspect
+Built-in definitions start at `src/main.cpp:97`; inspect
 `lib/EpdFont/builtinFonts/all.h` and `src/fontIds.h` for the current set.
 Built-in glyph data uses static flash storage; rendering caches consume DRAM.
 SD/vector fonts have separate runtime ownership. Check `OMIT_FONTS` when changing
@@ -124,9 +126,43 @@ styles, sizes, and fallback. `.cpfont` works on all devices; vector TTF/OTF/TTC
 requires `CROSSPOINT_VECTOR_FONTS` and enabled PSRAM. Inspect `FontInstaller` and
 the web handler for current upload support.
 
+See `lib/GfxRenderer/FontCacheManager.h:33` and `lib/GfxRenderer/FontCacheManager.h:41`.
 Use `FontCacheManager::PrewarmScope` for scan/prewarm/render. Mixed built-in,
 SD, and vector fonts/styles must remain distinct; SD UI fallback matches UI size.
-`SdCardFont` retains mini arenas and advances after `clearCache()`.
+Distinguish frame cleanup from resident cache release
+(`rust/crates/xp-ffi/src/font_runtime.rs:680`).
 Use `releaseSdFontCaches()` at established heap-critical transitions to release
 rebuildable caches while keeping fonts loaded. Check kerning/ligature view
 lifetimes before changing release or reuse.
+
+## Fonts and glyphs
+
+Selected SD UI font data may remain loaded under the 51,200-byte free-heap guard. Release
+shaping scratch at chapter or update end and keep vector fonts off C3.
+See `rust/crates/xp-ffi/src/font_catalog.rs:465`, `src/SdCardFontSystem.cpp:37`.
+
+Use the built-in UI font only for a missing or unavailable glyph, without retrying the
+paint or changing the selected or saved family. Only a vector glyph load failure may
+switch the active family for the session.
+See `rust/crates/xp-ffi/src/font_catalog.rs:985`,
+`src/components/ListBandPresentation.cpp:735`, `src/SdCardFontSystem.cpp:25`.
+
+For Files read bounded metrics under preparation lock, admit visible bitmaps after
+clipping and avoid card reads during replay. On a metric failure use the same layout path
+with built-in glyphs, keep the setting and log once.
+See `rust/crates/xp-ffi/src/ui_plan/files.rs:22`,
+`rust/crates/xp-ffi/src/ui_plan/files.rs:70`,
+`src/components/ListBandPresentation.cpp:736`.
+
+Admit missed image-hint and confirmed dictionary overlay glyphs in the chosen SD font.
+Limit corrected pixels to the overlay strip, keep built-in output, refreshes, commands and
+warm reads unchanged and record cold reads and before-and-after strips.
+See `src/activities/util/ViewerImagePresentation.cpp:310`,
+`rust/crates/xp-ffi/src/app/epub/children/lookup_bands.rs:64`,
+`rust/crates/xp-ffi/src/app/epub/children/lookup_bands.rs:87`.
+
+The Settings value popup may share the list glyph cache within its existing cap until
+normal eviction. Keep no plan for reuse. Compare warm reads and panel traffic, peak heap
+and settled heap after closing, going Home and opening a book.
+See `src/components/ListBandPresentation.cpp:730`,
+`rust/crates/xp-ffi/src/font_runtime.rs:443`.

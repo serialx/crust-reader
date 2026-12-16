@@ -1,40 +1,38 @@
-## Git Workflow and Repository Awareness
+# Branches and publication
 
-### Repository Detection Protocol
+Integration and pull requests target `develop`. Check the branch, status
+and remote URLs before working. Remote names alone do not identify the
+public Crust repository (`serialx/crust-reader`).
 
-Use the session's branch, remote, and status checks; inspect their roles rather
-than assuming `origin` is a fork or that an `upstream` remote exists.
+## Every agent
 
-### Git Operation Rules
+- Commit only on your own branch. In a worktree made for you, that is the
+  branch it came with; create a branch only when you start on `develop`. Never push, never open or close a pull request, never merge or
+  rebase `develop`, unless the maintainer told you to in this task.
+- Stage only the unit's files. Preserve unrelated edits and ignored personal
+  configuration. Check the diff and status before committing.
+- Never use bare `git stash`. To set work aside, make a temporary commit,
+  or use a named stash limited to listed paths.
+- One purpose per commit, with a short subject such as `fix: …`, `perf: …`
+  or `docs: …`. Keep unrelated cleanup separate. No co-author or
+  generated-by trailers.
+- If commit signing fails because the key is not available, commit with
+  `--no-gpg-sign` for that command only and say so in the hand-back. Do not
+  change the Git configuration.
+- Keep build output, logs and reports out of commits.
 
-- Integration and PR comparisons target `develop`, not `master` or remote HEAD.
-- Authorization follows [human ownership](../../AGENTS.md#human-ownership).
-  Before an explicitly requested push, recheck remotes and use the destination
-  specified by the human. Otherwise prefer the personal-fork remote (`fork`
-  when present); verify its URL rather than assuming a name establishes its role.
-  Ask if the destination is unclear.
-- No assistant co-author or generated-by trailers.
-- When adapting/superseding another person's PR, verify the original human
-  author and credit them with `Co-Authored-By`; skip bot authors.
+## Coordinator
 
-### Branch Naming Convention
+- Merge passing work into `develop` and repeat any check that the merge
+  could have invalidated.
+- Push only on the maintainer's explicit instruction, after verifying the
+  destination and the revision. An instruction to push covers that push
+  only.
+- Remove the worktree and branch of a merged unit.
 
-Use `<type>/<short-description>`, where type is `feat`, `fix`, `refactor`,
-`docs`, `test`, `chore`, or `perf`, matching PR title prefixes.
+## Upstream and releases
 
-### Commit Message Format
-
-Use `<type>: <short summary>` (summary at most 50 characters), with an optional
-body containing relevant facts and verification. Types match branch prefixes.
-
-### When to Commit
-
-A local commit requires explicit human approval, completed requested work,
-relevant passing checks, and [firmware-handoff](../skills/firmware-handoff/SKILL.md)
-for firmware/build changes. A pure refactor preserves behavior. Do not commit
-experiments, failed builds, build warnings, or ignored outputs; inspect status
-and `.gitignore` before staging. Exclude unrelated user work. Ask if commit
-authorization is unclear.
-
-Hardware testing is required before a PR, not before an approved local commit.
-The human owns hardware results and PR prose/publication.
+Crust follows CrossPoint releases without a fixed schedule. Crust code is
+not sent upstream as it is. Agents never open issues or pull requests on
+CrossPoint; the maintainer may contribute fixes or ideas there separately.
+Releases follow the [maintainer procedure](../../docs/contributing/development-workflow.md#publication).

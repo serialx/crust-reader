@@ -1,48 +1,12 @@
-# Testing and Debugging
+# Testing and debugging
 
-CrossPoint runs on real hardware, so debugging usually combines local build checks and on-device logs.
+Use the [verification commands](../../.agents/rules/testing-debugging.md)
+for the kind of change you made. Start with the smallest reproducer, then
+compare with the parent using the same board profile, settings and input.
+Record what you could check and what still needs hardware.
 
-## Local checks
-
-Make sure `clang-format` 21+ is installed and available in `PATH` before running the formatting step.
-If needed, see [Getting Started](./getting-started.md).
-
-```sh
-./bin/clang-format-fix
-pio check --fail-on-defect low --fail-on-defect medium --fail-on-defect high
-pio run
-```
-
-## Flash and monitor
-
-Flash firmware:
-
-```sh
-pio run --target upload
-```
-
-Open serial monitor:
-
-```sh
-pio device monitor
-```
-
-Optional enhanced monitor:
-
-```sh
-python3 -m pip install pyserial colorama matplotlib
-python3 scripts/debugging_monitor.py
-```
-
-## Useful bug report contents
-
-- Firmware version and build environment
-- Exact steps to reproduce
-- Expected vs actual behavior
-- Serial logs from boot through failure
-- Whether issue reproduces after clearing `.crosspoint/` cache on SD card
-
-## Common troubleshooting references
-
-- [User Guide troubleshooting section](../../USER_GUIDE.md#7-troubleshooting-issues--escaping-bootloop)
-- [Webserver troubleshooting](../troubleshooting.md)
+For a crash, keep the matching ELF and a redacted trace. Follow the
+[crash checklist](../../.agents/rules/testing-debugging.md#debugging-crashes)
+and [offline decoder guide](rust.md#offline-crash-decoding).
+For a panel issue, identify the controller. A correct screenshot can
+coexist with an incorrect transfer or visible ghosting.

@@ -24,7 +24,8 @@ measured checks below are the only gate. Do not skip one silently.
    - a budget in the task that cannot be met;
    - a blocking finding without a clean fix.
    Do not ask for approval of finished work that is inside the task.
-3. **Git.** Work on your own branch. Never push, never open or close a pull
+3. **Git.** Work on the branch of the worktree you were given; create a
+   branch only when you start on `develop`. Never push, never open or close a pull
    request, never merge or rebase `develop`, unless the maintainer told you
    to in this task. No co-author or generated-by trailers. No bare
    `git stash`. See [Git rules](.agents/rules/git-workflow.md).
@@ -37,7 +38,10 @@ measured checks below are the only gate. Do not skip one silently.
    no deep sleep in an automated pass unless the maintainer agreed.
 6. **Upstream.** Never open an issue or pull request on CrossPoint. Never
    add an LCP release key.
-7. **Claims.** Give a source line or a test for each claim. Report what you
+7. **These documents.** Do not edit `AGENTS.md`, `.agents/`, `SCOPE.md`
+   or `GOVERNANCE.md` unless the task is about them. If a rule is wrong,
+   unclear or cannot be followed, say so under open items in the hand-back.
+8. **Claims.** Give a source line or a test for each claim. Report what you
    ran with its result, and name each check you did not run and why.
    Write plain English for non-native readers.
 
@@ -83,7 +87,8 @@ Pick the row that matches the files you changed. Commands are in
 | Host-only scripts, tests or diagnostics | The above, plus the affected host tests and the changed commands, including a failure case |
 | Anything that can change the firmware or its build (C, C++, Rust, build flags, partitions, generated inputs, translations, release scripts) | Formatting, static analysis, Rust tests, host tests, a `default` build, image size and static RAM against the parent, the stack audit, the emulator comparison against the parent on X3 and X4, and heap numbers on affected screens |
 
-A check that cannot run on your machine (for example, no emulator) is
+Checks that do not use PlatformIO (Rust tests, host tests) may run while a
+build runs or waits. A check that cannot run on your machine (for example, no emulator) is
 reported as not run. It is never reported as passed, and it is not replaced
 by reasoning. For firmware changes follow
 [hand back a change](.agents/skills/firmware-handoff/SKILL.md).
@@ -95,7 +100,7 @@ Commit, then report in this form:
 - **What changed:** two or three sentences, with the branch, commit and parent.
 - **Checks:** each check with its command and result; each check not run, with the reason.
 - **Numbers:** before and after for image size, static RAM, and any stack, heap or timing value the change can move. Give the reason for each increase.
-- **Open items:** inherited defects found, hardware steps still to do with the expected result, anything the next unit must know.
+- **Open items:** inherited defects found, problems seen outside the task (report them, do not fix them), hardware steps still to do with the expected result, anything the next unit must know.
 
 The coordinator's digest to the maintainer has the same four parts, in
 short form, and ends with the veto line `revert <task>`.

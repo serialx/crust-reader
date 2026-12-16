@@ -6,8 +6,8 @@ public Crust repository (`serialx/crust-reader`).
 
 ## Every agent
 
-- Commit only on your own branch, in your own worktree when one was made
-  for you. Never push, never open or close a pull request, never merge or
+- Commit only on your own branch. In a worktree made for you, that is the
+  branch it came with; create a branch only when you start on `develop`. Never push, never open or close a pull request, never merge or
   rebase `develop`, unless the maintainer told you to in this task.
 - Stage only the unit's files. Preserve unrelated edits and ignored personal
   configuration. Check the diff and status before committing.

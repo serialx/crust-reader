@@ -30,7 +30,8 @@ and the CI dependencies, including QRCode and libc++
 (`.github/workflows/ci.yml:26`, `.github/workflows/ci.yml:94`,
 `.github/workflows/ci.yml:248`, `.github/workflows/ci.yml:287`,
 `.github/workflows/ci.yml:301`).
-Run from the repository root with clang-format 21 on PATH.
+Run from the repository root with clang-format 21 on PATH. Another major
+version can format differently: report the version you used.
 
 ```sh
 export RUSTC_BOOTSTRAP=1
@@ -47,6 +48,11 @@ test/run_host_tests.sh default build/test
 
 Manual CI dispatch uses `test/run_host_tests.sh full build/test`.
 
+Run `pio check` directly after a `default` build of the same revision.
+Its result depends on the state of the shared framework packages. If it
+reports findings in files you did not change, repeat it on the parent in
+the same state before you call them inherited or new.
+
 ### Build, size and stack
 
 For the linked X3 audit put the RISC-V toolchain on PATH as in the
@@ -61,13 +67,21 @@ python3 test/stack_routes/audit.py --elf .pio/build/default/firmware.elf --out b
 ```
 
 Use the task parent in place of `HEAD^` for a unit with several commits.
-Build the parent the same way and compare the two results
+Build the parent the same way and compare the two results. Build the two
+`default` images one after the other. Profiles with `custom_sdkconfig`
+rebuild framework packages that all checkouts on a machine share, and such
+a rebuild can change the image by several kilobytes. If any other profile
+was built between the two, build both again before comparing sizes. An
+unchanged image must be byte-identical to the parent's
 (`.github/workflows/ci.yml:190`, `.github/workflows/ci.yml:211`). Keep
 generated reports out of commits. Read both stack reports, including the
 inherited excesses, and never raise a ceiling. Report
 [stack routes, image size and static RAM](hardware-resources.md) against
 the parent, with a one-line reason for each increase. Also build each other
-board profile the change can affect.
+board profile the change can affect; a change in `lib/` or `src/` that is
+not behind a board flag affects every profile in the CI matrix
+(`.github/workflows/ci.yml:103`). For these a successful build of the
+candidate is enough.
 
 ### Heap
 
@@ -98,6 +112,12 @@ python3 test/ui_screens/matrix.py --build PARENT_BUILD --emulator-identity EMULA
 python3 test/ui_screens/matrix.py --build CANDIDATE_BUILD --emulator-identity EMULATOR_JSON --out AFTER
 python3 test/ui_screens/compare.py BEFORE AFTER --json RESULT
 ```
+
+If the full matrix does not complete on the parent, run it group by group,
+compare the groups that capture on the parent, and report how many groups
+were compared and which were not. Do not edit committed fixtures to make a
+capture pass; a local patch applied to both sides is allowed and must be
+named in the hand-back.
 
 A change that should not alter any screen must give identical pictures and
 identical refresh sequences. For a change that alters a screen on purpose,

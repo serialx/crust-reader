@@ -1,33 +1,56 @@
-# CrossPoint Reader agent guide
+# Crust Reader agent guide
 
-CrossPoint Reader is open-source e-reader firmware for Xteink and other FreeInk-supported devices. Its mission is a lightweight, high-performance reading experience focused on EPUB rendering. The X3/X4's ESP32-C3 remains the resource baseline: roughly 380 KB usable RAM, no PSRAM, and a single framebuffer sized for the selected panel. Other board profiles have different CPUs, display sizes, input, and memory capabilities; check the selected profile before assuming them.
+Crust is an experiment, not meant for stable, everyday use. AI coding agents
+write all the code. There is no human code review. Read [scope](SCOPE.md)
+and [known differences](docs/crust-differences.md) first.
 
-## FreeInk SDK
-
-The [FreeInk SDK](freeink-sdk/) supplies the board profiles, hardware drivers,
-and shared UI components. Before adding an API or device-specific code, check
-the firmware HAL and the SDK source at the revision pinned by this repository.
-Use the [SDK documentation](freeink-sdk/docs/README.md) and
-[FreeInk SDK index](https://freeink.org/llms.txt) to find the relevant contract.
-Check `git submodule status`: a different local SDK revision must be accounted
-for, not silently treated as the pinned firmware dependency.
+Compatibility with the same-numbered CrossPoint release is a goal, not a
+guarantee. Keep features, settings, file formats and SD layout compatible.
+Change what people see or do only by decision. Never change what files and
+programs see. Preserve protocol identifiers, paths and stored values, even
+when names shown to readers differ. Never add an LCP release key.
 
 ## Start here
 
-At session start, run `uname -s`, `git branch --show-current`, `git remote -v`, and `git status --short`. Integration work targets `develop`.
+Run `uname -s`, `git branch --show-current`, `git remote -v`, `git status --short`
+and `git submodule status`. Check the [SDK](freeink-sdk/docs/README.md) at
+the pinned revision. Resolve a missing or different checkout before relying
+on it. Inspect the selected board, relevant callers and existing behaviour.
+Explain unexpected inherited changes. Cite source lines or tests for claims.
+Use plain English for non-native readers.
 
-Act as a senior embedded C++ engineer. Base claims on repository evidence: cite the paths and line numbers that justify a proposed change. Explain the mechanism behind performance or memory claims and justify every new heap allocation. For every fix, tell the human how to verify it.
+Never print the environment or any variable that might hold a credential.
+Never type or request a Wi-Fi password. Never copy private books, fonts
+or dictionaries into the repository, logs or evidence. Use public fixtures.
 
-First inspect the relevant code and current behavior to establish whether a change is needed. Before adding an API, setting, task, persistent state, driver change, or scheduling dependency, tie it to the human requirement and check existing mechanisms. Identify unexplained scope inherited from a stash or branch.
+## Integration
 
-Use the table to find guidance for the decisions being changed. Read relevant sections, not every file associated with a touched subsystem. Load implementation skills when implementation is needed and `firmware-handoff` at final handoff. Reuse guidance already in context unless it changed or a concrete question requires another read.
+The coordinator writes one task card per unit with a parent, scope, expected
+behaviour, budgets and checks. Workers implement and verify in separate
+worktrees and commit on their own branches. Follow the [Git rules](.agents/rules/git-workflow.md).
+Measured [checks](.agents/rules/testing-debugging.md#testing-and-verification-workflow)
+decide integration. There are no independent review passes.
+
+The coordinator stops and asks the maintainer only for a deliberate change
+to what a person sees or does, new persistent state or a file-format change,
+sleep, power or storage changes, a budget overrun, or a blocking finding
+without a clean fix. When checks pass, the coordinator merges into `develop`
+and sends a short digest with what changed, before and after numbers,
+remaining issues and their owners. The maintainer can veto with `revert <task>`.
+Hardware checks follow the maintainer's schedule and do not block the next unit.
+
+## Find the relevant rules
+
+Read only the sections needed for the decision. Use
+[firmware handoff](.agents/skills/firmware-handoff/SKILL.md) for changes to
+firmware or its build. Documentation and host-only work use the lighter checks.
 
 | Decision being changed | Relevant guidance |
 | --- | --- |
 | Routine builds or host setup | [existing environment](.agents/rules/environment.md#build-in-an-existing-environment) |
 | Personal build flags or ports | [local overrides](.agents/rules/environment.md#platformiolocalini-personal-overrides) |
 | Allocation size/failure, buffer or cache lifetime, hot-path containers, or hardware limits | [hardware-resources.md](.agents/rules/hardware-resources.md); use `heap-discipline` for allocation decisions |
-| Optional features in shared code, new struct fields or template code, device-specific code, or SDK bumps | [flash size](.agents/rules/hardware-resources.md#flash-size-unused-features-must-cost-nothing) |
+| Optional features in shared code, new struct fields or template code, device-specific code, or SDK bumps | [flash size](.agents/rules/hardware-resources.md#flash-size) |
 | Hardware/storage access, rendering contracts, input ownership, or SDK boundaries | [HAL contracts](.agents/rules/architecture-hal.md#hardware-abstraction-layer-hal) and relevant sections of `hal-and-abstractions` |
 | Build flags, dependencies, or board profiles | [build environment and flags](.agents/rules/architecture-hal.md#build-environment) |
 | C or C++ implementation | [coding conventions](.agents/rules/coding-standards.md#naming-conventions); consult the relevant pitfall/allocation section and use `control-flow-clarity` for state modeling |
@@ -42,41 +65,7 @@ Use the table to find guidance for the decisions being changed. Read relevant se
 | User-facing strings or language metadata | [translation workflow](.agents/rules/generated-files-cache.md#translation-workflow) |
 | Generated HTML/i18n or font assets | [generated sources](.agents/rules/generated-files-cache.md#files-generated-by-build-scripts) or [font generation](.agents/rules/generated-files-cache.md#font-generation) |
 | Cache formats, layout persistence, or invalidation | [versioning](.agents/rules/generated-files-cache.md#cache-file-format-versioning) and [invalidation](.agents/rules/generated-files-cache.md#cache-invalidation-rules) |
-| New features, activities, settings, libraries, or dependencies | `SCOPE.md` and the `scope-discipline` skill |
-| Restructuring, extraction, or separating unrelated cleanup | the `refactor-for-review` skill |
-
-Repository-local skills live under `.agents/skills/`. Their descriptions identify specific procedures to use when needed; a keyword match alone does not require loading a skill.
-
-## Human ownership
-
-A PR is a long-term maintenance commitment. Working code is not enough: prefer the simplest design that meets the real requirement, fits `SCOPE.md`, and can be understood and maintained by its human owner.
-
-Fully autonomous end-to-end agents are forbidden. Review subagents inspect code,
-diffs, history, and recorded checks only. The main agent owns verification:
-reviewers may not write files (including temporary diagnostics), run tests/builds,
-commit, publish, deploy, or flash.
-
-The human must write PR descriptions; agents may give concise factual notes and test
-results, never ready-to-paste PR prose. Push only on an explicit human instruction to push;
-edit/commit approval does not authorize it. Never open or close a PR.
-
-This repository is a fork maintained by one person. Do not ask the human to
-"accept", "approve" or "sign off" a finished change. When a change's checks are
-green and its reviews pass, the coordinating agent merges it into the integration
-branch and sends the human a short digest: what moved, the measured numbers, and
-any inherited defect or maintenance item with its owner. The human keeps a veto
-("revert <task>"). Hardware testing happens on the human's own schedule from a
-running checklist, not as a gate before the next change. Stop and ask the human
-only for: a deliberate change of user-visible behavior, new persistent state or a
-file-format change, sleep/power or storage changes, a budget overrun, or a review
-finding that blocks without a clean fix.
-
-Repository-facing prose: use plain English for non-native readers and standard
-technical terms when clearest. Code comments must be short and useful after merge; follow the
-[comment rules](.agents/rules/coding-standards.md#comment-style).
-
-## Mandatory firmware handoff
-
-For every logical change that can affect shipped firmware or its build—including C/C++, build configuration, partitions, code-generation sources, translations, and release scripts—the main agent must complete [firmware-handoff](.agents/skills/firmware-handoff/SKILL.md) before declaring the work ready or making an approved local commit. That skill owns the required checks, the independent reviews, bounded follow-up, and the digest to the human; it does not ask the human to accept.
-
-Read-only inquiries, audits, and reviewers do not run implementation handoff. Pure tests, diagnostics, documentation, and host-only Python scripts use a lighter review unless they alter firmware output or its build. Hardware testing remains the human's responsibility and is required before a PR is opened.
+| Rust ownership, ABI or callbacks | [Rust boundaries](.agents/rules/architecture-hal.md#ownership-and-language-boundaries) |
+| Panel transfers, replay or screenshots | [display contracts](.agents/rules/display.md) |
+| Power, network or storage changes | [device contracts](.agents/rules/device.md) |
+| Scope or structural changes | [scope](.agents/skills/scope-discipline/SKILL.md) and [refactoring](.agents/skills/refactor-for-review/SKILL.md) |

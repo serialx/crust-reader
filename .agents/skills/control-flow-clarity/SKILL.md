@@ -1,15 +1,18 @@
 ---
 name: control-flow-clarity
-description: C/C++ state modeling and discrete-value dispatch. Use when introducing state/mode representations or refactoring branches on one discriminant.
+description: Rust and C/C++ state modeling and discrete-value dispatch. Use when introducing state/mode representations or refactoring branches on one discriminant.
 ---
 
 # Control-Flow Clarity
 
-The goal: a reviewer verifies correctness by reading, not by tracing. Branching
+Make each state transition clear from the code. Branching
 that mirrors the problem's shape is self-evident; branching that encodes it in
 ad-hoc ints and nesting forces the reader to reconstruct intent.
 
 ## Core moves
+
+In Rust, use an enum and exhaustive `match` for closed states. Validate
+raw ABI values before constructing an enum. For C++ use the following steps.
 
 - **Use `enum class` for multiple states/modes instead of numeric codes or combinations of flags.** Keep genuine boolean conditions as booleans.
   A variable kept honest by a comment ("0 = hidden, 1 = showing, 2 = confirm")

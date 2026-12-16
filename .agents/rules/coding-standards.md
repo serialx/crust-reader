@@ -1,5 +1,12 @@
 ## Coding Standards
 
+For Rust, use the [ownership rules](architecture-hal.md#ownership-and-language-boundaries)
+and [ABI guide](../../docs/contributing/rust.md). Document safety conditions
+at unsafe boundaries. Check pointer validity, length, aliasing, alignment
+and how long each callback can borrow data. Avoid unwinding through C.
+Use fallible reservation before growing a buffer and test the failure path.
+The following conventions cover C and C++.
+
 ### Naming Conventions
 
 Classes/files use PascalCase, methods/variables camelCase, constants
@@ -72,8 +79,8 @@ limit instantiations through explicit instantiation in a `.cpp` file.
 
 ### Error Handling Philosophy
 
-Log with `LOG_ERR` before an error return or fallback. No exceptions or explicit
-`abort()`. Assertions are reserved for fatal impossible states; restart is for
+Log with `LOG_ERR` before an error return or fallback. Use ordinary failure returns for recoverable errors. Keep fatal
+[transfer](display.md) and [boot](device.md) paths distinct. Assertions are reserved for fatal impossible states; restart is for
 explicit recovery such as OTA completion.
 
 ### Heap Buffer Allocation

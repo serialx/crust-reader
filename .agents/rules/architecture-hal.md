@@ -9,7 +9,7 @@ overrides belong in ignored `platformio.local.ini`.
 
 ### Build Environment
 
-C++20 (`-std=c++2a`), no exceptions or RTTI. Use `LOG_INF`, `LOG_DBG`, or
+Use C++20 without exceptions (`platformio.ini:57`, `platformio.ini:126`). Avoid RTTI. Use `LOG_INF`, `LOG_DBG`, or
 `LOG_ERR` from `Logging.h`, not raw Serial output.
 
 Inspect the selected environment and inheritance in `platformio.ini`.
@@ -18,7 +18,7 @@ USB-MSC profiles use the prebuilt Arduino/TinyUSB graph instead of the
 
 ### Critical Build Flags
 
-Read the selected configuration rather than copying flag values from examples.
+Start at `platformio.ini:47` and trace inheritance for the selected profile.
 Preserve the contracts behind:
 `EINK_DISPLAY_SINGLE_BUFFER_MODE`, `ARDUINO_USB_MODE`,
 `ARDUINO_USB_CDC_ON_BOOT`, `USE_UTF8_LONG_NAMES`, and `DESTRUCTOR_CLOSES_FILE`.
@@ -40,8 +40,8 @@ Memory, power, system, time, frontlight, and tilt also have HAL services.
 Expose a new SDK capability through the relevant HAL with its mutex, logging,
 and error contract.
 
-Use `HalFile`, not raw SdFat/Arduino handles. Every operation and its destructor
-take `storageMutex`. Bypassing it races `SdSpiCard::m_spiActive` and can end an
+Use `HalFile` instead of raw SdFat/Arduino handles. Keep file I/O and close under `storageMutex`
+(`lib/hal/HalStorage.cpp:46`, `lib/hal/HalStorage.cpp:222`). Bypassing it races `SdSpiCard::m_spiActive` and can end an
 SPI transaction against another task's lock, causing FreeRTOS
 `xTaskPriorityDisinherit` assertions. No direct `SdFat`, `SdSpiCard`,
 `FsBaseFile`, `FsFile`, or `SDCardManager` calls outside the HAL.
@@ -58,7 +58,9 @@ Member handles close at the intended release point, such as `onExit()`.
 
 ### Framebuffer ownership
 
-The C3 baseline has one panel-sized framebuffer. For temporary grayscale
+C3 uses [bands and replay](display.md). The following applies only where
+a framebuffer exists (`lib/GfxRenderer/GfxRenderer.h:681` and `lib/GfxRenderer/GfxRenderer.h:727`).
+For temporary grayscale
 overlays, pair successful `storeBwBuffer()` with `restoreBwBuffer()` or discard
 when the underlying page changed. Backups are chunked; do not add a second
 full-screen buffer. Use renderer/display capabilities for strip grayscale.
@@ -71,13 +73,13 @@ release it before restoration, and redraw afterward.
 
 ### Storage modes
 
-USB Drive gives the host exclusive raw SD ownership. Stop filesystem users and
+See `lib/hal/HalStorage.h:30`. USB Drive gives the host exclusive raw SD ownership. Stop filesystem users and
 pending navigation; follow `UsbDriveActivity` and `ActivityManager::loop()`.
 Exit through the required restart instead of re-enabling filesystem access early.
 
 ### Service and plugin contracts
 
-Service policy/formats live in SD-card plugins. Firmware provides generic web
+Plugin-specific policy and formats live in SD-card plugins. Firmware provides generic web
 endpoints, bounded jobs, declarative catalog screens, events, and protection
 primitives. Browser `plugin.js` runs in the browser; the device interprets
 manifests/request templates, not arbitrary JavaScript.
@@ -91,3 +93,54 @@ Consult the contract being changed:
   normalize user paths and escape filenames through existing helpers.
 - Protected reads: inspect `Epub` and pinned SDK `ContentProtection` before changing
   decrypt-on-read/key handling. Keep service activation policy in plugins.
+
+## Ownership and language boundaries
+
+Preserve the allocation sequence for each screen. For fixed inline storage, test the bound
+exhaustively and report overflow.
+See `rust/crates/xp-ffi/src/app/epub/children/commands.rs:16`,
+`rust/crates/xp-ffi/src/app/epub/children/commands.rs:53`,
+`src/activities/home/FileBrowserActivity.cpp:899`,
+`src/activities/reader/ReaderChromeListActivity.cpp:29`.
+
+Allocate an owner once, fallibly and in place. When a raw target must survive moves,
+consume the box into StableOwner before exposing the target, share access and drop once.
+See `rust/crates/xp-ffi/src/app/stable_owner.rs:8`,
+`rust/crates/xp-ffi/src/app/stable_owner.rs:21`,
+`rust/crates/xp-ffi/src/app/stable_owner.rs:40`.
+
+Read settings from the existing snapshot at each use. Do not add a Rust settings cache.
+See `rust/crates/xp-ffi/src/app/epub/settings.rs:110`.
+
+In a completed port Rust owns policy, data and file formats. Keep C++ callbacks for
+hardware, SDK or third-party services and document any new return from Rust through C++ to
+Rust with its necessity, owner, frequency, ABI, stack, heap, flash cost and removal
+condition.
+See `scripts/check_rust_ports.py:756`.
+
+Allow port lock additions for renamed or split roots with existing targets, justified
+physical or one-way calls, or conservative references proved unreachable from that root.
+Name the method and reason in policy and treat slot renumbering as a rename.
+See `scripts/check_rust_ports.py:756`.
+
+For a required upstream crossing prefer the existing data owner, then name each
+unavoidable crossing and upstream commit in policy before regenerating both locks. Trace
+sleep-entry, fatal Wi-Fi and rendering crossings in the stack audit.
+See `scripts/rust_ports/policy.txt:1`, `scripts/check_rust_ports.py:758`.
+
+Preserve the synchronous order of inherited return calls across the language boundary and
+track their removal conditions. Count unused callable slots as ABI growth.
+See `scripts/check_rust_ports.py:756`.
+
+Preserve the reader list starting counts of 48, 32, 4 or 24 commands depending on the
+owner. Commands occupy 32 bytes. Growable lists add 16 up to 128 commands. Files starts at
+32 and tries to add 16. On failure it resets the buffer and tries the smaller increase of
+4.
+See `rust/crates/xp-ffi/src/app/epub/children/owned.rs:214`,
+`rust/crates/xp-ffi/src/app/epub/children/owned.rs:247`,
+`rust/crates/xp-ffi/src/app/epub/children/owned.rs:418`,
+`rust/crates/xp-ffi/src/app/epub/children/owned.rs:469`,
+`rust/crates/xp-ffi/src/app/epub/children/commands.rs:53`,
+`rust/crates/xp-ui/src/scene.rs:107`, `src/activities/home/FileBrowserActivity.cpp:890`,
+`src/activities/home/FileBrowserActivity.cpp:899`,
+`src/activities/reader/ReaderChromeListActivity.cpp:29`.

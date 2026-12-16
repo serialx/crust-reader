@@ -18,7 +18,8 @@ Choose the first option meeting size, ownership, and lifetime requirements:
    material. Cache-disabled paths need accessible internal RAM.
 3. Repeated activity work: allocate once, retain and reuse through its lifetime;
    cleanup follows [activity ownership](../../rules/ui-activities.md#activity-lifecycle-and-memory-management).
-4. Other fallible storage: use checked `makeUniqueNoThrow` ownership.
+4. For other fallible storage use checked `makeUniqueNoThrow` in C++ or
+   fallible allocation and reservation in Rust. Respect [retention limits](../../rules/display.md).
 5. C/SDK ownership transfer: raw allocation only under the checked-allocation
    contract, with the receiving owner and matching deallocator identified.
 

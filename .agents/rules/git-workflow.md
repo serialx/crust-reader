@@ -2,20 +2,37 @@
 
 Integration and pull requests target `develop`. Check the branch, status
 and remote URLs before working. Remote names alone do not identify the
-public Crust repository.
+public Crust repository (`serialx/crust-reader`).
 
-- A worker commits only on its own branch in its own worktree. Never push,
-  open a pull request, merge or rebase `develop` as a worker.
+## Every agent
+
+- Commit only on your own branch, in your own worktree when one was made
+  for you. Never push, never open or close a pull request, never merge or
+  rebase `develop`, unless the maintainer told you to in this task.
 - Stage only the unit's files. Preserve unrelated edits and ignored personal
-  configuration. Never use bare `git stash`. If necessary, name the stash
-  and specify the paths. Check the diff and status before committing.
-- Use a short, descriptive subject. Keep unrelated cleanup separate.
-  Omit co-author and generated-by trailers.
-- The coordinator integrates passing work into `develop`. Recheck any
-  result invalidated by integration. Push only on the maintainer's explicit
-  instruction, after verifying the destination and revision.
-- Crust follows CrossPoint releases without a fixed schedule. Never send
-  Crust code upstream as it is. Agents never open issues or pull requests
-  upstream. The maintainer may contribute fixes or ideas separately.
-  Follow the [maintainer procedure](../../docs/contributing/development-workflow.md#publication)
-  for releases.
+  configuration. Check the diff and status before committing.
+- Never use bare `git stash`. To set work aside, make a temporary commit,
+  or use a named stash limited to listed paths.
+- One purpose per commit, with a short subject such as `fix: …`, `perf: …`
+  or `docs: …`. Keep unrelated cleanup separate. No co-author or
+  generated-by trailers.
+- If commit signing fails because the key is not available, commit with
+  `--no-gpg-sign` for that command only and say so in the hand-back. Do not
+  change the Git configuration.
+- Keep build output, logs and reports out of commits.
+
+## Coordinator
+
+- Merge passing work into `develop` and repeat any check that the merge
+  could have invalidated.
+- Push only on the maintainer's explicit instruction, after verifying the
+  destination and the revision. An instruction to push covers that push
+  only.
+- Remove the worktree and branch of a merged unit.
+
+## Upstream and releases
+
+Crust follows CrossPoint releases without a fixed schedule. Crust code is
+not sent upstream as it is. Agents never open issues or pull requests on
+CrossPoint; the maintainer may contribute fixes or ideas there separately.
+Releases follow the [maintainer procedure](../../docs/contributing/development-workflow.md#publication).

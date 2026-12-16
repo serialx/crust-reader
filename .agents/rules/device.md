@@ -1,6 +1,6 @@
 # Power, storage and services
 
-Follow the [decision boundaries](../../AGENTS.md#integration) before changing
+Follow the [stop-and-ask cases](../../AGENTS.md#rules-that-always-apply) before changing
 sleep, power or storage. Keep the [file contracts](generated-files-cache.md)
 and [service interfaces](architecture-hal.md#service-and-plugin-contracts).
 

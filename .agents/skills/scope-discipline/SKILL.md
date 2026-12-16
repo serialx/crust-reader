@@ -14,5 +14,5 @@ in [governance](../../../GOVERNANCE.md).
 Trace the existing owner and callers before adding an API, dependency,
 task or cache. Explain why existing mechanisms cannot do the job. Check
 the effect on saved data, device behaviour, every affected profile and
-the build. Apply the [decision boundaries](../../../AGENTS.md#integration).
+the build. Apply the [stop-and-ask cases](../../../AGENTS.md#rules-that-always-apply).
 Check that the final diff and tests cover only this purpose.

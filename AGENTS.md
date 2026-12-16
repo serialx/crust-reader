@@ -1,49 +1,106 @@
 # Crust Reader agent guide
 
-Crust is an experiment, not meant for stable, everyday use. AI coding agents
-write all the code. There is no human code review. Read [scope](SCOPE.md)
-and [known differences](docs/crust-differences.md) first.
+Crust Reader is a fork of CrossPoint Reader, an e-reader firmware for the
+ESP32-C3 Xteink X3 and X4 and some other boards. It is an experiment: a
+step-by-step rewrite in Rust. It is not meant for stable, everyday use.
+AI coding agents write all the code. There is no human code review, so the
+measured checks below are the only gate. Do not skip one silently.
 
-Compatibility with the same-numbered CrossPoint release is a goal, not a
-guarantee. Keep features, settings, file formats and SD layout compatible.
-Change what people see or do only by decision. Never change what files and
-programs see. Preserve protocol identifiers, paths and stored values, even
-when names shown to readers differ. Never add an LCP release key.
+## Rules that always apply
 
-## Start here
+1. **Compatibility goal.** Keep features, settings, file formats and SD
+   layout the same as the CrossPoint release with the same number. It is a
+   goal, not a guarantee. Never change what files and programs see: paths
+   such as `/.crosspoint/`, stored values, cache versions and protocol
+   identifiers. Names shown to a person may differ. See [scope](SCOPE.md)
+   and [known differences](docs/crust-differences.md).
+2. **Stop and ask** before any of these. Ask the coordinator if you have
+   one, otherwise the person who gave you the task:
+   - a deliberate change to what a person sees or does;
+   - new persistent state or a file-format change;
+   - a change to sleep, power or storage behaviour;
+   - a change to what the panel receives on a C3 board (commands, bytes,
+     order, refresh kinds or counts), see [display](.agents/rules/display.md);
+   - a budget in the task that cannot be met;
+   - a blocking finding without a clean fix.
+   Do not ask for approval of finished work that is inside the task.
+3. **Git.** Work on your own branch. Never push, never open or close a pull
+   request, never merge or rebase `develop`, unless the maintainer told you
+   to in this task. No co-author or generated-by trailers. No bare
+   `git stash`. See [Git rules](.agents/rules/git-workflow.md).
+4. **Secrets and private files.** Never print the environment or a variable
+   that may hold a credential. Never type or ask for a Wi-Fi password.
+   Never copy private books, fonts or dictionaries into the repository,
+   logs or reports. Use the public fixtures under `test/`.
+5. **Devices.** Do not flash a device or open a serial port unless the task
+   says so. Only one agent uses a device at a time. No button presses and
+   no deep sleep in an automated pass unless the maintainer agreed.
+6. **Upstream.** Never open an issue or pull request on CrossPoint. Never
+   add an LCP release key.
+7. **Claims.** Give a source line or a test for each claim. Report what you
+   ran with its result, and name each check you did not run and why.
+   Write plain English for non-native readers.
 
-Run `uname -s`, `git branch --show-current`, `git remote -v`, `git status --short`
-and `git submodule status`. Check the [SDK](freeink-sdk/docs/README.md) at
-the pinned revision. Resolve a missing or different checkout before relying
-on it. Inspect the selected board, relevant callers and existing behaviour.
-Explain unexpected inherited changes. Cite source lines or tests for claims.
-Use plain English for non-native readers.
+## How work moves
 
-Never print the environment or any variable that might hold a credential.
-Never type or request a Wi-Fi password. Never copy private books, fonts
-or dictionaries into the repository, logs or evidence. Use public fixtures.
+- The **maintainer** sets scope, decides the stop-and-ask cases and
+  controls publication. The maintainer can undo any unit with
+  `revert <task>`.
+- A **coordinator** agent writes one task card per unit: parent revision,
+  scope, expected behaviour, budgets and checks. It starts workers, checks
+  each hand-back against the card, merges passing work into `develop` and
+  sends the maintainer a digest. It does not wait for approval.
+- A **worker** agent implements one unit in its own worktree and branch,
+  runs the checks and hands back. It does not merge.
 
-## Integration
+If you received a task card, you are a worker. If a person gave you a task
+directly and no coordinator is involved, act as a worker and hand back to
+that person; merge only if they ask. There are no independent review
+passes. Hardware checks follow the maintainer's schedule and do not block
+the next unit.
 
-The coordinator writes one task card per unit with a parent, scope, expected
-behaviour, budgets and checks. Workers implement and verify in separate
-worktrees and commit on their own branches. Follow the [Git rules](.agents/rules/git-workflow.md).
-Measured [checks](.agents/rules/testing-debugging.md#testing-and-verification-workflow)
-decide integration. There are no independent review passes.
+## Start
 
-The coordinator stops and asks the maintainer only for a deliberate change
-to what a person sees or does, new persistent state or a file-format change,
-sleep, power or storage changes, a budget overrun, or a blocking finding
-without a clean fix. When checks pass, the coordinator merges into `develop`
-and sends a short digest with what changed, before and after numbers,
-remaining issues and their owners. The maintainer can veto with `revert <task>`.
-Hardware checks follow the maintainer's schedule and do not block the next unit.
+Run `uname -s`, `git branch --show-current`, `git remote -v`,
+`git status --short` and `git submodule status`. Create your branch from
+the parent named in the task, or from `develop`. Record the parent
+revision: every comparison is against it. The [SDK](freeink-sdk/docs/README.md)
+must be at the pinned revision. Explain unexpected changes you find in the
+tree; do not remove them.
+
+Then read only the rule sections that match your change (table below),
+inspect the code and its callers, and state how the change will be checked
+before you edit.
+
+## Checks before hand-back
+
+Pick the row that matches the files you changed. Commands are in
+[verification](.agents/rules/testing-debugging.md).
+
+| Change | Required checks |
+| --- | --- |
+| Documents only | Links and anchors resolve; examples match the source; tests that read the changed files |
+| Host-only scripts, tests or diagnostics | The above, plus the affected host tests and the changed commands, including a failure case |
+| Anything that can change the firmware or its build (C, C++, Rust, build flags, partitions, generated inputs, translations, release scripts) | Formatting, static analysis, Rust tests, host tests, a `default` build, image size and static RAM against the parent, the stack audit, the emulator comparison against the parent on X3 and X4, and heap numbers on affected screens |
+
+A check that cannot run on your machine (for example, no emulator) is
+reported as not run. It is never reported as passed, and it is not replaced
+by reasoning. For firmware changes follow
+[hand back a change](.agents/skills/firmware-handoff/SKILL.md).
+
+## Hand-back
+
+Commit, then report in this form:
+
+- **What changed:** two or three sentences, with the branch, commit and parent.
+- **Checks:** each check with its command and result; each check not run, with the reason.
+- **Numbers:** before and after for image size, static RAM, and any stack, heap or timing value the change can move. Give the reason for each increase.
+- **Open items:** inherited defects found, hardware steps still to do with the expected result, anything the next unit must know.
+
+The coordinator's digest to the maintainer has the same four parts, in
+short form, and ends with the veto line `revert <task>`.
 
 ## Find the relevant rules
-
-Read only the sections needed for the decision. Use
-[firmware handoff](.agents/skills/firmware-handoff/SKILL.md) for changes to
-firmware or its build. Documentation and host-only work use the lighter checks.
 
 | Decision being changed | Relevant guidance |
 | --- | --- |

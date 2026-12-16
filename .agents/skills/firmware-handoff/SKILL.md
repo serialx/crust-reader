@@ -1,22 +1,31 @@
 ---
 name: firmware-handoff
-description: Check a change against its parent and report the results for integration.
+description: Check a change that can affect the firmware or its build against its parent, and report the results. Use before the final commit and hand-back of such a change.
 ---
 
 # Hand back a change
 
-1. Inspect the final diff against the named parent. Account for every file,
-   including generated inputs and dependency pins. Check scope and the
-   affected topic rules from the [guide](../../../AGENTS.md).
-2. Run the [applicable checks](../../rules/testing-debugging.md#testing-and-verification-workflow).
-   Treat changes to build scripts, partitions, translations, generated inputs
-   and release automation as firmware work when they affect the build or output.
-   Fix failures in scope and repeat affected checks. Identify inherited failures
-   by reproducing them on the parent. Report any unresolved gap.
-3. Give the coordinator the commit, parent, commands, results and evidence
-   locations. Include before and after measurements, the cause of increases,
-   and a short hardware checklist with expected results and signs of failure.
-   Distinguish what ran from what is scheduled.
-4. The coordinator checks the results against the task card, integrates
-   passing work and sends the [digest](../../../AGENTS.md#integration).
-   There is no independent review round or approval step.
+1. **Diff.** Inspect the final diff against the parent. Account for every
+   file, including generated inputs and dependency pins. Check that it
+   stays inside the task and inside [scope](../../../SCOPE.md), and that no
+   [stop-and-ask case](../../../AGENTS.md#rules-that-always-apply) was
+   crossed without an answer.
+2. **Checks.** Run the [firmware checks](../../rules/testing-debugging.md#firmware-checks)
+   on the final commit. Changes to build scripts, partitions, translations,
+   generated inputs and release automation count as firmware changes when
+   they can affect the build or its output. Fix failures that belong to the
+   change and repeat the affected checks. A failure you believe is
+   inherited must be reproduced on the parent before you call it inherited.
+3. **Numbers.** Build the parent the same way and give before and after:
+   image size, static RAM, stack routes that changed, and heap numbers on
+   the affected screens. Give a one-line reason for each increase.
+4. **Hardware list.** Write a short checklist for the maintainer: the
+   steps, the expected result and what a failure looks like. Mark it as
+   not yet run unless the task included a device pass.
+5. **Report.** Commit, then hand back in the
+   [form in the guide](../../../AGENTS.md#hand-back). Separate what ran
+   from what did not.
+
+The coordinator checks the report against the task card, merges passing
+work and sends the digest. There is no independent review round and no
+approval step.

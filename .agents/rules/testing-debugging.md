@@ -1,18 +1,32 @@
 # Verification
 
-### Testing and verification workflow
+There is no human code review. These checks are the gate. Run them on the
+final commit and compare with the parent revision of the task. Report a
+check that could not run as not run, with the reason.
 
-Documentation only — inspect the diff, resolve links and anchors, check
-examples against source and run tests that read the changed files.
-For host-only scripts, diagnostics or tests, also run the affected host
-tests and exercise changed commands, including failure cases. If a change
-can affect firmware or its build, run all the firmware checks below.
+## Testing and verification workflow
+
+| Change | Checks |
+| --- | --- |
+| Documents only | Inspect the diff, resolve links and anchors, check examples against the source, run the tests that read the changed files (`node --test test/firmware_comment.test.js` reads `README.md`) |
+| Host-only scripts, tests or diagnostics | The above, the affected host tests, and the changed commands including a failure case |
+| Anything that can affect the firmware or its build | All [firmware checks](#firmware-checks) |
+
+## Firmware checks
+
+1. Formatting and static analysis
+2. Rust tests and host tests
+3. `default` build, with image size and static RAM against the parent
+4. Stack audit, with no ceiling raised
+5. Emulator comparison against the parent on X3 and X4
+6. Heap numbers on the affected screens against the parent
+7. Affected board profiles other than the shared C3 image
 
 ### Code quality
 
-Start in a clean checkout of the revision under test. Use the
+Use a clean checkout of the revision under test, the
 [toolchain setup](../../docs/contributing/rust.md#toolchain-and-offline-setup)
-and CI dependencies, including QRCode and libc++
+and the CI dependencies, including QRCode and libc++
 (`.github/workflows/ci.yml:26`, `.github/workflows/ci.yml:94`,
 `.github/workflows/ci.yml:248`, `.github/workflows/ci.yml:287`,
 `.github/workflows/ci.yml:301`).
@@ -31,9 +45,12 @@ cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release
 test/run_host_tests.sh default build/test
 ```
 
-Manual CI dispatch uses `test/run_host_tests.sh full build/test`. Check
-affected profiles as well as the shared C3 image. For the linked X3 audit
-put the RISC-V toolchain on PATH as in the [audit guide](../../test/stack_routes/README.md).
+Manual CI dispatch uses `test/run_host_tests.sh full build/test`.
+
+### Build, size and stack
+
+For the linked X3 audit put the RISC-V toolchain on PATH as in the
+[audit guide](../../test/stack_routes/README.md).
 
 ```bash
 set -euo pipefail
@@ -43,22 +60,38 @@ python3 .github/scripts/firmware-stats.py pio.log default "$(git rev-parse HEAD)
 python3 test/stack_routes/audit.py --elf .pio/build/default/firmware.elf --out build/stack-audit
 ```
 
-Use the task parent in place of `HEAD^` for a multi-commit unit. Compare
-with matching parent stats (`.github/workflows/ci.yml:190`, `.github/workflows/ci.yml:211`). Keep
-generated reports out of commits. Check both stack reports, including inherited excesses. Never raise a ceiling.
-Report [stack routes, image size and static RAM](hardware-resources.md)
-against the parent. On affected screens report free heap, minimum free heap
-and largest block against the parent and explain any loss. Measure internal
-memory and PSRAM separately, including warm repeats and return to the
-starting screen. Record board, settings, revisions, workload and inputs.
+Use the task parent in place of `HEAD^` for a unit with several commits.
+Build the parent the same way and compare the two results
+(`.github/workflows/ci.yml:190`, `.github/workflows/ci.yml:211`). Keep
+generated reports out of commits. Read both stack reports, including the
+inherited excesses, and never raise a ceiling. Report
+[stack routes, image size and static RAM](hardware-resources.md) against
+the parent, with a one-line reason for each increase. Also build each other
+board profile the change can affect.
 
-### Emulator and panel checks
+### Heap
+
+On the affected screens report free heap, minimum free heap and largest
+block against the parent and explain any loss. There is no fixed threshold.
+Measure internal memory and PSRAM separately, including a warm repeat and
+the return to the starting screen. Record board, settings, revisions,
+workload and inputs. These numbers come from the emulator run or from a
+device pass; without either, report them as not measured.
+
+### Emulator comparison
+
+The comparison needs the eink-qemu emulator named in the
+[screen oracle guide](../../test/ui_screens/README.md#prerequisites-and-build)
+and its identity file. They are not part of this repository. If you do not
+have them, ask the coordinator or the person who gave you the task for the
+path of the identity file. If there is none, report the comparison as not
+run.
 
 Compare parent and candidate on X3 and X4, both polarities. Build
 `pio run -e ui_oracle` in each worktree with identical version text and
 the [local activity fixtures](../../test/ui_screens/README.md#local-activity-entry-fixtures).
-Use the same emulator identity and fresh external output directories.
-Replace the uppercase arguments with paths.
+Use the same emulator identity and fresh output directories outside the
+repository. Replace the uppercase arguments with paths.
 
 ```sh
 python3 test/ui_screens/matrix.py --build PARENT_BUILD --emulator-identity EMULATOR_JSON --out BEFORE
@@ -66,30 +99,39 @@ python3 test/ui_screens/matrix.py --build CANDIDATE_BUILD --emulator-identity EM
 python3 test/ui_screens/compare.py BEFORE AFTER --json RESULT
 ```
 
-For changed panel uploads, neither the emulator nor screenshots can judge
-the physical result. Require transfer byte equality including commands,
-order and chip-select boundaries except for documented decisions and
-[corrected pictures](display.md). Compare refresh kinds and counts too.
-Record traces by controller and schedule a visual check on each affected
-controller. A pass on one never qualifies another. Report hardware as
-pending until checked. Check ghosting, gray levels, borders and inversion.
+A change that should not alter any screen must give identical pictures and
+identical refresh sequences. For a change that alters a screen on purpose,
+list each differing state and show that nothing else differs.
 
-### Devices and privacy
+### Panel uploads
 
-Hardware runs on the maintainer's schedule. Keep a checklist with expected
-results and failure signs. Only one agent may use a device at a time.
-Automated passes use no button presses or deep sleep unless the maintainer
-agrees. Follow [privacy rules](../../AGENTS.md#start-here) for every log
+For a change to what a panel receives, neither the emulator pictures nor
+screenshots can judge the physical result. Require transfer byte equality
+including commands, order and chip-select boundaries, except for decided
+differences and [corrected pictures](display.md). Compare refresh kinds and
+counts too. Record traces by controller and put a visual check for each
+affected controller on the hardware list. A pass on one controller never
+qualifies another. Report hardware as pending until checked. The visual
+check covers ghosting, gray levels, borders and inversion.
+
+## Devices and privacy
+
+Hardware runs on the maintainer's schedule and is not a gate before the
+next unit. Do not flash a device or open a serial port unless the task says
+so. Keep a checklist with expected results and failure signs. Only one
+agent may use a device at a time. Automated passes use no button presses
+and no deep sleep unless the maintainer agrees. Follow the
+[privacy rules](../../AGENTS.md#rules-that-always-apply) for every log
 and fixture. Use all orientations and relevant remappings for changed
 input or drawing. Back up progress before testing cache regeneration.
 
-### Compact build output
+## Compact build output
 
 Preserve the exit status and save redacted output outside the repository.
 Report the target, result and log location. Inspect the relevant failure
 context. A failed setup leaves the build unchecked.
 
-### Debugging Crashes
+## Debugging Crashes
 
 Use serial traces to establish the failure path before changing resources.
 
@@ -105,20 +147,20 @@ Use serial traces to establish the failure path before changing resources.
 - Watchdog: inspect blocking I/O and loops against the configured timeout;
   preserve task scheduling/yield behavior when changing the work.
 
-### CI/CD Pipeline Awareness
+## CI/CD Pipeline Awareness
 
 Inspect current matrices under `.github/workflows/` before claiming board
 coverage. Preserve pinned core/packages and patches. Release/RC board-specific
 asset naming must agree with OTA discovery. Fix existing CI failures affecting
 the change before handoff.
 
-### Serial Monitor Options
+## Serial Monitor Options
 
 Use `python3 scripts/debugging_monitor.py` for enhanced logs or
 `pio device monitor` / the IDE monitor. Device access and measurements remain
 within the authorized task.
 
-### Live Debugging Patterns
+## Live Debugging Patterns
 
 See `lib/Logging/Logging.h:69`. Use `LOG_DBG` for measurements, `LOG_LEVEL=2` for debug logging, and
 `logSerial.flush()` when a crash may lose buffered output. Task stack diagnostics
@@ -128,8 +170,9 @@ those log values are supplied.
 
 ## Comparisons and checks
 
-These are manual comparisons. The cited harnesses supply observations and
-cover specific workloads. They do not enforce every acceptance condition.
+These rules say how to judge a comparison between parent and candidate.
+They are applied by the agent, not enforced by a script: the cited
+harnesses supply the observations for specific workloads.
 
 Preserve ordinary screen behaviour and pixels. Keep native reference sources as test-only
 text outside include paths and remove unused copies.

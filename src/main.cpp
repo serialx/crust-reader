@@ -2,6 +2,7 @@
 #include <BitmapHelpers.h>
 #include <BlePageTurner.h>
 #include <BoardConfig.h>
+#include <Branding.h>
 #include <Epub.h>
 #include <FontCacheManager.h>
 #include <GfxRenderer.h>
@@ -46,7 +47,6 @@
 #include <iterator>
 #include <optional>
 
-#include "Branding.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "KOReaderCredentialStore.h"

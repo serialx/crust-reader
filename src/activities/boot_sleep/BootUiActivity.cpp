@@ -1,6 +1,7 @@
 #include "BootUiActivity.h"
 
 #include <BoardConfig.h>
+#include <Branding.h>
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Memory.h>
@@ -10,7 +11,6 @@
 #include <cmath>
 #include <cstddef>
 
-#include "Branding.h"
 #include "SleepFrame.h"
 #include "components/BootSplashPresentation.h"
 #include "components/ResidentImageFrame.h"

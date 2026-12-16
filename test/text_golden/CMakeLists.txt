@@ -36,7 +36,7 @@ add_executable(TextGolden TextGolden.cpp ${INSTRUMENTED}/GfxRenderer.cpp
   ${FT_SOURCES})
 use_golden_fonts(TextGolden TextGolden.cpp)
 target_include_directories(TextGolden PRIVATE ${INSTRUMENTED} stubs .
-  ${REPO_ROOT}/src ${REPO_ROOT}/lib/GfxRenderer ${REPO_ROOT}/test/sdfont_legacy ${REPO_ROOT}/lib/EpdFont
+  ${REPO_ROOT}/src ${REPO_ROOT}/lib/Branding ${REPO_ROOT}/lib/GfxRenderer ${REPO_ROOT}/test/sdfont_legacy ${REPO_ROOT}/lib/EpdFont
   ${REPO_ROOT}/lib/MiniBidi ${REPO_ROOT}/lib/Memory ${REPO_ROOT}/lib/Utf8
   ${REPO_ROOT}/lib/InflateReader
   ${FONT_SDK}/include ${FONT_SDK}/third_party/freetype/include ${FONT_SDK}/third_party/stb)

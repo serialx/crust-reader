@@ -248,6 +248,17 @@ class SelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'executable_identity'):
             compare(self.a, self.b)
 
+    def test_release_identity_must_match(self):
+        emulator = {'release_version': '1.2.3', 'rom_sha256': 'rom', 'heap_plugin_sha256': 'heap'}
+        self.meta['emulator'] = emulator
+        save(self.a / 'manifest.json', self.meta)
+        for key in emulator:
+            with self.subTest(key=key):
+                self.meta['emulator'] = dict(emulator, **{key: 'changed'})
+                save(self.b / 'manifest.json', self.meta)
+                with self.assertRaisesRegex(ValueError, f'Incompatible emulator identities: {key}'):
+                    compare(self.a, self.b)
+
     def test_identity_excludes_paths(self):
         identity = {'cli': '/one', 'qemu': '/two', 'cli_sha256': 'a', 'qemu_sha256': 'b',
                     'cli_version': '1', 'qemu_version': '2'}

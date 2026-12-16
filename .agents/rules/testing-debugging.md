@@ -107,12 +107,14 @@ device pass; without either, report them as not measured.
 
 ### Emulator comparison
 
-The comparison needs the eink-qemu emulator named in the
-[screen oracle guide](../../test/ui_screens/README.md#prerequisites-and-build)
-and its identity file. They are not part of this repository. If you do not
-have them, ask the coordinator or the person who gave you the task for the
-path of the identity file. If there is none, report the comparison as not
-run.
+Install the latest eink-qemu release using the prerequisites in the
+[screen oracle guide](../../test/ui_screens/README.md#prerequisites-and-build).
+The command writes `EMULATOR_DIR/emulator-identity.json` for use as `EMULATOR_JSON`
+in both captures below.
+
+```sh
+python3 test/ui_screens/setup_emulator.py --out EMULATOR_DIR
+```
 
 Run the matrix while no other heavy job runs on the machine. A full run
 takes about half an hour with four sessions.

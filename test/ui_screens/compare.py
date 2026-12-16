@@ -49,10 +49,21 @@ def compare(old, new, selection=None):
     selected = declared_cases(json.loads((HERE / 'screens.json').read_text()), selection) if selection is not None else None
     a, aa = read_capture(old, selected)
     b, bb = read_capture(new, selected)
+    if a.get('executable_identity') != b.get('executable_identity'):
+        raise ValueError('Incompatible emulator identities: CLI or QEMU hashes or versions differ (executable_identity)')
     for key in ['schema', 'suite_sha256', 'harness_sha256', 'xtc_fixture_sha256',
-                'executable_identity', 'rtc', 'sleep', 'turbo', 'ghosting', 'input_quiet_ms', 'reader_input_quiet_ms']:
+                'rtc', 'sleep', 'turbo', 'ghosting', 'input_quiet_ms', 'reader_input_quiet_ms']:
         if a.get(key) != b.get(key):
             raise ValueError(f'Incompatible capture setting: {key}')
+    left_emulator, right_emulator = (meta.get('emulator') for meta in (a, b))
+    if any(isinstance(emulator, dict) and 'release_version' in emulator
+           for emulator in (left_emulator, right_emulator)):
+        if not isinstance(left_emulator, dict) or not isinstance(right_emulator, dict):
+            raise ValueError('Incompatible emulator identities: missing release metadata')
+        for key in ('release_version', 'cli_asset_sha256', 'qemu_asset_sha256',
+                    'rom_sha256', 'wire_plugin_sha256', 'heap_plugin_sha256'):
+            if left_emulator.get(key) != right_emulator.get(key):
+                raise ValueError(f'Incompatible emulator identities: {key}')
     if set(aa) != set(bb):
         raise ValueError(f'Screen sets differ: missing={sorted(set(aa)-set(bb))}, extra={sorted(set(bb)-set(aa))}')
     left_runs = {r['name']: r for r in a['runs']}

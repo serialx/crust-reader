@@ -2,6 +2,7 @@
 
 #include <FontCacheManager.h>
 #include <HalStorage.h>
+#include <I18n.h>
 #include <KOReaderCredentialStore.h>
 #include <KOReaderDocumentId.h>
 #include <Memory.h>
@@ -243,7 +244,7 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
           LOG_ERR("READER", "OOM: EndOfBookOptions");
           break;
         case XP_UI_READER_BASE_COMMAND_END_LOAD:
-          o.endOfBookOptions->loadOnce(o.bookPath);
+          o.endOfBookOptions->loadOnce(o.bookPath, tr(STR_EOB_HOME));
           break;
         case XP_UI_READER_BASE_COMMAND_END_RENDER:
           return o.endOfBookOptions->render(o.renderer, o.mappedInput);

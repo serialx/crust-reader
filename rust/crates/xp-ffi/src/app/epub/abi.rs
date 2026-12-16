@@ -567,7 +567,8 @@ pub struct XpEpubLeaves {
     ) -> u8,
     pub end_open: unsafe extern "C" fn() -> *mut core::ffi::c_void,
     pub end_close: unsafe extern "C" fn(r#end: *mut core::ffi::c_void),
-    pub end_load: unsafe extern "C" fn(r#end: *mut core::ffi::c_void, path: XpAppText),
+    pub end_load:
+        unsafe extern "C" fn(r#end: *mut core::ffi::c_void, path: XpAppText, home_label: XpAppText),
     pub end_menu_active: unsafe extern "C" fn(r#end: *mut core::ffi::c_void) -> u8,
     pub end_input: unsafe extern "C" fn(
         r#end: *mut core::ffi::c_void,

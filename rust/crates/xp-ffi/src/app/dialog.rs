@@ -25,7 +25,6 @@ extern "C" {
     fn xp_dialog_layout(object: *mut c_void, out: *mut Layout);
     fn xp_dialog_metrics(object: *mut c_void) -> Metrics;
     fn xp_dialog_footer(object: *mut c_void, clip: Rect, labels: *const abi::Text);
-    fn xp_dialog_format(format: u16, value: i32, unsigned: u8, out: *mut u8, size: usize);
     fn xp_dialog_log(object: *mut c_void, event: u8, bytes: u32);
     fn xp_dialog_deliver(legacy: *const abi::Legacy, parent: *mut c_void, kind: u8, value: u32);
 }
@@ -108,7 +107,13 @@ unsafe impl Host for NativeHost {
         })
     }
     fn format_number(&self, id: u16, value: i32, unsigned: bool, out: &mut [u8]) {
-        unsafe { xp_dialog_format(id, value, unsigned.into(), out.as_mut_ptr(), out.len()) };
+        if unsigned {
+            self.with_translation(id, |format| {
+                owner::format_number(out, format.to_bytes(), value)
+            });
+        } else {
+            owner::format_number(out, b"%d", value);
+        }
     }
     fn with_metrics<R>(&self, consume: impl FnOnce(&mut dyn TextMetrics) -> R) -> R {
         let metrics = unsafe { xp_dialog_metrics(self.object.as_ptr()) };

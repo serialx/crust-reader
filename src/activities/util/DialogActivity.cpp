@@ -1,9 +1,5 @@
 #include "DialogActivity.h"
 
-#include <I18n.h>
-
-#include <cstdio>
-
 #include "activities/OwnedLegacyActivity.h"
 #include "activities/reader/RustReaderDrawing.h"
 
@@ -54,12 +50,6 @@ void xp_dialog_release_launch(void* object) { dialog(object).releaseLaunch(); }
 void xp_dialog_layout(void* object, XpUiUtilityLayout* out) { dialog(object).layout(*out); }
 XpUiMetrics xp_dialog_metrics(void* object) { return dialog(object).metrics(); }
 void xp_dialog_footer(void* object, XpUiRect clip, const XpAppText* labels) { dialog(object).footer(clip, labels); }
-void xp_dialog_format(uint16_t format, int32_t value, uint8_t asUnsigned, uint8_t* out, size_t size) {
-  if (asUnsigned)
-    snprintf(reinterpret_cast<char*>(out), size, I18N.get(static_cast<StrId>(format)), static_cast<unsigned>(value));
-  else
-    snprintf(reinterpret_cast<char*>(out), size, "%d", value);
-}
 void xp_dialog_log(void* object, uint8_t event, uint32_t bytes) {
   dialog(object).log(static_cast<DialogActivity::Log>(event), bytes);
 }

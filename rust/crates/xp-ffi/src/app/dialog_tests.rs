@@ -547,15 +547,6 @@ unsafe extern "C" fn xp_dialog_footer(_: *mut c_void, _: Rect, labels: *const ab
     }
 }
 #[no_mangle]
-unsafe extern "C" fn xp_dialog_format(_: u16, v: i32, _: u8, out: *mut u8, n: usize) {
-    let t = v.to_string();
-    let len = t.len().min(n - 1);
-    unsafe {
-        ptr::copy_nonoverlapping(t.as_ptr(), out, len);
-        out.add(len).write(0)
-    };
-}
-#[no_mangle]
 unsafe extern "C" fn xp_dialog_log(_: *mut c_void, event: u8, _: u32) {
     state(|s| s.logs.push(event));
 }

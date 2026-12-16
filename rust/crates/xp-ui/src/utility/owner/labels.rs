@@ -233,6 +233,53 @@ fn append(out: &mut [u8], start: usize, text: &[u8]) -> usize {
 fn copy(out: &mut [u8], text: &[u8]) {
     append(out, 0, text);
 }
+/// Formats `value` through a translated value format, as the bounded C
+/// formatter does for `%u`, `%d`, `%i` and `%%`. Output stops one byte before
+/// the end of `out` and always ends with NUL. Any other `%` is copied as text.
+pub fn format_number(out: &mut [u8], format: &[u8], value: i32) {
+    let Some(limit) = out.len().checked_sub(1) else {
+        return;
+    };
+    let mut used = 0;
+    let mut rest = format;
+    while let [byte, tail @ ..] = rest {
+        rest = tail;
+        let mut digits = [0; 11];
+        let text: &[u8] = match (*byte, rest.first()) {
+            (b'%', Some(b'%')) => b"%",
+            (b'%', Some(b'u')) => decimal(&mut digits, value as u32, false),
+            (b'%', Some(b'd' | b'i')) => decimal(&mut digits, value.unsigned_abs(), value < 0),
+            _ => {
+                if used < limit {
+                    out[used] = *byte;
+                    used += 1;
+                }
+                continue;
+            }
+        };
+        rest = &rest[1..];
+        let n = text.len().min(limit - used);
+        out[used..used + n].copy_from_slice(&text[..n]);
+        used += n;
+    }
+    out[used] = 0;
+}
+fn decimal(digits: &mut [u8; 11], mut magnitude: u32, negative: bool) -> &[u8] {
+    let mut start = digits.len();
+    loop {
+        start -= 1;
+        digits[start] = b'0' + (magnitude % 10) as u8;
+        magnitude /= 10;
+        if magnitude == 0 {
+            break;
+        }
+    }
+    if negative {
+        start -= 1;
+        digits[start] = b'-';
+    }
+    &digits[start..]
+}
 fn default_text<H: Host, R>(host: &H, handle: u32, f: impl FnOnce(&CStr) -> R) -> R {
     match handle {
         u::CANCEL => host.with_translation(STR_CANCEL, f),

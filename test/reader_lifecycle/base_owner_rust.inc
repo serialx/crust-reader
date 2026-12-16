@@ -60,7 +60,7 @@ static const XpAppResources resources = [] {
   UNUSED_LEAF(bitmap_draw);
   UNUSED_LEAF(bitmap_close);
   UNUSED_LEAF(theme_snapshot);
-  UNUSED_LEAF(translate);
+  table.translate = [](uint16_t) -> XpAppText { return {reinterpret_cast<const uint8_t*>("Home"), 4}; };
   UNUSED_LEAF(header_draw);
   UNUSED_LEAF(footer_draw);
   UNUSED_LEAF(placeholder_draw);
@@ -482,8 +482,8 @@ static const LegacyEpubLeaves leaves = [] {
     leaf(); assert(end && end == liveEnd && (lockDepth == 1 || (teardown && lockDepth == 0)));
     delete liveEnd; liveEnd = nullptr;
   };
-  table.physical.end_load = [](void* end, XpAppText value) {
-    locked(); assert(end == liveEnd && end); path(value); liveEnd->loadOnce(active->bookPath);
+  table.physical.end_load = [](void* end, XpAppText value, XpAppText home) {
+    locked(); assert(end == liveEnd && end); path(value); liveEnd->loadOnce(active->bookPath, view(home));
   };
   table.physical.end_paint = [](void* end) -> uint8_t {
     locked(); assert(end == liveEnd && end); liveEnd->render(active->renderer, active->mappedInput); return 0;

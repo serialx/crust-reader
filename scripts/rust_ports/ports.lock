@@ -1078,7 +1078,6 @@ EPUB.end_close xp_ui_reader_theme_compose
 EPUB.end_input XpAppCompatibility.home_action
 EPUB.end_input xp_ui_reader_end_update
 EPUB.end_input xp_ui_reader_hit
-EPUB.end_load xp_i18n_get
 EPUB.end_open xp_book_bidi_should_shape
 EPUB.end_open xp_font_glyph_miss
 EPUB.end_open xp_font_lookup
@@ -2338,7 +2337,6 @@ XP_WIFI_PHYSICAL xp_xtc_owner_drop
 XP_WIFI_PHYSICAL xp_xtc_owner_init
 XP_WIFI_PHYSICAL xp_xtc_owner_open
 XP_WIFI_PHYSICAL xp_xtc_owner_view
-xp_dialog_format xp_i18n_get
 xp_dialog_layout xp_book_bidi_should_shape
 xp_dialog_layout xp_font_glyph_miss
 xp_dialog_layout xp_font_lookup
@@ -2357,7 +2355,6 @@ xp_dialog_layout xp_ui_plan_triangle
 xp_dialog_metrics xp_font_registry_provider
 xp_dialog_metrics xp_font_registry_query
 xp_dialog_metrics xp_native_width
-xp_keyboard_chrome xp_i18n_get
 xp_keyboard_draw_key xp_book_bidi_should_shape
 xp_keyboard_draw_key xp_font_glyph_miss
 xp_keyboard_draw_key xp_font_lookup

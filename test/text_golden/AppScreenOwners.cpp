@@ -101,7 +101,7 @@ extern "C" void xp_keyboard_draw_key(void*, const XpUiCommand* c, const XpUiKeyb
                                      uint8_t symbols, uint8_t modeAbc) {
   KeyboardEntryActivity::paintKey(*gfx, *c, *key, layout, symbols, modeAbc);
 }
-extern "C" void xp_keyboard_chrome(void*, const XpUiCommand* c, XpUiRect, XpAppText title) {
+extern "C" void xp_keyboard_chrome(void*, const XpUiCommand* c, XpUiRect, XpAppText title, const XpAppText*) {
   if (c->resource == 1)
     header(c, chars(title));
   else if (c->resource == 2)
@@ -133,9 +133,6 @@ extern "C" void xp_dialog_launch(void*, XpDialogLaunch* out) {
   out->confirm = text("Yes");
 }
 extern "C" void xp_dialog_release_launch(void*) {}
-extern "C" void xp_dialog_format(uint16_t, int32_t value, uint8_t, uint8_t* out, size_t size) {
-  snprintf(reinterpret_cast<char*>(out), size, "%d", int(value));
-}
 extern "C" void xp_dialog_log(void*, uint8_t, uint32_t) {}
 extern "C" void xp_dialog_layout(void*, XpUiUtilityLayout* l) {
   *l = {};

@@ -74,7 +74,7 @@ EndOfBookOptions::~EndOfBookOptions() {
 }
 #endif
 
-void EndOfBookOptions::loadOnce(const std::string& currentBookPath) {
+void EndOfBookOptions::loadOnce(const std::string& currentBookPath, std::string_view homeLabel) {
   if (isLoaded.load(std::memory_order_acquire)) return;
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   if (display.usesBandPath())
@@ -84,7 +84,7 @@ void EndOfBookOptions::loadOnce(const std::string& currentBookPath) {
     sourcePath = FsHelpers::extractFolderPath(currentBookPath);
   names = NextBookFinder::findNextBooks(currentBookPath, MAX_SUGGESTIONS);
   for (const auto& name : names) rowLabels[rowCount++] = name.substr(0, name.rfind('.'));
-  if (!names.empty()) rowLabels[rowCount++] = tr(STR_EOB_HOME);
+  if (!names.empty()) rowLabels[rowCount++] = homeLabel;
   isLoaded.store(true, std::memory_order_release);
 }
 

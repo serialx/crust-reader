@@ -11,7 +11,9 @@ use crate::{
 };
 use alloc::boxed::Box;
 use core::{alloc::Layout as Allocation, cell::UnsafeCell, ffi::CStr, ptr};
-pub use labels::{Confirmation, ConfirmationResult, Interval, IntervalResult, Label, Spec};
+pub use labels::{
+    format_number, Confirmation, ConfirmationResult, Interval, IntervalResult, Label, Spec,
+};
 pub use message::{Message, MessageResult};
 pub use storage::Memory;
 use storage::Storage;
@@ -36,7 +38,7 @@ pub unsafe trait Host {
     fn unlock(&self);
     fn layout(&self) -> Layout;
     fn with_translation<R>(&self, id: u16, consume: impl FnOnce(&CStr) -> R) -> R;
-    /// Same bounded snprintf semantics as native, including byte truncation/NUL.
+    /// Bounded C formatter semantics, including byte truncation/NUL; see [`format_number`].
     fn format_number(&self, id: u16, value: i32, unsigned: bool, out: &mut [u8]);
     fn with_metrics<R>(&self, consume: impl FnOnce(&mut dyn Metrics) -> R) -> R;
     fn text_height(&self, text: &CStr, font: i32, width: i16, style: u8, lines: u8) -> i16;

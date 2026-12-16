@@ -506,7 +506,7 @@ typedef struct XpEpubLeaves {
   uint8_t (*popup_process_render)(void* popup, const void* source, uint8_t white_bands);
   void* (*end_open)(void);
   void (*end_close)(void* end);
-  void (*end_load)(void* end, XpAppText path);
+  void (*end_load)(void* end, XpAppText path, XpAppText home_label);
   uint8_t (*end_menu_active)(void* end);
   void (*end_input)(void* end, void (*result)(void* context, uint8_t action, XpAppText selected_path), void* context);
   uint8_t (*end_paint)(void* end);

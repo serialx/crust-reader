@@ -60,7 +60,9 @@ void xp_keyboard_text_lock(void* activity, uint8_t acquire);
 void xp_keyboard_draw_key(void* activity, const XpUiCommand* command, const XpUiKeyboardPaintKey* key, uint8_t layout,
                           uint8_t symbols, uint8_t mode_abc);
 // Chrome resource ids: 1 header, 2 front hints, 3 side hints. Text is a call-scoped loan.
-void xp_keyboard_chrome(void* activity, const XpUiCommand* command, XpUiRect clip, XpAppText title);
+// Front hints read four NUL-terminated labels: back, select, left, right. Other ids ignore labels.
+void xp_keyboard_chrome(void* activity, const XpUiCommand* command, XpUiRect clip, XpAppText title,
+                        const XpAppText* labels);
 // Called only after child destruction, parent publication and render unlock.
 void xp_keyboard_deliver(const XpAppLegacy* legacy, void* parent, XpAppText text, uint8_t cancelled);
 

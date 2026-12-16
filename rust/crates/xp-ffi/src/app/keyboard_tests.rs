@@ -429,8 +429,27 @@ unsafe extern "C" fn xp_keyboard_draw_key(
 ) {
 }
 #[no_mangle]
-unsafe extern "C" fn xp_keyboard_chrome(_: *mut c_void, _: *const Command, _: Rect, t: abi::Text) {
+unsafe extern "C" fn xp_keyboard_chrome(
+    _: *mut c_void,
+    c: *const Command,
+    _: Rect,
+    t: abi::Text,
+    labels: *const abi::Text,
+) {
     assert_eq!(unsafe { *t.data.add(t.len) }, 0);
+    assert_eq!(labels.is_null(), unsafe { (*c).resource } != 2);
+    if !labels.is_null() {
+        use xp_core::i18n::ids::{STR_BACK, STR_DIR_LEFT, STR_DIR_RIGHT, STR_SELECT};
+        for (i, id) in [STR_BACK, STR_SELECT, STR_DIR_LEFT, STR_DIR_RIGHT]
+            .into_iter()
+            .enumerate()
+        {
+            let label = unsafe { *labels.add(i) };
+            let expected = unsafe { core::ffi::CStr::from_ptr(xp_core::i18n::get(0, id)) };
+            assert_eq!(unsafe { label.bytes() }.unwrap(), expected.to_bytes());
+            assert_eq!(unsafe { *label.data.add(label.len) }, 0);
+        }
+    }
 }
 #[no_mangle]
 unsafe extern "C" fn xp_keyboard_deliver(
@@ -483,6 +502,11 @@ fn build_app_kind(wifi: bool) -> &'static App {
     resources.paint_scene = paint;
     resources.refresh = refresh;
     resources.text_draw = text;
+    unsafe extern "C" fn translate(id: u16) -> abi::Text {
+        let label = unsafe { core::ffi::CStr::from_ptr(xp_core::i18n::get(0, id)) };
+        abi::Text::from_bytes(label.to_bytes())
+    }
+    resources.translate = translate;
     let mut runtime = test_resources::runtime();
     runtime.render_lock = render_lock;
     runtime.render_unlock = render_unlock;

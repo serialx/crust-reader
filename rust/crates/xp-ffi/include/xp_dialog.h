@@ -22,11 +22,10 @@ uint8_t xp_app_dialog_push(void* activity);
 // Retire when Rust dialog creation no longer constructs the native facade.
 void xp_dialog_launch(void* activity, XpDialogLaunch* out);
 void xp_dialog_release_launch(void* activity);
-// Physical leaves retire with Phase 18 native UI drawing/formatting.
+// Physical leaves retire with Phase 18 native UI drawing.
 void xp_dialog_layout(void* activity, XpUiUtilityLayout* out);
 XpUiMetrics xp_dialog_metrics(void* activity);
 void xp_dialog_footer(void* activity, XpUiRect clip, const XpAppText* labels);
-void xp_dialog_format(uint16_t format, int32_t value, uint8_t as_unsigned, uint8_t* out, size_t size);
 void xp_dialog_log(void* activity, uint8_t event, uint32_t bytes);
 // Scalar compatibility projection; retires with the last native result receiver.
 void xp_dialog_deliver(const XpAppLegacy* legacy, void* parent, uint8_t kind, uint32_t value);

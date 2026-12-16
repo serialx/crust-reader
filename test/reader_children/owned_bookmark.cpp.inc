@@ -73,7 +73,7 @@ extern "C" void xp_keyboard_text_lock(void* raw, uint8_t acquire) {
 extern "C" void xp_keyboard_draw_key(void* raw, const XpUiCommand*, const XpUiKeyboardPaintKey*, uint8_t, uint8_t, uint8_t) {
   assert(raw == bookmarkKeyboard && f().renderDepth == 1);
 }
-extern "C" void xp_keyboard_chrome(void* raw, const XpUiCommand*, XpUiRect, XpAppText) {
+extern "C" void xp_keyboard_chrome(void* raw, const XpUiCommand*, XpUiRect, XpAppText, const XpAppText*) {
   assert(raw == bookmarkKeyboard && f().renderDepth == 1);
 }
 extern "C" void xp_keyboard_deliver(const XpAppLegacy*, void*, XpAppText, uint8_t) {

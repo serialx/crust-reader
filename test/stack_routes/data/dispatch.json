@@ -1238,7 +1238,7 @@
       "(anonymous namespace)::jpegRead(jpeg_file_tag*, unsigned char*, long)"
     ]
   },
-  "KeyboardEntryActivity::paintChrome(GfxRenderer&, MappedInputManager&, XpUiCommand const&, XpUiRect, XpAppText)": {
+  "KeyboardEntryActivity::paintChrome(GfxRenderer&, MappedInputManager&, XpUiCommand const&, XpUiRect, XpAppText, XpAppText const*)": {
     "source": "src/activities/util/KeyboardEntryActivity.cpp:193",
     "targets": [
       "BaseTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const",

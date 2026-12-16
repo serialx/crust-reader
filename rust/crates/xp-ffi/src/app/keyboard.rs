@@ -43,6 +43,7 @@ extern "C" {
         command: *const Command,
         clip: Rect,
         title: abi::Text,
+        labels: *const abi::Text,
     );
     fn xp_keyboard_deliver(
         legacy: *const abi::Legacy,
@@ -52,6 +53,23 @@ extern "C" {
     );
 }
 
+/// Front hints carry their four translated labels; other chrome ignores them.
+unsafe fn chrome(
+    resources: &abi::Resources,
+    activity: *mut c_void,
+    command: &Command,
+    clip: Rect,
+    title: &[u8],
+) {
+    use xp_core::i18n::ids::{STR_BACK, STR_DIR_LEFT, STR_DIR_RIGHT, STR_SELECT};
+    let title = abi::Text::from_terminated(title);
+    if command.resource != 2 {
+        return unsafe { xp_keyboard_chrome(activity, command, clip, title, core::ptr::null()) };
+    }
+    let labels = [STR_BACK, STR_SELECT, STR_DIR_LEFT, STR_DIR_RIGHT]
+        .map(|id| unsafe { resources.translate(id) });
+    unsafe { xp_keyboard_chrome(activity, command, clip, title, labels.as_ptr()) }
+}
 pub(super) struct NativeMemory;
 unsafe impl Memory for NativeMemory {
     #[cfg(test)]
@@ -181,11 +199,12 @@ unsafe impl Host for NativeHost {
     }
     fn chrome(&self, command: &Command, clip: Rect, title: &[u8]) {
         unsafe {
-            xp_keyboard_chrome(
+            chrome(
+                self.app.resources,
                 self.object.as_ptr(),
                 command,
                 clip,
-                abi::Text::from_terminated(title),
+                title,
             )
         };
     }
@@ -277,9 +296,7 @@ mod replay {
     struct Painter(&'static abi::Resources);
     impl KeyPainter for Painter {
         fn draw_chrome(&self, c: &Command, clip: Rect, title: &[u8]) {
-            unsafe {
-                xp_keyboard_chrome(ptr::null_mut(), c, clip, abi::Text::from_terminated(title))
-            };
+            unsafe { chrome(self.0, ptr::null_mut(), c, clip, title) };
         }
         fn draw_key(&self, c: &Command, key: &PaintKey, layout: u8, symbols: bool, abc: bool) {
             unsafe {

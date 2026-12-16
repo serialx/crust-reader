@@ -250,6 +250,8 @@ std::unique_ptr<T> makeUniqueNoThrow(Args&&... args) {
   if (!allocate) return nullptr;
   return std::make_unique<T>(std::forward<Args>(args)...);
 }
+enum StrId { STR_EOB_HOME };
+static const char* tr(StrId) { return "Home"; }
 struct EndOfBookOptions {
 #include "base_action.inc"
   bool menu = true;
@@ -260,7 +262,8 @@ struct EndOfBookOptions {
     event("end-active", menu);
     return menu;
   }
-  void loadOnce(const std::string& p) {
+  void loadOnce(const std::string& p, std::string_view home) {
+    assert(home == "Home");
     event("end-load");
     std::puts(p.c_str());
   }

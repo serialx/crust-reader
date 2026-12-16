@@ -186,7 +186,8 @@ void KeyboardEntryActivity::paintKey(GfxRenderer& renderer, const XpUiCommand& c
 }
 
 void KeyboardEntryActivity::paintChrome(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                        const XpUiCommand& command, XpUiRect clip, XpAppText text) {
+                                        const XpUiCommand& command, XpUiRect clip, XpAppText text,
+                                        const XpAppText* hints) {
   switch (command.resource) {
     case 1: {
       const auto r = command.rect;
@@ -194,7 +195,8 @@ void KeyboardEntryActivity::paintChrome(GfxRenderer& renderer, MappedInputManage
       break;
     }
     case 2: {
-      const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
+      const auto label = [hints](size_t i) { return reinterpret_cast<const char*>(hints[i].data); };
+      const auto labels = mappedInput.mapLabels(label(0), label(1), label(2), label(3));
       GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
       break;
     }
@@ -229,10 +231,11 @@ void xp_keyboard_draw_key(void* activity, const XpUiCommand* command, const XpUi
   KeyboardEntryActivity::paintKey(activity ? keyboard(activity).displayRenderer() : renderer, *command, *key, layout,
                                   symbols != 0, modeAbc != 0);
 }
-void xp_keyboard_chrome(void* activity, const XpUiCommand* command, XpUiRect clip, XpAppText title) {
+void xp_keyboard_chrome(void* activity, const XpUiCommand* command, XpUiRect clip, XpAppText title,
+                        const XpAppText* labels) {
   KeyboardEntryActivity::paintChrome(activity ? keyboard(activity).displayRenderer() : renderer,
                                      activity ? keyboard(activity).keyboardInput() : mappedInputManager, *command, clip,
-                                     title);
+                                     title, labels);
 }
 void xp_keyboard_deliver(const XpAppLegacy* legacy, void* parent, XpAppText text, uint8_t cancelled) {
   ActivityResult result;

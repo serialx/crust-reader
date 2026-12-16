@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cassert>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -95,7 +96,11 @@ static void context(void* value) {
   leaf();
   assert(value == active);
 }
-static const XpAppResources resources = overlayUnexpectedResources();
+static const XpAppResources resources = [] {
+  auto table = overlayUnexpectedResources();
+  table.translate = [](uint16_t) -> XpAppText { return {reinterpret_cast<const uint8_t*>("Home"), 4}; };
+  return table;
+}();
 static const XpAppRuntime runtime = [] {
   auto table = overlayUnexpectedRuntime();
   table.model_lock = [] {
@@ -137,7 +142,8 @@ static const LegacyEpubLeaves leaves = [] {
     renderServices.context = value;
     return &renderServices;
   };
-  table.physical.end_load = [](void* value, XpAppText path) {
+  table.physical.end_load = [](void* value, XpAppText path, XpAppText home) {
+    assert(home.len == 4 && std::memcmp(home.data, "Home", 4) == 0);
     leaf();
     assert(value == active->endOfBookOptions.get() && path.data);
     const std::string text(reinterpret_cast<const char*>(path.data), path.len);

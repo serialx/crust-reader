@@ -749,3 +749,69 @@ fn orientation_preview_tracks_live_panel_rotation() {
         }
     }
 }
+
+mod number_format {
+    use super::super::owner::format_number;
+    use super::std;
+    use core::ffi::{c_char, c_int, CStr};
+    use xp_core::i18n::{self, ids::STR_SLEEP_TIMER_VALUE_FORMAT};
+
+    extern "C" {
+        fn snprintf(out: *mut c_char, size: usize, format: *const c_char, ...) -> c_int;
+    }
+    fn formatted(format: &[u8], value: i32, size: usize) -> std::vec::Vec<u8> {
+        let mut out = std::vec![0xa5; size];
+        format_number(&mut out, format, value);
+        out
+    }
+
+    #[test]
+    fn every_translated_value_format_matches_the_c_formatter() {
+        for language in 0..=u8::MAX {
+            let format =
+                unsafe { CStr::from_ptr(i18n::get(language, STR_SLEEP_TIMER_VALUE_FORMAT)) };
+            let bytes = format.to_bytes();
+            let mut conversions = bytes.split(|byte| *byte == b'%').skip(1);
+            assert!(
+                conversions.all(|tail| tail.first() == Some(&b'u')),
+                "language {language} uses a conversion other than %u: {format:?}"
+            );
+            for value in [0, 1, 7, 60, 255, i32::MAX, -1, i32::MIN] {
+                for size in [1, 2, 5, 24, 64] {
+                    let mut expected = std::vec![0xa5u8; size];
+                    unsafe {
+                        snprintf(
+                            expected.as_mut_ptr().cast(),
+                            size,
+                            format.as_ptr(),
+                            value as u32,
+                        )
+                    };
+                    assert_eq!(
+                        formatted(bytes, value, size),
+                        expected,
+                        "{language} {value} {size}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn signed_numbers_match_the_c_formatter() {
+        for value in [0, 5, -5, 100, i32::MAX, i32::MIN] {
+            for size in [1, 2, 3, 12, 24] {
+                let mut expected = std::vec![0xa5u8; size];
+                unsafe { snprintf(expected.as_mut_ptr().cast(), size, c"%d".as_ptr(), value) };
+                assert_eq!(formatted(b"%d", value, size), expected, "{value} {size}");
+            }
+        }
+    }
+
+    #[test]
+    fn percent_signs_and_empty_output_are_bounded() {
+        assert_eq!(formatted(b"%u%%", 50, 8), b"50%\0\xa5\xa5\xa5\xa5");
+        assert_eq!(formatted(b"%i %s%", -3, 8), b"-3 %s%\0\xa5");
+        format_number(&mut [], b"%u", 1);
+    }
+}

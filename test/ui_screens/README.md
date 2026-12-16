@@ -119,9 +119,10 @@ service, capability, timing or fault fixture for later work.
 ## Prerequisites and build
 
 Use Python 3.9+ and Pillow for comparison. Setup and capture use the Python
-standard library. Install the latest release of eink-qemu on ARM64 or x86-64
-macOS or glibc Linux. Run this from the repository root with a fresh output
-directory:
+standard library. Install the latest release of eink-qemu on Apple silicon
+macOS or on ARM64 or x86-64 glibc Linux. On Intel macOS, pass
+`--version 0.9.3`, the last release with Intel macOS archives.
+Run this from the repository root with a fresh output directory:
 
 ```sh
 EMULATOR_DIR=/path/to/emulator
@@ -450,6 +451,8 @@ detaches. The second call is the boot routing decision in `src/main.cpp:962`;
 the first is HAL initialization. This renders Crash without causing a real
 panic, writing a panic record, opening a TCP port, or touching hardware. If that
 call ordering or symbol changes, update and revalidate the fixture explicitly.
+On X3 the capture waits for the `Crash bands=` log after the final refresh
+before taking the screenshot and recording the panel count.
 These fixtures validate display routes only. Recovery behavior remains untested.
 
 

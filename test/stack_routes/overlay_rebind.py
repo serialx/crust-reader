@@ -264,8 +264,9 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
                 "KeyboardEntryActivity::paintKey(GfxRenderer&, XpUiCommand",
             )
             .replace(
-                "KeyboardEntryActivity::paintChrome(XpUiCommand",
-                "KeyboardEntryActivity::paintChrome(GfxRenderer&, MappedInputManager&, XpUiCommand",
+                "KeyboardEntryActivity::paintChrome(XpUiCommand const&, XpUiRect, XpAppText)",
+                "KeyboardEntryActivity::paintChrome(GfxRenderer&, MappedInputManager&, XpUiCommand const&, "
+                "XpUiRect, XpAppText, XpAppText const*)",
             )
         )
 
@@ -631,6 +632,18 @@ def rebind_dialog(spec, by_name, blocks, att, attestations, proof, instruction_e
             proof.setdefault("inlined full-screen message", {})[name] = instruction_edge(prior, following)
             del steps[pos]
     dialog_target = "<xp_ffi::app::dialog::Target>::render"
+    # The interval formatter now writes decimal digits directly into bounded storage.
+    steps = spec["routes"]["r3-format"]["segments"]
+    pos = steps.index(dialog_target)
+    assert steps[pos + 1:pos + 3] == ["xp_dialog_format", "snprintf"]
+    steps[pos + 1:] = [
+        "<xp_ffi::app::dialog::NativeHost as xp_ui::utility::owner::Host>::format_number",
+        "xp_ui::utility::owner::labels::format_number",
+        "xp_ui::utility::owner::labels::decimal",
+    ]
+    proof["interval formatting"] = [
+        instruction_edge(a, b) for a, b in zip(steps[pos:], steps[pos + 1:])
+    ]
     dialog_view = "xp_ui::utility::owner::labels::View<xp_ffi::app::dialog::NativeHost>"
     dialog_host = "<xp_ffi::app::dialog::NativeHost as xp_ui::utility::owner::Host>::paint"
     old_host = dialog_host + "::<" + dialog_view + ">"

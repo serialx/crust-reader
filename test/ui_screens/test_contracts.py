@@ -11,7 +11,7 @@ from PIL import Image
 from assemble import assemble
 from capture import HERE, save, sha, summarize
 from compare import compare
-from contracts import expected_contract, executable_identity, input_files, validate_recording
+from contracts import declared_cases, expected_contract, executable_identity, input_files, validate_recording
 from fixtures import prepare
 
 
@@ -61,6 +61,12 @@ class ContractTests(unittest.TestCase):
         start['card']['staged'].append({'host': str(directory), 'card_dir': '/'})
         path.write_text(json.dumps(start) + '\n')
         return font, contract
+
+    def test_clock_requires_rtc_profile(self):
+        cases = declared_cases(self.suite, {'groups': ['clock']})
+        self.assertEqual(set(cases), {'x3-o0-d0-clock', 'x3-o0-d1-clock'})
+        with self.assertRaisesRegex(ValueError, 'no declared cases'):
+            declared_cases(self.suite, {'groups': ['clock'], 'machines': ['x4']})
 
     def test_optional_font_contract(self):
         font, contract = self.add_optional_font()

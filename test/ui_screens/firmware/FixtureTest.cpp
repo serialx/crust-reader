@@ -52,6 +52,8 @@ int main() {
   light.setWarmth(255);
   light.setOn(false);
   assert(light.brightness() == 100 && light.warmth() == 100 && !light.isOn());
+  light.writeOutput(0);
+  assert(light.lightState()->brightness == 100 && !light.lightState()->lit);
   light.setOn(true);
   assert(light.brightness() == 100 && light.isOn());
   light.configure(false);

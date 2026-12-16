@@ -119,6 +119,7 @@
             "press:down",
             "press:down",
             "press:down",
+            "press:down",
             "press:confirm"
           ]
         },
@@ -259,6 +260,7 @@
             "press:down",
             "press:down",
             "press:down",
+            "press:down",
             "press:confirm"
           ]
         }
@@ -382,6 +384,8 @@
           "id": "button-remap",
           "activity": "ButtonRemap",
           "steps": [
+            "press:down",
+            "press:confirm",
             "press:confirm"
           ]
         },
@@ -411,7 +415,9 @@
           "activity": "Settings",
           "steps": [
             "press:down",
+            "press:back",
             "press:down",
+            "press:confirm",
             "press:confirm"
           ]
         },
@@ -862,29 +868,16 @@
         {
           "id": "ota-wifi",
           "activity": "WifiSelection",
-          "steps": {
-            "x3": [
-              "press:up",
-              "press:confirm",
-              "press:confirm",
-              "press:down",
-              "press:down",
-              "press:down",
-              "press:down",
-              "press:confirm",
-              "wait:5"
-            ],
-            "x4": [
-              "press:up",
-              "press:confirm",
-              "press:confirm",
-              "press:down",
-              "press:down",
-              "press:down",
-              "press:confirm",
-              "wait:5"
-            ]
-          }
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:confirm",
+            "press:up",
+            "press:up",
+            "press:up",
+            "press:confirm",
+            "wait:5"
+          ]
         }
       ]
     },
@@ -1014,29 +1007,14 @@
         {
           "id": "firmware-picker",
           "activity": "FileBrowser",
-          "steps": {
-            "x3": [
-              "press:up",
-              "press:confirm",
-              "press:confirm",
-              "press:down",
-              "press:down",
-              "press:down",
-              "press:down",
-              "press:down",
-              "press:confirm"
-            ],
-            "x4": [
-              "press:up",
-              "press:confirm",
-              "press:confirm",
-              "press:down",
-              "press:down",
-              "press:down",
-              "press:down",
-              "press:confirm"
-            ]
-          }
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:confirm",
+            "press:up",
+            "press:up",
+            "press:confirm"
+          ]
         },
         {
           "id": "firmware-invalid",
@@ -1208,7 +1186,6 @@
             "press:down",
             "press:down",
             "press:down",
-            "press:down",
             "press:confirm"
           ]
         },
@@ -1238,7 +1215,6 @@
             "press:confirm",
             "wait-log:Page render",
             "press:confirm",
-            "press:down",
             "press:down",
             "press:down",
             "press:down",
@@ -1285,7 +1261,6 @@
             "press:down",
             "press:down",
             "press:down",
-            "press:down",
             "press:confirm"
           ]
         }
@@ -1319,11 +1294,18 @@
             "press:down",
             "press:down",
             "press:down",
-            "press:down",
             "press:confirm"
           ]
         }
-      ]
+      ],
+      "config_files": {
+        "koreader.json": {
+          "username": "oracle",
+          "password": "oracle",
+          "serverUrl": "http://192.0.2.1",
+          "configVersion": 2
+        }
+      }
     },
     {
       "id": "reader-text",
@@ -1341,21 +1323,7 @@
             "press:confirm",
             "wait-log:Page render",
             "press:confirm",
-            "press:down",
-            "press:down",
-            "press:down",
-            "press:down",
-            "press:down",
-            "press:down",
-            "press:down",
-            "press:down",
-            "press:down",
-            "press:down",
-            "press:down",
-            "press:down",
-            "press:down",
-            "press:down",
-            "press:down",
+            "press:up",
             "press:confirm"
           ]
         }
@@ -1377,7 +1345,6 @@
             "press:confirm",
             "wait-log:Page render",
             "press:confirm",
-            "press:down",
             "press:down",
             "press:down",
             "press:down",
@@ -1690,8 +1657,7 @@
             "wait:4",
             "wait-quiet:1",
             "press:confirm",
-            "press:down",
-            "press:down",
+            "press:up",
             "press:confirm"
           ]
         },
@@ -1743,9 +1709,6 @@
             "wait:4",
             "wait-quiet:1",
             "press:confirm",
-            "press:down",
-            "press:down",
-            "press:down",
             "press:down",
             "press:confirm"
           ]
@@ -1800,14 +1763,22 @@
         {
           "id": "boot",
           "activity": "Boot",
-          "steps": [
-            "wait-log:Entering activity: Boot",
-            "wait-screen",
-            "wait-screen"
-          ]
+          "steps": {
+            "x3": [
+              "wait-log:Entering activity: Boot",
+              "wait-log:Boot bands=",
+              "wait-screen"
+            ],
+            "x4": [
+              "wait-log:Entering activity: Boot",
+              "wait-log:SSD1677.* refresh",
+              "wait-screen"
+            ]
+          }
         }
       ],
-      "boot": true
+      "boot": true,
+      "fault": "boot-exit"
     },
     {
       "id": "sd-error",
@@ -1822,10 +1793,12 @@
           "steps": [
             "hmp:eject -f sd-card",
             "wait-log:Entering activity: FullScreenMessage",
-            "wait:2"
+            "wait-log:FullScreenMessage bands=",
+            "wait-screen"
           ]
         }
-      ]
+      ],
+      "fault": "sd-error"
     },
     {
       "id": "crash",

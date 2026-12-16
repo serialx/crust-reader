@@ -450,6 +450,11 @@
       "contract": "src/activities/settings/FontDownloadActivity.cpp:76"
     },
     {
+      "source": "src/activities/settings/FontManifestReader.cpp",
+      "status": "shared-implementation",
+      "reason": "Excluded by the base source filter in platformio.ini. The current reader is implemented in FontManifestReader.h."
+    },
+    {
       "source": "src/activities/settings/HomeButtonSettingsActivity.cpp",
       "status": "captured",
       "reason": "Test-only direct entry bypasses the parent Home-key capability gate; physical Home gestures still need hardware.",
@@ -644,7 +649,8 @@
       "groups": [
         "sd-error"
       ],
-      "activity": "FullScreenMessage"
+      "activity": "FullScreenMessage",
+      "reason": "SD error paint only. The early return at src/main.cpp:1021 skips power suppression. The emulator stops before loop handles the held power key."
     },
     {
       "source": "src/activities/util/IntervalSelectionActivity.cpp",

@@ -133,7 +133,7 @@ class OracleTests(unittest.TestCase):
              'panel_refreshes': 0, 'panel_refresh_ms': 0},
         ]
         (run / 'run.jsonl').write_text('\n'.join(map(json.dumps, rows)))
-        group = {'screens': [{'id': 'sleep', 'activity': 'Sleep'}]}
+        group = {'id': 'sleep', 'screens': [{'id': 'sleep', 'activity': 'Sleep'}]}
         for timestamp in [None, 3, 6.5, 5]:
             logs = [{'t': 4, 'line': 'Entering activity: Sleep'}]
             if timestamp is not None:
@@ -165,7 +165,7 @@ class OracleTests(unittest.TestCase):
         (run / 'run.jsonl').write_text('\n'.join(map(json.dumps, rows)))
         (run / 'console.jsonl').write_text('\n'.join(map(json.dumps, logs)))
         (run.parent / 'panel.trace').write_text('uc8279_refresh first\nuc8279_refresh second\n')
-        result = summarize(run, {'screens': [{'id': 'home', 'activity': 'Home'}]}, 'x3')[0]
+        result = summarize(run, {'id': 'home', 'screens': [{'id': 'home', 'activity': 'Home'}]}, 'x3')[0]
         self.assertEqual(result['refresh_requests'], [])
         self.assertEqual(result['panel_refreshes'], 0)
         self.assertEqual(result['startup'], {'refresh_requests': ['fast', 'half'],
@@ -189,7 +189,7 @@ class OracleTests(unittest.TestCase):
                 {'t': 1.002, 'line': '[SSD1677] HALF refresh 300ms (ctrl2=0xd7, seq)'}]
         (run / 'run.jsonl').write_text('\n'.join(map(json.dumps, records)))
         (run / 'console.jsonl').write_text('\n'.join(map(json.dumps, logs)))
-        group = {'screens': [{'id': 'boot', 'activity': 'Boot'}]}
+        group = {'id': 'boot', 'screens': [{'id': 'boot', 'activity': 'Boot'}]}
         result = summarize(run, group, 'x4')[0]
         self.assertEqual(result['controller_refreshes'], ['half (ctrl2=0xd7, seq)'])
         self.assertEqual(result['refresh_requests'], ['fast'])

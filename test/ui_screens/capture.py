@@ -252,9 +252,9 @@ def main():
                         print(name, flush=True)
                         tick = time.monotonic()
                         with (case / 'stdout.jsonl').open('w') as stdout, (case / 'stderr.log').open('w') as stderr:
-                            if group.get('fault') == 'panic-reset':
-                                from fault import run_crash
-                                code = run_crash(cmd, build, case, stdout, stderr, args.gdb)
+                            if group.get('fault'):
+                                from fault import run_with_breakpoint
+                                code = run_with_breakpoint(cmd, build, case, stdout, stderr, args.gdb, group['fault'])
                             else:
                                 code = subprocess.run(cmd, stdout=stdout, stderr=stderr).returncode
                         entry = {'name': name, 'machine': machine, 'orientation': orientation, 'dark': dark,
@@ -279,6 +279,8 @@ def main():
                             if machine == 'x3' and len(screen['controller_refreshes']) != screen['panel_refreshes']:
                                 raise RuntimeError(f'{name}/{screen["id"]}: incomplete controller trace')
                         save(out / 'manifest.json', meta)
+        if not meta['runs']:
+            raise ValueError('Selection contains no declared cases')
         meta['status'] = 'passed'
     except BaseException as error:
         meta['status'] = 'failed'

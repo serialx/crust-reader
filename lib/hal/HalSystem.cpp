@@ -1,6 +1,7 @@
 #include "HalSystem.h"
 
 #include <BoardConfig.h>
+#include <Branding.h>
 #include <xp_hal.h>
 #if FREEINK_DEVICE_EEGO_A4
 #include <esp_mac.h>
@@ -8,7 +9,6 @@
 
 #include <string>
 
-#include "../../src/Branding.h"
 #include "Arduino.h"
 #include "HalStorage.h"
 #include "Logging.h"

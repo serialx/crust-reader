@@ -114,7 +114,7 @@ def run(root, archive):
         command = ['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-DFREEINK_MCU_C3=1', '-D__riscv=1', '-DCROSSPOINT_VERSION="oracle"', '-DFREEINK_CAP_HAPTIC=1', '-DFREEINK_CAP_USB_MSC=1', '-Wall', '-Wextra', '-Werror', '-Wno-unused-private-field', '-Wno-int-to-pointer-cast', '-Wno-sign-compare',
                    '-I' + str(HERE / 'stubs'), '-I' + tmp, '-I' + str(root / 'rust/crates/xp-ffi/include'),
                    '-I' + str(root / 'lib/Memory')]
-        command += ['-I' + str(root / 'lib' / d) for d in ['hal', 'DeviceSecret', 'TrustedTime']]
+        command += ['-I' + str(root / 'lib' / d) for d in ['hal', 'Branding', 'DeviceSecret', 'TrustedTime']]
         power = (root / 'lib/hal/HalPowerManager.cpp').read_text()
         start = power.index('void HalPowerManager::startDeepSleep')
         end = power.index('bool HalPowerManager::readBatteryPercentage' if archive else

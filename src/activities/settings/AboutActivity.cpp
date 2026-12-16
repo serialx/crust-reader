@@ -1,6 +1,7 @@
 #include "AboutActivity.h"
 
 #include <BoardConfig.h>
+#include <Branding.h>
 #include <GfxRenderer.h>
 #include <HalClock.h>
 #include <HalDisplay.h>
@@ -13,7 +14,6 @@
 
 #include <cstdio>
 
-#include "Branding.h"
 #include "MappedInputManager.h"
 #include "activities/RenderLock.h"
 #include "components/UITheme.h"

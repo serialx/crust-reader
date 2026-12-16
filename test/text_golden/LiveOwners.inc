@@ -1,6 +1,6 @@
 // Included inside presentation_fixture. The test supplies platform leaves and
 // prebuilt scenes to the production render, fallback, and comparison methods.
-#include "Branding.h"
+#include <Branding.h>
 
 enum class Fault {
   None,

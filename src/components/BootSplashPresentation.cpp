@@ -1,9 +1,9 @@
 #include "BootSplashPresentation.h"
 
-#include "Branding.h"
 #include "fontIds.h"
 #include "images/Logo120.h"
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+#include <Branding.h>
 #include <I18n.h>
 #include <Memory.h>
 

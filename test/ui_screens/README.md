@@ -118,17 +118,40 @@ service, capability, timing or fault fixture for later work.
 
 ## Prerequisites and build
 
-Use Python 3.9+ and Pillow (`12.1.0` was used for the recorded comparison). Capture
-itself uses only the standard library. Use the pinned eink-qemu 0.9.1 identity file
-from the evidence harness; `capture.py` verifies both executable hashes before
-running. The identity JSON must contain `cli`, `cli_sha256`, `qemu`, and
-`qemu_sha256`, `cli_version`, and `qemu_version`. Use absolute executable paths
-for capture. Digests and versions define executable identity; locations are
-provenance only and may differ between captures. A relocated QEMU installation
-also needs its unchanged ROM data: for this C3 build, copy `esp32c3-rom.bin`
-into `../share/qemu/` relative to the QEMU executable directory. The historical
-recordings used these executables. Native builds may have different hashes.
-Use one verified identity for both sides.
+Use Python 3.9+ and Pillow for comparison. Setup and capture use the Python
+standard library. Install the latest release of eink-qemu on ARM64 or x86-64
+macOS or glibc Linux. Run this from the repository root with a fresh output
+directory:
+
+```sh
+EMULATOR_DIR=/path/to/emulator
+python3 test/ui_screens/setup_emulator.py --out "$EMULATOR_DIR"
+```
+
+The installer uses the GitHub latest release API. Pass `--version 0.9.1` to
+repeat an older release. It verifies the CLI and QEMU archives against the
+SHA-256 file from that same release before unpacking. This detects corrupted
+or mismatched downloads and trusts the publisher and GitHub to serve the
+correct checksum file and assets. An attacker who can replace both can
+publish matching checksums.
+
+Install a C compiler, pkg-config and GLib development files to build the
+wire observer from `test/panel_reference/wire.c` using the release's QEMU
+plugin header. The QEMU archive supplies the ESP32-C3 ROM and the upstream
+GPL-2.0-or-later heaptrace plugin. The panel reference workflow uses its own
+[heap receipt patch](../panel_reference/heaptrace.patch). The macOS release
+also needs the Homebrew runtime libraries `libpng pixman libslirp glib
+libgcrypt sdl2-compat libx11`. On Linux, provide the GLib, pixman, SDL2,
+libslirp, libgcrypt and libpng runtime libraries. Setup checks that both
+executables can start.
+
+Pass `"$EMULATOR_DIR/emulator-identity.json"` to both parent and candidate
+captures. It records the release, absolute paths, versions and checksums.
+Capture verifies both executable hashes. Comparison checks that both sides use
+the same executable hashes and versions. For identities created by setup it
+also checks the release and the archive, ROM and plugin hashes.
+
+The historical screen recordings used the executables below.
 
 | Executable | SHA-256 |
 | --- | --- |
@@ -150,15 +173,15 @@ build_flags =
   -DCROSSPOINT_VERSION=\"2.0.0-dev-serialx/riir-p9-o2-ui-539ebafc\"
 ```
 
-The fixed version string is deliberate: Settings, About, and Boot include it in
-their pixels. Preserve it when comparing a port against these goldens. Build
-through the shared lock when working in the Phase 9 environment:
+Settings, About, and Boot include the fixed version string in their pixels.
+Preserve it when comparing a port against these goldens. Build the two
+environments in order. In the shared Phase 9 environment, prefix each
+PlatformIO command with `/usr/bin/lockf -k "$EVIDENCE/harness/pio-global.lock"`.
 
 ```sh
-EVIDENCE=/path/to/crosspoint-evidence/riir-round-2026-10
 export PATH="$HOME/.platformio/penv/bin:$PATH"
-/usr/bin/lockf -k "$EVIDENCE/harness/pio-global.lock" pio run -e default -j 6
-/usr/bin/lockf -k "$EVIDENCE/harness/pio-global.lock" pio run -e ui_oracle -j 6
+pio run -e default -j 6
+pio run -e ui_oracle -j 6
 ```
 
 On macOS, build `default` first to populate the Arduino framework cache.
@@ -250,17 +273,19 @@ The `reader-sync` group uses the same synthetic KOReader account as
 `koreader-auth` to expose the Sync menu entry and reach the offline Wi-Fi gate.
 The full current matrix requires the activity-entry environment above; the
 refresh-only build lacks the entry hooks for the 116 `fixture-*` groups.
-Output directories must not already exist. Keep them outside the repository:
+Set `CAPTURE_DIR` to a directory outside the repository. The two capture
+subdirectories must be fresh:
 
 ```sh
+CAPTURE_DIR=/path/to/captures
 python3 test/ui_screens/matrix.py --build .pio/build/ui_oracle \
-  --emulator-identity "$EVIDENCE/harness/tools/emulator-identity.json" \
-  --out "$EVIDENCE/full-a" --jobs 4
+  --emulator-identity "$EMULATOR_DIR/emulator-identity.json" \
+  --out "$CAPTURE_DIR/full-a" --jobs 4
 python3 test/ui_screens/matrix.py --build .pio/build/ui_oracle \
-  --emulator-identity "$EVIDENCE/harness/tools/emulator-identity.json" \
-  --out "$EVIDENCE/full-b" --jobs 4
-python3 test/ui_screens/compare.py "$EVIDENCE/full-a" \
-  "$EVIDENCE/full-b" --json "$EVIDENCE/comparison.json"
+  --emulator-identity "$EMULATOR_DIR/emulator-identity.json" \
+  --out "$CAPTURE_DIR/full-b" --jobs 4
+python3 test/ui_screens/compare.py "$CAPTURE_DIR/full-a" \
+  "$CAPTURE_DIR/full-b" --json "$CAPTURE_DIR/comparison.json"
 python3 -m unittest discover -s test/ui_screens -v
 ```
 

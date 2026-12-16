@@ -71,8 +71,8 @@ Regressions:
 ## Devices
 
 The Xteink X3 and X4 come first. They share one firmware image.
-Other boards have preview builds in continuous integration (CI).
-These builds have not been checked on hardware.
+Other boards have preview builds. Of these, only the X4 Pro (UC8279 panel)
+has passed a short smoke test; the others have not been checked on hardware.
 
 ## Installing
 

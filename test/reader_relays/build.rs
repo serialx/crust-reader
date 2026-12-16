@@ -15,7 +15,7 @@ fn main() {
         format!("impl XpEpubLeaves {{\n{}\n}}", &source[start..end]),
     )
     .unwrap();
-    let header = root.join("src/fontIds.h");
+    let header = root.join("lib/EpdFont/BuiltinFontIds.h");
     println!("cargo:rerun-if-changed={}", header.display());
     let header = fs::read_to_string(header).unwrap();
     let ids = [12, 14, 16, 18].map(|size| {

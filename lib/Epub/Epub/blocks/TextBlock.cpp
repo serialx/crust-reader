@@ -8,8 +8,6 @@
 #include <cstring>
 #include <string_view>
 
-#include "../../../../src/fontIds.h"
-
 #ifdef XP_PAGE_CODEC_TEST
 size_t TextBlock::arenaSize(const uint16_t wordCount, const bool hasFocus, const uint16_t textBytes) {
   // Layout documented in TextBlock.h: 16-bit arrays first, then 8-bit arrays, then text.

@@ -117,7 +117,7 @@ fn generate_bidi_workspace_contract() {
 }
 
 fn generate_builtin_font_ids() {
-    let header = "../../../src/fontIds.h";
+    let header = "../../../lib/EpdFont/BuiltinFontIds.h";
     println!("cargo:rerun-if-changed={header}");
     let source = fs::read_to_string(header).expect("read builtin font IDs");
     let ids: Vec<i32> = [12, 14, 16, 18]

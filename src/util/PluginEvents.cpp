@@ -22,7 +22,6 @@
 #include "PluginHttp.h"
 #include "PluginLocations.h"
 #include "components/UITheme.h"
-#include "network/ProtectedPaths.h"
 
 namespace {
 
@@ -312,7 +311,6 @@ struct DrainManifest {
     bool isDownload() const { return !dest.empty(); }
   };
   std::vector<Handler> handlers;
-  bool hasPasswordGrant() const { return xp_plugin_password(span(authType), span(authReq.url)); }
 };
 
 // False only when device.json cannot be read or parsed; a manifest that parses
@@ -329,13 +327,13 @@ bool loadDrainManifest(const Subscriber& sub, DrainManifest& out) {
   } context{sub, out, {}};
   static const XpPluginManifestOps opsCallbacks{
       nullptr,
-      [](void* p, uint32_t field, XpPluginSpan value) {
+      [](void* p, uint32_t field, XpPluginSpan value, bool relative) {
         auto& c = *static_cast<Context*>(p);
         const auto* text = reinterpret_cast<const char*>(value.data);
         std::string* fields[] = {&c.out.tokenFile,     &c.out.tokenPath, &c.out.configFile, &c.out.authType,
                                  &c.out.authTokenPath, &c.handler.toast, &c.handler.dest};
-        if (field == XP_PLUGIN_TOKEN_FILE || field == XP_PLUGIN_CONFIG_FILE)
-          *fields[field] = pluginhttp::inPluginDir(c.sub.dir, std::string(text, value.len).c_str());
+        if (relative)
+          *fields[field] = std::string(c.sub.dir) + "/" + std::string(text, value.len).c_str();
         else
           fields[field]->assign(text, value.len);
       },
@@ -440,17 +438,15 @@ bool deliverLine(const DrainManifest& mf, const std::string& lineText, std::stri
   // service book id for a sync handler.
   pluginhttp::Headers meta;
   const auto book = eventBook(vars);
-  if (!book.empty()) {
-    pluginhttp::loadBookMetadata(book + ".meta.json", meta);
-    for (auto& kv : meta) kv.first = "{meta." + kv.first + "}";
-  }
+  std::string metadataFile = book.empty() ? std::string{} : book + ".meta.json";
 
   struct DeliveryContext {
     const DrainManifest& mf;
     const DrainManifest::Handler& handler;
     std::string& token;
     const pluginhttp::Headers& config;
-    const pluginhttp::Headers& meta;
+    pluginhttp::Headers& meta;
+    const std::string& metadataFile;
     pluginhttp::Value vars;
     long long ts;
     const char* id;
@@ -467,7 +463,7 @@ bool deliverLine(const DrainManifest& mf, const std::string& lineText, std::stri
       std::transform(req.headers.begin(), req.headers.end(), std::back_inserter(out),
                      [&](const auto& h) { return std::make_pair(h.first, substituted(h.second)); });
     }
-  } context{mf, *handler, token, config, meta, vars, ts, id.c_str(), renderer, {}, {}, {}, attempts, {}};
+  } context{mf, *handler, token, config, meta, metadataFile, vars, ts, id.c_str(), renderer, {}, {}, {}, attempts, {}};
   if (attempts.hasDeadline()) context.shouldAbort = [&attempts] { return !attempts.timeAvailable(); };
   const XpPluginOps ops{
       &context, [](void* p, uint32_t operation, uint64_t) -> uint64_t {
@@ -476,9 +472,9 @@ bool deliverLine(const DrainManifest& mf, const std::string& lineText, std::stri
           case XP_PLUGIN_DELIVERY_PREPARE:
             c.prepare(c.handler.req, c.headers);
             break;
-          case XP_PLUGIN_DELIVERY_ALLOWED:
+          case XP_PLUGIN_DELIVERY_DEST:
             c.dest = c.substituted(c.handler.dest);
-            return protectedpaths::isPluginPath(c.dest);
+            break;
           case XP_PLUGIN_DELIVERY_DOWNLOAD: {
             if (!c.attempts.beginAttempt()) return static_cast<uint64_t>(-1);
             const std::string tmp = c.dest + ".part";
@@ -542,8 +538,9 @@ bool deliverLine(const DrainManifest& mf, const std::string& lineText, std::stri
                                                  c.substituted(c.mf.authReq.body), authHeaders, c.mf.authTokenPath,
                                                  c.minted, c.shouldAbort);
           }
-          case XP_PLUGIN_DELIVERY_SAVE:
-            pluginhttp::saveTokenToFile(c.mf.tokenFile, c.mf.tokenPath, c.minted);
+          case XP_PLUGIN_DELIVERY_METADATA:
+            pluginhttp::loadAllowedFields(c.metadataFile, c.meta, true);
+            for (auto& kv : c.meta) kv.first = "{meta." + kv.first + "}";
             break;
           case XP_PLUGIN_DELIVERY_ACCEPT_TOKEN:
             c.token = c.minted;
@@ -557,7 +554,11 @@ bool deliverLine(const DrainManifest& mf, const std::string& lineText, std::stri
         }
         return 0;
       }};
-  return xp_plugin_deliver(mf.hasPasswordGrant(), handler->isDownload(), renderer && !handler->toast.empty(), &ops);
+  std::string buffer;
+  const XpPluginDelivery delivery{&pluginhttp::files, &buffer,           &mf.tokenFile,
+                                  span(mf.tokenPath), span(mf.authType), span(mf.authReq.url),
+                                  &metadataFile,      &context.dest,     &context.minted};
+  return xp_plugin_deliver(&delivery, handler->isDownload(), renderer && !handler->toast.empty(), &ops);
 }
 
 }  // namespace
@@ -569,10 +570,10 @@ void drainFile(const Subscriber& sub, GfxRenderer* renderer, size_t* budget, Dra
     GfxRenderer* renderer;
     std::string path, raw;
     DrainManifest manifest;
-    std::string token;
+    std::string token, buffer;
     pluginhttp::Headers config;
     DrainBudget& attempts;
-  } context{sub, renderer, outboxPath(sub), {}, {}, {}, {}, attempts};
+  } context{sub, renderer, outboxPath(sub), {}, {}, {}, {}, {}, attempts};
   static const XpPluginDrainFileOps opsCallbacks{
       nullptr,
       [](void* p) { return Storage.exists(static_cast<Context*>(p)->path.c_str()); },
@@ -586,10 +587,14 @@ void drainFile(const Subscriber& sub, GfxRenderer* renderer, size_t* budget, Dra
       },
       [](void* p) { return static_cast<Context*>(p)->manifest.handlers.size(); },
       [](void* p) { Storage.remove(static_cast<Context*>(p)->path.c_str()); },
+      [](void* p, XpPluginInputs* inputs) {
+        auto& c = *static_cast<Context*>(p);
+        *inputs = {&pluginhttp::files,     &c.buffer, &c.manifest.tokenFile, span(c.manifest.tokenPath),
+                   &c.manifest.configFile, &c.token};
+      },
       [](void* p) {
         auto& c = *static_cast<Context*>(p);
-        pluginhttp::loadTokenFromFile(c.manifest.tokenFile, c.manifest.tokenPath, c.token);
-        pluginhttp::loadConfigFile(c.manifest.configFile, c.config);
+        pluginhttp::loadAllowedFields(c.manifest.configFile, c.config, false);
         for (auto& kv : c.config) kv.first = "{cfg." + kv.first + "}";
       },
       [](void* p, size_t* budget) {
@@ -622,7 +627,7 @@ void drainFile(const Subscriber& sub, GfxRenderer* renderer, size_t* budget, Dra
       }};
   auto ops = opsCallbacks;
   ops.ctx = &context;
-  xp_plugin_drain_file(budget, &ops);
+  xp_plugin_drain_file(budget, &ops, pluginhttp::readToken);
 }
 }  // namespace
 void drain(GfxRenderer* renderer, const size_t maxEvents, const DrainLimits limits) {

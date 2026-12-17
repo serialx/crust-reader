@@ -1450,6 +1450,20 @@ and bodies are absent from firmware. The native XTC emitter remains shipping cod
 The port gate checks references, not arbitrary runtime
 callback stores; linked-image and physical SD failure checks remain separate.
 
+During delivery, `xp_plugin_drain_file` checks token and config paths before
+reading them. `xp_plugin_deliver` checks metadata and download paths, saves a
+renewed token and retries once even if the save fails. Native strings own the
+bytes. The drain releases path scratch before file I/O and token input before
+reading config.
+
+For buffered and file requests, `xp_plugin_exchange` disables Wi-Fi power
+save after the cancellation check. The SDK pushes chunks synchronously, so
+each sink borrows the Rust size check for one call per chunk. It retains no
+callback after sending. The file closes before Rust decides whether to remove
+a partial download. The temporary client is destroyed before Rust restores
+the radio mode and reads a minted token. The separate streaming web relay
+keeps its own guard.
+
 ### App-loop HAL calls
 
 The shipping app loop calls the existing Rust power, tilt and frontlight policy

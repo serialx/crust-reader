@@ -2,6 +2,7 @@ mod abi;
 mod text;
 mod transfer;
 mod url;
+pub(crate) use abi::Leaves;
 use abi::*;
 
 #[no_mangle]

@@ -75,7 +75,10 @@ bool saveTokenToFile(const std::string& file, const std::string& path, const std
 
 // Loads a flat JSON config file into {cfg.KEY} pairs. Missing file = empty.
 void loadConfigFile(const std::string& file, Headers& out);
-void loadBookMetadata(const std::string& file, Headers& out);
+extern const XpPluginFiles files;
+XpPluginSpan readToken(const void* file, void* buffer);
+// Only after the caller has checked the path. Output must be empty.
+void loadAllowedFields(const std::string& file, Headers& out, bool bookMetadata);
 
 // --- bounded transport ---
 // `session` is an optional caller-owned TLS session reused across requests

@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "network/WifiPowerSaveGuard.h"
 #include "util/PluginEvents.h"
 #include "util/PluginHttp.h"
 #include "util/PluginLocations.h"
@@ -45,6 +46,7 @@ const std::string download =
 
 void setup(const std::vector<std::string>& names, const std::string& deviceJson, const std::string& outbox) {
   library::marks = 0;
+  httptransfer::modes.clear();
   Storage.files.clear();
   PluginLocations::entries.clear();
   freeink::fakeNow = 0;
@@ -102,6 +104,7 @@ TEST(PluginDrainBudget, AuthMintAndRetryUseSlots) {
       {401, "", 1000}, {200, R"({"access_token":"new"})", 1000}, {200, "", 1000}, {200, "", 1000}};
   pluginevents::drain(nullptr, 4, {3, 5000});
   EXPECT_EQ(SecureHttpClient::sends, 3u);
+  EXPECT_EQ(httptransfer::modes, (std::vector<int32_t>{0, 1, 0, 1, 0, 1}));
   EXPECT_EQ(Storage.files["/plugins/a/events.jsonl"], second);
   EXPECT_EQ(Storage.files["/plugins/a/token.json"], R"({"token":"new"})");
 }
@@ -208,6 +211,7 @@ TEST(PluginDrainBudget, CancelDuringDownloadKeepsPreviousFile) {
   EXPECT_EQ(Storage.files["/frame.dat"], "previous bytes");
   EXPECT_FALSE(Storage.exists("/frame.dat.part"));
   EXPECT_FALSE(Storage.exists("/frame.dat.bak"));
+  EXPECT_EQ(httptransfer::modes, (std::vector<int32_t>{0, 1}));
   EXPECT_EQ(Storage.files["/plugins/a/events.jsonl"], line);
 }
 
@@ -287,6 +291,7 @@ TEST(PluginHttpAbort, CancelBeforeSendStartsNoTransport) {
   EXPECT_EQ(pluginhttp::requestToFile(nullptr, "https://example.test/", "GET", "", headers, "/new.part", 1024,
                                       [] { return true; }),
             -1);
+  EXPECT_TRUE(httptransfer::modes.empty());
   SecureHttpClient::beginDelayMs = 5000;
   EXPECT_EQ(pluginhttp::request(nullptr, "https://example.test/", "GET", "", headers, response, 1024, nullptr,
                                 [] { return freeink::fakeNow >= 5000; }),
@@ -296,6 +301,7 @@ TEST(PluginHttpAbort, CancelBeforeSendStartsNoTransport) {
                                       [] { return freeink::fakeNow >= 5000; }),
             -1);
   EXPECT_EQ(SecureHttpClient::sends, 0u);
+  EXPECT_EQ(httptransfer::modes, (std::vector<int32_t>{0, 1, 0, 1}));
   EXPECT_FALSE(Storage.exists("/new.part"));
 }
 

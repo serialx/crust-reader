@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 
 #include "network/ProtectedPaths.h"
 #include "network/WifiPowerSaveGuard.h"
@@ -148,32 +149,39 @@ static bool allowedFile(const std::string& file) {
   return false;
 }
 
+const XpPluginFiles files{[](const void* p) { return span(*static_cast<const std::string*>(p)); },
+                          [](void* p, size_t n) {
+                            auto& buffer = *static_cast<std::string*>(p);
+                            buffer = std::string(n, '\0');
+                            return reinterpret_cast<uint8_t*>(buffer.data());
+                          },
+                          [](void* p) { std::string{}.swap(*static_cast<std::string*>(p)); },
+                          [](const void* p) {
+                            LOG_ERR("PHTP", "Manifest file not allowed: %s",
+                                    static_cast<const std::string*>(p)->c_str());
+                          },
+                          [](void* p, const uint8_t* bytes, size_t len) {
+                            static_cast<std::string*>(p)->append(reinterpret_cast<const char*>(bytes), len);
+                          },
+                          [](void* p, int64_t n) { *static_cast<std::string*>(p) = std::to_string(n); },
+                          [](const void* p, XpPluginSpan bytes) -> size_t {
+                            String json;
+                            if (!json.concat(reinterpret_cast<const char*>(bytes.data), bytes.len)) return 0;
+                            return Storage.writeFile(static_cast<const std::string*>(p)->c_str(), json) ? bytes.len : 0;
+                          }};
+
+XpPluginSpan readToken(const void* p, void* output) {
+  auto& raw = *static_cast<std::string*>(output);
+  return Storage.readFileToString("PHTP", *static_cast<const std::string*>(p), MAX_TOKEN_FILE_SIZE, raw)
+             ? span(raw)
+             : XpPluginSpan{};
+}
+
 bool loadTokenFromFile(const std::string& file, const std::string& path, std::string& out) {
   out.clear();
-  struct Context {
-    const std::string& file;
-    const std::string& path;
-    std::string& out;
-    std::string raw;
-    Value doc;
-  } context{file, path, out, {}, {}};
-  const XpPluginOps ops{&context, [](void* p, uint32_t operation, uint64_t) -> uint64_t {
-                          auto& c = *static_cast<Context*>(p);
-                          switch (static_cast<XpPluginTokenOp>(operation)) {
-                            case XP_PLUGIN_TOKEN_ALLOWED:
-                              return allowedFile(c.file);
-                            case XP_PLUGIN_TOKEN_READ:
-                              return Storage.readFileToString("PHTP", c.file, MAX_TOKEN_FILE_SIZE, c.raw) &&
-                                     xp_plugin_saved_document(reinterpret_cast<const uint8_t*>(c.raw.data()),
-                                                              c.raw.size(), true, &c.doc.view);
-                            case XP_PLUGIN_TOKEN_EXTRACT:
-                              c.out = variantToString(resolvePath(c.doc, c.path));
-                              return !c.out.empty();
-                            default:
-                              return 0;
-                          }
-                        }};
-  return xp_plugin_load_token(file.empty(), &ops);
+  std::string buffer;
+  const XpPluginInputs input{&files, &buffer, &file, span(path), nullptr, &out};
+  return xp_plugin_load_token(&input, readToken);
 }
 
 bool saveTextFile(const char* path, const char* text) {
@@ -182,22 +190,11 @@ bool saveTextFile(const char* path, const char* text) {
 }
 
 bool saveTokenToFile(const std::string& file, const std::string& path, const std::string& value) {
-  struct Context {
-    const std::string& file;
-  } target{file};
-  const XpPluginOps ops{
-      &target, [](void* p, uint32_t, uint64_t) -> uint64_t { return allowedFile(static_cast<Context*>(p)->file); }};
-  return xp_plugin_save_token(file.empty(), span(path), span(value), &ops, [](void* p, XpPluginSpan bytes) -> size_t {
-    String json;
-    if (!json.concat(reinterpret_cast<const char*>(bytes.data), bytes.len)) return 0;
-    return Storage.writeFile(static_cast<Context*>(p)->file.c_str(), json) ? bytes.len : 0;
-  });
+  std::string buffer;
+  return xp_plugin_save_token(&files, &buffer, &file, span(path), span(value));
 }
 
-static void loadFields(const std::string& file, Headers& out, bool bookMetadata) {
-  out.clear();
-  if (file.empty()) return;
-  if (!allowedFile(file)) return;
+void loadAllowedFields(const std::string& file, Headers& out, bool bookMetadata) {
   std::string raw;
   if (!Storage.readFileToString("PHTP", file, MAX_TOKEN_FILE_SIZE, raw)) return;
   if (bookMetadata && !xp_plugin_sidecar_document(reinterpret_cast<uint8_t*>(raw.data()), raw.size())) return;
@@ -209,20 +206,22 @@ static void loadFields(const std::string& file, Headers& out, bool bookMetadata)
   while (doc.pair(cursor, key, value)) out.emplace_back(key.text(), variantToString(value));
 }
 
-void loadConfigFile(const std::string& file, Headers& out) { loadFields(file, out, false); }
-
-void loadBookMetadata(const std::string& file, Headers& out) { loadFields(file, out, true); }
+void loadConfigFile(const std::string& file, Headers& out) {
+  out.clear();
+  if (!file.empty() && allowedFile(file)) loadAllowedFields(file, out, false);
+}
 
 namespace {
 struct ResponseSink {
   freeink::SecureHttpClient& http;
   String& out;
   size_t limit;
+  XpPluginReceive receive;
   size_t reserved = 0;
   bool overflow = false;
   bool operator()(const uint8_t* data, size_t len) {
     if (!out.length() && hasKnownLength(http)) reserved = http.getContentLength();
-    overflow = reserved > limit || !xp_plugin_receive(out.length(), len, limit, &reserved) || !out.reserve(reserved) ||
+    overflow = reserved > limit || !receive(out.length(), len, limit, &reserved) || !out.reserve(reserved) ||
                !out.concat(reinterpret_cast<const char*>(data), len);
     return !overflow;
   }
@@ -231,11 +230,12 @@ struct ResponseSink {
 struct FileSink {
   HalFile& file;
   size_t limit;
+  XpPluginReceive receive;
   size_t written = 0;
   bool ok = true;
   bool operator()(const uint8_t* data, size_t len) {
     size_t reserved = 0;
-    if (!xp_plugin_receive(written, len, limit, &reserved) || file.write(data, len) != len) {
+    if (!receive(written, len, limit, &reserved) || file.write(data, len) != len) {
       ok = false;
       return false;
     }
@@ -243,32 +243,74 @@ struct FileSink {
     return true;
   }
 };
+
+struct Exchange {
+  freeink::SecureHttpClient* session;
+  const std::string& url;
+  const std::string& method;
+  const std::string& body;
+  const Headers& headers;
+  size_t limit;
+  const std::function<bool()>& shouldAbort;
+  String* out;
+  Headers* responseHeaders;
+  const char* destPath;
+
+  std::optional<freeink::SecureHttpClient> tmp{};
+  freeink::SecureHttpClient* http = nullptr;
+
+  static bool send(void* ctx, XpPluginReceive receive, XpPluginResponse* response) {
+    auto& r = *static_cast<Exchange*>(ctx);
+    r.http = openClient(r.session, r.tmp.emplace(), r.url, r.headers, r.shouldAbort);
+    if (!r.http || (r.shouldAbort && r.shouldAbort())) return false;
+
+    if (r.out) {
+      r.out->remove(0);
+      ResponseSink sink{*r.http, *r.out, r.limit, receive};
+      response->status = r.http->sendRequest(r.method.c_str(), reinterpret_cast<const uint8_t*>(r.body.data()),
+                                             r.body.size(), std::ref(sink), r.shouldAbort);
+      response->failed = sink.overflow;
+      if (r.responseHeaders) *r.responseHeaders = r.http->getHeaders();
+      response->body = {reinterpret_cast<const uint8_t*>(r.out->c_str()), r.out->length()};
+    } else {
+      HalFile file;
+      if (!Storage.openFileForWrite("PHTP", r.destPath, file)) return false;
+      FileSink sink{file, r.limit, receive};
+      response->status = r.http->sendRequest(r.method.c_str(), reinterpret_cast<const uint8_t*>(r.body.data()),
+                                             r.body.size(), std::ref(sink), r.shouldAbort);
+      response->failed = !sink.ok;
+      file.flush();
+    }
+    response->complete = r.http->responseComplete();
+    return true;
+  }
+
+  static void close(void* ctx, const XpPluginResponse* failure) {
+    auto& r = *static_cast<Exchange*>(ctx);
+    if (failure) {
+      if (r.out) {
+        LOG_ERR("PHTP", "API request failed: status=%d overflow=%d complete=%d %s", failure->status, failure->failed,
+                r.http->responseComplete(), r.url.c_str());
+      } else {
+        LOG_ERR("PHTP", "API request (to file) failed: status=%d writeOk=%d complete=%d %s", failure->status,
+                !failure->failed, r.http->responseComplete(), r.url.c_str());
+        Storage.remove(r.destPath);
+      }
+    }
+    r.tmp.reset();
+  }
+
+  int run(XpPluginSpan path = {}, XpJsonView* token = nullptr) {
+    if (shouldAbort && shouldAbort()) return -1;
+    return xp_plugin_exchange(&httptransfer::leaves(), this, send, close, path, token);
+  }
+};
 }  // namespace
 
 int request(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
             const std::string& body, const Headers& headers, String& out, const size_t maxResponse,
             Headers* responseHeaders, const std::function<bool()>& shouldAbort) {
-  if (shouldAbort && shouldAbort()) return -1;
-  WifiPowerSaveGuard psGuard;
-  freeink::SecureHttpClient tmp;
-  freeink::SecureHttpClient* httpPtr = openClient(session, tmp, url, headers, shouldAbort);
-  if (!httpPtr || (shouldAbort && shouldAbort())) return -1;
-  freeink::SecureHttpClient& http = *httpPtr;
-
-  out.remove(0);
-  ResponseSink response{http, out, maxResponse};
-  const int status = http.sendRequest(method.c_str(), reinterpret_cast<const uint8_t*>(body.data()), body.size(),
-                                      std::ref(response), shouldAbort);
-  const bool overflow = response.overflow;
-  if (responseHeaders) *responseHeaders = http.getHeaders();
-  // Error statuses still return their body: OAuth device-code polling carries
-  // its state ("authorization_pending") in 4xx response bodies.
-  if (!xp_plugin_http_ok(status, overflow, http.responseComplete())) {
-    LOG_ERR("PHTP", "API request failed: status=%d overflow=%d complete=%d %s", status, overflow,
-            http.responseComplete(), url.c_str());
-    return -1;
-  }
-  return status;
+  return Exchange{session, url, method, body, headers, maxResponse, shouldAbort, &out, responseHeaders, nullptr}.run();
 }
 
 int requestStream(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
@@ -312,32 +354,7 @@ int requestStream(freeink::SecureHttpClient* session, const std::string& url, co
 int requestToFile(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
                   const std::string& body, const Headers& headers, const char* destPath, const size_t maxResponse,
                   const std::function<bool()>& shouldAbort) {
-  if (shouldAbort && shouldAbort()) return -1;
-  WifiPowerSaveGuard psGuard;
-  freeink::SecureHttpClient tmp;
-  freeink::SecureHttpClient* httpPtr = openClient(session, tmp, url, headers, shouldAbort);
-  if (!httpPtr || (shouldAbort && shouldAbort())) return -1;
-  freeink::SecureHttpClient& http = *httpPtr;
-
-  int status = -1;
-  bool writeOk = true;
-  {
-    HalFile file;
-    if (!Storage.openFileForWrite("PHTP", destPath, file)) return -1;
-    FileSink sink{file, maxResponse};
-    status = http.sendRequest(method.c_str(), reinterpret_cast<const uint8_t*>(body.data()), body.size(),
-                              std::ref(sink), shouldAbort);
-    writeOk = sink.ok;
-    file.flush();
-    // file closed at scope exit, before any Storage.remove of destPath
-  }
-  if (!xp_plugin_http_ok(status, !writeOk, http.responseComplete())) {
-    LOG_ERR("PHTP", "API request (to file) failed: status=%d writeOk=%d complete=%d %s", status, writeOk,
-            http.responseComplete(), url.c_str());
-    Storage.remove(destPath);
-    return -1;
-  }
-  return status;
+  return Exchange{session, url, method, body, headers, maxResponse, shouldAbort, nullptr, nullptr, destPath}.run();
 }
 
 bool mintPasswordToken(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
@@ -345,11 +362,10 @@ bool mintPasswordToken(freeink::SecureHttpClient* session, const std::string& ur
                        std::string& outToken, const std::function<bool()>& shouldAbort) {
   String response;
   constexpr size_t MAX_AUTH_RESPONSE = 8 * 1024;
-  const int status = request(session, url, method, body, headers, response, MAX_AUTH_RESPONSE, nullptr, shouldAbort);
-  if (!xp_plugin_mint_status(status)) return false;
-  Value doc;
-  if (!doc.parse({response.c_str(), response.length()})) return false;
-  outToken = variantToString(resolvePath(doc, tokenPath));
+  Value token;
+  Exchange exchange{session, url, method, body, headers, MAX_AUTH_RESPONSE, shouldAbort, &response, nullptr, nullptr};
+  if (exchange.run(span(tokenPath), &token.view) < 0) return false;
+  outToken = variantToString(token);
   return !outToken.empty();
 }
 

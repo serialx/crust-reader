@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "xp_http_transfer.h"
 #include "xp_json.h"
 #ifdef __cplusplus
 extern "C" {
@@ -61,8 +62,19 @@ bool xp_plugin_relative(XpPluginSpan);
 int32_t xp_plugin_event(XpPluginSpan);
 const char* xp_plugin_event_name(uint32_t);
 uint8_t xp_plugin_event_mask(uint32_t);
-bool xp_plugin_receive(size_t size, size_t len, size_t max, size_t* reserved);
-bool xp_plugin_http_ok(int32_t status, bool failed, bool complete);
+// send borrows receive for the synchronous SDK chunk callback and closes
+// any file before returning. close releases the client before radio restore.
+// For minting, the caller retains the response backing the returned view.
+typedef struct {
+  XpPluginSpan body;
+  int32_t status;
+  bool failed, complete;
+} XpPluginResponse;
+typedef bool (*XpPluginReceive)(size_t size, size_t len, size_t max, size_t* reserved);
+typedef bool (*XpPluginSend)(void*, XpPluginReceive, XpPluginResponse*);
+typedef void (*XpPluginClose)(void*, const XpPluginResponse* failure);
+int32_t xp_plugin_exchange(const XpHttpLeaves*, void*, XpPluginSend, XpPluginClose, XpPluginSpan token_path,
+                           XpJsonView* token);
 typedef struct {
   char name[XP_PLUGIN_SUB_NAME_BYTES];
   char dir[XP_PLUGIN_SUB_DIR_BYTES];
@@ -141,25 +153,50 @@ typedef enum {
   XP_PLUGIN_INSTALL_RESTORE_ERROR
 } XpPluginInstallOp;
 int32_t xp_plugin_install_download(int32_t status, const XpPluginOps*);
-// PREPARE creates request scratch; ALLOWED -> bool; DOWNLOAD/RESPONSE -> status.
-// RELEASE destroys scratch after every attempt, including a rejected path,
-// before MINT or retry. REJECTED is diagnostic. MINT -> bool and owns a fresh
-// token; SAVE persists it (result ignored); ACCEPT_TOKEN adopts it and releases
-// the duplicate. Retry follows adoption even if saving failed. TOAST runs only
-// after success and RELEASE. Other operation results are ignored.
+// file, buffer and output point to separate native strings. Scratch and
+// successful reads use buffer until release. append copies each token fragment.
+typedef struct {
+  XpPluginSpan (*view)(const void*);
+  uint8_t* (*scratch)(void* buffer, size_t);
+  void (*release)(void* buffer);
+  void (*denied)(const void* file);
+  void (*append)(void* output, const uint8_t*, size_t);
+  void (*number)(void* output, int64_t);
+  size_t (*write)(const void* file, XpPluginSpan);
+} XpPluginFiles;
+typedef struct {
+  const XpPluginFiles* files;
+  void* buffer;
+  const void* token_file;
+  XpPluginSpan token_path;
+  const void* config_file;
+  void* token;
+} XpPluginInputs;
+typedef struct {
+  const XpPluginFiles* files;
+  void* buffer;
+  const void* token_file;
+  XpPluginSpan token_path;
+  XpPluginSpan auth_type, auth_url;
+  void* metadata_file;
+  const void* dest;
+  const void* minted;
+} XpPluginDelivery;
+// PREPARE creates request scratch. RELEASE destroys it before MINT or retry.
+// ACCEPT_TOKEN adopts the token even if persistence failed.
 typedef enum {
   XP_PLUGIN_DELIVERY_PREPARE,
-  XP_PLUGIN_DELIVERY_ALLOWED,
+  XP_PLUGIN_DELIVERY_DEST,
   XP_PLUGIN_DELIVERY_DOWNLOAD,
   XP_PLUGIN_DELIVERY_RESPONSE,
   XP_PLUGIN_DELIVERY_RELEASE,
   XP_PLUGIN_DELIVERY_REJECTED,
   XP_PLUGIN_DELIVERY_MINT,
-  XP_PLUGIN_DELIVERY_SAVE,
+  XP_PLUGIN_DELIVERY_METADATA,
   XP_PLUGIN_DELIVERY_ACCEPT_TOKEN,
   XP_PLUGIN_DELIVERY_TOAST
 } XpPluginDeliveryOp;
-bool xp_plugin_deliver(bool password_grant, bool download, bool show_toast, const XpPluginOps*);
+bool xp_plugin_deliver(const XpPluginDelivery*, bool download, bool show_toast, const XpPluginOps*);
 // A successful read lends writable bytes until the matching call with a null path.
 typedef union {
   uint64_t alignment;
@@ -180,8 +217,6 @@ XpJsonView xp_plugin_resolve(XpJsonView, XpPluginSpan);
 // Request field order is URL, method, body. Headers retain JSON insertion order.
 bool xp_plugin_read_request(XpJsonView, XpPluginSpan default_method, const XpPluginRequest*);
 bool xp_plugin_read_headers(XpJsonView, const XpPluginRequest*);
-bool xp_plugin_password(XpPluginSpan type, XpPluginSpan url);
-bool xp_plugin_mint_status(int32_t);
 // A scan owns one directory cursor. name is valid until next/root; append must
 // copy retained names/paths. find candidates own their path until candidate or
 // clear is called again. No cursor or path survives the enclosing API call.
@@ -205,17 +240,17 @@ typedef struct {
   void (*clear)(void*);
 } XpPluginFindOps;
 void xp_plugin_find(const XpPluginFindOps*, bool enabled, bool quarantine);
-// Save hands one complete document to the SDK replacement transaction.
-typedef enum { XP_PLUGIN_TOKEN_ALLOWED, XP_PLUGIN_TOKEN_READ, XP_PLUGIN_TOKEN_EXTRACT } XpPluginTokenOp;
 // Validates book metadata and normalizes unquoted, zero-padded integer IDs in memory.
 bool xp_plugin_saved_document(const uint8_t*, size_t, bool token, XpJsonView*);
 bool xp_plugin_sidecar_document(uint8_t* data, size_t len);
-bool xp_plugin_load_token(bool empty_file, const XpPluginOps*);
-bool xp_plugin_save_token(bool empty_file, XpPluginSpan path, XpPluginSpan value, const XpPluginOps*,
-                          size_t (*write)(void*, XpPluginSpan));
+// Only input preparation borrows the HAL read operation. A null result means
+// failure. Successful bytes remain in buffer until files->release.
+typedef XpPluginSpan (*XpPluginReadToken)(const void* file, void* buffer);
+bool xp_plugin_load_token(const XpPluginInputs*, XpPluginReadToken);
+bool xp_plugin_save_token(const XpPluginFiles*, void* buffer, const void* file, XpPluginSpan path, XpPluginSpan value);
 typedef struct {
   void* ctx;
-  void (*text)(void*, uint32_t field, XpPluginSpan value);
+  void (*text)(void*, uint32_t field, XpPluginSpan value, bool relative);
   // Initializes the native request output for auth (0) or the current handler (1).
   void (*request)(void*, uint32_t field, XpPluginRequest*);
   void (*reserve)(void*, size_t);
@@ -266,10 +301,11 @@ typedef struct {
   bool (*manifest)(void*);
   size_t (*handlers)(void*);
   void (*remove)(void*);
-  void (*prepare)(void*);
+  void (*inputs)(void*, XpPluginInputs*);
+  void (*config)(void*);
   void (*lines)(void*, size_t*);
 } XpPluginDrainFileOps;
-void xp_plugin_drain_file(size_t* budget, const XpPluginDrainFileOps*);
+void xp_plugin_drain_file(size_t* budget, const XpPluginDrainFileOps*, XpPluginReadToken);
 void xp_plugin_drain_all(const XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], size_t budget, void*,
                          void (*drain)(void*, const XpPluginSubscriber*, size_t*));
 size_t xp_plugin_pick_handler(bool parsed, int32_t event, size_t count, void*, int32_t (*event_at)(void*, size_t));

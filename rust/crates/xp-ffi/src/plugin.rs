@@ -250,13 +250,7 @@ pub extern "C" fn xp_plugin_event_mask(e: u32) -> u8 {
 }
 /// # Safety
 /// reserved points to a writable capacity value.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_receive(
-    size: usize,
-    len: usize,
-    max: usize,
-    reserved: *mut usize,
-) -> bool {
+unsafe extern "C" fn receive(size: usize, len: usize, max: usize, reserved: *mut usize) -> bool {
     if size > max || len > max - size {
         return false;
     }
@@ -266,9 +260,73 @@ pub unsafe extern "C" fn xp_plugin_receive(
     }
     true
 }
+#[repr(C)]
+pub struct Response {
+    body: Span,
+    status: i32,
+    failed: bool,
+    complete: bool,
+}
+
+type SendRequest = unsafe extern "C" fn(
+    *mut c_void,
+    unsafe extern "C" fn(usize, usize, usize, *mut usize) -> bool,
+    *mut Response,
+) -> bool;
+
+/// # Safety
+/// The caller has checked cancellation. The SDK borrows receive only
+/// while sending. Close frees the client and may read failure synchronously.
+/// For minting, token is writable and the caller retains the response bytes
+/// while using its view. The radio and diagnostics outlive the exchange.
 #[no_mangle]
-pub extern "C" fn xp_plugin_http_ok(status: i32, failed: bool, complete: bool) -> bool {
-    !failed && status >= 0 && complete
+pub unsafe extern "C" fn xp_plugin_exchange(
+    leaves: &crate::http_transfer::Leaves,
+    ctx: *mut c_void,
+    send: SendRequest,
+    close: unsafe extern "C" fn(*mut c_void, *const Response),
+    path: Span,
+    token: *mut View,
+) -> i32 {
+    use crate::http_transfer::{
+        xp_wifi_guard_enter_retire_n7_s1_s2_w3b as enter,
+        xp_wifi_guard_exit_retire_n7_s1_s2_w3b as exit,
+    };
+    let mut response = Response {
+        body: Span::new(&[]),
+        status: -1,
+        failed: false,
+        complete: false,
+    };
+    let previous = enter(leaves.radio, leaves.diagnostics);
+    let sent = send(ctx, receive, &mut response);
+    // Complete error bodies carry OAuth polling state. Only a failed send
+    // owns a partial destination that needs removing before client teardown.
+    let ok = sent && !response.failed && response.status >= 0 && response.complete;
+    close(
+        ctx,
+        if sent && !ok {
+            &response
+        } else {
+            core::ptr::null()
+        },
+    );
+    exit(previous, leaves.radio, leaves.diagnostics);
+    if !ok {
+        return -1;
+    }
+    let status = response.status;
+    if token.is_null() {
+        return status;
+    }
+    if !(200..300).contains(&status) {
+        return -1;
+    }
+    let Ok(doc) = Value::parse(response.body.bytes(), xp_core::json::reader::MAX_DEPTH) else {
+        return -1;
+    };
+    token.write(View::new(resolve(doc, path.bytes())));
+    status
 }
 
 #[repr(C)]
@@ -561,20 +619,34 @@ pub unsafe extern "C" fn xp_plugin_install_download(status: i32, ops: *const Ops
 #[repr(u32)]
 enum DeliveryOp {
     Prepare,
-    Allowed,
+    Dest,
     Download,
     Response,
     Release,
     Rejected,
     Mint,
-    Save,
+    Metadata,
     AcceptToken,
     Toast,
 }
-unsafe fn run_delivery(s: &Ops, download: bool) -> i32 {
+#[repr(C)]
+pub struct Delivery {
+    files: *const Files,
+    buffer: *mut c_void,
+    token_file: *const c_void,
+    token_path: Span,
+    auth_type: Span,
+    auth_url: Span,
+    metadata_file: *mut c_void,
+    dest: *const c_void,
+    minted: *const c_void,
+}
+
+unsafe fn run_delivery(s: &Ops, d: &Delivery, download: bool) -> i32 {
     s.simple(DeliveryOp::Prepare as u32);
     let status = if download {
-        if s.simple(DeliveryOp::Allowed as u32) == 0 {
+        s.simple(DeliveryOp::Dest as u32);
+        if !(*d.files).allowed(d.buffer, d.dest, false) {
             s.simple(DeliveryOp::Rejected as u32);
             200 // Retrying cannot repair an unsafe manifest destination.
         } else {
@@ -590,17 +662,29 @@ unsafe fn run_delivery(s: &Ops, download: bool) -> i32 {
 /// The callback borrows one delivery, its mutable token and temporary request fields.
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_deliver(
-    password: bool,
+    d: &Delivery,
     download: bool,
     show_toast: bool,
     ops: *const Ops,
 ) -> bool {
     let s = &*ops;
-    let mut status = run_delivery(s, download);
+    let files = &*d.files;
+    if files.allowed(d.buffer, d.metadata_file, true) {
+        s.simple(DeliveryOp::Metadata as u32);
+    }
+    (files.release)(d.metadata_file);
+    let password = d.auth_type.bytes() == b"password" && d.auth_url.len != 0;
+    let mut status = run_delivery(s, d, download);
     if matches!(status, 401 | 403) && password && s.simple(DeliveryOp::Mint as u32) != 0 {
-        s.simple(DeliveryOp::Save as u32);
+        xp_plugin_save_token(
+            files,
+            d.buffer,
+            d.token_file,
+            d.token_path,
+            (files.view)(d.minted),
+        );
         s.simple(DeliveryOp::AcceptToken as u32);
-        status = run_delivery(s, download);
+        status = run_delivery(s, d, download);
     }
     if !(200..300).contains(&status) {
         return false;
@@ -695,16 +779,6 @@ pub unsafe extern "C" fn xp_plugin_read_request(view: View, default: Span, out: 
 pub unsafe extern "C" fn xp_plugin_read_headers(view: View, out: &Request) -> bool {
     read_headers(view.value(), out).is_ok()
 }
-/// # Safety
-/// Input spans are readable for their lengths.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_password(kind: Span, url: Span) -> bool {
-    kind.bytes() == b"password" && !url.bytes().is_empty()
-}
-#[no_mangle]
-pub extern "C" fn xp_plugin_mint_status(status: i32) -> bool {
-    (200..300).contains(&status)
-}
 #[repr(C)]
 pub struct Locations {
     ctx: *mut c_void,
@@ -785,34 +859,87 @@ pub unsafe extern "C" fn xp_plugin_find(ops: *const Find, enabled: bool, quarant
     }
     (s.clear)(s.ctx);
 }
-#[repr(u32)]
-enum TokenOp {
-    Allowed,
-    Read,
-    Extract,
+#[repr(C)]
+pub struct Files {
+    view: unsafe extern "C" fn(*const c_void) -> Span,
+    scratch: unsafe extern "C" fn(*mut c_void, usize) -> *mut u8,
+    release: unsafe extern "C" fn(*mut c_void),
+    denied: unsafe extern "C" fn(*const c_void),
+    append: unsafe extern "C" fn(*mut c_void, *const u8, usize),
+    number: unsafe extern "C" fn(*mut c_void, i64),
+    write: unsafe extern "C" fn(*const c_void, Span) -> usize,
 }
+impl Files {
+    unsafe fn allowed(&self, buffer: *mut c_void, file: *const c_void, manifest: bool) -> bool {
+        let path = (self.view)(file);
+        if path.len == 0 {
+            return false;
+        }
+        if xp_plugin_path_candidate(path.data, path.len) {
+            // The candidate uses the full string, the FAT check its C prefix.
+            let len = c_prefix(path.bytes()).len();
+            let scratch = (self.scratch)(buffer, len + 1);
+            let denied = xp_sensitive_path(path.data, len, scratch);
+            (self.release)(buffer);
+            if !denied {
+                return true;
+            }
+        }
+        if manifest {
+            (self.denied)(file);
+        }
+        false
+    }
+}
+
+#[repr(C)]
+pub struct Inputs {
+    files: *const Files,
+    buffer: *mut c_void,
+    token_file: *const c_void,
+    token_path: Span,
+    config_file: *const c_void,
+    token: *mut c_void,
+}
+
+type ReadToken = unsafe extern "C" fn(*const c_void, *mut c_void) -> Span;
+
 /// # Safety
-/// The callback borrows the token path, document and output synchronously.
+/// Inputs borrow disjoint native strings. The output starts empty and append
+/// copies the resolved value before release invalidates the document.
 #[no_mangle]
-pub unsafe extern "C" fn xp_plugin_load_token(empty: bool, ops: *const Ops) -> bool {
-    let s = &*ops;
-    empty
-        || (s.simple(TokenOp::Allowed as u32) != 0
-            && s.simple(TokenOp::Read as u32) != 0
-            && s.simple(TokenOp::Extract as u32) != 0)
+pub unsafe extern "C" fn xp_plugin_load_token(input: &Inputs, read: ReadToken) -> bool {
+    let f = &*input.files;
+    if !f.allowed(input.buffer, input.token_file, true) {
+        return (f.view)(input.token_file).len == 0;
+    }
+    let raw = read(input.token_file, input.buffer);
+    let ok = !raw.data.is_null()
+        && legacy::parse(raw.bytes(), true).is_ok_and(|doc| {
+            let value = resolve(doc, input.token_path.bytes());
+            if value.kind == Kind::String {
+                crate::json_slice::xp_json_slice_text(View::new(value), input.token, f.append);
+            } else if let Some(number) = value.integer() {
+                (f.number)(input.token, number);
+            }
+            (f.view)(input.token).len != 0
+        });
+    (f.release)(input.buffer);
+    ok
 }
+
 /// # Safety
-/// The input spans and output callback are valid throughout this call.
+/// The file and spans outlive the call. Scratch storage is exclusive and
+/// write copies the completed document before returning.
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_save_token(
-    empty: bool,
+    f: &Files,
+    buffer: *mut c_void,
+    file: *const c_void,
     path: Span,
     value: Span,
-    ops: *const Ops,
-    write: unsafe extern "C" fn(*mut c_void, Span) -> usize,
 ) -> bool {
-    let s = &*ops;
-    if empty || s.simple(TokenOp::Allowed as u32) == 0 {
+    if !f.allowed(buffer, file, true) {
         return false;
     }
     let mut bytes = Vec::new();
@@ -827,7 +954,7 @@ pub unsafe extern "C" fn xp_plugin_save_token(
     if token_bytes(path.bytes(), value.bytes(), &mut emit).is_err() {
         return false;
     }
-    write(s.ctx, Span::new(&bytes)) == bytes.len()
+    (f.write)(file, Span::new(&bytes)) == bytes.len()
 }
 
 fn token_bytes(
@@ -856,7 +983,7 @@ fn token_bytes(
 #[repr(C)]
 pub struct Manifest {
     ctx: *mut c_void,
-    text: unsafe extern "C" fn(*mut c_void, u32, Span),
+    text: unsafe extern "C" fn(*mut c_void, u32, Span, bool),
     request: unsafe extern "C" fn(*mut c_void, u32, *mut Request),
     reserve: unsafe extern "C" fn(*mut c_void, usize),
     begin_handler: unsafe extern "C" fn(*mut c_void, i32),
@@ -867,7 +994,9 @@ unsafe fn manifest(root: Value<'_>, s: &Manifest) -> Result<(), Error> {
     let set = |field: ManifestField, value: Value<'_>, fallback: &[u8]| -> Result<bool, Error> {
         let text = text_or(value, fallback)?;
         let text = c_prefix(&text);
-        (s.text)(s.ctx, field as u32, Span::new(text));
+        let relative = matches!(field, ManifestField::TokenFile | ManifestField::ConfigFile)
+            && xp_plugin_relative(Span::new(text));
+        (s.text)(s.ctx, field as u32, Span::new(text), relative);
         Ok(!text.is_empty())
     };
     let req = |field, node, default: &[u8]| {
@@ -1216,13 +1345,18 @@ pub struct DrainFile {
     manifest: unsafe extern "C" fn(*mut c_void) -> bool,
     handlers: unsafe extern "C" fn(*mut c_void) -> usize,
     remove: unsafe extern "C" fn(*mut c_void),
-    prepare: unsafe extern "C" fn(*mut c_void),
+    inputs: unsafe extern "C" fn(*mut c_void, *mut Inputs),
+    config: unsafe extern "C" fn(*mut c_void),
     lines: unsafe extern "C" fn(*mut c_void, *mut usize),
 }
 /// # Safety
 /// Callbacks borrow one outbox, manifest and token; budget is exclusively writable.
 #[no_mangle]
-pub unsafe extern "C" fn xp_plugin_drain_file(budget: *mut usize, ops: *const DrainFile) {
+pub unsafe extern "C" fn xp_plugin_drain_file(
+    budget: *mut usize,
+    ops: *const DrainFile,
+    read: ReadToken,
+) {
     let s = &*ops;
     if !(s.exists)(s.ctx) || !(s.read)(s.ctx) || !(s.manifest)(s.ctx) {
         return;
@@ -1231,7 +1365,13 @@ pub unsafe extern "C" fn xp_plugin_drain_file(budget: *mut usize, ops: *const Dr
         (s.remove)(s.ctx);
         return;
     }
-    (s.prepare)(s.ctx);
+    let mut input = MaybeUninit::uninit();
+    (s.inputs)(s.ctx, input.as_mut_ptr());
+    let input = input.assume_init();
+    xp_plugin_load_token(&input, read);
+    if (*input.files).allowed(input.buffer, input.config_file, true) {
+        (s.config)(s.ctx);
+    }
     (s.lines)(s.ctx, budget);
 }
 /// # Safety

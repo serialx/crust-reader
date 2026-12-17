@@ -306,7 +306,7 @@ int main() {
   assert(popup.isActive());
   physicalInput.released[static_cast<size_t>(MappedInputManager::Button::Confirm)] = true;
   XpEpubPopupInput result{};
-  inputLeaf(&popup, &result);
+  inputLeaf(&popup, static_cast<uint8_t>(HomeButtonAction::Ignore), &result);
   assert(result.consumed && result.changed && !result.active && spacingChanges == 1 && updates == 1);
   assert(!renderDepth && !modelDepth);
   dismissLeaf(&popup);
@@ -341,7 +341,7 @@ int main() {
     // Recover, then exercise the real retained callback to check both intent and payload.
     render(owner);
     physicalInput.released[static_cast<size_t>(MappedInputManager::Button::Confirm)] = true;
-    inputLeaf(&popup, &result);
+    inputLeaf(&popup, static_cast<uint8_t>(HomeButtonAction::Ignore), &result);
     assert(result.consumed && result.changed && !result.active && fontChanges == static_cast<unsigned>(row));
     assert(spacingChanges == 1 && updates == static_cast<unsigned>(row + 1));
     dismissLeaf(&popup);

@@ -8,6 +8,7 @@ use xp_ui::app::input;
 mod abi {
     pub(crate) type XpEpubLeaves = crate::Leaves;
     pub struct XpEpubInputFacts;
+    pub struct XpEpubPopupInput(pub u8);
     #[derive(Default)]
     pub struct Input {
         pub now_ms: u32,
@@ -209,6 +210,7 @@ struct EpubSession {
     input_services: std::cell::OnceCell<&'static Services>,
 }
 struct Leaves {
+    popup_input: unsafe extern "C" fn(*mut core::ffi::c_void, u8, *mut abi::XpEpubPopupInput),
     input_sources: unsafe extern "C" fn() -> *const Services,
     input_facts: unsafe extern "C" fn(u8, *mut abi::XpEpubInputFacts),
     input_snapshot: unsafe extern "C" fn(u8, *mut xp_ui::model::Input),
@@ -242,9 +244,17 @@ unsafe extern "C" fn source() -> *const Services {
         tap: Some(source_tap),
     }))
 }
+unsafe extern "C" fn popup_input(
+    _: *mut core::ffi::c_void,
+    home: u8,
+    out: *mut abi::XpEpubPopupInput,
+) {
+    out.write(abi::XpEpubPopupInput(home));
+}
 #[test]
 fn reader_services_cache_only_address_and_consume_tilt_lazily() {
     let leaves = Box::leak(Box::new(Leaves {
+        popup_input,
         input_sources: source,
         input_facts: unused_facts,
         input_snapshot: unused_snapshot,
@@ -255,9 +265,12 @@ fn reader_services_cache_only_address_and_consume_tilt_lazily() {
     };
     let first = session.input_services();
     unsafe {
+        let popup = core::ptr::NonNull::dangling(); // The probe only echoes the current action.
         ACTION.with_borrow_mut(|value| *value = 5);
+        assert_eq!(session.leaves.popup_input(popup).0, 5);
         assert_eq!(first.read.unwrap()(first.context, Query::HeldMs as u8), 5);
         ACTION.with_borrow_mut(|value| *value = 1);
+        assert_eq!(session.leaves.popup_input(popup).0, 1);
         assert_eq!(first.button.unwrap()(first.context, 1, 0, 0), 1);
         let power_release = || {
             first.button.unwrap()(

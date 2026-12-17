@@ -497,6 +497,7 @@ impl EpubSession {
         unsafe {
             (self.leaves.end_input)(
                 end.as_ptr(),
+                crate::app::home_action(),
                 selected,
                 (&mut selection as *mut Selection<'_>).cast(),
             )

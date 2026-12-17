@@ -131,9 +131,7 @@ impl EpubSession {
         if let Some(popup) =
             popup.filter(|popup| unsafe { (self.leaves.popup_active)(popup.as_ptr()) != 0 })
         {
-            let mut input = core::mem::MaybeUninit::<super::abi::XpEpubPopupInput>::uninit();
-            unsafe { (self.leaves.popup_input)(popup.as_ptr(), input.as_mut_ptr()) };
-            if unsafe { input.assume_init() }.changed != 0 {
+            if unsafe { self.leaves.popup_input(popup) }.changed != 0 {
                 self.request_update();
             }
             return;

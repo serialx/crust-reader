@@ -179,11 +179,7 @@ impl Menu {
             return unsafe { self.apply_effect(parent, effect) };
         }
         if let Some(handle) = unsafe { (*self.popup.get()).handle } {
-            let mut result = MaybeUninit::uninit();
-            unsafe {
-                (parent.leaves.popup_input)(handle.as_ptr(), result.as_mut_ptr());
-            }
-            let result = unsafe { result.assume_init() };
+            let result = unsafe { parent.leaves.popup_input(handle) };
             if result.changed != 0 {
                 parent.request_update();
             }

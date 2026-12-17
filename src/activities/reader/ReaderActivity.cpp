@@ -250,8 +250,8 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
           return o.endOfBookOptions->render(o.renderer, o.mappedInput);
         case XP_UI_READER_BASE_COMMAND_END_INPUT:
           nonRenderResources().openPath.emplace();
-          return static_cast<uint32_t>(
-              o.endOfBookOptions->handleMenuInput(o.mappedInput, &*nonRenderResources().openPath));
+          return static_cast<uint32_t>(o.endOfBookOptions->handleMenuInput(
+              o.mappedInput, &*nonRenderResources().openPath, MappedInputManager::homeButtonAction()));
           break;
         case XP_UI_READER_BASE_COMMAND_OPEN_NEXT:
           openNext();

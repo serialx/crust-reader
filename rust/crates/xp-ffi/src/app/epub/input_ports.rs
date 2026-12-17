@@ -93,6 +93,22 @@ unsafe extern "C" fn tap(context: *mut core::ffi::c_void, x: *mut i32, y: *mut i
 }
 
 impl XpEpubLeaves {
+    // The caller holds a live popup. The leaf fills all three fields even when inactive.
+    // Keep the audited indirect call in each input owner.
+    #[inline(always)]
+    pub(super) unsafe fn popup_input(
+        &self,
+        popup: core::ptr::NonNull<core::ffi::c_void>,
+    ) -> super::abi::XpEpubPopupInput {
+        let mut input = core::mem::MaybeUninit::uninit();
+        (self.popup_input)(
+            popup.as_ptr(),
+            crate::app::home_action(),
+            input.as_mut_ptr(),
+        );
+        input.assume_init()
+    }
+
     #[cfg(not(feature = "app-test"))]
     pub(super) unsafe fn nav_swapped(&self) -> bool {
         let sources = &*(self.input_sources)();

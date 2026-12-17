@@ -1688,10 +1688,10 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
           },
       .popup_dismiss = [](void* handle) { static_cast<OptionPopup*>(handle)->dismiss(); },
       .popup_input =
-          [](void* handle, XpEpubPopupInput* out) {
+          [](void* handle, uint8_t home, XpEpubPopupInput* out) {
             auto& popup = *static_cast<OptionPopup*>(handle);
             *out = {};
-            out->consumed = popup.handleInput(*mapped, [&] { out->changed = 1; });
+            out->consumed = popup.handleInput(*mapped, [&] { out->changed = 1; }, static_cast<HomeButtonAction>(home));
             out->active = popup.isActive();
           },
       .popup_paint = [](void* handle) { static_cast<OptionPopup*>(handle)->render(*target); },
@@ -1720,9 +1720,10 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
                      XpAppText home) { static_cast<EndOfBookOptions*>(handle)->loadOnce(owned(path), view(home)); },
       .end_menu_active = [](void* handle) -> uint8_t { return static_cast<EndOfBookOptions*>(handle)->menuActive(); },
       .end_input =
-          [](void* handle, void (*result)(void*, uint8_t, XpAppText), void* context) {
+          [](void* handle, uint8_t home, void (*result)(void*, uint8_t, XpAppText), void* context) {
             std::string path;
-            const auto action = static_cast<EndOfBookOptions*>(handle)->handleMenuInput(*mapped, &path);
+            const auto action = static_cast<EndOfBookOptions*>(handle)->handleMenuInput(
+                *mapped, &path, static_cast<HomeButtonAction>(home));
             result(context, static_cast<uint8_t>(action), text(path));
           },
       .end_paint = [](void* handle) -> uint8_t {

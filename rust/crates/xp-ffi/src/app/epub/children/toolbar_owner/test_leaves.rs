@@ -90,14 +90,14 @@ unused_leaves! {
     popup_active(_a0: *mut core::ffi::c_void) -> u8;
     popup_show(_a0: *mut core::ffi::c_void, _a1: XpAppText, _a2: XpAppText, _a3: u32, _a4: i32, _a5: unsafe extern "C" fn( label_context: *mut core::ffi::c_void, index: u32, sink: XpAppTextSink, sink_context: *mut core::ffi::c_void, ) -> u8, label_context: *mut core::ffi::c_void, choose: unsafe extern "C" fn(choice_context: *mut core::ffi::c_void, _a6: i32), choice_context: *mut core::ffi::c_void,) ;
     popup_dismiss(_a0: *mut core::ffi::c_void) ;
-    popup_input(_a0: *mut core::ffi::c_void, _a1: *mut XpEpubPopupInput) ;
+    popup_input(_a0: *mut core::ffi::c_void, _home: u8, _a1: *mut XpEpubPopupInput) ;
     popup_paint(_a0: *mut core::ffi::c_void) ;
     popup_process_render(_a0: *mut core::ffi::c_void, _a1: *const core::ffi::c_void, _white: u8) -> u8;
     end_open() -> *mut core::ffi::c_void;
     end_close(_a0: *mut core::ffi::c_void) ;
     end_load(_a0: *mut core::ffi::c_void, _a1: XpAppText, _a2: XpAppText) ;
     end_menu_active(_a0: *mut core::ffi::c_void) -> u8;
-    end_input(_a0: *mut core::ffi::c_void, _a1: unsafe extern "C" fn(*mut core::ffi::c_void, u8, XpAppText), _a2: *mut core::ffi::c_void) ;
+    end_input(_a0: *mut core::ffi::c_void, _home: u8, _a1: unsafe extern "C" fn(*mut core::ffi::c_void, u8, XpAppText), _a2: *mut core::ffi::c_void) ;
     end_paint(_a0: *mut core::ffi::c_void) -> u8;
     recents_remove(_a0: XpAppText) -> u8;
     recents_add(_a0: *const app_abi::Book) ;

@@ -113,7 +113,9 @@ struct GfxRenderer {
   void clearScreen() { event("clear"); }
   void displayBuffer() { event("display"); }
 };
+enum class HomeButtonAction : uint8_t { Ignore = 1 };
 struct MappedInputManager {
+  static HomeButtonAction homeButtonAction() { return HomeButtonAction::Ignore; }
   unsigned long held = 0;
   unsigned long getHeldTime() {
     event("held", held);
@@ -271,7 +273,8 @@ struct EndOfBookOptions {
     event("end-render");
     return false;
   }
-  Action handleMenuInput(MappedInputManager&, std::string* p) {
+  Action handleMenuInput(MappedInputManager&, std::string* p, HomeButtonAction home) {
+    assert(home == HomeButtonAction::Ignore);
     event("end-input", int(action));
 #ifdef XP_BASE_OWNER
     if (longCallbackPath) {

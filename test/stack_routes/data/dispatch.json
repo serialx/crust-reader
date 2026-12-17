@@ -397,7 +397,7 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda()#3}::_FUN()",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, long*, long*)#1}::_FUN(unsigned char, long*, long*)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, XpEpubPopupInput*)#1}::_FUN(void*, XpEpubPopupInput*)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, unsigned char, XpEpubPopupInput*)#1}::_FUN(void*, unsigned char, XpEpubPopupInput*)"
     ]
   },
   "<xp_ffi::app::epub::children::bookmark_owned::Bookmarks>::render_bookmarks": {
@@ -621,7 +621,7 @@
     "source": "rust/crates/xp-ffi/src/app/epub/children/activity.rs:333",
     "targets": [
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda()#18}::_FUN()",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, XpEpubPopupInput*)#1}::_FUN(void*, XpEpubPopupInput*)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, unsigned char, XpEpubPopupInput*)#1}::_FUN(void*, unsigned char, XpEpubPopupInput*)"
     ]
   },
   "<xp_ffi::app::epub::children::owned::ChildTarget>::render": {
@@ -635,7 +635,7 @@
     "source": "rust/crates/xp-ffi/src/app/epub/children/clipping_actions.rs:239",
     "targets": [
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*)#1}::_FUN(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, XpEpubPopupInput*)#1}::_FUN(void*, XpEpubPopupInput*)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, unsigned char, XpEpubPopupInput*)#1}::_FUN(void*, unsigned char, XpEpubPopupInput*)"
     ]
   },
   "<xp_ffi::app::epub::children::owned::Clippings>::open_clipping_detail": {

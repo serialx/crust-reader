@@ -561,7 +561,7 @@ pub struct XpEpubLeaves {
     ),
     pub popup_dismiss: unsafe extern "C" fn(popup: *mut core::ffi::c_void),
     pub popup_input:
-        unsafe extern "C" fn(popup: *mut core::ffi::c_void, out: *mut XpEpubPopupInput),
+        unsafe extern "C" fn(popup: *mut core::ffi::c_void, home: u8, out: *mut XpEpubPopupInput),
     pub popup_paint: unsafe extern "C" fn(popup: *mut core::ffi::c_void),
     pub popup_process_render: unsafe extern "C" fn(
         popup: *mut core::ffi::c_void,
@@ -575,6 +575,7 @@ pub struct XpEpubLeaves {
     pub end_menu_active: unsafe extern "C" fn(r#end: *mut core::ffi::c_void) -> u8,
     pub end_input: unsafe extern "C" fn(
         r#end: *mut core::ffi::c_void,
+        home: u8,
         result: unsafe extern "C" fn(*mut core::ffi::c_void, u8, XpAppText),
         context: *mut core::ffi::c_void,
     ),
@@ -727,6 +728,7 @@ const _: () = {
 const _: fn(&XpEpubLeaves) = |leaves| {
     let _: unsafe extern "C" fn(
         *mut core::ffi::c_void,
+        u8,
         unsafe extern "C" fn(*mut core::ffi::c_void, u8, XpAppText),
         *mut core::ffi::c_void,
     ) = leaves.end_input;

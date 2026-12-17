@@ -178,15 +178,19 @@ struct GfxRenderer {
   unsigned displays = 0;
   void displayBuffer() { ++displays; }
 };
+enum class HomeButtonAction : uint8_t { Home, Ignore, Confirm = 5 };
 struct MappedInputManager {
+  static HomeButtonAction homeButtonAction() { return HomeButtonAction::Ignore; }
   enum class Button { NavPrevious, NavNext, Confirm, Back };
   freeink::ui::InputSnapshot snap{};
   std::array<bool, 4> pressed{}, released{};
   enum class SwipeDir { None, Up, Down };
   SwipeDir swipe = SwipeDir::None;
   SwipeDir wasSwipe() const { return swipe; }
-  bool wasPressed(Button b) const { return pressed[static_cast<size_t>(b)]; }
-  bool wasReleased(Button b) const { return released[static_cast<size_t>(b)]; }
+  bool wasPressed(Button b, HomeButtonAction) const { return pressed[static_cast<size_t>(b)]; }
+  bool wasReleased(Button b, HomeButtonAction home) const {
+    return (b == Button::Confirm && home == HomeButtonAction::Confirm) || released[static_cast<size_t>(b)];
+  }
   struct Labels {
     const char* btn1;
     const char* btn2;
@@ -384,35 +388,35 @@ static void nativeInputOrderAndTouch() {
   physicalInput = {};
   show(popup, input, selection, 2);
   physicalInput.released[static_cast<size_t>(MappedInputManager::Button::Confirm)] = true;
-  inputLeaf(&popup, &output);
+  inputLeaf(&popup, static_cast<uint8_t>(HomeButtonAction::Ignore), &output);
   assert(output.consumed && output.changed && !output.active && selection.index == 2);
   expectEvents({Choice});
-  inputLeaf(&popup, &output);
+  inputLeaf(&popup, static_cast<uint8_t>(HomeButtonAction::Ignore), &output);
   assert(!output.active && !output.changed && !output.consumed && selection.calls == 1);
 
   physicalInput = {};
   show(popup, input, selection);
   physicalInput.snap = {false, true, false, 10, 10};
   popup.interactions.routed = {OptionPopup::ACTION_OPTION, 1};
-  inputLeaf(&popup, &output);
+  inputLeaf(&popup, static_cast<uint8_t>(HomeButtonAction::Ignore), &output);
   assert(output.active && output.consumed && !output.changed && popup.interactions.routes == 0);
   GfxRenderer renderer;
   popup.render(renderer);
-  inputLeaf(&popup, &output);
+  inputLeaf(&popup, static_cast<uint8_t>(HomeButtonAction::Ignore), &output);
   assert(selection.calls == 2 && selection.index == 1 && output.changed && !output.active);
   expectEvents({Choice, Haptic});
 
   show(popup, input, selection);
   popup.render(renderer);
   popup.interactions.routed = {OptionPopup::ACTION_CHROME, 0};
-  inputLeaf(&popup, &output);
+  inputLeaf(&popup, static_cast<uint8_t>(HomeButtonAction::Ignore), &output);
   assert(output.active && output.consumed && !output.changed && selection.calls == 2);
   popup.interactions.routed = {};
   physicalInput.snap.touchX = -1;
-  inputLeaf(&popup, &output);
+  inputLeaf(&popup, static_cast<uint8_t>(HomeButtonAction::Ignore), &output);
   assert(output.active && !output.changed);
   physicalInput.snap.touchX = 10;
-  inputLeaf(&popup, &output);
+  inputLeaf(&popup, static_cast<uint8_t>(HomeButtonAction::Ignore), &output);
   assert(!output.active && output.changed && selection.calls == 2);
   expectEvents({Haptic});
 
@@ -421,13 +425,21 @@ static void nativeInputOrderAndTouch() {
   popup.interactions.active = 0;
   popup.interactions.hits[0] = {OptionPopup::ACTION_OPTION, 2};
   physicalInput.snap = {true, false, false, 10, 10};
-  inputLeaf(&popup, &output);
+  inputLeaf(&popup, static_cast<uint8_t>(HomeButtonAction::Ignore), &output);
   assert(popup.selectedIndex == 2 && output.active && output.changed && selection.calls == 2);
   physicalInput = {};
   physicalInput.released[static_cast<size_t>(MappedInputManager::Button::Back)] = true;
-  inputLeaf(&popup, &output);
+  inputLeaf(&popup, static_cast<uint8_t>(HomeButtonAction::Ignore), &output);
   assert(!output.active && output.changed && output.consumed && selection.calls == 2);
   expectEvents({});
+
+  physicalInput = {};
+  show(popup, input, selection, 1);
+  inputLeaf(&popup, static_cast<uint8_t>(HomeButtonAction::Home), &output);
+  assert(output.active && output.consumed && !output.changed && selection.calls == 2);
+  inputLeaf(&popup, static_cast<uint8_t>(HomeButtonAction::Confirm), &output);
+  assert(!output.active && output.consumed && output.changed && selection.calls == 3 && selection.index == 1);
+  expectEvents({Choice});
 }
 static void touchSelectionOrderDirectly() {
   OptionPopup popup;

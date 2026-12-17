@@ -146,7 +146,7 @@ static void configureOverlayInputLeaves() {
     auto& owner = overlayInputOwner(); assert(lockDepth == 1 && raw == &owner.overlayPopup);
     owner.overlayPopup.dismiss();
   };
-  overlayInputLeaves.physical.popup_input = [](void* raw, XpEpubPopupInput* out) {
+  overlayInputLeaves.physical.popup_input = [](void* raw, uint8_t, XpEpubPopupInput* out) {
     auto& owner = overlayInputOwner(); assert(!lockDepth && raw == &owner.overlayPopup);
     bool changed = false;
     owner.overlayPopup.handleInput(owner.mappedInput, [&] { changed = true; });

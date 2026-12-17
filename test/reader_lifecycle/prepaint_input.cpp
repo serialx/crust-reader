@@ -15,14 +15,15 @@
 #define taskENTER_CRITICAL(mutex) ((void)(mutex))
 #define taskEXIT_CRITICAL(mutex) ((void)(mutex))
 #define LOG_ERR(...) ((void)0)
+enum class HomeButtonAction : uint8_t { Ignore = 1 };
 struct MappedInputManager {
   enum class Button { Back, Confirm, NavNext, NavPrevious };
   uint16_t pressed = 0, released = 0, held = 0;
   bool touchReleased = false;
-  bool wasPressed(Button button) const { return pressed & (1u << static_cast<unsigned>(button)); }
-  bool wasReleased(Button button) const { return released & (1u << static_cast<unsigned>(button)); }
+  bool wasPressed(Button button, HomeButtonAction) const { return pressed & (1u << static_cast<unsigned>(button)); }
+  bool wasReleased(Button button, HomeButtonAction) const { return released & (1u << static_cast<unsigned>(button)); }
   bool isPressed(Button button) const { return held & (1u << static_cast<unsigned>(button)); }
-  unsigned long getHeldTime() const { return 0; }
+  unsigned long getHeldTime(HomeButtonAction) const { return 0; }
 };
 struct Touch {
   bool touchPressed = false, touchReleased = false, touchHeld = false;
@@ -68,7 +69,7 @@ struct EndOfBookOptions {
   void loadOnce(const std::string&) { loaded = true; }
   bool menuActive() const { return loaded; }
   std::string fullPath(size_t index) const { return index == 0 ? "/next.epub" : ""; }
-  Action handleMenuInput(const MappedInputManager&, std::string*);
+  Action handleMenuInput(const MappedInputManager&, std::string*, HomeButtonAction = HomeButtonAction::Ignore);
   void render(GfxRenderer&, const MappedInputManager&) {
     assert(loaded && !ready);
     if (atFirstPaint) atFirstPaint(*this);

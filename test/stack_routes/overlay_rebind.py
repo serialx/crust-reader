@@ -254,12 +254,16 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
                 steps[i] = rebound
         attestations.write_text(json.dumps(att, indent=2) + "\n")
 
-    # Keep the frozen routes and callback edges bound to the const-qualified helpers.
+    # Bind frozen routes and callback edges to the current input and painter signatures.
     def qualify(step):
         if step.startswith(("drawReaderHeader(", "drawReaderToolbarIcon(", "sampleReaderUtilityLayout(",
                             "DefinitionPayload::drawHeader(")):
             return step.replace("GfxRenderer&", "GfxRenderer const&")
-        if step.startswith(("OptionPopup::handleInput(", "readerLookup::directionalHints(")):
+        if step.startswith("rustEpubResources("):
+            return step.replace("void*, XpEpubPopupInput*", "void*, unsigned char, XpEpubPopupInput*")
+        if step == "OptionPopup::handleInput(MappedInputManager&, std::function<void ()> const&)":
+            return "OptionPopup::handleInput(MappedInputManager const&, std::function<void ()> const&, HomeButtonAction)"
+        if step.startswith("readerLookup::directionalHints("):
             return step.replace("MappedInputManager&", "MappedInputManager const&")
         return step
 

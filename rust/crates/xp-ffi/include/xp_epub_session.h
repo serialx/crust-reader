@@ -503,7 +503,7 @@ typedef struct XpEpubLeaves {
                      void* label_context, void (*choose)(void* choice_context, int32_t index), void* choice_context);
   void (*popup_dismiss)(void* popup);
   // Choice has already run synchronously. Handle changed last after this call returns.
-  void (*popup_input)(void* popup, XpEpubPopupInput* out);
+  void (*popup_input)(void* popup, uint8_t home, XpEpubPopupInput* out);
   void (*popup_paint)(void* popup);
   // white_bands asks the resident driver to present the load-error dialog on a cleared page.
   uint8_t (*popup_process_render)(void* popup, const void* source, uint8_t white_bands);
@@ -511,7 +511,8 @@ typedef struct XpEpubLeaves {
   void (*end_close)(void* end);
   void (*end_load)(void* end, XpAppText path, XpAppText home_label);
   uint8_t (*end_menu_active)(void* end);
-  void (*end_input)(void* end, void (*result)(void* context, uint8_t action, XpAppText selected_path), void* context);
+  void (*end_input)(void* end, uint8_t home, void (*result)(void* context, uint8_t action, XpAppText selected_path),
+                    void* context);
   uint8_t (*end_paint)(void* end);
   // Fixture-only fields/signatures (HOST-RETIRE); absent from firmware.
 #ifdef XP_APP_TEST
@@ -1020,7 +1021,7 @@ XP_EPUB_ASSERT(offsetof(XpDefinitionSelectionRequest, y) == 20, "selection reque
 
 #ifndef __cplusplus
 _Static_assert(_Generic(((XpEpubLeaves*)0)->end_input,
-                   void (*)(void*, void (*)(void*, uint8_t, XpAppText), void*): 1,
+                   void (*)(void*, uint8_t, void (*)(void*, uint8_t, XpAppText), void*): 1,
                    default: 0),
                "XpEpubLeaves.end_input signature");
 #ifdef XP_APP_TEST

@@ -183,7 +183,7 @@ static void bindOwnedBookmarks() {
     bookmarkOptions = count; bookmarkPopup = true; bookmarkChoose = choose; bookmarkChoiceContext = context;
   };
   leaves.popup_active = [](void*) -> uint8_t { return bookmarkPopup; };
-  leaves.popup_input = [](void*, XpEpubPopupInput* out) {
+  leaves.popup_input = [](void*, uint8_t, XpEpubPopupInput* out) {
     *out = {}; out->consumed = bookmarkPopup;
     if (bookmarkPopup && bookmarkChoice >= 0) {
       bookmarkChoose(bookmarkChoiceContext, bookmarkChoice); bookmarkChoice = -1;

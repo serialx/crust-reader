@@ -71,6 +71,7 @@ class BmpViewerActivity:public BootUiActivity {
 '''
 code += method('src/activities/util/BmpViewerActivity.h', '  void render(') + '\n};\n'
 code += r'''
+enum class HomeButtonAction : uint8_t { Ignore = 1 };
 class EndOfBookOptions {
  public:
  enum class Action {None,Redraw,OpenBook,GoHome,LastPage};
@@ -88,7 +89,7 @@ class EndOfBookOptions {
  XpUiReaderRows resources(){return {};}
  const char* text(uint32_t)const{return "text";}
  std::string fullPath(size_t i)const{return "book"+std::to_string(i);}
- Action handleMenuInput(const MappedInputManager&,std::string*);
+ Action handleMenuInput(const MappedInputManager&,std::string*,HomeButtonAction=HomeButtonAction::Ignore);
  bool render(GfxRenderer&,const MappedInputManager&);
  void publish(bool,const XpUiReaderHitLayout&);
 };

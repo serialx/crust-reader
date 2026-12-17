@@ -104,7 +104,7 @@ static void configure() {
     auto& owner = bridge().owner; unlocked(); assert(raw == &owner.loadFailurePopup);
     return owner.loadFailurePopup.isActive();
   };
-  leaves.physical.popup_input = [](void* raw, XpEpubPopupInput* out) {
+  leaves.physical.popup_input = [](void* raw, uint8_t, XpEpubPopupInput* out) {
     auto& owner = bridge().owner; unlocked(); assert(raw == &owner.loadFailurePopup);
     bool changed = false;
     owner.loadFailurePopup.handleInput(owner.mappedInput, [&] { changed = true; });

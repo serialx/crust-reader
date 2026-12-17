@@ -26,6 +26,7 @@ class RenderLock {
   explicit RenderLock(Activity&) : RenderLock() {}
   ~RenderLock() { renderMutex.unlock(); }
 };
+enum class HomeButtonAction : uint8_t;
 class MappedInputManager {
  public:
   enum class Button {
@@ -61,6 +62,9 @@ class MappedInputManager {
     return held & (1u << static_cast<unsigned>(b));
   }
   uint32_t getHeldTime() const { return heldTime; }
+  bool wasPressed(Button b, HomeButtonAction) const { return wasPressed(b); }
+  bool wasReleased(Button b, HomeButtonAction) const { return wasReleased(b); }
+  uint32_t getHeldTime(HomeButtonAction) const { return getHeldTime(); }
   SwipeDir wasSwipe() const { return swipe; }
 };
 class HalDisplay {

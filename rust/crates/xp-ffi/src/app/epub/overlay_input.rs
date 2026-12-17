@@ -1,5 +1,5 @@
 use super::{abi, state::Overlay, EpubSession, Text};
-use core::{ffi::c_void, mem::MaybeUninit};
+use core::ffi::c_void;
 use xp_ui::{
     model::{BACK, CONFIRM, DOWN, LEFT, RIGHT, SWIPE_DOWN, SWIPE_UP, UP},
     reader::{
@@ -227,11 +227,7 @@ impl EpubSession {
             .loop_overlay_popup()
             .filter(|popup| unsafe { (self.leaves.popup_active)(popup.as_ptr()) != 0 })
         {
-            let mut input = MaybeUninit::<abi::XpEpubPopupInput>::uninit();
-            unsafe {
-                (self.leaves.popup_input)(popup.as_ptr(), input.as_mut_ptr());
-            }
-            if unsafe { input.assume_init() }.changed != 0 {
+            if unsafe { self.leaves.popup_input(popup) }.changed != 0 {
                 self.overlay_popup_changed();
             }
             return;

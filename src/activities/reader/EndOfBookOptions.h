@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+enum class HomeButtonAction : uint8_t;
 class GfxRenderer;
 class ListBandPresentation;
 class MappedInputManager;
@@ -43,7 +44,7 @@ class EndOfBookOptions {
   // the book. Fills openPath when the result is OpenBook. Returns Action::None when
   // nothing relevant was pressed; callers continue their normal input path (keeping
   // long-press Back to the file browser working).
-  Action handleMenuInput(const MappedInputManager& input, std::string* openPath);
+  Action handleMenuInput(const MappedInputManager& input, std::string* openPath, HomeButtonAction home);
 
   // Draws the full end screen (plain title, or the suggestion menu) onto a cleared buffer.
   // True when the caller must skip its buffered refresh.

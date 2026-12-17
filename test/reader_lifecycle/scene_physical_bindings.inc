@@ -189,7 +189,7 @@ static void bindScenePhysical() {
     return it->second->kind == Kind::OverlayPopup && scene.popupActive;
   };
   leaves.popup_dismiss = [](void*) { sceneLeaf(); scene.popupActive = false; };
-  leaves.popup_input = [](void*, XpEpubPopupInput* out) { sceneLeaf(0); ++scene.popupInputs; *out = {}; };
+  leaves.popup_input = [](void*, uint8_t, XpEpubPopupInput* out) { sceneLeaf(0); ++scene.popupInputs; *out = {}; };
   leaves.input_facts = [](XpEpubInputFacts* out) { sceneLeaf(); *out = {}; out->touch = out->board_touch = 1; };
   leaves.input_services = []() -> const XpUiReaderInputServices* {
     sceneLeaf();

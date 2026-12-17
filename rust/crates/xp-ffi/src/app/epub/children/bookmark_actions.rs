@@ -9,7 +9,7 @@ use crate::app::{
     epub::{bookmark_storage::Name, session_book, EpubSession},
     keyboard,
 };
-use core::{ffi::c_void, fmt::Write, mem::MaybeUninit, ptr::NonNull};
+use core::{ffi::c_void, fmt::Write, ptr::NonNull};
 use xp_core::i18n::ids;
 use xp_ui::{
     model::{EffectKind, Input, CONFIRM, SWIPE_LEFT},
@@ -191,9 +191,7 @@ impl Bookmarks {
             return true;
         }
         if let Some(handle) = unsafe { (*self.popup.get()).handle } {
-            let mut response = MaybeUninit::uninit();
-            unsafe { (parent.leaves.popup_input)(handle.as_ptr(), response.as_mut_ptr()) };
-            let response = unsafe { response.assume_init() };
+            let response = unsafe { parent.leaves.popup_input(handle) };
             let choice = unsafe { (*self.popup.get()).choice.take() };
             if let Some(choice) = choice {
                 unsafe { self.choose_option(parent, choice) };

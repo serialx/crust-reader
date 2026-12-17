@@ -491,10 +491,10 @@ static const LegacyEpubLeaves leaves = [] {
   table.physical.end_menu_active = [](void* end) -> uint8_t {
     unlocked(); assert(end == liveEnd && end); return liveEnd->menuActive();
   };
-  table.physical.end_input = [](void* end, void (*result)(void*, uint8_t, XpAppText), void* context) {
+  table.physical.end_input = [](void* end, uint8_t home, void (*result)(void*, uint8_t, XpAppText), void* context) {
     unlocked(); assert(end == liveEnd && end && result && !borrowedPath);
     std::string selected;
-    const auto action = liveEnd->handleMenuInput(active->mappedInput, &selected);
+    const auto action = liveEnd->handleMenuInput(active->mappedInput, &selected, static_cast<HomeButtonAction>(home));
     assert(tracked(selected)); borrowedPath = &selected;
     result(context, static_cast<uint8_t>(action), wire(selected));
     unlocked(); assert(tracked(selected)); ++pathCallbacks;

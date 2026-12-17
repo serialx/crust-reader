@@ -219,7 +219,6 @@ deferred EPUB.protection_finish NONREADER # One-way key install/transfer/destruc
 deferred EPUB.child_utility_footer R6 # Runtime-pointer study retirement assignment in READER-CLOSE PLAN; references may include infeasible branches.
 deferred EPUB.child_directional_hints R6 # Runtime-pointer study retirement assignment in READER-CLOSE PLAN; references may include infeasible branches.
 deferred App.header_draw NONREADER # Runtime-pointer study retirement assignment in READER-CLOSE PLAN; references may include infeasible branches.
-deferred EPUB.popup_input R5 # Runtime-pointer study retirement assignment in READER-CLOSE PLAN; references may include infeasible branches.
 deferred Runtime.screenshot RUNTIME-SHOT # Explicit R-RUNTIME decision: rare screenshot storage/feedback orchestration, not a page-turn path.
 # SleepNetwork::join uses xp_wifi_store_load in place of the generic file, rows and codec relay.
 # pickSleepNetworks reads count, at, last and find through synchronous copies from that same owner.

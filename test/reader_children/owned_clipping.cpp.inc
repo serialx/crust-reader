@@ -45,7 +45,7 @@ static void bindOwnedClippings() {
     clippingPopup = true; clippingChoose = choice; clippingChoiceContext = context;
   };
   leaves.popup_active = [](void*) -> uint8_t { return clippingPopup; };
-  leaves.popup_input = [](void*, XpEpubPopupInput* out) {
+  leaves.popup_input = [](void*, uint8_t, XpEpubPopupInput* out) {
     *out = {}; out->consumed = clippingPopup;
     if (clippingPopup && clippingChoice >= 0) {
       clippingChoose(clippingChoiceContext, clippingChoice); clippingChoice = -1;

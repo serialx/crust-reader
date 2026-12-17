@@ -85,7 +85,8 @@ class OptionPopup {
     message = messageStr ? messageStr : "";
   }
 
-  bool handleInput(const MappedInputManager& input, const std::function<void()>& requestUpdate) {
+  bool handleInput(const MappedInputManager& input, const std::function<void()>& requestUpdate,
+                   HomeButtonAction home = MappedInputManager::homeButtonAction()) {
     if (!active.load()) return false;
 
     const freeink::ui::InputSnapshot snap = touchSnapshotFrom(input);
@@ -138,10 +139,10 @@ class OptionPopup {
       return true;
     }
 
-    return handleButtons(input.wasPressed(MappedInputManager::Button::NavPrevious),
-                         input.wasPressed(MappedInputManager::Button::NavNext),
-                         input.wasReleased(MappedInputManager::Button::Confirm),
-                         input.wasReleased(MappedInputManager::Button::Back), requestUpdate);
+    return handleButtons(input.wasPressed(MappedInputManager::Button::NavPrevious, home),
+                         input.wasPressed(MappedInputManager::Button::NavNext, home),
+                         input.wasReleased(MappedInputManager::Button::Confirm, home),
+                         input.wasReleased(MappedInputManager::Button::Back, home), requestUpdate);
   }
 
   bool handleButtons(const bool previous, const bool next, const bool confirm, const bool back,

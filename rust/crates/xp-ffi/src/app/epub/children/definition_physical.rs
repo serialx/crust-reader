@@ -58,8 +58,12 @@ pub struct DefinitionPhysical {
         *mut PayloadView,
     ) -> u8,
     pub payload_release: unsafe extern "C" fn(*mut PayloadStorage, u8, u8),
-    pub payload_find:
-        unsafe extern "C" fn(*mut PayloadStorage, u8, *mut LookupStorage, Text, *mut u8) -> u8,
+    pub payload_find: unsafe extern "C" fn(
+        *mut PayloadStorage,
+        u8,
+        *mut LookupStorage,
+        Text,
+    ) -> crate::dictionary::Request,
     pub payload_commit: unsafe extern "C" fn(*mut PayloadStorage),
     pub selection_build: unsafe extern "C" fn(*mut PayloadStorage, i32) -> u8,
     pub selection_child: unsafe extern "C" fn(
@@ -133,8 +137,7 @@ impl DefinitionPhysical {
             _: u8,
             _: *mut LookupStorage,
             _: Text,
-            _: *mut u8,
-        ) -> u8 {
+        ) -> crate::dictionary::Request {
             panic!("definition find")
         }
         unsafe extern "C" fn build(_: *mut PayloadStorage, _: i32) -> u8 {

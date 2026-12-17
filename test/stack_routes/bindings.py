@@ -76,22 +76,23 @@ def data_for(a, b):
         if not re.search(r"\b(?:jalr|jr)\s+\w+$", line):
             continue
         three = "\n".join(lines[max(0, i - 3) : i])
-        if a.endswith("xp_dictionary_lookup::combine"):
-            if "lw\ta4,12(sp)" in three:
+        if a == "xp_dictionary_definition":
+            slot = 56 if "lambda(void*, unsigned char)" in b else 60
+            if f"lw\ta2,{slot}(s0)" in three and line.endswith("jalr\ta2"):
                 sites.append(pc(i))
-            why = "Lookup.read offset 52; the caller loads this slot into the 12(sp) spill. The XpDictionaryLookup initializer in Dictionary::lookup supplies only the readDefinition thunk."
-            if "lw\ts5,52(s11)" in "\n".join(lines):
-                assert any("mv\ts11,a0" in l for l in lines)
-                if line.endswith("jalr\ts5"):
-                    sites.append(pc(i))
-                why = "XpDictionaryLookup.read at offset 52, held in s5 for both calls."
+            why = f"XpDictionaryDefinition callback at offset {slot}, initialized by Dictionary::definitionResources."
+        elif a == "xp_dictionary_open" or a.endswith("::lifecycle::sidecar"):
+            if a == "xp_dictionary_open":
+                reg, offset, field = "a1", 176, "XpDictionaryOpen.allocate"
+            elif "XpDictionaryScan const*" in b:
+                reg, offset, field = "a4", 176, "XpDictionaryIndex.finish"
             else:
-                assert any("lw\ta0,52(a1)" in l for l in lines)
-        elif a == "xp_dictionary_definition":
-            slot, reg = (36, "a2") if "lambda(void*, unsigned char)" in b else (40, "a3")
-            if f"lw\t{reg},{slot}(s0)" in three and line.endswith("jalr\t" + reg):
+                reg, offset, field = "a3", 172, "XpDictionaryIndex.start"
+            if line.endswith("jalr\t" + reg) and any(
+                f"lw\t{reg},{offset}(sp)" in op for op in lines[max(0, i - 7):i]
+            ):
                 sites.append(pc(i))
-            why = f"XpDictionaryDefinition immutable callback at offset {slot}, initialized by Dictionary::readDefinition."
+            why = f"{field} in the native resource table at sp+112, loaded from sp+{offset}."
         elif a.startswith(("ChapterPageAssembler::completeBytes(", "ChapterPageAssembler::{lambda(void*, unsigned long, XpChapterSpan,")):
             if any("lw\ta5,132(s1)" in l for l in lines[max(0, i - 12) : i]):
                 sites.append(pc(i))
@@ -136,7 +137,7 @@ def data_for(a, b):
                     assert any("mv\ts0,a0" in previous for previous in lines[:j])
                     assert not any(re.search(r"\b[a-z.]+\s+s7,", previous) for previous in lines[j + 1:i])
                     sites.append(pc(i))
-            why = "The bounded IFO scan calls XpDictionaryFile.read at offset 4; Dictionary.cpp:43–48 supplies only dictionaryFile(ifo), whose read thunk is DictionaryIo.h:5–7."
+            why = "The bounded IFO scan calls XpDictionaryFile.read at offset 4; Dictionary::openResources supplies only dictionaryFile(c.ifo), whose read thunk is DictionaryIo.h:5–7."
         elif a.split(" [clone .lto_priv.")[0] == "(anonymous namespace)::progress(void*, unsigned int, unsigned int)" and "_M_invoke" in b:
             if line.endswith("jalr\ta5") and any("lw\ta5,12(a0)" in l for l in lines[:i]):
                 sites.append(pc(i))

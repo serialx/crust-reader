@@ -3,47 +3,50 @@
     "caller": "xp_dictionary_ifo",
     "callee": "dictionaryFile(HalFile&)::{lambda(void*, unsigned char*, unsigned int)#1}::_FUN(void*, unsigned char*, unsigned int)",
     "kind": "current typed callback",
-    "source": "src/util/Dictionary.cpp:43-48 and src/util/DictionaryIo.h:5-10; rust/crates/xp-ffi/src/dictionary/engine.rs",
+    "source": "src/util/Dictionary.cpp (openResources) and src/util/DictionaryIo.h:5-10; rust/crates/xp-ffi/src/dictionary/engine.rs",
     "mechanism": "The full IFO scanner uses the XpDictionaryFile read callback, whose native body forwards to HalFile::read."
   },
   {
-    "caller": "xp_ffi::dictionary::lookup::xp_dictionary_lookup::combine",
-    "callee": "Dictionary::lookup(char const*, DictionaryBuffer&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&, Dictionary::LookupResult*)::{lambda(void*, unsigned int, bool, unsigned int*)#1}::_FUN(void*, unsigned int, bool, unsigned int*)",
-    "kind": "current typed callback",
-    "source": "rust/crates/xp-ffi/src/dictionary/lookup.rs:148-242; src/util/Dictionary.cpp",
-    "mechanism": "The multi-entry lookup dispatches the same immutable Definition read callback inside combine. Charge that frame for the longer path."
+    "caller": "xp_ffi::dictionary::lookup::find::combine",
+    "callee": "xp_ffi::dictionary::lookup::read",
+    "kind": "direct",
+    "source": "rust/crates/xp-ffi/src/dictionary/lookup.rs:139,269",
+    "mechanism": "The multi-entry path calls the shared Rust definition reader directly."
   },
   {
     "caller": "xp_dictionary_definition",
-    "callee": "Dictionary::readDefinition(DictLocation const&, DictionaryBuffer&, Dictionary::LookupResult*, bool, bool*)::{lambda(void*, unsigned char)#1}::_FUN(void*, unsigned char)",
+    "callee": "Dictionary::definitionResources(void*, void*, XpDictionaryLocation, bool, XpDictionaryDataStorage*, XpDictionaryDefinition*)::{lambda(void*, unsigned char)#1}::_FUN(void*, unsigned char)",
     "kind": "current typed callback",
-    "source": [
-      {
-        "path": "src/util/Dictionary.cpp",
-        "sha256": "ff54630a0e693d055fcd647086ef3ab5909f631077c4b6cdb40f11432814eef1"
-      },
-      {
-        "path": "rust/crates/xp-ffi/src/dictionary/definition.rs",
-        "sha256": "1f41a446fac98e4c8d4322749c80ea73462bcc19c4508acde64a209ac2171883"
-      }
-    ],
-    "mechanism": "The same callback binding is emitted at the adjusted source or ABI boundary."
+    "source": "rust/crates/xp-ffi/src/dictionary/definition.rs:41 and src/util/Dictionary.cpp",
+    "mechanism": "Dictionary::request binds the resource initializer that supplies this callback for the duration of the Rust operation."
   },
   {
     "caller": "xp_dictionary_definition",
-    "callee": "Dictionary::readDefinition(DictLocation const&, DictionaryBuffer&, Dictionary::LookupResult*, bool, bool*)::{lambda(void*, unsigned long, unsigned long)#1}::_FUN(void*, unsigned long, unsigned long)",
+    "callee": "Dictionary::definitionResources(void*, void*, XpDictionaryLocation, bool, XpDictionaryDataStorage*, XpDictionaryDefinition*)::{lambda(void*, XpDictionaryZip*)#1}::_FUN(void*, XpDictionaryZip*)",
     "kind": "current typed callback",
-    "source": [
-      {
-        "path": "src/util/Dictionary.cpp",
-        "sha256": "ff54630a0e693d055fcd647086ef3ab5909f631077c4b6cdb40f11432814eef1"
-      },
-      {
-        "path": "rust/crates/xp-ffi/src/dictionary/definition.rs",
-        "sha256": "1f41a446fac98e4c8d4322749c80ea73462bcc19c4508acde64a209ac2171883"
-      }
-    ],
-    "mechanism": "The same callback binding is emitted at the adjusted source or ABI boundary."
+    "source": "rust/crates/xp-ffi/src/dictionary/definition.rs:41 and src/util/Dictionary.cpp",
+    "mechanism": "Dictionary::request binds the resource initializer that supplies this callback for the duration of the Rust operation."
+  },
+  {
+    "caller": "xp_dictionary_open",
+    "callee": "Dictionary::openResources(XpDictionaryRequest const*, XpDictionaryOpenStorage*, XpDictionaryOpen*)::{lambda(void*)#3}::_FUN(void*)",
+    "kind": "current typed callback",
+    "source": "rust/crates/xp-ffi/src/dictionary/lifecycle.rs:75 and src/util/Dictionary.cpp",
+    "mechanism": "Dictionary::request binds the resource initializer that supplies this callback for the duration of the Rust operation."
+  },
+  {
+    "caller": "xp_ffi::dictionary::lifecycle::sidecar",
+    "callee": "Dictionary::indexResources(void*, bool, XpDictionaryIndexStorage*, XpDictionaryIndex*)::{lambda(void*, unsigned char**, unsigned int*)#1}::_FUN(void*, unsigned char**, unsigned int*)",
+    "kind": "current typed callback",
+    "source": "rust/crates/xp-ffi/src/dictionary/lifecycle.rs:103 and src/util/Dictionary.cpp",
+    "mechanism": "Dictionary::request binds the resource initializer that supplies this callback for the duration of the Rust operation."
+  },
+  {
+    "caller": "xp_ffi::dictionary::lifecycle::sidecar",
+    "callee": "Dictionary::indexResources(void*, bool, XpDictionaryIndexStorage*, XpDictionaryIndex*)::{lambda(void*, unsigned char, XpDictionaryScan const*)#1}::_FUN(void*, unsigned char, XpDictionaryScan const*)",
+    "kind": "current typed callback",
+    "source": "rust/crates/xp-ffi/src/dictionary/lifecycle.rs:103 and src/util/Dictionary.cpp",
+    "mechanism": "Dictionary::request binds the resource initializer that supplies this callback for the duration of the Rust operation."
   },
   {
     "caller": "ChapterPageAssembler::completeBytes(unsigned long, XpChapterSpan, XpChapterPosition)",

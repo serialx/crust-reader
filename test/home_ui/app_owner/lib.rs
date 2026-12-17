@@ -22,6 +22,23 @@ mod book_policy;
 mod chapter;
 #[path = "../../../rust/crates/xp-ffi/src/css.rs"]
 mod css;
+// Script reader transitions independently of the in-memory HAL engine oracle.
+mod dictionary {
+    #[repr(C)]
+    pub struct Request {
+        open: bool,
+        needs_index: bool,
+        code: u8,
+    }
+    pub fn result(open: bool, needs_index: bool, code: u8) -> Request {
+        Request { open, needs_index, code }
+    }
+    pub unsafe fn xp_dictionary_open(request: &Request) -> bool { request.open }
+    pub unsafe fn xp_dictionary_index(request: &Request, build: bool) -> u8 {
+        if build { request.code } else { u8::from(request.needs_index) }
+    }
+    pub unsafe fn xp_dictionary_lookup(request: &Request) -> u8 { request.code }
+}
 #[path = "../../../rust/crates/xp-ffi/src/section_cache.rs"]
 mod section_cache;
 #[path = "../../../rust/crates/xp-ffi/src/json.rs"]

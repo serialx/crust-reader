@@ -207,6 +207,10 @@ also returns the last header-back hit; rendering uses `(-1, -1)` for no query.
 The native viewer, its query variants and the three temporary Definition-only
 Legacy leaves have been retired.
 
+Lookup and recursive Definition navigation call the Rust dictionary engine
+directly. The four native lookup leaves lend the selected folder, dictionary,
+query and output objects. Rust owns index validation and rebuilding, search
+sessions and definition decoding. It releases search files before loading data.
 Lookup releases its background reader Page before opening Definition.
 Application retains the lookup owner and its Dictionary until Definition and
 any selection child have exited. `ClipSelectionActivity` remains native and

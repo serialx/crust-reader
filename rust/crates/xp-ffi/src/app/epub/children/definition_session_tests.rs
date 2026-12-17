@@ -191,12 +191,10 @@ unsafe extern "C" fn find(
     _: u8,
     _: *mut LookupStorage,
     _: abi::Text,
-    out: *mut u8,
-) -> u8 {
+) -> crate::dictionary::Request {
     event("find");
     let code = FIND_CODES.with(|v| v.borrow_mut().pop_front()).unwrap_or(0);
-    unsafe { out.write(code) };
-    u8::from(code == 0)
+    crate::dictionary::result(true, false, code)
 }
 unsafe extern "C" fn fonts() {
     event("fonts-release");

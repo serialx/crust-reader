@@ -1,5 +1,8 @@
 #pragma once
 
+#include <HalStorage.h>
+#include <xp_ffi.h>
+
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -17,6 +20,16 @@ namespace DictionaryRegistry {
 // index stem read from the SD card. SETTINGS.dictionaryName is the same size,
 // so every folder the registry lists can be stored as the selected dictionary.
 inline constexpr size_t MAX_NAME_BYTES = 128;
+
+struct Context {
+  static_assert(XP_DICTIONARY_REGISTRY_SLOT_ROOT == 0 && XP_DICTIONARY_REGISTRY_SLOT_FOLDER == 1);
+  HalFile directories[XP_DICTIONARY_REGISTRY_SLOT_FOLDER + 1];
+  HalFile entries[XP_DICTIONARY_REGISTRY_SLOT_FOLDER + 1];
+  std::vector<DictionaryEntry>* output = nullptr;
+  std::string* resolved = nullptr;
+};
+
+XpDictionaryRegistry services(Context& context);
 
 // Scan /dictionaries/*/ and /.dictionaries/*/ for dictionaries. Folders with
 // multiple index stems are ambiguous and skipped. Result is sorted

@@ -39,24 +39,17 @@ void indexYield(void*) { vTaskDelay(1); }
 
 void init(XpEpubLookupStorage* storage, XpAppText query) { ::new (static_cast<void*>(storage)) Lookup(query); }
 void drop(XpEpubLookupStorage* storage) { std::destroy_at(&get(storage)); }
-uint8_t open(XpEpubLookupStorage* storage, uint8_t* needsIndex) {
-  auto& dict = get(storage).dictionary;
-  const bool opened = dict.open(SETTINGS.dictionaryName);
-  *needsIndex = opened && dict.needsIndex();
-  return opened;
+XpDictionaryRequest open(XpEpubLookupStorage* storage) {
+  return get(storage).dictionary.request(SETTINGS.dictionaryName);
 }
-uint8_t index(XpEpubLookupStorage* storage, uint8_t* result) {
-  auto code = Dictionary::IndexResult::Ok;
-  const bool ok = get(storage).dictionary.buildIndex(indexYield, nullptr, &code);
-  *result = static_cast<uint8_t>(code);
-  return ok;
+XpDictionaryRequest index(XpEpubLookupStorage* storage) {
+  auto request = get(storage).dictionary.request();
+  request.yieldFn = indexYield;
+  return request;
 }
-uint8_t find(XpEpubLookupStorage* storage, uint8_t* result) {
+XpDictionaryRequest find(XpEpubLookupStorage* storage) {
   auto& lookup = get(storage);
-  auto code = Dictionary::LookupResult::NotFound;
-  const bool found = lookup.dictionary.lookup(lookup.query.c_str(), lookup.definition, lookup.headword, &code);
-  *result = static_cast<uint8_t>(code);
-  return found;
+  return lookup.dictionary.request(lookup.query.c_str(), &lookup.definition, &lookup.headword);
 }
 void discard(XpEpubLookupStorage* storage) {
   auto& lookup = get(storage);
@@ -74,15 +67,12 @@ uint8_t payloadLookup(XpDefinitionPayloadStorage* storage, XpEpubLookupStorage* 
   *html = lookup.dictionary.definitionsAreHtml();
   return 1;
 }
-uint8_t payloadFind(XpDefinitionPayloadStorage* storage, uint8_t slot, XpEpubLookupStorage* source, XpAppText query,
-                    uint8_t* result) {
+XpDictionaryRequest payloadFind(XpDefinitionPayloadStorage* storage, uint8_t slot, XpEpubLookupStorage* source,
+                                XpAppText query) {
   auto& payload = DefinitionPayload::get(storage).slot(slot);
-  auto code = Dictionary::LookupResult::Found;
   auto& text = payload.text.emplace<DictionaryBuffer>();
-  const bool found = get(source).dictionary.lookup(query.len ? reinterpret_cast<const char*>(query.data) : "", text,
-                                                   payload.headword, &code);
-  *result = static_cast<uint8_t>(code);
-  return found;
+  return get(source).dictionary.request(query.len ? reinterpret_cast<const char*>(query.data) : "", &text,
+                                        &payload.headword);
 }
 void directionalHints(GfxRenderer& renderer, const MappedInputManager& input, const XpAppText* labels) {
   const auto text = [labels](int index) { return reinterpret_cast<const char*>(labels[index].data); };

@@ -7,7 +7,7 @@ pub struct Header {
     pub(super) entries: u32,
     pub(super) valid: bool,
 }
-fn header(file: &File, magic: u32, interval: u32) -> Header {
+pub(super) fn header(file: &File, magic: u32, interval: u32) -> Header {
     let mut out = Header {
         samples: 0,
         source_size: 0,
@@ -107,6 +107,7 @@ pub unsafe extern "C" fn xp_dictionary_header(
     out.write(header(&*file, magic, interval));
 }
 #[repr(C)]
+#[derive(Default)]
 pub struct Scan {
     samples: u32,
     entries: u32,
@@ -255,19 +256,19 @@ fn ordinal(
 }
 #[repr(C)]
 pub struct Search {
-    idx: *const File,
-    qidx: *const File,
-    syn: *const File,
-    sidx: *const File,
-    idx_size: u32,
-    samples: u32,
-    entries: u32,
-    syn_size: u32,
-    syn_samples: u32,
-    word: *mut u8,
-    context: *mut c_void,
-    append: unsafe extern "C" fn(*mut c_void, *const u8, Location) -> bool,
-    seek_error: unsafe extern "C" fn(*mut c_void, bool, u32),
+    pub(super) idx: *const File,
+    pub(super) qidx: *const File,
+    pub(super) syn: *const File,
+    pub(super) sidx: *const File,
+    pub(super) idx_size: u32,
+    pub(super) samples: u32,
+    pub(super) entries: u32,
+    pub(super) syn_size: u32,
+    pub(super) syn_samples: u32,
+    pub(super) word: *mut u8,
+    pub(super) context: *mut c_void,
+    pub(super) append: unsafe extern "C" fn(*mut c_void, *const u8, Location) -> bool,
+    pub(super) seek_error: unsafe extern "C" fn(*mut c_void, bool, u32),
 }
 /// # Safety
 /// Search borrows all file descriptors, one 256-byte scratch buffer and append context.

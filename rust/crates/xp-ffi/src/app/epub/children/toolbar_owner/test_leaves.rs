@@ -148,7 +148,7 @@ unsafe extern "C" fn unused_init(_: *mut LookupStorage, _: XpAppText) {
 unsafe extern "C" fn unused_drop(_: *mut LookupStorage) {
     panic!("lookup drop");
 }
-unsafe extern "C" fn unused_result(_: *mut LookupStorage, _: *mut u8) -> u8 {
+unsafe extern "C" fn unused_result(_: *mut LookupStorage) -> crate::dictionary::Request {
     panic!("lookup operation");
 }
 unsafe extern "C" fn unused_hints(_: *const XpAppText) {

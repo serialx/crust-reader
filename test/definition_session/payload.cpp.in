@@ -153,12 +153,20 @@ int main() {
       &storage, lookupStorage, [](void*, XpAppText text) -> uint8_t { return text.len == 4097; }, nullptr, &html));
   auto& p = DefinitionPayload::get(&storage);
   assert(lookup.query.empty() && lookup.query.capacity() < source.size() && p.slots[0].textView().data() == original);
-  uint8_t result = 99;
-  assert(readerLookup::payloadFind(&storage, 1, lookupStorage, {reinterpret_cast<const uint8_t*>("same"), 4}, &result));
-  assert(result == 0 && p.slots[1].textView() == "found");
-  assert(!readerLookup::payloadFind(&storage, 1, lookupStorage, {reinterpret_cast<const uint8_t*>("missing"), 7},
-                                    &result) &&
-         result == 1);
+  auto find = [&](const char* word) {
+    const auto request = readerLookup::payloadFind(&storage, 1, lookupStorage,
+                                                  {reinterpret_cast<const uint8_t*>(word), strlen(word)});
+    assert(request.dictionary == &lookup.dictionary && request.output == &std::get<DictionaryBuffer>(p.slots[1].text));
+    assert(request.matched == &p.slots[1].headword && request.text.length == strlen(word));
+    Dictionary::LookupResult code{};
+    const bool found = lookup.dictionary.lookup(reinterpret_cast<const char*>(request.text.data),
+                                                 *static_cast<DictionaryBuffer*>(request.output),
+                                                 *static_cast<std::string*>(request.matched), &code);
+    assert(found == (static_cast<uint8_t>(code) == 0));
+    return static_cast<uint8_t>(code);
+  };
+  assert(find("same") == 0 && p.slots[1].textView() == "found");
+  assert(find("missing") == 1);
   std::destroy_at(&p);
   std::printf("%u geometry/plain/styled/selection differential cases plus allocation-transfer/failure cases passed\n",
               cases);

@@ -114,10 +114,9 @@ thread_local! {
 fn call(name: &'static str) {
     CALLS.with(|v| v.borrow_mut().push(name));
 }
-unsafe extern "C" fn unavailable(_: *mut LookupStorage, needs: *mut u8) -> u8 {
+unsafe extern "C" fn unavailable(_: *mut LookupStorage) -> crate::dictionary::Request {
     call("open");
-    unsafe { *needs = 0 };
-    0
+    crate::dictionary::result(false, false, 1)
 }
 unsafe extern "C" fn wait_paint() {
     call("paint");
@@ -174,23 +173,20 @@ fn lookup_unavailable_keeps_page_until_timed_error_exit() {
     assert_eq!(PAGE_DROPS.with(Cell::get), 1);
 }
 
-unsafe extern "C" fn opened(_: *mut LookupStorage, needs: *mut u8) -> u8 {
-    unsafe { *needs = 1 };
+unsafe extern "C" fn opened(_: *mut LookupStorage) -> crate::dictionary::Request {
     call("open");
-    1
+    crate::dictionary::result(true, true, 0)
 }
-unsafe extern "C" fn indexed(_: *mut LookupStorage, result: *mut u8) -> u8 {
-    unsafe { *result = 0 };
+unsafe extern "C" fn indexed(_: *mut LookupStorage) -> crate::dictionary::Request {
     call("index");
-    1
+    crate::dictionary::result(true, true, 0)
 }
-unsafe extern "C" fn found(_: *mut LookupStorage, result: *mut u8) -> u8 {
-    unsafe { *result = 0 };
+unsafe extern "C" fn found(_: *mut LookupStorage) -> crate::dictionary::Request {
     call("find");
-    1
+    crate::dictionary::result(true, false, 0)
 }
-unsafe extern "C" fn found_oom(p: *mut LookupStorage, result: *mut u8) -> u8 {
-    let result = unsafe { found(p, result) };
+unsafe extern "C" fn found_oom(p: *mut LookupStorage) -> crate::dictionary::Request {
+    let result = unsafe { found(p) };
     fail_next_allocation();
     result
 }
@@ -274,6 +270,7 @@ fn lookup_definition_loan_survives_owner_moves_after_page_drop() {
             *v.borrow(),
             [
                 "open",
+                "index",
                 "paint",
                 "index",
                 "find",
@@ -331,7 +328,12 @@ fn definition_oom_discards_attempt_output_after_page_drop() {
             allocation_failed: true
         }
     ));
-    CALLS.with(|v| assert_eq!(*v.borrow(), ["open", "paint", "index", "find", "discard"]));
+    CALLS.with(|v| {
+        assert_eq!(
+            *v.borrow(),
+            ["open", "index", "paint", "index", "find", "discard"]
+        )
+    });
     assert_eq!(PAGE_DROPS.with(Cell::get), 1);
     owner.model.with(|m| {
         assert_eq!(m.state.message, xp_ui::dictionary::popup::LOW_MEMORY);

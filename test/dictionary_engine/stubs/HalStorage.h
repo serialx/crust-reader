@@ -17,6 +17,7 @@ struct Node {
 inline std::map<std::string, Node> files;
 inline int writeLimit = -1, readLimit = -1;
 inline std::string failOpen, failSeek;
+inline void (*observeSeek)(const std::string&, size_t) = nullptr;
 class HalFile {
  public:
   Node* node = nullptr;
@@ -42,6 +43,7 @@ class HalFile {
   bool seekSet(size_t n) {
     hal_fake::requireImpl(initialized, "seekSet", path.c_str());
     if (!node || path == failSeek || n > fileSize()) return false;
+    if (observeSeek) observeSeek(path, n);
     cursor = n;
     return true;
   }

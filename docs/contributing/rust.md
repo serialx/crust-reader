@@ -356,8 +356,8 @@ shares one block parser, bit reader and match-copy loop between fast lookup
 tables and compact canonical tables. It owns no buffers; callers supply decoder
 storage and output history.
 
-`InflateReader` embeds compact Rust state for raw deflate. Its firmware caller is
-DictZip, which supplies a 32 KiB history ring through native file I/O. Built-in
+The Rust dictionary engine streams DictZip slices through four 8 KiB history
+segments. It borrows HAL files and checked buffers from native code. Built-in
 font groups decode through `font::runtime::Decoder` into Rust cache buffers.
 Both paths use the existing compact SmallTables inflater.
 `InflateReader`'s size and alignment are guarded because changing its footprint can

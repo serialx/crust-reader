@@ -41,7 +41,7 @@ def main():
             raise AssertionError(result.stdout + result.stderr)
     check_rust(c_values, True)
     if args.check_mutation:
-        for name in ('XP_DICTIONARY_WORD_BYTES', 'XP_DICTIONARY_SAMPLE_INTERVAL', 'XP_DICTIONARY_PREPARE_OPEN'):
+        for name in ('XP_DICTIONARY_WORD_BYTES', 'XP_DICTIONARY_SAMPLE_INTERVAL', 'XP_DICTIONARY_SESSION_SYNONYMS'):
             changed = dict(c_values)
             changed[name] = str(int(changed[name]) + 1)
             check_rust(changed, False)

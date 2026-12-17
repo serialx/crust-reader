@@ -123,9 +123,8 @@ unsafe extern "C" fn native_payload(
 }
 unsafe extern "C" fn lookup_init(_: *mut LookupStorage, _: abi::Text) {}
 unsafe extern "C" fn lookup_drop(_: *mut LookupStorage) {}
-unsafe extern "C" fn lookup_ok(_: *mut LookupStorage, out: *mut u8) -> u8 {
-    unsafe { out.write(0) };
-    1
+unsafe extern "C" fn lookup_ok(_: *mut LookupStorage) -> crate::dictionary::Request {
+    crate::dictionary::result(true, false, 0)
 }
 unsafe extern "C" fn page_allocate(_: u8, size: usize) -> *mut u8 {
     let p = unsafe { alloc(Layout::from_size_align(size + 8, 8).unwrap()) };
@@ -185,6 +184,7 @@ fn fixture() -> app::App {
         ops.lookup_init = lookup_init;
         ops.lookup_drop = lookup_drop;
         ops.lookup_open = lookup_ok;
+        ops.lookup_index = lookup_ok;
         ops.lookup_find = lookup_ok;
         ops.lookup_discard = lookup_drop;
         ops.wait_paint = empty;

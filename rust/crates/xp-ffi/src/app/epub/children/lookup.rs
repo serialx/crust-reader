@@ -24,13 +24,19 @@ impl LookupData {
             model.state.popup = 1;
         });
         if self.model.with(|model| !model.open_attempted) {
-            let mut needs_index = 0;
-            let opened =
-                unsafe { (physical.lookup_open)(self.native.get(), &mut needs_index) } != 0;
+            let request = unsafe { (physical.lookup_open)(self.native.get()) };
+            let opened = unsafe { crate::dictionary::xp_dictionary_open(&request) };
+            let needs_index = opened
+                && unsafe {
+                    crate::dictionary::xp_dictionary_index(
+                        &(physical.lookup_index)(self.native.get()),
+                        false,
+                    ) != 0
+                };
             self.model.with(|model| {
                 model.open_attempted = true;
                 model.open_ok = opened;
-                model.needs_index = needs_index != 0;
+                model.needs_index = needs_index;
             });
         }
         let (mut ok, needs_index) = self.model.with(|model| {
@@ -45,12 +51,23 @@ impl LookupData {
         unsafe { (physical.wait_paint)() };
         let mut index_result = 0;
         if ok && needs_index {
-            ok = unsafe { (physical.lookup_index)(self.native.get(), &mut index_result) } != 0;
+            index_result = unsafe {
+                crate::dictionary::xp_dictionary_index(
+                    &(physical.lookup_index)(self.native.get()),
+                    true,
+                )
+            };
+            ok = index_result == 0;
             self.model.with(|model| model.needs_index = !ok);
         }
-        let mut lookup_result = 1;
-        let found =
-            ok && unsafe { (physical.lookup_find)(self.native.get(), &mut lookup_result) } != 0;
+        let lookup_result = if ok {
+            unsafe {
+                crate::dictionary::xp_dictionary_lookup(&(physical.lookup_find)(self.native.get()))
+            }
+        } else {
+            1
+        };
+        let found = lookup_result == 0;
         let outcome = if found {
             self.model.with(|model| model.state.popup = 0);
             release_page();

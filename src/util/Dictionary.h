@@ -41,26 +41,18 @@ class DictEntryList {
  public:
   static constexpr size_t kMaxEntries = 128;
 
-  void clear() {
-    count_ = 0;
-    lowMemory_ = false;
-  }
-  bool lowMemory() const { return lowMemory_; }
-  bool empty() const { return count_ == 0; }
   size_t size() const { return count_; }
   const DictEntry& at(size_t index) const { return entries_[index]; }
   const DictEntry& front() const { return entries_[0]; }
 
-  // Append an entry unless one with the same .dict range is already listed.
-  // Two .idx entries can share a headword but point at different definitions —
-  // those are different entries and both are kept; only the exact same .dict
-  // range is a duplicate. False when capacity or memory prevents appending.
-  bool appendUnique(const char* headword, const DictLocation& location);
+  friend class Dictionary;
 
  private:
   DictEntry entries_[kMaxEntries];
   size_t count_ = 0;
-  bool lowMemory_ = false;
+  // Rust tracks allocation failure per search. Keep the old flag's space so
+  // the allocation threshold and the size reported on failure stay identical.
+  [[maybe_unused]] bool lowMemory_ = false;
 };
 
 // Marks the headword label line of a plain-text definition. The wrap loop
@@ -136,92 +128,22 @@ class Dictionary {
   bool lookup(const char* word, DictionaryBuffer& definitionOut, std::string& matchedHeadwordOut,
               LookupResult* outResult = nullptr);
 
-  // Reload the exact entry, including synonym targets with duplicate headwords.
   bool readDefinition(const DictLocation& location, DictionaryBuffer& out, LookupResult* outResult = nullptr,
                       bool append = false, bool* exceedsLimit = nullptr);
-
-  static std::string cleanWord(const char* word);
-
+  XpDictionaryRequest request(const char* text = nullptr, DictionaryBuffer* output = nullptr,
+                              std::string* matched = nullptr);
   static constexpr uint32_t MAX_DEFINITION_BYTES = 64 * 1024;
 
  private:
-  static constexpr uint32_t SAMPLE_INTERVAL = XP_DICTIONARY_SAMPLE_INTERVAL;
-
-  // Longest "<basePath><suffix>" the lookup path builds, rounded up. basePath is
-  // "/dictionaries/<folder>/<stem>" (14 fixed chars) and the longest suffix is
-  // ".dict.dz", leaving ~137 chars for folder + stem — far beyond any real
-  // dictionary. open() rejects anything that would not fit, so the hot path
-  // cannot fail on length. Kept under the 256-byte stack-local guideline.
-  static constexpr size_t PATH_BUF_BYTES = 160;
-
-  // Length of the longest suffix appended to basePath (".dict.dz"); used for
-  // the open()-time length check.
-  static constexpr size_t LONGEST_SUFFIX_LEN = sizeof(".dict.dz") - 1;
-  static_assert(PATH_BUF_BYTES == XP_DICTIONARY_PATH_BYTES);
-  static_assert(LONGEST_SUFFIX_LEN == XP_DICTIONARY_LONGEST_SUFFIX_BYTES);
+  static constexpr size_t PATH_BUF_BYTES = XP_DICTIONARY_PATH_BYTES;
+  static constexpr size_t LONGEST_SUFFIX_LEN = XP_DICTIONARY_LONGEST_SUFFIX_BYTES;
   static_assert(MAX_DEFINITION_BYTES == XP_DICTIONARY_MAX_DEFINITION_BYTES);
-
-  // Compose "<basePath><suffix>" into a caller-supplied stack buffer. The
-  // lookup path runs this instead of `basePath + suffix` so path construction
-  // costs no transient heap — see LookupSession. (A lookup still allocates
-  // elsewhere: cleanWord(), stemVariants() and the matched headword.) False
-  // (and logs) when the path would not fit, which open() has already ruled out.
   bool buildPath(char* buf, size_t bufSize, const char* suffix) const;
-
-  // The .idx / .qidx handles shared by every locate() call in one lookup. A
-  // lookup probes up to ~5 stem variants; opening the two files per probe cost
-  // ~10 SD opens and ~10 std::string path temporaries per word, churning the
-  // same heap whose fragmentation makes lookups fail mid-session. Opened once
-  // per lookup instead, with the paths built via buildPath(). The .syn / .sidx
-  // handles are opened lazily by locateSynonym() — only an exact miss consults
-  // them, so a hit never pays for two extra SD opens.
-  struct LookupSession {
-    HalFile idx;
-    HalFile qidx;
-    HalFile syn;
-    HalFile sidx;
-    XpDictionarySessionState state{};
-  };
-
-  bool sessionOperation(LookupSession& session, bool synonyms);
-  bool locateEntries(LookupSession& session, const char* target, DictEntryList& out, bool synonyms);
-  uint8_t indexOperation(bool build, void (*yieldFn)(void*), void* ctx);
-
-  // Open .idx (required) and .qidx (optional — locate() falls back to a full
-  // scan without it). False when the dictionary is closed or .idx won't open.
-  bool openSession(LookupSession& session);
-
-  // Open .syn / .sidx into the session on first use. Idempotent; returns false
-  // when there is no usable synonym index — either because no .syn exists, or
-  // because it couldn't be opened / its .sidx is unusable, which sets
-  // session.synFailed and releases both handles (an unindexed .syn is never
-  // scanned linearly).
-  bool openSynonyms(LookupSession& session);
-
-  // Every .idx entry whose headword matches target exactly. The .idx is
-  // sorted, so the entries of one headword are adjacent and one scan collects
-  // them all. *readError is set when the scan was cut short by an IO failure,
-  // which is a read failure rather than a miss.
-  void locateAll(LookupSession& session, const char* target, DictEntryList& out, bool* readError);
-
-  // Scan every .syn/.sidx record for target, following each ordinal through
-  // locateByOrdinal(). Every resolved entry is returned in dictionary order; a
-  // failed synonym read is reported separately from a genuine miss.
-  bool locateSynonyms(LookupSession& session, const char* target, DictEntryList& out, bool* readError);
-
-  // One streaming pass over sourcePath writing a sampled-offset sidecar. Each
-  // source entry is a NUL-terminated word followed by suffixBytes fixed bytes
-  // (8 for .idx: offset+size; 4 for .syn: ordinal). magic tags the sidecar.
-  // *outResult (if provided) reports why a failed pass failed.
-  static bool buildSidecar(const std::string& sourcePath, const std::string& sidecarPath, uint32_t magic,
-                           uint32_t suffixBytes, void (*yieldFn)(void*), void* ctx, IndexResult* outResult);
-
-  // True when sidecarPath must be (re)built from sourcePath: missing/unreadable/
-  // wrong-version sidecar, or a source-size mismatch. Shared by needsIndex() and
-  // buildIndex() so each sidecar is rebuilt only when actually stale.
-  static bool sidecarIsStale(const std::string& sourcePath, const std::string& sidecarPath, uint32_t magic);
-
-  static void stemVariants(const std::string& word, std::vector<std::string>& out);
+  static void openResources(const XpDictionaryRequest*, XpDictionaryOpenStorage*, XpDictionaryOpen*);
+  static void indexResources(void*, bool, XpDictionaryIndexStorage*, XpDictionaryIndex*);
+  static void lookupResources(const XpDictionaryRequest*, XpDictionarySearchStorage*, XpDictionaryLookup*);
+  static void definitionResources(void*, void*, XpDictionaryLocation, bool, XpDictionaryDataStorage*,
+                                  XpDictionaryDefinition*);
 
   std::string basePath;  // "/dictionaries/<folder>/<stem>", empty when not open
   bool hasPlainDict = false;

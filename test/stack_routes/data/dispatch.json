@@ -501,7 +501,7 @@
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#8}::_FUN(void*)",
-      "readerLookup::payloadFind(XpDefinitionPayloadStorage*, unsigned char, XpEpubLookupStorage*, XpAppText, unsigned char*)",
+      "readerLookup::payloadFind(XpDefinitionPayloadStorage*, unsigned char, XpEpubLookupStorage*, XpAppText)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda()#18}::_FUN()",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage*)#2}::_FUN(XpDefinitionPayloadStorage*)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage*, unsigned char, unsigned char)#1}::_FUN(XpDefinitionPayloadStorage*, unsigned char, unsigned char)"
@@ -713,12 +713,12 @@
     ]
   },
   "<xp_ffi::app::epub::children::selection_owned::LookupData>::activity_input": {
-    "source": "rust/crates/xp-ffi/src/app/sync.rs:37",
+    "source": "rust/crates/xp-ffi/src/app/epub/children/lookup.rs:27",
     "targets": [
       "readerLookup::discard(XpEpubLookupStorage*)",
-      "readerLookup::find(XpEpubLookupStorage*, unsigned char*)",
-      "readerLookup::index(XpEpubLookupStorage*, unsigned char*)",
-      "readerLookup::open(XpEpubLookupStorage*, unsigned char*)",
+      "readerLookup::find(XpEpubLookupStorage*)",
+      "readerLookup::index(XpEpubLookupStorage*)",
+      "readerLookup::open(XpEpubLookupStorage*)",
       "readerLookup::payloadLookup(XpDefinitionPayloadStorage*, XpEpubLookupStorage*, unsigned char (*)(void*, XpAppText), void*, unsigned char*)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda()#18}::_FUN()"
     ]
@@ -1758,10 +1758,10 @@
     ]
   },
   "xp_dictionary_definition": {
-    "source": "rust/crates/xp-ffi/src/dictionary/definition.rs:27",
+    "source": "rust/crates/xp-ffi/src/dictionary/definition.rs:41",
     "targets": [
-      "Dictionary::readDefinition(DictLocation const&, DictionaryBuffer&, Dictionary::LookupResult*, bool, bool*)::{lambda(void*, unsigned char)#1}::_FUN(void*, unsigned char)",
-      "Dictionary::readDefinition(DictLocation const&, DictionaryBuffer&, Dictionary::LookupResult*, bool, bool*)::{lambda(void*, unsigned long, unsigned long)#1}::_FUN(void*, unsigned long, unsigned long)"
+      "Dictionary::definitionResources(void*, void*, XpDictionaryLocation, bool, XpDictionaryDataStorage*, XpDictionaryDefinition*)::{lambda(void*, unsigned char)#1}::_FUN(void*, unsigned char)",
+      "Dictionary::definitionResources(void*, void*, XpDictionaryLocation, bool, XpDictionaryDataStorage*, XpDictionaryDefinition*)::{lambda(void*, XpDictionaryZip*)#1}::_FUN(void*, XpDictionaryZip*)"
     ]
   },
   "xp_dictionary_html": {
@@ -1776,17 +1776,10 @@
       "dictionaryFile(HalFile&)::{lambda(void*, unsigned char*, unsigned int)#1}::_FUN(void*, unsigned char*, unsigned int)"
     ]
   },
-  "xp_dictionary_index": {
-    "source": "rust/crates/xp-ffi/src/dictionary/lifecycle.rs:79",
-    "targets": [
-      "Dictionary::indexOperation(bool, void (*)(void*), void*)::{lambda(void*, bool)#2}::_FUN(void*, bool)"
-    ]
-  },
   "xp_dictionary_open": {
-    "source": "rust/crates/xp-ffi/src/dictionary/lifecycle.rs:23",
+    "source": "rust/crates/xp-ffi/src/dictionary/lifecycle.rs:75",
     "targets": [
-      "Dictionary::open(char const*)::{lambda(void*)#3}::_FUN(void*)",
-      "Dictionary::open(char const*)::{lambda(void*)#5}::_FUN(void*)"
+      "Dictionary::openResources(XpDictionaryRequest const*, XpDictionaryOpenStorage*, XpDictionaryOpen*)::{lambda(void*)#3}::_FUN(void*)"
     ]
   },
   "xp_ffi::app::bookmarks::export::write::<xp_ffi::app::clippings_native::Native, <xp_ffi::app::epub::EpubSession>::export_clipping::{closure#0}>": {
@@ -2003,10 +1996,11 @@
       "ChapterHtmlSlimParser::PolicyContext::operation(void*, unsigned long, unsigned long)"
     ]
   },
-  "xp_ffi::dictionary::lookup::xp_dictionary_lookup::combine": {
-    "source": "rust/crates/xp-ffi/src/dictionary/lookup.rs:42",
+  "xp_ffi::dictionary::lifecycle::sidecar": {
+    "source": "rust/crates/xp-ffi/src/dictionary/lifecycle.rs:103",
     "targets": [
-      "Dictionary::lookup(char const*, DictionaryBuffer&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&, Dictionary::LookupResult*)::{lambda(void*, unsigned int, bool, unsigned int*)#1}::_FUN(void*, unsigned int, bool, unsigned int*)"
+      "Dictionary::indexResources(void*, bool, XpDictionaryIndexStorage*, XpDictionaryIndex*)::{lambda(void*, unsigned char**, unsigned int*)#1}::_FUN(void*, unsigned char**, unsigned int*)",
+      "Dictionary::indexResources(void*, bool, XpDictionaryIndexStorage*, XpDictionaryIndex*)::{lambda(void*, unsigned char, XpDictionaryScan const*)#1}::_FUN(void*, unsigned char, XpDictionaryScan const*)"
     ]
   },
   "xp_ffi::http_transfer::transfer::add_header": {

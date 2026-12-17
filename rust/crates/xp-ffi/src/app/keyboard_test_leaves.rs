@@ -221,9 +221,9 @@ type DefinitionFill = unsafe extern "C" fn(*mut core::ffi::c_void, *mut u8, u32)
 struct SelectionWire {
     lookup_init: unsafe extern "C" fn(*mut core::ffi::c_void, XpAppText),
     lookup_drop: unsafe extern "C" fn(*mut core::ffi::c_void),
-    lookup_open: unsafe extern "C" fn(*mut core::ffi::c_void, *mut u8) -> u8,
-    lookup_index: unsafe extern "C" fn(*mut core::ffi::c_void, *mut u8) -> u8,
-    lookup_find: unsafe extern "C" fn(*mut core::ffi::c_void, *mut u8) -> u8,
+    lookup_open: unsafe extern "C" fn(*mut core::ffi::c_void) -> crate::dictionary::Request,
+    lookup_index: unsafe extern "C" fn(*mut core::ffi::c_void) -> crate::dictionary::Request,
+    lookup_find: unsafe extern "C" fn(*mut core::ffi::c_void) -> crate::dictionary::Request,
     lookup_discard: unsafe extern "C" fn(*mut core::ffi::c_void),
     definition: super::epub::children::definition_physical::DefinitionPhysical,
     directional_hints: unsafe extern "C" fn(*const XpAppText),
@@ -236,7 +236,7 @@ unsafe extern "C" fn unused_init(_: *mut core::ffi::c_void, _: XpAppText) {
 unsafe extern "C" fn unused_drop(_: *mut core::ffi::c_void) {
     panic!("lookup drop");
 }
-unsafe extern "C" fn unused_result(_: *mut core::ffi::c_void, _: *mut u8) -> u8 {
+unsafe extern "C" fn unused_result(_: *mut core::ffi::c_void) -> crate::dictionary::Request {
     panic!("lookup operation");
 }
 unsafe extern "C" fn unused_hints(_: *const XpAppText) {

@@ -13,9 +13,9 @@ def extract_definition(output):
     # Compile the production methods without unrelated index/UI dependencies.
     source = (ROOT / 'src/util/Dictionary.cpp').read_text()
     parts = [line for line in source.splitlines() if line.startswith('constexpr ') and
-             ('DICT_TMP_FILE =' in line or 'DEFINITION_HEAP_HEADROOM_BYTES =' in line)]
-    assert len(parts) == 2
-    for signature in ['bool Dictionary::buildPath(', 'bool Dictionary::readDefinition(']:
+             ('DICT_TMP_FILE =' in line)]
+    assert len(parts) == 1
+    for signature in ['bool Dictionary::buildPath(', 'bool Dictionary::readDefinition(', 'void Dictionary::definitionResources(']:
         start = source.index(signature)
         end = source.index('{', start) + 1
         depth = 1

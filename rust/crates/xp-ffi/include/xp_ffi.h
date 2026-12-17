@@ -2326,6 +2326,11 @@ bool xp_book_txt_convert(const XpBookTxtFileServices*, uint32_t kind, int32_t he
 enum {
   XP_DICTIONARY_SAMPLE_INTERVAL = 256,
   XP_DICTIONARY_WORD_BYTES = 256,
+  XP_DICTIONARY_OPEN_WORDS = 28,
+  XP_DICTIONARY_INDEX_WORDS = 24,
+  XP_DICTIONARY_SEARCH_WORDS = 32,
+  XP_DICTIONARY_DATA_WORDS = 56,
+  XP_DICTIONARY_HOST_WORDS = 64,
   XP_DICTIONARY_ZIP_OUTPUT_BYTES = 512,
   XP_DICTIONARY_REGISTRY_NAME_BYTES = 128,
   XP_DICTIONARY_PATH_BYTES = 160,
@@ -2350,11 +2355,6 @@ enum {
   XP_DICTIONARY_APPEND_OK = 0,
   XP_DICTIONARY_APPEND_FULL = 1,
   XP_DICTIONARY_APPEND_LOW_MEMORY = 2,
-  XP_DICTIONARY_PREPARE_CLEAN = 0,
-  XP_DICTIONARY_PREPARE_CLEAR = 1,
-  XP_DICTIONARY_PREPARE_OPEN = 2,
-  XP_DICTIONARY_PREPARE_STEM = 3,
-  XP_DICTIONARY_PREPARE_LOWER = 4,
   XP_DICTIONARY_VIEW_CLEANED = 0,
   XP_DICTIONARY_VIEW_VARIANT = 1,
   XP_DICTIONARY_VIEW_HEADWORD = 2,
@@ -2415,7 +2415,7 @@ enum {
 };
 
 // Dictionary callbacks are synchronous and must not retain borrowed pointers.
-// Diagnostic callbacks must not reenter Rust; service callbacks may call other dictionary operations.
+// Native services never reenter Rust. Each init borrows aligned stack storage until its matching drop.
 // All descriptors, contexts and non-optional callbacks must remain live for the call.
 // File read/write callbacks access at most the requested byte count and return at most that count.
 // Only scan's yield callback may be null. Inputs with a byte length need not be NUL-terminated.
@@ -2497,104 +2497,6 @@ typedef struct {
   void (*diagnostic)(void*, uint8_t, const uint8_t*);
 } XpDictionaryRegistry;
 bool xp_dictionary_registry(const XpDictionaryRegistry*, const uint8_t*, size_t, bool);
-// Definition open uses XP_DICTIONARY_DATA_OPEN_*; extract returns XP_DICTIONARY_ZIP_*.
-// resize returns exclusive initialized storage of the requested length, or null on failure.
-// Diagnostic XP_DICTIONARY_DEFINITION_EVENT_* payloads (unused fields are zero):
-// EMPTY: none; COMBINED_CAP: a=cap; LOW_HEAP/FALLBACK: a=required bytes;
-// TEMPORARY: reserved; EXTRACT: a=ZIP status; BOUNDS: a=offset,b=size,c=file bytes; SEEK: a=offset.
-typedef struct {
-  void* context;
-  const XpDictionaryFile* file;
-  uint32_t offset, size;
-  bool found, plain, html, append, inlineTypes;
-  size_t length, capacity;
-  size_t (*heap)();
-  bool (*open)(void*, uint8_t);
-  uint8_t (*extract)(void*, uint32_t, uint32_t);
-  void (*closeTmp)(void*);
-  uint8_t* (*resize)(void*, size_t, bool);
-  uint8_t* (*decoded)(void*, size_t);
-  void (*commitDecoded)(void*);
-  void (*diagnostic)(void*, uint8_t, uint32_t, uint32_t, uint32_t);
-} XpDictionaryDefinition;
-// Returns XP_DICTIONARY_LOOKUP_*.
-uint8_t xp_dictionary_definition(const XpDictionaryDefinition*);
-// Views borrow length readable bytes until the owning callback next mutates them.
-// CLEANED/VARIANT additionally have data[length] == 0 for the C++ probe adapter.
-// Empty views may be {nullptr, 0}; HEADWORD needs no terminator beyond length.
-typedef struct {
-  const uint8_t* data;
-  size_t length;
-} XpDictionaryView;
-typedef struct {
-  size_t count;
-  bool lowMemory;
-} XpDictionaryGroup;
-// prepare uses PREPARE_* (CLEAN word, CLEAR entries, OPEN session, STEM variants).
-// view uses VIEW_*; probe borrows the unchanged CLEANED/VARIANT view including its terminator.
-// close releases session and variant views. read returns LOOKUP_* and writes the resulting length.
-// output returns current capacity. RESERVE clears/reserves length; GROW reserves without clearing;
-// RESTORE resizes to length; APPEND borrows length bytes. Only APPEND uses data.
-// Diagnostic LOOKUP_EVENT_* payloads: WORKING_SET/LOW_HEAP a=bytes; MISSING_ENTRIES/FIRST_CAP none;
-// COMBINED_CAP a=shown entries,b=total entries. Unused payload fields are zero.
-typedef struct {
-  void* context;
-  size_t wordBytes, stringSize, freeBytes, largestBlock;
-  bool open, entries, synonyms, html;
-  bool (*prepare)(void*, uint8_t);
-  XpDictionaryView (*view)(void*, uint8_t, size_t);
-  XpDictionaryGroup (*group)(void*);
-  bool (*probe)(void*, const uint8_t*, size_t, bool);
-  void (*close)(void*);
-  void (*title)(void*, bool);
-  XpDictionaryLocation (*location)(void*, size_t);
-  uint8_t (*read)(void*, size_t, bool, size_t*);
-  size_t (*output)(void*, uint8_t, const uint8_t*, size_t);
-  size_t (*heap)();
-  void (*diagnostic)(void*, uint8_t, uint32_t, uint32_t);
-} XpDictionaryLookup;
-// Returns XP_DICTIONARY_LOOKUP_*.
-uint8_t xp_dictionary_lookup(const XpDictionaryLookup*);
-// exists uses EXISTS_*; ifo returns IFO_* flags. Scalar pointers address distinct writable fields.
-// Diagnostic OPEN_EVENT_*: PATH_LENGTH n=base path bytes; all others n=0 (context supplies paths).
-typedef struct {
-  void* context;
-  bool *plain, *syn, *html;
-  void (*reset)(void*);
-  bool (*resolve)(void*);
-  bool (*exists)(void*, uint8_t);
-  uint8_t (*ifo)(void*);
-  size_t (*length)(void*);
-  bool (*allocate)(void*);
-  void (*finish)(void*);
-  void (*diagnostic)(void*, uint8_t, size_t);
-} XpDictionaryOpen;
-bool xp_dictionary_open(const XpDictionaryOpen*);
-typedef struct {
-  void* context;
-  bool open, syn;
-  bool (*stale)(void*, bool);
-  uint8_t (*build)(void*, bool);
-  void (*diagnostic)(void*);
-} XpDictionaryIndex;
-// Build mode returns INDEX_*; query mode returns 1 iff an open dictionary needs indexing.
-uint8_t xp_dictionary_index(const XpDictionaryIndex*, bool);
-typedef struct {
-  uint32_t idxSize, sampleCount, entryCount, synSize, synSampleCount;
-  bool synOpened, synFailed;
-} XpDictionarySessionState;
-typedef struct {
-  void* context;
-  XpDictionarySessionState* state;
-  bool open, syn;
-  // File slots use XP_DICTIONARY_SESSION_*.
-  bool (*openFile)(void*, uint8_t);
-  uint32_t (*size)(void*, uint8_t);
-  XpDictionaryHeader (*header)(void*, uint8_t);
-  void (*close)(void*, uint8_t);
-  void (*diagnostic)(void*);
-} XpDictionarySessionIo;
-bool xp_dictionary_session(const XpDictionarySessionIo*, bool);
 typedef struct {
   void* context;
   // count <= entryCapacity; location accepts [0,count), finish inserts at count.
@@ -2606,6 +2508,134 @@ typedef struct {
 } XpDictionaryAppend;
 // Returns XP_DICTIONARY_APPEND_*. Full lists still accept duplicates without inserting.
 uint8_t xp_dictionary_append(const XpDictionaryAppend*, uint32_t, uint32_t);
+
+// Each operation constructs native HAL and container objects in caller-owned storage.
+// Sizes are in pointer words, including the larger fake HAL objects on the host.
+#if UINTPTR_MAX == UINT32_MAX
+typedef struct {
+  uintptr_t words[XP_DICTIONARY_OPEN_WORDS];
+} XpDictionaryOpenStorage;
+typedef struct {
+  uintptr_t words[XP_DICTIONARY_INDEX_WORDS];
+} XpDictionaryIndexStorage;
+typedef struct {
+  uintptr_t words[XP_DICTIONARY_SEARCH_WORDS];
+} XpDictionarySearchStorage;
+typedef struct {
+  uintptr_t words[XP_DICTIONARY_DATA_WORDS];
+} XpDictionaryDataStorage;
+#else
+typedef struct {
+  uintptr_t words[XP_DICTIONARY_HOST_WORDS];
+} XpDictionaryOpenStorage;
+typedef struct {
+  uintptr_t words[XP_DICTIONARY_HOST_WORDS];
+} XpDictionaryIndexStorage;
+typedef struct {
+  uintptr_t words[XP_DICTIONARY_HOST_WORDS];
+} XpDictionarySearchStorage;
+typedef struct {
+  uintptr_t words[XP_DICTIONARY_HOST_WORDS];
+} XpDictionaryDataStorage;
+#endif
+typedef struct {
+  const uint8_t* data;
+  size_t length;
+} XpDictionaryView;
+typedef struct {
+  void* context;
+  XpDictionaryRegistry registry;
+  bool *plain, *syn, *html, *inlineTypes;
+  bool (*exists)(void*, uint8_t);
+  bool (*ifo)(void*, XpDictionaryFile*);
+  void (*closeIfo)(void*);
+  size_t (*length)(void*);
+  bool (*allocate)(void*);
+  void (*finish)(void*);
+  void (*diagnostic)(void*, uint8_t, size_t);
+  void (*drop)(void*);
+} XpDictionaryOpen;
+typedef struct {
+  void* context;
+  XpDictionaryFile source, sidecar;
+  bool (*openSource)(void*);
+  bool (*openSidecar)(void*);
+  uint8_t (*start)(void*, uint8_t**, size_t*);
+  void (*finish)(void*, uint8_t, const XpDictionaryScan*);
+  void (*drop)(void*);
+} XpDictionaryIndex;
+typedef struct {
+  XpDictionaryFile input, output;
+  size_t (*heap)();
+  uint8_t* (*allocate)(size_t);
+  void (*release)(uint8_t*);
+} XpDictionaryZip;
+uint8_t xp_dictionary_extract(const XpDictionaryZip*, uint32_t, uint32_t);
+typedef struct {
+  void* context;
+  XpDictionaryFile file;
+  uint32_t offset, size;
+  bool found, plain, html, append, inlineTypes;
+  size_t length, capacity;
+  size_t (*heap)();
+  bool (*open)(void*, uint8_t);
+  bool (*openZip)(void*, XpDictionaryZip*);
+  void (*closeTmp)(void*);
+  uint8_t* (*resize)(void*, size_t, bool);
+  uint8_t* (*decoded)(void*, size_t);
+  void (*commitDecoded)(void*);
+  void (*diagnostic)(void*, uint8_t, uint32_t, uint32_t, uint32_t);
+  size_t (*outputLength)(void*);
+  void (*drop)(void*);
+} XpDictionaryDefinition;
+uint8_t xp_dictionary_definition(const XpDictionaryDefinition*);
+typedef struct {
+  void* context;
+  size_t wordBytes, stringSize, freeBytes, largestBlock;
+  bool open, entries, synonyms, html;
+  size_t* count;
+  uint8_t* word;
+  XpDictionaryFile files[4];
+  bool (*openFile)(void*, uint8_t);
+  void (*closeFile)(void*, uint8_t);
+  void (*synError)(void*);
+  void (*seekError)(void*, bool, uint32_t);
+  void (*prepareAppend)(void*, const uint8_t*, XpDictionaryLocation, XpDictionaryAppend*);
+  void (*appendError)(void*, uint8_t, size_t);
+  uint8_t* (*clean)(void*);
+  void (*trim)(void*, size_t, size_t);
+  void (*reserveVariants)(void*);
+  void (*variant)(void*, size_t, uint8_t);
+  XpDictionaryView (*view)(void*, uint8_t, size_t);
+  void (*close)(void*);
+  void (*title)(void*, bool);
+  XpDictionaryLocation (*location)(void*, size_t);
+  size_t (*output)(void*, uint8_t, const uint8_t*, size_t);
+  size_t (*heap)();
+  void (*diagnostic)(void*, uint8_t, uint32_t, uint32_t);
+  void (*drop)(void*);
+} XpDictionaryLookup;
+typedef struct XpDictionaryRequest XpDictionaryRequest;
+typedef struct {
+  void (*open)(const XpDictionaryRequest*, XpDictionaryOpenStorage*, XpDictionaryOpen*);
+  void (*index)(void*, bool, XpDictionaryIndexStorage*, XpDictionaryIndex*);
+  void (*synError)(void*);
+  void (*lookup)(const XpDictionaryRequest*, XpDictionarySearchStorage*, XpDictionaryLookup*);
+  void (*definition)(void*, void*, XpDictionaryLocation, bool, XpDictionaryDataStorage*, XpDictionaryDefinition*);
+} XpDictionaryOps;
+// A synchronous loan of the dictionary and optional output objects. No service retains the request.
+struct XpDictionaryRequest {
+  const XpDictionaryOps* ops;
+  void* dictionary;
+  XpDictionaryView text;
+  void *output, *matched;
+  void (*yieldFn)(void*);
+  void* yieldCtx;
+  bool open, syn;
+};
+bool xp_dictionary_open(const XpDictionaryRequest*);
+uint8_t xp_dictionary_index(const XpDictionaryRequest*, bool);
+uint8_t xp_dictionary_lookup(const XpDictionaryRequest*);
 
 #ifdef __cplusplus
 }

@@ -15,7 +15,7 @@ from current import qualify as qualify_current
 import linked
 from overlay_rebind import rebind_overlays, rebind_dialog
 from simple_screens import qualify as qualify_simple_screens
-from dictionary_rebind import rebind
+from dictionary_rebind import rebind, rebind_lookup
 from gray_routes import qualify as qualify_gray_routes
 from plugin_bindings import bind_file_get
 from json_routes import bookmark_codec, clipping_page, file_operations
@@ -1302,6 +1302,7 @@ for name, row in spec["routes"].items():
             proof.setdefault("extracted reader functions", {}).setdefault(name, []).extend(
                 instruction_edge(a, b) for a, b in zip(path, path[1:]))
             steps[i:i] = path[1:-1]
+proof["dictionary requests"] = rebind_lookup(spec, leaves, by_name, att)
 rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction_edge, options)
 slot_drop = "<xp_ffi::app::epub::section_owner::SectionSlot as core::ops::drop::Drop>::drop"
 section_close = "<xp_ffi::app::epub::section_owner::owner::ReaderSection>::close"

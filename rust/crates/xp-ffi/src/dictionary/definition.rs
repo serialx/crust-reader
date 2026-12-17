@@ -2,8 +2,8 @@ use super::{abi::*, File};
 use core::{ffi::c_void, slice};
 #[repr(C)]
 pub struct Definition {
-    context: *mut c_void,
-    file: *const File,
+    pub(super) context: *mut c_void,
+    file: File,
     offset: u32,
     size: u32,
     found: bool,
@@ -15,12 +15,14 @@ pub struct Definition {
     capacity: usize,
     heap: unsafe extern "C" fn() -> usize,
     open: unsafe extern "C" fn(*mut c_void, u8) -> bool,
-    extract: unsafe extern "C" fn(*mut c_void, u32, u32) -> u8,
+    open_zip: unsafe extern "C" fn(*mut c_void, *mut super::zip::Zip) -> bool,
     close_tmp: unsafe extern "C" fn(*mut c_void),
     resize: unsafe extern "C" fn(*mut c_void, usize, bool) -> *mut u8,
     decoded: unsafe extern "C" fn(*mut c_void, usize) -> *mut u8,
     commit_decoded: unsafe extern "C" fn(*mut c_void),
     diagnostic: unsafe extern "C" fn(*mut c_void, u8, u32, u32, u32),
+    pub(super) output_length: unsafe extern "C" fn(*mut c_void) -> usize,
+    pub(super) drop: unsafe extern "C" fn(*mut c_void),
 }
 impl Definition {
     fn log(&self, event: u8, a: u32, b: u32, c: u32) {
@@ -87,7 +89,12 @@ pub unsafe extern "C" fn xp_dictionary_definition(io: *const Definition) -> u8 {
         if !io.open(XP_DICTIONARY_DATA_OPEN_COMPRESSED) {
             return XP_DICTIONARY_LOOKUP_READ_ERROR;
         }
-        let error = (io.extract)(io.context, io.offset, size);
+        let mut zip = core::mem::MaybeUninit::uninit();
+        let error = if (io.open_zip)(io.context, zip.as_mut_ptr()) {
+            super::zip::xp_dictionary_extract(zip.as_ptr(), io.offset, size)
+        } else {
+            XP_DICTIONARY_ZIP_READ_ERROR
+        };
         if error != XP_DICTIONARY_ZIP_OK {
             io.log(
                 XP_DICTIONARY_DEFINITION_EVENT_EXTRACT,
@@ -106,7 +113,7 @@ pub unsafe extern "C" fn xp_dictionary_definition(io: *const Definition) -> u8 {
             return XP_DICTIONARY_LOOKUP_READ_ERROR;
         }
     }
-    let file = &*io.file;
+    let file = &io.file;
     let dict_size = file.size() as u32;
     if offset > dict_size || size > dict_size - offset {
         io.log(

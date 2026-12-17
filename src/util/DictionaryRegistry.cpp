@@ -12,15 +12,6 @@
 
 namespace DictionaryRegistry {
 static_assert(MAX_NAME_BYTES == XP_DICTIONARY_REGISTRY_NAME_BYTES);
-namespace {
-struct Context {
-  static_assert(XP_DICTIONARY_REGISTRY_SLOT_ROOT == 0 && XP_DICTIONARY_REGISTRY_SLOT_FOLDER == 1);
-  HalFile directories[XP_DICTIONARY_REGISTRY_SLOT_FOLDER + 1];
-  HalFile entries[XP_DICTIONARY_REGISTRY_SLOT_FOLDER + 1];
-  std::vector<DictionaryEntry>* output = nullptr;
-  std::string* resolved = nullptr;
-};
-
 XpDictionaryRegistry services(Context& context) {
   return {&context,
           [](void* ctx, uint8_t slot, const uint8_t* path) {
@@ -75,7 +66,6 @@ XpDictionaryRegistry services(Context& context) {
             }
           }};
 }
-}  // namespace
 
 void discover(std::vector<DictionaryEntry>& out) {
   out.clear();

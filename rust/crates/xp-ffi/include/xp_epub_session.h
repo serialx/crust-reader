@@ -621,12 +621,12 @@ typedef struct XpEpubLeaves {
   void (*child_clear_fonts)(void);
   void (*child_prewarm_rows)(int32_t font, const void* context, XpEpubChildRowText text, uint32_t count);
 #endif
-  // Dictionary operations preserve native engine results; Rust owns ordering and popup policy.
+  // Dictionary leaves lend resources. Rust runs the engine before the next leaf call.
   void (*child_lookup_init)(XpEpubLookupStorage* storage, XpAppText query);
   void (*child_lookup_drop)(XpEpubLookupStorage* storage);
-  uint8_t (*child_lookup_open)(XpEpubLookupStorage* storage, uint8_t* needs_index);
-  uint8_t (*child_lookup_index)(XpEpubLookupStorage* storage, uint8_t* result);
-  uint8_t (*child_lookup_find)(XpEpubLookupStorage* storage, uint8_t* result);
+  XpDictionaryRequest (*child_lookup_open)(XpEpubLookupStorage* storage);
+  XpDictionaryRequest (*child_lookup_index)(XpEpubLookupStorage* storage);
+  XpDictionaryRequest (*child_lookup_find)(XpEpubLookupStorage* storage);
   void (*child_lookup_discard)(XpEpubLookupStorage* storage);
   uint8_t (*child_definition_payload_lookup)(XpDefinitionPayloadStorage* storage, XpEpubLookupStorage* lookup,
                                              XpAppTextSink query, void* context, uint8_t* html);
@@ -639,8 +639,8 @@ typedef struct XpEpubLeaves {
   uint8_t (*child_definition_payload_prepare)(XpDefinitionPayloadStorage* storage, uint8_t slot, uint8_t html,
                                               uint8_t force_plain, XpUiRect body, XpDefinitionPayloadView* out);
   void (*child_definition_payload_release)(XpDefinitionPayloadStorage* storage, uint8_t slot, uint8_t keep_headword);
-  uint8_t (*child_definition_payload_find)(XpDefinitionPayloadStorage* storage, uint8_t slot,
-                                           XpEpubLookupStorage* lookup, XpAppText query, uint8_t* result);
+  XpDictionaryRequest (*child_definition_payload_find)(XpDefinitionPayloadStorage* storage, uint8_t slot,
+                                                       XpEpubLookupStorage* lookup, XpAppText query);
   void (*child_definition_payload_commit)(XpDefinitionPayloadStorage* storage);
   uint8_t (*child_definition_selection_build)(XpDefinitionPayloadStorage* storage, int32_t page);
   void* (*child_definition_selection_child)(XpDefinitionPayloadStorage* storage,

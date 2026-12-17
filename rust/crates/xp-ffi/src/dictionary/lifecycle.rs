@@ -1,29 +1,45 @@
-use super::abi::*;
+use super::{
+    abi::*,
+    engine::{self, Scan},
+    registry::{self, Registry},
+    File, IndexStorage, MaybeUninit, OpenStorage, Request,
+};
 use core::ffi::c_void;
 #[repr(C)]
 pub struct Open {
     context: *mut c_void,
+    registry: Registry,
     plain: *mut bool,
     syn: *mut bool,
     html: *mut bool,
-    reset: unsafe extern "C" fn(*mut c_void),
-    resolve: unsafe extern "C" fn(*mut c_void) -> bool,
+    inline_types: *mut bool,
     exists: unsafe extern "C" fn(*mut c_void, u8) -> bool,
-    ifo: unsafe extern "C" fn(*mut c_void) -> u8,
+    ifo: unsafe extern "C" fn(*mut c_void, *mut File) -> bool,
+    close_ifo: unsafe extern "C" fn(*mut c_void),
     length: unsafe extern "C" fn(*mut c_void) -> usize,
     allocate: unsafe extern "C" fn(*mut c_void) -> bool,
     finish: unsafe extern "C" fn(*mut c_void),
     diagnostic: unsafe extern "C" fn(*mut c_void, u8, usize),
+    drop: unsafe extern "C" fn(*mut c_void),
 }
 /// # Safety
-/// Callbacks borrow the live dictionary; scalar pointers address distinct writable fields.
+/// Request borrows a live dictionary and folder. Native storage remains in place
+/// until the matching destructor has released the handles and temporary path.
 #[no_mangle]
-pub unsafe extern "C" fn xp_dictionary_open(io: *const Open) -> bool {
-    let io = &*io;
-    (io.reset)(io.context);
+pub(crate) unsafe extern "C" fn xp_dictionary_open(request: *const Request) -> bool {
+    let request = &*request;
+    let mut storage = MaybeUninit::<OpenStorage>::uninit();
+    let mut io = MaybeUninit::uninit();
+    ((*request.ops).open)(request, storage.as_mut_ptr(), io.as_mut_ptr());
+    let io = io.assume_init_ref();
+    let opened = open(io, request);
+    (io.drop)(io.context);
+    opened
+}
+unsafe fn open(io: &Open, request: &Request) -> bool {
     *io.syn = false;
     *io.html = false;
-    if !(io.resolve)(io.context) {
+    if !registry::xp_dictionary_registry(&io.registry, request.text.data, request.text.len, false) {
         (io.diagnostic)(io.context, XP_DICTIONARY_OPEN_EVENT_MISSING_FOLDER, 0);
         return false;
     }
@@ -36,7 +52,15 @@ pub unsafe extern "C" fn xp_dictionary_open(io: *const Open) -> bool {
         (io.diagnostic)(io.context, XP_DICTIONARY_OPEN_EVENT_MISSING_DATA, 0);
         return false;
     }
-    let facts = (io.ifo)(io.context);
+    let mut file = MaybeUninit::uninit();
+    let facts = if (io.ifo)(io.context, file.as_mut_ptr()) {
+        let facts = engine::xp_dictionary_ifo(file.as_ptr());
+        (io.close_ifo)(io.context);
+        facts
+    } else {
+        0
+    };
+    *io.inline_types = facts & XP_DICTIONARY_IFO_INLINE != 0;
     if facts & XP_DICTIONARY_IFO_OFFSETS64 != 0 {
         (io.diagnostic)(io.context, XP_DICTIONARY_OPEN_EVENT_OFFSETS64, 0);
         return false;
@@ -55,20 +79,87 @@ pub unsafe extern "C" fn xp_dictionary_open(io: *const Open) -> bool {
     (io.finish)(io.context);
     true
 }
+
 #[repr(C)]
 pub struct Index {
     context: *mut c_void,
-    open: bool,
-    syn: bool,
-    stale: unsafe extern "C" fn(*mut c_void, bool) -> bool,
-    build: unsafe extern "C" fn(*mut c_void, bool) -> u8,
-    diagnostic: unsafe extern "C" fn(*mut c_void),
+    source: File,
+    sidecar: File,
+    open_source: unsafe extern "C" fn(*mut c_void) -> bool,
+    open_sidecar: unsafe extern "C" fn(*mut c_void) -> bool,
+    start: unsafe extern "C" fn(*mut c_void, *mut *mut u8, *mut usize) -> u8,
+    finish: unsafe extern "C" fn(*mut c_void, u8, *const Scan),
+    drop: unsafe extern "C" fn(*mut c_void),
 }
+pub(super) fn magic(syn: bool) -> u32 {
+    if syn {
+        u32::from_le_bytes(*b"SIDX")
+    } else {
+        u32::from_le_bytes(*b"QIDX")
+    }
+}
+
+#[inline(never)]
+unsafe fn sidecar(request: &Request, syn: bool, build: bool) -> u8 {
+    let mut storage = MaybeUninit::<IndexStorage>::uninit();
+    let mut io = MaybeUninit::uninit();
+    ((*request.ops).index)(
+        request.dictionary,
+        syn,
+        storage.as_mut_ptr(),
+        io.as_mut_ptr(),
+    );
+    let io = io.assume_init_ref();
+    let status = if !(io.open_source)(io.context) {
+        if build {
+            XP_DICTIONARY_INDEX_READ_ERROR
+        } else {
+            0
+        }
+    } else if !build {
+        let size = io.source.size() as u32;
+        if !(io.open_sidecar)(io.context) {
+            1
+        } else {
+            let h = engine::header(&io.sidecar, magic(syn), XP_DICTIONARY_SAMPLE_INTERVAL);
+            u8::from(!h.valid || h.source_size != size)
+        }
+    } else {
+        let mut buffer = core::ptr::null_mut();
+        let mut length = 0;
+        let start = (io.start)(io.context, &mut buffer, &mut length);
+        if start != XP_DICTIONARY_INDEX_OK {
+            start
+        } else {
+            let mut scan = Scan::default();
+            let status = engine::xp_dictionary_scan(
+                &io.source,
+                &io.sidecar,
+                magic(syn),
+                if syn { 4 } else { 8 },
+                buffer,
+                length,
+                request.yield_ctx,
+                request.yield_fn,
+                &mut scan,
+            );
+            (io.finish)(io.context, status, &scan);
+            if status == XP_DICTIONARY_SCAN_OK {
+                XP_DICTIONARY_INDEX_OK
+            } else {
+                XP_DICTIONARY_INDEX_READ_ERROR
+            }
+        }
+    };
+    (io.drop)(io.context);
+    status
+}
+
 /// # Safety
-/// Callbacks and context are valid for this call; they do not retain temporary arguments.
+/// The dictionary and optional watchdog yield context stay live for both passes.
 #[no_mangle]
-pub unsafe extern "C" fn xp_dictionary_index(io: *const Index, build: bool) -> u8 {
-    let io = &*io;
+pub(crate) unsafe extern "C" fn xp_dictionary_index(request: *const Request, build: bool) -> u8 {
+    let io = &*request;
     if !io.open {
         return if build {
             XP_DICTIONARY_INDEX_READ_ERROR
@@ -76,61 +167,45 @@ pub unsafe extern "C" fn xp_dictionary_index(io: *const Index, build: bool) -> u
             XP_DICTIONARY_INDEX_OK
         };
     }
-    if (io.stale)(io.context, false) {
+    if sidecar(io, false, false) != 0 {
         if !build {
             return 1;
         }
-        let status = (io.build)(io.context, false);
+        let status = sidecar(io, false, true);
         if status != XP_DICTIONARY_INDEX_OK {
             return status;
         }
     }
-    if io.syn && (io.stale)(io.context, true) {
+    if io.syn && sidecar(io, true, false) != 0 {
         if !build {
             return 1;
         }
-        if (io.build)(io.context, true) != XP_DICTIONARY_INDEX_OK {
-            (io.diagnostic)(io.context);
+        if sidecar(io, true, true) != XP_DICTIONARY_INDEX_OK {
+            ((*io.ops).syn_error)(io.dictionary);
         }
     }
     XP_DICTIONARY_INDEX_OK
 }
-use super::engine::Header;
-#[repr(C)]
-pub struct Session {
-    idx_size: u32,
-    samples: u32,
-    entries: u32,
-    syn_size: u32,
-    syn_samples: u32,
+
+use super::lookup::Lookup;
+#[derive(Default)]
+pub(super) struct Session {
+    pub idx_size: u32,
+    pub samples: u32,
+    pub entries: u32,
+    pub syn_size: u32,
+    pub syn_samples: u32,
     syn_opened: bool,
-    syn_failed: bool,
+    pub syn_failed: bool,
 }
-#[repr(C)]
-pub struct SessionIo {
-    context: *mut c_void,
-    state: *mut Session,
-    open: bool,
-    syn: bool,
-    open_file: unsafe extern "C" fn(*mut c_void, u8) -> bool,
-    size: unsafe extern "C" fn(*mut c_void, u8) -> u32,
-    header: unsafe extern "C" fn(*mut c_void, u8) -> Header,
-    close: unsafe extern "C" fn(*mut c_void, u8),
-    diagnostic: unsafe extern "C" fn(*mut c_void),
-}
-/// # Safety
-/// State and callbacks borrow distinct metadata and HAL handles for this call.
-#[no_mangle]
-pub unsafe extern "C" fn xp_dictionary_session(io: *const SessionIo, synonyms: bool) -> bool {
-    let io = &*io;
-    let state = &mut *io.state;
+pub(super) unsafe fn session(io: &Lookup, state: &mut Session, synonyms: bool) -> bool {
     if !synonyms {
         if !io.open || !(io.open_file)(io.context, XP_DICTIONARY_SESSION_INDEX) {
             return false;
         }
-        state.idx_size = (io.size)(io.context, XP_DICTIONARY_SESSION_INDEX);
+        state.idx_size = io.files[0].size() as u32;
         if (io.open_file)(io.context, XP_DICTIONARY_SESSION_SAMPLES) {
-            let h = (io.header)(io.context, XP_DICTIONARY_SESSION_SAMPLES);
+            let h = engine::header(&io.files[1], magic(false), XP_DICTIONARY_SAMPLE_INTERVAL);
             if h.valid && h.source_size == state.idx_size {
                 state.samples = h.samples;
                 state.entries = h.entries;
@@ -142,26 +217,26 @@ pub unsafe extern "C" fn xp_dictionary_session(io: *const SessionIo, synonyms: b
         return state.syn_size > 0;
     }
     state.syn_opened = true;
-    if !io.syn {
+    if !io.synonyms {
         return false;
     }
     if !(io.open_file)(io.context, XP_DICTIONARY_SESSION_SYNONYMS) {
         state.syn_failed = true;
         return false;
     }
-    state.syn_size = (io.size)(io.context, XP_DICTIONARY_SESSION_SYNONYMS);
+    state.syn_size = io.files[2].size() as u32;
     if (io.open_file)(io.context, XP_DICTIONARY_SESSION_SYNONYM_SAMPLES) {
-        let h = (io.header)(io.context, XP_DICTIONARY_SESSION_SYNONYM_SAMPLES);
+        let h = engine::header(&io.files[3], magic(true), XP_DICTIONARY_SAMPLE_INTERVAL);
         if h.valid && h.source_size == state.syn_size {
             state.syn_samples = h.samples;
         }
     }
     if state.syn_samples == 0 {
-        (io.diagnostic)(io.context);
+        (io.syn_error)(io.context);
         state.syn_failed = true;
         state.syn_size = 0;
-        (io.close)(io.context, XP_DICTIONARY_SESSION_SYNONYM_SAMPLES);
-        (io.close)(io.context, XP_DICTIONARY_SESSION_SYNONYMS);
+        (io.close_file)(io.context, XP_DICTIONARY_SESSION_SYNONYM_SAMPLES);
+        (io.close_file)(io.context, XP_DICTIONARY_SESSION_SYNONYMS);
         return false;
     }
     true
@@ -172,7 +247,7 @@ pub struct Append {
     count: usize,
     entry_capacity: usize,
     capacity: usize,
-    bytes: usize,
+    pub(super) bytes: usize,
     free: usize,
     largest: usize,
     location: unsafe extern "C" fn(*mut c_void, usize) -> super::engine::Location,

@@ -51,3 +51,45 @@ mod engine;
 mod lifecycle;
 mod lookup;
 mod registry;
+
+use core::mem::MaybeUninit;
+use engine::Location;
+pub(crate) use lifecycle::{xp_dictionary_index, xp_dictionary_open};
+pub(crate) use lookup::xp_dictionary_lookup;
+
+#[cfg(target_pointer_width = "32")]
+type Storage<const N: usize> = [usize; N];
+#[cfg(target_pointer_width = "64")]
+type Storage<const N: usize> = [usize; abi::XP_DICTIONARY_HOST_WORDS];
+type OpenStorage = Storage<{ abi::XP_DICTIONARY_OPEN_WORDS }>;
+type IndexStorage = Storage<{ abi::XP_DICTIONARY_INDEX_WORDS }>;
+type SearchStorage = Storage<{ abi::XP_DICTIONARY_SEARCH_WORDS }>;
+type DataStorage = Storage<{ abi::XP_DICTIONARY_DATA_WORDS }>;
+
+#[repr(C)]
+struct Ops {
+    open: unsafe extern "C" fn(*const Request, *mut OpenStorage, *mut lifecycle::Open),
+    index: unsafe extern "C" fn(*mut c_void, bool, *mut IndexStorage, *mut lifecycle::Index),
+    syn_error: unsafe extern "C" fn(*mut c_void),
+    lookup: unsafe extern "C" fn(*const Request, *mut SearchStorage, *mut lookup::Lookup),
+    definition: unsafe extern "C" fn(
+        *mut c_void,
+        *mut c_void,
+        Location,
+        bool,
+        *mut DataStorage,
+        *mut definition::Definition,
+    ),
+}
+#[repr(C)]
+pub(crate) struct Request {
+    ops: *const Ops,
+    dictionary: *mut c_void,
+    text: lookup::View,
+    output: *mut c_void,
+    matched: *mut c_void,
+    yield_fn: Option<unsafe extern "C" fn(*mut c_void)>,
+    yield_ctx: *mut c_void,
+    open: bool,
+    syn: bool,
+}

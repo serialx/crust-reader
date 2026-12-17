@@ -62,8 +62,6 @@ structs = "\n".join(block(header, f"struct {name} {{", True) for name in (
     "Line", "BodyArea", "Definition", "HistoryEntry", "LookupState"
 ))
 location = block((ROOT / "src/util/Dictionary.h").read_text(), "struct DictLocation {", True)
-entry = block((ROOT / "src/util/Dictionary.h").read_text(), "struct DictEntry {", True)
-entry_list = block((ROOT / "src/util/Dictionary.h").read_text(), "class DictEntryList {", True)
 marker = next(line for line in (ROOT / "src/util/Dictionary.h").read_text().splitlines()
               if "DICTIONARY_PLAIN_HEADWORD_MARKER =" in line)
 selection = block(selector, "struct Selection {", True)
@@ -661,136 +659,85 @@ int main() {
 }
 '''
 
-dictionary_source = (ROOT / "src/util/Dictionary.cpp").read_text()
-lookup_methods = "\n".join(block(dictionary_source, name) for name in (
-    "bool DictEntryList::appendUnique", "std::string Dictionary::cleanWord", "void Dictionary::stemVariants",
-    "bool Dictionary::lookup"
-))
+# Drive the production Rust search against the same in-memory HAL as the dictionary oracle.
 lookup_harness = r'''
-#include <algorithm>
-#include <xp_ui_reader.h>
-#include <cassert>
-#include <cctype>
-#include <cstdint>
-#include <cstring>
-#include <memory>
-#include <string>
+#include <Logging.h>
 #include <string_view>
-#include <vector>
-#include <CjkBreaks.h>
-#include <Memory.h>
-#include <DictionaryBuffer.h>
-#include <xp_ffi.h>
-#include <Utf8.h>
-template<typename... Args> void ignoreLog(Args&&...) {}
-#define LOG_ERR(...) ignoreLog(__VA_ARGS__)
+#include <cassert>
+#undef LOG_INF
 static unsigned skippedEntries;
 template<typename... Args> void logInfo(const char*, const char* format, Args&&...) {
   if (std::string_view(format) == "Definition does not fit; skipping entry") ++skippedEntries;
 }
 #define LOG_INF(...) logInfo(__VA_ARGS__)
-struct HalMemory {
-  struct Heap { size_t freeBytes, largestBlockBytes; };
-  static inline Heap heap{65536, 65536};
-  static Heap getDefaultHeap() { return heap; }
-};
-bool isWordByte(unsigned char c) { return c >= 0x80 || std::isalnum(c) != 0; }
-struct EspStub {
-  size_t getMaxAllocHeap() { return 1024 * 1024; }
-};
-EspStub ESP;
-struct TxtToHtml {
-  static size_t escapedHtmlSize(std::string_view text) { return text.size(); }
-  static void appendEscapedHtml(std::string& out, std::string_view text) { out.append(text); }
-};
-''' + location + '\n' + marker + '\n' + entry + '\n' + entry_list + r'''
-class Dictionary {
- public:
-  enum class LookupResult { Found, NotFound, LowMemory, Decompress, ReadError };
-  struct HalFile {};
-  struct LookupSession { HalFile idx, qidx, syn, sidx; };
-  static constexpr uint32_t MAX_DEFINITION_BYTES = 64 * 1024;
-  bool hasSyn = false;
-  bool htmlDefinitions = false;
-  unsigned searches = 0;
-  bool bundle = false;
-  std::vector<uint32_t> reads;
-  std::unique_ptr<DictEntryList> entryList = std::make_unique<DictEntryList>();
-  bool isOpen() const { return true; }
-  bool openSession(LookupSession&) { return true; }
-  void locateAll(LookupSession&, const char*, DictEntryList& entries, bool* readError) {
-    ++searches;
-    if (readError) *readError = false;
-    if (bundle) {
-      assert(entries.appendUnique("oversized", {0, 65536, true, false}));
-      assert(entries.appendUnique("expands", {1, 15000, true, false}));
-      assert(entries.appendUnique("binary only", {2, 7, true, false}));
-      assert(entries.appendUnique("<fits>", {3, 14, true, false}));
-    }
-  }
-  bool locateSynonyms(LookupSession&, const char*, DictEntryList&, bool*) {
-    ++searches;
-    return false;
-  }
-  bool readDefinition(DictLocation entry, DictionaryBuffer& out, LookupResult* result, bool append = false,
-                      bool* exceedsLimit = nullptr) {
-    assert(bundle);
-    reads.push_back(entry.offset);
-    if (exceedsLimit) *exceedsLimit = false;
-    if (!append) out.resize(0);
-    switch (entry.offset) {
-      case 0:
-        memcpy(out.resize(10), "standalone", 10);
-        return true;
-      case 1:
-        if (exceedsLimit) *exceedsLimit = true;
-        *result = LookupResult::ReadError;
-        return false;
-      case 2:
-        *result = LookupResult::NotFound;
-        return false;
-      case 3:
-        out.append("<pre>known</pre>", 16);
-        return true;
-    }
-    assert(false);
-    return false;
-  }
-  static std::string cleanWord(const char*);
-  static void stemVariants(const std::string&, std::vector<std::string>&);
-  bool lookup(const char*, DictionaryBuffer&, std::string&, LookupResult*);
-};
-''' + (ROOT / 'src/util/DictionaryIo.h').read_text().split('// Internal callback discriminants;', 1)[1].split('\n', 1)[1] + lookup_methods + r'''
+#include <Dictionary.cpp>
+
+static std::string clean(std::string word) {
+  size_t start = 0, end = 0;
+  xp_dictionary_clean_bounds(reinterpret_cast<uint8_t*>(word.data()), word.size(), &start, &end);
+  return word.substr(start, end - start);
+}
+static void be32(std::vector<uint8_t>& out, uint32_t n) {
+  for (int shift = 24; shift >= 0; shift -= 8) out.push_back(n >> shift);
+}
 int main() {
-  assert(Dictionary::cleanWord("「言葉」") == "言葉");
-  assert(Dictionary::cleanWord("『《言葉》』") == "言葉");
-  assert(Dictionary::cleanWord("（言葉）") == "言葉");
-  assert(Dictionary::cleanWord("「」").empty());
-  assert(Dictionary::cleanWord("言「葉") == "言「葉");
+  assert(clean("「言葉」") == "言葉");
+  assert(clean("『《言葉》』") == "言葉");
+  assert(clean("（言葉）") == "言葉");
+  assert(clean("「」").empty());
+  assert(clean("言「葉") == "言「葉");
+  files["/dictionaries/Demo"].directory = true;
+  const std::string base = "/dictionaries/Demo/test";
+  auto& idx = files[base + ".idx"].bytes;
+  auto& syn = files[base + ".syn"].bytes;
+  auto& data = files[base + ".dict"].bytes;
+  files[base + ".ifo"].bytes = {'x', '=', '1', '\n'};
+  auto add = [&](std::string word, std::string field) {
+    idx.insert(idx.end(), word.begin(), word.end());
+    idx.push_back(0);
+    be32(idx, data.size());
+    be32(idx, field.size());
+    data.insert(data.end(), field.begin(), field.end());
+  };
+  add("<fits>", std::string("mknown\0", 7));
+  add("binary only", std::string("P\0\0\0\2qw", 7));
+  add("expands", "m" + std::string(14998, '&') + '\0');
+  add("oversized", std::string(65536, 'x'));
+  for (unsigned ordinal : {3, 2, 1, 0}) {
+    syn.insert(syn.end(), {'g','r','o','u','p',0});
+    be32(syn, ordinal);
+  }
   Dictionary dictionary;
+  assert(dictionary.open("Demo") && dictionary.buildIndex());
+  static unsigned searches;
+  static std::vector<size_t> reads;
+  observeSeek = [](const std::string& path, size_t offset) {
+    if (path.ends_with(".idx")) ++searches;
+    if (path.ends_with(".dict")) reads.push_back(offset);
+  };
   DictionaryBuffer definition;
   memcpy(definition.resize(9), "unchanged", 9);
   std::string headword = "unchanged";
   for (const char* suffix : {"ing", "ed", "ies"}) {
     const std::string phrase = std::string(4096 - std::strlen(suffix), 'a') + suffix;
     auto result = Dictionary::LookupResult::Found;
-    HalMemory::heap = {12288, 12288};
-    dictionary.searches = 0;
+    heapFree = heapMax = 12288;
+    searches = 0;
     assert(!dictionary.lookup(phrase.c_str(), definition, headword, &result));
-    assert(result == Dictionary::LookupResult::LowMemory && dictionary.searches == 0);
+    assert(result == Dictionary::LookupResult::LowMemory && searches == 0);
     assert(definition.view() == "unchanged" && headword == "unchanged");
-    HalMemory::heap = {65536, 4096};
+    heapFree = 65536; heapMax = 4096;
     assert(!dictionary.lookup(phrase.c_str(), definition, headword, &result));
-    assert(result == Dictionary::LookupResult::LowMemory && dictionary.searches == 0);
-    HalMemory::heap = {65536, 65536};
+    assert(result == Dictionary::LookupResult::LowMemory && searches == 0);
+    heapFree = heapMax = 65536;
     assert(!dictionary.lookup(phrase.c_str(), definition, headword, &result));
-    assert(result == Dictionary::LookupResult::NotFound && dictionary.searches > 1);
+    assert(result == Dictionary::LookupResult::NotFound && searches > 1);
   }
-  dictionary.bundle = dictionary.htmlDefinitions = true;
+
   auto result = Dictionary::LookupResult::NotFound;
   assert(dictionary.lookup("group", definition, headword, &result));
   assert(result == Dictionary::LookupResult::Found);
-  assert((dictionary.reads == std::vector<uint32_t>{1, 2, 3}));
+  assert((reads == std::vector<size_t>{14, 7, 0}));
   assert(skippedEntries == 1);
   assert(definition.view() == "<h2>&lt;fits&gt;</h2><pre>known</pre>");
 }
@@ -851,7 +798,8 @@ with tempfile.TemporaryDirectory() as directory:
     subprocess.run([str(path / "navigation")], check=True)
     (path / "lookup.cpp").write_text(lookup_harness)
     subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror",
-                    "-I", str(ROOT / "lib/Epub/Epub"), "-I", str(ROOT / "lib/Utf8"), "-I", str(ROOT / "lib/Memory"),
+                    "-I", str(ROOT / "test/dictionary_engine/stubs"), "-I", str(ROOT / "lib/Utf8"),
+                    str(ROOT / "src/util/DictionaryRegistry.cpp"), str(ROOT / "src/util/DictZip.cpp"),
                     "-I", str(ROOT / "src/util"), str(path / "lookup.cpp"),
                     str(ROOT / "lib/Utf8/Utf8.cpp"), str(ROOT / "lib/Epub/Epub/CjkBreaks.cpp"), *rust_link_flags(),
                     "-o", str(path / "lookup")], check=True)

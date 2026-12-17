@@ -1,6 +1,7 @@
 #pragma once
 
 #include <HalStorage.h>
+#include <xp_ffi.h>
 
 #include <cstdint>
 #include <vector>
@@ -9,6 +10,8 @@
 // field holding a chunk table, so any byte range can be decompressed without
 // inflating the whole file. Format: https://linux.die.net/man/1/dictzip
 namespace DictZip {
+
+bool openInput(const char* path, HalFile& file, HalFile& output, XpDictionaryZip* zip);
 
 struct Info {
   uint32_t dataOffset = 0;             // file offset where compressed chunk data starts

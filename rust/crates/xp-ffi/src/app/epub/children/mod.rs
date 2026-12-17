@@ -18,7 +18,8 @@ mod clipping_window;
 mod commands;
 #[cfg(feature = "app-test")]
 mod host;
-mod icons;
+#[cfg(not(feature = "app-test"))]
+use crate::app::icons;
 mod input;
 mod launch;
 mod list;

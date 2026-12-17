@@ -95,7 +95,7 @@ enum { XP_UI_READER_VIEW_INVALID = 0, XP_UI_READER_VIEW_OK = 1, XP_UI_READER_VIE
 // Static square Mask1 assets, MSB first with byte-padded rows. The plan is
 // borrowed only during the current locked paint and is null on buffered boards.
 typedef struct {
-  const uint8_t *bookmark32, *trash24, *toolbar24[5];
+  const uint8_t *bookmark32, *trash24, *toolbar24[5], *settings32[6];
   const uint8_t* (*key_delete28)(void);
   XpUiPlan* (*current_plan)(void);
 } XpReaderIcons;

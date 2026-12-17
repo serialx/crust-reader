@@ -8,7 +8,7 @@
 
 // The activity resolves visible labels and flash icons while its model is still alive.
 struct SleepListLeaf {
-  enum class Kind { Text, Header, Footer, Icon, Bytes, Qr, Custom, Prepared, PreparedBytes };
+  enum class Kind { Text, Header, Footer, Icon, Bytes, Qr, Custom, Prepared, PreparedBytes, SceneClippedIcon };
   Kind kind = Kind::Text;
   const char* labels[4]{};
   union {

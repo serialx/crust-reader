@@ -1,4 +1,4 @@
-//! Reader masks use a local clip, leaving the renderer's clip untouched.
+//! Reader and Settings masks use a local clip, leaving the renderer's clip untouched.
 use core::ffi::c_void;
 use xp_core::glyph::{Clip, GlyphTarget, Surface};
 use xp_ui::{reader_chrome::toolbar, scene::Rect};
@@ -8,22 +8,38 @@ struct Icons {
     bookmark32: *const u8,
     trash24: *const u8,
     toolbar24: [*const u8; 5],
+    settings32: [*const u8; 6],
     key_delete28: unsafe extern "C" fn() -> *const u8,
     current_plan: unsafe extern "C" fn() -> *mut c_void,
 }
-#[cfg(not(feature = "app-test"))]
+#[derive(Clone, Copy)]
+enum Family {
+    Reader,
+    Settings,
+}
+
 extern "C" {
     static XP_READER_ICONS: Icons;
 }
 
 #[cfg(not(feature = "app-test"))]
-#[inline(never)]
+#[inline(always)]
 pub(super) unsafe fn draw(id: u32, rect: Rect, clip: Rect, paint: u8) {
+    current(Family::Reader, id, rect, clip, paint);
+}
+
+pub(super) unsafe fn settings(id: u8, rect: Rect, clip: Rect, paint: u8) {
+    current(Family::Settings, u32::from(id), rect, clip, paint);
+}
+
+#[inline(never)]
+unsafe fn current(family: Family, id: u32, rect: Rect, clip: Rect, paint: u8) {
     let mut target = core::mem::MaybeUninit::uninit();
     crate::page_render::direct::xp_native_render_target(target.as_mut_ptr(), core::ptr::null_mut());
     compose(
         &XP_READER_ICONS,
         &mut target.assume_init_mut().glyphs,
+        family,
         id,
         rect,
         clip,
@@ -34,33 +50,51 @@ pub(super) unsafe fn draw(id: u32, rect: Rect, clip: Rect, paint: u8) {
 
 #[cfg(feature = "app-test")]
 #[no_mangle]
-unsafe extern "C" fn xp_epub_test_icon(
+unsafe extern "C" fn xp_test_icon(
     icons: &Icons,
     g: &GlyphTarget,
     plan: *mut c_void,
+    settings: bool,
     id: u32,
     rect: Rect,
     clip: Rect,
     paint: u8,
 ) {
-    compose(icons, &mut core::ptr::read(g), id, rect, clip, paint, plan);
+    let family = if settings {
+        Family::Settings
+    } else {
+        Family::Reader
+    };
+    compose(
+        icons,
+        &mut core::ptr::read(g),
+        family,
+        id,
+        rect,
+        clip,
+        paint,
+        plan,
+    );
 }
 
 // The render lock lends the active plan or the writable band/buffer for this call.
 unsafe fn compose(
     icons: &Icons,
     g: &mut GlyphTarget,
+    family: Family,
     id: u32,
     rect: Rect,
     clip: Rect,
     paint: u8,
     plan: *mut c_void,
 ) {
-    let (bits, size, toolbar) = match id {
-        0 => (icons.bookmark32, 32u16, false),
-        1 => (icons.trash24, 24, false),
-        3 => ((icons.key_delete28)(), 28, false),
-        toolbar::CONTENTS..=toolbar::NEXT => {
+    use Family::{Reader, Settings};
+    let (bits, size, toolbar) = match (family, id) {
+        (Settings, 1..=6) => (icons.settings32[(id - 1) as usize], 32, false),
+        (Reader, 0) => (icons.bookmark32, 32u16, false),
+        (Reader, 1) => (icons.trash24, 24, false),
+        (Reader, 3) => ((icons.key_delete28)(), 28, false),
+        (Reader, toolbar::CONTENTS..=toolbar::NEXT) => {
             (icons.toolbar24[(id - toolbar::CONTENTS) as usize], 24, true)
         }
         _ => return,
@@ -80,16 +114,18 @@ unsafe fn compose(
     // GfxRenderer::drawPixel writes the bit directly even in a gray pass.
     g.plane = 0;
     #[cfg(feature = "display-uc8253")]
-    if toolbar && !plan.is_null() {
+    // Settings and toolbar masks are borrowed flash images. Reader list
+    // masks retain their per-pixel shape records.
+    if !plan.is_null() && (toolbar || matches!(family, Settings)) {
         use crate::ui_plan::{xp_ui_plan_image, Image};
         let image = Image {
             bits,
             rect,
             width: size,
             height: size,
-            mode: 0,
+            mode: if toolbar { 0 } else { 2 }, // Center or Contain
             rotation: 0,
-            flags: 1,
+            flags: 1 | (u8::from(!black) << 1),
         };
         xp_ui_plan_image(&mut *plan.cast(), &image, g.clip, g.orientation, true);
         return;

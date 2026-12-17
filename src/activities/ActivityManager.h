@@ -24,7 +24,7 @@ enum class HomeMenuItem { NONE, FILE_BROWSER, LIBRARY, OPDS_BROWSER, FILE_TRANSF
 class ActivityManager {
   friend class RenderLock;
   friend void xp_settings_shell_metrics(XpUiUtilityFacts*, XpUiSettingsLayout*);
-  friend void xp_settings_shell_paint(const XpUiCommand*, XpUiRect, const char*, uint8_t);
+  friend void xp_settings_shell_paint(const XpUiCommand*, const char*);
 
  protected:
   GfxRenderer& renderer;

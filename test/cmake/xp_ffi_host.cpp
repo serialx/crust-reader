@@ -156,7 +156,7 @@ extern "C" __attribute__((weak)) void xp_test_definition_copied(const uint8_t*, 
 // Reader icon traces link the real assets. Other host archives must never draw.
 #include <xp_ui_reader_chrome.h>
 extern "C" __attribute__((weak)) const XpReaderIcons XP_READER_ICONS = {
-    nullptr, nullptr, {}, []() -> const uint8_t* { std::abort(); }, []() -> XpUiPlan* { std::abort(); }};
+    nullptr, nullptr, {}, {}, []() -> const uint8_t* { std::abort(); }, []() -> XpUiPlan* { std::abort(); }};
 
 // App tests that open File Transfer override this physical table. Other host
 // compositions fail immediately if they accidentally route a mode activity here.
@@ -208,7 +208,7 @@ extern "C" __attribute__((weak)) const XpWifiPhysical XP_WIFI_PHYSICAL = {
 #include <xp_settings_shell.h>
 extern "C" {
 __attribute__((weak)) void xp_settings_shell_metrics(XpUiUtilityFacts*, XpUiSettingsLayout*) { std::abort(); }
-__attribute__((weak)) void xp_settings_shell_paint(const XpUiCommand*, XpUiRect, const char*, uint8_t) { std::abort(); }
+__attribute__((weak)) void xp_settings_shell_paint(const XpUiCommand*, const char*) { std::abort(); }
 __attribute__((weak)) void xp_settings_shell_theme_reload(void) { std::abort(); }
 }
 

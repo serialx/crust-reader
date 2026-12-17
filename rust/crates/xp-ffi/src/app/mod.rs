@@ -35,6 +35,7 @@ mod home_library;
 mod home_text;
 #[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
 mod home_thumbnail;
+mod icons;
 mod input_ports;
 mod keyboard;
 mod network_modes;

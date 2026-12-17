@@ -16,12 +16,7 @@ use xp_ui::{
 };
 extern "C" {
     fn xp_settings_shell_metrics(facts: *mut xp_ui::utility::Facts, layout: *mut Layout);
-    fn xp_settings_shell_paint(
-        command: *const Command,
-        clip: Rect,
-        title: *const core::ffi::c_char,
-        icon: u8,
-    );
+    fn xp_settings_shell_paint(command: *const Command, title: *const core::ffi::c_char);
     fn xp_settings_shell_theme_reload();
 }
 pub(super) struct NativeMemory;
@@ -135,7 +130,17 @@ unsafe impl Host for NativeHost {
         unsafe { (self.app.resources.text_draw)(command, clip, text(value)) };
     }
     fn chrome(&self, command: &Command, clip: Rect, title: &CStr, icon: u8) {
-        unsafe { xp_settings_shell_paint(command, clip, title.as_ptr(), icon) };
+        if icon == 0 {
+            unsafe { xp_settings_shell_paint(command, title.as_ptr()) };
+        } else {
+            // The render lock covers the active plan or writable target.
+            #[cfg(not(test))]
+            unsafe {
+                super::icons::settings(icon, command.rect, clip, command.paint)
+            };
+            #[cfg(test)]
+            super::settings_tests::icon(icon, command);
+        }
     }
     // Keep the footer label array off the shared header resource callback stack.
     #[cfg_attr(feature = "simple-band-compare", inline(never))]

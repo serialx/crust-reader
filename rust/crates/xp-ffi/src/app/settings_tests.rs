@@ -22,6 +22,7 @@ struct State {
     input: Input,
     sections: Vec<u8>,
     labels: Vec<Vec<u8>>,
+    icons: Vec<(u8, u8)>,
     logs: Vec<Vec<u8>>,
     wire_logs: Vec<(u8, Vec<u8>, Vec<u8>)>,
     live: BTreeMap<usize, (*mut u8, usize)>,
@@ -167,6 +168,7 @@ unsafe extern "C" fn paint(scene: *const SceneView, resources: *const Paint) -> 
         assert!(s.locked);
         s.loan = true;
         s.labels.clear();
+        s.icons.clear();
     });
     for command in
         unsafe { core::slice::from_raw_parts(scene.commands, scene.command_count.into()) }
@@ -223,14 +225,14 @@ unsafe extern "C" fn xp_settings_shell_metrics(
         out.write(layout);
     }
 }
+pub(super) fn icon(icon: u8, command: &Command) {
+    state(|s| {
+        assert!(s.loan);
+        s.icons.push((icon, command.paint));
+    });
+}
 #[no_mangle]
-unsafe extern "C" fn xp_settings_shell_paint(
-    _: *const Command,
-    _: Rect,
-    title: *const core::ffi::c_char,
-    icon: u8,
-) {
-    assert!(icon <= 6);
+unsafe extern "C" fn xp_settings_shell_paint(_: *const Command, title: *const core::ffi::c_char) {
     assert!(!title.is_null());
     let _ = unsafe { CStr::from_ptr(title) };
 }
@@ -332,6 +334,8 @@ fn settings_real_app_all_sections_pending_return_and_teardown() {
             assert_eq!(unsafe { root.as_ref() }.selected(), i32::from(section));
             state(|s| s.returning = false);
             paint_root(app);
+            let expected: Vec<_> = (0..6).map(|i| (i + 1, u8::from(i == section))).collect();
+            assert_eq!(state(|s| s.icons.clone()), expected);
             assert!(state(|s| s.labels.iter().all(|v| v == b"Changed")));
             state(|s| s.returning = false);
         } else {

@@ -274,7 +274,7 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
 
     # Reader masks no longer dispatch to GfxRendererTarget::bitmap. The
     # former drawPixel log tails now charge the toolbar image recording path.
-    draw = "xp_ffi::app::epub::children::icons::draw"
+    draw = "xp_ffi::app::icons::current"
     plan = "<xp_ffi::ui_plan::Plan>::"
     for label, row in spec["routes"].items():
         steps = row["segments"]

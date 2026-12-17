@@ -3,7 +3,7 @@
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include <I18n.h>
 #include <Memory.h>
-#include <xp_settings_shell.h>
+#include <xp_ui_reader_chrome.h>
 
 #include "NavigationList.h"
 #include "SleepListSource.h"
@@ -61,16 +61,9 @@ struct MenuRows {
       return true;
     }
     if (handle % 4 != 0) return false;
-    leaf.kind = SleepListLeaf::Kind::Custom;
-    leaf.iconId = row + 1;
-    leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
-                     const SleepListLeaf& icon) {
-      return frame.stamp(
-          [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect bounds) {
-            xp_settings_shell_paint(c, bounds, "", static_cast<const SleepListLeaf*>(p)->iconId);
-          },
-          const_cast<SleepListLeaf*>(&icon), c, clip);
-    };
+    // Reuse the scene clip as in the live plan, without allocating a clip for every icon.
+    leaf.kind = SleepListLeaf::Kind::SceneClippedIcon;
+    leaf.icon = {XP_READER_ICONS.settings32[row], 32, 32, freeink::ui::BitmapFormat::Mask1};
     return true;
   }
 

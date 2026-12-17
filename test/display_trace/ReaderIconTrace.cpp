@@ -15,28 +15,47 @@
 #include "src/driver/RustPanelDriver.cpp"
 
 namespace ui = freeink::ui;
-extern "C" void xp_epub_test_icon(const XpReaderIcons*, const XpGlyphTarget*, XpUiPlan*, uint32_t, XpUiRect, XpUiRect,
-                                  uint8_t);
+extern "C" void xp_test_icon(const XpReaderIcons*, const XpGlyphTarget*, XpUiPlan*, bool, uint32_t, XpUiRect, XpUiRect,
+                             uint8_t);
 
 // Compare the SDK's buffered sampling with both direct and recorded Rust bands.
 static std::vector<uint8_t> frame(int w, int h, bool toolbar, bool selected, bool candidate, uint8_t orientation = 3) {
-  const ui::BitmapRef icons[] = {ui::bitmapFromIcon(icon_bookmark_32),
-                                 ui::bitmapFromIcon(icon_trash_2_24),
-                                 ui::lucideDeleteIcon28(),
-                                 ui::bitmapFromIcon(icon_reader_contents_24),
-                                 ui::bitmapFromIcon(icon_reader_text_24),
-                                 ui::bitmapFromIcon(icon_reader_more_24),
-                                 ui::bitmapFromIcon(icon_reader_back_24),
-                                 ui::bitmapFromIcon(icon_reader_next_24)};
+  enum class Group { List, Toolbar, Settings };
+  struct Mask {
+    Group group;
+    uint32_t id;
+    ui::BitmapRef bitmap;
+  };
+  const Mask icons[] = {
+      {Group::List, 0, ui::bitmapFromIcon(icon_bookmark_32)},
+      {Group::List, 1, ui::bitmapFromIcon(icon_trash_2_24)},
+      {Group::List, 3, ui::lucideDeleteIcon28()},
+      {Group::Toolbar, XP_UI_READER_TOOL_CONTENTS, ui::bitmapFromIcon(icon_reader_contents_24)},
+      {Group::Toolbar, XP_UI_READER_TOOL_TEXT, ui::bitmapFromIcon(icon_reader_text_24)},
+      {Group::Toolbar, XP_UI_READER_TOOL_MORE, ui::bitmapFromIcon(icon_reader_more_24)},
+      {Group::Toolbar, XP_UI_READER_TOOL_PREV, ui::bitmapFromIcon(icon_reader_back_24)},
+      {Group::Toolbar, XP_UI_READER_TOOL_NEXT, ui::bitmapFromIcon(icon_reader_next_24)},
+      {Group::Settings, 1, ui::bitmapFromIcon(icon_settings_32)},
+      {Group::Settings, 2, ui::bitmapFromIcon(icon_smartphone_32)},
+      {Group::Settings, 3, ui::bitmapFromIcon(icon_book_open_32)},
+      {Group::Settings, 4, ui::bitmapFromIcon(icon_pointer_32)},
+      {Group::Settings, 5, ui::bitmapFromIcon(icon_library_32)},
+      {Group::Settings, 6, ui::bitmapFromIcon(icon_wifi_32)},
+      {Group::Settings, 7, {}},
+  };
   std::vector<uint8_t> bytes(w / 8 * h, selected && !toolbar ? 0 : 255);
   // Keep adjacent SPI rows distinct so the trace cannot collapse them.
   for (int y = 0; y < h; ++y) bytes[y * (w / 8)] = static_cast<uint8_t>(y);
-  for (int i = toolbar ? 3 : 0; i < (toolbar ? 8 : 3); ++i) {
-    const XpUiRect box{static_cast<int16_t>(11 + i * 46), 13, 37, 31};
+  int x = 11;
+  for (const auto& [group, id, bitmap] : icons) {
+    if (toolbar != (group == Group::Toolbar)) continue;
+    const bool settings = group == Group::Settings;
+    const XpUiRect box{static_cast<int16_t>(x), 13, 37, 31};
+    x += 46;
     const XpUiRect clip = selected ? XpUiRect{static_cast<int16_t>(box.x + 10), 21, 17, 16} : box;
-    const auto id = i < 3 ? (i == 2 ? 3u : i) : XP_UI_READER_TOOL_CONTENTS + i - 3;
     if (!candidate) {
-      ui::forEachBitmapPixel({box.x, box.y, box.w, box.h}, icons[i],
+      if (!bitmap) continue;
+      ui::forEachBitmapPixel({box.x, box.y, box.w, box.h}, bitmap,
                              toolbar ? ui::BitmapMode::Center : ui::BitmapMode::Contain, [&](int x, int y) {
                                if (x < clip.x || y < clip.y || x >= clip.x + clip.w || y >= clip.y + clip.h) return;
                                const auto px = std::array{y, w - 1 - x, w - 1 - y, x}[orientation];
@@ -64,19 +83,19 @@ static std::vector<uint8_t> frame(int w, int h, bool toolbar, bool selected, boo
                        0,
                        0,
                        0};
-    xp_epub_test_icon(&XP_READER_ICONS, &full, nullptr, id, box, clip, selected);
+    xp_test_icon(&XP_READER_ICONS, &full, nullptr, settings, id, box, clip, selected);
     assert(full.clip.left == 1 && full.clip.top == 2 && full.clip.right == 3 && full.clip.bottom == 4);
     auto* plan = xp_ui_plan_create(w, h, 24576);
     assert(plan);
     XpGlyphTarget target{nullptr, 0, w, h, w / 8, 0, 0, {0, 0, w, h}, orientation, 0, 0, 1, 0};
-    xp_epub_test_icon(&XP_READER_ICONS, &target, plan, id, box, clip, selected);
+    xp_test_icon(&XP_READER_ICONS, &target, plan, settings, id, box, clip, selected);
     assert(xp_ui_plan_ready(plan));
     for (int y = 0; y < h; y += 9) {
       target.originY = y;
       target.rows = std::min(9, h - y);
       target.bufferLen = target.rows * w / 8;
       target.buffer = direct.data() + y * w / 8;
-      xp_epub_test_icon(&XP_READER_ICONS, &target, nullptr, id, box, clip, selected);
+      xp_test_icon(&XP_READER_ICONS, &target, nullptr, settings, id, box, clip, selected);
       target.buffer = bytes.data() + y * w / 8;
       assert(xp_ui_plan_replay(plan, &target));
     }

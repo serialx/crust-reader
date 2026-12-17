@@ -192,7 +192,10 @@ bool freezeListLeaf(GfxRenderer& renderer, ListBandPresentation& frame, const Xp
       return frame.screenHeader(c, clip, leaf.labels[0], leaf.labels[1], leaf.back);
     case SleepListLeaf::Kind::Footer:
       return frame.footer(c, clip, {leaf.labels[0], leaf.labels[1], leaf.labels[2], leaf.labels[3]});
-    case SleepListLeaf::Kind::Icon: {
+    case SleepListLeaf::Kind::Icon:
+      clip = ListBandPresentation::inside(clip, c.rect);
+      [[fallthrough]];
+    case SleepListLeaf::Kind::SceneClippedIcon: {
       struct Icon {
         GfxRenderer& renderer;
         const fui::BitmapRef& bitmap;
@@ -211,7 +214,7 @@ bool freezeListLeaf(GfxRenderer& renderer, ListBandPresentation& frame, const Xp
                              fui::Rotation::None);
             renderer.setClipRect(prev[0], prev[1], prev[2], prev[3]);
           },
-          &icon, c, ListBandPresentation::inside(clip, c.rect));
+          &icon, c, clip);
     }
   }
   return false;

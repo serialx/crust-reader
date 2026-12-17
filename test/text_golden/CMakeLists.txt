@@ -267,7 +267,7 @@ add_test(NAME ReaderErrorPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SO
 add_test(NAME ReaderErrorDispatch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/error_dispatch.py
   ${REPO_ROOT})
 
-add_executable(AppScreenOwners AppScreenOwners.cpp SdGlyphGuard.cpp ../boot_ui/CrashBands.cpp ${TEXT_GOLDEN_SOURCES}
+add_executable(AppScreenOwners AppScreenOwners.cpp ${REPO_ROOT}/src/activities/reader/ReaderIconData.cpp SdGlyphGuard.cpp ../boot_ui/CrashBands.cpp ${TEXT_GOLDEN_SOURCES}
   ${INSTRUMENTED}/RustUiRenderer.cpp ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
 use_golden_fonts(AppScreenOwners AppScreenOwners.cpp)
 target_include_directories(AppScreenOwners PRIVATE $<TARGET_PROPERTY:ScreenBandChromeX3,INCLUDE_DIRECTORIES>

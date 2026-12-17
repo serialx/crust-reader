@@ -33,11 +33,12 @@ Configure with `-DDISPLAY_TRACE_STRIPS=ON` to register the strip recovery test.
 It injects failures during streamed grayscale cleanup and compares controller RAM
 and the subsequent X3 differential Half settle with the buffered path.
 
-## Reader icons
+## Reader and Settings icons
 
 In the full host project, `reader_icon_trace` compares the SDK's bitmap
 sampler with Rust drawing into a buffer, nine-row bands and a replayed
-plan. It checks list and toolbar masks in all four orientations. It sends
+plan. It checks reader list and toolbar masks, all six Settings rows and
+an invalid Settings ID in all four orientations. It sends
 the resulting icon fixtures through the real drivers and compares complete
 SPI traces, including X3 split toolbar updates. These are isolated mask
 fixtures. The screen oracle checks the surrounding menus and reader pages.

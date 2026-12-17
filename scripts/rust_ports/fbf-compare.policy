@@ -60,5 +60,4 @@ owned XP_WIFI_PHYSICAL xp_book_bidi_should_shape textm # Checked native label pr
 owned xp_keyboard_draw_key xp_book_bidi_should_shape textm # Checked native label preparation.
 owned xp_native_render_target xp_book_bidi_should_shape textm # Checked native label preparation.
 owned xp_native_simple_chrome xp_book_bidi_should_shape textm # Checked native label preparation.
-owned xp_settings_shell_paint xp_book_bidi_should_shape textm # Checked native label preparation.
 owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # Checked native label preparation.

@@ -191,7 +191,7 @@ extern "C" uint8_t xp_app_test_simple_screen(const XpAppResources*, uint8_t, con
                                              const XpUiPaint*);
 extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint* paint) {
   fixtureRenderer->pageTarget(*out, false);
-  *paint = fixtureRenderer->uiPaint();
+  if (paint) *paint = fixtureRenderer->uiPaint();
   if (inject(out->glyphs.strip ? Fault::Band : Fault::Buffered)) out->glyphs.bufferLen = 0;
   return fixtureRenderer->getFontCacheManager() != nullptr;
 }

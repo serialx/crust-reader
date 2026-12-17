@@ -115,14 +115,7 @@ extern "C" void xp_settings_shell_metrics(XpUiUtilityFacts* facts, XpUiSettingsL
   facts->metrics.header_height = l->header_height;
   facts->metrics.spacing = l->spacing;
 }
-extern "C" void xp_settings_shell_paint(const XpUiCommand* c, XpUiRect clip, const char* title, uint8_t icon) {
-  static constexpr const freeink::Icon* icons[] = {&icon_settings_32, &icon_smartphone_32, &icon_book_open_32,
-                                                   &icon_pointer_32,  &icon_library_32,    &icon_wifi_32};
-  if (icon)
-    bitmap(*c, clip, *icons[icon - 1]);
-  else
-    header(c, title, "1.2.3");
-}
+extern "C" void xp_settings_shell_paint(const XpUiCommand* c, const char* title) { header(c, title, "1.2.3"); }
 extern "C" void xp_dialog_launch(void*, XpDialogLaunch* out) {
   *out = {};
   out->kind = screen == Screen::Message    ? XP_DIALOG_MESSAGE
@@ -188,12 +181,13 @@ extern "C" const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL{
     [](uint8_t) {},
     [](void*, uint8_t, uint8_t) {}};
 
+GfxRenderer renderer(display);
+
 int main(int argc, char** argv) {
   assert(argc == 2 || argc == 3);
   static const bool guard = argc == 3 && std::string_view(argv[2]) == "guard";
   releaseBands = guard || (argc == 3 && std::string_view(argv[2]) == "release");
   screen = static_cast<Screen>(atoi(argv[1]));
-  GfxRenderer renderer(display);
   panel = &display;
   gfx = &renderer;
   renderer.begin();

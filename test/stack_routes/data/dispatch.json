@@ -2098,7 +2098,7 @@
     ]
   },
   "xp_settings_shell_paint": {
-    "source": "src/activities/settings/RustSettingsDrawing.cpp:80",
+    "source": "src/activities/settings/RustSettingsDrawing.cpp:32",
     "targets": [
       "BaseTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const"
     ]

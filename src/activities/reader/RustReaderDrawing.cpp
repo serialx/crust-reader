@@ -21,16 +21,20 @@ namespace {
 const char* text(XpAppText value) { return value.len ? reinterpret_cast<const char*>(value.data) : ""; }
 }  // namespace
 
-bool sampleReaderUtilityLayout(const GfxRenderer& renderer, const MappedInputManager& input, XpUiUtilityLayout& l) {
+void sampleUtilityFacts(const GfxRenderer& renderer, const MappedInputManager& input, XpUiUtilityFacts& facts) {
   const auto& m = UITheme::getInstance().getMetrics();
-  auto target = makeUiTarget(renderer);
-  const auto& t = refreshSharedUiThemeTokens(target);
-  const auto device = target.deviceContext();
-  const auto safe = device.safeRect();
   const auto scale = uiScaleSpec();
-  l = {};
-  l.screen = {0, 0, static_cast<int16_t>(renderer.getScreenWidth()), static_cast<int16_t>(renderer.getScreenHeight())};
-  l.safe = {safe.x, safe.y, safe.width, safe.height};
+  int top = 0, right = 0, bottom = 0, left = 0;
+  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+  facts = {};
+  facts.width = renderer.getScreenWidth();
+  facts.height = renderer.getScreenHeight();
+  facts.top = top;
+  facts.right = right;
+  facts.bottom = bottom;
+  facts.left = left;
+  facts.edge_buttons = gpio.hasEdgeSideButtons();
+  auto& l = facts.metrics;
   l.body_font = scale.bodyFontId;
   l.small_font = scale.smallFontId;
   l.title_font = scale.titleFontId;
@@ -45,11 +49,6 @@ bool sampleReaderUtilityLayout(const GfxRenderer& renderer, const MappedInputMan
   l.popup_gap = m.optionPopupItemSpacing;
   l.popup_side_margin = m.optionPopupDialogSideMargin;
   l.selection_padding = m.optionPopupSelectionVPadding;
-  l.space_sm = t.spaceSm;
-  l.space_md = t.spaceMd;
-  l.space_lg = t.spaceLg;
-  l.row_height = t.rowHeight;
-  l.min_touch = t.minTouchSize;
   l.popup_radius = m.popupCornerRadius;
   l.popup_border = m.popupFrameThickness;
   l.row_radius = m.listRowRadius;
@@ -59,7 +58,6 @@ bool sampleReaderUtilityLayout(const GfxRenderer& renderer, const MappedInputMan
   l.sheet_radius = m.sheetRadius;
   l.body_bold = m.listTitleBold;
   l.touch = input.hasTouch();
-  return gpio.hasEdgeSideButtons();
 }
 
 void sampleReaderChildTheme(const GfxRenderer& renderer, XpUiReaderTheme& theme, XpUiReaderThemeFacts& facts,

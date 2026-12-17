@@ -293,7 +293,6 @@ static const XpEpubLeaves leaves = [] {
   UNUSED_LEAF(display_source);
   UNUSED_LEAF(framebuffer_view);
   UNUSED_LEAF(child_list_theme);
-  UNUSED_LEAF(child_utility_layout);
   UNUSED_LEAF(child_header);
   UNUSED_LEAF(child_utility_footer);
   UNUSED_LEAF(child_qr_draw);

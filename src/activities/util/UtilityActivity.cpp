@@ -4,6 +4,7 @@
 
 #include <cstddef>
 
+#include "activities/reader/RustReaderDrawing.h"
 #include "components/UiAppHelpers.h"
 #include "components/themes/BaseTheme.h"
 #include "fontIds.h"
@@ -17,6 +18,7 @@ static_assert(sizeof(XpUiUtilityLayout) == 80 && alignof(XpUiUtilityLayout) == 4
               offsetof(XpUiUtilityLayout, popup_radius) == 62);
 static_assert(offsetof(XpUiUtilityLayout, switch_owns_night) == 75 &&
               offsetof(XpUiUtilityLayout, switch_owns_touch) == 76);
+static_assert(sizeof(XpUiUtilityFacts) == 96 && offsetof(XpUiUtilityFacts, edge_buttons) == 92);
 static_assert(sizeof(XpUiUtilityTexts) == 3 * sizeof(void*) && alignof(XpUiUtilityTexts) == alignof(void*) &&
               offsetof(XpUiUtilityTexts, text_height) == 2 * sizeof(void*));
 static_assert(sizeof(XpUiUtilityFeedback) == 24 && alignof(XpUiUtilityFeedback) == 4 &&
@@ -130,44 +132,9 @@ bool UtilityActivity::buildRustScene(XpUiScene& scene) {
     buildingFeedback = feedback;
   }
   prepareUtilityView();
-  const auto& m = UITheme::getInstance().getMetrics();
-  auto target = makeUiTarget(renderer);
-  const auto& t = refreshSharedUiThemeTokens(target);
-  const auto device = target.deviceContext();
-  const auto safe = device.safeRect();
-  const auto scale = uiScaleSpec();
-  XpUiUtilityLayout l{};
-  l.screen = {0, 0, static_cast<int16_t>(renderer.getScreenWidth()), static_cast<int16_t>(renderer.getScreenHeight())};
-  l.safe = {safe.x, safe.y, safe.width, safe.height};
-  l.body_font = scale.bodyFontId;
-  l.small_font = scale.smallFontId;
-  l.title_font = scale.titleFontId;
-  l.readout_font = NOTOSANS_18_FONT_ID;
-  l.top_padding = m.topPadding;
-  l.header_height = m.headerHeight;
-  l.spacing = m.verticalSpacing;
-  l.hints_height = m.buttonHintsHeight;
-  l.home_top_padding = m.homeTopPadding;
-  l.battery_height = m.batteryHeight;
-  l.popup_padding = m.optionPopupInnerPadding;
-  l.popup_gap = m.optionPopupItemSpacing;
-  l.popup_side_margin = m.optionPopupDialogSideMargin;
-  l.selection_padding = m.optionPopupSelectionVPadding;
-  l.space_sm = t.spaceSm;
-  l.space_md = t.spaceMd;
-  l.space_lg = t.spaceLg;
-  l.row_height = t.rowHeight;
-  l.min_touch = t.minTouchSize;
-  l.popup_radius = m.popupCornerRadius;
-  l.popup_border = m.popupFrameThickness;
-  l.row_radius = m.listRowRadius;
-  l.selection = m.listSelectionStyle;
-  l.control_radius = m.controlRadius;
-  l.capsule_radius = m.capsuleRadius;
-  l.sheet_radius = m.sheetRadius;
-  l.body_bold = m.listTitleBold;
-  l.touch = mappedInput.hasTouch();
-  utilityLayout(l);
+  XpUiUtilityFacts facts{};
+  sampleUtilityFacts(renderer, mappedInput, facts);
+  utilityLayout(facts.metrics);
   const auto metrics = rustMetrics();
   const XpUiUtilityTexts texts{
       this, [](void* p, uint32_t h) { return static_cast<UtilityActivity*>(p)->utilityText(h); },
@@ -187,7 +154,7 @@ bool UtilityActivity::buildRustScene(XpUiScene& scene) {
   auto* hits =
       reinterpret_cast<XpUiInteraction*>(arena.get() + commandCapacity * sizeof(XpUiCommand)) + buildHits * hitCapacity;
   const XpUiBuffer buffer{commands, hits, commandCapacity, hitCapacity};
-  return utilityView()(&renderingState, &l, &metrics, &texts, &buffer, &buildingFeedback, &scene) != 0;
+  return utilityView()(&renderingState, &facts, &metrics, &texts, &buffer, &buildingFeedback, &scene) != 0;
 }
 void UtilityActivity::rustPublished() {
   xp_ui_utility_publish(&state, &renderingState);

@@ -54,9 +54,6 @@ struct Visit {
     bookmarks: Option<Box<super::bookmark_owned::Bookmarks>>,
     physical: Physical,
 }
-unsafe extern "C" fn unused_layout(_: *mut xp_ui::utility::Layout) -> u8 {
-    panic!("unexpected utility layout")
-}
 unsafe extern "C" fn unused_footer(_: Rect, _: *const abi::Text) {
     panic!("unexpected utility footer")
 }
@@ -96,7 +93,6 @@ pub unsafe extern "C" fn xp_epub_test_child_book_open(
         header: drawing.header,
         clear_fonts: drawing.clear,
         prewarm_rows: drawing.prewarm,
-        utility_layout: unused_layout,
         utility_footer: unused_footer,
         qr: unused_qr,
         toolbar_icon: drawing.icon,
@@ -177,6 +173,15 @@ pub unsafe extern "C" fn xp_epub_test_percent_open(
 #[no_mangle]
 pub unsafe extern "C" fn xp_epub_test_percent_input(raw: *mut c_void, input: &xp_ui::model::Input) {
     unsafe { &*raw.cast::<Percent>() }.input(*input, true);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn xp_epub_test_utility_compose(
+    facts: &xp_ui::utility::Facts,
+    line: i32,
+    layout: &mut xp_ui::utility::Layout,
+) {
+    *layout = facts.compose(line);
 }
 
 #[no_mangle]

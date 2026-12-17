@@ -49,8 +49,8 @@ std::unique_ptr<ListBandPresentation> prepareConfirmationFrame(GfxRenderer& rend
   XpUiUtilityState selected{};
   selected.kind = XP_UI_UTILITY_CONFIRMATION;
   selected.selected = selection;
-  XpUiUtilityLayout layout{};
-  sampleReaderUtilityLayout(renderer, input, layout);
+  XpUiUtilityFacts facts{};
+  sampleUtilityFacts(renderer, input, facts);
   const XpUiUtilityTexts labels{
       &displayed, [](void* p, uint32_t h) { return static_cast<Contents*>(p)->text(h); },
       [](void* p, uint32_t h, int32_t font, int16_t width, uint8_t style, uint8_t lines) -> int16_t {
@@ -67,7 +67,7 @@ std::unique_ptr<ListBandPresentation> prepareConfirmationFrame(GfxRenderer& rend
   const XpUiBuffer buffer{arena->commands, arena->hits, 10, 3};
   XpUiUtilityFeedback feedback{};
   XpUiScene scene{};
-  if (!xp_ui_utility_view(&selected, &layout, &metrics, &labels, &buffer, &feedback, &scene)) return {};
+  if (!xp_ui_utility_view(&selected, &facts, &metrics, &labels, &buffer, &feedback, &scene)) return {};
   auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
   XpUiPaint bindings{};
   bindings.context = &displayed;

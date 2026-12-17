@@ -24,7 +24,7 @@ int main() {
   leaves.input_services = [] { return &backInput; };
   runtime.diagnostic = [](uint8_t phase, uint32_t, uint32_t) { assert(phase <= 1); };
   resources.settings_snapshot = [] { return XpAppHomeSettings{}; };
-  resources.theme_snapshot = [](XpAppTheme* out) { *out = {}; out->columns = 1; };
+  resources.theme_snapshot = [](XpAppTheme* out, XpUiUtilityFacts*) { *out = {}; out->columns = 1; };
   resources.recents_visit = [](XpAppBookSink, void*) -> uint8_t { return 1; };
   initialize();
   const auto originalLive = xp_test_live_allocations();

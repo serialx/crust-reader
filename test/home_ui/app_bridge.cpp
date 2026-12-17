@@ -303,7 +303,7 @@ void init() {
   };
   resources.text_truncate = resources.text_wrap;
   resources.text_box_height = [](XpAppText, XpAppTextLayout) -> int32_t { return 20; };
-  resources.theme_snapshot = [](XpAppTheme* out) {
+  resources.theme_snapshot = [](XpAppTheme* out, XpUiUtilityFacts*) {
     *out = {};
     out->screen = {0, 0, 480, 800};
     out->content = {6, 0, 468, 800};

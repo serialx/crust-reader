@@ -1106,6 +1106,7 @@ const _: () = assert!(
 const fn leaf_index(index: usize) -> usize {
     if cfg!(feature = "app-test") {
         index
+            - if index > 131 { 1 } else { 0 }
             - if index >= 9 { 3 } else { 0 }
             - if index >= 23 { 2 } else { 0 }
             - if index > 120 { 2 } else { 0 }
@@ -1117,6 +1118,7 @@ const fn leaf_index(index: usize) -> usize {
             }
     } else {
         index
+            - if index > 131 { 1 } else { 0 }
             - if index >= 9 { 3 } else { 0 }
             - if index >= 23 { 2 } else { 0 }
             - if index > 120 { 2 } else { 0 }

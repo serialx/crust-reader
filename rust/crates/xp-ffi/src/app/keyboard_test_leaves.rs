@@ -18,7 +18,7 @@ log: super::log,
 render_physical_operation: unsafe { core::mem::transmute::<unsafe extern "C" fn(*const core::ffi::c_void) -> u32, _>(render_physical_operation) },
 clipping_physical: core::ptr::null(),
 child_selection_physical: unsafe { core::mem::transmute::<SelectionWire, _>(selection()) },
-child_drawing: unsafe { core::mem::transmute::<PhysicalWire, _>(PhysicalWire { theme,layout,header,footer,qr,icon,clear,prewarm }) },
+child_drawing: unsafe { core::mem::transmute::<PhysicalWire, _>(PhysicalWire { theme,header,footer,qr,icon,clear,prewarm }) },
 } }
     };
 }
@@ -159,7 +159,6 @@ struct PhysicalWire {
         *mut xp_ui::reader_chrome::runtime::ThemeFacts,
         u8,
     ),
-    layout: unsafe extern "C" fn(*mut xp_ui::utility::Layout) -> u8,
     header: unsafe extern "C" fn(xp_ui::scene::Rect, XpAppText, u8),
     footer: unsafe extern "C" fn(xp_ui::scene::Rect, *const XpAppText),
     qr: unsafe extern "C" fn(xp_ui::scene::Rect, XpAppText),
@@ -178,9 +177,6 @@ unsafe extern "C" fn theme(
     _: u8,
 ) {
     panic!("theme")
-}
-unsafe extern "C" fn layout(_: *mut xp_ui::utility::Layout) -> u8 {
-    panic!("layout")
 }
 unsafe extern "C" fn header(_: xp_ui::scene::Rect, _: XpAppText, _: u8) {
     panic!("header")

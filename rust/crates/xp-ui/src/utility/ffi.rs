@@ -1,4 +1,4 @@
-use super::{frontlight_view, view, Feedback, Layout, Screen, State, Texts, Update};
+use super::{frontlight_view, view, Facts, Feedback, Layout, Screen, State, Texts, Update};
 use crate::{
     ffi::{Buffer, Metrics, SceneView},
     model::{Input, Interest},
@@ -99,14 +99,14 @@ pub unsafe extern "C" fn xp_ui_utility_update(
 #[no_mangle]
 pub unsafe extern "C" fn xp_ui_utility_view(
     state: *const State,
-    layout: *const Layout,
+    facts: *const Facts,
     metrics: *const Metrics,
     texts: *const TextServices,
     buffer: *const Buffer,
     feedback: *mut Feedback,
     out: *mut SceneView,
 ) -> u8 {
-    unsafe { build_view(state, layout, metrics, texts, buffer, feedback, out, view) }
+    unsafe { build_view(state, facts, metrics, texts, buffer, feedback, out, view) }
 }
 
 /// # Safety
@@ -114,7 +114,7 @@ pub unsafe extern "C" fn xp_ui_utility_view(
 #[no_mangle]
 pub unsafe extern "C" fn xp_ui_utility_frontlight_view(
     state: *const State,
-    layout: *const Layout,
+    facts: *const Facts,
     metrics: *const Metrics,
     texts: *const TextServices,
     buffer: *const Buffer,
@@ -124,7 +124,7 @@ pub unsafe extern "C" fn xp_ui_utility_frontlight_view(
     unsafe {
         build_view(
             state,
-            layout,
+            facts,
             metrics,
             texts,
             buffer,
@@ -148,7 +148,7 @@ type PaintView = fn(
 #[inline(never)]
 unsafe fn build_view(
     state: *const State,
-    layout: *const Layout,
+    facts: *const Facts,
     metrics: *const Metrics,
     texts: *const TextServices,
     buffer: *const Buffer,
@@ -156,9 +156,9 @@ unsafe fn build_view(
     out: *mut SceneView,
     paint: PaintView,
 ) -> u8 {
-    let (Some(s), Some(l), Some(mut m), Some(t), Some(b), Some(f), Some(o)) = (
+    let (Some(s), Some(facts), Some(mut m), Some(t), Some(b), Some(f), Some(o)) = (
         unsafe { state.as_ref() },
-        unsafe { layout.as_ref() },
+        unsafe { facts.as_ref() },
         unsafe { metrics.as_ref() },
         unsafe { texts.as_ref() },
         unsafe { buffer.as_ref() },
@@ -184,7 +184,9 @@ unsafe fn build_view(
     let Ok(mut arena) = Arena::new(commands, &mut [], hits) else {
         return 0;
     };
-    let Ok((next, refresh)) = paint(&mut arena, s, l, &mut m, t, *f) else {
+    let line = crate::model::Metrics::line_height(&mut m, facts.metrics.body_font);
+    let layout = facts.compose(line);
+    let Ok((next, refresh)) = paint(&mut arena, s, &layout, &mut m, t, *f) else {
         return 0;
     };
     let Ok(scene) = arena.finish(refresh, 1) else {

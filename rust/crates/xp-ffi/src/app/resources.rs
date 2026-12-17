@@ -327,6 +327,20 @@ impl Drop for Library {
 }
 
 impl abi::Resources {
+    /// # Safety
+    /// The renderer, input and font owners must be live for this synchronous snapshot.
+    /// Keep the scratch facts out of the shared child entry and render frames.
+    #[inline(never)]
+    pub unsafe fn sample_utility(&self, layout: &mut xp_ui::utility::Layout) -> bool {
+        let mut facts = core::mem::MaybeUninit::<xp_ui::utility::Facts>::uninit();
+        let facts = unsafe {
+            (self.theme_snapshot)(core::ptr::null_mut(), facts.as_mut_ptr());
+            facts.assume_init_ref()
+        };
+        *layout = facts.compose(unsafe { self.line_height(facts.metrics.body_font) });
+        facts.edge_buttons != 0
+    }
+
     pub unsafe fn translate(&self, id: u16) -> abi::Text {
         #[cfg(any(test, feature = "app-test"))]
         {

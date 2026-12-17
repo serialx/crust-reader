@@ -3,7 +3,6 @@
 #include "activities/OwnedLegacyActivity.h"
 #include "activities/reader/RustReaderDrawing.h"
 
-void DialogActivity::layout(XpUiUtilityLayout& out) const { sampleReaderUtilityLayout(renderer, mappedInput, out); }
 XpUiMetrics DialogActivity::metrics() const {
   return {
       &renderer,
@@ -47,7 +46,6 @@ void xp_dialog_launch(void* object, XpDialogLaunch* out) { *out = dialog(object)
 extern "C" void xp_dialog_record_selection(void* object, uint8_t selected) { dialog(object).recordSelection(selected); }
 #endif
 void xp_dialog_release_launch(void* object) { dialog(object).releaseLaunch(); }
-void xp_dialog_layout(void* object, XpUiUtilityLayout* out) { dialog(object).layout(*out); }
 XpUiMetrics xp_dialog_metrics(void* object) { return dialog(object).metrics(); }
 void xp_dialog_footer(void* object, XpUiRect clip, const XpAppText* labels) { dialog(object).footer(clip, labels); }
 void xp_dialog_log(void* object, uint8_t event, uint32_t bytes) {

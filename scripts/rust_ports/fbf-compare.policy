@@ -48,7 +48,6 @@ owned EPUB.child_sync xp_book_bidi_should_shape textm # Checked native label pre
 owned EPUB.child_text_settings xp_book_bidi_should_shape textm # Checked native label preparation.
 owned EPUB.child_toolbar_icon xp_book_bidi_should_shape textm # Checked native label preparation.
 owned EPUB.child_utility_footer xp_book_bidi_should_shape textm # Checked native label preparation.
-owned EPUB.child_utility_layout xp_book_bidi_should_shape textm # Checked native label preparation.
 owned EPUB.child_wifi xp_book_bidi_should_shape textm # Checked native label preparation.
 owned EPUB.end_open xp_book_bidi_should_shape textm # Checked native label preparation.
 owned EPUB.end_paint xp_book_bidi_should_shape textm # Checked native label preparation.
@@ -59,7 +58,6 @@ owned Modes.paint xp_book_bidi_should_shape textm # Checked native label prepara
 owned WiFi.paint xp_book_bidi_should_shape textm # Checked native label preparation.
 owned XP_NETWORK_MODES_PHYSICAL xp_book_bidi_should_shape textm # Checked native label preparation.
 owned XP_WIFI_PHYSICAL xp_book_bidi_should_shape textm # Checked native label preparation.
-owned xp_dialog_layout xp_book_bidi_should_shape textm # Checked native label preparation.
 owned xp_keyboard_draw_key xp_book_bidi_should_shape textm # Checked native label preparation.
 owned xp_native_render_target xp_book_bidi_should_shape textm # Checked native label preparation.
 owned xp_native_simple_chrome xp_book_bidi_should_shape textm # Checked native label preparation.

@@ -63,7 +63,6 @@ deferred EPUB.child_selection R6 # Deferred dictionary/selection/chapter child b
 deferred EPUB.child_sync R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_text_settings R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.child_toolbar_icon R6 # Deferred dictionary/selection/chapter child bridge.
-deferred EPUB.child_utility_layout R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_wifi R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.end_input R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.end_open R5 # Deferred preview/popup/end-of-book path.
@@ -79,7 +78,6 @@ inherited WiFi.paint R1b # Shared SDK UI font references; references are not pro
 inherited WiFi.plugin_drain R3a # Native persistence/state/store or shared app relay.
 inherited XP_NETWORK_MODES_PHYSICAL R3a # Native persistence/state/store or shared app relay.
 inherited XP_WIFI_PHYSICAL R3a # Native persistence/state/store or shared app relay.
-deferred xp_dialog_layout R6 # Deferred child dialog/keyboard bridge.
 deferred xp_dialog_metrics R6 # Deferred child dialog/keyboard bridge.
 deferred xp_keyboard_draw_key R6 # Deferred child dialog/keyboard bridge.
 deferred xp_keyboard_metrics R6 # Deferred child dialog/keyboard bridge.
@@ -170,7 +168,6 @@ import xp_ble_atomic_swap8 # Existing direct native ABI at 5ff7aa05; review its 
 import xp_dialog_deliver # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_dialog_footer # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_dialog_launch # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-import xp_dialog_layout # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_dialog_log # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_dialog_metrics # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_dialog_record_selection # Copies the selected row of a completed dialog to its still-live native parent. No callback or retained frame.
@@ -388,7 +385,6 @@ owned EPUB.child_sync xp_book_bidi_should_shape textm # The checked label hook t
 owned EPUB.child_text_settings xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_toolbar_icon xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_utility_footer xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned EPUB.child_utility_layout xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_wifi xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.end_open xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.end_paint xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
@@ -399,7 +395,6 @@ owned Modes.paint xp_book_bidi_should_shape textm # The checked label hook tests
 owned WiFi.paint xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned XP_NETWORK_MODES_PHYSICAL xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned XP_WIFI_PHYSICAL xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned xp_dialog_layout xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_keyboard_draw_key xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_home_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_render_target xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.

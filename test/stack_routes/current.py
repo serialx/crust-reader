@@ -69,6 +69,28 @@ def qualify(spec, functions, blocks, att, work, proof):
         slot = int(line.split()[0], 16) + 8 + offset
         assert _elf_words(image, slot, 1) == [int(functions[target]["address"], 16)]
 
+    # Utility entry and painting now read the same App.theme_snapshot slot.
+    sample = "<xp_ffi::app::abi::Resources>::sample_utility"
+    snapshot = one("rustAppResources(", "::{lambda(XpAppTheme*, XpUiUtilityFacts*)")
+    facts = one("sampleUtilityFacts(")
+    table, = [line for line in symbols if line.endswith(" rustAppResources(GfxRenderer&, MappedInputManager&)::resources")]
+    slot = int(table.split()[0], 16) + 84
+    assert _elf_words(image, slot, 1) == [int(functions[snapshot]["address"], 16)]
+    bind(sample, snapshot, "rust/crates/xp-ffi/src/app/resources.rs:334 and src/activities/RustAppResources.cpp:303")
+    proof["utility snapshot"] = dict(slot=hex(slot), target=snapshot)
+    child = "<xp_ffi::app::epub::children::owned::ChildTarget>"
+    host = "<xp_ffi::app::dialog::NativeHost as xp_ui::utility::owner::Host>::layout"
+    for label in ("owned-percent-layout", "owned-qr-layout", "owned-percent-entry-layout", "r3-layout"):
+        steps = spec["routes"][label]["segments"]
+        i = next(i for i, step in enumerate(steps) if step == "xp_dialog_layout" or "lambda(XpUiUtilityLayout*)" in step)
+        assert steps[i] not in functions
+        prefix = []
+        if label == "owned-percent-entry-layout":
+            prefix.append(child + "::enter")
+        if label == "r3-layout" and host in functions:
+            prefix.append(host)
+        steps[i:] = [*prefix, sample, snapshot, facts, "UITheme::getMetrics() const"]
+
     # ActivityManager.cpp:304-314. The virtual task entry is an actual frame.
     trampoline = "ActivityManager::renderTaskTrampoline(void*)"
     loop = "ActivityManager::renderTaskLoop()"

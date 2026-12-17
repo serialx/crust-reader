@@ -91,6 +91,47 @@ pub struct Layout {
     pub switch_owns_touch: u8,
     pub screen_orientation: u8,
 }
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct Facts {
+    pub metrics: Layout,
+    pub width: i16,
+    pub height: i16,
+    pub top: i16,
+    pub right: i16,
+    pub bottom: i16,
+    pub left: i16,
+    pub edge_buttons: u8,
+}
+
+impl Facts {
+    pub fn compose(&self, body_line_height: i32) -> Layout {
+        // Match DeviceContext::safeRect and themeTokensForLineHeight, including
+        // the SDK defaults for a missing font. Hints are reserved by the view.
+        let line = i32::from(body_line_height as i16);
+        Layout {
+            screen: Rect {
+                x: 0,
+                y: 0,
+                w: self.width,
+                h: self.height,
+            },
+            safe: Rect {
+                x: self.left,
+                y: self.top,
+                w: self.width.wrapping_sub(self.left).wrapping_sub(self.right),
+                h: self.height.wrapping_sub(self.top).wrapping_sub(self.bottom),
+            },
+            space_sm: (line / 6).max(4) as i16,
+            space_md: 8,
+            space_lg: 16,
+            row_height: if line > 0 { (line * 2 + 8) as i16 } else { 44 },
+            min_touch: (line + 14).max(44) as i16,
+            ..self.metrics
+        }
+    }
+}
+
 pub trait Texts {
     fn present(&self, handle: u32) -> Result<bool, Error>;
     fn height(

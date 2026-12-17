@@ -47,6 +47,40 @@ fn utility_test_layout() -> Layout {
 }
 
 #[test]
+fn utility_layout_uses_oriented_insets_before_hint_reservation() {
+    use crate::scene::Rect;
+    for (width, height, [top, right, bottom, left], (x, y, w, h)) in [
+        (480, 800, [1, 2, 3, 4], (4, 1, 474, 796)),
+        (800, 480, [4, 1, 2, 3], (3, 4, 796, 474)),
+        (480, 800, [3, 4, 1, 2], (2, 3, 474, 796)),
+        (800, 480, [2, 3, 4, 1], (1, 2, 796, 474)),
+    ] {
+        for hints_height in [0, 40] {
+            let facts = Facts {
+                width,
+                height,
+                top,
+                right,
+                bottom,
+                left,
+                metrics: Layout {
+                    hints_height,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            for (line, row, touch, small) in [(0, 44, 44, 4), (20, 48, 44, 4), (36, 80, 50, 6)] {
+                let l = facts.compose(line);
+                assert_eq!(l.safe, Rect { x, y, w, h });
+                assert_eq!(l.hints_height, hints_height);
+                assert_eq!((l.row_height, l.min_touch, l.space_sm), (row, touch, small));
+                assert_eq!((l.space_md, l.space_lg), (8, 16));
+            }
+        }
+    }
+}
+
+#[test]
 fn details_offers_more_only_when_description_has_content() {
     use crate::scene::{Arena, Command, Refresh};
     let layout = utility_test_layout();
@@ -479,6 +513,8 @@ fn layout_wire_contract() {
     );
     assert_eq!(offset_of!(Layout, switch_owns_night), 75);
     assert_eq!(offset_of!(Layout, switch_owns_touch), 76);
+    assert_eq!(size_of::<Facts>(), 96);
+    assert_eq!(offset_of!(Facts, edge_buttons), 92);
     assert_eq!(
         (
             size_of::<Feedback>(),
@@ -545,21 +581,14 @@ fn failed_ffi_view_never_publishes() {
         text: Some(text),
         text_height: Some(height),
     };
-    let layout = Layout {
-        screen: Rect {
-            x: 0,
-            y: 0,
-            w: 480,
-            h: 800,
+    let facts = Facts {
+        width: 480,
+        height: 800,
+        metrics: Layout {
+            popup_padding: 16,
+            ..Layout::default()
         },
-        safe: Rect {
-            x: 0,
-            y: 0,
-            w: 480,
-            h: 800,
-        },
-        popup_padding: 16,
-        ..Layout::default()
+        ..Default::default()
     };
     let mut state = State::default();
     let mut buffer = Buffer {
@@ -607,7 +636,7 @@ fn failed_ffi_view_never_publishes() {
             unsafe {
                 view(
                     &state,
-                    &layout,
+                    &facts,
                     &metrics,
                     &texts,
                     &buffer,

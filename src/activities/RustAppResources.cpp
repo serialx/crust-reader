@@ -26,6 +26,7 @@
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "OpdsServerStore.h"
+#include "activities/reader/RustReaderDrawing.h"
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 
 #include "components/ListBandPresentation.h"
@@ -297,7 +298,11 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
       },
       .bitmap_close = [](void* object) { delete static_cast<BitmapReader*>(object); },
       .theme_snapshot =
-          [](XpAppTheme* theme) {
+          [](XpAppTheme* theme, XpUiUtilityFacts* utility) {
+            if (utility) {
+              sampleUtilityFacts(*target, *mapped, *utility);
+              return;
+            }
             const auto& m = UITheme::getInstance().getMetrics();
             const auto& board = BoardConfig::ACTIVE;
             const auto fonts = uiScaleSpec();

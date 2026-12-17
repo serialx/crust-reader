@@ -15,7 +15,6 @@ use xp_ui::{
     ffi::{Paint, SceneView},
     reader_chrome::list,
     scene::{Kind, Rect},
-    utility,
 };
 
 #[derive(Default)]
@@ -152,9 +151,6 @@ unsafe extern "C" fn prewarm(
         .collect();
     RECORD.with(|r| r.borrow_mut().prewarms.push(values));
 }
-unsafe extern "C" fn unused_layout(_: *mut utility::Layout) -> u8 {
-    panic!("unused")
-}
 unsafe extern "C" fn unused_footer(_: Rect, _: *const abi::Text) {
     panic!("unused")
 }
@@ -167,7 +163,6 @@ unsafe extern "C" fn unused_icon(_: u32, _: Rect, _: Rect) {
 pub(crate) fn physical() -> Physical {
     Physical {
         list_theme: theme,
-        utility_layout: unused_layout,
         header,
         utility_footer: unused_footer,
         qr: unused_qr,

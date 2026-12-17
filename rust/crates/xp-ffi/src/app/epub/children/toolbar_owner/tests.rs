@@ -182,9 +182,6 @@ unsafe extern "C" fn theme(
         })
     };
 }
-unsafe extern "C" fn layout(_: *mut xp_ui::utility::Layout) -> u8 {
-    panic!("utility")
-}
 unsafe extern "C" fn header(_: Rect, _: app_abi::Text, _: u8) {
     panic!("header")
 }
@@ -213,7 +210,6 @@ fn render(target: ToolbarTarget, parent: &EpubSession) {
     };
     let physical = Physical {
         list_theme: theme,
-        utility_layout: layout,
         header,
         utility_footer: footer,
         qr,

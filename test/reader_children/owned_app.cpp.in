@@ -4,7 +4,6 @@
 extern "C" {
 struct OwnedChildDrawing {
   void (*theme)(XpUiReaderTheme*, XpUiReaderThemeFacts*, uint8_t);
-  uint8_t (*layout)(XpUiUtilityLayout*);
   void (*header)(XpUiRect, XpAppText, uint8_t);
   void (*footer)(XpUiRect, const XpAppText*);
   void (*qr)(XpUiRect, XpAppText);
@@ -46,11 +45,6 @@ static const OwnedChildDrawing drawing{
     t->screen = {0,0,528,792}; t->safe = {0,0,528,752}; t->row_min = 48;
     t->row_gap = 4; t->row_inset = 8; t->row_padding = 4; t->header_height = 32;
     t->scroll_width = 3;
-  },
-  [](XpUiUtilityLayout* l) -> uint8_t {
-    physical("child-layout", 1); *l = {}; l->screen = {0,0,528,792}; l->safe = {0,0,528,752};
-    l->top_padding = 8; l->header_height = 32; l->spacing = 8; l->body_font = 1;
-    return 0;
   },
   [](XpUiRect, XpAppText, uint8_t) { physical("child-header", 1); },
   [](XpUiRect, const XpAppText*) { physical("child-footer", 1); },
@@ -99,7 +93,14 @@ static void bindOwnedChildren() {
   };
   legacyBook.children = unexpectedLegacyChildren();
   leaves.child_list_theme = drawing.theme;
-  leaves.child_utility_layout = drawing.layout;
+  resources.theme_snapshot = [](XpAppTheme* home, XpUiUtilityFacts* facts) {
+    assert(!home);
+    physical("child-layout", 1);
+    *facts = {};
+    facts->width = 528; facts->height = 792; facts->bottom = 40;
+    auto& l = facts->metrics;
+    l.top_padding = 8; l.header_height = 32; l.spacing = 8; l.body_font = 1;
+  };
   leaves.child_header = drawing.header;
   leaves.child_utility_footer = drawing.footer;
   leaves.child_qr_draw = drawing.qr;

@@ -13,7 +13,6 @@ EPUB.child_sync xp_book_bidi_should_shape
 EPUB.child_text_settings xp_book_bidi_should_shape
 EPUB.child_toolbar_icon xp_book_bidi_should_shape
 EPUB.child_utility_footer xp_book_bidi_should_shape
-EPUB.child_utility_layout xp_book_bidi_should_shape
 EPUB.child_wifi xp_book_bidi_should_shape
 EPUB.end_open xp_book_bidi_should_shape
 EPUB.end_paint xp_book_bidi_should_shape
@@ -26,7 +25,6 @@ Modes.paint xp_book_bidi_should_shape
 WiFi.paint xp_book_bidi_should_shape
 XP_NETWORK_MODES_PHYSICAL xp_book_bidi_should_shape
 XP_WIFI_PHYSICAL xp_book_bidi_should_shape
-xp_dialog_layout xp_book_bidi_should_shape
 xp_keyboard_draw_key xp_book_bidi_should_shape
 xp_native_render_target xp_book_bidi_should_shape
 xp_native_simple_chrome xp_book_bidi_should_shape

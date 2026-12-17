@@ -8,8 +8,7 @@ class GfxRenderer;
 class MappedInputManager;
 
 // Synchronous physical operations; child state and scenes stay in Rust.
-// Returns the existing HAL side-button topology for Percent input.
-bool sampleReaderUtilityLayout(const GfxRenderer& renderer, const MappedInputManager& input, XpUiUtilityLayout& layout);
+void sampleUtilityFacts(const GfxRenderer& renderer, const MappedInputManager& input, XpUiUtilityFacts& facts);
 void sampleReaderChildTheme(const GfxRenderer& renderer, XpUiReaderTheme& theme, XpUiReaderThemeFacts& facts,
                             bool toolbar);
 void drawReaderHeader(const GfxRenderer& renderer, XpUiRect bounds, XpAppText title, bool list);

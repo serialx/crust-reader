@@ -5,6 +5,7 @@
 #include "xp_hal.h"
 #include "xp_ui.h"
 #include "xp_ui_dictionary.h"
+#include "xp_ui_utility.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -382,7 +383,8 @@ typedef struct {
   XpAppBitmapInfo (*bitmap_info)(void* bitmap);
   uint8_t (*bitmap_draw)(void* bitmap, XpUiRect rect, int32_t shift);
   void (*bitmap_close)(void* bitmap);
-  void (*theme_snapshot)(XpAppTheme* theme);
+  // Exactly one output is non-null and writable for this call.
+  void (*theme_snapshot)(XpAppTheme* theme, XpUiUtilityFacts* utility);
 #ifdef XP_APP_TEST
   XpAppTranslate translate;
 #else

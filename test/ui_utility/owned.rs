@@ -85,8 +85,8 @@ unsafe impl Host for Platform {
             popup_padding: 16,
             popup_gap: 8,
             popup_side_margin: 20,
-            row_height: 40,
-            min_touch: 40,
+            row_height: 48,
+            min_touch: 44,
             space_sm: 4,
             space_md: 8,
             space_lg: 16,
@@ -366,7 +366,7 @@ fn owned_scenes_match_existing_checked_native_view() {
     unsafe extern "C" {
         fn xp_ui_utility_view(
             s: *const utility::State,
-            l: *const utility::Layout,
+            l: *const utility::Facts,
             m: *const WireMetrics,
             t: *const Texts,
             b: *const Buffer,
@@ -404,6 +404,12 @@ fn owned_scenes_match_existing_checked_native_view() {
             let (h, f) = platform();
             f.touch.set(touch);
             let layout = h.layout();
+            let facts = utility::Facts {
+                width: layout.screen.w,
+                height: layout.screen.h,
+                metrics: layout,
+                ..Default::default()
+            };
             if is_interval {
                 let d = Dialog::interval(h, interval()).unwrap();
                 assert!(d.enter());
@@ -443,7 +449,7 @@ fn owned_scenes_match_existing_checked_native_view() {
                 unsafe {
                     xp_ui_utility_view(
                         &state,
-                        &layout,
+                        &facts,
                         &metrics,
                         &texts,
                         &buffer,

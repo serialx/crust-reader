@@ -82,7 +82,7 @@ impl ChildTarget {
             Self::Percent(owner) => {
                 let owner = unsafe { owner.as_ref() };
                 let frame = unsafe { &mut *owner.frame.get() };
-                let edge = unsafe { (physical.utility_layout)(&mut frame.layout) } != 0;
+                let edge = unsafe { parent.resources.sample_utility(&mut frame.layout) };
                 owner.model.with(|model| model.edge_buttons = edge);
                 true
             }
@@ -251,7 +251,7 @@ impl ChildTarget {
                     parent.resources,
                     parent.leaves.log,
                     |layout| {
-                        (physical.utility_layout)(layout);
+                        parent.resources.sample_utility(layout);
                     },
                     #[cfg(all(
                         feature = "display-uc8253",
@@ -277,7 +277,7 @@ impl ChildTarget {
             Self::Lookup(owner) => unsafe { owner.as_ref().activity_render(parent) },
             Self::Qr(owner) => unsafe {
                 owner.as_ref().render(parent.resources, physical, |layout| {
-                    (physical.utility_layout)(layout);
+                    parent.resources.sample_utility(layout);
                 })
             }
             .is_ok(),

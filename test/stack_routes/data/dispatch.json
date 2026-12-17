@@ -144,8 +144,7 @@
   "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::enter": {
     "source": "rust/crates/xp-ffi/src/app/mod.rs:834",
     "targets": [
-      "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#2}::_FUN(void*)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiUtilityLayout*)#1}::_FUN(XpUiUtilityLayout*)"
+      "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#2}::_FUN(void*)"
     ]
   },
   "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::exit": {
@@ -624,10 +623,15 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, unsigned char, XpEpubPopupInput*)#1}::_FUN(void*, unsigned char, XpEpubPopupInput*)"
     ]
   },
+  "<xp_ffi::app::abi::Resources>::sample_utility": {
+    "source": "rust/crates/xp-ffi/src/app/resources.rs:397",
+    "targets": [
+      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppTheme*, XpUiUtilityFacts*)#1}::_FUN(XpAppTheme*, XpUiUtilityFacts*)"
+    ]
+  },
   "<xp_ffi::app::epub::children::owned::ChildTarget>::render": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/activity.rs:196",
     "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiUtilityLayout*)#1}::_FUN(XpUiUtilityLayout*)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*)#8}::_FUN(void*)"
     ]
   },

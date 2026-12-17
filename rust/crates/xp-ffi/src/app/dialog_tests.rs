@@ -127,6 +127,8 @@ fn build_app() -> &'static App {
     resources.text_draw = text;
     resources.text_box_height = height;
     resources.translate = translate;
+    resources.theme_snapshot = theme;
+    resources.line_height = body_height;
     let mut runtime = test_resources::runtime();
     runtime.render_lock = render_lock;
     runtime.render_unlock = render_unlock;
@@ -490,39 +492,30 @@ unsafe extern "C" fn xp_dialog_launch(p: *mut c_void, out: *mut dialog::Launch) 
 unsafe extern "C" fn xp_dialog_release_launch(p: *mut c_void) {
     unsafe { (&mut *p.cast::<Context>()).text.clear() };
 }
-#[no_mangle]
-unsafe extern "C" fn xp_dialog_layout(_: *mut c_void, out: *mut Layout) {
+unsafe extern "C" fn body_height(_: i32) -> i32 {
+    20
+}
+unsafe extern "C" fn theme(home: *mut abi::Theme, out: *mut xp_ui::utility::Facts) {
+    assert!(home.is_null());
     unsafe {
-        out.write(Layout {
-            screen: Rect {
-                x: 0,
-                y: 0,
-                w: 528,
-                h: 792,
+        out.write(xp_ui::utility::Facts {
+            width: 528,
+            height: 792,
+            metrics: Layout {
+                body_font: 1,
+                small_font: 1,
+                title_font: 1,
+                readout_font: 1,
+                spacing: 8,
+                hints_height: 40,
+                popup_padding: 12,
+                popup_gap: 8,
+                popup_side_margin: 20,
+                selection_padding: 8,
+                touch: 1,
+                ..Layout::default()
             },
-            safe: Rect {
-                x: 0,
-                y: 0,
-                w: 528,
-                h: 792,
-            },
-            body_font: 1,
-            small_font: 1,
-            title_font: 1,
-            readout_font: 1,
-            spacing: 8,
-            hints_height: 40,
-            popup_padding: 12,
-            popup_gap: 8,
-            popup_side_margin: 20,
-            selection_padding: 8,
-            space_sm: 8,
-            space_md: 16,
-            space_lg: 24,
-            row_height: 40,
-            min_touch: 40,
-            touch: 1,
-            ..Layout::default()
+            ..Default::default()
         })
     };
 }

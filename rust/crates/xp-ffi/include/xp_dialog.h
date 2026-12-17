@@ -23,7 +23,6 @@ uint8_t xp_app_dialog_push(void* activity);
 void xp_dialog_launch(void* activity, XpDialogLaunch* out);
 void xp_dialog_release_launch(void* activity);
 // Physical leaves retire with Phase 18 native UI drawing.
-void xp_dialog_layout(void* activity, XpUiUtilityLayout* out);
 XpUiMetrics xp_dialog_metrics(void* activity);
 void xp_dialog_footer(void* activity, XpUiRect clip, const XpAppText* labels);
 void xp_dialog_log(void* activity, uint8_t event, uint32_t bytes);

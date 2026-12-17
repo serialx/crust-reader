@@ -54,7 +54,7 @@ inline XpAppResources appTestResources() {
       .bitmap_info = [](void* bitmap) -> XpAppBitmapInfo { return {}; },
       .bitmap_draw = [](void* bitmap, XpUiRect rect, int32_t shift) -> uint8_t { return {}; },
       .bitmap_close = [](void* bitmap) -> void {},
-      .theme_snapshot = [](XpAppTheme* theme) -> void { *theme = {}; },
+      .theme_snapshot = [](XpAppTheme* theme, XpUiUtilityFacts*) -> void { *theme = {}; },
       .translate = [](uint16_t string_id) -> XpAppText { return {}; },
       .header_draw = [](XpUiRect rect, XpAppText title) -> void {},
       .footer_draw = [](const XpAppText labels[4]) -> void {},

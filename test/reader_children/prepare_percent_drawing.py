@@ -27,7 +27,12 @@ slider = slider.replace("if (spec.hintLine2)", """if (readerHint)
                            "Hold Select for keypad", hint);
     if (spec.hintLine2)""")
 helpers = read("src/components/UiAppHelpers.h")
-utility = read("src/activities/util/UtilityActivity.cpp")
+oracle = ROOT / "test/ui_utility/native_oracle"
+entry = next(e for e in json.loads((oracle / "manifest.json").read_text())["inputs"]
+             if e["file"] == "UtilityActivity.cpp.txt")
+frozen = (oracle / entry["file"]).read_bytes()
+assert len(frozen) == entry["bytes"] and hashlib.sha256(frozen).hexdigest() == entry["sha256"]
+utility = frozen.decode()
 sample = utility[utility.index("  const auto& m = UITheme::getInstance().getMetrics();"):]
 sample = sample[:sample.index("  utilityLayout(l);")] + "  return l;\n"
 definitions = [
@@ -104,7 +109,7 @@ definitions.extend([
     definition((ROOT / "src/activities/reader/ReaderChromeListActivity.cpp").read_text(), "void sampleReaderChromeTheme("),
     definition(physical, "const char* text("),
     *[definition(physical, signature) for signature in (
-        "bool sampleReaderUtilityLayout(",
+        "void sampleUtilityFacts(",
         "void drawReaderHeader(", "void drawReaderUtilityFooter(",
         "void drawReaderToolbarIcon(", "void prewarmReaderRows(",
     )],

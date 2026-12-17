@@ -146,6 +146,7 @@ uint32_t rustAction(fui::ActionId action) {
 extern "C" {
 void* xp_epub_test_percent_open(const XpAppRuntime*, int32_t);
 void xp_epub_test_percent_input(void*, const XpUiInput*);
+void xp_epub_test_utility_compose(const XpUiUtilityFacts*, int32_t, XpUiUtilityLayout*);
 uint16_t xp_epub_test_percent_render(void*, const XpAppResources*, const XpUiUtilityLayout*);
 void xp_epub_test_percent_close(void*);
 }
@@ -282,6 +283,7 @@ int main() {
   assert(prewarmCalls > 0);
   unsigned cases = 0;
   for (bool inverted : {false, true})
+  for (bool hideHints : {false, true})
   for (const auto& theme : {BaseMetrics::values, RoundedRaffMetrics::values, LyraMetrics::values})
     for (int orientation = 0; orientation < 4; ++orientation)
       for (bool touch : {false, true})
@@ -291,6 +293,7 @@ int main() {
               display.inverted = inverted;
               BoardConfig::touch = touch;
               UITheme::getInstance().metrics = theme;
+              if (hideHints) UITheme::getInstance().metrics.buttonHintsHeight = 0;
               renderer.setOrientation(static_cast<GfxRenderer::Orientation>(orientation));
               renderer.setClipRect(0, 0, renderer.getScreenWidth(), renderer.getScreenHeight());
               auto target = makeUiTarget(renderer);
@@ -340,10 +343,13 @@ int main() {
               state.active_value = activeValue;
               if (flash && action == ACTION_STEP) state.flash_pending = activeValue < 0 ? 1 : 2;
               const auto layout = sampleLayout(renderer, mappedInput);
+              XpUiUtilityFacts utilityFacts{};
               XpUiUtilityLayout physicalLayout{};
               for (bool edgeButtons : {false, true}) {
                 gpio.edgeButtons = edgeButtons;
-                assert(sampleReaderUtilityLayout(renderer, mappedInput, physicalLayout) == edgeButtons);
+                sampleUtilityFacts(renderer, mappedInput, utilityFacts);
+                assert(utilityFacts.edge_buttons == edgeButtons);
+                xp_epub_test_utility_compose(&utilityFacts, renderer.getLineHeight(utilityFacts.metrics.body_font), &physicalLayout);
               }
               assert(std::memcmp(&physicalLayout, &layout, sizeof(layout)) == 0);
               XpUiReaderTheme originalTheme{}, childTheme{};
@@ -387,7 +393,7 @@ int main() {
               const XpUiBuffer buffer{commands, hits, 18, 5};
               XpUiUtilityFeedback feedback{};
               XpUiScene scene{};
-              assert(xp_ui_utility_view(&state, &layout, &metrics, &texts, &buffer, &feedback, &scene));
+              assert(xp_ui_utility_view(&state, &utilityFacts, &metrics, &texts, &buffer, &feedback, &scene));
               const XpUiPaint paint{&candidate, nullptr, nullptr,
                   [](void*, uint32_t, uint32_t generation) -> uint8_t { return generation == 1; },
                   [](void* p, const XpGlyphTarget*, const XpUiCommand* command, XpUiRect clip) {

@@ -87,9 +87,6 @@ unsafe extern "C" fn list_theme(
 ) {
     panic!("unused")
 }
-unsafe extern "C" fn layout(_: *mut utility::Layout) -> u8 {
-    panic!("unused")
-}
 unsafe extern "C" fn icon(_: u32, _: Rect, _: Rect) {
     panic!("unused")
 }
@@ -107,7 +104,6 @@ unsafe extern "C" fn prewarm(
 fn physical() -> Physical {
     Physical {
         list_theme,
-        utility_layout: layout,
         header,
         utility_footer: footer,
         qr,

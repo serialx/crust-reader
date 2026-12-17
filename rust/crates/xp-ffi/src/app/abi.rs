@@ -582,7 +582,7 @@ pub struct Resources {
     pub bitmap_info: unsafe extern "C" fn(*mut core::ffi::c_void) -> BitmapInfo,
     pub bitmap_draw: unsafe extern "C" fn(*mut core::ffi::c_void, xp_ui::scene::Rect, i32) -> u8,
     pub bitmap_close: unsafe extern "C" fn(*mut core::ffi::c_void),
-    pub theme_snapshot: unsafe extern "C" fn(*mut Theme),
+    pub theme_snapshot: unsafe extern "C" fn(*mut Theme, *mut xp_ui::utility::Facts),
     #[cfg(any(test, feature = "app-test"))]
     pub translate: unsafe extern "C" fn(u16) -> Text,
     #[cfg(not(any(test, feature = "app-test")))]

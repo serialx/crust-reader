@@ -612,7 +612,6 @@ typedef struct XpEpubLeaves {
   uint8_t* (*framebuffer_view)(uint32_t* bytes);
   // Synchronous drawing leaves; inputs borrow storage held under the resource guard.
   void (*child_list_theme)(XpUiReaderTheme* out, XpUiReaderThemeFacts* facts, uint8_t toolbar);
-  uint8_t (*child_utility_layout)(XpUiUtilityLayout* out);
   void (*child_header)(XpUiRect rect, XpAppText title, uint8_t list);
   void (*child_utility_footer)(XpUiRect clip, const XpAppText* labels);
   void (*child_qr_draw)(XpUiRect bounds, XpAppText payload);
@@ -727,7 +726,7 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
 #define XP_EPUB_LEAF_INDEX(index)                                                                                    \
   ((index) - ((index) >= 9 ? 3 : 0) - ((index) >= 23 ? 2 : 0) + ((index) >= 24 ? 4 : 0) + ((index) >= 132 ? 1 : 0) - \
    ((index) > 116 ? 2 : 0) - ((index) > 119 ? 1 : 0) - ((index) >= 26 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 159
+#define XP_EPUB_LEAF_COUNT 158
 #else
 #define XP_EPUB_LEAF_INDEX(index)                                                                                   \
   ((index) - ((index) >= 60 ? 6 : 0) - ((index) >= 86 ? 3 : 0) - ((index) >= 93 ? 1 : 0) - ((index) >= 9 ? 3 : 0) - \
@@ -735,27 +734,28 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 98 ? 1 : 0) - ((index) > 108 ? 1 : 0) - ((index) > 109 ? 1 : 0) - ((index) > 110 ? 1 : 0) -           \
    ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) -           \
    ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 135
+#define XP_EPUB_LEAF_COUNT 134
 #endif
 #else
 #ifdef XP_APP_TEST
 #define XP_EPUB_LEAF_INDEX(index)                                                                                    \
   ((index) - ((index) >= 9 ? 3 : 0) - ((index) >= 23 ? 2 : 0) + ((index) >= 24 ? 4 : 0) + ((index) >= 132 ? 1 : 0) - \
    ((index) > 116 ? 2 : 0) - ((index) > 119 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 160
+#define XP_EPUB_LEAF_COUNT 159
 #else
 #define XP_EPUB_LEAF_INDEX(index)                                                                                   \
   ((index) - ((index) >= 60 ? 6 : 0) - ((index) >= 86 ? 3 : 0) - ((index) >= 93 ? 1 : 0) - ((index) >= 9 ? 3 : 0) - \
    ((index) >= 23 ? 2 : 0) - ((index) >= 120 ? 1 : 0) - ((index) >= 133 ? 1 : 0) - ((index) > 98 ? 1 : 0) -         \
    ((index) > 109 ? 1 : 0) - ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) -          \
    ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 138
+#define XP_EPUB_LEAF_COUNT 137
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
-#define XP_EPUB_LEAF_OFFSET(field, index)                                                             \
-  XP_EPUB_ASSERT(offsetof(XpEpubLeaves, field) == XP_EPUB_LEAF_INDEX(index) * sizeof(void (*)(void)), \
-                 "XpEpubLeaves." #field)
+#define XP_EPUB_LEAF_OFFSET(field, index)                                                                              \
+  XP_EPUB_ASSERT(                                                                                                      \
+      offsetof(XpEpubLeaves, field) == (XP_EPUB_LEAF_INDEX(index) - ((index) > 127 ? 1 : 0)) * sizeof(void (*)(void)), \
+      "XpEpubLeaves." #field)
 XP_EPUB_LEAF_OFFSET(render_margins, 0);
 XP_EPUB_LEAF_OFFSET(render_geometry, 1);
 XP_EPUB_LEAF_OFFSET(render_restore_bw, 2);
@@ -957,16 +957,15 @@ XP_EPUB_LEAF_OFFSET(image_read_window, 123);
 XP_EPUB_LEAF_OFFSET(display_source, 124);
 XP_EPUB_LEAF_OFFSET(framebuffer_view, 125);
 XP_EPUB_LEAF_OFFSET(child_list_theme, 126);
-XP_EPUB_LEAF_OFFSET(child_utility_layout, 127);
 XP_EPUB_LEAF_OFFSET(child_header, 128);
 XP_EPUB_LEAF_OFFSET(child_utility_footer, 129);
 XP_EPUB_LEAF_OFFSET(child_qr_draw, 130);
 XP_EPUB_LEAF_OFFSET(child_toolbar_icon, 131);
 #ifdef XP_APP_TEST
 #ifdef XP_SD_FONT_CATALOG
-XP_EPUB_ASSERT(offsetof(XpEpubLeaves, child_clear_fonts) == 127 * sizeof(void (*)(void)), "host font fixture offset");
+XP_EPUB_ASSERT(offsetof(XpEpubLeaves, child_clear_fonts) == 126 * sizeof(void (*)(void)), "host font fixture offset");
 #else
-XP_EPUB_ASSERT(offsetof(XpEpubLeaves, child_clear_fonts) == 128 * sizeof(void (*)(void)), "host font fixture offset");
+XP_EPUB_ASSERT(offsetof(XpEpubLeaves, child_clear_fonts) == 127 * sizeof(void (*)(void)), "host font fixture offset");
 #endif
 #endif
 #ifdef XP_APP_TEST

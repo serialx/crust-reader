@@ -266,7 +266,7 @@ impl Home {
     fn theme(&self) -> abi::Theme {
         let mut theme = core::mem::MaybeUninit::uninit();
         unsafe {
-            (self.services.theme_snapshot)(theme.as_mut_ptr());
+            (self.services.theme_snapshot)(theme.as_mut_ptr(), core::ptr::null_mut());
             theme.assume_init()
         }
     }
@@ -1080,7 +1080,7 @@ mod tests {
             library_metadata: 0,
         }
     }
-    unsafe extern "C" fn theme(out: *mut abi::Theme) {
+    unsafe extern "C" fn theme(out: *mut abi::Theme, _: *mut xp_ui::utility::Facts) {
         unsafe { *out = core::mem::zeroed() };
         let out = unsafe { &mut *out };
         out.screen = Rect {

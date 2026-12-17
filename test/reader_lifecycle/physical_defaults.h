@@ -150,7 +150,6 @@ inline XpEpubLeaves unexpectedEpubLeaves() {
   value.display_source = &AppFixtureUnexpected<decltype(value.display_source), 166>::call;
   value.framebuffer_view = &AppFixtureUnexpected<decltype(value.framebuffer_view), 166>::call;
   value.child_list_theme = &AppFixtureUnexpected<decltype(value.child_list_theme), 166>::call;
-  value.child_utility_layout = &AppFixtureUnexpected<decltype(value.child_utility_layout), 166>::call;
   value.child_header = &AppFixtureUnexpected<decltype(value.child_header), 166>::call;
   value.child_utility_footer = &AppFixtureUnexpected<decltype(value.child_utility_footer), 166>::call;
   value.child_qr_draw = &AppFixtureUnexpected<decltype(value.child_qr_draw), 166>::call;

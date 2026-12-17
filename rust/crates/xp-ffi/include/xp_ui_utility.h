@@ -48,6 +48,13 @@ typedef struct {
   uint8_t touch, light_present, has_warmth, show_cover;
   uint8_t html_description, switch_owns_night, switch_owns_touch, screen_orientation;
 } XpUiUtilityLayout;
+// Dimensions and bezel insets are already oriented by the renderer.
+// Rust fills screen, safe and the scale-dependent tokens in metrics.
+typedef struct {
+  XpUiUtilityLayout metrics;
+  int16_t width, height, top, right, bottom, left;
+  uint8_t edge_buttons;
+} XpUiUtilityFacts;
 // Text pointers are borrowed by the synchronous view only; Rust does not retain them.
 // Height uses the existing font/text-box service.
 typedef struct {
@@ -68,10 +75,10 @@ XpUiInterest xp_ui_utility_interest(const XpUiUtilityState*, uint32_t now_ms);
 // published is null until successful painting; input routing stays in Rust.
 XpUiUtilityEffect xp_ui_utility_update(XpUiUtilityState*, const XpUiInput*, const XpUiScene* published,
                                        const XpUiUtilityFeedback*);
-uint8_t xp_ui_utility_view(const XpUiUtilityState*, const XpUiUtilityLayout*, const XpUiMetrics*,
+uint8_t xp_ui_utility_view(const XpUiUtilityState*, const XpUiUtilityFacts*, const XpUiMetrics*,
                            const XpUiUtilityTexts*, const XpUiBuffer*, XpUiUtilityFeedback*, XpUiScene*);
 // Only frontlight facades reference this entry, so other boards can discard its view.
-uint8_t xp_ui_utility_frontlight_view(const XpUiUtilityState*, const XpUiUtilityLayout*, const XpUiMetrics*,
+uint8_t xp_ui_utility_frontlight_view(const XpUiUtilityState*, const XpUiUtilityFacts*, const XpUiMetrics*,
                                       const XpUiUtilityTexts*, const XpUiBuffer*, XpUiUtilityFeedback*, XpUiScene*);
 #ifdef __cplusplus
 }

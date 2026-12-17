@@ -308,7 +308,7 @@ void bindWifiMatrix() {
   };
   leaves.restart_reader = [] { borrowedUse("restart-reader-returned"); ++results.restarts; };
   resources.settings_snapshot = [] { physical("home-settings", 0); return XpAppHomeSettings{}; };
-  resources.theme_snapshot = [](XpAppTheme* out) { physical("home-theme", 0); *out = {}; };
+  resources.theme_snapshot = [](XpAppTheme* out, XpUiUtilityFacts*) { physical("home-theme", 0); *out = {}; };
   resources.recents_visit = [](XpAppBookSink, void*) -> uint8_t { physical("home-recents", 0); return 1; };
 }
 

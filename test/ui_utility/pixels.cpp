@@ -293,11 +293,15 @@ static void candidate(HalDisplay& display, GfxRenderer& r, ui::GfxRendererTarget
   s.switch_owns_light = !(variant & 4);
   s.touch_mode = 2;
   assert(xp_ui_utility_init(&s));
-  const auto t = theme(target, radius);
-  const auto safe = target.deviceContext().safeRect();
-  XpUiUtilityLayout l{};
-  l.screen = {0, 0, static_cast<int16_t>(r.getScreenWidth()), static_cast<int16_t>(r.getScreenHeight())};
-  l.safe = {safe.x, safe.y, safe.width, safe.height};
+  const auto device = target.deviceContext();
+  XpUiUtilityFacts facts{};
+  facts.width = device.width;
+  facts.height = device.height;
+  facts.top = device.safeArea.top;
+  facts.right = device.safeArea.right;
+  facts.bottom = device.safeArea.bottom;
+  facts.left = device.safeArea.left;
+  auto& l = facts.metrics;
   l.body_font = UI_12_FONT_ID;
   l.small_font = UI_10_FONT_ID;
   l.title_font = UI_12_FONT_ID;
@@ -305,13 +309,10 @@ static void candidate(HalDisplay& display, GfxRenderer& r, ui::GfxRendererTarget
   l.top_padding = 10;
   l.header_height = 50;
   l.spacing = 20;
-  l.hints_height = 40;
+  // The native popup centers on the whole screen even when hints are hidden.
+  const bool popup = kind == XP_UI_UTILITY_CONFIRMATION || kind == XP_UI_UTILITY_INTERVAL;
+  l.hints_height = popup && (variant & 4) ? 0 : 40;
   l.battery_height = 0;
-  l.space_sm = t.spaceSm;
-  l.space_md = t.spaceMd;
-  l.space_lg = t.spaceLg;
-  l.row_height = t.rowHeight;
-  l.min_touch = t.minTouchSize;
   l.control_radius = radius;
   l.sheet_radius = radius;
   l.capsule_radius = radius;
@@ -351,7 +352,7 @@ static void candidate(HalDisplay& display, GfxRenderer& r, ui::GfxRendererTarget
   XpUiUtilityFeedback feedback{};
   XpUiScene scene{};
   const auto view = s.kind == XP_UI_UTILITY_FRONTLIGHT ? xp_ui_utility_frontlight_view : xp_ui_utility_view;
-  if (!view(&s, &l, &metrics, &texts, &buffer, &feedback, &scene)) {
+  if (!view(&s, &facts, &metrics, &texts, &buffer, &feedback, &scene)) {
     std::fprintf(stderr, "Utility scene failed: kind=%d variant=%d radius=%d\n", kind, variant, radius);
     std::abort();
   }
@@ -368,7 +369,7 @@ static void candidate(HalDisplay& display, GfxRenderer& r, ui::GfxRendererTarget
     for (uint16_t index = 0; index < count; ++index) {
       s.active_action = hits[index].action;
       s.active_value = hits[index].value;
-      assert(view(&s, &l, &metrics, &texts, &buffer, &feedback, &scene));
+      assert(view(&s, &facts, &metrics, &texts, &buffer, &feedback, &scene));
     }
   }
 }

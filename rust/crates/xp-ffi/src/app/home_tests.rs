@@ -130,7 +130,7 @@ unsafe extern "C" fn settings() -> abi::HomeSettings {
 unsafe extern "C" fn recents(_: abi::BookSink, _: *mut c_void) -> u8 {
     1
 }
-unsafe extern "C" fn theme(out: *mut abi::Theme) {
+unsafe extern "C" fn theme(out: *mut abi::Theme, _: *mut xp_ui::utility::Facts) {
     unsafe {
         out.write(core::mem::zeroed());
     }

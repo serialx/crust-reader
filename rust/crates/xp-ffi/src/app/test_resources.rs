@@ -70,7 +70,7 @@ unsafe extern "C" fn bitmap_draw(
 unsafe extern "C" fn bitmap_close(_arg0: *mut core::ffi::c_void) {
     panic!("unexpected resource callback: bitmap_close")
 }
-unsafe extern "C" fn theme_snapshot(_arg0: *mut Theme) {
+unsafe extern "C" fn theme_snapshot(_arg0: *mut Theme, _: *mut xp_ui::utility::Facts) {
     panic!("unexpected resource callback: theme_snapshot")
 }
 unsafe extern "C" fn translate(_arg0: u16) -> Text {

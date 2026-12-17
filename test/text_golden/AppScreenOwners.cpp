@@ -134,16 +134,16 @@ extern "C" void xp_dialog_launch(void*, XpDialogLaunch* out) {
 }
 extern "C" void xp_dialog_release_launch(void*) {}
 extern "C" void xp_dialog_log(void*, uint8_t, uint32_t) {}
-extern "C" void xp_dialog_layout(void*, XpUiUtilityLayout* l) {
-  *l = {};
-  l->screen = l->safe = bounds();
-  l->body_font = l->small_font = l->title_font = l->readout_font = UI_12_FONT_ID;
-  l->spacing = l->popup_gap = l->selection_padding = l->space_sm = 8;
-  l->hints_height = l->row_height = l->min_touch = 40;
-  l->popup_padding = 12;
-  l->popup_side_margin = 20;
-  l->space_md = 16;
-  l->space_lg = 24;
+static void themeSnapshot(XpAppTheme*, XpUiUtilityFacts* facts) {
+  *facts = {};
+  facts->width = bounds().w;
+  facts->height = bounds().h;
+  auto& l = facts->metrics;
+  l.body_font = l.small_font = l.title_font = l.readout_font = UI_12_FONT_ID;
+  l.spacing = l.popup_gap = l.selection_padding = 8;
+  l.hints_height = 40;
+  l.popup_padding = 12;
+  l.popup_side_margin = 20;
 }
 extern "C" XpUiMetrics xp_dialog_metrics(void*) {
   return {nullptr, [](void*, int32_t, const uint8_t*, uint16_t n, uint8_t) -> int32_t { return n * 8; },
@@ -211,6 +211,7 @@ int main(int argc, char** argv) {
   auto legacy = appTestLegacy();
   auto runtime = appTestRuntime();
   auto resources = appTestResources();
+  resources.theme_snapshot = themeSnapshot;
   auto epub = unexpectedEpubLeaves();
   epub.log = [](uint8_t, XpAppText, XpAppText) {};
   runtime.render_lock = []() -> void* { return panel; };

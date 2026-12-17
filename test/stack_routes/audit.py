@@ -73,7 +73,7 @@ inspection_file = work / "inspection.json"
 shutil.copy2(elf, candidate)
 linked.inspect(cfg, "default", work)
 inspection = json.loads(inspection_file.read_text())
-leaves = linked.map_leaves(cfg, work, 135)
+leaves = linked.map_leaves(cfg, work, 134)
 calls = linked.resolved_calls(work)
 by_name = {row["name"]: row for row in calls}
 if "xp_ffi::font_runtime::screen::observe" in by_name:

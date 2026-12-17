@@ -75,7 +75,7 @@ add_custom_command(OUTPUT ${READER_PERCENT_DRAWING} ${CMAKE_CURRENT_BINARY_DIR}/
     ${REPO_ROOT}/src/components/UiSliderDialog.h ${REPO_ROOT}/src/components/UiAppHelpers.h
     ${REPO_ROOT}/src/components/UIThemeTokens.h
     ${CMAKE_CURRENT_SOURCE_DIR}/native_oracle/src/activities/reader/EpubReaderPercentSelectionActivity.cpp.txt
-    ${REPO_ROOT}/src/activities/util/UtilityActivity.cpp
+    ../ui_utility/native_oracle/UtilityActivity.cpp.txt ../ui_utility/native_oracle/manifest.json
     ${REPO_ROOT}/src/activities/reader/RustReaderDrawing.cpp
     ${REPO_ROOT}/src/activities/reader/ReaderChromeListActivity.cpp
     ${REPO_ROOT}/test/ui_runtime/native_oracle/ReaderThemeSampling.txt
@@ -134,7 +134,7 @@ add_custom_command(OUTPUT ${READER_CLIPPING_DRAWING}
     ${REPO_ROOT}/src/activities/reader/ReaderChromeListActivity.h
     ${REPO_ROOT}/src/activities/reader/RustEpubResources.cpp
     ${REPO_ROOT}/src/activities/reader/RustReaderDrawing.cpp
-    ${REPO_ROOT}/src/activities/util/UtilityActivity.cpp
+    ../ui_utility/native_oracle/UtilityActivity.cpp.txt ../ui_utility/native_oracle/manifest.json
     ${REPO_ROOT}/src/components/UiAppHelpers.h ${REPO_ROOT}/src/components/UiSliderDialog.h
     ${REPO_ROOT}/src/components/UIThemeTokens.h ${READER_DRAWING_TRANSLATIONS}
     ${REPO_ROOT}/src/components/themes/BaseTheme.cpp
@@ -168,7 +168,7 @@ add_custom_command(OUTPUT ${READER_BOOKMARK_DRAWING}
     ${CMAKE_CURRENT_SOURCE_DIR}/native_oracle/src/activities/reader/ReaderChromeListActivity.h.txt
     ${REPO_ROOT}/src/activities/reader/RustEpubResources.cpp
     ${REPO_ROOT}/src/activities/reader/RustReaderDrawing.cpp
-    ${REPO_ROOT}/src/activities/util/UtilityActivity.cpp
+    ../ui_utility/native_oracle/UtilityActivity.cpp.txt ../ui_utility/native_oracle/manifest.json
     ${REPO_ROOT}/src/components/UiAppHelpers.h ${REPO_ROOT}/src/components/UiSliderDialog.h
     ${REPO_ROOT}/src/components/UIThemeTokens.h ${READER_DRAWING_TRANSLATIONS}
     ${REPO_ROOT}/src/components/themes/BaseTheme.cpp

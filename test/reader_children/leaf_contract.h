@@ -21,14 +21,14 @@
 #ifdef XP_APP_TEST
 #define FONT_LEAF_INDEX(index)                                                                              \
   (CATALOG_LEAF_INDEX(index) - ((index) >= 9 ? 3 : 0) - ((index) >= 23 ? 2 : 0) - ((index) > 120 ? 2 : 0) - \
-   ((index) > 123 ? 1 : 0))
+   ((index) > 123 ? 1 : 0) - ((index) > 131 ? 1 : 0))
 #else
 #define FONT_LEAF_INDEX(index)                                                                                      \
   (CATALOG_NATIVE_LEAF_INDEX(index) - ((index) >= 64 ? 6 : 0) - ((index) >= 90 ? 3 : 0) - ((index) >= 97 ? 1 : 0) - \
    ((index) >= 9 ? 3 : 0) - ((index) >= 23 ? 2 : 0) - ((index) >= 124 ? 1 : 0) - ((index) >= 29 ? 5 : 0) -          \
    ((index) >= 137 ? 1 : 0) - ((index) >= 138 ? 1 : 0) - ((index) > 102 ? 1 : 0) - ((index) > 113 ? 1 : 0) -        \
    ((index) > 115 ? 1 : 0) - ((index) > 124 ? 1 : 0) - ((index) > 120 ? 2 : 0) - ((index) > 100 ? 1 : 0) -          \
-   ((index) > 39 ? 1 : 0) - ((index) > 18 ? 1 : 0))
+   ((index) > 39 ? 1 : 0) - ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0))
 #endif
 
 #ifndef XP_APP_TEST
@@ -41,7 +41,6 @@ CONTRACT(offsetof(XpEpubLeaves, event_append) == FONT_LEAF_INDEX(99) * sizeof(vo
 #endif
 
 typedef void (*ChildTheme)(XpUiReaderTheme*, XpUiReaderThemeFacts*, uint8_t);
-typedef uint8_t (*ChildLayout)(XpUiUtilityLayout*);
 typedef void (*ChildHeader)(XpUiRect, XpAppText, uint8_t);
 typedef void (*ChildFooter)(XpUiRect, const XpAppText*);
 typedef void (*ChildQr)(XpUiRect, XpAppText);
@@ -58,7 +57,6 @@ CONTRACT(offsetof(XpEpubLeaves, protection_finish) == FONT_LEAF_INDEX(168) * siz
 CONTRACT(offsetof(XpEpubLeaves, key_platform) == FONT_LEAF_INDEX(169) * sizeof(void (*)(void)));
 #endif
 CONTRACT(offsetof(XpEpubLeaves, child_list_theme) == FONT_LEAF_INDEX(130) * sizeof(void (*)(void)));
-CONTRACT(offsetof(XpEpubLeaves, child_utility_layout) == FONT_LEAF_INDEX(131) * sizeof(void (*)(void)));
 CONTRACT(offsetof(XpEpubLeaves, child_header) == FONT_LEAF_INDEX(132) * sizeof(void (*)(void)));
 CONTRACT(offsetof(XpEpubLeaves, child_utility_footer) == FONT_LEAF_INDEX(133) * sizeof(void (*)(void)));
 CONTRACT(offsetof(XpEpubLeaves, child_qr_draw) == FONT_LEAF_INDEX(134) * sizeof(void (*)(void)));
@@ -68,7 +66,6 @@ CONTRACT(offsetof(XpEpubLeaves, child_clear_fonts) == FONT_LEAF_INDEX(136) * siz
 CONTRACT(offsetof(XpEpubLeaves, child_prewarm_rows) == FONT_LEAF_INDEX(137) * sizeof(void (*)(void)));
 #endif
 SIGNATURE(child_list_theme, ChildTheme);
-SIGNATURE(child_utility_layout, ChildLayout);
 SIGNATURE(child_header, ChildHeader);
 SIGNATURE(child_utility_footer, ChildFooter);
 SIGNATURE(child_qr_draw, ChildQr);

@@ -22,7 +22,6 @@ pub(super) use super::abi::DialogLaunch as Launch;
 extern "C" {
     fn xp_dialog_launch(object: *mut c_void, out: *mut Launch);
     fn xp_dialog_release_launch(object: *mut c_void);
-    fn xp_dialog_layout(object: *mut c_void, out: *mut Layout);
     fn xp_dialog_metrics(object: *mut c_void) -> Metrics;
     fn xp_dialog_footer(object: *mut c_void, clip: Rect, labels: *const abi::Text);
     fn xp_dialog_log(object: *mut c_void, event: u8, bytes: u32);
@@ -92,11 +91,9 @@ unsafe impl Host for NativeHost {
         unsafe { (self.app.runtime.model_unlock)() };
     }
     fn layout(&self) -> Layout {
-        let mut out = core::mem::MaybeUninit::uninit();
-        unsafe {
-            xp_dialog_layout(self.object.as_ptr(), out.as_mut_ptr());
-            out.assume_init()
-        }
+        let mut layout = Layout::default();
+        unsafe { self.app.resources.sample_utility(&mut layout) };
+        layout
     }
     fn with_translation<R>(&self, id: u16, consume: impl FnOnce(&CStr) -> R) -> R {
         let text = unsafe { self.app.resources.translate(id) };

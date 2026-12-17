@@ -19,7 +19,6 @@ physical EPUB.protection_index xp_inflate_init xp_inflate_state_align xp_inflate
 callback xp_native_plugin_metadata # The plugin event owner borrows the native sidecar buffer until release. Reading bytes makes no call back into Rust.
 callback EPUB.protection_stream # Prepare opens caller-owned SD scratch; Read synchronously emits SDK decrypted bytes to the borrowed sink, which is not retained after Read returns.
 callback EPUB.popup_show # Retains label/choice callbacks until the popup is dismissed; review both lifetimes.
-callback EPUB.end_input # Delivers the selected end-menu action synchronously.
 callback EPUB.state_open_path # Copies the stored open path through the supplied text sink.
 callback EPUB.child_definition_payload_lookup # Supplies a query callback during native definition payload construction.
 callback EPUB.child_definition_payload_plain # Supplies text callbacks during native payload construction.
@@ -50,7 +49,6 @@ deferred EPUB.child_sync R6 # Deferred dictionary/selection/chapter child bridge
 deferred EPUB.child_text_settings R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.child_toolbar_icon R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_wifi R6 # Deferred dictionary/selection/chapter child bridge.
-deferred EPUB.end_input R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.end_open R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.end_paint R5 # Deferred preview/popup/end-of-book path.
 physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.

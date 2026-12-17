@@ -38,13 +38,10 @@ class EndOfBookOptions {
   // True when the suggestion menu is showing and should own the reader's input.
   bool menuActive() const;
 
-  // Menu input handling, following the standard list idiom: a tap on a row opens it
-  // (or Home), side Up/Down and front Left/Right move the selection (wrapping),
-  // Confirm opens the selection, and a short Back press returns to the last page of
-  // the book. Fills openPath when the result is OpenBook. Returns Action::None when
-  // nothing relevant was pressed; callers continue their normal input path (keeping
-  // long-press Back to the file browser working).
-  Action handleMenuInput(const MappedInputManager& input, std::string* openPath, HomeButtonAction home);
+  // Borrow state until finishInput. No callbacks or allocation while locked.
+  XpUiReaderEndInput lockInput();
+  void finishInput(const XpUiReaderEndInput& loan, XpUiReaderEndResult result, std::string& path);
+  Action xtcInput(const MappedInputManager& input, std::string* openPath, HomeButtonAction home);
 
   // Draws the full end screen (plain title, or the suggestion menu) onto a cleared buffer.
   // True when the caller must skip its buffered refresh.

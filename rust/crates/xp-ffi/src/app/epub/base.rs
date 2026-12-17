@@ -1,7 +1,7 @@
 #[cfg(feature = "app-test")]
 use super::book::with_text;
 use super::{abi, app_abi, EpubSession, ResourceAccess};
-use core::{ffi::c_void, mem::MaybeUninit, ptr::NonNull};
+use core::{mem::MaybeUninit, ptr::NonNull};
 #[cfg(feature = "app-test")]
 use xp_ui::reader::SKIP_HOLD_MS;
 use xp_ui::{
@@ -453,6 +453,7 @@ impl EpubSession {
         false
     }
 
+    #[inline(never)]
     pub(super) fn handle_end_menu(&self, suppressed: bool) -> bool {
         #[cfg(feature = "app-test")]
         if let Some(hooks) = self.loop_hooks {
@@ -461,48 +462,43 @@ impl EpubSession {
         if suppressed || !self.end_menu_active() {
             return false;
         }
-        struct Selection<'a> {
-            owner: &'a EpubSession,
-            handled: bool,
-        }
-        unsafe extern "C" fn selected(context: *mut c_void, action: u8, path: app_abi::Text) {
-            let selection = &mut *context.cast::<Selection<'_>>();
-            selection.handled = match u32::from(action) {
-                values::END_OPEN_BOOK => {
-                    selection.owner.open_reader_path(path);
-                    true
-                }
-                values::END_GO_HOME => {
-                    selection.owner.go_home();
-                    true
-                }
-                values::END_LAST_PAGE => {
-                    selection.owner.return_from_end();
-                    selection.owner.request_update();
-                    true
-                }
-                values::END_REDRAW => {
-                    selection.owner.request_update();
-                    true
-                }
-                _ => false,
-            };
-        }
-        // end_menu_active acquired the widget's completed-list publication.
-        let end = self.published_end_options().expect("end menu");
-        let mut selection = Selection {
-            owner: self,
-            handled: false,
+        use abi::EndPhase;
+        let end = self.published_end_options().expect("end menu").as_ptr();
+        let mut input = MaybeUninit::uninit();
+        let mut frame = MaybeUninit::<abi::XpEpubEndInput>::uninit();
+        let raw = frame.as_mut_ptr();
+        let access = self.leaves.end_input;
+        // The published widget lives through dispatch. Lock initializes the loan;
+        // finish unlocks before haptics and lends its path until navigation copies it.
+        let action = unsafe {
+            self.leaves.input_snapshot(input.as_mut_ptr());
+            access(end, EndPhase::Lock, raw);
+            (*raw).result = (*raw).loan.update(input.assume_init());
+            access(end, EndPhase::Finish, raw);
+            u32::from((*raw).result.action)
         };
-        unsafe {
-            (self.leaves.end_input)(
-                end.as_ptr(),
-                crate::app::home_action(),
-                selected,
-                (&mut selection as *mut Selection<'_>).cast(),
-            )
+        let handled = match action {
+            values::END_OPEN_BOOK => {
+                self.open_reader_path(unsafe { (*raw).path });
+                true
+            }
+            values::END_GO_HOME => {
+                self.go_home();
+                true
+            }
+            values::END_LAST_PAGE => {
+                self.return_from_end();
+                self.request_update();
+                true
+            }
+            values::END_REDRAW => {
+                self.request_update();
+                true
+            }
+            _ => false,
         };
-        selection.handled
+        unsafe { access(end, EndPhase::Release, raw) };
+        handled
     }
 
     pub(super) fn handle_end_turn(&self, previous: bool, next: bool) -> bool {

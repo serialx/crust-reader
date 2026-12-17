@@ -104,14 +104,6 @@
     },
     {
       "roots": [
-        "epub.end_input"
-      ],
-      "target": "<xp_ffi::app::epub::EpubSession>::handle_end_menu::selected",
-      "source": "rust/crates/xp-ffi/src/app/epub/base.rs",
-      "reason": "End menu publishes its selected action synchronously."
-    },
-    {
-      "roots": [
         "epub.popup_show",
         "epub.popup_input",
         "epub.popup_paint",

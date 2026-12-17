@@ -104,8 +104,20 @@ uint8_t xp_ui_reader_list_view(const XpUiReaderListState*, uint8_t kind, const X
                                const XpUiBuffer*, XpUiReaderListState*, XpUiScene*, XpUiReaderHitLayout*);
 
 uint8_t xp_ui_reader_hit(const XpUiReaderHitLayout*, int16_t x, int16_t y, XpUiInteraction*);
-// Effect.kind is the existing EndOfBookOptions::Action ID (0..4).
-XpUiEffect xp_ui_reader_end_update(XpUiListState*, const XpUiInput*, uint16_t count, uint8_t use_press);
+// The list and optional published hits are borrowed only under the end widget lock.
+typedef struct {
+  XpUiListState* list;
+  const XpUiReaderHitLayout* hits;
+  uint32_t suppressed, last_held;
+  uint16_t count;
+  uint8_t suppressed_contact, last_contact, failed, resident, use_press;
+} XpUiReaderEndInput;
+
+typedef struct {
+  int32_t open_row;  // -1 unless opening a suggestion
+  uint8_t action, feedback;
+} XpUiReaderEndResult;
+XpUiReaderEndResult xp_ui_reader_end_update(XpUiReaderEndInput*, const XpUiInput*);
 
 #ifdef __cplusplus
 }

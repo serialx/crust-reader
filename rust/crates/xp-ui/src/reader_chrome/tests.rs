@@ -671,6 +671,110 @@ fn footnote_keys_and_highlight_match_frozen_cpp() {
     same(&actual, &golden("footnote-input.golden.gz"));
 }
 #[test]
+fn end_frame_routes_only_published_taps_and_suppresses_failed_contacts() {
+    use crate::reader::values;
+    let mut list = ListState::new(0);
+    let mut hits = Layout::new(1, 1);
+    hits.first_row = Rect {
+        x: 5,
+        y: 10,
+        w: 60,
+        h: 20,
+    };
+    hits.heights[..3].fill(20);
+    hits.row_count = 3;
+    let mut end = super::EndInput {
+        list: &mut list,
+        hits: core::ptr::null(),
+        suppressed: 0,
+        last_held: 0,
+        count: 3,
+        suppressed_contact: 0,
+        last_contact: 0,
+        failed: 0,
+        resident: 0,
+        use_press: 0,
+    };
+    let tap = Input {
+        touch_x: 5,
+        touch_y: 50,
+        touch_flags: model::TOUCH_RELEASED,
+        ..Input::default()
+    };
+    // The list and published layout live for the entire sequence.
+    let send = |end: &mut super::EndInput, input| {
+        let result = unsafe { end.update(input) };
+        (u32::from(result.action), result.open_row, result.feedback)
+    };
+    let none = (0, -1, 0);
+    assert_eq!(send(&mut end, tap), none);
+    end.hits = &hits;
+    assert_eq!(send(&mut end, Input { touch_x: 65, ..tap }), none);
+    assert_eq!(
+        send(&mut end, Input { touch_y: 49, ..tap }),
+        (values::END_OPEN_BOOK, 1, 1)
+    );
+    assert_eq!(
+        send(
+            &mut end,
+            Input {
+                released: model::BACK | model::CONFIRM,
+                ..tap
+            }
+        ),
+        (values::END_GO_HOME, -1, 1)
+    );
+    assert_eq!(send(&mut end, Input::default()), none);
+
+    end.failed = 1;
+    end.resident = 1;
+    assert_eq!(
+        send(
+            &mut end,
+            Input {
+                pressed: model::POWER,
+                ..Input::default()
+            }
+        ),
+        none
+    );
+    let down = Input {
+        pressed: model::CONFIRM,
+        held: model::CONFIRM | model::POWER,
+        touch_flags: model::TOUCH_PRESSED,
+        ..tap
+    };
+    assert_eq!(send(&mut end, down), (values::END_REDRAW, -1, 0));
+    assert_eq!(end.suppressed, model::CONFIRM);
+    end.failed = 0;
+    assert_eq!(
+        send(
+            &mut end,
+            Input {
+                released: model::CONFIRM,
+                ..tap
+            }
+        ),
+        none
+    );
+    assert_eq!(send(&mut end, tap), (values::END_GO_HOME, -1, 1));
+    end.failed = 1;
+    for held_ms in [999, 1000] {
+        let cancel = Input {
+            released: model::BACK | model::CONFIRM,
+            held_ms,
+            ..tap
+        };
+        let expected = if held_ms == 999 {
+            (values::END_LAST_PAGE, -1, 0)
+        } else {
+            none
+        };
+        assert_eq!(send(&mut end, cancel), expected);
+    }
+}
+
+#[test]
 fn end_keys_match_frozen_cpp() {
     let mut actual = String::new();
     let bits = [

@@ -89,12 +89,15 @@ class EndOfBookOptions {
  XpUiReaderRows resources(){return {};}
  const char* text(uint32_t)const{return "text";}
  std::string fullPath(size_t i)const{return "book"+std::to_string(i);}
- Action handleMenuInput(const MappedInputManager&,std::string*,HomeButtonAction=HomeButtonAction::Ignore);
+ XpUiReaderEndInput lockInput();
+ void finishInput(const XpUiReaderEndInput&,XpUiReaderEndResult,std::string&);
+ Action xtcInput(const MappedInputManager&,std::string*,HomeButtonAction=HomeButtonAction::Ignore);
  bool render(GfxRenderer&,const MappedInputManager&);
  void publish(bool,const XpUiReaderHitLayout&);
 };
 '''
-for sig in ['EndOfBookOptions::Action EndOfBookOptions::handleMenuInput(', 'bool EndOfBookOptions::render(', 'void EndOfBookOptions::publish(']:
+for sig in ['XpUiReaderEndInput EndOfBookOptions::lockInput(', 'void EndOfBookOptions::finishInput(',
+            'EndOfBookOptions::Action EndOfBookOptions::xtcInput(', 'bool EndOfBookOptions::render(', 'void EndOfBookOptions::publish(']:
     code += method('src/activities/reader/EndOfBookOptions.cpp', sig).replace('xp_ui_reader_list_view(', 'buildEnd(')
 code += r'''
 class DictionaryDefinitionActivity:public RustActivityAdapter {
@@ -172,21 +175,21 @@ int main(){
   GfxRenderer r;MappedInputManager input;std::string path="unchanged";
   EndOfBookOptions end(r);
   input.released=1u<<unsigned(MappedInputManager::Button::Confirm);
-  assert(end.handleMenuInput(input,&path)==EndOfBookOptions::Action::OpenBook);
+  assert(end.xtcInput(input,&path)==EndOfBookOptions::Action::OpenBook);
   input={};if(first)end.render(r,input);
   buildOk=!buildFailure;r.paintOk=buildFailure;end.render(r,input);assert(end.sceneFailed&&!end.ready);
   for(auto b:{MappedInputManager::Button::Confirm,MappedInputManager::Button::NavNext}){
    path="unchanged";input.released=1u<<unsigned(b);
-   assert(end.handleMenuInput(input,&path)==EndOfBookOptions::Action::Redraw&&path=="unchanged");
+   assert(end.xtcInput(input,&path)==EndOfBookOptions::Action::Redraw&&path=="unchanged");
   }
   input={};input.touchFlags=XP_UI_TOUCH_RELEASED;
-  assert(end.handleMenuInput(input,&path)==EndOfBookOptions::Action::Redraw);
+  assert(end.xtcInput(input,&path)==EndOfBookOptions::Action::Redraw);
   input={};input.released=1u<<unsigned(MappedInputManager::Button::Back);
-  assert(end.handleMenuInput(input,&path)==EndOfBookOptions::Action::LastPage);
-  input.heldTime=1000;assert(end.handleMenuInput(input,&path)==EndOfBookOptions::Action::None);
+  assert(end.xtcInput(input,&path)==EndOfBookOptions::Action::LastPage);
+  input.heldTime=1000;assert(end.xtcInput(input,&path)==EndOfBookOptions::Action::None);
   input={};buildOk=r.paintOk=true;end.render(r,input);assert(!end.sceneFailed&&end.ready);
   input.released=1u<<unsigned(MappedInputManager::Button::Confirm);
-  assert(end.handleMenuInput(input,&path)==EndOfBookOptions::Action::OpenBook);
+  assert(end.xtcInput(input,&path)==EndOfBookOptions::Action::OpenBook);
   input={};ClipSelectionActivity clip("clip",r,input);
   auto paintClip=[&]{RenderLock lock;clip.render(std::move(lock));};
   if(first)paintClip();

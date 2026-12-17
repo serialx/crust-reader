@@ -1,6 +1,6 @@
 //! Reader-only C wire boundary. The shared runtime remains ABI 2.
 #[cfg(any(test, feature = "legacy-reader-oracles"))]
-use crate::model::Interest;
+use crate::model::{Effect, Interest};
 use crate::reader_chrome::hits::Layout;
 use crate::reader_chrome::{
     list::{Resources, Row, Screen, Theme},
@@ -14,7 +14,7 @@ use crate::scene::{Arena, Refresh};
 use crate::scene::{Rect, MAX_HITS};
 use crate::{
     ffi::{Buffer, SceneView},
-    model::{Effect, Input},
+    model::Input,
     reader_chrome::{self, FootnoteState},
     scene::MAX_COMMAND_BYTES,
 };
@@ -456,20 +456,13 @@ const _: () = {
 };
 
 /// # Safety
-/// State and input are live, aligned, writable/readable respectively and disjoint.
+/// The XTC caller holds the widget lock and lends disjoint, live state and frame.
 #[no_mangle]
 pub unsafe extern "C" fn xp_ui_reader_end_update(
-    state: *mut crate::model::ListState,
+    state: *mut reader_chrome::EndInput,
     input: *const Input,
-    count: u16,
-    use_press: u8,
-) -> Effect {
-    match (unsafe { state.as_mut() }, unsafe { input.as_ref() }) {
-        (Some(state), Some(input)) => {
-            reader_chrome::end_update(state, *input, count, use_press != 0)
-        }
-        _ => Effect::default(),
-    }
+) -> reader_chrome::EndResult {
+    unsafe { (*state).update(*input) }
 }
 /// # Safety
 /// Descriptors and arrays are live/aligned and callback data remains borrowed

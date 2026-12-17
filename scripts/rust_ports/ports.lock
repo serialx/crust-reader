@@ -964,8 +964,6 @@ EPUB.end_close xp_ui_plan_triangle
 EPUB.end_close xp_ui_reader_list_init
 EPUB.end_close xp_ui_reader_list_view
 EPUB.end_close xp_ui_reader_theme_compose
-EPUB.end_input xp_ui_reader_end_update
-EPUB.end_input xp_ui_reader_hit
 EPUB.end_open xp_book_bidi_should_shape
 EPUB.end_open xp_font_glyph_miss
 EPUB.end_open xp_font_lookup

@@ -249,6 +249,28 @@ pub struct XpEpubRouted {
     pub routed: u8,
 }
 
+#[repr(u8)]
+pub enum EndPhase {
+    Lock,
+    Finish,
+    Release,
+}
+
+#[repr(C)]
+pub struct XpEpubEndInput {
+    pub loan: xp_ui::reader_chrome::EndInput,
+    pub result: xp_ui::reader_chrome::EndResult,
+    pub path: XpAppText,
+    storage: [core::mem::MaybeUninit<usize>; 8],
+}
+
+const _: () = {
+    let word = core::mem::size_of::<usize>();
+    assert!(core::mem::size_of::<xp_ui::reader_chrome::EndInput>() == 2 * word + 16);
+    assert!(core::mem::offset_of!(XpEpubEndInput, path) == 2 * word + 24);
+    assert!(core::mem::size_of::<XpEpubEndInput>() == 12 * word + 24);
+};
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct XpEpubPopupInput {
@@ -573,12 +595,7 @@ pub struct XpEpubLeaves {
     pub end_load:
         unsafe extern "C" fn(r#end: *mut core::ffi::c_void, path: XpAppText, home_label: XpAppText),
     pub end_menu_active: unsafe extern "C" fn(r#end: *mut core::ffi::c_void) -> u8,
-    pub end_input: unsafe extern "C" fn(
-        r#end: *mut core::ffi::c_void,
-        home: u8,
-        result: unsafe extern "C" fn(*mut core::ffi::c_void, u8, XpAppText),
-        context: *mut core::ffi::c_void,
-    ),
+    pub end_input: unsafe extern "C" fn(*mut core::ffi::c_void, EndPhase, *mut XpEpubEndInput),
     pub end_paint: unsafe extern "C" fn(r#end: *mut core::ffi::c_void) -> u8,
 
     #[cfg(feature = "app-test")]
@@ -727,12 +744,8 @@ const _: () = {
 };
 
 const _: fn(&XpEpubLeaves) = |leaves| {
-    let _: unsafe extern "C" fn(
-        *mut core::ffi::c_void,
-        u8,
-        unsafe extern "C" fn(*mut core::ffi::c_void, u8, XpAppText),
-        *mut core::ffi::c_void,
-    ) = leaves.end_input;
+    let _: unsafe extern "C" fn(*mut core::ffi::c_void, EndPhase, *mut XpEpubEndInput) =
+        leaves.end_input;
     #[cfg(feature = "app-test")]
     let _: unsafe extern "C" fn(*const app_abi::Book) = leaves.recents_add;
     #[cfg(feature = "app-test")]

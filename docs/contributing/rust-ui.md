@@ -244,8 +244,10 @@ negative/layout checks.
 
 The `ReaderChromeListActivity` base and its final Bookmarks subclass are removed. FileBrowser, Library and
 TextSettings use `RustActivityAdapter` and retain `ReaderChromeCommands` and the
-theme sampler. `EndOfBookOptions` uses only the theme sampler and the list init,
-view and publish exports; the list select, interest and update exports are test-only. The shared helper file remains until those actual callers move.
+theme sampler. `EndOfBookOptions` uses the theme sampler and the list init,
+view and publish exports. EPUB reads one mapped frame and runs the Rust end-menu
+update under the widget lock. XTC calls the same update through
+`xp_ui_reader_end_update`. The list select, interest and update exports are test-only. The shared helper file remains until those actual callers move.
 `UtilityActivity` remains for `DetailsActivity` and `FrontlightPanelActivity`.
 
 The scene contracts below apply to scene-based activities. The reader uses the

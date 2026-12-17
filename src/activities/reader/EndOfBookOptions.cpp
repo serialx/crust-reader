@@ -101,8 +101,31 @@ std::string EndOfBookOptions::fullPath(size_t index) const {
   return sourcePath == "/" ? "/" + names[index] : sourcePath + "/" + names[index];
 }
 
-EndOfBookOptions::Action EndOfBookOptions::handleMenuInput(const MappedInputManager& input, std::string* openPath,
-                                                           HomeButtonAction home) {
+XpUiReaderEndInput EndOfBookOptions::lockInput() {
+  bool resident = false;
+#if FREEINK_UC8253_RESIDENT_ONLY
+  resident = display.usesBandPath();
+#endif
+  taskENTER_CRITICAL(&mutex);
+  return {&state.list, ready ? &published : nullptr,
+          suppressed,  lastHeld,
+          rowCount,    suppressedContact,
+          lastContact, sceneFailed,
+          resident,    SETTINGS.longPressButtonBehavior == CrossPointSettings::OFF};
+}
+
+void EndOfBookOptions::finishInput(const XpUiReaderEndInput& loan, XpUiReaderEndResult result, std::string& path) {
+  suppressed = loan.suppressed;
+  suppressedContact = loan.suppressed_contact;
+  lastHeld = loan.last_held;
+  lastContact = loan.last_contact;
+  taskEXIT_CRITICAL(&mutex);
+  if (result.feedback) haptic_feedback::touchAction(false);
+  if (result.open_row >= 0) path = fullPath(result.open_row);
+}
+
+EndOfBookOptions::Action EndOfBookOptions::xtcInput(const MappedInputManager& input, std::string* openPath,
+                                                    HomeButtonAction home) {
   XpUiInput frame{};
   const MappedInputManager::Button buttons[] = {MappedInputManager::Button::Back, MappedInputManager::Button::Confirm,
                                                 MappedInputManager::Button::NavNext,
@@ -118,44 +141,10 @@ EndOfBookOptions::Action EndOfBookOptions::handleMenuInput(const MappedInputMana
   if (touch.touchHeld) frame.touch_flags |= XP_UI_TOUCH_HELD;
   frame.touch_x = touch.touchX;
   frame.touch_y = touch.touchY;
-  taskENTER_CRITICAL(&mutex);
-  const bool failed = sceneFailed;
-  const bool heldOver =
-      (suppressed & (frame.held | frame.released | frame.pressed)) != 0 || (suppressedContact && frame.touch_flags);
-  if (failed) {
-    suppressed |= frame.held;
-    suppressedContact |= (frame.touch_flags & (XP_UI_TOUCH_PRESSED | XP_UI_TOUCH_HELD)) != 0;
-  }
-  suppressed &= frame.held;
-  lastHeld = frame.held;
-  lastContact = (frame.touch_flags & (XP_UI_TOUCH_PRESSED | XP_UI_TOUCH_HELD)) != 0;
-  if (!lastContact) suppressedContact = false;
-  if (failed || heldOver) {
-    taskEXIT_CRITICAL(&mutex);
-    if ((frame.released & XP_UI_BACK) && frame.held_ms < 1000) return Action::LastPage;
-    // Redraw consumes activation while retaining the parent's long-Back route.
-    if (frame.released & XP_UI_BACK) return Action::None;
-#if FREEINK_UC8253_RESIDENT_ONLY
-    if (display.usesBandPath() && (heldOver || (!frame.pressed && !(frame.touch_flags & XP_UI_TOUCH_PRESSED))))
-      return Action::None;
-#endif
-    return Action::Redraw;
-  }
-  if (ready && frame.touch_flags) {
-    XpUiInteraction hit{};
-    if (xp_ui_reader_hit(&published, frame.touch_x, frame.touch_y, &hit)) {
-      frame.action = hit.action;
-      frame.value = hit.value;
-    }
-  }
-  const auto effect = xp_ui_reader_end_update(&state.list, &frame, rowCount,
-                                              SETTINGS.longPressButtonBehavior == CrossPointSettings::OFF);
-  taskEXIT_CRITICAL(&mutex);
-  const auto action = static_cast<Action>(effect.kind);
-  if (frame.action && touch.touchReleased && (action == Action::OpenBook || action == Action::GoHome))
-    haptic_feedback::touchAction(false);
-  if (action == Action::OpenBook && openPath) *openPath = fullPath(effect.value);
-  return action;
+  auto loan = lockInput();
+  const auto result = xp_ui_reader_end_update(&loan, &frame);
+  finishInput(loan, result, *openPath);
+  return static_cast<Action>(result.action);
 }
 
 const char* EndOfBookOptions::text(uint32_t handle) const {

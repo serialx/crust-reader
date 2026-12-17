@@ -273,7 +273,7 @@ struct EndOfBookOptions {
     event("end-render");
     return false;
   }
-  Action handleMenuInput(MappedInputManager&, std::string* p, HomeButtonAction home) {
+  Action xtcInput(MappedInputManager&, std::string* p, HomeButtonAction home) {
     assert(home == HomeButtonAction::Ignore);
     event("end-input", int(action));
 #ifdef XP_BASE_OWNER

@@ -247,7 +247,101 @@ pub fn footnote_view(
     Ok(rect)
 }
 
-/// Existing EndOfBookOptions Action values stay local to this facade.
+/// The render task publishes the layout and contact guards under the same lock.
+#[repr(C)]
+pub struct EndInput {
+    pub list: *mut model::ListState,
+    pub hits: *const hits::Layout,
+    pub suppressed: u32,
+    pub last_held: u32,
+    pub count: u16,
+    pub suppressed_contact: u8,
+    pub last_contact: u8,
+    pub failed: u8,
+    pub resident: u8,
+    pub use_press: u8,
+}
+
+#[repr(C)]
+pub struct EndResult {
+    pub open_row: i32,
+    pub action: u8,
+    pub feedback: u8,
+}
+
+impl EndInput {
+    /// # Safety
+    /// The widget lock protects the exclusive list and optional disjoint hit layout.
+    pub unsafe fn update(&mut self, mut frame: Input) -> EndResult {
+        use crate::reader::values;
+        // The shared snapshot also includes raw directional and page buttons.
+        const BUTTONS: u32 = model::BACK | model::CONFIRM | model::NAV_NEXT | model::NAV_PREVIOUS;
+        let contact = frame.touch_flags & (model::TOUCH_PRESSED | model::TOUCH_HELD) != 0;
+        let held_over = self.suppressed & (frame.held | frame.released | frame.pressed) != 0
+            || (self.suppressed_contact != 0 && frame.touch_flags != 0);
+        self.last_held = frame.held & BUTTONS;
+        self.last_contact = u8::from(contact);
+        if self.failed != 0 {
+            self.suppressed |= self.last_held;
+            self.suppressed_contact |= self.last_contact;
+        }
+        self.suppressed &= self.last_held;
+        self.suppressed_contact &= self.last_contact;
+        if self.failed != 0 || held_over {
+            // Keep long Back available to the parent even after a failed paint.
+            let action = if frame.released & model::BACK != 0 {
+                if frame.held_ms < 1000 {
+                    values::END_LAST_PAGE
+                } else {
+                    0
+                }
+            } else if self.resident != 0
+                && (held_over
+                    || (frame.pressed & BUTTONS == 0
+                        && frame.touch_flags & model::TOUCH_PRESSED == 0))
+            {
+                0
+            } else {
+                values::END_REDRAW
+            };
+            return EndResult {
+                open_row: -1,
+                action: action as u8,
+                feedback: 0,
+            };
+        }
+
+        if frame.touch_flags != 0 {
+            if let Some(hit) = unsafe { self.hits.as_ref() }
+                .and_then(|layout| layout.hit(frame.touch_x, frame.touch_y))
+            {
+                frame.action = hit.action;
+                frame.value = hit.value;
+            }
+        }
+        let effect = end_update(
+            unsafe { &mut *self.list },
+            frame,
+            self.count,
+            self.use_press != 0,
+        );
+        let action = u32::from(effect.kind);
+        EndResult {
+            open_row: if action == values::END_OPEN_BOOK {
+                effect.value
+            } else {
+                -1
+            },
+            action: effect.kind,
+            feedback: u8::from(
+                frame.action != 0
+                    && frame.touch_flags & model::TOUCH_RELEASED != 0
+                    && matches!(action, values::END_OPEN_BOOK | values::END_GO_HOME),
+            ),
+        }
+    }
+}
+
 pub fn end_update(
     state: &mut model::ListState,
     input: Input,

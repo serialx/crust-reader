@@ -69,7 +69,9 @@ struct EndOfBookOptions {
   void loadOnce(const std::string&) { loaded = true; }
   bool menuActive() const { return loaded; }
   std::string fullPath(size_t index) const { return index == 0 ? "/next.epub" : ""; }
-  Action handleMenuInput(const MappedInputManager&, std::string*, HomeButtonAction = HomeButtonAction::Ignore);
+  XpUiReaderEndInput lockInput();
+  void finishInput(const XpUiReaderEndInput&, XpUiReaderEndResult, std::string&);
+  Action xtcInput(const MappedInputManager&, std::string*, HomeButtonAction = HomeButtonAction::Ignore);
   void render(GfxRenderer&, const MappedInputManager&) {
     assert(loaded && !ready);
     if (atFirstPaint) atFirstPaint(*this);
@@ -250,7 +252,7 @@ static void beforeFirstPaint(EndOfBookOptions& end) {
       else
         input.released = c.button;
       std::string path;
-      assert(end.handleMenuInput(input, &path) == c.action);
+      assert(end.xtcInput(input, &path) == c.action);
       if (c.action == EndOfBookOptions::Action::OpenBook) assert(path == "/next.epub");
       ++tested;
     }
@@ -259,7 +261,7 @@ static void beforeFirstPaint(EndOfBookOptions& end) {
   MappedInputManager touch;
   touch.touchReleased = true;
   std::string path;
-  assert(end.handleMenuInput(touch, &path) == EndOfBookOptions::Action::None);
+  assert(end.xtcInput(touch, &path) == EndOfBookOptions::Action::None);
   // ActivityManager's existing gate sees the held render lock, with either
   // first-open or previously rendered reader state, and refuses remote turns.
   assert(!xp_ui_reader_remote_allowed(0, 1, 1));

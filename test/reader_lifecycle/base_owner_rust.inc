@@ -488,14 +488,58 @@ static const LegacyEpubLeaves leaves = [] {
   table.physical.end_menu_active = [](void* end) -> uint8_t {
     unlocked(); assert(end == liveEnd && end); return liveEnd->menuActive();
   };
-  table.physical.end_input = [](void* end, uint8_t home, void (*result)(void*, uint8_t, XpAppText), void* context) {
-    unlocked(); assert(end == liveEnd && end && result && !borrowedPath);
-    std::string selected;
-    const auto action = liveEnd->handleMenuInput(active->mappedInput, &selected, static_cast<HomeButtonAction>(home));
-    assert(tracked(selected)); borrowedPath = &selected;
-    result(context, static_cast<uint8_t>(action), wire(selected));
-    unlocked(); assert(tracked(selected)); ++pathCallbacks;
-    borrowedPath = nullptr;
+  // Drive the actual Rust update from the five historical action cases.
+  static XpUiListState list;
+  static bool sampled;
+  table.physical.input_snapshot = [](XpUiInput* out) {
+    unlocked(); assert(liveEnd && !sampled && !borrowedPath);
+    sampled = true;
+    *out = {};
+    list = {};
+    using Action = EndOfBookOptions::Action;
+    switch (liveEnd->action) {
+      case Action::None: break;
+      case Action::Redraw: out->released = XP_UI_NAV_PREVIOUS | XP_UI_NAV_NEXT; break;
+      case Action::OpenBook: out->released = XP_UI_CONFIRM | XP_UI_BACK; break;
+      case Action::GoHome:
+        list.selected = 2;
+        out->pressed = XP_UI_CONFIRM;
+        out->released = XP_UI_CONFIRM | XP_UI_NAV_NEXT;
+        break;
+      case Action::LastPage: out->released = XP_UI_BACK | XP_UI_NAV_NEXT; break;
+    }
+  };
+  table.physical.end_input = [](void* end, uint8_t phase, XpEpubEndInput* frame) {
+    unlocked(); assert(end == liveEnd && end && sampled);
+    auto* selected = reinterpret_cast<std::string*>(frame->storage);
+    switch (phase) {
+      case XP_EPUB_END_LOCK:
+        assert(!borrowedPath);
+        new (selected) std::string();
+        frame->loan = {};
+        frame->loan.list = &list;
+        frame->loan.count = 3;
+        break;
+      case XP_EPUB_END_FINISH:
+        assert(!borrowedPath && !frame->result.feedback);
+        assert(frame->result.action == static_cast<uint8_t>(liveEnd->action));
+        assert(frame->result.open_row == (liveEnd->action == EndOfBookOptions::Action::OpenBook ? 0 : -1));
+        if (liveEnd->action == EndOfBookOptions::Action::Redraw) assert(list.selected == 2);
+        // Keep the frozen fixture's allocation trace, including its unused paths.
+        liveEnd->xtcInput(active->mappedInput, selected, HomeButtonAction::Ignore);
+        assert(tracked(*selected));
+        borrowedPath = selected;
+        frame->path = wire(*selected);
+        break;
+      case XP_EPUB_END_RELEASE:
+        assert(borrowedPath == selected && tracked(*selected));
+        std::destroy_at(selected);
+        ++pathCallbacks;
+        borrowedPath = nullptr;
+        sampled = false;
+        break;
+      default: assert(false);
+    }
   };
 
   return table;

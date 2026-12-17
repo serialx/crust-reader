@@ -168,6 +168,16 @@ typedef struct {
   uint8_t consumed;
 } XpEpubPopupInput;
 
+// LOCK lends the list and hits. FINISH returns the loan before feedback and path
+// construction. The selected path borrows storage in this frame until RELEASE.
+enum { XP_EPUB_END_LOCK, XP_EPUB_END_FINISH, XP_EPUB_END_RELEASE };
+typedef struct {
+  XpUiReaderEndInput loan;
+  XpUiReaderEndResult result;
+  XpAppText path;
+  uintptr_t storage[8];
+} XpEpubEndInput;
+
 enum { XP_EPUB_STATUS_LIVE, XP_EPUB_STATUS_PREPARE, XP_EPUB_STATUS_COMMIT };
 
 // Synchronous native facts for Rust composition; no font or paint callbacks.
@@ -511,8 +521,7 @@ typedef struct XpEpubLeaves {
   void (*end_close)(void* end);
   void (*end_load)(void* end, XpAppText path, XpAppText home_label);
   uint8_t (*end_menu_active)(void* end);
-  void (*end_input)(void* end, uint8_t home, void (*result)(void* context, uint8_t action, XpAppText selected_path),
-                    void* context);
+  void (*end_input)(void* end, uint8_t phase, XpEpubEndInput* frame);
   uint8_t (*end_paint)(void* end);
   // Fixture-only fields/signatures (HOST-RETIRE); absent from firmware.
 #ifdef XP_APP_TEST
@@ -703,6 +712,9 @@ XP_EPUB_ASSERT(sizeof(XpEpubSelectionArgs) == 24, "XpEpubSelectionArgs size");
 XP_EPUB_ASSERT(offsetof(XpEpubSelectionArgs, mode) == 16, "XpEpubSelectionArgs.mode");
 XP_EPUB_ASSERT(sizeof(XpEpubSessionEvent) == 24, "XpEpubSessionEvent size");
 XP_EPUB_ASSERT(offsetof(XpEpubSessionEvent, duration_seconds) == 16, "XpEpubSessionEvent.duration_seconds");
+XP_EPUB_ASSERT(sizeof(XpUiReaderEndInput) == 2 * sizeof(void*) + 16, "end input loan size");
+XP_EPUB_ASSERT(offsetof(XpEpubEndInput, path) == 2 * sizeof(void*) + 24, "end input path offset");
+XP_EPUB_ASSERT(sizeof(XpEpubEndInput) == 12 * sizeof(void*) + 24, "end input frame size");
 XP_EPUB_ASSERT(sizeof(XpEpubPopupInput) == 3, "XpEpubPopupInput size");
 XP_EPUB_ASSERT(offsetof(XpEpubPopupInput, active) == 0, "XpEpubPopupInput.active");
 XP_EPUB_ASSERT(offsetof(XpEpubPopupInput, changed) == 1, "XpEpubPopupInput.changed");
@@ -1024,9 +1036,7 @@ XP_EPUB_ASSERT(offsetof(XpDefinitionSelectionRequest, y) == 20, "selection reque
 #undef XP_EPUB_ASSERT
 
 #ifndef __cplusplus
-_Static_assert(_Generic(((XpEpubLeaves*)0)->end_input,
-                   void (*)(void*, uint8_t, void (*)(void*, uint8_t, XpAppText), void*): 1,
-                   default: 0),
+_Static_assert(_Generic(((XpEpubLeaves*)0)->end_input, void (*)(void*, uint8_t, XpEpubEndInput*): 1, default: 0),
                "XpEpubLeaves.end_input signature");
 #ifdef XP_APP_TEST
 _Static_assert(_Generic(((XpEpubLeaves*)0)->recents_add, void (*)(const XpAppBook*): 1, default: 0),

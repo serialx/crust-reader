@@ -96,8 +96,7 @@ static_assert(
     std::is_same_v<decltype(XpEpubLegacyPageServices::page_element), void (*)(void*, uint16_t, XpEpubElement*)>);
 static_assert(
     std::is_same_v<decltype(XpEpubLegacyPageServices::page_word), void (*)(void*, uint16_t, uint16_t, XpEpubWord*)>);
-static_assert(std::is_same_v<decltype(XpEpubLeaves::end_input),
-                             void (*)(void*, uint8_t, void (*)(void*, uint8_t, XpAppText), void*)>);
+static_assert(std::is_same_v<decltype(XpEpubLeaves::end_input), void (*)(void*, uint8_t, XpEpubEndInput*)>);
 static_assert(std::is_same_v<decltype(XpEpubLeaves::recents_add), void (*)(const XpAppBook*)>);
 static_assert(std::is_same_v<decltype(XpEpubLegacyPageServices::page_word_font),
                              int32_t (*)(void*, uint16_t, uint16_t, int32_t)>);

@@ -1718,11 +1718,23 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
                      XpAppText home) { static_cast<EndOfBookOptions*>(handle)->loadOnce(owned(path), view(home)); },
       .end_menu_active = [](void* handle) -> uint8_t { return static_cast<EndOfBookOptions*>(handle)->menuActive(); },
       .end_input =
-          [](void* handle, uint8_t home, void (*result)(void*, uint8_t, XpAppText), void* context) {
-            std::string path;
-            const auto action = static_cast<EndOfBookOptions*>(handle)->handleMenuInput(
-                *mapped, &path, static_cast<HomeButtonAction>(home));
-            result(context, static_cast<uint8_t>(action), text(path));
+          [](void* handle, uint8_t phase, XpEpubEndInput* frame) {
+            static_assert(sizeof(std::string) <= sizeof(frame->storage) && alignof(std::string) <= alignof(uintptr_t));
+            auto& end = *static_cast<EndOfBookOptions*>(handle);
+            auto* path = reinterpret_cast<std::string*>(frame->storage);
+            switch (phase) {
+              case XP_EPUB_END_LOCK:
+                new (path) std::string();
+                frame->loan = end.lockInput();
+                break;
+              case XP_EPUB_END_FINISH:
+                end.finishInput(frame->loan, frame->result, *path);
+                frame->path = text(*path);
+                break;
+              case XP_EPUB_END_RELEASE:
+                std::destroy_at(path);
+                break;
+            }
           },
       .end_paint = [](void* handle) -> uint8_t {
         return static_cast<EndOfBookOptions*>(handle)->render(*target, *mapped);

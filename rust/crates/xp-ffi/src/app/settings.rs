@@ -127,7 +127,7 @@ unsafe impl Host for NativeHost {
         }
     }
     fn text(&self, command: &Command, clip: Rect, value: &CStr) {
-        unsafe { (self.app.resources.text_draw)(command, clip, text(value)) };
+        unsafe { self.app.resources.draw_text(command, clip, text(value)) };
     }
     fn chrome(&self, command: &Command, clip: Rect, title: &CStr, icon: u8) {
         if icon == 0 {

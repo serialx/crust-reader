@@ -461,6 +461,17 @@ def audit(out, reference, mode):
     ):
         bind_header(image, legacy, linked, indirect, excluded)
     if mode != "base":
+        # The prepared pass borrows XpUiPaint.text at offset eight from the target loan.
+        app_paint = "xp_ffi::app::text_paint::paint"
+        factory = "GfxRenderer::uiPaint() const"
+        prepared = image.one(factory + "::{lambda(void*, XpGlyphTarget const*, XpUiCommand")
+        linked(app_paint, "xp_native_render_target", factory)
+        init = image.initializer(factory, prepared)
+        before = image.blocks[app_paint].split("<xp_native_render_target>", 1)[0]
+        offset = int(re.findall(r"addi\s+a1,sp,(\d+)", before)[-1]) + 8
+        load, = image.lines(app_paint, rf"lw\s+\w+,{offset}\(sp\)")
+        register = re.search(r"lw\s+(\w+),", load)[1]
+        image.indirect(app_paint, prepared, register, [*init, load])
         obs_parents = [n for n in ("xp_sd_font_prewarm", "xp_ffi::font_sd::resident") if OBSERVE in image.outgoing(n)]
         assert len(obs_parents) == 2
         for n in obs_parents:
@@ -484,8 +495,8 @@ def audit(out, reference, mode):
         for parent, path, callback, ending in (
             (positioned, [positioned, "xp_native_draw_pixels", draw], prepare, [prepare, ensure, "xp_sd_font_prewarm", OBSERVE]),
             (
-                "<xp_ffi::text_run::Run>::draw_styled",
-                ["<xp_ffi::text_run::Run>::draw_styled", draw],
+                "<xp_ffi::text_run::Run>::paint_styled",
+                ["<xp_ffi::text_run::Run>::paint_styled", draw],
                 "xp_ffi::text_run::prepare",
                 ["xp_ffi::text_run::prepare", "xp_ffi::font_sd::resident", OBSERVE],
             ),
@@ -1058,14 +1069,10 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
     valid_sink = "<xp_ui::ffi::Raster as xp_ui::draw::Sink>::resource_valid"
     valid_path = linked(RENDER, validate, valid_sink)
     im.indirect(valid_sink, VALID, "a3", im.initializer(SIMPLE, VALID))
-    text_draw = im.one(
-        "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiCommand const*, XpUiRect, XpAppText)"
-    )
+    app_paint = "xp_ffi::app::text_paint::paint"
+    text_draw = im.one("GfxRenderer::uiPaint() const::{lambda(void*, XpGlyphTarget const*, XpUiCommand")
     resource_table = "rustAppResources(GfxRenderer&, MappedInputManager&)::resources"
     table_addr, _ = im.objects[resource_table]
-    (text_addr,) = struct.unpack("<I", im.bytes_at(table_addr + 116, 4))
-    assert im.address[text_addr] == text_draw
-    text_slot = f"{resource_table}+116 = {text_addr:#x}"
     text_leaf = one("GfxRenderer::drawUiText(")
     im.edge(text_draw, text_leaf)
     im.raster_resource(RESOURCE, im.initializer(SIMPLE, RESOURCE))
@@ -1124,8 +1131,8 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
             linked(native, host, text_leaf)
             source_roots.append(([native, host], text_leaf))
         elif "message::Empty" not in owner:
-            im.indirect(paint_callback, text_draw, "a5", [text_slot])
-            source_roots.append(([text_draw], text_leaf))
+            im.edge(paint_callback, app_paint)
+            source_roots.append(([app_paint, text_draw], text_leaf))
         if "settings::NativeHost" in owner:
             shell = "xp_settings_shell_paint"
             im.edge(paint_callback, shell)

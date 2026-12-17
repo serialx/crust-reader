@@ -283,7 +283,9 @@ unsafe impl Host for NativeHost {
     }
     fn text(&self, command: &Command, clip: Rect, terminated: &[u8]) {
         unsafe {
-            (self.app.resources.text_draw)(command, clip, abi::Text::from_terminated(terminated))
+            self.app
+                .resources
+                .draw_text(command, clip, abi::Text::from_terminated(terminated))
         };
     }
     fn refresh(&self) {
@@ -365,7 +367,7 @@ mod replay {
             };
         }
         fn draw_text(&self, c: &Command, clip: Rect, text: &[u8]) {
-            unsafe { (self.0.text_draw)(c, clip, abi::Text::from_terminated(text)) };
+            unsafe { self.0.draw_text(c, clip, abi::Text::from_terminated(text)) };
         }
     }
     #[no_mangle]

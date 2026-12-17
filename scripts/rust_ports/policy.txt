@@ -216,7 +216,6 @@ callback EPUB.event_append # Rust events::append obtains native HalFile operatio
 
 # THEME-CHROME: provisional R8b exception, owner UI-SCENE CP3 (all-screens theme migration).
 # Three themes remain native for home/settings/keyboard/dialogs; a reader-only port would duplicate their composition.
-deferred App.text_draw THEME-CHROME # Reader toolbar_view.rs:140 and children/list.rs:63 still draw UI text through shared native chrome.
 deferred EPUB.child_header THEME-CHROME # Reader children/list.rs:53 -> RustReaderDrawing.cpp drawReaderHeader uses the shared native theme header.
 deferred App.footer_draw THEME-CHROME # Reader children/list.rs:59 and book_render.rs book_error draw shared native hints on menu and error screens.
 
@@ -340,7 +339,6 @@ owned xp_native_home_band_prepare xp_native_width textm # Measure the label.
 owned xp_native_home_band_prepare xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
 owned App.footer_draw xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned App.header_draw xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned App.text_draw xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_definition_draw_body xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_definition_selection_child xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_directional_hints xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
@@ -1081,6 +1079,7 @@ owned xp_vocabulary_append xp_hal_clock_read DICTIONARY-RESULT # Encode the boun
 owned xp_vocabulary_append xp_utf8_encode DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
 owned xp_vocabulary_append xp_utf8_safe_truncate DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
 
+import XP_APP_TEXT_FACTS # Query the locked prepared label pass and plan, and whether a glyph bitmap is in flash. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.
 import xp_reader_clock # Session timestamps borrow one bool out-parameter and the existing HAL clocks synchronously.
 import xp_reader_history # The history append borrows path and title only until return. No callbacks or retained pointers.
@@ -1188,8 +1187,6 @@ owned xp_native_reader_source xp_font_screen_page_pixels font_runtime # Include 
 owned xp_native_restore_navigation xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_keyboard_rows xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_keyboard_rows xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-owned App.text_draw xp_font_screen_page_pixels font_runtime # Keep the overflow metrics for the next toolbar title fit.
-owned App.text_draw xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned EPUB.child_sync xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned EPUB.child_text_settings xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned EPUB.end_paint xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.

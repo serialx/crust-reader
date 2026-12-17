@@ -148,7 +148,7 @@ impl Drawing<'_> {
             }
             handle => {
                 if let Some(text) = this.rows.text(handle) {
-                    unsafe { (this.services.text_draw)(command, clip, text) };
+                    unsafe { this.services.draw_text(command, clip, text) };
                 }
             }
         }

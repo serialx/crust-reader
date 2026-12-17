@@ -159,7 +159,7 @@ impl Labels<'_> {
             // Native Percent paints hints after its popup without a rotated clip.
             unsafe { (this.services.footer_draw)(labels.as_ptr()) };
         } else if let Some(text) = this.text(command.resource) {
-            unsafe { (this.services.text_draw)(command, clip, text) };
+            unsafe { this.services.draw_text(command, clip, text) };
         }
     }
 }

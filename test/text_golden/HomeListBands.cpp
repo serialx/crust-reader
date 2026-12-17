@@ -556,29 +556,39 @@ void homeTitleCuts(Fixture& f) {
   f.testTitle = nullptr;
 }
 
+extern "C" bool xp_app_test_fit_title(const void*, const XpUiCommand*, const char*, const char*);
 void titleWidths(GfxRenderer& renderer) {
   const auto* fonts = renderer.getFontMap().raw();
   for (const char* title :
        {"01 가나다라마바사아자차카타파하가나다라마바사아자차카타파하", "02 officeofficeofficeofficeoffice",
         "03 ÁÁÁÁÁÁÁÁÁÁÁÁÁÁÁÁÁÁÁÁ", "04 אבגדאבגדאבגדאבגדאבגדאבגדאבגד"}) {
     for (int width : {96, 132, 177}) {
-      sdGuard::begin(renderer, "Reader title", width);
-      assert(xp_font_files_begin(fonts));
-      auto* plan = xp_ui_plan_create(residentpanel::width(), residentpanel::height(), 24 * 1024);
-      assert(plan);
       std::string fitted;
-      {
-        GfxRenderer::RecordScope record(renderer, *plan);
-        auto line = UiPlanMetrics::fitTitle(renderer, UI_12_FONT_ID, title, width, 0);
-        assert(line);
-        fitted = line.get();
-        renderer.drawText(UI_12_FONT_ID, 0, 25, line.get());
+      for (bool rust : {false, true}) {
+        sdGuard::begin(renderer, "Reader title", width);
+        assert(xp_font_files_begin(fonts));
+        auto* plan = xp_ui_plan_create(residentpanel::width(), residentpanel::height(), 24 * 1024);
+        assert(plan);
+        {
+          GfxRenderer::RecordScope record(renderer, *plan);
+          if (rust) {
+            XpUiCommand command{};
+            command.font = UI_12_FONT_ID;
+            command.rect.w = width;
+            assert(xp_app_test_fit_title(fonts, &command, title, fitted.c_str()));
+          } else {
+            auto line = UiPlanMetrics::fitTitle(renderer, UI_12_FONT_ID, title, width, 0);
+            assert(line);
+            fitted = line.get();
+          }
+          renderer.drawText(UI_12_FONT_ID, 0, 25, fitted.c_str());
+        }
+        assert(xp_font_screen_load_pixels(fonts, XP_PIXELS_ONLY, plan) == XP_FONT_SCREEN_BOUND);
+        xp_ui_plan_drop(plan);
+        assert(fitted.size() >= 3);
+        sdGuard::checkTitleEdge(fitted == title ? "" : title + (fitted.size() - 3));
+        sdGuard::finish();
       }
-      assert(xp_font_screen_load_pixels(fonts, XP_PIXELS_ONLY, plan) == XP_FONT_SCREEN_BOUND);
-      xp_ui_plan_drop(plan);
-      assert(fitted.size() >= 3);
-      sdGuard::checkTitleEdge(fitted == title ? "" : title + (fitted.size() - 3));
-      sdGuard::finish();
       assert(xp_font_files_begin(fonts));
       assert(fitted == renderer.truncatedText(UI_12_FONT_ID, title, width));
       xp_font_files_cancel(fonts);

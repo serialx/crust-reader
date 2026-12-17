@@ -397,8 +397,8 @@ typedef struct {
   void (*popup_facts)(XpAppPopupFacts* facts);
 #endif
   void (*icon_draw)(uint8_t icon, XpUiRect rect);
-  void (*text_draw)(const XpUiCommand* command, XpUiRect clip, XpAppText text);
 #ifdef XP_APP_TEST
+  void (*text_draw)(const XpUiCommand* command, XpUiRect clip, XpAppText text);
   int32_t (*text_width)(XpAppText text, int32_t font, uint8_t style);
   int32_t (*line_height)(int32_t font);
 #endif
@@ -532,7 +532,7 @@ static_assert(sizeof(XpAppCompatibility) == 3 * sizeof(void*));
 #ifdef XP_APP_TEST
 static_assert(sizeof(XpAppResources) == 43 * sizeof(void*));
 #else
-static_assert(sizeof(XpAppResources) == 37 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 36 * sizeof(void*));
 #endif
 static_assert(sizeof(XpHalRawInput) == 12);
 static_assert(offsetof(XpHalRawInput, auxiliary) == 1);

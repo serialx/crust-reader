@@ -63,7 +63,10 @@ impl LookupNotice {
             clip: Rect,
         ) {
             let message = (*p.cast::<LookupNotice>()).message;
-            (crate::app::app().unwrap().resources.text_draw)(cmd, clip, message);
+            crate::app::app()
+                .unwrap()
+                .resources
+                .draw_text(cmd, clip, message);
         }
         let mut commands = [Command::default(); 3];
         let mut arena = Arena::new(&mut commands, &mut [], &mut [])?;

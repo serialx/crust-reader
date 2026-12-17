@@ -7,6 +7,21 @@
 #include "PreparedScreenText.h"
 #endif
 
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+#include <esp_memory_utils.h>
+
+// The render lock lends the current label pass and plan. Only flash pixels can outlive recording.
+struct AppTextFacts {
+  bool (*prepared)(const GfxRenderer*);
+  XpUiPlan* (*plan)(const GfxRenderer*);
+  bool (*flash)(const uint8_t*);
+};
+extern "C" const AppTextFacts XP_APP_TEXT_FACTS{
+    [](const GfxRenderer* renderer) { return PreparedScreenText::preparingOrReplaying(*renderer); },
+    [](const GfxRenderer* renderer) { return renderer->currentPlan(); },
+    [](const uint8_t* pixels) { return esp_ptr_in_drom(pixels); }};
+#endif
+
 void GfxRenderer::drawUiText(const XpUiCommand& command, XpUiRect clip, const char* text) const {
   const auto& renderer = *this;
   const auto previous = renderer.getClipRect();

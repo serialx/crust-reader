@@ -155,7 +155,7 @@ impl Drawing<'_, '_, '_> {
                 super::icons::draw(command.resource, command.rect, clip, 0);
             }
         } else if let Some(text) = this.rows.text(command.resource) {
-            unsafe { (this.rows.services.text_draw)(command, clip, text) };
+            unsafe { this.rows.services.draw_text(command, clip, text) };
         }
     }
 }

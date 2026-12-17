@@ -18,7 +18,9 @@
 #include <string>
 
 #include "../panel_reference/PageTargetBands.h"
+#include "../ui_runtime/app_leaves.h"
 #include "Trace.h"
+extern "C" void xp_app_test_text_paint(const XpAppResources*, const XpUiCommand*, XpUiRect, XpAppText);
 static GfxRenderer* target;
 static const XpGlyphTarget* bandOverride;
 
@@ -69,8 +71,48 @@ static void compare(const std::array<uint8_t, HalDisplay::BUFFER_SIZE>& expected
   }
   ++comparisons;
 }
+static void compareAppLabels(Side& native, Side& rust) {
+  target = &rust.renderer;
+  auto services = appTestResources();
+  services.text_width = [](XpAppText text, int32_t font, uint8_t style) -> int32_t {
+    std::string line(reinterpret_cast<const char*>(text.data), text.len);
+    return target->getTextWidth(font, line.c_str(), static_cast<EpdFontFamily::Style>(style));
+  };
+  for (int orientation = 0; orientation < 4; ++orientation) {
+    native.orient(orientation);
+    rust.orient(orientation);
+    for (const char* label : {"", "7", "a  wider word ", "Café", "漢字한국어", "אבגד English", "أبجد هوز"}) {
+      for (uint8_t lines : {0, 1, 3}) {
+        for (uint8_t style : {0, 1}) {
+          for (uint8_t align : {0, 1, 2}) {
+            XpUiCommand c{};
+            c.kind = XP_UI_TEXT_HANDLE;
+            c.font = UI_12_FONT_ID;
+            c.max_lines = lines;
+            c.style = style;
+            c.align = align;
+            c.rect = {15, 35, 44, 65};
+            for (bool inverted : {false, true}) {
+              native.display.inverted = rust.display.inverted = inverted;
+              c.paint = inverted;
+              const XpUiRect clip{20, 29, 33, 58};
+              const auto before = rust.renderer.getClipRect();
+              native.display.pixels.fill(0x69);
+              rust.display.pixels.fill(0x69);
+              native.renderer.drawUiText(c, clip, label);
+              xp_app_test_text_paint(&services, &c, clip, {reinterpret_cast<const uint8_t*>(label), strlen(label)});
+              compare(native.display.pixels, rust.display.pixels, "App label", comparisons);
+              assert(before == rust.renderer.getClipRect());
+            }
+          }
+        }
+      }
+    }
+  }
+}
 int main(int argc, char** argv) {
   Side native(argc > 1 ? argv[1] : nullptr, argc > 2), rust(argc > 1 ? argv[1] : nullptr, argc > 2);
+  compareAppLabels(native, rust);
   size_t test = 0;
   // Exact shipped English, Hebrew and Arabic messages; Korean samples cover fallback
   // rendering because this revision has no Korean translation catalog.

@@ -55,6 +55,10 @@ mod sync;
 #[cfg(test)]
 mod test_resources;
 mod text_fit;
+// The full host archive has the font catalog for pixel comparisons. The Home owner
+// fixture includes this module with stub fonts and intercepts commands at text_draw.
+#[cfg(all(not(test), any(not(feature = "app-test"), feature = "sd-font-catalog")))]
+pub(crate) mod text_paint;
 mod wifi;
 
 use abi::LaunchPayload;

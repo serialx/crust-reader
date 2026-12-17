@@ -79,7 +79,7 @@ impl Fit<'_> {
         out.assign(scratch.as_bytes()).map_err(|_| Error::Capacity)
     }
 
-    fn wrap(&self, mut rest: &[u8], lines: &mut [Text]) -> Result<usize, Error> {
+    pub(super) fn wrap(&self, mut rest: &[u8], lines: &mut [Text]) -> Result<usize, Error> {
         let mut count = 0;
         while !rest.is_empty() && self.width > 0 && count < lines.len() {
             if count + 1 == lines.len() {

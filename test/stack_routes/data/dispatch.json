@@ -534,7 +534,6 @@
     "source": "rust/crates/xp-ffi/src/app/epub/children/definition_view.rs:64",
     "targets": [
       "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText const*)#1}::_FUN(XpAppText const*)",
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiCommand const*, XpUiRect, XpAppText)#1}::_FUN(XpUiCommand const*, XpUiRect, XpAppText)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage const*, XpUiRect, long, long)#1}::_FUN(XpDefinitionPayloadStorage const*, XpUiRect, long, long)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage const*, long, long, long, long)#1}::_FUN(XpDefinitionPayloadStorage const*, long, long, long, long)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpEpubSettings*)#1}::_FUN(unsigned char, XpEpubSettings*)"
@@ -551,7 +550,6 @@
     "targets": [
       "<xp_ffi::app::epub::children::clipping_view::ClippingRows as xp_ffi::app::epub::children::list::Rows>::paint_special",
       "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText const*)#1}::_FUN(XpAppText const*)",
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiCommand const*, XpUiRect, XpAppText)#1}::_FUN(XpUiCommand const*, XpUiRect, XpAppText)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText, unsigned char)#1}::_FUN(XpUiRect, XpAppText, unsigned char)"
     ]
   },
@@ -559,12 +557,6 @@
     "source": "rust/crates/xp-ffi/src/app/resources.rs:208",
     "targets": [
       "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText const*)#1}::_FUN(XpAppText const*)"
-    ]
-  },
-  "<xp_ffi::app::epub::children::lookup_view::Drawing>::draw": {
-    "source": "rust/crates/xp-ffi/src/app/epub/children/lookup_view.rs:55",
-    "targets": [
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiCommand const*, XpUiRect, XpAppText)#1}::_FUN(XpUiCommand const*, XpUiRect, XpAppText)"
     ]
   },
   "<xp_ffi::app::epub::children::lookup_view::Drawing>::paint": {
@@ -646,8 +638,7 @@
   "<xp_ffi::app::epub::children::percent::Labels>::paint": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/percent.rs:131",
     "targets": [
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText const*)#1}::_FUN(XpAppText const*)",
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiCommand const*, XpUiRect, XpAppText)#1}::_FUN(XpUiCommand const*, XpUiRect, XpAppText)"
+      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText const*)#1}::_FUN(XpAppText const*)"
     ]
   },
   "<xp_ffi::app::epub::children::physical::Physical>::sample_theme": {
@@ -697,12 +688,6 @@
     "source": "rust/crates/xp-ffi/src/app/epub/children/lookup_view.rs:187",
     "targets": [
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiDictionaryPopup*)#1}::_FUN(XpUiDictionaryPopup*)"
-    ]
-  },
-  "<xp_ffi::app::epub::children::toolbar_view::Drawing>::paint": {
-    "source": "rust/crates/xp-ffi/src/app/epub/children/toolbar_view.rs:?",
-    "targets": [
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiCommand const*, XpUiRect, XpAppText)#1}::_FUN(XpUiCommand const*, XpUiRect, XpAppText)"
     ]
   },
   "<xp_ffi::app::epub::children::toolbar_view::Rows as xp_ui::reader_chrome::list::Resources>::window": {
@@ -792,12 +777,6 @@
     "source": "rust/crates/xp-ffi/src/app/home.rs:812",
     "targets": [
       "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText)#1}::_FUN(XpUiRect, XpAppText)"
-    ]
-  },
-  "<xp_ffi::app::keyboard::NativeHost as xp_ui::keyboard::owner::Host>::paint::paint::<xp_ui::keyboard::owner::PaintResources<xp_ffi::app::keyboard::NativeHost>>": {
-    "source": "rust/crates/xp-ffi/src/app/keyboard.rs:206",
-    "targets": [
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiCommand const*, XpUiRect, XpAppText)#1}::_FUN(XpUiCommand const*, XpUiRect, XpAppText)"
     ]
   },
   "<xp_ffi::app::keyboard::NativeMemory as xp_ui::keyboard::owner::storage::Memory>::allocate": {
@@ -1067,12 +1046,6 @@
     "targets": [
       "<xp_ui::utility::owner::labels::View<xp_ffi::app::dialog::NativeHost> as xp_ui::utility::owner::Resources>::paint::{closure#0}",
       "<xp_ui::utility::owner::labels::View<xp_ffi::app::dialog::NativeHost> as xp_ui::utility::view::Texts>::height::{closure#0}"
-    ]
-  },
-  "<xp_ui::utility::owner::labels::View<xp_ffi::app::dialog::NativeHost> as xp_ui::utility::owner::Resources>::paint::{closure#0}": {
-    "source": "rust/crates/xp-ffi/src/app/dialog.rs:248",
-    "targets": [
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiCommand const*, XpUiRect, XpAppText)#1}::_FUN(XpUiCommand const*, XpUiRect, XpAppText)"
     ]
   },
   "<xp_ui::utility::owner::labels::View<xp_ffi::app::dialog::NativeHost> as xp_ui::utility::view::Texts>::height": {

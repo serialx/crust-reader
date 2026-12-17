@@ -408,6 +408,13 @@ calls `xp_ui::ffi::render` in Rust. The shipping `XpAppResources` table has no
 `paint_scene` callback. Native-origin screens use `GfxRenderer::drawUiScene` and
 `xp_ui_render` to enter the same renderer.
 
+[App text](../../rust/crates/xp-ffi/src/app/text_paint.rs) uses the scene text
+service only while a prepared label sequence is active. Otherwise Rust intersects
+the clip on a local target, fits and aligns the lines and draws or records glyphs.
+A zero line limit paints one run at the given origin with the full style. Recorded
+SD titles keep the first overflow metrics for the next fit. The test-only App
+table still lets host fixtures intercept text commands.
+
 Geometry uses `xp_core::strip::Strip`, including orientation, clipping and strip
 origins. The target lends the existing framebuffer or active band; it allocates
 no framebuffer or arena. The native loan reports whether a font cache is bound;

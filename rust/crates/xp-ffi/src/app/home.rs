@@ -809,7 +809,7 @@ impl PaintContext<'_> {
         };
         if let Resource::Text(text) = resource {
             if let Some(text) = this.text(text) {
-                unsafe { (this.services.text_draw)(command, clip, text) };
+                unsafe { this.services.draw_text(command, clip, text) };
             }
             return;
         }

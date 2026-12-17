@@ -52,7 +52,7 @@ impl Drawing<'_> {
     ) {
         let this = unsafe { &*context.cast::<Self>() };
         if unsafe { (*command).resource } == view::MESSAGE {
-            unsafe { (this.services.text_draw)(command, clip, this.message) };
+            unsafe { this.services.draw_text(command, clip, this.message) };
             return;
         }
         let started = unsafe {

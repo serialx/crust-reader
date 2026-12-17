@@ -120,6 +120,25 @@ def qualify(spec, functions, blocks, att, work, proof):
     close = "freeink::content::readerProtectionClose(void*)"
     for label, route in spec["routes"].items():
         chain = route["segments"]
+        # The App painter uses the same glyph walk and width engine as the native origin.
+        for i, name in enumerate(chain):
+            if "lambda(XpUiCommand const*, XpUiRect, XpAppText)" not in name:
+                continue
+            assert name not in functions
+            paint = "xp_ffi::app::text_paint::paint"
+            draw_label = "xp_ffi::app::text_paint::draw"
+            if i + 1 == len(chain):
+                chain[i] = paint
+            elif "xp_native_draw_pixels" in chain[i:]:
+                chain[i:chain.index("xp_native_draw_pixels", i)+1] = [paint, draw_label, "<xp_ffi::text_run::Run>::paint_styled"]
+            else:
+                fit = "<xp_ffi::app::text_fit::Fit>::"
+                chain[i:chain.index("xp_native_width", i)] = [paint, draw_label, fit + "wrap", fit + "truncate",
+                        fit + "measure", "<xp_ffi::app::abi::Resources>::text_width"]
+            break
+        styled = "<xp_ffi::text_run::Run>::draw_styled"
+        if styled in chain:
+            chain.insert(chain.index(styled)+1, "<xp_ffi::text_run::Run>::paint_styled")
         # Both App and network mode rows now reach width through Rust wrapping.
         for i, name in enumerate(chain):
             prefix = []

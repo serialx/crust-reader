@@ -755,10 +755,14 @@ pub(crate) unsafe fn record_text(owner: *const Owner, font: i32, text: *const c_
     if text.is_null() {
         return;
     }
+    record_bytes(owner, font, CStr::from_ptr(text).to_bytes(), style);
+}
+
+pub(crate) unsafe fn record_bytes(owner: *const Owner, font: i32, text: &[u8], style: u8) {
     (*(*owner).cache.get()).record(
         ptr::addr_of!((*owner).registry),
         font,
-        CStr::from_ptr(text).to_bytes(),
+        text,
         style,
         physical(),
         &mut Compat(owner),
@@ -863,7 +867,7 @@ pub(crate) unsafe fn bitmap(
 #[repr(C)]
 pub struct GlyphContext {
     pub(crate) owner: *const Owner,
-    slot: *const *const FontData,
+    pub(crate) slot: *const *const FontData,
 }
 /// # Safety
 /// Context and stable slot remain live; glyph/source loans follow the synchronous raster contract.

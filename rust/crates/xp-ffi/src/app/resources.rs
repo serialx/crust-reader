@@ -276,6 +276,19 @@ impl Drop for Bitmap {
 }
 
 impl abi::Resources {
+    /// The command and terminated resource are lent under the render lock for this call.
+    pub unsafe fn draw_text(
+        &self,
+        command: *const xp_ui::scene::Command,
+        clip: xp_ui::scene::Rect,
+        text: abi::Text,
+    ) {
+        #[cfg(any(test, feature = "app-test"))]
+        (self.text_draw)(command, clip, text);
+        #[cfg(not(any(test, feature = "app-test")))]
+        super::text_paint::paint(self, &*command, clip, text);
+    }
+
     /// # Safety
     /// The renderer, input and font owners must be live for this synchronous snapshot.
     /// Keep the scratch facts out of the shared child entry and render frames.

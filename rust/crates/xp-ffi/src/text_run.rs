@@ -5,9 +5,10 @@ use crate::{
     font_runtime, font_sd, textm,
 };
 use core::{ffi::c_void, mem::MaybeUninit, ptr};
+#[cfg(feature = "display-uc8253")]
+use xp_core::glyph::{Bitmap, BitmapSource, Draw};
 use xp_core::{
     font::raw::FontData,
-    glyph::{Bitmap, BitmapSource, Draw},
     textm::native::{DiagnosticEvent, Engine},
 };
 
@@ -59,9 +60,9 @@ pub(crate) struct Run<'a> {
     engine: Engine,
     has_cache: bool,
 }
+#[repr(C)]
 struct Context {
-    owner: *const Owner,
-    slot: *const *const FontData,
+    glyphs: font_runtime::GlyphContext,
     paint: *mut textm::GlyphPaint,
     font: i32,
     fallback: bool,
@@ -122,6 +123,20 @@ impl<'a> Run<'a> {
         style: u8,
         black: bool,
     ) {
+        self.paint_styled(font, x, y, text, style, black, ptr::null_mut());
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) unsafe fn paint_styled(
+        &self,
+        font: i32,
+        x: i32,
+        y: i32,
+        text: &[u8],
+        style: u8,
+        black: bool,
+        plan: *mut c_void,
+    ) {
         self.with_glyph_context(
             font,
             x,
@@ -130,6 +145,29 @@ impl<'a> Run<'a> {
             style,
             black,
             |provider, resolved, len, context, paint| {
+                #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+                if !plan.is_null() {
+                    // The first field is the same glyph context as the native run. This miss
+                    // handler also enables file-backed UI glyph placements during recording.
+                    textm::xp_ui_plan_text(
+                        &mut *plan.cast(),
+                        provider,
+                        resolved,
+                        text.as_ptr(),
+                        len,
+                        style,
+                        0,
+                        -1,
+                        0,
+                        context,
+                        prepare,
+                        paint,
+                        font_runtime::xp_font_glyph_miss,
+                        crate::app::text_paint::XP_APP_TEXT_FACTS.flash,
+                    );
+                    return;
+                }
+                let _ = plan;
                 textm::draw_pixels(
                     provider,
                     resolved,
@@ -142,7 +180,7 @@ impl<'a> Run<'a> {
                     context,
                     prepare,
                     paint,
-                    miss,
+                    font_runtime::xp_font_glyph_miss,
                     None,
                 );
             },
@@ -225,8 +263,10 @@ impl<'a> Run<'a> {
             state: u8::from(black),
         };
         let mut context = Context {
-            owner: self.target.fonts,
-            slot: ptr::null(),
+            glyphs: font_runtime::GlyphContext {
+                owner: self.target.fonts,
+                slot: ptr::null(),
+            },
             paint: &mut paint,
             font: resolved,
             fallback: resolved != font,
@@ -249,21 +289,35 @@ unsafe extern "C" fn prepare(
     len: usize,
 ) -> *const *const FontData {
     let c = &mut *raw.cast::<Context>();
-    if c.has_cache && font_runtime::scanning(c.owner) != 0 {
-        font_runtime::record_text(c.owner, c.font, text.cast(), c.style);
+    if c.has_cache && font_runtime::scanning(c.glyphs.owner) != 0 {
+        font_runtime::record_bytes(
+            c.glyphs.owner,
+            c.font,
+            core::slice::from_raw_parts(text, len),
+            c.style,
+        );
         return ptr::null();
     }
     if c.fallback {
-        font_sd::resident(c.owner, c.font, c.style, text, len, false);
+        font_sd::resident(c.glyphs.owner, c.font, c.style, text, len, false);
     }
-    c.slot = Owner::slot(c.owner, c.font, c.style);
-    if c.slot.is_null() {
-        font_registry::report(c.owner, DiagnosticEvent::MissingFont as u32, c.font as u32);
+    c.glyphs.slot = Owner::slot(c.glyphs.owner, c.font, c.style);
+    if c.glyphs.slot.is_null() {
+        font_registry::report(
+            c.glyphs.owner,
+            DiagnosticEvent::MissingFont as u32,
+            c.font as u32,
+        );
         return ptr::null();
     }
-    font_registry::xp_font_registry_source(c.owner, c.slot.read(), &mut (*c.paint).source);
-    c.slot
+    font_registry::xp_font_registry_source(
+        c.glyphs.owner,
+        c.glyphs.slot.read(),
+        &mut (*c.paint).source,
+    );
+    c.glyphs.slot
 }
+#[cfg(feature = "display-uc8253")]
 unsafe extern "C" fn miss(
     raw: *mut c_void,
     cp: u32,
@@ -272,5 +326,5 @@ unsafe extern "C" fn miss(
     source: *mut BitmapSource,
 ) -> Bitmap {
     let c = &*raw.cast::<Context>();
-    font_runtime::miss(c.owner, c.slot, cp, glyph, draw, source)
+    font_runtime::miss(c.glyphs.owner, c.glyphs.slot, cp, glyph, draw, source)
 }

@@ -248,7 +248,11 @@ unsafe impl Host for NativeHost {
         painted
     }
     fn text(&self, command: &Command, clip: Rect, text: &CStr) {
-        unsafe { (self.app.resources.text_draw)(command, clip, native_text(text)) };
+        unsafe {
+            self.app
+                .resources
+                .draw_text(command, clip, native_text(text))
+        };
     }
     fn footer(&self, _: &Command, clip: Rect, labels: [Label; 4]) {
         let labels = labels.map(|label| match label {

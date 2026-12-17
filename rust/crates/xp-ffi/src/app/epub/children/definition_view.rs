@@ -89,7 +89,7 @@ impl Drawing<'_> {
                 body();
             }
             view::FOOTER => footer(this.services, state),
-            view::MESSAGE => unsafe { (this.services.text_draw)(command, clip, this.message) },
+            view::MESSAGE => unsafe { this.services.draw_text(command, clip, this.message) },
             _ => {}
         }
     }

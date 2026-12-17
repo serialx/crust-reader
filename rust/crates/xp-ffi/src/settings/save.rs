@@ -65,6 +65,8 @@ unsafe fn emit(json: &JsonOps) -> bool {
     true
 }
 
+// Keep the save buffers off the xp_app_loop stack on unrelated sleep and dictionary paths.
+#[inline(never)]
 pub(crate) fn save() -> bool {
     // beginReaderSave constructs the lock and byte sink in place. All loans
     // expire at endReaderSave, including on a short append or failed write.

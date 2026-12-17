@@ -518,7 +518,7 @@
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#2}::_FUN(unsigned char)"
+      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#1}::_FUN(unsigned char)"
     ]
   },
   "<xp_ffi::app::epub::children::definition_owned::DefinitionSession>::selection": {
@@ -1014,7 +1014,7 @@
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
       "XP_NETWORK_MODES_PHYSICAL::{lambda(unsigned char)#5}::_FUN(unsigned char)",
       "XP_NETWORK_MODES_PHYSICAL::{lambda(void*, XpUiSettingsLayout*)#1}::_FUN(void*, XpUiSettingsLayout*)",
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#2}::_FUN(unsigned char)",
+      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#1}::_FUN(unsigned char)",
       "xp_ui::network::modes::build"
     ]
   },
@@ -1056,7 +1056,7 @@
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#2}::_FUN(unsigned char)"
+      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#1}::_FUN(unsigned char)"
     ]
   },
   "<xp_ui::settings::root::Root<xp_ffi::app::settings::NativeHost>>::reserve": {

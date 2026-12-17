@@ -34,3 +34,11 @@ gtest_discover_tests(LibraryRustAllocationTest)
 
 add_test(NAME LibraryRecoveryBytes COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/check.py $<TARGET_FILE:LibraryOracle> recovery-v5.bin.gz --recovery)
+
+add_test(NAME HomeLibraryOracleBytes COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/check.py $<TARGET_FILE:LibraryOracle>)
+add_test(NAME HomeLibraryRecoveryBytes COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/check.py $<TARGET_FILE:LibraryOracle> recovery-v5.bin.gz --recovery)
+set_tests_properties(HomeLibraryOracleBytes HomeLibraryRecoveryBytes PROPERTIES ENVIRONMENT "XP_ORACLE_HOME=1")
+add_test(NAME HomeLibraryPublicBytes COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/check.py $<TARGET_FILE:LibraryOracle> --public $<TARGET_FILE:LibraryOracle>)

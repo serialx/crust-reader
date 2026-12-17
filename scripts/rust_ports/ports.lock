@@ -200,7 +200,6 @@ App.header_draw xp_ui_plan_text
 App.header_draw xp_ui_plan_triangle
 App.icon_draw xp_ui_plan_image
 App.icon_draw xp_ui_plan_shape
-App.library_open xp_library_validate
 App.library_rebuild XpEpubBookBorrow.item_size
 App.library_rebuild XpEpubBookBorrow.stream
 App.library_rebuild xp_book_document
@@ -224,8 +223,6 @@ App.library_rebuild xp_inflate_init
 App.library_rebuild xp_inflate_state_align
 App.library_rebuild xp_inflate_state_size
 App.library_rebuild xp_inflate_step
-App.library_rebuild xp_library_build
-App.library_rebuild xp_library_dirty
 App.library_rebuild xp_pkg_cache_destroy
 App.library_rebuild xp_pkg_pass_count
 App.library_rebuild xp_pkg_pass_create
@@ -240,7 +237,6 @@ App.library_rebuild xp_xtc_owner_drop
 App.library_rebuild xp_xtc_owner_init
 App.library_rebuild xp_xtc_owner_open
 App.library_rebuild xp_xtc_owner_view
-App.library_row xp_library_read
 App.placeholder_draw xp_font_scanning
 App.placeholder_draw xp_ui_plan_image
 App.placeholder_draw xp_ui_plan_shape

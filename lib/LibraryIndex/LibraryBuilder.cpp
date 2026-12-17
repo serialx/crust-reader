@@ -8,8 +8,10 @@
 #include <Xtc.h>
 #include <xp_ffi.h>
 
+#include <bit>
 #include <cstring>
 #include <iterator>
+#include <new>
 namespace library {
 namespace {
 constexpr char INDEX_PATH[] = "/.crosspoint/library.idx";
@@ -354,7 +356,36 @@ XpLibraryServices services(Context& context) {
 static_assert(sizeof(BuildStats) == sizeof(XpLibraryStats));
 static_assert(offsetof(BuildStats, outOfMemory) == offsetof(XpLibraryStats, out_of_memory));
 static_assert(offsetof(BuildStats, indexReplaced) == offsetof(XpLibraryStats, replaced));
+void logSummary(const XpLibraryStats& stats) {
+  (void)stats;
+  LOG_INF("LIBIDX",
+          "%s: %u books, %u folders, %u parsed, %u metadata reused, replaced %u, %u dup dropped, %u unreadable, %ums",
+          stats.replaced ? "built" : "FAILED", static_cast<unsigned>(stats.books), static_cast<unsigned>(stats.folders),
+          static_cast<unsigned>(stats.parsed), static_cast<unsigned>(stats.reused),
+          static_cast<unsigned>(stats.replaced), static_cast<unsigned>(stats.duplicates),
+          static_cast<unsigned>(stats.unreadable), static_cast<unsigned>(stats.walk_ms));
+}
+struct HomeBuild {
+  Context context{};
+  XpLibraryServices api = services(context);
+};
+static_assert(alignof(HomeBuild) <= alignof(void*));
+static_assert(sizeof(HomeBuild) <= (sizeof(void*) == 4 ? 56 : 128) * sizeof(void*));
 }  // namespace
+
+const XpLibraryServices* homeRebuildServices(void* storage, uint8_t** dirty, const XpLibraryStats* summary) {
+  if (dirty) {
+    *dirty = &dirtyInMemory;
+    return &(new (storage) HomeBuild{})->api;
+  }
+  if (summary) {
+    logSummary(*summary);
+  } else {
+    static_cast<HomeBuild*>(storage)->~HomeBuild();
+  }
+  return nullptr;
+}
+
 const char* libraryIndexPath() { return INDEX_PATH; }
 bool isLibraryBookFile(std::string_view path) {
   return xp_library_book(reinterpret_cast<const uint8_t*>(path.data()), path.size());
@@ -365,13 +396,7 @@ bool buildLibraryIndex(const char* root, BuildStats& stats, bool readMetadata) {
   const auto result = xp_library_build(&api, reinterpret_cast<const uint8_t*>(root), strlen(root) + 1,
                                        reinterpret_cast<XpLibraryStats*>(&stats), readMetadata, &dirtyInMemory);
   if (result == XP_LIBRARY_BUILD_EMIT_FAILED || result == XP_LIBRARY_BUILD_INSTALLED) {
-    LOG_INF("LIBIDX",
-            "%s: %u books, %u folders, %u parsed, %u metadata reused, replaced %u, %u dup dropped, %u unreadable, %ums",
-            stats.indexReplaced ? "built" : "FAILED", static_cast<unsigned>(stats.books),
-            static_cast<unsigned>(stats.folders), static_cast<unsigned>(stats.parsed),
-            static_cast<unsigned>(stats.metadataReused), static_cast<unsigned>(stats.indexReplaced),
-            static_cast<unsigned>(stats.duplicatesDropped), static_cast<unsigned>(stats.unreadableSkipped),
-            static_cast<unsigned>(stats.walkMs));
+    logSummary(std::bit_cast<XpLibraryStats>(stats));
   }
   if (result == XP_LIBRARY_BUILD_INSTALLED) xp_library_dirty(&api, &dirtyInMemory, 2);
   return result == XP_LIBRARY_BUILD_UNCHANGED || result == XP_LIBRARY_BUILD_INSTALLED;

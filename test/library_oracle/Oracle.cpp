@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -11,7 +12,15 @@
 #include "LibraryText.h"
 
 using namespace library;
+extern "C" uint8_t xp_test_home_library_build(decltype(&homeRebuildServices), uint8_t, XpLibraryStats*);
 namespace {
+bool build(BuildStats& stats) {
+  if (std::getenv("XP_ORACLE_HOME")) {
+    return xp_test_home_library_build(homeRebuildServices, true, reinterpret_cast<XpLibraryStats*>(&stats));
+  }
+  return buildLibraryIndex("/", stats, true);
+}
+
 void bytes(const void* p, size_t n) {
   if (n) std::fwrite(p, 1, n, stdout);
 }
@@ -98,7 +107,7 @@ int main(int argc, char** argv) {
       for (unsigned fault = 0; fault < 5; ++fault) {
         for (int after = 0; after < 8; ++after) {
           populate();
-          if (!buildLibraryIndex("/", s, true)) return 4;
+          if (!build(s)) return 4;
           const auto valid = fake::files[libraryIndexPath()]->bytes;
           fake::add("/.crosspoint/library.bak", "");
           fake::files["/.crosspoint/library.bak"]->bytes = valid;
@@ -111,7 +120,7 @@ int main(int argc, char** argv) {
           if (fault == 2) fake::failRead = after;
           if (fault == 3) fake::failOpen = after;
           if (fault == 4) fake::failMkdir = after;
-          state(buildLibraryIndex("/", s, true), s);
+          state(build(s), s);
           number(fake::failureTriggered);
         }
       }
@@ -140,34 +149,34 @@ int main(int argc, char** argv) {
       fake::files[path]->reportedSize = size;
       bookMetadata[path] = {title == "-" ? "" : unhex(title), author == "-" ? "" : unhex(author), true};
     }
-    state(buildLibraryIndex("/", s, true), s);
+    state(build(s), s);
     readIndex();
-    state(buildLibraryIndex("/", s, true), s);
+    state(build(s), s);
     readIndex();
     return std::ferror(stdout) ? 1 : 0;
   }
 
   populate();
-  state(buildLibraryIndex("/", s, true), s);
+  state(build(s), s);
   readIndex();
   const auto valid = fake::files[libraryIndexPath()]->bytes;
-  state(buildLibraryIndex("/", s, true), s);
+  state(build(s), s);
   fake::extraDirectoryEntries.clear();
   Storage.rename("/Books/0/0.epub", "/Books/renamed.epub");
   fake::files.erase("/Books/0/1.epub");
   fake::add("/new.txt", "new", 99);
-  state(buildLibraryIndex("/", s, true), s);
+  state(build(s), s);
   readIndex();
   for (unsigned kind = 0; kind < 4; kind++) {
     for (int fail = 0; fail < 80; fail++) {
       populate();
-      buildLibraryIndex("/", s, true);
+      build(s);
       fake::add("/new.epub", "added", 99);
       if (kind == 0) fake::failRead = fail;
       if (kind == 1) fake::failWrite = fail;
       if (kind == 2) fake::failAlloc = fail;
       if (kind == 3) fake::failRename = fail;
-      state(buildLibraryIndex("/", s, true), s);
+      state(build(s), s);
       number(fake::failureTriggered);
     }
   }

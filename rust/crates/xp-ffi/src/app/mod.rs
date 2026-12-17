@@ -31,6 +31,7 @@ mod epub;
 pub(crate) use epub::reader_image_fingerprint;
 mod home;
 mod home_books;
+mod home_library;
 mod home_text;
 #[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
 mod home_thumbnail;

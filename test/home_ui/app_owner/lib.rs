@@ -41,6 +41,10 @@ mod dictionary {
 }
 #[path = "../../../rust/crates/xp-ffi/src/section_cache.rs"]
 mod section_cache;
+#[path = "../../../rust/crates/xp-ffi/src/library.rs"]
+mod library;
+#[path = "../../../rust/crates/xp-ffi/src/system_items.rs"]
+mod system_items;
 #[path = "../../../rust/crates/xp-ffi/src/json.rs"]
 mod json;
 #[path = "../../../rust/crates/xp-ffi/src/json_value.rs"]

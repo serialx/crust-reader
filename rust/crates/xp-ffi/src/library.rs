@@ -78,7 +78,7 @@ pub unsafe extern "C" fn xp_library_offset(header: *const c_void, n: u16, sectio
     }
 }
 #[path = "library/builder.rs"]
-mod builder;
+pub(crate) mod builder;
 use xp_core::library::{
     format::Record,
     reader::{self, Identity, Read},

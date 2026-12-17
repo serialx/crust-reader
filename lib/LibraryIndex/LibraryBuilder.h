@@ -19,6 +19,8 @@
 //   * Install is write-then-rename, so an interrupted build leaves the previous
 //     index untouched rather than a half-written one.
 
+#include <xp_ffi.h>
+
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -68,6 +70,10 @@ struct BuildStats {
 // it stops the normal EPUB parser at the end of <metadata>, before the manifest,
 // without building the reader's spine, TOC, CSS, or section caches.
 bool buildLibraryIndex(const char* rootPath, BuildStats& stats, bool readMetadata = false);
+
+// Home supplies aligned stack storage (56 pointer words on device, 128 on host).
+// A dirty output begins the loan. A summary logs it. Two nulls end the loan.
+const XpLibraryServices* homeRebuildServices(void* storage, uint8_t** dirty, const XpLibraryStats* summary);
 
 // Live index path, shared by the builder and activity.
 const char* libraryIndexPath();

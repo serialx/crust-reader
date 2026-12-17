@@ -36,12 +36,10 @@ inline XpAppResources appTestResources() {
       .opds_count = [](void) -> uint32_t { return {}; },
       .xtc_storage = [](void*, void**, const void**) -> void* { return {}; },
       .library_open = [](void) -> void* { return {}; },
-      .library_count = [](void* library) -> uint32_t { return {}; },
-      .library_row = [](void* library, uint32_t row, uint8_t metadata, XpAppBookSink sink, void* context) -> uint8_t {
-        return {};
-      },
-      .library_close = [](void* library) -> void {},
-      .library_rebuild = [](uint8_t metadata) -> uint8_t { return {}; },
+      .library_count = [](void*, uint8_t*) -> uint64_t { return {}; },
+      .library_row = [](void*, uint32_t, uint8_t*, size_t) -> uint8_t { return {}; },
+      .library_close = [](void*, uint8_t) -> void {},
+      .library_rebuild = [](void*, uint8_t**, const XpLibraryStats*) -> const XpLibraryServices* { return {}; },
       .book_open = [](XpAppBookKind kind, XpAppText path) -> void* { return {}; },
       .book_cache = [](void*, uint8_t*) -> XpAppText { return {}; },
       .book_load = [](void* book, uint8_t build_missing, uint8_t skip_css) -> uint8_t { return {}; },

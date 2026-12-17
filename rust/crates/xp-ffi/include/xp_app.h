@@ -365,10 +365,11 @@ typedef struct {
   // Null allocates an uninitialized XTC parser. Pass it back after Rust drops the owner.
   void* (*xtc_storage)(void* release, void** owner, const void** leaves);
   void* (*library_open)(void);
-  uint32_t (*library_count)(void* library);
-  uint8_t (*library_row)(void* library, uint32_t row, uint8_t metadata, XpAppBookSink sink, void* context);
-  void (*library_close)(void* library);
-  uint8_t (*library_rebuild)(uint8_t metadata);
+  // Read the 64-byte header and return the file byte count, or zero on failure.
+  uint64_t (*library_count)(void* library, uint8_t* header);
+  uint8_t (*library_row)(void* library, uint32_t offset, uint8_t* bytes, size_t length);
+  void (*library_close)(void* library, uint8_t rejection);
+  const XpLibraryServices* (*library_rebuild)(void* storage, uint8_t** dirty, const XpLibraryStats* summary);
   void* (*book_open)(XpAppBookKind kind, XpAppText path);
   // Borrowed until the next book operation. The flag selects the PSRAM text-cover check.
   XpAppText (*book_cache)(void* book, uint8_t* check_companion);

@@ -2,11 +2,13 @@ extern crate alloc;
 
 use super::{
     abi,
-    resources::{Identity, Library, Recent, Text},
+    home_library::{self, Library},
+    resources::{Identity, Recent, Text},
 };
 use alloc::vec::Vec;
 use core::{ffi::c_void, ptr::NonNull};
 use xp_core::i18n::ids::{STR_LIBRARY_REBUILDING, STR_LOADING_POPUP};
+use xp_core::library::{format::Record, reader};
 use xp_ui::scene::Rect;
 
 pub(super) unsafe fn visit_recents(
@@ -174,6 +176,7 @@ impl Collection {
         1
     }
 
+    #[inline(never)]
     fn fill_library(&mut self, metadata: bool) {
         if self.identities.len() >= self.limit {
             return;
@@ -181,45 +184,67 @@ impl Collection {
         let Some(mut library) = Library::open(self.services) else {
             return;
         };
-        if library.count().is_none() {
+        let mut header = library.header();
+        if header.is_none() {
             drop(library);
             unsafe {
                 self.services
                     .popup_draw(self.services.translate(STR_LIBRARY_REBUILDING))
             };
-            if unsafe { (self.services.library_rebuild)(u8::from(metadata)) } == 0 {
+            if !home_library::rebuild(self.services, metadata) {
                 return;
             }
             let Some(reopened) = Library::open(self.services) else {
                 return;
             };
             library = reopened;
+            header = library.header();
         }
-        let Some(count) = library.count() else { return };
-        for row in 0..count {
-            if self.identities.len() >= self.limit {
+        let Some(header) = header else { return };
+        let mut record = Record::default();
+        for row in 0..header.books {
+            if self.identities.len() >= self.limit || library.oom {
                 break;
             }
-            let path = match library.row(row, false) {
-                Ok(Some(book)) => book,
-                Ok(None) => continue,
-                Err(()) => break,
-            };
-            if self
-                .identities
-                .iter()
-                .any(|existing| existing.path.bytes() == path.identity.path.bytes())
-                || unsafe { (self.services.recent_missing)(path.identity.path.wire()) } != 0
+            const RECENT_DESC: u8 = 1;
+            let ordinal = reader::ordinal(&header, &mut library, RECENT_DESC, row);
+            if !reader::record(&header, &mut library, ordinal, &mut record)
+                || !reader::path(&header, &mut library, &record)
             {
                 continue;
             }
-            let mut book = match library.row(row, true) {
-                Ok(Some(book)) => book,
-                Ok(None) => continue,
-                Err(()) => break,
+            let Some(path) = library.text() else { break };
+            if self
+                .identities
+                .iter()
+                .any(|existing| existing.path.bytes() == path.bytes())
+                || unsafe { (self.services.recent_missing)(path.wire()) } != 0
+            {
+                continue;
+            }
+            if (!reader::blob(&header, &mut library, &record, 1) || library.empty())
+                && !reader::name(&header, &mut library, &record, false)
+            {
+                continue;
+            }
+            let Some(title) = library.text() else { break };
+            let author = if reader::blob(&header, &mut library, &record, 0) {
+                let Some(author) = library.text() else { break };
+                author
+            } else {
+                Text::default()
             };
-            book.identity.path = path.identity.path;
-            self.push(book);
+            if library.failed || library.oom {
+                break;
+            }
+            self.push(Recent {
+                identity: Identity {
+                    path,
+                    title,
+                    author,
+                },
+                cover: Text::default(),
+            });
         }
     }
 }
@@ -428,46 +453,65 @@ pub(super) mod tests {
     pub unsafe extern "C" fn library_open() -> *mut c_void {
         core::ptr::NonNull::<u8>::dangling().as_ptr().cast()
     }
-    pub unsafe extern "C" fn library_count(_: *mut c_void) -> u32 {
-        3
+    pub unsafe extern "C" fn library_count(_: *mut c_void, header: *mut u8) -> u64 {
+        use xp_core::library::format::{layout, Header};
+        let mut h = Header {
+            books: 3,
+            folders: 1,
+            ..Header::default()
+        };
+        layout(&mut h, 2, 96);
+        unsafe { header.cast::<Header>().write_unaligned(h) };
+        u64::from(h.size)
     }
-    pub unsafe extern "C" fn library_close(_: *mut c_void) {}
+    pub unsafe extern "C" fn library_close(_: *mut c_void, rejection: u8) {
+        assert_eq!(rejection, 0);
+    }
     pub unsafe extern "C" fn recent_missing(path: abi::Text) -> u8 {
         u8::from(unsafe { path.bytes() } == Some(b"/missing".as_slice()))
     }
     pub unsafe extern "C" fn library_row(
         _: *mut c_void,
-        row: u32,
-        metadata: u8,
-        sink: abi::BookSink,
-        context: *mut c_void,
+        offset: u32,
+        data: *mut u8,
+        len: usize,
     ) -> u8 {
-        let empty = abi::Text::from_bytes(b"");
-        if metadata != 0 {
-            METADATA_READS.fetch_or(1 << row, Ordering::Relaxed);
-            if row < 2 {
-                IO_FAILED.store(true, Ordering::Relaxed);
+        let out = unsafe { core::slice::from_raw_parts_mut(data, len) };
+        let names = [b"duplicate".as_slice(), b"missing", b"valid"];
+        match offset {
+            512 => out[0] = 1,
+            513 => out[0] = b'/',
+            1024..1536 => {
+                let row = (offset - 1024) / 128;
+                let record = Record {
+                    name_off: row * 32,
+                    name_len: names[row as usize].len() as u8,
+                    ..Record::default()
+                };
+                unsafe { data.cast::<Record>().write_unaligned(record) };
             }
+            1542..1548 => out.copy_from_slice(&((1546 - offset) as u16 / 2).to_le_bytes()),
+            2048..2144 => {
+                let row = (offset - 2048) / 32;
+                let field = (offset - 2048) % 32;
+                if field == 8 {
+                    out.copy_from_slice(names[row as usize]);
+                } else {
+                    METADATA_READS.fetch_or(1 << row, Ordering::Relaxed);
+                    match (row, field) {
+                        (2, 13) => out[0] = 0,
+                        (2, 14) => out[0] = 11,
+                        (2, 15) => out.copy_from_slice(b"Valid title"),
+                        _ => {
+                            IO_FAILED.store(true, Ordering::Relaxed);
+                            return 0;
+                        }
+                    }
+                }
+            }
+            _ => return 0,
         }
-        if IO_FAILED.load(Ordering::Relaxed) {
-            return 2;
-        }
-        let path = [b"/duplicate".as_slice(), b"/missing", b"/valid"][row as usize];
-        let book = abi::Book {
-            path: if metadata == 0 {
-                abi::Text::from_bytes(path)
-            } else {
-                empty
-            },
-            title: if metadata != 0 {
-                abi::Text::from_bytes(b"Valid title")
-            } else {
-                empty
-            },
-            author: empty,
-            cover: empty,
-        };
-        unsafe { sink(context, &book) }
+        1
     }
 
     #[test]

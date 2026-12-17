@@ -10,7 +10,6 @@
 #include <HalStorage.h>
 #include <I18n.h>
 #include <LibraryBuilder.h>
-#include <LibraryIndexFile.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <Txt.h>
@@ -60,12 +59,6 @@ XpUiRect rect(Rect r) {
           static_cast<int16_t>(r.height)};
 }
 
-struct LibraryReader {
-  library::LibraryIndexFile index;
-  library::ClixRecord record;
-  std::string path;
-  uint32_t row = UINT32_MAX;
-};
 using BookReader = std::variant<Epub, Xtc>;
 struct BitmapReader {
   HalFile file;
@@ -193,42 +186,29 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
       .opds_count = []() -> uint32_t { return OPDS_STORE.getServers().size(); },
       .xtc_storage = HomeBookStorage::xtcStorage,
       .library_open = []() -> void* {
-        auto reader = makeUniqueNoThrow<LibraryReader>();
-        if (!reader) return nullptr;
-        reader->index.open(library::libraryIndexPath());
-        return reader.release();
+        auto file = makeUniqueNoThrow<HalFile>();
+        if (!file) return nullptr;
+        Storage.openFileForRead("LIBIDX", library::libraryIndexPath(), *file);
+        return file.release();
       },
-      .library_count = [](void* object) -> uint32_t {
-        const auto& reader = *static_cast<LibraryReader*>(object);
-        return reader.index.isOpen() ? reader.index.bookCount() : UINT32_MAX;
+      .library_count = [](void* object, uint8_t* header) -> uint64_t {
+        auto& file = *static_cast<HalFile*>(object);
+        constexpr size_t length = sizeof(library::ClixHeader);
+        if (!file.isOpen() || file.read(header, length) != static_cast<int>(length)) return 0;
+        return file.fileSize64();
       },
-      .library_row = [](void* object, uint32_t row, uint8_t metadata, XpAppBookSink sink, void* context) -> uint8_t {
-        auto& reader = *static_cast<LibraryReader*>(object);
-        if (row >= reader.index.bookCount()) return 0;
-        if (!metadata) {
-          reader.row = UINT32_MAX;
-          if (!reader.index.readRecord(reader.index.ordinalForRow(library::SortOrder::RecentDesc, row),
-                                       reader.record) ||
-              !reader.index.readPath(reader.record, reader.path))
-            return 0;
-          reader.row = row;
-          const XpAppBook view{text(reader.path), {}, {}, {}};
-          return sink(context, &view);
-        }
-        if (metadata != 1 || row != reader.row) return 2;
-        std::string title;
-        std::string author;
-        if (!reader.index.readTitle(reader.record, title) && !reader.index.readName(reader.record, title)) return 0;
-        reader.index.readAuthor(reader.record, author);
-        if (reader.index.ioFailed()) return 2;
-        const XpAppBook view{{}, text(title), text(author), {}};
-        return sink(context, &view);
+      .library_row = [](void* object, uint32_t offset, uint8_t* bytes, size_t length) -> uint8_t {
+        auto& file = *static_cast<HalFile*>(object);
+        return file.seekSet(offset) && file.read(bytes, length) == static_cast<int>(length);
       },
-      .library_close = [](void* object) { delete static_cast<LibraryReader*>(object); },
-      .library_rebuild = [](uint8_t metadata) -> uint8_t {
-        library::BuildStats stats;
-        return library::buildLibraryIndex("/", stats, metadata != 0);
-      },
+      .library_close =
+          [](void* object, uint8_t rejection) {
+            if (rejection)
+              LOG_INF("LIBIDX", "index rejected: %s",
+                      library::clixValidityName(static_cast<library::ClixValidity>(rejection)));
+            delete static_cast<HalFile*>(object);
+          },
+      .library_rebuild = library::homeRebuildServices,
       .book_open = [](XpAppBookKind kind, XpAppText path) -> void* {
         switch (kind) {
           case XP_APP_BOOK_REFLOWABLE:

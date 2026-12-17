@@ -275,57 +275,6 @@ impl Drop for Bitmap {
     }
 }
 
-pub struct Library {
-    object: NonNull<c_void>,
-    services: &'static abi::Resources,
-}
-
-impl Library {
-    pub fn open(services: &'static abi::Resources) -> Option<Self> {
-        Some(Self {
-            object: NonNull::new(unsafe { (services.library_open)() })?,
-            services,
-        })
-    }
-
-    /// Native ordinals are u16; MAX denotes an index that did not open.
-    pub fn count(&self) -> Option<u32> {
-        let count = unsafe { (self.services.library_count)(self.object.as_ptr()) };
-        (count != u32::MAX).then_some(count)
-    }
-
-    pub fn row(&mut self, row: u32, metadata: bool) -> Result<Option<Recent>, ()> {
-        struct Capture(Option<Recent>, bool);
-        unsafe extern "C" fn sink(context: *mut c_void, book: *const abi::Book) -> u8 {
-            let capture = unsafe { &mut *context.cast::<Capture>() };
-            capture.0 = unsafe { book.as_ref().and_then(|book| Recent::copy(book)) };
-            capture.1 = capture.0.is_none();
-            u8::from(!capture.1)
-        }
-        let mut capture = Capture(None, false);
-        let status = unsafe {
-            (self.services.library_row)(
-                self.object.as_ptr(),
-                row,
-                u8::from(metadata),
-                sink,
-                (&mut capture as *mut Capture).cast(),
-            )
-        };
-        if status > 1 || capture.1 {
-            Err(())
-        } else {
-            Ok(capture.0)
-        }
-    }
-}
-
-impl Drop for Library {
-    fn drop(&mut self) {
-        unsafe { (self.services.library_close)(self.object.as_ptr()) };
-    }
-}
-
 impl abi::Resources {
     /// # Safety
     /// The renderer, input and font owners must be live for this synchronous snapshot.

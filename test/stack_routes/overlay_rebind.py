@@ -256,6 +256,11 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
 
     # Bind frozen routes and callback edges to the current input and painter signatures.
     def qualify(step):
+        # Home's rebuild no longer takes a single byte. Refresh is now the first such lambda.
+        if step == "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#2}::_FUN(unsigned char)":
+            current = step.replace("#2", "#1")
+            assert step not in by_name and current in by_name
+            return current
         if step.startswith(("drawReaderHeader(", "drawReaderToolbarIcon(", "sampleReaderUtilityLayout(",
                             "DefinitionPayload::drawHeader(")):
             return step.replace("GfxRenderer&", "GfxRenderer const&")

@@ -19,7 +19,11 @@ unsafe extern "C" fn xtc_storage(
 ) -> *mut core::ffi::c_void {
     panic!("unexpected resource callback: xtc_storage")
 }
-unsafe extern "C" fn library_rebuild(_arg0: u8) -> u8 {
+unsafe extern "C" fn library_rebuild(
+    _: *mut core::ffi::c_void,
+    _: *mut *mut u8,
+    _: *const core::ffi::c_void,
+) -> *const core::ffi::c_void {
     panic!("unexpected resource callback: library_rebuild")
 }
 unsafe extern "C" fn book_open(_arg0: BookKind, _arg1: Text) -> *mut core::ffi::c_void {

@@ -43,7 +43,7 @@ pub(crate) mod test_resources;
 // Complete the shared test resource table's catalog bindings; children must never call them.
 pub(crate) mod home_books {
     pub mod tests {
-        use super::super::abi::{BookSink, Text};
+        use super::super::abi::Text;
         use core::ffi::c_void;
         pub unsafe extern "C" fn recent_missing(_: Text) -> u8 {
             panic!("catalog access")
@@ -51,19 +51,18 @@ pub(crate) mod home_books {
         pub unsafe extern "C" fn library_open() -> *mut c_void {
             panic!("catalog access")
         }
-        pub unsafe extern "C" fn library_count(_: *mut c_void) -> u32 {
+        pub unsafe extern "C" fn library_count(_: *mut c_void, _: *mut u8) -> u64 {
             panic!("catalog access")
         }
         pub unsafe extern "C" fn library_row(
             _: *mut c_void,
             _: u32,
-            _: u8,
-            _: BookSink,
-            _: *mut c_void,
+            _: *mut u8,
+            _: usize,
         ) -> u8 {
             panic!("catalog access")
         }
-        pub unsafe extern "C" fn library_close(_: *mut c_void) {
+        pub unsafe extern "C" fn library_close(_: *mut c_void, _: u8) {
             panic!("catalog access")
         }
     }

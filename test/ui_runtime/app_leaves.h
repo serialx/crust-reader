@@ -102,7 +102,7 @@ inline XpAppRuntime appTestRuntime() {
       .fading_fix = [](uint8_t enabled) -> void {},
       .memory_diagnostic = [](void) -> void {},
       .console_service = [](uint8_t) -> uint8_t { return 0; },
-      .screenshot = [](void) -> void {},
+      .screenshot = [](const XpAppScreenshot*) -> void {},
       .touch_feedback = [](uint8_t long_press) -> void {},
       .frontlight_present = [](void) -> uint8_t { return {}; },
       .frontlight_state = [](void) -> uint8_t { return {}; },

@@ -683,7 +683,7 @@ pub struct Runtime {
     pub display_poll: unsafe extern "C" fn(u8, u8),
     pub memory_diagnostic: unsafe extern "C" fn(),
     pub console_service: unsafe extern "C" fn(u8) -> u8,
-    pub screenshot: unsafe extern "C" fn(),
+    pub screenshot: unsafe extern "C" fn(*const Screenshot),
     pub touch_feedback: unsafe extern "C" fn(u8),
     pub frontlight_present: unsafe extern "C" fn() -> u8,
     #[cfg(feature = "app-test")]

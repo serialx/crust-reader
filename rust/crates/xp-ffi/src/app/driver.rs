@@ -203,7 +203,7 @@ fn iteration(app: &App, state: &mut State) {
         if !state.screenshot_active {
             state.screenshot_active = true;
             let _guard = <App as xp_ui::app::Services<super::Owner>>::render_lock(app);
-            unsafe { (app.runtime.screenshot)() };
+            super::take_screenshot(app.runtime);
         }
         return;
     }

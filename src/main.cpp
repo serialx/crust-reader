@@ -811,7 +811,7 @@ const XpAppRuntime& appRuntime() {
 #endif
           },
       .console_service = serviceConsole,
-      .screenshot = [] { ScreenshotUtil::takeScreenshot(renderer); },
+      .screenshot = [](const XpAppScreenshot* info) { ScreenshotUtil::takeScreenshot(renderer, *info); },
       .touch_feedback = [](uint8_t longPress) { haptic_feedback::touchAction(longPress != 0); },
       .frontlight_present = []() -> uint8_t { return Frontlight.present(); },
       .light_state = []() { return Frontlight.lightState(); },

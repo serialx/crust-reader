@@ -3,7 +3,7 @@ namespace FsHelpers {
 static void sanitizePathComponentForFat32(const char* in, char* out, size_t size) { snprintf(out, size, "%s", in); }
 }  // namespace FsHelpers
 struct ScreenshotUtil {
-  static void buildFilename(const ScreenshotInfo&, char*, size_t);
+  static void buildFilename(const XpAppScreenshot&, char*, size_t);
 };
 // ACTUAL_SCREENSHOT_FILENAME
 static XpAppScreenshot boundaryView;
@@ -62,10 +62,17 @@ static void checkBoundaryConsumers(const XpAppScreenshot& view, int32_t exit) {
   const auto info = activityManager.getScreenshotInfo();
   assert(info.progressPercent == view.progress_percent);
   char filename[256];
-  ScreenshotUtil::buildFilename(info, filename, sizeof(filename));
+  ScreenshotUtil::buildFilename(view, filename, sizeof(filename));
   const std::string percent = std::to_string(info.progressPercent);
   assert(info.progressPercent >= 0 && info.progressPercent <= 100);
-  assert(std::string(filename).find("_" + percent + "pct_") != std::string::npos);
+  assert(filename == "/screenshots/Book/Book_ch65_p2_" + percent + "pct_0.bmp");
+  const XpAppScreenshot xtcView{3, "Fixture", -1, 7, 20, 30, 35};
+  for (int repeat = 0; repeat < 2; ++repeat) {
+    ScreenshotUtil::buildFilename(xtcView, filename, sizeof(filename));
+    assert(std::string(filename) == "/screenshots/Fixture/Fixture_p7_30pct_0.bmp");
+  }
+  ScreenshotUtil::buildFilename({}, filename, sizeof(filename));
+  assert(std::string(filename) == "/screenshots/screenshot-0.bmp");
   emitSleep();
   emitExit(text(APP_STATE.openEpubPath), exit);
   assert(pluginevents::sleepPercent == info.progressPercent && pluginevents::exitPercent == info.progressPercent);

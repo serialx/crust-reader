@@ -1062,6 +1062,33 @@ unsafe extern "C" fn home_action() -> u8 {
     })
 }
 
+const EMPTY_SCREENSHOT: abi::Screenshot = abi::Screenshot {
+    reader_type: 0,
+    title: [0; 64],
+    spine: -1,
+    current_page: 0,
+    total_pages: 0,
+    progress_percent: 0,
+    end_progress_percent: 0,
+};
+
+// Keep the snapshot out of the shared loop and render frames. Finish the
+// metadata visit (including any native activity loan) before starting I/O.
+#[inline(never)]
+fn take_screenshot(runtime: &abi::Runtime) {
+    unsafe extern "C" fn copy(context: *mut c_void, view: *const abi::Screenshot) {
+        // The synchronous visitor borrows a live view and our distinct local slot.
+        unsafe { *context.cast::<abi::Screenshot>() = *view };
+    }
+
+    let mut info = EMPTY_SCREENSHOT;
+    // Both callers hold the render lock. Neither callback retains its arguments.
+    unsafe {
+        screenshot_info(copy, core::ptr::addr_of_mut!(info).cast());
+        (runtime.screenshot)(&info);
+    }
+}
+
 unsafe extern "C" fn screenshot_info(sink: abi::ScreenshotSink, context: *mut c_void) {
     if let Some(app) = app() {
         match app.navigation.current() {
@@ -1091,16 +1118,7 @@ unsafe extern "C" fn screenshot_info(sink: abi::ScreenshotSink, context: *mut c_
             _ => {}
         }
     }
-    let empty = abi::Screenshot {
-        reader_type: 0,
-        title: [0; 64],
-        spine: -1,
-        current_page: 0,
-        total_pages: 0,
-        progress_percent: 0,
-        end_progress_percent: 0,
-    };
-    unsafe { sink(context, &empty) };
+    unsafe { sink(context, &EMPTY_SCREENSHOT) };
 }
 
 /// # Safety

@@ -13,12 +13,13 @@
 
 #include "Bitmap.h"  // Required for BmpHeader struct definition
 #include "ScreenshotBands.h"
-#include "activities/Activity.h"
+#include "ScreenshotInfo.h"
 
-void ScreenshotUtil::buildFilename(const ScreenshotInfo& info, char* buf, size_t bufSize) {
+void ScreenshotUtil::buildFilename(const XpAppScreenshot& info, char* buf, size_t bufSize) {
   const unsigned long ts = millis();
+  const auto readerType = static_cast<ScreenshotInfo::ReaderType>(info.reader_type);
 
-  if (info.readerType == ScreenshotInfo::ReaderType::None || info.title[0] == '\0') {
+  if (readerType == ScreenshotInfo::ReaderType::None || info.title[0] == '\0') {
     snprintf(buf, bufSize, "/screenshots/screenshot-%lu.bmp", ts);
     return;
   }
@@ -30,18 +31,18 @@ void ScreenshotUtil::buildFilename(const ScreenshotInfo& info, char* buf, size_t
     return;
   }
 
-  int pct = info.progressPercent;
+  int pct = info.progress_percent;
   if (pct < 0) pct = 0;
   if (pct > 100) pct = 100;
 
   // Display spine index as 1-based for user-facing filenames
-  const int chapterNum = info.spineIndex + 1;
+  const int chapterNum = info.spine + 1;
 
-  if (info.readerType == ScreenshotInfo::ReaderType::Epub && info.spineIndex >= 0) {
+  if (readerType == ScreenshotInfo::ReaderType::Epub && info.spine >= 0) {
     snprintf(buf, bufSize, "/screenshots/%s/%s_ch%d_p%d_%dpct_%lu.bmp", sanitizedTitle, sanitizedTitle, chapterNum,
-             info.currentPage, pct, ts);
+             info.current_page, pct, ts);
   } else {
-    snprintf(buf, bufSize, "/screenshots/%s/%s_p%d_%dpct_%lu.bmp", sanitizedTitle, sanitizedTitle, info.currentPage,
+    snprintf(buf, bufSize, "/screenshots/%s/%s_p%d_%dpct_%lu.bmp", sanitizedTitle, sanitizedTitle, info.current_page,
              pct, ts);
   }
 
@@ -56,12 +57,12 @@ void ScreenshotUtil::buildFilename(const ScreenshotInfo& info, char* buf, size_t
         maxTitleLen--;
       }
       sanitizedTitle[maxTitleLen] = '\0';
-      if (info.readerType == ScreenshotInfo::ReaderType::Epub && info.spineIndex >= 0) {
+      if (readerType == ScreenshotInfo::ReaderType::Epub && info.spine >= 0) {
         snprintf(buf, bufSize, "/screenshots/%s/%s_ch%d_p%d_%dpct_%lu.bmp", sanitizedTitle, sanitizedTitle, chapterNum,
-                 info.currentPage, pct, ts);
+                 info.current_page, pct, ts);
       } else {
-        snprintf(buf, bufSize, "/screenshots/%s/%s_p%d_%dpct_%lu.bmp", sanitizedTitle, sanitizedTitle, info.currentPage,
-                 pct, ts);
+        snprintf(buf, bufSize, "/screenshots/%s/%s_p%d_%dpct_%lu.bmp", sanitizedTitle, sanitizedTitle,
+                 info.current_page, pct, ts);
       }
     } else {
       snprintf(buf, bufSize, "/screenshots/screenshot-%lu.bmp", ts);
@@ -69,8 +70,7 @@ void ScreenshotUtil::buildFilename(const ScreenshotInfo& info, char* buf, size_t
   }
 }
 
-void ScreenshotUtil::takeScreenshot(GfxRenderer& renderer) {
-  ScreenshotInfo info = activityManager.getScreenshotInfo();
+void ScreenshotUtil::takeScreenshot(GfxRenderer& renderer, const XpAppScreenshot& info) {
   char filename[256];
   buildFilename(info, filename, sizeof(filename));
 

@@ -1,15 +1,14 @@
 #pragma once
 #include <GfxRenderer.h>
+#include <xp_app.h>
 
 #include <cstddef>
-
-#include "ScreenshotInfo.h"
 
 class HalFile;
 
 class ScreenshotUtil {
  public:
-  static void takeScreenshot(GfxRenderer& renderer);
+  static void takeScreenshot(GfxRenderer& renderer, const XpAppScreenshot& info);
   static bool saveFramebufferAsBmp(const char* filename, const uint8_t* framebuffer, int width, int height,
                                    GfxRenderer::Orientation orientation);
 
@@ -17,5 +16,5 @@ class ScreenshotUtil {
 
  private:
   static void showBufferedFeedback(GfxRenderer& renderer);
-  static void buildFilename(const ScreenshotInfo& info, char* buf, size_t bufSize);
+  static void buildFilename(const XpAppScreenshot& info, char* buf, size_t bufSize);
 };

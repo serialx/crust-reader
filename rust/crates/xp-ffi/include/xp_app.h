@@ -476,7 +476,8 @@ typedef struct {
 #endif
   void (*memory_diagnostic)(void);
   uint8_t (*console_service)(uint8_t pending_screenshot);
-  void (*screenshot)(void);
+  // Borrows the foreground snapshot only for this synchronous capture.
+  void (*screenshot)(const XpAppScreenshot* info);
   void (*touch_feedback)(uint8_t long_press);
   uint8_t (*frontlight_present)(void);
 // Fixture-only alternative (HOST-RETIRE); absent from firmware.

@@ -1092,7 +1092,7 @@ impl EpubSession {
     fn book_notices(&self) {
         self.book_sync_error();
         if self.model(|state| core::mem::take(&mut state.screenshot)) {
-            unsafe { (self.runtime.screenshot)() };
+            super::super::take_screenshot(self.runtime);
         }
         if self.model(|state| state.bookmark_notice.is_some()) {
             self.book_popup(if self.model(|state| state.bookmark_removed) {

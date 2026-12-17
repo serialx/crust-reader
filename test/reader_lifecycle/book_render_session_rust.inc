@@ -174,7 +174,7 @@ static const XpAppRuntime runtime = [] {
   table.model_unlock = [] { assert(modelDepth == 1 && lockDepth == 1); --modelDepth; };
   table.now_ms = []() -> uint32_t { leaf(); return millis(); };
   table.notify_render = [] { leaf(); active->requestUpdate(); };
-  table.screenshot = [] { leaf(); ScreenshotUtil::takeScreenshot(active->renderer); };
+  table.screenshot = [](const XpAppScreenshot* info) { leaf(); assert(info); ScreenshotUtil::takeScreenshot(active->renderer); };
   return table;
 }();
 static const XpUiReaderRenderServices renderServices = {

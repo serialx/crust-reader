@@ -269,7 +269,7 @@ unsafe extern "C" fn runtime_memory_diagnostic() {
 unsafe extern "C" fn runtime_console_service(_pending: u8) -> u8 {
     panic!("unexpected runtime callback: console_service")
 }
-unsafe extern "C" fn runtime_screenshot() {
+unsafe extern "C" fn runtime_screenshot(_: *const Screenshot) {
     panic!("unexpected runtime callback: screenshot")
 }
 unsafe extern "C" fn runtime_touch_feedback(_arg0: u8) {

@@ -232,6 +232,7 @@ static void checkResultView(const XpAppResultView& view, const ActivityResult& n
   }
   ++resultViewChecks[view.kind][view.cancelled];
 }
+static bool screenshotHeld = false;
 void init() {
   legacy.create =  // FACTORY
       ;
@@ -285,6 +286,7 @@ void init() {
   runtime.input_mapped_snapshot = [](uint8_t, uint8_t, uint8_t, XpAppMappedSnapshot* out) {
     *out = {};
     out->input = input;
+    out->power_held = out->physical_down = screenshotHeld;
   };
   runtime.display_geometry = []() -> XpAppDisplayGeometry { return {480, 800, 0, 0, 0}; };
   resources.settings_snapshot = [] { return settings; };
@@ -403,6 +405,31 @@ void factoryCase(int argc, char** argv) {
   }
   if (menu == 4) assert(created == XP_APP_FILE_TRANSFER && flag == 0);
 }
+void screenshotCase() {
+  static int reads = 0, captures = 0;
+  legacy.screenshot_info = [](const void*, XpAppScreenshotSink sink, void* context) {
+    assert(locked);
+    XpAppScreenshot view{3, "Fixture", -1, 7, 20, 30, 35};
+    sink(context, &view);
+    view.title[0] = 0;
+    ++reads;
+  };
+  runtime.screenshot = [](const XpAppScreenshot* view) {
+    assert(locked && reads == 1 && view->reader_type == 3);
+    assert(std::strcmp(view->title, "Fixture") == 0 && view->spine == -1);
+    assert(view->current_page == 7 && view->total_pages == 20);
+    assert(view->progress_percent == 30 && view->end_progress_percent == 35);
+    ++captures;
+  };
+  init();
+  adopt(new Activity, false);
+  xp_app_loop();
+  screenshotHeld = true;
+  xp_app_loop();
+  xp_app_loop();
+  assert(!locked && reads == 1 && captures == 1);
+}
+
 void resultCase() {
   init();
   auto* grand = new Activity;
@@ -552,6 +579,8 @@ void resultCase() {
 int main(int argc, char** argv) {
   if (argc > 1 && std::string(argv[1]) == "factory")
     factoryCase(argc, argv);
+  else if (argc > 1 && std::string(argv[1]) == "screenshot")
+    screenshotCase();
   else
     resultCase();
 }

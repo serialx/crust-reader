@@ -1697,7 +1697,6 @@ Runtime.console_service xp_xtc_resident_paint
 Runtime.console_service xp_xtc_status_reproduce
 Runtime.display_poll xp_display_execute
 Runtime.display_poll xp_display_execute_source
-Runtime.screenshot XpAppCompatibility.screenshot_info
 Runtime.screenshot xp_display_abort
 Runtime.screenshot xp_display_capabilities
 Runtime.screenshot xp_display_drop

@@ -42,7 +42,6 @@ deferred EPUB.child_definition_selection_child R6 # Deferred dictionary/selectio
 deferred EPUB.child_list_help R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_list_icon R6 # Deferred dictionary/selection/chapter child bridge.
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
-deferred EPUB.child_qr_draw R6 # Deferred dictionary/selection/chapter child bridge.
 physical EPUB.child_selection xp_dictionary_registry xp_display_execute_source # 6b863e485: Constructor retains the onEnter vtable address; the enter callback checks the selected dictionary on SD before extracting words. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
 deferred EPUB.child_selection R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_sync R6 # Deferred dictionary/selection/chapter child bridge.

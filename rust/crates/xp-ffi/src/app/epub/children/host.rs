@@ -57,7 +57,7 @@ struct Visit {
 unsafe extern "C" fn unused_footer(_: Rect, _: *const abi::Text) {
     panic!("unexpected utility footer")
 }
-unsafe extern "C" fn unused_qr(_: Rect, _: abi::Text) {
+unsafe extern "C" fn unused_qr(_: abi::Text, _: u8, _: *mut u8, _: usize) -> bool {
     panic!("unexpected QR")
 }
 

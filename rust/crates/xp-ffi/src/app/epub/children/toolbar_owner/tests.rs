@@ -188,7 +188,7 @@ unsafe extern "C" fn header(_: Rect, _: app_abi::Text, _: u8) {
 unsafe extern "C" fn footer(_: Rect, _: *const app_abi::Text) {
     panic!("footer")
 }
-unsafe extern "C" fn qr(_: Rect, _: app_abi::Text) {
+unsafe extern "C" fn qr(_: app_abi::Text, _: u8, _: *mut u8, _: usize) -> bool {
     panic!("qr")
 }
 unsafe extern "C" fn icon(_: u32, _: Rect, _: Rect) {

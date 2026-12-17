@@ -16,6 +16,10 @@ struct Record {
     payload: usize,
     calls: Vec<&'static str>,
     fail: bool,
+    fail_encode: bool,
+    orientation: u8,
+    pixels: Vec<u8>,
+    bounds: Rect,
 }
 thread_local! { static RECORD: RefCell<Record> = RefCell::default(); }
 unsafe extern "C" fn translate(key: u16) -> abi::Text {
@@ -38,13 +42,27 @@ unsafe extern "C" fn footer(clip: Rect, labels: *const abi::Text) {
     }
     RECORD.with(|r| r.borrow_mut().calls.push("footer"));
 }
-unsafe extern "C" fn qr(_: Rect, payload: abi::Text) {
+const BLACK: [usize; 5] = [0, 7, 32, 35, 1088];
+unsafe extern "C" fn qr(payload: abi::Text, version: u8, bitmap: *mut u8, bytes: usize) -> bool {
     RECORD.with(|r| {
         let mut r = r.borrow_mut();
         assert_eq!(payload.data.addr(), r.payload);
         assert_eq!(payload.bytes().unwrap(), b"owned payload");
+        assert_eq!((version, bytes), (4, 137));
+        if bitmap.is_null() {
+            r.calls.push("bitmap failed");
+            return false;
+        }
         r.calls.push("qr");
-    });
+        if r.fail_encode {
+            return false;
+        }
+        bitmap.write_bytes(0, bytes);
+        for bit in BLACK {
+            *bitmap.add(bit / 8) |= 0x80 >> (bit % 8);
+        }
+        true
+    })
 }
 unsafe extern "C" fn refresh(_: u8) {
     RECORD.with(|r| r.borrow_mut().calls.push("refresh"));
@@ -53,6 +71,34 @@ unsafe extern "C" fn paint(scene: *const SceneView, paint: *const Paint) -> u8 {
     if RECORD.with(|r| r.borrow().fail) {
         return 0;
     }
+    use xp_core::glyph::{Clip, GlyphTarget};
+    let orientation = RECORD.with(|r| r.borrow().orientation);
+    let (width, height) = if orientation % 2 == 0 {
+        (800, 480)
+    } else {
+        (480, 800)
+    };
+    let mut pixels = vec![0xff; 480 * 800 / 8];
+    let target = GlyphTarget {
+        buffer: pixels.as_mut_ptr(),
+        buffer_len: pixels.len() as u32,
+        width,
+        height,
+        stride: width / 8,
+        origin_y: 0,
+        rows: height,
+        clip: Clip {
+            left: 0,
+            top: 0,
+            right: 480,
+            bottom: 800,
+        },
+        orientation,
+        plane: 0,
+        absolute: 0,
+        strip: 0,
+        scanning: 0,
+    };
     let scene = &*scene;
     let paint = &*paint;
     assert_eq!(scene.command_count, 4);
@@ -66,9 +112,12 @@ unsafe extern "C" fn paint(scene: *const SceneView, paint: *const Paint) -> u8 {
                 paint.resource_valid.unwrap()(paint.context, command.resource, 2),
                 0
             );
+            if command.resource == utility::QR {
+                RECORD.with(|r| r.borrow_mut().bounds = command.rect);
+            }
             paint.resource.unwrap()(
                 paint.context,
-                core::ptr::null(),
+                &target,
                 command,
                 Rect {
                     w: 480,
@@ -78,6 +127,7 @@ unsafe extern "C" fn paint(scene: *const SceneView, paint: *const Paint) -> u8 {
             );
         }
     }
+    RECORD.with(|r| r.borrow_mut().pixels = pixels);
     1
 }
 unsafe extern "C" fn list_theme(
@@ -163,7 +213,17 @@ fn qr_borrows_moved_payload_and_reuses_only_four_commands() {
         )
     });
     drop(owner);
-    assert_eq!(tests::allocation_events(), [(true, 128), (false, 128)]);
+    assert_eq!(
+        tests::allocation_events(),
+        [
+            (true, 128),
+            (true, 137),
+            (false, 137),
+            (true, 137),
+            (false, 137),
+            (false, 128)
+        ]
+    );
 }
 #[test]
 fn qr_allocation_and_paint_failure_do_not_refresh_or_copy_payload() {
@@ -254,4 +314,90 @@ fn failed_qr_paint_suppresses_old_release_after_recovery() {
             .kind,
         EffectKind::Cancel as u8
     );
+}
+
+#[test]
+fn qr_grid_and_background_match_in_every_orientation() {
+    for orientation in 0..4 {
+        tests::reset(0);
+        let owner = Qr::try_new(
+            owner_tests::runtime(),
+            Text::copy(b"owned payload").unwrap(),
+        )
+        .unwrap();
+        RECORD.with(|r| {
+            *r.borrow_mut() = Record {
+                orientation,
+                payload: owner.payload.bytes().as_ptr().addr(),
+                ..Default::default()
+            }
+        });
+        unsafe { owner.render(services(), &physical(), |out| *out = geometry()) }.unwrap();
+        RECORD.with(|r| {
+            let r = r.borrow();
+            let rect = r.bounds;
+            let side = rect.w.min(rect.h) / 33;
+            assert!(side > 0);
+            let left = rect.x + (rect.w - 33 * side) / 2;
+            let top = rect.y + (rect.h - 33 * side) / 2;
+            let mut expected = vec![0xff; r.pixels.len()];
+            for bit in BLACK {
+                let x0 = left + (bit % 33) as i16 * side;
+                let y0 = top + (bit / 33) as i16 * side;
+                for y in y0..y0 + side {
+                    for x in x0..x0 + side {
+                        let (x, y) = (x as usize, y as usize);
+                        let offset = match orientation {
+                            0 => (479 - x) * 800 + y,
+                            1 => (799 - y) * 480 + 479 - x,
+                            2 => x * 800 + 799 - y,
+                            _ => y * 480 + x,
+                        };
+                        expected[offset / 8] &= !(0x80 >> (offset % 8));
+                    }
+                }
+            }
+            assert!(r.pixels == expected, "orientation {orientation}");
+        });
+    }
+}
+
+#[test]
+fn bitmap_or_encoder_failure_keeps_the_background_and_refresh() {
+    for fail_encode in [false, true] {
+        tests::reset(if fail_encode { 0 } else { 2 });
+        let owner = Qr::try_new(
+            owner_tests::runtime(),
+            Text::copy(b"owned payload").unwrap(),
+        )
+        .unwrap();
+        RECORD.with(|r| {
+            *r.borrow_mut() = Record {
+                fail_encode,
+                payload: owner.payload.bytes().as_ptr().addr(),
+                ..Default::default()
+            }
+        });
+        unsafe { owner.render(services(), &physical(), |out| *out = geometry()) }.unwrap();
+        RECORD.with(|r| {
+            let r = r.borrow();
+            assert!(r.pixels.iter().all(|&byte| byte == 0xff));
+            assert_eq!(
+                r.calls,
+                [
+                    "header",
+                    if fail_encode { "qr" } else { "bitmap failed" },
+                    "footer",
+                    "refresh"
+                ]
+            );
+        });
+        drop(owner);
+        let mut events = vec![(true, 128), (true, 137)];
+        if fail_encode {
+            events.push((false, 137));
+        }
+        events.push((false, 128));
+        assert_eq!(tests::allocation_events(), events);
+    }
 }

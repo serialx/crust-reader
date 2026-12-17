@@ -83,6 +83,27 @@ pub fn qr_plan(text: &[u8]) -> (usize, u8, usize) {
     (length, version, (size * size).div_ceil(8))
 }
 
+/// Select the version before applying the original encoder's strlen semantics.
+pub fn qr_bitmap_plan(text: &[u8]) -> (&[u8], u8, usize) {
+    let (length, version, bytes) = qr_plan(text);
+    let length = text[..length]
+        .iter()
+        .position(|b| *b == 0)
+        .unwrap_or(length);
+    (&text[..length], version, bytes)
+}
+
+pub fn paint_qr(
+    surface: &mut crate::glyph::Surface<'_>,
+    modules: &[u8],
+    size: u8,
+    bounds: [i32; 4],
+) {
+    qr_rectangles(modules, i32::from(size), bounds, &mut |left, top, side| {
+        surface.fill(left, top, side, side, true)
+    });
+}
+
 pub fn qr_rectangles(
     modules: &[u8],
     size: i32,

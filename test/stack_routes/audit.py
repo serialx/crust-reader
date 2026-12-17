@@ -1356,6 +1356,28 @@ for ordinal, field in [(4, "input_sources"), (10, "popup_open"), (19, "child_wai
     leaf, = [entry for entry in leaves if entry["field"] == field]
     epub_ports[frozen] = leaf["function"]
     proof.setdefault("EPUB settings port retirement", {})[frozen] = leaf
+# The QR encoder's new signature makes child_list_help the first remaining
+# (XpUiRect, XpAppText) lambda. Resolve both callbacks from the linked table.
+epub_ports["rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText)#2}::_FUN(XpUiRect, XpAppText)"] = next(
+    leaf["function"] for leaf in leaves if leaf["field"] == "child_list_help")
+qr_modules = "<xp_ffi::app::epub::children::qr::Drawing>::modules"
+qr_leaf, = [leaf for leaf in leaves if leaf["field"] == "child_qr_encode"]
+qr_encode, = [name for name in by_name if name.startswith("QrUtils::encodeModules(")]
+qr_allocator = "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned int)#1}::_FUN(unsigned char, unsigned int)"
+proof["QR encoder"] = qr_leaf
+for label, route in spec["routes"].items():
+    chain = route["segments"]
+    if not label.startswith("owned-qr-") or not any(n.startswith("QrUtils::drawQrBytes(") for n in chain):
+        continue
+    start = chain.index("<xp_ffi::app::epub::children::qr::Drawing>::paint") + 1
+    if label == "owned-qr-bitmap-allocation":
+        chain[start:chain.index("malloc")] = [qr_modules, qr_allocator]
+    else:
+        end = chain.index("xp_assets_qr_bitmap") + 1 if "xp_assets_qr_bitmap" in chain else start + 2
+        chain[start:end] = [qr_modules, qr_leaf["function"], qr_encode]
+for target in (qr_allocator, qr_leaf["function"]):
+    att["edges"].append(dict(caller=qr_modules, callee=target, kind="typed callback",
+                             source="rust/crates/xp-ffi/src/app/epub/children/qr.rs:34-40"))
 for route in spec["routes"].values():
     route["segments"] = [epub_ports.get(step, step) for step in route["segments"]]
 for edge in att["edges"]:

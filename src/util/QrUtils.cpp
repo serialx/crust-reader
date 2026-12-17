@@ -25,6 +25,17 @@ void draw(void* context, int32_t x, int32_t y, int32_t size) {
   static_cast<const GfxRenderer*>(context)->fillRect(x, y, size, size, true);
 }
 }  // namespace
+bool QrUtils::encodeModules(const uint8_t* text, size_t length, uint8_t version, uint8_t* bitmap, size_t bytes) {
+  if (!bitmap) {
+    LOG_ERR("QR", "Failed to allocate QR bitmap (%u bytes)", static_cast<unsigned>(bytes));
+    return false;
+  }
+  if (version < 1 || version > 40 || bytes < qrcode_getBufferSize(version)) return false;
+  bool scratchAllocationFailed = false;
+  if (encode(&scratchAllocationFailed, text, length, version, bitmap)) return true;
+  if (!scratchAllocationFailed) LOG_ERR("QR", "Text too large for QR Code version %d", version);
+  return false;
+}
 bool QrUtils::encodeQrBitmap(const std::string& text, uint8_t* bitmap, size_t capacity, uint8_t& modules) {
   return xp_assets_qr_bitmap(reinterpret_cast<const uint8_t*>(text.data()), text.size(), bitmap, capacity, &modules,
                              nullptr, encode);

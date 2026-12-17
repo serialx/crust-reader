@@ -154,7 +154,7 @@ unsafe extern "C" fn prewarm(
 unsafe extern "C" fn unused_footer(_: Rect, _: *const abi::Text) {
     panic!("unused")
 }
-unsafe extern "C" fn unused_qr(_: Rect, _: abi::Text) {
+unsafe extern "C" fn unused_qr(_: abi::Text, _: u8, _: *mut u8, _: usize) -> bool {
     panic!("unused")
 }
 unsafe extern "C" fn unused_icon(_: u32, _: Rect, _: Rect) {

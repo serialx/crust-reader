@@ -435,7 +435,7 @@
   "<xp_ffi::app::epub::children::clipping_view::ClippingRows as xp_ffi::app::epub::children::list::Rows>::paint_special": {
     "source": "rust/crates/xp-ffi/src/app/resources.rs:397",
     "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText)#2}::_FUN(XpUiRect, XpAppText)",
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText)#1}::_FUN(XpUiRect, XpAppText)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpUiRect, XpUiRect, unsigned char)#1}::_FUN(unsigned char, XpUiRect, XpUiRect, unsigned char)"
     ]
   },
@@ -687,11 +687,17 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiReaderTheme*, XpUiReaderThemeFacts*, unsigned char)#1}::_FUN(XpUiReaderTheme*, XpUiReaderThemeFacts*, unsigned char)"
     ]
   },
+  "<xp_ffi::app::epub::children::qr::Drawing>::modules": {
+    "source": "rust/crates/xp-ffi/src/app/epub/children/qr.rs:34-40",
+    "targets": [
+      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned int)#1}::_FUN(unsigned char, unsigned int)",
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText, unsigned char, unsigned char*, unsigned int)#1}::_FUN(XpAppText, unsigned char, unsigned char*, unsigned int)"
+    ]
+  },
   "<xp_ffi::app::epub::children::qr::Drawing>::paint": {
-    "source": "rust/crates/xp-ffi/src/app/epub/children/qr.rs:50",
+    "source": "rust/crates/xp-ffi/src/app/epub/children/qr.rs:88",
     "targets": [
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText const*)#1}::_FUN(XpUiRect, XpAppText const*)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText)#1}::_FUN(XpUiRect, XpAppText)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText, unsigned char)#1}::_FUN(XpUiRect, XpAppText, unsigned char)"
     ]
   },
@@ -1617,7 +1623,7 @@
     ]
   },
   "xp_assets_qr_bitmap": {
-    "source": "rust/crates/xp-ffi/src/assets.rs:167",
+    "source": "rust/crates/xp-ffi/src/assets.rs:162",
     "targets": [
       "(anonymous namespace)::encode(void*, unsigned char const*, unsigned int, unsigned char, unsigned char*)"
     ]

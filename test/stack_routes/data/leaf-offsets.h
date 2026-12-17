@@ -97,7 +97,7 @@ XP_EPUB_LEAF_OFFSET(framebuffer_view, 95);
 XP_EPUB_LEAF_OFFSET(child_list_theme, 96);
 XP_EPUB_LEAF_OFFSET(child_header, 97);
 XP_EPUB_LEAF_OFFSET(child_utility_footer, 98);
-XP_EPUB_LEAF_OFFSET(child_qr_draw, 99);
+XP_EPUB_LEAF_OFFSET(child_qr_encode, 99);
 XP_EPUB_LEAF_OFFSET(child_toolbar_icon, 100);
 XP_EPUB_LEAF_OFFSET(child_lookup_init, 101);
 XP_EPUB_LEAF_OFFSET(child_lookup_drop, 102);

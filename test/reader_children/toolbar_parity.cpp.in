@@ -3,7 +3,7 @@ struct ToolbarDrawing {
   void (*theme)(XpUiReaderTheme*, XpUiReaderThemeFacts*, uint8_t);
   void (*header)(XpUiRect, XpAppText, uint8_t);
   void (*footer)(XpUiRect, const XpAppText*);
-  void (*qr)(XpUiRect, XpAppText);
+  bool (*qr)(XpAppText, uint8_t, uint8_t*, size_t);
   void (*icon)(uint32_t, XpUiRect, XpUiRect);
   void (*clear)();
   void (*prewarm)(int32_t, const void*, XpAppText (*)(const void*, uint32_t), uint32_t);
@@ -20,7 +20,7 @@ static const ToolbarDrawing drawing{
   [](XpUiReaderTheme* theme, XpUiReaderThemeFacts* facts, uint8_t toolbar) { assert(toolbar); sampleReaderChromeTheme(renderer, *theme); *facts = {theme->space_sm * 6, theme->help_font, theme->help_font}; },
   [](XpUiRect, XpAppText, uint8_t) { std::abort(); },
   [](XpUiRect, const XpAppText*) { std::abort(); },
-  [](XpUiRect, XpAppText) { std::abort(); },
+  [](XpAppText, uint8_t, uint8_t*, size_t) -> bool { std::abort(); },
   [](uint32_t, XpUiRect, XpUiRect) { assert(!criticalDepth); },
   [] { std::abort(); },
   [](int32_t, const void*, XpAppText (*)(const void*, uint32_t), uint32_t) { std::abort(); }

@@ -155,16 +155,11 @@ pub unsafe extern "C" fn xp_assets_qr_bitmap(
         *size = 0;
     }
     let text = unsafe { slice::from_raw_parts(text, len) };
-    let (length, version, bytes) = assets::qr_plan(text);
+    let (text, version, bytes) = assets::qr_bitmap_plan(text);
     if capacity < bytes {
         return false;
     }
-    // initText used strlen: preserve embedded NUL handling after selecting by string length.
-    let length = text[..length]
-        .iter()
-        .position(|b| *b == 0)
-        .unwrap_or(length);
-    if !unsafe { encode(context, text.as_ptr(), length, version, modules) } {
+    if !unsafe { encode(context, text.as_ptr(), text.len(), version, modules) } {
         return false;
     }
     unsafe {
@@ -218,11 +213,11 @@ pub unsafe extern "C" fn xp_assets_qr_band(
     }
     let buffer = unsafe { slice::from_raw_parts_mut(target.buffer, target.buffer_len as usize) };
     let mut surface = unsafe { xp_core::glyph::Surface::from_validated(target, buffer) };
-    assets::qr_rectangles(
+    assets::paint_qr(
+        &mut surface,
         unsafe { slice::from_raw_parts(modules, len) },
-        i32::from(size),
+        size,
         [x, y, width, height],
-        &mut |left, top, side| surface.fill(left, top, side, side, true),
     );
 }
 

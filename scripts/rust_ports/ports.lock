@@ -503,11 +503,6 @@ EPUB.child_list_icon xp_sd_font_prewarm
 EPUB.child_list_icon xp_ui_plan_shape
 EPUB.child_list_icon xp_ui_plan_text
 EPUB.child_list_icon xp_ui_plan_triangle
-EPUB.child_qr_draw xp_assets_qr_bitmap
-EPUB.child_qr_draw xp_assets_qr_draw
-EPUB.child_qr_draw xp_assets_qr_plan
-EPUB.child_qr_draw xp_font_scanning
-EPUB.child_qr_draw xp_ui_plan_shape
 EPUB.child_selection XpAppCompatibility.home_action
 EPUB.child_selection xp_app_event
 EPUB.child_selection xp_book_bidi_should_shape

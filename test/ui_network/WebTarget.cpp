@@ -95,6 +95,7 @@ struct {
 constexpr const char* AP_HOSTNAME = "crosspoint";
 constexpr int QR_CODE_WIDTH = 198, QR_CODE_HEIGHT = 198;
 namespace QrUtils {
+bool encodeModules(const uint8_t*, size_t, uint8_t, uint8_t*, size_t);
 bool encodeQrBitmap(const std::string&, uint8_t*, size_t, uint8_t&);
 void drawQrCode(const GfxRenderer&, const Rect&, const std::string&);
 void drawQrBytes(const GfxRenderer&, const Rect&, const uint8_t*, size_t);

@@ -34,6 +34,13 @@ void qrScratchLifetime() {
     assert(!renderer.rectangles.empty());
     assert(asset_allocation_attempts() == before + 2);
     assert(asset_peak_bytes() == item.peak && asset_live_bytes() == 0);
+    std::vector<uint8_t> expected(item.bitmap), reader(item.bitmap);
+    uint8_t modules = 0;
+    assert(QrUtils::encodeQrBitmap(text, expected.data(), expected.size(), modules));
+    asset_reset_peak();
+    assert(QrUtils::encodeModules(reinterpret_cast<const uint8_t*>(text.data()), text.size(), (modules - 17) / 4,
+                                  reader.data(), reader.size()));
+    assert(reader == expected && asset_peak_bytes() == item.peak - item.bitmap && asset_live_bytes() == 0);
     for (size_t failure = 0; failure < 2; ++failure) {
       renderer.rectangles.clear();
       const auto index = std::to_string(asset_allocation_attempts() + failure);
@@ -128,6 +135,18 @@ int main() {
   assert(QrUtils::encodeQrBitmap(text, bitmap.data() + 1, capacity, modules));
   assert(modules == 33 && bitmap.front() == 0xa5 && bitmap.back() == 0xa5);
   assert(asset_allocation_attempts() == allocations + 1);
+  const auto* data = reinterpret_cast<const uint8_t*>(text.data());
+  std::vector<uint8_t> reader(capacity + 2, 0xa5);
+  assert(!QrUtils::encodeModules(data, payload, version, reader.data() + 1, capacity - 1));
+  assert(QrUtils::encodeModules(data, payload, version, reader.data() + 1, capacity));
+  assert(reader == bitmap);
+  const auto beforeFailure = asset_allocation_attempts();
+  assert(!QrUtils::encodeModules(data, payload, version, nullptr, capacity));
+  assert(asset_allocation_attempts() == beforeFailure);
+  assert(setenv("ASSET_FAIL_ALLOC", std::to_string(beforeFailure).c_str(), 1) == 0);
+  assert(!QrUtils::encodeModules(data, payload, version, reader.data() + 1, capacity));
+  assert(unsetenv("ASSET_FAIL_ALLOC") == 0);
+  assert(reader == bitmap);
   GfxRenderer ownedQr, borrowedQr;
   const Rect bounds{10, 20, 300, 300};
   QrUtils::drawQrCode(ownedQr, bounds, text);

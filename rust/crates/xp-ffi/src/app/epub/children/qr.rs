@@ -15,11 +15,49 @@ use xp_ui::{
 };
 
 struct Drawing<'a> {
-    services: &'a abi::Resources,
+    services: &'static abi::Resources,
     physical: &'a Physical,
     payload: abi::Text,
 }
 impl Drawing<'_> {
+    // The scene lends its current target exclusively for this synchronous resource.
+    // Band preparation freezes compact modules separately, before transfer.
+    #[inline(never)]
+    unsafe fn modules(&self, rect: Rect, target: *const GlyphTarget) {
+        use crate::app::resources::Buffer;
+        use xp_core::{assets, glyph::Surface};
+
+        let Some(text) = (unsafe { self.payload.bytes() }) else {
+            return;
+        };
+        let (payload, version, bytes) = assets::qr_bitmap_plan(text);
+        let bitmap = Buffer::allocate(self.services, abi::MEMORY_DEFAULT, bytes);
+        let bits = bitmap
+            .as_ref()
+            .map_or(core::ptr::null_mut(), Buffer::as_ptr);
+        // The encoder initializes the entire packed grid on success. A failed
+        // allocation or encode leaves the background and refresh unchanged.
+        if !unsafe { (self.physical.qr)(abi::Text::from_bytes(payload), version, bits, bytes) } {
+            return;
+        }
+        let (Some(bitmap), Some(target)) = (bitmap, unsafe { target.as_ref() }) else {
+            return;
+        };
+        if target.buffer.is_null() || !target.valid() {
+            return;
+        }
+        let modules = unsafe { core::slice::from_raw_parts(bitmap.as_ptr(), bytes) };
+        let buffer =
+            unsafe { core::slice::from_raw_parts_mut(target.buffer, target.buffer_len as usize) };
+        let mut surface = unsafe { Surface::from_validated(target, buffer) };
+        assets::paint_qr(
+            &mut surface,
+            modules,
+            version * 4 + 17,
+            [rect.x.into(), rect.y.into(), rect.w.into(), rect.h.into()],
+        );
+    }
+
     unsafe extern "C" fn valid(_: *mut c_void, handle: u32, generation: u32) -> u8 {
         u8::from(
             generation == 1 && matches!(handle, utility::HEADER | utility::FOOTER | utility::QR),
@@ -27,7 +65,7 @@ impl Drawing<'_> {
     }
     unsafe extern "C" fn paint(
         context: *mut c_void,
-        _: *const GlyphTarget,
+        target: *const GlyphTarget,
         command: *const Command,
         clip: Rect,
     ) {
@@ -47,7 +85,7 @@ impl Drawing<'_> {
                 ];
                 unsafe { (this.physical.utility_footer)(clip, labels.as_ptr()) };
             }
-            utility::QR => unsafe { (this.physical.qr)(command.rect, this.payload) },
+            utility::QR => unsafe { this.modules(command.rect, target) },
             _ => {}
         }
     }

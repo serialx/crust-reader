@@ -152,7 +152,7 @@ inline XpEpubLeaves unexpectedEpubLeaves() {
   value.child_list_theme = &AppFixtureUnexpected<decltype(value.child_list_theme), 166>::call;
   value.child_header = &AppFixtureUnexpected<decltype(value.child_header), 166>::call;
   value.child_utility_footer = &AppFixtureUnexpected<decltype(value.child_utility_footer), 166>::call;
-  value.child_qr_draw = &AppFixtureUnexpected<decltype(value.child_qr_draw), 166>::call;
+  value.child_qr_encode = &AppFixtureUnexpected<decltype(value.child_qr_encode), 166>::call;
   value.child_toolbar_icon = &AppFixtureUnexpected<decltype(value.child_toolbar_icon), 166>::call;
   value.child_clear_fonts = &AppFixtureUnexpected<decltype(value.child_clear_fonts), 166>::call;
   value.child_prewarm_rows = &AppFixtureUnexpected<decltype(value.child_prewarm_rows), 166>::call;

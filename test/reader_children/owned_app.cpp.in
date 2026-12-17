@@ -6,7 +6,7 @@ struct OwnedChildDrawing {
   void (*theme)(XpUiReaderTheme*, XpUiReaderThemeFacts*, uint8_t);
   void (*header)(XpUiRect, XpAppText, uint8_t);
   void (*footer)(XpUiRect, const XpAppText*);
-  void (*qr)(XpUiRect, XpAppText);
+  bool (*qr)(XpAppText, uint8_t, uint8_t*, size_t);
   void (*icon)(uint32_t, XpUiRect, XpUiRect);
   void (*clear)();
   void (*prewarm)(int32_t, const void*, XpAppText (*)(const void*, uint32_t), uint32_t);
@@ -48,7 +48,7 @@ static const OwnedChildDrawing drawing{
   },
   [](XpUiRect, XpAppText, uint8_t) { physical("child-header", 1); },
   [](XpUiRect, const XpAppText*) { physical("child-footer", 1); },
-  [](XpUiRect, XpAppText value) { physical("child-qr", 1); assert(value.len); },
+  [](XpAppText value, uint8_t, uint8_t* bits, size_t bytes) { physical("child-qr", 1); assert(value.len); if (bits) std::memset(bits, 0, bytes); return bits != nullptr; },
   [](uint32_t, XpUiRect, XpUiRect) { physical("toolbar-icon", 1); },
   [] { physical("child-clear-fonts", 1); },
   [](int32_t, const void* context, XpAppText (*read)(const void*,uint32_t), uint32_t count) {
@@ -103,7 +103,7 @@ static void bindOwnedChildren() {
   };
   leaves.child_header = drawing.header;
   leaves.child_utility_footer = drawing.footer;
-  leaves.child_qr_draw = drawing.qr;
+  leaves.child_qr_encode = drawing.qr;
   leaves.child_toolbar_icon = drawing.icon;
   leaves.child_clear_fonts = drawing.clear;
   leaves.child_prewarm_rows = drawing.prewarm;

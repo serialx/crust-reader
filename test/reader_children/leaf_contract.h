@@ -43,7 +43,7 @@ CONTRACT(offsetof(XpEpubLeaves, event_append) == FONT_LEAF_INDEX(99) * sizeof(vo
 typedef void (*ChildTheme)(XpUiReaderTheme*, XpUiReaderThemeFacts*, uint8_t);
 typedef void (*ChildHeader)(XpUiRect, XpAppText, uint8_t);
 typedef void (*ChildFooter)(XpUiRect, const XpAppText*);
-typedef void (*ChildQr)(XpUiRect, XpAppText);
+typedef bool (*ChildQr)(XpAppText, uint8_t, uint8_t*, size_t);
 typedef void (*ChildIcon)(uint32_t, XpUiRect, XpUiRect);
 typedef void (*ChildFonts)(void);
 typedef void (*ChildPrewarm)(int32_t, const void*, XpEpubChildRowText, uint32_t);
@@ -59,7 +59,7 @@ CONTRACT(offsetof(XpEpubLeaves, key_platform) == FONT_LEAF_INDEX(169) * sizeof(v
 CONTRACT(offsetof(XpEpubLeaves, child_list_theme) == FONT_LEAF_INDEX(130) * sizeof(void (*)(void)));
 CONTRACT(offsetof(XpEpubLeaves, child_header) == FONT_LEAF_INDEX(132) * sizeof(void (*)(void)));
 CONTRACT(offsetof(XpEpubLeaves, child_utility_footer) == FONT_LEAF_INDEX(133) * sizeof(void (*)(void)));
-CONTRACT(offsetof(XpEpubLeaves, child_qr_draw) == FONT_LEAF_INDEX(134) * sizeof(void (*)(void)));
+CONTRACT(offsetof(XpEpubLeaves, child_qr_encode) == FONT_LEAF_INDEX(134) * sizeof(void (*)(void)));
 CONTRACT(offsetof(XpEpubLeaves, child_toolbar_icon) == FONT_LEAF_INDEX(135) * sizeof(void (*)(void)));
 #ifdef XP_APP_TEST
 CONTRACT(offsetof(XpEpubLeaves, child_clear_fonts) == FONT_LEAF_INDEX(136) * sizeof(void (*)(void)));
@@ -68,7 +68,7 @@ CONTRACT(offsetof(XpEpubLeaves, child_prewarm_rows) == FONT_LEAF_INDEX(137) * si
 SIGNATURE(child_list_theme, ChildTheme);
 SIGNATURE(child_header, ChildHeader);
 SIGNATURE(child_utility_footer, ChildFooter);
-SIGNATURE(child_qr_draw, ChildQr);
+SIGNATURE(child_qr_encode, ChildQr);
 SIGNATURE(child_toolbar_icon, ChildIcon);
 #ifdef XP_APP_TEST
 SIGNATURE(child_clear_fonts, ChildFonts);

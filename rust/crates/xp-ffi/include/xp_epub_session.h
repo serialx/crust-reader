@@ -625,7 +625,8 @@ typedef struct XpEpubLeaves {
   void (*child_list_theme)(XpUiReaderTheme* out, XpUiReaderThemeFacts* facts, uint8_t toolbar);
   void (*child_header)(XpUiRect rect, XpAppText title, uint8_t list);
   void (*child_utility_footer)(XpUiRect clip, const XpAppText* labels);
-  void (*child_qr_draw)(XpUiRect bounds, XpAppText payload);
+  // Rust lends the payload and output for one encode. Null output reports bitmap allocation failure.
+  bool (*child_qr_encode)(XpAppText payload, uint8_t version, uint8_t* bitmap, size_t bytes);
   void (*child_toolbar_icon)(uint32_t icon, XpUiRect rect, XpUiRect clip);
   // Fixture-only fields/signatures (HOST-RETIRE); absent from firmware.
 #ifdef XP_APP_TEST
@@ -976,7 +977,7 @@ XP_EPUB_LEAF_OFFSET(framebuffer_view, 125);
 XP_EPUB_LEAF_OFFSET(child_list_theme, 126);
 XP_EPUB_LEAF_OFFSET(child_header, 128);
 XP_EPUB_LEAF_OFFSET(child_utility_footer, 129);
-XP_EPUB_LEAF_OFFSET(child_qr_draw, 130);
+XP_EPUB_LEAF_OFFSET(child_qr_encode, 130);
 XP_EPUB_LEAF_OFFSET(child_toolbar_icon, 131);
 #ifdef XP_APP_TEST
 #ifdef XP_SD_FONT_CATALOG

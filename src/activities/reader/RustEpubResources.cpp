@@ -1914,9 +1914,9 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
                          uint8_t list) { drawReaderHeader(*target, bounds, title, list != 0); },
       .child_utility_footer = [](XpUiRect clip,
                                  const XpAppText* labels) { drawReaderUtilityFooter(*target, *mapped, clip, labels); },
-      .child_qr_draw =
-          [](XpUiRect bounds, XpAppText payload) {
-            QrUtils::drawQrBytes(*target, Rect(bounds.x, bounds.y, bounds.w, bounds.h), payload.data, payload.len);
+      .child_qr_encode =
+          [](XpAppText payload, uint8_t version, uint8_t* bitmap, size_t bytes) {
+            return QrUtils::encodeModules(payload.data, payload.len, version, bitmap, bytes);
           },
       .child_toolbar_icon = [](uint32_t icon, XpUiRect bounds,
                                XpUiRect clip) { drawReaderToolbarIcon(*target, icon, bounds, clip); },

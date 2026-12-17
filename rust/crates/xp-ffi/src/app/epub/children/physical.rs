@@ -17,7 +17,7 @@ pub(crate) struct Physical {
     pub(super) list_theme: unsafe extern "C" fn(*mut list::Theme, *mut ThemeFacts, u8),
     pub(super) header: unsafe extern "C" fn(Rect, abi::Text, u8),
     pub(super) utility_footer: unsafe extern "C" fn(Rect, *const abi::Text),
-    pub(super) qr: unsafe extern "C" fn(Rect, abi::Text),
+    pub(super) qr: unsafe extern "C" fn(abi::Text, u8, *mut u8, usize) -> bool,
     pub(super) toolbar_icon: unsafe extern "C" fn(u32, Rect, Rect),
     #[cfg(feature = "app-test")]
     pub(super) clear_fonts: unsafe extern "C" fn(),
@@ -82,7 +82,7 @@ const _: fn(&Physical) = |p| {
     let _: unsafe extern "C" fn(*mut list::Theme, *mut ThemeFacts, u8) = p.list_theme;
     let _: unsafe extern "C" fn(Rect, abi::Text, u8) = p.header;
     let _: unsafe extern "C" fn(Rect, *const abi::Text) = p.utility_footer;
-    let _: unsafe extern "C" fn(Rect, abi::Text) = p.qr;
+    let _: unsafe extern "C" fn(abi::Text, u8, *mut u8, usize) -> bool = p.qr;
     let _: unsafe extern "C" fn(u32, Rect, Rect) = p.toolbar_icon;
     #[cfg(feature = "app-test")]
     let _: unsafe extern "C" fn() = p.clear_fonts;

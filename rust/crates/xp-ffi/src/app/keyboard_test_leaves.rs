@@ -161,7 +161,7 @@ struct PhysicalWire {
     ),
     header: unsafe extern "C" fn(xp_ui::scene::Rect, XpAppText, u8),
     footer: unsafe extern "C" fn(xp_ui::scene::Rect, *const XpAppText),
-    qr: unsafe extern "C" fn(xp_ui::scene::Rect, XpAppText),
+    qr: unsafe extern "C" fn(XpAppText, u8, *mut u8, usize) -> bool,
     icon: unsafe extern "C" fn(u32, xp_ui::scene::Rect, xp_ui::scene::Rect),
     clear: unsafe extern "C" fn(),
     prewarm: unsafe extern "C" fn(
@@ -184,7 +184,7 @@ unsafe extern "C" fn header(_: xp_ui::scene::Rect, _: XpAppText, _: u8) {
 unsafe extern "C" fn footer(_: xp_ui::scene::Rect, _: *const XpAppText) {
     panic!("footer")
 }
-unsafe extern "C" fn qr(_: xp_ui::scene::Rect, _: XpAppText) {
+unsafe extern "C" fn qr(_: XpAppText, _: u8, _: *mut u8, _: usize) -> bool {
     panic!("qr")
 }
 unsafe extern "C" fn icon(_: u32, _: xp_ui::scene::Rect, _: xp_ui::scene::Rect) {

@@ -350,9 +350,8 @@ void diagnostic(void* opaque, uint32_t event, uint32_t a, uint32_t b, uint32_t c
       break;
   }
 }
-XpLibraryServices services(Context& context) {
-  return {&context, fileOp, storageOp, allocate, release, clock, metadata, diagnostic};
-}
+XpLibraryIo libraryIo(Context& context) { return {&context, fileOp, storageOp, diagnostic}; }
+XpLibraryServices services(Context& context) { return {libraryIo(context), allocate, release, clock, metadata}; }
 static_assert(sizeof(BuildStats) == sizeof(XpLibraryStats));
 static_assert(offsetof(BuildStats, outOfMemory) == offsetof(XpLibraryStats, out_of_memory));
 static_assert(offsetof(BuildStats, indexReplaced) == offsetof(XpLibraryStats, replaced));
@@ -398,17 +397,17 @@ bool buildLibraryIndex(const char* root, BuildStats& stats, bool readMetadata) {
   if (result == XP_LIBRARY_BUILD_EMIT_FAILED || result == XP_LIBRARY_BUILD_INSTALLED) {
     logSummary(std::bit_cast<XpLibraryStats>(stats));
   }
-  if (result == XP_LIBRARY_BUILD_INSTALLED) xp_library_dirty(&api, &dirtyInMemory, 2);
+  if (result == XP_LIBRARY_BUILD_INSTALLED) xp_library_dirty(&api.io, &dirtyInMemory, 2);
   return result == XP_LIBRARY_BUILD_UNCHANGED || result == XP_LIBRARY_BUILD_INSTALLED;
 }
 bool markLibraryIndexDirty() {
   Context context{};
-  const auto api = services(context);
+  const auto api = libraryIo(context);
   return xp_library_dirty(&api, &dirtyInMemory, true);
 }
 bool isLibraryIndexDirty() {
   Context context{};
-  const auto api = services(context);
+  const auto api = libraryIo(context);
   return xp_library_dirty(&api, &dirtyInMemory, false);
 }
 }  // namespace library

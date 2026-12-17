@@ -21,10 +21,16 @@ const FOLDERS: &[u8] = b"/.crosspoint/library.stage.f\0";
 const DIRTY: &[u8] = b"/.crosspoint/library.dirty\0";
 const CACHE: &[u8] = b"/.crosspoint\0";
 #[repr(C)]
-pub struct Services {
+pub struct LibraryIo {
     pub ctx: *mut c_void,
     pub file: unsafe extern "C" fn(*mut c_void, u8, u32, *const u8, *mut u8, usize, u64) -> i64,
     pub storage: unsafe extern "C" fn(*mut c_void, u8, *const u8, *const u8) -> u8,
+    pub diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, u32, u32, u32, u32, *const u8)>,
+}
+
+#[repr(C)]
+pub struct Services {
+    pub io: LibraryIo,
     pub allocate: unsafe extern "C" fn(*mut c_void, usize) -> *mut u8,
     pub release: unsafe extern "C" fn(*mut c_void, *mut u8),
     pub clock: unsafe extern "C" fn(*mut c_void, u8) -> u32,
@@ -37,7 +43,6 @@ pub struct Services {
         *mut *const u8,
         *mut usize,
     ) -> u8,
-    pub diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, u32, u32, u32, u32, *const u8)>,
 }
 struct MetadataLoan<'a>(&'a Services);
 impl Drop for MetadataLoan<'_> {
@@ -83,7 +88,15 @@ impl Stats {
         result
     }
 }
-impl Services {
+impl core::ops::Deref for Services {
+    type Target = LibraryIo;
+
+    fn deref(&self) -> &LibraryIo {
+        &self.io
+    }
+}
+
+impl LibraryIo {
     fn op(&self, op: u8, id: u32, path: &[u8], data: *mut u8, len: usize, arg: u64) -> i64 {
         unsafe { (self.file)(self.ctx, op, id, path.as_ptr(), data, len, arg) }
     }
@@ -102,6 +115,20 @@ impl Services {
     fn rename(&self, a: &[u8], b: &[u8]) -> bool {
         self.storage(3, a, b)
     }
+    #[inline(never)]
+    fn log(&self, event: u32, a: u32, b: u32, c: u32, d: u32, path: &[u8]) {
+        if let Some(f) = self.diagnostic {
+            unsafe {
+                f(self.ctx, event, a, b, c, d, path.as_ptr());
+            }
+        }
+    }
+    #[inline(never)]
+    fn event(&self, event: u32) {
+        self.log(event, 0, 0, 0, 0, b"\0");
+    }
+}
+impl Services {
     fn now(&self) -> u32 {
         unsafe { (self.clock)(self.ctx, 0) }
     }
@@ -116,18 +143,6 @@ impl Services {
         if *n & 31 == 0 {
             self.delay();
         }
-    }
-    #[inline(never)]
-    fn log(&self, event: u32, a: u32, b: u32, c: u32, d: u32, path: &[u8]) {
-        if let Some(f) = self.diagnostic {
-            unsafe {
-                f(self.ctx, event, a, b, c, d, path.as_ptr());
-            }
-        }
-    }
-    #[inline(never)]
-    fn event(&self, event: u32) {
-        self.log(event, 0, 0, 0, 0, b"\0");
     }
 }
 struct Buffer<'a, T> {
@@ -171,12 +186,12 @@ impl<T> Drop for Buffer<'_, T> {
     }
 }
 struct File<'a> {
-    s: &'a Services,
+    s: &'a LibraryIo,
     id: u32,
 }
 impl<'a> File<'a> {
     #[inline(never)]
-    fn open(s: &'a Services, path: &[u8], mode: u8) -> Self {
+    fn open(s: &'a LibraryIo, path: &[u8], mode: u8) -> Self {
         Self {
             s,
             id: s.op(mode, 0, path, ptr::null_mut(), 0, 0) as u32,
@@ -243,9 +258,9 @@ struct Writer<'a, 'b> {
     ok: bool,
 }
 impl<'a, 'b> Writer<'a, 'b> {
-    fn new(file: &'b File<'a>) -> Self {
+    fn new(s: &'a Services, file: &'b File<'a>) -> Self {
         Self {
-            buffer: Buffer::new(file.s, 4096),
+            buffer: Buffer::new(s, 4096),
             fill: 0,
             pos: file.value(8) as usize,
             ok: true,
@@ -276,10 +291,10 @@ impl<'a, 'b> Writer<'a, 'b> {
             self.fill += data.len();
         }
     }
-    fn pad(&mut self, at: u32, units: &mut u32) {
+    fn pad(&mut self, s: &Services, at: u32, units: &mut u32) {
         static ZERO: [u8; 64] = [0; 64];
         while self.pos < (at as usize) {
-            self.file.s.service(units);
+            s.service(units);
             self.put(&ZERO[..(at as usize - self.pos).min(64)]);
         }
     }
@@ -655,7 +670,7 @@ fn install(s: &Services) -> bool {
     }
     true
 }
-pub fn dirty(s: &Services, memory: &mut u8, operation: u8) -> bool {
+pub fn dirty(s: &LibraryIo, memory: &mut u8, operation: u8) -> bool {
     if operation == 2 {
         clear_dirty(s, memory);
         return true;
@@ -678,7 +693,7 @@ pub fn dirty(s: &Services, memory: &mut u8, operation: u8) -> bool {
     }
     true
 }
-fn clear_dirty(s: &Services, memory: &mut u8) {
+fn clear_dirty(s: &LibraryIo, memory: &mut u8) {
     *memory = 0;
     if s.exists(DIRTY) && !s.remove(DIRTY) {
         s.event(13);
@@ -1129,10 +1144,10 @@ fn emit(
     if !out.valid() {
         return false;
     }
-    let mut writer = Writer::new(&out);
+    let mut writer = Writer::new(s, &out);
     let mut failed = false;
     writer.put(pod(head));
-    writer.pad(head.folder_start, &mut units);
+    writer.pad(s, head.folder_start, &mut units);
     {
         let mut folders = File::open(s, FOLDERS, 0);
         if folders.valid() {
@@ -1161,7 +1176,7 @@ fn emit(
         }
     }
     if !failed {
-        writer.pad(head.record_start, &mut units);
+        writer.pad(s, head.record_start, &mut units);
     }
     if failed {
         s.event(22);
@@ -1448,7 +1463,7 @@ fn emit(
         writer.put(pod(&entry.record));
     }
     if !failed {
-        writer.pad(head.perm_start, &mut units);
+        writer.pad(s, head.perm_start, &mut units);
     }
     for k in 0..n {
         s.service(&mut units);
@@ -1464,7 +1479,7 @@ fn emit(
         }
     }
     if !failed {
-        writer.pad(head.name_start, &mut units);
+        writer.pad(s, head.name_start, &mut units);
     }
     let mut written_blob = 0;
     for (i, &ord) in order.iter().enumerate() {
@@ -1611,7 +1626,7 @@ pub fn build(
     s.log(41, s.now().wrapping_sub(start), 0, 0, 0, b"\0");
     let walk_start = s.now();
     let flushed = {
-        let mut writer = Writer::new(&stage);
+        let mut writer = Writer::new(s, &stage);
         let root = if root != b"\0" && root_name(root).is_empty() {
             b"/\0"
         } else {

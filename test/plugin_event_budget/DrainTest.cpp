@@ -13,8 +13,15 @@
 uint32_t millis() { return freeink::fakeNow; }
 void sleepImageChanged(const char*) {}
 namespace library {
-bool isLibraryBookFile(std::string_view) { return false; }
-bool markLibraryIndexDirty() { return true; }
+unsigned marks = 0;
+bool isLibraryBookFile(std::string_view path) { return path == "/book.txt"; }
+bool markLibraryIndexDirty() {
+  ++marks;
+  EXPECT_EQ(Storage.files.at("/book.txt"), "replacement");
+  EXPECT_FALSE(Storage.exists("/book.txt.part"));
+  EXPECT_TRUE(Storage.exists("/plugins/a/events.jsonl"));
+  return true;
+}
 }  // namespace library
 namespace PluginLocations {
 std::vector<Entry> entries;
@@ -37,6 +44,7 @@ const std::string download =
     R"({"events":{"sleep.enter":{"download":{"url":"https://example.test/frame","dest":"/frame.dat"}}}})";
 
 void setup(const std::vector<std::string>& names, const std::string& deviceJson, const std::string& outbox) {
+  library::marks = 0;
   Storage.files.clear();
   PluginLocations::entries.clear();
   freeink::fakeNow = 0;
@@ -235,6 +243,20 @@ TEST(PluginDrainBudget, DownloadOnLastSlotCommits) {
   SecureHttpClient::replies = {{200, "replacement", 1}};
   pluginevents::drain(nullptr, 4, {1, 5000});
   EXPECT_EQ(Storage.files["/frame.dat"], "replacement");
+  EXPECT_EQ(library::marks, 0u);
+  EXPECT_FALSE(Storage.exists("/plugins/a/events.jsonl"));
+}
+
+TEST(PluginDrainBudget, MarksLibraryAfterBookInstallBeforeRemovingOutbox) {
+  setup({"a"}, R"({"events":{"sleep.enter":{"download":{"url":"https://example.test/book","dest":"/book.txt"}}}})",
+        line);
+  Storage.files["/book.txt"] = "previous bytes";
+  SecureHttpClient::replies = {{500, "", 1}, {200, "replacement", 1}};
+  pluginevents::drain(nullptr, 4, {1, 5000});
+  EXPECT_EQ(library::marks, 0u);
+  EXPECT_EQ(Storage.files.at("/book.txt"), "previous bytes");
+  pluginevents::drain(nullptr, 4, {1, 5000});
+  EXPECT_EQ(library::marks, 1u);
   EXPECT_FALSE(Storage.exists("/plugins/a/events.jsonl"));
 }
 

@@ -1661,11 +1661,14 @@ typedef struct {
   void* context;
   int64_t (*file)(void*, uint8_t, uint32_t, const uint8_t*, uint8_t*, size_t, uint64_t);
   uint8_t (*storage)(void*, uint8_t, const uint8_t*, const uint8_t*);
+  void (*diagnostic)(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, const uint8_t*);
+} XpLibraryIo;
+typedef struct {
+  XpLibraryIo io;
   uint8_t* (*allocate)(void*, size_t);
   void (*release)(void*, uint8_t*);
   uint32_t (*clock)(void*, uint8_t);
   uint8_t (*metadata)(void*, const uint8_t*, uint8_t, uint8_t**, size_t*, const uint8_t**, size_t*);
-  void (*diagnostic)(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, const uint8_t*);
 } XpLibraryServices;
 size_t xp_library_text(uint8_t*, size_t, uint8_t);
 uint8_t xp_library_matches(const uint8_t*, size_t, const uint8_t*, size_t);
@@ -1679,7 +1682,7 @@ uint8_t xp_library_recent(const void*, XpLibraryIndexIo*, const XpLibraryIdentit
 size_t xp_library_join(const uint8_t*, size_t, const uint8_t*, size_t, uint8_t*);
 uint8_t xp_library_book(const uint8_t*, size_t);
 uint8_t xp_library_build(const XpLibraryServices*, const uint8_t*, size_t, XpLibraryStats*, uint8_t, uint8_t*);
-uint8_t xp_library_dirty(const XpLibraryServices*, uint8_t*, uint8_t);
+uint8_t xp_library_dirty(const XpLibraryIo*, uint8_t*, uint8_t);
 
 typedef enum {
   XP_SYNC_QUERY_BOOK_SIZE = 0,

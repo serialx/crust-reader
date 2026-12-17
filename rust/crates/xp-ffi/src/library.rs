@@ -242,7 +242,7 @@ pub unsafe extern "C" fn xp_library_build(
 /// storage retained by the caller between calls. Operation: query=0, mark=1, clear=2.
 #[no_mangle]
 pub unsafe extern "C" fn xp_library_dirty(
-    services: *const builder::Services,
+    services: *const builder::LibraryIo,
     dirty: *mut u8,
     mark: u8,
 ) -> u8 {

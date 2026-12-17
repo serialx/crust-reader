@@ -16,6 +16,7 @@ using namespace library;
 namespace {
 
 constexpr char INDEX[] = "/.crosspoint/library.idx";
+constexpr char DIRTY[] = "/.crosspoint/library.dirty";
 
 std::string numbered(const char* prefix, const unsigned value) {
   char text[32];
@@ -47,6 +48,42 @@ class LibraryBuilderTest : public ::testing::Test {
 };
 
 }  // namespace
+
+TEST_F(LibraryBuilderTest, CreatesEmptyMarkerAndPreservesAnExistingMarkerUntilRebuild) {
+  ASSERT_FALSE(Storage.exists("/.crosspoint"));
+  ASSERT_TRUE(markLibraryIndexDirty());
+  ASSERT_TRUE(Storage.exists(DIRTY));
+  EXPECT_TRUE(fake::files.at("/.crosspoint")->directory);
+  auto marker = fake::files.at(DIRTY);
+  EXPECT_TRUE(marker->bytes.empty());
+  EXPECT_EQ(fake::writesByPath.count(DIRTY), 0u);
+  marker->bytes = {42};
+  ASSERT_TRUE(markLibraryIndexDirty());
+  EXPECT_EQ(fake::files.at(DIRTY), marker);
+  EXPECT_EQ(marker->bytes, std::vector<uint8_t>{42});
+  EXPECT_TRUE(isLibraryIndexDirty());
+  initial();
+  EXPECT_FALSE(Storage.exists(DIRTY));
+  EXPECT_FALSE(isLibraryIndexDirty());
+}
+
+TEST_F(LibraryBuilderTest, FailedMarkerCreationStaysDirtyInMemoryUntilRebuild) {
+  for (int* failure : {&fake::failMkdir, &fake::failOpen}) {
+    fake::reset();
+    fake::add("/added.txt");
+    *failure = 0;
+    ASSERT_TRUE(markLibraryIndexDirty());
+    ASSERT_TRUE(fake::failureTriggered);
+    // The fake creates a node before it reports an open failure.
+    fake::files.erase(DIRTY);
+    EXPECT_TRUE(isLibraryIndexDirty());
+    initial();
+    EXPECT_FALSE(isLibraryIndexDirty());
+    LibraryIndexFile index;
+    ASSERT_TRUE(index.open(INDEX));
+    EXPECT_EQ(pathAt(index, SortOrder::TitleAsc, 0), "/added.txt");
+  }
+}
 
 TEST(LibraryBookFileTest, AcceptsBookFilesTheWalkLists) {
   EXPECT_TRUE(isLibraryBookFile("book.epub"));

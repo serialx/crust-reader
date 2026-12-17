@@ -160,6 +160,7 @@ extern "C" __attribute__((weak)) void xp_test_definition_copied(const uint8_t*, 
 // compositions fail immediately if they accidentally route a mode activity here.
 #include <xp_network_owner.h>
 #include <xp_wifi_store.h>
+extern "C" __attribute__((weak)) const XpSettingsStorage XP_SETTINGS_STORAGE = {};
 extern "C" __attribute__((weak)) const XpWifiStorage XP_WIFI_STORAGE = {};
 extern "C" __attribute__((weak))
 const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL = {[](void*, XpUiSettingsLayout*) { std::abort(); },

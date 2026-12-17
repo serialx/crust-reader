@@ -336,6 +336,8 @@ using SettingVisitor = void (*)(void* context, SettingInfo& info);
 // the callback; move from the descriptor to retain ownership. Its board conditions
 // must be fixed before settings load, or load and save would see different keys.
 void forEachBaseSetting(SettingVisitor visit, void* context);
+// Same order without the web-only KOReader accessors, which have no settings field.
+void forEachStoredSetting(SettingVisitor visit, void* context);
 
 template <typename Fn>
 void forEachBaseSetting(Fn& fn) {

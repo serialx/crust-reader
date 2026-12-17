@@ -1,5 +1,5 @@
 {
-  "fields": 141,
+  "fields": 140,
   "retired_exports": [
     "xp_native_page_image_extract",
     "xp_native_page_image_decode",

@@ -13,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / 'test'))
 from rust_host import generated_i18n_directory
+import save
 
 def corpus():
     cases = {}
@@ -79,6 +80,7 @@ def main():
     p.add_argument('--archive', type=Path, required=True)
     p.add_argument('--record', type=Path)
     p.add_argument('--record-scaling', type=Path)
+    p.add_argument("--record-settings-parent", action="store_true")
     p.add_argument('--golden', type=Path, default=HERE/'golden.json.gz')
     args = p.parse_args()
     args.build.mkdir(parents=True, exist_ok=True)
@@ -97,6 +99,9 @@ def main():
     includes = [HERE/'stubs', args.source/'src', args.source/'lib/Serialization', args.source/'lib/KOReaderSync', ROOT/'src', ROOT/'lib/HttpHeader', ROOT/'lib/Epub', i18n, ROOT/'lib/BlePageTurner/include', ROOT/'freeink-sdk/libs/network/BleKeyboardHost/include', ROOT/'rust/crates/xp-ffi/include', json_source, args.mbedtls/'include', args.mbedtls/'library', ROOT/'test/sync_golden/stubs']
     flags = [f'-I{x}' for x in includes]
     subprocess.run(['cc', '-c', str(args.mbedtls/'library/base64.c'), *flags, '-DMBEDTLS_CONFIG_FILE="oracle_mbedtls.h"', '-o', str(args.build/'base64.o')], check=True)
+    save.check(args, flags, args.record_settings_parent)
+    if args.record_settings_parent:
+        return
     sources = [HERE/'Oracle.cpp', *[args.source/'src'/f'{name}.cpp' for name in ['CrossPointState', 'LcpPassphraseStore', 'RecentBooksStore', 'WifiCredentialStore', 'OpdsServerStore', 'OpdsTokenStore']], args.source/'lib/KOReaderSync/KOReaderCredentialStore.cpp', args.source/'lib/Serialization/PersistableStore.cpp', args.source/'lib/Serialization/ObfuscationUtils.cpp']
     settings = (args.source/'src/CrossPointSettings.cpp').read_text().replace('\"SettingsList.h\"', '\"StoreTestSettings.h\"').replace('\"ReaderFontSizes.h\"', '\"StoreTestFontSizes.h\"')
     settings_source = args.build/'CrossPointSettings.cpp'

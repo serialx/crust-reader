@@ -1396,8 +1396,8 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
 #endif
 #if defined(XP_SD_FONT_CATALOG) && !defined(XP_APP_TEST)
       .fonts_ensure_loaded =
-          [](uint32_t action, XpSdSettings* settings, XpSdContinuation* token) {
-            sdFontSystem.fontEffect(static_cast<XpSdAction>(action), *settings, *token, *target);
+          [](uint32_t action, XpSdSettings* settings, XpSdContinuation*) {
+            SdCardFontSystem::fontSettingsEffect(static_cast<XpSdAction>(action), *settings);
           },
 #else
       .fonts_ensure_loaded = [] { sdFontSystem.ensureLoaded(*target); },
@@ -1504,7 +1504,9 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .settings_focus_reading = [](uint8_t value) { SETTINGS.focusReadingEnabled = value; },
       .settings_inversion = [](uint8_t value) { SETTINGS.screenInverted = value; },
       .settings_ble_enabled = [](uint8_t value) { SETTINGS.ble.enabled = value; },
+#ifdef XP_APP_TEST
       .settings_save = [] { SETTINGS.saveToFile(); },
+#endif
       .input_sources = []() -> const XpUiReaderInputServices* {
         static const auto services = ReaderUtils::inputSources(*mapped);
         return &services;

@@ -463,6 +463,7 @@ pub struct XpEpubLeaves {
     pub settings_focus_reading: unsafe extern "C" fn(value: u8),
     pub settings_inversion: unsafe extern "C" fn(value: u8),
     pub settings_ble_enabled: unsafe extern "C" fn(value: u8),
+    #[cfg(feature = "app-test")]
     pub settings_save: unsafe extern "C" fn(),
     #[cfg(feature = "app-test")]
     pub input_services: unsafe extern "C" fn() -> *const XpUiReaderInputServices,
@@ -944,6 +945,7 @@ const _: () = {
     );
     assert!(core::mem::offset_of!(XpEpubLeaves, settings_inversion) == leaf_index(37) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, settings_ble_enabled) == leaf_index(38) * pointer);
+    #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, settings_save) == leaf_index(39) * pointer);
     #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, input_services) == leaf_index(40) * pointer);
@@ -1126,6 +1128,7 @@ const fn leaf_index(index: usize) -> usize {
             - if index > 120 { 2 } else { 0 }
             - if index >= 124 { 1 } else { 0 }
             - if index >= 28 { 4 } else { 0 }
+            - if index > 39 { 1 } else { 0 }
             - if index > 100 { 1 } else { 0 }
             - if index > 102 { 1 } else { 0 }
             - if index > 113 { 1 } else { 0 }

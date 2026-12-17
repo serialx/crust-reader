@@ -76,6 +76,14 @@ void SdCardFontSystem::runEffects(GfxRenderer& renderer, bool begin) {
 #endif
 }
 void SdCardFontSystem::fontEffect(XpSdAction action, XpSdSettings& request, XpSdContinuation&, GfxRenderer&) {
+  if (action == XP_SD_PERSIST_SETTINGS) {
+    SETTINGS.saveToFile();
+    return;
+  }
+  fontSettingsEffect(action, request);
+}
+
+void SdCardFontSystem::fontSettingsEffect(XpSdAction action, XpSdSettings& request) {
   switch (action) {
     case XP_SD_BORROW_SETTINGS:
       request = {SETTINGS.sdFontFamilyName,
@@ -84,8 +92,6 @@ void SdCardFontSystem::fontEffect(XpSdAction action, XpSdSettings& request, XpSd
                  CROSSPOINT_VECTOR_FONTS};
       break;
     case XP_SD_PERSIST_SETTINGS:
-      SETTINGS.saveToFile();
-      break;
     case XP_SD_REJECTED:
       LOG_ERR("SDFS", "Rejected font continuation");
       break;

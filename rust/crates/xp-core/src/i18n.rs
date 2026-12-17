@@ -55,6 +55,12 @@ pub fn character_set(language: u8) -> *const c_char {
         .0
 }
 
+pub fn language_code(language: u8) -> &'static [u8] {
+    LANGUAGE_CODES
+        .get(usize::from(language))
+        .map_or(b"EN", CStrPtr::bytes)
+}
+
 pub fn language_from_code(code: &[u8]) -> u8 {
     LANGUAGE_CODES
         .iter()

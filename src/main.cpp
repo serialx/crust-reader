@@ -821,7 +821,6 @@ const XpAppRuntime& appRuntime() {
             SETTINGS.frontlightOn = settings->frontlight_on;
             SETTINGS.screenInverted = settings->screen_inverted;
             SETTINGS.touchReaderControls = settings->touch_reader;
-            SETTINGS.saveToFile();
           },
       .wifi_active = []() -> uint8_t { return WiFi.getMode() != WIFI_MODE_NULL; },
       .ble_restart = [](uint8_t phase, uint8_t lightOn) -> uint8_t {

@@ -86,6 +86,7 @@ impl<'a, H: Host> Call<'a, H> {
             (p.connected_diagnostic)();
             if (p.clock_available)() != 0 && (p.clock_synced)() == 0 && (p.clock_sync)() != 0 {
                 (p.clock_mark_and_save)();
+                H::save_settings();
             }
             (p.trusted_time_start)();
         }

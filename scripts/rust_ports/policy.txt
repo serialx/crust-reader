@@ -74,18 +74,15 @@ deferred EPUB.child_wifi R6 # Deferred dictionary/selection/chapter child bridge
 deferred EPUB.end_input R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.end_open R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.end_paint R5 # Deferred preview/popup/end-of-book path.
-deferred EPUB.fonts_ensure_loaded SET-OWN # Catalog settings serialization; named exception in the R-RUNTIME decision, outside RELAY-B. Noncatalog retains native font effects.
 inherited EPUB.fonts_take_corrupt_notice R-RELAY # Reference-gate entry is already a direct Rust target in the shipping EPUB table, not a native relay; retained for the final R8b classification.
 deferred EPUB.paint_dither R6 # Saved-highlight shade exception: runs on page turns for books with saved clippings; calls the font scan query before dithering.
 physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.
 deferred EPUB.popup_paint R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.popup_process_render R5 # Deferred preview/popup/end-of-book path.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.
-inherited EPUB.settings_save R3a # Native persistence/state/store or shared app relay.
 deferred Legacy.create R7 # Deferred legacy activity factory including XTC/TOC; static closure spans all activities.
 inherited Modes.paint R1b # Shared SDK UI font references; references are not proof of execution.
 inherited Modes.resources R1b # Shared SDK UI font references; references are not proof of execution.
-inherited WiFi.clock_mark_and_save R3a # Native persistence/state/store or shared app relay.
 inherited WiFi.layout R1b # Shared SDK UI font references; references are not proof of execution.
 inherited WiFi.line R1b # Shared SDK UI font references; references are not proof of execution.
 inherited WiFi.paint R1b # Shared SDK UI font references; references are not proof of execution.
@@ -171,6 +168,7 @@ rustfill XpEpubBookBorrow.stream (?:_ZNK4Epub24readItemContentsToStreamERKNSt7__
 rustfill XpEpubBookBorrow.item_size (?:_ZNK4Epub11getItemSizeERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEPj) rust/crates/xp-ffi/include/xp_epub_session.h # Host-fixture-only BORROW registration stores the Rust query; the dormant native borrowed-facade branch calls this field.
 callback EPUB.child_selection # XpEpubOwnedPage.destroy is retained until the deferred selection child releases the page.
 import XP_NETWORK_MODES_PHYSICAL # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
+import XP_SETTINGS_STORAGE # Borrow settings fields, lock the store, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_WIFI_STORAGE # Wi-Fi file buffer, HAL I/O, blocking locks, diagnostics, eFuse MAC and mbedTLS. No callback into Rust.
 import XP_WIFI_PHYSICAL # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import fiFontFree # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
@@ -229,7 +227,6 @@ deferred EPUB.child_directional_hints R6 # Runtime-pointer study retirement assi
 deferred App.header_draw NONREADER # Runtime-pointer study retirement assignment in READER-CLOSE PLAN; references may include infeasible branches.
 deferred EPUB.popup_input R5 # Runtime-pointer study retirement assignment in READER-CLOSE PLAN; references may include infeasible branches.
 deferred Runtime.screenshot RUNTIME-SHOT # Explicit R-RUNTIME decision: rare screenshot storage/feedback orchestration, not a page-turn path.
-deferred Runtime.settings_save SET-OWN # Explicit R-RUNTIME decision and ruling 45: synchronous settings serialization, not a page-turn path.
 # SleepNetwork::join uses xp_wifi_store_load in place of the generic file, rows and codec relay.
 # pickSleepNetworks reads count, at, last and find through synchronous copies from that same owner.
 deferred Runtime.sleep_enter RUNTIME-SLEEP # Explicit R-RUNTIME decision: sleep/storage orchestration remains a named exception.
@@ -924,34 +921,14 @@ owned EPUB.child_text_settings xp_store_ble_write json # Emit the bounded BLE se
 owned EPUB.child_text_settings xp_store_input json # Validate the saved document in the shared persistence adapter.
 owned EPUB.child_text_settings xp_store_output json # Initialize the store writer with the native append sink.
 owned EPUB.child_text_settings xp_store_output_finish json # Close the JSON root and verify the output before saving.
-owned EPUB.fonts_ensure_loaded xp_store_ble_write json # Emit the bounded BLE settings fields inside the settings root.
-owned EPUB.fonts_ensure_loaded xp_store_input json # Validate the saved document in the shared persistence adapter.
-owned EPUB.fonts_ensure_loaded xp_store_output json # Initialize the store writer with the native append sink.
-owned EPUB.fonts_ensure_loaded xp_store_output_finish json # Close the JSON root and verify the output before saving.
-owned EPUB.settings_save xp_store_ble_write json # Emit the bounded BLE settings fields inside the settings root.
-owned EPUB.settings_save xp_store_input json # Validate the saved document in the shared persistence adapter.
-owned EPUB.settings_save xp_store_output json # Initialize the store writer with the native append sink.
-owned EPUB.settings_save xp_store_output_finish json # Close the JSON root and verify the output before saving.
 owned Legacy.create xp_store_ble_write json # Emit the bounded BLE settings fields inside the settings root.
 owned Legacy.create xp_store_input json # Validate the saved document in the shared persistence adapter.
 owned Legacy.create xp_store_input_close json # Release the decoded string scratch after applying the store.
 owned Legacy.create xp_store_output json # Initialize the store writer with the native append sink.
 owned Legacy.create xp_store_output_finish json # Close the JSON root and verify the output before saving.
-owned Runtime.settings_save xp_store_ble_write json # Emit the bounded BLE settings fields inside the settings root.
-owned Runtime.settings_save xp_store_input json # Validate the saved document in the shared persistence adapter.
-owned Runtime.settings_save xp_store_output json # Initialize the store writer with the native append sink.
-owned Runtime.settings_save xp_store_output_finish json # Close the JSON root and verify the output before saving.
 owned Runtime.sleep_enter xp_store_input json # Validate the saved document in the shared persistence adapter.
 owned Runtime.sleep_enter xp_store_output json # Initialize the store writer with the native append sink.
 owned Runtime.sleep_enter xp_store_output_finish json # Close the JSON root and verify the output before saving.
-owned WiFi.clock_mark_and_save xp_store_ble_write json # Emit the bounded BLE settings fields inside the settings root.
-owned WiFi.clock_mark_and_save xp_store_input json # Validate the saved document in the shared persistence adapter.
-owned WiFi.clock_mark_and_save xp_store_output json # Initialize the store writer with the native append sink.
-owned WiFi.clock_mark_and_save xp_store_output_finish json # Close the JSON root and verify the output before saving.
-owned XP_WIFI_PHYSICAL xp_store_ble_write json # Emit the bounded BLE settings fields inside the settings root.
-owned XP_WIFI_PHYSICAL xp_store_input json # Validate the saved document in the shared persistence adapter.
-owned XP_WIFI_PHYSICAL xp_store_output json # Initialize the store writer with the native append sink.
-owned XP_WIFI_PHYSICAL xp_store_output_finish json # Close the JSON root and verify the output before saving.
 owned App.icon_draw xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
 owned App.icon_draw xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned App.polygon_draw xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.

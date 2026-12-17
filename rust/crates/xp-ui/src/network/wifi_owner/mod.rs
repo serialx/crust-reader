@@ -42,6 +42,7 @@ pub trait Credentials {
 /// entry prepares its frame. Callbacks retain no loans and never render recursively.
 /// The returned owner allocation uses the global allocator.
 pub unsafe trait Host {
+    fn save_settings();
     type Memory: Memory;
     type Store: Credentials;
     fn allocate_owner(layout: Layout) -> *mut u8 {

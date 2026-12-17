@@ -40,6 +40,10 @@ impl NativeHost {
     }
 }
 unsafe impl Host for NativeHost {
+    fn save_settings() {
+        #[cfg(not(any(test, feature = "app-test")))]
+        crate::settings::save::save();
+    }
     type Memory = Global;
     #[cfg(not(test))]
     type Store = crate::settings::wifi::Store;

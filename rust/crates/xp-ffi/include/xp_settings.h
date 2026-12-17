@@ -202,6 +202,19 @@ typedef struct {
   uint8_t* ui_font;
   size_t ui_capacity;
 } XpStoreSettings;
+// Keys and values are borrowed only between begin and end under storeMutex.
+// The save view leaves all three load/native callbacks null.
+typedef struct {
+  const char* key;
+  uint16_t offset;
+  bool text;
+} XpSettingsValue;
+typedef struct {
+  void (*begin)(void*, XpStoreSink*, XpStorePersistOps*);
+  size_t (*fields)(XpSettingsValue*, size_t, XpStoreSettings*, const uint8_t** base, const void** ble);
+  void (*end)(void*, bool);
+} XpSettingsStorage;
+extern const XpSettingsStorage XP_SETTINGS_STORAGE;
 bool xp_settings_tail(const XpStoreSettings*, const XpStoreJsonOps*, bool save, bool familyWritten);
 void xp_setting_front(uint8_t* const*);
 float xp_setting_line_compression(bool, uint8_t);

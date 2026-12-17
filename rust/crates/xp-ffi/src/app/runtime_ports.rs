@@ -1,6 +1,12 @@
 use super::abi::Runtime;
 
 impl Runtime {
+    pub(super) unsafe fn save_settings(&self, settings: &super::abi::Settings) {
+        (self.settings_save)(settings);
+        #[cfg(not(feature = "app-test"))]
+        crate::settings::save::save();
+    }
+
     pub(super) unsafe fn idle_wait(&self, duration: u32, slice: u32) {
         #[cfg(feature = "app-test")]
         (self.idle_wait)(duration, slice);

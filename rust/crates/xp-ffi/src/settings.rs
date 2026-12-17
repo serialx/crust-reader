@@ -1,6 +1,9 @@
 //! Persistence policy and shared store codecs.
 #[path = "settings/ble.rs"]
 mod ble;
+#[cfg(not(test))]
+#[path = "settings/save.rs"]
+pub(crate) mod save;
 #[path = "settings/sync.rs"]
 mod sync;
 #[cfg(not(test))]
@@ -895,9 +898,9 @@ pub struct Settings {
     sd_capacity: usize,
     dictionary: *mut u8,
     dictionary_capacity: usize,
-    plugins_installed: unsafe extern "C" fn() -> bool,
-    language_code: unsafe extern "C" fn(u8) -> Bytes,
-    language_from_code: unsafe extern "C" fn(*const u8) -> u8,
+    plugins_installed: Option<unsafe extern "C" fn() -> bool>,
+    language_code: Option<unsafe extern "C" fn(u8) -> Bytes>,
+    language_from_code: Option<unsafe extern "C" fn(*const u8) -> u8>,
     has_home: bool,
     long_press_count: u8,
     short_power_count: u8,
@@ -992,7 +995,16 @@ pub unsafe extern "C" fn xp_settings_tail(
             &JsonPath::root(c"language"),
             3,
             0,
-            (s.language_code)(*s.language),
+            match s.language_code {
+                Some(code) => code(*s.language),
+                None => {
+                    let code = xp_core::i18n::language_code(*s.language);
+                    Bytes {
+                        data: code.as_ptr(),
+                        len: code.len(),
+                    }
+                }
+            },
         );
         if *s.layouts != 0 {
             json.root_put(c"keyboardLayouts", JsonWrite::Number, *s.layouts as u64);
@@ -1001,7 +1013,7 @@ pub unsafe extern "C" fn xp_settings_tail(
     }
     let mut resave = false;
     if json.root_num(c"pluginsEnabled", JsonQuery::Null, 0) != 0 {
-        *s.plugins = (s.plugins_installed)() as u8;
+        *s.plugins = s.plugins_installed.unwrap()() as u8;
         resave = true;
     }
     let has_width = json.root_num(c"paragraphIndentSpaces", JsonQuery::IsInt, 0) != 0;
@@ -1124,7 +1136,7 @@ pub unsafe extern "C" fn xp_settings_tail(
         json.root_text(c"dictionaryName"),
     );
     if json.root_num(c"language", JsonQuery::IsString, 0) != 0 {
-        *s.language = (s.language_from_code)(json.root_text(c"language").data);
+        *s.language = s.language_from_code.unwrap()(json.root_text(c"language").data);
     }
     if json.root_num(c"keyboardLayouts", JsonQuery::IsU16, 0) != 0 {
         *s.layouts = json.root_num(c"keyboardLayouts", JsonQuery::U16, 0) as u16;

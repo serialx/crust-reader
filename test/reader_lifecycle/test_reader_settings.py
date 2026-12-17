@@ -29,7 +29,7 @@ RUST_MUTANTS = (
      b'|| self.model(|state| state.orientation) == orientation'),
     ('automatic-turn-duration', b'state.turn_duration_ms = 60000 / rate.expect(',
      b'state.turn_duration_ms = 30000 / rate.expect('),
-    ('text-settings-save-omitted', b'unsafe { (self.leaves.settings_save)() };', b'{}'),
+    ('text-settings-save-omitted', b'unsafe { self.save_settings() };', b'{}'),
     ('duplicate-size-first-match', b'selected = index as i32;', b'selected = index as i32; break;'),
 )
 

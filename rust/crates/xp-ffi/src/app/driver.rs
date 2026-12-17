@@ -60,7 +60,7 @@ fn toggle_light(app: &App, settings: &mut abi::Settings) {
     settings.frontlight_on = u8::from(on);
     unsafe {
         app.runtime.frontlight_set(u8::from(on));
-        (app.runtime.settings_save)(settings);
+        app.runtime.save_settings(settings);
         (app.runtime.diagnostic)(11, u32::from(on), 0);
     }
 }
@@ -104,7 +104,7 @@ fn slide_switch(
             settings.frontlight_on = u8::from(on);
         }
     }
-    unsafe { (app.runtime.settings_save)(settings) };
+    unsafe { app.runtime.save_settings(settings) };
     app.request(false);
     unsafe { (app.runtime.diagnostic)(12, u32::from(on), 0) };
 }

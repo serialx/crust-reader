@@ -73,7 +73,7 @@ inspection_file = work / "inspection.json"
 shutil.copy2(elf, candidate)
 linked.inspect(cfg, "default", work)
 inspection = json.loads(inspection_file.read_text())
-leaves = linked.map_leaves(cfg, work, 141)
+leaves = linked.map_leaves(cfg, work, 140)
 calls = linked.resolved_calls(work)
 by_name = {row["name"]: row for row in calls}
 if "xp_ffi::font_runtime::screen::observe" in by_name:
@@ -353,6 +353,7 @@ canonical_attestations = Path(cfg.data["linked"]["attestations_source"]["default
 attestations = rebind(spec, calls, canonical_attestations, work)
 bind_file_get(spec, by_name, work, attestations)
 att = json.loads(attestations.read_text())
+
 proof["teardown"] = {}
 dtor = "core::ptr::drop_glue::<xp_ffi::app::epub::book_owner::BookCache>"
 route = "session-teardown-cache-close"
@@ -362,10 +363,10 @@ if dtor not in by_name:
     caller, target = steps[i - 1], steps[i + 1]
 
     block = (work / "all-disassembly.txt").read_text().split(f"<{caller}>:\n", 1)[1].split("\n\n", 1)[0]
-    match = re.search(r"([0-9a-f]+):.*lw\s+a1,164\(a1\)\n([0-9a-f]+):.*jalr\s+a1", block)
+    match = re.search(r"([0-9a-f]+):.*lw\s+a1,160\(a1\)\n([0-9a-f]+):.*jalr\s+a1", block)
     assert match, block
     leaf = next(row for row in leaves if row["field"] == "file_close")
-    assert leaf["function"] == target and leaf["index"] * 4 == 164
+    assert leaf["function"] == target and leaf["index"] * 4 == 160
     dealloc = call_edge(caller, "<alloc::raw_vec::RawVecInner>::deallocate")
     proof["teardown"]["session-teardown-cache-close"] = dict(
         caller=caller,
@@ -381,7 +382,7 @@ if dtor not in by_name:
             callee=target,
             kind="linked callback table and field offset",
             source="RustEpubResources.cpp XpEpubLeaves file_close",
-            mechanism=f"jalr at {match[2]} through sole shipping XpEpubLeaves field file_close at 164",
+            mechanism=f"jalr at {match[2]} through sole shipping XpEpubLeaves field file_close at 160",
         )
     )
 old_build = "core::ptr::drop_glue::<xp_ffi::app::epub::section_owner::driver::BuildOwner>"
@@ -439,13 +440,13 @@ def rebind_build_drop(steps):
     input_drop = "<xp_ffi::app::epub::section_owner::input::Input as core::ops::drop::Drop>::drop"
     edge = call_edge(selection, input_drop)
     leaf = next(row for row in leaves if row["field"] == "file_close")
-    assert steps[i + 2] == leaf["function"] and leaf["index"] * 4 == 164
+    assert steps[i + 2] == leaf["function"] and leaf["index"] * 4 == 160
     block = (work / "all-disassembly.txt").read_text().split(f"<{input_drop}>:\n", 1)[1].split("\n\n", 1)[0]
-    hit = re.search(r"([0-9a-f]+):[^\n]*lw\s+(\w+),164\(\w+\)\n([0-9a-f]+):[^\n]*jalr\s+\2\b", block)
+    hit = re.search(r"([0-9a-f]+):[^\n]*lw\s+(\w+),160\(\w+\)\n([0-9a-f]+):[^\n]*jalr\s+\2\b", block)
     assert hit, block
     input_close_edges[input_drop] = dict(caller=input_drop, callee=leaf["function"],
         kind="linked callback table and field offset", source="XpEpubLeaves.file_close",
-        mechanism=f"lw at {hit[1]}, jalr at {hit[3]} through file_close offset 164")
+        mechanism=f"lw at {hit[1]}, jalr at {hit[3]} through file_close offset 160")
     steps[i + 1] = input_drop
     return incoming + [edge, dict(instructions=hit[0], target=leaf)]
 
@@ -1328,6 +1329,21 @@ if "xp_store_output_finish" in by_name:
                 chain[i] = writer
 proof["bookmark JSON"] = bookmark_codec(spec, by_name, instruction_edge)
 proof["clipping page JSON"] = clipping_page(spec, by_name, blocks, att["edges"], instruction_edge)
+# Removing settings_save shifted the no-argument lambdas. Resolve the three
+# frozen names by their shipping slots before matching any route or edge.
+epub_ports = {}
+for ordinal, field in [(4, "input_sources"), (10, "popup_open"), (19, "child_wait_paint")]:
+    frozen = f"rustEpubResources(GfxRenderer&, MappedInputManager&)::{{lambda()#{ordinal}}}::_FUN()"
+    leaf, = [entry for entry in leaves if entry["field"] == field]
+    epub_ports[frozen] = leaf["function"]
+    proof.setdefault("EPUB settings port retirement", {})[frozen] = leaf
+for route in spec["routes"].values():
+    route["segments"] = [epub_ports.get(step, step) for step in route["segments"]]
+for edge in att["edges"]:
+    for key in ("caller", "callee"):
+        if edge[key] in epub_ports:
+            edge[key] = epub_ports[edge[key]]
+
 # The End painter's lambda ordinal depends on the physical port signatures.
 end_leaf = next(leaf for leaf in leaves if leaf["field"] == "end_paint")
 end_view = "EndOfBookOptions::render(GfxRenderer&, MappedInputManager const&)"
@@ -1368,7 +1384,7 @@ for chain in wifi.values():
         if b.startswith("xp_ui::network::wifi_owner::view::bindings::paint::"):
             source = "rust/crates/xp-ui/src/network/wifi_owner/view.rs:386-403"
         elif b.startswith("WifiPhysical::paint("):
-            source = "src/activities/network/WifiSelectionPhysical.cpp:178"
+            source = "src/activities/network/WifiSelectionPhysical.cpp:175"
         elif a.startswith("freeink::ui::layoutText<") and b.startswith("freeink::ui::GfxRendererTarget::measureText("):
             source = "src/activities/network/NetworkUiBinding.cpp:14-27"
         else:

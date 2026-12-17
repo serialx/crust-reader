@@ -103,7 +103,7 @@ impl Menu {
                 let enabled = parent.settings(false).screen_inverted == 0;
                 unsafe {
                     (parent.leaves.settings_inversion)(u8::from(enabled));
-                    (parent.leaves.settings_save)();
+                    parent.save_settings();
                 }
                 parent.request_update();
             }
@@ -114,7 +114,7 @@ impl Menu {
                     if !enabled {
                         parent.leaves.radio_switch_off();
                     }
-                    (parent.leaves.settings_save)();
+                    parent.save_settings();
                     if enabled {
                         parent.leaves.radio_request_connect();
                     }
@@ -129,7 +129,7 @@ impl Menu {
                     (parent.runtime.loop_settings)(settings.as_mut_ptr());
                     let mut settings = settings.assume_init();
                     settings.frontlight_on = u8::from(enabled);
-                    (parent.runtime.settings_save)(&settings);
+                    parent.runtime.save_settings(&settings);
                 }
                 parent.request_update();
             }

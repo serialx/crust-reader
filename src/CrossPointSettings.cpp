@@ -42,7 +42,7 @@ uint16_t CrossPointSettings::getPowerButtonDuration() const {
 }
 
 namespace {
-XpStoreSettings view(CrossPointSettings& s) {
+XpStoreSettings fields(CrossPointSettings& s) {
   return {{&s.frontButtonBack, &s.frontButtonConfirm, &s.frontButtonLeft, &s.frontButtonRight},
           &s.fontFamily,
           &s.fontPointSize,
@@ -62,14 +62,9 @@ XpStoreSettings view(CrossPointSettings& s) {
           sizeof(s.sdFontFamilyName),
           reinterpret_cast<uint8_t*>(s.dictionaryName),
           sizeof(s.dictionaryName),
-          PluginLocations::anyPluginInstalledOnDisk,
-          [](uint8_t language) -> XpStoreBytes {
-            const char* code = language < getLanguageCount() ? LANGUAGE_CODES[language] : "EN";
-            return {reinterpret_cast<const uint8_t*>(code), strlen(code)};
-          },
-          [](const uint8_t* code) {
-            return static_cast<uint8_t>(I18n::languageFromCode(reinterpret_cast<const char*>(code)));
-          },
+          nullptr,
+          nullptr,
+          nullptr,
           BoardConfig::hasHomeKey(),
           CrossPointSettings::LONG_PRESS_MENU_FUNCTION_COUNT,
           CrossPointSettings::SHORT_PWRBTN_COUNT,
@@ -80,6 +75,39 @@ XpStoreSettings view(CrossPointSettings& s) {
           reinterpret_cast<uint8_t*>(s.uiFontFamilyName),
           sizeof(s.uiFontFamilyName)};
 }
+
+XpStoreSettings view(CrossPointSettings& s) {
+  auto result = fields(s);
+  result.plugins_installed = PluginLocations::anyPluginInstalledOnDisk;
+  result.language_code = [](uint8_t language) -> XpStoreBytes {
+    const char* code = language < getLanguageCount() ? LANGUAGE_CODES[language] : "EN";
+    return {reinterpret_cast<const uint8_t*>(code), strlen(code)};
+  };
+  result.language_from_code = [](const uint8_t* code) {
+    return static_cast<uint8_t>(I18n::languageFromCode(reinterpret_cast<const char*>(code)));
+  };
+  return result;
+}
+
+struct SaveFields {
+  XpSettingsValue* out;
+  size_t capacity;
+  size_t count = 0;
+
+  static void collect(void* ctx, SettingInfo& info) {
+    if (!info.key || (!info.valuePtr && !info.stringOffset)) return;
+    auto& list = *static_cast<SaveFields*>(ctx);
+    if (list.count >= list.capacity || info.obfuscated) {
+      list.count = SIZE_MAX;
+      return;
+    }
+    static_assert(sizeof(CrossPointSettings) <= UINT16_MAX);
+    const auto base = reinterpret_cast<uintptr_t>(&SETTINGS);
+    const size_t offset =
+        info.stringOffset ? info.stringOffset : reinterpret_cast<uintptr_t>(&(SETTINGS.*info.valuePtr)) - base;
+    list.out[list.count++] = {info.key, static_cast<uint16_t>(offset), info.stringOffset != 0};
+  }
+};
 
 struct FieldCodec {
   std::string decoded;
@@ -122,6 +150,23 @@ bool transferSetting(CrossPointSettings& settings, const SettingInfo& info, cons
   return xp_setting_field(&field, &json, &codecOps, save);
 }
 }  // namespace
+
+const XpSettingsStorage XP_SETTINGS_STORAGE = {
+    [](void* storage, XpStoreSink* sink, XpStorePersistOps* file) {
+      SETTINGS.beginReaderSave(CrossPointSettings::getFilePath(), storage, sink, file);
+    },
+    [](XpSettingsValue* out, size_t capacity, XpStoreSettings* settings, const uint8_t** base, const void** ble) {
+      *settings = fields(SETTINGS);
+      *base = reinterpret_cast<const uint8_t*>(&SETTINGS);
+      *ble = &SETTINGS.ble;
+      SaveFields list{out, capacity};
+      forEachStoredSetting(SaveFields::collect, &list);
+      return list.count;
+    },
+    [](void* storage, bool ok) {
+      if (!ok) LOG_ERR("PERSIST", "Failed to write %s", CrossPointSettings::getFilePath());
+      PersistableStoreBase::endReaderSave(storage);
+    }};
 
 void CrossPointSettings::toJson(const XpStoreJsonOps& doc) const {
   auto& self = const_cast<CrossPointSettings&>(*this);

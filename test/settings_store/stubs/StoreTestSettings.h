@@ -47,3 +47,8 @@ void forEachBaseSetting(F& visit) {
     visit(height);
   }
 }
+
+inline void forEachStoredSetting(void (*visit)(void*, SettingInfo&), void* context) {
+  auto each = [&](SettingInfo info) { visit(context, info); };
+  forEachBaseSetting(each);
+}

@@ -147,6 +147,16 @@ snapshot is not used for font resolution or layout.
 Reuse depends on writers running on the loop task or not touching these six
 fields; a writer on another task would invalidate that assumption.
 
+EPUB, runtime controls and successful Wi-Fi clock sync save through
+`xp-ffi/src/settings/save.rs`. The runtime and clock slots apply the native
+values first. A catalog font continuation saves once per `PersistSettings`
+before resuming. `XP_SETTINGS_STORAGE` holds the existing store mutex while
+Rust borrows the field offsets and BLE config and streams JSON to the native
+file buffer. Only the initialized prefix of 96 descriptors is used. Overflow
+or an unsupported direct secret field fails the save before the file write.
+KOReader credentials have their own store. Their web accessors have no
+settings field and are excluded from this walk.
+
 A disabled BLE tick still records the scene/visit, consumes connect and paint
 requests, cancels pending starts, and attempts radio shutdown. It then clears
 the link note and returns without computing enabled-radio verdicts. Every tick

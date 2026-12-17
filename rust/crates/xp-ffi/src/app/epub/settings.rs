@@ -87,6 +87,13 @@ fn nearest_size(sizes: &[u8], current: u8) -> u8 {
 }
 
 impl EpubSession {
+    pub(super) unsafe fn save_settings(&self) {
+        #[cfg(feature = "app-test")]
+        (self.leaves.settings_save)();
+        #[cfg(not(feature = "app-test"))]
+        crate::settings::save::save();
+    }
+
     pub(super) fn cache_current_position(&self, access: &ResourceAccess<'_>) {
         let Some(section) = self.section(access) else {
             return;
@@ -133,7 +140,7 @@ impl EpubSession {
         if self.settings(false).orientation != orientation {
             unsafe {
                 (self.leaves.settings_orientation)(orientation);
-                (self.leaves.settings_save)();
+                self.save_settings();
             }
         }
         unsafe { (self.leaves.render_orientation)(self.settings(false).orientation) };
@@ -194,7 +201,7 @@ impl EpubSession {
             self.cache_current_position(&access);
             self.drop_section(&access);
         }
-        unsafe { (self.leaves.settings_save)() };
+        unsafe { self.save_settings() };
         let _access = self.lock_resources();
         #[cfg(feature = "sd-font-catalog")]
         self.ensure_fonts();
@@ -239,6 +246,10 @@ impl EpubSession {
                 let action = xp_sd_fonts_ensure(owner, request, token);
                 if matches!(action, Action::Complete) {
                     break;
+                }
+                if matches!(action, Action::PersistSettings) {
+                    crate::settings::save::save();
+                    continue;
                 }
                 let terminal = matches!(action, Action::Rejected);
                 #[cfg(all(not(feature = "vector-fonts"), any(test, feature = "app-test")))]

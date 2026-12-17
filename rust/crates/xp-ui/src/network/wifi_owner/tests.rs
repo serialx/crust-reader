@@ -254,6 +254,7 @@ fn password_result_connect_save_and_connected_effect_order_match_native() {
             [
                 "connected",
                 "clock_sync",
+                "clock_mark",
                 "clock_save",
                 "trusted_time",
                 "store_last",
@@ -267,6 +268,7 @@ fn password_result_connect_save_and_connected_effect_order_match_native() {
         vec![
             "connected",
             "clock_sync",
+            "clock_mark",
             "clock_save",
             "trusted_time",
             "store_last",

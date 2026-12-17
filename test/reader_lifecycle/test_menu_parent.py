@@ -33,7 +33,7 @@ UNLOCK = b'unlock 1 0\n'
 PRODUCTION = {name: Path('crates/xp-ffi/src/app/epub') / (name + '.rs')
               for name in ('menu', 'menu_more', 'child_result', 'overlay_actions')}
 MUTANTS = (
-    ('frontlight-save-omitted', 'menu_more', 'unsafe { (self.runtime.settings_save)(&settings) };',
+    ('frontlight-save-omitted', 'menu_more', 'unsafe { self.runtime.save_settings(&settings) };',
      'let _ = &settings;'),
     ('cancelled-menu-confirmed', 'child_result', '(!cancelled).then_some(menu.action)', 'Some(menu.action)'),
     ('text-not-filtered', 'overlay_actions', 'action != Action::Chapter as u8 && action != Action::Text as u8',

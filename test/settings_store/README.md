@@ -21,6 +21,14 @@ shape. They compile the actual settings migrations and BLE JSON helpers, with bo
 home-button capability values. Full board-specific SettingsList and settings-screen coverage must run in the
 firmware/O2 checks; these synthetic descriptors do not replace them.
 
+The separate `Save.cpp` oracle uses the production base list with synthetic
+button and touch capabilities. It compares settings and KOReader bytes and
+storage calls against `settings-parent.json` from `d2d3e5f7`. To reproduce it,
+use the parent source and its app-test archive with `--source` and
+`--record-settings-parent`. The fixture is written under `--build`. The
+candidate also checks every descriptor capacity through 96 and injects
+append and write failures.
+
 The runner links the generated translation unit and exported language metadata;
 it does not parse generated C++ definitions. After the i18n port, the Rust archive
 supplies the same metadata symbols. A private ArduinoJson copy counts linked-list
@@ -41,7 +49,7 @@ numbering.
 For a standalone run:
 
 ```sh
-cargo build --manifest-path rust/Cargo.toml -p xp-ffi --release --locked
+cargo build --manifest-path rust/Cargo.toml -p xp-ffi --release --locked --features app-test,sd-font-catalog
 python3 test/settings_store/run.py \
   --build build/settings-oracle \
   --arduinojson /path/to/ArduinoJson/src \

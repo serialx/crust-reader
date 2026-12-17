@@ -108,10 +108,7 @@ struct WifiPhysical {
             []() -> uint8_t { return halClock.isAvailable(); },
             []() -> uint8_t { return SETTINGS.clockHasBeenSynced; },
             []() -> uint8_t { return halClock.syncFromNTP(); },
-            [] {
-              SETTINGS.clockHasBeenSynced = 1;
-              SETTINGS.saveToFile();
-            },
+            [] { SETTINGS.clockHasBeenSynced = 1; },
             [] { trustedtime::startSync(); },
             [](void* o) { pluginevents::drain(&get(o).renderer); },
             diagnostic,

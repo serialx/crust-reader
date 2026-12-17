@@ -425,9 +425,9 @@ typedef struct XpEpubLeaves {
   void (*settings_focus_reading)(uint8_t value);
   void (*settings_inversion)(uint8_t value);
   void (*settings_ble_enabled)(uint8_t value);
-  void (*settings_save)(void);
   // Fixture-only fields/signatures (HOST-RETIRE); absent from firmware.
 #ifdef XP_APP_TEST
+  void (*settings_save)(void);
   const XpUiReaderInputServices* (*input_services)(void);
 #else
   // Callback context must be XpEpubInputQuery, initialized from the returned table's context (MappedInputManager*).
@@ -733,8 +733,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
   ((index) - ((index) >= 60 ? 6 : 0) - ((index) >= 93 ? 1 : 0) - ((index) >= 9 ? 3 : 0) - ((index) >= 23 ? 2 : 0) - \
    ((index) >= 120 ? 1 : 0) - ((index) >= 26 ? 1 : 0) - ((index) >= 133 ? 1 : 0) - ((index) > 98 ? 1 : 0) -         \
    ((index) > 108 ? 1 : 0) - ((index) > 109 ? 1 : 0) - ((index) > 110 ? 1 : 0) - ((index) > 111 ? 1 : 0) -          \
-   ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 141
+   ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 140
 #endif
 #else
 #ifdef XP_APP_TEST
@@ -746,8 +746,9 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
 #define XP_EPUB_LEAF_INDEX(index)                                                                                   \
   ((index) - ((index) >= 60 ? 6 : 0) - ((index) >= 93 ? 1 : 0) - ((index) >= 9 ? 3 : 0) - ((index) >= 23 ? 2 : 0) - \
    ((index) >= 120 ? 1 : 0) - ((index) >= 133 ? 1 : 0) - ((index) > 98 ? 1 : 0) - ((index) > 109 ? 1 : 0) -         \
-   ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 144
+   ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) -           \
+   ((index) > 35 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 143
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
@@ -809,7 +810,9 @@ XP_EPUB_LEAF_OFFSET(settings_alignment, 31);
 XP_EPUB_LEAF_OFFSET(settings_focus_reading, 32);
 XP_EPUB_LEAF_OFFSET(settings_inversion, 33);
 XP_EPUB_LEAF_OFFSET(settings_ble_enabled, 34);
+#ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(settings_save, 35);
+#endif
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(input_services, 36);
 #else

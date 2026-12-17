@@ -114,7 +114,7 @@ impl EpubSession {
             if !enabled {
                 self.leaves.radio_switch_off();
             }
-            (self.leaves.settings_save)();
+            self.save_settings();
             if enabled {
                 self.leaves.radio_request_connect();
             }
@@ -128,7 +128,7 @@ impl EpubSession {
         unsafe { (self.runtime.loop_settings)(settings.as_mut_ptr()) };
         let mut settings = unsafe { settings.assume_init() };
         settings.frontlight_on = u8::from(on);
-        unsafe { (self.runtime.settings_save)(&settings) };
+        unsafe { self.runtime.save_settings(&settings) };
         let access = self.lock_resources();
         self.render_overlay(&access);
         self.render_operation(&access, Command::Display(Refresh::Fast));
@@ -219,7 +219,7 @@ impl EpubSession {
                     (self.leaves.settings_inversion)(u8::from(
                         self.settings(false).screen_inverted == 0,
                     ));
-                    (self.leaves.settings_save)();
+                    self.save_settings();
                 }
                 {
                     let access = self.lock_resources();

@@ -25,6 +25,7 @@ class SdCardFontSystem {
   /// Call before entering the reader or after settings change.
   /// Also re-discovers if the registry has been marked dirty (e.g. by web upload).
   void ensureLoaded(GfxRenderer& renderer);
+  static void fontSettingsEffect(XpSdAction action, XpSdSettings& settings);
   void fontEffect(XpSdAction action, XpSdSettings& settings, XpSdContinuation& token, GfxRenderer& renderer);
 
   /// Resolve an SD card font ID from family name + reader point size.

@@ -214,8 +214,8 @@ unsafe extern "C" fn get_text(ctx: *mut c_void, p: *const JsonPath) -> Bytes {
 type Sink = unsafe extern "C" fn(*mut c_void, *const u8, usize) -> bool;
 #[repr(C)]
 pub struct OutputSink {
-    ctx: *mut c_void,
-    append: Sink,
+    pub(super) ctx: *mut c_void,
+    pub(super) append: Sink,
 }
 
 impl OutputSink {

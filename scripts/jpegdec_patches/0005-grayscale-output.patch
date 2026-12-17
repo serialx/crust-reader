@@ -1,0 +1,43 @@
+From 74638e9e5006611b3a3fe8f4ff8b84f20a2bfcf8 Mon Sep 17 00:00:00 2001
+From: Sung-jin Brian Hong <serialx@serialx.net>
+Date: Thu, 17 Dec 2026 23:46:49 +0900
+Subject: [PATCH] perf: specialize JPEGDEC output for eight-bit grayscale
+
+Keep the original luma path for baseline and progressive input at
+every scale. Reject other output formats before the first MCU.
+Keep the checked format constant across file and draw callbacks
+at the two output dispatch sites. Leave chroma consumption intact.
+---
+ src/jpeg.inl | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/src/jpeg.inl b/src/jpeg.inl
+index 9a66fe5..69736ca 100644
+--- a/src/jpeg.inl
++++ b/src/jpeg.inl
+@@ -5060,4 +5060,11 @@ static int DecodeJPEG(JPEGIMAGE *pJPEG)
+         pJPEG->ucPixelType = EIGHT_BIT_GRAYSCALE; // switch to grayscale output
+     }
++    // Both reader converters request 8-bit luminance. Keep the output
++    // format constant across callbacks so the compiler drops RGB and dither.
++    const uint8_t pixelType = pJPEG->ucPixelType;
++    if (pixelType != EIGHT_BIT_GRAYSCALE) {
++        pJPEG->iError = JPEG_INVALID_PARAMETER;
++        return 0;
++    }
+     // reorder and fix the quantization table for decoding
+     JPEGFixQuantD(pJPEG);
+@@ -5350,5 +5357,5 @@ static int DecodeJPEG(JPEGIMAGE *pJPEG)
+             } // if color components present
+             if (!iSkipMask) { // this MCU is not skipped
+-                if (pJPEG->ucPixelType >= EIGHT_BIT_GRAYSCALE) {
++                if (pixelType >= EIGHT_BIT_GRAYSCALE) {
+                     JPEGPutMCU8BitGray(pJPEG, xoff, iPitch); // grayscale or color is being drawn as grayscale
+                 } else {
+@@ -5382,5 +5389,5 @@ static int DecodeJPEG(JPEGIMAGE *pJPEG)
+                 jd.iWidth = jd.iWidthUsed = iPitch; // width of each LCD block group
+                 jd.pUser = pJPEG->pUser;
+-                if (pJPEG->ucPixelType > EIGHT_BIT_GRAYSCALE) { // dither to 4/2/1 bits
++                if (pixelType > EIGHT_BIT_GRAYSCALE) { // dither to 4/2/1 bits
+                     JPEGDither(pJPEG, cx * mcuCX, mcuCY);
+                 }

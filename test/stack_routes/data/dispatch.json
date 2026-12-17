@@ -2142,15 +2142,15 @@
     ]
   },
   "xp_ui::keyboard_view::field": {
-    "source": "rust/crates/xp-ui/src/keyboard_view.rs:62",
+    "source": "rust/crates/xp-ffi/src/app/keyboard.rs:74-111",
     "targets": [
-      "KeyboardEntryActivity::metricsFor(GfxRenderer&)::{lambda(void*, long)#1}::_FUN(void*, long)"
+      "xp_ffi::app::keyboard::metrics::line"
     ]
   },
   "xp_ui::keyboard_view::view": {
-    "source": "rust/crates/xp-ui/src/keyboard_view.rs:67",
+    "source": "rust/crates/xp-ffi/src/app/keyboard.rs:74-111",
     "targets": [
-      "KeyboardEntryActivity::metricsFor(GfxRenderer&)::{lambda(void*, long, unsigned char const*, unsigned long, unsigned char)#1}::_FUN(void*, long, unsigned char const*, unsigned long, unsigned char)"
+      "xp_ffi::app::keyboard::metrics::measure"
     ]
   },
   "xp_ui::list::view_rows": {

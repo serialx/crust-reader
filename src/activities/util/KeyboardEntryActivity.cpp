@@ -1,4 +1,3 @@
-#include <BidiUtils.h>
 #include <FreeInkUIGfxRenderer.h>
 #include <HalGPIO.h>
 #include <I18n.h>
@@ -72,18 +71,6 @@ XpUiKeyboardLayouts KeyboardEntryActivity::layouts() {
         const auto& key = layout.rows[row].keys[col];
         return {key.label, key.output, key.alt, key.value, static_cast<uint8_t>(key.kind), key.widthUnits};
       }};
-}
-
-XpUiKeyboardMetrics KeyboardEntryActivity::metricsFor(GfxRenderer& renderer) {
-  return {
-      &renderer,
-      [](void* context, int32_t font, const uint8_t* text, uint32_t length, uint8_t mode) -> int32_t {
-        if (mode == 2) return xp_bidi_paragraph_level(text, length, 0, length);
-        const auto provider = static_cast<GfxRenderer*>(context)->textProvider();
-        return mode == 1 ? xp_native_advance(&provider, font, text, length, 0, 0, -1, 1)
-                         : xp_native_width(&provider, font, text, length, 0, -1);
-      },
-      [](void* context, int32_t font) -> int32_t { return static_cast<GfxRenderer*>(context)->getLineHeight(font); }};
 }
 
 XpUiKeyboardViewLayout KeyboardEntryActivity::viewLayout() const {
@@ -218,9 +205,6 @@ void xp_keyboard_release_launch(void* activity) { keyboard(activity).releaseLaun
 XpUiKeyboardLayouts xp_keyboard_layouts() { return KeyboardEntryActivity::layouts(); }
 extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
-XpUiKeyboardMetrics xp_keyboard_metrics(void* activity) {
-  return activity ? keyboard(activity).metrics() : KeyboardEntryActivity::metricsFor(renderer);
-}
 void xp_keyboard_snapshot(void* activity, XpUiKeyboardViewLayout* layout, uint16_t* configured, uint8_t* language) {
   if (layout) *layout = keyboard(activity).viewLayout();
   if (configured) *configured = SETTINGS.keyboardLayouts;

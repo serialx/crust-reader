@@ -49,12 +49,6 @@ extern "C" XpUiKeyboardLayouts xp_keyboard_layouts() {
       return {"OK", nullptr, nullptr, 13, 1, 2};
     }};
 }
-extern "C" XpUiKeyboardMetrics xp_keyboard_metrics(void* raw) {
-  assert(raw == bookmarkKeyboard);
-  return {nullptr,
-    [](void*, int32_t, const uint8_t*, uint32_t length, uint8_t mode) -> int32_t { return mode == 2 ? 0 : int32_t(length * 8); },
-    [](void*, int32_t) -> int32_t { return 20; }};
-}
 extern "C" void xp_keyboard_snapshot(void* raw, XpUiKeyboardViewLayout* out, uint16_t* configured, uint8_t* language) {
   assert(raw == bookmarkKeyboard);
   if (out) {

@@ -970,7 +970,11 @@ An allocation or contract failure releases the lease and retries on the next use
 Reordering scratch, shaping and anchors overlap only when their lifetimes do
 not; visual UTF-8 reuses dead logical-character storage. Measurement and drawing
 share this workspace and add no visual-string allocation. The small C++ bidi
-wrapper also serves dictionary, selection and keyboard callers.
+wrapper also serves dictionary and selection callers. Keyboard layout and
+image replay determine paragraph direction in Rust. They borrow the same
+font registry as Wi-Fi for ink width, layout advance and line height, using
+the full byte span even for an unterminated cursor prefix. The SDK still paints
+individual keys.
 Those native wrappers use the shared compile-time workspace constants in
 `xp_ffi.h`; Rust checks them against its actual layout during compilation.
 They do not call Rust for workspace metadata, including on warm reuse.

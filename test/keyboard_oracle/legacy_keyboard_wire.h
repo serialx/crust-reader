@@ -5,6 +5,12 @@
 extern "C" {
 #endif
 typedef struct {
+  void* context;
+  // mode: 0 ink width, 1 logical advance, 2 paragraph direction (RTL=1).
+  int32_t (*measure)(void*, int32_t font, const uint8_t*, uint32_t length, uint8_t mode);
+  int32_t (*line_height)(void*, int32_t font);
+} XpUiKeyboardMetrics;
+typedef struct {
   uint32_t length, cursor, max_length, saved_cursor, right_start_cursor;
   uint32_t last_repeat, hint_time, touch_start;
   int16_t row, col, active_key;

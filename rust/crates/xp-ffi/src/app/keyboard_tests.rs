@@ -8,7 +8,7 @@ use std::{
 use xp_ui::{
     ffi::{Paint, SceneView},
     keyboard::{Layouts, Row, WireKey},
-    keyboard_view::{Layout, Metrics, PaintKey},
+    keyboard_view::{Layout, PaintKey},
     model::{self, Input},
     scene::{Command, Rect},
 };
@@ -339,24 +339,6 @@ unsafe extern "C" fn xp_keyboard_layouts() -> Layouts {
         key: Some(key),
     }
 }
-unsafe extern "C" fn measure(_: *mut c_void, _: i32, _: *const u8, n: u32, mode: u8) -> i32 {
-    if mode == 2 {
-        0
-    } else {
-        n as i32 * 8
-    }
-}
-unsafe extern "C" fn line(_: *mut c_void, _: i32) -> i32 {
-    20
-}
-#[no_mangle]
-unsafe extern "C" fn xp_keyboard_metrics(_: *mut c_void) -> Metrics {
-    Metrics {
-        context: ptr::null_mut(),
-        measure: Some(measure),
-        line_height: Some(line),
-    }
-}
 #[no_mangle]
 unsafe extern "C" fn xp_keyboard_snapshot(
     _: *mut c_void,
@@ -507,6 +489,14 @@ fn build_app_kind(wifi: bool) -> &'static App {
         abi::Text::from_bytes(label.to_bytes())
     }
     resources.translate = translate;
+    unsafe extern "C" fn width(text: abi::Text, _: i32, _: u8) -> i32 {
+        text.len as i32 * 8
+    }
+    unsafe extern "C" fn line(_: i32) -> i32 {
+        20
+    }
+    resources.text_width = width;
+    resources.line_height = line;
     let mut runtime = test_resources::runtime();
     runtime.render_lock = render_lock;
     runtime.render_unlock = render_unlock;
@@ -521,14 +511,6 @@ fn build_app_kind(wifi: bool) -> &'static App {
     let mut epub = leaves::leaves();
     if wifi {
         state(|s| s.wifi_mode = true);
-        unsafe extern "C" fn wifi_width(text: abi::Text, _: i32, _: u8) -> i32 {
-            text.len as i32 * 8
-        }
-        unsafe extern "C" fn wifi_line(_: i32) -> i32 {
-            20
-        }
-        resources.text_width = wifi_width;
-        resources.line_height = wifi_line;
         runtime.now_ms = super::wifi::tests::now;
         runtime.delay_ms = super::wifi::tests::delay;
         epub.input_snapshot = super::wifi::tests::input_snapshot;

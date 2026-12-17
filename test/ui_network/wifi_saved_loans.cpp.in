@@ -28,11 +28,6 @@ extern "C" XpUiKeyboardLayouts xp_keyboard_layouts() {
       return {"OK", nullptr, nullptr, 13, 1, 2};
     }};
 }
-extern "C" XpUiKeyboardMetrics xp_keyboard_metrics(void*) {
-  return {nullptr,
-    [](void*, int32_t, const uint8_t*, uint32_t length, uint8_t mode) -> int32_t { return mode == 2 ? 0 : length * 8; },
-    [](void*, int32_t) -> int32_t { return 20; }};
-}
 extern "C" void xp_keyboard_snapshot(void*, XpUiKeyboardViewLayout* out, uint16_t* configured, uint8_t* language) {
   if (out) {
     *out = {};

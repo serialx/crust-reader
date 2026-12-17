@@ -66,7 +66,6 @@ inherited XP_NETWORK_MODES_PHYSICAL R3a # Native persistence/state/store or shar
 inherited XP_WIFI_PHYSICAL R3a # Native persistence/state/store or shared app relay.
 deferred xp_dialog_metrics R6 # Deferred child dialog/keyboard bridge.
 deferred xp_keyboard_draw_key R6 # Deferred child dialog/keyboard bridge.
-deferred xp_keyboard_metrics R6 # Deferred child dialog/keyboard bridge.
 inherited xp_native_render_target R1b # Target query references font paths; audit says the branch is unreachable.
 deferred xp_settings_shell_paint R5 # Deferred text settings shell.
 deferred xp_settings_shell_snapshot R5 # Deferred text settings shell.
@@ -164,7 +163,6 @@ import xp_keyboard_deliver # Existing direct native ABI at 5ff7aa05; review its 
 import xp_keyboard_draw_key # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_launch # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_layouts # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-import xp_keyboard_metrics # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_release_launch # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_snapshot # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_text_lock # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.

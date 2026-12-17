@@ -308,12 +308,14 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             steps[i:] = [base]
         row["segments"] = [qualify(step) for step in steps]
 
+    metric = "xp_ffi::app::keyboard::metrics::"
+    height = "<xp_ffi::app::abi::Resources>::line_height"
+
     def keyboard_painter(key):
+        if key.startswith("KeyboardEntryActivity::metrics() const::"):
+            return metric + ("measure" if "unsigned char const*" in key else "line")
         return (
             key.replace(
-                "KeyboardEntryActivity::metrics() const::", "KeyboardEntryActivity::metricsFor(GfxRenderer&)::"
-            )
-            .replace(
                 "KeyboardEntryActivity::paintKey(XpUiCommand",
                 "KeyboardEntryActivity::paintKey(GfxRenderer&, XpUiCommand",
             )
@@ -324,10 +326,23 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             )
         )
 
-    if any(n.startswith("KeyboardEntryActivity::metricsFor(") for n in by_name):
+    if metric + "measure" in by_name:
+        assert "xp_keyboard_metrics" not in by_name
+        for phase in ("input", "render"):
+            # Building the table is now inline. Charge the enclosing frame and verify both bindings.
+            steps = spec["routes"]["r2-xp_keyboard_metrics-" + phase]["segments"]
+            assert steps[-1] == "xp_keyboard_metrics"
+            steps.pop()
+            proof.setdefault("keyboard metric bind", {})[phase] = [
+                instruction_edge(steps[-1], metric + fn) for fn in ("measure", "line")
+            ]
         for edge in list(att["edges"]):
             changed = {k: keyboard_painter(edge[k]) for k in ("caller", "callee")}
             if not any(changed[k] != edge[k] for k in changed):
+                continue
+            if changed["callee"].startswith(metric):
+                edge.update(**changed, source="rust/crates/xp-ffi/src/app/keyboard.rs:74-111",
+                            mechanism="Keyboard layout invokes the Rust Metrics table bound by with_metrics.")
                 continue
             att["edges"].append(
                 dict(
@@ -350,16 +365,12 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
                     steps[i] = new
                     continue
                 assert step not in by_name and new in by_name
-                if "::metricsFor(" in new:
-                    (location,) = [
-                        line.strip()
-                        for line in blocks["xp_keyboard_metrics"].splitlines()
-                        if "<" + new + ">" in line
-                    ]
-                    proof.setdefault("keyboard metric bind", {})[new] = [
-                        location,
-                        instruction_edge(new, steps[i + 1]),
-                    ]
+                if new.startswith(metric):
+                    if new == metric + "line":
+                        assert steps[i + 1:] == ["GfxRenderer::getLineHeight(int) const"]
+                        steps[i + 1] = height
+                    # linked.routes follows and charges any outlined tail into the provider.
+                    proof["keyboard metric bind"][new] = steps[i + 1]
                 else:
                     proof.setdefault("keyboard physical painter", {})[new] = instruction_edge(steps[i - 1], new)
                 steps[i] = new

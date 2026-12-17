@@ -28,12 +28,6 @@ typedef struct {
   uint16_t strings[18];
 } XpUiKeyboardViewLayout;
 typedef struct {
-  void* context;
-  // mode: 0 ink width, 1 logical advance, 2 paragraph direction (RTL=1).
-  int32_t (*measure)(void*, int32_t font, const uint8_t*, uint32_t length, uint8_t mode);
-  int32_t (*line_height)(void*, int32_t font);
-} XpUiKeyboardMetrics;
-typedef struct {
   char label[16], alternate[8];
   int16_t value;
   uint8_t kind, units, label_present, alternate_present;
@@ -51,7 +45,6 @@ uint8_t xp_app_keyboard_push(void* activity);
 void xp_keyboard_launch(void* activity, XpAppKeyboardLaunch* out);
 void xp_keyboard_release_launch(void* activity);
 XpUiKeyboardLayouts xp_keyboard_layouts(void);
-XpUiKeyboardMetrics xp_keyboard_metrics(void* activity);
 // Optional outputs sample current theme/settings at each use.
 void xp_keyboard_snapshot(void* activity, XpUiKeyboardViewLayout* layout, uint16_t* configured, uint8_t* language);
 // Nonzero acquire locks TextLock; zero unlocks it. Acquire before ModelLock.

@@ -22,7 +22,6 @@ extern "C" {
     fn xp_keyboard_launch(activity: *mut c_void, out: *mut Launch);
     fn xp_keyboard_release_launch(activity: *mut c_void);
     fn xp_keyboard_layouts() -> Layouts;
-    fn xp_keyboard_metrics(activity: *mut c_void) -> Metrics;
     fn xp_keyboard_snapshot(
         activity: *mut c_void,
         layout: *mut Layout,
@@ -70,6 +69,68 @@ unsafe fn chrome(
         .map(|id| unsafe { resources.translate(id) });
     unsafe { xp_keyboard_chrome(activity, command, clip, title, labels.as_ptr()) }
 }
+// Live layout and image replay both borrow the current registry for each measurement.
+// The view passes readable byte spans, including prefixes without a terminator.
+fn metrics(resources: &'static abi::Resources) -> Metrics {
+    unsafe extern "C" fn measure(
+        context: *mut c_void,
+        font: i32,
+        data: *const u8,
+        length: u32,
+        mode: u8,
+    ) -> i32 {
+        let len = length as usize;
+        if mode == 2 {
+            let text = unsafe { core::slice::from_raw_parts(data, len) };
+            return xp_core::bidi::detect_paragraph_level(text, 0, length as i32);
+        }
+        let resources = unsafe { &*context.cast::<abi::Resources>() };
+        #[cfg(any(test, feature = "app-test"))]
+        unsafe {
+            // Host fixtures supply fixed-width fonts through the app resources.
+            resources.text_width(abi::Text { data, len }, font, 0)
+        }
+        #[cfg(not(any(test, feature = "app-test")))]
+        unsafe {
+            let provider = resources.text_provider();
+            if mode == 1 {
+                crate::textm::xp_native_advance(&provider, font, data, len, 0, 0, -1, 1)
+            } else {
+                crate::textm::xp_native_width(&provider, font, data, len, 0, -1)
+            }
+        }
+    }
+    unsafe extern "C" fn line(context: *mut c_void, font: i32) -> i32 {
+        unsafe { (*context.cast::<abi::Resources>()).line_height(font) }
+    }
+    Metrics {
+        context: ptr::from_ref(resources).cast_mut().cast(),
+        measure: Some(measure),
+        line_height: Some(line),
+    }
+}
+
+#[test]
+fn keyboard_metrics_use_full_spans_and_first_strong_direction() {
+    use std::boxed::Box;
+    let mut resources = super::test_resources::resources();
+    unsafe extern "C" fn width(text: abi::Text, font: i32, style: u8) -> i32 {
+        assert_eq!((font, style), (7, 0));
+        text.len as i32 * 8
+    }
+    resources.text_width = width;
+    let metrics = metrics(Box::leak(Box::new(resources)));
+    let measure = |text: &[u8], mode| unsafe {
+        metrics.measure.unwrap()(metrics.context, 7, text.as_ptr(), text.len() as u32, mode)
+    };
+    assert_eq!(measure(b"", 2), 0);
+    assert_eq!(measure("  12 בa".as_bytes(), 2), 1);
+    assert_eq!(measure("a\u{301}ב".as_bytes(), 2), 0);
+    for mode in [0, 1] {
+        assert_eq!(measure(b"a\0b", mode), 24);
+    }
+}
+
 pub(super) struct NativeMemory;
 unsafe impl Memory for NativeMemory {
     #[cfg(test)]
@@ -151,7 +212,7 @@ unsafe impl Host for NativeHost {
         consume(&unsafe { xp_keyboard_layouts() })
     }
     fn with_metrics<R>(&self, consume: impl FnOnce(&Metrics) -> R) -> R {
-        consume(&unsafe { xp_keyboard_metrics(self.object.as_ptr()) })
+        consume(&metrics(self.app.resources))
     }
     type Painted<'a> = super::scene::Painted<'a>;
     #[inline(never)]
@@ -351,7 +412,7 @@ mod replay {
         image
             .rebuild(
                 &xp_keyboard_layouts(),
-                &xp_keyboard_metrics(ptr::null_mut()),
+                &metrics(app.resources),
                 &Painter(app.resources),
                 |scene, title, mut bindings| {
                     let paint = Paint {

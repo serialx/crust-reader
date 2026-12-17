@@ -301,6 +301,10 @@ impl abi::Resources {
             abi::Text::from_bytes(core::ffi::CStr::from_ptr(text).to_bytes())
         }
     }
+    #[cfg(not(any(test, feature = "app-test")))]
+    pub(super) unsafe fn text_provider(&self) -> xp_core::textm::native::Provider {
+        crate::font_registry::xp_font_registry_provider(self.font_owner.get().cast())
+    }
     pub unsafe fn text_width(&self, text: abi::Text, font: i32, style: u8) -> i32 {
         #[cfg(any(test, feature = "app-test"))]
         {
@@ -308,8 +312,7 @@ impl abi::Resources {
         }
         #[cfg(not(any(test, feature = "app-test")))]
         {
-            let provider =
-                crate::font_registry::xp_font_registry_provider(self.font_owner.get().cast());
+            let provider = self.text_provider();
             let bytes = text.bytes().unwrap_or_default();
             let len = bytes
                 .iter()

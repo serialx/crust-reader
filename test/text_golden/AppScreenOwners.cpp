@@ -75,11 +75,6 @@ extern "C" void xp_keyboard_launch(void*, XpAppKeyboardLaunch* out) { *out = {te
 extern "C" void xp_keyboard_release_launch(void*) {}
 extern "C" void xp_keyboard_text_lock(void*, uint8_t) {}
 extern "C" XpUiKeyboardLayouts xp_keyboard_layouts() { return ProductionKeyboardLayouts::layouts(); }
-extern "C" XpUiKeyboardMetrics xp_keyboard_metrics(void*) {
-  return {nullptr,
-          [](void*, int32_t, const uint8_t*, uint32_t n, uint8_t m) -> int32_t { return m == 2 ? 0 : int(n) * 8; },
-          [](void*, int32_t) -> int32_t { return 20; }};
-}
 extern "C" void xp_keyboard_snapshot(void*, XpUiKeyboardViewLayout* l, uint16_t* configured, uint8_t* lang) {
   if (configured) *configured = 1;
   if (lang) *lang = 0;

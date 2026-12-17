@@ -31,8 +31,6 @@ class KeyboardEntryActivity : public Activity {
       xSemaphoreGive(textMutex);
   }
   static XpUiKeyboardLayouts layouts();
-  static XpUiKeyboardMetrics metricsFor(GfxRenderer& renderer);
-  XpUiKeyboardMetrics metrics() const { return metricsFor(renderer); }
   XpUiKeyboardViewLayout viewLayout() const;
   static void paintKey(GfxRenderer&, const XpUiCommand&, const XpUiKeyboardPaintKey&, uint8_t layout, bool symbols,
                        bool modeAbc);

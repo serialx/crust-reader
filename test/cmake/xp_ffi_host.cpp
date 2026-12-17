@@ -127,7 +127,6 @@ extern "C" {
 __attribute__((weak)) void xp_keyboard_launch(void*, XpAppKeyboardLaunch*) { std::abort(); }
 __attribute__((weak)) void xp_keyboard_release_launch(void*) { std::abort(); }
 __attribute__((weak)) XpUiKeyboardLayouts xp_keyboard_layouts() { std::abort(); }
-__attribute__((weak)) XpUiKeyboardMetrics xp_keyboard_metrics(void*) { std::abort(); }
 __attribute__((weak)) void xp_keyboard_snapshot(void*, XpUiKeyboardViewLayout*, uint16_t*, uint8_t*) { std::abort(); }
 __attribute__((weak)) void xp_keyboard_text_lock(void*, uint8_t) { std::abort(); }
 __attribute__((weak)) void xp_keyboard_draw_key(void*, const XpUiCommand*, const XpUiKeyboardPaintKey*, uint8_t,

@@ -7,16 +7,13 @@ App.book_generate_thumb XpEpubBookBorrow.item_size
 App.book_generate_thumb XpEpubBookBorrow.stream
 App.book_generate_thumb xp_assets_jpeg_bmp
 App.book_generate_thumb xp_assets_limited_write
-App.book_generate_thumb xp_book_copy_available
 App.book_generate_thumb xp_book_cover
-App.book_generate_thumb xp_book_directories
 App.book_generate_thumb xp_book_document
 App.book_generate_thumb xp_book_extract
 App.book_generate_thumb xp_book_gif_extract
 App.book_generate_thumb xp_book_item_size
 App.book_generate_thumb xp_book_key_read
 App.book_generate_thumb xp_book_loan
-App.book_generate_thumb xp_book_path
 App.book_generate_thumb xp_book_read_bytes
 App.book_generate_thumb xp_book_read_stream
 App.book_generate_thumb xp_book_reclaim_content
@@ -26,8 +23,6 @@ App.book_generate_thumb xp_book_txt_convert
 App.book_generate_thumb xp_book_txt_find_cover
 App.book_generate_thumb xp_book_txt_image_kind
 App.book_generate_thumb xp_book_txt_stream
-App.book_generate_thumb xp_book_xtc_generate
-App.book_generate_thumb xp_book_xtc_image
 App.book_generate_thumb xp_book_zip_close
 App.book_generate_thumb xp_book_zip_details
 App.book_generate_thumb xp_book_zip_index
@@ -53,9 +48,6 @@ App.book_generate_thumb xp_store_buffer_flush
 App.book_generate_thumb xp_store_buffer_write
 App.book_generate_thumb xp_utf8_compose
 App.book_generate_thumb xp_utf8_may_compose
-App.book_generate_thumb xp_xtc_owner_load
-App.book_generate_thumb xp_xtc_owner_page_info
-App.book_generate_thumb xp_xtc_owner_view
 App.book_generate_thumb_from_source XpEpubBookBorrow.item_size
 App.book_generate_thumb_from_source XpEpubBookBorrow.stream
 App.book_generate_thumb_from_source xp_assets_jpeg_bmp
@@ -161,10 +153,6 @@ App.book_load xp_store_buffer_seek
 App.book_load xp_store_buffer_write
 App.book_load xp_utf8_compose
 App.book_load xp_utf8_may_compose
-App.book_load xp_xtc_owner_drop
-App.book_load xp_xtc_owner_init
-App.book_load xp_xtc_owner_open
-App.book_load xp_xtc_owner_view
 App.book_open xp_book_epub_key
 App.footer_draw xp_book_bidi_should_shape
 App.footer_draw xp_font_glyph_miss
@@ -1132,7 +1120,6 @@ Legacy.create xp_ble_switch_off
 Legacy.create xp_ble_switch_on
 Legacy.create xp_ble_table_for
 Legacy.create xp_book_bidi_should_shape
-Legacy.create xp_book_copy_available
 Legacy.create xp_book_cover
 Legacy.create xp_book_css
 Legacy.create xp_book_css_observe
@@ -1178,8 +1165,6 @@ Legacy.create xp_book_txt_stream
 Legacy.create xp_book_txt_title
 Legacy.create xp_book_txt_validate
 Legacy.create xp_book_utf8_next
-Legacy.create xp_book_xtc_generate
-Legacy.create xp_book_xtc_image
 Legacy.create xp_book_xtc_progress
 Legacy.create xp_book_xtc_title
 Legacy.create xp_book_zip_batch
@@ -1635,10 +1620,9 @@ Legacy.create xp_xml_stop
 Legacy.create xp_xtc_frozen_status_drop
 Legacy.create xp_xtc_frozen_status_overlay
 Legacy.create xp_xtc_owner_drop
+Legacy.create xp_xtc_owner_generate
 Legacy.create xp_xtc_owner_init
-Legacy.create xp_xtc_owner_load
 Legacy.create xp_xtc_owner_open
-Legacy.create xp_xtc_owner_page_info
 Legacy.create xp_xtc_owner_view
 Legacy.create xp_xtc_resident_drop
 Legacy.create xp_xtc_resident_load

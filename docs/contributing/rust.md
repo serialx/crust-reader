@@ -1241,11 +1241,12 @@ real FreeType bytes, allocation traces and manager behavior; its lifetime tests
 cover registration, shared sources and pressure loans.
 
 `xp-core::xtc` interprets XTC/XTCH headers, page tables, metadata and chapter
-records, and XTG/XTH page headers. C++ retains HalFile I/O, buffers, owned strings,
-lazy chapter storage, streaming callbacks and bitmap rendering. XTC parser calls
-borrow input bytes for one call and allocate no storage. Their compatibility
-rules preserve existing permissive cases; the
-[XTC differential](../../test/xtc_diff/README.md) describes those cases and checks.
+records, and XTG/XTH page headers. Home uses the Rust XTC owner for progress
+and thumbnails. The native reader facade and Home share the cover transaction
+in `rust/crates/xp-ffi/src/book_io/xtc.rs`. It reads the first page through the owner and
+uses the existing Rust BMP writer. C++ supplies the HAL file handles, checked
+pixel buffer, directory operations, task delay and diagnostics. The
+[XTC differential](../../test/xtc_diff/README.md) covers the parser compatibility cases.
 
 ## Image pixel pipeline
 

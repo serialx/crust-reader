@@ -299,17 +299,7 @@ pub unsafe extern "C" fn xp_xtc_owner_stream(
 mod tests;
 
 /// # Safety
-/// The caller lends uninitialized storage at its final address, the matching HAL
-/// context and the static progress leaves for this synchronous operation.
-pub(crate) unsafe fn page_count(
-    storage: *mut XpXtcOwnerStorage,
-    context: *mut c_void,
-    callbacks: *const XpXtcLeaves,
-    bytes: &[u8],
-) -> Option<u32> {
-    xp_xtc_owner_init(storage, context, callbacks);
-    let result = (xp_xtc_owner_open(storage, bytes.as_ptr(), bytes.len()) == 0)
-        .then(|| u32::from(state(storage.cast()).header.get().page_count));
-    xp_xtc_owner_drop(storage);
-    result
+/// Storage holds an open owner for the duration of this query.
+pub(crate) unsafe fn page_count(storage: *mut XpXtcOwnerStorage) -> u32 {
+    u32::from(state(storage.cast()).header.get().page_count)
 }

@@ -14,6 +14,7 @@
 #include <Memory.h>
 #include <Txt.h>
 #include <Xtc.h>
+#include <xp_xtc_image.h>
 
 #include <cassert>
 #include <cstdlib>
@@ -111,9 +112,17 @@ struct HomeBookStorage {
     auto parser = makeUniqueNoThrow<xtc::RustXtcParser>(xtc::RustXtcParser::Uninitialized{});
     if (parser) {
       *owner = &parser->owner;
-      *leaves = &xtc::RustXtcParser::progressLeaves;
+      static const XpHomeXtcLeaves home{
+          .parser = &xtc::RustXtcParser::progressLeaves, .image = &xtcImageLeaves, .retry_oom = [] {
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+            return display.usesBandPath();
+#else
+            return false;
+#endif
+          }};
+      *leaves = &home;
     } else {
-      LOG_ERR("HOME", "OOM: XTC progress parser (%u bytes)", static_cast<unsigned>(sizeof(*parser)));
+      LOG_ERR("HOME", "OOM: XTC parser (%u bytes)", static_cast<unsigned>(sizeof(*parser)));
     }
     return parser.release();
   }
@@ -135,9 +144,8 @@ struct HomeBookStorage {
     auto* book = static_cast<BookReader*>(object);
     if (auto* xtc = std::get_if<Xtc>(book)) {
       auto& [path, cache, parser, loaded] = *xtc;
-      if (stage == XP_APP_BOOK_TAKE_XTC) return parser ? &parser->owner : nullptr;
       assert(stage == XP_APP_BOOK_RELEASE);
-      if (parser) release(parser.release());
+      assert(!parser);
       std::destroy_at(&cache);
       std::destroy_at(&path);
     } else {
@@ -231,24 +239,20 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
         return text(std::get<Xtc>(book).getCachePath());
       },
       .book_load = [](void* object, uint8_t buildMissing, uint8_t skipCss) -> uint8_t {
-        auto& book = *static_cast<BookReader*>(object);
-        if (auto* epub = std::get_if<Epub>(&book)) {
-          if (buildMissing || !skipCss) return false;
-          return epub->load(false, true);
-        }
-        return std::get<Xtc>(book).load();
+        auto* book = std::get_if<Epub>(static_cast<BookReader*>(object));
+        return book && !buildMissing && skipCss && book->load(false, true);
       },
       .book_generate_thumb = [](void* object, int32_t height) -> uint8_t {
+        auto* book = std::get_if<Epub>(static_cast<BookReader*>(object));
+        if (!book) return XP_APP_THUMB_FAILED;
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
         if (display.usesBandPath()) {
           bool outOfMemory = false;
-          if (std::visit([&](auto& book) { return book.generateThumbBmp(height, &outOfMemory); },
-                         *static_cast<BookReader*>(object)))
-            return XP_APP_THUMB_SAVED;
+          if (book->generateThumbBmp(height, &outOfMemory)) return XP_APP_THUMB_SAVED;
           return outOfMemory ? XP_APP_THUMB_NO_MEMORY : XP_APP_THUMB_FAILED;
         }
 #endif
-        return std::visit([&](auto& book) { return book.generateThumbBmp(height); }, *static_cast<BookReader*>(object));
+        return book->generateThumbBmp(height);
       },
       .book_generate_thumb_from_source = [](void* object, int32_t height) -> uint8_t {
         auto* book = std::get_if<Epub>(static_cast<BookReader*>(object));

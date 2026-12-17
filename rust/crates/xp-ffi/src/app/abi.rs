@@ -773,7 +773,6 @@ pub const BOOT_INPUT_STATE: u8 = 14;
 pub const MEMORY_DEFAULT: u8 = 0;
 #[cfg(not(all(feature = "band-only", target_os = "none")))]
 pub const MEMORY_PSRAM_ONLY: u8 = 1;
-pub const BOOK_TAKE_XTC: u8 = 0;
 pub const BOOK_TAKE_CSS: u8 = 1;
 pub const BOOK_TAKE_WRITER: u8 = 2;
 pub const BOOK_RELEASE: u8 = 3;

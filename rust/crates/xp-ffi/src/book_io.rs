@@ -1,4 +1,6 @@
 //! Book adapter ABI. All callback buffers are borrowed for one call.
+#[path = "book_io/xtc.rs"]
+pub(crate) mod xtc;
 use core::{ffi::c_void, slice};
 use xp_core::book_io::txt;
 

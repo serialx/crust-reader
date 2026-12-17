@@ -13,30 +13,12 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <xp_book.h>
+#include <xp_xtc_image.h>
 
+#include <cstring>
 #include <optional>
 
 #include "../Memory/Memory.h"
-
-namespace {
-// Keep the copy buffer off the stack for ordinary cover operations.
-[[gnu::noinline]] bool copyCoverFile(HalFile& source, HalFile& target) {
-  uint8_t buffer[512];
-  struct Context {
-    HalFile& source;
-    HalFile& target;
-  } context{source, target};
-  return xp_book_copy_available(
-      buffer, sizeof(buffer), &context,
-      [](void* opaque) { return static_cast<Context*>(opaque)->source.available() != 0; },
-      [](void* opaque, uint8_t* bytes, size_t size) -> int32_t {
-        return static_cast<Context*>(opaque)->source.read(bytes, size);
-      },
-      [](void* opaque, const uint8_t* bytes, size_t size) {
-        return static_cast<Context*>(opaque)->target.write(bytes, size);
-      });
-}
-}  // namespace
 
 bool Xtc::load() {
   LOG_DBG("XTC", "Loading XTC: %s", filepath.c_str());
@@ -89,17 +71,21 @@ bool Xtc::clearCache() const {
   return xp_book_clear_cache(&services);
 }
 
+namespace {
+bool directory(void* opaque, uint32_t operation, XpBookBorrow path) {
+  const auto* root = static_cast<const char*>(opaque);
+  if (operation == XP_BOOK_DIRECTORY_EXISTS) return Storage.exists(root);
+  if (path.len == std::strlen(root))
+    Storage.mkdir(root);
+  else
+    Storage.mkdir(std::string(reinterpret_cast<const char*>(path.data), path.len).c_str());
+  return true;
+}
+}  // namespace
+
 void Xtc::setupCacheDir() const {
   xp_book_directories({reinterpret_cast<const uint8_t*>(cachePath.data()), cachePath.size()},
-                      const_cast<std::string*>(&cachePath), [](void* opaque, uint32_t operation, XpBookBorrow path) {
-                        const auto& root = *static_cast<const std::string*>(opaque);
-                        if (operation == XP_BOOK_DIRECTORY_EXISTS) return Storage.exists(root.c_str());
-                        if (path.len == root.size())
-                          Storage.mkdir(root.c_str());
-                        else
-                          Storage.mkdir(std::string(reinterpret_cast<const char*>(path.data), path.len).c_str());
-                        return true;
-                      });
+                      const_cast<char*>(cachePath.c_str()), directory);
 }
 
 std::string Xtc::getTitle() const {
@@ -155,129 +141,117 @@ std::string Xtc::getThumbBmpPath(int height) const {
   return cachePath + xp_book_path(XpBookPath::ThumbPrefix) + std::to_string(height) + ".bmp";
 }
 bool Xtc::generateThumbBmp(int height, bool* outOfMemory) const { return generateImage(true, height, outOfMemory); }
+
+namespace {
+struct ImageFiles {
+  const char* cache;
+  bool thumb;
+  int height;
+  XpBookXtcThumbnail plan{};
+  std::unique_ptr<uint8_t[]> scratch;
+  struct CopyFiles {
+    HalFile source, target;
+  };
+  std::optional<CopyFiles> copy;
+  HalFile image;
+  std::string cover() const { return std::string(cache) + "/cover.bmp"; }
+  std::string path() const {
+    return thumb ? std::string(cache) + "/thumb_" + std::to_string(height) + ".bmp" : cover();
+  }
+};
+// Matches the inline storage in book_io/xtc.rs. The host fake has larger file objects.
+static_assert(sizeof(ImageFiles) <= (sizeof(uintptr_t) == 4 ? 16 : 40) * sizeof(uintptr_t));
+static_assert(alignof(ImageFiles) <= alignof(uintptr_t));
+}  // namespace
+
+const XpXtcImageLeaves xtcImageLeaves{
+    [](void* p, const char* cache, bool thumb, int32_t height) {
+      std::construct_at(static_cast<ImageFiles*>(p), cache, thumb, height);
+    },
+    [](void* p) { std::destroy_at(static_cast<ImageFiles*>(p)); },
+    [](void* opaque, uint32_t op) {
+      auto& ctx = *static_cast<ImageFiles*>(opaque);
+      switch (op) {
+        case XP_BOOK_XTC_EXISTS:
+          return Storage.exists(ctx.path().c_str());
+        case XP_BOOK_XTC_OPEN_SOURCE:
+          return Storage.openFileForRead("XTC", ctx.cover(), ctx.copy.emplace().source);
+        case XP_BOOK_XTC_OPEN_TARGET:
+          return Storage.openFileForWrite("XTC", ctx.path(), ctx.copy->target);
+        case XP_BOOK_XTC_OPEN_IMAGE:
+          return Storage.openFileForWrite("XTC", ctx.path(), ctx.image);
+        default:
+          return false;
+      }
+    },
+    directory,
+    [](void* p, size_t bytes, [[maybe_unused]] XpBookXtcInfo page, const XpBookXtcThumbnail* plan) {
+      auto& ctx = *static_cast<ImageFiles*>(p);
+      if (plan) {
+        ctx.plan = *plan;
+        LOG_DBG("XTC", "Generating thumb BMP: %dx%d -> %dx%d (scale: %.3f)", page.width, page.height, plan->width,
+                plan->height, plan->scale);
+      }
+      ctx.scratch = makeUniqueNoThrow<uint8_t[]>(bytes);
+      return ctx.scratch.get();
+    },
+    [](void* p) { return static_cast<ImageFiles*>(p)->copy->source.available() != 0; },
+    [](void* p, uint8_t* bytes, size_t size) -> int32_t {
+      return static_cast<ImageFiles*>(p)->copy->source.read(bytes, size);
+    },
+    [](void* p, const uint8_t* bytes, size_t size) {
+      return static_cast<ImageFiles*>(p)->copy->target.write(bytes, size);
+    },
+    [](void* p, const uint8_t* bytes, size_t size) { return static_cast<ImageFiles*>(p)->image.write(bytes, size); },
+    [](void*) { vTaskDelay(1); },
+    [](void* opaque, uint32_t event, [[maybe_unused]] size_t bytes) {
+      [[maybe_unused]] const auto& ctx = *static_cast<ImageFiles*>(opaque);
+      switch (static_cast<XpBookXtcDiagnostic>(event)) {
+        case XP_BOOK_XTC_LOG_COVER_UNLOADED:
+          LOG_ERR("XTC", "Cannot generate cover BMP, file not loaded");
+          break;
+        case XP_BOOK_XTC_LOG_THUMB_UNLOADED:
+          LOG_ERR("XTC", "Cannot generate thumb BMP, file not loaded");
+          break;
+        case XP_BOOK_XTC_LOG_NO_PAGES:
+          LOG_ERR("XTC", "No pages in XTC file");
+          break;
+        case XP_BOOK_XTC_LOG_PAGE_INFO:
+          LOG_DBG("XTC", "Failed to get first page info");
+          break;
+        case XP_BOOK_XTC_LOG_COPIED:
+          LOG_DBG("XTC", "Copied cover to thumb (no scaling needed)");
+          break;
+        case XP_BOOK_XTC_LOG_COVER_OOM:
+          LOG_ERR("XTC", "Failed to allocate cover buffers (%lu bytes)", static_cast<unsigned long>(bytes));
+          break;
+        case XP_BOOK_XTC_LOG_THUMB_OOM:
+          LOG_ERR("XTC", "Failed to allocate thumb buffers (%lu bytes)", static_cast<unsigned long>(bytes));
+          break;
+        case XP_BOOK_XTC_LOG_COVER_READ:
+          LOG_ERR("XTC", "Failed to load cover page");
+          break;
+        case XP_BOOK_XTC_LOG_THUMB_READ:
+          LOG_ERR("XTC", "Failed to load cover page for thumb");
+          break;
+        case XP_BOOK_XTC_LOG_COVER_OPEN:
+          LOG_DBG("XTC", "Failed to create cover BMP file");
+          break;
+        case XP_BOOK_XTC_LOG_THUMB_OPEN:
+          LOG_DBG("XTC", "Failed to create thumb BMP file");
+          break;
+        case XP_BOOK_XTC_LOG_COVER_DONE:
+          LOG_DBG("XTC", "Generated cover BMP: %s", ctx.path().c_str());
+          break;
+        case XP_BOOK_XTC_LOG_THUMB_DONE:
+          LOG_DBG("XTC", "Generated thumb BMP (%dx%d): %s", ctx.plan.width, ctx.plan.height, ctx.path().c_str());
+          break;
+      }
+    }};
+
 bool Xtc::generateImage(bool thumb, int height, bool* outOfMemory) const {
-  struct Context {
-    const Xtc& book;
-    bool thumb;
-    int height;
-    bool* outOfMemory;
-    xtc::PageInfo page{};
-    uint8_t depth = 0;
-    XpBookXtcThumbnail plan{};
-    size_t bitmap = 0, row = 0;
-    std::unique_ptr<uint8_t[]> scratch;
-    struct CopyFiles {
-      HalFile source, target;
-    };
-    std::optional<CopyFiles> copy;
-    HalFile image;
-    std::string path() const { return thumb ? book.getThumbBmpPath(height) : book.getCoverBmpPath(); }
-  } context{.book = *this, .thumb = thumb, .height = height, .outOfMemory = outOfMemory};
-  const XpBookXtcCoverServices services{
-      &context,
-      [](void* opaque, uint32_t op) -> size_t {
-        auto& ctx = *static_cast<Context*>(opaque);
-        const auto& book = ctx.book;
-        switch (static_cast<XpBookXtcOp>(op)) {
-          case XP_BOOK_XTC_EXISTS:
-            return Storage.exists(ctx.path().c_str());
-          case XP_BOOK_XTC_READY:
-            return book.loaded && bool(book.parser);
-          case XP_BOOK_XTC_PAGES:
-            return book.parser->getPageCount();
-          case XP_BOOK_XTC_SETUP:
-            book.setupCacheDir();
-            return 1;
-          case XP_BOOK_XTC_FIRST:
-            return book.parser->getPageInfo(0, ctx.page);
-          case XP_BOOK_XTC_GENERATE_COVER:
-            return book.generateImage(false, 0, ctx.outOfMemory);
-          case XP_BOOK_XTC_OPEN_SOURCE:
-            return Storage.openFileForRead("XTC", book.getCoverBmpPath(), ctx.copy.emplace().source);
-          case XP_BOOK_XTC_OPEN_TARGET:
-            return Storage.openFileForWrite("XTC", book.getThumbBmpPath(ctx.height), ctx.copy->target);
-          case XP_BOOK_XTC_COPY:
-            return copyCoverFile(ctx.copy->source, ctx.copy->target);
-          case XP_BOOK_XTC_LOAD:
-            return const_cast<xtc::XtcParser*>(book.parser.get())->loadPage(0, ctx.scratch.get(), ctx.bitmap);
-          case XP_BOOK_XTC_OPEN_IMAGE:
-            return Storage.openFileForWrite("XTC", ctx.path(), ctx.image);
-          case XP_BOOK_XTC_RENDER:
-            xp_book_xtc_image(
-                ctx.scratch.get(), ctx.bitmap, ctx.page.width, ctx.page.height, ctx.depth,
-                ctx.scratch.get() + ctx.bitmap, ctx.row, ctx.thumb ? &ctx.plan : nullptr, &ctx.image,
-                [](void* opaque, const uint8_t* bytes, size_t size) {
-                  return static_cast<HalFile*>(opaque)->write(bytes, size);
-                },
-                ctx.thumb ? +[](void*) { vTaskDelay(1); } : nullptr);
-            return 1;
-        }
-        return 0;
-      },
-      [](void* opaque) -> XpBookXtcInfo {
-        auto& ctx = *static_cast<Context*>(opaque);
-        ctx.depth = ctx.book.parser->getBitDepth();
-        return {ctx.page.width, ctx.page.height, ctx.depth};
-      },
-      [](void* opaque, size_t bitmap, size_t row, const XpBookXtcThumbnail* plan) {
-        auto& ctx = *static_cast<Context*>(opaque);
-        ctx.bitmap = bitmap;
-        ctx.row = row;
-        if (plan) {
-          ctx.plan = *plan;
-          LOG_DBG("XTC", "Generating thumb BMP: %dx%d -> %dx%d (scale: %.3f)", ctx.page.width, ctx.page.height,
-                  plan->width, plan->height, plan->scale);
-        }
-        ctx.scratch = makeUniqueNoThrow<uint8_t[]>(bitmap + row);
-        if (!ctx.scratch && ctx.outOfMemory) *ctx.outOfMemory = true;
-        return bool(ctx.scratch);
-      },
-      [](void* opaque, uint32_t event, [[maybe_unused]] size_t bytes) {
-        [[maybe_unused]] const auto& ctx = *static_cast<Context*>(opaque);
-        switch (static_cast<XpBookXtcDiagnostic>(event)) {
-          case XP_BOOK_XTC_LOG_COVER_UNLOADED:
-            LOG_ERR("XTC", "Cannot generate cover BMP, file not loaded");
-            break;
-          case XP_BOOK_XTC_LOG_THUMB_UNLOADED:
-            LOG_ERR("XTC", "Cannot generate thumb BMP, file not loaded");
-            break;
-          case XP_BOOK_XTC_LOG_NO_PAGES:
-            LOG_ERR("XTC", "No pages in XTC file");
-            break;
-          case XP_BOOK_XTC_LOG_PAGE_INFO:
-            LOG_DBG("XTC", "Failed to get first page info");
-            break;
-          case XP_BOOK_XTC_LOG_COPIED:
-            LOG_DBG("XTC", "Copied cover to thumb (no scaling needed)");
-            break;
-          case XP_BOOK_XTC_LOG_COVER_OOM:
-            LOG_ERR("XTC", "Failed to allocate cover buffers (%lu bytes)", static_cast<unsigned long>(bytes));
-            break;
-          case XP_BOOK_XTC_LOG_THUMB_OOM:
-            LOG_ERR("XTC", "Failed to allocate thumb buffers (%lu bytes)", static_cast<unsigned long>(bytes));
-            break;
-          case XP_BOOK_XTC_LOG_COVER_READ:
-            LOG_ERR("XTC", "Failed to load cover page");
-            break;
-          case XP_BOOK_XTC_LOG_THUMB_READ:
-            LOG_ERR("XTC", "Failed to load cover page for thumb");
-            break;
-          case XP_BOOK_XTC_LOG_COVER_OPEN:
-            LOG_DBG("XTC", "Failed to create cover BMP file");
-            break;
-          case XP_BOOK_XTC_LOG_THUMB_OPEN:
-            LOG_DBG("XTC", "Failed to create thumb BMP file");
-            break;
-          case XP_BOOK_XTC_LOG_COVER_DONE:
-            LOG_DBG("XTC", "Generated cover BMP: %s", ctx.book.getCoverBmpPath().c_str());
-            break;
-          case XP_BOOK_XTC_LOG_THUMB_DONE:
-            LOG_DBG("XTC", "Generated thumb BMP (%dx%d): %s", ctx.plan.width, ctx.plan.height,
-                    ctx.book.getThumbBmpPath(ctx.height).c_str());
-            break;
-        }
-      }};
-  return xp_book_xtc_generate(&services, thumb, height);
+  return xp_xtc_owner_generate(loaded && parser ? &parser->owner : nullptr, &xtcImageLeaves, cachePath.c_str(),
+                               cachePath.size(), thumb, height, outOfMemory);
 }
 
 uint32_t Xtc::getPageCount() const {

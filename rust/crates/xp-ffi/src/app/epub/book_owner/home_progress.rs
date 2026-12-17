@@ -46,7 +46,7 @@ pub(in crate::app) fn load(resources: &'static app_abi::Resources, path: &Text) 
                 return None;
             }
             let page = u32::from_le_bytes(data);
-            let pages = xtc_pages(resources, path.bytes())?;
+            let pages = crate::app::home_books::Xtc::open(resources, path.bytes())?.pages();
             match pages {
                 0 => None,
                 _ if page >= pages => Some(100),
@@ -66,22 +66,6 @@ fn open(
     let mut name = Text::default();
     name.assign_parts(&[cache.bytes(), suffix]).ok()?;
     File::open(leaves, &name, origin)
-}
-
-fn xtc_pages(resources: &app_abi::Resources, path: &[u8]) -> Option<u32> {
-    let mut owner = ptr::null_mut();
-    let mut leaves = ptr::null();
-    // The existing parser envelope keeps its HAL file and inline storage at a
-    // stable address from initialization through the final close, even on error.
-    unsafe {
-        let parser = (resources.xtc_storage)(ptr::null_mut(), &mut owner, &mut leaves);
-        if parser.is_null() {
-            return None;
-        }
-        let count = crate::xtc_owner::page_count(owner.cast(), parser, leaves.cast(), path);
-        (resources.xtc_storage)(parser, ptr::null_mut(), ptr::null_mut());
-        count
-    }
 }
 
 fn sizes(file: &File, spine: u16) -> Option<[u32; 4]> {

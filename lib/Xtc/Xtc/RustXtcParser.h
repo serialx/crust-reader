@@ -10,12 +10,14 @@
 #include "XtcTypes.h"
 
 struct HomeBookStorage;
+class Xtc;
 
 namespace xtc {
 
 // Stable native envelope for Rust format resources and the physical HAL file.
 class RustXtcParser {
   friend struct ::HomeBookStorage;
+  friend class ::Xtc;
   struct Uninitialized {};
   HalFile file;
   XpXtcOwnerStorage owner;

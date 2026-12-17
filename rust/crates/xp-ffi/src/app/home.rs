@@ -1408,8 +1408,17 @@ mod backup_lifetime_tests {
             core::ptr::NonNull::<u8>::dangling().as_ptr().cast()
         }
     }
+    unsafe extern "C" fn no_parser(
+        _: *mut c_void,
+        _: *mut *mut c_void,
+        _: *mut *const c_void,
+    ) -> *mut c_void {
+        assert_eq!(MODE.load(Relaxed), 2);
+        core::ptr::null_mut()
+    }
     unsafe extern "C" fn load(_: *mut c_void, _: u8, _: u8) -> u8 {
-        u8::from(!matches!(MODE.load(Relaxed), 2 | 5))
+        assert_ne!(MODE.load(Relaxed), 2);
+        u8::from(MODE.load(Relaxed) != 5)
     }
     unsafe extern "C" fn source(book: *mut c_void, height: i32) -> u8 {
         assert_eq!(MODE.load(Relaxed), 5);
@@ -1423,7 +1432,7 @@ mod backup_lifetime_tests {
     }
     unsafe extern "C" fn close(_: *mut c_void, stage: u8) -> *mut c_void {
         let expected = if MODE.load(Relaxed) == 2 {
-            &[abi::BOOK_TAKE_XTC, abi::BOOK_RELEASE][..]
+            &[abi::BOOK_RELEASE][..]
         } else {
             &[abi::BOOK_TAKE_CSS, abi::BOOK_TAKE_WRITER, abi::BOOK_RELEASE][..]
         };
@@ -1469,6 +1478,7 @@ mod backup_lifetime_tests {
         services.thumbnail_path = thumbnail;
         services.book_open = open;
         services.book_load = load;
+        services.xtc_storage = no_parser;
         services.book_cache = migrated_cover;
         services.book_generate_thumb = generate;
         services.book_generate_thumb_from_source = source;
@@ -1540,7 +1550,7 @@ mod backup_lifetime_tests {
             );
             masks.save(0, rect, rect, rect, &[1; 8]);
             home.load_covers(&identities);
-            assert_eq!(CLOSE_STEP.load(Relaxed), [0, 0, 2, 3, 3, 3][mode as usize]);
+            assert_eq!(CLOSE_STEP.load(Relaxed), [0, 0, 1, 3, 3, 3][mode as usize]);
             let frame = unsafe { &*home.render.get() };
             let generated = mode >= 3;
             assert_eq!(frame.paint.masks.get(0, rect, rect).is_none(), generated);

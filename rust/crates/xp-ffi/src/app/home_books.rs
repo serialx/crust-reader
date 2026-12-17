@@ -5,8 +5,16 @@ use super::{
     home_library::{self, Library},
     resources::{Identity, Recent, Text},
 };
+use crate::book_io::xtc::{xp_xtc_owner_generate, ImageLeaves};
+use crate::xtc_owner::{
+    self,
+    abi::{XpXtcLeaves, XpXtcOwnerStorage},
+};
 use alloc::vec::Vec;
-use core::{ffi::c_void, ptr::NonNull};
+use core::{
+    ffi::c_void,
+    ptr::{self, NonNull},
+};
 use xp_core::i18n::ids::{STR_LIBRARY_REBUILDING, STR_LOADING_POPUP};
 use xp_core::library::{format::Record, reader};
 use xp_ui::scene::Rect;
@@ -47,9 +55,85 @@ enum ThumbnailResult {
     OutOfMemory,
 }
 
+#[repr(C)]
+struct HomeXtcLeaves {
+    parser: *const XpXtcLeaves,
+    image: *const ImageLeaves,
+    retry_oom: unsafe extern "C" fn() -> bool,
+}
+
+// The HAL file and the inline owner stay at their final address through drop.
+// Progress and thumbnail generation borrow the same kind of parser envelope.
+pub(super) struct Xtc {
+    services: &'static abi::Resources,
+    parser: NonNull<c_void>,
+    owner: *mut XpXtcOwnerStorage,
+    leaves: &'static HomeXtcLeaves,
+}
+
+impl Xtc {
+    pub(super) fn open(services: &'static abi::Resources, path: &[u8]) -> Option<Self> {
+        let mut owner = ptr::null_mut();
+        let mut leaves = ptr::null();
+        unsafe {
+            let parser = NonNull::new((services.xtc_storage)(
+                ptr::null_mut(),
+                &mut owner,
+                &mut leaves,
+            ))?;
+            let leaves = &*leaves.cast::<HomeXtcLeaves>();
+            let owner = owner.cast();
+            xtc_owner::xp_xtc_owner_init(owner, parser.as_ptr(), leaves.parser);
+            let book = Self {
+                services,
+                parser,
+                owner,
+                leaves,
+            };
+            (xtc_owner::xp_xtc_owner_open(owner, path.as_ptr(), path.len()) == 0).then_some(book)
+        }
+    }
+
+    pub(super) fn pages(&self) -> u32 {
+        unsafe { xtc_owner::page_count(self.owner) }
+    }
+
+    fn generate(&mut self, cache: abi::Text, height: i32) -> ThumbnailResult {
+        let mut oom = false;
+        unsafe {
+            let retry = (self.leaves.retry_oom)();
+            if xp_xtc_owner_generate(
+                self.owner,
+                &*self.leaves.image,
+                cache.data,
+                cache.len,
+                true,
+                height,
+                &mut oom,
+            ) {
+                ThumbnailResult::Saved
+            } else if retry && oom {
+                ThumbnailResult::OutOfMemory
+            } else {
+                ThumbnailResult::Failed
+            }
+        }
+    }
+}
+
+impl Drop for Xtc {
+    fn drop(&mut self) {
+        unsafe {
+            xtc_owner::xp_xtc_owner_drop(self.owner);
+            (self.services.xtc_storage)(self.parser.as_ptr(), ptr::null_mut(), ptr::null_mut());
+        }
+    }
+}
+
 struct Book<'a> {
     path: &'a Text,
     kind: abi::BookKind,
+    xtc: Option<Xtc>,
     object: NonNull<c_void>,
     services: &'static abi::Resources,
 }
@@ -63,6 +147,7 @@ impl<'a> Book<'a> {
         Some(Self {
             path,
             kind,
+            xtc: None,
             object: NonNull::new(unsafe { (services.book_open)(kind, path.wire()) })?,
             services,
         })
@@ -92,6 +177,10 @@ impl<'a> Book<'a> {
     }
 
     fn load(&mut self, build_missing: bool, skip_css: bool) -> bool {
+        if self.kind == abi::BOOK_XTC {
+            self.xtc = Xtc::open(self.services, self.path.bytes());
+            return self.xtc.is_some();
+        }
         unsafe {
             (self.services.book_load)(
                 self.object.as_ptr(),
@@ -102,6 +191,13 @@ impl<'a> Book<'a> {
     }
 
     fn generate(&mut self, height: i32, from_source: bool) -> ThumbnailResult {
+        if self.kind == abi::BOOK_XTC {
+            let Some(xtc) = &mut self.xtc else {
+                return ThumbnailResult::Failed;
+            };
+            let cache = unsafe { (self.services.book_cache)(self.object.as_ptr(), &mut 0) };
+            return xtc.generate(cache, height);
+        }
         let generate = if from_source {
             self.services.book_generate_thumb_from_source
         } else {
@@ -121,10 +217,7 @@ impl Drop for Book<'_> {
         let close = |stage| unsafe { (self.services.book_close)(self.object.as_ptr(), stage) };
         unsafe {
             if self.kind == abi::BOOK_XTC {
-                let parser = close(abi::BOOK_TAKE_XTC);
-                if !parser.is_null() {
-                    crate::xtc_owner::xp_xtc_owner_drop(parser.cast());
-                }
+                drop(self.xtc.take());
             } else {
                 crate::css::xp_css_destroy(close(abi::BOOK_TAKE_CSS).cast());
                 crate::pkg::xp_pkg_cache_destroy(close(abi::BOOK_TAKE_WRITER).cast());

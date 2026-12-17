@@ -21,7 +21,7 @@ namespace {
 const char* text(XpAppText value) { return value.len ? reinterpret_cast<const char*>(value.data) : ""; }
 }  // namespace
 
-bool sampleReaderUtilityLayout(GfxRenderer& renderer, const MappedInputManager& input, XpUiUtilityLayout& l) {
+bool sampleReaderUtilityLayout(const GfxRenderer& renderer, const MappedInputManager& input, XpUiUtilityLayout& l) {
   const auto& m = UITheme::getInstance().getMetrics();
   auto target = makeUiTarget(renderer);
   const auto& t = refreshSharedUiThemeTokens(target);
@@ -106,7 +106,7 @@ void sampleReaderChildTheme(const GfxRenderer& renderer, XpUiReaderTheme& theme,
   }
 }
 
-void drawReaderHeader(GfxRenderer& renderer, const XpUiRect bounds, const XpAppText title, const bool list) {
+void drawReaderHeader(const GfxRenderer& renderer, const XpUiRect bounds, const XpAppText title, const bool list) {
   const Rect rect{bounds.x, bounds.y, bounds.w, bounds.h};
   GUI.drawHeader(renderer, list ? UITheme::getInstance().getHeaderRect(renderer, true, false) : rect, text(title));
 }
@@ -135,7 +135,8 @@ void drawReaderUtilityFooter(GfxRenderer& renderer, const MappedInputManager& in
   renderer.setClipRect(old[0], old[1], old[2], old[3]);
 }
 
-void drawReaderToolbarIcon(GfxRenderer& renderer, const uint32_t icon, const XpUiRect bounds, const XpUiRect clip) {
+void drawReaderToolbarIcon(const GfxRenderer& renderer, const uint32_t icon, const XpUiRect bounds,
+                           const XpUiRect clip) {
   fui::BitmapRef bitmap;
   switch (icon) {
     case XP_UI_READER_TOOL_CONTENTS:

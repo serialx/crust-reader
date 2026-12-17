@@ -253,7 +253,6 @@ bool UpdateUiActivity::reserve(uint16_t count) {
   capacity = count;
   return true;
 }
-void UpdateUiActivity::onEnter() { Activity::onEnter(); }
 void UpdateUiActivity::onExit() {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   forgetListPresentation();
@@ -550,7 +549,7 @@ XpUiPaint UpdateUiActivity::rustResources() {
                               static_cast<UpdateUiActivity*>(p)->text(h) != nullptr);
           },
           [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip) {
-            auto& self = *static_cast<UpdateUiActivity*>(p);
+            const auto& self = *static_cast<UpdateUiActivity*>(p);
             const auto r = c->rect;
             if (c->resource == 0x80000001) {
               GUI.drawHeader(self.renderer, Rect{r.x, r.y, r.w, r.h}, self.screenTitle(), self.headerSubtitle());

@@ -32,7 +32,7 @@ class BleSettingsActivity final : public SettingsUiActivity {
   uint32_t lastStatusRepaintMs = 0;
   void onBackButton() override;
   void showView(uint8_t target);
-  uint32_t signature() const;
+  static uint32_t signature();
   void refresh();
   // Button mapping reads the linked remote's button edges and stores them in its table.
   void startLearning(int index);

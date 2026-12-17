@@ -88,7 +88,7 @@ struct Gui {
   Rect header{};
   std::array<int,4> footerClip{};
   bool back = false;
-  void drawHeader(GfxRenderer&, Rect, const char*, const char* = nullptr, bool = true);
+  void drawHeader(const GfxRenderer&, Rect, const char*, const char* = nullptr, bool = true);
   void drawButtonHints(GfxRenderer&, const char*, const char*, const char*, const char*);
 } GUI;
 struct UiAppHost { using UiScreen = fui::Screen<24>; };

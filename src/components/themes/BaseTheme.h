@@ -273,8 +273,9 @@ class BaseTheme {
   virtual void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle = nullptr,
                           bool backButton = true) const;
   static freeink::ui::Rect prepareHeader(const GfxRenderer& renderer, Rect rect, const char* title,
-                                         const char* subtitle, bool backButton, freeink::ui::GfxRendererTarget& target,
-                                         freeink::ui::HeaderProps& props, const HeaderSample* sample = nullptr);
+                                         const char* subtitle, bool backButton,
+                                         const freeink::ui::GfxRendererTarget& target, freeink::ui::HeaderProps& props,
+                                         const HeaderSample* sample = nullptr);
   // Fill the battery/clock status chrome (settings + theme metrics) into
   // header props, so FUI-native screens drawing their own interactive header
   // carry the same band as drawHeader. Status text is styled with the

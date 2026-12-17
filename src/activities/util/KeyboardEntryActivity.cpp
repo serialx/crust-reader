@@ -185,7 +185,7 @@ void KeyboardEntryActivity::paintKey(GfxRenderer& renderer, const XpUiCommand& c
                 props);
 }
 
-void KeyboardEntryActivity::paintChrome(GfxRenderer& renderer, MappedInputManager& mappedInput,
+void KeyboardEntryActivity::paintChrome(GfxRenderer& renderer, const MappedInputManager& mappedInput,
                                         const XpUiCommand& command, XpUiRect clip, XpAppText text,
                                         const XpAppText* hints) {
   switch (command.resource) {
@@ -207,7 +207,7 @@ void KeyboardEntryActivity::paintChrome(GfxRenderer& renderer, MappedInputManage
 }
 
 namespace {
-KeyboardEntryActivity& keyboard(void* activity) {
+KeyboardEntryActivity& keyboard(const void* activity) {
   // pushActivity admits this pointer only for the reserved KeyboardEntryActivity name.
   return *static_cast<KeyboardEntryActivity*>(nativeActivity(activity));
 }

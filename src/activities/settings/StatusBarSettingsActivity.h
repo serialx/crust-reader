@@ -29,7 +29,7 @@ class StatusBarSettingsActivity final : public SettingsUiActivity {
   void activateIndex(int index) override;
   bool handleCustomInput() override;
 
-  std::string rowValueText(int index);
+  static std::string rowValueText(int index);
 
   void handleSelection();
   const char* headerTitle() const override { return tr(STR_CUSTOMISE_STATUS_BAR); }

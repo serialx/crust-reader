@@ -11,7 +11,7 @@ struct MappedInputManager {
  SwipeDir wasSwipe()const{return swipe;}
  bool hasTouch()const{return touch;}
  struct Labels{const char* btn1;const char* btn2;const char* btn3;const char* btn4;};
- Labels mapLabels(const char*a,const char*b,const char*c,const char*d){return{a,b,c,d};}
+ Labels mapLabels(const char*a,const char*b,const char*c,const char*d)const{return{a,b,c,d};}
 };
 fui::InputSnapshot touchSnapshotFrom(MappedInputManager& input,bool){return input.snapshot;}
 uint32_t nowMs=0;uint32_t fixtureMillis(){return nowMs;}

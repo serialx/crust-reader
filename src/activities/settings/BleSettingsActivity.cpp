@@ -92,7 +92,7 @@ const char* BleSettingsActivity::learningNote() const {
   return state.note > 0 && state.note <= std::size(notes) ? I18N.get(notes[state.note - 1]) : nullptr;
 }
 
-uint32_t BleSettingsActivity::signature() const {
+uint32_t BleSettingsActivity::signature() {
   const auto st = bleturner::status();
   return (st.running ? 1u : 0u) | (st.scanning ? 2u : 0u) | (st.connected ? 4u : 0u) | (st.connecting ? 8u : 0u) |
          (st.stopping ? 16u : 0u) | (SETTINGS.ble.enabled ? 32u : 0u) |

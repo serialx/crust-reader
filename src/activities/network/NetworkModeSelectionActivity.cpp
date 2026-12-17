@@ -153,7 +153,7 @@ void NetworkModeSelectionActivity::prepareResult(bool cancelled, uint8_t mode) {
 }
 
 namespace {
-NetworkModeSelectionActivity& modes(void* object) {
+NetworkModeSelectionActivity& modes(const void* object) {
   return *static_cast<NetworkModeSelectionActivity*>(nativeActivity(object));
 }
 }  // namespace

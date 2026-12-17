@@ -85,7 +85,7 @@ class OptionPopup {
     message = messageStr ? messageStr : "";
   }
 
-  bool handleInput(MappedInputManager& input, const std::function<void()>& requestUpdate) {
+  bool handleInput(const MappedInputManager& input, const std::function<void()>& requestUpdate) {
     if (!active.load()) return false;
 
     const freeink::ui::InputSnapshot snap = touchSnapshotFrom(input);

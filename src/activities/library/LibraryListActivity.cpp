@@ -812,7 +812,7 @@ void LibraryListActivity::formatInitialHeading(uint32_t initial, std::string& ou
   utf8AppendCodepoint(initial, out);
 }
 
-void LibraryListActivity::formatAuthorHeading(const std::string& author, std::string& out) const {
+void LibraryListActivity::formatAuthorHeading(const std::string& author, std::string& out) {
   out = author.empty() ? std::string(tr(STR_LIBRARY_UNKNOWN_AUTHOR)) : author;
   if (author.empty()) return;
   const size_t lastSpace = out.find_last_of(' ');
@@ -1147,12 +1147,12 @@ XpUiHomeRows LibraryListActivity::rows(RowContext& context) {
             return true;
           },
           [](void* p, uint32_t h, int32_t f, uint8_t b) -> int32_t {
-            auto& self = static_cast<RowContext*>(p)->owner;
+            const auto& self = static_cast<RowContext*>(p)->owner;
             const char* s = self.text(h);
             return s ? self.renderer.getTextWidth(f, s, static_cast<EpdFontFamily::Style>(b)) : -1;
           },
           [](void* p, uint32_t h, int32_t f, uint8_t b, uint8_t lines, int16_t width) -> int32_t {
-            auto& self = static_cast<RowContext*>(p)->owner;
+            const auto& self = static_cast<RowContext*>(p)->owner;
             const char* s = self.text(h);
             if (!s) return -1;
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
@@ -1262,7 +1262,7 @@ void LibraryListActivity::paintHeader(const XpUiCommand& command) {
 }
 
 namespace {
-[[gnu::always_inline]] inline fui::Rect libraryHeaderProps(GfxRenderer& renderer, const XpUiCommand& command,
+[[gnu::always_inline]] inline fui::Rect libraryHeaderProps(const GfxRenderer& renderer, const XpUiCommand& command,
                                                            const char* title, const HeaderSample* sample,
                                                            fui::HeaderProps& header) {
   const auto& theme = *sharedUiThemeCell().load(std::memory_order_acquire);

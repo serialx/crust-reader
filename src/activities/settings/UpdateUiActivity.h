@@ -11,7 +11,6 @@ class UpdateUiActivity : public RustActivityAdapter {
  public:
   UpdateUiActivity(const char*, GfxRenderer&, MappedInputManager&, XpUiUpdateKind, bool recovery = false);
   ~UpdateUiActivity() override;
-  void onEnter() override;
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;

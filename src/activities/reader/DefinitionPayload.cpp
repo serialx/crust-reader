@@ -541,7 +541,7 @@ void* DefinitionPayload::selectionChild(GfxRenderer& renderer, MappedInputManage
   }
   return ownLegacy(std::move(child)).release();
 }
-void DefinitionPayload::drawHeader(GfxRenderer& renderer, XpUiRect bounds, int page, int pages) const {
+void DefinitionPayload::drawHeader(const GfxRenderer& renderer, XpUiRect bounds, int page, int pages) const {
   char counter[16]{};
   if (pages > 1) snprintf(counter, sizeof(counter), "%d/%d", page + 1, pages);
   GUI.drawHeader(renderer, Rect{bounds.x, bounds.y, bounds.w, bounds.h}, slots[0].headword.c_str(),

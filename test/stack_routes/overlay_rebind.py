@@ -254,6 +254,33 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
                 steps[i] = rebound
         attestations.write_text(json.dumps(att, indent=2) + "\n")
 
+    # Keep the frozen routes and callback edges bound to the const-qualified helpers.
+    def qualify(step):
+        if step.startswith(("drawReaderHeader(", "drawReaderToolbarIcon(", "sampleReaderUtilityLayout(",
+                            "DefinitionPayload::drawHeader(")):
+            return step.replace("GfxRenderer&", "GfxRenderer const&")
+        if step.startswith(("OptionPopup::handleInput(", "readerLookup::directionalHints(")):
+            return step.replace("MappedInputManager&", "MappedInputManager const&")
+        return step
+
+    # RoundedRaff inherits the base implementation. Both callers already attest that target.
+    rounded = "RoundedRaffTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const"
+    base = rounded.replace("RoundedRaffTheme", "BaseTheme")
+    assert rounded not in by_name and base in by_name
+    att["edges"] = [edge for edge in att["edges"] if edge["callee"] != rounded]
+    for edge in att["edges"]:
+        for key in ("caller", "callee"):
+            edge[key] = qualify(edge[key])
+    attestations.write_text(json.dumps(att, indent=2) + "\n")
+    for label, row in spec["routes"].items():
+        steps = row["segments"]
+        if rounded in steps:
+            i = steps.index(rounded)
+            assert steps[i:] in ([rounded], [rounded, base])
+            proof.setdefault("inherited header", {})[label] = [qualify(steps[i - 1]), base]
+            steps[i:] = [base]
+        row["segments"] = [qualify(step) for step in steps]
+
     def keyboard_painter(key):
         return (
             key.replace(
@@ -265,7 +292,7 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             )
             .replace(
                 "KeyboardEntryActivity::paintChrome(XpUiCommand const&, XpUiRect, XpAppText)",
-                "KeyboardEntryActivity::paintChrome(GfxRenderer&, MappedInputManager&, XpUiCommand const&, "
+                "KeyboardEntryActivity::paintChrome(GfxRenderer&, MappedInputManager const&, XpUiCommand const&, "
                 "XpUiRect, XpAppText, XpAppText const*)",
             )
         )

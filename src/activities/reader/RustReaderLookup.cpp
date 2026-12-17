@@ -84,7 +84,7 @@ uint8_t payloadFind(XpDefinitionPayloadStorage* storage, uint8_t slot, XpEpubLoo
   *result = static_cast<uint8_t>(code);
   return found;
 }
-void directionalHints(GfxRenderer& renderer, MappedInputManager& input, const XpAppText* labels) {
+void directionalHints(GfxRenderer& renderer, const MappedInputManager& input, const XpAppText* labels) {
   const auto text = [labels](int index) { return reinterpret_cast<const char*>(labels[index].data); };
   const auto mapped = input.mapDirectionalLabels(text(0), text(1), text(2), text(3), text(4), text(5));
   GUI.drawButtonHints(renderer, mapped.btn1, mapped.btn2, mapped.btn3, mapped.btn4);
@@ -120,7 +120,7 @@ extern "C" bool xp_vocabulary_enabled() { return SETTINGS.vocabularyHistoryEnabl
 
 extern "C" void xp_vocabulary_append(XpEpubLookupStorage* storage, XpAppText title, XpAppText author, XpAppText chapter,
                                      uint16_t spine, uint16_t page, uint32_t offset, const VocabularySeries* series) {
-  auto& lookup = readerLookup::get(storage);
+  const auto& lookup = readerLookup::get(storage);
   VocabularyContext context;
   context.title = vocabularyText(title);
   context.author = vocabularyText(author);

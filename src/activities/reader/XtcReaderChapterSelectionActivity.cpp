@@ -91,7 +91,7 @@ XpUiPaint XtcReaderChapterSelectionActivity::rustResources() {
             return generation == 1 && value && strlen(value) < XP_UI_MAX_TEXT;
           },
           [](void* p, const XpGlyphTarget*, const XpUiCommand* command, XpUiRect clip) {
-            auto& self = *static_cast<XtcReaderChapterSelectionActivity*>(p);
+            const auto& self = *static_cast<XtcReaderChapterSelectionActivity*>(p);
             const char* value = self.text(command->resource);
             if (command->kind == XP_UI_HINT_TEXT) {
               const auto old = self.renderer.getClipRect();

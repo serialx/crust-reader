@@ -479,12 +479,12 @@ XpUiReaderRows TextSettingsActivity::rows() {
             return self.text(h) != nullptr;
           },
           [](void* p, uint32_t h, int32_t font, uint8_t bold) -> int32_t {
-            auto& self = *static_cast<TextSettingsActivity*>(p);
+            const auto& self = *static_cast<TextSettingsActivity*>(p);
             const char* text = self.text(h);
             return text ? self.renderer.getTextWidth(font, text, static_cast<EpdFontFamily::Style>(bold)) : -1;
           },
           [](void* p, uint32_t h, int32_t font, uint8_t bold, uint8_t lines, int16_t width) -> int32_t {
-            auto& self = *static_cast<TextSettingsActivity*>(p);
+            const auto& self = *static_cast<TextSettingsActivity*>(p);
             const char* text = self.text(h);
             if (!text) return -1;
             auto target = makeUiTarget(self.renderer);

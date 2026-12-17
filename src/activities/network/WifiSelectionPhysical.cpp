@@ -20,7 +20,7 @@
 struct WifiPhysical {
   using Last = std::optional<std::string>;
   using Credential = std::optional<WifiCredential>;
-  static WifiSelectionActivity& get(void* object) {
+  static WifiSelectionActivity& get(const void* object) {
     return *static_cast<WifiSelectionActivity*>(nativeActivity(object));
   }
   static XpAppText bytes(const std::string& s) { return {reinterpret_cast<const uint8_t*>(s.data()), s.size()}; }

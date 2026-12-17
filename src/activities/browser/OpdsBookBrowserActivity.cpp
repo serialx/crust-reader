@@ -381,7 +381,7 @@ void OpdsBookBrowserActivity::navigateBack() {
 void OpdsBookBrowserActivity::onBackButton() { navigateBack(); }
 
 // SD destination from the configured download folder + filename format.
-std::string OpdsBookBrowserActivity::downloadDestination(const OpdsEntry& book) const {
+std::string OpdsBookBrowserActivity::downloadDestination(const OpdsEntry& book) {
   // opdsDownloadFolder is already a null-terminated char[64]; use it directly —
   // no std::string copy. exists()/mkdir() take const char*.
   const char* folder = SETTINGS.opdsDownloadFolder;  // "" => SD root

@@ -74,7 +74,7 @@ namespace {
 }  // namespace
 
 void xp_settings_shell_paint(const XpUiCommand* command, XpUiRect clip, const char* title, uint8_t icon) {
-  auto& renderer = activityManager.renderer;
+  const auto& renderer = activityManager.renderer;
   if (icon == 0) {
     const auto r = command->rect;
     GUI.drawHeader(renderer, Rect{r.x, r.y, r.w, r.h}, title, CROSSPOINT_VERSION);

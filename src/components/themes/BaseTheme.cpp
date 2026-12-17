@@ -558,8 +558,8 @@ freeink::ui::Rect BaseTheme::headerBand(const GfxRenderer& renderer, const freei
 
 freeink::ui::Rect BaseTheme::prepareHeader(const GfxRenderer& renderer, Rect rect, const char* title,
                                            const char* subtitle, bool backButton,
-                                           freeink::ui::GfxRendererTarget& target, freeink::ui::HeaderProps& props,
-                                           const HeaderSample* sample) {
+                                           const freeink::ui::GfxRendererTarget& target,
+                                           freeink::ui::HeaderProps& props, const HeaderSample* sample) {
   return configureHeader(renderer, rect, title, subtitle, backButton, target, refreshSharedUiThemeTokens(target), props,
                          sample);
 }

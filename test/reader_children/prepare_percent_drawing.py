@@ -54,19 +54,17 @@ for signature in ("bool BaseTheme::buttonHintsHidden(", "int headerBandTopShift(
     definitions.append(definition(base, signature).replace("BaseTheme::", ""))
 for path, owner, method, renamed in (
     ("src/components/themes/BaseTheme.cpp", "BaseTheme", "drawHeader", "nativeHeader"),
-    ("src/components/themes/roundedraff/RoundedRaffTheme.cpp", "RoundedRaffTheme", "drawHeader", "nativeRoundedHeader"),
     ("src/components/themes/BaseTheme.cpp", "BaseTheme", "drawButtonHints", "nativeBaseHints"),
     ("src/components/themes/lyra/LyraTheme.cpp", "LyraTheme", "drawButtonHints", "nativeLyraHints"),
     ("src/components/themes/roundedraff/RoundedRaffTheme.cpp", "RoundedRaffTheme", "drawButtonHints", "nativeRoundedHints"),
 ):
     body = definition(read(path), "void " + owner + "::" + method + "(")
-    body = body.replace(owner + "::" + method, renamed).replace("BaseTheme::drawHeader", "nativeHeader")
+    body = body.replace(owner + "::" + method, renamed)
     definitions.append(re.sub(r"\)\s+const\s*\{", ") {", body, count=1))
 definitions.append("""
-void Gui::drawHeader(GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle, bool enabled) {
+void Gui::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle, bool enabled) {
   header = rect; back = enabled;
-  if (nativeTheme == 1) nativeRoundedHeader(renderer, rect, title, subtitle, enabled);
-  else nativeHeader(renderer, rect, title, subtitle, enabled);
+  nativeHeader(renderer, rect, title, subtitle, enabled);
 }
 void Gui::drawButtonHints(GfxRenderer& renderer, const char* a, const char* b, const char* c, const char* d) {
   footerClip = renderer.getClipRect();

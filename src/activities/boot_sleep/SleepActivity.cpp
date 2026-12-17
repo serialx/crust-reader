@@ -684,7 +684,7 @@ struct SleepBackground {
 };
 #endif
 
-bool drawSleepPopupPreservingFrame(GfxRenderer& renderer) {
+bool drawSleepPopupPreservingFrame(const GfxRenderer& renderer) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int frameThickness = metrics.popupFrameThickness;
   const int popupY = static_cast<int>(renderer.getScreenHeight() * metrics.popupTopOffsetRatio);

@@ -29,11 +29,6 @@ constexpr int kGuideFontId = SMALL_FONT_ID;  // Closest available to requested 6
 
 }  // namespace
 
-void RoundedRaffTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
-                                  const bool backButton) const {
-  BaseTheme::drawHeader(renderer, rect, title, subtitle, backButton);
-}
-
 void RoundedRaffTheme::drawTextField(const GfxRenderer& renderer, Rect rect, const int textWidth, bool cursorMode,
                                      int contentStartX, int contentWidth) const {
   const auto& metrics = UITheme::getInstance().getMetrics();

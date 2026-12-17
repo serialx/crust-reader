@@ -41,7 +41,7 @@ __attribute__((noinline)) void paintFlowText(const GfxRenderer& renderer, const 
     renderer.drawUiText(lineCommand, clip, resource.labels[i + 1]);
   }
 }
-__attribute__((noinline)) void paintOtherKinds(GfxRenderer& renderer, MappedInputManager& input,
+__attribute__((noinline)) void paintOtherKinds(GfxRenderer& renderer, const MappedInputManager& input,
                                                const XpUiCommand& command, XpUiRect clip,
                                                const networkui::Resource& resource) {
   using networkui::Kind;

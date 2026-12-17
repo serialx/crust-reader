@@ -7,7 +7,6 @@ def source(relative):
 
 base = source("src/components/themes/BaseTheme.cpp")
 metrics = source("src/components/themes/BaseTheme.h")
-rounded = source("src/components/themes/roundedraff/RoundedRaffTheme.cpp")
 rounded_metrics = source("src/components/themes/roundedraff/RoundedRaffTheme.h")
 lyra_metrics = source("src/components/themes/lyra/LyraTheme.h")
 
@@ -89,15 +88,8 @@ for band_y, band_h, clock_h, title_h, title_line_h, title_ink_y in (
 
 # RoundedRaff's Home screen must not suppress the shared status line when
 # it draws a header without a book title.
-header = rounded.split("void RoundedRaffTheme::drawHeader(", 1)[1].split(
-    "void RoundedRaffTheme::drawRecentBookCover(", 1)[0]
-# The delegation must be unconditional: an early return or a conditional
-# before the call would allow a null Home title to suppress the status row.
-delegate = "BaseTheme::drawHeader(renderer, rect, title, subtitle, backButton);"
-assert header.count(delegate) == 1
-before_delegate = re.sub(r"//[^\n]*|/\*.*?\*/", "", header.split(delegate, 1)[0], flags=re.S)
-before_delegate = before_delegate.split("{", 1)[1]
-assert not re.search(r"\b(if|switch|for|while|return|goto)\b", before_delegate)
+assert "class RoundedRaffTheme : public BaseTheme" in rounded_metrics
+assert not re.search(r"\bdrawHeader\s*\(", rounded_metrics)
 
 # Verify the production geometry keeps the bottom edge fixed, including for
 # short Home bands and when a board's headerOffsetY shifts the top edge.

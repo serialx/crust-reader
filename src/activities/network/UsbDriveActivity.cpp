@@ -180,7 +180,7 @@ bool UsbDriveActivity::buildRustScene(XpUiScene& scene) {
       0};
   const XpUiNetworkTextServices texts{
       &target, [](void* context, uint32_t handle, int32_t, int16_t width, uint8_t bold, uint8_t lines) -> int16_t {
-        auto& target = *static_cast<fui::GfxRendererTarget*>(context);
+        const auto& target = *static_cast<fui::GfxRendererTarget*>(context);
         fui::TextStyle style;
         style.font = fui::GfxRendererTarget::FONT_SMALL;
         style.align = fui::TextAlign::Center;

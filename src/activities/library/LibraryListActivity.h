@@ -159,7 +159,7 @@ class LibraryListActivity final : public RustActivityAdapter {
   bool groupable() const;
 
   static void formatInitialHeading(uint32_t initial, std::string& out);
-  void formatAuthorHeading(const std::string& author, std::string& out) const;
+  static void formatAuthorHeading(const std::string& author, std::string& out);
   const char* headerTitle() const;
 
   // Ring 0 is the strip; the selected BOOK is ring - 1, with the strip keeping

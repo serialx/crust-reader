@@ -58,7 +58,7 @@ class UITheme {
   BaseTheme fallbackTheme;
   const ThemeMetrics* currentMetrics = &BaseMetrics::values;
   std::unique_ptr<BaseTheme> currentTheme;
-  mutable ThemeMetrics adjustedMetrics;
+  mutable ThemeMetrics adjustedMetrics{};
   mutable bool metricsValid = false;
   mutable bool metricsForHiddenHints = false;
   std::atomic<bool> changingTheme{false};

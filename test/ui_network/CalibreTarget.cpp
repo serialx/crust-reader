@@ -79,7 +79,7 @@ struct MappedInputManager {
     const char* btn3;
     const char* btn4;
   };
-  Labels mapLabels(const char* a, const char* b, const char* c, const char* d) { return {a, b, c, d}; }
+  Labels mapLabels(const char* a, const char* b, const char* c, const char* d) const { return {a, b, c, d}; }
 };
 enum class CalibreConnectState { WIFI_SELECTION, SERVER_STARTING, SERVER_RUNNING, ERROR };
 struct Original {

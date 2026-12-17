@@ -1225,11 +1225,10 @@
       "(anonymous namespace)::readerJpegDraw(jpeg_draw_tag*)"
     ]
   },
-  "DefinitionPayload::drawHeader(GfxRenderer&, XpUiRect, int, int) const": {
+  "DefinitionPayload::drawHeader(GfxRenderer const&, XpUiRect, int, int) const": {
     "source": "src/activities/reader/DefinitionPayload.cpp:547",
     "targets": [
-      "BaseTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const",
-      "RoundedRaffTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const"
+      "BaseTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const"
     ]
   },
   "JPEGGetMoreData(jpeg_image_tag*)": {
@@ -1238,7 +1237,7 @@
       "(anonymous namespace)::jpegRead(jpeg_file_tag*, unsigned char*, long)"
     ]
   },
-  "KeyboardEntryActivity::paintChrome(GfxRenderer&, MappedInputManager&, XpUiCommand const&, XpUiRect, XpAppText, XpAppText const*)": {
+  "KeyboardEntryActivity::paintChrome(GfxRenderer&, MappedInputManager const&, XpUiCommand const&, XpUiRect, XpAppText, XpAppText const*)": {
     "source": "src/activities/util/KeyboardEntryActivity.cpp:193",
     "targets": [
       "BaseTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const",
@@ -1405,7 +1404,7 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*)#4}::_FUN(void*)"
     ]
   },
-  "drawReaderHeader(GfxRenderer&, XpUiRect, XpAppText, bool)": {
+  "drawReaderHeader(GfxRenderer const&, XpUiRect, XpAppText, bool)": {
     "source": "src/activities/reader/RustReaderDrawing.cpp:111",
     "targets": [
       "BaseTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const"
@@ -1511,7 +1510,7 @@
       "HalFile::write(unsigned char const*, unsigned int)"
     ]
   },
-  "readerLookup::directionalHints(GfxRenderer&, MappedInputManager&, XpAppText const*)": {
+  "readerLookup::directionalHints(GfxRenderer&, MappedInputManager const&, XpAppText const*)": {
     "source": "src/activities/reader/RustReaderLookup.cpp:90",
     "targets": [
       "RoundedRaffTheme::drawButtonHints(GfxRenderer&, char const*, char const*, char const*, char const*) const"
@@ -2139,8 +2138,7 @@
   "xp_settings_shell_paint": {
     "source": "src/activities/settings/RustSettingsDrawing.cpp:80",
     "targets": [
-      "BaseTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const",
-      "RoundedRaffTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const"
+      "BaseTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const"
     ]
   },
   "xp_store_buffer_write": {

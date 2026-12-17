@@ -974,6 +974,9 @@ Those native wrappers use the shared compile-time workspace constants in
 They do not call Rust for workspace metadata, including on warm reuse.
 
 The EPUB section builder reads line and codepoint metrics directly in Rust.
+Its build services retain the paragraph metrics across parser yields. The
+registry provider and SD span preparation borrow the app's loaded fonts.
+The section owner destroys the chapter before releasing its build services.
 On catalog firmware, builtin variant selection and readiness checks use the Rust
 loaded-font registry; SD fonts use the Rust SD catalog. Non-catalog builds retain
 the native variant/readiness callbacks. Clipping advance and selection ascent

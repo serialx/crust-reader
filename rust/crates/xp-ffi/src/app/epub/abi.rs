@@ -646,6 +646,7 @@ pub struct XpEpubLeaves {
     pub scratch_claim: unsafe extern "C" fn(min_len: u32) -> *mut u8,
     pub scratch_release: unsafe extern "C" fn(bytes: *const u8),
     pub inflate_oom_log: unsafe extern "C" fn(allocation: XpAppText, bytes: u32),
+    #[cfg(feature = "app-test")]
     pub build_metrics: unsafe extern "C" fn() -> *const xp_layout::para::paragraph::Metrics,
     pub build_allocator: unsafe extern "C" fn() -> *const xp_layout::para::Allocator,
     #[cfg(any(feature = "app-test", not(feature = "sd-font-catalog")))]
@@ -1056,6 +1057,7 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, scratch_claim) == leaf_index(107) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, scratch_release) == leaf_index(108) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, inflate_oom_log) == leaf_index(109) * pointer);
+    #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, build_metrics) == leaf_index(110) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, build_allocator) == leaf_index(111) * pointer);
     #[cfg(any(feature = "app-test", not(feature = "sd-font-catalog")))]
@@ -1128,6 +1130,7 @@ const fn leaf_index(index: usize) -> usize {
             - if index > 39 { 1 } else { 0 }
             - if index > 100 { 1 } else { 0 }
             - if index > 102 { 1 } else { 0 }
+            - if index > 110 { 1 } else { 0 }
             - if index > 113 { 1 } else { 0 }
             - if index > 115 { 1 } else { 0 }
             - if index > 124 { 1 } else { 0 }

@@ -34,13 +34,6 @@ use xp_layout::{
 };
 
 #[derive(Clone, Copy)]
-#[repr(C)]
-pub(super) struct Fonts {
-    pub metrics: &'static Metrics,
-    pub allocator: &'static Allocator,
-}
-
-#[derive(Clone, Copy)]
 pub(in crate::app::epub) struct Popup {
     pub call: XpEpubBuildPopup,
     pub context: *mut c_void,
@@ -67,7 +60,9 @@ pub(super) struct Init {
     pub book: NonNull<c_void>,
     pub resources: &'static abi::Resources,
     pub leaves: &'static XpEpubLeaves,
-    pub fonts: Fonts,
+    #[cfg(feature = "app-test")]
+    pub metrics: Metrics,
+    pub allocator: &'static Allocator,
     pub image: image::Physical,
     pub now: unsafe extern "C" fn() -> u32,
     pub popup: Option<Popup>,
@@ -89,7 +84,8 @@ pub(super) struct BuildServices {
     pub resources: &'static abi::Resources,
     pub leaves: &'static XpEpubLeaves,
     book: NonNull<c_void>,
-    fonts: Fonts,
+    metrics: Metrics,
+    allocator: &'static Allocator,
     image: image::Physical,
     pub now: unsafe extern "C" fn() -> u32,
     pub popup: Option<Popup>,
@@ -139,7 +135,28 @@ impl BuildServices {
             ptr::addr_of_mut!((*out).resources).write(init.resources);
             ptr::addr_of_mut!((*out).leaves).write(init.leaves);
             ptr::addr_of_mut!((*out).book).write(init.book);
-            ptr::addr_of_mut!((*out).fonts).write(init.fonts);
+            // Chapter borrows this record across yields. Only the app's loaded-font
+            // registry outlives the build, so obtain a fresh provider on each use.
+            #[cfg(not(feature = "app-test"))]
+            let metrics = Metrics {
+                context: init.resources.font_owner.get().cast_mut(),
+                trace: None,
+                advance: None,
+                space: None,
+                kerning: None,
+                space_advance: None,
+                ascender: None,
+                is_sd: None,
+                prepare: crate::font_sd::xp_sd_font_prepare_spans,
+                starts_rtl: None,
+                visual_order: None,
+                native: Some(crate::font_registry::xp_font_registry_provider),
+                engine: ptr::null(),
+            };
+            #[cfg(feature = "app-test")]
+            let metrics = init.metrics;
+            ptr::addr_of_mut!((*out).metrics).write(metrics);
+            ptr::addr_of_mut!((*out).allocator).write(init.allocator);
             ptr::addr_of_mut!((*out).image).write(init.image);
             ptr::addr_of_mut!((*out).now).write(init.now);
             ptr::addr_of_mut!((*out).popup).write(init.popup);
@@ -234,10 +251,10 @@ impl BuildServices {
 // calls cannot reenter Chapter.
 unsafe impl ReaderServices for BuildServices {
     fn metrics(&self) -> &Metrics {
-        self.fonts.metrics
+        &self.metrics
     }
     fn allocator(&self) -> &Allocator {
-        self.fonts.allocator
+        self.allocator
     }
     fn language(&self) -> i32 {
         self.language

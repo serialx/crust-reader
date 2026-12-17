@@ -575,8 +575,10 @@ typedef struct XpEpubLeaves {
   uint8_t* (*scratch_claim)(uint32_t min_len);
   void (*scratch_release)(const uint8_t* bytes);
   void (*inflate_oom_log)(XpAppText allocation, uint32_t bytes);
-  // Physical layout tables have process lifetime and never borrow a chapter owner.
+#ifdef XP_APP_TEST
+  // Host renderers supply synthetic metrics for layout oracles.
   const XpParaMetrics* (*build_metrics)(void);
+#endif
   // Firmware supplies allocation/free/logging only; Rust owns the reclaim callback.
   const XpParaAllocator* (*build_allocator)(void);
 #if defined(XP_APP_TEST) || !defined(XP_SD_FONT_CATALOG)
@@ -733,8 +735,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) >= 23 ? 2 : 0) - ((index) >= 120 ? 1 : 0) - ((index) >= 26 ? 1 : 0) - ((index) >= 133 ? 1 : 0) -        \
    ((index) > 98 ? 1 : 0) - ((index) > 108 ? 1 : 0) - ((index) > 109 ? 1 : 0) - ((index) > 110 ? 1 : 0) -           \
    ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) -           \
-   ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 134
+   ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) - ((index) > 106 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 133
 #endif
 #else
 #ifdef XP_APP_TEST
@@ -747,8 +749,9 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
   ((index) - ((index) >= 60 ? 6 : 0) - ((index) >= 86 ? 3 : 0) - ((index) >= 93 ? 1 : 0) - ((index) >= 9 ? 3 : 0) - \
    ((index) >= 23 ? 2 : 0) - ((index) >= 120 ? 1 : 0) - ((index) >= 133 ? 1 : 0) - ((index) > 98 ? 1 : 0) -         \
    ((index) > 109 ? 1 : 0) - ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) -          \
-   ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 137
+   ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) -              \
+   ((index) > 106 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 136
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
@@ -929,7 +932,9 @@ XP_EPUB_LEAF_OFFSET(cache_unlock, 102);
 XP_EPUB_LEAF_OFFSET(scratch_claim, 103);
 XP_EPUB_LEAF_OFFSET(scratch_release, 104);
 XP_EPUB_LEAF_OFFSET(inflate_oom_log, 105);
+#ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(build_metrics, 106);
+#endif
 XP_EPUB_LEAF_OFFSET(build_allocator, 107);
 #if defined(XP_APP_TEST) || !defined(XP_SD_FONT_CATALOG)
 XP_EPUB_LEAF_OFFSET(font_variant, 108);

@@ -39,7 +39,6 @@ inherited App.library_rebuild R3a # The borrowed metadata service still calls th
 inherited App.placeholder_draw R1b # Shared app font relay.
 inherited App.text_truncate R1b # Shared app font relay.
 inherited App.text_wrap R1b # Shared app font relay.
-deferred EPUB.build_metrics R6 # Shared metric table and retained chapter/definition provider adapter; also reachable during reader builds.
 deferred EPUB.child_definition_draw_body R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_definition_payload_prepare R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_definition_selection_build R6 # Deferred dictionary/selection/chapter child bridge.
@@ -211,7 +210,6 @@ callback xp_dialog_deliver # Borrows XpAppLegacy to deliver a dialog result sync
 callback xp_keyboard_deliver # Borrows XpAppLegacy to deliver a keyboard result synchronously; no callback retention.
 callback xp_native_render_target # Fills XpPageTarget and XpUiPaint output tables with native callbacks; incoming output fields are not invoked.
 callback EPUB.input_sources # Returns native-only mapped input probes; Rust supplies a synchronous XpEpubInputQuery with its current Home action and consumes any returned tilt state directly; no pointer is retained.
-callback EPUB.build_metrics # Returns native layout metric callbacks for the section build.
 callback EPUB.build_allocator # Returns process-lifetime physical allocation/free/log callbacks; no reclaim or Rust callback on firmware.
 callback EPUB.display_source # C2 2d962be9, RustPanelDriver borrows the render task descriptor, painter and scratch until synchronous detach. No paint runs in the SPI2 ISR.
 callback Modes.resources # Returns native settings resources including label/draw function pointers.

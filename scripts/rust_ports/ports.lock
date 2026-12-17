@@ -287,8 +287,6 @@ App.text_truncate xp_font_registry_provider
 App.text_truncate xp_native_width
 App.text_wrap xp_font_registry_provider
 App.text_wrap xp_native_width
-EPUB.build_metrics xp_font_registry_provider
-EPUB.build_metrics xp_sd_font_prepare_spans
 EPUB.child_definition_draw_body xp_book_bidi_should_shape
 EPUB.child_definition_draw_body xp_font_glyph_miss
 EPUB.child_definition_draw_body xp_font_record_text

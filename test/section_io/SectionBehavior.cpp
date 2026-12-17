@@ -156,6 +156,56 @@ void lifecycle(const std::shared_ptr<ReaderSectionInput>& epub, GfxRenderer& ren
     require(!resumed.isBuilding() && !resumed.isPartial() && resumed.pageCount == 0, "abandon state");
   }
 }
+void fontFailureResume(const std::shared_ptr<ReaderSectionInput>& epub, GfxRenderer& renderer) {
+  std::filesystem::create_directories("book");
+  {
+    std::ofstream file("book/chapter.xhtml");
+    file << "<html><body>";
+    for (int i = 0; i < 120; ++i) file << "<p>Alpha <big>beta</big> gamma delta epsilon.</p>";
+    file << "</body></html>";
+  }
+  auto settings = spec();
+  settings.embeddedStyle = true;
+  renderer.sdFont = true;
+  renderer.setFontVariantProvider({});
+  std::vector<uint8_t> expected;
+  {
+    Section section(epub, 0, renderer);
+    require(section.createSectionFile(settings), "one-shot base font");
+    expected = contents("cache/sections/0.bin");
+    require(!expected.empty() && renderer.fontPreparations, "missing SD preparation");
+  }
+  reset();
+  // The SD catalog returns zero when the selected size cannot be loaded.
+  struct Variant {
+    GfxRenderer& renderer;
+    size_t failures = 0;
+  } variant{renderer};
+  renderer.setFontVariantProvider({&variant, [](void* context, int, float) {
+                                     auto& v = *static_cast<Variant*>(context);
+                                     constexpr int missingSize = 12345;
+                                     if (v.renderer.ensureFontLoaded(missingSize)) return missingSize;
+                                     ++v.failures;
+                                     return 0;
+                                   }});
+  {
+    Section partial(epub, 0, renderer);
+    require(partial.startBuild(settings) && partial.buildSomeMore(2), "partial font fallback");
+    partial.suspendBuild();
+    require(partial.isPartial() && variant.failures, "missing SD variant failure before suspension");
+  }
+  renderer.preparedAdvances.clear();
+  variant.failures = renderer.fontPreparations = 0;
+  {
+    Section resumed(epub, 0, renderer);
+    require(resumed.loadSectionFile(settings) && resumed.startBuild(settings), "resume font fallback");
+    while (!resumed.isBuildComplete())
+      require(resumed.buildSomeMore(0, [] { return true; }), "yield during font fallback");
+    require(variant.failures && renderer.fontPreparations, "missing resumed SD fallback or preparation");
+    require(contents("cache/sections/0.bin") == expected, "font fallback changed section bytes after resume");
+  }
+  renderer.setFontVariantProvider({});
+}
 size_t writes = 0, shortAt = 0;
 size_t shortWrite(const char*, size_t, size_t length) {
   ++writes;
@@ -349,6 +399,8 @@ int main(int argc, char** argv) {
     lut(epub, renderer);
   else if (mode == "lifecycle" || mode == "interleaving")
     lifecycle(epub, renderer, mode == "interleaving");
+  else if (mode == "font-resume")
+    fontFailureResume(epub, renderer);
   else if (mode == "short")
     shortWrites(epub, renderer, argc == 3 ? std::strtoull(argv[2], nullptr, 10) : 0);
   else if (mode == "metadata-failure")

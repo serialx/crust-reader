@@ -12,7 +12,7 @@ use super::{
     file::CacheFile,
     image::Physical,
     owner::{Progress, ReaderSection},
-    services::{Fonts, Init, Paths, Popup},
+    services::{Init, Paths, Popup},
 };
 use crate::{app::abi, chapter::Options, section_cache};
 use core::{ffi::c_void, ptr::NonNull};
@@ -400,10 +400,9 @@ impl ReaderSection {
             paths,
             output,
             pages,
-            fonts: Fonts {
-                metrics: unsafe { &*(leaves.build_metrics)() },
-                allocator: unsafe { super::allocator::table(leaves) },
-            },
+            #[cfg(feature = "app-test")]
+            metrics: unsafe { (leaves.build_metrics)().read() },
+            allocator: unsafe { super::allocator::table(leaves) },
             image: Physical {
                 flush: leaves.file_flush,
                 lend: leaves.framebuffer_lend,

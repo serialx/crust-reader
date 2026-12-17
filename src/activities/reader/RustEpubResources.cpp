@@ -288,6 +288,7 @@ void physicalPrewarmDrop(XpEpubFontScan* scan) {
 }
 #endif
 
+#ifdef XP_APP_TEST
 static const GfxRenderer& sectionRenderer(void* raw) { return *static_cast<GfxRenderer*>(raw); }
 [[maybe_unused]] int32_t textAdvance(void* context, int32_t font, XpParaSpan text, uint8_t style, int8_t tracking) {
   return sectionRenderer(context).getTextAdvanceX(font, text.len ? reinterpret_cast<const char*>(text.data) : "",
@@ -324,14 +325,10 @@ XpParaMetrics sectionMetrics{
     nullptr,
     nullptr,
     nullptr,
-#ifdef XP_APP_TEST
     prepareText,
+    nullptr,
+    nullptr,
 #else
-    xp_sd_font_prepare_spans,
-#endif
-    nullptr,
-    nullptr,
-#elif defined(XP_APP_TEST)
     textAdvance,
     [](void* c, int32_t f, uint8_t s) -> int32_t {
       return sectionRenderer(c).getSpaceWidth(f, static_cast<EpdFontFamily::Style>(s));
@@ -349,15 +346,12 @@ XpParaMetrics sectionMetrics{
     visualOrder,
 #endif
 #ifdef XP_NATIVE_TEXT_MEASUREMENT
-#ifdef XP_APP_TEST
     [](const void* ctx) -> XpNativeProvider { return sectionRenderer(const_cast<void*>(ctx)).textProvider(); },
 #else
-    xp_font_registry_provider,
-#endif
-#elif defined(XP_APP_TEST)
     nullptr,
 #endif
     nullptr};
+#endif
 
 // Persisted input settings consumed by the ordinary Rust reader.
 static_assert(static_cast<uint32_t>(HomeButtonAction::Footnotes) == 4);
@@ -1830,8 +1824,8 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .scratch_release = [](const uint8_t* bytes) { buildscratch::release(bytes); },
       .inflate_oom_log = [](XpAppText allocation,
                             uint32_t bytes) { InflateStream::logAllocationFailure(pathText(allocation), bytes); },
-      .build_metrics = []() -> const XpParaMetrics* { return &sectionMetrics; },
 #ifdef XP_APP_TEST
+      .build_metrics = []() -> const XpParaMetrics* { return &sectionMetrics; },
       .build_allocator = paragraphAllocator,
 #else
       .build_allocator = paragraphPhysicalAllocator,
@@ -2024,13 +2018,9 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .key_platform = bookkey::readerPlatform,
 #endif
   };
-  if (!sectionMetrics.context) {
-#ifndef XP_APP_TEST
-    sectionMetrics.context = const_cast<XpLoadedFonts*>(target->getFontMap().raw());
-#else
-    sectionMetrics.context = target;
+#ifdef XP_APP_TEST
+  if (!sectionMetrics.context) sectionMetrics.context = target;
 #endif
-  }
   return leaves;
 }
 

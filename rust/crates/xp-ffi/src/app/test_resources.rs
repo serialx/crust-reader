@@ -86,9 +86,6 @@ unsafe extern "C" fn header_draw(_arg0: xp_ui::scene::Rect, _arg1: Text) {
 unsafe extern "C" fn footer_draw(_arg0: *const TerminatedText) {
     panic!("unexpected resource callback: footer_draw")
 }
-unsafe extern "C" fn placeholder_draw(_arg0: xp_ui::scene::Rect) {
-    panic!("unexpected resource callback: placeholder_draw")
-}
 unsafe extern "C" fn popup_draw(_arg0: Text) -> xp_ui::scene::Rect {
     panic!("unexpected resource callback: popup_draw")
 }
@@ -171,7 +168,6 @@ pub fn resources() -> Resources {
         translate,
         header_draw,
         footer_draw,
-        placeholder_draw,
         popup_draw,
         popup_progress,
         icon_draw,

@@ -2,6 +2,7 @@
 #include <FreeInkUIIcon.h>
 #include <xp_ui_reader_chrome.h>
 
+#include "components/icons/cover.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/readerToolbarIcons.h"
 #if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3) || defined(XP_HOME_BAND_TEST)
@@ -22,4 +23,5 @@ const XpReaderIcons XP_READER_ICONS{icon_bookmark_32_bits,
 #else
                                       return nullptr;
 #endif
-                                    }};
+                                    },
+                                    CoverIcon};

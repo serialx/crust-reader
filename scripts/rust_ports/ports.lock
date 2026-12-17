@@ -225,9 +225,6 @@ App.library_rebuild xp_xtc_owner_drop
 App.library_rebuild xp_xtc_owner_init
 App.library_rebuild xp_xtc_owner_open
 App.library_rebuild xp_xtc_owner_view
-App.placeholder_draw xp_font_scanning
-App.placeholder_draw xp_ui_plan_image
-App.placeholder_draw xp_ui_plan_shape
 App.polygon_draw xp_ui_plan_shape
 App.polygon_draw xp_ui_plan_triangle
 App.refresh xp_display_abort

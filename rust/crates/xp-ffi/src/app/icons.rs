@@ -1,7 +1,10 @@
-//! Reader and Settings masks use a local clip, leaving the renderer's clip untouched.
+//! Static masks borrowed for a single paint or retained by the active plan.
 use core::ffi::c_void;
 use xp_core::glyph::{Clip, GlyphTarget, Surface};
 use xp_ui::{reader_chrome::toolbar, scene::Rect};
+
+mod placeholder;
+pub(super) use placeholder::*;
 
 #[repr(C)]
 struct Icons {
@@ -11,6 +14,7 @@ struct Icons {
     settings32: [*const u8; 6],
     key_delete28: unsafe extern "C" fn() -> *const u8,
     current_plan: unsafe extern "C" fn() -> *mut c_void,
+    cover32: *const u8,
 }
 #[derive(Clone, Copy)]
 enum Family {
@@ -89,20 +93,22 @@ unsafe fn compose(
     plan: *mut c_void,
 ) {
     use Family::{Reader, Settings};
-    let (bits, size, toolbar) = match (family, id) {
-        (Settings, 1..=6) => (icons.settings32[(id - 1) as usize], 32, false),
-        (Reader, 0) => (icons.bookmark32, 32u16, false),
-        (Reader, 1) => (icons.trash24, 24, false),
-        (Reader, 3) => ((icons.key_delete28)(), 28, false),
-        (Reader, toolbar::CONTENTS..=toolbar::NEXT) => {
-            (icons.toolbar24[(id - toolbar::CONTENTS) as usize], 24, true)
-        }
+    let (bits, size, mode) = match (family, id) {
+        (Settings, 1..=6) => (icons.settings32[(id - 1) as usize], 32, Mode::Settings),
+        (Reader, 0) => (icons.bookmark32, 32u16, Mode::List),
+        (Reader, 1) => (icons.trash24, 24, Mode::List),
+        (Reader, 3) => ((icons.key_delete28)(), 28, Mode::List),
+        (Reader, toolbar::CONTENTS..=toolbar::NEXT) => (
+            icons.toolbar24[(id - toolbar::CONTENTS) as usize],
+            24,
+            Mode::Toolbar,
+        ),
         _ => return,
     };
     if rect.w <= 0 || rect.h <= 0 {
         return;
     }
-    let black = toolbar || paint != 1;
+    let black = mode == Mode::Toolbar || paint != 1;
     let left = i32::from(clip.x);
     let top = i32::from(clip.y);
     g.clip = Clip {
@@ -111,20 +117,39 @@ unsafe fn compose(
         right: left + i32::from(clip.w),
         bottom: top + i32::from(clip.h),
     };
+    mask(g, bits, size, rect, black, mode, plan);
+}
+
+#[derive(PartialEq)]
+enum Mode {
+    List,
+    Settings,
+    Toolbar,
+    Cover,
+}
+
+unsafe fn mask(
+    g: &mut GlyphTarget,
+    bits: *const u8,
+    size: u16,
+    rect: Rect,
+    black: bool,
+    mode: Mode,
+    plan: *mut c_void,
+) {
     // GfxRenderer::drawPixel writes the bit directly even in a gray pass.
     g.plane = 0;
     #[cfg(feature = "display-uc8253")]
-    // Settings and toolbar masks are borrowed flash images. Reader list
-    // masks retain their per-pixel shape records.
-    if !plan.is_null() && (toolbar || matches!(family, Settings)) {
+    // Reader lists record one shape per ink pixel. The other masks borrow flash images.
+    if mode != Mode::List && !plan.is_null() {
         use crate::ui_plan::{xp_ui_plan_image, Image};
         let image = Image {
             bits,
             rect,
             width: size,
             height: size,
-            mode: if toolbar { 0 } else { 2 }, // Center or Contain
-            rotation: 0,
+            mode: if mode == Mode::Settings { 2 } else { 0 }, // Contain or Center
+            rotation: u8::from(mode == Mode::Cover),
             flags: 1 | (u8::from(!black) << 1),
         };
         xp_ui_plan_image(&mut *plan.cast(), &image, g.clip, g.orientation, true);
@@ -145,7 +170,7 @@ unsafe fn compose(
     let side = i32::from(size);
     let w = i32::from(rect.w);
     let h = i32::from(rect.h);
-    let dst = if toolbar {
+    let dst = if matches!(mode, Mode::Toolbar | Mode::Cover) {
         side
     } else {
         ((w.min(h) * 256 / side) * side) >> 8
@@ -157,9 +182,15 @@ unsafe fn compose(
     let y1 = y0.max(g.clip.top).max(i32::from(rect.y));
     let y2 = (y0 + dst).min(g.clip.bottom).min(i32::from(rect.y) + h);
     for y in y1..y2 {
-        let row = bits.add((((y - y0) * side / dst) * ((side + 7) / 8)) as usize);
+        let sy = (y - y0) * side / dst;
         for x in x1..x2 {
             let sx = (x - x0) * side / dst;
+            let (sx, sy) = if mode == Mode::Cover {
+                (sy, side - 1 - sx)
+            } else {
+                (sx, sy)
+            };
+            let row = bits.add((sy * ((side + 7) / 8)) as usize);
             if *row.add(sx as usize / 8) & (128 >> (sx & 7)) != 0 {
                 continue;
             }

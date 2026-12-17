@@ -104,7 +104,7 @@ impl CoverCache {
             }
         }
         if !drawn {
-            unsafe { (self.services.placeholder_draw)(rect) };
+            super::icons::placeholder(rect);
             if !paint_geometry(
                 self.services,
                 &[Command {

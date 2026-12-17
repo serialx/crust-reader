@@ -112,7 +112,6 @@ static const XpAppResources& physicalResources() {
     UNUSED_LEAF(translate);
     UNUSED_LEAF(header_draw);
     UNUSED_LEAF(footer_draw);
-    UNUSED_LEAF(placeholder_draw);
     UNUSED_LEAF(popup_draw);
     UNUSED_LEAF(popup_progress);
     UNUSED_LEAF(icon_draw);

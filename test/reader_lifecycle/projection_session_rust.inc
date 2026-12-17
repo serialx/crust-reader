@@ -24,7 +24,7 @@ template <typename Result, typename... Args> struct Unexpected<Result (*)(Args..
 #define UNUSED_LEAF(field) table.field = &Unexpected<decltype(table.field)>::call
 static const XpAppResources resources = [] {
   XpAppResources table{};
-  static_assert(sizeof(XpAppResources) == 43 * sizeof(void (*)()) + sizeof(void*));
+  static_assert(sizeof(XpAppResources) == 42 * sizeof(void (*)()) + sizeof(void*));
   UNUSED_LEAF(settings_snapshot);
   UNUSED_LEAF(recents_visit);
   UNUSED_LEAF(recent_missing);
@@ -52,7 +52,6 @@ static const XpAppResources resources = [] {
   UNUSED_LEAF(translate);
   UNUSED_LEAF(header_draw);
   UNUSED_LEAF(footer_draw);
-  UNUSED_LEAF(placeholder_draw);
   UNUSED_LEAF(popup_draw);
   UNUSED_LEAF(popup_progress);
   UNUSED_LEAF(icon_draw);

@@ -614,7 +614,6 @@ pub struct Resources {
     pub language: unsafe extern "C" fn() -> u8,
     pub header_draw: unsafe extern "C" fn(xp_ui::scene::Rect, Text),
     pub footer_draw: unsafe extern "C" fn(*const TerminatedText),
-    pub placeholder_draw: unsafe extern "C" fn(xp_ui::scene::Rect),
     #[cfg(any(test, feature = "app-test"))]
     pub popup_draw: unsafe extern "C" fn(Text) -> xp_ui::scene::Rect,
     #[cfg(any(test, feature = "app-test"))]
@@ -643,7 +642,7 @@ pub struct Resources {
 
 const _: () = assert!(
     core::mem::size_of::<Resources>()
-        == (38 + 6 * cfg!(any(test, feature = "app-test")) as usize)
+        == (37 + 6 * cfg!(any(test, feature = "app-test")) as usize)
             * core::mem::size_of::<usize>()
 );
 

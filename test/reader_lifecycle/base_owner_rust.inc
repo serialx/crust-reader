@@ -35,7 +35,7 @@ template <typename Result, typename... Args> struct Unexpected<Result (*)(Args..
 
 static const XpAppResources resources = [] {
   XpAppResources table{};
-  static_assert(sizeof(XpAppResources) == 43 * sizeof(void (*)()) + sizeof(void*));
+  static_assert(sizeof(XpAppResources) == 42 * sizeof(void (*)()) + sizeof(void*));
   UNUSED_LEAF(settings_snapshot);
   UNUSED_LEAF(recents_visit);
   UNUSED_LEAF(recent_missing);
@@ -63,7 +63,6 @@ static const XpAppResources resources = [] {
   table.translate = [](uint16_t) -> XpAppText { return {reinterpret_cast<const uint8_t*>("Home"), 4}; };
   UNUSED_LEAF(header_draw);
   UNUSED_LEAF(footer_draw);
-  UNUSED_LEAF(placeholder_draw);
   UNUSED_LEAF(popup_draw);
   UNUSED_LEAF(popup_progress);
   UNUSED_LEAF(icon_draw);

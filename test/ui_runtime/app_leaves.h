@@ -56,7 +56,6 @@ inline XpAppResources appTestResources() {
       .translate = [](uint16_t string_id) -> XpAppText { return {}; },
       .header_draw = [](XpUiRect rect, XpAppText title) -> void {},
       .footer_draw = [](const XpAppText labels[4]) -> void {},
-      .placeholder_draw = [](XpUiRect rect) -> void {},
       .popup_draw = [](XpAppText text) -> XpUiRect { return {}; },
       .popup_progress = [](XpUiRect rect, int32_t percent) -> void {},
       .icon_draw = [](uint8_t icon, XpUiRect rect) -> void {},

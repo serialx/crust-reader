@@ -1063,9 +1063,9 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
     )
     resource_table = "rustAppResources(GfxRenderer&, MappedInputManager&)::resources"
     table_addr, _ = im.objects[resource_table]
-    (text_addr,) = struct.unpack("<I", im.bytes_at(table_addr + 120, 4))
+    (text_addr,) = struct.unpack("<I", im.bytes_at(table_addr + 116, 4))
     assert im.address[text_addr] == text_draw
-    text_slot = f"{resource_table}+120 = {text_addr:#x}"
+    text_slot = f"{resource_table}+116 = {text_addr:#x}"
     text_leaf = one("GfxRenderer::drawUiText(")
     im.edge(text_draw, text_leaf)
     im.raster_resource(RESOURCE, im.initializer(SIMPLE, RESOURCE))

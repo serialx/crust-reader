@@ -95,7 +95,6 @@ unsafe extern "C" fn paint_art(
     match art.kind {
         Kind::Icon => unsafe { (services.icon_draw)(art.value as u8, rect) },
         Kind::Mask => unsafe { (services.rounded_mask)(rect, 18, 2) },
-        Kind::Placeholder => unsafe { (services.placeholder_draw)(rect) },
         _ => {}
     }
 }
@@ -215,6 +214,10 @@ unsafe extern "C" fn xp_app_home_record_art(
                 orientation,
                 |_, _| {},
             )
+        }
+        Kind::Placeholder => {
+            crate::app::icons::placeholder_on(c.rect, ptr::from_mut(plan).cast());
+            crate::ui_plan::xp_ui_plan_ready(plan)
         }
         Kind::Mask => record_corners(plan, c.rect, clip, orientation),
         Kind::Ribbon => {

@@ -340,7 +340,6 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
                 mapped->mapLabels(cstr(labels[0]), cstr(labels[1]), cstr(labels[2]), cstr(labels[3]));
             GUI.drawButtonHints(*target, mappedLabels.btn1, mappedLabels.btn2, mappedLabels.btn3, mappedLabels.btn4);
           },
-      .placeholder_draw = [](XpUiRect bounds) { GUI.drawCoverPlaceholder(*target, rect(bounds)); },
 #ifdef XP_APP_TEST
       .popup_draw = [](XpAppText message) -> XpUiRect { return rect(GUI.drawPopup(*target, cstr(message))); },
       .popup_progress = [](XpUiRect bounds, int32_t percent) { GUI.fillPopupProgress(*target, rect(bounds), percent); },

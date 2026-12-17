@@ -33,7 +33,6 @@ inherited App.book_generate_thumb R4 # Book thumbnail/image facade relay.
 inherited App.book_generate_thumb_from_source R4 # Book thumbnail/image facade relay.
 inherited App.book_load R4 # Book thumbnail/image facade relay.
 inherited App.library_rebuild R3a # The borrowed metadata service still calls the native EPUB and XTC facades.
-inherited App.placeholder_draw R1b # Shared app font relay.
 deferred EPUB.child_definition_draw_body R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_definition_payload_prepare R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_definition_selection_build R6 # Deferred dictionary/selection/chapter child bridge.

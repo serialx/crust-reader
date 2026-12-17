@@ -910,7 +910,7 @@ impl PaintContext<'_> {
                     (this.services.polygon_draw)(points.as_ptr(), 5, u8::from(command.paint == 1))
                 };
             }
-            Resource::Placeholder => unsafe { (this.services.placeholder_draw)(rect) },
+            Resource::Placeholder => super::icons::placeholder(rect),
             Resource::CoverIcon => unsafe { (this.services.icon_draw)(6, rect) },
             _ => {}
         }

@@ -275,6 +275,7 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
     # Reader masks no longer dispatch to GfxRendererTarget::bitmap. The
     # former drawPixel log tails now charge the toolbar image recording path.
     draw = "xp_ffi::app::icons::current"
+    mask = "xp_ffi::app::icons::mask"
     plan = "<xp_ffi::ui_plan::Plan>::"
     for label, row in spec["routes"].items():
         steps = row["segments"]
@@ -292,6 +293,9 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
         i, = [i for i, step in enumerate(steps) if step.startswith("rustEpubResources(")
               and "XpUiRect, XpUiRect" in step]
         assert steps[i] not in by_name
+        # Sampling borrows the target before the shared mask compositor runs.
+        if label != "mode-bitmap-sampling" and mask in by_name:
+            tail.insert(0, mask)
         steps[i:] = [draw, *tail]
         proof.setdefault("reader icon composition", {})[label] = [
             instruction_edge(a, b) for a, b in zip(steps[i - 1:], steps[i:])]

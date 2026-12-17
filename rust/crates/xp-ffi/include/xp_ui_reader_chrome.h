@@ -98,6 +98,7 @@ typedef struct {
   const uint8_t *bookmark32, *trash24, *toolbar24[5], *settings32[6];
   const uint8_t* (*key_delete28)(void);
   XpUiPlan* (*current_plan)(void);
+  const uint8_t* cover32;
 } XpReaderIcons;
 extern const XpReaderIcons XP_READER_ICONS;
 

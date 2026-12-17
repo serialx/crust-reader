@@ -389,7 +389,6 @@ typedef struct {
 #endif
   void (*header_draw)(XpUiRect rect, XpAppText title);
   void (*footer_draw)(const XpAppText labels[4]);
-  void (*placeholder_draw)(XpUiRect rect);
 #ifdef XP_APP_TEST
   // Fixture-only callbacks (HOST-RETIRE); shipping composes directly in Rust.
   XpUiRect (*popup_draw)(XpAppText text);
@@ -531,9 +530,9 @@ static_assert(sizeof(XpAppBook) == 8 * sizeof(void*));
 static_assert(sizeof(XpAppLegacy) == 14 * sizeof(void*));
 static_assert(sizeof(XpAppCompatibility) == 3 * sizeof(void*));
 #ifdef XP_APP_TEST
-static_assert(sizeof(XpAppResources) == 44 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 43 * sizeof(void*));
 #else
-static_assert(sizeof(XpAppResources) == 38 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 37 * sizeof(void*));
 #endif
 static_assert(sizeof(XpHalRawInput) == 12);
 static_assert(offsetof(XpHalRawInput, auxiliary) == 1);

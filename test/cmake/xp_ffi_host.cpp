@@ -156,7 +156,7 @@ extern "C" __attribute__((weak)) void xp_test_definition_copied(const uint8_t*, 
 // Reader icon traces link the real assets. Other host archives must never draw.
 #include <xp_ui_reader_chrome.h>
 extern "C" __attribute__((weak)) const XpReaderIcons XP_READER_ICONS = {
-    nullptr, nullptr, {}, {}, []() -> const uint8_t* { std::abort(); }, []() -> XpUiPlan* { std::abort(); }};
+    nullptr, nullptr, {}, {}, []() -> const uint8_t* { std::abort(); }, []() -> XpUiPlan* { std::abort(); }, nullptr};
 
 // App tests that open File Transfer override this physical table. Other host
 // compositions fail immediately if they accidentally route a mode activity here.

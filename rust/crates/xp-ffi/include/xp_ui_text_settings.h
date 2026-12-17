@@ -61,7 +61,10 @@ void xp_ui_text_publish(XpUiTextState*, const XpUiTextState*, int32_t consumed_s
 uint8_t xp_ui_text_view(const XpUiTextState*, const XpUiTextLayout*, const XpUiReaderRows*, const XpUiBuffer*,
                         XpUiTextState*, XpUiScene*, XpUiReaderHitLayout*);
 XpUiTextEdit xp_ui_text_edit(const XpUiTextState*, int32_t row, const XpUiTextValues*);
-uint8_t xp_ui_text_choice(uint8_t field, uint8_t index);
+// Commit only after activation or popup confirmation, outside the model/render locks.
+// Pass the matching SETTINGS byte, or null for a font already applied by the renderer host.
+// A failed write leaves the selection active.
+bool xp_ui_text_commit(XpUiTextEdit edit, uint8_t* setting, uint8_t selected);
 // kind: tab=0, layout label=1, style label=2, layout value=3, option=4,
 // Confirm hint=5. Numeric strings use the caller's >=16-byte scratch buffer.
 // Translated labels borrow the existing generated Rust i18n tables.

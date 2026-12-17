@@ -7,6 +7,26 @@ import subprocess
 import linked
 
 
+def aligned_callback_tables(block, callee, stack_args):
+    """Match an aligned a3 table followed only by stack arguments and the direct call."""
+    # An ADDI with a zero low part prints as mv without an address annotation.
+    lines = block.splitlines()
+    for i, line in enumerate(lines):
+        high = re.fullmatch(r"\s*([0-9a-f]+):\s+([0-9a-f]{5})6b7\s+lui\s+a3,0x([0-9a-f]+)", line)
+        call = i + 2 + len(stack_args)
+        if not high or call >= len(lines):
+            continue
+        if not re.fullmatch(r"\s*[0-9a-f]+:\s+00068693\s+mv\s+a3,a3", lines[i + 1]):
+            continue
+        assert int(high[2], 16) == int(high[3], 16)
+        assert int(lines[i + 1].split(":")[0], 16) == int(high[1], 16) + 4
+        args = lines[i + 2:call]
+        if all(re.search(rf"\baddi\s+a{n},sp,\d+$", arg) for n, arg in zip(stack_args, args)) and re.search(
+            r"\bjal\s+[0-9a-f]+ <" + re.escape(callee) + r">$", lines[call]
+        ):
+            yield int(high[2], 16) << 12
+
+
 def png_callback_address(block):
     """Resolve the fourth argument of decode_rows, including an aligned callback table."""
     tables = {
@@ -16,22 +36,20 @@ def png_callback_address(block):
             block,
         )
     }
-    # An ADDI with a zero low part prints as mv without an address annotation.
-    lines = block.splitlines()
-    for i, line in enumerate(lines):
-        high = re.fullmatch(r"\s*([0-9a-f]+):\s+([0-9a-f]{5})6b7\s+lui\s+a3,0x([0-9a-f]+)", line)
-        if not high or i + 5 >= len(lines):
-            continue
-        if not re.fullmatch(r"\s*[0-9a-f]+:\s+00068693\s+mv\s+a3,a3", lines[i + 1]):
-            continue
-        assert int(high[2], 16) == int(high[3], 16)
-        assert int(lines[i + 1].split(":")[0], 16) == int(high[1], 16) + 4
-        if all(re.search(rf"\baddi\s+a{n},sp,\d+$", lines[i + 2 + n]) for n in range(3)) and re.search(
-            r"\bjal\s+[0-9a-f]+ <xp_ffi::png::decode_rows>$", lines[i + 5]
-        ):
-            tables.add(int(high[2], 16) << 12)
+    tables.update(aligned_callback_tables(block, "xp_ffi::png::decode_rows", range(3)))
     assert len(tables) == 1, tables
     return tables.pop()
+
+
+def overlay_callback_address(block, callee):
+    annotated = re.findall(
+        r"addi\s+a3,a3,-?\d+ # ([0-9a-f]+)[^\n]*\n(?:[^\n]*\n){0,7}[^\n]*<" + re.escape(callee) + r">",
+        block,
+    )
+    tables = [int(addr, 16) for addr in annotated]
+    tables.extend(aligned_callback_tables(block, callee, (2,)))
+    assert len(tables) == 1, tables
+    return tables[0]
 
 
 def inline_binding(bind, stream):
@@ -353,11 +371,8 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
         closure = owner + "::render_overlay::{closure#0}"
         model = owner + "::paint_overlay_model"
         scene = "xp_ffi::app::scene::paint"
-        (bind,) = re.findall(
-            r"addi\s+a3,a3,-?\d+ # ([0-9a-f]+)[^\n]*\n(?:[^\n]*\n){0,7}[^\n]*<" + re.escape(new_overlay) + r">",
-            blocks[old_overlay if old_overlay in by_name else owner + "::render"],
-        )
-        address = int(bind, 16)
+        caller = old_overlay if old_overlay in by_name else owner + "::render"
+        address = overlay_callback_address(blocks[caller], new_overlay)
         image = options.elf.read_bytes()
         (phoff,) = unpack_from("<I", image, 28)
         size, count = unpack_from("<HH", image, 42)

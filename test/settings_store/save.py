@@ -35,9 +35,10 @@ inline struct { bool present() const { return true; } } Frontlight;
                     args.source/'lib/Serialization/ObfuscationUtils.cpp',
                     args.source/'test/cmake/xp_ffi_host.cpp', args.archive, build/'base64.o'])
     exe = build/'save'
-    subprocess.run(['c++', '-std=c++20', '-O2', '-DXP_SD_FONT_CATALOG', '-DFREEINK_CAP_FRONTLIGHT=1',
-                    '-DFREEINK_CAP_HAPTIC=1', '-DFREEINK_CAP_WARMLIGHT=1', '-DFREEINK_DEVICE_PICCO=1',
-                    *(['-DSAVE_PARENT'] if parent else []), '-I'+str(build), *flags, *map(str,sources), '-o',exe], check=True)
+    compiler = ['c++', '-std=c++20', '-O2', '-DXP_SD_FONT_CATALOG', '-DFREEINK_CAP_FRONTLIGHT=1',
+                '-DFREEINK_CAP_HAPTIC=1', '-DFREEINK_CAP_WARMLIGHT=1', '-DFREEINK_DEVICE_PICCO=1',
+                '-I'+str(build), *flags]
+    subprocess.run([*compiler, *(['-DSAVE_PARENT'] if parent else []), *map(str,sources), '-o',exe], check=True)
     cases = {'defaults': '', 'changed': '', 'touch': '',
              'legacy': '{"lineSpacing":2,"sleepTimeout":4,"language":"KO"}\n{"username":"old","password":"fixture"}\n',
              'damaged': '{"fontSize":\n{"password_obf":\n'}
@@ -60,3 +61,12 @@ inline struct { bool present() const { return true; } } Frontlight;
     else:
         assert actual == json.loads(fixture.read_text())
         print('Settings and KOReader parent bytes and write sequences passed',flush=True)
+        # Compile the actual field map and activation methods with host font and popup leaves.
+        text = (src/'activities/settings/TextSettingsActivity.cpp').read_text()
+        (build/'TextRows.inc').write_text(
+            text[text.index('constexpr uint8_t CrossPointSettings::* FIELDS'):text.index('uint16_t rowCount(')]
+            + text[text.index('XpUiTextValues sampleValues()'):text.index('static_assert(std::size(FIELDS)')]
+            + text[text.index('bool TextSettingsActivity::applyFamily('):text.index('XpUiEffect TextSettingsActivity::updateRust(')])
+        subprocess.run([*compiler, '-DCROSSPOINT_VECTOR_FONTS=1', HERE/'TextRows.cpp',
+                        *map(str, sources[1:]), '-o', build/'text-rows'], check=True)
+        subprocess.run([build/'text-rows'], check=True)

@@ -36,11 +36,12 @@ code = '#include "' + str(ROOT / "test/reader_children/selection_legacy_wire.h")
 struct CrossPointSettings { enum {FRONT_HW_BACK,FRONT_HW_CONFIRM,FRONT_HW_LEFT,FRONT_HW_RIGHT}; };
 struct Settings {
  int frontButtonBack=3,frontButtonConfirm=2,frontButtonLeft=1,frontButtonRight=0;
- int fontFamily=0,fontPointSize=12,language=0;
+ uint8_t fontFamily=0,fontPointSize=12,language=0;
  char sdFontFamilyName[16]{};
  unsigned writes=0;
  void saveToFile(){++writes;}
 } SETTINGS;
+#include "FontSave.h"
 struct ActivityResult {bool isCancelled=false;};
 class SettingsUiActivity:public RustActivityAdapter {
  public:
@@ -90,7 +91,7 @@ class LanguageSelectActivity:public SettingsUiActivity {
 };
 struct {unsigned loads=0;void ensureLoaded(GfxRenderer&){++loads;}} sdFontSystem;
 XpUiTextValues sampleValues(){return {};}
-constexpr int Settings::*FIELDS[]={&Settings::fontFamily};
+constexpr uint8_t Settings::*FIELDS[]={&Settings::fontFamily};
 class TextSettingsActivity:public SettingsUiActivity {
  public:
  using SettingsUiActivity::SettingsUiActivity;
@@ -348,7 +349,8 @@ class Activity;""")
     (out / 'Activity.h').write_text(stub)
     (out / 'interleaving.cpp').write_text(code)
     subprocess.run(['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-pthread', '-UNDEBUG', '-I'+str(out),
-                    '-I'+str(ROOT/'test/ui_runtime/stubs'), '-I'+str(ROOT/'rust/crates/xp-ffi/include'),
+                    '-I'+str(ROOT/'test/ui_runtime/stubs'), '-I'+str(ROOT/'test/support'),
+                    '-I'+str(ROOT/'rust/crates/xp-ffi/include'),
                     str(out/'interleaving.cpp'), str(out/'RustActivityAdapter.cpp'),
                     str(ROOT/'test/cmake/xp_ffi_host.cpp'), sys.argv[1], '-o', str(out/'interleaving')], check=True)
     results = []

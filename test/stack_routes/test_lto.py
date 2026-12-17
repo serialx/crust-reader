@@ -10,6 +10,22 @@ import settings_rows
 
 
 class NativeProof(unittest.TestCase):
+    def test_overlay_table_requires_one_binding_and_an_unmodified_fourth_argument(self):
+        callee = "<xp_ffi::app::epub::EpubSession>::render_overlay_to"
+        block = f"""422893ee: 3c5526b7 lui a3,0x3c552
+422893f2: 00068693 mv a3,a3
+422893f6: 0030 addi a2,sp,8
+422893f8: 2085 jal 42289458 <{callee}>"""
+        annotated = block.replace("00068693 mv a3,a3", "02868693 addi a3,a3,40 # 3c552028 <table>")
+        self.assertEqual(overlay_rebind.overlay_callback_address(block, callee), 0x3C552000)
+        self.assertEqual(overlay_rebind.overlay_callback_address(annotated, callee), 0x3C552028)
+        for old, new in (("3c5526b7", "3c5516b7"), ("00068693", "00168693"), ("3f2:", "3f4:"),
+                         ("a2,sp", "a3,sp"), ("jal ", "j "), (callee, "other")):
+            with self.subTest(old=old), self.assertRaises(AssertionError):
+                overlay_rebind.overlay_callback_address(block.replace(old, new), callee)
+        with self.assertRaises(AssertionError):
+            overlay_rebind.overlay_callback_address(block + "\n" + annotated, callee)
+
     def test_aligned_png_table(self):
         block = """422e1d90: 3c51d6b7 lui a3,0x3c51d
 422e1d94: 00068693 mv a3,a3

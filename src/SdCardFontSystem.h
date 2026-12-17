@@ -24,7 +24,7 @@ class SdCardFontSystem {
   /// Ensure the correct SD font family is loaded for the current settings.
   /// Call before entering the reader or after settings change.
   /// Also re-discovers if the registry has been marked dirty (e.g. by web upload).
-  void ensureLoaded(GfxRenderer& renderer);
+  void ensureLoaded(const GfxRenderer& renderer);
   static void fontSettingsEffect(XpSdAction action, XpSdSettings& settings);
   static void fontEffect(XpSdAction action, XpSdSettings& settings, XpSdContinuation& token, GfxRenderer& renderer);
 
@@ -56,7 +56,6 @@ class SdCardFontSystem {
   void refreshIfDirty() { registry_.refreshIfDirty(); }
 
  private:
-  void runEffects(GfxRenderer& renderer, bool begin);
   SdSystemCatalog registry_;
   char uiFamily_[128]{};
 #if CROSSPOINT_VECTOR_FONTS

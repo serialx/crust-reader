@@ -235,6 +235,9 @@ bool xp_sd_ui_failed(const XpLoadedFonts*);
 bool xp_sd_bind_ui(const XpLoadedFonts*, const char* name, const int32_t ids[3]);
 XpSdAction xp_sd_fonts_begin(const XpLoadedFonts*, XpSdSettings*, XpSdContinuation*);
 XpSdAction xp_sd_fonts_ensure(const XpLoadedFonts*, XpSdSettings*, XpSdContinuation*);
+// Text Settings holds the render lock. Apply synchronously, saving each font
+// correction before resuming. False signals a rejected continuation.
+bool xp_sd_fonts_apply(const XpLoadedFonts*, XpSdSettings*);
 int32_t xp_sd_font_variant(const XpLoadedFonts*, int32_t, float scale);
 #endif
 void xp_native_font_cache_diagnostic(const void* font, uint32_t event, uint32_t a, uint32_t b, uint32_t c, uint32_t d);

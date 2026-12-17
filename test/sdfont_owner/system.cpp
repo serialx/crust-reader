@@ -14,6 +14,9 @@
 #include <new>
 
 #include "../hal_contract/Slots.h"
+#ifndef XP_SYSTEM_PARENT
+#include "../support/FontSave.h"
+#endif
 
 namespace systemtest {
 struct Live {

@@ -757,6 +757,25 @@ pub unsafe extern "C" fn xp_sd_fonts_begin(
     resume(owner, settings, &mut *token)
 }
 /// # Safety
+/// The host holds the render lock and lends the live font owner and settings
+/// for the entire operation. No catalog loan crosses a settings save.
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn xp_sd_fonts_apply(owner: *const Owner, settings: *mut Settings) -> bool {
+    let mut token = MaybeUninit::<Continuation>::zeroed();
+    loop {
+        match xp_sd_fonts_ensure(owner, settings, token.as_mut_ptr()) {
+            Action::Complete => return true,
+            Action::PersistSettings => {
+                // A failed correction write still resumes loading the selected font.
+                crate::settings::save::save();
+            }
+            _ => return false,
+        }
+    }
+}
+
+/// # Safety
 /// A zero token starts ensure. Otherwise token belongs to this owner/request and
 /// no competing mutation occurs; stale/foreign/completed tokens are rejected.
 #[no_mangle]

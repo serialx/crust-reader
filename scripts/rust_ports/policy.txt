@@ -883,10 +883,6 @@ owned XP_WIFI_PHYSICAL xp_plugin_saved_document json # Validate a token or outbo
 owned XP_WIFI_PHYSICAL xp_plugin_sidecar_document json # Read per-book metadata including the documented zero-padded ID.
 owned Legacy.create xp_json_license_document json # Validate the raw license embedded in the new unlock request.
 owned Legacy.create xp_json_write_string json # Quote device and user identifiers in the OPDS unlock request.
-owned EPUB.child_text_settings xp_store_ble_write json # Emit the bounded BLE settings fields inside the settings root.
-owned EPUB.child_text_settings xp_store_input json # Validate the saved document in the shared persistence adapter.
-owned EPUB.child_text_settings xp_store_output json # Initialize the store writer with the native append sink.
-owned EPUB.child_text_settings xp_store_output_finish json # Close the JSON root and verify the output before saving.
 owned Legacy.create xp_store_ble_write json # Emit the bounded BLE settings fields inside the settings root.
 owned Legacy.create xp_store_input json # Validate the saved document in the shared persistence adapter.
 owned Legacy.create xp_store_input_close json # Release the decoded string scratch after applying the store.

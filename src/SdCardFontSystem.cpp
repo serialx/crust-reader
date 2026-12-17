@@ -9,13 +9,35 @@
 #include "CrossPointSettings.h"
 #include "fontIds.h"
 
+namespace {
+XpSdSettings fontRequest() {
+  XpSdSettings request{};
+  SdCardFontSystem::fontSettingsEffect(XP_SD_BORROW_SETTINGS, request);
+#if CROSSPOINT_VECTOR_FONTS
+  request.ui_family = SETTINGS.uiFontFamilyName;
+#endif
+  return request;
+}
+}  // namespace
+
 void SdCardFontSystem::begin(GfxRenderer& renderer) {
   registry_.bind(renderer.getFontMap().raw());
   SETTINGS.sdFontIdResolver = [](void* ctx, const char* family, uint8_t points) {
     return static_cast<SdCardFontSystem*>(ctx)->resolveFontId(family, points);
   };
   SETTINGS.sdFontResolverCtx = this;
-  runEffects(renderer, true);
+  auto request = fontRequest();
+  XpSdContinuation token{};
+  const auto* owner = registry_.raw();
+  auto action = xp_sd_fonts_begin(owner, &request, &token);
+  while (action != XP_SD_COMPLETE) {
+    fontEffect(action, request, token, renderer);
+    if (action == XP_SD_REJECTED) return;
+    action = xp_sd_fonts_ensure(owner, &request, &token);
+  }
+#if CROSSPOINT_VECTOR_FONTS
+  if (request.recover_ui) applyUiFont(renderer, SETTINGS.uiFontFamilyName);
+#endif
 }
 bool SdCardFontSystem::supportsUiFont(const SdSystemFamily& family) {
   constexpr auto required = (1u << 8) | (1u << 10) | (1u << 12);
@@ -56,20 +78,11 @@ void SdCardFontSystem::releaseForStorage(const GfxRenderer& renderer) {
   uiFamily_[0] = 0;
 }
 
-void SdCardFontSystem::ensureLoaded(GfxRenderer& renderer) { runEffects(renderer, false); }
-void SdCardFontSystem::runEffects(GfxRenderer& renderer, bool begin) {
-  XpSdSettings request{};
-  XpSdContinuation token{};
-  const auto* owner = registry_.raw();
-  fontEffect(XP_SD_BORROW_SETTINGS, request, token, renderer);
-#if CROSSPOINT_VECTOR_FONTS
-  request.ui_family = SETTINGS.uiFontFamilyName;
-#endif
-  auto action = begin ? xp_sd_fonts_begin(owner, &request, &token) : xp_sd_fonts_ensure(owner, &request, &token);
-  while (action != XP_SD_COMPLETE) {
-    fontEffect(action, request, token, renderer);
-    if (action == XP_SD_REJECTED) return;
-    action = xp_sd_fonts_ensure(owner, &request, &token);
+void SdCardFontSystem::ensureLoaded(const GfxRenderer& renderer) {
+  auto request = fontRequest();
+  if (!xp_sd_fonts_apply(registry_.raw(), &request)) {
+    fontSettingsEffect(XP_SD_REJECTED, request);
+    return;
   }
 #if CROSSPOINT_VECTOR_FONTS
   if (request.recover_ui) applyUiFont(renderer, SETTINGS.uiFontFamilyName);

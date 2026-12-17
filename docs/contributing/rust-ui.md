@@ -150,10 +150,14 @@ snapshot is not used for font resolution or layout.
 Reuse depends on writers running on the loop task or not touching these six
 fields; a writer on another task would invalidate that assumption.
 
-EPUB, runtime controls and successful Wi-Fi clock sync save through
-`xp-ffi/src/settings/save.rs`. The runtime and clock slots apply the native
-values first. A catalog font continuation saves once per `PersistSettings`
-before resuming. `XP_SETTINGS_STORAGE` holds the existing store mutex while
+EPUB, Text Settings, runtime controls and successful Wi-Fi clock sync save through
+`xp-ffi/src/settings/save.rs`. Text Settings commits a toggle immediately,
+a popup value on confirmation and a font after the native host applies it
+and releases the render lock. During loading, `xp_sd_fonts_apply` saves each
+font correction before resuming the continuation under that lock. A failed
+write leaves the edit active. Returning to the reader overlay still has its
+own save. The runtime and clock slots apply the native values first.
+`XP_SETTINGS_STORAGE` holds the existing store mutex while
 Rust borrows the field offsets and BLE config and streams JSON to the native
 file buffer. Only the initialized prefix of 96 descriptors is used. Overflow
 or an unsupported direct secret field fails the save before the file write.

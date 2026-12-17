@@ -335,6 +335,7 @@ void TextSettingsActivity::activateRow(int row) {
     ModelLock lock(*this);
     edit = xp_ui_text_edit(&state, row, &current);
   }
+  uint8_t* setting = nullptr;
   switch (edit.kind) {
     case XP_UI_TEXT_FAMILY:
       if (!applyFamily(edit.value)) return;
@@ -343,15 +344,13 @@ void TextSettingsActivity::activateRow(int row) {
       if (!applySize(edit.value)) return;
       break;
     case XP_UI_TEXT_SAVE:
-      SETTINGS.*FIELDS[edit.field] = edit.value;
+      setting = &(SETTINGS.*FIELDS[edit.field]);
       break;
 #if CROSSPOINT_VECTOR_FONTS
     case XP_UI_TEXT_PUBLISHER:
       optionPopup_.show(StrId::STR_PUBLISHER_FONTS, publisherLabels, std::size(publisherLabels),
-                        SETTINGS.publisherFonts, [](int selected) {
-                          SETTINGS.publisherFonts = selected;
-                          SETTINGS.saveToFile();
-                        });
+                        SETTINGS.publisherFonts,
+                        [edit](int selected) { xp_ui_text_commit(edit, &SETTINGS.publisherFonts, selected); });
       requestUpdate();
       return;
 #endif
@@ -362,17 +361,15 @@ void TextSettingsActivity::activateRow(int row) {
       for (uint8_t i = 0; i < edit.count; ++i)
         labels[i] = xp_ui_text_label(language, 4, edit.field, i, scratch[i], sizeof(scratch[i]));
       const char* title = xp_ui_text_label(language, 1, edit.field, 0, nullptr, 0);
-      optionPopup_.show(title, labels, edit.count, edit.selected, [field = edit.field](int selected) {
-        SETTINGS.*FIELDS[field] = xp_ui_text_choice(field, selected);
-        SETTINGS.saveToFile();
-      });
+      optionPopup_.show(title, labels, edit.count, edit.selected,
+                        [edit](int selected) { xp_ui_text_commit(edit, &(SETTINGS.*FIELDS[edit.field]), selected); });
       requestUpdate();
       return;
     }
     default:
       return;
   }
-  SETTINGS.saveToFile();
+  xp_ui_text_commit(edit, setting, 0);
   requestUpdate();
 }
 XpUiEffect TextSettingsActivity::updateRust(const XpUiInput& source) {

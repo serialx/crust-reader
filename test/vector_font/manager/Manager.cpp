@@ -11,6 +11,9 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#ifdef XP_VECTOR_CANDIDATE
+#include "../../support/FontSave.h"
+#endif
 namespace manager_test {
 std::vector<uint8_t> font;
 size_t fileSize, opens, closes, reads, seeks;

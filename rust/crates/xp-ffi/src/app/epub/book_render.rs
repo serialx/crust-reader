@@ -648,9 +648,9 @@ impl EpubSession {
             }
         }
         self.book_clear(access);
-        let empty = app_abi::Text::from_bytes(&[]);
+        let empty = app_abi::TerminatedText::from_cstr(c"");
         let hints = [
-            unsafe { self.resources.translate(ids::STR_BACK) },
+            unsafe { self.resources.translate_terminated(ids::STR_BACK) },
             empty,
             empty,
             empty,

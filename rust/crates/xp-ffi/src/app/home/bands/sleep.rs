@@ -68,7 +68,7 @@ unsafe extern "C" fn xp_app_home_sleep_operand(
             return 2;
         }
         Some(Resource::Footer) => {
-            (*leaf).labels = frame.footer_labels().map(|t| t.data.cast());
+            (*leaf).labels = frame.footer_labels().map(|t| t.text().data.cast());
             return 4;
         }
         _ => return 0,

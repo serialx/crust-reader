@@ -160,7 +160,7 @@ unsafe extern "C" fn text(_: *const Command, _: Rect, value: abi::Text) {
         s.labels.push(unsafe { value.bytes().unwrap() }.to_vec());
     });
 }
-unsafe extern "C" fn footer(_: *const abi::Text) {}
+unsafe extern "C" fn footer(_: *const abi::TerminatedText) {}
 unsafe extern "C" fn paint(scene: *const SceneView, resources: *const Paint) -> u8 {
     let (scene, resources) = unsafe { (&*scene, &*resources) };
     state(|s| {

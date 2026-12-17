@@ -134,9 +134,9 @@ impl<N: Label> Rows for BookmarkRows<'_, N> {
         }
         if command.resource == list::FOOTER {
             let mut labels = [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
-                .map(|key| unsafe { self.services.translate(key) });
+                .map(|key| unsafe { self.services.translate_terminated(key) });
             if self.records.is_empty() {
-                labels[1] = abi::Text::from_terminated(b"\0");
+                labels[1] = abi::TerminatedText::from_cstr(c"");
             }
             unsafe { (self.services.footer_draw)(labels.as_ptr()) };
             return true;

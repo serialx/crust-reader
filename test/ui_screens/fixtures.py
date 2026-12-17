@@ -103,6 +103,9 @@ def prepare(case, kind):
         'reader-status-rtl': 'עברית العربية — A mixed title',
         'reader-status-cjk': '한글 책 제목 — 읽기와 페이지 넘기기',
     }
+    long_definition = kind == 'reader-long-definition'
+    if long_definition:
+        kind = 'reader'
     title = status_titles.get(kind)
     if title is not None:
         kind = 'reader'
@@ -116,6 +119,9 @@ def prepare(case, kind):
         definitions = bytearray()
         for word in words:
             definition = (word + ': a deterministic test definition.').encode()
+            if long_definition:
+                # Short numbered lines make the first and last pages visible at any rotation.
+                definition = (word + ':\n' + '\n'.join(f'Example {i}' for i in range(1, 35))).encode()
             idx.extend(word.encode() + b'\0' + struct.pack('>II', len(definitions), len(definition)))
             definitions.extend(definition)
         (dictionary / 'Oracle.idx').write_bytes(idx)

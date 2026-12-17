@@ -7,6 +7,40 @@ pub struct Text {
     pub len: usize,
 }
 
+/// Same wire layout as Text. Native footer consumers also borrow the trailing NUL.
+#[repr(transparent)]
+#[derive(Clone, Copy)]
+pub struct TerminatedText(Text);
+
+impl TerminatedText {
+    pub fn from_cstr(value: &'static core::ffi::CStr) -> Self {
+        let bytes = value.to_bytes_with_nul();
+        Self(Text {
+            data: bytes.as_ptr(),
+            len: bytes.len() - 1,
+        })
+    }
+
+    pub fn text(self) -> Text {
+        self.0
+    }
+}
+
+impl Resources {
+    /// The built-in translation table (or its host substitute) lends static C strings.
+    pub unsafe fn translate_terminated(&self, id: u16) -> TerminatedText {
+        #[cfg(any(test, feature = "app-test"))]
+        {
+            TerminatedText((self.translate)(id))
+        }
+        #[cfg(not(any(test, feature = "app-test")))]
+        {
+            let text = xp_core::i18n::get((self.language)(), id);
+            TerminatedText::from_cstr(core::ffi::CStr::from_ptr(text))
+        }
+    }
+}
+
 pub type TextSink = unsafe extern "C" fn(*mut core::ffi::c_void, Text) -> u8;
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -579,7 +613,7 @@ pub struct Resources {
     #[cfg(not(any(test, feature = "app-test")))]
     pub language: unsafe extern "C" fn() -> u8,
     pub header_draw: unsafe extern "C" fn(xp_ui::scene::Rect, Text),
-    pub footer_draw: unsafe extern "C" fn(*const Text),
+    pub footer_draw: unsafe extern "C" fn(*const TerminatedText),
     pub placeholder_draw: unsafe extern "C" fn(xp_ui::scene::Rect),
     #[cfg(any(test, feature = "app-test"))]
     pub popup_draw: unsafe extern "C" fn(Text) -> xp_ui::scene::Rect,

@@ -151,10 +151,10 @@ impl Labels<'_> {
             }
         } else if command.resource == utility::FOOTER {
             let labels = [
-                unsafe { this.services.translate(STR_BACK) },
-                unsafe { this.services.translate(STR_SELECT) },
-                abi::Text::from_terminated(b"-\0"),
-                abi::Text::from_terminated(b"+\0"),
+                unsafe { this.services.translate_terminated(STR_BACK) },
+                unsafe { this.services.translate_terminated(STR_SELECT) },
+                abi::TerminatedText::from_cstr(c"-"),
+                abi::TerminatedText::from_cstr(c"+"),
             ];
             // Native Percent paints hints after its popup without a rotated clip.
             unsafe { (this.services.footer_draw)(labels.as_ptr()) };

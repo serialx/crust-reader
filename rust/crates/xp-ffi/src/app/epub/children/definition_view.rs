@@ -95,8 +95,8 @@ impl Drawing<'_> {
     }
 }
 pub(super) fn footer(resources: &abi::Resources, state: &definition::State) {
-    let empty = abi::Text::from_bytes(b"");
-    let translate = |id| unsafe { resources.translate(id) };
+    let empty = abi::TerminatedText::from_cstr(c"");
+    let translate = |id| unsafe { resources.translate_terminated(id) };
     let labels = [
         translate(STR_BACK),
         if state.lookup != 0 {
@@ -105,12 +105,12 @@ pub(super) fn footer(resources: &abi::Resources, state: &definition::State) {
             empty
         },
         if state.page > 0 {
-            abi::Text::from_bytes(b"<")
+            abi::TerminatedText::from_cstr(c"<")
         } else {
             empty
         },
         if state.page + 1 < state.pages {
-            abi::Text::from_bytes(b">")
+            abi::TerminatedText::from_cstr(c">")
         } else {
             empty
         },

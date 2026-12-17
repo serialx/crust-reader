@@ -48,7 +48,7 @@ extern "C" {
     fn guard_draw(command: *const Command, clip: Rect, text: Text);
     fn guard_width(text: Text, font: i32, style: u8) -> i32;
     fn guard_height(font: i32) -> i32;
-    fn guard_footer(labels: *const Text);
+    fn guard_footer(labels: *const app_abi::TerminatedText);
     fn guard_source(source: *mut DisplaySource) -> u8;
     fn guard_refresh(mode: u8);
     fn guard_strip(buffer: *mut u8, y: u16, rows: u16);

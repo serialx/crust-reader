@@ -54,10 +54,10 @@ boards and polarities. These are a separate generation from the original
 
 ## Coverage
 
-The current suite has 189 groups and 347 named states. All four orientations
-run for 28 groups. Clock runs only on X3 because the X4 profile lacks the RTC
-settings entry. The 754 board and polarity cases expand to 1,090 runs and
-1,988 screenshots when counted by orientation.
+The current suite has 190 groups and 351 named states. All four orientations
+run for 29 groups. Clock runs only on X3 because the X4 profile lacks the RTC
+settings entry. The 758 board and polarity cases expand to 1,106 runs and
+2,052 screenshots when counted by orientation.
 Historical counts below describe archived generations.
 
 `screens.json` declares each group, settings, fixture, ordered button sequence,
@@ -65,6 +65,13 @@ expected activity, and screenshot name. Groups start on independent fresh cards;
 screens within a group share navigation state. The original 66 groups and 168
 named states expand into 430 runs and 1,044 images. Seven fixture-entry groups
 add 28 runs and 88 images; they require the local build described below.
+
+The `dictionary-pages` group uses 34 numbered examples. At the suite font
+size the definition takes three pages in portrait and five in landscape. Four
+presses reach either end. Extra presses leave the page unchanged. The original
+`dictionary` group still uses one-page entries. For comparisons with captures
+from before this addition, run existing groups with the earlier harness on
+both builds. Capture the new group separately with the updated harness.
 
 The `reader-status-book`, `reader-status-chapter`, `reader-status-cjk` and
 `reader-status-hidden` groups add clock, progress, bookmark and RTL/CJK title

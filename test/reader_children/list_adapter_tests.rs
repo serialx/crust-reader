@@ -48,7 +48,8 @@ unsafe extern "C" fn line(_: i32) -> i32 {
 unsafe extern "C" fn text(_: *const xp_ui::scene::Command, _: Rect, value: abi::Text) {
     RECORD.with(|r| r.borrow_mut().texts.push(value.bytes().unwrap().to_vec()));
 }
-unsafe extern "C" fn footer(labels: *const abi::Text) {
+unsafe extern "C" fn footer(labels: *const abi::TerminatedText) {
+    let labels = labels.cast::<abi::Text>();
     RECORD.with(|r| r.borrow_mut().footer_select = (*labels.add(1)).bytes().unwrap().to_vec());
 }
 unsafe extern "C" fn refresh(mode: u8) {

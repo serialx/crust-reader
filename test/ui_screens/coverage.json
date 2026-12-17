@@ -232,7 +232,8 @@
       "status": "captured",
       "groups": [
         "clip",
-        "dictionary"
+        "dictionary",
+        "dictionary-pages"
       ],
       "activity": "ClipSelection"
     },
@@ -241,6 +242,7 @@
       "status": "captured",
       "groups": [
         "dictionary",
+        "dictionary-pages",
         "plugin-readme"
       ],
       "activity": "DictionaryDefinition"
@@ -251,6 +253,7 @@
       "groups": [
         "clip",
         "dictionary",
+        "dictionary-pages",
         "plugin-readme"
       ],
       "reason": "Native input, font metrics and translated popup resources for the Rust dictionary screen family."
@@ -259,7 +262,8 @@
       "source": "rust/crates/xp-ffi/src/app/epub/children/lookup_view.rs",
       "status": "transient-route",
       "groups": [
-        "dictionary"
+        "dictionary",
+        "dictionary-pages"
       ],
       "reason": "Lookup/index busy popup is traversed before DictionaryDefinition; the settled screenshot is the definition. Lookup misses and I/O/OOM popups are not captured.",
       "contract": "rust/crates/xp-ffi/src/app/epub/children/lookup_view.rs"
@@ -769,6 +773,15 @@
       "reason": "Radio/layout/SDK resource leaves for the Rust-owned Wi-Fi scene."
     },
     {
+      "source": "src/activities/reader/ReaderIconData.cpp",
+      "status": "shared-implementation",
+      "groups": [
+        "toolbar",
+        "bookmarks"
+      ],
+      "reason": "Native icon masks and the current display plan used by Rust to draw reader lists and the toolbar."
+    },
+    {
       "source": "src/activities/reader/RustEpubResources.cpp",
       "status": "shared-implementation",
       "groups": [
@@ -794,6 +807,7 @@
       "status": "shared-implementation",
       "groups": [
         "dictionary",
+        "dictionary-pages",
         "plugin-readme"
       ],
       "reason": "Native lookup view resources shared by Rust dictionary scenes."
@@ -803,6 +817,7 @@
       "status": "shared-implementation",
       "groups": [
         "dictionary",
+        "dictionary-pages",
         "plugin-readme"
       ],
       "reason": "Prepares native labels, the status header and definition text for a dictionary band presentation."
@@ -812,6 +827,7 @@
       "status": "shared-implementation",
       "groups": [
         "dictionary",
+        "dictionary-pages",
         "plugin-readme"
       ],
       "reason": "Publishes completed dictionary screens and lends their rows to screenshots, popups and sleep."
@@ -821,6 +837,7 @@
       "status": "shared-implementation",
       "groups": [
         "dictionary",
+        "dictionary-pages",
         "plugin-readme"
       ],
       "reason": "Definition text conversion feeding the Rust-owned definition scene."

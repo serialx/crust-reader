@@ -37,11 +37,11 @@ unsafe extern "C" fn body(_: *const PayloadStorage, _: i32, _: i32, _: i32, _: i
     assert!(SCANS.with(Cell::get));
     event("body");
 }
-unsafe extern "C" fn footer(_: *const abi::Text) {
+unsafe extern "C" fn footer(_: *const abi::TerminatedText) {
     event("footer");
 }
 unsafe extern "C" fn translate(_: u16) -> abi::Text {
-    abi::Text::from_bytes(b"message")
+    abi::Text::from_terminated(b"message\0")
 }
 unsafe extern "C" fn width(_: abi::Text, _: i32, _: u8) -> i32 {
     32
@@ -186,3 +186,57 @@ fn render_publishes_before_refresh_and_drops_prewarm_after_both_scenes_or_reject
 #[cfg(feature = "app-test")]
 #[path = "definition_frontlight_tests.rs"]
 mod frontlight_tests;
+
+#[test]
+fn definition_footer_lends_terminated_labels_on_every_page() {
+    use super::super::definition_view;
+    use xp_core::i18n::ids::STR_BACK;
+    use xp_ui::dictionary::definition::State;
+
+    thread_local! {
+        static LABELS: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
+    }
+    unsafe extern "C" fn label(id: u16) -> abi::Text {
+        abi::Text::from_terminated(if id == STR_BACK {
+            b"Back\0"
+        } else {
+            b"Lookup\0"
+        })
+    }
+    unsafe extern "C" fn capture(labels: *const abi::TerminatedText) {
+        let labels = labels.cast::<abi::Text>();
+        for text in unsafe { core::slice::from_raw_parts(labels, 4) } {
+            // Mirror RustAppResources::cstr: empty spans need no backing storage.
+            let bytes = if text.len == 0 {
+                &[]
+            } else {
+                unsafe { core::slice::from_raw_parts(text.data, text.len + 1) }
+            };
+            LABELS.with(|v| v.borrow_mut().push(bytes.to_vec()));
+        }
+    }
+    let mut resources = test_resources::resources();
+    resources.translate = label;
+    resources.footer_draw = capture;
+    for (page, pages, lookup, prev, next) in [
+        (0, 1, 0, "", ""),
+        (0, 3, 1, "", ">\0"),
+        (1, 3, 1, "<\0", ">\0"),
+        (2, 3, 1, "<\0", ""),
+    ] {
+        definition_view::footer(
+            &resources,
+            &State {
+                page,
+                pages,
+                lookup,
+                ..State::default()
+            },
+        );
+        let action = if lookup == 0 { "" } else { "Lookup\0" };
+        assert_eq!(
+            LABELS.take(),
+            ["Back\0", action, prev, next].map(str::as_bytes)
+        );
+    }
+}

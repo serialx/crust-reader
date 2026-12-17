@@ -1200,6 +1200,60 @@
       ]
     },
     {
+      "id": "dictionary-pages",
+      "fixture": "reader-long-definition",
+      "rotates": true,
+      "settings": {
+        "dictionaryName": "Oracle"
+      },
+      "screens": [
+        {
+          "id": "definition-first",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "definition-next",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:right"
+          ]
+        },
+        {
+          "id": "definition-last",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:right",
+            "press:right",
+            "press:right"
+          ]
+        },
+        {
+          "id": "definition-first-again",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:left",
+            "press:left",
+            "press:left",
+            "press:left"
+          ]
+        }
+      ]
+    },
+    {
       "id": "percent",
       "fixture": "reader",
       "rotates": true,

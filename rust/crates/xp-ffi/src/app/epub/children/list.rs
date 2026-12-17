@@ -143,7 +143,7 @@ impl Drawing<'_> {
             }
             list::FOOTER => {
                 let labels = [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
-                    .map(|key| unsafe { this.services.translate(key) });
+                    .map(|key| unsafe { this.services.translate_terminated(key) });
                 unsafe { (this.services.footer_draw)(labels.as_ptr()) };
             }
             handle => {

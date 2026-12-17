@@ -83,7 +83,7 @@ unsafe extern "C" fn translate(_arg0: u16) -> Text {
 unsafe extern "C" fn header_draw(_arg0: xp_ui::scene::Rect, _arg1: Text) {
     panic!("unexpected resource callback: header_draw")
 }
-unsafe extern "C" fn footer_draw(_arg0: *const Text) {
+unsafe extern "C" fn footer_draw(_arg0: *const TerminatedText) {
     panic!("unexpected resource callback: footer_draw")
 }
 unsafe extern "C" fn placeholder_draw(_arg0: xp_ui::scene::Rect) {

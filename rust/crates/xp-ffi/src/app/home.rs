@@ -747,14 +747,14 @@ struct PaintContext<'a> {
 }
 
 impl PaintContext<'_> {
-    fn footer_labels(&self) -> [abi::Text; 4] {
-        let tr = |id| unsafe { self.services.translate(id) };
+    fn footer_labels(&self) -> [abi::TerminatedText; 4] {
+        let tr = |id| unsafe { self.services.translate_terminated(id) };
         let state = self.state.snapshot;
         [
             if state.continuing {
                 tr(STR_RESUME)
             } else {
-                abi::Text::from_terminated(b"\0")
+                abi::TerminatedText::from_cstr(c"")
             },
             tr(STR_SELECT),
             tr(if state.grid { STR_DIR_LEFT } else { STR_DIR_UP }),
@@ -1131,7 +1131,7 @@ mod tests {
         20
     }
     unsafe extern "C" fn translate(_: u16) -> abi::Text {
-        abi::Text::from_bytes(b"label")
+        abi::Text::from_terminated(b"label\0")
     }
     unsafe extern "C" fn region(_: Rect) -> usize {
         0
@@ -1436,7 +1436,7 @@ mod backup_lifetime_tests {
         core::ptr::null_mut()
     }
     unsafe extern "C" fn translate(_: u16) -> abi::Text {
-        abi::Text::from_bytes(b"Loading")
+        abi::Text::from_terminated(b"Loading\0")
     }
     unsafe extern "C" fn popup(_: abi::Text) -> Rect {
         assert!(!RELEASED.load(Relaxed));

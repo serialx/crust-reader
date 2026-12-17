@@ -63,8 +63,8 @@ impl Selection {
         } else {
             STR_LOOKUP
         };
-        let labels =
-            [STR_BACK, action, STR_DIR_LEFT, STR_DIR_RIGHT].map(|id| resources.translate(id));
+        let labels = [STR_BACK, action, STR_DIR_LEFT, STR_DIR_RIGHT]
+            .map(|id| resources.translate_terminated(id));
         (resources.footer_draw)(labels.as_ptr());
         Ok(())
     }

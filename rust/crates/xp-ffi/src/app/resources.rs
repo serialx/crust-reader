@@ -291,15 +291,7 @@ impl abi::Resources {
     }
 
     pub unsafe fn translate(&self, id: u16) -> abi::Text {
-        #[cfg(any(test, feature = "app-test"))]
-        {
-            (self.translate)(id)
-        }
-        #[cfg(not(any(test, feature = "app-test")))]
-        {
-            let text = xp_core::i18n::get((self.language)(), id);
-            abi::Text::from_bytes(core::ffi::CStr::from_ptr(text).to_bytes())
-        }
+        self.translate_terminated(id).text()
     }
     #[cfg(not(any(test, feature = "app-test")))]
     pub(super) unsafe fn text_provider(&self) -> xp_core::textm::native::Provider {

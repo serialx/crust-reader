@@ -140,8 +140,8 @@ unsafe impl Host for NativeHost {
     // Keep the footer label array off the shared header resource callback stack.
     #[cfg_attr(feature = "simple-band-compare", inline(never))]
     fn footer(&self) {
-        let labels =
-            [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN].map(|id| text(self.translate(id)));
+        let labels = [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
+            .map(|id| abi::TerminatedText::from_cstr(self.translate(id)));
         unsafe { (self.app.resources.footer_draw)(labels.as_ptr()) };
     }
     fn refresh(&self, refresh: Refresh) {

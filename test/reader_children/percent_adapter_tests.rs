@@ -61,7 +61,8 @@ unsafe extern "C" fn text(command: *const Command, _: Rect, text: abi::Text) {
             .push((text.bytes().unwrap().to_vec(), (*command).paint))
     });
 }
-unsafe extern "C" fn footer(labels: *const abi::Text) {
+unsafe extern "C" fn footer(labels: *const abi::TerminatedText) {
+    let labels = labels.cast::<abi::Text>();
     RECORD.with(|r| {
         r.borrow_mut().footer = core::slice::from_raw_parts(labels, 4)
             .iter()

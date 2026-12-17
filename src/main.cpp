@@ -366,15 +366,15 @@ struct SleepNetworks {
 };
 
 static SleepNetworks pickSleepNetworks() {
-  if (WIFI_STORE.getCredentialCount() <= 1) return {WIFI_STORE.getCredentialAt(0), {}};
+  if (xp_wifi_store_count() <= 1) return {wifi_store::getCredentialAt(0), {}};
 
   SleepNetworks picks;
   int32_t best = INT32_MIN;
   int32_t next = INT32_MIN;
-  const auto last = WIFI_STORE.getLastConnectedSsid();
+  const auto last = wifi_store::getLastConnectedSsid();
   const int16_t found = WiFi.scanNetworks();
   for (int16_t i = 0; i < found; ++i) {
-    auto credential = WIFI_STORE.findCredential(WiFi.SSID(i).c_str());
+    auto credential = wifi_store::findCredential(WiFi.SSID(i).c_str());
     if (!credential) continue;
     const int32_t rank = credential->ssid == last ? INT32_MAX : WiFi.RSSI(i);
     if (picks.first && picks.first->ssid == credential->ssid) {
@@ -417,7 +417,7 @@ class SleepNetwork {
     return false;
   }
   // Sleep can be the first WiFi use since boot or deep-sleep wake.
-  WIFI_STORE.loadFromFile();
+  xp_wifi_store_load();
   if (showPopup) GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
   WiFi.mode(WIFI_STA);
   const auto networks = pickSleepNetworks();

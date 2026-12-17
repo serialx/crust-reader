@@ -20,6 +20,22 @@ use alloc::boxed::Box;
 use core::{alloc::Layout, cell::UnsafeCell, ffi::c_void, mem::ManuallyDrop, ptr};
 pub use view::PresentedText;
 
+pub struct Credential {
+    pub ssid: alloc::vec::Vec<u8>,
+    pub password: alloc::vec::Vec<u8>,
+}
+
+/// Lookup returns an independent copy. None as key selects the last connected network.
+pub trait Credentials {
+    fn load();
+    fn count() -> u32;
+    fn has(ssid: &[u8]) -> bool;
+    fn lookup(key: Option<&[u8]>) -> Result<Option<Credential>, StorageError>;
+    fn save(ssid: &[u8], password: &[u8]);
+    fn remove(ssid: &[u8]);
+    fn last(ssid: &[u8]);
+}
+
 /// # Safety
 /// Model and Resource locks serialize their fields. App serializes rendering and
 /// excludes it during exit and destruction. A fresh owner paints nothing until
@@ -27,6 +43,7 @@ pub use view::PresentedText;
 /// The returned owner allocation uses the global allocator.
 pub unsafe trait Host {
     type Memory: Memory;
+    type Store: Credentials;
     fn allocate_owner(layout: Layout) -> *mut u8 {
         unsafe { alloc::alloc::alloc(layout) }
     }
@@ -254,7 +271,7 @@ impl<H: Host> Wifi<H> {
             .forget_presented(unsafe { ptr::addr_of_mut!((*self.frame()).hits).cast() });
         self.host.exit();
         {
-            let mut call = core::pin::pin!(effects::Call::new(self, 0, None));
+            let mut call = effects::Call::new(self, 0, None);
             wifi::EffectHost::call(&mut call, wifi::Call::Exit, 0);
         }
         self.retire_rows();
@@ -267,12 +284,8 @@ impl<H: Host> Wifi<H> {
         let mut state = self.model(|m| m.state);
         let scanning = state.phase == Phase::Scanning as u8;
         let keyboard_failed = {
-            let mut call = core::pin::pin!(effects::Call::new(
-                self,
-                state.list.navigation_revision,
-                input
-            ));
-            if call.as_mut().check_current() {
+            let mut call = effects::Call::new(self, state.list.navigation_revision, input);
+            if call.current() {
                 if event == 4 {
                     let automatic = state.automatic != 0;
                     state.scan(&mut call, automatic);

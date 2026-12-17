@@ -100,8 +100,7 @@ struct Rows : RowStrings {
                   if constexpr (Kind == XP_STOREKIND_RECENT) self.values.resize(index);
                   break;
                 case XP_ROWEDIT_APPENDMOVE:
-                  if constexpr (Kind == XP_STOREKIND_WIFI || Kind == XP_STOREKIND_TOKENS)
-                    self.values.push_back(std::move(*self.scratch));
+                  if constexpr (Kind == XP_STOREKIND_TOKENS) self.values.push_back(std::move(*self.scratch));
                   break;
               }
             },

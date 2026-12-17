@@ -86,16 +86,10 @@ deferred Legacy.create R7 # Deferred legacy activity factory including XTC/TOC; 
 inherited Modes.paint R1b # Shared SDK UI font references; references are not proof of execution.
 inherited Modes.resources R1b # Shared SDK UI font references; references are not proof of execution.
 inherited WiFi.clock_mark_and_save R3a # Native persistence/state/store or shared app relay.
-inherited WiFi.credential_lookup R3a # Native persistence/state/store or shared app relay.
 inherited WiFi.layout R1b # Shared SDK UI font references; references are not proof of execution.
 inherited WiFi.line R1b # Shared SDK UI font references; references are not proof of execution.
 inherited WiFi.paint R1b # Shared SDK UI font references; references are not proof of execution.
 inherited WiFi.plugin_drain R3a # Native persistence/state/store or shared app relay.
-inherited WiFi.store_has R3a # Native persistence/state/store or shared app relay.
-inherited WiFi.store_last R3a # Native persistence/state/store or shared app relay.
-inherited WiFi.store_load R3a # Native persistence/state/store or shared app relay.
-inherited WiFi.store_remove R3a # Native persistence/state/store or shared app relay.
-inherited WiFi.store_save R3a # Native persistence/state/store or shared app relay.
 inherited WiFi.width R1b # Shared SDK UI font references; references are not proof of execution.
 inherited XP_NETWORK_MODES_PHYSICAL R3a # Native persistence/state/store or shared app relay.
 inherited XP_WIFI_PHYSICAL R3a # Native persistence/state/store or shared app relay.
@@ -177,6 +171,7 @@ rustfill XpEpubBookBorrow.stream (?:_ZNK4Epub24readItemContentsToStreamERKNSt7__
 rustfill XpEpubBookBorrow.item_size (?:_ZNK4Epub11getItemSizeERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEPj) rust/crates/xp-ffi/include/xp_epub_session.h # Host-fixture-only BORROW registration stores the Rust query; the dormant native borrowed-facade branch calls this field.
 callback EPUB.child_selection # XpEpubOwnedPage.destroy is retained until the deferred selection child releases the page.
 import XP_NETWORK_MODES_PHYSICAL # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
+import XP_WIFI_STORAGE # Wi-Fi file buffer, HAL I/O, blocking locks, diagnostics, eFuse MAC and mbedTLS. No callback into Rust.
 import XP_WIFI_PHYSICAL # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import fiFontFree # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import fiFontMalloc # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
@@ -235,6 +230,8 @@ deferred App.header_draw NONREADER # Runtime-pointer study retirement assignment
 deferred EPUB.popup_input R5 # Runtime-pointer study retirement assignment in READER-CLOSE PLAN; references may include infeasible branches.
 deferred Runtime.screenshot RUNTIME-SHOT # Explicit R-RUNTIME decision: rare screenshot storage/feedback orchestration, not a page-turn path.
 deferred Runtime.settings_save SET-OWN # Explicit R-RUNTIME decision and ruling 45: synchronous settings serialization, not a page-turn path.
+# SleepNetwork::join uses xp_wifi_store_load in place of the generic file, rows and codec relay.
+# pickSleepNetworks reads count, at, last and find through synchronous copies from that same owner.
 deferred Runtime.sleep_enter RUNTIME-SLEEP # Explicit R-RUNTIME decision: sleep/storage orchestration remains a named exception.
 physical EPUB.render_physical_query xp_display_capabilities # Stored RustPanelDriver virtual method; panel capability/operation continuation.
 physical EPUB.render_restore_bw xp_display_execute xp_display_execute_source # Stored RustPanelDriver virtual method; panel capability/operation continuation. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
@@ -945,29 +942,14 @@ owned Runtime.settings_save xp_store_input json # Validate the saved document in
 owned Runtime.settings_save xp_store_output json # Initialize the store writer with the native append sink.
 owned Runtime.settings_save xp_store_output_finish json # Close the JSON root and verify the output before saving.
 owned Runtime.sleep_enter xp_store_input json # Validate the saved document in the shared persistence adapter.
-owned Runtime.sleep_enter xp_store_input_close json # Release the decoded string scratch after applying the store.
 owned Runtime.sleep_enter xp_store_output json # Initialize the store writer with the native append sink.
 owned Runtime.sleep_enter xp_store_output_finish json # Close the JSON root and verify the output before saving.
 owned WiFi.clock_mark_and_save xp_store_ble_write json # Emit the bounded BLE settings fields inside the settings root.
 owned WiFi.clock_mark_and_save xp_store_input json # Validate the saved document in the shared persistence adapter.
 owned WiFi.clock_mark_and_save xp_store_output json # Initialize the store writer with the native append sink.
 owned WiFi.clock_mark_and_save xp_store_output_finish json # Close the JSON root and verify the output before saving.
-owned WiFi.store_last xp_store_input json # Validate the saved document in the shared persistence adapter.
-owned WiFi.store_last xp_store_output json # Initialize the store writer with the native append sink.
-owned WiFi.store_last xp_store_output_finish json # Close the JSON root and verify the output before saving.
-owned WiFi.store_load xp_store_input json # Validate the saved document in the shared persistence adapter.
-owned WiFi.store_load xp_store_input_close json # Release the decoded string scratch after applying the store.
-owned WiFi.store_load xp_store_output json # Initialize the store writer with the native append sink.
-owned WiFi.store_load xp_store_output_finish json # Close the JSON root and verify the output before saving.
-owned WiFi.store_remove xp_store_input json # Validate the saved document in the shared persistence adapter.
-owned WiFi.store_remove xp_store_output json # Initialize the store writer with the native append sink.
-owned WiFi.store_remove xp_store_output_finish json # Close the JSON root and verify the output before saving.
-owned WiFi.store_save xp_store_input json # Validate the saved document in the shared persistence adapter.
-owned WiFi.store_save xp_store_output json # Initialize the store writer with the native append sink.
-owned WiFi.store_save xp_store_output_finish json # Close the JSON root and verify the output before saving.
 owned XP_WIFI_PHYSICAL xp_store_ble_write json # Emit the bounded BLE settings fields inside the settings root.
 owned XP_WIFI_PHYSICAL xp_store_input json # Validate the saved document in the shared persistence adapter.
-owned XP_WIFI_PHYSICAL xp_store_input_close json # Release the decoded string scratch after applying the store.
 owned XP_WIFI_PHYSICAL xp_store_output json # Initialize the store writer with the native append sink.
 owned XP_WIFI_PHYSICAL xp_store_output_finish json # Close the JSON root and verify the output before saving.
 owned App.icon_draw xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.

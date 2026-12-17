@@ -9,7 +9,7 @@
 // Credential stores no web request (file manager, plugin endpoints) or plugin
 // manifest may read or write: their passwords are obfuscated with a device
 // key, so the files must stay on the device. The prefix list in
-// rust/crates/xp-ffi/src/web_jobs/paths.rs follows WifiCredentialStore,
+// rust/crates/xp-ffi/src/web_jobs/paths.rs follows wifi_store::path,
 // OpdsServerStore and KOReaderCredentialStore, including temp/backup siblings.
 namespace protectedpaths {
 

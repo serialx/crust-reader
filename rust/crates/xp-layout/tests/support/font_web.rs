@@ -370,9 +370,6 @@ struct Config {
     opds: unsafe extern "C" fn(),
     put_opds: unsafe extern "C" fn(),
     remove_opds: unsafe extern "C" fn(),
-    wifi: unsafe extern "C" fn(),
-    put_wifi: unsafe extern "C" fn(),
-    remove_wifi: unsafe extern "C" fn(),
     page: Asset,
     diagnostic: unsafe extern "C" fn(*mut c_void, u32, usize, Span),
 }
@@ -493,9 +490,6 @@ fn activated_config_borrows_then_copies_rust_choices_and_keeps_response_bytes() 
             opds: not_used,
             put_opds: not_used,
             remove_opds: not_used,
-            wifi: not_used,
-            put_wifi: not_used,
-            remove_wifi: not_used,
             page: Asset {
                 request_header: span,
                 send_asset: asset,

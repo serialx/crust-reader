@@ -10,6 +10,22 @@ extern "C" size_t xp_test_allocation_attempts();
 
 static void record(const char* name, const std::function<void(CrossPointWebServer&)>& execute) {
 #ifdef XP_FFI_HOST_FAULT_INJECTION
+  xp_test_fail_allocation_after(SIZE_MAX);
+#endif
+  // Unrelated allocation checks expect an empty Rust heap on entry.
+  const bool usesWifi =
+      std::string_view(name) == "registered-routes" || std::string_view(name).find("wifi") != std::string_view::npos;
+  std::vector<WifiCredential> credentials{{"Original", "secret"}};
+  if (std::string_view(name) == "wifi-limit") {
+    std::vector<WifiCredential> rows(8);
+    rows.front() = {"Original", "secret"};
+    seedWifi(rows);
+  } else if (std::string_view(name) == "wifi-skip-first") {
+    seedWifi({{std::string(400, 'x'), "secret"}, {"short", ""}});
+  } else if (usesWifi) {
+    seedWifi(credentials);
+  }
+#ifdef XP_FFI_HOST_FAULT_INJECTION
   const char* failAfter = std::getenv("WEB_FAIL_AFTER");
   xp_test_fail_allocation_after(failAfter ? std::strtoul(failAfter, nullptr, 10) : SIZE_MAX);
 #endif
@@ -37,7 +53,6 @@ static void record(const char* name, const std::function<void(CrossPointWebServe
   SETTINGS = {};
   extendedSettings = false;
   WiFi = {};
-  WIFI_STORE.credentials = {{"Original", "secret"}};
   OPDS_STORE.servers = {{"Original", "https://example.test", "user", "secret", {{{"Auth", "token"}, {"", ""}}}}};
   PluginLocations::entries = {{"test", "/plugins/test"}};
   HalMemory::psram = false;
@@ -96,6 +111,7 @@ static void record(const char* name, const std::function<void(CrossPointWebServe
     }
 #endif
   }
+  if (usesWifi) credentials = takeWifi();
 #ifdef XP_FFI_HOST_FAULT_INJECTION
   if (xp_test_live_allocations() != 0 || wsUploadInProgress) {
     std::cerr << "retained Rust allocation or upload owner after " << name << '\n';
@@ -111,7 +127,7 @@ static void record(const char* name, const std::function<void(CrossPointWebServe
   settings["text"] = SETTINGS.text;
   settings["password"] = SETTINGS.password;
   auto networks = output["networks"].to<JsonArray>();
-  for (const auto& c : WIFI_STORE.credentials) {
+  for (const auto& c : credentials) {
     auto n = networks.add<JsonObject>();
     n["ssid"] = c.ssid;
     n["password"] = c.password;
@@ -1203,7 +1219,6 @@ int main() {
     app.handleGetWifiNetworks();
   });
   record("wifi-limit", [](auto& app) {
-    WIFI_STORE.credentials.resize(8);
     app.server->args["plain"] = "{\"ssid\":\"new\"}";
     app.handlePostWifiNetwork();
   });
@@ -1330,7 +1345,6 @@ int main() {
   for (bool wifi : {false, true})
     record(wifi ? "wifi-skip-first" : "opds-skip-first", [&](auto& app) {
       if (wifi) {
-        WIFI_STORE.credentials = {{std::string(400, 'x'), "secret"}, {"short", ""}};
         app.handleGetWifiNetworks();
       } else {
         OPDS_STORE.servers[0].name = std::string(600, 'x');

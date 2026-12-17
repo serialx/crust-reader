@@ -102,12 +102,25 @@ def main():
     settings_source = args.build/'CrossPointSettings.cpp'
     settings_source.write_text(settings)
     sources += [settings_source, ROOT/'test/cmake/xp_ffi_host.cpp', args.archive]
-    subprocess.run(['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-O2', '-include', str(counter), '-DARDUINOJSON_ENABLE_ARDUINO_STRING=0', '-DARDUINOJSON_ENABLE_ARDUINO_STREAM=0', '-DARDUINOJSON_ENABLE_ARDUINO_PRINT=0', *flags, *map(str, sources), str(args.build/'base64.o'), '-o', str(args.build/'oracle')], check=True)
+    subprocess.run(['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_FAULT_INJECTION', '-O2', '-include', str(counter), '-DARDUINOJSON_ENABLE_ARDUINO_STRING=0', '-DARDUINOJSON_ENABLE_ARDUINO_STREAM=0', '-DARDUINOJSON_ENABLE_ARDUINO_PRINT=0', *flags, *map(str, sources), str(args.build/'base64.o'), '-o', str(args.build/'oracle')], check=True)
     released = subprocess.check_output([str(args.build/'oracle'), 'released-settings'], input=b'1\n')
     assert json.loads(released)['valid']
     faults = subprocess.check_output([str(args.build/'oracle'), 'failed-save'], input=b'1\n')
     assert json.loads(faults)['valid']
     print('9 store facades retained file bytes on every injected output failure and rejected every truncated prefix', flush=True)
+    # d22fe560 Oracle.cpp, with the fixed MAC in stubs/esp_mac.h. The parent
+    # also read each emitted file back unchanged. Compare exact bytes in both directions.
+    for i, case in enumerate(json.loads((HERE/'wifi-parent.json').read_text())):
+        source = json.dumps(case['source'], separators=(',', ':'))
+        expected = case['state']
+        lines = subprocess.check_output([str(args.build/'oracle'), 'wifi'],
+                                        input=source+'\n'+expected+'\n', text=True).splitlines()
+        first, second = map(json.loads, lines)
+        assert first['ok'] and first['state'] == expected, f'Wi-Fi parent output {i}'
+        assert first['file'] == (expected if case['rewrite'] else source), f'Wi-Fi migration {i}'
+        assert second['ok'] and second['state'] == second['file'] == expected, f'Wi-Fi reload {i}'
+        assert 'writeFile:/.crosspoint/wifi.json' not in second['io']
+    print('Wi-Fi parent bytes and migrations passed', flush=True)
     actual = {}
     for kind, inputs in corpus().items():
         run = subprocess.run([str(args.build/'oracle'), kind], input='\n'.join(inputs)+'\n', text=True, capture_output=True, check=True)

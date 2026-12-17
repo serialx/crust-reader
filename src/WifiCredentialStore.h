@@ -1,67 +1,36 @@
 #pragma once
-#include <PersistableStore.h>
+#include <xp_wifi_store.h>
 
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 struct WifiCredential {
   std::string ssid;
   std::string password;  // Plaintext in memory; obfuscated with hardware key on disk
 };
 
-struct WifiCredentialSummary {
-  std::string ssid;
-  bool hasPassword = false;
-  bool isLastConnected = false;
-};
-
-/**
- * Singleton class for storing WiFi credentials on the SD card.
- * Passwords are XOR-obfuscated with the device's unique hardware MAC address
- * and base64-encoded before writing to JSON (not cryptographically secure,
- * but prevents casual reading and ties credentials to the specific device).
- */
-class WifiCredentialStore : public PersistableStore<WifiCredentialStore> {
- private:
-  std::vector<WifiCredential> credentials;
-  std::string lastConnectedSsid;
-  // Protects the in-memory strings independently of PersistableStore's file
-  // serialization mutex. Readers only hold this briefly and never wait on SD
-  // I/O; saveToFile() snapshots under this mutex from toJson().
-  mutable std::mutex credentialMutex;
-
-  static constexpr size_t MAX_NETWORKS = 8;
-  static constexpr size_t MAX_PASSWORD_LENGTH = 64;
-
-  // Private constructor for singleton
-  WifiCredentialStore() = default;
-
-  friend class PersistableStore<WifiCredentialStore>;
-
- public:
-  static const char* getFilePath() { return "/.crosspoint/wifi.json"; }
-  void toJson(const XpStoreJsonOps& doc) const;
-  bool fromJson(const XpStoreJsonOps& doc);
-
-  // Credential management
-  bool addCredential(std::string_view ssid, std::string_view password);
-  bool removeCredential(std::string_view ssid);
-  std::optional<WifiCredential> findCredential(std::string_view ssid) const;
-  std::optional<WifiCredential> getCredentialAt(size_t index) const;
-  std::optional<std::string> getSsidAt(size_t index) const;
-  size_t getCredentialCount() const;
-  // Password-free snapshot for display/API consumers.
-  std::vector<WifiCredentialSummary> getCredentialSummaries() const;
-
-  // Check if a network is saved
-  bool hasSavedCredential(std::string_view ssid) const;
-
-  // Last connected network
-  void setLastConnectedSsid(std::string_view ssid);
-  std::string getLastConnectedSsid() const;
-};
-
-// Helper macro to access credentials store
-#define WIFI_STORE WifiCredentialStore::getInstance()
+namespace wifi_store {
+inline constexpr char path[] = "/.crosspoint/wifi.json";
+inline XpStoreBytes bytes(std::string_view s) { return {reinterpret_cast<const uint8_t*>(s.data()), s.size()}; }
+inline std::string copy(XpStoreBytes s) { return {reinterpret_cast<const char*>(s.data), s.len}; }
+inline void copyRow(void* ctx, XpStoreBytes ssid, XpStoreBytes password) {
+  *static_cast<WifiCredential*>(ctx) = {copy(ssid), copy(password)};
+}
+inline std::optional<WifiCredential> findCredential(std::string_view ssid) {
+  WifiCredential row;
+  if (!xp_wifi_store_find(bytes(ssid), &row, copyRow)) return std::nullopt;
+  return row;
+}
+inline std::optional<WifiCredential> getCredentialAt(size_t index) {
+  WifiCredential row;
+  if (!xp_wifi_store_at(index, &row, copyRow)) return std::nullopt;
+  return row;
+}
+inline void copyName(void* ctx, XpStoreBytes ssid, XpStoreBytes) { *static_cast<std::string*>(ctx) = copy(ssid); }
+inline std::string getLastConnectedSsid() {
+  std::string name;
+  xp_wifi_store_last(&name, copyName);
+  return name;
+}
+}  // namespace wifi_store

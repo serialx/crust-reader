@@ -15,9 +15,9 @@ facts = manager.split('.facts = ', 1)[1].split(',\n      .with_result', 1)[0]
 ownership = (ROOT / 'src/activities/OwnedLegacyActivity.h').read_text()
 ownership = ownership[ownership.index('struct OwnedLegacyActivity {'):]
 header = (ROOT / 'rust/crates/xp-ffi/include/xp_network_owner.h').read_text()
-physical = header.split('} XpWifiCredentialView;', 1)[1].split('} XpWifiPhysical;', 1)[0]
+physical = header.split('} XpWifiPresentedText;', 1)[1].split('} XpWifiPhysical;', 1)[0]
 fields = re.findall(r'\(\*(\w+)\)', physical)
-assert len(fields) == 39
+assert len(fields) == 29
 source = Path(__file__).with_name('wifi_adoption.cpp.in').read_text()
 source = source.replace('@OWNERSHIP@', ownership).replace('@FACTS@', facts)
 source = source.replace('@DEFAULTS@', '\n'.join(

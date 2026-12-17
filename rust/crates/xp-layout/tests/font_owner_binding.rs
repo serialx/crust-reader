@@ -569,3 +569,31 @@ fn physical_slot_contract() {
         }
     }
 }
+
+// Font-only web harness. Credential requests must never enter this fixture.
+#[cfg(feature = "sd-font-catalog")]
+mod settings {
+    pub mod wifi {
+        pub struct Summary {
+            pub ssid: Vec<u8>,
+            pub has_password: bool,
+            pub last_connected: bool,
+        }
+        pub struct Credential {
+            pub ssid: Vec<u8>,
+            pub password: Vec<u8>,
+        }
+        pub fn summaries() -> Result<Vec<Summary>, ()> {
+            unreachable!()
+        }
+        pub fn at(_: usize, _: bool) -> Option<Credential> {
+            unreachable!()
+        }
+        pub fn add(_: &[u8], _: &[u8]) -> bool {
+            unreachable!()
+        }
+        pub fn remove(_: &[u8]) -> bool {
+            unreachable!()
+        }
+    }
+}

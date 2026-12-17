@@ -1,6 +1,7 @@
-//! Web settings and credential policy. Store and descriptor owners remain C++.
+//! Web settings and credential policy. Wi-Fi reads and mutations stay in Rust.
 use super::{Output, Request, Services, Span};
 use crate::json::Value;
+use crate::settings::wifi as networks;
 use core::ffi::{c_char, c_void};
 use xp_core::json::reader::Kind;
 
@@ -72,21 +73,6 @@ impl Opds {
         }; 2],
     };
 }
-#[repr(C)]
-struct Wifi {
-    ssid: Span,
-    password: Span,
-    has_password: bool,
-    last_connected: bool,
-}
-impl Wifi {
-    const EMPTY: Self = Self {
-        ssid: EMPTY,
-        password: EMPTY,
-        has_password: false,
-        last_connected: false,
-    };
-}
 #[cfg(feature = "sd-font-catalog")]
 #[repr(u32)]
 pub(crate) enum FontChoicesStage {
@@ -112,9 +98,6 @@ pub struct Config {
     opds: unsafe extern "C" fn(*mut c_void, usize, *mut Opds) -> bool,
     put_opds: unsafe extern "C" fn(*mut c_void, i32, *const Opds) -> bool,
     remove_opds: unsafe extern "C" fn(*mut c_void, usize),
-    wifi: unsafe extern "C" fn(*mut c_void, usize, u32, *mut Wifi) -> bool,
-    put_wifi: unsafe extern "C" fn(*mut c_void, Span, Span) -> bool,
-    remove_wifi: unsafe extern "C" fn(*mut c_void, Span) -> bool,
     page: Asset,
     diagnostic: unsafe extern "C" fn(*mut c_void, u32, usize, Span),
 }
@@ -424,7 +407,16 @@ impl ConfigRequest<'_> {
     #[inline(never)]
     fn credentials_get(&self, wifi: bool) {
         let mut emitted = false;
-        let count = self.count(if wifi { 5 } else { 2 });
+        let summaries = if wifi {
+            let Ok(rows) = networks::summaries() else {
+                self.r.send(503, b"Out of memory");
+                return;
+            };
+            rows
+        } else {
+            super::alloc::vec::Vec::new()
+        };
+        let count = if wifi { summaries.len() } else { self.count(2) };
         self.begin_array();
         for index in 0..count {
             let mut bytes = [0u8; 512];
@@ -433,11 +425,8 @@ impl ConfigRequest<'_> {
             out.add(b"{\"index\":");
             out.number(index);
             if wifi {
-                let mut value = Wifi::EMPTY;
-                if !unsafe { (self.c.wifi)(self.r.ctx, index, 0, &mut value) } {
-                    continue;
-                }
-                out.field(b",\"ssid\":", value.ssid);
+                let value = &summaries[index];
+                out.field(b",\"ssid\":", Span::new(&value.ssid));
                 out.add(b",\"hasPassword\":");
                 out.boolean(value.has_password);
                 out.add(b",\"isLastConnected\":");
@@ -572,38 +561,37 @@ impl ConfigRequest<'_> {
             self.r.send(503, b"Out of memory");
             return;
         };
-        let ssid = Span::new(&ssid);
-        if ssid.len == 0 {
+        if ssid.is_empty() {
             self.r.send(400, b"SSID is required");
             return;
         }
-        let mut pass = Span::new(&pass_text);
         if let Some(index) = root
             .member(b"index")
             .integer()
             .and_then(|n| i32::try_from(n).ok())
         {
-            let mut old = Wifi::EMPTY;
-            if index < 0 || !unsafe { (self.c.wifi)(self.r.ctx, index as usize, 1, &mut old) } {
+            let Some(old) = networks::at(index as usize, password.kind != Kind::String) else {
                 self.r.send(400, b"Invalid network index");
                 return;
-            }
-            if password.kind != Kind::String {
-                pass = old.password;
-            }
-            let renamed = unsafe { old.ssid.bytes() != ssid.bytes() };
-            let removed = !renamed || unsafe { (self.c.remove_wifi)(self.r.ctx, old.ssid) };
-            if !removed || !unsafe { (self.c.put_wifi)(self.r.ctx, ssid, pass) } {
+            };
+            let pass = if password.kind == Kind::String {
+                pass_text.as_ref()
+            } else {
+                &old.password
+            };
+            if (old.ssid != ssid.as_ref() && !networks::remove(&old.ssid))
+                || !networks::add(&ssid, pass)
+            {
                 self.r.send(400, b"Failed to update Wi-Fi network");
                 return;
             }
-            self.event(Event::WifiUpdated, index as usize, ssid);
+            self.event(Event::WifiUpdated, index as usize, Span::new(&ssid));
         } else {
-            if !unsafe { (self.c.put_wifi)(self.r.ctx, ssid, pass) } {
+            if !networks::add(&ssid, &pass_text) {
                 self.r.send(400, b"Cannot add network (limit reached)");
                 return;
             }
-            self.event(Event::WifiAdded, 0, ssid);
+            self.event(Event::WifiAdded, 0, Span::new(&ssid));
         }
         self.r.send(200, b"OK");
     }
@@ -619,31 +607,21 @@ impl ConfigRequest<'_> {
             self.r.send(400, b"Missing index");
             return;
         };
-        let mut old = Wifi::EMPTY;
-        let valid = index >= 0
-            && if wifi {
-                unsafe { (self.c.wifi)(self.r.ctx, index as usize, 2, &mut old) }
-            } else {
-                (index as usize) < self.count(4)
-            };
-        if !valid {
-            self.r.send(
-                400,
-                if wifi {
-                    b"Invalid network index"
-                } else {
-                    b"Invalid server index"
-                },
-            );
-            return;
-        }
         if wifi {
-            if !unsafe { (self.c.remove_wifi)(self.r.ctx, old.ssid) } {
+            let Some(old) = networks::at(index as usize, false) else {
+                self.r.send(400, b"Invalid network index");
+                return;
+            };
+            if !networks::remove(&old.ssid) {
                 self.r.send(400, b"Failed to delete Wi-Fi network");
                 return;
             }
-            self.event(Event::WifiDeleted, index as usize, old.ssid);
+            self.event(Event::WifiDeleted, index as usize, Span::new(&old.ssid));
         } else {
+            if index < 0 || index as usize >= self.count(4) {
+                self.r.send(400, b"Invalid server index");
+                return;
+            }
             unsafe {
                 (self.c.remove_opds)(self.r.ctx, index as usize);
             }

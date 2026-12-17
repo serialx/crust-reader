@@ -5,16 +5,6 @@
 extern "C" {
 #endif
 
-// Borrowed native-store copies. Their loans end before the matching drop.
-typedef struct {
-  uintptr_t words[7];
-} XpWifiLastSsidStorage;
-typedef struct {
-  uintptr_t words[13];
-} XpWifiCredentialStorage;
-typedef struct {
-  XpAppText ssid, password;
-} XpWifiCredentialView;
 typedef enum {
   XP_WIFI_LOG_EXIT_START,
   XP_WIFI_LOG_SCAN_DELETE,
@@ -68,16 +58,6 @@ typedef struct {
   int32_t (*line)(void*, int32_t font);
   void (*paint)(void*, const XpUiCommand*, XpUiRect, const XpWifiPaintData*);
   int32_t (*read_mac)(uint8_t out[6]);
-  void (*last_ssid_drop)(XpWifiLastSsidStorage*);
-  XpAppText (*last_ssid)(XpWifiLastSsidStorage*);
-  uint8_t (*credential_lookup)(XpWifiCredentialStorage*, XpAppText ssid, XpWifiCredentialView*);
-  void (*credential_drop)(XpWifiCredentialStorage*);
-  void (*store_load)(void);
-  void (*store_save)(XpAppText ssid, XpAppText password);
-  void (*store_remove)(XpAppText ssid);
-  void (*store_last)(XpAppText ssid);
-  uint32_t (*store_count)(void);
-  uint8_t (*store_has)(XpAppText ssid);
   void (*station_mode)(void);
   void (*disconnect)(void);
   void (*scan_begin)(void);

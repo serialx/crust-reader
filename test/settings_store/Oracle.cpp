@@ -30,7 +30,34 @@ namespace PluginLocations {
 bool anyPluginInstalledOnDisk() { return false; }
 }  // namespace PluginLocations
 
+extern "C" void xp_test_fail_allocation_after(size_t);
+extern "C" size_t xp_test_allocation_attempts();
+extern "C" bool xp_wifi_store_add(XpStoreBytes, XpStoreBytes);
+extern "C" bool xp_wifi_store_remove(XpStoreBytes);
+extern "C" bool xp_test_wifi_read(const XpStoreJsonOps*);
+extern "C" void xp_test_wifi_emit(const XpStoreJsonOps*);
+extern "C" bool xp_test_wifi_save();
+extern "C" void xp_test_wifi_last(XpStoreBytes);
 namespace {
+struct WifiOracle {
+  static WifiOracle& getInstance() {
+    static WifiOracle oracle;
+    return oracle;
+  }
+  static const char* getFilePath() { return wifi_store::path; }
+  static bool loadFromFile() { return xp_wifi_store_load(); }
+  static bool saveToFile() { return xp_test_wifi_save(); }
+  static void toJson(const XpStoreJsonOps& ops) { xp_test_wifi_emit(&ops); }
+  static bool fromJson(const XpStoreJsonOps& ops) { return xp_test_wifi_read(&ops); }
+  static bool addCredential(std::string_view key, std::string_view pass) {
+    return xp_wifi_store_add(wifi_store::bytes(key), wifi_store::bytes(pass));
+  }
+  static bool removeCredential(std::string_view key) { return xp_wifi_store_remove(wifi_store::bytes(key)); }
+  static constexpr auto findCredential = wifi_store::findCredential;
+  static constexpr auto getLastConnectedSsid = wifi_store::getLastConnectedSsid;
+  static bool hasSavedCredential(std::string_view key) { return findCredential(key).has_value(); }
+  static void setLastConnectedSsid(std::string_view key) { xp_test_wifi_last(wifi_store::bytes(key)); }
+};
 template <typename T>
 void roundTrip(const std::string& input, JsonDocument& result) {
   auto& store = T::getInstance();
@@ -75,6 +102,32 @@ void checkSaveAllocationFailure() {
       throw std::runtime_error(std::string("partial load applied to ") + path);
   }
 }
+// A failed allocation cannot replace live rows or write a partial document.
+void checkWifiAllocations() {
+  const auto path = wifi_store::path;
+  auto& store = WifiOracle::getInstance();
+  const String complete = store_test::files[path];
+  xp_test_fail_allocation_after(SIZE_MAX);
+  if (!store.loadFromFile()) throw std::runtime_error("Wi-Fi baseline load");
+  const auto attempts = xp_test_allocation_attempts();
+  if (!attempts) throw std::runtime_error("Wi-Fi allocator not instrumented");
+  for (size_t i = 0; i < attempts; ++i) {
+    store_test::files[path] = "{}";
+    if (!store.loadFromFile()) throw std::runtime_error("Wi-Fi reset");
+    store_test::files[path] = complete;
+    xp_test_fail_allocation_after(i);
+    const bool ok = store.loadFromFile();
+    xp_test_fail_allocation_after(SIZE_MAX);
+    if (ok || xp_wifi_store_count() || store_test::files[path] != complete)
+      throw std::runtime_error("partial Wi-Fi load");
+  }
+  if (!store.loadFromFile()) throw std::runtime_error("Wi-Fi restore");
+  store_test::files[path] = "previous";
+  xp_test_fail_allocation_after(0);
+  const bool saved = store.saveToFile();
+  xp_test_fail_allocation_after(SIZE_MAX);
+  if (saved || store_test::files[path] != "previous") throw std::runtime_error("partial Wi-Fi save");
+}
 void checkReleasedSettingsStrings() {
   // v1.1.1 JsonSettingsIO::saveSettings assigned these two fixed buffers to the document.
   for (const char* key : {"opdsServerUrl", "opdsUsername"}) {
@@ -97,7 +150,7 @@ void actions(JsonDocument& result, bool failWrite) {
   JsonDocument empty;
   deserializeJson(empty, "{}");
   auto& recent = RecentBooksStore::getInstance();
-  auto& wifi = WifiCredentialStore::getInstance();
+  auto& wifi = WifiOracle::getInstance();
   auto& opds = OpdsServerStore::getInstance();
   auto& tokens = OpdsTokenStore::getInstance();
   wire_test::load(recent, empty.as<JsonVariantConst>());
@@ -190,7 +243,7 @@ void scaling(JsonDocument& result, const std::string& kind, size_t count) {
   JsonDocument saved;
   store_test_list_steps = 0;
   if (wifi) {
-    auto& store = WifiCredentialStore::getInstance();
+    auto& store = WifiOracle::getInstance();
     wire_test::load(store, doc.as<JsonVariantConst>());
     result["steps"] = store_test_list_steps;
     wire_test::save(store, saved);
@@ -251,7 +304,7 @@ void recentDisplayText(JsonDocument& result) {
                     rows[1].title == rows[0].title && rows[0].author == "new-�" && rows[1].author == "author-�";
 }
 void wifiBorrowed(JsonDocument& result, size_t length) {
-  auto& wifi = WIFI_STORE;
+  auto& wifi = WifiOracle::getInstance();
   JsonDocument empty;
   deserializeJson(empty, "{}");
   wire_test::load(wifi, empty.as<JsonVariantConst>());
@@ -299,7 +352,7 @@ int main(int argc, char** argv) {
       result["valid"] = true;
     } else if (kind == "failed-save") {
       RECENT_BOOKS.addBook("/sample.epub", "title", "author", "/generated/cover");
-      WIFI_STORE.addCredential("generated", "sample");
+      WifiOracle::addCredential("generated", "sample");
       OpdsServer server;
       server.name = "generated";
       server.password = "sample";
@@ -311,7 +364,8 @@ int main(int argc, char** argv) {
       checkSaveAllocationFailure<CrossPointSettings>();
       checkSaveAllocationFailure<CrossPointState>();
       checkSaveAllocationFailure<RecentBooksStore>();
-      checkSaveAllocationFailure<WifiCredentialStore>();
+      checkWifiAllocations();
+      checkSaveAllocationFailure<WifiOracle>();
       checkSaveAllocationFailure<OpdsServerStore>();
       checkSaveAllocationFailure<OpdsTokenStore>();
       checkSaveAllocationFailure<LcpPassphraseStore>();
@@ -338,7 +392,7 @@ int main(int argc, char** argv) {
     else if (kind == "recent")
       roundTrip<RecentBooksStore>(input, result);
     else if (kind == "wifi")
-      roundTrip<WifiCredentialStore>(input, result);
+      roundTrip<WifiOracle>(input, result);
     else if (kind == "opds")
       roundTrip<OpdsServerStore>(input, result);
     else if (kind == "tokens")

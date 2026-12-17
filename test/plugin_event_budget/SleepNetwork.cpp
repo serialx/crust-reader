@@ -37,6 +37,13 @@ struct {
     return WifiCredential{name, {}};
   }
 } WIFI_STORE;
+void xp_wifi_store_load() { WIFI_STORE.loadFromFile(); }
+int xp_wifi_store_count() { return WIFI_STORE.getCredentialCount(); }
+namespace wifi_store {
+auto getCredentialAt(int index) { return WIFI_STORE.getCredentialAt(index); }
+auto getLastConnectedSsid() { return WIFI_STORE.getLastConnectedSsid(); }
+auto findCredential(const std::string& key) { return WIFI_STORE.findCredential(key); }
+}  // namespace wifi_store
 struct {
   int level = 20;
   bool readBatteryPercentage(uint16_t& value) const {

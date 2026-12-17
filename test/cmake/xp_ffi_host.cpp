@@ -159,6 +159,8 @@ extern "C" __attribute__((weak)) void xp_test_definition_copied(const uint8_t*, 
 // App tests that open File Transfer override this physical table. Other host
 // compositions fail immediately if they accidentally route a mode activity here.
 #include <xp_network_owner.h>
+#include <xp_wifi_store.h>
+extern "C" __attribute__((weak)) const XpWifiStorage XP_WIFI_STORAGE = {};
 extern "C" __attribute__((weak))
 const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL = {[](void*, XpUiSettingsLayout*) { std::abort(); },
                                                           [](void*) -> XpUiSettingsResources { std::abort(); },
@@ -178,16 +180,6 @@ extern "C" __attribute__((weak)) const XpWifiPhysical XP_WIFI_PHYSICAL = {
     [](void*, int32_t) -> int32_t { std::abort(); },
     [](void*, const XpUiCommand*, XpUiRect, const XpWifiPaintData*) { std::abort(); },
     [](uint8_t*) -> int32_t { std::abort(); },
-    [](XpWifiLastSsidStorage*) { std::abort(); },
-    [](XpWifiLastSsidStorage*) -> XpAppText { std::abort(); },
-    [](XpWifiCredentialStorage*, XpAppText, XpWifiCredentialView*) -> uint8_t { std::abort(); },
-    [](XpWifiCredentialStorage*) { std::abort(); },
-    [] { std::abort(); },
-    [](XpAppText, XpAppText) { std::abort(); },
-    [](XpAppText) { std::abort(); },
-    [](XpAppText) { std::abort(); },
-    []() -> uint32_t { std::abort(); },
-    [](XpAppText) -> uint8_t { std::abort(); },
     [] { std::abort(); },
     [] { std::abort(); },
     [] { std::abort(); },

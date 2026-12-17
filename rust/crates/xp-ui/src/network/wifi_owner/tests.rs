@@ -31,16 +31,7 @@ fn names(owner: &Wifi<TestHost>) -> Vec<Vec<u8>> {
         .collect()
 }
 #[test]
-fn native_storage_requires_a_pin_and_survives_moving_the_handle() {
-    // Either impl would make the inferred marker ambiguous and fail compilation.
-    trait AmbiguousIfMovable<A> {
-        fn check() {}
-    }
-    impl<T: ?Sized> AmbiguousIfMovable<()> for T {}
-    impl<T: ?Sized + Unpin> AmbiguousIfMovable<u8> for T {}
-    impl<T: ?Sized + wifi::EffectHost> AmbiguousIfMovable<u16> for T {}
-    let _ = <effects::Call<'_, TestHost> as AmbiguousIfMovable<_>>::check;
-
+fn credential_snapshot_survives_store_mutation_and_handle_move() {
     let (owner, f) = rig();
     {
         let mut data = f.data.borrow_mut();
@@ -48,30 +39,24 @@ fn native_storage_requires_a_pin_and_survives_moving_the_handle() {
         data.credentials.push((b"1".to_vec(), b"pw".to_vec()));
     }
     {
-        let mut call = core::pin::pin!(effects::Call::new(&owner, 0, None));
+        let mut call = effects::Call::new(&owner, 0, None);
         assert_eq!(
             wifi::EffectHost::call(&mut call, wifi::Call::LastCredential, 0),
             1
         );
-        assert!(!f.last_slot.get().is_null() && !f.credential_slot.get().is_null());
+        f.data.borrow_mut().credentials.clear();
         let mut moved = core::convert::identity(call);
         assert_eq!(
             wifi::EffectHost::call(&mut moved, wifi::Call::CredentialFlags, 0),
             2
         );
     }
-    assert!(f.last_slot.get().is_null() && f.credential_slot.get().is_null());
-    let events = f.events.borrow();
-    assert!(
-        events.iter().position(|e| *e == "credential_drop").unwrap()
-            < events.iter().position(|e| *e == "last_drop").unwrap()
-    );
-    drop(events);
+    assert!(!f.credential.get());
     drop(owner);
     assert_eq!(live(), 0);
 }
 #[test]
-fn saved_load_hidden_connect_failure_and_forget_keep_native_storage_in_place() {
+fn saved_load_hidden_connect_failure_and_forget_release_snapshot() {
     let (owner, f) = rig();
     f.auto.set(true);
     f.data
@@ -80,7 +65,7 @@ fn saved_load_hidden_connect_failure_and_forget_keep_native_storage_in_place() {
         .push((b"1".to_vec(), b"pw".to_vec()));
     owner.enter();
     assert_eq!(phase(&owner), Phase::Scanning as u8);
-    assert!(f.last_slot.get().is_null());
+    assert!(!f.credential.get());
     scanned(&owner, &f, vec![]);
     assert!(owner.render());
     key(&f, 0, model::CONFIRM);
@@ -89,7 +74,7 @@ fn saved_load_hidden_connect_failure_and_forget_keep_native_storage_in_place() {
     key(&f, 0, 0);
     owner.poll();
     assert_eq!(phase(&owner), Phase::Connecting as u8);
-    assert!(f.credential_slot.get().is_null());
+    assert!(!f.credential.get());
     f.data.borrow_mut().connection = 1;
     owner.poll();
     assert_eq!(phase(&owner), Phase::Failed as u8);
@@ -103,7 +88,7 @@ fn saved_load_hidden_connect_failure_and_forget_keep_native_storage_in_place() {
     key(&f, model::CONFIRM, 0);
     owner.poll();
     assert!(f.data.borrow().credentials.is_empty());
-    assert!(f.credential_slot.get().is_null() && f.last_slot.get().is_null());
+    assert!(!f.credential.get());
     owner.exit();
     drop(owner);
     assert_eq!(live(), 0);
@@ -319,11 +304,11 @@ fn forget_preserves_status_until_rebuild_and_uses_render_resource_transaction() 
         (unsafe { (*owner.owned()).rows.as_slice() })[0].status()
     };
     {
-        let mut call = core::pin::pin!(effects::Call::new(
+        let mut call = effects::Call::new(
             &owner,
             owner.model(|m| m.state.list.navigation_revision),
             None,
-        ));
+        );
         wifi::EffectHost::call(&mut call, wifi::Call::Forget, 0);
     }
     {

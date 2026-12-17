@@ -2,16 +2,10 @@ XP_NETWORK_MODES_PHYSICAL paint
 XP_NETWORK_MODES_PHYSICAL resources
 XP_WIFI_PHYSICAL clock_mark_and_save
 XP_WIFI_PHYSICAL clock_sync
-XP_WIFI_PHYSICAL credential_lookup
 XP_WIFI_PHYSICAL layout
 XP_WIFI_PHYSICAL line
 XP_WIFI_PHYSICAL paint
 XP_WIFI_PHYSICAL plugin_drain
-XP_WIFI_PHYSICAL store_has
-XP_WIFI_PHYSICAL store_last
-XP_WIFI_PHYSICAL store_load
-XP_WIFI_PHYSICAL store_remove
-XP_WIFI_PHYSICAL store_save
 XP_WIFI_PHYSICAL width
 XpAppCompatibility activity_facts
 XpAppCompatibility home_action
@@ -35,8 +29,6 @@ _ZN14WebFetchBridge8servicesE 5
 _ZN14WebRelayBridge8servicesE 2
 _ZN14WebRelayBridge8servicesE 3
 _ZN15WebConfigBridge8servicesE 1
-_ZN15WebConfigBridge8servicesE 10
-_ZN15WebConfigBridge8servicesE 11
 _ZN15WebConfigBridge8servicesE 2
 _ZN15WebConfigBridge8servicesE 3
 _ZN15WebConfigBridge8servicesE 5

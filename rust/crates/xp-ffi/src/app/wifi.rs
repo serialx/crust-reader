@@ -41,6 +41,10 @@ impl NativeHost {
 }
 unsafe impl Host for NativeHost {
     type Memory = Global;
+    #[cfg(not(test))]
+    type Store = crate::settings::wifi::Store;
+    #[cfg(test)]
+    type Store = Self;
     #[cfg(test)]
     fn allocate_owner(layout: core::alloc::Layout) -> *mut u8 {
         tests::allocate_owner(layout)

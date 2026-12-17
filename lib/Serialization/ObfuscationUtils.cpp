@@ -12,7 +12,6 @@
 
 namespace obfuscation {
 
-namespace {
 constexpr size_t HW_KEY_LEN = 6;
 
 const uint8_t* getHwKey() {
@@ -26,7 +25,6 @@ const uint8_t* getHwKey() {
   }();
   return key.data();
 }
-}  // namespace
 
 void xorTransform(std::string& data) {
   xp_store_xor(reinterpret_cast<uint8_t*>(data.data()), data.size(), getHwKey(), HW_KEY_LEN);

@@ -42,7 +42,6 @@ typedef enum {
 } XpStoreRowEdit;
 typedef enum {
   XP_STOREKIND_RECENT = 0,
-  XP_STOREKIND_WIFI = 1,
   XP_STOREKIND_OPDS = 2,
   XP_STOREKIND_TOKENS = 3,
 } XpStoreStoreKind;
@@ -68,9 +67,7 @@ typedef enum {
   XP_MUTATION_RECENTADD = 0,
   XP_MUTATION_RECENTUPDATE = 1,
   XP_MUTATION_REMOVE = 2,
-  XP_MUTATION_WIFIUPSERT = 3,
   XP_MUTATION_TOKENPUT = 4,
-  XP_MUTATION_WIFIREMOVE = 5,
 } XpStoreMutation;
 typedef enum {
   XP_MUTATIONRESULT_REJECTED = 0,
@@ -215,7 +212,6 @@ uint32_t xp_store_mutate(const XpStoreRows*, uint32_t, const XpStoreBytes*);
 bool xp_store_prune(const XpStoreRows*, bool (*)(void*, size_t), void (*)(void*, size_t, size_t));
 bool xp_store_prefix(XpStoreBytes, XpStoreBytes);
 bool xp_store_index_action(size_t, size_t, bool);
-bool xp_store_last_connected(const XpStoreRows*, XpStoreBytes);
 bool xp_store_string_length(uint32_t, size_t, size_t, int32_t);
 #ifdef __cplusplus
 }

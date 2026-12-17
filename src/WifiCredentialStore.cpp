@@ -1,161 +1,112 @@
 #include "WifiCredentialStore.h"
 
-#include <CredentialIntegrity.h>
+#include <HalStorage.h>
 #include <Logging.h>
 #include <ObfuscationUtils.h>
-#include <StoreBridge.h>
+#include <mbedtls/base64.h>
 
-#include <algorithm>
+#include <mutex>
 
 namespace {
-template <typename T>
-std::string& rowField(T& row, uint32_t field) {
-  switch (field) {
-    case 0:
-      return row.ssid;
-    case 1:
-      return row.password;
-    default:
-      return row.ssid;
+enum class Event : uint32_t {
+  Full = 9,
+  Updated = 10,
+  Added = 11,
+  Removed = 12,
+  Empty = 13,
+  Parse = 14,
+  Write = 15,
+  Resave = 16,
+  Query = 17,
+  Decode = 18,
+};
+void diagnostic(uint32_t event, size_t a, size_t b) {
+  switch (event) {
+    case XP_ROWEVENT_INVALIDLENGTH:
+      LOG_ERR("WCS", "Discarding corrupted password (invalid length)");
+      break;
+    case XP_ROWEVENT_OVERSIZELENGTH:
+      LOG_ERR("WCS", "Discarding oversized password (%zu bytes)", a);
+      break;
+    case XP_ROWEVENT_OVERSIZEPASSWORD:
+      LOG_ERR("WCS", "Discarding oversized password");
+      break;
+    case XP_ROWEVENT_LENGTHMISMATCH:
+      LOG_ERR("WCS", "Discarding corrupted password (expected %zu bytes, decoded %zu)", a, b);
+      break;
+    case XP_ROWEVENT_CHECKSUMMISMATCH:
+      LOG_ERR("WCS", "Discarding corrupted password (checksum mismatch)");
+      break;
+    case XP_ROWEVENT_INVALIDCHECKSUM:
+      LOG_ERR("WCS", "Discarding corrupted password (invalid checksum)");
+      break;
+    case XP_ROWEVENT_LOADED:
+      LOG_DBG("WCS", "Loaded %zu WiFi credentials from file", a);
+      break;
+    case XP_ROWEVENT_RESAVE:
+      LOG_DBG("WCS", "Resaving JSON with obfuscated passwords");
+      break;
+  }
+  switch (static_cast<Event>(event)) {
+    case Event::Full:
+      LOG_DBG("WCS", "Cannot add more networks, limit of %zu reached", a);
+      break;
+    case Event::Updated:
+      LOG_DBG("WCS", "Updated credentials");
+      break;
+    case Event::Added:
+      LOG_DBG("WCS", "Added credentials");
+      break;
+    case Event::Removed:
+      LOG_DBG("WCS", "Removed credentials");
+      break;
+    case Event::Empty:
+      LOG_ERR("PERSIST", "Failed to read %s (empty)", wifi_store::path);
+      break;
+    case Event::Parse: {
+      constexpr const char* names[] = {"Ok", "EmptyInput", "IncompleteInput", "InvalidInput", "NoMemory", "TooDeep"};
+      LOG_ERR("PERSIST", "JSON parse error in %s: %s", wifi_store::path, names[a]);
+      break;
+    }
+    case Event::Write:
+      LOG_ERR("PERSIST", "Failed to write %s", wifi_store::path);
+      break;
+    case Event::Resave:
+      LOG_ERR("PERSIST", "Failed to resave %s after format update", wifi_store::path);
+      break;
+    case Event::Query:
+      LOG_ERR("OBF", "Base64 decode size query failed (ret=%d)", static_cast<int>(a));
+      break;
+    case Event::Decode:
+      LOG_ERR("OBF", "Base64 decode failed (ret=%d)", static_cast<int>(a));
+      break;
   }
 }
-
 }  // namespace
-
-void WifiCredentialStore::toJson(const XpStoreJsonOps& doc) const {
-  std::lock_guard<std::mutex> lock(credentialMutex);
-  store_bridge::Rows<WifiCredential, XP_STOREKIND_WIFI> rows{const_cast<std::vector<WifiCredential>&>(credentials),
-                                                             nullptr, rowField<WifiCredential>,
-                                                             const_cast<std::string*>(&lastConnectedSsid)};
-  store_bridge::save(XP_STOREKIND_WIFI, doc, rows);
-}
-
-bool WifiCredentialStore::fromJson(const XpStoreJsonOps& doc) {
-  std::lock_guard<std::mutex> lock(credentialMutex);
-  WifiCredential scratch;
-  store_bridge::Rows<WifiCredential, XP_STOREKIND_WIFI> rows{credentials, &scratch, rowField<WifiCredential>,
-                                                             &lastConnectedSsid};
-  const auto diagnostic = +[](void*, uint32_t event, size_t a, size_t b, size_t) {
-    switch (event) {
-      case XP_ROWEVENT_INVALIDLENGTH:
-        LOG_ERR("WCS", "Discarding corrupted password (invalid length)");
-        break;
-      case XP_ROWEVENT_OVERSIZELENGTH:
-        LOG_ERR("WCS", "Discarding oversized password (%zu bytes)", a);
-        break;
-      case XP_ROWEVENT_OVERSIZEPASSWORD:
-        LOG_ERR("WCS", "Discarding oversized password");
-        break;
-      case XP_ROWEVENT_LENGTHMISMATCH:
-        LOG_ERR("WCS", "Discarding corrupted password (expected %zu bytes, decoded %zu)", a, b);
-        break;
-      case XP_ROWEVENT_CHECKSUMMISMATCH:
-        LOG_ERR("WCS", "Discarding corrupted password (checksum mismatch)");
-        break;
-      case XP_ROWEVENT_INVALIDCHECKSUM:
-        LOG_ERR("WCS", "Discarding corrupted password (invalid checksum)");
-        break;
-      case XP_ROWEVENT_LOADED:
-        LOG_DBG("WCS", "Loaded %zu WiFi credentials from file", a);
-        break;
-      case XP_ROWEVENT_RESAVE:
-        LOG_DBG("WCS", "Resaving JSON with obfuscated passwords");
-        break;
-      default:
-        break;
-    }
-  };
-  if (store_bridge::load(XP_STOREKIND_WIFI, doc, rows, diagnostic)) requestResave();
-  return true;
-}
-
-bool WifiCredentialStore::addCredential(std::string_view ssid, std::string_view password) {
-  {
-    std::lock_guard<std::mutex> lock(credentialMutex);
-    WifiCredential scratch;
-    store_bridge::Rows<WifiCredential, XP_STOREKIND_WIFI> rows{credentials, &scratch, rowField<WifiCredential>};
-    const auto ops = rows.ops(nullptr);
-    const XpStoreBytes args[] = {store_bridge::bytes(ssid), store_bridge::bytes(password)};
-    const auto action = xp_store_mutate(&ops, XP_MUTATION_WIFIUPSERT, args);
-    if (action == XP_MUTATIONRESULT_REJECTED) {
-      LOG_DBG("WCS", "Cannot add more networks, limit of %zu reached", MAX_NETWORKS);
-      return false;
-    }
-    if (action == XP_MUTATIONRESULT_UPDATED) LOG_DBG("WCS", "Updated credentials");
-    if (action == XP_MUTATIONRESULT_INSERTED) LOG_DBG("WCS", "Added credentials");
-  }
-  return saveToFile();
-}
-
-bool WifiCredentialStore::removeCredential(std::string_view ssid) {
-  {
-    std::lock_guard<std::mutex> lock(credentialMutex);
-    store_bridge::Rows<WifiCredential, XP_STOREKIND_WIFI> rows{credentials, nullptr, rowField<WifiCredential>,
-                                                               &lastConnectedSsid};
-    const auto ops = rows.ops(nullptr);
-    const auto key = store_bridge::bytes(ssid);
-    if (xp_store_mutate(&ops, XP_MUTATION_WIFIREMOVE, &key) == XP_MUTATIONRESULT_REJECTED) return false;
-    LOG_DBG("WCS", "Removed credentials");
-  }
-  return saveToFile();
-}
-
-std::optional<WifiCredential> WifiCredentialStore::findCredential(std::string_view ssid) const {
-  std::lock_guard<std::mutex> lock(credentialMutex);
-  store_bridge::Rows<WifiCredential, XP_STOREKIND_WIFI> rows{const_cast<std::vector<WifiCredential>&>(credentials),
-                                                             nullptr, rowField<WifiCredential>};
-  const auto ops = rows.ops(nullptr);
-  const auto index = xp_store_find(&ops, 0, store_bridge::bytes(ssid));
-  return index == SIZE_MAX ? std::nullopt : std::optional<WifiCredential>(credentials[index]);
-}
-
-std::optional<WifiCredential> WifiCredentialStore::getCredentialAt(const size_t index) const {
-  std::lock_guard<std::mutex> lock(credentialMutex);
-  if (index >= credentials.size()) return std::nullopt;
-  return credentials[index];
-}
-
-std::optional<std::string> WifiCredentialStore::getSsidAt(const size_t index) const {
-  std::lock_guard<std::mutex> lock(credentialMutex);
-  if (index >= credentials.size()) return std::nullopt;
-  return credentials[index].ssid;
-}
-
-size_t WifiCredentialStore::getCredentialCount() const {
-  std::lock_guard<std::mutex> lock(credentialMutex);
-  return credentials.size();
-}
-
-std::vector<WifiCredentialSummary> WifiCredentialStore::getCredentialSummaries() const {
-  std::lock_guard<std::mutex> lock(credentialMutex);
-  std::vector<WifiCredentialSummary> summaries;
-  summaries.reserve(credentials.size());
-  std::transform(credentials.begin(), credentials.end(), std::back_inserter(summaries), [&](const auto& credential) {
-    return WifiCredentialSummary{credential.ssid, !credential.password.empty(), credential.ssid == lastConnectedSsid};
-  });
-  return summaries;
-}
-
-bool WifiCredentialStore::hasSavedCredential(std::string_view ssid) const {
-  std::lock_guard<std::mutex> lock(credentialMutex);
-  store_bridge::Rows<WifiCredential, XP_STOREKIND_WIFI> rows{const_cast<std::vector<WifiCredential>&>(credentials),
-                                                             nullptr, rowField<WifiCredential>};
-  const auto ops = rows.ops(nullptr);
-  return xp_store_find(&ops, 0, store_bridge::bytes(ssid)) != SIZE_MAX;
-}
-
-void WifiCredentialStore::setLastConnectedSsid(std::string_view ssid) {
-  {
-    std::lock_guard<std::mutex> lock(credentialMutex);
-    store_bridge::Rows<WifiCredential, XP_STOREKIND_WIFI> rows{credentials, nullptr, rowField<WifiCredential>,
-                                                               &lastConnectedSsid};
-    const auto ops = rows.ops(nullptr);
-    if (!xp_store_last_connected(&ops, store_bridge::bytes(ssid))) return;
-  }
-  saveToFile();
-}
-
-std::string WifiCredentialStore::getLastConnectedSsid() const {
-  std::lock_guard<std::mutex> lock(credentialMutex);
-  return lastConnectedSsid;
-}
+static_assert(sizeof(String) <= 8 * sizeof(uintptr_t) && alignof(String) <= alignof(uintptr_t));
+const XpWifiStorage XP_WIFI_STORAGE{
+    [](bool file, bool acquire) {
+      static std::mutex locks[2];
+      auto& mutex = locks[file];
+      if (acquire)
+        mutex.lock();
+      else
+        mutex.unlock();
+    },
+    [](void* p) { new (p) String(); },
+    [](void* p) { static_cast<String*>(p)->~String(); },
+    [] { return Storage.exists(wifi_store::path); },
+    [](void* p) {
+      auto& data = *static_cast<String*>(p);
+      data = Storage.readFile(wifi_store::path);
+      return wifi_store::bytes({data.c_str(), data.length()});
+    },
+    [] { Storage.mkdir("/.crosspoint"); },
+    [](void* p, const uint8_t* data, size_t n) {
+      return static_cast<String*>(p)->concat(reinterpret_cast<const char*>(data), n) != 0;
+    },
+    [](void* p) { return Storage.writeFile(wifi_store::path, *static_cast<String*>(p)); },
+    obfuscation::getHwKey,
+    mbedtls_base64_encode,
+    mbedtls_base64_decode,
+    diagnostic};

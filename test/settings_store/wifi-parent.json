@@ -1,0 +1,97 @@
+[
+  {
+    "source": {},
+    "state": "{\"lastConnectedSsid\":\"\",\"credentials\":[]}",
+    "rewrite": false
+  },
+  {
+    "source": {
+      "lastConnectedSsid": "ssid6",
+      "credentials": [
+        {
+          "ssid": "ssid0",
+          "password": "q"
+        },
+        {
+          "ssid": "ssid1",
+          "password": "qq"
+        },
+        {
+          "ssid": "ssid2",
+          "password": "qqq"
+        },
+        {
+          "ssid": "ssid3",
+          "password": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+        },
+        {
+          "ssid": "ssid4",
+          "password": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+        },
+        {
+          "ssid": "ssid5",
+          "password": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+        },
+        {
+          "ssid": "ssid6",
+          "password": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+        },
+        {
+          "ssid": "ssid7",
+          "password": ""
+        },
+        {
+          "ssid": "ssid8",
+          "password": "qqqqqq"
+        }
+      ]
+    },
+    "state": "{\"lastConnectedSsid\":\"ssid6\",\"credentials\":[{\"ssid\":\"ssid0\",\"password_obf\":\"cw==\",\"password_len\":1,\"password_crc32\":4110462503},{\"ssid\":\"ssid1\",\"password_obf\":\"c2A=\",\"password_len\":2,\"password_crc32\":1358896098},{\"ssid\":\"ssid2\",\"password_obf\":\"c2BT\",\"password_len\":3,\"password_crc32\":3142898280},{\"ssid\":\"ssid3\",\"password_obf\":\"c2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y8=\",\"password_len\":47,\"password_crc32\":79221569},{\"ssid\":\"ssid4\",\"password_obf\":\"c2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+O\",\"password_len\":48,\"password_crc32\":4108281842},{\"ssid\":\"ssid5\",\"password_obf\":\"c2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Ocw==\",\"password_len\":49,\"password_crc32\":2789728880},{\"ssid\":\"ssid6\",\"password_obf\":\"c2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Y+Oc2BT8Q==\",\"password_len\":64,\"password_crc32\":7398849},{\"ssid\":\"ssid7\",\"password_obf\":\"\",\"password_len\":0,\"password_crc32\":0}]}",
+    "rewrite": true
+  },
+  {
+    "source": {
+      "credentials": [
+        {
+          "ssid": "legacy",
+          "password": "fixture"
+        }
+      ]
+    },
+    "state": "{\"lastConnectedSsid\":\"\",\"credentials\":[{\"ssid\":\"legacy\",\"password_obf\":\"ZHha9IuNZw==\",\"password_len\":7,\"password_crc32\":98910446}]}",
+    "rewrite": true
+  },
+  {
+    "source": {
+      "credentials": [
+        {
+          "ssid": "bad",
+          "password_obf": "!!!!",
+          "password_len": 2
+        },
+        {
+          "ssid": "other",
+          "password_crc32": 1
+        }
+      ]
+    },
+    "state": "{\"lastConnectedSsid\":\"\",\"credentials\":[]}",
+    "rewrite": true
+  },
+  {
+    "source": {
+      "credentials": [
+        {
+          "ssid": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+          "password": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "ssid": "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ",
+          "password": ""
+        }
+      ]
+    },
+    "state": "{\"lastConnectedSsid\":\"\",\"credentials\":[{\"ssid\":\"ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ\",\"password_obf\":\"\",\"password_len\":0,\"password_crc32\":0}]}",
+    "rewrite": true
+  }
+]

@@ -5,12 +5,10 @@
 #include <esp_mac.h>
 #include <xp_network_owner.h>
 
-#include <new>
 #include <string_view>
 
 #include "CrossPointSettings.h"
 #include "NetworkUiBinding.h"
-#include "WifiCredentialStore.h"
 #include "WifiSelectionActivity.h"
 #include "activities/OwnedLegacyActivity.h"
 #include "components/UiAppHelpers.h"
@@ -18,12 +16,9 @@
 #include "util/PluginEvents.h"
 
 struct WifiPhysical {
-  using Last = std::optional<std::string>;
-  using Credential = std::optional<WifiCredential>;
   static WifiSelectionActivity& get(const void* object) {
     return *static_cast<WifiSelectionActivity*>(nativeActivity(object));
   }
-  static XpAppText bytes(const std::string& s) { return {reinterpret_cast<const uint8_t*>(s.data()), s.size()}; }
   static std::string_view view(XpAppText s) {
     return s.len ? std::string_view(reinterpret_cast<const char*>(s.data), s.len) : std::string_view();
   }
@@ -59,27 +54,6 @@ struct WifiPhysical {
               if (result != ESP_OK) LOG_ERR("WIFI", "Failed to read station MAC (err=%d)", static_cast<int>(result));
               return result;
             },
-            [](XpWifiLastSsidStorage* slot) { reinterpret_cast<Last*>(slot)->~Last(); },
-            [](XpWifiLastSsidStorage* slot) {
-              const auto& last = *new (slot) Last{WIFI_STORE.getLastConnectedSsid()};
-              return bytes(*last);
-            },
-            [](XpWifiCredentialStorage* slot, XpAppText ssid, XpWifiCredentialView* out) -> uint8_t {
-              const auto& credential = *new (slot) Credential(WIFI_STORE.findCredential(view(ssid)));
-              if (!credential) {
-                *out = {};
-                return false;
-              }
-              *out = {bytes(credential->ssid), bytes(credential->password)};
-              return true;
-            },
-            [](XpWifiCredentialStorage* slot) { reinterpret_cast<Credential*>(slot)->~Credential(); },
-            [] { WIFI_STORE.loadFromFile(); },
-            [](XpAppText ssid, XpAppText password) { WIFI_STORE.addCredential(view(ssid), view(password)); },
-            [](XpAppText ssid) { WIFI_STORE.removeCredential(view(ssid)); },
-            [](XpAppText ssid) { WIFI_STORE.setLastConnectedSsid(view(ssid)); },
-            []() -> uint32_t { return WIFI_STORE.getCredentialCount(); },
-            [](XpAppText ssid) -> uint8_t { return WIFI_STORE.hasSavedCredential(view(ssid)); },
             [] { WiFi.mode(WIFI_STA); },
             [] { WiFi.disconnect(); },
             [] { WiFi.scanNetworks(true); },
@@ -157,11 +131,8 @@ struct WifiPhysical {
 };
 const XpWifiPhysical XP_WIFI_PHYSICAL = WifiPhysical::table();
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
-static_assert(sizeof(WifiPhysical::Last) == sizeof(XpWifiLastSsidStorage));
-static_assert(sizeof(WifiPhysical::Credential) == sizeof(XpWifiCredentialStorage));
-static_assert(sizeof(XpWifiCredentialView) == 16);
 static_assert(sizeof(XpWifiPaintData) == 20);
-static_assert(sizeof(XpWifiPhysical) == 156);
+static_assert(sizeof(XpWifiPhysical) == 116);
 #endif
 
 void WifiPhysical::layout(void* object, XpUiWifiLayout* out) {

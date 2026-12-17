@@ -1368,7 +1368,7 @@ for chain in wifi.values():
         if b.startswith("xp_ui::network::wifi_owner::view::bindings::paint::"):
             source = "rust/crates/xp-ui/src/network/wifi_owner/view.rs:386-403"
         elif b.startswith("WifiPhysical::paint("):
-            source = "src/activities/network/WifiSelectionPhysical.cpp:207"
+            source = "src/activities/network/WifiSelectionPhysical.cpp:178"
         elif a.startswith("freeink::ui::layoutText<") and b.startswith("freeink::ui::GfxRendererTarget::measureText("):
             source = "src/activities/network/NetworkUiBinding.cpp:14-27"
         else:

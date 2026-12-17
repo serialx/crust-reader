@@ -1,4 +1,4 @@
-//! Physical Wi-Fi leaves and short native-store loans; Rust owns visit resources.
+//! Physical Wi-Fi leaves; Rust owns visit resources.
 use super::wifi_view;
 use crate::scene::{Command, Rect};
 use core::ffi::{c_char, c_void};
@@ -32,20 +32,6 @@ impl Bytes {
             unsafe { core::slice::from_raw_parts(self.data, self.len) }
         }
     }
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct CredentialView {
-    pub ssid: Bytes,
-    pub password: Bytes,
-}
-#[repr(C)]
-pub struct LastStorage {
-    pub words: [usize; 7],
-}
-#[repr(C)]
-pub struct CredentialStorage {
-    pub words: [usize; 13],
 }
 #[repr(u8)]
 #[derive(Clone, Copy)]
@@ -94,17 +80,6 @@ pub struct Physical {
     pub line: unsafe extern "C" fn(*mut c_void, i32) -> i32,
     pub paint: unsafe extern "C" fn(*mut c_void, *const Command, Rect, *const PaintData),
     pub read_mac: unsafe extern "C" fn(*mut u8) -> i32,
-    pub last_ssid_drop: unsafe extern "C" fn(*mut LastStorage),
-    pub last_ssid: unsafe extern "C" fn(*mut LastStorage) -> Bytes,
-    pub credential_lookup:
-        unsafe extern "C" fn(*mut CredentialStorage, Bytes, *mut CredentialView) -> u8,
-    pub credential_drop: unsafe extern "C" fn(*mut CredentialStorage),
-    pub store_load: unsafe extern "C" fn(),
-    pub store_save: unsafe extern "C" fn(Bytes, Bytes),
-    pub store_remove: unsafe extern "C" fn(Bytes),
-    pub store_last: unsafe extern "C" fn(Bytes),
-    pub store_count: unsafe extern "C" fn() -> u32,
-    pub store_has: unsafe extern "C" fn(Bytes) -> u8,
     pub station_mode: unsafe extern "C" fn(),
     pub disconnect: unsafe extern "C" fn(),
     pub scan_begin: unsafe extern "C" fn(),
@@ -127,10 +102,9 @@ pub struct Physical {
     pub prepare_result_retire_zc1: unsafe extern "C" fn(*mut c_void, u8, Bytes, Bytes),
 }
 const _: () = {
-    assert!(core::mem::size_of::<Physical>() == 39 * core::mem::size_of::<usize>());
+    assert!(core::mem::size_of::<Physical>() == 29 * core::mem::size_of::<usize>());
     #[cfg(target_pointer_width = "32")]
     {
-        assert!(core::mem::size_of::<CredentialView>() == 16);
         assert!(core::mem::size_of::<PaintData>() == 20);
     }
 };

@@ -37,6 +37,13 @@ Wi-Fi selection is a Rust `StableOwner` in `app/wifi`.
 `XP_APP_WIFI` and adopts it into this owner. The native shell retains the SDK target,
 static mutex and auto-connect input. Native result transport remains for compatibility.
 
+Saved credentials live in `xp-ffi/src/settings/wifi.rs`. The selector and web
+handlers use the same Rust rows. Sleep-time network selection copies rows through
+`xp_wifi_store.h`. The file lock serializes loads and saves. The separate row lock
+protects snapshots and mutations and is released before SD writes. The native
+`XP_WIFI_STORAGE` table supplies blocking mutex operations, file buffers and HAL
+calls, the eFuse key, mbedTLS base64 and diagnostics.
+
 Wi-Fi Save and Forget dialogs use the SDK's FlowText layout. Layout finishes before
 their lines are painted, so SDK layout scratch is absent during cold glyph loads.
 The owner lends its two 64-byte header buffers after the headers have painted;

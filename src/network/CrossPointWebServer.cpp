@@ -42,7 +42,6 @@
 #include "SdCardFontSystem.h"
 #include "SettingsList.h"
 #include "WebDAVHandler.h"
-#include "WifiCredentialStore.h"
 #include "WifiPowerSaveGuard.h"
 #include "html/FilesPageHtml.generated.h"
 #include "html/FontsPageHtml.generated.h"
@@ -1210,9 +1209,6 @@ struct WebConfigBridge : WebFileBridge {
   explicit WebConfigBridge(const CrossPointWebServer& owner) : WebFileBridge(owner) {}
   std::vector<DictionaryEntry> dictionaries;
   std::vector<SettingInfo> settings;
-  std::vector<WifiCredentialSummary> networks;
-  std::optional<WifiCredential> credential;
-  std::optional<std::string> ssid;
   std::string scratch;
   static WebConfigBridge& config(void* ctx) { return static_cast<WebConfigBridge&>(self(ctx)); }
   static XpWebText view(const std::string& value) {
@@ -1264,8 +1260,6 @@ const XpWebConfig WebConfigBridge::services = {
         case XP_WEB_OPDS_DELETE:
           return OPDS_STORE.getCount();
         case XP_WEB_WIFI_GET:
-          b.networks = WIFI_STORE.getCredentialSummaries();
-          return b.networks.size();
         case XP_WEB_WIFI_POST:
         case XP_WEB_WIFI_DELETE:
         case XP_WEB_SETTINGS_PAGE:
@@ -1377,33 +1371,6 @@ const XpWebConfig WebConfigBridge::services = {
           return true;
         },
     .remove_opds = [](void*, size_t index) { OPDS_STORE.removeServer(index); },
-    .wifi =
-        [](void* ctx, size_t index, uint32_t read, XpWebWifi* out) {
-          auto& b = config(ctx);
-          *out = {};
-          switch (static_cast<XpWebWifiRead>(read)) {
-            case XP_WEB_WIFI_SUMMARY: {
-              const auto& s = b.networks[index];
-              *out = {view(s.ssid), {}, s.hasPassword, s.isLastConnected};
-              return true;
-            }
-            case XP_WEB_WIFI_CREDENTIAL:
-              b.credential = WIFI_STORE.getCredentialAt(index);
-              if (!b.credential) return false;
-              out->ssid = view(b.credential->ssid);
-              out->password = view(b.credential->password);
-              return true;
-            case XP_WEB_WIFI_SSID:
-              b.ssid = WIFI_STORE.getSsidAt(index);
-              if (!b.ssid) return false;
-              out->ssid = view(*b.ssid);
-              return true;
-          }
-          return false;
-        },
-    .put_wifi = [](void*, XpWebText ssid,
-                   XpWebText password) { return WIFI_STORE.addCredential(copy(ssid), copy(password)); },
-    .remove_wifi = [](void*, XpWebText ssid) { return WIFI_STORE.removeCredential(copy(ssid)); },
     .page = {requestHeader,
              sendAsset,
              {reinterpret_cast<const uint8_t*>(SettingsPageHtml), sizeof(SettingsPageHtml)},

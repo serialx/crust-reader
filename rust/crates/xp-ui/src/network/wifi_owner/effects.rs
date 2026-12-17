@@ -1,13 +1,6 @@
-use super::super::wifi_physical::{CredentialStorage, CredentialView, LastStorage};
 use super::super::wifi_resources::sort_rows;
 use super::*;
-use core::marker::PhantomPinned;
-use core::mem::MaybeUninit;
-use core::pin::Pin;
 use xp_core::i18n::{self, ids};
-const LAST: u8 = 1;
-const CREDENTIAL: u8 = 2;
-const FOUND: u8 = 4;
 const INPUT: u8 = 8;
 const REJECTED: u8 = 16;
 const COMMITTED: u8 = 32;
@@ -19,19 +12,13 @@ struct Scan {
     rssi: i32,
     index: u32,
 }
-union Scratch {
-    scan: Scan,
-    credential: CredentialView,
-}
 pub(super) struct Call<'a, H: Host> {
     owner: &'a Wifi<H>,
-    last: MaybeUninit<LastStorage>,
-    credential: MaybeUninit<CredentialStorage>,
-    scratch: MaybeUninit<Scratch>,
+    credential: Option<Credential>,
+    scan: Option<Scan>,
     revision: u32,
     flags: u8,
     keyboard_failed: bool,
-    _pin: PhantomPinned,
 }
 impl<'a, H: Host> Call<'a, H> {
     pub fn new(owner: &'a Wifi<H>, revision: u32, input: Option<Input>) -> Self {
@@ -43,13 +30,11 @@ impl<'a, H: Host> Call<'a, H> {
         });
         Self {
             owner,
-            last: MaybeUninit::uninit(),
-            credential: MaybeUninit::uninit(),
-            scratch: MaybeUninit::uninit(),
+            credential: None,
+            scan: None,
             revision,
             flags: if action { INPUT } else { 0 },
             keyboard_failed: false,
-            _pin: PhantomPinned,
         }
     }
     pub fn keyboard_failed(&self) -> bool {
@@ -61,11 +46,7 @@ impl<'a, H: Host> Call<'a, H> {
     pub fn scan_deleted(&self) -> bool {
         self.flags & SCAN_DELETED != 0
     }
-    pub fn check_current(self: Pin<&mut Self>) -> bool {
-        // No method moves the native placement values out of their pinned slots.
-        unsafe { self.get_unchecked_mut().current() }
-    }
-    fn current(&mut self) -> bool {
+    pub(super) fn current(&mut self) -> bool {
         if self.failed() {
             return false;
         }
@@ -80,33 +61,12 @@ impl<'a, H: Host> Call<'a, H> {
         }
         self.flags & REJECTED == 0
     }
-    fn lookup(&mut self, ssid: Bytes) -> u32 {
-        self.drop_credential();
-        let mut out = MaybeUninit::uninit();
-        let found = unsafe {
-            (self.owner.physical().credential_lookup)(
-                self.credential.as_mut_ptr(),
-                ssid,
-                out.as_mut_ptr(),
-            )
-        };
-        self.flags |= CREDENTIAL;
-        if found != 0 {
-            self.flags |= FOUND;
-        }
-        self.scratch.write(Scratch {
-            credential: unsafe { out.assume_init() },
-        });
-        u32::from(found)
+    fn lookup(&mut self, key: Option<&[u8]>) -> Result<u32, StorageError> {
+        self.credential = H::Store::lookup(key)?;
+        Ok(self.credential.is_some().into())
     }
     fn drop_credential(&mut self) {
-        if self.flags & CREDENTIAL != 0 {
-            unsafe { (self.owner.physical().credential_drop)(self.credential.as_mut_ptr()) };
-            self.flags &= !(CREDENTIAL | FOUND);
-        }
-    }
-    fn credential(&self) -> CredentialView {
-        unsafe { self.scratch.assume_init_ref().credential }
+        self.credential = None;
     }
     #[inline(never)]
     fn connected(&mut self) {
@@ -134,7 +94,7 @@ impl<'a, H: Host> Call<'a, H> {
             if !self.current() {
                 return;
             }
-            unsafe { (p.store_last)(Bytes::from_slice((*o.owned()).selected.as_bytes())) };
+            H::Store::last(unsafe { (*o.owned()).selected.as_bytes() });
         }
         unsafe { (p.plugin_drain)(o.object()) };
     }
@@ -152,7 +112,7 @@ impl<'a, H: Host> Call<'a, H> {
                     if !self.current() {
                         return Ok(0);
                     }
-                    unsafe { (p.store_load)() };
+                    H::Store::load();
                 }
                 let _guard = o.resource();
                 if !self.current() {
@@ -165,7 +125,7 @@ impl<'a, H: Host> Call<'a, H> {
                 r.ip = [0; 16];
                 r.error = c"".as_ptr();
                 r.attempts.clear();
-                let count = unsafe { (p.store_count)() };
+                let count = H::Store::count();
                 r.attempts.try_reserve(count as usize)?;
                 return Ok(count);
             }
@@ -191,30 +151,28 @@ impl<'a, H: Host> Call<'a, H> {
                 o.diagnostic(Diagnostic::ExitEnd, Bytes::EMPTY, 0);
             }
             LastCredential => {
-                let last = unsafe { (p.last_ssid)(self.last.as_mut_ptr()) };
-                self.flags |= LAST;
-                return Ok(if last.len == 0 { 0 } else { self.lookup(last) });
+                return self.lookup(None);
             }
             CredentialFlags => {
                 let _guard = o.resource();
-                if !self.current() || self.flags & FOUND == 0 {
+                if !self.current() || self.credential.is_none() {
                     return Ok(0);
                 }
-                let cred = self.credential();
-                let ssid = unsafe { cred.ssid.as_slice() };
+                let cred = self.credential.as_ref().ok_or(StorageError::Capacity)?;
+                let ssid = cred.ssid.as_slice();
                 let attempted = unsafe { (*o.owned()).attempts.as_slice() }
                     .iter()
                     .any(|a| a.as_bytes() == ssid);
-                return Ok(u32::from(attempted) | (u32::from(cred.password.len != 0) << 1));
+                return Ok(u32::from(attempted) | (u32::from(!cred.password.is_empty()) << 1));
             }
             CopyAutoCredential => {
                 let _guard = o.resource();
                 if !self.current() {
                     return Ok(0);
                 }
-                let cred = self.credential();
-                let ssid = unsafe { cred.ssid.as_slice() };
-                let password = unsafe { cred.password.as_slice() };
+                let cred = self.credential.as_ref().ok_or(StorageError::Capacity)?;
+                let ssid = cred.ssid.as_slice();
+                let password = cred.password.as_slice();
                 let r = unsafe { &mut *o.owned() };
                 // Stage every fallible operation before publishing the attempted credential.
                 r.selected.try_reserve(ssid.len())?;
@@ -230,7 +188,7 @@ impl<'a, H: Host> Call<'a, H> {
                         .max(1);
                     r.attempts.try_reserve(capacity)?;
                 }
-                o.diagnostic(Diagnostic::AutoAttempt, cred.ssid, 0);
+                o.diagnostic(Diagnostic::AutoAttempt, Bytes::from_slice(ssid), 0);
                 r.attempts.try_push(attempt)?;
                 r.selected.write_joined(&[ssid])?;
                 r.password.write_joined(&[password])?;
@@ -277,7 +235,7 @@ impl<'a, H: Host> Call<'a, H> {
                     scan.rssi = (p.scan_rssi)(value)
                 };
                 let present = scan.ssid[0] != 0;
-                self.scratch.write(Scratch { scan });
+                self.scan = Some(scan);
                 return Ok(u32::from(present));
             }
             ScanFind => {
@@ -285,7 +243,7 @@ impl<'a, H: Host> Call<'a, H> {
                 if !self.current() {
                     return Ok(0);
                 }
-                let scan = unsafe { self.scratch.assume_init_ref().scan };
+                let scan = self.scan.ok_or(StorageError::Capacity)?;
                 let n = scan.ssid.iter().position(|b| *b == 0).unwrap_or(32);
                 return Ok(unsafe { (*o.owned()).rows.as_slice() }
                     .iter()
@@ -297,12 +255,12 @@ impl<'a, H: Host> Call<'a, H> {
                 if !self.current() {
                     return Ok(0);
                 }
-                let scan = unsafe { self.scratch.assume_init_ref().scan };
+                let scan = self.scan.ok_or(StorageError::Capacity)?;
                 let n = scan.ssid.iter().position(|b| *b == 0).unwrap_or(32);
                 let r = unsafe { &mut *o.owned() };
                 let encrypted = unsafe { (p.scan_encrypted)(scan.index) } != 0;
                 if matches!(operation, ScanAppend) {
-                    let saved = unsafe { (p.store_has)(Bytes::from_slice(&scan.ssid[..n])) } != 0;
+                    let saved = H::Store::has(&scan.ssid[..n]);
                     let row = Row::scan(
                         &scan.ssid[..n],
                         scan.rssi,
@@ -321,7 +279,7 @@ impl<'a, H: Host> Call<'a, H> {
                     return Ok(0);
                 }
                 return Ok(if value == u32::MAX {
-                    unsafe { self.scratch.assume_init_ref().scan.rssi }
+                    self.scan.ok_or(StorageError::Capacity)?.rssi
                 } else {
                     (unsafe { (*o.owned()).rows.as_slice() })[value as usize].rssi()
                 } as u32);
@@ -410,7 +368,7 @@ impl<'a, H: Host> Call<'a, H> {
                 } else {
                     r.selected.as_bytes()
                 };
-                return Ok(self.lookup(Bytes::from_slice(ssid)));
+                return self.lookup(Some(ssid));
             }
             SelectRow | CopySelected => {
                 let _guard = o.resource();
@@ -431,9 +389,13 @@ impl<'a, H: Host> Call<'a, H> {
                     return Ok(0);
                 }
                 unsafe {
-                    (*o.owned())
-                        .password
-                        .try_assign(self.credential().password.as_slice())
+                    (*o.owned()).password.try_assign(
+                        self.credential
+                            .as_ref()
+                            .ok_or(StorageError::Capacity)?
+                            .password
+                            .as_slice(),
+                    )
                 }?;
                 self.flags |= COMMITTED;
                 self.drop_credential();
@@ -541,11 +503,11 @@ impl<'a, H: Host> Call<'a, H> {
                     return Ok(0);
                 }
                 let r = unsafe { &mut *o.owned() };
-                let ssid = Bytes::from_slice(r.selected.as_bytes());
+                let ssid = r.selected.as_bytes();
                 if matches!(operation, Save) {
-                    unsafe { (p.store_save)(ssid, Bytes::from_slice(r.password.as_bytes())) };
+                    H::Store::save(ssid, r.password.as_bytes());
                 } else {
-                    unsafe { (p.store_remove)(ssid) };
+                    H::Store::remove(ssid);
                     if let Some(row) = r
                         .rows
                         .as_mut_slice()
@@ -560,14 +522,6 @@ impl<'a, H: Host> Call<'a, H> {
             Haptic => o.host.haptic(value != 0),
         }
         Ok(0)
-    }
-}
-impl<H: Host> Drop for Call<'_, H> {
-    fn drop(&mut self) {
-        self.drop_credential();
-        if self.flags & LAST != 0 {
-            unsafe { (self.owner.physical().last_ssid_drop)(self.last.as_mut_ptr()) };
-        }
     }
 }
 impl<H: Host> Call<'_, H> {
@@ -620,13 +574,11 @@ impl<H: Host> Call<'_, H> {
         }
     }
 }
-impl<H: Host> wifi::EffectHost for Pin<&mut Call<'_, H>> {
+impl<H: Host> wifi::EffectHost for Call<'_, H> {
     fn publish(&mut self, next: &mut wifi::State) {
-        // The private implementation mutates fields without moving the native slots.
-        unsafe { self.as_mut().get_unchecked_mut().publish(next) }
+        self.publish(next)
     }
     fn call(&mut self, operation: wifi::Call, value: u32) -> u32 {
-        // Placement construction is reachable only after the caller pins the storage.
-        unsafe { self.as_mut().get_unchecked_mut().call(operation, value) }
+        self.call(operation, value)
     }
 }

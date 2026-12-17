@@ -17,6 +17,9 @@
  */
 namespace obfuscation {
 
+// Stable six-byte eFuse MAC shared by the native and Rust store codecs.
+const uint8_t* getHwKey();
+
 // XOR obfuscate/deobfuscate in-place using hardware MAC key (symmetric operation)
 void xorTransform(std::string& data);
 

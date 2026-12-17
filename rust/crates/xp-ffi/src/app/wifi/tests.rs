@@ -5,9 +5,7 @@ use std::{cell::RefCell, vec, vec::Vec};
 use xp_ui::{
     app::Services as _,
     network::{
-        wifi_physical::{
-            Bytes, CredentialStorage, CredentialView, Diagnostic, LastStorage, PaintData,
-        },
+        wifi_physical::{Bytes, Diagnostic, PaintData},
         wifi_view,
     },
     scene::{Command, Rect},
@@ -134,16 +132,6 @@ static XP_WIFI_PHYSICAL: Physical = Physical {
     line: c!(a:*mut c_void,b:i32;i32;|_,_|20),
     paint: c!(a:*mut c_void,b:*const Command,c:Rect,d:*const PaintData;();|_,_,_,_|()),
     read_mac: c!(a:*mut u8;i32;|out|{unsafe{ptr::write_bytes(out,0,6)};0}),
-    last_ssid_drop: c!(a:*mut LastStorage;();|_|()),
-    last_ssid: c!(a:*mut LastStorage;Bytes;|_|Bytes::EMPTY),
-    credential_lookup: c!(a:*mut CredentialStorage,b:Bytes,c:*mut CredentialView;u8;|_,_,out|{unsafe{out.write(CredentialView{ssid:Bytes::EMPTY,password:Bytes::EMPTY})};0}),
-    credential_drop: c!(a:*mut CredentialStorage;();|_|()),
-    store_load: c!(;();||{assert!(kb::wifi_locked());event("store_load");}),
-    store_save: c!(a:Bytes,b:Bytes;();|_,_|{assert!(kb::wifi_locked()&&state(|s|s.resource));event("save");}),
-    store_remove: c!(a:Bytes;();|_|()),
-    store_last: c!(a:Bytes;();|_|{assert!(kb::wifi_locked()&&!state(|s|s.resource));event("last");}),
-    store_count: c!(;u32;||0),
-    store_has: c!(a:Bytes;u8;|_|0),
     station_mode: c!(;();||()),
     disconnect: c!(;();||event("disconnect")),
     scan_begin: c!(;();||state(|s|s.scan= -1)),
@@ -395,4 +383,31 @@ fn negative_expired_native_wifi_result() {
         );
     }
     core::hint::black_box(unsafe { &*saved }.ssid.as_slice());
+}
+
+impl wifi_owner::Credentials for NativeHost {
+    fn lookup(
+        _: Option<&[u8]>,
+    ) -> Result<Option<wifi_owner::Credential>, xp_ui::network::wifi_resources::Error> {
+        Ok(None)
+    }
+    fn load() {
+        assert!(kb::wifi_locked());
+        event("store_load");
+    }
+    fn count() -> u32 {
+        0
+    }
+    fn has(_: &[u8]) -> bool {
+        false
+    }
+    fn save(_: &[u8], _: &[u8]) {
+        assert!(kb::wifi_locked() && state(|s| s.resource));
+        event("save");
+    }
+    fn remove(_: &[u8]) {}
+    fn last(_: &[u8]) {
+        assert!(kb::wifi_locked() && !state(|s| s.resource));
+        event("last");
+    }
 }

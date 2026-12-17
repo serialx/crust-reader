@@ -1,5 +1,5 @@
 extern crate std;
-use super::super::wifi_physical::{CredentialStorage, CredentialView, LastStorage, PaintData};
+use super::super::wifi_physical::PaintData;
 use super::super::wifi_resources::Global;
 use super::*;
 pub(super) use crate::network::stable_owner::StableOwner;
@@ -77,8 +77,6 @@ pub struct Fixture {
     pub resource: Cell<bool>,
     pub render: Cell<bool>,
     pub credential: Cell<bool>,
-    pub credential_slot: Cell<*mut CredentialStorage>,
-    pub last_slot: Cell<*mut LastStorage>,
     pub target: Cell<*const Wifi<TestHost>>,
     pub reject_at: Cell<Option<&'static str>>,
     pub input: Cell<(Input, bool)>,
@@ -109,6 +107,7 @@ impl Drop for TestHost {
 }
 unsafe impl Host for TestHost {
     type Memory = TestMemory;
+    type Store = TestHost;
     fn allocate_owner(layout: Layout) -> *mut u8 {
         if FAIL_OWNER.with(|f| f.replace(false)) {
             ptr::null_mut()
@@ -229,50 +228,66 @@ unsafe extern "C" fn resource(object: *mut c_void, acquire: u8) {
         f.event("resource_unlock");
     }
 }
-unsafe extern "C" fn lookup(
-    slot: *mut CredentialStorage,
-    key: Bytes,
-    out: *mut CredentialView,
-) -> u8 {
-    let f = current();
-    f.event("credential");
-    assert!(!f.credential.replace(true));
-    assert!(f.credential_slot.replace(slot).is_null());
-    let found = f
-        .data
-        .borrow()
-        .credentials
-        .iter()
-        .find(|(s, _)| s.as_slice() == unsafe { key.as_slice() })
-        .cloned();
-    let present = found.is_some();
-    let loan = slot.cast::<Option<(Vec<u8>, Vec<u8>)>>();
-    unsafe {
-        loan.write(found);
-        out.write(if let Some((ssid, password)) = &*loan {
-            CredentialView {
-                ssid: Bytes::from_slice(ssid),
-                password: Bytes::from_slice(password),
-            }
-        } else {
-            CredentialView {
-                ssid: Bytes::EMPTY,
-                password: Bytes::EMPTY,
-            }
-        })
-    };
-    present.into()
+impl Drop for Credential {
+    fn drop(&mut self) {
+        assert!(current().credential.replace(false));
+        current().event("credential_drop");
+    }
 }
-unsafe extern "C" fn drop_credential(slot: *mut CredentialStorage) {
-    let f = current();
-    assert_eq!(
-        f.credential_slot.replace(ptr::null_mut()),
-        slot,
-        "native credential storage moved"
-    );
-    assert!(f.credential.replace(false));
-    f.event("credential_drop");
-    unsafe { ptr::drop_in_place(slot.cast::<Option<(Vec<u8>, Vec<u8>)>>()) };
+impl Credentials for TestHost {
+    fn lookup(key: Option<&[u8]>) -> Result<Option<Credential>, StorageError> {
+        let f = current();
+        let data = f.data.borrow();
+        if key.is_none() && data.last.is_empty() {
+            return Ok(None);
+        }
+        f.event("credential");
+        Ok(data
+            .credentials
+            .iter()
+            .find(|(s, _)| s == key.unwrap_or(&data.last))
+            .cloned()
+            .map(|(ssid, password)| {
+                assert!(!f.credential.replace(true));
+                Credential { ssid, password }
+            }))
+    }
+    fn load() {
+        assert!(current().render.get() && !current().resource.get());
+        current().event("store_load");
+    }
+    fn count() -> u32 {
+        current().data.borrow().credentials.len() as u32
+    }
+    fn has(key: &[u8]) -> bool {
+        current()
+            .data
+            .borrow()
+            .credentials
+            .iter()
+            .any(|(s, _)| s == key)
+    }
+    fn save(s: &[u8], p: &[u8]) {
+        let f = current();
+        assert!(f.render.get() && f.resource.get());
+        f.event("store_save");
+        f.data
+            .borrow_mut()
+            .credentials
+            .push((s.to_vec(), p.to_vec()));
+    }
+    fn remove(key: &[u8]) {
+        let f = current();
+        assert!(f.render.get() && f.resource.get());
+        f.event("store_remove");
+        f.data.borrow_mut().credentials.retain(|(s, _)| s != key);
+    }
+    fn last(key: &[u8]) {
+        let f = current();
+        assert!(f.render.get() && !f.resource.get());
+        f.event("store_last");
+        f.data.borrow_mut().last = key.to_vec();
+    }
 }
 macro_rules! c {
     ($($name:ident : $ty:ty),*; $ret:ty; $body:expr) => {{
@@ -323,62 +338,6 @@ static PHYSICAL: Physical = Physical {
     read_mac: c!(a0: *mut u8; i32; |out| {
         unsafe { ptr::copy_nonoverlapping([0, 1, 2, 3, 4, 255].as_ptr(), out, 6) };
         0
-    }),
-    last_ssid_drop: c!(a0: *mut LastStorage; (); |slot| {
-        assert_eq!(current().last_slot.replace(ptr::null_mut()), slot, "native last-SSID storage moved");
-        current().event("last_drop");
-        unsafe { ptr::drop_in_place(slot.cast::<Vec<u8>>()) };
-    }),
-    last_ssid: c!(a0: *mut LastStorage; Bytes; |slot| {
-        assert!(current().last_slot.replace(slot).is_null());
-        current().event("last");
-        let value = current().data.borrow().last.clone();
-        let out = slot.cast::<Vec<u8>>();
-        unsafe {
-            out.write(value);
-            Bytes::from_slice(&*out)
-        }
-    }),
-    credential_lookup: lookup,
-    credential_drop: drop_credential,
-    store_load: c!(; (); || {
-        assert!(current().render.get());
-        assert!(!current().resource.get());
-        current().event("store_load");
-    }),
-    store_save: c!(a0: Bytes, a1: Bytes; (); |s, p| {
-        let f = current();
-        assert!(f.render.get() && f.resource.get());
-        f.event("store_save");
-        f.data.borrow_mut().credentials.push((
-            unsafe { s.as_slice() }.to_vec(),
-            unsafe { p.as_slice() }.to_vec(),
-        ));
-    }),
-    store_remove: c!(a0: Bytes; (); |key| {
-        let f = current();
-        assert!(f.render.get() && f.resource.get());
-        f.event("store_remove");
-        f.data
-            .borrow_mut()
-            .credentials
-            .retain(|(s, _)| s.as_slice() != unsafe { key.as_slice() });
-    }),
-    store_last: c!(a0: Bytes; (); |key| {
-        let f = current();
-        assert!(f.render.get() && !f.resource.get());
-        f.event("store_last");
-        f.data.borrow_mut().last = unsafe { key.as_slice() }.to_vec();
-    }),
-    store_count: c!(; u32; || current().data.borrow().credentials.len() as u32),
-    store_has: c!(a0: Bytes; u8; |key| {
-        current()
-            .data
-            .borrow()
-            .credentials
-            .iter()
-            .any(|(s, _)| s.as_slice() == unsafe { key.as_slice() })
-            .into()
     }),
     station_mode: c!(; (); || current().event("station")),
     disconnect: c!(; (); || current().event("disconnect")),
@@ -467,8 +426,6 @@ pub fn rig() -> (StableOwner<Wifi<TestHost>>, Rc<Fixture>) {
         resource: Cell::new(false),
         render: Cell::new(false),
         credential: Cell::new(false),
-        credential_slot: Cell::new(ptr::null_mut()),
-        last_slot: Cell::new(ptr::null_mut()),
         target: Cell::new(ptr::null()),
         reject_at: Cell::new(None),
         input: Cell::new((Input::default(), false)),

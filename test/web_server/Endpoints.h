@@ -282,47 +282,44 @@ inline OpdsStub OPDS_STORE;
 struct WifiCredential {
   std::string ssid, password;
 };
-struct WifiCredentialSummary {
-  std::string ssid;
-  bool hasPassword, isLastConnected;
-};
-struct WifiStoreStub {
-  std::vector<WifiCredential> credentials;
-  std::vector<WifiCredentialSummary> getCredentialSummaries() const {
-    std::vector<WifiCredentialSummary> out;
-    for (auto& c : credentials) out.push_back({c.ssid, !c.password.empty(), false});
-    return out;
-  }
-  std::optional<WifiCredential> getCredentialAt(size_t i) const {
-    return i < credentials.size() ? std::optional(credentials[i]) : std::nullopt;
-  }
-  std::optional<std::string> getSsidAt(size_t i) const {
-    return i < credentials.size() ? std::optional(credentials[i].ssid) : std::nullopt;
-  }
-  bool addCredential(const std::string& ssid, const std::string& password) {
-    host::trace.emplace_back("wifi-add:" + ssid);
-    if (host::fail("wifi-add")) return false;
-    for (auto& c : credentials)
-      if (c.ssid == ssid) {
-        c.password = password;
-        return true;
-      }
-    if (credentials.size() >= 8) return false;
-    credentials.push_back({ssid, password});
-    return true;
-  }
-  bool removeCredential(const std::string& ssid) {
-    host::trace.emplace_back("wifi-remove:" + ssid);
-    if (host::fail("wifi-remove")) return false;
-    for (auto it = credentials.begin(); it != credentials.end(); ++it)
-      if (it->ssid == ssid) {
-        credentials.erase(it);
-        return true;
-      }
-    return false;
-  }
-};
-inline WifiStoreStub WIFI_STORE;
+#include <xp_wifi_store.h>
+extern "C" void xp_test_wifi_seed(XpStoreBytes, XpStoreBytes);
+extern "C" void xp_test_wifi_reset(bool (*)(XpStoreBytes, bool));
+
+// Keep the original transcript's operation traces and injected failures while
+// using the real Rust rows. Fixture setup runs outside the allocation budget.
+const XpWifiStorage XP_WIFI_STORAGE{
+    .lock = [](bool, bool) {},
+    .init = [](void*) {},
+    .destroy = [](void*) {},
+    .exists = [] { return false; },
+    .read = [](void*) -> XpStoreBytes { std::abort(); },
+    .mkdir = [] { std::abort(); },
+    .append = [](void*, const uint8_t*, size_t) -> bool { std::abort(); },
+    .write = [](void*) -> bool { std::abort(); },
+    .key = []() -> const uint8_t* { std::abort(); },
+    .encode = [](uint8_t*, size_t, size_t*, const uint8_t*, size_t) -> int { std::abort(); },
+    .decode = [](uint8_t*, size_t, size_t*, const uint8_t*, size_t) -> int { std::abort(); },
+    .log = [](uint32_t, size_t, size_t) {}};
+inline void seedWifi(const std::vector<WifiCredential>& rows) {
+  xp_test_wifi_reset([](XpStoreBytes key, bool add) {
+    const char* op = add ? "wifi-add" : "wifi-remove";
+    host::trace.emplace_back(std::string(op) + ":" + std::string(reinterpret_cast<const char*>(key.data), key.len));
+    return !host::fail(op);
+  });
+  auto bytes = [](const std::string& s) { return XpStoreBytes{reinterpret_cast<const uint8_t*>(s.data()), s.size()}; };
+  for (const auto& row : rows) xp_test_wifi_seed(bytes(row.ssid), bytes(row.password));
+}
+inline std::vector<WifiCredential> takeWifi() {
+  std::vector<WifiCredential> rows;
+  for (size_t i = 0; i < xp_wifi_store_count(); ++i)
+    xp_wifi_store_at(i, &rows, [](void* ctx, XpStoreBytes key, XpStoreBytes pass) {
+      static_cast<std::vector<WifiCredential>*>(ctx)->push_back(
+          {{reinterpret_cast<const char*>(key.data), key.len}, {reinterpret_cast<const char*>(pass.data), pass.len}});
+    });
+  xp_test_wifi_reset(nullptr);
+  return rows;
+}
 namespace PluginLocations {
 struct Entry {
   std::string name, dir;

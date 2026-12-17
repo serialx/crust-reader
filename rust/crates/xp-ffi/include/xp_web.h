@@ -209,11 +209,6 @@ typedef struct {
   XpWebText name, url, username, password;
   XpWebHeader headers[2];
 } XpWebOpds;
-typedef struct {
-  XpWebText ssid, password;
-  bool has_password, last_connected;
-} XpWebWifi;
-typedef enum { XP_WEB_WIFI_SUMMARY, XP_WEB_WIFI_CREDENTIAL, XP_WEB_WIFI_SSID } XpWebWifiRead;
 typedef enum {
   XP_WEB_CONFIG_PAGE,
   XP_WEB_CONFIG_SETTINGS,
@@ -265,9 +260,6 @@ typedef struct {
   bool (*opds)(void*, size_t, XpWebOpds*);
   bool (*put_opds)(void*, int32_t, const XpWebOpds*);
   void (*remove_opds)(void*, size_t);
-  bool (*wifi)(void*, size_t, uint32_t read, XpWebWifi*);
-  bool (*put_wifi)(void*, XpWebText, XpWebText);
-  bool (*remove_wifi)(void*, XpWebText);
   XpWebAsset page;
   void (*diagnostic)(void*, uint32_t, size_t, XpWebText);
 } XpWebConfig;

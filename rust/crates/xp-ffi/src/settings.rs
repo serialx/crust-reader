@@ -1,8 +1,11 @@
-//! Persistence policy. All storage, codec and container leaves are synchronous C callbacks.
+//! Persistence policy and shared store codecs.
 #[path = "settings/ble.rs"]
 mod ble;
 #[path = "settings/sync.rs"]
 mod sync;
+#[cfg(not(test))]
+#[path = "settings/wifi.rs"]
+pub(crate) mod wifi;
 #[path = "settings/wire.rs"]
 pub(crate) mod wire;
 use core::ffi::c_void;
@@ -53,7 +56,6 @@ enum RowEdit {
 #[derive(Clone, Copy)]
 enum StoreKind {
     Recent = 0,
-    Wifi = 1,
     Opds = 2,
     Tokens = 3,
 }
@@ -85,9 +87,7 @@ enum Mutation {
     RecentAdd = 0,
     RecentUpdate = 1,
     Remove = 2,
-    WifiUpsert = 3,
     TokenPut = 4,
-    WifiRemove = 5,
 }
 #[repr(u32)]
 #[derive(Clone, Copy)]
@@ -440,11 +440,10 @@ unsafe fn password(
     true
 }
 
-// Store kinds: recent books, Wi-Fi credentials, OPDS servers, OPDS tokens.
+// Store kinds: recent books, OPDS servers, OPDS tokens.
 fn collection(kind: StoreKind) -> JsonPath {
     JsonPath::root(match kind {
         StoreKind::Recent => c"books",
-        StoreKind::Wifi => c"credentials",
         StoreKind::Opds => c"servers",
         StoreKind::Tokens => c"tokens",
     })
@@ -452,7 +451,6 @@ fn collection(kind: StoreKind) -> JsonPath {
 fn fields(kind: StoreKind) -> [&'static core::ffi::CStr; 4] {
     match kind {
         StoreKind::Recent => [c"path", c"title", c"author", c"coverBmpPath"],
-        StoreKind::Wifi => [c"ssid", c"password_obf", c"", c""],
         StoreKind::Opds => [c"name", c"url", c"username", c"password_obf"],
         StoreKind::Tokens => [c"url", c"access_obf", c"refresh_obf", c"refresh_url"],
     }
@@ -475,9 +473,6 @@ pub unsafe extern "C" fn xp_store_rows_load(
     } else {
         8
     };
-    if matches!(kind, StoreKind::Wifi) {
-        rows.set(usize::MAX, 8, json.root_text(c"lastConnectedSsid"));
-    }
     rows.edit(RowEdit::Clear, 0);
     let size = json.num(&root, JsonQuery::ArraySize, 0) as usize;
     rows.edit(RowEdit::Reserve, size.min(limit));
@@ -493,56 +488,6 @@ pub unsafe extern "C" fn xp_store_rows_load(
             StoreKind::Recent => {
                 for (field, key) in keys.iter().enumerate().skip(1) {
                     rows.set_recent(usize::MAX, field as u32, json.text(&root.field(index, key)));
-                }
-            }
-            StoreKind::Wifi => {
-                let length = root.field(index, c"password_len");
-                let has_length = json.num(&length, JsonQuery::Null, 0) == 0;
-                let expected = json.num(&length, JsonQuery::Usize, 0) as usize;
-                if has_length {
-                    if json.num(&length, JsonQuery::IsUsize, 0) == 0 {
-                        rows.diagnostic(RowEvent::InvalidLength, 0, 0, 0);
-                        resave = true;
-                        continue;
-                    }
-                    if expected > 64 {
-                        rows.diagnostic(RowEvent::OversizeLength, expected, 0, 0);
-                        resave = true;
-                        continue;
-                    }
-                }
-                if !password(rows, json, root, index, 1, 64, &mut resave) {
-                    rows.diagnostic(RowEvent::OversizePassword, 0, 0, 0);
-                    resave = true;
-                    continue;
-                }
-                let decoded = rows.get(usize::MAX, 1);
-                let mut valid = true;
-                if has_length {
-                    if decoded.len != expected {
-                        rows.diagnostic(RowEvent::LengthMismatch, expected, decoded.len, 0);
-                        valid = false;
-                    }
-                } else {
-                    resave = true;
-                }
-                let checksum = root.field(index, c"password_crc32");
-                if json.num(&checksum, JsonQuery::IsU32, 0) != 0 {
-                    if crate::xp_crc32(decoded.data, decoded.len)
-                        != json.num(&checksum, JsonQuery::U32, 0) as u32
-                    {
-                        rows.diagnostic(RowEvent::ChecksumMismatch, 0, 0, 0);
-                        valid = false;
-                    }
-                } else if json.num(&checksum, JsonQuery::Null, 0) != 0 {
-                    resave = true;
-                } else {
-                    rows.diagnostic(RowEvent::InvalidChecksum, 0, 0, 0);
-                    valid = false;
-                }
-                if !valid {
-                    resave = true;
-                    continue;
                 }
             }
             StoreKind::Opds => {
@@ -585,46 +530,15 @@ pub unsafe extern "C" fn xp_store_rows_save(kind: u32, json: *const JsonOps, row
     let kind = StoreKind::from_abi(kind);
     let (json, rows) = (&*json, &*rows);
     let root = collection(kind);
-    if matches!(kind, StoreKind::Wifi) {
-        rows.emit(
-            json,
-            &JsonPath::root(c"lastConnectedSsid"),
-            usize::MAX,
-            8,
-            false,
-        );
-    }
     json.put(&root, JsonWrite::Array, 0);
     for index in 0..rows.count() {
-        for (field, key) in fields(kind)
-            .iter()
-            .take(if matches!(kind, StoreKind::Wifi) {
-                2
-            } else {
-                4
-            })
-            .enumerate()
-        {
+        for (field, key) in fields(kind).iter().enumerate() {
             let obf = match kind {
-                StoreKind::Wifi => field == 1,
                 StoreKind::Opds => field == 3,
                 StoreKind::Tokens => field == 1 || field == 2,
                 StoreKind::Recent => false,
             };
             rows.emit(json, &root.field(index, key), index, field as u32, obf);
-        }
-        if matches!(kind, StoreKind::Wifi) {
-            let pass = rows.get(index, 1);
-            json.put(
-                &root.field(index, c"password_len"),
-                JsonWrite::Number,
-                pass.len as u64,
-            );
-            json.put(
-                &root.field(index, c"password_crc32"),
-                JsonWrite::Number,
-                crate::xp_crc32(pass.data, pass.len) as u64,
-            );
         }
         if matches!(kind, StoreKind::Opds) {
             let mut path = root.field(index, c"headers");
@@ -1257,7 +1171,7 @@ pub unsafe extern "C" fn xp_store_find(rows: *const Rows, field: u32, key: Bytes
 
 /// # Safety
 /// args contains four borrowed strings. The facade owns all mutation allocations.
-/// Actions: 0 recent add, 1 recent update, 2 remove by key, 3 Wi-Fi upsert, 4 token put.
+/// Actions: 0 recent add, 1 recent update, 2 remove by key, 4 token put.
 /// Result: 0 missing/full, 1 unchanged, 2 updated, 3 inserted, 4 removed.
 #[no_mangle]
 pub unsafe extern "C" fn xp_store_mutate(
@@ -1298,36 +1212,12 @@ pub unsafe extern "C" fn xp_store_mutate(
             }
             MutationResult::Updated as u32
         }
-        Mutation::Remove | Mutation::WifiRemove => {
+        Mutation::Remove => {
             if index == usize::MAX {
                 return MutationResult::Rejected as u32;
             }
             r.edit(RowEdit::Erase, index);
-            if action == Mutation::WifiRemove as u32 && same(r.get(usize::MAX, 8), *args) {
-                r.set(
-                    usize::MAX,
-                    8,
-                    Bytes {
-                        data: c"".as_ptr().cast(),
-                        len: 0,
-                    },
-                );
-            }
             MutationResult::Removed as u32
-        }
-        Mutation::WifiUpsert => {
-            if index != usize::MAX {
-                r.set(index, 1, *args.add(1));
-                MutationResult::Updated as u32
-            } else {
-                if r.count() >= 8 {
-                    return MutationResult::Rejected as u32;
-                }
-                r.set(usize::MAX, 0, *args);
-                r.set(usize::MAX, 1, *args.add(1));
-                r.edit(RowEdit::AppendMove, 0);
-                MutationResult::Inserted as u32
-            }
         }
         Mutation::TokenPut => {
             if (*args.add(1)).len == 0 {
@@ -1416,7 +1306,6 @@ impl StoreKind {
     fn from_abi(value: u32) -> Self {
         match value {
             0 => Self::Recent,
-            1 => Self::Wifi,
             2 => Self::Opds,
             _ => Self::Tokens,
         }
@@ -1428,24 +1317,11 @@ impl Mutation {
             0 => Self::RecentAdd,
             1 => Self::RecentUpdate,
             2 => Self::Remove,
-            3 => Self::WifiUpsert,
-            5 => Self::WifiRemove,
             _ => Self::TokenPut,
         }
     }
 }
 
-/// # Safety
-/// Rows contains the Wi-Fi facade's extra string, and value is valid for its length.
-#[no_mangle]
-pub unsafe extern "C" fn xp_store_last_connected(rows: *const Rows, value: Bytes) -> bool {
-    let rows = &*rows;
-    if same(rows.get(usize::MAX, 8), value) {
-        return false;
-    }
-    rows.set(usize::MAX, 8, value);
-    true
-}
 #[no_mangle]
 pub extern "C" fn xp_store_string_length(
     len: u32,

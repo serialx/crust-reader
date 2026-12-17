@@ -12,11 +12,8 @@ use core::{
 };
 
 #[test]
-fn byte_only_store_loans_and_narrow_drawing_have_the_frozen_layout() {
-    assert_eq!(size_of::<Physical>(), 39 * size_of::<usize>());
-    assert_eq!(size_of::<LastStorage>(), 7 * size_of::<usize>());
-    assert_eq!(size_of::<CredentialStorage>(), 13 * size_of::<usize>());
-    assert_eq!(size_of::<CredentialView>(), 4 * size_of::<usize>());
+fn physical_leaves_and_narrow_drawing_have_the_frozen_layout() {
+    assert_eq!(size_of::<Physical>(), 29 * size_of::<usize>());
     assert_eq!(
         core::mem::offset_of!(PaintData, kind),
         4 * size_of::<usize>()
@@ -24,19 +21,10 @@ fn byte_only_store_loans_and_narrow_drawing_have_the_frozen_layout() {
     assert_eq!(align_of::<PaintData>(), align_of::<usize>());
 }
 #[test]
-fn store_loans_preserve_bytes_without_native_string_tokens() {
-    let ssid = Box::new(*b"n\0etwork");
-    let password = Box::new(*b"password");
-    let view = CredentialView {
-        ssid: Bytes::from_slice(ssid.as_slice()),
-        password: Bytes::from_slice(password.as_slice()),
-    };
-    assert_eq!(unsafe { view.ssid.as_slice() }, b"n\0etwork");
-    assert_eq!(unsafe { view.password.as_slice() }, b"password");
+fn byte_views_preserve_embedded_nuls() {
+    let ssid = b"n\0etwork";
+    assert_eq!(unsafe { Bytes::from_slice(ssid).as_slice() }, ssid);
     assert!(unsafe { Bytes::EMPTY.as_slice() }.is_empty());
-    // The native slots are dropped only after these byte loans end.
-    drop(password);
-    drop(ssid);
 }
 #[derive(Debug, PartialEq)]
 struct Facts {

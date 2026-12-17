@@ -105,23 +105,26 @@ pub struct Facts {
 }
 
 impl Facts {
+    pub(crate) fn screen(&self) -> Rect {
+        rect(0, 0, self.width, self.height)
+    }
+
+    pub(crate) fn safe_rect(&self) -> Rect {
+        Rect {
+            x: self.left,
+            y: self.top,
+            w: self.width.wrapping_sub(self.left).wrapping_sub(self.right),
+            h: self.height.wrapping_sub(self.top).wrapping_sub(self.bottom),
+        }
+    }
+
     pub fn compose(&self, body_line_height: i32) -> Layout {
         // Match DeviceContext::safeRect and themeTokensForLineHeight, including
         // the SDK defaults for a missing font. Hints are reserved by the view.
         let line = i32::from(body_line_height as i16);
         Layout {
-            screen: Rect {
-                x: 0,
-                y: 0,
-                w: self.width,
-                h: self.height,
-            },
-            safe: Rect {
-                x: self.left,
-                y: self.top,
-                w: self.width.wrapping_sub(self.left).wrapping_sub(self.right),
-                h: self.height.wrapping_sub(self.top).wrapping_sub(self.bottom),
-            },
+            screen: self.screen(),
+            safe: self.safe_rect(),
             space_sm: (line / 6).max(4) as i16,
             space_md: 8,
             space_lg: 16,

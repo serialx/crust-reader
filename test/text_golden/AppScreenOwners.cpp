@@ -104,7 +104,17 @@ extern "C" void xp_keyboard_chrome(void*, const XpUiCommand* c, XpUiRect, XpAppT
   else
     drawSideButtonHints(*gfx, ">", "<");
 }
-extern "C" void xp_settings_shell_snapshot(XpUiSettingsLayout* l) { listLayout(*l); }
+extern "C" void xp_settings_shell_metrics(XpUiUtilityFacts* facts, XpUiSettingsLayout* l) {
+  listLayout(*l);
+  *facts = {};
+  facts->width = l->list.screen.w;
+  facts->height = l->list.screen.h;
+  facts->metrics.body_font = l->list.font;
+  facts->metrics.small_font = l->small_font;
+  facts->metrics.hints_height = l->hints_height;
+  facts->metrics.header_height = l->header_height;
+  facts->metrics.spacing = l->spacing;
+}
 extern "C" void xp_settings_shell_paint(const XpUiCommand* c, XpUiRect clip, const char* title, uint8_t icon) {
   static constexpr const freeink::Icon* icons[] = {&icon_settings_32, &icon_smartphone_32, &icon_book_open_32,
                                                    &icon_pointer_32,  &icon_library_32,    &icon_wifi_32};

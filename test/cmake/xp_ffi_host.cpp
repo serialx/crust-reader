@@ -203,7 +203,7 @@ extern "C" __attribute__((weak)) const XpWifiPhysical XP_WIFI_PHYSICAL = {
 
 #include <xp_settings_shell.h>
 extern "C" {
-__attribute__((weak)) void xp_settings_shell_snapshot(XpUiSettingsLayout*) { std::abort(); }
+__attribute__((weak)) void xp_settings_shell_metrics(XpUiUtilityFacts*, XpUiSettingsLayout*) { std::abort(); }
 __attribute__((weak)) void xp_settings_shell_paint(const XpUiCommand*, XpUiRect, const char*, uint8_t) { std::abort(); }
 __attribute__((weak)) void xp_settings_shell_theme_reload(void) { std::abort(); }
 }

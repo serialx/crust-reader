@@ -66,7 +66,6 @@ deferred xp_dialog_metrics R6 # Deferred child dialog/keyboard bridge.
 deferred xp_keyboard_draw_key R6 # Deferred child dialog/keyboard bridge.
 inherited xp_native_render_target R1b # Target query references font paths; audit says the branch is unreachable.
 deferred xp_settings_shell_paint R5 # Deferred text settings shell.
-deferred xp_settings_shell_snapshot R5 # Deferred text settings shell.
 deferred xp_settings_shell_theme_reload R5 # Deferred text settings shell.
 
 # Stored-pointer contracts. Function patterns are full matches; vtable targets name methods, never whole tables.
@@ -187,7 +186,7 @@ import xp_native_sd_handle_destroy # Existing direct native ABI at 5ff7aa05; rev
 import xp_native_sd_handle_init # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_native_sd_path_exists # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_settings_shell_paint # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-import xp_settings_shell_snapshot # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
+import xp_settings_shell_metrics # Sample oriented geometry, fonts, input and theme metrics into two borrowed outputs. No retained pointers or callbacks.
 import xp_settings_shell_theme_reload # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 deferred EPUB.child_utility_footer R6 # Runtime-pointer study retirement assignment in READER-CLOSE PLAN; references may include infeasible branches.
 deferred EPUB.child_directional_hints R6 # Runtime-pointer study retirement assignment in READER-CLOSE PLAN; references may include infeasible branches.
@@ -378,7 +377,6 @@ owned xp_keyboard_draw_key xp_book_bidi_should_shape textm # The checked label h
 owned xp_native_home_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_render_target xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_settings_shell_paint xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned xp_settings_shell_snapshot xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 
 import xp_native_menu_forget # Drop the menu source before its command arena is reused or freed.

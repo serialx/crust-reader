@@ -414,6 +414,29 @@ pub struct Layout {
     pub reserved: u8,
 }
 
+impl Layout {
+    /// Keep the list inside the bezel. The view reserves button hints separately.
+    pub fn compose_root(&mut self, facts: &crate::utility::Facts) {
+        let m = &facts.metrics;
+        self.list.screen = facts.screen();
+        self.list.area = facts.safe_rect();
+        self.list.font = m.body_font;
+        self.list.radius = m.row_radius;
+        self.list.selection = m.selection;
+        self.list.bold = m.body_bold;
+        if m.touch != 0 {
+            self.list.row_height = 0;
+        }
+        self.small_font = m.small_font;
+        self.top_padding = m.top_padding;
+        self.header_height = m.header_height;
+        self.hints_height = m.hints_height;
+        self.spacing = m.spacing;
+        self.kind = protocol::ROOT;
+        self.touch = m.touch;
+    }
+}
+
 pub const HEADER: u32 = 0x8000_0001;
 pub const FOOTER: u32 = 0x8000_0002;
 pub const PREVIEW: u32 = 0x8000_0003;

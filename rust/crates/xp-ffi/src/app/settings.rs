@@ -15,7 +15,7 @@ use xp_ui::{
     },
 };
 extern "C" {
-    fn xp_settings_shell_snapshot(layout: *mut Layout);
+    fn xp_settings_shell_metrics(facts: *mut xp_ui::utility::Facts, layout: *mut Layout);
     fn xp_settings_shell_paint(
         command: *const Command,
         clip: Rect,
@@ -71,8 +71,14 @@ unsafe impl Host for NativeHost {
             unsafe { CStr::from_ptr(value.data.cast()) }
         }
     }
+    #[inline(never)]
     fn layout(&self, out: &mut Layout) {
-        unsafe { xp_settings_shell_snapshot(out) };
+        let mut facts = core::mem::MaybeUninit::uninit();
+        // The synchronous sampler initializes both outputs and retains neither.
+        unsafe {
+            xp_settings_shell_metrics(facts.as_mut_ptr(), out);
+            out.compose_root(facts.assume_init_ref());
+        }
     }
     fn width(&self, value: &CStr, font: i32, style: u8) -> i32 {
         unsafe { self.app.resources.text_width(text(value), font, style) }

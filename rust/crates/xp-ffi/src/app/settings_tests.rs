@@ -202,20 +202,29 @@ unsafe extern "C" fn log(level: u8, tag: abi::Text, message: abi::Text) {
     });
 }
 #[no_mangle]
-unsafe extern "C" fn xp_settings_shell_snapshot(out: *mut view::Layout) {
+unsafe extern "C" fn xp_settings_shell_metrics(
+    facts: *mut xp_ui::utility::Facts,
+    out: *mut view::Layout,
+) {
+    let mut sample = xp_ui::utility::Facts {
+        width: 528,
+        height: 792,
+        ..Default::default()
+    };
+    sample.metrics.header_height = 40;
+    sample.metrics.hints_height = 40;
     let mut layout = view::Layout::default();
-    layout.list.screen = Rect {
+    layout.safe = Rect {
         x: 0,
         y: 0,
         w: 528,
         h: 792,
     };
-    layout.list.area = layout.list.screen;
-    layout.safe = layout.list.screen;
     layout.list.row_height = 48;
-    layout.header_height = 40;
-    layout.hints_height = 40;
-    unsafe { out.write(layout) };
+    unsafe {
+        facts.write(sample);
+        out.write(layout);
+    }
 }
 #[no_mangle]
 unsafe extern "C" fn xp_settings_shell_paint(

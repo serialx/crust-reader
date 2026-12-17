@@ -324,3 +324,65 @@ fn long_touch_selects_without_moving_viewport() {
         assert_eq!(state.selected, 1);
     }
 }
+
+#[test]
+fn root_list_uses_oriented_bezel_before_hint_reservation() {
+    for (width, height, top, right, bottom, left) in [
+        (528, 792, 1, 2, 3, 4),
+        (792, 528, 4, 1, 2, 3),
+        (528, 792, 3, 4, 1, 2),
+        (792, 528, 2, 3, 4, 1),
+    ] {
+        for touch in [0, 1] {
+            let mut facts = crate::utility::Facts {
+                width,
+                height,
+                top,
+                right,
+                bottom,
+                left,
+                ..Default::default()
+            };
+            let m = &mut facts.metrics;
+            m.touch = touch;
+            m.body_font = 17;
+            m.small_font = 13;
+            m.hints_height = 40;
+            m.row_radius = 6;
+            m.selection = 1;
+            m.body_bold = 1;
+            let mut l = Layout {
+                tab_height: 39,
+                ..Layout::default()
+            };
+            l.list.row_height = 48;
+            l.compose_root(&facts);
+            assert_eq!(l.kind, super::protocol::ROOT);
+            assert_eq!(
+                l.list.screen,
+                Rect {
+                    x: 0,
+                    y: 0,
+                    w: width,
+                    h: height
+                }
+            );
+            assert_eq!(
+                l.list.area,
+                Rect {
+                    x: left,
+                    y: top,
+                    w: width - left - right,
+                    h: height - top - bottom
+                }
+            );
+            assert_eq!(
+                (l.touch, l.list.row_height),
+                (touch, if touch == 0 { 48 } else { 0 })
+            );
+            assert_eq!((l.list.font, l.small_font), (17, 13));
+            assert_eq!((l.hints_height, l.tab_height), (40, 39));
+            assert_eq!((l.list.radius, l.list.selection, l.list.bold), (6, 1, 1));
+        }
+    }
+}

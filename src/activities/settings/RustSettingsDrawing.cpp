@@ -2,51 +2,31 @@
 #include <xp_settings_shell.h>
 
 #include "activities/ActivityManager.h"
+#include "activities/reader/RustReaderDrawing.h"
 #include "components/RecordingUiTarget.h"
-#include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
 
-void xp_settings_shell_snapshot(XpUiSettingsLayout* layout) {
-  auto& renderer = activityManager.renderer;
-  const auto& input = activityManager.mappedInput;
+void xp_settings_shell_metrics(XpUiUtilityFacts* facts, XpUiSettingsLayout* layout) {
+  const auto& renderer = activityManager.renderer;
+  sampleUtilityFacts(renderer, activityManager.mappedInput, *facts);
   const auto& m = UITheme::getInstance().getMetrics();
-  const auto fonts = uiScaleSpec();
-  const auto target = makeUiTarget(renderer);
-  const auto device = target.deviceContext();
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   *layout = {};
-  auto& style = layout->list;
-  style.screen = {0, 0, static_cast<int16_t>(renderer.getScreenWidth()),
-                  static_cast<int16_t>(renderer.getScreenHeight())};
-  style.area = {device.safeArea.left, device.safeArea.top,
-                static_cast<int16_t>(device.width - device.safeArea.left - device.safeArea.right),
-                static_cast<int16_t>(device.height - device.safeArea.top - device.safeArea.bottom)};
-  style.font = fonts.bodyFontId;
-  style.row_height = input.hasTouch() ? 0 : m.listRowHeight;
-  style.row_gap = m.listRowGap;
-  style.inset = m.listInset;
-  style.padding = m.listSidePadding;
-  style.scroll_width = m.listScrollWidth;
-  style.radius = m.listRowRadius;
-  style.selection = m.listSelectionStyle;
-  style.scroll_left = m.listScrollSide;
-  style.bold = m.listTitleBold;
+  layout->list.row_height = m.listRowHeight;
+  layout->list.row_gap = m.listRowGap;
+  layout->list.inset = m.listInset;
+  layout->list.padding = m.listSidePadding;
+  layout->list.scroll_width = m.listScrollWidth;
+  layout->list.scroll_left = m.listScrollSide;
   layout->safe = {static_cast<int16_t>(safe.x), static_cast<int16_t>(safe.y), static_cast<int16_t>(safe.width),
                   static_cast<int16_t>(safe.height)};
-  layout->small_font = fonts.smallFontId;
   layout->fixed_font = UI_12_FONT_ID;
   layout->help_font = UI_10_FONT_ID;
-  layout->top_padding = m.topPadding;
-  layout->header_height = m.headerHeight;
-  layout->hints_height = m.buttonHintsHeight;
-  layout->spacing = m.verticalSpacing;
   layout->tab_height = m.tabBarHeight;
   layout->preview_height = UITheme::getInstance().getStatusBarHeight();
   layout->side_padding = m.contentSidePadding;
-  layout->kind = XP_UI_SETTINGS_ROOT;
-  layout->touch = input.hasTouch();
 }
 
 namespace {

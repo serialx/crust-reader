@@ -1,10 +1,11 @@
 import hashlib
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
 
-COMPONENT_OPTIONS = ("custom_component_add", "custom_component_remove")
+COMPONENT_OPTIONS = ("custom_component_add", "custom_component_remove", "custom_component_constraints")
 
 
 def cache_matches(requested, cached_request):
@@ -35,6 +36,14 @@ if "--self-test" in sys.argv:
     assert removing("\n  a/b\n") == removing("a/b")
     assert removing("a/b") != removing("a/b\nc/d")
     assert removing("a/b\nc/d") != removing("a/b c/d")
+
+    def pinned(version):
+        return build_cache_request("CONFIG_A=y", "fp", [
+            ("custom_component_constraints", f"espressif/mdns=={version}")
+        ])
+
+    assert not cache_matches(pinned("1.16.1"), pinned("1.16.0"))
+    assert not cache_matches(pinned("1.16.1"), removing(""))
     raise SystemExit(0)
 
 
@@ -106,6 +115,15 @@ if original_sdkconfig.is_file():
         # Recompile only this chip from its original template after config changes.
         original_sdkconfig.replace(target_sdkconfig)
     # With no custom request, retain .orig so upstream reinstalls prebuilt archives.
+
+constraints = env.GetProjectOption("custom_component_constraints", "").split()
+if constraints:
+    os.environ["IDF_COMPONENT_CONSTRAINTS"] = ";".join(constraints)
+    # IDF checks constraints when solving, but can reuse a lock left by
+    # an interrupted build. Pioarduino deletes this file on success.
+    project = Path(env.subst("$PROJECT_DIR"))
+    if rebuild and (project / ".dummy").is_dir():
+        (project / "dependencies.lock").unlink(missing_ok=True)
 
 if rebuild and not board.get("build.esp-idf.sdkconfig_path", ""):
     # Resolved Kconfig values override sdkconfig.defaults, even across SDK upgrades.

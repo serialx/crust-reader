@@ -89,6 +89,8 @@ command += ["--features", ",".join(features)]
 command += ["-Zbuild-std=core,alloc"]
 if riscv:
     command += ["--offline"]
+    if env["PIOENV"] == "default" and os.environ.get("CRUST_CHECK_BUILD") == "1":
+        command += ["-Ztrim-paths", "--config", 'profile.release.trim-paths="all"']
 
 process_env = os.environ.copy()
 process_env["XP_I18N_BUILTIN_LANGS"] = env.GetProjectOption("custom_i18n_builtin_langs", "all")

@@ -5,6 +5,25 @@ for the kind of change you made. Start with the smallest reproducer, then
 compare with the parent using the same board profile, settings and input.
 Record what you could check and what still needs hardware.
 
+For byte comparisons across branches, run this in each clean checkout
+with the same toolchains, framework packages and local settings.
+
+```sh
+CRUST_CHECK_BUILD=1 pio run --disable-auto-clean -e default -j 3
+shasum -a 256 .pio/build/default/firmware.bin .pio/build/default/firmware.elf
+```
+
+Only `default` uses this option. It replaces the Git suffix with
+`-dev-check`, fixes build timestamps and the cached app descriptor's
+project name, and removes checkout paths from compiler output. Record
+the revision alongside the hashes. Leave the variable unset for normal
+development builds. Release profiles always use their configured versions.
+
+The C3 profiles share exact IDF component constraints in
+`[firmware_tuned_c3]` in [platformio.ini](../../platformio.ini).
+Changing a constraint rebuilds the cached Arduino core. Pioarduino
+removes the generated `dependencies.lock` after that rebuild.
+
 For a crash, keep the matching ELF and a redacted trace. Follow the
 [crash checklist](../../.agents/rules/testing-debugging.md#debugging-crashes)
 and [offline decoder guide](rust.md#offline-crash-decoding).

@@ -76,7 +76,7 @@ def get_base_version(project_dir):
     return config.get('crosspoint', 'version')
 
 
-def stamp_descriptor(env, version):
+def stamp_descriptor(env, version, check=False):
     # The Arduino core caches esp_app_desc from the first SDK build. Update
     # the linked ELF before elf2image computes the image checksum and hashes.
     def stamp(source, target, env):
@@ -93,6 +93,13 @@ def stamp_descriptor(env, version):
             # ESP-IDF esp_app_desc_t.version is char[32] at offset 16.
             stream.seek(offset + 16)
             stream.write(version.encode()[:31].ljust(32, b'\0'))
+
+            if check:
+                # The cached core also supplies project_name[32], time[16]
+                # and date[16] from whichever checkout built it first.
+                stream.write(b'crust-check'.ljust(32, b'\0'))
+                stream.write(b'00:00:00'.ljust(16, b'\0'))
+                stream.write(b'Jan  1 1970'.ljust(16, b'\0'))
 
     env.AddPostAction('$BUILD_DIR/${PROGNAME}.elf', stamp)
 
@@ -112,9 +119,18 @@ def inject_version(env):
 
     project_dir = env['PROJECT_DIR']
     base_version = get_base_version(project_dir)
-    branch = get_git_branch(project_dir)
-    short_sha = get_git_short_sha(project_dir)
-    version_string = f'{base_version}-dev-{branch}-{short_sha}'
+    check = env['PIOENV'] == 'default' and os.environ.get('CRUST_CHECK_BUILD') == '1'
+    if check:
+        version_string = f'{base_version}-dev-check'
+        # Use UTC epoch for __DATE__ and __TIME__, and relative DWARF paths.
+        env['ENV']['SOURCE_DATE_EPOCH'] = '0'
+        # GCC may record the shell's logical path (e.g. /tmp on macOS)
+        # while PlatformIO supplies the physical checkout path.
+        env.Append(CCFLAGS=['-fcanon-prefix-map', f'-ffile-prefix-map={project_dir}=.'])
+    else:
+        branch = get_git_branch(project_dir)
+        short_sha = get_git_short_sha(project_dir)
+        version_string = f'{base_version}-dev-{branch}-{short_sha}'
 
     def add_version(build_env, node):
         # Only these translation units depend on Git metadata. Keep library and
@@ -126,7 +142,7 @@ def inject_version(env):
         return version_env.Object(node)
 
     env.AddBuildMiddleware(add_version)
-    stamp_descriptor(env, version_string)
+    stamp_descriptor(env, version_string, check)
     print(f'CrossPoint build version: {version_string}')
 
 
@@ -138,6 +154,9 @@ try:
     inject_version(env)     # noqa: F821  # type: ignore[name-defined]
 except NameError:
     class _Env(dict):
+        def Append(self, **_):
+            pass
+
         def AddPostAction(self, *_):
             pass
 
@@ -146,4 +165,4 @@ except NameError:
             return None
 
     _project_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    inject_version(_Env({'PIOENV': 'default', 'PROJECT_DIR': _project_dir}))
+    inject_version(_Env({'PIOENV': 'default', 'PROJECT_DIR': _project_dir, 'ENV': {}}))

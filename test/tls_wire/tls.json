@@ -1,0 +1,15 @@
+{
+  "rsa-TLSv1_2": true,
+  "rsa-TLSv1_3": true,
+  "rsa-both": true,
+  "ecdsa-TLSv1_2": true,
+  "ecdsa-TLSv1_3": true,
+  "ecdsa-both": true,
+  "expired": true,
+  "wrong_name": true,
+  "p256": true,
+  "retry": true,
+  "close": false,
+  "small": true,
+  "large": true
+}

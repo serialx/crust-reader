@@ -56,7 +56,13 @@ fn elapsed(app: &App, since: u32) -> u32 {
 fn sleep(app: &App, timeout: bool) {
     unsafe {
         app.runtime.frontlight_set(0);
-        (app.runtime.sleep_enter)(u8::from(timeout));
+        // Both calls borrow the same word. The first constructs the native
+        // entry and the second consumes it, even when the write failed.
+        let mut entry = core::mem::MaybeUninit::<usize>::uninit();
+        (app.runtime.sleep_enter)(timeout, entry.as_mut_ptr(), false);
+        #[cfg(not(test))]
+        crate::settings::save::save_sleep_state();
+        (app.runtime.sleep_enter)(timeout, entry.as_mut_ptr(), true);
     }
 }
 

@@ -1846,11 +1846,6 @@ Runtime.sleep_enter xp_store_buffer_flush
 Runtime.sleep_enter xp_store_buffer_read
 Runtime.sleep_enter xp_store_buffer_seek
 Runtime.sleep_enter xp_store_buffer_write
-Runtime.sleep_enter xp_store_document
-Runtime.sleep_enter xp_store_input
-Runtime.sleep_enter xp_store_output
-Runtime.sleep_enter xp_store_output_finish
-Runtime.sleep_enter xp_store_state_save
 Runtime.sleep_enter xp_sync_base_url
 Runtime.sleep_enter xp_sync_filename
 Runtime.sleep_enter xp_sync_offered

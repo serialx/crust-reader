@@ -215,6 +215,12 @@ typedef struct {
   void (*end)(void*, bool);
 } XpSettingsStorage;
 extern const XpSettingsStorage XP_SETTINGS_STORAGE;
+// begin locks app state and lends the fields, sink and file until end.
+typedef struct {
+  void (*begin)(void*, XpStoreSink*, XpStorePersistOps*, XpStoreState*);
+  void (*end)(void*, bool);
+} XpStateStorage;
+extern const XpStateStorage XP_STATE_STORAGE;
 bool xp_settings_tail(const XpStoreSettings*, const XpStoreJsonOps*, bool save, bool familyWritten);
 void xp_setting_front(uint8_t* const*);
 float xp_setting_line_compression(bool, uint8_t);

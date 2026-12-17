@@ -168,12 +168,6 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"
     ]
   },
-  "<xp_ffi::app::App>::definition_input": {
-    "source": "rust/crates/xp-ffi/src/app/definition.rs:45",
-    "targets": [
-      "(anonymous namespace)::appRuntime()::{lambda(unsigned char)#5}::_FUN(unsigned char)"
-    ]
-  },
   "<xp_ffi::app::App>::definition_selection_failed": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/definition_navigation.rs:16",
     "targets": [
@@ -470,8 +464,9 @@
     ]
   },
   "<xp_ffi::app::epub::children::definition_owned::DefinitionSession>::input": {
-    "source": "rust/crates/xp-ffi/src/app/sync.rs:37",
+    "source": "rust/crates/xp-ffi/src/app/epub/children/definition_input.rs:154",
     "targets": [
+      "(anonymous namespace)::appRuntime()::{lambda(unsigned char)#3}::_FUN(unsigned char)",
       "(anonymous namespace)::appRuntime()::{lambda()#3}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#2}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",

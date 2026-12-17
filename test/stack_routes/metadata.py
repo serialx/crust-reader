@@ -86,29 +86,22 @@ for side in ("candidate",):
             "sum": sum(frames[n] for n in names),
         }
 
-    sleep = find(r"enterDeepSleep\(bool\)")
+    sleep = find(r"enterDeepSleep\(bool, unsigned int\*, bool\)")
     emit = find(r"pluginevents::emit\(pluginevents::Event, pluginevents::Var const\*, unsigned int\)")
     # offsetof(XpAppRuntime, sleep_enter) is 0x64 in the X3 compiler.
     runtime_address = slot_address("(anonymous namespace)::appRuntime()::runtime", 0x64)
     slot = addresses[runtime_address]
-    assert re.fullmatch(
-        r"\(anonymous namespace\)::appRuntime\(\)::\{lambda\(unsigned char\)#\d+\}::_FUN\(unsigned char\)", slot
-    ), slot
-    # Dynamic Runtime.sleep_enter is locked to its verified native lambda, which tail-jumps to enterDeepSleep.
-    start = disassembly.index(f"<{slot}>:")
-    assert re.search(
-        r"^.*\bj\s+[a-f0-9]+ <enterDeepSleep\(bool\)>$", disassembly[start:].split("\n\n", 1)[0], re.M
-    )
+    assert slot == sleep, slot
     worker = [call["name"] for call in calls[sleep] if "deliverSleepPluginEvents" in call["name"]]
     assert len(worker) <= 1
-    path = [slot, sleep, *worker, emit, "xp_plugin_emit"]
+    path = [sleep, *worker, emit, "xp_plugin_emit"]
 
     def direct(parent, child):
         witnesses = [c for c in calls[parent] if c["name"] == child]
         assert witnesses, (parent, child)
         return witnesses
 
-    for a, b in zip(path[1:], path[2:]):
+    for a, b in zip(path, path[1:]):
         direct(a, b)
     task = "loopTask(void*)"
     app_wrapper = "loop()"
@@ -121,18 +114,17 @@ for side in ("candidate",):
         assert re.search(
             r"\b(?:j|jr|jal|jalr)\s+(?:.*?#\s*)?[a-f0-9]+ <" + re.escape(target) + r">", excerpt
         ), (parent, target, excerpt)
-    assert any(c["name"] == "indirect" for c in calls[app])
-    # Runtime.sleep_enter is the pre-existing linked table slot. The exact
-    # source binding is src/main.cpp's .sleep_enter lambda.
-    path = [task, app_wrapper, manager, app] + path
+    driver = find(r"xp_ffi::app::driver::sleep")
+    direct(app, driver)
+    path = [task, app_wrapper, manager, app, driver] + path
     branches = {"emitter": route(*path)}
-    edges = [witness(a, b) for a, b in zip(path, path[1:]) if a != app]
-    runtime_instructions = register_call(app, lambda reg, lines: loaded_from(reg, lines, 100))
-    assert runtime_instructions, app
+    edges = [witness(a, b) for a, b in zip(path, path[1:]) if a != driver]
+    runtime_instructions = register_call(driver, lambda reg, lines: loaded_from(reg, lines, 100))
+    assert len(runtime_instructions) == 2, driver
     edges.append(
         {
-            "caller": app,
-            "frame": frames[app],
+            "caller": driver,
+            "frame": frames[driver],
             "target": slot,
             "target_frame": frames[slot],
             "address": hex(runtime_address),

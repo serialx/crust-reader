@@ -18,6 +18,16 @@ XpStoreState view(CrossPointState& state) {
           &state.showBootScreen};
 }
 }  // namespace
+const XpStateStorage XP_STATE_STORAGE = {
+    [](void* storage, XpStoreSink* sink, XpStorePersistOps* file, XpStoreState* state) {
+      APP_STATE.beginReaderSave(CrossPointState::getFilePath(), storage, sink, file);
+      *state = view(APP_STATE);
+    },
+    [](void* storage, bool ok) {
+      if (!ok) LOG_ERR("PERSIST", "Failed to write %s", CrossPointState::getFilePath());
+      PersistableStoreBase::endReaderSave(storage);
+    }};
+
 XpStoreState CrossPointState::readerView() { return view(*this); }
 void CrossPointState::toJson(const XpStoreJsonOps& doc) const {
   auto state = view(const_cast<CrossPointState&>(*this));

@@ -699,8 +699,10 @@ buffer, locking and diagnostics. None calls Rust.
 Progress keeps the existing open/write/flush/close/remove/rename sequence and
 error messages, including the inherited remove-before-rename power-loss window.
 
-The app state container stays C++-owned. The Rust reader uses the state
-record codec and controls save ordering. Settings saves run synchronously.
+The app state container stays C++-owned. The Rust reader and sleep driver
+use the state record codec and control save ordering. The sleep driver saves
+between plugin delivery and activity exit. The native power lock and network
+remain live across the write. Settings saves run synchronously.
 
 Reader time decisions call the Rust time service directly. Native callbacks
 supply the clock, floor storage, SNTP setup and wait operations. State-path

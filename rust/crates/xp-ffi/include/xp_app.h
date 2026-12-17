@@ -500,7 +500,8 @@ typedef struct {
   // ALLOWED is read-only; ARM uses light_on; EXECUTE requests the physical reset.
   uint8_t (*ble_restart)(uint8_t phase, uint8_t light_on);
 #endif
-  void (*sleep_enter)(uint8_t from_timeout);
+  // One aligned word holds the power lock and network across the synchronous state save.
+  void (*sleep_enter)(bool from_timeout, uintptr_t* entry, bool after_save);
   void (*diagnostic)(uint8_t event, uint32_t first, uint32_t second);
   void* (*render_lock)(void);
   void* (*render_try_lock)(void);

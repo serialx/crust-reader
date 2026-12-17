@@ -177,7 +177,10 @@ void testSleepCycles(const char* upstreamFile) {
   assert(APP_STATE.overlayCycle.count == 0);
 }
 
+#include "SleepEntry.h"
+
 int main(int argc, char** argv) {
+  sleep_test::check();
   assert(argc == 2);
   testSleepCycles(argv[1]);
   for (bool failMkdir : {false, true}) {

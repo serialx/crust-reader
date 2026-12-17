@@ -110,13 +110,6 @@ if "sidecar parser" in prefix["branches"]:
 for name, chain in spec["routes"].items():
     # metadata.py:89-126 resolves the actual runtime slot and sleep worker.
     actual = [frame["name"] for frame in prefix["branches"][name]["frames"]]
-    for i, step in enumerate(chain):
-        if step.startswith("(anonymous namespace)::appRuntime()::{lambda(unsigned char)"):
-            assert actual[i].startswith("(anonymous namespace)::appRuntime()::{lambda(unsigned char)")
-            chain[i] = actual[i]
-        elif step == "deliverSleepPluginEvents(bool)":
-            assert actual[i].startswith("deliverSleepPluginEvents(SleepNetwork&)")
-            chain[i] = actual[i]
     assert actual == chain, name
 fatal = metadata["roots"][spec["metadata_continuation"]]["fatal"]["bytes"]
 bound = prefix["branches"]["emitter"]["sum"] + fatal

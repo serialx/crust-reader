@@ -63,7 +63,8 @@ def binding(a, b, why):
     dyn[a, b] = why
 
 
-binding("xp_app_loop", sleep, "Runtime.sleep_enter +0x64")
+driver = match("xp_ffi::app::driver::sleep")
+binding(driver, sleep, "Runtime.sleep_enter +0x64")
 binding(enter, legacy, "legacy enter +8")
 binding(legacy, on, "Sleep vtable +12 after address point")
 entry = [
@@ -71,8 +72,8 @@ entry = [
     "loop()",
     "ActivityManager::loop()",
     "xp_app_loop",
+    driver,
     sleep,
-    "enterDeepSleep(bool)",
     "ActivityManager::goToSleep(bool)",
     match("::send(XpAppEvent const&)"),
     "xp_app_event",
@@ -110,7 +111,7 @@ def indirect_proof(a, b):
             continue
         slot = (
             100
-            if a == "xp_app_loop"
+            if a == driver
             else 8
             if a == enter
             else 12
@@ -319,13 +320,24 @@ load = boot + [match("CrossPointState::fromJson("), "xp_store_state_load"]
 report("boot/JSON scalar or missing field", load + [rootnum, jsonget])
 report("boot/parse state document", boot + [get, "xp_store_document", ops, parse])
 log = "logPrintf(char const*, char const*, char const*, ...)"
-save = match("PersistableStore<CrossPointState>::saveToFile() const")
-pre = entry[: entry.index("enterDeepSleep(bool)") + 1] + [save]
-sf = pre + [match("CrossPointState::toJson("), "xp_store_state_save"]
+save = match("xp_ffi::settings::save::save_sleep_state")
+pre = entry[: entry.index(sleep)] + [save]
+sf = pre + ["xp_store_state_save"]
 report("pre-dispatch/state fields", sf)
 report("pre-dispatch/JSON scalar write", sf + [rootput, jsonput])
-store = pre + [put, "xp_store_document", ops]
-report("pre-dispatch/serialize flat state document", store + [serialize])
+report("pre-dispatch/serialize flat state document", pre + [serialize])
+state_end = ptr("XP_STATE_STORAGE", 4)
+binding(save, state_end, "XP_STATE_STORAGE.end logs a failed save before unlocking")
+site_filter[save, state_end] = lambda reg, lines: any(
+    re.search(r"\blw\s+" + reg + r",.*<XP_STATE_STORAGE\+0x4>", line) for line in lines
+)
+report("pre-dispatch/state write failure log", pre + [state_end, log])
+state_io = match("PersistableStoreBase::beginReaderSave(char const*, void*, XpStoreSink*, XpStorePersistOps*) const::{lambda")
+binding(save, state_io, "XP_STATE_STORAGE.begin installs beginReaderSave file operations")
+site_filter[save, state_io] = lambda reg, lines: any(
+    re.search(r"\bli\s+a1,[35]$", line) for line in lines[-3:]
+)
+store = pre + [state_io]
 for op in ["HalStorage::mkdir(char const*, bool)", "HalStorage::writeFile(char const*, String const&)"]:
     report("pre-dispatch/state save " + op, store + [op])
 for tag, chain in [("cover", book)]:
@@ -511,7 +523,7 @@ for label, chain in [(k, next(iter(v.values()))["chain"]) for k, v in list(rows.
             # empty Activity::onEnter too (Activity.cpp:10, platformio.ini:344).
             assert any(" 00000002 T Activity::onEnter()" in text for text in symbols)
             compiled_out[label.split("/scan ")[0] + "/scan skipped or invalid entry log"] = cursor[-1]
-    if "/state save HalStorage::writeFile(" in label:
+    if "/state save HalStorage::writeFile(" in label and put in chain:
         w = chain[: chain.index(put) + 1]
         report(label.split("/state save ")[0] + "/state write failure log", w + [log])
     if label.endswith("/source open"):

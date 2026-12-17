@@ -13,6 +13,11 @@ ordered storage/log events after each operation. The workload includes pruning,
 reordering, the ten-book limit, missing removal, close state, and finished-book
 path and cover replacement. Native obfuscation fails the test if reached.
 
+The same test runs the Rust sleep driver and native entry against fake power,
+radio, activity, frame and storage services. It checks the order through the
+terminal sleep call, compares state writes to the native save and reloads
+the file after success, failed append and failed write.
+
 The reader lifecycle suite retains its historical `app-test` recents/time
 facades for its existing scenario oracles. These tests separately exercise the
 shipping one-way store primitives and direct Rust service calls.

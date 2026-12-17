@@ -1330,6 +1330,24 @@ if "xp_store_output_finish" in by_name:
                 chain[i] = writer
 proof["bookmark JSON"] = bookmark_codec(spec, by_name, instruction_edge)
 proof["clipping page JSON"] = clipping_page(spec, by_name, blocks, att["edges"], instruction_edge)
+# The frozen touch-feedback target named the retired sleep lambda. Verify
+# DefinitionSession::input loads Runtime.touch_feedback from the linked slot.
+feedback_route = spec["routes"]["d1-input-touch_feedback"]["segments"]
+feedback_input = "<xp_ffi::app::epub::children::definition_owned::DefinitionSession>::input"
+feedback_slot = "(anonymous namespace)::appRuntime()::{lambda(unsigned char)#3}::_FUN(unsigned char)"
+runtime_symbol, = [line for line in (work / "symbols.txt").read_text().splitlines()
+                   if line.endswith(" (anonymous namespace)::appRuntime()::runtime")]
+runtime_address = int(runtime_symbol.split()[0], 16)
+assert linked._elf_words(candidate.read_bytes(), runtime_address + 72, 1) == [int(by_name[feedback_slot]["address"], 16)]
+feedback_call = re.search(r"lw\s+(\w+),72\(\w+\)\n[^\n]*\bli\s+a0,0\n[^\n]*\bjalr\s+\1\b", blocks[feedback_input])
+assert feedback_call
+proof["Definition touch feedback"] = [instruction_edge(feedback_route[-2], feedback_input), feedback_call[0]]
+feedback_edge, = [e for e in att["edges"] if e["caller"] == feedback_route[-2] and e["callee"] == feedback_route[-1]]
+feedback_edge.update(caller=feedback_input, callee=feedback_slot,
+                     source="rust/crates/xp-ffi/src/app/epub/children/definition_input.rs:154",
+                     mechanism=feedback_call[0])
+feedback_route[-1:] = [feedback_input, feedback_slot]
+
 # Removing settings_save shifted the no-argument lambdas. Resolve the three
 # frozen names by their shipping slots before matching any route or edge.
 epub_ports = {}

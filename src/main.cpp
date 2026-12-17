@@ -45,6 +45,8 @@
 #include <cstdarg>
 #include <cstring>
 #include <iterator>
+#include <memory>
+#include <new>
 #include <optional>
 
 #include "CrossPointSettings.h"
@@ -542,37 +544,47 @@ static bool holdSleepWhileUsbPowered() {
 }
 #endif
 
-// Enter deep sleep mode
-void enterDeepSleep(bool fromTimeout = false) {
-  HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
-  APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
+struct SleepEntry {
+  HalPowerManager::Lock powerLock;
+  SleepNetwork network{false};
+  bool quickResume;
+};
+static_assert(sizeof(SleepEntry) <= sizeof(uintptr_t) && alignof(SleepEntry) <= alignof(uintptr_t));
 
-  // Sleep may end in a power-off (battery death, latch); persist the clock
-  // floor now so a later cold boot resumes from it.
-  trustedtime::note();
+void enterDeepSleep(bool fromTimeout, uintptr_t* storage, bool afterSave) {
+  if (!afterSave) {
+    auto& entry = *::new (storage) SleepEntry;
+    APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
 
-  // Stop Bluetooth before plugin delivery can start WiFi; a timeout defers delivery.
-  deepSleepInProgress = true;
-  const bool bluetoothStopped = bleturner::beforeSleep(2000);
-  if (!bluetoothStopped) LOG_ERR("SLP", "Bluetooth did not stop; deferring sleep-event delivery");
-  beginReaderSleepPage();
-  SleepNetwork network(bluetoothStopped);
-  deliverSleepPluginEvents(network);
+    // Sleep may end in a power-off (battery death, latch); persist the clock
+    // floor now so a later cold boot resumes from it.
+    trustedtime::note();
 
-  const bool isQuickResumeSleep =
-      SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME ||
-      (fromTimeout &&
-       SETTINGS.quickResumeSleepScreen == CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT);
-  // Every sleep mode leaves a complete retained frame on the e-ink panel. Keep
-  // it visible until the first useful reader or home paint replaces it.
-  APP_STATE.showBootScreen = false;
+    // Stop Bluetooth before plugin delivery can start WiFi; a timeout defers delivery.
+    deepSleepInProgress = true;
+    const bool bluetoothStopped = bleturner::beforeSleep(2000);
+    if (!bluetoothStopped) LOG_ERR("SLP", "Bluetooth did not stop; deferring sleep-event delivery");
+    beginReaderSleepPage();
+    auto& network = entry.network;
+    network = SleepNetwork(bluetoothStopped);
+    deliverSleepPluginEvents(network);
 
-  APP_STATE.saveToFile();
+    entry.quickResume = SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME ||
+                        (fromTimeout && SETTINGS.quickResumeSleepScreen ==
+                                            CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT);
+    // Every sleep mode leaves a complete retained frame on the e-ink panel. Keep
+    // it visible until the first useful reader or home paint replaces it.
+    APP_STATE.showBootScreen = false;
 
+    return;
+  }
+
+  auto& entry = *std::launder(reinterpret_cast<SleepEntry*>(storage));
+  auto& network = entry.network;
   activityManager.goToSleep(fromTimeout);
   endReaderSleepPage();
 
-  if (isQuickResumeSleep) {
+  if (entry.quickResume) {
 #if !FREEINK_BAND_ONLY
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
     if (!display.usesBandPath())
@@ -606,6 +618,7 @@ void enterDeepSleep(bool fromTimeout = false) {
   drainLogs();
 
   powerManager.startDeepSleep(gpio, wakeOnHeldButton);
+  std::destroy_at(&entry);
 }
 
 namespace {
@@ -840,7 +853,7 @@ const XpAppRuntime& appRuntime() {
         }
         return 0;
       },
-      .sleep_enter = [](uint8_t timeout) { enterDeepSleep(timeout != 0); },
+      .sleep_enter = enterDeepSleep,
       .diagnostic =
           [](uint8_t event, uint32_t first, uint32_t second) {
             switch (event) {

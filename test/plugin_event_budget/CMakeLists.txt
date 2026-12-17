@@ -11,3 +11,4 @@ target_link_libraries(PluginEventBudgetTest PRIVATE crosspoint_test_common GTest
 gtest_discover_tests(PluginEventBudgetTest)
 
 add_test(NAME SleepNetwork COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/sleep_network.py)
+set_tests_properties(SleepNetwork PROPERTIES ENVIRONMENT "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}")

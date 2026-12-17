@@ -1776,6 +1776,7 @@ Runtime.sleep_enter xp_session_ack
 Runtime.sleep_enter xp_session_cursor
 Runtime.sleep_enter xp_session_offset
 Runtime.sleep_enter xp_session_read
+Runtime.sleep_enter xp_sleep_network_join
 Runtime.sleep_enter xp_store_buffer_flush
 Runtime.sleep_enter xp_store_buffer_read
 Runtime.sleep_enter xp_store_buffer_seek
@@ -1798,11 +1799,6 @@ Runtime.sleep_enter xp_utf8_compose
 Runtime.sleep_enter xp_utf8_may_compose
 Runtime.sleep_enter xp_wifi_guard_enter_retire_n7_s1_s2_w3b
 Runtime.sleep_enter xp_wifi_guard_exit_retire_n7_s1_s2_w3b
-Runtime.sleep_enter xp_wifi_store_at
-Runtime.sleep_enter xp_wifi_store_count
-Runtime.sleep_enter xp_wifi_store_find
-Runtime.sleep_enter xp_wifi_store_last
-Runtime.sleep_enter xp_wifi_store_load
 WiFi.clock_sync xp_hal_clock_sync
 WiFi.paint xp_assets_qr_bitmap
 WiFi.paint xp_assets_qr_draw

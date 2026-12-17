@@ -40,6 +40,7 @@
 #endif
 #include <time.h>
 #include <xp_ffi.h>
+#include <xp_sleep_network.h>
 
 #include <atomic>
 #include <cstdarg>
@@ -58,7 +59,6 @@
 #include "OpdsTokenStore.h"
 #include "RecentBooksStore.h"
 #include "SdCardFontSystem.h"
-#include "WifiCredentialStore.h"
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
 #include "activities/boot_sleep/SleepFrame.h"
@@ -361,40 +361,6 @@ static bool loadSleepFrameBuffer() {
 #endif
 }
 
-// Keep just the best two distinct networks. A scan can include several APs per network.
-struct SleepNetworks {
-  std::optional<WifiCredential> first;
-  std::optional<WifiCredential> second;
-};
-
-static SleepNetworks pickSleepNetworks() {
-  if (xp_wifi_store_count() <= 1) return {wifi_store::getCredentialAt(0), {}};
-
-  SleepNetworks picks;
-  int32_t best = INT32_MIN;
-  int32_t next = INT32_MIN;
-  const auto last = wifi_store::getLastConnectedSsid();
-  const int16_t found = WiFi.scanNetworks();
-  for (int16_t i = 0; i < found; ++i) {
-    auto credential = wifi_store::findCredential(WiFi.SSID(i).c_str());
-    if (!credential) continue;
-    const int32_t rank = credential->ssid == last ? INT32_MAX : WiFi.RSSI(i);
-    if (picks.first && picks.first->ssid == credential->ssid) {
-      best = std::max(best, rank);
-    } else if (rank > best) {
-      picks.second = std::move(picks.first);
-      next = best;
-      picks.first = std::move(credential);
-      best = rank;
-    } else if (rank > next) {
-      picks.second = std::move(credential);
-      next = rank;
-    }
-  }
-  WiFi.scanDelete();
-  return picks;
-}
-
 class SleepNetwork {
  public:
   explicit SleepNetwork(bool allowed) : allowed(allowed) {}
@@ -406,49 +372,33 @@ class SleepNetwork {
 };
 
 [[gnu::noinline]] bool SleepNetwork::join(const bool showPopup) {
-  if (!allowed) return false;
-  if (WiFi.status() == WL_CONNECTED) return true;
-  if (attempted) return false;
-  attempted = true;
-  // A failed reading is not a low battery: only a known low level skips the join.
-  uint16_t battery = 0;
-  if (!powerManager.readBatteryPercentage(battery)) {
-    LOG_INF("SLP", "Battery level unreadable; joining WiFi anyway");
-  } else if (battery < 20) {
-    LOG_INF("SLP", "Sleep WiFi join skipped: battery %u%% is below 20%%", battery);
-    return false;
-  }
-  // Sleep can be the first WiFi use since boot or deep-sleep wake.
-  xp_wifi_store_load();
-  if (showPopup) GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
-  WiFi.mode(WIFI_STA);
-  const auto networks = pickSleepNetworks();
-  if (!networks.first) {
-    LOG_INF("SLP", "Sleep WiFi join skipped: no saved network in range");
-    return false;
-  }
-  // Start each attempt with a clean station and prefer the strongest access point.
-  WiFi.persistent(false);
-  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
-  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
-  for (const auto* choice : {&networks.first, &networks.second}) {
-    if (!*choice) break;
-    const auto& network = **choice;
-    WiFi.disconnect(true, true);
-    delay(100);
-    WiFi.begin(network.ssid.c_str(), network.password.c_str());
-    const uint32_t started = millis();
-    while (WiFi.status() != WL_CONNECTED && static_cast<uint32_t>(millis() - started) < 10000) {
-      delay(100);
-    }
-    if (WiFi.status() == WL_CONNECTED) break;
-    LOG_INF("SLP", "Join timed out (status %d)", static_cast<int>(WiFi.status()));
-  }
-  if (WiFi.status() != WL_CONNECTED) return false;
-  // Modem sleep can stall requests for seconds; the radio is torn down right after this work.
-  WiFi.setSleep(false);
-  trustedtime::startSync();  // snap the clock floor while the network is up
-  return true;
+  static constexpr XpSleepRadio radio{
+      .connected = [] { return WiFi.status() == WL_CONNECTED; },
+      .battery = [](uint16_t* level) { return powerManager.readBatteryPercentage(*level); },
+      .station = [] { WiFi.mode(WIFI_STA); },
+      .scan = [] { return WiFi.scanNetworks(); },
+      .ssid = [](int16_t i, char* out) { strlcpy(out, WiFi.SSID(i).c_str(), 33); },
+      .rssi = [](int16_t i) { return WiFi.RSSI(i); },
+      .scan_delete = [] { WiFi.scanDelete(); },
+      .configure =
+          [] {
+            WiFi.persistent(false);
+            WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+            WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+          },
+      .disconnect = [] { WiFi.disconnect(true, true); },
+      .begin = [](const char* ssid, const char* password) { WiFi.begin(ssid, password); },
+      .millis = [] { return static_cast<uint32_t>(millis()); },
+      .delay = [](uint32_t ms) { delay(ms); },
+      .disable_sleep = [] { WiFi.setSleep(false); },
+      .start_sync = trustedtime::startSync,
+      .unreadable = [] { LOG_INF("SLP", "Battery level unreadable; joining WiFi anyway"); },
+      .low = [](uint16_t level) { LOG_INF("SLP", "Sleep WiFi join skipped: battery %u%% is below 20%%", level); },
+      .no_network = [] { LOG_INF("SLP", "Sleep WiFi join skipped: no saved network in range"); },
+      .timeout = [] { LOG_INF("SLP", "Join timed out (status %d)", static_cast<int>(WiFi.status())); },
+  };
+  const auto popup = +[] { GUI.drawPopup(renderer, tr(STR_LOADING_POPUP)); };
+  return xp_sleep_network_join(&radio, allowed, &attempted, showPopup ? popup : nullptr);
 }
 
 constexpr pluginevents::DrainLimits SLEEP_DRAIN_LIMITS{4, 15000};

@@ -40,9 +40,14 @@ The shell supplies screen, theme and language facts. Rust uses the app font regi
 to measure label widths and line heights, then sets the touch row and preview heights.
 The SDK target still measures wrapped text.
 
-Saved credentials live in `xp-ffi/src/settings/wifi.rs`. The selector and web
-handlers use the same Rust rows. Sleep-time network selection copies rows through
-`xp_wifi_store.h`. The file lock serializes loads and saves. The separate row lock
+Saved credentials live in `xp-ffi/src/settings/wifi.rs`. The selector, web
+handlers and sleep join use the same Rust rows. In `settings/sleep_network.rs`,
+Rust snapshots up to two choices and shares one attempt between plugin delivery
+and book sync. Each call borrows the radio operations and optional loading popup
+from `SleepNetwork::join` in `src/main.cpp`. The entry point can go away when
+Rust calls the join directly during sleep entry (R6).
+
+The file lock serializes loads and saves. The separate row lock
 protects snapshots and mutations and is released before SD writes. The native
 `XP_WIFI_STORAGE` table supplies blocking mutex operations, file buffers and HAL
 calls, the eFuse key, mbedTLS base64 and diagnostics.

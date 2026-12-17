@@ -1,6 +1,8 @@
 //! Wi-Fi rows and persistence. File operations serialize separately so a reader
 //! never waits for SD. Mutations release the row lock before requesting a save.
 extern crate alloc;
+#[path = "sleep_network.rs"]
+mod sleep_network;
 use super::*;
 use alloc::vec::Vec;
 use core::{cell::UnsafeCell, mem::MaybeUninit};

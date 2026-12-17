@@ -116,6 +116,14 @@ class OracleTests(unittest.TestCase):
                     shot = steps.index('shot:' + screen)
                     self.assertEqual(steps[shot - 4:shot], ['press:confirm', *paints, 'wait-quiet:1'])
 
+    def test_first_x3_xtc_shot_waits_for_all_panel_passes(self):
+        groups = {g['id']: g for g in json.loads((HERE / 'screens.json').read_text())['groups']}
+        for group, page in [('xtc', 'xtc-page'), ('xtc-visits', 'xtc-visit-page')]:
+            with self.subTest(group=group):
+                steps = steps_for(groups[group], 'x3')
+                shot = steps.index('shot:' + page)
+                self.assertEqual(steps[shot - 3:shot], ['press:confirm', 'wait-log:Rendered page', 'wait-quiet:1'])
+
     def test_every_sleep_capture_waits_for_completion_then_panel_quiet(self):
         suite = json.loads((HERE / 'screens.json').read_text())
         for group in suite['groups']:

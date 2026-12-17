@@ -72,6 +72,9 @@ def steps_for(group, machine):
             steps.extend(['wait-log:Wi-Fi bands=', 'wait-log:Wi-Fi bands='])
         elif screen['id'] == 'clipping-save':
             steps.extend(['wait-log:Reader action popup bands=', 'wait-log:Rendered page in'])
+        elif machine == 'x3' and screen['id'] in ('xtc-page', 'xtc-visit-page'):
+            # The first X3 page can look final between passes of the half refresh.
+            steps.append('wait-log:Rendered page')
         elif screen['activity'] == 'Sleep':
             # Quiet between cover passes is not completion (main.cpp enterDeepSleep).
             steps.append('wait-log:Entering deep sleep')

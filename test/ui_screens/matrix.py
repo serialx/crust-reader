@@ -18,11 +18,19 @@ def main():
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--jobs', type=int, choices=range(1, 5), default=4)
     args = p.parse_args()
+
+    def require_build():
+        if not args.build.is_dir():
+            raise SystemExit(f'Build directory missing: {args.build}. Check for concurrent PlatformIO cleanup '
+                             'and rerun with a private copy of the build.')
+
+    require_build()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     start = time.monotonic()
 
     def capture(pair):
+        require_build()
         machine, dark = pair
         name = f'{machine}-d{dark}'
         command = [sys.executable, str(HERE / 'capture.py'), '--build', str(args.build.resolve()),
@@ -30,6 +38,7 @@ def main():
                    '--machines', machine, '--dark', str(dark)]
         with (out / (name + '.log')).open('w') as log:
             code = subprocess.run(command, stdout=log, stderr=log).returncode
+        require_build()
         print(f'{name}: {code}', flush=True)
         return name, code
 

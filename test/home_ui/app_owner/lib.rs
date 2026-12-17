@@ -6,6 +6,12 @@ pub mod app;
 mod ble;
 #[path = "../../../rust/crates/xp-ffi/src/ble_runtime.rs"]
 mod ble_runtime;
+#[path = "../../../rust/crates/xp-ffi/src/book_cache.rs"]
+mod book_cache;
+#[path = "../../../rust/crates/xp-ffi/src/pkg.rs"]
+mod pkg;
+#[path = "../../../rust/crates/xp-ffi/src/xtc_owner/mod.rs"]
+mod xtc_owner;
 #[path = "../../../rust/crates/xp-ffi/src/book_css.rs"]
 mod book_css;
 #[path = "../../../rust/crates/xp-ffi/src/book_limits.rs"]

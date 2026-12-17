@@ -11,6 +11,7 @@
 #include <I18n.h>
 #include <LibraryBuilder.h>
 #include <LibraryIndexFile.h>
+#include <Logging.h>
 #include <Memory.h>
 #include <Txt.h>
 #include <Xtc.h>
@@ -19,7 +20,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
-#include <type_traits>
+#include <utility>
 #include <variant>
 
 #include "CrossPointSettings.h"
@@ -39,7 +40,6 @@
 #include "components/icons/settings2.h"
 #include "components/icons/transfer.h"
 #include "fontIds.h"
-#include "util/BookProgress.h"
 
 namespace {
 XpAppText text(const std::string& value) { return {reinterpret_cast<const uint8_t*>(value.c_str()), value.size()}; }
@@ -99,6 +99,86 @@ extern "C" bool xp_native_home_thumbnail_rows(void* object, int32_t top, int32_t
 }
 #endif
 
+// Home only reads a cache, never starts a build or loads a stylesheet. The
+// general destructors also handle writers, borrowed books and live Rust CSS.
+// Bind every field here so changes to the facade layout require a review.
+struct HomeBookStorage {
+  static void release(xtc::RustXtcParser* parser) {
+    auto& [file, owner] = *parser;
+    std::destroy_at(&file);
+    ::operator delete(parser);
+  }
+
+  static void* xtcStorage(void* releaseParser, void** owner, const void** leaves) {
+    if (releaseParser) {
+      release(static_cast<xtc::RustXtcParser*>(releaseParser));
+      return nullptr;
+    }
+    auto parser = makeUniqueNoThrow<xtc::RustXtcParser>(xtc::RustXtcParser::Uninitialized{});
+    if (parser) {
+      *owner = &parser->owner;
+      *leaves = &xtc::RustXtcParser::progressLeaves;
+    } else {
+      LOG_ERR("HOME", "OOM: XTC progress parser (%u bytes)", static_cast<unsigned>(sizeof(*parser)));
+    }
+    return parser.release();
+  }
+
+  static void release(BookMetadataCache* metadata) {
+    auto& [path, lut, spineCount, tocCount, loaded, writer, book, spine, toc, output, starts, size, first, window,
+           fields] = *metadata;
+    assert(!writer && !output);
+    std::destroy_at(&fields);
+    std::destroy_at(&starts);
+    std::destroy_at(&toc);
+    std::destroy_at(&spine);
+    std::destroy_at(&book);
+    std::destroy_at(&path);
+    ::operator delete(metadata);
+  }
+
+  static void* close(void* object, uint8_t stage) {
+    auto* book = static_cast<BookReader*>(object);
+    if (auto* xtc = std::get_if<Xtc>(book)) {
+      auto& [path, cache, parser, loaded] = *xtc;
+      if (stage == XP_APP_BOOK_TAKE_XTC) return parser ? &parser->owner : nullptr;
+      assert(stage == XP_APP_BOOK_RELEASE);
+      if (parser) release(parser.release());
+      std::destroy_at(&cache);
+      std::destroy_at(&path);
+    } else {
+      auto& [borrowed, ncx, nav, path, base, cache, metadata, css, files, decryptor, error] = std::get<Epub>(*book);
+      assert(!borrowed);
+      switch (stage) {
+        case XP_APP_BOOK_TAKE_CSS:
+          std::destroy_at(&error);
+          std::destroy_at(&decryptor);
+          std::destroy_at(&files);
+          return css ? std::exchange(css->handle, nullptr) : nullptr;
+        case XP_APP_BOOK_TAKE_WRITER:
+          if (auto* parser = css.release()) {
+            auto& [handle, folder] = *parser;
+            std::destroy_at(&folder);
+            ::operator delete(parser);
+          }
+          return metadata ? std::exchange(metadata->build, nullptr) : nullptr;
+        case XP_APP_BOOK_RELEASE:
+          if (metadata) release(metadata.release());
+          std::destroy_at(&cache);
+          std::destroy_at(&base);
+          std::destroy_at(&path);
+          std::destroy_at(&nav);
+          std::destroy_at(&ncx);
+          break;
+        default:
+          return nullptr;
+      }
+    }
+    ::operator delete(book);
+    return nullptr;
+  }
+};
+
 const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager& input) {
   static const AppTarget target{renderer, renderer.getFontMap().raw()};
   static MappedInputManager* const mapped = &input;
@@ -110,7 +190,7 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
       },
       .recent_missing = [](XpAppText path) -> uint8_t { return !Storage.exists(cstr(path)); },
       .opds_count = []() -> uint32_t { return OPDS_STORE.getServers().size(); },
-      .book_progress = [](XpAppText path) -> int32_t { return loadBookProgress(owned(path)); },
+      .xtc_storage = HomeBookStorage::xtcStorage,
       .library_open = []() -> void* {
         auto reader = makeUniqueNoThrow<LibraryReader>();
         if (!reader) return nullptr;
@@ -158,31 +238,24 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
             return nullptr;
         }
       },
-      .book_thumb_path = [](void* object, int32_t height, XpAppTextSink sink, void* context) -> uint8_t {
-        return std::visit(
-            [&](auto& book) {
+      .book_cache = [](void* object, uint8_t* checkCompanion) -> XpAppText {
+        auto& book = *static_cast<BookReader*>(object);
+        *checkCompanion = 0;
+        if (const auto* epub = std::get_if<Epub>(&book)) {
 #ifdef BOARD_HAS_PSRAM
-              if constexpr (std::is_same_v<std::remove_reference_t<decltype(book)>, Epub>) {
-                if (height == 0 && Txt::isTxtOrMd(book.getPath()) &&
-                    Txt::findCompanionCoverImage(book.getPath()).empty())
-                  return sink(context, text(""));
-              }
+          *checkCompanion = Txt::isTxtOrMd(epub->getPath());
 #endif
-              const auto path = height > 0 ? book.getThumbBmpPath(height) : book.getThumbBmpPath();
-              return sink(context, text(path));
-            },
-            *static_cast<BookReader*>(object));
+          return text(epub->getCachePath());
+        }
+        return text(std::get<Xtc>(book).getCachePath());
       },
       .book_load = [](void* object, uint8_t buildMissing, uint8_t skipCss) -> uint8_t {
-        return std::visit(
-            [&](auto& book) {
-              if constexpr (std::is_same_v<std::remove_reference_t<decltype(book)>, Epub>) {
-                return book.load(buildMissing != 0, skipCss != 0);
-              } else {
-                return book.load();
-              }
-            },
-            *static_cast<BookReader*>(object));
+        auto& book = *static_cast<BookReader*>(object);
+        if (auto* epub = std::get_if<Epub>(&book)) {
+          if (buildMissing || !skipCss) return false;
+          return epub->load(false, true);
+        }
+        return std::get<Xtc>(book).load();
       },
       .book_generate_thumb = [](void* object, int32_t height) -> uint8_t {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
@@ -202,7 +275,7 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
         if (book && book->generateThumbBmpFromSource(height, &outOfMemory)) return XP_APP_THUMB_SAVED;
         return outOfMemory ? XP_APP_THUMB_NO_MEMORY : XP_APP_THUMB_FAILED;
       },
-      .book_close = [](void* object) { delete static_cast<BookReader*>(object); },
+      .book_close = HomeBookStorage::close,
       .path_exists = [](XpAppText path) -> uint8_t { return Storage.exists(cstr(path)); },
       .thumbnail_path = [](XpAppText base, int32_t height, XpAppTextSink sink, void* context) -> uint8_t {
         const auto path = UITheme::getCoverThumbPath(owned(base), height);

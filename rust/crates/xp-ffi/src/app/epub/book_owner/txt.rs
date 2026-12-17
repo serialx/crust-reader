@@ -7,6 +7,7 @@ use xp_core::{
 };
 
 mod build;
+pub(in crate::app) use build::companion;
 pub(super) use build::{build, cleanup};
 
 #[cfg(any(feature = "app-test", feature = "chapter-test"))]

@@ -1405,6 +1405,7 @@ mod backup_lifetime_tests {
     static GENERATED: AtomicBool = AtomicBool::new(false);
     static UPDATED: AtomicBool = AtomicBool::new(false);
     static RECENT_CLEARED: AtomicBool = AtomicBool::new(false);
+    static CLOSE_STEP: AtomicU8 = AtomicU8::new(0);
     unsafe extern "C" fn noop() {}
     unsafe extern "C" fn allocate(_: u8, _: usize) -> *mut u8 {
         core::ptr::NonNull::<u8>::dangling().as_ptr()
@@ -1444,7 +1445,15 @@ mod backup_lifetime_tests {
         GENERATED.store(true, Relaxed);
         u8::from(MODE.load(Relaxed) != 3)
     }
-    unsafe extern "C" fn close(_: *mut c_void) {}
+    unsafe extern "C" fn close(_: *mut c_void, stage: u8) -> *mut c_void {
+        let expected = if MODE.load(Relaxed) == 2 {
+            &[abi::BOOK_TAKE_XTC, abi::BOOK_RELEASE][..]
+        } else {
+            &[abi::BOOK_TAKE_CSS, abi::BOOK_TAKE_WRITER, abi::BOOK_RELEASE][..]
+        };
+        assert_eq!(stage, expected[CLOSE_STEP.fetch_add(1, Relaxed) as usize]);
+        core::ptr::null_mut()
+    }
     unsafe extern "C" fn translate(_: u16) -> abi::Text {
         abi::Text::from_bytes(b"Loading")
     }
@@ -1455,18 +1464,16 @@ mod backup_lifetime_tests {
     unsafe extern "C" fn progress(_: Rect, _: i32) {
         assert!(!RELEASED.load(Relaxed));
     }
-    unsafe extern "C" fn migrated_cover(
-        _: *mut c_void,
-        _: i32,
-        sink: abi::TextSink,
-        context: *mut c_void,
-    ) -> u8 {
-        unsafe { sink(context, abi::Text::from_bytes(b"new/cover")) }
+    unsafe extern "C" fn migrated_cover(_: *mut c_void, _: *mut u8) -> abi::Text {
+        abi::Text::from_bytes(b"new")
     }
     unsafe extern "C" fn recent(book: *const abi::Book) {
         assert!(GENERATED.load(Relaxed));
         if MODE.load(Relaxed) != 3 {
-            assert_eq!(unsafe { (*book).cover.bytes() }, Some(&b"new/cover"[..]));
+            assert_eq!(
+                unsafe { (*book).cover.bytes() },
+                Some(&b"new/thumb_[HEIGHT].bmp"[..])
+            );
             return;
         }
         assert_eq!(unsafe { (*book).cover.bytes() }, Some(&b""[..]));
@@ -1486,7 +1493,7 @@ mod backup_lifetime_tests {
         services.thumbnail_path = thumbnail;
         services.book_open = open;
         services.book_load = load;
-        services.book_thumb_path = migrated_cover;
+        services.book_cache = migrated_cover;
         services.book_generate_thumb = generate;
         services.book_generate_thumb_from_source = source;
         services.book_close = close;
@@ -1509,6 +1516,7 @@ mod backup_lifetime_tests {
             GENERATED.store(false, Relaxed);
             UPDATED.store(false, Relaxed);
             RECENT_CLEARED.store(false, Relaxed);
+            CLOSE_STEP.store(0, Relaxed);
             let home = Home::new(services, runtime, update, 0, false);
             let identities = [Identity {
                 path: Text::copy(if mode == 2 {
@@ -1556,6 +1564,7 @@ mod backup_lifetime_tests {
             );
             masks.save(0, rect, rect, rect, &[1; 8]);
             home.load_covers(&identities);
+            assert_eq!(CLOSE_STEP.load(Relaxed), [0, 0, 2, 3, 3, 3][mode as usize]);
             let frame = unsafe { &*home.render.get() };
             let generated = mode >= 3;
             assert_eq!(frame.paint.masks.get(0, rect, rect).is_none(), generated);
@@ -1569,7 +1578,7 @@ mod backup_lifetime_tests {
             assert_eq!(frame.paint.covers[0].is_empty(), mode == 3);
             assert_eq!(RECENT_CLEARED.load(Relaxed), mode == 3);
             if mode > 3 {
-                assert_eq!(frame.paint.covers[0].bytes(), b"new/cover");
+                assert_eq!(frame.paint.covers[0].bytes(), b"new/thumb_[HEIGHT].bmp");
             }
             GENERATED.store(false, Relaxed);
         }

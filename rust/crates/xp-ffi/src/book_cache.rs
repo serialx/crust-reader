@@ -12,7 +12,7 @@ pub struct Services {
 }
 #[repr(u32)]
 #[derive(Clone, Copy)]
-enum Op {
+pub(crate) enum Op {
     ResetWriter = 0,
     Open = 1,
     Size = 2,
@@ -473,4 +473,28 @@ pub unsafe extern "C" fn xp_book_metadata_progress(
     };
     output.write(sizes);
     1
+}
+
+// Progress reads use only the source cursor, with no destination fields or diagnostics.
+/// # Safety
+/// The callbacks must operate on one borrowed cursor for the duration of the query.
+pub(crate) unsafe fn home_sizes(
+    ctx: *mut c_void,
+    operation: unsafe extern "C" fn(*mut c_void, u32, u32) -> u32,
+    read: unsafe extern "C" fn(*mut c_void, u32, *mut u8, usize) -> usize,
+    spine: u16,
+) -> Option<[u32; 4]> {
+    unsafe extern "C" fn unused(_: *mut c_void, _: u32, _: usize) -> *mut u8 {
+        core::ptr::null_mut()
+    }
+    progress_sizes(
+        &Services {
+            ctx,
+            operation: Some(operation),
+            read,
+            field: unused,
+            diagnostic: None,
+        },
+        spine.into(),
+    )
 }

@@ -44,6 +44,14 @@ pub(super) fn find_cache_path(
     leaves: &'static abi::XpEpubLeaves,
     resources: &'static app_abi::Resources,
 ) -> Option<Text> {
+    cache_identity(path, leaves, resources).map(|(cache, _)| cache)
+}
+
+pub(super) fn cache_identity(
+    path: &Text,
+    leaves: &'static abi::XpEpubLeaves,
+    resources: &'static app_abi::Resources,
+) -> Option<(Text, bool)> {
     use crate::app::{
         clippings::io::{File, Io, Mode},
         clippings_native::Native,
@@ -58,7 +66,7 @@ pub(super) fn find_cache_path(
     let physical = unsafe { leaves.clipping_physical.as_ref() };
     #[cfg(feature = "app-test")]
     if physical.is_none() {
-        return Some(legacy);
+        return Some((legacy, false));
     }
     let io = Native {
         leaves,
@@ -68,6 +76,7 @@ pub(super) fn find_cache_path(
     let identity = io
         .open(path.bytes(), Mode::Read)
         .map(|file| file.identity());
+    let identified = identity.is_some();
     let mut current = Text::default();
     let mut key = [0; cache_key::IDENTIFIED_MAX];
     current
@@ -80,10 +89,10 @@ pub(super) fn find_cache_path(
         if (resources.path_exists)(current.wire()) != 0
             || (resources.path_exists)(legacy.wire()) == 0
         {
-            return Some(current);
+            return Some((current, identified));
         }
-        if identity.is_none() {
-            return Some(legacy);
+        if !identified {
+            return Some((legacy, identified));
         }
         let mut sections = Text::default();
         sections
@@ -92,13 +101,13 @@ pub(super) fn find_cache_path(
         if (resources.path_exists)(sections.wire()) != 0
             && (leaves.path_remove_tree)(sections.wire()) == 0
         {
-            return Some(legacy);
+            return Some((legacy, identified));
         }
         if (leaves.path_rename)(legacy.wire(), current.wire()) == 0 {
-            return Some(legacy);
+            return Some((legacy, identified));
         }
     }
-    Some(current)
+    Some((current, identified))
 }
 
 impl Factory {

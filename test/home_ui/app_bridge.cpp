@@ -349,6 +349,11 @@ void init() {
   resources.buffer_release = [](XpAppMemoryDomain, uint8_t* data) { std::free(data); };
   static auto epub = unexpectedEpubLeaves();
   epub.log = [](uint8_t, XpAppText, XpAppText) {};
+  epub.native_path_hash = [](XpAppText) -> uint64_t { return 42; };
+  epub.file_open_read = [](XpAppText path, XpAppText) -> void* {
+    assert(std::string(reinterpret_cast<const char*>(path.data), path.len) == "/.crosspoint/epub_42/progress.bin");
+    return nullptr;
+  };
   const XpAppPlatform platform{&legacy, &resources, &runtime, &epub};
   assert(xp_app_init(&platform, &compatibility) == XP_APP_OK);
 }

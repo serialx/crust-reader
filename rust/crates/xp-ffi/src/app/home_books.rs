@@ -2,10 +2,10 @@ extern crate alloc;
 
 use super::{
     abi,
-    resources::{Book, Identity, Library, Recent, Text, ThumbnailResult},
+    resources::{Identity, Library, Recent, Text},
 };
 use alloc::vec::Vec;
-use core::ffi::c_void;
+use core::{ffi::c_void, ptr::NonNull};
 use xp_core::i18n::ids::{STR_LIBRARY_REBUILDING, STR_LOADING_POPUP};
 use xp_ui::scene::Rect;
 
@@ -36,6 +36,100 @@ pub(super) unsafe fn visit_recents(
             ) != 0
         }
     });
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum ThumbnailResult {
+    Failed,
+    Saved,
+    OutOfMemory,
+}
+
+struct Book<'a> {
+    path: &'a Text,
+    kind: abi::BookKind,
+    object: NonNull<c_void>,
+    services: &'static abi::Resources,
+}
+
+impl<'a> Book<'a> {
+    fn open(
+        services: &'static abi::Resources,
+        kind: abi::BookKind,
+        path: &'a Text,
+    ) -> Option<Self> {
+        Some(Self {
+            path,
+            kind,
+            object: NonNull::new(unsafe { (services.book_open)(kind, path.wire()) })?,
+            services,
+        })
+    }
+
+    fn thumbnail(&self, height: i32) -> Option<Text> {
+        use super::epub::book_owner::{companion, decimal};
+        let mut check = 0;
+        let cache =
+            unsafe { (self.services.book_cache)(self.object.as_ptr(), &mut check).bytes()? };
+        if height == 0 && check != 0 && companion(self.path, self.services).ok()?.is_empty() {
+            return Some(Text::default());
+        }
+        let mut path = Text::default();
+        if height > 0 {
+            path.assign_parts(&[
+                cache,
+                b"/thumb_",
+                decimal(height as u64, &mut [0; 20]),
+                b".bmp",
+            ])
+            .ok()?;
+        } else {
+            path.assign_parts(&[cache, b"/thumb_[HEIGHT].bmp"]).ok()?;
+        }
+        Some(path)
+    }
+
+    fn load(&mut self, build_missing: bool, skip_css: bool) -> bool {
+        unsafe {
+            (self.services.book_load)(
+                self.object.as_ptr(),
+                u8::from(build_missing),
+                u8::from(skip_css),
+            ) != 0
+        }
+    }
+
+    fn generate(&mut self, height: i32, from_source: bool) -> ThumbnailResult {
+        let generate = if from_source {
+            self.services.book_generate_thumb_from_source
+        } else {
+            self.services.book_generate_thumb
+        };
+        match unsafe { generate(self.object.as_ptr(), height) } {
+            1 => ThumbnailResult::Saved,
+            2 => ThumbnailResult::OutOfMemory,
+            _ => ThumbnailResult::Failed,
+        }
+    }
+}
+
+impl Drop for Book<'_> {
+    fn drop(&mut self) {
+        // Release each Rust owner while its native backing is still live.
+        let close = |stage| unsafe { (self.services.book_close)(self.object.as_ptr(), stage) };
+        unsafe {
+            if self.kind == abi::BOOK_XTC {
+                let parser = close(abi::BOOK_TAKE_XTC);
+                if !parser.is_null() {
+                    crate::xtc_owner::xp_xtc_owner_drop(parser.cast());
+                }
+            } else {
+                crate::css::xp_css_destroy(close(abi::BOOK_TAKE_CSS).cast());
+                crate::pkg::xp_pkg_cache_destroy(close(abi::BOOK_TAKE_WRITER).cast());
+            }
+        }
+        close(abi::BOOK_RELEASE);
+    }
 }
 
 pub struct Loaded {
@@ -160,7 +254,8 @@ pub fn load(
         collection.fill_library(settings.library_metadata != 0);
     }
     let progress = if (settings.grid != 0 || lyra) && continuing {
-        unsafe { (services.book_progress)(collection.identities[0].path.wire()) }
+        super::epub::book_owner::home_progress::load(services, &collection.identities[0].path)
+            .unwrap_or(-1)
     } else {
         -1
     };

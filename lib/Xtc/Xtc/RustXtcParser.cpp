@@ -40,7 +40,7 @@ enum class Diagnostic : uint32_t {
 };
 }  // namespace
 
-const XpXtcLeaves RustXtcParser::leaves{
+constexpr XpXtcLeaves RustXtcParser::leaves{
     [](void* p, const uint8_t* path) {
       return Storage.openFileForRead("XTC", reinterpret_cast<const char*>(path), static_cast<RustXtcParser*>(p)->file);
     },
@@ -92,6 +92,12 @@ const XpXtcLeaves RustXtcParser::leaves{
     [](void* p, uint32_t event, uint32_t a, uint32_t b, uint32_t c, uint32_t) {
       static_cast<RustXtcParser*>(p)->diagnostic(event, a, b, c);
     }};
+
+// The reader diagnostic borrows a Rust view. Progress needs only the physical leaves.
+const XpXtcLeaves RustXtcParser::progressLeaves{
+    leaves.open,     leaves.is_open, leaves.close,
+    leaves.read,     leaves.seek,    leaves.size,
+    leaves.allocate, leaves.release, [](void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}};
 
 RustXtcParser::RustXtcParser() { xp_xtc_owner_init(&owner, this, &leaves); }
 RustXtcParser::~RustXtcParser() { xp_xtc_owner_drop(&owner); }

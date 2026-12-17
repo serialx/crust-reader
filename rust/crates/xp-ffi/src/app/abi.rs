@@ -554,7 +554,11 @@ pub struct Resources {
     #[cfg(any(test, feature = "app-test"))]
     pub recent_update: unsafe extern "C" fn(*const Book),
     pub opds_count: unsafe extern "C" fn() -> u32,
-    pub book_progress: unsafe extern "C" fn(Text) -> i32,
+    pub xtc_storage: unsafe extern "C" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+        *mut *const core::ffi::c_void,
+    ) -> *mut core::ffi::c_void,
     pub library_open: unsafe extern "C" fn() -> *mut core::ffi::c_void,
     pub library_count: unsafe extern "C" fn(*mut core::ffi::c_void) -> u32,
     pub library_row: unsafe extern "C" fn(
@@ -567,12 +571,11 @@ pub struct Resources {
     pub library_close: unsafe extern "C" fn(*mut core::ffi::c_void),
     pub library_rebuild: unsafe extern "C" fn(u8) -> u8,
     pub book_open: unsafe extern "C" fn(BookKind, Text) -> *mut core::ffi::c_void,
-    pub book_thumb_path:
-        unsafe extern "C" fn(*mut core::ffi::c_void, i32, TextSink, *mut core::ffi::c_void) -> u8,
+    pub book_cache: unsafe extern "C" fn(*mut core::ffi::c_void, *mut u8) -> Text,
     pub book_load: unsafe extern "C" fn(*mut core::ffi::c_void, u8, u8) -> u8,
     pub book_generate_thumb: unsafe extern "C" fn(*mut core::ffi::c_void, i32) -> u8,
     pub book_generate_thumb_from_source: unsafe extern "C" fn(*mut core::ffi::c_void, i32) -> u8,
-    pub book_close: unsafe extern "C" fn(*mut core::ffi::c_void),
+    pub book_close: unsafe extern "C" fn(*mut core::ffi::c_void, u8) -> *mut core::ffi::c_void,
     pub path_exists: unsafe extern "C" fn(Text) -> u8,
     pub thumbnail_path: unsafe extern "C" fn(Text, i32, TextSink, *mut core::ffi::c_void) -> u8,
     pub bitmap_open: unsafe extern "C" fn(Text) -> *mut core::ffi::c_void,
@@ -773,6 +776,11 @@ pub const BOOT_INPUT_STATE: u8 = 14;
 pub const MEMORY_DEFAULT: u8 = 0;
 #[cfg(not(all(feature = "band-only", target_os = "none")))]
 pub const MEMORY_PSRAM_ONLY: u8 = 1;
+pub const BOOK_TAKE_XTC: u8 = 0;
+pub const BOOK_TAKE_CSS: u8 = 1;
+pub const BOOK_TAKE_WRITER: u8 = 2;
+pub const BOOK_RELEASE: u8 = 3;
+
 pub const BOOK_REFLOWABLE: u8 = 0;
 pub const BOOK_XTC: u8 = 1;
 

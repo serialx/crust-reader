@@ -12,8 +12,12 @@ unsafe extern "C" fn recent_update(_arg0: *const Book) {
 unsafe extern "C" fn opds_count() -> u32 {
     panic!("unexpected resource callback: opds_count")
 }
-unsafe extern "C" fn book_progress(_arg0: Text) -> i32 {
-    panic!("unexpected resource callback: book_progress")
+unsafe extern "C" fn xtc_storage(
+    _: *mut core::ffi::c_void,
+    _: *mut *mut core::ffi::c_void,
+    _: *mut *const core::ffi::c_void,
+) -> *mut core::ffi::c_void {
+    panic!("unexpected resource callback: xtc_storage")
 }
 unsafe extern "C" fn library_rebuild(_arg0: u8) -> u8 {
     panic!("unexpected resource callback: library_rebuild")
@@ -21,13 +25,8 @@ unsafe extern "C" fn library_rebuild(_arg0: u8) -> u8 {
 unsafe extern "C" fn book_open(_arg0: BookKind, _arg1: Text) -> *mut core::ffi::c_void {
     panic!("unexpected resource callback: book_open")
 }
-unsafe extern "C" fn book_thumb_path(
-    _arg0: *mut core::ffi::c_void,
-    _arg1: i32,
-    _arg2: TextSink,
-    _arg3: *mut core::ffi::c_void,
-) -> u8 {
-    panic!("unexpected resource callback: book_thumb_path")
+unsafe extern "C" fn book_cache(_: *mut core::ffi::c_void, _: *mut u8) -> Text {
+    panic!("unexpected resource callback: book_cache")
 }
 unsafe extern "C" fn book_load(_arg0: *mut core::ffi::c_void, _arg1: u8, _arg2: u8) -> u8 {
     panic!("unexpected resource callback: book_load")
@@ -41,7 +40,7 @@ unsafe extern "C" fn book_generate_thumb_from_source(
 ) -> u8 {
     panic!("unexpected resource callback: book_generate_thumb_from_source")
 }
-unsafe extern "C" fn book_close(_arg0: *mut core::ffi::c_void) {
+unsafe extern "C" fn book_close(_: *mut core::ffi::c_void, _: u8) -> *mut core::ffi::c_void {
     panic!("unexpected resource callback: book_close")
 }
 unsafe extern "C" fn path_exists(_arg0: Text) -> u8 {
@@ -165,14 +164,14 @@ pub fn resources() -> Resources {
         recent_missing: super::home_books::tests::recent_missing,
         recent_update,
         opds_count,
-        book_progress,
+        xtc_storage,
         library_open: super::home_books::tests::library_open,
         library_count: super::home_books::tests::library_count,
         library_row: super::home_books::tests::library_row,
         library_close: super::home_books::tests::library_close,
         library_rebuild,
         book_open,
-        book_thumb_path,
+        book_cache,
         book_load,
         book_generate_thumb,
         book_generate_thumb_from_source,

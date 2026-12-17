@@ -32,14 +32,14 @@ static const XpAppResources resources = [] {
   UNUSED_LEAF(recent_missing);
   UNUSED_LEAF(recent_update);
   UNUSED_LEAF(opds_count);
-  UNUSED_LEAF(book_progress);
+  UNUSED_LEAF(xtc_storage);
   UNUSED_LEAF(library_open);
   UNUSED_LEAF(library_count);
   UNUSED_LEAF(library_row);
   UNUSED_LEAF(library_close);
   UNUSED_LEAF(library_rebuild);
   UNUSED_LEAF(book_open);
-  UNUSED_LEAF(book_thumb_path);
+  UNUSED_LEAF(book_cache);
   UNUSED_LEAF(book_load);
   UNUSED_LEAF(book_generate_thumb);
   UNUSED_LEAF(book_generate_thumb_from_source);

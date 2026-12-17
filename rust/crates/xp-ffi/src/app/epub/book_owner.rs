@@ -28,6 +28,9 @@ mod observer;
 mod package;
 pub(super) use package::diagnostics::xml_error;
 mod txt;
+pub(in crate::app) use queries::decimal;
+pub(in crate::app) use txt::companion;
+pub(in crate::app) mod home_progress;
 mod writer;
 pub(super) use writer::io::{Buffered, FileSlot};
 #[cfg(not(feature = "app-test"))]

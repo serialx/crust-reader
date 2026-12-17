@@ -21,6 +21,7 @@
  * Interface is designed to be similar to Epub class for easy integration.
  */
 class Xtc {
+  friend struct HomeBookStorage;
   std::string filepath;
   std::string cachePath;
   std::unique_ptr<xtc::XtcParser> parser;

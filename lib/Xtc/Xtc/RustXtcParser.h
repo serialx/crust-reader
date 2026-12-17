@@ -9,17 +9,23 @@
 
 #include "XtcTypes.h"
 
+struct HomeBookStorage;
+
 namespace xtc {
 
 // Stable native envelope for Rust format resources and the physical HAL file.
 class RustXtcParser {
+  friend struct ::HomeBookStorage;
+  struct Uninitialized {};
   HalFile file;
   XpXtcOwnerStorage owner;
   static const XpXtcLeaves leaves;
+  static const XpXtcLeaves progressLeaves;
   void diagnostic(uint32_t event, uint32_t a, uint32_t b, uint32_t c);
   XpXtcView view(bool chapters = false) const;
 
  public:
+  explicit RustXtcParser(Uninitialized) : owner{} {}
   RustXtcParser();
   ~RustXtcParser();
   RustXtcParser(const RustXtcParser&) = delete;

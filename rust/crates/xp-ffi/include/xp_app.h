@@ -343,6 +343,7 @@ typedef uint8_t XpAppMemoryDomain;
 enum { XP_APP_MEMORY_DEFAULT, XP_APP_MEMORY_PSRAM_ONLY };
 typedef uint8_t XpAppBookKind;
 enum { XP_APP_BOOK_REFLOWABLE, XP_APP_BOOK_XTC };
+enum { XP_APP_BOOK_TAKE_XTC, XP_APP_BOOK_TAKE_CSS, XP_APP_BOOK_TAKE_WRITER, XP_APP_BOOK_RELEASE };
 enum { XP_APP_THUMB_FAILED, XP_APP_THUMB_SAVED, XP_APP_THUMB_NO_MEMORY };
 
 #ifdef XP_APP_TEST
@@ -360,18 +361,21 @@ typedef struct {
   void (*recent_update)(const XpAppBook* book);
 #endif
   uint32_t (*opds_count)(void);
-  int32_t (*book_progress)(XpAppText path);
+  // Null allocates an uninitialized XTC parser. Pass it back after Rust drops the owner.
+  void* (*xtc_storage)(void* release, void** owner, const void** leaves);
   void* (*library_open)(void);
   uint32_t (*library_count)(void* library);
   uint8_t (*library_row)(void* library, uint32_t row, uint8_t metadata, XpAppBookSink sink, void* context);
   void (*library_close)(void* library);
   uint8_t (*library_rebuild)(uint8_t metadata);
   void* (*book_open)(XpAppBookKind kind, XpAppText path);
-  uint8_t (*book_thumb_path)(void* book, int32_t height, XpAppTextSink sink, void* context);
+  // Borrowed until the next book operation. The flag selects the PSRAM text-cover check.
+  XpAppText (*book_cache)(void* book, uint8_t* check_companion);
   uint8_t (*book_load)(void* book, uint8_t build_missing, uint8_t skip_css);
   uint8_t (*book_generate_thumb)(void* book, int32_t height);
   uint8_t (*book_generate_thumb_from_source)(void* book, int32_t height);
-  void (*book_close)(void* book);
+  // Drop the XTC owner or the CSS and metadata handles in order, then release storage.
+  void* (*book_close)(void* book, uint8_t stage);
   uint8_t (*path_exists)(XpAppText path);
   uint8_t (*thumbnail_path)(XpAppText base, int32_t height, XpAppTextSink sink, void* context);
   void* (*bitmap_open)(XpAppText path);

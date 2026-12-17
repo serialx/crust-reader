@@ -19,6 +19,8 @@ struct XpBookDocumentServices;
 struct XpBookMetadataServices;
 
 class Epub {
+  friend struct HomeBookStorage;
+
  public:
   struct SyncMetadata {
     std::string isbn;

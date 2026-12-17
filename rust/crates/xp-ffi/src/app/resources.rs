@@ -242,66 +242,6 @@ impl Drop for Buffer {
     }
 }
 
-#[derive(Clone, Copy, Eq, PartialEq)]
-pub enum ThumbnailResult {
-    Failed,
-    Saved,
-    OutOfMemory,
-}
-
-pub struct Book {
-    object: NonNull<c_void>,
-    services: &'static abi::Resources,
-}
-
-impl Book {
-    pub fn open(
-        services: &'static abi::Resources,
-        kind: abi::BookKind,
-        path: &Text,
-    ) -> Option<Self> {
-        Some(Self {
-            object: NonNull::new(unsafe { (services.book_open)(kind, path.wire()) })?,
-            services,
-        })
-    }
-
-    pub fn thumbnail(&self, height: i32) -> Option<Text> {
-        Text::receive(|sink, context| unsafe {
-            (self.services.book_thumb_path)(self.object.as_ptr(), height, sink, context)
-        })
-    }
-
-    pub fn load(&mut self, build_missing: bool, skip_css: bool) -> bool {
-        unsafe {
-            (self.services.book_load)(
-                self.object.as_ptr(),
-                u8::from(build_missing),
-                u8::from(skip_css),
-            ) != 0
-        }
-    }
-
-    pub fn generate(&mut self, height: i32, from_source: bool) -> ThumbnailResult {
-        let generate = if from_source {
-            self.services.book_generate_thumb_from_source
-        } else {
-            self.services.book_generate_thumb
-        };
-        match unsafe { generate(self.object.as_ptr(), height) } {
-            1 => ThumbnailResult::Saved,
-            2 => ThumbnailResult::OutOfMemory,
-            _ => ThumbnailResult::Failed,
-        }
-    }
-}
-
-impl Drop for Book {
-    fn drop(&mut self) {
-        unsafe { (self.services.book_close)(self.object.as_ptr()) };
-    }
-}
-
 pub struct Bitmap {
     object: NonNull<c_void>,
     services: &'static abi::Resources,

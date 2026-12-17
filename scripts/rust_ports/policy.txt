@@ -27,7 +27,6 @@ callback EPUB.child_definition_payload_lookup # Supplies a query callback during
 callback EPUB.child_definition_payload_plain # Supplies text callbacks during native payload construction.
 callback EPUB.storage_read_file # Delivers file bytes to the bookmark/text sink.
 callback App.library_row # Returns a library record through a caller-supplied sink.
-callback App.book_thumb_path # Returns the book thumbnail path through a text sink.
 callback App.thumbnail_path # Returns the derived thumbnail path through a text sink.
 callback App.text_wrap # Delivers native line wrapping results to the Rust continuation.
 callback App.text_truncate # Delivers native text truncation results to the Rust continuation.
@@ -36,12 +35,9 @@ callback Legacy.screenshot_info # Copies native screenshot metadata through the 
 callback EPUB.clipping_physical # Nested callback struct; not inferred from pointer-to-struct type.
 inherited App.bitmap_draw R1b # Shared app font relay.
 owned App.book_open xp_book_epub_key book # Formats the native path hash in caller storage without callbacks or allocation.
-inherited App.book_close R4 # Book thumbnail/image facade relay.
 inherited App.book_generate_thumb R4 # Book thumbnail/image facade relay.
 inherited App.book_generate_thumb_from_source R4 # Book thumbnail/image facade relay.
 inherited App.book_load R4 # Book thumbnail/image facade relay.
-inherited App.book_progress R4 # Book thumbnail/image facade relay.
-inherited App.book_thumb_path R4 # Book thumbnail/image facade relay.
 inherited App.library_open R3a # Native persistence/state/store or shared app relay.
 inherited App.library_rebuild R3a # Native persistence/state/store or shared app relay.
 inherited App.library_row R3a # Native persistence/state/store or shared app relay.

@@ -11,6 +11,8 @@
 #include <vector>
 
 class BookMetadataCache {
+  friend struct HomeBookStorage;
+
  public:
   struct BookMetadata {
     std::string title;

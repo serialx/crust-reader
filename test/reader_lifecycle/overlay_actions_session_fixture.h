@@ -73,14 +73,14 @@ inline XpAppResources overlayUnexpectedResources() {
   table.recent_missing = &OverlayUnexpected<decltype(table.recent_missing)>::call;
   table.recent_update = &OverlayUnexpected<decltype(table.recent_update)>::call;
   table.opds_count = &OverlayUnexpected<decltype(table.opds_count)>::call;
-  table.book_progress = &OverlayUnexpected<decltype(table.book_progress)>::call;
+  table.xtc_storage = &OverlayUnexpected<decltype(table.xtc_storage)>::call;
   table.library_open = &OverlayUnexpected<decltype(table.library_open)>::call;
   table.library_count = &OverlayUnexpected<decltype(table.library_count)>::call;
   table.library_row = &OverlayUnexpected<decltype(table.library_row)>::call;
   table.library_close = &OverlayUnexpected<decltype(table.library_close)>::call;
   table.library_rebuild = &OverlayUnexpected<decltype(table.library_rebuild)>::call;
   table.book_open = &OverlayUnexpected<decltype(table.book_open)>::call;
-  table.book_thumb_path = &OverlayUnexpected<decltype(table.book_thumb_path)>::call;
+  table.book_cache = &OverlayUnexpected<decltype(table.book_cache)>::call;
   table.book_load = &OverlayUnexpected<decltype(table.book_load)>::call;
   table.book_generate_thumb = &OverlayUnexpected<decltype(table.book_generate_thumb)>::call;
   table.book_generate_thumb_from_source = &OverlayUnexpected<decltype(table.book_generate_thumb_from_source)>::call;

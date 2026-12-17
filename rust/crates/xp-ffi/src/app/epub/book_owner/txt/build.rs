@@ -228,7 +228,10 @@ pub(in super::super) fn cleanup(
     Ok(())
 }
 
-fn companion(path: &Text, resources: &'static abi::Resources) -> Result<Text, ()> {
+pub(in crate::app) fn companion(
+    path: &Text,
+    resources: &'static abi::Resources,
+) -> Result<Text, ()> {
     struct Context<'a> {
         folder: &'a [u8],
         title: &'a [u8],

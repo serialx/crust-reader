@@ -221,14 +221,14 @@ inline XpAppResources unexpectedAppResources() {
   value.recent_missing = &AppFixtureUnexpected<decltype(value.recent_missing), 2002>::call;
   value.recent_update = &AppFixtureUnexpected<decltype(value.recent_update), 2003>::call;
   value.opds_count = &AppFixtureUnexpected<decltype(value.opds_count), 2004>::call;
-  value.book_progress = &AppFixtureUnexpected<decltype(value.book_progress), 32>::call;
+  value.xtc_storage = &AppFixtureUnexpected<decltype(value.xtc_storage), 32>::call;
   value.library_open = &AppFixtureUnexpected<decltype(value.library_open), 2006>::call;
   value.library_count = &AppFixtureUnexpected<decltype(value.library_count), 2007>::call;
   value.library_row = &AppFixtureUnexpected<decltype(value.library_row), 2008>::call;
   value.library_close = &AppFixtureUnexpected<decltype(value.library_close), 2009>::call;
   value.library_rebuild = &AppFixtureUnexpected<decltype(value.library_rebuild), 2010>::call;
   value.book_open = &AppFixtureUnexpected<decltype(value.book_open), 15>::call;
-  value.book_thumb_path = &AppFixtureUnexpected<decltype(value.book_thumb_path), 2012>::call;
+  value.book_cache = &AppFixtureUnexpected<decltype(value.book_cache), 2012>::call;
   value.book_load = &AppFixtureUnexpected<decltype(value.book_load), 16>::call;
   value.book_generate_thumb = &AppFixtureUnexpected<decltype(value.book_generate_thumb), 2014>::call;
   value.book_generate_thumb_from_source =

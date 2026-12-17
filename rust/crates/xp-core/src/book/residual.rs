@@ -23,6 +23,35 @@ pub fn word_spans(text: &[u8], offsets: &[u16], output: usize) -> bool {
         && word_count(offsets.len())
 }
 
+/// The caller zero-pads a four- or six-byte progress record and validates the
+/// cumulative sizes against book.bin before using them.
+pub fn saved_percent(data: &[u8; 10], [before, through, size, _]: [u32; 4]) -> i32 {
+    let page = u16::from_le_bytes([data[2], data[3]]);
+    let total = u16::from_le_bytes([data[4], data[5]]);
+    let fraction = if total > 0 && page != u16::MAX {
+        f32::from(page.min(total)) / f32::from(total)
+    } else {
+        0.0
+    };
+    let progress = super::progress(size as usize, before as usize, through as usize, fraction);
+    ((progress * 100.0 + 0.5) as i32).clamp(0, 100)
+}
+
+#[test]
+fn saved_page_uses_chapter_weight_and_rounds_to_nearest_percent() {
+    let percent = |page: u16, total: u16| {
+        let mut record = [0; 10];
+        record[2..4].copy_from_slice(&page.to_le_bytes());
+        record[4..6].copy_from_slice(&total.to_le_bytes());
+        saved_percent(&record, [10, 60, 100, 10])
+    };
+    assert_eq!(percent(3, 0), 10);
+    assert_eq!(percent(1, 4), 23);
+    assert_eq!(percent(u16::MAX, 4), 10);
+    assert_eq!(percent(5, 4), 60);
+    assert_eq!(saved_percent(&[0; 10], [100, 100, 100, 10]), 100);
+}
+
 pub fn xtc_progress(loaded: bool, page: u32, pages: u32) -> u8 {
     if !loaded || pages == 0 {
         0

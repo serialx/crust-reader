@@ -6,14 +6,14 @@ use core::{
 };
 use xp_core::i18n::{self, ids};
 use xp_ui::{
-    ffi::Paint,
+    ffi::{Paint, SceneView},
     model::{Input, TOUCH_RELEASED},
     network::{
         wifi_owner::{self, Host},
         wifi_physical::Physical,
         wifi_resources::Global,
     },
-    scene::{Refresh, Scene},
+    scene::Refresh,
 };
 extern "C" {
     static XP_WIFI_PHYSICAL: Physical;
@@ -138,46 +138,27 @@ unsafe impl Host for NativeHost {
     }
     type Painted<'a> = super::scene::Painted<'a>;
     #[inline(never)]
-    fn paint<'a>(
+    unsafe fn paint<'a>(
         &self,
-        scene: &'a Scene<'_>,
+        view: &'a SceneView,
         resources: &Paint,
         count_text: *const u8,
         refresh: Refresh,
     ) -> Option<Self::Painted<'a>> {
-        // A Wi-Fi scene has no inline labels or hit arena. Keep this descriptor small on cold SD text routes.
-        let view = xp_ui::ffi::SceneView {
-            commands: scene.commands.as_ptr(),
-            text: core::ptr::null(),
-            interactions: core::ptr::null(),
-            generation: scene.generation,
-            command_count: scene.commands.len() as u16,
-            text_len: 0,
-            interaction_count: 0,
-            refresh: scene.refresh as u8,
-            reserved: 0,
-        };
         #[cfg(all(
             feature = "display-uc8253",
             target_os = "none",
             not(feature = "simple-band-compare")
         ))]
         if refresh != Refresh::None {
-            if let Some(bands) = unsafe {
-                super::scene::try_bands(
-                    scene,
-                    super::scene::SimpleScreen::Wifi,
-                    count_text,
-                    0,
-                    &view,
-                    resources,
-                )
-            } {
+            if let Some(bands) =
+                unsafe { super::scene::try_wifi_bands(view, count_text, resources) }
+            {
                 return Some(bands);
             }
         }
         let _ = (count_text, refresh);
-        (unsafe { super::scene::paint(self.app.resources, &view, resources) } != 0)
+        (unsafe { super::scene::paint(self.app.resources, view, resources) } != 0)
             .then(super::scene::Painted::buffered)
     }
     #[cfg(all(

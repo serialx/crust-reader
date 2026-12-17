@@ -136,8 +136,25 @@ fn poll_display(app: &App, state: &mut State, input: bool, blocked: bool, fading
     let _ = (blocked, fading_fix);
 }
 
-#[optimize(speed)]
-fn iteration(app: &App, state: &mut State) {
+enum Dispatch {
+    Done,
+    Sleep {
+        timeout: bool,
+    },
+    Exclusive {
+        input: bool,
+        fading_fix: u8,
+    },
+    Activity {
+        started: u32,
+        last_activity: u32,
+        idle_power_saving: u32,
+    },
+}
+
+// Release the input snapshot and settings before entering sleep or an activity.
+#[inline(never)]
+fn prepare(app: &App, state: &mut State) -> Dispatch {
     let started = now(app);
     let mut settings = app.settings();
     let frame = app.poll_input(settings.short_power == 1);
@@ -161,14 +178,10 @@ fn iteration(app: &App, state: &mut State) {
         || frame.touch_activity != 0
         || remote_acted;
     if current.exclusive_storage != 0 {
-        app.activity_loop();
-        let prevent_sleep = unsafe { facts() }.prevent_sleep != 0;
-        poll_display(app, state, input, prevent_sleep, settings.fading_fix);
-        unsafe {
-            app.runtime.power_saving(u8::from(!prevent_sleep));
-            (app.runtime.delay_ms)(if prevent_sleep { 10 } else { 50 });
-        }
-        return;
+        return Dispatch::Exclusive {
+            input,
+            fading_fix: settings.fading_fix,
+        };
     }
     slide_switch(app, state, &frame, &mut settings);
     let tilt_activity = unsafe {
@@ -211,32 +224,30 @@ fn iteration(app: &App, state: &mut State) {
             let _guard = <App as xp_ui::app::Services<super::Owner>>::render_lock(app);
             super::take_screenshot(app.runtime);
         }
-        return;
+        return Dispatch::Done;
     }
     if state.screenshot_active {
         if frame.power_held != 0 {
-            return;
+            return Dispatch::Done;
         }
         state.screenshot_active = false;
         if frame.power_released != 0 {
-            return;
+            return Dispatch::Done;
         }
     }
     let power = app.input.borrow().power.frame;
     if power.consumed && !power.hold_sleep {
-        return;
+        return Dispatch::Done;
     }
     if settings.is_papermono != 0 && started < state.allow_sleep_at {
         app.input.borrow_mut().power.begin(false, false);
     } else if power.click_sleep {
-        sleep(app, false);
-        return;
+        return Dispatch::Sleep { timeout: false };
     }
     let sleep_timeout = crate::settings::xp_setting_sleep_ms(settings.sleep_minutes as u8);
     if sleep_timeout > 0 && elapsed(app, *last_activity) >= sleep_timeout {
         unsafe { (app.runtime.diagnostic)(6, sleep_timeout, 0) };
-        sleep(app, true);
-        return;
+        return Dispatch::Sleep { timeout: true };
     }
     let awaiting_click = settings.can_double_power != 0
         && settings.double_power != 0
@@ -244,22 +255,20 @@ fn iteration(app: &App, state: &mut State) {
         && frame.power_held_ms <= 300;
     if !awaiting_click && now(app) >= state.allow_sleep_at && power.hold_sleep {
         if frame.physical_down != 0 {
-            return;
+            return Dispatch::Done;
         }
         unsafe { (app.runtime.diagnostic)(7, frame.power_held_ms, 0) };
-        sleep(app, false);
-        return;
+        return Dispatch::Sleep { timeout: false };
     }
     if power.consumed {
-        return;
+        return Dispatch::Done;
     }
     if settings.is_papermono != 0
         && matches!(settings.short_power, 0 | 1)
         && started >= state.allow_sleep_at
         && power.single
     {
-        sleep(app, false);
-        return;
+        return Dispatch::Sleep { timeout: false };
     }
     let home_action = app.input.borrow().action();
     if home_action == HomeAction::ToggleFrontlight {
@@ -275,11 +284,35 @@ fn iteration(app: &App, state: &mut State) {
     if frame.usb_changed != 0 && unsafe { facts() }.reader_in_stack == 0 {
         app.request(false);
     }
+    Dispatch::Activity {
+        started,
+        last_activity: *last_activity,
+        idle_power_saving: settings.idle_power_saving,
+    }
+}
+
+#[optimize(speed)]
+fn iteration(app: &App, state: &mut State) {
+    let (started, last_activity, idle_power_saving) = match prepare(app, state) {
+        Dispatch::Done => return,
+        Dispatch::Sleep { timeout } => return sleep(app, timeout),
+        Dispatch::Exclusive { input, fading_fix } => {
+            app.activity_loop();
+            finish_exclusive(app, state, input, fading_fix);
+            return;
+        }
+        Dispatch::Activity {
+            started,
+            last_activity,
+            idle_power_saving,
+        } => (started, last_activity, idle_power_saving),
+    };
     let activity_started = now(app);
     app.activity_loop();
     let activity_duration = elapsed(app, activity_started);
     // Synchronous transfers can outlast the sleep timeout.
-    *last_activity = last_activity.wrapping_add(activity_duration);
+    let last_activity = last_activity.wrapping_add(activity_duration);
+    state.last_activity = Some(last_activity);
     let duration = elapsed(app, started);
     if duration > state.maximum_loop {
         state.maximum_loop = duration;
@@ -287,6 +320,22 @@ fn iteration(app: &App, state: &mut State) {
             unsafe { (app.runtime.diagnostic)(5, duration, activity_duration) };
         }
     }
+    idle(app, last_activity, idle_power_saving);
+}
+
+// Keep the storage wait and its delay callback separate from sleep dispatch.
+#[inline(never)]
+fn finish_exclusive(app: &App, state: &mut State, input: bool, fading_fix: u8) {
+    let prevent_sleep = unsafe { facts() }.prevent_sleep != 0;
+    poll_display(app, state, input, prevent_sleep, fading_fix);
+    unsafe {
+        app.runtime.power_saving(u8::from(!prevent_sleep));
+        (app.runtime.delay_ms)(if prevent_sleep { 10 } else { 50 });
+    }
+}
+
+#[inline(never)]
+fn idle(app: &App, last_activity: u32, idle_power_saving: u32) {
     let token = unsafe { (app.runtime.render_try_lock)() };
     if token.is_null() {
         unsafe { (app.runtime.delay_ms)(10) };
@@ -303,7 +352,7 @@ fn iteration(app: &App, state: &mut State) {
             app.runtime.power_saving(0);
             (app.runtime.yield_task)();
         }
-    } else if elapsed(app, *last_activity) >= settings.idle_power_saving
+    } else if elapsed(app, last_activity) >= idle_power_saving
         && app.snapshot(false, false, false).cpu_hold == 0
     {
         unsafe {

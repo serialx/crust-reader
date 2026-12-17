@@ -180,9 +180,9 @@ unsafe impl Host for TestHost {
         !self.0.keyboard_fail.replace(false)
     }
     type Painted<'a> = ();
-    fn paint<'a>(
+    unsafe fn paint<'a>(
         &self,
-        scene: &'a Scene<'_>,
+        view: &'a SceneView,
         paint: &Paint,
         _: *const u8,
         _: Refresh,
@@ -211,7 +211,10 @@ unsafe impl Host for TestHost {
         if !self.0.paint_ok.get() {
             return None;
         }
-        for command in scene.commands {
+        // The owner lends the built prefix of the command buffer through paint.
+        let commands =
+            unsafe { core::slice::from_raw_parts(view.commands, view.command_count.into()) };
+        for command in commands {
             if command.resource == 0 {
                 continue;
             }

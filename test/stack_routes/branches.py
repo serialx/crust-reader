@@ -63,7 +63,10 @@ def binding(a, b, why):
     dyn[a, b] = why
 
 
-driver = match("xp_ffi::app::driver::sleep")
+# S1 can inline the sleep helper. Both runtime calls still use slot 0x64.
+driver = "xp_ffi::app::driver::sleep"
+if driver not in f:
+    driver = "xp_app_loop"
 binding(driver, sleep, "Runtime.sleep_enter +0x64")
 binding(enter, legacy, "legacy enter +8")
 binding(legacy, on, "Sleep vtable +12 after address point")
@@ -72,7 +75,7 @@ entry = [
     "loop()",
     "ActivityManager::loop()",
     "xp_app_loop",
-    driver,
+    *([driver] if driver != "xp_app_loop" else []),
     sleep,
     "ActivityManager::goToSleep(bool)",
     match("::send(XpAppEvent const&)"),
@@ -128,6 +131,8 @@ def indirect_proof(a, b):
                 continue
         sites.append(dict(pc=pc, instructions=window + [line]))
     assert sites, (a, b)
+    if (a, b) == (driver, sleep):
+        assert len(sites) == 2, sites
     return dict(target=f[b]["address"], callee_frame=f[b]["frame"], sites=sites)
 
 

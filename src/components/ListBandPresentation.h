@@ -90,8 +90,8 @@ class ListBandPresentation {
   bool releaseDetachedRows(DetachedRows& rows);
   static bool deliver(std::unique_ptr<ListBandPresentation> frame, PresentationSource::Use use, void* context,
                       DetachedRows* serial);
-  bool prepare(XpUiPaint source, Freeze freeze, bool allowOutputInversion = false);
-  bool collect(XpUiPaint source, bool allowOutputInversion = false);
+  bool prepare(const XpUiPaint& source, Freeze freeze, bool allowOutputInversion = false);
+  bool collect(const XpUiPaint& source, bool allowOutputInversion = false);
   const XpUiCommand* collectedResource(uint32_t handle) const;
   bool freezeResources(Freeze freeze, void* owner);
   // Resolve the leaf under its scene clip while its owner is live.

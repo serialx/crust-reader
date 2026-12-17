@@ -114,13 +114,21 @@ for side in ("candidate",):
         assert re.search(
             r"\b(?:j|jr|jal|jalr)\s+(?:.*?#\s*)?[a-f0-9]+ <" + re.escape(target) + r">", excerpt
         ), (parent, target, excerpt)
-    driver = find(r"xp_ffi::app::driver::sleep")
-    direct(app, driver)
-    path = [task, app_wrapper, manager, app, driver] + path
+    driver = "xp_ffi::app::driver::sleep"
+    if driver in frames:
+        direct(app, driver)
+        path = [driver] + path
+    else:
+        driver = app
+    path = [task, app_wrapper, manager, app] + path
     branches = {"emitter": route(*path)}
     edges = [witness(a, b) for a, b in zip(path, path[1:]) if a != driver]
     runtime_instructions = register_call(driver, lambda reg, lines: loaded_from(reg, lines, 100))
     assert len(runtime_instructions) == 2, driver
+    # Prove both phases bracket the save even when the helper is inlined.
+    first, second = (int(site[-1].split(":")[0], 16) for site in runtime_instructions)
+    save, = direct(driver, "xp_ffi::settings::save::save_sleep_state")
+    assert first < int(save["pc"], 16) < second
     edges.append(
         {
             "caller": driver,

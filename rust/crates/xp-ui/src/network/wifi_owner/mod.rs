@@ -11,10 +11,10 @@ use super::{
     wifi_view,
 };
 use crate::{
-    ffi::Paint,
+    ffi::{Paint, SceneView},
     model::{self, Input, ListState},
     runtime::{Publication, SceneGate},
-    scene::{Command, Error, Refresh, Scene},
+    scene::{Command, Error, Refresh},
 };
 use alloc::boxed::Box;
 use core::{alloc::Layout, cell::UnsafeCell, ffi::c_void, mem::ManuallyDrop, ptr};
@@ -73,9 +73,12 @@ pub unsafe trait Host {
     fn complete(&self);
     fn keyboard(&self, hidden: bool) -> bool;
     type Painted<'a>;
-    fn paint<'a>(
+    /// # Safety
+    /// The view borrows the built commands for 'a. Bindings and count text must
+    /// remain valid for the synchronous paint call.
+    unsafe fn paint<'a>(
         &self,
-        scene: &'a Scene<'_>,
+        view: &'a SceneView,
         resources: &Paint,
         count_text: *const u8,
         refresh: Refresh,
@@ -600,19 +603,27 @@ impl<H: Host> Wifi<H> {
             unsafe { (*frame).painting_rows = true };
             drop(guard.take());
         }
-        let scene = Scene {
-            commands: unsafe { (*frame).commands.as_slice().get_unchecked(..count) },
-            text: &[],
-            interactions: &[],
-            refresh: Refresh::None,
+        // Wi-Fi has no inline text or hits. Lend the command array directly to the painter.
+        let view = SceneView {
+            commands: unsafe { (*frame).commands.as_slice().as_ptr() },
+            text: ptr::null(),
+            interactions: ptr::null(),
             generation: 1,
+            command_count: count as u16,
+            text_len: 0,
+            interaction_count: 0,
+            refresh: Refresh::None as u8,
+            reserved: 0,
         };
-        let source = self.host.paint(
-            &scene,
-            &view::bindings(self),
-            unsafe { ptr::addr_of!((*frame).count_text).cast() },
-            refresh,
-        );
+        // The render lock keeps the frame live and excludes another build until source drops.
+        let source = unsafe {
+            self.host.paint(
+                &view,
+                &view::bindings(self),
+                ptr::addr_of!((*frame).count_text).cast(),
+                refresh,
+            )
+        };
         let painted = source.is_some();
         if painted {
             let current = self.model(|m| {

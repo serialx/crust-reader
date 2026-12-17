@@ -431,11 +431,11 @@ bool ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation> frame, 
   return true;
 }
 
-bool ListBandPresentation::prepare(XpUiPaint bindings, Freeze capture, bool allowOutputInversion) {
+bool ListBandPresentation::prepare(const XpUiPaint& bindings, Freeze capture, bool allowOutputInversion) {
   return capture && collect(bindings, allowOutputInversion) && freezeResources(capture, bindings.context);
 }
 
-bool ListBandPresentation::collect(XpUiPaint bindings, bool allowOutputInversion) {
+bool ListBandPresentation::collect(const XpUiPaint& bindings, bool allowOutputInversion) {
   wireInverted = display.isInverted();
   if (!scene.commands || !display.usesBandPath() || (wireInverted && !allowOutputInversion) || scene.command_count == 0)
     return false;

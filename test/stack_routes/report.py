@@ -107,10 +107,15 @@ if "sidecar parser" in prefix["branches"]:
     fields = prefix["branches"]["sidecar fields"]["frames"][-1]["name"]
     assert fields.startswith("<xp_ffi::json::Value>::unique_members::<") or fields == "<xp_ffi::json::Value>::members"
     routes_spec["sidecar fields"] = base + [fields]
+runtime, = [edge for edge in prefix["edges"] if edge.get("table") == "appRuntime()::runtime + 0x64"]
 for name, chain in spec["routes"].items():
-    # metadata.py:89-126 resolves the actual runtime slot and sleep worker.
+    # metadata.py verifies the same two calls around the save in either caller.
     actual = [frame["name"] for frame in prefix["branches"][name]["frames"]]
-    assert actual == chain, name
+    if runtime["caller"] == "xp_app_loop":
+        assert chain[3:6] == ["xp_app_loop", "xp_ffi::app::driver::sleep", runtime["target"]]
+        assert actual == chain[:4] + chain[5:], name
+    else:
+        assert actual == chain, name
 fatal = metadata["roots"][spec["metadata_continuation"]]["fatal"]["bytes"]
 bound = prefix["branches"]["emitter"]["sum"] + fatal
 gate("Sleep-entry plugin metadata fatal", 6704, bound, spec["gate"])

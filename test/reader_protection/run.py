@@ -15,7 +15,7 @@ if archive is None:
     archive=target/'release/libxp_ffi.a'
 source=(ROOT/'src/activities/reader/RustEpubResources.cpp').read_text()
 fields=('file_open_read','file_read','file_close','file_seek','file_size','file_position','protection_close','protection_encrypted','protection_size')
-leaves='\n'.join('leaves.'+name+' = '+native_leaf(source,name)+';' for name in fields)
+leaves='\n'.join('leaves.'+name+' = '+native_leaf(source,name,shipping=True)+';' for name in fields)
 (args.build/'Oracle.cpp').write_text((HERE/'Oracle.cpp').read_text().replace('// ACTUAL_LEAVES',leaves))
 (args.build/'ContentProtection.cpp').write_bytes((ROOT/'lib/Epub/ContentProtection.cpp').read_bytes())
 sdk=ROOT/'freeink-sdk/libs/book/ContentProtection'

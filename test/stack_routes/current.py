@@ -116,6 +116,8 @@ def qualify(spec, functions, blocks, att, work, proof):
     old_font = "xp_ffi::font::lookup"
     bind("xp_font_lookup", "xp_ffi::font_sd::miss", "rust/crates/xp-ffi/src/font.rs:179, font_sd.rs:469")
     folded = aliases(work, functions.values())
+    decryptor = "freeink::content::(anonymous namespace)::ProtectedBookDecryptor::"
+    close = "freeink::content::readerProtectionClose(void*)"
     for label, route in spec["routes"].items():
         chain = route["segments"]
         if chain[:2] == ["vPortTaskWrapper", loop]:
@@ -148,6 +150,16 @@ def qualify(spec, functions, blocks, att, work, proof):
             chain[i] = walk
         for i in reversed(range(len(chain))):
             n = chain[i]
+            # The virtual destructor still exists for native callers. The reader
+            # closes its concrete handle directly and shares the stream body.
+            if close in functions and n.startswith(decryptor):
+                if n == decryptor + "~ProtectedBookDecryptor()":
+                    assert label == "session-protection-close-physical"
+                    chain[i] = close
+                else:
+                    assert n.startswith(decryptor + "readPrepared(")
+                    chain[i] = n.replace("ProtectedBookDecryptor", "ProtectedContent")
+                continue
             if n in functions:
                 continue
             if n == "Activity::onEnter()" and n in folded:

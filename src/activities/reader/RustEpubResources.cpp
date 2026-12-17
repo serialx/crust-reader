@@ -1335,9 +1335,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
         if (!message.empty()) error(context, text(message));
         return protection.release();
       },
-#else
-      .protection_index = freeink::content::readerProtectionIndex,
-#endif
       .protection_close = [](void* protection) { delete static_cast<freeink::content::ContentDecryptor*>(protection); },
       .protection_encrypted = [](void* protection, XpAppText path) -> uint8_t {
         return static_cast<freeink::content::ContentDecryptor*>(protection)->isEncrypted(owned(path));
@@ -1345,7 +1342,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .protection_size = [](void* protection, XpAppText path) -> uint32_t {
         return static_cast<freeink::content::ContentDecryptor*>(protection)->decryptedSize(owned(path));
       },
-#ifdef XP_APP_TEST
       .protection_stream = [](void* protection, XpAppText path, XpBookSink sink, void* context) -> uint8_t {
         struct Output {
           XpBookSink sink;
@@ -1361,6 +1357,14 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
                 &output);
       },
 #else
+      .protection_index = freeink::content::readerProtectionIndex,
+      .protection_close = [](void* protection) { freeink::content::readerProtectionClose(protection); },
+      .protection_encrypted = [](void* protection, XpAppText path) -> uint8_t {
+        return freeink::content::readerProtectionEncrypted(protection, owned(path));
+      },
+      .protection_size = [](void* protection, XpAppText path) -> uint32_t {
+        return freeink::content::readerProtectionSize(protection, owned(path));
+      },
       .protection_stream = freeink::content::readerProtectionStream,
 #endif
       .file_seek = [](void* file, uint32_t offset) -> uint8_t { return static_cast<HalFile*>(file)->seek(offset); },

@@ -1540,12 +1540,6 @@
       "BaseTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const"
     ]
   },
-  "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*)#1}::_FUN(void*)": {
-    "source": "src/activities/reader/RustEpubResources.cpp:1342",
-    "targets": [
-      "freeink::content::(anonymous namespace)::ProtectedBookDecryptor::~ProtectedBookDecryptor()"
-    ]
-  },
   "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*)#1}::_FUN(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*)": {
     "source": "src/activities/reader/RustEpubResources.cpp:1686",
     "targets": [

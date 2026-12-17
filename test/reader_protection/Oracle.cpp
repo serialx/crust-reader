@@ -9,6 +9,7 @@
 #include <MemoryManager.h>
 #include <ReaderProtection.h>
 #include <TrustedTime.h>
+#include <sanitizer/asan_interface.h>
 #include <xp_epub_session.h>
 
 #include <cstring>
@@ -97,6 +98,7 @@ Result run(bool rust, const std::string& path, size_t fail, int keyKind, int64_t
   protection_test::failAt = fail;
   protection_test::now = now;
   protection_test::bufferAttempts = 0;
+  protection_test::liveBook = protection_test::liveDecryptor = nullptr;
   Result result;
   protection_test::armRustFailure = rust;
   if (rust && reader) {
@@ -145,6 +147,10 @@ Result run(bool rust, const std::string& path, size_t fail, int keyKind, int64_t
           },
           &result);
     }
+  }
+  // ASan catches a second delete. Check for missing releases too, including a failed Take.
+  for (auto* allocation : {protection_test::liveBook, protection_test::liveDecryptor}) {
+    if (allocation) assert(__asan_address_is_poisoned(allocation));
   }
   rustAttempts = cssTestAllocationAttempts();
   cssTestFailAllocation(SIZE_MAX);

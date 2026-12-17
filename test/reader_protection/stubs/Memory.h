@@ -5,6 +5,7 @@
 #include <typeinfo>
 #include <utility>
 namespace protection_test {
+inline const void *liveBook = nullptr, *liveDecryptor = nullptr;
 inline int allocationFailure = 0;
 inline size_t bufferFailure = 0, bufferAttempts = 0;
 inline bool failBuffer() { return ++bufferAttempts == bufferFailure; }
@@ -17,10 +18,14 @@ std::unique_ptr<T> makeUniqueNoThrow(Args&&... args) {
     protection_test::allocationFailure = 0;  // One failure, then recovery.
     return nullptr;
   }
-  if (protection_test::allocationFailure == 1 && strstr(name, "ProtectedBook") && !strstr(name, "Decryptor"))
-    return nullptr;
-  if (protection_test::allocationFailure == 2 && strstr(name, "ProtectedBookDecryptor")) return nullptr;
-  return std::unique_ptr<T>(new (std::nothrow) T(std::forward<Args>(args)...));
+  const bool decryptor = strstr(name, "Decryptor");
+  const bool book = !decryptor && strstr(name, "ProtectedBook");
+  if (protection_test::allocationFailure == 1 && book) return nullptr;
+  if (protection_test::allocationFailure == 2 && decryptor) return nullptr;
+  auto result = std::unique_ptr<T>(new (std::nothrow) T(std::forward<Args>(args)...));
+  if (book) protection_test::liveBook = result.get();
+  if (decryptor) protection_test::liveDecryptor = result.get();
+  return result;
 }
 
 template <class T>

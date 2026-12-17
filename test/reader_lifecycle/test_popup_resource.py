@@ -82,7 +82,7 @@ def popup_class(text):
     return result.replace('\n private:\n', '\n public:\n')
 
 
-def native_leaf(text, name):
+def native_leaf(text, name, *, shipping=False):
     if name == "hyphen_language":
         # Host fixtures keep the text callback; firmware mirrors the Rust-selected ID.
         start = text.index("#ifdef XP_APP_TEST\n      .hyphen_language =")
@@ -93,11 +93,10 @@ def native_leaf(text, name):
         text = text[:start] + host + text[end:]
     # Composed fixtures use XP_APP_TEST's legacy protection ABI. The shipping
     # protection path has its own SDK-backed differential composition.
-    if name == 'protection_stream':
-        start = text.index('#ifdef XP_APP_TEST\n      .protection_stream = ')
-        text = text[start:text.index('#else', start)]
-        if '#endif' in text:
-            raise ValueError('Protection host branch boundary changed')
+    if name.startswith('protection_'):
+        start = text.index('#ifdef XP_APP_TEST\n      .protection_open = ')
+        host, production = text[start:text.index('#endif', start)].split('#else')
+        text = production if shipping else host
     matches = list(re.finditer(r'\.' + re.escape(name) + r'\s*=\s*', text))
     if len(matches) != 1:
         raise ValueError('Expected one native initializer: ' + name)

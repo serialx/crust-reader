@@ -68,23 +68,14 @@ class SdByteSource : public ByteSource {
   mutable HalFile file_;
 };
 
-// Adapts an opened ProtectedBook to the reader-facing access interface.
-class ProtectedBookDecryptor : public ContentDecryptor {
+// The SDK book must be destroyed before its SD source.
+class ProtectedContent {
  public:
-  ProtectedBookDecryptor(std::string epubPath, std::unique_ptr<ProtectedBook> book)
+  ProtectedContent(std::string&& epubPath, std::unique_ptr<ProtectedBook>&& book)
       : source_(std::move(epubPath)), book_(std::move(book)) {}
 
-  bool isEncrypted(const std::string& itemPath) const override { return book_->isEncrypted(itemPath); }
-
-  size_t decryptedSize(const std::string& itemPath) const override { return book_->decryptedSize(itemPath); }
-
-  bool decryptToSink(const std::string& itemPath, ContentChunkSink sink, void* context) override {
-    // Retained native EPUB callers reuse one SD handle across encrypted entries.
-    if (!source_.ensureOpen()) return false;
-    reclaimContentCaches();
-    return readPrepared(itemPath, sink, context);
-  }
-
+  bool isEncrypted(const std::string& itemPath) const { return book_->isEncrypted(itemPath); }
+  size_t decryptedSize(const std::string& itemPath) const { return book_->decryptedSize(itemPath); }
   bool prepare() { return source_.ensureOpen(); }
   bool streamMemoryFailure() const {
     // The pinned SDK initializes raw miniz with a valid stream and fixed window bits.
@@ -104,6 +95,34 @@ class ProtectedBookDecryptor : public ContentDecryptor {
   SdByteSource source_;
   std::unique_ptr<ProtectedBook> book_;
 };
+
+// Only native EPUB callers need virtual streaming and native cache reclaim.
+class ProtectedBookDecryptor : public ContentDecryptor {
+ public:
+  ProtectedBookDecryptor(std::string epubPath, std::unique_ptr<ProtectedBook> book)
+      : content(std::move(epubPath), std::move(book)) {}
+
+  bool isEncrypted(const std::string& itemPath) const override { return content.isEncrypted(itemPath); }
+  size_t decryptedSize(const std::string& itemPath) const override { return content.decryptedSize(itemPath); }
+  bool decryptToSink(const std::string& itemPath, ContentChunkSink sink, void* context) override {
+    if (!content.prepare()) return false;
+    reclaimContentCaches();
+    return content.readPrepared(itemPath, sink, context);
+  }
+
+ private:
+  ProtectedContent content;
+};
+
+struct ReaderDecryptor {
+  // Keep the same allocation request and failure threshold as the virtual adapter.
+  uintptr_t reserved = 0;
+  ProtectedContent content;
+
+  ReaderDecryptor(std::string epubPath, std::unique_ptr<ProtectedBook> book)
+      : content(std::move(epubPath), std::move(book)) {}
+};
+static_assert(sizeof(ReaderDecryptor) == sizeof(ProtectedBookDecryptor));
 
 struct ReaderIndex {
   SdByteSource source;
@@ -150,13 +169,13 @@ uint8_t readerProtectionIndex(void* storage, uint8_t stage, XpAppText path) {
 
 void* readerProtectionFinish(void* storage, uint8_t stage, const uint8_t* key, size_t length) {
   auto& index = *static_cast<ReaderIndex*>(storage);
-  ContentDecryptor* result = nullptr;
+  ReaderDecryptor* result = nullptr;
   switch (static_cast<FinishStage>(stage)) {
     case FinishStage::InstallKey:
       index.book->setContentKey(key, length);
       return nullptr;
     case FinishStage::Take:
-      result = makeUniqueNoThrow<ProtectedBookDecryptor>(index.source.path(), std::move(index.book)).release();
+      result = makeUniqueNoThrow<ReaderDecryptor>(index.source.path(), std::move(index.book)).release();
       break;
     case FinishStage::Discard:
       break;
@@ -165,9 +184,19 @@ void* readerProtectionFinish(void* storage, uint8_t stage, const uint8_t* key, s
   return result;
 }
 
+void readerProtectionClose(void* handle) { delete static_cast<ReaderDecryptor*>(handle); }
+
+bool readerProtectionEncrypted(void* handle, const std::string& path) {
+  return static_cast<ReaderDecryptor*>(handle)->content.isEncrypted(path);
+}
+
+size_t readerProtectionSize(void* handle, const std::string& path) {
+  return static_cast<ReaderDecryptor*>(handle)->content.decryptedSize(path);
+}
+
 uint8_t readerProtectionStream(void* handle, void* storage, uint8_t stage, XpAppText path, XpBookSink sink,
                                void* context) {
-  auto& book = *static_cast<ProtectedBookDecryptor*>(handle);
+  auto& book = static_cast<ReaderDecryptor*>(handle)->content;
   auto* item = static_cast<std::string*>(storage);
   switch (static_cast<StreamStage>(stage)) {
     case StreamStage::Prepare:

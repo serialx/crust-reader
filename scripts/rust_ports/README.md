@@ -36,9 +36,9 @@ matches against exact mangled symbols, not demangled guesses.
 
 A dispatch caller can be `root:Table.field`, resolving the compiled function in
 that slot without relying on its lambda ordinal. A vtable target requires a
-method pattern: matching the whole vtable would falsely make theme snapshots
-and protection size/encryption queries reach unrelated methods. Every caller,
-target and method must exist. Patch targets are exact native function symbols;
+method pattern. Matching the whole vtable would falsely make theme snapshots
+reach unrelated methods. Every caller, target and method must exist.
+Patch targets are exact native function symbols;
 compiler renumbering requires a reviewed rename update. Rust-filled structs must
 have a caller contract for every field. Stable `Struct.field` pseudo-targets
 represent Rust-private functions; Rust code is not parsed to infer the writer.
@@ -135,9 +135,7 @@ is a retirement assignment, not evidence that every path executes off-reader.
 ## Remaining proof obligations
 
 The graph sees references, including address-taking, vptr writes, infeasible
-branches and duplicate weak/COMDAT bodies. For example, protection_close's
-conservative path enters decryptToSink through a destructor's vtable reference;
-the destructor does not invoke that method. Physical annotations never stop
+branches and duplicate weak/COMDAT bodies. Physical annotations never stop
 traversal. Project objects use -fno-rtti, so which function invokes which stored pointer
 remains a manual dispatch/rustfill binding. Prebuilt C++ exception RTTI fragments
 do not describe the project classes. A new target slot is visible; a new

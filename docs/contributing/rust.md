@@ -1558,7 +1558,10 @@ and existing device-secret mutex/cache. Caller-owned temporary storage keeps the
 index SD handle open through key reading and the loan check. AES cleanup still
 happens when key reading returns. Rust clears its temporary content-key copy on
 every normal return (aborting panics reset the device without running Drop).
-The SDK keeps the session key for the existing decryptor lifetime.
+The reader takes a concrete native handle after the loan check. Taking or
+discarding the index releases its SD file even if handle allocation fails.
+The handle owns the SDK book and its session key until close, then releases
+the stream file. Only native EPUB callers use the virtual `ContentDecryptor`.
 
 Cache reclaim calls the shared Rust pressure sequence in native sink-priority
 order: 50 render glyphs, 60 SD mini-cache, then 70 vector glyph arenas when

@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 
 
+PLAIN_PREPARE = "xp_ffi::app::epub::children::definition_plain::prepare"
+
+
 def rebind(spec, calls, source_attestations, output):
     by_name = {row["name"]: row for row in calls}
     original = json.loads(source_attestations.read_text())
@@ -90,7 +93,8 @@ def rebind(spec, calls, source_attestations, output):
                     fallback = (
                         "DefinitionPayload::convertHtmlToPlain(GfxRenderer const&, DefinitionPayload::Slot&)"
                     )
-                    if fallback in by_name or lto:
+                    # Replay the frozen fallback before rebind_plain selects the linked path.
+                    if fallback in by_name or lto or PLAIN_PREPARE in by_name:
                         new_route.append(fallback)
                 if before == "xp_dictionary_ifo" and new == "HalFile::read(void*, unsigned int)":
                     assert read_file in by_name
@@ -222,3 +226,56 @@ def rebind_lookup(spec, leaves, by_name, att):
             steps[i:end] = path
         changes[label] = dict(before=old, after=steps)
     return changes
+
+
+def rebind_plain(spec, by_name, att, instruction_edge):
+    """After replaying the historical patch, split plain paths from the styled leaf."""
+    plain = PLAIN_PREPARE
+    if plain not in by_name:
+        return {}
+    # Initial reservation and doubling can reach the same low-heap log. Charge
+    # the larger native frame and require both calls to remain linked.
+    reserve, = [n for n in by_name if n.startswith("DefinitionPayload::reserveLines(")]
+    callbacks = [n for n in by_name if n.startswith("XP_DEFINITION_STORAGE::") and
+                 any(call["name"] == reserve for call in by_name[n]["calls"])]
+    assert len(callbacks) == 2, callbacks
+    for callback in callbacks:
+        att["edges"].append(dict(
+            caller=plain, callee=callback, kind="plain definition line storage",
+            source="src/activities/reader/DefinitionPayload.cpp XP_DEFINITION_STORAGE",
+            mechanism="Only begin and append call reserveLines. Charge the larger of their two frames.",
+        ))
+    proof = {"reserve": [instruction_edge(n, reserve) for n in callbacks]}
+    largest = max(callbacks, key=lambda n: by_name[n]["frame"])
+    for label, row in spec["routes"].items():
+        steps = row["segments"]
+        for i, step in enumerate(steps):
+            if step.startswith(("DefinitionPayload::wrapText(", "DefinitionPayload::convertHtmlToPlain(")):
+                break
+        else:
+            continue
+        assert steps[i - 3].endswith("DefinitionSession>::prepare")
+        path = [plain]
+        if steps[i + 1] == "xp_font_cache_release":
+            path.append("<xp_ffi::app::epub::abi::XpEpubLeaves>::font_release")
+            end = i + 2
+        elif steps[i + 1] == reserve:
+            path.append(largest)
+            end = i + 1
+        elif steps[i + 1].startswith("GfxRenderer::ensureSdCardFontReady("):
+            assert steps[i + 2] == "xp_sd_font_prepare"
+            path.append("xp_sd_font_prepare_spans")
+            end = i + 3
+        else:
+            assert steps[i + 3] == "xp_native_advance"
+            # The over-wide token walk may inline one call and outline the others.
+            for edge in by_name[plain]["calls"]:
+                measure = edge["name"]
+                if measure.startswith(plain + "::{closure#"):
+                    instruction_edge(measure, steps[i + 4])
+                    path.append(measure)
+                    break
+            end = i + 4
+        proof[label] = dict(before=steps[i - 2:end], after=path)
+        steps[i - 2:end] = path
+    return proof

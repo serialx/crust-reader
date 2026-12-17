@@ -211,10 +211,12 @@ construct the owner through typed Rust entry paths.
 `DefinitionSession` owns the current and pending query blocks, the 16-entry
 history, selection position and published model. `DefinitionPayload` contains
 current and candidate resource slots plus temporary plain-selection Pages.
-Native code still normalizes NULs, converts HTML to plain text, wraps text,
-chooses reserve thresholds, constructs Pages and draws styled spans. Rust
-controls when these operations run and publishes the returned facts only after
-successful preparation and payload commit.
+Native code normalizes NULs and tries styled HTML layout. For plain text or
+a fallback, [Rust](../../rust/crates/xp-ffi/src/app/epub/children/definition_plain.rs)
+compacts HTML in place, prepares SD advances and wraps measured tokens into
+line spans. The native `XP_DEFINITION_STORAGE` table lends the slot text and
+manages line storage with the existing heap checks. Rust publishes the result
+only after successful preparation and payload commit.
 
 The 15 callbacks in
 [`DefinitionPhysical`](../../rust/crates/xp-ffi/src/app/epub/children/definition_physical.rs)

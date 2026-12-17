@@ -73,17 +73,8 @@ impl Fit<'_> {
                 return (&source[..accepted], rest);
             }
             // Even a glyph wider than the line consumes one UTF-8 code point.
-            let mut fit = 0;
-            while fit < end {
-                let mut next = fit + 1;
-                while next < end && source[next] & 0xc0 == 0x80 {
-                    next += 1;
-                }
-                if fit > 0 && !self.fits(&source[..next], wrap) {
-                    break;
-                }
-                fit = next;
-            }
+            let fit =
+                xp_core::utf8::fitting_prefix(&source[..end], false, |span| self.fits(span, wrap));
             let next = if wrap == Wrap::Title && fit == end {
                 source.get(end + 1..).unwrap_or_default()
             } else {

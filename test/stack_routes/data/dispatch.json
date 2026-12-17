@@ -1834,6 +1834,13 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*)#1}::operator()(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*) const::{lambda(int, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&)#1}::operator()(int, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&) const::{lambda(void*, XpAppText)#1}::_FUN(void*, XpAppText)"
     ]
   },
+  "xp_ffi::app::epub::children::definition_plain::prepare": {
+    "source": "src/activities/reader/DefinitionPayload.cpp:235",
+    "targets": [
+      "XP_DEFINITION_STORAGE::{lambda(XpDefinitionPayloadStorage*, unsigned char, unsigned int)#1}::_FUN(XpDefinitionPayloadStorage, unsigned char, unsigned int)",
+      "XP_DEFINITION_STORAGE::{lambda(XpDefinitionPayloadStorage*, unsigned char, unsigned long, unsigned short, bool)#2}::_FUN(XpDefinitionPayloadStorage, unsigned char, unsigned long, unsigned short, bool)"
+    ]
+  },
   "xp_ffi::app::epub::children::percent::report_overflow": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/percent.rs:429",
     "targets": [

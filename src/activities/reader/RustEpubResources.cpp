@@ -1949,11 +1949,10 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
         auto& payload = DefinitionPayload::get(storage);
         auto& value = payload.slot(slot);
         if (!payload.prepareDefinition(*target, value, html, plain, body)) {
-          value.lines.clear();
-          return 0;
+          return XP_DEFINITION_PLAIN;
         }
-        *out = {value.totalPages(), static_cast<uint8_t>(!value.pages.empty()), {0, 0, 0}};
-        return 1;
+        *out = {value.totalPages(), 1, {0, 0, 0}};
+        return XP_DEFINITION_READY;
       },
       .child_definition_payload_release =
           [](XpDefinitionPayloadStorage* storage, uint8_t slot, uint8_t keepHeadword) {

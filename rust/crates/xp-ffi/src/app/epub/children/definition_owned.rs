@@ -234,26 +234,43 @@ impl DefinitionSession {
     pub(super) unsafe fn body(&self) -> xp_ui::scene::Rect {
         unsafe { self.physical.body() }
     }
+    #[inline(never)]
     pub(super) unsafe fn prepare(
         &self,
         slot: PayloadSlot,
         force_plain: bool,
+        leaves: &super::super::abi::XpEpubLeaves,
+        fonts: abi::FontOwner,
     ) -> Option<PayloadView> {
         let mut out = MaybeUninit::<PayloadView>::uninit();
-        if unsafe {
+        let body = unsafe { self.body() };
+        let html = unsafe { *self.html.get() };
+        let status = unsafe {
             (self.physical.payload_prepare)(
                 self.payload.get(),
                 slot as u8,
-                u8::from(*self.html.get()),
-                u8::from(force_plain),
-                self.body(),
+                html.into(),
+                force_plain.into(),
+                body,
                 out.as_mut_ptr(),
             )
-        } == 0
-        {
-            return None;
+        };
+        const READY: u8 = 1;
+        const PLAIN: u8 = 2;
+        match status {
+            READY => Some(unsafe { out.assume_init() }),
+            PLAIN => unsafe {
+                super::definition_plain::prepare(
+                    self.payload.get(),
+                    slot,
+                    html,
+                    body,
+                    leaves,
+                    fonts,
+                )
+            },
+            _ => None,
         }
-        Some(unsafe { out.assume_init() })
     }
     pub(super) fn publish_payload(&self, view: PayloadView, page: i32) {
         self.model.with(|model| {

@@ -61,14 +61,13 @@ class DefinitionPayload {
   std::unique_ptr<Page> bandPlainPage(const GfxRenderer& renderer, int fontId, int page) const;
   void drawHeader(const GfxRenderer& renderer, XpUiRect bounds, int page, int pages) const;
 
+  static bool reserveLines(Slot& next, size_t count);
+
  private:
   struct PlainSelectionLine;
   static void drawPlainBody(const GfxRenderer& renderer, const Slot& content, int fontId, int x, int startY,
                             int currentPage);
-  static void convertHtmlToPlain(const GfxRenderer& renderer, Slot& next);
   static bool layoutHtmlPages(GfxRenderer& renderer, Slot& next, XpUiRect body);
-  static bool wrapText(GfxRenderer& renderer, Slot& next, XpUiRect body);
-  static bool reserveLines(Slot& next, size_t count);
   static int measureSpan(const GfxRenderer& renderer, int fontId, const char* text, size_t len,
                          EpdFontFamily::Style family = EpdFontFamily::REGULAR);
 };

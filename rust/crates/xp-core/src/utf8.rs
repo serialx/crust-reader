@@ -167,6 +167,26 @@ pub fn compose_in_place(bytes: &mut [u8]) -> usize {
     write
 }
 
+/// An oversized word consumes at least one complete glyph, even on a narrow screen.
+pub fn fitting_prefix(
+    word: &[u8],
+    measure_first: bool,
+    mut fits: impl FnMut(&[u8]) -> bool,
+) -> usize {
+    let mut fit = 0;
+    while fit < word.len() {
+        let mut next = fit + 1;
+        while next < word.len() && word[next] & 0xc0 == 0x80 {
+            next += 1;
+        }
+        if (measure_first || fit > 0) && !fits(&word[..next]) {
+            return if fit == 0 { next } else { fit };
+        }
+        fit = next;
+    }
+    fit
+}
+
 #[cfg(test)]
 mod tests {
     use super::next;

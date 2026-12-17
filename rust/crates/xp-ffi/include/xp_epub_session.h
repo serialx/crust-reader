@@ -342,6 +342,17 @@ typedef struct {
   uint8_t styled;
   uint8_t reserved[3];
 } XpDefinitionPayloadView;
+// Prepare returns READY with a view, or PLAIN for Rust to finish the same slot.
+enum { XP_DEFINITION_READY = 1, XP_DEFINITION_PLAIN = 2 };
+// Only text is borrowed. Begin may invalidate it and returns the new span.
+// Line operations never touch text. Finish trims blank lines or clears a failed attempt.
+typedef struct {
+  XpAppText (*text)(XpDefinitionPayloadStorage*, uint8_t);
+  XpAppText (*begin)(XpDefinitionPayloadStorage*, uint8_t, size_t);
+  bool (*append)(XpDefinitionPayloadStorage*, uint8_t, uint32_t, uint16_t, bool);
+  int32_t (*finish)(XpDefinitionPayloadStorage*, uint8_t, int32_t);
+} XpDefinitionStorage;
+extern const XpDefinitionStorage XP_DEFINITION_STORAGE;
 typedef struct {
   uint16_t start_page, end_page, start_word, end_word;
   uint8_t valid;

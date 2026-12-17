@@ -20,7 +20,11 @@ pub(super) fn facts() -> abi::LegacyFacts {
 impl App {
     #[inline(never)]
     pub(super) fn definition_enter(&self, target: NonNull<DefinitionSession>) {
-        unsafe { target.as_ref().enter(self.runtime, self.epub) };
+        unsafe {
+            target
+                .as_ref()
+                .enter(self.runtime, self.epub, self.resources.font_owner)
+        };
     }
     #[inline(never)]
     pub(super) fn definition_exit(&self, target: NonNull<DefinitionSession>) {

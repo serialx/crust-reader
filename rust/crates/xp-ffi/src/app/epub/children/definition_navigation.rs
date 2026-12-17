@@ -26,9 +26,14 @@ impl DefinitionSession {
         });
         crate::app::request_update();
     }
-    pub(in crate::app) unsafe fn enter(&self, runtime: &abi::Runtime, leaves: &XpEpubLeaves) {
+    pub(in crate::app) unsafe fn enter(
+        &self,
+        runtime: &abi::Runtime,
+        leaves: &XpEpubLeaves,
+        fonts: abi::FontOwner,
+    ) {
         unsafe { Self::activity_log(leaves, true) };
-        if let Some(view) = unsafe { self.prepare(PayloadSlot::Current, false) } {
+        if let Some(view) = unsafe { self.prepare(PayloadSlot::Current, false, leaves, fonts) } {
             self.publish_payload(view, 0);
         } else {
             self.model.with(|model| model.state.failed = 1);
@@ -237,7 +242,7 @@ impl DefinitionSession {
         let page = self.model.with(|model| model.state.page);
         let restored = unsafe { self.find(PayloadSlot::Current, nav.query.view()) }
             .ok()
-            .and_then(|()| unsafe { self.prepare(PayloadSlot::Current, !styled) });
+            .and_then(|()| unsafe { self.prepare(PayloadSlot::Current, !styled, leaves, fonts) });
         if let Some(view) =
             restored.filter(|view| (view.styled != 0) == styled && page < view.pages)
         {
@@ -314,7 +319,8 @@ impl DefinitionSession {
             return;
         }
         let plain = back && !nav.history[depth - 1].styled;
-        let Some(view) = (unsafe { self.prepare(PayloadSlot::Candidate, plain) }) else {
+        let Some(view) = (unsafe { self.prepare(PayloadSlot::Candidate, plain, leaves, fonts) })
+        else {
             unsafe { self.recover(back, styled, STR_DICT_LOW_MEMORY, fonts, runtime, leaves) };
             return;
         };

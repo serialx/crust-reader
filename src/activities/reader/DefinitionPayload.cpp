@@ -1,7 +1,6 @@
 #include "DefinitionPayload.h"
 
 #include <BidiUtils.h>
-#include <FontCacheManager.h>
 #include <GfxRenderer.h>
 #include <HalMemory.h>
 #include <Logging.h>
@@ -19,7 +18,6 @@
 #include "components/UITheme.h"
 #include "util/DictHtmlPages.h"
 #include "util/Dictionary.h"
-#include "util/HtmlToPlainText.h"
 static_assert(sizeof(DefinitionPayload) <= sizeof(XpDefinitionPayloadStorage));
 static_assert(alignof(DefinitionPayload) <= alignof(XpDefinitionPayloadStorage));
 #if UINTPTR_MAX == UINT32_MAX
@@ -190,23 +188,7 @@ bool DefinitionPayload::prepareDefinition(GfxRenderer& renderer, Slot& next, con
     auto* begin = const_cast<char*>(view.data());
     std::replace(begin, begin + view.size(), '\0', '\n');
   }
-  if (htmlDefinition && !forcePlain && view.size() <= MAX_STYLED_HTML_BYTES && layoutHtmlPages(renderer, next, body))
-    return true;
-  if (htmlDefinition) convertHtmlToPlain(renderer, next);
-  return wrapText(renderer, next, body);
-}
-
-void DefinitionPayload::convertHtmlToPlain(const GfxRenderer& renderer, Slot& next) {
-  if (auto* fcm = renderer.getFontCacheManager()) fcm->releaseSdFontCaches();
-  if (auto* buffer = std::get_if<DictionaryBuffer>(&next.text)) {
-    if (buffer->size()) {
-      auto* bytes = buffer->resize(buffer->size());
-      buffer->resize(htmlToPlainTextInPlace(bytes, buffer->size(), DICTIONARY_PLAIN_HEADWORD_MARKER));
-    }
-  } else {
-    auto& text = std::get<std::string>(next.text);
-    text.resize(htmlToPlainTextInPlace(text.data(), text.size(), DICTIONARY_PLAIN_HEADWORD_MARKER));
-  }
+  return htmlDefinition && !forcePlain && view.size() <= MAX_STYLED_HTML_BYTES && layoutHtmlPages(renderer, next, body);
 }
 
 bool DefinitionPayload::layoutHtmlPages(GfxRenderer& renderer, Slot& next, const XpUiRect body) {
@@ -245,126 +227,46 @@ bool DefinitionPayload::reserveLines(Slot& next, const size_t count) {
   return true;
 }
 
-bool DefinitionPayload::wrapText(GfxRenderer& renderer, Slot& next, const XpUiRect body) {
-  const auto definition = next.textView();
-  auto& lines = next.lines;
-  lines.clear();
-  if (!reserveLines(next, definition.size() / 32 + 8)) return false;
+static XpAppText definitionText(XpDefinitionPayloadStorage* storage, uint8_t index) {
+  const auto text = DefinitionPayload::get(storage).slot(index).textView();
+  return {reinterpret_cast<const uint8_t*>(text.data()), text.size()};
+}
 
-  const int fontId = SETTINGS.getReaderFontId();
-  // SD-card fonts: merge every definition codepoint into the persistent
-  // advance table up front. Otherwise each unseen codepoint measured below
-  // falls back to an on-demand glyph load from SD (8-slot overflow ring).
-  renderer.ensureSdCardFontReady(fontId, definition.data(), 0x03 /* REGULAR + BOLD */);
-
-  const int maxWidth = body.w;
-  const int spaceWidth = renderer.getSpaceWidth(fontId, EpdFontFamily::REGULAR);
-  const int lineHeight = renderer.getLineHeight(fontId, SETTINGS.getReaderLineCompression());
-  next.linesPerPage = std::max(1, body.h / lineHeight);
-
-  const char* text = definition.data();
-  const uint32_t n = static_cast<uint32_t>(definition.size());
-  uint32_t lineStart = 0;
-  uint32_t lineEnd = 0;  // one past the last token byte on the current line
-  int lineWidth = 0;
-  bool lineBold = false;
-
-  const auto flushLine = [&](uint32_t nextStart) {
-    if (lines.size() == lines.capacity() && !reserveLines(next, lines.capacity() * 2)) return false;
-    lines.push_back({lineStart, static_cast<uint16_t>(lineEnd - lineStart), lineBold});
-    lineStart = nextStart;
-    lineEnd = nextStart;
-    lineWidth = 0;
-    lineBold = false;
-    return true;
-  };
-
-  uint32_t i = 0;
-  while (i < n) {
-    // A marker at the start of a line makes that whole line bold. It stands
-    // for a <h2> in the HTML path, and for a synonym's headword label in the
-    // plain-text path.
-    if (lineEnd == lineStart && i == lineStart && text[i] == DICTIONARY_PLAIN_HEADWORD_MARKER) {
-      lineStart = ++i;
-      lineEnd = lineStart;
-      lineBold = true;
-      continue;
-    }
-    const char c = text[i];
-    if (c == '\n' || c == '\0') {
-      if (!flushLine(i + 1)) return false;
-      i++;
-      continue;
-    }
-    if (c == ' ' || c == '\t' || c == '\r') {
-      i++;
-      continue;
-    }
-
-    // Token: run of non-whitespace bytes, capped at the measure buffer.
-    const uint32_t tokenStart = i;
-    while (i < n && text[i] != ' ' && text[i] != '\t' && text[i] != '\r' && text[i] != '\n' && text[i] != '\0' &&
-           i - tokenStart < MAX_LINE_BYTES) {
-      i++;
-    }
-    // If the byte cap cut the token mid-UTF-8-sequence, back off to the last
-    // complete codepoint so measure/draw never see a partial sequence. A
-    // natural stop lands on whitespace or the terminating NUL, never on a
-    // continuation byte, so this is a no-op there.
-    while (i - tokenStart > 1 && (text[i] & 0xC0) == 0x80) i--;
-    const uint32_t tokenLen = i - tokenStart;
-    const int tokenWidth = measureSpan(renderer, fontId, text + tokenStart, tokenLen,
-                                       lineBold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
-
-    if (lineEnd == lineStart) {
-      lineStart = tokenStart;
-      lineEnd = tokenStart + tokenLen;
-      lineWidth = tokenWidth;
-    } else if (lineWidth + spaceWidth + tokenWidth <= maxWidth &&
-               tokenStart + tokenLen - lineStart <= UINT16_MAX) {  // span len must fit Line::len
-      lineEnd = tokenStart + tokenLen;
-      lineWidth += spaceWidth + tokenWidth;
-    } else {
-      if (!flushLine(tokenStart)) return false;
-      lineEnd = tokenStart + tokenLen;
-      lineWidth = tokenWidth;
-    }
-
-    // An unbreakable token wider than the screen is now alone on the line
-    // (any previous content was flushed above): split it at the widest
-    // fitting UTF-8 boundary and carry the remainder forward.
-    while (lineWidth > maxWidth && lineEnd - lineStart > 1) {
-      const uint32_t len = lineEnd - lineStart;
-      uint32_t lastFit = 0;
-      for (uint32_t f = 1; f <= len; f++) {
-        if (f == len || (text[lineStart + f] & 0xC0) != 0x80) {  // codepoint boundary
-          if (measureSpan(renderer, fontId, text + lineStart, f,
-                          lineBold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR) > maxWidth)
-            break;
-          lastFit = f;
+const XpDefinitionStorage XP_DEFINITION_STORAGE = {
+    .text = definitionText,
+    .begin = [](XpDefinitionPayloadStorage* storage, uint8_t index, size_t length) -> XpAppText {
+      auto& slot = DefinitionPayload::get(storage).slot(index);
+      if (length < slot.textView().size()) {
+        if (auto* buffer = std::get_if<DictionaryBuffer>(&slot.text)) {
+          buffer->resize(length);
+        } else {
+          std::get<std::string>(slot.text).resize(length);
         }
       }
-      if (lastFit == 0) {
-        // Even a single over-wide glyph must make progress; consume its whole
-        // UTF-8 sequence rather than splitting it into invalid fragments.
-        lastFit = 1;
-        while (lastFit < len && (text[lineStart + lastFit] & 0xC0) == 0x80) lastFit++;
+      slot.lines.clear();
+      if (!DefinitionPayload::reserveLines(slot, length / 32 + 8)) return {};
+      return definitionText(storage, index);
+    },
+    .append =
+        [](XpDefinitionPayloadStorage* storage, uint8_t index, uint32_t start, uint16_t length, bool bold) {
+          auto& slot = DefinitionPayload::get(storage).slot(index);
+          auto& lines = slot.lines;
+          if (lines.size() == lines.capacity() && !DefinitionPayload::reserveLines(slot, lines.capacity() * 2))
+            return false;
+          lines.push_back({start, length, bold});
+          return true;
+        },
+    .finish = [](XpDefinitionPayloadStorage* storage, uint8_t index, int32_t perPage) -> int32_t {
+      auto& slot = DefinitionPayload::get(storage).slot(index);
+      if (!perPage) {
+        slot.lines.clear();
+        return 0;
       }
-      const uint32_t rest = lineStart + lastFit;
-      lineEnd = rest;
-      if (!flushLine(rest)) return false;
-      lineEnd = rest + (len - lastFit);
-      lineWidth = measureSpan(renderer, fontId, text + lineStart, lineEnd - lineStart,
-                              lineBold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
-    }
-  }
-  if (lineEnd > lineStart && !flushLine(n)) return false;
-
-  // Trim trailing blank lines so the last page is not empty padding.
-  while (!lines.empty() && lines.back().len == 0) lines.pop_back();
-
-  return true;
-}
+      slot.linesPerPage = perPage;
+      while (!slot.lines.empty() && !slot.lines.back().len) slot.lines.pop_back();
+      return slot.totalPages();
+    },
+};
 
 bool DefinitionPayload::buildPlainSelectionPages(GfxRenderer& renderer, const int selectionPage) {
   const auto& content = slots[0];

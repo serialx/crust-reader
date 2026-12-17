@@ -575,3 +575,56 @@ fn touch_selection_draws_and_routes_only_available_actions() {
         }
     }
 }
+
+#[test]
+fn plain_heading_spill_and_wide_glyph_keep_source_offsets() {
+    let text = "\u{1}a   bc\n\n字d".as_bytes();
+    let mut lines = [(0, 0, false); 5];
+    let mut count = 0;
+    assert!(super::plain::wrap(
+        text,
+        3,
+        1,
+        |span, bold| {
+            if span.starts_with("字".as_bytes()) {
+                return 5;
+            }
+            span.len() as i32 + i32::from(bold)
+        },
+        |start, len, bold| {
+            lines[count] = (start, len, bold);
+            count += 1;
+            true
+        },
+    ));
+    assert_eq!(
+        lines,
+        [
+            (1, 1, true),
+            (5, 2, false),
+            (8, 0, false),
+            (9, 3, false),
+            (12, 1, false)
+        ]
+    );
+}
+
+#[test]
+fn plain_span_limit_and_rejected_growth_stop_at_the_first_failed_line() {
+    let mut bytes = [b' '; 65537];
+    bytes[0] = b'a';
+    bytes[65536] = b'b';
+    let mut lines = 0;
+    assert!(!super::plain::wrap(
+        &bytes,
+        10,
+        1,
+        |_, _| 1,
+        |start, len, _| {
+            lines += 1;
+            assert_eq!((start, len), (0, 1));
+            false
+        }
+    ));
+    assert_eq!(lines, 1);
+}

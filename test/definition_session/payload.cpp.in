@@ -18,6 +18,13 @@ static void equalPages(const std::vector<std::unique_ptr<Page>>& a, const std::v
     }
   }
 }
+extern "C" bool xp_app_test_definition_plain(const XpDefinitionStorage*, XpDefinitionPayloadStorage*, bool, XpUiRect,
+                                             int);
+static bool prepare(DefinitionPayload& payload, GfxRenderer& renderer, bool html, XpUiRect body) {
+  if (payload.prepareDefinition(renderer, payload.slots[0], html, false, body)) return true;
+  return xp_app_test_definition_plain(&XP_DEFINITION_STORAGE, reinterpret_cast<XpDefinitionPayloadStorage*>(&payload),
+                                      html, body, renderer.getLineHeight(0, SETTINGS.getReaderLineCompression()));
+}
 int main() {
   GfxRenderer renderer;
   static GfxRenderer* target = &renderer;
@@ -28,12 +35,14 @@ int main() {
                                  std::string("a\0b\0c", 5),
                                  std::string(4097, 'z'),
                                  "中文 한글 カナ abc",
-                                 std::string(12000, 'x')};
+                                 std::string(12000, 'x'),
+                                 "\x01" "abc   def\n\n  xyz\tword   \n\n",
+                                 std::string(190,'z') + "中文 의 abc"};
   {
     DefinitionPayload payload;
     auto& slot = payload.slots[0];
     slot.text = "first\nsecond\nthird";
-    assert(payload.prepareDefinition(renderer, slot, false, false, {0, 0, 100, 25}));
+    assert(prepare(payload, renderer, false, {0, 0, 100, 25}));
     assert(renderer.lastSpacing == 1.25f && slot.linesPerPage == 2 && slot.totalPages() == 2);
     renderer.lastSpacing = 0;
     assert(payload.buildPlainSelectionPages(renderer, 0));
@@ -43,6 +52,36 @@ int main() {
     renderer.lastSpacing = 0;
     payload.drawBody(renderer, 0, 0, 7, 0);
     assert(renderer.lastSpacing == 1.25f && renderer.paintedRows == std::vector<int>({7, 17}));
+  }
+  // Compare the production in-place fallback with the native converter on both owners.
+  for (const std::string& source : std::vector<std::string>{
+           "<H2 title='>'>Head</H2><!-- > -->text<BR/>next<P>&amp;&#65;&#x1F30D;</P>",
+           "&#0;&#xD800;&#1114112;&unknown;\t  <div>A</div>\r<li>B</li><broken",
+           "<h6>漢字</h6><hr/> 1 < 2 &gt; 0<tr>row</tr>\n\n",
+           std::string(190, 'x') + "字abc\n\n" + std::string(16384, 'z')}) {
+    styledAvailable = false;
+    for (bool buffer : {false, true}) {
+      DefinitionPayload p;
+      auto& slot = p.slots[0];
+      if (buffer) {
+        auto& bytes = slot.text.emplace<DictionaryBuffer>();
+        memcpy(bytes.resize(source.size()), source.data(), source.size());
+      } else {
+        slot.text = source;
+      }
+      const auto* data = slot.textView().data();
+      assert(prepare(p, renderer, true, {0, 0, 17, 25}));
+      assert(slot.textView().data() == data && slot.textView() == htmlToPlainText(source, DICTIONARY_PLAIN_HEADWORD_MARKER));
+      if (source.starts_with("<H2")) assert(slot.lines.front().bold && slot.lines.front().start == 1);
+    }
+  }
+  {
+    DefinitionPayload p;
+    p.slots[0].text = std::string(100, 'x');
+    HalMemory::available = 8192 + 11 * sizeof(DefinitionPayload::Line);
+    assert(!prepare(p, renderer, false, {0, 0, 1, 10}));
+    assert(p.slots[0].lines.empty());
+    HalMemory::available = 1024 * 1024;
   }
   unsigned cases = 0;
   for (uint8_t orientation = 0; orientation < 4; ++orientation)
@@ -63,7 +102,7 @@ int main() {
         payload.slots[0].text = text;
         styledAvailable = styled;
         const bool old = oracle.prepareDefinition(oracle.content);
-        const bool candidate = payload.prepareDefinition(renderer, payload.slots[0], styled, false, body);
+        const bool candidate = prepare(payload, renderer, styled, body);
         assert(old == candidate);
         auto& slot = payload.slots[0];
         assert(slot.textView() == oracle.content.text && slot.totalPages() == oracle.content.totalPages &&
@@ -100,7 +139,7 @@ int main() {
       DefinitionPayload p;
       p.slots[0].text = oracle.content.text;
       const auto body = xp_app_test_definition_body(&geometryLeaves.child_definition_payload_lookup);
-      assert(p.prepareDefinition(renderer, p.slots[0], html, false, body) == oracle.prepareDefinition(oracle.content));
+      assert(prepare(p, renderer, html, body) == oracle.prepareDefinition(oracle.content));
     }
   HalMemory::available = 1024 * 1024;
   XpDefinitionPayloadStorage storage{};

@@ -301,8 +301,9 @@ __attribute__((weak)) void xp_native_page_image_log(void*, const XpPageImage*, c
 }
 }
 
-// Archives without app-test also contain the native reader sync imports.
+// Archives without app-test also contain native definition storage and reader sync imports.
 #include <xp_epub_session.h>
+extern "C" __attribute__((weak)) const XpDefinitionStorage XP_DEFINITION_STORAGE = {};
 extern "C" {
 __attribute__((weak)) bool xp_bookmark_digest(XpAppText, uint8_t*) { std::abort(); }
 __attribute__((weak)) int64_t xp_reader_clock(bool*) { std::abort(); }

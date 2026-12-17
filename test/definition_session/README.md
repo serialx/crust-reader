@@ -20,15 +20,16 @@ Replace `/tmp/crosspoint-host` with your configured CMake build directory.
 - `reader_definition_owner`: actual App/Definition owner, navigation, failed
   installation, heap choice, header input, render and frontlight-return cases.
 - `reader_definition_owned_text`: allocation, transfer and release of owned text.
-- `reader_definition_native_payload`: `payload.py` compares 48 geometry,
+- `reader_definition_native_payload`: `payload.py` compares 64 geometry,
   wrapping and transfer cases with retained native reference methods.
 - `reader_definition_app_result`: `composition.py` runs eight actual-App/C++
   result compositions, including success/cancel, destruction/publication/unlock,
   temporary-Page release, one copy and native result lifetime.
 
-The payload harness supplies HTML and physical-service stubs. Its 48 cases do
-not establish end-to-end coverage of malformed HTML, the >16 KiB input boundary
-or the 64-Page limit. `definition_oracle.py` verifies and loads the retained
+The payload harness compares HTML fallback on both text owners with the
+native converter. Font and styled Page services are synthetic. End-to-end
+checks of malformed HTML, the >16 KiB boundary and the 64-Page limit still
+require firmware. `definition_oracle.py` verifies and loads the retained
 native sections listed with their consumers in `native_oracle/manifest.json`;
 it is a helper, not a standalone test.
 

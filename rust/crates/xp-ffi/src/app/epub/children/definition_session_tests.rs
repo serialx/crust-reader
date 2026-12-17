@@ -294,7 +294,15 @@ fn failed_prepare_sentinel_cannot_publish_and_candidate_commits_with_facts() {
         m.styled = true;
     });
     PREPARE_OK.with(|v| v.set(false));
-    assert!(unsafe { owner.prepare(PayloadSlot::Candidate, false) }.is_none());
+    assert!(unsafe {
+        owner.prepare(
+            PayloadSlot::Candidate,
+            false,
+            &leaves(),
+            abi::FontOwner::NONE,
+        )
+    }
+    .is_none());
     owner.model.with(|m| {
         assert_eq!(m.state.pages, 11);
         assert_eq!(m.state.page, 2);
@@ -507,7 +515,7 @@ fn navigation_skips_heap_diagnostic_when_debug_is_disabled() {
     let mut leaves = leaves();
     leaves.log_enabled = disabled;
     let owner = owner();
-    unsafe { owner.enter(runtime(), &leaves) };
+    unsafe { owner.enter(runtime(), &leaves, abi::FontOwner::NONE) };
     events();
 
     unsafe {
@@ -527,7 +535,7 @@ fn history_depth_recovery_and_log_order_preserve_native_contract() {
     let owner = owner();
     events();
     LOGS.with(|v| v.borrow_mut().clear());
-    unsafe { owner.enter(runtime(), &leaves) };
+    unsafe { owner.enter(runtime(), &leaves, abi::FontOwner::NONE) };
     assert_eq!(&events()[..2], &["log", "prepare"]);
     assert_eq!(
         LOGS.with(|v| v.borrow()[0].clone()),

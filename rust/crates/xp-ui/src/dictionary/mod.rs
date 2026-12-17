@@ -3,6 +3,7 @@ mod asserts;
 pub mod definition;
 pub mod ffi;
 pub mod paint;
+pub mod plain;
 pub mod popup;
 pub mod selection;
 #[cfg(test)]

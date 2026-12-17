@@ -9,6 +9,10 @@ from compare import compare
 from fixtures import epub
 from capture import HERE, steps_for, summarize
 
+MEMORY_LOG = ('[30110] [INF] [MEM] Free: 196292 bytes, Total: 254328 bytes, '
+              'Min Free: 138764 bytes, MaxAlloc: 114676 bytes')
+FAST_LOG = '[SSD1677] FAST refresh 299ms (ctrl2=0xfc, seq)'
+
 
 class OracleTests(unittest.TestCase):
     def setUp(self):
@@ -22,14 +26,14 @@ class OracleTests(unittest.TestCase):
             Image.new('RGB', (3, 2), 'white').save(path / 'screen.png')
             self.write_manifest(path)
 
-    def write_manifest(self, path, **changes):
+    def write_manifest(self, path, machine='x3', **changes):
         screen = {'id': 'home', 'image': 'screen.png', 'png_sha256': hashlib.sha256((path/'screen.png').read_bytes()).hexdigest(),
                   'refresh_requests': ['half', 'fast'], 'panel_refreshes': 2,
                   'startup': {'refresh_requests': ['fast'], 'controller_refreshes': ['wave'], 'panel_refreshes': 1}}
         screen.update(changes)
         data = {'schema': 2, 'status': 'passed', 'suite_sha256': 'suite', 'emulator': 'pinned', 'rtc': 'fixed',
                 'sleep': 'off', 'turbo': False, 'ghosting': False,
-                'runs': [{'name': 'x3', 'exit_code': 0, 'screens': [screen]}]}
+                'runs': [{'name': machine, 'exit_code': 0, 'screens': [screen]}]}
         (path / 'manifest.json').write_text(json.dumps(data))
 
     def test_identical(self):
@@ -56,6 +60,57 @@ class OracleTests(unittest.TestCase):
     def test_controller_waveform(self):
         self.write_manifest(self.new, controller_refreshes=['different waveform'])
         self.assertFalse(compare(self.old, self.new)['passed'])
+
+    def capture_refresh(self, root, lines):
+        run = root / 'case/run'
+        run.mkdir(parents=True, exist_ok=True)
+        (run / 'screen.png').write_bytes((root / 'screen.png').read_bytes())
+        rows = [
+            {'step': 'mark', 'name': 'before-home', 't': 1, 'guest_ms': 0,
+             'panel_refreshes': 0, 'panel_refresh_ms': 0},
+            {'step': 'shot', 'name': 'home', 't': 3, 'file': 'screen.png',
+             'pixels_sha256': 'pixels', 'size': [3, 2]},
+            {'step': 'mark', 'name': 'after-home', 't': 4, 'guest_ms': 300,
+             'panel_refreshes': 1, 'panel_refresh_ms': 300},
+        ]
+        logs = [{'t': 2, 'line': line} for line in ['Entering activity: Home', *lines]]
+        (run / 'run.jsonl').write_text('\n'.join(map(json.dumps, rows)))
+        (run / 'console.jsonl').write_text('\n'.join(map(json.dumps, logs)))
+        group = {'id': 'home', 'screens': [{'id': 'home', 'activity': 'Home'}]}
+        screen = summarize(run, group, 'x4')[0]
+        self.write_manifest(root, machine='x4', **screen)
+        return screen
+
+    def test_memory_log_splits_ssd1677_prefix(self):
+        screen = self.capture_refresh(self.new, ['[SS' + MEMORY_LOG, FAST_LOG[3:]])
+        self.assertEqual(screen['controller_refreshes'], ['fast (ctrl2=0xfc, seq)'])
+        self.assertEqual(screen['startup']['controller_refreshes'], screen['controller_refreshes'])
+
+    def test_split_refresh_keeps_every_field_and_completion_time(self):
+        from capture import refresh_rows
+
+        for line in [FAST_LOG, '[SSD1677] FULL refresh 300ms (ctrl2=0xcc)',
+                     '[EPD] displayBuffer mode=1 off=0', '[EPD] displayGrayBuffer',
+                     '[EPD] displayWindow 12,34 56x78']:
+            for cut in range(1, len(line) + 1):
+                with self.subTest(line=line, cut=cut):
+                    rows = [{'t': 1, 'line': line[:cut] + MEMORY_LOG}, {'t': 2, 'line': line[cut:]}]
+                    self.assertEqual(refresh_rows(rows), [{'t': 2, 'line': line}])
+
+    def test_missing_controller_record_still_differs(self):
+        self.capture_refresh(self.old, [FAST_LOG])
+        for lines in [[MEMORY_LOG], [MEMORY_LOG, FAST_LOG[3:]], ['[SS' + MEMORY_LOG, FAST_LOG[4:]],
+                      ['[SSunrelated', FAST_LOG[3:]],
+                      ['[SS' + MEMORY_LOG, 'unrelated', FAST_LOG[3:]],
+                      ['[SS' + MEMORY_LOG, FAST_LOG[3:].replace('0xfc', '0xcc')]]:
+            with self.subTest(lines=lines):
+                self.capture_refresh(self.new, lines)
+                result = compare(self.old, self.new)
+                self.assertFalse(result['passed'])
+                row = result['results'][0]
+                self.assertTrue(row['panel_count_equal'])
+                self.assertFalse(row['refresh_equal'])
+                self.assertFalse(row['startup_equal'])
 
     def test_unexpected_activity(self):
         self.write_manifest(self.new, activity_expected='Home', activity_observed='Settings')

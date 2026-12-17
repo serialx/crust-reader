@@ -100,9 +100,34 @@ def check_bookmark_save(console):
         raise RuntimeError(f'Expected one page after bookmark save, got {pages}')
 
 
+# The ROM probe and the app logger share the USB console. A timestamped
+# diagnostic can supply a newline in the middle of an SDK print.
+INTERRUPTED_LINE = re.compile(r'(\[[^\[]*)\[[0-9]+\] \[(?:DBG|INF|ERR)\] \[\w+\] [^\[\]]+')
+SDK_REFRESH = re.compile(
+    r'\[SSD1677\] (?:FULL|HALF|FAST) refresh [0-9]+ms \(ctrl2=0x[0-9a-f]{1,2}(?:, seq)?\)'
+    r'|\[EPD\] (?:displayBuffer mode=[012] off=[01]|displayGrayBuffer|displayWindow [0-9]+,[0-9]+ [0-9]+x[0-9]+)'
+)
+
+
+def refresh_rows(console):
+    """Join only adjacent fragments that restore an entire SDK record."""
+    rows = []
+    for row in console:
+        interrupted = INTERRUPTED_LINE.fullmatch(rows[-1]['line']) if rows else None
+        if interrupted:
+            joined = interrupted[1] + row['line']
+            if SDK_REFRESH.fullmatch(joined):
+                # As for an intact record, use the time its newline arrived.
+                rows[-1] = dict(row, line=joined)
+                continue
+        rows.append(row)
+    return rows
+
+
 def summarize(run, group, machine):
     rows = records(run / 'run.jsonl')
     console = records(run / 'console.jsonl')
+    refresh_console = refresh_rows(console)
     if group['id'] == 'bookmarks':
         check_bookmark_save(console)
     by_name = {r['name']: r for r in rows if r.get('step') in ('mark', 'shot')}
@@ -118,7 +143,7 @@ def summarize(run, group, machine):
         if screen['activity'] == 'Sleep' and not any(
                 before['t'] <= r['t'] <= shot['t'] and 'Entering deep sleep' in r['line'] for r in console):
             raise RuntimeError(f'{run}/{sid}: sleep completion missing before capture')
-        logs = [r['line'] for r in console if before['t'] <= r['t'] <= after['t']]
+        logs = [r['line'] for r in refresh_console if before['t'] <= r['t'] <= after['t']]
         activity = activity_at(console, shot['t'])
         refresh = []
         controller_modes = []
@@ -126,7 +151,7 @@ def summarize(run, group, machine):
         if machine == 'x4' and screen['activity'] == 'Boot':
             # Boot is photographed before normal readiness. Its completed refresh
             # log can be drained after the final mark; this case has one paint.
-            controller_logs = [r['line'] for r in console if r['t'] >= before['t']]
+            controller_logs = [r['line'] for r in refresh_console if r['t'] >= before['t']]
         for line in logs:
             match = re.search(r'\[EPD\] displayBuffer mode=(\d+)', line)
             if match:
@@ -156,7 +181,7 @@ def summarize(run, group, machine):
                        'guest_ms': after['guest_ms'] - before['guest_ms']})
     first = result[0]
     after = by_name['after-' + first['id']]
-    startup_logs = [r['line'] for r in console if r['t'] <= after['t']]
+    startup_logs = [r['line'] for r in refresh_console if r['t'] <= after['t']]
     startup_requests, startup_modes = [], []
     for line in startup_logs:
         match = re.search(r'\[EPD\] displayBuffer mode=(\d+)', line)
@@ -171,7 +196,7 @@ def summarize(run, group, machine):
         if len(startup_modes) != after['panel_refreshes']:
             raise RuntimeError(f'{run}: incomplete startup controller trace')
     else:
-        lines = [r['line'] for r in console] if first['activity_expected'] == 'Boot' else startup_logs
+        lines = [r['line'] for r in refresh_console] if first['activity_expected'] == 'Boot' else startup_logs
         for line in lines:
             match = re.search(r'\[SSD1677\] (FULL|HALF|FAST) refresh .*?(\(ctrl2=.*)', line)
             if match:

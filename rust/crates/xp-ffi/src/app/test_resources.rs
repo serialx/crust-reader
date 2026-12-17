@@ -111,22 +111,6 @@ unsafe extern "C" fn text_width(_arg0: Text, _arg1: i32, _arg2: u8) -> i32 {
 unsafe extern "C" fn line_height(_arg0: i32) -> i32 {
     panic!("unexpected resource callback: line_height")
 }
-unsafe extern "C" fn text_wrap(
-    _arg0: Text,
-    _arg1: TextLayout,
-    _arg2: TextSink,
-    _arg3: *mut core::ffi::c_void,
-) -> u8 {
-    panic!("unexpected resource callback: text_wrap")
-}
-unsafe extern "C" fn text_truncate(
-    _arg0: Text,
-    _arg1: TextLayout,
-    _arg2: TextSink,
-    _arg3: *mut core::ffi::c_void,
-) -> u8 {
-    panic!("unexpected resource callback: text_truncate")
-}
 unsafe extern "C" fn text_box_height(_arg0: Text, _arg1: TextLayout) -> i32 {
     panic!("unexpected resource callback: text_box_height")
 }
@@ -197,8 +181,6 @@ pub fn resources() -> Resources {
         text_draw,
         text_width,
         line_height,
-        text_wrap,
-        text_truncate,
         text_box_height,
         region_size,
         region_read,

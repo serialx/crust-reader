@@ -974,35 +974,20 @@ mod tests {
     use alloc::boxed::Box;
     use core::sync::atomic::{AtomicU8, Ordering};
     use xp_ui::home::view::Texts as _;
-    static WRAPS: AtomicU8 = AtomicU8::new(0);
-    unsafe extern "C" fn wrap(
-        text: abi::Text,
-        _: abi::TextLayout,
-        sink: abi::TextSink,
-        context: *mut c_void,
-    ) -> u8 {
-        WRAPS.fetch_add(1, Ordering::Relaxed);
-        let count = unsafe { text.bytes().unwrap() }[0] - b'0';
-        for _ in 0..count {
-            if unsafe { sink(context, abi::Text::from_bytes(b"line")) } == 0 {
-                return 0;
-            }
-        }
-        1
-    }
-    unsafe extern "C" fn width(_: abi::Text, _: i32, _: u8) -> i32 {
-        4
+    static MEASUREMENTS: AtomicU8 = AtomicU8::new(0);
+    unsafe extern "C" fn width(text: abi::Text, _: i32, _: u8) -> i32 {
+        MEASUREMENTS.fetch_add(1, Ordering::Relaxed);
+        text.len as i32 * 40
     }
 
     #[test]
     fn validation_does_not_wrap() {
         let mut services = super::super::test_resources::resources();
-        services.text_wrap = wrap;
         services.text_width = width;
         let services_owner = StableOwner::from(Box::new(services));
         // All table users below drop before this scoped owner.
         let services = unsafe { services_owner.pointer().as_ref() };
-        let identities: Vec<_> = [b"2", b"3", b"1"]
+        let identities: Vec<_> = [&b"ab"[..], b"abc", b"a"]
             .into_iter()
             .map(|title| Identity {
                 path: Text::default(),
@@ -1011,7 +996,7 @@ mod tests {
             })
             .collect();
         let mut state = PaintState::default();
-        WRAPS.store(0, Ordering::Relaxed);
+        MEASUREMENTS.store(0, Ordering::Relaxed);
         for book in 0..3 {
             Texts {
                 identities: &identities,
@@ -1021,7 +1006,8 @@ mod tests {
             .wrap(TextResource::Title(book), 1, 40, 3, false)
             .unwrap();
         }
-        assert_eq!(WRAPS.load(Ordering::Relaxed), 3);
+        let measured = MEASUREMENTS.load(Ordering::Relaxed);
+        assert!(measured > 0);
         let mut context = PaintContext {
             state: &mut state,
             identities: &identities,
@@ -1049,8 +1035,8 @@ mod tests {
             }
         }
         assert_eq!(
-            WRAPS.load(Ordering::Relaxed),
-            3,
+            MEASUREMENTS.load(Ordering::Relaxed),
+            measured,
             "validation must not wrap prepared titles"
         );
     }
@@ -1147,14 +1133,6 @@ mod tests {
     unsafe extern "C" fn translate(_: u16) -> abi::Text {
         abi::Text::from_bytes(b"label")
     }
-    unsafe extern "C" fn truncate(
-        text: abi::Text,
-        _: abi::TextLayout,
-        sink: abi::TextSink,
-        context: *mut c_void,
-    ) -> u8 {
-        unsafe { sink(context, text) }
-    }
     unsafe extern "C" fn region(_: Rect) -> usize {
         0
     }
@@ -1192,8 +1170,6 @@ mod tests {
         services.translate = translate;
         services.text_width = measure;
         services.line_height = line;
-        services.text_wrap = truncate;
-        services.text_truncate = truncate;
         services.region_size = region;
         services.text_box_height = text_height;
         services.paint_scene = paint;

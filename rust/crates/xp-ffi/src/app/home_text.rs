@@ -5,10 +5,11 @@ use super::{
     resources::{Identity, Text},
 };
 use alloc::vec::Vec;
-use core::{ffi::c_void, fmt::Write};
+use core::fmt::Write;
 use xp_core::i18n::ids::*;
 use xp_ui::{
     home::{grid, resource::Text as TextResource, view},
+    network::wifi_resources::{text, SmallZ},
     scene::Error,
 };
 
@@ -60,6 +61,102 @@ pub struct Texts<'a> {
     pub identities: &'a [Identity],
     pub prepared: &'a mut PreparedTexts,
     pub services: &'static abi::Resources,
+}
+
+// Home, like Wi-Fi, measures borrowed byte spans with the app font registry.
+struct Fit<'a> {
+    services: &'a abi::Resources,
+    font: i32,
+    bold: bool,
+    width: i32,
+}
+
+impl Fit<'_> {
+    fn measure(&self, bytes: &[u8]) -> i32 {
+        // The provider reads only this span and retains no pointer.
+        unsafe {
+            self.services
+                .text_width(abi::Text::from_bytes(bytes), self.font, self.bold.into())
+        }
+    }
+
+    fn truncate(&self, bytes: &[u8], out: &mut Text) -> Result<(), Error> {
+        let mut scratch: SmallZ = SmallZ::new();
+        if self.width > 0 {
+            scratch
+                .try_reserve(bytes.len() + 3)
+                .map_err(|_| Error::Capacity)?;
+            text::truncate(&mut scratch, bytes, self.width, |z| {
+                self.measure(&z[..z.len() - 1])
+            })
+            .map_err(|_| Error::Capacity)?;
+        }
+        out.assign(scratch.as_bytes()).map_err(|_| Error::Capacity)
+    }
+
+    fn wrap(&self, mut rest: &[u8], lines: &mut [Text]) -> Result<usize, Error> {
+        let mut count = 0;
+        while !rest.is_empty() && self.width > 0 && count < lines.len() {
+            if count + 1 == lines.len() {
+                self.truncate(rest, &mut lines[count])?;
+                return Ok(count + 1);
+            }
+            let (line, next) = self.next_line(rest);
+            if !line.is_empty() {
+                lines[count].assign(line).map_err(|_| Error::Capacity)?;
+                count += 1;
+            }
+            rest = next;
+        }
+        Ok(count)
+    }
+
+    // Until overflow, the accepted words and intervening spaces are one source span.
+    fn next_line<'a>(&self, mut source: &'a [u8]) -> (&'a [u8], &'a [u8]) {
+        let mut accepted = 0;
+        let mut start = 0;
+        while start < source.len() {
+            let tail = &source[start..];
+            let end = start + tail.iter().position(|&b| b == b' ').unwrap_or(tail.len());
+            if self.measure(&source[..end]) <= self.width {
+                accepted = end;
+                start = end + 1;
+                if accepted == 0 {
+                    source = &source[1..];
+                    start = 0;
+                }
+                continue;
+            }
+            // Requeue the word. A trailing separator was consumed if no text followed it.
+            let rest = if end + 1 == source.len() {
+                &source[start..end]
+            } else {
+                tail
+            };
+            if accepted != 0 {
+                return (&source[..accepted], rest);
+            }
+            // Even a glyph wider than the line consumes one UTF-8 code point.
+            let mut fit = 0;
+            while fit < end {
+                let mut next = fit + 1;
+                while next < end && source[next] & 0xc0 == 0x80 {
+                    next += 1;
+                }
+                if fit > 0 && self.measure(&source[..next]) > self.width {
+                    break;
+                }
+                fit = next;
+            }
+            let next = if fit == end {
+                source.get(end + 1..).unwrap_or_default()
+            } else {
+                &rest[fit..]
+            };
+            return (&source[..fit], next);
+        }
+        (&source[..accepted], &[])
+    }
 }
 
 fn measured_lines(
@@ -225,56 +322,21 @@ impl view::Texts for Texts<'_> {
             .try_reserve_exact(usize::from(max).saturating_sub(lines.len()))
             .map_err(|_| Error::Capacity)?;
         lines.resize_with(usize::from(max), Text::default);
-        struct Capture<'a> {
-            lines: &'a mut Vec<Text>,
-            count: usize,
-            failed: bool,
-        }
-        unsafe extern "C" fn sink(context: *mut c_void, value: abi::Text) -> u8 {
-            let capture = unsafe { &mut *context.cast::<Capture<'_>>() };
-            if capture.failed || capture.count >= capture.lines.len() {
-                capture.failed = true;
-                return 0;
-            }
-            let Some(bytes) = (unsafe { value.bytes() }) else {
-                capture.failed = true;
-                return 0;
-            };
-            let Ok(()) = capture.lines[capture.count].assign(bytes) else {
-                capture.failed = true;
-                return 0;
-            };
-            capture.count += 1;
-            1
-        }
-        let mut capture = Capture {
-            lines,
-            count: 0,
-            failed: false,
-        };
-        let layout = abi::TextLayout {
+        let fit = Fit {
+            services: self.services,
             font,
+            bold,
             width: width.into(),
-            lines: max,
-            style: u8::from(bold),
         };
-        let success = unsafe {
-            (self.services.text_wrap)(
-                text,
-                layout,
-                sink,
-                (&mut capture as *mut Capture<'_>).cast(),
-            )
-        };
-        if success == 0 || capture.failed {
-            return Err(Error::Capacity);
-        }
-        capture.lines.truncate(capture.count);
+        // Lookup lends an identity or translation, disjoint from the prepared lines.
+        let bytes = unsafe { text.bytes() }.ok_or(Error::Invalid)?;
+        let count = fit.wrap(bytes.split(|&b| b == 0).next().unwrap_or_default(), lines)?;
+        lines.truncate(count);
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         if let Some(key) = self.fits.as_deref_mut() {
             key.align |= 1 << book;
         }
-        measured_lines(self.services, capture.lines, book, font, bold)
+        measured_lines(self.services, lines, book, font, bold)
     }
 
     fn truncate(
@@ -301,27 +363,24 @@ impl view::Texts for Texts<'_> {
                 key.resource = 0;
             }
         }
-        let layout = abi::TextLayout {
-            font,
-            width: width.into(),
-            lines: 1,
-            style: u8::from(bold),
+        let (out, clipped) = match handle {
+            TextResource::Author(0) => (&mut self.prepared.author, TextResource::ClippedAuthor),
+            TextResource::Menu(index) if usize::from(index) < self.prepared.count => (
+                &mut self.prepared.menu[usize::from(index)],
+                TextResource::ClippedMenu(index),
+            ),
+            _ => return Err(Error::Invalid),
         };
-        let text = Text::receive(|sink, context| unsafe {
-            (self.services.text_truncate)(source, layout, sink, context)
-        })
-        .ok_or(Error::Capacity)?;
-        match handle {
-            TextResource::Author(0) => {
-                self.prepared.author = text;
-                Ok(TextResource::ClippedAuthor)
-            }
-            TextResource::Menu(index) if usize::from(index) < self.prepared.count => {
-                self.prepared.menu[usize::from(index)] = text;
-                Ok(TextResource::ClippedMenu(index))
-            }
-            _ => Err(Error::Invalid),
-        }
+        let fit = Fit {
+            services: self.services,
+            font,
+            bold,
+            width: width.into(),
+        };
+        // Author and menu sources remain live independently of their clipped copies.
+        let bytes = unsafe { source.bytes() }.ok_or(Error::Invalid)?;
+        fit.truncate(bytes.split(|&b| b == 0).next().unwrap_or_default(), out)?;
+        Ok(clipped)
     }
 }
 
@@ -351,5 +410,79 @@ impl grid::Texts for Texts<'_> {
         };
         i16::try_from(unsafe { (self.services.text_box_height)(text, layout) })
             .map_err(|_| Error::Invalid)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::{home_test_allocator::Probe, test_resources};
+    use core::alloc::Layout;
+
+    unsafe extern "C" fn width(text: abi::Text, font: i32, bold: u8) -> i32 {
+        let bytes = unsafe { text.bytes().unwrap() };
+        let count = bytes.iter().filter(|&&b| b & 0xc0 != 0x80).count();
+        count as i32 * (font + i32::from(bold))
+    }
+
+    #[test]
+    fn native_line_boundaries() {
+        let mut services = test_resources::resources();
+        services.text_width = width;
+        let cases: &[(&str, i32, usize, &[&str])] = &[
+            ("", 8, 1, &[]),
+            ("abc", 0, 3, &[]),
+            ("abc", 4, 0, &[]),
+            ("  a  b ", 8, 3, &["a  b"]),
+            ("  a  b ", 14, 1, &["  a  b "]),
+            ("a bbb ", 6, 2, &["a", "bbb"]),
+            ("a  b", 4, 2, &["a ", "b"]),
+            ("a b cdef", 6, 2, &["a b", "c…"]),
+            ("abc", 6, 1, &["abc"]),
+            ("abcd", 6, 1, &["a…"]),
+            ("가🙂字אב", 4, 3, &["가🙂", "字א", "ב"]),
+            ("🙂한글", 1, 2, &["🙂", "…"]),
+            ("e\u{301}אב", 2, 3, &["e", "\u{301}", "…"]),
+        ];
+        let mut lines: [Text; 3] = Default::default();
+        for &(input, width, max, expected) in cases {
+            let fit = Fit {
+                services: &services,
+                font: 1,
+                bold: true,
+                width,
+            };
+            let n = fit.wrap(input.as_bytes(), &mut lines[..max]).unwrap();
+            assert_eq!(n, expected.len(), "{input:?}");
+            for (line, wanted) in lines[..n].iter().zip(expected) {
+                assert_eq!(line.bytes(), wanted.as_bytes(), "{input:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn stop_on_first_failed_line_or_scratch_allocation() {
+        let mut services = test_resources::resources();
+        services.text_width = width;
+        let fit = Fit {
+            services: &services,
+            font: 1,
+            bold: false,
+            width: 3,
+        };
+        let mut lines = [Text::default(), Text::copy(b"untouched").unwrap()];
+        let probe = Probe::new(Layout::array::<u8>(4).unwrap());
+        probe.fail_next();
+        assert_eq!(fit.wrap(b"abc def", &mut lines), Err(Error::Capacity));
+        assert_eq!(probe.counts(), (1, 0, 0, 0, 1));
+        assert_eq!(lines[1].bytes(), b"untouched");
+        drop(probe);
+
+        let source = b"this needs scratch";
+        let probe = Probe::new(Layout::array::<u8>(source.len() + 4).unwrap());
+        probe.fail_next();
+        assert_eq!(fit.truncate(source, &mut lines[1]), Err(Error::Capacity));
+        assert_eq!(probe.counts(), (1, 0, 0, 0, 1));
+        assert_eq!(lines[1].bytes(), b"untouched");
     }
 }

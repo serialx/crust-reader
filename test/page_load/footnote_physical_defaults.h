@@ -193,7 +193,7 @@ inline XpAppLegacy unexpectedAppLegacy() {
 
 inline XpAppResources unexpectedAppResources() {
   XpAppResources value{};
-  static_assert(sizeof(XpAppResources) == 46 * sizeof(void (*)()) + sizeof(void*));
+  static_assert(sizeof(XpAppResources) == 44 * sizeof(void (*)()) + sizeof(void*));
   value.settings_snapshot = &AppFixtureUnexpected<decltype(value.settings_snapshot), 87>::call;
   value.recents_visit = &AppFixtureUnexpected<decltype(value.recents_visit), 2001>::call;
   value.recent_missing = &AppFixtureUnexpected<decltype(value.recent_missing), 2002>::call;
@@ -229,8 +229,6 @@ inline XpAppResources unexpectedAppResources() {
   value.text_draw = &AppFixtureUnexpected<decltype(value.text_draw), 2031>::call;
   value.text_width = &AppFixtureUnexpected<decltype(value.text_width), 2032>::call;
   value.line_height = &AppFixtureUnexpected<decltype(value.line_height), 2033>::call;
-  value.text_wrap = &AppFixtureUnexpected<decltype(value.text_wrap), 2034>::call;
-  value.text_truncate = &AppFixtureUnexpected<decltype(value.text_truncate), 2035>::call;
   value.text_box_height = &AppFixtureUnexpected<decltype(value.text_box_height), 2036>::call;
   value.region_size = &AppFixtureUnexpected<decltype(value.region_size), 2037>::call;
   value.region_read = &AppFixtureUnexpected<decltype(value.region_read), 2038>::call;

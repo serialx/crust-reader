@@ -602,9 +602,6 @@ pub struct Resources {
     pub text_width: unsafe extern "C" fn(Text, i32, u8) -> i32,
     #[cfg(any(test, feature = "app-test"))]
     pub line_height: unsafe extern "C" fn(i32) -> i32,
-    pub text_wrap: unsafe extern "C" fn(Text, TextLayout, TextSink, *mut core::ffi::c_void) -> u8,
-    pub text_truncate:
-        unsafe extern "C" fn(Text, TextLayout, TextSink, *mut core::ffi::c_void) -> u8,
     pub text_box_height: unsafe extern "C" fn(Text, TextLayout) -> i32,
     pub region_size: unsafe extern "C" fn(xp_ui::scene::Rect) -> usize,
     pub region_read: unsafe extern "C" fn(xp_ui::scene::Rect, *mut u8, usize) -> u8,
@@ -622,7 +619,7 @@ pub struct Resources {
 
 const _: () = assert!(
     core::mem::size_of::<Resources>()
-        == (41 + 6 * cfg!(any(test, feature = "app-test")) as usize)
+        == (39 + 6 * cfg!(any(test, feature = "app-test")) as usize)
             * core::mem::size_of::<usize>()
 );
 

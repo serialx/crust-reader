@@ -25,8 +25,6 @@ callback EPUB.child_definition_payload_lookup # Supplies a query callback during
 callback EPUB.child_definition_payload_plain # Supplies text callbacks during native payload construction.
 callback EPUB.storage_read_file # Delivers file bytes to the bookmark/text sink.
 callback App.thumbnail_path # Returns the derived thumbnail path through a text sink.
-callback App.text_wrap # Delivers native line wrapping results to the Rust continuation.
-callback App.text_truncate # Delivers native text truncation results to the Rust continuation.
 callback Legacy.with_result # The synchronous continuation destroys the child and delivers the stack-owned result.
 callback Legacy.screenshot_info # Copies native screenshot metadata through the supplied sink.
 callback EPUB.clipping_physical # Nested callback struct; not inferred from pointer-to-struct type.
@@ -37,8 +35,6 @@ inherited App.book_generate_thumb_from_source R4 # Book thumbnail/image facade r
 inherited App.book_load R4 # Book thumbnail/image facade relay.
 inherited App.library_rebuild R3a # The borrowed metadata service still calls the native EPUB and XTC facades.
 inherited App.placeholder_draw R1b # Shared app font relay.
-inherited App.text_truncate R1b # Shared app font relay.
-inherited App.text_wrap R1b # Shared app font relay.
 deferred EPUB.child_definition_draw_body R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_definition_payload_prepare R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_definition_selection_build R6 # Deferred dictionary/selection/chapter child bridge.

@@ -283,10 +283,6 @@ App.text_draw xp_sd_font_prewarm
 App.text_draw xp_ui_plan_shape
 App.text_draw xp_ui_plan_text
 App.text_draw xp_ui_plan_triangle
-App.text_truncate xp_font_registry_provider
-App.text_truncate xp_native_width
-App.text_wrap xp_font_registry_provider
-App.text_wrap xp_native_width
 EPUB.child_definition_draw_body xp_book_bidi_should_shape
 EPUB.child_definition_draw_body xp_font_glyph_miss
 EPUB.child_definition_draw_body xp_font_record_text

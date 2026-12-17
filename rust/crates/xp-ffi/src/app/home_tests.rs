@@ -175,14 +175,6 @@ unsafe extern "C" fn line(_: i32) -> i32 {
 unsafe extern "C" fn text_height(_: abi::Text, _: abi::TextLayout) -> i32 {
     20
 }
-unsafe extern "C" fn truncate(
-    text: abi::Text,
-    _: abi::TextLayout,
-    sink: abi::TextSink,
-    ctx: *mut c_void,
-) -> u8 {
-    unsafe { sink(ctx, text) }
-}
 unsafe extern "C" fn region(_: Rect) -> usize {
     0
 }
@@ -224,8 +216,6 @@ impl Fixture {
         resources.translate = translate;
         resources.text_width = width;
         resources.line_height = line;
-        resources.text_wrap = truncate;
-        resources.text_truncate = truncate;
         resources.region_size = region;
         resources.text_box_height = text_height;
         resources.paint_scene = paint;

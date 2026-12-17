@@ -74,8 +74,6 @@ struct Renderer {
   int getTextAdvanceX(int, const char* s, EpdFontFamily::Style, int) { return int(read(s).size()); }
   int getTextWidth(int, const char* s, EpdFontFamily::Style) { return int(read(s).size()); }
   void drawUiText(const XpUiCommand&, XpUiRect, const char* s) { read(s); }
-  std::vector<std::string> wrappedText(int, const char* s, int, int, EpdFontFamily::Style) { return {read(s)}; }
-  std::string truncatedText(int, const char* s, int, EpdFontFamily::Style) { return read(s); }
 } renderer;
 static auto* target = &renderer;
 struct Rectangle {
@@ -204,8 +202,6 @@ static void verify(XpAppText value, const std::string& bytes) {
       },
       1);
   check([&] { app_text_width(value, 0, 0); }, 1);
-  check([&] { app_text_wrap(value, {}, [](void*, XpAppText) -> uint8_t { return 1; }, nullptr); }, 1);
-  check([&] { app_text_truncate(value, {}, [](void*, XpAppText) -> uint8_t { return 1; }, nullptr); }, 1);
   reads.clear();
   const auto height = app_text_box_height(value, {0, 20000, 3, 0});
   const auto actualReads = reads;
@@ -215,6 +211,7 @@ static void verify(XpAppText value, const std::string& bytes) {
   // Length-aware conversions preserve payload after NUL and need no source terminator.
   std::vector<uint8_t> source(bytes.begin(), bytes.end());
   const XpAppText span{source.data(), source.size()};
+  check([&] { app_text_width(span, 0, 0); }, 1);
   assert(owned(span) == bytes && app_owned(span) == bytes && view(span) == bytes);
 }
 }  // namespace BookTextAdapters

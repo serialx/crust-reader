@@ -80,9 +80,7 @@
     {
       "roots": [
         "epub.state_open_path",
-        "epub.document_id",
-        "app.text_wrap",
-        "app.text_truncate"
+        "epub.document_id"
       ],
       "target": "<xp_ffi::app::resources::Text>::receive::sink",
       "source": "rust/crates/xp-ffi/src/app/resources.rs",

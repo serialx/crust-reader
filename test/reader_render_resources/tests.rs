@@ -322,8 +322,6 @@ static RESOURCES: abi::Resources = abi::Resources {
     text_draw: unexpected3,
     text_width: unexpected3,
     line_height: unexpected1,
-    text_wrap: unexpected4,
-    text_truncate: unexpected4,
     text_box_height: unexpected2,
     region_size: unexpected1,
     region_read: unexpected3,

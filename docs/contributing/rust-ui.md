@@ -85,8 +85,9 @@ defers rather than borrowing partly initialized data.
 
 Home owns recent identities, cover paths, typed text/resources, prepared wrapped
 lines, commands and the cover cache. Commands use a reused fallible vector bounded
-at 128 entries; wrapped title buffers are reused during preparation. Clipped
-author and menu labels copy once per scene build. Drawing borrows the prepared
+at 128 entries. Rust wraps titles into reusable line buffers and clips the last
+line, author and menu labels using the same font registry and ellipsis search
+as Wi-Fi. The SDK still measures wrapped height for the grid. Drawing borrows the prepared
 strings. Numeric resource encoding
 exists only at the shared scene boundary. The native `RustAppResources` leaves
 supply storage/book/font/display services; they do not own Home selection or

@@ -407,8 +407,6 @@ typedef struct {
   int32_t (*text_width)(XpAppText text, int32_t font, uint8_t style);
   int32_t (*line_height)(int32_t font);
 #endif
-  uint8_t (*text_wrap)(XpAppText text, XpAppTextLayout layout, XpAppTextSink sink, void* context);
-  uint8_t (*text_truncate)(XpAppText text, XpAppTextLayout layout, XpAppTextSink sink, void* context);
   int32_t (*text_box_height)(XpAppText text, XpAppTextLayout layout);
   size_t (*region_size)(XpUiRect rect);
   uint8_t (*region_read)(XpUiRect rect, uint8_t* data, size_t capacity);
@@ -537,9 +535,9 @@ static_assert(sizeof(XpAppBook) == 8 * sizeof(void*));
 static_assert(sizeof(XpAppLegacy) == 14 * sizeof(void*));
 static_assert(sizeof(XpAppCompatibility) == 3 * sizeof(void*));
 #ifdef XP_APP_TEST
-static_assert(sizeof(XpAppResources) == 47 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 45 * sizeof(void*));
 #else
-static_assert(sizeof(XpAppResources) == 41 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 39 * sizeof(void*));
 #endif
 static_assert(sizeof(XpHalRawInput) == 12);
 static_assert(offsetof(XpHalRawInput, auxiliary) == 1);

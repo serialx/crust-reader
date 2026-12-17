@@ -383,24 +383,10 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
           },
 #ifdef XP_APP_TEST
       .text_width = [](XpAppText value, int32_t font, uint8_t style) -> int32_t {
-        return target->getTextWidth(font, cstr(value), static_cast<EpdFontFamily::Style>(style));
+        return target->getTextWidth(font, owned(value).c_str(), static_cast<EpdFontFamily::Style>(style));
       },
       .line_height = [](int32_t font) -> int32_t { return target->getLineHeight(font); },
 #endif
-      .text_wrap = [](XpAppText value, XpAppTextLayout layout, XpAppTextSink sink, void* context) -> uint8_t {
-        const auto lines = target->wrappedText(layout.font, cstr(value), layout.width, layout.lines,
-                                               static_cast<EpdFontFamily::Style>(layout.style));
-        for (const auto& line : lines) {
-          // cppcheck-suppress useStlAlgorithm // The raw loop keeps the firmware smaller than std::all_of.
-          if (!sink(context, text(line))) return 0;
-        }
-        return 1;
-      },
-      .text_truncate = [](XpAppText value, XpAppTextLayout layout, XpAppTextSink sink, void* context) -> uint8_t {
-        const auto line = target->truncatedText(layout.font, cstr(value), layout.width,
-                                                static_cast<EpdFontFamily::Style>(layout.style));
-        return sink(context, text(line));
-      },
       .text_box_height = [](XpAppText value, XpAppTextLayout layout) -> int32_t {
         freeink::ui::GfxRendererTarget textTarget(*target);
         textTarget.setFont(0, layout.font);

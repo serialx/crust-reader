@@ -119,8 +119,6 @@ static const XpAppResources& physicalResources() {
     UNUSED_LEAF(text_draw);
     UNUSED_LEAF(text_width);
     UNUSED_LEAF(line_height);
-    UNUSED_LEAF(text_wrap);
-    UNUSED_LEAF(text_truncate);
     UNUSED_LEAF(text_box_height);
     UNUSED_LEAF(region_size);
     UNUSED_LEAF(region_read);

@@ -32,7 +32,7 @@ def composition(root):
         bodies+='static auto '+name+' = '+native_leaf(native,name)+';\n'
     app=(root/'src/activities/RustAppResources.cpp').read_text()
     bodies+=definition(app,'std::string owned(XpAppText value)').replace('std::string owned(', 'std::string app_owned(')+'\n'
-    for name in ['recent_missing','path_exists','bitmap_open','header_draw','footer_draw','popup_draw','text_draw','text_width','text_wrap','text_truncate','text_box_height']:
+    for name in ['recent_missing','path_exists','bitmap_open','header_draw','footer_draw','popup_draw','text_draw','text_width','text_box_height']:
         bodies+='static auto app_'+name+' = '+native_leaf(app,name)+';\n'
     adapters=replace_once(adapters,'// ACTUAL_TEXT_ADAPTERS',bodies)
     return source+ui+adapters+(HERE/'book_text_oracle.cpp').read_text()

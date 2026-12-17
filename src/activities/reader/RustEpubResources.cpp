@@ -1368,8 +1368,10 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .path_remove_tree = [](XpAppText path) -> uint8_t { return Storage.removeDir(pathText(path)); },
 
       .storage_read_release = [](void* storage) { std::destroy_at(static_cast<String*>(storage)); },
+#ifdef XP_APP_TEST
       .paint_dither = [](int32_t x, int32_t y, int32_t width,
                          int32_t height) { target->fillRectDither(x, y, width, height, Color::LightGray); },
+#endif
       .paint_pixel = [](int32_t x, int32_t y) { target->drawPixel(x, y, false); },
 #ifdef XP_APP_TEST
       .paint_status =

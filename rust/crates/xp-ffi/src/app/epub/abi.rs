@@ -421,6 +421,7 @@ pub struct XpEpubLeaves {
     pub path_remove_tree: unsafe extern "C" fn(path: XpAppText) -> u8,
 
     pub storage_read_release: unsafe extern "C" fn(*mut core::ffi::c_void),
+    #[cfg(feature = "app-test")]
     pub paint_dither: unsafe extern "C" fn(x: i32, y: i32, width: i32, height: i32),
     pub paint_pixel: unsafe extern "C" fn(x: i32, y: i32),
     #[cfg(feature = "app-test")]
@@ -906,6 +907,7 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, file_size) == leaf_index(15) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, path_remove_tree) == leaf_index(16) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, storage_read_release) == leaf_index(17) * pointer);
+    #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, paint_dither) == leaf_index(18) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, paint_pixel) == leaf_index(19) * pointer);
     #[cfg(feature = "app-test")]
@@ -1117,6 +1119,7 @@ const fn leaf_index(index: usize) -> usize {
             - if index >= 23 { 2 } else { 0 }
             - if index > 120 { 2 } else { 0 }
             - if index >= 124 { 1 } else { 0 }
+            - if index > 18 { 1 } else { 0 }
             - if index >= 29 { 5 } else { 0 }
             - if index > 39 { 1 } else { 0 }
             - if index > 100 { 1 } else { 0 }

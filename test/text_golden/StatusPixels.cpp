@@ -74,9 +74,43 @@ static void compare(const std::array<uint8_t, HalDisplay::BUFFER_SIZE>& expected
   }
   ++comparisons;
 }
+extern "C" void xp_epub_test_shade(int32_t, int32_t, int32_t, int32_t, XpUiPlan*);
+static void checkClippingShade(Side& native, Side& rust) {
+  for (int orientation = 0; orientation < 4; ++orientation) {
+    for (auto* side : {&native, &rust}) {
+      side->orient(orientation);
+      side->renderer.setClipRect(5, 7, 201, 137);
+      side->display.pixels.fill(0x69);
+    }
+    target = &rust.renderer;
+    const XpUiRect rects[] = {{-3, 2, 109, 98}, {159, 85, 190, 120}, {119, 23, 2, 83}, {8, 7, 0, 8}};
+    auto paint = [&](XpUiPlan* plan) {
+      for (auto r : rects) xp_epub_test_shade(r.x, r.y, r.w, r.h, plan);
+    };
+    auto* plan = xp_ui_plan_create(HalDisplay::DISPLAY_WIDTH, HalDisplay::DISPLAY_HEIGHT, 24576);
+    assert(plan);
+    {
+      auto scan = rust.cache.createPrewarmScope();
+      paint(nullptr);
+      paint(plan);
+      assert(xp_ui_plan_ready(plan) && native.display.pixels == rust.display.pixels);
+      scan.endScanAndPrewarm();
+    }
+    for (auto r : rects) native.renderer.fillRectDither(r.x, r.y, r.w, r.h, Color::LightGray);
+    paint(nullptr);
+    assert(native.display.pixels == rust.display.pixels);
+    checkPageTargetBands(rust, native.display.pixels, bandOverride, [&] { paint(nullptr); });
+    checkPageTargetBands(rust, native.display.pixels, bandOverride,
+                         [&] { assert(xp_ui_plan_replay(plan, bandOverride)); });
+    xp_epub_test_shade(32768, 1, 1, 1, plan);
+    assert(!xp_ui_plan_ready(plan));
+    xp_ui_plan_drop(plan);
+  }
+}
 int main(int argc, char** argv) {
   const bool primary = argc > 2 && std::string(argv[2]) == "primary";
   Side native(argc > 1 ? argv[1] : nullptr, primary), rust(argc > 1 ? argv[1] : nullptr, primary);
+  if (argc == 1) checkClippingShade(native, rust);
   if (argc == 2) assert(rust.renderer.resolveTextFontId(SMALL_FONT_ID, "한글", EpdFontFamily::REGULAR) == -99);
   for (int orientation = 0; orientation < 4; ++orientation) {
     native.orient(orientation);

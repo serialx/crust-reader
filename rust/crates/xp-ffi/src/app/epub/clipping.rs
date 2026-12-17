@@ -144,9 +144,97 @@ impl ClipPage<'_, '_> {
                 y = y.wrapping_add(2);
             }
         } else if mode == 0 {
-            unsafe { (self.owner.leaves.paint_dither)(rect.x, rect.y, rect.width, rect.height) };
+            #[cfg(feature = "app-test")]
+            unsafe {
+                (self.owner.leaves.paint_dither)(rect.x, rect.y, rect.width, rect.height)
+            };
+            #[cfg(not(feature = "app-test"))]
+            unsafe {
+                // The renderer owns the active plan for this synchronous paint.
+                #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
+                let plan = {
+                    extern "C" {
+                        fn xp_native_dictionary_recording() -> *mut core::ffi::c_void;
+                    }
+                    xp_native_dictionary_recording()
+                };
+                #[cfg(not(all(feature = "display-uc8253", not(feature = "reader-strips"))))]
+                let plan = core::ptr::null_mut();
+                shade(rect, plan);
+            }
         }
     }
+}
+
+// The caller holds the render lock. Borrow only the current strip or framebuffer
+// for this fill, and record geometry before considering scan state or pixel access.
+#[cfg(any(not(feature = "app-test"), feature = "display-uc8253"))]
+#[inline(never)]
+unsafe fn shade(rect: Rect, _plan: *mut core::ffi::c_void) {
+    use crate::page_render::direct::xp_native_render_target;
+    use xp_core::glyph::Surface;
+
+    let mut target = MaybeUninit::uninit();
+    let cache = xp_native_render_target(target.as_mut_ptr(), core::ptr::null_mut()) != 0;
+    let target = target.assume_init_ref();
+    let g = &target.glyphs;
+    #[cfg(feature = "display-uc8253")]
+    if let Some(plan) = _plan.cast::<crate::ui_plan::Plan>().as_mut() {
+        use xp_ui::scene::{Command, Kind};
+        let command = match (
+            rect.x.try_into(),
+            rect.y.try_into(),
+            rect.width.try_into(),
+            rect.height.try_into(),
+        ) {
+            (Ok(x), Ok(y), Ok(w), Ok(h)) => Command {
+                kind: Kind::Fill as u8,
+                rect: xp_ui::scene::Rect { x, y, w, h },
+                paint: 2,
+                corners: 15,
+                ..Command::default()
+            },
+            // As in recordShape, let the plan discard an empty clip before rejecting overflow.
+            _ => Command {
+                kind: u8::MAX,
+                ..Command::default()
+            },
+        };
+        crate::ui_plan::xp_ui_plan_shape(plan, &command, g.clip, g.orientation);
+        return;
+    }
+    if rect.width <= 0
+        || rect.height <= 0
+        || g.buffer.is_null()
+        || (cfg!(feature = "band-only") && g.strip == 0)
+        || (cache && crate::font_runtime::scanning(target.fonts) != 0)
+    {
+        return;
+    }
+    let bytes = core::slice::from_raw_parts_mut(g.buffer, g.buffer_len as usize);
+    if let Some(mut surface) = Surface::new(g, bytes) {
+        surface.shade(rect.x, rect.y, rect.width, rect.height);
+    }
+}
+
+#[cfg(all(feature = "app-test", feature = "display-uc8253"))]
+#[no_mangle]
+pub unsafe extern "C" fn xp_epub_test_shade(
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    plan: *mut core::ffi::c_void,
+) {
+    shade(
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        },
+        plan,
+    );
 }
 
 fn visible(word: &abi::XpEpubWord) -> bool {

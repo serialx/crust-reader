@@ -72,7 +72,6 @@ deferred EPUB.child_wifi R6 # Deferred dictionary/selection/chapter child bridge
 deferred EPUB.end_input R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.end_open R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.end_paint R5 # Deferred preview/popup/end-of-book path.
-deferred EPUB.paint_dither R6 # Saved-highlight shade exception: runs on page turns for books with saved clippings; calls the font scan query before dithering.
 physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.
 deferred EPUB.popup_paint R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.popup_process_render R5 # Deferred preview/popup/end-of-book path.
@@ -285,7 +284,7 @@ owned Legacy.create xp_viewer_packed_rows VIEWER-IMAGE # The synchronous viewer 
 # Definition result presentation. These direct functions do not receive callback parameters.
 import xp_native_dictionary_record_begin # Bind the caller's plan in caller-owned scope storage during synchronous decoration preparation.
 import xp_native_dictionary_record_end # Restore the renderer when the dictionary decoration traversal ends.
-import xp_native_dictionary_recording # Read the operation-scoped recorder for a dictionary child scene.
+import xp_native_dictionary_recording # Read the operation-scoped renderer plan for dictionary scenes and clipping fills.
 import xp_native_dictionary_labels_prepare # DICTIONARY-RESULT: A temporary dictionary widget layout owns all fallible line buffers.
 import xp_native_dictionary_labels_next # DICTIONARY-RESULT: Dictionary overlay preflight replays the same checked label layout in each strip.
 import xp_native_dictionary_labels_finish # DICTIONARY-RESULT: Release the dictionary widget layout before source installation.

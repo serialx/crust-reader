@@ -385,7 +385,10 @@ typedef struct XpEpubLeaves {
   uint32_t (*file_size)(void* file);
   uint8_t (*path_remove_tree)(XpAppText path);
   void (*storage_read_release)(void* storage);
+#ifdef XP_APP_TEST
+  // Historical clipping oracles observe rectangle calls without a pixel target.
   void (*paint_dither)(int32_t x, int32_t y, int32_t width, int32_t height);
+#endif
   void (*paint_pixel)(int32_t x, int32_t y);
 #ifdef XP_APP_TEST
   // Fixture-only native status painter (HOST-RETIRE).
@@ -730,8 +733,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) >= 23 ? 2 : 0) - ((index) >= 120 ? 1 : 0) - ((index) >= 26 ? 1 : 0) - ((index) >= 133 ? 1 : 0) -        \
    ((index) > 98 ? 1 : 0) - ((index) > 108 ? 1 : 0) - ((index) > 109 ? 1 : 0) - ((index) > 110 ? 1 : 0) -           \
    ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) -           \
-   ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 136
+   ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 135
 #endif
 #else
 #ifdef XP_APP_TEST
@@ -744,8 +747,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
   ((index) - ((index) >= 60 ? 6 : 0) - ((index) >= 86 ? 3 : 0) - ((index) >= 93 ? 1 : 0) - ((index) >= 9 ? 3 : 0) - \
    ((index) >= 23 ? 2 : 0) - ((index) >= 120 ? 1 : 0) - ((index) >= 133 ? 1 : 0) - ((index) > 98 ? 1 : 0) -         \
    ((index) > 109 ? 1 : 0) - ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) -          \
-   ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 139
+   ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 138
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
@@ -773,7 +776,9 @@ XP_EPUB_LEAF_OFFSET(file_seek, 14);
 XP_EPUB_LEAF_OFFSET(file_size, 15);
 XP_EPUB_LEAF_OFFSET(path_remove_tree, 16);
 XP_EPUB_LEAF_OFFSET(storage_read_release, 17);
+#ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(paint_dither, 18);
+#endif
 XP_EPUB_LEAF_OFFSET(paint_pixel, 19);
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(paint_status, 20);

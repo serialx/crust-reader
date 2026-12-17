@@ -8,7 +8,6 @@ import sys
 import tempfile
 
 from book_facade_composition import compile_command, facade_bridge_source, facade_inputs
-from book_store_composition import store_adapters
 
 
 def main():
@@ -38,9 +37,9 @@ def main():
     scaffold = (here / 'app_owned_epub.cpp').read_text().split('int main(int argc, char** argv) {', 1)[0]
     routing = (here / 'app_routing.inc').read_text()
     routing = routing.replace('  bindRouting();',
-                              '  bindRouting();\n  bindReaderBook();\n  BookStoreAdapters::bind();')
+                              '  bindRouting();\n  bindReaderBook();')
     routing = routing.replace('assertEntered();', 'assertReaderEntered();')
-    source = scaffold + (here / 'reader_book_app_fixture.inc').read_text() + store_adapters(root) + routing
+    source = scaffold + (here / 'reader_book_app_fixture.inc').read_text() + routing
     inputs = [here / p for p in ('app_owned_epub.cpp', 'app_routing.inc', 'base_session_fixture.h',
                                  'physical_defaults.h', 'test_app_routing.py')]
     inputs += list((root / 'rust/crates/xp-ffi/src/app').rglob('*.rs'))

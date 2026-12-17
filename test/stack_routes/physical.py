@@ -347,7 +347,7 @@ for n in sorted(reached):
                 callers = [caller for caller in reached if n in g[caller]]
                 assert callers and all(outlined_call(b[caller], f[n]["address"]) for caller in callers)
                 continue
-            if n == "<xp_ffi::settings::wire::Output>::quoted" and n not in sink_calls:
+            if sink_calls and n == quoted and n not in sink_calls:
                 from linked import _elf_words
                 table = re.search(r"addi\s+s11,s11,[^#]+# ([0-9a-f]+) <", b[n])
                 assert table and re.search(r"bltu\s+s6,a3,[^\n]+\n[^\n]+slli\s+a3,a3,0x2\n"

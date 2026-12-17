@@ -69,7 +69,6 @@ def facade_inputs(repo):
              'test/reader_lifecycle/book_facade_composition.py',
              'test/reader_lifecycle/native_book_reference_fixture.inc',
              'test/reader_lifecycle/book_items_composition.py',
-             'test/reader_lifecycle/book_store_composition.py',
              'test/reader_lifecycle/book_items_oracle.cpp',
              'test/reader_lifecycle/reader_book_app_fixture.inc',
              'test/reader_lifecycle/legacy_book_fixture.h']

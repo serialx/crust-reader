@@ -269,7 +269,7 @@ int main(int argc, char** argv) {
   longChapterFixture = mode == "chapter-timed";
   Fixture state; fixture = &state;
   bind(); bindResultsLifecycle(); bindResultsPhysical(); bindProductionChildren();
-  bindReaderBook(); bindReaderResults(); BookStoreAdapters::bind(); bindOwnedChildren();
+  bindReaderBook(); bindReaderResults(); bindOwnedChildren();
   if (mode == "menu") {
     // The runner exercises all four combinations for each menu mode.
     menuDownloadSubscriber = cancelled;

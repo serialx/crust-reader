@@ -153,12 +153,12 @@ struct {
 struct {
   void ensureLoaded(GfxRenderer&) { event("fonts-load"); }
 } sdFontSystem;
-struct {
-  void addBook(const std::string& p, const std::string& t, const std::string& a, const std::string& b) {
-    event("recent-add");
-    std::printf("%s|%s|%s|%s\n", p.c_str(), t.c_str(), a.c_str(), b.c_str());
-  }
-} RECENT_BOOKS;
+namespace recent_books {
+void addBook(const std::string& p, const std::string& t, const std::string& a, const std::string& b) {
+  event("recent-add");
+  std::printf("%s|%s|%s|%s\n", p.c_str(), t.c_str(), a.c_str(), b.c_str());
+}
+}  // namespace recent_books
 namespace pluginevents {
 enum class Event { ReaderOpen, ReaderExit, ReaderSession };
 struct Var {

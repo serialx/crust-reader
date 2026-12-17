@@ -416,7 +416,7 @@ static const LegacyEpubLeaves leaves = [] {
   };
   table.book.recents_add = [](void* book) {
     unlocked(); assert(book == active);
-    RECENT_BOOKS.addBook(active->bookPath, active->getBookTitle(), active->getBookAuthor(), active->getBookThumbBmpPath());
+    recent_books::addBook(active->bookPath, active->getBookTitle(), active->getBookAuthor(), active->getBookThumbBmpPath());
   };
   table.physical.emit_open = [](XpAppText value) {
     unlocked(); path(value);

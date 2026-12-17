@@ -92,7 +92,7 @@ without moving its fault arm. Original parent outcome checks and 22 mutants
 remain. Actual chapter/bookmark constructors and shared-pointer members exercise
 loan retention and release; native child widgets keep their separate tests.
 
-`book_store_composition.py` extracts the actual bookmark and recents adapters.
+App fixtures observe recent-book additions directly. The store parity tests cover persistence.
 Clipping load, count, row lookup and insert now execute against the App-owned
 Rust store, backed by a physical file fake. Host-only observers retain historical
 load/unload and borrowed-result assertions; they cannot choose storage results.

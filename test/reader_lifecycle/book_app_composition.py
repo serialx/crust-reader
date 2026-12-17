@@ -2,7 +2,6 @@
 from pathlib import Path
 from test_popup_resource import replace_once
 from test_app_results import block
-from book_store_composition import store_adapters
 
 
 def historical_selection_source(root, source):
@@ -26,7 +25,7 @@ def actual_child_source(root, source):
     marker = '// The driver extracts the native borrowed-result producer into this App fixture.'
     source = replace_once(source, marker, helper + '\nnamespace { bool hasReaderSection(); void readerSectionBalanced(); }\nclass Epub;\nstd::shared_ptr<Epub> testNativeBookReference(void*);\n' + marker)
     source = source.replace('bindResultsPhysical(); bindProductionChildren();',
-                            'bindResultsPhysical(); bindProductionChildren(); bindReaderBook(); bindReaderResults(); BookStoreAdapters::bind();')
+                            'bindResultsPhysical(); bindProductionChildren(); bindReaderBook(); bindReaderResults();')
     source = source.replace('assertEntered();', 'assertReaderEntered();')
     source = replace_once(source, 'assert(xp_app_event(&event) == XP_APP_ACCEPTED); assertReaderEntered();',
                           'assert(xp_app_test_event_legacy_book(&event, &legacyBook) == XP_APP_ACCEPTED); assertReaderEntered();')
@@ -82,7 +81,7 @@ void bindReaderResults() {
     observation = block((here / 'child_session_fixture.h').read_text(), 'struct XpEpubTestChildObservation')
     section = (here / 'reader_section_app_fixture.inc').read_text()
     section = observation + ';\nextern "C" void xp_epub_test_child_observe(void*, XpEpubTestChildObservation*);\n' + section
-    source = replace_once(source, marker, section + addition + store_adapters(root) + marker)
+    source = replace_once(source, marker, section + addition + marker)
     matrix = (here / 'book_selection_allocation.inc').read_text()
     matrix = replace_once(matrix, '// ACTUAL_CHILD_OBSERVATION', '')
     source = replace_once(source, 'void nativeFactoryFailure(', matrix + '\nvoid nativeFactoryFailure(')

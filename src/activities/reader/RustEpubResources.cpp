@@ -1918,9 +1918,9 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
           [](XpAppText payload, uint8_t version, uint8_t* bitmap, size_t bytes) {
             return QrUtils::encodeModules(payload.data, payload.len, version, bitmap, bytes);
           },
+#ifdef XP_APP_TEST
       .child_toolbar_icon = [](uint32_t icon, XpUiRect bounds,
                                XpUiRect clip) { drawReaderToolbarIcon(*target, icon, bounds, clip); },
-#ifdef XP_APP_TEST
       .child_clear_fonts =
           [] {
             if (auto* cache = target->getFontCacheManager()) cache->clearCache();
@@ -1998,6 +1998,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
           [](XpUiRect bounds, XpAppText text) {
             GUI.drawHelpText(*target, Rect(bounds.x, bounds.y, bounds.w, bounds.h), pathText(text));
           },
+#ifdef XP_APP_TEST
       .child_list_icon =
           [](uint8_t kind, XpUiRect bounds, XpUiRect clip, uint8_t paint) {
             namespace fui = freeink::ui;
@@ -2011,6 +2012,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
                           fui::Paint::solid(paint == 1 ? fui::Color::White : fui::Color::Black));
             target->setClipRect(previous[0], previous[1], previous[2], previous[3]);
           },
+#endif
       .local_calendar = [](XpEpubCalendar* out) -> uint8_t {
         struct tm local;
         if (!halClock.localTime(local)) return 0;

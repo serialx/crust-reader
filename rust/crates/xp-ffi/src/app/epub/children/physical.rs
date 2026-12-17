@@ -18,6 +18,7 @@ pub(crate) struct Physical {
     pub(super) header: unsafe extern "C" fn(Rect, abi::Text, u8),
     pub(super) utility_footer: unsafe extern "C" fn(Rect, *const abi::Text),
     pub(super) qr: unsafe extern "C" fn(abi::Text, u8, *mut u8, usize) -> bool,
+    #[cfg(feature = "app-test")]
     pub(super) toolbar_icon: unsafe extern "C" fn(u32, Rect, Rect),
     #[cfg(feature = "app-test")]
     pub(super) clear_fonts: unsafe extern "C" fn(),
@@ -66,12 +67,13 @@ impl Metrics for Fonts<'_> {
 const _: () = {
     let font_fields = if cfg!(feature = "app-test") { 1 } else { 0 };
     let pointer = core::mem::size_of::<unsafe extern "C" fn()>();
-    assert!(core::mem::size_of::<Physical>() == (5 + 2 * font_fields) * pointer);
+    assert!(core::mem::size_of::<Physical>() == (4 + 3 * font_fields) * pointer);
     assert!(core::mem::align_of::<Physical>() == core::mem::align_of::<unsafe extern "C" fn()>());
     assert!(core::mem::offset_of!(Physical, list_theme) == 0);
     assert!(core::mem::offset_of!(Physical, header) == pointer);
     assert!(core::mem::offset_of!(Physical, utility_footer) == 2 * pointer);
     assert!(core::mem::offset_of!(Physical, qr) == 3 * pointer);
+    #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(Physical, toolbar_icon) == 4 * pointer);
     #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(Physical, clear_fonts) == 5 * pointer);
@@ -83,6 +85,7 @@ const _: fn(&Physical) = |p| {
     let _: unsafe extern "C" fn(Rect, abi::Text, u8) = p.header;
     let _: unsafe extern "C" fn(Rect, *const abi::Text) = p.utility_footer;
     let _: unsafe extern "C" fn(abi::Text, u8, *mut u8, usize) -> bool = p.qr;
+    #[cfg(feature = "app-test")]
     let _: unsafe extern "C" fn(u32, Rect, Rect) = p.toolbar_icon;
     #[cfg(feature = "app-test")]
     let _: unsafe extern "C" fn() = p.clear_fonts;

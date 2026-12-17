@@ -59,6 +59,7 @@ impl Clippings {
                 physical,
                 &Details {
                     help: parent.leaves.child_list_help,
+                    #[cfg(feature = "app-test")]
                     bookmark: parent.leaves.child_list_icon,
                 },
                 store.count() as u16,

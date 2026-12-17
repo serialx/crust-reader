@@ -131,6 +131,7 @@ impl Bookmarks {
                 physical,
                 &Details {
                     help: parent.leaves.child_list_help,
+                    #[cfg(feature = "app-test")]
                     icon: parent.leaves.child_list_icon,
                 },
                 rows,

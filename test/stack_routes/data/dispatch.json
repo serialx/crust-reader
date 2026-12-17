@@ -435,8 +435,7 @@
   "<xp_ffi::app::epub::children::clipping_view::ClippingRows as xp_ffi::app::epub::children::list::Rows>::paint_special": {
     "source": "rust/crates/xp-ffi/src/app/resources.rs:397",
     "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText)#1}::_FUN(XpUiRect, XpAppText)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpUiRect, XpUiRect, unsigned char)#1}::_FUN(unsigned char, XpUiRect, XpUiRect, unsigned char)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText)#1}::_FUN(XpUiRect, XpAppText)"
     ]
   },
   "<xp_ffi::app::epub::children::clipping_view::ClippingRows as xp_ui::reader_chrome::list::Resources>::height": {
@@ -733,8 +732,7 @@
   "<xp_ffi::app::epub::children::toolbar_view::Drawing>::paint": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/toolbar_view.rs:?",
     "targets": [
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiCommand const*, XpUiRect, XpAppText)#1}::_FUN(XpUiCommand const*, XpUiRect, XpAppText)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned long, XpUiRect, XpUiRect)#1}::_FUN(unsigned long, XpUiRect, XpUiRect)"
+      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiCommand const*, XpUiRect, XpAppText)#1}::_FUN(XpUiCommand const*, XpUiRect, XpAppText)"
     ]
   },
   "<xp_ffi::app::epub::children::toolbar_view::Rows as xp_ui::reader_chrome::list::Resources>::window": {

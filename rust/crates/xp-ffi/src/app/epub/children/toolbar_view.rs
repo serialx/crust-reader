@@ -118,6 +118,7 @@ impl list::Resources for Rows<'_, '_> {
 }
 struct Drawing<'a, 'b, 'c> {
     rows: &'a Rows<'b, 'c>,
+    #[cfg(feature = "app-test")]
     physical: &'a Physical,
     #[cfg(all(
         feature = "display-uc8253",
@@ -145,7 +146,14 @@ impl Drawing<'_, '_, '_> {
         let this = unsafe { &*context.cast::<Self>() };
         let command = unsafe { &*command };
         if command.kind == xp_ui::scene::Kind::Bitmap as u8 {
-            unsafe { (this.physical.toolbar_icon)(command.resource, command.rect, clip) };
+            #[cfg(feature = "app-test")]
+            unsafe {
+                (this.physical.toolbar_icon)(command.resource, command.rect, clip)
+            };
+            #[cfg(not(feature = "app-test"))]
+            unsafe {
+                super::icons::draw(command.resource, command.rect, clip, 0);
+            }
         } else if let Some(text) = this.rows.text(command.resource) {
             unsafe { (this.rows.services.text_draw)(command, clip, text) };
         }
@@ -363,6 +371,7 @@ impl Toolbar {
                 };
                 let mut drawing = Drawing {
                     rows: &rows,
+                    #[cfg(feature = "app-test")]
                     physical,
                     #[cfg(all(
                         feature = "display-uc8253",

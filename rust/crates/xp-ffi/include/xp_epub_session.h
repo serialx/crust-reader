@@ -627,9 +627,8 @@ typedef struct XpEpubLeaves {
   void (*child_utility_footer)(XpUiRect clip, const XpAppText* labels);
   // Rust lends the payload and output for one encode. Null output reports bitmap allocation failure.
   bool (*child_qr_encode)(XpAppText payload, uint8_t version, uint8_t* bitmap, size_t bytes);
-  void (*child_toolbar_icon)(uint32_t icon, XpUiRect rect, XpUiRect clip);
-  // Fixture-only fields/signatures (HOST-RETIRE); absent from firmware.
 #ifdef XP_APP_TEST
+  void (*child_toolbar_icon)(uint32_t icon, XpUiRect rect, XpUiRect clip);
   void (*child_clear_fonts)(void);
   void (*child_prewarm_rows)(int32_t font, const void* context, XpEpubChildRowText text, uint32_t count);
 #endif
@@ -671,7 +670,9 @@ typedef struct XpEpubLeaves {
   void (*child_wait_paint)(void);
   const XpClippingPhysical* clipping_physical;
   void (*child_list_help)(XpUiRect bounds, XpAppText text);
+#ifdef XP_APP_TEST
   void (*child_list_icon)(uint8_t kind, XpUiRect bounds, XpUiRect clip, uint8_t paint);
+#endif
   uint8_t (*local_calendar)(XpEpubCalendar* out);
   XpAppText (*storage_read_file)(XpAppText path, void* storage);
   uint8_t (*storage_write_file_atomic)(XpAppText path, const uint8_t* bytes, uint32_t size);
@@ -748,8 +749,9 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) >= 23 ? 2 : 0) - ((index) >= 120 ? 1 : 0) - ((index) >= 26 ? 1 : 0) - ((index) >= 133 ? 1 : 0) -        \
    ((index) > 98 ? 1 : 0) - ((index) > 108 ? 1 : 0) - ((index) > 109 ? 1 : 0) - ((index) > 110 ? 1 : 0) -           \
    ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) -           \
-   ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) - ((index) > 106 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 133
+   ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) -             \
+   ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 131
 #endif
 #else
 #ifdef XP_APP_TEST
@@ -763,8 +765,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) >= 23 ? 2 : 0) - ((index) >= 120 ? 1 : 0) - ((index) >= 133 ? 1 : 0) - ((index) > 98 ? 1 : 0) -         \
    ((index) > 109 ? 1 : 0) - ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) -          \
    ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) -              \
-   ((index) > 106 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 136
+   ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 134
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
@@ -978,8 +980,8 @@ XP_EPUB_LEAF_OFFSET(child_list_theme, 126);
 XP_EPUB_LEAF_OFFSET(child_header, 128);
 XP_EPUB_LEAF_OFFSET(child_utility_footer, 129);
 XP_EPUB_LEAF_OFFSET(child_qr_encode, 130);
-XP_EPUB_LEAF_OFFSET(child_toolbar_icon, 131);
 #ifdef XP_APP_TEST
+XP_EPUB_LEAF_OFFSET(child_toolbar_icon, 131);
 #ifdef XP_SD_FONT_CATALOG
 XP_EPUB_ASSERT(offsetof(XpEpubLeaves, child_clear_fonts) == 126 * sizeof(void (*)(void)), "host font fixture offset");
 #else
@@ -1015,7 +1017,9 @@ XP_EPUB_LEAF_OFFSET(child_dictionary_popup_layout, 155);
 XP_EPUB_LEAF_OFFSET(child_wait_paint, 156);
 XP_EPUB_LEAF_OFFSET(clipping_physical, 157);
 XP_EPUB_LEAF_OFFSET(child_list_help, 158);
+#ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(child_list_icon, 159);
+#endif
 XP_EPUB_LEAF_OFFSET(local_calendar, 160);
 XP_EPUB_LEAF_OFFSET(storage_read_file, 161);
 XP_EPUB_LEAF_OFFSET(storage_write_file_atomic, 162);

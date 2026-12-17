@@ -272,6 +272,30 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
                 steps[i] = rebound
         attestations.write_text(json.dumps(att, indent=2) + "\n")
 
+    # Reader masks no longer dispatch to GfxRendererTarget::bitmap. The
+    # former drawPixel log tails now charge the toolbar image recording path.
+    draw = "xp_ffi::app::epub::children::icons::draw"
+    plan = "<xp_ffi::ui_plan::Plan>::"
+    for label, row in spec["routes"].items():
+        steps = row["segments"]
+        if label == "owned-clippings-bookmark-icon":
+            tail = ["xp_ui_plan_shape", plan + "shape", plan + "clip_index"]
+        elif label == "mode-bitmap-pixel":
+            tail = ["<xp_core::glyph::Surface>::pixel"]
+        elif label == "mode-bitmap-sampling":
+            tail = ["xp_native_render_target", "GfxRenderer::pageTarget(XpPageTarget&, bool) const",
+                    "GfxRenderer::glyphTarget(bool) const"]
+        elif label == "owned-toolbar-icon" or label.startswith("mode-bitmap-log-"):
+            tail = ["xp_ui_plan_image", plan + "image", plan + "header", plan + "clip_index"]
+        else:
+            continue
+        i, = [i for i, step in enumerate(steps) if step.startswith("rustEpubResources(")
+              and "XpUiRect, XpUiRect" in step]
+        assert steps[i] not in by_name
+        steps[i:] = [draw, *tail]
+        proof.setdefault("reader icon composition", {})[label] = [
+            instruction_edge(a, b) for a, b in zip(steps[i - 1:], steps[i:])]
+
     # Bind frozen routes and callback edges to the current input and painter signatures.
     def qualify(step):
         # Home's rebuild no longer takes a single byte. Refresh is now the first such lambda.

@@ -18,6 +18,7 @@ mod clipping_window;
 mod commands;
 #[cfg(feature = "app-test")]
 mod host;
+mod icons;
 mod input;
 mod launch;
 mod list;

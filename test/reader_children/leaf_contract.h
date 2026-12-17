@@ -28,7 +28,8 @@
    ((index) >= 9 ? 3 : 0) - ((index) >= 23 ? 2 : 0) - ((index) >= 124 ? 1 : 0) - ((index) >= 29 ? 5 : 0) -          \
    ((index) >= 137 ? 1 : 0) - ((index) >= 138 ? 1 : 0) - ((index) > 102 ? 1 : 0) - ((index) > 113 ? 1 : 0) -        \
    ((index) > 115 ? 1 : 0) - ((index) > 124 ? 1 : 0) - ((index) > 120 ? 2 : 0) - ((index) > 100 ? 1 : 0) -          \
-   ((index) > 39 ? 1 : 0) - ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) - ((index) > 110 ? 1 : 0))
+   ((index) > 39 ? 1 : 0) - ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) - ((index) > 135 ? 1 : 0) -            \
+   ((index) > 164 ? 1 : 0) - ((index) > 110 ? 1 : 0))
 #endif
 
 #ifndef XP_APP_TEST
@@ -60,8 +61,8 @@ CONTRACT(offsetof(XpEpubLeaves, child_list_theme) == FONT_LEAF_INDEX(130) * size
 CONTRACT(offsetof(XpEpubLeaves, child_header) == FONT_LEAF_INDEX(132) * sizeof(void (*)(void)));
 CONTRACT(offsetof(XpEpubLeaves, child_utility_footer) == FONT_LEAF_INDEX(133) * sizeof(void (*)(void)));
 CONTRACT(offsetof(XpEpubLeaves, child_qr_encode) == FONT_LEAF_INDEX(134) * sizeof(void (*)(void)));
-CONTRACT(offsetof(XpEpubLeaves, child_toolbar_icon) == FONT_LEAF_INDEX(135) * sizeof(void (*)(void)));
 #ifdef XP_APP_TEST
+CONTRACT(offsetof(XpEpubLeaves, child_toolbar_icon) == FONT_LEAF_INDEX(135) * sizeof(void (*)(void)));
 CONTRACT(offsetof(XpEpubLeaves, child_clear_fonts) == FONT_LEAF_INDEX(136) * sizeof(void (*)(void)));
 CONTRACT(offsetof(XpEpubLeaves, child_prewarm_rows) == FONT_LEAF_INDEX(137) * sizeof(void (*)(void)));
 #endif
@@ -69,19 +70,23 @@ SIGNATURE(child_list_theme, ChildTheme);
 SIGNATURE(child_header, ChildHeader);
 SIGNATURE(child_utility_footer, ChildFooter);
 SIGNATURE(child_qr_encode, ChildQr);
-SIGNATURE(child_toolbar_icon, ChildIcon);
 #ifdef XP_APP_TEST
+SIGNATURE(child_toolbar_icon, ChildIcon);
 SIGNATURE(child_clear_fonts, ChildFonts);
 SIGNATURE(child_prewarm_rows, ChildPrewarm);
 #endif
 SIGNATURE(clipping_physical, const XpClippingPhysical*);
 
 CONTRACT(offsetof(XpEpubLeaves, child_list_help) == FONT_LEAF_INDEX(163) * sizeof(void (*)(void)));
+#ifdef XP_APP_TEST
 CONTRACT(offsetof(XpEpubLeaves, child_list_icon) == FONT_LEAF_INDEX(164) * sizeof(void (*)(void)));
+#endif
 typedef void (*ChildListHelp)(XpUiRect, XpAppText);
 typedef void (*ChildListBookmark)(uint8_t, XpUiRect, XpUiRect, uint8_t);
 SIGNATURE(child_list_help, ChildListHelp);
+#ifdef XP_APP_TEST
 SIGNATURE(child_list_icon, ChildListBookmark);
+#endif
 
 #undef FONT_LEAF_INDEX
 #undef CATALOG_LEAF_INDEX

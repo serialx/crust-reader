@@ -33,6 +33,27 @@ Configure with `-DDISPLAY_TRACE_STRIPS=ON` to register the strip recovery test.
 It injects failures during streamed grayscale cleanup and compares controller RAM
 and the subsequent X3 differential Half settle with the buffered path.
 
+## Reader icons
+
+In the full host project, `reader_icon_trace` compares the SDK's bitmap
+sampler with Rust drawing into a buffer, nine-row bands and a replayed
+plan. It checks list and toolbar masks in all four orientations. It sends
+the resulting icon fixtures through the real drivers and compares complete
+SPI traces, including X3 split toolbar updates. These are isolated mask
+fixtures. The screen oracle checks the surrounding menus and reader pages.
+
+The default host archive enables X3 band sources and buffered X4 drivers.
+To check the three X4 drivers with 80-row sources as well, configure a
+separate build. On macOS add `-DCMAKE_EXE_LINKER_FLAGS=-Wl,-dead_strip`
+to discard unrelated application entry points.
+
+```sh
+cmake -S test -B build/resident -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DXP_FFI_HOST_FEATURES=chapter-test,chapter-trace,package-trace,display-panel,app-test,section-test,sd-font-catalog,ssd1677-resident
+cmake --build build/resident --target reader_icon_trace -j 6
+ctest --test-dir build/resident -R '^reader_icon_trace$' -V
+```
+
 ## Controller and board coverage
 
 Each row runs in single- and dual-buffer modes, in separate processes so driver

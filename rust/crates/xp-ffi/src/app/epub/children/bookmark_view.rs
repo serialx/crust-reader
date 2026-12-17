@@ -29,6 +29,7 @@ impl Label for Text {
 }
 pub(super) struct Details {
     pub(super) help: unsafe extern "C" fn(Rect, abi::Text),
+    #[cfg(feature = "app-test")]
     pub(super) icon: unsafe extern "C" fn(u8, Rect, Rect, u8),
 }
 impl<M: xp_ui::keyboard::owner::storage::Memory> Label
@@ -142,8 +143,12 @@ impl<N: Label> Rows for BookmarkRows<'_, N> {
         }
         if command.kind == Kind::Bitmap as u8 {
             unsafe {
-                (self.details.icon)(
-                    u8::from(command.resource == DELETE_ICON),
+                #[cfg(feature = "app-test")]
+                let icon = self.details.icon;
+                #[cfg(not(feature = "app-test"))]
+                let icon = super::icons::draw;
+                icon(
+                    (command.resource == DELETE_ICON) as _,
                     command.rect,
                     clip,
                     command.paint,

@@ -71,8 +71,10 @@ record labels with hash-checked native bookmark/list definitions, using the real
 renderer, fonts and SDK. Its 1,440 cases cover three themes, two polarities, four
 orientations, touch/buttons, five list sizes, three selections and swipe reveal.
 The four negative controls alter help placement, icon paint, icon placement and
-the trash bitmap. Both bookmark and clipping tests use the production
-kind-aware `child_list_icon` callback; Bookmark is kind 0 and Delete is kind 1.
+the trash bitmap. Both bookmark and clipping fixtures use the host-only
+`child_list_icon` callback. The firmware draws masks in Rust. The
+`reader_icon_trace` test compares direct drawing and plan replay with SDK sampling
+and checks panel traces for both reader lists and the toolbar.
 
 The production owner allocates once in place, retains a 24-row subtitle window,
 and borrows the reader's one record list only during a call. XPath and summary

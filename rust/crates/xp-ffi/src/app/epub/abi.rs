@@ -694,6 +694,7 @@ pub struct XpEpubLeaves {
     pub child_selection_physical: super::children::selection_physical::Physical,
     pub clipping_physical: *const crate::app::clippings_native::Physical,
     pub child_list_help: unsafe extern "C" fn(xp_ui::scene::Rect, XpAppText),
+    #[cfg(feature = "app-test")]
     pub child_list_icon: unsafe extern "C" fn(u8, xp_ui::scene::Rect, xp_ui::scene::Rect, u8),
     pub local_calendar: unsafe extern "C" fn(*mut crate::app::bookmarks::export::Calendar) -> u8,
     pub storage_read_file: unsafe extern "C" fn(XpAppText, *mut core::ffi::c_void) -> XpAppText,
@@ -1100,6 +1101,7 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, child_drawing) == leaf_index(130) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, clipping_physical) == leaf_index(162) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, child_list_help) == leaf_index(163) * pointer);
+    #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, child_list_icon) == leaf_index(164) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, local_calendar) == leaf_index(165) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, storage_read_file) == leaf_index(166) * pointer);
@@ -1139,6 +1141,8 @@ const fn leaf_index(index: usize) -> usize {
             - if index > 120 { 2 } else { 0 }
             - if index >= 124 { 1 } else { 0 }
             - if index > 18 { 1 } else { 0 }
+            - if index > 135 { 1 } else { 0 }
+            - if index > 164 { 1 } else { 0 }
             - if index >= 29 { 5 } else { 0 }
             - if index > 39 { 1 } else { 0 }
             - if index > 100 { 1 } else { 0 }

@@ -127,8 +127,15 @@ impl Labels<'_> {
         let this = unsafe { &*context.cast::<Self>() };
         let command = unsafe { &*command };
         if command.resource == utility::KEY_DELETE {
-            if let Some(leaves) = this.leaves {
-                unsafe { (leaves.child_list_icon)(3, command.rect, clip, command.paint) };
+            if let Some(_leaves) = this.leaves {
+                #[cfg(feature = "app-test")]
+                unsafe {
+                    (_leaves.child_list_icon)(3, command.rect, clip, command.paint)
+                };
+                #[cfg(not(feature = "app-test"))]
+                unsafe {
+                    super::icons::draw(3, command.rect, clip, command.paint);
+                }
             }
         } else if command.resource == utility::KEY_FOOTER {
             if let Some(leaves) = this.leaves {

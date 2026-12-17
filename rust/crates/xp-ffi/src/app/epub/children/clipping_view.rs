@@ -19,6 +19,7 @@ use xp_ui::{
 
 pub(super) struct Details {
     pub(super) help: unsafe extern "C" fn(Rect, abi::Text),
+    #[cfg(feature = "app-test")]
     pub(super) bookmark: unsafe extern "C" fn(u8, Rect, Rect, u8),
 }
 struct ClippingRows<'a> {
@@ -109,7 +110,14 @@ impl Rows for ClippingRows<'_> {
             return true;
         }
         if command.kind == Kind::Bitmap as u8 {
-            unsafe { (self.details.bookmark)(0, command.rect, clip, command.paint) };
+            #[cfg(feature = "app-test")]
+            unsafe {
+                (self.details.bookmark)(0, command.rect, clip, command.paint)
+            };
+            #[cfg(not(feature = "app-test"))]
+            unsafe {
+                super::icons::draw(0, command.rect, clip, command.paint);
+            }
             return true;
         }
         false

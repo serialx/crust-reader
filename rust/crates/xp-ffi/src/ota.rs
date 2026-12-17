@@ -10,7 +10,7 @@ pub struct State {
     size: usize,
     processed: usize,
     total: usize,
-    available: bool,
+    newer: bool,
 }
 #[repr(u32)]
 #[derive(Clone, Copy)]
@@ -64,15 +64,6 @@ unsafe fn bytes<'a>(p: *const u8) -> &'a [u8] {
     CStr::from_ptr(p.cast()).to_bytes()
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn xp_ota_newer(
-    available: bool,
-    current: *const c_char,
-    latest: *const c_char,
-) -> bool {
-    xp_core::ota::newer(available, bytes(current.cast()), bytes(latest.cast()))
-}
-
 struct Release<'a> {
     s: &'a Services,
     asset: [u8; 48],
@@ -119,8 +110,15 @@ unsafe extern "C" fn release_chunk(ctx: *mut c_void, data: *const u8, len: usize
     }
     true
 }
+/// # Safety
+/// State is writable and the synchronous services and NUL-terminated current
+/// version remain valid through return. Parser strings live until parser teardown.
 #[no_mangle]
-pub unsafe extern "C" fn xp_ota_check(state: *mut State, services: *const Services) -> u32 {
+pub unsafe extern "C" fn xp_ota_check(
+    state: *mut State,
+    services: *const Services,
+    current: *const c_char,
+) -> u32 {
     let s = &*services;
     if s.call(Op::Parser) == 0 {
         s.diag(0, 0, 0, ptr::null());
@@ -155,8 +153,10 @@ pub unsafe extern "C" fn xp_ota_check(state: *mut State, services: *const Servic
     s.call(Op::Store);
     (*state).size = s.call(Op::Size);
     (*state).total = (*state).size;
-    (*state).available = true;
-    s.diag(5, (*state).size, 0, s.call(Op::Tag) as *const u8);
+    let tag = s.call(Op::Tag) as *const u8;
+    // The running version is fixed until reboot. Publish this decision with the stored asset.
+    (*state).newer = xp_core::ota::newer(true, bytes(current.cast()), bytes(tag));
+    s.diag(5, (*state).size, 0, tag);
     s.diag(6, 0, 0, s.call(Op::Url) as *const u8);
     0
 }
@@ -212,13 +212,12 @@ unsafe extern "C" fn image_chunk(ctx: *mut c_void, data: *const u8, len: usize) 
     }
     true
 }
+/// # Safety
+/// State belongs to this updater and is exclusive through return except for
+/// progress reads. The services synchronously lend the checked asset's URL.
 #[no_mangle]
-pub unsafe extern "C" fn xp_ota_install(
-    state: *mut State,
-    services: *const Services,
-    newer: bool,
-) -> u32 {
-    if !newer {
+pub unsafe extern "C" fn xp_ota_install(state: *mut State, services: *const Services) -> u32 {
+    if !(*state).newer {
         return 4;
     }
     let s = &*services;

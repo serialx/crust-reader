@@ -36,6 +36,11 @@ if a.lcp:
 if not (a.dav or a.dav_allocation or a.system_policy or a.lcp):
     sources += [a.source/'src/network/HttpTransfer.cpp', a.source/'lib/HttpHeader/HttpText.cpp']
 cmd = ['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-O2', '-DCROSSPOINT_VERSION="oracle"', '-I'+str(HERE/'stubs'), '-I'+str(a.build), '-I'+str(a.source/'src'), '-I'+str(ROOT/'rust/crates/xp-ffi/include')]
+# Original exports expose the complete switch instead of borrowing boot leaves.
+if not (a.dav or a.dav_allocation or a.system_policy or a.lcp):
+    if 'bool switchTo(' in (a.source / 'src/network/OtaBootSwitch.h').read_text():
+        cmd.append('-DORACLE_NATIVE_BOOT_SWITCH')
+        cmd.insert(1, '-I' + str(a.source / 'rust/crates/xp-ffi/include'))
 cmd.append('-I' + str(ROOT / 'lib/FsHelpers'))
 cmd.append('-I' + str(a.source / 'lib/HttpHeader'))
 if a.dav_allocation:

@@ -23,6 +23,9 @@ for name in ('OtaUpdater', 'OtaBootSwitch', 'FirmwareBoardTag'):
     shutil.copyfile(a.source/'src/network'/(name+'.cpp'), dest)
     sources.append(dest)
 cmd = ['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-O2', '-DCROSSPOINT_VERSION=oracle::currentVersion.c_str()']
+# Original exports expose the complete switch instead of borrowing boot leaves.
+if not a.usb and 'bool switchTo(' in (a.source / 'src/network/OtaBootSwitch.h').read_text():
+    cmd.append('-DORACLE_NATIVE_BOOT_SWITCH')
 for path in (HERE/'stubs', a.source/'src/network', a.source/'rust/crates/xp-ffi/include', ROOT/'lib/JsonParser', ROOT/'freeink-sdk/libs/network/JsonSax/include', ROOT/'rust/crates/xp-ffi/include'):
     cmd.append('-I'+str(path))
 if a.usb:

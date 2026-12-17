@@ -9,6 +9,7 @@
 #include "network/FirmwareBoardTag.h"
 #include "network/FirmwareFlasher.h"
 #include "network/HttpDownloader.h"
+#include "network/OtaBootSwitch.h"
 #include "network/ProtectedPaths.h"
 static void* trackedAllocation = nullptr;
 void* operator new[](size_t n, const std::nothrow_t&) noexcept {
@@ -26,10 +27,45 @@ void operator delete[](void* p) noexcept {
 }
 void operator delete[](void* p, size_t) noexcept { ::operator delete[](p); }
 namespace ota_boot {
+#ifdef ORACLE_NATIVE_BOOT_SWITCH
 bool switchTo(const esp_partition_t*) {
   oracle::record("switch");
   return oracle::fault != "switch";
 }
+#else
+// Keep the original switch trace while checking the physical calls inside it.
+// Two empty slots and an OTA_1 destination require sequence 2 in slot zero.
+static unsigned step;
+static size_t bootOperation(void* opaque, XpBootOperation op, size_t off, uint8_t* bytes, size_t len) {
+  const auto& ctx = *static_cast<const Context*>(opaque);
+  if (ctx.dest != &oraclePartition) std::abort();
+  switch (op) {
+    case XP_BOOT_FIND:
+      if (step++ != 0) std::abort();
+      oracle::record("switch");
+      return oracle::fault != "switch";
+    case XP_BOOT_SIZE:
+      if (step++ != 1) std::abort();
+      return 8192;
+    case XP_BOOT_READ:
+      if ((step != 2 && step != 3) || off != (step - 2) * 4096 || len != 32) std::abort();
+      ++step;
+      memset(bytes, 0xff, len);
+      return 1;
+    case XP_BOOT_ERASE:
+      if (step++ != 4 || off != 0 || len != 4096) std::abort();
+      return 1;
+    case XP_BOOT_WRITE:
+      if (step++ != 5 || off != 0 || len != 32 || bytes[0] != 2) std::abort();
+      return 1;
+  }
+  std::abort();
+}
+XpBootServices services(Context& ctx) {
+  step = 0;
+  return {&ctx, bootOperation, nullptr};
+}
+#endif
 }  // namespace ota_boot
 static void dump(const std::string& name) {
   std::cout << "CASE " << name << '\n';
@@ -114,6 +150,10 @@ int main() {
       auto r = firmware_flash::flashFromSdPath(
           "/fw.bin", [](size_t n, size_t total, void*) { oracle::record("progress %zu %zu", n, total); }, nullptr,
           skip);
+#ifndef ORACLE_NATIVE_BOOT_SWITCH
+      const unsigned expectedSteps = oracle::fault.empty() ? 6 : oracle::fault == "switch" ? 1 : 0;
+      if (ota_boot::step != expectedSteps) std::abort();
+#endif
       oracle::record("result %s", firmware_flash::resultName(r));
       dump(std::string("flash-") + fault + "-" + std::to_string(skip));
     }

@@ -148,16 +148,14 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   LOG_DBG("OTA", "Checking for update (current: %s)", CROSSPOINT_VERSION);
   Context ctx{latestVersion, otaUrl, nullptr};
   const auto api = services(ctx);
-  return static_cast<OtaUpdaterError>(xp_ota_check(&state, &api));
+  return static_cast<OtaUpdaterError>(xp_ota_check(&state, &api, CROSSPOINT_VERSION));
 }
-bool OtaUpdater::isUpdateNewer() const {
-  return xp_ota_newer(state.available, CROSSPOINT_VERSION, latestVersion.c_str());
-}
+bool OtaUpdater::isUpdateNewer() const { return state.newer; }
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
 OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback progress, void* opaque) {
   Context ctx{latestVersion, otaUrl, nullptr};
   ctx.progress = progress;
   ctx.progressContext = opaque;
   const auto api = services(ctx);
-  return static_cast<OtaUpdaterError>(xp_ota_install(&state, &api, isUpdateNewer()));
+  return static_cast<OtaUpdaterError>(xp_ota_install(&state, &api));
 }

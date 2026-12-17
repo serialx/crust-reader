@@ -7,9 +7,11 @@ int main() {
   XpOtaState state{};
   constexpr uint8_t tag[] = "CROSSPOINT-BOARD-V1:x4;";
   const XpOtaServices ota{nullptr, otaOperation, fetch, nullptr, tag, sizeof(tag) - 1, false};
-  if (xp_ota_check(&state, &ota) != 6) return 1;
-  if (xp_ota_install(&state, &ota, true) != 5) return 2;
-  if (xp_ota_install(&state, &ota, false) != 4) return 3;
+  if (xp_ota_check(&state, &ota, "1.0.0") != 6) return 1;
+  state.newer = true;
+  if (xp_ota_install(&state, &ota) != 5) return 2;
+  state.newer = false;
+  if (xp_ota_install(&state, &ota) != 4) return 3;
   const XpBootServices boot{nullptr, bootOperation, nullptr};
   if (xp_ota_boot_switch(&boot, 16)) return 4;
 }

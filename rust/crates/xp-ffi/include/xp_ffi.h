@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "xp_ota.h"
 #include "xp_settings.h"
 
 #ifdef __cplusplus
@@ -2038,7 +2039,7 @@ enum XpFlashOp {
   XP_FLASH_PARTITION,
   XP_FLASH_ERASE,
   XP_FLASH_WRITE,
-  XP_FLASH_SWITCH,
+  XP_FLASH_PARTITION_SUBTYPE,
   XP_FLASH_PROGRESS,
   XP_FLASH_DELAY,
   XP_FLASH_PARTITION_SIZE
@@ -2053,7 +2054,8 @@ typedef struct {
   size_t tag_len;
 } XpFlashServices;
 uint32_t xp_flash_validate(const XpFlashServices* services, size_t partition_size);
-uint32_t xp_flash_run(const XpFlashServices* services, bool already_validated);
+// Boot leaves borrow the same destination selected by XP_FLASH_PARTITION.
+uint32_t xp_flash_run(const XpFlashServices* services, bool already_validated, const XpBootServices* boot);
 
 bool xp_sensitive_path(const uint8_t* path, size_t len, uint8_t* scratch);
 bool xp_plugin_path_candidate(const uint8_t* path, size_t len);

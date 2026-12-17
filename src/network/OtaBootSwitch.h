@@ -1,6 +1,7 @@
 #pragma once
 
 #include <esp_partition.h>
+#include <xp_ota.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -32,12 +33,12 @@ constexpr size_t kOtaSeqCrcLen = 4;
 // CRC32-LE over the 4-byte ota_seq, init UINT32_MAX. Matches IDF and web flasher.
 uint32_t computeSeqCrc(uint32_t seq);
 
-// Switch the bootloader's selected app partition to `dest` by writing a fresh
-// otadata entry into the inactive otadata slot. Bypasses esp_ota_set_boot_partition's
-// esp_image_verify call. The bytes in `dest` must already be a valid app image
-// (e.g. patch_firmware_image.py output) — caller is responsible for that.
-//
-// Returns true on success.
-bool switchTo(const esp_partition_t* dest);
+// Borrowed by the flash job. The partition lookup sets dest before Rust
+// selects a boot slot, and the boot leaves look up otadata only at that point.
+struct Context {
+  const esp_partition_t* dest = nullptr;
+  const esp_partition_t* otadata = nullptr;
+};
+XpBootServices services(Context& ctx);
 
 }  // namespace ota_boot

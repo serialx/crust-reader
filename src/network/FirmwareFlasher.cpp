@@ -78,7 +78,7 @@ struct Context {
   HalFile file;
   std::unique_ptr<uint8_t[]> scratch;
   mbedtls_sha256_context sha;
-  const esp_partition_t* partition = nullptr;
+  ota_boot::Context boot;
   ProgressCb progress = nullptr;
   void* progressContext = nullptr;
 };
@@ -116,16 +116,16 @@ size_t operation(void* opaque, uint32_t op, size_t a, size_t b, uint8_t* bytes) 
       mbedtls_sha256_free(&c.sha);
       return 0;
     case XP_FLASH_PARTITION:
-      c.partition = esp_ota_get_next_update_partition(nullptr);
-      return c.partition != nullptr;
+      c.boot.dest = esp_ota_get_next_update_partition(nullptr);
+      return c.boot.dest != nullptr;
     case XP_FLASH_PARTITION_SIZE:
-      return c.partition->size;
+      return c.boot.dest->size;
     case XP_FLASH_ERASE:
-      return esp_partition_erase_range(c.partition, a, b) == ESP_OK;
+      return esp_partition_erase_range(c.boot.dest, a, b) == ESP_OK;
     case XP_FLASH_WRITE:
-      return esp_partition_write(c.partition, a, bytes, b) == ESP_OK;
-    case XP_FLASH_SWITCH:
-      return ota_boot::switchTo(c.partition);
+      return esp_partition_write(c.boot.dest, a, bytes, b) == ESP_OK;
+    case XP_FLASH_PARTITION_SUBTYPE:
+      return c.boot.dest->subtype;
     case XP_FLASH_PROGRESS:
       if (c.progress) c.progress(a, b, c.progressContext);
       return 0;
@@ -188,8 +188,8 @@ void diagnostic(void* opaque, uint32_t event, size_t a, size_t b, size_t c, size
       LOG_ERR("FLASH", "open failed: %s", job.path);
       break;
     case 15:
-      LOG_INF("FLASH", "src=%s size=%u dest=%s @0x%x partsize=%u", job.path, (unsigned)a, job.partition->label,
-              (unsigned)job.partition->address, (unsigned)job.partition->size);
+      LOG_INF("FLASH", "src=%s size=%u dest=%s @0x%x partsize=%u", job.path, (unsigned)a, job.boot.dest->label,
+              (unsigned)job.boot.dest->address, (unsigned)job.boot.dest->size);
       break;
     case 16:
       LOG_ERR("FLASH", "OOM");
@@ -223,6 +223,7 @@ Result flashFromSdPath(const char* path, ProgressCb progress, void* opaque, bool
   ctx.progress = progress;
   ctx.progressContext = opaque;
   const auto api = services(ctx);
-  return static_cast<Result>(xp_flash_run(&api, validated));
+  const auto boot = ota_boot::services(ctx.boot);
+  return static_cast<Result>(xp_flash_run(&api, validated, &boot));
 }
 }  // namespace firmware_flash

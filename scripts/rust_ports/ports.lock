@@ -1252,10 +1252,8 @@ Legacy.create xp_native_draw_pixels
 Legacy.create xp_native_resolve
 Legacy.create xp_native_title_width
 Legacy.create xp_native_width
-Legacy.create xp_ota_boot_switch
 Legacy.create xp_ota_check
 Legacy.create xp_ota_install
-Legacy.create xp_ota_newer
 Legacy.create xp_page_arena_size_diagnostic
 Legacy.create xp_page_builder_finish
 Legacy.create xp_page_builder_init

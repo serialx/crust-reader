@@ -5,10 +5,6 @@
 
 namespace ota_boot {
 namespace {
-struct Context {
-  const esp_partition_t* dest;
-  const esp_partition_t* otadata = nullptr;
-};
 size_t operation(void* opaque, XpBootOperation op, size_t off, uint8_t* bytes, size_t len) {
   auto& c = *static_cast<Context*>(opaque);
   switch (op) {
@@ -59,10 +55,5 @@ void diagnostic(void* opaque, uint32_t event, uint32_t a, uint32_t b, uint32_t c
 }
 }  // namespace
 uint32_t computeSeqCrc(uint32_t seq) { return xp_ota_seq_crc(seq); }
-bool switchTo(const esp_partition_t* dest) {
-  if (!dest) return false;
-  Context ctx{dest};
-  const XpBootServices api{&ctx, operation, diagnostic};
-  return xp_ota_boot_switch(&api, dest->subtype);
-}
+XpBootServices services(Context& ctx) { return {&ctx, operation, diagnostic}; }
 }  // namespace ota_boot

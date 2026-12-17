@@ -12,7 +12,7 @@ extern "C" {
 // Diagnostic callbacks may be null (silent); operation/fetch callbacks are required.
 typedef struct {
   size_t size, processed, total;
-  bool available;
+  bool newer;  // Decision for the last successful check. Failed retries retain it.
 } XpOtaState;
 typedef bool (*XpOtaSink)(void*, const uint8_t*, size_t);
 typedef enum {
@@ -43,9 +43,9 @@ typedef struct {
   size_t board_tag_len;
   bool has_progress;
 } XpOtaServices;
-bool xp_ota_newer(bool available, const char* current, const char* latest);
-uint32_t xp_ota_check(XpOtaState*, const XpOtaServices*);
-uint32_t xp_ota_install(XpOtaState*, const XpOtaServices*, bool newer);
+// current is the running firmware's NUL-terminated version, borrowed until return.
+uint32_t xp_ota_check(XpOtaState*, const XpOtaServices*, const char* current);
+uint32_t xp_ota_install(XpOtaState*, const XpOtaServices*);
 
 typedef enum { XP_BOOT_FIND, XP_BOOT_SIZE, XP_BOOT_READ, XP_BOOT_ERASE, XP_BOOT_WRITE } XpBootOperation;
 typedef struct {

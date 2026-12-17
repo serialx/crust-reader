@@ -11,6 +11,16 @@ uint16_t runningPartitionChipId() {
   return oracle::fault == "unknown-chip" ? 0xffff : 5;
 }
 }  // namespace firmware_flash
+#ifndef ORACLE_NATIVE_BOOT_SWITCH
+namespace ota_boot {
+static bool switchTo(const esp_partition_t* dest) {
+  if (!dest) return false;
+  Context ctx{dest};
+  const auto api = services(ctx);
+  return xp_ota_boot_switch(&api, dest->subtype);
+}
+}  // namespace ota_boot
+#endif
 static void dump(const std::string& name) {
   std::cout << "CASE " << name << '\n';
   for (const auto& line : oracle::trace) std::cout << line << '\n';

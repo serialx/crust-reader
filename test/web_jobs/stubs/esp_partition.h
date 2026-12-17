@@ -6,6 +6,7 @@ struct esp_partition_t {
   size_t size = 131072;
   const char* label = "ota_1";
   unsigned address = 0x200000;
+  uint8_t subtype = 17;
 };
 inline esp_partition_t oraclePartition;
 inline int esp_partition_read(const esp_partition_t*, size_t, void* out, size_t) {

@@ -18,7 +18,7 @@ enum Op {
     Partition,
     Erase,
     Write,
-    Switch,
+    PartitionSubtype,
     Progress,
     Delay,
     PartitionSize,
@@ -199,8 +199,15 @@ pub unsafe extern "C" fn xp_flash_validate(s: *const Services, partition_size: u
     validate(&*s, partition_size)
 }
 
+/// # Safety
+/// Both service tables live through return and borrow the same job. Its
+/// destination stays valid from successful partition lookup through boot selection.
 #[no_mangle]
-pub unsafe extern "C" fn xp_flash_run(s: *const Services, already_validated: bool) -> u32 {
+pub unsafe extern "C" fn xp_flash_run(
+    s: *const Services,
+    already_validated: bool,
+    boot: *const crate::ota::BootServices,
+) -> u32 {
     let s = &*s;
     if s.simple(Op::Partition) == 0 {
         s.event(12, [0; 4]);
@@ -228,7 +235,9 @@ pub unsafe extern "C" fn xp_flash_run(s: *const Services, already_validated: boo
     }
     let result = write(s, partition, size, buf);
     s.simple(Op::Close);
-    let result = if result == OK && s.simple(Op::Switch) == 0 {
+    let result = if result == OK
+        && !crate::ota::xp_ota_boot_switch(boot, s.simple(Op::PartitionSubtype) as u8)
+    {
         s.event(20, [0; 4]);
         SWITCH
     } else {

@@ -478,7 +478,7 @@
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#8}::_FUN(void*)",
       "readerLookup::payloadFind(XpDefinitionPayloadStorage*, unsigned char, XpEpubLookupStorage*, XpAppText)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda()#17}::_FUN()",
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda()#16}::_FUN()",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage*)#2}::_FUN(XpDefinitionPayloadStorage*)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage*, unsigned char, unsigned char)#1}::_FUN(XpDefinitionPayloadStorage*, unsigned char, unsigned char)"
     ]
@@ -589,7 +589,7 @@
   "<xp_ffi::app::epub::children::owned::ChildTarget>::input": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/activity.rs:333",
     "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda()#17}::_FUN()",
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda()#16}::_FUN()",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, unsigned char, XpEpubPopupInput*)#1}::_FUN(void*, unsigned char, XpEpubPopupInput*)"
     ]
   },
@@ -690,7 +690,7 @@
       "readerLookup::index(XpEpubLookupStorage*)",
       "readerLookup::open(XpEpubLookupStorage*)",
       "readerLookup::payloadLookup(XpDefinitionPayloadStorage*, XpEpubLookupStorage*, unsigned char (*)(void*, XpAppText), void*, unsigned char*)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda()#17}::_FUN()"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda()#16}::_FUN()"
     ]
   },
   "<xp_ffi::app::epub::children::selection_owned::LookupData>::activity_render": {

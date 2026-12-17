@@ -590,7 +590,8 @@ pub struct XpEpubLeaves {
         source: *const core::ffi::c_void,
         white_bands: u8,
     ) -> u8,
-    pub end_open: unsafe extern "C" fn() -> *mut core::ffi::c_void,
+    pub end_open:
+        unsafe extern "C" fn(*const xp_ui::reader_chrome::ListModel) -> *mut core::ffi::c_void,
     pub end_close: unsafe extern "C" fn(r#end: *mut core::ffi::c_void),
     pub end_load:
         unsafe extern "C" fn(r#end: *mut core::ffi::c_void, path: XpAppText, home_label: XpAppText),

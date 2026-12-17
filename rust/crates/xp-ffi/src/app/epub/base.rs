@@ -529,7 +529,9 @@ impl EpubSession {
     pub(super) fn render_base(&self, access: &ResourceAccess<'_>, render_book: impl FnOnce()) {
         if self.is_at_end() {
             if self.end_options(access).is_none() {
-                let end = NonNull::new(unsafe { (self.leaves.end_open)() });
+                let initial = xp_ui::reader_chrome::ListModel::new(0);
+                // The leaf copies the model before returning the fallible handle.
+                let end = NonNull::new(unsafe { (self.leaves.end_open)(&initial) });
                 self.set_end_options(access, end);
                 if end.is_none() {
                     unsafe {

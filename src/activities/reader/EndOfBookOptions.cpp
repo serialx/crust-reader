@@ -15,11 +15,7 @@
 #include "components/UiAppHelpers.h"
 #include "util/NextBookFinder.h"
 
-namespace fui = freeink::ui;
-
-EndOfBookOptions::EndOfBookOptions(GfxRenderer& renderer) : renderer(renderer), textTarget(makeUiTarget(renderer)) {
-  xp_ui_reader_list_init(&state, 0);
-}
+EndOfBookOptions::EndOfBookOptions(GfxRenderer& renderer) : renderer(renderer) { xp_ui_reader_list_init(&state, 0); }
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 class EndOfBookOptions::Navigation final : public NavigationList {
@@ -175,21 +171,10 @@ XpUiReaderRows EndOfBookOptions::resources() {
         const char* value = self.text(handle);
         return value ? self.renderer.getTextWidth(font, value, static_cast<EpdFontFamily::Style>(bold)) : -1;
       },
-      [](void* p, uint32_t handle, int32_t font, uint8_t bold, uint8_t lines, int16_t width) -> int32_t {
-        auto& self = *static_cast<EndOfBookOptions*>(p);
-        const char* value = self.text(handle);
-        if (!value) return -1;
-        self.textTarget.setFont(0, font);
-        fui::TextStyle style;
-        style.font = 0;
-        style.bold = bold;
-        style.maxLines = lines;
-        return fui::measureWrappedText(self.textTarget, value, style, width).height;
-      },
+      // End rows are single-line. Reject wrapped measurements if the view ever requests one.
+      [](void*, uint32_t, int32_t, uint8_t, uint8_t, int16_t) -> int32_t { return -1; },
       [](void* p, int32_t font) -> int32_t { return static_cast<EndOfBookOptions*>(p)->renderer.getLineHeight(font); },
-      rowCount,
-      MAX_ROWS,
-      1};
+      rowCount, MAX_ROWS, 1};
 }
 
 bool EndOfBookOptions::render(GfxRenderer& renderer, const MappedInputManager& input) {

@@ -1712,7 +1712,9 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
         return false;
 #endif
       },
-      .end_open = []() -> void* { return makeUniqueNoThrow<EndOfBookOptions>(*target).release(); },
+      .end_open = [](const XpUiReaderListState* initial) -> void* {
+        return makeUniqueNoThrow<EndOfBookOptions>(*target, *initial).release();
+      },
       .end_close = [](void* handle) { delete static_cast<EndOfBookOptions*>(handle); },
       .end_load = [](void* handle, XpAppText path,
                      XpAppText home) { static_cast<EndOfBookOptions*>(handle)->loadOnce(owned(path), view(home)); },

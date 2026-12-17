@@ -1,10 +1,11 @@
 #pragma once
 
-#include <FreeInkUIGfxRenderer.h>
+#include <PanelDrivers.h>
 #include <freertos/FreeRTOS.h>
 #include <xp_ui_reader_chrome.h>
 
 #include <atomic>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,6 +26,7 @@ class EndOfBookOptions {
   static constexpr size_t MAX_SUGGESTIONS = 3;
 
   explicit EndOfBookOptions(GfxRenderer& renderer);
+  EndOfBookOptions(GfxRenderer& renderer, const XpUiReaderListState& initial) : renderer(renderer), state(initial) {}
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   ~EndOfBookOptions();
 #endif
@@ -49,7 +51,6 @@ class EndOfBookOptions {
 
  private:
   GfxRenderer& renderer;
-  freeink::ui::GfxRendererTarget textTarget;
   std::string sourcePath;
   std::vector<std::string> names;
   std::atomic<bool> isLoaded{false};

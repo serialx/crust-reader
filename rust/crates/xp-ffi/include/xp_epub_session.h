@@ -528,7 +528,8 @@ typedef struct XpEpubLeaves {
   void (*popup_paint)(void* popup);
   // white_bands asks the resident driver to present the load-error dialog on a cleared page.
   uint8_t (*popup_process_render)(void* popup, const void* source, uint8_t white_bands);
-  void* (*end_open)(void);
+  // Copy initial during the call. A non-null result belongs to end_close.
+  void* (*end_open)(const XpUiReaderListState* initial);
   void (*end_close)(void* end);
   void (*end_load)(void* end, XpAppText path, XpAppText home_label);
   uint8_t (*end_menu_active)(void* end);

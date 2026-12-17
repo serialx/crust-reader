@@ -470,7 +470,9 @@ static const LegacyEpubLeaves leaves = [] {
   table.book.section.page.render_services = [](void* root) -> const XpUiReaderRenderServices* {
     locked(); assert(root == active); renderServices.context = root; return &renderServices;
   };
-  table.physical.end_open = []() -> void* {
+  table.physical.end_open = [](const XpUiReaderListState* initial) -> void* {
+    assert(initial && initial->list.selected == 0 && initial->list.active == -1 && initial->list.visible == 1);
+    assert(initial->list.follow && initial->revealed == -1);
     locked(); assert(!liveEnd); liveEnd = makeUniqueNoThrow<EndOfBookOptions>(active->renderer).release();
     return liveEnd;
   };

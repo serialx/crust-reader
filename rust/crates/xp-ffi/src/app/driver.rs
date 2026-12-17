@@ -1,6 +1,14 @@
 use super::{abi, facts, App, RenderGuard};
 use xp_ui::app::input::HomeAction;
 
+impl abi::Runtime {
+    pub(super) unsafe fn save_settings(&self, settings: &abi::Settings) {
+        (self.settings_save)(settings);
+        #[cfg(not(feature = "app-test"))]
+        crate::settings::save::save();
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct State {
     pub allow_sleep_at: u32,

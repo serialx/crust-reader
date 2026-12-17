@@ -394,8 +394,19 @@ Before each press, the emulator seeks 200 ms of guest log/panel/CPU idle. EPUB
 reader groups additionally use `wait-quiet:1` for display stability before
 each button. The first reader paint
 uses `wait-quiet:2` for display stability so delayed font prewarming cannot swallow
-Select. Bookmark/clipping-list navigation waits for the 2.5-second saved-message timeout
-before opening the menu, keeping its redraw separate from button-driven paints.
+Select.
+
+For `reader-sync` and `clock-sync-wifi`, the final Confirm starts a scan.
+The script waits for two `Wi-Fi bands=` records, one for the scan and one for
+the list. For `clipping-save`, it waits for `Reader action popup bands=` and
+then `Rendered page in` when the notice expires. Each wait consumes its match
+before the next wait starts. The usual panel quiet check follows these events.
+A quiet second alone can end during either transient screen. The emulator's
+200 ms host settling time covers fewer guest milliseconds on a busy host.
+Recapture both sides with the same harness before comparing these scripts.
+
+Bookmark and clipping lists retain a four-second wait before opening the menu
+so a 2.5-second saved notice cannot expire during button-driven paints.
 The cache-warning group is an explicit exception: its waiting UI never satisfies
 the emulator's CPU-idle heuristic, even with the default 200 ms threshold. That
 group disables the CPU input gate and instead waits for display stability after

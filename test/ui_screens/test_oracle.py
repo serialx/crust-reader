@@ -103,6 +103,19 @@ class OracleTests(unittest.TestCase):
         epub(a); epub(b)
         self.assertEqual(a.read_bytes(), b.read_bytes())
 
+    def test_sync_and_save_wait_for_the_final_paint_after_confirm(self):
+        groups = {g['id']: g for g in json.loads((HERE / 'screens.json').read_text())['groups']}
+        wifi = ['wait-log:Wi-Fi bands=', 'wait-log:Wi-Fi bands=']
+        clipping = ['wait-log:Reader action popup bands=', 'wait-log:Rendered page in']
+        for group, screen, paints in [('clock', 'clock-sync-wifi', wifi),
+                                      ('reader-sync', 'reader-sync', wifi),
+                                      ('clippings', 'clipping-save', clipping)]:
+            for machine in groups[group].get('machines', ['x3', 'x4']):
+                with self.subTest(screen=screen, machine=machine):
+                    steps = steps_for(groups[group], machine)
+                    shot = steps.index('shot:' + screen)
+                    self.assertEqual(steps[shot - 4:shot], ['press:confirm', *paints, 'wait-quiet:1'])
+
     def test_every_sleep_capture_waits_for_completion_then_panel_quiet(self):
         suite = json.loads((HERE / 'screens.json').read_text())
         for group in suite['groups']:

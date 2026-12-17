@@ -66,7 +66,13 @@ def steps_for(group, machine):
                 steps.append('wait-quiet:2')
             if group.get('input_quiet_ms') == 0 and step.startswith('press:'):
                 steps.append('wait-quiet:1')
-        if screen['activity'] == 'Sleep':
+        # A quiet panel can still show the scan or the saved notice. Each
+        # wait-log advances past its match, starting at the last button.
+        if screen['id'] in ('reader-sync', 'clock-sync-wifi'):
+            steps.extend(['wait-log:Wi-Fi bands=', 'wait-log:Wi-Fi bands='])
+        elif screen['id'] == 'clipping-save':
+            steps.extend(['wait-log:Reader action popup bands=', 'wait-log:Rendered page in'])
+        elif screen['activity'] == 'Sleep':
             # Quiet between cover passes is not completion (main.cpp enterDeepSleep).
             steps.append('wait-log:Entering deep sleep')
         if not group.get('boot'):

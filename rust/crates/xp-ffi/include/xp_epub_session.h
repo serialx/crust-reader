@@ -515,10 +515,6 @@ typedef struct XpEpubLeaves {
   uint8_t (*recents_remove)(XpAppText path);
   void (*recents_add)(const XpAppBook* book);
   void (*recents_update_path)(XpAppText from, XpAppText to, XpAppText old_cache, XpAppText new_cache);
-#else
-  void (*store_rows)(void* storage, XpStoreRows* out);
-  void (*store_rows_close)(void* storage);
-  void (*store_move_row)(size_t destination, size_t source);
 #endif
   XpAppText (*state_open_path)(void);
   void (*state_set_open_path)(XpAppText path);
@@ -730,11 +726,12 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
 #define XP_EPUB_LEAF_COUNT 159
 #else
 #define XP_EPUB_LEAF_INDEX(index)                                                                                   \
-  ((index) - ((index) >= 60 ? 6 : 0) - ((index) >= 93 ? 1 : 0) - ((index) >= 9 ? 3 : 0) - ((index) >= 23 ? 2 : 0) - \
-   ((index) >= 120 ? 1 : 0) - ((index) >= 26 ? 1 : 0) - ((index) >= 133 ? 1 : 0) - ((index) > 98 ? 1 : 0) -         \
-   ((index) > 108 ? 1 : 0) - ((index) > 109 ? 1 : 0) - ((index) > 110 ? 1 : 0) - ((index) > 111 ? 1 : 0) -          \
-   ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 140
+  ((index) - ((index) >= 60 ? 6 : 0) - ((index) >= 86 ? 3 : 0) - ((index) >= 93 ? 1 : 0) - ((index) >= 9 ? 3 : 0) - \
+   ((index) >= 23 ? 2 : 0) - ((index) >= 120 ? 1 : 0) - ((index) >= 26 ? 1 : 0) - ((index) >= 133 ? 1 : 0) -        \
+   ((index) > 98 ? 1 : 0) - ((index) > 108 ? 1 : 0) - ((index) > 109 ? 1 : 0) - ((index) > 110 ? 1 : 0) -           \
+   ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) -           \
+   ((index) > 35 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 137
 #endif
 #else
 #ifdef XP_APP_TEST
@@ -744,11 +741,11 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
 #define XP_EPUB_LEAF_COUNT 160
 #else
 #define XP_EPUB_LEAF_INDEX(index)                                                                                   \
-  ((index) - ((index) >= 60 ? 6 : 0) - ((index) >= 93 ? 1 : 0) - ((index) >= 9 ? 3 : 0) - ((index) >= 23 ? 2 : 0) - \
-   ((index) >= 120 ? 1 : 0) - ((index) >= 133 ? 1 : 0) - ((index) > 98 ? 1 : 0) - ((index) > 109 ? 1 : 0) -         \
-   ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) -           \
-   ((index) > 35 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 143
+  ((index) - ((index) >= 60 ? 6 : 0) - ((index) >= 86 ? 3 : 0) - ((index) >= 93 ? 1 : 0) - ((index) >= 9 ? 3 : 0) - \
+   ((index) >= 23 ? 2 : 0) - ((index) >= 120 ? 1 : 0) - ((index) >= 133 ? 1 : 0) - ((index) > 98 ? 1 : 0) -         \
+   ((index) > 109 ? 1 : 0) - ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) -          \
+   ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 140
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
@@ -880,18 +877,12 @@ XP_EPUB_LEAF_OFFSET(end_paint, 82);
 
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(recents_remove, 83);
-#else
-XP_EPUB_LEAF_OFFSET(store_rows, 83);
 #endif
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(recents_add, 84);
-#else
-XP_EPUB_LEAF_OFFSET(store_rows_close, 84);
 #endif
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(recents_update_path, 85);
-#else
-XP_EPUB_LEAF_OFFSET(store_move_row, 85);
 #endif
 XP_EPUB_LEAF_OFFSET(state_open_path, 86);
 XP_EPUB_LEAF_OFFSET(state_set_open_path, 87);

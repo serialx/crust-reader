@@ -113,6 +113,17 @@ def main():
     faults = subprocess.check_output([str(args.build/'oracle'), 'failed-save'], input=b'1\n')
     assert json.loads(faults)['valid']
     print('9 store facades retained file bytes on every injected output failure and rejected every truncated prefix', flush=True)
+    # d2d3e5f7 Oracle.cpp. Recents never rewrite on load, even for legacy
+    # inputs. Read the exact bytes emitted by the parent back a second time.
+    for i, case in enumerate(json.loads((HERE/'recent-parent.json').read_text())):
+        source, expected = case['source'], case['state']
+        lines = subprocess.check_output([str(args.build/'oracle'), 'recent'],
+                                        input=source+'\n'+expected+'\n', text=True).splitlines()
+        first, second = map(json.loads, lines)
+        assert first['ok'] == case['ok'] and first['state'] == expected and first['file'] == source, i
+        assert second['ok'] and second['state'] == second['file'] == expected, i
+        assert 'writeFile:/.crosspoint/recent.json' not in first['io'] + second['io']
+    print('Recent book parent bytes passed', flush=True)
     # d22fe560 Oracle.cpp, with the fixed MAC in stubs/esp_mac.h. The parent
     # also read each emitted file back unchanged. Compare exact bytes in both directions.
     for i, case in enumerate(json.loads((HERE/'wifi-parent.json').read_text())):

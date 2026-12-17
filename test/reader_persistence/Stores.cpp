@@ -1,7 +1,6 @@
 #include <CrossPointState.h>
 #include <HalStorage.h>
 #include <Logging.h>
-#include <RecentBooksStore.h>
 #include <xp_app.h>
 
 #include <cassert>
@@ -12,12 +11,10 @@
 #include <string>
 #include <vector>
 
+#include "../support/RecentOracle.h"
 #include "../support/StoreWire.h"
 
 struct Leaves {
-  void (*rows)(void*, XpStoreRows*);
-  void (*rowsClose)(void*);
-  void (*move)(size_t, size_t);
   void (*document)(uint8_t, void*, XpStoreSink*, XpStorePersistOps*, XpStoreState*);
   void (*log)(uint8_t, XpAppText, XpAppText);
 };
@@ -30,10 +27,7 @@ std::string native(XpAppText s) { return {reinterpret_cast<const char*>(s.data),
 
 // This initializer is extracted from the shipping EPUB table, not reconstructed here.
 #include "store_document.inc"
-const Leaves leaves{[](void* storage, XpStoreRows* out) { RECENT_BOOKS.readerRows(storage, out); },
-                    RecentBooksStore::releaseReaderRows,
-                    [](size_t dst, size_t src) { RECENT_BOOKS.moveReaderRow(dst, src); }, document,
-                    [](uint8_t severity, XpAppText origin, XpAppText message) {
+const Leaves leaves{document, [](uint8_t severity, XpAppText origin, XpAppText message) {
                       assert(severity == 1);
                       LOG_ERR(native(origin).c_str(), "%s", native(message).c_str());
                     }};
@@ -45,7 +39,7 @@ struct Result {
 };
 Result run(bool rust, int failAt, bool failMkdir) {
   JsonDocument empty;
-  wire_test::load(RECENT_BOOKS, empty.as<JsonVariantConst>());
+  wire_test::load(RecentOracle::getInstance(), empty.as<JsonVariantConst>());
   wire_test::load(APP_STATE, empty.as<JsonVariantConst>());
   APP_STATE.openEpubPath = "/old.epub";
   APP_STATE.readerActivityLoadCount = 7;
@@ -62,13 +56,13 @@ Result run(bool rust, int failAt, bool failMkdir) {
   auto capture = [&](bool result) {
     JsonDocument state, recent;
     wire_test::save(APP_STATE, state);
-    wire_test::save(RECENT_BOOKS, recent);
+    wire_test::save(RecentOracle::getInstance(), recent);
     std::string a, b;
     serializeJson(state, a);
     serializeJson(recent, b);
     out.snapshots.push_back(std::to_string(result) + "|" + a + "|" + b + "|" +
                             store_test::files[CrossPointState::getFilePath()] + "|" +
-                            store_test::files[RecentBooksStore::getFilePath()]);
+                            store_test::files[RecentOracle::getFilePath()]);
   };
   auto save = [&] {
     if (rust)
@@ -83,12 +77,12 @@ Result run(bool rust, int failAt, bool failMkdir) {
     if (rust)
       r3_store_call(&leaves, &resources, 1, &value);
     else
-      RECENT_BOOKS.addBook(path, title, author, cover);
+      RecentOracle::getInstance().addBook(path, title, author, cover);
     capture(true);
   };
   auto remove = [&](const std::string& path) {
     XpAppBook value{wire(path), {}, {}, {}};
-    capture(rust ? r3_store_call(&leaves, &resources, 2, &value) : RECENT_BOOKS.removeByPath(path));
+    capture(rust ? r3_store_call(&leaves, &resources, 2, &value) : RecentOracle::getInstance().removeByPath(path));
   };
   auto move = [&](const std::string& from, const std::string& to, const std::string& oldCache,
                   const std::string& newCache) {
@@ -96,7 +90,7 @@ Result run(bool rust, int failAt, bool failMkdir) {
     if (rust)
       r3_store_call(&leaves, &resources, 3, &value);
     else
-      RECENT_BOOKS.updatePath(from, to, oldCache, newCache);
+      RecentOracle::getInstance().updatePath(from, to, oldCache, newCache);
     capture(true);
   };
   APP_STATE.openEpubPath.clear();

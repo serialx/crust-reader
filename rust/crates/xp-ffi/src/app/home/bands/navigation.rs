@@ -96,7 +96,13 @@ impl Navigation {
                 return None;
             }
             let mut item = Find { path, found: None };
-            unsafe { (self.services.recents_visit)(find, ptr::from_mut(&mut item).cast()) };
+            unsafe {
+                crate::app::home_books::visit_recents(
+                    self.services,
+                    find,
+                    ptr::from_mut(&mut item).cast(),
+                )
+            };
             let book = item.found?;
             identities.push(book.identity);
             frame.paint.covers.push(book.cover);

@@ -96,10 +96,10 @@ struct Index {
   bool readRecord(uint16_t,library::ClixRecord&){assert(opened);return true;}
   bool readPath(const library::ClixRecord&,std::string& out){assert(opened);out="/book.epub";return true;}
 };
-struct Recent {
+namespace recent_books {
   bool removeByPath(const std::string&){assert(false && "cancel must not remove recent");return false;}
   void saveToFile(){assert(false);}
-} RECENT_BOOKS;
+}
 struct Gui {void drawPopup(GfxRenderer&,const char*){assert(false);}} GUI;
 enum {XP_UI_LIBRARY_CLOSE_REVEAL,XP_UI_LIBRARY_REBUILT};
 struct LibraryListActivity:Activity {

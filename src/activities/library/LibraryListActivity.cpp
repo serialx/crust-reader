@@ -77,7 +77,7 @@ void LibraryListActivity::onEnter() {
 
   // Recent is backed by the resident store. Prune before opening the index so
   // its persistence write never overlaps the long-lived index reader.
-  if (RECENT_BOOKS.pruneMissing()) RECENT_BOOKS.saveToFile();
+  if (xp_recent_prune()) xp_recent_save();
 
   // Rebuild when the index is missing, invalid, or was built with the other
   // metadata mode. Otherwise entering the screen stays instant.
@@ -132,11 +132,11 @@ class LibraryListActivity::ReplayWindow {
 
   bool read(int entry, const char*& titleText, const char*& authorText, const char*& fileName) {
     if (entry < list.pinnedCount()) {
-      const auto* book = list.storeBook(entry);
+      const auto book = list.storeBook(entry);
       if (!book) return false;
-      titleText = book->title.c_str();
-      authorText = book->author.c_str();
-      fileName = book->path.c_str();
+      titleText = book->title.data();
+      authorText = book->author.data();
+      fileName = book->path.data();
       return true;
     }
     library::ClixRecord rec{};
@@ -365,12 +365,11 @@ void LibraryListActivity::swallowHeldReleases() {
 int LibraryListActivity::selectedEntry() const { return xp_ui_library_entry(&state); }
 
 // Ascending Recent reverses the store when it is the entire shelf.
-const RecentBook* LibraryListActivity::storeBook(int entry, const XpUiLibraryState* model) const {
-  const auto& books = RECENT_BOOKS.getBooks();
-  const int count = std::min<int>(books.size(), pinnedTotal);
-  if (entry < 0 || entry >= count) return nullptr;
+std::optional<RecentBook> LibraryListActivity::storeBook(int entry, const XpUiLibraryState* model) const {
+  const int count = std::min<int>(recent_books::count(), pinnedTotal);
+  if (entry < 0 || entry >= count) return std::nullopt;
   const bool descending = (xp_ui_library_flags(model ? model : &state, 0) & 32) != 0;
-  return &books[descending ? entry : count - 1 - entry];
+  return recent_books::at(descending ? entry : count - 1 - entry);
 }
 
 int LibraryListActivity::pinnedCount(const XpUiLibraryState* model) const {
@@ -379,19 +378,18 @@ int LibraryListActivity::pinnedCount(const XpUiLibraryState* model) const {
 
 bool LibraryListActivity::resolvePinned() {
   bool complete = true;
-  const auto& books = RECENT_BOOKS.getBooks();
-  pinnedTotal = static_cast<uint8_t>(std::min<size_t>(books.size(), RecentBooksStore::MAX_RECENT_BOOKS));
+  pinnedTotal = static_cast<uint8_t>(std::min<size_t>(recent_books::count(), recent_books::MAX_RECENT_BOOKS));
   for (int i = 0; i < pinnedTotal; i++) pinnedAscRows[i] = 0xFFFF;
   if (pinnedTotal > 0 && index.isOpen()) {
-    library::BookIdentity identities[RecentBooksStore::MAX_RECENT_BOOKS];
+    library::BookIdentity identities[recent_books::MAX_RECENT_BOOKS];
     for (int i = 0; i < pinnedTotal; i++) {
-      const std::string& path = books[static_cast<size_t>(i)].path;
+      const auto path = recent_books::at(i)->path;
       identities[i].pathHash = library::clixPathHash(path.data(), path.size());
       // Size is only a lookup prefilter; 0 (stat failed, e.g. the index handle
       // is the card's one open reader) falls back to hash-only matching.
       identities[i].fileSize = 0;
       HalFile file;
-      if (Storage.openFileForRead("LIB", path.c_str(), file)) {
+      if (Storage.openFileForRead("LIB", path.data(), file)) {
         identities[i].fileSize = static_cast<uint32_t>(file.fileSize());
       }
     }
@@ -415,7 +413,7 @@ void LibraryListActivity::refreshOverlap() {
 void LibraryListActivity::openSelectedBook() {
   std::string path;
   if (selectedEntry() < pinnedCount()) {
-    const auto* book = storeBook(selectedEntry());
+    const auto book = storeBook(selectedEntry());
     if (!book) return;
     path = book->path;
   } else {
@@ -449,7 +447,7 @@ void LibraryListActivity::showRecentBookOptions(const int entry) {
   std::string title;
   const bool isStoreRow = entry < pinnedCount();
   if (isStoreRow) {
-    const auto* book = storeBook(entry);
+    const auto book = storeBook(entry);
     if (!book) return;
     path = book->path;
     title = book->title;
@@ -530,7 +528,7 @@ void LibraryListActivity::promptRemoveRecentBook(const std::string& path, const 
     swallowHeldReleases();
     RenderLock lock(*this);
     if (reopenIndex && !index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot reopen library index");
-    if (!result.isCancelled && RECENT_BOOKS.removeByPath(path)) {
+    if (!result.isCancelled && recent_books::removeByPath(path)) {
       resolvePinned();
       event(XP_UI_LIBRARY_CLOSE_REVEAL);
       event(XP_UI_LIBRARY_REBUILT, 0, listCount());
@@ -588,7 +586,7 @@ void LibraryListActivity::promptDeleteBookByPath(const std::string& path, const 
       if (!result.isCancelled) {
         LOG_DBG("LIB", "deleting %s", path.c_str());
         if (!removeBookFile(path)) LOG_ERR("LIB", "cannot delete %s", path.c_str());
-        RECENT_BOOKS.removeByPath(path);
+        recent_books::removeByPath(path);
         if (rebuildIndex() == Rebuild::AwaitInput) return;  // cppcheck-suppress knownConditionTrueFalse
       }
       if (!index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot reopen library index");
@@ -778,7 +776,7 @@ bool LibraryListActivity::rowTextFor(const int entry, std::string& title, std::s
   author.clear();
   if (fileName) fileName->clear();
   if (entry < pinnedCount(model)) {
-    const auto* book = storeBook(entry, model);
+    const auto book = storeBook(entry, model);
     if (!book) return false;
     title = book->title;
     author = book->author;
@@ -956,7 +954,8 @@ void LibraryListActivity::applyRustEffect(const XpUiEffect& effect) {
       break;
     case XP_UI_LIBRARY_DELETE:
       if ((xp_ui_library_flags(&state, 0) & 8) && effect.value < pinnedCount()) {
-        if (const auto* book = storeBook(effect.value)) promptDeleteBookByPath(book->path, book->title);
+        if (const auto book = storeBook(effect.value))
+          promptDeleteBookByPath(std::string(book->path), std::string(book->title));
       } else
         promptDeleteBook(effect.value);
       break;

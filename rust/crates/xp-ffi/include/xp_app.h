@@ -352,9 +352,13 @@ typedef uint8_t (*XpAppLanguage)(void);
 #endif
 typedef struct {
   XpAppHomeSettings (*settings_snapshot)(void);
+#ifdef XP_APP_TEST
   uint8_t (*recents_visit)(XpAppBookSink sink, void* context);
+#endif
   uint8_t (*recent_missing)(XpAppText path);
+#ifdef XP_APP_TEST
   void (*recent_update)(const XpAppBook* book);
+#endif
   uint32_t (*opds_count)(void);
   int32_t (*book_progress)(XpAppText path);
   void* (*library_open)(void);
@@ -527,7 +531,7 @@ static_assert(sizeof(XpAppCompatibility) == 3 * sizeof(void*));
 #ifdef XP_APP_TEST
 static_assert(sizeof(XpAppResources) == 47 * sizeof(void*));
 #else
-static_assert(sizeof(XpAppResources) == 43 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 41 * sizeof(void*));
 #endif
 static_assert(sizeof(XpHalRawInput) == 12);
 static_assert(offsetof(XpHalRawInput, auxiliary) == 1);

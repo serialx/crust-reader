@@ -589,12 +589,6 @@ pub struct XpEpubLeaves {
         old_cache: XpAppText,
         new_cache: XpAppText,
     ),
-    #[cfg(not(feature = "app-test"))]
-    pub store_rows: unsafe extern "C" fn(*mut core::ffi::c_void, *mut crate::settings::Rows),
-    #[cfg(not(feature = "app-test"))]
-    pub store_rows_close: unsafe extern "C" fn(*mut core::ffi::c_void),
-    #[cfg(not(feature = "app-test"))]
-    pub store_move_row: unsafe extern "C" fn(usize, usize),
     pub state_open_path: unsafe extern "C" fn() -> XpAppText,
     pub state_set_open_path: unsafe extern "C" fn(path: XpAppText),
     pub state_reset_reader_count: unsafe extern "C" fn(),
@@ -1014,16 +1008,10 @@ const _: () = {
 
     #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, recents_remove) == leaf_index(87) * pointer);
-    #[cfg(not(feature = "app-test"))]
-    assert!(core::mem::offset_of!(XpEpubLeaves, store_rows) == leaf_index(87) * pointer);
     #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, recents_add) == leaf_index(88) * pointer);
-    #[cfg(not(feature = "app-test"))]
-    assert!(core::mem::offset_of!(XpEpubLeaves, store_rows_close) == leaf_index(88) * pointer);
     #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, recents_update_path) == leaf_index(89) * pointer);
-    #[cfg(not(feature = "app-test"))]
-    assert!(core::mem::offset_of!(XpEpubLeaves, store_move_row) == leaf_index(89) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, state_open_path) == leaf_index(90) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, state_set_open_path) == leaf_index(91) * pointer);
     assert!(
@@ -1145,6 +1133,7 @@ const fn leaf_index(index: usize) -> usize {
                 0
             }
             - if index >= 64 { 6 } else { 0 }
+            - if index >= 90 { 3 } else { 0 }
             - if index >= 97 { 1 } else { 0 }
             - if index >= 137 { 1 } else { 0 }
             - if index >= 138 { 1 } else { 0 }

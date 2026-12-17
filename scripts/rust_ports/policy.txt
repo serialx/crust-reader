@@ -26,7 +26,6 @@ callback EPUB.state_open_path # Copies the stored open path through the supplied
 callback EPUB.child_definition_payload_lookup # Supplies a query callback during native definition payload construction.
 callback EPUB.child_definition_payload_plain # Supplies text callbacks during native payload construction.
 callback EPUB.storage_read_file # Delivers file bytes to the bookmark/text sink.
-callback App.recents_visit # Visits stored recent-book records through a caller-supplied sink.
 callback App.library_row # Returns a library record through a caller-supplied sink.
 callback App.book_thumb_path # Returns the book thumbnail path through a text sink.
 callback App.thumbnail_path # Returns the derived thumbnail path through a text sink.
@@ -47,7 +46,6 @@ inherited App.library_open R3a # Native persistence/state/store or shared app re
 inherited App.library_rebuild R3a # Native persistence/state/store or shared app relay.
 inherited App.library_row R3a # Native persistence/state/store or shared app relay.
 inherited App.placeholder_draw R1b # Shared app font relay.
-inherited App.recent_update R3a # Native persistence/state/store or shared app relay.
 inherited App.text_truncate R1b # Shared app font relay.
 inherited App.text_wrap R1b # Shared app font relay.
 deferred EPUB.build_metrics R6 # Shared metric table and retained chapter/definition provider adapter; also reachable during reader builds.
@@ -168,6 +166,7 @@ rustfill XpEpubBookBorrow.stream (?:_ZNK4Epub24readItemContentsToStreamERKNSt7__
 rustfill XpEpubBookBorrow.item_size (?:_ZNK4Epub11getItemSizeERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEPj) rust/crates/xp-ffi/include/xp_epub_session.h # Host-fixture-only BORROW registration stores the Rust query; the dormant native borrowed-facade branch calls this field.
 callback EPUB.child_selection # XpEpubOwnedPage.destroy is retained until the deferred selection child releases the page.
 import XP_NETWORK_MODES_PHYSICAL # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
+import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffer, mutex and diagnostics. No callback into Rust.
 import XP_SETTINGS_STORAGE # Borrow settings fields, lock the store, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_WIFI_STORAGE # Wi-Fi file buffer, HAL I/O, blocking locks, diagnostics, eFuse MAC and mbedTLS. No callback into Rust.
 import XP_WIFI_PHYSICAL # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
@@ -243,7 +242,6 @@ callback EPUB.display_source # C2 2d962be9, RustPanelDriver borrows the render t
 callback Modes.resources # Returns native settings resources including label/draw function pointers.
 callback EPUB.time_services # Returns native time service callbacks; no Rust callback parameter is retained.
 callback EPUB.time_start_sync # Registers a Rust time notification callback for asynchronous SNTP completion; review context lifetime.
-callback EPUB.store_rows # Visits serialized native store rows through the borrowed Rust row sink.
 callback EPUB.store_document # Returns a native document through the borrowed Rust sink.
 import xp_native_page_image_write # Storage-only sink over the pinned caller-owned HalFile; consumes borrowed bytes synchronously, retains no pointers and never calls Rust, including when protection_stream supplies the bytes.
 import xp_native_page_image_codec_log # One-way synchronous diagnostic formatting; borrowed image/cache/file snapshot, no retained pointers and no Rust callbacks.
@@ -914,9 +912,6 @@ owned XP_WIFI_PHYSICAL xp_plugin_saved_document json # Validate a token or outbo
 owned XP_WIFI_PHYSICAL xp_plugin_sidecar_document json # Read per-book metadata including the documented zero-padded ID.
 owned Legacy.create xp_json_license_document json # Validate the raw license embedded in the new unlock request.
 owned Legacy.create xp_json_write_string json # Quote device and user identifiers in the OPDS unlock request.
-owned App.recent_update xp_store_input json # Validate the saved document in the shared persistence adapter.
-owned App.recent_update xp_store_output json # Initialize the store writer with the native append sink.
-owned App.recent_update xp_store_output_finish json # Close the JSON root and verify the output before saving.
 owned EPUB.child_text_settings xp_store_ble_write json # Emit the bounded BLE settings fields inside the settings root.
 owned EPUB.child_text_settings xp_store_input json # Validate the saved document in the shared persistence adapter.
 owned EPUB.child_text_settings xp_store_output json # Initialize the store writer with the native append sink.

@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string_view>
 
+#include "../support/RecentOracle.h"
 #include "../support/StoreWire.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
@@ -16,7 +17,6 @@
 #include "LcpPassphraseStore.h"
 #include "OpdsServerStore.h"
 #include "OpdsTokenStore.h"
-#include "RecentBooksStore.h"
 #include "Strings.h"
 #include "WifiCredentialStore.h"
 #include "network/LcpDeviceStore.h"
@@ -103,6 +103,30 @@ void checkSaveAllocationFailure() {
   }
 }
 // A failed allocation cannot replace live rows or write a partial document.
+void checkRecentAllocations() {
+  const auto path = recent_books::PATH;
+  const String complete = store_test::files[path];
+  xp_test_fail_allocation_after(SIZE_MAX);
+  if (!xp_recent_load()) throw std::runtime_error("recent baseline load");
+  const auto attempts = xp_test_allocation_attempts();
+  if (!attempts) throw std::runtime_error("recent allocator not instrumented");
+  for (size_t i = 0; i < attempts; ++i) {
+    store_test::files[path] = "{}";
+    if (!xp_recent_load()) throw std::runtime_error("recent reset");
+    store_test::files[path] = complete;
+    xp_test_fail_allocation_after(i);
+    const bool ok = xp_recent_load();
+    xp_test_fail_allocation_after(SIZE_MAX);
+    if (ok || recent_books::count() || store_test::files[path] != complete)
+      throw std::runtime_error("partial recent load");
+  }
+  if (!xp_recent_load()) throw std::runtime_error("recent restore");
+  xp_test_fail_allocation_after(0);
+  recent_books::addBook("/other", "title", "", "");
+  xp_test_fail_allocation_after(SIZE_MAX);
+  if (recent_books::count() != 1 || recent_books::at(0)->path != "/sample.epub" || store_test::files[path] != complete)
+    throw std::runtime_error("partial recent add");
+}
 void checkWifiAllocations() {
   const auto path = wifi_store::path;
   auto& store = WifiOracle::getInstance();
@@ -149,7 +173,7 @@ void checkReleasedSettingsStrings() {
 void actions(JsonDocument& result, bool failWrite) {
   JsonDocument empty;
   deserializeJson(empty, "{}");
-  auto& recent = RecentBooksStore::getInstance();
+  auto& recent = RecentOracle::getInstance();
   auto& wifi = WifiOracle::getInstance();
   auto& opds = OpdsServerStore::getInstance();
   auto& tokens = OpdsTokenStore::getInstance();
@@ -290,7 +314,7 @@ void buffered(JsonDocument& result, size_t capacity, bool failAlloc, bool shortI
   result["bytes"] = std::string(file.bytes.begin(), file.bytes.end());
 }
 void recentDisplayText(JsonDocument& result) {
-  auto& recent = RECENT_BOOKS;
+  auto& recent = RecentOracle::getInstance();
   std::string first = "/book-\xff", second = "/book-\xfe";
   store_test::files[first] = "one";
   store_test::files[second] = "two";
@@ -298,10 +322,11 @@ void recentDisplayText(JsonDocument& result) {
   recent.addBook(second, "title-\xfe", "author-\xfe", second);
   recent.addBook(first, "title-\xff", "new-\xfe", first);
   recent.loadFromFile();
-  const auto& rows = recent.getBooks();
-  result["valid"] = rows.size() == 2 && rows[0].path == first && rows[1].path == second &&
-                    rows[0].coverBmpPath == first && rows[1].coverBmpPath == second && rows[0].title == "title-�" &&
-                    rows[1].title == rows[0].title && rows[0].author == "new-�" && rows[1].author == "author-�";
+  if (recent_books::count() != 2 || recent_books::at(2)) throw std::runtime_error("recent count");
+  const RecentBook rows[] = {*recent_books::at(0), *recent_books::at(1)};
+  result["valid"] = rows[0].path == first && rows[1].path == second && rows[0].coverBmpPath == first &&
+                    rows[1].coverBmpPath == second && rows[0].title == "title-�" && rows[1].title == rows[0].title &&
+                    rows[0].author == "new-�" && rows[1].author == "author-�";
 }
 void wifiBorrowed(JsonDocument& result, size_t length) {
   auto& wifi = WifiOracle::getInstance();
@@ -351,7 +376,7 @@ int main(int argc, char** argv) {
       checkReleasedFields();
       result["valid"] = true;
     } else if (kind == "failed-save") {
-      RECENT_BOOKS.addBook("/sample.epub", "title", "author", "/generated/cover");
+      RecentOracle::getInstance().addBook("/sample.epub", "title", "author", "/generated/cover");
       WifiOracle::addCredential("generated", "sample");
       OpdsServer server;
       server.name = "generated";
@@ -363,7 +388,8 @@ int main(int argc, char** argv) {
       KOReaderCredentialStore::getInstance().setCredentials("generated", "sample");
       checkSaveAllocationFailure<CrossPointSettings>();
       checkSaveAllocationFailure<CrossPointState>();
-      checkSaveAllocationFailure<RecentBooksStore>();
+      checkRecentAllocations();
+      checkSaveAllocationFailure<RecentOracle>();
       checkWifiAllocations();
       checkSaveAllocationFailure<WifiOracle>();
       checkSaveAllocationFailure<OpdsServerStore>();
@@ -390,7 +416,7 @@ int main(int argc, char** argv) {
     } else if (kind == "state")
       roundTrip<CrossPointState>(input, result);
     else if (kind == "recent")
-      roundTrip<RecentBooksStore>(input, result);
+      roundTrip<RecentOracle>(input, result);
     else if (kind == "wifi")
       roundTrip<WifiOracle>(input, result);
     else if (kind == "opds")

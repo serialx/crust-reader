@@ -548,8 +548,10 @@ impl FontOwner {
 #[derive(Clone, Copy)]
 pub struct Resources {
     pub settings_snapshot: unsafe extern "C" fn() -> HomeSettings,
+    #[cfg(any(test, feature = "app-test"))]
     pub recents_visit: unsafe extern "C" fn(BookSink, *mut core::ffi::c_void) -> u8,
     pub recent_missing: unsafe extern "C" fn(Text) -> u8,
+    #[cfg(any(test, feature = "app-test"))]
     pub recent_update: unsafe extern "C" fn(*const Book),
     pub opds_count: unsafe extern "C" fn() -> u32,
     pub book_progress: unsafe extern "C" fn(Text) -> i32,
@@ -617,7 +619,7 @@ pub struct Resources {
 
 const _: () = assert!(
     core::mem::size_of::<Resources>()
-        == (43 + 4 * cfg!(any(test, feature = "app-test")) as usize)
+        == (41 + 6 * cfg!(any(test, feature = "app-test")) as usize)
             * core::mem::size_of::<usize>()
 );
 

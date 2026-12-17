@@ -2,6 +2,9 @@
 #[path = "settings/ble.rs"]
 mod ble;
 #[cfg(not(test))]
+#[path = "settings/recent.rs"]
+pub(crate) mod recent;
+#[cfg(not(test))]
 #[path = "settings/save.rs"]
 pub(crate) mod save;
 #[path = "settings/sync.rs"]

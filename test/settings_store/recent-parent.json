@@ -1,0 +1,47 @@
+[
+  {
+    "source": "",
+    "ok": false,
+    "state": "{\"books\":[]}"
+  },
+  {
+    "source": "{}",
+    "ok": true,
+    "state": "{\"books\":[]}"
+  },
+  {
+    "source": "{\"books\":[",
+    "ok": false,
+    "state": "{\"books\":[]}"
+  },
+  {
+    "source": "{\"recentBooks\":[\"legacy\"]}",
+    "ok": true,
+    "state": "{\"books\":[]}"
+  },
+  {
+    "source": "{\"books\":[{\"path\":\"/legacy\",\"cover\":\"old\"}]}",
+    "ok": true,
+    "state": "{\"books\":[{\"path\":\"/legacy\",\"title\":\"\",\"author\":\"\",\"coverBmpPath\":\"\"}]}"
+  },
+  {
+    "source": "{\"books\":[null,1,{\"path\":false,\"title\":3}]}",
+    "ok": true,
+    "state": "{\"books\":[{\"path\":\"\",\"title\":\"\",\"author\":\"\",\"coverBmpPath\":\"\"},{\"path\":\"\",\"title\":\"\",\"author\":\"\",\"coverBmpPath\":\"\"},{\"path\":\"\",\"title\":\"\",\"author\":\"\",\"coverBmpPath\":\"\"}]}"
+  },
+  {
+    "source": "{\"books\":[{\"path\":\"A\",\"path\":\"B\"},{\"path\":\"B\",\"author\":\"dup\"}]}",
+    "ok": true,
+    "state": "{\"books\":[{\"path\":\"B\",\"title\":\"\",\"author\":\"\",\"coverBmpPath\":\"\"},{\"path\":\"B\",\"title\":\"\",\"author\":\"dup\",\"coverBmpPath\":\"\"}]}"
+  },
+  {
+    "source": "{\"books\":[{\"path\":\"/a\\u0000b\",\"title\":\"한글\\n\\\"é\",\"coverBmpPath\":\"/thumb.bmp\"}]}",
+    "ok": true,
+    "state": "{\"books\":[{\"path\":\"/a\",\"title\":\"한글\\n\\\"é\",\"author\":\"\",\"coverBmpPath\":\"/thumb.bmp\"}]}"
+  },
+  {
+    "source": "{\"books\":[{\"path\":\"/0\"},{\"path\":\"/1\"},{\"path\":\"/2\"},{\"path\":\"/3\"},{\"path\":\"/4\"},{\"path\":\"/5\"},{\"path\":\"/6\"},{\"path\":\"/7\"},{\"path\":\"/8\"},{\"path\":\"/9\"},{\"path\":\"/10\"},{\"path\":\"/11\"}]}",
+    "ok": true,
+    "state": "{\"books\":[{\"path\":\"/0\",\"title\":\"\",\"author\":\"\",\"coverBmpPath\":\"\"},{\"path\":\"/1\",\"title\":\"\",\"author\":\"\",\"coverBmpPath\":\"\"},{\"path\":\"/2\",\"title\":\"\",\"author\":\"\",\"coverBmpPath\":\"\"},{\"path\":\"/3\",\"title\":\"\",\"author\":\"\",\"coverBmpPath\":\"\"},{\"path\":\"/4\",\"title\":\"\",\"author\":\"\",\"coverBmpPath\":\"\"},{\"path\":\"/5\",\"title\":\"\",\"author\":\"\",\"coverBmpPath\":\"\"},{\"path\":\"/6\",\"title\":\"\",\"author\":\"\",\"coverBmpPath\":\"\"},{\"path\":\"/7\",\"title\":\"\",\"author\":\"\",\"coverBmpPath\":\"\"},{\"path\":\"/8\",\"title\":\"\",\"author\":\"\",\"coverBmpPath\":\"\"},{\"path\":\"/9\",\"title\":\"\",\"author\":\"\",\"coverBmpPath\":\"\"}]}"
+  }
+]

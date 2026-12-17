@@ -64,7 +64,6 @@
 #include "MappedInputManager.h"
 #include "ReaderFontSizes.h"
 #include "ReaderUtils.h"
-#include "RecentBooksStore.h"
 #include "RustEpubPage.h"
 #include "RustReaderDrawing.h"
 #include "RustReaderLookup.h"
@@ -1732,21 +1731,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
         return static_cast<EndOfBookOptions*>(handle)->render(*target, *mapped);
       },
 
-#ifdef XP_APP_TEST
-      .recents_remove = [](XpAppText path) -> uint8_t { return RECENT_BOOKS.removeByPath(owned(path)); },
-      .recents_add =
-          [](const XpAppBook* value) {
-            RECENT_BOOKS.addBook(view(value->path), view(value->title), view(value->author), view(value->cover));
-          },
-      .recents_update_path =
-          [](XpAppText from, XpAppText to, XpAppText oldCache, XpAppText newCache) {
-            RECENT_BOOKS.updatePath(owned(from), owned(to), owned(oldCache), owned(newCache));
-          },
-#else
-      .store_rows = [](void* storage, XpStoreRows* out) { RECENT_BOOKS.readerRows(storage, out); },
-      .store_rows_close = RecentBooksStore::releaseReaderRows,
-      .store_move_row = [](size_t destination, size_t source) { RECENT_BOOKS.moveReaderRow(destination, source); },
-#endif
       .state_open_path = [] { return text(APP_STATE.openEpubPath); },
       .state_set_open_path =
           [](XpAppText path) { APP_STATE.openEpubPath.assign(reinterpret_cast<const char*>(path.data), path.len); },
@@ -1756,14 +1740,11 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
 #else
       .store_document =
           [](uint8_t operation, void* storage, XpStoreSink* sink, XpStorePersistOps* file, XpStoreState* state) {
-            enum class Operation : uint8_t { State, Recent, Close };
+            enum class Operation : uint8_t { State, Close };
             switch (static_cast<Operation>(operation)) {
               case Operation::State:
                 APP_STATE.beginReaderSave(CrossPointState::getFilePath(), storage, sink, file);
                 *state = APP_STATE.readerView();
-                break;
-              case Operation::Recent:
-                RECENT_BOOKS.beginReaderSave(RecentBooksStore::getFilePath(), storage, sink, file);
                 break;
               case Operation::Close:
                 PersistableStoreBase::endReaderSave(storage);

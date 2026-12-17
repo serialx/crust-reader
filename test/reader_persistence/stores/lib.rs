@@ -45,34 +45,10 @@ mod app_abi {
         pub path_exists: unsafe extern "C" fn(Text) -> u8,
     }
 }
-#[derive(Default)]
-struct Text(Vec<u8>);
-impl Text {
-    fn assign_parts(&mut self, parts: &[&[u8]]) -> Result<(), std::collections::TryReserveError> {
-        let size = parts.iter().map(|p| p.len()).sum::<usize>() + 1;
-        self.0
-            .try_reserve_exact(size.saturating_sub(self.0.len()))?;
-        self.0.clear();
-        for part in parts {
-            self.0.extend_from_slice(part);
-        }
-        self.0.push(0);
-        Ok(())
-    }
-    fn wire(&self) -> app_abi::Text {
-        app_abi::Text {
-            data: self.0.as_ptr(),
-            len: self.0.len().saturating_sub(1),
-        }
-    }
-}
 mod abi {
     use super::*;
     #[repr(C)]
     pub struct XpEpubLeaves {
-        pub store_rows: unsafe extern "C" fn(*mut c_void, *mut settings::Rows),
-        pub store_rows_close: unsafe extern "C" fn(*mut c_void),
-        pub store_move_row: unsafe extern "C" fn(usize, usize),
         pub store_document: unsafe extern "C" fn(
             u8,
             *mut c_void,

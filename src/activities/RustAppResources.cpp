@@ -25,7 +25,6 @@
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "OpdsServerStore.h"
-#include "RecentBooksStore.h"
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 
 #include "components/ListBandPresentation.h"
@@ -58,9 +57,6 @@ Rect rect(XpUiRect r) { return Rect(r.x, r.y, r.w, r.h); }
 XpUiRect rect(Rect r) {
   return {static_cast<int16_t>(r.x), static_cast<int16_t>(r.y), static_cast<int16_t>(r.width),
           static_cast<int16_t>(r.height)};
-}
-XpAppBook bookView(const RecentBook& book) {
-  return {text(book.path), text(book.title), text(book.author), text(book.coverBmpPath)};
 }
 
 struct LibraryReader {
@@ -112,18 +108,7 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
                 static_cast<uint8_t>(SETTINGS.libraryUseMetadata != 0),
                 static_cast<uint8_t>(UITheme::getInstance().hasCoverGridHome())};
       },
-      .recents_visit = [](XpAppBookSink sink, void* context) -> uint8_t {
-        for (const auto& book : RECENT_BOOKS.getBooks()) {
-          const auto view = bookView(book);
-          if (!sink(context, &view)) return 0;
-        }
-        return 1;
-      },
       .recent_missing = [](XpAppText path) -> uint8_t { return !Storage.exists(cstr(path)); },
-      .recent_update =
-          [](const XpAppBook* book) {
-            RECENT_BOOKS.updateBook(owned(book->path), owned(book->title), owned(book->author), owned(book->cover));
-          },
       .opds_count = []() -> uint32_t { return OPDS_STORE.getServers().size(); },
       .book_progress = [](XpAppText path) -> int32_t { return loadBookProgress(owned(path)); },
       .library_open = []() -> void* {

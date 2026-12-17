@@ -149,7 +149,7 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
     }
     // Metadata temporaries must not enlarge the nested page-render dispatcher.
     [[gnu::noinline]] void addRecentBook() {
-      RECENT_BOOKS.addBook(o.bookPath, o.getBookTitle(), o.getBookAuthor(), o.getBookThumbBmpPath());
+      recent_books::addBook(o.bookPath, o.getBookTitle(), o.getBookAuthor(), o.getBookThumbBmpPath());
     }
     [[gnu::noinline]] uint32_t calculateDocument() {
       nonRenderResources().document.emplace(KOReaderDocumentId::calculate(o.bookPath));

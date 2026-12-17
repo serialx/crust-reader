@@ -9,6 +9,35 @@ use core::ffi::c_void;
 use xp_core::i18n::ids::{STR_LIBRARY_REBUILDING, STR_LOADING_POPUP};
 use xp_ui::scene::Rect;
 
+pub(super) unsafe fn visit_recents(
+    _services: &abi::Resources,
+    sink: abi::BookSink,
+    context: *mut c_void,
+) {
+    #[cfg(any(test, feature = "app-test"))]
+    unsafe {
+        (_services.recents_visit)(sink, context);
+    }
+    #[cfg(not(any(test, feature = "app-test")))]
+    crate::settings::recent::visit(|fields| {
+        let [path, title, author, cover] = fields.map(|s| abi::Text {
+            data: s.data,
+            len: s.len,
+        });
+        unsafe {
+            sink(
+                context,
+                &abi::Book {
+                    path,
+                    title,
+                    author,
+                    cover,
+                },
+            ) != 0
+        }
+    });
+}
+
 pub struct Loaded {
     pub identities: Vec<Identity>,
     pub covers: Vec<Text>,
@@ -117,7 +146,8 @@ pub fn load(
     collection.identities.try_reserve_exact(limit).ok()?;
     collection.covers.try_reserve_exact(limit).ok()?;
     unsafe {
-        (services.recents_visit)(
+        visit_recents(
+            services,
             Collection::recent,
             (&mut collection as *mut Collection).cast(),
         )
@@ -268,13 +298,24 @@ pub fn load_cover(
         *cover = base;
     }
     if result == ThumbnailResult::Failed || kind == abi::BOOK_REFLOWABLE {
+        #[cfg(any(test, feature = "app-test"))]
         let recent = abi::Book {
             path: identity.path.wire(),
             title: identity.title.wire(),
             author: identity.author.wire(),
             cover: cover.wire(),
         };
-        unsafe { (services.recent_update)(&recent) };
+        #[cfg(any(test, feature = "app-test"))]
+        unsafe {
+            (services.recent_update)(&recent)
+        };
+        #[cfg(not(any(test, feature = "app-test")))]
+        crate::settings::recent::update([
+            identity.path.bytes(),
+            identity.title.bytes(),
+            identity.author.bytes(),
+            cover.bytes(),
+        ]);
     }
     invalidate();
     true

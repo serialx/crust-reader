@@ -170,7 +170,7 @@ class LibraryListActivity final : public RustActivityAdapter {
   // On the unfiltered Recent shelf the RecentBooksStore entries sit on top, in
   // read order; the modification-time list follows with those books skipped.
   // Entries below pinnedCount() are store rows; the rest go through rowFor().
-  const RecentBook* storeBook(int entry, const XpUiLibraryState* model = nullptr) const;
+  std::optional<RecentBook> storeBook(int entry, const XpUiLibraryState* model = nullptr) const;
   int pinnedCount(const XpUiLibraryState* model = nullptr) const;
   // Re-match the store against the index (chunked scan). Call whenever the
   // index or the store changes.
@@ -214,8 +214,8 @@ class LibraryListActivity final : public RustActivityAdapter {
   // Pinned overlay state: per store entry its RecentAsc row (0xFFFF when the
   // book is not in the index), and the current-direction rows to skip, sorted
   // ascending, so unpinned entries map to sort rows with a <=10-step walk.
-  uint16_t pinnedAscRows[RecentBooksStore::MAX_RECENT_BOOKS] = {};
-  uint16_t overlapRows[RecentBooksStore::MAX_RECENT_BOOKS] = {};
+  uint16_t pinnedAscRows[recent_books::MAX_RECENT_BOOKS] = {};
+  uint16_t overlapRows[recent_books::MAX_RECENT_BOOKS] = {};
   uint8_t pinnedTotal = 0;
   uint8_t overlapCount = 0;
 

@@ -1,67 +1,27 @@
 #pragma once
-#include <PersistableStore.h>
+#include <xp_recent_store.h>
 
-#include <string>
+#include <optional>
 #include <string_view>
-#include <vector>
 
 struct RecentBook {
-  std::string path;
-  std::string title;
-  std::string author;
-  std::string coverBmpPath;
+  std::string_view path, title, author, coverBmpPath;
 };
 
-class RecentBooksStore : public PersistableStore<RecentBooksStore> {
- public:
-  static constexpr int MAX_RECENT_BOOKS = 10;
-
- private:
-  std::vector<RecentBook> recentBooks;
-
-  RecentBooksStore() = default;
-  ~RecentBooksStore() = default;
-
-  friend class PersistableStore<RecentBooksStore>;
-
- public:
-  static const char* getFilePath() { return "/.crosspoint/recent.json"; }
-  void toJson(const XpStoreJsonOps& doc) const;
-  void readerRows(void* storage, XpStoreRows* out);
-  static void releaseReaderRows(void* storage);
-  void moveReaderRow(size_t destination, size_t source);
-  bool fromJson(const XpStoreJsonOps& doc);
-
-  // Add a book to the recent list (moves to front if already exists)
-  void addBook(std::string_view path, std::string_view title, std::string_view author, std::string_view coverBmpPath);
-
-  void updateBook(const std::string& path, const std::string& title, const std::string& author,
-                  const std::string& coverBmpPath);
-
-  // Remove the entry whose path matches (used when a book is removed from recents or finished/read).
-  // Returns true if an entry was found and removed (no-op + false otherwise).
-  // Persistence is best-effort: a failed save is logged, not reflected in the return.
-  bool removeByPath(const std::string& path);
-
-  // Repoint an entry's path (and coverBmpPath, if it lived under the old cache dir) after the
-  // backing file and cache dir were moved on disk. No-op if no entry matches oldPath.
-  // Persists on success. Keeps the entry's list position (does not reorder).
-  void updatePath(const std::string& oldPath, const std::string& newPath, const std::string& oldCachePath,
-                  const std::string& newCachePath);
-
-  // True if the book's backing file is no longer present on the SD card.
-  static bool isMissing(const RecentBook& book);
-
-  // Remove entries whose backing file is no longer on the SD card.
-  // Returns true if any entry was removed. Does not persist — caller decides.
-  bool pruneMissing();
-
-  // Get the list of recent books (most recent first)
-  const std::vector<RecentBook>& getBooks() const { return recentBooks; }
-
-  // Get the count of recent books
-  int getCount() const { return static_cast<int>(recentBooks.size()); }
-};
-
-// Helper macro to access recent books store
-#define RECENT_BOOKS RecentBooksStore::getInstance()
+namespace recent_books {
+inline constexpr int MAX_RECENT_BOOKS = 10;
+inline constexpr char PATH[] = "/.crosspoint/recent.json";
+inline XpStoreBytes bytes(std::string_view s) { return {reinterpret_cast<const uint8_t*>(s.data()), s.size()}; }
+inline void addBook(std::string_view path, std::string_view title, std::string_view author, std::string_view cover) {
+  xp_recent_add(bytes(path), bytes(title), bytes(author), bytes(cover));
+}
+inline bool removeByPath(std::string_view path) { return xp_recent_remove(bytes(path)); }
+inline size_t count() { return xp_recent_at(0, nullptr); }
+// Library mutations take RenderLock. Do not retain these views across a mutation.
+inline std::optional<RecentBook> at(size_t index) {
+  XpStoreBytes fields[4];
+  if (index >= xp_recent_at(index, fields)) return std::nullopt;
+  auto view = [](XpStoreBytes s) { return std::string_view(reinterpret_cast<const char*>(s.data), s.len); };
+  return RecentBook{view(fields[0]), view(fields[1]), view(fields[2]), view(fields[3])};
+}
+}  // namespace recent_books

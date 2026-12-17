@@ -689,17 +689,18 @@ owner/facade compositions from historical synthetic service fixtures.
 
 ## Reader persistence and service boundary
 
-Rust reader code calls the progress writer and the recents/state record codec
-in Rust directly. It owns prune, add, remove, finished-book path replacement,
-and save ordering. Native primitives provide storage operations, row/string
-access, the save mutex and ArduinoJson document operations. Each primitive
-returns before Rust continues; none calls a Rust record or serialization sink.
+Rust owns the recent-book rows, JSON codec, pruning, ordering, metadata,
+finished-book path replacement and save decisions in `settings/recent.rs`.
+Home and EPUB use that store directly. Startup, Library and the other readers
+use `xp_recent_store.h`. Library borrows NUL-terminated fields until the next
+mutation and takes RenderLock for removal. The store mutex serializes access
+through the file operation. The native leaves provide HAL storage, a String
+buffer, locking and diagnostics. None calls Rust.
 Progress keeps the existing open/write/flush/close/remove/rename sequence and
 error messages, including the inherited remove-before-rename power-loss window.
 
-Recents/state containers and ArduinoJson document operations stay C++-owned;
-the record codec and save orchestration are Rust-owned. Native access uses
-one-way primitives. Settings saves run synchronously. Recents UI and Library use their existing facades.
+The app state container stays C++-owned. The Rust reader uses the state
+record codec and controls save ordering. Settings saves run synchronously.
 
 Reader time decisions call the Rust time service directly. Native callbacks
 supply the clock, floor storage, SNTP setup and wait operations. State-path

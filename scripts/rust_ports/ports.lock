@@ -261,14 +261,6 @@ App.placeholder_draw xp_ui_plan_image
 App.placeholder_draw xp_ui_plan_shape
 App.polygon_draw xp_ui_plan_shape
 App.polygon_draw xp_ui_plan_triangle
-App.recent_update xp_store_decode
-App.recent_update xp_store_document
-App.recent_update xp_store_input
-App.recent_update xp_store_mutate
-App.recent_update xp_store_output
-App.recent_update xp_store_output_finish
-App.recent_update xp_store_rows_save
-App.recent_update xp_store_xor
 App.refresh xp_display_abort
 App.refresh xp_display_capabilities
 App.refresh xp_display_drop
@@ -1514,6 +1506,11 @@ Legacy.create xp_png_overlay
 Legacy.create xp_png_render
 Legacy.create xp_png_scratch_size
 Legacy.create xp_png_sleep_header
+Legacy.create xp_recent_add
+Legacy.create xp_recent_at
+Legacy.create xp_recent_prune
+Legacy.create xp_recent_remove
+Legacy.create xp_recent_save
 Legacy.create xp_sd_bind_ui
 Legacy.create xp_sd_catalog_dirty
 Legacy.create xp_sd_catalog_query
@@ -1546,7 +1543,6 @@ Legacy.create xp_store_load
 Legacy.create xp_store_mutate
 Legacy.create xp_store_output
 Legacy.create xp_store_output_finish
-Legacy.create xp_store_prune
 Legacy.create xp_store_rows_load
 Legacy.create xp_store_rows_save
 Legacy.create xp_store_state_save

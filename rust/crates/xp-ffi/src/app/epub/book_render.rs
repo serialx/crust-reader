@@ -1104,7 +1104,11 @@ impl EpubSession {
         if self.model(|state| state.dictionary_notice.is_some()) {
             self.book_popup(ids::STR_DICT_NO_DICT_SET);
         }
-        if unsafe { (self.leaves.fonts_take_corrupt_notice)() } != 0 {
+        #[cfg(feature = "app-test")]
+        let corrupt = unsafe { (self.leaves.fonts_take_corrupt_notice)() } != 0;
+        #[cfg(not(feature = "app-test"))]
+        let corrupt = unsafe { crate::font_sd::xp_sd_font_take_corrupt_notice() } != 0;
+        if corrupt {
             let since = unsafe { (self.runtime.now_ms)() };
             self.model(|state| {
                 state.font_notice = Some(TimedNotice {

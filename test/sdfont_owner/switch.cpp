@@ -170,7 +170,10 @@ void run(size_t failAlloc, size_t failIo, bool screen = false) {
         assert(source.overflowCount == 1);
       }
     }
-    if (corruptGlyph) assert(xp_sd_font_take_corrupt_notice() == 1);
+    if (corruptGlyph) {
+      assert(xp_sd_font_take_corrupt_notice() == 1);
+      assert(xp_sd_font_take_corrupt_notice() == 0);
+    }
     const char* word = "A";
     const size_t length = 1;
     XpSdfontTexts input{&word, &length, 1, nullptr, false, false, false};

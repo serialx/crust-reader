@@ -1134,7 +1134,6 @@ EPUB.end_paint xp_ui_plan_triangle
 EPUB.end_paint xp_ui_reader_list_publish
 EPUB.end_paint xp_ui_reader_list_view
 EPUB.end_paint xp_ui_reader_theme_compose
-EPUB.fonts_take_corrupt_notice xp_sd_font_take_corrupt_notice
 EPUB.input_raw_contact xp_hal_input_adc
 EPUB.local_calendar xp_hal_clock_read
 EPUB.paint_dither xp_font_scanning

@@ -72,7 +72,6 @@ deferred EPUB.child_wifi R6 # Deferred dictionary/selection/chapter child bridge
 deferred EPUB.end_input R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.end_open R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.end_paint R5 # Deferred preview/popup/end-of-book path.
-inherited EPUB.fonts_take_corrupt_notice R-RELAY # Reference-gate entry is already a direct Rust target in the shipping EPUB table, not a native relay; retained for the final R8b classification.
 deferred EPUB.paint_dither R6 # Saved-highlight shade exception: runs on page turns for books with saved clippings; calls the font scan query before dithering.
 physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.
 deferred EPUB.popup_paint R5 # Deferred preview/popup/end-of-book path.

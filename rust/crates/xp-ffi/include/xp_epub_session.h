@@ -408,8 +408,8 @@ typedef struct XpEpubLeaves {
   uint8_t (*fonts_prewarm_begin)(XpEpubFontScan* storage);
   void (*fonts_prewarm_finish_scan)(XpEpubFontScan* storage);
   void (*fonts_prewarm_drop)(XpEpubFontScan* storage);
-#endif
   uint8_t (*fonts_take_corrupt_notice)(void);
+#endif
 #ifndef XP_SD_FONT_CATALOG
   uint8_t (*font_sizes)(XpAppText family, XpAppTextSink sink, void* context);
 #endif
@@ -730,8 +730,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) >= 23 ? 2 : 0) - ((index) >= 120 ? 1 : 0) - ((index) >= 26 ? 1 : 0) - ((index) >= 133 ? 1 : 0) -        \
    ((index) > 98 ? 1 : 0) - ((index) > 108 ? 1 : 0) - ((index) > 109 ? 1 : 0) - ((index) > 110 ? 1 : 0) -           \
    ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) -           \
-   ((index) > 35 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 137
+   ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 136
 #endif
 #else
 #ifdef XP_APP_TEST
@@ -744,8 +744,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
   ((index) - ((index) >= 60 ? 6 : 0) - ((index) >= 86 ? 3 : 0) - ((index) >= 93 ? 1 : 0) - ((index) >= 9 ? 3 : 0) - \
    ((index) >= 23 ? 2 : 0) - ((index) >= 120 ? 1 : 0) - ((index) >= 133 ? 1 : 0) - ((index) > 98 ? 1 : 0) -         \
    ((index) > 109 ? 1 : 0) - ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) -          \
-   ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 140
+   ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 139
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
@@ -793,8 +793,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubLeaves, fonts_prewarm_finish_scan) == 21 * sizeof(
 #endif
 #ifdef XP_APP_TEST
 XP_EPUB_ASSERT(offsetof(XpEpubLeaves, fonts_prewarm_drop) == 22 * sizeof(void (*)(void)), "host font fixture offset");
-#endif
 XP_EPUB_LEAF_OFFSET(fonts_take_corrupt_notice, 24);
+#endif
 #ifndef XP_SD_FONT_CATALOG
 XP_EPUB_LEAF_OFFSET(font_sizes, 25);
 #endif

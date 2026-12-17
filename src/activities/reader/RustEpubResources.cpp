@@ -1409,11 +1409,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .fonts_prewarm_begin = [](XpEpubFontScan* storage) -> uint8_t { return physicalPrewarmBegin(*target, storage); },
       .fonts_prewarm_finish_scan = physicalPrewarmFinish,
       .fonts_prewarm_drop = physicalPrewarmDrop,
-#endif
-#ifdef XP_APP_TEST
       .fonts_take_corrupt_notice = []() -> uint8_t { return SdCardFont::takeCorruptGlyphNotice(); },
-#else
-      .fonts_take_corrupt_notice = xp_sd_font_take_corrupt_notice,
 #endif
 #ifndef XP_SD_FONT_CATALOG
       .font_sizes = [](XpAppText family, XpAppTextSink sink, void* context) -> uint8_t {

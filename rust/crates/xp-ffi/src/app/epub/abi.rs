@@ -446,6 +446,7 @@ pub struct XpEpubLeaves {
         unsafe extern "C" fn(storage: *mut super::render_resources::FontScan),
     #[cfg(feature = "app-test")]
     pub fonts_prewarm_drop: unsafe extern "C" fn(storage: *mut super::render_resources::FontScan),
+    #[cfg(feature = "app-test")]
     pub fonts_take_corrupt_notice: unsafe extern "C" fn() -> u8,
     #[cfg(not(feature = "sd-font-catalog"))]
     pub font_sizes: unsafe extern "C" fn(
@@ -925,6 +926,7 @@ const _: () = {
     );
     #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, fonts_prewarm_drop) == leaf_index(27) * pointer);
+    #[cfg(feature = "app-test")]
     assert!(
         core::mem::offset_of!(XpEpubLeaves, fonts_take_corrupt_notice) == leaf_index(28) * pointer
     );
@@ -1115,7 +1117,7 @@ const fn leaf_index(index: usize) -> usize {
             - if index >= 23 { 2 } else { 0 }
             - if index > 120 { 2 } else { 0 }
             - if index >= 124 { 1 } else { 0 }
-            - if index >= 28 { 4 } else { 0 }
+            - if index >= 29 { 5 } else { 0 }
             - if index > 39 { 1 } else { 0 }
             - if index > 100 { 1 } else { 0 }
             - if index > 102 { 1 } else { 0 }

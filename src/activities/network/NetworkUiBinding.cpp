@@ -93,7 +93,7 @@ __attribute__((noinline)) void paintOtherKinds(GfxRenderer& renderer, const Mapp
 }
 }  // namespace
 
-void networkui::paint(GfxRenderer& renderer, MappedInputManager& input, const XpUiCommand& command, XpUiRect clip,
+void networkui::paint(GfxRenderer& renderer, const MappedInputManager& input, const XpUiCommand& command, XpUiRect clip,
                       const Resource& resource) {
   if (resource.kind == Kind::FlowText)
     paintFlowText(renderer, command, clip, resource);

@@ -207,7 +207,8 @@ void KeyboardEntryActivity::paintChrome(GfxRenderer& renderer, const MappedInput
 }
 
 namespace {
-KeyboardEntryActivity& keyboard(const void* activity) {
+// cppcheck-suppress constParameterPointer // Rust passes a mutable activity for releaseLaunch and textLock.
+KeyboardEntryActivity& keyboard(void* activity) {
   // pushActivity admits this pointer only for the reserved KeyboardEntryActivity name.
   return *static_cast<KeyboardEntryActivity*>(nativeActivity(activity));
 }

@@ -39,5 +39,5 @@ struct Resource {
   const std::string* qr = nullptr;
   uint32_t received = 0, total = 0;
 };
-void paint(GfxRenderer&, MappedInputManager&, const XpUiCommand&, XpUiRect, const Resource&);
+void paint(GfxRenderer&, const MappedInputManager&, const XpUiCommand&, XpUiRect, const Resource&);
 }  // namespace networkui

@@ -195,7 +195,7 @@ struct MappedInputManager {
   };
   Labels mapLabels(const char* a, const char* b, const char* c, const char* d) const { return {a, b, c, d}; }
 };
-static freeink::ui::InputSnapshot touchSnapshotFrom(MappedInputManager& input) { return input.snap; }
+static freeink::ui::InputSnapshot touchSnapshotFrom(const MappedInputManager& input) { return input.snap; }
 static freeink::ui::GfxRendererTarget makeUiTarget(const GfxRenderer&) { return {}; }
 static const freeink::ui::ThemeTokens& refreshSharedUiThemeTokens(freeink::ui::GfxRendererTarget&) {
   static const freeink::ui::ThemeTokens tokens;

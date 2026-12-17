@@ -36,6 +36,9 @@ Wi-Fi selection is a Rust `StableOwner` in `app/wifi`.
 `WifiSelectionActivity` derives from `Activity`; `ActivityManager` identifies it as
 `XP_APP_WIFI` and adopts it into this owner. The native shell retains the SDK target,
 static mutex and auto-connect input. Native result transport remains for compatibility.
+The shell supplies screen, theme and language facts. Rust uses the app font registry
+to measure label widths and line heights, then sets the touch row and preview heights.
+The SDK target still measures wrapped text.
 
 Saved credentials live in `xp-ffi/src/settings/wifi.rs`. The selector and web
 handlers use the same Rust rows. Sleep-time network selection copies rows through

@@ -521,6 +521,14 @@ fn build_app_kind(wifi: bool) -> &'static App {
     let mut epub = leaves::leaves();
     if wifi {
         state(|s| s.wifi_mode = true);
+        unsafe extern "C" fn wifi_width(text: abi::Text, _: i32, _: u8) -> i32 {
+            text.len as i32 * 8
+        }
+        unsafe extern "C" fn wifi_line(_: i32) -> i32 {
+            20
+        }
+        resources.text_width = wifi_width;
+        resources.line_height = wifi_line;
         runtime.now_ms = super::wifi::tests::now;
         runtime.delay_ms = super::wifi::tests::delay;
         epub.input_snapshot = super::wifi::tests::input_snapshot;

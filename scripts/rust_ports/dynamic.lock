@@ -1,11 +1,8 @@
 XP_NETWORK_MODES_PHYSICAL paint
 XP_NETWORK_MODES_PHYSICAL resources
 XP_WIFI_PHYSICAL clock_sync
-XP_WIFI_PHYSICAL layout
-XP_WIFI_PHYSICAL line
 XP_WIFI_PHYSICAL paint
 XP_WIFI_PHYSICAL plugin_drain
-XP_WIFI_PHYSICAL width
 XpAppCompatibility activity_facts
 XpAppCompatibility home_action
 XpAppCompatibility screenshot_info

@@ -59,6 +59,16 @@ unsafe impl Host for NativeHost {
     fn object(&self) -> *mut c_void {
         self.object.as_ptr()
     }
+    fn width(&self, text: &[u8], font: i32, bold: u8) -> i32 {
+        unsafe {
+            self.app
+                .resources
+                .text_width(abi::Text::from_bytes(text), font, bold)
+        }
+    }
+    fn line(&self, font: i32) -> i32 {
+        unsafe { self.app.resources.line_height(font) }
+    }
     fn model_lock(&self) {
         unsafe { (self.app.runtime.model_lock)() };
     }
@@ -107,9 +117,7 @@ unsafe impl Host for NativeHost {
         self.app.navigation.queue(Transition::Pop);
     }
     fn keyboard(&self, hidden: bool) -> bool {
-        let mut layout = core::mem::MaybeUninit::uninit();
-        unsafe { (self.physical().layout)(self.object(), layout.as_mut_ptr()) };
-        let language = unsafe { layout.assume_init() }.language;
+        let language = self.screen_facts().language;
         let title = unsafe {
             CStr::from_ptr(i18n::get(
                 language,

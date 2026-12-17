@@ -20,6 +20,27 @@ use super::test_host::*;
 use core::ffi::CStr;
 use std::{vec, vec::Vec};
 
+#[test]
+fn layout_uses_live_touch_metrics_and_keeps_padding_for_missing_fonts() {
+    let (owner, f) = rig();
+    let base = owner.layout().0.base;
+    assert_eq!((base.list.row_height, base.preview_height), (40, 48));
+    let mut facts = f.layout.get();
+    facts.base.touch = 1;
+    facts.base.list.font = -1;
+    f.layout.set(facts);
+    let base = owner.layout().0.base;
+    assert_eq!((base.list.row_height, base.preview_height), (0, 8));
+}
+
+#[test]
+fn empty_label_is_a_valid_zero_width() {
+    use crate::settings::view::Resources;
+    let (owner, _fixture) = rig();
+    let mut view = view::View { owner: &owner };
+    assert_eq!(view.width(wifi_view::ERROR, 0, 0), Ok(0));
+}
+
 fn phase(owner: &Wifi<TestHost>) -> u8 {
     owner.model(|m| m.state.phase)
 }

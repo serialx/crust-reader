@@ -46,7 +46,7 @@ extern "C" const XpWifiPhysical XP_WIFI_PHYSICAL = [] {
     assert(resourceLocked != bool(acquire));
     resourceLocked = acquire;
   };
-  value.layout = [](void*, XpUiWifiLayout* out) {
+  value.screen_facts = [](void*, XpUiWifiLayout* out) {
     *out = {};
     out->base.safe = {0, 0, 528, 792};
     out->base.list.screen = out->base.safe;
@@ -56,8 +56,6 @@ extern "C" const XpWifiPhysical XP_WIFI_PHYSICAL = [] {
     out->base.tab_height = 24;
     out->base.spacing = 8;
   };
-  value.line = [](void*, int32_t) -> int32_t { return 20; };
-  value.width = [](void*, const char* text, int32_t, uint8_t) -> int32_t { return std::strlen(text) * 8; };
   value.height = [](void*, const char*, int32_t, uint8_t, uint8_t, int16_t) -> int32_t { return 20; };
   value.read_mac = [](uint8_t out[6]) -> int32_t { std::memset(out, 0, 6); return 0; };
   value.station_mode = [] {};
@@ -68,6 +66,11 @@ extern "C" const XpWifiPhysical XP_WIFI_PHYSICAL = [] {
   value.release_resources = [](void*) {};
   return value;
 }();
+
+void wifiMetrics(XpAppResources& resources) {
+  resources.line_height = [](int32_t) -> int32_t { return 20; };
+  resources.text_width = [](XpAppText text, int32_t, uint8_t) -> int32_t { return text.len * 8; };
+}
 
 #include <xp_wifi_store.h>
 extern "C" const XpWifiStorage XP_WIFI_STORAGE{
@@ -82,6 +85,7 @@ extern "C" const XpWifiStorage XP_WIFI_STORAGE{
  .decode=&Unexpected<decltype(XpWifiStorage::decode)>::call,
  .log=&Unexpected<decltype(XpWifiStorage::log)>::call
 };
+
 int main() {
   auto legacy = appTestLegacy();
   legacy.facts = @FACTS@;
@@ -95,6 +99,7 @@ int main() {
     return nullptr;
   };
   auto resources = appTestResources();
+  wifiMetrics(resources);
   resources.paint_scene = [](const XpUiScene* scene, const XpUiPaint* paint) -> uint8_t {
     assert(scene->command_count != 0 && paint && paint->resource);
     ++paints;

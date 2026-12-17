@@ -51,11 +51,9 @@ typedef struct {
   uint8_t (*allow_auto)(void*);
   void (*resource_lock)(void*, uint8_t acquire);
   void (*release_resources)(void*);
-  // language is returned fresh in XpUiWifiLayout's former reserved byte.
-  void (*layout)(void*, XpUiWifiLayout*);
-  int32_t (*width)(void*, const char*, int32_t font, uint8_t bold);
+  // Raw theme, device and language values. Rust resolves touch rows and preview height.
+  void (*screen_facts)(void*, XpUiWifiLayout*);
   int32_t (*height)(void*, const char*, int32_t font, uint8_t bold, uint8_t lines, int16_t width);
-  int32_t (*line)(void*, int32_t font);
   void (*paint)(void*, const XpUiCommand*, XpUiRect, const XpWifiPaintData*);
   int32_t (*read_mac)(uint8_t out[6]);
   void (*station_mode)(void);

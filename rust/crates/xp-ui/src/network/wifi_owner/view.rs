@@ -289,14 +289,7 @@ impl<H: Host> Wifi<H> {
                     prefix,
                     source,
                     i32::from(command.rect.w),
-                    |text| unsafe {
-                        (self.physical().width)(
-                            self.object(),
-                            text.as_ptr().cast(),
-                            command.font,
-                            0,
-                        )
-                    },
+                    |text| self.host.width(&text[..text.len() - 1], command.font, 0),
                 );
                 result.ok()?;
                 data.kind = DrawKind::Centered;
@@ -363,8 +356,8 @@ impl<H: Host> Resources for View<'_, H> {
     }
     fn width(&mut self, id: u32, font: i32, bold: u8) -> Result<i32, Error> {
         let o = self.owner;
-        let text = o.text(id)?;
-        metric(unsafe { (o.physical().width)(o.object(), text, font, bold) })
+        let text = unsafe { CStr::from_ptr(o.text(id)?) };
+        metric(o.host.width(text.to_bytes(), font, bold))
     }
     fn height(
         &mut self,
@@ -379,8 +372,7 @@ impl<H: Host> Resources for View<'_, H> {
         metric(unsafe { (o.physical().height)(o.object(), text, font, bold, lines, width) })
     }
     fn line(&mut self, font: i32) -> Result<i32, Error> {
-        let o = self.owner;
-        metric(unsafe { (o.physical().line)(o.object(), font) })
+        metric(self.owner.host.line(font))
     }
 }
 pub(super) fn bindings<H: Host>(owner: &Wifi<H>) -> Paint {

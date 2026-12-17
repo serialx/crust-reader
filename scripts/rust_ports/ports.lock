@@ -2001,8 +2001,6 @@ Runtime.sleep_enter xp_xtc_owner_init
 Runtime.sleep_enter xp_xtc_owner_open
 Runtime.sleep_enter xp_xtc_owner_view
 WiFi.clock_sync xp_hal_clock_sync
-WiFi.layout xp_font_registry_query
-WiFi.line xp_font_registry_query
 WiFi.paint xp_assets_qr_bitmap
 WiFi.paint xp_assets_qr_draw
 WiFi.paint xp_assets_qr_plan
@@ -2091,8 +2089,6 @@ WiFi.plugin_drain xp_xtc_owner_drop
 WiFi.plugin_drain xp_xtc_owner_init
 WiFi.plugin_drain xp_xtc_owner_open
 WiFi.plugin_drain xp_xtc_owner_view
-WiFi.width xp_font_registry_provider
-WiFi.width xp_native_width
 XP_NETWORK_MODES_PHYSICAL xp_book_bidi_should_shape
 XP_NETWORK_MODES_PHYSICAL xp_font_glyph_miss
 XP_NETWORK_MODES_PHYSICAL xp_font_lookup

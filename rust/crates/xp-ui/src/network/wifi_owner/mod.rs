@@ -50,6 +50,15 @@ pub unsafe trait Host {
     }
     fn physical(&self) -> &Physical;
     fn object(&self) -> *mut c_void;
+    fn screen_facts(&self) -> wifi_view::Layout {
+        let mut out = core::mem::MaybeUninit::uninit();
+        unsafe {
+            (self.physical().screen_facts)(self.object(), out.as_mut_ptr());
+            out.assume_init()
+        }
+    }
+    fn width(&self, text: &[u8], font: i32, bold: u8) -> i32;
+    fn line(&self, font: i32) -> i32;
     fn model_lock(&self);
     fn model_unlock(&self);
     fn render_lock(&self) -> *mut c_void;
@@ -450,8 +459,7 @@ impl<H: Host> Wifi<H> {
     fn prepare(&self, state: &wifi::State) -> Result<(), Error> {
         let _render = self.render_guard();
         let _resource = self.resource();
-        let layout = self.layout();
-        let line = unsafe { (self.physical().line)(self.object(), layout.base.list.font) };
+        let (layout, line) = self.layout();
         let budget = wifi_view::budget(state, &layout, line)?;
         let frame = self.frame();
         // No rendering callback can run while frame storage is being replaced.
@@ -500,12 +508,15 @@ impl<H: Host> Wifi<H> {
         }
         Ok(())
     }
-    fn layout(&self) -> wifi_view::Layout {
-        let mut out = core::mem::MaybeUninit::uninit();
-        unsafe {
-            (self.physical().layout)(self.object(), out.as_mut_ptr());
-            out.assume_init()
+    fn layout(&self) -> (wifi_view::Layout, i32) {
+        let mut layout = self.host.screen_facts();
+        let base = &mut layout.base;
+        let line = self.host.line(base.list.font);
+        if base.touch != 0 {
+            base.list.row_height = 0;
         }
+        base.preview_height = (line * 2 + 8) as i16;
+        (layout, line)
     }
     #[inline(never)]
     fn build(&self) -> Result<(usize, Refresh, bool), Error> {
@@ -515,7 +526,7 @@ impl<H: Host> Wifi<H> {
             unsafe { (*f).state = m.state };
         });
         let state = unsafe { &(*f).state };
-        let mut layout = self.layout();
+        let (mut layout, line) = self.layout();
         let owned = self.owned();
         let list = state.phase == Phase::List as u8;
         unsafe {
@@ -530,7 +541,6 @@ impl<H: Host> Wifi<H> {
                 .get(state.list.selected as usize)
                 .is_some_and(Row::saved)
                 .into();
-            let line = (self.physical().line)(self.object(), layout.base.list.font);
             let budget = wifi_view::budget(state, &layout, line)?;
             let text_need = (*owned)
                 .selected

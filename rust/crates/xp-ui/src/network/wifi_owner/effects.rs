@@ -139,7 +139,7 @@ impl<'a, H: Host> Call<'a, H> {
                 let result = unsafe { (p.read_mac)(mac.as_mut_ptr()) };
                 view::mac(
                     unsafe { &mut (*o.owned()).mac },
-                    o.layout().language,
+                    o.host.screen_facts().language,
                     &mac,
                     result == 0,
                 );
@@ -473,7 +473,7 @@ impl<'a, H: Host> Call<'a, H> {
                     2 => ids::STR_ERROR_CONNECTION_TIMEOUT,
                     _ => ids::STR_ERROR_GENERAL_FAILURE,
                 };
-                unsafe { (*o.owned()).error = i18n::get(o.layout().language, id) };
+                unsafe { (*o.owned()).error = i18n::get(o.host.screen_facts().language, id) };
                 self.flags |= COMMITTED;
             }
             LogComplete => o.diagnostic(Diagnostic::Connected, Bytes::EMPTY, 0),

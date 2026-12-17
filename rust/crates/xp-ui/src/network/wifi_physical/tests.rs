@@ -13,7 +13,7 @@ use core::{
 
 #[test]
 fn physical_leaves_and_narrow_drawing_have_the_frozen_layout() {
-    assert_eq!(size_of::<Physical>(), 29 * size_of::<usize>());
+    assert_eq!(size_of::<Physical>(), 27 * size_of::<usize>());
     assert_eq!(
         core::mem::offset_of!(PaintData, kind),
         4 * size_of::<usize>()

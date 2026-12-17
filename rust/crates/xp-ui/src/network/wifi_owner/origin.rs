@@ -40,7 +40,7 @@ impl<H: Host> Wifi<H> {
         text: &PresentedText,
         commands: &mut [Command],
     ) -> Option<usize> {
-        let mut layout = self.layout();
+        let (mut layout, _) = self.layout();
         layout.language = saved.language;
         layout.base.flags = saved.saved_footer.into();
         let frame = unsafe { &mut *self.frame() };

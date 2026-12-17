@@ -22,7 +22,7 @@ struct WifiPhysical {
   static std::string_view view(XpAppText s) {
     return s.len ? std::string_view(reinterpret_cast<const char*>(s.data), s.len) : std::string_view();
   }
-  static void layout(void*, XpUiWifiLayout*);
+  static void screenFacts(void*, XpUiWifiLayout*);
   static void paint(void*, const XpUiCommand*, XpUiRect, const XpWifiPaintData*);
   static void diagnostic(XpWifiDiagnostic, XpAppText, uint32_t);
   static constexpr XpWifiPhysical table() {
@@ -34,10 +34,7 @@ struct WifiPhysical {
                 xSemaphoreGive(get(o).resourceMutex);
             },
             [](void* o) { get(o).releaseResources(); },
-            layout,
-            [](void* o, const char* text, int32_t font, uint8_t bold) -> int32_t {
-              return get(o).renderer.getTextWidth(font, text, static_cast<EpdFontFamily::Style>(bold));
-            },
+            screenFacts,
             [](void* o, const char* text, int32_t font, uint8_t bold, uint8_t lines, int16_t width) -> int32_t {
               auto& target = get(o).textTarget;
               target.setFont(3, font);
@@ -47,7 +44,6 @@ struct WifiPhysical {
               style.maxLines = lines;
               return freeink::ui::measureWrappedText(target, text, style, width).height;
             },
-            [](void* o, int32_t font) -> int32_t { return get(o).renderer.getLineHeight(font); },
             paint,
             [](uint8_t out[6]) -> int32_t {
               const auto result = esp_read_mac(out, ESP_MAC_WIFI_STA);
@@ -129,10 +125,10 @@ struct WifiPhysical {
 const XpWifiPhysical XP_WIFI_PHYSICAL = WifiPhysical::table();
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
 static_assert(sizeof(XpWifiPaintData) == 20);
-static_assert(sizeof(XpWifiPhysical) == 116);
+static_assert(sizeof(XpWifiPhysical) == 108);
 #endif
 
-void WifiPhysical::layout(void* object, XpUiWifiLayout* out) {
+void WifiPhysical::screenFacts(void* object, XpUiWifiLayout* out) {
   auto& self = get(object);
   const auto& m = UITheme::getInstance().getMetrics();
   const auto fonts = uiScaleSpec();
@@ -147,7 +143,7 @@ void WifiPhysical::layout(void* object, XpUiWifiLayout* out) {
   b.list.area = {deviceSafe.x, deviceSafe.y, deviceSafe.width, deviceSafe.height};
   b.list.font = fonts.bodyFontId;
   b.small_font = fonts.smallFontId;
-  b.list.row_height = self.mappedInput.hasTouch() ? 0 : m.listRowHeight;
+  b.list.row_height = m.listRowHeight;
   b.list.row_gap = m.listRowGap;
   b.list.inset = m.listInset;
   b.list.padding = m.listSidePadding;
@@ -162,7 +158,6 @@ void WifiPhysical::layout(void* object, XpUiWifiLayout* out) {
   b.spacing = m.verticalSpacing;
   b.side_padding = m.contentSidePadding;
   b.touch = self.mappedInput.hasTouch();
-  b.preview_height = self.renderer.getLineHeight(fonts.bodyFontId) * 2 + 8;
   b.fixed_font = UI_10_FONT_ID;
   b.help_font = SMALL_FONT_ID;
   layout.legacy_body_font = UI_12_FONT_ID;

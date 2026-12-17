@@ -118,6 +118,16 @@ unsafe impl Host for TestHost {
             unsafe { alloc::alloc::alloc(layout) }
         }
     }
+    fn width(&self, text: &[u8], _: i32, _: u8) -> i32 {
+        text.len() as i32 * 8
+    }
+    fn line(&self, font: i32) -> i32 {
+        if font == -1 {
+            0
+        } else {
+            20
+        }
+    }
     fn physical(&self) -> &Physical {
         &PHYSICAL
     }
@@ -302,14 +312,12 @@ static PHYSICAL: Physical = Physical {
     allow_auto: c!(a0: *mut c_void; u8; |_| current().auto.get().into()),
     resource_lock: resource,
     release_resources: c!(a0: *mut c_void; (); |_| current().event("sdk_release")),
-    layout: c!(a0: *mut c_void, a1: *mut wifi_view::Layout; (); |_, out| unsafe { out.write(current().layout.get()) }),
-    width: c!(a0: *mut c_void, a1: *const c_char, a2: i32, a3: u8; i32; |_, text, _, _| unsafe { CStr::from_ptr(text) }.to_bytes().len() as i32 * 8),
+    screen_facts: c!(a0: *mut c_void, a1: *mut wifi_view::Layout; (); |_, out| unsafe { out.write(current().layout.get()) }),
     height: c!(a0: *mut c_void, a1: *const c_char, a2: i32, a3: u8, a4: u8, a5: i16; i32; |_, text, _, _, lines, width| {
         let n = unsafe { CStr::from_ptr(text) }.to_bytes().len() as i32 * 8;
         ((n + i32::from(width).max(1) - 1) / i32::from(width).max(1)).min(i32::from(lines).max(1))
             * 20
     }),
-    line: c!(a0: *mut c_void, a1: i32; i32; |_, _| 20),
     paint: c!(a0: *mut c_void, a1: *const Command, a2: Rect, a3: *const PaintData; (); |_, command, _, data| {
         let f = current();
         f.event("draw");

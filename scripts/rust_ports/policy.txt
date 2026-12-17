@@ -81,11 +81,8 @@ deferred EPUB.popup_process_render R5 # Deferred preview/popup/end-of-book path.
 deferred Legacy.create R7 # Deferred legacy activity factory including XTC/TOC; static closure spans all activities.
 inherited Modes.paint R1b # Shared SDK UI font references; references are not proof of execution.
 inherited Modes.resources R1b # Shared SDK UI font references; references are not proof of execution.
-inherited WiFi.layout R1b # Shared SDK UI font references; references are not proof of execution.
-inherited WiFi.line R1b # Shared SDK UI font references; references are not proof of execution.
 inherited WiFi.paint R1b # Shared SDK UI font references; references are not proof of execution.
 inherited WiFi.plugin_drain R3a # Native persistence/state/store or shared app relay.
-inherited WiFi.width R1b # Shared SDK UI font references; references are not proof of execution.
 inherited XP_NETWORK_MODES_PHYSICAL R3a # Native persistence/state/store or shared app relay.
 inherited XP_WIFI_PHYSICAL R3a # Native persistence/state/store or shared app relay.
 deferred xp_dialog_layout R6 # Deferred child dialog/keyboard bridge.

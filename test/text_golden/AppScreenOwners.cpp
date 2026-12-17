@@ -148,19 +148,14 @@ extern "C" void xp_dialog_footer(void*, XpUiRect clip, const XpAppText* l) {
 }
 extern "C" const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL{
     [](void*, XpUiSettingsLayout* l) { listLayout(*l); },
-    [](void*) -> XpUiSettingsResources {
-      return {
-          nullptr,
-          [](void*, uint16_t index, XpUiSettingsRow* row) -> uint8_t {
-            *row = {
-                localized(modeNames[index]), localized(modeDetails[index]), nullptr, uint32_t(index + 1), 0, 0, 1, 0};
-            return 1;
-          },
-          [](void*, const char* t, int32_t, uint8_t) -> int32_t { return strlen(t) * 8; },
-          [](void*, const char*, int32_t, uint8_t, uint8_t, int16_t) -> int32_t { return 20; },
-          [](void*, int32_t) -> int32_t { return 20; },
-          3,
-          0};
+    [](void*) {
+      XpNetworkModeRows rows{};
+      rows.count = 3;
+      for (uint16_t i = 0; i < rows.count; ++i) {
+        rows.keys[i][0] = uint16_t(modeNames[i]);
+        rows.keys[i][1] = uint16_t(modeDetails[i]);
+      }
+      return rows;
     },
     [](void*, const XpUiCommand* c, XpUiRect clip) {
       if (c->resource == XP_UI_NETWORK_HEADER)

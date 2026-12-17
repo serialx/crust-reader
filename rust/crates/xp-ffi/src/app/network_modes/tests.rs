@@ -236,46 +236,28 @@ unsafe extern "C" fn layout(_: *mut c_void, out: *mut Layout) {
         })
     };
 }
-unsafe extern "C" fn row(_: *mut c_void, i: u16, out: *mut DataRow) -> u8 {
-    if i >= 3 {
-        return 0;
-    }
-    unsafe {
-        out.write(DataRow {
-            label: c"Mode".as_ptr(),
-            subtitle: c"Description".as_ptr(),
-            icon: u32::from(i) + 1,
-            ..DataRow::default()
-        })
-    };
-    1
-}
-unsafe extern "C" fn width(_: *mut c_void, _: *const core::ffi::c_char, _: i32, _: u8) -> i32 {
-    60
-}
-unsafe extern "C" fn height(
-    _: *mut c_void,
-    _: *const core::ffi::c_char,
-    _: i32,
-    _: u8,
-    _: u8,
-    _: i16,
-) -> i32 {
-    24
-}
-unsafe extern "C" fn line(_: *mut c_void, _: i32) -> i32 {
-    24
-}
-unsafe extern "C" fn resources(p: *mut c_void) -> Services {
-    Services {
-        context: p,
-        row: Some(row),
-        width: Some(width),
-        height: Some(height),
-        line: Some(line),
+unsafe extern "C" fn rows(_: *mut c_void) -> ModeRows {
+    ModeRows {
+        keys: [[1, 2], [3, 4], [5, 6], [0; 2], [0; 2]],
         count: 3,
-        reserved: 0,
     }
+}
+unsafe extern "C" fn translate(key: u16) -> abi::Text {
+    let text: &[u8] = match key {
+        1 => b"A",
+        3 => b"BB",
+        5 => b"CCC",
+        7 => b"DDDD",
+        9 => b"EEEEE",
+        _ => b"Short text",
+    };
+    abi::Text::from_bytes(text)
+}
+unsafe extern "C" fn width(value: abi::Text, _: i32, _: u8) -> i32 {
+    value.len as i32 * 8
+}
+unsafe extern "C" fn line(_: i32) -> i32 {
+    24
 }
 unsafe extern "C" fn draw(_: *mut c_void, _: *const Command, _: Rect) {
     state(|s| assert!(!s.model));
@@ -294,7 +276,7 @@ unsafe extern "C" fn prepare(p: *mut c_void, cancelled: u8, mode: u8) {
 #[no_mangle]
 static XP_NETWORK_MODES_PHYSICAL: Physical = Physical {
     layout,
-    resources,
+    rows,
     paint: draw,
     scroll_diagnostic: scroll,
     scene_diagnostic: scene_error,
@@ -319,6 +301,9 @@ fn setup() -> &'static App {
         screenshot_info: shot,
     };
     let mut physical = test_resources::resources();
+    physical.translate = translate;
+    physical.text_width = width;
+    physical.line_height = line;
     physical.paint_scene = paint;
     physical.refresh = refresh;
     let mut runtime = test_resources::runtime();
@@ -459,4 +444,41 @@ fn mode_real_app_adoption_failure_keeps_wrapper_and_pending_replace_drops_once()
     drop(guard);
     state(|s| assert_eq!(s.destroyed, 1));
     close();
+}
+
+#[test]
+fn mode_labels_follow_visible_order_and_wrap_subtitles() {
+    let mut app = test_resources::resources();
+    app.translate = translate;
+    app.text_width = width;
+    app.line_height = line;
+    for count in 3..=5 {
+        let rows = ModeRows {
+            keys: [[1, 2], [3, 4], [5, 6], [7, 8], [9, 10]],
+            count,
+        };
+        let mut labels = Labels {
+            rows: &rows,
+            app: &app,
+        };
+        for index in 0..count {
+            let row = labels.row(index).unwrap();
+            let handle = 4 * u32::from(index) + 1;
+            assert_eq!(
+                (row.label, row.subtitle, row.icon),
+                (handle, handle + 1, handle + 3)
+            );
+            assert_eq!(
+                labels.width(row.label, 1, 0),
+                Ok((i32::from(index) + 1) * 8)
+            );
+            assert_eq!(labels.height(row.subtitle, 2, 0, 2, 48), Ok(48));
+            assert_eq!(labels.height(row.subtitle, 2, 0, 1, 48), Ok(24));
+            assert!(labels.text(handle + 2).is_err());
+            assert!(labels.text(row.icon).is_err());
+        }
+        assert!(labels.row(count).is_err());
+        assert!(labels.text(0).is_err());
+        assert!(labels.text(u32::from(count) * 4 + 1).is_err());
+    }
 }

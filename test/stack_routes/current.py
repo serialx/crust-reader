@@ -120,16 +120,25 @@ def qualify(spec, functions, blocks, att, work, proof):
     close = "freeink::content::readerProtectionClose(void*)"
     for label, route in spec["routes"].items():
         chain = route["segments"]
-        # The historical App height callback and SDK layout now reach width through Rust.
+        # Both App and network mode rows now reach width through Rust wrapping.
         for i, name in enumerate(chain):
-            if "XpAppTextLayout" not in name:
-                continue
-            assert name not in functions and chain[i+4] == "xp_native_width"
             prefix = []
-            if chain[i-1].endswith("reader_chrome::list::Resources>::height"):
-                prefix.append("xp_ffi::app::epub::children::list::height")
+            if name.startswith("NetworkModeSelectionActivity::resources()"):
+                assert chain[i-1].endswith("settings_ffi::Services as xp_ui::settings::view::Resources>::height")
+                i -= 1
+                end = i + 6
+                height = "<xp_ffi::app::network_modes::Labels as xp_ui::settings::view::Resources>::height"
+                bind(chain[i-1], height, "rust/crates/xp-ffi/src/app/network_modes.rs:70")
+                prefix.append(height)
+            elif "XpAppTextLayout" in name:
+                end = i + 4
+                if chain[i-1].endswith("reader_chrome::list::Resources>::height"):
+                    prefix.append("xp_ffi::app::epub::children::list::height")
+            else:
+                continue
+            assert name not in functions and chain[end] == "xp_native_width"
             fit = "<xp_ffi::app::text_fit::Fit>::"
-            chain[i:i+4] = [*prefix, "<xp_ffi::app::abi::Resources>::wrapped_height",
+            chain[i:end] = [*prefix, "<xp_ffi::app::abi::Resources>::wrapped_height",
                             fit + "next_line", fit + "fits", fit + "measure",
                             "<xp_ffi::app::abi::Resources>::text_width"]
             break

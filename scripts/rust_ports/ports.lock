@@ -1566,10 +1566,6 @@ Modes.paint xp_ui_plan_image
 Modes.paint xp_ui_plan_shape
 Modes.paint xp_ui_plan_text
 Modes.paint xp_ui_plan_triangle
-Modes.resources xp_font_registry_provider
-Modes.resources xp_font_registry_query
-Modes.resources xp_i18n_get
-Modes.resources xp_native_width
 Runtime.console_service xp_epub_frozen_rows
 Runtime.console_service xp_hal_power_lock
 Runtime.console_service xp_hal_power_unlock

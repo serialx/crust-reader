@@ -1038,7 +1038,6 @@
   "<xp_ui::settings::settings_ffi::Services as xp_ui::settings::view::Resources>::height": {
     "source": "rust/crates/xp-ui/src/settings/settings_ffi.rs:108",
     "targets": [
-      "NetworkModeSelectionActivity::resources()::{lambda(void*, char const*, long, unsigned char, unsigned char, short)#1}::_FUN(void*, char const*, long, unsigned char, unsigned char, short)",
       "SettingsUiActivity::resources()::{lambda(void*, char const*, long, unsigned char, unsigned char, short)#1}::_FUN(void*, char const*, long, unsigned char, unsigned char, short)",
       "UpdateUiActivity::resources()::{lambda(void*, char const*, long, unsigned char, unsigned char, short)#1}::_FUN(void*, char const*, long, unsigned char, unsigned char, short)"
     ]
@@ -1046,6 +1045,7 @@
   "<xp_ui::settings::view::Content as xp_ui::list::Rows>::height": {
     "source": "rust/crates/xp-ui/src/settings/view.rs:169",
     "targets": [
+      "<xp_ffi::app::network_modes::Labels as xp_ui::settings::view::Resources>::height",
       "<xp_ui::settings::settings_ffi::Services as xp_ui::settings::view::Resources>::height"
     ]
   },

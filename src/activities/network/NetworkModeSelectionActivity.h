@@ -17,7 +17,7 @@ class NetworkModeSelectionActivity final : public Activity {
   static constexpr int MAX_ITEM_COUNT = 4;
 #endif
   void physicalLayout(XpUiSettingsLayout&);
-  XpUiSettingsResources resources();
+  XpNetworkModeRows visibleRows() const;
   void paint(const XpUiCommand&, XpUiRect);
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   bool describeSleepRow(const XpUiCommand&, SleepListLeaf&) const;

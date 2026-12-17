@@ -169,7 +169,7 @@ extern "C" __attribute__((weak)) const XpStateStorage XP_STATE_STORAGE = {};
 extern "C" __attribute__((weak)) const XpWifiStorage XP_WIFI_STORAGE = {};
 extern "C" __attribute__((weak))
 const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL = {[](void*, XpUiSettingsLayout*) { std::abort(); },
-                                                          [](void*) -> XpUiSettingsResources { std::abort(); },
+                                                          [](void*) -> XpNetworkModeRows { std::abort(); },
                                                           [](void*, const XpUiCommand*, XpUiRect) { std::abort(); },
                                                           [](int32_t, uint16_t) { std::abort(); },
                                                           [](uint8_t) { std::abort(); },

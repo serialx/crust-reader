@@ -80,9 +80,15 @@ typedef struct {
 } XpWifiPhysical;
 extern const XpWifiPhysical XP_WIFI_PHYSICAL;
 
+// Visible rows in result order. Only translation keys cross the boundary.
+typedef struct {
+  uint16_t keys[5][2];
+  uint16_t count;
+} XpNetworkModeRows;
+
 typedef struct {
   void (*layout)(void*, XpUiSettingsLayout*);
-  XpUiSettingsResources (*resources)(void*);
+  XpNetworkModeRows (*rows)(void*);
   void (*paint)(void*, const XpUiCommand*, XpUiRect);
   void (*scroll_diagnostic)(int32_t delta, uint16_t count);
   void (*scene_diagnostic)(uint8_t invalid);

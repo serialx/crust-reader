@@ -49,33 +49,16 @@ const char* NetworkModeSelectionActivity::text(uint32_t handle) const {
       return nullptr;
   }
 }
-XpUiSettingsResources NetworkModeSelectionActivity::resources() {
-  return {this,
-          [](void* context, uint16_t index, XpUiSettingsRow* out) -> uint8_t {
-            const auto& self = *static_cast<NetworkModeSelectionActivity*>(context);
-            if (index >= self.rowCount) return 0;
-            const auto& row = MODE_ROWS[self.rows[index]];
-            *out = {I18N.get(row.label), I18N.get(row.desc), nullptr, static_cast<uint32_t>(index + 1), 0, 0, 1, 0};
-            return 1;
-          },
-          [](void* context, const char* value, int32_t font, uint8_t bold) -> int32_t {
-            return static_cast<NetworkModeSelectionActivity*>(context)->renderer.getTextWidth(
-                font, value, static_cast<EpdFontFamily::Style>(bold));
-          },
-          [](void* context, const char* value, int32_t font, uint8_t bold, uint8_t lines, int16_t width) -> int32_t {
-            auto& self = *static_cast<NetworkModeSelectionActivity*>(context);
-            self.textTarget.setFont(0, font);
-            fui::TextStyle style;
-            style.font = 0;
-            style.bold = bold;
-            style.maxLines = lines;
-            return fui::measureWrappedText(self.textTarget, value, style, width).height;
-          },
-          [](void* context, int32_t font) -> int32_t {
-            return static_cast<NetworkModeSelectionActivity*>(context)->renderer.getLineHeight(font);
-          },
-          rowCount,
-          0};
+XpNetworkModeRows NetworkModeSelectionActivity::visibleRows() const {
+  XpNetworkModeRows out{};
+  static_assert(MAX_ITEM_COUNT <= sizeof(out.keys) / sizeof(out.keys[0]));
+  out.count = rowCount;
+  for (uint8_t i = 0; i < rowCount; ++i) {
+    const auto& row = MODE_ROWS[rows[i]];
+    out.keys[i][0] = static_cast<uint16_t>(row.label);
+    out.keys[i][1] = static_cast<uint16_t>(row.desc);
+  }
+  return out;
 }
 void NetworkModeSelectionActivity::physicalLayout(XpUiSettingsLayout& layout) {
   const auto& m = UITheme::getInstance().getMetrics();
@@ -159,7 +142,7 @@ NetworkModeSelectionActivity& modes(const void* object) {
 }  // namespace
 const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL = {
     [](void* object, XpUiSettingsLayout* out) { modes(object).physicalLayout(*out); },
-    [](void* object) { return modes(object).resources(); },
+    [](void* object) { return modes(object).visibleRows(); },
     [](void* object, const XpUiCommand* command, XpUiRect clip) { modes(object).paint(*command, clip); },
     [](int32_t delta, uint16_t count) {
       LOG_DBG("LIST", "%s swipe delta=%d count=%d", "NetworkModeSelection", static_cast<int>(delta), count);

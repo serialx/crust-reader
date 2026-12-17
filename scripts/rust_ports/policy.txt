@@ -53,7 +53,6 @@ deferred EPUB.popup_process_render R5 # Deferred preview/popup/end-of-book path.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.
 deferred Legacy.create R7 # Deferred legacy activity factory including XTC/TOC; static closure spans all activities.
 inherited Modes.paint R1b # Shared SDK UI font references; references are not proof of execution.
-inherited Modes.resources R1b # Shared SDK UI font references; references are not proof of execution.
 inherited WiFi.paint R1b # Shared SDK UI font references; references are not proof of execution.
 inherited WiFi.plugin_drain R3a # Native persistence/state/store or shared app relay.
 inherited XP_NETWORK_MODES_PHYSICAL R3a # Native persistence/state/store or shared app relay.
@@ -198,7 +197,6 @@ callback xp_native_render_target # Fills XpPageTarget and XpUiPaint output table
 callback EPUB.input_sources # Returns native-only mapped input probes; Rust supplies a synchronous XpEpubInputQuery with its current Home action and consumes any returned tilt state directly; no pointer is retained.
 callback EPUB.build_allocator # Returns process-lifetime physical allocation/free/log callbacks; no reclaim or Rust callback on firmware.
 callback EPUB.display_source # C2 2d962be9, RustPanelDriver borrows the render task descriptor, painter and scratch until synchronous detach. No paint runs in the SPI2 ISR.
-callback Modes.resources # Returns native settings resources including label/draw function pointers.
 callback EPUB.time_services # Returns native time service callbacks; no Rust callback parameter is retained.
 callback EPUB.time_start_sync # Registers a Rust time notification callback for asynchronous SNTP completion; review context lifetime.
 callback EPUB.store_document # Returns a native document through the borrowed Rust sink.

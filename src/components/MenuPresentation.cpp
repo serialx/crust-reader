@@ -110,7 +110,7 @@ struct MenuPresentation {
 };
 // Rebuild the outgoing selector after its Rust owner and command storage have been released.
 extern "C" uint16_t xp_join_network_commands(XpUiCommand*, const XpUiListState*, const XpUiSettingsLayout*,
-                                             XpUiSettingsResources*);
+                                             const XpNetworkModeRows*);
 
 class JoinNetworkOrigin final : public NavigationList {
   const XpUiListState state;
@@ -126,8 +126,8 @@ class JoinNetworkOrigin final : public NavigationList {
     if (!activity || !commands) return false;
     XpUiSettingsLayout layout{};
     activity->physicalLayout(layout);
-    auto resources = activity->resources();
-    const auto used = xp_join_network_commands(commands.get(), &state, &layout, &resources);
+    const auto visible = activity->visibleRows();
+    const auto used = xp_join_network_commands(commands.get(), &state, &layout, &visible);
     if (!used) return false;
     const XpUiScene scene{commands.get(), nullptr, nullptr, 1, used, 0, 0, XP_UI_NONE, 0};
     MenuRows rows{activity.get(), {}};

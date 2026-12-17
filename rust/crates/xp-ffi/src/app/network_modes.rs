@@ -7,17 +7,88 @@ use xp_ui::{
         modes_owner::{self, Host},
         usb_view::{FOOTER, HEADER},
     },
-    scene::{Command, Rect, Refresh, Scene},
-    settings::{
-        settings_ffi::{DataRow, Services},
-        view::{Layout, Resources},
-    },
+    scene::{Command, Error, Rect, Refresh, Scene},
+    settings::view::{Layout, Resources, Row},
 };
+
+#[repr(C)]
+struct ModeRows {
+    keys: [[u16; 2]; 5],
+    count: u16,
+}
+
+struct Labels<'a> {
+    rows: &'a ModeRows,
+    app: &'a abi::Resources,
+}
+
+impl Labels<'_> {
+    fn text(&self, handle: u32) -> Result<abi::Text, Error> {
+        let h = handle.checked_sub(1).ok_or(Error::Invalid)?;
+        if h / 4 >= u32::from(self.rows.count) {
+            return Err(Error::Invalid);
+        }
+        let key = self
+            .rows
+            .keys
+            .get((h / 4) as usize)
+            .and_then(|keys| keys.get((h % 4) as usize))
+            .ok_or(Error::Invalid)?;
+        // Resolve in the current language. Commands retain handles, never text pointers.
+        Ok(unsafe { self.app.translate(*key) })
+    }
+}
+
+fn metric(value: i32) -> Result<i32, Error> {
+    if (0..=i32::from(i16::MAX)).contains(&value) {
+        Ok(value)
+    } else {
+        Err(Error::Invalid)
+    }
+}
+
+impl Resources for Labels<'_> {
+    fn window(&mut self, _: u16, _: u16) -> Result<(), Error> {
+        Ok(())
+    }
+    fn row(&mut self, index: u16) -> Result<Row, Error> {
+        if index >= self.rows.count || usize::from(index) >= self.rows.keys.len() {
+            return Err(Error::Invalid);
+        }
+        let label = u32::from(index) * 4 + 1;
+        Ok(Row {
+            label,
+            subtitle: label + 1,
+            icon: label + 3,
+            enabled: 1,
+            ..Row::default()
+        })
+    }
+    fn width(&mut self, handle: u32, font: i32, bold: u8) -> Result<i32, Error> {
+        metric(unsafe { self.app.text_width(self.text(handle)?, font, bold) })
+    }
+    fn height(
+        &mut self,
+        handle: u32,
+        font: i32,
+        bold: u8,
+        lines: u8,
+        width: i16,
+    ) -> Result<i32, Error> {
+        metric(i32::from(unsafe {
+            self.app
+                .wrapped_height(self.text(handle)?, font, width, bold, lines)
+        }))
+    }
+    fn line(&mut self, font: i32) -> Result<i32, Error> {
+        metric(unsafe { self.app.line_height(font) })
+    }
+}
 
 #[repr(C)]
 struct Physical {
     layout: unsafe extern "C" fn(*mut c_void, *mut Layout),
-    resources: unsafe extern "C" fn(*mut c_void) -> Services,
+    rows: unsafe extern "C" fn(*mut c_void) -> ModeRows,
     paint: unsafe extern "C" fn(*mut c_void, *const Command, Rect),
     scroll_diagnostic: unsafe extern "C" fn(i32, u16),
     scene_diagnostic: unsafe extern "C" fn(u8),
@@ -66,8 +137,8 @@ impl NativeHost {
     fn facts(&self) -> abi::LegacyFacts {
         unsafe { (self.app.legacy.facts)(self.object.as_ptr(), 0, 0) }
     }
-    fn resources(&self) -> Services {
-        unsafe { (XP_NETWORK_MODES_PHYSICAL.resources)(self.object.as_ptr()) }
+    fn rows(&self) -> ModeRows {
+        unsafe { (XP_NETWORK_MODES_PHYSICAL.rows)(self.object.as_ptr()) }
     }
     fn valid(&self, handle: u32, generation: u32) -> bool {
         if generation != 1 {
@@ -79,25 +150,7 @@ impl NativeHost {
         let Some(h) = handle.checked_sub(1) else {
             return false;
         };
-        let resources = self.resources();
-        if h / 4 >= u32::from(resources.count) {
-            return false;
-        }
-        if h % 4 == 3 {
-            return true;
-        }
-        let mut row = DataRow::default();
-        let Some(read) = resources.row else {
-            return false;
-        };
-        if unsafe { read(resources.context, (h / 4) as u16, &mut row) } == 0 {
-            return false;
-        }
-        match h % 4 {
-            0 => !row.label.is_null(),
-            1 => !row.subtitle.is_null(),
-            _ => false,
-        }
+        h / 4 < u32::from(self.count()) && h % 4 != 2
     }
 }
 unsafe impl Host for NativeHost {
@@ -119,7 +172,7 @@ unsafe impl Host for NativeHost {
         unsafe { (self.app.legacy.exit)(self.object.as_ptr()) };
     }
     fn count(&self) -> u16 {
-        self.resources().count
+        self.rows().count
     }
     fn layout(&self) -> Layout {
         let mut out = core::mem::MaybeUninit::uninit();
@@ -129,7 +182,10 @@ unsafe impl Host for NativeHost {
         }
     }
     fn with_resources<R>(&self, consume: impl FnOnce(&mut dyn Resources) -> R) -> R {
-        consume(&mut self.resources())
+        consume(&mut Labels {
+            rows: &self.rows(),
+            app: self.app.resources,
+        })
     }
     type Painted<'a> = super::scene::Painted<'a>;
     #[inline(never)]
@@ -321,19 +377,22 @@ unsafe extern "C" fn xp_join_network_commands(
     commands: &mut [Command; 24],
     state: &xp_ui::model::ListState,
     layout: &Layout,
-    resources: &mut Services,
+    rows: &ModeRows,
 ) -> u16 {
     let mut shown = *state;
     shown.pending_scroll = 0;
     shown.follow = 0;
-    let count = resources.count;
+    let Some(app) = app() else { return 0 };
     xp_ui::network::modes::build(
         commands,
         &mut Default::default(),
         shown,
         *layout,
-        resources,
-        count,
+        &mut Labels {
+            rows,
+            app: app.resources,
+        },
+        rows.count,
     )
     .map_or(0, |(_, used)| used as u16)
 }

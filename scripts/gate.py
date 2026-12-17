@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""Run the Crust firmware checks from the checkout under test. See gate.md."""
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+import gate_evidence as evidence
+
+STAGES = ("format", "rust", "host", "default", "ports", "analysis", "stack",
+          "boards", "ui_oracle", "capture", "compare", "heap")
+BOARDS = ("sticky", "x4pro", "x4c", "papermono", "metalio_eink4", "eego_a4",
+          "picco", "onepage", "ws397")
+UI = Path("test/ui_screens")
+BUILD = Path(".pio/build")
+
+
+def revision(ref):
+    return subprocess.check_output(
+        ["git", "rev-parse", "--verify", "--end-of-options", ref + "^{commit}"],
+        text=True).strip()
+
+
+@contextlib.contextmanager
+def exclusive(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+@contextlib.contextmanager
+def slot(paths, owner):
+    for path in paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    while True:
+        for path in paths:
+            try:
+                path.mkdir()
+            except FileExistsError:
+                continue
+            try:
+                (path / "owner").write_text(owner + "\n")
+                yield
+            finally:
+                (path / "owner").unlink(missing_ok=True)
+                path.rmdir()
+            return
+        time.sleep(60)
+
+
+def execute(argv, *, capture, **kwargs):
+    # matrix.py starts separate capture and emulator processes. Stop the entire
+    # group before the slot becomes available to another worker.
+    if not capture:
+        return subprocess.run(argv, **kwargs).returncode
+    with subprocess.Popen(argv, start_new_session=True, **kwargs) as process:
+        try:
+            return process.wait()
+        except KeyboardInterrupt:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+            raise
+
+
+class Gate:
+    def __init__(self, args):
+        self.args = args
+        self.out = args.out
+        self.base = None
+        self.source = args.source
+        self.env = dict.fromkeys(("CARGO_BUILD_JOBS", "CMAKE_BUILD_PARALLEL_LEVEL",
+                                  "CTEST_PARALLEL_LEVEL", "RUST_TEST_THREADS"), str(args.jobs))
+        self.env["RUSTC_BOOTSTRAP"] = "1"
+        self.summary = dict(cwd=str(Path.cwd()), stages={}, environment=self.env, groups=args.groups)
+
+    def save(self):
+        tmp = self.out / "summary.tmp"
+        tmp.write_text(json.dumps(self.summary, indent=2) + "\n")
+        tmp.replace(self.out / "summary.json")
+
+    def command(self, *argv, cwd=".", log=None, output=None, env=None):
+        log = log or f"{self.name}-{len(self.stage['commands']) + 1}.log"
+        entry = dict(argv=list(map(str, argv)), cwd=cwd, log=log, environment=env or {},
+                     exit_status=None)
+        self.stage["commands"].append(entry)
+        if output:
+            entry["stdout"] = output
+        self.save()
+        start = time.monotonic()
+        try:
+            with contextlib.ExitStack() as files:
+                stream = files.enter_context((self.out / log).open("wb"))
+                stdout = files.enter_context((self.out / output).open("wb")) if output else stream
+                code = execute(entry["argv"], capture=self.name == "capture", cwd=cwd,
+                               stdout=stdout, stderr=stream,
+                               env={**os.environ, **self.env, **entry["environment"]})
+                entry["exit_status"] = code
+                if code:
+                    raise RuntimeError(f"exit {code}, see {log}")
+        finally:
+            entry["seconds"] = round(time.monotonic() - start, 3)
+
+    def run(self, names):
+        stages = self.summary["stages"]
+        for name in names:
+            stages[name] = dict(result="not_run", commands=[], exit_status=None, seconds=0)
+        self.summary["result"] = "running"
+        self.summary["argv"] = sys.argv
+        try:
+            self.head = revision("HEAD")
+            self.parent = revision(self.args.parent)
+            self.summary.update(revision=self.head, parent=self.parent)
+        except (OSError, subprocess.CalledProcessError) as exc:
+            self.summary.update(result="failed", reason=str(exc))
+            self.save()
+            print(f"Cannot resolve revisions: {exc}", file=sys.stderr)
+            return 1
+        self.save()
+        for name in names:
+            self.name, self.stage = name, stages[name]
+            start = time.monotonic()
+            print(f"{name} ...", flush=True)
+            try:
+                self.stage["result"] = "running"
+                self.save()
+                getattr(self, name)()
+                self.stage.update(result="passed", exit_status=0)
+            except (Exception, KeyboardInterrupt) as exc:
+                missing = isinstance(exc, FileNotFoundError)
+                commands = self.stage["commands"]
+                code = commands[-1]["exit_status"] if commands else None
+                self.stage.update(result="not_run" if missing else "failed",
+                                  reason=str(exc) or type(exc).__name__,
+                                  exit_status=None if missing else code or 1)
+                self.summary["result"] = "failed"
+                for later in names[names.index(name) + 1:]:
+                    stages[later]["reason"] = f"stopped at {name}"
+                print(f"{name} {self.stage['result']}: {self.stage['reason']}", file=sys.stderr)
+                return 1
+            finally:
+                self.stage["seconds"] = round(time.monotonic() - start, 3)
+                (self.out / f"{name}.json").write_text(json.dumps(self.stage, indent=2) + "\n")
+                self.save()
+        self.summary["result"] = "passed"
+        self.save()
+        return 0
+
+    def format(self):
+        self.command("git", "diff", "--quiet", "HEAD")
+        self.command(shutil.which("clang-format-21") or "clang-format", "--version")
+        self.command("./bin/clang-format-fix")
+        self.command("git", "diff", "--exit-code")
+        self.command("cargo", "fmt", "--check", cwd="rust")
+
+    def rust(self):
+        self.command("cargo", "test", "--locked", "-p", "xp-core", "-p", "xp-layout",
+                     "-p", "xp-gif", "-p", "xp-ui", "-p", "xp-display", cwd="rust")
+
+    def host(self):
+        self.command("python3", "-m", "unittest", "discover", "-s", "test", "-p", "test_firmware_stats.py")
+        self.command("node", "--test", "test/firmware_comment.test.js")
+        options = []
+        if sys.platform == "darwin":
+            self.command("rustc", "--print", "target-libdir", cwd="rust", log="libdir.log")
+            nm = Path((self.out / "libdir.log").read_text().strip()).parent / "bin/llvm-nm"
+            if not nm.is_file():
+                raise FileNotFoundError(f"Rust llvm-tools missing: {nm}")
+            options.append(f"-DXP_TEST_NM={nm}")
+        # CMake honors a logical PWD (e.g. /tmp on macOS). Reader fixtures
+        # compare their own paths with the resolved checkout root.
+        self.command("cmake", "-S", "test", "-B", "build/test", "-G", "Ninja",
+                     "-DCMAKE_BUILD_TYPE=Release", *options, env={"PWD": str(Path.cwd())})
+        self.command("test/run_host_tests.sh", "default", "build/test", log="host.log")
+
+    def pio(self, profile, log, *command):
+        # The pinned platform installs tools under core_dir/tools, outside packages_dir.
+        if profile in BOARDS:
+            kind = profile if profile in ("sticky", "onepage") else "prebuilt"
+            core = self.args.cores.resolve() / kind
+            directory = self.args.board_dir / profile
+            # A fresh penv otherwise installs the latest Core for nested
+            # builds, which can replace SCons while the outer build uses it.
+            env = {"UV_CONSTRAINT": str(Path(__file__).resolve().with_name("gate-pio.txt")),
+                   "PLATFORMIO_PACKAGES_DIR": str(core / "packages"),
+                   "PLATFORMIO_PLATFORMS_DIR": str(core / "platforms"),
+                   "PLATFORMIO_CACHE_DIR": str(core / ".cache")}
+        else:
+            core = Path(os.getenv("PLATFORMIO_CORE_DIR", Path.home() / ".platformio")).resolve()
+            # check invokes run internally without --disable-auto-clean. It can
+            # remove the linked default ELF before the stack stage.
+            directory = (BUILD.parent / "check" if command[0] == "check" else BUILD).resolve()
+            env = {"PLATFORMIO_PACKAGES_DIR": os.getenv("PLATFORMIO_PACKAGES_DIR", str(core / "packages"))}
+        env.update(PLATFORMIO_CORE_DIR=str(core), PLATFORMIO_BUILD_DIR=str(directory))
+        with exclusive(core / ".crust-gate.lock"):
+            self.command("pio", *command, log=log, env=env)
+
+    def build(self, profile, log):
+        self.pio(profile, log, "run", "--disable-auto-clean", "-e", profile, "-j", self.args.jobs)
+
+    def boards(self):
+        for profile in self.args.boards:
+            self.build(profile, profile + ".log")
+
+    def default(self):
+        self.build("default", "pio.log")
+        self.command("python3", ".github/scripts/firmware-stats.py", self.out / "pio.log",
+                     "default", self.head, BUILD / "default/firmware.bin", self.parent,
+                     output="firmware-stats.json")
+        self.stage["after"] = evidence.stats(self.out)
+        self.stage["image_sha256"] = evidence.digest(BUILD / "default/firmware.bin")
+        if self.base:
+            self.stage["before"] = evidence.stats(self.base)
+
+    def analysis(self):
+        self.pio("default", "check.log", "check", "--fail-on-defect", "low",
+                 "--fail-on-defect", "medium", "--fail-on-defect", "high")
+
+    def ports(self):
+        # The shared default includes X4. Match check_rust_ports_build.py's
+        # feature selection from rust_display_features.py.
+        self.command("python3", "scripts/check_rust_ports.py", "--ssd1677-resident")
+
+    def stack(self):
+        self.command("python3", "test/stack_routes/audit.py", "--elf", BUILD / "default/firmware.elf",
+                     "--out", self.out / "stack-audit", log="stack.log")
+        if self.base:
+            before, after = map(evidence.stack_totals, (self.base, self.out))
+            self.stage["changed_routes"] = evidence.differences(before, after)
+            self.stage["routes"] = len(after)
+
+    def ui_oracle(self):
+        self.build("ui_oracle", "ui.log")
+        snapshot = self.out / "capture-build"
+        snapshot.mkdir()
+        for name in evidence.ARTIFACTS:
+            shutil.copyfile(BUILD / "ui_oracle" / name, snapshot / name)
+            (snapshot / name).chmod(0o444)
+        snapshot.chmod(0o555)
+        self.stage["artifacts"] = {name: evidence.digest(snapshot / name) for name in evidence.ARTIFACTS}
+
+    def baseline(self):
+        self.base = evidence.bundle_path(self.args.store, self.parent)
+        self.summary["baseline"] = str(self.base)
+        hashes = evidence.check_bundle(self.base, self.parent)
+        if hashes != evidence.read(self.base / "hashes.json"):
+            raise ValueError("Baseline reports changed after publication")
+
+    def publish(self):
+        # Only publish complete matrices. The existing comparator validates every PNG
+        # and, with an explicit selection, checks the declared screen set too.
+        source = self.args.publish.resolve()
+        dest = evidence.bundle_path(self.args.store, self.head)
+        if dest.exists():
+            raise FileExistsError(f"Baseline already exists: {dest}")
+        if (source / "summary.json").exists():
+            summary = evidence.read(source / "summary.json")
+            if summary["result"] != "passed" or summary["revision"] != self.head:
+                raise ValueError("Publication requires successful results for HEAD")
+        elif not (source / "READY").is_file():
+            raise ValueError("External baseline is not marked READY")
+        hashes = evidence.check_bundle(source, self.head)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+            # Preserve sparse emulator card images. An ordinary copy can expand to TB.
+            files = ["pio.log", "firmware-stats.json", "check.log", "stack-audit", "capture-build", "before"]
+            self.command("cp", "-cR" if sys.platform == "darwin" else "-a",
+                         *(source / f for f in files), tmp)
+            if evidence.check_bundle(Path(tmp), self.head) != hashes:
+                raise ValueError("Baseline changed while copying")
+            capture = Path(tmp) / "before"
+            self.command(sys.executable, UI / "compare.py", capture, capture, "--machines", "x3", "x4",
+                         "--json", self.out / "self-check.json")
+            (Path(tmp) / "hashes.json").write_text(json.dumps(hashes, indent=2) + "\n")
+            Path(tmp).rename(dest)
+        self.summary["published"] = str(dest)
+
+    def input_stage(self, name):
+        if name in self.args.stages:
+            return self.out, self.summary["stages"][name]
+        if not self.args.source:
+            raise FileNotFoundError(f"Select {name} or provide its previous run with --source")
+        summary = evidence.read(self.source / "summary.json")
+        if summary["revision"] != self.head:
+            raise ValueError("Source run is from a different candidate revision")
+        stage = summary["stages"].get(name, {})
+        if stage.get("result") != "passed":
+            raise ValueError(f"Missing successful {name} stage in source run")
+        return self.source, stage
+
+    def capture(self):
+        root, ui = self.input_stage("ui_oracle")
+        build = root / "capture-build"
+        if not self.args.identity or not self.args.identity.is_file():
+            raise FileNotFoundError("Supply --identity pointing to emulator-identity.json")
+        for name in evidence.ARTIFACTS:
+            if not (build / name).is_file() or (build / name).stat().st_mode & 0o222:
+                raise ValueError(f"Missing or writable snapshot file: {build / name}")
+            if evidence.digest(build / name) != ui["artifacts"][name]:
+                raise ValueError(f"Snapshot changed after build: {name}")
+        if self.args.groups:
+            script, extra = "capture.py", ["--groups", *self.args.groups]
+        else:
+            script, extra = "matrix.py", ["--jobs", min(4, self.args.jobs)]
+        with slot(self.args.slots, self.args.owner):
+            self.command(sys.executable, UI / script, "--build", build, "--emulator-identity",
+                         self.args.identity, "--out", self.out / "before", *extra, log="capture.log")
+
+        self.stage["manifest_sha256"] = evidence.digest(self.out / "before/manifest.json")
+
+    def candidate(self):
+        root, capture = self.input_stage("capture")
+        path = root / "before"
+        if evidence.digest(path / "manifest.json") != capture["manifest_sha256"]:
+            raise ValueError("Candidate manifest changed after capture")
+        return path
+
+    def compare(self):
+        selection = ["--groups", *self.args.groups] if self.args.groups else []
+        result = self.out / "comparison.json"
+        self.command(sys.executable, UI / "compare.py", self.base / "before", self.candidate(),
+                     "--json", result, *selection)
+        self.stage["comparison"] = {k: v for k, v in evidence.read(result).items() if k != "results"}
+
+    def heap(self):
+        if "compare" not in self.args.stages:
+            self.compare()
+        self.command(sys.executable, evidence.__file__, self.base / "before", self.candidate(),
+                     *(self.args.groups or []), output="heap-pairs.json")
+        pairs = evidence.read(self.out / "heap-pairs.json")
+        self.stage["screens"] = len(pairs)
+        self.stage["paired"] = sum(bool(row["before"].keys() & row["after"].keys()) for row in pairs.values())
+        if not self.stage["paired"]:
+            raise ValueError("No paired heap samples in the selected screen intervals")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--parent", default="HEAD^")
+    parser.add_argument("--stages", choices=STAGES, nargs="+", default=STAGES)
+    parser.add_argument("--boards", choices=BOARDS, nargs="+", default=BOARDS)
+    parser.add_argument("--jobs", "-j", type=int, default=3)
+    parser.add_argument("--cores", type=Path, default=Path.home() / ".platformio/crust-gate")
+    parser.add_argument("--board-dir", type=Path)
+    parser.add_argument("--groups", nargs="+")
+    parser.add_argument("--store", type=Path, help="shared baseline root")
+    parser.add_argument("--publish", type=Path, help="publish a qualified HEAD run instead of running checks")
+    parser.add_argument("--source", type=Path, help="earlier run supplying a snapshot or capture")
+    parser.add_argument("--identity", type=Path, help="emulator-identity.json")
+    parser.add_argument("--slots", type=Path, nargs="+", help="alternative lock directories")
+    parser.add_argument("--owner", default=Path.cwd().name)
+    args = parser.parse_args()
+    names = [name for name in STAGES if name in args.stages]
+    if args.publish:
+        if args.stages is not STAGES or args.groups or args.source:
+            parser.error("publication requires a complete run and takes no stage selection")
+        names = ["publish"]
+    elif args.store:
+        names.insert(0, "baseline")
+    if not args.store and {"publish", "compare", "heap"}.intersection(names):
+        parser.error("supply --store for publication or comparison")
+    if not args.slots:
+        args.slots = ([Path("/tmp/crust/emulator.lock.3")] if args.groups else
+                      [Path("/tmp/crust/emulator.lock"), Path("/tmp/crust/emulator.lock.2")])
+    if args.jobs < 1:
+        parser.error("jobs must be positive")
+    if args.store:
+        args.store = args.store.resolve()
+        if args.store.is_relative_to(Path.cwd()):
+            parser.error("use a baseline store outside the repository")
+    args.out = args.out.resolve()
+    if args.out.is_relative_to(Path.cwd()):
+        parser.error("use a fresh output directory outside the repository")
+    args.board_dir = (args.board_dir or args.out / "boards").resolve()
+    if args.out.exists():
+        parser.error(f"output already exists: {args.out}")
+    args.out.mkdir(parents=True)
+    gate = Gate(args)
+    with exclusive(Path(".pio/gate.lock")):
+        return gate.run(names)
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    signal.signal(signal.SIGHUP, signal.default_int_handler)
+    raise SystemExit(main())

@@ -1,0 +1,2 @@
+# Match CI's Core in pioarduino's nested board builds, including the SCons version.
+pioarduino==6.1.19

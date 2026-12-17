@@ -1,0 +1,151 @@
+# Run the firmware checks
+
+Run [gate.py](gate.py) from the root of a clean checkout of the revision under
+test. The [verification rules](../.agents/rules/testing-debugging.md#firmware-checks)
+still decide what to run and how to judge differences. The driver records
+measurements and preserves the existing tools' exit codes. It does not decide
+whether to accept a size increase, an inherited finding or an intentional change.
+
+## Prepare both checkouts
+
+Use Python 3.11 or newer on macOS or Linux. Use the screen harness virtual
+environment for the driver. Put PlatformIO, the pinned Rust tools, the RISC-V
+tools, clang-format 21, CMake, Ninja, Node and the usual CI dependencies on
+PATH. On macOS install Rust's llvm-tools for the toolchain selected in
+`rust/`. Initialize the pinned SDK with `git submodule update --init --recursive`.
+
+Follow the [emulator setup](../test/ui_screens/README.md#prerequisites-and-build)
+once. Use the same emulator identity on both sides. Install the
+[complete UI fixture section](../test/ui_screens/README.md#local-activity-entry-fixtures)
+in each checkout's ignored `platformio.local.ini`, including the update hooks.
+Follow the [version and build rules](../.agents/rules/testing-debugging.md#build-size-and-stack).
+Match the version text, tool versions, package paths and overrides. Absolute
+framework paths can appear in the image. The driver preserves local configuration
+and adds no firmware flags. When changing the C3 package path, start with a
+fresh checkout with empty build and SCons caches. Old object paths can
+otherwise coexist with new ones and fail the port gate. A cached Arduino
+object can also retain an old path after a clean build.
+
+The examples assume the virtual environment is active. Set these paths to your
+local directories. Each output directory must be new and outside the checkout.
+
+```sh
+store=/tmp/crust/baselines
+identity=/tmp/crust/base/emulator/emulator-identity.json
+run=/tmp/crust/check-1
+```
+
+## Full candidate run
+
+Use the task parent in place of `HEAD^` for a multi-commit unit.
+
+```sh
+python3 scripts/gate.py --out "$run" --parent HEAD^ --store "$store" --identity "$identity" -j 3
+```
+
+After validating the baseline, the default order is
+`format rust host default ports analysis stack boards ui_oracle capture compare heap`.
+The host stage includes the Python and Node firmware statistics tests and
+the default CMake/CTest lane. The port check uses the freshly built objects
+and the same `--ssd1677-resident` option as the
+[default X4 build hook](check_rust_ports_build.py).
+The next PlatformIO command after the default build is the full static analysis.
+The stack stage compares linked route and sleep totals. All nine additional
+[CI boards](../.github/workflows/ci.yml) build in order. The UI build regenerates
+the normal translations after the board builds. The full capture uses
+[the matrix](../test/ui_screens/matrix.py) on both boards and polarities.
+`-j` limits jobs per command, including Cargo, CMake, CTest and the emulator
+(up to four shards). The host wrapper further limits Cargo to one job.
+
+Read `summary.json` for the selected stages, argv, working directories, job
+limits, exit codes, elapsed seconds and output paths. Each stage also has a
+JSON record and command logs under `--out`. A missing program or prerequisite
+leaves the check `not_run`. A nonzero command fails the stage. Both stop the
+run with nonzero status. Preserve the logs and repeat failed checks in a fresh
+directory. Inspect the original static analysis and stack reports on both sides,
+including inherited excesses. Follow the rules for repeat captures when cases
+differ. There are no automatic retries or image-based skips.
+
+`heap-pairs.json` lists the last internal and PSRAM diagnostics observed in
+each screen's marked interval while its expected activity was current. Each
+entry gives free, minimum free and largest block in bytes. An empty object means
+no sample. The summary counts screens with a common bank on both sides.
+Periodic logging can miss short screens. Collect any required missing samples,
+warm repeats and returns separately and explain losses.
+
+## Publish a baseline
+
+In the checkout of the qualified revision, publish its completed run for the
+next unit. The same command accepts a qualified external bundle with
+`pio.log`, `firmware-stats.json`, `check.log`, `stack-audit/`, `capture-build/`
+and `before/` plus its `READY` marker in the shared baseline layout. Only
+publish qualified measurements from a trusted source. Publication checks
+consistency and coverage. It cannot establish how external measurements were
+produced.
+
+```sh
+python3 scripts/gate.py --publish "$run" --store "$store" --out /tmp/crust/publish-1
+```
+
+To bootstrap without an older baseline, collect the inputs with the following
+command in the parent checkout. Finish qualification before publication.
+
+```sh
+python3 scripts/gate.py --out "$run" --identity "$identity" -j 3 \
+  --stages format rust host default ports analysis stack boards ui_oracle capture
+```
+
+The store key is the full Git commit and SHA-256 of the sorted harness hash
+map from [capture.py](../test/ui_screens/capture.py). Publication checks the
+four firmware digests and runs [compare.py](../test/ui_screens/compare.py)
+on the copied tree with both machines explicitly selected to require full
+coverage. It renames the completed directory into place and refuses an existing
+key. Use a local filesystem supporting sparse card images and on macOS use
+APFS clone copies. The candidate validates the key and report hashes, then
+uses the original comparator for emulator identity, inputs, settings, images
+and refreshes. A changed harness needs a new baseline.
+
+## Select stages
+
+```sh
+python3 scripts/gate.py --out /tmp/crust/check-host --stages rust host -j 3
+python3 scripts/gate.py --out /tmp/crust/check-boards --stages boards --boards sticky x4pro
+python3 scripts/gate.py --out /tmp/crust/check-ui --parent HEAD^ --store "$store" \
+  --identity "$identity" --stages default ui_oracle capture compare heap --groups general
+```
+
+Selections keep the standard order and cover only those inputs. Supply
+`--source` with a previous run directory for capture from its frozen build or
+comparison and heap extraction from its capture. Standalone heap extraction
+also runs the comparator to check compatibility. Use matching default objects
+for standalone ports, analysis and stack stages. A baseline is required for
+compare and heap. Without `--store`, standalone build stages only measure the
+checkout under test. Use `python3 -m unittest discover -s test -p test_gate.py`
+to exercise the driver without a device.
+
+## Share a machine
+
+Each checkout admits one driver at a time because builds write generated headers.
+C3 uses the installed PlatformIO core and normal `.pio/build`. Static analysis
+uses `.pio/check` so its automatic cleanup leaves the linked ELF intact. Keep that core
+for C3. Board builds use three separate cores under `~/.platformio/crust-gate`
+(or `--cores`), one each for sticky, onepage and prebuilt S3. Use the same root
+across workers. PlatformIO installs pinned dependencies on first use. Keep the
+cores warm. [The uv constraint](gate-pio.txt) keeps a new internal Python
+environment on the CI Core version. Without it, a nested Arduino build can
+replace SCons while the outer build still uses it. For an existing incompatible
+environment, start with an empty board core or align its pioarduino version
+with the CI pin before retrying. The [core directory](https://docs.platformio.org/en/latest/projectconf/sections/platformio/options/directory/core_dir.html)
+also contains pioarduino's tool installation area outside the
+[packages directory](https://docs.platformio.org/en/latest/projectconf/sections/platformio/options/directory/packages_dir.html).
+A file lock protects each core during use. Other profiles get separate
+[build directories](https://docs.platformio.org/en/latest/projectconf/sections/platformio/options/directory/build_dir.html)
+under `--board-dir` (default `OUT/boards`). Use one build root per checkout.
+Manual builds do not participate in these locks.
+
+Capture uses a private read-only snapshot. A full run takes the first free
+directory among `/tmp/crust/emulator.lock` and `/tmp/crust/emulator.lock.2`.
+A group selection uses `/tmp/crust/emulator.lock.3`. Override the pool with
+`--slots PATH [PATH ...]` and the owner text with `--owner UNIT`. The driver
+retries every minute, releases its slot when capture finishes and never
+removes another run's lock. Schedule other heavy work outside the capture.

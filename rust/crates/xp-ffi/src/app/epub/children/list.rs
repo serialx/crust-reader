@@ -354,17 +354,9 @@ pub(super) fn height(
     lines: u8,
     width: i16,
 ) -> Result<i32, Error> {
-    let value = unsafe {
-        (services.text_box_height)(
-            text.ok_or(Error::Invalid)?,
-            abi::TextLayout {
-                font,
-                style,
-                lines,
-                width: i32::from(width),
-            },
-        )
-    };
+    let value = i32::from(unsafe {
+        services.wrapped_height(text.ok_or(Error::Invalid)?, font, width, style, lines)
+    });
     if value < 0 {
         Err(Error::Invalid)
     } else {

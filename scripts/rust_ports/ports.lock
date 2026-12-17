@@ -239,21 +239,6 @@ App.refresh xp_display_init_v2
 App.refresh xp_hal_display_refresh
 App.refresh xp_hal_wake_reason
 App.rounded_mask xp_ui_plan_shape
-App.text_box_height xp_book_bidi_should_shape
-App.text_box_height xp_font_glyph_miss
-App.text_box_height xp_font_lookup
-App.text_box_height xp_font_record_text
-App.text_box_height xp_font_registry_provider
-App.text_box_height xp_font_registry_query
-App.text_box_height xp_font_registry_source
-App.text_box_height xp_font_scanning
-App.text_box_height xp_native_draw_pixels
-App.text_box_height xp_native_resolve
-App.text_box_height xp_native_width
-App.text_box_height xp_sd_font_prewarm
-App.text_box_height xp_ui_plan_shape
-App.text_box_height xp_ui_plan_text
-App.text_box_height xp_ui_plan_triangle
 App.text_draw xp_book_bidi_should_shape
 App.text_draw xp_font_glyph_miss
 App.text_draw xp_font_lookup
@@ -1059,6 +1044,7 @@ Legacy.create XpEpubBookBorrow.spine
 Legacy.create XpEpubBookBorrow.stream
 Legacy.create XpEpubBookBorrow.toc
 Legacy.create xp_app_column_damage
+Legacy.create xp_app_confirmation_view
 Legacy.create xp_app_definition_open_native
 Legacy.create xp_app_dialog_push
 Legacy.create xp_app_event
@@ -1920,9 +1906,6 @@ XP_WIFI_PHYSICAL xp_ui_plan_text
 XP_WIFI_PHYSICAL xp_ui_plan_triangle
 XP_WIFI_PHYSICAL xp_wifi_guard_enter_retire_n7_s1_s2_w3b
 XP_WIFI_PHYSICAL xp_wifi_guard_exit_retire_n7_s1_s2_w3b
-xp_dialog_metrics xp_font_registry_provider
-xp_dialog_metrics xp_font_registry_query
-xp_dialog_metrics xp_native_width
 xp_keyboard_draw_key xp_book_bidi_should_shape
 xp_keyboard_draw_key xp_font_glyph_miss
 xp_keyboard_draw_key xp_font_lookup
@@ -2007,6 +1990,7 @@ xp_native_definition_band_title xp_ui_plan_shape
 xp_native_definition_band_title xp_ui_plan_text
 xp_native_definition_band_title xp_ui_plan_triangle
 xp_native_dialog_begin xp_app_column_damage
+xp_native_dialog_begin xp_app_confirmation_view
 xp_native_dialog_begin xp_book_bidi_should_shape
 xp_native_dialog_begin xp_display_execute
 xp_native_dialog_begin xp_display_execute_source
@@ -2041,7 +2025,6 @@ xp_native_dialog_begin xp_ui_plan_signature
 xp_native_dialog_begin xp_ui_plan_text
 xp_native_dialog_begin xp_ui_plan_text_cursor
 xp_native_dialog_begin xp_ui_plan_triangle
-xp_native_dialog_begin xp_ui_utility_view
 xp_native_dictionary_publish xp_book_bidi_should_shape
 xp_native_dictionary_publish xp_dictionary_rows_band
 xp_native_dictionary_publish xp_dictionary_rows_drop

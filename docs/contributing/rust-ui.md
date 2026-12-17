@@ -92,11 +92,19 @@ Home owns recent identities, cover paths, typed text/resources, prepared wrapped
 lines, commands and the cover cache. Commands use a reused fallible vector bounded
 at 128 entries. Rust wraps titles into reusable line buffers and clips the last
 line, author and menu labels using the same font registry and ellipsis search
-as Wi-Fi. The SDK still measures wrapped height for the grid. Drawing borrows the prepared
-strings. Numeric resource encoding
+as Wi-Fi. Drawing borrows the prepared strings. Numeric resource encoding
 exists only at the shared scene boundary. The native `RustAppResources` leaves
 supply storage/book/font/display services; they do not own Home selection or
 publication. The grid cache retains the capability-aware PSRAM allocation path.
+
+Grid titles, dialog text, percent hints, settings rows and reader lists use
+[the same Rust line fitter](../../rust/crates/xp-ffi/src/app/text_fit.rs).
+For wrapped height it follows the SDK's line breaks and counts up to 16 lines
+of at most 220 bytes each. A zero line limit means one line. Dialog metrics
+borrow the app font registry only during the layout call. On X3, Library and
+the image viewer can rebuild a confirmation after its dialog closes. Replay
+lends four labels and the selection to `xp_app_confirmation_view` and uses
+the same metrics as the live dialog.
 
 Home's display keys include Continue and distinguish Plugins from OPDS, while the
 navigation enum describes destinations. `HomeState::menu_keys` supplies the display

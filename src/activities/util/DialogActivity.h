@@ -18,7 +18,6 @@ class DialogActivity : public Activity {
   virtual void recordSelection(uint8_t) {}
   virtual bool handsOffDeleteConfirmation() const { return false; }
 #endif
-  XpUiMetrics metrics() const;
   void footer(XpUiRect, const XpAppText*) const;
   void log(Log event, uint32_t bytes) const;
 };

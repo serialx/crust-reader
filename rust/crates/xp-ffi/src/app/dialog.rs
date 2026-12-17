@@ -7,7 +7,7 @@ use core::{
 };
 use xp_core::glyph::GlyphTarget;
 use xp_ui::{
-    ffi::{Metrics, Paint},
+    ffi::Paint,
     model::{Input, Metrics as TextMetrics},
     scene::{Command, Rect, Refresh, Scene},
     utility::{
@@ -22,7 +22,6 @@ pub(super) use super::abi::DialogLaunch as Launch;
 extern "C" {
     fn xp_dialog_launch(object: *mut c_void, out: *mut Launch);
     fn xp_dialog_release_launch(object: *mut c_void);
-    fn xp_dialog_metrics(object: *mut c_void) -> Metrics;
     fn xp_dialog_footer(object: *mut c_void, clip: Rect, labels: *const abi::Text);
     fn xp_dialog_log(object: *mut c_void, event: u8, bytes: u32);
     fn xp_dialog_deliver(legacy: *const abi::Legacy, parent: *mut c_void, kind: u8, value: u32);
@@ -82,6 +81,15 @@ fn dialog_paint<R: Resources>(resources: &mut R) -> Paint {
         resource: Some(paint::<R>),
     }
 }
+struct Fonts<'a>(&'a abi::Resources);
+impl TextMetrics for Fonts<'_> {
+    fn width(&mut self, font: i32, text: &[u8], style: u8) -> i32 {
+        unsafe { self.0.text_width(abi::Text::from_bytes(text), font, style) }
+    }
+    fn line_height(&mut self, font: i32) -> i32 {
+        unsafe { self.0.line_height(font) }
+    }
+}
 unsafe impl Host for NativeHost {
     type Memory = NativeMemory;
     fn lock(&self) {
@@ -113,20 +121,13 @@ unsafe impl Host for NativeHost {
         }
     }
     fn with_metrics<R>(&self, consume: impl FnOnce(&mut dyn TextMetrics) -> R) -> R {
-        let metrics = unsafe { xp_dialog_metrics(self.object.as_ptr()) };
-        consume(&mut &metrics)
+        consume(&mut Fonts(self.app.resources))
     }
     fn text_height(&self, text: &CStr, font: i32, width: i16, style: u8, lines: u8) -> i16 {
         unsafe {
-            (self.app.resources.text_box_height)(
-                native_text(text),
-                abi::TextLayout {
-                    font,
-                    width: width.into(),
-                    style,
-                    lines,
-                },
-            ) as i16
+            self.app
+                .resources
+                .wrapped_height(native_text(text), font, width, style, lines)
         }
     }
     type Painted<'a> = super::scene::Painted<'a>;
@@ -522,4 +523,96 @@ pub unsafe extern "C" fn xp_app_test_message_commands(
     };
     *out = commands;
     1
+}
+
+// The replayed confirmation can outlive the dialog. Only its labels and selection survive.
+#[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
+pub(super) mod replay {
+    use super::{abi, app, native_text, Fonts};
+    use core::ffi::{c_char, CStr};
+    use xp_ui::{
+        ffi::{Buffer, SceneView},
+        scene::Error,
+        utility::{build_scene, view, Facts, Feedback, Screen, State, Texts},
+    };
+
+    struct Labels<'a> {
+        fonts: &'a abi::Resources,
+        values: &'a [*const c_char; 4],
+    }
+
+    impl Labels<'_> {
+        fn text(&self, handle: u32) -> Result<&CStr, Error> {
+            let p = *self
+                .values
+                .get(handle.wrapping_sub(1) as usize)
+                .ok_or(Error::Invalid)?;
+            if p.is_null() {
+                return Err(Error::Invalid);
+            }
+            Ok(unsafe { CStr::from_ptr(p) })
+        }
+    }
+    impl Texts for Labels<'_> {
+        fn present(&self, h: u32) -> Result<bool, Error> {
+            Ok(!self.text(h)?.is_empty())
+        }
+        fn height(
+            &self,
+            h: u32,
+            font: i32,
+            width: i16,
+            style: u8,
+            lines: u8,
+        ) -> Result<i16, Error> {
+            let value = native_text(self.text(h)?);
+            let height = unsafe { self.fonts.wrapped_height(value, font, width, style, lines) };
+            (0..=4096)
+                .contains(&height)
+                .then_some(height)
+                .ok_or(Error::Invalid)
+        }
+    }
+
+    /// # Safety
+    /// Four terminated labels and facts live through the call. The disjoint
+    /// output scene and its command and hit arrays are exclusively writable.
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_app_confirmation_view(
+        selected: u8,
+        facts: *const Facts,
+        labels: *const [*const c_char; 4],
+        buffer: *const Buffer,
+        out: *mut SceneView,
+    ) -> u8 {
+        let (Some(app), Some(facts), Some(values), Some(buffer), Some(out)) = (
+            app(),
+            unsafe { facts.as_ref() },
+            unsafe { labels.as_ref() },
+            unsafe { buffer.as_ref() },
+            unsafe { out.as_mut() },
+        ) else {
+            return 0;
+        };
+        let state = State {
+            kind: Screen::Confirmation as u8,
+            selected,
+            ..State::default()
+        };
+        unsafe {
+            build_scene(
+                &state,
+                facts,
+                &mut Fonts(app.resources),
+                &Labels {
+                    fonts: app.resources,
+                    values,
+                },
+                buffer,
+                &mut Feedback::default(),
+                out,
+                view,
+            )
+        }
+    }
 }

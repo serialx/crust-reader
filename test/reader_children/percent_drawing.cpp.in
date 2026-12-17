@@ -144,6 +144,7 @@ uint32_t rustAction(fui::ActionId action) {
 }
 
 extern "C" {
+int16_t xp_app_test_wrapped_height(const XpAppResources*, XpAppText, int32_t, int16_t, uint8_t, uint8_t);
 void* xp_epub_test_percent_open(const XpAppRuntime*, int32_t);
 void xp_epub_test_percent_input(void*, const XpUiInput*);
 void xp_epub_test_utility_compose(const XpUiUtilityFacts*, int32_t, XpUiUtilityLayout*);
@@ -159,14 +160,9 @@ static XpAppResources percentResources() {
     return {reinterpret_cast<const uint8_t*>(value), std::strlen(value)};
   };
   r.line_height = [](int32_t font) -> int32_t { return adapterRenderer->getLineHeight(font); };
-  r.text_box_height = [](XpAppText text, XpAppTextLayout layout) -> int32_t {
-    assert(text.data[text.len] == 0);
-    fui::GfxRendererTarget target(*adapterRenderer);
-    target.setFont(0, layout.font);
-    fui::TextStyle style;
-    style.bold = layout.style;
-    style.maxLines = layout.lines;
-    return fui::measureWrappedText(target, reinterpret_cast<const char*>(text.data), style, layout.width).height;
+  r.text_width = [](XpAppText text, int32_t font, uint8_t style) -> int32_t {
+    const std::string span(reinterpret_cast<const char*>(text.data), text.len);
+    return adapterRenderer->getTextWidth(font, span.c_str(), static_cast<EpdFontFamily::Style>(style));
   };
   r.text_draw = [](const XpUiCommand* command, XpUiRect clip, XpAppText text) {
     assert(text.data[text.len] == 0);
@@ -206,6 +202,36 @@ int main() {
   FontCacheManager cache(renderer.getFontMap(), renderer.getSdCardFonts(), renderer.getTtfFonts());
   cache.setFontDecompressor(&decompressor);
   renderer.setFontCacheManager(&cache);
+  // The same Rust measurement serves dialog bodies, grid titles, percent hints and list rows.
+  unsigned heightCases = 0;
+  for (int orientation = 0; orientation < 4; ++orientation) {
+    renderer.setOrientation(static_cast<GfxRenderer::Orientation>(orientation));
+    for (const auto font : {UI_10_FONT_ID, UI_12_FONT_ID, NOTOSANS_18_FONT_ID}) {
+      fui::GfxRendererTarget target(renderer);
+      target.setFont(0, font);
+      const std::string labels[] = {
+          "", "   ", "  first   second  ", "Delete this file?\n\nA very long file name",
+          "Home grid title", "Side buttons: 10%", "Reading settings", "文字 日本語 한글",
+          "עברית عنوان عربي", "e\u0301cole a\u0308", "a  \n  b\n", std::string("a\0b", 3),
+          std::string(219, 'a') + "字", std::string(221, 'w'), std::string(18, '\n')};
+      for (const auto& label : labels)
+        for (uint8_t bits : {0, 1, 2, 3}) {
+          fui::TextStyle style;
+          style.bold = (bits & 1) != 0;
+          const int exact = target.measureText(0, label.c_str(), style).width;
+          const XpAppText span{reinterpret_cast<const uint8_t*>(label.data()), label.size()};
+          for (uint8_t lines : {0, 1, 2, 3, 16, 255}) {
+            style.maxLines = lines;
+            for (int width : {-1, 0, 1, exact - 1, exact, exact + 1, renderer.getScreenWidth()}) {
+              const auto expected = fui::measureWrappedText(target, label.c_str(), style, width).height;
+              assert(xp_app_test_wrapped_height(&adapterResources, span, font, width, bits, lines) == expected);
+              ++heightCases;
+            }
+          }
+        }
+    }
+  }
+  std::printf("SDK wrapped height parity: %u cases\n", heightCases);
   // Native theme bodies and the real renderer/SDK supply the physical drawing.
   const XpAppText titleText{reinterpret_cast<const uint8_t*>("title"), 5};
   const XpAppText footerText[] = {{reinterpret_cast<const uint8_t*>("one"),3}, {reinterpret_cast<const uint8_t*>("two"),3}, {reinterpret_cast<const uint8_t*>("three"),5}, {reinterpret_cast<const uint8_t*>("four"),4}};

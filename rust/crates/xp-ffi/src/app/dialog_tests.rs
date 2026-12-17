@@ -3,12 +3,12 @@ use super::*;
 use core::alloc::Layout as AllocLayout;
 use core::ptr;
 use std::{collections::BTreeMap, vec::Vec};
-use xp_ui::{ffi::Metrics, model, utility::Layout};
 use xp_ui::{
     ffi::{Paint, SceneView},
     model::Input,
     scene::{Command, Rect},
 };
+use xp_ui::{model, utility::Layout};
 #[derive(Default)]
 struct State {
     locked: bool,
@@ -125,7 +125,7 @@ fn build_app() -> &'static App {
     resources.paint_scene = paint;
     resources.refresh = refresh;
     resources.text_draw = text;
-    resources.text_box_height = height;
+    resources.text_width = width;
     resources.translate = translate;
     resources.theme_snapshot = theme;
     resources.line_height = body_height;
@@ -420,9 +420,6 @@ unsafe extern "C" fn snapshot(_: u8, full: u8, _: u8, out: *mut abi::MappedSnaps
 unsafe extern "C" fn translate(_: u16) -> abi::Text {
     abi::Text::from_terminated(b"label\0")
 }
-unsafe extern "C" fn height(_: abi::Text, _: abi::TextLayout) -> i32 {
-    20
-}
 unsafe extern "C" fn text(_: *const Command, _: Rect, t: abi::Text) {
     if t.len != 0 {
         assert_eq!(unsafe { *t.data.add(t.len) }, 0);
@@ -519,19 +516,8 @@ unsafe extern "C" fn theme(home: *mut abi::Theme, out: *mut xp_ui::utility::Fact
         })
     };
 }
-unsafe extern "C" fn width(_: *mut c_void, _: i32, _: *const u8, n: u16, _: u8) -> i32 {
-    i32::from(n) * 8
-}
-unsafe extern "C" fn line(_: *mut c_void, _: i32) -> i32 {
-    20
-}
-#[no_mangle]
-unsafe extern "C" fn xp_dialog_metrics(_: *mut c_void) -> Metrics {
-    Metrics {
-        context: ptr::null_mut(),
-        width: Some(width),
-        line_height: Some(line),
-    }
+unsafe extern "C" fn width(text: abi::Text, _: i32, _: u8) -> i32 {
+    text.len as i32 * 8
 }
 #[no_mangle]
 unsafe extern "C" fn xp_dialog_footer(_: *mut c_void, _: Rect, labels: *const abi::Text) {
@@ -722,4 +708,48 @@ fn message_pixel_bridge_bounds() {
             0
         );
     }
+}
+
+#[test]
+fn confirmation_replay_borrows_labels_without_a_live_dialog() {
+    use xp_ui::{
+        ffi::Buffer,
+        scene::Interaction,
+        utility::{Facts, BODY},
+    };
+    let _serial = APP_LOCK.lock().unwrap();
+    let app = build_app();
+    {
+        let _guard = app.render_lock();
+        let mut facts = Facts::default();
+        unsafe { theme(ptr::null_mut(), &mut facts) };
+        let mut commands = [Command::default(); 10];
+        let mut hits = [Interaction::default(); 3];
+        let buffer = Buffer {
+            commands: commands.as_mut_ptr(),
+            hits: hits.as_mut_ptr(),
+            command_capacity: 10,
+            hit_capacity: 3,
+        };
+        let mut scene: SceneView = unsafe { core::mem::zeroed() };
+        let mut labels = [c"Delete?", c"one\ntwo\nthree\nfour", c"Cancel", c"Confirm"]
+            .map(core::ffi::CStr::as_ptr);
+        let replay = |labels, out| unsafe {
+            dialog::replay::xp_app_confirmation_view(1, &facts, labels, &buffer, out)
+        };
+        assert_eq!(replay(&labels, &mut scene), 1);
+        let body_y =
+            |commands: &[Command]| commands.iter().find(|c| c.resource == BODY).unwrap().rect.y;
+        let three_lines = body_y(&commands[..usize::from(scene.command_count)]);
+        labels[1] = c"one".as_ptr();
+        assert_eq!(replay(&labels, &mut scene), 1);
+        // Two fewer 20-pixel lines move the centered card down by one line.
+        assert_eq!(
+            body_y(&commands[..usize::from(scene.command_count)]),
+            three_lines + 20
+        );
+        labels[1] = ptr::null();
+        assert_eq!(replay(&labels, &mut scene), 0);
+    }
+    cleanup();
 }

@@ -28,9 +28,6 @@ unsafe extern "C" fn width(t: abi::Text, _: i32, _: u8) -> i32 {
 unsafe extern "C" fn line(_: i32) -> i32 {
     24
 }
-unsafe extern "C" fn height(_: abi::Text, _: abi::TextLayout) -> i32 {
-    24
-}
 unsafe extern "C" fn text(_: *const xp_ui::scene::Command, _: Rect, t: abi::Text) {
     assert_eq!(*t.data.add(t.len), 0);
     RECORD.with(|r| r.borrow_mut().texts.push(t.bytes().unwrap().to_vec()));
@@ -110,7 +107,6 @@ fn services() -> &'static abi::Resources {
     S.get_or_init(|| abi::Resources {
         text_width: width,
         line_height: line,
-        text_box_height: height,
         text_draw: text,
         paint_scene: paint,
         buffer_allocate: tests::allocate,

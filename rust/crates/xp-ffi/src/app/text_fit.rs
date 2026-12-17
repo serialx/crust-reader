@@ -1,0 +1,142 @@
+use super::abi;
+
+pub(super) struct Fit<'a> {
+    pub services: &'a abi::Resources,
+    pub font: i32,
+    pub bold: bool,
+    pub width: i32,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Wrap {
+    Title,
+    // FreeInkUICore.h layoutText bounds each range and narrows measured widths.
+    Box,
+}
+
+const MAX_LINE_BYTES: usize = 220;
+
+impl Fit<'_> {
+    pub(super) fn measure(&self, bytes: &[u8]) -> i32 {
+        // The provider reads only this span and retains no pointer.
+        unsafe {
+            self.services
+                .text_width(abi::Text::from_bytes(bytes), self.font, self.bold.into())
+        }
+    }
+
+    fn fits(&self, bytes: &[u8], wrap: Wrap) -> bool {
+        match wrap {
+            Wrap::Title => self.measure(bytes) <= self.width,
+            Wrap::Box => {
+                bytes.len() <= MAX_LINE_BYTES && i32::from(self.measure(bytes) as i16) <= self.width
+            }
+        }
+    }
+
+    // Until overflow, the accepted words and intervening spaces are one source span.
+    pub(super) fn next_line<'a>(&self, mut source: &'a [u8], wrap: Wrap) -> (&'a [u8], &'a [u8]) {
+        let mut accepted = 0;
+        let mut start = 0;
+        while start < source.len() {
+            let tail = &source[start..];
+            let end = start
+                + tail
+                    .iter()
+                    .position(|&b| b == b' ' || (wrap == Wrap::Box && b == b'\n'))
+                    .unwrap_or(tail.len());
+            if self.fits(&source[..end], wrap) {
+                accepted = end;
+                start = end + 1;
+                if wrap == Wrap::Box {
+                    while source.get(start) == Some(&b' ') {
+                        start += 1;
+                    }
+                    if source.get(end) != Some(&b' ')
+                        || matches!(source.get(start), None | Some(b'\n'))
+                    {
+                        return source.split_at(accepted);
+                    }
+                } else if accepted == 0 {
+                    source = &source[1..];
+                    start = 0;
+                }
+                continue;
+            }
+            // Title wrapping requeues only the word when the final separator was consumed.
+            let rest = if wrap == Wrap::Title && end + 1 == source.len() {
+                &source[start..end]
+            } else {
+                tail
+            };
+            if accepted != 0 {
+                return (&source[..accepted], rest);
+            }
+            // Even a glyph wider than the line consumes one UTF-8 code point.
+            let mut fit = 0;
+            while fit < end {
+                let mut next = fit + 1;
+                while next < end && source[next] & 0xc0 == 0x80 {
+                    next += 1;
+                }
+                if fit > 0 && !self.fits(&source[..next], wrap) {
+                    break;
+                }
+                fit = next;
+            }
+            let next = if wrap == Wrap::Title && fit == end {
+                source.get(end + 1..).unwrap_or_default()
+            } else {
+                &rest[fit..]
+            };
+            return (&source[..fit], next);
+        }
+        (&source[..accepted], &[])
+    }
+}
+
+fn skip_spaces(mut bytes: &[u8]) -> &[u8] {
+    while let Some(rest) = bytes.strip_prefix(b" ") {
+        bytes = rest;
+    }
+    bytes
+}
+
+impl abi::Resources {
+    /// The text span and font owner must remain live throughout measurement.
+    #[inline(never)]
+    pub unsafe fn wrapped_height(
+        &self,
+        text: abi::Text,
+        font: i32,
+        width: i16,
+        style: u8,
+        lines: u8,
+    ) -> i16 {
+        if width <= 0 {
+            return 0;
+        }
+        let fit = Fit {
+            services: self,
+            font,
+            bold: style & 1 != 0,
+            width: width.into(),
+        };
+        let bytes = unsafe { text.bytes() }.unwrap_or_default();
+        let mut rest = bytes.split(|&b| b == 0).next().unwrap_or_default();
+        let mut count = 0;
+        // Ellipsizing the last range cannot change its height. No line copies are needed.
+        while count < lines.clamp(1, 16) {
+            rest = skip_spaces(rest);
+            if rest.is_empty() {
+                break;
+            }
+            if rest[0] != b'\n' {
+                rest = skip_spaces(fit.next_line(rest, Wrap::Box).1);
+            }
+            rest = rest.strip_prefix(b"\n").unwrap_or(rest);
+            count += 1;
+        }
+        (i32::from(count) * unsafe { self.line_height(font) }) as i16
+    }
+}

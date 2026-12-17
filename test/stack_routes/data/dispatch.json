@@ -408,22 +408,10 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*)#1}::_FUN(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*)"
     ]
   },
-  "<xp_ffi::app::epub::children::bookmark_view::BookmarkRows<xp_ffi::app::bookmarks::keyboard_name::KeyboardName<xp_ffi::app::keyboard::NativeMemory>> as xp_ui::reader_chrome::list::Resources>::height": {
-    "source": "rust/crates/xp-ffi/src/app/epub/children/list.rs:358",
-    "targets": [
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText, XpAppTextLayout)#1}::_FUN(XpAppText, XpAppTextLayout)"
-    ]
-  },
   "<xp_ffi::app::epub::children::bookmark_view::BookmarkRows<xp_ffi::app::bookmarks::keyboard_name::KeyboardName<xp_ffi::app::keyboard::NativeMemory>> as xp_ui::reader_chrome::list::Resources>::window": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/bookmark_window.rs:58",
     "targets": [
       "<xp_ffi::app::epub::children::bookmark_activity::GuardedToc as xp_ffi::app::epub::children::bookmark_window::Toc>::subtitle"
-    ]
-  },
-  "<xp_ffi::app::epub::children::chapter_view::ChapterRows as xp_ui::reader_chrome::list::Resources>::height": {
-    "source": "rust/crates/xp-ffi/src/app/epub/children/list.rs:358",
-    "targets": [
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText, XpAppTextLayout)#1}::_FUN(XpAppText, XpAppTextLayout)"
     ]
   },
   "<xp_ffi::app::epub::children::chapter_view::ChapterRows as xp_ui::reader_chrome::list::Resources>::window": {
@@ -436,12 +424,6 @@
     "source": "rust/crates/xp-ffi/src/app/resources.rs:397",
     "targets": [
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText)#1}::_FUN(XpUiRect, XpAppText)"
-    ]
-  },
-  "<xp_ffi::app::epub::children::clipping_view::ClippingRows as xp_ui::reader_chrome::list::Resources>::height": {
-    "source": "rust/crates/xp-ffi/src/app/epub/children/list.rs:358",
-    "targets": [
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText, XpAppTextLayout)#1}::_FUN(XpAppText, XpAppTextLayout)"
     ]
   },
   "<xp_ffi::app::epub::children::clipping_view::ClippingRows as xp_ui::reader_chrome::list::Resources>::window": {
@@ -591,12 +573,6 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"
     ]
   },
-  "<xp_ffi::app::epub::children::menu_view::MenuRows as xp_ui::reader_chrome::list::Resources>::height": {
-    "source": "rust/crates/xp-ffi/src/app/epub/children/list.rs:358",
-    "targets": [
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText, XpAppTextLayout)#1}::_FUN(XpAppText, XpAppTextLayout)"
-    ]
-  },
   "<xp_ffi::app::epub::children::owned::ChildTarget>::activity_log": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/activity.rs:22",
     "targets": [
@@ -665,12 +641,6 @@
     "source": "rust/crates/xp-ffi/src/app/sync.rs:37",
     "targets": [
       "<xp_ffi::app::epub::EpubSession>::render_overlay::{closure#0}"
-    ]
-  },
-  "<xp_ffi::app::epub::children::percent::Labels as xp_ui::utility::view::Texts>::height": {
-    "source": "rust/crates/xp-ffi/src/app/epub/children/percent.rs:175",
-    "targets": [
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText, XpAppTextLayout)#1}::_FUN(XpAppText, XpAppTextLayout)"
     ]
   },
   "<xp_ffi::app::epub::children::percent::Labels>::paint": {
@@ -1110,12 +1080,6 @@
     "targets": [
       "<xp_ui::utility::owner::labels::Labels<xp_ffi::app::dialog::NativeHost, xp_ui::utility::owner::labels::Confirmation<xp_ffi::app::dialog::NativeMemory>> as xp_ui::utility::owner::labels::Source>::text",
       "<xp_ui::utility::owner::labels::Labels<xp_ffi::app::dialog::NativeHost, xp_ui::utility::owner::labels::Interval> as xp_ui::utility::owner::labels::Source>::text"
-    ]
-  },
-  "<xp_ui::utility::owner::labels::View<xp_ffi::app::dialog::NativeHost> as xp_ui::utility::view::Texts>::height::{closure#0}": {
-    "source": "rust/crates/xp-ffi/src/app/dialog.rs:119",
-    "targets": [
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText, XpAppTextLayout)#1}::_FUN(XpAppText, XpAppTextLayout)"
     ]
   },
   "<xp_ui::utility::owner::storage::Storage<xp_ffi::app::dialog::NativeMemory>>::clear": {

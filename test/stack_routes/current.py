@@ -120,6 +120,19 @@ def qualify(spec, functions, blocks, att, work, proof):
     close = "freeink::content::readerProtectionClose(void*)"
     for label, route in spec["routes"].items():
         chain = route["segments"]
+        # The historical App height callback and SDK layout now reach width through Rust.
+        for i, name in enumerate(chain):
+            if "XpAppTextLayout" not in name:
+                continue
+            assert name not in functions and chain[i+4] == "xp_native_width"
+            prefix = []
+            if chain[i-1].endswith("reader_chrome::list::Resources>::height"):
+                prefix.append("xp_ffi::app::epub::children::list::height")
+            fit = "<xp_ffi::app::text_fit::Fit>::"
+            chain[i:i+4] = [*prefix, "<xp_ffi::app::abi::Resources>::wrapped_height",
+                            fit + "next_line", fit + "fits", fit + "measure",
+                            "<xp_ffi::app::abi::Resources>::text_width"]
+            break
         if chain[:2] == ["vPortTaskWrapper", loop]:
             chain.insert(1, trampoline)
         if label.startswith("rust-keyboard-sdk-key-") and "xp_ffi::app::scene::paint" in chain:

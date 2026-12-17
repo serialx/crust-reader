@@ -40,11 +40,7 @@ unsafe extern "C" fn translate(_: u16) -> abi::Text {
     abi::Text::from_terminated(b"translated label\0")
 }
 unsafe extern "C" fn width(text: abi::Text, _: i32, _: u8) -> i32 {
-    assert_eq!(*text.data.add(text.len), 0);
-    (text.len * 8) as i32
-}
-unsafe extern "C" fn height(_: abi::Text, _: abi::TextLayout) -> i32 {
-    24
+    (text.bytes().unwrap().len() * 8) as i32
 }
 unsafe extern "C" fn line(_: i32) -> i32 {
     RECORD.with(|r| if r.borrow().invalid_theme { -1 } else { 24 })
@@ -176,7 +172,6 @@ fn services() -> &'static abi::Resources {
     SERVICES.get_or_init(|| abi::Resources {
         translate,
         text_width: width,
-        text_box_height: height,
         line_height: line,
         text_draw: text,
         footer_draw: footer,

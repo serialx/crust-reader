@@ -59,9 +59,11 @@ int main() {
   static auto services = appTestResources();
   services.buffer_allocate = [](XpAppMemoryDomain, size_t n) { return static_cast<uint8_t*>(std::malloc(n)); };
   services.buffer_release = [](XpAppMemoryDomain, uint8_t* p) { std::free(p); };
-  services.text_width = [](XpAppText t, int32_t font, uint8_t bold) { return renderer.getTextWidth(font, reinterpret_cast<const char*>(t.data), bold ? EpdFontFamily::Bold : EpdFontFamily::Regular); };
+  services.text_width = [](XpAppText t, int32_t font, uint8_t bold) {
+    const std::string span(reinterpret_cast<const char*>(t.data), t.len);
+    return renderer.getTextWidth(font, span.c_str(), bold ? EpdFontFamily::Bold : EpdFontFamily::Regular);
+  };
   services.line_height = [](int32_t font) { return renderer.getLineHeight(font); };
-  services.text_box_height = [](XpAppText, XpAppTextLayout) -> int32_t { return 24; };
   services.text_draw = [](const XpUiCommand* c, XpUiRect clip, XpAppText t) { assert(t.data[t.len]==0); renderer.drawUiText(*c,clip,reinterpret_cast<const char*>(t.data)); };
   services.paint_scene = [](const XpUiScene* scene, const XpUiPaint* paint) -> uint8_t { return renderer.drawUiScene(*scene,paint); };
   unsigned cases = 0;

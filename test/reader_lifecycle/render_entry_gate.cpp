@@ -117,7 +117,7 @@ struct Unexpected<Result (*)(Args...)> {
 static const XpAppResources& physicalResources() {
   static const XpAppResources value = [] {
     XpAppResources table{};
-    static_assert(sizeof(XpAppResources) == 44 * sizeof(void (*)()) + sizeof(void*));
+    static_assert(sizeof(XpAppResources) == 43 * sizeof(void (*)()) + sizeof(void*));
     UNUSED_LEAF(settings_snapshot);
     UNUSED_LEAF(recents_visit);
     UNUSED_LEAF(recent_missing);
@@ -152,7 +152,6 @@ static const XpAppResources& physicalResources() {
     UNUSED_LEAF(text_draw);
     UNUSED_LEAF(text_width);
     UNUSED_LEAF(line_height);
-    UNUSED_LEAF(text_box_height);
     UNUSED_LEAF(region_size);
     UNUSED_LEAF(region_read);
     UNUSED_LEAF(region_write);

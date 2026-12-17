@@ -1527,11 +1527,10 @@ text run; native code supplies only theme facts and physical refresh.
 The reader paints page-load, empty-chapter and out-of-bounds messages through
 the same styled Rust text run, intersecting the screen clip with the existing
 target clip. Message selection, bold font, centering and y position are unchanged.
-Reader menus and error screens still send text, measurements, headers
-and footers through Rust → native
-chrome → Rust fonts. Its three theme layouts remain shared with home, settings,
-keyboard and dialogs. The reader
-theme sampler itself returns native constants only; Rust reads body line height
+Reader menu rows measure wrapped height in Rust. Reader menus and error
+screens still use native chrome to draw text, headers and footers with Rust
+fonts. The three theme layouts remain shared with Home, settings, keyboard
+and dialogs. The reader theme sampler returns native constants only. Rust reads body line height
 from its font owner before composing the sampled theme. Saved clipping highlights also remain in the reader and can run on
 page turns; they are not an unreachable path.
 

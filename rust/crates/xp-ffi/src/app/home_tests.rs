@@ -172,9 +172,6 @@ unsafe extern "C" fn width(text: abi::Text, _: i32, _: u8) -> i32 {
 unsafe extern "C" fn line(_: i32) -> i32 {
     20
 }
-unsafe extern "C" fn text_height(_: abi::Text, _: abi::TextLayout) -> i32 {
-    20
-}
 unsafe extern "C" fn region(_: Rect) -> usize {
     0
 }
@@ -217,7 +214,6 @@ impl Fixture {
         resources.text_width = width;
         resources.line_height = line;
         resources.region_size = region;
-        resources.text_box_height = text_height;
         resources.paint_scene = paint;
         resources.refresh = refresh;
         let mut runtime = test_resources::runtime();

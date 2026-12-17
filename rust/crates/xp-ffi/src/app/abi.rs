@@ -513,15 +513,6 @@ pub struct BitmapInfo {
     pub valid: u8,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct TextLayout {
-    pub font: i32,
-    pub width: i32,
-    pub lines: u8,
-    pub style: u8,
-}
-
 pub type MemoryDomain = u8;
 pub type BookKind = u8;
 /// Address of an immutable, process-lifetime registry pointer in the native resource context.
@@ -602,7 +593,6 @@ pub struct Resources {
     pub text_width: unsafe extern "C" fn(Text, i32, u8) -> i32,
     #[cfg(any(test, feature = "app-test"))]
     pub line_height: unsafe extern "C" fn(i32) -> i32,
-    pub text_box_height: unsafe extern "C" fn(Text, TextLayout) -> i32,
     pub region_size: unsafe extern "C" fn(xp_ui::scene::Rect) -> usize,
     pub region_read: unsafe extern "C" fn(xp_ui::scene::Rect, *mut u8, usize) -> u8,
     pub region_write: unsafe extern "C" fn(xp_ui::scene::Rect, *const u8, usize) -> u8,
@@ -619,7 +609,7 @@ pub struct Resources {
 
 const _: () = assert!(
     core::mem::size_of::<Resources>()
-        == (39 + 6 * cfg!(any(test, feature = "app-test")) as usize)
+        == (38 + 6 * cfg!(any(test, feature = "app-test")) as usize)
             * core::mem::size_of::<usize>()
 );
 

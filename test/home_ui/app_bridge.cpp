@@ -300,7 +300,6 @@ void init() {
   resources.translate = [](uint16_t) { return text("label"); };
   resources.text_width = [](XpAppText t, int32_t, uint8_t) -> int32_t { return t.len * 6; };
   resources.line_height = [](int32_t) -> int32_t { return 20; };
-  resources.text_box_height = [](XpAppText, XpAppTextLayout) -> int32_t { return 20; };
   resources.theme_snapshot = [](XpAppTheme* out, XpUiUtilityFacts*) {
     *out = {};
     out->screen = {0, 0, 480, 800};

@@ -524,19 +524,17 @@ struct DialogPresentation {
 };
 
 class DeleteConfirmationOrigin final : public NavigationList {
-  const XpUiMetrics metrics;
   const uint8_t selection;
   std::unique_ptr<char[]> title;
 
  public:
-  DeleteConfirmationOrigin(const DialogActivity& activity, const ListBandPresentation::Receipt& shown,
-                           uint8_t selection, std::unique_ptr<char[]> title)
-      : NavigationList(::renderer, shown), metrics(activity.metrics()), selection(selection), title(std::move(title)) {}
+  DeleteConfirmationOrigin(const ListBandPresentation::Receipt& shown, uint8_t selection, std::unique_ptr<char[]> title)
+      : NavigationList(::renderer, shown), selection(selection), title(std::move(title)) {}
 
  private:
   bool rebuild(DetachedRows& rows) override {
-    auto frame = prepareConfirmationFrame(renderer, mappedInputManager, metrics, tr(STR_DELETE_ITEM_CONFIRM),
-                                          title.get(), selection);
+    auto frame =
+        prepareConfirmationFrame(renderer, mappedInputManager, tr(STR_DELETE_ITEM_CONFIRM), title.get(), selection);
     if (!frame) return false;
     frame->replay(receipt);
     return frame->reproducesOriginal() && ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &rows);
@@ -666,8 +664,8 @@ extern "C" const PresentationSource* xp_native_dialog_begin(void* layout, void* 
           const size_t length = strlen(body) + 1;
           if (auto copy = makeUniqueNoThrow<char[]>(length)) {
             memcpy(copy.get(), body, length);
-            NavigationList::handoff(renderer, new (std::nothrow) DeleteConfirmationOrigin(*activity, dialog.receipt,
-                                                                                          selection, std::move(copy)));
+            NavigationList::handoff(
+                renderer, new (std::nothrow) DeleteConfirmationOrigin(dialog.receipt, selection, std::move(copy)));
           }
         }
       }

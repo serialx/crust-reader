@@ -51,38 +51,10 @@
     ]
   ],
   [
-    "<xp_ffi::app::epub::children::bookmark_view::BookmarkRows<xp_ffi::app::bookmarks::keyboard_name::KeyboardName<xp_ffi::app::keyboard::NativeMemory>> as xp_ui::reader_chrome::list::Resources>::height",
-    "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText, XpAppTextLayout)#1}::_FUN(XpAppText, XpAppTextLayout)",
-    [
-      "xp_ffi::app::epub::children::list::height"
-    ]
-  ],
-  [
-    "<xp_ffi::app::epub::children::chapter_view::ChapterRows as xp_ui::reader_chrome::list::Resources>::height",
-    "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText, XpAppTextLayout)#1}::_FUN(XpAppText, XpAppTextLayout)",
-    [
-      "xp_ffi::app::epub::children::list::height"
-    ]
-  ],
-  [
-    "<xp_ffi::app::epub::children::clipping_view::ClippingRows as xp_ui::reader_chrome::list::Resources>::height",
-    "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText, XpAppTextLayout)#1}::_FUN(XpAppText, XpAppTextLayout)",
-    [
-      "xp_ffi::app::epub::children::list::height"
-    ]
-  ],
-  [
     "<xp_ffi::app::epub::children::definition_text::OwnedText>::assign",
     "<xp_ffi::app::epub::children::definition_text::OwnedText>::assign::release",
     [
       "<xp_ffi::app::epub::children::definition_text::OwnedText as core::ops::drop::Drop>::drop"
-    ]
-  ],
-  [
-    "<xp_ffi::app::epub::children::menu_view::MenuRows as xp_ui::reader_chrome::list::Resources>::height",
-    "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText, XpAppTextLayout)#1}::_FUN(XpAppText, XpAppTextLayout)",
-    [
-      "xp_ffi::app::epub::children::list::height"
     ]
   ],
   [

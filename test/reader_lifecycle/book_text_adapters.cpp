@@ -1,20 +1,6 @@
 // Actual native adapter bodies below call physical boundaries that record their C-string reads.
 #undef Storage
 namespace BookTextAdapters {
-struct Renderer;
-static std::string read(const char*);
-}  // namespace BookTextAdapters
-namespace freeink::ui {
-class GfxRendererTarget : public BookTextUi::TextTarget {
- public:
-  explicit GfxRendererTarget(BookTextAdapters::Renderer&) {}
-  Size measureText(FontId font, const char* value, TextStyle style) const override {
-    BookTextAdapters::read(value);
-    return TextTarget::measureText(font, value, style);
-  }
-};
-}  // namespace freeink::ui
-namespace BookTextAdapters {
 static std::vector<std::string> reads;
 static std::string read(const char* value) {
   reads.emplace_back(value ? value : "");
@@ -202,12 +188,6 @@ static void verify(XpAppText value, const std::string& bytes) {
       },
       1);
   check([&] { app_text_width(value, 0, 0); }, 1);
-  reads.clear();
-  const auto height = app_text_box_height(value, {0, 20000, 3, 0});
-  const auto actualReads = reads;
-  reads.clear();
-  const XpAppText parent{reinterpret_cast<const uint8_t*>(bytes.c_str()), bytes.size()};
-  assert(app_text_box_height(parent, {0, 20000, 3, 0}) == height && reads == actualReads);
   // Length-aware conversions preserve payload after NUL and need no source terminator.
   std::vector<uint8_t> source(bytes.begin(), bytes.end());
   const XpAppText span{source.data(), source.size()};

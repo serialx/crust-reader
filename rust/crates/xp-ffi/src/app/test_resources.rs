@@ -111,9 +111,6 @@ unsafe extern "C" fn text_width(_arg0: Text, _arg1: i32, _arg2: u8) -> i32 {
 unsafe extern "C" fn line_height(_arg0: i32) -> i32 {
     panic!("unexpected resource callback: line_height")
 }
-unsafe extern "C" fn text_box_height(_arg0: Text, _arg1: TextLayout) -> i32 {
-    panic!("unexpected resource callback: text_box_height")
-}
 unsafe extern "C" fn region_size(_arg0: xp_ui::scene::Rect) -> usize {
     panic!("unexpected resource callback: region_size")
 }
@@ -181,7 +178,6 @@ pub fn resources() -> Resources {
         text_draw,
         text_width,
         line_height,
-        text_box_height,
         region_size,
         region_read,
         region_write,

@@ -3,6 +3,7 @@ extern crate alloc;
 use super::{
     abi,
     resources::{Identity, Text},
+    text_fit::{Fit, Wrap},
 };
 use alloc::vec::Vec;
 use core::fmt::Write;
@@ -63,23 +64,7 @@ pub struct Texts<'a> {
     pub services: &'static abi::Resources,
 }
 
-// Home, like Wi-Fi, measures borrowed byte spans with the app font registry.
-struct Fit<'a> {
-    services: &'a abi::Resources,
-    font: i32,
-    bold: bool,
-    width: i32,
-}
-
 impl Fit<'_> {
-    fn measure(&self, bytes: &[u8]) -> i32 {
-        // The provider reads only this span and retains no pointer.
-        unsafe {
-            self.services
-                .text_width(abi::Text::from_bytes(bytes), self.font, self.bold.into())
-        }
-    }
-
     fn truncate(&self, bytes: &[u8], out: &mut Text) -> Result<(), Error> {
         let mut scratch: SmallZ = SmallZ::new();
         if self.width > 0 {
@@ -101,7 +86,7 @@ impl Fit<'_> {
                 self.truncate(rest, &mut lines[count])?;
                 return Ok(count + 1);
             }
-            let (line, next) = self.next_line(rest);
+            let (line, next) = self.next_line(rest, Wrap::Title);
             if !line.is_empty() {
                 lines[count].assign(line).map_err(|_| Error::Capacity)?;
                 count += 1;
@@ -109,53 +94,6 @@ impl Fit<'_> {
             rest = next;
         }
         Ok(count)
-    }
-
-    // Until overflow, the accepted words and intervening spaces are one source span.
-    fn next_line<'a>(&self, mut source: &'a [u8]) -> (&'a [u8], &'a [u8]) {
-        let mut accepted = 0;
-        let mut start = 0;
-        while start < source.len() {
-            let tail = &source[start..];
-            let end = start + tail.iter().position(|&b| b == b' ').unwrap_or(tail.len());
-            if self.measure(&source[..end]) <= self.width {
-                accepted = end;
-                start = end + 1;
-                if accepted == 0 {
-                    source = &source[1..];
-                    start = 0;
-                }
-                continue;
-            }
-            // Requeue the word. A trailing separator was consumed if no text followed it.
-            let rest = if end + 1 == source.len() {
-                &source[start..end]
-            } else {
-                tail
-            };
-            if accepted != 0 {
-                return (&source[..accepted], rest);
-            }
-            // Even a glyph wider than the line consumes one UTF-8 code point.
-            let mut fit = 0;
-            while fit < end {
-                let mut next = fit + 1;
-                while next < end && source[next] & 0xc0 == 0x80 {
-                    next += 1;
-                }
-                if fit > 0 && self.measure(&source[..next]) > self.width {
-                    break;
-                }
-                fit = next;
-            }
-            let next = if fit == end {
-                source.get(end + 1..).unwrap_or_default()
-            } else {
-                &rest[fit..]
-            };
-            return (&source[..fit], next);
-        }
-        (&source[..accepted], &[])
     }
 }
 
@@ -402,14 +340,15 @@ impl grid::Texts for Texts<'_> {
         lines: u8,
     ) -> Result<i16, Error> {
         let text = self.lookup(handle).ok_or(Error::Invalid)?;
-        let layout = abi::TextLayout {
-            font,
-            width: width.into(),
-            lines,
-            style: u8::from(self.prepared.body_bold),
-        };
-        i16::try_from(unsafe { (self.services.text_box_height)(text, layout) })
-            .map_err(|_| Error::Invalid)
+        Ok(unsafe {
+            self.services.wrapped_height(
+                text,
+                font,
+                width,
+                u8::from(self.prepared.body_bold),
+                lines,
+            )
+        })
     }
 }
 
@@ -433,6 +372,7 @@ mod tests {
             ("", 8, 1, &[]),
             ("abc", 0, 3, &[]),
             ("abc", 4, 0, &[]),
+            ("a ", 8, 2, &["a"]),
             ("  a  b ", 8, 3, &["a  b"]),
             ("  a  b ", 14, 1, &["  a  b "]),
             ("a bbb ", 6, 2, &["a", "bbb"]),

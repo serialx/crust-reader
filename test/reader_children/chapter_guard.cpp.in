@@ -77,7 +77,6 @@ int main(int argc, char** argv) {
     r.translate = [](uint16_t) -> XpAppText { return {reinterpret_cast<const uint8_t*>("translation"), 11}; };
     r.text_width = [](XpAppText text, int32_t, uint8_t) -> int32_t { assert(resourceGuard && modelDepth == 0); return text.len * 8; };
     r.line_height = [](int32_t) -> int32_t { assert(resourceGuard && modelDepth == 0); return 24; };
-    r.text_box_height = [](XpAppText, XpAppTextLayout) -> int32_t { assert(resourceGuard && modelDepth == 0); return 24; };
     r.text_draw = [](const XpUiCommand* c, XpUiRect, XpAppText label) { if (c->resource < XP_UI_READER_HEADER) verifyText(label); };
     r.footer_draw = [](const XpAppText*) { assert(resourceGuard && modelDepth == 0); };
     r.paint_scene = [](const XpUiScene* scene, const XpUiPaint* paint) -> uint8_t {

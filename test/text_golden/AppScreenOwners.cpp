@@ -150,10 +150,6 @@ static void themeSnapshot(XpAppTheme*, XpUiUtilityFacts* facts) {
   l.popup_padding = 12;
   l.popup_side_margin = 20;
 }
-extern "C" XpUiMetrics xp_dialog_metrics(void*) {
-  return {nullptr, [](void*, int32_t, const uint8_t*, uint16_t n, uint8_t) -> int32_t { return n * 8; },
-          [](void*, int32_t) -> int32_t { return 20; }};
-}
 extern "C" void xp_dialog_footer(void*, XpUiRect clip, const XpAppText* l) {
   paintOwnerBaseHints(*gfx, chars(l[0]), chars(l[1]), chars(l[2]), chars(l[3]), &clip);
 }
@@ -248,7 +244,6 @@ int main(int argc, char** argv) {
   };
   resources.text_draw = [](const XpUiCommand* c, XpUiRect clip, XpAppText t) { gfx->drawUiText(*c, clip, chars(t)); };
   resources.text_width = [](XpAppText t, int32_t, uint8_t) -> int32_t { return t.len * 8; };
-  resources.text_box_height = [](XpAppText, XpAppTextLayout) -> int32_t { return 20; };
   resources.line_height = [](int32_t) -> int32_t { return 20; };
   const XpAppPlatform platform{&legacy, &resources, &runtime, &epub};
   XpAppCompatibility compat{};

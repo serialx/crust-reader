@@ -3,15 +3,6 @@
 #include "activities/OwnedLegacyActivity.h"
 #include "activities/reader/RustReaderDrawing.h"
 
-XpUiMetrics DialogActivity::metrics() const {
-  return {
-      &renderer,
-      [](void* context, int32_t font, const uint8_t* text, uint16_t length, uint8_t style) {
-        const auto provider = static_cast<GfxRenderer*>(context)->textProvider();
-        return xp_native_width(&provider, font, text, length, style, -1);
-      },
-      [](void* context, int32_t font) -> int32_t { return static_cast<GfxRenderer*>(context)->getLineHeight(font); }};
-}
 void DialogActivity::footer(XpUiRect clip, const XpAppText* labels) const {
   drawReaderUtilityFooter(renderer, mappedInput, clip, labels);
 }
@@ -46,7 +37,6 @@ void xp_dialog_launch(void* object, XpDialogLaunch* out) { *out = dialog(object)
 extern "C" void xp_dialog_record_selection(void* object, uint8_t selected) { dialog(object).recordSelection(selected); }
 #endif
 void xp_dialog_release_launch(void* object) { dialog(object).releaseLaunch(); }
-XpUiMetrics xp_dialog_metrics(void* object) { return dialog(object).metrics(); }
 void xp_dialog_footer(void* object, XpUiRect clip, const XpAppText* labels) { dialog(object).footer(clip, labels); }
 void xp_dialog_log(void* object, uint8_t event, uint32_t bytes) {
   dialog(object).log(static_cast<DialogActivity::Log>(event), bytes);

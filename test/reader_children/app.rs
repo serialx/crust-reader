@@ -20,6 +20,8 @@ pub(crate) mod clippings {
 pub(crate) mod epub;
 #[path = "../../rust/crates/xp-ffi/src/app/resources.rs"]
 pub(crate) mod resources;
+#[path = "../../rust/crates/xp-ffi/src/app/text_fit.rs"]
+mod text_fit;
 // Owner fixtures observe commands through their historical paint callback.
 pub(crate) mod scene {
     pub(crate) unsafe fn paint(

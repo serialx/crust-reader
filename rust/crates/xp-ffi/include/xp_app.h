@@ -336,10 +336,6 @@ typedef struct {
   int32_t width, height;
   uint8_t valid;
 } XpAppBitmapInfo;
-typedef struct {
-  int32_t font, width;
-  uint8_t lines, style;
-} XpAppTextLayout;
 typedef uint8_t XpAppMemoryDomain;
 enum { XP_APP_MEMORY_DEFAULT, XP_APP_MEMORY_PSRAM_ONLY };
 typedef uint8_t XpAppBookKind;
@@ -407,7 +403,6 @@ typedef struct {
   int32_t (*text_width)(XpAppText text, int32_t font, uint8_t style);
   int32_t (*line_height)(int32_t font);
 #endif
-  int32_t (*text_box_height)(XpAppText text, XpAppTextLayout layout);
   size_t (*region_size)(XpUiRect rect);
   uint8_t (*region_read)(XpUiRect rect, uint8_t* data, size_t capacity);
   uint8_t (*region_write)(XpUiRect rect, const uint8_t* data, size_t capacity);
@@ -536,9 +531,9 @@ static_assert(sizeof(XpAppBook) == 8 * sizeof(void*));
 static_assert(sizeof(XpAppLegacy) == 14 * sizeof(void*));
 static_assert(sizeof(XpAppCompatibility) == 3 * sizeof(void*));
 #ifdef XP_APP_TEST
-static_assert(sizeof(XpAppResources) == 45 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 44 * sizeof(void*));
 #else
-static_assert(sizeof(XpAppResources) == 39 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 38 * sizeof(void*));
 #endif
 static_assert(sizeof(XpHalRawInput) == 12);
 static_assert(offsetof(XpHalRawInput, auxiliary) == 1);
@@ -555,7 +550,6 @@ static_assert(sizeof(XpAppDisplayGeometry) == 16);
 static_assert(sizeof(XpAppBleScene) == 8);
 static_assert(sizeof(XpAppHomeSettings) == 4);
 static_assert(sizeof(XpAppBitmapInfo) == 12);
-static_assert(sizeof(XpAppTextLayout) == 12);
 #endif
 
 #ifdef __cplusplus

@@ -3,7 +3,6 @@
 #include <Bitmap.h>
 #include <BoardConfig.h>
 #include <Epub.h>
-#include <FreeInkUIGfxRenderer.h>
 #include <GfxRenderer.h>
 #include <HalDisplay.h>
 #include <HalMemory.h>
@@ -391,14 +390,6 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
       },
       .line_height = [](int32_t font) -> int32_t { return target->getLineHeight(font); },
 #endif
-      .text_box_height = [](XpAppText value, XpAppTextLayout layout) -> int32_t {
-        freeink::ui::GfxRendererTarget textTarget(*target);
-        textTarget.setFont(0, layout.font);
-        freeink::ui::TextStyle style;
-        style.maxLines = layout.lines;
-        style.bold = (layout.style & EpdFontFamily::BOLD) != 0;
-        return freeink::ui::measureWrappedText(textTarget, cstr(value), style, layout.width).height;
-      },
       .region_size = [](XpUiRect bounds) -> size_t {
         return target->getRegionByteSize(bounds.x, bounds.y, bounds.w, bounds.h);
       },

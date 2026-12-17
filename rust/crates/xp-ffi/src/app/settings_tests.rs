@@ -151,9 +151,6 @@ unsafe extern "C" fn release(_: u8, p: *mut u8) {
 unsafe extern "C" fn width(text: abi::Text, _: i32, _: u8) -> i32 {
     text.len as i32 * 8
 }
-unsafe extern "C" fn height(_: abi::Text, _: abi::TextLayout) -> i32 {
-    20
-}
 unsafe extern "C" fn line(_: i32) -> i32 {
     20
 }
@@ -264,7 +261,6 @@ fn build_app() -> &'static App {
     resources.paint_scene = paint;
     resources.refresh = refresh;
     resources.text_draw = text;
-    resources.text_box_height = height;
     resources.translate = translate;
     resources.text_width = width;
     resources.line_height = line;

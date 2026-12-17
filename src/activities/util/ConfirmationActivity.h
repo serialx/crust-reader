@@ -13,6 +13,6 @@ class ConfirmationActivity : public DialogActivity {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 class ListBandPresentation;
 std::unique_ptr<ListBandPresentation> prepareConfirmationFrame(GfxRenderer&, const MappedInputManager&,
-                                                               const XpUiMetrics&, const char* heading,
-                                                               const char* body, uint8_t selection);
+                                                               const char* heading, const char* body,
+                                                               uint8_t selection);
 #endif

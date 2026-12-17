@@ -63,7 +63,6 @@ inline XpAppResources appTestResources() {
       .text_draw = [](const XpUiCommand* command, XpUiRect clip, XpAppText text) -> void {},
       .text_width = [](XpAppText text, int32_t font, uint8_t style) -> int32_t { return {}; },
       .line_height = [](int32_t font) -> int32_t { return {}; },
-      .text_box_height = [](XpAppText text, XpAppTextLayout layout) -> int32_t { return {}; },
       .region_size = [](XpUiRect rect) -> size_t { return {}; },
       .region_read = [](XpUiRect rect, uint8_t* data, size_t capacity) -> uint8_t { return {}; },
       .region_write = [](XpUiRect rect, const uint8_t* data, size_t capacity) -> uint8_t { return {}; },

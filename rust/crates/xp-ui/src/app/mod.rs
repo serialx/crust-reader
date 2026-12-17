@@ -214,27 +214,35 @@ impl<A: Activity> Application<A> {
         });
     }
 
+    // Keep Vec growth scratch out of drain's shared frame on the sleep path.
+    #[inline(never)]
+    fn push_parent(&self, services: &impl Services<A>) -> bool {
+        if self.navigation.borrow_mut().parents.try_reserve(1).is_err() {
+            return false;
+        }
+        if let Some(parent) = self.current() {
+            services.suspend(parent);
+        }
+        {
+            let mut navigation = self.navigation.borrow_mut();
+            if let Some(parent) = navigation.current.take() {
+                navigation.parents.push(parent);
+            }
+        }
+        services.clear_header();
+        true
+    }
+
     fn install(&self, activity: A, kind: TransitionKind, services: &impl Services<A>) {
         let guard = services.render_lock();
         if kind == TransitionKind::Push {
-            let reserved = self.navigation.borrow_mut().parents.try_reserve(1).is_ok();
-            if !reserved {
+            if !self.push_parent(services) {
                 services.stack_allocation_failed();
                 drop(guard);
                 drop(activity);
                 services.failed_push_dropped();
                 return;
             }
-            if let Some(parent) = self.current() {
-                services.suspend(parent);
-            }
-            {
-                let mut navigation = self.navigation.borrow_mut();
-                if let Some(parent) = navigation.current.take() {
-                    navigation.parents.push(parent);
-                }
-            }
-            services.clear_header();
         } else {
             if kind == TransitionKind::Sleep {
                 services.freeze_sleep_background(activity.target());

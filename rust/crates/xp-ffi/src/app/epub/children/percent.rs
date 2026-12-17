@@ -179,20 +179,10 @@ impl Texts for Labels<'_> {
     ) -> Result<i16, Error> {
         let text = self.text(handle).ok_or(Error::Invalid)?;
         let height = unsafe {
-            (self.services.text_box_height)(
-                text,
-                abi::TextLayout {
-                    font,
-                    width: i32::from(width),
-                    style,
-                    lines,
-                },
-            )
+            self.services
+                .wrapped_height(text, font, width, style, lines)
         };
-        i16::try_from(height)
-            .ok()
-            .filter(|height| *height >= 0)
-            .ok_or(Error::Invalid)
+        (height >= 0).then_some(height).ok_or(Error::Invalid)
     }
 }
 

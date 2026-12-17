@@ -66,9 +66,6 @@ uint16_t xp_epub_test_bookmark_render(void*, const XpAppResources*, const XpEpub
 }
 static XpAppResources bookmarkResources() {
   auto r = percentResources();
-  r.text_width = [](XpAppText text, int32_t font, uint8_t style) -> int32_t {
-    return adapterRenderer->getTextWidth(font, pathText(text), static_cast<EpdFontFamily::Style>(style));
-  };
   r.footer_draw = [](const XpAppText* labels) {
     auto mapped = mappedInput.mapLabels(pathText(labels[0]), pathText(labels[1]), pathText(labels[2]), pathText(labels[3]));
     GUI.drawButtonHints(*target, mapped.btn1, mapped.btn2, mapped.btn3, mapped.btn4);

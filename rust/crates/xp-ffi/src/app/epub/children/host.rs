@@ -457,3 +457,15 @@ pub unsafe extern "C" fn xp_epub_test_child_bookmarks_small_commands(raw: *mut c
     let child = visit.bookmarks.as_ref().unwrap();
     unsafe { (*child.frame.get()).list.commands = super::commands::Commands::new(1) };
 }
+
+#[no_mangle]
+pub unsafe extern "C" fn xp_app_test_wrapped_height(
+    resources: *const abi::Resources,
+    text: abi::Text,
+    font: i32,
+    width: i16,
+    style: u8,
+    lines: u8,
+) -> i16 {
+    unsafe { (*resources).wrapped_height(text, font, width, style, lines) }
+}

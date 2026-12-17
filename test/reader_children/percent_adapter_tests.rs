@@ -52,10 +52,6 @@ unsafe extern "C" fn width(text: abi::Text, _: i32, _: u8) -> i32 {
 unsafe extern "C" fn line(_: i32) -> i32 {
     24
 }
-unsafe extern "C" fn height(text: abi::Text, _: abi::TextLayout) -> i32 {
-    assert_eq!(*text.data.add(text.len), 0);
-    24
-}
 unsafe extern "C" fn text(command: *const Command, _: Rect, text: abi::Text) {
     assert_eq!(*text.data.add(text.len), 0);
     RECORD.with(|r| r.borrow_mut().labels.push(text.bytes().unwrap().to_vec()));
@@ -124,7 +120,6 @@ fn services() -> &'static abi::Resources {
         translate,
         text_width: width,
         line_height: line,
-        text_box_height: height,
         text_draw: text,
         footer_draw: footer,
         refresh,

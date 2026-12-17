@@ -53,6 +53,7 @@ mod status_glyphs;
 mod sync;
 #[cfg(test)]
 mod test_resources;
+mod text_fit;
 mod wifi;
 
 use abi::LaunchPayload;

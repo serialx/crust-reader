@@ -227,9 +227,8 @@ struct ViewerUnderlay {
     return page;
   }
   std::unique_ptr<ListBandPresentation> confirmation() {
-    return prepareConfirmationFrame(renderer, activity.mappedInput, activity.rustMetrics(),
-                                    tr(STR_SET_SLEEP_COVER_CONFIRM), path.c_str() + (path.find_last_of('/') + 1),
-                                    selection);
+    return prepareConfirmationFrame(renderer, activity.mappedInput, tr(STR_SET_SLEEP_COVER_CONFIRM),
+                                    path.c_str() + (path.find_last_of('/') + 1), selection);
   }
 
   static bool replay(void* owner, PresentationSource::Use use, void* context, DetachedRows* detached, bool) {

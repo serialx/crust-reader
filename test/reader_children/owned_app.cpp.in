@@ -126,7 +126,6 @@ static void bindOwnedChildren() {
   resources.translate = [](uint16_t) -> XpAppText { return literal("translation"); };
   resources.text_width = [](XpAppText text, int32_t, uint8_t) -> int32_t { physical("child-width", 1); return int(text.len * 8); };
   resources.line_height = [](int32_t) -> int32_t { physical("child-line", 1); return 24; };
-  resources.text_box_height = [](XpAppText, XpAppTextLayout) -> int32_t { physical("child-height", 1); return 24; };
   resources.text_draw = [](const XpUiCommand*, XpUiRect, XpAppText) { physical("child-text", 1); };
   resources.footer_draw = [](const XpAppText*) { physical("child-footer", 1); };
   resources.refresh = [](uint8_t) { physical("child-refresh", 1); };

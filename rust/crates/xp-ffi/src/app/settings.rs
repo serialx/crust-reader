@@ -84,17 +84,11 @@ unsafe impl Host for NativeHost {
         unsafe { self.app.resources.text_width(text(value), font, style) }
     }
     fn height(&self, value: &CStr, font: i32, style: u8, lines: u8, width: i16) -> i32 {
-        unsafe {
-            (self.app.resources.text_box_height)(
-                text(value),
-                abi::TextLayout {
-                    font,
-                    style,
-                    lines,
-                    width: width.into(),
-                },
-            )
-        }
+        i32::from(unsafe {
+            self.app
+                .resources
+                .wrapped_height(text(value), font, width, style, lines)
+        })
     }
     fn line(&self, font: i32) -> i32 {
         unsafe { self.app.resources.line_height(font) }

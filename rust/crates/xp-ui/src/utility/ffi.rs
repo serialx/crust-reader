@@ -167,14 +167,31 @@ unsafe fn build_view(
     ) else {
         return 0;
     };
+    if m.width.is_none() || m.line_height.is_none() || t.text.is_none() || t.text_height.is_none() {
+        return 0;
+    }
+    unsafe { build_scene(s, facts, &mut m, t, b, f, o, paint) }
+}
+
+/// # Safety
+/// The command and hit arrays must be aligned, exclusively writable for their
+/// declared capacities and disjoint from the borrowed descriptors.
+#[allow(clippy::too_many_arguments)]
+#[inline(never)]
+pub unsafe fn build_scene(
+    s: &State,
+    facts: &Facts,
+    metrics: &mut dyn crate::model::Metrics,
+    texts: &dyn Texts,
+    b: &Buffer,
+    f: &mut Feedback,
+    o: &mut SceneView,
+    paint: PaintView,
+) -> u8 {
     if b.commands.is_null()
         || b.hits.is_null()
         || usize::from(b.command_capacity) > MAX_COMMAND_BYTES / 32
         || usize::from(b.hit_capacity) > MAX_HITS
-        || m.width.is_none()
-        || m.line_height.is_none()
-        || t.text.is_none()
-        || t.text_height.is_none()
     {
         return 0;
     }
@@ -184,9 +201,9 @@ unsafe fn build_view(
     let Ok(mut arena) = Arena::new(commands, &mut [], hits) else {
         return 0;
     };
-    let line = crate::model::Metrics::line_height(&mut m, facts.metrics.body_font);
+    let line = metrics.line_height(facts.metrics.body_font);
     let layout = facts.compose(line);
-    let Ok((next, refresh)) = paint(&mut arena, s, &layout, &mut m, t, *f) else {
+    let Ok((next, refresh)) = paint(&mut arena, s, &layout, metrics, texts, *f) else {
         return 0;
     };
     let Ok(scene) = arena.finish(refresh, 1) else {

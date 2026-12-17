@@ -27,13 +27,15 @@ void ConfirmationActivity::releaseLaunch() {
 }
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+#include <I18n.h>
+#include <Memory.h>
+
 #include "activities/reader/RustReaderDrawing.h"
 #include "components/ListBandPresentation.h"
-#include "components/UiAppHelpers.h"
 
 std::unique_ptr<ListBandPresentation> prepareConfirmationFrame(GfxRenderer& renderer, const MappedInputManager& input,
-                                                               const XpUiMetrics& metrics, const char* heading,
-                                                               const char* body, uint8_t selection) {
+                                                               const char* heading, const char* body,
+                                                               uint8_t selection) {
   struct Contents {
     GfxRenderer& renderer;
     const MappedInputManager& input;
@@ -46,28 +48,11 @@ std::unique_ptr<ListBandPresentation> prepareConfirmationFrame(GfxRenderer& rend
   };
   auto arena = makeUniqueNoThrow<Arena>();
   if (!arena) return {};
-  XpUiUtilityState selected{};
-  selected.kind = XP_UI_UTILITY_CONFIRMATION;
-  selected.selected = selection;
   XpUiUtilityFacts facts{};
   sampleUtilityFacts(renderer, input, facts);
-  const XpUiUtilityTexts labels{
-      &displayed, [](void* p, uint32_t h) { return static_cast<Contents*>(p)->text(h); },
-      [](void* p, uint32_t h, int32_t font, int16_t width, uint8_t style, uint8_t lines) -> int16_t {
-        auto& self = *static_cast<Contents*>(p);
-        const char* label = self.text(h);
-        if (!label) return -1;
-        freeink::ui::GfxRendererTarget target(self.renderer);
-        target.setFont(0, font);
-        freeink::ui::TextStyle format;
-        format.bold = style;
-        format.maxLines = lines;
-        return freeink::ui::measureWrappedText(target, label, format, width).height;
-      }};
   const XpUiBuffer buffer{arena->commands, arena->hits, 10, 3};
-  XpUiUtilityFeedback feedback{};
   XpUiScene scene{};
-  if (!xp_ui_utility_view(&selected, &facts, &metrics, &labels, &buffer, &feedback, &scene)) return {};
+  if (!xp_app_confirmation_view(selection, &facts, displayed.labels, &buffer, &scene)) return {};
   auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
   XpUiPaint bindings{};
   bindings.context = &displayed;

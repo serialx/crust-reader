@@ -1147,9 +1147,6 @@ mod tests {
         }
         u8::from(PAINT_OK.load(Ordering::Relaxed))
     }
-    unsafe extern "C" fn text_height(_: abi::Text, _: abi::TextLayout) -> i32 {
-        20
-    }
     unsafe extern "C" fn refresh(_: u8) {}
     struct Fixture {
         home: Home,
@@ -1171,7 +1168,6 @@ mod tests {
         services.text_width = measure;
         services.line_height = line;
         services.region_size = region;
-        services.text_box_height = text_height;
         services.paint_scene = paint;
         services.refresh = refresh;
         let mut runtime = super::super::test_resources::runtime();

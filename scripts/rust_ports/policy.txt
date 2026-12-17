@@ -59,7 +59,6 @@ inherited WiFi.paint R1b # Shared SDK UI font references; references are not pro
 inherited WiFi.plugin_drain R3a # Native persistence/state/store or shared app relay.
 inherited XP_NETWORK_MODES_PHYSICAL R3a # Native persistence/state/store or shared app relay.
 inherited XP_WIFI_PHYSICAL R3a # Native persistence/state/store or shared app relay.
-deferred xp_dialog_metrics R6 # Deferred child dialog/keyboard bridge.
 deferred xp_keyboard_draw_key R6 # Deferred child dialog/keyboard bridge.
 inherited xp_native_render_target R1b # Target query references font paths; audit says the branch is unreachable.
 deferred xp_settings_shell_paint R5 # Deferred text settings shell.
@@ -148,7 +147,6 @@ import xp_dialog_deliver # Existing direct native ABI at 5ff7aa05; review its he
 import xp_dialog_footer # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_dialog_launch # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_dialog_log # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-import xp_dialog_metrics # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_dialog_record_selection # Copies the selected row of a completed dialog to its still-live native parent. No callback or retained frame.
 import xp_dialog_release_launch # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_display_platform_increment # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
@@ -223,7 +221,6 @@ callback EPUB.event_append # Rust events::append obtains native HalFile operatio
 # THEME-CHROME: provisional R8b exception, owner UI-SCENE CP3 (all-screens theme migration).
 # Three themes remain native for home/settings/keyboard/dialogs; a reader-only port would duplicate their composition.
 deferred App.text_draw THEME-CHROME # Reader toolbar_view.rs:140 and children/list.rs:63 still draw UI text through shared native chrome.
-deferred App.text_box_height THEME-CHROME # Reader children/list.rs:188 measures wrapped menu text through the same shared native chrome.
 deferred EPUB.child_header THEME-CHROME # Reader children/list.rs:53 -> RustReaderDrawing.cpp drawReaderHeader uses the shared native theme header.
 deferred App.footer_draw THEME-CHROME # Reader children/list.rs:59 and book_render.rs book_error draw shared native hints on menu and error screens.
 
@@ -347,7 +344,6 @@ owned xp_native_home_band_prepare xp_native_width textm # Measure the label.
 owned xp_native_home_band_prepare xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
 owned App.footer_draw xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned App.header_draw xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned App.text_box_height xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned App.text_draw xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_definition_draw_body xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_definition_selection_child xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
@@ -810,7 +806,8 @@ owned xp_native_dialog_begin xp_native_draw_pixels textm # Resolve glyphs for th
 owned xp_native_dialog_begin xp_native_resolve textm # Resolve glyphs for the rebuilt dialog.
 owned xp_native_dialog_begin xp_native_width textm # Resolve glyphs for the rebuilt dialog.
 owned xp_native_dialog_begin xp_sd_font_prewarm font_sd # Prepare fonts for the saved dialog.
-owned xp_native_dialog_begin xp_ui_utility_view ui # Rebuild the completed confirmation from its text and selected button.
+owned xp_native_dialog_begin xp_app_confirmation_view app # Rebuild the delete confirmation from its labels and selection during replay.
+owned Legacy.create xp_app_confirmation_view app # Image viewer confirmation replay. Retire when Details no longer needs xp_ui_utility_view through Legacy.create.
 
 # Operation-scoped plain popup layout and band painting on UC8253.
 owned xp_native_reader_source xp_ui_render ui # Paint the two logical popup boxes into the borrowed band.

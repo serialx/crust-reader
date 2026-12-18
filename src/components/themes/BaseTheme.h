@@ -6,7 +6,6 @@
 #include <string>
 #include <vector>
 
-class Bitmap;
 class GfxRenderer;
 struct RecentBook;
 struct PreparedStatusPreview;
@@ -245,9 +244,6 @@ class BaseTheme {
   // Component drawing methods
   static void setCheckboxRow(freeink::ui::ListItem& item, bool checked);
   static void drawCoverPlaceholder(const GfxRenderer& renderer, Rect rect);
-  // Draws a pre-dithered cover thumb 1:1, centered and clipped to fill the
-  // slot. Rescaling a dithered bitmap aliases badly, so overflow is cropped.
-  static bool drawCoverThumbFill(const GfxRenderer& renderer, const Bitmap& bitmap, Rect slot, int xOffset = 0);
   static constexpr int PROGRESS_LABEL_GAP = 15;
   static void logProgressBar(size_t current, size_t total);
   static void paintProgressBar(const GfxRenderer&, Rect, size_t current, size_t total);

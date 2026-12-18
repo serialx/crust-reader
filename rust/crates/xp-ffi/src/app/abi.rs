@@ -545,6 +545,8 @@ pub struct BitmapInfo {
     pub width: i32,
     pub height: i32,
     pub valid: u8,
+    pub one_bit: u8,
+    pub row_bytes: u16,
 }
 
 pub type MemoryDomain = u8;
@@ -605,7 +607,6 @@ pub struct Resources {
     pub thumbnail_path: unsafe extern "C" fn(Text, i32, TextSink, *mut core::ffi::c_void) -> u8,
     pub bitmap_open: unsafe extern "C" fn(Text) -> *mut core::ffi::c_void,
     pub bitmap_info: unsafe extern "C" fn(*mut core::ffi::c_void) -> BitmapInfo,
-    pub bitmap_draw: unsafe extern "C" fn(*mut core::ffi::c_void, xp_ui::scene::Rect, i32) -> u8,
     pub bitmap_close: unsafe extern "C" fn(*mut core::ffi::c_void),
     pub theme_snapshot: unsafe extern "C" fn(*mut Theme, *mut xp_ui::utility::Facts),
     #[cfg(any(test, feature = "app-test"))]
@@ -645,7 +646,7 @@ pub struct Resources {
 
 const _: () = assert!(
     core::mem::size_of::<Resources>()
-        == (34 + 9 * cfg!(any(test, feature = "app-test")) as usize)
+        == (33 + 9 * cfg!(any(test, feature = "app-test")) as usize)
             * core::mem::size_of::<usize>()
 );
 

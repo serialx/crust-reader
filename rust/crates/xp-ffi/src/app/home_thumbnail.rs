@@ -1,4 +1,12 @@
-//! The BW cover painter writes black for levels 0..2 and leaves level 3 transparent.
+//! Home thumbnails use the native BMP decoder and a synchronous packed row loan.
+#[cfg(not(test))]
+mod paint;
+#[cfg(test)]
+impl Bitmap {
+    pub(super) fn draw(&mut self, _: Rect, _: i32) -> bool {
+        panic!("owner fixture must use its scene observer")
+    }
+}
 extern crate alloc;
 #[cfg(test)]
 use alloc::vec::Vec;
@@ -48,13 +56,18 @@ struct Crop {
     y: i32,
     source_x: usize,
 }
+fn origin(info: BitmapInfo, slot: Rect, shift: i32) -> (i32, i32) {
+    let x = i32::from(slot.x) + (i32::from(slot.w) - info.width) / 2 + shift;
+    let y = i32::from(slot.y) + (i32::from(slot.h) - info.height) / 2;
+    (x, y)
+}
+
 impl Crop {
     fn new(info: BitmapInfo, slot: Rect, screen: Rect, clip: Rect) -> Option<Self> {
         if info.valid == 0 || info.width <= 0 || info.height <= 0 {
             return None;
         }
-        let x = i32::from(slot.x) + (i32::from(slot.w) - info.width) / 2;
-        let y = i32::from(slot.y) + (i32::from(slot.h) - info.height) / 2;
+        let (x, y) = origin(info, slot, 0);
         let left = x.max(i32::from(slot.x)).max(i32::from(clip.x)).max(0);
         let top = y.max(i32::from(slot.y)).max(i32::from(clip.y)).max(0);
         let right = (x + info.width)
@@ -92,6 +105,8 @@ pub(super) fn mask_bytes(
             width: info.width,
             height: info.height,
             valid: u8::from(info.status == 2),
+            one_bit: 0,
+            row_bytes: 0,
         },
         slot,
         screen,
@@ -312,6 +327,8 @@ mod tests {
             width: 31,
             height: 29,
             valid: 1,
+            one_bit: 0,
+            row_bytes: 8,
         }
     }
     fn shade(x: i32, y: i32) -> u8 {

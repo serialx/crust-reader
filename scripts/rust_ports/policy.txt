@@ -27,7 +27,6 @@ callback App.thumbnail_path # Returns the derived thumbnail path through a text 
 callback Legacy.with_result # The synchronous continuation destroys the child and delivers the stack-owned result.
 callback Legacy.screenshot_info # Copies native screenshot metadata through the supplied sink.
 callback EPUB.clipping_physical # Nested callback struct; not inferred from pointer-to-struct type.
-inherited App.bitmap_draw R1b # Shared app font relay.
 owned App.book_open xp_book_epub_key book # Formats the native path hash in caller storage without callbacks or allocation.
 inherited App.book_generate_thumb R4 # Book thumbnail/image facade relay.
 inherited App.book_generate_thumb_from_source R4 # Book thumbnail/image facade relay.

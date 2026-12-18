@@ -244,7 +244,10 @@ static std::string capture(uint32_t controller, bool candidate) {
   return output.str();
 }
 
+void checkHomeThumbnail();
+
 int main() {
+  checkHomeThumbnail();
   auto* probe = xp_ui_plan_create(792, 528, 24576);
   assert(probe);
   auto* full = xp_ui_plan_create(792, 528, xp_ui_plan_bytes(probe));

@@ -27,6 +27,10 @@ extern "C" {
     static XP_READER_ICONS: Icons;
 }
 
+pub(super) unsafe fn current_plan() -> *mut c_void {
+    (XP_READER_ICONS.current_plan)()
+}
+
 #[cfg(not(feature = "app-test"))]
 #[inline(always)]
 pub(super) unsafe fn draw(id: u32, rect: Rect, clip: Rect, paint: u8) {

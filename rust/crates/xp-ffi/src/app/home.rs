@@ -837,9 +837,7 @@ impl PaintContext<'_> {
                 view::thumbnail_height(this.state.layout),
             ) {
                 if let Some(mut bitmap) = Bitmap::open(this.services, &path) {
-                    if bitmap.info().valid != 0 {
-                        bitmap.draw(rect, 0);
-                    }
+                    bitmap.draw(rect, 0);
                 }
             }
             return;

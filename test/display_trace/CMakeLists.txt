@@ -223,7 +223,7 @@ if(COMMAND xp_test_lanes)
 endif()
 
 if(DISPLAY_TRACE_RUST AND XP_FFI_HOST_FEATURES MATCHES "app-test")
-  add_executable(reader_icon_trace ReaderIconTrace.cpp ${REPO_ROOT}/src/activities/reader/ReaderIconData.cpp Trace.cpp ${STAGED}/src/bus/EpdBus.cpp)
+  add_executable(reader_icon_trace ReaderIconTrace.cpp HomeThumbnail.cpp ${REPO_ROOT}/src/activities/reader/ReaderIconData.cpp Trace.cpp ${STAGED}/src/bus/EpdBus.cpp)
   target_link_libraries(reader_icon_trace PRIVATE xp_ffi_host)
   target_sources(reader_icon_trace PRIVATE ${STAGED}/src/driver/UcVcom.cpp ${STAGED}/src/driver/Ssd1677Probe.cpp)
   if(XP_FFI_HOST_FEATURES MATCHES "ssd1677-resident")

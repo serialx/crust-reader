@@ -64,13 +64,6 @@ unsafe extern "C" fn bitmap_open(_arg0: Text) -> *mut core::ffi::c_void {
 unsafe extern "C" fn bitmap_info(_arg0: *mut core::ffi::c_void) -> BitmapInfo {
     panic!("unexpected resource callback: bitmap_info")
 }
-unsafe extern "C" fn bitmap_draw(
-    _arg0: *mut core::ffi::c_void,
-    _arg1: xp_ui::scene::Rect,
-    _arg2: i32,
-) -> u8 {
-    panic!("unexpected resource callback: bitmap_draw")
-}
 unsafe extern "C" fn bitmap_close(_arg0: *mut core::ffi::c_void) {
     panic!("unexpected resource callback: bitmap_close")
 }
@@ -162,7 +155,6 @@ pub fn resources() -> Resources {
         thumbnail_path,
         bitmap_open,
         bitmap_info,
-        bitmap_draw,
         bitmap_close,
         theme_snapshot,
         translate,

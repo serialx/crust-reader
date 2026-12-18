@@ -403,7 +403,7 @@ unsafe fn placeholder(target: &Target, x: i32, y: i32, width: i32, height: i32) 
         surface.fill(x + 1, y + 1, width - 2, height - 2, false);
     }
 }
-unsafe fn preserve_polarity(target: &Target, x: i32, y: i32, width: i32, height: i32) {
+pub(crate) unsafe fn preserve_polarity(target: &Target, x: i32, y: i32, width: i32, height: i32) {
     let t = &target.glyphs;
     if t.plane != 0 || target.inverted == 0 || width <= 0 || height <= 0 {
         return;

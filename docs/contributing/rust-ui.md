@@ -98,6 +98,10 @@ as Wi-Fi. Drawing borrows the prepared strings. Numeric resource encoding
 exists only at the shared scene boundary. The native `RustAppResources` leaves
 supply storage/book/font/display services; they do not own Home selection or
 publication. The grid cache retains the capability-aware PSRAM allocation path.
+For [Home and grid thumbnails](../../rust/crates/xp-ffi/src/app/home_thumbnail/paint.rs),
+the native bitmap reader lends one packed row at a time. Rust centers the
+art within a fixed clip, applies the grid shift and either paints the borrowed
+target or stages masks in the current plan. A short read refuses the recording.
 Home and its sleep replay share the [Rust cover placeholder](../../rust/crates/xp-ffi/src/app/icons/placeholder.rs).
 The renderer lends the active target. Rust paints two fills, the border and
 the rotated cover mask, or records them in that order for band replay.

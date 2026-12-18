@@ -193,7 +193,7 @@ inline XpAppLegacy unexpectedAppLegacy() {
 
 inline XpAppResources unexpectedAppResources() {
   XpAppResources value{};
-  static_assert(sizeof(XpAppResources) == 42 * sizeof(void (*)()) + sizeof(void*));
+  static_assert(sizeof(XpAppResources) == 41 * sizeof(void (*)()) + sizeof(void*));
   value.settings_snapshot = &AppFixtureUnexpected<decltype(value.settings_snapshot), 87>::call;
   value.recents_visit = &AppFixtureUnexpected<decltype(value.recents_visit), 2001>::call;
   value.recent_missing = &AppFixtureUnexpected<decltype(value.recent_missing), 2002>::call;
@@ -216,7 +216,6 @@ inline XpAppResources unexpectedAppResources() {
   value.thumbnail_path = &AppFixtureUnexpected<decltype(value.thumbnail_path), 2018>::call;
   value.bitmap_open = &AppFixtureUnexpected<decltype(value.bitmap_open), 2019>::call;
   value.bitmap_info = &AppFixtureUnexpected<decltype(value.bitmap_info), 2020>::call;
-  value.bitmap_draw = &AppFixtureUnexpected<decltype(value.bitmap_draw), 2021>::call;
   value.bitmap_close = &AppFixtureUnexpected<decltype(value.bitmap_close), 2022>::call;
   value.theme_snapshot = &AppFixtureUnexpected<decltype(value.theme_snapshot), 2023>::call;
   value.translate = &AppFixtureUnexpected<decltype(value.translate), 2024>::call;

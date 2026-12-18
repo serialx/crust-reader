@@ -334,7 +334,8 @@ typedef struct {
 } XpAppTheme;
 typedef struct {
   int32_t width, height;
-  uint8_t valid;
+  uint8_t valid, one_bit;
+  uint16_t row_bytes;  // Padded file row, at most 2048 BGRA pixels.
 } XpAppBitmapInfo;
 typedef uint8_t XpAppMemoryDomain;
 enum { XP_APP_MEMORY_DEFAULT, XP_APP_MEMORY_PSRAM_ONLY };
@@ -378,7 +379,6 @@ typedef struct {
   uint8_t (*thumbnail_path)(XpAppText base, int32_t height, XpAppTextSink sink, void* context);
   void* (*bitmap_open)(XpAppText path);
   XpAppBitmapInfo (*bitmap_info)(void* bitmap);
-  uint8_t (*bitmap_draw)(void* bitmap, XpUiRect rect, int32_t shift);
   void (*bitmap_close)(void* bitmap);
   // Exactly one output is non-null and writable for this call.
   void (*theme_snapshot)(XpAppTheme* theme, XpUiUtilityFacts* utility);
@@ -530,9 +530,9 @@ static_assert(sizeof(XpAppBook) == 8 * sizeof(void*));
 static_assert(sizeof(XpAppLegacy) == 14 * sizeof(void*));
 static_assert(sizeof(XpAppCompatibility) == 3 * sizeof(void*));
 #ifdef XP_APP_TEST
-static_assert(sizeof(XpAppResources) == 43 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 42 * sizeof(void*));
 #else
-static_assert(sizeof(XpAppResources) == 34 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 33 * sizeof(void*));
 #endif
 static_assert(sizeof(XpHalRawInput) == 12);
 static_assert(offsetof(XpHalRawInput, auxiliary) == 1);

@@ -20,7 +20,7 @@ inline unsigned modelDepth;
 #define UNUSED_LEAF(field) table.field = &Unexpected<decltype(table.field)>::call
 inline XpAppResources resourcesDefaults() {
   XpAppResources table{};
-  static_assert(sizeof(XpAppResources) == 42 * sizeof(void (*)()) + sizeof(void*));
+  static_assert(sizeof(XpAppResources) == 41 * sizeof(void (*)()) + sizeof(void*));
   UNUSED_LEAF(settings_snapshot);
   UNUSED_LEAF(recents_visit);
   UNUSED_LEAF(recent_missing);
@@ -42,7 +42,6 @@ inline XpAppResources resourcesDefaults() {
   UNUSED_LEAF(thumbnail_path);
   UNUSED_LEAF(bitmap_open);
   UNUSED_LEAF(bitmap_info);
-  UNUSED_LEAF(bitmap_draw);
   UNUSED_LEAF(bitmap_close);
   UNUSED_LEAF(theme_snapshot);
   UNUSED_LEAF(translate);

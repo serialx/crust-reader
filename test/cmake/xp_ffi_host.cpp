@@ -308,6 +308,10 @@ const XpButtonHints XP_BUTTON_HINTS = {[](const void*, XpButtonHintFacts*) { std
 #include <xp_page_paint.h>
 extern "C" {
 __attribute__((weak)) void xp_native_page_test_glyph(const void*, const XpGlyphPlacement*, int32_t, int32_t, uint8_t) {}
+__attribute__((weak)) bool xp_native_home_thumbnail_rows(void*, int32_t, int32_t, void*,
+                                                         void (*)(void*, int32_t, const uint8_t*)) {
+  std::abort();
+}
 __attribute__((weak)) uint8_t xp_native_render_target(XpPageTarget*, XpUiPaint*) { std::abort(); }
 __attribute__((weak)) size_t xp_native_page_image_file(XpPageImageFile*, XpPageImageFileOp, const uint8_t*, uint8_t*,
                                                        size_t) {

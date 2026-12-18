@@ -100,7 +100,6 @@ struct AppTarget {
 };
 }  // namespace
 
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 extern "C" bool xp_native_home_thumbnail_rows(void* object, int32_t top, int32_t screenHeight, void* context,
                                               void (*consume)(void*, int32_t, const uint8_t*)) {
   const Bitmap& bitmap = static_cast<BitmapReader*>(object)->bitmap;
@@ -118,7 +117,6 @@ extern "C" bool xp_native_home_thumbnail_rows(void* object, int32_t top, int32_t
   }
   return true;
 }
-#endif
 
 // Home only reads a cache, never starts a build or loads a stylesheet. The
 // general destructors also handle writers, borrowed books and live Rust CSS.
@@ -300,11 +298,8 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
       },
       .bitmap_info = [](void* object) -> XpAppBitmapInfo {
         const auto& reader = *static_cast<BitmapReader*>(object);
-        return {reader.bitmap.getWidth(), reader.bitmap.getHeight(), static_cast<uint8_t>(reader.parsed)};
-      },
-      .bitmap_draw = [](void* object, XpUiRect bounds, int32_t shift) -> uint8_t {
-        const auto& reader = *static_cast<BitmapReader*>(object);
-        return reader.parsed && GUI.drawCoverThumbFill(*target, reader.bitmap, rect(bounds), shift);
+        return {reader.bitmap.getWidth(), reader.bitmap.getHeight(), static_cast<uint8_t>(reader.parsed),
+                static_cast<uint8_t>(reader.bitmap.is1Bit()), static_cast<uint16_t>(reader.bitmap.getRowBytes())};
       },
       .bitmap_close = [](void* object) { delete static_cast<BitmapReader*>(object); },
       .theme_snapshot =

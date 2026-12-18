@@ -112,6 +112,9 @@ mod page_render {
             *mut c_void,
             bool,
         ) -> Result<bool, ()>;
+        pub(crate) unsafe fn preserve_polarity(_: &super::direct::Target, _: i32, _: i32, _: i32, _: i32) {
+            panic!("owner fixture must use its scene observer");
+        }
         pub(crate) unsafe fn supported(_: &[u8]) -> bool {
             panic!("owner fixture must not probe images");
         }

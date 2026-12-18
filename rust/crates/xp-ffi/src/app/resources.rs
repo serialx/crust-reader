@@ -248,7 +248,6 @@ pub struct Bitmap {
 }
 
 impl Bitmap {
-    #[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
     pub(super) fn handle(&self) -> *mut c_void {
         self.object.as_ptr()
     }
@@ -262,10 +261,6 @@ impl Bitmap {
 
     pub fn info(&self) -> abi::BitmapInfo {
         unsafe { (self.services.bitmap_info)(self.object.as_ptr()) }
-    }
-
-    pub fn draw(&mut self, rect: xp_ui::scene::Rect, shift: i32) -> bool {
-        unsafe { (self.services.bitmap_draw)(self.object.as_ptr(), rect, shift) != 0 }
     }
 }
 

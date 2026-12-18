@@ -1,8 +1,3 @@
-App.bitmap_draw xp_font_scanning
-App.bitmap_draw xp_ui_plan_refuse
-App.bitmap_draw xp_ui_plan_shape
-App.bitmap_draw xp_ui_plan_stage_mask
-App.bitmap_draw xp_ui_plan_workspace
 App.book_generate_thumb XpEpubBookBorrow.item_size
 App.book_generate_thumb XpEpubBookBorrow.stream
 App.book_generate_thumb xp_assets_jpeg_bmp

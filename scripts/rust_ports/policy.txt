@@ -124,6 +124,7 @@ import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain che
 import XP_LIBRARY_STORAGE # Library inline HAL open and stat, string resize, sleep image cache invalidation and diagnostics. No Rust targets.
 import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffer, mutex and diagnostics. No callback into Rust.
 import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O and log write failures. No callback into Rust.
+import XP_FRONTLIGHT_PANEL # Borrow live settings fields and static masks, sample capabilities, set warmth, promote refresh and log. No callback into Rust.
 import XP_SETTINGS_STORAGE # Borrow settings fields, lock the store, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_WIFI_STORAGE # Wi-Fi file buffer, HAL I/O, blocking locks, diagnostics, eFuse MAC and mbedTLS. No callback into Rust.
 import XP_WIFI_PHYSICAL # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.

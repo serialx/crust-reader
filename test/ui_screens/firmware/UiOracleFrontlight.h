@@ -17,6 +17,7 @@ class UiOracleFrontlight {
   void begin(uint8_t, uint8_t, bool) {}
   XpHalLight* lightState() { return &state; }
   void writeOutput(uint8_t) {}
+  void writeWarmth(uint8_t value) { setWarmth(value); }
   bool present() const { return detected; }
   bool hasColorTemperature() const { return color; }
   uint8_t brightness() const { return state.brightness; }

@@ -10,3 +10,4 @@ pub use view::*;
 mod tests;
 
 pub mod owner;
+pub mod panel;

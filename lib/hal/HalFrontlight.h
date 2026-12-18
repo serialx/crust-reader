@@ -22,6 +22,7 @@ class HalFrontlight {
   // cppcheck-suppress functionStatic // Returns this instance's Rust light state.
   XpHalLight* lightState() { return &state; }
   void writeOutput(uint8_t brightness) { manager.setBrightness(brightness); }
+  void writeWarmth(uint8_t warmth) { manager.setColorTemperature(warmth); }
 
   // cppcheck-suppress functionStatic // Reads this instance's Rust light state.
   uint8_t brightness() const { return state.brightness; }

@@ -68,93 +68,49 @@ int main() {
 }
 ''')
 
-    def test_ble_persistence(self):
-        panel = (ROOT / 'src/activities/util/FrontlightPanelActivity.cpp').read_text()
-        self.compile_run(r'''
-#include <xp_ui_utility.h>
-struct {
-  bool present() const { return false; }
-  void setBrightness(int) {}
-  void setWarmth(int) {}
-  void setOn(bool) {}
-} Frontlight;
-struct {
-  struct { bool enabled = false; } ble;
-  int screenInverted = 0, orientation = 0, touchReaderControls = 0;
-  int frontlightBrightness = 0, frontlightWarmth = 0, frontlightOn = 0;
-  std::vector<bool> saved;
-  void saveToFile() { saved.push_back(ble.enabled); }
-} SETTINGS;
-namespace bleturner { static int stops = 0; void switchOff() { ++stops; } }
-struct UtilityActivity {
-  void applyUtilityEffect(const XpUiUtilityEffect&) {}
-};
-struct FrontlightPanelActivity : UtilityActivity {
-  XpUiUtilityState state{};
-  bool refreshParent = false;
-  void applyUtilityEffect(const XpUiUtilityEffect&);
-};
-''' + definition(panel, 'void FrontlightPanelActivity::applyUtilityEffect(') + r'''
-int main() {
-  FrontlightPanelActivity panel;
-  XpUiUtilityEffect effect{};
-  effect.writes = XP_UI_UTILITY_BLE;
-  for (bool enabled : {true, false}) {
-    panel.state.ble_enabled = enabled;
-    panel.applyUtilityEffect(effect);
-    assert(SETTINGS.ble.enabled == enabled);
-    assert(bleturner::stops == (enabled ? 0 : 1));
-  }
-  assert((SETTINGS.saved == std::vector<bool>{true, false}));
-}
-''')
-
-    def test_bluetooth_touch_panel_with_two_sliders_reserves_full_scene(self):
+    def test_panel_leaves_borrow_live_settings(self):
         source = (ROOT / 'src/activities/util/FrontlightPanelActivity.cpp').read_text()
         self.compile_run(r'''
-struct HalLight {
-  bool available, warm;
-  bool present() const { return available; }
-  bool hasColorTemperature() const { return warm; }
-  int brightness() const { return 60; }
-  int warmth() const { return 50; }
-  bool isOn() const { return false; }
-} Frontlight;
-namespace bleturner {
-struct Status { bool compiledIn; } radio;
-Status status() { return radio; }
-}
-struct {
-  struct { bool enabled = false; } ble;
-  int screenInverted = 0, orientation = 0, touchReaderControls = 0;
+#define FREEINK_BAND_ONLY 1
+#define LOG_DBG(...) ((void)0)
+struct CrossPointSettings {
+  enum { SLIDE_SWITCH_NIGHT_MODE, SLIDE_SWITCH_TOUCH_CONTROLS };
+  struct { uint8_t enabled = 0; } ble;
+  uint8_t screenInverted = 0, orientation = 1, touchReaderControls = 2;
+  uint8_t frontlightBrightness = 42, frontlightWarmth = 50, frontlightOn = 0;
 } SETTINGS;
 bool slideSwitchOwnsLight() { return false; }
-struct UtilityActivity {
-  static constexpr uint16_t BaseCommands = 43, BaseHits = 11;
-  uint16_t commandCapacity = BaseCommands, hitCapacity = BaseHits;
-  uint16_t reservedCommands = 0, reservedHits = 0;
-  void onEnter() { reservedCommands = commandCapacity; reservedHits = hitCapacity; }
-};
-struct FrontlightPanelActivity : UtilityActivity {
-  struct {
-    bool light_unavailable, ble_compiled, ble_enabled;
-    int brightness, warmth, light_on, inverted, orientation, touch_mode, switch_owns_light;
-  } state{};
-  struct { bool touch; bool hasTouch() const { return touch; } } mappedInput{};
-  void onEnter();
-};
-''' + definition(source, 'void FrontlightPanelActivity::onEnter(') + r'''
+bool slideSwitchOwns(int action) { return action == CrossPointSettings::SLIDE_SWITCH_NIGHT_MODE; }
+struct {
+  uint8_t brightness() { return 60; }
+  uint8_t warmth() { return value; }
+  bool hasColorTemperature() { return true; }
+  void writeWarmth(uint8_t level) { value = level; }
+  uint8_t value = 40;
+} Frontlight;
+struct { bool hasTouch() { return true; } } mappedInputManager;
+struct HalDisplay { enum { FULL_REFRESH }; };
+struct {
+  int getOrientation() { return 3; }
+  void promoteNextRefresh(int) { ++promotions; }
+  int promotions = 0;
+} renderer;
+''' + source[source.index('namespace {'):] + r'''
 int main() {
-  FrontlightPanelActivity panel;
-  for (unsigned flags = 16; flags-- > 0;) {
-    Frontlight.available = flags & 1;
-    Frontlight.warm = flags & 2;
-    panel.mappedInput.touch = flags & 4;
-    bleturner::radio.compiledIn = flags & 8;
-    panel.onEnter();
-    assert(panel.reservedCommands == (flags == 15 ? 44 : 43));
-    assert(panel.reservedHits == (flags == 15 ? 12 : 11));
-  }
+  const auto& io = XP_FRONTLIGHT_PANEL;
+  PanelFields fields{};
+  io.fields(&fields);
+  assert(!fields.switchLight && fields.switchNight && !fields.switchTouch);
+  assert(*fields.inverted == 0 && *fields.orientation == 1 && *fields.touch == 2);
+  assert(*fields.brightness == 42 && *fields.warmth == 50 && *fields.on == 0);
+  *fields.ble = 1;
+  assert(SETTINGS.ble.enabled);
+  assert(io.hasWarmth() && io.hasTouch() && io.orientation() == 3);
+  assert(io.brightness() == 60 && io.warmth() == 40);
+  io.setWarmth(45);
+  assert(io.warmth() == 45 && *fields.warmth == 50);
+  io.promote();
+  assert(renderer.promotions == 1);
 }
 ''')
 

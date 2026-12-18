@@ -25,7 +25,7 @@ void HalFrontlight::setBrightness(const uint8_t percent) {
   if (xp_hal_light_brightness(&state, percent)) manager.setBrightness(state.brightness);
 }
 
-void HalFrontlight::setWarmth(const uint8_t warmPercent) { manager.setColorTemperature(xp_hal_percent(warmPercent)); }
+void HalFrontlight::setWarmth(const uint8_t warmPercent) { writeWarmth(xp_hal_percent(warmPercent)); }
 
 void HalFrontlight::setOn(const bool on) {
   if (xp_hal_light_on(&state, on)) manager.setBrightness(xp_hal_light_output(&state));

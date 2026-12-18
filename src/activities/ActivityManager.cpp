@@ -5,7 +5,6 @@
 #include <FontCacheManager.h>
 #include <FsHelpers.h>
 #include <HalDisplay.h>
-#include <HalFrontlight.h>
 #include <HalPowerManager.h>
 #include <HalStorage.h>
 #include <Logging.h>
@@ -43,7 +42,6 @@
 #include "settings/SettingsActivity.h"
 #include "util/BmpViewerActivity.h"
 #include "util/ConfirmationActivity.h"
-#include "util/FrontlightPanelActivity.h"
 #include "util/FullScreenMessageActivity.h"
 #include "util/IntervalSelectionActivity.h"
 #include "util/KeyboardEntryActivity.h"
@@ -163,8 +161,6 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
               if (display.usesBandPath()) return makeUniqueNoThrow<BandedCrashActivity>(renderer, input);
 #endif
               return makeUniqueNoThrow<CrashActivity>(renderer, input);
-            case XP_APP_FRONTLIGHT_PANEL:
-              return makeUniqueNoThrow<FrontlightPanelActivity>(renderer, input);
             case XP_APP_SETTINGS_SECTION: {
               static_assert(static_cast<uint8_t>(SettingsSection::End) == 6);
               if (launch->value.settings_section >= static_cast<uint8_t>(SettingsSection::End)) return nullptr;
@@ -209,8 +205,6 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
             owner.kind = XP_APP_NETWORK_MODE;
           else if (name == "WifiSelection")
             owner.kind = XP_APP_WIFI;
-          else if (name == "FrontlightPanel")
-            owner.kind = XP_APP_FRONTLIGHT_PANEL;
           owner.reader = activity->isReaderActivity();
 
           owner.identified = true;

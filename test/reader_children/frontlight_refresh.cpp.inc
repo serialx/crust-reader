@@ -18,19 +18,6 @@ struct GfxRenderer {
   }
 };
 static GfxRenderer renderer;
-static struct {
-  bool present() const { return false; }
-  void setBrightness(int) {}
-  void setWarmth(int) {}
-  void setOn(bool) {}
-} Frontlight;
-static struct {
-  struct { bool enabled = false; } ble;
-  int screenInverted = 0, orientation = 0, touchReaderControls = 0;
-  int frontlightBrightness = 0, frontlightWarmth = 0, frontlightOn = 0;
-  void saveToFile() { assert(false); }
-} SETTINGS;
-namespace bleturner { void switchOff() { assert(false); } }
 namespace haptic_feedback { void touchAction() {} }
 struct ActivityManager {
   void popActivity();
@@ -45,14 +32,9 @@ struct UtilityActivity : Activity {
   void applyUtilityEffect(const XpUiUtilityEffect&);
   void onExit() { assert(f().renderDepth == 1); }
 };
-struct FrontlightPanelActivity : UtilityActivity {
-  GfxRenderer& renderer = refresh_fixture::renderer;
-  bool refreshParent = false;
-  void applyUtilityEffect(const XpUiUtilityEffect&);
-  void onExit();
-};
 // PRODUCTION_REFRESH_METHODS
-static FrontlightPanelActivity panel;
+static UtilityActivity panel;
+static bool cleanParent;
 
 void bind() {
   static auto baseFacts = legacy.facts;
@@ -71,7 +53,10 @@ void bind() {
     if (raw != &panel) baseEnter(raw);
   };
   legacy.exit = [](void* raw) {
-    if (raw == &panel) panel.onExit();
+    if (raw == &panel) {
+      if (cleanParent) promotePanelRefresh();
+      panel.onExit();
+    }
     else baseExit(raw);
   };
   legacy.destroy = [](void* raw) {
@@ -111,6 +96,7 @@ void exercise() {
   tap.touch_flags = XP_UI_TOUCH_RELEASED;
   const auto effect = xp_ui_utility_update(&panel.state, &tap, &scene, &feedback);
   assert(effect.navigation.kind == XP_UI_CANCEL && !effect.navigation.invalidate);
+  cleanParent = (effect.writes & XP_UI_UTILITY_CLEAN_PARENT) != 0;
   panel.applyUtilityEffect(effect);
   assert(xp_app_test_pending_kind() == 2);
   // Let the already queued panel paint run before the navigation drain.

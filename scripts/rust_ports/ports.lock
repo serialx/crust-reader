@@ -839,7 +839,6 @@ Legacy.create xp_assets_qr_draw
 Legacy.create xp_assets_qr_plan
 Legacy.create xp_bidi_starts_rtl
 Legacy.create xp_ble_status
-Legacy.create xp_ble_switch_off
 Legacy.create xp_book_bidi_should_shape
 Legacy.create xp_book_cover
 Legacy.create xp_book_css
@@ -939,10 +938,6 @@ Legacy.create xp_hal_clock_sync
 Legacy.create xp_hal_display_refresh
 Legacy.create xp_hal_input_adc
 Legacy.create xp_hal_input_update
-Legacy.create xp_hal_light_brightness
-Legacy.create xp_hal_light_on
-Legacy.create xp_hal_light_output
-Legacy.create xp_hal_percent
 Legacy.create xp_hal_power_battery
 Legacy.create xp_hal_read_string
 Legacy.create xp_hal_secret
@@ -1257,7 +1252,6 @@ Legacy.create xp_ui_updates_publish
 Legacy.create xp_ui_updates_result
 Legacy.create xp_ui_updates_sleep
 Legacy.create xp_ui_updates_view
-Legacy.create xp_ui_utility_frontlight_view
 Legacy.create xp_ui_utility_init
 Legacy.create xp_ui_utility_interest
 Legacy.create xp_ui_utility_publish

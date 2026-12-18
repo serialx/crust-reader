@@ -275,7 +275,10 @@ and publish exports. EPUB passes the initial list model to the native owner.
 XTC and navigation replay use the list init export. EPUB reads one mapped frame and runs the Rust end-menu
 update under the widget lock. XTC calls the same update through
 `xp_ui_reader_end_update`. The list select, interest and update exports are test-only. The shared helper file remains until those actual callers move.
-`UtilityActivity` remains for `DetailsActivity` and `FrontlightPanelActivity`.
+`UtilityActivity` remains for `DetailsActivity`. The [frontlight panel](../../rust/crates/xp-ffi/src/app/frontlight.rs)
+owns the sheet, its published hit bank and the order of settings and light changes.
+[Native leaves](../../src/activities/util/FrontlightPanelActivity.cpp) lend settings fields
+and icon masks, set warmth and promote the next parent refresh.
 
 The scene contracts below apply to scene-based activities. The reader uses the
 [policy boundary](#reader-policy-boundary) described separately.

@@ -50,8 +50,7 @@ def main():
                 ("src/activities/Activity.cpp", "void Activity::finish("),
                 ("src/activities/ActivityManager.cpp", "void ActivityManager::popActivity("),
                 ("src/activities/util/UtilityActivity.cpp", "void UtilityActivity::applyUtilityEffect("),
-                ("src/activities/util/FrontlightPanelActivity.cpp", "void FrontlightPanelActivity::applyUtilityEffect("),
-                ("src/activities/util/FrontlightPanelActivity.cpp", "void FrontlightPanelActivity::onExit("),
+                ("src/activities/util/FrontlightPanelActivity.cpp", "void promotePanelRefresh("),
             )
         ))
 

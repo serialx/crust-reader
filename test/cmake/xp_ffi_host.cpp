@@ -169,6 +169,26 @@ extern "C" __attribute__((weak)) const XpReaderIcons XP_READER_ICONS = {
     nullptr, nullptr, {}, {}, []() -> const uint8_t* { std::abort(); }, []() -> XpUiPlan* { std::abort(); }, nullptr};
 
 #ifndef XP_APP_TEST
+// Translation archives link the buffered panel, but must never drive hardware.
+struct HostFrontlightPanel {
+  void (*fields)(void*);
+  uint8_t (*brightness)();
+  uint8_t (*warmth)();
+  bool (*hasWarmth)();
+  bool (*hasTouch)();
+  uint8_t (*orientation)();
+  void (*setWarmth)(uint8_t);
+  void (*promote)();
+  void (*log)(bool);
+  const uint8_t* icons[8];
+};
+extern "C" __attribute__((weak))
+const HostFrontlightPanel XP_FRONTLIGHT_PANEL = {[](void*) { std::abort(); },       []() -> uint8_t { std::abort(); },
+                                                 []() -> uint8_t { std::abort(); }, []() -> bool { std::abort(); },
+                                                 []() -> bool { std::abort(); },    []() -> uint8_t { std::abort(); },
+                                                 [](uint8_t) { std::abort(); },     [] { std::abort(); },
+                                                 [](bool) { std::abort(); },        {}};
+
 // Production archives used by the translation oracle have no live option widget.
 struct HostOptionAccess {
   int32_t (*begin)(const void*, int16_t, XpAppText*, XpUiRect*);

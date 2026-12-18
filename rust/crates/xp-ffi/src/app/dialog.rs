@@ -81,7 +81,7 @@ fn dialog_paint<R: Resources>(resources: &mut R) -> Paint {
         resource: Some(paint::<R>),
     }
 }
-struct Fonts<'a>(&'a abi::Resources);
+pub(super) struct Fonts<'a>(pub(super) &'a abi::Resources);
 impl TextMetrics for Fonts<'_> {
     fn width(&mut self, font: i32, text: &[u8], style: u8) -> i32 {
         unsafe { self.0.text_width(abi::Text::from_bytes(text), font, style) }

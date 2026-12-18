@@ -15,7 +15,8 @@
 #include "activities/settings/HomeButtonSettingsActivity.h"
 #include "activities/settings/PluginHubInstallActivity.h"
 #include "activities/util/DetailsActivity.h"
-#include "activities/util/FrontlightPanelActivity.h"
+
+extern "C" bool xp_app_push_frontlight();
 
 UiOracleFrontlight uiOracleFrontlight;
 #ifdef CROSSPOINT_UPDATE_UI_ORACLE
@@ -331,13 +332,7 @@ void uiOracleEnter(GfxRenderer& renderer, MappedInputManager& input) {
         }
         delay(1);
       }
-      auto activity = makeUniqueNoThrow<FrontlightPanelActivity>(renderer, input);
-      if (!activity) {
-        LOG_ERR("ORACLE", "OOM: Frontlight activity (%u bytes)",
-                static_cast<unsigned>(sizeof(FrontlightPanelActivity)));
-        return;
-      }
-      activityManager.pushActivity(std::move(activity));
+      if (!xp_app_push_frontlight()) LOG_ERR("ORACLE", "OOM: Frontlight activity");
       return;
     }
   }

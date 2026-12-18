@@ -23,6 +23,8 @@ mod cover_cache;
 mod dialog;
 mod driver;
 mod epub;
+#[cfg(not(feature = "app-test"))]
+mod frontlight;
 #[cfg(all(
     feature = "display-uc8253",
     not(feature = "reader-strips"),
@@ -100,6 +102,8 @@ enum Target {
     Keyboard(NonNull<keyboard::Keyboard>),
     NetworkModes(NonNull<network_modes::Modes>),
     Wifi(NonNull<wifi::Wifi>),
+    #[cfg(not(feature = "app-test"))]
+    Panel(NonNull<frontlight::Panel>),
     Dialog(dialog::Target),
     Epub(NonNull<epub::EpubSession>),
     Legacy(NonNull<c_void>),
@@ -113,6 +117,8 @@ enum Target {
 }
 
 enum ActivityResult {
+    #[cfg(not(feature = "app-test"))]
+    Panel(bool),
     Keyboard(Option<keyboard::Result>),
     Dialog(Option<dialog::Result>),
     Legacy(*const abi::XpAppResultView),
@@ -145,6 +151,8 @@ enum Owner {
     Keyboard(StableOwner<keyboard::Keyboard>),
     NetworkModes(StableOwner<network_modes::Modes>),
     Wifi(StableOwner<wifi::Wifi>),
+    #[cfg(not(feature = "app-test"))]
+    Panel(StableOwner<frontlight::Panel>),
     Dialog(dialog::Owned),
     Epub(StableOwner<epub::EpubSession>),
     ReaderChild {
@@ -169,6 +177,8 @@ impl Activity for Owner {
             Self::Keyboard(keyboard) => Target::Keyboard(keyboard.pointer()),
             Self::NetworkModes(modes) => Target::NetworkModes(modes.pointer()),
             Self::Wifi(wifi) => Target::Wifi(wifi.pointer()),
+            #[cfg(not(feature = "app-test"))]
+            Self::Panel(panel) => Target::Panel(panel.pointer()),
             Self::Dialog(dialog) => Target::Dialog(dialog.target()),
             Self::Legacy {
                 object, section, ..
@@ -200,6 +210,8 @@ impl Drop for Owner {
             Self::Legacy {
                 object, services, ..
             } => unsafe { (services.destroy)(object.as_ptr()) },
+            #[cfg(not(feature = "app-test"))]
+            Self::Panel(_) => {}
             Self::Home(_)
             | Self::Keyboard(_)
             | Self::NetworkModes(_)
@@ -322,6 +334,8 @@ impl App {
             Target::Epub(epub) => Some(unsafe { epub.as_ref() }.app_facts(false)),
             Target::ReaderChild { child, .. } => Some(unsafe { child.facts() }),
             Target::Keyboard(keyboard) => Some(keyboard::facts(unsafe { keyboard.as_ref() })),
+            #[cfg(not(feature = "app-test"))]
+            Target::Panel(_) => Some(frontlight::facts()),
             Target::Dialog(dialog) => Some(dialog.facts()),
             Target::NetworkModes(modes) => Some(network_modes::facts(modes)),
             Target::Wifi(wifi) => Some(wifi::facts(wifi)),
@@ -389,6 +403,13 @@ impl App {
     }
 
     fn create(&self, launch: &abi::Launch) -> Option<Owner> {
+        if launch.kind == abi::FRONTLIGHT_PANEL {
+            #[cfg(not(feature = "app-test"))]
+            return frontlight::create(self);
+            // Historical host fixtures inject arbitrary child results through Legacy.
+            #[cfg(feature = "app-test")]
+            return self.adopt(unsafe { (self.legacy.create)(launch) });
+        }
         if launch.kind == abi::SETTINGS {
             return settings::create(app()?, unsafe { launch.value.settings_section });
         }
@@ -472,7 +493,6 @@ impl App {
                 | abi::SLEEP
                 | abi::MESSAGE
                 | abi::CRASH
-                | abi::FRONTLIGHT_PANEL
         ) {
             return None;
         }
@@ -577,6 +597,8 @@ impl App {
             return;
         }
         let full_buttons = match self.navigation.current() {
+            #[cfg(not(feature = "app-test"))]
+            Some(Target::Panel(_)) => true,
             Some(
                 Target::Home(_)
                 | Target::Keyboard(_)
@@ -608,6 +630,8 @@ impl App {
                 Target::Epub(epub) => Some(unsafe { epub.as_ref() }.app_facts(false)),
                 Target::ReaderChild { child, .. } => Some(unsafe { child.facts() }),
                 Target::Keyboard(keyboard) => Some(keyboard::facts(unsafe { keyboard.as_ref() })),
+                #[cfg(not(feature = "app-test"))]
+                Target::Panel(_) => Some(frontlight::facts()),
                 Target::Dialog(dialog) => Some(dialog.facts()),
                 Target::NetworkModes(modes) => Some(network_modes::facts(modes)),
                 Target::Wifi(wifi) => Some(wifi::facts(wifi)),
@@ -623,6 +647,11 @@ impl App {
             }
             if frame.home_gesture != 0 {
                 match target {
+                    #[cfg(not(feature = "app-test"))]
+                    Target::Panel(_) => {
+                        frontlight::finish(self);
+                        return;
+                    }
                     Target::Legacy(target) | Target::SettingsSection(target) => {
                         if unsafe { (self.legacy.home_gesture)(target.as_ptr()) } == 0 {
                             self.go_home(0, false);
@@ -676,6 +705,8 @@ impl App {
                         epub.loop_reader();
                     }
                 }
+                #[cfg(not(feature = "app-test"))]
+                Target::Panel(p) => unsafe { p.as_ref() }.input(self, frame.input),
                 Target::Dialog(dialog) => dialog.input(frame.input),
                 Target::NetworkModes(modes) => network_modes::input(modes, frame.input),
                 Target::Wifi(wifi) => wifi::poll(wifi),
@@ -852,6 +883,8 @@ impl Services<Owner> for App {
     fn enter(&self, target: Target) {
         match target {
             Target::Home(home) => unsafe { home.as_ref() }.enter(),
+            #[cfg(not(feature = "app-test"))]
+            Target::Panel(p) => unsafe { p.as_ref() }.enter(self),
             Target::Dialog(dialog) => dialog.enter(),
             Target::NetworkModes(modes) => network_modes::enter(modes),
             Target::Wifi(wifi) => wifi::enter(wifi),
@@ -896,6 +929,8 @@ impl Services<Owner> for App {
     fn exit(&self, target: Target) {
         match target {
             Target::Home(home) => unsafe { home.as_ref().exit(&(*self.home_cache.get()).widths) },
+            #[cfg(not(feature = "app-test"))]
+            Target::Panel(p) => unsafe { p.as_ref() }.exit(self),
             Target::Dialog(dialog) => dialog.exit(),
             Target::NetworkModes(modes) => network_modes::exit(modes),
             Target::Wifi(wifi) => wifi::exit(wifi),
@@ -933,6 +968,8 @@ impl Services<Owner> for App {
             assert!(consume.is_none(), "missing result continuation");
         }
         match target {
+            #[cfg(not(feature = "app-test"))]
+            Target::Panel(p) => consume(ActivityResult::Panel(unsafe { p.as_ref() }.cancelled())),
             Target::Dialog(dialog) => dialog.with_result(consume),
             Target::NetworkModes(modes) => {
                 let object = network_modes::object(modes);
@@ -966,6 +1003,10 @@ impl Services<Owner> for App {
         match (parent, result) {
             (Target::Settings(root), ActivityResult::SectionComplete) => {
                 unsafe { root.as_ref() }.returned()
+            }
+            #[cfg(not(feature = "app-test"))]
+            (parent, ActivityResult::Panel(cancelled)) => {
+                frontlight::deliver(self, parent, cancelled)
             }
             (_, ActivityResult::Keyboard(result)) => keyboard::deliver(self, parent, result),
             (_, ActivityResult::Dialog(result)) => dialog::deliver(self, parent, result),
@@ -1032,6 +1073,8 @@ impl Services<Owner> for App {
             Target::Legacy(target) | Target::SettingsSection(target) => unsafe {
                 (self.legacy.prepare_sleep)(target.as_ptr())
             },
+            #[cfg(not(feature = "app-test"))]
+            Target::Panel(_) => {}
             Target::Home(home) => unsafe { home.as_ref() }.release_masks(),
             Target::NetworkModes(_)
             | Target::Wifi(_)
@@ -1240,6 +1283,8 @@ pub unsafe extern "C" fn xp_app_render(token: *mut abi::RenderToken) {
         Some(Target::Definition(target)) => app.definition_render(target),
         Some(Target::Epub(epub)) => unsafe { epub.as_ref().render() },
         Some(Target::Keyboard(keyboard)) => keyboard::render(unsafe { keyboard.as_ref() }),
+        #[cfg(not(feature = "app-test"))]
+        Some(Target::Panel(p)) => unsafe { p.as_ref() }.render(app),
         Some(Target::Dialog(dialog)) => dialog.render(),
         Some(Target::NetworkModes(modes)) => network_modes::render(modes),
         Some(Target::Wifi(wifi)) => wifi::render(wifi),
@@ -1341,6 +1386,8 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                 Target::Legacy(target) | Target::SettingsSection(target) => unsafe {
                     (app.legacy.facts)(target.as_ptr(), 0, 1)
                 },
+                #[cfg(not(feature = "app-test"))]
+                Target::Panel(_) => return abi::REJECTED,
                 Target::Definition(_) => definition::facts(),
                 Target::Epub(epub) => unsafe { epub.as_ref() }.app_facts(true),
                 Target::ReaderChild { child, .. } => unsafe { child.facts() },
@@ -1364,6 +1411,8 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                     runtime: app.runtime,
                 });
                 match target {
+                    #[cfg(not(feature = "app-test"))]
+                    Target::Panel(_) => false,
                     Target::Legacy(_) | Target::Definition(_) | Target::SettingsSection(_) => false,
                     Target::Epub(epub) => unsafe { epub.as_ref() }
                         .dispatch_remote_shortcut(unsafe { event.value.reader_menu } != 0),
@@ -1398,6 +1447,8 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                         },
                         Target::Epub(epub) => unsafe { epub.as_ref() }
                             .app_remote_turn(turn.forward != 0, turn.chapter != 0),
+                        #[cfg(not(feature = "app-test"))]
+                        Target::Panel(_) => false,
                         Target::Home(_)
                         | Target::NetworkModes(_)
                         | Target::Wifi(_)

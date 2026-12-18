@@ -137,6 +137,8 @@ enum Mode {
     Contain,
     Toolbar,
     Cover,
+    #[cfg(not(any(feature = "band-only", feature = "app-test")))]
+    Panel(u8),
 }
 
 // The key lends its row-padded SDK mask and the active target under the render lock.
@@ -148,6 +150,32 @@ pub(super) unsafe fn key(g: &mut GlyphTarget, bits: *const u8, size: u16, rect: 
         rect,
         black,
         Mode::List,
+        core::ptr::null_mut(),
+    );
+}
+
+#[cfg(not(any(feature = "band-only", feature = "app-test")))]
+pub(super) unsafe fn panel(
+    target: *const GlyphTarget,
+    bits: *const u8,
+    size: u16,
+    c: &xp_ui::scene::Command,
+    clip: Rect,
+) {
+    let mut g = core::ptr::read(target);
+    g.clip = Clip {
+        left: i32::from(clip.x),
+        top: i32::from(clip.y),
+        right: i32::from(clip.x) + i32::from(clip.w),
+        bottom: i32::from(clip.y) + i32::from(clip.h),
+    };
+    mask(
+        &mut g,
+        bits,
+        size,
+        c.rect,
+        c.paint == 0,
+        Mode::Panel(c.style),
         core::ptr::null_mut(),
     );
 }
@@ -194,7 +222,13 @@ unsafe fn mask(
     let side = i32::from(size);
     let w = i32::from(rect.w);
     let h = i32::from(rect.h);
-    let dst = if matches!(mode, Mode::Toolbar | Mode::Cover) {
+    let rotation = match mode {
+        Mode::Cover => 1,
+        #[cfg(not(any(feature = "band-only", feature = "app-test")))]
+        Mode::Panel(rotation) => rotation,
+        _ => 0,
+    };
+    let dst = if !matches!(mode, Mode::List | Mode::Contain) {
         side
     } else {
         ((w.min(h) * 256 / side) * side) >> 8
@@ -209,10 +243,11 @@ unsafe fn mask(
         let sy = (y - y0) * side / dst;
         for x in x1..x2 {
             let sx = (x - x0) * side / dst;
-            let (sx, sy) = if mode == Mode::Cover {
-                (sy, side - 1 - sx)
-            } else {
-                (sx, sy)
+            let (sx, sy) = match rotation {
+                1 => (sy, side - 1 - sx),
+                2 => (side - 1 - sx, side - 1 - sy),
+                3 => (side - 1 - sy, sx),
+                _ => (sx, sy),
             };
             let row = bits.add((sy * ((side + 7) / 8)) as usize);
             if *row.add(sx as usize / 8) & (128 >> (sx & 7)) != 0 {

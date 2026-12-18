@@ -105,3 +105,6 @@ pub mod sync;
 pub mod ota;
 
 pub mod assets;
+
+#[cfg(test)]
+pub mod opds;

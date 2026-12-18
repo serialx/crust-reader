@@ -152,7 +152,7 @@ void vTaskDelay(int ticks) {
 }
 void drainLogs() { throw EndFrame{}; }
 constexpr int pdTRUE = 1, portMAX_DELAY = 100;
-void ulTaskNotifyTake(int, int) {}
+uint32_t ulTaskNotifyTake(int, int) { return 1; }
 namespace HalPowerManager {
 struct Lock {};
 }  // namespace HalPowerManager
@@ -172,6 +172,10 @@ void xTaskNotify(void*, int, int) {}
 struct ActivityManager {
   std::mutex* renderingMutex = &renderMutex;
   TaskHandle_t waitingTaskHandle{};
+  void renderRequested(XpAppRenderToken* token, uint32_t requests) {
+    assert(requests == 1);
+    xp_app_render(token);
+  }
   void renderTaskLoop();
 } activityManager;
 #include "frame.inc"

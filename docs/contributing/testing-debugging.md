@@ -29,3 +29,10 @@ For a crash, keep the matching ELF and a redacted trace. Follow the
 and [offline decoder guide](rust.md#offline-crash-decoding).
 For a panel issue, identify the controller. A correct screenshot can
 coexist with an incorrect transfer or visible ghosting.
+
+## Serial hardware checks
+
+Use the opt-in `device_control` environment for X3 and X4 hardware tests.
+See [device control](../device-control.md) for logical buttons, expectations,
+public fixtures and sleep precautions. The [debugging monitor](../debugging-monitor.md)
+shares one USB connection with local scripts and can release it for flashing.

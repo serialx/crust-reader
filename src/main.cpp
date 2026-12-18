@@ -75,6 +75,9 @@
 #include "util/PluginEvents.h"
 #include "util/PowerButtonInput.h"
 #include "util/ScreenshotUtil.h"
+#ifdef ENABLE_SERIAL_CONTROL
+#include "util/SerialControl.h"
+#endif
 #include "util/SerialScreenshot.h"
 #include "util/SlideSwitch.h"
 #include "util/Timezones.h"
@@ -643,12 +646,16 @@ void mappedSnapshot(uint8_t physical, uint8_t fullButtons, uint8_t consumeReleas
 
 uint8_t serviceConsole(uint8_t pending) {
   if (!pending) {
+#ifdef ENABLE_SERIAL_CONTROL
+    if (!SerialControl::serviceInput()) return 0;
+#else
     if (logSerial.available() <= 0) return 0;
     String line = logSerial.readStringUntil('\n');
     if (!line.startsWith("CMD:")) return 0;
     String command = line.substring(4);
     command.trim();
     if (command != "SCREENSHOT") return 0;
+#endif
   }
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   if (display.usesBandPath()) {
@@ -675,6 +682,14 @@ uint8_t serviceConsole(uint8_t pending) {
   }
   return 0;
 }
+
+#ifdef ENABLE_SERIAL_CONTROL
+uint8_t serviceControlConsole(uint8_t pending) {
+  const auto next = serviceConsole(pending);
+  if (!next) SerialControl::captureFinished();
+  return next;
+}
+#endif
 
 const XpAppRuntime& appRuntime() {
   static const XpAppRuntime runtime{
@@ -756,7 +771,11 @@ const XpAppRuntime& appRuntime() {
                     psram.freeBytes, psram.totalBytes, psram.minFreeBytes, psram.largestBlockBytes);
 #endif
           },
+#ifdef ENABLE_SERIAL_CONTROL
+      .console_service = serviceControlConsole,
+#else
       .console_service = serviceConsole,
+#endif
       .screenshot_source =
           [](const XpAppScreenshot* info, bool bands, void* context, XpScreenshotCapture capture) {
             ScreenshotUtil::withSource(renderer, *info, bands, context, capture);
@@ -1198,5 +1217,11 @@ void setup() {
 void loop() {
   // Emit the previous pass before the next pass can produce immediate SDK logs.
   drainLogs();
+#ifdef ENABLE_SERIAL_CONTROL
+  SerialControl::beginFrame();
+#endif
   activityManager.loop();
+#ifdef ENABLE_SERIAL_CONTROL
+  SerialControl::endFrame();
+#endif
 }

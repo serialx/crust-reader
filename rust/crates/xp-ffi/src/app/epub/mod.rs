@@ -400,3 +400,28 @@ pub(crate) unsafe fn reader_image_fingerprint(reader: *const c_void, layout: u32
         .receipt()?;
     (receipt.source_crc == layout).then_some(receipt.images?.fingerprint)
 }
+
+#[cfg(feature = "serial-control")]
+impl EpubSession {
+    // The control snapshot borrows the caller's render lock throughout.
+    pub(super) unsafe fn control_busy(&self) -> bool {
+        self.skip_loop_delay()
+            || self.model(|state| {
+                #[cfg(all(
+                    feature = "display-uc8253",
+                    not(feature = "reader-strips"),
+                    target_os = "none",
+                    not(feature = "app-test")
+                ))]
+                if state.toolbar_retry != toolbar_bands::Pending::None {
+                    return true;
+                }
+                state.build_popup
+                    || state.manual_turn != 0
+                    || state.deferred.page.is_some()
+                    || state.deferred.offset.is_some()
+                    || state.deferred.percent
+            })
+            || !self.anchor_is_empty(&self.borrowed_resources())
+    }
+}

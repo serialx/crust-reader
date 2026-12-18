@@ -1843,3 +1843,6 @@ mod home_test_allocator;
 // can be transferred without introducing a native return path.
 #[cfg(test)]
 mod files;
+
+#[cfg(feature = "serial-control")]
+mod serial_control;

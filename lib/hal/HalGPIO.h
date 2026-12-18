@@ -182,6 +182,14 @@ class HalGPIO {
   static constexpr uint8_t BTN_UP = 4;
   static constexpr uint8_t BTN_DOWN = 5;
   static constexpr uint8_t BTN_POWER = 6;
+#ifdef ENABLE_SERIAL_CONTROL
+  bool physicalInputActive() const;
+  // Probe the normal logical mapping without reading or changing GPIO state.
+  template <uint8_t Slot>
+  bool matchesSlot(uint8_t index) const {
+    return index == Slot;
+  }
+#endif
 };
 
 extern HalGPIO gpio;

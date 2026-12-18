@@ -165,4 +165,9 @@ class MappedInputManager {
   mutable uint16_t longPressFiredButtons = 0;
   mutable uint16_t suppressedReleaseButtons = 0;
   bool powerSuppressed = false;
+#ifdef ENABLE_SERIAL_CONTROL
+ public:
+  int controlButton(Button button) const;
+  void suppressControlRelease(Button button) const { suppressNextRelease(button); }
+#endif
 };

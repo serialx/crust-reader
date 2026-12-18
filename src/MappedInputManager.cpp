@@ -544,3 +544,19 @@ int MappedInputManager::getPressedFrontButton() const {
   }
   return -1;
 }
+
+#ifdef ENABLE_SERIAL_CONTROL
+int MappedInputManager::controlButton(Button button) const {
+  // Use the same remapping and orientation policy for injection and delivery.
+  // Never probe Power, even when a front slot is remapped to it.
+  static constexpr bool (HalGPIO::* slots[])(uint8_t)
+      const = {&HalGPIO::matchesSlot<HalGPIO::BTN_BACK>, &HalGPIO::matchesSlot<HalGPIO::BTN_CONFIRM>,
+               &HalGPIO::matchesSlot<HalGPIO::BTN_LEFT>, &HalGPIO::matchesSlot<HalGPIO::BTN_RIGHT>,
+               &HalGPIO::matchesSlot<HalGPIO::BTN_UP>,   &HalGPIO::matchesSlot<HalGPIO::BTN_DOWN>};
+  static_assert(std::size(slots) == HalGPIO::BTN_POWER);
+  for (uint8_t index = 0; index < std::size(slots); ++index) {
+    if (mapButton(button, slots[index])) return index;
+  }
+  return -1;
+}
+#endif

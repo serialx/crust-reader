@@ -23,7 +23,7 @@ FIRST_PARTY_LIBS = set("""
     AsciiText BlePageTurner BmpToBmpConverter Branding DeviceSecret FsHelpers GfxRenderer
     GifSupport GifToBmpConverter hal HttpHeader I18n ImageOps InflateReader
     JpegToBmpConverter JsonParser KOReaderSync LibraryIndex Logging Memory
-    PngDiagnostics PngToBmpConverter Serialization TrustedTime Txt Utf8
+    PngDiagnostics PngToBmpConverter Serialization SerialInput TrustedTime Txt Utf8
     XmlParserUtils Xtc ZipFile
 """.split())
 

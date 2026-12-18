@@ -6,6 +6,9 @@
 #include <xp_app.h>
 #include <xp_settings_shell.h>
 
+#ifdef ENABLE_SERIAL_CONTROL
+#include <atomic>
+#endif
 #include <cassert>
 #include <memory>
 #include <string>
@@ -105,6 +108,26 @@ class ActivityManager {
   // Trigger a render and block until it completes.
   // Must NOT be called from the render task or while holding a RenderLock.
   void requestUpdateAndWait();
+#ifdef ENABLE_SERIAL_CONTROL
+  struct ControlState {
+    char activity[48]{};
+    ScreenshotInfo reader{};
+    uint32_t requested = 0;
+    uint32_t completed = 0;
+    uint8_t orientation = 0;
+    bool available = false;
+    bool busy = true;
+  };
+  void getControlState(ControlState& state) const;
+#endif
+
+ private:
+#ifdef ENABLE_SERIAL_CONTROL
+  std::atomic<uint32_t> controlRequested{0};
+  std::atomic<uint32_t> controlCompleted{0};
+#endif
+  void notifyRenderTask();
+  void renderRequested(XpAppRenderToken* token, uint32_t requests);
 };
 
 extern ActivityManager activityManager;  // singleton, to be defined in main.cpp

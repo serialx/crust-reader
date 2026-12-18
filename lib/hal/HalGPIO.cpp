@@ -4,6 +4,9 @@
 #include <PowerManager.h>
 #include <Preferences.h>
 #include <SPI.h>
+#ifdef ENABLE_SERIAL_CONTROL
+#include <SerialInput.h>
+#endif
 #include <XteinkDetect.h>
 #include <esp_sleep.h>
 
@@ -159,19 +162,54 @@ XpHalInputPoll HalGPIO::pollRaw() {
 
 bool HalGPIO::wasUsbStateChanged() const { return state.usb_changed; }
 
-bool HalGPIO::isPressed(uint8_t buttonIndex) const { return inputMgr.isPressed(buttonIndex); }
+bool HalGPIO::isPressed(uint8_t buttonIndex) const {
+#ifdef ENABLE_SERIAL_CONTROL
+  if (buttonIndex < BTN_POWER && (serialInput.down() & (1u << buttonIndex))) return true;
+#endif
+  return inputMgr.isPressed(buttonIndex);
+}
 
 void HalGPIO::prepareForDeepSleep() {
   if (!inputMgr.prepareForDeepSleep()) LOG_ERR("GPIO", "Failed to put touch controller to sleep");
 }
 
-bool HalGPIO::wasPressed(uint8_t buttonIndex) const { return inputMgr.wasPressed(buttonIndex); }
+bool HalGPIO::wasPressed(uint8_t buttonIndex) const {
+#ifdef ENABLE_SERIAL_CONTROL
+  if (buttonIndex < BTN_POWER && (serialInput.pressed() & (1u << buttonIndex))) return true;
+#endif
+  return inputMgr.wasPressed(buttonIndex);
+}
 
-bool HalGPIO::wasAnyPressed() const { return inputMgr.wasAnyPressed(); }
+bool HalGPIO::wasAnyPressed() const {
+#ifdef ENABLE_SERIAL_CONTROL
+  if (serialInput.pressed()) return true;
+#endif
+  return inputMgr.wasAnyPressed();
+}
 
-bool HalGPIO::wasReleased(uint8_t buttonIndex) const { return inputMgr.wasReleased(buttonIndex); }
+bool HalGPIO::wasReleased(uint8_t buttonIndex) const {
+#ifdef ENABLE_SERIAL_CONTROL
+  if (buttonIndex < BTN_POWER && (serialInput.released() & (1u << buttonIndex))) return true;
+#endif
+  return inputMgr.wasReleased(buttonIndex);
+}
 
-bool HalGPIO::wasAnyReleased() const { return inputMgr.wasAnyReleased(); }
+bool HalGPIO::wasAnyReleased() const {
+#ifdef ENABLE_SERIAL_CONTROL
+  if (serialInput.released()) return true;
+#endif
+  return inputMgr.wasAnyReleased();
+}
+
+#ifdef ENABLE_SERIAL_CONTROL
+bool HalGPIO::physicalInputActive() const {
+  if (inputMgr.wasAnyPressed() || inputMgr.wasAnyReleased() || inputMgr.wasTouchActivity()) return true;
+  for (uint8_t button = 0; button <= BTN_POWER; ++button) {
+    if (inputMgr.isPressed(button)) return true;
+  }
+  return false;
+}
+#endif
 
 bool HalGPIO::rawInputActive() {
   const auto sample = rawInputSample();
@@ -204,7 +242,12 @@ XpHalRawInput HalGPIO::rawInputSample() {
 #endif
 }
 
-unsigned long HalGPIO::getHeldTime() const { return inputMgr.getHeldTime(); }
+unsigned long HalGPIO::getHeldTime() const {
+#ifdef ENABLE_SERIAL_CONTROL
+  if (serialInput.down() || serialInput.released()) return serialInput.heldMs(millis());
+#endif
+  return inputMgr.getHeldTime();
+}
 
 unsigned long HalGPIO::getPowerButtonHeldTime() const { return inputMgr.getPowerButtonHeldTime(); }
 

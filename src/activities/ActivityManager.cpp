@@ -265,7 +265,7 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
   runtime.model_lock = [] { taskENTER_CRITICAL(&appModelSpinlock); };
   runtime.model_unlock = [] { taskEXIT_CRITICAL(&appModelSpinlock); };
   runtime.notify_render = [] {
-    if (activityManager.renderTaskHandle) xTaskNotify(activityManager.renderTaskHandle, 1, eIncrement);
+    if (activityManager.renderTaskHandle) activityManager.notifyRenderTask();
   };
   const XpAppPlatform platform{&legacy, &rustAppResources(renderer, mappedInput), &runtime,
                                &rustEpubResources(renderer, mappedInput)};
@@ -300,14 +300,14 @@ void ActivityManager::renderTaskTrampoline(void* param) { static_cast<ActivityMa
 void ActivityManager::renderTaskLoop() {
   registerLogRenderTask();
   while (true) {
-    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    const auto requests = ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     while (UITheme::getInstance().themeChangePending()) vTaskDelay(1);
     {
       RenderLock lock;
       HalPowerManager::Lock powerLock;
       display.setInverted(SETTINGS.screenInverted != 0);
       XpAppRenderToken token{&lock};
-      xp_app_render(&token);
+      renderRequested(&token, requests);
       TaskHandle_t waiter = nullptr;
       taskENTER_CRITICAL(&activityManagerSpinlock);
       waiter = waitingTaskHandle;
@@ -485,7 +485,7 @@ void ActivityManager::requestUpdateAndWait() {
   // Cannot call while holding RenderLock or it will cause a deadlock
   assert(!holdingRenderLock && "Cannot call requestUpdateAndWait() while holding RenderLock");
 
-  xTaskNotify(renderTaskHandle, 1, eIncrement);
+  notifyRenderTask();
   ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 }
 
@@ -525,3 +525,19 @@ bool RenderLock::heldByCaller() {
 }
 
 bool RenderLock::peek() { return xQueuePeek(activityManager.renderingMutex, NULL, 0) != pdTRUE; };
+
+[[gnu::always_inline]] inline void ActivityManager::notifyRenderTask() {
+#ifdef ENABLE_SERIAL_CONTROL
+  ++controlRequested;
+#endif
+  xTaskNotify(renderTaskHandle, 1, eIncrement);
+}
+
+[[gnu::always_inline]] inline void ActivityManager::renderRequested(XpAppRenderToken* token,
+                                                                    [[maybe_unused]] uint32_t requests) {
+  xp_app_render(token);
+#ifdef ENABLE_SERIAL_CONTROL
+  // Count only notifications consumed by this pass, even if more arrived during paint.
+  controlCompleted += requests;
+#endif
+}

@@ -140,6 +140,16 @@ def file_operations(spec, instruction, functions):
                 path.append(target)
                 steps[i:i + 1] = path[1:-1]
             receipt[label] = [instruction(a, b) for a, b in zip(path, path[1:])]
+        elif label.startswith(('web-move-', 'web-rename-', 'webdav-')) and 'xp_clippings_p17_p18_move_book' in steps:
+            # Both request handlers now borrow the app store directly.
+            end = steps.index('xp_clippings_p17_p18_move_book')
+            if 'xp_dav_handle' in steps:
+                path = ['xp_dav_handle', 'xp_ffi::web_jobs::dav::transfer']
+            else:
+                path = ['xp_web_files', '<xp_ffi::web::Request>::move_file']
+            path.append('xp_ffi::app::clippings_facade::move_web_book')
+            receipt[label] = [instruction(a, b) for a, b in zip(path, path[1:])]
+            steps[steps.index(path[0]):end + 1] = path
         elif 'xp_web_files' in steps:
             i = steps.index('xp_web_files')
             if steps[i + 1:i + 2] == ['<xp_ffi::web::Request>::book']:

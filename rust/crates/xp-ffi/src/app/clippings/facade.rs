@@ -152,10 +152,21 @@ unsafe extern "C" fn xp_clippings_p17_p18_move_book(from: abi::Text, to: abi::Te
     };
     storage(|store| store.move_book_with_state(from, to)).unwrap_or(false) as u8
 }
-#[no_mangle]
-unsafe extern "C" fn xp_clippings_p17_p18_move_network_book(from: abi::Text, to: abi::Text) -> u8 {
-    unsafe { xp_clippings_p17_p18_move_book(from, to) }
+
+#[inline(never)]
+pub(crate) fn move_web_book(from: &[u8], to: &[u8]) -> bool {
+    // The standalone HTTP and DAV transcript tests supply a scripted book store.
+    #[cfg(feature = "app-test")]
+    if app().is_none() {
+        unsafe extern "C" {
+            fn xp_test_web_move(from: *const u8, len: usize, to: *const u8, size: usize) -> bool;
+        }
+        // The test store borrows both paths only for this call.
+        return unsafe { xp_test_web_move(from.as_ptr(), from.len(), to.as_ptr(), to.len()) };
+    }
+    storage(|store| store.move_book_with_state(from, to)).unwrap_or(false)
 }
+
 #[no_mangle]
 unsafe extern "C" fn xp_clippings_p17_p18_delete_for_path(path: abi::Text, kind: abi::Text) -> u8 {
     let (Some(path), Some(kind)) = (unsafe { path.bytes() }, unsafe { kind.bytes() }) else {

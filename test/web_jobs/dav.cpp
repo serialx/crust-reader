@@ -2,6 +2,11 @@
 
 #include "Oracle.h"
 #include "network/WebDAVHandler.h"
+extern "C" bool xp_test_web_move(const uint8_t* from, size_t len, const uint8_t* to, size_t size) {
+  oracle::record("move-book %.*s %.*s", int(len), reinterpret_cast<const char*>(from), int(size),
+                 reinterpret_cast<const char*>(to));
+  return oracle::fault != "move";
+}
 int main() {
   for (auto method : {HTTP_OPTIONS, HTTP_PROPFIND, HTTP_GET, HTTP_HEAD, HTTP_PUT, HTTP_DELETE, HTTP_MKCOL, HTTP_MOVE,
                       HTTP_COPY, HTTP_LOCK, HTTP_UNLOCK, HTTP_POST})

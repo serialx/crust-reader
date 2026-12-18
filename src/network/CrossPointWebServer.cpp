@@ -34,7 +34,6 @@
 #include <optional>
 #include <string_view>
 
-#include "ClippingStore.h"
 #include "CrossPointSettings.h"
 #include "FontInstaller.h"
 #include "OpdsServerStore.h"
@@ -361,8 +360,7 @@ const XpWebServices WebFileBridge::services = {
               return true;
             case XP_WEB_REMOVE_BOOK:
               return removeBookFile(path);
-            case XP_WEB_MOVE_BOOK:
-              if (!ClippingStoreFacade::moveNetworkBook(path, target)) return false;
+            case XP_WEB_BOOK_MOVED:
               sleepImageChanged(target);
               return true;
             case XP_WEB_LIBRARY_BOOK:

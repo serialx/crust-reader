@@ -63,6 +63,5 @@ class ClippingStoreFacade {
   static bool nextDeletion(uint32_t& offset, char (&id)[65]);
   static bool finishDeletions();
   static bool moveBook(const std::string& from, const std::string& to);
-  static bool moveNetworkBook(const std::string& from, const std::string& to);
   static bool deleteForFilePath(const std::string& path, const std::string& kind);
 };

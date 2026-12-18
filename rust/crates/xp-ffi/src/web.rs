@@ -519,7 +519,11 @@ impl Request<'_> {
             return Ok(());
         }
         self.file(Io::Close, 0);
-        let success = self.book(2, &path, Some(&target));
+        // A rename argument can contain a NUL. Use the same path as the HAL checks.
+        let success = crate::app::move_web_book(path.bytes(), c_bytes(target.bytes()));
+        if success {
+            self.book(2, &path, Some(&target));
+        }
         let (event, status, message): (_, _, &[u8]) = match (rename, success) {
             (true, true) => (Event::RenameDone, 200, b"Renamed successfully"),
             (true, false) => (Event::RenameFailed, 500, b"Failed to rename file"),

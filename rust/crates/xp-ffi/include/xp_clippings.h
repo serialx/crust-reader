@@ -82,7 +82,6 @@ uint8_t xp_clippings_p18_finish_deletions(void);
 
 // FileBrowser/BookCacheUtils (P17), WebDAV/web/sync (P18).
 uint8_t xp_clippings_p17_p18_move_book(XpAppText from, XpAppText to);
-uint8_t xp_clippings_p17_p18_move_network_book(XpAppText from, XpAppText to);
 uint8_t xp_clippings_p17_p18_delete_for_path(XpAppText path, XpAppText kind);
 
 #ifdef __cplusplus

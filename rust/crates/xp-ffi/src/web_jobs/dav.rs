@@ -41,8 +41,7 @@ enum Op {
     OpenWrite,
     RemoveBook,
     ClearCache,
-    MoveBook,
-    Stream,
+    Stream = 19,
     Watchdog,
     Yield,
     Length,
@@ -451,7 +450,7 @@ unsafe fn transfer(s: &Services, copy: bool) {
             return;
         }
         s.file(Op::Close, 0);
-        if s.file(Op::MoveBook, 0) != 0 {
+        if crate::app::move_web_book(s.path(), s.dest()) {
             if !existed {
                 s.path_op(Op::Changed, s.destination);
             }

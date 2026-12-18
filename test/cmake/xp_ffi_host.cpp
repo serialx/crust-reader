@@ -366,6 +366,7 @@ extern "C" __attribute__((weak)) const XpDefinitionStorage XP_DEFINITION_STORAGE
 extern "C" __attribute__((weak)) const XpHtmlStorage XP_HTML_STORAGE = {};
 extern "C" {
 __attribute__((weak)) bool xp_bookmark_digest(XpAppText, uint8_t*) { std::abort(); }
+__attribute__((weak)) bool xp_test_web_move(const uint8_t*, size_t, const uint8_t*, size_t) { std::abort(); }
 // Historical hosts never open the firmware's manual-sync transports.
 extern __attribute__((weak)) const uintptr_t XP_KO_STORAGE[4] = {};
 extern __attribute__((weak)) const uintptr_t XP_READER_SYNC[32] = {};

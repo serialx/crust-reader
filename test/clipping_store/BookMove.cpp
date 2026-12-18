@@ -3,6 +3,7 @@
 #include <xp_plugin.h>
 #include <xp_ui_reader.h>
 
+#include "clipping_store/WebMove.h"
 #include "clipping_store/reader_fixture.h"
 #include "clipping_store/reader_storage.h"
 #include "owner_tables.h"
@@ -27,8 +28,9 @@ std::string hash(const std::string& name) { return std::to_string(std::hash<std:
 std::string cache(const std::string& name) {
   return "/.crosspoint/epub_" + hash(name) + "_" + std::to_string(source.size()) + "_1";
 }
+std::string clippingPath(const std::string& name) { return "/.crosspoint/clippings/epub_" + hash(name) + ".bin"; }
 std::vector<std::string> paths(const std::string& name) {
-  const auto clip = "/.crosspoint/clippings/epub_" + hash(name) + ".bin";
+  const auto clip = clippingPath(name);
   std::string stem = name.substr(1, name.size() - 6);
   std::replace(stem.begin(), stem.end(), '/', '_');
   const auto bookmark = "/.crosspoint/bookmarks/" + stem + ".json";
@@ -36,7 +38,7 @@ std::vector<std::string> paths(const std::string& name) {
           clip,     clip + ".bak",     clip + ".tmp",     clip + ".deleted", clip + ".migrate.bak", cache(name),
           name};
 }
-enum class Route { Local, Finished, Web, Dav };
+enum class Route { Local, Finished, Web, Rename, Dav };
 bool moveBook(Route route) {
   switch (route) {
     case Route::Local:
@@ -45,8 +47,16 @@ bool moveBook(Route route) {
       assert(xp_epub_test_read_folder_move(reader, wire(source), wire(target), wire(cache(source))));
       return current == target;
     case Route::Web:
-    case Route::Dav:
-      return xp_clippings_p17_p18_move_network_book(wire(source), wire(target));
+    case Route::Rename:
+    case Route::Dav: {
+      WebMove request{source, target};
+      const bool ok = route == Route::Dav ? request.dav() : request.http(route == Route::Rename);
+      if (!ok) {
+        const bool occupied = fake::files.count(target);
+        assert(request.status == (occupied ? (route == Route::Dav ? 412 : 409) : 500));
+      }
+      return ok;
+    }
   }
   std::abort();
 }
@@ -76,6 +86,13 @@ void run(Route route, const std::string& destination) {
   progress.resize(10);
   assert(xp_ui_reader_progress_encode(1, 2, 4, 1, 627, progress.data()) == 10);
   fake::add(cache(source) + "/sections/1", "page");
+  if (route == Route::Web || route == Route::Dav) {
+    const auto folder = target.substr(0, target.rfind('/'));
+    if (!fake::files.count(folder)) {
+      fake::add(folder);
+      fake::files.at(folder)->directory = true;
+    }
+  }
   const auto before = fake::files;
   auto restore = [&](const Volume& files) {
     fake::files = files;
@@ -148,6 +165,47 @@ std::string lookup() {
       },
       &result));
   return result;
+}
+
+void networkEdges() {
+  for (bool dav : {false, true}) {
+    fake::reset();
+    target = "/books/new.epub";
+    current = source;
+    fake::add(source, source);
+    WebMove plain{source, target};
+    if (!dav) plain.argument = std::string("new.epub\0suffix", 15);
+    assert(dav ? plain.dav() : plain.http(true));
+    assert(fake::files.count(target) && !fake::files.count(source));
+    const auto clip = clippingPath(target);
+    fake::add(clip, "folder annotation");
+    const auto before = fake::files;
+    WebMove folder{"/books", "/new"};
+    if (dav) {
+      WebMove failed{"/books", "/new"};
+      fake::failRename = 1;
+      assert(!failed.dav() && failed.status == 500 && fake::failureTriggered && fake::files == before);
+      assert(folder.dav() && fake::files.count("/new/new.epub"));
+      assert(!fake::files.count(clip) && fake::files.at(clippingPath("/new/new.epub")) == before.at(clip));
+    } else {
+      assert(!folder.http(true) && folder.status == 400 && fake::files == before);
+    }
+  }
+  for (bool fail : {false, true}) {
+    fake::reset();
+    current = source;
+    updates = 0;
+    fake::add(source, source);
+    fake::add(source + ".key");
+    fake::add(target, "old");
+    fake::failRename = fail ? 1 : -1;
+    WebMove replace{source, target};
+    replace.overwrite = true;
+    assert(replace.dav() == !fail);
+    assert(replace.status == (fail ? 500 : 204) && updates == unsigned(!fail));
+    assert(!fake::files.count(fail ? target : source));
+    assert(fake::files.count((fail ? source : target) + ".key"));
+  }
 }
 
 enum class Upgrade { Reader, Missing, Collision, Failure, Local, LocalFailure, LocalCollision };
@@ -230,8 +288,12 @@ int main() {
   };
   leaves.recents_update_path = [](XpAppText from, XpAppText to, XpAppText old, XpAppText next) {
     assert(Adapter::text(from) == source && Adapter::text(to) == target);
-    assert(Adapter::text(old) == cache(source) || Adapter::text(old) == "/.crosspoint/epub_" + hash(source));
-    assert(Adapter::text(next) == cache(target));
+    if (fake::files.count(cache(target))) {
+      assert(Adapter::text(old) == cache(source) || Adapter::text(old) == "/.crosspoint/epub_" + hash(source));
+      assert(Adapter::text(next) == cache(target));
+    } else {
+      assert(old.len == 0 && next.len == 0);
+    }
     assert(fake::files.count(target) && !fake::files.count(source));
     ++updates;
   };
@@ -248,7 +310,13 @@ int main() {
   run(Route::Local, "/books/책-café.epub");
   run(Route::Finished, "/read/book.epub");
   run(Route::Web, "/web/book.epub");
+  run(Route::Rename, "/books/책-café.epub");
   run(Route::Dav, "/dav/book.epub");
+  run(Route::Dav, "/books/책-café.epub");
+  for (const auto route : {Route::Rename, Route::Dav}) {
+    run(route, "/books/" + std::string(140, 'a') + ".epub");
+  }
+  networkEdges();
   for (auto mode : {Upgrade::Reader, Upgrade::Missing, Upgrade::Collision, Upgrade::Failure, Upgrade::Local,
                     Upgrade::LocalFailure, Upgrade::LocalCollision})
     upgrade(mode);

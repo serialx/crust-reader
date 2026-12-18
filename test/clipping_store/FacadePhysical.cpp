@@ -171,7 +171,7 @@ void journalFailures() {
   offset = 0;
   assert(Store::nextDeletion(offset, id) && !id[0] && fake::files.at(journal)->bytes.empty());
 }
-void networkMoves() {
+void bookMoves() {
   const std::string source = "/a/sub/book.epub";
   const std::string target = "/b/sub/book.epub";
   const auto hash = [](const std::string& name) { return std::to_string(std::hash<std::string>{}(name)); };
@@ -189,7 +189,7 @@ void networkMoves() {
       for (const auto& name : paths(source)) fake::add(name, name);
       const auto before = fake::files;
       fake::failRename = fail;
-      assert(Store::moveNetworkBook(from, to) == (fail < 0));
+      assert(Store::moveBook(from, to) == (fail < 0));
       if (fail >= 0) {
         assert(fake::failureTriggered && fake::files == before);
       } else {
@@ -202,13 +202,13 @@ void networkMoves() {
   }
   reset();
   fake::add(source);
-  assert(Store::moveNetworkBook(source, target));
+  assert(Store::moveBook(source, target));
   assert(fake::files.count(target) && !fake::files.count(source));
   reset();
   for (const auto& name : paths(source)) fake::add(name, name);
   fake::add(paths(target)[1], "occupied");
   const auto before = fake::files;
-  assert(!Store::moveNetworkBook(source, target) && fake::files == before);
+  assert(!Store::moveBook(source, target) && fake::files == before);
 }
 void utf8AndSidecars() {
   reset();
@@ -262,7 +262,7 @@ int main() {
   allocationFailure();
   journalFailures();
   utf8AndSidecars();
-  networkMoves();
+  bookMoves();
   Store::unload();
   xp_epub_test_read_folder_destroy(reader);
   assert(storage.files.empty() && !renderDepth && !retirement_fixture::modelDepth);

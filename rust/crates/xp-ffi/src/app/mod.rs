@@ -10,6 +10,7 @@ pub(crate) mod ble_ports;
 mod clippings;
 #[path = "clippings/facade.rs"]
 mod clippings_facade;
+pub(crate) use clippings_facade::move_web_book;
 #[allow(dead_code)]
 #[path = "clippings/native.rs"]
 mod clippings_native;

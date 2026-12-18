@@ -31,6 +31,12 @@ mod json_value;
 #[path = "support/font_catalog.rs"]
 mod catalog_cases;
 #[cfg(feature = "sd-font-catalog")]
+mod app {
+    pub fn move_web_book(_: &[u8], _: &[u8]) -> bool {
+        unreachable!("font routes must not move books")
+    }
+}
+#[cfg(feature = "sd-font-catalog")]
 #[path = "../../xp-ffi/src/system_items.rs"]
 mod system_items;
 #[cfg(feature = "sd-font-catalog")]

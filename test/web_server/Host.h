@@ -321,9 +321,10 @@ inline bool removeBookFile(const char* p) {
   host::trace.push_back(std::string("removeBook:") + p);
   return Storage.remove(p);
 }
-namespace ClippingStoreFacade {
-inline bool moveNetworkBook(const char* from, const char* to) { return Storage.replaceFile(from, to); }
-}  // namespace ClippingStoreFacade
+extern "C" bool xp_test_web_move(const uint8_t* from, size_t len, const uint8_t* to, size_t size) {
+  return Storage.replaceFile(std::string(reinterpret_cast<const char*>(from), len).c_str(),
+                             std::string(reinterpret_cast<const char*>(to), size).c_str());
+}
 namespace library {
 inline bool isLibraryBookFile(const std::string& p) {
   return p.ends_with(".epub") || p.ends_with(".txt") || p.ends_with(".md") || p.ends_with(".xtc") ||

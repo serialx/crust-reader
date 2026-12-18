@@ -627,9 +627,7 @@ def qualify(spec, functions, blocks, att, work, proof):
         # Physical leaves and inlined successors in the resident builds.
         for i in reversed(range(1, len(chain))):
             n, a = chain[i], chain[i-1]
-            if n.startswith("ClippingStoreFacade::moveBook(") and a.startswith(("WebFileBridge::", "(anonymous namespace)::operation(")):
-                chain[i:i+1] = [n.replace("moveBook", "moveNetworkBook"), "xp_clippings_p17_p18_move_network_book"]
-            elif n.endswith("::footnote::Number>::draw"):
+            if n.endswith("::footnote::Number>::draw"):
                 # footnote.rs:261-297 now builds a highlight with empty resources.
                 j = next(j for j,t in enumerate(chain) if t.endswith("Footnote>::highlight::<true>"))
                 proof.setdefault("retired footnote number", {})[label] = chain[j+1:]

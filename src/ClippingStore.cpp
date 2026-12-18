@@ -89,9 +89,6 @@ bool ClippingStoreFacade::finishDeletions() { return xp_clippings_p18_finish_del
 bool ClippingStoreFacade::moveBook(const std::string& from, const std::string& to) {
   return xp_clippings_p17_p18_move_book(clippingSpan(from), clippingSpan(to));
 }
-bool ClippingStoreFacade::moveNetworkBook(const std::string& from, const std::string& to) {
-  return xp_clippings_p17_p18_move_network_book(clippingSpan(from), clippingSpan(to));
-}
 bool ClippingStoreFacade::deleteForFilePath(const std::string& path, const std::string& kind) {
   return xp_clippings_p17_p18_delete_for_path(clippingSpan(path), clippingSpan(kind));
 }

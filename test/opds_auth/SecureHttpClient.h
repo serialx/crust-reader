@@ -6,6 +6,8 @@
 #include <SecureNet/include/SecureHttpClient.h>
 #undef SecureHttpClient
 
+#include <cassert>
+
 namespace freeink {
 using Headers = std::vector<std::pair<std::string, std::string>>;
 
@@ -18,6 +20,7 @@ struct Reply {
 class SecureHttpClient : public UrlClient {
  public:
   bool begin(const std::string& url);
+  void setTimeout(uint32_t ms) { assert(ms == 30000); }
   void setUserAgent(const std::string& agent) { addHeader("User-Agent", agent); }
   void addHeader(const std::string& name, const std::string& value);
   int GET(const DataCallback& sink) { return sendRequest("GET", nullptr, 0, sink); }

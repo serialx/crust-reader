@@ -27,6 +27,9 @@ With a coordinator, the unit worker reports each batch check as
 “not run in this unit, run at the batch tier”. Without a coordinator,
 the worker runs both tiers against the task parent.
 
+For the exception to the emulator and heap checks at either tier, see
+[firmware-identical builds](#firmware-identical-builds).
+
 ### Code quality
 
 Use a clean checkout of the revision under test, the
@@ -104,21 +107,6 @@ project name and trims checkout paths in C, C++ and Rust. Leave the variable
 unset for normal development. Release profiles and `ui_oracle` keep their
 configured versions.
 
-Compare like files using PlatformIO's Python environment (ELF needs
-`pyelftools`). Set `BEFORE` and `AFTER` to the two `.pio/build/default`
-directories.
-
-```sh
-python3 scripts/compare_firmware.py "$BEFORE/firmware.bin" "$AFTER/firmware.bin"
-python3 scripts/compare_firmware.py "$BEFORE/firmware.elf" "$AFTER/firmware.elf"
-```
-
-The tool reports `identical firmware` (exit 0) only for exact byte equality.
-It masks nothing, including timestamps, paths, the ELF hash and checksums.
-For differences (exit 1), it gives a byte count and first offset per section
-or segment using the first file's layout. Input errors exit 2. These
-comparisons do not change the required checks.
-
 Keep generated reports out of commits. Read both stack reports, including the
 inherited excesses, and never raise a ceiling. Report
 [stack routes, image size and static RAM](hardware-resources.md) against
@@ -127,7 +115,42 @@ the parent, with a one-line reason for each increase.
 At the unit tier, a change specific to one board family also needs a build
 of one profile of that family. At the batch tier build every profile in the
 [CI matrix](../../.github/workflows/ci.yml#L103). For profiles other than
-`default`, a successful build of the candidate is enough.
+`default`, a successful candidate build is enough unless you need the
+proof below.
+
+### Firmware-identical builds
+
+Make [check builds](#build-size-and-stack) of `default` for the parent and
+the unit. Set `BEFORE` and `AFTER` to their respective `.pio/build/default`
+directories. Compare the BIN and ELF in PlatformIO's Python environment
+(ELF needs `pyelftools`).
+
+```sh
+python3 scripts/compare_firmware.py "$BEFORE/firmware.bin" "$AFTER/firmware.bin"
+python3 scripts/compare_firmware.py "$BEFORE/firmware.elf" "$AFTER/firmware.elf"
+shasum -a 256 "$AFTER/firmware.bin" "$AFTER/firmware.elf"
+```
+
+The unit is firmware-identical only if both comparisons report
+`identical firmware` (exit 0). The tool masks nothing. For differences
+(exit 1), it gives a byte count and first offset per section or segment
+using the first file's layout. Input errors exit 2. Run the normal checks
+if proof is missing or even a version string differs.
+
+This proves equality only for `default`. For a change specific to another
+board family, also compare that family's profile the same way or run the
+normal checks. `CRUST_CHECK_BUILD` affects only `default`.
+
+For a firmware-identical unit, skip the focused emulator comparison and
+heap measurements. Report `skipped, firmware byte-identical to parent`
+with the comparison commands and both SHA-256 hashes. Report image size,
+static RAM and stack numbers as unchanged by proof. Still run formatting,
+Rust tests, the default host lane and the port gate on the built image.
+
+At the batch tier, you may skip the emulator matrix and heap pairs only
+if every unit is firmware-identical and the step tip passes the same
+comparison against the previous confirmed step. Use the same report line
+with the commands and hashes for the step. Run all other batch checks.
 
 ### Heap
 

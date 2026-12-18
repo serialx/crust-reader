@@ -15,6 +15,8 @@ description: Check a change that can affect the firmware or its build against it
    workers run the batch tier once per integration step. They compare
    the stacked commits with the previous confirmed step. Without a
    coordinator, run both tiers against the task parent.
+   For [firmware-identical builds](../../rules/testing-debugging.md#firmware-identical-builds),
+   follow the proof and reporting rules for your tier.
    Changes to build scripts, partitions, translations,
    generated inputs and release automation count as firmware changes when
    they can affect the build or its output. Fix failures that belong to the

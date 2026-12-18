@@ -88,6 +88,9 @@ Pick the row that matches the files you changed. Commands are in
 | Host-only scripts, tests or diagnostics | The above, plus the affected host tests and the changed commands, including a failure case |
 | Anything that can change the firmware or its build (C, C++, Rust, build flags, partitions, generated inputs, translations, release scripts) | Both tiers of [firmware checks](.agents/rules/testing-debugging.md#firmware-checks) before merge to `develop` |
 
+At either tier, skip emulator and heap checks only with the
+[proof for firmware-identical builds](.agents/rules/testing-debugging.md#firmware-identical-builds).
+
 **Unit tier.** On every firmware unit the worker runs formatting, Rust
 tests, the default host test lane, the `default` build with image size and
 static RAM against the parent, the port gate and the stack audit. For a

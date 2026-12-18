@@ -33,25 +33,32 @@ pub struct Model<S, H, R> {
     pub state: S,
     pub gate: SceneGate,
     generation: u64,
-    publication: Option<(Key<R>, H)>,
+    // The key alone makes hits visible. Assigning the layout in place avoids
+    // staging another complete hit map on the render stack during publish.
+    publication: Option<Key<R>>,
+    hits: H,
     closed: bool,
 }
 
 impl<S, H, R: Copy + Eq> Model<S, H, R> {
-    pub fn new(state: S) -> Self {
+    pub fn new(state: S) -> Self
+    where
+        H: Default,
+    {
         Self {
             state,
             gate: SceneGate::default(),
             generation: 0,
             publication: None,
+            hits: H::default(),
             closed: false,
         }
     }
     pub fn hits(&self) -> Option<&H> {
-        self.publication.as_ref().map(|(_, h)| h)
+        self.publication.map(|_| &self.hits)
     }
     pub fn current(&self, key: Key<R>) -> bool {
-        self.publication.as_ref().is_some_and(|(k, _)| *k == key)
+        self.publication == Some(key)
     }
     pub fn changed(&mut self) {
         self.publication = None;
@@ -145,7 +152,7 @@ pub fn present_with_snapshot<'a, S, Q: Copy, H: Copy + 'a, R: Copy + Eq, F: Copy
         m.generation = m.generation.wrapping_add(1);
         Ok(Snapshot {
             state: capture(&m.state),
-            previous: m.publication.take().map(|(key, _)| key),
+            previous: m.publication.take(),
             generation: m.generation,
         })
     })?;
@@ -168,7 +175,8 @@ pub fn present_with_snapshot<'a, S, Q: Copy, H: Copy + 'a, R: Copy + Eq, F: Copy
         if publish(&mut m.state, &mut m.gate, &snapshot.state, &p.feedback) == Publication::Stale {
             return Err(Failure::Stale);
         }
-        m.publication = Some((key, *p.hits));
+        m.hits = *p.hits;
+        m.publication = Some(key);
         Ok((key, p.feedback))
     });
     if outcome.is_ok() {

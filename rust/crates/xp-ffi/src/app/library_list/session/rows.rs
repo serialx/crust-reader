@@ -181,7 +181,7 @@ impl Shelf {
             return None;
         }
         if replay {
-            // Old replay buffers were NUL-terminated even for malformed CLIX fields.
+            // Old replay buffers were NUL-terminated even for malformed CLX1 fields.
             for t in [&mut book.title, &mut book.author, &mut book.path] {
                 if let Some(n) = t.bytes().iter().position(|&b| b == 0) {
                     t.resize_terminated(n)?;

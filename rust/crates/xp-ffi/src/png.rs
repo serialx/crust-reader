@@ -367,3 +367,6 @@ pub unsafe extern "C" fn xp_png_sleep_header(header: *const u8, len: usize) -> b
     let bytes = slice::from_raw_parts(header, 29);
     png::sleep_header(bytes)
 }
+
+#[cfg(all(test, feature = "display-uc8253"))]
+pub(crate) use overlay::xp_png_overlay;

@@ -1,0 +1,375 @@
+use super::{Bitmap, Filter, Frame, Header, Paint, Png, Refused, Scratch, Screen};
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Plane {
+    Bw,
+    Lsb,
+    Msb,
+}
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Base {
+    Half,
+    Direct,
+    Absolute,
+}
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum BitmapPass {
+    Standalone,
+    OverlayFallback,
+}
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Cover {
+    Unavailable,
+    Shown,
+    Default,
+}
+
+/// Entry retains the previous page until the cover header was accepted.
+/// Failure after that point must never retry an overlay against the page.
+pub fn band_cover<B>(
+    candidate: Option<B>,
+    overlay: bool,
+    reset: impl FnOnce(),
+    compose: impl FnOnce(&B) -> Paint,
+    plain: impl FnOnce(&B, BitmapPass) -> Paint,
+) -> Cover {
+    let Some(book) = candidate else {
+        return Cover::Unavailable;
+    };
+    if !overlay {
+        return if plain(&book, BitmapPass::Standalone).is_ok() {
+            Cover::Shown
+        } else {
+            Cover::Unavailable
+        };
+    }
+    reset();
+    if compose(&book).is_ok() || plain(&book, BitmapPass::OverlayFallback).is_ok() {
+        Cover::Shown
+    } else {
+        Cover::Default
+    }
+}
+
+pub trait Transfer {
+    fn half(&mut self);
+    fn base(&mut self, mode: Base) -> bool;
+    fn copy(&mut self, plane: Plane);
+    fn display_gray(&mut self);
+}
+
+pub trait Bands: Transfer {
+    fn blank(&mut self);
+    fn prepare_background(&mut self) -> Paint;
+    fn reset_background(&mut self);
+    fn pass(&mut self, plane: Plane);
+    // The source is lent only until uninstall. Its first band can be requested immediately.
+    fn install(&mut self, frame: &Frame, absolute: bool, invert: bool) -> Paint;
+    fn uninstall(&mut self);
+}
+
+pub struct Panel {
+    pub ssd: bool,
+    pub ultra_x4: bool,
+    pub inverted: bool,
+    pub absolute: bool,
+    pub direct: bool,
+}
+
+impl Panel {
+    fn supports(&self, base: Base) -> bool {
+        match base {
+            Base::Direct => self.direct,
+            Base::Absolute => self.absolute,
+            Base::Half => true,
+        }
+    }
+
+    pub fn buffered_base(&self) -> Base {
+        if self.direct {
+            Base::Direct
+        } else if self.absolute {
+            Base::Absolute
+        } else {
+            Base::Half
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Overlay<'a> {
+    Regular { gray: bool },
+    Alpha,
+    Png(&'a Png),
+}
+
+pub enum Background<B> {
+    Page { invert: bool },
+    Cover { original: Header, reopen: B },
+}
+
+/// Reopen the overlay only after the cover closes, except for PNG which
+/// must be decoded between the middle and outer cover windows.
+pub fn composite<B: Bitmap, S: Scratch>(
+    screen: Screen,
+    panel: &Panel,
+    background: Background<impl FnOnce() -> Paint<B>>,
+    art: Overlay<'_>,
+    scratch: &mut S,
+    out: &mut impl Bands,
+    paint: impl FnOnce(&mut Frame, &mut S) -> Paint,
+) -> Paint {
+    let gray = !matches!(art, Overlay::Regular { gray: false });
+    match background {
+        Background::Page { invert } => {
+            let mut frame = Frame::overlay(screen)?;
+            paint(&mut frame, scratch)?;
+            frame.show(panel, gray, invert, out)
+        }
+        Background::Cover { original, reopen } => {
+            // Allocation checks on the composite path follow the second open
+            // and header parse. A plain bitmap checks before reopening.
+            let checked = || {
+                let source = reopen()?;
+                if panel.inverted {
+                    return Err(Refused);
+                }
+                Ok(source)
+            };
+            let supported = panel.direct || panel.absolute;
+            let gray = gray || (original.gray && screen.original(supported));
+            let frame = Frame::cover(
+                screen,
+                original,
+                supported,
+                scratch,
+                checked,
+                if let Overlay::Png(png) = art {
+                    Some(png)
+                } else {
+                    None
+                },
+                paint,
+            )?;
+            frame.show(panel, gray, false, out)
+        }
+    }
+}
+
+pub fn bitmap<B: Bitmap>(
+    pass: BitmapPass,
+    screen: Screen,
+    panel: &Panel,
+    original: Header,
+    scratch: &mut impl Scratch,
+    reopen: impl FnOnce() -> Paint<B>,
+    out: &mut impl Bands,
+) -> Paint {
+    if pass == BitmapPass::Standalone {
+        out.blank();
+    }
+    if panel.inverted {
+        return Err(Refused);
+    }
+    let frame = Frame::plain(screen, original, scratch, reopen)?;
+    frame.show(
+        panel,
+        original.gray && screen.filter == Filter::None,
+        screen.filter == Filter::Inverted,
+        out,
+    )
+}
+
+impl Frame {
+    pub fn show(&self, panel: &Panel, gray: bool, invert: bool, out: &mut impl Bands) -> Paint {
+        let mode = if panel.ssd {
+            Base::Absolute
+        } else {
+            Base::Direct
+        };
+        let supported = panel.supports(mode);
+        let overlay = self.mask != 0;
+        let relative = gray
+            && !(if overlay { supported } else { panel.absolute })
+            && panel.ultra_x4
+            && !panel.inverted;
+        if self.failed || (gray && !relative && !supported) {
+            return Err(Refused);
+        }
+        if overlay {
+            out.prepare_background()?;
+        }
+        if gray && !relative {
+            out.pass(Plane::Lsb);
+        }
+        out.install(
+            self,
+            if overlay {
+                !relative
+            } else {
+                gray && panel.absolute
+            },
+            invert,
+        )?;
+        let result = if !gray {
+            out.half();
+            Ok(())
+        } else if !relative && !out.base(mode) {
+            if overlay {
+                out.reset_background();
+            }
+            Err(Refused)
+        } else {
+            if relative {
+                out.base(Base::Half);
+                out.pass(Plane::Lsb);
+            }
+            out.copy(Plane::Lsb);
+            out.pass(Plane::Msb);
+            out.copy(Plane::Msb);
+            out.display_gray();
+            Ok(())
+        };
+        out.uninstall();
+        result
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Layer {
+    Bitmap { clean_first: bool, gray: bool },
+    Regular { gray: bool },
+    Alpha,
+    Png { over_cover: bool },
+}
+
+pub trait Buffered: Transfer {
+    fn blank(&mut self);
+    fn clean(&mut self);
+    fn clean_before_absolute(&mut self);
+    fn clear(&mut self, white: bool);
+    fn invert(&mut self);
+    fn store_bw(&mut self) -> bool;
+    fn restore_bw(&mut self);
+    fn mode(&mut self, plane: Plane);
+    fn rewind_bitmap(&mut self) -> Paint;
+    fn rewind_cover(&mut self) -> Paint;
+    fn draw_cover(&mut self) -> Paint;
+    fn draw(&mut self, plane: Plane) -> Paint;
+}
+
+/// The initial B/W cover is the background, not a separate transfer. The
+/// overlay selector borrows its gray source only for the duration of the call.
+pub fn buffered_cover<B: Buffered>(
+    out: &mut B,
+    screen: Screen,
+    gray: bool,
+    base: Base,
+    compose: impl FnOnce(&mut B, bool) -> Paint,
+) -> Cover {
+    out.clear(true);
+    if out.draw(Plane::Bw).is_err() {
+        out.clean();
+        return Cover::Shown;
+    }
+    if screen.filter == Filter::Inverted {
+        out.invert();
+    }
+    if compose(out, gray && screen.original(base != Base::Half)).is_ok() {
+        return Cover::Shown;
+    }
+    if out.rewind_bitmap().is_err() {
+        return Cover::Default;
+    }
+    let layer = Layer::Bitmap {
+        clean_first: false,
+        gray,
+    };
+    // Bitmap failures clean or retain the display and consume the attempt.
+    let _ = buffered(out, screen, layer, false, base);
+    Cover::Shown
+}
+
+/// A failed gray pass after a successful base is already visible. Preserve
+/// that base and stop selection even when the second decode fails.
+pub fn buffered(
+    out: &mut impl Buffered,
+    screen: Screen,
+    layer: Layer,
+    gray_cover: bool,
+    base: Base,
+) -> Paint {
+    let plain = matches!(layer, Layer::Bitmap { .. });
+    let bitmap = matches!(layer, Layer::Bitmap { .. } | Layer::Regular { .. });
+    if let Layer::Bitmap { clean_first, .. } = layer {
+        if clean_first {
+            out.blank();
+        }
+        out.clear(true);
+    }
+    if out.draw(Plane::Bw).is_err() {
+        if !bitmap {
+            return Err(Refused);
+        }
+        out.clean();
+        return Ok(());
+    }
+    if plain && screen.filter == Filter::Inverted {
+        out.invert();
+    }
+    let gray = match layer {
+        Layer::Bitmap { gray, .. } => gray && screen.filter == Filter::None,
+        Layer::Regular { gray } => gray || gray_cover,
+        Layer::Alpha | Layer::Png { .. } => true,
+    };
+    let absolute = base != Base::Half;
+    if !gray || (!absolute && !out.store_bw()) {
+        out.clean();
+        return Ok(());
+    }
+    if absolute
+        && !matches!(
+            layer,
+            Layer::Bitmap {
+                clean_first: true,
+                ..
+            } | Layer::Png { over_cover: false }
+        )
+    {
+        out.clean_before_absolute();
+    }
+    if !out.base(base) && absolute {
+        return if bitmap { Ok(()) } else { Err(Refused) };
+    }
+    for plane in [Plane::Lsb, Plane::Msb] {
+        if bitmap && out.rewind_bitmap().is_err() {
+            break;
+        }
+        if plain {
+            out.clear(absolute);
+        } else if gray_cover {
+            if out.rewind_cover().is_err() {
+                break;
+            }
+            out.clear(true);
+        } else if !absolute {
+            out.clear(false);
+        }
+        out.mode(plane);
+        if !plain && gray_cover && out.draw_cover().is_err() {
+            break;
+        }
+        if out.draw(plane).is_err() {
+            break;
+        }
+        out.copy(plane);
+        if plane == Plane::Msb {
+            out.display_gray();
+        }
+    }
+    out.mode(Plane::Bw);
+    if !absolute {
+        out.restore_bw();
+    }
+    Ok(())
+}

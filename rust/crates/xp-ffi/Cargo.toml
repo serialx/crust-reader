@@ -44,3 +44,8 @@ package-trace = ["xp-core/package-trace"]
 chapter-trace = ["xp-layout/chapter-trace"]
 chapter-test = ["xp-layout/chapter-test"]
 section-test = []
+
+[[test]]
+name = "sleep_art"
+path = "../../../test/boot_ui/sleep_art.rs"
+required-features = ["display-uc8253"]

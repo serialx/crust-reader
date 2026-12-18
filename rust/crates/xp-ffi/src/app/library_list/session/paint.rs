@@ -310,7 +310,7 @@ impl Frame {
         }
         hash
     }
-    pub(super) fn exit(&mut self, s: &mut Shelf, snapshot: &State) {
+    pub(super) fn exit(&mut self, s: &mut Shelf, _snapshot: &State) {
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         {
             let slot = self.slot.get().cast();
@@ -319,7 +319,7 @@ impl Frame {
                     application::epub::children::list_navigation::handoff_library(
                         slot,
                         Navigation {
-                            state: *snapshot,
+                            state: *_snapshot,
                             query: mem::take(&mut s.query),
                         },
                     );
@@ -331,7 +331,9 @@ impl Frame {
     }
 }
 struct Target {
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     slot: *mut c_void,
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     pending: *mut c_void,
     serial: u32,
 }
@@ -371,9 +373,11 @@ struct Binding<'a> {
 unsafe extern "C" fn valid(_: *mut c_void, _: u32, g: u32) -> u8 {
     (g == 1) as u8
 }
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
 unsafe extern "C" fn text(p: *mut c_void, h: u32) -> *const u8 {
     (*p.cast::<Binding>()).window.text(h)
 }
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
 unsafe extern "C" fn retained(p: *const c_void, _: *const c_void, h: u32, _: u8) -> *const u8 {
     (*p.cast::<Window>()).text(h)
 }
@@ -411,7 +415,9 @@ unsafe extern "C" fn draw(
 impl Target {
     fn new(frame: &Frame) -> Self {
         Self {
+            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
             slot: frame.slot.get().cast(),
+            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
             pending: ptr::null_mut(),
             serial: frame.receipt.map_or(0, |r| r.0.source),
         }

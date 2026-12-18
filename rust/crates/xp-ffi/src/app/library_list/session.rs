@@ -87,6 +87,7 @@ impl Lock<State, hits::Layout, u32> for Locked<'_> {
 #[derive(Clone, Copy, PartialEq)]
 enum Retry {
     Idle,
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     Press,
     Release,
 }
@@ -109,6 +110,8 @@ struct Screen {
     input_facts: Cell<(Facts, u8)>,
     retry: Cell<Retry>,
 }
+// Keep initial model and hit-map construction off unrelated App::create paths.
+#[inline(never)]
 pub(in crate::app) fn create() -> Option<Owner> {
     unsafe {
         Owner::session(|out: *mut Screen| {
@@ -189,7 +192,9 @@ impl Screen {
         let mut stats = Stats::default();
         let build =
             |stats: &mut Stats| xp_library_rebuild(stats, unsafe { (physical().metadata)() });
-        let mut ok = build(&mut stats);
+        let ok = build(&mut stats);
+        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        let mut ok = ok;
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         if !ok && bands && stats.out_of_memory {
             unsafe { a.epub.font_release(a.resources.font_owner) };

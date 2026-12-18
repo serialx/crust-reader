@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory() as directory:
   bool concat(char c) { return concat(&c, 1); }
   bool concat(const String& value) { return concat(value.c_str(), value.size()); }
   bool equalsIgnoreCase(const char* p) const { return strcasecmp(c_str(), p) == 0; }
-  void replace(const char* from, const char*) { erase(std::remove(begin(), end(), *from), end()); }
+  void replace(const char* from, const char*) { std::erase(static_cast<std::string&>(*this), *from); }
  private:''')
     (work/'WString.h').write_text(w)
     pre=r'''

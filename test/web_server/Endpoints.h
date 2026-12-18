@@ -58,8 +58,10 @@ struct WifiStub {
   void setAutoReconnect(bool value) { host::trace.push_back("wifi-reconnect:" + std::to_string(value)); }
 };
 inline WifiStub WiFi;
-struct WebDAVHandler {};
-inline void WebServer::addHandler(WebDAVHandler* p) { addDav(p); }
+inline void WebServer::addHandler(WebDAVHandler* p) {
+  handlers.emplace_back(p);
+  host::trace.emplace_back("dav");
+}
 struct WifiPowerSaveGuard {
   WifiPowerSaveGuard() { host::trace.emplace_back("power-save-acquire"); }
   ~WifiPowerSaveGuard() { host::trace.emplace_back("power-save-release"); }

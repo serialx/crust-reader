@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PumpCases.h"
 #include "src/network/UploadIngress.h"
 
 #ifdef XP_FFI_HOST_FAULT_INJECTION
@@ -214,6 +215,10 @@ static void text(CrossPointWebServer& app, uint8_t client, const std::string& by
 
 int main() {
 #ifdef XP_FFI_HOST_FAULT_INJECTION
+  if (std::getenv("WEB_PUMP_CHECK")) {
+    record("request-pump", checkRequestPump);
+    return 0;
+  }
 
   if (const char* uri = std::getenv("WEB_CLIENT_URI")) {
     record("client shape", [&](auto& app) {

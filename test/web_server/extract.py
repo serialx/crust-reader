@@ -49,7 +49,12 @@ def generate(source, header):
                    'F_SETFL','F_GETFL','O_NONBLOCK','htons','htonl','socket','bind','fcntl','recvfrom','sendto'):
         source = re.sub(r'\b' + symbol + r'\b', 'discovery::' + symbol, source)
     source = source.replace('close(fd);','discovery::close(fd);').replace('close(discoverySocket);','discovery::close(discoverySocket);')
-    pieces = ['#include "Host.h"', '#include "MD5Builder.h"', '#include "Endpoints.h"', header]
+    pieces = ['#include "Host.h"', '#include "MD5Builder.h"', '#include "xp_ffi.h"']
+    # Run both registered handlers against the same transport and card.
+    for name in ("WebDAVHandler.h", "WebDAVHandler.cpp"):
+        dav = (ROOT / "src/network" / name).read_text()
+        pieces.append(re.sub(r"^#(?:pragma|include).*\n", "", dav, flags=re.MULTILINE))
+    pieces.extend(['#include "Endpoints.h"', header])
     if "xp_web_files" in source:
         pieces.insert(0, '#include "xp_web.h"')
     if "UrlUtils::isForeignHost" in source:
@@ -200,7 +205,7 @@ def main():
             subprocess.run([str(args.build / "oracle")],
                            env={**os.environ, "WEB_FONT_UPLOAD_CLOSE_CHECK": kind},
                            stdout=subprocess.DEVNULL, check=True)
-        for variable in ["WEB_FONT_STREAM_CHECK", "WEB_FETCH_METHOD_CHECK", "WEB_RELAY_STRING_LIMIT_CHECK", "WEB_RELAY_SLOT_LIMIT_CHECK", "WEB_CAPTIVE_PORTAL_CHECK", "WEB_PLUGIN_ETAG_CHECK", "WEB_COMPLETION_CHECK", "WEB_LOCALIZATION_CHECK", "WEB_SYSTEM_NAME_CHECK", "WEB_KEY_LIFETIME_CHECK", "WEB_JOB_ALLOCATION_CHECK", "WEB_FETCH_ALLOCATION_CHECK", "WEB_STATIC_SCRATCH_CHECK"]:
+        for variable in ["WEB_PUMP_CHECK", "WEB_FONT_STREAM_CHECK", "WEB_FETCH_METHOD_CHECK", "WEB_RELAY_STRING_LIMIT_CHECK", "WEB_RELAY_SLOT_LIMIT_CHECK", "WEB_CAPTIVE_PORTAL_CHECK", "WEB_PLUGIN_ETAG_CHECK", "WEB_COMPLETION_CHECK", "WEB_LOCALIZATION_CHECK", "WEB_SYSTEM_NAME_CHECK", "WEB_KEY_LIFETIME_CHECK", "WEB_JOB_ALLOCATION_CHECK", "WEB_FETCH_ALLOCATION_CHECK", "WEB_STATIC_SCRATCH_CHECK"]:
             subprocess.run([str(args.build / "oracle")], env={**os.environ, variable: "1"},
                            stdout=subprocess.DEVNULL, check=True)
         for stage in ["tls", "pkcs12", "resume", "fetch"]:

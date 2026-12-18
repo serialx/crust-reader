@@ -30,7 +30,7 @@ python3 test/web_server/extract.py --catalog-off --build build/web-server \
 Sanitizers and the allocation sweep are separate options. Set
 `XP_TEST_ARDUINOJSON_SRC` at CMake configure time to reuse an existing
 ArduinoJson `src` directory instead of the pinned fetch.
-`golden.jsonl.gz` contains 1666 ordered transcripts checked against the original C++.
+`golden.jsonl.gz` contains 1,676 ordered transcripts checked against the original C++.
 Each record has the case name, responses/chunks, diagnostics, service calls,
 final in-memory filesystem bytes (hexadecimal), and settings/credential state.
 Generated source and actual transcripts stay in the selected build directory.
@@ -267,4 +267,12 @@ Four HTTP-pump cases dispatch registered fetch/relay handlers from the transport
 callback, re-enter suspend/resume, and then pump discovery again. AP and station
 IP stubs differ (`192.0.2.2` and `192.0.2.1`); a deliberate AP-to-station source
 swap must fail. These cases and affected IP transcripts were captured from the
-original server at `22517c67`. The complete corpus now has 1,670 records.
+original server at `22517c67`.
+
+The separate `WEB_PUMP_CHECK` case runs with `--review-check`. It keeps the
+registered HTTP and WebDAV handlers on one server and one in-memory card.
+The transport simulates first-match selection, body callbacks, middleware and
+fallback inside `handleClient()`. It reuses upload buffers and checks the reply
+before the next WebSocket poll. An aborted request must have no reply. The next
+request must still work. See [PumpCases.h](PumpCases.h) for the scripted inputs
+and [the parser checks](README-parser.md) for the Arduino parser itself.

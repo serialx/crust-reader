@@ -278,6 +278,11 @@ struct StorageStub {
     file = open(p);
     return bool(file);
   }
+  template <class Stream>
+  bool readFileToStream(const char* path, Stream& stream) const {
+    const auto& bytes = host::files.at(path)->bytes;
+    return stream.write(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()) == bytes.size();
+  }
   bool readFileToString(const char*, const std::string& p, size_t cap, std::string& out) const {
     auto file = open(p.c_str());
     if (!file || file.size() > cap) return false;
@@ -343,7 +348,26 @@ struct SettingsStub {
 };
 inline SettingsStub SETTINGS;
 
-enum HTTPMethod { HTTP_GET, HTTP_POST, HTTP_OPTIONS, HTTP_HEAD };
+enum HTTPMethod {
+  HTTP_GET,
+  HTTP_POST,
+  HTTP_OPTIONS,
+  HTTP_HEAD,
+  HTTP_PUT,
+  HTTP_DELETE,
+  HTTP_PROPFIND,
+  HTTP_LOCK,
+  HTTP_UNLOCK,
+  HTTP_MKCOL,
+  HTTP_MOVE,
+  HTTP_COPY
+};
+enum HTTPRawStatus { RAW_START, RAW_WRITE, RAW_END, RAW_ABORTED };
+struct HTTPRaw {
+  HTTPRawStatus status;
+  uint8_t* buf = nullptr;
+  size_t currentSize = 0, totalSize = 0;
+};
 class WebServer;
 struct Middleware {
   using Callback = std::function<bool()>;
@@ -373,9 +397,11 @@ using PGM_P = const char*;
 struct RequestHandler {
   virtual ~RequestHandler() = default;
   virtual bool canHandle(WebServer&, HTTPMethod, const String&) = 0;
-  virtual bool canUpload(WebServer&, const String&) = 0;
+  virtual bool canUpload(WebServer&, const String&) { return false; }
+  virtual bool canRaw(WebServer&, const String&) { return false; }
+  virtual void raw(WebServer&, const String&, HTTPRaw&) {}
   virtual bool handle(WebServer&, HTTPMethod, const String&) = 0;
-  virtual void upload(WebServer&, const String&, HTTPUpload&) = 0;
+  virtual void upload(WebServer&, const String&, HTTPUpload&) {}
 };
 extern const std::vector<std::pair<HTTPMethod, const char*>> registeredPaths;
 class WebServer {
@@ -387,12 +413,12 @@ class WebServer {
   NetworkClient _currentClient;
   virtual size_t _currentClientWrite(const char*, size_t n) { return n; }
   virtual size_t _currentClientWrite_P(PGM_P, size_t n) { return n; }
-  std::unique_ptr<RequestHandler> handler;
+  std::vector<std::unique_ptr<RequestHandler>> handlers;
   void addHandler(RequestHandler* p) {
-    handler.reset(p);
+    handlers.emplace_back(p);
     for (const auto& [method, path] : registeredPaths) {
       assert(p->canHandle(*this, method, path));
-      on(path, method, [this, method, path] { assert(handler->handle(*this, method, path)); });
+      on(path, method, [this, method, path, p] { assert(p->handle(*this, method, path)); });
     }
   }
   String* _currentArgs = nullptr;
@@ -424,15 +450,28 @@ class WebServer {
     host::trace.push_back("route:" + std::to_string(method) + ":" + uri);
     routes[std::to_string(method) + ":" + uri] = std::move(handler);
   }
-  void onNotFound(std::function<void()>) { host::trace.emplace_back("route:fallback"); }
+  std::function<void()> fallback;
+  void onNotFound(std::function<void()> fn) {
+    fallback = std::move(fn);
+    host::trace.emplace_back("route:fallback");
+  }
   void collectHeaders(const char* const* names, size_t n) {
     for (size_t i = 0; i < n; ++i) host::trace.push_back(std::string("collect-header:") + names[i]);
   }
-  void addHandler(struct WebDAVHandler* p);
-  template <class T>
-  void addDav(T* p) {
-    delete p;
-    host::trace.emplace_back("dav");
+  void addHandler(class WebDAVHandler* p);
+  size_t clientContentLength() const { return 0; }
+  static String urlDecode(const String& s) {
+    String out;
+    for (size_t i = 0; i < s.size(); ++i) {
+      if (s[i] == '%' && i + 2 < s.size()) {
+        const char hex[] = {s[i + 1], s[i + 2], 0};
+        out += char(strtol(hex, nullptr, 16));
+        i += 2;
+      } else {
+        out += s[i] == '+' ? ' ' : s[i];
+      }
+    }
+    return out;
   }
   void begin() { host::trace.emplace_back("server-begin"); }
   void stop() { host::trace.emplace_back("server-stop"); }

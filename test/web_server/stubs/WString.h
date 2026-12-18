@@ -66,6 +66,10 @@ class String : public std::string {
   String(const std::string& s) : String() { assign(s); }
   template <class T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
   explicit String(T n) : String(std::to_string(n)) {}
+  char* begin() { return data(); }
+  char* end() { return data() + size(); }
+  const char* begin() const { return data(); }
+  const char* end() const { return data() + size(); }
   bool concat(const char* text, size_t length) {
     if (!text || !reserve(size() + length)) return false;
     append(text, length);

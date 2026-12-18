@@ -51,6 +51,8 @@ def extras():
     yield "feed-total", b"\xef\xbb\xbf \t\n"
     yield feed('<title>before</title>' + link("opds-spec.org/facet", "/skip") + entry(links[0]) + '<title>after</title>')
     yield feed('<itemsPerPage>3</itemsPerPage><startIndex>4294967303</startIndex><totalResults>1000000000000000</totalResults>')
+    for sign in ("+", "-"):
+        yield feed('<itemsPerPage>1</itemsPerPage><title><totalResults>' + sign + '9' * 80 + '</totalResults></title>')
     yield "feed-total", b"<feed><entry><title>x</title><link rel='buy' href='broken"
     yield "feed-total", b"<feed>\x00</feed>"
     yield "feed-total", "<feed><title>Unicode</title></feed>".encode("utf-16")

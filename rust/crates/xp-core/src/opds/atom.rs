@@ -48,12 +48,14 @@ impl Paging {
         if matches!(digits.peek(), Some(b'-' | b'+')) {
             digits.next();
         }
-        let n = digits
-            .take_while(u8::is_ascii_digit)
-            .fold(0i64, |n, d| n * 10 + i64::from(d - b'0'));
-        // strtol saturates at LONG_MIN/MAX before the SDK narrows to i32.
-        let signed = if negative { -n } else { n };
-        let value = signed.clamp(isize::MIN as i64, isize::MAX as i64) as i32;
+        // A malformed feed can nest paging inside a title and reuse the
+        // longer title buffer. Accumulate with the target's strtol limits,
+        // including the extra negative value at LONG_MIN.
+        let value = digits.take_while(u8::is_ascii_digit).fold(0isize, |n, d| {
+            let digit = isize::from(d - b'0');
+            n.saturating_mul(10)
+                .saturating_add(if negative { -digit } else { digit })
+        }) as i32;
         match field {
             PageField::Total => self.total = value,
             PageField::PerPage => self.per_page = value,

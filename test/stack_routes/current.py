@@ -247,13 +247,13 @@ def qualify(spec, functions, blocks, att, work, proof):
                                 for edge in functions[render]["calls"]), "Missing selection label width call")
                 chain[i:end] = [*([closure] if closure in functions else []), width, "xp_native_width"]
             elif chain[-1] == "xp_ui_selection_paint":
-                # Rejection is inlined before releasing the gate on the failure branch.
-                leave = one("ClipSelectionAccess::leave(")
+                # Rust rejects inline after forgetting the failed resident presentation.
+                forget = one("XP_CLIP_SELECTION::{lambda(void const*)")
                 table, = [line for line in symbols if line.endswith(" XP_CLIP_SELECTION")]
-                slot = int(table.split()[0], 16) + 4 * 4
-                assert _elf_words(image, slot, 1) == [int(functions[leave]["address"], 16)]
-                bind(render, leave, "selection_render.rs, XP_CLIP_SELECTION.unlock(owner, true)")
-                chain[i:] = [leave]
+                slot = int(table.split()[0], 16)
+                assert _elf_words(image, slot, 1) == [int(functions[forget]["address"], 16)]
+                bind(render, forget, "selection_render.rs, XP_CLIP_SELECTION.forget(frame.storage())")
+                chain[i:] = [forget]
         if white in chain or over in chain:
             i = chain.index(white if white in chain else over)
             if chain[i] == white:

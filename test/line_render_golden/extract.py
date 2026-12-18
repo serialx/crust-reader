@@ -5,8 +5,10 @@ root, output = map(pathlib.Path, sys.argv[1:])
 sys.path.insert(0, str(root / 'test/definition_session'))
 from definition_oracle import native_text
 dictionary = native_text('src/activities/reader/DictionaryDefinitionActivity.cpp')
-clip = (root / 'src/activities/reader/ClipSelectionActivity.cpp').read_text()
-header = (root / 'src/activities/reader/ClipSelectionActivity.h').read_text()
+sys.path.insert(0, str(root / 'test/reader_children'))
+from oracle_sources import native_text as reader_text
+clip = reader_text('src/activities/reader/ClipSelectionActivity.cpp')
+header = reader_text('src/activities/reader/ClipSelectionActivity.h')
 def between(text, first, last):
     assert text.count(first) == 1 and text.count(last) == 1, (first, last)
     return text[text.index(first):text.index(last)]

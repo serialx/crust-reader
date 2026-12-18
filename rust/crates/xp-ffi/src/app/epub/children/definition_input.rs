@@ -1,6 +1,6 @@
 use super::definition_owned::DefinitionSession;
+use crate::app::stable_owner::StableOwner;
 use crate::app::{abi, epub::abi::XpEpubLeaves, RenderGuard};
-use core::{ffi::c_void, ptr};
 use xp_ui::{
     dictionary::definition::{self, Layout},
     model::{Effect, Input, BACK},
@@ -21,10 +21,10 @@ impl DefinitionSession {
         effect: Effect,
         fonts: abi::FontOwner,
         runtime: &'static abi::Runtime,
-        leaves: &XpEpubLeaves,
+        leaves: &'static XpEpubLeaves,
         x: i32,
         y: i32,
-    ) -> *mut c_void {
+    ) -> Option<StableOwner<super::clip::Clip>> {
         match effect.kind {
             definition::FINISH | definition::CANCEL => unsafe {
                 *self.result.get() = Some(effect.kind == definition::CANCEL)
@@ -36,17 +36,17 @@ impl DefinitionSession {
             }
             _ => {}
         }
-        ptr::null_mut()
+        None
     }
-    /// Loop-task entry. Returned native children are adopted only after this borrow ends.
+    /// Loop-task entry. Returned children are pushed only after this borrow ends.
     #[inline(never)]
     pub(in crate::app) unsafe fn input(
         &self,
         runtime: &'static abi::Runtime,
-        leaves: &XpEpubLeaves,
+        leaves: &'static XpEpubLeaves,
         config: xp_ui::reader::input::Config,
         fonts: abi::FontOwner,
-    ) -> *mut c_void {
+    ) -> Option<StableOwner<super::clip::Clip>> {
         let (discard, failed, message_time) = self.model.with(|model| {
             (
                 core::mem::take(&mut model.discard_pending),
@@ -59,7 +59,7 @@ impl DefinitionSession {
         }
         if failed && unsafe { (runtime.now_ms)() }.wrapping_sub(message_time) >= 1500 {
             unsafe { *self.result.get() = Some(false) };
-            return ptr::null_mut();
+            return None;
         }
         if self.model.with(|model| model.gate.needs_input()) {
             let mut input = Input::default();
@@ -93,13 +93,13 @@ impl DefinitionSession {
                 }
             }
             if admission.consume {
-                return ptr::null_mut();
+                return None;
             }
         }
         let lookup = !self.lookup.is_null();
         if lookup && !failed && unsafe { !(*self.navigation.get()).pending.is_empty() } {
             unsafe { self.navigate(false, runtime, leaves, fonts) };
-            return ptr::null_mut();
+            return None;
         }
         let (mut x, mut y) = (0, 0);
         let long_press =

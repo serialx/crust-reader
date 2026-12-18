@@ -105,17 +105,13 @@ unsafe fn page(
 }
 
 #[cfg(target_os = "none")]
-unsafe extern "C" fn replay<const BOOK: bool>(
+unsafe extern "C" fn replay(
     owner: *const c_void,
     _: &Sample,
     repeat: bool,
     first_page: &mut abi::Text,
 ) -> *mut c_void {
-    let frame = if BOOK {
-        (*owner.cast::<crate::app::epub::children::clip::Clip>()).loan(true)
-    } else {
-        selection_render::Frame::borrow(owner.cast_mut(), true)
-    };
+    let frame = (*owner.cast::<crate::app::epub::children::clip::Clip>()).loan(true);
     capture(
         &page(&frame, &*frame.painted),
         &*frame.state,
@@ -200,13 +196,6 @@ pub(in crate::app::epub::children) unsafe fn present(
         crate::app::epub::render_resources::renderer::source_lost();
     }
     drop(rows);
-    match owner {
-        selection_render::Source::Book(b) => {
-            xp_native_dictionary_publish(frame.storage(), b.cast(), replay::<true>, None, false)
-        }
-        selection_render::Source::Definition(d) => {
-            xp_native_dictionary_publish(frame.storage(), d, replay::<false>, None, false)
-        }
-    }
+    xp_native_dictionary_publish(frame.storage(), owner.cast(), replay, None, false);
     Some(())
 }

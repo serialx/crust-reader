@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "test/definition_session"))
 from definition_oracle import native_text as definition_text
 viewer = definition_text("src/activities/reader/DictionaryDefinitionActivity.cpp")
 header = definition_text("src/activities/reader/DictionaryDefinitionActivity.h")
-selector = (ROOT / "src/activities/reader/ClipSelectionActivity.h").read_text()
+selector = native_text('src/activities/reader/ClipSelectionActivity.h')
 
 
 def block(source, signature, semicolon=False):

@@ -132,10 +132,11 @@ fn page_edge_result_survives_exit_and_cancel_does_not_reuse_it() {
         let owner = Clip::try_new(rt, &LEAVES, &mut pages, ARGS).unwrap();
         let target = ChildTarget::Clip(owner.pointer());
         unsafe {
-            assert!(owner.enter(&parent));
+            assert!(owner.enter(parent.resources));
             let send = |pressed, released| {
                 owner.input(
-                    &parent,
+                    rt,
+                    res,
                     Input {
                         pressed,
                         released,
@@ -178,5 +179,142 @@ fn page_edge_result_survives_exit_and_cancel_does_not_reuse_it() {
     }
     let mut empty = SelectionPages([Some(PendingPage::Reader(page())), None, None]);
     let owner = Clip::try_new(rt, &LEAVES, &mut empty, ARGS).unwrap();
-    assert!(!unsafe { owner.enter(&parent) });
+    assert!(!unsafe { owner.enter(parent.resources) });
+}
+
+#[test]
+fn definition_borrows_three_pages_restores_both_handles_and_releases_before_lookup() {
+    use crate::app::epub::children::{
+        definition_owned::DefinitionOwner,
+        definition_physical::{PayloadStorage, SelectionPosition},
+        definition_session_tests::physical,
+    };
+    let _serial = crate::app::dialog_tests::APP_LOCK.lock().unwrap();
+    unsafe extern "C" fn now() -> u32 {
+        0
+    }
+    unsafe extern "C" fn bytes(p: *const PayloadStorage, page: i32) -> app_abi::Text {
+        assert!((4..=6).contains(&page));
+        let pages = &*((*p).words[1] as *const [PendingPage; 3]);
+        app_abi::Text::from_bytes(pages[(page - 4) as usize].borrow().arena())
+    }
+    unsafe extern "C" fn fill(_: *mut c_void, _: *mut u8, _: u32) -> u8 {
+        1
+    }
+    unsafe extern "C" fn unlock(_: *mut c_void) {}
+    static RT: OnceLock<app_abi::Runtime> = OnceLock::new();
+    let rt = RT.get_or_init(|| app_abi::Runtime {
+        now_ms: now,
+        render_lock: open,
+        render_try_lock: open,
+        render_unlock: unlock,
+        ..*runtime()
+    });
+    let res = app_abi::Resources {
+        line_height: height,
+        ..test_resources::resources()
+    };
+    unsafe extern "C" fn low(out: *mut abi::XpEpubHeap) {
+        (*out).free_bytes =
+            8192 + 6 * core::mem::size_of::<xp_ui::dictionary::selection::Word>() as u32 - 1;
+        (*out).largest_block = 8192;
+    }
+    unsafe extern "C" fn refused(_: u8, tag: app_abi::Text, message: app_abi::Text) {
+        assert_eq!(tag.bytes().unwrap(), b"DICT");
+        assert!(message
+            .bytes()
+            .unwrap()
+            .starts_with(b"Low heap for selection"));
+        call("refused");
+    }
+    const IO: abi::XpEpubLeaves = {
+        let mut l = LEAVES;
+        let mut p = physical();
+        p.page_bytes = bytes;
+        l.child_selection_physical.definition = p;
+        l
+    };
+    let parent = unsafe {
+        DefinitionOwner::try_plain(
+            rt,
+            &IO.child_selection_physical.definition,
+            app_abi::Text::from_bytes(b"title"),
+            0,
+            fill,
+            core::ptr::null_mut(),
+        )
+    }
+    .unwrap();
+    let pages = [packed(false), packed(true), packed(false)];
+    PAGE_DROPS.with(|n| n.set(0));
+    parent.model.with(|m| m.styled = true);
+    unsafe {
+        (*parent.payload.get()).words[1] = core::ptr::from_ref(&pages) as usize;
+        let nav = parent.navigation.get();
+        (*nav).selection_page = 4;
+        (*nav).selection = SelectionPosition {
+            start_page: 1,
+            end_page: 2,
+            start_word: 1,
+            end_word: 0,
+            valid: 1,
+            ..Default::default()
+        };
+        const LOW: abi::XpEpubLeaves = {
+            let mut l = IO;
+            l.child_selection_physical.definition.heap = low;
+            l.log = refused;
+            l
+        };
+        CALLS.with(|v| v.borrow_mut().clear());
+        let refused = parent
+            .selection(rt, &LOW, app_abi::FontOwner::NONE, -1, -1)
+            .unwrap();
+        assert!(refused.enter(&res));
+        assert!(refused.input(rt, &res, Input::default(), false));
+        assert!(matches!(
+            ChildTarget::Clip(refused.pointer()).take_result(),
+            Some(ReaderChildResult::Clip(None))
+        ));
+        drop(refused);
+        parent.selection_result(rt, &LOW, None);
+        CALLS.with(|v| assert_eq!(&*v.borrow(), &["refused"]));
+        let select = || parent.selection(rt, &IO, app_abi::FontOwner::NONE, -1, -1);
+        fail_next_allocation();
+        assert!(select().is_none());
+        let child = select().unwrap();
+        assert!(child.enter(&res));
+        assert!(child.input(
+            rt,
+            &res,
+            Input {
+                released: CONFIRM,
+                ..Default::default()
+            },
+            false
+        ));
+        let Some(ReaderChildResult::Clip(Some(selected))) =
+            ChildTarget::Clip(child.pointer()).take_result()
+        else {
+            panic!()
+        };
+        drop(child);
+        let value = selected.wire();
+        assert_eq!(
+            (
+                value.start_page_offset,
+                value.end_page_offset,
+                value.start_word,
+                value.end_word
+            ),
+            (1, 2, 1, 0)
+        );
+        parent.selection_result(rt, &IO, Some(&value));
+        assert_eq!(parent.model.with(|m| m.state.page), 6);
+        assert_eq!((*nav).pending.view().bytes(), value.text.bytes.bytes());
+        assert_eq!(PAGE_DROPS.with(Cell::get), 0);
+    }
+    drop(parent);
+    drop(pages);
+    assert_eq!(PAGE_DROPS.with(Cell::get), 3);
 }

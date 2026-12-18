@@ -25,7 +25,7 @@ pub(crate) struct Physical {
 const _: () = {
     assert!(
         core::mem::size_of::<Physical>()
-            == (23 + cfg!(feature = "app-test") as usize) * core::mem::size_of::<usize>()
+            == (22 + cfg!(feature = "app-test") as usize) * core::mem::size_of::<usize>()
     );
     assert!(core::mem::size_of::<LookupStorage>() == 90 * core::mem::size_of::<usize>());
 };

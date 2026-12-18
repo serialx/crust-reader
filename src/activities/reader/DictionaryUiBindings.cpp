@@ -2,7 +2,6 @@
 
 #include <GfxRenderer.h>
 
-#include "MappedInputManager.h"
 #include "activities/ActivityResult.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -19,43 +18,6 @@ static_assert(static_cast<uint8_t>(Dictionary::LookupResult::ReadError) == 4);
 static_assert(static_cast<uint8_t>(Dictionary::IndexResult::Ok) == 0);
 static_assert(static_cast<uint8_t>(Dictionary::IndexResult::LowMemory) == 1);
 static_assert(static_cast<uint8_t>(Dictionary::IndexResult::ReadError) == 2);
-
-XpUiInput dictionaryUiInput(const MappedInputManager& mappedInput) {
-  XpUiInput input{};
-  constexpr MappedInputManager::Button buttons[] = {
-      MappedInputManager::Button::Back,        MappedInputManager::Button::Confirm,
-      MappedInputManager::Button::NavNext,     MappedInputManager::Button::NavPrevious,
-      MappedInputManager::Button::Left,        MappedInputManager::Button::Right,
-      MappedInputManager::Button::Up,          MappedInputManager::Button::Down,
-      MappedInputManager::Button::Power,       MappedInputManager::Button::PageBack,
-      MappedInputManager::Button::PageForward, MappedInputManager::Button::ScreenLeft,
-      MappedInputManager::Button::ScreenRight, MappedInputManager::Button::ScreenUp,
-      MappedInputManager::Button::ScreenDown};
-  for (unsigned i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {
-    if (mappedInput.wasPressed(buttons[i])) input.pressed |= 1u << i;
-    if (mappedInput.wasReleased(buttons[i])) input.released |= 1u << i;
-    if (mappedInput.isPressed(buttons[i])) input.held |= 1u << i;
-  }
-  input.now_ms = millis();
-  input.held_ms = mappedInput.getHeldTime();
-  switch (mappedInput.wasSwipe()) {
-    case MappedInputManager::SwipeDir::Up:
-      input.swipe = XP_UI_SWIPE_UP;
-      break;
-    case MappedInputManager::SwipeDir::Down:
-      input.swipe = XP_UI_SWIPE_DOWN;
-      break;
-    case MappedInputManager::SwipeDir::Left:
-      input.swipe = XP_UI_SWIPE_LEFT;
-      break;
-    case MappedInputManager::SwipeDir::Right:
-      input.swipe = XP_UI_SWIPE_RIGHT;
-      break;
-    case MappedInputManager::SwipeDir::None:
-      break;
-  }
-  return input;
-}
 
 XpUiDefinitionLayout dictionaryUiDefinitionLayout(const GfxRenderer& renderer) {
   const auto& m = UITheme::getInstance().getMetrics();

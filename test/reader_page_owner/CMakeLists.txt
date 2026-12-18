@@ -23,7 +23,7 @@ configure_file(transfer_stubs/activities/Activity.h
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ClipConstructors.cpp
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/extract_constructors.py
     ${CMAKE_CURRENT_BINARY_DIR}/ClipConstructors.cpp
-  DEPENDS extract_constructors.py ${REPO_ROOT}/src/activities/reader/ClipSelectionActivity.cpp
+  DEPENDS extract_constructors.py ${REPO_ROOT}/test/reader_children/native_oracle/src/activities/reader/ClipSelectionActivity.cpp.txt
     ${REPO_ROOT}/test/reader_lifecycle/test_popup_resource.py
   VERBATIM)
 execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/extract_frame.py

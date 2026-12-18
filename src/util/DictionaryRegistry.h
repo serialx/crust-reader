@@ -36,9 +36,4 @@ XpDictionaryRegistry services(Context& context);
 // case-insensitively by name.
 void discover(std::vector<DictionaryEntry>& out);
 
-// Resolve a folder name to its extensionless base path
-// ("/dictionaries/<folder>/<stem>" or "/.dictionaries/<folder>/<stem>").
-// Returns false if the folder holds no usable dictionary in either root.
-bool resolveBasePath(const char* folderName, std::string& basePathOut);
-
 }  // namespace DictionaryRegistry

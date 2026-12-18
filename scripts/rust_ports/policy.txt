@@ -35,8 +35,6 @@ callback Legacy.with_result # The synchronous continuation destroys the child an
 callback Legacy.screenshot_info # Copies native screenshot metadata through the supplied sink.
 callback EPUB.clipping_physical # Nested callback struct; not inferred from pointer-to-struct type.
 owned App.book_open xp_book_epub_key book # Formats the native path hash in caller storage without callbacks or allocation.
-physical EPUB.child_definition_selection_child xp_dictionary_registry # 6b863e485: Constructor retains the onEnter vtable address; DefinitionLookup mode always bypasses the registry.
-deferred EPUB.child_definition_selection_child R6 # Deferred dictionary/selection/chapter child bridge.
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
 physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.
@@ -942,7 +940,7 @@ owned xp_vocabulary_append xp_utf8_safe_truncate DICTIONARY-RESULT # Encode the 
 
 import XP_APP_TEXT_FACTS # Start canvas timing and detach stale presentation, lend ordered label storage and the current plan, and identify flash pixels. No calls into Rust.
 import XP_BUTTON_HINTS # Sample active theme metrics, physical button order, settings and label pass under the render lock. No calls into Rust.
-import XP_CLIP_SELECTION # Definition frame and gate loans, resident replay, scoped dictionary directory, touch, popup and heap probes for reader selection.
+import XP_CLIP_SELECTION # Resident selection replay, scoped dictionary directory, touch, popup and heap probes. No callback into Rust.
 import XP_EPUB_OPTIONS # Borrow locked labels and touch geometry. List rows loan the refresh hook synchronously. The live widget owns replay until popup_close forgets it. Detached rows own a static operations table and release copied labels on reset.
 import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.

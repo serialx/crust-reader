@@ -52,7 +52,6 @@
 #include <string_view>
 #include <vector>
 
-#include "ClipSelectionActivity.h"
 #include "ClippingStore.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
@@ -91,6 +90,8 @@
 
 const XpParaAllocator* paragraphAllocator();
 const XpParaAllocator* paragraphPhysicalAllocator();
+
+XpUiSelectionLayout selectionLayoutFacts(const GfxRenderer&, const MappedInputManager&);
 
 namespace {
 uint32_t physicalRenderQuery(const GfxRenderer& renderer, uint8_t query) {
@@ -2100,10 +2101,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
             payload.slots[0] = std::move(payload.slots[1]);
           },
       .child_definition_selection_view = DefinitionPayload::selectionView,
-      .child_definition_selection_child = [](XpDefinitionPayloadStorage* storage,
-                                             const XpDefinitionSelectionRequest* request, XpUiRect body) -> void* {
-        return DefinitionPayload::get(storage).selectionChild(*target, *mapped, *request, body);
-      },
       .child_definition_selection_release =
           [](XpDefinitionPayloadStorage* storage) { DefinitionPayload::get(storage).selectionPages.clear(); },
       .child_definition_layout = [](XpUiDefinitionLayout* out, int32_t x, int32_t y) -> uint8_t {
@@ -2116,7 +2113,8 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
             DefinitionPayload::get(storage).drawHeader(*target, bounds, page, pages);
           },
       .child_definition_page_bytes = [](const XpDefinitionPayloadStorage* storage, int32_t page) -> XpAppText {
-        const auto& pages = DefinitionPayload::get(storage).slots[0].pages;
+        const auto& payload = DefinitionPayload::get(storage);
+        const auto& pages = payload.slots[0].pages.empty() ? payload.selectionPages : payload.slots[0].pages;
         if (static_cast<size_t>(page) >= pages.size()) return {};
         const auto bytes = pages[page]->sourceBytes();
         return {bytes.data(), bytes.size()};

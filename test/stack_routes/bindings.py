@@ -125,12 +125,12 @@ def data_for(a, b):
             for j, instruction in enumerate(window):
                 if "<" + a + ">" in instruction:
                     slot_load = window[j - 8 : j + 1]
-                    assert any("lw\ta0,48(a0)" in l for l in slot_load), slot_load
+                    assert any("lw\ta0,44(a0)" in l for l in slot_load), slot_load
                     result = {"caller": source, "frame": funcs[source]["frame"], "instructions": slot_load}
                     break
             else:
                 raise ValueError((source, a))
-            why = "DefinitionSession::input loads DefinitionPhysical.layout at offset 48 and passes it as a0. The helper retains it in s0 and calls it (definition_input.rs:13–16); RustEpubResources.cpp:1116 supplies the layout callback."
+            why = "DefinitionSession::input loads DefinitionPhysical.layout at offset 44 and passes it as a0. The helper retains it in s0 and calls it (definition_input.rs:13–16); RustEpubResources.cpp:2107 supplies the layout callback."
         elif "DefinitionOwner" in a and "XpDefinitionPayloadStorage*)#1" in b:
             if line.endswith("jalr\ta1") and "lw\ta1,12(a0)" in three:
                 sites.append(pc(i))

@@ -8,48 +8,30 @@ use xp_ui::{
         selection::{Layout, Painted, State, Word},
     },
     ffi::{Buffer, SceneView},
-    runtime::SceneGate,
     scene::{Command, Refresh},
 };
 
 type Owner = *mut c_void;
 #[repr(C)]
 pub(super) struct Access {
-    get: unsafe extern "C" fn(Owner) -> Owner,
-    popup: unsafe extern "C" fn(Owner) -> Owner,
-    frame: unsafe extern "C" fn(Owner, *mut Frame, bool),
-    lock: unsafe extern "C" fn(Owner) -> *mut SceneGate,
-    unlock: unsafe extern "C" fn(Owner, bool),
-    #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-    parent: unsafe extern "C" fn(Owner, *const c_void),
-    #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-    options: unsafe extern "C" fn(Owner) -> *const c_void,
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
     pub(super) forget: unsafe extern "C" fn(*const c_void),
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-    book_options: unsafe extern "C" fn(*const c_void) -> *const c_void,
+    options: unsafe extern "C" fn(*const c_void, *const c_void) -> *const c_void,
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-    pub(super) forget_book: unsafe extern "C" fn(Owner),
+    pub(super) forget_options: unsafe extern "C" fn(*const c_void, Owner),
     pub(super) directory:
         unsafe extern "C" fn(Owner, *mut crate::dictionary::registry::Registry) -> *const u8,
     pub(super) close: unsafe extern "C" fn(Owner),
     pub(super) touch: unsafe extern "C" fn(*mut xp_ui::dictionary::selection::Input, bool, bool),
     pub(super) buttons: unsafe extern "C" fn(Owner, u8) -> bool,
-    pub(super) error: unsafe extern "C" fn(Owner, *const u8, *const u8),
+    pub(super) error: unsafe extern "C" fn(Owner, *const u8, *const u8, *mut bool),
     pub(super) low_memory: unsafe extern "C" fn(usize) -> bool,
 }
 extern "C" {
     pub(super) static XP_CLIP_SELECTION: Access;
 }
 
-// The definition owns the commands until the child is destroyed. Only
-// compare the address, never read it unless it is still the displayed source.
-#[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-pub(super) unsafe fn bind_definition(child: Owner, storage: *const c_void) {
-    (XP_CLIP_SELECTION.parent)(child, storage);
-}
-
-#[repr(C)]
 pub(super) struct Frame {
     pub state: *const State,
     pub layout: *mut Layout,
@@ -66,12 +48,6 @@ pub(super) struct Frame {
 }
 
 impl Frame {
-    pub(super) unsafe fn borrow(owner: Owner, replay: bool) -> Self {
-        let mut frame = MaybeUninit::uninit();
-        (XP_CLIP_SELECTION.frame)(owner, frame.as_mut_ptr(), replay);
-        frame.assume_init()
-    }
-
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
     pub(super) unsafe fn storage(&self) -> Owner {
         self.commands.add(17).cast()
@@ -118,20 +94,9 @@ impl Frame {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum Source {
-    Definition(Owner),
-    Book(*const super::clip::Clip),
-}
+pub(super) type Source = *const super::clip::Clip;
 pub(super) unsafe fn commit(source: Source, refresh: u8) {
-    match source {
-        Source::Book(book) => (*book).gate(true),
-        Source::Definition(owner) => {
-            let access = &XP_CLIP_SELECTION;
-            (*(access.lock)(owner)).publish(true);
-            (access.unlock)(owner, false);
-        }
-    }
+    (*source).gate(true);
     if refresh != Refresh::None as u8 {
         (app::app().unwrap().resources.refresh)(refresh);
     }
@@ -140,26 +105,16 @@ pub(super) unsafe fn commit(source: Source, refresh: u8) {
 #[inline(never)]
 pub(super) unsafe fn render(source: Source) {
     let app = app::app().unwrap();
-    let access = &XP_CLIP_SELECTION;
-    let popup = match source {
-        Source::Book(b) => (*b).dialog(),
-        Source::Definition(owner) => (access.popup)(owner),
-    };
+    let popup = (*source).dialog();
     if !popup.is_null() {
         #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-        let slot = match source {
-            Source::Book(b) => (access.book_options)((*b).storage()),
-            Source::Definition(owner) => (access.options)(owner),
-        };
+        let slot = (XP_CLIP_SELECTION.options)((*source).storage(), (*source).parent_storage());
         #[cfg(not(all(feature = "display-uc8253", not(feature = "reader-strips"))))]
         let slot = ptr::null();
         super::super::option_popup::selection::present(app.resources, popup, slot);
         return;
     }
-    let frame = match source {
-        Source::Book(b) => (*b).loan(false),
-        Source::Definition(owner) => Frame::borrow(owner, false),
-    };
+    let frame = (*source).loan(false);
     let mut scene = MaybeUninit::zeroed();
     if frame.build(app.resources, &mut scene) {
         let scene = scene.assume_init_ref();
@@ -184,25 +139,6 @@ pub(super) unsafe fn render(source: Source) {
         );
     }
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-    (access.forget)(frame.storage());
-    let owner = match source {
-        Source::Book(b) => return (*b).gate(false),
-        Source::Definition(owner) => owner,
-    };
-    let gate = &mut *(access.lock)(owner);
-    if cfg!(feature = "band-only") {
-        gate.reject_until_input();
-    } else {
-        gate.reject();
-    }
-    (access.unlock)(owner, true);
-}
-
-pub(in crate::app) unsafe fn try_render(legacy: Owner) -> bool {
-    let owner = (XP_CLIP_SELECTION.get)(legacy);
-    if owner.is_null() {
-        return false;
-    }
-    render(Source::Definition(owner));
-    true
+    (XP_CLIP_SELECTION.forget)(frame.storage());
+    (*source).gate(false);
 }

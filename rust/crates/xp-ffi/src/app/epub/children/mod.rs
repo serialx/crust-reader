@@ -11,7 +11,7 @@ pub(in crate::app) mod chapter_view;
 mod chapters;
 #[path = "results.rs"]
 mod child_result;
-pub(super) mod clip;
+pub(in crate::app) mod clip;
 mod clipping_actions;
 mod clipping_activity;
 mod clipping_view;

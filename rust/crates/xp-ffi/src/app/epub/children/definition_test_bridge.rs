@@ -27,5 +27,11 @@ pub unsafe extern "C" fn xp_app_test_definition_owner_result(
     leaves: &XpEpubLeaves,
     result: &abi::XpAppResultView,
 ) {
-    unsafe { (&*owner.cast::<DefinitionOwner>()).selection_result(runtime, leaves, result) };
+    unsafe {
+        (&*owner.cast::<DefinitionOwner>()).selection_result(
+            runtime,
+            leaves,
+            (result.cancelled == 0).then(|| &result.value.clipping),
+        )
+    };
 }

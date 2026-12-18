@@ -5,7 +5,6 @@
 #include <xp_ffi.h>
 
 #include <algorithm>
-#include <cstring>
 
 #include "DictionaryIo.h"
 #include "StringUtils.h"
@@ -77,13 +76,5 @@ void discover(std::vector<DictionaryEntry>& out) {
   std::sort(out.begin(), out.end(), [](const DictionaryEntry& a, const DictionaryEntry& b) {
     return StringUtils::asciiCaseCmp(a.name.c_str(), b.name.c_str()) < 0;
   });
-}
-
-bool resolveBasePath(const char* folderName, std::string& basePathOut) {
-  Context context;
-  context.resolved = &basePathOut;
-  const auto io = services(context);
-  return xp_dictionary_registry(&io, reinterpret_cast<const uint8_t*>(folderName), folderName ? strlen(folderName) : 0,
-                                false);
 }
 }  // namespace DictionaryRegistry

@@ -265,10 +265,10 @@ borrows those spans under the render lock and packs up to three pages in visual
 order with source byte ranges. The child borrows validated page arenas until
 its result returns. Styled selection borrows the existing pages directly.
 
-The 15 callbacks in
+The 14 callbacks in
 [`DefinitionPhysical`](../../rust/crates/xp-ffi/src/app/epub/children/definition_physical.rs)
 cover lookup/plain/native construction, destruction, default-heap admission,
-text release, payload release/find/commit, selection view/child/release, layout and header/body
+text release, payload release/find/commit, selection view/release, layout and header/body
 drawing. Rust computes the body rectangle from layout facts. The layout query
 also returns the last header-back hit; rendering uses `(-1, -1)` for no query.
 The native viewer, its query variants and the three temporary Definition-only
@@ -280,11 +280,11 @@ query and output objects. Rust owns index validation and rebuilding, search
 sessions and definition decoding. It releases search files before loading data.
 Lookup releases its background reader Page before opening Definition.
 Application retains the lookup owner and its Dictionary until Definition and
-any selection child have exited. For Definition selection, `ClipSelectionActivity`
-owns input and results and borrows Pages from `DefinitionPayload`. Under RenderLock,
-[the Rust selector](../../rust/crates/xp-ffi/src/app/epub/children/selection_render.rs)
-borrows the snapshot, word bounds, packed page and command array directly from
-the Rust reader child or through `XP_CLIP_SELECTION` for Definition selection.
+any selection child have exited. The [Rust selection child](../../rust/crates/xp-ffi/src/app/epub/children/clip.rs)
+owns input and results for both reader and Definition selections. The Definition
+keeps its packed Pages live while the child borrows them. Under RenderLock,
+[the selector](../../rust/crates/xp-ffi/src/app/epub/children/selection_render.rs)
+borrows the snapshot, word bounds, packed page and command array from that child.
 Only the snapshot and scene gate need the model lock.
 [Rust selection resources](../../rust/crates/xp-ffi/src/app/epub/children/selection_resources.rs)
 paint buffered pages, action labels and the footer. Rust ends the font frame after
@@ -293,7 +293,7 @@ source. A selection error uses the [reader option request](../../rust/crates/xp-
 over the displayed selection or its retained definition. A failed request leaves
 the previous image in place. On return, the generic `with_result`
 continuation destroys the child under RenderLock, restores and publishes the
-parent, then unlocks before delivering the result. Only `RESULT_CLIPPING`,
+parent, then unlocks before delivering the result. Only `ReaderChildResult::Clip`,
 including cancellation, enters Definition selection processing; other child
 returns, such as the frontlight panel, leave the viewer unchanged.
 
@@ -303,10 +303,9 @@ Rust scans and paints the same rows with the reader font. The native header
 and the separate band preparation and replay path retain their own resources.
 
 Selection processing releases temporary Pages before heap admission and the
-single source-to-owned-block copy. The synchronous native bridge keeps its
-`ActivityResult` alive until delivery returns, and the copy runs without
-RenderLock. Rust retains that owned block for the pending query and history;
-there is no second native query copy. A cancelled selection releases temporary
+single source-to-owned-block copy. The Rust result owns its text until delivery
+returns. The copy runs without RenderLock. Rust retains the new block for the
+pending query and history. A cancelled selection releases temporary
 Pages without changing the query. Definition completion delivers the owned
 `DefinitionClosed` result through the same generic pop path, then lookup can
 return to the reader. Footnote hrefs use the reader's existing history.

@@ -8,7 +8,7 @@ from oracle_sources import native_text
 
 out = Path(sys.argv[1])
 text = '#pragma once\n#include "activities/reader/RustEpubPage.h"\n#include "' + str(HERE.parent / 'reader_children/selection_legacy_wire.h') + '"\n'
-for name in ('EpubReaderFootnoteSelectActivity', 'DictionaryWordSelectActivity'):
+for name in ('ClipSelectionActivity', 'EpubReaderFootnoteSelectActivity', 'DictionaryWordSelectActivity'):
     text += native_text('src/activities/reader/' + name + '.h') + '\n'
 source = native_text('src/activities/reader/RustEpubPage.h')
 text += '\nnamespace frozenSelectionTransfer {\n'

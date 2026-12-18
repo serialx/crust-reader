@@ -53,6 +53,7 @@ pub unsafe extern "C" fn xp_app_control_state(
             dialog::Target::Interval(_) => c"IntervalSelection",
             dialog::Target::Message(_) => c"FullScreenMessage",
         },
+        Target::DefinitionClip(_) => c"ClipSelection",
         Target::Definition(_) => c"DictionaryDefinition",
         Target::Epub(reader) => {
             *busy |= reader.as_ref().control_busy();

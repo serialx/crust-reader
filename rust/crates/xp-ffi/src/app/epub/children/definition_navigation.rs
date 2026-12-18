@@ -1,6 +1,6 @@
 use super::{
     definition_owned::{DefinitionSession, HistoryEntry, PayloadSlot},
-    definition_physical::{SelectionPosition, SelectionRequest},
+    definition_physical::SelectionPosition,
     owned::Fixed,
 };
 use crate::app::{
@@ -8,7 +8,7 @@ use crate::app::{
     epub::abi::{XpEpubHeap, XpEpubLeaves},
     RenderGuard,
 };
-use core::{ffi::c_void, fmt::Write, mem, ptr};
+use core::{fmt::Write, mem};
 use xp_core::i18n::ids::*;
 
 impl DefinitionSession {
@@ -54,18 +54,18 @@ impl DefinitionSession {
     pub(super) unsafe fn selection(
         &self,
         runtime: &'static abi::Runtime,
-        leaves: &XpEpubLeaves,
+        leaves: &'static XpEpubLeaves,
         fonts: abi::FontOwner,
         x: i32,
         y: i32,
-    ) -> *mut c_void {
+    ) -> Option<crate::app::stable_owner::StableOwner<super::clip::Clip>> {
         let _guard = Self::lock(runtime);
         let (rejected, page, styled) = self
             .model
             .with(|model| (model.gate.failed(), model.state.page, model.styled));
         if rejected {
             crate::app::request_update();
-            return ptr::null_mut();
+            return None;
         }
         let nav = unsafe { &mut *self.navigation.get() };
         if nav.selection.valid == 0 || x >= 0 {
@@ -75,49 +75,29 @@ impl DefinitionSession {
         if !styled && unsafe { self.build_selection(leaves, fonts, nav.selection_page) }.is_none() {
             unsafe { Self::log(leaves, 1, b"Cannot allocate plain definition selection") };
             unsafe { self.selection_failed(runtime) };
-            return ptr::null_mut();
+            return None;
         }
-        let request = SelectionRequest {
-            page: nav.selection_page,
-            selection: nav.selection,
-            x,
-            y,
+        // Styled pages are indexed in the full payload. Plain pages are already windowed.
+        let first = if styled { nav.selection_page } else { 0 };
+        let child = unsafe {
+            super::clip::Clip::definition(runtime, leaves, self, first, nav.selection, x, y)
         };
-        let child =
-            unsafe { (self.physical.selection_child)(self.payload.get(), &request, self.body()) };
-        if child.is_null() {
+        if child.is_none() {
             unsafe { self.selection_failed(runtime) };
-        } else {
-            #[cfg(all(
-                target_os = "none",
-                feature = "display-uc8253",
-                not(feature = "reader-strips"),
-                not(feature = "app-test")
-            ))]
-            unsafe {
-                super::selection_render::bind_definition(
-                    child,
-                    ptr::addr_of!((*self.frame.get()).commands).cast(),
-                );
-            }
         }
         child
     }
     /// Called after child destruction, parent publication and RenderLock release.
-    /// The native bridge retains its ActivityResult until this synchronous call returns.
+    /// The owned result keeps its text live throughout this synchronous call.
     #[inline(never)]
     pub(in crate::app) unsafe fn selection_result(
         &self,
         runtime: &abi::Runtime,
         leaves: &XpEpubLeaves,
-        result: &abi::XpAppResultView,
+        result: Option<&abi::XpAppClipResult>,
     ) {
         unsafe { (self.physical.selection_release)(self.payload.get()) };
-        if result.cancelled != 0 {
-            return;
-        }
-        assert_eq!(result.kind, abi::RESULT_CLIPPING);
-        let selected = unsafe { result.value.clipping };
+        let Some(selected) = result else { return };
         let nav = unsafe { &mut *self.navigation.get() };
         nav.selection = SelectionPosition {
             start_page: selected.start_page_offset,

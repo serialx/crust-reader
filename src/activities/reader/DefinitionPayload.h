@@ -11,7 +11,6 @@
 #include "util/DictHtmlPages.h"
 #include "util/DictionaryBuffer.h"
 class GfxRenderer;
-class MappedInputManager;
 struct XpDefinitionNativeTransfer {
   enum class TextKind : uint8_t { Copy, Move };
   const std::string* title;
@@ -52,8 +51,6 @@ class DefinitionPayload {
   const Slot& slot(uint8_t index) const;
 
   static XpDefinitionSelectionView selectionView(XpDefinitionPayloadStorage*);
-  void* selectionChild(GfxRenderer& renderer, MappedInputManager& input, const XpDefinitionSelectionRequest& request,
-                       XpUiRect body);
   std::unique_ptr<Page> bandPlainPage(const GfxRenderer& renderer, int fontId, int page) const;
   void drawHeader(const GfxRenderer& renderer, XpUiRect bounds, int page, int pages) const;
 

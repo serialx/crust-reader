@@ -11,8 +11,8 @@ from oracle_sources import native_text
 SOURCE = Path(os.environ.get("XP_REJECTION_SOURCE_ROOT", ROOT))
 
 
-def method(path, signature):
-    source = (SOURCE / path).read_text() if (SOURCE / path).is_file() else native_text(path)
+def method(path, signature, *, frozen=False):
+    source = (SOURCE / path).read_text() if not frozen and (SOURCE / path).is_file() else native_text(path)
     start = source.index(signature)
     end = source.index("{", start) + 1
     depth = 1
@@ -96,7 +96,7 @@ class LanguageSelectActivity:public SettingsUiActivity {
 };
 '''
 code += method('src/activities/settings/LanguageSelectActivity.cpp', 'void LanguageSelectActivity::activateIndex(')
-code += method('src/activities/reader/DictionaryUiBindings.cpp', 'XpUiInput dictionaryUiInput(')
+code += method('src/activities/reader/DictionaryUiBindings.cpp', 'XpUiInput dictionaryUiInput(', frozen=SOURCE == ROOT)
 code += r'''
 class ClipSelectionActivity:public SettingsUiActivity {
  public:

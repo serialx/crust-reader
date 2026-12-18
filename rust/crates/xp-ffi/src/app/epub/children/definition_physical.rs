@@ -27,14 +27,6 @@ pub struct SelectionPosition {
     pub reserved: [u8; 3],
 }
 #[repr(C)]
-#[derive(Clone, Copy, Default)]
-pub struct SelectionRequest {
-    pub page: i32,
-    pub selection: SelectionPosition,
-    pub x: i32,
-    pub y: i32,
-}
-#[repr(C)]
 pub(super) struct SelectionLine {
     pub(super) start: u32,
     pub(super) len: u16,
@@ -85,11 +77,6 @@ pub struct DefinitionPhysical {
     ) -> crate::dictionary::Request,
     pub payload_commit: unsafe extern "C" fn(*mut PayloadStorage),
     pub selection_view: unsafe extern "C" fn(*mut PayloadStorage) -> SelectionView,
-    pub selection_child: unsafe extern "C" fn(
-        *mut PayloadStorage,
-        *const SelectionRequest,
-        xp_ui::scene::Rect,
-    ) -> *mut c_void,
     pub selection_release: unsafe extern "C" fn(*mut PayloadStorage),
     pub layout: unsafe extern "C" fn(*mut xp_ui::dictionary::definition::Layout, i32, i32) -> u8,
     pub draw_header: unsafe extern "C" fn(*const PayloadStorage, xp_ui::scene::Rect, i32, i32),
@@ -100,8 +87,7 @@ const _: () = {
     assert!(core::mem::size_of::<PayloadStorage>() == 43 * core::mem::size_of::<usize>());
     assert!(core::mem::size_of::<PayloadView>() == 8);
     assert!(core::mem::size_of::<SelectionPosition>() == 12);
-    assert!(core::mem::size_of::<SelectionRequest>() == 24);
-    assert!(core::mem::size_of::<DefinitionPhysical>() == 15 * core::mem::size_of::<usize>());
+    assert!(core::mem::size_of::<DefinitionPhysical>() == 14 * core::mem::size_of::<usize>());
 };
 
 #[cfg(test)]
@@ -162,13 +148,6 @@ impl DefinitionPhysical {
         unsafe extern "C" fn view(_: *mut PayloadStorage) -> SelectionView {
             panic!("definition selection view")
         }
-        unsafe extern "C" fn child(
-            _: *mut PayloadStorage,
-            _: *const SelectionRequest,
-            _: xp_ui::scene::Rect,
-        ) -> *mut c_void {
-            panic!("definition selection child")
-        }
         unsafe extern "C" fn layout(
             _: *mut xp_ui::dictionary::definition::Layout,
             _: i32,
@@ -198,7 +177,6 @@ impl DefinitionPhysical {
             payload_find: find,
             payload_commit: storage,
             selection_view: view,
-            selection_child: child,
             selection_release: storage,
             layout,
             draw_header: header,

@@ -8,8 +8,10 @@ ADAPTER = Path(__file__).resolve().parent
 ROOT = Path(__import__("os").environ.get("XP_RETIREMENT_REPO", ADAPTER.parent)).resolve()
 sys.path.insert(0, str(ROOT / "test"))
 from rust_host import rust_link_flags
-source = (ROOT / "src/activities/reader/ClipSelectionActivity.cpp").read_text()
-header = (ROOT / "src/activities/reader/ClipSelectionActivity.h").read_text()
+sys.path.insert(0, str(ROOT / 'test/reader_children'))
+from oracle_sources import native_text as reader_text
+source = reader_text('src/activities/reader/ClipSelectionActivity.cpp')
+header = reader_text('src/activities/reader/ClipSelectionActivity.h')
 word_box = next(line.strip() for line in header.splitlines() if 'using WordBox =' in line)
 clean_word = "const char* cleanWordStart" + source.split("const char* cleanWordStart", 1)[1].split(
     "}  // namespace", 1

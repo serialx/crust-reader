@@ -235,6 +235,27 @@
       "bytes": 2098,
       "sha256": "5535f90ccd1998db7661cd75ab624b792bf4eccaeb676393a14463f0ecf01148",
       "frozen_at_commit": "4d4c47a277ec4df657a0dd4ed99447919defe189"
+    },
+    {
+      "source": "src/activities/reader/ClipSelectionActivity.cpp",
+      "snapshot": "src/activities/reader/ClipSelectionActivity.cpp.txt",
+      "bytes": 24341,
+      "sha256": "c0b0cfb2c5c6b4cc3374ccda92b34e5c09be764b3c9111b40ce9fc5bc0e481da",
+      "frozen_at_commit": "b2c62377f1bd5f3a7c1328ece0f7248d3df31680"
+    },
+    {
+      "source": "src/activities/reader/ClipSelectionActivity.h",
+      "snapshot": "src/activities/reader/ClipSelectionActivity.h.txt",
+      "bytes": 3716,
+      "sha256": "2d441446eeb63a3c70ba51c5eaf10b895f6c5b8eecc7ed1e6c194bfcd3f9c9b9",
+      "frozen_at_commit": "b2c62377f1bd5f3a7c1328ece0f7248d3df31680"
+    },
+    {
+      "source": "src/activities/reader/DictionaryUiBindings.cpp",
+      "snapshot": "src/activities/reader/DictionaryUiBindings.cpp.txt",
+      "bytes": 4934,
+      "sha256": "51fb97845b736d632c728ef9e447205b7160031f358e15c762d98118c916f80b",
+      "frozen_at_commit": "b2c62377f1bd5f3a7c1328ece0f7248d3df31680"
     }
   ],
   "retained_support_sources_at_freeze": [

@@ -110,13 +110,17 @@ fn render_publishes_before_refresh_and_drops_prewarm_after_both_scenes_or_reject
         p.page_bytes = body;
         p
     };
-    let mut leaves = leaves();
-    leaves.input_snapshot = snapshot;
-    leaves.settings_snapshot = settings;
-    leaves.fonts_prewarm_begin = begin;
-    leaves.fonts_prewarm_finish_scan = finish;
-    leaves.fonts_prewarm_drop = drop_scan;
-    leaves.child_selection_physical.dictionary_popup_layout = popup;
+    const LEAVES: XpEpubLeaves = {
+        let mut leaves = leaves();
+        leaves.input_snapshot = snapshot;
+        leaves.settings_snapshot = settings;
+        leaves.fonts_prewarm_begin = begin;
+        leaves.fonts_prewarm_finish_scan = finish;
+        leaves.fonts_prewarm_drop = drop_scan;
+        leaves.child_selection_physical.dictionary_popup_layout = popup;
+        leaves
+    };
+    let leaves = &LEAVES;
     let mut services = test_resources::resources();
     services.paint_scene = paint;
     services.refresh = refresh;
@@ -145,7 +149,7 @@ fn render_publishes_before_refresh_and_drops_prewarm_after_both_scenes_or_reject
             PAINT_FAIL.with(|v| v.set(failed));
             events();
             let guard = DefinitionSession::lock(runtime());
-            assert_eq!(unsafe { owner.render(&services, &leaves) }.is_err(), failed);
+            assert_eq!(unsafe { owner.render(&services, leaves) }.is_err(), failed);
             drop(guard);
             let seen = events();
             assert_eq!(
@@ -168,7 +172,7 @@ fn render_publishes_before_refresh_and_drops_prewarm_after_both_scenes_or_reject
                 assert!(unsafe {
                     owner.input(
                         runtime(),
-                        &leaves,
+                        leaves,
                         xp_ui::reader::input::Config {
                             touch_controls: u8::from(true),
                             ..Default::default()
@@ -176,7 +180,7 @@ fn render_publishes_before_refresh_and_drops_prewarm_after_both_scenes_or_reject
                         abi::FontOwner::NONE,
                     )
                 }
-                .is_null());
+                .is_none());
                 assert!(unsafe { (*owner.navigation.get()).pending.is_empty() });
                 assert!(!events().contains(&"find"));
             }

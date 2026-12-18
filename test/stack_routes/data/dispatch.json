@@ -315,6 +315,12 @@
       "xp_ffi::app::epub::book::with_text::receive::<&mut <xp_ffi::app::epub::EpubSession>::render_overlay_to::{closure#1}, ()>"
     ]
   },
+  "<xp_ffi::app::epub::abi::XpEpubLeaves>::settings": {
+    "source": "rust/crates/xp-ffi/src/app/epub/fonts.rs, settings_snapshot",
+    "targets": [
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpEpubSettings*)#1}::_FUN(unsigned char, XpEpubSettings*)"
+    ]
+  },
   "<xp_ffi::app::epub::book_owner::BookCache>::load_for": {
     "source": "rust/crates/xp-ffi/src/app/epub/book_owner/cache.rs:221",
     "targets": [
@@ -426,6 +432,20 @@
       "<xp_ffi::app::epub::children::chapter_book::GuardedBook as xp_ffi::app::epub::children::chapter_view::ChapterBook>::label"
     ]
   },
+  "<xp_ffi::app::epub::children::clip::Clip>::apply": {
+    "source": "rust/crates/xp-ffi/src/app/epub/children/clip.rs, XP_CLIP_SELECTION.low_memory and error",
+    "targets": [
+      "XP_CLIP_SELECTION::{lambda(unsigned int)#9}::_FUN(unsigned int)",
+      "XP_CLIP_SELECTION::{lambda(OptionPopup*, char const*, char const, bool*)#8}::_FUN(OptionPopup, char const, char const, char const*)"
+    ]
+  },
+  "<xp_ffi::app::epub::children::clip::Clip>::input": {
+    "source": "rust/crates/xp-ffi/src/app/epub/children/clip.rs, popup_input and log",
+    "targets": [
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, unsigned char, XpEpubPopupInput*)#1}::_FUN(void*, unsigned char, XpEpubPopupInput*)",
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"
+    ]
+  },
   "<xp_ffi::app::epub::children::clipping_view::ClippingRows as xp_ui::reader_chrome::list::Resources>::window": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/clipping_view.rs:119",
     "targets": [
@@ -498,7 +518,6 @@
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#8}::_FUN(void*)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage*, XpDefinitionSelectionRequest const*, XpUiRect)#1}::_FUN(XpDefinitionPayloadStorage*, XpDefinitionSelectionRequest const*, XpUiRect)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"
     ]
   },
@@ -701,11 +720,18 @@
       "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))"
     ]
   },
-  "xp_ffi::app::epub::children::selection_render::render": {
-    "source": "rust/crates/xp-ffi/src/app/epub/children/selection_render.rs, XpEpubLeaves.log and XP_CLIP_SELECTION.unlock",
+  "xp_ffi::app::epub::children::clip::words::extract": {
+    "source": "rust/crates/xp-ffi/src/app/epub/children/clip/words.rs, log and child_definition_heap",
     "targets": [
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)",
-      "ClipSelectionAccess::leave(ClipSelectionActivity*, bool)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpEpubHeap*)#2}::_FUN(XpEpubHeap*)"
+    ]
+  },
+  "xp_ffi::app::epub::children::selection_render::render": {
+    "source": "rust/crates/xp-ffi/src/app/epub/children/selection_render.rs, XpEpubLeaves.log and XP_CLIP_SELECTION.forget",
+    "targets": [
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)",
+      "XP_CLIP_SELECTION::{lambda(void const*)#1}::_FUN(void const)"
     ]
   },
   "xp_ffi::app::epub::option_popup::selection::present": {
@@ -1076,15 +1102,13 @@
     "source": "src/activities/ActivityManager.cpp:183",
     "targets": [
       "Activity::onEnter()",
-      "Activity::onExit()",
-      "ClipSelectionActivity::onEnter()"
+      "Activity::onExit()"
     ]
   },
   "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#3}::_FUN(void*)": {
     "source": "src/activities/ActivityManager.cpp:184",
     "targets": [
       "CatalogUiActivity::loop()",
-      "ClipSelectionActivity::loop()",
       "CrossPointWebServerActivity::loop()",
       "LibraryListActivity::loop()",
       "SettingsUiActivity::loop()",

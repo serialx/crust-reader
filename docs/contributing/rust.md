@@ -1040,7 +1040,7 @@ A snapshot requested without font resolution leaves its font ID zero. The shippi
 render-spec path uses the same Rust resolver before reading compression and the
 remaining raw native fields. Settings serialization stays native.
 Native font-ID consumers remain in `CrossPointSettings::readerRenderSpec`,
-`DefinitionPayload`, `ClipSelectionActivity` (Definition selection), `DictHtmlPages`, `DetailsActivity`
+`DefinitionPayload`, `DictHtmlPages`, `DetailsActivity`
 and `TextSettingsPreview`; their retained paths still use `getReaderFontId`.
 
 Reader paragraph allocation uses a static Rust allocator table. It borrows the
@@ -1170,7 +1170,8 @@ production compositions and the explicitly retained parent oracles.
 The [reader selection child](../../rust/crates/xp-ffi/src/app/epub/children/clip.rs)
 takes up to three pending Pages after its popup and owner allocations succeed.
 Word positions and text borrow their decoded arenas until the child copies
-the result or cancels. Definition selection still borrows its parent's Pages.
+the result or cancels. The same Rust child borrows a Definition window from
+its suspended parent and restores the page and word index of each handle.
 Rust footnote and lookup owners hold their single reader Page directly.
 Footnote copies its href while that Page is live. Lookup releases its Page
 before opening Definition. None of these transfers copies a decoded arena.

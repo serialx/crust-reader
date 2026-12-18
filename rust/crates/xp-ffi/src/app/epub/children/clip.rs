@@ -1,13 +1,16 @@
 //! The reader owns the pending window until the child and its popup both exist.
-//! Once entered, words borrow terminated strings from those same immutable pages.
+//! Definitions retain their own pages. In either case the words borrow terminated
+//! strings from immutable packed pages until the child is dropped.
 extern crate alloc;
-use super::ReaderChildResult;
+use super::{
+    definition_owned::DefinitionSession, definition_physical::SelectionPosition, ReaderChildResult,
+};
 use crate::app::{
     self, abi,
     epub::{
         abi::{XpEpubLeaves, XpEpubSelectionArgs},
-        child::SelectionPages,
-        EpubSession,
+        child::{SelectionPages, PAGE_WINDOW, SELECTION_DEFINITION},
+        page_view::View,
     },
     stable_owner::{allocate, StableOwner},
     sync::ModelCell,
@@ -54,14 +57,43 @@ pub(crate) struct Clip {
     words: UnsafeCell<Vec<Word>>,
     font: UnsafeCell<i32>,
     popup: NonNull<c_void>,
+    // The popup writes only on confirmation. Its callback dies before this stable owner.
+    confirmed: UnsafeCell<bool>,
     leaves: &'static XpEpubLeaves,
     args: XpEpubSelectionArgs,
-    pages: SelectionPages,
+    pages: Pages,
     pub(super) result: UnsafeCell<Option<ReaderChildResult>>,
 }
 impl Drop for Clip {
     fn drop(&mut self) {
         unsafe { (self.leaves.popup_close)(self.popup.as_ptr()) }
+    }
+}
+enum Pages {
+    Book(SelectionPages),
+    // App keeps this stable parent suspended until the child has been destroyed.
+    Definition {
+        parent: NonNull<DefinitionSession>,
+        first: i32,
+        restore: [u16; 2],
+    },
+}
+impl Pages {
+    unsafe fn get(&self, index: usize) -> Option<View<'_>> {
+        match self {
+            Self::Book(pages) => Some(pages.0.get(index)?.as_ref()?.borrow()),
+            Self::Definition { parent, first, .. } => {
+                let parent = parent.as_ref();
+                let bytes =
+                    (parent.physical.page_bytes)(parent.payload.get(), *first + index as i32);
+                if bytes.len == 0 {
+                    return None;
+                }
+                Some(View::Arena(core::slice::from_raw_parts(
+                    bytes.data, bytes.len,
+                )))
+            }
+        }
     }
 }
 impl Clip {
@@ -70,6 +102,42 @@ impl Clip {
         leaves: &'static XpEpubLeaves,
         pages: &mut SelectionPages,
         args: XpEpubSelectionArgs,
+    ) -> Option<StableOwner<Self>> {
+        Self::create(runtime, leaves, args, || {
+            Pages::Book(SelectionPages(pages.0.each_mut().map(Option::take)))
+        })
+    }
+    pub(super) unsafe fn definition(
+        runtime: &'static abi::Runtime,
+        leaves: &'static XpEpubLeaves,
+        parent: &DefinitionSession,
+        first: i32,
+        restore: SelectionPosition,
+        x: i32,
+        y: i32,
+    ) -> Option<StableOwner<Self>> {
+        let body = parent.body();
+        let args = XpEpubSelectionArgs {
+            left: body.x.into(),
+            top: body.y.into(),
+            x,
+            y,
+            mode: SELECTION_DEFINITION,
+            restore: restore.valid,
+            anchor: restore.start_word,
+            cursor: restore.end_word,
+        };
+        Self::create(runtime, leaves, args, || Pages::Definition {
+            parent: NonNull::from(parent),
+            first,
+            restore: [restore.start_page, restore.end_page],
+        })
+    }
+    fn create(
+        runtime: &'static abi::Runtime,
+        leaves: &'static XpEpubLeaves,
+        args: XpEpubSelectionArgs,
+        pages: impl FnOnce() -> Pages,
     ) -> Option<StableOwner<Self>> {
         unsafe {
             let popup = NonNull::new((leaves.popup_open)())?;
@@ -81,10 +149,10 @@ impl Clip {
                 ptr::addr_of_mut!((*out).font).write(UnsafeCell::new(0));
                 ptr::addr_of_mut!((*out).args).write(args);
                 ptr::addr_of_mut!((*out).popup).write(popup);
+                ptr::addr_of_mut!((*out).confirmed).write(UnsafeCell::new(false));
                 ptr::addr_of_mut!((*out).leaves).write(leaves);
                 ptr::addr_of_mut!((*out).result).write(UnsafeCell::new(None));
-                ptr::addr_of_mut!((*out).pages)
-                    .write(SelectionPages(pages.0.each_mut().map(Option::take)));
+                ptr::addr_of_mut!((*out).pages).write(pages());
             });
             if child.is_none() {
                 (leaves.popup_close)(popup.as_ptr());
@@ -97,7 +165,7 @@ impl Clip {
     unsafe fn dictionary(&self) -> bool {
         #[cfg(all(target_os = "none", not(feature = "app-test")))]
         {
-            // ClipSelectionAccess::Directory checks size and alignment in C++.
+            // SelectionIo::Directory checks size and alignment in C++.
             // Its four HalFile handles live only for this registry call.
             let mut context = core::mem::MaybeUninit::<[usize; 64]>::uninit();
             let storage = context.as_mut_ptr().cast();
@@ -116,31 +184,48 @@ impl Clip {
         false
     }
     #[inline(never)]
-    pub(super) unsafe fn enter(&self, parent: &EpubSession) -> bool {
-        let hidden = !self.dictionary();
-        let font = parent.settings(true).font;
+    pub(in crate::app) unsafe fn enter(&self, resources: &abi::Resources) -> bool {
+        let definition = matches!(self.pages, Pages::Definition { .. });
+        let hidden = !definition && !self.dictionary();
+        let font = self.leaves.settings(resources.font_owner, true).font;
         *self.font.get() = font;
         let frame = &mut *self.frame.get();
         (self.leaves.selection_layout)(&mut frame.layout);
         frame.layout.lookup_hidden = hidden as u8;
-        frame.layout.line_height = parent.resources.line_height(font) as i16;
+        frame.layout.line_height = resources.line_height(font) as i16;
         let words = &mut *self.words.get();
-        if !words::extract(parent, &self.pages, &self.args, font, words) || words.is_empty() {
-            parent.loop_log_at(1, b"CLIP", &[b"No selectable words on current page"]);
+        let extracted = words::extract(self, resources, font, words);
+        if !extracted && definition {
+            #[cfg(all(target_os = "none", not(feature = "app-test")))]
+            {
+                use xp_core::i18n::ids::*;
+                (IO.error)(
+                    self.popup.as_ptr(),
+                    resources.translate(STR_DICT_LOW_MEMORY).data,
+                    resources.translate(STR_BACK).data,
+                    self.confirmed.get(),
+                );
+            }
+            self.model.with(|m| m.touch = frame.layout.touch != 0);
+            app::request_update();
+            return true;
+        }
+        if !extracted || words.is_empty() {
+            self.log(b"No selectable words on current page");
             return false;
         }
         let mut first = -1;
         let mut last = -1;
         if self.args.restore != 0 {
-            for (i, w) in words
-                .iter()
-                .enumerate()
-                .take_while(|(_, w)| w.pageOffset == 0)
-            {
-                if w.pageWordIndex == self.args.anchor {
+            let [start, end] = match self.pages {
+                Pages::Book(_) => [0, 0],
+                Pages::Definition { restore, .. } => restore,
+            };
+            for (i, w) in words.iter().enumerate() {
+                if u16::from(w.pageOffset) == start && w.pageWordIndex == self.args.anchor {
                     first = i as i32;
                 }
-                if w.pageWordIndex == self.args.cursor {
+                if u16::from(w.pageOffset) == end && w.pageWordIndex == self.args.cursor {
                     last = i as i32;
                 }
             }
@@ -160,7 +245,7 @@ impl Clip {
             event.input.touch_y = self.args.y as i16;
             let effect = state.update(words, &frame.layout, event);
             state.ignore_touch = 1;
-            if self.apply(parent, &state, words, effect) {
+            if self.apply(resources, &state, words, effect) {
                 return false;
             }
         }
@@ -168,23 +253,30 @@ impl Clip {
             m.state = state;
             m.touch = frame.layout.touch != 0;
         });
-        parent.request_update();
+        app::request_update();
         true
     }
 
+    unsafe fn log(&self, message: &[u8]) {
+        (self.leaves.log)(
+            1,
+            abi::Text::from_bytes(b"CLIP"),
+            abi::Text::from_bytes(message),
+        );
+    }
     unsafe fn finish(&self, value: Option<Selection>) -> bool {
         *self.result.get() = Some(ReaderChildResult::Clip(value));
         true
     }
     unsafe fn apply(
         &self,
-        parent: &EpubSession,
+        resources: &abi::Resources,
         state: &State,
         words: &[Word],
         effect: selection::Update,
     ) -> bool {
         if effect.invalidate != 0 {
-            parent.request_update();
+            app::request_update();
         }
         match effect.kind {
             selection::CANCEL => self.finish(None),
@@ -207,7 +299,7 @@ impl Clip {
                 #[cfg(all(target_os = "none", not(feature = "app-test")))]
                 {
                     use xp_core::i18n::ids::*;
-                    let label = |id| parent.resources.translate(id).data;
+                    let label = |id| resources.translate(id).data;
                     (IO.error)(
                         self.popup.as_ptr(),
                         label(if low {
@@ -216,9 +308,10 @@ impl Clip {
                             STR_CLIPPING_TOO_LONG
                         }),
                         label(STR_BACK),
+                        self.confirmed.get(),
                     );
                 }
-                parent.request_update();
+                app::request_update();
                 false
             }
             _ => false,
@@ -263,7 +356,13 @@ impl Clip {
         Some(done)
     }
     #[inline(never)]
-    pub(super) unsafe fn input(&self, parent: &EpubSession, input: Input, home: bool) -> bool {
+    pub(in crate::app) unsafe fn input(
+        &self,
+        runtime: &'static abi::Runtime,
+        resources: &abi::Resources,
+        input: Input,
+        home: bool,
+    ) -> bool {
         if home {
             return self.finish(None);
         }
@@ -272,13 +371,16 @@ impl Clip {
                 return done;
             }
         }
+        // Dismissing the entry error with Back cancels on the next input pass.
+        if (*self.words.get()).is_empty() && !self.active() {
+            return self.finish(None);
+        }
         let touch = self.model.with(|m| m.touch);
-        let runtime = parent.runtime;
         let token = if touch {
             (runtime.render_lock)()
         } else {
             if !self.model.with(|m| m.state.poll(input)) {
-                parent.loop_log_at(1, b"CLIP", &[b"Selection button queue full"]);
+                self.log(b"Selection button queue full");
             }
             (runtime.render_try_lock)()
         };
@@ -295,7 +397,7 @@ impl Clip {
             let (effect, stop) = if touch {
                 let popup = self.leaves.popup_input(self.popup);
                 if popup.changed != 0 {
-                    parent.request_update();
+                    app::request_update();
                 }
                 if popup.consumed != 0 {
                     break false;
@@ -323,7 +425,7 @@ impl Clip {
                     buttons & (selection::BACK | selection::CONFIRM) != 0,
                 )
             };
-            if self.apply(parent, &state, words, effect) {
+            if self.apply(resources, &state, words, effect) {
                 break true;
             }
             if stop {
@@ -331,9 +433,9 @@ impl Clip {
             }
         };
         self.model.with(|m| m.state = state);
-        done
+        done || (words.is_empty() && *self.confirmed.get() && self.finish(None))
     }
-    pub(super) unsafe fn exit(&self) {
+    pub(in crate::app) unsafe fn exit(&self) {
         #[cfg(all(
             target_os = "none",
             feature = "display-uc8253",
@@ -341,13 +443,13 @@ impl Clip {
             not(feature = "app-test")
         ))]
         {
-            (IO.forget_book)(self.popup.as_ptr());
+            (IO.forget_options)(self.parent_storage(), self.popup.as_ptr());
             (IO.forget)(ptr::addr_of!((*self.frame.get()).commands[17]).cast());
         }
     }
-    pub(super) unsafe fn render(&self) -> bool {
+    pub(in crate::app) unsafe fn render(&self) -> bool {
         #[cfg(all(target_os = "none", not(feature = "app-test")))]
-        selection_render::render(selection_render::Source::Book(ptr::from_ref(self)));
+        selection_render::render(ptr::from_ref(self));
         true
     }
 }
@@ -368,11 +470,7 @@ impl Clip {
         } else {
             frame.rendered.page
         };
-        let page = self.pages.0[index as usize]
-            .as_ref()
-            .unwrap()
-            .borrow()
-            .arena();
+        let page = self.pages.get(index as usize).unwrap().arena();
         let words = &*self.words.get();
         selection_render::Frame {
             state: &frame.rendered,
@@ -417,6 +515,15 @@ impl Clip {
             state.dwell_index = -1;
             (*self.frame.get()).painted.valid = 0;
         });
+    }
+    #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
+    pub(super) unsafe fn parent_storage(&self) -> *const c_void {
+        match self.pages {
+            Pages::Book(_) => ptr::null(),
+            Pages::Definition { parent, .. } => {
+                ptr::addr_of!((*parent.as_ref().frame.get()).commands).cast()
+            }
+        }
     }
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
     pub(super) unsafe fn storage(&self) -> *const c_void {

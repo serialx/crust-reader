@@ -33,8 +33,8 @@ add_custom_command(OUTPUT ${EXTRACTED}
   DEPENDS extract.py ${REPO_ROOT}/test/definition_session/definition_oracle.py
     ${REPO_ROOT}/test/definition_session/native_oracle/manifest.json
     ${REPO_ROOT}/test/definition_session/native_oracle/src/activities/reader/DictionaryDefinitionActivity.cpp.txt
-    ${REPO_ROOT}/src/activities/reader/ClipSelectionActivity.cpp
-    ${REPO_ROOT}/src/activities/reader/ClipSelectionActivity.h VERBATIM)
+    ${REPO_ROOT}/test/reader_children/native_oracle/src/activities/reader/ClipSelectionActivity.cpp.txt
+    ${REPO_ROOT}/test/reader_children/native_oracle/src/activities/reader/ClipSelectionActivity.h.txt VERBATIM)
 include(../cmake/golden_fonts.cmake)
 add_executable(LineRenderGolden LineRenderGolden.cpp ${LINE_SOURCES} ${EXTRACTED}
   ${REPO_ROOT}/src/activities/settings/TextSettingsPreview.cpp)

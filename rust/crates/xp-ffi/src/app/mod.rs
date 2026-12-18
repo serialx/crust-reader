@@ -128,6 +128,7 @@ enum Target {
     Epub(NonNull<epub::EpubSession>),
     Legacy(NonNull<c_void>),
     Definition(NonNull<DefinitionSession>),
+    DefinitionClip(NonNull<epub::children::clip::Clip>),
     ReaderChild {
         child: ChildTarget,
         parent: NonNull<epub::EpubSession>,
@@ -205,6 +206,7 @@ impl Owner {
 enum Owner {
     Session(StableOwner<dyn Session>),
     Definition(Definition),
+    DefinitionClip(StableOwner<epub::children::clip::Clip>),
     Home(StableOwner<home::Home>),
     Keyboard(StableOwner<keyboard::Keyboard>),
     NetworkModes(StableOwner<network_modes::Modes>),
@@ -265,6 +267,7 @@ impl Activity for Owner {
             #[cfg(not(feature = "app-test"))]
             Self::TextSettings(owner) => Target::TextSettings(owner.pointer()),
             Self::Settings(root) => Target::Settings(root.pointer()),
+            Self::DefinitionClip(owner) => Target::DefinitionClip(owner.pointer()),
             Self::Definition(viewer) => Target::Definition(viewer.pointer()),
             Self::ReaderChild { child, parent } => Target::ReaderChild {
                 child: child.target(),
@@ -276,6 +279,7 @@ impl Activity for Owner {
         matches!(
             self,
             Self::Epub(_)
+                | Self::DefinitionClip(_)
                 | Self::Legacy { reader: true, .. }
                 | Self::ReaderChild {
                     child: ReaderChild::Clip(_),
@@ -305,6 +309,7 @@ impl Drop for Owner {
             | Self::Wifi(_)
             | Self::Dialog(_)
             | Self::ReaderChild { .. }
+            | Self::DefinitionClip(_)
             | Self::Definition(_)
             | Self::Settings(_) => {}
         }
@@ -375,6 +380,13 @@ impl App {
     unsafe fn deliver_child_result(&self, parent: Target, slot: ChildResultSlot) {
         let result = unsafe { slot.take() };
         match (parent, result) {
+            (Target::Definition(parent), Some(ReaderChildResult::Clip(selected))) => unsafe {
+                parent.as_ref().selection_result(
+                    self.runtime,
+                    self.epub,
+                    selected.as_ref().map(|s| s.wire()).as_ref(),
+                )
+            },
             (Target::Epub(epub), Some(result)) => unsafe {
                 epub.as_ref().deliver_reader_child(result)
             },
@@ -418,6 +430,7 @@ impl App {
             Target::Legacy(target) | Target::SettingsSection(target) => {
                 Some(self.legacy_facts(target))
             }
+            Target::DefinitionClip(p) => Some(unsafe { ChildTarget::Clip(p).facts() }),
             Target::Definition(_) => Some(definition::facts()),
             Target::Epub(epub) => Some(unsafe { epub.as_ref() }.app_facts(false)),
             Target::ReaderChild { child, .. } => Some(unsafe { child.facts() }),
@@ -730,6 +743,7 @@ impl App {
                 Target::Legacy(target) | Target::SettingsSection(target) => {
                     Some(self.legacy_facts(target))
                 }
+                Target::DefinitionClip(p) => Some(unsafe { ChildTarget::Clip(p).facts() }),
                 Target::Definition(target) => {
                     self.definition_input(
                         target,
@@ -802,6 +816,10 @@ impl App {
                         self.go_home(0, false);
                         return;
                     }
+                    Target::DefinitionClip(p) => {
+                        self.definition_clip_input(p, frame.input, true);
+                        return;
+                    }
                     Target::ReaderChild {
                         child: child @ (ChildTarget::Menu(_) | ChildTarget::Clip(_)),
                         parent,
@@ -830,6 +848,7 @@ impl App {
                 Target::Legacy(target) | Target::SettingsSection(target) => unsafe {
                     (self.legacy.r#loop)(target.as_ptr())
                 },
+                Target::DefinitionClip(p) => self.definition_clip_input(p, frame.input, false),
                 Target::Definition(_) => unreachable!("Definition input already dispatched"),
                 Target::Epub(epub) => {
                     let epub = unsafe { epub.as_ref() };
@@ -1057,6 +1076,7 @@ impl Services<Owner> for App {
                     self.navigation.queue(Transition::Pop);
                 }
             }
+            Target::DefinitionClip(p) => self.definition_clip_enter(p),
             Target::Definition(target) => self.definition_enter(target),
             Target::Epub(epub) => unsafe { epub.as_ref() }.enter(),
             Target::Legacy(target) | Target::SettingsSection(target) => unsafe {
@@ -1111,6 +1131,10 @@ impl Services<Owner> for App {
             }
             Target::Settings(root) => settings::exit(unsafe { root.as_ref() }),
             Target::Keyboard(keyboard) => keyboard::exit(unsafe { keyboard.as_ref() }),
+            Target::DefinitionClip(p) => {
+                ChildTarget::Clip(p).activity_log(self.epub, false);
+                unsafe { p.as_ref().exit() };
+            }
             Target::Definition(target) => self.definition_exit(target),
             Target::Epub(epub) => unsafe { epub.as_ref().exit_owned() },
             Target::Legacy(target) | Target::SettingsSection(target) => unsafe {
@@ -1198,6 +1222,9 @@ impl Services<Owner> for App {
             Target::SettingsSection(target) => {
                 invoke(self, target, |_| consume(ActivityResult::SectionComplete))
             }
+            Target::DefinitionClip(p) => unsafe {
+                receive_child_result(ChildTarget::Clip(p), consume)
+            },
             Target::Definition(target) => definition::with_result(target, consume),
             Target::ReaderChild { child, .. } => unsafe { receive_child_result(child, consume) },
         }
@@ -1242,12 +1269,24 @@ impl Services<Owner> for App {
             (Target::Epub(epub), ActivityResult::Legacy(result)) => unsafe {
                 epub.as_ref().child_result(result.as_ref())
             },
+            // Frozen generic pop fixture exercises the native result lifetime.
+            #[cfg(feature = "app-test")]
+            (Target::Definition(parent), ActivityResult::Legacy(result)) => {
+                if let Some(view) =
+                    unsafe { result.as_ref() }.filter(|r| r.kind == abi::RESULT_CLIPPING)
+                {
+                    unsafe {
+                        parent.as_ref().selection_result(
+                            self.runtime,
+                            self.epub,
+                            (view.cancelled == 0).then(|| &view.value.clipping),
+                        )
+                    };
+                }
+            }
             (parent, ActivityResult::Child(result)) => unsafe {
                 self.deliver_child_result(parent, result)
             },
-            (Target::Definition(parent), ActivityResult::Legacy(result)) => {
-                self.definition_result(parent, result)
-            }
             (
                 Target::Legacy(parent) | Target::SettingsSection(parent),
                 ActivityResult::Legacy(result),
@@ -1317,6 +1356,7 @@ impl Services<Owner> for App {
             | Target::Keyboard(_)
             | Target::Dialog(_)
             | Target::ReaderChild { .. }
+            | Target::DefinitionClip(_)
             | Target::Definition(_)
             | Target::Settings(_) => {}
         }
@@ -1520,16 +1560,10 @@ pub unsafe extern "C" fn xp_app_render(token: *mut abi::RenderToken) {
             unsafe { home.as_ref().render(&mut *app.home_cache.get()) }.is_some()
         }
         Some(Target::Legacy(target) | Target::SettingsSection(target)) => {
-            #[cfg(all(target_os = "none", not(feature = "app-test")))]
-            let selection =
-                unsafe { epub::children::selection_render::try_render(target.as_ptr()) };
-            #[cfg(not(all(target_os = "none", not(feature = "app-test"))))]
-            let selection = false;
-            if !selection {
-                unsafe { (app.legacy.render)(target.as_ptr(), token) };
-            }
+            unsafe { (app.legacy.render)(target.as_ptr(), token) };
             true
         }
+        Some(Target::DefinitionClip(p)) => unsafe { p.as_ref().render() },
         Some(Target::Definition(target)) => app.definition_render(target),
         Some(Target::Epub(epub)) => unsafe { epub.as_ref().render() },
         Some(Target::Keyboard(keyboard)) => keyboard::render(unsafe { keyboard.as_ref() }),
@@ -1678,6 +1712,7 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                 #[cfg(not(feature = "app-test"))]
                 Target::TextSettings(_) | Target::Startup(_) => return abi::REJECTED,
                 Target::Session(session) => unsafe { session.as_ref() }.facts(),
+                Target::DefinitionClip(p) => unsafe { ChildTarget::Clip(p).facts() },
                 Target::Definition(_) => definition::facts(),
                 Target::Epub(epub) => unsafe { epub.as_ref() }.app_facts(true),
                 Target::ReaderChild { child, .. } => unsafe { child.facts() },
@@ -1708,7 +1743,10 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                     #[cfg(not(feature = "app-test"))]
                     Target::TextSettings(_) | Target::Startup(_) => false,
                     Target::Session(_) => false,
-                    Target::Legacy(_) | Target::Definition(_) | Target::SettingsSection(_) => false,
+                    Target::Legacy(_)
+                    | Target::DefinitionClip(_)
+                    | Target::Definition(_)
+                    | Target::SettingsSection(_) => false,
                     Target::Epub(epub) => unsafe { epub.as_ref() }
                         .dispatch_remote_shortcut(unsafe { event.value.reader_menu } != 0),
                     Target::Home(_)
@@ -1755,6 +1793,7 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                         | Target::Keyboard(_)
                         | Target::Dialog(_)
                         | Target::ReaderChild { .. }
+                        | Target::DefinitionClip(_)
                         | Target::Definition(_)
                         | Target::Settings(_) => false,
                     };

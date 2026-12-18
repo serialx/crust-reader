@@ -485,3 +485,131 @@ def rebind_html(spec, leaves, by_name, att, work, blocks):
         changes[label] = dict(before=old, after=path)
         chain[i-1:] = path
     return changes
+
+
+def rebind_clip(spec, leaves, by_name, att, work):
+    """Follow the definition's Rust selection child on both entry and input."""
+    from linked import _elf_words
+
+    assert not any("ClipSelectionActivity" in n for n in by_name)
+    native = "ClipSelectionActivity::"
+    children = "xp_ffi::app::epub::children::"
+    module = children + "clip::"
+    clip = "<" + module + "Clip>::"
+    extract = module + "words::extract"
+    state = "<xp_ui::dictionary::selection::State>::"
+    leaf = {v["field"]: v["function"] for v in leaves if "function" in v}
+    table, = [s for s in (work / "symbols.txt").read_text().splitlines() if s.endswith(" XP_CLIP_SELECTION")]
+    slots = _elf_words((work / "firmware.elf").read_bytes(), int(table.split()[0], 16), 9)
+
+    def physical(index, signature):
+        name, = [n for n in by_name if n.startswith("XP_CLIP_SELECTION::{lambda(" + signature)]
+        assert slots[index] == int(by_name[name]["address"], 16)
+        return name
+
+    error = physical(7, "OptionPopup*, char")
+    low = physical(8, "unsigned int")
+    settings = "<xp_ffi::app::epub::abi::XpEpubLeaves>::settings"
+    for caller, target in [
+        (settings, leaf["settings_snapshot"]), (extract, leaf["child_definition_heap"]),
+        (extract, leaf["log"]), (clip + "input", leaf["log"]), (clip + "input", leaf["popup_input"]),
+        (clip + "apply", error), (clip + "apply", low),
+    ]:
+        att["edges"].append(dict(caller=caller, callee=target, kind="selection callback",
+                                 source="children/clip.rs, clip/words.rs and epub/abi.rs",
+                                 mechanism="ELF-checked EPUB leaf or XP_CLIP_SELECTION slot"))
+
+    changes = {}
+    render = spec["routes"]["d1-child-render-7"]["segments"]
+    delivery = spec["routes"]["owned-menu-result-percent-allocation"]["segments"]
+    deliver = "<xp_ffi::app::App>::deliver_child_result"
+    selection = "<" + children + "definition_owned::DefinitionSession>::selection"
+    att["edges"].append(dict(caller=selection, callee=leaf["log"], kind="selection callback",
+                             source="children/definition_navigation.rs", mechanism="EPUB log slot"))
+    for label, row in spec["routes"].items():
+        steps = row["segments"]
+        if "<xp_ffi::app::App>::definition_result" in steps:
+            end = steps.index("<xp_ffi::app::App>::definition_result") + 1
+            if end == len(steps):
+                assert label == "d1-transfer-nonselection-noop"
+                # Keep the generic result branch for unrelated legacy children.
+                changes[label] = dict(before=steps[-1:], after=[])
+                steps.pop()
+                continue
+            assert steps[end] == selection + "_result"
+            path = delivery[:delivery.index(deliver) + 1]
+            changes[label] = dict(before=steps[:end], after=path)
+            steps[:end] = path
+            continue
+        if any("XpDefinitionSelectionRequest" in step for step in steps):
+            i = steps.index(selection) + 1
+            assert steps[i + 1].startswith("DefinitionPayload::selectionChild(")
+            if steps[i + 2].startswith("operator new("):
+                path = ["heap_caps_malloc"]
+                if "heap_caps_malloc_base" in steps:
+                    path += steps[steps.index("heap_caps_malloc_base"):]
+            else:
+                # Failure to materialize the temporary selection window still logs here.
+                assert steps[i + 2].startswith("logPrintf(")
+                path = [leaf["log"]] + steps[i + 2:]
+            changes[label] = dict(before=steps[i:], after=path)
+            steps[i:] = path
+            continue
+        entering = native + "onEnter()" in steps
+        if not entering and native + "loop()" not in steps:
+            continue
+        i = steps.index(native + ("onEnter()" if entering else "loop()"))
+        assert steps[i-1].startswith("ActivityManager::begin(")
+        old = steps[i+1:]
+        method = "enter" if entering else "input"
+        path = ["<xp_ffi::app::App>::definition_clip_" + method, clip + method]
+        if old[0] == native + "sampleLayout() const":
+            # Labels are measured on the render task. current.py verifies the
+            # same text_width call as for the selection paint routes.
+            row["task"] = "render"
+            path = render[:render.index(native + "render(RenderLock&&)") + 1] + old
+            i = 1
+        elif old[0] == native + "extractWords()":
+            path.append(extract)
+            if len(old) > 1:
+                if old[1].startswith("operator new[]"):
+                    path += ["<alloc::vec::Vec<xp_ui::dictionary::selection::Word>>::try_reserve_exact",
+                             "<alloc::raw_vec::RawVecInner>::try_reserve_exact",
+                             "<alloc::raw_vec::RawVecInner>::finish_grow",
+                             "<xp_ffi::InternalHeap as core::alloc::global::GlobalAlloc>::alloc",
+                             "heap_caps_malloc"] + old[old.index("heap_caps_malloc_base"):]
+                elif old[1].startswith("GfxRenderer::ensureSdCardFontReady("):
+                    path += ["xp_sd_font_prepare_spans"] + old[3:]
+                else:
+                    assert old[1] == "HalMemory::getDefaultHeap()"
+                    path += [leaf["child_definition_heap"]] + old[1:]
+        elif old[0].startswith("PersistableStore<"):
+            path += [settings, leaf["settings_snapshot"]] + old
+        elif old[0].startswith("OptionPopup::handleInput("):
+            path += [leaf["popup_input"]] + old
+        elif any(n.startswith(native + "confirmSelection(") for n in old):
+            # Export and the stable sort are inline. A failed reservation now
+            # opens the same error popup without a native export diagnostic.
+            path.append(clip + "apply")
+            if old[-1] == "HalMemory::getDefaultHeap()":
+                path += [low, old[-1]]
+            elif any(n.startswith("logPrintf(") for n in old):
+                path.append(error)
+            elif any("buildSelectedText(" in n for n in old):
+                path.append("<alloc::vec::Vec<u16>>::try_reserve_exact")
+            else:
+                path.append(clip + "finish")
+        elif any(n.startswith("logPrintf(") for n in old):
+            if entering:
+                path.append(extract)
+            path += [leaf["log"]] + old[next(j for j, n in enumerate(old) if n.startswith("logPrintf(")):]
+        elif old[-1] == native + "cancel()":
+            if entering or native + "applySelection(XpUiSelectionUpdate const&)" in old:
+                path.append(clip + "apply")
+            path.append(clip + "finish")
+        else:
+            assert old[-1] in ("xp_ui_selection_buttons", "xp_ui_selection_update"), old
+            path.append(state + old[-1].removeprefix("xp_ui_selection_"))
+        changes[label] = dict(before=steps[i-1:], after=path)
+        steps[i-1:] = path
+    return changes

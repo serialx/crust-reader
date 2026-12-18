@@ -13,6 +13,8 @@ sys.path.insert(0, str(ROOT / 'test'))
 from rust_host import rust_link_flags
 
 
+sys.path.insert(0, str(ROOT / 'test/reader_children'))
+from oracle_sources import native_text as reader_text
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--build', type=Path, default=ROOT / 'build/dictionary-engine')
@@ -24,13 +26,15 @@ def main():
     args = parser.parse_args()
     args.build.mkdir(parents=True, exist_ok=True)
     source = args.source_root
+    registry = (source / 'src/util/DictionaryRegistry.h').read_text()
+    lookup = [] if 'resolveBasePath(' in registry else ['-DXP_TEST_REGISTRY_LOOKUP']
     if args.availability:
-        activity = (source / 'src/activities/reader/ClipSelectionActivity.cpp').read_text()
-        # Compile the production entry path up to the first font/render operation.
+        activity = reader_text('src/activities/reader/ClipSelectionActivity.cpp')
+        # Compile the archived entry path up to the first font/render operation.
         enter = activity.split('void ClipSelectionActivity::onEnter() {', 1)[1].split('  fontId = ', 1)[0]
         (args.build / 'SelectionEntry.inc').write_text(enter)
         binary = args.build / 'selection'
-        subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-I', str(HERE / 'stubs'),
+        subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', *lookup, '-I', str(HERE / 'stubs'),
                         '-I', str(source / 'src/util'), '-I', str(args.build), str(HERE / 'Selection.cpp'),
                         str(source / 'src/util/DictionaryRegistry.cpp'), *rust_link_flags(), '-o', binary], check=True)
         subprocess.run([binary], check=True)
@@ -45,7 +49,7 @@ def main():
     normalizer = args.build / 'Normalize.cpp'
     normalizer.write_text(unit)
     binary = args.build / 'probe'
-    command = [os.environ.get('CXX', 'c++'), '-std=c++20', '-O2', '-I', str(HERE / 'stubs'),
+    command = [os.environ.get('CXX', 'c++'), '-std=c++20', '-O2', *lookup, '-I', str(HERE / 'stubs'),
                '-I', str(source / 'src/util'), '-I', str(source / 'rust/crates/xp-ffi/include'), '-I', str(ROOT / 'lib/Utf8'), '-I', str(ROOT / 'lib/InflateReader'),
                str(HERE / 'Probe.cpp'), str(normalizer),
                *[str(source / f'src/util/{name}.cpp') for name in ('Dictionary', 'DictionaryRegistry', 'DictZip')],

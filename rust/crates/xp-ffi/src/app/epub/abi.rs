@@ -1149,7 +1149,7 @@ const _: () = assert!(
 
 // Host oracle fixtures retain their policy, metric and forwarding callbacks.
 const fn leaf_index(index: usize) -> usize {
-    let removed = (index > 163) as usize + (index > 80) as usize;
+    let removed = (index > 154) as usize + (index > 163) as usize + (index > 80) as usize;
     if cfg!(feature = "app-test") {
         index
             - removed

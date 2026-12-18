@@ -18,8 +18,8 @@ use xp_ui::{
 };
 
 impl ChildTarget {
-    fn activity_log(self, parent: &EpubSession, entering: bool) {
-        if unsafe { (parent.leaves.log_enabled)(0) } == 0 {
+    pub(in crate::app) fn activity_log(self, leaves: &abi::XpEpubLeaves, entering: bool) {
+        if unsafe { (leaves.log_enabled)(0) } == 0 {
             return;
         }
         let message: &[u8] = match (self, entering) {
@@ -43,7 +43,7 @@ impl ChildTarget {
             (Self::Lookup(_), false) => b"Exiting activity: DictionaryWordSelect",
         };
         unsafe {
-            (parent.leaves.log)(
+            (leaves.log)(
                 0,
                 crate::app::abi::Text::from_bytes(b"ACT"),
                 crate::app::abi::Text::from_bytes(message),
@@ -71,7 +71,7 @@ impl ChildTarget {
     /// Entry runs after publication; acquire the parent guard before touching scratch.
     #[inline(never)]
     pub(in crate::app) unsafe fn enter(self, parent: &EpubSession, physical: &Physical) -> bool {
-        self.activity_log(parent, true);
+        self.activity_log(parent.leaves, true);
         let _access = parent.lock_resources();
         let ready = match self {
             Self::Menu(owner) => unsafe { &mut *owner.as_ref().frame.get() }
@@ -110,7 +110,7 @@ impl ChildTarget {
                 true
             }
             Self::Clip(owner) => {
-                let ready = unsafe { owner.as_ref().enter(parent) };
+                let ready = unsafe { owner.as_ref().enter(parent.resources) };
                 if !ready {
                     unsafe { self.cancel() };
                 }
@@ -196,7 +196,7 @@ impl ChildTarget {
                 lookup.model.with(|model| model.ready = false);
             }
         }
-        self.activity_log(parent, false);
+        self.activity_log(parent.leaves, false);
     }
 
     /// App's native render token protects the child and retained parent.
@@ -346,7 +346,11 @@ impl ChildTarget {
             },
             Self::Menu(owner) => unsafe { owner.as_ref().input(parent, input, home_gesture) },
             Self::Footnote(owner) => unsafe { owner.as_ref().activity_input(parent, &input) },
-            Self::Clip(owner) => unsafe { owner.as_ref().input(parent, input, home_gesture) },
+            Self::Clip(owner) => unsafe {
+                owner
+                    .as_ref()
+                    .input(parent.runtime, parent.resources, input, home_gesture)
+            },
             Self::Lookup(owner) => unsafe { owner.as_ref().activity_input(parent, input.now_ms) },
             Self::Chapters(owner) => {
                 let owner = unsafe { owner.as_ref() };

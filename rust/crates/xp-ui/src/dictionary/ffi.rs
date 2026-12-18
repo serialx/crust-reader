@@ -58,7 +58,9 @@ unsafe fn build(
 }
 /// # Safety
 /// State is writable; word records are aligned, readable, and disjoint.
-pub unsafe fn selection_init(
+#[cfg(any(test, feature = "legacy-reader-oracles"))]
+#[export_name = "xp_ui_selection_init"]
+pub unsafe extern "C" fn selection_init(
     state: *mut selection::State,
     mode: u8,
     ptr: *const selection::Word,
@@ -73,7 +75,9 @@ pub unsafe fn selection_init(
 }
 /// # Safety
 /// Descriptors are valid synchronous loans; mutable state is disjoint.
-pub unsafe fn selection_update(
+#[cfg(any(test, feature = "legacy-reader-oracles"))]
+#[export_name = "xp_ui_selection_update"]
+pub unsafe extern "C" fn selection_update(
     state: *mut selection::State,
     ptr: *const selection::Word,
     count: u32,
@@ -92,7 +96,9 @@ pub unsafe fn selection_update(
 }
 /// # Safety
 /// State and input are aligned, live and disjoint.
-pub unsafe fn selection_poll(state: *mut selection::State, input: *const Input) -> u8 {
+#[cfg(any(test, feature = "legacy-reader-oracles"))]
+#[export_name = "xp_ui_selection_poll"]
+pub unsafe extern "C" fn selection_poll(state: *mut selection::State, input: *const Input) -> u8 {
     match (unsafe { state.as_mut() }, unsafe { input.as_ref() }) {
         (Some(s), Some(i)) => u8::from(s.poll(*i)),
         _ => 0,
@@ -100,12 +106,16 @@ pub unsafe fn selection_poll(state: *mut selection::State, input: *const Input) 
 }
 /// # Safety
 /// A non-null state is aligned and writable.
-pub unsafe fn selection_dequeue(state: *mut selection::State) -> u8 {
+#[cfg(any(test, feature = "legacy-reader-oracles"))]
+#[export_name = "xp_ui_selection_dequeue"]
+pub unsafe extern "C" fn selection_dequeue(state: *mut selection::State) -> u8 {
     unsafe { state.as_mut() }.map_or(0, selection::State::dequeue)
 }
 /// # Safety
 /// State is writable and disjoint from readable word records.
-pub unsafe fn selection_buttons(
+#[cfg(any(test, feature = "legacy-reader-oracles"))]
+#[export_name = "xp_ui_selection_buttons"]
+pub unsafe extern "C" fn selection_buttons(
     state: *mut selection::State,
     ptr: *const selection::Word,
     count: u32,

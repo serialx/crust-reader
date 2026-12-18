@@ -178,8 +178,6 @@ inline XpEpubLeaves unexpectedEpubLeaves() {
       &AppFixtureUnexpected<decltype(value.child_definition_payload_commit), 308>::call;
   value.child_definition_selection_view =
       &AppFixtureUnexpected<decltype(value.child_definition_selection_view), 309>::call;
-  value.child_definition_selection_child =
-      &AppFixtureUnexpected<decltype(value.child_definition_selection_child), 310>::call;
   value.child_definition_selection_release =
       &AppFixtureUnexpected<decltype(value.child_definition_selection_release), 311>::call;
   value.child_definition_layout = &AppFixtureUnexpected<decltype(value.child_definition_layout), 312>::call;

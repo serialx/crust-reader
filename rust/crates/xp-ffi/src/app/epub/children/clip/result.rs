@@ -92,7 +92,7 @@ impl Selection {
             reversed,
         })
     }
-    pub(in crate::app::epub) fn wire(&self) -> abi::XpAppClipResult {
+    pub(in crate::app) fn wire(&self) -> abi::XpAppClipResult {
         abi::XpAppClipResult {
             text: abi::XpAppNativeText {
                 bytes: abi::Text::from_terminated(&self.text),

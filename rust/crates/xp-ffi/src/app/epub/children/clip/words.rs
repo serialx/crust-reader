@@ -1,4 +1,6 @@
-use super::{abi, EpubSession, SelectionPages, Vec, Word, XpEpubSelectionArgs};
+use super::super::owned::Fixed;
+use super::{abi, Clip, Pages, Vec, Word, PAGE_WINDOW};
+use core::fmt::Write;
 #[cfg(not(feature = "app-test"))]
 use xp_core::page::Line;
 
@@ -28,32 +30,51 @@ unsafe fn prewarm(line: &Line<'_>, owner: abi::FontOwner, font: i32) {
 
 #[inline(never)]
 pub(super) unsafe fn extract(
-    parent: &EpubSession,
-    pages: &SelectionPages,
-    args: &XpEpubSelectionArgs,
+    clip: &Clip,
+    resources: &abi::Resources,
     font: i32,
     words: &mut Vec<Word>,
 ) -> bool {
-    let first = pages.0[0].as_ref().unwrap().borrow();
-    let mut capacity = 10usize;
-    for i in 0..first.element_count() {
-        capacity += usize::from(first.element(i).words);
+    let args = &clip.args;
+    let leaves = clip.leaves;
+    let definition = matches!(clip.pages, Pages::Definition { .. });
+    let mut capacity = 0usize;
+    for i in 0..if definition { PAGE_WINDOW } else { 1 } {
+        let Some(page) = clip.pages.get(i) else { break };
+        for index in 0..page.element_count() {
+            capacity += usize::from(page.element(index).words);
+        }
     }
-    let capacity = capacity.clamp(240, u16::MAX as usize);
+    if definition {
+        let mut heap = crate::app::epub::abi::XpEpubHeap {
+            free_bytes: 0,
+            largest_block: 0,
+        };
+        (leaves.child_selection_physical.definition.heap)(&mut heap);
+        let bytes = capacity * core::mem::size_of::<Word>();
+        if capacity > u16::MAX as usize
+            || (heap.largest_block as usize) < bytes
+            || (heap.free_bytes as usize) < bytes + 8192
+        {
+            let mut text = Fixed::<80>::new();
+            let _ = write!(text, "Low heap for selection ({bytes} bytes)");
+            (leaves.log)(1, abi::Text::from_bytes(b"DICT"), text.wire());
+            return false;
+        }
+    } else {
+        capacity = (capacity + 10).clamp(240, u16::MAX as usize);
+    }
     if words.try_reserve_exact(capacity).is_err() {
-        parent.loop_log_formatted(
-            1,
-            b"CLIP",
-            format_args!(
-                "OOM: selection words ({} bytes)",
-                capacity * core::mem::size_of::<Word>()
-            ),
-            &[],
+        let mut text = Fixed::<80>::new();
+        let _ = write!(
+            text,
+            "OOM: selection words ({} bytes)",
+            capacity * core::mem::size_of::<Word>()
         );
+        (leaves.log)(1, abi::Text::from_bytes(b"CLIP"), text.wire());
         return false;
     }
-    let owner = parent.resources.font_owner;
-    let leaves = parent.leaves;
+    let owner = resources.font_owner;
     #[cfg(not(feature = "app-test"))]
     let sd = crate::font_sd::control(owner.get().cast())
         .face(font)
@@ -61,8 +82,10 @@ pub(super) unsafe fn extract(
 
     let mut row = 0;
     let mut paragraph = false;
-    for (page_offset, page) in pages.0.iter().flatten().enumerate() {
-        let page = page.borrow();
+    for page_offset in 0..PAGE_WINDOW {
+        let Some(page) = clip.pages.get(page_offset) else {
+            break;
+        };
         let mut page_word = 0u16;
         for element in 0..page.element_count() {
             let pos = page.element(element);
@@ -117,7 +140,7 @@ pub(super) unsafe fn extract(
                         + page.word_y_offset(leaves, owner, element, index, font))
                         as i16,
                     width: width as i16,
-                    height: parent.resources.line_height(face) as i16,
+                    height: resources.line_height(face) as i16,
                     row,
                     pageOffset: page_offset as u8,
                     characterSpacing: tracking,
@@ -159,15 +182,13 @@ pub(super) unsafe fn extract(
                 paragraph = false;
             }
             row += 1;
-            if words.len() == capacity {
-                parent.loop_log_formatted(
-                    1,
-                    b"CLIP",
-                    format_args!(
-                        "Selectable word cap hit ({capacity}); multi-page selection was truncated"
-                    ),
-                    &[],
+            if !definition && words.len() == capacity {
+                let mut text = Fixed::<112>::new();
+                let _ = write!(
+                    text,
+                    "Selectable word cap hit ({capacity}); multi-page selection was truncated"
                 );
+                (leaves.log)(1, abi::Text::from_bytes(b"CLIP"), text.wire());
                 return true;
             }
         }

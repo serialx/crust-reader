@@ -96,7 +96,6 @@ class RustActivityAdapter : public Activity {
   XpUiSceneGate& sceneGate() { return gate; }
 
  private:
-  friend struct ClipSelectionAccess;
   XpUiSceneGate gate{};
 
  protected:

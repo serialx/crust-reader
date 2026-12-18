@@ -142,6 +142,11 @@ code += r'''
 XpUiInput dictionaryUiInput(const MappedInputManager&){return {};}
 class ClipSelectionActivity:public RustActivityAdapter {
  public:
+ void publish(bool complete) {
+   ModelLock lock(*this);
+   if(complete)assert(xp_ui_scene_gate_publish(&sceneGate(),1));
+   else {xp_ui_scene_gate_reject(&sceneGate());rustSceneFailed();}
+ }
  using RustActivityAdapter::RustActivityAdapter;
  XpUiSelectionState state{};
  XpUiSelectionPainted painted{};
@@ -170,11 +175,6 @@ for signature in ['void ClipSelectionActivity::drainRejectedTouch(', 'void ClipS
     code += method('src/activities/reader/ClipSelectionActivity.cpp', signature)
 for name in ['rustSceneFailed', 'cancelRejectedInput']:
     code += method('src/activities/reader/ClipSelectionActivity.h', '  void '+name+'(').replace('  void '+name+'(', 'void ClipSelectionActivity::'+name+'(').replace(' override', '')
-# Exercise the gate across the same lock boundary as selection_render.rs.
-code += 'struct ClipSelectionAccess {\n'
-for signature in ['static XpUiSceneGate* enter(', 'static void leave(']:
-    code += method('src/activities/reader/ClipSelectionActivity.cpp', signature) + '\n'
-code += '};\n'
 code += r'''
 int main(){
  for(bool first:{false,true})for(bool buildFailure:{false,true}){
@@ -210,10 +210,7 @@ int main(){
     const bool built=xp_ui_selection_view(&clip.state,&word,buildOk?1:0,&clip.layout,&clip.painted,&buffer,&next,&scene)==1;
     assert(built==buildOk);
     const bool complete=built&&r.drawUiScene(scene,nullptr);
-    auto* gate=ClipSelectionAccess::enter(&clip);
-    if(complete)assert(xp_ui_scene_gate_publish(gate,1));
-    else xp_ui_scene_gate_reject(gate);
-    ClipSelectionAccess::leave(&clip,!complete);
+    clip.publish(complete);
     if(complete)clip.painted=next;
   };
   if(first)paintClip();

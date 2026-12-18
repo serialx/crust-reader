@@ -220,7 +220,7 @@ unsafe extern "C" fn log(level: u8, tag: abi::Text, message: abi::Text) {
 unsafe extern "C" fn fill(_: *mut c_void, _: *mut u8, _: u32) -> u8 {
     1
 }
-const fn physical() -> DefinitionPhysical {
+pub(super) const fn physical() -> DefinitionPhysical {
     let mut p = DefinitionPhysical::unused();
     p.payload_plain = plain;
     p.payload_lookup = lookup;
@@ -235,7 +235,7 @@ const fn physical() -> DefinitionPhysical {
     p
 }
 static PHYSICAL: DefinitionPhysical = physical();
-fn leaves() -> XpEpubLeaves {
+const fn leaves() -> XpEpubLeaves {
     let mut l = test_leaves::leaves();
     l.heap_snapshot = internal;
     l.log = log;
@@ -336,7 +336,7 @@ fn default_heap_not_internal_controls_selection_admission_after_page_release() {
     let leaves = leaves();
     events();
     DEFAULT_HEAP.with(|v| v.set((8195, 4)));
-    unsafe { owner.selection_result(runtime(), &leaves, &selected(b"abc")) };
+    unsafe { owner.selection_result(runtime(), &leaves, Some(&selected(b"abc").value.clipping)) };
     let seen = events();
     assert_eq!(&seen[..3], &["selection-release", "default-heap", "malloc"]);
     assert!(!seen.contains(&"internal-heap"));
@@ -344,7 +344,9 @@ fn default_heap_not_internal_controls_selection_admission_after_page_release() {
     for (free, largest) in [(8194, 4), (8195, 3)] {
         DEFAULT_HEAP.with(|v| v.set((free, largest)));
         events();
-        unsafe { owner.selection_result(runtime(), &leaves, &selected(b"abc")) };
+        unsafe {
+            owner.selection_result(runtime(), &leaves, Some(&selected(b"abc").value.clipping))
+        };
         let seen = events();
         assert_eq!(&seen[..2], &["selection-release", "default-heap"]);
         assert!(!seen.contains(&"malloc"));
@@ -439,26 +441,27 @@ unsafe extern "C" fn tap(_: *mut i32, _: *mut i32) -> u8 {
     event("tap");
     0
 }
-unsafe extern "C" fn select_child(
-    _: *mut PayloadStorage,
-    _: *const SelectionRequest,
-    _: xp_ui::scene::Rect,
-) -> *mut c_void {
-    event("selection");
+unsafe extern "C" fn open_selection() -> *mut c_void {
     ptr::NonNull::<u8>::dangling().as_ptr().cast()
 }
+unsafe extern "C" fn close_selection(_: *mut c_void) {}
 #[test]
 fn long_press_uses_recorded_header_hit_after_sampling_and_clear_removes_cancel() {
     static INPUT_PHYSICAL: DefinitionPhysical = {
         let mut p = physical();
         p.layout = input_layout;
-        p.selection_child = select_child;
         p
     };
-    let mut leaves = leaves();
-    leaves.input_snapshot = snapshot;
-    leaves.input_screen_point = long_press;
-    leaves.input_screen_tap = tap;
+    const LEAVES: XpEpubLeaves = {
+        let mut leaves = leaves();
+        leaves.input_snapshot = snapshot;
+        leaves.input_screen_point = long_press;
+        leaves.input_screen_tap = tap;
+        leaves.popup_open = open_selection;
+        leaves.popup_close = close_selection;
+        leaves
+    };
+    let leaves = &LEAVES;
     let header = Some((4, 4, 32, 32));
     for (point, target, cancel) in [
         ((10, 10), header, true),
@@ -485,7 +488,7 @@ fn long_press_uses_recorded_header_hit_after_sampling_and_clear_removes_cancel()
             let child = unsafe {
                 owner.input(
                     runtime(),
-                    &leaves,
+                    leaves,
                     xp_ui::reader::input::Config {
                         touch_controls: u8::from(touch_controls),
                         ..Default::default()
@@ -495,7 +498,7 @@ fn long_press_uses_recorded_header_hit_after_sampling_and_clear_removes_cancel()
             };
             let seen = events();
             assert_eq!(&seen[..4], &["long", "header-hit", "snapshot", "tap"]);
-            assert_eq!(child.is_null(), cancel || !touch_controls);
+            assert_eq!(child.is_none(), cancel || !touch_controls);
             assert_eq!(
                 unsafe { *owner.result.get() },
                 if cancel { Some(true) } else { None }
@@ -555,7 +558,7 @@ fn history_depth_recovery_and_log_order_preserve_native_contract() {
     for depth in 0..16 {
         owner.model.with(|m| m.state.page = depth % 7);
         unsafe {
-            owner.selection_result(runtime(), &leaves, &selected(b"next"));
+            owner.selection_result(runtime(), &leaves, Some(&selected(b"next").value.clipping));
             owner.navigate(false, runtime(), &leaves, abi::FontOwner::NONE)
         };
         owner
@@ -563,7 +566,13 @@ fn history_depth_recovery_and_log_order_preserve_native_contract() {
             .with(|m| assert_eq!(m.state.history_depth, depth as u8 + 1));
     }
     events();
-    unsafe { owner.selection_result(runtime(), &leaves, &selected(b"overflow")) };
+    unsafe {
+        owner.selection_result(
+            runtime(),
+            &leaves,
+            Some(&selected(b"overflow").value.clipping),
+        )
+    };
     assert_eq!(events(), vec!["selection-release"]);
     owner
         .model

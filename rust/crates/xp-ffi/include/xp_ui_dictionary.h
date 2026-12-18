@@ -55,17 +55,6 @@ typedef struct {
 typedef struct {
   uint8_t kind, invalidate, action, reserved;
 } XpUiSelectionUpdate;
-// action uses ClippingResult::Action: Clip=0, Lookup=1, Bookmark=2.
-void xp_ui_selection_init(XpUiSelectionState*, uint8_t mode, const XpUiSelectionWord*, uint32_t count,
-                          int32_t screen_width, int32_t first, int32_t last);
-XpUiSelectionUpdate xp_ui_selection_update(XpUiSelectionState*, const XpUiSelectionWord*, uint32_t count,
-                                           const XpUiSelectionLayout*, const XpUiSelectionInput*);
-// Buttons enqueue while RenderLock is held by painting. dequeue yields one
-// original event mask; the facade routes its existing popup before update.
-uint8_t xp_ui_selection_poll(XpUiSelectionState*, const XpUiInput*);
-uint8_t xp_ui_selection_dequeue(XpUiSelectionState*);
-XpUiSelectionUpdate xp_ui_selection_buttons(XpUiSelectionState*, const XpUiSelectionWord*, uint32_t count,
-                                            uint8_t buttons);
 uint8_t xp_ui_selection_view(const XpUiSelectionState*, const XpUiSelectionWord*, uint32_t count,
                              const XpUiSelectionLayout*, const XpUiSelectionPainted*, const XpUiBuffer*,
                              XpUiSelectionPainted*, XpUiScene*);

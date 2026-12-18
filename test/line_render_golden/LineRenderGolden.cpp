@@ -9,9 +9,10 @@
 #include <Memory.h>
 #include <Utf8.h>
 #include <xp_settings.h>
-#include <xp_ui_dictionary.h>
 
 #include <chrono>
+
+#include "../reader_children/selection_legacy_wire.h"
 #ifdef __APPLE__
 #include <libproc.h>
 #include <sys/resource.h>

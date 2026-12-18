@@ -235,7 +235,7 @@
       "activity": "PluginCatalog"
     },
     {
-      "source": "src/activities/reader/ClipSelectionActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/epub/children/clip.rs",
       "status": "captured",
       "groups": [
         "clip",

@@ -6,9 +6,12 @@ import tempfile
 from rust_host import rust_link_flags
 
 ROOT = Path(__file__).resolve().parents[1]
-source = (ROOT / "src/activities/reader/ClipSelectionActivity.cpp").read_text()
-header = (ROOT / "src/activities/reader/ClipSelectionActivity.h").read_text()
-# Compile the production poller with a controllable render lock and button clock.
+import sys
+sys.path.insert(0, str(ROOT / 'test/reader_children'))
+from oracle_sources import native_text as reader_text
+source = reader_text('src/activities/reader/ClipSelectionActivity.cpp')
+header = reader_text('src/activities/reader/ClipSelectionActivity.h')
+# Compile the archived poller with a controllable render lock and button clock.
 shared = (ROOT / "src/util/WordSelectionInput.h").read_text()
 helpers = "class WordSelectionInput" + shared.split("class WordSelectionInput", 1)[1] + "\nusing Input = WordSelectionInput;\n"
 method = "void ClipSelectionActivity::loopButtons()" + source.split(
@@ -21,7 +24,7 @@ harness = r"""
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
-#include <xp_ui_dictionary.h>
+#include "selection_legacy_wire.h"
 uint32_t clockMs = 0;
 uint32_t millis() { return clockMs; }
 int overflows = 0;
@@ -212,9 +215,9 @@ with tempfile.TemporaryDirectory() as directory:
     cpp = Path(directory) / "selection.cpp"
     executable = Path(directory) / "selection"
     cpp.write_text(harness)
-    subprocess.run(["c++", "-std=c++20", str(cpp), *rust_link_flags(), "-o", str(executable)], check=True)
+    subprocess.run(["c++", "-std=c++20", str(cpp), "-I", str(ROOT / "test/reader_children"), *rust_link_flags(), "-o", str(executable)], check=True)
     subprocess.run([str(executable)], check=True)
     cpp.write_text(popup_harness)
-    subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", str(cpp), *rust_link_flags(), "-o", str(executable)], check=True)
+    subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", str(cpp), "-I", str(ROOT / "test/reader_children"), *rust_link_flags(), "-o", str(executable)], check=True)
     subprocess.run([str(executable)], check=True)
 print("Selection button and popup regression checks passed")

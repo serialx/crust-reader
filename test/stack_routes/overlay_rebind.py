@@ -713,7 +713,10 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
                     continue
                 i = steps.index(entry)
                 path = [entry, prepare]
-                if steps[i+1] == fetch and fetch not in by_name:
+                if i + 1 == len(steps):
+                    # The extraction prewarm route ends at the shared preparation frame.
+                    assert name == "d1-child-enter-16"
+                elif steps[i+1] == fetch and fetch not in by_name:
                     steps.pop(i+1)
                 else:
                     # Both visits can reach BiDi and diagnostics. Charge the outlined visit too.
@@ -732,7 +735,6 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             "<xp_ffi::app::clippings_service::Service<xp_ffi::app::clippings::Store<xp_ffi::app::clippings_native::Native, 16>, xp_ffi::app::sync::ModelCell<xp_ffi::app::clippings_service::Phase>>>::with::<bool, xp_ffi::app::epub::session_book::load_clippings::{closure#0}>",
             "<xp_ffi::app::clippings::Store<xp_ffi::app::clippings_native::Native, 16>>::load",
         ),
-        ("xp_sd_font_prepare", "xp_ffi::font_registry::report", "xp_native_font_diagnostic"),
         ("xp_sd_font_prepare_spans", "xp_ffi::font_registry::report", "xp_native_font_diagnostic"),
         (
             "<xp_ffi::app::epub::EpubSession>::activate_overlay_row",

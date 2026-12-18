@@ -1,5 +1,5 @@
 use super::{
-    abi, ActivityResult, App, ChildResultSlot, Definition, DefinitionSession, Owner,
+    abi, ActivityResult, App, ChildResultSlot, ChildTarget, Definition, DefinitionSession, Owner,
     ReaderChildResult,
 };
 use crate::app::epub::{abi::XpEpubSettings, children::definition_physical::NativeTransfer};
@@ -59,8 +59,8 @@ impl App {
                 .as_ref()
                 .input(self.runtime, self.epub, touch, self.resources.font_owner)
         };
-        if !child.is_null() {
-            let owner = self.adopt(child).expect("native selection owner");
+        if let Some(child) = child {
+            let owner = Owner::DefinitionClip(child);
             self.input.borrow_mut().reset();
             self.navigation.queue(Transition::Push(owner));
         } else if unsafe { *target.as_ref().result.get() }.is_some() {
@@ -83,20 +83,34 @@ impl App {
         }
         unsafe { target.as_ref().render(self.resources, self.epub) }.is_ok()
     }
+    // Keep the selection guard and cancellation off the shared activity entry stack.
     #[inline(never)]
-    pub(super) fn definition_result(
+    pub(super) fn definition_clip_enter(&self, target: NonNull<super::epub::children::clip::Clip>) {
+        let child = ChildTarget::Clip(target);
+        child.activity_log(self.epub, true);
+        let _lock = DefinitionSession::lock(self.runtime);
+        if !unsafe { target.as_ref().enter(self.resources) } {
+            unsafe { child.cancel() };
+            self.navigation.queue(Transition::Pop);
+        }
+    }
+    #[inline(never)]
+    pub(super) fn definition_clip_input(
         &self,
-        target: NonNull<DefinitionSession>,
-        result: *const abi::XpAppResultView,
+        target: NonNull<super::epub::children::clip::Clip>,
+        mut input: xp_ui::model::Input,
+        home: bool,
     ) {
-        if let Some(result) =
-            unsafe { result.as_ref() }.filter(|result| result.kind == abi::RESULT_CLIPPING)
-        {
-            unsafe {
-                target
-                    .as_ref()
-                    .selection_result(self.runtime, self.epub, result)
-            };
+        if !home {
+            unsafe { self.epub.input_snapshot(&mut input) };
+        }
+        if unsafe {
+            target
+                .as_ref()
+                .input(self.runtime, self.resources, input, home)
+        } {
+            self.input.borrow_mut().reset();
+            self.navigation.queue(Transition::Pop);
         }
     }
     #[inline(never)]

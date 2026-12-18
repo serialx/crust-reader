@@ -1,13 +1,14 @@
 #include <Arduino.h>
 #include <DictZip.h>
 #include <Dictionary.h>
-#include <DictionaryRegistry.h>
 #include <HalStorage.h>
 #include <Memory.h>
 
 #include <cstdio>
 #include <string>
 #include <vector>
+
+#include "RegistryLookup.h"
 
 bool normalize(const std::string&, HalFile&);
 void put(const std::string& path, const std::string& data) { files[path].bytes.assign(data.begin(), data.end()); }

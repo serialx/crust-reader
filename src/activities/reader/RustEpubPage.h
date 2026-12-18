@@ -4,7 +4,6 @@
 #include <Memory.h>
 #include <xp_epub_session.h>
 
-#include "ClipSelectionActivity.h"
 #include "activities/OwnedLegacyActivity.h"
 
 namespace epubPage {

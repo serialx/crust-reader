@@ -12,8 +12,8 @@ use super::page::{Factory, Pending};
 
 pub(super) const SELECTION_CLIP: u8 = 0;
 const SELECTION_LOOKUP: u8 = 1;
-const SELECTION_DEFINITION: u8 = 2;
-const PAGE_WINDOW: usize = 3;
+pub(super) const SELECTION_DEFINITION: u8 = 2;
+pub(super) const PAGE_WINDOW: usize = 3;
 
 pub(super) struct SelectionPages(pub(super) [Option<Page>; PAGE_WINDOW]);
 

@@ -11,9 +11,7 @@
 #include <cstdio>
 #include <new>
 
-#include "ClipSelectionActivity.h"
 #include "CrossPointSettings.h"
-#include "activities/OwnedLegacyActivity.h"
 #include "components/UITheme.h"
 #include "util/Dictionary.h"
 static_assert(sizeof(DefinitionPayload) <= sizeof(XpDefinitionPayloadStorage));
@@ -48,7 +46,6 @@ namespace {
 // (far below this); only pathological unbreakable tokens are split at this cap.
 constexpr size_t MAX_LINE_BYTES = 191;
 constexpr size_t HEAP_HEADROOM = 8 * 1024;
-constexpr size_t SELECTION_PAGE_WINDOW = 3;
 
 }  // namespace
 
@@ -163,26 +160,6 @@ std::unique_ptr<Page> DefinitionPayload::bandPlainPage(const GfxRenderer& render
 }
 #endif
 
-void* DefinitionPayload::selectionChild(GfxRenderer& renderer, MappedInputManager& input,
-                                        const XpDefinitionSelectionRequest& request, const XpUiRect body) {
-  const auto& content = slots[0];
-  std::span<const std::unique_ptr<Page>> pages = selectionPages;
-  if (!content.pages.empty()) {
-    pages = std::span(content.pages)
-                .subspan(request.page, std::min<size_t>(SELECTION_PAGE_WINDOW, content.pages.size() - request.page));
-  }
-  const auto& s = request.selection;
-  const ClipSelectionActivity::Selection selection{s.start_page, s.end_page, s.start_word, s.end_word, s.valid != 0};
-  auto child =
-      makeUniqueNoThrow<ClipSelectionActivity>(renderer, input, pages, body.x, body.y, selection, request.x, request.y);
-  if (!child) {
-    LOG_ERR("DICT", "OOM: definition selection (%u bytes)", static_cast<unsigned>(sizeof(ClipSelectionActivity)));
-    return nullptr;
-  }
-  auto owner = ownLegacy(std::move(child));
-  if (owner) owner->clipSelection = true;
-  return owner.release();
-}
 void DefinitionPayload::drawHeader(const GfxRenderer& renderer, XpUiRect bounds, int page, int pages) const {
   char counter[16]{};
   if (pages > 1) snprintf(counter, sizeof(counter), "%d/%d", page + 1, pages);

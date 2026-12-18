@@ -1,9 +1,10 @@
-#include <DictionaryRegistry.h>
 #include <HalStorage.h>
-#include <xp_ui_dictionary.h>
 
 #include <cassert>
 #include <vector>
+
+#include "../reader_children/selection_legacy_wire.h"
+#include "RegistryLookup.h"
 
 namespace {
 struct {

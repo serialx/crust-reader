@@ -639,8 +639,8 @@ typedef struct XpEpubLeaves {
   void (*child_list_theme)(XpUiReaderTheme* out, XpUiReaderThemeFacts* facts, uint8_t toolbar);
 #ifdef XP_APP_TEST
   void (*child_header)(XpUiRect rect, XpAppText title, uint8_t list);
-#endif
   void (*child_utility_footer)(XpUiRect clip, const XpAppText* labels);
+#endif
   // Rust lends the payload and output for one encode. Null output reports bitmap allocation failure.
   bool (*child_qr_encode)(XpAppText payload, uint8_t version, uint8_t* bitmap, size_t bytes);
 #ifdef XP_APP_TEST
@@ -680,7 +680,9 @@ typedef struct XpEpubLeaves {
                                        int32_t pages);
   void (*child_definition_draw_body)(const XpDefinitionPayloadStorage* storage, int32_t font, int32_t x, int32_t y,
                                      int32_t page);
+#ifdef XP_APP_TEST
   void (*child_directional_hints)(const XpAppText labels[6]);
+#endif
   void (*child_dictionary_popup_layout)(XpUiDictionaryPopup* out);
   // Existing ActivityManager render completion wait; call only without model/render/resource locks.
   void (*child_wait_paint)(void);
@@ -765,8 +767,9 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 98 ? 1 : 0) - ((index) > 108 ? 1 : 0) - ((index) > 109 ? 1 : 0) - ((index) > 110 ? 1 : 0) -           \
    ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) -           \
    ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) -             \
-   ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0) - ((index) > 75 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 128
+   ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0) - ((index) > 75 ? 1 : 0) -           \
+   ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 126
 #endif
 #else
 #ifdef XP_APP_TEST
@@ -781,8 +784,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 109 ? 1 : 0) - ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) -          \
    ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) -              \
    ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0) -          \
-   ((index) > 75 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 131
+   ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 129
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
@@ -997,8 +1000,8 @@ XP_EPUB_LEAF_OFFSET(framebuffer_view, 125);
 XP_EPUB_LEAF_OFFSET(child_list_theme, 126);
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(child_header, 128);
-#endif
 XP_EPUB_LEAF_OFFSET(child_utility_footer, 129);
+#endif
 XP_EPUB_LEAF_OFFSET(child_qr_encode, 130);
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(child_toolbar_icon, 131);
@@ -1032,7 +1035,9 @@ XP_EPUB_LEAF_OFFSET(child_definition_selection_release, 150);
 XP_EPUB_LEAF_OFFSET(child_definition_layout, 151);
 XP_EPUB_LEAF_OFFSET(child_definition_draw_header, 152);
 XP_EPUB_LEAF_OFFSET(child_definition_draw_body, 153);
+#ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(child_directional_hints, 154);
+#endif
 XP_EPUB_LEAF_OFFSET(child_dictionary_popup_layout, 155);
 XP_EPUB_LEAF_OFFSET(child_wait_paint, 156);
 XP_EPUB_LEAF_OFFSET(clipping_physical, 157);

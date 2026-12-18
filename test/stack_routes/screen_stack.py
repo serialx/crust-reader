@@ -1071,8 +1071,6 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
     im.indirect(valid_sink, VALID, "a3", im.initializer(SIMPLE, VALID))
     app_paint = "xp_ffi::app::text_paint::paint"
     text_draw = im.one("GfxRenderer::uiPaint() const::{lambda(void*, XpGlyphTarget const*, XpUiCommand")
-    resource_table = "rustAppResources(GfxRenderer&, MappedInputManager&)::resources"
-    table_addr, _ = im.objects[resource_table]
     text_leaf = one("GfxRenderer::drawUiText(")
     im.edge(text_draw, text_leaf)
     im.raster_resource(RESOURCE, im.initializer(SIMPLE, RESOURCE))
@@ -1107,19 +1105,15 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
             im.edge(paint_callback, footer)
             im.prove_restored(paint_callback, footer)
             assert (paint_callback, footer) in im.restored
-            (pc,) = struct.unpack("<I", im.bytes_at(table_addr + 104, 4))
-            native_footer = im.address[pc]
-            assert native_footer.startswith("rustAppResources(") and "XpAppText const*" in native_footer
-            im.indirect(footer, native_footer, "a1", [*im.lines(footer, r"lw\s+a1,104\(a0\)"),
-                                                     f"{resource_table}+104 = {pc:#x}"])
-            indirect[footer].add(native_footer)
+            draw_footer = "<xp_ffi::app::abi::Resources>::draw_footer"
+            im.edge(footer, draw_footer)
             im.raster_resource(paint_callback, im.initializer(owner, paint_callback))
             for label, row in routes.items():
                 chain = names(row)
-                if label.startswith("s1-render-footer-") and native_footer in chain:
+                if label.startswith("s1-render-footer-") and draw_footer in chain:
                     start = chain[:chain.index(RASTER) + 1]
                     record("settings/root-footer/" + label, row["task"],
-                           start + [paint_callback, footer] + chain[chain.index(native_footer):], label)
+                           start + [paint_callback, footer] + chain[chain.index(draw_footer):], label)
         if "network_modes" in owner:
             table = "XP_NETWORK_MODES_PHYSICAL"
             pc, _ = im.objects[table]

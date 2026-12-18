@@ -147,7 +147,11 @@ impl Labels<'_> {
                     abi::Text::from_terminated(b"^\0"),
                     abi::Text::from_terminated(b"v\0"),
                 ];
-                unsafe { (leaves.child_selection_physical.directional_hints)(labels.as_ptr()) };
+                unsafe {
+                    leaves
+                        .child_selection_physical
+                        .draw_directions(this.services, &labels)
+                };
             }
         } else if command.resource == utility::FOOTER {
             let labels = [
@@ -157,7 +161,7 @@ impl Labels<'_> {
                 abi::TerminatedText::from_cstr(c"+"),
             ];
             // Native Percent paints hints after its popup without a rotated clip.
-            unsafe { (this.services.footer_draw)(labels.as_ptr()) };
+            unsafe { this.services.draw_footer(&labels) };
         } else if let Some(text) = this.text(command.resource) {
             unsafe { this.services.draw_text(command, clip, text) };
         }

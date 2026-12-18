@@ -655,7 +655,7 @@ impl EpubSession {
             empty,
             empty,
         ];
-        unsafe { (self.resources.footer_draw)(hints.as_ptr()) };
+        unsafe { self.resources.draw_footer(&hints) };
         self.book_popup(if radio {
             ids::STR_BT_BUILD_REFUSED
         } else {

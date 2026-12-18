@@ -314,8 +314,6 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             return step.replace("void*, XpEpubPopupInput*", "void*, unsigned char, XpEpubPopupInput*")
         if step == "OptionPopup::handleInput(MappedInputManager&, std::function<void ()> const&)":
             return "OptionPopup::handleInput(MappedInputManager const&, std::function<void ()> const&, HomeButtonAction)"
-        if step.startswith("readerLookup::directionalHints("):
-            return step.replace("MappedInputManager&", "MappedInputManager const&")
         return step
 
     # On the resident build Home, lists and QR freeze their header before the
@@ -535,16 +533,6 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             # its resident white-dialog branch through the frozen painter.
             steps[i:i+1] = ["OptionPopup::presentOnWhite(GfxRenderer&)",
                             "OptionPopup::paintFrozen(GfxRenderer&, int) const", helper]
-    front_labels = "MappedInputManager::mapFrontLabels(char const*, char const*, char const*, char const*)"
-    instance_labels = front_labels + " const"
-    if instance_labels not in by_name and front_labels in by_name:
-        steps = spec["routes"]["b1-footnote-hints-front-mapping"]["segments"]
-        pos = steps.index(instance_labels)
-        callback = steps[pos + 1].replace(instance_labels + "::", front_labels + "::", 1)
-        chain = [steps[pos - 1], front_labels, callback, steps[pos + 2]]
-        proof["static front labels"] = [instruction_edge(a, b) for a, b in zip(chain, chain[1:])]
-        steps[pos : pos + 2] = chain[1:-1]
-
     footnote = "<xp_ffi::app::epub::children::selection_owned::Footnote>::highlight"
     inst = footnote + "::<true>"
     log = "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"

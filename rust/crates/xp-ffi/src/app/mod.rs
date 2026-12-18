@@ -35,6 +35,8 @@ pub(crate) use epub::reader_image_fingerprint;
     any(not(feature = "app-test"), feature = "sd-font-catalog")
 ))]
 mod header;
+#[cfg(all(not(test), any(not(feature = "app-test"), feature = "sd-font-catalog")))]
+mod hints;
 mod home;
 mod home_books;
 mod home_library;

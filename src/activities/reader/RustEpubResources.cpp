@@ -1967,9 +1967,9 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
 #ifdef XP_APP_TEST
       .child_header = [](XpUiRect bounds, XpAppText title,
                          uint8_t list) { drawReaderHeader(*target, bounds, title, list != 0); },
-#endif
       .child_utility_footer = [](XpUiRect clip,
                                  const XpAppText* labels) { drawReaderUtilityFooter(*target, *mapped, clip, labels); },
+#endif
       .child_qr_encode =
           [](XpAppText payload, uint8_t version, uint8_t* bitmap, size_t bytes) {
             return QrUtils::encodeModules(payload.data, payload.len, version, bitmap, bytes);
@@ -2044,8 +2044,10 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
           [](const XpDefinitionPayloadStorage* storage, int32_t font, int32_t x, int32_t y, int32_t page) {
             DefinitionPayload::get(storage).drawBody(*target, font, x, y, page);
           },
+#ifdef XP_APP_TEST
       .child_directional_hints =
           [](const XpAppText* labels) { readerLookup::directionalHints(*target, *mapped, labels); },
+#endif
       .child_dictionary_popup_layout = [](XpUiDictionaryPopup* out) { readerLookup::popupLayout(*target, out); },
       .child_wait_paint = [] { activityManager.requestUpdateAndWait(); },
       .clipping_physical = &CLIPPING_PHYSICAL,

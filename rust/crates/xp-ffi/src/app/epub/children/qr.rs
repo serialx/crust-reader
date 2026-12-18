@@ -89,7 +89,14 @@ impl Drawing<'_> {
                     empty,
                     empty,
                 ];
-                unsafe { (this.physical.utility_footer)(clip, labels.as_ptr()) };
+                #[cfg(feature = "app-test")]
+                unsafe {
+                    (this.physical.utility_footer)(clip, labels.as_ptr())
+                };
+                #[cfg(not(feature = "app-test"))]
+                unsafe {
+                    crate::app::hints::paint(this.services, &labels, Some(clip))
+                };
             }
             utility::QR => unsafe { this.modules(command.rect, target) },
             _ => {}

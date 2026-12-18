@@ -305,6 +305,9 @@ __attribute__((weak)) void* xp_native_bidi_acquire(size_t, size_t) { std::abort(
 __attribute__((weak)) void xp_native_bidi_release() { std::abort(); }
 }
 
+#include <xp_button_hints.h>
+extern "C" __attribute__((weak))
+const XpButtonHints XP_BUTTON_HINTS = {[](const void*, XpButtonHintFacts*) { std::abort(); }};
 #include <xp_page_paint.h>
 extern "C" {
 __attribute__((weak)) void xp_native_page_test_glyph(const void*, const XpGlyphPlacement*, int32_t, int32_t, uint8_t) {}

@@ -6,6 +6,9 @@
 #include <GfxRenderer.h>
 #include <HalDisplay.h>
 #include <HalMemory.h>
+#if XP_UI_PREPARED_TEXT
+#include <PreparedScreenText.h>
+#endif
 #include <HalStorage.h>
 #include <I18n.h>
 #include <LibraryBuilder.h>
@@ -13,8 +16,10 @@
 #include <Memory.h>
 #include <Txt.h>
 #include <Xtc.h>
+#include <xp_button_hints.h>
 #include <xp_xtc_image.h>
 
+#include <algorithm>
 #include <cassert>
 #include <cstdlib>
 #include <cstring>
@@ -36,6 +41,32 @@
 #include "components/icons/settings2.h"
 #include "components/icons/transfer.h"
 #include "fontIds.h"
+
+#ifndef XP_APP_TEST
+// Borrow only the active theme and button settings under the render lock.
+static void sampleButtonHints(const void* native, XpButtonHintFacts* out) {
+  *out = {};
+  out->height = UITheme::getInstance().getMetrics().buttonHintsHeight;
+  if (!out->height) return;
+  out->regular = UI_10_FONT_ID;
+  out->small = SMALL_FONT_ID;
+  out->theme = GUI.homeThemeKind();
+  const auto buttons = MappedInputManager::frontButtonsInPhysicalOrder();
+  std::copy(buttons.begin(), buttons.end(), out->buttons);
+  const auto& settings = SETTINGS;
+  out->roles[0] = settings.frontButtonBack;
+  out->roles[1] = settings.frontButtonConfirm;
+  out->roles[2] = settings.frontButtonLeft;
+  out->roles[3] = settings.frontButtonRight;
+  out->follow = settings.frontButtonFollowOrientation;
+#if XP_UI_PREPARED_TEXT
+  const auto* renderer = static_cast<const GfxRenderer*>(native);
+  out->prepared = PreparedScreenText::preparingOrReplaying(*renderer);
+  out->replaying = PreparedScreenText::replaying(*renderer);
+#endif
+}
+extern "C" const XpButtonHints XP_BUTTON_HINTS{sampleButtonHints};
+#endif
 
 namespace {
 XpAppText text(const std::string& value) { return {reinterpret_cast<const uint8_t*>(value.c_str()), value.size()}; }
@@ -331,14 +362,12 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
           [](XpUiRect bounds, XpAppText title) {
             GUI.drawHeader(*target, rect(bounds), title.data ? cstr(title) : nullptr, nullptr, false);
           },
-#endif
       .footer_draw =
           [](const XpAppText* labels) {
             const auto mappedLabels =
                 mapped->mapLabels(cstr(labels[0]), cstr(labels[1]), cstr(labels[2]), cstr(labels[3]));
             GUI.drawButtonHints(*target, mappedLabels.btn1, mappedLabels.btn2, mappedLabels.btn3, mappedLabels.btn4);
           },
-#ifdef XP_APP_TEST
       .popup_draw = [](XpAppText message) -> XpUiRect { return rect(GUI.drawPopup(*target, cstr(message))); },
       .popup_progress = [](XpUiRect bounds, int32_t percent) { GUI.fillPopupProgress(*target, rect(bounds), percent); },
 #else

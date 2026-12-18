@@ -276,6 +276,18 @@ impl Drop for Bitmap {
 }
 
 impl abi::Resources {
+    /// Nonempty labels include a trailing NUL outside their published length.
+    pub unsafe fn draw_footer(&self, labels: &[abi::TerminatedText; 4]) {
+        #[cfg(any(test, feature = "app-test"))]
+        (self.footer_draw)(labels.as_ptr());
+        #[cfg(not(any(test, feature = "app-test")))]
+        {
+            // TerminatedText is transparent over Text. Keep the four labels borrowed.
+            let text = &*core::ptr::from_ref(labels).cast::<[abi::Text; 4]>();
+            super::hints::paint(self, text, None);
+        }
+    }
+
     /// The command and terminated resource are lent under the render lock for this call.
     pub unsafe fn draw_text(
         &self,

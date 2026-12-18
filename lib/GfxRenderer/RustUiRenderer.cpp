@@ -61,7 +61,27 @@ XpUiPaint GfxRenderer::uiPaint() const {
               static_cast<GfxRenderer*>(p)->clearScreen();
             }
           },
-          [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip, const char* text) {
+          [](void* p, const XpGlyphTarget* target, const XpUiCommand* c, XpUiRect clip, const char* text) {
+#if XP_UI_PREPARED_TEXT
+            // Prepared hints replay in portrait, including over a rotated reader.
+            if (c->kind == XP_UI_HINT_TEXT) {
+              auto& renderer = *static_cast<GfxRenderer*>(p);
+              const auto orientation = renderer.getOrientation();
+              const auto old = renderer.getClipRect();
+              const auto& bounds = target->clip;
+              renderer.setOrientation(GfxRenderer::Portrait);
+              renderer.setClipRect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
+              const auto& r = c->rect;
+              if (c->max_lines) {
+                PreparedScreenText::native(renderer, c->font, text, r.w - 8, {r.x, r.y, r.w - 1, r.h});
+              } else {
+                PreparedScreenText::paint(renderer, *c, text);
+              }
+              renderer.setClipRect(old[0], old[1], old[2], old[3]);
+              renderer.setOrientation(orientation);
+              return;
+            }
+#endif
             static_cast<GfxRenderer*>(p)->drawUiText(*c, clip, text);
           },
           nullptr, nullptr};

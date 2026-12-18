@@ -86,7 +86,7 @@ pub(super) unsafe fn paint(services: &abi::Resources, c: &Command, clip: Rect, t
 
 // Keep the font engine and wrapping scratch off the prepared replay stack.
 #[inline(never)]
-unsafe fn draw(
+pub(super) unsafe fn draw(
     services: &abi::Resources,
     c: &Command,
     bytes: &[u8],
@@ -112,9 +112,18 @@ unsafe fn draw(
         return;
     }
     let style = c.style & 1;
-    let height = run.height(c.font);
+    // The native guide centers by ascender with two pixels between lines.
+    let hint = c.kind == xp_ui::scene::Kind::HintText as u8;
+    let (width, height) = if hint {
+        let ascender = Owner::data(target.fonts, c.font, 0)
+            .as_ref()
+            .map_or(0, |data| data.ascender);
+        (i32::from(r.w) - 8, ascender + 2)
+    } else {
+        (i32::from(r.w), run.height(c.font))
+    };
     let mut lines = Vec::new();
-    let count = if run.width_styled(c.font, bytes, style) <= r.w.into() {
+    let count = if run.width_styled(c.font, bytes, style) <= width {
         1
     } else {
         // Keep one spare line for the hard split of a final over-wide glyph.
@@ -126,7 +135,7 @@ unsafe fn draw(
         let fit = Fit {
             services,
             font: c.font,
-            width: r.w.into(),
+            width,
             bold: style != 0,
         };
         let Ok(n) = fit.wrap(bytes, &mut lines) else {
@@ -134,12 +143,20 @@ unsafe fn draw(
         };
         n
     };
-    let mut y = i32::from(r.y) + ((i32::from(r.h) - count as i32 * height) / 2).max(0);
+    let slack_y = i32::from(r.h) - count as i32 * height;
+    let mut y = i32::from(r.y)
+        + if hint {
+            ((slack_y + 2) / 2).max(1)
+        } else {
+            (slack_y / 2).max(0)
+        };
     for i in 0..count {
         let line = lines.get(i).map_or(bytes, Text::bytes);
         let mut x = i32::from(r.x);
         let mut top = y;
-        if c.align != 0 {
+        if hint {
+            x += (i32::from(r.w) - 1 - run.width(c.font, line)) / 2;
+        } else if c.align != 0 {
             let slack = (i32::from(r.w) - run.width_styled(c.font, line, style)).max(0);
             x += if c.align == 1 { slack / 2 } else { slack };
         }

@@ -1,13 +1,15 @@
 use crate::app::abi;
 #[cfg(feature = "app-test")]
 use core::ffi::c_void;
+#[cfg(feature = "app-test")]
+use xp_ui::scene::Rect;
 use xp_ui::{
     model::Metrics,
     reader_chrome::{
         list,
         runtime::{ThemeFacts, ThemeMode},
     },
-    scene::{Error, Rect},
+    scene::Error,
 };
 
 // Borrowed from the static EPUB leaf table.
@@ -17,6 +19,7 @@ pub(crate) struct Physical {
     pub(super) list_theme: unsafe extern "C" fn(*mut list::Theme, *mut ThemeFacts, u8),
     #[cfg(feature = "app-test")]
     pub(super) header: unsafe extern "C" fn(Rect, abi::Text, u8),
+    #[cfg(feature = "app-test")]
     pub(super) utility_footer: unsafe extern "C" fn(Rect, *const abi::Text),
     pub(super) qr: unsafe extern "C" fn(abi::Text, u8, *mut u8, usize) -> bool,
     #[cfg(feature = "app-test")]
@@ -68,13 +71,14 @@ impl Metrics for Fonts<'_> {
 const _: () = {
     let font_fields = if cfg!(feature = "app-test") { 1 } else { 0 };
     let pointer = core::mem::size_of::<unsafe extern "C" fn()>();
-    assert!(core::mem::size_of::<Physical>() == (3 + 4 * font_fields) * pointer);
+    assert!(core::mem::size_of::<Physical>() == (2 + 5 * font_fields) * pointer);
     assert!(core::mem::align_of::<Physical>() == core::mem::align_of::<unsafe extern "C" fn()>());
     assert!(core::mem::offset_of!(Physical, list_theme) == 0);
     #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(Physical, header) == pointer);
-    assert!(core::mem::offset_of!(Physical, utility_footer) == (1 + font_fields) * pointer);
-    assert!(core::mem::offset_of!(Physical, qr) == (2 + font_fields) * pointer);
+    #[cfg(feature = "app-test")]
+    assert!(core::mem::offset_of!(Physical, utility_footer) == 2 * pointer);
+    assert!(core::mem::offset_of!(Physical, qr) == (1 + 2 * font_fields) * pointer);
     #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(Physical, toolbar_icon) == 4 * pointer);
     #[cfg(feature = "app-test")]
@@ -86,6 +90,7 @@ const _: fn(&Physical) = |p| {
     let _: unsafe extern "C" fn(*mut list::Theme, *mut ThemeFacts, u8) = p.list_theme;
     #[cfg(feature = "app-test")]
     let _: unsafe extern "C" fn(Rect, abi::Text, u8) = p.header;
+    #[cfg(feature = "app-test")]
     let _: unsafe extern "C" fn(Rect, *const abi::Text) = p.utility_footer;
     let _: unsafe extern "C" fn(abi::Text, u8, *mut u8, usize) -> bool = p.qr;
     #[cfg(feature = "app-test")]

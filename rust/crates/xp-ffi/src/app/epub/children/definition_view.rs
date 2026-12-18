@@ -115,7 +115,7 @@ pub(super) fn footer(resources: &abi::Resources, state: &definition::State) {
             empty
         },
     ];
-    unsafe { (resources.footer_draw)(labels.as_ptr()) };
+    unsafe { resources.draw_footer(&labels) };
 }
 impl Metrics for Drawing<'_> {
     fn width(&mut self, font: i32, _: &[u8], style: u8) -> i32 {

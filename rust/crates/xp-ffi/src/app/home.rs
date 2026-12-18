@@ -875,7 +875,7 @@ impl PaintContext<'_> {
             }
             Resource::Footer => {
                 let labels = this.footer_labels();
-                unsafe { (this.services.footer_draw)(labels.as_ptr()) };
+                unsafe { this.services.draw_footer(&labels) };
             }
             Resource::Restore => {
                 if let Some(buffer) = &this.state.buffer {

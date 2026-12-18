@@ -195,9 +195,9 @@ note repaint and skips the status fetch.
 
 | Route | State, storage and results | Native services |
 | --- | --- | --- |
-| Menu, Chapters, Percent and QR | [`epub/children/`](../../rust/crates/xp-ffi/src/app/epub/children/) owns each child; Application retains its EPUB parent and delivers owned results | [`RustReaderDrawing.cpp`](../../src/activities/reader/RustReaderDrawing.cpp) supplies theme/layout, footer and font services; Rust plans and paints QR modules on the borrowed surface, with native encoding via `QrUtils::encodeModules` and separate band preparation |
+| Menu, Chapters, Percent and QR | [`epub/children/`](../../rust/crates/xp-ffi/src/app/epub/children/) owns each child; Application retains its EPUB parent and delivers owned results | [`RustReaderDrawing.cpp`](../../src/activities/reader/RustReaderDrawing.cpp) supplies theme/layout and font services; Rust plans and paints QR modules on the borrowed surface, with native encoding via `QrUtils::encodeModules` and separate band preparation |
 | Toolbar | `children/toolbar_owner.rs` and `children/toolbar_view.rs` own the session's toolbar slot, row window and publication | The same drawing leaves supply metrics, icons and painting |
-| Footnote and dictionary lookup | `children/selection_owned.rs` owns one reader Page while it is needed, plus inline commands and an owned result; footnote returns an href to reader history | Typed leaves in [`RustReaderLookup.cpp`](../../src/activities/reader/RustReaderLookup.cpp) supply dictionary operations, hint mapping and popup metrics |
+| Footnote and dictionary lookup | `children/selection_owned.rs` owns one reader Page while it is needed, plus inline commands and an owned result; footnote returns an href to reader history | Typed leaves in [`RustReaderLookup.cpp`](../../src/activities/reader/RustReaderLookup.cpp) supply dictionary operations and popup metrics |
 | Definition | [`DefinitionSession`](../../rust/crates/xp-ffi/src/app/epub/children/definition_owned.rs) owns navigation, history, input, render publication and results in a `StableOwner` | [`DefinitionPayload`](../../src/activities/reader/DefinitionPayload.h) retains native text, HTML and Page resources behind 15 typed leaves |
 | Clippings | `children/clipping_activity.rs` owns the list and its eight-row preview window; App owns the session-independent clipping store | Storage and drawing leaves; the owned plain-text Definition entry opens details |
 | Bookmarks | `children/bookmark_owned.rs` owns the list, bounded subtitle window and moved jump/rename results; the reader owns one record vector | Physical input, popup, drawing and whole-file storage leaves; rename opens the Rust keyboard |
@@ -387,8 +387,12 @@ cache. [Rust](../../rust/crates/xp-ffi/src/app/header.rs) paints the buffered
 Home, list and QR headers using the active theme and one battery and clock
 sample. Menu and Chapters use the theme header rectangle. Other lists and QR
 use the command rectangle. The band owners still capture the header during
-preparation and replay the saved sample. `UITheme`, its SDK storage and native
-footer and font services remain in use. Menu, Chapters, Clippings and Bookmarks use the typed `RowSlot` codec;
+preparation and replay the saved sample. Native code supplies `UITheme`,
+its SDK storage and font services.
+The [Rust button-hint painter](../../rust/crates/xp-ffi/src/app/hints.rs) maps
+App and EPUB labels to physical keys, rotates the QR clip and paints the active
+theme in portrait. Native screens still use their theme's button painter.
+Menu, Chapters, Clippings and Bookmarks use the typed `RowSlot` codec;
 the native Bookmarks row-resource codec is removed. Physical refresh timing and resource-release order stay at each
 caller, including UpdateUi's release-text-before-publication sequence.
 

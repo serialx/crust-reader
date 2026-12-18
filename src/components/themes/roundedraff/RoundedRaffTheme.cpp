@@ -74,22 +74,15 @@ void RoundedRaffTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, 
 
   const bool backDisabled = (btn1 == nullptr || btn1[0] == '\0');
 #if XP_UI_PREPARED_TEXT
-  const bool copyLabels = !PreparedScreenText::preparingOrReplaying(renderer);
   const bool measureLabels = !PreparedScreenText::replaying(renderer);
 #else
-  constexpr bool copyLabels = true;
   constexpr bool measureLabels = true;
 #endif
   const int textY = measureLabels ? hintY + (hintHeight - renderer.getLineHeight(kGuideFontId)) / 2 : 0;
-  // The frozen presentation owns its labels through every band.
-  const std::string backCopy = copyLabels && !backDisabled ? std::string(btn1) : "";
-  const std::string selectCopy = copyLabels && btn2 && *btn2 ? std::string(btn2) : "";
-  const std::string upCopy = copyLabels && btn3 && *btn3 ? std::string(btn3) : "";
-  const std::string downCopy = copyLabels && btn4 && *btn4 ? std::string(btn4) : "";
-  const char* backLabel = copyLabels ? backCopy.c_str() : btn1;
-  const char* selectText = !copyLabels && btn2 ? btn2 : selectCopy.c_str();
-  const char* upText = !copyLabels && btn3 ? btn3 : upCopy.c_str();
-  const char* downText = !copyLabels && btn4 ? btn4 : downCopy.c_str();
+  // Each label is borrowed for this call. Prepared text owns its replay data.
+  const char* selectText = btn2 ? btn2 : "";
+  const char* upText = btn3 ? btn3 : "";
+  const char* downText = btn4 ? btn4 : "";
   const int leftGroupX = sidePadding;
   const int rightGroupX = leftGroupX + groupWidth + groupGap;
 
@@ -108,7 +101,7 @@ void RoundedRaffTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, 
   const int downX = rightGroupX + groupWidth - innerEdgePadding - downWidth;
 
   if (!backDisabled) {
-    renderer.drawText(kGuideFontId, backX, textY, backLabel, true, EpdFontFamily::REGULAR);
+    renderer.drawText(kGuideFontId, backX, textY, btn1, true, EpdFontFamily::REGULAR);
   }
   renderer.drawText(kGuideFontId, selectX, textY, selectText, true, EpdFontFamily::REGULAR);
 

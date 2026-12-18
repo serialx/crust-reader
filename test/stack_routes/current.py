@@ -447,6 +447,48 @@ def qualify(spec, functions, blocks, att, work, proof):
                     chain.insert(i, flush)
                     break
         rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof)
+        rebind_hints(chain, blocks)
+
+
+def rebind_hints(chain, blocks):
+    # Keep native dialog/list-band routes. Only the three retired App/EPUB slots
+    # and selection_redraw's Rows now enter the Rust painter.
+    rows = "<xp_ffi::app::epub::children::lookup_bands::redraw::Rows>::prepare"
+    for i, n in enumerate(chain):
+        if n.startswith(("rustAppResources(", "rustEpubResources(")) and "XpAppText const*)#1}" in n:
+            assert n not in blocks
+            break
+        if i and chain[i-1] == rows and n.startswith(("GfxRenderer::drawText(", "GfxRenderer::getTextWidth(")):
+            break
+    else:
+        return
+
+    path = []
+    if chain[i-1].endswith("Footnote>::activity_render"):
+        path.append(chain[i-1].replace("activity_render", "hints"))
+    elif not chain[i-1].endswith("qr::Drawing>::paint"):
+        if chain[i-1].endswith("definition_view::Drawing>::draw"):
+            path.append("xp_ffi::app::epub::children::definition_view::footer")
+        path.append("<xp_ffi::app::abi::Resources>::draw_footer")
+    path += ["xp_ffi::app::hints::paint", "xp_ffi::app::hints::compose"]
+    canvas = "<xp_ffi::app::hints::Canvas>::"
+    grouped = [canvas + "groups", canvas + "label"]
+    if "xp_native_draw_pixels" in chain[i:]:
+        path += grouped + ["xp_ffi::app::text_paint::draw", "<xp_ffi::text_run::Run>::paint_styled"]
+        chain[i:chain.index("xp_native_draw_pixels", i)+1] = path
+    elif any(n.startswith("GfxRenderer::getTextWidth(") for n in chain[i:]):
+        # Charge the longer wrapped-label path, including the last-line ellipsis.
+        fit = "<xp_ffi::app::text_fit::Fit>::"
+        path += [canvas + "label", "xp_ffi::app::text_paint::draw", fit + "wrap", fit + "truncate", fit + "measure",
+                 "<xp_ffi::app::abi::Resources>::text_width"]
+        end = chain.index("xp_native_width", i) if "xp_native_width" in chain[i:] else len(chain)
+        chain[i:end] = path
+    else:
+        if any(n.startswith("GfxRenderer::drawText(") for n in chain[i:]):
+            path += grouped
+        elif any("::drawButtonHints(" in n for n in chain[i:]):
+            path.append(canvas + "label")
+        chain[i:] = path
 
 
 def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof):
@@ -470,11 +512,8 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
             j = next(j for j,n in enumerate(chain) if n.startswith("logPrintf("))
             chain[i:j] = []  # Scene build failure at ClipSelectionActivity.cpp:456.
         elif any(n.startswith(("GfxRenderer::drawText(", "GfxRenderer::getTextWidth(")) for n in chain):
-            footer = one("rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText const*)")
-            bind(rows, footer, "selection_redraw.rs:58-69 and src/activities/RustAppResources.cpp:291-295")
-            bind(footer, hints, "src/activities/RustAppResources.cpp:295, current theme")
             j = next(j for j,n in enumerate(chain) if n.startswith(("GfxRenderer::drawText(", "GfxRenderer::getTextWidth(")))
-            chain[i:j] = prefix + [footer, hints]
+            chain[i:j] = prefix
         elif chain[-1] == "xp_ui_selection_paint":
             chain[i:] = [original, "RustActivityAdapter::rejectRustScene()", "xp_ui_scene_gate_reject_until_input"]
         else:

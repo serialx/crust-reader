@@ -1146,6 +1146,8 @@ const fn leaf_index(index: usize) -> usize {
             - if index >= 124 { 1 } else { 0 }
             - if index > 18 { 1 } else { 0 }
             - if index > 132 { 1 } else { 0 }
+            - if index > 133 { 1 } else { 0 }
+            - if index > 158 { 1 } else { 0 }
             - if index > 135 { 1 } else { 0 }
             - if index > 164 { 1 } else { 0 }
             - if index >= 29 { 5 } else { 0 }

@@ -147,7 +147,7 @@ unsafe impl Host for NativeHost {
     fn footer(&self) {
         let labels = [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
             .map(|id| abi::TerminatedText::from_cstr(self.translate(id)));
-        unsafe { (self.app.resources.footer_draw)(labels.as_ptr()) };
+        unsafe { self.app.resources.draw_footer(&labels) };
     }
     fn refresh(&self, refresh: Refresh) {
         unsafe { (self.app.resources.refresh)(refresh as u8) };

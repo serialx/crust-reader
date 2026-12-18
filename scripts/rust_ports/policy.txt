@@ -68,8 +68,6 @@ patch Runtime.notify_render _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE4_
 patch Runtime.render_unlock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlPvE6_4_FUNES3_ # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
 owned Legacy.prepare_sleep xp_ui_sleep_plan RUNTIME-SLEEP # Read the existing sleep plan to identify a repeated underlay before the reader exits.
 dispatch sleep.background root:Legacy.prepare_sleep _ZTV13SleepActivity .*15prepareForSleepEv # Sleep transition freezes the still-current activity under its render guard before releasing that owner.
-dispatch theme.footer root:App.footer_draw|EPUB.child_utility_footer _ZTV(?:9BaseTheme|9LyraTheme|16Lyra3CoversTheme|16RoundedRaffTheme) .*15drawButtonHints.* # UITheme::setTheme stores one of these four concrete themes; select only the invoked virtual method.
-dispatch theme.directional root:EPUB.child_directional_hints _ZTV(?:9BaseTheme|9LyraTheme|16Lyra3CoversTheme|16RoundedRaffTheme) .*15drawButtonHints.* # UITheme::setTheme stores one of these four concrete themes; select only the invoked virtual method.
 dispatch theme.battery (?:_ZNK9BaseTheme15drawBatteryLeftERK11GfxRenderer4Rectb) _ZTV(?:9BaseTheme|9LyraTheme|16Lyra3CoversTheme|16RoundedRaffTheme) .*15fillBatteryIcon.* # UITheme::setTheme stores one of these four concrete themes; select only the invoked virtual method.
 dispatch panel.selectDriver (?:_ZN7freeink14FreeInkDisplay12selectDriverEv) _ZTVN7freeink15RustPanelDriverE (?:.*17setBackgroundHint.*) # FreeInkDisplay.cpp calls these named _driver methods; default X3 selectDriver installs RustPanelDriver.
 dispatch panel.begin (?:_ZN7freeink14FreeInkDisplay5beginEv) _ZTVN7freeink15RustPanelDriverE (?:.*5begin.*|.*12busyPolarity.*|.*4coCs.*|.*8geometry.*|.*5spiHz.*|.*7spiMiso.*|.*15usesExternalBus.*) # FreeInkDisplay.cpp calls these named _driver methods; default X3 selectDriver installs RustPanelDriver.
@@ -176,8 +174,6 @@ import xp_native_sd_path_exists # Existing direct native ABI at 5ff7aa05; review
 import xp_settings_shell_paint # Draw the themed header with version text. Command and title are borrowed for the call.
 import xp_settings_shell_metrics # Sample oriented geometry, fonts, input and theme metrics into two borrowed outputs. No retained pointers or callbacks.
 import xp_settings_shell_theme_reload # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-deferred EPUB.child_utility_footer R6 # Runtime-pointer study retirement assignment in READER-CLOSE PLAN; references may include infeasible branches.
-deferred EPUB.child_directional_hints R6 # Runtime-pointer study retirement assignment in READER-CLOSE PLAN; references may include infeasible branches.
 deferred Runtime.screenshot RUNTIME-SHOT # Explicit R-RUNTIME decision: rare screenshot storage/feedback orchestration, not a page-turn path.
 # SleepNetwork::join uses xp_wifi_store_load in place of the generic file, rows and codec relay.
 # pickSleepNetworks reads count, at, last and find through synchronous copies from that same owner.
@@ -211,7 +207,6 @@ callback EPUB.event_append # Rust events::append obtains native HalFile operatio
 
 # THEME-CHROME: provisional R8b exception, owner UI-SCENE CP3 (all-screens theme migration).
 # Three themes remain native for home/settings/keyboard/dialogs; a reader-only port would duplicate their composition.
-deferred App.footer_draw THEME-CHROME # Reader children/list.rs:59 and book_render.rs book_error draw shared native hints on menu and error screens.
 
 import freeink_x3_reverse_band # C2 2d962be9, SDK X3BandTransfer borrows the bus and rows through return, copies for asynchronous use, and drains on zero length.
 import freeink_x3_abandon_band # C2 2d962be9, SDK X3BandTransfer isolates the panel and aborts on loss of the admitted font view. No callback or retained argument.
@@ -331,14 +326,11 @@ owned xp_native_home_band_prepare xp_native_draw_pixels textm # Draw prepared la
 owned xp_native_home_band_prepare xp_native_resolve textm # Resolve a label font.
 owned xp_native_home_band_prepare xp_native_width textm # Measure the label.
 owned xp_native_home_band_prepare xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
-owned App.footer_draw xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_definition_draw_body xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_definition_selection_child xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned EPUB.child_directional_hints xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_selection xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_sync xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_text_settings xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned EPUB.child_utility_footer xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_wifi xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.end_paint xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.popup_process_render xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
@@ -1068,6 +1060,7 @@ owned xp_vocabulary_append xp_utf8_encode DICTIONARY-RESULT # Encode the bounded
 owned xp_vocabulary_append xp_utf8_safe_truncate DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
 
 import XP_APP_TEXT_FACTS # Query the locked prepared label pass and plan, and whether a glyph bitmap is in flash. No calls into Rust.
+import XP_BUTTON_HINTS # Sample active theme metrics, physical button order, settings and label pass under the render lock. No calls into Rust.
 import XP_EPUB_OPTIONS # Borrow locked title and labels, refresh theme from measured height, update viewport and publish SDK touch geometry. No Rust callbacks.
 import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.

@@ -74,11 +74,13 @@ XpDictionaryRequest payloadFind(XpDefinitionPayloadStorage* storage, uint8_t slo
   return get(source).dictionary.request(query.len ? reinterpret_cast<const char*>(query.data) : "", &text,
                                         &payload.headword);
 }
+#ifdef XP_APP_TEST
 void directionalHints(GfxRenderer& renderer, const MappedInputManager& input, const XpAppText* labels) {
   const auto text = [labels](int index) { return reinterpret_cast<const char*>(labels[index].data); };
   const auto mapped = input.mapDirectionalLabels(text(0), text(1), text(2), text(3), text(4), text(5));
   GUI.drawButtonHints(renderer, mapped.btn1, mapped.btn2, mapped.btn3, mapped.btn4);
 }
+#endif
 void popupLayout(const GfxRenderer& renderer, XpUiDictionaryPopup* out) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   *out = {{0, 0, static_cast<int16_t>(renderer.getScreenWidth()), static_cast<int16_t>(renderer.getScreenHeight())},

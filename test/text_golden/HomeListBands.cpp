@@ -9,6 +9,7 @@
 #include <components/overlays/option-dialog.h>
 #include <fontIds.h>
 #include <xp_app_header.h>
+#include <xp_button_hints.h>
 #include <xp_hal.h>
 #include <xp_page_paint.h>
 #include <xp_simple_screen.h>
@@ -16,7 +17,9 @@
 #include <xp_ui_dictionary.h>
 #include <xp_ui_home.h>
 
+#include <algorithm>
 #include <cassert>
+#include <cstring>
 #include <ctime>
 #include <fstream>
 #include <map>
@@ -26,6 +29,7 @@
 
 #include "../panel_reference/BandPaint.h"
 #include "../reader_lifecycle/legacy_reader_chrome_wire.h"
+#include "../ui_runtime/app_leaves.h"
 #include "ScreenHeap.h"
 #include "SdGlyphGuard.h"
 #include "Trace.h"
@@ -1074,6 +1078,92 @@ void guardScreens(Fixture& f, const char* path) {
 
 }  // namespace
 
+extern "C" void xp_app_test_hints(const XpAppResources*, XpPageTarget*, const XpUiPaint*, const XpButtonHintFacts*,
+                                  const XpAppText*, size_t, const XpUiRect*, XpUiPlan*);
+
+static void compareHints(GfxRenderer& r) {
+  static GfxRenderer* target = &r;
+  auto app = appTestResources();
+  app.text_width = [](XpAppText text, int32_t font, uint8_t) -> int32_t {
+    char s[128]{};
+    assert(text.len < sizeof(s));
+    if (text.len) memcpy(s, text.data, text.len);
+    return target->getTextWidth(font, s);
+  };
+  app.line_height = [](int32_t font) -> int32_t { return target->getLineHeight(font); };
+  const char* labels[] = {"", "Auswahl bestätigen und weiterlesen", "Left", "Right", "Up", "Down"};
+  XpAppText input[6];
+  for (size_t i = 0; i < 6; ++i) input[i] = {reinterpret_cast<const uint8_t*>(labels[i]), strlen(labels[i])};
+  const auto scene = r.uiPaint();
+  for (uint8_t theme : {0, 1, 2, 3}) {
+    const auto native = theme == 0   ? drawBaseHints
+                        : theme == 3 ? RoundedRaffThemeDrawButtonHints
+                                     : LyraThemeDrawButtonHints;
+    for (uint8_t o : {0, 1, 2, 3}) {
+      const auto orientation = static_cast<GfxRenderer::Orientation>(o);
+      r.setOrientation(orientation);
+      r.setClipRect(0, 0, 528, 792);
+      enum Case { Hidden, Fixed, Directional, Qr, Gray, Inverted, OnePage };
+      for (const auto test : {Hidden, Fixed, Directional, Qr, Gray, Inverted, OnePage}) {
+        gpio.touch = test == Hidden;
+        const bool directional = test == Directional;
+        const bool qr = test == Qr;
+        const bool follow = test != Fixed;
+        r.setRenderMode(test == Gray ? GfxRenderer::GRAYSCALE_LSB : GfxRenderer::BW);
+        display.inverted = test == Inverted;
+        static constexpr int directions[][2] = {{2, 3}, {4, 5}, {3, 2}, {5, 4}};
+        const int left = directional ? directions[o][0] : follow && o >= 2 ? 3 : 2;
+        const int right = directional ? directions[o][1] : follow && o >= 2 ? 2 : 3;
+        const XpUiRect clips[] = {{0, 770, 528, 22}, {0, 0, 22, 528}, {0, 0, 528, 22}, {770, 0, 22, 528}};
+        XpButtonHintFacts facts{UI_10_FONT_ID,
+                                SMALL_FONT_ID,
+                                {0, 1, 2, 3},
+                                {1, 0, 3, 2},
+                                theme,
+                                static_cast<uint8_t>(gpio.touch ? 0 : 40),
+                                static_cast<uint8_t>(follow),
+                                0,
+                                0};
+        const auto before = r.getClipRect();
+        if (qr) r.setClipRect(0, 770, 528, 22);
+        display.pixels.fill(0x69);
+        if (test == OnePage) {
+          // Back, Left, Right, Confirm in physical order, with an empty Back label.
+          const uint8_t order[] = {0, 2, 3, 1};
+          std::copy_n(order, 4, facts.buttons);
+          for (uint8_t i = 0; i < 4; ++i) facts.roles[i] = i;
+          native(r, labels[0], labels[left], labels[right], labels[1]);
+        } else {
+          native(r, labels[1], labels[0], labels[right], labels[left]);
+        }
+        const auto expected = display.pixels;
+        r.setClipRect(before[0], before[1], before[2], before[3]);
+        auto draw = [&] {
+          XpPageTarget page{};
+          r.pageTarget(page, false);
+          xp_app_test_hints(&app, &page, &scene, &facts, input, directional ? 6 : 4, qr ? &clips[o] : nullptr, nullptr);
+          assert(r.getOrientation() == orientation && r.getClipRect() == before);
+        };
+        display.pixels.fill(0x69);
+        draw();
+        assert(display.pixels == expected);
+        PreparedScreenText prepared(r);
+        prepared.beginPreparation();
+        facts.prepared = 1;
+        draw();
+        assert(prepared.finishPass());
+        assert(prepared.beginBand());
+        facts.replaying = 1;
+        display.pixels.fill(0x69);
+        draw();
+        assert(prepared.finishPass());
+        assert(display.pixels == expected);
+      }
+    }
+  }
+  display.inverted = false;
+}
+
 int main(int argc, char** argv) {
   assert(argc == 2 || argc == 3);
   Fixture f;
@@ -1086,6 +1176,7 @@ int main(int argc, char** argv) {
   FontCacheManager cache(f.renderer.getFontMap(), f.renderer.getSdCardFonts(), f.renderer.getTtfFonts());
   cache.setFontDecompressor(&decompressor);
   f.renderer.setFontCacheManager(&cache);
+  compareHints(f.renderer);
   if (argc == 3) {
     f.guard = true;
     guardScreens(f, argv[1]);

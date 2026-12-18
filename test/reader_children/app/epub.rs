@@ -17,6 +17,15 @@ pub mod abi {
     pub struct Hints {
         pub directional_hints: unsafe extern "C" fn(*const crate::app::abi::Text),
     }
+    impl Hints {
+        pub unsafe fn draw_directions(
+            &self,
+            _: &crate::app::abi::Resources,
+            labels: &[crate::app::abi::Text; 6],
+        ) {
+            (self.directional_hints)(labels.as_ptr());
+        }
+    }
     #[repr(C)]
     pub struct XpEpubHeap {
         pub free_bytes: u32,

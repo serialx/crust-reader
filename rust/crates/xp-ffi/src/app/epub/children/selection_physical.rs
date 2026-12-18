@@ -17,11 +17,28 @@ pub(crate) struct Physical {
     pub(super) lookup_find: unsafe extern "C" fn(*mut LookupStorage) -> crate::dictionary::Request,
     pub(super) lookup_discard: unsafe extern "C" fn(*mut LookupStorage),
     pub(crate) definition: super::definition_physical::DefinitionPhysical,
+    #[cfg(feature = "app-test")]
     pub(super) directional_hints: unsafe extern "C" fn(*const abi::Text),
     pub(super) dictionary_popup_layout: unsafe extern "C" fn(*mut xp_ui::dictionary::popup::Layout),
     pub(in crate::app::epub) wait_paint: unsafe extern "C" fn(),
 }
 const _: () = {
-    assert!(core::mem::size_of::<Physical>() == 24 * core::mem::size_of::<usize>());
+    assert!(
+        core::mem::size_of::<Physical>()
+            == (23 + cfg!(feature = "app-test") as usize) * core::mem::size_of::<usize>()
+    );
     assert!(core::mem::size_of::<LookupStorage>() == 90 * core::mem::size_of::<usize>());
 };
+
+impl Physical {
+    pub(super) unsafe fn draw_directions(
+        &self,
+        _services: &abi::Resources,
+        labels: &[abi::Text; 6],
+    ) {
+        #[cfg(feature = "app-test")]
+        (self.directional_hints)(labels.as_ptr());
+        #[cfg(not(feature = "app-test"))]
+        crate::app::hints::paint(_services, labels, None);
+    }
+}

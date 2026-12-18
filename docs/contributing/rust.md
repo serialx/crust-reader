@@ -1545,8 +1545,9 @@ the same styled Rust text run, intersecting the screen clip with the existing
 target clip. Message selection, bold font, centering and y position are unchanged.
 Reader menu rows measure wrapped height in Rust. The [App command painter](../../rust/crates/xp-ffi/src/app/text_paint.rs)
 fits and paints resolved labels with the same Rust text run. [Rust](../../rust/crates/xp-ffi/src/app/header.rs)
-also paints buffered Home and reader list and QR headers. Native chrome supplies
-prepared bands, footers and prepared label sequences. The three theme layouts remain shared with Home, settings, keyboard
+also paints buffered Home and reader list and QR headers. The [button-hint painter](../../rust/crates/xp-ffi/src/app/hints.rs)
+uses that run for App and EPUB footers. Native chrome supplies prepared bands
+and prepared label sequences. The three theme layouts remain shared with Home, settings, keyboard
 and dialogs. The reader theme sampler returns native constants only. Rust reads body line height
 from its font owner before composing the sampled theme. Saved clipping highlights also remain in the reader and can run on
 page turns; they are not an unreachable path.

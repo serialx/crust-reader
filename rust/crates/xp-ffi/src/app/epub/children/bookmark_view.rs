@@ -126,7 +126,7 @@ impl<N: Label> Rows for BookmarkRows<'_, N> {
             if self.records.is_empty() {
                 labels[1] = abi::TerminatedText::from_cstr(c"");
             }
-            unsafe { (self.services.footer_draw)(labels.as_ptr()) };
+            unsafe { self.services.draw_footer(&labels) };
             return true;
         }
         if command.kind == Kind::Bitmap as u8 {

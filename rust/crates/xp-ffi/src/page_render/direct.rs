@@ -293,7 +293,7 @@ pub(crate) unsafe fn paint(arena: &[u8], target: &Target, request: &Request) -> 
 }
 
 #[cfg(any(feature = "display-uc8253", feature = "app-test"))]
-fn screen_text_ready(arena: &[u8], fonts: &Owner, section: i32) -> page::Result<bool> {
+pub(crate) fn screen_text_ready(arena: &[u8], fonts: &Owner, section: i32) -> page::Result<bool> {
     let page = page::Page::open(arena)?;
     let loaded = |id| id == section || fonts.registry.contains(id);
     for i in 0..page.element_count() {

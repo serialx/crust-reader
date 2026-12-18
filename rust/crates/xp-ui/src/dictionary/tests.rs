@@ -688,3 +688,22 @@ fn restored_mixed_range_drags_either_handle_and_crosses_a_page() {
     assert_eq!((end.x, end.y), (0, 76));
     assert!(!State::init(&[], 0, 180, -1, -1).valid(&[]));
 }
+
+#[test]
+fn details_fallback_flattens_breaks_after_compaction() {
+    for (source, expected) in [
+        ("", ""),
+        ("plain\ntext", "plain text"),
+        ("<h2>Title</h2><p>A &amp; B<br>C</p>", " Title  A & B C"),
+        ("<b title='>'>a</b><!--broken", "a<!--broken"),
+        ("a\x01b&#10;&#x1f642; &unknown;", "a b 🙂 &unknown;"),
+        ("x\0y <p class='", "x\0y <p class='"),
+    ] {
+        let mut buf = source.as_bytes().to_vec();
+        let n = super::plain::preview(&mut buf, |s| (s == b"&amp;").then_some(b"&"));
+        assert_eq!(&buf[..n], expected.as_bytes());
+    }
+    let mut long = "<p>long</p>".repeat(4096).into_bytes();
+    let n = super::plain::preview(&mut long, |_| None);
+    assert_eq!(&long[..n], "long  ".repeat(4096).trim_end().as_bytes());
+}

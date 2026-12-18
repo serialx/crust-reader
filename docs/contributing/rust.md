@@ -1124,7 +1124,9 @@ metadata. The typed `FontScan` loan carries its explicit font owner through begi
 finish and end. Shipping Rust calls these cache operations directly; host physical
 leaves use `XpEpubFontScan` with `xp_font_frame_begin/finish/end`. Native physical
 leaves perform drawing/display operations. The native `PrewarmScope` remains only
-for shipping ClipSelection and Details callers, and for retained host oracles.
+for shipping ClipSelection and retained host oracles. For Details band recording,
+Rust checks the page fonts and scans into a disposable row. The native guard
+ends that font frame when the recording or detached replay releases it.
 Text Settings keeps the decoded preview bytes in its native activity. See the
 [render-resource checks](../../test/reader_render_resources/README.md) for
 production compositions and the explicitly retained parent oracles.
@@ -1146,9 +1148,11 @@ codec/consumer compositions and their host-only limits.
 
 The Rust EPUB owner calls `page_render::direct::paint` as a Rust function,
 using its decoded arena and a synchronous physical target loan. Footnote and
-lookup page views use the same direct path. Native Page clients (rich dictionary,
-selection, settings preview and library Details HTML descriptions) enter that
-painter through `xp_page_paint`.
+lookup page views use the same direct path. Native selection and settings preview
+clients enter that painter through `xp_page_paint`. The
+[Details preview](../../rust/crates/xp-ffi/src/app/epub/details.rs) borrows the
+first styled page. Its buffered path reads the live font and paint target
+for each pass, as the definition viewer does.
 Each physical strip is a separate pass. The pinned Rust page-resource owner
 holds plan recording/replay state and detaches all page/plan/source loans before
 releasing their storage; no native page-service table or plan-routing callback

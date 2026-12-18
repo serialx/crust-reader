@@ -225,3 +225,14 @@ pub fn wrap(
     }
     end == start || push(start, end - start, bold)
 }
+
+/// Details displays the compacted fallback as one paragraph, including heading gaps.
+pub fn preview(bytes: &mut [u8], named: fn(&[u8]) -> Option<&'static [u8]>) -> usize {
+    let n = compact(bytes, named);
+    for byte in &mut bytes[..n] {
+        if matches!(*byte, b'\n' | HEADWORD) {
+            *byte = b' ';
+        }
+    }
+    n
+}

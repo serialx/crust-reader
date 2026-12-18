@@ -107,12 +107,6 @@ void Page::adopt(void* owner, void (*destroy)(void*)) {
   ownership = Ownership::Transferred;
 }
 
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-bool Page::canScanScreenText(const GfxRenderer& renderer, int fontId) const {
-  return xp_page_screen_text_ready(arena, arenaSize, renderer.getFontMap().raw(), fontId);
-}
-#endif
-
 bool Page::render(GfxRenderer& renderer, const int fontId, const int x, const int y) const {
   const XpPagePaint request{fontId, x, y, 0, nullptr, nullptr, 0, 0};
   XpPageTarget target;

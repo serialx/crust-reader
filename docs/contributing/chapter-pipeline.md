@@ -141,7 +141,9 @@ Rust decodes into a single allocation per page with a native header and a
 trailing arena. The body painter and selection child borrow the completed
 pages. The 64-page, 512-element and heap limits apply before publication.
 If parsing or admission fails, Rust clears the pages and keeps the input for
-plain fallback. Only host comparisons use the native parser wrapper.
+plain fallback. Details keeps the original description for More on success.
+On fallback it compacts the text in place and replaces line breaks and heading
+markers with spaces. Only host comparisons use the native parser wrapper.
 
 Production measurement and bidi execute in Rust. The synchronous engine borrows
 font tables through a two-family descriptor cache. Chapter metrics borrow the
@@ -161,8 +163,9 @@ glyphs and resolves built-in bitmap misses through its inline cache and
 SmallTables decoder. SD misses use the Rust pool directly; vector handlers
 enter the Rust family owner and call native FreeType leaves for physical work.
 Cached EPUB, footnote and lookup views call the Rust page painter directly.
-Native rich dictionary, selection and settings preview pages, plus library
-Details HTML descriptions, enter the same painter through `xp_page_paint`.
+Details borrows the first decoded arena for its preview and uses the same
+Rust painter. Native selection and settings preview pages enter through
+`xp_page_paint`.
 Rust traverses page records and owns image extraction, cache, placeholder and
 polarity policy over native storage and logging leaves. JPEGDEC remains a physical
 leaf. Plain dictionary display still draws wrapped spans directly.

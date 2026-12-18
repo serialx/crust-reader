@@ -379,7 +379,7 @@ owned EPUB.child_text_settings xp_font_screen_load_pixels font_runtime # Stage m
 owned EPUB.child_text_settings xp_hal_clock_format clock # Format the visible header clock.
 owned EPUB.child_text_settings xp_hal_clock_read clock # Capture the visible header clock.
 owned EPUB.child_text_settings xp_hal_power_battery power # Capture the visible header battery value.
-owned Legacy.create xp_page_screen_text_ready page_render # Check the catalog preview's image and font dependencies before its scan.
+owned Legacy.create xp_details_paint page_render # Check the borrowed preview page and scan it for band recording or paint both buffered passes.
 
 owned xp_native_definition_band_battery xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
 owned xp_native_definition_band_prepare xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
@@ -514,7 +514,6 @@ owned Legacy.create XpEpubBookBorrow.spine ui # A KOReader Result source resolve
 owned Legacy.create XpEpubBookBorrow.toc ui # Read the original chapter label under the Result render lock.
 owned Legacy.create xp_book_lookup ui # Select the TOC entry for the displayed KOReader progress.
 owned Legacy.create xp_book_metadata_entry ui # Read the selected item's title through the existing book owner.
-owned Legacy.create xp_page_info ui # Details interprets a borrowed, already validated HTML page during replay.
 owned Legacy.create xp_keyboard_image_rows RUNTIME-SLEEP # Rebuild the detached keyboard for the second transparent-sleep update.
 owned xp_native_toolbar_prepare xp_i18n_get i18n # Prepare localized option-dialog text through the shared UI painter.
 owned xp_native_home_band_replay xp_app_home_sleep_operand home # Transfer the prior Home model's visible logical operands before teardown.

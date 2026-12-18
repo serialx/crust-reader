@@ -15,6 +15,8 @@ mod child;
 mod child_result;
 pub(super) mod children;
 mod clipping;
+#[cfg(not(feature = "app-test"))]
+mod details;
 #[cfg(any(not(feature = "app-test"), feature = "chapter-test"))]
 mod events;
 mod fonts;

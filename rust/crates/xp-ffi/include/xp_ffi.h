@@ -2447,7 +2447,8 @@ typedef struct {
   void (*clear)(void*);
 } XpHtmlStorage;
 extern const XpHtmlStorage XP_HTML_STORAGE;
-int32_t xp_dictionary_html_pages(const uint8_t*, size_t, uint16_t, uint16_t, void*);
+// Details lends mutable text and an empty HtmlPages. On failure the text becomes the plain preview.
+bool xp_details_layout(uint8_t*, size_t* length, uint16_t, uint16_t, void*);
 bool xp_dictionary_html(const uint8_t*, size_t, void*, size_t (*)(void*, const uint8_t*, size_t));
 uint8_t xp_dictionary_html_limit(size_t pages, size_t elements, size_t added, size_t free, size_t largest);
 bool xp_dictionary_html_ready(size_t free, size_t largest);

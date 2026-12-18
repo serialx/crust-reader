@@ -1,21 +1,16 @@
 #include "DetailsActivity.h"
 
 #include <Epub/converters/ImageDecoderFactory.h>
-#include <FontCacheManager.h>
 #include <HalStorage.h>
 #include <I18n.h>
-
-#include <algorithm>
-#include <optional>
+#include <xp_ffi.h>
+#include <xp_page_paint.h>
 
 #include "CrossPointSettings.h"
 #include "activities/reader/DefinitionPayload.h"
 #include "components/UITheme.h"
 #include "util/DictHtmlPages.h"
-#include "util/HtmlToPlainText.h"
-namespace {
-constexpr char DETAILS_HEADING_MARKER = '\x01';
-}
+
 DetailsActivity::DetailsActivity(GfxRenderer& renderer, MappedInputManager& input, DetailsSpec spec)
     : UtilityActivity("Details", renderer, input, XP_UI_UTILITY_DETAILS, 23, 2), spec(std::move(spec)) {}
 void DetailsActivity::onEnter() {
@@ -31,17 +26,15 @@ bool DetailsActivity::needsLayout() const {
 void DetailsActivity::layoutDescription() {
   pages.clear();
   laidOutRect = descriptionRect;
-  if (!buildDictionaryHtmlPages(renderer, spec.description, descriptionRect.w, descriptionRect.h, pages) ||
-      pages.empty()) {
-    LOG_INF("DETAILS", "Styled description unavailable; using plain text");
-    pages.clear();
-    spec.description = htmlToPlainText(spec.description, DETAILS_HEADING_MARKER);
-    std::replace(spec.description.begin(), spec.description.end(), '\n', ' ');
-    std::replace(spec.description.begin(), spec.description.end(), DETAILS_HEADING_MARKER, ' ');
-    spec.descriptionHtml = false;
+  size_t length = spec.description.size();
+  spec.descriptionHtml = xp_details_layout(reinterpret_cast<uint8_t*>(spec.description.data()), &length,
+                                           descriptionRect.w, descriptionRect.h, &pages);
+  if (spec.descriptionHtml) {
+    pages.resize(1);
     return;
   }
-  pages.resize(1);
+  LOG_INF("DETAILS", "Styled description unavailable; using plain text");
+  spec.description.resize(length);
 }
 void DetailsActivity::loop() {
   if (rustSceneRejected() && mappedInput.wasReleased(MappedInputManager::Button::Back)) {
@@ -90,22 +83,16 @@ void DetailsActivity::render(RenderLock&&) {
 }
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 namespace {
-bool preparePageFonts(GfxRenderer& renderer, const Page& page, int font, XpUiRect rect,
-                      std::optional<FontCacheManager::PrewarmScope>& scope) {
-  auto* cache = renderer.getFontCacheManager();
-  if (!cache || !page.canScanScreenText(renderer, font)) return false;
-  scope.emplace(*cache);
-  // Scanning can emit page decorations. Give it a disposable row before recording.
-  auto row = makeUniqueNoThrow<uint8_t[]>(renderer.getDisplayWidthBytes());
-  if (!row) return false;
-  memset(row.get(), 0xff, renderer.getDisplayWidthBytes());
-  renderer.beginStripTarget(row.get(), 0, 1);
-  const bool scanned = page.render(renderer, font, rect.x, rect.y);
-  renderer.endStripTarget();
-  if (!scanned) return false;
-  scope->endScanAndPrewarm();
-  return true;
-}
+// Keep the scanned generation alive through recording, including detached replay.
+struct PageFonts {
+  const XpLoadedFonts* owner = nullptr;
+  PageFonts() = default;
+  PageFonts(const PageFonts&) = delete;
+  PageFonts& operator=(const PageFonts&) = delete;
+  ~PageFonts() {
+    if (owner) xp_font_frame_end(owner);
+  }
+};
 
 struct DetailsCover {
   std::unique_ptr<uint8_t[]> pixels;
@@ -227,12 +214,12 @@ bool DetailsActivity::describe(void* raw, const XpUiCommand& c, SleepListLeaf& l
       const auto body = self.pages[0]->sourceBytes();
       leaf.kind = SleepListLeaf::Kind::PreparedBytes;
       leaf.labels[0] = reinterpret_cast<const char*>(body.data());
-      using PageFonts = std::optional<FontCacheManager::PrewarmScope>;
       leaf.prepared = {[](GfxRenderer& renderer, const XpUiCommand& c, const SleepListLeaf& leaf) -> void* {
-                         Page page(Page::Borrowed{}, reinterpret_cast<const uint8_t*>(leaf.labels[0]),
-                                   leaf.prepared.size, leaf.prepared.visibleTextOffset);
                          auto fonts = makeUniqueNoThrow<PageFonts>();
-                         if (!fonts || !preparePageFonts(renderer, page, c.font, c.rect, *fonts)) return nullptr;
+                         if (!fonts || !renderer.getFontCacheManager() ||
+                             !xp_details_paint(reinterpret_cast<const uint8_t*>(leaf.labels[0]), leaf.prepared.size,
+                                               c.rect, c.font, &fonts->owner))
+                           return nullptr;
                          return fonts.release();
                        },
                        [](void* fonts) { delete static_cast<PageFonts*>(fonts); }, nullptr, body.size(),
@@ -286,7 +273,7 @@ bool DetailsActivity::replay(void* owner, PresentationSource::Use use, void* con
 
 [[gnu::noinline]] bool DetailsActivity::tryDetailsBands(const XpUiScene& scene) {
   // The source detaches before the scope releases its font generation.
-  std::optional<FontCacheManager::PrewarmScope> scope;
+  PageFonts scope;
   auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
   if (!frame) return false;
   ListBandPresentation::Receipt receipt{};
@@ -308,7 +295,10 @@ bool DetailsActivity::replay(void* owner, PresentationSource::Use use, void* con
     auto* commands = reinterpret_cast<XpUiCommand*>(arena.get());
     for (unsigned i = 0; i < scene.command_count; ++i)
       if (commands[i].resource == Html) commands[i].font = capture.font;
-    if (!preparePageFonts(renderer, *pages[0], capture.font, c->rect, scope)) return false;
+    const auto body = pages[0]->sourceBytes();
+    if (!renderer.getFontCacheManager() ||
+        !xp_details_paint(body.data(), body.size(), c->rect, capture.font, &scope.owner))
+      return false;
   }
   const auto freeze = [](void* raw, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
     auto& capture = *static_cast<Capture*>(raw);
@@ -395,10 +385,8 @@ void DetailsActivity::utilityResource(const XpUiCommand& c) {
       break;
     case Html:
       if (!pages.empty()) {
-        auto scope = renderer.getFontCacheManager()->createPrewarmScope();
-        pages[0]->render(renderer, SETTINGS.getReaderFontId(), r.x, r.y);
-        scope.endScanAndPrewarm();
-        pages[0]->render(renderer, SETTINGS.getReaderFontId(), r.x, r.y);
+        const auto body = pages[0]->sourceBytes();
+        xp_details_paint(body.data(), body.size(), c.rect, 0, nullptr);
       }
       break;
     default:

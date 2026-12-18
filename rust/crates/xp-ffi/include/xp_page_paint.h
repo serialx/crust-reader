@@ -11,7 +11,7 @@ typedef struct {
   void* native;
   uint8_t inverted;
 } XpPageTarget;
-/* Native-origin xp_page_paint request for rich dictionary, selection, settings preview and Details HTML.
+/* Native-origin xp_page_paint request for rich dictionary, selection, settings preview.
  * Rust owners call Rust directly; loans follow the page contract.
  * mode: 0 all elements, 1 images only, 2 all elements with image placeholders. */
 typedef struct {
@@ -26,6 +26,9 @@ typedef struct {
 // True when the text scan can visit every element without loading a font face or decoding an image.
 bool xp_page_screen_text_ready(const uint8_t* arena, size_t, const XpLoadedFonts*, int32_t section);
 uint32_t xp_page_paint(const uint8_t* arena, size_t, const XpPageTarget*, const XpPagePaint*);
+// Borrow a decoded Details page. Null output paints both passes with the live reader font.
+// For bands, scan the supplied font and end any returned frame after recording, even on failure.
+bool xp_details_paint(const uint8_t* arena, size_t, XpUiRect, int32_t font, const XpLoadedFonts** frame);
 // Lends the current target without scanning or invoking callbacks; returns whether a font cache is bound.
 // Scan state is read directly from the Rust owner after this physical loan returns.
 uint8_t xp_native_render_target(XpPageTarget* out);

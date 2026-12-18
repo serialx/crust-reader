@@ -650,7 +650,6 @@ Legacy.create xp_book_css_parse_files
 Legacy.create xp_book_directories
 Legacy.create xp_book_discover_css
 Legacy.create xp_book_document
-Legacy.create xp_book_entity
 Legacy.create xp_book_epub_key
 Legacy.create xp_book_extract
 Legacy.create xp_book_gif_extract
@@ -701,7 +700,8 @@ Legacy.create xp_dav_handle
 Legacy.create xp_dav_headers
 Legacy.create xp_dav_normalize
 Legacy.create xp_dav_raw
-Legacy.create xp_dictionary_html_pages
+Legacy.create xp_details_layout
+Legacy.create xp_details_paint
 Legacy.create xp_dictionary_registry
 Legacy.create xp_display_abort
 Legacy.create xp_display_capabilities
@@ -715,9 +715,7 @@ Legacy.create xp_fnv1a64
 Legacy.create xp_font_cache_release
 Legacy.create xp_font_files_begin
 Legacy.create xp_font_files_cancel
-Legacy.create xp_font_frame_begin
 Legacy.create xp_font_frame_end
-Legacy.create xp_font_frame_finish
 Legacy.create xp_font_glyph_miss
 Legacy.create xp_font_lookup
 Legacy.create xp_font_record_text
@@ -793,9 +791,7 @@ Legacy.create xp_native_draw_pixels
 Legacy.create xp_native_resolve
 Legacy.create xp_native_title_width
 Legacy.create xp_native_width
-Legacy.create xp_page_info
 Legacy.create xp_page_paint
-Legacy.create xp_page_screen_text_ready
 Legacy.create xp_pkg_cache_build
 Legacy.create xp_pkg_cache_control
 Legacy.create xp_pkg_cache_count

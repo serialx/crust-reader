@@ -165,9 +165,4 @@ const XpHtmlStorage XP_HTML_STORAGE = {
     .clear = [](void* pages) { static_cast<HtmlPages*>(pages)->clear(); },
 };
 
-bool buildDictionaryHtmlPages(GfxRenderer&, std::string_view definition, uint16_t width, uint16_t height,
-                              HtmlPages& pagesOut) {
-  return xp_dictionary_html_pages(reinterpret_cast<const uint8_t*>(definition.data()), definition.size(), width, height,
-                                  &pagesOut) != 0;
-}
 #endif

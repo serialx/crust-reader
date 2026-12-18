@@ -617,8 +617,6 @@ pub struct Resources {
     pub book_cache: unsafe extern "C" fn(*mut core::ffi::c_void, *mut u8) -> Text,
     pub book_generate_thumb:
         unsafe extern "C" fn(*mut core::ffi::c_void, i32, Text, *mut core::ffi::c_void) -> u8,
-    pub book_generate_thumb_from_source:
-        unsafe extern "C" fn(*mut core::ffi::c_void, i32, *mut core::ffi::c_void) -> u8,
     pub book_close: unsafe extern "C" fn(*mut core::ffi::c_void),
     pub path_exists: unsafe extern "C" fn(Text) -> u8,
     pub thumbnail_path: unsafe extern "C" fn(Text, i32, TextSink, *mut core::ffi::c_void) -> u8,
@@ -674,7 +672,7 @@ pub struct Resources {
 
 const _: () = assert!(
     core::mem::size_of::<Resources>()
-        == (32
+        == (31
             + 9 * cfg!(any(test, feature = "app-test")) as usize
             + 5 * cfg!(not(feature = "app-test")) as usize)
             * core::mem::size_of::<usize>()

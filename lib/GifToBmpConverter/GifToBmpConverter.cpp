@@ -4,6 +4,7 @@
 #include <HalDisplay.h>
 #include <Logging.h>
 #include <Print.h>
+#include <xp_source_cover.h>
 
 #include "../GfxRenderer/BitmapHelpers.h"
 
@@ -37,26 +38,60 @@ bool writeBmp(void* context, const uint8_t* bytes, size_t len) {
   self.header = false;
   return written == len;
 }
+struct GifLoan {
+  ThumbnailInput source;
+  Output stream;
+  XpGifInput input;
+  XpGifBmpConfig config;
+  XpGifOutput sink;
+  bool* oom;
+};
+static_assert(sizeof(GifLoan) <= sourcecover::CODEC_BYTES && alignof(GifLoan) <= alignof(uint64_t));
+
+GifLoan* openGif(void* storage, HalFile& file, Print& output, int width, int height, bool oneBit, bool crop,
+                 bool originalThresholds, bool* outOfMemory) {
+  LOG_DBG("GIF", "Converting GIF to %s BMP (target: %dx%d)", oneBit ? "1-bit" : "2-bit", width, height);
+  auto* loan =
+      new (storage) GifLoan{{{file}},
+                            {output},
+                            {},
+                            {width,
+                             height,
+                             oneBit,
+                             crop,
+                             originalThresholds,
+                             {g_panelGrayLevels[0], g_panelGrayLevels[1], g_panelGrayLevels[2], g_panelGrayLevels[3]}},
+                            {},
+                            outOfMemory};
+  loan->source.bmp = true;
+  loan->input = loan->source.input();
+  if (outOfMemory) loan->input.diagnostic = ThumbnailInput::report;
+  loan->sink = {&loan->stream, writeBmp};
+  return loan;
+}
 }  // namespace
+
+void sourcecover::gif(void* storage, XpCoverCodec& codec, HalFile& file, Print& output, int width, int height,
+                      bool* oom) {
+  auto* loan = openGif(storage, file, output, width, height, true, false, false, oom);
+  codec.input = &loan->input;
+  codec.config = &loan->config;
+  codec.output = &loan->sink;
+}
+
+void sourcecover::closeGif(void* storage, bool success) {
+  auto& loan = *static_cast<GifLoan*>(storage);
+  if (!success && loan.oom) *loan.oom = loan.source.outOfMemory;
+  loan.~GifLoan();
+}
 
 bool GifToBmpConverter::gifFileToBmpStreamInternal(HalFile& file, Print& output, int width, int height, bool oneBit,
                                                    bool crop, bool originalThresholds, bool* outOfMemory) {
-  LOG_DBG("GIF", "Converting GIF to %s BMP (target: %dx%d)", oneBit ? "1-bit" : "2-bit", width, height);
-  ThumbnailInput source{{file}};
-  source.bmp = true;
-  auto input = source.input();
-  if (outOfMemory) input.diagnostic = ThumbnailInput::report;
-  const XpGifBmpConfig config{width,
-                              height,
-                              oneBit,
-                              crop,
-                              originalThresholds,
-                              {g_panelGrayLevels[0], g_panelGrayLevels[1], g_panelGrayLevels[2], g_panelGrayLevels[3]}};
-  Output stream{output};
-  const XpGifOutput sink{&stream, writeBmp};
-  if (xp_gif_bmp(&input, &config, &sink)) return true;
-  if (outOfMemory) *outOfMemory = source.outOfMemory;
-  return false;
+  alignas(GifLoan) uint8_t storage[sizeof(GifLoan)];
+  auto* loan = openGif(storage, file, output, width, height, oneBit, crop, originalThresholds, outOfMemory);
+  const bool ok = xp_gif_bmp(&loan->input, &loan->config, &loan->sink);
+  sourcecover::closeGif(loan, ok);
+  return ok;
 }
 
 bool GifToBmpConverter::gifFileToBmpStream(HalFile& file, Print& output, bool crop, bool originalThresholds) {

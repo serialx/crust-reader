@@ -117,7 +117,7 @@ impl ReaderBook {
 #[derive(Default)]
 pub(in crate::app) struct HomeCover {
     pub(in crate::app) href: Option<Vec<u8>>,
-    protection: Option<ProtectionLoan>,
+    pub(super) protection: Option<ProtectionLoan>,
 }
 
 impl HomeCover {
@@ -344,6 +344,7 @@ impl<'a> Context<'a> {
                     &mut self.paths,
                     self.work.get_or_insert_with(Metadata::default),
                     writer,
+                    None,
                 )))
             }
             x if x == O::DiscoverCss as u32 => {

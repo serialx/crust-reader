@@ -6,6 +6,7 @@
 #include <GfxRenderer.h>
 #include <HalDisplay.h>
 #include <HalMemory.h>
+#include <xp_source_cover.h>
 #if XP_UI_PREPARED_TEXT
 #include <PreparedScreenText.h>
 #endif
@@ -122,6 +123,8 @@ extern "C" bool xp_native_home_thumbnail_rows(void* object, int32_t top, int32_t
   }
   return true;
 }
+
+Epub& sourcecover::book(void* object) { return std::get<Epub>(*static_cast<BookReader*>(object)); }
 
 // Home only reads a cache, never starts a build or loads a stylesheet. The
 // general destructors also handle writers, borrowed books and live Rust CSS.
@@ -244,8 +247,13 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
         return text(std::get<Xtc>(book).getCachePath());
       },
       .book_generate_thumb = [](void* object, int32_t height, XpAppText href, void* protection) -> uint8_t {
-        const auto* book = HomeBookStorage::forThumbnail(object, protection);
+        auto* book = HomeBookStorage::forThumbnail(object, protection);
         if (!book) return XP_APP_THUMB_FAILED;
+        if (!href.data) {
+          bool outOfMemory = false;
+          if (book->generateThumbBmpFromSource(height, &outOfMemory)) return XP_APP_THUMB_SAVED;
+          return outOfMemory ? XP_APP_THUMB_NO_MEMORY : XP_APP_THUMB_FAILED;
+        }
         const auto cover = owned(href);
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
         if (display.usesBandPath()) {
@@ -255,12 +263,6 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
         }
 #endif
         return book->generateThumbBmp(height, nullptr, &cover);
-      },
-      .book_generate_thumb_from_source = [](void* object, int32_t height, void* protection) -> uint8_t {
-        auto* book = HomeBookStorage::forThumbnail(object, protection);
-        bool outOfMemory = false;
-        if (book && book->generateThumbBmpFromSource(height, &outOfMemory)) return XP_APP_THUMB_SAVED;
-        return outOfMemory ? XP_APP_THUMB_NO_MEMORY : XP_APP_THUMB_FAILED;
       },
       .book_close = HomeBookStorage::close,
       .path_exists = [](XpAppText path) -> uint8_t { return Storage.exists(cstr(path)); },

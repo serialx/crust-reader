@@ -50,7 +50,7 @@ pub(super) unsafe fn visit_recents(
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
-enum ThumbnailResult {
+pub(super) enum ThumbnailResult {
     Failed,
     Saved,
     OutOfMemory,
@@ -207,19 +207,36 @@ impl<'a> Book<'a> {
             let cache = unsafe { (self.services.book_cache)(self.object.as_ptr(), &mut 0) };
             return xtc.generate(cache, height);
         }
-        let protection = self.cover.take_protection();
         let object = self.object.as_ptr();
-        let result = unsafe {
-            match &self.cover.href {
-                Some(href) => (self.services.book_generate_thumb)(
-                    object,
-                    height,
-                    abi::Text::from_bytes(href),
-                    protection,
-                ),
-                None => (self.services.book_generate_thumb_from_source)(object, height, protection),
+        let href = match &self.cover.href {
+            Some(href) => abi::Text::from_bytes(href),
+            None => {
+                #[cfg(not(feature = "app-test"))]
+                if !super::epub::book_owner::is_text(self.path.bytes()) {
+                    let Some(app) = super::app() else {
+                        return ThumbnailResult::Failed;
+                    };
+                    // The XTC case returned above. This Book owns the reflowable handle.
+                    return unsafe {
+                        self.cover.source(
+                            self.path,
+                            self.services,
+                            object,
+                            height,
+                            app.epub,
+                            app.runtime.now_ms,
+                        )
+                    };
+                }
+                abi::Text {
+                    data: ptr::null(),
+                    len: 0,
+                }
             }
         };
+        let protection = self.cover.take_protection();
+        let result =
+            unsafe { (self.services.book_generate_thumb)(object, height, href, protection) };
         match result {
             1 => ThumbnailResult::Saved,
             2 => ThumbnailResult::OutOfMemory,

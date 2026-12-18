@@ -9,6 +9,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <xp_ffi.h>
+#include <xp_source_cover.h>
 
 #include "../GfxRenderer/BitmapHelpers.h"
 namespace {
@@ -156,9 +157,17 @@ void diagnostic(void* raw, uint32_t event, [[maybe_unused]] int32_t a, [[maybe_u
       break;
   }
 }
-}  // namespace
-bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& file, Print& output, int width, int height, bool oneBit,
-                                                     bool crop, bool originalThresholds, bool* outOfMemory) {
+struct JpegLoan {
+  std::unique_ptr<JPEGDEC> decoder;
+  Context context;
+  XpAssetJpegServices services;
+  XpAssetJpegConfig config;
+  bool* oom;
+};
+static_assert(sizeof(JpegLoan) <= sourcecover::CODEC_BYTES && alignof(JpegLoan) <= alignof(uint64_t));
+
+bool openJpeg(void* storage, HalFile& file, Print& output, int width, int height, bool oneBit, bool crop,
+              bool originalThresholds, bool* outOfMemory) {
   LOG_DBG("JPG", "Converting JPEG to %s BMP (target: %dx%d)", oneBit ? "1-bit" : "2-bit", width, height);
   if (ESP.getFreeHeap() < MIN_FREE_HEAP) {
     if (outOfMemory) *outOfMemory = true;
@@ -166,7 +175,7 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& file, Print& outpu
     return false;
   }
   s_jpegFile = &file;
-  const auto jpeg = makeUniqueNoThrow<JPEGDEC>();
+  auto jpeg = makeUniqueNoThrow<JPEGDEC>();
   if (!jpeg) {
     if (outOfMemory) *outOfMemory = true;
     LOG_ERR("JPG", "OOM: JPEG decoder");
@@ -176,24 +185,59 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& file, Print& outpu
     LOG_ERR("JPG", "JPEG open failed (err=%d)", jpeg->getLastError());
     return false;
   }
-  const ScopedCleanup cleanup{[&jpeg]() { jpeg->close(); }};
-  Context context{*jpeg, output, jpeg->getWidth(), jpeg->getHeight(), width, height};
-  const XpAssetJpegServices services{&context, write, progress, diagnostic, decode};
-  const XpAssetJpegConfig config{
-      width,
-      height,
-      oneBit,
-      crop,
-      originalThresholds,
-      {g_panelGrayLevels[0], g_panelGrayLevels[1], g_panelGrayLevels[2], g_panelGrayLevels[3]}};
-  if (!xp_assets_jpeg_bmp(context.sourceWidth, context.sourceHeight, jpeg->getJPEGType() == JPEG_MODE_PROGRESSIVE,
-                          &config, &services)) {
-    if (outOfMemory) *outOfMemory = context.outOfMemory;
-    if (context.attempted) LOG_ERR("JPG", "JPEG decode failed (rc=%d, err=%d)", context.result, jpeg->getLastError());
-    return false;
-  }
-  LOG_DBG("JPG", "Successfully converted JPEG to BMP");
+  auto* decoder = jpeg.get();
+  auto* loan =
+      new (storage) JpegLoan{std::move(jpeg),
+                             {*decoder, output, decoder->getWidth(), decoder->getHeight(), width, height},
+                             {},
+                             {width,
+                              height,
+                              oneBit,
+                              crop,
+                              originalThresholds,
+                              {g_panelGrayLevels[0], g_panelGrayLevels[1], g_panelGrayLevels[2], g_panelGrayLevels[3]}},
+                             outOfMemory};
+  loan->services = {&loan->context, write, progress, diagnostic, decode};
   return true;
+}
+}  // namespace
+
+bool sourcecover::jpeg(void* storage, XpCoverCodec& codec, HalFile& file, Print& output, int width, int height,
+                       bool* oom) {
+  if (!openJpeg(storage, file, output, width, height, true, true, false, oom)) return false;
+  auto& loan = *static_cast<JpegLoan*>(storage);
+  codec.input = &loan.services;
+  codec.config = &loan.config;
+  codec.width = loan.context.sourceWidth;
+  codec.height = loan.context.sourceHeight;
+  codec.progressive = loan.decoder->getJPEGType() == JPEG_MODE_PROGRESSIVE;
+  return true;
+}
+
+void sourcecover::closeJpeg(void* storage, bool success) {
+  auto& loan = *static_cast<JpegLoan*>(storage);
+  const auto& context = loan.context;
+  if (!success) {
+    if (loan.oom) *loan.oom = context.outOfMemory;
+    if (context.attempted)
+      LOG_ERR("JPG", "JPEG decode failed (rc=%d, err=%d)", context.result, loan.decoder->getLastError());
+  } else {
+    LOG_DBG("JPG", "Successfully converted JPEG to BMP");
+  }
+  loan.decoder->close();
+  loan.~JpegLoan();
+}
+
+bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& file, Print& output, int width, int height, bool oneBit,
+                                                     bool crop, bool originalThresholds, bool* outOfMemory) {
+  alignas(JpegLoan) uint8_t storage[sizeof(JpegLoan)];
+  if (!openJpeg(storage, file, output, width, height, oneBit, crop, originalThresholds, outOfMemory)) return false;
+  auto& loan = *reinterpret_cast<JpegLoan*>(storage);
+  const bool ok =
+      xp_assets_jpeg_bmp(loan.context.sourceWidth, loan.context.sourceHeight,
+                         loan.decoder->getJPEGType() == JPEG_MODE_PROGRESSIVE, &loan.config, &loan.services);
+  sourcecover::closeJpeg(&loan, ok);
+  return ok;
 }
 // Core function: Convert JPEG file to 2-bit BMP (uses default target size)
 bool JpegToBmpConverter::jpegFileToBmpStream(HalFile& jpegFile, Print& bmpOut, bool crop, bool originalThresholds) {

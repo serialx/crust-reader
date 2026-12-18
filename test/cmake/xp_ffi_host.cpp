@@ -210,6 +210,8 @@ extern "C" __attribute__((weak)) const HostOptionAccess XP_EPUB_OPTIONS = {
 #include <xp_network_owner.h>
 extern "C" __attribute__((weak)) const XpLibraryStorage XP_LIBRARY_STORAGE = {};
 #include <xp_recent_store.h>
+#include <xp_source_cover.h>
+extern "C" __attribute__((weak)) const XpSourceCover XP_SOURCE_COVER = {};
 extern "C" __attribute__((weak)) const XpRecentStorage XP_RECENT_STORAGE = {};
 #include <xp_wifi_store.h>
 extern "C" __attribute__((weak)) const XpSettingsStorage XP_SETTINGS_STORAGE = {};

@@ -67,7 +67,7 @@ struct OverlayUnexpected<Result (*)(Args...)> {
 
 inline XpAppResources overlayUnexpectedResources() {
   XpAppResources table{};
-  static_assert(sizeof(XpAppResources) == 40 * sizeof(void (*)()) + sizeof(void*));
+  static_assert(sizeof(XpAppResources) == 39 * sizeof(void (*)()) + sizeof(void*));
   table.settings_snapshot = &OverlayUnexpected<decltype(table.settings_snapshot)>::call;
   table.recents_visit = &OverlayUnexpected<decltype(table.recents_visit)>::call;
   table.recent_missing = &OverlayUnexpected<decltype(table.recent_missing)>::call;
@@ -82,7 +82,6 @@ inline XpAppResources overlayUnexpectedResources() {
   table.book_open = &OverlayUnexpected<decltype(table.book_open)>::call;
   table.book_cache = &OverlayUnexpected<decltype(table.book_cache)>::call;
   table.book_generate_thumb = &OverlayUnexpected<decltype(table.book_generate_thumb)>::call;
-  table.book_generate_thumb_from_source = &OverlayUnexpected<decltype(table.book_generate_thumb_from_source)>::call;
   table.book_close = &OverlayUnexpected<decltype(table.book_close)>::call;
   table.path_exists = &OverlayUnexpected<decltype(table.path_exists)>::call;
   table.thumbnail_path = &OverlayUnexpected<decltype(table.thumbnail_path)>::call;

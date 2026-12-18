@@ -88,9 +88,9 @@ def qualify(spec, functions, blocks, att, work, proof):
     snapshot = one("rustAppResources(", "::{lambda(XpAppTheme*, XpUiUtilityFacts*)")
     facts = one("sampleUtilityFacts(")
     table, = [line for line in symbols if line.endswith(" rustAppResources(GfxRenderer&, MappedInputManager&)::resources")]
-    slot = int(table.split()[0], 16) + 76
+    slot = int(table.split()[0], 16) + 72
     assert _elf_words(image, slot, 1) == [int(functions[snapshot]["address"], 16)]
-    bind(sample, snapshot, "rust/crates/xp-ffi/src/app/resources.rs:306 and src/activities/RustAppResources.cpp:280")
+    bind(sample, snapshot, "rust/crates/xp-ffi/src/app/resources.rs:306 and src/activities/RustAppResources.cpp:286")
     proof["utility snapshot"] = dict(slot=hex(slot), target=snapshot)
     child = "<xp_ffi::app::epub::children::owned::ChildTarget>"
     host = "<xp_ffi::app::dialog::NativeHost as xp_ui::utility::owner::Host>::layout"
@@ -182,6 +182,13 @@ def qualify(spec, functions, blocks, att, work, proof):
                 chain[i+1:i+1] = [replay, one("(anonymous namespace)::deliver((anonymous namespace)::Delivery const&"),
                                   deliver, use, popup, one("ListBandPresentation::submitPopup("),
                                   record, one(record, "::{lambda(XpUiPlan&)")]
+        # The shared OPF parser now has its own linked frame between load and run.
+        load = "xp_ffi::app::epub::book_owner::load::operation"
+        document = "xp_ffi::app::epub::book_owner::package::document"
+        if load in chain:
+            i = chain.index(load) + 1
+            if chain[i:i+1] == [f"<{document}::Context>::run"]:
+                chain.insert(i, document + "::parse")
         # The mode table lost its third slot. Follow the surviving callbacks
         # and charge the shared header, footer, mask and App text paths.
         for i, name in enumerate(chain):

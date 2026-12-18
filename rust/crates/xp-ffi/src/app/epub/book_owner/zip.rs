@@ -404,6 +404,7 @@ impl Extract<'_> {
                     unsafe { (*raw.cast::<Extract<'_>>()).scratch.as_deref_mut() }
                 {
                     scratch.memory_failure = true;
+                    scratch.zip_allocation_failed = true;
                 }
             }
             bytes
@@ -430,6 +431,7 @@ impl Extract<'_> {
                 }
                 *inflater = Inflater::new(resources, leaves, streaming, fill, context);
                 scratch.memory_failure = inflater.is_none();
+                scratch.zip_allocation_failed = inflater.is_none();
             } else {
                 *inflater = Inflater::new(resources, leaves, streaming, fill, context);
             }

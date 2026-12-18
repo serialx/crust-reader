@@ -8,6 +8,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <xp_ffi.h>
+#include <xp_source_cover.h>
 
 #include "../GfxRenderer/BitmapHelpers.h"
 
@@ -42,31 +43,68 @@ void diagnostic(void* raw, uint32_t event, uint32_t a, uint32_t b, uint32_t c, u
   }
   logPngDiagnostic(event, a, b, c, d, self.width, self.height);
 }
+struct PngLoan {
+  Context context;
+  XpPngServices services;
+  XpPngBmpConfig config;
+  std::unique_ptr<uint8_t[]> owned;
+  uint8_t* scratch;
+};
+static_assert(sizeof(PngLoan) <= sourcecover::CODEC_BYTES && alignof(PngLoan) <= alignof(uint64_t));
+bool openPng(void* storage, HalFile& pngFile, Print& bmpOut, int targetWidth, int targetHeight, bool oneBit, bool crop,
+             bool originalThresholds, bool* outOfMemory, size_t scratchBytes) {
+  LOG_DBG("PNG", "Converting PNG to %s BMP (target: %dx%d)", oneBit ? "1-bit" : "2-bit", targetWidth, targetHeight);
+  if (pngFile.size() > UINT32_MAX) return false;
+  auto* loan =
+      new (storage) PngLoan{{pngFile, bmpOut, targetWidth, targetHeight, outOfMemory},
+                            {},
+                            {targetWidth,
+                             targetHeight,
+                             oneBit,
+                             crop,
+                             originalThresholds,
+                             {g_panelGrayLevels[0], g_panelGrayLevels[1], g_panelGrayLevels[2], g_panelGrayLevels[3]}},
+                            nullptr,
+                            nullptr};
+  loan->services = {&loan->context, read, nullptr, write, progress, static_cast<uint32_t>(pngFile.size()), diagnostic};
+  if (buildscratch::preferOwned()) {
+    loan->owned = makeUniqueNoThrow<uint8_t[]>(scratchBytes);
+    loan->scratch = loan->owned.get();
+  } else {
+    loan->scratch = buildscratch::claim(scratchBytes);
+  }
+  return true;
+}
 }  // namespace
+
+bool sourcecover::png(void* storage, XpCoverCodec& codec, HalFile& file, Print& output, int width, int height,
+                      bool* oom, size_t size) {
+  if (!openPng(storage, file, output, width, height, true, true, false, oom, size)) return false;
+  auto& loan = *static_cast<PngLoan*>(storage);
+  codec.input = &loan.services;
+  codec.config = &loan.config;
+  codec.scratch = loan.scratch;
+  codec.length = loan.scratch ? size : 0;
+  return true;
+}
+
+void sourcecover::closePng(void* storage) {
+  auto& loan = *static_cast<PngLoan*>(storage);
+  buildscratch::release(loan.owned ? nullptr : loan.scratch);
+  loan.~PngLoan();
+}
 
 bool PngToBmpConverter::pngFileToBmpStreamInternal(HalFile& pngFile, Print& bmpOut, int targetWidth, int targetHeight,
                                                    bool oneBit, bool crop, bool originalThresholds, bool* outOfMemory) {
-  LOG_DBG("PNG", "Converting PNG to %s BMP (target: %dx%d)", oneBit ? "1-bit" : "2-bit", targetWidth, targetHeight);
-  if (pngFile.size() > UINT32_MAX) return false;
-  Context context{pngFile, bmpOut, targetWidth, targetHeight, outOfMemory};
-  const XpPngServices services{&context,  read, nullptr, write, progress, static_cast<uint32_t>(pngFile.size()),
-                               diagnostic};
-  const XpPngBmpConfig config{targetWidth,
-                              targetHeight,
-                              oneBit,
-                              crop,
-                              originalThresholds,
-                              {g_panelGrayLevels[0], g_panelGrayLevels[1], g_panelGrayLevels[2], g_panelGrayLevels[3]}};
+  alignas(PngLoan) uint8_t storage[sizeof(PngLoan)];
   const size_t scratchBytes = xp_png_scratch_size();
-  const bool ownScratch = buildscratch::preferOwned();
-  auto owned = ownScratch ? makeUniqueNoThrow<uint8_t[]>(scratchBytes) : nullptr;
-  auto* loan = ownScratch ? nullptr : buildscratch::claim(scratchBytes);
-  const ScopedCleanup cleanup{[loan]() { buildscratch::release(loan); }};
-  auto* scratch = owned ? owned.get() : loan;
-  if (!xp_png_bmp(&services, &config, scratch, scratch ? scratchBytes : 0)) {
+  if (!openPng(storage, pngFile, bmpOut, targetWidth, targetHeight, oneBit, crop, originalThresholds, outOfMemory,
+               scratchBytes))
     return false;
-  }
-  return true;
+  auto& loan = *reinterpret_cast<PngLoan*>(storage);
+  const bool ok = xp_png_bmp(&loan.services, &loan.config, loan.scratch, loan.scratch ? scratchBytes : 0);
+  sourcecover::closePng(&loan);
+  return ok;
 }
 
 bool PngToBmpConverter::pngFileToBmpStream(HalFile& pngFile, Print& bmpOut, bool crop, bool originalThresholds) {

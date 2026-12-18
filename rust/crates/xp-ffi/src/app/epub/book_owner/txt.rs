@@ -14,7 +14,7 @@ pub(super) use build::{build, cleanup};
 #[path = "../test_support/book_txt.rs"]
 mod tests;
 
-pub(super) fn is_text(path: &[u8]) -> bool {
+pub(in crate::app) fn is_text(path: &[u8]) -> bool {
     residual::extension(path, b".txt") || residual::extension(path, b".md")
 }
 

@@ -23,7 +23,11 @@ mod inflate;
 pub(super) use inflate::ChapterScratch;
 mod items;
 mod load;
+#[cfg(not(feature = "app-test"))]
+mod source_cover;
 pub(in crate::app) use load::HomeCover;
+#[cfg(not(feature = "app-test"))]
+pub(in crate::app) use txt::is_text;
 pub(in crate::app) mod log;
 #[cfg(feature = "app-test")]
 mod observer;

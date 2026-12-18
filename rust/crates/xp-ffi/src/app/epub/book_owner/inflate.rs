@@ -140,6 +140,9 @@ mod tests;
 pub(in crate::app::epub) struct ChapterScratch {
     pub(super) reserved: Option<InflateStorage>,
     pub(in crate::app::epub) memory_failure: bool,
+    // Home retries only allocation failures inside ZIP streaming. Lookup,
+    // normalization and protected reads use the ordinary failure path.
+    pub(super) zip_allocation_failed: bool,
 }
 
 pub(super) struct Inflater {

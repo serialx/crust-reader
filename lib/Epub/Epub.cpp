@@ -16,6 +16,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <xp_book.h>
+#include <xp_source_cover.h>
 
 #include <cassert>
 #include <cstdlib>
@@ -922,6 +923,20 @@ namespace {
 StaticSemaphore_t gifGenerationMutexStorage;
 const SemaphoreHandle_t gifGenerationMutex = xSemaphoreCreateMutexStatic(&gifGenerationMutexStorage);
 
+void gifExtractLog(const std::string& path, uint32_t event) {
+  switch (static_cast<XpBookGifExtractDiagnostic>(event)) {
+    case XP_BOOK_GIF_OPEN_FAILED:
+      LOG_ERR("EBP", "Failed to create GIF extraction file: %s", path.c_str());
+      break;
+    case XP_BOOK_GIF_STREAM_FAILED:
+      LOG_ERR("EBP", "GIF extraction failed, exceeded byte limit, or could not close: %s", path.c_str());
+      break;
+    case XP_BOOK_GIF_REMOVE_FAILED:
+      LOG_ERR("EBP", "Failed to remove GIF temporary file: %s", path.c_str());
+      break;
+  }
+}
+
 bool extractGifCover(const Epub& epub, const std::string& href, const std::string& path, bool* outOfMemory) {
   HalFile file;
   struct Context {
@@ -931,40 +946,30 @@ bool extractGifCover(const Epub& epub, const std::string& href, const std::strin
     HalFile& file;
     bool* outOfMemory;
   } context{epub, href, path, file, outOfMemory};
-  const XpBookGifExtractServices services{
-      &context,
-      [](void* opaque, uint32_t operation) -> uint8_t {
-        auto& ctx = *static_cast<Context*>(opaque);
-        switch (static_cast<XpBookGifExtractOperation>(operation)) {
-          case XP_BOOK_GIF_OPEN:
-            return Storage.openFileForWrite("EBP", ctx.path, ctx.file);
-          case XP_BOOK_GIF_STREAM: {
-            GifLimitedWriter limited(ctx.file, GifCommon::MAX_FILE_BYTES);
-            return ctx.epub.readItemContentsToStream(ctx.href, limited, 1024, false, ctx.outOfMemory);
-          }
-          case XP_BOOK_GIF_CLOSE:
-            return ctx.file.close();
-          case XP_BOOK_GIF_REMOVE:
-            return Storage.remove(ctx.path.c_str());
-          case XP_BOOK_GIF_EXISTS:
-            return Storage.exists(ctx.path.c_str());
-        }
-        return 0;
-      },
-      [](void* opaque, uint32_t event) {
-        auto& ctx = *static_cast<Context*>(opaque);
-        switch (static_cast<XpBookGifExtractDiagnostic>(event)) {
-          case XP_BOOK_GIF_OPEN_FAILED:
-            LOG_ERR("EBP", "Failed to create GIF extraction file: %s", ctx.path.c_str());
-            break;
-          case XP_BOOK_GIF_STREAM_FAILED:
-            LOG_ERR("EBP", "GIF extraction failed, exceeded byte limit, or could not close: %s", ctx.path.c_str());
-            break;
-          case XP_BOOK_GIF_REMOVE_FAILED:
-            LOG_ERR("EBP", "Failed to remove GIF temporary file: %s", ctx.path.c_str());
-            break;
-        }
-      }};
+  const XpBookGifExtractServices services{&context,
+                                          [](void* opaque, uint32_t operation) -> uint8_t {
+                                            auto& ctx = *static_cast<Context*>(opaque);
+                                            switch (static_cast<XpBookGifExtractOperation>(operation)) {
+                                              case XP_BOOK_GIF_OPEN:
+                                                return Storage.openFileForWrite("EBP", ctx.path, ctx.file);
+                                              case XP_BOOK_GIF_STREAM: {
+                                                GifLimitedWriter limited(ctx.file, GifCommon::MAX_FILE_BYTES);
+                                                return ctx.epub.readItemContentsToStream(ctx.href, limited, 1024, false,
+                                                                                         ctx.outOfMemory);
+                                              }
+                                              case XP_BOOK_GIF_CLOSE:
+                                                return ctx.file.close();
+                                              case XP_BOOK_GIF_REMOVE:
+                                                return Storage.remove(ctx.path.c_str());
+                                              case XP_BOOK_GIF_EXISTS:
+                                                return Storage.exists(ctx.path.c_str());
+                                            }
+                                            return 0;
+                                          },
+                                          [](void* opaque, uint32_t event) {
+                                            auto& ctx = *static_cast<Context*>(opaque);
+                                            gifExtractLog(ctx.path, event);
+                                          }};
   return xp_book_gif_extract(&services) != 0;
 }
 }  // namespace
@@ -986,13 +991,228 @@ struct Epub::CoverContext {
   std::string gifOutput{};
   std::optional<HalFile> source{};
   std::optional<HalFile> output{};
+#ifndef ARDUINO
+  // BookOracle exercises the original native source transaction.
   std::unique_ptr<BookMetadataCache::BookMetadata> metadata{};
   std::unique_ptr<ZipFile> zip{};
+#endif
 
   std::string target() const {
     return mode == BookCoverMode::Cover ? epub.getCoverBmpPath(cropped, original) : epub.getThumbBmpPath(height);
   }
 };
+
+struct SourceCoverFiles {
+  using CoverContext = Epub::CoverContext;
+
+  static uint8_t operation(void* opaque, uint32_t operation, uint32_t argument) {
+    auto& ctx = *static_cast<CoverContext*>(opaque);
+    const auto& epub = ctx.epub;
+    switch (static_cast<XpBookCoverOperation>(operation)) {
+      case XP_BOOK_COVER_TARGET_EXISTS:
+        if (ctx.gifTarget.empty()) return Storage.exists(ctx.target().c_str());
+        return Storage.exists(ctx.gifTarget.c_str());
+      case XP_BOOK_COVER_MAKE_RASTER_SOURCE:
+        ctx.sourcePath =
+            epub.cachePath + (argument == static_cast<uint32_t>(BookImageKind::Jpeg) ? "/.cover.jpg" : "/.cover.png");
+        break;
+      case XP_BOOK_COVER_OPEN_SOURCE:
+        ctx.source.emplace();
+        return Storage.openFileForRead("EBP", ctx.sourcePath, *ctx.source);
+      case XP_BOOK_COVER_OPEN_TARGET:
+        ctx.output.emplace();
+        if (ctx.gifOutput.empty()) return Storage.openFileForWrite("EBP", ctx.target(), *ctx.output);
+        return Storage.openFileForWrite("EBP", ctx.gifOutput, *ctx.output);
+      case XP_BOOK_COVER_CLOSE_SOURCE:
+        return ctx.source->close();
+      case XP_BOOK_COVER_CLOSE_TARGET:
+        return ctx.output->close();
+      case XP_BOOK_COVER_REMOVE_SOURCE:
+        return Storage.remove(ctx.sourcePath.c_str());
+      case XP_BOOK_COVER_REMOVE_TARGET:
+        return Storage.remove(ctx.target().c_str());
+      case XP_BOOK_COVER_CREATE_EMPTY: {
+        HalFile file;
+        const bool ok = Storage.openFileForWrite("EBP", ctx.target(), file);
+        if (!ok && argument) LOG_ERR("EBP", "Could not cache missing thumbnail");
+        return ok;
+      }
+      case XP_BOOK_COVER_PREPARE_GIF_TARGET:
+        ctx.gifTarget = ctx.target();
+        break;
+      case XP_BOOK_COVER_LOCK:
+        return gifGenerationMutex && xSemaphoreTake(gifGenerationMutex, portMAX_DELAY) == pdTRUE;
+      case XP_BOOK_COVER_UNLOCK:
+        xSemaphoreGive(gifGenerationMutex);
+        break;
+      case XP_BOOK_COVER_MAKE_GIF_PATHS:
+        ctx.sourcePath = epub.cachePath + "/.cover.gif";
+        ctx.gifOutput = ctx.gifTarget + ".tmp";
+        break;
+      case XP_BOOK_COVER_RENAME_TARGET:
+        return Storage.rename(ctx.gifOutput.c_str(), ctx.gifTarget.c_str());
+      case XP_BOOK_COVER_EXISTS_SOURCE:
+        return Storage.exists(ctx.sourcePath.c_str());
+      case XP_BOOK_COVER_EXISTS_TARGET_TEMP:
+        return Storage.exists(ctx.gifOutput.c_str());
+      case XP_BOOK_COVER_REMOVE_TARGET_TEMP:
+        return Storage.remove(ctx.gifOutput.c_str());
+      case XP_BOOK_COVER_RELEASE_GIF_HANDLES:
+        ctx.output.reset();
+        ctx.source.reset();
+        std::string{}.swap(ctx.gifOutput);
+        std::string{}.swap(ctx.sourcePath);
+        break;
+      default:
+        return 0;
+    }
+    return 0;
+  }
+
+  static void log(void* opaque, uint32_t event, uint32_t value) {
+    auto& ctx = *static_cast<CoverContext*>(opaque);
+    switch (static_cast<XpBookCoverDiagnostic>(event)) {
+      case XP_BOOK_COVER_LOG_CACHE_COVER:
+        LOG_ERR("EBP", "Cannot generate cover BMP, cache not loaded");
+        break;
+      case XP_BOOK_COVER_LOG_EMPTY_COVER:
+        LOG_ERR("EBP", "No known cover image");
+        break;
+      case XP_BOOK_COVER_LOG_JPEG_COVER_START:
+        LOG_DBG("EBP", "Generating BMP from JPG cover image (%s mode%s)", ctx.cropped ? "cropped" : "fit",
+                ctx.original ? ", original thresholds" : "");
+        break;
+      case XP_BOOK_COVER_LOG_PNG_COVER_START:
+        LOG_DBG("EBP", "Generating BMP from PNG cover image (%s mode%s)", ctx.cropped ? "cropped" : "fit",
+                ctx.original ? ", original thresholds" : "");
+        break;
+      case XP_BOOK_COVER_LOG_PNG_COVER_FAILED:
+        LOG_ERR("EBP", "Failed to generate BMP from PNG cover image");
+        break;
+      case XP_BOOK_COVER_LOG_COVER_CONVERT_FAILED:
+        LOG_ERR("EBP", "Failed to generate BMP from cover image");
+        break;
+      case XP_BOOK_COVER_LOG_JPEG_COVER_END:
+        LOG_DBG("EBP", "Generated BMP from JPG cover image, success: %s", value ? "yes" : "no");
+        break;
+      case XP_BOOK_COVER_LOG_PNG_COVER_END:
+        LOG_DBG("EBP", "Generated BMP from PNG cover image, success: %s", value ? "yes" : "no");
+        break;
+      case XP_BOOK_COVER_LOG_UNSUPPORTED_COVER:
+        LOG_ERR("EBP", "Cover image is not a supported format, skipping");
+        break;
+      case XP_BOOK_COVER_LOG_CACHE_THUMB:
+        LOG_ERR("EBP", "Cannot generate thumb BMP, cache not loaded");
+        break;
+      case XP_BOOK_COVER_LOG_OOM_SOURCE:
+        LOG_ERR("EBP", "OOM: cover metadata");
+        break;
+      case XP_BOOK_COVER_LOG_OPEN_SOURCE_METADATA:
+        LOG_ERR("EBP", "Could not open EPUB for cover metadata");
+        break;
+      case XP_BOOK_COVER_LOG_EMPTY_THUMB:
+        LOG_DBG("EBP", "No known cover image for thumbnail");
+        break;
+      case XP_BOOK_COVER_LOG_JPEG_THUMB_START:
+        LOG_DBG("EBP", "Generating thumb BMP from JPG cover image");
+        break;
+      case XP_BOOK_COVER_LOG_PNG_THUMB_START:
+        LOG_DBG("EBP", "Generating thumb BMP from PNG cover image");
+        break;
+      case XP_BOOK_COVER_LOG_JPEG_THUMB_FAILED:
+        LOG_ERR("EBP", "Failed to generate thumb BMP from JPG cover image");
+        break;
+      case XP_BOOK_COVER_LOG_PNG_THUMB_FAILED:
+        LOG_ERR("EBP", "Failed to generate thumb BMP from PNG cover image");
+        break;
+      case XP_BOOK_COVER_LOG_JPEG_THUMB_END:
+        LOG_DBG("EBP", "Generated thumb BMP from JPG cover image, success: %s", value ? "yes" : "no");
+        break;
+      case XP_BOOK_COVER_LOG_PNG_THUMB_END:
+        LOG_DBG("EBP", "Generated thumb BMP from PNG cover image, success: %s", value ? "yes" : "no");
+        break;
+      case XP_BOOK_COVER_LOG_UNSUPPORTED_THUMB:
+        LOG_ERR("EBP", "Cover image is not a supported format, skipping thumbnail");
+        break;
+      case XP_BOOK_COVER_LOG_GIF_LOCK:
+        LOG_ERR("EBP", "Failed to lock GIF cache generation");
+        break;
+      case XP_BOOK_COVER_LOG_GIF_OPEN_SOURCE:
+        LOG_ERR("EBP", "Failed to open extracted GIF: %s", ctx.sourcePath.c_str());
+        break;
+      case XP_BOOK_COVER_LOG_GIF_OPEN_TARGET:
+        LOG_ERR("EBP", "Failed to create GIF BMP: %s", ctx.gifTarget.c_str());
+        break;
+      case XP_BOOK_COVER_LOG_GIF_RENAME:
+        LOG_ERR("EBP", "Failed to publish GIF BMP: %s", ctx.gifTarget.c_str());
+        break;
+      case XP_BOOK_COVER_LOG_GIF_REMOVE_TEMP:
+        LOG_ERR("EBP", "Failed to remove GIF temporary file: %s", (value ? ctx.gifOutput : ctx.sourcePath).c_str());
+        break;
+    }
+  }
+
+#ifdef ARDUINO
+  static constexpr XpSourceCover leaves() {
+    static_assert(sizeof(CoverContext) <= 64 * sizeof(void*) && alignof(CoverContext) <= alignof(uint64_t));
+    return {[](void* files, void* object, int32_t height, bool* oom) {
+              new (files)
+                  CoverContext{sourcecover::book(object), BookCoverMode::SourceThumbnail, height, false, false, oom};
+            },
+            [](void* files) { std::destroy_at(static_cast<CoverContext*>(files)); },
+            operation,
+            log,
+            [](void* files) {
+              auto& ctx = *static_cast<CoverContext*>(files);
+              return Storage.openFileForWrite("EBP", ctx.sourcePath, ctx.source.emplace());
+            },
+            [](void* files, const uint8_t* bytes, size_t length) {
+              return static_cast<CoverContext*>(files)->source->write(bytes, length);
+            },
+            [](void* files, uint32_t event) { gifExtractLog(static_cast<CoverContext*>(files)->sourcePath, event); },
+            [](void* files, bool flush) {
+              auto& source = static_cast<CoverContext*>(files)->source;
+              if (flush) source->flush();
+              const bool closed = source->close();
+              if (flush) source.reset();
+              return closed;
+            },
+            [](void* files, void* storage, XpCoverCodec* codec, uint32_t kind, int32_t width, int32_t height,
+               size_t scratch) {
+              auto& c = *static_cast<CoverContext*>(files);
+              switch (static_cast<BookImageKind>(kind)) {
+                case BookImageKind::Jpeg:
+                  return sourcecover::jpeg(storage, *codec, *c.source, *c.output, width, height, c.outOfMemory);
+                case BookImageKind::Png:
+                  return sourcecover::png(storage, *codec, *c.source, *c.output, width, height, c.outOfMemory, scratch);
+                case BookImageKind::Gif:
+                  sourcecover::gif(storage, *codec, *c.source, *c.output, width, height, c.outOfMemory);
+                  return true;
+                case BookImageKind::Unsupported:
+                  break;
+              }
+              return false;
+            },
+            [](void* storage, uint32_t kind, bool success) {
+              switch (static_cast<BookImageKind>(kind)) {
+                case BookImageKind::Jpeg:
+                  return sourcecover::closeJpeg(storage, success);
+                case BookImageKind::Png:
+                  return sourcecover::closePng(storage);
+                case BookImageKind::Gif:
+                  return sourcecover::closeGif(storage, success);
+                case BookImageKind::Unsupported:
+                  break;
+              }
+            },
+            GifCommon::MAX_FILE_BYTES};
+  }
+#endif
+};
+
+#ifdef ARDUINO
+const XpSourceCover XP_SOURCE_COVER = SourceCoverFiles::leaves();
+#endif
 
 bool Epub::generateBmp(CoverContext& context) const {
   static_assert(sizeof(void*) != 4 || sizeof(CoverContext) <= 256);
@@ -1002,9 +1222,6 @@ bool Epub::generateBmp(CoverContext& context) const {
         auto& ctx = *static_cast<CoverContext*>(opaque);
         const auto& epub = ctx.epub;
         switch (static_cast<XpBookCoverOperation>(operation)) {
-          case XP_BOOK_COVER_TARGET_EXISTS:
-            if (ctx.gifTarget.empty()) return Storage.exists(ctx.target().c_str());
-            return Storage.exists(ctx.gifTarget.c_str());
           case XP_BOOK_COVER_CACHE_LOADED:
             return ctx.href || (epub.bookMetadataCache && epub.bookMetadataCache->isLoaded());
           case XP_BOOK_COVER_COPY_COVER:
@@ -1024,6 +1241,7 @@ bool Epub::generateBmp(CoverContext& context) const {
             ctx.ownedHref.emplace(Txt::findCompanionCoverImage(epub.filepath));
             ctx.href = &*ctx.ownedHref;
             break;
+#ifndef ARDUINO
           case XP_BOOK_COVER_NEW_SOURCE:
             ctx.metadata = makeUniqueNoThrow<BookMetadataCache::BookMetadata>();
             ctx.zip = makeUniqueNoThrow<ZipFile>(epub.filepath);
@@ -1049,65 +1267,19 @@ bool Epub::generateBmp(CoverContext& context) const {
             return bool(epub.decryptor);
           case XP_BOOK_COVER_OPEN_PROTECTION:
             return const_cast<Epub&>(epub).openProtection();
-          case XP_BOOK_COVER_SETUP_CACHE:
-            epub.setupCacheDir();
-            break;
           case XP_BOOK_COVER_SOURCE_COVER:
             ctx.href = &ctx.metadata->coverItemHref;
             break;
-          case XP_BOOK_COVER_MAKE_RASTER_SOURCE:
-            ctx.sourcePath = epub.cachePath +
-                             (argument == static_cast<uint32_t>(BookImageKind::Jpeg) ? "/.cover.jpg" : "/.cover.png");
+#endif
+          case XP_BOOK_COVER_SETUP_CACHE:
+            epub.setupCacheDir();
             break;
           case XP_BOOK_COVER_EXTRACT_RASTER:
             return epub.extractItemToFile(*ctx.href, ctx.sourcePath, ctx.outOfMemory);
-          case XP_BOOK_COVER_OPEN_SOURCE:
-            ctx.source.emplace();
-            return Storage.openFileForRead("EBP", ctx.sourcePath, *ctx.source);
-          case XP_BOOK_COVER_OPEN_TARGET:
-            ctx.output.emplace();
-            if (ctx.gifOutput.empty()) return Storage.openFileForWrite("EBP", ctx.target(), *ctx.output);
-            return Storage.openFileForWrite("EBP", ctx.gifOutput, *ctx.output);
-          case XP_BOOK_COVER_CLOSE_SOURCE:
-            return ctx.source->close();
-          case XP_BOOK_COVER_CLOSE_TARGET:
-            return ctx.output->close();
-          case XP_BOOK_COVER_REMOVE_SOURCE:
-            return Storage.remove(ctx.sourcePath.c_str());
-          case XP_BOOK_COVER_REMOVE_TARGET:
-            return Storage.remove(ctx.target().c_str());
-          case XP_BOOK_COVER_CREATE_EMPTY: {
-            HalFile file;
-            return Storage.openFileForWrite("EBP", ctx.target(), file);
-          }
-          case XP_BOOK_COVER_PREPARE_GIF_TARGET:
-            ctx.gifTarget = ctx.target();
-            break;
-          case XP_BOOK_COVER_LOCK:
-            return gifGenerationMutex && xSemaphoreTake(gifGenerationMutex, portMAX_DELAY) == pdTRUE;
-          case XP_BOOK_COVER_UNLOCK:
-            xSemaphoreGive(gifGenerationMutex);
-            break;
-          case XP_BOOK_COVER_MAKE_GIF_PATHS:
-            ctx.sourcePath = epub.cachePath + "/.cover.gif";
-            ctx.gifOutput = ctx.gifTarget + ".tmp";
-            break;
           case XP_BOOK_COVER_EXTRACT_GIF:
             return extractGifCover(epub, *ctx.href, ctx.sourcePath, ctx.outOfMemory);
-          case XP_BOOK_COVER_RENAME_TARGET:
-            return Storage.rename(ctx.gifOutput.c_str(), ctx.gifTarget.c_str());
-          case XP_BOOK_COVER_EXISTS_SOURCE:
-            return Storage.exists(ctx.sourcePath.c_str());
-          case XP_BOOK_COVER_EXISTS_TARGET_TEMP:
-            return Storage.exists(ctx.gifOutput.c_str());
-          case XP_BOOK_COVER_REMOVE_TARGET_TEMP:
-            return Storage.remove(ctx.gifOutput.c_str());
-          case XP_BOOK_COVER_RELEASE_GIF_HANDLES:
-            ctx.output.reset();
-            ctx.source.reset();
-            std::string{}.swap(ctx.gifOutput);
-            std::string{}.swap(ctx.sourcePath);
-            break;
+          default:
+            return SourceCoverFiles::operation(opaque, operation, argument);
         }
         return 0;
       },
@@ -1135,88 +1307,7 @@ bool Epub::generateBmp(CoverContext& context) const {
         }
         return false;
       },
-      [](void* opaque, uint32_t event, uint32_t value) {
-        auto& ctx = *static_cast<CoverContext*>(opaque);
-        switch (static_cast<XpBookCoverDiagnostic>(event)) {
-          case XP_BOOK_COVER_LOG_CACHE_COVER:
-            LOG_ERR("EBP", "Cannot generate cover BMP, cache not loaded");
-            break;
-          case XP_BOOK_COVER_LOG_EMPTY_COVER:
-            LOG_ERR("EBP", "No known cover image");
-            break;
-          case XP_BOOK_COVER_LOG_JPEG_COVER_START:
-            LOG_DBG("EBP", "Generating BMP from JPG cover image (%s mode%s)", ctx.cropped ? "cropped" : "fit",
-                    ctx.original ? ", original thresholds" : "");
-            break;
-          case XP_BOOK_COVER_LOG_PNG_COVER_START:
-            LOG_DBG("EBP", "Generating BMP from PNG cover image (%s mode%s)", ctx.cropped ? "cropped" : "fit",
-                    ctx.original ? ", original thresholds" : "");
-            break;
-          case XP_BOOK_COVER_LOG_PNG_COVER_FAILED:
-            LOG_ERR("EBP", "Failed to generate BMP from PNG cover image");
-            break;
-          case XP_BOOK_COVER_LOG_COVER_CONVERT_FAILED:
-            LOG_ERR("EBP", "Failed to generate BMP from cover image");
-            break;
-          case XP_BOOK_COVER_LOG_JPEG_COVER_END:
-            LOG_DBG("EBP", "Generated BMP from JPG cover image, success: %s", value ? "yes" : "no");
-            break;
-          case XP_BOOK_COVER_LOG_PNG_COVER_END:
-            LOG_DBG("EBP", "Generated BMP from PNG cover image, success: %s", value ? "yes" : "no");
-            break;
-          case XP_BOOK_COVER_LOG_UNSUPPORTED_COVER:
-            LOG_ERR("EBP", "Cover image is not a supported format, skipping");
-            break;
-          case XP_BOOK_COVER_LOG_CACHE_THUMB:
-            LOG_ERR("EBP", "Cannot generate thumb BMP, cache not loaded");
-            break;
-          case XP_BOOK_COVER_LOG_OOM_SOURCE:
-            LOG_ERR("EBP", "OOM: cover metadata");
-            break;
-          case XP_BOOK_COVER_LOG_OPEN_SOURCE_METADATA:
-            LOG_ERR("EBP", "Could not open EPUB for cover metadata");
-            break;
-          case XP_BOOK_COVER_LOG_EMPTY_THUMB:
-            LOG_DBG("EBP", "No known cover image for thumbnail");
-            break;
-          case XP_BOOK_COVER_LOG_JPEG_THUMB_START:
-            LOG_DBG("EBP", "Generating thumb BMP from JPG cover image");
-            break;
-          case XP_BOOK_COVER_LOG_PNG_THUMB_START:
-            LOG_DBG("EBP", "Generating thumb BMP from PNG cover image");
-            break;
-          case XP_BOOK_COVER_LOG_JPEG_THUMB_FAILED:
-            LOG_ERR("EBP", "Failed to generate thumb BMP from JPG cover image");
-            break;
-          case XP_BOOK_COVER_LOG_PNG_THUMB_FAILED:
-            LOG_ERR("EBP", "Failed to generate thumb BMP from PNG cover image");
-            break;
-          case XP_BOOK_COVER_LOG_JPEG_THUMB_END:
-            LOG_DBG("EBP", "Generated thumb BMP from JPG cover image, success: %s", value ? "yes" : "no");
-            break;
-          case XP_BOOK_COVER_LOG_PNG_THUMB_END:
-            LOG_DBG("EBP", "Generated thumb BMP from PNG cover image, success: %s", value ? "yes" : "no");
-            break;
-          case XP_BOOK_COVER_LOG_UNSUPPORTED_THUMB:
-            LOG_ERR("EBP", "Cover image is not a supported format, skipping thumbnail");
-            break;
-          case XP_BOOK_COVER_LOG_GIF_LOCK:
-            LOG_ERR("EBP", "Failed to lock GIF cache generation");
-            break;
-          case XP_BOOK_COVER_LOG_GIF_OPEN_SOURCE:
-            LOG_ERR("EBP", "Failed to open extracted GIF: %s", ctx.sourcePath.c_str());
-            break;
-          case XP_BOOK_COVER_LOG_GIF_OPEN_TARGET:
-            LOG_ERR("EBP", "Failed to create GIF BMP: %s", ctx.gifTarget.c_str());
-            break;
-          case XP_BOOK_COVER_LOG_GIF_RENAME:
-            LOG_ERR("EBP", "Failed to publish GIF BMP: %s", ctx.gifTarget.c_str());
-            break;
-          case XP_BOOK_COVER_LOG_GIF_REMOVE_TEMP:
-            LOG_ERR("EBP", "Failed to remove GIF temporary file: %s", (value ? ctx.gifOutput : ctx.sourcePath).c_str());
-            break;
-        }
-      }};
+      SourceCoverFiles::log};
   return xp_book_cover(&services, static_cast<uint32_t>(context.mode), context.height) != 0;
 }
 

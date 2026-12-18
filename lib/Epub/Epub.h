@@ -20,6 +20,7 @@ struct XpBookMetadataServices;
 
 class Epub {
   friend struct HomeBookStorage;
+  friend struct SourceCoverFiles;
 
  public:
   struct SyncMetadata {

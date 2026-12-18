@@ -30,6 +30,7 @@ struct Context<'a, 'source, 'path> {
     nav_base: Text,
     size: usize,
     guide: Option<Guide>,
+    source_cover: bool,
     failed: bool,
 }
 
@@ -47,6 +48,7 @@ pub(in super::super) fn parse<'source, 'path>(
     paths: &mut Paths,
     metadata: &mut Metadata,
     writer: Option<&mut Writer<'path>>,
+    missing_cover: Option<&mut bool>,
 ) -> bool {
     let mut context = Context {
         items,
@@ -60,9 +62,17 @@ pub(in super::super) fn parse<'source, 'path>(
         nav_base: Text::default(),
         size: 0,
         guide: None,
+        source_cover: missing_cover.is_some(),
         failed: false,
     };
     let ok = context.run();
+    if let Some(missing) = missing_cover {
+        *missing = context.metadata.cover.is_empty()
+            && context
+                .parser
+                .as_ref()
+                .is_some_and(|parser| parser.value(opf::GUIDE).is_empty());
+    }
     ok && !context.failed
 }
 
@@ -83,6 +93,7 @@ pub(in super::super) fn series(
         nav_base: Text::default(),
         size: 0,
         guide: None,
+        source_cover: false,
         failed: false,
     };
     for op in [
@@ -159,6 +170,7 @@ impl Context<'_, '_, '_> {
                     nav_base: Text::default(),
                     size: 0,
                     guide: None,
+                    source_cover: false,
                     failed: false,
                 };
                 let ok = container.run() && !container.failed;
@@ -182,8 +194,11 @@ impl Context<'_, '_, '_> {
                 let size = if self.archive.is_some() {
                     let name = self.items.normalize(self.path()).ok_or(())?;
                     let archive = self.archive.as_mut().ok_or(())?;
-                    // Start each document at the first member, even with duplicate names.
-                    archive.restart_member_search();
+                    // Only source thumbnails continue after container.xml.
+                    // Reader metadata starts each search at the first member.
+                    if !self.source_cover {
+                        archive.restart_member_search();
+                    }
                     archive.lookup(&name).map(|entry| entry.uncompressed_size)
                 } else {
                     self.items.size(self.path())

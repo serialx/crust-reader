@@ -1,7 +1,7 @@
 use super::css::{raster_kind, Span};
 use core::ffi::c_void;
 #[repr(u32)]
-enum Operation {
+pub enum Operation {
     TargetExists = 0,
     CacheLoaded = 1,
     CopyCover = 2,
@@ -38,7 +38,7 @@ enum Operation {
     ReleaseGifHandles = 33,
 }
 #[repr(u32)]
-enum Diagnostic {
+pub enum Diagnostic {
     CacheCover = 0,
     EmptyCover = 1,
     JpegCoverStart = 2,
@@ -174,7 +174,10 @@ fn raster(s: &Services, kind: u32, thumb: bool, height: i32) -> bool {
     s.log(end, success as u32);
     success
 }
-unsafe fn from_href(s: &Services, thumb: bool, height: i32) -> bool {
+/// # Safety
+/// The caller has checked the target and prepared the cache. The href and
+/// file callbacks obey the synchronous borrowing contract of [generate].
+pub unsafe fn from_href(s: &Services, thumb: bool, height: i32) -> bool {
     let href = s.href();
     if href.len == 0 {
         s.log(if thumb { D::EmptyThumb } else { D::EmptyCover }, 0);
@@ -278,7 +281,7 @@ pub struct GifExtractServices {
     pub diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32)>,
 }
 #[repr(u32)]
-enum GifOperation {
+pub enum GifOperation {
     Open,
     Stream,
     Close,

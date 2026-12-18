@@ -1629,9 +1629,12 @@ The named physical continuation is the SDK protected byte stream, including
 
 Home runs the same unpublished load transaction with cache building disabled
 and CSS skipped. It validates TXT and Markdown caches and keeps only the cover
-href and any open protection handle. The native thumbnail converter takes the
-handle in place, including on a cache miss, and retains it through retries.
-`openProtectedBook` remains for sync, sleep covers and source-only thumbnails. The [protection tests](../../test/reader_protection/README.md)
+href and any open protection handle. On an EPUB cache miss, [Home](../../rust/crates/xp-ffi/src/app/epub/book_owner/source_cover.rs)
+reads the package directly, keeps the protection handle through any retry and
+runs the JPEG, PNG or GIF converter against borrowed files. Cover Grid uses
+the same path without probing the cache. Cached thumbnails and TXT companion
+images still use the native facade. `openProtectedBook` remains for sync and
+sleep covers. The [protection tests](../../test/reader_protection/README.md)
 compare these native callers with the Rust reader.
 No key format, protected-book error text or persisted book data changes here.
 

@@ -1392,6 +1392,7 @@ mod backup_lifetime_tests {
     static GENERATED: AtomicBool = AtomicBool::new(false);
     static UPDATED: AtomicBool = AtomicBool::new(false);
     static RECENT_CLEARED: AtomicBool = AtomicBool::new(false);
+    static ATTEMPTS: AtomicU8 = AtomicU8::new(0);
     static CLOSE_COUNT: AtomicU8 = AtomicU8::new(0);
     unsafe extern "C" fn noop() {}
     unsafe extern "C" fn allocate(_: u8, _: usize) -> *mut u8 {
@@ -1427,15 +1428,24 @@ mod backup_lifetime_tests {
         assert_eq!(MODE.load(Relaxed), 2);
         core::ptr::null_mut()
     }
-    unsafe extern "C" fn source(_: *mut c_void, _: i32, protection: *mut c_void) -> u8 {
+    unsafe extern "C" fn source(
+        _: *mut c_void,
+        _: i32,
+        href: abi::Text,
+        protection: *mut c_void,
+    ) -> u8 {
+        assert!(href.data.is_null());
         assert!(protection.is_null());
-        if MODE.load(Relaxed) == 5 && !GENERATED.swap(true, Relaxed) {
-            return 2;
-        }
+        let attempt = ATTEMPTS.fetch_add(1, Relaxed);
         assert!(RELEASED.load(Relaxed));
         assert!(!UPDATED.load(Relaxed));
         GENERATED.store(true, Relaxed);
-        u8::from(MODE.load(Relaxed) != 3)
+        match MODE.load(Relaxed) {
+            3 => 0, // Ordinary failure clears the stale recent cover.
+            5 if attempt == 0 => 2,
+            6 => 2, // Two allocation failures defer the batch until input.
+            _ => 1,
+        }
     }
     unsafe extern "C" fn close(_: *mut c_void) {
         assert_eq!(CLOSE_COUNT.fetch_add(1, Relaxed), 0);
@@ -1455,6 +1465,7 @@ mod backup_lifetime_tests {
     }
     unsafe extern "C" fn recent(book: *const abi::Book) {
         assert!(GENERATED.load(Relaxed));
+        assert_ne!(MODE.load(Relaxed), 6);
         if MODE.load(Relaxed) != 3 {
             assert_eq!(
                 unsafe { (*book).cover.bytes() },
@@ -1478,7 +1489,7 @@ mod backup_lifetime_tests {
         std::thread_local! {
             static EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
         }
-        unsafe extern "C" fn generate(_: *mut c_void, _: i32, _: *mut c_void) -> u8 {
+        unsafe extern "C" fn generate(_: *mut c_void, _: i32, _: abi::Text, _: *mut c_void) -> u8 {
             EVENTS.with_borrow_mut(|events| events.push("generate"));
             1
         }
@@ -1501,7 +1512,7 @@ mod backup_lifetime_tests {
         services.thumbnail_path = thumbnail;
         services.book_open = open;
         services.book_cache = migrated_cover;
-        services.book_generate_thumb_from_source = generate;
+        services.book_generate_thumb = generate;
         services.book_close = closed;
         services.translate = translate;
         services.popup_draw = popup;
@@ -1585,7 +1596,7 @@ mod backup_lifetime_tests {
         services.book_open = open;
         services.xtc_storage = no_parser;
         services.book_cache = migrated_cover;
-        services.book_generate_thumb_from_source = source;
+        services.book_generate_thumb = source;
         services.book_close = close;
         services.translate = translate;
         services.popup_draw = popup;
@@ -1600,8 +1611,9 @@ mod backup_lifetime_tests {
         runtime.model_unlock = noop;
         let runtime_owner = StableOwner::from(Box::new(runtime));
         let runtime = unsafe { runtime_owner.pointer().as_ref() };
-        for mode in 0..6 {
+        for mode in 0..7 {
             MODE.store(mode, Relaxed);
+            ATTEMPTS.store(0, Relaxed);
             RELEASED.store(false, Relaxed);
             GENERATED.store(false, Relaxed);
             UPDATED.store(false, Relaxed);
@@ -1654,20 +1666,23 @@ mod backup_lifetime_tests {
             );
             masks.save(0, rect, rect, rect, &[1; 8]);
             home.load_covers(&identities);
-            assert_eq!(CLOSE_COUNT.load(Relaxed), [0, 0, 1, 1, 1, 1][mode as usize]);
+            assert_eq!(CLOSE_COUNT.load(Relaxed), u8::from(mode >= 2));
+            assert_eq!(ATTEMPTS.load(Relaxed), [0, 0, 0, 1, 1, 2, 2][mode as usize]);
             let frame = unsafe { &*home.render.get() };
             let generated = mode >= 3;
             assert_eq!(frame.paint.masks.get(0, rect, rect).is_none(), generated);
             assert_eq!(frame.paint.masks.info(0, &thumbnail()).is_none(), generated);
             assert_eq!(GENERATED.load(Relaxed), generated);
             assert_eq!(RELEASED.load(Relaxed), generated);
-            assert_eq!(UPDATED.load(Relaxed), generated);
+            assert_eq!(UPDATED.load(Relaxed), generated && mode != 6);
             assert_eq!(frame.paint.buffer.is_none(), generated);
             assert_eq!(frame.paint.buffer_stored, !generated);
-            assert_eq!(frame.paint.cover_rendered, !generated);
+            assert_eq!(frame.paint.cover_rendered, !generated || mode == 6);
             assert_eq!(frame.paint.covers[0].is_empty(), mode == 3);
             assert_eq!(RECENT_CLEARED.load(Relaxed), mode == 3);
-            if mode > 3 {
+            if mode == 6 {
+                assert_eq!(frame.paint.covers[0].bytes(), b"cover");
+            } else if mode > 3 {
                 assert_eq!(frame.paint.covers[0].bytes(), b"new/thumb_[HEIGHT].bmp");
             }
             GENERATED.store(false, Relaxed);

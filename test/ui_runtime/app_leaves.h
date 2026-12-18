@@ -43,7 +43,6 @@ inline XpAppResources appTestResources() {
       .book_open = [](XpAppBookKind kind, XpAppText path) -> void* { return {}; },
       .book_cache = [](void*, uint8_t*) -> XpAppText { return {}; },
       .book_generate_thumb = [](void* book, int32_t height, XpAppText, void*) -> uint8_t { return {}; },
-      .book_generate_thumb_from_source = [](void* book, int32_t height, void*) -> uint8_t { return {}; },
       .book_close = [](void*) {},
       .path_exists = [](XpAppText path) -> uint8_t { return {}; },
       .thumbnail_path = [](XpAppText base, int32_t height, XpAppTextSink sink, void* context) -> uint8_t { return {}; },

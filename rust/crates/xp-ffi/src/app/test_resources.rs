@@ -40,13 +40,6 @@ unsafe extern "C" fn book_generate_thumb(
 ) -> u8 {
     panic!("unexpected resource callback: book_generate_thumb")
 }
-unsafe extern "C" fn book_generate_thumb_from_source(
-    _arg0: *mut core::ffi::c_void,
-    _arg1: i32,
-    _: *mut core::ffi::c_void,
-) -> u8 {
-    panic!("unexpected resource callback: book_generate_thumb_from_source")
-}
 unsafe extern "C" fn book_close(_: *mut core::ffi::c_void) {
     panic!("unexpected resource callback: book_close")
 }
@@ -151,7 +144,6 @@ pub fn resources() -> Resources {
         book_open,
         book_cache,
         book_generate_thumb,
-        book_generate_thumb_from_source,
         book_close,
         path_exists,
         thumbnail_path,

@@ -10,7 +10,7 @@ New screens use the [Rust UI runtime](rust-ui.md). Rust owns state, layout and i
 |---|---|---|
 | A settings list | `SettingsUiActivity` | [`LanguageSelectActivity`](../../src/activities/settings/LanguageSelectActivity.cpp) |
 | Books and the firmware picker | Rust session and row presenter | [Files](../../rust/crates/xp-ffi/src/app/files/device.rs) |
-| A library list | `RustActivityAdapter` with the shared Rust list and Home resources | [`LibraryListActivity`](../../src/activities/library/LibraryListActivity.cpp) |
+| A library list | Rust session with the shared row presenter | [`Library session`](../../rust/crates/xp-ffi/src/app/library_list/session.rs) |
 | Wi-Fi selection | Rust `StableOwner` adopted from an `Activity` shell | [`wifi_owner`](../../rust/crates/xp-ui/src/network/wifi_owner/mod.rs), [`WifiSelectionActivity`](../../src/activities/network/WifiSelectionActivity.cpp) |
 | A download or update screen | `UpdateUiActivity` | [`OtaUpdateActivity`](../../src/activities/settings/OtaUpdateActivity.cpp) |
 | A modal picker inside an existing C++ facade | `OptionPopup` | [`SettingsActivity`](../../src/activities/settings/SettingsActivity.cpp) |
@@ -65,7 +65,7 @@ facade into the Rust keyboard owner without pushing an extra child.
 
 | Caller | Constructor sites | Use |
 |---|---|---|
-| [LibraryListActivity](../../src/activities/library/LibraryListActivity.cpp) | 350 | Search |
+| [Library session](../../rust/crates/xp-ffi/src/app/library_list/session.rs) | 350 | Search |
 | [CatalogActivity](../../src/activities/CatalogActivity.cpp) | 73 | Online catalog search |
 | [OpdsBookBrowserActivity](../../src/activities/browser/OpdsBookBrowserActivity.cpp) | 618 | LCP passphrase |
 | [OpdsSettingsActivity](../../src/activities/settings/OpdsSettingsActivity.cpp) | 102, 116, 129, 142, 160 | Server settings fields |

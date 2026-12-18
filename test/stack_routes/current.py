@@ -4,6 +4,7 @@ import json
 import re
 from files_rebind import DELIVER, PAINT, SCREEN, additional_routes, rebind_files
 from functools import cache
+from library_rebind import rebind_library
 
 from linked import _elf_words, aliases, require
 
@@ -176,8 +177,8 @@ def qualify(spec, functions, blocks, att, work, proof):
     slot = int(table.split()[0], 16)
     assert _elf_words(image, slot, 1) == [int(functions[library_open]["address"], 16)]
     assert re.search(r"lw\s+(\w+),.* <XP_LIBRARY_STORAGE>\n(?:[^\n]*\n){0,4}[^\n]*jalr\s+\1\b",
-                     blocks["xp_library_list_open"])
-    bind("xp_library_list_open", library_open, "rust/crates/xp-ffi/src/app/library_list.rs:58 and src/activities/library/LibraryListActivity.cpp:42")
+                     blocks["xp_ffi::app::library_list::xp_library_list_open"])
+    bind("xp_ffi::app::library_list::xp_library_list_open", library_open, "src/activities/library/LibraryPhysical.cpp: XP_LIBRARY_STORAGE.open")
     proof["library open"] = dict(slot=hex(slot), target=library_open)
     delete_clippings = one("<xp_ffi::app::clippings::Store<", ">::delete_for_path")
     for label, route in spec["routes"].items():
@@ -365,18 +366,8 @@ def qualify(spec, functions, blocks, att, work, proof):
                 else:
                     assert target.startswith("GfxRenderer::drawUiText(")
             break
-        if label.startswith("r3-rejected-library-"):
-            i = chain.index("library::LibraryIndexFile::open(char const*)")
-            assert chain[i+1] == "library::LibraryIndexFile::openImpl(char const*, bool)"
-            chain[i:i+2] = ["LibraryListActivity::Index::open(bool)", "xp_library_list_open", library_open]
-        # Library and the remaining native facade now share an outlined Rust method.
         if "xp_clippings_p17_p18_delete_for_path" in chain:
-            i = chain.index("xp_clippings_p17_p18_delete_for_path")
-            if label.startswith("library-delete-"):
-                assert chain[i-2].startswith("removeBookFile(") and chain[i-1].startswith("ClippingStoreFacade::")
-                chain[i-2:i+1] = [one("LibraryListActivity::removeBook(", ".part."), "xp_library_list_remove", delete_clippings]
-            else:
-                chain.insert(i+1, delete_clippings)
+            chain.insert(chain.index("xp_clippings_p17_p18_delete_for_path")+1, delete_clippings)
         # The App painter uses the same glyph walk and width engine as the native origin.
         for i, name in enumerate(chain):
             if name.startswith("GfxRenderer::uiPaint()") and "xp_ffi::app::scene::paint" in chain[:i]:
@@ -517,8 +508,6 @@ def qualify(spec, functions, blocks, att, work, proof):
                 chain[i-1:i+1] = [direct, direct + "::{closure#3}"]
             elif n == "xp_ui_scene_gate_reject":
                 chain[i] += "_until_input"
-            elif n.startswith("LibraryListActivity::rows()"):
-                chain[i] = n.replace("rows()", "rows(" + n.split("::")[0] + "::RowContext&)")
             elif n == engine + "fits":
                 band = one("<xp_ffi::app::epub::render_resources::renderer::bands::BandTurn<", ">::query")
                 bind(chain[i-1], band, "rust/crates/xp-ui/src/reader/render.rs:278-279")
@@ -607,11 +596,6 @@ def qualify(spec, functions, blocks, att, work, proof):
                 chain.insert(i+1, confirm)
             if n.endswith(">>::move_book_with_state") and chain[i+1].startswith("CLIPPING_PHYSICAL::"):
                 bind(n, chain[i+1], "rust/crates/xp-ffi/src/app/clippings_native.rs, CLIPPING_PHYSICAL")
-            if n.startswith("LibraryListActivity::rows("):
-                bind(chain[i-1], n, "rust/crates/xp-ui/src/home/list_ffi.rs, Rows height/window")
-            if n.startswith("LibraryListActivity::rows(") and chain[i+1].startswith("freeink::ui::measureWrappedText("):
-                if f"<{chain[i+2]}>" in blocks[n]:
-                    chain.pop(i+1)
         if label.startswith("rust-keyboard-sdk-key-") and "xp_native_sd_diagnostic" in chain:
             # File metrics return None silently. The diagnostic belongs to the
             # general cache miss, before the file-metrics-only substitution.
@@ -708,11 +692,14 @@ def qualify(spec, functions, blocks, att, work, proof):
                     break
         if label.startswith("native-textsettings-"):
             rebind_text(chain, label, spec["routes"], one, bind)
+        if any("LibraryListActivity" in n for n in chain):
+            continue
         if any("FileBrowserActivity" in n for n in chain) and rebind_files(chain, label, one, bind, proof, delivery):
             continue
         rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof)
         rebind_hints(chain, blocks)
     additional_routes(spec["routes"], one, bind, delivery[-1])
+    rebind_library(spec["routes"], one, bind, proof, library_open)
 
 
 def rebind_hints(chain, blocks):
@@ -895,14 +882,9 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
         chain[i:i] = prefix
         return
     if chain[i].startswith(owner+"::buildRustScene("):
-        if owner == "LibraryListActivity":
-            build = one(owner+"::render(RenderLock&&)::{lambda(RustActivityAdapter&")
-            bind(prefix[-1], build, "src/activities/home/"+owner+".cpp:render, renderRowList builder")
-            chain[i:i+1] = prefix + [build, one(owner+"::buildRows(")]
-        else:
-            if owner == "SettingsUiActivity":
-                bind(prefix[-1], chain[i], "src/activities/settings/SettingsUiActivity.cpp:428, virtual builder")
-            chain[i:i] = prefix
+        if owner == "SettingsUiActivity":
+            bind(prefix[-1], chain[i], "src/activities/settings/SettingsUiActivity.cpp:428, virtual builder")
+        chain[i:i] = prefix
         return
     if original in chain and chain[chain.index(original)+1].startswith("RustActivityAdapter::publishRustScene("):
         chain[i:chain.index(original)+1] = prefix + prepare[:1] + [one("RustActivityAdapter::finishPaintedScene(")]
@@ -927,12 +909,6 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
     elif any(n.startswith("GfxRenderer::drawUiText(") for n in chain):
         j = next(j for j,n in enumerate(chain) if n.startswith("GfxRenderer::drawUiText("))
         chain[i:j] = path + [one("ListBandPresentation::text(")]
-    elif owner == "LibraryListActivity":
-        j = next(j for j,n in enumerate(chain) if n.startswith(owner+"::paintHeader("))
-        head = [one("ListBandPresentation::captureHeader(")] if any(n.startswith("ListBandPresentation::captureHeader(") for n in blocks) else []
-        paint = one(owner+"::freezeResource(", "::{lambda(")
-        bind(stamp, paint, source)
-        chain[i:j+1] = path + [*head, stamp, paint]
     else:
         assert any(n.startswith("refreshSharedUiThemeTokens(") for n in chain), (label,owner,chain[i][:55])
         j = next(j for j,n in enumerate(chain) if n.startswith("refreshSharedUiThemeTokens("))

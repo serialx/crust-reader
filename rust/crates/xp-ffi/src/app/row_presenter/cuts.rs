@@ -86,6 +86,16 @@ impl Cuts {
         self.count += 1;
         true
     }
+    pub fn has(&self, handle: u32) -> bool {
+        self.rows[..self.count].iter().any(|r| r.handle == handle)
+    }
+    pub fn forget(&mut self, handle: u32) {
+        for row in &mut self.rows[..self.count] {
+            if row.handle == handle {
+                row.handle = 0;
+            }
+        }
+    }
     pub fn measure(
         &mut self,
         handle: u32,

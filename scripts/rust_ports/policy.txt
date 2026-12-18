@@ -110,7 +110,8 @@ import XP_NETWORK_MODES_PHYSICAL # Layout, visible translation keys and masks, d
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
 import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
 import XP_FILES_PHYSICAL # Inline HAL directory handles, native sort, gesture and popup widget state, icon and layout facts, path result delivery. No Rust targets.
-import XP_LIBRARY_STORAGE # Library inline HAL open and stat, string resize, sleep image cache invalidation and diagnostics. No Rust targets.
+import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
+import XP_LIBRARY_STORAGE # Library inline HAL open and stat, sleep image cache invalidation and diagnostics. No Rust targets.
 import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffer, mutex and diagnostics. No callback into Rust.
 import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_FRONTLIGHT_PANEL # Borrow live settings fields and static masks, sample capabilities, set warmth, promote refresh and log. No callback into Rust.

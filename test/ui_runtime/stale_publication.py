@@ -16,6 +16,8 @@ def adapter(path):
 
 
 def method(path, signature):
+    if path == 'test/home_ui/native_library.cpp':
+        path = 'test/home_ui/native_library.inc'
     source = adapter(path).read_text()
     start = source.index(signature)
     start = source.rfind('\n', 0, start) + 1
@@ -91,6 +93,8 @@ code = r'''
 '''
 for name, spec in families.items():
     path = 'src/activities/' + (spec['folder'] + '/' if spec['folder'] else '') + name
+    if name == 'LibraryListActivity':
+        path = 'test/home_ui/native_library'
     header = adapter(path + '.h').read_text()
     bodies = []
     for ret, member, args in [('void', 'rustPublished', ''),

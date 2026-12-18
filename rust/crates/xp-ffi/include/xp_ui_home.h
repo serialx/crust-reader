@@ -154,6 +154,7 @@ enum {
 #define XP_UI_LIBRARY_NO_RESULTS 0x80000214u
 #define XP_UI_LIBRARY_UNAVAILABLE 0x80000215u
 #define XP_UI_LIBRARY_HELP 0x80000220u
+// Library model probes are host-only. Firmware calls the model directly.
 void xp_ui_library_init(XpUiLibraryState*);
 // For fold and selected expansion, starts lends count group boundaries for this call.
 uint8_t xp_ui_library_event(XpUiLibraryState*, uint8_t event, int32_t value, uint16_t count, const uint16_t* starts);

@@ -208,6 +208,8 @@ extern "C" __attribute__((weak)) const HostOptionAccess XP_EPUB_OPTIONS = {
 // compositions fail immediately if they accidentally route a mode activity here.
 #include <xp_files_physical.h>
 #include <xp_library_list.h>
+#include <xp_library_physical.h>
+extern "C" __attribute__((weak)) const XpLibraryPhysical XP_LIBRARY_PHYSICAL = {};
 #include <xp_network_owner.h>
 // Non-App host archives link the firmware factory without opening a directory.
 extern "C" __attribute__((weak)) const XpFilesPhysical XP_FILES_PHYSICAL = {};

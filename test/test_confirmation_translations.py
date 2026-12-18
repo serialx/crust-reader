@@ -42,8 +42,9 @@ class ConfirmationTranslationsTest(unittest.TestCase):
     def test_callers_use_complete_question_keys(self):
         files = (ROOT / "rust/crates/xp-ffi/src/app/files/mod.rs").read_text()
         self.assertIn("heading: translate(STR_DELETE_ITEM_CONFIRM)", files)
+        library = (ROOT / "rust/crates/xp-ffi/src/app/library_list/session.rs").read_text()
+        self.assertRegex(library, r"heading:\s*label\(if delete \{\s*STR_DELETE_ITEM_CONFIRM\s*\} else \{\s*STR_REMOVE_FROM_RECENTS")
         for filename, dialog, key in (
-            ("src/activities/library/LibraryListActivity.cpp", "DeleteConfirmation", "STR_DELETE_ITEM_CONFIRM"),
             ("src/activities/util/BmpViewerActivity.cpp", "ConfirmationActivity", "STR_SET_SLEEP_COVER_CONFIRM"),
         ):
             with self.subTest(filename=filename):

@@ -5,8 +5,8 @@
 extern "C" {
 #endif
 
-// The activity owns the inline HalFile and all strings. The index remains valid
-// only while that file is open. No leaf retains buffers or calls back into Rust.
+// The Rust visit owns the file and strings. The legacy list ABI below is
+// for host oracles only. Settings still calls xp_library_rebuild on device.
 typedef struct {
   uint32_t header[16];
   void* file;
@@ -15,7 +15,7 @@ typedef struct {
 typedef struct {
   bool (*open)(void*);
   uint32_t (*size)(const uint8_t*);
-  uint8_t* (*resize)(void*, size_t);
+  uint8_t* (*resize)(void*, size_t);  // Host oracle only.
   void (*sleep_image_changed)(const char*);
   void (*cache_error)(const uint8_t*);
   void (*finish_delete)(void* cache, const uint8_t* failed_path);

@@ -14,6 +14,8 @@ ARCHIVE = Path(sys.argv[1])
 def method(path, signature):
     if path == "src/activities/home/FileBrowserActivity.cpp":
         path = "test/home_ui/native_files.inc"
+    if path == "src/activities/library/LibraryListActivity.cpp":
+        path = "test/home_ui/native_library.inc"
     file = SOURCE / path
     source = (native_text(path) if "ReaderChromeListActivity::" in signature
               else file.read_text() if file.is_file() else native_text(path))

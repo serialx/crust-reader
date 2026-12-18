@@ -9,6 +9,7 @@ extern crate alloc;
 type Files = crate::app::files::presentation::Navigation<u32>;
 pub(super) enum Navigation {
     Files(Files),
+    Library(crate::app::library_list::session::Navigation),
     #[cfg(not(feature = "simple-band-compare"))]
     Menu(MenuNavigation),
     #[cfg(not(feature = "simple-band-compare"))]
@@ -19,6 +20,12 @@ extern "C" {
     fn xp_native_reader_list_handoff(slot: *const c_void, navigation: *mut c_void) -> bool;
 }
 
+pub(in crate::app) fn handoff_library(
+    slot: *const c_void,
+    rows: crate::app::library_list::session::Navigation,
+) {
+    install(slot, Navigation::Library(rows));
+}
 pub(in crate::app) fn handoff_files(slot: *const c_void, files: Files) {
     install(slot, Navigation::Files(files));
 }
@@ -65,6 +72,7 @@ unsafe extern "C" fn xp_app_reader_list_navigation_rows(
     delivery: *mut c_void,
 ) -> bool {
     match unsafe { &mut *nav } {
+        Navigation::Library(rows) => rows.replay(delivery),
         Navigation::Files(files) => crate::app::files::device::replay(files, delivery),
         #[cfg(not(feature = "simple-band-compare"))]
         Navigation::Menu(nav) => menu_underlay::menu_rows(nav, delivery),

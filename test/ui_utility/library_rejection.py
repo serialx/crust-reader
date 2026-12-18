@@ -182,7 +182,7 @@ source = source.replace('// DECLARATION', push[:push.index('{')].replace('Activi
 source = source.replace('// PUSH', push)
 source = source.replace('// START', method('src/activities/Activity.cpp', '__attribute__((noinline)) void cancelRejectedDialog(')
                         + '\n' + method('src/activities/Activity.cpp', 'void Activity::startActivityForResult('))
-source = source.replace('// LIBRARY', '\n'.join(method('src/activities/library/LibraryListActivity.cpp', 'void LibraryListActivity::'+n+'(')
+source = source.replace('// LIBRARY', '\n'.join(method('test/home_ui/native_library.inc', 'void LibraryListActivity::'+n+'(')
                                                for n in ['promptRemoveRecentBook', 'promptDeleteBookByPath', 'promptDeleteBook']))
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp)

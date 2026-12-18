@@ -1,5 +1,6 @@
-//! The native activity keeps the open HAL handle, display strings and replay
-//! buffers. Read through the same offset and header leaves as Home.
+//! Library owns one open index and shares the offset and header leaves with Home.
+#[cfg(not(feature = "app-test"))]
+pub(super) mod session;
 extern crate alloc;
 use super::{abi, app, clippings_facade, home_library};
 use crate::{
@@ -18,7 +19,7 @@ use xp_core::library::{
 struct Storage {
     open: unsafe extern "C" fn(*mut c_void) -> bool,
     size: unsafe extern "C" fn(*const u8) -> u32,
-    resize: unsafe extern "C" fn(*mut c_void, usize) -> *mut u8,
+    resize: Option<unsafe extern "C" fn(*mut c_void, usize) -> *mut u8>,
     sleep_image_changed: unsafe extern "C" fn(*const u8),
     cache_error: unsafe extern "C" fn(*const u8),
     finish_delete: unsafe extern "C" fn(*mut c_void, *const u8),
@@ -29,13 +30,15 @@ extern "C" {
 }
 
 #[repr(C)]
+#[derive(Default)]
 struct Index {
     header: Header,
     file: *mut c_void,
     failed: bool,
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "app-test", no_mangle)]
+#[inline(never)]
 unsafe extern "C" fn xp_library_list_open(
     index: &mut Index,
     file: *mut c_void,
@@ -106,12 +109,22 @@ impl<'a> Reader<'a> {
     fn resize(&mut self, n: usize) -> *mut u8 {
         self.len = n;
         unsafe {
+            #[cfg(not(feature = "app-test"))]
+            {
+                let out = &mut *self.output.cast::<super::resources::Text>();
+                if let Some(p) = out.resize_terminated(n) {
+                    return p;
+                }
+                *self.failed = true;
+                return ptr::null_mut();
+            }
+            #[cfg(feature = "app-test")]
             if self.fixed {
                 let p = self.output.cast::<u8>();
                 *p.add(n) = 0;
                 p
             } else {
-                (XP_LIBRARY_STORAGE.resize)(self.output, n)
+                (XP_LIBRARY_STORAGE.resize.unwrap())(self.output, n)
             }
         }
     }
@@ -130,6 +143,9 @@ impl Read for Reader<'_> {
     fn string(&mut self, at: u32, len: usize, append: bool) -> Option<u8> {
         let start = if append { self.len } else { 0 };
         let p = self.resize(start + len);
+        if p.is_null() {
+            return None;
+        }
         let bytes = unsafe { slice::from_raw_parts_mut(p, start + len) };
         if (self.fixed || len != 0) && !self.read(at, &mut bytes[start..]) {
             return None;
@@ -139,6 +155,9 @@ impl Read for Reader<'_> {
     fn append(&mut self, b: &[u8]) {
         let start = self.len;
         let p = self.resize(start + b.len());
+        if p.is_null() {
+            return;
+        }
         unsafe { ptr::copy_nonoverlapping(b.as_ptr(), p.add(start), b.len()) };
     }
     fn fail(&mut self) {
@@ -146,7 +165,8 @@ impl Read for Reader<'_> {
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "app-test", no_mangle)]
+#[inline(never)]
 unsafe extern "C" fn xp_library_list_row(
     index: &mut Index,
     sort: u8,
@@ -205,7 +225,8 @@ unsafe extern "C" fn xp_library_list_row(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "app-test", no_mangle)]
+#[inline(never)]
 unsafe extern "C" fn xp_library_list_filter(
     index: &mut Index,
     sort: u8,
@@ -242,6 +263,9 @@ unsafe extern "C" fn xp_library_list_filter(
                 continue;
             }
             let p = io.resize(io.len);
+            if p.is_null() {
+                return -1;
+            }
             let bytes = unsafe { slice::from_raw_parts_mut(p, io.len) };
             let len = if replay {
                 bytes.iter().position(|&c| c == 0).unwrap_or(bytes.len())
@@ -259,7 +283,8 @@ unsafe extern "C" fn xp_library_list_filter(
     count as i32
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "app-test", no_mangle)]
+#[inline(never)]
 unsafe extern "C" fn xp_library_list_pins(
     index: &mut Index,
     rows: *mut u16,
@@ -301,7 +326,8 @@ unsafe extern "C" fn xp_library_list_pins(
     reader::recent(h, &mut io, &ids[..n], rows, &mut chunk)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "app-test", no_mangle)]
+#[inline(never)]
 unsafe extern "C" fn xp_library_list_remove(
     path: abi::Text,
     owner: *mut c_void,
@@ -327,6 +353,12 @@ unsafe extern "C" fn xp_library_list_remove(
         }
         clippings_facade::storage(|store| store.delete_for_path(bytes, b"epub")).unwrap_or(false)
     };
+    #[cfg(not(feature = "app-test"))]
+    unsafe {
+        drop(core::mem::take(
+            &mut *owner.cast::<super::resources::Text>(),
+        ));
+    }
     unsafe { (XP_LIBRARY_STORAGE.finish_delete)(owner, if ok { ptr::null() } else { path.data }) };
     // A confirmed delete always drops the recent row, even on SD failure.
     recent::remove(bytes);

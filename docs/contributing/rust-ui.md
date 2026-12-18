@@ -20,10 +20,18 @@ The scene interface is `rust/crates/xp-ffi/include/xp_ui.h:8` (ABI version 2).
 `FullScreenMessageActivity` is the synchronous entry-only example;
 `XtcReaderChapterSelectionActivity` is the stateful list example.
 `SettingsUiActivity`, `UpdateUiActivity` and `CatalogUiActivity` share bindings
-within their families. Library and network screens other than mode
+within their families. Network screens other than mode
 and Wi-Fi selection use `RustActivityAdapter` with their Rust models and native
 resource bindings.
 Home calls its Rust model and view directly and has no native activity class.
+
+The [Library session](../../rust/crates/xp-ffi/src/app/library_list/session.rs)
+owns the open index, pins, search and group maps. Only entry prunes Recent
+and checks dirty and metadata flags. The shared row presenter publishes the
+painted tab's scroll feedback and header controls. The render token protects
+the visible window of up to 24 rows. On exit, navigation takes the query and
+painted state. To replay, it reopens the index and builds a private window.
+The renderer checks the rebuilt rows against the saved receipt.
 
 Network mode selection is a Rust `StableOwner` in `app/network_modes`.
 `xp-ui::network::modes_owner` owns its list, input, scene publication and result
@@ -153,7 +161,7 @@ it; when generating with `--strip-unused` and an explicit `--src-dirs`, keep
 `test/i18n_oracle/test_ids.py` checks the mixed-language scan and matching IDs.
 
 The former Home exports and mirrored C layouts are removed. `xp_ui_home.h` still
-supplies the Files layout and the Library scene interface. The
+supplies layout facts for Files and Library. The
 `app-test` feature provides host-only setup, observations and historical oracle
 adapters; it must never be enabled for firmware. Some adapters replace named inner
 methods to preserve their original fixture boundary. Separate composition tests
@@ -318,9 +326,8 @@ drops the pending owner before redraw. The
 actual-App result compositions, native geometry comparisons and manual Miri
 negative/layout checks.
 
-The `ReaderChromeListActivity` base and its final Bookmarks subclass are removed. Library
-uses `RustActivityAdapter` and retains `ReaderChromeCommands` and the
-theme sampler. EPUB and TXT use the [Rust end view](../../rust/crates/xp-ffi/src/app/epub/children/end.rs).
+The `ReaderChromeListActivity` base and its final Bookmarks subclass are removed.
+EPUB and TXT use the [Rust end view](../../rust/crates/xp-ffi/src/app/epub/children/end.rs).
 The end owner lends up to four labels and storage for 16 commands. Rust prepares
 the list, publishes the selection and hit layout under the input lock, then
 refreshes while the band source is installed. On teardown, `EndOfBookOptions`
@@ -348,10 +355,10 @@ and text into caller storage. Native consumers include the following.
 
 | Native caller | Facade entry  |
 | --- | ---  |
-| LibraryListActivity | `removeBookFile` → BookCacheUtils → `deleteForFilePath`  |
 | WebDAV and web file jobs | Move and delete  |
 
-Files calls the Rust clipping store directly for rename and delete.
+Files and Library call the Rust clipping store directly when deleting a book.
+Files also calls it for rename.
 Manual and sleep sync call the same [Rust transaction](../../rust/crates/xp-ffi/src/app/clippings/transfer.rs)
 through `xp_sync_clippings`. [ClippingSync](../../src/clippings/ClippingSync.cpp)
 lends the HTTP client, request buffer and text storage. Rust clears the deletion
@@ -502,8 +509,7 @@ Native callers still use these bridges.
 `xp_ui_scene_gate_*`, `xp_ui_command_next_capacity` and
 `xp_ui_reader_theme_compose` retire only when their last actual native callers
 retire. Rust owners already call the typed functions directly. Keep the common
-commands in `ReaderChromeListActivity.{cpp,h}` for Library and the sampler
-for Library and EndOfBookOptions. Retiring
+theme sampler for native screens including EndOfBookOptions. Retiring
 native Bookmarks alone does not remove those consumers. Keep reader/XTC
 exports and physical drawing services for as long as their callers remain.
 

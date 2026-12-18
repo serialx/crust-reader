@@ -602,15 +602,6 @@
     ]
   ],
   [
-    "LibraryListActivity::rows(LibraryListActivity::RowContext&)::{lambda(void*, unsigned long, long, unsigned char, unsigned char, short)#1}::_FUN(void*, unsigned long, long, unsigned char, unsigned char, short)",
-    "freeink::ui::measureWrappedText(freeink::ui::DrawTarget const&, char const*, freeink::ui::TextStyle, short)",
-    [
-      [
-        "RowCuts::measure(GfxRenderer&, RowCuts*, unsigned long, char const*, int, unsigned char, unsigned char, short)"
-      ]
-    ]
-  ],
-  [
     "SDCardManager::replaceFile(char const*, char const*)",
     "ExFatFile::rename(ExFatFile*, char const*)",
     [

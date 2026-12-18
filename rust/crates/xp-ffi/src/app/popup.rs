@@ -29,8 +29,12 @@ const _: () = assert!(core::mem::size_of::<Facts>() == 40);
     not(any(test, feature = "app-test"))
 ))]
 extern "C" {
-    fn xp_native_popup_band(message: *const u8, rect: *mut Rect, percent: i32, white: bool)
-        -> bool;
+    pub(super) fn xp_native_popup_band(
+        message: *const u8,
+        rect: *mut Rect,
+        percent: i32,
+        white: bool,
+    ) -> bool;
 }
 
 #[cfg(all(

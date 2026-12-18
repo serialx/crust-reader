@@ -7,6 +7,7 @@ pub const COLLAPSE: u8 = 8;
 pub const EXPAND: u8 = 9;
 pub const CLEAR_QUERY: u8 = 10;
 pub const SORT: u8 = 11;
+pub const REBUILD: u8 = 12;
 pub const EXPAND_SELECTED: u8 = 13;
 pub const OPEN_PINNED: u8 = 14;
 
@@ -310,7 +311,7 @@ impl State {
                     return out;
                 }
                 5 if self.degraded == 0 && f.long_touch == 0 => {
-                    out.effect.kind = 12;
+                    out.effect.kind = REBUILD;
                     return out;
                 }
                 6 if f.long_touch == 0 => {

@@ -10,21 +10,24 @@ use core::{
 use presentation::{Action, Chrome, Loan};
 use xp_ui::home::file_view::{self, Layout};
 mod card;
+pub(in crate::app) fn cache_path(path: &[u8]) -> Option<Text> {
+    (&Card::default()).cache_path(path)
+}
 mod paint;
 use card::Card;
 use paint::Display;
 
 #[repr(C)]
-struct Gesture {
-    x: i16,
-    y: i16,
-    touch: bool,
-    held: bool,
-    contact: bool,
+pub(in crate::app) struct Gesture {
+    pub(in crate::app) x: i16,
+    pub(in crate::app) y: i16,
+    pub(in crate::app) touch: bool,
+    pub(in crate::app) held: bool,
+    pub(in crate::app) contact: bool,
 }
 
 #[repr(C)]
-struct Physical {
+pub(in crate::app) struct Physical {
     open: unsafe extern "C" fn(*mut c_void, *const u8, *mut c_void) -> bool,
     close: unsafe extern "C" fn(*mut c_void),
     directory: unsafe extern "C" fn(*mut c_void) -> bool,
@@ -37,19 +40,19 @@ struct Physical {
     hidden: unsafe extern "C" fn() -> bool,
     rmdir: unsafe extern "C" fn(*const u8) -> bool,
     changed: unsafe extern "C" fn(*const u8),
-    init: unsafe extern "C" fn(*mut c_void),
-    destroy: unsafe extern "C" fn(*mut c_void),
+    pub(in crate::app) init: unsafe extern "C" fn(*mut c_void),
+    pub(in crate::app) destroy: unsafe extern "C" fn(*mut c_void),
     show: unsafe extern "C" fn(*mut c_void, *const u8, *const *const u8, i32, *mut i32),
-    gesture: unsafe extern "C" fn(bool, bool, u8) -> Gesture,
+    pub(in crate::app) gesture: unsafe extern "C" fn(bool, bool, u8) -> Gesture,
     layout: unsafe extern "C" fn(*mut Layout, *mut bool, *mut bool),
-    map: unsafe extern "C" fn(*mut *const u8),
+    pub(in crate::app) map: unsafe extern "C" fn(*mut *const u8),
     icon: unsafe extern "C" fn(*const u8, *mut i16) -> u8,
     #[cfg(not(feature = "band-only"))]
     masks: [*const u8; 5],
     deliver: unsafe extern "C" fn(*const abi::Legacy, *mut c_void, abi::Text, bool),
 }
 extern "C" {
-    static XP_FILES_PHYSICAL: Physical;
+    pub(in crate::app) static XP_FILES_PHYSICAL: Physical;
 }
 
 fn app() -> &'static App {

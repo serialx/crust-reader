@@ -4,6 +4,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+enum { XP_DIALOG_DELETE_UNDERLAY = 1 };
 enum { XP_DIALOG_CONFIRMATION, XP_DIALOG_INTERVAL, XP_DIALOG_MESSAGE };
 typedef struct {
   uint16_t title, format, boundary;

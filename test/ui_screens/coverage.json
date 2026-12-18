@@ -145,7 +145,17 @@
       "reason": "Buffered Home and reader headers use these services. X3 and X4 use band replay and exclude them under FREEINK_BAND_ONLY in RustHeader.cpp:3. HomeListBands tests the buffered path."
     },
     {
-      "source": "src/activities/library/LibraryListActivity.cpp",
+      "source": "src/activities/library/LibraryPhysical.cpp",
+      "status": "captured",
+      "groups": [
+        "library",
+        "library-actions",
+        "library-search"
+      ],
+      "activity": "Library"
+    },
+    {
+      "source": "rust/crates/xp-ffi/src/app/library_list/session.rs",
       "status": "captured",
       "groups": [
         "library",

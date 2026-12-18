@@ -35,11 +35,11 @@ def run_cpp(source, reject=False, extra=()):
 class FacadeRoutes(unittest.TestCase):
     def test_library_resource_lifetime(self):
         source = (HERE / 'facade_library.cpp').read_text()
-        header = (ROOT / 'src/activities/library/LibraryListActivity.h').read_text()
+        header = (ROOT / 'test/home_ui/native_library.h').read_text()
         start = header.index('  StaticSemaphore_t resourceMutexStorage')
         end = header.index('  int listCount(', start)
         source = source.replace('// RESOURCE_LOCK', header[start:end])
-        source += extracted('src/activities/library/LibraryListActivity.cpp', [
+        source += extracted('test/home_ui/native_library.inc', [
             'bool LibraryListActivity::event(', 'void LibraryListActivity::rustPublished()',
             'void LibraryListActivity::applyFilter()',
             'void LibraryListActivity::applyRustEffect(',

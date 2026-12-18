@@ -1,0 +1,30 @@
+#pragma once
+#include "xp_files_physical.h"
+#include "xp_library_list.h"
+struct XpLibraryHeader {
+  XpUiReaderControl headerControls[3];
+  uint8_t headerCount;
+  alignas(uintptr_t) unsigned char scratch[516 * sizeof(uintptr_t)];
+};
+struct XpLibraryBinding {
+  XpLibraryHeader* header;
+  const void* window;
+};
+struct XpLibraryPhysical {
+  void (*init)(HalFile*);
+  void (*close)(HalFile*, uint8_t);
+  void (*destroy)(HalFile*);
+  bool (*metadata)();
+  bool (*enter)(int16_t);
+  uint8_t (*held)();
+  void (*show)(OptionPopup*, const char*, const char*, const char* const*, int, int*);
+  void (*layout)(XpUiLibraryLayout*);
+  void (*position)(char*, const char*, int, int);
+  uint8_t (*icon)(const char*, int16_t*);
+  void (*page)(uint16_t, const char*);
+  void (*summary)(const XpLibraryStats*, bool);
+#if !FREEINK_BAND_ONLY
+  void (*draw)(const XpUiCommand*, XpUiRect, const char*, XpLibraryHeader*);
+#endif
+};
+extern "C" const XpLibraryPhysical XP_LIBRARY_PHYSICAL;

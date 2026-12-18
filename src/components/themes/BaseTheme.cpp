@@ -641,7 +641,13 @@ extern "C" bool xp_native_popup_band(const uint8_t* message, XpUiRect* bounds, i
   const char* text = reinterpret_cast<const char*>(message);
   auto box = text ? BaseTheme::popupBounds(renderer, text) : Rect{bounds->x, bounds->y, bounds->w, bounds->h};
   const PopupRequest request{text, box, percent, refreshPopup};
-  if (white) {
+  if (percent == -1) {
+    // Library rebuild always borrows the outgoing canvas, even for a ROM label.
+    if (text)
+      presentTransientPopup(renderer, {text, box, 0, [](const GfxRenderer& r) { r.displayBuffer(); }});
+    else
+      restorePopupUnderlay(renderer, renderer.presentationSource());
+  } else if (white) {
     // A refused transient leaves the last complete screen visible until the list draws.
     if (RenderLock::heldByCaller()) ListBandPresentation::showWhitePopup(renderer, request);
   } else {

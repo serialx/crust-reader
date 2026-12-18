@@ -29,7 +29,6 @@
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
-#include "library/LibraryListActivity.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "network/UsbDriveActivity.h"
 #include "plugins/PluginCatalogActivity.h"
@@ -51,12 +50,24 @@ XpAppText text(const std::string& value) { return {reinterpret_cast<const uint8_
 std::string owned(XpAppText value) {
   return value.len ? std::string(reinterpret_cast<const char*>(value.data), value.len) : std::string();
 }
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+class DeleteConfirmation final : public ConfirmationActivity {
+ public:
+  using ConfirmationActivity::ConfirmationActivity;
+  bool handsOffDeleteConfirmation() const override { return true; }
+};
+#endif
 // Keep dialog constructor scratch out of the shared launch frame.
 __attribute__((noinline)) void* createDialog(GfxRenderer& renderer, MappedInputManager& input,
                                              const XpDialogLaunch* d) {
   if (!d) return nullptr;
   switch (d->kind) {
     case XP_DIALOG_CONFIRMATION:
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+      if (d->style == XP_DIALOG_DELETE_UNDERLAY)
+        return ownLegacy(makeUniqueNoThrow<DeleteConfirmation>(renderer, input, owned(d->heading), owned(d->body)))
+            .release();
+#endif
       return ownLegacy(makeUniqueNoThrow<ConfirmationActivity>(renderer, input, owned(d->heading), owned(d->body),
                                                                owned(d->cancel), owned(d->confirm)))
           .release();
@@ -113,8 +124,6 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
           switch (launch->kind) {
             case XP_APP_KEYBOARD:
               return createKeyboard(renderer, input, launch->value.keyboard);
-            case XP_APP_LIBRARY:
-              return makeUniqueNoThrow<LibraryListActivity>(renderer, input);
             case XP_APP_OPDS: {
               const auto& servers = OPDS_STORE.getServers();
               if (launch->value.opds_server >= servers.size()) return nullptr;
@@ -177,9 +186,7 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
         // Adoption reads facts before publication; identity then stays immutable.
         if (!owner.identified) {
           const auto& name = activity->name;
-          if (name == "Library")
-            owner.kind = XP_APP_LIBRARY;
-          else if (name == "OpdsBookBrowser")
+          if (name == "OpdsBookBrowser")
             owner.kind = XP_APP_OPDS;
           else if (name == "PluginCatalog")
             owner.kind = XP_APP_PLUGINS;

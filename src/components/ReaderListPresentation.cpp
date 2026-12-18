@@ -3,6 +3,7 @@
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include <I18n.h>
 #include <Memory.h>
+#include <xp_library_physical.h>
 #include <xp_ui_home.h>
 #include <xp_ui_reader_chrome.h>
 #include <xp_ui_utility.h>
@@ -13,11 +14,14 @@
 #include "UiAppHelpers.h"
 #include "fontIds.h"
 
+bool describeLibraryLeaf(const XpUiCommand&, const char*, SleepListLeaf&);
+bool freezeLibraryHeader(ListBandPresentation&, const XpUiCommand&, XpUiRect, const char*, XpLibraryHeader&);
 extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
 
 namespace {
 // XpReaderListResources kind outside the reader screen range.
+constexpr uint8_t LIBRARY = 0xfe;
 constexpr uint8_t FILES = 0xff;
 constexpr uint32_t intervalResource = 0x40000000;
 constexpr uint32_t intervalFooter = intervalResource | 1001;
@@ -63,6 +67,20 @@ XpUiCommand headerCommand(XpUiCommand command, uint8_t kind) {
 
 bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
   auto& b = *static_cast<Bindings*>(raw);
+  if (b.record.kind == LIBRARY) {
+    if (c.resource == XP_UI_LIBRARY_FOOTER) {
+      leaf.kind = SleepListLeaf::Kind::Footer;
+      for (unsigned i = 0; i < 4; ++i) leaf.labels[i] = b.label(0x80000120u + i);
+    } else if (c.kind == XP_UI_BITMAP) {
+      leaf.kind = SleepListLeaf::Kind::Icon;
+      leaf.icon = c.resource == XP_UI_READER_DELETE_ICON ? freeink::ui::bitmapFromIcon(icon_trash_2_24)
+                                                         : listIconFor(static_cast<UIIcon>(*b.label(c.resource)), 32);
+    } else {
+      const auto* text = b.label(c.resource);
+      if (!describeLibraryLeaf(c, text, leaf) && !text) return false;
+    }
+    return true;
+  }
   if (b.record.kind == FILES) {
     if (c.resource >= XP_UI_FILE_HEADER_FOLDER && c.resource <= XP_UI_FILE_HEADER_PICKER) {
       leaf.kind = SleepListLeaf::Kind::Header;
@@ -245,12 +263,15 @@ bool prepareReaderList(ListBandPresentation& frame, const XpUiScene& scene, cons
       return frame.screenHeader(headerCommand(c, args.kind), clip, args.text(source.context, c.resource), nullptr, true,
                                 nullptr, args.frozen);
     }
+    if (args.kind == LIBRARY && c.resource == XP_UI_LIBRARY_HEADER)
+      return freezeLibraryHeader(frame, c, clip, args.text(source.context, c.resource),
+                                 *static_cast<XpLibraryBinding*>(source.context)->header);
     if (args.kind == FILES && args.flags && c.resource == XP_UI_FILE_HEADER_FOLDER) return true;
     Bindings bindings{*static_cast<const ReaderRecord*>(args.storage), &args, source.context};
     SleepListLeaf leaf;
     return describe(&bindings, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
   };
-  if (args.kind == FILES) {
+  if (args.kind == FILES || args.kind == LIBRARY) {
     RowCuts cuts;
     cuts.read(scene.commands, scene.command_count);
     auto& record = *static_cast<ReaderRecord*>(args.storage);

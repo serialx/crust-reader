@@ -83,6 +83,16 @@ impl Text {
         self.bytes.capacity()
     }
 
+    /// The Library reader fills this exact extent and keeps the trailing NUL.
+    pub(super) fn resize_terminated(&mut self, n: usize) -> Option<*mut u8> {
+        let size = n.checked_add(1)?;
+        self.bytes
+            .try_reserve_exact(size.saturating_sub(self.bytes.len()))
+            .ok()?;
+        self.bytes.resize(size, 0);
+        self.bytes[n] = 0;
+        Some(self.bytes.as_mut_ptr())
+    }
     pub fn bytes(&self) -> &[u8] {
         self.bytes
             .get(..self.bytes.len().saturating_sub(1))

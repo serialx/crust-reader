@@ -191,7 +191,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/library_methods.inc
   COMMAND ${Python3_EXECUTABLE} ${LIBRARY_HEADER_TEST}/library_methods.py ${REPO_ROOT}
     ${CMAKE_CURRENT_BINARY_DIR}/library_methods.inc
   DEPENDS ${LIBRARY_HEADER_TEST}/library_methods.py ${LIBRARY_HEADER_TEST}/native_oracle/library-paint-header.txt
-    ${REPO_ROOT}/src/activities/library/LibraryListActivity.cpp VERBATIM)
+    ${REPO_ROOT}/src/activities/library/LibraryPhysical.cpp VERBATIM)
 add_executable(LibraryHeaderPixels ${LIBRARY_HEADER_TEST}/library_pixels.cpp ${TEXT_GOLDEN_SOURCES}
   ${CMAKE_CURRENT_BINARY_DIR}/library_methods.inc ${REPO_ROOT}/src/components/UiHeader.cpp
   ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)

@@ -58,6 +58,9 @@ mod koreader_view;
 pub(crate) mod exchange;
 #[cfg(not(test))]
 mod library_list;
+#[cfg(test)]
+#[path = "library_list/tests.rs"]
+mod library_list;
 mod network_modes;
 mod popup;
 #[cfg(feature = "display-uc8253")]
@@ -518,6 +521,10 @@ impl App {
         #[cfg(not(feature = "app-test"))]
         if matches!(launch.kind, abi::BOOT | abi::CRASH) {
             return startup::create(launch.kind);
+        }
+        #[cfg(not(feature = "app-test"))]
+        if launch.kind == abi::LIBRARY {
+            return library_list::session::create();
         }
         #[cfg(not(feature = "app-test"))]
         if launch.kind == abi::FILES {
@@ -1231,6 +1238,8 @@ impl Services<Owner> for App {
             Target::ReaderChild { child, .. } => unsafe { receive_child_result(child, consume) },
         }
     }
+    // Keep dispatch out of each child result continuation, including Library.
+    #[inline(never)]
     fn deliver_result(&self, parent: Target, result: ActivityResult) {
         match (parent, result) {
             #[cfg(not(feature = "app-test"))]

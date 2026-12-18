@@ -237,6 +237,7 @@
     "files-replay-sd-open": 4880,
     "files-picker-result": 976,
     "library-create-owner-allocate": 1280,
+    "library-popup-header-truncate-sd-open": 5520,
     "library-popup-theme": 2736,
     "library-popup-button-glyph-error--guarded-emit": 5584,
     "library-popup-wrapped-1-glyph-error--guarded-emit": 5504,

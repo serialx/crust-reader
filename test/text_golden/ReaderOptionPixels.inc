@@ -1,4 +1,4 @@
-// Use the SDK dialog on one side and the live Rust painter on the other.
+// Use the SDK dialog on one side and the live and frozen Rust painters on the other.
 // A patterned parent makes an unintended clear outside the dialog visible.
 namespace fui = freeink::ui;
 struct OptionFixture {
@@ -10,13 +10,18 @@ struct OptionFixture {
   int rows = 0;
   bool published = false;
 };
+struct OptionSource {
+  OptionFixture* live;
+  const void* saved;
+  int32_t selection;
+};
 struct OptionAccess {
-  int32_t (*begin)(OptionFixture*, int16_t, XpAppText*, XpUiRect*);
-  int32_t (*window)(OptionFixture*, XpUiRect, int32_t, int32_t*);
-  XpAppText (*row)(OptionFixture*, XpUiRect, int32_t, bool, uint8_t*);
+  int32_t (*begin)(const OptionSource*, int16_t, XpAppText*, XpUiRect*);
+  int32_t (*window)(const OptionSource*, XpUiRect, int32_t, int32_t*);
+  XpAppText (*row)(const OptionSource*, XpUiRect, int32_t, bool, uint8_t*);
   void (*publish)(OptionFixture*);
 };
-extern "C" void xp_epub_test_options(const XpAppResources*, OptionFixture*, const OptionAccess*);
+extern "C" void xp_epub_test_options(const XpAppResources*, OptionFixture*, const OptionAccess*, bool);
 static constexpr const char* labels[] = {"Off", "1", "3", "A very long option with several words", "12"};
 static XpAppText borrowed(const char* value) { return {reinterpret_cast<const uint8_t*>(value), strlen(value)}; }
 static bool rounded;
@@ -47,18 +52,22 @@ static void compareOptions(Side& native, Side& rust) {
     l.row_radius = rounded ? 8 : 0;
   };
   const OptionAccess options{
-      [](OptionFixture* f, int16_t, XpAppText* title, XpUiRect* safe) -> int32_t {
+      [](const OptionSource* source, int16_t, XpAppText* title, XpUiRect* safe) -> int32_t {
+        auto* f = source->live;
         *title = borrowed(f->title);
         *safe = {8, 6, 300, f->card.height};
         return std::size(labels);
       },
-      [](OptionFixture* f, XpUiRect r, int32_t count, int32_t* selected) -> int32_t {
+      [](const OptionSource* source, XpUiRect r, int32_t count, int32_t* selected) -> int32_t {
+        auto* f = source->live;
         assert(r.x == f->card.x && r.y == f->card.y && r.w == f->card.width && r.h == f->card.height);
         assert(count == f->visible);
+        assert(*selected == -1 || *selected == 2);
         *selected = 2;
         return f->first;
       },
-      [](OptionFixture* f, XpUiRect row, int32_t index, bool selected, uint8_t* state) {
+      [](const OptionSource* source, XpUiRect row, int32_t index, bool selected, uint8_t* state) {
+        auto* f = source->live;
         assert(index == f->first + f->rows && selected == (index == 2) && !f->published);
         assert(row.y == f->card.bottom() - 12 - (f->visible - f->rows) * f->step + 5);
         ++f->rows;
@@ -75,9 +84,20 @@ static void compareOptions(Side& native, Side& rust) {
     for (bool pill : {false, true}) {
       rounded = pill;
       for (int first : {0, 1}) {
-        for (const char* title :
-             {"Orientation", "1", "اتجاه الصفحة", "Auto turn pages per minute", "  Page  direction  ", "Wrap\nthis",
-              "Long name that will wrap and exceed the two line limit"}) {
+        struct Case {
+          const char* title;
+          bool failure = false;
+        };
+        for (auto [title, failure] :
+             {Case{"Orientation"}, Case{"1"}, Case{"اتجاه الصفحة"}, Case{"Auto turn pages per minute"},
+              Case{"  Page  direction  "}, Case{"Wrap\nthis"},
+              Case{"Long name that will wrap and exceed the two line limit"}, Case{"Orientation", true},
+              Case{"1", true}, Case{"اتجاه الصفحة", true}, Case{"DRM-protected file", true}, Case{"Sync failed", true},
+              Case{"This loan has expired. Borrow or renew the book to keep reading.", true},
+              Case{"This book is on loan. Connect to Wi-Fi once so the device can check the date.", true},
+              Case{"Long message that exceeds the available space and must wrap onto more than six lines with a final "
+                   "ellipsis at the end of the visible text.",
+                   true}}) {
           native.display.pixels.fill(0x69);
           rust.display.pixels.fill(0x69);
           fui::GfxRendererTarget sdk(native.renderer);
@@ -91,7 +111,14 @@ static void compareOptions(Side& native, Side& rust) {
             rows[i] = {labels[i], 1, int16_t(i),
                        i == 2 ? (first ? fui::StateActive : fui::StateFocused) : fui::StateNormal};
           fui::OptionDialogProps props;
-          props.title = title;
+          if (failure) {
+            props.message = title;
+            props.messageText.align = fui::TextAlign::Center;
+            props.messageText.maxLines = 6;
+            props.messageText.font = fui::GfxRendererTarget::FONT_BODY;
+          } else {
+            props.title = title;
+          }
           props.titleText.font = props.buttonText.font = fui::GfxRendererTarget::FONT_BODY;
           props.titleText.align = fui::TextAlign::Center;
           props.titleText.bold = true;
@@ -123,15 +150,15 @@ static void compareOptions(Side& native, Side& rust) {
             sdk.fill({x, top, 4, track}, fui::Paint::dither(fui::Color::LightGray));
             sdk.fill({x, int16_t(top + (track - thumb) / 2), 4, thumb}, fui::Paint::solid(fui::Color::Black));
           }
-          xp_epub_test_options(&services, &f, &options);
-          assert(f.published);
+          xp_epub_test_options(&services, &f, &options, failure);
+          assert(f.published != failure && f.rows == f.visible);
           compare(native.display.pixels, rust.display.pixels, title, comparisons);
           if (first && strcmp(title, "Orientation") == 0) {
             checkPageTargetBands(rust, native.display.pixels, bandOverride, [&] {
               f.rows = 0;
               f.published = false;
-              xp_epub_test_options(&services, &f, &options);
-              assert(f.published);
+              xp_epub_test_options(&services, &f, &options, failure);
+              assert(f.published != failure && f.rows == f.visible);
             });
           }
         }

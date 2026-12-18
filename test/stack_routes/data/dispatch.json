@@ -683,6 +683,36 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#13}::_FUN(unsigned char)"
     ]
   },
+  "ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation, std::default_delete<ListBandPresentation> >, void (*)(void*, PresentationRows&), void*, DetachedRows*)": {
+    "source": "src/components/OptionPopup.cpp:253-258",
+    "targets": [
+      "OptionPopup::processListRender(GfxRenderer&, MappedInputManager const&, void const*) const::{lambda(void*, PresentationRows&)#1}::_FUN(void*, PresentationRows&)"
+    ]
+  },
+  "OptionPopup::processListRender(GfxRenderer&, MappedInputManager const&, void const*) const": {
+    "source": "src/components/ReaderListPresentation.cpp:190",
+    "targets": [
+      "(anonymous namespace)::replay(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)"
+    ]
+  },
+  "OptionPopup::processListRender(GfxRenderer&, MappedInputManager const&, void const*) const::{lambda(void*, PresentationRows&)#1}::_FUN(void*, PresentationRows&)": {
+    "source": "src/components/ListBandPresentation.cpp:425-430",
+    "targets": [
+      "ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation, std::default_delete<ListBandPresentation> >, void (*)(void*, PresentationRows&), void*, DetachedRows*)::{lambda(void*, PopupRequest const&)#1}::_FUN(void*, PopupRequest const&)"
+    ]
+  },
+  "xp_core::textm::draw::walk_glyphs::<xp_core::textm::native::DrawingFace, xp_core::textm::native::Codepoints, xp_ffi::textm::xp_ui_plan_text::{closure#0}>::{closure#1}": {
+    "source": "rust/crates/xp-ffi/src/text_run.rs:210",
+    "targets": [
+      "xp_font_glyph_miss"
+    ]
+  },
+  "xp_ffi::app::epub::option_popup::compose": {
+    "source": "src/activities/reader/RustEpubResources.cpp:1364",
+    "targets": [
+      "ReaderOptionAccess::start(ReaderOptionAccess::Source const*, short, XpAppText*, XpUiRect*)"
+    ]
+  },
   "xp_ffi::app::epub::section_owner::definition::append_page": {
     "source": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
     "targets": [

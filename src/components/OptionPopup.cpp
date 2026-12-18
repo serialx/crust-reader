@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "ListBandPresentation.h"
+#include "fontIds.h"
 
 extern MappedInputManager mappedInputManager;
 
@@ -19,6 +20,20 @@ struct DialogRows {
   std::unique_ptr<SavedOptionDialog> saved;
   int selection;
   GfxRenderer::Orientation orientation;
+
+#if FREEINK_UC8253_RESIDENT_ONLY && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
+  bool prepareWhite(const OptionPopup* live) {
+    if (frame) return true;
+    auto next = makeUniqueNoThrow<ListBandPresentation>(renderer, XpUiScene{});
+    if (!next) return false;
+    const auto previous = renderer.getOrientation();
+    renderer.setOrientation(orientation);
+    const bool ready = next->prepareWhiteOption(live, saved.get(), selection);
+    renderer.setOrientation(previous);
+    if (ready) frame = std::move(next);
+    return ready;
+  }
+#endif
 
   bool prepare(const OptionPopup* live) {
     if (frame) return true;
@@ -88,15 +103,66 @@ bool OptionPopup::wrapRows(DetachedRows& page, int selection, bool repeat) const
 }
 
 #if FREEINK_UC8253_RESIDENT_ONLY
+#if !XP_STRIP_RENDER && !defined(XP_APP_TEST)
+// E6 removes this synchronous bridge when Rust owns the presentation.
+extern "C" XpUiPlan* xp_epub_white_option_plan(const OptionPopup*, const SavedOptionDialog*, int32_t selection,
+                                               size_t budget, uint32_t* generation, bool sd);
+
+bool ListBandPresentation::prepareWhiteOption(const OptionPopup* live, const SavedOptionDialog* saved, int selection) {
+  if (!prepareWhite() || !reservePopupPlans(1)) return false;
+  const auto used = planBytes();
+  if (used >= 24 * 1024) return false;
+  popupPlans[0].reset(xp_epub_white_option_plan(live, saved, selection, 24 * 1024 - used, &fontGeneration,
+                                                renderer.isSdCardFont(UI_12_FONT_ID)));
+  if (!popupPlans[0]) return false;
+  popupCount = 1;
+  return true;
+}
+
+static bool wrapWhiteRows(const OptionPopup& popup, DetachedRows& rows, int selection, bool repeat) {
+  auto dialog = makeUniqueNoThrow<DialogRows>();
+  if (!dialog) return false;
+  dialog->selection = selection;
+  dialog->orientation = renderer.getOrientation();
+  if (!dialog->prepareWhite(&popup)) return false;
+  if (repeat) {
+    dialog->saved = SavedOptionDialog::capture(popup);
+    if (!dialog->saved) return false;
+  }
+  static constexpr DetachedRows::Operations once{
+      [](void* p, int y, int n) { return static_cast<DialogRows*>(p)->frame->preparedBand(y, n); },
+      [](void* p) { delete static_cast<DialogRows*>(p); },
+      nullptr,
+      nullptr,
+      nullptr,
+      [](void* p) -> size_t {
+        const auto& frame = static_cast<DialogRows*>(p)->frame;
+        return frame ? frame->planBytes() : 0;
+      }};
+  static constexpr DetachedRows::Operations twice{
+      once.band,
+      once.release,
+      [](void* p) { return static_cast<DialogRows*>(p)->prepareWhite(nullptr); },
+      [](void* p) { static_cast<DialogRows*>(p)->frame.reset(); },
+      nullptr,
+      once.planBytes};
+  rows.adopt(dialog.release(), repeat ? twice : once);
+  return true;
+}
+#endif
+
 void OptionPopup::presentOnWhite(GfxRenderer& target) {
   const auto selection = currentSelection();
   DialogRows dialog;
   dialog.selection = selection;
   dialog.orientation = target.getOrientation();
   const int first = residentpanel::first();
-  if (!dialog.prepare(this) || !dialog.frame->preparedBand(first, residentpanel::firstRows()) ||
-      !dialog.frame->install())
-    return;
+#if XP_STRIP_RENDER || defined(XP_APP_TEST)
+  if (!dialog.prepare(this)) return;
+#else
+  if (!dialog.prepareWhite(this)) return;
+#endif
+  if (!dialog.frame->preparedBand(first, residentpanel::firstRows()) || !dialog.frame->install()) return;
   publishGeometry();
   target.displayBuffer();
   paintedSelection = selection;
@@ -107,7 +173,11 @@ void OptionPopup::presentOnWhite(GfxRenderer& target) {
         const auto previous = renderer.getOrientation();
         renderer.setOrientation(static_cast<GfxRenderer::Orientation>(popup.paintedOrientation));
         DetachedRows rows;
+#if XP_STRIP_RENDER || defined(XP_APP_TEST)
         const bool ready = popup.wrapRows(rows, popup.paintedSelection, repeat);
+#else
+        const bool ready = wrapWhiteRows(popup, rows, popup.paintedSelection, repeat);
+#endif
         renderer.setOrientation(previous);
         if (ready) PresentationSource::deliver(rows, use, context, detached);
         return ready;

@@ -144,6 +144,44 @@ def qualify(spec, functions, blocks, att, work, proof):
     delete_clippings = one("<xp_ffi::app::clippings::Store<", ">::delete_for_path")
     for label, route in spec["routes"].items():
         chain = route["segments"]
+        white = "OptionPopup::presentOnWhite(GfxRenderer&)"
+        over = "OptionPopup::processListRender(GfxRenderer&, MappedInputManager const&, void const*) const"
+        if white in chain or over in chain:
+            i = chain.index(white if white in chain else over)
+            leaves = json.loads((work / "linked-epub-leaves.json").read_text())["leaves"]
+            leaf, = [item for item in leaves if item["field"] == "popup_process_render"]
+            chain[i-1] = leaf["function"]
+            bind(chain[i-2], chain[i-1], "src/activities/reader/RustEpubResources.cpp, popup_process_render")
+            if chain[i] == white:
+                compose = "xp_ffi::app::epub::option_popup::compose"
+                path = [one("(anonymous namespace)::DialogRows::prepareWhite("),
+                        one("ListBandPresentation::prepareWhiteOption("), "xp_epub_white_option_plan",
+                        compose]
+                if "xp_native_draw_pixels" in chain:
+                    plan = "xp_ffi::textm::xp_ui_plan_text::{closure#0}"
+                    walk = one("xp_core::textm::draw::walk_glyphs::", plan)
+                    bind(walk, "xp_font_glyph_miss", "rust/crates/xp-ffi/src/text_run.rs:210, plan miss")
+                    path += ["xp_ffi::app::text_paint::paint", "xp_ffi::app::text_paint::draw",
+                             "<xp_ffi::text_run::Run>::paint_styled", "xp_ui_plan_text",
+                             one("xp_core::textm::native::with_shaping::", plan),
+                             one("xp_core::textm::draw::walk::", plan), walk]
+                    chain[i+1:chain.index("xp_font_glyph_miss")] = path
+                else:
+                    start = one("ReaderOptionAccess::start(")
+                    bind(compose, start, "src/activities/reader/RustEpubResources.cpp, XP_EPUB_OPTIONS.begin")
+                    chain[i+1:i+2] = [*path, start, "refreshSharedUiThemeTokens(short)"]
+            else:
+                replay = one("(anonymous namespace)::replay(void*, void (*)(void*, PresentationRows&)")
+                deliver = one("ListBandPresentation::deliver(")
+                use = one(over, "::{lambda(void*, PresentationRows&)")
+                popup = one(deliver, "::{lambda(void*, PopupRequest const&)")
+                bind(over, replay, "src/components/ReaderListPresentation.cpp:190, receipt.source")
+                bind(deliver, use, "src/components/OptionPopup.cpp, processListRender use")
+                bind(use, popup, "src/components/ListBandPresentation.cpp:425, rows.popup")
+                record = one("ListBandPresentation::recordPopups(")
+                chain[i+1:i+1] = [replay, one("(anonymous namespace)::deliver((anonymous namespace)::Delivery const&"),
+                                  deliver, use, popup, one("ListBandPresentation::submitPopup("),
+                                  record, one(record, "::{lambda(XpUiPlan&)")]
         # The mode table lost its third slot. Follow the surviving callbacks
         # and charge the shared header, footer, mask and App text paths.
         for i, name in enumerate(chain):
@@ -428,11 +466,6 @@ def qualify(spec, functions, blocks, att, work, proof):
                 # GfxRenderer.cpp:2402. Resident store is a constant success.
                 assert not functions[n]["calls"]
                 del chain[i+1:]
-            if n == "OptionPopup::presentOnWhite(GfxRenderer&)":
-                leaves = json.loads((work / "linked-epub-leaves.json").read_text())["leaves"]
-                leaf, = [item for item in leaves if item["field"] == "popup_process_render"]
-                chain[i-1] = leaf["function"]
-                bind(chain[i-2], chain[i-1], "src/activities/reader/RustEpubResources.cpp:1747, popup_process_render")
             if n.startswith("OptionPopup::handleInput(") and chain[i+1].startswith("std::_Function_handler<void (int)"):
                 confirm = "OptionPopup::confirmSelection()"
                 bind(confirm, chain[i+1], "src/components/OptionPopup.h:384, selected option callback")

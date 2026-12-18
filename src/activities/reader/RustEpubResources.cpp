@@ -1291,33 +1291,60 @@ extern "C" uint8_t xp_native_render_target(XpPageTarget* out) {
 // The render lock keeps the live dialog and its terminated labels stable. Only
 // the SDK owns touch state and publication of the next interaction generation.
 struct ReaderOptionAccess {
-  int32_t (*begin)(const OptionPopup*, int16_t, XpAppText*, XpUiRect*);
-  int32_t (*window)(const OptionPopup*, XpUiRect, int32_t, int32_t*);
-  XpAppText (*row)(const OptionPopup*, XpUiRect, int32_t, bool, uint8_t*);
+  struct Source {
+    const OptionPopup* live;
+    const class SavedOptionDialog* saved;
+    int32_t selection;  // Negative for the interactive toolbar.
+  };
+  int32_t (*begin)(const Source*, int16_t, XpAppText*, XpUiRect*);
+  int32_t (*window)(const Source*, XpUiRect, int32_t, int32_t*);
+  XpAppText (*row)(const Source*, XpUiRect, int32_t, bool, uint8_t*);
   void (*publish)(const OptionPopup*);
 
-  static int32_t start(const OptionPopup* popup, int16_t line, XpAppText* title, XpUiRect* bounds) {
-    if (!popup->isActive()) return 0;
+  static int32_t start(const Source* source, int16_t line, XpAppText* title, XpUiRect* bounds) {
+    const auto* popup = source->live;
+    if (source->selection < 0 && !popup->isActive()) return 0;
     refreshSharedUiThemeTokens(line);
     const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
     *bounds = {int16_t(safe.x), int16_t(safe.y), int16_t(safe.width), int16_t(safe.height)};
-    *title = text(popup->title);
+#if FREEINK_UC8253_RESIDENT_ONLY
+    if (source->saved) {
+      const auto* message = source->saved->body();
+      *title = text(message ? message : "");
+      return source->saved->optionCount();
+    }
+#endif
+    *title = text(source->selection < 0 ? popup->title : popup->message);
     popup->interactions.beginPublishCycle();
     popup->interactions.clear();
     return popup->optionCount();
   }
 
-  static int32_t open(const OptionPopup* popup, XpUiRect rect, int32_t visible, int32_t* selected) {
+  static int32_t open(const Source* source, XpUiRect rect, int32_t visible, int32_t* selected) {
     namespace fui = freeink::ui;
-    *selected = popup->selectedIndex.load();
-    const int first = popup->updateWindow(*selected, visible, popup->optionCount());
+    *selected = source->selection;
+#if FREEINK_UC8253_RESIDENT_ONLY
+    if (source->saved) return source->saved->firstOption;
+#endif
+    const auto* popup = source->live;
+    const int current = popup->selectedIndex.load();
+    if (*selected < 0) *selected = current;
+    const int first =
+        *selected == current ? popup->updateWindow(*selected, visible, popup->optionCount()) : popup->firstOption;
     popup->interactions.addInteraction(
         {{rect.x, rect.y, rect.w, rect.h}, OptionPopup::ACTION_CHROME, 0, fui::InputTouch, fui::StateNormal, 0});
     return first;
   }
 
-  static XpAppText hit(const OptionPopup* popup, XpUiRect rect, int32_t index, bool selected, uint8_t* state) {
+  static XpAppText hit(const Source* source, XpUiRect rect, int32_t index, bool selected, uint8_t* state) {
     namespace fui = freeink::ui;
+#if FREEINK_UC8253_RESIDENT_ONLY
+    if (source->saved) {
+      *state = selected ? 1 : 0;
+      return text(source->saved->optionLabel(index));
+    }
+#endif
+    const auto* popup = source->live;
     const fui::Rect screen{0, 0, int16_t(renderer.getScreenWidth()), int16_t(renderer.getScreenHeight())};
     const auto hit =
         fui::ensureMinTouchRect({rect.x, rect.y, rect.w, rect.h}, fui::DeviceContext{}.minTouchSize, screen);

@@ -569,10 +569,13 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
         if steps[i-1] == process:
             steps[i-1:i+1] = ["presentDictionaryOptions(OptionPopup const&)",
                               "OptionPopup::paintFrozen(GfxRenderer&, int) const", helper]
+        elif name.startswith("recovery-paint-"):
+            # Only the load failure paints on white. The synchronous recorder
+            # borrows the live widget and returns its plan to the native frame.
+            steps[i] = "OptionPopup::presentOnWhite(GfxRenderer&)"
         else:
-            # These historical labels dispatch popup_process_render. Charge
-            # its resident white-dialog branch through the frozen painter.
-            steps[i:i+1] = ["OptionPopup::presentOnWhite(GfxRenderer&)",
+            # An owned child delivers rows from its published reader list.
+            steps[i:i+1] = ["OptionPopup::processListRender(GfxRenderer&, MappedInputManager const&, void const*) const",
                             "OptionPopup::paintFrozen(GfxRenderer&, int) const", helper]
     footnote = "<xp_ffi::app::epub::children::selection_owned::Footnote>::highlight"
     inst = footnote + "::<true>"

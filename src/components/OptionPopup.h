@@ -437,6 +437,7 @@ class SavedOptionDialog {
 
  private:
   friend class OptionPopup;
+  friend struct ReaderOptionAccess;
   const char* caption() const { return texts[0]; }
   const char* subject() const { return texts[1]; }
   const char* body() const { return texts[2]; }

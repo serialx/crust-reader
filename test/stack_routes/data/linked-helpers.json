@@ -700,18 +700,6 @@
     ]
   ],
   [
-    "OptionPopup::presentOnWhite(GfxRenderer&)",
-    "OptionPopup::paintFrozen(GfxRenderer&, int) const",
-    [
-      [
-        "(anonymous namespace)::DialogRows::prepare(OptionPopup const*)",
-        "ListBandPresentation::prepareOption(ListBandPresentation::Popup const&)",
-        "ListBandPresentation::recordPopups(ListBandPresentation::Popup const*, unsigned int, unsigned int)",
-        "ListBandPresentation::recordPopups(ListBandPresentation::Popup const*, unsigned int, unsigned int)::{lambda(XpUiPlan&)#1}::operator()(XpUiPlan&) const"
-      ]
-    ]
-  ],
-  [
     "void OptionPopup::paintContent<true, OptionPopup, 17u>(GfxRenderer const&, int, OptionPopup const&, freeink::ui::InteractionBuffer<17u>&, OptionPopup const*)",
     "void freeink::ui::layoutText<freeink::ui::optionDialog<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::OptionDialogProps const&)::{lambda(char const*, freeink::ui::Rect)#1}>(freeink::ui::DrawTarget const&, freeink::ui::Rect, char const*, freeink::ui::TextStyle, freeink::ui::optionDialog<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::OptionDialogProps const&)::{lambda(char const*, freeink::ui::Rect)#1}&&)",
     [

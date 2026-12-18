@@ -203,6 +203,11 @@ void render(int expected, bool edit) {
         section.choose(1);
       });
       writerQueued.acquire();
+      // The confirmed popup closed before the writer waited for this frame.
+      // A late Confirm must neither reapply the choice nor enqueue a repaint.
+      assert(UITheme::getInstance().themeChangePending());
+      assert(!section.optionPopup.handleButtons(false, false, true, false, [] { std::abort(); }));
+      assert(SETTINGS.uiTheme == 1 && GUI.kind == expected);
     }
     frame.buffered = true;
     renderer.pixels = &renderer.replay;

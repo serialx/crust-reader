@@ -695,7 +695,6 @@ pub struct XpEpubLeaves {
     pub child_drawing: super::children::Physical,
     pub child_selection_physical: super::children::selection_physical::Physical,
     pub clipping_physical: *const crate::app::clippings_native::Physical,
-    pub child_list_help: unsafe extern "C" fn(xp_ui::scene::Rect, XpAppText),
     #[cfg(feature = "app-test")]
     pub child_list_icon: unsafe extern "C" fn(u8, xp_ui::scene::Rect, xp_ui::scene::Rect, u8),
     pub local_calendar: unsafe extern "C" fn(*mut crate::app::bookmarks::export::Calendar) -> u8,
@@ -1103,7 +1102,6 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, framebuffer_view) == leaf_index(129) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, child_drawing) == leaf_index(130) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, clipping_physical) == leaf_index(162) * pointer);
-    assert!(core::mem::offset_of!(XpEpubLeaves, child_list_help) == leaf_index(163) * pointer);
     #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, child_list_icon) == leaf_index(164) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, local_calendar) == leaf_index(165) * pointer);
@@ -1124,8 +1122,10 @@ const _: () = assert!(
 
 // Host oracle fixtures retain their policy, metric and forwarding callbacks.
 const fn leaf_index(index: usize) -> usize {
+    let help = (index > 163) as usize;
     if cfg!(feature = "app-test") {
         index
+            - help
             - if index > 131 { 1 } else { 0 }
             - if index >= 9 { 3 } else { 0 }
             - if index >= 23 { 2 } else { 0 }
@@ -1138,6 +1138,7 @@ const fn leaf_index(index: usize) -> usize {
             }
     } else {
         index
+            - help
             - if index > 131 { 1 } else { 0 }
             - if index >= 9 { 3 } else { 0 }
             - if index >= 23 { 2 } else { 0 }

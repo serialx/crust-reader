@@ -64,8 +64,9 @@ uint16_t xp_epub_test_bookmark_render(void*, const XpAppResources*, const XpEpub
                                     void (*)(uint8_t, XpUiRect, XpUiRect, uint8_t),
                                     uint8_t (*)(uint16_t, XpAppTextSink, void*), XpUiReaderListState*);
 }
+#include "list_help.h"
 static XpAppResources bookmarkResources() {
-  auto r = percentResources();
+  auto r = listResources();
   r.footer_draw = [](const XpAppText* labels) {
     auto mapped = mappedInput.mapLabels(pathText(labels[0]), pathText(labels[1]), pathText(labels[2]), pathText(labels[3]));
     GUI.drawButtonHints(*target, mapped.btn1, mapped.btn2, mapped.btn3, mapped.btn4);
@@ -100,6 +101,7 @@ static std::string fixtureRecords(unsigned count) {
   return json + "]}";
 }
 int main(int argc, char** argv) {
+  SdCardFont sd;
   HalDisplay display;
   GfxRenderer renderer(display);
   renderer.begin(); target = adapterRenderer = &renderer;
@@ -108,10 +110,9 @@ int main(int argc, char** argv) {
   static XpEpubLeaves leaves{};
   leaves.child_list_theme = [](XpUiReaderTheme* theme, XpUiReaderThemeFacts* facts, uint8_t toolbar) { sampleReaderChildTheme(*target, *theme, *facts, toolbar); };
   leaves.child_header = [](XpUiRect bounds, XpAppText text, uint8_t list) { drawReaderHeader(*target, bounds, text, list); };
-  leaves.child_list_help = candidateHelp;
   auto icon = +candidateIcon;
   const std::string negative = argc > 1 ? argv[1] : "";
-  if (negative == "help-offset") leaves.child_list_help = [](XpUiRect rect, XpAppText text) { ++rect.y; candidateHelp(rect,text); };
+  shiftHelp = negative == "help-offset";
   if (negative == "icon-tint") icon = [](uint8_t kind, XpUiRect rect, XpUiRect clip, uint8_t paint) { candidateIcon(kind,rect,clip,paint^1); };
   if (negative == "icon-offset") icon = [](uint8_t kind, XpUiRect rect, XpUiRect clip, uint8_t paint) { ++rect.x; candidateIcon(kind,rect,clip,paint); };
   if (negative == "trash-kind") icon = [](uint8_t, XpUiRect rect, XpUiRect clip, uint8_t paint) { candidateIcon(0,rect,clip,paint); };
@@ -121,6 +122,7 @@ int main(int argc, char** argv) {
   renderer.insertFont(UI_10_FONT_ID, EpdFontFamily(&small, &smallBold));
   renderer.insertFont(UI_12_FONT_ID, EpdFontFamily(&body, &bodyBold));
   renderer.insertFont(NOTOSANS_18_FONT_ID, EpdFontFamily(&title, &titleBold));
+  if (argc == 3) installHelpFont(sd, argv[1], std::string(argv[2]) == "primary");
   FontDecompressor decompressor; assert(decompressor.init());
   FontCacheManager cache(renderer.getFontMap(), renderer.getSdCardFonts(), renderer.getTtfFonts());
   cache.setFontDecompressor(&decompressor); renderer.setFontCacheManager(&cache);
@@ -131,6 +133,7 @@ int main(int argc, char** argv) {
   for (int orientation = 0; orientation < 4; ++orientation)
   for (bool touch : {false, true})
   for (unsigned count : {0,1,24,25,64}) {
+    if (argc == 3 && (count != 1 || touch)) continue;
     display.inverted = inverted; BoardConfig::touch = touch;
     UITheme::getInstance().metrics = themes[nativeTheme];
     renderer.setOrientation(static_cast<GfxRenderer::Orientation>(orientation));

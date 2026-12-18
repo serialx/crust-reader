@@ -1,5 +1,4 @@
 use super::{
-    clipping_view::Details,
     owned::{Clippings, Fixed},
     physical::Physical,
 };
@@ -57,11 +56,8 @@ impl Clippings {
             self.render(
                 parent.resources,
                 physical,
-                &Details {
-                    help: parent.leaves.child_list_help,
-                    #[cfg(feature = "app-test")]
-                    bookmark: parent.leaves.child_list_icon,
-                },
+                #[cfg(feature = "app-test")]
+                parent.leaves.child_list_icon,
                 store.count() as u16,
                 &mut |index, output| {
                     if let Some(row) = store.row(index as usize) {

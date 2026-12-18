@@ -65,7 +65,6 @@ int main(int argc, char** argv) {
     auto l = cacheLeaves();
     l.input_services = []() -> const XpUiReaderInputServices* { static const XpUiReaderInputServices s{}; return &s; };
     l.input_screen_point = [](uint8_t, int32_t*, int32_t*) -> uint8_t { return 0; };
-    l.child_list_help = [](XpUiRect, XpAppText) {};
     l.child_list_icon = [](uint8_t, XpUiRect, XpUiRect, uint8_t) {};
     l.protection_open = [](XpAppText, XpAppTextSink, void*) -> void* { assert(resourceGuard); return nullptr; };
     static auto close = l.file_close;

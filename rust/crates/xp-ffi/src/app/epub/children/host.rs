@@ -352,10 +352,7 @@ pub unsafe extern "C" fn xp_epub_test_clipping_render(
         owner.render(
             services,
             &leaves.child_drawing,
-            &super::clipping_view::Details {
-                help: leaves.child_list_help,
-                bookmark: leaves.child_list_icon,
-            },
+            leaves.child_list_icon,
             count,
             &mut |index, item| {
                 let mut chapter = abi::Text::from_terminated(b"\0");

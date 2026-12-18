@@ -51,7 +51,6 @@ methods += '\n' + '\n'.join(definition(bookmarks, signature) for signature in (
     'const ReaderChromeRow* EpubReaderBookmarksActivity::rowAt(',
     'void EpubReaderBookmarksActivity::drawFooter('))
 leaves = (ROOT/'src/activities/reader/RustEpubResources.cpp').read_text()
-methods += '\nstatic auto ' + definition(leaves, '.child_list_help =').replace('.child_list_help =', 'candidateHelp =', 1) + ';\n'
 icon = definition(leaves, '.child_list_icon =').replace('.child_list_icon =', 'candidateIcon =', 1)
 methods += '\nstatic auto ' + icon + ';\n'
 getters = '\n'.join(definition(book_header, signature) for signature in (

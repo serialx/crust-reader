@@ -1,6 +1,6 @@
 //! Pixel fixture: one decoded record list, the real child, and borrowed drawing/TOC callbacks.
 extern crate alloc;
-use super::{bookmark_owned::Bookmarks, bookmark_view::Details, bookmark_window::Toc};
+use super::{bookmark_owned::Bookmarks, bookmark_window::Toc};
 use crate::app::{
     abi,
     bookmarks::{decode, Record},
@@ -75,10 +75,7 @@ pub unsafe extern "C" fn xp_epub_test_bookmark_render(
         visit.owner.render(
             services,
             &leaves.child_drawing,
-            &Details {
-                help: leaves.child_list_help,
-                icon,
-            },
+            icon,
             &visit.records,
             &mut Titles(title),
         )

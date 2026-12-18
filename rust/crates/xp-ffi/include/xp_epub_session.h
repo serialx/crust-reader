@@ -685,7 +685,6 @@ typedef struct XpEpubLeaves {
   // Existing ActivityManager render completion wait; call only without model/render/resource locks.
   void (*child_wait_paint)(void);
   const XpClippingPhysical* clipping_physical;
-  void (*child_list_help)(XpUiRect bounds, XpAppText text);
 #ifdef XP_APP_TEST
   void (*child_list_icon)(uint8_t kind, XpUiRect bounds, XpUiRect clip, uint8_t paint);
 #endif
@@ -758,7 +757,7 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
 #define XP_EPUB_LEAF_INDEX(index)                                                                                    \
   ((index) - ((index) >= 9 ? 3 : 0) - ((index) >= 23 ? 2 : 0) + ((index) >= 24 ? 4 : 0) + ((index) >= 132 ? 1 : 0) - \
    ((index) > 116 ? 2 : 0) - ((index) > 119 ? 1 : 0) - ((index) >= 26 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 158
+#define XP_EPUB_LEAF_COUNT 157
 #else
 #define XP_EPUB_LEAF_INDEX(index)                                                                                   \
   ((index) - ((index) >= 60 ? 6 : 0) - ((index) >= 86 ? 3 : 0) - ((index) >= 93 ? 1 : 0) - ((index) >= 9 ? 3 : 0) - \
@@ -767,14 +766,14 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) -           \
    ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) -             \
    ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0) - ((index) > 75 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 129
+#define XP_EPUB_LEAF_COUNT 128
 #endif
 #else
 #ifdef XP_APP_TEST
 #define XP_EPUB_LEAF_INDEX(index)                                                                                    \
   ((index) - ((index) >= 9 ? 3 : 0) - ((index) >= 23 ? 2 : 0) + ((index) >= 24 ? 4 : 0) + ((index) >= 132 ? 1 : 0) - \
    ((index) > 116 ? 2 : 0) - ((index) > 119 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 159
+#define XP_EPUB_LEAF_COUNT 158
 #else
 #define XP_EPUB_LEAF_INDEX(index)                                                                                   \
   ((index) - ((index) >= 60 ? 6 : 0) - ((index) >= 86 ? 3 : 0) - ((index) >= 93 ? 1 : 0) - ((index) >= 9 ? 3 : 0) - \
@@ -783,14 +782,14 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) -              \
    ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0) -          \
    ((index) > 75 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 132
+#define XP_EPUB_LEAF_COUNT 131
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
-#define XP_EPUB_LEAF_OFFSET(field, index)                                                                              \
-  XP_EPUB_ASSERT(                                                                                                      \
-      offsetof(XpEpubLeaves, field) == (XP_EPUB_LEAF_INDEX(index) - ((index) > 127 ? 1 : 0)) * sizeof(void (*)(void)), \
-      "XpEpubLeaves." #field)
+#define XP_EPUB_LEAF_OFFSET(field, index)                                                                      \
+  XP_EPUB_ASSERT(offsetof(XpEpubLeaves, field) ==                                                              \
+                     (XP_EPUB_LEAF_INDEX(index) - ((index) > 127) - ((index) > 158)) * sizeof(void (*)(void)), \
+                 "XpEpubLeaves." #field)
 XP_EPUB_LEAF_OFFSET(render_margins, 0);
 XP_EPUB_LEAF_OFFSET(render_geometry, 1);
 XP_EPUB_LEAF_OFFSET(render_restore_bw, 2);
@@ -1037,7 +1036,6 @@ XP_EPUB_LEAF_OFFSET(child_directional_hints, 154);
 XP_EPUB_LEAF_OFFSET(child_dictionary_popup_layout, 155);
 XP_EPUB_LEAF_OFFSET(child_wait_paint, 156);
 XP_EPUB_LEAF_OFFSET(clipping_physical, 157);
-XP_EPUB_LEAF_OFFSET(child_list_help, 158);
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(child_list_icon, 159);
 #endif

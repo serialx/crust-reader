@@ -144,14 +144,16 @@ add_custom_command(OUTPUT ${READER_CLIPPING_DRAWING}
 add_executable(ReaderClippingDrawing ${READER_CLIPPING_DRAWING} ${READER_DRAWING_SOURCES}
   ${CMAKE_BINARY_DIR}/text_golden/instrumented/RustUiRenderer.cpp
   ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
-target_include_directories(ReaderClippingDrawing PRIVATE $<TARGET_PROPERTY:ReaderPercentDrawing,INCLUDE_DIRECTORIES>)
+target_include_directories(ReaderClippingDrawing PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+  $<TARGET_PROPERTY:ReaderPercentDrawing,INCLUDE_DIRECTORIES>)
 target_compile_definitions(ReaderClippingDrawing PRIVATE $<TARGET_PROPERTY:ReaderPercentDrawing,COMPILE_DEFINITIONS>
   TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528)
 target_compile_options(ReaderClippingDrawing PRIVATE $<TARGET_PROPERTY:ReaderPercentDrawing,COMPILE_OPTIONS>)
 target_link_options(ReaderClippingDrawing PRIVATE $<TARGET_PROPERTY:ReaderPercentDrawing,LINK_OPTIONS>)
 target_link_libraries(ReaderClippingDrawing PRIVATE xp_ffi_host)
 add_dependencies(ReaderClippingDrawing TextGolden)
-add_test(NAME reader_clipping_native_drawing COMMAND ReaderClippingDrawing)
+add_test(NAME reader_clipping_native_drawing COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/text_golden/status_pixels.py
+  $<TARGET_FILE:ReaderClippingDrawing>)
 
 add_test(NAME reader_clipping_drawing_negative_controls
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_clipping_drawing_controls.py $<TARGET_FILE:ReaderClippingDrawing>)
@@ -178,14 +180,16 @@ add_custom_command(OUTPUT ${READER_BOOKMARK_DRAWING}
 add_executable(ReaderBookmarkDrawing ${READER_BOOKMARK_DRAWING} ${READER_DRAWING_SOURCES}
   ${CMAKE_BINARY_DIR}/text_golden/instrumented/RustUiRenderer.cpp
   ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
-target_include_directories(ReaderBookmarkDrawing PRIVATE $<TARGET_PROPERTY:ReaderPercentDrawing,INCLUDE_DIRECTORIES>)
+target_include_directories(ReaderBookmarkDrawing PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+  $<TARGET_PROPERTY:ReaderPercentDrawing,INCLUDE_DIRECTORIES>)
 target_compile_definitions(ReaderBookmarkDrawing PRIVATE $<TARGET_PROPERTY:ReaderPercentDrawing,COMPILE_DEFINITIONS>
   TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528)
 target_compile_options(ReaderBookmarkDrawing PRIVATE $<TARGET_PROPERTY:ReaderPercentDrawing,COMPILE_OPTIONS>)
 target_link_options(ReaderBookmarkDrawing PRIVATE $<TARGET_PROPERTY:ReaderPercentDrawing,LINK_OPTIONS>)
 target_link_libraries(ReaderBookmarkDrawing PRIVATE xp_ffi_host)
 add_dependencies(ReaderBookmarkDrawing TextGolden)
-add_test(NAME reader_bookmark_native_drawing COMMAND ReaderBookmarkDrawing)
+add_test(NAME reader_bookmark_native_drawing COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/text_golden/status_pixels.py
+  $<TARGET_FILE:ReaderBookmarkDrawing>)
 
 add_test(NAME reader_bookmark_drawing_negative_controls
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/check_bookmark_drawing_controls.py $<TARGET_FILE:ReaderBookmarkDrawing>)

@@ -17,14 +17,10 @@ use xp_ui::{
     scene::{Command, Error, Kind, Rect, Refresh},
 };
 
-pub(super) struct Details {
-    pub(super) help: unsafe extern "C" fn(Rect, abi::Text),
-    #[cfg(feature = "app-test")]
-    pub(super) bookmark: unsafe extern "C" fn(u8, Rect, Rect, u8),
-}
 struct ClippingRows<'a> {
     services: &'a abi::Resources,
-    details: &'a Details,
+    #[cfg(feature = "app-test")]
+    icon: unsafe extern "C" fn(u8, Rect, Rect, u8),
     window: &'a mut Window,
     total: u16,
     fill: &'a mut dyn FnMut(i32, &mut Row),
@@ -101,19 +97,10 @@ impl Rows for ClippingRows<'_> {
         0
     }
     fn paint_special(&self, command: &Command, clip: Rect) -> bool {
-        if command.resource == list::HELP {
-            unsafe {
-                (self.details.help)(
-                    command.rect,
-                    self.services.translate(STR_HOLD_SELECT_TO_DELETE),
-                )
-            };
-            return true;
-        }
         if command.kind == Kind::Bitmap as u8 {
             #[cfg(feature = "app-test")]
             unsafe {
-                (self.details.bookmark)(0, command.rect, clip, command.paint)
+                (self.icon)(0, command.rect, clip, command.paint)
             };
             #[cfg(not(feature = "app-test"))]
             unsafe {
@@ -206,7 +193,7 @@ impl Clippings {
         &self,
         services: &'static abi::Resources,
         physical: &Physical,
-        details: &Details,
+        #[cfg(feature = "app-test")] icon: unsafe extern "C" fn(u8, Rect, Rect, u8),
         count: u16,
         fill: &mut dyn FnMut(i32, &mut Row),
     ) -> Result<u16, Error> {
@@ -228,7 +215,8 @@ impl Clippings {
         frame.initial = false;
         let mut rows = ClippingRows {
             services,
-            details,
+            #[cfg(feature = "app-test")]
+            icon,
             window: &mut frame.window,
             total: count,
             fill,

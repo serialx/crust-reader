@@ -19,6 +19,9 @@ base = base.replace('  void drawButtonHints(GfxRenderer&, const char*, const cha
     '  void drawButtonHints(GfxRenderer&, const char*, const char*, const char*, const char*);\n  void drawHelpText(const GfxRenderer&, Rect, const char*);')
 base = base.replace('STR_CONFIRM };', 'STR_CONFIRM, STR_CLIPPINGS, STR_NO_CLIPPINGS, STR_HOLD_SELECT_TO_DELETE, STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN, STR_LOADING_POPUP };')
 base = base.replace('"Side buttons:", "Confirm"};', '"Side buttons:", "Confirm", "Clippings", "No clippings", "Hold Select to delete", "Back", "Select", "Up", "Down", "Loading..."};')
+base = base.replace('const char* tr(int key) {', '''static const char* helpOverride;
+const char* tr(int key) {
+  if (key == STR_HOLD_SELECT_TO_DELETE && helpOverride) return helpOverride;''')
 base = base.replace('      default: std::abort();', '''      case StrId::STR_CLIPPINGS: return tr(STR_CLIPPINGS);
       case StrId::STR_NO_CLIPPINGS: return tr(STR_NO_CLIPPINGS);
       case StrId::STR_HOLD_SELECT_TO_DELETE: return tr(STR_HOLD_SELECT_TO_DELETE);
@@ -51,6 +54,6 @@ for signature in ('int EpubReaderClippingListActivity::listCount(', 'const char*
 # Definitions needing the fixture class declarations follow @NATIVE_CLASSES@.
 setup = '\n'.join(definitions[:6])
 methods = '\n'.join(definitions[6:])
-for field, name in [('child_list_help', 'candidateHelp'), ('child_list_icon', 'candidateIcon')]:
-    methods += '\nstatic auto ' + definition(leaves, '.' + field + ' =').replace('.' + field + ' =', name + ' =', 1) + ';\n'
+icon = definition(leaves, '.child_list_icon =').replace('.child_list_icon =', 'candidateIcon =', 1)
+methods += '\nstatic auto ' + icon + ';\n'
 output.write_text(base + body.replace('@NATIVE_CLASSES@', setup).replace('@METHODS@', methods))

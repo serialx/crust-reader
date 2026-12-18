@@ -6,7 +6,6 @@ EPUB.child_definition_draw_body xp_book_bidi_should_shape
 EPUB.child_definition_selection_child xp_book_bidi_should_shape
 EPUB.child_directional_hints xp_book_bidi_should_shape
 EPUB.child_header xp_book_bidi_should_shape
-EPUB.child_list_help xp_book_bidi_should_shape
 EPUB.child_list_icon xp_book_bidi_should_shape
 EPUB.child_selection xp_book_bidi_should_shape
 EPUB.child_sync xp_book_bidi_should_shape

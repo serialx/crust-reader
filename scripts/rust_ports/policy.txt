@@ -38,7 +38,6 @@ deferred EPUB.child_definition_payload_prepare R6 # Deferred dictionary/selectio
 deferred EPUB.child_definition_selection_build R6 # Deferred dictionary/selection/chapter child bridge.
 physical EPUB.child_definition_selection_child xp_dictionary_registry xp_display_execute_source # 6b863e485: Constructor retains the onEnter vtable address; DefinitionLookup mode always bypasses the registry. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
 deferred EPUB.child_definition_selection_child R6 # Deferred dictionary/selection/chapter child bridge.
-deferred EPUB.child_list_help R6 # Deferred dictionary/selection/chapter child bridge.
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
 physical EPUB.child_selection xp_dictionary_registry xp_display_execute_source # 6b863e485: Constructor retains the onEnter vtable address; the enter callback checks the selected dictionary on SD before extracting words. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
 deferred EPUB.child_selection R6 # Deferred dictionary/selection/chapter child bridge.
@@ -336,7 +335,6 @@ owned App.footer_draw xp_book_bidi_should_shape textm # The checked label hook t
 owned EPUB.child_definition_draw_body xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_definition_selection_child xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_directional_hints xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned EPUB.child_list_help xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_selection xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_sync xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_text_settings xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.

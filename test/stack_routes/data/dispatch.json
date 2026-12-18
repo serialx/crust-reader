@@ -420,12 +420,6 @@
       "<xp_ffi::app::epub::children::chapter_book::GuardedBook as xp_ffi::app::epub::children::chapter_view::ChapterBook>::label"
     ]
   },
-  "<xp_ffi::app::epub::children::clipping_view::ClippingRows as xp_ffi::app::epub::children::list::Rows>::paint_special": {
-    "source": "rust/crates/xp-ffi/src/app/resources.rs:397",
-    "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText)#1}::_FUN(XpUiRect, XpAppText)"
-    ]
-  },
   "<xp_ffi::app::epub::children::clipping_view::ClippingRows as xp_ui::reader_chrome::list::Resources>::window": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/clipping_view.rs:119",
     "targets": [

@@ -51,11 +51,11 @@ typedef void (*ChildPrewarm)(int32_t, const void*, XpEpubChildRowText, uint32_t)
 
 CONTRACT(offsetof(XpEpubLeaves, clipping_physical) == FONT_LEAF_INDEX(162) * sizeof(void (*)(void)));
 #ifdef XP_APP_TEST
-CONTRACT(sizeof(XpEpubLeaves) == FONT_LEAF_INDEX(168) * sizeof(void (*)(void)));
+CONTRACT(sizeof(XpEpubLeaves) == (FONT_LEAF_INDEX(168) - 1) * sizeof(void (*)(void)));
 #else
-CONTRACT(sizeof(XpEpubLeaves) == FONT_LEAF_INDEX(170) * sizeof(void (*)(void)));
-CONTRACT(offsetof(XpEpubLeaves, protection_finish) == FONT_LEAF_INDEX(168) * sizeof(void (*)(void)));
-CONTRACT(offsetof(XpEpubLeaves, key_platform) == FONT_LEAF_INDEX(169) * sizeof(void (*)(void)));
+CONTRACT(sizeof(XpEpubLeaves) == (FONT_LEAF_INDEX(170) - 1) * sizeof(void (*)(void)));
+CONTRACT(offsetof(XpEpubLeaves, protection_finish) == (FONT_LEAF_INDEX(168) - 1) * sizeof(void (*)(void)));
+CONTRACT(offsetof(XpEpubLeaves, key_platform) == (FONT_LEAF_INDEX(169) - 1) * sizeof(void (*)(void)));
 #endif
 CONTRACT(offsetof(XpEpubLeaves, child_list_theme) == FONT_LEAF_INDEX(130) * sizeof(void (*)(void)));
 #ifdef XP_APP_TEST
@@ -81,13 +81,10 @@ SIGNATURE(child_prewarm_rows, ChildPrewarm);
 #endif
 SIGNATURE(clipping_physical, const XpClippingPhysical*);
 
-CONTRACT(offsetof(XpEpubLeaves, child_list_help) == FONT_LEAF_INDEX(163) * sizeof(void (*)(void)));
 #ifdef XP_APP_TEST
-CONTRACT(offsetof(XpEpubLeaves, child_list_icon) == FONT_LEAF_INDEX(164) * sizeof(void (*)(void)));
+CONTRACT(offsetof(XpEpubLeaves, child_list_icon) == (FONT_LEAF_INDEX(164) - 1) * sizeof(void (*)(void)));
 #endif
-typedef void (*ChildListHelp)(XpUiRect, XpAppText);
 typedef void (*ChildListBookmark)(uint8_t, XpUiRect, XpUiRect, uint8_t);
-SIGNATURE(child_list_help, ChildListHelp);
 #ifdef XP_APP_TEST
 SIGNATURE(child_list_icon, ChildListBookmark);
 #endif

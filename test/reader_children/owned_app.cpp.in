@@ -94,7 +94,13 @@ static void bindOwnedChildren() {
   legacyBook.children = unexpectedLegacyChildren();
   leaves.child_list_theme = drawing.theme;
   resources.theme_snapshot = [](XpAppTheme* home, XpUiUtilityFacts* facts) {
-    assert(!home);
+    if (home) {
+      assert(!facts && f().renderDepth == 1);
+      *home = {};
+      home->screen.w = 528;
+      home->side_padding = 20;
+      return;
+    }
     physical("child-layout", 1);
     *facts = {};
     facts->width = 528; facts->height = 792; facts->bottom = 40;

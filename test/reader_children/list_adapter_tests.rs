@@ -45,7 +45,21 @@ unsafe extern "C" fn width(text: abi::Text, _: i32, _: u8) -> i32 {
 unsafe extern "C" fn line(_: i32) -> i32 {
     RECORD.with(|r| if r.borrow().invalid_theme { -1 } else { 24 })
 }
-unsafe extern "C" fn text(_: *const xp_ui::scene::Command, _: Rect, value: abi::Text) {
+unsafe extern "C" fn help_theme(out: *mut abi::Theme, _: *mut xp_ui::utility::Facts) {
+    *out = core::mem::zeroed();
+    (*out).screen.w = 480;
+    (*out).tiny_font = 37;
+    (*out).side_padding = 20;
+}
+unsafe extern "C" fn text(c: *const xp_ui::scene::Command, _: Rect, value: abi::Text) {
+    if (*c).resource == list::HELP {
+        assert_eq!((*c).font, 37);
+        assert_eq!((*c).max_lines, 0);
+        assert_eq!((*c).rect.x, (480 - width(value, 37, 0) as i16) / 2);
+        assert_eq!(value.bytes().unwrap(), b"translated label");
+        assert_eq!(*value.data.add(value.len), 0);
+        RECORD.with(|r| r.borrow_mut().help += 1);
+    }
     RECORD.with(|r| r.borrow_mut().texts.push(value.bytes().unwrap().to_vec()));
 }
 unsafe extern "C" fn footer(labels: *const abi::TerminatedText) {
@@ -171,6 +185,7 @@ pub(crate) fn physical() -> Physical {
 fn services() -> &'static abi::Resources {
     static SERVICES: OnceLock<abi::Resources> = OnceLock::new();
     SERVICES.get_or_init(|| abi::Resources {
+        theme_snapshot: help_theme,
         translate,
         text_width: width,
         line_height: line,
@@ -424,10 +439,6 @@ fn chapter_window_prewarm_and_failed_storage_publication() {
 unsafe extern "C" fn clipping_header(_: Rect, _: abi::Text, list: u8) {
     assert_eq!(list, 0);
 }
-unsafe extern "C" fn clipping_help(_: Rect, text: abi::Text) {
-    assert_eq!(text.bytes().unwrap(), b"translated label");
-    RECORD.with(|r| r.borrow_mut().help += 1);
-}
 unsafe extern "C" fn clipping_bookmark(kind: u8, bounds: Rect, clip: Rect, paint: u8) {
     assert_eq!(kind, 0);
     assert!(bounds.w > 0 && bounds.h > 0);
@@ -446,12 +457,6 @@ fn clipping_services() -> &'static abi::Resources {
         ..*services()
     })
 }
-fn clipping_details() -> crate::clipping_view::Details {
-    crate::clipping_view::Details {
-        help: clipping_help,
-        bookmark: clipping_bookmark,
-    }
-}
 #[test]
 fn clipping_list_draws_help_bookmarks_and_loading_once_and_reuses_previews() {
     tests::reset(0);
@@ -461,14 +466,13 @@ fn clipping_list_draws_help_bookmarks_and_loading_once_and_reuses_previews() {
         header: clipping_header,
         ..physical()
     };
-    let details = clipping_details();
     let mut reads = Vec::new();
     unsafe {
         owner
             .render(
                 clipping_services(),
                 &physical,
-                &details,
+                clipping_bookmark,
                 8,
                 &mut |index, row| {
                     reads.push(index);
@@ -494,17 +498,25 @@ fn clipping_list_draws_help_bookmarks_and_loading_once_and_reuses_previews() {
     });
     unsafe {
         owner
-            .render(clipping_services(), &physical, &details, 8, &mut |_, _| {
-                panic!("cached row")
-            })
+            .render(
+                clipping_services(),
+                &physical,
+                clipping_bookmark,
+                8,
+                &mut |_, _| panic!("cached row"),
+            )
             .unwrap();
     }
     RECORD.with(|r| assert_eq!(r.borrow().loading, 1));
     RECORD.with(|r| r.borrow_mut().fail_paint = true);
     assert!(unsafe {
-        owner.render(clipping_services(), &physical, &details, 8, &mut |_, _| {
-            panic!("cached row")
-        })
+        owner.render(
+            clipping_services(),
+            &physical,
+            clipping_bookmark,
+            8,
+            &mut |_, _| panic!("cached row"),
+        )
     }
     .is_err());
     owner.model.with(|m| assert!(!m.ready && m.gate.failed()));
@@ -522,7 +534,7 @@ fn clipping_list_empty_and_command_oom_have_no_preview_reads() {
         owner.render(
             clipping_services(),
             &physical,
-            &clipping_details(),
+            clipping_bookmark,
             0,
             &mut |_, _| panic!("empty"),
         )
@@ -534,7 +546,7 @@ fn clipping_list_empty_and_command_oom_have_no_preview_reads() {
             .render(
                 clipping_services(),
                 &physical,
-                &clipping_details(),
+                clipping_bookmark,
                 0,
                 &mut |_, _| panic!("empty"),
             )
@@ -568,15 +580,11 @@ impl crate::bookmark_window::Toc for BookmarkToc {
 }
 #[test]
 fn bookmarks_borrow_final_labels_and_publish_only_complete_scenes() {
-    use crate::{bookmark_owned::Bookmarks, bookmark_view::Details, bookmarks::decode};
+    use crate::{bookmark_owned::Bookmarks, bookmarks::decode};
     tests::reset(0);
     RECORD.with(|r| *r.borrow_mut() = Record::default());
     let owner = Bookmarks::try_new(owner_tests::runtime()).unwrap();
     let mut rows = decode::<Text>(br#"{"bookmarks":[{"summary":"summary","percentage":0.5},{"name":"renamed","summary":"hidden","pc":10,"pp":2}]}"#).unwrap();
-    let details = Details {
-        help: clipping_help,
-        icon: bookmark_icon,
-    };
     let mut toc = BookmarkToc {
         calls: 0,
         fail: false,
@@ -584,7 +592,7 @@ fn bookmarks_borrow_final_labels_and_publish_only_complete_scenes() {
     assert!(unsafe { owner.enter(services()) });
     unsafe {
         owner
-            .render(services(), &physical(), &details, &rows, &mut toc)
+            .render(services(), &physical(), bookmark_icon, &rows, &mut toc)
             .unwrap()
     };
     owner.model.with(|m| assert!(m.ready));
@@ -602,20 +610,22 @@ fn bookmarks_borrow_final_labels_and_publish_only_complete_scenes() {
     RECORD.with(|r| r.borrow_mut().touch = 1);
     unsafe {
         owner
-            .render(services(), &physical(), &details, &rows, &mut toc)
+            .render(services(), &physical(), bookmark_icon, &rows, &mut toc)
             .unwrap()
     };
     assert_eq!(toc.calls, reads);
     RECORD.with(|r| assert_eq!(r.borrow().deletes, 1));
     toc.fail = true;
     unsafe { owner.invalidate() };
-    assert!(unsafe { owner.render(services(), &physical(), &details, &rows, &mut toc) }.is_err());
+    assert!(
+        unsafe { owner.render(services(), &physical(), bookmark_icon, &rows, &mut toc) }.is_err()
+    );
     owner.model.with(|m| assert!(!m.ready && m.gate.failed()));
     rows.clear();
     unsafe { owner.invalidate() };
     unsafe {
         owner
-            .render(services(), &physical(), &details, &rows, &mut toc)
+            .render(services(), &physical(), bookmark_icon, &rows, &mut toc)
             .unwrap()
     };
     RECORD.with(|r| assert!(r.borrow().footer_select.is_empty()));

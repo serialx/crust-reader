@@ -27,11 +27,6 @@ impl Label for Text {
         Text::wire(self)
     }
 }
-pub(super) struct Details {
-    pub(super) help: unsafe extern "C" fn(Rect, abi::Text),
-    #[cfg(feature = "app-test")]
-    pub(super) icon: unsafe extern "C" fn(u8, Rect, Rect, u8),
-}
 impl<M: xp_ui::keyboard::owner::storage::Memory> Label
     for crate::app::bookmarks::keyboard_name::KeyboardName<M>
 {
@@ -47,7 +42,8 @@ struct BookmarkRows<'a, N> {
         not(feature = "simple-band-compare")
     ))]
     parent: &'a super::super::EpubSession,
-    details: &'a Details,
+    #[cfg(feature = "app-test")]
+    icon: unsafe extern "C" fn(u8, Rect, Rect, u8),
     window: &'a mut Window,
     records: &'a [Record<N>],
     toc: &'a mut dyn Toc,
@@ -124,15 +120,6 @@ impl<N: Label> Rows for BookmarkRows<'_, N> {
         0
     }
     fn paint_special(&self, command: &Command, clip: Rect) -> bool {
-        if command.resource == list::HELP {
-            unsafe {
-                (self.details.help)(
-                    command.rect,
-                    self.services.translate(STR_HOLD_OPEN_FOR_ACTIONS),
-                )
-            };
-            return true;
-        }
         if command.resource == list::FOOTER {
             let mut labels = [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
                 .map(|key| unsafe { self.services.translate_terminated(key) });
@@ -145,7 +132,7 @@ impl<N: Label> Rows for BookmarkRows<'_, N> {
         if command.kind == Kind::Bitmap as u8 {
             unsafe {
                 #[cfg(feature = "app-test")]
-                let icon = self.details.icon;
+                let icon = self.icon;
                 #[cfg(not(feature = "app-test"))]
                 let icon = super::icons::draw;
                 icon(
@@ -218,7 +205,7 @@ impl Bookmarks {
         &self,
         services: &'static abi::Resources,
         physical: &Physical,
-        details: &Details,
+        #[cfg(feature = "app-test")] icon: unsafe extern "C" fn(u8, Rect, Rect, u8),
         records: &[Record<N>],
         toc: &mut dyn Toc,
         allow_bands: bool,
@@ -246,7 +233,8 @@ impl Bookmarks {
             ))]
             parent,
             services,
-            details,
+            #[cfg(feature = "app-test")]
+            icon,
             window: &mut frame.window,
             records,
             toc,
@@ -272,11 +260,21 @@ impl Bookmarks {
         &self,
         services: &'static abi::Resources,
         physical: &Physical,
-        details: &Details,
+        #[cfg(feature = "app-test")] icon: unsafe extern "C" fn(u8, Rect, Rect, u8),
         records: &[Record<N>],
         toc: &mut dyn Toc,
     ) -> Result<u16, Error> {
-        let prepared = unsafe { self.paint(services, physical, details, records, toc, true) }?;
+        let prepared = unsafe {
+            self.paint(
+                services,
+                physical,
+                #[cfg(feature = "app-test")]
+                icon,
+                records,
+                toc,
+                true,
+            )
+        }?;
         unsafe { (services.refresh)(prepared.list.refresh as u8) };
         Ok(prepared.list.command_count)
     }

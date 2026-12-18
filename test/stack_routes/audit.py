@@ -1374,10 +1374,24 @@ for ordinal, field in [(4, "input_sources"), (10, "popup_open"), (19, "child_wai
     leaf, = [entry for entry in leaves if entry["field"] == field]
     epub_ports[frozen] = leaf["function"]
     proof.setdefault("EPUB settings port retirement", {})[frozen] = leaf
-# The QR encoder's new signature makes child_list_help the first remaining
-# (XpUiRect, XpAppText) lambda. Resolve both callbacks from the linked table.
-epub_ports["rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText)#2}::_FUN(XpUiRect, XpAppText)"] = next(
-    leaf["function"] for leaf in leaves if leaf["field"] == "child_list_help")
+# Help now uses the same Rust text engine as ordinary list text.
+help_leaf = "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText)#2}::_FUN(XpUiRect, XpAppText)"
+att["edges"] = [e for e in att["edges"] if e["callee"] != help_leaf]
+for route in spec["routes"].values():
+    chain = route["segments"]
+    if help_leaf not in chain:
+        continue
+    start = chain.index(help_leaf) - 1
+    assert chain[start].endswith("::paint_special")
+    help_paint = "xp_ffi::app::epub::children::list::paint_help"
+    if "xp_native_draw_pixels" in chain:
+        chain[start:chain.index("xp_native_draw_pixels") + 1] = [
+            help_paint, "xp_ffi::app::text_paint::paint", "xp_ffi::app::text_paint::draw",
+            "<xp_ffi::text_run::Run>::paint_styled"]
+    else:
+        # Charge the truncation probe as well as the direct width calls.
+        chain[start:chain.index("xp_native_width")] = [
+            help_paint, help_paint + "::{closure#0}", "<xp_ffi::app::abi::Resources>::text_width"]
 qr_modules = "<xp_ffi::app::epub::children::qr::Drawing>::modules"
 qr_leaf, = [leaf for leaf in leaves if leaf["field"] == "child_qr_encode"]
 qr_encode, = [name for name in by_name if name.startswith("QrUtils::encodeModules(")]

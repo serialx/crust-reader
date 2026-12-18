@@ -2049,10 +2049,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .child_dictionary_popup_layout = [](XpUiDictionaryPopup* out) { readerLookup::popupLayout(*target, out); },
       .child_wait_paint = [] { activityManager.requestUpdateAndWait(); },
       .clipping_physical = &CLIPPING_PHYSICAL,
-      .child_list_help =
-          [](XpUiRect bounds, XpAppText text) {
-            GUI.drawHelpText(*target, Rect(bounds.x, bounds.y, bounds.w, bounds.h), pathText(text));
-          },
 #ifdef XP_APP_TEST
       .child_list_icon =
           [](uint8_t kind, XpUiRect bounds, XpUiRect clip, uint8_t paint) {

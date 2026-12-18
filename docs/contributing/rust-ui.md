@@ -392,6 +392,13 @@ footer and font services remain in use. Menu, Chapters, Clippings and Bookmarks 
 the native Bookmarks row-resource codec is removed. Physical refresh timing and resource-release order stay at each
 caller, including UpdateUi's release-text-before-publication sequence.
 
+On non-touch screens, nonempty Bookmarks and Clippings lists reserve a help
+line. The Rust list painter uses the App theme snapshot for the fixed tiny
+font, content padding and oriented width. It truncates to the padded list
+width, centers on the full screen and sends one terminated line to the App
+text painter. The separate C3 list receipt still uses the native help stamp
+for recording and replay.
+
 Native callers still use these bridges.
 `xp_ui_scene_gate_*`, `xp_ui_command_next_capacity` and
 `xp_ui_reader_theme_compose` retire only when their last actual native callers

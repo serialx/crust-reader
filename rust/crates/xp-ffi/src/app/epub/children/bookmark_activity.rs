@@ -1,6 +1,4 @@
-use super::{
-    bookmark_owned::Bookmarks, bookmark_view::Details, bookmark_window::Toc, physical::Physical,
-};
+use super::{bookmark_owned::Bookmarks, bookmark_window::Toc, physical::Physical};
 use crate::app::{
     abi,
     epub::{abi::XpEpubToc, session_book, EpubSession, ResourceAccess},
@@ -129,11 +127,8 @@ impl Bookmarks {
             self.paint(
                 parent.resources,
                 physical,
-                &Details {
-                    help: parent.leaves.child_list_help,
-                    #[cfg(feature = "app-test")]
-                    icon: parent.leaves.child_list_icon,
-                },
+                #[cfg(feature = "app-test")]
+                parent.leaves.child_list_icon,
                 rows,
                 &mut GuardedToc(access),
                 popup.is_none(),

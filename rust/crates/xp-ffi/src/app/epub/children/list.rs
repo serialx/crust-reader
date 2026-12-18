@@ -138,6 +138,11 @@ impl Drawing<'_> {
             return;
         }
         match command.resource {
+            list::HELP => {
+                if let Some(label) = this.rows.text(list::HELP) {
+                    unsafe { paint_help(this.services, command, clip, label) };
+                }
+            }
             list::HEADER => {
                 // Band owners already captured the header when freezing the scene.
                 #[cfg(any(feature = "app-test", not(feature = "band-only")))]
@@ -169,6 +174,51 @@ impl Drawing<'_> {
         }
     }
 }
+
+// Help reserves the list's line height but uses the fixed tiny font and the
+// full oriented screen for centering. Only the truncation limit uses the inset.
+#[inline(never)]
+unsafe fn paint_help(services: &abi::Resources, command: &Command, clip: Rect, label: abi::Text) {
+    use xp_ui::network::wifi_resources::{text, SmallZ};
+
+    let mut theme = core::mem::MaybeUninit::uninit();
+    (services.theme_snapshot)(theme.as_mut_ptr(), core::ptr::null_mut());
+    let theme = theme.assume_init_ref();
+    let font = theme.tiny_font;
+    let limit = i32::from(command.rect.w) - 2 * i32::from(theme.side_padding);
+    // Translations already lend the terminator. Only overflow needs writable bytes.
+    let mut line: SmallZ = SmallZ::new();
+    let fitted = if limit <= 0 {
+        abi::Text::from_terminated(b"\0")
+    } else if services.text_width(label, font, 0) <= limit {
+        label
+    } else {
+        let bytes = label.bytes().unwrap_or_default();
+        if line.try_reserve(bytes.len() + 3).is_err()
+            || text::truncate(&mut line, bytes, limit, |z| {
+                services.text_width(abi::Text::from_terminated(z), font, 0)
+            })
+            .is_err()
+        {
+            return;
+        }
+        abi::Text::from_terminated(line.as_z())
+    };
+    let x = (i32::from(theme.screen.w) - services.text_width(fitted, font, 0)) / 2;
+    let plain = Command {
+        kind: xp_ui::scene::Kind::TextHandle as u8,
+        resource: list::HELP,
+        font,
+        rect: Rect {
+            x: x as i16,
+            y: command.rect.y,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    services.draw_text(&plain, clip, fitted);
+}
+
 pub(super) struct Presentation<'a> {
     pub(super) list: PreparedList,
     pub(super) frame: &'a ListFrame,

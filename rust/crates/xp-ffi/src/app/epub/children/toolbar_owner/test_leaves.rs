@@ -15,7 +15,6 @@ unused_leaves! {
     local_calendar(out: *mut crate::app::bookmarks::export::Calendar) -> u8;
     storage_read_file(path: XpAppText, storage: *mut core::ffi::c_void) -> XpAppText;
     storage_write_file_atomic(path: XpAppText, bytes: *const u8, size: u32) -> u8;
-    child_list_help(bounds: xp_ui::scene::Rect, text: XpAppText);
     child_list_icon(kind: u8, bounds: xp_ui::scene::Rect, clip: xp_ui::scene::Rect, paint: u8);
     render_margins(_a0: *mut i32) ;
     render_geometry(_a0: *mut XpEpubGeometry) ;

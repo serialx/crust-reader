@@ -513,7 +513,15 @@ void file(void* p, const Subscriber* sub, void* display, void* attempts, XpPlugi
 }
 
 void delivery(void* storage, void* p, const XpPluginInputs* inputs, XpPluginDelivery* ops) {
-  static_assert(sizeof(Delivery) <= XP_PLUGIN_DELIVERY_WORDS * sizeof(void*) && alignof(Delivery) <= 8);
+  // Rust's Storage is 8-byte aligned, but some hosts require 16 for std::function.
+  // Derive the same address from the original buffer on construction and destruction.
+  constexpr size_t capacity = XP_PLUGIN_DELIVERY_WORDS * sizeof(void*);
+  constexpr size_t padding = alignof(Delivery) > 8 ? alignof(Delivery) - 8 : 0;
+  static_assert(sizeof(Delivery) + padding <= capacity);
+  if constexpr (padding != 0) {
+    size_t space = capacity;
+    std::align(alignof(Delivery), sizeof(Delivery), storage, space);
+  }
   if (!ops) {
     static_cast<Delivery*>(storage)->~Delivery();
     return;

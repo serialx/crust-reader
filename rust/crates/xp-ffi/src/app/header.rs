@@ -250,7 +250,7 @@ unsafe fn compose(
     list: bool,
 ) {
     let mut target = MaybeUninit::uninit();
-    let cache = xp_native_render_target(target.as_mut_ptr(), ptr::null_mut()) != 0;
+    let cache = xp_native_render_target(target.as_mut_ptr()) != 0;
     let target = target.assume_init_mut();
     if cache {
         target.glyphs.scanning = crate::font_runtime::scanning(target.fonts)

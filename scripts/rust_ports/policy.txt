@@ -48,7 +48,6 @@ deferred EPUB.popup_process_render R5 # Deferred preview/popup/end-of-book path.
 deferred Legacy.create R7 # Deferred legacy activity factory including XTC/TOC; static closure spans all activities.
 inherited WiFi.plugin_drain R3a # Native persistence/state/store or shared app relay.
 inherited XP_WIFI_PHYSICAL R3a # Native persistence/state/store or shared app relay.
-inherited xp_native_render_target R1b # Target query references font paths; audit says the branch is unreachable.
 deferred xp_settings_shell_theme_reload R5 # Deferred text settings shell.
 
 # Stored-pointer contracts. Function patterns are full matches; vtable targets name methods, never whole tables.
@@ -154,7 +153,7 @@ import xp_native_font_diagnostic # Existing direct native ABI at 5ff7aa05; revie
 import xp_native_page_image_file # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_native_page_image_log # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_native_plugin_metadata # Plugin event owner reads and releases the bounded book metadata buffer.
-import xp_native_render_target # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
+import xp_native_render_target # Fill the borrowed page target with scan-free buffer and font facts. No paint callbacks or retained output.
 import xp_native_sd_allocate # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_native_sd_diagnostic # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_native_sd_directory_next # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
@@ -180,7 +179,6 @@ physical EPUB.render_restore_bw xp_display_execute xp_display_execute_source # S
 physical EPUB.protection_stream xp_inflate_init xp_inflate_state_align xp_inflate_state_size xp_inflate_step # Reader readPrepared calls SDK ZIP/miniz byte-stream decompression through MinizCompat directly; legacy decryptToSink is not called.
 callback xp_dialog_deliver # Borrows XpAppLegacy to deliver a dialog result synchronously; retained parent stays owned by the app.
 callback xp_keyboard_deliver # Borrows XpAppLegacy to deliver a keyboard result synchronously; no callback retention.
-callback xp_native_render_target # Fills XpPageTarget and XpUiPaint output tables with native callbacks; incoming output fields are not invoked.
 callback EPUB.input_sources # Returns native-only mapped input probes; Rust supplies a synchronous XpEpubInputQuery with its current Home action and consumes any returned tilt state directly; no pointer is retained.
 callback EPUB.build_allocator # Returns process-lifetime physical allocation/free/log callbacks; no reclaim or Rust callback on firmware.
 callback EPUB.display_source # C2 2d962be9, RustPanelDriver borrows the render task descriptor, painter and scratch until synchronous detach. No paint runs in the SPI2 ISR.
@@ -333,7 +331,6 @@ owned EPUB.end_paint xp_book_bidi_should_shape textm # The checked label hook te
 owned EPUB.popup_process_render xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned Legacy.create xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_home_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned xp_native_render_target xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 
 import xp_native_menu_forget # Drop the menu source before its command arena is reused or freed.
@@ -1042,7 +1039,7 @@ owned xp_vocabulary_append xp_hal_clock_read DICTIONARY-RESULT # Encode the boun
 owned xp_vocabulary_append xp_utf8_encode DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
 owned xp_vocabulary_append xp_utf8_safe_truncate DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
 
-import XP_APP_TEXT_FACTS # Query the locked prepared label pass and plan, and whether a glyph bitmap is in flash. No calls into Rust.
+import XP_APP_TEXT_FACTS # Start canvas timing and detach stale presentation, lend ordered label storage and the current plan, and identify flash pixels. No calls into Rust.
 import XP_BUTTON_HINTS # Sample active theme metrics, physical button order, settings and label pass under the render lock. No calls into Rust.
 import XP_EPUB_OPTIONS # Borrow locked title and labels, refresh theme from measured height, update viewport and publish SDK touch geometry. No Rust callbacks.
 import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.

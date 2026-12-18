@@ -865,6 +865,7 @@
       "GfxRenderer::uiPaint() const::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect, char const*)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect, char const*)",
       "UpdateUiActivity::rustResources()::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)",
       "xp_ffi::app::dialog::paint::<xp_ui::utility::owner::labels::View<xp_ffi::app::dialog::NativeHost>>",
+      "xp_ffi::app::scene::text",
       "xp_ui::network::wifi_owner::view::bindings::paint::<xp_ffi::app::wifi::NativeHost>"
     ]
   },

@@ -293,7 +293,7 @@ impl abi::Resources {
         #[cfg(any(test, feature = "app-test"))]
         (self.text_draw)(command, clip, text);
         #[cfg(not(any(test, feature = "app-test")))]
-        super::text_paint::paint(self, &*command, clip, text);
+        super::text_paint::paint(&*command, clip, text);
     }
 
     /// # Safety

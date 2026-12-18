@@ -28,7 +28,7 @@ extern "C" uint8_t xp_app_test_reader_status(const XpEpubStatusFacts*, const XpE
 extern "C" bool xp_app_test_committed_status(XpEpubStatusFacts*, const XpEpubStatus*, void (*)(XpEpubStatusFacts*),
                                              uint8_t);
 static const XpGlyphTarget* bandOverride;
-extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint*) {
+extern "C" uint8_t xp_native_render_target(XpPageTarget* out) {
   target->pageTarget(*out, false);
   if (bandOverride) out->glyphs = *bandOverride;
   return target->getFontCacheManager() != nullptr;

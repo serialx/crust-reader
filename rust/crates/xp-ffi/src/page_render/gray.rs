@@ -834,7 +834,7 @@ impl OwnedGlyphs {
 
 pub(crate) unsafe fn snapshot() -> Option<direct::Target> {
     let mut out = core::mem::MaybeUninit::uninit();
-    if direct::xp_native_render_target(out.as_mut_ptr(), ptr::null_mut()) == 0 {
+    if direct::xp_native_render_target(out.as_mut_ptr()) == 0 {
         return None;
     }
     let t = out.assume_init();

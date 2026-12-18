@@ -196,20 +196,30 @@ def qualify(spec, functions, blocks, att, work, proof):
                 chain.insert(i+1, delete_clippings)
         # The App painter uses the same glyph walk and width engine as the native origin.
         for i, name in enumerate(chain):
-            if ("lambda(XpUiCommand const*, XpUiRect, XpAppText)" not in name
-                    and not name.startswith("XP_NETWORK_MODES_PHYSICAL::{lambda(void*, XpUiCommand")):
+            if name.startswith("GfxRenderer::uiPaint()") and "xp_ffi::app::scene::paint" in chain[:i]:
+                assert chain[i+1].startswith("GfxRenderer::drawUiText(")
+                chain[i] = "xp_ffi::app::scene::text"
+                bind(chain[i-1], chain[i], "rust/crates/xp-ffi/src/app/scene.rs:render, XpUiPaint.text")
+                i += 1
+            elif ("lambda(XpUiCommand const*, XpUiRect, XpAppText)" in name
+                  or name.startswith("XP_NETWORK_MODES_PHYSICAL::{lambda(void*, XpUiCommand")):
+                assert name not in functions
+            else:
                 continue
-            assert name not in functions
             paint = "xp_ffi::app::text_paint::paint"
             draw_label = "xp_ffi::app::text_paint::draw"
             if i + 1 == len(chain):
                 chain[i] = paint
             elif "xp_native_draw_pixels" in chain[i:]:
                 chain[i:chain.index("xp_native_draw_pixels", i)+1] = [paint, draw_label, "<xp_ffi::text_run::Run>::paint_styled"]
+            elif "GfxRenderer::getLineHeight(int) const" in chain[i:]:
+                log = next(j for j in range(i, len(chain)) if chain[j].startswith("logPrintf("))
+                chain[i:log] = [paint, draw_label, "xp_ffi::app::text_paint::metrics", "<xp_ffi::text_run::Run>::height",
+                                "xp_ffi::font_registry::report", "xp_native_font_diagnostic"]
             else:
                 fit = "<xp_ffi::app::text_fit::Fit>::"
-                chain[i:chain.index("xp_native_width", i)] = [paint, draw_label, fit + "wrap", fit + "truncate",
-                        fit + "measure", "<xp_ffi::app::abi::Resources>::text_width"]
+                chain[i:chain.index("xp_native_width", i)+1] = [paint, draw_label, fit + "wrap", fit + "truncate",
+                        fit + "measure", "<xp_ffi::text_run::Run>::width_styled"]
             break
         styled = "<xp_ffi::text_run::Run>::draw_styled"
         if styled in chain:
@@ -254,8 +264,8 @@ def qualify(spec, functions, blocks, att, work, proof):
                 chain[i:chain.index("xp_native_draw_pixels")+1] = [*paint, "<xp_ffi::text_run::Run>::paint_styled"]
             elif "-truncate-" in label:
                 fit = "<xp_ffi::app::text_fit::Fit>::"
-                chain[i:chain.index("xp_native_width")] = [*paint, fit + "wrap", fit + "truncate",
-                    fit + "truncate::{closure#1}", fit + "measure", "<xp_ffi::app::abi::Resources>::text_width"]
+                chain[i:chain.index("xp_native_width")+1] = [*paint, fit + "wrap", fit + "truncate",
+                    fit + "truncate::{closure#1}", fit + "measure", "<xp_ffi::text_run::Run>::width_styled"]
             else:
                 chain[i:chain.index("xp_native_width")+1] = [*paint, "<xp_ffi::text_run::Run>::width_styled"]
             if old_font in chain:
@@ -557,8 +567,8 @@ def rebind_hints(chain, blocks):
         # Charge the longer wrapped-label path, including the last-line ellipsis.
         fit = "<xp_ffi::app::text_fit::Fit>::"
         path += [canvas + "label", "xp_ffi::app::text_paint::draw", fit + "wrap", fit + "truncate", fit + "measure",
-                 "<xp_ffi::app::abi::Resources>::text_width"]
-        end = chain.index("xp_native_width", i) if "xp_native_width" in chain[i:] else len(chain)
+                 "<xp_ffi::text_run::Run>::width_styled"]
+        end = chain.index("xp_native_width", i) + 1 if "xp_native_width" in chain[i:] else len(chain)
         chain[i:end] = path
     else:
         if any(n.startswith("GfxRenderer::drawText(") for n in chain[i:]):

@@ -1283,9 +1283,8 @@ extern "C" bool xp_native_toolbar_release(void* frame, const PresentationSource*
 }
 #endif
 
-extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint* scenePaint) {
-  renderer.pageTarget(*out, false);
-  if (scenePaint) *scenePaint = renderer.uiPaint();
+extern "C" uint8_t xp_native_render_target(XpPageTarget* out) {
+  renderer.pageTargetFacts(*out);
   return renderer.getFontCacheManager() != nullptr;
 }
 

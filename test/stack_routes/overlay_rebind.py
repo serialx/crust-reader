@@ -323,8 +323,8 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
         elif label == "mode-bitmap-pixel":
             tail = ["<xp_core::glyph::Surface>::pixel"]
         elif label == "mode-bitmap-sampling":
-            tail = ["xp_native_render_target", "GfxRenderer::pageTarget(XpPageTarget&, bool) const",
-                    "GfxRenderer::glyphTarget(bool) const"]
+            tail = ["xp_native_render_target", "GfxRenderer::pageTargetFacts(XpPageTarget&) const",
+                    "GfxRenderer::glyphTargetFacts() const"]
         elif label == "owned-toolbar-icon" or label.startswith("mode-bitmap-log-"):
             tail = ["xp_ui_plan_image", plan + "image", plan + "header", plan + "clip_index"]
         else:

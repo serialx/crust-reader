@@ -14,7 +14,7 @@ impl Bitmap {
         // The render lock lends the active buffer or plan until the last row returns.
         unsafe {
             let mut target = core::mem::MaybeUninit::uninit();
-            let cache = xp_native_render_target(target.as_mut_ptr(), ptr::null_mut()) != 0;
+            let cache = xp_native_render_target(target.as_mut_ptr()) != 0;
             let target = target.assume_init_mut();
             if cache && !target.fonts.is_null() && crate::font_runtime::scanning(target.fonts) != 0
             {

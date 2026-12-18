@@ -49,8 +49,7 @@ const XpAppRuntime sessionRuntime = [] {
 }  // namespace
 // Lifecycle composition uses the same empty-font metrics fixture as the native
 // parent. Full font and image pixels are covered by PageGolden/ReaderStripReplay.
-extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint* scenePaint) {
-  assert(!scenePaint);
+extern "C" uint8_t xp_native_render_target(XpPageTarget* out) {
   assert(!retirement_fixture::modelDepth && sessionChecks.renderer);
   ++sessionChecks.paints;
   static XpLoadedFonts fonts;

@@ -13,13 +13,10 @@ static_assert(sizeof(XpUiInterest) == 24);
 
 extern "C" uint8_t xp_app_test_scene_paint(const XpUiScene*, const XpUiPaint*);
 static XpPageTarget sceneTarget;
-static XpUiPaint sceneServices;
 static int loans;
-extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint* services) {
-  assert(services);
+extern "C" uint8_t xp_native_render_target(XpPageTarget* out) {
   ++loans;
   *out = sceneTarget;
-  *services = sceneServices;
   return 1;
 }
 
@@ -28,13 +25,6 @@ static void directScene() {
     int valid = 0, paints = 0;
     bool reject = false;
   } owner;
-  int cleared = 0;
-  sceneServices = {&cleared,
-                   [](void* p, const XpGlyphTarget* target) {
-                     ++*static_cast<int*>(p);
-                     memset(target->buffer, 0xFF, target->bufferLen);
-                   },
-                   nullptr, nullptr, nullptr};
   const XpUiPaint resources{&owner, nullptr, nullptr,
                             [](void* p, uint32_t handle, uint32_t generation) -> uint8_t {
                               auto& o = *static_cast<Owner*>(p);
@@ -46,6 +36,7 @@ static void directScene() {
                               ++static_cast<Owner*>(p)->paints;
                               assert(target->originY == 1 && target->rows == 1 && target->scanning == 1);
                               assert(clip.x == 2 && clip.y == 1 && clip.w == 4 && clip.h == 1);
+                              assert(target->buffer[0] == 0xff);
                               target->buffer[0] = 0x55;
                             }};
   XpUiCommand commands[2]{};
@@ -63,19 +54,29 @@ static void directScene() {
   sceneTarget.fonts = &fonts;
   sceneTarget.glyphs = {&byte, 1, 8, 2, 1, 1, 1, {2, 1, 6, 2}, 3, 0, 0, 1, 1};
   assert(xp_app_test_scene_paint(&scene, &resources));
-  assert(loans == 1 && cleared == 1 && owner.valid == 1 && owner.paints == 1 && byte == 0x55);
+  assert(loans == 1 && owner.valid == 1 && owner.paints == 1 && byte == 0x55);
   owner.reject = true;
   byte = 0xCC;
   assert(!xp_app_test_scene_paint(&scene, &resources));
-  assert(cleared == 1 && owner.paints == 1 && byte == 0xCC);
+  assert(owner.paints == 1 && byte == 0xCC);
   assert(!xp_app_test_scene_paint(&scene, nullptr));
-  assert(cleared == 1 && byte == 0xCC);
+  assert(byte == 0xCC);
   const XpUiScene clear{commands, nullptr, nullptr, 4, 1, 0, 0, XP_UI_NONE, 0};
   assert(xp_app_test_scene_paint(&clear, nullptr));
-  assert(cleared == 2 && byte == 0xFF);
+  assert(byte == 0xFF);
+  byte = 0xcc;
   sceneTarget.glyphs.bufferLen = 0;
   assert(!xp_app_test_scene_paint(&clear, nullptr));
-  assert(cleared == 2);
+  assert(byte == 0xcc);
+  uint8_t pixels[] = {0x33, 0, 0, 0x44};
+  sceneTarget.glyphs.buffer = pixels + 1;
+  sceneTarget.glyphs.bufferLen = 2;
+  assert(xp_app_test_scene_paint(&clear, nullptr));
+  assert(pixels[1] == 0xff && pixels[2] == 0);
+  sceneTarget.glyphs.strip = sceneTarget.glyphs.originY = 0;
+  sceneTarget.glyphs.rows = 2;
+  assert(xp_app_test_scene_paint(&clear, nullptr));
+  assert(pixels[0] == 0x33 && pixels[1] == 0xff && pixels[2] == 0xff && pixels[3] == 0x44);
   xp_font_frame_end(&fonts);
   xp_font_registry_drop(&fonts);
 }

@@ -3,7 +3,7 @@
 #include <xp_page_paint.h>
 
 extern "C" void xp_app_test_text_paint(const XpAppResources*, const XpUiCommand*, XpUiRect, XpAppText);
-extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint*) {
+extern "C" uint8_t xp_native_render_target(XpPageTarget* out) {
   target->pageTarget(*out, false);
   return target->getFontCacheManager() != nullptr;
 }

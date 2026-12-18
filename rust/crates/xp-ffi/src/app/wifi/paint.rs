@@ -1,5 +1,5 @@
 use super::{abi, NativeHost};
-use crate::app::text_fit::{fit_label, skip_spaces, Fit, Wrap};
+use crate::app::text_fit::{fit_label, skip_spaces, Fit, Measure, Wrap};
 use core::ffi::{c_char, CStr};
 use xp_ui::{
     network::{
@@ -97,7 +97,7 @@ unsafe fn subheader(
     let width = r.w - 2 * pad - if lyra { 8 } else { 10 };
     if width > 0 {
         let fit = Fit {
-            services,
+            services: Measure::Resources(services),
             font,
             bold: false,
             width: width.into(),
@@ -213,7 +213,7 @@ unsafe fn layout(
         return 0;
     }
     let fit = Fit {
-        services,
+        services: Measure::Resources(services),
         font: c.font,
         bold: c.style & 1 != 0,
         width: r.w.into(),
@@ -280,7 +280,7 @@ unsafe fn status(services: &abi::Resources, c: &Command, clip: Rect, data: &Pain
     }
     let source = CStr::from_ptr(data.labels[0]).to_bytes();
     let fit = Fit {
-        services,
+        services: Measure::Resources(services),
         font: c.font,
         bold: c.style & 1 != 0,
         width: width.into(),

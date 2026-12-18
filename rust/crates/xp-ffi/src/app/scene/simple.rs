@@ -1,5 +1,5 @@
 use super::SimpleScreen;
-use crate::page_render::direct::{xp_native_render_target, Target};
+use crate::page_render::direct::Target;
 use core::{ffi::c_void, mem::MaybeUninit, ptr::NonNull};
 use xp_core::glyph::GlyphTarget;
 use xp_ui::{
@@ -12,17 +12,11 @@ struct Chrome {
     header: u32,
     footer: u32,
     target: *mut Target,
-    paint: *mut Paint,
 }
 
 impl Chrome {
     unsafe fn render(&self, scene: &SceneView, bindings: &Paint) -> u8 {
-        let cache_bound = unsafe { xp_native_render_target(self.target, self.paint) };
-        let target = unsafe { &mut *self.target };
-        if cache_bound != 0 && !target.fonts.is_null() {
-            target.glyphs.scanning = unsafe { crate::font_runtime::scanning(target.fonts) };
-        }
-        unsafe { xp_ui::ffi::render(scene, &target.glyphs, self.paint, bindings) }
+        unsafe { super::render(self.target, scene, bindings) }
     }
 }
 extern "C" {

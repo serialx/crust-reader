@@ -442,7 +442,7 @@ void checkStyles(const XpAppResources& resources, const char* archiveDir, bool b
 }
 }  // namespace
 
-extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint*) {
+extern "C" uint8_t xp_native_render_target(XpPageTarget* out) {
   *out = current();
   return 1;
 }

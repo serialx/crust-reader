@@ -73,7 +73,7 @@ void testPreparedLabels(GfxRenderer& renderer, HalDisplay& display) {
     renderer.setClipRect(0, 0, renderer.getScreenWidth(), renderer.getScreenHeight());
     for (bool inverted : {false, true}) {
       display.inverted = inverted;
-      for (const char* text : {"", "7", "ABCDE", "  two  words  ", "a\nnew line", "Название книги", "한국어",
+      for (const char* text : {"", "7", "W", "ABCDE", "  two  words  ", "a\nnew line", "Название книги", "한국어",
                                "أبجد هوز", "עברית English"}) {
         for (uint8_t lines : {0, 1, 3}) {
           for (bool rotated : {false, true}) {
@@ -85,6 +85,7 @@ void testPreparedLabels(GfxRenderer& renderer, HalDisplay& display) {
               c.style = lines & 1;
               c.align = align;
               c.rect = {15, 35, 28, 44};
+              if (text[0] == 'W') c.rect.w = 1;
               c.max_lines = lines;
               display.pixels.fill(0x99);
               if (rotated) {
@@ -109,6 +110,37 @@ void testPreparedLabels(GfxRenderer& renderer, HalDisplay& display) {
               display.pixels.fill(0x99);
               run.draw(renderer);
               assert(display.pixels == expected);
+              if (rotated) continue;
+              c.kind = XP_UI_TEXT;
+              c.text_len = strlen(text);
+              XpUiCommand commands[] = {c, c};
+              commands[0].text_start = c.text_len;
+              commands[0].text_len = 0;
+              const XpUiScene scene{commands, reinterpret_cast<const uint8_t*>(text), nullptr, 0,
+                                    2,        static_cast<uint16_t>(c.text_len + 1)};
+              display.pixels.fill(0x99);
+              const auto* fonts = renderer.getFontMap().raw();
+              assert(xp_font_screen_begin(fonts));
+              assert(xp_app_test_scene_paint(&scene, nullptr));
+              assert(display.pixels == expected);
+              assert(xp_font_screen_seal(fonts));
+              PreparedScreenText sequence(renderer);
+              sequence.beginPreparation();
+              assert(xp_app_test_scene_paint(&scene, nullptr));
+              assert(sequence.finishPass());
+              for (int pass = 0; pass < 2; ++pass) {
+                display.pixels.fill(0x99);
+                assert(sequence.beginBand());
+                // A native empty label must consume the first Rust slot before the real label.
+                assert(PreparedScreenText::replayNext(renderer));
+                auto tail = scene;
+                ++tail.commands;
+                --tail.command_count;
+                assert(xp_app_test_scene_paint(&tail, nullptr));
+                assert(sequence.finishPass());
+                assert(display.pixels == expected);
+              }
+              assert(xp_font_screen_end(fonts));
             }
           }
         }

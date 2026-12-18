@@ -19,10 +19,7 @@ pub(in crate::app) fn placeholder(rect: Rect) {
 pub(in crate::app) unsafe fn placeholder_on(rect: Rect, plan: *mut c_void) {
     unsafe {
         let mut target = core::mem::MaybeUninit::uninit();
-        let cache = crate::page_render::direct::xp_native_render_target(
-            target.as_mut_ptr(),
-            core::ptr::null_mut(),
-        ) != 0;
+        let cache = crate::page_render::direct::xp_native_render_target(target.as_mut_ptr()) != 0;
         let target = target.assume_init_mut();
         if plan.is_null() && cache && !target.fonts.is_null() {
             target.glyphs.scanning = crate::font_runtime::scanning(target.fonts);

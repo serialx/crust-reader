@@ -17,9 +17,7 @@ def qualify(work, routes, functions, blocks, edge):
     limits = json.loads((Path(__file__).parent / "data/rom.json").read_text())
     heap_caps = json.loads((Path(__file__).parent / "data/sleep-bounds.json").read_text())["functions"]
     limits.update({f["name"]: f["bound"] for f in heap_caps if "heap" in f["name"] or f["name"] in ("malloc", "free")})
-    # Only the capture/replay descriptors call snapshot; the optional scenePaint
-    # output is null. Range panics are excluded for valid borrowed slice lengths.
-    exclusions = {("xp_native_render_target", "GfxRenderer::uiPaint() const")}
+    # Range panics are excluded for valid borrowed slice lengths.
     panic = {"core::panicking::panic_bounds_check", "core::slice::index::slice_index_fail", "__assert_func"}
 
     proof = {}
@@ -36,7 +34,7 @@ def qualify(work, routes, functions, blocks, edge):
             assert "<multi_heap_get_info_tlsf>" in blocks["multi_heap_get_info_impl"]
             targets -= {"indirect", "default_walker"}
             targets.add("multi_heap_get_info_tlsf")
-        children = [pure(t) for t in targets if t not in panic and (name, t) not in exclusions]
+        children = [pure(t) for t in targets if t not in panic]
         cost, path = max(children, default=(0, []))
         return (row["frame"] + cost, [name, *path])
 

@@ -461,17 +461,15 @@ def audit(out, reference, mode):
     ):
         bind_header(image, legacy, linked, indirect, excluded)
     if mode != "base":
-        # The prepared pass borrows XpUiPaint.text at offset eight from the target loan.
+        # Both scene owners install Rust callbacks. Prepared labels no longer call drawUiText.
         app_paint = "xp_ffi::app::text_paint::paint"
-        factory = "GfxRenderer::uiPaint() const"
-        prepared = image.one(factory + "::{lambda(void*, XpGlyphTarget const*, XpUiCommand")
-        linked(app_paint, "xp_native_render_target", factory)
-        init = image.initializer(factory, prepared)
-        before = image.blocks[app_paint].split("<xp_native_render_target>", 1)[0]
-        offset = int(re.findall(r"addi\s+a1,sp,(\d+)", before)[-1]) + 8
-        load, = image.lines(app_paint, rf"lw\s+\w+,{offset}\(sp\)")
-        register = re.search(r"lw\s+(\w+),", load)[1]
-        image.indirect(app_paint, prepared, register, [*init, load])
+        scene = "xp_ffi::app::scene::"
+        linked(scene + "text", app_paint, "xp_native_render_target")
+        prepared = "xp_ffi::app::text_paint::prepared::paint"
+        linked(app_paint, prepared)
+        linked("<xp_ffi::app::hints::Canvas>::label", prepared)
+        for callback in ("clear", "text"):
+            image.initializer(scene + "paint", scene + callback)
         obs_parents = [n for n in ("xp_sd_font_prewarm", "xp_ffi::font_sd::resident") if OBSERVE in image.outgoing(n)]
         assert len(obs_parents) == 2
         for n in obs_parents:
@@ -703,8 +701,9 @@ def resident_headers(im, routes, names, linked, continuation, record):
     font = names(routes["rust-keyboard-sdk-key-truncate-sd-open"])
     width = im.one("GfxRenderer::getTextWidth(")
     truncate, = (n for n in im.outgoing(text) if n.startswith("GfxRenderer::truncatedText"))
-    linked(text, truncate, width, "xp_native_width")
-    first_width = [width] + font[font.index("xp_native_width"):]
+    engine = "<xp_core::textm::native::Engine>::width"
+    linked(text, truncate, width, "xp_native_width", engine)
+    first_width = [width, "xp_native_width"] + font[font.index(engine):]
     for screen, path in (("crash", crash_path), ("settings", settings[:plan+4])):
         root = path + [stamp] + widget
         continuation("resident/" + screen + "/header", "render", root[:-1], sdk)
@@ -1070,9 +1069,10 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
     valid_path = linked(RENDER, validate, valid_sink)
     im.indirect(valid_sink, VALID, "a3", im.initializer(SIMPLE, VALID))
     app_paint = "xp_ffi::app::text_paint::paint"
-    text_draw = im.one("GfxRenderer::uiPaint() const::{lambda(void*, XpGlyphTarget const*, XpUiCommand")
+    text_draw = "xp_ffi::app::scene::text"
     text_leaf = one("GfxRenderer::drawUiText(")
-    im.edge(text_draw, text_leaf)
+    im.edge(text_draw, app_paint)
+    im.initializer(rust_render, text_draw)
     im.raster_resource(RESOURCE, im.initializer(SIMPLE, RESOURCE))
     im.edge(RESOURCE, "xp_native_simple_chrome")
     im.edge("xp_native_simple_chrome", chrome)
@@ -1116,7 +1116,7 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
                            start + [paint_callback, footer] + chain[chain.index(draw_footer):], label)
         if "message::Empty" not in owner:
             im.edge(paint_callback, app_paint)
-            source_roots.append(([app_paint, text_draw], text_leaf))
+            source_roots.append(([], app_paint))
         if "settings::NativeHost" in owner:
             shell = "xp_settings_shell_paint"
             im.edge(paint_callback, shell)
@@ -1133,7 +1133,7 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
             converted = prefix + renderer[:-1] + raster
             if RASTER in chain:
                 cb = chain[chain.index(RASTER) + 1 :][:1]
-                if cb and cb[0].startswith("GfxRenderer::uiPaint()"):
+                if cb == [text_draw]:
                     record(
                         "direct-text/" + label,
                         routes[label]["task"],

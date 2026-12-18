@@ -220,7 +220,9 @@ class GfxRenderer {
 #endif
   }
 
-  XpGlyphTarget glyphTarget(bool includeScanning = true) const;
+  XpUiPaint uiPaint() const;
+  XpGlyphTarget glyphTargetFacts() const;
+  XpGlyphTarget glyphTarget() const;
   void glyphSource(const EpdFontData* font, XpGlyphSource& source) const;
   void drawGlyphRun(int fontId, int x, int y, const char* text, bool black, EpdFontFamily::Style style,
                     BidiUtils::BidiBaseDir baseDir, int8_t tracking, bool rotated) const;
@@ -305,14 +307,16 @@ class GfxRenderer {
 
   // Setup
   XpNativeProvider textProvider() const;
-  // Borrows the current framebuffer/strip target and Rust font owner for a synchronous paint.
+  // Restart timing and detach a previous full-canvas presentation before clearing.
+  void beginCanvasClear() const;
+  // Borrow the current framebuffer or strip and font owner without querying scan state.
+  void pageTargetFacts(XpPageTarget& out) const;
   void pageTarget(XpPageTarget& out, bool includeScanning = true) const;
   bool drawUiScene(const XpUiScene& scene, const XpUiPaint* resources = nullptr) const;
 #if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
   static constexpr int comparisonBandRows = 17;
   bool compareUiBands(const XpUiScene& scene, const XpUiPaint* resources, PreparedScreenText& text) const;
 #endif
-  XpUiPaint uiPaint() const;
   // Shared text/resource services follow this target for the whole synchronous call.
   bool drawUiScene(const XpUiScene& scene, const XpGlyphTarget& target, const XpUiPaint* resources) const;
   void drawUiText(const XpUiCommand& command, XpUiRect clip, const char* text) const;

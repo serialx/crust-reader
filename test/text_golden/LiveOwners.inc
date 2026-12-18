@@ -189,9 +189,8 @@ static void logComparison(const char* tag, const char* format, ...) {
 
 extern "C" uint8_t xp_app_test_simple_screen(const XpAppResources*, uint8_t, const char*, const XpUiScene*,
                                              const XpUiPaint*);
-extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint* paint) {
+extern "C" uint8_t xp_native_render_target(XpPageTarget* out) {
   fixtureRenderer->pageTarget(*out, false);
-  if (paint) *paint = fixtureRenderer->uiPaint();
   if (inject(out->glyphs.strip ? Fault::Band : Fault::Buffered)) out->glyphs.bufferLen = 0;
   return fixtureRenderer->getFontCacheManager() != nullptr;
 }

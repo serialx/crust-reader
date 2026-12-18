@@ -27,7 +27,7 @@ static GfxRenderer* target;
 static const XpGlyphTarget* bandOverride;
 
 extern "C" void xp_app_test_reader_error(const XpUiCommand*, XpUiRect, const uint8_t*, size_t);
-extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint*) {
+extern "C" uint8_t xp_native_render_target(XpPageTarget* out) {
   target->pageTarget(*out, false);
   if (bandOverride) out->glyphs = *bandOverride;
   return target->getFontCacheManager() != nullptr;

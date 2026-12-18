@@ -265,7 +265,7 @@ ResourceCallbacks callbacks{nullptr,
                               }
                             }};
 }  // namespace
-extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint*) {
+extern "C" uint8_t xp_native_render_target(XpPageTarget* out) {
   *out = {};
   out->fonts = &fonts;
   if (rejectFirstBand && band) {

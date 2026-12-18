@@ -9,18 +9,39 @@
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include <esp_memory_utils.h>
+#endif
 
-// The render lock lends the current label pass and plan. Only flash pixels can outlive recording.
+// The render lock keeps all storage live through this pass. Only flash pixels can outlive recording.
 struct AppTextFacts {
+  void (*beginClear)(const GfxRenderer*);
+#if XP_UI_PREPARED_TEXT
   bool (*prepared)(const GfxRenderer*);
+  bool (*replaying)(const GfxRenderer*);
+  bool (*borrow)(const GfxRenderer*, PreparedScreenText::Lines*);
+  bool (*reserve)(const GfxRenderer*, PreparedScreenText::Lines*, size_t, size_t);
   XpUiPlan* (*plan)(const GfxRenderer*);
+#endif
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   bool (*flash)(const uint8_t*);
+#endif
 };
 extern "C" const AppTextFacts XP_APP_TEXT_FACTS{
+    [](const GfxRenderer* renderer) { renderer->beginCanvasClear(); },
+#if XP_UI_PREPARED_TEXT
     [](const GfxRenderer* renderer) { return PreparedScreenText::preparingOrReplaying(*renderer); },
+    [](const GfxRenderer* renderer) { return PreparedScreenText::replaying(*renderer); },
+    PreparedScreenText::borrow,
+    PreparedScreenText::reserve,
+#if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3) || defined(XP_HOME_BAND_TEST)
     [](const GfxRenderer* renderer) { return renderer->currentPlan(); },
-    [](const uint8_t* pixels) { return esp_ptr_in_drom(pixels); }};
+#else
+    [](const GfxRenderer*) -> XpUiPlan* { return nullptr; },
 #endif
+#endif
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+    [](const uint8_t* pixels) { return esp_ptr_in_drom(pixels); },
+#endif
+};
 
 void GfxRenderer::drawUiText(const XpUiCommand& command, XpUiRect clip, const char* text) const {
   const auto& renderer = *this;
@@ -61,27 +82,7 @@ XpUiPaint GfxRenderer::uiPaint() const {
               static_cast<GfxRenderer*>(p)->clearScreen();
             }
           },
-          [](void* p, const XpGlyphTarget* target, const XpUiCommand* c, XpUiRect clip, const char* text) {
-#if XP_UI_PREPARED_TEXT
-            // Prepared hints replay in portrait, including over a rotated reader.
-            if (c->kind == XP_UI_HINT_TEXT) {
-              auto& renderer = *static_cast<GfxRenderer*>(p);
-              const auto orientation = renderer.getOrientation();
-              const auto old = renderer.getClipRect();
-              const auto& bounds = target->clip;
-              renderer.setOrientation(GfxRenderer::Portrait);
-              renderer.setClipRect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
-              const auto& r = c->rect;
-              if (c->max_lines) {
-                PreparedScreenText::native(renderer, c->font, text, r.w - 8, {r.x, r.y, r.w - 1, r.h});
-              } else {
-                PreparedScreenText::paint(renderer, *c, text);
-              }
-              renderer.setClipRect(old[0], old[1], old[2], old[3]);
-              renderer.setOrientation(orientation);
-              return;
-            }
-#endif
+          [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip, const char* text) {
             static_cast<GfxRenderer*>(p)->drawUiText(*c, clip, text);
           },
           nullptr, nullptr};

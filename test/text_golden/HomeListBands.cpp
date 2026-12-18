@@ -289,7 +289,7 @@ void setHeaderTheme(const ThemeMetrics& metrics) {
 }
 
 static GfxRenderer* headerRenderer;
-extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint*) {
+extern "C" uint8_t xp_native_render_target(XpPageTarget* out) {
   headerRenderer->pageTarget(*out, false);
   return headerRenderer->getFontCacheManager() != nullptr;
 }
@@ -1129,8 +1129,8 @@ void guardScreens(Fixture& f, const char* path) {
 
 }  // namespace
 
-extern "C" void xp_app_test_hints(const XpAppResources*, XpPageTarget*, const XpUiPaint*, const XpButtonHintFacts*,
-                                  const XpAppText*, size_t, const XpUiRect*, XpUiPlan*);
+extern "C" void xp_app_test_hints(const XpAppResources*, XpPageTarget*, const XpButtonHintFacts*, const XpAppText*,
+                                  size_t, const XpUiRect*, XpUiPlan*);
 
 static void compareHints(GfxRenderer& r) {
   static GfxRenderer* target = &r;
@@ -1142,11 +1142,17 @@ static void compareHints(GfxRenderer& r) {
     return target->getTextWidth(font, s);
   };
   app.line_height = [](int32_t font) -> int32_t { return target->getLineHeight(font); };
-  const char* labels[] = {"", "Auswahl bestätigen und weiterlesen", "Left", "Right", "Up", "Down"};
-  XpAppText input[6];
-  for (size_t i = 0; i < 6; ++i) input[i] = {reinterpret_cast<const uint8_t*>(labels[i]), strlen(labels[i])};
-  const auto scene = r.uiPaint();
   for (uint8_t theme : {0, 1, 2, 3}) {
+    // Ubuntu 10 measures these pairs one pixel below and above each padded width.
+    const char* labels[] = {
+        "",    "Auswahl bestätigen und weiterlesen", theme ? "Go aam" : "Go mmmd", theme ? "Go bbm" : "Go wwwm", "Up",
+        "Down"};
+    const int limit = (theme ? 80 : 106) - 8;
+    const int font = theme ? SMALL_FONT_ID : UI_10_FONT_ID;
+    assert(r.getTextWidth(font, labels[2]) == limit - 1);
+    assert(r.getTextWidth(font, labels[3]) == limit + 1);
+    XpAppText input[6];
+    for (size_t i = 0; i < 6; ++i) input[i] = {reinterpret_cast<const uint8_t*>(labels[i]), strlen(labels[i])};
     const auto native = theme == 0   ? drawBaseHints
                         : theme == 3 ? RoundedRaffThemeDrawButtonHints
                                      : LyraThemeDrawButtonHints;
@@ -1183,16 +1189,30 @@ static void compareHints(GfxRenderer& r) {
           const uint8_t order[] = {0, 2, 3, 1};
           std::copy_n(order, 4, facts.buttons);
           for (uint8_t i = 0; i < 4; ++i) facts.roles[i] = i;
-          native(r, labels[0], labels[left], labels[right], labels[1]);
-        } else {
-          native(r, labels[1], labels[0], labels[right], labels[left]);
         }
+        auto reference = [&] {
+          if (test == OnePage)
+            native(r, labels[0], labels[left], labels[right], labels[1]);
+          else
+            native(r, labels[1], labels[0], labels[right], labels[left]);
+        };
+        reference();
         const auto expected = display.pixels;
+        {
+          PreparedScreenText nativeLabels(r);
+          nativeLabels.beginPreparation();
+          reference();
+          assert(nativeLabels.finishPass() && nativeLabels.beginBand());
+          display.pixels.fill(0x69);
+          reference();
+          assert(nativeLabels.finishPass());
+          assert(display.pixels == expected);
+        }
         r.setClipRect(before[0], before[1], before[2], before[3]);
         auto draw = [&] {
           XpPageTarget page{};
           r.pageTarget(page, false);
-          xp_app_test_hints(&app, &page, &scene, &facts, input, directional ? 6 : 4, qr ? &clips[o] : nullptr, nullptr);
+          xp_app_test_hints(&app, &page, &facts, input, directional ? 6 : 4, qr ? &clips[o] : nullptr, nullptr);
           assert(r.getOrientation() == orientation && r.getClipRect() == before);
         };
         display.pixels.fill(0x69);

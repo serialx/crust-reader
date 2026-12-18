@@ -3,7 +3,7 @@ extern crate alloc;
 use super::{
     abi,
     resources::{Identity, Text},
-    text_fit::{Fit, Wrap},
+    text_fit::{Fit, Measure, Wrap},
 };
 use alloc::vec::Vec;
 use core::fmt::Write;
@@ -261,7 +261,7 @@ impl view::Texts for Texts<'_> {
             .map_err(|_| Error::Capacity)?;
         lines.resize_with(usize::from(max), Text::default);
         let fit = Fit {
-            services: self.services,
+            services: Measure::Resources(self.services),
             font,
             bold,
             width: width.into(),
@@ -310,7 +310,7 @@ impl view::Texts for Texts<'_> {
             _ => return Err(Error::Invalid),
         };
         let fit = Fit {
-            services: self.services,
+            services: Measure::Resources(self.services),
             font,
             bold,
             width: width.into(),
@@ -387,7 +387,7 @@ mod tests {
         let mut lines: [Text; 3] = Default::default();
         for &(input, width, max, expected) in cases {
             let fit = Fit {
-                services: &services,
+                services: Measure::Resources(&services),
                 font: 1,
                 bold: true,
                 width,
@@ -405,7 +405,7 @@ mod tests {
         let mut services = test_resources::resources();
         services.text_width = width;
         let fit = Fit {
-            services: &services,
+            services: Measure::Resources(&services),
             font: 1,
             bold: false,
             width: 3,

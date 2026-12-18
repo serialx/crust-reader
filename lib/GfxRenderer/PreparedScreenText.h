@@ -16,6 +16,18 @@ class PreparedScreenText {
   void beginPreparation();
   bool beginBand();
   bool prepareFlashPaint();
+  // Label storage belongs to the active pass. An empty label still consumes a slot.
+  struct Lines {
+    PreparedUiLabel* slot;
+    void* positions;
+    char* bytes;
+    size_t* count;
+    int font;
+    uint8_t style;
+    bool black;
+  };
+  static bool borrow(const GfxRenderer* renderer, Lines* out);
+  static bool reserve(const GfxRenderer* renderer, Lines* out, size_t capacity, size_t lines);
   static bool replayNext(const GfxRenderer& renderer);
   static bool replaying(const GfxRenderer& renderer);
   static bool preparingOrReplaying(const GfxRenderer& renderer);

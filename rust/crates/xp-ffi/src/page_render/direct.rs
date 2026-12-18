@@ -50,10 +50,7 @@ struct Direct<'a> {
     dither_images: bool,
 }
 extern "C" {
-    pub(crate) fn xp_native_render_target(
-        out: *mut Target,
-        scene_paint: *mut xp_ui::ffi::Paint,
-    ) -> u8;
+    pub(crate) fn xp_native_render_target(out: *mut Target) -> u8;
     #[cfg(feature = "chapter-test")]
     fn xp_native_page_test_glyph(
         font: *const FontData,
@@ -108,7 +105,7 @@ pub(crate) unsafe fn paint_current(arena: &[u8], font: i32, x: i32, y: i32, mode
 #[inline(never)]
 pub(crate) unsafe fn paint_request_current(arena: &[u8], request: &Request) -> u32 {
     let mut target = core::mem::MaybeUninit::uninit();
-    xp_native_render_target(target.as_mut_ptr(), ptr::null_mut());
+    xp_native_render_target(target.as_mut_ptr());
     let target = target.assume_init_mut();
     // Scan state belongs to Rust; the native snapshot reads physical target facts only.
     if !target.fonts.is_null() {
@@ -119,7 +116,7 @@ pub(crate) unsafe fn paint_request_current(arena: &[u8], request: &Request) -> u
 #[cfg(feature = "paired-gray")]
 pub(crate) unsafe fn paint_pair(arena: &[u8], request: &Request, bytes: &mut [u8]) -> bool {
     let mut target = core::mem::MaybeUninit::uninit();
-    if xp_native_render_target(target.as_mut_ptr(), ptr::null_mut()) == 0 {
+    if xp_native_render_target(target.as_mut_ptr()) == 0 {
         return false;
     }
     let target = target.assume_init_mut();

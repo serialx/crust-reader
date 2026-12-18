@@ -200,7 +200,7 @@ extern "C" void guard_footer(const XpAppText* labels) {
   drawBaseHints(renderer, string(labels[0]).c_str(), string(labels[1]).c_str(), string(labels[2]).c_str(),
                 string(labels[3]).c_str());
 }
-extern "C" uint8_t xp_native_render_target(XpPageTarget* target, XpUiPaint*) {
+extern "C" uint8_t xp_native_render_target(XpPageTarget* target) {
   renderer.pageTarget(*target, false);
   return 1;
 }

@@ -300,7 +300,7 @@ if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     XP_FFI_HOST_FAULT_INJECTION XP_FBF_COMPARE=1 XP_HOME_BAND_TEST TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528)
   target_compile_options(HomeListBands PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS>)
   target_link_options(HomeListBands PRIVATE $<TARGET_PROPERTY:BootSplashPixels,LINK_OPTIONS>)
-  target_link_libraries(HomeListBands PRIVATE xp_ffi_host)
+  target_link_libraries(HomeListBands PRIVATE simple_compare_host)
   add_dependencies(HomeListBands home_test_bins)
   add_test(NAME SdGlyphLists COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/home_band_pixels.py
     ${CMAKE_BINARY_DIR}/home_ui/rust-bins/debug/home-view $<TARGET_FILE:HomeListBands> guard)

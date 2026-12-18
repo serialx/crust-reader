@@ -2,7 +2,7 @@
 use super::EpubSession;
 use crate::app::{
     abi::{Resources, Text},
-    text_fit::{Fit, MAX_LINE_BYTES},
+    text_fit::{Fit, Measure, MAX_LINE_BYTES},
 };
 use core::{ffi::c_void, mem::MaybeUninit, ptr::NonNull};
 use xp_ui::scene::{Command, Kind, Rect};
@@ -50,7 +50,7 @@ unsafe fn shape(rect: Rect, paint: u8, radius: u8, width: u8) {
 #[inline(never)]
 unsafe fn caption(services: &Resources, screen: Rect, cmd: &mut Command, title: Text) {
     let fit = Fit {
-        services,
+        services: Measure::Resources(services),
         font: cmd.font,
         bold: true,
         width: cmd.rect.w.into(),

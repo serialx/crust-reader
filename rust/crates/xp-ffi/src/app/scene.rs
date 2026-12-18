@@ -21,10 +21,7 @@ pub(super) unsafe fn paint(
 pub(super) unsafe fn shape(cmd: &xp_ui::scene::Command) {
     use core::mem::MaybeUninit;
     let mut target = MaybeUninit::uninit();
-    let cache = crate::page_render::direct::xp_native_render_target(
-        target.as_mut_ptr(),
-        core::ptr::null_mut(),
-    ) != 0;
+    let cache = crate::page_render::direct::xp_native_render_target(target.as_mut_ptr()) != 0;
     let target = target.assume_init_ref();
     let g = &target.glyphs;
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
@@ -356,18 +353,70 @@ pub(super) unsafe fn simple_screen(
 /// The current renderer, scene and resources obey the synchronous scene loan contract.
 pub(crate) unsafe fn paint_current(scene: *const SceneView, resources: *const Paint) -> u8 {
     let mut target = core::mem::MaybeUninit::uninit();
-    let mut paint = core::mem::MaybeUninit::uninit();
-    unsafe {
-        let cache_bound = crate::page_render::direct::xp_native_render_target(
-            target.as_mut_ptr(),
-            paint.as_mut_ptr(),
-        );
-        let target = target.assume_init_mut();
-        if cache_bound != 0 && !target.fonts.is_null() {
-            target.glyphs.scanning = crate::font_runtime::scanning(target.fonts);
-        }
-        xp_ui::ffi::render(scene, &target.glyphs, paint.as_ptr(), resources)
+    unsafe { render(target.as_mut_ptr(), scene, resources) }
+}
+
+#[inline(always)]
+unsafe fn render(
+    target: *mut crate::page_render::direct::Target,
+    scene: *const SceneView,
+    resources: *const Paint,
+) -> u8 {
+    let cache = crate::page_render::direct::xp_native_render_target(target) != 0;
+    let target = &mut *target;
+    if cache && !target.fonts.is_null() {
+        target.glyphs.scanning = crate::font_runtime::scanning(target.fonts);
     }
+    let paint = Paint {
+        context: target.native,
+        clear: Some(clear),
+        text: Some(text),
+        resource_valid: None,
+        resource: None,
+    };
+    xp_ui::ffi::render(scene, &target.glyphs, &paint, resources)
+}
+
+// render validates the writable extent and all scene resources before dispatch.
+unsafe extern "C" fn clear(
+    _native: *mut core::ffi::c_void,
+    target: *const xp_core::glyph::GlyphTarget,
+) {
+    let t = &*target;
+    if t.strip == 0 {
+        #[cfg(all(
+            feature = "display-uc8253",
+            any(target_os = "none", feature = "simple-band-compare")
+        ))]
+        if let Some(plan) = (super::text_paint::XP_APP_TEXT_FACTS.plan)(_native)
+            .cast::<crate::ui_plan::Plan>()
+            .as_mut()
+        {
+            crate::ui_plan::xp_ui_plan_clear(plan, 0xff);
+            return;
+        }
+        #[cfg(target_os = "none")]
+        (super::text_paint::XP_APP_TEXT_FACTS.begin_clear)(_native);
+    }
+    t.buffer.write_bytes(0xff, (t.stride * t.rows) as usize);
+}
+
+unsafe extern "C" fn text(
+    _: *mut core::ffi::c_void,
+    _: *const xp_core::glyph::GlyphTarget,
+    _command: *const xp_ui::scene::Command,
+    _clip: xp_ui::scene::Rect,
+    _label: *const core::ffi::c_char,
+) {
+    #[cfg(all(not(test), any(not(feature = "app-test"), feature = "sd-font-catalog")))]
+    super::text_paint::paint(
+        &*_command,
+        _clip,
+        abi::Text {
+            data: _label.cast(),
+            len: usize::from((*_command).text_len),
+        },
+    );
 }
 
 #[cfg(feature = "app-test")]

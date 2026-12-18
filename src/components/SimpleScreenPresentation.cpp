@@ -151,12 +151,11 @@ extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
 
 namespace {
-// The Rust rasterizer borrows these outputs in the same allocation as its chrome.
-// Keeping them off the render stack preserves the keyboard's SD font lookup margin.
+// The Rust rasterizer borrows the target in the same allocation as its chrome.
+// Keeping it off the render stack preserves the keyboard's SD font lookup margin.
 struct RustScreenPresentation final : SimpleScreenPresentation {
   using SimpleScreenPresentation::SimpleScreenPresentation;
   XpPageTarget target;
-  XpUiPaint paint;
 };
 }  // namespace
 
@@ -209,7 +208,7 @@ void* xp_native_simple_screen(XpSimpleScreen screen, const char* keyboardTitle, 
       makeUniqueNoThrow<RustScreenPresentation>(renderer, *scene, XpUiPaint{}, headerId, footerId, footer);
   if (!presentation || !presentation->prepareHeader(title, trailing, true)) return nullptr;
   if (screen == XP_SIMPLE_DIALOG) presentation->setPortraitFooterClip();
-  *out = {headerId, footerId, &presentation->target, &presentation->paint};
+  *out = {headerId, footerId, &presentation->target};
   return presentation.release();
 }
 

@@ -20,7 +20,7 @@ pub(crate) unsafe fn reader_error(
     text: &[u8],
 ) {
     let mut target = MaybeUninit::uninit();
-    let cache = xp_native_render_target(target.as_mut_ptr(), ptr::null_mut()) != 0;
+    let cache = xp_native_render_target(target.as_mut_ptr()) != 0;
     let mut target = target.assume_init();
     let bounds = &mut target.glyphs.clip;
     bounds.left = bounds.left.max(i32::from(clip.x));
@@ -78,6 +78,51 @@ impl<'a> Run<'a> {
             )),
             has_cache,
         }
+    }
+    #[cfg(any(
+        feature = "simple-band-compare",
+        all(feature = "display-uc8253", target_os = "none")
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) unsafe fn replay(
+        &self,
+        font: i32,
+        resolved: i32,
+        x: i32,
+        y: i32,
+        text: &[u8],
+        style: u8,
+        black: bool,
+    ) {
+        if text.is_empty() {
+            return;
+        }
+        self.positioned(
+            font,
+            resolved,
+            x,
+            y,
+            text.len(),
+            style,
+            black,
+            |provider, resolved, len, context, paint| {
+                textm::draw_pixels(
+                    provider,
+                    resolved,
+                    text.as_ptr(),
+                    len,
+                    style,
+                    0,
+                    -1,
+                    0,
+                    context,
+                    prepare,
+                    paint,
+                    font_runtime::xp_font_glyph_miss,
+                    None,
+                );
+            },
+        );
     }
     pub fn width(&self, font: i32, text: &[u8]) -> i32 {
         self.width_styled(font, text, 0)
@@ -249,17 +294,53 @@ impl<'a> Run<'a> {
         if len == 0 {
             return;
         }
-        let resolved = self.engine.resolve(font, &text[..len], style);
+        let (resolved, baseline) = self.place(font, &text[..len], style);
+        self.positioned(
+            font,
+            resolved,
+            x,
+            y + baseline,
+            len,
+            style,
+            black,
+            paint_run,
+        );
+    }
+
+    pub(crate) unsafe fn place(&self, font: i32, text: &[u8], style: u8) -> (i32, i32) {
+        let resolved = self.engine.resolve(font, text, style);
         let data = Owner::data(self.target.fonts, resolved, 0);
         let mut baseline = if data.is_null() { 0 } else { (*data).ascender };
         if resolved != font {
             baseline += (self.height(font) - self.height(resolved)) / 2;
         }
+        (resolved, baseline)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
+    unsafe fn positioned(
+        &self,
+        font: i32,
+        resolved: i32,
+        x: i32,
+        y: i32,
+        len: usize,
+        style: u8,
+        black: bool,
+        paint_run: impl FnOnce(
+            &xp_core::textm::native::Provider,
+            i32,
+            usize,
+            *mut c_void,
+            &mut textm::GlyphPaint,
+        ),
+    ) {
         let mut paint = textm::GlyphPaint {
             target: ptr::read(&self.target.glyphs),
             source: core::mem::zeroed(),
             x,
-            y: y + baseline,
+            y,
             state: u8::from(black),
         };
         let mut context = Context {

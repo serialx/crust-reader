@@ -89,7 +89,7 @@ impl Resources {
 }
 unsafe fn target() -> (Target, bool) {
     let mut target = MaybeUninit::uninit();
-    let cache = xp_native_render_target(target.as_mut_ptr(), ptr::null_mut()) != 0;
+    let cache = xp_native_render_target(target.as_mut_ptr()) != 0;
     let mut target = target.assume_init();
     target.glyphs.scanning = if cache {
         crate::font_runtime::scanning(target.fonts)

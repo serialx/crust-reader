@@ -49,7 +49,7 @@ pub(super) unsafe fn network(bits: *const u8, rect: Rect, clip: Rect, paint: u8)
 #[inline(never)]
 unsafe fn current(icon: Icon, rect: Rect, clip: Rect, paint: u8) {
     let mut target = core::mem::MaybeUninit::uninit();
-    crate::page_render::direct::xp_native_render_target(target.as_mut_ptr(), core::ptr::null_mut());
+    crate::page_render::direct::xp_native_render_target(target.as_mut_ptr());
     compose(
         &XP_READER_ICONS,
         &mut target.assume_init_mut().glyphs,

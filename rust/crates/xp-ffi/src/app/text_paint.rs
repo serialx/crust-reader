@@ -1,7 +1,11 @@
 //! Synchronous App text over the renderer's live label pass, recording plan or pixel target.
 extern crate alloc;
 
-use super::{abi, resources::Text, text_fit::Fit};
+use super::{
+    abi,
+    resources::Text,
+    text_fit::{Fit, Measure},
+};
 use crate::{
     font_registry::Owner,
     page_render::direct::{xp_native_render_target, Target},
@@ -11,24 +15,39 @@ use alloc::vec::Vec;
 use core::{ffi::c_void, mem::MaybeUninit};
 use xp_ui::scene::{Command, Rect};
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(any(
+    feature = "simple-band-compare",
+    all(feature = "display-uc8253", target_os = "none")
+))]
+pub(super) mod prepared;
+
+#[cfg(any(target_os = "none", feature = "simple-band-compare"))]
 #[repr(C)]
 pub(crate) struct Facts {
-    prepared: unsafe extern "C" fn(*mut c_void) -> bool,
+    pub(super) begin_clear: unsafe extern "C" fn(*mut c_void),
+    #[cfg(any(
+        feature = "simple-band-compare",
+        all(feature = "display-uc8253", target_os = "none")
+    ))]
+    labels: prepared::Labels,
+    #[cfg(all(
+        feature = "display-uc8253",
+        any(target_os = "none", feature = "simple-band-compare")
+    ))]
     pub(super) plan: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     pub(crate) flash: unsafe extern "C" fn(*const u8) -> bool,
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(any(target_os = "none", feature = "simple-band-compare"))]
 extern "C" {
     pub(crate) static XP_APP_TEXT_FACTS: Facts;
 }
 
 // The caller holds the render lock and lends a terminated label through the last glyph.
 #[inline(never)]
-pub(super) unsafe fn paint(services: &abi::Resources, c: &Command, clip: Rect, text: abi::Text) {
+pub(super) unsafe fn paint(c: &Command, clip: Rect, text: abi::Text) {
     let mut target = MaybeUninit::uninit();
-    let mut scene = MaybeUninit::uninit();
-    let cache = xp_native_render_target(target.as_mut_ptr(), scene.as_mut_ptr()) != 0;
+    let cache = xp_native_render_target(target.as_mut_ptr()) != 0;
     let target = target.assume_init_mut();
     let bytes = text.bytes().unwrap_or_default();
     let bytes = &bytes[..bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len())];
@@ -39,7 +58,7 @@ pub(super) unsafe fn paint(services: &abi::Resources, c: &Command, clip: Rect, t
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     let mut fitted = xp_ui::network::wifi_resources::SmallZ::new();
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    let (bytes, label) = if !plan.is_null()
+    let bytes = if !plan.is_null()
         && c.kind == xp_ui::scene::Kind::TextHandle as u8
         && c.max_lines == 1
         && c.style <= 1
@@ -48,25 +67,10 @@ pub(super) unsafe fn paint(services: &abi::Resources, c: &Command, clip: Rect, t
         && crate::font_sd::control(target.fonts).face(c.font).is_some()
         && fit_title(target.fonts, c, bytes, &mut fitted)
     {
-        (fitted.as_bytes(), fitted.as_z().as_ptr())
+        fitted.as_bytes()
     } else {
-        (bytes, text.data)
+        bytes
     };
-    // Only the active prepared sequence may consume a label, including an empty one.
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    if (XP_APP_TEXT_FACTS.prepared)(target.native) {
-        let paint = scene.assume_init_ref();
-        let line = if bytes.is_empty() {
-            c"".as_ptr()
-        } else {
-            label.cast()
-        };
-        (paint.text.unwrap())(paint.context, &target.glyphs, c, clip, line);
-        return;
-    }
-    if bytes.is_empty() {
-        return;
-    }
     let bounds = &mut target.glyphs.clip;
     bounds.left = bounds.left.max(clip.x.into());
     bounds.top = bounds.top.max(clip.y.into());
@@ -78,22 +82,32 @@ pub(super) unsafe fn paint(services: &abi::Resources, c: &Command, clip: Rect, t
         .bottom
         .min(i32::from(clip.y) + i32::from(clip.h))
         .max(bounds.top);
+    #[cfg(any(
+        feature = "simple-band-compare",
+        all(feature = "display-uc8253", target_os = "none")
+    ))]
+    if (XP_APP_TEXT_FACTS.labels.active)(target.native) {
+        prepared::paint(c, bytes, target, cache);
+        return;
+    }
     if cache {
         target.glyphs.scanning = crate::font_runtime::scanning(target.fonts);
     }
-    draw(services, c, bytes, target, cache, plan);
+    draw(c, bytes, target, cache, plan);
 }
 
 // Keep the font engine and wrapping scratch off the prepared replay stack.
 #[inline(never)]
 pub(super) unsafe fn draw(
-    services: &abi::Resources,
     c: &Command,
     bytes: &[u8],
     target: &Target,
     cache: bool,
     plan: *mut c_void,
 ) {
+    if bytes.is_empty() {
+        return;
+    }
     let run = Run::new(target, cache);
     let r = c.rect;
     if c.max_lines == 0 {
@@ -112,16 +126,7 @@ pub(super) unsafe fn draw(
         return;
     }
     let style = c.style & 1;
-    // The native guide centers by ascender with two pixels between lines.
-    let hint = c.kind == xp_ui::scene::Kind::HintText as u8;
-    let (width, height) = if hint {
-        let ascender = Owner::data(target.fonts, c.font, 0)
-            .as_ref()
-            .map_or(0, |data| data.ascender);
-        (i32::from(r.w) - 8, ascender + 2)
-    } else {
-        (i32::from(r.w), run.height(c.font))
-    };
+    let (width, height) = metrics(&run, c);
     let mut lines = Vec::new();
     let count = if run.width_styled(c.font, bytes, style) <= width {
         1
@@ -133,7 +138,7 @@ pub(super) unsafe fn draw(
         }
         lines.resize_with(limit, Text::default);
         let fit = Fit {
-            services,
+            services: Measure::Run(&run),
             font: c.font,
             width,
             bold: style != 0,
@@ -143,31 +148,57 @@ pub(super) unsafe fn draw(
         };
         n
     };
-    let slack_y = i32::from(r.h) - count as i32 * height;
-    let mut y = i32::from(r.y)
-        + if hint {
-            ((slack_y + 2) / 2).max(1)
-        } else {
-            (slack_y / 2).max(0)
-        };
+    let mut y = first_top(c, count, height);
     for i in 0..count {
         let line = lines.get(i).map_or(bytes, Text::bytes);
-        let mut x = i32::from(r.x);
-        let mut top = y;
-        if hint {
-            x += (i32::from(r.w) - 1 - run.width(c.font, line)) / 2;
-        } else if c.align != 0 {
-            let slack = (i32::from(r.w) - run.width_styled(c.font, line, style)).max(0);
-            x += if c.align == 1 { slack / 2 } else { slack };
-        }
-        if c.align == 1 && line.len() == 1 && line[0].is_ascii_digit() {
-            if let Some(origin) = digit(target.fonts, c, line[0]) {
-                (x, top) = origin;
-            }
-        }
+        let (x, top) = align(&run, c, line, y);
         run.paint_styled(c.font, x, top, line, style, c.paint != 1, plan);
         y += height;
     }
+}
+
+unsafe fn metrics(run: &Run<'_>, c: &Command) -> (i32, i32) {
+    let r = c.rect;
+    // The native guide centers by ascender with two pixels between lines.
+    let hint = c.kind == xp_ui::scene::Kind::HintText as u8;
+    if hint {
+        let ascender = Owner::data(run.target.fonts, c.font, 0)
+            .as_ref()
+            .map_or(0, |data| data.ascender);
+        (i32::from(r.w) - 8, ascender + 2)
+    } else {
+        (i32::from(r.w), run.height(c.font))
+    }
+}
+
+fn first_top(c: &Command, count: usize, height: i32) -> i32 {
+    let r = c.rect;
+    let slack_y = i32::from(r.h) - count as i32 * height;
+    i32::from(r.y)
+        + if c.kind == xp_ui::scene::Kind::HintText as u8 {
+            ((slack_y + 2) / 2).max(1)
+        } else {
+            (slack_y / 2).max(0)
+        }
+}
+
+unsafe fn align(run: &Run<'_>, c: &Command, line: &[u8], y: i32) -> (i32, i32) {
+    let r = c.rect;
+    let style = c.style & 1;
+    let mut x = i32::from(r.x);
+    let mut top = y;
+    if c.kind == xp_ui::scene::Kind::HintText as u8 {
+        x += (i32::from(r.w) - 1 - run.width(c.font, line)) / 2;
+    } else if c.align != 0 {
+        let slack = (i32::from(r.w) - run.width_styled(c.font, line, style)).max(0);
+        x += if c.align == 1 { slack / 2 } else { slack };
+    }
+    if c.align == 1 && line.len() == 1 && line[0].is_ascii_digit() {
+        if let Some(origin) = digit(run.target.fonts, c, line[0]) {
+            (x, top) = origin;
+        }
+    }
+    (x, top)
 }
 
 // Like the SDK, center a lone digit by its ink, including the left bearing.
@@ -256,12 +287,12 @@ unsafe fn fit_title(
 /// # Safety
 /// The fixture lends a live renderer, font services and terminated text for this call.
 pub unsafe extern "C" fn xp_app_test_text_paint(
-    services: &abi::Resources,
+    _services: &abi::Resources,
     c: &Command,
     clip: Rect,
     text: abi::Text,
 ) {
-    paint(services, c, clip, text);
+    paint(c, clip, text);
 }
 
 #[cfg(feature = "app-test")]

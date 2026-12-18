@@ -171,9 +171,7 @@ type Icon = (unsafe extern "C" fn() -> *const u8, u16);
 #[inline(never)]
 unsafe fn frame(r: Rect, selected: u8, icon: Option<Icon>) {
     let mut target = MaybeUninit::uninit();
-    let cached =
-        crate::page_render::direct::xp_native_render_target(target.as_mut_ptr(), ptr::null_mut())
-            != 0;
+    let cached = crate::page_render::direct::xp_native_render_target(target.as_mut_ptr()) != 0;
     let target = target.assume_init_mut();
     let g = &mut target.glyphs;
     let mut shape = Command {

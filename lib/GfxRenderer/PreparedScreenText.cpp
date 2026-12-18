@@ -108,6 +108,40 @@ bool PreparedScreenText::finishPass() {
   return false;
 }
 
+#if XP_UI_PREPARED_TEXT
+bool PreparedScreenText::borrow(const GfxRenderer* renderer, Lines* out) {
+  static_assert(sizeof(PreparedUiLabel::Position) == 16);
+  auto& frame = *renderer->preparedText;
+  if (frame.phase == Phase::Failed) return false;
+  const bool replay = frame.phase == Phase::Replaying;
+  auto* label = replay ? frame.layout->labels.take() : frame.layout->labels.append();
+  if (!label) {
+    frame.phase = Phase::Failed;
+    return false;
+  }
+  if (!replay) {
+    label->font = out->font;
+    label->style = static_cast<EpdFontFamily::Style>(out->style);
+    label->black = out->black;
+  }
+  *out = {
+      label,       label->positions.get(), label->bytes, &label->count, label->font, static_cast<uint8_t>(label->style),
+      label->black};
+  return true;
+}
+
+bool PreparedScreenText::reserve(const GfxRenderer* renderer, Lines* out, size_t capacity, size_t lines) {
+  // A zero request marks failed bidi preflight. The whole pass must fall back.
+  if (!lines || !out->slot->allocateLines(capacity, lines)) {
+    renderer->preparedText->phase = Phase::Failed;
+    return false;
+  }
+  out->positions = out->slot->positions.get();
+  out->bytes = out->slot->bytes;
+  return true;
+}
+#endif
+
 bool PreparedScreenText::replayNext(const GfxRenderer& renderer) {
   if (!replaying(renderer)) return false;
   renderer.preparedText->next();

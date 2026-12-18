@@ -3,10 +3,7 @@ use super::{abi, text_paint};
 use crate::page_render::direct::Target;
 use core::{ffi::c_void, ptr, slice};
 use xp_core::{glyph::Clip, strip::Strip};
-use xp_ui::{
-    ffi::Paint,
-    scene::{Command, Kind, Rect},
-};
+use xp_ui::scene::{Command, Kind, Rect};
 
 #[repr(C)]
 struct Facts {
@@ -34,11 +31,7 @@ extern "C" {
 #[inline(never)]
 pub(super) unsafe fn paint(services: &abi::Resources, labels: &[abi::Text], clip: Option<Rect>) {
     let mut target = core::mem::MaybeUninit::uninit();
-    let mut scene = core::mem::MaybeUninit::uninit();
-    let cache = crate::page_render::direct::xp_native_render_target(
-        target.as_mut_ptr(),
-        scene.as_mut_ptr(),
-    ) != 0;
+    let cache = crate::page_render::direct::xp_native_render_target(target.as_mut_ptr()) != 0;
     let target = target.assume_init_mut();
     let mut facts = core::mem::MaybeUninit::uninit();
     (XP_BUTTON_HINTS.sample)(target.native, facts.as_mut_ptr());
@@ -53,7 +46,6 @@ pub(super) unsafe fn paint(services: &abi::Resources, labels: &[abi::Text], clip
         &mut Canvas {
             services,
             target,
-            scene: scene.assume_init_ref(),
             cache,
             plan,
             facts: facts.assume_init_ref(),
@@ -66,7 +58,6 @@ pub(super) unsafe fn paint(services: &abi::Resources, labels: &[abi::Text], clip
 struct Canvas<'a> {
     services: &'a abi::Resources,
     target: &'a mut Target,
-    scene: &'a Paint,
     cache: bool,
     plan: *mut c_void,
     facts: &'a Facts,
@@ -278,26 +269,17 @@ impl Canvas<'_> {
             max_lines: if rect.w == 0 { 0 } else { 2 },
             ..Default::default()
         };
-        if self.facts.prepared != 0 {
-            let z = if label.len == 0 {
-                c"".as_ptr()
-            } else {
-                label.data.cast()
-            };
-            (self.scene.text.unwrap())(
-                self.scene.context,
-                &self.target.glyphs,
-                &c,
-                Rect::default(),
-                z,
-            );
-            return;
-        }
         let bytes = label.bytes().unwrap_or_default();
-        if bytes.is_empty() {
+        #[cfg(any(
+            feature = "simple-band-compare",
+            all(feature = "display-uc8253", target_os = "none")
+        ))]
+        if self.facts.prepared != 0 {
+            // compose already set the portrait orientation and clip on this local loan.
+            text_paint::prepared::paint(&c, bytes, self.target, self.cache);
             return;
         }
-        text_paint::draw(self.services, &c, bytes, self.target, self.cache, self.plan);
+        text_paint::draw(&c, bytes, self.target, self.cache, self.plan);
     }
 }
 
@@ -306,7 +288,6 @@ impl Canvas<'_> {
 unsafe extern "C" fn xp_app_test_hints(
     services: &abi::Resources,
     target: &mut Target,
-    scene: &Paint,
     facts: &Facts,
     labels: *const abi::Text,
     count: usize,
@@ -317,7 +298,6 @@ unsafe extern "C" fn xp_app_test_hints(
         &mut Canvas {
             services,
             target,
-            scene,
             cache: true,
             plan,
             facts,

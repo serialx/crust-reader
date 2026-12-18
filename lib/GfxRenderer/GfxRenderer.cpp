@@ -53,7 +53,13 @@ int GfxRenderer::resolveNonSdFontVariant(int fontId, float scale) const {
 #endif
 }
 
-XpGlyphTarget GfxRenderer::glyphTarget(bool includeScanning) const {
+XpGlyphTarget GfxRenderer::glyphTarget() const {
+  auto target = glyphTargetFacts();
+  target.scanning = fontCacheManager_ && fontCacheManager_->isScanning();
+  return target;
+}
+
+XpGlyphTarget GfxRenderer::glyphTargetFacts() const {
   return {getWriteTarget(),
           static_cast<uint32_t>(panelWidthBytes * getWriteRows()),
           panelWidth,
@@ -66,7 +72,7 @@ XpGlyphTarget GfxRenderer::glyphTarget(bool includeScanning) const {
           static_cast<uint8_t>(renderMode),
           static_cast<uint8_t>(grayPlanesAreAbsolute()),
           static_cast<uint8_t>(_stripActive),
-          static_cast<uint8_t>(includeScanning && fontCacheManager_ && fontCacheManager_->isScanning())};
+          0};
 }
 
 void GfxRenderer::glyphSource(const EpdFontData* font, XpGlyphSource& source) const {
@@ -1710,6 +1716,13 @@ void GfxRenderer::fillPolygon(const int* xPoints, const int* yPoints, int numPoi
 // For performance measurement (using static to allow "const" methods)
 static unsigned long start_ms = 0;
 
+void GfxRenderer::beginCanvasClear() const {
+  start_ms = millis();
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+  if (!_stripActive) publishPresentation(nullptr);
+#endif
+}
+
 void GfxRenderer::clearScreen(const uint8_t color) const {
 #if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3) || defined(XP_HOME_BAND_TEST)
   if (recordingPlan()) {
@@ -1717,15 +1730,12 @@ void GfxRenderer::clearScreen(const uint8_t color) const {
     return;
   }
 #endif
-  start_ms = millis();
+  beginCanvasClear();
   if (_stripActive) {
     // Clear only the active band's scratch, not the shared framebuffer.
     memset(_stripBuf, color, static_cast<size_t>(panelWidthBytes) * _stripRows);
     return;
   }
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  publishPresentation(nullptr);
-#endif
   if (frameBuffer) display.clearScreen(color);
 }
 
@@ -2460,7 +2470,12 @@ void GfxRenderer::getOrientedViewableTRBL(int* outTop, int* outRight, int* outBo
 XpNativeProvider GfxRenderer::textProvider() const { return xp_font_registry_provider(fontMap.raw()); }
 
 void GfxRenderer::pageTarget(XpPageTarget& out, bool includeScanning) const {
-  out.glyphs = glyphTarget(includeScanning);
+  pageTargetFacts(out);
+  if (includeScanning && fontCacheManager_) out.glyphs.scanning = fontCacheManager_->isScanning();
+}
+
+void GfxRenderer::pageTargetFacts(XpPageTarget& out) const {
+  out.glyphs = glyphTargetFacts();
   out.fonts = fontMap.raw();
   out.native = const_cast<GfxRenderer*>(this);
   out.inverted = display.isInverted();

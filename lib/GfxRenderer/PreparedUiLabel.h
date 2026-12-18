@@ -20,6 +20,7 @@ class PreparedUiLabel {
  private:
   bool allocateLines(size_t capacity, size_t lines);
   bool layout(const GfxRenderer& renderer, const char* text, int limit, int maxLines, bool wrap);
+  friend class PreparedScreenText;
   struct Position {
     int x, y, font;
     int16_t inkWidth;

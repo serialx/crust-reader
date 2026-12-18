@@ -305,7 +305,7 @@ pub unsafe extern "C" fn xp_app_test_committed_status(
     background: u8,
 ) -> bool {
     let mut target = MaybeUninit::uninit();
-    xp_native_render_target(target.as_mut_ptr(), ptr::null_mut());
+    xp_native_render_target(target.as_mut_ptr());
     let mut target = target.assume_init();
     let Some(status) = Prepared::new(&*f, &*v, &mut target) else {
         return false;

@@ -21,7 +21,7 @@ unsafe fn shapes(target: &GlyphTarget, paint: impl FnOnce(&mut Surface<'_>)) {
 #[inline(never)]
 pub(super) unsafe fn paint(f: &Facts, value: &XpEpubStatus) {
     let mut target = MaybeUninit::uninit();
-    let has_cache = xp_native_render_target(target.as_mut_ptr(), ptr::null_mut()) != 0;
+    let has_cache = xp_native_render_target(target.as_mut_ptr()) != 0;
     let mut target = target.assume_init();
     if target.glyphs.buffer.is_null() || !target.glyphs.valid() {
         return;
@@ -263,7 +263,7 @@ pub unsafe extern "C" fn xp_app_test_reader_status(
     value: *const XpEpubStatus,
 ) -> u8 {
     let mut target = MaybeUninit::uninit();
-    let has_cache = xp_native_render_target(target.as_mut_ptr(), ptr::null_mut()) != 0;
+    let has_cache = xp_native_render_target(target.as_mut_ptr()) != 0;
     u8::from(paint_target(
         &*facts,
         &*value,

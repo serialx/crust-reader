@@ -24,7 +24,7 @@ release-slot _ZTVN12_GLOBAL__N_120ReaderListNavigationE@src/components/ReaderLis
 
 # Diagnostic-only X3 contracts.
 import xp_native_simple_screen # 1607c1cf1: bind one UC8253 header/footer to the calling keyboard, settings, network menu or dialog presentation.
-callback xp_native_simple_screen # 1607c1cf1: return writable target and paint slots owned by the synchronous loan. The caller fills the paint slot with xp_native_render_target.
+callback xp_native_simple_screen # The synchronous loan supplies writable page target storage. Rust constructs the paint table.
 import xp_native_simple_chrome # 1607c1cf1: paint only the two physical chrome handles from the same presentation.
 import xp_native_simple_release # 1607c1cf1: drop the synchronous presentation's native resources before owner publication.
 dispatch simple.footer _ZN24SimpleScreenPresentation11paintChromeERK11XpUiCommand8XpUiRect _ZTV(?:9BaseTheme|9LyraTheme|16Lyra3CoversTheme|16RoundedRaffTheme) .*15drawButtonHints.* # 1607c1cf1: the presentation holds the active theme through paint and invokes its footer method.

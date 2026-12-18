@@ -21,6 +21,35 @@
 
 extern "C" uint8_t xp_app_test_drain();
 void testCrashBands(GfxRenderer&, HalDisplay&);
+void setOwnerTestRenderer(GfxRenderer&);
+extern "C" uint8_t xp_app_test_scene_paint(const XpUiScene*, const XpUiPaint*);
+
+static void testRecordedClear(GfxRenderer& renderer, HalDisplay& display) {
+  setOwnerTestRenderer(renderer);
+  XpPageTarget page{};
+  renderer.pageTarget(page);
+  const auto& target = page.glyphs;
+  auto* plan = xp_ui_plan_create(target.width, target.height, 24576);
+  assert(plan);
+  const auto saved = display.pixels;
+  XpUiCommand command{};
+  command.kind = XP_UI_CLEAR;
+  const XpUiScene scene{&command, nullptr, nullptr, 0, 1};
+  for (bool refuse : {false, true}) {
+    display.pixels.fill(0x33);
+    if (refuse) xp_ui_plan_refuse(plan);
+    {
+      GfxRenderer::RecordScope record(renderer, *plan);
+      assert(xp_app_test_scene_paint(&scene, nullptr));
+    }
+    for (auto byte : display.pixels) assert(byte == 0x33);
+    assert(xp_ui_plan_ready(plan) == !refuse);
+    assert(xp_ui_plan_replay(plan, &target) == !refuse);
+    for (auto byte : display.pixels) assert(byte == (refuse ? 0x33 : 0xff));
+  }
+  xp_ui_plan_drop(plan);
+  display.pixels = saved;
+}
 void textGoldenGlyph(const EpdFontFamily&, uint32_t, int, int, EpdFontFamily::Style) {}
 void textGoldenScaled(int, uint32_t, int, int, EpdFontFamily::Style) {}
 
@@ -171,6 +200,7 @@ int main(int argc, char** argv) {
   cache.setFontDecompressor(&decompressor);
   renderer.setFontCacheManager(&cache);
   if (screen == Screen::Crash) {
+    testRecordedClear(renderer, display);
     testCrashBands(renderer, display);
     return 0;
   }

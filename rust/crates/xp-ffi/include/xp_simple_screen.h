@@ -41,7 +41,6 @@ enum {
 typedef struct {
   uint32_t header, footer;
   XpPageTarget* target;
-  XpUiPaint* paint;
 } XpSimpleChrome;
 
 struct HeaderSample;

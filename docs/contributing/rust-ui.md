@@ -417,7 +417,10 @@ preparation and replay the saved sample. Native code supplies `UITheme`,
 its SDK storage and font services.
 The [Rust button-hint painter](../../rust/crates/xp-ffi/src/app/hints.rs) maps
 App and EPUB labels to physical keys, rotates the QR clip and paints the active
-theme in portrait. Native screens still use their theme's button painter.
+theme in portrait. Both immediate and prepared labels fit within the box width
+minus eight pixels. They center within its width minus one pixel and use the
+font ascender plus two pixels for line spacing. Native screens still use their
+theme's button painter.
 Menu, Chapters, Clippings and Bookmarks use the typed `RowSlot` codec;
 the native Bookmarks row-resource codec is removed. Physical refresh timing and resource-release order stay at each
 caller, including UpdateUi's release-text-before-publication sequence.
@@ -444,14 +447,17 @@ See [the display rules](../../.agents/rules/display.md) for C3 band lifetimes,
 deferred transfers and capture. Framebuffer loans apply to buffered profiles.
 
 In shipping builds, Rust-owned screens call `app::scene::paint` directly. It
-borrows the current `XpPageTarget` and clear/text services through `xp_native_render_target`, then
-calls `xp_ui::ffi::render` in Rust. The shipping `XpAppResources` table has no
-`paint_scene` callback. Native-origin screens use `GfxRenderer::drawUiScene` and
+borrows the current `XpPageTarget` through `xp_native_render_target`. Rust supplies
+the same clear and text callbacks to `xp_ui::ffi::render` for ordinary scenes and
+simple-screen comparisons. A strip clear fills only its active rows. A full clear
+records into an active plan or resets the canvas and fills the framebuffer. The
+shipping `XpAppResources` table has no `paint_scene` callback. Native-origin screens use `GfxRenderer::drawUiScene` and
 `xp_ui_render` to enter the same renderer.
 
-[App text](../../rust/crates/xp-ffi/src/app/text_paint.rs) uses the scene text
-service only while a prepared label sequence is active. Otherwise Rust intersects
-the clip on a local target, fits and aligns the lines and draws or records glyphs.
+[App text](../../rust/crates/xp-ffi/src/app/text_paint.rs) intersects the clip on
+a local target, fits and aligns the lines and draws or records glyphs. During
+preparation it packs the lines and resolved origins into the same ordered
+label storage as native chrome. Replay consumes one slot per label, even for empty text.
 A zero line limit paints one run at the given origin with the full style. Recorded
 SD titles keep the first overflow metrics for the next fit. The test-only App
 table still lets host fixtures intercept text commands.

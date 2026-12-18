@@ -175,7 +175,7 @@ unsafe fn shade(rect: Rect, _plan: *mut core::ffi::c_void) {
     use xp_core::glyph::Surface;
 
     let mut target = MaybeUninit::uninit();
-    let cache = xp_native_render_target(target.as_mut_ptr(), core::ptr::null_mut()) != 0;
+    let cache = xp_native_render_target(target.as_mut_ptr()) != 0;
     let target = target.assume_init_ref();
     let g = &target.glyphs;
     #[cfg(feature = "display-uc8253")]

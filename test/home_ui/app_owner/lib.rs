@@ -143,10 +143,7 @@ mod page_render {
             pub native: *mut c_void,
             pub inverted: u8,
         }
-        pub(crate) unsafe fn xp_native_render_target(
-            _: *mut Target,
-            _: *mut xp_ui::ffi::Paint,
-        ) -> u8 {
+        pub(crate) unsafe fn xp_native_render_target(_: *mut Target) -> u8 {
             panic!("owner fixture must use its scene observer");
         }
         // Only the ownership contract is observed in this fixture.

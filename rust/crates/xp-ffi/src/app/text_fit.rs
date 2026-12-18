@@ -1,7 +1,14 @@
 use super::abi;
 
+// Share the word and ellipsis walkers between resource layout and the live glyph run.
+pub(super) enum Measure<'a> {
+    Resources(&'a abi::Resources),
+    #[cfg(all(not(test), any(not(feature = "app-test"), feature = "sd-font-catalog")))]
+    Run(&'a crate::text_run::Run<'a>),
+}
+
 pub(super) struct Fit<'a> {
-    pub services: &'a abi::Resources,
+    pub services: Measure<'a>,
     pub font: i32,
     pub bold: bool,
     pub width: i32,
@@ -18,10 +25,13 @@ pub(super) const MAX_LINE_BYTES: usize = 220;
 
 impl Fit<'_> {
     pub(super) fn measure(&self, bytes: &[u8]) -> i32 {
-        // The provider reads only this span and retains no pointer.
-        unsafe {
-            self.services
-                .text_width(abi::Text::from_bytes(bytes), self.font, self.bold.into())
+        let style = self.bold.into();
+        match self.services {
+            Measure::Resources(services) => unsafe {
+                services.text_width(abi::Text::from_bytes(bytes), self.font, style)
+            },
+            #[cfg(all(not(test), any(not(feature = "app-test"), feature = "sd-font-catalog")))]
+            Measure::Run(run) => run.width_styled(self.font, bytes, style),
         }
     }
 
@@ -120,7 +130,7 @@ impl abi::Resources {
             return 0;
         }
         let fit = Fit {
-            services: self,
+            services: Measure::Resources(self),
             font,
             bold: style & 1 != 0,
             width: width.into(),

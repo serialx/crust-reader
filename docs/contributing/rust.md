@@ -1031,7 +1031,7 @@ A snapshot requested without font resolution leaves its font ID zero. The shippi
 render-spec path uses the same Rust resolver before reading compression and the
 remaining raw native fields. Settings serialization stays native.
 Native font-ID consumers remain in `CrossPointSettings::readerRenderSpec`,
-`DefinitionPayload`, `ClipSelectionActivity`, `DictHtmlPages`, `DetailsActivity`
+`DefinitionPayload`, `ClipSelectionActivity` (Definition selection), `DictHtmlPages`, `DetailsActivity`
 and `TextSettingsPreview`; their retained paths still use `getReaderFontId`.
 
 Reader paragraph allocation uses a static Rust allocator table. It borrows the
@@ -1158,16 +1158,13 @@ keeps a native preview arena and popup for one visit. See the
 [render-resource checks](../../test/reader_render_resources/README.md) for
 production compositions and the explicitly retained parent oracles.
 
-Only the retained ClipSelection child adopts Rust Pages through small native
-facades. Rust footnote and lookup owners hold their single reader Page directly:
-footnote copies its href while that Page is live, and lookup releases the Page
-before opening Definition. Pending retains every transferred owner until all fallible
-native construction succeeds; adoption then commits all owners without another
-allocation or callback. A borrowed facade never frees the arena; an adopted one
-calls the Rust destructor exactly once. Each transferred facade is 40 bytes on
-C3/S3. The native Page header is also 40 bytes, eight more than before this
-boundary, including dictionary Pages. The settings preview needs no Page header.
-No second decoded arena is copied.
+The [reader selection child](../../rust/crates/xp-ffi/src/app/epub/children/clip.rs)
+takes up to three pending Pages after its popup and owner allocations succeed.
+Word positions and text borrow their decoded arenas until the child copies
+the result or cancels. Definition selection still borrows its parent's Pages.
+Rust footnote and lookup owners hold their single reader Page directly.
+Footnote copies its href while that Page is live. Lookup releases its Page
+before opening Definition. None of these transfers copies a decoded arena.
 See the [Page owner checks](../../test/reader_page_owner/README.md) for the real
 codec/consumer compositions and their host-only limits.
 
@@ -1175,8 +1172,8 @@ codec/consumer compositions and their host-only limits.
 
 The Rust EPUB owner calls `page_render::direct::paint` as a Rust function,
 using its decoded arena and a synchronous physical target loan. Footnote and
-lookup page views use the same direct path. Native selection and the buffered
-settings preview enter that painter through `xp_page_paint`. On C3,
+lookup page views use the same direct path. The buffered settings preview
+enters that painter through `xp_page_paint`. On C3,
 [Text Settings](../../rust/crates/xp-ffi/src/app/epub/option_popup/text_settings.rs)
 records the caption and borrowed preview page in the list plan. The [band presenter](../../src/activities/settings/TextSettingsBands.cpp)
 keeps the frame installed while Rust publishes the hit map and

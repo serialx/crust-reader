@@ -141,7 +141,7 @@ impl<'a> View<'a> {
         }
     }
 
-    fn line(self, element: u16) -> page::Line<'a> {
+    pub(super) fn line(self, element: u16) -> page::Line<'a> {
         self.core()
             .element(element)
             .expect("validated element")

@@ -201,7 +201,7 @@ void* factory(XpEpubOwnedPage* pages, uint8_t count, void* raw) {
       args.left = 7;
       args.top = 11;
       args.x = args.y = -1;
-      result = epubPage::selection(renderer, input, pages, count, args);
+      result = frozenSelectionTransfer::selection(renderer, input, pages, count, args);
       break;
     }
   }

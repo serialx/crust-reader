@@ -4,8 +4,10 @@ use xp_core::{page, section::Diagnostic};
 
 mod diagnostics;
 mod metadata;
+#[cfg(feature = "app-test")]
 mod transfer;
 pub(super) use metadata::Metadata;
+#[cfg(feature = "app-test")]
 pub(super) use transfer::Pending;
 #[cfg(feature = "app-test")]
 mod tests;

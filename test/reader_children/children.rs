@@ -25,6 +25,13 @@ pub(crate) mod chapter_view;
 pub(crate) mod chapters;
 #[path = "../../rust/crates/xp-ffi/src/app/epub/children/results.rs"]
 pub(crate) mod child_result;
+// This list-only fixture never instantiates the page-backed selector.
+pub(crate) mod clip {
+    pub(crate) enum Selection {}
+    pub(crate) struct Clip {
+        pub result: core::cell::UnsafeCell<Option<super::child_result::ReaderChildResult>>,
+    }
+}
 #[path = "../../rust/crates/xp-ffi/src/app/epub/children/clipping_view.rs"]
 pub(crate) mod clipping_view;
 #[path = "../../rust/crates/xp-ffi/src/app/epub/children/clipping_window.rs"]

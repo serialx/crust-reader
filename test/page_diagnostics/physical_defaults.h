@@ -95,7 +95,7 @@ inline XpEpubLeaves unexpectedEpubLeaves() {
   value.wifi_disconnect = &AppFixtureUnexpected<decltype(value.wifi_disconnect), 111>::call;
   value.restart_reader = &AppFixtureUnexpected<decltype(value.restart_reader), 112>::call;
   value.child_text_settings = &AppFixtureUnexpected<decltype(value.child_text_settings), 116>::call;
-  value.child_selection = &AppFixtureUnexpected<decltype(value.child_selection), 119>::call;
+  value.selection_layout = &AppFixtureUnexpected<decltype(value.selection_layout), 119>::call;
   value.child_wifi = &AppFixtureUnexpected<decltype(value.child_wifi), 123>::call;
   value.child_sync = &AppFixtureUnexpected<decltype(value.child_sync), 124>::call;
   value.popup_open = &AppFixtureUnexpected<decltype(value.popup_open), 132>::call;

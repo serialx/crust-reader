@@ -38,6 +38,7 @@ pub(crate) enum ReaderChild {
     Qr(StableOwner<Qr>),
     Footnote(StableOwner<Footnote>),
     Lookup(Lookup),
+    Clip(StableOwner<super::clip::Clip>),
 }
 
 impl ReaderChild {
@@ -53,6 +54,7 @@ impl ReaderChild {
             Self::Qr(owner) => ChildTarget::Qr(owner.pointer()),
             Self::Footnote(owner) => ChildTarget::Footnote(owner.pointer()),
             Self::Lookup(owner) => ChildTarget::Lookup(owner.pointer()),
+            Self::Clip(owner) => ChildTarget::Clip(owner.pointer()),
         }
     }
 
@@ -75,6 +77,7 @@ pub(crate) enum ChildTarget {
     Qr(NonNull<Qr>),
     Footnote(NonNull<Footnote>),
     Lookup(NonNull<LookupData>),
+    Clip(NonNull<super::clip::Clip>),
 }
 
 impl ChildTarget {
@@ -92,6 +95,7 @@ impl ChildTarget {
             Self::Qr(owner) => unsafe { &owner.as_ref().result },
             Self::Footnote(owner) => unsafe { &owner.as_ref().result },
             Self::Lookup(owner) => unsafe { &owner.as_ref().result },
+            Self::Clip(owner) => unsafe { &owner.as_ref().result },
         };
         unsafe { (*result.get()).take() }
     }

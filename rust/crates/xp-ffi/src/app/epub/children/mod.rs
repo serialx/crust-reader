@@ -11,6 +11,7 @@ mod chapter_view;
 mod chapters;
 #[path = "results.rs"]
 mod child_result;
+pub(super) mod clip;
 mod clipping_actions;
 mod clipping_activity;
 mod clipping_view;

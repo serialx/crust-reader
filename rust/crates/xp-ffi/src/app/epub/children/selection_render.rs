@@ -1,4 +1,4 @@
-//! Both native constructors lend the same selection under RenderLock. Only the
+//! Book and definition owners lend the same selection under RenderLock. Only the
 //! snapshot and gate touch loop-owned state while buttons can still enqueue.
 use crate::app::{self, abi};
 use core::{ffi::c_void, mem::MaybeUninit, ptr};
@@ -14,7 +14,7 @@ use xp_ui::{
 
 type Owner = *mut c_void;
 #[repr(C)]
-struct Access {
+pub(super) struct Access {
     get: unsafe extern "C" fn(Owner) -> Owner,
     popup: unsafe extern "C" fn(Owner) -> Owner,
     frame: unsafe extern "C" fn(Owner, *mut Frame, bool),
@@ -25,10 +25,21 @@ struct Access {
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
     options: unsafe extern "C" fn(Owner) -> *const c_void,
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-    forget: unsafe extern "C" fn(*const c_void),
+    pub(super) forget: unsafe extern "C" fn(*const c_void),
+    #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
+    book_options: unsafe extern "C" fn(*const c_void) -> *const c_void,
+    #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
+    pub(super) forget_book: unsafe extern "C" fn(Owner),
+    pub(super) directory:
+        unsafe extern "C" fn(Owner, *mut crate::dictionary::registry::Registry) -> *const u8,
+    pub(super) close: unsafe extern "C" fn(Owner),
+    pub(super) touch: unsafe extern "C" fn(*mut xp_ui::dictionary::selection::Input, bool, bool),
+    pub(super) buttons: unsafe extern "C" fn(Owner, u8) -> bool,
+    pub(super) error: unsafe extern "C" fn(Owner, *const u8, *const u8),
+    pub(super) low_memory: unsafe extern "C" fn(usize) -> bool,
 }
 extern "C" {
-    static XP_CLIP_SELECTION: Access;
+    pub(super) static XP_CLIP_SELECTION: Access;
 }
 
 // The definition owns the commands until the child is destroyed. Only
@@ -107,42 +118,61 @@ impl Frame {
     }
 }
 
-pub(super) unsafe fn commit(owner: Owner, refresh: u8) {
-    let access = &XP_CLIP_SELECTION;
-    (*(access.lock)(owner)).publish(true);
-    (access.unlock)(owner, false);
+#[derive(Clone, Copy)]
+pub(super) enum Source {
+    Definition(Owner),
+    Book(*const super::clip::Clip),
+}
+pub(super) unsafe fn commit(source: Source, refresh: u8) {
+    match source {
+        Source::Book(book) => (*book).gate(true),
+        Source::Definition(owner) => {
+            let access = &XP_CLIP_SELECTION;
+            (*(access.lock)(owner)).publish(true);
+            (access.unlock)(owner, false);
+        }
+    }
     if refresh != Refresh::None as u8 {
         (app::app().unwrap().resources.refresh)(refresh);
     }
 }
 
 #[inline(never)]
-unsafe fn render(owner: Owner) {
+pub(super) unsafe fn render(source: Source) {
     let app = app::app().unwrap();
     let access = &XP_CLIP_SELECTION;
-    let popup = (access.popup)(owner);
+    let popup = match source {
+        Source::Book(b) => (*b).dialog(),
+        Source::Definition(owner) => (access.popup)(owner),
+    };
     if !popup.is_null() {
         #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-        let slot = (access.options)(owner);
+        let slot = match source {
+            Source::Book(b) => (access.book_options)((*b).storage()),
+            Source::Definition(owner) => (access.options)(owner),
+        };
         #[cfg(not(all(feature = "display-uc8253", not(feature = "reader-strips"))))]
         let slot = ptr::null();
         super::super::option_popup::selection::present(app.resources, popup, slot);
         return;
     }
-    let frame = Frame::borrow(owner, false);
+    let frame = match source {
+        Source::Book(b) => (*b).loan(false),
+        Source::Definition(owner) => Frame::borrow(owner, false),
+    };
     let mut scene = MaybeUninit::zeroed();
     if frame.build(app.resources, &mut scene) {
         let scene = scene.assume_init_ref();
         #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
         if scene.refresh == Refresh::Fast as u8
             && scene.command_count != 0
-            && super::lookup_bands::present_selection(owner, &frame).is_some()
+            && super::lookup_bands::present_selection(source, &frame).is_some()
         {
             *frame.painted = *frame.next;
             return;
         }
         #[cfg(not(feature = "band-only"))]
-        if super::selection_resources::present(owner, &frame, scene, app.resources) {
+        if super::selection_resources::present(source, &frame, scene, app.resources) {
             *frame.painted = *frame.next;
             return;
         }
@@ -155,6 +185,10 @@ unsafe fn render(owner: Owner) {
     }
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
     (access.forget)(frame.storage());
+    let owner = match source {
+        Source::Book(b) => return (*b).gate(false),
+        Source::Definition(owner) => owner,
+    };
     let gate = &mut *(access.lock)(owner);
     if cfg!(feature = "band-only") {
         gate.reject_until_input();
@@ -169,6 +203,6 @@ pub(in crate::app) unsafe fn try_render(legacy: Owner) -> bool {
     if owner.is_null() {
         return false;
     }
-    render(owner);
+    render(Source::Definition(owner));
     true
 }

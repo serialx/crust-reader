@@ -13,6 +13,8 @@
 #include "activities/RustActivityAdapter.h"
 #include "components/OptionPopup.h"
 
+XpUiSelectionLayout selectionLayoutFacts(const GfxRenderer& renderer, const MappedInputManager& input);
+
 class ClipSelectionActivity final : public RustActivityAdapter {
  public:
   enum class Mode : uint8_t { Clip, Lookup, DefinitionLookup };

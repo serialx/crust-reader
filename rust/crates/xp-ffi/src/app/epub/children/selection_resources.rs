@@ -134,7 +134,7 @@ unsafe extern "C" fn xp_ui_selection_resources(frame: *mut Frame) -> Paint {
 
 #[cfg(all(target_os = "none", not(feature = "app-test")))]
 pub(super) unsafe fn present(
-    owner: *mut c_void,
+    owner: super::selection_render::Source,
     loan: &super::selection_render::Frame,
     scene: &xp_ui::ffi::SceneView,
     resources: &app::abi::Resources,

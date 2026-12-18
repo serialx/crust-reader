@@ -50,7 +50,7 @@ mod definition;
 mod engine;
 mod lifecycle;
 mod lookup;
-mod registry;
+pub(crate) mod registry;
 
 use core::mem::MaybeUninit;
 use engine::Location;

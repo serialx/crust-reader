@@ -64,7 +64,9 @@
 #include "ProgressMapper.h"
 #include "ReaderFontSizes.h"
 #include "ReaderUtils.h"
+#ifdef XP_APP_TEST
 #include "RustEpubPage.h"
+#endif
 #include "RustReaderDrawing.h"
 #include "RustReaderLookup.h"
 #include "SilentRestart.h"
@@ -1808,9 +1810,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .text_storage = [](uint8_t operation, void* storage,
                          void* data) { textsettings::storage(*target, *mapped, operation, storage, data); },
 #endif
-      .child_selection = [](XpEpubOwnedPage* pages, uint8_t count, const XpEpubSelectionArgs* args) -> void* {
-        return epubPage::selection(*target, *mapped, pages, count, *args);
-      },
+      .selection_layout = [](XpUiSelectionLayout* out) { *out = selectionLayoutFacts(*target, *mapped); },
 #ifndef XP_APP_TEST
       .sync_disable_sleep = disableSyncSleep,
 #endif

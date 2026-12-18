@@ -409,6 +409,7 @@ pub struct XpEpubBookBorrow {
     pub item_size: unsafe extern "C" fn(*mut core::ffi::c_void, XpAppText, *mut u32) -> u8,
 }
 
+#[cfg(any(test, feature = "app-test"))]
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct XpEpubPageView {
@@ -416,6 +417,7 @@ pub struct XpEpubPageView {
     pub size: usize,
     pub visible_offset: u32,
 }
+#[cfg(feature = "app-test")]
 #[repr(C)]
 pub struct XpEpubOwnedPage {
     pub view: XpEpubPageView,
@@ -572,12 +574,7 @@ pub struct XpEpubLeaves {
     pub child_text_settings: unsafe extern "C" fn() -> *mut core::ffi::c_void,
     #[cfg(not(feature = "app-test"))]
     pub text_storage: unsafe extern "C" fn(u8, *mut core::ffi::c_void, *mut core::ffi::c_void),
-    pub child_selection: unsafe extern "C" fn(
-        pages: *mut XpEpubOwnedPage,
-        count: u8,
-        args: *const XpEpubSelectionArgs,
-    ) -> *mut core::ffi::c_void,
-
+    pub selection_layout: unsafe extern "C" fn(*mut xp_ui::dictionary::selection::Layout),
     #[cfg(feature = "app-test")]
     pub child_wifi: unsafe extern "C" fn() -> *mut core::ffi::c_void,
     #[cfg(not(feature = "app-test"))]
@@ -1036,7 +1033,7 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, child_text_settings) == leaf_index(69) * pointer);
     #[cfg(not(feature = "app-test"))]
     assert!(core::mem::offset_of!(XpEpubLeaves, text_storage) == leaf_index(69) * pointer);
-    assert!(core::mem::offset_of!(XpEpubLeaves, child_selection) == leaf_index(70) * pointer);
+    assert!(core::mem::offset_of!(XpEpubLeaves, selection_layout) == leaf_index(70) * pointer);
 
     #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, child_wifi) == leaf_index(71) * pointer);

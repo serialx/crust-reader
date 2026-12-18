@@ -131,36 +131,16 @@ impl Page {
     }
 }
 
-pub(in crate::app::epub) enum Pending {
-    Reader(page_owner::Pending),
-    Legacy([Option<Page>; 3]),
-}
+pub(in crate::app::epub) struct Pending([Option<Page>; 3]);
 impl Pending {
-    pub(in crate::app::epub) fn new(mut pages: [Option<Page>; 3]) -> Self {
-        if matches!(pages[0], Some(Page::Legacy(_))) {
-            assert!(pages
-                .iter()
-                .all(|page| !matches!(page, Some(Page::Reader(_)))));
-            return Self::Legacy(pages);
-        }
-        Self::Reader(page_owner::Pending::new(core::array::from_fn(|i| {
-            pages[i].take().map(|page| match page {
-                Page::Reader(page) => page,
-                Page::Legacy(_) => panic!("mixed Page owners"),
-            })
-        })))
+    pub(in crate::app::epub) fn new(pages: [Option<Page>; 3]) -> Self {
+        assert!(pages
+            .iter()
+            .all(|page| !matches!(page, Some(Page::Reader(_)))));
+        Self(pages)
     }
-    pub(in crate::app::epub) fn launch(
-        &mut self,
-        leaves: &XpEpubLeaves,
-        factory: Factory<'_>,
-    ) -> Option<NonNull<c_void>> {
-        let Self::Legacy(pages) = self else {
-            let Self::Reader(pending) = self else {
-                unreachable!()
-            };
-            return pending.launch(leaves, factory);
-        };
+    pub(in crate::app::epub) fn launch(&mut self, factory: Factory<'_>) -> Option<NonNull<c_void>> {
+        let pages = &mut self.0;
         let Some(Page::Legacy(first)) = &pages[0] else {
             unreachable!()
         };
@@ -194,10 +174,8 @@ impl Pending {
 }
 impl Drop for Pending {
     fn drop(&mut self) {
-        if let Self::Legacy(pages) = self {
-            for page in pages.iter_mut().rev() {
-                drop(page.take());
-            }
+        for page in self.0.iter_mut().rev() {
+            drop(page.take());
         }
     }
 }

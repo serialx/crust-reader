@@ -101,8 +101,8 @@ const LEFT: u8 = 1;
 const RIGHT: u8 = 2;
 const UP: u8 = 4;
 const DOWN: u8 = 8;
-const CONFIRM: u8 = 16;
-const BACK: u8 = 32;
+pub const CONFIRM: u8 = 16;
+pub const BACK: u8 = 32;
 pub const CANCEL: u8 = 1;
 pub const CONFIRMED: u8 = 2;
 

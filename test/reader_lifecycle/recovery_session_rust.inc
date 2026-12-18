@@ -207,7 +207,7 @@ static const XpEpubLeaves leaves = [] {
   UNUSED_LEAF(wifi_disconnect);
   UNUSED_LEAF(restart_reader);
   UNUSED_LEAF(child_text_settings);
-  UNUSED_LEAF(child_selection);
+  UNUSED_LEAF(selection_layout);
 
   UNUSED_LEAF(child_wifi);
   UNUSED_LEAF(child_sync);

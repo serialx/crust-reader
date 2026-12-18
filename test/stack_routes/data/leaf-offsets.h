@@ -49,7 +49,7 @@ XP_EPUB_LEAF_OFFSET(wifi_connected, 47);
 XP_EPUB_LEAF_OFFSET(wifi_disconnect, 48);
 XP_EPUB_LEAF_OFFSET(restart_reader, 49);
 XP_EPUB_LEAF_OFFSET(text_storage, 50);
-XP_EPUB_LEAF_OFFSET(child_selection, 51);
+XP_EPUB_LEAF_OFFSET(selection_layout, 51);
 XP_EPUB_LEAF_OFFSET(sync_disable_sleep, 52);
 XP_EPUB_LEAF_OFFSET(popup_open, 53);
 XP_EPUB_LEAF_OFFSET(popup_close, 54);

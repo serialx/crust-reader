@@ -1,18 +1,21 @@
 use super::session_section::Section as ReaderSection;
 use super::{
     abi, app_abi,
-    page::{Factory, Page, Pending},
+    page::Page,
     selection_metadata::SelectionMetadata,
     state::{ChildIntent, Notice, TimedNotice},
     EpubSession, ResourceAccess, Text,
 };
+
+#[cfg(feature = "app-test")]
+use super::page::{Factory, Pending};
 
 pub(super) const SELECTION_CLIP: u8 = 0;
 const SELECTION_LOOKUP: u8 = 1;
 const SELECTION_DEFINITION: u8 = 2;
 const PAGE_WINDOW: usize = 3;
 
-struct SelectionPages([Option<Page>; PAGE_WINDOW]);
+pub(super) struct SelectionPages(pub(super) [Option<Page>; PAGE_WINDOW]);
 
 impl Drop for SelectionPages {
     fn drop(&mut self) {
@@ -215,20 +218,37 @@ impl EpubSession {
             anchor: restore.unwrap_or_default()[0],
             cursor: restore.unwrap_or_default()[1],
         };
-        let mut pending = Pending::new(core::array::from_fn(|index| pages.0[index].take()));
-        let child = pending.launch(self.leaves, Factory::Selection(&args));
+        #[cfg(feature = "app-test")]
+        if matches!(pages.0[0], Some(Page::Legacy(_))) {
+            let mut pending = Pending::new(core::array::from_fn(|index| pages.0[index].take()));
+            if let Some(child) = pending.launch(Factory::Selection(&args)) {
+                self.set_selection_metadata(metadata);
+                self.push_child(child, ChildIntent::Selection(capture));
+            } else {
+                self.selection_failed();
+            }
+            return;
+        }
+        let child =
+            super::children::clip::Clip::try_new(self.runtime, self.leaves, &mut pages, args);
         let Some(child) = child else {
-            self.loop_log_at(
-                1,
-                b"CLIP",
-                &[b"Failed to allocate clipping selection activity"],
-            );
-            self.request_update();
+            self.selection_failed();
             return;
         };
-        // The loop alone owns the pending result payload, including cancellation.
         self.set_selection_metadata(metadata);
-        self.push_child(child, ChildIntent::Selection(capture));
+        self.push_owned_child(
+            Some(super::children::ReaderChild::Clip(child)),
+            ChildIntent::Selection(capture),
+        );
+    }
+
+    fn selection_failed(&self) {
+        self.loop_log_at(
+            1,
+            b"CLIP",
+            &[b"Failed to allocate clipping selection activity"],
+        );
+        self.request_update();
     }
 
     fn result_section(
@@ -390,14 +410,11 @@ impl EpubSession {
             Page::Reader(page) => page,
             page @ Page::Legacy(_) => {
                 let mut pending = Pending::new([Some(page), None, None]);
-                let child = pending.launch(
-                    self.leaves,
-                    Factory::Dictionary {
-                        left: margins[3] + margin,
-                        top: margins[0] + margin,
-                        initial,
-                    },
-                );
+                let child = pending.launch(Factory::Dictionary {
+                    left: margins[3] + margin,
+                    top: margins[0] + margin,
+                    initial,
+                });
                 let Some(child) = child else {
                     self.loop_log_at(1, b"CLIP", &[b"OOM: dictionary lookup activity"]);
                     self.request_update();
@@ -482,13 +499,10 @@ impl EpubSession {
                     Page::Reader(page) => page,
                     page @ Page::Legacy(_) => {
                         let mut pending = Pending::new([Some(page), None, None]);
-                        let child = pending.launch(
-                            self.leaves,
-                            Factory::Footnote {
-                                left: margins[3] + margin,
-                                top: margins[0] + margin,
-                            },
-                        );
+                        let child = pending.launch(Factory::Footnote {
+                            left: margins[3] + margin,
+                            top: margins[0] + margin,
+                        });
                         let Some(child) = child else {
                             self.loop_log_at(
                                 1,

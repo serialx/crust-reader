@@ -27,6 +27,7 @@ pub(crate) enum ReaderChildResult {
     #[cfg(not(feature = "app-test"))]
     TextClosed,
     Footnote(Option<Text>),
+    Clip(Option<super::clip::Selection>),
     LookupClosed {
         cancelled: bool,
     },

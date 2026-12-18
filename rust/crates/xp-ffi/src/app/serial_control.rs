@@ -63,6 +63,7 @@ pub unsafe extern "C" fn xp_app_control_state(
             ChildTarget::Qr(_) => c"QrDisplay",
             ChildTarget::Footnote(_) => c"EpubReaderFootnotes",
             ChildTarget::Lookup(_) => c"DictionaryWordSelect",
+            ChildTarget::Clip(_) => c"ClipSelection",
         },
     };
     name.as_ptr()

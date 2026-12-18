@@ -84,6 +84,9 @@ impl EpubSession {
             (ChildIntent::Footnote { reopen_menu }, ReaderChildResult::Footnote(href)) => {
                 self.footnote_result(reopen_menu, href.as_ref().map(Text::bytes));
             }
+            (ChildIntent::Selection(capture), ReaderChildResult::Clip(selection)) => {
+                self.selection_result(capture, selection.as_ref().map(|s| s.wire()).as_ref());
+            }
             (ChildIntent::Dictionary(restore), ReaderChildResult::LookupClosed { cancelled }) => {
                 self.dictionary_result(cancelled, restore)
             }

@@ -1355,6 +1355,17 @@ for name, row in spec["routes"].items():
                 path.append(image_decode + "render_bitmap")
             if helper == session + "visit_highlights" and steps[i].endswith(">::word_font") and f"<{steps[i]}>" not in blocks[helper]:
                 path.append("<xp_ffi::app::epub::clipping::ClipPage>::rect")
+                # When the compiler outlines both metric helpers, follow the
+                # deeper call through the vertical offset and verify both paths.
+                offset = "<xp_ffi::app::epub::page_view::View>::word_y_offset"
+                font = "<xp_ffi::app::epub::clipping::ClipPage>::word_font"
+                if f"<{offset}>" in blocks[path[-1]] and f"<{steps[i]}>" in blocks[offset]:
+                    if f"<{font}>" in blocks[path[-1]]:
+                        proof.setdefault("clipping font wrapper", {})[name] = [
+                            instruction_edge(path[-1], font), instruction_edge(font, steps[i])]
+                    path.append(offset)
+                elif f"<{font}>" in blocks[path[-1]]:
+                    path.append(font)
             path.append(steps[i])
             proof.setdefault("extracted reader functions", {}).setdefault(name, []).extend(
                 instruction_edge(a, b) for a, b in zip(path, path[1:]))

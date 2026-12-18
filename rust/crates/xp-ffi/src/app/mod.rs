@@ -257,8 +257,15 @@ impl Activity for Owner {
         }
     }
     fn is_reader(&self) -> bool {
-        matches!(self, Self::Epub(_) | Self::Legacy { reader: true, .. })
-            || matches!(self, Self::Dialog(dialog) if dialog.is_reader())
+        matches!(
+            self,
+            Self::Epub(_)
+                | Self::Legacy { reader: true, .. }
+                | Self::ReaderChild {
+                    child: ReaderChild::Clip(_),
+                    ..
+                }
+        ) || matches!(self, Self::Dialog(dialog) if dialog.is_reader())
     }
 }
 
@@ -767,7 +774,7 @@ impl App {
                         return;
                     }
                     Target::ReaderChild {
-                        child: child @ ChildTarget::Menu(_),
+                        child: child @ (ChildTarget::Menu(_) | ChildTarget::Clip(_)),
                         parent,
                     } => {
                         if unsafe { child.input(parent.as_ref(), frame.input, true) } {
@@ -1783,6 +1790,7 @@ mod probe {
             ChildTarget::Lookup(p) => (6, p.as_ptr().cast()),
             ChildTarget::Clippings(p) => (7, p.as_ptr().cast()),
             ChildTarget::Bookmarks(p) => (8, p.as_ptr().cast()),
+            ChildTarget::Clip(p) => (9, p.as_ptr().cast()),
         };
         if let Some(kind) = unsafe { kind.as_mut() } {
             *kind = tag;

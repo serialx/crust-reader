@@ -26,8 +26,7 @@ static_assert(
 static_assert(std::is_same_v<decltype(XpEpubLeaves::settings_snapshot), void (*)(uint8_t, XpEpubSettings*)>);
 static_assert(std::is_same_v<decltype(XpEpubLegacyPageServices::page_load), void* (*)(void*, uint32_t, uint32_t)>);
 static_assert(std::is_same_v<decltype(XpEpubLeaves::file_position), uint32_t (*)(void*)>);
-static_assert(std::is_same_v<decltype(XpEpubLeaves::child_selection),
-                             void* (*)(XpEpubOwnedPage*, uint8_t, const XpEpubSelectionArgs*)>);
+static_assert(std::is_same_v<decltype(XpEpubLeaves::selection_layout), void (*)(XpUiSelectionLayout*)>);
 static_assert(std::is_standard_layout_v<XpAppResultView>);
 static_assert(std::is_standard_layout_v<XpEpubLeaves>);
 static_assert(std::is_standard_layout_v<XpEpubGeometry>);

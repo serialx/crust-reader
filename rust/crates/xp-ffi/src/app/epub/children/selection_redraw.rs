@@ -105,13 +105,17 @@ unsafe fn page(
 }
 
 #[cfg(target_os = "none")]
-unsafe extern "C" fn replay(
+unsafe extern "C" fn replay<const BOOK: bool>(
     owner: *const c_void,
     _: &Sample,
     repeat: bool,
     first_page: &mut abi::Text,
 ) -> *mut c_void {
-    let frame = selection_render::Frame::borrow(owner.cast_mut(), true);
+    let frame = if BOOK {
+        (*owner.cast::<crate::app::epub::children::clip::Clip>()).loan(true)
+    } else {
+        selection_render::Frame::borrow(owner.cast_mut(), true)
+    };
     capture(
         &page(&frame, &*frame.painted),
         &*frame.state,
@@ -146,7 +150,7 @@ unsafe extern "C" fn feed(ctx: *mut c_void, buf: *mut u8, first: u16, rows: u16)
 #[cfg(target_os = "none")]
 #[inline(never)]
 pub(in crate::app::epub::children) unsafe fn present(
-    owner: *mut c_void,
+    owner: selection_render::Source,
     frame: &selection_render::Frame,
 ) -> Option<()> {
     let page = &page(frame, &*frame.next);
@@ -196,6 +200,13 @@ pub(in crate::app::epub::children) unsafe fn present(
         crate::app::epub::render_resources::renderer::source_lost();
     }
     drop(rows);
-    xp_native_dictionary_publish(frame.storage(), owner, replay, None, false);
+    match owner {
+        selection_render::Source::Book(b) => {
+            xp_native_dictionary_publish(frame.storage(), b.cast(), replay::<true>, None, false)
+        }
+        selection_render::Source::Definition(d) => {
+            xp_native_dictionary_publish(frame.storage(), d, replay::<false>, None, false)
+        }
+    }
     Some(())
 }

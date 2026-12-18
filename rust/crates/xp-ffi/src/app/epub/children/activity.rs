@@ -41,6 +41,8 @@ impl ChildTarget {
             (Self::Qr(_), false) => b"Exiting activity: QrDisplay",
             (Self::Footnote(_), true) => b"Entering activity: EpubReaderFootnoteSelect",
             (Self::Footnote(_), false) => b"Exiting activity: EpubReaderFootnoteSelect",
+            (Self::Clip(_), true) => b"Entering activity: ClipSelection",
+            (Self::Clip(_), false) => b"Exiting activity: ClipSelection",
             (Self::Lookup(_), true) => b"Entering activity: DictionaryWordSelect",
             (Self::Lookup(_), false) => b"Exiting activity: DictionaryWordSelect",
         };
@@ -62,7 +64,7 @@ impl ChildTarget {
                     .with(|model| model.list.ready),
                 _ => false,
             }),
-            reader: 0,
+            reader: u8::from(matches!(self, Self::Clip(_))),
             prevent_sleep: 0,
             exclusive_storage: 0,
             skip_delay: 0,
@@ -112,6 +114,13 @@ impl ChildTarget {
                     unsafe { owner.as_ref().enter(parent.resources) };
                 }
                 true
+            }
+            Self::Clip(owner) => {
+                let ready = unsafe { owner.as_ref().enter(parent) };
+                if !ready {
+                    unsafe { self.cancel() };
+                }
+                return ready;
             }
             Self::Lookup(_) => true,
         };
@@ -188,6 +197,7 @@ impl ChildTarget {
                 owner.model.with(|model| model.ready = false);
                 unsafe { (*owner.frame.get()).snapshot.take() };
             }
+            Self::Clip(owner) => unsafe { owner.as_ref().exit() },
             Self::Lookup(owner) => {
                 let lookup = unsafe { owner.as_ref() };
                 lookup.forget_source();
@@ -280,6 +290,7 @@ impl ChildTarget {
             }
             .is_ok(),
             Self::Footnote(owner) => unsafe { owner.as_ref().activity_render(parent) },
+            Self::Clip(owner) => unsafe { owner.as_ref().render() },
             Self::Lookup(owner) => unsafe { owner.as_ref().activity_render(parent) },
             Self::Qr(owner) => unsafe {
                 owner.as_ref().render(parent.resources, physical, |layout| {
@@ -325,6 +336,9 @@ impl ChildTarget {
             Self::Footnote(owner) => unsafe {
                 *owner.as_ref().result.get() = Some(ReaderChildResult::Footnote(None))
             },
+            Self::Clip(owner) => unsafe {
+                *owner.as_ref().result.get() = Some(ReaderChildResult::Clip(None))
+            },
             Self::Lookup(owner) => unsafe {
                 *owner.as_ref().result.get() =
                     Some(ReaderChildResult::LookupClosed { cancelled: true })
@@ -346,6 +360,7 @@ impl ChildTarget {
             },
             Self::Menu(owner) => unsafe { owner.as_ref().input(parent, input, home_gesture) },
             Self::Footnote(owner) => unsafe { owner.as_ref().activity_input(parent, &input) },
+            Self::Clip(owner) => unsafe { owner.as_ref().input(parent, input, home_gesture) },
             Self::Lookup(owner) => unsafe { owner.as_ref().activity_input(parent, input.now_ms) },
             Self::Chapters(owner) => {
                 let owner = unsafe { owner.as_ref() };

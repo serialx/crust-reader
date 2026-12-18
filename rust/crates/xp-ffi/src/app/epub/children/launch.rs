@@ -106,7 +106,11 @@ impl EpubSession {
         );
     }
 
-    fn push_owned_child(&self, child: Option<ReaderChild>, intent: ChildIntent) {
+    pub(in crate::app::epub) fn push_owned_child(
+        &self,
+        child: Option<ReaderChild>,
+        intent: ChildIntent,
+    ) {
         let Some(child) = child else {
             self.request_update();
             return;

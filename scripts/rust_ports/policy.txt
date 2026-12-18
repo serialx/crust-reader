@@ -38,8 +38,6 @@ owned App.book_open xp_book_epub_key book # Formats the native path hash in call
 physical EPUB.child_definition_selection_child xp_dictionary_registry # 6b863e485: Constructor retains the onEnter vtable address; DefinitionLookup mode always bypasses the registry.
 deferred EPUB.child_definition_selection_child R6 # Deferred dictionary/selection/chapter child bridge.
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
-physical EPUB.child_selection xp_dictionary_registry # 6b863e485: Constructor retains the onEnter vtable address; the enter callback checks the selected dictionary on SD before extracting words.
-deferred EPUB.child_selection R6 # Deferred dictionary/selection/chapter child bridge.
 physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.
 deferred Legacy.create R7 # Deferred legacy activity factory including XTC/TOC; static closure spans all activities.
@@ -109,7 +107,6 @@ rustfill XpEpubBookBorrow.cumulative (?:_ZNK4Epub26getCumulativeSpineItemSizeEi)
 rustfill XpEpubBookBorrow.spine_for_size (?:_ZNK4Epub20getSpineIndexForSizeEj) rust/crates/xp-ffi/include/xp_epub_session.h # Sync and host facades borrow the Rust query only while their ReaderBook is live.
 rustfill XpEpubBookBorrow.stream (?:_ZNK4Epub24readItemContentsToStreamERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEER5PrintjbPb|_ZZNK4Epub24readItemContentsToStreamERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEER5PrintjbPbENUlPvPKhjE_4_FUNESB_SD_j) rust/crates/xp-ffi/include/xp_epub_session.h # Sync and host facades borrow the Rust query only while their ReaderBook is live.
 rustfill XpEpubBookBorrow.item_size (?:_ZNK4Epub11getItemSizeERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEPj) rust/crates/xp-ffi/include/xp_epub_session.h # Sync and host facades borrow the Rust query only while their ReaderBook is live.
-callback EPUB.child_selection # XpEpubOwnedPage.destroy is retained until the deferred selection child releases the page.
 import XP_NETWORK_MODES_PHYSICAL # Layout, visible translation keys and masks, diagnostics and native result projection. No callback into Rust.
 # Buffered builds only: XP_HEADER_SERVICES lends theme geometry, HAL state and device callbacks, converts local time and records the back hit.
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
@@ -944,7 +941,7 @@ owned xp_vocabulary_append xp_utf8_safe_truncate DICTIONARY-RESULT # Encode the 
 
 import XP_APP_TEXT_FACTS # Start canvas timing and detach stale presentation, lend ordered label storage and the current plan, and identify flash pixels. No calls into Rust.
 import XP_BUTTON_HINTS # Sample active theme metrics, physical button order, settings and label pass under the render lock. No calls into Rust.
-import XP_CLIP_SELECTION # Borrow a locked word snapshot, page, geometry, gate and command storage. The popup slot accepts only the synchronous XP_EPUB_OPTIONS row request.
+import XP_CLIP_SELECTION # Definition frame and gate loans, resident replay, scoped dictionary directory, touch, popup and heap probes for reader selection.
 import XP_EPUB_OPTIONS # Borrow locked labels and touch geometry. List rows loan the refresh hook synchronously. The live widget owns replay until popup_close forgets it. Detached rows own a static operations table and release copied labels on reset.
 import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.

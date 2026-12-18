@@ -1,4 +1,4 @@
-"""Bind retired transfer cases to named frozen inputs; keep ClipSelection live."""
+"""Bind retired transfer cases to named frozen inputs."""
 from pathlib import Path
 import sys
 
@@ -11,7 +11,7 @@ text = '#pragma once\n#include "activities/reader/RustEpubPage.h"\n#include "' +
 for name in ('EpubReaderFootnoteSelectActivity', 'DictionaryWordSelectActivity'):
     text += native_text('src/activities/reader/' + name + '.h') + '\n'
 source = native_text('src/activities/reader/RustEpubPage.h')
-text += '\nnamespace frozenSelectionTransfer {\nusing epubPage::facade;\nusing epubPage::adopt;\n'
-text += source[source.index('inline void* footnote('):source.index('inline void* selection(')]
+text += '\nnamespace frozenSelectionTransfer {\n'
+text += source[source.index('inline std::unique_ptr<Page> facade('):source.index('inline void paint(')]
 text += '\n}\n'
 (out / 'FrozenSelectionTransfer.h').write_text(text)

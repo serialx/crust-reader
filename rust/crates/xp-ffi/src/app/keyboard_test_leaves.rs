@@ -90,7 +90,7 @@ unused_leaves! {
     wifi_disconnect(_a0: u8) ;
     restart_reader() ;
     child_text_settings() -> *mut core::ffi::c_void;
-    child_selection(_a0: *mut XpEpubOwnedPage, _a1: u8, _a2: *const XpEpubSelectionArgs) -> *mut core::ffi::c_void;
+    selection_layout(_out: *mut xp_ui::dictionary::selection::Layout);
     child_list_icon(kind: u8, _a0: xp_ui::scene::Rect, _a1: xp_ui::scene::Rect, _a2: u8);
     child_wifi() -> *mut core::ffi::c_void;
     child_sync(_a0: XpAppText, _a1: *const XpEpubPosition, _a2: *const XpEpubSavedProgress, _a3: XpAppText, _a4: u8) -> *mut core::ffi::c_void;

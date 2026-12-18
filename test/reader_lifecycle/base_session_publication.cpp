@@ -318,7 +318,7 @@ static const LegacyEpubLeaves& physicalLeaves() {
     UNUSED_LEAF(book.children.child_chapter);
     UNUSED_LEAF(book.children.child_percent);
     UNUSED_LEAF(physical.child_text_settings);
-    UNUSED_LEAF(physical.child_selection);
+    UNUSED_LEAF(physical.selection_layout);
 
     UNUSED_LEAF(book.children.child_qr);
     UNUSED_LEAF(physical.child_wifi);

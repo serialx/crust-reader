@@ -246,13 +246,15 @@ typedef struct {
   uint32_t visible_offset;
 } XpEpubPageView;
 
-// A factory borrows this record until success. Success clears owner after adoption;
+#ifdef XP_APP_TEST
+// A fixture factory borrows this record until success. Success clears owner after adoption;
 // failure leaves it unchanged. The native facade invokes destroy exactly once.
 typedef struct {
   XpEpubPageView view;
   void* owner;
   void (*destroy)(void* owner);
 } XpEpubOwnedPage;
+#endif
 
 typedef uint8_t (*XpEpubSpineSink)(void* context, const XpEpubSpine* value);
 typedef uint8_t (*XpEpubTocSink)(void* context, const XpEpubToc* value);
@@ -552,9 +554,7 @@ typedef struct XpEpubLeaves {
   // The Rust text owner lends inline popup and preview storage for one visit.
   void (*text_storage)(uint8_t operation, void* storage, void* data);
 #endif
-  // Deferred child factories return an owned native legacy wrapper for App adoption.
-  // Non-null consumes each Rust Page owner; null leaves every owner with the caller.
-  void* (*child_selection)(XpEpubOwnedPage* pages, uint8_t count, const XpEpubSelectionArgs* args);
+  void (*selection_layout)(XpUiSelectionLayout* out);
 #ifdef XP_APP_TEST
   void* (*child_wifi)(void);
   void* (*child_sync)(XpAppText path, const XpEpubPosition* position, const XpEpubSavedProgress* saved,
@@ -759,8 +759,10 @@ XP_EPUB_ASSERT(sizeof(XpEpubStatusFacts) == (sizeof(void*) == 8 ? 96 : 88), "XpE
 XP_EPUB_ASSERT(offsetof(XpEpubStatusFacts, bookmark) == (sizeof(void*) == 8 ? 64 : 60), "XpEpubStatusFacts.bookmark");
 XP_EPUB_ASSERT(offsetof(XpEpubStatusFacts, clock) == (sizeof(void*) == 8 ? 86 : 78), "XpEpubStatusFacts.clock");
 XP_EPUB_ASSERT(sizeof(XpEpubPageView) == (sizeof(void*) == 8 ? 24 : 12), "XpEpubPageView size");
+#ifdef XP_APP_TEST
 XP_EPUB_ASSERT(sizeof(XpEpubOwnedPage) == sizeof(XpEpubPageView) + 2 * sizeof(void*), "XpEpubOwnedPage size");
 XP_EPUB_ASSERT(offsetof(XpEpubOwnedPage, owner) == sizeof(XpEpubPageView), "XpEpubOwnedPage.owner");
+#endif
 #ifdef XP_APP_TEST
 XP_EPUB_ASSERT(sizeof(XpEpubFontScan) == 2 * sizeof(void*), "XpEpubFontScan size");
 #endif
@@ -956,7 +958,7 @@ XP_EPUB_LEAF_OFFSET(child_text_settings, 65);
 #else
 XP_EPUB_LEAF_OFFSET(text_storage, 65);
 #endif
-XP_EPUB_LEAF_OFFSET(child_selection, 66);
+XP_EPUB_LEAF_OFFSET(selection_layout, 66);
 
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(child_wifi, 67);

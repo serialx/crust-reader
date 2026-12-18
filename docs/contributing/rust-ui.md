@@ -224,7 +224,9 @@ note repaint and skips the status fetch.
 | Clippings | `children/clipping_activity.rs` owns the list and its eight-row preview window; App owns the session-independent clipping store | Storage and drawing leaves; the owned plain-text Definition entry opens details |
 | Bookmarks | `children/bookmark_owned.rs` owns the list, bounded subtitle window and moved jump/rename results; the reader owns one record vector | Physical input, popup, drawing and whole-file storage leaves; rename opens the Rust keyboard |
 | Text Settings | The reader pushes a [Rust child](../../rust/crates/xp-ffi/src/app/epub/children/text.rs). Settings launches the same owner through a [lifecycle adapter](../../src/activities/settings/TextSettingsActivity.cpp). | Native storage holds the live popup and preview. The [band presenter](../../src/activities/settings/TextSettingsBands.cpp) borrows the owner's commands and labels for replay. |
-| Sync and interactive selection | Retained native children use the legacy activity/result boundary | [`RustEpubResources.cpp`](../../src/activities/reader/RustEpubResources.cpp) retains their factories and services |
+| Reader clipping and word selection | [Clip](../../rust/crates/xp-ffi/src/app/epub/children/clip.rs) takes the pending reader Pages, handles input and returns owned text and source ranges | Native leaves supply layout, touch, dictionary storage and popup services |
+| Reader sync | [ManualSync](../../rust/crates/xp-ffi/src/app/epub/manual_sync.rs) owns the sync visit and Wi-Fi result. | [ReaderSync.cpp](../../src/activities/reader/ReaderSync.cpp) lends the native service adapters. |
+| Definition selection | The native child borrows the definition pages. | [RustEpubResources.cpp](../../src/activities/reader/RustEpubResources.cpp) retains its factory and services. |
 
 Definition is a Rust activity owner. `DefinitionOwner` holds one fallible
 `StableOwner<DefinitionSession>` allocation, so native pointers into its payload
@@ -266,11 +268,12 @@ query and output objects. Rust owns index validation and rebuilding, search
 sessions and definition decoding. It releases search files before loading data.
 Lookup releases its background reader Page before opening Definition.
 Application retains the lookup owner and its Dictionary until Definition and
-any selection child have exited. `ClipSelectionActivity` owns input and results.
-It borrows Pages from `DefinitionPayload` or adopts reader Pages. Under RenderLock,
+any selection child have exited. For Definition selection, `ClipSelectionActivity`
+owns input and results and borrows Pages from `DefinitionPayload`. Under RenderLock,
 [the Rust selector](../../rust/crates/xp-ffi/src/app/epub/children/selection_render.rs)
-borrows the snapshot, word bounds, packed page and command array through
-`XP_CLIP_SELECTION`. Only the snapshot and scene gate need the model lock.
+borrows the snapshot, word bounds, packed page and command array directly from
+the Rust reader child or through `XP_CLIP_SELECTION` for Definition selection.
+Only the snapshot and scene gate need the model lock.
 [Rust selection resources](../../rust/crates/xp-ffi/src/app/epub/children/selection_resources.rs)
 paint buffered pages, action labels and the footer. Rust ends the font frame after
 refresh. On resident displays the last three command slots hold the replay
@@ -643,11 +646,11 @@ incremental Chapter build resources. Child and sync queries read the Rust book
 directly; the Rust-owned image extractor borrows it for lazy extraction. Native
 facade composition remains only in explicit comparison fixtures; normal host
 sessions share the shipping ownership path. Rust's `page_owner` owns reader
-Pages and Page metadata. C++ retains the preview byte array, dictionary Pages, borrowed/transferred
+Pages and Page metadata. C++ retains the preview byte array, dictionary Pages, borrowed
 Page facades for retained native consumers, the remaining native child
 screens and physical leaves, including file implementations, stores and
 font/display services. Rust owns Menu, Chapters, Percent, QR, Toolbar, Footnote
-and Lookup, plus the native-backed Definition entry; native
+Lookup and reader clipping, plus the native-backed Definition entry; native
 drawing leaves supply their theme metrics, font preparation and painting. Rust
 owns the inline render frame, prewarm storage, plane/scratch buffers
 and optional strip storage, including source/plan loans and cleanup. Physical

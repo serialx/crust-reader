@@ -236,9 +236,9 @@ static_assert(std::is_pointer_v<decltype(XpEpubLeaves::restart_reader)> &&
 static_assert(offsetof(XpEpubLeaves, child_text_settings) == xpTestEpubLeafSlot(64) * sizeof(void (*)()));
 static_assert(std::is_pointer_v<decltype(XpEpubLeaves::child_text_settings)> &&
               std::is_function_v<std::remove_pointer_t<decltype(XpEpubLeaves::child_text_settings)>>);
-static_assert(offsetof(XpEpubLeaves, child_selection) == xpTestEpubLeafSlot(65) * sizeof(void (*)()));
-static_assert(std::is_pointer_v<decltype(XpEpubLeaves::child_selection)> &&
-              std::is_function_v<std::remove_pointer_t<decltype(XpEpubLeaves::child_selection)>>);
+static_assert(offsetof(XpEpubLeaves, selection_layout) == xpTestEpubLeafSlot(65) * sizeof(void (*)()));
+static_assert(std::is_pointer_v<decltype(XpEpubLeaves::selection_layout)> &&
+              std::is_function_v<std::remove_pointer_t<decltype(XpEpubLeaves::selection_layout)>>);
 static_assert(offsetof(XpEpubLeaves, child_wifi) == xpTestEpubLeafSlot(66) * sizeof(void (*)()));
 static_assert(std::is_pointer_v<decltype(XpEpubLeaves::child_wifi)> &&
               std::is_function_v<std::remove_pointer_t<decltype(XpEpubLeaves::child_wifi)>>);

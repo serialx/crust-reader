@@ -211,7 +211,7 @@ inline XpEpubLeaves overlayUnexpectedLeaves() {
   table.wifi_disconnect = &OverlayUnexpected<decltype(table.wifi_disconnect)>::call;
   table.restart_reader = &OverlayUnexpected<decltype(table.restart_reader)>::call;
   table.child_text_settings = &OverlayUnexpected<decltype(table.child_text_settings)>::call;
-  table.child_selection = &OverlayUnexpected<decltype(table.child_selection)>::call;
+  table.selection_layout = &OverlayUnexpected<decltype(table.selection_layout)>::call;
   table.child_wifi = &OverlayUnexpected<decltype(table.child_wifi)>::call;
   table.child_sync = &OverlayUnexpected<decltype(table.child_sync)>::call;
   table.popup_open = &OverlayUnexpected<decltype(table.popup_open)>::call;

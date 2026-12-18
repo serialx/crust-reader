@@ -1,46 +1,19 @@
-use super::abi;
-#[cfg(feature = "app-test")]
-use super::app_abi;
 #[cfg(not(feature = "app-test"))]
-pub(super) use super::page_owner::{Page, Pending};
+pub(super) use super::page_owner::Page;
 #[cfg(feature = "app-test")]
 pub(super) use super::test_support::legacy_page::{Page, Pending};
-use core::{ffi::c_void, ptr::NonNull};
-
+#[cfg(feature = "app-test")]
 pub(super) enum Factory<'a> {
-    #[cfg(feature = "app-test")]
     Footnote {
         left: i32,
         top: i32,
     },
-    #[cfg(feature = "app-test")]
     Dictionary {
         left: i32,
         top: i32,
-        initial: app_abi::Text,
+        initial: super::app_abi::Text,
     },
-    Selection(&'a abi::XpEpubSelectionArgs),
-}
-
-impl super::page_owner::Pending {
-    pub(super) fn launch(
-        &mut self,
-        leaves: &abi::XpEpubLeaves,
-        factory: Factory<'_>,
-    ) -> Option<NonNull<c_void>> {
-        let (records, count) = self.records();
-        let child = unsafe {
-            match factory {
-                #[cfg(feature = "app-test")]
-                Factory::Footnote { .. } | Factory::Dictionary { .. } => {
-                    panic!("real Page must use the Rust selection owner")
-                }
-                Factory::Selection(args) => (leaves.child_selection)(records, count, args),
-            }
-        };
-        self.completed(!child.is_null());
-        NonNull::new(child)
-    }
+    Selection(&'a super::abi::XpEpubSelectionArgs),
 }
 
 impl super::EpubSession {

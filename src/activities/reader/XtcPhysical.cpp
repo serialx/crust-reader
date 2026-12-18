@@ -5,6 +5,7 @@
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Memory.h>
+#include <Xtc/RustXtcParser.h>
 #include <xp_app.h>
 #include <xp_epub_session.h>
 #include <xp_simple_screen.h>
@@ -35,6 +36,15 @@ struct StatusLayout {
   uint8_t mode, title;
 };
 
+// Like ProgressFile::Context::file.reset(), the destructor closes the file
+// under the storage lock once. An explicit close before delete locks twice.
+uint8_t releaseProgress(void* raw) {
+  delete static_cast<HalFile*>(raw);
+  return 1;
+}
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+uint32_t identity(void* raw) { return static_cast<xtc::RustXtcParser*>(raw)->sourceIdentity(); }
+#endif
 bool progress(XpAppText cache, uint32_t* page) {
   HalFile file;
   const auto path = std::string(reinterpret_cast<const char*>(cache.data), cache.len) + "/progress.bin";
@@ -407,6 +417,10 @@ bool list(const XpUiScene* scene, void* raw) {
 #endif
 struct Physical {
   decltype(&progress) readProgress;
+  decltype(&releaseProgress) releaseProgressFile;
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+  decltype(&identity) sourceIdentity;
+#endif
   decltype(&status) layout;
   decltype(&chapters) chapterLayout;
 #if !FREEINK_BAND_ONLY
@@ -417,9 +431,13 @@ struct Physical {
 };
 }  // namespace
 extern "C" const Physical XP_XTC_PHYSICAL{
-    progress, status, chapters,
+    progress, releaseProgress,
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+    identity,
+#endif
+    status,   chapters,
 #if !FREEINK_BAND_ONLY
-    buffered, error,  list,
+    buffered, error,           list,
 #endif
 };
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3

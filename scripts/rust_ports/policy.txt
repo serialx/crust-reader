@@ -1005,4 +1005,4 @@ owned Legacy.create xp_assets_qr_band qr # Draw the web server's borrowed module
 owned Legacy.create xp_ui_network_calibre_progress ui # Compute the Calibre bar and label from the current transfer sample.
 owned xp_native_simple_band_prepare xp_wifi_replay_text ui # Paint borrowed Wi-Fi labels during synchronous band preparation.
 owned xp_native_wifi_handoff xp_wifi_replay_text ui # Replay borrowed selector labels before releasing the saved view.
-import XP_XTC_PHYSICAL # XTC progress file read, display geometry and mapped chapter hints. No Rust targets in the default build.
+import XP_XTC_PHYSICAL # XTC progress read and file release, source identity, display geometry and mapped chapter hints. No Rust targets in the default build.

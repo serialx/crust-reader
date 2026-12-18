@@ -52,10 +52,13 @@ class RustXtcParser {
   std::span<const XpXtcChapterRow> getChapters();
   bool getPageInfo(uint32_t index, PageInfo& info);
   size_t loadPage(uint32_t index, uint8_t* bytes, size_t capacity);
+#if CONFIG_IDF_TARGET_ESP32C3
+  uint32_t sourceIdentity() { return file.sourceIdentity(); }
+#endif
   XpResidentXtc* loadResidentPage(uint32_t index, uint32_t* generation = nullptr) {
     auto* page = xp_xtc_resident_load(&owner, index, generation);
 #if CONFIG_IDF_TARGET_ESP32C3
-    if (page && generation) *generation ^= file.sourceIdentity();
+    if (page && generation) *generation ^= sourceIdentity();
 #endif
     return page;
   }

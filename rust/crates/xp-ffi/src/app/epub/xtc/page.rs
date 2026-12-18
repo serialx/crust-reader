@@ -35,6 +35,13 @@ struct Layout {
 #[repr(C)]
 pub(super) struct Leaves {
     pub(super) read_progress: unsafe extern "C" fn(wire::Text, *mut u32) -> bool,
+    release_progress: unsafe extern "C" fn(*mut c_void) -> u8,
+    #[cfg(all(
+        feature = "display-uc8253",
+        not(feature = "reader-strips"),
+        target_os = "none"
+    ))]
+    source_identity: unsafe extern "C" fn(*mut c_void) -> u32,
     layout: unsafe extern "C" fn(*mut Layout),
     pub(super) chapters: unsafe extern "C" fn(*mut xp_ui::xtc::Layout, *mut *const u8),
     #[cfg(not(feature = "band-only"))]
@@ -153,10 +160,11 @@ impl Session {
         // the previous page and file intact until the next input retries it.
         let save = self.state.with(|s| s.pages.complete(painted.is_some()));
         if let Some(page) = save {
-            if !super::super::persistence::save_progress(
+            if !super::super::persistence::save_with_close(
                 app.epub,
                 book.cache.bytes(),
                 &page.to_le_bytes(),
+                unsafe { XP_XTC_PHYSICAL.release_progress },
             ) {
                 log::message(
                     app.epub,

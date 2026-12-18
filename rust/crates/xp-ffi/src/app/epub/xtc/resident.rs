@@ -14,6 +14,16 @@ use alloc::{boxed::Box, vec::Vec};
 use xp_core::glyph::GlyphTarget;
 use xp_ui::reader::status::Facts;
 
+// Match RustXtcParser::loadResidentPage on both first paint and replay.
+// Equal page bytes alone cannot identify a file replaced on the card.
+unsafe fn load(book: &Xtc, index: u32, generation: &mut u32) -> *mut Resident {
+    let page = xp_xtc_resident_load(book.owner, index, generation);
+    if !page.is_null() {
+        *generation ^= (XP_XTC_PHYSICAL.source_identity)(book.parser.as_ptr());
+    }
+    page
+}
+
 type Raw = *mut c_void;
 type Use = Option<unsafe extern "C" fn(Raw, Raw)>;
 type Replay = unsafe extern "C" fn(Raw, Use, Raw, Raw, bool) -> bool;
@@ -186,7 +196,7 @@ impl Session {
             generation: orientation.into(),
             ..Default::default()
         };
-        let page = xp_xtc_resident_load(book.parser.owner, index, &mut saved.generation);
+        let page = load(&book.parser, index, &mut saved.generation);
         if page.is_null() {
             if (*Book::view(&book.parser, false).state).error.get()
                 != xp_core::book_io::xtc_reader::MEMORY_ERROR
@@ -268,7 +278,7 @@ impl Raster {
             return false;
         };
         let mut generation = saved.orientation.into();
-        let page = xp_xtc_resident_load(book.owner, saved.index, &mut generation);
+        let page = load(&book, saved.index, &mut generation);
         if page.is_null() {
             return false;
         }

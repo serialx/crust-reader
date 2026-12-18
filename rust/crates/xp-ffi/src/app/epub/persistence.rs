@@ -4,6 +4,7 @@ use xp_ui::reader::{write_progress, ProgressIo, ProgressStatus};
 
 struct Progress<'a> {
     leaves: &'a XpEpubLeaves,
+    close: unsafe extern "C" fn(*mut c_void) -> u8,
     final_path: Text,
     temporary: Text,
     file: *mut c_void,
@@ -11,14 +12,25 @@ struct Progress<'a> {
 impl Drop for Progress<'_> {
     fn drop(&mut self) {
         if !self.file.is_null() {
-            unsafe { (self.leaves.file_close)(self.file) };
+            unsafe { (self.close)(self.file) };
         }
     }
 }
 
 pub(super) fn save_progress(leaves: &XpEpubLeaves, cache: &[u8], bytes: &[u8]) -> bool {
+    save_with_close(leaves, cache, bytes, leaves.file_close)
+}
+
+// XTC drops the temporary file directly. EPUB checks close before dropping it.
+pub(super) fn save_with_close(
+    leaves: &XpEpubLeaves,
+    cache: &[u8],
+    bytes: &[u8],
+    release: unsafe extern "C" fn(*mut c_void) -> u8,
+) -> bool {
     let mut progress = Progress {
         leaves,
+        close: release,
         final_path: Text::default(),
         temporary: Text::default(),
         file: ptr::null_mut(),
@@ -57,7 +69,7 @@ pub(super) fn save_progress(leaves: &XpEpubLeaves, cache: &[u8], bytes: &[u8]) -
     }
     unsafe extern "C" fn close(raw: *mut c_void) {
         let p = unsafe { context(raw) };
-        unsafe { (p.leaves.file_close)(p.file) };
+        unsafe { (p.close)(p.file) };
         p.file = ptr::null_mut();
     }
     unsafe extern "C" fn remove(raw: *mut c_void) {

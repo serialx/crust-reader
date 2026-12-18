@@ -73,7 +73,7 @@ struct HomeXtcLeaves {
 // Progress and thumbnail generation borrow the same kind of parser envelope.
 pub(super) struct Xtc {
     services: &'static abi::Resources,
-    parser: NonNull<c_void>,
+    pub(super) parser: NonNull<c_void>,
     pub(super) owner: *mut XpXtcOwnerStorage,
     leaves: &'static HomeXtcLeaves,
 }

@@ -1,4 +1,5 @@
 int main() {
+  fileActions();
   XpUiFileFacts empty{};
   XpUiFileState picker{};
   xp_ui_file_init(&picker, 1);

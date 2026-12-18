@@ -1746,3 +1746,8 @@ mod home_tests;
 
 #[cfg(test)]
 mod home_test_allocator;
+
+// Exercise both Files modes in the owner harness until the list presenter
+// can be transferred without introducing a native return path.
+#[cfg(test)]
+mod files;

@@ -17,13 +17,13 @@ def extracted(path, signatures):
     return '\n'.join(method(source, signature) for signature in signatures)
 
 
-def run_cpp(source, reject=False):
+def run_cpp(source, reject=False, extra=()):
     archive = Path(os.environ.get('XP_FFI_HOST_ARCHIVE', ROOT / 'rust/target/release/libxp_ffi.a'))
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
         (out / 'probe.cpp').write_text(source)
         subprocess.run(['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-pthread', '-UNDEBUG', '-fsanitize=address,undefined',
-                        '-I' + str(ROOT / 'rust/crates/xp-ffi/include'), str(out / 'probe.cpp'),
+                        '-I' + str(ROOT / 'rust/crates/xp-ffi/include'), str(out / 'probe.cpp'), *extra,
                         str(ROOT / 'test/cmake/xp_ffi_host.cpp'), str(archive), '-o', str(out / 'probe')], check=True)
         result = subprocess.run([str(out / 'probe')], capture_output=True, timeout=15)
         if reject:
@@ -68,20 +68,34 @@ class FacadeRoutes(unittest.TestCase):
             'void show(const char* titleStr, const char* headlineStr',
             'bool handleButtons(', 'void confirmSelection(', 'void activate('])
         source = source.replace('// POPUP_METHODS', methods)
-        source += extracted('src/activities/home/FileBrowserActivity.cpp', [
+        browser = 'src/activities/home/FileBrowserActivity.cpp'
+        limit = next(line for line in (SOURCE / browser).read_text().splitlines()
+                     if line.startswith('constexpr size_t NAME_BUFFER_SIZE ='))
+        basis = (HERE / 'file_actions.cpp').read_text()
+        basis += '\nnamespace FsHelpers {\n' + extracted('lib/FsHelpers/FsHelpers.cpp', [
+            'std::string extractFolderPath(', 'bool isSafePathComponent(']) + '}\n'
+        basis += extracted('src/util/BookCacheUtils.cpp', ['bool removeBookFile('])
+        source = source.replace('// FILE_ACTIONS', limit + '\n' + basis)
+        source += extracted(browser, [
+            'std::string getFileExtension(const std::string& filename) {',
+            'bool FileBrowserActivity::removeDirFile(', 'void FileBrowserActivity::deleteSelected(',
+            'void FileBrowserActivity::startRename(', 'void FileBrowserActivity::renameSelectedFile(',
+            'void FileBrowserActivity::loaded(', 'size_t FileBrowserActivity::findEntry(',
             'void FileBrowserActivity::activateSelected()', 'void FileBrowserActivity::showEntryActions()',
             'XpUiFileFacts FileBrowserActivity::facts(', 'void FileBrowserActivity::loop()',
             'XpUiInterest FileBrowserActivity::rustInterest(', 'XpUiEffect FileBrowserActivity::updateRust('])
+        source += (HERE / 'file_action_cases.cpp').read_text()
         source += (HERE / 'facade_file_cases.cpp').read_text()
-        run_cpp(source)
+        extra = ['-I' + str(ROOT / 'src/activities'), '-I' + str(ROOT / 'lib/Utf8'), str(ROOT / 'lib/Utf8/Utf8.cpp')]
+        run_cpp(source, extra=extra)
         run_cpp(source.replace('effect = xp_ui_file_activate(&state, &f);',
                                'XpUiInput input{}; input.released = XP_UI_CONFIRM; '
-                               'effect = xp_ui_file_update(&state, &input, &f).effect;'), reject=True)
+                               'effect = xp_ui_file_update(&state, &input, &f).effect;'), reject=True, extra=extra)
         fresh = source.replace('const auto f = facts(state.list.selected);',
                                'auto f = facts(state.list.selected); f.long_confirm = f.long_touch = 0;')
         run_cpp(fresh.replace('effect = xp_ui_file_activate(&state, &f);',
                               'XpUiInput input{}; input.released = XP_UI_CONFIRM; '
-                              'effect = xp_ui_file_update(&state, &input, &f).effect;'), reject=True)
+                              'effect = xp_ui_file_update(&state, &input, &f).effect;'), reject=True, extra=extra)
 
 
 if __name__ == '__main__':

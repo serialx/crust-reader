@@ -40,8 +40,16 @@ fn context() -> *mut c_void {
     }))
     .cast()
 }
-unsafe extern "C" fn create(_: *const abi::Launch) -> *mut c_void {
-    context()
+unsafe extern "C" fn create(launch: *const abi::Launch) -> *mut c_void {
+    let object = context();
+    let launch = unsafe { &*launch };
+    if launch.kind == abi::DIALOG {
+        let descriptor = unsafe { &*launch.value.dialog };
+        let target = unsafe { &mut *object.cast::<Context>() };
+        target.kind = descriptor.kind;
+        target.text = unsafe { descriptor.body.bytes() }.unwrap().to_vec();
+    }
+    object
 }
 unsafe extern "C" fn destroy(p: *mut c_void) {
     unsafe { drop(Box::from_raw(p.cast::<Context>())) };
@@ -550,6 +558,37 @@ unsafe extern "C" fn xp_dialog_deliver(
         s.delivered.push((kind, value));
     });
 }
+pub(super) fn files_parent() -> &'static App {
+    let app = build_app();
+    app.replace(app.adopt(context()).unwrap());
+    app
+}
+
+pub(super) fn files_confirmation(app: &App, cancel: bool) -> ActivityResult {
+    let capture = RustParent {
+        app,
+        result: RefCell::new(None),
+    };
+    assert!(app.navigation.drain(&capture));
+    paint_current(app);
+    let Some(Target::Dialog(target)) = app.navigation.current() else {
+        panic!("confirmation")
+    };
+    if !cancel {
+        target.input(Input {
+            pressed: model::NAV_NEXT,
+            ..Input::default()
+        });
+    }
+    target.input(Input {
+        released: if cancel { model::BACK } else { model::CONFIRM },
+        ..Input::default()
+    });
+    target.input(Input::default());
+    assert!(app.navigation.drain(&capture));
+    ActivityResult::Dialog(capture.result.into_inner().unwrap())
+}
+
 fn cleanup() {
     drop_app();
     state(|s| {

@@ -114,6 +114,8 @@ struct Servers {
   std::vector<int> servers;
   const auto& getServers() const { return servers; }
 } OPDS_STORE;
+std::string expectedFilePath;
+bool failFiles = false;
 bool failOpdsBrowser = false;
 template <class T, class... Args>
 auto makeUniqueNoThrow(Args&&... args) {
@@ -121,7 +123,8 @@ auto makeUniqueNoThrow(Args&&... args) {
     if (failOpdsBrowser) return std::unique_ptr<T>{};
   }
   if constexpr (std::is_same_v<T, FileBrowserActivity>) {
-    assert(std::get<2>(std::forward_as_tuple(args...)).empty());
+    assert(std::get<2>(std::forward_as_tuple(args...)) == expectedFilePath);
+    if (failFiles) return std::unique_ptr<T>{};
   }
   return std::unique_ptr<T>(new (std::nothrow) T(std::forward<Args>(args)...));
 }
@@ -402,6 +405,33 @@ void factoryCase(int argc, char** argv) {
   }
   if (menu == 4) assert(created == XP_APP_FILE_TRANSFER && flag == 0);
 }
+void filesLaunchCase() {
+  init();
+  XpAppEvent e{.kind = XP_APP_NAVIGATE};
+  e.value.navigate.kind = XP_APP_FILES;
+  event(e);
+  xp_app_loop();
+  auto* root = xp_app_test_current_legacy();
+  assert(root && static_cast<FileBrowserActivity*>(nativeActivity(root))->basepath == "/");
+
+  const std::string path = "/책/" + std::string(180, 'a') + "/cafe\u0301.epub";
+  expectedFilePath = path;
+  std::string borrowed = path;
+  e.value.navigate.value.file_path = text(borrowed.c_str());
+  failFiles = true;
+  assert(xp_app_event(&e) == XP_APP_REJECTED);
+  xp_app_loop();
+  assert(xp_app_test_current_legacy() == root && destroyed == 0);
+
+  failFiles = false;
+  event(e);
+  borrowed.assign(borrowed.size(), 'x');
+  assert(xp_app_test_current_legacy() == root && destroyed == 0);
+  xp_app_loop();
+  auto* next = xp_app_test_current_legacy();
+  assert(next && destroyed == 1 && static_cast<FileBrowserActivity*>(nativeActivity(next))->basepath == path);
+}
+
 void opdsSelectionCase() {
   OPDS_STORE.servers = {17, 42, 73};
   init();
@@ -607,6 +637,8 @@ void resultCase() {
 int main(int argc, char** argv) {
   if (argc > 1 && std::string(argv[1]) == "factory")
     factoryCase(argc, argv);
+  else if (argc > 1 && std::string(argv[1]) == "files-launch")
+    filesLaunchCase();
   else if (argc > 1 && std::string(argv[1]) == "opds-selection")
     opdsSelectionCase();
   else if (argc > 1 && std::string(argv[1]) == "screenshot")

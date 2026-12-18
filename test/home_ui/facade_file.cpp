@@ -11,7 +11,7 @@
 #include <vector>
 
 constexpr int GO_HOME_MS = 1000;
-enum class StrId { STR_OPEN, STR_DELETE, STR_RENAME, STR_FILENAME };
+enum class StrId { STR_OPEN, STR_DELETE, STR_RENAME, STR_FILENAME, STR_DELETE_ITEM_CONFIRM };
 struct {
   const char* get(StrId) { return "option"; }
 } I18N;
@@ -67,12 +67,16 @@ class RustActivityAdapter {
   }
   void requestUpdate() {}
 };
-constexpr size_t NAME_BUFFER_SIZE = 512;
-void utf8ComposeNfcInPlace(char*) {}
+// FILE_ACTIONS
 #define tr(id) I18N.get(StrId::id)
 struct RenderLock {
-  explicit RenderLock(RustActivityAdapter&) {}
-  void unlock() {}
+  static inline bool held = false;
+  explicit RenderLock(RustActivityAdapter&) {
+    assert(!held);
+    held = true;
+  }
+  void unlock() { held = false; }
+  ~RenderLock() { unlock(); }
 };
 class FileBrowserActivity : public RustActivityAdapter {
  public:
@@ -103,8 +107,39 @@ class FileBrowserActivity : public RustActivityAdapter {
   void loop();
   XpUiInterest rustInterest(uint32_t) const override;
   XpUiEffect updateRust(const XpUiInput&) override;
-  void deleteSelected() { assert(false); }
-  void startRename() { assert(false); }
+  void deleteSelected();
+  void startRename();
+  void renameSelectedFile(const std::string&, const std::string&, const std::string&, const std::string&);
+  bool removeDirFile(const std::string&);
+  void loaded(uint8_t reason, int selected = 0);
+  size_t findEntry(const std::string&) const;
+  int renderer = 0;
+  size_t fileCount = files.size();
+  ActivityResultHandler deliver;
+  std::string subject;
+  size_t maximum = 0;
+  void startActivityForResult(std::unique_ptr<KeyboardEntryActivity> keyboard, ActivityResultHandler handler) {
+    subject = keyboard->stem;
+    maximum = keyboard->maximum;
+    deliver = std::move(handler);
+  }
+  void startActivityForResult(std::unique_ptr<ConfirmationActivity> dialog, ActivityResultHandler handler) {
+    subject = dialog->subject;
+    deliver = std::move(handler);
+  }
+  void loadFiles() {
+    assert(RenderLock::held);
+    Storage.record("reload");
+    files.clear();
+    for (const auto& path : Storage.paths)
+      if (path.ends_with(".epub")) files.push_back(path.substr(path.rfind('/') + 1));
+    fileCount = files.size();
+  }
+  using RustActivityAdapter::requestUpdate;
+  void requestUpdate(bool immediate) {
+    assert(immediate && !RenderLock::held);
+    Storage.record("refresh");
+  }
   void applyRustEffect(const XpUiEffect& effect) override {
     if (effect.kind == XP_UI_FILE_OPTIONS) showEntryActions();
     if (effect.kind) effects.push_back(effect);

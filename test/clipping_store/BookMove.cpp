@@ -245,6 +245,7 @@ int main() {
   reader = xp_epub_test_read_folder_create(&leaves, &runtime, &resources);
   assert(reader);
   run(Route::Local, "/books/new.epub");
+  run(Route::Local, "/books/책-café.epub");
   run(Route::Finished, "/read/book.epub");
   run(Route::Web, "/web/book.epub");
   run(Route::Dav, "/dav/book.epub");

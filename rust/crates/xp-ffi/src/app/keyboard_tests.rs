@@ -457,6 +457,36 @@ unsafe extern "C" fn xp_keyboard_deliver(
         }
     });
 }
+pub(super) fn files_parent() -> &'static App {
+    let app = build_app();
+    app.replace(app.adopt(context(b"", false)).unwrap());
+    app
+}
+
+pub(super) fn files_keyboard(app: &App, cancel: bool) -> ActivityResult {
+    let capture = RustParent {
+        app,
+        result: RefCell::new(None),
+    };
+    assert!(app.navigation.drain(&capture));
+    paint_current(app);
+    let Some(Target::Keyboard(target)) = app.navigation.current() else {
+        panic!("rename")
+    };
+    let key = if cancel { model::BACK } else { model::CONFIRM };
+    assert!(keyboard::input(
+        unsafe { target.as_ref() },
+        Input {
+            pressed: key,
+            released: key,
+            ..Input::default()
+        }
+    ));
+    app.navigation.queue(Transition::Pop);
+    assert!(app.navigation.drain(&capture));
+    ActivityResult::Keyboard(capture.result.into_inner().unwrap())
+}
+
 fn build_app() -> &'static App {
     build_app_kind(false)
 }

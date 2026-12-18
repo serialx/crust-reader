@@ -5,6 +5,7 @@ pub mod atom;
 pub mod search;
 mod stream;
 use alloc::vec::Vec;
+pub mod auth;
 
 pub mod json;
 

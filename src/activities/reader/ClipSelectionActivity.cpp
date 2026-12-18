@@ -522,9 +522,18 @@ struct ClipSelectionAccess {
       owner->layout = owner->layoutFacts();
     }
     const auto bytes = owner->pageAt(replay ? owner->painted.page : owner->rendered.page).sourceBytes();
-    *out = {&owner->rendered, &owner->layout,  owner->wireWords(),  owner->wordCount,
-            bytes.data(),     bytes.size(),    owner->fontId,       owner->marginLeft,
-            owner->marginTop, &owner->painted, &owner->nextPainted, owner->commands};
+    *out = {.state = &owner->rendered,
+            .layout = &owner->layout,
+            .words = owner->wireWords(),
+            .count = owner->wordCount,
+            .bytes = bytes.data(),
+            .length = bytes.size(),
+            .font = owner->fontId,
+            .left = owner->marginLeft,
+            .top = owner->marginTop,
+            .painted = &owner->painted,
+            .next = &owner->nextPainted,
+            .commands = owner->commands};
   }
   static XpUiSceneGate* enter(ClipSelectionActivity* owner) {
     taskENTER_CRITICAL(&owner->modelMutex);

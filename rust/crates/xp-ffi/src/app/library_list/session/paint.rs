@@ -201,7 +201,12 @@ pub(super) struct Frame {
     header: UnsafeCell<HeaderHits>,
     cuts: Cuts,
     slot: UnsafeCell<[u32; 18]>,
-    receipt: Option<(Key<u32>, State, usize, u64)>,
+    receipt: Option<(Key<u32>, usize, u64)>,
+    // Keep the synchronous native descriptors off the header layout stack.
+    view: MaybeUninit<SceneView>,
+    paint: MaybeUninit<Paint>,
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    bands: MaybeUninit<application::epub::children::list::BandResources<u8>>,
 }
 impl Frame {
     pub(super) unsafe fn init(p: *mut Self) {
@@ -218,7 +223,7 @@ impl Frame {
     #[inline(never)]
     fn build(
         &mut self,
-        s: State,
+        s: &State,
         shelf: &mut Shelf,
         replay: bool,
         measuring: bool,
@@ -244,13 +249,13 @@ impl Frame {
         };
         let mut layout = theme();
         unsafe { (physical().layout)(&mut layout) };
-        let facts = shelf.facts(&s);
+        let facts = shelf.facts(s);
         self.header.get_mut().count = 0;
         if self.commands.is_empty() {
             self.commands.reserve(48)?;
         }
         let mut loan = Loan {
-            s: &s,
+            s,
             shelf,
             window: w,
             cuts: &mut self.cuts,
@@ -258,7 +263,7 @@ impl Frame {
             measuring,
         };
         'grow: loop {
-            let mut state = s;
+            let mut state = *s;
             for pass in 0..=8 {
                 self.hits = Default::default();
                 let mut arena = Arena::with_hit_sink(&mut self.commands, &mut self.hits)?;
@@ -305,16 +310,16 @@ impl Frame {
         }
         hash
     }
-    pub(super) fn exit(&mut self, s: &mut Shelf) {
+    pub(super) fn exit(&mut self, s: &mut Shelf, snapshot: &State) {
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         {
             let slot = self.slot.get().cast();
             if unsafe { option_popup::current_source() } == slot {
-                if let Some((_, state, _, _)) = self.receipt {
+                if self.receipt.is_some() {
                     application::epub::children::list_navigation::handoff_library(
                         slot,
                         Navigation {
-                            state,
+                            state: *snapshot,
                             query: mem::take(&mut s.query),
                         },
                     );
@@ -423,12 +428,12 @@ impl Target {
         }
     }
     #[inline(never)]
-    fn prepare(&mut self, frame: &Frame, n: usize, delivery: *mut c_void) -> Result<(), Error> {
+    fn prepare(&mut self, frame: &mut Frame, n: usize, delivery: *mut c_void) -> Result<(), Error> {
         let mut b = Binding {
             header: frame.header.get(),
             window: &frame.window,
         };
-        let paint = Paint {
+        let paint = frame.paint.write(Paint {
             context: ptr::from_mut(&mut b).cast(),
             clear: None,
             text: None,
@@ -437,8 +442,8 @@ impl Target {
             resource: Some(draw),
             #[cfg(feature = "band-only")]
             resource: None,
-        };
-        let view = SceneView {
+        });
+        let view = frame.view.write(SceneView {
             commands: frame.commands.as_ptr(),
             command_count: n as u16,
             generation: 1,
@@ -448,12 +453,12 @@ impl Target {
             interaction_count: 0,
             refresh: 0,
             reserved: 0,
-        };
+        });
         self.serial = self.serial.wrapping_add(1);
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         {
             use application::epub::children::list::{BandResources, ReplayLabels};
-            let args = BandResources {
+            let args = frame.bands.write(BandResources {
                 kind: 0xfeu8,
                 flags: 0,
                 storage: self.slot,
@@ -469,14 +474,14 @@ impl Target {
                 delivery,
                 overlay_count: 0,
                 cuts: ptr::null_mut(),
-            };
+            });
             self.pending = unsafe {
                 scene::xp_native_simple_band_prepare(
                     scene::SimpleScreen::ReaderList,
-                    ptr::from_ref(&args).cast(),
-                    mem::size_of_val(&args),
-                    &view,
-                    &paint,
+                    ptr::from_ref(args).cast(),
+                    mem::size_of_val(args),
+                    view,
+                    paint,
                     ptr::null_mut(),
                 )
             };
@@ -485,7 +490,7 @@ impl Target {
             }
         }
         #[cfg(not(feature = "band-only"))]
-        if delivery.is_null() && unsafe { scene::paint(current().resources, &view, &paint) } != 0 {
+        if delivery.is_null() && unsafe { scene::paint(current().resources, view, paint) } != 0 {
             return Ok(());
         }
         Err(Error::Invalid)
@@ -528,7 +533,7 @@ pub(super) unsafe fn render(screen: &Screen) -> bool {
             let frame = &*screen.frame.get();
             let slot = frame.slot.get().cast();
             if option_popup::current_source() == slot
-                && frame.receipt.is_some_and(|(key, _, n, hash)| {
+                && frame.receipt.is_some_and(|(key, n, hash)| {
                     screen.lock().with(|m| m.current(key)) && frame.signature(n) == hash
                 })
             {
@@ -544,24 +549,29 @@ pub(super) unsafe fn render(screen: &Screen) -> bool {
         &mut *screen.frame.get(),
         &mut *screen.shelf.get(),
         screen.lock(),
+        &mut *screen.snapshot.get(),
     )
 }
 #[inline(never)]
-fn present(frame: &mut Frame, shelf: &mut Shelf, mut lock: Locked) -> bool {
+fn present(frame: &mut Frame, shelf: &mut Shelf, mut lock: Locked, staging: &mut State) -> bool {
     let fonts = Fonts::begin();
     let mut target = Target::new(frame);
-    row_presenter::present(
+    row_presenter::present_with_snapshot(
         &mut lock,
         &mut target,
+        |state| {
+            *staging = *state;
+            &*staging
+        },
         |snapshot, target| {
             let previous = frame.receipt.take().filter(|r| {
                 Some(r.0) == snapshot.previous
                     && target.source() == Some(r.0.source)
-                    && frame.signature(r.2) == r.3
+                    && frame.signature(r.1) == r.2
             });
             frame.cuts.reset(
                 generation(fonts.0),
-                previous.map_or(&[], |r| &frame.commands[..r.2]),
+                previous.map_or(&[], |r| &frame.commands[..r.1]),
             );
             target.forget(target.serial);
             let count = frame.build(snapshot.state, shelf, false, fonts.0)?;
@@ -570,16 +580,11 @@ fn present(frame: &mut Frame, shelf: &mut Shelf, mut lock: Locked) -> bool {
             frame
                 .hits
                 .header(&header.controls[..header.count as usize])?;
-            frame.receipt = Some((
-                snapshot.key(target.serial),
-                snapshot.state,
-                count,
-                frame.signature(count),
-            ));
+            frame.receipt = Some((snapshot.key(target.serial), count, frame.signature(count)));
             Ok(Prepared {
                 source: target.serial,
                 hits: &frame.hits,
-                feedback: frame.window.feedback,
+                feedback: &frame.window.feedback,
             })
         },
         |s, gate, snapshot, f| {
@@ -650,11 +655,11 @@ impl Replay {
         {
             return false;
         }
-        let Ok(n) = self.frame.build(state, s, true, false) else {
+        let Ok(n) = self.frame.build(&state, s, true, false) else {
             return false;
         };
         Target::new(&self.frame)
-            .prepare(&self.frame, n, delivery)
+            .prepare(&mut self.frame, n, delivery)
             .is_ok()
     }
 }

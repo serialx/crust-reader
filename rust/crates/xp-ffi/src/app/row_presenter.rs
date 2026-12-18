@@ -124,13 +124,27 @@ pub fn present<'a, S: Copy, H: Copy + 'a, R: Copy + Eq, F: Copy, T: Surface<R>>(
     publish: impl FnOnce(&mut S, &mut SceneGate, &S, &F) -> Publication,
     reject: impl FnOnce(&mut S, &mut SceneGate, bool),
 ) -> Result<(Key<R>, F), Failure> {
+    present_with_snapshot(model, surface, |state| *state, prepare, publish, reject)
+}
+
+/// A large snapshot may live in the screen's render-owned staging area.
+/// Capture under the same lock as the publication key and pass its loan
+/// through the normal stale, rejection and transfer checks.
+pub fn present_with_snapshot<'a, S, Q: Copy, H: Copy + 'a, R: Copy + Eq, F: Copy, T: Surface<R>>(
+    model: &mut impl Lock<S, H, R>,
+    surface: &mut T,
+    capture: impl FnOnce(&S) -> Q,
+    prepare: impl FnOnce(Snapshot<Q, R>, &mut T) -> Result<Prepared<R, &'a H, F>, Error>,
+    publish: impl FnOnce(&mut S, &mut SceneGate, &Q, &F) -> Publication,
+    reject: impl FnOnce(&mut S, &mut SceneGate, bool),
+) -> Result<(Key<R>, F), Failure> {
     let snapshot = model.with(|m| {
         if m.closed {
             return Err(Failure::Closed);
         }
         m.generation = m.generation.wrapping_add(1);
         Ok(Snapshot {
-            state: m.state,
+            state: capture(&m.state),
             previous: m.publication.take().map(|(key, _)| key),
             generation: m.generation,
         })

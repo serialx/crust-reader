@@ -100,6 +100,7 @@ struct Screen {
     model: UnsafeCell<Publication>,
     shelf: UnsafeCell<Shelf>,
     frame: UnsafeCell<Frame>,
+    snapshot: UnsafeCell<State>,
     file: UnsafeCell<MaybeUninit<[usize; 4]>>,
     widget: UnsafeCell<MaybeUninit<[usize; 180]>>,
     chosen: Cell<i32>,
@@ -113,6 +114,7 @@ pub(in crate::app) fn create() -> Option<Owner> {
         Owner::session(|out: *mut Screen| {
             (&raw mut (*out).model).write(UnsafeCell::new(Model::new(State::default())));
             (&raw mut (*out).shelf).write(UnsafeCell::new(Shelf::default()));
+            (&raw mut (*out).snapshot).write(Default::default());
             Frame::init((&raw mut (*out).frame).cast());
             (physical().init)((&raw mut (*out).file).cast());
             (XP_FILES_PHYSICAL.init)((&raw mut (*out).widget).cast());
@@ -530,7 +532,7 @@ impl application::Session for Screen {
     }
     fn exit(&self) {
         unsafe {
-            (*self.frame.get()).exit(&mut *self.shelf.get());
+            (*self.frame.get()).exit(&mut *self.shelf.get(), &*self.snapshot.get());
         }
         self.lock().with(|m| m.close());
         log(b"Exiting activity: Library")

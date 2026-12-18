@@ -34,7 +34,7 @@ class Review(unittest.TestCase):
             subprocess.run(['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-pthread', '-fsanitize=address,undefined',
                             '-fno-omit-frame-pointer', '-I' + str(ROOT / 'rust/crates/xp-ffi/include'),
                             '-I' + str(ROOT / 'freeink-sdk/libs/ui/FreeInkUI/include'),
-                            '-I' + str(ROOT / 'test/ui_catalog'),
+                            '-I' + str(ROOT / 'test/ui_catalog'), '-I' + str(ROOT / 'src/activities'),
                             str(path), str(ROOT / 'test/cmake/xp_ffi_host.cpp'), str(LIBRARY),
                             '-o', str(binary)], check=True)
             subprocess.run([str(binary)], check=True, timeout=10)
@@ -44,6 +44,19 @@ class Review(unittest.TestCase):
 
     def test_catalog_presentation(self):
         self.compile_run((ROOT / 'test/ui_catalog/presentation.inc').read_text())
+
+    def test_network_children_and_transfers(self):
+        catalog = source('src/activities/CatalogActivity.cpp')
+        browser = source('src/activities/browser/OpdsBookBrowserActivity.cpp')
+        names = ['onExit', 'checkAndConnectWifi', 'transition', 'launchWifiSelection',
+                 'wifiSelectionCancelled', 'launchSearch', 'catalogEffect', 'beginDownload',
+                 'onDownloadProgress', 'downloadFile', 'finishDownload']
+        callbacks = [method(catalog, '::' + name + '(') for name in names]
+        callbacks.extend(method(browser, '::' + name + '(') for name in ['downloadFinished', 'startBrowse'])
+        hub = source('src/activities/settings/PluginHubInstallActivity.cpp')
+        callbacks.append(method(hub, '::wifiSelectionCancelled('))
+        fixture = (ROOT / 'test/ui_catalog/network_fixture.inc').read_text()
+        self.compile_run(fixture.replace('// NETWORK_METHODS', '\n'.join(callbacks)))
 
     def test_popup_open_orders_publication_without_waiting_for_panel(self):
         ui = source('src/activities/CatalogUiActivity.cpp')

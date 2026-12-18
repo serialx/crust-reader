@@ -31,7 +31,7 @@ pub unsafe extern "C" fn xp_ui_catalog_view(step: u8, work: Work) -> u32 {
 export!(xp_ui_catalog_select(s:*mut State,event:u8,value:i32)->Effect=select);
 export!(xp_ui_catalog_mode(s:*mut State,m:u8)->()=mode);
 export!(xp_ui_catalog_awake(s:*const State)->u8=awake);
-export!(xp_ui_catalog_progress(s:*mut State,d:u32,t:u32,n:u32)->u8=progress);
+export!(xp_ui_catalog_network(s:*mut State,event:u8,value:u32,extra:u32,now:u32)->u8=network);
 
 #[no_mangle]
 #[inline(never)]

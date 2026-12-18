@@ -603,6 +603,15 @@ The commands keep their original handles through display. Rust then replaces
 text handles with pointers to flash or visit storage. Replaying the Hub prompt
 builds its commands over this detached base and checks the recorded count.
 
+For the OPDS browser, plugins and Hub, `xp_ui::catalog::network` selects the
+next child, retry, transfer or exit action. The checked native Wi-Fi and
+keyboard facades enter the existing Rust app owners. The parent consumes
+their results after the child closes. Transfer callbacks sample mapped input
+once, route released touches through the same adapter and publish progress
+under the model lock. The native host releases font caches under the render
+lock before sampling TLS memory. The server list and editor have no network
+exit action.
+
 Only matching catalog kind, mode and popup snapshots can publish. A successful
 paint consumes the snapshot's scroll. On X3 the adapter closes routing while
 it reuses the hit buffer for replay data. A failed paint clears transient

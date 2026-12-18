@@ -114,7 +114,8 @@ typedef enum {
 XpUiEffect xp_ui_catalog_select(XpUiCatalogState*, uint8_t event, int32_t value);
 void xp_ui_catalog_mode(XpUiCatalogState*, uint8_t mode);
 uint8_t xp_ui_catalog_awake(const XpUiCatalogState*);
-uint8_t xp_ui_catalog_progress(XpUiCatalogState*, uint32_t downloaded, uint32_t total, uint32_t now_ms);
+// Pass state under the model lock for mode changes and progress, null for other events.
+uint8_t xp_ui_catalog_network(XpUiCatalogState*, uint8_t event, uint32_t value, uint32_t extra, uint32_t now_ms);
 typedef struct {
   uint16_t count;
   uint8_t search, pages;
@@ -130,7 +131,7 @@ typedef enum { XP_UI_CATALOG_COMMIT, XP_UI_CATALOG_FAILED, XP_UI_CATALOG_WAIT_FO
 // Returns whether to probe for a long touch. Pass null to omit ordinary frame interest.
 uint8_t xp_ui_catalog_interest(const XpUiCatalogState*, uint32_t now_ms, XpUiInterest* frame);
 // Input reserved carries XpUiCatalogEvent (zero for mapped frames). Null hits close routing.
-// The returned effect carries XpUiCatalogFeedback in reserved[0].
+// The returned effect carries XpUiCatalogFeedback in reserved[0] and catalog::Input in reserved[1].
 XpUiEffect xp_ui_catalog_update(XpUiCatalogState*, const XpUiSceneGate*, const XpUiCatalogHits*, const XpUiInput*,
                                 XpUiCatalogFacts);
 // Returns true only for a current commit. Rejection clears transient input and arms suppression.

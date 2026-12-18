@@ -2,6 +2,7 @@
 
 #include <I18n.h>
 
+#include "CatalogNetwork.h"
 #include "CatalogUiActivity.h"
 #include "network/HttpDownloader.h"
 
@@ -59,10 +60,9 @@ class CatalogActivity : public CatalogUiActivity {
   // transfer, sign-in poll, or child flow (Wi-Fi picker, search keyboard).
   // Settled screens (lists, pickers, errors, done, not signed in) may auto-sleep.
   bool preventAutoSleep() override { return xp_ui_catalog_awake(&ui); }
-  static bool wifiConnected();
   void fail(StrId message, const std::string& detail = {});
   void beginLoading();
-  void checkAndConnectWifi();
+  void checkAndConnectWifi(bool retry = false);
   void launchWifiSelection();
   void launchSearch();
   void beginDownload(const std::string& title);
@@ -77,6 +77,7 @@ class CatalogActivity : public CatalogUiActivity {
                                              const char* postContentType = nullptr, std::string* disposition = nullptr);
 
  private:
+  catalog::Command transition(catalog::Event, bool value = false);
   void onDownloadProgress(size_t downloaded, size_t total);
   // Download input consumes home gestures before ActivityManager sees them.
   bool goHomeAfterCancel = false;

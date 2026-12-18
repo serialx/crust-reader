@@ -14,19 +14,21 @@
 #include "components/UiAppHelpers.h"
 #include "components/icons/search32.h"
 
+using catalog::Command;
+using catalog::Event;
+
+static_assert(HttpDownloader::OK == 0 && HttpDownloader::HTTP_ERROR == 1 && HttpDownloader::ABORTED == 3 &&
+              HttpDownloader::UNAUTHORIZED == 4 && HttpDownloader::REQUEST_TOO_LARGE == 5);
+static_assert(HttpDownloader::MIN_TLS_FREE_HEAP == 40000 && HttpDownloader::MIN_TLS_MAX_ALLOC == 20000);
 static_assert(static_cast<int>(CatalogActivity::State::AUTH) == XP_UI_CATALOG_AUTH);
 
 void CatalogActivity::onExit() {
   CatalogUiActivity::onExit();
-  if (WiFi.getMode() != WIFI_MODE_NULL) {
+  if (catalog::next(Event::Exit, WiFi.getMode() != WIFI_MODE_NULL) == Command::DisconnectAndRestart) {
     WiFi.disconnect(false);
     delay(30);
     silentRestart();
   }
-}
-
-bool CatalogActivity::wifiConnected() {
-  return WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress(0, 0, 0, 0);
 }
 
 void CatalogActivity::fail(const StrId message, const std::string& detail) {
@@ -44,24 +46,34 @@ void CatalogActivity::beginLoading() {
   requestUpdate(true);
 }
 
-void CatalogActivity::checkAndConnectWifi() {
-  if (wifiConnected())
-    startBrowse();
-  else
+void CatalogActivity::checkAndConnectWifi(bool retry) {
+  auto command = catalog::next(Event::WifiStatus, WiFi.status() == WL_CONNECTED);
+  if (command == Command::CheckAddress)
+    command = catalog::next(Event::Address, WiFi.localIP() != IPAddress(0, 0, 0, 0), retry);
+  if (command == Command::PickWifi)
     launchWifiSelection();
+  else if (command == Command::Retry)
+    retryBrowse();
+  else
+    startBrowse();
+}
+
+Command CatalogActivity::transition(Event event, bool value) {
+  ResourceLock resources(*this);
+  ModelLock lock(*this);
+  return catalog::next(event, value, 0, &ui);
 }
 
 void CatalogActivity::launchWifiSelection() {
   auto wifi = makeUniqueNoThrow<WifiSelectionActivity>(renderer, mappedInput);
-  if (!wifi) {
+  if (transition(Event::WifiAllocated, wifi != nullptr) != Command::Push) {
     LOG_ERR("CAT", "OOM: Wi-Fi selection");
     fail(StrId::STR_MEMORY_ERROR);
     return;
   }
-  setState(State::WIFI_SELECTION);
   requestUpdate();
   startActivityForResult(std::move(wifi), [this](const ActivityResult& result) {
-    if (result.isCancelled)
+    if (catalog::next(Event::WifiResult, result.isCancelled) == Command::WifiCancelled)
       wifiSelectionCancelled();
     else
       startBrowse();
@@ -72,16 +84,14 @@ void CatalogActivity::wifiSelectionCancelled() { fail(StrId::STR_WIFI_CONN_FAILE
 
 void CatalogActivity::launchSearch() {
   auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_SEARCH), searchPrefill());
-  if (!keyboard) {
+  if (transition(Event::KeyboardAllocated, keyboard != nullptr) != Command::Push) {
     LOG_ERR("CAT", "OOM: search keyboard");
     fail(StrId::STR_MEMORY_ERROR);
     return;
   }
-  setState(State::SEARCH_INPUT);
   requestUpdate();
   startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
-    setState(State::BROWSING);
-    if (!result.isCancelled)
+    if (transition(Event::SearchResult, result.isCancelled) == Command::Search)
       performSearch(std::get<KeyboardResult>(result.data).text);
     else
       requestUpdate();
@@ -89,20 +99,17 @@ void CatalogActivity::launchSearch() {
 }
 
 void CatalogActivity::catalogEffect(const XpUiEffect& effect) {
-  switch (effect.kind) {
-    case XP_UI_CATALOG_SEARCH:
+  switch (static_cast<catalog::Input>(effect.reserved[1])) {
+    case catalog::Input::Search:
       launchSearch();
       break;
-    case XP_UI_CATALOG_RETRY:
-      if (wifiConnected())
-        retryBrowse();
-      else
-        launchWifiSelection();
+    case catalog::Input::Retry:
+      checkAndConnectWifi(true);
       break;
-    case XP_UI_CATALOG_CANCEL_TRANSFER:
+    case catalog::Input::Cancel:
       cancelDownload = true;
       break;
-    default:
+    case catalog::Input::Ignore:
       break;
   }
 }
@@ -126,19 +133,21 @@ const char* CatalogActivity::catalogText(uint32_t handle) const {
 
 void CatalogActivity::beginDownload(const std::string& title) {
   ResourceLock resourceLock(*this);
-  setState(State::DOWNLOADING);
+  const auto command = transition(Event::BeginDownload);
   statusMessage = title;
   downloadProgress = downloadTotal = 0;
   cancelDownload = goHomeAfterCancel = false;
-  requestUpdate(true);
+  if (command == Command::Redraw) requestUpdate(true);
 }
 
 void CatalogActivity::onDownloadProgress(const size_t downloaded, const size_t total) {
   // Home cancels immediately; other configured actions are deferred to the
   // next main-loop pass by the transfer input pump.
   mappedInput.update(true);
-  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) cancelDownload = true;
-  if (mappedInput.wasHomeGesture()) cancelDownload = goHomeAfterCancel = true;
+  const bool back = mappedInput.wasReleased(MappedInputManager::Button::Back);
+  const auto command = catalog::next(Event::Pump, back, mappedInput.wasHomeGesture());
+  if (command == Command::CancelForHome) goHomeAfterCancel = true;
+  if (command == Command::Cancel || command == Command::CancelForHome) cancelDownload = true;
   const auto touch = touchSnapshotFrom(mappedInput);
   if (touch.touchReleased) {
     // Reuse the Rust adapter's published hit routing during the transfer pump.
@@ -150,7 +159,7 @@ void CatalogActivity::onDownloadProgress(const size_t downloaded, const size_t t
     ModelLock lock(*this);
     downloadProgress = downloaded;
     downloadTotal = total;
-    redraw = xp_ui_catalog_progress(&ui, downloaded, total, now);
+    redraw = catalog::next(Event::Progress, downloaded, total, &ui, now) == Command::Redraw;
   }
   if (redraw) requestUpdate(true);
 }
@@ -161,25 +170,28 @@ HttpDownloader::DownloadError CatalogActivity::downloadFile(const std::string& u
                                                             const std::string* postBody, const char* postContentType,
                                                             std::string* disposition) {
   downloadProgress = downloadTotal = 0;
+  Command command;
   {
     ModelLock lock(*this);
-    xp_ui_catalog_mode(&ui, XP_UI_CATALOG_DOWNLOADING);
+    command = catalog::next(Event::Prepare, 0, 0, &ui);
   }
   // Rebuildable SD-font caches can hold tens of KB the TLS session needs for
   // a multi-MB file; release them up front (they repopulate on demand) and
   // refuse to start below the floor. A doomed transfer otherwise dies
   // mid-stream with MEMORY_E, or abort()s on an interior allocation.
-  {
+  if (command == Command::ReleaseCaches) {
     RenderLock lock;
     if (auto* fcm = renderer.getFontCacheManager()) fcm->releaseSdFontCaches();
   }
   lastDownloadStatus = 0;
-  if (ESP.getFreeHeap() < HttpDownloader::MIN_TLS_FREE_HEAP ||
-      ESP.getMaxAllocHeap() < HttpDownloader::MIN_TLS_MAX_ALLOC) {
+  command = catalog::next(Event::FreeHeap, ESP.getFreeHeap());
+  if (command == Command::CheckBlock)
+    command = catalog::next(Event::LargestBlock, ESP.getMaxAllocHeap(), postBody != nullptr);
+  if (command == Command::None) {
     LOG_ERR("CAT", "Low heap for download (%u free, %u max block)", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
     return HttpDownloader::HTTP_ERROR;
   }
-  if (postBody) {
+  if (command == Command::Post) {
     return HttpDownloader::postToFile(
         url, *postBody, postContentType ? postContentType : "application/octet-stream", dest,
         [this](size_t downloaded, size_t total) { onDownloadProgress(downloaded, total); }, &cancelDownload);
@@ -187,19 +199,18 @@ HttpDownloader::DownloadError CatalogActivity::downloadFile(const std::string& u
   const auto result = HttpDownloader::downloadToFile(
       url, dest, [this](size_t downloaded, size_t total) { onDownloadProgress(downloaded, total); }, &cancelDownload,
       user, password, headers, false, disposition);
-  if (result == HttpDownloader::HTTP_ERROR || result == HttpDownloader::UNAUTHORIZED)
-    lastDownloadStatus = HttpDownloader::lastStatus();
+  if (catalog::next(Event::GetResult, result) == Command::ReadStatus) lastDownloadStatus = HttpDownloader::lastStatus();
   return result;
 }
 
 void CatalogActivity::finishDownload(const HttpDownloader::DownloadError result, const std::string& detail) {
-  if (result == HttpDownloader::ABORTED && goHomeAfterCancel) {
+  const auto command = catalog::next(Event::Finish, result, goHomeAfterCancel);
+  if (command == Command::Home) {
     onGoHome();
-  } else if (result == HttpDownloader::OK || result == HttpDownloader::ABORTED) {
-    downloadFinished(result == HttpDownloader::ABORTED);
+  } else if (command == Command::Complete || command == Command::Cancelled) {
+    downloadFinished(command == Command::Cancelled);
   } else {
     LOG_ERR("CAT", "Download failed: %d", static_cast<int>(result));
-    fail(result == HttpDownloader::REQUEST_TOO_LARGE ? StrId::STR_FETCH_FEED_FAILED : StrId::STR_DOWNLOAD_FAILED,
-         detail);
+    fail(command == Command::RequestTooLarge ? StrId::STR_FETCH_FEED_FAILED : StrId::STR_DOWNLOAD_FAILED, detail);
   }
 }

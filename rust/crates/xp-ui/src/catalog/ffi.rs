@@ -1,6 +1,7 @@
 use super::{
     driver,
     hits::Hits,
+    network,
     state::State,
     view::{self, Layout},
 };
@@ -152,7 +153,10 @@ pub unsafe fn update(
     };
     let delivery = driver::update(state, gate, unsafe { hits.as_ref() }, event, facts);
     Effect {
-        reserved: [delivery.feedback as u8, 0],
+        reserved: [
+            delivery.feedback as u8,
+            network::input(state.kind, &delivery) as u8,
+        ],
         kind: delivery.action as u8,
         value: delivery.value,
         invalidate: u8::from(delivery.invalidate),
@@ -282,7 +286,50 @@ pub unsafe fn awake(s: *const State) -> u8 {
     unsafe { s.as_ref() }.map_or(0, |s| u8::from(s.awake()))
 }
 /// # Safety
-/// Pointers follow the private catalog ABI borrowing contract.
-pub unsafe fn progress(s: *mut State, d: u32, t: u32, n: u32) -> u8 {
-    unsafe { s.as_mut() }.map_or(0, |s| u8::from(s.progress(d, t, n)))
+/// A non-null model must be exclusively borrowed under ModelLock.
+pub unsafe fn network(s: *mut State, event: u8, value: u32, extra: u32, now: u32) -> u8 {
+    use network::Event;
+    let event = match event {
+        0 => Event::Address {
+            nonzero: value != 0,
+            retry: extra != 0,
+        },
+        1 => Event::WifiResult {
+            cancelled: value != 0,
+        },
+        2 => Event::SearchResult {
+            cancelled: value != 0,
+        },
+        3 => Event::Pump {
+            back: value != 0,
+            home: extra != 0,
+        },
+        4 => Event::Prepare,
+        5 => Event::FreeHeap(value),
+        6 => Event::LargestBlock {
+            bytes: value,
+            post: extra != 0,
+        },
+        7 => Event::GetResult(value),
+        8 => Event::Finish {
+            result: value,
+            home: extra != 0,
+        },
+        9 => Event::Exit {
+            radio_on: value != 0,
+        },
+        10 => Event::Progress {
+            downloaded: value,
+            total: extra,
+            now,
+        },
+        11 => Event::WifiStatus {
+            connected: value != 0,
+        },
+        12 => Event::WifiAllocated(value != 0),
+        13 => Event::KeyboardAllocated(value != 0),
+        14 => Event::BeginDownload,
+        _ => return 0,
+    };
+    network::next(unsafe { s.as_mut() }, event) as u8
 }

@@ -53,6 +53,7 @@ stub = r"""
 #include <optional>
 #include <string_view>
 #include "util/FirmwareIdentity.h"
+#include "activities/CatalogNetwork.h"
 #include "activities/plugins/PluginCatalogTemplate.h"
 #include "activities/plugins/PluginCatalogPaging.h"
 #define CROSSPOINT_VERSION "test"
@@ -270,7 +271,7 @@ constexpr size_t MAX_TOKEN_FILE_SIZE = 2048;
 """ + plugin_header[plugin_header.index("struct CatalogCredentials"):plugin_header.index("// A null previous")].replace("freeink::SecureHttpClient*", "int*") + plugin_http[plugin_http.index("const XpPluginFiles files{"):plugin_http.index("bool saveTextFile(")] + r"""
 }
 namespace HttpDownloader {
-enum DownloadError { OK, HTTP_ERROR, FILE_ERROR, UNAUTHORIZED, REQUEST_TOO_LARGE, ABORTED };
+enum DownloadError { OK, HTTP_ERROR, FILE_ERROR, ABORTED, UNAUTHORIZED, REQUEST_TOO_LARGE };
 
 }
 namespace protectedpaths { bool isPluginPath(const std::string& path) { return path.starts_with("/"); } }
@@ -284,6 +285,8 @@ void clearBookCache(const std::string&) {}
 std::string md5Hex(const std::string&) {return "abc";}
 
 enum class StrId { STR_PLUGIN_MANIFEST_INVALID, STR_FETCH_FEED_FAILED, STR_DOWNLOAD_FAILED };
+using catalog::Command;
+using catalog::Event;
 struct CatalogActivity {
   bool goHomeAfterCancel = false;
   StrId error{};

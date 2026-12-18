@@ -755,3 +755,43 @@ fn catalog_resident_rejection_waits_for_a_new_edge() {
     assert!(gate.input(&press).retry);
     assert!(!gate.input(&press).retry);
 }
+
+#[test]
+fn network_delivery_is_scoped_to_network_catalogs() {
+    use super::{driver, network};
+    for (action, expected) in [
+        (driver::Action::Search, network::Input::Search),
+        (driver::Action::Retry, network::Input::Retry),
+        (driver::Action::CancelTransfer, network::Input::Cancel),
+        (driver::Action::Back, network::Input::Ignore),
+    ] {
+        let delivery = driver::Delivery {
+            action,
+            value: 0,
+            invalidate: false,
+            feedback: driver::Feedback::None,
+        };
+        for kind in [SERVERS, EDITOR, u8::MAX] {
+            assert_eq!(network::input(kind, &delivery), network::Input::Ignore);
+        }
+        for kind in [BROWSER, PLUGINS, HUB] {
+            assert_eq!(network::input(kind, &delivery), expected);
+        }
+    }
+}
+
+#[test]
+fn network_home_only_overrides_an_aborted_transfer() {
+    use super::network::{next, Command, Event};
+    for (result, expected) in [
+        (0, Command::Complete),
+        (1, Command::DownloadFailed),
+        (2, Command::DownloadFailed),
+        (3, Command::Home),
+        (4, Command::DownloadFailed),
+        (5, Command::RequestTooLarge),
+        (u32::MAX, Command::DownloadFailed),
+    ] {
+        assert_eq!(next(None, Event::Finish { result, home: true }), expected);
+    }
+}

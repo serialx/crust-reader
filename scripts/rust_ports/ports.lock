@@ -322,8 +322,8 @@ Legacy.create xp_ui_catalog_init
 Legacy.create xp_ui_catalog_interest
 Legacy.create xp_ui_catalog_item
 Legacy.create xp_ui_catalog_mode
+Legacy.create xp_ui_catalog_network
 Legacy.create xp_ui_catalog_page_template
-Legacy.create xp_ui_catalog_progress
 Legacy.create xp_ui_catalog_publish
 Legacy.create xp_ui_catalog_select
 Legacy.create xp_ui_catalog_update

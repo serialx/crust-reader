@@ -841,6 +841,16 @@
       "reason": "Prepares native labels, the status header and definition text for a dictionary band presentation."
     },
     {
+      "source": "src/activities/reader/SelectionIo.cpp",
+      "status": "shared-implementation",
+      "groups": [
+        "clip",
+        "dictionary",
+        "dictionary-pages"
+      ],
+      "reason": "Supplies selection layout and input data and opens the dictionary for a lookup from selected text."
+    },
+    {
       "source": "src/activities/reader/DictionaryPresentation.cpp",
       "status": "shared-implementation",
       "groups": [

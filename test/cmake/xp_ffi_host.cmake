@@ -10,6 +10,9 @@ if(NOT XP_FFI_HOST_FEATURES MATCHES "(^|,)sd-font-catalog(,|$)")
   set(XP_FFI_HOST_FEATURES "${XP_FFI_HOST_FEATURES},sd-font-catalog" CACHE STRING "Cargo features for the host xp-ffi archive" FORCE)
 endif()
 set(XP_FFI_HOST_CARGO_ARGS "" CACHE STRING "Additional host cargo build arguments (CMake list)")
+# ThinLTO resolves core's rust_eh_personality reference on macOS (PageGolden).
+# Keep exported symbols for reader_lifecycle_abi without generating DWARF.
+set(XP_FFI_HOST_PROFILE CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFILE_RELEASE_LTO=thin)
 execute_process(COMMAND ${XP_FFI_RUSTC} -vV OUTPUT_VARIABLE XP_FFI_RUSTC_VERSION
   RESULT_VARIABLE XP_FFI_RUSTC_STATUS)
 if(NOT XP_FFI_RUSTC_STATUS EQUAL 0)
@@ -33,7 +36,7 @@ if(XP_FFI_HOST_FEATURES)
 endif()
 add_custom_target(xp_ffi_host_build
   COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS --unset=CARGO_MAKEFLAGS "CARGO_TARGET_DIR=${XP_FFI_HOST_TARGET_DIR}"
-    ${XP_FFI_CARGO} build --manifest-path ${XP_FFI_HOST_WORKSPACE}/Cargo.toml
+    ${XP_FFI_HOST_PROFILE} ${XP_FFI_CARGO} build --manifest-path ${XP_FFI_HOST_WORKSPACE}/Cargo.toml
     -p xp-ffi --release --locked --target ${XP_FFI_HOST_TRIPLE}
     ${XP_FFI_HOST_FEATURE_ARGS} ${XP_FFI_HOST_CARGO_ARGS}
   BYPRODUCTS ${XP_FFI_HOST_ARCHIVE}

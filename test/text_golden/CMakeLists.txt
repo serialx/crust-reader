@@ -146,7 +146,7 @@ set(COMPARE_TARGET_DIR ${CMAKE_BINARY_DIR}/xp-ffi-compare)
 set(COMPARE_ARCHIVE ${COMPARE_TARGET_DIR}/${XP_FFI_HOST_TRIPLE}/release/libxp_ffi.a)
 add_custom_target(simple_compare_archive
   COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS --unset=CARGO_MAKEFLAGS
-    CARGO_TARGET_DIR=${COMPARE_TARGET_DIR} ${XP_FFI_CARGO} build
+    CARGO_TARGET_DIR=${COMPARE_TARGET_DIR} ${XP_FFI_HOST_PROFILE} ${XP_FFI_CARGO} build
     --manifest-path ${XP_FFI_HOST_WORKSPACE}/Cargo.toml -p xp-ffi --release --locked
     --target ${XP_FFI_HOST_TRIPLE} --features "${XP_FFI_HOST_FEATURES},simple-band-compare,xp-ui/host-publish-observer" ${XP_FFI_HOST_CARGO_ARGS}
   BYPRODUCTS ${COMPARE_ARCHIVE} VERBATIM)

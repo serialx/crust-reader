@@ -4,7 +4,7 @@ set(retained_archive ${retained_dir}/rust/target/${XP_FFI_HOST_TRIPLE}/release/l
 add_custom_target(retained_archive_build
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/retained/host.py ${REPO_ROOT} ${retained_dir}
   COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS --unset=CARGO_MAKEFLAGS
-    CARGO_TARGET_DIR=${retained_dir}/rust/target ${XP_FFI_CARGO} build
+    CARGO_TARGET_DIR=${retained_dir}/rust/target ${XP_FFI_HOST_PROFILE} ${XP_FFI_CARGO} build
     --manifest-path ${retained_dir}/rust/Cargo.toml -p xp-ffi --release --locked
     --target ${XP_FFI_HOST_TRIPLE} --features "chapter-test,app-test,sd-font-catalog,display-uc8253"
     ${XP_FFI_HOST_CARGO_ARGS}

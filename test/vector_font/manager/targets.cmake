@@ -17,7 +17,7 @@ foreach(side parent candidate)
   else()
     add_custom_target(vector_manager_${side}_rust
       COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS --unset=CARGO_MAKEFLAGS
-        "CARGO_TARGET_DIR=${manager_target}" ${XP_FFI_CARGO} build
+        "CARGO_TARGET_DIR=${manager_target}" ${XP_FFI_HOST_PROFILE} ${XP_FFI_CARGO} build
         --manifest-path ${XP_FFI_HOST_WORKSPACE}/Cargo.toml -p xp-ffi --release --locked --offline
         --target ${XP_FFI_HOST_TRIPLE} --features "${manager_features}"
       BYPRODUCTS ${manager_archive} VERBATIM)

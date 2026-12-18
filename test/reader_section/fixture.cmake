@@ -29,7 +29,7 @@ function(reader_section_trace_archive)
     COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/reader_section/instrument.py ${REPO_ROOT} ${observer}
     COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS --unset=CARGO_MAKEFLAGS
       "CARGO_TARGET_DIR=${observer}/target" "CARGO_BUILD_JOBS=2"
-      ${XP_FFI_CARGO} build --manifest-path ${observer}/rust/Cargo.toml
+      ${XP_FFI_HOST_PROFILE} ${XP_FFI_CARGO} build --manifest-path ${observer}/rust/Cargo.toml
       -p xp-ffi --release --locked --target ${XP_FFI_HOST_TRIPLE}
       --features ${XP_FFI_HOST_FEATURES} ${XP_FFI_HOST_CARGO_ARGS}
     BYPRODUCTS ${archive} ${observer}/ReaderSectionObserver.cpp

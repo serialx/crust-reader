@@ -103,6 +103,7 @@ unsafe extern "C" fn paint(scene: *const SceneView, paint: *const Paint) -> u8 {
 }
 #[test]
 fn render_publishes_before_refresh_and_drops_prewarm_after_both_scenes_or_rejection() {
+    let _serial = APP_LOCK.lock().unwrap();
     static PHYSICAL: DefinitionPhysical = {
         let mut p = physical();
         p.draw_header = header;

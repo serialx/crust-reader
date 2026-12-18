@@ -237,6 +237,7 @@ fn fixture() -> app::App {
     }
 }
 fn exercise(entry: Entry) {
+    let _serial = APP_LOCK.lock().unwrap();
     let app = fixture();
     let epub: StableOwner<app::epub::EpubSession> =
         app::epub::EpubSession::try_new(b"", false, 0, app.epub, app.runtime, app.resources)

@@ -174,6 +174,7 @@ fn app_fixture() -> app::App {
 
 #[test]
 fn definition_owned_result_actual_app_destroys_and_publishes_before_transfer() {
+    let _serial = app::dialog_tests::APP_LOCK.lock().unwrap();
     for cancelled in [0, 1, 2] {
         let app = app_fixture();
         let parent: StableOwner<app::epub::EpubSession> =
@@ -315,6 +316,7 @@ fn definition_owned_result_actual_app_destroys_and_publishes_before_transfer() {
 
 #[test]
 fn failed_definition_stack_growth_returns_to_timed_low_memory() {
+    let _serial = app::dialog_tests::APP_LOCK.lock().unwrap();
     let app = app_fixture();
     let parent: StableOwner<app::epub::EpubSession> =
         app::epub::EpubSession::try_new(b"", false, 0, app.epub, app.runtime, app.resources)

@@ -6,6 +6,8 @@ use super::{
 };
 use crate::app::{
     abi,
+    // Even local definition owners call the global request_update on redraw.
+    dialog_tests::APP_LOCK,
     epub::abi::{XpEpubHeap, XpEpubLeaves},
     test_resources,
 };
@@ -287,6 +289,7 @@ fn mem_take(v: &mut Vec<&'static str>) -> Vec<&'static str> {
 }
 #[test]
 fn failed_prepare_sentinel_cannot_publish_and_candidate_commits_with_facts() {
+    let _serial = APP_LOCK.lock().unwrap();
     let owner = owner();
     owner.model.with(|m| {
         m.state.page = 2;
@@ -328,6 +331,7 @@ fn failed_prepare_sentinel_cannot_publish_and_candidate_commits_with_facts() {
 }
 #[test]
 fn default_heap_not_internal_controls_selection_admission_after_page_release() {
+    let _serial = APP_LOCK.lock().unwrap();
     let owner = owner();
     let leaves = leaves();
     events();
@@ -512,6 +516,7 @@ fn navigation_skips_heap_diagnostic_when_debug_is_disabled() {
         0
     }
 
+    let _serial = APP_LOCK.lock().unwrap();
     let mut leaves = leaves();
     leaves.log_enabled = disabled;
     let owner = owner();
@@ -531,6 +536,7 @@ fn navigation_skips_heap_diagnostic_when_debug_is_disabled() {
 #[test]
 fn history_depth_recovery_and_log_order_preserve_native_contract() {
     use xp_core::i18n::ids::*;
+    let _serial = APP_LOCK.lock().unwrap();
     let leaves = leaves();
     let owner = owner();
     events();
@@ -630,6 +636,7 @@ fn history_depth_recovery_and_log_order_preserve_native_contract() {
 }
 #[test]
 fn failed_back_layout_finishes_without_publishing_candidate_or_consuming_history() {
+    let _serial = APP_LOCK.lock().unwrap();
     let owner = owner();
     let leaves = leaves();
     unsafe {

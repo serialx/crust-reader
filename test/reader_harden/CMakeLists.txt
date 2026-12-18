@@ -37,3 +37,15 @@ add_test(NAME reader_harden_recovery_input
 add_test(NAME reader_harden_recovery_back
   COMMAND ${CMAKE_COMMAND} -E env XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}
     ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_recovery_back.py)
+
+# Use the shipping app layout and the real screenshot loans with strict fake devices.
+add_executable(screenshot_capture screenshot/Capture.cpp
+  ${REPO_ROOT}/src/util/ScreenshotUtil.cpp ${REPO_ROOT}/src/util/ScreenshotBands.cpp
+  ${REPO_ROOT}/test/cmake/xp_ffi_host.cpp)
+target_compile_options(screenshot_capture PRIVATE -UXP_APP_TEST -UNDEBUG)
+target_compile_definitions(screenshot_capture PRIVATE XP_FFI_HOST_CSS_FAULT_INJECTION FREEINK_DRIVER_UC8253_X3=1 CONFIG_IDF_TARGET_ESP32C3=1)
+target_include_directories(screenshot_capture PRIVATE screenshot ${REPO_ROOT}/src/util
+  ${REPO_ROOT}/lib/Memory ${REPO_ROOT}/test/chapter_html_slim_parser/stubs ${REPO_ROOT}/rust/crates/xp-ffi/include)
+target_link_libraries(screenshot_capture PRIVATE ${XP_READER_ARCHIVE_shipping})
+add_dependencies(screenshot_capture xp_reader_archive_shipping)
+add_test(NAME screenshot_capture COMMAND screenshot_capture)

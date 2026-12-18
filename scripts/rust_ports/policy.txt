@@ -11,6 +11,13 @@ physical EPUB.local_calendar xp_hal_clock_read # Clock HAL calendar.
 owned EPUB.render_physical_operation xp_font_scanning font_runtime # The cleanup frame constructs a non-scanning page target through the shared glyph target provider.
 physical EPUB.render_physical_operation xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason xp_display_execute_source # Panel/bus HAL continuation. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
 physical App.refresh xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason xp_display_execute_source # Panel/bus HAL continuation. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
+callback Runtime.screenshot_source # Lend the locked presentation rows or framebuffer to one synchronous Rust capture. No retained context.
+callback App.screenshot_file # Lend the HAL file and row scratch to the Rust encoder until return. Close before feedback or removal.
+callback App.screenshot_feedback # Lend the installed frame or stored BW buffer through both synchronous Rust refreshes and restore.
+physical App.screenshot_feedback xp_display_execute xp_display_execute_source # ResidentImageFrame::installPrepared replaces a pending baseline. The SDK can finish the previous panel operation through RustPanelDriver.
+owned App.screenshot_feedback xp_font_scanning font_runtime # ResidentImageFrame constructs its non-scanning target via GfxRenderer::pageTarget(false), which also has a scanning branch.
+owned App.screenshot_feedback xp_ui_plan_shape ui_plan # GfxRenderer::drawRect draws the border on live pixels. Its shared recording branch references recordShape.
+physical App.screenshot_restore xp_display_execute xp_display_execute_source # HalDisplay::cleanupGrayscaleBuffers resynchronizes the restored BW plane through RustPanelDriver before HALF.
 physical WiFi.clock_sync xp_hal_clock_sync # Clock HAL synchronization.
 physical XP_WIFI_PHYSICAL xp_hal_clock_sync # Same clock HAL slot reached through the directly imported Wi-Fi table.
 physical EPUB.protection_index xp_inflate_init xp_inflate_state_align xp_inflate_state_size xp_inflate_step # SDK ProtectedBook index scans encryption XML through MinizCompat; named physical byte stream, no reader policy callback.
@@ -169,7 +176,6 @@ import xp_native_sd_path_exists # Existing direct native ABI at 5ff7aa05; review
 import xp_settings_shell_paint # Draw the themed header with version text. Command and title are borrowed for the call.
 import xp_settings_shell_metrics # Sample oriented geometry, fonts, input and theme metrics into two borrowed outputs. No retained pointers or callbacks.
 import xp_settings_shell_theme_reload # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-deferred Runtime.screenshot RUNTIME-SHOT # Explicit R-RUNTIME decision: rare screenshot storage/feedback orchestration, not a page-turn path.
 # SleepNetwork::join uses xp_wifi_store_load in place of the generic file, rows and codec relay.
 # pickSleepNetworks reads count, at, last and find through synchronous copies from that same owner.
 deferred Runtime.sleep_enter RUNTIME-SLEEP # Explicit R-RUNTIME decision: sleep/storage orchestration remains a named exception.
@@ -209,7 +215,6 @@ physical EPUB.child_text_settings xp_display_execute_source # C2 2d962be9, RustP
 physical EPUB.display_source xp_display_execute xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical EPUB.popup_process_render xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical Legacy.create xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
-physical Runtime.screenshot xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical Runtime.sleep_enter xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical xp_settings_shell_theme_reload xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 owned EPUB.child_selection xp_dictionary_words_present DICTIONARY-WORDS # The reader word selector borrows one page and publishes its prepared scene.

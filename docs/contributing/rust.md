@@ -1260,8 +1260,12 @@ BMP conversion; `xp-core::gif` exposes the local `xp-gif` decoder and BMP conver
 Both feed rows directly into the Rust pipeline. JPEGDEC remains the C/C++ decoder.
 Native consumers own HalFile input/output and renderer targets. The reader owns
 its pinned file lifetimes and cache I/O callbacks in Rust. `xp-core::assets`
-owns image render/cache policy, JPEG-to-BMP conversion, screenshot packing,
-and QR layout. The Rust page-image path in `page_render/images.rs` draws
+owns image render/cache policy, JPEG-to-BMP conversion, framebuffer screenshot
+packing and QR layout. In `app/screenshot.rs`, Rust chooses the screenshot
+source, writes the BMP and requests FAST, a one-second delay, restoration and
+HALF. Native code lends the displayed rows or framebuffer under the render
+lock. It closes the HAL file and releases rotation scratch before lending the
+feedback frame. The Rust page-image path in `page_render/images.rs` draws
 placeholders and preserves polarity. Native code supplies typed file operations,
 the extraction write sink, JPEGDEC operations and logging. Rust
 selects PNG, GIF and JPEG by extension and calls the existing Rust operations directly. Two

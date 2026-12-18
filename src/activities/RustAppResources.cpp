@@ -44,6 +44,7 @@
 #include "fontIds.h"
 #ifndef XP_APP_TEST
 #include "images/Logo120.h"
+#include "util/ScreenshotUtil.h"
 #endif
 
 #ifndef XP_APP_TEST
@@ -434,6 +435,13 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
                 break;
             }
           },
+#ifndef XP_APP_TEST
+      .screenshot_file = ScreenshotUtil::withFile,
+      .screenshot_write = ScreenshotUtil::write,
+      .screenshot_chunk = ScreenshotUtil::chunk,
+      .screenshot_feedback = ScreenshotUtil::withFeedback,
+      .screenshot_restore = ScreenshotUtil::restore,
+#endif
       .buffer_allocate = [](XpAppMemoryDomain domain, size_t bytes) -> uint8_t* {
         switch (domain) {
           case XP_APP_MEMORY_DEFAULT:

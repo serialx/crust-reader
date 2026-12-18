@@ -257,6 +257,17 @@ typedef struct {
   // progress_percent is 0-100; EPUB uses last known session percent on read failure, initially 0.
   int32_t spine, current_page, total_pages, progress_percent, end_progress_percent;
 } XpAppScreenshot;
+// All screenshot loans are synchronous under the render lock. The source
+// outlives both the file (including row scratch) and the later feedback frame.
+typedef struct {
+  void* native;
+  const uint8_t* buffer;
+  uint16_t width, height;
+  uint8_t orientation;
+} XpScreenshotPixels;
+typedef bool (*XpScreenshotCapture)(void*, const XpScreenshotPixels*);
+typedef bool (*XpScreenshotEncode)(void*, void* file, uint16_t chunk_rows);
+typedef void (*XpScreenshotFlash)(void*, void* frame);
 typedef void (*XpAppScreenshotSink)(void* context, const XpAppScreenshot* info);
 typedef struct {
   uint32_t visit, painted_visit;
@@ -410,6 +421,13 @@ typedef struct {
 #include "../../../../test/ui_runtime/scene_paint_oracle.inc"
 #endif
   void (*refresh)(uint8_t refresh);
+#ifndef XP_APP_TEST
+  bool (*screenshot_file)(const void* source, void* context, XpScreenshotEncode encode);
+  bool (*screenshot_write)(void* file, const uint8_t* bytes, size_t size);
+  const uint8_t* (*screenshot_chunk)(const void* file, uint16_t first, uint16_t count);
+  bool (*screenshot_feedback)(void* source, void* context, XpScreenshotFlash flash);
+  void (*screenshot_restore)(void* frame);
+#endif
   uint8_t* (*buffer_allocate)(XpAppMemoryDomain domain, size_t bytes);
   void (*buffer_release)(XpAppMemoryDomain domain, uint8_t* data);
   // Immutable process-lifetime registry slot supplied by the renderer context.
@@ -467,8 +485,12 @@ typedef struct {
 #endif
   void (*memory_diagnostic)(void);
   uint8_t (*console_service)(uint8_t pending_screenshot);
-  // Borrows the foreground snapshot only for this synchronous capture.
+#ifdef XP_APP_TEST
+  // Legacy app fixtures observe the metadata handoff.
   void (*screenshot)(const XpAppScreenshot* info);
+#else
+  void (*screenshot_source)(const XpAppScreenshot* info, bool bands, void* context, XpScreenshotCapture capture);
+#endif
   void (*touch_feedback)(uint8_t long_press);
   uint8_t (*frontlight_present)(void);
 // Fixture-only alternative (HOST-RETIRE); absent from firmware.
@@ -531,7 +553,7 @@ static_assert(sizeof(XpAppCompatibility) == 3 * sizeof(void*));
 #ifdef XP_APP_TEST
 static_assert(sizeof(XpAppResources) == 41 * sizeof(void*));
 #else
-static_assert(sizeof(XpAppResources) == 32 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 37 * sizeof(void*));
 #endif
 static_assert(sizeof(XpHalRawInput) == 12);
 static_assert(offsetof(XpHalRawInput, auxiliary) == 1);

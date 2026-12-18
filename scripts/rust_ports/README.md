@@ -123,8 +123,8 @@ Legitimate update reasons and reviewer checks:
 - A plan task removed a relay: identify the source change, remove its pairs and
   obsolete bindings/owners, and check for replacement paths. Ownership changes
   alone do not authorize growth. R-RELAY, R2b and R-RUNTIME are plan tasks;
-  NONREADER, R5/R6/R7, RUNTIME-SHOT, RUNTIME-SLEEP, THEME-CHROME and SET-OWN are explicit
-  deferred buckets. RUNTIME-SHOT and RUNTIME-SLEEP cover rare orchestration;
+  NONREADER, R5/R6/R7, RUNTIME-SLEEP, THEME-CHROME and SET-OWN are explicit
+  deferred buckets. RUNTIME-SHOT now identifies exact serial capture contracts.
   SET-OWN covers settings persistence that re-enters Rust codecs, not a physical
   exception. Changing an owner does not permit a new pair.
   THEME-CHROME provisionally retains reader-menu and error-screen drawing through

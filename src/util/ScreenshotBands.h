@@ -1,10 +1,32 @@
 #pragma once
-
 #include <GfxRenderer.h>
+#include <HalStorage.h>
+#include <xp_app.h>
+
+#include <memory>
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include <PresentationSource.h>
-
-enum class BandScreenshot { Refused, Failed, NeedsFeedback, Complete };
-BandScreenshot takeBandScreenshot(GfxRenderer& renderer, const PresentationSource& source, const char* filename);
 #endif
+
+namespace screenshot {
+struct Source {
+  GfxRenderer& renderer;
+  const char* filename;
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+  const PresentationSource* presentation = nullptr;
+  PresentationRows* rows = nullptr;
+#endif
+};
+
+struct File {
+  HalFile handle;
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+  PresentationRows* rows = nullptr;
+  GfxRenderer::Orientation orientation{};
+  std::unique_ptr<uint8_t[]> strip, rotated;
+  int chunkRows = 0;
+  bool prepare(const Source& source);
+#endif
+};
+}  // namespace screenshot

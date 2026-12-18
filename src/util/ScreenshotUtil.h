@@ -2,19 +2,20 @@
 #include <GfxRenderer.h>
 #include <xp_app.h>
 
-#include <cstddef>
-
 class HalFile;
 
 class ScreenshotUtil {
  public:
-  static void takeScreenshot(GfxRenderer& renderer, const XpAppScreenshot& info);
-  static bool saveFramebufferAsBmp(const char* filename, const uint8_t* framebuffer, int width, int height,
-                                   GfxRenderer::Orientation orientation);
+  static void withSource(GfxRenderer& renderer, const XpAppScreenshot& info, bool bands, void* context,
+                         XpScreenshotCapture capture);
+  static bool withFile(const void* source, void* context, XpScreenshotEncode encode);
+  static bool write(void* file, const uint8_t* bytes, size_t size);
+  static const uint8_t* chunk(const void* file, uint16_t first, uint16_t count);
+  static bool withFeedback(void* source, void* context, XpScreenshotFlash flash);
+  static void restore(void* frame);
 
   static bool openScreenshot(const char* filename, HalFile& file);
 
  private:
-  static void showBufferedFeedback(GfxRenderer& renderer);
   static void buildFilename(const XpAppScreenshot& info, char* buf, size_t bufSize);
 };

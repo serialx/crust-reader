@@ -352,6 +352,22 @@ pub struct Screenshot {
     pub end_progress_percent: i32,
 }
 
+#[cfg(not(feature = "app-test"))]
+type Handle = *mut core::ffi::c_void;
+#[cfg(not(feature = "app-test"))]
+pub type ScreenshotEncode = unsafe extern "C" fn(Handle, Handle, u16) -> bool;
+#[cfg(not(feature = "app-test"))]
+pub type ScreenshotFlash = unsafe extern "C" fn(Handle, Handle);
+#[cfg(not(feature = "app-test"))]
+#[repr(C)]
+pub struct ScreenshotPixels {
+    pub native: Handle,
+    pub buffer: *const u8,
+    pub width: u16,
+    pub height: u16,
+    pub orientation: u8,
+}
+
 pub type ScreenshotSink = unsafe extern "C" fn(*mut core::ffi::c_void, *const Screenshot);
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -640,6 +656,17 @@ pub struct Resources {
     pub paint_scene:
         unsafe extern "C" fn(*const xp_ui::ffi::SceneView, *const xp_ui::ffi::Paint) -> u8,
     pub refresh: unsafe extern "C" fn(u8),
+    #[cfg(not(feature = "app-test"))]
+    pub screenshot_file:
+        unsafe extern "C" fn(*const core::ffi::c_void, Handle, ScreenshotEncode) -> bool,
+    #[cfg(not(feature = "app-test"))]
+    pub screenshot_write: unsafe extern "C" fn(Handle, *const u8, usize) -> bool,
+    #[cfg(not(feature = "app-test"))]
+    pub screenshot_chunk: unsafe extern "C" fn(*const core::ffi::c_void, u16, u16) -> *const u8,
+    #[cfg(not(feature = "app-test"))]
+    pub screenshot_feedback: unsafe extern "C" fn(Handle, Handle, ScreenshotFlash) -> bool,
+    #[cfg(not(feature = "app-test"))]
+    pub screenshot_restore: unsafe extern "C" fn(Handle),
     pub buffer_allocate: unsafe extern "C" fn(MemoryDomain, usize) -> *mut u8,
     pub buffer_release: unsafe extern "C" fn(MemoryDomain, *mut u8),
     pub font_owner: FontOwner,
@@ -647,7 +674,9 @@ pub struct Resources {
 
 const _: () = assert!(
     core::mem::size_of::<Resources>()
-        == (32 + 9 * cfg!(any(test, feature = "app-test")) as usize)
+        == (32
+            + 9 * cfg!(any(test, feature = "app-test")) as usize
+            + 5 * cfg!(not(feature = "app-test")) as usize)
             * core::mem::size_of::<usize>()
 );
 
@@ -708,7 +737,15 @@ pub struct Runtime {
     pub display_poll: unsafe extern "C" fn(u8, u8),
     pub memory_diagnostic: unsafe extern "C" fn(),
     pub console_service: unsafe extern "C" fn(u8) -> u8,
+    #[cfg(feature = "app-test")]
     pub screenshot: unsafe extern "C" fn(*const Screenshot),
+    #[cfg(not(feature = "app-test"))]
+    pub screenshot_source: unsafe extern "C" fn(
+        *const Screenshot,
+        bool,
+        Handle,
+        unsafe extern "C" fn(Handle, *const ScreenshotPixels) -> bool,
+    ),
     pub touch_feedback: unsafe extern "C" fn(u8),
     pub frontlight_present: unsafe extern "C" fn() -> u8,
     #[cfg(feature = "app-test")]

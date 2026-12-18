@@ -2,6 +2,7 @@
 #include <Print.h>
 #include <QrUtils.h>
 #include <ScreenshotUtil.h>
+#include <xp_ffi.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -51,8 +52,16 @@ int main(int argc, char** argv) {
     int w = std::atoi(argv[3]), h = std::atoi(argv[4]);
     std::vector<uint8_t> fb(w * h / 8);
     for (size_t i = 0; i < fb.size(); ++i) fb[i] = (i * 73 + (i >> 5) * 19) ^ 0xa5;
-    bool ok = ScreenshotUtil::saveFramebufferAsBmp(argv[2], fb.data(), w, h,
-                                                   static_cast<GfxRenderer::Orientation>(std::atoi(argv[5])));
+    HalFile file;
+    bool ok = ScreenshotUtil::openScreenshot(argv[2], file);
+    if (ok) {
+      ok = xp_assets_screenshot(fb.data(), fb.size(), w, h, std::atoi(argv[5]), &file,
+                                [](void* raw, const uint8_t* bytes, size_t size) {
+                                  return static_cast<HalFile*>(raw)->write(bytes, size) == size;
+                                }) == 0;
+      file.close();
+      if (!ok) Storage.remove(argv[2]);
+    }
     std::putchar(ok);
     std::ifstream f(argv[2], std::ios::binary);
     std::vector<char> bytes((std::istreambuf_iterator<char>(f)), {});

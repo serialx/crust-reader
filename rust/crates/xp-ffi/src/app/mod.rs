@@ -60,6 +60,8 @@ pub(crate) mod resources;
 mod result;
 mod runtime_ports;
 mod scene;
+#[cfg(not(feature = "app-test"))]
+mod screenshot;
 mod session_log;
 mod settings;
 pub(crate) mod stable_owner;
@@ -1175,7 +1177,12 @@ fn take_screenshot(runtime: &abi::Runtime) {
     // Both callers hold the render lock. Neither callback retains its arguments.
     unsafe {
         screenshot_info(copy, core::ptr::addr_of_mut!(info).cast());
+        #[cfg(feature = "app-test")]
         (runtime.screenshot)(&info);
+        #[cfg(not(feature = "app-test"))]
+        if let Some(app) = app() {
+            screenshot::take(runtime, app.resources, &mut info);
+        }
     }
 }
 

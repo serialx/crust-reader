@@ -114,8 +114,12 @@ struct Servers {
   std::vector<int> servers;
   const auto& getServers() const { return servers; }
 } OPDS_STORE;
+bool failOpdsBrowser = false;
 template <class T, class... Args>
 auto makeUniqueNoThrow(Args&&... args) {
+  if constexpr (std::is_same_v<T, OpdsBookBrowserActivity>) {
+    if (failOpdsBrowser) return std::unique_ptr<T>{};
+  }
   if constexpr (std::is_same_v<T, FileBrowserActivity>) {
     assert(std::get<2>(std::forward_as_tuple(args...)).empty());
   }
@@ -398,6 +402,37 @@ void factoryCase(int argc, char** argv) {
   }
   if (menu == 4) assert(created == XP_APP_FILE_TRANSFER && flag == 0);
 }
+void opdsSelectionCase() {
+  OPDS_STORE.servers = {17, 42, 73};
+  init();
+  XpAppEvent e{.kind = XP_APP_NAVIGATE};
+  e.value.navigate.kind = XP_APP_OPDS_PICKER;
+  event(e);
+  xp_app_loop();
+  auto* picker = xp_app_test_current_legacy();
+  assert(picker && created == XP_APP_OPDS_PICKER);
+
+  OPDS_STORE.servers.pop_back();  // The last index is stale when the launch arrives.
+  e.value.navigate.kind = XP_APP_OPDS;
+  for (uint32_t index : {2u, UINT32_MAX}) {
+    e.value.navigate.value.opds_server = index;
+    assert(xp_app_event(&e) == XP_APP_REJECTED);
+    xp_app_loop();
+    assert(xp_app_test_current_legacy() == picker && created == XP_APP_OPDS_PICKER && destroyed == 0);
+  }
+
+  e.value.navigate.value.opds_server = 1;
+  failOpdsBrowser = true;
+  assert(xp_app_event(&e) == XP_APP_REJECTED);
+  xp_app_loop();
+  assert(xp_app_test_current_legacy() == picker && created == XP_APP_OPDS_PICKER && destroyed == 0);
+  failOpdsBrowser = false;
+  event(e);
+  assert(created == XP_APP_OPDS && flag == 42 && destroyed == 0);
+  xp_app_loop();
+  assert(destroyed == 1 && xp_app_test_current_legacy());
+}
+
 void screenshotCase() {
   static int reads = 0, captures = 0;
   legacy.screenshot_info = [](const void*, XpAppScreenshotSink sink, void* context) {
@@ -572,6 +607,8 @@ void resultCase() {
 int main(int argc, char** argv) {
   if (argc > 1 && std::string(argv[1]) == "factory")
     factoryCase(argc, argv);
+  else if (argc > 1 && std::string(argv[1]) == "opds-selection")
+    opdsSelectionCase();
   else if (argc > 1 && std::string(argv[1]) == "screenshot")
     screenshotCase();
   else

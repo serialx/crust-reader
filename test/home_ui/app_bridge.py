@@ -106,6 +106,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert header_path.read_bytes() == production, 'production result-view header changed'
         print('app_result_slots: all 13 typed variants with cancelled false/true; two production header mutants rejected')
     else:
+        subprocess.run([str(out/'bridge'), 'opds-selection'], check=True)
         cases=0
         for grid in [0,1]:
             for books in [0,1]:

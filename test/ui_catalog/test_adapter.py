@@ -124,6 +124,60 @@ int main(){
 """
         self.compile_run(fixture)
 
+    def test_opds_download_return(self):
+        catalog = (ROOT/'src/activities/CatalogActivity.cpp').read_text()
+        browser = (ROOT/'src/activities/browser/OpdsBookBrowserActivity.cpp').read_text()
+        source = '\n'.join([method(catalog, '::finishDownload('),
+                            method(browser, '::downloadFinished('),
+                            method(browser, '::startBrowse(')])
+        fixture = r"""
+#include <cassert>
+#include <string>
+#define LOG_ERR(...) ((void)0)
+enum class StrId { STR_FETCH_FEED_FAILED, STR_DOWNLOAD_FAILED };
+struct HttpDownloader {
+  enum DownloadError { OK, ABORTED, HTTP_ERROR, FILE_ERROR, REQUEST_TOO_LARGE };
+};
+struct CatalogActivity {
+  bool goHomeAfterCancel = false;
+  std::string trace;
+  void onGoHome() { trace += "home"; }
+  void fail(StrId id, const std::string& detail) {
+    assert(id == StrId::STR_DOWNLOAD_FAILED && detail.empty());
+    trace += "error";
+  }
+  virtual void downloadFinished(bool) = 0;
+  void finishDownload(HttpDownloader::DownloadError, const std::string& = {});
+};
+struct OpdsBookBrowserActivity : CatalogActivity {
+  std::string currentPath = "/search?q=stars&page=2";
+  void releaseEntries() { trace += "release "; }
+  void resetSelection() { trace += "reset "; }
+  void beginLoading() { trace += "loading "; }
+  void fetchFeed(const std::string& path) { trace += path; }
+  void startBrowse();
+  void downloadFinished(bool) override;
+};
+""" + source + r"""
+int main() {
+  for (auto result : {HttpDownloader::OK, HttpDownloader::ABORTED}) {
+    OpdsBookBrowserActivity browser;
+    browser.finishDownload(result);
+    assert(browser.trace == "release reset loading /search?q=stars&page=2");
+  }
+  OpdsBookBrowserActivity home;
+  home.goHomeAfterCancel = true;
+  home.finishDownload(HttpDownloader::ABORTED);
+  assert(home.trace == "home");
+  for (auto result : {HttpDownloader::HTTP_ERROR, HttpDownloader::FILE_ERROR}) {
+    OpdsBookBrowserActivity browser;
+    browser.finishDownload(result);
+    assert(browser.trace == "error");
+  }
+}
+"""
+        self.compile_run(fixture)
+
     def test_growth_failure_can_retry_without_overlap(self):
         source = (ROOT/'src/activities/CatalogUiActivity.cpp').read_text()
         reserve = method(source, '::reserveCommands(')

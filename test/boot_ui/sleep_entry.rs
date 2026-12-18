@@ -1,12 +1,15 @@
 //! Compare resource order with the native implementation while it still ships.
 use std::{
     cell::{Cell, RefCell},
+    ffi::CStr,
     fs,
     path::PathBuf,
     process::{Command, Stdio},
 };
 use xp_ui::boot::{sleep_plan, SleepPlan, SleepRoute};
 
+#[path = "../../rust/crates/xp-ui/src/boot/sleep_files.rs"]
+mod files;
 #[path = "../../rust/crates/xp-ui/src/boot/sleep.rs"]
 mod sleep;
 use sleep::{Cover, Host, Inputs, Rows};
@@ -104,6 +107,58 @@ impl Drop for Frame<'_> {
         event("uninstall");
     }
 }
+// One custom image exercises delay and default refresh order for every
+// plan. reader_store_parity compares the complete directory and save traces.
+enum Entry {
+    Directory(bool),
+    Bitmap,
+}
+impl files::File for Entry {
+    fn is_directory(&self) -> bool {
+        matches!(self, Self::Directory(_))
+    }
+    fn next(&mut self) -> Option<Self> {
+        let Self::Directory(available) = self else {
+            panic!()
+        };
+        std::mem::take(available).then_some(Self::Bitmap)
+    }
+    fn get_name(&self, name: &mut [u8]) {
+        name[..6].copy_from_slice(b"a.bmp\0");
+    }
+    fn parse_bitmap(&mut self) -> bool {
+        true
+    }
+    fn seek_start(&mut self) -> bool {
+        panic!("unexpected PNG")
+    }
+    fn read(&mut self, _: &mut [u8]) -> usize {
+        panic!("unexpected PNG")
+    }
+}
+impl files::Files for Fake<'_> {
+    type File = Entry;
+    fn open(&self, path: &CStr) -> Option<Entry> {
+        (path == c"/.sleep").then_some(Entry::Directory(true))
+    }
+    fn scratch(&self, bytes: usize) -> Option<Vec<u8>> {
+        Some(vec![0; bytes])
+    }
+    fn random(&self, upper: u32) -> u32 {
+        assert_eq!(upper, 1);
+        0
+    }
+    fn cycle(&self, _: files::Kind) -> files::Cycle {
+        files::Cycle { count: 0, state: 0 }
+    }
+    fn save(&self, _: files::Kind, _: files::Cycle) {
+        event("selection-save");
+    }
+    fn delay_ms(&self, ms: u32) {
+        event(&format!("delay-{ms}"));
+    }
+}
+
 impl Host for Fake<'_> {
     type Moon<'a>
         = Frame<'a>
@@ -239,8 +294,10 @@ impl Host for Fake<'_> {
         }
     }
     fn custom(&self) -> bool {
-        event("custom");
-        !self.has("art")
+        files::paint(self, files::Kind::Standard, |path| {
+            event(path.to_str().unwrap());
+            path == c"/.sleep/a.bmp" && !self.has("art")
+        })
     }
     fn cover(&self, overlay: bool, background: Option<&mut Page>) -> Cover {
         event(if overlay { "cover-overlay" } else { "cover" });
@@ -289,7 +346,7 @@ fn native(input: &str) -> String {
         "SleepActivity::BmpProbe SleepActivity::renderScreenReadyBmp",
     );
     let default = section(
-        "void SleepActivity::renderDefaultSleepScreen()",
+        "void SleepActivity::renderCustomSleepScreen()",
         "void SleepActivity::renderBitmapSleepScreen",
     );
     let last = &source[source

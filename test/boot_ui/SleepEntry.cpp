@@ -167,6 +167,17 @@ bool saveMoon(DetachedRows& underlay) {
   Frame frame;
 #include "save.inc"
 }
+// One directory candidate. The full directory and state traces live in reader_store_parity.
+enum class SleepRecentKind { Standard };
+bool selectRandomSleepFile(const char*, const char*, SleepRecentKind, std::string& path) {
+  event("selection-save");
+  path = "/.sleep/a.bmp";
+  return true;
+}
+void delay(unsigned milliseconds) {
+  assert(milliseconds == 100);
+  event("delay-100");
+}
 struct SleepActivity : Activity {
   struct Entering {
     DetachedRows previous;
@@ -205,9 +216,10 @@ struct SleepActivity : Activity {
     event("default");
     return !has("default");
   }
-  void renderCustomSleepScreen() {
-    event("custom");
-    if (has("art")) renderDefaultSleepScreen();
+  void renderCustomSleepScreen();
+  bool renderCustomSleepBmp(const std::string& path) {
+    event(path.c_str());
+    return path == "/.sleep/a.bmp" && !has("art");
   }
   bool renderCoverSleepScreen(DetachedRows* rows) {
     event(drawing().plan.overlay_cover ? "cover-overlay" : "cover");

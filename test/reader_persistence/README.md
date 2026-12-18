@@ -18,6 +18,15 @@ radio, activity, frame and storage services. It checks the order through the
 terminal sleep call, compares state writes to the native save and reloads
 the file after success, failed append and failed write.
 
+The store runner also extracts both sleep image path policies and the
+directory selector from SleepActivity.cpp. It compares the native code and
+the prepared Rust selector against one scripted filesystem. Each pair checks
+random draws, scans, PNG seeks and reads, closes, allocation requests for the
+name and map, paint attempts, delays, cycle words and actual state file bytes.
+The BMP parser and painters are fakes. The test stops at the request for a
+fallback. The xp-ui sleep_entry test checks the resulting refresh order.
+Keep the native reference before removing the shipping selector.
+
 The reader lifecycle suite retains its historical `app-test` recents/time
 facades for its existing scenario oracles. These tests separately exercise the
 shipping one-way store primitives and direct Rust service calls.

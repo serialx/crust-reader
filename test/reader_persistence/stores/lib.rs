@@ -10,6 +10,7 @@ mod json_value;
 mod saved_json;
 #[path = "../../../rust/crates/xp-ffi/src/settings.rs"]
 mod settings;
+mod sleep_files;
 #[no_mangle]
 pub unsafe extern "C" fn xp_crc32(bytes: *const u8, len: usize) -> u32 {
     let _ = (bytes, len);
@@ -51,7 +52,11 @@ unsafe fn sleep_events(app: &App, timeout: bool, entry: *mut usize) {
         fn before_sleep();
     }
     record_sleep_event();
-    assert!((app.runtime.sleep_enter)(timeout, entry, SleepPhase::Join as u8));
+    assert!((app.runtime.sleep_enter)(
+        timeout,
+        entry,
+        SleepPhase::Join as u8
+    ));
     before_sleep();
 }
 include!(env!("SLEEP_DRIVER"));
@@ -60,7 +65,12 @@ pub extern "C" fn test_sleep(
     sleep_enter: unsafe extern "C" fn(bool, *mut usize, u8) -> bool,
     timeout: bool,
 ) {
-    sleep(&App { runtime: Runtime { sleep_enter } }, timeout);
+    sleep(
+        &App {
+            runtime: Runtime { sleep_enter },
+        },
+        timeout,
+    );
 }
 
 mod app_abi {

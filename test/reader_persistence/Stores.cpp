@@ -119,7 +119,13 @@ Result run(bool rust, int failAt, bool failMkdir) {
   out.events = store_test::io;
   return out;
 }
+namespace images {
+void check();
+extern bool scripting;
+long draw(long upper);
+}  // namespace images
 long random(long upper) {
+  if (images::scripting) return images::draw(upper);
   static uint32_t state = 0x12345u;
   state = 1664525u * state + 1013904223u;
   return (state >> 8) % upper;
@@ -183,6 +189,7 @@ int main(int argc, char** argv) {
   sleep_test::check();
   assert(argc == 2);
   testSleepCycles(argv[1]);
+  images::check();
   for (bool failMkdir : {false, true}) {
     for (int failAt = 0; failAt <= 26; ++failAt) {
       const auto before = run(false, failAt, failMkdir);

@@ -12,6 +12,7 @@ namespace store_test {
 inline std::map<std::string, String> files;
 inline std::vector<std::string> io;
 inline bool failWrite = false;
+inline bool interruptWrite = false;
 inline int failAt = 0, writes = 0;
 inline bool failMkdir = false;
 inline bool failRead = false;
@@ -77,6 +78,10 @@ struct TestStorage {
   bool writeFile(const char* p, const String& s) {
     store_test::io.push_back(std::string("writeFile:") + p);
     if (++store_test::writes == store_test::failAt || store_test::failWrite) return false;
+    if (store_test::interruptWrite) {
+      store_test::files[p] = s.substr(0, s.size() / 2);
+      return false;
+    }
     store_test::files[p] = s;
     return true;
   }

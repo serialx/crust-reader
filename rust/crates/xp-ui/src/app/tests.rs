@@ -16,6 +16,7 @@ enum Event {
     Missing,
     Oom,
     Prepare(u8),
+    Freeze(u8),
 }
 
 type Log = Rc<RefCell<Vec<Event>>>;
@@ -140,6 +141,40 @@ impl Services<Owner> for Host<'_> {
         assert!(self.locked.get());
         self.record(Event::Prepare(target));
     }
+    fn freeze_sleep_background(&self, incoming: u8) {
+        assert!(self.locked.get());
+        self.record(Event::Freeze(incoming));
+    }
+}
+
+#[test]
+fn sleep_freezes_before_exiting_the_child_and_its_parents() {
+    let app = Application::new();
+    let host = Host::new(&app);
+    app.replace(host.owner(1), &host);
+    for id in [2, 3] {
+        app.queue(Transition::Push(host.owner(id)));
+        app.drain(&host);
+    }
+    host.events();
+    app.queue(Transition::Sleep(host.owner(4)));
+    assert!(app.drain(&host));
+    assert_eq!(app.parent_count(), 0);
+    assert_eq!(
+        host.events(),
+        vec![
+            Event::Freeze(4),
+            Event::Exit(3),
+            Event::Drop(3),
+            Event::Clear,
+            Event::Exit(2),
+            Event::Drop(2),
+            Event::Exit(1),
+            Event::Drop(1),
+            Event::Publish(Some(4), 3),
+            Event::Enter(4),
+        ]
+    );
 }
 
 #[test]
@@ -272,6 +307,7 @@ fn deferred_radio_keeps_owners_and_sleep_bypasses_it() {
         host.events(),
         vec![
             Event::Drop(2),
+            Event::Freeze(3),
             Event::Exit(1),
             Event::Drop(1),
             Event::Clear,

@@ -37,3 +37,7 @@ path = "../../../test/ui_settings/owned.rs"
 [[test]]
 name = "wifi_resources_oracle"
 path = "../../../test/ui_network/resources_oracle.rs"
+
+[[test]]
+name = "sleep_entry"
+path = "../../../test/boot_ui/sleep_entry.rs"

@@ -1,88 +1,39 @@
-"""Compile the production BLE facade learning loop against the Rust host archive."""
+"""Drive the production Bluetooth child and runtime against a scripted radio."""
 from pathlib import Path
 import subprocess
 import tempfile
 import sys
+from rust_host import generated_i18n_directory
 
 ROOT = Path(__file__).resolve().parents[1]
-source = (ROOT / "src/activities/settings/BleSettingsActivity.cpp").read_text()
-method = "void BleSettingsActivity::stepLearning()" + source.split(
-    "void BleSettingsActivity::stepLearning()", 1
-)[1].split("void BleSettingsActivity::keepLearned", 1)[0]
-harness = r"""
-#include <cassert>
-#include <cstring>
-#include <deque>
-#include "BlePageTurner.h"
-#include "xp_ui_settings.h"
-uint32_t clockMs = 100;
-uint32_t millis() { return clockMs; }
-#define tr(id) #id
-namespace bleturner {
-std::deque<Event> events;
-Peer linked() { return {"01:02:03:04:05:06", "Remote"}; }
-Status status() { Status result{}; result.connected = true; return result; }
-bool pollEvent(Event& ev) {
-  if (events.empty()) return false;
-  ev = events.front(); events.pop_front(); return true;
-}
-}
-struct BleSettingsActivity {
-  XpUiSettingsBle state{};
-  BleSettingsActivity() { state.action = 1; state.since_ms = clockMs; }
-  char learnAddr[18] = "01:02:03:04:05:06";
-  int saved = -1;
-  void refresh() {}
-  void requestUpdate() {}
-  void keepLearned(bool hold) { saved = hold; state.action = 0; }
-  void stepLearning();
-};
-""" + method + r"""
-void press(BleSettingsActivity& screen) {
-  bleturner::Event event{};
-  event.code = 0x030002; event.pressed = true; event.atMs = clockMs;
-  bleturner::events.push_back(event);
-  screen.stepLearning();
-}
-void release(BleSettingsActivity& screen) {
-  bleturner::Event event{};
-  event.code = 0x030002; event.atMs = clockMs;
-  bleturner::events.push_back(event);
-  screen.stepLearning();
-}
-int main() {
-  BleSettingsActivity hold;
-  press(hold);
-  clockMs += 2100; hold.stepLearning();
-  assert(hold.saved == -1);
-  clockMs += 900; release(hold);
-  assert(hold.saved == 1);
 
-  BleSettingsActivity tap;
-  press(tap);
-  clockMs += 100; release(tap);
-  assert(tap.saved == 0);
 
-  BleSettingsActivity noRelease;
-  press(noRelease);
-  clockMs += bleturner::kWaitMs - 1; noRelease.stepLearning();
-  assert(noRelease.saved == -1);
-  ++clockMs; noRelease.stepLearning();
-  assert(noRelease.saved == 0);
+def run(root, archive):
+    activity = root / "src/activities/settings"
+    radio = root / "lib/BlePageTurner"
+    source = (activity / "BleSettingsActivity.cpp").read_text()
+    header = (activity / "BleSettingsActivity.h").read_text()
+    header = header[header.index("class BleSettingsActivity"):].replace(" private:", " public:")
+    source = source[source.index("namespace {"):]
+    rows = (activity / "SettingsUiActivity.h").read_text()
+    rows = rows[rows.index("struct SettingsUiRow"):rows.index("class SettingsUiActivity")]
+    harness = (ROOT / "test/ui_settings/ble_radio.cpp").read_text()
+    with tempfile.TemporaryDirectory() as directory:
+        out = Path(directory)
+        (out / "child.inc").write_text(rows + header + source)
+        (out / "radio.cpp").write_text(harness)
+        exe = out / "radio"
+        includes = [root / "test/sdfont_legacy/abi", root / "test/font_cache/legacy", root / "test/reader_lifecycle",
+                    generated_i18n_directory(archive), radio / "include", radio / "src", root / "freeink-sdk/libs/network/BleKeyboardHost/include",
+                    root / "rust/crates/xp-ffi/include"]
+        subprocess.run(["c++", "-std=c++20", "-DXP_SD_FONT_CATALOG", "-DXP_APP_TEST",
+                        *["-I" + str(p) for p in includes], out / "radio.cpp", radio / "src/Runtime.cpp",
+                        root / "test/cmake/xp_ffi_host.cpp", archive, "-o", exe], check=True)
+        return subprocess.check_output([exe], text=True)
 
-  BleSettingsActivity noPress;
-  clockMs += bleturner::kWaitMs; noPress.stepLearning();
-  assert(noPress.saved == -1 && noPress.state.action == 0);
-}
-"""
-with tempfile.TemporaryDirectory() as directory:
-    cpp = Path(directory) / "learning.cpp"
-    executable = Path(directory) / "learning"
-    cpp.write_text(harness)
-    subprocess.run(["c++", "-std=c++20", "-DXP_SD_FONT_CATALOG", "-I", str(ROOT / "lib/BlePageTurner/include"),
-                    "-I", str(ROOT / "freeink-sdk/libs/network/BleKeyboardHost/include"),
-                    "-I", str(ROOT / "rust/crates/xp-ffi/include"),
-                    str(cpp), str(ROOT / "test/cmake/xp_ffi_host.cpp"), sys.argv[1],
-                    "-o", str(executable)], check=True)
-    subprocess.run([str(executable)], check=True)
-print("Bluetooth learning regression checks passed")
+
+if __name__ == "__main__":
+    trace = run(ROOT, sys.argv[1])
+    expected = (ROOT / "test/ui_settings/ble_radio.golden").read_text()
+    assert trace == expected, trace
+    print("Bluetooth radio, save and repaint sequence matches 9cdb07ab")

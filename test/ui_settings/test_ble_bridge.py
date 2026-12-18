@@ -51,7 +51,7 @@ def run(archive, baseline=False, mutate=False):
         code += method(adapter, "XpUiInput RustActivityAdapter::sampleRustInput() const") + "\n"
         code += method(adapter, "void RustActivityAdapter::loop()") + "\n"
         ble = method(source("src/activities/settings/BleSettingsActivity.cpp"), "void BleSettingsActivity::loop()")
-        code += ble.split("  if (!xp_ui_settings_ble_poll", 1)[0] + "}\n"
+        code += ble.split("  const auto update = xp_ui_settings_ble_step", 1)[0] + "}\n"
     if mutate:
         code = code.replace("view == View::Mapping && ", "")
     harness = harness.replace("// METHODS", code)

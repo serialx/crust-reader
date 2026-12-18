@@ -63,24 +63,9 @@ pub extern "C" fn xp_ui_settings_extra(s: u8, c: u8, i: u8) -> u8 {
     settings_ffi::extra(s, c, i)
 }
 
-export!(xp_ui_settings_ble_show(s:*mut xp_ui::settings::ble::State,v:u8)->()=ble_show);
-export!(xp_ui_settings_ble_poll(s:*mut xp_ui::settings::ble::State,n:u32)->u8=ble_poll);
-export!(xp_ui_settings_ble_back(s:*mut xp_ui::settings::ble::State)->u8=ble_back);
-export!(xp_ui_settings_ble_begin(s:*mut xp_ui::settings::ble::State,i:i32,c:u8,n:u32)->u8=ble_begin);
-export!(xp_ui_settings_ble_step(s:*mut xp_ui::settings::ble::State,k:u8,c:u32,a:u32,n:u32)->u8=ble_step);
-export!(xp_ui_settings_ble_clear(s:*mut xp_ui::settings::ble::State,i:i32)->u8=ble_clear);
-export!(xp_ui_settings_ble_activate(s:*const xp_ui::settings::ble::State,c:i16,e:u8,a:u8)->Effect=ble_activate);
-export!(xp_ui_settings_ble_row(s:*const xp_ui::settings::ble::State,f:u8,n:u8,b:u8,i:u16,o:*mut xp_ui::settings::ble::Row)->u8=ble_row);
-#[no_mangle]
-#[inline(never)]
-pub extern "C" fn xp_ui_settings_ble_action(i: i32) -> u8 {
-    xp_ui::settings::ble::action(i)
-}
-#[no_mangle]
-#[inline(never)]
-pub extern "C" fn xp_ui_settings_ble_status(f: u8, e: u8) -> u8 {
-    xp_ui::settings::ble::status(f, e != 0)
-}
+#[cfg(not(test))]
+#[path = "ui_settings_ble.rs"]
+mod ble;
 
 #[no_mangle]
 #[inline(never)]

@@ -26,9 +26,12 @@ struct Settings {
 } SETTINGS;
 namespace bleturner {
 unsigned starts=0;
-bool service(){return false;}
-void switchOn(){++starts;}
 }
+uint8_t fakeStep(XpUiBleScreen*, uint8_t event, int32_t) {
+ if(event==XP_BLE_VISIT && SETTINGS.ble.enabled) ++bleturner::starts;
+ return XP_BLE_IDLE;
+}
+#define xp_ui_settings_ble_step fakeStep
 struct ActivityManager {
  uint32_t current=0;
  uint32_t visit() const{return current;}
@@ -56,13 +59,11 @@ class ButtonRemapActivity:public SettingsUiActivity {
 class BleSettingsActivity:public SettingsUiActivity {
  public:
  using SettingsUiActivity::SettingsUiActivity;
- XpUiSettingsBle state{};
- uint32_t radioVisit=0, lastStatusRepaintMs=0;
- unsigned cleared=0,polled=0;
+ XpUiBleScreen screen{};
+ uint32_t radioVisit=0;
+ unsigned cleared=0;
  void loop() override;
  void clearMapping(int){++cleared;}
- void stepLearning(){++polled;}
- uint32_t signature(){return state.shown_signature;}
  void refresh(){}
 };
 '''
@@ -108,7 +109,7 @@ int main(){
   input={};input.released=1u<<unsigned(MappedInputManager::Button::Up);remap.loop();
   assert(SETTINGS.writes==writes+1);
   input={};
-  BleSettingsActivity ble("ble",renderer,input);ble.state.view=XP_UI_SETTINGS_BLE_VIEW_MAPPING;
+  BleSettingsActivity ble("ble",renderer,input);ble.screen.model.view=XP_UI_SETTINGS_BLE_VIEW_MAPPING;
   if(first)paint(ble);
   ble.buildOk=!buildFailure;renderer.paintOk=buildFailure;paint(ble);
   input.longConfirm=true;input.held=1u<<unsigned(MappedInputManager::Button::Confirm);ble.loop();

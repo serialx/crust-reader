@@ -188,12 +188,12 @@ struct SettingsUiActivity : RustActivityAdapter {
   void applyRustEffect(const XpUiEffect&) override;
 };
 struct BleSettingsActivity : SettingsUiActivity {
-  XpUiSettingsBle state{};
+  XpUiBleScreen screen{};
   uint32_t radioVisit = 0;
   void loop();
   void setView(int v) {
     currentView = v;
-    state.view = v;
+    screen.model.view = v;
   }
   int selection() const { return selectedIndex(); }
   void down() {

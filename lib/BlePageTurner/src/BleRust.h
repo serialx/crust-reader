@@ -45,13 +45,18 @@ struct Services {
   uint32_t* (*memo)();
   const RemoteTable* (*defaultTable)(const char*);
   const Profile* profile;
+  uint8_t (*bondCount)();
+  Peer (*bond)(uint8_t);
+  uint8_t (*foundCount)();
+  Peer (*found)(uint8_t);
+  bool (*takeConnectFailure)(char*, size_t);
 };
 
 #ifdef XP_APP_TEST
-static_assert(sizeof(Services) == 33 * sizeof(void*));
+static_assert(sizeof(Services) == 38 * sizeof(void*));
 static_assert(offsetof(Services, begin) == 10 * sizeof(void*));
 #else
-static_assert(sizeof(Services) == 30 * sizeof(void*));
+static_assert(sizeof(Services) == 35 * sizeof(void*));
 static_assert(offsetof(Services, begin) == 7 * sizeof(void*));
 #endif
 

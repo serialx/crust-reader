@@ -112,23 +112,6 @@ enum {
   XP_UI_SETTINGS_BLE_VIEW_MAPPING = 3,
 };
 enum {
-  XP_UI_SETTINGS_BLE_EVENT_DISCONNECTED = 0,
-  XP_UI_SETTINGS_BLE_EVENT_PRESS = 1,
-  XP_UI_SETTINGS_BLE_EVENT_RELEASE = 2,
-  XP_UI_SETTINGS_BLE_EVENT_REST = 3,
-  XP_UI_SETTINGS_BLE_EVENT_TICK = 4,
-  XP_UI_SETTINGS_BLE_EVENT_SAVE_FAILED = 5,
-  XP_UI_SETTINGS_BLE_EVENT_SAVED = 6,
-};
-enum {
-  XP_UI_SETTINGS_BLE_EFFECT_TOGGLE = 10,
-  XP_UI_SETTINGS_BLE_EFFECT_SCAN = 11,
-  XP_UI_SETTINGS_BLE_EFFECT_SHOW = 12,
-  XP_UI_SETTINGS_BLE_EFFECT_PAIR = 13,
-  XP_UI_SETTINGS_BLE_EFFECT_FORGET = 14,
-  XP_UI_SETTINGS_BLE_EFFECT_LEARN = 15,
-};
-enum {
   XP_UI_SETTINGS_SECTION_GENERAL = 0,
   XP_UI_SETTINGS_SECTION_DISPLAY = 1,
   XP_UI_SETTINGS_SECTION_READER = 2,
@@ -175,17 +158,41 @@ typedef struct {
   int16_t code;
   uint8_t label, subtitle, value, enabled, toggle, checked;
 } XpUiSettingsBleRow;
-uint8_t xp_ui_settings_ble_action(int32_t);
-uint8_t xp_ui_settings_ble_status(uint8_t flags, uint8_t failure);
-void xp_ui_settings_ble_show(XpUiSettingsBle*, uint8_t view);
-uint8_t xp_ui_settings_ble_poll(XpUiSettingsBle*, uint32_t now);
-uint8_t xp_ui_settings_ble_back(XpUiSettingsBle*);
-uint8_t xp_ui_settings_ble_begin(XpUiSettingsBle*, int32_t index, uint8_t connected, uint32_t now);
-uint8_t xp_ui_settings_ble_step(XpUiSettingsBle*, uint8_t kind, uint32_t code, uint32_t at, uint32_t now);
-uint8_t xp_ui_settings_ble_clear(XpUiSettingsBle*, int32_t index);
-XpUiEffect xp_ui_settings_ble_activate(const XpUiSettingsBle*, int16_t code, uint8_t enabled, uint8_t scanning);
-uint8_t xp_ui_settings_ble_row(const XpUiSettingsBle*, uint8_t flags, uint8_t found, uint8_t bonds, uint16_t index,
-                               XpUiSettingsBleRow*);
+typedef struct {
+  XpUiSettingsBle model;
+  uint32_t last_repaint;
+  uint8_t learn_addr[18];
+} XpUiBleScreen;
+typedef struct {
+  char failure[48];
+  uint8_t running, status;
+} XpUiBleStatus;
+enum {
+  XP_BLE_VISIT = 0,
+  XP_BLE_ACTIVATE = 1,
+  XP_BLE_CLEAR = 2,
+  XP_BLE_BACK = 3,
+  XP_BLE_SHOW = 4,
+  XP_BLE_POLL = 5,
+  XP_BLE_CHECK_STATUS = 6,
+};
+enum {
+  XP_BLE_IDLE = 0,
+  XP_BLE_REPAINT = 1,
+  XP_BLE_FINISH = 2,
+  XP_BLE_RESET = 3,
+  XP_BLE_REPAINT_THEN_CHECK = 4,
+  XP_BLE_OPEN_MENU = 5,
+  XP_BLE_OPEN_SCAN = 6,
+  XP_BLE_OPEN_PAIRED = 7,
+  XP_BLE_OPEN_MAPPING = 8,
+};
+// Main task, after bleturner::begin. All pointers are borrowed for the call.
+// Status and row projection run under the render lock. Row zero fills eight bindings.
+uint8_t xp_ui_settings_ble_step(XpUiBleScreen*, uint8_t event, int32_t value);
+void xp_ui_settings_ble_status(XpUiBleScreen*, XpUiBleStatus*);
+uint8_t xp_ui_settings_ble_row(const XpUiBleScreen*, uint8_t found, uint8_t bonds, uint16_t index, XpUiSettingsBleRow*,
+                               uint32_t bindings[8]);
 #ifdef __cplusplus
 }
 #endif

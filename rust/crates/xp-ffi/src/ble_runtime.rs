@@ -117,9 +117,14 @@ pub struct Services {
     pub memo: unsafe extern "C" fn() -> *mut u32,
     pub default_table: DefaultTable,
     pub profile: *const Profile,
+    pub bond_count: unsafe extern "C" fn() -> u8,
+    pub bond: unsafe extern "C" fn(u8) -> Peer,
+    pub found_count: unsafe extern "C" fn() -> u8,
+    pub found: unsafe extern "C" fn(u8) -> Peer,
+    pub take_connect_failure: unsafe extern "C" fn(*mut c_char, usize) -> bool,
 }
 const _: () = {
-    let pointers = if cfg!(feature = "app-test") { 33 } else { 30 };
+    let pointers = if cfg!(feature = "app-test") { 38 } else { 35 };
     let begin = if cfg!(feature = "app-test") { 10 } else { 7 };
     assert!(core::mem::size_of::<Services>() == pointers * core::mem::size_of::<usize>());
     assert!(core::mem::offset_of!(Services, begin) == begin * core::mem::size_of::<usize>());
@@ -206,10 +211,10 @@ static MAIN: MainState = MainState {
     note_since: Cell::new(0),
     connect: Cell::new(false),
 };
-unsafe fn svc() -> &'static Services {
+pub(crate) unsafe fn svc() -> &'static Services {
     &*(*BINDINGS.0.get()).services
 }
-unsafe fn cfg() -> *mut Config {
+pub(crate) unsafe fn cfg() -> *mut Config {
     (*BINDINGS.0.get()).config
 }
 unsafe fn now() -> u32 {

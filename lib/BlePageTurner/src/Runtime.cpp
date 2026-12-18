@@ -148,7 +148,12 @@ const rust::Services services{[] { return host->heap(); },
                               port::sleepMs,
                               [] { return &port::restartMemo().magic; },
                               defaultTableFor,
-                              &activeProfile()};
+                              &activeProfile(),
+                              port::bondCount,
+                              port::bond,
+                              port::foundCount,
+                              port::found,
+                              port::takeConnectFailure};
 struct Initialize {
   Initialize() { rust::xp_ble_init(&services, &noConfig); }
 } initialize;

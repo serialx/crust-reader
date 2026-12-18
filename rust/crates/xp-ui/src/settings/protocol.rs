@@ -53,6 +53,25 @@ pub const BLE_VIEW_MENU: u8 = 0;
 pub const BLE_VIEW_SCAN: u8 = 1;
 pub const BLE_VIEW_PAIRED: u8 = 2;
 pub const BLE_VIEW_MAPPING: u8 = 3;
+pub const BLE_VISIT: u8 = 0;
+pub const BLE_ACTIVATE: u8 = 1;
+pub const BLE_CLEAR: u8 = 2;
+pub const BLE_BACK: u8 = 3;
+pub const BLE_SHOW: u8 = 4;
+pub const BLE_POLL: u8 = 5;
+pub const BLE_CHECK_STATUS: u8 = 6;
+#[repr(u8)]
+pub enum BleUpdate {
+    Idle,
+    Repaint,
+    Finish,
+    Reset,
+    RepaintThenCheck,
+    OpenMenu,
+    OpenScan,
+    OpenPaired,
+    OpenMapping,
+}
 pub const BLE_EVENT_DISCONNECTED: u8 = 0;
 pub const BLE_EVENT_PRESS: u8 = 1;
 pub const BLE_EVENT_RELEASE: u8 = 2;
@@ -167,25 +186,25 @@ mod tests {
             ("XP_UI_SETTINGS_BLE_VIEW_SCAN", BLE_VIEW_SCAN),
             ("XP_UI_SETTINGS_BLE_VIEW_PAIRED", BLE_VIEW_PAIRED),
             ("XP_UI_SETTINGS_BLE_VIEW_MAPPING", BLE_VIEW_MAPPING),
+            ("XP_BLE_VISIT", BLE_VISIT),
+            ("XP_BLE_ACTIVATE", BLE_ACTIVATE),
+            ("XP_BLE_CLEAR", BLE_CLEAR),
+            ("XP_BLE_BACK", BLE_BACK),
+            ("XP_BLE_SHOW", BLE_SHOW),
+            ("XP_BLE_POLL", BLE_POLL),
+            ("XP_BLE_CHECK_STATUS", BLE_CHECK_STATUS),
+            ("XP_BLE_IDLE", BleUpdate::Idle as u8),
+            ("XP_BLE_REPAINT", BleUpdate::Repaint as u8),
+            ("XP_BLE_FINISH", BleUpdate::Finish as u8),
+            ("XP_BLE_RESET", BleUpdate::Reset as u8),
             (
-                "XP_UI_SETTINGS_BLE_EVENT_DISCONNECTED",
-                BLE_EVENT_DISCONNECTED,
+                "XP_BLE_REPAINT_THEN_CHECK",
+                BleUpdate::RepaintThenCheck as u8,
             ),
-            ("XP_UI_SETTINGS_BLE_EVENT_PRESS", BLE_EVENT_PRESS),
-            ("XP_UI_SETTINGS_BLE_EVENT_RELEASE", BLE_EVENT_RELEASE),
-            ("XP_UI_SETTINGS_BLE_EVENT_REST", BLE_EVENT_REST),
-            ("XP_UI_SETTINGS_BLE_EVENT_TICK", BLE_EVENT_TICK),
-            (
-                "XP_UI_SETTINGS_BLE_EVENT_SAVE_FAILED",
-                BLE_EVENT_SAVE_FAILED,
-            ),
-            ("XP_UI_SETTINGS_BLE_EVENT_SAVED", BLE_EVENT_SAVED),
-            ("XP_UI_SETTINGS_BLE_EFFECT_TOGGLE", BLE_EFFECT_TOGGLE),
-            ("XP_UI_SETTINGS_BLE_EFFECT_SCAN", BLE_EFFECT_SCAN),
-            ("XP_UI_SETTINGS_BLE_EFFECT_SHOW", BLE_EFFECT_SHOW),
-            ("XP_UI_SETTINGS_BLE_EFFECT_PAIR", BLE_EFFECT_PAIR),
-            ("XP_UI_SETTINGS_BLE_EFFECT_FORGET", BLE_EFFECT_FORGET),
-            ("XP_UI_SETTINGS_BLE_EFFECT_LEARN", BLE_EFFECT_LEARN),
+            ("XP_BLE_OPEN_MENU", BleUpdate::OpenMenu as u8),
+            ("XP_BLE_OPEN_SCAN", BleUpdate::OpenScan as u8),
+            ("XP_BLE_OPEN_PAIRED", BleUpdate::OpenPaired as u8),
+            ("XP_BLE_OPEN_MAPPING", BleUpdate::OpenMapping as u8),
             ("XP_UI_SETTINGS_SECTION_GENERAL", SECTION_GENERAL),
             ("XP_UI_SETTINGS_SECTION_DISPLAY", SECTION_DISPLAY),
             ("XP_UI_SETTINGS_SECTION_READER", SECTION_READER),

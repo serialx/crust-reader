@@ -23,21 +23,15 @@ class BleSettingsActivity final : public SettingsUiActivity {
  private:
   int listCount() const override { return static_cast<int>(rows.size()); }
   const SettingsUiRow* rowAt(int i) const override { return i >= 0 && i < listCount() ? &rows[i] : nullptr; }
-  void prepareRows() override;
   void activateIndex(int index) override;
   const char* headerTitle() const override;
 
-  XpUiSettingsBle state{};
+  XpUiBleScreen screen{};
   uint32_t radioVisit = 0;
-  uint32_t lastStatusRepaintMs = 0;
+  uint8_t titleView = XP_UI_SETTINGS_BLE_VIEW_MENU;
   void onBackButton() override;
   void showView(uint8_t target);
-  static uint32_t signature();
   void refresh();
-  // Button mapping reads the linked remote's button edges and stores them in its table.
-  void startLearning(int index);
-  void stepLearning();
-  void keepLearned(bool hold);
   void onRowLongPress(int index) override;
   void clearMapping(int index);
 
@@ -45,7 +39,6 @@ class BleSettingsActivity final : public SettingsUiActivity {
   std::vector<SettingsUiRow> rows;
   std::vector<std::string> labels;
   std::string status;
-  char learnAddr[18]{};
   char mappingValues[8][24]{};
   const char* learningNote() const;
 };

@@ -92,3 +92,5 @@ static_assert(XP_UI_SETTINGS_RESET == 4 && XP_UI_SETTINGS_COMMIT == 5 && XP_UI_S
 }  // namespace
 
 static_assert(XP_UI_SETTINGS_SMALL_LABELS_ON_TOUCH == 4);
+static_assert(sizeof(XpUiBleScreen) == 48 && offsetof(XpUiBleScreen, learn_addr) == 28);
+static_assert(sizeof(XpUiBleStatus) == 50);

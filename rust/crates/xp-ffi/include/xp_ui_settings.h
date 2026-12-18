@@ -27,6 +27,15 @@ typedef struct {
   uint32_t icon;
   uint8_t toggle, checked, enabled, reserved;
 } XpUiSettingsRow;
+// XP_SIMPLE_PAINTED_LIST lends the painted bank until it is forgotten under RenderLock.
+// Preparation maps the four logical footer labels in place before recording them.
+typedef struct XpPaintedList {
+  XpUiCommand* commands;
+  const XpUiSettingsRow* rows;
+  const char *title, *trailing, *footer[4];
+  uint16_t capacity, count;
+  uint8_t section;
+} XpPaintedList;
 typedef struct {
   void* context;
   uint8_t (*row)(void*, uint16_t, XpUiSettingsRow*);

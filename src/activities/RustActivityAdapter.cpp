@@ -2,8 +2,13 @@
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include <Memory.h>
+#include <xp_ui_reader_chrome.h>
+#include <xp_ui_settings.h>
 
 #include "reader/ReaderChromeListActivity.h"
+
+extern GfxRenderer renderer;
+extern MappedInputManager mappedInputManager;
 #endif
 
 #include "components/RustInputSnapshot.h"
@@ -220,9 +225,10 @@ void RustActivityAdapter::cancelRejectedInput(const XpUiInput& input) {
   return true;
 }
 
-bool RustActivityAdapter::replayList(const XpUiBuffer& buffer, const ListBandPresentation::Receipt& receipt,
-                                     ListBandPresentation::Freeze freeze, PresentationSource::Use use, void* context,
-                                     DetachedRows* serial) {
+namespace {
+bool replayFrame(GfxRenderer& renderer, const XpUiBuffer& buffer, const ListBandPresentation::Receipt& receipt,
+                 const XpUiPaint& paint, ListBandPresentation::Freeze freeze, PresentationSource::Use use,
+                 void* context, DetachedRows* serial) {
   if (renderer.presentationSource() != &receipt.source || !receipt.commands ||
       receipt.commands > buffer.command_capacity)
     return false;
@@ -230,11 +236,10 @@ bool RustActivityAdapter::replayList(const XpUiBuffer& buffer, const ListBandPre
   auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
   if (!frame) return false;
   frame->replay(receipt);
-  if (!frame->prepare(rustResources(), freeze, true) || !frame->reproducesOriginal()) return false;
+  if (!frame->prepare(paint, freeze, true) || !frame->reproducesOriginal()) return false;
   return ListBandPresentation::deliver(std::move(frame), use, context, serial);
 }
 
-namespace {
 struct RecordedList {
   ListBandPresentation::Receipt receipt;
   ListBandPresentation::Freeze freeze;
@@ -242,14 +247,95 @@ struct RecordedList {
   DescribeSleepLeaf describe;
 };
 static_assert(alignof(RecordedList) <= alignof(XpUiCommand));
+constexpr auto slots = (sizeof(RecordedList) + sizeof(XpUiCommand) - 1) / sizeof(XpUiCommand);
+
+bool describePaintedRow(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
+  const auto& list = *static_cast<const XpPaintedList*>(raw);
+  if (c.resource == 0x80000001u) {
+    leaf.kind = SleepListLeaf::Kind::Header;
+    leaf.labels[0] = list.title;
+    leaf.labels[1] = list.trailing;
+    leaf.back = true;
+    return list.title;
+  }
+  if (c.resource == 0x80000002u) {
+    leaf.kind = SleepListLeaf::Kind::Footer;
+    std::copy_n(list.footer, 4, leaf.labels);
+    return true;
+  }
+  const auto index = (c.resource - 1u) / 4;
+  if (index >= list.count) return false;
+  const auto& row = list.rows[index];
+  switch ((c.resource - 1u) % 4) {
+    case 0:
+      leaf.labels[0] = row.label;
+      break;
+    case 1:
+      leaf.labels[0] = row.subtitle;
+      break;
+    case 2:
+      leaf.labels[0] = row.value;
+      break;
+    case 3:
+      if (!row.icon || row.icon > 6 || c.kind != XP_UI_BITMAP) return false;
+      leaf.kind = SleepListLeaf::Kind::Icon;
+      leaf.icon = {XP_READER_ICONS.settings32[row.icon - 1], 32, 32, freeink::ui::BitmapFormat::Mask1};
+      return true;
+  }
+  return leaf.labels[0];
+}
+
+bool freezePaintedRow(void* raw, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
+  SleepListLeaf leaf;
+  return describePaintedRow(raw, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
+}
+
+XpUiPaint paintedResources(void* raw) {
+  return {raw, nullptr, nullptr, [](void*, uint32_t id, uint32_t gen) -> uint8_t { return gen == 1 && id; }, nullptr};
+}
+
+// Only preparePaintedList installs this descriptor. All other records belong to native adapters.
+bool validRecord(const RecordedList& record) {
+  if (record.describe != describePaintedRow) return true;
+  const auto& list = *static_cast<const XpPaintedList*>(record.receipt.source.owner);
+  return list.commands == record.commands && record.receipt.commands + slots <= list.capacity &&
+         &record == reinterpret_cast<const RecordedList*>(list.commands + list.capacity - slots);
+}
 }  // namespace
 
+bool RustActivityAdapter::replayList(const XpUiBuffer& buffer, const ListBandPresentation::Receipt& receipt,
+                                     ListBandPresentation::Freeze freeze, PresentationSource::Use use, void* context,
+                                     DetachedRows* serial) {
+  return replayFrame(renderer, buffer, receipt, rustResources(), freeze, use, context, serial);
+}
+
+bool RustActivityAdapter::preparePaintedList(ListBandPresentation& frame, const XpUiScene& scene, XpPaintedList& list) {
+  static_assert(sizeof(XpPaintedList) == 40);
+  if (!list.commands || scene.commands != list.commands || !scene.command_count ||
+      scene.command_count > list.capacity || scene.text_len || !list.title || (list.count && !list.rows))
+    return false;
+  auto* hints = list.footer;
+  const auto mapped = mappedInputManager.mapLabels(hints[0], hints[1], hints[2], hints[3]);
+  list.footer[0] = mapped.btn1;
+  list.footer[1] = mapped.btn2;
+  list.footer[2] = mapped.btn3;
+  list.footer[3] = mapped.btn4;
+  const bool record = scene.command_count + slots <= list.capacity;
+  if (record) {
+    auto* saved = ::new (list.commands + list.capacity - slots) RecordedList{
+        {{&list, replayRecordedList}, {}, 0, scene.command_count}, freezePaintedRow, list.commands, describePaintedRow};
+    frame.record(saved->receipt);
+  }
+  if (list.section) frame.popupUnderlay = ListBandPresentation::PopupUnderlay::Settings;
+  return frame.prepare(paintedResources(&list), freezePaintedRow, record) && frame.install() &&
+         (!record || frame.listWindow(WindowScreen::PopupUnderlay));
+}
+
 bool RustActivityAdapter::captureDialogUnderlay(const PresentationSource* source, DetachedRows& out) {
-  if (!source || source->replay != replayRecordedList) return false;
+  if (!source || !source->owner || source->replay != replayRecordedList) return false;
   const auto& record = *reinterpret_cast<const RecordedList*>(source);
-  auto& activity = *static_cast<RustActivityAdapter*>(source->owner);
-  return record.describe &&
-         captureSuspendedList(activity.renderer, record.commands, record.receipt, record.describe, out);
+  return record.describe && validRecord(record) &&
+         captureSuspendedList(::renderer, record.commands, record.receipt, record.describe, out);
 }
 
 void RustActivityAdapter::renderRowList(ReaderChromeCommands& commands, ListBandPresentation::Receipt& receipt,
@@ -281,16 +367,19 @@ void RustActivityAdapter::forgetListPresentation() {
 
 bool RustActivityAdapter::replayRecordedList(void* raw, PresentationSource::Use use, void* context,
                                              DetachedRows* detached, bool repeat) {
-  auto& owner = *static_cast<RustActivityAdapter*>(raw);
-  const auto* source = owner.renderer.presentationSource();
-  if (!source || source->owner != raw || source->replay != replayRecordedList) return false;
+  const auto* source = ::renderer.presentationSource();
+  if (!raw || !source || source->owner != raw || source->replay != replayRecordedList) return false;
   const auto& record = *reinterpret_cast<const RecordedList*>(source);
+  if (!validRecord(record)) return false;
   if (repeat && detached && record.describe &&
-      captureSleepList(owner.renderer, record.commands, record.receipt.commands, record.receipt, raw, record.describe,
+      captureSleepList(::renderer, record.commands, record.receipt.commands, record.receipt, raw, record.describe,
                        *detached))
     return true;
   const XpUiBuffer arena{record.commands, nullptr, record.receipt.commands, 0};
-  UiPlanMetrics metrics(owner.renderer.getFontMap().raw());
+  UiPlanMetrics metrics(::renderer.getFontMap().raw());
+  if (record.describe == describePaintedRow)
+    return replayFrame(::renderer, arena, record.receipt, paintedResources(raw), record.freeze, use, context, detached);
+  auto& owner = *static_cast<RustActivityAdapter*>(raw);
   return owner.replayList(arena, record.receipt, record.freeze, use, context, detached);
 }
 
@@ -308,7 +397,6 @@ void RustActivityAdapter::renderBandList(ListBandPresentation::Freeze freeze, Li
     return;
   }
   if (commands && capacity) {
-    constexpr auto slots = (sizeof(RecordedList) + sizeof(XpUiCommand) - 1) / sizeof(XpUiCommand);
     if (scene.commands && !scene.text_len && scene.commands == commands->get() &&
         scene.command_count + slots <= *capacity) {
       auto* saved = ::new (commands->get() + *capacity - slots) RecordedList{};

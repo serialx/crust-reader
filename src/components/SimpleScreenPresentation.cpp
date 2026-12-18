@@ -307,6 +307,8 @@ uint8_t xp_native_simple_next_band(void* context, bool prepareText) {
 #include "ListBandPresentation.h"
 #include "MenuPresentation.h"
 #ifndef XP_HOME_BAND_TEST
+#include <xp_ui_settings.h>
+
 #include "BootSplashPresentation.h"
 #include "KOReaderBands.h"
 #include "NavigationList.h"
@@ -836,6 +838,14 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     if (!operands || !value || length != sizeof(textsettings::Frame)) return nullptr;
     return textsettings::present(*static_cast<const textsettings::Frame*>(value), *scene, *resources) ? operands
                                                                                                       : nullptr;
+  }
+  if (screen == XP_SIMPLE_PAINTED_LIST) {
+    if (!operands || length != sizeof(XpPaintedList)) return nullptr;
+    auto& list = *static_cast<XpPaintedList*>(operands);
+    auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, XpUiPaint{});
+    if (!owner || !RustActivityAdapter::preparePaintedList(owner->frame, *scene, list)) return nullptr;
+    owner->name = list.section ? "Settings" : "BleSettings";
+    return owner.release();
   }
   if (screen == XP_SIMPLE_SPLASH || screen == XP_SIMPLE_CRASH) return prepareStartupBands(*scene, *resources, operands);
   if (screen == XP_SIMPLE_WIFI) return prepareWifiBands(*scene, *resources, title);

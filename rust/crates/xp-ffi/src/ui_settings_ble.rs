@@ -20,15 +20,15 @@ use xp_ui::settings::{
 
 #[repr(C)]
 pub struct Screen {
-    model: ble::State,
+    pub(crate) model: ble::State,
     last_repaint: u32,
     learn_addr: [u8; 18],
 }
 #[repr(C)]
 pub struct Snapshot {
-    failure: [u8; 48],
-    running: u8,
-    status: u8,
+    pub(crate) failure: [u8; 48],
+    pub(crate) running: u8,
+    pub(crate) status: u8,
 }
 const _: () = {
     assert!(size_of::<Screen>() == 48 && core::mem::offset_of!(Screen, learn_addr) == 28);
@@ -220,93 +220,78 @@ impl Screen {
         }
         self.check_status()
     }
-}
 
-/// # Safety
-/// The main task lends its initialized screen exclusively for this call.
-/// The runtime and settings store must be bound for the entire visit.
-#[no_mangle]
-pub unsafe extern "C" fn xp_ui_settings_ble_step(
-    screen: &mut Screen,
-    event: u8,
-    value: i32,
-) -> BleUpdate {
-    match event {
-        BLE_VISIT => {
-            if (*cfg()).enabled != 0 {
-                xp_ble_switch_on();
+    pub(crate) unsafe fn step(&mut self, event: u8, value: i32) -> BleUpdate {
+        match event {
+            BLE_VISIT => {
+                if (*cfg()).enabled != 0 {
+                    xp_ble_switch_on();
+                }
+                Idle
             }
-            Idle
-        }
-        BLE_ACTIVATE => screen.activate(value as i16),
-        BLE_CLEAR => screen.clear(value),
-        BLE_BACK => match screen.model.back() {
-            2 => Finish,
-            4 => {
-                (svc().scan)(0);
-                Reset
+            BLE_ACTIVATE => self.activate(value as i16),
+            BLE_CLEAR => self.clear(value),
+            BLE_BACK => match self.model.back() {
+                2 => Finish,
+                4 => {
+                    (svc().scan)(0);
+                    Reset
+                }
+                3 => Reset,
+                _ => Repaint,
+            },
+            BLE_SHOW => {
+                self.model.show(value as u8);
+                Repaint
             }
-            3 => Reset,
-            _ => Repaint,
-        },
-        BLE_SHOW => {
-            screen.model.show(value as u8);
-            Repaint
+            BLE_POLL => self.poll(),
+            BLE_CHECK_STATUS => self.check_status(),
+            _ => Idle,
         }
-        BLE_POLL => screen.poll(),
-        BLE_CHECK_STATUS => screen.check_status(),
-        _ => Idle,
     }
-}
 
-/// # Safety
-/// Main task under the render lock, with exclusive, disjoint screen and output.
-#[no_mangle]
-pub unsafe extern "C" fn xp_ui_settings_ble_status(screen: &mut Screen, out: &mut Snapshot) {
-    screen.model.shown_signature = signature();
-    let st = status();
-    let failed = (*cfg()).enabled != 0
-        && !st.stopping
-        && (svc().take_connect_failure)(out.failure.as_mut_ptr().cast(), out.failure.len());
-    out.running = st.running.into();
-    out.status = ble::status(screen.model.shown_signature as u8, failed);
-}
+    pub(crate) unsafe fn status(&mut self, out: &mut Snapshot) {
+        self.model.shown_signature = signature();
+        let st = status();
+        let failed = (*cfg()).enabled != 0
+            && !st.stopping
+            && (svc().take_connect_failure)(out.failure.as_mut_ptr().cast(), out.failure.len());
+        out.running = st.running.into();
+        out.status = ble::status(self.model.shown_signature as u8, failed);
+    }
 
-/// # Safety
-/// Main task under the render lock. Outputs are exclusive and disjoint from
-/// the screen. The adapter starts at row zero after copying peer labels.
-#[no_mangle]
-pub unsafe extern "C" fn xp_ui_settings_ble_row(
-    screen: &Screen,
-    found: u8,
-    bonds: u8,
-    index: u16,
-    out: &mut ble::Row,
-    bindings: &mut [u32; 8],
-) -> u8 {
-    let s = &screen.model;
-    if index == 0 {
-        let peer = (svc().linked)();
-        if s.view == BLE_VIEW_MAPPING {
-            let c = cfg();
-            let table = xp_ble_table_for(
-                (*c).remotes.as_ptr(),
-                (*c).remote_count,
-                peer.addr,
-                peer.name,
-                svc().default_table,
-            );
-            for (i, binding) in bindings.iter_mut().enumerate() {
-                *binding = 0;
-                if !table.is_null() {
-                    xp_ble_find(table, ble::action(i as i32), binding);
+    pub(crate) unsafe fn row(
+        &self,
+        found: u8,
+        bonds: u8,
+        index: u16,
+        out: &mut ble::Row,
+        bindings: &mut [u32; 8],
+    ) -> u8 {
+        let s = &self.model;
+        if index == 0 {
+            let peer = (svc().linked)();
+            if s.view == BLE_VIEW_MAPPING {
+                let c = cfg();
+                let table = xp_ble_table_for(
+                    (*c).remotes.as_ptr(),
+                    (*c).remote_count,
+                    peer.addr,
+                    peer.name,
+                    svc().default_table,
+                );
+                for (i, binding) in bindings.iter_mut().enumerate() {
+                    *binding = 0;
+                    if !table.is_null() {
+                        xp_ble_find(table, ble::action(i as i32), binding);
+                    }
                 }
             }
         }
+        let Some(row) = ble::row(s, s.shown_signature as u8, found, bonds, index) else {
+            return 0;
+        };
+        *out = row;
+        1
     }
-    let Some(row) = ble::row(s, s.shown_signature as u8, found, bonds, index) else {
-        return 0;
-    };
-    *out = row;
-    1
 }

@@ -13,12 +13,14 @@ const char* address = "01:02:03:04:05:06";
 bool up = false, scanningNow = false, linkedNow = false, reject = false, failure = false;
 bool connectingNow = false;
 uint8_t devices = 0, bonds = 0;
+bool available = true, denyCommands = false;
+int finishes = 0;
 std::deque<bleturner::port::RawEdge> edges;
 
 namespace bleturner::port {
 bool compiledIn() {
   std::cout << " status";
-  return true;
+  return available;
 }
 bool begin() {
   std::cout << " begin";
@@ -130,71 +132,102 @@ extern "C" const XpSettingsStorage XP_SETTINGS_STORAGE = {
     [](XpSettingsValue*, size_t, XpStoreSettings*, const uint8_t**, const void**) { return SIZE_MAX; },
     [](void*, bool ok) { assert(!ok); }};
 
-struct GfxRenderer {};
-struct MappedInputManager {
-  enum class Button { Confirm };
-  bool wasLongPressed(Button, int) { return false; }
-};
-struct {
-  uint32_t visit() const { return 1; }
-} activityManager;
-struct SettingsUiRow;
-struct SettingsUiActivity {
-  MappedInputManager mappedInput;
-  XpUiListState state{};
-  XpUiInput input{};
-  bool blocked = false;
-  SettingsUiActivity(const char*, GfxRenderer&, MappedInputManager&, int) { resetSelection(); }
-  struct RenderLock {
-    explicit RenderLock(SettingsUiActivity&) {}
+#include "I18nKeys.h"
+#include "physical_defaults.h"
+
+extern "C" {
+void* xp_test_ble_open();
+void xp_test_ble_close(void*);
+void xp_test_ble_resumed(void*);
+void xp_test_ble_loop(void*, bool);
+void xp_test_ble_activate(void*, int);
+void xp_test_ble_select(void*, int);
+void xp_test_ble_clear(void*, int);
+void xp_test_ble_back(void*);
+const XpUiSettingsRow* xp_test_ble_rows(void*, const char**);
+}
+static XpUiInput inputFrame{};
+static void setupApp() {
+  static auto legacy = appTestLegacy();
+  static auto resources = appTestResources();
+  static auto runtime = appTestRuntime();
+  static auto epub = unexpectedEpubLeaves();
+  static XpAppCompatibility compat{};
+  resources.buffer_allocate = [](XpAppMemoryDomain, size_t n) {
+    return denyCommands ? nullptr : static_cast<uint8_t*>(malloc(n));
   };
-  bool hasUiStorage() const { return true; }
-  void requestUpdate() { std::cout << " repaint\n"; }
-  bool consumeRejectedInput() { return blocked; }
-  bool rustSceneRejected() { return false; }
-  int selectedIndex() const { return state.selected; }
-  void selectIndex(int i) { xp_ui_settings_list_select(&state, i, listCount()); }
-  void resetSelection() { xp_ui_settings_list_init(&state, 0); }
-  void finish() { std::cout << " finish"; }
-  virtual void onEnter() {}
-  virtual void loop() {
-    if (!input.released) return;
-    std::cout << " list:" << clockMs;
-    const auto effect = xp_ui_settings_list_update(&state, &input, listCount());
-    if (effect.kind == XP_UI_CANCEL)
-      onBackButton();
-    else {
-      assert(effect.kind == XP_UI_ACTIVATE);
-      activateIndex(effect.value);
+  resources.buffer_release = [](XpAppMemoryDomain, uint8_t* p) { free(p); };
+  resources.translate = [](uint16_t id) -> XpAppText {
+    const char* value = id == static_cast<uint16_t>(StrId::STR_CONNECTING) ? "STR_CONNECTING"
+                        : id == static_cast<uint16_t>(StrId::STR_BT_HOLD)  ? "Hold"
+                                                                           : "label";
+    return {reinterpret_cast<const uint8_t*>(value), strlen(value)};
+  };
+  epub.log = [](uint8_t, XpAppText, XpAppText msg) {
+    std::string s(reinterpret_cast<const char*>(msg.data), msg.len);
+    if (s == "repaint") std::cout << " repaint\n";
+    if (s == "finish") {
+      ++finishes;
+      std::cout << " finish";
     }
+    if (s == "list") std::cout << " list:" << clockMs;
+  };
+  epub.input_snapshot = [](XpUiInput* i) {
+    *i = inputFrame;
+    i->now_ms = clockMs;
+  };
+  epub.input_services = []() -> const XpUiReaderInputServices* {
+    static XpUiReaderInputServices s{};
+    return &s;
+  };
+  static XpAppPlatform platform{&legacy, &resources, &runtime, &epub};
+  assert(xp_app_init(&platform, &compat) == XP_APP_OK);
+}
+
+struct Child {
+  void* owner = xp_test_ble_open();
+  std::string status;
+  const XpUiSettingsRow* rows;
+  Child() {
+    assert(owner);
+    read();
+  }
+  ~Child() { xp_test_ble_close(owner); }
+  void read() {
+    const char* message;
+    rows = xp_test_ble_rows(owner, &message);
+    status = message;
+  }
+  bool blocked = false;
+  void selectIndex(int index) { xp_test_ble_select(owner, index); }
+  void activateIndex(int index) {
+    xp_test_ble_activate(owner, index);
+    read();
+  }
+  void onRowLongPress(int index) {
+    xp_test_ble_clear(owner, index);
+    read();
+  }
+  void onBackButton() {
+    xp_test_ble_back(owner);
+    read();
+  }
+  void loop() {
+    xp_test_ble_loop(owner, blocked);
+    read();
   }
   void release(XpUiButton button) {
     clockMs += 250;
-    input.now_ms = clockMs;
-    input.released = button;
+    inputFrame.released = button;
     loop();
-    input = {};
+    inputFrame = {};
   }
-  virtual void prepareRows() {}
-  virtual int listCount() const = 0;
-  virtual const SettingsUiRow* rowAt(int) const = 0;
-  virtual void activateIndex(int) = 0;
-  virtual const char* headerTitle() const = 0;
-  virtual void onBackButton() = 0;
-  virtual void onRowLongPress(int) = 0;
 };
-#include "I18nKeys.h"
-struct {
-  const char* get(StrId) const { return ""; }
-} I18N;
-#define tr(id) #id
-#include "child.inc"
 
-static void pollAndTeardown(GfxRenderer& renderer, MappedInputManager& input) {
+static void pollAndTeardown() {
   clockMs = 60000;
   devices = 0;
-  BleSettingsActivity scan(renderer, input);
-  scan.onEnter();
+  Child scan;
   scan.selectIndex(1);
   scan.release(XP_UI_CONFIRM);
   assert(scanningNow && !scan.rows[1].enabled);
@@ -212,8 +245,7 @@ static void pollAndTeardown(GfxRenderer& renderer, MappedInputManager& input) {
   assert(bleturner::rust::xp_ble_before_screen(0, false) && !scanningNow && !up);
   std::cout << '\n';
 
-  BleSettingsActivity pair(renderer, input);
-  pair.onEnter();
+  Child pair;
   pair.selectIndex(1);
   pair.release(XP_UI_CONFIRM);
   devices = 1;
@@ -246,12 +278,45 @@ static void pollAndTeardown(GfxRenderer& renderer, MappedInputManager& input) {
   std::cout << '\n';
 }
 
-int main() {
+int main(int argc, char**) {
   bleturner::begin(host, SETTINGS.ble);
-  GfxRenderer renderer;
-  MappedInputManager input;
-  BleSettingsActivity child(renderer, input);
-  child.onEnter();
+  setupApp();
+  if (argc == 2) {
+    available = false;
+    const auto caps = bleturner::status().compiledIn ? 32 : 0;
+    assert(!caps);
+    for (uint8_t i = 0; i < 8; ++i)
+      assert(xp_ui_settings_extra(XP_UI_SETTINGS_SECTION_NETWORK, caps, i) != XP_UI_SETTINGS_ACTION_BLUETOOTH);
+    available = true;
+    SETTINGS.ble.enabled = true;
+    denyCommands = true;
+    void* failed = xp_test_ble_open();
+    assert(failed && finishes == 1 && !up);
+    xp_test_ble_resumed(failed);
+    xp_test_ble_loop(failed, false);
+    assert(!up);
+    xp_test_ble_close(failed);
+    denyCommands = false;
+    Child resumed;
+    assert(up);
+    assert(bleturner::rust::xp_ble_before_screen(0, false));
+    resumed.loop();
+    assert(!up);
+    xp_test_ble_resumed(resumed.owner);
+    resumed.loop();
+    assert(up);
+    devices = 24;
+    resumed.activateIndex(1);
+    assert(resumed.rows[24].enabled && !strcmp(resumed.rows[24].label, "Remote"));
+    resumed.onBackButton();
+    assert(bleturner::rust::xp_ble_before_screen(0, false));
+    SETTINGS.ble.enabled = false;
+    xp_test_ble_resumed(resumed.owner);
+    resumed.loop();
+    assert(!up);
+    return 0;
+  }
+  Child child;
   child.activateIndex(0);
   child.activateIndex(1);
   auto tick = [&](uint32_t ms) {
@@ -292,6 +357,7 @@ int main() {
   edge(false, clockMs);
   tick(900);
   assert(table.bindings[0] & bleturner::kHoldBit);
+  assert(!strcmp(child.rows[0].value, "3:0=02 Hold"));
   child.onRowLongPress(0);
   assert(table.count == 0);
   child.activateIndex(0);
@@ -299,6 +365,7 @@ int main() {
   edge(false, clockMs + 100);
   tick(250);
   assert(table.count == 1 && !(table.bindings[0] & bleturner::kHoldBit));
+  assert(!strcmp(child.rows[0].value, "3:0=02"));
   child.onRowLongPress(0);
   child.activateIndex(0);
   edge(true, clockMs);
@@ -308,6 +375,7 @@ int main() {
   assert(table.count == 0);
   tick(250);
   assert(table.count == 1 && !(table.bindings[0] & bleturner::kHoldBit));
+  assert(!strcmp(child.rows[0].value, "3:0=02"));
   child.activateIndex(1);
   tick(15000);
   assert(child.rows[0].enabled && table.count == 1);
@@ -329,11 +397,10 @@ int main() {
   assert(bleturner::rust::xp_ble_before_screen(0, false) && !up);
   std::cout << '\n';
   // Re-entry with the saved opt-in must start the radio again.
-  BleSettingsActivity resumed(renderer, input);
-  resumed.onEnter();
+  Child resumed;
   assert(up);
   resumed.onBackButton();
   assert(bleturner::rust::xp_ble_before_screen(0, false) && !up);
   std::cout << '\n';
-  pollAndTeardown(renderer, input);
+  pollAndTeardown();
 }

@@ -150,6 +150,22 @@ impl XpEpubLeaves {
         ) != 0
     }
 
+    #[cfg(all(not(test), any(not(feature = "app-test"), feature = "chapter-test")))]
+    pub(crate) unsafe fn mapping_clear_pressed(&self) -> bool {
+        #[cfg(feature = "app-test")]
+        let input = *(self.input_services)();
+        #[cfg(not(feature = "app-test"))]
+        let input = mapped(&*(self.input_sources)());
+        input.button.is_some_and(|button| {
+            button(
+                input.context,
+                xp_ui::model::CONFIRM,
+                xp_ui::reader::input::ButtonQuery::Long as u8,
+                700,
+            ) != 0
+        })
+    }
+
     #[cfg(not(feature = "app-test"))]
     pub(super) unsafe fn nav_swapped(&self) -> bool {
         let sources = &*(self.input_sources)();

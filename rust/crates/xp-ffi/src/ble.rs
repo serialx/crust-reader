@@ -95,8 +95,8 @@ pub const HOLD_MS: u32 = 700;
 pub const IDLE_MS: u32 = 30_000;
 pub const RESTART_MAGIC: u32 = 0x42485231;
 const CODE_MASK: u32 = 0xffffff;
-const HOLD_BIT: u32 = 1 << 24;
-const ANY_REPORT: u32 = 1 << 25;
+pub(crate) const HOLD_BIT: u32 = 1 << 24;
+pub(crate) const ANY_REPORT: u32 = 1 << 25;
 pub const READER: u8 = 1;
 pub const HOME: u8 = 3;
 

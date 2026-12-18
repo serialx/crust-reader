@@ -419,7 +419,7 @@
       "activity": "About"
     },
     {
-      "source": "src/activities/settings/BleSettingsActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/ble_settings.rs",
       "status": "captured",
       "groups": [
         "bluetooth"

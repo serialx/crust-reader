@@ -15,7 +15,6 @@
 #include <cstring>
 
 #include "AboutActivity.h"
-#include "BleSettingsActivity.h"
 #include "ButtonRemapActivity.h"
 #include "ClearCacheActivity.h"
 #include "ClockSettingsActivity.h"
@@ -492,12 +491,8 @@ void SettingsActivity::toggleSelectedSetting() {
         break;
       }
       case SettingAction::Bluetooth: {
-        auto activity = makeUniqueNoThrow<BleSettingsActivity>(renderer, mappedInput);
-        if (!activity) {
-          LOG_ERR("SETTINGS", "OOM: BleSettingsActivity");
-          return;
-        }
-        startActivityForResult(std::move(activity), resultHandler);
+        const XpAppEvent event{.kind = XP_APP_PUSH_BLE_SETTINGS};
+        if (xp_app_event(&event) == XP_APP_ACCEPTED) this->resultHandler = resultHandler;
         break;
       }
       case SettingAction::ClearCache:

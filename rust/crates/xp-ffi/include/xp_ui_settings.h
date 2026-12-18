@@ -115,12 +115,6 @@ enum {
   XP_UI_SETTINGS_STATUS_CLOCK = 7,
 };
 enum {
-  XP_UI_SETTINGS_BLE_VIEW_MENU = 0,
-  XP_UI_SETTINGS_BLE_VIEW_SCAN = 1,
-  XP_UI_SETTINGS_BLE_VIEW_PAIRED = 2,
-  XP_UI_SETTINGS_BLE_VIEW_MAPPING = 3,
-};
-enum {
   XP_UI_SETTINGS_SECTION_GENERAL = 0,
   XP_UI_SETTINGS_SECTION_DISPLAY = 1,
   XP_UI_SETTINGS_SECTION_READER = 2,
@@ -174,49 +168,6 @@ XpUiEffect xp_ui_settings_remap_update(XpUiSettingsRemap*, const XpUiInput*, int
 XpUiEffect xp_ui_settings_sync_update(uint8_t state, const XpUiInput*);
 uint8_t xp_ui_settings_layout_locked(const XpUiSettingsLayouts*, uint8_t index);
 void xp_ui_settings_layout_toggle(XpUiSettingsLayouts*, uint8_t index);
-typedef struct {
-  uint32_t shown_signature, last_poll, code, press_ms, since_ms;
-  uint8_t view, action, note, reserved;
-} XpUiSettingsBle;
-typedef struct {
-  int16_t code;
-  uint8_t label, subtitle, value, enabled, toggle, checked;
-} XpUiSettingsBleRow;
-typedef struct {
-  XpUiSettingsBle model;
-  uint32_t last_repaint;
-  uint8_t learn_addr[18];
-} XpUiBleScreen;
-typedef struct {
-  char failure[48];
-  uint8_t running, status;
-} XpUiBleStatus;
-enum {
-  XP_BLE_VISIT = 0,
-  XP_BLE_ACTIVATE = 1,
-  XP_BLE_CLEAR = 2,
-  XP_BLE_BACK = 3,
-  XP_BLE_SHOW = 4,
-  XP_BLE_POLL = 5,
-  XP_BLE_CHECK_STATUS = 6,
-};
-enum {
-  XP_BLE_IDLE = 0,
-  XP_BLE_REPAINT = 1,
-  XP_BLE_FINISH = 2,
-  XP_BLE_RESET = 3,
-  XP_BLE_REPAINT_THEN_CHECK = 4,
-  XP_BLE_OPEN_MENU = 5,
-  XP_BLE_OPEN_SCAN = 6,
-  XP_BLE_OPEN_PAIRED = 7,
-  XP_BLE_OPEN_MAPPING = 8,
-};
-// Main task, after bleturner::begin. All pointers are borrowed for the call.
-// Status and row projection run under the render lock. Row zero fills eight bindings.
-uint8_t xp_ui_settings_ble_step(XpUiBleScreen*, uint8_t event, int32_t value);
-void xp_ui_settings_ble_status(XpUiBleScreen*, XpUiBleStatus*);
-uint8_t xp_ui_settings_ble_row(const XpUiBleScreen*, uint8_t found, uint8_t bonds, uint16_t index, XpUiSettingsBleRow*,
-                               uint32_t bindings[8]);
 #ifdef __cplusplus
 }
 #endif

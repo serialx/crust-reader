@@ -837,6 +837,8 @@ pub const PUSH_TEXT_SETTINGS: u8 = 15;
 pub const PICK_FIRMWARE: u8 = 16;
 #[cfg(not(feature = "app-test"))]
 pub const PUSH_KOREADER_SETTINGS: u8 = 17;
+#[cfg(not(feature = "app-test"))]
+pub const PUSH_BLE_SETTINGS: u8 = 18;
 pub const MEMORY_DEFAULT: u8 = 0;
 #[cfg(not(all(feature = "band-only", target_os = "none")))]
 pub const MEMORY_PSRAM_ONLY: u8 = 1;

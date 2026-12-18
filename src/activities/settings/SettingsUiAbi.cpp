@@ -66,31 +66,9 @@ static_assert(offsetof(XpUiSettingsRemap, step) == 8);
 static_assert(offsetof(XpUiSettingsRemap, error) == 9);
 static_assert(offsetof(XpUiSettingsRemap, exit_action) == 10);
 static_assert(offsetof(XpUiSettingsRemap, reserved) == 11);
-static_assert(sizeof(XpUiSettingsBle) == 24);
-static_assert(alignof(XpUiSettingsBle) == 4);
-static_assert(offsetof(XpUiSettingsBle, shown_signature) == 0);
-static_assert(offsetof(XpUiSettingsBle, last_poll) == 4);
-static_assert(offsetof(XpUiSettingsBle, code) == 8);
-static_assert(offsetof(XpUiSettingsBle, press_ms) == 12);
-static_assert(offsetof(XpUiSettingsBle, since_ms) == 16);
-static_assert(offsetof(XpUiSettingsBle, view) == 20);
-static_assert(offsetof(XpUiSettingsBle, action) == 21);
-static_assert(offsetof(XpUiSettingsBle, note) == 22);
-static_assert(offsetof(XpUiSettingsBle, reserved) == 23);
-static_assert(sizeof(XpUiSettingsBleRow) == 8);
-static_assert(alignof(XpUiSettingsBleRow) == 2);
-static_assert(offsetof(XpUiSettingsBleRow, code) == 0);
-static_assert(offsetof(XpUiSettingsBleRow, label) == 2);
-static_assert(offsetof(XpUiSettingsBleRow, subtitle) == 3);
-static_assert(offsetof(XpUiSettingsBleRow, value) == 4);
-static_assert(offsetof(XpUiSettingsBleRow, enabled) == 5);
-static_assert(offsetof(XpUiSettingsBleRow, toggle) == 6);
-static_assert(offsetof(XpUiSettingsBleRow, checked) == 7);
 static_assert(static_cast<int>(XP_UI_SCROLL) < XP_UI_SETTINGS_RESET);
 static_assert(XP_UI_SETTINGS_RESET == 4 && XP_UI_SETTINGS_COMMIT == 5 && XP_UI_SETTINGS_SAVE_VALUE == 6 &&
               XP_UI_SETTINGS_POPUP == 7 && XP_UI_SETTINGS_OPEN == 8);
 }  // namespace
 
 static_assert(XP_UI_SETTINGS_SMALL_LABELS_ON_TOUCH == 4);
-static_assert(sizeof(XpUiBleScreen) == 48 && offsetof(XpUiBleScreen, learn_addr) == 28);
-static_assert(sizeof(XpUiBleStatus) == 50);

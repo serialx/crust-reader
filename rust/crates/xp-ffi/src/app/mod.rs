@@ -6,6 +6,8 @@ mod bookmark_sync;
 mod bookmarks;
 // App-owned clipping storage shared by reader and retiring native callers.
 pub(crate) mod ble_ports;
+#[cfg(all(not(test), any(not(feature = "app-test"), feature = "chapter-test")))]
+mod ble_settings;
 #[allow(dead_code)]
 mod clippings;
 #[path = "clippings/facade.rs"]
@@ -1635,6 +1637,8 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
     let accepted = match event.kind {
         #[cfg(not(feature = "app-test"))]
         abi::PUSH_KOREADER_SETTINGS => ko_settings::push(app),
+        #[cfg(not(feature = "app-test"))]
+        abi::PUSH_BLE_SETTINGS => ble_settings::push(app),
         abi::ADOPT_REPLACE | abi::ADOPT_PUSH => {
             let pointer = unsafe {
                 if event.kind == abi::ADOPT_PUSH {

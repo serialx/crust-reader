@@ -1,0 +1,161 @@
+// Test double for the renderer. Production code chooses the owner, registers the receipt and replays it.
+#include <xp_ui_settings.h>
+
+#include <algorithm>
+#include <cassert>
+#include <cstring>
+#include <memory>
+
+struct DetachedRows {};
+struct PresentationSource {
+  using Use = void (*)();
+  using Replay = bool (*)(void*, Use, void*, DetachedRows*, bool);
+  void* owner;
+  Replay replay;
+};
+struct GfxRenderer {
+  const PresentationSource* active{};
+  auto presentationSource() { return active; }
+  auto& getFontMap() { return *this; }
+  int raw() { return 0; }
+} renderer;
+struct UiPlanMetrics {
+  explicit UiPlanMetrics(int) {}
+};
+struct {
+  struct Labels {
+    const char *btn1, *btn2, *btn3, *btn4;
+  };
+  Labels mapLabels(const char* a, const char* b, const char* c, const char* d) { return {d, b, c, a}; }
+} mappedInputManager;
+namespace freeink::ui {
+enum class BitmapFormat { Mask1 };
+}
+struct {
+  const uint8_t* settings32[6];
+} XP_READER_ICONS;
+struct SleepListLeaf {
+  enum class Kind { Text, Header, Footer, Icon } kind = Kind::Text;
+  const char* labels[4]{};
+  bool back{};
+  struct {
+    const uint8_t* data;
+    int width, height;
+    freeink::ui::BitmapFormat format;
+  } icon;
+};
+using DescribeSleepLeaf = bool (*)(void*, const XpUiCommand&, SleepListLeaf&);
+enum class WindowScreen { PopupUnderlay };
+bool reject, exhaust, detach, reproduce = true;
+int deliveries, captured, attempts;
+struct ListBandPresentation {
+  struct Receipt {
+    PresentationSource source;
+    int geometry, first;
+    uint16_t commands;
+  };
+  enum class PopupUnderlay { None, Settings } popupUnderlay{};
+  using Freeze = bool (*)(void*, ListBandPresentation&, const XpUiCommand&, XpUiRect);
+  const XpUiScene& scene;
+  Receipt* saved{};
+  ListBandPresentation(GfxRenderer&, const XpUiScene& s) : scene(s) {}
+  void record(Receipt& r) { saved = &r; }
+  bool prepare(const XpUiPaint& p, Freeze f, bool) {
+    for (unsigned i = 1; i < scene.command_count; i++) {
+      const auto& c = scene.commands[i];
+      if (!p.resource_valid(p.context, c.resource, 1) || !f(p.context, *this, c, {})) return false;
+    }
+    return true;
+  }
+  bool install() { return !reject; }
+  bool listWindow(WindowScreen) { return true; }
+  void replay(const Receipt&) {}
+  bool reproducesOriginal() { return reproduce; }
+  static bool deliver(std::unique_ptr<ListBandPresentation>, PresentationSource::Use, void*, DetachedRows*) {
+    ++deliveries;
+    return true;
+  }
+};
+template <class T>
+std::unique_ptr<T> makeUniqueNoThrow(GfxRenderer& r, const XpUiScene& s) {
+  return exhaust ? nullptr : std::make_unique<T>(r, s);
+}
+bool freezeListLeaf(GfxRenderer&, ListBandPresentation&, const XpUiCommand&, XpUiRect, const SleepListLeaf& leaf) {
+  return leaf.kind == SleepListLeaf::Kind::Icon || leaf.labels[0];
+}
+bool captureSleepList(GfxRenderer&, const XpUiCommand*, unsigned, const ListBandPresentation::Receipt&, void*,
+                      DescribeSleepLeaf, DetachedRows&) {
+  ++attempts;
+  return detach;
+}
+bool captureSuspendedList(GfxRenderer&, const XpUiCommand* commands, const ListBandPresentation::Receipt& r,
+                          DescribeSleepLeaf describe, DetachedRows&) {
+  SleepListLeaf leaf;
+  ++captured;
+  return !reject && describe(r.source.owner, commands[2], leaf) && !strcmp(leaf.labels[0], "last");
+}
+struct RustActivityAdapter {
+  static bool preparePaintedList(ListBandPresentation&, const XpUiScene&, XpPaintedList&);
+  static bool replayRecordedList(void*, PresentationSource::Use, void*, DetachedRows*, bool);
+  static bool captureDialogUnderlay(const PresentationSource*, DetachedRows&);
+  bool replayList(const XpUiBuffer&, const ListBandPresentation::Receipt&, ListBandPresentation::Freeze,
+                  PresentationSource::Use, void*, DetachedRows*);
+  XpUiPaint rustResources() { std::abort(); }
+};
+#include "methods.inc"
+
+int main() {
+  alignas(RecordedList) XpUiCommand commands[48]{};
+  XpUiSettingsRow rows[25]{};
+  rows[24].label = "last";
+  commands[0].kind = XP_UI_CLEAR;
+  commands[1].resource = 0x80000001u;
+  commands[2].resource = 97;
+  commands[3].resource = 0x80000002u;
+  XpUiScene scene{commands, nullptr, nullptr, 1, 4};
+  XpPaintedList list{commands, rows, "title", nullptr, {"one", "two", "three", "four"}, 48, 25, 1};
+  using Host = RustActivityAdapter;
+  ListBandPresentation frame(renderer, scene);
+  DetachedRows out;
+  assert(!Host::captureDialogUnderlay(nullptr, out));
+  assert(!Host::replayRecordedList(&list, nullptr, nullptr, &out, true));
+  scene.text_len = 1;
+  assert(!Host::preparePaintedList(frame, scene, list));
+  scene.text_len = 0;
+  commands[2].resource = 101;
+  assert(!Host::preparePaintedList(frame, scene, list));
+  commands[2].resource = 97;
+  reject = true;
+  assert(!Host::preparePaintedList(frame, scene, list));
+  assert(!renderer.active);
+  reject = false;
+  assert(Host::preparePaintedList(frame, scene, list));
+  assert(frame.popupUnderlay == ListBandPresentation::PopupUnderlay::Settings);
+  assert(!strcmp(list.footer[0], "four"));
+  auto* source = &frame.saved->source;
+  assert(source->owner == &list && source->replay == Host::replayRecordedList);
+  auto replay = [&] { return source->replay(&list, nullptr, nullptr, &out, true); };
+  assert(!replay() && Host::captureDialogUnderlay(source, out));
+  reject = true;
+  assert(!Host::captureDialogUnderlay(source, out));
+  reject = false;
+  renderer.active = source;
+  assert(!source->replay(rows, nullptr, nullptr, &out, true));
+  list.capacity--;
+  assert(!replay() && !Host::captureDialogUnderlay(source, out));
+  list.capacity++;
+  assert(attempts == 0 && captured == 2);
+  exhaust = true;
+  assert(!replay() && attempts == 1 && deliveries == 0);
+  exhaust = false;
+  reproduce = false;
+  assert(!replay() && attempts == 2 && deliveries == 0);
+  reproduce = true;
+  assert(replay() && attempts == 3 && deliveries == 1);
+  detach = true;
+  assert(replay() && attempts == 4 && deliveries == 1);
+  renderer.active = nullptr;
+  ListBandPresentation tight(renderer, scene);
+  list.capacity = 4;
+  assert(Host::preparePaintedList(tight, scene, list) && !tight.saved);
+}

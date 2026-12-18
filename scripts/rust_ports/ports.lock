@@ -307,9 +307,6 @@ Legacy.create xp_ui_reader_theme_compose
 Legacy.create xp_ui_scene_gate_input
 Legacy.create xp_ui_scene_gate_publish
 Legacy.create xp_ui_scene_gate_reject_until_input
-Legacy.create xp_ui_settings_ble_row
-Legacy.create xp_ui_settings_ble_status
-Legacy.create xp_ui_settings_ble_step
 Legacy.create xp_ui_settings_edit
 Legacy.create xp_ui_settings_extra
 Legacy.create xp_ui_settings_hit

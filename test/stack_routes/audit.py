@@ -1097,6 +1097,18 @@ for row in spec["routes"].values():
 proof["folded_render"] = {}
 for name, row in spec["routes"].items():
     steps = row["segments"]
+    # LTO can fold ReaderSection::page_text into its session wrapper. Prove
+    # the new caller and preserve the Vec reservation frame when it survives.
+    page_text = "<xp_ffi::app::epub::section_owner::owner::ReaderSection>::page_text"
+    if page_text in steps and page_text not in by_name:
+        i = steps.index(page_text)
+        wrapper = "<xp_ffi::app::epub::EpubSession>::page_text"
+        proof["folded_render"].setdefault(name, []).append(call_edge(steps[i - 1], wrapper))
+        steps[i] = wrapper
+        reserve = "<alloc::vec::Vec<u8>>::try_reserve_exact"
+        if steps[i + 1] == "<alloc::raw_vec::RawVecInner>::try_reserve_exact" and any(
+                c["name"] == reserve for c in by_name[wrapper]["calls"]):
+            steps.insert(i + 1, reserve)
     toc_query = "xp_ffi::app::epub::book_owner::queries::toc"
     toc_read = "<xp_ffi::app::epub::book_owner::BookCache>::toc"
     if toc_query in steps and toc_read in by_name:

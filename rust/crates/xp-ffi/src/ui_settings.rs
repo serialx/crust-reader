@@ -49,7 +49,7 @@ pub extern "C" fn xp_ui_settings_extra(s: u8, c: u8, i: u8) -> u8 {
 
 #[cfg(not(test))]
 #[path = "ui_settings_ble.rs"]
-mod ble;
+pub(crate) mod ble;
 
 #[no_mangle]
 #[inline(never)]

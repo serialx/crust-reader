@@ -69,6 +69,8 @@ pub(super) enum SimpleScreen {
     TextSettings,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     Viewer = 13,
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    PaintedList = 14,
 }
 
 #[cfg(all(

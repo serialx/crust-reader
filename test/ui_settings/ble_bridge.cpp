@@ -130,81 +130,85 @@ struct BleSettingsActivity : UiListActivity {
 };
 constexpr unsigned long CLEAR_HOLD_MS = 700;
 #else
-struct Publication {
-  bool ready = true;
-  XpUiScene scene{};
+#include "physical_defaults.h"
+struct Actions {
+  int activated, cleared, selected;
 };
-struct ModelLock {
-  template <class T>
-  explicit ModelLock(T&) {}
-};
-uint32_t millis() { return 100; }
-struct Touch {
-  int16_t touchX = 10, touchY = 30;
-  bool touchPressed = false, touchReleased = false, touchHeld = false;
-};
-Touch touchSnapshotFrom(const MappedInputManager& input) {
-  Touch t;
-  t.touchHeld = input.longTouch;
-  return t;
+extern "C" void* xp_test_ble_input_new();
+extern "C" void xp_test_ble_close(void*);
+extern "C" Actions xp_test_ble_input(void*, uint8_t, uint32_t, int);
+MappedInputManager* mapped;
+bool navigation;
+static void setupApp() {
+  static auto legacy = appTestLegacy();
+  static auto resources = appTestResources();
+  static auto runtime = appTestRuntime();
+  static auto epub = unexpectedEpubLeaves();
+  static XpAppCompatibility compat{};
+  epub.log = [](uint8_t, XpAppText, XpAppText) {};
+  epub.input_snapshot = [](XpUiInput* out) {
+    *out = {};
+    out->now_ms = 100;
+    if (mapped->held) out->held = XP_UI_CONFIRM;
+    if (mapped->released) out->released = XP_UI_CONFIRM;
+    if (navigation) out->pressed = XP_UI_NAV_NEXT;
+  };
+  epub.input_screen_point = [](uint8_t, int32_t* x, int32_t* y) -> uint8_t {
+    return mapped->wasScreenLongPress(*x, *y);
+  };
+  epub.input_services = []() -> const XpUiReaderInputServices* {
+    static const XpUiReaderInputServices s{nullptr, [](void*, uint32_t mask, uint8_t query, uint32_t ms) -> uint8_t {
+                                             assert(mask == XP_UI_CONFIRM && query == XP_UI_READER_BUTTON_LONG);
+                                             return mapped->wasLongPressed(MappedInputManager::Button::Confirm, ms);
+                                           }};
+    return &s;
+  };
+  static XpAppPlatform platform{&legacy, &resources, &runtime, &epub};
+  assert(xp_app_init(&platform, &compat) == XP_APP_OK);
 }
-struct RustActivityAdapter : Common {
-  XpUiSceneGate gate{};
-  bool consumeRejectedInput() { return false; }
-  bool rustSceneRejected() const { return false; }
-  XpUiInput sampleRustInput() const;
-  virtual XpUiEffect updateRust(const XpUiInput&) = 0;
-  virtual void applyRustEffect(const XpUiEffect&) = 0;
-  virtual XpUiInterest rustInterest(uint32_t) const = 0;
-  virtual Publication* rustPublication() = 0;
-  void requestUpdate() {}
-  void loop();
-};
-struct SettingsUiActivity : RustActivityAdapter {
-  XpUiSettingsKind kind = XP_UI_SETTINGS_BLE;
-  XpUiListState state{};
-  XpUiSettingsHits publishedHits{}, nextHits{};
-  Publication publication;
-  bool longPress = false, longTouch = false, touchActivated = false, sceneFailed = false;
-  int touchX = -1, touchY = -1;
-  std::string name;
-  SettingsUiActivity() {
-    xp_ui_settings_list_init(&state, 0);
-    publishedHits.first_row = {0, 0, 100, 20};
-    publishedHits.count = 8;
-    publishedHits.uniform = 1;
-    nextHits = publishedHits;
-    nextHits.first_index = 4;
+struct BleSettingsActivity : Common {
+  void* owner = xp_test_ble_input_new();
+  int selected = 0;
+  XpUiSettingsHits publishedHits{};
+  ~BleSettingsActivity() { xp_test_ble_close(owner); }
+  void setView(int v) { currentView = v; }
+  int selection() const { return selected; }
+  void loop(int paint = 0) {
+    mapped = &mappedInput;
+    auto result = xp_test_ble_input(owner, currentView, publishedHits.disabled, paint);
+    if (result.cleared >= 0) clearMapping(result.cleared);
+    if (result.activated >= 0) activateIndex(result.activated);
+    selected = result.selected;
   }
-  bool handleCustomInput() { return false; }
-  bool hasUiStorage() const { return true; }
-  bool routingReady() const { return publication.ready; }
-  bool uiSceneFailed() const { return sceneFailed; }
-  int selectedIndex() const { return state.selected; }
-  void loop();
-  Publication* rustPublication() override { return &publication; }
-  XpUiInterest rustInterest(uint32_t) const override;
-  XpUiEffect updateRust(const XpUiInput&) override;
-  void applyRustEffect(const XpUiEffect&) override;
-};
-struct BleSettingsActivity : SettingsUiActivity {
-  XpUiBleScreen screen{};
-  uint32_t radioVisit = 0;
-  void loop();
-  void setView(int v) {
-    currentView = v;
-    screen.model.view = v;
-  }
-  int selection() const { return selectedIndex(); }
   void down() {
-    XpUiInput input{};
-    input.pressed = XP_UI_NAV_NEXT;
-    updateRust(input);
+    navigation = true;
+    loop();
+    navigation = false;
   }
 };
+static void rejection() {
+  BleSettingsActivity s;
+  s.setView(3);
+  s.mappedInput.held = true;
+  s.mappedInput.duration = 700;
+  s.loop(-1);
+  s.loop(1);
+  s.mappedInput.held = false;
+  s.mappedInput.released = true;
+  s.loop();
+  assert(!s.cleared && !s.activated);
+  s.mappedInput.released = false;
+  s.mappedInput.held = true;
+  s.loop();
+  assert(s.cleared == 1);
+}
 #endif
 // METHODS
 int main() {
+#if !BASELINE
+  setupApp();
+  rejection();
+#endif
   for (int pin : {1, 3})
     for (int view = 0; view < 4; ++view) {
       BleSettingsActivity s;

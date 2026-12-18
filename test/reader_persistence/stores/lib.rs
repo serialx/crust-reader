@@ -16,7 +16,7 @@ pub unsafe extern "C" fn xp_crc32(bytes: *const u8, len: usize) -> u32 {
     panic!("recents/state must not call credential CRC")
 }
 struct Runtime {
-    sleep_enter: unsafe extern "C" fn(bool, *mut usize, bool),
+    sleep_enter: unsafe extern "C" fn(bool, *mut usize, u8) -> bool,
 }
 impl Runtime {
     fn frontlight_set(&self, value: u8) {
@@ -26,10 +26,21 @@ impl Runtime {
 struct App {
     runtime: Runtime,
 }
+extern "C" {
+    fn record_sleep_event();
+}
+unsafe fn sleep_events(app: &App, timeout: bool, entry: *mut usize) {
+    extern "C" {
+        fn before_sleep();
+    }
+    record_sleep_event();
+    assert!((app.runtime.sleep_enter)(timeout, entry, SleepPhase::Join as u8));
+    before_sleep();
+}
 include!(env!("SLEEP_DRIVER"));
 #[no_mangle]
 pub extern "C" fn test_sleep(
-    sleep_enter: unsafe extern "C" fn(bool, *mut usize, bool),
+    sleep_enter: unsafe extern "C" fn(bool, *mut usize, u8) -> bool,
     timeout: bool,
 ) {
     sleep(&App { runtime: Runtime { sleep_enter } }, timeout);

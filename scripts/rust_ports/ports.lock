@@ -1036,7 +1036,6 @@ Runtime.console_service xp_xtc_status_reproduce
 Runtime.display_poll xp_display_execute
 Runtime.display_poll xp_display_execute_source
 Runtime.sleep_enter XpAppCompatibility.activity_facts
-Runtime.sleep_enter XpAppCompatibility.screenshot_info
 Runtime.sleep_enter XpEpubBookBorrow.cumulative
 Runtime.sleep_enter XpEpubBookBorrow.item_size
 Runtime.sleep_enter XpEpubBookBorrow.spine
@@ -1132,11 +1131,6 @@ Runtime.sleep_enter xp_pkg_pass_finish
 Runtime.sleep_enter xp_pkg_pass_index
 Runtime.sleep_enter xp_pkg_pass_value
 Runtime.sleep_enter xp_pkg_pass_write
-Runtime.sleep_enter xp_plugin_any
-Runtime.sleep_enter xp_plugin_append
-Runtime.sleep_enter xp_plugin_drain_all
-Runtime.sleep_enter xp_plugin_emit
-Runtime.sleep_enter xp_plugin_wants_connect
 Runtime.sleep_enter xp_session_ack
 Runtime.sleep_enter xp_session_cursor
 Runtime.sleep_enter xp_session_offset

@@ -4,7 +4,7 @@
 
 namespace sleep_test {
 using store_test::io;
-extern "C" void test_sleep(void (*)(bool, uintptr_t*, bool), bool);
+extern "C" void test_sleep(bool (*)(bool, uintptr_t*, uint8_t), bool);
 
 bool reader, timeout, deepSleepInProgress;
 struct HalPowerManager {
@@ -46,12 +46,15 @@ void endReaderSleepPage() { io.emplace_back("end"); }
 struct SleepNetwork {
   bool allowed;
   bool attempted = false;
+  bool join(bool popup) {
+    assert(popup && allowed && !attempted && APP_STATE.showBootScreen);
+    attempted = true;
+    io.emplace_back("join");
+    return true;
+  }
 };
-void deliverSleepPluginEvents(SleepNetwork& network) {
-  assert(network.allowed && !network.attempted && APP_STATE.showBootScreen);
-  network.attempted = true;
-  io.emplace_back("plugins");
-}
+extern "C" void record_sleep_event() { io.emplace_back("plugins"); }
+extern "C" void before_sleep() { io.emplace_back("delivery"); }
 void syncBookOnSleep(SleepNetwork& network) {
   assert(network.allowed && network.attempted);
   io.emplace_back("sync");
@@ -123,7 +126,7 @@ void check() {
           assert(APP_STATE.saveToFile() == (failure == 0));
           const auto expected = store_test::files[path];
           const auto writes = store_test::writes;
-          std::vector<std::string> trace{"lock", "reader", "clock", "ble", "begin", "plugins"};
+          std::vector<std::string> trace{"lock", "reader", "clock", "ble", "begin", "plugins", "join", "delivery"};
           trace.insert(trace.end(), io.begin(), io.end());
           trace.insert(trace.end(), {"activity", "end"});
           if (quick || timed)

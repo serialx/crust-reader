@@ -226,6 +226,19 @@ void syncOnSleep() {
 }  // namespace syncEngine
 #include "join.inc"
 
+#ifdef RUST_SLEEP
+extern "C" void run_sleep(uint8_t (*)(), bool (*)(bool, uintptr_t*, uint8_t));
+extern "C" bool wants_connect() { return pluginevents::wants; }
+extern "C" void before_sleep() { record("drain"); }
+void deliverSleepPluginEvents(SleepNetwork& network) {
+  static SleepNetwork* current;
+  current = &network;
+  run_sleep([]() -> uint8_t { return WiFi.status() == WL_CONNECTED; },
+            [](bool, uintptr_t*, uint8_t phase) { return phase != 1 || current->join(true); });
+  current = nullptr;
+}
+#endif
+
 void run(bool plugin, int rows, int success, int level = 20, bool allowed = true, int found = 5) {
   ticks = UINT32_MAX - 500;
   const auto start = ticks;

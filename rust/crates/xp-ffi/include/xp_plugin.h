@@ -324,6 +324,10 @@ typedef struct {
   void (*prefix)(void* pairs, bool metadata);
   void (*delivery)(void* storage, void* file, const XpPluginInputs*, XpPluginDelivery*);
   bool (*transport)(void* storage, void* delivery, uint32_t kind, XpPluginTransport*);
+  // Separate, synchronous XP_PLUGIN_SLEEP_WORDS loans. Null ops releases the
+  // connect buffer. The attempt budget needs no destructor.
+  void (*connect)(void* storage, XpPluginConnectOps* ops);
+  void (*budget)(void* storage, size_t attempts, uint32_t elapsed_ms);
 } XpPluginOutbox;
 extern const XpPluginOutbox XP_PLUGIN_OUTBOX;
 void xp_plugin_drain_all(void* renderer, size_t budget, void* attempts);

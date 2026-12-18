@@ -22,6 +22,8 @@ struct Outbox {
     prefix: unsafe extern "C" fn(Context, bool),
     delivery: unsafe extern "C" fn(Context, Context, *const Inputs, *mut delivery::Delivery<'_>),
     transport: unsafe extern "C" fn(Context, Context, u32, *mut Transport) -> bool,
+    connect: unsafe extern "C" fn(Context, *mut Connect),
+    budget: unsafe extern "C" fn(Context, usize, u32),
 }
 
 extern "C" {
@@ -36,6 +38,28 @@ pub(crate) fn after_join() {
     // The app owns the display and subscriptions. A regular join has no
     // attempt limit or deadline, only the shared four-line budget.
     unsafe { xp_plugin_drain_all(XP_PLUGIN_OUTBOX.renderer, DRAIN_LINES, null_mut()) }
+}
+
+// The native string is live only during the scan. A connected station skips it.
+#[inline(never)]
+pub(crate) unsafe fn wants_connect() -> bool {
+    let ops = &XP_PLUGIN_OUTBOX;
+    let mut storage = MaybeUninit::<Storage<SLEEP_WORDS>>::uninit();
+    let ctx = storage.as_mut_ptr().cast();
+    let mut scan = MaybeUninit::uninit();
+    (ops.connect)(ctx, scan.as_mut_ptr());
+    let wanted = xp_plugin_wants_connect(ops.subscribers, scan.as_ptr());
+    (ops.connect)(ctx, null_mut());
+    wanted
+}
+
+// Start the shared attempt clock after joining. Blocking DNS/TCP may outlast it.
+#[inline(never)]
+pub(crate) unsafe fn before_sleep() {
+    let mut storage = MaybeUninit::<Storage<SLEEP_WORDS>>::uninit();
+    let attempts = storage.as_mut_ptr().cast();
+    (XP_PLUGIN_OUTBOX.budget)(attempts, 4, 15_000);
+    xp_plugin_drain_all(XP_PLUGIN_OUTBOX.renderer, DRAIN_LINES, attempts);
 }
 
 /// # Safety

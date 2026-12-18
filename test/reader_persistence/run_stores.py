@@ -9,10 +9,13 @@ a = p.parse_args(); a.build.mkdir(parents=True, exist_ok=True)
 env = dict(os.environ, CARGO_TARGET_DIR=str(a.build/'rust'))
 driver = (ROOT/'rust/crates/xp-ffi/src/app/driver.rs').read_text()
 sleep = a.build.resolve()/'sleep.rs'
-sleep.write_text(driver[driver.index('fn sleep('):driver.index('fn toggle_light(')])
+# Exercise the shipping branch with fixture event and network callbacks.
+phase = driver.index('#[repr(u8)]\nenum SleepPhase')
+entry = driver[phase:driver.index('}', phase) + 1] + '\n' + driver[driver.index('fn sleep('):driver.index('fn toggle_light(')]
+sleep.write_text(entry.replace('#[cfg(not(any(test, feature = "app-test")))]', ''))
 env['SLEEP_DRIVER'] = str(sleep)
 main = (ROOT/'src/main.cpp').read_text()
-(a.build/'sleep.inc').write_text(main[main.index('struct SleepEntry {'):main.index('namespace {\nvoid mappedSnapshot')])
+(a.build/'sleep.inc').write_text(main[main.index('enum class SleepPhase'):main.index('namespace {\nvoid mappedSnapshot')])
 subprocess.run(['cargo', 'build', '--features', 'app-test', '--offline', '--manifest-path', str(HERE/'stores/Cargo.toml')], env=env, check=True)
 source = (ROOT/'src/activities/reader/RustEpubResources.cpp').read_text()
 start = re.search(r'\.store_document\s*=\s*', source).end()

@@ -28,12 +28,12 @@ struct XtcReaderActivity {
 };
 // ACTUAL_XTC_PROGRESS
 namespace pluginevents {
-enum class Event { ReaderExit, SleepEnter };
+enum class Event { ReaderExit };
 struct Var {
   const char* key;
   const char* value;
 };
-static int sleepPercent = -1, sleepEndPercent = -1, exitPercent = -1;
+static int exitPercent = -1;
 static void emit(Event event, const Var* vars, size_t count) {
   bool found = false;
   for (size_t i = 0; i < count; ++i) {
@@ -41,10 +41,9 @@ static void emit(Event event, const Var* vars, size_t count) {
     if (key == "percent") {
       const int value = std::stoi(vars[i].value);
       assert(value >= 0 && value <= 100);
-      (event == Event::ReaderExit ? exitPercent : sleepPercent) = value;
+      assert(event == Event::ReaderExit);
+      exitPercent = value;
       found = true;
-    } else if (event == Event::SleepEnter && key == "end_percent") {
-      sleepEndPercent = std::stoi(vars[i].value);
     }
   }
   assert(found);
@@ -54,8 +53,39 @@ struct {
   std::string openEpubPath = "/book.epub";
 } APP_STATE;
 // ACTUAL_EXIT
-static void emitSleep() {
-  // ACTUAL_SLEEP
+// Capture the shipping Rust sleep encoder at its byte sink.
+extern "C" void xp_test_emit_sleep(const XpEpubLeaves*, const XpAppScreenshot*);
+static void checkSleep(const XpAppScreenshot& info) {
+  static XpPluginSubscriber subs[XP_PLUGIN_MAX_EVENT_PLUGINS]{{"fixture", "/plugins/fixture", 1 << 4}};
+  static std::string payload;
+  static XpPluginSequence sequence{};
+  payload.clear();
+  auto leaves = unexpectedEpubLeaves();
+  leaves.state_open_path = [] { return text(APP_STATE.openEpubPath); };
+  leaves.subscribers = []() -> const XpPluginSubscriber* { return subs; };
+  leaves.event_codec = [](XpPluginEventStorage*, XpPluginEmitOps* ops) -> XpPluginSequence* {
+    if (!ops) return nullptr;
+    *ops = {nullptr,
+            [](void*) { return 1u; },
+            [](void*) -> int64_t { return 42; },
+            [](void*, XpPluginSpan s) {
+              payload.append(reinterpret_cast<const char*>(s.data), s.len);
+              return true;
+            },
+            nullptr,
+            [](void*, size_t) { abort(); }};
+    return &sequence;
+  };
+  leaves.event_append = [](XpPluginAppendStorage*, void*, const XpPluginSubscriber*, XpPluginOps* ops) {
+    if (ops)
+      *ops = {nullptr, [](void*, uint32_t op, uint64_t) -> uint64_t {
+                if (op == XP_PLUGIN_FILE_WRITE) return payload.size();
+                return op == XP_PLUGIN_FILE_OPEN;
+              }};
+  };
+  xp_test_emit_sleep(&leaves, &info);
+  assert(payload.find("\"percent\":\"" + std::to_string(info.progress_percent) + "\"") != std::string::npos);
+  assert(payload.find("\"end_percent\":\"" + std::to_string(info.end_progress_percent) + "\"") != std::string::npos);
 }
 static void checkBoundaryConsumers(const XpAppScreenshot& view, int32_t exit) {
   boundaryView = view;
@@ -73,10 +103,9 @@ static void checkBoundaryConsumers(const XpAppScreenshot& view, int32_t exit) {
   }
   ScreenshotUtil::buildFilename({}, filename, sizeof(filename));
   assert(std::string(filename) == "/screenshots/screenshot-0.bmp");
-  emitSleep();
+  checkSleep(view);
   emitExit(text(APP_STATE.openEpubPath), exit);
-  assert(pluginevents::sleepPercent == info.progressPercent && pluginevents::exitPercent == info.progressPercent);
-  assert(pluginevents::sleepEndPercent == view.end_progress_percent);
+  assert(pluginevents::exitPercent == info.progressPercent);
   XtcReaderActivity::Book book;
   XtcReaderActivity xtc{{198}, &book};
   assert(xtc.getScreenshotInfo().endProgressPercent == 99);

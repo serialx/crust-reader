@@ -1,6 +1,9 @@
 #include <HalStorage.h>
+#include <SecureHttpClient.h>
+#include <components/UITheme.h>
 #include <esp_random.h>
 
+#include <cassert>
 #include <limits>
 
 #include "util/PluginEvents.h"
@@ -11,6 +14,8 @@ extern "C" time_t time(time_t* p) {
   return 1734212345;
 }
 #ifndef PLUGIN_READER_NATIVE_ONLY
+extern "C" bool xp_test_sleep_connect();
+extern "C" void xp_test_sleep_drain();
 struct EventPorts {
   const XpPluginSubscriber* (*subscribers)();
   XpPluginSequence* (*codec)(XpPluginEventStorage*, XpPluginEmitOps*);
@@ -47,8 +52,10 @@ void nativeEvent(uint8_t kind, const char* path, const char* document, const XpE
 }
 int main(int argc, char** argv) {
   const int scenario = argc > 1 ? atoi(argv[1]) : 0;
+  const bool drain = scenario >= 9;
   const std::string manifest =
-      scenario == 8
+      drain ? R"({"events":{"sleep.enter":{"request":{"url":"https://fixture.test/{event.percent}/{event.ts}"}}}})"
+      : scenario == 8
           ? R"({"events":{"reader.open":{"require_meta":"missing"},"reader.exit":{"require_meta":"id"},"sleep.enter":{}}})"
           : R"({"events":{"reader.open":{},"reader.session":{},"reader.exit":{},"sleep.enter":{}}})";
   oracle::dirs = {"/plugins"};
@@ -73,9 +80,22 @@ int main(int argc, char** argv) {
 #ifndef PLUGIN_READER_NATIVE_ONLY
   const EventPorts ports{pluginevents::subscriptionView, pluginevents::eventCodec, pluginevents::eventAppend};
 #endif
-  // Two cycles prove continuation across native sleep emission and subscriber fan-out.
+  if (drain) {
+    const std::string queue = "/plugins/p0/events.jsonl";
+    const int queued = scenario == 9 ? 0 : scenario == 10 ? 1 : scenario == 11 ? 3 : 6;
+    std::string bytes;
+    for (int i = 0; i < queued; ++i) {
+      bytes += R"({"e":"sleep.enter","id":"seed-)" + std::to_string(i) + R"(","ts":123,"vars":{"percent":")" +
+               std::to_string(i) + "\"}}\n";
+    }
+    if (queued) file(queue, bytes);
+    oracle::responses.resize(8);
+    if (scenario == 13) oracle::responses[0].delayMs = 15000;
+    if (scenario == 14) oracle::responses[1].status = 503;
+  }
+  // Two cycles prove continuation across sleep emission and subscriber fan-out.
   for (int cycle = 0; cycle < 2; ++cycle) {
-    for (uint8_t kind = 0; kind < 3; ++kind) {
+    for (uint8_t kind = 0; !drain && kind < 3; ++kind) {
 #ifdef PLUGIN_READER_NATIVE_ONLY
       nativeEvent(kind, path.c_str(), document, event, cycle ? 99 : 0, cycle ? 100 : 12);
 #else
@@ -84,7 +104,30 @@ int main(int argc, char** argv) {
                           cycle ? 100 : 12);
 #endif
     }
-    pluginevents::emit(pluginevents::Event::SleepEnter, nullptr, 0);
+    const bool reader = drain || cycle != 0;
+#ifdef PLUGIN_READER_NATIVE_ONLY
+    if (reader) {
+      const pluginevents::Var vars[] = {{"book", path.c_str()}, {"percent", "72"}, {"end_percent", "81"}};
+      pluginevents::emit(pluginevents::Event::SleepEnter, vars, 3);
+    } else {
+      pluginevents::emit(pluginevents::Event::SleepEnter, nullptr, 0);
+    }
+    const bool connect = pluginevents::wantsConnectAny();
+#else
+    xp_epub_test_events(&ports, reader ? 3 : 4, {reinterpret_cast<const uint8_t*>(path.c_str()), path.size()}, {},
+                        nullptr, 72, 81);
+    const bool connect = xp_test_sleep_connect();
+#endif
+    printf("CONNECT %d\n", connect);
+    if (!drain) continue;
+    assert(connect);
+#ifdef PLUGIN_READER_NATIVE_ONLY
+    pluginevents::drain(&renderer, 4, {4, 15000});
+#else
+    xp_test_sleep_drain();
+#endif
+    assert(oracle::responseIndex == (scenario == 9 || scenario == 13 ? 1 : scenario == 10 || scenario == 14 ? 2 : 4));
+    break;
   }
   printf("NONCE_CALLS %u\n", pluginRandomCalls);
   for (const auto& line : oracle::trace) puts(line.c_str());

@@ -71,11 +71,6 @@ for marker, path, signature in [
     ('// ACTUAL_XTC_PROGRESS', 'src/activities/reader/XtcReaderActivity.cpp', 'ScreenshotInfo XtcReaderActivity::getScreenshotInfo'),
     ('// ACTUAL_EXIT', 'src/activities/reader/RustEpubResources.cpp', 'void emitExit')]:
     boundaries = replace_once(boundaries, marker, definition((ROOT / path).read_text(), signature))
-main = (ROOT / 'src/main.cpp').read_text()
-start = main.index('  const ScreenshotInfo info = activityManager.getScreenshotInfo();',
-                   main.index('static void deliverSleepPluginEvents'))
-end = main.index('  if (WiFi.status()', start)
-boundaries = replace_once(boundaries, '// ACTUAL_SLEEP', main[start:end])
 source += boundaries
 cpp.write_text(source + (HERE / 'unit1.cpp').read_text())
 binary = args.build / 'unit1'

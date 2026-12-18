@@ -763,7 +763,7 @@ pub struct Runtime {
     pub ble_before_screen_change: unsafe extern "C" fn(u8) -> u8,
     #[cfg(not(feature = "app-test"))]
     pub ble_restart: unsafe extern "C" fn(u8, u8) -> u8,
-    pub sleep_enter: unsafe extern "C" fn(bool, *mut usize, bool),
+    pub sleep_enter: unsafe extern "C" fn(bool, *mut usize, u8) -> bool,
     pub diagnostic: unsafe extern "C" fn(u8, u32, u32),
     pub render_lock: unsafe extern "C" fn() -> *mut core::ffi::c_void,
     pub render_try_lock: unsafe extern "C" fn() -> *mut core::ffi::c_void,

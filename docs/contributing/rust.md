@@ -610,7 +610,7 @@ the true spine/page/offset and need no mapped size. The chapter still builds and
 renders when the popup size estimate is unavailable. The classic menu still opens,
 without its book-percentage label; non-percentage actions remain available. Missing
 footer/toolbar progress is not painted and rejects the input scene.
-Native screenshot/sleep information and reader.exit events retain
+Screenshot and sleep information and reader.exit events retain
 the last known percent for this book session, or 0 before the first successful query;
 the reader keeps its internal unknown result. Silent bookmark save failures follow the
 existing save-error convention and log an error.
@@ -1441,7 +1441,7 @@ The shipping EPUB/TXT reader formats open, session and exit variables in Rust, t
 `xp_plugin_emit` and `xp_plugin_append` directly. Native `event_codec` and
 `event_append` only construct and destroy JSON/file resources in pinned caller
 storage and return their synchronous callbacks. The codec keeps the same shared
-sequence and cached boot nonce used by native emitters such as `sleep.enter`.
+sequence and cached boot nonce for reader events, `sleep.enter` and native emitters.
 There is no new event queue or persistent state. Payload fields, string values,
 0–100 exit percent and size limits retain the [plugin event contract](../plugin-events.md).
 Existing decimal formatting, JSON escaping, newline and short-write rollback are
@@ -1456,7 +1456,7 @@ Only native codec/file callbacks are returned; the Rust append continuation call
 the Rust policy directly and does not pass through the generic native emitter.
 
 `plugin_reader_events` compares complete native/mixed outboxes and file traces
-for open → session → exit → native sleep, including one shared nonce/counter,
+for open → session → exit → sleep, including one shared nonce/counter,
 eight subscribers, oversize lines, failed opens and short writes. The shipping
 branch of `reader_direct_relays` checks dispatch to the Rust event owner.
 Pre-existing injected EPUB emit fields and their native EPUB adapters remain under
@@ -1466,11 +1466,17 @@ The port gate checks references, not arbitrary runtime
 callback stores; linked-image and physical SD failure checks remain separate.
 
 After a Wi-Fi join, the Rust owner saves the last network under the render
-guard and releases it before calling `xp_plugin_drain_all`. Native sleep,
-transfer and sync callers use the same driver. It shares one delivered-line
-budget across subscribers. Sleep also supplies the shared HTTP attempt
-budget and deadline. After partial delivery the driver writes the untouched
-suffix back to the queue.
+guard and releases it before calling `xp_plugin_drain_all`. Native transfer
+and sync callers use the same driver. It shares one delivered-line budget
+across subscribers.
+
+Before sleep, Rust flushes the retained activities, reads the current reader
+snapshot and emits `sleep.enter` through the same codec. It checks the queues
+only when disconnected. An existing connection or a matching queued event
+triggers the shared sleep network check, which still rejects a Bluetooth
+stop timeout. Only a successful check starts the four-line drain with four
+HTTP attempts and a 15-second cooperative deadline. After partial delivery the
+driver writes the untouched suffix back to the queue.
 
 The driver borrows the subscriber table, native strings, HAL file access and
 SDK transport through `XP_PLUGIN_OUTBOX`. The outbox, delivery and exchange

@@ -401,33 +401,6 @@ class SleepNetwork {
   return xp_sleep_network_join(&radio, allowed, &attempted, showPopup ? popup : nullptr);
 }
 
-constexpr pluginevents::DrainLimits SLEEP_DRAIN_LIMITS{4, 15000};
-
-// Deliver before painting so a plugin can replace the sleep image. DNS or TCP can outlast the budget.
-[[gnu::noinline]] static void deliverSleepPluginEvents(SleepNetwork& network) {
-  // Activity-owned state must be queued before sleep.enter and before this
-  // same-sleep drain. The hook is idempotent with ordinary activity teardown.
-  activityManager.prepareForSleep();
-
-  // Sleeping straight out of a book is the common flow, but the reader's own
-  // reader.exit only fires later, inside goToSleep() — after this drain. Carry
-  // the book and progress on sleep.enter itself so a sync handler bound to it
-  // pushes current progress on THIS connection, not the next one.
-  const ScreenshotInfo info = activityManager.getScreenshotInfo();
-  if (info.readerType != ScreenshotInfo::ReaderType::None && !APP_STATE.openEpubPath.empty()) {
-    char percent[8], endPercent[8];
-    snprintf(percent, sizeof(percent), "%d", info.progressPercent);
-    snprintf(endPercent, sizeof(endPercent), "%d", info.endProgressPercent);
-    const pluginevents::Var vars[] = {
-        {"book", APP_STATE.openEpubPath.c_str()}, {"percent", percent}, {"end_percent", endPercent}};
-    pluginevents::emit(pluginevents::Event::SleepEnter, vars, std::size(vars));
-  } else {
-    pluginevents::emit(pluginevents::Event::SleepEnter, nullptr, 0);
-  }
-  if (WiFi.status() != WL_CONNECTED && !pluginevents::wantsConnectAny()) return;
-  if (network.join(true)) pluginevents::drain(&renderer, 4, SLEEP_DRAIN_LIMITS);
-}
-
 // The reader has closed and the sleep image is already on the panel.
 [[gnu::noinline]] static void syncBookOnSleep(SleepNetwork& network) {
   if (!syncEngine::sleepSyncPending()) return;
@@ -494,6 +467,8 @@ static bool holdSleepWhileUsbPowered() {
 }
 #endif
 
+enum class SleepPhase : uint8_t { Begin, Join, BeforeSave, Finish };
+
 struct SleepEntry {
   HalPowerManager::Lock powerLock;
   SleepNetwork network{false};
@@ -501,32 +476,39 @@ struct SleepEntry {
 };
 static_assert(sizeof(SleepEntry) <= sizeof(uintptr_t) && alignof(SleepEntry) <= alignof(uintptr_t));
 
-void enterDeepSleep(bool fromTimeout, uintptr_t* storage, bool afterSave) {
-  if (!afterSave) {
-    auto& entry = *::new (storage) SleepEntry;
-    APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
+bool enterDeepSleep(bool fromTimeout, uintptr_t* storage, uint8_t phase) {
+  switch (static_cast<SleepPhase>(phase)) {
+    case SleepPhase::Begin: {
+      auto& entry = *::new (storage) SleepEntry;
+      APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
 
-    // Sleep may end in a power-off (battery death, latch); persist the clock
-    // floor now so a later cold boot resumes from it.
-    trustedtime::note();
+      // Sleep may end in a power-off (battery death, latch); persist the clock
+      // floor now so a later cold boot resumes from it.
+      trustedtime::note();
 
-    // Stop Bluetooth before plugin delivery can start WiFi; a timeout defers delivery.
-    deepSleepInProgress = true;
-    const bool bluetoothStopped = bleturner::beforeSleep(2000);
-    if (!bluetoothStopped) LOG_ERR("SLP", "Bluetooth did not stop; deferring sleep-event delivery");
-    beginReaderSleepPage();
-    auto& network = entry.network;
-    network = SleepNetwork(bluetoothStopped);
-    deliverSleepPluginEvents(network);
-
-    entry.quickResume = SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME ||
-                        (fromTimeout && SETTINGS.quickResumeSleepScreen ==
-                                            CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT);
-    // Every sleep mode leaves a complete retained frame on the e-ink panel. Keep
-    // it visible until the first useful reader or home paint replaces it.
-    APP_STATE.showBootScreen = false;
-
-    return;
+      // Stop Bluetooth before plugin delivery can start WiFi; a timeout defers delivery.
+      deepSleepInProgress = true;
+      const bool bluetoothStopped = bleturner::beforeSleep(2000);
+      if (!bluetoothStopped) LOG_ERR("SLP", "Bluetooth did not stop; deferring sleep-event delivery");
+      beginReaderSleepPage();
+      entry.network = SleepNetwork(bluetoothStopped);
+      return true;
+    }
+    case SleepPhase::Join:
+      return std::launder(reinterpret_cast<SleepEntry*>(storage))->network.join(true);
+    case SleepPhase::BeforeSave: {
+      auto& entry = *std::launder(reinterpret_cast<SleepEntry*>(storage));
+      entry.quickResume =
+          SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME ||
+          (fromTimeout && SETTINGS.quickResumeSleepScreen ==
+                              CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT);
+      // Every sleep mode leaves a complete retained frame on the e-ink panel. Keep
+      // it visible until the first useful reader or home paint replaces it.
+      APP_STATE.showBootScreen = false;
+      return true;
+    }
+    case SleepPhase::Finish:
+      break;
   }
 
   auto& entry = *std::launder(reinterpret_cast<SleepEntry*>(storage));
@@ -569,6 +551,7 @@ void enterDeepSleep(bool fromTimeout, uintptr_t* storage, bool afterSave) {
 
   powerManager.startDeepSleep(gpio, wakeOnHeldButton);
   std::destroy_at(&entry);
+  return true;
 }
 
 namespace {

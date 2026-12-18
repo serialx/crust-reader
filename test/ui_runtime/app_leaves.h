@@ -99,7 +99,7 @@ inline XpAppRuntime appTestRuntime() {
       .settings_save = [](const XpAppSettings* settings) -> void {},
       .ble_tick = [](const XpAppBleScene* scene) -> uint8_t { return {}; },
       .ble_before_screen_change = [](uint8_t reader) -> uint8_t { return {}; },
-      .sleep_enter = [](bool, uintptr_t*, bool) {},
+      .sleep_enter = [](bool, uintptr_t*, uint8_t) { return true; },
       .diagnostic = [](uint8_t event, uint32_t first, uint32_t second) -> void {},
       .render_lock = [](void) -> void* { return {}; },
       .render_try_lock = [](void) -> void* { return {}; },

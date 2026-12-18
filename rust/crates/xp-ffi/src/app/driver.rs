@@ -53,16 +53,56 @@ fn now(app: &App) -> u32 {
 fn elapsed(app: &App, since: u32) -> u32 {
     now(app).wrapping_sub(since)
 }
+
+// Matches SleepPhase in main.cpp.
+#[repr(u8)]
+enum SleepPhase {
+    Begin,
+    #[cfg(not(any(test, feature = "app-test")))]
+    Join,
+    BeforeSave = 2,
+    Finish,
+}
+
+#[cfg(not(any(test, feature = "app-test")))]
+#[inline(never)]
+unsafe fn sleep_events(app: &App, timeout: bool, entry: *mut usize) {
+    // Queue the activity's session before sleep.enter and finish the metadata
+    // visit before opening any outbox.
+    app.navigation.prepare_sleep(app);
+    let mut info = None::<(i32, i32)>;
+    unsafe extern "C" fn progress(ctx: *mut core::ffi::c_void, view: *const abi::Screenshot) {
+        // The visitor lends its snapshot only for this call.
+        let view = &*view;
+        if view.reader_type != 0 {
+            *ctx.cast::<Option<(i32, i32)>>() =
+                Some((view.progress_percent, view.end_progress_percent));
+        }
+    }
+    unsafe {
+        super::screenshot_info(progress, core::ptr::addr_of_mut!(info).cast());
+        app.epub.emit_sleep(info);
+        if ((app.epub.wifi_connected)() != 0 || crate::plugin::drain::wants_connect())
+            && (app.runtime.sleep_enter)(timeout, entry, SleepPhase::Join as u8)
+        {
+            crate::plugin::drain::before_sleep();
+        }
+    }
+}
+
 fn sleep(app: &App, timeout: bool) {
+    // The native lock and network live across delivery and the state save,
+    // including a failed save.
     unsafe {
         app.runtime.frontlight_set(0);
-        // Both calls borrow the same word. The first constructs the native
-        // entry and the second consumes it, even when the write failed.
         let mut entry = core::mem::MaybeUninit::<usize>::uninit();
-        (app.runtime.sleep_enter)(timeout, entry.as_mut_ptr(), false);
+        (app.runtime.sleep_enter)(timeout, entry.as_mut_ptr(), SleepPhase::Begin as u8);
+        #[cfg(not(any(test, feature = "app-test")))]
+        sleep_events(app, timeout, entry.as_mut_ptr());
+        (app.runtime.sleep_enter)(timeout, entry.as_mut_ptr(), SleepPhase::BeforeSave as u8);
         #[cfg(not(test))]
         crate::settings::save::save_sleep_state();
-        (app.runtime.sleep_enter)(timeout, entry.as_mut_ptr(), true);
+        (app.runtime.sleep_enter)(timeout, entry.as_mut_ptr(), SleepPhase::Finish as u8);
     }
 }
 

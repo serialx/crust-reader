@@ -253,7 +253,7 @@ unsafe extern "C" fn runtime_ble_tick(_arg0: *const BleScene) -> u8 {
 unsafe extern "C" fn runtime_ble_before_screen_change(_arg0: u8) -> u8 {
     panic!("unexpected runtime callback: ble_before_screen_change")
 }
-unsafe extern "C" fn runtime_sleep_enter(_: bool, _: *mut usize, _: bool) {
+unsafe extern "C" fn runtime_sleep_enter(_: bool, _: *mut usize, _: u8) -> bool {
     panic!("unexpected runtime callback: sleep_enter")
 }
 unsafe extern "C" fn runtime_diagnostic(_arg0: u8, _arg1: u32, _arg2: u32) {

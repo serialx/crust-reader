@@ -63,7 +63,7 @@ def binding(a, b, why):
     dyn[a, b] = why
 
 
-# S1 can inline the sleep helper. Both runtime calls still use slot 0x64.
+# S1 can inline the sleep helper. Three entry calls here, plus the optional join in sleep_events.
 driver = "xp_ffi::app::driver::sleep"
 if driver not in f:
     driver = "xp_app_loop"
@@ -132,7 +132,7 @@ def indirect_proof(a, b):
         sites.append(dict(pc=pc, instructions=window + [line]))
     assert sites, (a, b)
     if (a, b) == (driver, sleep):
-        assert len(sites) == 2, sites
+        assert len(sites) == 3, sites
     return dict(target=f[b]["address"], callee_frame=f[b]["frame"], sites=sites)
 
 

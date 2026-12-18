@@ -109,10 +109,10 @@ if "sidecar parser" in prefix["branches"]:
     routes_spec["sidecar fields"] = base + [fields]
 runtime, = [edge for edge in prefix["edges"] if edge.get("table") == "appRuntime()::runtime + 0x64"]
 for name, chain in spec["routes"].items():
-    # metadata.py verifies the same two calls around the save in either caller.
+    # metadata.py verifies the four calls around delivery and the save in either caller.
     actual = [frame["name"] for frame in prefix["branches"][name]["frames"]]
     if runtime["caller"] == "xp_app_loop":
-        assert chain[3:6] == ["xp_app_loop", "xp_ffi::app::driver::sleep", runtime["target"]]
+        assert chain[3:6] == ["xp_app_loop", "xp_ffi::app::driver::sleep", "xp_ffi::app::driver::sleep_events"]
         assert actual == chain[:4] + chain[5:], name
     else:
         assert actual == chain, name

@@ -25,15 +25,30 @@ for mode, source in [('native', a.baseline_source), ('mixed', ROOT)]:
     if mode == 'native':
         cmd.append('-DPLUGIN_READER_NATIVE_ONLY')
     subprocess.run(cmd, check=True)
-for scenario in range(9):
+for scenario in range(15):
     outputs = []
     for mode in ['native', 'mixed']:
         output = subprocess.check_output([str(a.build/mode), str(scenario)])
         (a.build/f'{mode}-{scenario}.txt').write_bytes(output)
         outputs.append(output)
     assert outputs[0] == outputs[1], f'outbox/file trace changed in scenario {scenario}'
+    if scenario >= 9:
+        requests = [line.split(b'/')[-2:] for line in outputs[1].splitlines() if line.startswith(b'begin ')]
+        queued = [0, 1, 3, 6, 6, 6][scenario - 9]
+        consumed = [0, 1, 3, 4, 1, 1][scenario - 9]
+        expected = [[str(i).encode(), b'123'] for i in range(consumed + (scenario == 14))]
+        if queued < 4:
+            expected.append([b'72', b'1734212345'])
+        assert requests == expected, (scenario, requests)
+        lines = [line for line in outputs[1].splitlines() if line.startswith(b'FILE /plugins/p0/events.jsonl ')]
+        if queued < 4:
+            assert not lines
+        else:
+            suffix = [json.loads(row) for row in bytes.fromhex(lines[0].split()[-1].decode()).splitlines()]
+            assert [row['id'] for row in suffix[:-1]] == [f'seed-{i}' for i in range(consumed, queued)]
+            assert suffix[-1]['e'] == 'sleep.enter' and suffix[-1]['vars']['percent'] == '72'
     if scenario == 8:
         line = next(line for line in outputs[1].splitlines() if line.startswith(b'FILE /plugins/p0/events.jsonl '))
         events = [json.loads(item)['e'] for item in bytes.fromhex(line.split()[-1].decode()).splitlines()]
         assert events == ['reader.exit', 'sleep.enter'] * 2
-print('reader events: 9 native/mixed pairs, exact outbox bytes and file traces passed')
+print('reader events: 15 native/mixed pairs, exact outbox bytes and file traces passed')

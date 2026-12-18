@@ -12,9 +12,11 @@
 
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <new>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "BookCacheUtils.h"
@@ -169,18 +171,33 @@ const XpPluginSubscriber* subscriptionView() { return subscribers; }
 
 bool anySubscriber(Event e) { return xp_plugin_any(subscribers, static_cast<uint32_t>(e)); }
 uint8_t subscriptionMask(const char* plugin) { return xp_plugin_mask(subscribers, span(plugin)); }
+namespace {
+XpPluginSpan readQueue(void* p, const Subscriber* sub) {
+  auto& raw = *static_cast<std::string*>(p);
+  std::string{}.swap(raw);
+  if (!Storage.readBoundedFile("PEVT", outboxPath(*sub), MAX_OUTBOX_BYTES + MAX_EVENT_LINE, raw)) return {};
+  return span(raw);
+}
+
+void connectBuffer(void* p, XpPluginConnectOps* ops) {
+  static_assert(sizeof(std::string) <= XP_PLUGIN_SLEEP_WORDS * sizeof(void*) && alignof(std::string) <= 8);
+  if (ops) {
+    *ops = {new (p) std::string, readQueue};
+  } else {
+    std::destroy_at(static_cast<std::string*>(p));
+  }
+}
+
+void drainBudget(void* p, size_t attempts, uint32_t elapsedMs) {
+  static_assert(sizeof(DrainBudget) <= XP_PLUGIN_SLEEP_WORDS * sizeof(void*) && alignof(DrainBudget) <= 8);
+  static_assert(std::is_trivially_destructible_v<DrainBudget>);
+  new (p) DrainBudget(attempts, elapsedMs, []() -> uint32_t { return millis(); });
+}
+}  // namespace
+
 bool wantsConnectAny() {
   std::string contents;
-  static const XpPluginConnectOps opsCallbacks{
-      nullptr, [](void* p, const Subscriber* sub) {
-        auto& raw = *static_cast<std::string*>(p);
-        std::string{}.swap(raw);
-        if (!Storage.readFileToString("PEVT", outboxPath(*sub), MAX_OUTBOX_BYTES + MAX_EVENT_LINE, raw))
-          return XpPluginSpan{};
-        return span(raw);
-      }};
-  auto ops = opsCallbacks;
-  ops.ctx = &contents;
+  const XpPluginConnectOps ops{&contents, readQueue};
   return xp_plugin_wants_connect(subscribers, &ops);
 }
 
@@ -603,7 +620,9 @@ constexpr XpPluginOutbox outboxServices() {
               kv.first = (metadata ? "{meta." : "{cfg.") + kv.first + "}";
           },
           delivery,
-          transport};
+          transport,
+          connectBuffer,
+          drainBudget};
 }
 }  // namespace
 

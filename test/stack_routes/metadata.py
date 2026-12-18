@@ -86,15 +86,16 @@ for side in ("candidate",):
             "sum": sum(frames[n] for n in names),
         }
 
-    sleep = find(r"enterDeepSleep\(bool, unsigned int\*, bool\)")
-    emit = find(r"pluginevents::emit\(pluginevents::Event, pluginevents::Var const\*, unsigned int\)")
+    sleep = find(r"enterDeepSleep\(bool, unsigned int\*, unsigned char\)")
+    events = "xp_ffi::app::driver::sleep_events"
+    progress = "xp_ffi::app::epub::events::progress"
+    emit = "xp_ffi::app::epub::events::emit"
     # offsetof(XpAppRuntime, sleep_enter) is 0x64 in the X3 compiler.
     runtime_address = slot_address("(anonymous namespace)::appRuntime()::runtime", 0x64)
     slot = addresses[runtime_address]
     assert slot == sleep, slot
-    worker = [call["name"] for call in calls[sleep] if "deliverSleepPluginEvents" in call["name"]]
-    assert len(worker) <= 1
-    path = [sleep, *worker, emit, "xp_plugin_emit"]
+    # The bookless branch goes directly to emit. Charge the longer reader path.
+    path = [events, progress, emit, "xp_plugin_emit"]
 
     def direct(parent, child):
         witnesses = [c for c in calls[parent] if c["name"] == child]
@@ -122,13 +123,20 @@ for side in ("candidate",):
         driver = app
     path = [task, app_wrapper, manager, app] + path
     branches = {"emitter": route(*path)}
-    edges = [witness(a, b) for a, b in zip(path, path[1:]) if a != driver]
+    edges = [witness(a, b) for a, b in zip(path, path[1:])]
+    edges.append(witness(events, emit))
     runtime_instructions = register_call(driver, lambda reg, lines: loaded_from(reg, lines, 100))
-    assert len(runtime_instructions) == 2, driver
-    # Prove both phases bracket the save even when the helper is inlined.
-    first, second = (int(site[-1].split(":")[0], 16) for site in runtime_instructions)
+    assert len(runtime_instructions) == 3, driver
+    begin, before_save, finish = (int(site[-1].split(":")[0], 16) for site in runtime_instructions)
+    select, = direct(driver, events)
+    join, = register_call(events, lambda reg, lines: loaded_from(reg, lines, 100))
+    drain, = direct(events, "xp_ffi::plugin::drain::before_sleep")
     save, = direct(driver, "xp_ffi::settings::save::save_sleep_state")
-    assert first < int(save["pc"], 16) < second
+    assert begin < int(select["pc"], 16) < before_save < int(save["pc"], 16) < finish
+    assert int(join[-1].split(":")[0], 16) < int(drain["pc"], 16)
+    edges.append(witness(events, drain["name"]))
+    edges.append({"caller": events, "target": slot, "address": hex(runtime_address),
+                  "frame": frames[events], "target_frame": frames[slot], "instructions": join})
     edges.append(
         {
             "caller": driver,

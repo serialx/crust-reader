@@ -132,13 +132,26 @@ pub(super) unsafe fn open(ports: &Ports, path: XpAppText) {
     emit(ports, Event::ReaderOpen, &[var(c"book", terminated(path))]);
 }
 // percent comes from export_percent and is in 0–100.
-#[inline(never)]
 pub(super) unsafe fn exit(ports: &Ports, path: XpAppText, percent: i32, end_percent: i32) {
+    progress(ports, Event::ReaderExit, path, percent, end_percent);
+}
+
+// reader.exit fires after the sleep drain. Include the current progress now.
+pub(super) unsafe fn sleep(ports: &Ports, book: Option<(XpAppText, i32, i32)>) {
+    if let Some((path, percent, end_percent)) = book.filter(|(path, _, _)| path.len != 0) {
+        progress(ports, Event::SleepEnter, path, percent, end_percent);
+    } else {
+        emit(ports, Event::SleepEnter, &[]);
+    }
+}
+
+#[inline(never)]
+unsafe fn progress(ports: &Ports, event: Event, path: XpAppText, percent: i32, end_percent: i32) {
     let percent = decimal::<8>(percent.into());
     let end_percent = decimal::<8>(end_percent.into());
     emit(
         ports,
-        Event::ReaderExit,
+        event,
         &[
             var(c"book", terminated(path)),
             var(c"percent", percent.as_ptr().cast()),
@@ -171,5 +184,25 @@ pub(super) unsafe fn session(
             var(c"end_progress_bp", to.as_ptr().cast()),
             var(c"progress_scale", c"10000".as_ptr()),
         ],
+    );
+}
+
+#[cfg(not(feature = "app-test"))]
+impl super::abi::XpEpubLeaves {
+    pub(in crate::app) unsafe fn emit_sleep(&self, info: Option<(i32, i32)>) {
+        // state_open_path lends the terminated app path through the synchronous append.
+        let book = info.map(|(start, end)| ((self.state_open_path)(), start, end));
+        sleep(&self.event_ports(), book);
+    }
+}
+
+#[cfg(all(feature = "chapter-test", not(feature = "app-test")))]
+#[no_mangle]
+unsafe extern "C" fn xp_test_emit_sleep(
+    leaves: &super::abi::XpEpubLeaves,
+    info: &super::app_abi::Screenshot,
+) {
+    leaves.emit_sleep(
+        (info.reader_type != 0).then_some((info.progress_percent, info.end_progress_percent)),
     );
 }

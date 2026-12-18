@@ -4,7 +4,7 @@ use super::app_abi::FontOwner;
 
 impl XpEpubLeaves {
     #[cfg(not(feature = "app-test"))]
-    fn event_ports(&self) -> super::events::Ports {
+    pub(super) fn event_ports(&self) -> super::events::Ports {
         super::events::Ports {
             subscribers: self.subscribers,
             codec: self.event_codec,

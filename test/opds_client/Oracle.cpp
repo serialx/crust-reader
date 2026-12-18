@@ -1,5 +1,6 @@
 #include <HttpText.h>
 #include <OpdsClient.h>
+#include <network/HttpDownloader.h>
 #include <network/HttpTransfer.h>
 #include <network/OpdsHttpTransport.h>
 #include <util/UrlUtils.h>
@@ -90,6 +91,8 @@ void oracle(const Fields& in) {
       }
     }
   }
+  number(HttpDownloader::lastStatus());
+  number(HttpDownloader::lastAnswerRedirected());
   number(client.useBasicAuth());
   number(client.credentialsMissing());
   number(client.tokensDirty());
@@ -182,7 +185,12 @@ const XpHttpLeaves& leaves() {
                                        },
                                        [](int32_t) { return 0; }};
   static const XpHttpDiagnosticsRetireZ1 log{[](XpHttpDiagnostic, Bytes, Bytes, size_t, size_t) {}};
-  static const XpHttpLeaves table{&sdk, nullptr, &radio, &textLeaves, &log};
+  // The common transfer borrows this table even for a form. No file
+  // operation belongs to a client handshake.
+  static const XpHttpFileLeaves files{[](void*, Native) -> bool { abort(); },
+                                      [](void*, XpHttpBytes) -> size_t { abort(); }, [](void*, bool) { abort(); },
+                                      [](Native) -> bool { abort(); }, [](Native, Native) -> bool { abort(); }};
+  static const XpHttpLeaves table{&sdk, &files, &radio, &textLeaves, &log};
   return table;
 }
 }  // namespace httptransfer

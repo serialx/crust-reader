@@ -167,6 +167,8 @@ fn run(input: [&[u8]; 9], http: Http, wolf: bool) -> Result<(), Error> {
             Err(Failure::FetchFailed) => number(4),
         },
     }
+    number(catalog.client.http.last_status as u32);
+    number(catalog.client.http.last_redirected as u32);
     number(catalog.client.basic() as u32);
     number(catalog.client.missing() as u32);
     number(catalog.tokens_dirty() as u32);

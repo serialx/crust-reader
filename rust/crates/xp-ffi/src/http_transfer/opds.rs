@@ -16,6 +16,10 @@ extern crate alloc;
 use alloc::vec::Vec;
 
 pub struct Http<'a> {
+    // The browser reads the last catalog answer after a failed login.
+    // Direct form posts and implicit hops leave these values alone.
+    pub last_status: i32,
+    pub last_redirected: bool,
     leaves: &'a Leaves,
     storage: *mut c_void,
     challenge: unsafe fn(*mut c_void) -> Bytes,
@@ -71,6 +75,8 @@ impl<'a> Http<'a> {
         notify: fn(Phase),
     ) -> Self {
         Self {
+            last_status: 0,
+            last_redirected: false,
             leaves,
             storage,
             challenge,
@@ -109,7 +115,6 @@ impl<'a> Http<'a> {
         let language = pool.copy(span(get.language));
         let mut form = pool.empty();
         let mut status = 0;
-        let mut redirected = false;
         // Only bytes are read for these fields. configure constructs a
         // separate native Bearer string and catalog_entry owns current.
         let bytes = |s: &[u8]| NativeText {
@@ -136,8 +141,8 @@ impl<'a> Http<'a> {
             consumer: &consumer,
             cancel_flag: ptr::null(),
             status_output: &mut status,
-            last_status: ptr::null_mut(),
-            last_redirected: &mut redirected,
+            last_status: &mut self.last_status,
+            last_redirected: &mut self.last_redirected,
             capture_error_body: get.capture_error,
             downgrade_redirects: false,
             client_storage: self.storage,
@@ -153,7 +158,7 @@ impl<'a> Http<'a> {
             Response {
                 ok,
                 status,
-                redirected,
+                redirected: self.last_redirected,
                 challenge,
             },
             copy(form.slice())?,

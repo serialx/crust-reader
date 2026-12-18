@@ -36,7 +36,6 @@ callback Legacy.screenshot_info # Copies native screenshot metadata through the 
 callback EPUB.clipping_physical # Nested callback struct; not inferred from pointer-to-struct type.
 owned App.book_open xp_book_epub_key book # Formats the native path hash in caller storage without callbacks or allocation.
 inherited App.book_generate_thumb R4 # Book thumbnail/image facade relay.
-inherited App.library_rebuild R3a # The borrowed metadata service still calls the native EPUB and XTC facades.
 physical EPUB.child_definition_selection_child xp_dictionary_registry xp_display_execute_source # 6b863e485: Constructor retains the onEnter vtable address; DefinitionLookup mode always bypasses the registry. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
 deferred EPUB.child_definition_selection_child R6 # Deferred dictionary/selection/chapter child bridge.
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.

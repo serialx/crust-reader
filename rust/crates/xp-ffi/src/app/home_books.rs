@@ -99,6 +99,22 @@ impl Xtc {
         unsafe { xtc_owner::page_count(self.owner) }
     }
 
+    pub(super) fn metadata(&self, path: &[u8]) -> Option<crate::library::builder::BookMetadata> {
+        // Both strings remain live until the parser closes. Do not load chapters.
+        let mut view = core::mem::MaybeUninit::uninit();
+        unsafe {
+            xtc_owner::xp_xtc_owner_view(self.owner, false, view.as_mut_ptr());
+            let view = view.assume_init();
+            let title = if view.title_len == 0 {
+                xp_core::book::residual::xtc_title(path)
+            } else {
+                core::slice::from_raw_parts(view.title, view.title_len)
+            };
+            let author = core::slice::from_raw_parts(view.author, view.author_len);
+            crate::library::builder::BookMetadata::copy(title, author)
+        }
+    }
+
     fn generate(&mut self, cache: abi::Text, height: i32) -> ThumbnailResult {
         let mut oom = false;
         unsafe {

@@ -704,6 +704,8 @@ bool Epub::load(const bool buildIfMissing, const bool skipLoadingCss) {
   return xp_book_load(&services, buildIfMissing, skipLoadingCss) != 0;
 }
 
+#ifdef XP_APP_TEST
+// Native reference for the book and library differential tests.
 bool Epub::loadMetadata(std::string& title, std::string& author) {
   if (!requireOwned()) return false;
   struct Context {
@@ -785,6 +787,7 @@ bool Epub::loadMetadataFromSource(std::string& title, std::string& author) {
                                         }};
   return xp_book_metadata_source(&services) != 0;
 }
+#endif
 
 bool Epub::loadSyncMetadata(SyncMetadata& metadata) {
   if (borrowedBook && filepath.empty()) return false;

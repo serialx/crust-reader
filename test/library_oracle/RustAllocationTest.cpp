@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-#include "Epub.h"
 #include "LibraryBuilder.h"
 #include "LibraryIndexFile.h"
+#include "LibraryMetadata.h"
 #include "xp_ffi.h"
 
 extern "C" void xp_test_fail_allocation_after(size_t count);

@@ -654,6 +654,12 @@ Home and Sleep use the shared Rust load transaction with the cache path
 resolved by `Epub`. Sleep builds missing metadata, skips CSS and lends the
 cover path to the native converter. The converter releases any protection
 before the bitmap is painted.
+
+Library rebuilds use the Rust book owner directly. EPUB metadata uses Home's
+cache validation. On a miss, one ZIP stays open from the container through the
+metadata-only OPF pass, with no protection setup or cache build. XTC and XTCH
+use the Home parser without loading chapters. TXT and Markdown keep their
+filename titles.
 Book-owner logs use the leaf described under [Diagnostics](#diagnostics).
 
 Image failure reset, RAM-cache release and decoded-cache eligibility run

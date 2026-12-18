@@ -97,6 +97,8 @@ inline void logPrintf(const char* level, const char* origin, const char* format,
   CssParser::ParseResult parseCssFiles(CssParser::CacheStatus) const;
   bool openProtection();
   bool load(bool, bool);
+  bool loadMetadata(std::string&, std::string&);
+  bool loadMetadataFromSource(std::string&, std::string&);
   XpBookMetadataServices cacheServices() const;
   void setupCacheDir() const;
   struct ItemContext;''')
@@ -107,6 +109,7 @@ inline void logPrintf(const char* level, const char* origin, const char* format,
     txt = (ROOT / 'lib/Txt/Txt.cpp').read_text()
     methods = [definition(epub, 'XpBookBorrow borrow(std::string_view text)'), definition(epub, 'std::string_view view(XpBookBorrow text)'), definition(epub, 'struct Epub::DocumentContext') + ';']
     methods += [definition(epub, signature) for signature in (
+        'bool Epub::loadMetadata(', 'bool Epub::loadMetadataFromSource(',
         'XpBookDocumentServices Epub::documentServices(', 'bool Epub::findContentOpfFile(', 'bool Epub::parseContentOpf(',
         'bool Epub::parseTocNcxFile()', 'bool Epub::parseTocNavFile()', 'void Epub::discoverCssFilesFromZip()',
         'CssParser::ParseResult Epub::parseCssFiles(', 'bool Epub::openProtection()', 'bool Epub::load(const bool',
@@ -244,6 +247,19 @@ def persisted_files(cache):
             for path in cache.rglob('*') if path.is_file()}
 
 
+def check_library(binary, case, seed, stage, fault=0):
+    # Include every seek and read, even the cache validation and ZIP member search.
+    traces = []
+    for mode in ('library-native', 'library-rust'):
+        restore(case / 'cache', seed)
+        data, query = capture(binary, case, mode, 0, fault, case / f'{mode}-{stage}-{fault}.log')
+        assert persisted_files(case / 'cache') == seed
+        io = [line for line in data.splitlines() if line.startswith((b'io ', b'close ', b'remove'))]
+        traces.append((values(data), query, io))
+    assert traces[0] == traces[1], (case, stage, fault, traces)
+    return len([line for line in traces[0][2] if line.startswith(b'io ')])
+
+
 def main(output):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--success-only', action='store_true',
@@ -274,6 +290,15 @@ def main(output):
         for skip in (0, 1):
             seed = {}
             for stage in ('cold', 'warm'):
+                if skip == 0:
+                    steps = check_library(binary, case, seed, stage)
+                    if name == 'crosspoint-table-edge-cases' and stage == 'warm':
+                        for length in (0, 3, 14, len(seed['book.bin']) // 2 - 1):
+                            check_library(binary, case, {'book.bin': seed['book.bin'][:length * 2]},
+                                          f'truncated-{length}')
+                    if not args.success_only:
+                        for fault in range(1, steps + 1):
+                            check_library(binary, case, seed, stage, fault)
                 captures, persisted, queries = [], [], []
                 for mode in ('native', 'rust'):
                     restore(cache, seed)

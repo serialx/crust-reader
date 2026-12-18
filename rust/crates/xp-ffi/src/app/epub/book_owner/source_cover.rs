@@ -182,6 +182,7 @@ impl Source<'_> {
             &self.items(),
             Some(&mut archive),
             Kind::Opf,
+            false,
             &mut document::Paths::default(),
             &mut metadata,
             None,

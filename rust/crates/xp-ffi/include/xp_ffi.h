@@ -1671,7 +1671,9 @@ typedef struct {
   uint8_t* (*allocate)(void*, size_t);
   void (*release)(void*, uint8_t*);
   uint32_t (*clock)(void*, uint8_t);
-  uint8_t (*metadata)(void*, const uint8_t*, uint8_t, uint8_t**, size_t*, const uint8_t**, size_t*);
+#ifdef XP_APP_TEST
+  bool (*test_metadata)(const uint8_t*, const uint8_t**, size_t*, const uint8_t**, size_t*);
+#endif
 } XpLibraryServices;
 size_t xp_library_text(uint8_t*, size_t, uint8_t);
 uint8_t xp_library_matches(const uint8_t*, size_t, const uint8_t*, size_t);

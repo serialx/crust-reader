@@ -64,7 +64,9 @@ class Epub {
   // User-presentable reason the encrypted-entry accessor could not be opened.
   std::string protectionError;
 
+#ifdef XP_APP_TEST
   bool loadMetadataFromSource(std::string& title, std::string& author);
+#endif
   XpBookMetadataServices cacheServices() const;
   struct DocumentContext;
   static XpBookDocumentServices documentServices(DocumentContext&);
@@ -98,7 +100,9 @@ class Epub {
   void borrowForSync(void* book, const XpSyncBookView& view);
   ~Epub() = default;
   bool load(bool buildIfMissing = true, bool skipLoadingCss = false);
+#ifdef XP_APP_TEST
   bool loadMetadata(std::string& title, std::string& author);
+#endif
   bool loadSyncMetadata(SyncMetadata& metadata);
   bool clearCache() const;
   void setupCacheDir() const;

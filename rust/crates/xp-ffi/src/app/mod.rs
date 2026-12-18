@@ -43,7 +43,7 @@ mod header;
 mod hints;
 mod home;
 mod home_books;
-mod home_library;
+pub(crate) mod home_library;
 mod home_text;
 mod home_thumbnail;
 mod icons;

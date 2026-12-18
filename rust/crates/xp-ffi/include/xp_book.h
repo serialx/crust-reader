@@ -276,8 +276,10 @@ typedef struct XpBookMetadataServices {
   uint8_t (*operation)(void*, uint32_t);
   void (*diagnostic)(void*, uint32_t);
 } XpBookMetadataServices;
+#ifdef XP_APP_TEST
 uint8_t xp_book_metadata(const XpBookMetadataServices*);
 uint8_t xp_book_metadata_source(const XpBookMetadataServices*);
+#endif
 uint8_t xp_book_sync_metadata(const XpBookMetadataServices*);
 uint8_t xp_book_clear_cache(const XpBookMetadataServices*);
 void xp_book_setup_cache(const XpBookMetadataServices*);

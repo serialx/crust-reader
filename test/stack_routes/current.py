@@ -181,13 +181,17 @@ def qualify(spec, functions, blocks, att, work, proof):
                 chain[i+1:i+1] = [request, replay, one("(anonymous namespace)::deliver((anonymous namespace)::Delivery const&"),
                                   deliver, use, popup, one("ListBandPresentation::submitPopup("),
                                   record, one(record, "::{lambda(XpUiPlan&)")]
-        # The shared OPF parser now has its own linked frame between load and run.
+        # Charge the OPF parser unless load calls run directly after inlining.
         load = "xp_ffi::app::epub::book_owner::load::operation"
         document = "xp_ffi::app::epub::book_owner::package::document"
         if load in chain:
             i = chain.index(load) + 1
             if chain[i:i+1] == [f"<{document}::Context>::run"]:
-                chain.insert(i, document + "::parse")
+                run = chain[i]
+                if not any(edge["name"] == run and edge["target"] and
+                           int(edge["target"], 16) == int(functions[run]["address"], 16)
+                           for edge in functions[load]["calls"]):
+                    chain.insert(i, document + "::parse")
         # The mode table lost its third slot. Follow the surviving callbacks
         # and charge the shared header, footer, mask and App text paths.
         for i, name in enumerate(chain):

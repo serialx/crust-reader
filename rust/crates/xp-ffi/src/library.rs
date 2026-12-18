@@ -215,8 +215,6 @@ pub unsafe extern "C" fn xp_library_book(path: *const u8, len: usize) -> u8 {
 /// Services and callbacks remain live for the call. Callbacks never unwind,
 /// retain borrowed buffers, or reenter Rust. Allocation returns zeroed,
 /// max_align_t-aligned exclusive storage, released by the matching callback.
-/// Metadata lends a writable title and readable author until the release call
-/// (operation 2, with null path/output arguments), which frees both owners.
 /// Root borrows len bytes including a final NUL; stats and dirty are exclusive.
 /// Returns Failed=0, Unchanged=1, EmitFailed=2, Installed=3. After Installed,
 /// the caller logs the summary and invokes xp_library_dirty with operation 2.

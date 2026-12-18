@@ -34,32 +34,69 @@ pub struct Services {
     pub allocate: unsafe extern "C" fn(*mut c_void, usize) -> *mut u8,
     pub release: unsafe extern "C" fn(*mut c_void, *mut u8),
     pub clock: unsafe extern "C" fn(*mut c_void, u8) -> u32,
-    pub metadata: unsafe extern "C" fn(
-        *mut c_void,
-        *const u8,
-        u8,
-        *mut *mut u8,
-        *mut usize,
-        *mut *const u8,
-        *mut usize,
-    ) -> u8,
+    #[cfg(feature = "app-test")]
+    pub test_metadata: Option<
+        unsafe extern "C" fn(
+            *const u8,
+            *mut *const u8,
+            *mut usize,
+            *mut *const u8,
+            *mut usize,
+        ) -> bool,
+    >,
 }
-struct MetadataLoan<'a>(&'a Services);
-impl Drop for MetadataLoan<'_> {
-    fn drop(&mut self) {
-        unsafe {
-            (self.0.metadata)(
-                self.0.ctx,
-                ptr::null(),
-                2,
-                ptr::null_mut(),
-                ptr::null_mut(),
-                ptr::null_mut(),
-                ptr::null_mut(),
-            );
+
+pub(crate) struct BookMetadata {
+    title: Text,
+    author: Text,
+}
+impl BookMetadata {
+    pub(crate) fn owned(title: Vec<u8>, author: Vec<u8>) -> Self {
+        Self {
+            title: Text::Heap(title),
+            author: Text::Heap(author),
         }
     }
+
+    pub(crate) fn copy(title: &[u8], author: &[u8]) -> Option<Self> {
+        Some(Self {
+            title: copy(title)?,
+            author: copy(author)?,
+        })
+    }
 }
+
+impl Services {
+    // A missing book record falls back to the filename. A staging allocation
+    // failure aborts the rebuild and leaves the old index in place.
+    fn metadata(&self, path: &[u8], xtc: bool) -> Result<Option<BookMetadata>, ()> {
+        #[cfg(feature = "app-test")]
+        if let Some(lookup) = self.test_metadata {
+            let (mut title, mut author) = (ptr::null(), ptr::null());
+            let (mut title_len, mut author_len) = (0, 0);
+            // The synthetic index fixtures lend both strings until the next lookup.
+            unsafe {
+                if !lookup(
+                    path.as_ptr(),
+                    &mut title,
+                    &mut title_len,
+                    &mut author,
+                    &mut author_len,
+                ) {
+                    return Ok(None);
+                }
+                return BookMetadata::copy(
+                    super::bytes(title, title_len),
+                    super::bytes(author, author_len),
+                )
+                .map(Some)
+                .ok_or(());
+            }
+        }
+        crate::app::home_library::metadata(&path[..path.len() - 1], xtc)
+    }
+}
+
 #[derive(Default)]
 #[repr(C)]
 pub struct Stats {
@@ -878,42 +915,24 @@ impl Walk<'_, '_> {
         }
         if !reuse && expected {
             self.stats.parsed += 1;
-            let (mut title_ptr, mut author_ptr) = (ptr::null_mut(), ptr::null());
-            let (mut title_len, mut author_len) = (0, 0);
-            let loaded = unsafe {
-                (self.s.metadata)(
-                    self.s.ctx,
-                    path.as_ptr(),
-                    u8::from(xtc),
-                    &mut title_ptr,
-                    &mut title_len,
-                    &mut author_ptr,
-                    &mut author_len,
-                ) != 0
-            };
-            let _loan = MetadataLoan(self.s);
-            entry.record.metadata = if loaded { 1 } else { 2 };
-            if loaded {
-                if title_len > 0 {
-                    // Fold the loaned title after retaining its on-disk prefix. This
-                    // avoids a second allocation proportional to untrusted metadata.
-                    let title = unsafe { slice::from_raw_parts_mut(title_ptr, title_len) };
+            let loaded = self.stats.allocation(self.s.metadata(path, xtc).ok())?;
+            entry.record.metadata = if loaded.is_some() { 1 } else { 2 };
+            if let Some(book) = loaded {
+                if !book.title.is_empty() {
+                    // Retain the on-disk prefix before folding the owned title in place.
+                    let mut title = book.title;
                     let e = &mut *entry;
                     let shown = title.len().min(255);
                     e.title_len = shown as u8;
                     e.title[..shown].copy_from_slice(&title[..shown]);
-                    let folded = text::fold(title);
+                    let folded = text::fold(&mut title);
                     let n = xp_core::utf8::safe_truncate(&title[..folded.min(96)]);
                     e.record.fold_len = n as u8;
                     e.record.fold[..n].copy_from_slice(&title[..n]);
                     title_book = true;
                     title_staged = true;
                 }
-                if author_len > 0 {
-                    author = self.stats.allocation(copy(unsafe {
-                        slice::from_raw_parts(author_ptr, author_len)
-                    }))?;
-                }
+                author = book.author;
                 author_book = !author.is_empty();
             }
             if !title_book && !author_book {

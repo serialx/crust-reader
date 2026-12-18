@@ -146,8 +146,8 @@ fn with_services(
     setup: abi::LibraryRebuild,
     action: impl FnOnce(&builder::Services, &mut u8, *mut c_void) -> bool,
 ) -> bool {
-    // LibraryBuilder.cpp checks the size and alignment of its ten file handles,
-    // metadata strings and service table. The host HAL stores larger handles.
+    // LibraryBuilder.cpp checks the size and alignment of its ten file handles
+    // and service table. The host HAL stores larger handles.
     const WORDS: usize = if size_of::<usize>() == 4 { 56 } else { 128 };
     let mut storage = MaybeUninit::<[usize; WORDS]>::uninit();
     let ctx = storage.as_mut_ptr().cast();
@@ -163,4 +163,22 @@ fn with_services(
         setup(ctx, ptr::null_mut(), ptr::null());
         result
     }
+}
+
+#[inline(never)]
+pub(crate) fn metadata(path: &[u8], xtc: bool) -> Result<Option<builder::BookMetadata>, ()> {
+    let app = super::app().ok_or(())?;
+    if xtc {
+        return super::home_books::Xtc::open(app.resources, path)
+            .map(|book| book.metadata(path).ok_or(()))
+            .transpose();
+    }
+    let path = Text::copy(path).map_err(|_| ())?;
+    Ok(super::epub::book_owner::library_metadata(
+        &path,
+        app.resources,
+        app.epub,
+        app.runtime.now_ms,
+    )
+    .map(|(title, author)| builder::BookMetadata::owned(title, author)))
 }

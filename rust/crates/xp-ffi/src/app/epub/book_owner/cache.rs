@@ -16,6 +16,7 @@ pub(super) enum Error {
 pub(super) enum Consumer {
     Reader,
     Native,
+    Library,
 }
 
 pub(super) struct Spine {
@@ -38,6 +39,7 @@ struct Cursor<'a> {
     position: u32,
     limit: u32,
     failed: bool,
+    probe_short_reads: bool,
 }
 
 impl<'a> Cursor<'a> {
@@ -47,6 +49,7 @@ impl<'a> Cursor<'a> {
             position: 0,
             limit: file.size(),
             failed: false,
+            probe_short_reads: false,
         }
     }
 
@@ -60,7 +63,10 @@ impl<'a> Cursor<'a> {
     }
 
     fn read(&mut self, bytes: &mut [u8]) -> bool {
-        if self.failed || bytes.len() > self.limit.saturating_sub(self.position) as usize {
+        if self.failed
+            || (!self.probe_short_reads
+                && bytes.len() > self.limit.saturating_sub(self.position) as usize)
+        {
             self.failed = true;
             return false;
         }
@@ -92,7 +98,10 @@ impl<'a> Cursor<'a> {
 
     fn string(&mut self, bytes: &mut Vec<u8>) -> Result<(), Error> {
         let mut length = 0;
-        if !self.u32(&mut length) || length > self.limit.saturating_sub(self.position) {
+        if !self.u32(&mut length)
+            || self.position > self.limit
+            || length > self.limit - self.position
+        {
             return Err(Error::Invalid);
         }
         let length = length as usize;
@@ -218,6 +227,9 @@ impl BookCache {
         self.file.close();
         self.file = File::open(self.file.leaves, path, c"BMC").ok_or(Error::Io)?;
         let mut cursor = Cursor::new(&self.file);
+        // Library's native scan attempts each fixed-width read even at EOF.
+        // Variable-length fields still have to fit before allocation or seek.
+        cursor.probe_short_reads = consumer == Consumer::Library;
         let mut version = [0];
         cursor.read(&mut version);
         if version != [11] {
@@ -234,7 +246,13 @@ impl BookCache {
         cursor.u16(&mut self.spine_count);
         cursor.u16(&mut self.toc_count);
         let size = cursor.limit;
-        if consumer == Consumer::Native {
+        let count = u32::from(self.spine_count) + u32::from(self.toc_count);
+        let records = self.lut_offset.checked_add(count * 4);
+        if consumer == Consumer::Library && (cursor.failed || records.is_none_or(|end| end > size))
+        {
+            return Err(Error::Invalid);
+        }
+        if consumer != Consumer::Reader {
             // The native metadata reader bounds its five strings by the LUT start.
             cursor.limit = size.min(self.lut_offset);
         }
@@ -254,17 +272,13 @@ impl BookCache {
         self.starts
             .try_reserve_exact(u32::from(self.spine_count).div_ceil(METADATA_WINDOW) as usize)
             .map_err(|_| Error::OutOfMemory)?;
-        let count = u32::from(self.spine_count) + u32::from(self.toc_count);
-        let records = self
-            .lut_offset
-            .checked_add(count * 4)
-            .ok_or(Error::Invalid)?;
+        let records = records.ok_or(Error::Invalid)?;
         if cursor.failed || self.lut_offset != cursor.position || records > cursor.limit {
             return Err(Error::Invalid);
         }
         let mut last_record = records;
-        if consumer == Consumer::Native {
-            // Match book_cache::load_records for Home, Sleep and sync.
+        if consumer != Consumer::Reader {
+            // Match book_cache::load_records: Home, Sleep, sync and Library skip individual rows.
             // Skip the LUT, scan the spine sizes, and check only the final TOC extent.
             if !cursor.seek(records) {
                 return Err(Error::Io);
@@ -284,7 +298,8 @@ impl BookCache {
             if self.toc_count != 0
                 && (!cursor.seek(records - 4)
                     || !cursor.u32(&mut last_record)
-                    || last_record < first_toc)
+                    || last_record < first_toc
+                    || (consumer == Consumer::Library && last_record >= size))
             {
                 return Err(Error::Invalid);
             }
@@ -331,7 +346,7 @@ impl BookCache {
         {
             return Err(Error::Invalid);
         }
-        if consumer == Consumer::Native && cursor.position != cursor.limit {
+        if consumer != Consumer::Reader && cursor.position != cursor.limit {
             return Err(Error::Invalid);
         }
         self.loaded = true;

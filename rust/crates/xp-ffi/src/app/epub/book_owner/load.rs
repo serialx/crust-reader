@@ -113,6 +113,60 @@ impl ReaderBook {
     }
 }
 
+// A library scan never opens protection, builds caches or publishes a ReaderBook.
+#[inline(never)]
+pub(in crate::app) fn library_metadata(
+    path: &Text,
+    resources: &'static app_abi::Resources,
+    leaves: &'static XpEpubLeaves,
+    now: unsafe extern "C" fn() -> u32,
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    let cache = super::super::session_book::find_cache_path(path, leaves, resources)?;
+    read_metadata(path, cache, resources, leaves, now)
+}
+
+#[inline(never)]
+pub(super) fn read_metadata(
+    path: &Text,
+    mut cache_path: Text,
+    resources: &'static app_abi::Resources,
+    leaves: &'static XpEpubLeaves,
+    now: unsafe extern "C" fn() -> u32,
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    cache_path.append(b"/book.bin").ok()?;
+    let mut metadata = Metadata::default();
+    let cached =
+        BookCache::new(leaves).load_for(&mut metadata, &cache_path, cache::Consumer::Library);
+    drop(cache_path);
+    if cached.is_err() {
+        // Release partial cache fields before opening the archive once for both documents.
+        metadata = Metadata::default();
+        let items = Items {
+            path,
+            protection: &Protection::Plain,
+            resources,
+            leaves,
+            now,
+        };
+        let mut archive = zip::Archive::new(path, resources, leaves);
+        if !archive.open()
+            || !document::parse(
+                &items,
+                Some(&mut archive),
+                Kind::Opf,
+                true,
+                &mut Paths::default(),
+                &mut metadata,
+                None,
+                None,
+            )
+        {
+            return None;
+        }
+    }
+    Some((metadata.title, metadata.author))
+}
+
 // A cache miss still leaves any opened protection available to the source converter.
 #[derive(Default)]
 pub(in crate::app) struct HomeCover {
@@ -415,6 +469,7 @@ impl<'a> Context<'a> {
                     &items,
                     self.archive.as_mut(),
                     kind,
+                    false,
                     &mut self.paths,
                     self.work.get_or_insert_with(Metadata::default),
                     writer,

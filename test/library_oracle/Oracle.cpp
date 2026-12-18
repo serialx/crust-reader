@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-#include "Epub.h"
 #include "LibraryBuilder.h"
 #include "LibraryIndexFile.h"
+#include "LibraryMetadata.h"
 #include "LibraryText.h"
 
 using namespace library;

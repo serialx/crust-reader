@@ -124,6 +124,7 @@ pub unsafe extern "C" fn xp_book_gif_extract(
     book::cover::extract_gif(services) as u8
 }
 
+#[cfg(feature = "app-test")]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_metadata(services: *const book::metadata::Services) -> u8 {
     let Some(services) = services.as_ref() else {
@@ -132,6 +133,7 @@ pub unsafe extern "C" fn xp_book_metadata(services: *const book::metadata::Servi
     book::metadata::metadata(services) as u8
 }
 
+#[cfg(feature = "app-test")]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_metadata_source(services: *const book::metadata::Services) -> u8 {
     let Some(services) = services.as_ref() else {

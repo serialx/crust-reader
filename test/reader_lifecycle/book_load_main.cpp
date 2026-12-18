@@ -11,6 +11,7 @@ extern "C" {
 using ObserveBook = void (*)(void*, uint32_t, int32_t, XpAppText, XpAppText, XpAppText, uint32_t, int32_t);
 uint8_t xp_epub_test_load(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText, uint8_t, uint8_t, uint32_t,
                           ObserveBook, void*);
+bool xp_epub_test_library_metadata(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText, ObserveBook);
 size_t xp_test_live_allocations();
 }
 // Query bytes use a dedicated pipe: Python hashes them without retaining a hex dump.
@@ -49,7 +50,16 @@ int main(int argc, char** argv) {
   queryStream = fdopen(std::stoi(std::getenv("XP_BOOK_QUERY_FD")), "wb");
   assert(queryStream);
   bool result;
-  if (native) {
+  if (std::string(argv[1]) == "library-native") {
+    Epub epub;
+    epub.filepath = path;
+    epub.cachePath = cache;
+    std::string title, author;
+    result = epub.loadMetadata(title, author);
+    if (result) observe(nullptr, 0, 0, text(title), text(author), {}, 0, 0);
+  } else if (std::string(argv[1]) == "library-rust") {
+    result = xp_epub_test_library_metadata(&resources, &leaves, text(path), text(cache), observe);
+  } else if (native) {
     Epub epub;
     epub.filepath = path;
     epub.cachePath = cache;

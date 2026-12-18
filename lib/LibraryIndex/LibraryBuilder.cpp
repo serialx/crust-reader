@@ -1,11 +1,12 @@
 #include "LibraryBuilder.h"
 
 #include <Arduino.h>
-#include <Epub.h>
+#ifdef XP_APP_TEST
+#include <LibraryMetadata.h>
+#endif
 #include <HalStorage.h>
 #include <Logging.h>
 #include <Memory.h>
-#include <Xtc.h>
 #include <xp_ffi.h>
 
 #include <bit>
@@ -22,7 +23,6 @@ uint8_t dirtyInMemory = 0;
 struct Context {
   // Previous index, stage, folders, root, five child directories and one entry.
   HalFile files[10];
-  std::string title, author;
 };
 enum class FileOp : uint8_t {
   ReadOpen,
@@ -128,40 +128,6 @@ uint32_t clock(void*, uint8_t operation) {
   }
   return millis();
 }
-enum class MetadataOp : uint8_t { Epub, Xtc, Release };
-uint8_t metadata(void* opaque, const uint8_t* path, uint8_t operation, uint8_t** title, size_t* titleLen,
-                 const uint8_t** author, size_t* authorLen) {
-  auto& ctx = *static_cast<Context*>(opaque);
-  ctx.title.clear();
-  ctx.author.clear();
-  bool ok = false;
-  switch (static_cast<MetadataOp>(operation)) {
-    case MetadataOp::Epub: {
-      Epub epub(std::string(reinterpret_cast<const char*>(path)), "/.crosspoint");
-      ok = epub.loadMetadata(ctx.title, ctx.author);
-      break;
-    }
-    case MetadataOp::Xtc: {
-      Xtc xtc(std::string(reinterpret_cast<const char*>(path)), "/.crosspoint");
-      ok = xtc.load();
-      if (ok) {
-        ctx.title = xtc.getTitle();
-        ctx.author = xtc.getAuthor();
-      }
-      break;
-    }
-    case MetadataOp::Release:
-      std::string().swap(ctx.title);
-      std::string().swap(ctx.author);
-      return 0;
-  }
-  *title = reinterpret_cast<uint8_t*>(ctx.title.data());
-  *titleLen = ctx.title.size();
-  *author = reinterpret_cast<const uint8_t*>(ctx.author.data());
-  *authorLen = ctx.author.size();
-  return ok;
-}
-
 void diagnostic(void* opaque, uint32_t event, uint32_t a, uint32_t b, uint32_t c, uint32_t d, const uint8_t* text) {
   const auto* path = reinterpret_cast<const char*>(text);
   (void)opaque;
@@ -351,7 +317,14 @@ void diagnostic(void* opaque, uint32_t event, uint32_t a, uint32_t b, uint32_t c
   }
 }
 XpLibraryIo libraryIo(Context& context) { return {&context, fileOp, storageOp, diagnostic}; }
-XpLibraryServices services(Context& context) { return {libraryIo(context), allocate, release, clock, metadata}; }
+XpLibraryServices services(Context& context) {
+  return {
+      libraryIo(context), allocate, release, clock,
+#ifdef XP_APP_TEST
+      fake::metadata,
+#endif
+  };
+}
 static_assert(sizeof(BuildStats) == sizeof(XpLibraryStats));
 static_assert(offsetof(BuildStats, outOfMemory) == offsetof(XpLibraryStats, out_of_memory));
 static_assert(offsetof(BuildStats, indexReplaced) == offsetof(XpLibraryStats, replaced));

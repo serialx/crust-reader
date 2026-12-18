@@ -22,6 +22,7 @@ struct Context<'a, 'source, 'path> {
     items: &'a Items<'source>,
     archive: Option<&'a mut Archive<'path>>,
     kind: Kind,
+    library: bool,
     paths: &'a mut Paths,
     metadata: &'a mut Metadata,
     writer: Option<&'a mut Writer<'path>>,
@@ -41,10 +42,13 @@ fn base(path: &[u8]) -> &[u8] {
         .map_or(0, |index| index + 1)]
 }
 
+// Keep the context in the audited caller frame on both load paths.
+#[inline(always)]
 pub(in super::super) fn parse<'source, 'path>(
     items: &Items<'source>,
     archive: Option<&mut Archive<'path>>,
     kind: Kind,
+    library: bool,
     paths: &mut Paths,
     metadata: &mut Metadata,
     writer: Option<&mut Writer<'path>>,
@@ -54,6 +58,7 @@ pub(in super::super) fn parse<'source, 'path>(
         items,
         archive,
         kind,
+        library,
         paths,
         metadata,
         writer,
@@ -85,6 +90,7 @@ pub(in super::super) fn series(
         items,
         archive: None,
         kind: Kind::Opf,
+        library: false,
         paths: &mut Paths::default(),
         metadata: &mut Metadata::default(),
         writer: None,
@@ -138,7 +144,7 @@ impl Context<'_, '_, '_> {
         unsafe {
             match self.kind {
                 Kind::Container => policy::container(&services),
-                Kind::Opf => policy::opf(&services, false),
+                Kind::Opf => policy::opf(&services, self.library),
                 Kind::Nav => policy::toc(&services, true),
                 Kind::Ncx => policy::toc(&services, false),
                 Kind::Encryption => false,
@@ -146,11 +152,14 @@ impl Context<'_, '_, '_> {
         }
     }
     fn path(&self) -> &[u8] {
-        match self.kind {
+        Self::member(self.kind, self.paths, &self.opf_path)
+    }
+    fn member<'a>(kind: Kind, paths: &'a Paths, opf: &'a Text) -> &'a [u8] {
+        match kind {
             Kind::Container => b"META-INF/container.xml",
-            Kind::Nav => self.paths.nav.bytes(),
-            Kind::Ncx => self.paths.ncx.bytes(),
-            _ => self.opf_path.bytes(),
+            Kind::Nav => paths.nav.bytes(),
+            Kind::Ncx => paths.ncx.bytes(),
+            _ => opf.bytes(),
         }
     }
     fn call(&mut self, operation: u32, chunk: usize) -> Result<usize, ()> {
@@ -162,6 +171,7 @@ impl Context<'_, '_, '_> {
                     items: self.items,
                     archive: self.archive.as_deref_mut(),
                     kind: Kind::Container,
+                    library: self.library,
                     paths: &mut paths,
                     metadata: &mut metadata,
                     writer: None,
@@ -192,14 +202,21 @@ impl Context<'_, '_, '_> {
             }
             XP_BOOK_DOCUMENT_SIZE => {
                 let size = if self.archive.is_some() {
-                    let name = self.items.normalize(self.path()).ok_or(())?;
+                    // Library continues from the container's directory cursor using
+                    // the literal rootfile. Reader starts over for duplicate names.
+                    let path = Self::member(self.kind, self.paths, &self.opf_path);
                     let archive = self.archive.as_mut().ok_or(())?;
-                    // Only source thumbnails continue after container.xml.
-                    // Reader metadata starts each search at the first member.
-                    if !self.source_cover {
-                        archive.restart_member_search();
-                    }
-                    archive.lookup(&name).map(|entry| entry.uncompressed_size)
+                    let normalized;
+                    let name = if self.library {
+                        path
+                    } else {
+                        normalized = self.items.normalize(path).ok_or(())?;
+                        if !self.source_cover {
+                            archive.restart_member_search();
+                        }
+                        &normalized
+                    };
+                    archive.lookup(name).map(|entry| entry.uncompressed_size)
                 } else {
                     self.items.size(self.path())
                 };
@@ -220,19 +237,14 @@ impl Context<'_, '_, '_> {
                     self.kind,
                     base,
                     self.size,
-                    false,
+                    self.library && self.kind == Kind::Opf,
                     self.writer.take(),
                 )
                 .ok();
                 Ok(usize::from(self.parser.is_some()))
             }
             XP_BOOK_DOCUMENT_READ => {
-                let path = match self.kind {
-                    Kind::Container => b"META-INF/container.xml".as_slice(),
-                    Kind::Nav => self.paths.nav.bytes(),
-                    Kind::Ncx => self.paths.ncx.bytes(),
-                    _ => self.opf_path.bytes(),
-                };
+                let path = Self::member(self.kind, self.paths, &self.opf_path);
                 let parser = self.parser.as_mut().ok_or(())?;
                 unsafe extern "C" fn write(
                     raw: *mut c_void,
@@ -249,12 +261,18 @@ impl Context<'_, '_, '_> {
                     u8::from(parser.write(bytes, &diagnostics) == length)
                 }
                 if let Some(archive) = self.archive.as_mut() {
-                    let name = self.items.normalize(path).ok_or(())?;
+                    let normalized;
+                    let name = if self.library {
+                        path
+                    } else {
+                        normalized = self.items.normalize(path).ok_or(())?;
+                        &normalized
+                    };
                     return Ok(usize::from(unsafe {
                         archive.stream(
-                            &name,
+                            name,
                             chunk,
-                            false,
+                            parser.metadata_only,
                             write,
                             (parser as *mut Document<'_, '_>).cast(),
                         )

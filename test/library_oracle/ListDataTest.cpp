@@ -2,8 +2,8 @@
 #include <xp_library_list.h>
 #include <xp_recent_store.h>
 
-#include "Epub.h"
 #include "LibraryBuilder.h"
+#include "LibraryMetadata.h"
 #include "physical_defaults.h"
 
 namespace {

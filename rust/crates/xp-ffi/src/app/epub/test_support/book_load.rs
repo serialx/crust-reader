@@ -11,6 +11,41 @@ type Output = unsafe extern "C" fn(
     i32,
 );
 #[no_mangle]
+pub unsafe extern "C" fn xp_epub_test_library_metadata(
+    resources: &'static app_abi::Resources,
+    leaves: &'static XpEpubLeaves,
+    path: app_abi::Text,
+    cache: app_abi::Text,
+    output: Output,
+) -> bool {
+    unsafe extern "C" fn now() -> u32 {
+        0
+    }
+    let (Some(path), Some(cache)) = (unsafe { path.bytes() }, unsafe { cache.bytes() }) else {
+        return false;
+    };
+    let (Ok(path), Ok(cache)) = (Text::copy(path), Text::copy(cache)) else {
+        return false;
+    };
+    let Some((title, author)) = load::read_metadata(&path, cache, resources, leaves, now) else {
+        return false;
+    };
+    unsafe {
+        output(
+            core::ptr::null_mut(),
+            0,
+            0,
+            app_abi::Text::from_bytes(&title),
+            app_abi::Text::from_bytes(&author),
+            app_abi::Text::from_bytes(&[]),
+            0,
+            0,
+        );
+    }
+    true
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn xp_epub_test_load(
     resources: &'static app_abi::Resources,
     leaves: &'static XpEpubLeaves,

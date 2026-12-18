@@ -15,7 +15,6 @@ EPUB.child_toolbar_icon xp_book_bidi_should_shape
 EPUB.child_utility_footer xp_book_bidi_should_shape
 EPUB.child_wifi xp_book_bidi_should_shape
 EPUB.end_paint xp_book_bidi_should_shape
-EPUB.popup_paint xp_book_bidi_should_shape
 EPUB.popup_process_render xp_book_bidi_should_shape
 Legacy.create xp_book_bidi_should_shape
 Legacy.create xp_font_screen_begin

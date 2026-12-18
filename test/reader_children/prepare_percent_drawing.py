@@ -26,7 +26,7 @@ slider = slider.replace("if (spec.hintLine2)", """if (readerHint)
       screen.target().text(fui::Rect{band.x, static_cast<int16_t>(hintY + 2*(capLh + theme.spaceSm)), band.width, capLh},
                            "Hold Select for keypad", hint);
     if (spec.hintLine2)""")
-helpers = read("src/components/UiAppHelpers.h")
+helpers = re.sub(r"refreshSharedUiThemeTokens\(\s+", "refreshSharedUiThemeTokens(", read("src/components/UiAppHelpers.h"))
 oracle = ROOT / "test/ui_utility/native_oracle"
 entry = next(e for e in json.loads((oracle / "manifest.json").read_text())["inputs"]
              if e["file"] == "UtilityActivity.cpp.txt")
@@ -36,9 +36,11 @@ utility = frozen.decode()
 sample = utility[utility.index("  const auto& m = UITheme::getInstance().getMetrics();"):]
 sample = sample[:sample.index("  utilityLayout(l);")] + "  return l;\n"
 definitions = [
-    definition(read("src/components/UIThemeTokens.h"), "inline freeink::ui::ThemeTokens uiThemeTokens("),
+    definition(read("src/components/UIThemeTokens.h"), "inline freeink::ui::ThemeTokens uiThemeTokens(int16_t"),
+    definition(read("src/components/UIThemeTokens.h"), "inline freeink::ui::ThemeTokens uiThemeTokens(const"),
     definition(helpers, "inline std::atomic<const freeink::ui::ThemeTokens*>& sharedUiThemeCell("),
-    definition(helpers, "inline const freeink::ui::ThemeTokens& refreshSharedUiThemeTokens("),
+    definition(helpers, "inline const freeink::ui::ThemeTokens& refreshSharedUiThemeTokens(int16_t"),
+    definition(helpers, "inline const freeink::ui::ThemeTokens& refreshSharedUiThemeTokens(const"),
     definition(helpers, "inline freeink::ui::GfxRendererTarget makeUiTarget("),
     definition(slider, "struct UiSliderDialogSpec {") + ";",
     definition(slider, "inline void buildSliderDialogScreen("),

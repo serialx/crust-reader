@@ -1289,6 +1289,56 @@ extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint* scenePa
   return renderer.getFontCacheManager() != nullptr;
 }
 
+#ifndef XP_APP_TEST
+// The render lock keeps the live dialog and its terminated labels stable. Only
+// the SDK owns touch state and publication of the next interaction generation.
+struct ReaderOptionAccess {
+  int32_t (*begin)(const OptionPopup*, int16_t, XpAppText*, XpUiRect*);
+  int32_t (*window)(const OptionPopup*, XpUiRect, int32_t, int32_t*);
+  XpAppText (*row)(const OptionPopup*, XpUiRect, int32_t, bool, uint8_t*);
+  void (*publish)(const OptionPopup*);
+
+  static int32_t start(const OptionPopup* popup, int16_t line, XpAppText* title, XpUiRect* bounds) {
+    if (!popup->isActive()) return 0;
+    refreshSharedUiThemeTokens(line);
+    const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+    *bounds = {int16_t(safe.x), int16_t(safe.y), int16_t(safe.width), int16_t(safe.height)};
+    *title = text(popup->title);
+    popup->interactions.beginPublishCycle();
+    popup->interactions.clear();
+    return popup->optionCount();
+  }
+
+  static int32_t open(const OptionPopup* popup, XpUiRect rect, int32_t visible, int32_t* selected) {
+    namespace fui = freeink::ui;
+    *selected = popup->selectedIndex.load();
+    const int first = popup->updateWindow(*selected, visible, popup->optionCount());
+    popup->interactions.addInteraction(
+        {{rect.x, rect.y, rect.w, rect.h}, OptionPopup::ACTION_CHROME, 0, fui::InputTouch, fui::StateNormal, 0});
+    return first;
+  }
+
+  static XpAppText hit(const OptionPopup* popup, XpUiRect rect, int32_t index, bool selected, uint8_t* state) {
+    namespace fui = freeink::ui;
+    const fui::Rect screen{0, 0, int16_t(renderer.getScreenWidth()), int16_t(renderer.getScreenHeight())};
+    const auto hit =
+        fui::ensureMinTouchRect({rect.x, rect.y, rect.w, rect.h}, fui::DeviceContext{}.minTouchSize, screen);
+    const auto base = selected ? fui::StateFocused : fui::StateNormal;
+    popup->interactions.addInteraction({hit, OptionPopup::ACTION_OPTION, int16_t(index), fui::InputTouch, base, 0});
+    const auto flags = popup->interactions.stateFor(OptionPopup::ACTION_OPTION, index, base);
+    *state = fui::hasState(flags, fui::StateActive) ? 2 : fui::hasState(flags, fui::StateFocused) ? 1 : 0;
+    return text(popup->ownedStrings[index]);
+  }
+
+  static void finish(const OptionPopup* popup) {
+    popup->interactions.publish();
+    popup->uiReady = true;
+  }
+};
+extern "C" const ReaderOptionAccess XP_EPUB_OPTIONS{ReaderOptionAccess::start, ReaderOptionAccess::open,
+                                                    ReaderOptionAccess::hit, ReaderOptionAccess::finish};
+#endif
+
 const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager& input) {
   static GfxRenderer* const target = &renderer;
   static MappedInputManager* const mapped = &input;
@@ -1692,7 +1742,9 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
             out->consumed = popup.handleInput(*mapped, [&] { out->changed = 1; }, static_cast<HomeButtonAction>(home));
             out->active = popup.isActive();
           },
+#ifdef XP_APP_TEST
       .popup_paint = [](void* handle) { static_cast<OptionPopup*>(handle)->render(*target); },
+#endif
       .popup_process_render = [](void* handle, const void* slot, uint8_t whiteBands) -> uint8_t {
         auto& popup = *static_cast<OptionPopup*>(handle);
         if (whiteBands) {

@@ -1,6 +1,8 @@
 #include <BoardConfig.h>
 #include <FontCacheManager.h>
 #include <FontDecompressor.h>
+#include <FreeInkUI.h>
+#include <FreeInkUIGfxRenderer.h>
 #include <GfxRenderer.h>
 #include <SdCardFont.h>
 #include <builtinFonts/all.h>
@@ -110,9 +112,11 @@ static void compareAppLabels(Side& native, Side& rust) {
     }
   }
 }
+#include "ReaderOptionPixels.inc"
 int main(int argc, char** argv) {
   Side native(argc > 1 ? argv[1] : nullptr, argc > 2), rust(argc > 1 ? argv[1] : nullptr, argc > 2);
   compareAppLabels(native, rust);
+  compareOptions(native, rust);
   size_t test = 0;
   // Exact shipped English, Hebrew and Arabic messages; Korean samples cover fallback
   // rendering because this revision has no Korean translation catalog.

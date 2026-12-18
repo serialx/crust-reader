@@ -298,8 +298,8 @@
     "source": "rust/crates/xp-ffi/src/app/epub/mod.rs:276",
     "targets": [
       "<xp_ffi::app::epub::EpubSession>::book_loading_log",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*)#11}::_FUN(void*)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*)#8}::_FUN(void*)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*)#10}::_FUN(void*)",
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, void const*, unsigned char)#1}::_FUN(void*, void const*, unsigned char)"
     ]
   },
   "<xp_ffi::app::epub::EpubSession>::show_failure_choices": {
@@ -397,7 +397,7 @@
     "source": "rust/crates/xp-ffi/src/app/epub/children/bookmark_activity.rs:124",
     "targets": [
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*)#6}::_FUN(void*)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*)#8}::_FUN(void*)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, void const*, unsigned char)#1}::_FUN(void*, void const*, unsigned char)"
     ]
   },
   "<xp_ffi::app::epub::children::bookmark_owned::Bookmarks>::show_options": {
@@ -593,7 +593,7 @@
   "<xp_ffi::app::epub::children::owned::ChildTarget>::render": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/activity.rs:196",
     "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*)#8}::_FUN(void*)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, void const*, unsigned char)#1}::_FUN(void*, void const*, unsigned char)"
     ]
   },
   "<xp_ffi::app::epub::children::owned::Clippings>::input_clippings": {
@@ -612,7 +612,7 @@
   "<xp_ffi::app::epub::children::owned::Clippings>::render_clippings": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/clipping_activity.rs:40",
     "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*)#8}::_FUN(void*)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, void const*, unsigned char)#1}::_FUN(void*, void const*, unsigned char)"
     ]
   },
   "<xp_ffi::app::epub::children::owned::Clippings>::show_clipping_options": {

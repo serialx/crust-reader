@@ -525,14 +525,16 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
         if native not in steps:
             continue
         i = steps.index(native)
-        frozen = steps[i-1] == process
         helper, = [n for n in by_name if n.startswith(
-            f"void OptionPopup::paintContent<{str(frozen).lower()}, OptionPopup, 17u>")]
-        if frozen:
+            "void OptionPopup::paintContent<true, OptionPopup, 17u>")]
+        if steps[i-1] == process:
             steps[i-1:i+1] = ["presentDictionaryOptions(OptionPopup const&)",
                               "OptionPopup::paintFrozen(GfxRenderer&, int) const", helper]
         else:
-            steps[i] = helper
+            # These historical labels dispatch popup_process_render. Charge
+            # its resident white-dialog branch through the frozen painter.
+            steps[i:i+1] = ["OptionPopup::presentOnWhite(GfxRenderer&)",
+                            "OptionPopup::paintFrozen(GfxRenderer&, int) const", helper]
     front_labels = "MappedInputManager::mapFrontLabels(char const*, char const*, char const*, char const*)"
     instance_labels = front_labels + " const"
     if instance_labels not in by_name and front_labels in by_name:

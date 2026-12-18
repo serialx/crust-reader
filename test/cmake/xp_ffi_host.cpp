@@ -168,6 +168,21 @@ const XpHeaderServices XP_HEADER_SERVICES = {[](void*, XpHeaderFacts*, XpUiRect*
 extern "C" __attribute__((weak)) const XpReaderIcons XP_READER_ICONS = {
     nullptr, nullptr, {}, {}, []() -> const uint8_t* { std::abort(); }, []() -> XpUiPlan* { std::abort(); }, nullptr};
 
+#ifndef XP_APP_TEST
+// Production archives used by the translation oracle have no live option widget.
+struct HostOptionAccess {
+  int32_t (*begin)(const void*, int16_t, XpAppText*, XpUiRect*);
+  int32_t (*window)(const void*, XpUiRect, int32_t, int32_t*);
+  XpAppText (*row)(const void*, XpUiRect, int32_t, bool, uint8_t*);
+  void (*publish)(const void*);
+};
+extern "C" __attribute__((weak)) const HostOptionAccess XP_EPUB_OPTIONS = {
+    [](const void*, int16_t, XpAppText*, XpUiRect*) -> int32_t { std::abort(); },
+    [](const void*, XpUiRect, int32_t, int32_t*) -> int32_t { std::abort(); },
+    [](const void*, XpUiRect, int32_t, bool, uint8_t*) -> XpAppText { std::abort(); },
+    [](const void*) { std::abort(); }};
+#endif
+
 // App tests that open File Transfer override this physical table. Other host
 // compositions fail immediately if they accidentally route a mode activity here.
 #include <xp_network_owner.h>

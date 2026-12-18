@@ -45,16 +45,22 @@ inline std::atomic<const freeink::ui::ThemeTokens*>& sharedUiThemeCell() {
 // that also want to read it back immediately (e.g. BaseTheme::drawHeader(),
 // which derives the same tokens as a render-path scratch value instead of
 // stack-allocating its own copy).
-inline const freeink::ui::ThemeTokens& refreshSharedUiThemeTokens(const freeink::ui::GfxRendererTarget& target) {
+// Share a single token builder with callers that already measured the body font.
+[[gnu::noinline]] inline const freeink::ui::ThemeTokens& refreshSharedUiThemeTokens(int16_t bodyHeight) {
   static freeink::ui::ThemeTokens pool[2];
   auto& cell = sharedUiThemeCell();
   const auto* current = cell.load(std::memory_order_relaxed);
   freeink::ui::ThemeTokens* next = (current == &pool[0]) ? &pool[1] : &pool[0];
   // Build directly in the inactive slot so the renderer needs no temporary token set.
   static_assert(std::is_trivially_destructible_v<freeink::ui::ThemeTokens>);
-  ::new (next) freeink::ui::ThemeTokens(uiThemeTokens(target));
+  ::new (next) freeink::ui::ThemeTokens(uiThemeTokens(bodyHeight));
   cell.store(next, std::memory_order_release);
   return *next;
+}
+
+[[gnu::noinline]] inline const freeink::ui::ThemeTokens& refreshSharedUiThemeTokens(
+    const freeink::ui::GfxRendererTarget& target) {
+  return refreshSharedUiThemeTokens(target.lineHeight(freeink::ui::GfxRendererTarget::FONT_BODY));
 }
 
 // Refresh the shared tokens from the active UITheme + this target's fonts and

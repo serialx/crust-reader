@@ -50,7 +50,6 @@ owned EPUB.child_toolbar_icon xp_book_bidi_should_shape textm # Checked native l
 owned EPUB.child_utility_footer xp_book_bidi_should_shape textm # Checked native label preparation.
 owned EPUB.child_wifi xp_book_bidi_should_shape textm # Checked native label preparation.
 owned EPUB.end_paint xp_book_bidi_should_shape textm # Checked native label preparation.
-owned EPUB.popup_paint xp_book_bidi_should_shape textm # Checked native label preparation.
 owned EPUB.popup_process_render xp_book_bidi_should_shape textm # Checked native label preparation.
 owned Legacy.create xp_book_bidi_should_shape textm # Checked native label preparation.
 owned Modes.paint xp_book_bidi_should_shape textm # Checked native label preparation.

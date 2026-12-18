@@ -9,11 +9,11 @@
 // theme says what lists look like, the scale says how big they are.
 // Everything read here is plain data from ThemeMetrics — the same values an
 // SD-card theme file will eventually supply.
-inline freeink::ui::ThemeTokens uiThemeTokens(const freeink::ui::GfxRendererTarget& target) {
+inline freeink::ui::ThemeTokens uiThemeTokens(int16_t bodyHeight) {
   namespace fui = freeink::ui;
   const ThemeMetrics& metrics = UITheme::getInstance().getMetrics();
 
-  fui::ThemeTokens tokens = fui::themeTokensForLineHeight(target.lineHeight(fui::GfxRendererTarget::FONT_BODY));
+  fui::ThemeTokens tokens = fui::themeTokensForLineHeight(bodyHeight);
   // Button-device lists retain the theme's preferred density. The SDK still
   // grows individual rows for wrapping, subtitles and icons.
   if (!BoardConfig::hasTouch()) tokens.listMinRowHeight = static_cast<int16_t>(metrics.listRowHeight);
@@ -44,4 +44,8 @@ inline freeink::ui::ThemeTokens uiThemeTokens(const freeink::ui::GfxRendererTarg
   tokens.capsuleRadius = static_cast<uint8_t>(metrics.capsuleRadius);
   tokens.bodyText.bold = metrics.listTitleBold;
   return tokens;
+}
+
+inline freeink::ui::ThemeTokens uiThemeTokens(const freeink::ui::GfxRendererTarget& target) {
+  return uiThemeTokens(target.lineHeight(freeink::ui::GfxRendererTarget::FONT_BODY));
 }

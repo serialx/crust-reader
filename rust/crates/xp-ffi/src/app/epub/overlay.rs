@@ -147,7 +147,7 @@ impl EpubSession {
             return;
         }
         let popup = self.overlay_popup(&access).expect("overlay popup");
-        unsafe { (self.leaves.popup_paint)(popup.as_ptr()) };
+        self.paint_popup_content(popup);
         self.push_overlay_refresh(&access);
     }
 

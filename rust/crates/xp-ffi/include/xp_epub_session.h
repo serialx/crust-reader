@@ -525,7 +525,9 @@ typedef struct XpEpubLeaves {
   void (*popup_dismiss)(void* popup);
   // Choice has already run synchronously. Handle changed last after this call returns.
   void (*popup_input)(void* popup, uint8_t home, XpEpubPopupInput* out);
+#ifdef XP_APP_TEST
   void (*popup_paint)(void* popup);
+#endif
   // white_bands asks the resident driver to present the load-error dialog on a cleared page.
   uint8_t (*popup_process_render)(void* popup, const void* source, uint8_t white_bands);
   // Copy initial during the call. A non-null result belongs to end_close.
@@ -764,8 +766,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 98 ? 1 : 0) - ((index) > 108 ? 1 : 0) - ((index) > 109 ? 1 : 0) - ((index) > 110 ? 1 : 0) -           \
    ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) -           \
    ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) -             \
-   ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 130
+   ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0) - ((index) > 75 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 129
 #endif
 #else
 #ifdef XP_APP_TEST
@@ -779,8 +781,9 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) >= 23 ? 2 : 0) - ((index) >= 120 ? 1 : 0) - ((index) >= 133 ? 1 : 0) - ((index) > 98 ? 1 : 0) -         \
    ((index) > 109 ? 1 : 0) - ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) -          \
    ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) -              \
-   ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 133
+   ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0) -          \
+   ((index) > 75 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 132
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
@@ -904,7 +907,9 @@ XP_EPUB_LEAF_OFFSET(popup_active, 71);
 XP_EPUB_LEAF_OFFSET(popup_show, 72);
 XP_EPUB_LEAF_OFFSET(popup_dismiss, 73);
 XP_EPUB_LEAF_OFFSET(popup_input, 74);
+#ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(popup_paint, 75);
+#endif
 XP_EPUB_LEAF_OFFSET(popup_process_render, 76);
 XP_EPUB_LEAF_OFFSET(end_open, 77);
 XP_EPUB_LEAF_OFFSET(end_close, 78);

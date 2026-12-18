@@ -1245,7 +1245,7 @@ impl EpubSession {
             self.book_overlay(access);
             if let Some(popup) = self.overlay_popup(access) {
                 if unsafe { (self.leaves.popup_active)(popup.as_ptr()) } != 0 {
-                    unsafe { (self.leaves.popup_paint)(popup.as_ptr()) };
+                    self.paint_popup_content(popup);
                 }
             }
             self.book_push(access);

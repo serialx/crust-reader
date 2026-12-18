@@ -106,12 +106,11 @@
       "roots": [
         "epub.popup_show",
         "epub.popup_input",
-        "epub.popup_paint",
         "epub.popup_process_render"
       ],
       "target": "xp_ffi::app::epub::(?:settings::(?:label_at|text_choice)|menu_more::menu_choice|recovery::failure_choice|children::(?:menu_actions|bookmark_actions|clipping_actions)::(?:label|choose))",
       "source": "src/activities/reader/RustEpubResources.cpp",
-      "reason": "OptionPopup retains Rust label/choice callbacks for later input and paint."
+      "reason": "OptionPopup copies Rust labels during show and retains the choice callback for input."
     },
     {
       "roots": [

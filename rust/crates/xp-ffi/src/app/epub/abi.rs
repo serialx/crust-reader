@@ -584,6 +584,7 @@ pub struct XpEpubLeaves {
     pub popup_dismiss: unsafe extern "C" fn(popup: *mut core::ffi::c_void),
     pub popup_input:
         unsafe extern "C" fn(popup: *mut core::ffi::c_void, home: u8, out: *mut XpEpubPopupInput),
+    #[cfg(feature = "app-test")]
     pub popup_paint: unsafe extern "C" fn(popup: *mut core::ffi::c_void),
     pub popup_process_render: unsafe extern "C" fn(
         popup: *mut core::ffi::c_void,
@@ -1019,6 +1020,7 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_show) == leaf_index(76) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_dismiss) == leaf_index(77) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_input) == leaf_index(78) * pointer);
+    #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_paint) == leaf_index(79) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_process_render) == leaf_index(80) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, end_open) == leaf_index(81) * pointer);
@@ -1164,6 +1166,7 @@ const fn leaf_index(index: usize) -> usize {
                 0
             }
             - if index >= 64 { 6 } else { 0 }
+            - if index > 79 { 1 } else { 0 }
             - if index >= 90 { 3 } else { 0 }
             - if index >= 97 { 1 } else { 0 }
             - if index >= 137 { 1 } else { 0 }

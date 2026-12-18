@@ -337,11 +337,11 @@ def qualify(spec, functions, blocks, att, work, proof):
                 # GfxRenderer.cpp:2402. Resident store is a constant success.
                 assert not functions[n]["calls"]
                 del chain[i+1:]
-            if n.startswith("void OptionPopup::paintContent<false"):
+            if n == "OptionPopup::presentOnWhite(GfxRenderer&)":
                 leaves = json.loads((work / "linked-epub-leaves.json").read_text())["leaves"]
-                leaf, = [item for item in leaves if item["field"] == "popup_paint"]
+                leaf, = [item for item in leaves if item["field"] == "popup_process_render"]
                 chain[i-1] = leaf["function"]
-                bind(chain[i-2], chain[i-1], "src/activities/reader/RustEpubResources.cpp:1698, popup_paint")
+                bind(chain[i-2], chain[i-1], "src/activities/reader/RustEpubResources.cpp:1747, popup_process_render")
             if n.startswith("OptionPopup::handleInput(") and chain[i+1].startswith("std::_Function_handler<void (int)"):
                 confirm = "OptionPopup::confirmSelection()"
                 bind(confirm, chain[i+1], "src/components/OptionPopup.h:384, selected option callback")

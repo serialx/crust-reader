@@ -29,6 +29,7 @@ mod loop_owner;
 mod menu;
 mod menu_more;
 mod navigation;
+mod option_popup;
 mod overlay;
 mod overlay_actions;
 mod overlay_input;

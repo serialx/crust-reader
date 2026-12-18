@@ -214,6 +214,7 @@ class OptionPopup {
 
  private:
   friend class SavedOptionDialog;
+  friend struct ReaderOptionAccess;
   size_t optionCount() const { return ownedStrings.size(); }
   const char* caption() const { return title.empty() ? nullptr : title.c_str(); }
   const char* subject() const { return headline.empty() ? nullptr : headline.c_str(); }
@@ -319,13 +320,7 @@ class OptionPopup {
     const int selected = !frozen && live ? live->selectedIndex.load() : selection;
     int firstOption = content.firstOption;
     if (live && (!frozen || selected == live->selectedIndex.load())) {
-      if (live->followSelection.exchange(false)) {
-        firstOption = fui::listTopIndexFor(selected, firstOption, visibleCount, count);
-      }
-      const int scroll = std::clamp(live->pendingScroll.exchange(0), -count, count);
-      firstOption = std::clamp(firstOption + scroll, 0, count - visibleCount);
-      live->firstOption = firstOption;
-      live->visibleOptions = visibleCount;
+      firstOption = live->updateWindow(selected, visibleCount, count);
     }
     fui::DialogOption options[MAX_OPTIONS];
     for (int row = 0; row < visibleCount; ++row) {
@@ -381,6 +376,16 @@ class OptionPopup {
   static constexpr size_t INTERACTION_CAPACITY = MAX_OPTIONS + 1;
   static constexpr freeink::ui::ActionId ACTION_OPTION = 1;
   static constexpr freeink::ui::ActionId ACTION_CHROME = 2;
+
+  int updateWindow(int selected, int visibleCount, int count) const {
+    if (followSelection.exchange(false)) {
+      firstOption = freeink::ui::listTopIndexFor(selected, firstOption, visibleCount, count);
+    }
+    const int scroll = std::clamp(pendingScroll.exchange(0), -count, count);
+    firstOption = std::clamp(firstOption + scroll, 0, count - visibleCount);
+    visibleOptions = visibleCount;
+    return firstOption;
+  }
 
   void confirmSelection() {
     active = false;

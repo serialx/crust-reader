@@ -14,7 +14,7 @@ pub(super) enum Wrap {
     Box,
 }
 
-const MAX_LINE_BYTES: usize = 220;
+pub(super) const MAX_LINE_BYTES: usize = 220;
 
 impl Fit<'_> {
     pub(super) fn measure(&self, bytes: &[u8]) -> i32 {
@@ -23,6 +23,18 @@ impl Fit<'_> {
             self.services
                 .text_width(abi::Text::from_bytes(bytes), self.font, self.bold.into())
         }
+    }
+
+    // Match SDK layoutText: preserve blank lines, skip leading spaces, and
+    // consume at most one hard break after the fitted range.
+    pub(super) fn box_line<'a>(&self, source: &'a [u8]) -> Option<(&'a [u8], &'a [u8])> {
+        let source = skip_spaces(source);
+        let (line, rest) = match source.first()? {
+            b'\n' => (&source[..0], source),
+            _ => self.next_line(source, Wrap::Box),
+        };
+        let rest = skip_spaces(rest);
+        Some((line, skip_spaces(rest.strip_prefix(b"\n").unwrap_or(rest))))
     }
 
     fn fits(&self, bytes: &[u8], wrap: Wrap) -> bool {
@@ -118,14 +130,10 @@ impl abi::Resources {
         let mut count = 0;
         // Ellipsizing the last range cannot change its height. No line copies are needed.
         while count < lines.clamp(1, 16) {
-            rest = skip_spaces(rest);
-            if rest.is_empty() {
+            let Some((_, next)) = fit.box_line(rest) else {
                 break;
-            }
-            if rest[0] != b'\n' {
-                rest = skip_spaces(fit.next_line(rest, Wrap::Box).1);
-            }
-            rest = rest.strip_prefix(b"\n").unwrap_or(rest);
+            };
+            rest = next;
             count += 1;
         }
         (i32::from(count) * unsafe { self.line_height(font) }) as i16

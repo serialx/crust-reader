@@ -46,7 +46,6 @@ deferred EPUB.child_sync R6 # Deferred dictionary/selection/chapter child bridge
 deferred EPUB.child_text_settings R5 # Deferred preview/popup/end-of-book path.
 deferred EPUB.end_paint R5 # Deferred preview/popup/end-of-book path.
 physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.
-deferred EPUB.popup_process_render R5 # Deferred preview/popup/end-of-book path.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.
 deferred Legacy.create R7 # Deferred legacy activity factory including XTC/TOC; static closure spans all activities.
 deferred xp_settings_shell_theme_reload R5 # Deferred text settings shell.
@@ -212,7 +211,6 @@ import freeink_x3_abandon_band # C2 2d962be9, SDK X3BandTransfer isolates the pa
 physical EPUB.child_sync xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical EPUB.child_text_settings xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical EPUB.display_source xp_display_execute xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
-physical EPUB.popup_process_render xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical Legacy.create xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical Runtime.sleep_enter xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical xp_settings_shell_theme_reload xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
@@ -1013,7 +1011,7 @@ owned xp_vocabulary_append xp_utf8_safe_truncate DICTIONARY-RESULT # Encode the 
 
 import XP_APP_TEXT_FACTS # Start canvas timing and detach stale presentation, lend ordered label storage and the current plan, and identify flash pixels. No calls into Rust.
 import XP_BUTTON_HINTS # Sample active theme metrics, physical button order, settings and label pass under the render lock. No calls into Rust.
-import XP_EPUB_OPTIONS # Borrow locked live or saved dialog text, refresh theme, update the live viewport and publish toolbar touch geometry. No Rust callbacks.
+import XP_EPUB_OPTIONS # Borrow locked labels and touch geometry. List rows loan the refresh hook synchronously. The live widget owns replay until popup_close forgets it. Detached rows own a static operations table and release copied labels on reset.
 import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.
 import xp_reader_clock # Session timestamps borrow one bool out-parameter and the existing HAL clocks synchronously.
@@ -1087,7 +1085,6 @@ owned EPUB.end_close xp_font_files_begin ui_plan # Lend the screen fonts to sync
 owned EPUB.end_close xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned EPUB.end_paint xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned EPUB.end_paint xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-owned EPUB.popup_process_render xp_epub_white_option_plan ui_plan # Temporary synchronous loan of live or saved labels. found-E6 removes this bridge and root when presentOnWhite and processListRender move to Rust.
 owned xp_native_dialog_begin xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_dialog_begin xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_dictionary_publish xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.

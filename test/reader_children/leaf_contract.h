@@ -11,11 +11,11 @@
 #endif
 
 #ifdef XP_SD_FONT_CATALOG
-#define CATALOG_LEAF_INDEX(index) ((index) - ((index) >= 29 ? 1 : 0))
+#define CATALOG_LEAF_INDEX(index) ((index) - ((index) >= 29 ? 1 : 0) - ((index) > 80))
 #define CATALOG_NATIVE_LEAF_INDEX(index) (CATALOG_LEAF_INDEX(index) - ((index) > 112 ? 1 : 0) - ((index) > 114 ? 1 : 0))
 #else
-#define CATALOG_LEAF_INDEX(index) (index)
-#define CATALOG_NATIVE_LEAF_INDEX(index) (index)
+#define CATALOG_LEAF_INDEX(index) ((index) - ((index) > 80))
+#define CATALOG_NATIVE_LEAF_INDEX(index) CATALOG_LEAF_INDEX(index)
 #endif
 
 #ifdef XP_APP_TEST

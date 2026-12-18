@@ -338,7 +338,6 @@ static const LegacyEpubLeaves& physicalLeaves() {
     UNUSED_LEAF(physical.popup_dismiss);
     UNUSED_LEAF(physical.popup_input);
     UNUSED_LEAF(physical.popup_paint);
-    UNUSED_LEAF(physical.popup_process_render);
     UNUSED_LEAF(physical.end_open);
     UNUSED_LEAF(physical.end_close);
     UNUSED_LEAF(physical.end_load);

@@ -39,7 +39,7 @@ impl Clippings {
             if unsafe { (parent.leaves.popup_active)(handle.as_ptr()) } != 0 {
                 unsafe {
                     if !(*self.frame.get()).list.present_popup(parent, handle) {
-                        (parent.leaves.popup_process_render)(handle.as_ptr(), core::ptr::null(), 0);
+                        parent.present_plain_popup(handle);
                     }
                 };
                 return true;

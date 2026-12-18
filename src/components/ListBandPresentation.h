@@ -140,9 +140,6 @@ class ListBandPresentation {
   void homeWindow(void* history);
 
   bool prepareWhite();
-#if FREEINK_UC8253_RESIDENT_ONLY && !defined(XP_APP_TEST)
-  bool prepareWhiteOption(const OptionPopup* live, const SavedOptionDialog* saved, int selection);
-#endif
   static bool showWhitePopup(GfxRenderer&, const PopupRequest&);
   bool prepareOverlay(Raster underlay, void* owner, XpUiPaint bindings, Release release = nullptr);
   void record(Receipt& value, RowCuts* cuts = nullptr) {

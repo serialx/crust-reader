@@ -684,18 +684,24 @@
     ]
   },
   "ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation, std::default_delete<ListBandPresentation> >, void (*)(void*, PresentationRows&), void*, DetachedRows*)": {
-    "source": "src/components/OptionPopup.cpp:253-258",
+    "source": "src/activities/reader/RustEpubResources.cpp, ReaderOptionAccess::request",
     "targets": [
-      "OptionPopup::processListRender(GfxRenderer&, MappedInputManager const&, void const*) const::{lambda(void*, PresentationRows&)#1}::_FUN(void*, PresentationRows&)"
+      "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))::{lambda(void*, PresentationRows&)#1}::_FUN(void*, PresentationRows&)"
     ]
   },
-  "OptionPopup::processListRender(GfxRenderer&, MappedInputManager const&, void const*) const": {
+  "<xp_ffi::app::epub::EpubSession>::present_list_popup": {
+    "source": "rust/crates/xp-ffi/src/app/epub/option_popup.rs, rows.submit",
+    "targets": [
+      "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))"
+    ]
+  },
+  "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))": {
     "source": "src/components/ReaderListPresentation.cpp:190",
     "targets": [
       "(anonymous namespace)::replay(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)"
     ]
   },
-  "OptionPopup::processListRender(GfxRenderer&, MappedInputManager const&, void const*) const::{lambda(void*, PresentationRows&)#1}::_FUN(void*, PresentationRows&)": {
+  "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))::{lambda(void*, PresentationRows&)#1}::_FUN(void*, PresentationRows&)": {
     "source": "src/components/ListBandPresentation.cpp:425-430",
     "targets": [
       "ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation, std::default_delete<ListBandPresentation> >, void (*)(void*, PresentationRows&), void*, DetachedRows*)::{lambda(void*, PopupRequest const&)#1}::_FUN(void*, PopupRequest const&)"

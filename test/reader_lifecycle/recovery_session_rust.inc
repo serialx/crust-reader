@@ -219,7 +219,6 @@ static const XpEpubLeaves leaves = [] {
   UNUSED_LEAF(popup_dismiss);
   UNUSED_LEAF(popup_input);
   UNUSED_LEAF(popup_paint);
-  UNUSED_LEAF(popup_process_render);
   UNUSED_LEAF(end_open);
   UNUSED_LEAF(end_close);
   UNUSED_LEAF(end_load);
@@ -302,12 +301,9 @@ static const XpEpubLeaves leaves = [] {
     locked(); assert(popup == &activeFixture->loadFailurePopup);
     return activeFixture->loadFailurePopup.isActive();
   };
-  table.popup_process_render = [](void* popup, const void* source, uint8_t whiteBands) -> uint8_t {
-    assert(!whiteBands);
-    assert(!source);
+  table.popup_paint = [](void* popup) {
     locked(); assert(popup == &activeFixture->loadFailurePopup);
     activeFixture->loadFailurePopup.processRender(activeFixture->renderer, activeFixture->mappedInput);
-    return 1;
   };
   table.popup_show = [](void* popup, XpAppText title, XpAppText message, uint32_t count, int32_t selected,
                         uint8_t (*label)(void*, uint32_t, XpAppTextSink, void*), void* labelContext,

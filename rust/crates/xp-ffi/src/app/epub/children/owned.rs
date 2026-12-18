@@ -133,11 +133,7 @@ impl ListFrame {
             not(feature = "simple-band-compare")
         ))]
         unsafe {
-            return (parent.leaves.popup_process_render)(
-                handle.as_ptr(),
-                core::ptr::from_ref(&self.theme).cast(),
-                0,
-            ) != 0;
+            return parent.present_list_popup(handle, core::ptr::from_ref(&self.theme).cast());
         }
         #[cfg(not(all(
             feature = "display-uc8253",

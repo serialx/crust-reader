@@ -147,7 +147,7 @@ impl Bookmarks {
             return false;
         };
         if let Some(handle) = popup {
-            unsafe { (parent.leaves.popup_process_render)(handle.as_ptr(), core::ptr::null(), 0) };
+            parent.present_plain_popup(handle);
         } else {
             unsafe { (parent.resources.refresh)(prepared.list.refresh as u8) };
         }

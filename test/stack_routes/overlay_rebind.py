@@ -570,13 +570,11 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             steps[i-1:i+1] = ["presentDictionaryOptions(OptionPopup const&)",
                               "OptionPopup::paintFrozen(GfxRenderer&, int) const", helper]
         elif name.startswith("recovery-paint-"):
-            # Only the load failure paints on white. The synchronous recorder
-            # borrows the live widget and returns its plan to the native frame.
-            steps[i] = "OptionPopup::presentOnWhite(GfxRenderer&)"
+            # Replace both the retired EPUB callback and the frozen painter.
+            steps[i-1:i+1] = ["xp_ffi::app::epub::option_popup::white::present"]
         else:
-            # An owned child delivers rows from its published reader list.
-            steps[i:i+1] = ["OptionPopup::processListRender(GfxRenderer&, MappedInputManager const&, void const*) const",
-                            "OptionPopup::paintFrozen(GfxRenderer&, int) const", helper]
+            steps[i-1:i+1] = ["<xp_ffi::app::epub::EpubSession>::present_list_popup",
+                              "OptionPopup::paintFrozen(GfxRenderer&, int) const", helper]
     footnote = "<xp_ffi::app::epub::children::selection_owned::Footnote>::highlight"
     inst = footnote + "::<true>"
     log = "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"

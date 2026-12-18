@@ -99,7 +99,6 @@ inline XpEpubLeaves unexpectedEpubLeaves() {
   value.popup_dismiss = &AppFixtureUnexpected<decltype(value.popup_dismiss), 136>::call;
   value.popup_input = &AppFixtureUnexpected<decltype(value.popup_input), 137>::call;
   value.popup_paint = &AppFixtureUnexpected<decltype(value.popup_paint), 138>::call;
-  value.popup_process_render = &AppFixtureUnexpected<decltype(value.popup_process_render), 139>::call;
   value.end_open = &AppFixtureUnexpected<decltype(value.end_open), 140>::call;
   value.end_close = &AppFixtureUnexpected<decltype(value.end_close), 141>::call;
   value.end_load = &AppFixtureUnexpected<decltype(value.end_load), 142>::call;

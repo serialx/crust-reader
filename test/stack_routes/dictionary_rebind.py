@@ -163,10 +163,10 @@ def rebind(spec, calls, source_attestations, output):
 def rebind_lookup(spec, leaves, by_name, att):
     """Charge request creation and direct engine calls as separate paths."""
     fields = {
-        "open": ("child_lookup_open", 98),
-        "index": ("child_lookup_index", 99),
-        "find": ("child_lookup_find", 100),
-        "payloadFind": ("child_definition_payload_find", 109),
+        "open": ("child_lookup_open", 97),
+        "index": ("child_lookup_index", 98),
+        "find": ("child_lookup_find", 99),
+        "payloadFind": ("child_definition_payload_find", 108),
     }
     slots = {}
     for name, (field, index) in fields.items():

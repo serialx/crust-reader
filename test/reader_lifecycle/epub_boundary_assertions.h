@@ -266,9 +266,6 @@ static_assert(std::is_pointer_v<decltype(XpEpubLeaves::popup_input)> &&
 static_assert(offsetof(XpEpubLeaves, popup_paint) == xpTestEpubLeafSlot(74) * sizeof(void (*)()));
 static_assert(std::is_pointer_v<decltype(XpEpubLeaves::popup_paint)> &&
               std::is_function_v<std::remove_pointer_t<decltype(XpEpubLeaves::popup_paint)>>);
-static_assert(offsetof(XpEpubLeaves, popup_process_render) == xpTestEpubLeafSlot(75) * sizeof(void (*)()));
-static_assert(std::is_pointer_v<decltype(XpEpubLeaves::popup_process_render)> &&
-              std::is_function_v<std::remove_pointer_t<decltype(XpEpubLeaves::popup_process_render)>>);
 static_assert(offsetof(XpEpubLeaves, end_open) == xpTestEpubLeafSlot(76) * sizeof(void (*)()));
 static_assert(std::is_pointer_v<decltype(XpEpubLeaves::end_open)> &&
               std::is_function_v<std::remove_pointer_t<decltype(XpEpubLeaves::end_open)>>);

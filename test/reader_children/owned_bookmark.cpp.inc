@@ -181,11 +181,8 @@ static void bindOwnedBookmarks() {
       bookmarkPopup = false; out->changed = 1;
     }
   };
-  leaves.popup_process_render = [](void*, const void* source, uint8_t whiteBands) -> uint8_t {
-    assert(!whiteBands);
-    assert(!source);
+  leaves.popup_paint = [](void*) {
     assert(f().renderDepth == 1 && bookmarkPopup && bookmarkPaints);
-    return 1;
   };
   leaves.child_list_icon = [](uint8_t kind, XpUiRect, XpUiRect, uint8_t paint) {
     assert(f().renderDepth == 1 && kind <= 1 && paint <= 1);

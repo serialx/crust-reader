@@ -189,7 +189,6 @@ static const XpEpubLeaves leaves = [] {
   UNUSED_LEAF(popup_dismiss);
   UNUSED_LEAF(popup_input);
   UNUSED_LEAF(popup_paint);
-  UNUSED_LEAF(popup_process_render);
   UNUSED_LEAF(end_open);
   UNUSED_LEAF(end_close);
   UNUSED_LEAF(end_load);

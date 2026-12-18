@@ -585,11 +585,6 @@ pub struct XpEpubLeaves {
         unsafe extern "C" fn(popup: *mut core::ffi::c_void, home: u8, out: *mut XpEpubPopupInput),
     #[cfg(feature = "app-test")]
     pub popup_paint: unsafe extern "C" fn(popup: *mut core::ffi::c_void),
-    pub popup_process_render: unsafe extern "C" fn(
-        popup: *mut core::ffi::c_void,
-        source: *const core::ffi::c_void,
-        white_bands: u8,
-    ) -> u8,
     pub end_open:
         unsafe extern "C" fn(*const xp_ui::reader_chrome::ListModel) -> *mut core::ffi::c_void,
     pub end_close: unsafe extern "C" fn(r#end: *mut core::ffi::c_void),
@@ -1021,7 +1016,6 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_input) == leaf_index(78) * pointer);
     #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_paint) == leaf_index(79) * pointer);
-    assert!(core::mem::offset_of!(XpEpubLeaves, popup_process_render) == leaf_index(80) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, end_open) == leaf_index(81) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, end_close) == leaf_index(82) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, end_load) == leaf_index(83) * pointer);
@@ -1122,10 +1116,10 @@ const _: () = assert!(
 
 // Host oracle fixtures retain their policy, metric and forwarding callbacks.
 const fn leaf_index(index: usize) -> usize {
-    let help = (index > 163) as usize;
+    let removed = (index > 163) as usize + (index > 80) as usize;
     if cfg!(feature = "app-test") {
         index
-            - help
+            - removed
             - if index > 131 { 1 } else { 0 }
             - if index >= 9 { 3 } else { 0 }
             - if index >= 23 { 2 } else { 0 }
@@ -1138,7 +1132,7 @@ const fn leaf_index(index: usize) -> usize {
             }
     } else {
         index
-            - help
+            - removed
             - if index > 131 { 1 } else { 0 }
             - if index >= 9 { 3 } else { 0 }
             - if index >= 23 { 2 } else { 0 }

@@ -197,9 +197,6 @@ class OptionPopup {
   bool processListRender(GfxRenderer& renderer, const MappedInputManager& input, const void* list) const;
   void paintFrozen(GfxRenderer& renderer, int selection) const;
   bool wrapRows(DetachedRows& rows, int selection, bool repeat) const;
-#if FREEINK_UC8253_RESIDENT_ONLY
-  void presentOnWhite(GfxRenderer& renderer);
-#endif
   int currentSelection() const { return selectedIndex.load(); }
   void paintFrozenDialog(GfxRenderer& renderer, int selection) const { paintDialog<true>(renderer, selection); }
   void publishGeometry() const {

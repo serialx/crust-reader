@@ -1294,12 +1294,77 @@ struct ReaderOptionAccess {
   struct Source {
     const OptionPopup* live;
     const class SavedOptionDialog* saved;
-    int32_t selection;  // Negative for the interactive toolbar.
+    static constexpr int32_t liveTitle = -1;
+    int32_t selection;  // Other values select the load-error message.
   };
   int32_t (*begin)(const Source*, int16_t, XpAppText*, XpUiRect*);
   int32_t (*window)(const Source*, XpUiRect, int32_t, int32_t*);
   XpAppText (*row)(const Source*, XpUiRect, int32_t, bool, uint8_t*);
   void (*publish)(const OptionPopup*);
+
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+  const PresentationSource* (*source)();
+  uint32_t (*unprepared)(const OptionPopup*, int32_t*);
+  const char* (*label)(const void*, uint32_t);
+  int32_t (*selection)(const OptionPopup*);
+  bool (*submit)(const PresentationSource*, const OptionPopup*, int32_t, decltype(PopupRequest::refresh));
+  int32_t uiFont;
+#if FREEINK_UC8253_RESIDENT_ONLY
+  static_assert(sizeof(DetachedRows::Operations) == 7 * sizeof(void*));
+  static_assert(offsetof(DetachedRows::Operations, planBytes) == 5 * sizeof(void*));
+  void (*commit)(OptionPopup*, int32_t, uint8_t, PresentationSource::Replay);
+  int32_t (*painted)(const OptionPopup*, uint8_t*);
+  SavedOptionDialog* (*save)(const OptionPopup*);
+  void (*release)(SavedOptionDialog*);
+  void (*deliver)(void*, const DetachedRows::Operations*, PresentationSource::Use, void*, DetachedRows*);
+#endif
+
+  static uint32_t pending(const OptionPopup* popup, int32_t* font) {
+    if (popup->uiReady) return 0;
+    *font = uiScaleSpec().bodyFontId;
+    return 2 + popup->optionCount();
+  }
+  static const char* borrow(const void* raw, uint32_t index) {
+    const auto& popup = *static_cast<const OptionPopup*>(raw);
+    if (index == UINT32_MAX) return popup.caption();
+    if (index == 0) return popup.subject();
+    if (index == 1) return popup.body();
+    return popup.optionLabel(index - 2);
+  }
+  // The list owns the row loan and the commit-time refresh hook.
+  static bool request(const PresentationSource* source, const OptionPopup* popup, int32_t selected,
+                      decltype(PopupRequest::refresh) refresh) {
+    const Rect bounds{};
+    struct Update {
+      PopupRequest request;
+      bool drawn = false;
+    } update{{nullptr, bounds, selected, refresh, popup}};
+    source->withPresentationRows(
+        [](void* p, PresentationRows& rows) {
+          auto& update = *static_cast<Update*>(p);
+          update.drawn = rows.popup && rows.popup(rows.owner, update.request);
+        },
+        &update);
+    return update.drawn;
+  }
+#if FREEINK_UC8253_RESIDENT_ONLY
+  static void lend(void* owner, const DetachedRows::Operations* ops, PresentationSource::Use use, void* context,
+                   DetachedRows* out) {
+    DetachedRows rows;
+    rows.adopt(owner, *ops);
+    PresentationSource::deliver(rows, use, context, out);
+  }
+  static void remember(OptionPopup* popup, int32_t selection, uint8_t orientation, PresentationSource::Replay replay) {
+    popup->paintedSelection = selection;
+    popup->paintedOrientation = orientation;
+    renderer.publishPresentation(popup, replay);
+  }
+  static int32_t read(const OptionPopup* popup, uint8_t* orientation) {
+    *orientation = popup->paintedOrientation;
+    return popup->paintedSelection;
+  }
+#endif
+#endif
 
   static int32_t start(const Source* source, int16_t line, XpAppText* title, XpUiRect* bounds) {
     const auto* popup = source->live;
@@ -1314,7 +1379,7 @@ struct ReaderOptionAccess {
       return source->saved->optionCount();
     }
 #endif
-    *title = text(source->selection < 0 ? popup->title : popup->message);
+    *title = text(source->selection == Source::liveTitle ? popup->title : popup->message);
     popup->interactions.beginPublishCycle();
     popup->interactions.clear();
     return popup->optionCount();
@@ -1360,8 +1425,27 @@ struct ReaderOptionAccess {
     popup->uiReady = true;
   }
 };
-extern "C" const ReaderOptionAccess XP_EPUB_OPTIONS{ReaderOptionAccess::start, ReaderOptionAccess::open,
-                                                    ReaderOptionAccess::hit, ReaderOptionAccess::finish};
+extern "C" const ReaderOptionAccess XP_EPUB_OPTIONS{
+    ReaderOptionAccess::start,
+    ReaderOptionAccess::open,
+    ReaderOptionAccess::hit,
+    ReaderOptionAccess::finish,
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+    [] { return renderer.presentationSource(); },
+    ReaderOptionAccess::pending,
+    ReaderOptionAccess::borrow,
+    [](const OptionPopup* p) -> int32_t { return p->currentSelection(); },
+    ReaderOptionAccess::request,
+    UI_12_FONT_ID,
+#if FREEINK_UC8253_RESIDENT_ONLY
+    ReaderOptionAccess::remember,
+    ReaderOptionAccess::read,
+    [](const OptionPopup* p) { return SavedOptionDialog::capture(*p).release(); },
+    [](SavedOptionDialog* p) { delete p; },
+    ReaderOptionAccess::lend,
+#endif
+#endif
+};
 #endif
 
 const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager& input) {
@@ -1766,25 +1850,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
 #ifdef XP_APP_TEST
       .popup_paint = [](void* handle) { static_cast<OptionPopup*>(handle)->render(*target); },
 #endif
-      .popup_process_render = [](void* handle, const void* slot, uint8_t whiteBands) -> uint8_t {
-        auto& popup = *static_cast<OptionPopup*>(handle);
-        if (whiteBands) {
-#if FREEINK_UC8253_RESIDENT_ONLY && !defined(XP_APP_TEST)
-          if (display.usesBandPath()) {
-            popup.presentOnWhite(*target);
-            return true;
-          }
-#endif
-          return false;
-        }
-        if (!slot) return popup.processRender(*target, *mapped);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-        const auto* source = target->presentationSource();
-        return source && source == slot && popup.processOver(*target, *mapped, source->owner);
-#else
-        return false;
-#endif
-      },
       .end_open = [](const XpUiReaderListState* initial) -> void* {
         return makeUniqueNoThrow<EndOfBookOptions>(*target, *initial).release();
       },

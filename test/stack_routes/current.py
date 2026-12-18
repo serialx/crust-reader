@@ -144,19 +144,13 @@ def qualify(spec, functions, blocks, att, work, proof):
     delete_clippings = one("<xp_ffi::app::clippings::Store<", ">::delete_for_path")
     for label, route in spec["routes"].items():
         chain = route["segments"]
-        white = "OptionPopup::presentOnWhite(GfxRenderer&)"
-        over = "OptionPopup::processListRender(GfxRenderer&, MappedInputManager const&, void const*) const"
+        white = "xp_ffi::app::epub::option_popup::white::present"
+        over = "<xp_ffi::app::epub::EpubSession>::present_list_popup"
         if white in chain or over in chain:
             i = chain.index(white if white in chain else over)
-            leaves = json.loads((work / "linked-epub-leaves.json").read_text())["leaves"]
-            leaf, = [item for item in leaves if item["field"] == "popup_process_render"]
-            chain[i-1] = leaf["function"]
-            bind(chain[i-2], chain[i-1], "src/activities/reader/RustEpubResources.cpp, popup_process_render")
             if chain[i] == white:
                 compose = "xp_ffi::app::epub::option_popup::compose"
-                path = [one("(anonymous namespace)::DialogRows::prepareWhite("),
-                        one("ListBandPresentation::prepareWhiteOption("), "xp_epub_white_option_plan",
-                        compose]
+                path = ["<xp_ffi::app::epub::option_popup::white::Frame>::new", compose]
                 if "xp_native_draw_pixels" in chain:
                     plan = "xp_ffi::textm::xp_ui_plan_text::{closure#0}"
                     walk = one("xp_core::textm::draw::walk_glyphs::", plan)
@@ -173,13 +167,18 @@ def qualify(spec, functions, blocks, att, work, proof):
             else:
                 replay = one("(anonymous namespace)::replay(void*, void (*)(void*, PresentationRows&)")
                 deliver = one("ListBandPresentation::deliver(")
-                use = one(over, "::{lambda(void*, PresentationRows&)")
+                request = one("ReaderOptionAccess::request(")
+                table, = [line for line in symbols if line.endswith(" XP_EPUB_OPTIONS")]
+                slot = int(table.split()[0], 16) + 8 * 4
+                assert _elf_words(image, slot, 1) == [int(functions[request]["address"], 16)]
+                bind(over, request, "rust/crates/xp-ffi/src/app/epub/option_popup.rs, rows.submit")
+                use = one(request, "::{lambda(void*, PresentationRows&)")
                 popup = one(deliver, "::{lambda(void*, PopupRequest const&)")
-                bind(over, replay, "src/components/ReaderListPresentation.cpp:190, receipt.source")
-                bind(deliver, use, "src/components/OptionPopup.cpp, processListRender use")
+                bind(request, replay, "src/components/ReaderListPresentation.cpp:190, receipt.source")
+                bind(deliver, use, "src/activities/reader/RustEpubResources.cpp, ReaderOptionAccess::request")
                 bind(use, popup, "src/components/ListBandPresentation.cpp:425, rows.popup")
                 record = one("ListBandPresentation::recordPopups(")
-                chain[i+1:i+1] = [replay, one("(anonymous namespace)::deliver((anonymous namespace)::Delivery const&"),
+                chain[i+1:i+1] = [request, replay, one("(anonymous namespace)::deliver((anonymous namespace)::Delivery const&"),
                                   deliver, use, popup, one("ListBandPresentation::submitPopup("),
                                   record, one(record, "::{lambda(XpUiPlan&)")]
         # The shared OPF parser now has its own linked frame between load and run.

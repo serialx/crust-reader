@@ -206,11 +206,7 @@ impl ChildTarget {
                             ))]
                             super::menu_underlay::obscured(parent);
                             if !(*owner.frame.get()).list.present_popup(parent, handle) {
-                                (parent.leaves.popup_process_render)(
-                                    handle.as_ptr(),
-                                    core::ptr::null(),
-                                    0,
-                                );
+                                parent.present_plain_popup(handle);
                             }
                         }
                         return true;

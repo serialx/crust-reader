@@ -7,6 +7,12 @@ use crate::app::{
 use core::{ffi::c_void, mem::MaybeUninit, ptr::NonNull};
 use xp_ui::scene::{Command, Kind, Rect};
 
+// Negative selections follow the live widget. A committed white dialog
+// carries the nonnegative selection that was actually displayed.
+const LIVE_TITLE: i32 = -1;
+#[cfg(not(all(feature = "band-only", target_os = "none", not(feature = "app-test"))))]
+const LIVE_MESSAGE: i32 = -2;
+
 #[repr(C)]
 struct Source {
     live: *mut c_void,
@@ -25,10 +31,20 @@ pub(crate) struct Options {
     window: unsafe extern "C" fn(*const Source, Rect, i32, *mut i32) -> i32,
     row: unsafe extern "C" fn(*const Source, Rect, i32, bool, *mut u8) -> Text,
     publish: unsafe extern "C" fn(*mut c_void),
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "app-test")
+    ))]
+    rows: Rows,
 }
 
 impl EpubSession {
     pub(super) fn paint_popup_content(&self, popup: NonNull<c_void>) {
+        self.paint_interactive(popup, LIVE_TITLE);
+    }
+
+    fn paint_interactive(&self, popup: NonNull<c_void>, _selection: i32) {
         // Historical lifecycle fixtures supply a fake popup and observe render calls.
         #[cfg(feature = "app-test")]
         unsafe {
@@ -41,7 +57,7 @@ impl EpubSession {
                 &Source {
                     live: popup.as_ptr(),
                     saved: core::ptr::null(),
-                    selection: -1,
+                    selection: _selection,
                 },
                 &XP_EPUB_OPTIONS,
             );
@@ -105,11 +121,11 @@ unsafe fn caption(services: &Resources, screen: Rect, cmd: &mut Command, title: 
     }
 }
 
-// Toolbar options have only a caption. Load failures have only a message and a frozen selection.
+// Toolbar and list options have a title. Load failures have a centered message.
 // The render lock protects the widget, renderer and all terminated text loans.
 #[inline(never)]
 unsafe fn compose(services: &Resources, source: &Source, options: &Options) -> bool {
-    let frozen = source.selection >= 0;
+    let message = source.selection != LIVE_TITLE;
     let mut facts = MaybeUninit::uninit();
     (services.theme_snapshot)(core::ptr::null_mut(), facts.as_mut_ptr());
     let facts = facts.assume_init_ref();
@@ -130,7 +146,7 @@ unsafe fn compose(services: &Resources, source: &Source, options: &Options) -> b
     let inner = w - pad * 2;
     let caption_height = if title.len == 0 {
         0
-    } else if frozen {
+    } else if message {
         services.wrapped_height(title, font, inner, 0, 6)
     } else {
         services.wrapped_height(title, font, inner, 1, 2) + gap
@@ -168,7 +184,7 @@ unsafe fn compose(services: &Resources, source: &Source, options: &Options) -> b
         style: 1,
         ..Command::default()
     };
-    if frozen {
+    if message {
         // The SDK measures the box with layoutText, then delegates the message
         // to the renderer's centered wrap, including ink centering for digits.
         cmd.style = 0;
@@ -234,7 +250,7 @@ unsafe fn compose(services: &Resources, source: &Source, options: &Options) -> b
             0,
         );
     }
-    if !frozen {
+    if source.selection < 0 {
         (options.publish)(source.live);
     }
     true
@@ -264,115 +280,191 @@ pub(crate) unsafe extern "C" fn xp_epub_test_options(
 #[cfg(all(
     feature = "display-uc8253",
     target_os = "none",
-    not(feature = "app-test"),
-    not(feature = "reader-strips")
+    not(feature = "app-test")
 ))]
-mod white {
-    extern crate alloc;
+#[repr(C)]
+struct Rows {
+    source: unsafe extern "C" fn() -> *const c_void,
+    unprepared: unsafe extern "C" fn(*mut c_void, *mut i32) -> u32,
+    label: unsafe extern "C" fn(*const c_void, u32) -> *const u8,
+    selection: unsafe extern "C" fn(*mut c_void) -> i32,
+    submit: unsafe extern "C" fn(
+        *const c_void,
+        *mut c_void,
+        i32,
+        unsafe extern "C" fn(*const c_void),
+    ) -> bool,
+    ui_font: i32,
+    #[cfg(feature = "band-only")]
+    white: white::Access,
+}
 
-    use super::*;
-    use crate::{
-        app::epub::band_geometry::BandGeometry,
-        font_runtime::screen::PixelCheck,
-        ui_plan::{files, xp_ui_plan_create, xp_ui_plan_ready, Plan},
-    };
-    use alloc::boxed::Box;
-    use core::{ptr, sync::atomic::Ordering};
+#[cfg(not(feature = "app-test"))]
+unsafe fn hints(resources: &Resources) {
     use xp_core::i18n::ids;
+    resources.draw_footer(
+        &[
+            ids::STR_BACK,
+            ids::STR_SELECT,
+            ids::STR_DIR_UP,
+            ids::STR_DIR_DOWN,
+        ]
+        .map(|id| resources.translate_terminated(id)),
+    );
+}
 
-    extern "C" {
-        fn xp_native_dictionary_record_begin(storage: *mut usize, plan: *mut c_void);
-        fn xp_native_dictionary_record_end(storage: *mut usize);
+impl EpubSession {
+    pub(super) fn present_plain_popup(&self, popup: NonNull<c_void>) {
+        self.present_buffered(popup, LIVE_TITLE);
     }
 
-    /// # Safety
-    /// The render lock protects exactly one live or saved source and its terminated
-    /// labels for this call. Only the returned plan transfers to the native frame.
-    #[no_mangle]
-    unsafe extern "C" fn xp_epub_white_option_plan(
-        live: *mut c_void,
-        saved: *const c_void,
-        selection: i32,
-        budget: usize,
-        captured: &mut u32,
-        sd: bool,
-    ) -> *mut Plan {
-        let Some(app) = crate::app::app() else {
-            return ptr::null_mut();
-        };
-        let g = BandGeometry::current();
-        let raw = xp_ui_plan_create(g.width as u16, g.height as u16, budget);
-        if raw.is_null() {
-            return ptr::null_mut();
+    pub(super) fn present_failure(
+        &self,
+        popup: NonNull<c_void>,
+        access: &super::ResourceAccess<'_>,
+    ) {
+        #[cfg(all(feature = "band-only", target_os = "none", not(feature = "app-test")))]
+        {
+            let _ = access;
+            // A refused plan or installation keeps the previous picture.
+            unsafe {
+                white::present(popup.as_ptr());
+            }
         }
-        let mut plan = Box::from_raw(raw);
-        let source = Source {
-            live,
-            saved,
-            selection,
+        #[cfg(not(all(feature = "band-only", target_os = "none", not(feature = "app-test"))))]
+        {
+            self.render_operation(access, xp_ui::reader::render::Command::Clear(255));
+            self.present_buffered(popup, LIVE_MESSAGE);
+        }
+    }
+
+    fn present_buffered(&self, popup: NonNull<c_void>, selection: i32) {
+        if cfg!(all(
+            feature = "band-only",
+            target_os = "none",
+            not(feature = "app-test")
+        )) {
+            return;
+        }
+        #[cfg(not(feature = "app-test"))]
+        unsafe {
+            hints(self.resources);
+        }
+        self.paint_interactive(popup, selection);
+        #[cfg(not(feature = "app-test"))]
+        unsafe {
+            (self.resources.refresh)(xp_ui::scene::Refresh::Fast as u8);
+        }
+    }
+
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
+    pub(super) unsafe fn present_list_popup(
+        &self,
+        handle: NonNull<c_void>,
+        slot: *const c_void,
+    ) -> bool {
+        let rows = &XP_EPUB_OPTIONS.rows;
+        if (rows.source)() != slot {
+            return false;
+        }
+        #[cfg(not(feature = "band-only"))]
+        if {
+            use super::render_resources::physical::{Physical, Query};
+            self.leaves.query(Query::UsesBandPath) == 0
+        } {
+            self.present_plain_popup(handle);
+            return true;
+        }
+        if (self.leaves.popup_active)(handle.as_ptr()) == 0 {
+            return false;
+        }
+        let popup = handle.as_ptr();
+        let mut font = 0;
+        let count = (rows.unprepared)(popup, &mut font);
+        if count != 0 {
+            prewarm(self.resources, popup, font, count);
+        }
+        unsafe extern "C" fn refresh(_: *const c_void) {
+            (crate::app::app().unwrap().resources.refresh)(xp_ui::scene::Refresh::Fast as u8);
+        }
+        if !(rows.submit)(slot, popup, (rows.selection)(popup), refresh) {
+            self.present_plain_popup(handle);
+        }
+        true
+    }
+}
+
+// Match the SDK's separate bold caption and regular row batches. Prewarm
+// before rebuilding the list, whose prepared plan borrows resident glyphs.
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+unsafe fn prewarm(resources: &Resources, popup: *mut c_void, font: i32, count: u32) {
+    let owner = resources
+        .font_owner
+        .get()
+        .cast::<crate::font_registry::Owner>();
+    if (*owner).registry.fallback(font) == 0 {
+        return;
+    }
+    let provider = crate::font_registry::xp_font_registry_provider(owner.cast());
+    struct Batch {
+        popup: *mut c_void,
+        count: u32,
+        caption: bool,
+    }
+    unsafe extern "C" fn label(raw: *const c_void, i: u32) -> *const u8 {
+        let b = &*raw.cast::<Batch>();
+        if i == b.count {
+            return c"…".as_ptr().cast();
+        }
+        (XP_EPUB_OPTIONS.rows.label)(b.popup, if b.caption { u32::MAX } else { i })
+    }
+    for caption in [true, false] {
+        let b = Batch {
+            popup,
+            count: if caption { 1 } else { count },
+            caption,
         };
-        let fonts = app
-            .resources
-            .font_owner
-            .get()
-            .cast::<crate::font_registry::Owner>();
-        let generation = &*(*fonts).registry.generation;
-        let pin = if sd {
-            if !files::xp_font_files_begin(fonts) {
-                return ptr::null_mut();
+        let raw = core::ptr::from_ref(&b).cast();
+        for i in 0..b.count {
+            let s = label(raw, i);
+            if s.is_null() || *s == 0 {
+                continue;
             }
-            None
-        } else if let Some(pin) = PixelCheck::begin(fonts) {
-            Some(pin)
-        } else {
-            return ptr::null_mut();
-        };
-        let scanned = generation.load(Ordering::Acquire);
-        let mut scope = MaybeUninit::<[usize; 4]>::uninit();
-        xp_native_dictionary_record_begin(
-            scope.as_mut_ptr().cast(),
-            ptr::from_mut(&mut *plan).cast(),
-        );
-        app.resources.draw_footer(
-            &[
-                ids::STR_BACK,
-                ids::STR_SELECT,
-                ids::STR_DIR_UP,
-                ids::STR_DIR_DOWN,
-            ]
-            .map(|id| app.resources.translate_terminated(id)),
-        );
-        let painted = compose(app.resources, &source, &XP_EPUB_OPTIONS);
-        xp_native_dictionary_record_end(scope.as_mut_ptr().cast());
-        if let Some(pin) = pin {
-            if pin.finish().is_none() || !painted || scanned != generation.load(Ordering::Acquire) {
-                return ptr::null_mut();
+            let len = core::ffi::CStr::from_ptr(s.cast()).to_bytes().len();
+            let id = crate::textm::xp_native_resolve(&provider, font, s, len, caption as u8);
+            if id == font {
+                continue;
             }
-        } else {
-            // There is no list under the dialog. Bind the recorded glyphs and
-            // kerning only while the frame still has its original font table.
-            let mut degraded = false;
-            let ready = painted
-                && scanned == *captured
-                && scanned == generation.load(Ordering::Acquire)
-                && files::bind(fonts, &mut plan, false, &mut degraded);
-            files::xp_font_files_cancel(fonts);
-            if !ready {
-                return ptr::null_mut();
-            }
-            if degraded {
-                (app.epub.log)(
+            if crate::font_sd::control(owner).face(id).is_some() {
+                crate::font_sd::xp_sd_font_prewarm(
+                    owner,
+                    id,
+                    label,
+                    raw,
+                    b.count + u32::from(!caption),
+                    1 << u8::from(caption),
+                    0,
+                    0,
                     1,
-                    Text::from_bytes(b"FBF"),
-                    Text::from_bytes(b"Popup used built-in glyphs for unavailable SD characters"),
                 );
             }
-            *captured = generation.load(Ordering::Acquire);
-        }
-        if xp_ui_plan_ready(&plan) {
-            Box::into_raw(plan)
-        } else {
-            ptr::null_mut()
+            break;
         }
     }
 }
+
+#[cfg(all(
+    feature = "display-uc8253",
+    feature = "band-only",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+mod white;

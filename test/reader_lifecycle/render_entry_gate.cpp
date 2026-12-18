@@ -305,7 +305,6 @@ static const XpEpubLeaves& physicalLeaves() {
     UNUSED_LEAF(popup_dismiss);
     UNUSED_LEAF(popup_input);
     UNUSED_LEAF(popup_paint);
-    UNUSED_LEAF(popup_process_render);
     UNUSED_LEAF(end_open);
     UNUSED_LEAF(end_close);
     UNUSED_LEAF(end_load);
@@ -398,13 +397,10 @@ static const XpEpubLeaves& physicalLeaves() {
       active->record("render-services");
       return &renderServices;
     };
-    table.popup_process_render = [](void* popup, const void* source, uint8_t whiteBands) -> uint8_t {
-      assert(!whiteBands);
-      assert(!source);
+    table.popup_paint = [](void* popup) {
       recoveryCallback();
       assert(popup == &active->popup && active->popupActive);
       active->record("popup-process-render");
-      return 1;
     };
     return table;
   }();

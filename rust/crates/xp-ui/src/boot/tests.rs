@@ -60,12 +60,12 @@ fn original_bmp_input_precedence() {
             },
             ..Input::default()
         };
-        let e = image_update(&mut s, &i);
+        let e = image_update(&mut s, &i, false, None);
         let mut actual = String::new();
         match e.kind {
             1 => actual.push_str("browser\n"),
             2 => actual.push_str("confirmation\nsave-cover\n"),
-            3 => actual.push_str(&format!("open {}\n", e.value)),
+            3 => actual.push_str(&format!("open {}\n", s.selected)),
             _ => {}
         }
         let mut expected = String::new();
@@ -196,7 +196,9 @@ fn no_repeat_or_hold_actions_and_crash_press_only() {
                     held,
                     held_ms: 99999,
                     ..Input::default()
-                }
+                },
+                false,
+                None
             )
             .kind,
             0
@@ -208,7 +210,9 @@ fn no_repeat_or_hold_actions_and_crash_press_only() {
             &Input {
                 released: CONFIRM,
                 ..Input::default()
-            }
+            },
+            false,
+            None
         )
         .kind,
         0
@@ -685,17 +689,132 @@ fn image_long_press_requests_confirmation_only_for_eligible_images() {
         ..Input::default()
     };
     assert_eq!(
-        image_update(&mut state, &input).kind,
+        image_update(&mut state, &input, false, None).kind,
         EffectKind::None as u8
     );
     state.can_set_cover = 1;
     assert_eq!(
-        image_update(&mut state, &input).kind,
+        image_update(&mut state, &input, false, None).kind,
         EffectKind::Activate as u8
     );
     input.released = BACK;
     assert_eq!(
-        image_update(&mut state, &input).kind,
+        image_update(&mut state, &input, false, None).kind,
         EffectKind::Cancel as u8
     );
+}
+
+#[test]
+fn viewer_interest_and_long_press_precedence() {
+    let mut s = ImageState {
+        selected: 0,
+        count: 2,
+        can_set_cover: 1,
+        ..Default::default()
+    };
+    for now_ms in [0, u32::MAX] {
+        let mut i = Input {
+            now_ms,
+            ..Input::default()
+        };
+        assert!(!image_interest(now_ms, false).due(&i));
+        assert!(image_interest(now_ms, true).due(&i));
+        assert_eq!(
+            image_update(&mut s, &i, true, None).value,
+            ImageAction::ConfirmCover as i32
+        );
+        i.swipe = SWIPE_LEFT;
+        assert!(image_interest(now_ms, false).due(&i));
+        assert_eq!(
+            image_update(&mut s, &i, true, None).kind,
+            EffectKind::Scroll as u8
+        );
+        i.released = BACK;
+        assert_eq!(
+            image_update(&mut s, &i, true, None).kind,
+            EffectKind::Cancel as u8
+        );
+        s.selected = 0;
+    }
+}
+
+#[test]
+fn viewer_retry_preempts_navigation_and_waits_for_release() {
+    let mut s = ImageState {
+        selected: 1,
+        count: 3,
+        can_set_cover: 1,
+        ..Default::default()
+    };
+    let mut r = ImageRetry {
+        index: 2,
+        current: 1,
+        cover: 1,
+        committed: 1,
+    };
+    let mut i = Input {
+        held: CONFIRM,
+        ..Input::default()
+    };
+    assert_eq!(image_update(&mut s, &i, true, Some(&mut r)).kind, 0);
+    i.released = BACK;
+    let save = image_update(&mut s, &i, false, Some(&mut r));
+    assert_eq!(
+        (save.kind, save.value),
+        (EffectKind::Activate as u8, ImageAction::RetryCover as i32)
+    );
+    assert_eq!((r.current, r.cover, s.selected), (1, 1, 1));
+    r.cover = 0;
+    i.released = 0;
+    assert_eq!(image_update(&mut s, &i, true, Some(&mut r)).kind, 0);
+    assert_eq!((r.current, s.selected), (1, 1));
+    i.swipe = SWIPE_RIGHT;
+    let select = image_update(&mut s, &i, false, Some(&mut r));
+    assert_eq!(
+        (select.kind, select.value),
+        (EffectKind::Scroll as u8, ImageAction::SelectSibling as i32)
+    );
+    assert_eq!((r.current, s.selected), (0, 2));
+    r = ImageRetry {
+        index: -1,
+        current: 1,
+        ..Default::default()
+    };
+    i = Input {
+        touch_flags: TOUCH_RELEASED,
+        ..Default::default()
+    };
+    assert!(!image_interest(0, false).due(&i));
+    let reload = image_update(&mut s, &i, true, Some(&mut r));
+    assert_eq!(reload.value, ImageAction::Reload as i32);
+    assert_eq!((r.current, s.selected), (0, -1));
+}
+
+#[test]
+fn viewer_sibling_with_or_without_an_outgoing_image() {
+    let i = Input {
+        released: RIGHT,
+        ..Default::default()
+    };
+    for (committed, index, expected) in [
+        (1, 1, ImageAction::SelectSibling),
+        (0, 1, ImageAction::Reload),
+        (0, -1, ImageAction::OpenSibling),
+    ] {
+        let mut s = ImageState {
+            selected: 0,
+            count: 2,
+            ..Default::default()
+        };
+        let mut r = ImageRetry {
+            index,
+            committed,
+            ..Default::default()
+        };
+        let e = image_update(&mut s, &i, false, Some(&mut r));
+        assert_eq!(
+            (e.kind, e.value, s.selected),
+            (EffectKind::Scroll as u8, expected as i32, 1)
+        );
+    }
 }

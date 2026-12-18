@@ -95,7 +95,75 @@ pub fn crash_update(i: &Input) -> Effect {
         ..Effect::default()
     }
 }
-pub fn image_update(s: &mut ImageState, i: &Input) -> Effect {
+pub fn image_interest(now: u32, long_press: bool) -> Interest {
+    Interest {
+        deadline_enabled: long_press as u8,
+        deadline_ms: if long_press { now } else { 0 },
+        ..interest(false)
+    }
+}
+
+#[repr(C)]
+#[derive(Default)]
+pub struct ImageRetry {
+    pub index: i32,
+    pub current: u8,
+    pub cover: u8,
+    pub committed: u8,
+}
+
+#[repr(i32)]
+pub enum ImageAction {
+    OpenSibling,
+    SelectSibling,
+    Reload,
+    ConfirmCover,
+    RetryCover,
+}
+
+impl ImageAction {
+    fn effect(self) -> Effect {
+        let kind = match self {
+            Self::ConfirmCover | Self::RetryCover => EffectKind::Activate,
+            Self::OpenSibling | Self::SelectSibling | Self::Reload => EffectKind::Scroll,
+        };
+        Effect {
+            kind: kind as u8,
+            value: self as i32,
+            ..Effect::default()
+        }
+    }
+
+    fn scroll(selected: i32, retry: Option<&ImageRetry>) -> Self {
+        match retry {
+            Some(r) if r.committed != 0 => Self::SelectSibling,
+            Some(r) if selected < 0 || selected == r.index => Self::Reload,
+            _ => Self::OpenSibling,
+        }
+    }
+}
+
+pub fn image_update(
+    s: &mut ImageState,
+    i: &Input,
+    long_press: bool,
+    mut retry: Option<&mut ImageRetry>,
+) -> Effect {
+    if let Some(r) = retry
+        .as_deref_mut()
+        .filter(|r| r.cover != 0 || r.current != 0)
+    {
+        if i.released == 0 && i.touch_flags & TOUCH_RELEASED == 0 && i.swipe == 0 {
+            return Effect::default();
+        }
+        if r.cover != 0 {
+            // Cover retry is consumed only after the publication gate accepts the effect.
+            return ImageAction::RetryCover.effect();
+        }
+        s.selected = r.index;
+        r.current = 0;
+        return ImageAction::scroll(s.selected, Some(r)).effect();
+    }
     if i.released & BACK != 0 {
         return Effect {
             kind: EffectKind::Cancel as u8,
@@ -106,14 +174,11 @@ pub fn image_update(s: &mut ImageState, i: &Input) -> Effect {
         SWIPE_LEFT => 1,
         SWIPE_RIGHT => -1,
         _ => {
-            if i.released & CONFIRM != 0 || i.action == 1 {
-                return Effect {
-                    kind: if s.can_set_cover != 0 {
-                        EffectKind::Activate as u8
-                    } else {
-                        0
-                    },
-                    ..Effect::default()
+            if i.released & CONFIRM != 0 || long_press || i.action == 1 {
+                return if s.can_set_cover != 0 {
+                    ImageAction::ConfirmCover.effect()
+                } else {
+                    Effect::default()
                 };
             }
             if i.released & (LEFT | UP) != 0 {
@@ -128,11 +193,7 @@ pub fn image_update(s: &mut ImageState, i: &Input) -> Effect {
     let next = s.selected.saturating_add(delta);
     if delta != 0 && s.selected >= 0 && s.count > 1 && next >= 0 && next < s.count {
         s.selected = next;
-        return Effect {
-            kind: EffectKind::Scroll as u8,
-            value: next,
-            ..Effect::default()
-        };
+        return ImageAction::scroll(next, retry.as_deref()).effect();
     }
     Effect::default()
 }

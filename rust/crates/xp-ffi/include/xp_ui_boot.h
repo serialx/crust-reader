@@ -82,9 +82,21 @@ typedef struct {
 XpUiSleepPlan xp_ui_sleep_plan(uint8_t mode, uint8_t timeout, uint8_t quick_after_timeout, uint8_t from_reader,
                                uint8_t inverted);
 uint8_t xp_ui_boot_view(const XpUiBootLayout*, const XpUiBootMetrics*, const XpUiBuffer*, XpUiScene*);
-XpUiInterest xp_ui_boot_interest(uint8_t crash);
-// Image update returns Cancel (browser), Activate (cover confirmation), or Scroll (new sibling).
-XpUiEffect xp_ui_image_update(XpUiImageState*, const XpUiInput*);
+XpUiInterest xp_ui_boot_interest(uint32_t now, bool long_press);
+typedef struct {
+  int32_t index;
+  uint8_t current, cover, committed;
+} XpUiImageRetry;
+// Effect.value selects the operation. Scroll uses the updated state.selected.
+// Only band viewers lend a retry snapshot. An admitted image retry clears current.
+typedef enum {
+  XP_IMAGE_OPEN_SIBLING,
+  XP_IMAGE_SELECT_SIBLING,
+  XP_IMAGE_RELOAD,
+  XP_IMAGE_CONFIRM_COVER,
+  XP_IMAGE_RETRY_COVER
+} XpUiImageAction;
+XpUiEffect xp_ui_image_update(XpUiImageState*, const XpUiInput*, bool long_press, XpUiImageRetry*);
 uint8_t xp_ui_image_hints(const XpUiImageState*);
 XpUiXtcOverlay xp_ui_xtc_overlay(int16_t screen_width, int16_t screen_height, int16_t top, int16_t bottom,
                                  int16_t height, uint8_t mode, uint8_t position);

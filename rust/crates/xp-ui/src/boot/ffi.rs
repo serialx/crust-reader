@@ -75,6 +75,8 @@ const _: () = {
     assert!(view::XTC_PIXELS == 12 && view::XTC_PAGE == 8);
     assert!(core::mem::size_of::<SleepPlan>() == 8);
     assert!(core::mem::size_of::<ImageState>() == 12);
+    assert!(core::mem::size_of::<ImageRetry>() == 8);
+    assert!(core::mem::offset_of!(ImageRetry, committed) == 6);
     assert!(core::mem::size_of::<XtcState>() == 4);
     assert!(core::mem::size_of::<Placement>() == 16);
     assert!(core::mem::align_of::<Placement>() == 4);

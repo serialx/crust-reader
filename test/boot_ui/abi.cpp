@@ -14,6 +14,7 @@ static_assert(sizeof(XpUiSleepPlan) == 8 && offsetof(XpUiSleepPlan, dark_default
 static_assert(alignof(XpUiImagePlacement) == 4 && offsetof(XpUiImagePlacement, crop_x) == 8 &&
               offsetof(XpUiImagePlacement, crop_y) == 12);
 static_assert(sizeof(XpUiBootLayout) == 36 && offsetof(XpUiBootLayout, flags) == 32);
+static_assert(sizeof(XpUiImageRetry) == 8 && offsetof(XpUiImageRetry, committed) == 6);
 static_assert(sizeof(XpUiImageState) == 12 && offsetof(XpUiImageState, can_set_cover) == 8);
 static_assert(sizeof(XpUiXtcState) == 4 && sizeof(XpUiImagePlacement) == 16);
 static_assert(sizeof(XpUiXtcOverlay) == 16 && offsetof(XpUiXtcOverlay, draw) == 12);
@@ -57,9 +58,25 @@ int main() {
   XpUiImageState state{1, 3, 1, {}};
   XpUiInput input{};
   input.released = XP_UI_RIGHT;
-  const auto effect = xp_ui_image_update(&state, &input);
-  assert(effect.kind == XP_UI_SCROLL && state.selected == 2 && effect.value == 2);
+  const auto effect = xp_ui_image_update(&state, &input, false, nullptr);
+  assert(effect.kind == XP_UI_SCROLL && state.selected == 2 && effect.value == XP_IMAGE_OPEN_SIBLING);
   assert(xp_ui_image_hints(&state) == 3);
+  input = {};
+  const auto interest = xp_ui_boot_interest(0, true);
+  assert(xp_ui_input_due(&interest, &input));
+  XpUiImageRetry retry{0, 1, 1, 1};
+  assert(xp_ui_image_update(&state, &input, true, &retry).kind == XP_UI_EFFECT_NONE);
+  input.released = XP_UI_BACK;
+  assert(xp_ui_image_update(&state, &input, false, &retry).value == XP_IMAGE_RETRY_COVER);
+  assert(retry.cover && retry.current && state.selected == 2);
+  retry.cover = 0;
+  assert(xp_ui_image_update(&state, &input, false, &retry).value == XP_IMAGE_SELECT_SIBLING);
+  assert(!retry.current && state.selected == 0);
+  retry = {-1, 1, 0, 0};
+  assert(xp_ui_image_update(&state, &input, false, &retry).value == XP_IMAGE_RELOAD);
+  assert(!retry.current && state.selected == -1);
+  input.released = XP_UI_CONFIRM;
+  assert(xp_ui_image_update(&state, &input, false, &retry).value == XP_IMAGE_CONFIRM_COVER);
   XpUiXtcState page{2};
   assert(xp_ui_xtc_turn(&page, 3, 1, false) && page.page == 3);
   xp_ui_xtc_restore(&page, 3, true);

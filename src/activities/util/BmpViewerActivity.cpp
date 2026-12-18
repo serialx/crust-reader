@@ -273,22 +273,6 @@ struct ViewerUnderlay {
   }
 };
 
-struct ViewerReceipt {
-  ReaderActionLabels actions{};
-  union {
-    uint32_t generation = 0;
-    StrId diagnostic;
-  };
-  int selected = -1;
-  int retry = -1;
-  bool retryCurrent = false;
-  bool retryCover = false;
-  bool coverLoading = false;
-  uint8_t confirmedSelection = UINT8_MAX;
-  StrId pendingError = StrId::_COUNT;
-  uint8_t pendingErrorHints = 0;
-};
-
 namespace {
 class CoverConfirmation final : public ConfirmationActivity {
   uint8_t& selection_;
@@ -298,15 +282,6 @@ class CoverConfirmation final : public ConfirmationActivity {
   CoverConfirmation(GfxRenderer& renderer, MappedInputManager& input, const std::string& title,
                     const std::string& filename, uint8_t& selection)
       : ConfirmationActivity(renderer, input, title, filename), selection_(selection) {}
-};
-
-class BandViewer final : public BmpViewerActivity {
-  ViewerReceipt receipt;
-  ViewerReceipt* displayedImage() override { return &receipt; }
-
- public:
-  using BmpViewerActivity::BmpViewerActivity;
-  ~BandViewer() override { renderer.forgetDirectPresentation(this); }
 };
 
 // The command owns these pixels. Detached painting uses only its captured geometry and masks.
@@ -328,12 +303,14 @@ struct ViewerRows {
 
 std::unique_ptr<BmpViewerActivity> BmpViewerActivity::create(GfxRenderer& renderer, MappedInputManager& input,
                                                              std::string path) {
-  if (display.usesBandPath()) {
-    if (auto viewer = makeUniqueNoThrow<BandViewer>(renderer, input, std::move(path))) return viewer;
-    if (auto* fonts = renderer.getFontCacheManager()) fonts->releaseSdFontCaches();
-    return makeUniqueNoThrow<BandViewer>(renderer, input, std::move(path));
-  }
+  auto viewer = makeUniqueNoThrow<BmpViewerActivity>(renderer, input, std::move(path));
+  if (viewer || !display.usesBandPath()) return viewer;
+  if (auto* fonts = renderer.getFontCacheManager()) fonts->releaseSdFontCaches();
   return makeUniqueNoThrow<BmpViewerActivity>(renderer, input, std::move(path));
+}
+
+BmpViewerActivity::~BmpViewerActivity() {
+  if (displayedImage()) renderer.forgetDirectPresentation(this);
 }
 
 bool BmpViewerActivity::replayImage(void* raw, PresentationSource::Use use, void* context, DetachedRows* detached,
@@ -920,32 +897,18 @@ void BmpViewerActivity::loop() {
   RustActivityAdapter::loop();
 }
 
-XpUiInterest BmpViewerActivity::rustInterest(uint32_t now) const {
-  auto interest = xp_ui_boot_interest(false);
-  if (longPress) {
-    interest.deadline_enabled = 1;
-    interest.deadline_ms = now;
-  }
-  return interest;
-}
+XpUiInterest BmpViewerActivity::rustInterest(uint32_t now) const { return xp_ui_boot_interest(now, longPress); }
 
 XpUiEffect BmpViewerActivity::updateRust(const XpUiInput& input) {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  if (auto* receipt = displayedImage(); receipt && receipt->retryCover) {
-    if (input.released || (input.touch_flags & XP_UI_TOUCH_RELEASED) || input.swipe) return {0, XP_UI_ACTIVATE, 0, {}};
-    return {};
-  }
-  if (auto* receipt = displayedImage(); receipt && receipt->retryCurrent) {
-    if (!(input.released || (input.touch_flags & XP_UI_TOUCH_RELEASED) || input.swipe)) return {};
-    const int target = receipt->retry;
-    receipt->retryCurrent = false;
-    state.selected = target;
-    return {target, XP_UI_SCROLL, 0, {}};
+  if (auto* shown = displayedImage()) {
+    XpUiImageRetry retry{shown->retry, shown->retryCurrent, shown->retryCover, committedImage};
+    const auto effect = xp_ui_image_update(&state, &input, longPress, &retry);
+    shown->retryCurrent = retry.current;
+    return effect;
   }
 #endif
-  auto event = input;
-  if (longPress) event.action = 1;
-  return xp_ui_image_update(&state, &event);
+  return xp_ui_image_update(&state, &input, longPress, nullptr);
 }
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
@@ -980,7 +943,7 @@ void BmpViewerActivity::applyRustEffect(const XpUiEffect& effect) {
       return;
     case XP_UI_SCROLL: {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-      if (displayedImage() && !committedImage && (effect.value < 0 || effect.value == displayedImage()->retry)) {
+      if (effect.value == XP_IMAGE_RELOAD) {
         onEnter();
         return;
       }
@@ -988,16 +951,16 @@ void BmpViewerActivity::applyRustEffect(const XpUiEffect& effect) {
       std::string dirPath = FsHelpers::extractFolderPath(filePath);
       if (dirPath.back() != '/') dirPath += "/";
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-      if (committedImage && display.usesBandPath()) return selectSibling(dirPath, effect.value);
+      if (effect.value == XP_IMAGE_SELECT_SIBLING) return selectSibling(dirPath, state.selected);
 #endif
-      filePath = dirPath + siblingImages[effect.value];
+      filePath = dirPath + siblingImages[state.selected];
       onEnter();
       return;
     }
     case XP_UI_ACTIVATE: {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-      if (auto* receipt = displayedImage(); receipt && receipt->retryCover) {
-        receipt->retryCover = false;
+      if (effect.value == XP_IMAGE_RETRY_COVER) {
+        imageReceipt.retryCover = false;
         doSetSleepCover();
         return;
       }

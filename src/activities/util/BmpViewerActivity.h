@@ -8,15 +8,18 @@
 #include "MappedInputManager.h"
 #include "activities/boot_sleep/BootUiActivity.h"
 
-struct ViewerUnderlay;
-struct ViewerReceipt;
-struct ReaderActionLabels;
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+#include "components/ReaderActionPresentation.h"
+#endif
 
-class BmpViewerActivity : public BootUiActivity {
+struct ViewerUnderlay;
+
+class BmpViewerActivity final : public BootUiActivity {
  public:
   BmpViewerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string filePath);
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+  ~BmpViewerActivity() override;
   static std::unique_ptr<BmpViewerActivity> create(GfxRenderer&, MappedInputManager&, std::string);
 #endif
   void onEnter() override;
@@ -57,10 +60,23 @@ class BmpViewerActivity : public BootUiActivity {
   std::vector<std::string> siblingImages;
   bool longPress = false;
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
- protected:
-  virtual ViewerReceipt* displayedImage() { return nullptr; }
+  struct ViewerReceipt {
+    ReaderActionLabels actions{};
+    union {
+      uint32_t generation = 0;
+      StrId diagnostic;
+    };
+    int selected = -1;
+    int retry = -1;
+    bool retryCurrent = false;
+    bool retryCover = false;
+    bool coverLoading = false;
+    uint8_t confirmedSelection = UINT8_MAX;
+    StrId pendingError = StrId::_COUNT;
+    uint8_t pendingErrorHints = 0;
+  };
 
- private:
+  ViewerReceipt* displayedImage() { return display.usesBandPath() ? &imageReceipt : nullptr; }
   friend struct ViewerUnderlay;
   static bool replayImage(void*, PresentationSource::Use, void*, DetachedRows*, bool);
   static bool replayCover(void*, PresentationSource::Use, void*, DetachedRows*, bool);
@@ -74,4 +90,7 @@ class BmpViewerActivity : public BootUiActivity {
   void selectSibling(const std::string& directory, int index);
 #endif
   XpUiImageState state{-1, 0, 0, {}};
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+  ViewerReceipt imageReceipt;
+#endif
 };

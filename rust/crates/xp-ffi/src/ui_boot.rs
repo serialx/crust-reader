@@ -28,16 +28,21 @@ pub unsafe extern "C" fn xp_ui_boot_view(
 }
 #[no_mangle]
 #[inline(never)]
-pub extern "C" fn xp_ui_boot_interest(crash: u8) -> Interest {
-    boot::interest(crash != 0)
+pub extern "C" fn xp_ui_boot_interest(now: u32, long_press: bool) -> Interest {
+    boot::image_interest(now, long_press)
 }
 /// # Safety
-/// State is exclusively borrowed and disjoint from input.
+/// State and optional retry snapshot are exclusively borrowed and disjoint from input.
 #[no_mangle]
 #[inline(never)]
-pub unsafe extern "C" fn xp_ui_image_update(s: *mut ImageState, i: *const Input) -> Effect {
+pub unsafe extern "C" fn xp_ui_image_update(
+    s: *mut ImageState,
+    i: *const Input,
+    long_press: bool,
+    retry: *mut boot::ImageRetry,
+) -> Effect {
     match (unsafe { s.as_mut() }, unsafe { i.as_ref() }) {
-        (Some(s), Some(i)) => boot::image_update(s, i),
+        (Some(s), Some(i)) => boot::image_update(s, i, long_press, unsafe { retry.as_mut() }),
         _ => Effect::default(),
     }
 }

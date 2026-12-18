@@ -194,10 +194,10 @@ def audit(out, reference, mode):
     assert (image.digest == BASE) == (mode == "base")
     routes = measured["routes"]
     if mode != "base":
-        # The pinned image predates the Files session routes. Require every
+        # The pinned image predates the Files and Library session routes. Require every
         # new chain and charge it as growth with the full 800-byte reserve.
         for name in read(PIN.with_name("totals.json"))["routes"]:
-            if name.startswith("files-"):
+            if name.startswith(("files-", "library-create-", "library-popup-", "library-split-", "library-replay-")):
                 base["routes"][name] = 0
                 base["matched"]["paired/" + name] = 0
     assert routes.keys() == base["routes"].keys()

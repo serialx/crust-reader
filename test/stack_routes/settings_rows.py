@@ -1,6 +1,7 @@
 """Linked bounds for the two callers of the Settings section row guard."""
 
 import re
+import struct
 
 SECTION = "SettingsActivity"
 SCENE = SECTION + "::buildRustScene(XpUiScene&)"
@@ -167,9 +168,19 @@ def input_prefixes(im, routes, linked):
     # These children (text, language, and font settings) return a native
     # ActivityResult. Join the audited native with_result and delivery edges
     # at the shared pop closure, while with_result still holds the child result.
-    native_delivery = [p for p in prefixes_to(deliver) if ">::pop::<" in p[-2]]
-    pop, = {p[-2] for p in native_delivery}
-    delivery = [p + [deliver] for p in prefixes_to(pop) if "::with_result::receive" in p[-2]]
+    # Library was the last native result handler in the frozen chains.
+    # Check App's actual delivery call and the legacy table's ninth slot.
+    from files_rebind import DELIVER
+    pop, = {p[-2] for p in prefixes_to(DELIVER) if ">::pop::<" in p[-2]}
+    im.edge(pop, DELIVER)
+    table = "ActivityManager::begin(XpAppRuntime const&)::legacy"
+    addr, _ = im.objects[table]
+    target, = struct.unpack("<I", im.bytes_at(addr + 32, 4))
+    assert im.address[target] == deliver
+    load, = im.lines(DELIVER, r"lw\s+\w+,32\(a\d\)")
+    register = re.search(r"lw\s+(\w+),", load)[1]
+    im.indirect(DELIVER, deliver, register, [load, f"{table}+32 = {target:#x}"])
+    delivery = [p + [DELIVER, deliver] for p in prefixes_to(pop) if "::with_result::receive" in p[-2]]
     assert delivery, pop
     handlers = sorted(n for n in im.frame if TOGGLE + "::{lambda" in n and "::_M_invoke(" in n
                       and REBUILD in im.outgoing(n))

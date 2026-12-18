@@ -89,9 +89,13 @@ def rebind_library(routes, one, bind, proof, library_open):
                 else:
                     chain[:] = path + files(kind)[7:]
 
-    def add(name, path):
+    def add(name, path, task="render"):
         assert name not in routes
-        routes[name] = dict(task="render", segments=path, notes="Library session: " + name)
+        routes[name] = dict(task=task, segments=path, notes="Library session: " + name)
+
+    owner = routes["r3-create-owner-allocate"]["segments"]
+    add("library-create-owner-allocate", owner[:owner.index("<xp_ffi::app::App>::create")+1]
+        + [VISIT + "create"] + owner[owner.index("heap_caps_malloc"):], task="loop")
 
     for label, row in list(routes.items()):
         if label.startswith("files-popup-"):

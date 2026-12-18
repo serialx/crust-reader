@@ -68,7 +68,8 @@ the next unit.
 Run `uname -s`, `git branch --show-current`, `git remote -v`,
 `git status --short` and `git submodule status`. Create your branch from
 the parent named in the task, or from `develop`. Record the parent
-revision: every comparison is against it. The [SDK](freeink-sdk/docs/README.md)
+revision. Compare each unit with its parent and each integration step
+with the previous confirmed step. The [SDK](freeink-sdk/docs/README.md)
 must be at the pinned revision. Explain unexpected changes you find in the
 tree; do not remove them.
 
@@ -85,13 +86,36 @@ Pick the row that matches the files you changed. Commands are in
 | --- | --- |
 | Documents only | Links and anchors resolve; examples match the source; tests that read the changed files |
 | Host-only scripts, tests or diagnostics | The above, plus the affected host tests and the changed commands, including a failure case |
-| Anything that can change the firmware or its build (C, C++, Rust, build flags, partitions, generated inputs, translations, release scripts) | Formatting, static analysis, Rust tests, host tests, a `default` build, image size and static RAM against the parent, the stack audit, the emulator comparison against the parent on X3 and X4, and heap numbers on affected screens |
+| Anything that can change the firmware or its build (C, C++, Rust, build flags, partitions, generated inputs, translations, release scripts) | Both tiers of [firmware checks](.agents/rules/testing-debugging.md#firmware-checks) before merge to `develop` |
+
+**Unit tier.** On every firmware unit the worker runs formatting, Rust
+tests, the default host test lane, the `default` build with image size and
+static RAM against the parent, the port gate and the stack audit. For a
+change specific to one board family, also build one profile of that family.
+Run a focused emulator comparison against the parent on X3 and X4.
+Include all affected screens and report their heap numbers. Use both
+[the coverage map](test/ui_screens/coverage.json) and the groups in the
+task card. The map misses some Rust paths.
+
+**Batch tier.** The coordinator's preparation and integration workers run
+this tier once per integration step on the stacked commits. Run the unit
+checks plus full static analysis (`pio check`), every board profile in the
+CI matrix, the full X3 and X4 emulator matrix in both polarities and
+paired heap measurements. Compare with the previous confirmed step.
+If a difference appears, bisect the step to find the unit and hold or
+repair it. Confirm the step only when the batch tier passes.
+
+With a coordinator, the unit worker reports each batch check as
+“not run in this unit, run at the batch tier”. If a person gives you a
+task directly without a coordinator, run both tiers against the task
+parent. Nobody else will run the batch tier.
 
 Rust tests and host tests may run while a PlatformIO build runs or waits.
 Run the emulator comparison alone: its captures depend on timing, and a
-loaded machine produces false differences. A check that cannot run on your machine (for example, no emulator) is
-reported as not run. It is never reported as passed, and it is not replaced
-by reasoning. For firmware changes follow
+loaded machine produces false differences. A check that cannot run on
+your machine (for example, no emulator) is reported as not run.
+It is never reported as passed, and it is not replaced by reasoning.
+For firmware changes follow
 [hand back a change](.agents/skills/firmware-handoff/SKILL.md).
 
 ## Hand-back

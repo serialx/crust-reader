@@ -1,8 +1,8 @@
 # Verification
 
 There is no human code review. These checks are the gate. Run them on the
-final commit and compare with the parent revision of the task. Report a
-check that could not run as not run, with the reason.
+final commit for each tier. Report a check that could not run as not run,
+with the reason.
 
 ## Testing and verification workflow
 
@@ -10,17 +10,22 @@ check that could not run as not run, with the reason.
 | --- | --- |
 | Documents only | Inspect the diff, resolve links and anchors, check examples against the source, run the tests that read the changed files (`node --test test/firmware_comment.test.js` reads `README.md`) |
 | Host-only scripts, tests or diagnostics | The above, the affected host tests, and the changed commands including a failure case |
-| Anything that can affect the firmware or its build | All [firmware checks](#firmware-checks) |
+| Anything that can affect the firmware or its build | Both tiers of [firmware checks](#firmware-checks) before merge to `develop` |
 
 ## Firmware checks
 
-1. Formatting and static analysis
-2. Rust tests and host tests
-3. `default` build, with image size and static RAM against the parent
-4. Stack audit, with no ceiling raised
-5. Emulator comparison against the parent on X3 and X4
-6. Heap numbers on the affected screens against the parent
-7. Affected board profiles other than the shared C3 image
+| Tier | Who and when | Checks |
+| --- | --- | --- |
+| Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 and X4 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. |
+| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus full static analysis (`pio check`), every board profile in the CI matrix, the full X3 and X4 emulator matrix in both polarities and paired heap measurements. |
+
+For batch checks the parent below is the previous confirmed step. If a
+difference appears, bisect the step to find the unit and hold or repair
+it. Confirm the step only after the batch tier passes.
+
+With a coordinator, the unit worker reports each batch check as
+“not run in this unit, run at the batch tier”. Without a coordinator,
+the worker runs both tiers against the task parent.
 
 ### Code quality
 
@@ -38,7 +43,6 @@ export RUSTC_BOOTSTRAP=1
 ./bin/clang-format-fix
 git diff --exit-code
 (cd rust && cargo fmt --check)
-pio check --fail-on-defect low --fail-on-defect medium --fail-on-defect high
 python3 -m unittest discover -s test -p test_firmware_stats.py
 node --test test/firmware_comment.test.js
 (cd rust && cargo test --locked -p xp-core -p xp-layout -p xp-gif -p xp-ui -p xp-display)
@@ -51,7 +55,13 @@ macOS add `-DXP_TEST_NM=` with the path of the Rust toolchain's `llvm-nm`
 to the `cmake` command: the system `nm` cannot read the Rust objects, and
 `reader_lifecycle_abi` then fails on any revision.
 
-Run `pio check` directly after a `default` build of the same revision.
+At the batch tier run full static analysis as the next PlatformIO command
+after the `default` build of the same revision.
+
+```sh
+pio check --fail-on-defect low --fail-on-defect medium --fail-on-defect high
+```
+
 Its result depends on the state of the shared framework packages. If it
 reports findings in files you did not change, repeat it on the parent in
 the same state before you call them inherited or new. Outside CI's Linux
@@ -69,10 +79,11 @@ set -euo pipefail
 pio run -e default | tee pio.log
 python3 .github/scripts/firmware-stats.py pio.log default "$(git rev-parse HEAD)" \
   .pio/build/default/firmware.bin "$(git rev-parse HEAD^)" > firmware-stats.json
+python3 scripts/check_rust_ports.py --ssd1677-resident
 python3 test/stack_routes/audit.py --elf .pio/build/default/firmware.elf --out build/stack-audit
 ```
 
-Use the task parent in place of `HEAD^` for a unit with several commits.
+Replace `HEAD^` with the parent for the tier you are running.
 Build the parent the same way and compare the two results. Build the two
 `default` images one after the other. Profiles with `custom_sdkconfig`
 rebuild framework packages that all checkouts on a machine share, and such
@@ -90,11 +101,12 @@ the ELF hash, the build time and the checksums
 generated reports out of commits. Read both stack reports, including the
 inherited excesses, and never raise a ceiling. Report
 [stack routes, image size and static RAM](hardware-resources.md) against
-the parent, with a one-line reason for each increase. Also build each other
-board profile the change can affect; a change in `lib/` or `src/` that is
-not behind a board flag affects every profile in the CI matrix
-(`.github/workflows/ci.yml:103`). For these a successful build of the
-candidate is enough.
+the parent, with a one-line reason for each increase.
+
+At the unit tier, a change specific to one board family also needs a build
+of one profile of that family. At the batch tier build every profile in the
+[CI matrix](../../.github/workflows/ci.yml#L103). For profiles other than
+`default`, a successful build of the candidate is enough.
 
 ### Heap
 
@@ -116,8 +128,16 @@ in both captures below.
 python3 test/ui_screens/setup_emulator.py --out EMULATOR_DIR
 ```
 
-Run the matrix while no other heavy job runs on the machine. A full run
-takes about half an hour with four sessions.
+Run each comparison while no other heavy job runs on the machine. A full
+run takes about half an hour with four sessions.
+
+For a unit, select the groups for all affected screens from
+[`coverage.json`](../../test/ui_screens/coverage.json) and add the groups
+named in the task card. The map misses some Rust paths. In the commands
+below, use `capture.py` in place of `matrix.py` and pass the same
+[`--groups` selection](../../test/ui_screens/README.md#capture-and-compare)
+to both captures and to `compare.py`. A focused pass covers only those
+groups. For a batch, run the full matrix as shown.
 
 Compare parent and candidate on X3 and X4, both polarities. Clock is X3-only.
 Use identical version text and the complete [local activity fixtures](../../test/ui_screens/README.md#local-activity-entry-fixtures)

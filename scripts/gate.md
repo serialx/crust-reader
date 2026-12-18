@@ -37,7 +37,10 @@ run=/tmp/crust/check-1
 
 ## Full candidate run
 
-Use the task parent in place of `HEAD^` for a multi-commit unit.
+For the unit tier, [select stages](#select-stages) and the affected groups.
+For the batch tier, use the full run below. Replace `HEAD^` with the
+previous confirmed step. Without a coordinator, run both tiers against
+the task parent.
 
 ```sh
 python3 scripts/gate.py --out "$run" --parent HEAD^ --store "$store" --identity "$identity" -j 3

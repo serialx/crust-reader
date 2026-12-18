@@ -183,7 +183,7 @@ int main() {
         reserve = method(source, '::reserveCommands(')
         build = method(source, '::buildCatalogScene(')
         # The entry guards are the production retry path; later layout is mocked.
-        build = build[:build.index('  XpUiCatalogState snapshot')] + '  return true;\n}'
+        build = build[:build.index('  {\n    ModelLock lock')] + '  return true;\n}'
         fixture = r"""
 #include <cassert>
 #include <algorithm>
@@ -243,9 +243,11 @@ int main(){
 #include <string>
 #include <vector>
 #define LOG_ERR(...) ((void)0)
-struct XpUiScene {};
-struct XpUiRect {short x,y,w,h;};
-constexpr int XP_UI_CATALOG_DOWNLOADING=1;
+#include "xp_ui_catalog.h"
+XpUiCatalogResult xp_ui_catalog_view(uint8_t step,XpUiCatalogWork work) {
+ assert(step==XP_CATALOG_PAINT && !work.paint->bands);
+ return XP_CATALOG_BUFFER;
+}
 struct RenderLock {};
 struct HalDisplay {enum {FAST_REFRESH};};
 struct Margin {short top=0,bottom=0;};
@@ -267,7 +269,7 @@ struct Renderer {
  void displayBuffer(int) {panel.set_value();refreshed.wait();}
 };
 struct CatalogUiActivity {
- struct {int mode=0;} paintState;
+ XpUiCatalogState paintState{};
  unsigned downloadVisit=0;
  bool drawProgressWindow(XpUiScene& scene,const int& paint,XpUiRect){return renderer.drawUiScene(scene,&paint);}
  std::recursive_mutex resources;

@@ -111,10 +111,11 @@ impl Resources for Services {
 }
 /// # Safety
 /// Pointers follow the catalog ABI's aligned, disjoint borrowed-descriptor contract.
-pub unsafe fn init(s: *mut State, k: u8, i: i32, p: u8) {
+pub unsafe fn init(s: *mut State, k: u8, i: i32, p: u8) -> u16 {
     if let Some(s) = unsafe { s.as_mut() } {
         *s = State::new(k, i, p);
     }
+    super::presentation::initial_capacity(k)
 }
 /// # Safety
 /// Pointers follow the catalog ABI borrowing contract.

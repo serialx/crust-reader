@@ -42,6 +42,9 @@ class Review(unittest.TestCase):
                 failed = subprocess.run([str(binary), 'browser-oom'], timeout=10)
                 self.assertEqual(failed.returncode, -signal.SIGABRT)
 
+    def test_catalog_presentation(self):
+        self.compile_run((ROOT / 'test/ui_catalog/presentation.inc').read_text())
+
     def test_popup_open_orders_publication_without_waiting_for_panel(self):
         ui = source('src/activities/CatalogUiActivity.cpp')
         plugin = source('src/activities/plugins/PluginCatalogActivity.cpp')
@@ -52,7 +55,7 @@ class Review(unittest.TestCase):
         # outside this fixture's service boundary.
         activate = activate[:activate.index('    const int syntheticHubRows')] + '  }\n}'
         build = method(ui, '::buildCatalogScene(')
-        snapshot = build[build.index('  XpUiCatalogState snapshot{};'):build.index('  prepareRows();')]
+        snapshot = build[build.index('  {\n    ModelLock lock'):build.index('  prepareRows();')]
         fixture = (ROOT / 'test/ui_catalog/publication_fixture.inc').read_text()
         self.compile_run(fixture.replace('// RENDER_METHODS', render)
                          .replace('// ACTIVATE_METHOD', activate)
@@ -72,7 +75,7 @@ class Review(unittest.TestCase):
         server = source('src/activities/settings/OpdsServerListActivity.cpp')
         fixture = (ROOT / 'test/ui_catalog/publication_fixture.inc').read_text().split('struct PluginCatalogActivity:')[0]
         build = method(ui, '::buildCatalogScene(')
-        snapshot = build[build.index('  XpUiCatalogState snapshot{};'):build.index('  prepareRows();')]
+        snapshot = build[build.index('  {\n    ModelLock lock'):build.index('  prepareRows();')]
         fixture = fixture.replace('// SNAPSHOT_CODE', snapshot).replace('// RENDER_METHODS', '\n'.join(
             method(ui, '::' + name + '(') for name in ['render', 'updateRust', 'publishCatalogScene', 'closeRouting']))
         reload_method = method(server, '::reloadServers(') if '::reloadServers(' in server else ''

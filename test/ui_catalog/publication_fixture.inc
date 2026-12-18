@@ -34,8 +34,8 @@ struct CatalogUiActivity {
  int listCount(){return 1;}bool hasSearch(){return false;}uint8_t pageLinks(){return 0;}
  bool buildRustScene(XpUiScene&){
   // SNAPSHOT_CODE
-  next=snapshot.list;nextHits={};
-  if(snapshot.popup){
+  next=paintState.list;nextHits={};
+  if(paintState.popup){
    nextHits.controls[0]={{200,0,100,100},XP_UI_CATALOG_HUB_OPTION,0,1,0};nextHits.control_count=1;
   }else{nextHits.rows=1;nextHits.row_area={0,0,100,100};nextHits.heights[0]=100;}
   return true;

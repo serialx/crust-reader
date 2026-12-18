@@ -90,7 +90,8 @@ uint8_t xp_ui_catalog_page_template(const char*, size_t);
 // Returns -1 for Previous, item_count for Next, or the item index; mutates page
 // only for pager rows. The caller then performs the existing fetch operation.
 int32_t xp_ui_catalog_item(XpUiCatalogState*, int32_t row, int32_t item_count);
-void xp_ui_catalog_init(XpUiCatalogState*, uint8_t kind, int32_t server_index, uint8_t picker);
+// Returns the initial command capacity for this visit.
+uint16_t xp_ui_catalog_init(XpUiCatalogState*, uint8_t kind, int32_t server_index, uint8_t picker);
 typedef enum {
   XP_UI_CATALOG_FOLLOW,
   XP_UI_CATALOG_RESET,
@@ -135,10 +136,99 @@ XpUiEffect xp_ui_catalog_update(XpUiCatalogState*, const XpUiSceneGate*, const X
 // Returns true only for a current commit. Rejection clears transient input and arms suppression.
 uint8_t xp_ui_catalog_publish(XpUiCatalogState*, XpUiSceneGate*, const XpUiCatalogState* painted,
                               const XpUiListState* next, uint8_t event);
-// Returns 1 on success, 2 for command capacity, or 0 for invalid input.
-// Failure leaves next/list, scene, and hit outputs unchanged; commands are scratch.
-uint8_t xp_ui_catalog_view(const XpUiCatalogState*, const XpUiCatalogLayout*, const XpUiCatalogResources*,
-                           const XpUiBuffer*, XpUiListState*, XpUiScene*, XpUiCatalogHits*);
+// The render lock serializes these steps. Each call borrows only its named
+// descriptor. Layout and capture also require the visit's resource lock.
+typedef struct {
+  const XpUiCatalogState* state;
+  const XpUiCatalogLayout* layout;
+  const XpUiCatalogResources* resources;
+  const XpUiBuffer* buffer;
+  XpUiListState* next;
+  XpUiScene* scene;
+  XpUiCatalogHits* hits;
+  // Popup only. The buffer has space for the base followed by 24 modal commands.
+  const XpUiCommand* base;
+  uint16_t base_count;
+  uint8_t (*in_flash)(const char*);
+} XpUiCatalogBuild;
+
+typedef struct {
+  const char *title, *qr;
+  uint16_t count;
+  uint8_t popup, search, save_error;
+  char strings[200];
+} XpUiCatalogLabels;
+
+typedef struct {
+  XpUiCommand* commands;
+  const char** labels;
+  uint16_t count;
+} XpUiCatalogDetach;
+
+// Start with the title and zero scratch. Each Label asks for the next
+// handle. Clip borrows one prepared line for the next call only. Spill
+// restarts with an exact overflow allocation and a fresh title loan.
+typedef struct {
+  XpUiCatalogLabels* saved;
+  char* layout_bytes;
+  const XpUiCatalogDetach* detach;
+  uint16_t capacity;
+  uint8_t (*in_flash)(const char*);
+  const char* value;
+  char* extra;
+  size_t extra_size;
+  uint32_t handle;
+  const XpUiCommand* clip;
+  // Private Rust cursor. No row pointer survives a capture step.
+  uint16_t index, used[3];
+  size_t spill;
+} XpUiCatalogCapture;
+
+typedef struct {
+  XpUiScene* scene;
+  const XpUiCatalogLabels* saved;
+  const XpUiCommand* commands;
+  uint16_t recorded;
+  uint8_t rows;
+} XpUiCatalogReplay;
+
+typedef struct {
+  const XpUiCatalogState* state;
+  const XpUiScene* scene;
+  uint32_t visit, previous;
+  int16_t width, height, top, bottom;
+  XpUiRect region;
+  uint8_t bands, window;
+} XpUiCatalogPaint;
+
+typedef union {
+  const XpUiCatalogBuild* build;
+  XpUiCatalogCapture* capture;
+  const XpUiCatalogDetach* detach;
+  const XpUiCatalogReplay* replay;
+  XpUiCatalogPaint* paint;
+} XpUiCatalogWork;
+typedef enum {
+  XP_CATALOG_BUILD,
+  XP_CATALOG_CAPTURE,
+  XP_CATALOG_COMMIT_LABELS,
+  XP_CATALOG_REPLAY,
+  XP_CATALOG_PAINT
+} XpUiCatalogStep;
+typedef enum {
+  XP_CATALOG_INVALID,
+  XP_CATALOG_READY,
+  XP_CATALOG_GROW,
+  XP_CATALOG_POPUP,
+  XP_CATALOG_ROWS,
+  XP_CATALOG_BUFFER,
+  XP_CATALOG_BANDS,
+  XP_CATALOG_SAVE_ERROR,
+  XP_CATALOG_LABEL,
+  XP_CATALOG_CLIP,
+  XP_CATALOG_SPILL
+} XpUiCatalogResult;
+XpUiCatalogResult xp_ui_catalog_view(uint8_t step, XpUiCatalogWork);
 #ifdef __cplusplus
 }
 #endif

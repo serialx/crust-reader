@@ -2,7 +2,6 @@
 
 #include <Memory.h>
 
-#include <algorithm>
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include <PreparedUiLabel.h>
 #include <esp_memory_utils.h>
@@ -15,6 +14,8 @@
 #include "components/icons/search32.h"
 #include "fontIds.h"
 #include "util/QrUtils.h"
+static_assert(sizeof(XpUiCatalogResult) == sizeof(uint32_t));
+static_assert(offsetof(XpUiCatalogLabels, strings) == 2 * sizeof(void*) + 5);
 static_assert(sizeof(XpUiCatalogState) == 84);
 static_assert(offsetof(XpUiCatalogState, mode) == 61);
 static_assert(sizeof(XpUiCatalogHits) == 288);
@@ -27,7 +28,7 @@ namespace fui = freeink::ui;
 CatalogUiActivity::CatalogUiActivity(const char* name, GfxRenderer& renderer, MappedInputManager& input,
                                      XpUiCatalogKind kind, int index, bool picker)
     : RustActivityAdapter(name, renderer, input), target(makeUiTarget(renderer)) {
-  xp_ui_catalog_init(&ui, kind, index, picker);
+  capacity = xp_ui_catalog_init(&ui, kind, index, picker);
 }
 CatalogUiActivity::~CatalogUiActivity() { vSemaphoreDelete(resourceMutex); }
 bool CatalogUiActivity::reserveCommands(uint16_t count) {
@@ -47,7 +48,7 @@ void CatalogUiActivity::onEnter() {
   Activity::onEnter();
   publication.ready = false;
   resetSelection();
-  if (!reserveCommands(ui.kind == XP_UI_CATALOG_HUB ? 16 : ui.kind >= XP_UI_CATALOG_BROWSER ? 48 : 32)) {
+  if (!reserveCommands(capacity)) {
     onBackButton();
     return;
   }
@@ -95,87 +96,49 @@ void CatalogUiActivity::stageCatalogHits(const XpUiCatalogHits& hits) {
   publishedHits = hits;
 }
 
-bool CatalogUiActivity::captureCatalogLabels(const XpUiScene& scene, const char** labels) {
+static uint8_t inFlash(const char* value) { return esp_ptr_in_drom(value); }
+
+bool CatalogUiActivity::captureCatalogLabels(const XpUiCatalogDetach& detach) {
   new (&presented) Presented{};
-  presented.baseCommands = scene.command_count;
   presented.footer = footerLabels();
-  presented.search =
-      paintState.kind >= XP_UI_CATALOG_BROWSER && paintState.mode == XP_UI_CATALOG_BROWSING && hasSearch();
-  presented.saveError = paintState.kind == XP_UI_CATALOG_EDITOR && paintState.save_error;
-  size_t extraBytes = 0;
-  auto capture = [&](char* extra, size_t extraCapacity) {
-    char* layoutText = presentedLayout;
-    size_t layoutBytes = sizeof(presentedLayout);
-    char* small = presented.strings;
-    size_t available = sizeof(presented.strings);
-    char* tail = reinterpret_cast<char*>(commands.get() + scene.command_count);
-    size_t tailBytes = (capacity - scene.command_count) * sizeof(XpUiCommand);
-    unsigned resolved = 0;
-    extraBytes = 0;
-    auto copy = [&](const char* value, const char*& slot, const XpUiCommand* command = nullptr) {
-      if (!value) return false;
-      slot = value;
-      if (esp_ptr_in_drom(value)) return true;
-      for (unsigned i = 0; i < resolved; ++i)
-        if (labels[i] && strcmp(value, labels[i]) == 0) {
-          slot = labels[i];
-          return true;
-        }
-      size_t bytes = strlen(value) + 1;
-      PreparedUiLabel visible;
-      if (command && command->max_lines == 1 && bytes > std::max({available, layoutBytes, tailBytes})) {
-        if (!visible.prepare(renderer, *command, value)) return false;
-        value = visible.singleLine();
-        bytes = strlen(value) + 1;
-      }
-      char* dst;
-      if (bytes <= available) {
-        dst = small;
-        small += bytes;
-        available -= bytes;
-      } else if (bytes <= layoutBytes) {
-        dst = layoutText;
-        layoutText += bytes;
-        layoutBytes -= bytes;
-      } else if (bytes <= tailBytes) {
-        dst = tail;
-        tail += bytes;
-        tailBytes -= bytes;
-      } else {
-        if (bytes > SIZE_MAX - extraBytes) return false;
-        if (!extra) {
-          extraBytes += bytes;
-          slot = nullptr;
-          return true;
-        }
-        if (bytes > extraCapacity - extraBytes) return false;
-        dst = extra + extraBytes;
-        extraBytes += bytes;
-      }
-      memcpy(dst, value, bytes);
-      slot = dst;
-      return true;
-    };
-    if (!copy(headerTitle(), presented.title)) return false;
-    for (unsigned i = 0; i < scene.command_count; ++i) {
-      resolved = i;
-      labels[i] = nullptr;
-      const auto& c = scene.commands[i];
-      if (c.kind == XP_UI_TEXT_HANDLE && !copy(text(c.resource), labels[i], &c)) return false;
-      if (c.resource == 0x80000017 && !copy(catalogText(0x80000014), presented.qr)) return false;
-    }
-    return true;
+  auto& saved = presented.labels;
+  XpUiCatalogCapture capture{};
+  saved.search = paintState.kind >= XP_UI_CATALOG_BROWSER && paintState.mode == XP_UI_CATALOG_BROWSING && hasSearch();
+  saved.save_error = paintState.kind == XP_UI_CATALOG_EDITOR && paintState.save_error;
+
+  presentedLayout[0] = 0;
+  capture.saved = &saved;
+  capture.layout_bytes = presentedLayout;
+  capture.detach = &detach;
+  capture.capacity = capacity;
+  capture.in_flash = inFlash;
+  const auto supply = [&](const char* value) {
+    capture.value = value;
+    return xp_ui_catalog_view(XP_CATALOG_CAPTURE, {.capture = &capture});
   };
-  if (!capture(nullptr, 0)) return false;
-  if (!extraBytes) return true;
-  // Only labels exceeding the retired hit, layout and command-tail storage need a visit-owned copy.
-  overflowLabels = makeUniqueNoThrow<char[]>(extraBytes);
-  return overflowLabels && capture(overflowLabels.get(), extraBytes);
+  auto result = supply(headerTitle());
+  while (result == XP_CATALOG_LABEL || result == XP_CATALOG_SPILL) {
+    if (result == XP_CATALOG_SPILL) {
+      overflowLabels = makeUniqueNoThrow<char[]>(capture.extra_size);
+      if (!overflowLabels) return false;
+      capture.extra = overflowLabels.get();
+      result = supply(headerTitle());
+      continue;
+    }
+    const auto* value = text(capture.handle);
+    result = supply(value);
+    if (result == XP_CATALOG_CLIP) {
+      PreparedUiLabel visible;
+      if (!visible.prepare(renderer, *capture.clip, value)) return false;
+      result = supply(visible.singleLine());
+    }
+  }
+  return result == XP_CATALOG_READY;
 }
 
 bool CatalogUiActivity::describe(void* p, const XpUiCommand& c, SleepListLeaf& leaf) {
   auto& self = *static_cast<CatalogUiActivity*>(p);
-  const auto& saved = self.presented;
+  const auto& saved = self.presented.labels;
   if (c.kind == XP_UI_TEXT_HANDLE) {
     leaf.labels[0] = reinterpret_cast<const char*>(c.resource);
     return leaf.labels[0] != nullptr;
@@ -201,11 +164,11 @@ bool CatalogUiActivity::describe(void* p, const XpUiCommand& c, SleepListLeaf& l
     }
     case 0x80000002: {
       leaf.kind = SleepListLeaf::Kind::Footer;
-      leaf.labels[0] = saved.footer.btn1;
-      leaf.labels[1] = saved.footer.btn2;
-      leaf.labels[2] = saved.footer.btn3;
-      leaf.labels[3] = saved.footer.btn4;
-      if (saved.saveError) {
+      leaf.labels[0] = self.presented.footer.btn1;
+      leaf.labels[1] = self.presented.footer.btn2;
+      leaf.labels[2] = self.presented.footer.btn3;
+      leaf.labels[3] = self.presented.footer.btn4;
+      if (saved.save_error) {
         leaf.kind = SleepListLeaf::Kind::Custom;
         leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
                          const SleepListLeaf& l) {
@@ -260,28 +223,16 @@ struct CatalogUiActivity::PopupScene {
 bool CatalogUiActivity::buildPopupScene(PopupScene& popup, const XpUiCatalogState& state) {
   // The hub prompt emits the footer, card, title and three buttons.
   constexpr uint16_t modalCapacity = 24;
-  const unsigned base = presented.baseCommands;
-  popup.commands = makeUniqueNoThrow<XpUiCommand[]>(base + modalCapacity);
+  const uint16_t count = presented.labels.count + modalCapacity;
+  popup.commands = makeUniqueNoThrow<XpUiCommand[]>(count);
   if (!popup.commands) return false;
-  std::copy_n(commands.get(), base, popup.commands.get());
   fillCatalogLayout(popup.layout);
   const auto resources = catalogResources();
-  XpUiCommand* modal = popup.commands.get() + base;
-  const XpUiBuffer buffer{modal, nullptr, modalCapacity, 0};
-  if (xp_ui_catalog_view(&state, &popup.layout, &resources, &buffer, &popup.next, &popup.scene, &popup.hits) != 1)
-    return false;
-  for (unsigned i = 0; i < popup.scene.command_count; ++i) {
-    if (modal[i].kind == XP_UI_TEXT_HANDLE) {
-      const auto* value = catalogText(modal[i].resource);
-      if (!value || !esp_ptr_in_drom(value)) return false;
-      modal[i].resource = reinterpret_cast<uint32_t>(value);
-    } else if (modal[i].resource == 0x80000002) {
-      modal[i].resource = 0x8000001c;
-    }
-  }
-  popup.scene.commands = popup.commands.get();
-  popup.scene.command_count += base;
-  return true;
+  const XpUiBuffer buffer{popup.commands.get(), nullptr, count, 0};
+  const XpUiCatalogBuild build{
+      &state,         &popup.layout,          &resources, &buffer, &popup.next, &popup.scene, &popup.hits,
+      commands.get(), presented.labels.count, inFlash};
+  return xp_ui_catalog_view(XP_CATALOG_BUILD, {&build}) == XP_CATALOG_READY;
 }
 
 bool CatalogUiActivity::renderCatalogPopup() {
@@ -315,8 +266,8 @@ bool CatalogUiActivity::renderCatalogPopup() {
               auto& self = *static_cast<CatalogUiActivity*>(raw);
               if (c.resource == 0x80000001) {
                 const auto& p = self.presented;
-                return frame.screenHeader(c, clip, p.title, nullptr, true, p.search ? &icon_search_32 : nullptr,
-                                          &p.receipt.status);
+                return frame.screenHeader(c, clip, p.labels.title, nullptr, true,
+                                          p.labels.search ? &icon_search_32 : nullptr, &p.receipt.status);
               }
               SleepListLeaf leaf;
               return describe(raw, c, leaf) && freezeListLeaf(self.renderer, frame, c, clip, leaf);
@@ -329,7 +280,7 @@ bool CatalogUiActivity::renderCatalogPopup() {
     publishCatalogScene(true);
   }
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
-  presented.popup = selection;
+  presented.labels.popup = selection;
   presented.receipt = commit;
   frame->record(presented.receipt);
   frame->publishRecord();
@@ -341,21 +292,25 @@ bool CatalogUiActivity::replay(void* owner, PresentationSource::Use use, void* c
   auto& self = *static_cast<CatalogUiActivity*>(owner);
   const auto& receipt = self.presented.receipt;
   if (self.renderer.presentationSource() != &receipt.source) return false;
-  XpUiScene scene{self.commands.get(), nullptr, nullptr, 1, receipt.commands, 0, 0, XP_UI_NONE, 0};
+  XpUiScene scene{};
+  const XpUiCatalogReplay request{&scene, &self.presented.labels, self.commands.get(), receipt.commands,
+                                  uint8_t(repeat && rows)};
   std::unique_ptr<PopupScene> popup;
   std::unique_ptr<ListBandPresentation> frame;
   {
     ResourceLock lock(self);
-    if (self.presented.popup) {
+    auto result = xp_ui_catalog_view(XP_CATALOG_REPLAY, {.replay = &request});
+    if (result == XP_CATALOG_POPUP) {
       popup = makeUniqueNoThrow<PopupScene>();
       auto state = self.paintState;
-      state.popup = self.presented.popup;
-      if (!popup || !self.buildPopupScene(*popup, state) || popup->scene.command_count != receipt.commands)
-        return false;
+      state.popup = self.presented.labels.popup;
+      if (!popup || !self.buildPopupScene(*popup, state)) return false;
       scene = popup->scene;
+      result = xp_ui_catalog_view(XP_CATALOG_REPLAY, {.replay = &request});
     }
-    if (repeat && rows)
+    if (result == XP_CATALOG_ROWS)
       return captureSleepList(self.renderer, scene.commands, scene.command_count, receipt, owner, describe, *rows);
+    if (result != XP_CATALOG_READY) return false;
     frame = makeUniqueNoThrow<ListBandPresentation>(self.renderer, scene);
     if (!frame) return false;
     frame->replay(receipt);
@@ -380,17 +335,25 @@ void CatalogUiActivity::render(RenderLock&&) {
 #if FREEINK_BAND_ONLY
   const auto previous = ListBandPresentation::previousProgress(renderer, presented.receipt);
 #endif
-  const auto progressRegion = [&]() -> XpUiRect {
-    const auto margin = catalogContentMargin();
-    return {0, margin.top, int16_t(renderer.getScreenWidth()),
-            int16_t(renderer.getScreenHeight() - margin.top - margin.bottom)};
-  };
   XpUiScene scene{};
+  XpUiCatalogPaint plan{};
+  plan.state = &paintState;
+  plan.scene = &scene;
+  const auto planPaint = [&]() {
+    const auto margin = catalogContentMargin();
+    plan.top = margin.top;
+    plan.bottom = margin.bottom;
+    plan.width = renderer.getScreenWidth();
+    plan.height = renderer.getScreenHeight();
+    return xp_ui_catalog_view(XP_CATALOG_PAINT, {.paint = &plan});
+  };
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   if (display.usesBandPath() && renderCatalogPopup()) return;
   std::unique_ptr<ListBandPresentation> bands;
   ListBandPresentation::Receipt receipt{};
   std::unique_ptr<const char*[]> labels;
+  XpUiCatalogDetach detach{};
+  bool saveError = false;
 #endif
   {
     ResourceLock resources(*this);
@@ -408,9 +371,13 @@ void CatalogUiActivity::render(RenderLock&&) {
     }
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
     const auto paint = rustResources();
-    const bool saveError = paintState.kind == XP_UI_CATALOG_EDITOR && paintState.save_error && scene.command_count &&
-                           scene.commands[scene.command_count - 1].resource == 0x80000002;
-    if (display.usesBandPath() && (!paintState.save_error || saveError) && !paintState.popup) {
+    plan.bands = display.usesBandPath();
+#if FREEINK_BAND_ONLY
+    plan.window = display.supportsProgressWindow();
+#endif
+    const auto path = planPaint();
+    saveError = path == XP_CATALOG_SAVE_ERROR;
+    if (path == XP_CATALOG_BANDS || saveError) {
       bands = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
       if (bands) {
         receipt.source = {this, replay};
@@ -457,20 +424,17 @@ void CatalogUiActivity::render(RenderLock&&) {
       // The label receipt reuses nextHits. Input opens only after capture succeeds.
       stageCatalogHits(nextHits);
       labels = makeUniqueNoThrow<const char*[]>(scene.command_count);
-      if (!labels || !captureCatalogLabels(scene, labels.get())) {
+      detach = {commands.get(), labels.get(), scene.command_count};
+      if (!labels || !captureCatalogLabels(detach)) {
         publishCatalogScene(false);
         return;
       }
 #if FREEINK_BAND_ONLY
-      if (display.supportsProgressWindow() && paintState.mode == XP_UI_CATALOG_DOWNLOADING) {
-        region = progressRegion();
+      if (plan.region.h) {
+        region = plan.region;
         if (!bands->progressWindow(region, previous)) region = {};
       }
 #endif
-      if (saveError) {
-        renderer.displayBuffer(HalDisplay::FAST_REFRESH);
-        LOG_INF("FBF", "OPDS save-error popup bands=%u", bands->bands());
-      }
     }
 #if FREEINK_UC8253_RESIDENT_ONLY
     else if (display.usesBandPath()) {
@@ -484,32 +448,42 @@ void CatalogUiActivity::render(RenderLock&&) {
     if (!bands)
 #endif
     {
-      const auto visit = paintState.mode == XP_UI_CATALOG_DOWNLOADING ? activityManager.visit() : 0;
-      if (visit && downloadVisit == visit) {
-        region = progressRegion();
-      }
+      plan.bands = 0;
+      plan.previous = downloadVisit;
+      plan.visit = activityManager.visit();
+      planPaint();
+      region = plan.region;
       downloadVisit = 0;
       if (!drawProgressWindow(scene, rustResources(), region)) {
         publishCatalogScene(false);
         LOG_ERR("RUI", "Invalid scene in %s", name.c_str());
         return;
       }
-      downloadVisit = visit;
+      downloadVisit = plan.visit;
     }
 #endif
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+    if (!bands || !saveError)
+#endif
+      publishCatalogScene(true);
+  }
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+  // The editor sends two refreshes on save failure. Keep routing closed
+  // through the first one without holding row resources during the wait.
+  if (bands && saveError) {
+    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+    LOG_INF("FBF", "OPDS save-error popup bands=%u", bands->bands());
+    ResourceLock resources(*this);
     publishCatalogScene(true);
   }
+#endif
   if (region.h)
     renderer.displayWindow(region.x, region.y, region.w, region.h);
   else
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   if (bands) {
-    for (unsigned i = 0; i < scene.command_count; ++i) {
-      if (commands[i].kind == XP_UI_TEXT_HANDLE && labels[i]) {
-        commands[i].resource = reinterpret_cast<uint32_t>(labels[i]);
-      }
-    }
+    xp_ui_catalog_view(XP_CATALOG_COMMIT_LABELS, {.detach = &detach});
     presented.receipt = receipt;
     bands->record(presented.receipt);
     bands->publishRecord();
@@ -618,20 +592,20 @@ bool CatalogUiActivity::buildRustScene(XpUiScene& scene) { return buildCatalogSc
 bool CatalogUiActivity::buildCatalogScene(XpUiScene& scene) {
   if (!commands && !reserveCommands(capacity)) return false;
   if (listCount() < 0 || listCount() > UINT16_MAX) return false;
-  XpUiCatalogState snapshot{};
   {
     ModelLock lock(*this);
-    snapshot = ui;
-    paintState = snapshot;
+    paintState = ui;
   }
   prepareRows();
   fillCatalogLayout(layout);
   const auto resources = catalogResources();
   for (;;) {
     const XpUiBuffer buffer{commands.get(), nullptr, capacity, 0};
-    const auto result = xp_ui_catalog_view(&snapshot, &layout, &resources, &buffer, &next, &scene, &nextHits);
-    if (result == 1) return true;
-    if (result != 2 || !reserveCommands(capacity + 16)) return false;
+    const XpUiCatalogBuild build{&paintState, &layout,   &resources, &buffer, &next,
+                                 &scene,      &nextHits, nullptr,    0,       nullptr};
+    const auto result = xp_ui_catalog_view(XP_CATALOG_BUILD, {&build});
+    if (result == XP_CATALOG_READY) return true;
+    if (result != XP_CATALOG_GROW || !reserveCommands(capacity + 16)) return false;
   }
 }
 void CatalogUiActivity::fillCatalogLayout(XpUiCatalogLayout& layout) {

@@ -21,6 +21,13 @@
 #include "Trace.h"
 void textGoldenGlyph(const EpdFontFamily&, uint32_t, int, int, EpdFontFamily::Style) {}
 void textGoldenScaled(int, uint32_t, int, int, EpdFontFamily::Style) {}
+static XpUiCatalogResult catalogView(const XpUiCatalogState& state, const XpUiCatalogLayout& layout,
+                                     const XpUiCatalogResources& resources, const XpUiBuffer& buffer,
+                                     XpUiListState& next, XpUiScene& scene, XpUiCatalogHits& hits) {
+  const XpUiCatalogBuild build{&state, &layout, &resources, &buffer, &next, &scene, &hits, nullptr, 0, nullptr};
+  return xp_ui_catalog_view(XP_CATALOG_BUILD, {&build});
+}
+
 namespace ui = freeink::ui;
 struct Owner {
   GfxRenderer& renderer;
@@ -200,7 +207,7 @@ static bool statusCases(GfxRenderer& renderer, HalDisplay& display) {
               XpUiScene scene{};
               XpUiListState next{};
               XpUiCatalogHits hits{};
-              assert(xp_ui_catalog_view(&state, &layout, &services, &buffer, &next, &scene, &hits) == 1);
+              assert(catalogView(state, layout, services, buffer, next, scene, hits) == XP_CATALOG_READY);
               XpUiPaint paint{&owner, nullptr, nullptr, [](void*, uint32_t, uint32_t g) -> uint8_t { return g == 1; },
                               [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip) {
                                 if (c->resource == 0x80000001 || c->resource == 0x80000002) return;
@@ -307,7 +314,7 @@ static bool paginationCases(GfxRenderer& renderer, HalDisplay& display) {
           XpUiScene scene{};
           XpUiListState next{};
           XpUiCatalogHits hits{};
-          assert(xp_ui_catalog_view(&state, &layout, &services, &buffer, &next, &scene, &hits) == 1);
+          assert(catalogView(state, layout, services, buffer, next, scene, hits) == XP_CATALOG_READY);
           owner.pageText = pageText;
           XpUiPaint paint{&owner, nullptr, nullptr, [](void*, uint32_t, uint32_t g) -> uint8_t { return g == 1; },
                           [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip) {
@@ -433,7 +440,24 @@ static bool popupCases(GfxRenderer& renderer, HalDisplay& display) {
           XpUiScene scene{};
           XpUiListState next{};
           XpUiCatalogHits hits{};
-          assert(xp_ui_catalog_view(&state, &layout, &services, &buffer, &next, &scene, &hits) == 1);
+          assert(catalogView(state, layout, services, buffer, next, scene, hits) == XP_CATALOG_READY);
+          // Recompose the modal over a full arena. Only immutable translations
+          // may be embedded in the detached commands.
+          XpUiCommand base[128]{}, combined[152]{};
+          base[127].resource = 1234;
+          XpUiBuffer modal{combined, nullptr, 152, 0};
+          XpUiScene composed{};
+          XpUiCatalogBuild build{&state,    &layout, &services, &modal, &next,
+                                 &composed, &hits,   base,      128,    [](const char*) -> uint8_t {return 0; }};
+          assert(xp_ui_catalog_view(XP_CATALOG_BUILD, {&build}) == XP_CATALOG_INVALID);
+          build.in_flash = [](const char*) -> uint8_t { return 1; };
+          assert(xp_ui_catalog_view(XP_CATALOG_BUILD, {&build}) == XP_CATALOG_READY);
+          assert(composed.commands == combined && composed.command_count == 128 + scene.command_count);
+          assert(combined[127].resource == 1234 && combined[128].resource == 0x8000001c);
+          for (unsigned i = 0; i < scene.command_count; ++i) {
+            if (commands[i].kind == XP_UI_TEXT_HANDLE)
+              assert(combined[128 + i].resource == uint32_t(uintptr_t(statusText(commands[i].resource))));
+          }
           XpUiPaint paint{&owner, nullptr, nullptr, [](void*, uint32_t, uint32_t) -> uint8_t { return 1; },
                           [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip) {
                             if (c->resource == 0x80000002) return;
@@ -680,10 +704,16 @@ int main() {
               if (kind == 6) state.mode = XP_UI_CATALOG_LIST_PICKER;
               state.list.selected = selected;
               XpUiCommand commands[128];
-              XpUiBuffer buffer{commands, nullptr, 128, 0};
+              XpUiBuffer buffer{commands, nullptr, 16, 0};
               XpUiScene scene{};
               XpUiCatalogHits hits{};
-              assert(xp_ui_catalog_view(&state, &layout, &services, &buffer, &next, &scene, &hits) == 1);
+              for (;;) {
+                const auto result = catalogView(state, layout, services, buffer, next, scene, hits);
+                if (result == XP_CATALOG_READY) break;
+                assert(result == XP_CATALOG_GROW && buffer.command_capacity < 128 && scene.commands == nullptr);
+                buffer.command_capacity += 16;
+              }
+              assert(scene.commands == commands && scene.command_count <= buffer.command_capacity);
               XpUiPaint paint{&owner, nullptr, nullptr,
                               [](void*, uint32_t, uint32_t generation) -> uint8_t { return generation == 1; },
                               [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip) {

@@ -581,6 +581,20 @@ published hits. The driver borrows them under the model lock and returns the
 action, redraw flag and feedback together. The adapter delivers feedback
 before the family action, outside the lock.
 
+`xp_ui::catalog::presentation` builds the scene from borrowed rows and chooses
+the progress window. Buffered paints can reuse the window only within a
+download visit. Band paints also need the renderer to verify the pixels outside
+the window. The adapter holds the render lock, then the recursive resource lock,
+then the model lock for snapshots and publication. It releases the resource
+lock before waiting for the panel.
+
+For detached replay, Rust packs labels into the retired hit and layout storage
+and the unused command tail. It asks the renderer for a clipped single line
+when needed and measures any remaining overflow before requesting one allocation.
+The commands keep their original handles through display. Rust then replaces
+text handles with pointers to flash or visit storage. Replaying the Hub prompt
+builds its commands over this detached base and checks the recorded count.
+
 Only matching catalog kind, mode and popup snapshots can publish. A successful
 paint consumes the snapshot's scroll. On X3 the adapter closes routing while
 it reuses the hit buffer for replay data. A failed paint clears transient

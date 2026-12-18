@@ -66,12 +66,7 @@ class CatalogUiActivity : public RustActivityAdapter {
   struct Presented {
     ListBandPresentation::Receipt receipt;
     MappedInputManager::Labels footer;
-    const char* title;
-    const char* qr;
-    uint16_t baseCommands;
-    uint8_t popup;
-    bool search, saveError;
-    char strings[200];
+    XpUiCatalogLabels labels;
   };
   static_assert(sizeof(Presented) <= sizeof(XpUiCatalogHits));
   union {
@@ -82,7 +77,7 @@ class CatalogUiActivity : public RustActivityAdapter {
   bool buildPopupScene(PopupScene&, const XpUiCatalogState&);
   bool renderCatalogPopup();
   void stageCatalogHits(const XpUiCatalogHits&);
-  bool captureCatalogLabels(const XpUiScene&, const char** labels);
+  bool captureCatalogLabels(const XpUiCatalogDetach&);
   static bool describe(void*, const XpUiCommand&, SleepListLeaf&);
   static bool replay(void*, PresentationSource::Use, void*, DetachedRows*, bool);
 #else

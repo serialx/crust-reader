@@ -88,17 +88,38 @@ Build the parent the same way and compare the two results. Build the two
 `default` images one after the other. Profiles with `custom_sdkconfig`
 rebuild framework packages that all checkouts on a machine share, and such
 a rebuild can change the image by several kilobytes. If any other profile
-was built between the two, build both again before comparing sizes. The
-development version text contains the branch and the commit
-(`scripts/git_branch.py:101`), so two revisions never give the same bytes
-by default. For the comparison give both builds the same text: put the
-same `-DCROSSPOINT_VERSION=` value in the build flags of both sides
-through `platformio.local.ini`, or build the candidate from the uncommitted
-tree on top of the parent commit. With equal text, a change that should
-not alter the code gives an image that differs from the parent's only in
-the ELF hash, the build time and the checksums
-(`.github/workflows/ci.yml:190`, `.github/workflows/ci.yml:211`). Keep
-generated reports out of commits. Read both stack reports, including the
+was built between the two, build both again before comparing sizes. Ordinary
+development builds include the branch and commit in the version. For
+comparable `default` builds, use the same toolchain, framework cache and
+local settings in two clean checkouts. Set `CRUST_CHECK_BUILD=1` on both
+build commands. Record the revisions separately.
+
+```sh
+CRUST_CHECK_BUILD=1 pio run --disable-auto-clean -e default -j 2
+```
+
+This keeps the configured base version and replaces the Git suffix with
+`-dev-check`. It fixes build timestamps and the cached app descriptor's
+project name and trims checkout paths in C, C++ and Rust. Leave the variable
+unset for normal development. Release profiles and `ui_oracle` keep their
+configured versions.
+
+Compare like files using PlatformIO's Python environment (ELF needs
+`pyelftools`). Set `BEFORE` and `AFTER` to the two `.pio/build/default`
+directories.
+
+```sh
+python3 scripts/compare_firmware.py "$BEFORE/firmware.bin" "$AFTER/firmware.bin"
+python3 scripts/compare_firmware.py "$BEFORE/firmware.elf" "$AFTER/firmware.elf"
+```
+
+The tool reports `identical firmware` (exit 0) only for exact byte equality.
+It masks nothing, including timestamps, paths, the ELF hash and checksums.
+For differences (exit 1), it gives a byte count and first offset per section
+or segment using the first file's layout. Input errors exit 2. These
+comparisons do not change the required checks.
+
+Keep generated reports out of commits. Read both stack reports, including the
 inherited excesses, and never raise a ceiling. Report
 [stack routes, image size and static RAM](hardware-resources.md) against
 the parent, with a one-line reason for each increase.

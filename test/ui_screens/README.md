@@ -231,7 +231,12 @@ extra_scripts =
   pre:test/ui_updates/oracle_flags.py
 ```
 
-Keep this in `platformio.local.ini`; do not add it to shipped environments.
+Keep this in `platformio.local.ini` and out of shipped environments.
+For [byte comparisons of the default firmware](../../.agents/rules/testing-debugging.md#build-size-and-stack),
+use `CRUST_CHECK_BUILD=1` on both `default` builds and run
+`scripts/compare_firmware.py` on the resulting files. The variable has no
+effect on `ui_oracle`. Keep the explicit version above for its captures.
+
 The guarded call at the end of `setup()` invokes the test source. No selector
 file means normal routing. The harness stages `/.crosspoint/ui-oracle-case.txt`
 with an exact selector of at most 31 bytes, without a newline. Unknown, empty,

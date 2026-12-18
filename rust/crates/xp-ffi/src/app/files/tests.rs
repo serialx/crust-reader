@@ -1,6 +1,8 @@
 use super::presentation::{Action, Metrics, Popup, View};
 use super::*;
-use crate::app::home_test_allocator::Probe;
+use crate::app::{
+    dialog_tests, home_test_allocator::Probe, keyboard_tests, Target, Transition, TransitionKind,
+};
 use core::{
     alloc::Layout as Allocation,
     cell::{Cell, RefCell},
@@ -221,10 +223,11 @@ fn allocation_boundaries() {
     assert!(Visit::launch(Launch::Books(b""), Some).is_none());
     probe.fail_next();
     assert!(std::panic::catch_unwind(|| Visit::launch(Launch::PickFirmware, Some)).is_err());
+    let fixture = Fixture::new(false);
     for launch in [Launch::Books(b"/"), Launch::PickFirmware] {
         let owner = Visit::launch(launch, |visit| {
             probe.fail_next();
-            unsafe { allocate(|p: *mut Box<Visit>| p.write(visit)) }
+            fixture.owner(visit)
         });
         assert!(owner.is_none());
     }
@@ -750,36 +753,252 @@ fn oversized_window_falls_back_to_one_scan_and_stale_receipt_is_not_handed_off()
     }
 }
 
-#[test]
-fn real_children_return_owned_results_after_pop() {
-    use crate::app::{dialog_tests, keyboard_tests};
-    let _serial = dialog_tests::APP_LOCK.lock().unwrap();
-    let app = keyboard_tests::files_parent();
-    let (card, mut visit) = book();
-    for shell in [false, true] {
-        keyboard_tests::wifi_fail_keyboard(shell);
-        assert!(visit.choose(&card, Action::Rename).is_none());
-        assert!(visit.pending.is_none());
-        assert!(card.take().is_empty());
+// The host runs render and input serially. Its popup supplies an already
+// resolved action, and the card and receipt stay local to this Files visit.
+type Files = Owned<u32, Rc<Fixture>>;
+
+struct Fixture {
+    card: Rc<Card>,
+    action: Cell<Option<Action>>,
+    locked: fn() -> bool,
+    destroyed: fn() -> usize,
+    before: Cell<usize>,
+    returned: Cell<usize>,
+    failed: Cell<usize>,
+    exited: Cell<bool>,
+    paint: Cell<bool>,
+}
+
+impl Fixture {
+    fn new(dialog: bool) -> Rc<Self> {
+        Rc::new(Self {
+            card: Card::new(&["/책/", SOURCE, "/책/0.epub"]),
+            action: Cell::new(None),
+            locked: if dialog {
+                dialog_tests::files_locked
+            } else {
+                keyboard_tests::wifi_locked
+            },
+            destroyed: if dialog {
+                dialog_tests::files_destroyed
+            } else {
+                keyboard_tests::files_destroyed
+            },
+            before: Cell::default(),
+            returned: Cell::default(),
+            failed: Cell::default(),
+            exited: Cell::default(),
+            paint: Cell::default(),
+        })
     }
-    for cancel in [true, false] {
-        visit.choose(&card, Action::Rename).unwrap();
-        let result = keyboard_tests::files_keyboard(app, cancel);
-        let ActivityResult::Keyboard(Some(key)) = &result else {
+
+    fn owner(self: &Rc<Self>, visit: Box<Visit>) -> Option<Owner> {
+        Files::new(visit, self.clone())
+    }
+
+    fn install(self: &Rc<Self>, app: &App) {
+        let owner = Visit::launch(Launch::Books(SOURCE.as_bytes()), |v| self.owner(v)).unwrap();
+        app.replace(owner);
+        assert_eq!(app.target_facts().unwrap().kind, abi::FILES);
+        assert!(!self.card.take().is_empty());
+    }
+}
+
+impl crate::app::Session for Files {
+    fn facts(&self) -> abi::LegacyFacts {
+        abi::LegacyFacts {
+            kind: abi::FILES,
+            ..unsafe { core::mem::zeroed() }
+        }
+    }
+
+    fn enter(&self, _: &App) {
+        assert!(!(self.host.locked)());
+        self.visit.borrow_mut().enter(&self.host.card);
+    }
+
+    fn input(&self, _: &App, input: Input) {
+        let mut visit = self.visit.borrow_mut();
+        assert!(visit.pending.is_none());
+        if let Some(action) = self.host.action.take() {
+            self.host.before.set((self.host.destroyed)());
+            visit.choose(&self.host.card, action);
+        } else {
+            visit.update(input, false, false, false, (0, 0));
+        }
+    }
+
+    fn render(&self, token: &mut abi::RenderToken) -> bool {
+        assert!((self.host.locked)());
+        assert_eq!(
+            token.lock,
+            core::ptr::NonNull::<u8>::dangling().as_ptr().cast()
+        );
+        self.visit
+            .borrow_mut()
+            .render(layout(), &mut Fonts::default(), |_, _, _| {
+                self.host.paint.get().then_some(7)
+            })
+            .is_ok()
+    }
+
+    fn exit(&self) {
+        assert!((self.host.locked)());
+        assert!(!self.host.exited.replace(true));
+        self.visit.borrow_mut().exit(|_| false, |_| unreachable!());
+    }
+
+    fn take_result(&self) -> ActivityResult {
+        assert!((self.host.locked)());
+        assert!(!self.host.exited.get());
+        ActivityResult::Closed
+    }
+
+    fn returned(&self, app: &App, result: ActivityResult) {
+        let f = &self.host;
+        assert!(!(f.locked)());
+        if !matches!(result, ActivityResult::Closed) {
+            assert_eq!((f.destroyed)(), f.before.get() + 1);
+        }
+        let Some(Target::Session(target)) = app.signals.with(|s| s.target) else {
             panic!()
         };
-        assert_eq!(key.text(), (!cancel).then_some("café".as_bytes()));
-        assert!(visit.returned(&card, result).is_none());
-        assert!(card.take().is_empty());
+        assert_eq!(
+            target.as_ptr().cast::<Files>().cast_const(),
+            self as *const Files
+        );
+        f.returned.set(f.returned.get() + 1);
+        let mut visit = self.visit.borrow_mut();
+        visit.returned(app, &f.card, result);
+        assert!(visit.pending.is_none());
     }
+
+    fn failed_push(&self) {
+        let f = &self.host;
+        assert!(!(f.locked)());
+        assert_eq!((f.destroyed)(), f.before.get() + 1);
+        f.failed.set(f.failed.get() + 1);
+        self.visit.borrow_mut().failed_push();
+    }
+}
+
+#[test]
+fn real_children_return_owned_results_after_pop() {
+    let _serial = dialog_tests::APP_LOCK.lock().unwrap();
+    for dialog in [false, true] {
+        let app = if dialog {
+            dialog_tests::build_app()
+        } else {
+            keyboard_tests::build_app()
+        };
+        let f = Fixture::new(dialog);
+        let probe = Probe::new(Allocation::new::<Visit>());
+        f.install(app);
+        let action = if dialog {
+            Action::Delete
+        } else {
+            Action::Rename
+        };
+        for shell in [false, true] {
+            if dialog {
+                dialog_tests::files_fail_dialog(shell);
+            } else {
+                keyboard_tests::wifi_fail_keyboard(shell);
+            }
+            f.action.set(Some(action));
+            app.activity_loop();
+            assert_eq!(app.navigation.pending_kind(), TransitionKind::None);
+            assert_eq!(app.navigation.parent_count(), 0);
+            assert_eq!((f.destroyed)(), usize::from(shell));
+            if dialog {
+                assert_eq!(dialog_tests::files_notifications(), usize::from(shell));
+            }
+            assert!(f.card.take().is_empty());
+        }
+        for cancel in [true, false] {
+            f.action.set(Some(action));
+            app.activity_loop();
+            assert_eq!(app.navigation.parent_count(), 1);
+            if dialog {
+                assert!(matches!(app.navigation.current(), Some(Target::Dialog(_))));
+                dialog_tests::files_confirmation(app, cancel);
+            } else {
+                assert!(matches!(
+                    app.navigation.current(),
+                    Some(Target::Keyboard(_))
+                ));
+                keyboard_tests::files_keyboard(app, cancel);
+            }
+            assert_eq!(f.returned.get(), if cancel { 1 } else { 2 });
+            assert_eq!(app.navigation.parent_count(), 0);
+            assert_eq!(app.target_facts().unwrap().kind, abi::FILES);
+            assert_eq!(f.card.take().is_empty(), cancel);
+        }
+        assert!(!f.card.tree.borrow().contains(SOURCE));
+        assert_eq!(f.card.tree.borrow().contains("/책/caf.epub"), !dialog);
+        assert!(!f.exited.get());
+        let next = Fixture::new(dialog);
+        app.replace(Visit::launch(Launch::PickFirmware, |v| next.owner(v)).unwrap());
+        assert!(app.navigation.drain(app));
+        assert!(f.exited.get());
+        assert_eq!(Rc::strong_count(&f), 1);
+        dialog_tests::drop_app();
+        assert_eq!(probe.counts(), (2, 2, 2, 0, 0));
+    }
+}
+
+#[test]
+fn session_pop_extracts_before_exit_and_restores_parent() {
+    let _serial = dialog_tests::APP_LOCK.lock().unwrap();
+    let app = dialog_tests::build_app();
+    let parent = Fixture::new(true);
+    parent.install(app);
+    let child = Fixture::new(true);
+    let owner = Visit::launch(Launch::PickFirmware, |v| child.owner(v)).unwrap();
+    app.navigation.queue(Transition::Push(owner));
+    assert!(app.navigation.drain(app));
+    app.navigation.queue(Transition::Pop);
+    assert!(app.navigation.drain(app));
+    assert_eq!(Rc::strong_count(&child), 1);
+    assert!(child.exited.get());
+    assert_eq!(parent.returned.get(), 1);
+    assert!(!parent.exited.get());
     dialog_tests::drop_app();
-    let app = dialog_tests::files_parent();
-    for cancel in [true, false] {
-        visit.choose(&card, Action::Delete).unwrap();
-        let result = dialog_tests::files_confirmation(app, cancel);
-        assert_eq!(visit.returned(&card, result).is_none(), cancel);
-        assert_eq!(card.take().is_empty(), cancel);
+}
+
+#[test]
+fn failed_stack_growth_clears_action_after_drop_and_preserves_render_target() {
+    let _serial = dialog_tests::APP_LOCK.lock().unwrap();
+    let app = dialog_tests::build_app();
+    let f = Fixture::new(true);
+    f.install(app);
+    let Some(Target::Session(target)) = app.navigation.current() else {
+        panic!()
+    };
+    f.action.set(Some(Action::Delete));
+    unsafe { target.as_ref() }.input(app, Input::default());
+    assert_eq!(app.navigation.pending_kind(), TransitionKind::Push);
+    let probe = Probe::new(Allocation::new::<Visit>());
+    probe.fail_next();
+    assert!(app.navigation.drain(app));
+    assert_eq!(probe.counts().4, 1);
+    assert_eq!(f.failed.get(), 1);
+    assert_eq!(f.returned.get(), 0);
+    assert_eq!(app.navigation.parent_count(), 0);
+    assert!(f.card.take().is_empty());
+    f.action.set(Some(Action::Delete));
+    app.activity_loop();
+    dialog_tests::files_confirmation(app, true);
+    assert_eq!(f.returned.get(), 1);
+    let guard = app.render_lock();
+    for accepted in [false, true] {
+        f.paint.set(accepted);
+        let mut token = abi::RenderToken { lock: guard.token };
+        unsafe { crate::app::xp_app_render(&mut token) };
+        assert_eq!(token.lock, guard.token);
+        assert_eq!(app.signals.with(|s| s.visit == s.painted_visit), accepted);
     }
+    drop(guard);
     dialog_tests::drop_app();
 }
 

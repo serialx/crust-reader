@@ -14,11 +14,13 @@ struct State {
     locked: bool,
     model: bool,
     destroyed: usize,
+    notifications: usize,
     paints: usize,
     logs: Vec<u8>,
     live: BTreeMap<usize, (*mut u8, usize)>,
     fail_after: Option<usize>,
     shell_fail: bool,
+    factory_fail: bool,
     input: Input,
     delivered: Vec<(u8, u32)>,
     paint_fail: bool,
@@ -41,6 +43,9 @@ fn context() -> *mut c_void {
     .cast()
 }
 unsafe extern "C" fn create(launch: *const abi::Launch) -> *mut c_void {
+    if state(|s| core::mem::take(&mut s.factory_fail)) {
+        return ptr::null_mut();
+    }
     let object = context();
     let launch = unsafe { &*launch };
     if launch.kind == abi::DIALOG {
@@ -138,6 +143,11 @@ pub(super) fn build_app() -> &'static App {
     resources.theme_snapshot = theme;
     resources.line_height = body_height;
     let mut runtime = test_resources::runtime();
+    unsafe extern "C" fn stack_failure(code: u8, a: u32, b: u32) {
+        assert_eq!((code, a, b), (2, 1, 0));
+        assert!(files_locked());
+    }
+    runtime.diagnostic = stack_failure;
     runtime.render_lock = render_lock;
     runtime.render_unlock = render_unlock;
     runtime.input_mapped_snapshot = snapshot;
@@ -145,7 +155,10 @@ pub(super) fn build_app() -> &'static App {
     runtime.model_unlock = model_unlock;
     runtime.ble_before_screen_change = before;
     runtime.header_back_clear = nothing;
-    runtime.notify_render = nothing;
+    unsafe extern "C" fn notify() {
+        state(|s| s.notifications += 1);
+    }
+    runtime.notify_render = notify;
     runtime.frontlight_present = frontlight;
     runtime.touch_feedback = feedback;
     let platform = abi::Platform {
@@ -558,35 +571,28 @@ unsafe extern "C" fn xp_dialog_deliver(
         s.delivered.push((kind, value));
     });
 }
-pub(super) fn files_parent() -> &'static App {
-    let app = build_app();
-    app.replace(app.adopt(context()).unwrap());
-    app
+pub(super) fn files_fail_dialog(adoption: bool) {
+    state(|s| {
+        s.factory_fail = !adoption;
+        s.shell_fail = adoption;
+    });
 }
 
-pub(super) fn files_confirmation(app: &App, cancel: bool) -> ActivityResult {
-    let capture = RustParent {
-        app,
-        result: RefCell::new(None),
-    };
-    assert!(app.navigation.drain(&capture));
+pub(super) fn files_notifications() -> usize {
+    state(|s| s.notifications)
+}
+
+pub(super) fn files_destroyed() -> usize {
+    state(|s| s.destroyed)
+}
+
+pub(super) fn files_locked() -> bool {
+    state(|s| s.locked)
+}
+
+pub(super) fn files_confirmation(app: &App, cancel: bool) {
     paint_current(app);
-    let Some(Target::Dialog(target)) = app.navigation.current() else {
-        panic!("confirmation")
-    };
-    if !cancel {
-        target.input(Input {
-            pressed: model::NAV_NEXT,
-            ..Input::default()
-        });
-    }
-    target.input(Input {
-        released: if cancel { model::BACK } else { model::CONFIRM },
-        ..Input::default()
-    });
-    target.input(Input::default());
-    assert!(app.navigation.drain(&capture));
-    ActivityResult::Dialog(capture.result.into_inner().unwrap())
+    close_input(app, 0, cancel);
 }
 
 fn cleanup() {

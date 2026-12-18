@@ -104,6 +104,8 @@ use xp_ui::{
 
 #[derive(Clone, Copy)]
 enum Target {
+    #[cfg(feature = "app-test")]
+    Session(NonNull<dyn Session>),
     Home(NonNull<home::Home>),
     Keyboard(NonNull<keyboard::Keyboard>),
     NetworkModes(NonNull<network_modes::Modes>),
@@ -132,6 +134,9 @@ enum ActivityResult {
     Legacy(*const abi::XpAppResultView),
     Child(ChildResultSlot),
     LoanWifi(bool),
+    #[cfg(feature = "app-test")]
+    #[allow(dead_code)]
+    Closed,
     SectionComplete,
 }
 
@@ -154,7 +159,38 @@ unsafe fn receive_child_result(child: ChildTarget, consume: impl FnOnce(Activity
     ))));
 }
 
+// Enable these arms with the first screen switch. Until then only the owner
+// harness has a presenter. Sessions share lifecycle, never their model or rows.
+// The render task can observe a published session during enter and input.
+// Each screen must synchronize its own state and borrow the token only for paint.
+#[cfg(feature = "app-test")]
+trait Session {
+    fn facts(&self) -> abi::LegacyFacts;
+    fn enter(&self, app: &App);
+    fn input(&self, app: &App, input: xp_ui::model::Input);
+    fn render(&self, token: &mut abi::RenderToken) -> bool;
+    fn exit(&self);
+    fn take_result(&self) -> ActivityResult;
+    fn returned(&self, app: &App, result: ActivityResult);
+    fn failed_push(&self);
+}
+
+#[cfg(feature = "app-test")]
+impl Owner {
+    /// # Safety
+    /// Initialize every field without failing or unwinding. On allocation
+    /// failure the uncalled closure drops its captured resources. The caller
+    /// must serialize access or supply a task-safe session.
+    #[allow(dead_code)]
+    unsafe fn session<T: Session + 'static>(initialize: impl FnOnce(*mut T)) -> Option<Self> {
+        let session: Box<dyn Session> = unsafe { stable_owner::allocate(initialize) }?;
+        Some(Self::Session(StableOwner::from(session)))
+    }
+}
+
 enum Owner {
+    #[cfg(feature = "app-test")]
+    Session(StableOwner<dyn Session>),
     Definition(Definition),
     Home(StableOwner<home::Home>),
     Keyboard(StableOwner<keyboard::Keyboard>),
@@ -183,6 +219,8 @@ impl Activity for Owner {
     type Target = Target;
     fn target(&self) -> Target {
         match self {
+            #[cfg(feature = "app-test")]
+            Self::Session(session) => Target::Session(session.pointer()),
             Self::Home(home) => Target::Home(home.pointer()),
             Self::Epub(epub) => Target::Epub(epub.pointer()),
             Self::Keyboard(keyboard) => Target::Keyboard(keyboard.pointer()),
@@ -219,6 +257,8 @@ impl Activity for Owner {
 impl Drop for Owner {
     fn drop(&mut self) {
         match self {
+            #[cfg(feature = "app-test")]
+            Self::Session(_) => {}
             Self::Epub(epub) => epub.destroy_owned(),
             Self::Legacy {
                 object, services, ..
@@ -332,6 +372,8 @@ impl App {
 
     fn skip_delay(&self) -> bool {
         match self.navigation.current() {
+            #[cfg(feature = "app-test")]
+            Some(Target::Session(session)) => unsafe { session.as_ref() }.facts().skip_delay != 0,
             Some(Target::Epub(epub)) => unsafe { epub.as_ref() }.skip_loop_delay(),
             Some(Target::Legacy(target) | Target::SettingsSection(target)) => unsafe {
                 (self.legacy.facts)(target.as_ptr(), 1, 0).skip_delay != 0
@@ -356,6 +398,8 @@ impl App {
             Target::Dialog(dialog) => Some(dialog.facts()),
             Target::NetworkModes(modes) => Some(network_modes::facts(modes)),
             Target::Wifi(wifi) => Some(wifi::facts(wifi)),
+            #[cfg(feature = "app-test")]
+            Target::Session(session) => Some(unsafe { session.as_ref() }.facts()),
             Target::Home(_) => None,
             Target::Settings(_) => Some(settings::facts()),
         }
@@ -616,6 +660,8 @@ impl App {
             return;
         }
         let full_buttons = match self.navigation.current() {
+            #[cfg(feature = "app-test")]
+            Some(Target::Session(_)) => true,
             #[cfg(not(feature = "app-test"))]
             Some(Target::Panel(_)) => true,
             Some(
@@ -656,6 +702,8 @@ impl App {
                 Target::Dialog(dialog) => Some(dialog.facts()),
                 Target::NetworkModes(modes) => Some(network_modes::facts(modes)),
                 Target::Wifi(wifi) => Some(wifi::facts(wifi)),
+                #[cfg(feature = "app-test")]
+                Target::Session(session) => Some(unsafe { session.as_ref() }.facts()),
                 Target::Home(_) => None,
                 Target::Settings(_) => Some(settings::facts()),
             };
@@ -681,6 +729,11 @@ impl App {
                     }
                     #[cfg(not(feature = "app-test"))]
                     Target::Startup(_) => {
+                        self.go_home(0, false);
+                        return;
+                    }
+                    #[cfg(feature = "app-test")]
+                    Target::Session(_) => {
                         self.go_home(0, false);
                         return;
                     }
@@ -735,6 +788,8 @@ impl App {
                 Target::Panel(p) => unsafe { p.as_ref() }.input(self, frame.input),
                 #[cfg(not(feature = "app-test"))]
                 Target::Startup(s) => unsafe { s.as_ref() }.input(self),
+                #[cfg(feature = "app-test")]
+                Target::Session(session) => unsafe { session.as_ref() }.input(self, frame.input),
                 Target::Dialog(dialog) => dialog.input(frame.input),
                 Target::NetworkModes(modes) => network_modes::input(modes, frame.input),
                 Target::Wifi(wifi) => wifi::poll(wifi),
@@ -915,6 +970,8 @@ impl Services<Owner> for App {
             Target::Panel(p) => unsafe { p.as_ref() }.enter(self),
             #[cfg(not(feature = "app-test"))]
             Target::Startup(s) => unsafe { s.as_ref() }.enter(self),
+            #[cfg(feature = "app-test")]
+            Target::Session(session) => unsafe { session.as_ref() }.enter(self),
             Target::Dialog(dialog) => dialog.enter(),
             Target::NetworkModes(modes) => network_modes::enter(modes),
             Target::Wifi(wifi) => wifi::enter(wifi),
@@ -963,6 +1020,8 @@ impl Services<Owner> for App {
             Target::Panel(p) => unsafe { p.as_ref() }.exit(self),
             #[cfg(not(feature = "app-test"))]
             Target::Startup(s) => unsafe { s.as_ref() }.exit(),
+            #[cfg(feature = "app-test")]
+            Target::Session(session) => unsafe { session.as_ref() }.exit(),
             Target::Dialog(dialog) => dialog.exit(),
             Target::NetworkModes(modes) => network_modes::exit(modes),
             Target::Wifi(wifi) => wifi::exit(wifi),
@@ -1004,6 +1063,12 @@ impl Services<Owner> for App {
             Target::Panel(p) => consume(ActivityResult::Panel(unsafe { p.as_ref() }.cancelled())),
             #[cfg(not(feature = "app-test"))]
             Target::Startup(_) => consume(ActivityResult::Legacy(core::ptr::null())),
+            #[cfg(feature = "app-test")]
+            Target::Session(session) => {
+                // End the borrow before the continuation destroys the session.
+                let result = unsafe { session.as_ref() }.take_result();
+                consume(result);
+            }
             Target::Dialog(dialog) => dialog.with_result(consume),
             Target::NetworkModes(modes) => {
                 let object = network_modes::object(modes);
@@ -1054,6 +1119,13 @@ impl Services<Owner> for App {
             (parent, ActivityResult::Panel(cancelled)) => {
                 frontlight::deliver(self, parent, cancelled)
             }
+            #[cfg(feature = "app-test")]
+            (
+                Target::Session(session),
+                result @ (ActivityResult::Keyboard(_)
+                | ActivityResult::Dialog(_)
+                | ActivityResult::Closed),
+            ) => unsafe { session.as_ref() }.returned(self, result),
             (_, ActivityResult::Keyboard(result)) => keyboard::deliver(self, parent, result),
             (_, ActivityResult::Dialog(result)) => dialog::deliver(self, parent, result),
             (Target::Epub(epub), ActivityResult::LoanWifi(cancelled)) => unsafe {
@@ -1080,8 +1152,11 @@ impl Services<Owner> for App {
         }
     }
     fn failed_push_dropped(&self) {
-        if let Some(Target::Definition(parent)) = self.navigation.current() {
-            self.definition_selection_failed(parent);
+        match self.navigation.current() {
+            #[cfg(feature = "app-test")]
+            Some(Target::Session(session)) => unsafe { session.as_ref() }.failed_push(),
+            Some(Target::Definition(parent)) => self.definition_selection_failed(parent),
+            _ => {}
         }
     }
 
@@ -1126,6 +1201,8 @@ impl Services<Owner> for App {
             Target::Panel(_) => {}
             #[cfg(not(feature = "app-test"))]
             Target::Startup(_) => {}
+            #[cfg(feature = "app-test")]
+            Target::Session(_) => {}
             Target::Home(home) => unsafe { home.as_ref() }.release_masks(),
             Target::NetworkModes(_)
             | Target::Wifi(_)
@@ -1352,6 +1429,8 @@ pub unsafe extern "C" fn xp_app_render(token: *mut abi::RenderToken) {
         Some(Target::Panel(p)) => unsafe { p.as_ref() }.render(app),
         #[cfg(not(feature = "app-test"))]
         Some(Target::Startup(s)) => unsafe { s.as_ref() }.render(app),
+        #[cfg(feature = "app-test")]
+        Some(Target::Session(session)) => unsafe { session.as_ref() }.render(token),
         Some(Target::Dialog(dialog)) => dialog.render(),
         Some(Target::NetworkModes(modes)) => network_modes::render(modes),
         Some(Target::Wifi(wifi)) => wifi::render(wifi),
@@ -1457,6 +1536,8 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                 Target::Panel(_) => return abi::REJECTED,
                 #[cfg(not(feature = "app-test"))]
                 Target::Startup(_) => return abi::REJECTED,
+                #[cfg(feature = "app-test")]
+                Target::Session(session) => unsafe { session.as_ref() }.facts(),
                 Target::Definition(_) => definition::facts(),
                 Target::Epub(epub) => unsafe { epub.as_ref() }.app_facts(true),
                 Target::ReaderChild { child, .. } => unsafe { child.facts() },
@@ -1484,6 +1565,8 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                     Target::Panel(_) => false,
                     #[cfg(not(feature = "app-test"))]
                     Target::Startup(_) => false,
+                    #[cfg(feature = "app-test")]
+                    Target::Session(_) => false,
                     Target::Legacy(_) | Target::Definition(_) | Target::SettingsSection(_) => false,
                     Target::Epub(epub) => unsafe { epub.as_ref() }
                         .dispatch_remote_shortcut(unsafe { event.value.reader_menu } != 0),
@@ -1522,6 +1605,8 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                         Target::Panel(_) => false,
                         #[cfg(not(feature = "app-test"))]
                         Target::Startup(_) => false,
+                        #[cfg(feature = "app-test")]
+                        Target::Session(_) => false,
                         Target::Home(_)
                         | Target::NetworkModes(_)
                         | Target::Wifi(_)

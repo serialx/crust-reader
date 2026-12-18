@@ -26,6 +26,7 @@ struct State {
     live: BTreeMap<usize, (*mut u8, usize)>,
     fail_after: Option<usize>,
     shell_fail: bool,
+    delete_key: bool,
     factory_fail: bool,
     entered: usize,
     destroyed: usize,
@@ -334,6 +335,16 @@ unsafe extern "C" fn row(_: *mut c_void, _: u8, _: u8, _: u8, _: u8, r: u8) -> R
     }
 }
 unsafe extern "C" fn key(_: *mut c_void, _: u8, _: u8, _: u8, _: u8, _: u8, _: u8) -> WireKey {
+    if state(|s| s.delete_key) {
+        return WireKey {
+            label: c"Del".as_ptr(),
+            output: ptr::null(),
+            alternate: ptr::null(),
+            value: 8,
+            kind: 4,
+            units: 2,
+        };
+    }
     WireKey {
         label: c"OK".as_ptr(),
         output: ptr::null(),
@@ -457,37 +468,36 @@ unsafe extern "C" fn xp_keyboard_deliver(
         }
     });
 }
-pub(super) fn files_parent() -> &'static App {
-    let app = build_app();
-    app.replace(app.adopt(context(b"", false)).unwrap());
-    app
+pub(super) fn files_destroyed() -> usize {
+    state(|s| s.destroyed)
 }
 
-pub(super) fn files_keyboard(app: &App, cancel: bool) -> ActivityResult {
-    let capture = RustParent {
-        app,
-        result: RefCell::new(None),
-    };
-    assert!(app.navigation.drain(&capture));
+pub(super) fn files_keyboard(app: &App, cancel: bool) {
+    // The one-key fixture edits the composed stem before accepting it.
+    state(|s| s.delete_key = true);
     paint_current(app);
-    let Some(Target::Keyboard(target)) = app.navigation.current() else {
-        panic!("rename")
-    };
+    send_input(
+        app,
+        Input {
+            pressed: model::CONFIRM,
+            released: model::CONFIRM,
+            ..Input::default()
+        },
+    );
+    state(|s| s.delete_key = false);
+    paint_current(app);
     let key = if cancel { model::BACK } else { model::CONFIRM };
-    assert!(keyboard::input(
-        unsafe { target.as_ref() },
+    send_input(
+        app,
         Input {
             pressed: key,
             released: key,
             ..Input::default()
-        }
-    ));
-    app.navigation.queue(Transition::Pop);
-    assert!(app.navigation.drain(&capture));
-    ActivityResult::Keyboard(capture.result.into_inner().unwrap())
+        },
+    );
 }
 
-fn build_app() -> &'static App {
+pub(super) fn build_app() -> &'static App {
     build_app_kind(false)
 }
 pub(super) fn wifi_app() -> &'static App {
@@ -750,8 +760,7 @@ fn keyboard_real_app_install_return_cancel_failure_and_drop_once() {
         );
         state(|s| assert!(s.live.is_empty()));
     }
-    // No production Rust parent exists yet. This host receiver delegates every
-    // lifecycle operation to App and retains its actual typed result after pop.
+    // The host receiver retains the typed result after pop.
     for cancel in [false, true] {
         let capture = RustParent {
             app,

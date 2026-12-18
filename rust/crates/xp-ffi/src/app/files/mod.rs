@@ -3,7 +3,7 @@
 use super::alloc::{boxed::Box, vec::Vec};
 use super::{
     abi, clippings_facade, dialog, keyboard, resources::Text, stable_owner::allocate,
-    ActivityResult, Transition,
+    ActivityResult, App, Owner, Services,
 };
 use core::mem;
 use storage::{join, File, Rows, Scratch, Storage, LIMIT};
@@ -60,11 +60,17 @@ impl Child<'_> {
                     ..unsafe { mem::zeroed() }
                 };
                 let launch = abi::Launch::new(abi::DIALOG, abi::LaunchPayload::Dialog(&descriptor));
-                let Some(owner) = dialog::create_launch(app, &launch) else {
+                let Some(object) = core::ptr::NonNull::new(unsafe { (app.legacy.create)(&launch) })
+                else {
                     return false;
                 };
-                app.input.borrow_mut().reset();
-                app.navigation.queue(Transition::Push(owner));
+                // Activity::startActivityForResult refreshes on rejected adoption
+                // only, after the unadopted wrapper has been destroyed.
+                if unsafe { dialog::xp_app_dialog_push(object.as_ptr()) } == 0 {
+                    unsafe { (app.legacy.destroy)(object.as_ptr()) };
+                    app.request(false);
+                    return false;
+                }
                 true
             }
         }
@@ -100,6 +106,28 @@ pub struct Session<R> {
     gate: SceneGate,
     commands: Vec<xp_ui::scene::Command>,
     completed: Option<presentation::Completed<R>>,
+}
+
+// The host serializes visits. The firmware presenter must guard row access
+// across tasks before enabling this shell on a board.
+struct Owned<R, H> {
+    visit: core::cell::RefCell<Box<Session<R>>>,
+    host: H,
+}
+
+impl<R, H> Owned<R, H>
+where
+    Self: super::Session + 'static,
+{
+    fn new(visit: Box<Session<R>>, host: H) -> Option<Owner> {
+        // Initialize the separate, checked shell after the visit allocation.
+        unsafe {
+            Owner::session(|out: *mut Self| {
+                (&raw mut (*out).visit).write(core::cell::RefCell::new(visit));
+                (&raw mut (*out).host).write(host);
+            })
+        }
+    }
 }
 
 fn split(path: &[u8]) -> (&[u8], &[u8]) {
@@ -389,13 +417,23 @@ impl<R> Session<R> {
         Some(())
     }
 
-    pub fn returned(&mut self, io: &impl Storage, result: ActivityResult) -> Option<Reload> {
-        match result {
+    pub fn failed_push(&mut self) {
+        self.pending = None;
+    }
+
+    pub fn returned(&mut self, app: &App, io: &impl Storage, result: ActivityResult) {
+        let reload = match result {
             ActivityResult::Dialog(result) => self.dialog_returned(io, result),
             ActivityResult::Keyboard(result) => {
                 self.keyboard_returned(io, result.as_ref().and_then(keyboard::Result::text))
             }
             _ => None,
+        };
+        if let Some(reload) = reload {
+            let guard = app.render_lock();
+            self.apply(io, reload);
+            drop(guard);
+            app.request(true);
         }
     }
 

@@ -499,7 +499,6 @@
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#8}::_FUN(void*)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage*, XpDefinitionSelectionRequest const*, XpUiRect)#1}::_FUN(XpDefinitionPayloadStorage*, XpDefinitionSelectionRequest const*, XpUiRect)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage*, long)#1}::_FUN(XpDefinitionPayloadStorage*, long)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"
     ]
   },
@@ -684,7 +683,7 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#13}::_FUN(unsigned char)"
     ]
   },
-  "<xp_ffi::app::epub::section_owner::definition::Services as xp_layout::chapter::backend::ReaderServices>::complete": {
+  "xp_ffi::app::epub::section_owner::definition::append_page": {
     "source": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
     "targets": [
       "XP_HTML_STORAGE::{lambda(void*, XpPageInfo const*, unsigned long)#5}::_FUN(XP_HTML_STORAGE, XpPageInfo const, unsigned long)"

@@ -1,6 +1,7 @@
 """Bind changed dictionary call edges against this ELF, without editing the ledger."""
 
 import json
+import re
 from pathlib import Path
 
 
@@ -233,7 +234,7 @@ def rebind_lookup(spec, leaves, by_name, att):
     return changes
 
 
-def rebind_plain(spec, by_name, att, instruction_edge):
+def rebind_plain(spec, by_name, att, instruction_edge, blocks):
     """After replaying the historical patch, split plain paths from the styled leaf."""
     plain = PLAIN_PREPARE
     if plain not in by_name:
@@ -277,8 +278,15 @@ def rebind_plain(spec, by_name, att, instruction_edge):
             for edge in by_name[plain]["calls"]:
                 measure = edge["name"]
                 if measure.startswith(plain + "::{closure#"):
-                    instruction_edge(measure, steps[i + 4])
                     path.append(measure)
+                    advance = steps[i + 4]
+                    if f"<{advance}>" not in blocks[measure]:
+                        # LLVM may share the final jump with selection metrics.
+                        helper, = [n for n in re.findall(r"<(OUTLINED_FUNCTION_\d+)>", blocks[measure])
+                                   if f"<{advance}>" in blocks[n]]
+                        instruction_edge(measure, helper)
+                        path.append(helper)
+                    instruction_edge(path[-1], advance)
                     break
             end = i + 4
         proof[label] = dict(before=steps[i - 2:end], after=path)
@@ -286,9 +294,68 @@ def rebind_plain(spec, by_name, att, instruction_edge):
     return proof
 
 
+def rebind_selection(spec, by_name, instruction_edge):
+    """Rebind the temporary page builder after replaying the frozen dictionary routes."""
+    session = "<xp_ffi::app::epub::children::definition_owned::DefinitionSession>::"
+    prepare = session + "build_selection"
+    assert not any(n.startswith(("DefinitionPayload::buildPlainSelectionPages(",
+                                 "DefinitionPayload::PlainSelectionLine::")) for n in by_name)
+    module = "xp_ffi::app::epub::children::definition_selection::"
+    build, = [n for n in by_name if n.startswith(module + "build::<")]
+    append, = [n for n in by_name if n.startswith("<" + module + "Scratch>::append::<") and n.endswith(">")]
+    measure = prepare + "::{closure#0}"
+    glyph = "<xp_core::textm::native::Face as xp_core::textm::FontFace>::glyph"
+    space = "xp_core::textm::space_width::<xp_core::textm::native::Face>"
+    # Charge the deeper word/gap advance to every SD miss. Check the space fallback too.
+    advance = [
+        "<xp_core::textm::native::Engine>::advance",
+        "<xp_core::textm::native::Engine>::visual_advance",
+        "xp_core::textm::advance_pair::<xp_core::textm::native::Face, xp_core::textm::native::Codepoints, xp_core::bidi::is_transparent_mark>",
+        "xp_core::textm::glyph_metrics::<xp_core::textm::native::Face>",
+    ]
+    assert sum(by_name[n]["frame"] for n in advance) >= by_name[space]["frame"]
+    proof = {"space": [instruction_edge(measure, space), instruction_edge(space, glyph)]}
+    for suffix in (2, 3, 4, 7, 8, 10):
+        label = f"o4b-definition-loop-deep-{suffix}"
+        chain = spec["routes"][label]["segments"]
+        i = chain.index(session + "selection") + 1
+        assert chain[i+1].startswith("DefinitionPayload::buildPlainSelectionPages(")
+        path = [prepare, build]
+        if suffix == 10:
+            assert len(chain) == i+2
+            end = len(chain)
+        else:
+            assert chain[i+4] == "xp_native_space" and chain[i+5] == glyph
+            end = i+5
+            path.extend([append, measure, *advance])
+        proof[label] = dict(before=chain[i:end], after=path)
+        chain[i:end] = path
+
+    # The slot and the selection window now release the same checked Page array.
+    handles, = [n for n in by_name if n.startswith("std::unique_ptr<std::unique_ptr<Page,")
+                and n.endswith("::~unique_ptr()")]
+    deleter, = [n for n in by_name if "std::default_delete<std::unique_ptr<Page," in n
+                and ">::operator()<" in n and n.startswith("std::enable_if<")]
+    for label, row in spec["routes"].items():
+        chain = row["segments"]
+        if label.endswith(("-definition-pop-html-pages", "-definition-home-html-pages")):
+            i = next(i for i, n in enumerate(chain) if n.startswith("std::vector<std::unique_ptr<Page,"))
+            assert chain[i+1] == "operator delete(void*, unsigned int)"
+            path = [handles, deleter, "operator delete[](void*, unsigned int)", "operator delete[](void*)"]
+            proof[label] = dict(before=chain[i:i+2], after=path)
+            chain[i:i+2] = path
+        elif label in ("d1-transfer-pages-release", "o5a-physical-9-popup_close"):
+            # GCC may inline the element or vector destructor into its caller.
+            i = next(i for i, n in enumerate(chain) if n.endswith(("::~unique_ptr()", "::~vector()")))
+            if any(c["name"] == chain[i] for c in by_name[chain[i-1]]["calls"]):
+                continue
+            proof[label] = instruction_edge(chain[i-1], chain[i+1])
+            chain.pop(i)
+    return proof
+
+
 def rebind_html(spec, leaves, by_name, att, work, blocks):
     """Replay the frozen recipes up to prepare, then follow the linked fragment driver."""
-    import re
     from linked import _elf_words
 
     entry = "xp_dictionary_html_pages"
@@ -323,6 +390,12 @@ def rebind_html(spec, leaves, by_name, att, work, blocks):
     input_type = "xp_ffi::app::epub::section_owner::input::Input"
     drop = " as core::ops::drop::Drop>::drop"
     services_drop = "<xp_ffi::app::stable_owner::StableOwner<" + prefix + "Services>" + drop
+    service_frames = [services_drop]
+    if services_drop not in by_name:
+        service_frames = [
+            "core::ptr::drop_glue::<xp_ffi::app::stable_owner::StableOwner<" + prefix + "Services>>",
+            "core::ptr::drop_glue::<" + prefix + "Services>",
+        ]
     input_drop = "<" + input_type + drop
     section = "core::ptr::drop_glue::<xp_ffi::app::epub::section_owner::services::BuildServices>"
     flush = "<xp_ffi::dictionary::html::Writer>::flush"
@@ -340,7 +413,8 @@ def rebind_html(spec, leaves, by_name, att, work, blocks):
         if section in chain:
             j = chain.index(section) + 1
             if chain[j:j+1] == [leaf["file_close"]]:
-                chain[j:j] = ["core::ptr::drop_glue::<" + input_type + ">", input_drop, file + "close"]
+                glue = "core::ptr::drop_glue::<" + input_type + ">"
+                chain[j:j] = ([glue] if glue in by_name else []) + [input_drop, file + "close"]
         i = next((i for i, n in enumerate(chain) if n.startswith("DefinitionPayload::prepareDefinition(")), None)
         if i is None:
             continue
@@ -370,7 +444,7 @@ def rebind_html(spec, leaves, by_name, att, work, blocks):
                 else:
                     assert rest[1] == "HalFile::close()"
                     if action == "abort":
-                        path[-1:] = [services_drop, input_drop]
+                        path[-1:] = [*service_frames, input_drop]
                     path.append(file + "close")
                     target = leaf["file_close"]
                 bind(path[-1], target)
@@ -394,9 +468,10 @@ def rebind_html(spec, leaves, by_name, att, work, blocks):
                 j = next((i for i, n in enumerate(rest) if n.startswith("ChapterPageAssembler::")), None)
                 if j is not None:
                     bind(rest[j-1], complete)
-                    bind(complete, storage[5])
+                    append = prefix + "append_page"
+                    bind(append, storage[5])
                     endpoint = next(i for i, n in enumerate(rest) if n.startswith(("operator new(", "logPrintf(")))
-                    rest[j:endpoint] = [complete, storage[5], "HtmlPages::append(XpPageInfo const&, unsigned long)"]
+                    rest[j:endpoint] = [complete, append, storage[5], "HtmlPages::append(XpPageInfo const&, unsigned long)"]
                 path.extend(rest)
         changes[label] = dict(before=old, after=path)
         chain[i-1:] = path

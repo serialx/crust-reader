@@ -35,6 +35,22 @@ pub struct SelectionRequest {
     pub y: i32,
 }
 #[repr(C)]
+pub(super) struct SelectionLine {
+    pub(super) start: u32,
+    pub(super) len: u16,
+    pub(super) bold: bool,
+}
+
+#[repr(C)]
+pub struct SelectionView {
+    pub(super) text: Text,
+    pub(super) lines: *const SelectionLine,
+    pub(super) count: usize,
+    pub(super) per_page: i32,
+    pub(super) pages: *mut c_void,
+}
+
+#[repr(C)]
 pub struct DefinitionPhysical {
     pub payload_lookup: unsafe extern "C" fn(
         *mut PayloadStorage,
@@ -68,7 +84,7 @@ pub struct DefinitionPhysical {
         Text,
     ) -> crate::dictionary::Request,
     pub payload_commit: unsafe extern "C" fn(*mut PayloadStorage),
-    pub selection_build: unsafe extern "C" fn(*mut PayloadStorage, i32) -> u8,
+    pub selection_view: unsafe extern "C" fn(*mut PayloadStorage) -> SelectionView,
     pub selection_child: unsafe extern "C" fn(
         *mut PayloadStorage,
         *const SelectionRequest,
@@ -143,8 +159,8 @@ impl DefinitionPhysical {
         ) -> crate::dictionary::Request {
             panic!("definition find")
         }
-        unsafe extern "C" fn build(_: *mut PayloadStorage, _: i32) -> u8 {
-            panic!("definition selection build")
+        unsafe extern "C" fn view(_: *mut PayloadStorage) -> SelectionView {
+            panic!("definition selection view")
         }
         unsafe extern "C" fn child(
             _: *mut PayloadStorage,
@@ -181,7 +197,7 @@ impl DefinitionPhysical {
             payload_release: release,
             payload_find: find,
             payload_commit: storage,
-            selection_build: build,
+            selection_view: view,
             selection_child: child,
             selection_release: storage,
             layout,

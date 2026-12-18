@@ -2016,9 +2016,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
             auto& payload = DefinitionPayload::get(storage);
             payload.slots[0] = std::move(payload.slots[1]);
           },
-      .child_definition_selection_build = [](XpDefinitionPayloadStorage* storage, int32_t page) -> uint8_t {
-        return DefinitionPayload::get(storage).buildPlainSelectionPages(*target, page);
-      },
+      .child_definition_selection_view = DefinitionPayload::selectionView,
       .child_definition_selection_child = [](XpDefinitionPayloadStorage* storage,
                                              const XpDefinitionSelectionRequest* request, XpUiRect body) -> void* {
         return DefinitionPayload::get(storage).selectionChild(*target, *mapped, *request, body);

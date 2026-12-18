@@ -33,7 +33,6 @@ inherited App.book_generate_thumb_from_source R4 # Book thumbnail/image facade r
 inherited App.book_load R4 # Book thumbnail/image facade relay.
 inherited App.library_rebuild R3a # The borrowed metadata service still calls the native EPUB and XTC facades.
 deferred EPUB.child_definition_draw_body R6 # Deferred dictionary/selection/chapter child bridge.
-deferred EPUB.child_definition_selection_build R6 # Deferred dictionary/selection/chapter child bridge.
 physical EPUB.child_definition_selection_child xp_dictionary_registry xp_display_execute_source # 6b863e485: Constructor retains the onEnter vtable address; DefinitionLookup mode always bypasses the registry. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
 deferred EPUB.child_definition_selection_child R6 # Deferred dictionary/selection/chapter child bridge.
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
@@ -1043,7 +1042,6 @@ owned Legacy.create xp_sd_release_for_storage font_registry # 5c4e609c disconnec
 import xp_vocabulary_enabled # Reads the current setting on the loop task without callbacks or retention.
 import xp_vocabulary_append # Borrows the successful root lookup and metadata synchronously before moving the definition. No callbacks or retained pointers.
 owned EPUB.child_definition_draw_body xp_setting_line_compression DICTIONARY-RESULT # Use reader line spacing for plain definitions and selection.
-owned EPUB.child_definition_selection_build xp_setting_line_compression DICTIONARY-RESULT # Use reader line spacing for plain definitions and selection.
 owned xp_native_definition_band_prepare xp_setting_line_compression DICTIONARY-RESULT # Use reader line spacing for plain definitions and selection.
 owned xp_vocabulary_append xp_book_entity DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
 owned xp_vocabulary_append xp_book_utf8_next DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.

@@ -110,7 +110,7 @@ XP_EPUB_LEAF_OFFSET(child_definition_payload_clear_text, 108);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_release, 109);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_find, 110);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_commit, 111);
-XP_EPUB_LEAF_OFFSET(child_definition_selection_build, 112);
+XP_EPUB_LEAF_OFFSET(child_definition_selection_view, 112);
 XP_EPUB_LEAF_OFFSET(child_definition_selection_child, 113);
 XP_EPUB_LEAF_OFFSET(child_definition_selection_release, 114);
 XP_EPUB_LEAF_OFFSET(child_definition_layout, 115);

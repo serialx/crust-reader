@@ -229,10 +229,15 @@ line spans. The native `XP_DEFINITION_STORAGE` table lends the slot text and
 manages line storage with the existing heap checks. Rust publishes the result
 only after successful preparation and payload commit.
 
+For plain selection, [Rust](../../rust/crates/xp-ffi/src/app/epub/children/definition_selection.rs)
+borrows those spans under the render lock and packs up to three pages in visual
+order with source byte ranges. The child borrows validated page arenas until
+its result returns. Styled selection borrows the existing pages directly.
+
 The 15 callbacks in
 [`DefinitionPhysical`](../../rust/crates/xp-ffi/src/app/epub/children/definition_physical.rs)
 cover lookup/plain/native construction, destruction, default-heap admission,
-text release, payload release/find/commit, selection build/child/release, layout and header/body
+text release, payload release/find/commit, selection view/child/release, layout and header/body
 drawing. Rust computes the body rectangle from layout facts. The layout query
 also returns the last header-back hit; rendering uses `(-1, -1)` for no query.
 The native viewer, its query variants and the three temporary Definition-only

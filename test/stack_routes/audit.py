@@ -15,7 +15,7 @@ from current import qualify as qualify_current
 import linked
 from overlay_rebind import rebind_overlays, rebind_dialog
 from simple_screens import qualify as qualify_simple_screens
-from dictionary_rebind import rebind, rebind_html, rebind_lookup, rebind_plain
+from dictionary_rebind import rebind, rebind_html, rebind_lookup, rebind_plain, rebind_selection
 from gray_routes import qualify as qualify_gray_routes
 from plugin_bindings import bind_file_get
 from json_routes import bookmark_codec, clipping_page, file_operations
@@ -1320,7 +1320,8 @@ for name, row in spec["routes"].items():
                 instruction_edge(a, b) for a, b in zip(path, path[1:]))
             steps[i:i] = path[1:-1]
 proof["dictionary requests"] = rebind_lookup(spec, leaves, by_name, att)
-proof["plain definitions"] = rebind_plain(spec, by_name, att, instruction_edge)
+proof["plain definitions"] = rebind_plain(spec, by_name, att, instruction_edge, blocks)
+proof["selection pages"] = rebind_selection(spec, by_name, instruction_edge)
 proof["styled definitions"] = rebind_html(spec, leaves, by_name, att, work, blocks)
 rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction_edge, options)
 slot_drop = "<xp_ffi::app::epub::section_owner::SectionSlot as core::ops::drop::Drop>::drop"

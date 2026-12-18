@@ -97,9 +97,9 @@ def data_for(a, b):
             if line.endswith("jalr\ta4") and any("lw\ta4,48(a1)" in op for op in lines[max(0, i - 6):i]):
                 sites.append(pc(i))
             why = "The reader service vtable at offset 48 selects Services::complete for the styled Chapter."
-        elif a.endswith("ReaderServices>::complete") and b.startswith("XP_HTML_STORAGE::"):
-            if line.endswith("jalr\ts1") and any("lw\ts1,20(s6)" in op for op in lines[:i]):
-                assert any("<XP_HTML_STORAGE>" in op and "addi\ts6," in op for op in lines[:i])
+        elif a == "xp_ffi::app::epub::section_owner::definition::append_page" and b.startswith("XP_HTML_STORAGE::"):
+            if line.endswith("jalr\ta4") and any("lw\ta4," in op and "<XP_HTML_STORAGE+0x14>" in op
+                                                for op in lines[max(0, i - 8):i]):
                 sites.append(pc(i))
             why = "XP_HTML_STORAGE slot 5 allocates the final page. The table words are verified in rebind_html."
         elif a == "xp_dictionary_html_pages":

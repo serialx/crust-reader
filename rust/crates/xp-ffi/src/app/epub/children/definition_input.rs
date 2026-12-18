@@ -30,8 +30,10 @@ impl DefinitionSession {
                 *self.result.get() = Some(effect.kind == definition::CANCEL)
             },
             definition::BACK => unsafe { self.navigate(true, runtime, leaves, fonts) },
-            definition::SELECT => return unsafe { self.selection(runtime, leaves, -1, -1) },
-            definition::TOUCH_SELECT => return unsafe { self.selection(runtime, leaves, x, y) },
+            definition::SELECT => return unsafe { self.selection(runtime, leaves, fonts, -1, -1) },
+            definition::TOUCH_SELECT => {
+                return unsafe { self.selection(runtime, leaves, fonts, x, y) }
+            }
             _ => {}
         }
         ptr::null_mut()

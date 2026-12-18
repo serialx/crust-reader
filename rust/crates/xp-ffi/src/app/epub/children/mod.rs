@@ -54,6 +54,7 @@ mod definition_navigation;
 mod definition_owned;
 pub(in crate::app) mod definition_physical;
 mod definition_plain;
+mod definition_selection;
 mod definition_text;
 mod definition_view;
 mod footnote;

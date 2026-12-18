@@ -21,6 +21,52 @@ static void equalPages(const std::vector<std::unique_ptr<Page>>& a, const std::v
 extern "C" bool xp_app_test_definition_plain(const XpDefinitionStorage*, XpDefinitionPayloadStorage*, bool, XpUiRect,
                                              int);
 extern "C" bool xp_app_test_styled_source(XpAppText, bool, bool, XpUiRect);
+extern "C" bool xp_app_test_definition_selection(XpDefinitionSelectionView, int, int, void (*)(XpEpubHeap*),
+                                                 bool (*)(void*, const uint8_t*, size_t));
+
+static size_t failPage = SIZE_MAX;
+static bool decodeSelection(void* output, const uint8_t* data, size_t length) {
+  auto& pages = *static_cast<HtmlPages*>(output);
+  if (pages.size() == failPage) return false;
+  XpPageInfo info{};
+  assert(!xp_page_arena_size(data, length, &info));
+  std::vector<uint8_t> arena(info.arena_size);
+  assert(!xp_page_decode(data, length, 0, arena.data(), arena.size(), &info));
+  auto page = std::make_unique<Page>();
+  for (uint16_t i = 0; i < info.elements; ++i) {
+    XpPageLine line{};
+    assert(!xp_page_line(arena.data(), arena.size(), i, &line));
+    const auto pos = xp_page_position(arena.data(), arena.size(), i);
+    assert(pos.x == 0 && line.paragraph_start == UINT16_MAX);
+    std::vector<std::string> words;
+    std::vector<int16_t> positions;
+    std::vector<TextBlock::SourceRange> ranges;
+    for (uint16_t j = 0; j < line.count; ++j) {
+      XpPageWord word{};
+      assert(!xp_page_word(arena.data(), arena.size(), i, j, 0, &word));
+      assert(!word.style);
+      words.emplace_back(reinterpret_cast<const char*>(word.text.data), word.text.len);
+      positions.push_back(word.x);
+      ranges.push_back({word.source_start, word.source_end});
+    }
+    auto block = std::make_unique<TextBlock>(
+        words, positions, std::vector<EpdFontFamily::Style>{}, std::vector<uint8_t>{}, std::vector<uint16_t>{},
+        BlockStyle{}, std::vector<std::string>{}, std::vector<TextBlock::LinkSpan>{}, ranges);
+    page->elements.push_back(std::make_unique<PageLine>(std::move(block), pos.x, pos.y));
+  }
+  pages.push_back(std::move(page));
+  return true;
+}
+static bool selectPages(DefinitionPayload& payload, GfxRenderer& renderer, int page) {
+  payload.selectionPages.clear();
+  return xp_app_test_definition_selection(
+      DefinitionPayload::selectionView(reinterpret_cast<XpDefinitionPayloadStorage*>(&payload)), page,
+      renderer.getLineHeight(0, SETTINGS.getReaderLineCompression()),
+      [](XpEpubHeap* heap) {
+        heap->free_bytes = heap->largest_block = HalMemory::available;
+      },
+      decodeSelection);
+}
 static bool prepare(DefinitionPayload& payload, GfxRenderer& renderer, bool html, XpUiRect body) {
   auto* storage = reinterpret_cast<XpDefinitionPayloadStorage*>(&payload);
   auto& slot = payload.slots[0];
@@ -52,9 +98,17 @@ int main() {
                                  std::string("a\0b\0c", 5),
                                  std::string(4097, 'z'),
                                  "中文 한글 カナ abc",
+                                 "אבג   דהו abc 123 xyz שלום",
+                                 "abc אבג  דהו  xyz 漢\xcc\x81字\t한글",
+                                 "a\x01" "b\t c\r  d",
+                                 std::string("bad\xff\xc2 word"),
+                                 std::string(189, 'a') + "漢",
                                  std::string(12000, 'x'),
                                  "\x01" "abc   def\n\n  xyz\tword   \n\n",
                                  std::string(190,'z') + "中文 의 abc"};
+  std::string full;
+  for (int i = 0; i < 96; ++i) full += i ? " a" : "a";
+  texts.push_back(full);
   {
     DefinitionPayload payload;
     auto& slot = payload.slots[0];
@@ -62,10 +116,19 @@ int main() {
     assert(prepare(payload, renderer, false, {0, 0, 100, 25}));
     assert(renderer.lastSpacing == 1.25f && slot.linesPerPage == 2 && slot.totalPages() == 2);
     renderer.lastSpacing = 0;
-    assert(payload.buildPlainSelectionPages(renderer, 0));
+    assert(selectPages(payload, renderer, 0));
     assert(renderer.lastSpacing == 1.25f);
     const auto& lines = payload.selectionPages[0]->elements;
     assert(lines.size() == 2 && static_cast<PageLine*>(lines[1].get())->y == 10);
+    assert(payload.selectionPages.size() == 2 && payload.selectionPages[1]->elements.size() == 1);
+    failPage = 1;
+    assert(!selectPages(payload, renderer, 0) && payload.selectionPages.size() == 1);
+    failPage = SIZE_MAX;
+    HalMemory::available = 8192 + 7336 - 1;
+    assert(!selectPages(payload, renderer, 0) && payload.selectionPages.empty());
+    HalMemory::available++;
+    assert(selectPages(payload, renderer, 0));
+    HalMemory::available = 1024 * 1024;
     renderer.lastSpacing = 0;
     payload.drawBody(renderer, 0, 0, 7, 0);
     assert(renderer.lastSpacing == 1.25f && renderer.paintedRows == std::vector<int>({7, 17}));
@@ -131,8 +194,12 @@ int main() {
           assert(a.start == b.start && a.len == b.len && a.bold == b.bold);
         }
         if (!styled) {
-          assert(payload.buildPlainSelectionPages(renderer, 0) == oracle.buildPlainSelectionPages());
-          equalPages(payload.selectionPages, oracle.lookup->selectionPages);
+          for (int page = slot.totalPages() - 1; page >= 0; --page) {
+            oracle.content.selectionPage = page;
+            oracle.lookup->selectionPages.clear();
+            assert(selectPages(payload, renderer, page) && oracle.buildPlainSelectionPages());
+            equalPages(payload.selectionPages, oracle.lookup->selectionPages);
+          }
         }
         XpDefinitionSelectionRequest request{};
         request.x = request.y = -1;

@@ -85,6 +85,12 @@ mod plugin {
     }
 }
 mod font_registry {
+    pub(crate) unsafe fn acquire_bidi() -> *mut xp_core::bidi::Workspace {
+        panic!("unexpected definition selection in Home")
+    }
+    pub(crate) unsafe fn xp_native_bidi_release() {
+        panic!("unexpected definition selection in Home")
+    }
     pub(crate) enum Owner {}
     impl Owner {
         pub(crate) unsafe fn data(

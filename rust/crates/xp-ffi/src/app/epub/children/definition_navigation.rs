@@ -55,6 +55,7 @@ impl DefinitionSession {
         &self,
         runtime: &'static abi::Runtime,
         leaves: &XpEpubLeaves,
+        fonts: abi::FontOwner,
         x: i32,
         y: i32,
     ) -> *mut c_void {
@@ -71,10 +72,7 @@ impl DefinitionSession {
             nav.selection_page = page;
             nav.selection.valid = 0;
         }
-        if !styled
-            && unsafe { (self.physical.selection_build)(self.payload.get(), nav.selection_page) }
-                == 0
-        {
+        if !styled && unsafe { self.build_selection(leaves, fonts, nav.selection_page) }.is_none() {
             unsafe { Self::log(leaves, 1, b"Cannot allocate plain definition selection") };
             unsafe { self.selection_failed(runtime) };
             return ptr::null_mut();

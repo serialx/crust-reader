@@ -25,11 +25,7 @@ struct XpDefinitionNativeTransfer {
 // Native construction/raster resources. Navigation and publication belong to Rust.
 class DefinitionPayload {
  public:
-  struct Line {
-    uint32_t start;
-    uint16_t len;
-    bool bold;
-  };
+  using Line = XpDefinitionLine;
   struct Slot {
     std::string headword;
     std::variant<std::string, DictionaryBuffer> text;
@@ -47,7 +43,7 @@ class DefinitionPayload {
     void releasePayload();
   };
   Slot slots[2];
-  std::vector<std::unique_ptr<Page>> selectionPages;
+  HtmlPages selectionPages;
   static uint8_t constructPlain(XpDefinitionPayloadStorage*, XpAppText, uint32_t, XpEpubDefinitionFill, void*);
   static uint8_t constructNative(XpDefinitionPayloadStorage*, XpDefinitionNativeTransfer*, uint8_t*);
   static DefinitionPayload& get(XpDefinitionPayloadStorage* storage);
@@ -55,7 +51,7 @@ class DefinitionPayload {
   Slot& slot(uint8_t index);
   const Slot& slot(uint8_t index) const;
 
-  bool buildPlainSelectionPages(GfxRenderer& renderer, int selectionPage);
+  static XpDefinitionSelectionView selectionView(XpDefinitionPayloadStorage*);
   void* selectionChild(GfxRenderer& renderer, MappedInputManager& input, const XpDefinitionSelectionRequest& request,
                        XpUiRect body);
   void drawBody(GfxRenderer& renderer, int fontId, int x, int startY, int currentPage) const;
@@ -65,10 +61,6 @@ class DefinitionPayload {
   static bool reserveLines(Slot& next, size_t count);
 
  private:
-  struct PlainSelectionLine;
   static void drawPlainBody(const GfxRenderer& renderer, const Slot& content, int fontId, int x, int startY,
                             int currentPage);
-
-  static int measureSpan(const GfxRenderer& renderer, int fontId, const char* text, size_t len,
-                         EpdFontFamily::Style family = EpdFontFamily::REGULAR);
 };

@@ -177,8 +177,8 @@ inline XpEpubLeaves unexpectedEpubLeaves() {
   value.child_definition_payload_find = &AppFixtureUnexpected<decltype(value.child_definition_payload_find), 307>::call;
   value.child_definition_payload_commit =
       &AppFixtureUnexpected<decltype(value.child_definition_payload_commit), 308>::call;
-  value.child_definition_selection_build =
-      &AppFixtureUnexpected<decltype(value.child_definition_selection_build), 309>::call;
+  value.child_definition_selection_view =
+      &AppFixtureUnexpected<decltype(value.child_definition_selection_view), 309>::call;
   value.child_definition_selection_child =
       &AppFixtureUnexpected<decltype(value.child_definition_selection_child), 310>::call;
   value.child_definition_selection_release =

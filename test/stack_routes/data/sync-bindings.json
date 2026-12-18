@@ -55,7 +55,7 @@
     "source": [
       {
         "path": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
-        "sha256": "83bc6d257a9ff331fa658b80433f04df544c1d306975cc7b0aa5cbd8efb4a0dc"
+        "sha256": "be4b1efc2924a84d378d3031f45f395c5e150631570e8c4c92c05e86831594f9"
       },
       {
         "path": "src/util/DictHtmlPages.cpp",
@@ -65,13 +65,13 @@
     "mechanism": "The Chapter reader vtable for styled HTML selects Services::complete."
   },
   {
-    "caller": "<xp_ffi::app::epub::section_owner::definition::Services as xp_layout::chapter::backend::ReaderServices>::complete",
+    "caller": "xp_ffi::app::epub::section_owner::definition::append_page",
     "callee": "XP_HTML_STORAGE::{lambda(void*, XpPageInfo const*, unsigned long)#5}::_FUN(XP_HTML_STORAGE, XpPageInfo const, unsigned long)",
     "kind": "current typed callback",
     "source": [
       {
         "path": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
-        "sha256": "83bc6d257a9ff331fa658b80433f04df544c1d306975cc7b0aa5cbd8efb4a0dc"
+        "sha256": "be4b1efc2924a84d378d3031f45f395c5e150631570e8c4c92c05e86831594f9"
       },
       {
         "path": "src/util/DictHtmlPages.cpp",
@@ -87,7 +87,7 @@
     "source": [
       {
         "path": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
-        "sha256": "83bc6d257a9ff331fa658b80433f04df544c1d306975cc7b0aa5cbd8efb4a0dc"
+        "sha256": "be4b1efc2924a84d378d3031f45f395c5e150631570e8c4c92c05e86831594f9"
       },
       {
         "path": "src/util/DictHtmlPages.cpp",
@@ -103,7 +103,7 @@
     "source": [
       {
         "path": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
-        "sha256": "83bc6d257a9ff331fa658b80433f04df544c1d306975cc7b0aa5cbd8efb4a0dc"
+        "sha256": "be4b1efc2924a84d378d3031f45f395c5e150631570e8c4c92c05e86831594f9"
       },
       {
         "path": "src/util/DictHtmlPages.cpp",
@@ -119,7 +119,7 @@
     "source": [
       {
         "path": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
-        "sha256": "83bc6d257a9ff331fa658b80433f04df544c1d306975cc7b0aa5cbd8efb4a0dc"
+        "sha256": "be4b1efc2924a84d378d3031f45f395c5e150631570e8c4c92c05e86831594f9"
       },
       {
         "path": "src/util/DictHtmlPages.cpp",

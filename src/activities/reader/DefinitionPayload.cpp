@@ -1,6 +1,5 @@
 #include "DefinitionPayload.h"
 
-#include <BidiUtils.h>
 #include <GfxRenderer.h>
 #include <HalMemory.h>
 #include <Logging.h>
@@ -50,136 +49,8 @@ namespace {
 constexpr size_t MAX_LINE_BYTES = 191;
 constexpr size_t HEAP_HEADROOM = 8 * 1024;
 constexpr size_t SELECTION_PAGE_WINDOW = 3;
-// ASCII tokens need separators; Han/Kana tokens take at least three bytes.
-constexpr size_t MAX_PLAIN_WORDS = (MAX_LINE_BYTES + 1) / 2;
 
 }  // namespace
-
-// Heap-owned only while preparing plain selection pages; keep the loop task's stack small.
-struct DefinitionPayload::PlainSelectionLine {
-  std::string text;
-  std::vector<std::string> words;
-  std::vector<int16_t> positions;
-  std::vector<TextBlock::SourceRange> ranges;
-  std::vector<uint16_t> visualOrder;
-  std::vector<std::string> visualWords;
-  std::vector<TextBlock::SourceRange> visualRanges;
-  BlockStyle style;
-
-  static bool separator(const char c) {
-    return c == ' ' || c == '\t' || c == '\r' || c == DICTIONARY_PLAIN_HEADWORD_MARKER;
-  }
-
-  static size_t wordEnd(const char* bytes, const size_t length, size_t i) {
-    auto* ptr = reinterpret_cast<const unsigned char*>(bytes + i);
-    uint32_t previous = utf8NextCodepoint(&ptr);
-    i = ptr - reinterpret_cast<const unsigned char*>(bytes);
-    while (i < length && !separator(bytes[i])) {
-      ptr = reinterpret_cast<const unsigned char*>(bytes + i);
-      const uint32_t cp = utf8NextCodepoint(&ptr);
-      if (!utf8IsHangul(previous) && !utf8IsHangul(cp) && (utf8IsCjkBreakable(previous) || utf8IsCjkBreakable(cp)) &&
-          !utf8IsCombiningMark(cp))
-        break;
-      previous = cp;
-      i = ptr - reinterpret_cast<const unsigned char*>(bytes);
-    }
-    return i;
-  }
-
-  static void countWords(const char* bytes, const size_t length, size_t& words, size_t& textBytes) {
-    for (size_t i = 0; i < length;) {
-      if (separator(bytes[i])) {
-        ++i;
-        continue;
-      }
-      const size_t end = wordEnd(bytes, length, i);
-      ++words;
-      textBytes += end - i + 1;
-      i = end;
-    }
-  }
-
-  void layout(const GfxRenderer& renderer, const int fontId, const uint32_t offset) {
-    const char* bytes = text.c_str();
-    const size_t length = text.size();
-    words.clear();
-    positions.clear();
-    ranges.clear();
-    size_t i = 0;
-    while (i < length) {
-      // The headword label marker is a control byte, not text: it must not
-      // end up inside a selected word.
-      if (separator(bytes[i])) {
-        ++i;
-        continue;
-      }
-      const size_t start = i;
-      i = wordEnd(bytes, length, i);
-      words.emplace_back(bytes + start, i - start);
-      ranges.push_back({static_cast<uint32_t>(offset + start), static_cast<uint32_t>(offset + i)});
-    }
-    style.isRtl = BidiUtils::detectParagraphLevel(bytes) == 1;
-    const bool reordered = BidiUtils::computeVisualWordOrder(words, style.isRtl, visualOrder);
-    int x = 0;
-    for (size_t n = 0; n < words.size(); ++n) {
-      const size_t index = reordered ? visualOrder[n] : n;
-      if (n > 0) {
-        const size_t previous = reordered ? visualOrder[n - 1] : n - 1;
-        const size_t left = std::min(previous, index);
-        const size_t right = std::max(previous, index);
-        x += right == left + 1 ? measureSpan(renderer, fontId, text.c_str() + ranges[left].end - offset,
-                                             ranges[right].start - ranges[left].end)
-                               : renderer.getSpaceWidth(fontId, EpdFontFamily::REGULAR);
-      }
-      positions.push_back(x);
-      x += renderer.getTextAdvanceX(fontId, words[index].c_str(), EpdFontFamily::REGULAR);
-    }
-    if (reordered) {
-      visualWords.clear();
-      visualRanges.clear();
-      for (const auto index : visualOrder) {
-        visualWords.push_back(std::move(words[index]));
-        visualRanges.push_back(ranges[index]);
-      }
-      words.swap(visualWords);
-      ranges.swap(visualRanges);
-    }
-  }
-
-  bool append(LinePageBuilder& builder, const int16_t y) {
-    if (words.size() > MAX_PLAIN_WORDS) return false;
-    text.clear();
-    visualOrder.clear();
-    for (const auto& word : words) {
-      if (word.size() + 1 > MAX_LINE_BYTES + MAX_PLAIN_WORDS - text.size()) return false;
-      visualOrder.push_back(text.size());
-      text.append(word);
-      text.push_back('\0');
-    }
-    static constexpr uint8_t STYLES[MAX_PLAIN_WORDS] = {};
-    XpParaBlock block{};
-    block.rtl = style.isRtl;
-    XpParaLine line{};
-    line.text = {reinterpret_cast<const uint8_t*>(text.data()), static_cast<uint32_t>(text.size())};
-    line.offsets = visualOrder.data();
-    line.count = words.size();
-    line.positions = positions.data();
-    line.styles = STYLES;
-    line.sources = reinterpret_cast<const uint32_t*>(ranges.data());
-    line.block = &block;
-    line.paragraph_start = UINT16_MAX;
-    return builder.addLine(line, 0, y);
-  }
-};
-
-int DefinitionPayload::measureSpan(const GfxRenderer& renderer, const int fontId, const char* text, size_t len,
-                                   const EpdFontFamily::Style family) {
-  char buf[MAX_LINE_BYTES + 1];
-  len = std::min(len, MAX_LINE_BYTES);
-  memcpy(buf, text, len);
-  buf[len] = '\0';
-  return renderer.getTextAdvanceX(fontId, buf, family);
-}
 
 bool DefinitionPayload::reserveLines(Slot& next, const size_t count) {
   if (next.lines.capacity() >= count) return true;
@@ -237,82 +108,11 @@ const XpDefinitionStorage XP_DEFINITION_STORAGE = {
     },
 };
 
-bool DefinitionPayload::buildPlainSelectionPages(GfxRenderer& renderer, const int selectionPage) {
-  const auto& content = slots[0];
-  // Only the selection window gets packed word arenas; the definition keeps its cheap line spans.
-  const int fontId = SETTINGS.getReaderFontId();
-  const int lineHeight = renderer.getLineHeight(fontId, SETTINGS.getReaderLineCompression());
-  const int pageCount = std::min<int>(SELECTION_PAGE_WINDOW, content.totalPages() - selectionPage);
-  const size_t scratchBytes = sizeof(PlainSelectionLine) + MAX_LINE_BYTES + MAX_PLAIN_WORDS + 1 +
-                              MAX_PLAIN_WORDS * (2 * sizeof(std::string) + sizeof(int16_t) +
-                                                 2 * sizeof(TextBlock::SourceRange) + sizeof(uint16_t) + 4);
-  auto heap = HalMemory::getDefaultHeap();
-  if (heap.freeBytes < scratchBytes + HEAP_HEADROOM || heap.largestBlockBytes < scratchBytes) return false;
-  auto scratch = makeUniqueNoThrow<PlainSelectionLine>();
-  if (!scratch) {
-    LOG_ERR("DICT", "OOM: selection scratch (%u bytes)", static_cast<unsigned>(sizeof(PlainSelectionLine)));
-    return false;
-  }
-  scratch->text.reserve(MAX_LINE_BYTES + MAX_PLAIN_WORDS);
-  scratch->words.reserve(MAX_PLAIN_WORDS);
-  scratch->positions.reserve(MAX_PLAIN_WORDS);
-  scratch->ranges.reserve(MAX_PLAIN_WORDS);
-  scratch->visualOrder.reserve(MAX_PLAIN_WORDS);
-  scratch->visualWords.reserve(MAX_PLAIN_WORDS);
-  scratch->visualRanges.reserve(MAX_PLAIN_WORDS);
-  selectionPages.reserve(SELECTION_PAGE_WINDOW);
-  size_t capacity = LinePageBuilder::capacityForLines(0, 0, 0);
-  for (int p = 0; p < pageCount; ++p) {
-    size_t lines = 0, words = 0, textBytes = 0;
-    const int first = (selectionPage + p) * content.linesPerPage;
-    const int last = std::min(first + content.linesPerPage, static_cast<int>(content.lines.size()));
-    for (int row = first; row < last; ++row) {
-      const auto& line = content.lines[row];
-      const char* text = content.textView().data() + line.start;
-      const size_t length = utf8SafeTruncateBuffer(text, std::min<size_t>(line.len, MAX_LINE_BYTES));
-      scratch->text.assign(text, length);
-      if (length) {
-        ++lines;
-        PlainSelectionLine::countWords(scratch->text.c_str(), length, words, textBytes);
-      }
-    }
-    capacity = std::max(capacity, LinePageBuilder::capacityForLines(lines, words, textBytes));
-  }
-  if (capacity > SIZE_MAX - HEAP_HEADROOM) return false;
-  heap = HalMemory::getDefaultHeap();
-  if (heap.freeBytes < capacity + HEAP_HEADROOM || heap.largestBlockBytes < capacity) return false;
-  LinePageBuilder builder(capacity);
-  for (int p = 0; p < pageCount; ++p) {
-    if (!builder.reset()) return false;
-    const int firstLine = (selectionPage + p) * content.linesPerPage;
-    const int lastLine = std::min(firstLine + content.linesPerPage, static_cast<int>(content.lines.size()));
-    heap = HalMemory::getDefaultHeap();
-    const size_t pageBytes = Page::plainLineAllocationSize(capacity, lastLine - firstLine);
-    if (pageBytes > SIZE_MAX - HEAP_HEADROOM) return false;
-    if (heap.freeBytes < pageBytes + HEAP_HEADROOM || heap.largestBlockBytes < pageBytes) return false;
-    for (int row = firstLine; row < lastLine; ++row) {
-      const auto& line = content.lines[row];
-      if (!line.len) continue;
-      const size_t length =
-          utf8SafeTruncateBuffer(content.textView().data() + line.start, std::min<size_t>(line.len, MAX_LINE_BYTES));
-      scratch->text.assign(content.textView().data() + line.start, length);
-      heap = HalMemory::getDefaultHeap();
-      const size_t lineBytes = length * (sizeof(TextBlock::SourceRange) + 12) + sizeof(TextBlock) + 1024;
-      if (heap.freeBytes < lineBytes + HEAP_HEADROOM || heap.largestBlockBytes < lineBytes) return false;
-      scratch->layout(renderer, fontId, line.start);
-      if (!scratch->append(builder, (row - firstLine) * lineHeight)) {
-        LOG_ERR("DICT", "OOM: selection line (%u byte budget)", static_cast<unsigned>(lineBytes));
-        return false;
-      }
-    }
-    auto page = builder.finish();
-    if (!page) {
-      LOG_ERR("DICT", "OOM: selection page (%u bytes)", static_cast<unsigned>(sizeof(Page)));
-      return false;
-    }
-    selectionPages.push_back(std::move(page));
-  }
-  return true;
+XpDefinitionSelectionView DefinitionPayload::selectionView(XpDefinitionPayloadStorage* storage) {
+  auto& payload = get(storage);
+  const auto& content = payload.slots[0];
+  return {definitionText(storage, 0), content.lines.data(), content.lines.size(), content.linesPerPage,
+          &payload.selectionPages};
 }
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)

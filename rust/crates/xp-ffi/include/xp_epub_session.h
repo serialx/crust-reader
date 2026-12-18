@@ -336,6 +336,19 @@ typedef struct {
 typedef struct {
   uintptr_t words[43];
 } XpDefinitionPayloadStorage;
+typedef struct {
+  uint32_t start;
+  uint16_t len;
+  bool bold;
+} XpDefinitionLine;
+// RenderLock protects the read-only spans and separate temporary page store.
+typedef struct {
+  XpAppText text;
+  const XpDefinitionLine* lines;
+  size_t count;
+  int32_t per_page;
+  void* pages;
+} XpDefinitionSelectionView;
 typedef struct XpDefinitionNativeTransfer XpDefinitionNativeTransfer;
 typedef struct {
   int32_t pages;
@@ -674,7 +687,7 @@ typedef struct XpEpubLeaves {
   XpDictionaryRequest (*child_definition_payload_find)(XpDefinitionPayloadStorage* storage, uint8_t slot,
                                                        XpEpubLookupStorage* lookup, XpAppText query);
   void (*child_definition_payload_commit)(XpDefinitionPayloadStorage* storage);
-  uint8_t (*child_definition_selection_build)(XpDefinitionPayloadStorage* storage, int32_t page);
+  XpDefinitionSelectionView (*child_definition_selection_view)(XpDefinitionPayloadStorage* storage);
   void* (*child_definition_selection_child)(XpDefinitionPayloadStorage* storage,
                                             const XpDefinitionSelectionRequest* request, XpUiRect body);
   void (*child_definition_selection_release)(XpDefinitionPayloadStorage* storage);
@@ -1038,7 +1051,7 @@ XP_EPUB_LEAF_OFFSET(child_definition_payload_clear_text, 144);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_release, 145);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_find, 146);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_commit, 147);
-XP_EPUB_LEAF_OFFSET(child_definition_selection_build, 148);
+XP_EPUB_LEAF_OFFSET(child_definition_selection_view, 148);
 XP_EPUB_LEAF_OFFSET(child_definition_selection_child, 149);
 XP_EPUB_LEAF_OFFSET(child_definition_selection_release, 150);
 XP_EPUB_LEAF_OFFSET(child_definition_layout, 151);

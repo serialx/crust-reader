@@ -195,7 +195,10 @@ impl Decode<'_, '_> {
     ) -> bool {
         let this = &mut *raw.cast::<Self>();
         if let Some(output) = this.readback {
-            return (output.write)(output.context, operation, bytes, length);
+            let accepted = (output.write)(output.context, operation, bytes, length);
+            // A successful close certifies that the resident sink has all rows.
+            this.written = operation == 2 && accepted;
+            return accepted;
         }
         match operation {
             // A cacheless buffered replay supplies pixels for a decode that already tried the write.

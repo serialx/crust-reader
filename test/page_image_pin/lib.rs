@@ -18,8 +18,9 @@ mod book_parser {
 }
 
 mod direct {
-    pub unsafe fn xp_native_render_target(_: *mut Target) -> u8 {
-        panic!("book page decoding must use the supplied target")
+    pub unsafe fn xp_native_render_target(out: *mut Target) -> u8 {
+        out.write(super::VIEWER_TARGET.take().expect("unexpected target loan"));
+        1
     }
 
     pub struct Target {
@@ -33,6 +34,7 @@ mod images {
 }
 
 thread_local! {
+    static VIEWER_TARGET: Cell<Option<direct::Target>> = const { Cell::new(None) };
     static EXTRACT: Cell<bool> = const { Cell::new(false) };
     static FAULT: Cell<u32> = const { Cell::new(0) };
     static EVENTS: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
@@ -292,6 +294,38 @@ mod tests {
             BYTES.with(|bytes| assert_eq!(&bytes.borrow()[..4], &[4, 0, 4, 0]));
         }
         DECODE_KIND.with(|value| value.set(0));
+    }
+
+    #[test]
+    fn viewer_requires_the_packed_sink_to_accept_the_decoded_rows() {
+        let _guard = TEST_GUARD.lock().unwrap();
+        unsafe extern "C" fn write(raw: *mut c_void, op: u32, _: *const u8, _: usize) -> bool {
+            let (accept, closed) = &mut *raw.cast::<(bool, bool)>();
+            if op == 2 {
+                *closed = true;
+                return *accept;
+            }
+            true
+        }
+        let mut pixels = [0xff; 8];
+        for (kind, path) in [(0, c"image.jpg"), (1, c"image.png")] {
+            DECODE_KIND.set(kind);
+            for accept in [false, true] {
+                VIEWER_TARGET.set(Some(target(&mut pixels, 0)));
+                let mut sink = (accept, false);
+                let mut size = images::ViewerSize {
+                    width: 4,
+                    height: 4,
+                    ..Default::default()
+                };
+                let output = images::ViewerOutput::Packed(ptr::from_mut(&mut sink).cast(), write);
+                let result = unsafe { images::viewer(path.to_bytes(), &mut size, output) };
+                assert!(sink.1);
+                assert_eq!(result, if accept { Ok(()) } else { Err(false) });
+                assert!(FILES.with(|files| files.borrow().is_empty()));
+            }
+        }
+        DECODE_KIND.set(0);
     }
 
     #[test]

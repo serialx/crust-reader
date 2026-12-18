@@ -754,11 +754,14 @@ pub(crate) unsafe fn viewer(
         config.crop_x = size.crop_x;
         config.crop_y = size.crop_y;
         jpeg::render(&mut decoder, config)
-            && (!matches!(output, ViewerOutput::Cover(_)) || decoder.written)
     } else {
         decode::render_bitmap(&mut decoder, format)
     };
-    if ok {
+    // A decoder can finish even when the optional cache writer aborted.
+    // The viewer needs that output for both a packed page and a JPEG cover.
+    if ok
+        && (!matches!(output, ViewerOutput::Cover(_) | ViewerOutput::Packed(..)) || decoder.written)
+    {
         Ok(())
     } else {
         Err(decoder.physical.shortage)

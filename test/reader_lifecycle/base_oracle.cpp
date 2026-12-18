@@ -483,6 +483,12 @@ struct ReaderActivity : Activity {
   void onGoHome() { event("home"); }
   void onReturnFromEndOfBook() { event("return"); }
   void renderBook() { event("render-book"); }
+  bool renderBook(XpXtcPaint&) {
+    renderBook();
+    return false;
+  }
+  static void progress(int32_t, int32_t, XpXtcProgress&) { std::abort(); }
+  void backInput(int32_t, void*) { std::abort(); }
   void onEndOfBookRendered() { event("end-rendered"); }
   void markPageRendered() {
     event("mark-rendered");
@@ -509,7 +515,10 @@ struct ReaderActivity : Activity {
 #ifdef XP_BASE_OWNER
 #include "base_owner_rust.inc"
 #else
+#include "xtc_effects.inc"
+#define xp_ui_reader_base_run(...) runObserved(o, __VA_ARGS__)
 #include "base_methods.inc"
+#undef xp_ui_reader_base_run
 #endif
 int main(int argc, char** argv) {
 #ifdef XP_BASE_OWNER

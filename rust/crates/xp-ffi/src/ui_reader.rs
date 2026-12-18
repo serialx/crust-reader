@@ -300,12 +300,25 @@ pub unsafe extern "C" fn xp_ui_reader_base_run(
     b: u8,
 ) -> u8 {
     let Some(s) = services.as_ref() else { return 0 };
-    #[cfg(all(feature = "sd-font-catalog", not(feature = "app-test")))]
-    {
-        base::run_with_fonts(*s, operation, a != 0, b != 0, || ensure_reader_fonts(s))
-    }
-    #[cfg(not(all(feature = "sd-font-catalog", not(feature = "app-test"))))]
-    base::run(*s, operation, a != 0, b != 0)
+    base::run(
+        *s,
+        crate::app::XtcEffects::new(s),
+        operation,
+        a != 0,
+        b != 0,
+        || {
+            #[cfg(all(feature = "sd-font-catalog", not(feature = "app-test")))]
+            ensure_reader_fonts(s);
+            #[cfg(not(all(feature = "sd-font-catalog", not(feature = "app-test"))))]
+            (s.command.unwrap())(
+                s.context,
+                base::Command::EnsureFonts as u8,
+                0,
+                0,
+                core::ptr::null_mut(),
+            );
+        },
+    )
 }
 #[cfg(all(feature = "sd-font-catalog", not(feature = "app-test")))]
 #[repr(C)]
@@ -356,9 +369,16 @@ unsafe fn ensure_reader_fonts(services: &base::Services) {
 /// Non-null model is valid and exclusively borrowed for this POD-only call.
 #[no_mangle]
 #[inline(never)]
-pub unsafe extern "C" fn xp_ui_reader_base_init(model: *mut base::Model, fast: u8, frequency: i32) {
+pub unsafe extern "C" fn xp_ui_reader_base_init(
+    model: *mut base::Model,
+    fast: u8,
+    frequency_setting: u8,
+) {
     if let Some(model) = model.as_mut() {
-        *model = base::Model::new(fast != 0, frequency);
+        *model = base::Model::new(
+            fast != 0,
+            crate::settings::xp_setting_refresh(frequency_setting),
+        );
     }
 }
 /// # Safety

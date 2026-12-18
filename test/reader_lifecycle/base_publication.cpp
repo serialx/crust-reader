@@ -69,7 +69,7 @@ int main(int argc, char** argv) {
   for (int counter : {-1, 0, 1}) {
     for (bool manual : {false, true}) {
       ReaderActivity r;
-      xp_ui_reader_base_init(&r.baseModel, 1, 15);
+      xp_ui_reader_base_init(&r.baseModel, 1, 3);
       xp_ui_reader_session_render(&r.baseModel.session, 0, 100, 10);
       r.notePageTurn(true, true);
       auto paint = std::async(std::launch::async, [&] { r.render({}); });
@@ -113,7 +113,7 @@ int main(int argc, char** argv) {
     }
   }
   XpUiReaderBaseModel state{}, frame{};
-  xp_ui_reader_base_init(&state, 1, 15);
+  xp_ui_reader_base_init(&state, 1, 3);
   const auto before = state;
   xp_ui_reader_base_begin_render(nullptr, &frame);
   xp_ui_reader_base_begin_render(&state, nullptr);
@@ -121,7 +121,7 @@ int main(int argc, char** argv) {
   xp_ui_reader_base_publish(&state, nullptr);
   xp_ui_reader_base_force_refresh(nullptr);
   xp_ui_reader_base_model_write(nullptr, 0, 1);
-  xp_ui_reader_base_init(nullptr, 1, 15);
+  xp_ui_reader_base_init(nullptr, 1, 3);
   assert(!xp_ui_reader_base_model_read(nullptr, 0));
   assert(!std::memcmp(&state, &before, sizeof(state)));
 }

@@ -23,6 +23,7 @@ mod cover_cache;
 mod dialog;
 mod driver;
 mod epub;
+pub(crate) use epub::xtc::XtcEffects;
 #[cfg(not(feature = "app-test"))]
 mod frontlight;
 #[cfg(not(feature = "app-test"))]

@@ -86,6 +86,7 @@ mod toolbar_bands;
 mod view_values;
 #[cfg(target_os = "none")]
 mod vocabulary;
+pub(crate) mod xtc;
 
 use super::{abi as app_abi, resources::Text};
 use alloc::{alloc::alloc, boxed::Box};

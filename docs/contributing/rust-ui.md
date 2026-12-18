@@ -665,6 +665,12 @@ leaves perform native font, paint and display operations. In `XpEpubPhysicalQuer
 for Page lifetimes and [Reader book ownership](rust.md#reader-book-ownership)
 for book lifetime, cache locking and teardown. `ReaderActivity` and
 `XtcReaderActivity` remain the native XTC owner path with shared reader helpers.
+The [XTC effects](../../rust/crates/xp-ffi/src/app/epub/xtc.rs) borrow this owner
+for one base operation. They share the EPUB mapped input probes and plugin event
+formatting. Back precedes touch and button turns. The native renderer reports
+whether it used a refresh and whether to save progress separately. A deferred
+turn does neither. Rust updates the private refresh counter and writes the
+zero-based page as four little-endian bytes through the scoped HAL file.
 Reader launches for XTC/XTCH use that native owner; EPUB, TXT, Markdown and the
 existing non-image fallback use `EpubSession`. Empty paths open Files, and BMP,
 PNG, JPG and JPEG paths retain their bitmap route. Extension matching remains

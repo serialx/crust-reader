@@ -22,7 +22,7 @@ class XtcReaderActivity : public ReaderActivity {
     std::string title;
   };
 
-  bool renderPage();
+  bool renderPage(XpXtcPaint& paint);
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
  protected:
   struct Retry {
@@ -34,14 +34,15 @@ class XtcReaderActivity : public ReaderActivity {
 
  private:
   enum class PageRenderResult { Drawn, Memory, Unreadable };
-  PageRenderResult renderResidentPage();
+  PageRenderResult renderResidentPage(XpXtcPaint& paint);
   bool retryPage();
   static bool replayPage(void*, PresentationSource::Use, void*, DetachedRows*, bool);
   static bool replayBarePage(void*, PresentationSource::Use, void*, DetachedRows*, bool);
 #endif
   void renderStatusBarOverlay(GfxRenderer& renderer, StatusBarOverlayPosition position) const;
   StatusBarInfo getStatusBarInfo() const;
-  void saveProgress() const;
+  enum class BasePass { Mono, ResidentGray, BufferedGray };
+  void displayBase(XpXtcPaint& paint, BasePass pass);
   void loadProgress();
 
   bool loadBook() override;
@@ -49,7 +50,7 @@ class XtcReaderActivity : public ReaderActivity {
   std::string getBookAuthor() const override { return xtc ? xtc->getAuthor() : ""; }
   std::string getBookThumbBmpPath() const override { return xtc ? xtc->getThumbBmpPath() : ""; }
   bool chapterMenu(XpXtcMenuPhase phase, XpXtcMenu& menu) override;
-  void renderBook() override;
+  bool renderBook(XpXtcPaint& paint) override;
   void applyInitialOrientation() override;
 
  public:

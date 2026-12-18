@@ -57,11 +57,12 @@ class ReaderActivity : public RustActivityAdapter {
   virtual bool isAtEndOfBook() const = 0;
   virtual void onReturnFromEndOfBook() {}
 
-  virtual void renderBook() = 0;
+  virtual bool renderBook(XpXtcPaint& paint) = 0;
   virtual void applyInitialOrientation();
   virtual void onEndOfBookRendered() {}
 
-  bool handleBackNavigation();
+  void backInput(int32_t action, void* data);
+  static void progress(int32_t phase, int32_t status, XpXtcProgress& frame);
   /** True while the end-of-book suggestion menu is on screen and owning input. */
   bool endOfBookMenuActive() const;
   /** True while a toolbar, panel or menu over the page owns the device keys: a remote turn is refused. */

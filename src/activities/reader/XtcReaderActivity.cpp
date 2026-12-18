@@ -18,7 +18,6 @@
 #include <algorithm>
 
 #include "CrossPointSettings.h"
-#include "ProgressFile.h"
 #include "ReaderActivity.h"
 #include "ReaderUtils.h"
 #include "XtcReaderChapterSelectionActivity.h"
@@ -138,7 +137,6 @@ bool XtcReaderActivity::chapterMenu(XpXtcMenuPhase phase, XpXtcMenu& menu) {
   switch (phase) {
     case XP_XTC_MENU_PROBE:
       if (!xtc) return false;
-      menu.input = ReaderUtils::inputServices(mappedInput);
       menu.width = renderer.getScreenWidth();
       menu.height = renderer.getScreenHeight();
       menu.gesture = SETTINGS.showReaderMenu;
@@ -179,13 +177,13 @@ bool XtcReaderActivity::chapterMenu(XpXtcMenuPhase phase, XpXtcMenu& menu) {
 
 void XtcReaderActivity::applyInitialOrientation() { renderer.setOrientation(GfxRenderer::Orientation::Portrait); }
 
-void XtcReaderActivity::renderBook() {
+bool XtcReaderActivity::renderBook(XpXtcPaint& paint) {
   if (!xtc) {
-    return;
+    return false;
   }
   // The UC8253 defers the turn when both page preparations run out of memory.
   display.setReaderRefresh(true);
-  const bool rendered = renderPage();  // cppcheck-suppress knownConditionTrueFalse
+  const bool rendered = renderPage(paint);  // cppcheck-suppress knownConditionTrueFalse
   display.setReaderRefresh(false);
   if (rendered) {  // cppcheck-suppress knownConditionTrueFalse
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
@@ -194,8 +192,10 @@ void XtcReaderActivity::renderBook() {
       retry->committed = state.page;
     }
 #endif
-    saveProgress();
+    paint.page = state.page;
+    paint.cache = &xtc->getCachePath();
   }
+  return rendered;
 }
 
 XtcReaderActivity::StatusBarInfo XtcReaderActivity::getStatusBarInfo() const {
@@ -428,7 +428,7 @@ bool XtcReaderActivity::replayBarePage(void* raw, PresentationSource::Use use, v
   return ListBandPresentation::deliver(std::move(frame), use, context, nullptr);
 }
 
-[[gnu::noinline]] XtcReaderActivity::PageRenderResult XtcReaderActivity::renderResidentPage() {
+[[gnu::noinline]] XtcReaderActivity::PageRenderResult XtcReaderActivity::renderResidentPage(XpXtcPaint& paint) {
   const auto depth = xtc->getBitDepth();
   const bool visibleStatus = depth == 1 && SETTINGS.statusBarSpec().xtcMode != CrossPointSettings::XTC_STATUS_BAR_HIDE;
   auto* presentation = displayedPage();
@@ -485,7 +485,7 @@ bool XtcReaderActivity::replayBarePage(void* raw, PresentationSource::Use use, v
 #if !XP_STRIP_RENDER && !defined(XP_APP_TEST)
     const XpXtcStatus* status = nullptr;
 #endif
-  } paint{page.get()};
+  } pagePaint{page.get()};
   ResidentImageFrame frame(
       renderer,
       [](void* p, const XpGlyphTarget& t, uint8_t pass) {
@@ -496,7 +496,7 @@ bool XtcReaderActivity::replayBarePage(void* raw, PresentationSource::Use use, v
 #endif
         return true;
       },
-      &paint);
+      &pagePaint);
   if (!frame.install(display.isInverted())) {
     LOG_DBG("XTR", "Band refusal: source-install");
     return PageRenderResult::Memory;
@@ -510,19 +510,12 @@ bool XtcReaderActivity::replayBarePage(void* raw, PresentationSource::Use use, v
     facts.clock_valid = facts.clock_mode && facts.clock_available &&
                         halClock.formatTime(reinterpret_cast<char*>(facts.clock), sizeof(facts.clock), facts.clock_12h);
     xp_xtc_status_commit(status.get(), &facts);
-    paint.status = status.get();
+    pagePaint.status = status.get();
     frame.repaintFirstBand();
   }
 #endif
   if (depth == 2) {
-    if (renderRefreshCounter() <= 1) {
-      renderer.displayBuffer(HalDisplay::HALF_REFRESH);
-      renderer.preconditionGrayscale();
-      renderRefreshCounter() = SETTINGS.getRefreshFrequency();
-    } else {
-      renderer.displayGrayscaleBase(HalDisplay::FAST_REFRESH);
-      --renderRefreshCounter();
-    }
+    displayBase(paint, BasePass::ResidentGray);
     frame.setPass(1);
     renderer.copyGrayscaleLsbBuffers();
     frame.setPass(2);
@@ -532,9 +525,7 @@ bool XtcReaderActivity::replayBarePage(void* raw, PresentationSource::Use use, v
     renderer.cleanupGrayscaleWithFrameBuffer();
     LOG_DBG("XTR", "Rendered page %lu/%lu (2-bit grayscale)", state.page + 1, xtc->getPageCount());
   } else {
-    int counter = renderRefreshCounter();
-    ReaderUtils::displayWithRefreshCycle(renderer, counter);
-    renderRefreshCounter() = counter;
+    displayBase(paint, BasePass::Mono);
     LOG_DBG("XTR", "Rendered page %lu/%lu (%u-bit)", state.page + 1, xtc->getPageCount(), depth);
   }
   if (presentation) {
@@ -559,7 +550,7 @@ bool XtcReaderActivity::replayBarePage(void* raw, PresentationSource::Use use, v
 }
 #endif
 
-bool XtcReaderActivity::renderPage() {
+bool XtcReaderActivity::renderPage(XpXtcPaint& paint) {
   const uint16_t pageWidth = xtc->getPageWidth();
   const uint16_t pageHeight = xtc->getPageHeight();
   const uint8_t bitDepth = xtc->getBitDepth();
@@ -568,7 +559,7 @@ bool XtcReaderActivity::renderPage() {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   if (display.usesBandPath()) {
     for (int attempt = 0; attempt != 2; ++attempt) {
-      const auto result = renderResidentPage();
+      const auto result = renderResidentPage(paint);
       if (result == PageRenderResult::Drawn) return true;
       if (result == PageRenderResult::Unreadable && drawPageError(renderer, tr(STR_PAGE_LOAD_ERROR))) {
         if (auto* saved = displayedPage()) {
@@ -620,24 +611,7 @@ bool XtcReaderActivity::renderPage() {
       return true;
     }
 
-    if (renderRefreshCounter() <= 1) {
-      // Periodic ghost cleanup: scrub via the normal path, then run the
-      // settle flavor of the grayscale base pass (DTM planes are equal after
-      // the display sync, so only the gentle reinforcement cells fire).
-      // Combined-base panels (Paper Mono) instead defer the base so the gray
-      // planes below join it in one waveform.
-      if (renderer.grayscaleCapabilities().base == HalDisplay::GrayscaleBase::Combined) {
-        renderer.displayGrayscaleBase(HalDisplay::HALF_REFRESH);
-      } else {
-        renderer.displayBuffer(HalDisplay::HALF_REFRESH);
-        renderer.preconditionGrayscale();
-      }
-      renderRefreshCounter() = SETTINGS.getRefreshFrequency();
-    } else {
-      renderer.displayGrayscaleBase(HalDisplay::FAST_REFRESH);
-      renderRefreshCounter()--;
-    }
-
+    displayBase(paint, BasePass::BufferedGray);
     renderer.clearScreen(0x00);
     if (!drawPage(1)) {
       free(pageBuffer);
@@ -682,9 +656,7 @@ bool XtcReaderActivity::renderPage() {
     renderStatusBarOverlay(renderer, StatusBarOverlayPosition::Bottom);
   }
 
-  int counter = renderRefreshCounter();
-  ReaderUtils::displayWithRefreshCycle(renderer, counter);
-  renderRefreshCounter() = counter;
+  displayBase(paint, BasePass::Mono);
 
   LOG_DBG("XTR", "Rendered page %lu/%lu (%u-bit)", state.page + 1, xtc->getPageCount(), bitDepth);
   markPageRendered();
@@ -721,16 +693,30 @@ bool XtcReaderActivity::isAtEndOfBook() const { return xtc && state.page >= xtc-
 
 void XtcReaderActivity::onReturnFromEndOfBook() { xp_ui_xtc_restore(&state, xtc ? xtc->getPageCount() : 0, true); }
 
-void XtcReaderActivity::saveProgress() const {
-  if (!xtc) return;
-  uint8_t data[4];
-  data[0] = state.page & 0xFF;
-  data[1] = (state.page >> 8) & 0xFF;
-  data[2] = (state.page >> 16) & 0xFF;
-  data[3] = (state.page >> 24) & 0xFF;
-  if (!ProgressFile::writeAtomic(xtc->getCachePath(), data, sizeof(data))) {
-    LOG_ERR("XTC", "Failed to save progress: page %lu", state.page);
+void XtcReaderActivity::displayBase(XpXtcPaint& paint, BasePass pass) {
+  const auto mode = paint.half ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
+  switch (pass) {
+    case BasePass::Mono:
+      renderer.displayBuffer(mode);
+      break;
+    case BasePass::BufferedGray:
+      // Combined-base displays defer activation until both gray planes arrive.
+      if (paint.half && renderer.grayscaleCapabilities().base == HalDisplay::GrayscaleBase::Combined) {
+        renderer.displayGrayscaleBase(mode);
+        break;
+      }
+      [[fallthrough]];
+    case BasePass::ResidentGray:
+      if (paint.half) {
+        renderer.displayBuffer(mode);
+        renderer.preconditionGrayscale();
+      } else {
+        renderer.displayGrayscaleBase(mode);
+      }
+      break;
   }
+  if (paint.half) paint.frequency = SETTINGS.refreshFrequency;
+  paint.refreshed = true;
 }
 
 void XtcReaderActivity::loadProgress() {

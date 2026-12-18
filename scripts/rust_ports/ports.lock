@@ -178,7 +178,6 @@ Legacy.create xp_hal_input_update
 Legacy.create xp_hal_power_battery
 Legacy.create xp_hal_read_string
 Legacy.create xp_hal_secret
-Legacy.create xp_hal_tilt_take
 Legacy.create xp_hal_time_now
 Legacy.create xp_hal_wake_reason
 Legacy.create xp_http_header_format_retire_c1_s2
@@ -260,7 +259,6 @@ Legacy.create xp_sd_release_for_storage
 Legacy.create xp_sensitive_path
 Legacy.create xp_session_encode
 Legacy.create xp_setting_field
-Legacy.create xp_setting_refresh
 Legacy.create xp_settings_tail
 Legacy.create xp_sleep_overlay_rows
 Legacy.create xp_store_ble_write
@@ -355,7 +353,6 @@ Legacy.create xp_ui_plan_status_with_workspace
 Legacy.create xp_ui_plan_text
 Legacy.create xp_ui_plan_text_cursor
 Legacy.create xp_ui_plan_triangle
-Legacy.create xp_ui_reader_back
 Legacy.create xp_ui_reader_base_begin_render
 Legacy.create xp_ui_reader_base_force_refresh
 Legacy.create xp_ui_reader_base_init
@@ -363,15 +360,11 @@ Legacy.create xp_ui_reader_base_model_read
 Legacy.create xp_ui_reader_base_model_write
 Legacy.create xp_ui_reader_base_publish
 Legacy.create xp_ui_reader_base_run
-Legacy.create xp_ui_reader_buttons
 Legacy.create xp_ui_reader_list_view
-Legacy.create xp_ui_reader_refresh
 Legacy.create xp_ui_reader_session_note
 Legacy.create xp_ui_reader_session_render
 Legacy.create xp_ui_reader_session_worthy
 Legacy.create xp_ui_reader_theme_compose
-Legacy.create xp_ui_reader_touch
-Legacy.create xp_ui_reader_write_progress
 Legacy.create xp_ui_scene_gate_input
 Legacy.create xp_ui_scene_gate_publish
 Legacy.create xp_ui_scene_gate_reject_until_input

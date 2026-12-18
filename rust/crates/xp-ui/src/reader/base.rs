@@ -83,6 +83,7 @@ pub enum Command {
     DocumentDrop = 46,
     DocumentByte = 47,
     ForceRefresh = 48,
+    Progress = 49,
 }
 #[repr(u8)]
 #[derive(Clone, Copy)]
@@ -144,28 +145,34 @@ pub struct Services {
     pub write: Option<unsafe extern "C" fn(*mut c_void, u8, u32)>,
     pub query: Option<unsafe extern "C" fn(*mut c_void, u8) -> u32>,
     pub command: Option<NativeCommand>,
-    pub touch: Option<unsafe extern "C" fn(*mut c_void) -> Turn>,
-    pub buttons: Option<unsafe extern "C" fn(*mut c_void) -> Turn>,
 }
-struct Engine {
+
+/// Format effects are synchronous. Input returns None when Back consumed the frame.
+pub trait Effects {
+    fn menu_input(&self, input: &mut input::Services);
+    fn turns(&self) -> Option<(Turn, Turn)>;
+    fn notify(&self, event: Command);
+    fn subscribed(&self, event: Query) -> bool;
+    fn render_book(&self);
+}
+
+struct Engine<E> {
+    effects: E,
     context: *mut c_void,
     read: unsafe extern "C" fn(*mut c_void, u8) -> u32,
     write: unsafe extern "C" fn(*mut c_void, u8, u32),
     query: unsafe extern "C" fn(*mut c_void, u8) -> u32,
     command: NativeCommand,
-    touch: unsafe extern "C" fn(*mut c_void) -> Turn,
-    buttons: unsafe extern "C" fn(*mut c_void) -> Turn,
 }
-impl Engine {
-    fn new(s: Services) -> Option<Self> {
+impl<E: Effects> Engine<E> {
+    fn new(s: Services, effects: E) -> Option<Self> {
         Some(Self {
+            effects,
             context: s.context,
             read: s.read?,
             write: s.write?,
             query: s.query?,
             command: s.command?,
-            touch: s.touch?,
-            buttons: s.buttons?,
         })
     }
     fn f(&self, f: Field) -> u32 {
@@ -197,6 +204,7 @@ impl Engine {
         if !phase(MenuPhase::Probe, &mut menu) {
             return false;
         }
+        self.effects.menu_input(&mut menu.input);
         let gesture = if menu.touch_controls == 0 && menu.gesture == 1 {
             0
         } else {
@@ -265,7 +273,7 @@ impl Engine {
         self.op(Command::RememberPath);
         self.op(Command::SaveState);
         self.op(Command::RecentAdd);
-        self.op(Command::EmitOpen);
+        self.effects.notify(Command::EmitOpen);
     }
     fn clear_end(&self) {
         if self.q(Query::AtEnd) != 0 || self.f(Field::EndReady) == 0 {
@@ -325,11 +333,12 @@ impl Engine {
     fn input(&self) {
         self.remember();
         self.clear_end();
-        if self.menu(false) || self.chapter_menu() || self.op(Command::Back) != 0 {
+        if self.menu(false) || self.chapter_menu() {
             return;
         }
-        let touch = unsafe { (self.touch)(self.context) };
-        let buttons = unsafe { (self.buttons)(self.context) };
+        let Some((touch, buttons)) = self.effects.turns() else {
+            return;
+        };
         let prev = buttons.prev != 0 || touch.prev != 0;
         let next = buttons.next != 0 || touch.next != 0;
         if !prev && !next {
@@ -381,7 +390,7 @@ impl Engine {
             self.op(Command::SessionRender);
             return;
         }
-        self.op(Command::RenderBook);
+        self.effects.render_book();
         self.op(Command::SessionRender);
     }
     fn enter(&self, ensure_fonts: impl FnOnce()) {
@@ -408,7 +417,15 @@ impl Engine {
         self.op(Command::Update);
     }
     fn flush(&self) {
-        if self.q(Query::SessionWorthy) == 0 || self.q(Query::SubscriberSession) == 0 {
+        if self.q(Query::SessionWorthy) == 0 {
+            self.op(Command::SessionReset);
+            return;
+        }
+        // The history ID stays live through the probe. The event uses a
+        // separate binary ID, even when history matched by filename.
+        let subscribed = self.effects.subscribed(Query::SubscriberSession);
+        self.op(Command::DocumentDrop);
+        if !subscribed {
             self.op(Command::SessionReset);
             return;
         }
@@ -416,7 +433,7 @@ impl Engine {
             && (0..32)
                 .all(|index| matches!(self.c(Command::DocumentByte, index, 0), 48..=57 | 97..=102))
         {
-            self.op(Command::EmitSession);
+            self.effects.notify(Command::EmitSession);
         }
         self.op(Command::SessionReset);
         self.op(Command::DocumentDrop);
@@ -427,8 +444,8 @@ impl Engine {
         self.op(Command::ReleaseFonts);
         self.op(Command::LogExit);
         self.flush();
-        if self.q(Query::SubscriberExit) != 0 {
-            self.op(Command::EmitExit);
+        if self.effects.subscribed(Query::SubscriberExit) {
+            self.effects.notify(Command::EmitExit);
         }
         self.op(Command::OrientationPortrait);
         self.op(Command::ResetLoadCount);
@@ -462,17 +479,9 @@ impl Engine {
 /// lends the input services and the indicated number of immutable chapter rows
 /// through Open. EndInput must lend a valid exclusive list and optional disjoint
 /// hits from Lock until Finish. Neither callback may retain the frame.
-pub unsafe fn run(services: Services, operation: u8, a: bool, b: bool) -> u8 {
-    run_with_fonts(services, operation, a, b, || {
-        if let Some(engine) = Engine::new(services) {
-            engine.op(Command::EnsureFonts);
-        }
-    })
-}
-/// # Safety
-/// Callbacks obey `run`'s contract. Font effects run synchronously at the original entry point.
-pub unsafe fn run_with_fonts(
+pub unsafe fn run(
     services: Services,
+    effects: impl Effects,
     operation: u8,
     a: bool,
     b: bool,
@@ -494,7 +503,7 @@ pub unsafe fn run_with_fonts(
     let Some(operation) = OPERATIONS.get(operation as usize).copied() else {
         return 0;
     };
-    Engine::new(services).map_or(0, |e| e.run(operation, a, b, ensure_fonts))
+    Engine::new(services, effects).map_or(0, |e| e.run(operation, a, b, ensure_fonts))
 }
 
 const _: () = {
@@ -569,6 +578,7 @@ const _: () = {
     assert!(Command::DocumentDrop as u8 == 46);
     assert!(Command::DocumentByte as u8 == 47);
     assert!(Command::ForceRefresh as u8 == 48);
+    assert!(Command::Progress as u8 == 49);
     assert!(Operation::Enter as u8 == 0);
     assert!(Operation::Exit as u8 == 1);
     assert!(Operation::Remember as u8 == 2);
@@ -682,15 +692,13 @@ impl Model {
 
 const _: () = {
     use core::mem::{align_of, offset_of, size_of};
-    assert!(size_of::<Services>() == 7 * size_of::<usize>());
+    assert!(size_of::<Services>() == 5 * size_of::<usize>());
     assert!(align_of::<Services>() == align_of::<usize>());
     assert!(offset_of!(Services, context) == 0);
     assert!(offset_of!(Services, read) == size_of::<usize>());
     assert!(offset_of!(Services, write) == 2 * size_of::<usize>());
     assert!(offset_of!(Services, query) == 3 * size_of::<usize>());
     assert!(offset_of!(Services, command) == 4 * size_of::<usize>());
-    assert!(offset_of!(Services, touch) == 5 * size_of::<usize>());
-    assert!(offset_of!(Services, buttons) == 6 * size_of::<usize>());
 };
 
 const _: () = {
@@ -740,8 +748,23 @@ mod tests {
                 0
             }
         }
-        unsafe extern "C" fn turn(_: *mut c_void) -> Turn {
-            core::mem::zeroed()
+        struct Entry;
+        impl Effects for Entry {
+            fn menu_input(&self, _: &mut input::Services) {
+                unreachable!()
+            }
+            fn turns(&self) -> Option<(Turn, Turn)> {
+                unreachable!()
+            }
+            fn notify(&self, _: Command) {
+                unreachable!()
+            }
+            fn subscribed(&self, _: Query) -> bool {
+                unreachable!()
+            }
+            fn render_book(&self) {
+                unreachable!()
+            }
         }
         for (exists, load, expected) in [
             (false, false, &[2, 4, 1][..]),
@@ -759,13 +782,16 @@ mod tests {
                 write: Some(write),
                 query: Some(query),
                 command: Some(command),
-                touch: Some(turn),
-                buttons: Some(turn),
             };
             unsafe {
-                run_with_fonts(services, Operation::Enter as u8, false, false, || {
-                    context.events.borrow_mut().push(Command::EnsureFonts as u8)
-                });
+                run(
+                    services,
+                    Entry,
+                    Operation::Enter as u8,
+                    false,
+                    false,
+                    || context.events.borrow_mut().push(Command::EnsureFonts as u8),
+                );
             }
             assert_eq!(&*context.events.borrow(), expected);
         }

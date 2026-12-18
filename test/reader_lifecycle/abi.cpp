@@ -130,6 +130,71 @@ struct ProgressIoFixture {
   uint32_t limit = UINT32_MAX;
 };
 
+// Exercise the complete render effect, including the X3 deferred turn and
+// successful error presentation (save without consuming a refresh).
+static void xtcRender(XpUiReaderProgressIo io, uint8_t status, uint32_t written) {
+  struct Visit {
+    XpUiReaderProgressIo io;
+    uint8_t status;
+    uint32_t written, counter;
+    bool refreshed, save;
+    std::string trace;
+  };
+  for (unsigned counter : {0u, 1u, 2u, 15u}) {
+    for (int result = 0; result < 3; ++result) {
+      Visit v{io, status, written, counter, result == 2, result != 0, {}};
+      const XpUiReaderBaseServices services{
+          &v,
+          [](void* p, uint8_t f) {
+            assert(f == XP_UI_READER_BASE_FIELD_COUNTER);
+            return static_cast<Visit*>(p)->counter;
+          },
+          [](void* p, uint8_t f, uint32_t n) {
+            auto& v = *static_cast<Visit*>(p);
+            assert(f == XP_UI_READER_BASE_FIELD_COUNTER && v.refreshed);
+            assert(n == (v.counter <= 1 ? 30 : v.counter - 1));
+            v.trace += "counter;";
+          },
+          [](void*, uint8_t q) -> uint32_t {
+            assert(q == XP_UI_READER_BASE_QUERY_AT_END);
+            return 0;
+          },
+          [](void* p, uint8_t cmd, int32_t a, int32_t b, void* data) -> uint32_t {
+            auto& v = *static_cast<Visit*>(p);
+            if (cmd == XP_UI_READER_BASE_COMMAND_RENDER_BOOK) {
+              auto& paint = *static_cast<XpXtcPaint*>(data);
+              assert(paint.half == (v.counter <= 1));
+              paint.refreshed = v.refreshed;
+              paint.frequency = 4;
+              paint.page = 0x04030201;
+              paint.cache = p;
+              v.trace += "paint;";
+              return v.save;
+            }
+            if (cmd == XP_UI_READER_BASE_COMMAND_SESSION_RENDER) {
+              v.trace += "session;";
+              return 0;
+            }
+            assert(cmd == XP_UI_READER_BASE_COMMAND_PROGRESS);
+            auto& frame = *static_cast<XpXtcProgress*>(data);
+            assert(frame.cache == p && frame.page == 0x04030201);
+            if (a == XP_XTC_PROGRESS_BEGIN) {
+              frame.io = v.io;
+              v.trace += "begin;";
+            } else {
+              assert(a == XP_XTC_PROGRESS_FINISH && v.status == b && frame.written == v.written);
+              v.trace += "finish;";
+            }
+            return 0;
+          }};
+      xp_ui_reader_base_run(&services, XP_UI_READER_BASE_OPERATION_RENDER, 0, 0);
+      assert(v.trace == (result == 0   ? "paint;session;"
+                         : result == 1 ? "paint;begin;finish;session;"
+                                       : "paint;counter;begin;finish;session;"));
+    }
+  }
+}
+
 static void progressStatuses() {
   const uint8_t bytes[] = {1, 2, 3, 4};
   for (int scenario = 0; scenario < 5; ++scenario) {
@@ -143,7 +208,8 @@ static void progressStatuses() {
                               f.trace += "open;";
                               return f.open;
                             },
-                            [](void* p, const uint8_t*, uint32_t n) -> uint32_t {
+                            [](void* p, const uint8_t* data, uint32_t n) -> uint32_t {
+                              assert(n == 4 && data[0] == 1 && data[1] == 2 && data[2] == 3 && data[3] == 4);
                               auto& f = *static_cast<ProgressIoFixture*>(p);
                               f.trace += "write;";
                               return n < f.limit ? n : f.limit;
@@ -165,6 +231,7 @@ static void progressStatuses() {
                        : scenario == 2 ? "open;write;"
                        : scenario == 4 ? ""
                                        : "open;write;flush;close;remove;rename;"));
+    xtcRender(io, result, written);
   }
   uint32_t written = 99;
   assert(xp_ui_reader_write_progress(nullptr, bytes, 4, &written) == XP_UI_READER_PROGRESS_INVALID);
@@ -238,7 +305,6 @@ static void chapterMenu() {
     int32_t selected = -1;
     XpXtcChapterRow rows[3]{};
   };
-  const auto turn = [](void*) -> XpUiReaderTurnInput { std::abort(); };
   for (const auto page : {0u, 1u, 2u, 3u, 4u, 5u, 6u, UINT32_MAX}) {
     for (bool retry : {false, true})
       for (bool empty : {false, true}) {
@@ -249,9 +315,7 @@ static void chapterMenu() {
         visit.rows[2].start_page = 4;
         visit.rows[2].end_page = 5;
         const XpUiReaderBaseServices services{
-            &visit,
-            [](void*, uint8_t) -> uint32_t { return 0; },
-            [](void*, uint8_t, uint32_t) {},
+            &visit, [](void*, uint8_t) -> uint32_t { return 0; }, [](void*, uint8_t, uint32_t) {},
             [](void*, uint8_t) -> uint32_t { return 0; },
             [](void* p, uint8_t command, int32_t phase, int32_t, void* data) -> uint32_t {
               auto& visit = *static_cast<Visit*>(p);
@@ -284,9 +348,7 @@ static void chapterMenu() {
                   return 1;
               }
               std::abort();
-            },
-            turn,
-            turn};
+            }};
         xp_ui_reader_base_run(&services, XP_UI_READER_BASE_OPERATION_LOOP, 0, 0);
         assert(visit.buttons == 1 && visit.updates == retry && visit.reads == !retry);
         assert(visit.opens == (!retry && !empty));
@@ -310,25 +372,15 @@ static void basePointers() {
                                         [](void* p, uint8_t, int32_t, int32_t, void*) -> uint32_t {
                                           ++*static_cast<uint32_t*>(p);
                                           return 0;
-                                        },
-                                        [](void* p) -> XpUiReaderTurnInput {
-                                          ++*static_cast<uint32_t*>(p);
-                                          return {};
-                                        },
-                                        [](void* p) -> XpUiReaderTurnInput {
-                                          ++*static_cast<uint32_t*>(p);
-                                          return {};
                                         }};
   assert(!xp_ui_reader_base_run(nullptr, XP_UI_READER_BASE_OPERATION_ENTER, 0, 0));
   assert(!xp_ui_reader_base_run(&complete, 255, 0, 0));
-  for (int missing = 0; missing < 6; ++missing) {
+  for (int missing = 0; missing < 4; ++missing) {
     auto services = complete;
     if (missing == 0) services.read = nullptr;
     if (missing == 1) services.write = nullptr;
     if (missing == 2) services.query = nullptr;
     if (missing == 3) services.command = nullptr;
-    if (missing == 4) services.touch = nullptr;
-    if (missing == 5) services.buttons = nullptr;
     for (uint8_t operation = 0; operation <= XP_UI_READER_BASE_OPERATION_MENU_ACTIVE; ++operation)
       assert(!xp_ui_reader_base_run(&services, operation, 0, 0));
   }

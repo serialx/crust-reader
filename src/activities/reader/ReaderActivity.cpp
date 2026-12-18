@@ -12,12 +12,12 @@
 
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#include "ProgressFile.h"
 #include "ReaderUtils.h"
 #include "RecentBooksStore.h"
 #include "SdCardFontSystem.h"
 #include "XtcReaderActivity.h"
 #include "sync/ReadingSessionLog.h"
-#include "util/PluginEvents.h"
 
 static_assert(static_cast<int>(EndOfBookOptions::Action::Redraw) == XP_UI_READER_VALUE_END_REDRAW);
 static_assert(static_cast<int>(EndOfBookOptions::Action::OpenBook) == XP_UI_READER_VALUE_END_OPEN_BOOK);
@@ -29,8 +29,7 @@ static_assert(static_cast<int>(CrossPointSettings::ORIENTATION_CHANGE) == XP_UI_
 ReaderActivity::ReaderActivity(const char* name, GfxRenderer& renderer, MappedInputManager& mappedInput,
                                std::string bookPath, const bool allowFastInitialRefresh)
     : RustActivityAdapter(name, renderer, mappedInput), bookPath(std::move(bookPath)) {
-  xp_ui_reader_base_init(&baseModel, allowFastInitialRefresh,
-                         allowFastInitialRefresh ? SETTINGS.getRefreshFrequency() : 0);
+  xp_ui_reader_base_init(&baseModel, allowFastInitialRefresh, allowFastInitialRefresh ? SETTINGS.refreshFrequency : 0);
 }
 
 std::unique_ptr<ReaderActivity> ReaderActivity::create(GfxRenderer& renderer, MappedInputManager& mappedInput,
@@ -59,9 +58,33 @@ void ReaderActivity::notePageTurn(const bool forward, const bool succeeded) {
 
 void ReaderActivity::prepareForSleep() { flushReaderSession(); }
 
-bool ReaderActivity::handleBackNavigation() {
-  return ReaderUtils::handleBackNavigation(mappedInput, activityManager, bookPath.c_str(),
-                                           {this, [](void* ctx) { static_cast<ReaderActivity*>(ctx)->onGoHome(); }});
+void ReaderActivity::backInput(int32_t action, void* data) {
+  switch (static_cast<XpXtcBack>(action)) {
+    case XP_XTC_BACK_SAMPLE:
+      *static_cast<XpXtcInput*>(data) = {ReaderUtils::inputConfig(), renderer.getScreenWidth(),
+                                         renderer.getScreenHeight()};
+      return;
+    case XP_XTC_BACK_FILES:
+      activityManager.goToFileBrowser(bookPath.c_str());
+      return;
+    case XP_XTC_BACK_HOME:
+      onGoHome();
+      return;
+  }
+}
+
+void ReaderActivity::progress(int32_t phase, int32_t status, XpXtcProgress& frame) {
+  using Writer = ProgressFile::Context;
+  static_assert(sizeof(Writer) <= sizeof(frame.storage) && alignof(Writer) <= alignof(uintptr_t));
+  if (phase == XP_XTC_PROGRESS_BEGIN) {
+    auto* writer = new (frame.storage.bytes) Writer(*static_cast<const std::string*>(frame.cache));
+    frame.io = writer->io();
+    return;
+  }
+  auto* writer = static_cast<Writer*>(frame.io.context);
+  const bool ok = writer->result(static_cast<XpUiReaderProgressStatus>(status), frame.written, 4);
+  writer->~Writer();
+  if (!ok) LOG_ERR("XTC", "Failed to save progress: page %lu", frame.page);
 }
 
 uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
@@ -83,8 +106,18 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
       LOG_ERR("READER", "File does not exist: %s", o.bookPath.c_str());
       return false;
     }
-    uint32_t read(uint8_t field) { return o.readBaseField(field); }
+    // Refresh decisions use the private paint frame. Publication reconciles
+    // manual and counter-only requests that arrived while the panel was busy.
+    uint32_t read(uint8_t field) {
+      if (operation == XP_UI_READER_BASE_OPERATION_RENDER && field == XP_UI_READER_BASE_FIELD_COUNTER)
+        return o.renderFrame->pages_until_full_refresh;
+      return o.readBaseField(field);
+    }
     void write(uint8_t field, uint32_t value) {
+      if (operation == XP_UI_READER_BASE_OPERATION_RENDER && field == XP_UI_READER_BASE_FIELD_COUNTER) {
+        o.renderFrame->pages_until_full_refresh = value;
+        return;
+      }
       o.writeBaseField(field, value, operation == XP_UI_READER_BASE_OPERATION_RENDER);
     }
     uint32_t query(uint8_t query) {
@@ -100,19 +133,20 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
         case XP_UI_READER_BASE_QUERY_OPEN_PATH_EMPTY:
           return APP_STATE.openEpubPath.empty();
         case XP_UI_READER_BASE_QUERY_SUBSCRIBER_EXIT:
-          return pluginevents::anySubscriber(pluginevents::Event::ReaderExit);
+          return 0;
         case XP_UI_READER_BASE_QUERY_SESSION_WORTHY:
           return (nonRenderResources().session = o.snapshotReaderSession(),
                   nonRenderResources().session.isEmitWorthy());
         case XP_UI_READER_BASE_QUERY_SUBSCRIBER_SESSION: {
           const auto& session = nonRenderResources().session;
-          const auto document = KOREADER_STORE.getMatchMethod() == DocumentMatchMethod::BINARY
-                                    ? KOReaderDocumentId::calculate(o.bookPath)
-                                    : KOReaderDocumentId::calculateFromFilename(o.bookPath);
-          readingSessionLog::append(document, o.bookPath, o.getBookTitle(), session.startTime(),
+          auto& document = nonRenderResources().document;
+          document.emplace(KOREADER_STORE.getMatchMethod() == DocumentMatchMethod::BINARY
+                               ? KOReaderDocumentId::calculate(o.bookPath)
+                               : KOReaderDocumentId::calculateFromFilename(o.bookPath));
+          readingSessionLog::append(*document, o.bookPath, o.getBookTitle(), session.startTime(),
                                     session.startFromChip(), session.durationSeconds(), session.startProgressBp(),
                                     session.endProgressBp());
-          return pluginevents::anySubscriber(pluginevents::Event::ReaderSession);
+          return 0;
         }
         case XP_UI_READER_BASE_QUERY_HELD:
           return o.mappedInput.getHeldTime();
@@ -121,31 +155,11 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
       }
       return 0;
     }
-    // Keep event formatting buffers off the page-render call chain.
-    __attribute__((noinline)) void emitSession() {
-      auto& sessionResources = nonRenderResources();
-      auto& session = sessionResources.session;
-      char startTime[24], endTime[24], duration[16], startProgress[8], endProgress[8];
-      snprintf(startTime, sizeof(startTime), "%lld", static_cast<long long>(session.startTime()));
-      snprintf(endTime, sizeof(endTime), "%lld", static_cast<long long>(session.endTime()));
-      snprintf(duration, sizeof(duration), "%lu", static_cast<unsigned long>(session.durationSeconds()));
-      snprintf(startProgress, sizeof(startProgress), "%u", session.startProgressBp());
-      snprintf(endProgress, sizeof(endProgress), "%u", session.endProgressBp());
-      const pluginevents::Var vars[] = {
-          {"book", o.bookPath.c_str()},     {"document", sessionResources.document->c_str()},
-          {"start_time", startTime},        {"end_time", endTime},
-          {"duration_seconds", duration},   {"start_progress_bp", startProgress},
-          {"end_progress_bp", endProgress}, {"progress_scale", "10000"}};
-      pluginevents::emit(pluginevents::Event::ReaderSession, vars, 8);
-    }
-    __attribute__((noinline)) void emitExit() {
+    [[gnu::noinline]] void exitEvent(XpXtcEvent& event) {
       const auto info = o.getScreenshotInfo();
-      char percent[8], endPercent[8];
-      snprintf(percent, sizeof(percent), "%d", info.progressPercent);
-      snprintf(endPercent, sizeof(endPercent), "%d", info.endProgressPercent);
-      const pluginevents::Var vars[] = {
-          {"book", o.bookPath.c_str()}, {"percent", percent}, {"end_percent", endPercent}};
-      pluginevents::emit(pluginevents::Event::ReaderExit, vars, std::size(vars));
+      event.path = o.bookPath.c_str();
+      event.percent = info.progressPercent;
+      event.end_percent = info.endProgressPercent;
     }
     // Metadata temporaries must not enlarge the nested page-render dispatcher.
     [[gnu::noinline]] void addRecentBook() {
@@ -209,10 +223,9 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
         case XP_UI_READER_BASE_COMMAND_RECENT_ADD:
           addRecentBook();
           break;
-        case XP_UI_READER_BASE_COMMAND_EMIT_OPEN: {
-          const pluginevents::Var vars[] = {{"book", o.bookPath.c_str()}};
-          pluginevents::emit(pluginevents::Event::ReaderOpen, vars, 1);
-        } break;
+        case XP_UI_READER_BASE_COMMAND_EMIT_OPEN:
+          static_cast<XpXtcEvent*>(data)->path = o.bookPath.c_str();
+          break;
         case XP_UI_READER_BASE_COMMAND_RELEASE_FONTS:
           if (auto* cache = o.renderer.getFontCacheManager()) cache->releaseSdFontCaches();
           break;
@@ -222,11 +235,20 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
         case XP_UI_READER_BASE_COMMAND_DOCUMENT:
           return calculateDocument();
           break;
-        case XP_UI_READER_BASE_COMMAND_EMIT_SESSION:
-          emitSession();
+        case XP_UI_READER_BASE_COMMAND_EMIT_SESSION: {
+          auto& event = *static_cast<XpXtcEvent*>(data);
+          auto& session = nonRenderResources().session;
+          event.path = o.bookPath.c_str();
+          event.document = nonRenderResources().document->c_str();
+          event.start = session.startTime();
+          event.end = session.endTime();
+          event.duration = session.durationSeconds();
+          event.from = session.startProgressBp();
+          event.to = session.endProgressBp();
           break;
+        }
         case XP_UI_READER_BASE_COMMAND_EMIT_EXIT:
-          emitExit();
+          exitEvent(*static_cast<XpXtcEvent*>(data));
           break;
         case XP_UI_READER_BASE_COMMAND_ORIENTATION_PORTRAIT:
           o.renderer.setOrientation(GfxRenderer::Orientation::Portrait);
@@ -274,7 +296,7 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
           return o.chapterMenu(static_cast<XpXtcMenuPhase>(a), *static_cast<XpXtcMenu*>(data));
           break;
         case XP_UI_READER_BASE_COMMAND_BACK:
-          return o.handleBackNavigation();
+          o.backInput(a, data);
           break;
         case XP_UI_READER_BASE_COMMAND_TURN:
           return o.pageTurn(a != 0);
@@ -304,7 +326,9 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
           o.completeReaderSession();
           break;
         case XP_UI_READER_BASE_COMMAND_RENDER_BOOK:
-          o.renderBook();
+          return o.renderBook(*static_cast<XpXtcPaint*>(data));
+        case XP_UI_READER_BASE_COMMAND_PROGRESS:
+          o.progress(a, b, *static_cast<XpXtcProgress*>(data));
           break;
         case XP_UI_READER_BASE_COMMAND_LOCK:
           assert(!nonRenderResources().lock);
@@ -328,8 +352,7 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
     }
     [[gnu::always_inline]] uint8_t run(uint8_t a, uint8_t b) {
       const XpUiReaderBaseServices services{
-          this,
-          [](void* p, uint8_t f) { return static_cast<Context*>(p)->read(f); },
+          this, [](void* p, uint8_t f) { return static_cast<Context*>(p)->read(f); },
           [](void* p, uint8_t f, uint32_t v) { static_cast<Context*>(p)->write(f, v); },
           [](void* p, uint8_t q) { return static_cast<Context*>(p)->query(q); },
           [](void* p, uint8_t c, int32_t a, int32_t b, void* data) -> uint32_t {
@@ -343,16 +366,6 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
             }
 #endif
             return static_cast<Context*>(p)->command(c, a, b, data);
-          },
-          [](void* p) -> XpUiReaderTurnInput {
-            const auto& owner = static_cast<Context*>(p)->o;
-            auto t = ReaderUtils::detectTouchPageTurn(owner.renderer, owner.mappedInput);
-            return {static_cast<uint32_t>(t.heldMs), t.prev, t.next, 0, 0};
-          },
-          [](void* p) -> XpUiReaderTurnInput {
-            const auto& owner = static_cast<Context*>(p)->o;
-            auto [prev, next, tilt] = ReaderUtils::detectPageTurn(owner.mappedInput);
-            return {0, prev, next, tilt, 0};
           }};
       return xp_ui_reader_base_run(&services, operation, a, b);
     }

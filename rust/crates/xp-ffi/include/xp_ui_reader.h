@@ -205,11 +205,11 @@ typedef enum {
   XP_UI_READER_BASE_QUERY_EXISTS = 3,
   /* returns persisted open-path emptiness; string read only. No a/b parameters. */
   XP_UI_READER_BASE_QUERY_OPEN_PATH_EMPTY = 4,
-  /* returns whether exit event has subscribers; registry read only. No a/b parameters. */
+  /* Host oracle probe. Firmware checks exit subscribers directly in Rust. */
   XP_UI_READER_BASE_QUERY_SUBSCRIBER_EXIT = 5,
   /* returns session emit eligibility; POD read only. No a/b parameters. */
   XP_UI_READER_BASE_QUERY_SESSION_WORTHY = 6,
-  /* returns whether session event has subscribers; registry read only. No a/b parameters. */
+  /* Append history before Rust checks session subscribers. Host oracle also returns the probe. */
   XP_UI_READER_BASE_QUERY_SUBSCRIBER_SESSION = 7,
   /* returns mapped-frame held milliseconds; no polling. No a/b parameters. */
   XP_UI_READER_BASE_QUERY_HELD = 8,
@@ -245,7 +245,7 @@ typedef enum {
   XP_UI_READER_BASE_COMMAND_REMEMBER_PATH = 12,
   /* a/b ignored; return ignored; updates recent-book store; may allocate/log/block. */
   XP_UI_READER_BASE_COMMAND_RECENT_ADD = 13,
-  /* a/b ignored; return ignored; invokes plugin event subscribers; may allocate/log/block. */
+  /* Lend the book path in XpXtcEvent. */
   XP_UI_READER_BASE_COMMAND_EMIT_OPEN = 14,
   /* a/b ignored; return ignored; releases optional font cache; may free and take allocator locks. */
   XP_UI_READER_BASE_COMMAND_RELEASE_FONTS = 15,
@@ -253,10 +253,9 @@ typedef enum {
   XP_UI_READER_BASE_COMMAND_SESSION_RESET = 16,
   /* a/b ignored; returns document byte length; creates scoped document ID; may allocate/log/read storage. */
   XP_UI_READER_BASE_COMMAND_DOCUMENT = 17,
-  /* a/b ignored; return ignored; formats existing session scalars and emits event; subscribers may allocate/log/block.
-   */
+  /* Lend path, document and session scalars in XpXtcEvent until DOCUMENT_DROP. */
   XP_UI_READER_BASE_COMMAND_EMIT_SESSION = 18,
-  /* a/b ignored; return ignored; formats progress and emits event; subscribers may allocate/log/block. */
+  /* Lend book path and both percentages in XpXtcEvent. */
   XP_UI_READER_BASE_COMMAND_EMIT_EXIT = 19,
   /* a/b ignored; return ignored; changes renderer orientation; may invalidate resources. */
   XP_UI_READER_BASE_COMMAND_ORIENTATION_PORTRAIT = 20,
@@ -284,7 +283,7 @@ typedef enum {
   /* a=XpXtcMenuPhase. PROBE reports a book, BUTTONS reports a retried page,
      ROWS reports available chapters and OPEN pushes the child. May allocate/log/lock/block. */
   XP_UI_READER_BASE_COMMAND_FORMAT_INPUT = 31,
-  /* a/b ignored; returns consumed flag; runs existing Back navigation; may allocate/log/lock/block. */
+  /* a=0 samples XpXtcInput, 1 opens Files, 2 goes Home. */
   XP_UI_READER_BASE_COMMAND_BACK = 32,
   /* a=forward boolean, b ignored; returns success; runs existing page-turn leaf; may free/log/lock. */
   XP_UI_READER_BASE_COMMAND_TURN = 33,
@@ -304,7 +303,7 @@ typedef enum {
   XP_UI_READER_BASE_COMMAND_MARK_RENDERED = 40,
   /* a/b ignored; return ignored; samples clocks/progress outside critical section then updates session POD. */
   XP_UI_READER_BASE_COMMAND_SESSION_RENDER = 41,
-  /* a/b ignored; return ignored; runs existing book render leaf; may allocate/free/log/lock/block. */
+  /* data lends XpXtcPaint. Return nonzero to save progress after paint. */
   XP_UI_READER_BASE_COMMAND_RENDER_BOOK = 42,
   /* a/b ignored; return ignored; acquires original RenderLock; may block; starts one paired scope. */
   XP_UI_READER_BASE_COMMAND_LOCK = 43,
@@ -318,7 +317,9 @@ typedef enum {
    */
   XP_UI_READER_BASE_COMMAND_DOCUMENT_BYTE = 47,
   /* a/b ignored; return ignored; atomically queues forced refresh in the base POD model; short ModelLock only. */
-  XP_UI_READER_BASE_COMMAND_FORCE_REFRESH = 48
+  XP_UI_READER_BASE_COMMAND_FORCE_REFRESH = 48,
+  /* a=BEGIN or FINISH, b=write status. data lends XpXtcProgress. */
+  XP_UI_READER_BASE_COMMAND_PROGRESS = 49
 } XpUiReaderBaseCommand;
 typedef enum {
   /* Lifecycle entry enter; a/b ignored except Menu(a=suppress) and EndTurn(a=previous,b=next); returns consumed/success
@@ -384,16 +385,45 @@ typedef struct {
   XpUiReaderEndResult result;
 } XpXtcEndInput;
 
+// Synchronous XTC command loans. The activity owns terminated event strings
+// through delivery and the cache path through PROGRESS_FINISH. Only the render
+// task reads and writes the private counter during the RENDER operation.
+typedef enum { XP_XTC_BACK_SAMPLE, XP_XTC_BACK_FILES, XP_XTC_BACK_HOME } XpXtcBack;
+typedef struct {
+  XpUiReaderInputConfig config;
+  int32_t width, height;
+} XpXtcInput;
+typedef struct {
+  const char *path, *document;
+  int64_t start, end;
+  uint32_t duration;
+  uint16_t from, to;
+  int32_t percent, end_percent;
+} XpXtcEvent;
+typedef struct {
+  uint8_t half, refreshed, frequency;
+  uint32_t page;
+  const void* cache;
+} XpXtcPaint;
+typedef struct {
+  XpUiReaderProgressIo io;
+  const void* cache;
+  uint32_t written, page;
+  // Placement storage for the two paths and optional HAL file, from BEGIN to FINISH.
+  union {
+    uintptr_t alignment;
+    uint8_t bytes[20 * sizeof(uintptr_t)];
+  } storage;
+} XpXtcProgress;
+enum { XP_XTC_PROGRESS_BEGIN, XP_XTC_PROGRESS_FINISH };
+
 typedef struct {
   void* context;
   uint32_t (*read)(void*, uint8_t);
   void (*write)(void*, uint8_t, uint32_t);
   uint32_t (*query)(void*, uint8_t);
-  // Optional synchronous data for FORMAT_INPUT, END_INPUT, END_ALLOCATE
-  // (initial XpUiReaderListState) or ENSURE_FONTS (XpUiReaderFontEffect).
+  // Command-specific synchronous loans are documented above.
   uint32_t (*command)(void*, uint8_t, int32_t, int32_t, void* data);
-  XpUiReaderTurnInput (*touch)(void*);
-  XpUiReaderTurnInput (*buttons)(void*);
 } XpUiReaderBaseServices;
 
 /* Required synchronous callbacks; context may be null only if every callback accepts it.
@@ -403,7 +433,7 @@ typedef struct {
 uint8_t xp_ui_reader_base_run(const XpUiReaderBaseServices*, uint8_t operation, uint8_t a, uint8_t b);
 /* O(1), POD-only transactions; no callbacks, allocation, logging or waiting.
  * Null model is a no-op (read returns zero); caller holds the short ModelLock. */
-void xp_ui_reader_base_init(XpUiReaderBaseModel*, uint8_t fast, int32_t frequency);
+void xp_ui_reader_base_init(XpUiReaderBaseModel*, uint8_t fast, uint8_t frequency_setting);
 uint32_t xp_ui_reader_base_model_read(const XpUiReaderBaseModel*, uint8_t field);
 void xp_ui_reader_base_model_write(XpUiReaderBaseModel*, uint8_t field, uint32_t value);
 /* Additions to the approved 48-byte reader base model; no layout changes.
@@ -959,15 +989,18 @@ XP_UI_READER_BASE_ASSERT(offsetof(XpXtcMenu, initial) == 6 * sizeof(void*) + 16)
 XP_UI_READER_BASE_ASSERT(sizeof(XpXtcMenu) == 6 * sizeof(void*) + 56);
 XP_UI_READER_BASE_ASSERT(offsetof(XpXtcEndInput, result) == 48 + 3 * sizeof(void*));
 XP_UI_READER_BASE_ASSERT(sizeof(XpXtcEndInput) == 56 + 3 * sizeof(void*));
-XP_UI_READER_BASE_ASSERT(sizeof(XpUiReaderBaseServices) == 7 * sizeof(void*));
+XP_UI_READER_BASE_ASSERT(sizeof(XpXtcInput) == 16);
+XP_UI_READER_BASE_ASSERT(sizeof(XpXtcEvent) == 2 * sizeof(void*) + 32);
+XP_UI_READER_BASE_ASSERT(offsetof(XpXtcEvent, start) == 2 * sizeof(void*));
+XP_UI_READER_BASE_ASSERT(offsetof(XpXtcPaint, cache) == 8);
+XP_UI_READER_BASE_ASSERT(offsetof(XpXtcProgress, storage) == 8 * sizeof(void*) + 8);
+XP_UI_READER_BASE_ASSERT(sizeof(XpUiReaderBaseServices) == 5 * sizeof(void*));
 XP_UI_READER_BASE_ASSERT(XP_UI_READER_BASE_ALIGNOF(XpUiReaderBaseServices) == XP_UI_READER_BASE_ALIGNOF(void*));
 XP_UI_READER_BASE_ASSERT(offsetof(XpUiReaderBaseServices, context) == 0 * sizeof(void*));
 XP_UI_READER_BASE_ASSERT(offsetof(XpUiReaderBaseServices, read) == 1 * sizeof(void*));
 XP_UI_READER_BASE_ASSERT(offsetof(XpUiReaderBaseServices, write) == 2 * sizeof(void*));
 XP_UI_READER_BASE_ASSERT(offsetof(XpUiReaderBaseServices, query) == 3 * sizeof(void*));
 XP_UI_READER_BASE_ASSERT(offsetof(XpUiReaderBaseServices, command) == 4 * sizeof(void*));
-XP_UI_READER_BASE_ASSERT(offsetof(XpUiReaderBaseServices, touch) == 5 * sizeof(void*));
-XP_UI_READER_BASE_ASSERT(offsetof(XpUiReaderBaseServices, buttons) == 6 * sizeof(void*));
 XP_UI_READER_BASE_ASSERT(XP_UI_READER_BASE_FIELD_REMEMBERED == 0);
 XP_UI_READER_BASE_ASSERT(XP_UI_READER_BASE_FIELD_RENDERED == 1);
 XP_UI_READER_BASE_ASSERT(XP_UI_READER_BASE_FIELD_END_READY == 2);
@@ -1032,6 +1065,7 @@ XP_UI_READER_BASE_ASSERT(XP_UI_READER_BASE_COMMAND_PATH_DROP == 45);
 XP_UI_READER_BASE_ASSERT(XP_UI_READER_BASE_COMMAND_DOCUMENT_DROP == 46);
 XP_UI_READER_BASE_ASSERT(XP_UI_READER_BASE_COMMAND_DOCUMENT_BYTE == 47);
 XP_UI_READER_BASE_ASSERT(XP_UI_READER_BASE_COMMAND_FORCE_REFRESH == 48);
+XP_UI_READER_BASE_ASSERT(XP_UI_READER_BASE_COMMAND_PROGRESS == 49);
 XP_UI_READER_BASE_ASSERT(XP_UI_READER_BASE_OPERATION_ENTER == 0);
 XP_UI_READER_BASE_ASSERT(XP_UI_READER_BASE_OPERATION_EXIT == 1);
 XP_UI_READER_BASE_ASSERT(XP_UI_READER_BASE_OPERATION_REMEMBER == 2);

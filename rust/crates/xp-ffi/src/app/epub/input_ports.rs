@@ -11,6 +11,8 @@ struct QueryContext {
 
 impl EpubSession {
     // Cache only the boot-lifetime table address. Every probe reads live input.
+    // Keep the button target visible in the audited bookmark input route.
+    #[inline(always)]
     pub(super) fn input_services(&self) -> Services {
         #[cfg(feature = "app-test")]
         return **self
@@ -18,12 +20,11 @@ impl EpubSession {
             .get_or_init(|| unsafe { &*(self.leaves.input_services)() });
         #[cfg(not(feature = "app-test"))]
         {
-            self.input_sources();
+            // Only EPUB substitutes the driver’s single-click decision for a
+            // Power release. XTC uses the mapped release and its suppression.
             Services {
-                context: (self as *const Self).cast_mut().cast(),
                 button: Some(button),
-                read: Some(read),
-                tap: Some(tap),
+                ..mapped(self.input_sources())
             }
         }
     }
@@ -36,10 +37,23 @@ impl EpubSession {
     }
 }
 
+// Both readers borrow the same boot-lifetime mapped input table. Its callbacks
+// expect QueryContext, never the bare mapped-input pointer.
+#[cfg(not(feature = "app-test"))]
+#[inline(always)]
+pub(super) fn mapped(sources: &'static Services) -> Services {
+    Services {
+        context: core::ptr::from_ref(sources).cast_mut().cast(),
+        button: Some(mapped_button),
+        read: Some(read),
+        tap: Some(tap),
+    }
+}
+
 #[cfg(not(feature = "app-test"))]
 #[optimize(speed)]
 unsafe fn query(context: *mut core::ffi::c_void) -> (&'static Services, QueryContext) {
-    let sources = (&*context.cast::<EpubSession>()).input_sources();
+    let sources = &*context.cast::<Services>();
     (
         sources,
         QueryContext {
@@ -63,6 +77,17 @@ unsafe extern "C" fn button(
             crate::app::app().is_some_and(|app| app.input.borrow().power.frame.single),
         );
     }
+    mapped_button(context, mask, kind, threshold)
+}
+
+#[cfg(not(feature = "app-test"))]
+#[inline(always)]
+unsafe extern "C" fn mapped_button(
+    context: *mut core::ffi::c_void,
+    mask: u32,
+    kind: u8,
+    threshold: u32,
+) -> u8 {
     let (sources, mut query) = query(context);
     (sources.button.unwrap())(
         (&mut query as *mut QueryContext).cast(),

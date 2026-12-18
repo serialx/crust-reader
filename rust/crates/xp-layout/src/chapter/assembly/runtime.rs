@@ -82,8 +82,10 @@ pub struct Callbacks {
     #[cfg(all(feature = "sd-font-catalog", not(any(feature = "chapter-test", test))))]
     pub font_fallback: FontFallback,
     pub complete: unsafe extern "C" fn(*mut c_void, u32, Span, Position) -> u8,
+    #[cfg(feature = "chapter-test")]
     pub probe_image:
         unsafe extern "C" fn(*mut c_void, Span, *mut i32, *mut bool, *mut u16, *mut u16) -> u8,
+    #[cfg(feature = "chapter-test")]
     pub image_paths: unsafe extern "C" fn(*mut c_void, *mut Span, *mut Span),
     pub pending_anchor: unsafe extern "C" fn(*mut c_void) -> Span,
     pub defer_anchor: unsafe extern "C" fn(*mut c_void, Span),

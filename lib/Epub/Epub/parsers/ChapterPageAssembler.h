@@ -71,8 +71,10 @@ class ChapterPageAssembler {
   bool finishAssembly() { return xp_chapter_finish(chapter_) != 0; }
   virtual void withTableFile(XpChapterState*, XpChapterUseReader) = 0;
   virtual XpChapterSpan entityBuffer(uint32_t length) = 0;
+#ifdef XP_APP_TEST
   struct ProbeContext;
   uint8_t probeImage(XpChapterSpan src, int32_t& counter, bool& popup, uint16_t& width, uint16_t& height);
+#endif
   uint8_t completeBytes(uint32_t operation, XpChapterSpan bytes, XpChapterPosition position);
   explicit ChapterPageAssembler(
       std::shared_ptr<Epub> epub, GfxRenderer& renderer, const int fontId, const float lineCompression,

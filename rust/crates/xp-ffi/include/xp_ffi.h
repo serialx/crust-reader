@@ -762,10 +762,12 @@ typedef struct {
   /* HAS_BYTE_SINK returns presence. BYTE_SINK/PAGE_SINK return 0 = success, 1 = stop, other = failure.
    * The callback borrows the page and may set its stop latch; it cannot reenter/destroy the parser. */
   uint8_t (*complete)(void* context, uint32_t operation, XpChapterSpan page, XpChapterPosition position);
+#ifdef XP_APP_TEST
   /* Ready paths are borrowed by image_paths after the intervening text flush. */
   uint8_t (*probe_image)(void* context, XpChapterSpan source, int32_t* counter, bool* popup_shown, uint16_t* width,
                          uint16_t* height);
   void (*image_paths)(void* context, XpChapterSpan* cache, XpChapterSpan* source);
+#endif
   XpChapterSpan (*pending_anchor)(void* context);
   void (*defer_anchor)(void* context, XpChapterSpan id);
   XpChapterSpan (*toc_anchor)(void* context, uint32_t index);

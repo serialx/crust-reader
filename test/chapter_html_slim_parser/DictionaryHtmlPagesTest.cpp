@@ -45,6 +45,42 @@ TEST_F(DictionaryHtmlPagesTest, SmallDefinitionKeepsStyledPages) {
   EXPECT_FALSE(Storage.exists(Storage.dictionaryTempPath.c_str()));
 }
 
+TEST_F(DictionaryHtmlPagesTest, SkipsImagesAndAltTextWithoutMovingWords) {
+  std::vector<std::unique_ptr<Page>> reference;
+  ASSERT_TRUE(buildDictionaryHtmlPages(renderer, "<p>one two</p>", 160, 64, reference));
+  ASSERT_EQ(reference.size(), 1u);
+  ASSERT_EQ(reference.front()->elementCount(), 1u);
+  const auto line = reference.front()->element(0);
+  const auto expected = line.textBlock();
+  ASSERT_EQ(expected.wordCount(), 2u);
+
+  for (const char* image : {"<img src='photo.jpg' alt='photo'>", "<img src='icon.png' width='65535' height='65535'>",
+                            "<img src='data:image/png;base64,broken' alt='corrupt'>", "<img alt='missing'>"}) {
+    SCOPED_TRACE(image);
+    ASSERT_TRUE(buildDictionaryHtmlPages(renderer, std::string("<p>one ") + image + "two</p>", 160, 64, pages));
+    ASSERT_EQ(pages.size(), 1u);
+    ASSERT_EQ(pages.front()->elementCount(), 1u);
+    const auto element = pages.front()->element(0);
+    ASSERT_EQ(element.getTag(), TAG_PageLine);
+    EXPECT_EQ(element.xPos, line.xPos);
+    EXPECT_EQ(element.yPos, line.yPos);
+    const auto actual = element.textBlock();
+    ASSERT_EQ(actual.wordCount(), expected.wordCount());
+    for (uint16_t i = 0; i < expected.wordCount(); ++i) {
+      EXPECT_STREQ(actual.wordText(i), expected.wordText(i));
+      EXPECT_EQ(actual.wordXpos(i), expected.wordXpos(i));
+    }
+    EXPECT_FALSE(Storage.exists(Storage.dictionaryTempPath.c_str()));
+  }
+}
+
+TEST_F(DictionaryHtmlPagesTest, ImageOnlyDefinitionKeepsOneEmptyStyledPage) {
+  ASSERT_TRUE(buildDictionaryHtmlPages(renderer, "<img src='photo.jpg' alt='photo'>", 160, 64, pages));
+  ASSERT_EQ(pages.size(), 1u);
+  EXPECT_EQ(pages.front()->elementCount(), 0u);
+  EXPECT_FALSE(Storage.exists(Storage.dictionaryTempPath.c_str()));
+}
+
 TEST_F(DictionaryHtmlPagesTest, LowHeadroomStopsBeforePreparingAnotherParagraph) {
   expectEarlyStop(30 * 1024, UINT32_MAX);
 }

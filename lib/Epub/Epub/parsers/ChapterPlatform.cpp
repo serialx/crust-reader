@@ -189,6 +189,7 @@ XpChapterSpan ChapterHtmlSlimParser::entityBuffer(const uint32_t length) {
   return {parseBuffer_.get(), static_cast<uint32_t>(parseBufferCapacity_)};
 }
 
+#ifdef XP_APP_TEST
 struct ChapterPageAssembler::ProbeContext {
   ChapterPageAssembler& owner;
   XpChapterSpan src;
@@ -317,6 +318,7 @@ uint8_t ChapterPageAssembler::probeImage(XpChapterSpan src, int32_t& counter, bo
   const XpBookServices io{&context, ProbeContext::operation, nullptr, ProbeContext::diagnostic};
   return xp_book_probe_image(&io, &context.resolvedView, &counter);
 }
+#endif
 
 uint8_t ChapterPageAssembler::completeBytes(uint32_t operation, XpChapterSpan bytes, XpChapterPosition position) {
   switch (operation) {
@@ -511,6 +513,7 @@ const XpChapterSink ChapterPageAssembler::sink_ = {
     [](void* ctx, uint32_t operation, XpChapterSpan bytes, XpChapterPosition position) -> uint8_t {
       return static_cast<ChapterPageAssembler*>(ctx)->completeBytes(operation, bytes, position);
     },
+#ifdef XP_APP_TEST
     [](void* ctx, XpChapterSpan src, int32_t* counter, bool* popup, uint16_t* width, uint16_t* height) -> uint8_t {
       return static_cast<ChapterPageAssembler*>(ctx)->probeImage(src, *counter, *popup, *width, *height);
     },
@@ -521,6 +524,7 @@ const XpChapterSink ChapterPageAssembler::sink_ = {
       *source = {reinterpret_cast<const uint8_t*>(self->imageSource_.data()),
                  static_cast<uint32_t>(self->imageSource_.size())};
     },
+#endif
     [](void* ctx) -> XpChapterSpan {
       const auto& id = static_cast<ChapterPageAssembler*>(ctx)->pendingAnchorId;
       return {reinterpret_cast<const uint8_t*>(id.data()), static_cast<uint32_t>(id.size())};

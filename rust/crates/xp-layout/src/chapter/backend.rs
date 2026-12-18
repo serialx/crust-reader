@@ -1,4 +1,4 @@
-//! Rust-only Chapter services; native dictionary callbacks keep their existing ABI.
+//! Reader services and the native dictionary Chapter sink.
 use super::{
     assembly::{self, runtime::Callbacks, ImageProbe, Position, Result},
     services::{Span, Trace},
@@ -291,6 +291,8 @@ impl Backend {
             }
         }
     }
+    // Dictionary HTML uses skip mode before probing. Only host chapter fixtures
+    // supply an EPUB through the native sink.
     pub(super) fn probe_image(
         &self,
         source: &[u8],
@@ -299,6 +301,9 @@ impl Backend {
     ) -> Result<ImageProbe<()>> {
         unsafe {
             match self {
+                #[cfg(not(feature = "chapter-test"))]
+                Self::Native { .. } => Ok(ImageProbe::Unsupported),
+                #[cfg(feature = "chapter-test")]
                 Self::Native { callbacks, context } => {
                     let (mut width, mut height) = (0, 0);
                     Ok(
@@ -327,6 +332,9 @@ impl Backend {
     pub(super) fn image_paths(&self) -> (&[u8], &[u8]) {
         unsafe {
             match self {
+                #[cfg(not(feature = "chapter-test"))]
+                Self::Native { .. } => (&[], &[]),
+                #[cfg(feature = "chapter-test")]
                 Self::Native { callbacks, context } => {
                     let (mut path, mut source) = (Span::new(&[]), Span::new(&[]));
                     ((**callbacks).image_paths)(*context, &mut path, &mut source);

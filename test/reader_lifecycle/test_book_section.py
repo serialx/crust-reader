@@ -4,6 +4,7 @@ import argparse
 import os
 import hashlib
 import json
+import re
 import subprocess
 import tempfile
 
@@ -27,6 +28,16 @@ def main():
         book, cache = section_fixture(work, images=True)
         result = subprocess.run([str(binary), str(book), str(cache)], capture_output=True)
         assert result.returncode == 0, (result.returncode, result.stderr.decode(errors='replace')[-5000:])
+        pairs = re.findall(rb'sync-reference\n(.*?)sync-candidate\n(.*?)sync-end\n', result.stdout, re.S)
+        assert len(pairs) == 27, len(pairs)
+
+        def operations(data):
+            return [line for line in data.splitlines()
+                    if line.startswith((b'io ', b'flush ', b'close ', b'remove ', b'rename '))]
+
+        for index, (reference, candidate) in enumerate(pairs):
+            assert operations(reference) == operations(candidate), (index, reference[-500:], candidate[-500:])
+        print(len(pairs), "paired sync mappings and progress writes")
         summary = [line for line in result.stdout.decode().splitlines() if line.startswith('actual Section/')]
         assert len(summary) == 1
         print(summary[0])

@@ -203,6 +203,41 @@ pub(in super::super) fn emit(
                 13 => {
                     let _ = write!(out, "Paragraph {} not found in section LUT", p.paragraph);
                 }
+                14 => {
+                    let _ = write!(
+                        out,
+                        "Rich position spine {} out of range ({} spine items)",
+                        p.spine, e.a
+                    );
+                }
+                15 => {
+                    let _ = write!(
+                        out,
+                        "Rich position spine {} has no cached page count",
+                        p.spine
+                    );
+                }
+                16 => {
+                    let _ = write!(
+                        out,
+                        "Rich position exact: spine={} page={}/{}",
+                        p.spine, p.page, p.pages
+                    );
+                }
+                17 => {
+                    let _ = write!(
+                        out,
+                        "Rich position para {} -> spine={} page={}/{}",
+                        p.paragraph, p.spine, p.page, p.pages
+                    );
+                }
+                18 => {
+                    let _ = write!(
+                        out,
+                        "Rich position scaled: spine={} remote {}/{} -> page={}/{}",
+                        p.spine, e.a, e.b, p.page, p.pages
+                    );
+                }
                 _ => return,
             }
             b"PM"

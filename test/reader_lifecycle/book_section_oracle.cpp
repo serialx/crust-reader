@@ -192,6 +192,8 @@ static void extractionFailures(void* owner, const std::string& source, const std
       "shipping image extraction: first/later stored/deflated read failures and short write clean up and retry; empty "
       "entry retained");
 }
+#include "sync_progress_oracle.inc"
+
 int main(int argc, char** argv) {
   assert(argc == 3);
   std::string path = argv[1], cache = argv[2];
@@ -225,6 +227,7 @@ int main(int argc, char** argv) {
     const auto restored = ProgressMapper::toCrossPoint(borrowed, saved, driverRenderer);
     assert(restored.spineIndex == 0 && restored.hasVisibleTextOffset && restored.visibleTextOffset == 10);
     assert(borrowed->getTocItem(borrowed->getTocIndexForSpineIndex(0)).title == "Chapter");
+    checkSyncMapping(sync, borrowed, saved);
     assert(borrowed.use_count() == 1);
   }
   xp_sync_book_close(sync);

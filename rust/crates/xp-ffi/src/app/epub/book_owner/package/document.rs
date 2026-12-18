@@ -81,6 +81,86 @@ pub(in super::super) fn parse<'source, 'path>(
     ok && !context.failed
 }
 
+// Sync walks container.xml and the unmodified OPF member name on the same
+// open ZIP cursor. It stops at metadata and accepts a successful short pass.
+#[inline(never)]
+pub(in super::super) fn sync_metadata(
+    items: &Items<'_>,
+    copy: impl FnOnce(&[u8], &[u8], &[u8], Option<f32>),
+) -> Result<(), ()> {
+    let mut archive = Archive::new(items.path, items.resources, items.leaves);
+    if !archive.open() {
+        log::with_bytes(
+            items.leaves,
+            0,
+            b"EBP",
+            &[
+                b"Could not open ePub for sync metadata: ",
+                items.path.bytes(),
+            ],
+            format_args!(""),
+        );
+        return Err(());
+    }
+    let path = container_path(items, &mut archive)?;
+    let size = archive.lookup(path.bytes()).ok_or(())?.uncompressed_size;
+    let mut document = Document::new(
+        items.leaves,
+        Kind::Opf,
+        base(path.bytes()),
+        size as usize,
+        true,
+        None,
+    )?;
+    let ok = unsafe {
+        archive.stream(
+            path.bytes(),
+            1024,
+            true,
+            write,
+            (&mut document as *mut Document<'_, '_>).cast(),
+        )
+    };
+    archive.close();
+    if !ok {
+        return Err(());
+    }
+    let super::Pass::Opf(pass) = &document.pass else {
+        return Err(());
+    };
+    copy(
+        pass.parser.value(opf::ISBN),
+        pass.parser.value(opf::ASIN),
+        pass.parser.value(opf::SERIES),
+        pass.parser.index(),
+    );
+    Ok(())
+}
+
+#[inline(never)]
+fn container_path(items: &Items<'_>, archive: &mut Archive<'_>) -> Result<Text, ()> {
+    let mut container = Context {
+        items,
+        archive: Some(archive),
+        kind: Kind::Container,
+        library: false,
+        paths: &mut Paths::default(),
+        metadata: &mut Metadata::default(),
+        writer: None,
+        parser: None,
+        opf_path: Text::default(),
+        nav_base: Text::default(),
+        size: 0,
+        guide: None,
+        source_cover: false,
+        failed: false,
+    };
+    if !container.run() || container.failed {
+        return Err(());
+    }
+    Ok(container.opf_path)
+}
+
 #[cfg(target_os = "none")]
 pub(in super::super) fn series(
     items: &Items<'_>,
@@ -246,20 +326,6 @@ impl Context<'_, '_, '_> {
             XP_BOOK_DOCUMENT_READ => {
                 let path = Self::member(self.kind, self.paths, &self.opf_path);
                 let parser = self.parser.as_mut().ok_or(())?;
-                unsafe extern "C" fn write(
-                    raw: *mut c_void,
-                    bytes: *const u8,
-                    length: usize,
-                ) -> u8 {
-                    let parser = unsafe { &mut *raw.cast::<Document<'_, '_>>() };
-                    let bytes = if length == 0 {
-                        &[]
-                    } else {
-                        unsafe { slice::from_raw_parts(bytes, length) }
-                    };
-                    let diagnostics = diagnostics::services(parser.leaves);
-                    u8::from(parser.write(bytes, &diagnostics) == length)
-                }
                 if let Some(archive) = self.archive.as_mut() {
                     let normalized;
                     let name = if self.library {
@@ -335,6 +401,17 @@ impl Context<'_, '_, '_> {
         }
     }
 }
+unsafe extern "C" fn write(raw: *mut c_void, bytes: *const u8, length: usize) -> u8 {
+    let parser = unsafe { &mut *raw.cast::<Document<'_, '_>>() };
+    let bytes = if length == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(bytes, length) }
+    };
+    let diagnostics = diagnostics::services(parser.leaves);
+    u8::from(parser.write(bytes, &diagnostics) == length)
+}
+
 unsafe extern "C" fn call(raw: *mut c_void, operation: u32, chunk: usize) -> usize {
     let context = unsafe { &mut *raw.cast::<Context<'_, '_, '_>>() };
     match context.call(operation, chunk) {

@@ -115,6 +115,11 @@ inline void logPrintf(const char* level, const char* origin, const char* format,
         'CssParser::ParseResult Epub::parseCssFiles(', 'bool Epub::openProtection()', 'bool Epub::load(const bool',
         'XpBookMetadataServices Epub::cacheServices() const', 'void Epub::setupCacheDir() const')]
     methods += [definition(txt, signature) for signature in ('std::string Txt::findCompanionCoverImage(', 'void Txt::invalidateCache(', 'bool Txt::validateCache(', 'bool Txt::buildTxtCache(')]
+    if '// SYNC_METADATA' in source:
+        fields = definition((ROOT / 'lib/Epub/Epub.h').read_text(), 'struct SyncMetadata')
+        source = replace_once(source, '  struct DocumentContext;', fields +
+                              ';\n  bool loadSyncMetadata(SyncMetadata&);\n  struct DocumentContext;')
+        methods.append(definition(epub, 'bool Epub::loadSyncMetadata('))
     source = replace_once(source, '// ACTUAL_LOAD_METHODS', '\n'.join(methods))
     if allocation_faults:
         source = replace_once(source, '  if (fault && ++allocationAttempt ==',

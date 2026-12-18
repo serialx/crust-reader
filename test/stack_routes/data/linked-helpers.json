@@ -292,7 +292,7 @@
     ]
   ],
   [
-    "<xp_ffi::app::epub::book_owner::package::document::Context>::call::write",
+    "xp_ffi::app::epub::book_owner::package::document::write",
     "xp_ffi::app::epub::book_owner::log::formatted",
     [
       [

@@ -16,7 +16,7 @@ impl Drop for Progress<'_> {
     }
 }
 
-pub(super) fn save_progress(leaves: &XpEpubLeaves, cache: &Text, bytes: &[u8]) -> bool {
+pub(super) fn save_progress(leaves: &XpEpubLeaves, cache: &[u8], bytes: &[u8]) -> bool {
     let mut progress = Progress {
         leaves,
         final_path: Text::default(),
@@ -25,11 +25,11 @@ pub(super) fn save_progress(leaves: &XpEpubLeaves, cache: &Text, bytes: &[u8]) -
     };
     if progress
         .final_path
-        .assign_parts(&[cache.bytes(), b"/progress.bin"])
+        .assign_parts(&[cache, b"/progress.bin"])
         .is_err()
         || progress
             .temporary
-            .assign_parts(&[cache.bytes(), b"/progress.bin.tmp"])
+            .assign_parts(&[cache, b"/progress.bin.tmp"])
             .is_err()
     {
         return false;

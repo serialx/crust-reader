@@ -58,6 +58,7 @@ class KOReaderSyncActivity final : public KOReaderUiActivity {
   void startUpload();
   void returnToReader();
   XpKoOptions options() const;
+  XpKoUpload uploadRecord() const;
   static uint32_t service(void*, uint32_t, uint32_t, uint32_t);
   uint32_t service(XpKoOperation, uint32_t, uint32_t);
   void snapshotResources() override;

@@ -72,6 +72,11 @@ mod display_source;
 #[path = "../../../rust/crates/xp-ffi/src/page_plan/storage.rs"]
 mod page_plan_storage;
 mod plugin {
+    pub mod drain {
+        pub(crate) fn after_join() {
+            panic!("unexpected plugin drain in Home")
+        }
+    }
     // This fixture traps plugin queries; the reader-menu composition supplies the live table.
     pub enum Subscriber {}
     pub enum Event {

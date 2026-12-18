@@ -58,6 +58,7 @@ pub unsafe fn sync(
     s: *const Services,
     push_wifi: impl FnOnce(),
     drain: impl FnOnce(),
+    run_sync: impl FnOnce(&Options, &Services),
 ) -> u8 {
     use run::{Entry, Next};
     let Some(s) = (unsafe { s.as_ref() }) else {
@@ -69,7 +70,7 @@ pub unsafe fn sync(
         2 => Entry::Cancelled,
         3 => {
             if let Some(o) = unsafe { o.as_ref() } {
-                run::sync(*o, *s);
+                run_sync(o, s);
             }
             return Next::Done as u8;
         }
@@ -78,24 +79,10 @@ pub unsafe fn sync(
     run::entry(entry, plugin != 0, *s, push_wifi, drain) as u8
 }
 /// # Safety
-/// Options and services remain live for the synchronous call and its callbacks.
-pub unsafe fn upload(o: *const Options, s: *const Services) {
-    if let (Some(o), Some(s)) = (unsafe { o.as_ref() }, unsafe { s.as_ref() }) {
-        run::upload(*o, *s);
-    }
-}
-/// # Safety
 /// Services remain live for the synchronous call and its callbacks.
 pub unsafe fn auth(signup: u8, s: *const Services) {
     if let Some(s) = unsafe { s.as_ref() } {
         run::auth(signup, *s);
-    }
-}
-/// # Safety
-/// Services remain live for the synchronous call and its callbacks.
-pub unsafe fn save(s: *const Services) {
-    if let Some(s) = unsafe { s.as_ref() } {
-        run::save(*s);
     }
 }
 /// # Safety

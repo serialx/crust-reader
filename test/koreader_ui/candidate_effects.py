@@ -96,6 +96,15 @@ int phase(const KOReaderAuthActivity& a){return a.model.phase==XP_KO_AUTHENTICAT
     source+='static constexpr StrId menuNames[]={StrId::STR_SERVER_TYPE,StrId::STR_SERVER_TYPE,StrId::STR_SERVER_TYPE,StrId::STR_SERVER_TYPE,StrId::STR_CUSTOM_HEADER_1,StrId::STR_CUSTOM_HEADER_2};\n'
     sync=paths['KOReaderSyncActivity.cpp'].read_text();sync=sync[sync.index('namespace {'):sync.index('void KOReaderSyncActivity::snapshotResources()')]
     source+="namespace syncEngine { bool syncExtensions(const std::string&,const std::string&); }\n"
+    source += (HERE / 'sync_progress.inc').read_text()
+    # The scripted facade uses a sentinel instead of a ReaderBook. Keep the
+    # historical metadata observation without passing it to the Rust ZIP reader.
+    sync=sync.replace('return self.syncBook.get();', """
+      if (self.syncBook && KOREADER_STORE.supportsExtendedMetadata()) {
+        Epub::SyncMetadata meta;
+        self.epub->loadSyncMetadata(meta);
+      }
+      return nullptr;""")
     # No app is installed here. Record the request and deliver the result
     # through the same one-shot handler as the retained native parent.
     source+=sync.replace('resultHandler =', 'trace("wifi-select"); wifiCallback =')

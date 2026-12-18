@@ -1,6 +1,6 @@
 use super::{
     abi, app_abi,
-    book_owner::{queries, xml_error},
+    book_owner::{queries, xml_error, ReaderBook},
     progress_mapping::{self, Chapter, Diagnostic, Source},
     section_owner::CachedSection,
     EpubSession, ResourceAccess, Text,
@@ -8,9 +8,15 @@ use super::{
 use core::{ffi::c_void, ptr::NonNull};
 use xp_core::sync::mapping::{Position, Query};
 
+#[path = "progress_sync.rs"]
+mod sync;
+
+enum Owner<'a, 'lock> {
+    Reader(&'a EpubSession, &'a ResourceAccess<'lock>),
+    Sync(&'a ReaderBook),
+}
 struct Native<'a, 'lock> {
-    parent: &'a EpubSession,
-    _access: &'a ResourceAccess<'lock>,
+    owner: Owner<'a, 'lock>,
     book: NonNull<c_void>,
     section: Option<CachedSection>,
     section_spine: i32,
@@ -37,6 +43,15 @@ unsafe extern "C" fn consume_chunk(context: *mut c_void, bytes: *const u8, lengt
 }
 
 impl Native<'_, '_> {
+    fn resources(&self) -> (&'static app_abi::Resources, &'static abi::XpEpubLeaves) {
+        match self.owner {
+            Owner::Reader(session, access) => {
+                session.check_resources(access);
+                (session.resources, session.leaves)
+            }
+            Owner::Sync(book) => book.sync_resources(),
+        }
+    }
     fn href(&self, spine: i32) -> Option<Text> {
         let mut href: Option<Text> = None;
         unsafe {
@@ -94,8 +109,14 @@ impl<'parent, 'lock> Source for Native<'parent, 'lock> {
             }
             x if x == Query::CumulativeSize as u32 => {
                 return unsafe {
-                    queries::cumulative_size(self.book.as_ptr(), spine).map_or(-1, i64::from)
-                }
+                    // The sync facade reports an unreadable window as zero.
+                    let missing = if matches!(self.owner, Owner::Sync(_)) {
+                        0
+                    } else {
+                        -1
+                    };
+                    queries::cumulative_size(self.book.as_ptr(), spine).map_or(missing, i64::from)
+                };
             }
             x if x == Query::ItemSize as u32 => {
                 let Some(href) = self.href(spine) else {
@@ -114,9 +135,8 @@ impl<'parent, 'lock> Source for Native<'parent, 'lock> {
         }
         if self.section.is_none() || self.section_spine != spine {
             self.section = None;
-            self.section = unsafe {
-                CachedSection::open(self.book, spine, self.parent.resources, self.parent.leaves)
-            };
+            let (resources, leaves) = self.resources();
+            self.section = unsafe { CachedSection::open(self.book, spine, resources, leaves) };
             self.section_spine = spine;
         }
         let Some(section) = &self.section else {
@@ -144,9 +164,8 @@ impl<'parent, 'lock> Source for Native<'parent, 'lock> {
     }
     fn progress(&self, spine: i32, fraction: f32) -> Option<f32> {
         let progress = unsafe { queries::progress(self.book.as_ptr(), spine, fraction) };
-        if progress.is_none() {
-            self.parent
-                .loop_log_parts(1, &[b"Unreadable size window while saving mapped progress"]);
+        if let (None, Owner::Reader(parent, _)) = (progress, &self.owner) {
+            parent.loop_log_parts(1, &[b"Unreadable size window while saving mapped progress"]);
         }
         progress
     }
@@ -165,14 +184,15 @@ impl<'parent, 'lock> Source for Native<'parent, 'lock> {
             diagnostic,
             Diagnostic::ParserAllocation | Diagnostic::Xml { .. }
         ));
-        if unsafe { (self.parent.leaves.log_enabled)(severity) } == 0 {
+        let (_, leaves) = self.resources();
+        if unsafe { (leaves.log_enabled)(severity) } == 0 {
             return;
         }
         progress_mapping::diagnostics::emit(
             diagnostic,
             xml_error,
             |severity, origin, message| unsafe {
-                (self.parent.leaves.log)(
+                (leaves.log)(
                     severity,
                     app_abi::Text::from_bytes(origin),
                     app_abi::Text::from_bytes(message),
@@ -214,8 +234,7 @@ impl EpubSession {
         self.check_resources(access);
         progress_mapping::save(
             &mut Native {
-                parent: self,
-                _access: access,
+                owner: Owner::Reader(self, access),
                 book,
                 section: None,
                 section_spine: -1,
@@ -236,8 +255,7 @@ impl EpubSession {
         self.check_resources(access);
         progress_mapping::map(
             &mut Native {
-                parent: self,
-                _access: access,
+                owner: Owner::Reader(self, access),
                 book,
                 section: None,
                 section_spine: -1,

@@ -1,5 +1,7 @@
 #include <xp_ui_koreader.h>
 
+extern "C" void xp_test_koreader_saved(const XpKoServices*, uint8_t);
+
 #include <atomic>
 #include <cassert>
 #include <cstddef>
@@ -206,7 +208,10 @@ int main() {
   auto upload = std::async(std::launch::async, [&] {
     XpKoOptions options{};
     XpKoServices services{&context, call};
-    xp_ui_koreader_upload(&options, &services);
+    const XpKoUpload upload{.write = [](void*, const XpSyncRich*, const XpSyncSpan*) -> void* { return nullptr; },
+                            .extended = [](void*, const XpKoMetadata*) { std::abort(); },
+                            .sidecar = [](void*) { std::abort(); }};
+    xp_ui_koreader_upload(&options, &services, &upload);
   });
   waitFor(context.waiting);
   assert(!context.released && !destroyed);
@@ -265,21 +270,18 @@ int main() {
     trace = nullptr;
     struct SaveContext {
       AllocationTrace& title;
-      bool ok, saved = false, returned = false;
+      bool ok, returned = false, failed = false;
     } context{lifetime, path == 0};
     XpKoServices services{&context, [](void* raw, uint32_t op, uint32_t, uint32_t) -> uint32_t {
                             auto& c = *static_cast<SaveContext*>(raw);
                             assert(c.title.live == 0);
-                            if (op == XP_KO_SAVE_PROGRESS) {
-                              c.saved = true;
-                              return c.ok;
-                            }
+                            if (op == XP_KO_PUBLISH) c.failed = true;
                             if (op == XP_KO_RETURN_READER) c.returned = true;
                             return 0;
                           }};
     if (path < 2) {
-      xp_ui_koreader_save(&services);
-      assert(context.saved && context.returned == context.ok);
+      xp_test_koreader_saved(&services, context.ok);
+      assert(context.failed != context.ok && context.returned == context.ok);
     } else if (path == 2) {
       XpUiInput back{};
       back.released = XP_UI_BACK;

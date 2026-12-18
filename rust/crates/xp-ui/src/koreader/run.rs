@@ -13,13 +13,8 @@ pub enum Operation {
     FetchAlternate,
     AdoptAlternate,
     LoadBook,
-    MapPrimary,
-    Compare,
-    SaveProgress,
-    ClipSync,
-    UploadBuild,
-    UploadMetadata,
-    ReleaseBook,
+    ClipSync = 13,
+    ReleaseBook = 16,
     UploadSend,
     RadioStop,
     AuthRequest,
@@ -75,24 +70,18 @@ fn complete(s: &Services) {
     s.call(Operation::MarkReturn, 0, 0);
     s.repaint(1);
 }
-fn save_inner(s: &Services) {
-    if s.call(Operation::SaveProgress, 0, 0) == 0 {
+pub fn saved(s: &Services, success: bool) {
+    if !success {
         s.state(Phase::Failed, Message::SaveFailed);
         s.repaint(1);
     } else {
         s.call(Operation::ReturnReader, 0, 0);
     }
 }
-fn upload_inner(o: Options, s: &Services) {
+pub fn upload(s: &Services, build: impl FnOnce()) {
     s.state(Phase::Uploading, Message::Upload);
     s.repaint(2);
-    // Preserve the C++ float evaluation order and saturating boundary checks.
-    let percentage = o.local_percentage.clamp(0.0, 1.0);
-    let quantized = (percentage * 1_000_000.0 + 0.5) as u32;
-    s.call(Operation::UploadBuild, u32::from(o.rich), quantized);
-    if o.metadata != 0 {
-        s.call(Operation::UploadMetadata, u32::from(o.extended), 0);
-    }
+    build();
     s.call(Operation::ReleaseBook, 0, 0);
     let result = s.call(Operation::UploadSend, 0, 0);
     s.call(Operation::RadioStop, 0, 0);
@@ -104,13 +93,13 @@ fn upload_inner(o: Options, s: &Services) {
     s.call(Operation::MarkReturn, 0, 0);
     s.repaint(1);
 }
-pub fn upload(o: Options, s: Services) {
-    upload_inner(o, &s);
-}
-pub fn save(s: Services) {
-    save_inner(&s);
-}
-pub fn sync(o: Options, s: Services) {
+pub fn sync<T>(
+    o: Options,
+    s: Services,
+    build: impl FnOnce(),
+    map: impl FnOnce(bool) -> (u32, T),
+    save: impl FnOnce(T) -> bool,
+) {
     if s.call(Operation::HashPrimary, 0, 0) == 0 {
         s.state(Phase::Failed, Message::HashFailed);
         s.repaint(1);
@@ -140,7 +129,7 @@ pub fn sync(o: Options, s: Services) {
     if result == 6 {
         if o.smart != 0 {
             s.call(Operation::Diagnostic, 0, 0);
-            upload_inner(o, &s);
+            upload(&s, build);
         } else {
             s.state(Phase::Missing, Message::None);
             s.repaint(1);
@@ -156,15 +145,12 @@ pub fn sync(o: Options, s: Services) {
         s.repaint(1);
         return;
     }
-    // Mapping stays inside the original single framebuffer loan. The callback
-    // maps both borrowed records and selects through the existing Rust service.
-    s.call(Operation::MapPrimary, u32::from(alternate), 0);
-    let comparison = s.call(Operation::Compare, 0, 0);
+    let (comparison, remote) = map(alternate);
     if o.smart != 0 {
         s.call(Operation::Diagnostic, 1, comparison);
         match comparison {
             0 => {
-                upload_inner(o, &s);
+                upload(&s, build);
                 return;
             }
             1 => {
@@ -172,7 +158,7 @@ pub fn sync(o: Options, s: Services) {
                 return;
             }
             2 => {
-                save_inner(&s);
+                saved(&s, save(remote));
                 return;
             }
             _ => {

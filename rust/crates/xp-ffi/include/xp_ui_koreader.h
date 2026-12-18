@@ -1,4 +1,5 @@
 #pragma once
+#include "xp_ffi.h"
 #include "xp_ui.h"
 #include "xp_ui_settings.h"
 #ifdef __cplusplus
@@ -43,8 +44,7 @@ typedef enum {
   XP_KO_SERVICE_ERROR
 } XpKoMessage;
 // Callback operations are resource access or visible effects. Return values
-// are 0/1 for predicates, KOReaderSyncClient::Error for requests, and the
-// existing ProgressComparison discriminant for COMPARE.
+// are 0/1 for predicates, KOReaderSyncClient::Error for requests.
 typedef enum {
   XP_KO_PUBLISH = 0,
   XP_KO_REPAINT,
@@ -56,13 +56,8 @@ typedef enum {
   XP_KO_FETCH_ALTERNATE,
   XP_KO_ADOPT_ALTERNATE,
   XP_KO_LOAD_BOOK,
-  XP_KO_MAP_PRIMARY,
-  XP_KO_COMPARE,
-  XP_KO_SAVE_PROGRESS,
-  XP_KO_CLIP_SYNC,
-  XP_KO_UPLOAD_BUILD,
-  XP_KO_UPLOAD_METADATA,
-  XP_KO_RELEASE_BOOK,
+  XP_KO_CLIP_SYNC = 13,
+  XP_KO_RELEASE_BOOK = 16,
   XP_KO_UPLOAD_SEND,
   XP_KO_RADIO_STOP,
   XP_KO_AUTH_REQUEST,
@@ -96,13 +91,48 @@ XpUiEffect xp_ui_koreader_update(XpKoState*, const XpUiInput*);
 // queue the Wi-Fi owner. Neither its callbacks nor the drain retain services.
 typedef enum { XP_KO_INIT_FAILED, XP_KO_READY, XP_KO_FROZEN } XpKoInit;
 // Entry and Wi-Fi results select the next native continuation. Only RUN
-// borrows options, inside the existing reentry and power-save guards.
+// borrows options and progress, inside the existing reentry and power-save guards.
 typedef enum { XP_KO_ENTER, XP_KO_CONNECTED, XP_KO_CANCELLED, XP_KO_RUN } XpKoEvent;
 typedef enum { XP_KO_DONE, XP_KO_WAIT_WIFI, XP_KO_START_SYNC } XpKoNext;
-uint8_t xp_ui_koreader_sync(uint8_t event, uint8_t plugin, const XpKoOptions*, const XpKoServices*);
-void xp_ui_koreader_upload(const XpKoOptions*, const XpKoServices*);
+// Strings and the cache-only book are borrowed from the activity after LoadBook.
+// select copies the result and may move the chosen record, ending the string loans.
+typedef struct {
+  XpSyncSpan path, rich_path;
+  float percentage;
+  XpSyncRich rich;
+  uint8_t has_rich;
+} XpKoRecord;
+typedef struct {
+  void* book;
+  XpSyncPosition local;
+  XpKoRecord primary, alternate;
+} XpKoRecords;
+typedef struct {
+  XpSyncSpan isbn, asin, series;
+  float index;
+  uint8_t has_index;
+} XpKoMetadata;
+// write lends the optional sync book through extended metadata lookup. Null rich and filename pointers
+// omit those fields. The filename borrows path and is not NUL-terminated.
+typedef struct {
+  XpSyncSpan path;
+  int32_t spine, page, pages;
+  uint16_t paragraph;
+  uint8_t has_paragraph;
+  void* (*write)(void*, const XpSyncRich*, const XpSyncSpan* filename);
+  void (*extended)(void*, const XpKoMetadata*);
+  void (*sidecar)(void*);
+} XpKoUpload;
+typedef struct {
+  XpKoUpload upload;
+  void (*read)(void*, uint8_t alternate, XpKoRecords*);
+  void (*select)(void*, uint8_t compared, uint8_t use_alternate, const XpSyncPosition*);
+} XpKoProgress;
+uint8_t xp_ui_koreader_sync(uint8_t event, uint8_t plugin, const XpKoOptions*, const XpKoServices*,
+                            const XpKoProgress*);
+void xp_ui_koreader_upload(const XpKoOptions*, const XpKoServices*, const XpKoUpload*);
 void xp_ui_koreader_auth(uint8_t signup, const XpKoServices*);
-void xp_ui_koreader_save(const XpKoServices*);
+void xp_ui_koreader_save(const XpKoServices*, XpSyncSpan cache, const XpSyncPosition*);
 
 typedef struct {
   XpUiListStyle list;

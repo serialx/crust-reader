@@ -19,8 +19,13 @@ def section_command(root, work, source, binary, archive=None):
     command = compile_command(root, work, source, binary, archive=archive)
     # SDCardManager opens writers with O_RDWR; active Page reads use that same handle.
     storage = work / 'stubs/HalStorage.h'
-    storage.write_text(storage.read_text().replace('std::fopen(path, mode)',
-        'std::fopen(path, std::strcmp(mode, "wb") == 0 ? "w+b" : mode)'))
+    stub = replace_once(storage.read_text(), 'std::fopen(path, mode)',
+                        'std::fopen(path, std::strcmp(mode, "wb") == 0 ? "w+b" : mode)')
+    stub = replace_once(stub, 'bool flush() {', 'bool flush() { printf("flush %s\\n", path_.c_str());')
+    remove = 'bool remove(const std::string& path) {'
+    stub = replace_once(stub, remove, remove + ' printf("remove %s\\n", path.c_str());')
+    rename = 'bool rename(const char* from, const char* to) {'
+    storage.write_text(replace_once(stub, rename, rename + ' printf("rename %s %s\\n", from, to);'))
     includes = [
         'lib/KOReaderSync', 'lib/Epub', 'lib/hal', 'test/section_golden/stubs',
         'test/section_golden', 'lib/EpdFont', 'lib/GfxRenderer', 'lib/AsciiText',

@@ -3,7 +3,7 @@ pub mod abi;
 mod run;
 mod state;
 mod view;
-pub use run::{Operation, Options, Services};
+pub use run::{saved, sync, upload, Operation, Options, Services};
 pub use state::{Message, Phase, State};
 pub use view::Layout;
 

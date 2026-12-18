@@ -417,7 +417,7 @@ impl EpubSession {
         let Some(cache) = self.cache_path(access, b"") else {
             return false;
         };
-        if !super::persistence::save_progress(self.leaves, &cache, &data[..size as usize]) {
+        if !super::persistence::save_progress(self.leaves, cache.bytes(), &data[..size as usize]) {
             return false;
         };
         self.loop_log_formatted(

@@ -106,5 +106,26 @@ pub unsafe extern "C" fn xp_sync_book_test_open(
     unsafe extern "C" fn now() -> u32 {
         panic!("sync must never index a book")
     }
-    unsafe { open(path, cache, out, resources, leaves, now) }
+    let owner = unsafe { open(path, cache, out, resources, leaves, now) }?;
+    // After the cache-only open, TXT streaming samples the clock for diagnostics.
+    unsafe extern "C" fn stream_time() -> u32 {
+        0
+    }
+    unsafe { (*owner.cast::<ReaderBook>().as_ptr()).now = stream_time };
+    Some(owner)
+}
+
+impl ReaderBook {
+    pub(in crate::app::epub) fn sync_metadata(
+        &self,
+        copy: impl FnOnce(&[u8], &[u8], &[u8], Option<f32>),
+    ) -> Result<(), ()> {
+        super::package::document::sync_metadata(&queries::items(self), copy)
+    }
+
+    pub(in crate::app::epub) fn sync_resources(
+        &self,
+    ) -> (&'static app_abi::Resources, &'static XpEpubLeaves) {
+        (self.resources, self.cache.file.leaves)
+    }
 }

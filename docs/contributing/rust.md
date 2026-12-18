@@ -645,9 +645,18 @@ Normal host sessions use that same Rust ownership path. Native comparison
 fixtures and KOReader sync borrow six `XpEpubBookBorrow` queries. The reader
 drops its own book before starting sync. The sync child resolves the cache
 directory once and opens a separate cache-only `ReaderBook` on first demand.
-It uses the same metadata validation as Home. The native facade retains the
-source path for extended metadata. Title and author bytes belong to the Rust
-book until the facade is released. Upload waits for the draw before release.
+It uses the same metadata validation as Home. Rust maps the primary and
+alternate records directly against that book under a single render lock and
+framebuffer loan. Each rich-position retry opens its own section. The child
+copies the selected position before the loan ends. Both the automatic pull
+and the manual remote choice use the reader's progress writer with a page
+count of zero and the optional visible offset.
+
+For uploads, Rust prepares the rich position and filename. The native child
+copies the title and author from the cache-only book. Extended metadata uses
+one ZIP cursor for the container and OPF. Rust closes the source before the
+child copies the fields and drops the parser before the sidecar read. Upload
+waits for the draw before releasing the book.
 On other returning exits the child destroys the facade before its book. A
 nonreturning silent restart reclaims both.
 Home and Sleep use the shared Rust load transaction with the cache path

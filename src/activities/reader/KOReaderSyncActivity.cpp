@@ -9,16 +9,13 @@
 #include <esp_wifi.h>
 
 #include <algorithm>
-#include <cassert>
 
-#include "Epub/Section.h"
-#include "EpubReaderUtils.h"
 #include "KOReaderCredentialStore.h"
 #include "KOReaderDocumentId.h"
 #include "MappedInputManager.h"
-#include "ProgressComparison.h"
 #include "ReaderUtils.h"
 #include "SilentRestart.h"
+#include "SyncBridge.h"
 #include "activities/ActivityManager.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -96,6 +93,59 @@ XpKoOptions KOReaderSyncActivity::options() const {
           0,
           {0, 0}};
 }
+XpKoUpload KOReaderSyncActivity::uploadRecord() const {
+  return {syncSpan(epubPath),
+          localPosition.spineIndex,
+          localPosition.pageNumber,
+          localPosition.totalPages,
+          localPosition.paragraphIndex,
+          localPosition.hasParagraphIndex,
+          [](void* context, const XpSyncRich* rich, const XpSyncSpan* filename) -> void* {
+            auto& self = *static_cast<KOReaderSyncActivity*>(context);
+            self.scratch = {};
+            self.scratch.document = self.documentHash;
+            self.scratch.progress = self.localProgress.xpath;
+            self.scratch.percentage = self.localProgress.percentage;
+            if (rich) {
+              KOReaderRichPosition position;
+              position.pctQ = rich->pct;
+              position.spineIndex = rich->spine;
+              position.pageNumber = rich->page;
+              position.totalPages = rich->pages;
+              if (rich->has_paragraph) position.paragraphIndex = rich->paragraph;
+              position.xpath = self.localProgress.xpath;
+              self.scratch.position = std::move(position);
+            }
+            if (!filename) return nullptr;
+            self.ensureEpubLoaded();
+            KOReaderMetadata meta;
+            meta.filename.assign(reinterpret_cast<const char*>(filename->data), filename->len);
+            if (self.epub) {
+              meta.title.assign(reinterpret_cast<const char*>(self.title.data), self.title.len);
+              meta.authors.assign(reinterpret_cast<const char*>(self.author.data), self.author.len);
+            } else {
+              LOG_ERR("KOSync", "Epub unavailable for metadata; sending filename only");
+            }
+            self.scratch.metadata = std::move(meta);
+            return self.syncBook.get();
+          },
+          [](void* context, const XpKoMetadata* fields) {
+            if (!fields) {
+              LOG_DBG("KOSync", "Could not read extended EPUB metadata; sending core metadata only");
+              return;
+            }
+            auto& meta = *static_cast<KOReaderSyncActivity*>(context)->scratch.metadata;
+            meta.isbn.assign(reinterpret_cast<const char*>(fields->isbn.data), fields->isbn.len);
+            meta.asin.assign(reinterpret_cast<const char*>(fields->asin.data), fields->asin.len);
+            meta.series.assign(reinterpret_cast<const char*>(fields->series.data), fields->series.len);
+            if (fields->has_index) meta.seriesIndex = fields->index;
+          },
+          [](void* context) {
+            auto& self = *static_cast<KOReaderSyncActivity*>(context);
+            Storage.readFileToString("KOSync", self.epubPath + ".meta.json", 2 * 1024,
+                                     self.scratch.metadata->extraJson);
+          }};
+}
 void KOReaderSyncActivity::returnToReader() { activityManager.goToReader(epubPath); }
 void KOReaderSyncActivity::performSync() {
   RunGuard guard(runActive);
@@ -103,7 +153,43 @@ void KOReaderSyncActivity::performSync() {
   WifiPowerSaveGuard psGuard;
   const auto config = options();
   const XpKoServices services{this, &KOReaderSyncActivity::service};
-  xp_ui_koreader_sync(XP_KO_RUN, model.plugin, &config, &services);
+  const XpKoProgress progress{
+      uploadRecord(),
+      [](void* context, uint8_t alternate, XpKoRecords* out) {
+        const auto& self = *static_cast<KOReaderSyncActivity*>(context);
+        const auto record = [](const KOReaderProgress& value) {
+          XpKoRecord row{};
+          row.path = syncSpan(value.progress);
+          row.percentage = value.percentage;
+          if (value.position) {
+            const auto& rich = *value.position;
+            row.has_rich = 1;
+            row.rich_path = syncSpan(rich.xpath);
+            row.rich = {rich.pctQ,
+                        rich.spineIndex,
+                        rich.pageNumber,
+                        rich.totalPages,
+                        rich.paragraphIndex.value_or(0),
+                        rich.paragraphIndex.has_value()};
+          }
+          return row;
+        };
+        out->book = self.syncBook.get();
+        out->local = syncPosition(self.localPosition);
+        out->primary = record(self.remoteProgress);
+        if (alternate) out->alternate = record(self.scratch);
+      },
+      [](void* context, uint8_t compared, uint8_t useAlternate, const XpSyncPosition* position) {
+        auto& self = *static_cast<KOReaderSyncActivity*>(context);
+        self.remotePosition = syncPosition(*position);
+        if (useAlternate) {
+          self.remoteProgress = std::move(self.scratch);
+          LOG_DBG("KOSync", "Selected alternate remote record after mapped-position comparison");
+        } else if (compared) {
+          LOG_DBG("KOSync", "Kept primary remote record after mapped-position comparison");
+        }
+      }};
+  xp_ui_koreader_sync(XP_KO_RUN, model.plugin, &config, &services, &progress);
   [[maybe_unused]] KOReaderProgress released = std::move(scratch);
 }
 void KOReaderSyncActivity::performUpload() {
@@ -111,7 +197,8 @@ void KOReaderSyncActivity::performUpload() {
   if (!guard) return;
   const auto config = options();
   const XpKoServices services{this, &KOReaderSyncActivity::service};
-  xp_ui_koreader_upload(&config, &services);
+  const auto upload = uploadRecord();
+  xp_ui_koreader_upload(&config, &services, &upload);
   [[maybe_unused]] KOReaderProgress released = std::move(scratch);
 }
 void KOReaderSyncActivity::startUpload() {
@@ -120,7 +207,7 @@ void KOReaderSyncActivity::startUpload() {
 }
 XpKoNext KOReaderSyncActivity::syncEvent(XpKoEvent event) {
   const XpKoServices services{this, &KOReaderSyncActivity::service};
-  const auto next = static_cast<XpKoNext>(xp_ui_koreader_sync(event, model.plugin, nullptr, &services));
+  const auto next = static_cast<XpKoNext>(xp_ui_koreader_sync(event, model.plugin, nullptr, &services, nullptr));
   if (next == XP_KO_START_SYNC) performSync();
   return next;
 }
@@ -151,7 +238,8 @@ void KOReaderSyncActivity::performEffect(const XpUiEffect& effect) {
           RunGuard guard(runActive);
           if (!guard) return;
           const XpKoServices services{this, &KOReaderSyncActivity::service};
-          xp_ui_koreader_save(&services);
+          const auto position = syncPosition(remotePosition);
+          xp_ui_koreader_save(&services, syncSpan(epub->getCachePath()), &position);
           break;
         }
         case 1:
@@ -252,92 +340,12 @@ uint32_t KOReaderSyncActivity::service(XpKoOperation operation, uint32_t a, uint
     case XP_KO_LOAD_BOOK:
       ensureEpubLoaded();
       return epub != nullptr;
-    case XP_KO_MAP_PRIMARY: {
-      RenderLock lock;
-      GfxRenderer::FrameBufferLoan loan(renderer);
-      const auto map = [&](const KOReaderProgress& progress) {
-        const SavedProgressPosition koPos = {progress.progress, progress.percentage};
-        auto mapped =
-            ProgressMapper::toCrossPoint(epub, koPos, renderer, localPosition.spineIndex, localPosition.totalPages);
-        if (!mapped.hasVisibleTextOffset && progress.position.has_value()) {
-          if (const auto richMapped = ProgressMapper::fromRichPosition(epub, *progress.position, renderer,
-                                                                       progress.position->xpath == progress.progress))
-            mapped = *richMapped;
-        }
-        return mapped;
-      };
-      remotePosition = map(remoteProgress);
-      if (a) {
-        const auto alternate = map(scratch);
-        if (selectRemoteRecord(remotePosition, remoteProgress.percentage, alternate, scratch.percentage) ==
-            RemoteRecordChoice::Alternate) {
-          remoteProgress = std::move(scratch);
-          remotePosition = alternate;
-          LOG_DBG("KOSync", "Selected alternate remote record after mapped-position comparison");
-        } else {
-          LOG_DBG("KOSync", "Kept primary remote record after mapped-position comparison");
-        }
-      }
-      return 0;
-    }
-    case XP_KO_COMPARE:
-      return static_cast<uint32_t>(
-          compareProgress(localPosition, localProgress.percentage, remotePosition, remoteProgress.percentage));
-    case XP_KO_SAVE_PROGRESS: {
-      assert(epub);
-      std::optional<uint32_t> offset;
-      if (remotePosition.hasVisibleTextOffset) offset = remotePosition.visibleTextOffset;
-      return EpubReaderUtils::saveProgress(*epub, remotePosition.spineIndex, remotePosition.pageNumber, 0, offset);
-    }
     case XP_KO_CLIP_SYNC: {
 #if defined(CONFIG_IDF_TARGET_ESP32C3) && CONFIG_IDF_TARGET_ESP32C3
       RenderLock lock;
       GfxRenderer::FrameBufferLoan loan(renderer);
 #endif
       return syncEngine::syncExtensions(epubPath, documentHash);
-    }
-    case XP_KO_UPLOAD_BUILD: {
-      scratch = {};
-      scratch.document = documentHash;
-      scratch.progress = localProgress.xpath;
-      scratch.percentage = localProgress.percentage;
-      if (a) {
-        KOReaderRichPosition position;
-        position.pctQ = b;
-        position.spineIndex = static_cast<uint16_t>(localPosition.spineIndex);
-        position.pageNumber = static_cast<uint16_t>(localPosition.pageNumber);
-        position.totalPages = static_cast<uint16_t>(localPosition.totalPages > 0 ? localPosition.totalPages : 1);
-        if (localPosition.hasParagraphIndex) position.paragraphIndex = localPosition.paragraphIndex;
-        position.xpath = localProgress.xpath;
-        scratch.position = std::move(position);
-      }
-      return 0;
-    }
-    case XP_KO_UPLOAD_METADATA: {
-      ensureEpubLoaded();
-      KOReaderMetadata meta;
-      const auto slash = epubPath.rfind('/');
-      meta.filename = slash == std::string::npos ? epubPath : epubPath.substr(slash + 1);
-      if (epub) {
-        meta.title.assign(reinterpret_cast<const char*>(title.data), title.len);
-        meta.authors.assign(reinterpret_cast<const char*>(author.data), author.len);
-        if (a) {
-          Epub::SyncMetadata syncMetadata;
-          if (epub->loadSyncMetadata(syncMetadata)) {
-            meta.isbn = std::move(syncMetadata.isbn);
-            meta.asin = std::move(syncMetadata.asin);
-            meta.series = std::move(syncMetadata.series);
-            meta.seriesIndex = syncMetadata.seriesIndex;
-          } else {
-            LOG_DBG("KOSync", "Could not read extended EPUB metadata; sending core metadata only");
-          }
-        }
-      } else {
-        LOG_ERR("KOSync", "Epub unavailable for metadata; sending filename only");
-      }
-      Storage.readFileToString("KOSync", epubPath + ".meta.json", 2 * 1024, meta.extraJson);
-      scratch.metadata = std::move(meta);
-      return 0;
     }
     case XP_KO_RELEASE_BOOK:
       releaseEpub();

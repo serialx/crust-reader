@@ -28,7 +28,8 @@ static void checkBookLifetime() {
     auto owner = child();
     owner->onEnter();
     assert(live && owner->epub && opens == cycle && closes == cycle - 1);
-    owner->service(XP_KO_UPLOAD_METADATA, 1, 0);
+    const auto filename = syncSpan(owner->epubPath);
+    owner->uploadRecord().write(owner.get(), nullptr, &filename);
     assert(opens == cycle && attempts == cycle + 1);
     if (cycle == 1) {
       owner->performEffect({.kind = XP_UI_CANCEL});

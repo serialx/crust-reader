@@ -77,6 +77,21 @@ def qualify(spec, functions, blocks, att, work, proof):
         slot = int(line.split()[0], 16) + 8 + offset
         assert _elf_words(image, slot, 1) == [int(functions[target]["address"], 16)]
 
+    # Reader and sync pass the same document writer to Archive::stream.
+    document = "xp_ffi::app::epub::book_owner::package::document"
+    old_write = f"<{document}::Context>::call::write"
+    writer = one(f"{document}::write")
+    for label, row in spec["routes"].items():
+        chain = row["segments"]
+        if old_write in chain:
+            chain[chain.index(old_write)] = writer
+            proof.setdefault("document writer", {})[label] = writer
+    for edge in att["edges"]:
+        for field in ("caller", "callee"):
+            if edge[field] == old_write:
+                edge[field] = writer
+                edge["source"] = "rust/crates/xp-ffi/src/app/epub/book_owner/package/document.rs:404"
+
     # Reader and Home share the metadata loader. The version read still uses file_read.
     warm = spec["routes"]["warm-cache-physical-read"]["segments"]
     index = warm.index("<xp_ffi::app::epub::book_owner::BookCache>::load")

@@ -1,7 +1,7 @@
 use core::ffi::c_char;
 use xp_ui::{
     ffi::{Buffer, SceneView},
-    koreader::{abi, Layout, Options, Services, State},
+    koreader::{abi, Layout, Services, State},
     model::{Effect, Input, Interest},
 };
 macro_rules! export {
@@ -21,31 +21,7 @@ export!(xp_ui_koreader_mark_return(s:*mut State,t:u32)->()=mark_return);
 export!(xp_ui_koreader_busy(s:*const State)->u8=busy);
 export!(xp_ui_koreader_interest(s:*const State,t:u32)->Interest=interest);
 export!(xp_ui_koreader_update(s:*mut State,i:*const Input)->Effect=update);
-/// # Safety
-/// The service context lives through the call. RUN alone lends options.
-/// Neither the service descriptor nor its context is stored in the child.
-#[no_mangle]
-#[inline(never)]
-pub unsafe extern "C" fn xp_ui_koreader_sync(
-    event: u8,
-    plugin: u8,
-    o: *const Options,
-    s: *const Services,
-) -> u8 {
-    unsafe {
-        abi::sync(
-            event,
-            plugin,
-            o,
-            s,
-            crate::app::push_sync_wifi,
-            crate::plugin::drain::after_join,
-        )
-    }
-}
-export!(xp_ui_koreader_upload(o:*const Options,s:*const Services)->()=upload);
 export!(xp_ui_koreader_auth(k:u8,s:*const Services)->()=auth);
-export!(xp_ui_koreader_save(s:*const Services)->()=save);
 export!(xp_ui_koreader_view(s:*const State,l:*const Layout,b:*const Buffer,o:*mut SceneView)->u8=view);
 export!(xp_ui_koreader_url_empty(p:*const u8,n:u32)->u8=url_empty);
 #[no_mangle]

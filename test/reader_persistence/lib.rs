@@ -294,7 +294,7 @@ mod tests {
                     ..Default::default()
                 }
             });
-            let ok = persistence::save_progress(&LEAVES, &cache(), b"0123456789");
+            let ok = persistence::save_progress(&LEAVES, cache().bytes(), b"0123456789");
             STATE.with_borrow(|s| {
                 let expected: &[&str] = match failure {
                     "open" => &["open", "error:Could not open temp progress file for write: /cache/progress.bin.tmp"],

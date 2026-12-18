@@ -379,7 +379,7 @@
   "<xp_ffi::app::epub::book_owner::zip::Extract>::services::write": {
     "source": "rust/crates/xp-ffi/src/app/epub/book_owner/zip.rs:458",
     "targets": [
-      "<xp_ffi::app::epub::book_owner::package::document::Context>::call::write",
+      "xp_ffi::app::epub::book_owner::package::document::write",
       "<xp_ffi::app::epub::section_owner::owner::ReaderSection>::start::write",
       "xp_native_page_image_write"
     ]
@@ -2058,7 +2058,7 @@
     ]
   },
   "xp_ui_koreader_sync": {
-    "source": "rust/crates/xp-ui/src/koreader/run.rs:41",
+    "source": "rust/crates/xp-ui/src/koreader/run.rs:38",
     "targets": [
       "KOReaderSyncActivity::service(void*, unsigned long, unsigned long, unsigned long)"
     ]

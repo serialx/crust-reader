@@ -60,7 +60,7 @@ struct Adapter<'a, S> {
     xpath: Text,
     failed: bool,
 }
-unsafe fn span<'a>(value: Span) -> &'a [u8] {
+pub(super) unsafe fn span<'a>(value: Span) -> &'a [u8] {
     if value.len == 0 {
         &[]
     } else {
@@ -175,6 +175,20 @@ pub(super) fn save<S: Source>(source: &mut S, position: &Position) -> Option<Sav
     })
 }
 #[inline(never)]
+pub(super) fn map_position(
+    source: &mut impl Source,
+    xpath: &[u8],
+    percentage: f32,
+    current: i32,
+    pages: i32,
+) -> Position {
+    let mut adapter = Adapter {
+        source,
+        xpath: Text::default(),
+        failed: false,
+    };
+    mapping::map(&adapter.services(), xpath, percentage, current, pages, 0)
+}
 pub(super) fn map(
     source: &mut impl Source,
     xpath: &[u8],
@@ -182,11 +196,20 @@ pub(super) fn map(
     current: i32,
     pages: i32,
 ) -> Option<Position> {
+    let position = map_position(source, xpath, percentage, current, pages);
+    (position.spine >= 0).then_some(position)
+}
+
+pub(super) fn rich(
+    source: &mut impl Source,
+    rich: &mapping::Rich,
+    path: &[u8],
+    tried: bool,
+) -> Option<Position> {
     let mut adapter = Adapter {
         source,
         xpath: Text::default(),
         failed: false,
     };
-    let position = mapping::map(&adapter.services(), xpath, percentage, current, pages, 0);
-    (position.spine >= 0).then_some(position)
+    mapping::rich(&adapter.services(), rich, path, tried)
 }

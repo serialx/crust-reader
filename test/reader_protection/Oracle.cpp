@@ -17,6 +17,8 @@
 #include <fstream>
 #include <iterator>
 
+#include "sync_roundtrip.h"
+
 extern "C" bool xp_app_test_protection_key_wiped();
 extern "C" void* xp_sync_book_test_open(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText,
                                         XpSyncBookView*);
@@ -361,6 +363,7 @@ int main(int argc, char** argv) {
       if (owner) {
         assert(owned(sync.title) == "Cached protected book" && owned(sync.author) == "Test");
         assert(sync.view.spine_count == 1 && sync.queries->cumulative(owner, 0) == expected.size());
+        if (suffix == ".cache") checkSyncRoundTrip(owner);
         xp_sync_book_close(owner);
         assert(__asan_address_is_poisoned(protection_test::liveBook));
       }

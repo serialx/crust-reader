@@ -137,7 +137,7 @@ class PortTests(unittest.TestCase):
         release = ports.policy(directory / "policy.txt")
         with self.assertRaisesRegex(ValueError, "release-only imports present"):
             ports.comparison_policy(
-                directory / "fbf-compare.policy", release, {"xp_native_simple_band_prepare"}
+                directory / "fbf-compare.policy", release, {"xp_native_simple_band_release"}
             )
 
     def test_comparison_exclusions_are_not_release_policy(self):
@@ -149,7 +149,7 @@ class PortTests(unittest.TestCase):
                     ports.policy(path)
 
     def test_comparison_still_requires_other_release_pairs(self):
-        excluded = ("xp_native_simple_band_prepare", "target")
+        excluded = ("xp_native_simple_band_release", "target")
         required = ("another_import", "target")
         release = {excluded, required}
         lock = ports.comparison_lock(release, set(), {excluded[0]})

@@ -53,6 +53,11 @@ static_assert(offsetof(XpUiTextPreviewGeometry, gap) == 20);
 static_assert(offsetof(XpUiTextPreviewGeometry, caption_visible) == 24);
 static_assert(offsetof(XpUiTextPreviewGeometry, text_visible) == 25);
 static_assert(offsetof(XpUiTextPreviewGeometry, reserved) == 26);
+static_assert(sizeof(XpUiTextSample) == 7 * sizeof(void*) + 16);
+static_assert(offsetof(XpUiTextSample, language) == 7 * sizeof(void*));
+static_assert(offsetof(XpUiTextSample, padding) == 7 * sizeof(void*) + 8);
+static_assert(offsetof(XpUiTextSample, prewarm) == 7 * sizeof(void*) + 14);
+static_assert(sizeof(XpUiTextPreviewOps) == 2 * sizeof(void*));
 static_assert(XP_UI_TEXT_FAMILY > XP_UI_SCROLL && XP_UI_TEXT_SIZE == XP_UI_TEXT_FAMILY + 1 &&
               XP_UI_TEXT_SAVE == XP_UI_TEXT_SIZE + 1 && XP_UI_TEXT_OPTIONS == XP_UI_TEXT_SAVE + 1);
 

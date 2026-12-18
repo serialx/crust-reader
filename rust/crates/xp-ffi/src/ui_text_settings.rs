@@ -20,7 +20,19 @@ macro_rules! export {
 export!(xp_ui_text_init(s:*mut State,t:u8,f:i32,z:i32,fc:u16,sc:u16,l:u8)=>unsafe{ffi::init(s,t,f,z,fc,sc,l)});
 export!(xp_ui_text_interest(s:*const State,n:u32)->Interest=>unsafe{ffi::interest(s,n)});
 export!(xp_ui_text_update(s:*mut State,i:*const Input)->Effect=>unsafe{ffi::update(s,i)});
-export!(xp_ui_text_publish(s:*mut State,n:*const State,c:i32)=>unsafe{ffi::publish(s,n,c)});
+/// # Safety
+/// The model lock protects both disjoint state and hit banks until return.
+#[no_mangle]
+pub unsafe extern "C" fn xp_ui_text_publish(
+    state: &mut State,
+    next: &State,
+    scroll: i32,
+    published: &mut Hits,
+    hits: &Hits,
+) {
+    state.publish(next, scroll);
+    *published = *hits;
+}
 export!(xp_ui_text_view(s:*const State,l:*const Layout,r:*const Rows,b:*const Buffer,n:*mut State,o:*mut SceneView,h:*mut Hits)->u8=>unsafe{ffi::view(s,l,r,b,n,o,h)});
 export!(xp_ui_text_edit(s:*const State,r:i32,v:*const Values)->Edit=>unsafe{ffi::edit(s,r,v)});
 export!(xp_ui_text_label(l:u8,k:u8,i:u8,v:u8,s:*mut c_char,c:u16)->*const c_char=>unsafe{ffi::label(l,k,i,v,s,c)});

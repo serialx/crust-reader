@@ -592,6 +592,15 @@
       "activity": "TextSettings"
     },
     {
+      "source": "src/activities/settings/TextSettingsBands.cpp",
+      "status": "shared-implementation",
+      "groups": [
+        "reader-settings",
+        "reader-text"
+      ],
+      "reason": "Text Settings records the preview and replays it under option popups."
+    },
+    {
       "source": "src/activities/settings/TextSettingsPreview.cpp",
       "status": "shared-implementation",
       "reason": "No separate activity entry; exercised through its concrete callers."

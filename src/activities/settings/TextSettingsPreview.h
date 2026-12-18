@@ -18,6 +18,7 @@ struct Preview {
   XpUiTextPreviewGeometry geometry{};
   int lineHeight = 0;
   const PreviewLayout* page = nullptr;
+  explicit Preview(int fontId);
   Preview(const GfxRenderer&, int padding, int labelGap, Rect bounds);
   void layOut(const GfxRenderer&, PreviewLayout&);
   void drawCaption(const GfxRenderer&, const char* caption) const;

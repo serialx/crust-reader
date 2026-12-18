@@ -322,11 +322,8 @@ unsafe fn status(services: &abi::Resources, c: &Command, clip: Rect, data: &Pain
     }
 }
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
+// Match the shared band presenter in wifi::present.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
 #[no_mangle]
 /// # Safety
 /// The saved presentation lends the command, terminated label and FlowText scratch under the render lock.

@@ -1181,7 +1181,7 @@
       "FileBrowserActivity::freezeResource(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "LibraryListActivity::freezeResource(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "SettingsUiActivity::render(RenderLock&&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
-      "TextSettingsActivity::prepareTextBands(ListBandPresentation&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
+      "textsettings::(anonymous namespace)::Capture::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "UpdateUiActivity::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "freezeNetworkModeRow(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
     ]
@@ -2073,6 +2073,12 @@
     "source": "rust/crates/xp-ui/src/scene.rs:326",
     "targets": [
       "ListBandPresentation::recordList(bool (*)(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect), void*)::{lambda(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)#1}::_FUN(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)"
+    ]
+  },
+  "xp_ui_text_present": {
+    "source": "src/activities/settings/TextSettingsActivity.cpp:238-241",
+    "targets": [
+      "TextSettingsActivity::tryTextBands(XpUiScene const&)::{lambda(void*, XpUiScene const*)#1}::_FUN(void*, XpUiScene const*)"
     ]
   },
   "xp_web_lifecycle": {

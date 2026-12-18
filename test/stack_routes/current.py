@@ -717,8 +717,9 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
             return
     if owner == "TextSettingsActivity":
         prefix = [one(owner+"::renderTextBands(")]
-        freeze = one(owner+"::prepareTextBands(", "::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN")
-        prepare = [one(owner+"::tryTextBands("), one(owner+"::prepareTextBands(")]
+        freeze = one("textsettings::(anonymous namespace)::Capture::freeze(")
+        prepare = [one(owner+"::tryTextBands("), "xp_ui_text_present", "xp_native_simple_band_prepare",
+                   one("textsettings::Bands::prepare(")]
     elif owner == "UpdateUiActivity":
         prefix = [one(owner+"::prepareUpdateBands(")]
         freeze = one(owner+"::freeze(")
@@ -745,7 +746,12 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
             chain[i:i] = prefix
         return
     if original in chain and chain[chain.index(original)+1].startswith("RustActivityAdapter::publishRustScene("):
-        chain[i:chain.index(original)+1] = prefix + prepare[:1] + [one("RustActivityAdapter::finishPaintedScene(")]
+        if owner == "TextSettingsActivity":
+            publish = one(owner+"::tryTextBands(", "::{lambda(void*, XpUiScene const*)#1}::_FUN")
+            bind("xp_ui_text_present", publish, "src/activities/settings/TextSettingsActivity.cpp:238, synchronous publication")
+            chain[i:chain.index(original)+1] = prefix + prepare[:2] + [publish]
+        else:
+            chain[i:chain.index(original)+1] = prefix + prepare[:1] + [one("RustActivityAdapter::finishPaintedScene(")]
         return
     source = "src/components/ListBandPresentation.cpp:469-499 and " + owner + "::render"
     bind(callback, freeze, source)

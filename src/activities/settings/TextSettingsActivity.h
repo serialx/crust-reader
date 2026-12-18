@@ -65,7 +65,7 @@ class TextSettingsActivity final : public RustActivityAdapter {
   const char* text(uint32_t handle) const;
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   bool tryTextBands(const XpUiScene&);
-  bool prepareTextBands(ListBandPresentation&);
+  static const char* bandLabel(void*, uint32_t);
   static bool replayText(void*, PresentationSource::Use, void*, DetachedRows*, bool);
   void renderTextBands();
 #endif

@@ -224,6 +224,17 @@ def rebind_dimensions(name, steps):
     steps[i] = probe
 
 
+def page_painter(steps, i):
+    # The buffered Text Settings preview was the last C3 user of xp_page_paint.
+    # Check the live predecessor even before rebinding the frozen route prefix.
+    if steps[i] != "xp_page_paint" or steps[i] in by_name:
+        return steps[i]
+    if steps[i-2].startswith("DefinitionPayload::drawBody("):
+        return "xp_ffi::page_render::direct::paint_request_current"
+    assert steps[i-2].startswith("ClipSelectionActivity::rustResources(")
+    return "xp_ffi::page_render::direct::record"
+
+
 for name, row in spec["routes"].items():
     steps = row["segments"]
     rebind_sd_prewarm(name, steps)
@@ -273,7 +284,7 @@ for name, row in spec["routes"].items():
             assert steps[i-2] == "xp_ffi::page_render::direct::paint"
             caller = "xp_core::page::render::page::<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct>>"
             render = "xp_ffi::page_render::render::<xp_ffi::page_render::direct::Direct>"
-            path = [steps[i-3], render]
+            path = [page_painter(steps, i-3), render]
             if not any(e["name"] == font_new for e in by_name[render]["calls"]):
                 path.append(caller)
             proof.setdefault("font canvas", {})[name] = [call_edge(a, b) for a, b in zip(path, path[1:])]
@@ -1140,7 +1151,8 @@ for name, row in spec["routes"].items():
             steps.insert(i+1, page)
         if i + 1 < len(steps) and any(c["name"] == steps[i+1] for c in by_name[render]["calls"]):
             if paint not in by_name:
-                proof["folded_render"].setdefault(name, []).extend([call_edge(steps[i-1], render), call_edge(render, steps[i+1])])
+                proof["folded_render"].setdefault(name, []).extend([call_edge(page_painter(steps, i-1), render),
+                                                                  call_edge(render, steps[i+1])])
                 steps[i] = render
             else:
                 proof["folded_render"].setdefault(name, []).extend([call_edge(paint, render), call_edge(render, steps[i+1])])
@@ -1275,6 +1287,8 @@ for name, row in spec["routes"].items():
         if pattern.startswith("HalClock::") and "HalClock::cachedUtc(long long&, bool) const" in by_name and steps[i+1:i+2] == ["xp_hal_clock_read"]:
             replacement = replacement + ["HalClock::cachedUtc(long long&, bool) const"]
         path = steps[i-1:i] + replacement + steps[i+1:i+2]
+        if pattern == paint:
+            path[0] = page_painter(steps, i-1)
         proof["folded_render"].setdefault(name, []).extend(instruction_edge(a, b) for a, b in zip(path, path[1:]))
         steps[i:i+1] = replacement
 # Extracted helpers retain the caller's stack frame while walking the same leaves.

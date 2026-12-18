@@ -400,11 +400,7 @@ impl EpubSession {
 
 // Match the SDK's separate bold caption and regular row batches. Prewarm
 // before rebuilding the list, whose prepared plan borrows resident glyphs.
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
 unsafe fn prewarm(resources: &Resources, popup: *mut c_void, font: i32, count: u32) {
     let owner = resources
         .font_owner
@@ -468,3 +464,6 @@ unsafe fn prewarm(resources: &Resources, popup: *mut c_void, font: i32, count: u
     not(feature = "app-test")
 ))]
 mod white;
+
+#[cfg(not(feature = "app-test"))]
+mod text_settings;

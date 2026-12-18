@@ -65,6 +65,8 @@ pub(super) enum SimpleScreen {
     Crash,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     KoReader,
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    TextSettings,
 }
 
 #[cfg(all(
@@ -90,11 +92,8 @@ pub(super) struct Painted<'a> {
     native: Option<core::ptr::NonNull<core::ffi::c_void>>,
 }
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
+// Text Settings still records a resident list in the buffered comparison build.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
 extern "C" {
     pub(super) fn xp_native_simple_band_prepare(
         screen: SimpleScreen,
@@ -104,6 +103,14 @@ extern "C" {
         resources: *const Paint,
         keyboard: *mut core::ffi::c_void,
     ) -> *mut core::ffi::c_void;
+}
+
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+extern "C" {
     pub(super) fn xp_native_simple_band_release(owner: *mut core::ffi::c_void);
 }
 

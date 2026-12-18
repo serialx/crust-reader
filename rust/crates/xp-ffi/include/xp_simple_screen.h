@@ -39,6 +39,7 @@ enum {
   XP_SIMPLE_SPLASH,
   XP_SIMPLE_CRASH,
   XP_SIMPLE_KOREADER,
+  XP_SIMPLE_TEXT_SETTINGS,
 };
 
 typedef struct {
@@ -74,7 +75,8 @@ typedef struct {
   XpChapterCuts* cuts;
 } XpReaderListResources;
 
-// The owner copies the descriptor and freezes the resources. Scene arrays remain borrowed through release.
+// Text Settings supplies its own frame loan in operands and releases it after refresh.
+// Other screens borrow scene arrays through release and freeze their resources.
 void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, size_t length, const XpUiScene* scene,
                                     const XpUiPaint* resources, void* keyboard);
 void xp_native_simple_band_release(void* owner);

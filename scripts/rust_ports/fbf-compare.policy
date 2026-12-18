@@ -4,7 +4,7 @@ release-only xp_dialog_record_selection # dialog.rs:206 skips recording the comp
 release-only xp_native_dialog_begin # dialog.rs:185 skips retiring the previous band receipt.
 release-only xp_native_join_network_handoff # network_modes.rs:328 skips freezing the departing network list.
 release-only xp_native_reader_list_handoff # epub/children/mod.rs:31 omits the menu underlay module.
-release-only xp_native_simple_band_prepare # scene.rs:64 omits the resident screen preparation loan.
+# Text Settings uses xp_native_simple_band_prepare in both modes and owns its frame through refresh.
 release-only xp_native_simple_band_release # scene.rs:99 omits the resident screen detach on drop.
 release-only xp_native_wifi_forget # wifi.rs:175 skips clearing a resident Wi-Fi source.
 release-only xp_native_wifi_handoff # wifi.rs:302 skips transferring Wi-Fi operands on exit.

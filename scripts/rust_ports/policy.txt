@@ -333,7 +333,7 @@ import xp_native_menu_forget # Drop the menu source before its command arena is 
 import XP_STARTUP # Static branding, geometry, RTC panic reason, logs, render wait and receipt release. No Rust targets.
 owned xp_native_simple_band_prepare xp_ui_boot_view ui # Temporary until L21. Native failed-open replay (PopupPresentation.cpp:271) and crash screenshot reconstruction.
 import xp_native_simple_band_prepare # Freeze the full-screen presentation before publication on the UC8253.
-callback xp_native_simple_band_prepare # Borrow immutable scene arrays through detach and use the resource callbacks only during preparation.
+callback xp_native_simple_band_prepare # Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation.
 import xp_native_simple_band_release # Detach the source after the synchronous refresh.
 owned xp_native_simple_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 physical xp_native_simple_band_prepare xp_display_execute xp_display_execute_source # Bind or detach the existing UC8253 source.
@@ -360,14 +360,6 @@ owned xp_native_simple_band_prepare xp_i18n_get i18n # Resolve the frozen screen
 owned xp_native_simple_band_prepare xp_assets_qr_plan qr # Size the compact QR module array before admission.
 owned xp_native_simple_band_prepare xp_assets_qr_bitmap qr # Encode the frozen payload into owned module bits before pinning.
 owned EPUB.child_sync xp_hal_clock_read clock # Capture the visible header clock.
-owned EPUB.child_text_settings xp_font_screen_end font_runtime # Require complete SD pixels before admitting the screen scene.
-owned EPUB.child_text_settings xp_font_screen_page_pixels font_runtime # Stage the primary preview font before capturing its paragraph.
-owned EPUB.child_text_settings xp_font_screen_pin_resident font_runtime # Freeze screen text with physical SD misses disabled.
-owned EPUB.child_text_settings xp_font_screen_scan_pixels font_runtime # Collect SD glyphs without storage inside the widget.
-owned EPUB.child_text_settings xp_font_screen_load_pixels font_runtime # Stage missing glyph pixels after widget paint returns.
-owned EPUB.child_text_settings xp_hal_clock_format clock # Format the visible header clock.
-owned EPUB.child_text_settings xp_hal_clock_read clock # Capture the visible header clock.
-owned EPUB.child_text_settings xp_hal_power_battery power # Capture the visible header battery value.
 owned Legacy.create xp_details_paint page_render # Check the borrowed preview page and scan it for band recording or paint both buffered passes.
 
 owned xp_native_definition_band_battery xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
@@ -960,11 +952,9 @@ owned xp_native_toolbar_prepare xp_epub_toolbar_visit_title RUNTIME-READER # Bor
 owned xp_native_toolbar_prepare xp_ui_plan_clear ui_plan # Record a plane clear in toolbar scene order.
 owned xp_native_toolbar_prepare xp_epub_toolbar_image_state RUNTIME-READER # Match committed illustration placeholders before detached toolbar replay.
 owned xp_native_reader_source xp_epub_toolbar_image_state RUNTIME-READER # Match committed illustration placeholders before detached toolbar replay.
-owned EPUB.child_text_settings xp_ui_plan_page_source ui_plan # The child constructor references the render vtable. A later Text Settings render freezes the preview page.
 owned Legacy.create xp_ui_plan_page_source ui_plan # Creating an OPDS activity references its vtable. Only a later Details render freezes the HTML page.
 import freeink_x3_reverse_columns # X3 transfer copies the requested columns of each borrowed native row before return.
 # Recorded presentations hand their immutable drawing operands to the visit-owned column history.
-owned EPUB.child_text_settings xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned EPUB.end_close xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned EPUB.end_paint xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned Legacy.create xp_app_column_damage app # Resolve the damage window while holding the render lock.
@@ -1031,7 +1021,6 @@ owned Runtime.sleep_enter xp_session_cursor sync # The native sync transport use
 owned Runtime.sleep_enter xp_session_offset sync # The native sync transport uses the Rust extension codec on borrowed bytes.
 owned Runtime.sleep_enter xp_session_read sync # The native sync transport uses the Rust extension codec on borrowed bytes.
 owned Runtime.sleep_enter xp_sync_offered sync # The native sync transport uses the Rust extension codec on borrowed bytes.
-owned EPUB.child_text_settings xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned EPUB.end_close xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned EPUB.end_paint xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned EPUB.end_paint xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
@@ -1098,7 +1087,6 @@ owned xp_native_reader_source xp_font_screen_page_pixels font_runtime # Include 
 owned xp_native_restore_navigation xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_keyboard_rows xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_keyboard_rows xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-owned EPUB.child_text_settings xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned EPUB.end_paint xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned Legacy.create xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_home_band_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.

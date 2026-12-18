@@ -311,6 +311,7 @@ uint8_t xp_native_simple_next_band(void* context, bool prepareText) {
 #include "KOReaderBands.h"
 #include "NavigationList.h"
 #include "WifiPresentation.h"
+#include "activities/settings/TextSettingsBands.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "fontIds.h"
 #include "images/Logo120.h"
@@ -822,6 +823,11 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
        ((screen != XP_SIMPLE_DIALOG && screen != XP_SIMPLE_PERCENT) || !operands)))
     return nullptr;
 #ifndef XP_HOME_BAND_TEST
+  if (screen == XP_SIMPLE_TEXT_SETTINGS) {
+    if (!operands || !value || length != sizeof(XpUiTextPreviewOps)) return nullptr;
+    auto& bands = *static_cast<textsettings::Bands*>(operands);
+    return bands.prepare(*scene, *resources, *static_cast<const XpUiTextPreviewOps*>(value)) ? operands : nullptr;
+  }
   if (screen == XP_SIMPLE_SPLASH || screen == XP_SIMPLE_CRASH) return prepareStartupBands(*scene, *resources, operands);
   if (screen == XP_SIMPLE_WIFI) return prepareWifiBands(*scene, *resources, title);
   if (screen == XP_SIMPLE_KOREADER) {

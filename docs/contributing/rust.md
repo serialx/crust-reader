@@ -1167,10 +1167,16 @@ codec/consumer compositions and their host-only limits.
 
 The Rust EPUB owner calls `page_render::direct::paint` as a Rust function,
 using its decoded arena and a synchronous physical target loan. Footnote and
-lookup page views use the same direct path. Native selection and settings preview
-clients enter that painter through `xp_page_paint`. The
-[Details preview](../../rust/crates/xp-ffi/src/app/epub/details.rs) borrows the
-first styled page. Its buffered path reads the live font and paint target
+lookup page views use the same direct path. Native selection and the buffered
+settings preview enter that painter through `xp_page_paint`. On C3,
+[Text Settings](../../rust/crates/xp-ffi/src/app/epub/option_popup/text_settings.rs)
+records the caption and borrowed preview page in the list plan. The native
+activity keeps the frame installed while Rust publishes the hit map and
+requests the refresh. Replays borrow the existing commands and receipt.
+An open popup submits its selection through the same row loan as the reader.
+
+The [Details preview](../../rust/crates/xp-ffi/src/app/epub/details.rs) borrows
+the first styled page. Its buffered path reads the live font and paint target
 for each pass, as the definition viewer does.
 Each physical strip is a separate pass. The pinned Rust page-resource owner
 holds plan recording/replay state and detaches all page/plan/source loans before

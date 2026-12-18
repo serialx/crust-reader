@@ -282,11 +282,9 @@ unsafe impl Host for NativeHost {
         unsafe { (self.app.resources.refresh)(refresh as u8) };
     }
 }
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
+// Text Settings still links the shared band presenter in comparison builds.
+// Its Wi-Fi branch references these callbacks even with buffered Wi-Fi screens.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
 mod present {
     use super::super::alloc::boxed::Box;
     use super::*;

@@ -11,8 +11,8 @@
 const XpParaAllocator* paragraphPhysicalAllocator();
 
 namespace textsettings {
-Preview::Preview(const GfxRenderer& renderer, int padding, int labelGap, Rect bounds) {
-  key.font_id = SETTINGS.getReaderFontId();
+Preview::Preview(int fontId) {
+  key.font_id = fontId;
   key.point_size = SETTINGS.fontPointSize;
   key.margin = SETTINGS.screenMargin;
   key.alignment = SETTINGS.paragraphAlignment;
@@ -22,6 +22,10 @@ Preview::Preview(const GfxRenderer& renderer, int padding, int labelGap, Rect bo
   key.word_spacing = SETTINGS.wordSpacing;
   key.focus = SETTINGS.focusReadingEnabled != 0;
   key.hyphenation = SETTINGS.hyphenationEnabled != 0;
+}
+
+Preview::Preview(const GfxRenderer& renderer, int padding, int labelGap, Rect bounds)
+    : Preview(SETTINGS.getReaderFontId()) {
 #ifdef XP_PAGE_CODEC_TEST
   key.compression = SETTINGS.getReaderLineCompression();
   constexpr uint8_t spacing = 0;

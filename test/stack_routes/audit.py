@@ -1499,6 +1499,7 @@ for edge in att["edges"]:
 # Keep the historical end route names. Rust samples the same theme as the
 # menu before writing into the owner's command array.
 end_theme = "<xp_ffi::app::epub::children::physical::Physical>::sample_theme"
+end_paint = "<xp_ffi::app::epub::children::end::EndRows>::paint"
 for name, route in spec["routes"].items():
     if not name.startswith("native-endofbook-theme-"):
         continue
@@ -1506,9 +1507,25 @@ for name, route in spec["routes"].items():
     menu = spec["routes"][name.replace("native-endofbook-", "owned-menu-")]["segments"]
     start = chain.index(session + "render")
     path = [session + "render", session + "present_end", end_theme]
+    # Sharing the painter with XTC can leave one extra frame before the
+    # theme sample. Charge it only when the actual call is present.
+    if any(c["name"] == end_paint for c in by_name[path[1]]["calls"]):
+        path.insert(2, end_paint)
     proof.setdefault("end view", {})[name] = [instruction_edge(a, b) for a, b in zip(path, path[1:])]
     chain[start:] = path[:-1] + menu[menu.index(end_theme):]
 qualify_current(spec, by_name, blocks, att, work, proof)
+# XTC's page result can make LLVM fold deliver_result into the pop closure.
+# Require the closure's direct instruction to each destination before folding.
+delivery = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::deliver_result"
+if delivery not in by_name:
+    for route in spec["routes"].values():
+        chain = route["segments"]
+        if delivery in chain:
+            i = chain.index(delivery)
+            caller, target = chain[i-1], chain[i+1]
+            assert caller.endswith("::pop::<xp_ffi::app::App>::{closure#0}")
+            proof.setdefault("inlined result delivery", {})[target] = instruction_edge(caller, target)
+            del chain[i]
 import lto
 lto.qualify(spec, by_name, blocks, att, work, proof, options.tool_prefix)
 wifi = json.loads((DATA / "wifi.json").read_text())["prefixes"]

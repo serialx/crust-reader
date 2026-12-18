@@ -147,6 +147,8 @@ impl Chapters {
         self.result.get()
     }
 
+    // Keep the chapter arena setup off the shared activity and sleep stack.
+    #[inline(never)]
     pub(in crate::app) fn enter(&self, app: &App) {
         activity(app, b"Entering activity: XtcReaderChapterSelection");
         let frame = unsafe {

@@ -828,10 +828,30 @@ namespace {
 struct XtcChapterBands : SimpleBands {
   using SimpleBands::SimpleBands;
   ListBandPresentation::Receipt receipt{};
+  XpChapterCuts* cuts = nullptr;
   unsigned bank = 0;
 };
 constexpr uint32_t xtcChapterLoan = UINT32_MAX - 1;
 }  // namespace
+
+// Keep chapter-only storage out of the shared keyboard and list stack.
+[[gnu::noinline]] static void* prepareXtcChapters(const XpUiScene* scene, void* operands, const void* value,
+                                                  unsigned bank) {
+  extern void xtcChapterCuts(void*, XpChapterCuts*);
+  extern bool installXtcChapters(void*, XpChapterCuts&, const XpUiScene&, ListBandPresentation&,
+                                 ListBandPresentation::Receipt&);
+  auto* cuts = static_cast<XpChapterCuts*>(const_cast<void*>(value));
+  if (!scene) {
+    xtcChapterCuts(operands, cuts);
+    return nullptr;
+  }
+  auto owner = makeUniqueNoThrow<XtcChapterBands>(renderer, *scene, XpUiPaint{});
+  if (!owner || !installXtcChapters(operands, *cuts, *scene, owner->frame, owner->receipt)) return nullptr;
+  owner->headerId = xtcChapterLoan;
+  owner->bank = bank;
+  owner->cuts = cuts;
+  return owner.release();
+}
 
 void* prepareXtcError(const XpUiScene& scene, const XpUiPaint& paint, ListBandPresentation::Freeze capture) {
   auto owner = makeUniqueNoThrow<SimpleBands>(renderer, scene, XpUiPaint{});
@@ -851,21 +871,7 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     extern void* xtcError(const char*, void*);
     return xtcError(title, operands);
   }
-  if (screen == XP_SIMPLE_XTC_CHAPTERS) {
-    extern void xtcChapterCuts(void*, XpChapterCuts*);
-    extern bool installXtcChapters(void*, XpChapterCuts&, const XpUiScene&, ListBandPresentation&,
-                                   ListBandPresentation::Receipt&);
-    auto* cuts = static_cast<XpChapterCuts*>(const_cast<void*>(value));
-    if (!scene) {
-      xtcChapterCuts(operands, cuts);
-      return nullptr;
-    }
-    auto owner = makeUniqueNoThrow<XtcChapterBands>(renderer, *scene, XpUiPaint{});
-    if (!owner || !installXtcChapters(operands, *cuts, *scene, owner->frame, owner->receipt)) return nullptr;
-    owner->headerId = xtcChapterLoan;
-    owner->bank = length;
-    return owner.release();
-  }
+  if (screen == XP_SIMPLE_XTC_CHAPTERS) return prepareXtcChapters(scene, operands, value, length);
 #endif
   if (!display.usesBandPath() || !scene->command_count ||
       (scene->commands[0].kind != XP_UI_CLEAR &&
@@ -1027,9 +1033,7 @@ void xp_native_simple_band_release(void* ptr) {
   if (owner->headerId == xtcChapterLoan) {
     extern void commitXtcChapters(XpChapterCuts&, const ListBandPresentation::Receipt&, unsigned, unsigned);
     auto* chapters = static_cast<XtcChapterBands*>(owner);
-    XpChapterCuts empty{};
-    commitXtcChapters(chapters->frame.chapterCuts ? *chapters->frame.chapterCuts : empty, chapters->receipt,
-                      chapters->bank, chapters->frame.bands());
+    commitXtcChapters(*chapters->cuts, chapters->receipt, chapters->bank, chapters->frame.bands());
     delete chapters;
     return;
   }

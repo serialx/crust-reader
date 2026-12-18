@@ -143,7 +143,7 @@ impl EpubSession {
         })
     }
 }
-// Preserve the audited present_end -> sample_theme edge for EPUB.
+// Keep the loan in the caller's frame. Both readers share EndRows::paint.
 #[inline(always)]
 pub(in crate::app::epub) fn present(
     services: &'static abi::Resources,

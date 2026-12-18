@@ -60,11 +60,12 @@ keyboard scene or input geometry.
 The ten native constructor sites in these six files still launch through
 `Activity::startActivityForResult`. `ActivityManager::pushActivity` adopts the
 facade into the Rust keyboard owner without pushing an extra child.
+[KOReader settings](../../rust/crates/xp-ffi/src/app/ko_settings.rs) calls
+`keyboard::launch` and saves an accepted edit when the child returns.
 
 | Caller | Constructor sites | Use |
 |---|---|---|
 | [LibraryListActivity](../../src/activities/library/LibraryListActivity.cpp) | 350 | Search |
-| [KOReaderSettingsActivity](../../src/activities/settings/KOReaderSettingsActivity.cpp) | 114 | Settings fields |
 | [CatalogActivity](../../src/activities/CatalogActivity.cpp) | 73 | Online catalog search |
 | [OpdsBookBrowserActivity](../../src/activities/browser/OpdsBookBrowserActivity.cpp) | 618 | LCP passphrase |
 | [OpdsSettingsActivity](../../src/activities/settings/OpdsSettingsActivity.cpp) | 102, 116, 129, 142, 160 | Server settings fields |

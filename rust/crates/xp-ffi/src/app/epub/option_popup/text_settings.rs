@@ -3,11 +3,7 @@
 use super::*;
 use xp_ui::scene::Refresh;
 
-pub(in crate::app::epub) unsafe fn popup(
-    services: &Resources,
-    live: *mut c_void,
-    source: *const c_void,
-) {
+pub(in crate::app) unsafe fn popup(services: &Resources, live: *mut c_void, source: *const c_void) {
     #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
     let _ = source;
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]

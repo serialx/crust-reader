@@ -116,6 +116,7 @@ import XP_LIBRARY_STORAGE # Library inline HAL open and stat, string resize, sle
 import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffer, mutex and diagnostics. No callback into Rust.
 import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_FRONTLIGHT_PANEL # Borrow live settings fields and static masks, sample capabilities, set warmth, promote refresh and log. No callback into Rust.
+import XP_KO_STORAGE # Borrow credential fields, apply validated edits, lock and lend the existing file sink until end. No Rust targets.
 import XP_SETTINGS_STORAGE # Borrow settings fields, lock the store, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_SOURCE_COVER # Lend display band status, HAL files, GIF lock and limit, JPEGDEC, PNG scratch, image I/O and diagnostics. No Rust targets.
 import XP_WIFI_STORAGE # Wi-Fi file buffer, HAL I/O, blocking locks, diagnostics, eFuse MAC and mbedTLS. No callback into Rust.
@@ -947,7 +948,7 @@ import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and la
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.
 import XP_READER_SYNC # Borrow settings, radio and clipping transport, native record buffers, layout and masks. The presentation receipt keeps replay only until forget under the render lock. No Rust targets.
 import xp_reader_sync_extensions # Synchronous bookmark probe and bookmark/session exchange on borrowed path and hash. SX1 (sync extension transport in Rust for both callers) removes it.
-import xp_reader_sync_request # Synchronous progress GET or PUT on native record buffers. SX1 (sync extension transport in Rust for both callers) removes it.
+import xp_reader_sync_request # Synchronous progress GET or PUT with records, or account login or creation without records. SX1 (sync extension transport in Rust for both callers) removes it.
 import xp_reader_sync_sidecar # Read up to 2 KiB of plugin JSON into the outgoing record. SX1 (sync extension transport in Rust for both callers) removes it.
 owned xp_reader_sync_extensions xp_bookmark_sync sync # SX1 (sync extension transport in Rust for both callers) removes it.
 owned xp_reader_sync_extensions xp_hal_clock_read sync # SX1 (sync extension transport in Rust for both callers) removes it.

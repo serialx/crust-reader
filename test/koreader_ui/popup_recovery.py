@@ -1,4 +1,4 @@
-"""Exercise production KOReader popup handling after a rejected settings scene."""
+"""Exercise frozen KOReader popup handling after a rejected settings scene."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -11,8 +11,8 @@ def method(source, signature):
         depth += (source[end] == '{') - (source[end] == '}')
         end += 1
     return source[start:end]
-cpp = (ROOT/'src/activities/settings/KOReaderSettingsActivity.cpp').read_text()
-header = (ROOT/'src/activities/settings/KOReaderSettingsActivity.h').read_text()
+cpp = (ROOT/'test/reader_children/native_oracle/src/activities/settings/KOReaderSettingsActivity.cpp.txt').read_text()
+header = (ROOT/'test/reader_children/native_oracle/src/activities/settings/KOReaderSettingsActivity.h.txt').read_text()
 code = r'''
 #include <cassert>
 #include <utility>

@@ -10,6 +10,7 @@
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "ReaderUtils.h"
+#include "SilentRestart.h"
 #include "SyncBridge.h"
 #include "components/KOReaderBands.h"
 #include "components/UIScale.h"
@@ -55,8 +56,19 @@ XpKoRecord record(const KOReaderProgress& value) {
 extern "C" void xp_reader_sync_extensions(const Records& io) {
   syncEngine::syncProgressExtensions(io.path, io.primary);
 }
-extern "C" uint32_t xp_reader_sync_request(Records& io, bool upload, bool alternate) {
-  if (upload) return KOReaderSyncClient::updateProgress(io.scratch);
+enum class SyncRequestKind : uint8_t { Fetch, Upload, Authenticate, SignUp };
+extern "C" uint32_t xp_reader_sync_request(Records* records, SyncRequestKind method, bool alternate) {
+  switch (method) {
+    case SyncRequestKind::Authenticate:
+      return KOReaderSyncClient::authenticate();
+    case SyncRequestKind::SignUp:
+      return KOReaderSyncClient::createUser();
+    case SyncRequestKind::Upload:
+      return KOReaderSyncClient::updateProgress(records->scratch);
+    case SyncRequestKind::Fetch:
+      break;
+  }
+  auto& io = *records;
   if (!alternate) return KOReaderSyncClient::getProgress(io.primary, io.remote);
   const auto result = KOReaderSyncClient::getProgress(io.alternate, io.scratch);
   std::string{}.swap(io.alternate);
@@ -141,9 +153,9 @@ const Physical XP_READER_SYNC = {
     .orient = [] { ReaderUtils::applyOrientation(renderer, SETTINGS.orientation); },
     .bodyFont = []() -> int { return uiScaleSpec().bodyFontId; },
     .layout =
-        [](XpKoLayout* out, int body) {
+        [](XpKoLayout* out, int body, bool sync) {
           if (out)
-            sampleKoLayout(renderer, mappedInputManager, *out, body, true);
+            sampleKoLayout(renderer, mappedInputManager, *out, body, sync);
           else
             refreshSharedUiThemeTokens(body);
         },
@@ -166,25 +178,34 @@ const Physical XP_READER_SYNC = {
 #endif
         },
     .bands = [](void* storage, void* owner, Replay replay, void* unused, Use use, void* context, void* rows,
-                bool repeat) -> uint16_t {
+                bool repeat, uint16_t capacity, bool settings) -> uint16_t {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
       static_assert(sizeof(KOReaderBands) <= 10 * sizeof(void*) && alignof(KOReaderBands) <= alignof(void*));
       if (!display.usesBandPath()) return 0;
       const PresentationSource source{owner, replay};
       if (unused) {
-        new (storage) KOReaderBands{source, 32, unused};
-        return 32;
+        new (storage) KOReaderBands{source, capacity, settings, settings ? nullptr : unused};
+        return capacity;
       }
       const auto* live = renderer.presentationSource();
       if (!live || live->owner != owner || live->replay != source.replay) return 0;
       const auto* receipt = reinterpret_cast<const ListBandPresentation::Receipt*>(live);
-      if (receipt->commands > 32) return 0;
-      new (storage) KOReaderBands{source, 32, nullptr, receipt, use, context, static_cast<DetachedRows*>(rows), repeat};
+      if (receipt->commands > capacity) return 0;
+      new (storage) KOReaderBands{
+          source, capacity, settings, nullptr, receipt, use, context, static_cast<DetachedRows*>(rows), repeat};
       return receipt->commands;
 #else
       return 0;
 #endif
-    }};
+    },
+    .source = [](void* owner) -> const void* {
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+      const auto* source = renderer.presentationSource();
+      if (source && source->owner == owner) return source;
+#endif
+      return nullptr;
+    },
+    .prepareHome = prepareSilentRestartToHome};
 
 #ifdef CROSSPOINT_UI_ORACLE
 void seedReaderSyncResult(void* raw) {

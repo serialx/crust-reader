@@ -9,6 +9,7 @@
 
 // Reader prepares first, paints its Rust loading popup, then finishes synchronously.
 // False means sleep superseded restart; do not paint or finish.
+bool prepareSilentRestartToHome();
 bool prepareSilentRestartToReader();
 void finishSilentRestart();
 

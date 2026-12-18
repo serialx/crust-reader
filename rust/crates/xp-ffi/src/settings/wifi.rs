@@ -349,7 +349,7 @@ unsafe fn parse(json: &JsonOps) -> Result<(State, bool), Error> {
     Ok((state, resave))
 }
 
-unsafe fn encode(pass: &[u8], out: &mut Vec<u8>) -> bool {
+pub(super) unsafe fn encode(pass: &[u8], out: &mut Vec<u8>) -> bool {
     out.clear();
     if pass.is_empty() {
         return true;

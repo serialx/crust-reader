@@ -39,11 +39,13 @@ struct Physical {
   void (*extended)(Records&, const XpKoMetadata*);
   void (*orient)();
   int (*bodyFont)();
-  void (*layout)(XpKoLayout*, int);
+  void (*layout)(XpKoLayout*, int, bool);
   void (*format)(Labels&, const Records&, const char* const*, const XpSyncPosition&, const XpSyncPosition&, float);
   const uint8_t* icons[2];
   void (*forget)(void*);
-  uint16_t (*bands)(void*, void*, Replay, void*, Use, void*, void*, bool);
+  uint16_t (*bands)(void*, void*, Replay, void*, Use, void*, void*, bool, uint16_t, bool);
+  const void* (*source)(void*);
+  bool (*prepareHome)();
 };
 }  // namespace readerSync
 extern "C" const readerSync::Physical XP_READER_SYNC;

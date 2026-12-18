@@ -2,7 +2,7 @@ use super::Memory;
 use crate::scene::Command;
 use core::{alloc::Layout, marker::PhantomData, ptr};
 
-pub(super) struct Commands<M: Memory> {
+pub struct Commands<M: Memory> {
     pointer: *mut Command,
     capacity: u16,
     memory: PhantomData<M>,

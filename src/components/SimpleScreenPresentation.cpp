@@ -840,7 +840,7 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     }
     auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, *resources);
     if (!owner || !bands.prepare(owner->frame, *scene, *resources, labels)) return nullptr;
-    owner->name = bands.capacity == 32 ? "KOReaderSync" : "KOReaderAuth";
+    owner->name = bands.settings ? "KOReaderSettings" : bands.capacity == 32 ? "KOReaderSync" : "KOReaderAuth";
     return owner.release();
   }
   // The end owner supplies stack storage through release. Other lists allocate their frame.

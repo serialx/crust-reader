@@ -37,7 +37,7 @@ pub(super) unsafe extern "C" fn xp_ui_koreader_view(
 }
 
 #[cfg(all(not(test), any(not(feature = "app-test"), feature = "sd-font-catalog")))]
-mod paint {
+pub(super) mod paint {
     use super::{c_char, c_void, SceneView, View};
     #[cfg(not(feature = "app-test"))]
     use crate::app::abi::TerminatedText;
@@ -69,6 +69,7 @@ mod paint {
             STR_SIGN_UP,
         ];
         match id {
+            128..=179 => (view.text)(view.owner, id - 128),
             3..=8 => (view.text)(view.owner, id),
             64..=83 => super::abi::text(view.language, KEYS[(id - 64) as usize].into()),
             _ => core::ptr::null(),
@@ -217,7 +218,7 @@ mod paint {
         }
     }
 
-    pub(super) unsafe fn present(view: &View, scene: &SceneView, replay: bool) -> bool {
+    pub(in crate::app) unsafe fn present(view: &View, scene: &SceneView, replay: bool) -> bool {
         #[cfg(not(feature = "app-test"))]
         let Some(app) = crate::app::app() else {
             return false;

@@ -683,6 +683,12 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#13}::_FUN(unsigned char)"
     ]
   },
+  "<xp_ffi::app::ko_settings::Editor>::returned": {
+    "source": "rust/crates/xp-ffi/src/app/ko_settings.rs, Editor::returned and XP_KO_STORAGE.write",
+    "targets": [
+      "KOReaderStorage::assign(unsigned long, unsigned char, XpSyncSpan)"
+    ]
+  },
   "ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation, std::default_delete<ListBandPresentation> >, void (*)(void*, PresentationRows&), void*, DetachedRows*)": {
     "source": "src/activities/reader/RustEpubResources.cpp, ReaderOptionAccess::request",
     "targets": [
@@ -1110,7 +1116,6 @@
     "source": "src/activities/ActivityManager.cpp:236",
     "targets": [
       "std::_Function_handler<void (ActivityResult const&), CatalogActivity::launchSearch()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
-      "std::_Function_handler<void (ActivityResult const&), KOReaderSettingsActivity::activateIndex(int)::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), LibraryListActivity::openSearch()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), LibraryListActivity::promptDeleteBookByPath(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), OpdsBookBrowserActivity::promptLcpPassphrase(bool)::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
@@ -1925,6 +1930,12 @@
     "source": "rust/crates/xp-ffi/src/png.rs:30",
     "targets": [
       "xp_ffi::png::render::<xp_ffi::png::Services>::{closure#0}"
+    ]
+  },
+  "xp_ffi::settings::sync::editor::save": {
+    "source": "rust/crates/xp-ffi/src/settings/sync.rs, editor::save and XP_KO_STORAGE.end",
+    "targets": [
+      "XP_KO_STORAGE::{lambda(void*, bool)#3}::_FUN(XP_KO_STORAGE, bool)"
     ]
   },
   "xp_font_lookup": {

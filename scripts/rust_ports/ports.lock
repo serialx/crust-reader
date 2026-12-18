@@ -279,9 +279,7 @@ Legacy.create xp_store_state_save
 Legacy.create xp_store_xor
 Legacy.create xp_sync_base_url
 Legacy.create xp_sync_behavior
-Legacy.create xp_sync_error_string
 Legacy.create xp_sync_filename
-Legacy.create xp_sync_request
 Legacy.create xp_sync_samples
 Legacy.create xp_sync_server_type
 Legacy.create xp_sync_store_save
@@ -307,16 +305,6 @@ Legacy.create xp_ui_image_place
 Legacy.create xp_ui_image_update
 Legacy.create xp_ui_input_due
 Legacy.create xp_ui_keyboard_enabled
-Legacy.create xp_ui_koreader_auth
-Legacy.create xp_ui_koreader_busy
-Legacy.create xp_ui_koreader_edit
-Legacy.create xp_ui_koreader_init
-Legacy.create xp_ui_koreader_interest
-Legacy.create xp_ui_koreader_label
-Legacy.create xp_ui_koreader_publish
-Legacy.create xp_ui_koreader_update
-Legacy.create xp_ui_koreader_url_empty
-Legacy.create xp_ui_koreader_view
 Legacy.create xp_ui_library_books
 Legacy.create xp_ui_library_event
 Legacy.create xp_ui_library_flags

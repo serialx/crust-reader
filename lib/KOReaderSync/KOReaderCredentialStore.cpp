@@ -5,6 +5,7 @@
 #include <ObfuscationUtils.h>
 #include <base64.h>
 
+#include "KOReaderStorage.h"
 #include "SyncBridge.h"
 
 namespace {
@@ -16,9 +17,9 @@ struct Context {
 };
 XpSyncValue text(const std::string& s) { return {0, 0, 0, syncSpan(s), 1}; }
 XpSyncValue number(uint32_t kind, int64_t n) { return {kind, n, 0, {nullptr, 0}, 1}; }
-XpSyncValue get(void* raw, uint32_t field) {
-  auto& c = *static_cast<Context*>(raw);
-  const auto& s = *c.store;
+}  // namespace
+
+XpSyncValue KOReaderStorage::storedField(const KOReaderCredentialStore& s, uint32_t field) {
   switch (static_cast<XpSyncStoreField>(field)) {
     case XP_SYNC_STORE_USERNAME:
       return text(s.getUsername());
@@ -44,14 +45,20 @@ XpSyncValue get(void* raw, uint32_t field) {
     case XP_SYNC_STORE_HEADER0_VALUE:
     case XP_SYNC_STORE_HEADER1_VALUE:
       return text(s.getCustomHeaders()[(field - 9) / 2].value);
-    case XP_SYNC_STORE_EXTRACTED_PASSWORD:
-      return text(c.password);
-    case XP_SYNC_STORE_BASE_URL:
-      c.base = s.getBaseUrl();
-      return text(c.base);
     default:
       return number(0, 0);
   }
+}
+
+namespace {
+XpSyncValue get(void* raw, uint32_t field) {
+  auto& c = *static_cast<Context*>(raw);
+  if (field == XP_SYNC_STORE_EXTRACTED_PASSWORD) return text(c.password);
+  if (field == XP_SYNC_STORE_BASE_URL) {
+    c.base = c.store->getBaseUrl();
+    return text(c.base);
+  }
+  return KOReaderStorage::storedField(*c.store, field);
 }
 void diagnostic(void*, uint32_t event, uint32_t value) {
   switch (static_cast<XpSyncStoreDiagnostic>(event)) {

@@ -12,8 +12,9 @@ use super::{
 use crate::app::{
     app,
     clippings_facade::transfer::{xp_sync_clippings, Transport},
+    settings::NativeMemory,
     stable_owner::allocate,
-    App, LaunchPayload, ModelCell, Owner, RenderGuard,
+    App, LaunchPayload, ModelCell, Owner, RenderGuard, Transition,
 };
 use crate::http_transfer::{
     xp_wifi_guard_enter_retire_n7_s1_s2_w3b as guard_enter,
@@ -33,14 +34,17 @@ use xp_ui::{
     koreader::{Layout, Message, Operation, Options, Phase, Services, State},
     model::{self, EffectKind, Input},
     runtime::SceneGate,
-    scene::{Command, Interaction},
+    scene::Interaction,
+    settings::root::Commands,
 };
-mod paint;
+mod auth;
+pub(in crate::app) mod paint;
+pub(in crate::app) use auth::push;
 use paint::{Labels, Painting, Replay, Use};
 
 type Io = *mut c_void;
 #[repr(C)]
-struct Physical {
+pub(in crate::app) struct Physical {
     create: unsafe extern "C" fn(Span) -> Io,
     destroy: unsafe extern "C" fn(Io),
     options: unsafe extern "C" fn(f32) -> Options,
@@ -59,17 +63,36 @@ struct Physical {
     extended: unsafe extern "C" fn(Io, *const Metadata),
     orient: unsafe extern "C" fn(),
     body_font: unsafe extern "C" fn() -> i32,
-    layout: unsafe extern "C" fn(*mut Layout, i32),
+    layout: unsafe extern "C" fn(*mut Layout, i32, bool),
     format: unsafe extern "C" fn(*mut Labels, Io, *const *const c_char, &Position, &Position, f32),
     icons: [*const u8; 2],
-    forget: unsafe extern "C" fn(Io),
-    bands: unsafe extern "C" fn(Io, Io, Replay, Io, Use, Io, Io, bool) -> u16,
+    pub(in crate::app) forget: unsafe extern "C" fn(Io),
+    pub(in crate::app) bands:
+        unsafe extern "C" fn(Io, Io, Replay, Io, Use, Io, Io, bool, u16, bool) -> u16,
+    pub(in crate::app) source: unsafe extern "C" fn(Io) -> *const c_void,
+    prepare_home: unsafe extern "C" fn() -> bool,
 }
 unsafe extern "C" {
-    static XP_READER_SYNC: Physical;
+    pub(in crate::app) static XP_READER_SYNC: Physical;
     fn xp_reader_sync_extensions(io: Io);
-    fn xp_reader_sync_request(io: Io, upload: bool, alternate: bool) -> u32;
+    fn xp_reader_sync_request(io: Io, method: Request, alternate: bool) -> u32;
     fn xp_reader_sync_sidecar(io: Io);
+}
+
+#[repr(u8)]
+enum Request {
+    Fetch,
+    Upload,
+    Authenticate,
+    SignUp,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq)]
+enum Screen {
+    Progress,
+    Login,
+    SignUp,
 }
 
 #[derive(Default)]
@@ -95,7 +118,8 @@ pub(in crate::app) struct ManualSync {
     running: Cell<bool>,
     hashed: Cell<bool>,
     metadata: Cell<[Span; 2]>,
-    commands: UnsafeCell<Option<alloc::boxed::Box<[Command; 32]>>>,
+    commands: UnsafeCell<Commands<NativeMemory>>,
+    screen: Screen,
     hits: UnsafeCell<[[Interaction; 2]; 2]>,
     paint: UnsafeCell<Painting>,
     frozen: bool,
@@ -103,7 +127,9 @@ pub(in crate::app) struct ManualSync {
 impl Drop for ManualSync {
     fn drop(&mut self) {
         self.release_book();
-        unsafe { (XP_READER_SYNC.destroy)(self.io) }
+        if !self.io.is_null() {
+            unsafe { (XP_READER_SYNC.destroy)(self.io) }
+        }
     }
 }
 pub(super) fn replace(
@@ -113,7 +139,15 @@ pub(super) fn replace(
     chapter: abi::Text,
     plugin: bool,
 ) -> bool {
-    let Some(owner) = create(path, input(position), saved, chapter, plugin, false) else {
+    let Some(owner) = create(
+        path,
+        input(position),
+        saved,
+        chapter,
+        plugin,
+        false,
+        Screen::Progress,
+    ) else {
         return false;
     };
     owner.app.replace(Owner::ManualSync(owner.into()));
@@ -127,6 +161,7 @@ fn create(
     chapter: abi::Text,
     plugin: bool,
     frozen: bool,
+    screen: Screen,
 ) -> Option<alloc::boxed::Box<ManualSync>> {
     let app = app()?;
     // All input spans are borrowed only during creation, including the plugin-only path sink.
@@ -144,6 +179,7 @@ fn create(
             ptr::addr_of_mut!((*p).model).write(ModelCell::new(
                 Model {
                     state: State {
+                        kind: screen as u8,
                         plugin: plugin.into(),
                         ..State::default()
                     },
@@ -157,12 +193,16 @@ fn create(
             ptr::addr_of_mut!((*p).running).write(Cell::new(false));
             ptr::addr_of_mut!((*p).hashed).write(Cell::new(false));
             ptr::addr_of_mut!((*p).metadata).write(Cell::new([Span::new(b""); 2]));
-            ptr::addr_of_mut!((*p).commands).write(UnsafeCell::new(None));
+            ptr::addr_of_mut!((*p).commands).write(UnsafeCell::new(Commands::new()));
+            ptr::addr_of_mut!((*p).screen).write(screen);
             ptr::addr_of_mut!((*p).hits).write_bytes(0, 1);
             ptr::addr_of_mut!((*p).paint).write_bytes(0, 1);
             ptr::addr_of_mut!((*p).io).write(ptr::null_mut());
             ptr::addr_of_mut!((*p).frozen).write(frozen);
         })?;
+        if screen != Screen::Progress {
+            return Some(owner);
+        }
         owner.io = (XP_READER_SYNC.create)(Span::new(owner.path.bytes()));
         if owner.io.is_null() {
             return None;
@@ -171,6 +211,14 @@ fn create(
     }
 }
 impl ManualSync {
+    #[cfg(feature = "serial-control")]
+    pub(in crate::app) fn control_name(&self) -> &'static core::ffi::CStr {
+        if self.screen == Screen::Progress {
+            c"KOReaderSync"
+        } else {
+            c"KOReaderAuth"
+        }
+    }
     fn raw(&self) -> Io {
         ptr::from_ref(self).cast_mut().cast()
     }
@@ -270,6 +318,9 @@ impl ManualSync {
     // Sleep-cover loading uses the same dispatcher on the loop task.
     #[inline(never)]
     pub(in crate::app) fn enter(&self) {
+        if self.screen != Screen::Progress {
+            return self.enter_auth();
+        }
         super::book_owner::log::message(
             self.app.epub,
             0,
@@ -279,13 +330,19 @@ impl ManualSync {
         self.event(0)
     }
     pub(in crate::app) fn joined(&self, cancelled: bool) {
+        if self.screen != Screen::Progress {
+            return self.auth_joined(cancelled);
+        }
         self.event(if cancelled { 2 } else { 1 })
     }
     #[inline(never)]
     pub(in crate::app) fn exit(&self) {
         unsafe {
             (XP_READER_SYNC.forget)(self.raw());
-            *self.commands.get() = None;
+            (*self.commands.get()).clear();
+            if self.screen != Screen::Progress {
+                return self.exit_auth();
+            }
             super::book_owner::log::message(
                 self.app.epub,
                 0,
@@ -370,6 +427,18 @@ impl ManualSync {
                 5 => self.tr(STR_FETCH_PROGRESS),
                 6 => self.tr(STR_UPLOAD_PROGRESS),
                 7 => self.tr(STR_SAVE_PROGRESS_FAILED),
+                x if x == Message::WifiFailed as u8 => self.tr(STR_WIFI_CONN_FAILED),
+                x if x == Message::AuthBusy as u8 => self.tr(if self.screen == Screen::SignUp {
+                    STR_CREATING_ACCOUNT
+                } else {
+                    STR_AUTHENTICATING
+                }),
+                x if x == Message::AuthOk as u8 => self.tr(if self.screen == Screen::SignUp {
+                    STR_ACCOUNT_CREATED
+                } else {
+                    STR_AUTH_SUCCESS
+                }),
+                x if x == Message::UserExists as u8 => self.tr(STR_USERNAME_TAKEN),
                 x if x == Message::ServiceError as u8 => {
                     crate::sync::xp_sync_error_string((b >> 8) & 255)
                 }
@@ -427,9 +496,9 @@ unsafe extern "C" fn service(raw: Io, op: Operation, a: u32, b: u32) -> u32 {
             if (XP_READER_SYNC.options)(owner.pct).clippings == 0 {
                 xp_reader_sync_extensions(io)
             }
-            return xp_reader_sync_request(io, false, false);
+            return xp_reader_sync_request(io, Request::Fetch, false);
         }
-        FetchAlternate => return xp_reader_sync_request(io, false, true),
+        FetchAlternate => return xp_reader_sync_request(io, Request::Fetch, true),
         AdoptAlternate => (XP_READER_SYNC.adopt)(io),
         LoadBook => return owner.load_book().is_some().into(),
         ClipSync => return owner.extensions().into(),
@@ -437,12 +506,23 @@ unsafe extern "C" fn service(raw: Io, op: Operation, a: u32, b: u32) -> u32 {
         UploadSend => {
             let http = &*(XP_READER_SYNC.http)();
             let token = guard_enter(http.radio, http.diagnostics);
-            let result = xp_reader_sync_request(io, true, false);
+            let result = xp_reader_sync_request(io, Request::Upload, false);
             guard_exit(token, http.radio, http.diagnostics);
             return result;
         }
         RadioStop => (XP_READER_SYNC.stop)(),
-        JoinFailed | Diagnostic | AuthRequest => {}
+        AuthRequest => {
+            return xp_reader_sync_request(
+                ptr::null_mut(),
+                if a != 0 {
+                    Request::SignUp
+                } else {
+                    Request::Authenticate
+                },
+                false,
+            )
+        }
+        JoinFailed | Diagnostic => {}
     }
     0
 }
@@ -503,6 +583,7 @@ unsafe extern "C" fn xp_reader_sync_fixture(
         abi::Text::from_bytes(b"First chapter"),
         false,
         true,
+        Screen::Progress,
     ) else {
         return;
     };
@@ -542,6 +623,7 @@ unsafe extern "C" fn xp_test_sync_completion(confirm: bool) -> u8 {
         abi::Text::from_bytes(b"Chapter"),
         false,
         false,
+        Screen::Progress,
     )
     .unwrap();
     assert_eq!(service(owner.raw(), Operation::ActivateWifi, 0, 0), 1);

@@ -12,7 +12,7 @@ use crate::{
 use alloc::boxed::Box;
 use core::{alloc::Layout as Allocation, cell::UnsafeCell, ffi::CStr, ptr};
 use rows::Rows;
-use storage::Commands;
+pub use storage::Commands;
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

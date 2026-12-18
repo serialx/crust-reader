@@ -41,3 +41,10 @@ outbox bytes are compared separately by `plugin_reader_events`. Other native
 leaves are poisoned unless explicitly needed by the book fixture.
 The historical app-test document_id relay remains HOST-RETIRE debt; this suite
 exercises the shipping replacement independently.
+
+The same executable runs the shipping reader sync and account completion paths.
+`ManualSync.cpp` checks the operation, radio guard, repaint and exit sequence
+with a fake request callback. `SyncSettings.cpp` checks editor returns, rejected
+input, popup allocation failure and write failure. It compares saved bytes to
+the credential serializer with a deterministic test codec. The emulator uses
+the device codec.

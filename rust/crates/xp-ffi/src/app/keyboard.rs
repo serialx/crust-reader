@@ -524,6 +524,10 @@ pub(super) unsafe fn with_result(
 pub(super) fn deliver(app: &App, parent: super::Target, mut result: Option<Result>) {
     match parent {
         super::Target::ReaderChild { .. } => deliver_bookmarks(parent, &mut result),
+        #[cfg(not(feature = "app-test"))]
+        super::Target::KoSettings(owner) => {
+            unsafe { owner.as_ref() }.returned(result.as_ref().and_then(Result::text))
+        }
         super::Target::Wifi(wifi) => super::wifi::keyboard_returned(wifi, &mut result),
         super::Target::Legacy(parent) | super::Target::SettingsSection(parent) => {
             deliver_native(app, parent, &mut result)

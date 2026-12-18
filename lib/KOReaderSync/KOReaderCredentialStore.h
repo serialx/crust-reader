@@ -58,6 +58,7 @@ class KOReaderCredentialStore : public PersistableStore<KOReaderCredentialStore>
   ~KOReaderCredentialStore() = default;
 
   friend class PersistableStore<KOReaderCredentialStore>;
+  friend struct KOReaderStorage;
 
  public:
   static constexpr size_t MAX_CUSTOM_HEADERS = KOREADER_MAX_CUSTOM_HEADERS;

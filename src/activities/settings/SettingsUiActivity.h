@@ -63,7 +63,6 @@ class SettingsUiActivity : public RustActivityAdapter {
   bool buildRustScene(XpUiScene&) override;
 
  private:
-  friend class KOReaderSettingsActivity;
   bool uiSceneFailed() const;
   void rustSceneFailed() override;
   XpUiSettingsKind kind;

@@ -9,8 +9,14 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(os.environ.get('XP_REJECTION_SOURCE_ROOT', ROOT))
 
 
+def adapter(path):
+    if 'KOReaderUiActivity' in path and SOURCE == ROOT:
+        return ROOT / 'test/reader_children/native_oracle' / (path + '.txt')
+    return SOURCE / path
+
+
 def method(path, signature):
-    source = (SOURCE / path).read_text()
+    source = adapter(path).read_text()
     start = source.index(signature)
     start = source.rfind('\n', 0, start) + 1
     end = source.index('{', start) + 1
@@ -85,7 +91,7 @@ code = r'''
 '''
 for name, spec in families.items():
     path = 'src/activities/' + (spec['folder'] + '/' if spec['folder'] else '') + name
-    header = (SOURCE / (path + '.h')).read_text()
+    header = adapter(path + '.h').read_text()
     bodies = []
     for ret, member, args in [('void', 'rustPublished', ''),
                               ('bool', 'rustSceneCurrent', ''),

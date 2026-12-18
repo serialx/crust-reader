@@ -493,6 +493,8 @@ mod white;
 
 #[cfg(not(feature = "app-test"))]
 pub(super) mod text_settings;
+#[cfg(not(feature = "app-test"))]
+pub(in crate::app) use text_settings::popup;
 
 #[cfg(all(target_os = "none", not(feature = "app-test")))]
 pub(super) mod selection;

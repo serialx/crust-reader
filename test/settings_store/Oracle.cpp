@@ -363,6 +363,39 @@ void wifiBorrowed(JsonDocument& result, size_t length) {
   result["valid"] = true;
 }
 }  // namespace
+extern "C" void xp_test_ko_save();
+
+static void checkEditorSave() {
+  auto& store = KOREADER_STORE;
+  const auto path = store.getFilePath();
+  const String previous = "{}";
+  for (size_t n : {0, 1, 47, 48, 49, 64}) {
+    store.setCredentials("generated", std::string(n, 'a'));
+    store.setServerUrl(n ? "invalid url" : "");
+    store.setCustomHeader(0, "X-Test", std::string(n * 2, 'b'));
+    store.setCustomHeader(1, "X-Empty", "");
+    store_test::io.clear();
+    if (!store.saveToFile()) throw std::runtime_error(path);
+    const auto expected = store_test::files[path];
+    const auto operations = store_test::io;
+    store_test::files[path] = previous;
+    store_test::io.clear();
+    xp_test_fail_allocation_after(SIZE_MAX);
+    xp_test_ko_save();
+    const auto attempts = xp_test_allocation_attempts();
+    if (store_test::files[path] != expected || store_test::io != operations)
+      throw std::runtime_error("editor save differs");
+    if (n && !attempts) throw std::runtime_error("encoder allocation missing");
+    for (size_t i = 0; i < attempts; ++i) {
+      store_test::files[path] = previous;
+      xp_test_fail_allocation_after(i);
+      xp_test_ko_save();
+      xp_test_fail_allocation_after(SIZE_MAX);
+      if (store_test::files[path] != previous) throw std::runtime_error("failed editor save touched file");
+    }
+  }
+}
+
 int main(int argc, char** argv) {
   if (argc != 2) return 2;
   const std::string kind = argv[1];
@@ -397,6 +430,7 @@ int main(int argc, char** argv) {
       checkSaveAllocationFailure<LcpPassphraseStore>();
       checkSaveAllocationFailure<lcpdevice::LcpDeviceStore>();
       checkSaveAllocationFailure<KOReaderCredentialStore>();
+      checkEditorSave();
       result["valid"] = true;
     } else if (kind == "recent-display") {
       recentDisplayText(result);

@@ -359,7 +359,7 @@
         "fixture-kosync-result",
         "fixture-kosync-missing"
       ],
-      "reason": "Shared KOReader scene binding, exercised by the canned sync result and missing-progress fixtures."
+      "reason": "Shared KOReader layout sampler, exercised by the canned sync result and missing-progress fixtures."
     },
     {
       "source": "rust/crates/xp-ffi/src/app/epub/children/qr.rs",
@@ -475,16 +475,16 @@
       "activity": "HomeButtonSettings"
     },
     {
-      "source": "src/activities/settings/KOReaderAuthActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/epub/manual_sync/auth.rs",
       "status": "offline-gate",
       "groups": [
         "koreader-auth"
       ],
       "reason": "Wi-Fi gate captured with synthetic credentials; login/register responses require a service.",
-      "contract": "src/activities/settings/KOReaderAuthActivity.cpp:66"
+      "contract": "rust/crates/xp-ffi/src/app/epub/manual_sync/auth.rs"
     },
     {
-      "source": "src/activities/settings/KOReaderSettingsActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/ko_settings.rs",
       "status": "captured",
       "groups": [
         "koreader"

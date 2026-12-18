@@ -9,8 +9,14 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(os.environ.get('XP_REJECTION_SOURCE_ROOT', ROOT))
 section_recovery = sys.argv[2:] == ['section']
 
+def adapter(path):
+    if 'KOReaderUiActivity' in path and SOURCE == ROOT:
+        return ROOT / 'test/reader_children/native_oracle' / (path + '.txt')
+    return SOURCE / path
+
+
 def method(path, name):
-    text = (SOURCE / path).read_text()
+    text = adapter(path).read_text()
     start = text.index(name)
     start = text.rfind('\n', 0, start) + 1
     end = text.index('{', start) + 1
@@ -115,13 +121,13 @@ for name in ['publish','markReturn','rustSceneFailed','rustInterest','updateRust
     if name == 'rustSceneFailed':
         body = body.replace('{', '{ ++failures;', 1)
     code += '\n' + body
-header = (SOURCE/'src/activities/reader/KOReaderUiActivity.h').read_text()
+header = adapter('src/activities/reader/KOReaderUiActivity.h').read_text()
 if 'void rustPublished() override {' in header:
     body = method('src/activities/reader/KOReaderUiActivity.h','void rustPublished() override')
     code += '\n' + body.replace('void rustPublished() override', 'void KOReaderUiActivity::rustPublished()')
 else:
     code += '\n' + method('src/activities/reader/KOReaderUiActivity.cpp','KOReaderUiActivity::rustPublished(')
-ko = (SOURCE/'src/activities/reader/KOReaderUiActivity.cpp').read_text()
+ko = adapter('src/activities/reader/KOReaderUiActivity.cpp').read_text()
 if 'KOReaderUiActivity::cancelRejectedInput(' in ko:
     code += '\n' + method('src/activities/reader/KOReaderUiActivity.cpp','KOReaderUiActivity::cancelRejectedInput(')
 else:

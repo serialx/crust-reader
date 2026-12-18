@@ -65,6 +65,7 @@ bool KOReaderBands::deliver(const XpUiScene& scene, const XpUiPaint& paint, cons
   auto copy = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
   if (!copy) return false;
   copy->replay(*original);
+  if (settings) copy->popupUnderlay = ListBandPresentation::PopupUnderlay::Settings;
   return copy->collect(paint, true) && copy->freezeResources(freeze, &bindings) && copy->reproducesOriginal() &&
          ListBandPresentation::deliver(std::move(copy), use, context, rows);
 }
@@ -73,13 +74,17 @@ bool KOReaderBands::prepare(ListBandPresentation& frame, const XpUiScene& scene,
                             const XpKoLabels& labels) const {
   Bindings bindings{paint, labels};
   using Receipt = ListBandPresentation::Receipt;
-  constexpr size_t slots = (sizeof(Receipt) + sizeof(XpUiCommand) - 1) / sizeof(XpUiCommand);
+  // Preserve the section adapter's receipt threshold (three extra pointers).
+  if (settings) frame.popupUnderlay = ListBandPresentation::PopupUnderlay::Settings;
+  const size_t slots =
+      (sizeof(Receipt) + (settings ? 3 * sizeof(void*) : 0) + sizeof(XpUiCommand) - 1) / sizeof(XpUiCommand);
   void* slot = nullptr;
   if (scene.command_count + slots <= capacity)
     slot = const_cast<XpUiCommand*>(scene.commands) + capacity - slots;
   else if (!scene.interaction_count)
     slot = unusedHits;
   if (slot) frame.record(*::new (slot) Receipt{source, {}, 0, scene.command_count});
-  return frame.collect(paint, slot != nullptr) && frame.freezeResources(freeze, &bindings) && frame.install();
+  return frame.collect(paint, slot != nullptr) && frame.freezeResources(freeze, &bindings) && frame.install() &&
+         (!settings || !slot || frame.listWindow(ListBandPresentation::WindowScreen::PopupUnderlay));
 }
 #endif

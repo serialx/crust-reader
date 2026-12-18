@@ -25,7 +25,7 @@ add_test(NAME koreader_ui_pixels COMMAND KOReaderPixels)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/adapter-methods.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/adapter_methods.py
     ${REPO_ROOT} ${CMAKE_CURRENT_BINARY_DIR}/adapter-methods.inc
-  DEPENDS adapter_methods.py ${REPO_ROOT}/src/activities/reader/KOReaderUiActivity.cpp VERBATIM)
+  DEPENDS adapter_methods.py ${REPO_ROOT}/test/reader_children/native_oracle/src/activities/reader/KOReaderUiActivity.cpp.txt VERBATIM)
 add_executable(koreader_panel_busy panel_busy.cpp ${CMAKE_CURRENT_BINARY_DIR}/adapter-methods.inc
   ${CMAKE_CURRENT_BINARY_DIR}/../ui_runtime/adapter/RustActivityAdapter.cpp)
 target_include_directories(koreader_panel_busy PRIVATE ${CMAKE_CURRENT_BINARY_DIR}

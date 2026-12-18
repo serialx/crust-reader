@@ -25,13 +25,19 @@ struct Mutex {
     create: unsafe extern "C" fn() -> *mut c_void,
     destroy: unsafe extern "C" fn(*mut c_void),
 }
+#[derive(Clone, Copy, PartialEq)]
+enum Child {
+    Reader,
+    Sync,
+    Auth,
+}
 #[repr(C)]
 struct Binding {
     object: NonNull<c_void>,
     reader: bool,
     adopted: Cell<bool>,
     connected: Cell<bool>,
-    sync: bool,
+    child: Child,
 }
 impl Binding {
     fn legacy(object: NonNull<c_void>) -> Self {
@@ -40,7 +46,7 @@ impl Binding {
             reader: false,
             adopted: Cell::new(false),
             connected: Cell::new(false),
-            sync: false,
+            child: Child::Reader,
         }
     }
 }
@@ -377,12 +383,19 @@ pub(super) fn create(object: NonNull<c_void>) -> Option<StableOwner<Wifi>> {
 }
 #[inline(never)]
 pub(super) fn for_reader() -> Option<super::Owner> {
-    reader_child(false)
+    reader_child(Child::Reader)
 }
 
 pub(crate) fn push_sync_wifi() {
+    push_wifi(Child::Sync)
+}
+#[cfg(not(feature = "app-test"))]
+pub(in crate::app) fn push_auth_wifi() {
+    push_wifi(Child::Auth)
+}
+fn push_wifi(child: Child) {
     let Some(app) = app() else { return };
-    let Some(owner) = reader_child(true) else {
+    let Some(owner) = reader_child(child) else {
         return;
     };
     app.input.borrow_mut().reset();
@@ -390,7 +403,7 @@ pub(crate) fn push_sync_wifi() {
 }
 
 #[inline(never)]
-fn reader_child(sync: bool) -> Option<super::Owner> {
+fn reader_child(child: Child) -> Option<super::Owner> {
     let app = app()?;
     let object = NonNull::new(unsafe { (XP_WIFI_MUTEX.create)() })?;
     // try_new drops the host (and its private mutex) even on allocation failure.
@@ -399,7 +412,7 @@ fn reader_child(sync: bool) -> Option<super::Owner> {
         binding: Binding {
             object,
             reader: true,
-            sync,
+            child,
             adopted: Cell::new(false),
             connected: Cell::new(false),
         },
@@ -416,7 +429,7 @@ pub(super) enum ResultSource {
 pub(super) fn result_source(target: NonNull<Wifi>) -> ResultSource {
     let binding = &unsafe { target.as_ref() }.host().binding;
     let cancelled = !binding.connected.get();
-    if binding.sync {
+    if binding.child != Child::Reader {
         ResultSource::Sync { cancelled }
     } else if binding.reader {
         ResultSource::Reader { cancelled }
@@ -454,7 +467,7 @@ pub(super) fn exit(target: NonNull<Wifi>) {
                 ResultSource::Reader { cancelled: true }
                 | ResultSource::Sync { cancelled: false } => None,
             };
-        if let Some(object) = object {
+        if let Some(object) = object.filter(|_| wifi.host().binding.child != Child::Auth) {
             unsafe { xp_native_wifi_handoff(object, wifi.presentation_storage()) };
         }
     }

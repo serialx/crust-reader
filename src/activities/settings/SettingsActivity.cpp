@@ -8,6 +8,7 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <WiFi.h>
+#include <xp_app.h>
 #include <xp_library_list.h>
 
 #include <algorithm>
@@ -22,7 +23,6 @@
 #include "CrossPointSettings.h"
 #include "FontDownloadActivity.h"
 #include "HomeButtonSettingsActivity.h"
-#include "KOReaderSettingsActivity.h"
 #include "KeyboardLayoutsActivity.h"
 #include "LanguageSelectActivity.h"
 #include "MappedInputManager.h"
@@ -440,9 +440,11 @@ void SettingsActivity::toggleSelectedSetting() {
           LOG_ERR("SETTINGS", "OOM: ClockSettingsActivity");
         }
         break;
-      case SettingAction::KOReaderSync:
-        startActivityForResult(std::make_unique<KOReaderSettingsActivity>(renderer, mappedInput), resultHandler);
+      case SettingAction::KOReaderSync: {
+        const XpAppEvent event{.kind = XP_APP_PUSH_KOREADER_SETTINGS};
+        if (xp_app_event(&event) == XP_APP_ACCEPTED) this->resultHandler = resultHandler;
         break;
+      }
       case SettingAction::OPDSBrowser:
         startActivityForResult(std::make_unique<OpdsServerListActivity>(renderer, mappedInput), resultHandler);
         break;

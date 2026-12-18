@@ -50,6 +50,8 @@ mod home_thumbnail;
 mod icons;
 mod input_ports;
 mod keyboard;
+#[cfg(not(feature = "app-test"))]
+mod ko_settings;
 mod koreader_view;
 // The Rust-only Home fixture omits the Recent store. LibraryOracle links both.
 #[cfg(not(test))]
@@ -114,6 +116,8 @@ enum Target {
     Wifi(NonNull<wifi::Wifi>),
     #[cfg(not(feature = "app-test"))]
     Panel(NonNull<frontlight::Panel>),
+    #[cfg(not(feature = "app-test"))]
+    KoSettings(NonNull<ko_settings::Editor>),
     #[cfg(not(feature = "app-test"))]
     ManualSync(NonNull<epub::manual_sync::ManualSync>),
     #[cfg(not(feature = "app-test"))]
@@ -206,6 +210,8 @@ enum Owner {
     #[cfg(not(feature = "app-test"))]
     Panel(StableOwner<frontlight::Panel>),
     #[cfg(not(feature = "app-test"))]
+    KoSettings(StableOwner<ko_settings::Editor>),
+    #[cfg(not(feature = "app-test"))]
     ManualSync(StableOwner<epub::manual_sync::ManualSync>),
     #[cfg(not(feature = "app-test"))]
     Startup(StableOwner<startup::Startup>),
@@ -238,6 +244,8 @@ impl Activity for Owner {
             Self::Wifi(wifi) => Target::Wifi(wifi.pointer()),
             #[cfg(not(feature = "app-test"))]
             Self::Panel(panel) => Target::Panel(panel.pointer()),
+            #[cfg(not(feature = "app-test"))]
+            Self::KoSettings(s) => Target::KoSettings(s.pointer()),
             #[cfg(not(feature = "app-test"))]
             Self::ManualSync(s) => Target::ManualSync(s.pointer()),
             #[cfg(not(feature = "app-test"))]
@@ -286,7 +294,7 @@ impl Drop for Owner {
             #[cfg(not(feature = "app-test"))]
             Self::Panel(_) => {}
             #[cfg(not(feature = "app-test"))]
-            Self::ManualSync(_) => {}
+            Self::KoSettings(_) | Self::ManualSync(_) => {}
             #[cfg(not(feature = "app-test"))]
             Self::TextSettings(_) | Self::Startup(_) => {}
             Self::Home(_)
@@ -414,6 +422,8 @@ impl App {
             Target::Keyboard(keyboard) => Some(keyboard::facts(unsafe { keyboard.as_ref() })),
             #[cfg(not(feature = "app-test"))]
             Target::Panel(_) => Some(frontlight::facts()),
+            #[cfg(not(feature = "app-test"))]
+            Target::KoSettings(s) => Some(unsafe { s.as_ref() }.facts()),
             #[cfg(not(feature = "app-test"))]
             Target::ManualSync(s) => Some(unsafe { s.as_ref() }.facts()),
             #[cfg(not(feature = "app-test"))]
@@ -692,7 +702,12 @@ impl App {
         let full_buttons = match self.navigation.current() {
             Some(Target::Session(_)) => true,
             #[cfg(not(feature = "app-test"))]
-            Some(Target::TextSettings(_) | Target::Panel(_) | Target::ManualSync(_)) => true,
+            Some(
+                Target::TextSettings(_)
+                | Target::Panel(_)
+                | Target::KoSettings(_)
+                | Target::ManualSync(_),
+            ) => true,
             Some(
                 Target::Home(_)
                 | Target::Keyboard(_)
@@ -727,6 +742,8 @@ impl App {
                 #[cfg(not(feature = "app-test"))]
                 Target::Panel(_) => Some(frontlight::facts()),
                 #[cfg(not(feature = "app-test"))]
+                Target::KoSettings(s) => Some(unsafe { s.as_ref() }.facts()),
+                #[cfg(not(feature = "app-test"))]
                 Target::ManualSync(s) => Some(unsafe { s.as_ref() }.facts()),
                 #[cfg(not(feature = "app-test"))]
                 Target::Startup(_) => Some(startup::facts()),
@@ -760,7 +777,7 @@ impl App {
                         return;
                     }
                     #[cfg(not(feature = "app-test"))]
-                    Target::ManualSync(_) => {
+                    Target::KoSettings(_) | Target::ManualSync(_) => {
                         self.go_home(0, false);
                         return;
                     }
@@ -822,6 +839,8 @@ impl App {
                 }
                 #[cfg(not(feature = "app-test"))]
                 Target::Panel(p) => unsafe { p.as_ref() }.input(self, frame.input),
+                #[cfg(not(feature = "app-test"))]
+                Target::KoSettings(s) => unsafe { s.as_ref() }.input(frame.input),
                 #[cfg(not(feature = "app-test"))]
                 Target::ManualSync(s) => unsafe { s.as_ref() }.input(frame.input),
                 #[cfg(not(feature = "app-test"))]
@@ -1019,6 +1038,8 @@ impl Services<Owner> for App {
             #[cfg(not(feature = "app-test"))]
             Target::Panel(p) => unsafe { p.as_ref() }.enter(self),
             #[cfg(not(feature = "app-test"))]
+            Target::KoSettings(s) => unsafe { s.as_ref() }.enter(),
+            #[cfg(not(feature = "app-test"))]
             Target::ManualSync(s) => unsafe { s.as_ref() }.enter(),
             #[cfg(not(feature = "app-test"))]
             Target::Startup(s) => unsafe { s.as_ref() }.enter(self),
@@ -1072,6 +1093,8 @@ impl Services<Owner> for App {
             #[cfg(not(feature = "app-test"))]
             Target::Panel(p) => unsafe { p.as_ref() }.exit(self),
             #[cfg(not(feature = "app-test"))]
+            Target::KoSettings(s) => unsafe { s.as_ref() }.exit(),
+            #[cfg(not(feature = "app-test"))]
             Target::ManualSync(s) => unsafe { s.as_ref() }.exit(),
             #[cfg(not(feature = "app-test"))]
             Target::Startup(s) => unsafe { s.as_ref() }.exit(),
@@ -1121,7 +1144,9 @@ impl Services<Owner> for App {
             #[cfg(not(feature = "app-test"))]
             Target::Panel(p) => consume(ActivityResult::Panel(unsafe { p.as_ref() }.cancelled())),
             #[cfg(not(feature = "app-test"))]
-            Target::ManualSync(_) => consume(ActivityResult::Legacy(core::ptr::null())),
+            Target::KoSettings(_) | Target::ManualSync(_) => {
+                consume(ActivityResult::Legacy(core::ptr::null()))
+            }
             #[cfg(not(feature = "app-test"))]
             Target::Startup(_) => consume(ActivityResult::Legacy(core::ptr::null())),
             Target::Session(session) => {
@@ -1280,7 +1305,7 @@ impl Services<Owner> for App {
             #[cfg(not(feature = "app-test"))]
             Target::Panel(_) => {}
             #[cfg(not(feature = "app-test"))]
-            Target::ManualSync(_) => {}
+            Target::KoSettings(_) | Target::ManualSync(_) => {}
             #[cfg(not(feature = "app-test"))]
             Target::TextSettings(_) | Target::Startup(_) => {}
             Target::Session(_) => {}
@@ -1509,6 +1534,11 @@ pub unsafe extern "C" fn xp_app_render(token: *mut abi::RenderToken) {
         #[cfg(not(feature = "app-test"))]
         Some(Target::Panel(p)) => unsafe { p.as_ref() }.render(app),
         #[cfg(not(feature = "app-test"))]
+        Some(Target::KoSettings(s)) => {
+            unsafe { s.as_ref() }.render();
+            true
+        }
+        #[cfg(not(feature = "app-test"))]
         Some(Target::ManualSync(s)) => {
             unsafe { s.as_ref() }.render();
             true
@@ -1550,6 +1580,8 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
         return abi::EVENT_INVALID;
     };
     let accepted = match event.kind {
+        #[cfg(not(feature = "app-test"))]
+        abi::PUSH_KOREADER_SETTINGS => ko_settings::push(app),
         abi::ADOPT_REPLACE | abi::ADOPT_PUSH => {
             let pointer = unsafe {
                 if event.kind == abi::ADOPT_PUSH {
@@ -1640,7 +1672,7 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                 #[cfg(not(feature = "app-test"))]
                 Target::Panel(_) => return abi::REJECTED,
                 #[cfg(not(feature = "app-test"))]
-                Target::ManualSync(_) => return abi::REJECTED,
+                Target::KoSettings(_) | Target::ManualSync(_) => return abi::REJECTED,
                 #[cfg(not(feature = "app-test"))]
                 Target::TextSettings(_) | Target::Startup(_) => return abi::REJECTED,
                 Target::Session(session) => unsafe { session.as_ref() }.facts(),
@@ -1670,7 +1702,7 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                     #[cfg(not(feature = "app-test"))]
                     Target::Panel(_) => false,
                     #[cfg(not(feature = "app-test"))]
-                    Target::ManualSync(_) => false,
+                    Target::KoSettings(_) | Target::ManualSync(_) => false,
                     #[cfg(not(feature = "app-test"))]
                     Target::TextSettings(_) | Target::Startup(_) => false,
                     Target::Session(_) => false,
@@ -1711,7 +1743,7 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                         #[cfg(not(feature = "app-test"))]
                         Target::Panel(_) => false,
                         #[cfg(not(feature = "app-test"))]
-                        Target::ManualSync(_) => false,
+                        Target::KoSettings(_) | Target::ManualSync(_) => false,
                         #[cfg(not(feature = "app-test"))]
                         Target::TextSettings(_) | Target::Startup(_) => false,
                         Target::Session(_) => false,

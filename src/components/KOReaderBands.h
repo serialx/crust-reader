@@ -9,6 +9,7 @@
 struct KOReaderBands {
   PresentationSource source;
   uint16_t capacity;
+  bool settings;
   void* unusedHits;
   const ListBandPresentation::Receipt* original = nullptr;
   PresentationSource::Use use = nullptr;

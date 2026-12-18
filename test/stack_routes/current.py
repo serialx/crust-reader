@@ -160,6 +160,34 @@ def qualify(spec, functions, blocks, att, work, proof):
     delete_clippings = one("<xp_ffi::app::clippings::Store<", ">::delete_for_path")
     for label, route in spec["routes"].items():
         chain = route["segments"]
+        if label == "r3-input-pop-request" and chain[-2] not in functions:
+            # LLVM merges the reset-and-pop body with the editor's identical
+            # method. linked.routes charges the largest dialog completion hop.
+            assert chain[-2] == "<xp_ffi::app::dialog::NativeHost as xp_ui::utility::owner::Host>::finish"
+            chain[-2] = one("<xp_ffi::app::ko_settings::Editor>::back")
+        if label.startswith("r2-native-parent-handler-4"):
+            # G5 now delivers the keyboard bytes to the Rust editor. Follow the
+            # same singleton initialization and the remaining file error log.
+            i = chain.index("xp_ffi::app::keyboard::deliver") + 1
+            assert chain[i].endswith("::deliver_native") and "KOReaderSettingsActivity::" in chain[i+3]
+            editor = "<xp_ffi::app::ko_settings::Editor>::returned"
+            chain[i:i+4] = [editor]
+            if label.endswith("-tlsf_malloc"):
+                caller, target, index = editor, one("KOReaderStorage::assign("), 1
+                chain.insert(i+1, target)
+            elif "__ssprint_r" in label:
+                assert chain[i+1].startswith("KOReaderCredentialStore::setCustomHeader(")
+                caller = "xp_ffi::settings::sync::editor::save"
+                target, index = one("XP_KO_STORAGE::{lambda(void*, bool)", "::_FUN("), 3
+                chain[i+1:i+2] = [caller, target]
+            else:
+                caller = None
+            if caller:
+                table, = [line for line in symbols if line.endswith(" XP_KO_STORAGE")]
+                slot = int(table.split()[0], 16) + 4 * index
+                assert _elf_words(image, slot, 1) == [int(functions[target]["address"], 16)]
+                bind(caller, target, "lib/KOReaderSync/KOReaderStorage.cpp, XP_KO_STORAGE")
+                proof.setdefault("sync editor slots", {})[caller] = (hex(slot), target)
         if label.startswith(("sync-enter-", "sync-wifi-return-")):
             # The picker now passes cancellation straight to its Rust parent.
             sync = "<xp_ffi::app::epub::manual_sync::ManualSync>::"
@@ -485,7 +513,6 @@ def qualify(spec, functions, blocks, att, work, proof):
                     break
                 if chain[i+1].startswith("logPrintf(") and n.startswith((
                     "UpdateUiActivity::rustResources()",  # UpdateUiActivity.cpp:512
-                    "KOReaderCredentialStore::setCustomHeader(",  # KOReaderCredentialStore.cpp:216
                     "Activity::onExit()",  # Activity.cpp:12
                     "XP_NETWORK_MODES_PHYSICAL::{lambda(long, unsigned short)",  # NetworkModeSelectionActivity.cpp:165
                 )):

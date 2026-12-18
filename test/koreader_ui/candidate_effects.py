@@ -1,4 +1,4 @@
-"""Run frozen reader and live auth bindings against the Rust UI orchestration ABI."""
+"""Run frozen reader and auth bindings against the Rust UI orchestration ABI."""
 from pathlib import Path
 import subprocess,tempfile,sys,re
 HERE=Path(__file__).resolve().parent
@@ -14,8 +14,8 @@ def record(archive,draft=None):
     paths={name:(Path(draft)/name if draft else ROOT/('src/activities/reader/' if name.startswith('KOReaderSync') else 'src/activities/settings/')/name)
            for name in ['KOReaderSyncActivity.h','KOReaderSyncActivity.cpp','KOReaderAuthActivity.h','KOReaderAuthActivity.cpp','KOReaderSettingsActivity.cpp']}
     if not draft:
-        for name in ['KOReaderSyncActivity.h','KOReaderSyncActivity.cpp']:
-            paths[name]=ROOT/'test/reader_children/native_oracle/src/activities/reader'/(name+'.txt')
+        for name, path in paths.items():
+            paths[name]=ROOT/'test/reader_children/native_oracle'/(str(path.relative_to(ROOT))+'.txt')
     harness=(HERE/'effects.cpp').read_text()
     source='#include "xp_ui_koreader.h"\n#define override\nconstexpr int MENU_ITEMS=13;\n'+harness.split('struct KOReaderSyncActivity : Activity')[0]
     source=source.replace('struct Activity {','struct KOReaderAuthActivity;\nstruct Activity {').replace('startActivityForResult(std::unique_ptr<T>, F f)', 'startActivityForResult(std::unique_ptr<T> child, F f)')
@@ -118,7 +118,7 @@ int phase(const KOReaderAuthActivity& a){return a.model.phase==XP_KO_AUTHENTICAT
     main=main.replace('activity.state','phase(activity)').replace('activity.selectedOption','activity.model.selected').replace('activity.autoReturnAt','activity.model.auto_return_at')
     main=re.sub(r'KOReaderAuthActivity activity;\s*if\s*\(signup\)\s*activity.mode\s*=\s*KOReaderAuthActivity::Mode::SIGN_UP;', 'GfxRenderer r;MappedInputManager i;KOReaderAuthActivity activity(r,i,signup?KOReaderAuthActivity::Mode::SIGN_UP:KOReaderAuthActivity::Mode::AUTHENTICATE);', main)
     main=main.replace('KOReaderAuthActivity auth;', 'GfxRenderer r;MappedInputManager i;KOReaderAuthActivity auth(r,i);').replace('auth.state','phase(auth)')
-    guard_header=(Path(draft)/'KOReaderUiActivity.h' if draft else ROOT/'src/activities/reader/KOReaderUiActivity.h').read_text()
+    guard_header=(Path(draft)/'KOReaderUiActivity.h' if draft else ROOT/'test/reader_children/native_oracle/src/activities/reader/KOReaderUiActivity.h.txt').read_text()
     start=guard_header.index('  class RunGuard {');end=guard_header.index('\n  };',start)+len('\n  };')
     source=source.replace('  XpKoState model{},painting{};',guard_header[start:end]+'\n  bool runActive=false;\n  XpKoState model{},painting{};')
     source=source.replace('KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& hash, KOReaderProgress& out) {',

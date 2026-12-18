@@ -1221,7 +1221,6 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
     tables = [t for t in im.tables if t.endswith("Activity") and im.tables[t][1] >= 152 and im.slot(t, 28)[0] == NATIVE]
     wrappers = [n for n in im.frame if n.endswith("::render(RenderLock&&)") and NATIVE in im.outgoing(n)]
     expected = {
-        "KOReaderSettingsActivity",
         "StatusBarSettingsActivity",
         "HomeButtonSettingsActivity",
     }

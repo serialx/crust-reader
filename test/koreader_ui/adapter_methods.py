@@ -1,7 +1,7 @@
 from pathlib import Path
 import sys
 root, output = map(Path, sys.argv[1:3])
-source = Path(sys.argv[3]) if len(sys.argv)>3 else root/'src/activities/reader/KOReaderUiActivity.cpp'
+source = Path(sys.argv[3]) if len(sys.argv)>3 else root/'test/reader_children/native_oracle/src/activities/reader/KOReaderUiActivity.cpp.txt'
 s = source.read_text()
 parts=[]
 for signature in ['XpUiInterest KOReaderUiActivity::rustInterest(', 'XpUiEffect KOReaderUiActivity::updateRust(',

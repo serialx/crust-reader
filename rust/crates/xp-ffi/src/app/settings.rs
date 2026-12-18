@@ -44,7 +44,7 @@ unsafe impl Memory for NativeMemory {
 }
 pub(super) type Settings = root::Root<NativeHost>;
 pub(super) struct NativeHost {
-    app: &'static App,
+    pub(super) app: &'static App,
 }
 fn text(value: &CStr) -> abi::Text {
     abi::Text::from_terminated(value.to_bytes_with_nul())

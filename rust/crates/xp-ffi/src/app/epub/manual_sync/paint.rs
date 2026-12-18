@@ -4,7 +4,7 @@ use xp_ui::{
     ffi::{Buffer, SceneView},
     runtime::Publication,
 };
-pub(super) type Use = Option<unsafe extern "C" fn(Io, Io)>;
+pub(in crate::app) type Use = Option<unsafe extern "C" fn(Io, Io)>;
 pub(super) type Replay = unsafe extern "C" fn(Io, Use, Io, Io, bool) -> bool;
 
 #[repr(C)]
@@ -26,11 +26,11 @@ impl ManualSync {
         self.app.resources.line_height((XP_READER_SYNC.body_font)())
     }
     pub(super) unsafe fn initialize(&self) -> bool {
-        let Some(commands) = allocate(|p: *mut [Command; 32]| p.write_bytes(0, 1)) else {
+        let progress = self.screen == Screen::Progress;
+        if !(*self.commands.get()).reserve(if progress { 32 } else { 6 }) {
             return false;
-        };
-        *self.commands.get() = Some(commands);
-        (XP_READER_SYNC.layout)(ptr::null_mut(), self.body());
+        }
+        (XP_READER_SYNC.layout)(ptr::null_mut(), self.body(), progress);
         true
     }
     unsafe fn chapter(&self, book: NonNull<c_void>) -> Text {
@@ -110,6 +110,12 @@ impl ManualSync {
             ptr::null_mut(),
             ptr::null_mut(),
             false,
+            if self.screen == Screen::Progress {
+                32
+            } else {
+                6
+            },
+            false,
         ) != 0;
         *band_path = active;
         metrics(self.app, active, || {
@@ -139,19 +145,19 @@ impl ManualSync {
                 );
             }
             paint.chapter = chapter.wire().data.cast();
-            if (*self.commands.get()).is_none() && !self.initialize() {
+            if !(*self.commands.get()).present() && !self.initialize() {
                 return false;
             }
             let mut layout = Layout::default();
-            (XP_READER_SYNC.layout)(&mut layout, self.body());
+            (XP_READER_SYNC.layout)(&mut layout, self.body(), self.screen == Screen::Progress);
             layout.body_height = self.app.resources.line_height(layout.list.font) as i16;
             layout.small_height = self.app.resources.line_height(layout.small_font) as i16;
             layout.fixed_height = self.app.resources.line_height(layout.fixed_font) as i16;
             layout.has_device = u8::from(paint.labels.device[0] != 0);
             let buffer = Buffer {
-                commands: (*self.commands.get()).as_mut().unwrap().as_mut_ptr(),
+                commands: (*self.commands.get()).pointer(),
                 hits: self.hits.get().cast::<Interaction>().add(next * 2),
-                command_capacity: 32,
+                command_capacity: (*self.commands.get()).capacity(),
                 hit_capacity: 2,
             };
             let mut scene = core::mem::zeroed();
@@ -226,6 +232,9 @@ impl ManualSync {
             self.return_reader()
         }
         if effect.kind == EffectKind::Activate as u8 {
+            if self.screen != Screen::Progress {
+                return self.finish_auth();
+            }
             self.activate(effect.value);
             if touch {
                 self.app.request(false)
@@ -268,7 +277,11 @@ impl ManualSync {
         }
     }
 }
-unsafe fn metrics(app: &App, active: bool, paint: impl FnOnce() -> bool) -> bool {
+pub(in crate::app) unsafe fn metrics(
+    app: &App,
+    active: bool,
+    paint: impl FnOnce() -> bool,
+) -> bool {
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     {
         let fonts = app.resources.font_owner.get().cast();
@@ -299,6 +312,8 @@ unsafe extern "C" fn replay(raw: Io, take: Use, context: Io, rows: Io, repeat: b
         context,
         rows,
         repeat,
+        (*owner.commands.get()).capacity(),
+        false,
     );
     if count == 0 {
         return false;
@@ -314,7 +329,7 @@ unsafe extern "C" fn replay(raw: Io, take: Use, context: Io, rows: Io, repeat: b
     }
     metrics(owner.app, !(repeat && !rows.is_null()), || {
         let mut scene: SceneView = core::mem::zeroed();
-        scene.commands = (*owner.commands.get()).as_ref().unwrap().as_ptr();
+        scene.commands = (*owner.commands.get()).pointer();
         scene.command_count = count;
         scene.generation = 1;
         owner.present(bands, &mut scene, ptr::null(), ptr::null(), ptr::null())

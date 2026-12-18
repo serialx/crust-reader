@@ -275,18 +275,17 @@ pub unsafe extern "C" fn xp_http_header_parse_retire_c1_s2(
     value: *mut MutableText,
     leaves: *const TextLeaves,
 ) {
-    let bytes = line.slice();
-    let colon = bytes.iter().position(|c| *c == b':');
-    text::assign(
-        &*leaves,
-        &mut *name,
-        span(trim(&bytes[..colon.unwrap_or(bytes.len())])),
-    );
-    text::assign(
-        &*leaves,
-        &mut *value,
-        span(colon.map_or(&[], |i| trim(&bytes[i + 1..]))),
-    );
+    let (key, content) = header_parts(line.slice());
+    text::assign(&*leaves, &mut *name, span(key));
+    text::assign(&*leaves, &mut *value, span(content));
+}
+
+pub(crate) fn header_parts(bytes: &[u8]) -> (&[u8], &[u8]) {
+    let mut parts = bytes.splitn(2, |&c| c == b':');
+    (
+        trim(parts.next().unwrap_or_default()),
+        trim(parts.next().unwrap_or_default()),
+    )
 }
 #[no_mangle]
 #[inline(never)]

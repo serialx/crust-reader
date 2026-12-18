@@ -6,8 +6,9 @@
 #include <Epub.h>
 #include <I18n.h>
 #include <Memory.h>
+#include <xp_ui_koreader.h>
 
-#include "activities/settings/KOReaderAuthActivity.h"
+extern "C" void xp_ko_auth_fixture(bool signup, uint8_t phase);
 
 extern "C" void xp_reader_sync_fixture(uint8_t phase, uint8_t message, void (*result)(void*));
 void seedReaderSyncResult(void*);
@@ -16,15 +17,9 @@ struct UiOracleKOReader {
   static void enter(GfxRenderer& renderer, MappedInputManager& input, std::string_view name) {
     if (name.starts_with("koauth-")) {
       const bool signup = name.starts_with("koauth-signup-");
-      auto auth = makeUniqueNoThrow<KOReaderAuthActivity>(
-          renderer, input, signup ? KOReaderAuthActivity::Mode::SIGN_UP : KOReaderAuthActivity::Mode::AUTHENTICATE);
-      if (!auth) return;
-      auth->oracleFreeze = true;
-      auth->publish(name.ends_with("-success")  ? XP_KO_AUTHENTICATED
-                    : name.ends_with("-failed") ? XP_KO_FAILED
-                                                : XP_KO_AUTHENTICATING,
-                    name.ends_with("-failed") ? XP_KO_WIFI_FAILED : XP_KO_AUTH_BUSY);
-      activityManager.replaceActivity(std::move(auth));
+      xp_ko_auth_fixture(signup, name.ends_with("-success")  ? XP_KO_AUTHENTICATED
+                                 : name.ends_with("-failed") ? XP_KO_FAILED
+                                                             : XP_KO_AUTHENTICATING);
       return;
     }
     XpKoPhase phase = XP_KO_SYNCING;

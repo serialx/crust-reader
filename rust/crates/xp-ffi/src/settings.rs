@@ -8,7 +8,7 @@ pub(crate) mod recent;
 #[path = "settings/save.rs"]
 pub(crate) mod save;
 #[path = "settings/sync.rs"]
-mod sync;
+pub(crate) mod sync;
 #[cfg(not(test))]
 #[path = "settings/wifi.rs"]
 pub(crate) mod wifi;

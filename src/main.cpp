@@ -212,6 +212,8 @@ static bool prepareSilentRestartTo(const uint32_t target, const char* targetName
   return true;
 }
 
+bool prepareSilentRestartToHome() { return prepareSilentRestartTo(SILENT_REBOOT_TARGET_HOME, "home"); }
+
 bool prepareSilentRestartToReader() { return prepareSilentRestartTo(SILENT_REBOOT_TARGET_READER, "reader"); }
 
 void finishSilentRestart() {

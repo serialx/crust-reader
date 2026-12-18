@@ -129,11 +129,10 @@ const Physical XP_READER_SYNC = {
     .extended =
         [](Records& io, const XpKoMetadata* fields) {
           if (!fields) return;
-          auto& meta = *io.scratch.metadata;
-          meta.isbn = copy(fields->isbn);
-          meta.asin = copy(fields->asin);
-          meta.series = copy(fields->series);
-          if (fields->has_index) meta.seriesIndex = fields->index;
+          io.scratch.metadata->isbn = copy(fields->isbn);
+          io.scratch.metadata->asin = copy(fields->asin);
+          io.scratch.metadata->series = copy(fields->series);
+          if (fields->has_index) io.scratch.metadata->seriesIndex = fields->index;
         },
     .loan =
         [](Records& io, bool put, bool alternate) {

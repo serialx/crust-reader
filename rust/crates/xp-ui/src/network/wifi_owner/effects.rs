@@ -97,7 +97,7 @@ impl<'a, H: Host> Call<'a, H> {
             }
             H::Store::last(unsafe { (*o.owned()).selected.as_bytes() });
         }
-        unsafe { (p.plugin_drain)(o.object()) };
+        H::drain_plugins();
     }
     #[inline(never)]
     fn perform(&mut self, operation: wifi::Call, value: u32) -> Result<u32, StorageError> {

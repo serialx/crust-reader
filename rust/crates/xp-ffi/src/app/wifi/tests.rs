@@ -151,7 +151,6 @@ static XP_WIFI_PHYSICAL: Physical = Physical {
     clock_sync: c!(;u8;||0),
     clock_mark_and_save: c!(;();||()),
     trusted_time_start: c!(;();||()),
-    plugin_drain: c!(a:*mut c_void;();|_|()),
     diagnostic: c!(a:Diagnostic,b:Bytes,c:u32;();|_,_,_|()),
     prepare_result_retire_zc1: c!(a:*mut c_void,b:u8,c:Bytes,d:Bytes;();|_,connected,ssid,ip|state(|s|s.result=Some(ResultValue{connected:connected!=0,ssid:unsafe{ssid.as_slice()}.to_vec(),ip:unsafe{ip.as_slice()}.to_vec()}))),
 };

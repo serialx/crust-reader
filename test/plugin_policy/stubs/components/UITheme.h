@@ -11,3 +11,4 @@ struct Theme {
   }
 };
 inline Theme GUI;
+inline GfxRenderer renderer;

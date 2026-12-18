@@ -106,6 +106,11 @@ impl Drop for TestHost {
     }
 }
 unsafe impl Host for TestHost {
+    fn drain_plugins() {
+        let f = current();
+        assert!(!f.render.get() && !f.resource.get());
+        f.event("plugin");
+    }
     fn save_settings() {
         current().event("clock_save");
     }
@@ -401,7 +406,6 @@ static PHYSICAL: Physical = Physical {
     }),
     clock_mark_and_save: c!(; (); || current().event("clock_mark")),
     trusted_time_start: c!(; (); || current().event("trusted_time")),
-    plugin_drain: c!(a0: *mut c_void; (); |_| current().event("plugin")),
     diagnostic: c!(a0: Diagnostic, a1: Bytes, a2: u32; (); |kind, _, _| {
         current().event(match kind {
             Diagnostic::SnapshotOom => "snapshot_oom",

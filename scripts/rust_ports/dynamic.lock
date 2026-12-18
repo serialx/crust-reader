@@ -1,5 +1,4 @@
 XP_WIFI_PHYSICAL clock_sync
-XP_WIFI_PHYSICAL plugin_drain
 XpAppCompatibility activity_facts
 XpAppCompatibility home_action
 XpAppCompatibility screenshot_info

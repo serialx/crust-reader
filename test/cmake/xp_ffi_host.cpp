@@ -246,7 +246,6 @@ extern "C" __attribute__((weak)) const XpWifiPhysical XP_WIFI_PHYSICAL = {
     []() -> uint8_t { std::abort(); },
     [] { std::abort(); },
     [] { std::abort(); },
-    [](void*) { std::abort(); },
     [](XpWifiDiagnostic, XpAppText, uint32_t) { std::abort(); },
     [](void*, uint8_t, XpAppText, XpAppText) { std::abort(); }};
 
@@ -261,6 +260,7 @@ __attribute__((weak)) void xp_settings_shell_theme_reload(void) { std::abort(); 
 // renderer fixtures override these leaves; unexpected routing must fail.
 #include <xp_font_registry.h>
 #include <xp_plugin.h>
+extern "C" __attribute__((weak)) const XpPluginOutbox XP_PLUGIN_OUTBOX = {};
 #include <xp_sd_physical.h>
 extern "C" {
 __attribute__((weak)) const XpLoadedFonts* xp_native_chapter_font_owner(void*) { std::abort(); }

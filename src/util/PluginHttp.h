@@ -77,8 +77,12 @@ bool saveTokenToFile(const std::string& file, const std::string& path, const std
 void loadConfigFile(const std::string& file, Headers& out);
 extern const XpPluginFiles files;
 XpPluginSpan readToken(const void* file, void* buffer);
-// Only after the caller has checked the path. Output must be empty.
-void loadAllowedFields(const std::string& file, Headers& out, bool bookMetadata);
+
+// Synchronous exchange scratch owned by the Rust outbox driver.
+bool prepareExchange(void* storage, const std::string& url, const std::string& method, const std::string& body,
+                     const Headers& headers, const char* dest, const std::function<bool()>& abort, XpPluginSpan path,
+                     XpPluginTransport& ops);
+void releaseExchange(void* storage);
 
 // --- bounded transport ---
 // `session` is an optional caller-owned TLS session reused across requests

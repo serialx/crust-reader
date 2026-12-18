@@ -77,6 +77,37 @@ void setup(const std::vector<std::string>& names, const std::string& deviceJson,
   pluginevents::refreshSubscriptions();
 }
 
+TEST(PluginDrainBudget, JoinWithoutSubscribersLeavesOrphanQueueUntouched) {
+  setup({}, manifest, "");
+  Storage.files["/plugins/a/events.jsonl"] = line;
+  pluginevents::drain(nullptr);
+  EXPECT_EQ(Storage.files.at("/plugins/a/events.jsonl"), line);
+  EXPECT_EQ(SecureHttpClient::sends, 0u);
+  EXPECT_TRUE(httptransfer::modes.empty());
+}
+
+TEST(PluginDrainBudget, JoinDeliversExactlyFourAndRemovesQueue) {
+  setup({"a"}, manifest, line + second + line + second);
+  SecureHttpClient::replies.assign(4, {200, "", 10000});
+  pluginevents::drain(nullptr);
+  EXPECT_EQ(SecureHttpClient::sends, 4u);
+  EXPECT_EQ(httptransfer::modes, (std::vector<int32_t>{0, 1, 0, 1, 0, 1, 0, 1}));
+  EXPECT_FALSE(Storage.exists("/plugins/a/events.jsonl"));
+}
+
+TEST(PluginDrainBudget, JoinCountsMalformedButSkipsBlankAndRewritesExactSuffix) {
+  const auto tail = "\n" + second + line.substr(0, line.size() - 1);
+  setup({"a", "b"}, manifest, line + "\n{bad\n" + second + line + tail);
+  SecureHttpClient::replies.assign(5, {200, "", 0});
+  pluginevents::drain(nullptr);
+  EXPECT_EQ(SecureHttpClient::sends, 3u);
+  EXPECT_EQ(Storage.files.at("/plugins/a/events.jsonl"), tail);
+  EXPECT_EQ(Storage.files.at("/plugins/b/events.jsonl"), line + "\n{bad\n" + second + line + tail);
+  pluginevents::drain(nullptr, 2);
+  EXPECT_EQ(SecureHttpClient::sends, 5u);
+  EXPECT_FALSE(Storage.exists("/plugins/a/events.jsonl"));
+}
+
 TEST(PluginDrainBudget, SleepBudgetIsSharedAcrossPlugins) {
   setup({"a", "b"}, manifest, line + line + line);
   SecureHttpClient::replies.assign(6, {200, "", 1000});

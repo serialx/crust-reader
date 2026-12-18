@@ -507,7 +507,15 @@ def audit(out, reference, mode):
                         (n.startswith("<xp_ffi::textm::native_draw<true, ") and
                          " as core::ops::function::FnOnce<" in n)]
             path.append(image.edge(draw, shaping))
-            image.indirect(shaping, callback, "a3", image.initializer(parent, callback))
+            # The compiler can keep both with_shaping and its FnOnce body.
+            # In that case the latter holds the indirect call to prepare.
+            bodies = [n for n in image.outgoing(shaping)
+                      if n.startswith("<xp_ffi::textm::native_draw<true, " + draw + "::{closure#0}>")
+                      and " as core::ops::function::FnOnce<" in n]
+            if bodies:
+                body, = bodies
+                path.append(image.edge(shaping, body))
+            image.indirect(path[-1], callback, "a3", image.initializer(parent, callback))
             observation, extra = best(OBSERVE)
             observed = path + ending[:-1] + observation
             assert extra == 0

@@ -1,6 +1,7 @@
 //! Plugin policy. Containers, JSON conversions and I/O remain synchronous leaves.
 extern crate alloc;
 mod delivery;
+pub(crate) mod drain;
 mod legacy;
 pub(crate) mod sidecar;
 use crate::web_jobs::paths::{xp_plugin_path_candidate, xp_sensitive_path};
@@ -552,38 +553,6 @@ pub struct Drain {
     remove: unsafe extern "C" fn(*mut c_void),
     rewrite: unsafe extern "C" fn(*mut c_void, usize) -> bool,
     diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, bool)>,
-}
-/// # Safety
-/// raw remains readable while callbacks run, budget is exclusively writable.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_drain_lines(
-    raw: Span,
-    budget: *mut usize,
-    ops: *const Drain,
-    delivery: &delivery::Delivery,
-) {
-    let s = &*ops;
-    let raw = raw.bytes();
-    let mut pos = 0;
-    let mut stalled = false;
-    while pos < raw.len() && *budget > 0 {
-        let line = &raw[pos..];
-        let len = line.iter().position(|&b| b == b'\n').unwrap_or(line.len());
-        if len != 0 {
-            if !(s.available)(s.ctx) || !delivery.deliver(&line[..len]) {
-                stalled = true;
-                break;
-            }
-            *budget -= 1;
-        }
-        pos = pos.saturating_add(len).saturating_add(1);
-    }
-    if pos >= raw.len() && !stalled {
-        (s.remove)(s.ctx);
-    } else if pos > 0 && !(s.rewrite)(s.ctx, pos) {
-        s.diagnostic(DrainDiagnostic::Rewrite as u32, stalled);
-    }
-    s.diagnostic(DrainDiagnostic::Finished as u32, stalled);
 }
 fn c_prefix(s: &[u8]) -> &[u8] {
     s.split(|&b| b == 0).next().unwrap_or_default()
@@ -1188,73 +1157,6 @@ pub unsafe extern "C" fn xp_plugin_emit(
             }
         }
         (s.append)(s.ctx, sub, len);
-    }
-}
-#[repr(C)]
-pub struct DrainFile {
-    ctx: *mut c_void,
-    exists: unsafe extern "C" fn(*mut c_void) -> bool,
-    read: unsafe extern "C" fn(*mut c_void) -> bool,
-    manifest: unsafe extern "C" fn(*mut c_void, *mut Manifest) -> Span,
-    release_manifest: unsafe extern "C" fn(*mut c_void),
-    handlers: unsafe extern "C" fn(*mut c_void) -> usize,
-    remove: unsafe extern "C" fn(*mut c_void),
-    inputs: unsafe extern "C" fn(*mut c_void, *mut Inputs),
-    config: unsafe extern "C" fn(*mut c_void),
-    lines: unsafe extern "C" fn(*mut c_void, *mut usize, *const Inputs),
-}
-/// # Safety
-/// Callbacks borrow one outbox, manifest and token; budget is exclusively writable.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_drain_file(
-    budget: *mut usize,
-    ops: *const DrainFile,
-    read: ReadToken,
-) {
-    let s = &*ops;
-    if !(s.exists)(s.ctx) || !(s.read)(s.ctx) {
-        return;
-    }
-    let mut output = MaybeUninit::uninit();
-    let raw = (s.manifest)(s.ctx, output.as_mut_ptr());
-    if raw.data.is_null() {
-        return;
-    }
-    let parsed = Value::parse(raw.bytes(), xp_core::json::reader::MAX_DEPTH)
-        .and_then(|root| manifest(root, output.assume_init_ref()));
-    (s.release_manifest)(s.ctx);
-    if parsed.is_err() {
-        return;
-    }
-    if (s.handlers)(s.ctx) == 0 {
-        (s.remove)(s.ctx);
-        return;
-    }
-    let mut input = MaybeUninit::uninit();
-    (s.inputs)(s.ctx, input.as_mut_ptr());
-    let input = input.assume_init();
-    xp_plugin_load_token(&input, read);
-    if (*input.files).allowed(input.buffer, input.config_file, true) {
-        (s.config)(s.ctx);
-    }
-    (s.lines)(s.ctx, budget, &input);
-}
-/// # Safety
-/// The table is readable and drain consumes one subscriber synchronously.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_drain_all(
-    table: *const [Subscriber; MAX_EVENT_PLUGINS],
-    mut budget: usize,
-    ctx: *mut c_void,
-    drain: unsafe extern "C" fn(*mut c_void, *const Subscriber, *mut usize),
-) {
-    for sub in &*table {
-        if budget == 0 {
-            break;
-        }
-        if sub.name[0] != 0 {
-            drain(ctx, sub, &mut budget);
-        }
     }
 }
 impl Subscriptions {

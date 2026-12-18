@@ -12,7 +12,6 @@
 #include "activities/OwnedLegacyActivity.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
-#include "util/PluginEvents.h"
 
 extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
@@ -132,7 +131,6 @@ struct WifiPhysical {
             []() -> uint8_t { return halClock.syncFromNTP(); },
             [] { SETTINGS.clockHasBeenSynced = 1; },
             [] { trustedtime::startSync(); },
-            [](void* o) { pluginevents::drain(&get(o).renderer); },
             diagnostic,
             [](void* o, uint8_t connected, XpAppText ssid, XpAppText ip) {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
@@ -151,7 +149,7 @@ struct WifiPhysical {
 const XpWifiPhysical XP_WIFI_PHYSICAL = WifiPhysical::table();
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
 static_assert(sizeof(XpWifiPaintData) == 20);
-static_assert(sizeof(XpWifiPhysical) == 104);
+static_assert(sizeof(XpWifiPhysical) == 100);
 #endif
 
 void WifiPhysical::screenFacts(void* object, XpUiWifiLayout* out) {

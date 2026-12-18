@@ -1457,9 +1457,19 @@ and bodies are absent from firmware. The native XTC emitter remains shipping cod
 The port gate checks references, not arbitrary runtime
 callback stores; linked-image and physical SD failure checks remain separate.
 
-During delivery, `xp_plugin_drain_file` reads the manifest and checks token
-and config paths before reading them. `xp_plugin_drain_lines` selects the
-first matching handler and expands native request strings in token, config,
+After a Wi-Fi join, the Rust owner saves the last network under the render
+guard and releases it before calling `xp_plugin_drain_all`. Native sleep,
+transfer and sync callers use the same driver. It shares one delivered-line
+budget across subscribers. Sleep also supplies the shared HTTP attempt
+budget and deadline. After partial delivery the driver writes the untouched
+suffix back to the queue.
+
+The driver borrows the subscriber table, native strings, HAL file access and
+SDK transport through `XP_PLUGIN_OUTBOX`. The outbox, delivery and exchange
+contexts occupy pinned stack storage with bounds from `xp_plugin_contract.def`.
+Rust reads the manifest and checks token and config paths before reading
+them. For each line it selects the first matching handler and expands native
+request strings in token, config,
 metadata, timestamp, ID and event-variable order. It checks metadata and
 download paths, saves a renewed token and retries once even if the save fails.
 Only the token carries over to the next line from a completed request.

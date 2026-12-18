@@ -10,3 +10,4 @@ struct FixtureGUI {
   void drawPopup(GfxRenderer& renderer, const char* text) { renderer.messages.emplace_back(text); }
 };
 inline FixtureGUI GUI;
+inline GfxRenderer renderer;

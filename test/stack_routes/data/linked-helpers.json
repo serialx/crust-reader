@@ -964,6 +964,10 @@
     [
       [
         "xp_core::textm::native::with_shaping::<(), xp_ffi::textm::native_draw<true, xp_ffi::textm::draw_pixels::{closure#0}>::{closure#0}>"
+      ],
+      [
+        "xp_core::textm::native::with_shaping::<(), xp_ffi::textm::native_draw<true, xp_ffi::textm::draw_pixels::{closure#0}>::{closure#0}>",
+        "<xp_ffi::textm::native_draw<true, xp_ffi::textm::draw_pixels::{closure#0}>::{closure#0} as core::ops::function::FnOnce<(&[u8],)>>::call_once"
       ]
     ]
   ],

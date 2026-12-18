@@ -73,7 +73,6 @@ typedef struct {
   uint8_t (*clock_sync)(void);
   void (*clock_mark_and_save)(void);
   void (*trusted_time_start)(void);
-  void (*plugin_drain)(void*);
   void (*diagnostic)(XpWifiDiagnostic, XpAppText text, uint32_t bytes);
   // Native result transport remains until ZC1 retires its ten parent callers.
   void (*prepare_result_retire_zc1)(void*, uint8_t connected, XpAppText ssid, XpAppText ip);

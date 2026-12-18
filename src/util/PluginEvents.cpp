@@ -23,6 +23,8 @@
 #include "PluginLocations.h"
 #include "components/UITheme.h"
 
+extern GfxRenderer renderer;
+
 namespace {
 
 XpPluginSpan span(const std::string& s) { return {reinterpret_cast<const uint8_t*>(s.data()), s.size()}; }
@@ -34,8 +36,6 @@ constexpr const char* OUTBOX_NAME = "/events.jsonl";
 constexpr size_t MAX_OUTBOX_BYTES = XP_PLUGIN_MAX_OUTBOX_BYTES;
 constexpr size_t MAX_MANIFEST_SIZE = 8 * 1024;
 constexpr size_t MAX_EVENT_LINE = XP_PLUGIN_MAX_EVENT_LINE;
-// Event handler responses are acknowledgements, not content.
-constexpr size_t MAX_EVENT_RESPONSE = 8 * 1024;
 
 // Static subscription table: one slot per installed plugin that declares an
 // "events" section. Rebuilt by refreshSubscriptions(); sized for a full
@@ -313,35 +313,31 @@ struct ManifestOutput {
 };
 XpPluginManifestOps manifestOutput(ManifestOutput& context) {
   using Context = ManifestOutput;
-  static const XpPluginManifestOps opsCallbacks{
-      nullptr,
-      [](void* p, uint32_t field, XpPluginSpan value, bool relative) {
-        auto& c = *static_cast<Context*>(p);
-        const auto* text = reinterpret_cast<const char*>(value.data);
-        std::string* fields[] = {&c.out.tokenFile,     &c.out.tokenPath, &c.out.configFile, &c.out.authType,
-                                 &c.out.authTokenPath, &c.handler.toast, &c.handler.dest};
-        if (relative)
-          *fields[field] = std::string(c.sub.dir) + "/" + std::string(text, value.len).c_str();
-        else
-          fields[field]->assign(text, value.len);
-      },
-      [](void* p, uint32_t field, XpPluginRequest* output) {
-        auto& c = *static_cast<Context*>(p);
-        *output = pluginhttp::requestOutput(field == 0 ? c.out.authReq : c.handler.req);
-      },
-      [](void* p, size_t n) { static_cast<Context*>(p)->out.handlers.reserve(n); },
-      [](void* p, int32_t event) {
-        auto& h = static_cast<Context*>(p)->handler;
-        h = DrainManifest::Handler{};
-        h.event = event;
-      },
-      [](void* p) {
-        auto& c = *static_cast<Context*>(p);
-        c.out.handlers.push_back(std::move(c.handler));
-      }};
-  auto ops = opsCallbacks;
-  ops.ctx = &context;
-  return ops;
+  return {&context,
+          [](void* p, uint32_t field, XpPluginSpan value, bool relative) {
+            auto& c = *static_cast<Context*>(p);
+            const auto* text = reinterpret_cast<const char*>(value.data);
+            std::string* fields[] = {&c.out.tokenFile,     &c.out.tokenPath, &c.out.configFile, &c.out.authType,
+                                     &c.out.authTokenPath, &c.handler.toast, &c.handler.dest};
+            if (relative)
+              *fields[field] = std::string(c.sub.dir) + "/" + std::string(text, value.len).c_str();
+            else
+              fields[field]->assign(text, value.len);
+          },
+          [](void* p, uint32_t field, XpPluginRequest* output) {
+            auto& c = *static_cast<Context*>(p);
+            *output = pluginhttp::requestOutput(field == 0 ? c.out.authReq : c.handler.req);
+          },
+          [](void* p, size_t n) { static_cast<Context*>(p)->out.handlers.reserve(n); },
+          [](void* p, int32_t event) {
+            auto& h = static_cast<Context*>(p)->handler;
+            h = DrainManifest::Handler{};
+            h.event = event;
+          },
+          [](void* p) {
+            auto& c = *static_cast<Context*>(p);
+            c.out.handlers.push_back(std::move(c.handler));
+          }};
 }
 
 struct RequestScratch {
@@ -355,7 +351,7 @@ struct Delivery {
   std::string& token;
   const pluginhttp::Headers& config;
   GfxRenderer* renderer;
-  DrainBudget& attempts;
+  DrainBudget* attempts;
   std::function<bool()> shouldAbort{};
   const DrainManifest::Handler* handler = nullptr;
   char timestamp[16]{};
@@ -412,42 +408,22 @@ struct Delivery {
     auto& c = *static_cast<Delivery*>(p);
     switch (static_cast<XpPluginDeliveryOp>(operation)) {
       case XP_PLUGIN_DELIVERY_ATTEMPT:
-        return c.attempts.beginAttempt();
+        return !c.attempts || c.attempts->beginAttempt();
       case XP_PLUGIN_DELIVERY_HEADERS: {
         auto& r = c.request.emplace();
         r.spec = arg ? &c.mf.authReq : &c.handler->req;
         r.headers.reserve(r.spec->headers.size());
         return r.spec->headers.size();
       }
-      case XP_PLUGIN_DELIVERY_DOWNLOAD: {
-        auto& r = *c.request;
-        r.tmp = r.dest + ".part";
-        const auto status = pluginhttp::requestToFile(nullptr, r.url, r.spec->method, r.body, r.headers, r.tmp.c_str(),
-                                                      1024 * 1024, c.shouldAbort);
-        std::string{}.swap(r.url);
-        std::string{}.swap(r.body);
-        return status;
-      }
-      case XP_PLUGIN_DELIVERY_RESPONSE: {
-        const auto& r = *c.request;
-        String body;
-        return pluginhttp::request(nullptr, r.url, r.spec->method, r.body, r.headers, body, MAX_EVENT_RESPONSE, nullptr,
-                                   c.shouldAbort);
-      }
+      case XP_PLUGIN_DELIVERY_SENT:
+        std::string{}.swap(c.request->url);
+        std::string{}.swap(c.request->body);
+        break;
       case XP_PLUGIN_DELIVERY_RELEASE:
         c.request.reset();
         break;
       case XP_PLUGIN_DELIVERY_REJECTED:
         LOG_ERR("PEVT", "unsafe download dest rejected: %s", c.request->dest.c_str());
-        break;
-      case XP_PLUGIN_DELIVERY_MINT: {
-        const auto& r = *c.request;
-        return pluginhttp::mintPasswordToken(nullptr, r.url, r.spec->method, r.body, r.headers, c.mf.authTokenPath,
-                                             c.minted, c.shouldAbort);
-      }
-      case XP_PLUGIN_DELIVERY_METADATA:
-        pluginhttp::loadAllowedFields(c.metadataFile, c.meta, true);
-        for (auto& kv : c.meta) kv.first = "{meta." + kv.first + "}";
         break;
       case XP_PLUGIN_DELIVERY_ACCEPT_TOKEN:
         c.token = c.minted;
@@ -467,7 +443,7 @@ struct Delivery {
   }
 
   XpPluginDelivery services(const XpPluginInputs& inputs) {
-    if (attempts.hasDeadline()) shouldAbort = [this] { return !attempts.timeAvailable(); };
+    if (attempts && attempts->hasDeadline()) shouldAbort = [this] { return !attempts->timeAvailable(); };
     return {&inputs,
             span(mf.authType),
             span(mf.authReq.url),
@@ -504,85 +480,138 @@ struct Delivery {
   }
 };
 
-void drainFile(const Subscriber& sub, GfxRenderer* renderer, size_t* budget, DrainBudget& attempts) {
-  struct Context {
-    const Subscriber& sub;
-    GfxRenderer* renderer;
-    std::string path, raw;
-    DrainManifest manifest;
-    std::string token, buffer;
-    pluginhttp::Headers config;
-    DrainBudget& attempts;
-    std::optional<ManifestOutput> output{};
-  } context{sub, renderer, outboxPath(sub), {}, {}, {}, {}, {}, attempts};
-  static const XpPluginDrainFileOps opsCallbacks{
-      nullptr,
-      [](void* p) { return Storage.exists(static_cast<Context*>(p)->path.c_str()); },
-      [](void* p) {
-        auto& c = *static_cast<Context*>(p);
-        return Storage.readFileToString("PEVT", c.path, MAX_OUTBOX_BYTES + MAX_EVENT_LINE, c.raw);
-      },
-      [](void* p, XpPluginManifestOps* ops) {
-        auto& c = *static_cast<Context*>(p);
-        if (!Storage.readFileToString("PEVT", std::string(c.sub.dir) + "/device.json", MAX_MANIFEST_SIZE, c.buffer))
-          return XpPluginSpan{};
-        *ops = manifestOutput(c.output.emplace(ManifestOutput{c.sub, c.manifest, {}}));
-        return span(c.buffer);
-      },
-      [](void* p) {
-        auto& c = *static_cast<Context*>(p);
-        c.output.reset();
-        std::string{}.swap(c.buffer);
-      },
-      [](void* p) { return static_cast<Context*>(p)->manifest.handlers.size(); },
-      [](void* p) { Storage.remove(static_cast<Context*>(p)->path.c_str()); },
-      [](void* p, XpPluginInputs* inputs) {
-        auto& c = *static_cast<Context*>(p);
-        *inputs = {&pluginhttp::files,     &c.buffer, &c.manifest.tokenFile, span(c.manifest.tokenPath),
-                   &c.manifest.configFile, &c.token};
-      },
-      [](void* p) {
-        auto& c = *static_cast<Context*>(p);
-        pluginhttp::loadAllowedFields(c.manifest.configFile, c.config, false);
-        for (auto& kv : c.config) kv.first = "{cfg." + kv.first + "}";
-      },
-      [](void* p, size_t* budget, const XpPluginInputs* inputs) {
-        auto& queue = *static_cast<Context*>(p);
-        Delivery delivery{queue.manifest, queue.token, queue.config, queue.renderer, queue.attempts};
-        const auto services = delivery.services(*inputs);
-        const XpPluginDrainOps lines{p, [](void* p) { return static_cast<Context*>(p)->attempts.available(); },
-                                     [](void* p) { Storage.remove(static_cast<Context*>(p)->path.c_str()); },
-                                     [](void* p, size_t pos) {
-                                       const auto& c = *static_cast<const Context*>(p);
-                                       return pluginhttp::saveTextFile(c.path.c_str(), c.raw.c_str() + pos);
-                                     },
-                                     [](void* p, uint32_t event, bool stalled) {
-                                       const auto& subscriber = static_cast<Context*>(p)->sub;
-                                       switch (static_cast<XpPluginDrainDiagnostic>(event)) {
-                                         case XP_PLUGIN_DRAIN_REWRITE:
-                                           LOG_ERR("PEVT", "%s: outbox rewrite failed", subscriber.name);
-                                           break;
-                                         case XP_PLUGIN_DRAIN_FINISHED:
-                                           LOG_DBG("PEVT", "%s: drained (stalled=%d)", subscriber.name, stalled);
-                                           break;
-                                       }
-                                     }};
-        xp_plugin_drain_lines(span(queue.raw), budget, &lines, &services);
-      }};
-  auto ops = opsCallbacks;
-  ops.ctx = &context;
-  xp_plugin_drain_file(budget, &ops, pluginhttp::readToken);
+struct Outbox {
+  const Subscriber& sub;
+  GfxRenderer* renderer;
+  std::string path, raw;
+  DrainManifest manifest;
+  std::string token, buffer;
+  pluginhttp::Headers config;
+  DrainBudget* attempts;
+  std::optional<ManifestOutput> output{};
+};
+
+bool available(void* attempts) { return !attempts || static_cast<DrainBudget*>(attempts)->available(); }
+
+void removeQueue(void* p) { Storage.remove(static_cast<Outbox*>(p)->path.c_str()); }
+
+void file(void* p, const Subscriber* sub, void* display, void* attempts, XpPluginDrainOps* ops) {
+  static_assert(sizeof(Outbox) <= XP_PLUGIN_OUTBOX_WORDS * sizeof(void*) && alignof(Outbox) <= 8);
+  if (!ops) {
+    static_cast<Outbox*>(p)->~Outbox();
+    return;
+  }
+  new (p) Outbox(Outbox{*sub,
+                        static_cast<GfxRenderer*>(display),
+                        outboxPath(*sub),
+                        {},
+                        {},
+                        {},
+                        {},
+                        {},
+                        static_cast<DrainBudget*>(attempts)});
+  *ops = {p, [](void* p) { return available(static_cast<Outbox*>(p)->attempts); }, removeQueue,
+          [](void* p, size_t pos) {
+            const auto& c = *static_cast<const Outbox*>(p);
+            return pluginhttp::saveTextFile(c.path.c_str(), c.raw.c_str() + pos);
+          },
+          [](void* p, uint32_t event, bool stalled) {
+            const auto& subscriber = static_cast<Outbox*>(p)->sub;
+            switch (static_cast<XpPluginDrainDiagnostic>(event)) {
+              case XP_PLUGIN_DRAIN_REWRITE:
+                LOG_ERR("PEVT", "%s: outbox rewrite failed", subscriber.name);
+                break;
+              case XP_PLUGIN_DRAIN_FINISHED:
+                LOG_DBG("PEVT", "%s: drained (stalled=%d)", subscriber.name, stalled);
+                break;
+            }
+          }};
+}
+
+void delivery(void* storage, void* p, const XpPluginInputs* inputs, XpPluginDelivery* ops) {
+  static_assert(sizeof(Delivery) <= XP_PLUGIN_DELIVERY_WORDS * sizeof(void*) && alignof(Delivery) <= 8);
+  if (!ops) {
+    static_cast<Delivery*>(storage)->~Delivery();
+    return;
+  }
+  auto& c = *static_cast<Outbox*>(p);
+  auto* d = new (storage) Delivery(Delivery{c.manifest, c.token, c.config, c.renderer, c.attempts});
+  *ops = d->services(*inputs);
+}
+
+bool transport(void* storage, void* p, uint32_t kind, XpPluginTransport* ops) {
+  if (!ops) {
+    pluginhttp::releaseExchange(storage);
+    return false;
+  }
+  auto& c = *static_cast<Delivery*>(p);
+  auto& r = *c.request;
+  const auto transfer = static_cast<XpPluginTransfer>(kind);
+  const bool download = transfer == XP_PLUGIN_DOWNLOAD;
+  if (download) r.tmp = r.dest + ".part";
+  return pluginhttp::prepareExchange(storage, r.url, r.spec->method, r.body, r.headers,
+                                     download ? r.tmp.c_str() : nullptr, c.shouldAbort,
+                                     transfer == XP_PLUGIN_MINT ? span(c.mf.authTokenPath) : XpPluginSpan{}, *ops);
+}
+
+constexpr XpPluginOutbox outboxServices() {
+  return {subscribers,
+          &::renderer,
+          available,
+          file,
+          [](void* p) {
+            auto& c = *static_cast<Outbox*>(p);
+            if (!Storage.exists(c.path.c_str()) ||
+                !Storage.readBoundedFile("PEVT", c.path, MAX_OUTBOX_BYTES + MAX_EVENT_LINE, c.raw))
+              return XpPluginSpan{};
+            return span(c.raw);
+          },
+          [](void* p, XpPluginManifestOps* ops) {
+            auto& c = *static_cast<Outbox*>(p);
+            if (!Storage.readBoundedFile("PEVT", std::string(c.sub.dir) + "/device.json", MAX_MANIFEST_SIZE, c.buffer))
+              return XpPluginSpan{};
+            *ops = manifestOutput(c.output.emplace(ManifestOutput{c.sub, c.manifest, {}}));
+            return span(c.buffer);
+          },
+          [](void* p) {
+            auto& c = *static_cast<Outbox*>(p);
+            c.output.reset();
+            std::string{}.swap(c.buffer);
+          },
+          [](void* p) { return static_cast<Outbox*>(p)->manifest.handlers.size(); },
+          [](void* p, XpPluginInputs* inputs) {
+            auto& c = *static_cast<Outbox*>(p);
+            *inputs = {&pluginhttp::files,     &c.buffer, &c.manifest.tokenFile, span(c.manifest.tokenPath),
+                       &c.manifest.configFile, &c.token};
+          },
+          [](const void* path, void* buffer) {
+            auto& raw = *static_cast<std::string*>(buffer);
+            return Storage.readBoundedFile("PHTP", *static_cast<const std::string*>(path), 2048, raw) ? span(raw)
+                                                                                                      : XpPluginSpan{};
+          },
+          [](void* p, bool metadata, size_t n) -> void* {
+            auto& pairs = metadata ? static_cast<Delivery*>(p)->meta : static_cast<Outbox*>(p)->config;
+            pairs.reserve(n);
+            return &pairs;
+          },
+          [](void* p, bool key) -> void* {
+            auto& pairs = *static_cast<pluginhttp::Headers*>(p);
+            return key ? &pairs.emplace_back().first : &pairs.back().second;
+          },
+          [](void* p, bool metadata) {
+            for (auto& kv : *static_cast<pluginhttp::Headers*>(p))
+              kv.first = (metadata ? "{meta." : "{cfg.") + kv.first + "}";
+          },
+          delivery,
+          transport};
 }
 }  // namespace
+
 void drain(GfxRenderer* renderer, const size_t maxEvents, const DrainLimits limits) {
-  struct Drain {
-    GfxRenderer* renderer;
-    DrainBudget attempts;
-  } state{renderer, {limits.maxAttempts, limits.maxElapsedMs, []() -> uint32_t { return millis(); }}};
-  xp_plugin_drain_all(subscribers, maxEvents, &state, [](void* p, const Subscriber* sub, size_t* budget) {
-    auto& drain = *static_cast<Drain*>(p);
-    if (drain.attempts.available()) drainFile(*sub, drain.renderer, budget, drain.attempts);
-  });
+  DrainBudget attempts{limits.maxAttempts, limits.maxElapsedMs, []() -> uint32_t { return millis(); }};
+  xp_plugin_drain_all(renderer, maxEvents, limits.maxAttempts || limits.maxElapsedMs ? &attempts : nullptr);
 }
 
 }  // namespace pluginevents
+
+const XpPluginOutbox XP_PLUGIN_OUTBOX = pluginevents::outboxServices();

@@ -1,6 +1,7 @@
 //! Replay a borrowed outbox line. Only the adopted token survives the line.
 use super::*;
 use crate::{json_slice::xp_json_slice_text, library::builder};
+use drain::Transfer;
 
 #[repr(u32)]
 enum Template {
@@ -14,12 +15,9 @@ enum Template {
 enum Op {
     Attempt,
     Headers,
-    Download,
-    Response,
+    Sent,
     Release,
     Rejected,
-    Mint,
-    Metadata,
     AcceptToken,
     Toast,
     Finish,
@@ -69,6 +67,10 @@ impl Delivery<'_> {
         self.delivery.simple(op as u32)
     }
 
+    unsafe fn exchange(&self, kind: Transfer) -> i32 {
+        drain::exchange(self.delivery.ctx, kind, &*self.inputs.files, self.minted)
+    }
+
     pub(super) unsafe fn deliver(&self, raw: &[u8]) -> bool {
         // Malformed lines and removed subscriptions must not wedge an outbox.
         let Ok(doc) = legacy::parse(raw, false) else {
@@ -98,7 +100,7 @@ impl Delivery<'_> {
                 let suffix = b".meta.json";
                 (files.append)(self.metadata_file, suffix.as_ptr(), suffix.len());
                 if files.allowed(self.inputs.buffer, self.metadata_file, true) {
-                    self.op(Op::Metadata);
+                    drain::fields(self.inputs, ctx, self.metadata_file, true);
                 }
                 break;
             }
@@ -237,7 +239,7 @@ impl Line<'_> {
         self.headers(true);
         self.expand(Template::Body, 0);
         self.expand(Template::Url, 0);
-        let ok = self.d.op(Op::Mint) != 0;
+        let ok = self.d.exchange(Transfer::Mint) >= 0;
         self.d.op(Op::Release);
         ok
     }
@@ -268,8 +270,12 @@ impl Line<'_> {
         self.expand(Template::Body, 0);
         self.expand(Template::Url, 0);
         match dest {
-            Some(path) => d.install(d.op(Op::Download) as i32, path),
-            None => d.op(Op::Response) as i32,
+            Some(path) => {
+                let status = d.exchange(Transfer::Download);
+                d.op(Op::Sent);
+                d.install(status, path)
+            }
+            None => d.exchange(Transfer::Response),
         }
     }
 }

@@ -43,6 +43,7 @@ pub trait Credentials {
 /// The returned owner allocation uses the global allocator.
 pub unsafe trait Host {
     fn save_settings();
+    fn drain_plugins();
     type Memory: Memory;
     type Store: Credentials;
     fn allocate_owner(layout: Layout) -> *mut u8 {

@@ -131,6 +131,9 @@ struct StorageType {
     oracle::files.erase(p);
     return true;
   }
+  bool readBoundedFile(const char* module, const std::string& path, size_t cap, std::string& out) {
+    return readFileToString(module, path, cap, out);
+  }
   bool readFileToString(const char* origin, const std::string& p, size_t cap, std::string& out) {
     out.clear();
     oracle::record("read-file %s %s %zu", origin, p.c_str(), cap);

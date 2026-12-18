@@ -51,8 +51,6 @@ physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_ba
 deferred EPUB.popup_process_render R5 # Deferred preview/popup/end-of-book path.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.
 deferred Legacy.create R7 # Deferred legacy activity factory including XTC/TOC; static closure spans all activities.
-inherited WiFi.plugin_drain R3a # Native persistence/state/store or shared app relay.
-inherited XP_WIFI_PHYSICAL R3a # Native persistence/state/store or shared app relay.
 deferred xp_settings_shell_theme_reload R5 # Deferred text settings shell.
 
 # Stored-pointer contracts. Function patterns are full matches; vtable targets name methods, never whole tables.
@@ -130,6 +128,7 @@ import XP_FRONTLIGHT_PANEL # Borrow live settings fields and static masks, sampl
 import XP_SETTINGS_STORAGE # Borrow settings fields, lock the store, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_WIFI_STORAGE # Wi-Fi file buffer, HAL I/O, blocking locks, diagnostics, eFuse MAC and mbedTLS. No callback into Rust.
 import XP_WIFI_MUTEX # Allocate and release a private static FreeRTOS mutex for the reader Wi-Fi owner. No Rust callbacks.
+import XP_PLUGIN_OUTBOX # Subscriber and renderer loans, bounded HAL reads, native string and file scratch, SDK transport and diagnostics. No Rust target.
 import XP_WIFI_PHYSICAL # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import fiFontFree # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import fiFontMalloc # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
@@ -786,13 +785,6 @@ owned Legacy.create xp_json_u32 json # Font settings checks ab03492a version, si
 owned EPUB.child_sync xp_clipping_json_ack json # Clipping sync validates version and upload acknowledgement before advancing.
 owned EPUB.child_sync xp_clipping_json_page json # The sync owner validates a complete page before applying its retained clipping.
 owned EPUB.child_sync xp_clipping_json_upload json # The existing request buffer receives one record or tombstone.
-owned EPUB.child_sync xp_json_slice_count json # Count retained config fields or list rows before reserving their output.
-owned EPUB.child_sync xp_json_slice_document json # Validate a complete plugin manifest or configuration before reading it.
-owned EPUB.child_sync xp_json_slice_integer json # Apply the existing numeric conversion to an event or catalog field.
-owned EPUB.child_sync xp_json_slice_member json # Select a field from the validated plugin input.
-owned EPUB.child_sync xp_json_slice_pair json # Read config and event variables in the original key order.
-owned EPUB.child_sync xp_json_slice_text json # Copy decoded plugin text into the native output owner.
-owned EPUB.child_sync xp_plugin_sidecar_document json # Read per-book metadata including the documented zero-padded ID.
 owned Legacy.create xp_json_slice_count json # Count retained config fields or list rows before reserving their output.
 owned Legacy.create xp_json_slice_document json # Validate a complete plugin manifest or configuration before reading it.
 owned Legacy.create xp_json_slice_integer json # Apply the existing numeric conversion to an event or catalog field.
@@ -800,28 +792,6 @@ owned Legacy.create xp_json_slice_member json # Select a field from the validate
 owned Legacy.create xp_json_slice_next json # The catalog reads array elements directly from the manifest.
 owned Legacy.create xp_json_slice_pair json # Read config and event variables in the original key order.
 owned Legacy.create xp_json_slice_text json # Copy decoded plugin text into the native output owner.
-owned Legacy.create xp_plugin_sidecar_document json # Read per-book metadata including the documented zero-padded ID.
-owned Runtime.sleep_enter xp_json_slice_count json # Count retained config fields or list rows before reserving their output.
-owned Runtime.sleep_enter xp_json_slice_document json # Validate a complete plugin manifest or configuration before reading it.
-owned Runtime.sleep_enter xp_json_slice_integer json # Apply the existing numeric conversion to an event or catalog field.
-owned Runtime.sleep_enter xp_json_slice_member json # Select a field from the validated plugin input.
-owned Runtime.sleep_enter xp_json_slice_pair json # Read config and event variables in the original key order.
-owned Runtime.sleep_enter xp_json_slice_text json # Copy decoded plugin text into the native output owner.
-owned Runtime.sleep_enter xp_plugin_sidecar_document json # Read per-book metadata including the documented zero-padded ID.
-owned WiFi.plugin_drain xp_json_slice_count json # Count retained config fields or list rows before reserving their output.
-owned WiFi.plugin_drain xp_json_slice_document json # Validate a complete plugin manifest or configuration before reading it.
-owned WiFi.plugin_drain xp_json_slice_integer json # Apply the existing numeric conversion to an event or catalog field.
-owned WiFi.plugin_drain xp_json_slice_member json # Select a field from the validated plugin input.
-owned WiFi.plugin_drain xp_json_slice_pair json # Read config and event variables in the original key order.
-owned WiFi.plugin_drain xp_json_slice_text json # Copy decoded plugin text into the native output owner.
-owned WiFi.plugin_drain xp_plugin_sidecar_document json # Read per-book metadata including the documented zero-padded ID.
-owned XP_WIFI_PHYSICAL xp_json_slice_count json # Count retained config fields or list rows before reserving their output.
-owned XP_WIFI_PHYSICAL xp_json_slice_document json # Validate a complete plugin manifest or configuration before reading it.
-owned XP_WIFI_PHYSICAL xp_json_slice_integer json # Apply the existing numeric conversion to an event or catalog field.
-owned XP_WIFI_PHYSICAL xp_json_slice_member json # Select a field from the validated plugin input.
-owned XP_WIFI_PHYSICAL xp_json_slice_pair json # Read config and event variables in the original key order.
-owned XP_WIFI_PHYSICAL xp_json_slice_text json # Copy decoded plugin text into the native output owner.
-owned XP_WIFI_PHYSICAL xp_plugin_sidecar_document json # Read per-book metadata including the documented zero-padded ID.
 owned Legacy.create xp_json_license_document json # Validate the raw license embedded in the new unlock request.
 owned Legacy.create xp_json_write_string json # Quote device and user identifiers in the OPDS unlock request.
 owned Legacy.create xp_store_ble_write json # Emit the bounded BLE settings fields inside the settings root.

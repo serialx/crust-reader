@@ -181,12 +181,9 @@ typedef enum {
 typedef enum {
   XP_PLUGIN_DELIVERY_ATTEMPT,
   XP_PLUGIN_DELIVERY_HEADERS,
-  XP_PLUGIN_DELIVERY_DOWNLOAD,
-  XP_PLUGIN_DELIVERY_RESPONSE,
+  XP_PLUGIN_DELIVERY_SENT,
   XP_PLUGIN_DELIVERY_RELEASE,
   XP_PLUGIN_DELIVERY_REJECTED,
-  XP_PLUGIN_DELIVERY_MINT,
-  XP_PLUGIN_DELIVERY_METADATA,
   XP_PLUGIN_DELIVERY_ACCEPT_TOKEN,
   XP_PLUGIN_DELIVERY_TOAST,
   XP_PLUGIN_DELIVERY_FINISH
@@ -208,7 +205,7 @@ typedef struct {
   void (*replace)(void*, size_t pos, size_t len, XpPluginSpan);
   const XpLibraryIo* (*library)(void* storage, uint8_t** dirty);
 } XpPluginDelivery;
-void xp_plugin_drain_lines(XpPluginSpan, size_t* budget, const XpPluginDrainOps*, const XpPluginDelivery*);
+
 // A successful read lends writable bytes until the matching call with a null path.
 typedef union {
   uint64_t alignment;
@@ -297,22 +294,39 @@ typedef union {
 } XpPluginAppendStorage;
 void xp_plugin_emit(const XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], XpPluginSequence*, uint32_t event,
                     const XpPluginVar*, size_t count, const XpPluginEmitOps*);
+// Only native SDK operations borrow this scratch. The response outlives close
+// and any borrowed token view expires when the exchange is destroyed.
 typedef struct {
+  const XpHttpLeaves* leaves;
   void* ctx;
-  bool (*exists)(void*);
-  bool (*read)(void*);
-  // A successful read lends manifest bytes and output callbacks until release.
+  XpPluginSend send;
+  XpPluginClose close;
+  XpPluginSpan token_path;
+} XpPluginTransport;
+typedef enum { XP_PLUGIN_RESPONSE, XP_PLUGIN_DOWNLOAD, XP_PLUGIN_MINT } XpPluginTransfer;
+
+// Pinned stack loans. A null output destroys the corresponding live context.
+typedef struct {
+  const XpPluginSubscriber* subscribers;
+  void* renderer;
+  bool (*available)(void* attempts);
+  void (*file)(void* storage, const XpPluginSubscriber*, void* renderer, void* attempts, XpPluginDrainOps*);
+  XpPluginSpan (*read)(void*);
   XpPluginSpan (*manifest)(void*, XpPluginManifestOps*);
   void (*release_manifest)(void*);
   size_t (*handlers)(void*);
-  void (*remove)(void*);
   void (*inputs)(void*, XpPluginInputs*);
-  void (*config)(void*);
-  void (*lines)(void*, size_t*, const XpPluginInputs*);
-} XpPluginDrainFileOps;
-void xp_plugin_drain_file(size_t* budget, const XpPluginDrainFileOps*, XpPluginReadToken);
-void xp_plugin_drain_all(const XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], size_t budget, void*,
-                         void (*drain)(void*, const XpPluginSubscriber*, size_t*));
+  // Successful reads lend exclusive, writable bytes until files->release.
+  XpPluginReadToken read_token;
+  // fields reserves output pairs. Each field returns a new key or its value.
+  void* (*fields)(void* ctx, bool metadata, size_t count);
+  void* (*field)(void* pairs, bool key);
+  void (*prefix)(void* pairs, bool metadata);
+  void (*delivery)(void* storage, void* file, const XpPluginInputs*, XpPluginDelivery*);
+  bool (*transport)(void* storage, void* delivery, uint32_t kind, XpPluginTransport*);
+} XpPluginOutbox;
+extern const XpPluginOutbox XP_PLUGIN_OUTBOX;
+void xp_plugin_drain_all(void* renderer, size_t budget, void* attempts);
 #ifdef __cplusplus
 }
 #endif

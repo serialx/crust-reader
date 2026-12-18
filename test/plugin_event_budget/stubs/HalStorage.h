@@ -27,6 +27,9 @@ struct HalFile {
 };
 struct StorageStub {
   std::unordered_map<std::string, std::string> files;
+  bool readBoundedFile(const char* module, const std::string& path, size_t cap, std::string& out) {
+    return readFileToString(module, path, cap, out);
+  }
   bool readFileToString(const char*, const std::string& path, size_t cap, std::string& out) {
     const auto it = files.find(path);
     if (it == files.end() || it->second.size() > cap) return false;

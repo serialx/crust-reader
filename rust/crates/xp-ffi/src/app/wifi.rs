@@ -85,6 +85,10 @@ impl NativeHost {
     }
 }
 unsafe impl Host for NativeHost {
+    fn drain_plugins() {
+        #[cfg(not(any(test, feature = "app-test")))]
+        crate::plugin::drain::after_join();
+    }
     fn save_settings() {
         #[cfg(not(any(test, feature = "app-test")))]
         crate::settings::save::save();

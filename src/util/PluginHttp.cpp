@@ -194,21 +194,17 @@ bool saveTokenToFile(const std::string& file, const std::string& path, const std
   return xp_plugin_save_token(&files, &buffer, &file, span(path), span(value));
 }
 
-void loadAllowedFields(const std::string& file, Headers& out, bool bookMetadata) {
+void loadConfigFile(const std::string& file, Headers& out) {
+  out.clear();
+  if (file.empty() || !allowedFile(file)) return;
   std::string raw;
   if (!Storage.readFileToString("PHTP", file, MAX_TOKEN_FILE_SIZE, raw)) return;
-  if (bookMetadata && !xp_plugin_sidecar_document(reinterpret_cast<uint8_t*>(raw.data()), raw.size())) return;
   Value doc;
   if (!doc.parse(raw)) return;
   out.reserve(doc.size());
   Value key, value;
   size_t cursor = 0;
   while (doc.pair(cursor, key, value)) out.emplace_back(key.text(), variantToString(value));
-}
-
-void loadConfigFile(const std::string& file, Headers& out) {
-  out.clear();
-  if (!file.empty() && allowedFile(file)) loadAllowedFields(file, out, false);
 }
 
 namespace {
@@ -305,7 +301,26 @@ struct Exchange {
     return xp_plugin_exchange(&httptransfer::leaves(), this, send, close, path, token);
   }
 };
+
+struct OutboxExchange {
+  String response;
+  Exchange exchange;
+};
 }  // namespace
+
+bool prepareExchange(void* storage, const std::string& url, const std::string& method, const std::string& body,
+                     const Headers& headers, const char* dest, const std::function<bool()>& abort, XpPluginSpan path,
+                     XpPluginTransport& ops) {
+  static_assert(sizeof(OutboxExchange) <= XP_PLUGIN_EXCHANGE_WORDS * sizeof(void*) && alignof(OutboxExchange) <= 8);
+  if (abort && abort()) return false;
+  auto& context = *new (storage) OutboxExchange(OutboxExchange{
+      {}, {nullptr, url, method, body, headers, dest ? 1024u * 1024 : 8u * 1024, abort, nullptr, nullptr, dest}});
+  if (!dest) context.exchange.out = &context.response;
+  ops = {&httptransfer::leaves(), &context.exchange, Exchange::send, Exchange::close, path};
+  return true;
+}
+
+void releaseExchange(void* storage) { static_cast<OutboxExchange*>(storage)->~OutboxExchange(); }
 
 int request(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
             const std::string& body, const Headers& headers, String& out, const size_t maxResponse,

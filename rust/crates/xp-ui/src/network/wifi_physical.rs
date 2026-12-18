@@ -93,12 +93,11 @@ pub struct Physical {
     pub clock_sync: unsafe extern "C" fn() -> u8,
     pub clock_mark_and_save: unsafe extern "C" fn(),
     pub trusted_time_start: unsafe extern "C" fn(),
-    pub plugin_drain: unsafe extern "C" fn(*mut c_void),
     pub diagnostic: unsafe extern "C" fn(Diagnostic, Bytes, u32),
     pub prepare_result_retire_zc1: unsafe extern "C" fn(*mut c_void, u8, Bytes, Bytes),
 }
 const _: () = {
-    assert!(core::mem::size_of::<Physical>() == 26 * core::mem::size_of::<usize>());
+    assert!(core::mem::size_of::<Physical>() == 25 * core::mem::size_of::<usize>());
     #[cfg(target_pointer_width = "32")]
     {
         assert!(core::mem::size_of::<PaintData>() == 20);

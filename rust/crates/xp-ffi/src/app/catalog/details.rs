@@ -1,0 +1,90 @@
+//! Shared Details child. The retained parent owns the acquisition target.
+//! Use SH1's existing confirmation result for the two possible outcomes.
+use super::super::{abi, dialog, ActivityResult, App, Owner, Session};
+use core::cell::Cell;
+use xp_ui::{
+    app::Transition,
+    model::{Effect, EffectKind, Input},
+};
+
+// The view owns the utility model, pending layout and detached presentation.
+// Its exit runs under the render lock before delivery to the parent.
+pub trait View {
+    fn enter(&self);
+    fn update(&self, input: Input) -> Effect;
+    fn description(&self);
+    fn render(&self, token: &mut abi::RenderToken) -> bool;
+    fn exit(&self);
+}
+
+struct Child<V> {
+    view: V,
+    accepted: Cell<bool>,
+}
+
+pub fn push<V: View + 'static>(app: &App, view: V) -> bool {
+    let Some(owner) = (unsafe {
+        Owner::session(|out: *mut Child<V>| {
+            (&raw mut (*out).view).write(view);
+            (&raw mut (*out).accepted).write(Cell::new(false));
+        })
+    }) else {
+        return false;
+    };
+    app.navigation.queue(Transition::Push(owner));
+    true
+}
+
+pub fn cancelled(result: ActivityResult) -> Option<bool> {
+    match result {
+        ActivityResult::Dialog(Some(dialog::Result::Confirmed)) => Some(false),
+        ActivityResult::Dialog(Some(dialog::Result::Cancelled)) => Some(true),
+        _ => None,
+    }
+}
+
+impl<V: View> Session for Child<V> {
+    fn facts(&self) -> abi::LegacyFacts {
+        abi::LegacyFacts {
+            kind: u8::MAX,
+            reader: 0,
+            remote_input: 0,
+            prevent_sleep: 0,
+            exclusive_storage: 0,
+            skip_delay: 0,
+            input_over_page: 0,
+        }
+    }
+    fn enter(&self, _: &App) {
+        self.view.enter()
+    }
+    fn input(&self, app: &App, input: Input) {
+        let effect = self.view.update(input);
+        if effect.kind == EffectKind::Activate as u8 && effect.value == 2 {
+            self.view.description();
+            return;
+        }
+        let accepted = effect.kind == EffectKind::Activate as u8;
+        if accepted || effect.kind == EffectKind::Cancel as u8 {
+            self.accepted.set(accepted);
+            app.navigation.queue(Transition::Pop);
+        } else if effect.invalidate != 0 {
+            app.request(false);
+        }
+    }
+    fn render(&self, token: &mut abi::RenderToken) -> bool {
+        self.view.render(token)
+    }
+    fn exit(&self) {
+        self.view.exit()
+    }
+    fn take_result(&self) -> ActivityResult {
+        ActivityResult::Dialog(Some(if self.accepted.get() {
+            dialog::Result::Confirmed
+        } else {
+            dialog::Result::Cancelled
+        }))
+    }
+    fn returned(&self, _: &App, _: ActivityResult) {}
+    fn failed_push(&self) {}
+}

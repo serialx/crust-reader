@@ -71,7 +71,22 @@ pub unsafe extern "C" fn xp_crc32(data: *const u8, len: usize) -> u32 {
 mod display_source;
 #[path = "../../../rust/crates/xp-ffi/src/page_plan/storage.rs"]
 mod page_plan_storage;
+// Use the real catalog policy without enabling background event delivery in Home.
+#[cfg(test)]
+#[path = "../../../rust/crates/xp-ffi/src"]
+mod catalog_policy {
+    pub mod plugin;
+    pub mod json_slice;
+    pub mod http_transfer;
+    pub mod web_jobs {
+        pub mod paths;
+    }
+}
+#[cfg(test)]
+use catalog_policy::{http_transfer, json_slice, web_jobs};
 mod plugin {
+    #[cfg(test)]
+    pub(crate) use crate::catalog_policy::plugin::{drain::catalog_fixture, xp_plugin_picker};
     pub mod drain {
         pub(crate) fn after_join() {
             panic!("unexpected plugin drain in Home")

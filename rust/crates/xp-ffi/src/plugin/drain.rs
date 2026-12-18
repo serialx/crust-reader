@@ -358,3 +358,7 @@ pub unsafe extern "C" fn xp_plugin_catalog_credentials(
     (auth.adopt)(auth.ctx);
     true
 }
+
+#[cfg(all(test, feature = "app-test"))]
+#[path = "catalog_fixture.rs"]
+pub(crate) mod catalog_fixture;

@@ -1987,3 +1987,6 @@ mod row_presenter;
 
 #[cfg(feature = "serial-control")]
 mod serial_control;
+
+#[cfg(all(test, feature = "app-test"))]
+mod catalog;

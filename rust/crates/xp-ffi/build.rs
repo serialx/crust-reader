@@ -1,8 +1,7 @@
 //! Expand the C++ X-macro contract into Rust constants at build time.
 use std::{env, fmt::Write, fs, path::PathBuf};
 
-fn generate_plugin_contract() {
-    let source = "include/xp_plugin_contract.def";
+pub fn generate_plugin_contract(source: &str) {
     println!("cargo:rerun-if-changed={source}");
     let input = fs::read_to_string(source).expect("read plugin contract");
     let mut events = Vec::new();
@@ -146,7 +145,7 @@ fn main() {
     if std::env::args().any(|arg| arg == "--write-header") {
         return;
     }
-    generate_plugin_contract();
+    generate_plugin_contract("include/xp_plugin_contract.def");
     generate_bidi_workspace_contract();
     generate_builtin_font_ids();
 }

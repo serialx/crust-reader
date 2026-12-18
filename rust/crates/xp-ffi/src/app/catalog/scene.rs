@@ -26,6 +26,7 @@ pub unsafe fn render<R: Copy + Eq>(
     resources: ffi::Services,
     guard: impl Sized,
 ) -> Result<(), Failure> {
+    let hits = &mut Hits::default();
     row_presenter::present(
         model,
         surface,
@@ -44,7 +45,6 @@ pub unsafe fn render<R: Copy + Eq>(
                 )
             };
             commands.reserve(initial)?;
-            let mut hits = Hits::default();
             let mut next = ListState::default();
             let mut scene = MaybeUninit::uninit();
             loop {
@@ -62,7 +62,7 @@ pub unsafe fn render<R: Copy + Eq>(
                         &buffer,
                         &mut next,
                         scene.as_mut_ptr(),
-                        &mut hits,
+                        hits,
                     )
                 } {
                     1 => break,
@@ -73,7 +73,7 @@ pub unsafe fn render<R: Copy + Eq>(
             let count = unsafe { scene.assume_init() }.command_count as usize;
             Ok(Prepared {
                 source: surface.install(&snapshot.state, &commands[..count])?,
-                hits,
+                hits: &*hits,
                 feedback: next,
             })
         },

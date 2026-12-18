@@ -6,6 +6,8 @@ pub mod search;
 mod stream;
 use alloc::vec::Vec;
 
+pub mod json;
+
 pub const MAX_ENTRIES: usize = 62;
 pub const MAX_FACETS: usize = 24;
 pub const MAX_TITLE: usize = 160;

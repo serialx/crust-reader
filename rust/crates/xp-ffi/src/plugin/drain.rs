@@ -33,7 +33,6 @@ extern "C" {
 #[repr(C, align(8))]
 struct Storage<const N: usize>([MaybeUninit<usize>; N]);
 
-#[cfg(not(any(test, feature = "app-test")))]
 pub(crate) fn after_join() {
     // The app owns the display and subscriptions. A regular join has no
     // attempt limit or deadline, only the shared four-line budget.

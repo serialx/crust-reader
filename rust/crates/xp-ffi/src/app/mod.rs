@@ -76,6 +76,7 @@ mod text_fit;
 #[cfg(all(not(test), any(not(feature = "app-test"), feature = "sd-font-catalog")))]
 pub(crate) mod text_paint;
 mod wifi;
+pub(crate) use wifi::push_sync_wifi;
 
 use abi::LaunchPayload;
 use alloc::{alloc::alloc, boxed::Box};
@@ -1013,6 +1014,15 @@ impl Services<Owner> for App {
                 wifi::ResultSource::Legacy(object) => invoke(self, object, |result| {
                     consume(ActivityResult::Legacy(result))
                 }),
+                // The legacy sync parent needs only the cancellation bit.
+                // Use the same empty/cancelled result projection as the panel.
+                wifi::ResultSource::Sync { cancelled } => {
+                    consume(ActivityResult::Dialog(Some(if cancelled {
+                        dialog::Result::Cancelled
+                    } else {
+                        dialog::Result::MessageDismissed
+                    })))
+                }
                 wifi::ResultSource::Reader { cancelled } => {
                     consume(ActivityResult::LoanWifi(cancelled))
                 }

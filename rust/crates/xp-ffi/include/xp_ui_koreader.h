@@ -66,7 +66,13 @@ typedef enum {
   XP_KO_UPLOAD_SEND,
   XP_KO_RADIO_STOP,
   XP_KO_AUTH_REQUEST,
-  XP_KO_DIAGNOSTIC
+  XP_KO_DIAGNOSTIC,
+  XP_KO_INITIALIZE,
+  XP_KO_HAS_CREDENTIALS,
+  XP_KO_ACTIVATE_WIFI,
+  XP_KO_DISABLE_SLEEP,
+  XP_KO_PLUGIN_PROGRESS,
+  XP_KO_JOIN_FAILED
 } XpKoOperation;
 typedef enum { XP_KO_DIAG_SMART_MISSING = 0, XP_KO_DIAG_SMART_DECISION, XP_KO_DIAG_SMART_UNKNOWN } XpKoDiagnostic;
 typedef struct {
@@ -86,9 +92,14 @@ void xp_ui_koreader_mark_return(XpKoState*, uint32_t now);
 uint8_t xp_ui_koreader_busy(const XpKoState*);
 XpUiInterest xp_ui_koreader_interest(const XpKoState*, uint32_t now);
 XpUiEffect xp_ui_koreader_update(XpKoState*, const XpUiInput*);
-// Synchronous orchestration over platform/book/service leaves. Does not borrow
-// the published UI model, allocate, format strings or perform I/O itself.
-void xp_ui_koreader_sync(const XpKoOptions*, const XpKoServices*);
+// Synchronous orchestration over platform/book/service leaves. Entry can
+// queue the Wi-Fi owner. Neither its callbacks nor the drain retain services.
+typedef enum { XP_KO_INIT_FAILED, XP_KO_READY, XP_KO_FROZEN } XpKoInit;
+// Entry and Wi-Fi results select the next native continuation. Only RUN
+// borrows options, inside the existing reentry and power-save guards.
+typedef enum { XP_KO_ENTER, XP_KO_CONNECTED, XP_KO_CANCELLED, XP_KO_RUN } XpKoEvent;
+typedef enum { XP_KO_DONE, XP_KO_WAIT_WIFI, XP_KO_START_SYNC } XpKoNext;
+uint8_t xp_ui_koreader_sync(uint8_t event, uint8_t plugin, const XpKoOptions*, const XpKoServices*);
 void xp_ui_koreader_upload(const XpKoOptions*, const XpKoServices*);
 void xp_ui_koreader_auth(uint8_t signup, const XpKoServices*);
 void xp_ui_koreader_save(const XpKoServices*);

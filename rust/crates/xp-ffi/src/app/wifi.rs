@@ -31,6 +31,7 @@ struct Binding {
     reader: bool,
     adopted: Cell<bool>,
     connected: Cell<bool>,
+    sync: bool,
 }
 impl Binding {
     fn legacy(object: NonNull<c_void>) -> Self {
@@ -39,6 +40,7 @@ impl Binding {
             reader: false,
             adopted: Cell::new(false),
             connected: Cell::new(false),
+            sync: false,
         }
     }
 }
@@ -377,6 +379,20 @@ pub(super) fn create(object: NonNull<c_void>) -> Option<StableOwner<Wifi>> {
 }
 #[inline(never)]
 pub(super) fn for_reader() -> Option<super::Owner> {
+    reader_child(false)
+}
+
+pub(crate) fn push_sync_wifi() {
+    let Some(app) = app() else { return };
+    let Some(owner) = reader_child(true) else {
+        return;
+    };
+    app.input.borrow_mut().reset();
+    app.navigation.queue(Transition::Push(owner));
+}
+
+#[inline(never)]
+fn reader_child(sync: bool) -> Option<super::Owner> {
     let app = app()?;
     let object = NonNull::new(unsafe { (XP_WIFI_MUTEX.create)() })?;
     // try_new drops the host (and its private mutex) even on allocation failure.
@@ -385,6 +401,7 @@ pub(super) fn for_reader() -> Option<super::Owner> {
         binding: Binding {
             object,
             reader: true,
+            sync,
             adopted: Cell::new(false),
             connected: Cell::new(false),
         },
@@ -395,14 +412,16 @@ pub(super) fn for_reader() -> Option<super::Owner> {
 pub(super) enum ResultSource {
     Legacy(NonNull<c_void>),
     Reader { cancelled: bool },
+    Sync { cancelled: bool },
 }
 #[inline(never)]
 pub(super) fn result_source(target: NonNull<Wifi>) -> ResultSource {
     let binding = &unsafe { target.as_ref() }.host().binding;
-    if binding.reader {
-        ResultSource::Reader {
-            cancelled: !binding.connected.get(),
-        }
+    let cancelled = !binding.connected.get();
+    if binding.sync {
+        ResultSource::Sync { cancelled }
+    } else if binding.reader {
+        ResultSource::Reader { cancelled }
     } else {
         ResultSource::Legacy(binding.object)
     }
@@ -427,13 +446,16 @@ pub(super) fn exit(target: NonNull<Wifi>) {
         extern "C" {
             fn xp_native_wifi_handoff(object: *mut c_void, slot: *mut c_void);
         }
-        // Only connection returns the loan reader to a popup. Legacy parents
-        // keep their own handoff rules on the activity.
-        let object = match result_source(target) {
-            ResultSource::Legacy(object) => Some(object.as_ptr()),
-            ResultSource::Reader { cancelled: false } => Some(core::ptr::null_mut()),
-            ResultSource::Reader { cancelled: true } => None,
-        };
+        // Loan recovery resumes a popup on connection. Sync needs the
+        // picker as a replay source only on cancellation (PopupAfter::Cancel).
+        let object =
+            match result_source(target) {
+                ResultSource::Legacy(object) => Some(object.as_ptr()),
+                ResultSource::Reader { cancelled: false }
+                | ResultSource::Sync { cancelled: true } => Some(core::ptr::null_mut()),
+                ResultSource::Reader { cancelled: true }
+                | ResultSource::Sync { cancelled: false } => None,
+            };
         if let Some(object) = object {
             unsafe { xp_native_wifi_handoff(object, wifi.presentation_storage()) };
         }

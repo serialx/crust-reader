@@ -144,6 +144,26 @@ def qualify(spec, functions, blocks, att, work, proof):
     delete_clippings = one("<xp_ffi::app::clippings::Store<", ">::delete_for_path")
     for label, route in spec["routes"].items():
         chain = route["segments"]
+        if label.startswith(("sync-enter-", "sync-wifi-return-")):
+            # K3 enters the guarded protocol only after the entry call returns.
+            start = chain.index("KOReaderSyncActivity::performSync()")
+            old = "KOReaderSyncActivity::onWifiSelectionComplete(bool)"
+            assert chain[start-1] == old + " [clone .part.0]" and old not in functions
+            wifi = label.startswith("sync-wifi-return-")
+            if wifi:
+                assert chain[start-2] == old
+            chain[start-(2 if wifi else 1):start] = ["KOReaderSyncActivity::syncEvent(XpKoEvent)"]
+            if wifi:
+                # App::with_result consumes the cancellation bit directly in
+                # pop, then projects it to the native parent's result handler.
+                i = next(j for j, n in enumerate(chain) if n.startswith("xp_ffi::app::receive_child_result::"))
+                pop = chain[i+1].removesuffix("::{closure#0}")
+                assert pop != chain[i+1]
+                chain[i] = pop
+                delivery = "xp_dialog_deliver"
+                bind(delivery, chain[i+2], "src/activities/util/DialogActivity.cpp:58, XpAppLegacy.deliver_result")
+                chain[i+2:i+2] = ["<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::deliver_result",
+                                  "xp_ffi::app::dialog::deliver", delivery]
         white = "xp_ffi::app::epub::option_popup::white::present"
         over = "<xp_ffi::app::epub::EpubSession>::present_list_popup"
         if white in chain or over in chain:
@@ -358,9 +378,6 @@ def qualify(spec, functions, blocks, att, work, proof):
                 bind(chain[i-1], n, "src/activities/Activity.cpp:10, release empty entry")
                 proof.setdefault("release empty entry", {})[label] = blocks[target]
                 chain[i:] = [n]
-            elif n == "KOReaderSyncActivity::onWifiSelectionComplete(bool) [clone .part.0]":
-                owner = n.split(" [clone")[0]
-                chain[i:i+1] = [] if chain[i-1] == owner else [owner]
             elif n.startswith("logImageDiagnostic("):
                 assert chain[i-1] == "xp_native_page_image_codec_log" and chain[i+1].startswith("logPrintf(")
                 chain.pop(i)

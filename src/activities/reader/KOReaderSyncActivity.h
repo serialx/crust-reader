@@ -50,7 +50,7 @@ class KOReaderSyncActivity final : public KOReaderUiActivity {
   // These strings/buffers are render-owned for the complete scene lifetime.
   std::string remoteChapter;
   char localChapterFallback[32]{}, remoteValue[64]{}, localValue[64]{}, deviceValue[80]{};
-  void onWifiSelectionComplete(bool);
+  XpKoNext syncEvent(XpKoEvent);
   void ensureEpubLoaded();
   void releaseEpub();
   void performSync();

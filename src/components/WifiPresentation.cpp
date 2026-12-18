@@ -113,7 +113,7 @@ class WifiOrigin final : public NavigationList {
 }  // namespace
 
 extern "C" void xp_native_wifi_handoff(void* object, void* slot) {
-  // A reader without a native activity requests handoff only after connection.
+  // Direct Rust children have already checked their return policy.
   if (object && !static_cast<WifiSelectionActivity*>(nativeActivity(object))->needsPopupHandoff()) return;
   const auto* source = renderer.presentationSource();
   if (!source || source != slot || source->replay != WifiPresentation::replay) return;

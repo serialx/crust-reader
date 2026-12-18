@@ -1951,6 +1951,12 @@
       "HalDisplay::dispatch(void*, XpHalDisplayOp, unsigned long, bool, unsigned long)"
     ]
   },
+  "xp_dialog_deliver": {
+    "source": "src/activities/util/DialogActivity.cpp:58",
+    "targets": [
+      "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*, void const*)#1}::_FUN(void*, void const*)"
+    ]
+  },
   "xp_keyboard_deliver": {
     "source": "src/activities/util/KeyboardEntryActivity.cpp:244",
     "targets": [
@@ -2052,7 +2058,7 @@
     ]
   },
   "xp_ui_koreader_sync": {
-    "source": "rust/crates/xp-ui/src/koreader/run.rs:37",
+    "source": "rust/crates/xp-ui/src/koreader/run.rs:41",
     "targets": [
       "KOReaderSyncActivity::service(void*, unsigned long, unsigned long, unsigned long)"
     ]

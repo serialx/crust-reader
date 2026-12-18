@@ -40,11 +40,14 @@ Wi-Fi selection is a Rust `StableOwner` in `app/wifi`.
 static mutex and auto-connect input. Native result transport remains for compatibility.
 The shell supplies screen, theme and language facts. Rust uses the app font registry
 to measure label widths and line heights, then sets the touch row and preview heights.
-For loan-time recovery, the reader creates the same Rust owner directly. It
+Loan-time recovery and reader sync create the same Rust owner directly. It
 borrows the renderer and input, owns a private native mutex, measures wrapped
-heights in Rust and returns only the cancellation flag. The physical table
-measures wrapped heights for native callers. Rust paints selector labels through
-the App text painter. Buffered headers reserve space for the count in Rust.
+heights in Rust and returns only the cancellation flag. X3 preserves the
+picker for replay on connection for loan recovery and on cancellation for
+sync. Rust sequences sync entry and the plugin-only outbox pass. The native
+sync activity retains its result handler, run guards and exit restart.
+The physical table measures wrapped heights for native callers. Rust paints
+selector labels through the App text painter. Buffered headers reserve space for the count in Rust.
 Band headers keep the shared sampled header. The selector draws the MAC line
 and uses the Rust button hints on both paths.
 

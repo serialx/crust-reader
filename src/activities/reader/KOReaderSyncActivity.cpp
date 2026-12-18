@@ -20,12 +20,10 @@
 #include "ReaderUtils.h"
 #include "SilentRestart.h"
 #include "activities/ActivityManager.h"
-#include "activities/network/WifiSelectionActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "network/WifiPowerSaveGuard.h"
 #include "sync/SyncEngine.h"
-#include "util/PluginEvents.h"
 #include "util/PluginHttp.h"
 
 namespace {
@@ -105,7 +103,7 @@ void KOReaderSyncActivity::performSync() {
   WifiPowerSaveGuard psGuard;
   const auto config = options();
   const XpKoServices services{this, &KOReaderSyncActivity::service};
-  xp_ui_koreader_sync(&config, &services);
+  xp_ui_koreader_sync(XP_KO_RUN, model.plugin, &config, &services);
   [[maybe_unused]] KOReaderProgress released = std::move(scratch);
 }
 void KOReaderSyncActivity::performUpload() {
@@ -120,57 +118,19 @@ void KOReaderSyncActivity::startUpload() {
   if (documentHash.empty()) documentHash = calculateDocumentHashForMethod(epubPath, KOREADER_STORE.getMatchMethod());
   performUpload();
 }
-void KOReaderSyncActivity::onWifiSelectionComplete(bool success) {
-  if (!success) {
-    LOG_DBG("KOSync", "WiFi connection failed, exiting");
-    returnToReader();
-    return;
-  }
-  LOG_DBG("KOSync", "WiFi connected, starting sync");
-  WiFi.setSleep(false);
-  LOG_DBG("KOSync", "WiFi sleep disabled for sync");
-  if (model.plugin) {
-    publish(XP_KO_SYNCING, XP_KO_SERVICE_ERROR, 0, tr(STR_SYNC_PROGRESS));
-    requestUpdate(true);
-    pluginevents::drain(&renderer);
-    publish(XP_KO_SYNCHRONIZED);
-    markReturn();
-    requestUpdate(true);
-    return;
-  }
-  publish(XP_KO_SYNCING, XP_KO_HASH);
-  requestUpdate(true);
-  performSync();
+XpKoNext KOReaderSyncActivity::syncEvent(XpKoEvent event) {
+  const XpKoServices services{this, &KOReaderSyncActivity::service};
+  const auto next = static_cast<XpKoNext>(xp_ui_koreader_sync(event, model.plugin, nullptr, &services));
+  if (next == XP_KO_START_SYNC) performSync();
+  return next;
 }
 void KOReaderSyncActivity::onEnter() {
   Activity::onEnter();
-  ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
-  if (!initializeUi()) {
-    returnToReader();
-    return;
+  if (syncEvent(XP_KO_ENTER) == XP_KO_WAIT_WIFI) {
+    resultHandler = [this](const ActivityResult& result) {
+      syncEvent(result.isCancelled ? XP_KO_CANCELLED : XP_KO_CONNECTED);
+    };
   }
-#ifdef CROSSPOINT_UI_ORACLE
-  if (oracleFreeze) {
-    requestUpdate();
-    return;
-  }
-#endif
-  model.smart = KOREADER_STORE.getSyncBehavior() == KOReaderSyncBehavior::SMART;
-  if (!model.plugin && !KOREADER_STORE.hasCredentials()) {
-    publish(XP_KO_NO_CREDENTIALS);
-    requestUpdate();
-    return;
-  }
-  model.wifi_activated = 1;
-  if (WiFi.status() == WL_CONNECTED) {
-    LOG_DBG("KOSync", "Already connected to WiFi");
-    onWifiSelectionComplete(true);
-    return;
-  }
-  LOG_DBG("KOSync", "Launching WifiSelectionActivity...");
-  startActivityForResult(
-      std::make_unique<WifiSelectionActivity>(renderer, mappedInput, WifiSelectionActivity::PopupAfter::Cancel),
-      [this](const ActivityResult& result) { onWifiSelectionComplete(!result.isCancelled); });
 }
 void KOReaderSyncActivity::onExit() {
   KOReaderUiActivity::onExit();
@@ -211,6 +171,38 @@ uint32_t KOReaderSyncActivity::service(void* context, uint32_t operation, uint32
 }
 uint32_t KOReaderSyncActivity::service(XpKoOperation operation, uint32_t a, uint32_t b) {
   switch (operation) {
+    case XP_KO_INITIALIZE:
+      ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
+      if (!initializeUi()) return XP_KO_INIT_FAILED;
+#ifdef CROSSPOINT_UI_ORACLE
+      if (oracleFreeze) {
+        requestUpdate();
+        return XP_KO_FROZEN;
+      }
+#endif
+      model.smart = KOREADER_STORE.getSyncBehavior() == KOReaderSyncBehavior::SMART;
+      return XP_KO_READY;
+    case XP_KO_HAS_CREDENTIALS:
+      return KOREADER_STORE.hasCredentials();
+    case XP_KO_ACTIVATE_WIFI:
+      model.wifi_activated = 1;
+      if (WiFi.status() == WL_CONNECTED) {
+        LOG_DBG("KOSync", "Already connected to WiFi");
+        return 1;
+      }
+      LOG_DBG("KOSync", "Launching WifiSelectionActivity...");
+      return 0;
+    case XP_KO_DISABLE_SLEEP:
+      LOG_DBG("KOSync", "WiFi connected, starting sync");
+      WiFi.setSleep(false);
+      LOG_DBG("KOSync", "WiFi sleep disabled for sync");
+      return 0;
+    case XP_KO_PLUGIN_PROGRESS:
+      publish(XP_KO_SYNCING, XP_KO_SERVICE_ERROR, 0, tr(STR_SYNC_PROGRESS));
+      return 0;
+    case XP_KO_JOIN_FAILED:
+      LOG_DBG("KOSync", "WiFi connection failed, exiting");
+      return 0;
     case XP_KO_PUBLISH:
       publish(static_cast<XpKoPhase>(a), static_cast<XpKoMessage>(b & 255), b >> 16,
               KOReaderSyncClient::errorString(static_cast<KOReaderSyncClient::Error>((b >> 8) & 255)));

@@ -51,10 +51,31 @@ pub unsafe fn update(p: *mut State, i: *const Input) -> Effect {
 }
 /// # Safety
 /// Options and services remain live for the synchronous call and its callbacks.
-pub unsafe fn sync(o: *const Options, s: *const Services) {
-    if let (Some(o), Some(s)) = (unsafe { o.as_ref() }, unsafe { s.as_ref() }) {
-        run::sync(*o, *s);
-    }
+pub unsafe fn sync(
+    event: u8,
+    plugin: u8,
+    o: *const Options,
+    s: *const Services,
+    push_wifi: impl FnOnce(),
+    drain: impl FnOnce(),
+) -> u8 {
+    use run::{Entry, Next};
+    let Some(s) = (unsafe { s.as_ref() }) else {
+        return Next::Done as u8;
+    };
+    let entry = match event {
+        0 => Entry::Enter,
+        1 => Entry::Connected,
+        2 => Entry::Cancelled,
+        3 => {
+            if let Some(o) = unsafe { o.as_ref() } {
+                run::sync(*o, *s);
+            }
+            return Next::Done as u8;
+        }
+        _ => return Next::Done as u8,
+    };
+    run::entry(entry, plugin != 0, *s, push_wifi, drain) as u8
 }
 /// # Safety
 /// Options and services remain live for the synchronous call and its callbacks.

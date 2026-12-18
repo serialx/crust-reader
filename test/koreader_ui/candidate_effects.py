@@ -71,6 +71,15 @@ struct KOReaderUiActivity : Activity {
   std::string getCachePath() const { return "cache"; }
   void borrowForSync(void* book, const XpSyncBookView&) { assert(book); }
   void setupCacheDir()""")
+    # Trace the first subscriber probe without opening a file or using the network.
+    source += '''
+#include <xp_plugin.h>
+static const XpPluginSubscriber subscribers[XP_PLUGIN_MAX_EVENT_PLUGINS] = {{"fixture"}};
+extern "C" const XpPluginOutbox XP_PLUGIN_OUTBOX = {
+  .subscribers = subscribers,
+  .available = [](void* attempts) { assert(!attempts); trace("plugin-drain"); return false; },
+};
+'''
     source += (HERE / 'sync_book.inc').read_text()
     for name in ['KOReaderSyncActivity.h','KOReaderAuthActivity.h']:
         header=paths[name].read_text()
@@ -87,7 +96,9 @@ int phase(const KOReaderAuthActivity& a){return a.model.phase==XP_KO_AUTHENTICAT
     source+='static constexpr StrId menuNames[]={StrId::STR_SERVER_TYPE,StrId::STR_SERVER_TYPE,StrId::STR_SERVER_TYPE,StrId::STR_SERVER_TYPE,StrId::STR_CUSTOM_HEADER_1,StrId::STR_CUSTOM_HEADER_2};\n'
     sync=paths['KOReaderSyncActivity.cpp'].read_text();sync=sync[sync.index('namespace {'):sync.index('void KOReaderSyncActivity::snapshotResources()')]
     source+="namespace syncEngine { bool syncExtensions(const std::string&,const std::string&); }\n"
-    source+=sync
+    # No app is installed here. Record the request and deliver the result
+    # through the same one-shot handler as the retained native parent.
+    source+=sync.replace('resultHandler =', 'trace("wifi-select"); wifiCallback =')
     auth=paths['KOReaderAuthActivity.cpp'].read_text();source+=auth[auth.index('void KOReaderAuthActivity::onWifiSelectionComplete'):]
     source+=method(paths['KOReaderSettingsActivity.cpp'].read_text(),'void KOReaderSettingsActivity::activateIndex(')
     main=harness.split('// METHODS')[1]
@@ -118,6 +129,13 @@ bool syncExtensions(const std::string& path, const std::string& hash) {
     main = main.replace('  trace("CASE %s", name);',
         '  assert(!live && opens == closes); attempts = 0; trace("CASE %s", name);')
     main = main.replace('  activity.onExit();', '  activity.onExit(); assert(attempts <= 1);', 1)
+    main = main.replace('runSync("plugin-only", s);', """
+      runSync("plugin-only", s);
+      s.connected = false;
+      runSync("plugin-join", s);
+      s.wifi = false;
+      runSync("plugin-cancel", s);
+    """)
     source+=main
     with tempfile.TemporaryDirectory() as directory:
         cpp=Path(directory)/'candidate.cpp';exe=Path(directory)/'candidate';cpp.write_text(source)
@@ -130,6 +148,14 @@ if __name__=='__main__':
     # Tap-flash clearing belonged to the replaced FreeInkApp; Rust's input model
     # clears its painted active row before producing the activation effect.
     expected=expected.replace(b'clear-flash\n',b'')
+    # Combine the original picker trace with the plugin-only continuation.
+    # Cancellation must still return immediately with no drain or sleep change.
+    joined = b'DBG KOSync WiFi connected, starting sync'
+    picker = expected.split(b'CASE wifi-select\n', 1)[1].split(joined, 1)[0]
+    plugin = expected.split(b'CASE plugin-only\n', 1)[1].split(b'CASE metadata\n', 1)[0]
+    cancel = expected.split(b'CASE wifi-cancel\n', 1)[1].split(b'CASE wifi-select\n', 1)[0]
+    extra = b'CASE plugin-join\n' + picker + joined + plugin.split(joined, 1)[1]
+    expected = expected.replace(b'CASE metadata\n', extra + b'CASE plugin-cancel\n' + cancel + b'CASE metadata\n')
     if actual!=expected:
         first=next((i for i,(a,b) in enumerate(zip(actual.splitlines(), expected.splitlines()),1) if a!=b),None)
         print(f'KOReader effect mismatch at line {first}, values suppressed')

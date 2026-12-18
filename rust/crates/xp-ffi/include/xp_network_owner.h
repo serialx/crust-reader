@@ -86,6 +86,7 @@ typedef struct {
   bool reader;
   bool adopted;
   bool connected;
+  bool sync;
 } XpWifiBinding;
 
 typedef struct {

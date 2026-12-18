@@ -277,6 +277,34 @@ fn loan_wifi_delivers_only_cancel_status_and_drops_the_mutex_before_return() {
 }
 
 #[test]
+fn sync_wifi_projects_only_the_cancel_bit_after_a_direct_push() {
+    let _serial = super::super::dialog_tests::APP_LOCK.lock().unwrap();
+    for connected in [false, true] {
+        let app = kb::wifi_app();
+        kb::wifi_parent(app);
+        push_sync_wifi();
+        assert!(app.navigation.drain(app));
+        let Some(Target::Wifi(target)) = app.navigation.current() else {
+            panic!("missing sync Wi-Fi child")
+        };
+        unsafe { target.as_ref() }
+            .host()
+            .prepare_result(connected.into(), b"fixture", b"");
+        app.with_result(Target::Wifi(target), |value| {
+            use super::super::{dialog::Result, ActivityResult};
+            assert!(matches!(
+                (connected, value),
+                (false, ActivityResult::Dialog(Some(Result::Cancelled)))
+                    | (true, ActivityResult::Dialog(Some(Result::MessageDismissed)))
+            ));
+        });
+        assert!(state(|s| s.result.is_none()));
+        super::super::dialog_tests::drop_app();
+        assert_eq!(state(|s| s.events.last().copied()), Some("mutex_drop"));
+    }
+}
+
+#[test]
 fn native_host_keeps_three_pointer_sized_words() {
     assert_eq!(
         core::mem::size_of::<NativeHost>(),

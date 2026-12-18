@@ -155,9 +155,7 @@ EPUB.child_sync XpEpubBookBorrow.spine_for_size
 EPUB.child_sync XpEpubBookBorrow.stream
 EPUB.child_sync XpEpubBookBorrow.toc
 EPUB.child_sync xp_app_column_damage
-EPUB.child_sync xp_app_dialog_push
 EPUB.child_sync xp_app_event
-EPUB.child_sync xp_app_keyboard_push
 EPUB.child_sync xp_book_bidi_should_shape
 EPUB.child_sync xp_book_document
 EPUB.child_sync xp_book_entity
@@ -228,7 +226,6 @@ EPUB.child_sync xp_pkg_pass_destroy
 EPUB.child_sync xp_pkg_pass_index
 EPUB.child_sync xp_pkg_pass_value
 EPUB.child_sync xp_pkg_pass_write
-EPUB.child_sync xp_plugin_drain_all
 EPUB.child_sync xp_sd_font_prewarm
 EPUB.child_sync xp_session_ack
 EPUB.child_sync xp_session_cursor

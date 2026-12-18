@@ -24,6 +24,12 @@ pub enum Operation {
     RadioStop,
     AuthRequest,
     Diagnostic,
+    Initialize,
+    HasCredentials,
+    ActivateWifi,
+    DisableSleep,
+    PluginProgress,
+    JoinFailed,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -195,4 +201,68 @@ pub fn auth(signup: u8, s: Services) {
         );
     }
     s.repaint(0);
+}
+
+#[repr(u8)]
+pub(super) enum Entry {
+    Enter,
+    Connected,
+    Cancelled,
+}
+
+#[repr(u8)]
+pub(super) enum Next {
+    Done,
+    WaitWifi,
+    StartSync,
+}
+
+// The parent stays published until the app drains the queued transition.
+// A successful join already had its normal outbox pass. Plugin-only sync
+// still requests its own pass after the progress redraw.
+pub(super) fn entry(
+    event: Entry,
+    plugin: bool,
+    s: Services,
+    push_wifi: impl FnOnce(),
+    drain: impl FnOnce(),
+) -> Next {
+    match event {
+        Entry::Enter => {
+            match s.call(Operation::Initialize, 0, 0) {
+                0 => {
+                    s.call(Operation::ReturnReader, 0, 0);
+                    return Next::Done;
+                }
+                1 => {}
+                _ => return Next::Done, // Frozen screen oracle.
+            }
+            if !plugin && s.call(Operation::HasCredentials, 0, 0) == 0 {
+                s.state(Phase::NoCredentials, Message::None);
+                s.repaint(0);
+                return Next::Done;
+            }
+            if s.call(Operation::ActivateWifi, 0, 0) == 0 {
+                push_wifi();
+                return Next::WaitWifi;
+            }
+        }
+        Entry::Connected => {}
+        Entry::Cancelled => {
+            s.call(Operation::JoinFailed, 0, 0);
+            s.call(Operation::ReturnReader, 0, 0);
+            return Next::Done;
+        }
+    }
+    s.call(Operation::DisableSleep, 0, 0);
+    if plugin {
+        s.call(Operation::PluginProgress, 0, 0);
+        s.repaint(1);
+        drain();
+        complete(&s);
+        return Next::Done;
+    }
+    s.state(Phase::Syncing, Message::Hash);
+    s.repaint(1);
+    Next::StartSync
 }

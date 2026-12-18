@@ -108,7 +108,7 @@ void refreshSubscriptions(const std::vector<PluginLocations::Entry>& entries) {
       },
       [](void* p) { std::string{}.swap(static_cast<Context*>(p)->raw); },
       [](void* p, uint32_t event, size_t i, size_t value, XpPluginSpan key) {
-        auto& c = *static_cast<Context*>(p);
+        const auto& c = *static_cast<const Context*>(p);
         switch (static_cast<XpPluginSubscriptionDiagnostic>(event)) {
           case XP_PLUGIN_SUB_FULL:
             LOG_ERR("PEVT", "subscription table full; ignoring %s", c.entries[i].name.c_str());

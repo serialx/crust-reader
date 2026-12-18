@@ -1291,10 +1291,10 @@ extern "C" uint8_t xp_native_render_target(XpPageTarget* out) {
 // The render lock keeps the live dialog and its terminated labels stable. Only
 // the SDK owns touch state and publication of the next interaction generation.
 struct ReaderOptionAccess {
+  static constexpr int32_t liveTitle = -1;
   struct Source {
     const OptionPopup* live;
     const class SavedOptionDialog* saved;
-    static constexpr int32_t liveTitle = -1;
     int32_t selection;  // Other values select the load-error message.
   };
   int32_t (*begin)(const Source*, int16_t, XpAppText*, XpUiRect*);
@@ -1379,7 +1379,7 @@ struct ReaderOptionAccess {
       return source->saved->optionCount();
     }
 #endif
-    *title = text(source->selection == Source::liveTitle ? popup->title : popup->message);
+    *title = text(source->selection == liveTitle ? popup->title : popup->message);
     popup->interactions.beginPublishCycle();
     popup->interactions.clear();
     return popup->optionCount();

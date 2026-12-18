@@ -98,10 +98,10 @@ void readRequest(const Value& node, const char* defaultMethod, RequestSpec& out,
                                                  h.clear();
                                                  h.reserve(count);
                                                }};
-  auto request = requestOutput(out);
+  auto output = requestOutput(out);
   auto listHeaders = targetCallbacks;
   listHeaders.ctx = lists;
-  xp_plugin_read_request(node.view, span(defaultMethod), &request, lists ? &listHeaders : nullptr);
+  xp_plugin_read_request(node.view, span(defaultMethod), &output, lists ? &listHeaders : nullptr);
 }
 
 std::string urlEncodeQuery(const std::string& s) {

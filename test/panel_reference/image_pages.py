@@ -240,7 +240,8 @@ def counters(elf, prefix, case=None):
         if case.startswith("dictionary-result"):
             entry = pc(r"<xp_ffi::app::App>::definition_render")
         elif case.startswith("dictionary-words"):
-            entry = pc(r"ClipSelectionActivity::render\(RenderLock&&\)")
+            native = r"ClipSelectionActivity::render\(RenderLock&&\)"
+            entry = pc(native if "ClipSelectionActivity::render(" in symbols else "xp_ffi::app::epub::children::selection_render::render")
         else:
             entry = pc(r"<xp_ffi::app::epub::children::selection_owned::LookupData>::activity_render")
         name = "<xp_ffi::app::epub::children::lookup_bands::Frame>::feed"

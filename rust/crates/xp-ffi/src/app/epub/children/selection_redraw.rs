@@ -86,35 +86,41 @@ unsafe fn capture(
     )
 }
 
-#[no_mangle]
-unsafe extern "C" fn xp_dictionary_capture_words(
-    page: &SelectionPage,
-    state: &State,
-    layout: &Layout,
-    input: *const Word,
-    count: usize,
+#[cfg(target_os = "none")]
+use crate::app::epub::children::selection_render;
+
+#[cfg(target_os = "none")]
+unsafe fn page(
+    frame: &selection_render::Frame,
+    painted: &xp_ui::dictionary::selection::Painted,
+) -> SelectionPage {
+    SelectionPage {
+        bytes: frame.bytes,
+        len: frame.len,
+        font: frame.font,
+        x: frame.left + painted.offset_x,
+        y: frame.top + painted.offset_y,
+        clip: (*frame.layout).safe,
+    }
+}
+
+#[cfg(target_os = "none")]
+unsafe extern "C" fn replay(
+    owner: *const c_void,
+    _: &Sample,
     repeat: bool,
     first_page: &mut abi::Text,
 ) -> *mut c_void {
+    let frame = selection_render::Frame::borrow(owner.cast_mut(), true);
     capture(
-        page,
-        state,
-        layout,
-        slice::from_raw_parts(input, count),
+        &page(&frame, &*frame.painted),
+        &*frame.state,
+        &*frame.layout,
+        slice::from_raw_parts(frame.words, frame.count as usize),
         repeat,
         first_page,
     )
     .map_or(ptr::null_mut(), |rows| Box::into_raw(rows).cast())
-}
-
-#[repr(C)]
-struct Presentation<'a> {
-    context: *mut c_void,
-    state: &'a State,
-    layout: &'a Layout,
-    words: *const Word,
-    count: usize,
-    commit: unsafe extern "C" fn(*mut c_void),
 }
 
 struct Wire<'a> {
@@ -137,8 +143,13 @@ unsafe extern "C" fn feed(ctx: *mut c_void, buf: *mut u8, first: u16, rows: u16)
     0
 }
 
+#[cfg(target_os = "none")]
 #[inline(never)]
-unsafe fn present(page: &SelectionPage, presentation: &Presentation) -> Option<()> {
+pub(in crate::app::epub::children) unsafe fn present(
+    owner: *mut c_void,
+    frame: &selection_render::Frame,
+) -> Option<()> {
+    let page = &page(frame, &*frame.next);
     let panel_geometry = crate::app::epub::band_geometry::BandGeometry::current();
     let leaves = crate::app::app()?.epub;
     if leaves.query(Query::UsesBandPath) == 0
@@ -150,9 +161,9 @@ unsafe fn present(page: &SelectionPage, presentation: &Presentation) -> Option<(
     let mut first_page = abi::Text::from_bytes(b"");
     let mut rows = capture(
         page,
-        presentation.state,
-        presentation.layout,
-        slice::from_raw_parts(presentation.words, presentation.count),
+        &*frame.state,
+        &*frame.layout,
+        slice::from_raw_parts(frame.words, frame.count as usize),
         false,
         &mut first_page,
     )?;
@@ -180,16 +191,11 @@ unsafe fn present(page: &SelectionPage, presentation: &Presentation) -> Option<(
     if !leaves.source(&mut source) {
         return refused(leaves, b"Band refusal: source-install (words)");
     }
-    (presentation.commit)(presentation.context);
+    selection_render::commit(owner, Refresh::Fast as u8);
     if !leaves.source(ptr::null_mut()) {
         crate::app::epub::render_resources::renderer::source_lost();
     }
+    drop(rows);
+    xp_native_dictionary_publish(frame.storage(), owner, replay, None, false);
     Some(())
-}
-#[no_mangle]
-unsafe extern "C" fn xp_dictionary_words_present(
-    page: &SelectionPage,
-    presentation: &Presentation,
-) -> bool {
-    present(page, presentation).is_some()
 }

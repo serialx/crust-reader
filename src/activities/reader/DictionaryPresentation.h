@@ -6,8 +6,9 @@
 #include <xp_app.h>
 
 class OptionPopup;
-bool presentDictionaryOptions(const OptionPopup& options);
-void forgetDictionaryOptions(const OptionPopup& options);
+struct PresentationSource;
+const PresentationSource* dictionaryOptionSource(const void* selection, const void* definition);
+void forgetDictionaryOptions(const void* definition, const OptionPopup& options);
 struct DictionaryRows;
 struct DictionarySample {
   XpAppText message;

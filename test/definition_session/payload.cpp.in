@@ -235,7 +235,7 @@ int main() {
         XpDefinitionSelectionRequest request{};
         request.x = request.y = -1;
         auto* child = static_cast<SelectionOwner*>(payload.selectionChild(renderer, oracle.mappedInput, request, body));
-        assert(child);
+        assert(child && child->clipSelection);
         assert(selectionOriginX == body.x && selectionOriginY == body.y);
         delete child;
         payload.slots[0].releasePayload();

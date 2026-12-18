@@ -9,6 +9,7 @@ struct OwnedLegacyActivity {
   uint8_t kind = UINT8_MAX;
   bool reader = false;
   bool identified = false;
+  bool clipSelection = false;  // Only these two factories lend a selection frame to xp_app_render.
 
   explicit OwnedLegacyActivity(std::unique_ptr<Activity> activity) : activity(std::move(activity)) {}
 };

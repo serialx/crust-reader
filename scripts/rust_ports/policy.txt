@@ -35,10 +35,10 @@ callback Legacy.with_result # The synchronous continuation destroys the child an
 callback Legacy.screenshot_info # Copies native screenshot metadata through the supplied sink.
 callback EPUB.clipping_physical # Nested callback struct; not inferred from pointer-to-struct type.
 owned App.book_open xp_book_epub_key book # Formats the native path hash in caller storage without callbacks or allocation.
-physical EPUB.child_definition_selection_child xp_dictionary_registry xp_display_execute_source # 6b863e485: Constructor retains the onEnter vtable address; DefinitionLookup mode always bypasses the registry. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
+physical EPUB.child_definition_selection_child xp_dictionary_registry # 6b863e485: Constructor retains the onEnter vtable address; DefinitionLookup mode always bypasses the registry.
 deferred EPUB.child_definition_selection_child R6 # Deferred dictionary/selection/chapter child bridge.
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
-physical EPUB.child_selection xp_dictionary_registry xp_display_execute_source # 6b863e485: Constructor retains the onEnter vtable address; the enter callback checks the selected dictionary on SD before extracting words. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
+physical EPUB.child_selection xp_dictionary_registry # 6b863e485: Constructor retains the onEnter vtable address; the enter callback checks the selected dictionary on SD before extracting words.
 deferred EPUB.child_selection R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_sync R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_text_settings R5 # Deferred preview/popup/end-of-book path.
@@ -210,8 +210,6 @@ physical EPUB.display_source xp_display_execute xp_display_execute_source # C2 2
 physical Legacy.create xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical Runtime.sleep_enter xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical xp_settings_shell_theme_reload xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
-owned EPUB.child_selection xp_dictionary_words_present DICTIONARY-WORDS # The reader word selector borrows one page and publishes its prepared scene.
-owned EPUB.child_definition_selection_child xp_dictionary_words_present DICTIONARY-WORDS # Nested definition lookup uses the same word selector.
 owned Legacy.create xp_xtc_resident_load XTC-PAGE # XtcReaderActivity borrows the XTC file owner to freeze one page before panel upload.
 owned Legacy.create xp_xtc_resident_paint XTC-PAGE # ResidentImageFrame borrows that page to rasterize one synchronous physical band.
 owned Legacy.create xp_xtc_resident_drop XTC-PAGE # XtcReaderActivity releases the page after detaching the panel source.
@@ -318,8 +316,6 @@ owned xp_native_home_band_prepare xp_native_draw_pixels textm # Draw prepared la
 owned xp_native_home_band_prepare xp_native_resolve textm # Resolve a label font.
 owned xp_native_home_band_prepare xp_native_width textm # Measure the label.
 owned xp_native_home_band_prepare xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
-owned EPUB.child_definition_selection_child xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned EPUB.child_selection xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_sync xp_sync_book_open book # K1 lazy cache-only ReaderBook for the native sync child until K4.
 owned EPUB.child_sync xp_sync_book_close book # K1 drops the sync book after its last native loan until K4.
 owned EPUB.child_text_settings xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
@@ -538,22 +534,6 @@ owned xp_native_simple_band_prepare xp_epub_release_page RUNTIME-READER # Releas
 import xp_native_dictionary_publish # Register the completed child and its live capture callback in the guarded renderer.
 callback xp_native_dictionary_publish # Renderer consumers call the registered function under the render lock. Child exit invalidates the owner.
 import xp_native_definition_band_own_title # Detach the borrowed header title into the consumer before sleep teardown.
-owned EPUB.child_definition_selection_child xp_dictionary_capture_words DICTIONARY-WORDS # Capture the committed selection span and its logical page for the consumer.
-owned EPUB.child_definition_selection_child xp_dictionary_rows_band DICTIONARY-WORDS # Rasterize a band from the command-owned glyphs, images and decorations.
-owned EPUB.child_definition_selection_child xp_dictionary_rows_drop DICTIONARY-WORDS # Release the command-owned logical and prepared page after delivery.
-owned EPUB.child_definition_selection_child xp_dictionary_rows_prepare DICTIONARY-WORDS # Rebuild private raster operands for the second sleep update after teardown.
-owned EPUB.child_definition_selection_child xp_dictionary_rows_release_pixels DICTIONARY-WORDS # Drop the first sleep upload's private pixels before the following update.
-owned EPUB.child_definition_selection_child xp_font_screen_end font_runtime # Require complete SD pixels before admitting the popup scene.
-owned EPUB.child_definition_selection_child xp_font_screen_load_pixels font_runtime # Load missing SD glyphs after the popup painter returns.
-owned EPUB.child_definition_selection_child xp_font_screen_pin_resident font_runtime # Freeze action popup text with physical SD misses disabled.
-owned EPUB.child_selection xp_dictionary_capture_words DICTIONARY-WORDS # Capture the committed selection span and its logical page for the consumer.
-owned EPUB.child_selection xp_dictionary_rows_band DICTIONARY-WORDS # Rasterize a band from the command-owned glyphs, images and decorations.
-owned EPUB.child_selection xp_dictionary_rows_drop DICTIONARY-WORDS # Release the command-owned logical and prepared page after delivery.
-owned EPUB.child_selection xp_dictionary_rows_prepare DICTIONARY-WORDS # Rebuild private raster operands for the second sleep update after teardown.
-owned EPUB.child_selection xp_dictionary_rows_release_pixels DICTIONARY-WORDS # Drop the first sleep upload's private pixels before the following update.
-owned EPUB.child_selection xp_font_screen_end font_runtime # Require complete SD pixels before admitting the popup scene.
-owned EPUB.child_selection xp_font_screen_load_pixels font_runtime # Load missing SD glyphs after the popup painter returns.
-owned EPUB.child_selection xp_font_screen_pin_resident font_runtime # Freeze action popup text with physical SD misses disabled.
 owned xp_native_dictionary_publish xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_dictionary_publish xp_dictionary_rows_band DICTIONARY-WORDS # Rasterize a band from the command-owned glyphs, images and decorations.
 owned xp_native_dictionary_publish xp_dictionary_rows_drop DICTIONARY-WORDS # Release the command-owned logical and prepared page after delivery.
@@ -977,6 +957,7 @@ owned xp_vocabulary_append xp_utf8_safe_truncate DICTIONARY-RESULT # Encode the 
 
 import XP_APP_TEXT_FACTS # Start canvas timing and detach stale presentation, lend ordered label storage and the current plan, and identify flash pixels. No calls into Rust.
 import XP_BUTTON_HINTS # Sample active theme metrics, physical button order, settings and label pass under the render lock. No calls into Rust.
+import XP_CLIP_SELECTION # Borrow a locked word snapshot, page, geometry, gate and command storage. The popup slot accepts only the synchronous XP_EPUB_OPTIONS row request.
 import XP_EPUB_OPTIONS # Borrow locked labels and touch geometry. List rows loan the refresh hook synchronously. The live widget owns replay until popup_close forgets it. Detached rows own a static operations table and release copied labels on reset.
 import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.
@@ -1032,10 +1013,6 @@ owned xp_native_wifi_handoff xp_ui_plan_text_cursor ui_plan # List recording che
 owned xp_settings_shell_theme_reload xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_native_home_band_replay xp_font_files_begin ui_plan # Home lends its fonts through synchronous list recording and clipped glyph binding.
 owned xp_native_home_band_replay xp_font_files_cancel ui_plan # Home lends its fonts through synchronous list recording and clipped glyph binding.
-owned EPUB.child_definition_selection_child xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
-owned EPUB.child_definition_selection_child xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-owned EPUB.child_selection xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
-owned EPUB.child_selection xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned EPUB.child_sync xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned EPUB.child_sync xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned EPUB.child_text_settings xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
@@ -1062,8 +1039,6 @@ owned xp_native_wifi_handoff xp_font_files_begin ui_plan # Lend the screen fonts
 owned xp_native_wifi_handoff xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_settings_shell_theme_reload xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_settings_shell_theme_reload xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-owned EPUB.child_definition_selection_child xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
-owned EPUB.child_selection xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned EPUB.end_close xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_dialog_begin xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_dictionary_publish xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.

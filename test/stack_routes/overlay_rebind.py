@@ -556,7 +556,7 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
                 proof.setdefault("toolbar scene callback", {})[name] = [
                     instruction_edge(a,b) for a,b in zip([closure,*via],[*via,scene])]
     native = "OptionPopup::render(GfxRenderer const&) const"
-    # ClipSelectionActivity.cpp:430, DictionaryPresentation.cpp:43,79 and
+    # option_popup/selection.rs, DictionaryPresentation.cpp and
     # OptionPopup.cpp:23-60,123. The frozen popup records into the plan.
     process = "OptionPopup::processRender(GfxRenderer&, MappedInputManager const&) const"
     for name, route in spec["routes"].items():
@@ -567,7 +567,7 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
         helper, = [n for n in by_name if n.startswith(
             "void OptionPopup::paintContent<true, OptionPopup, 17u>")]
         if steps[i-1] == process:
-            steps[i-1:i+1] = ["presentDictionaryOptions(OptionPopup const&)",
+            steps[i-1:i+1] = ["xp_ffi::app::epub::option_popup::selection::present",
                               "OptionPopup::paintFrozen(GfxRenderer&, int) const", helper]
         elif name.startswith("recovery-paint-"):
             # Replace both the retired EPUB callback and the frozen painter.

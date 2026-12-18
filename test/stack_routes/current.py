@@ -181,6 +181,48 @@ def qualify(spec, functions, blocks, att, work, proof):
                                   "xp_ffi::app::dialog::deliver", delivery]
         white = "xp_ffi::app::epub::option_popup::white::present"
         over = "<xp_ffi::app::epub::EpubSession>::present_list_popup"
+        clip = "ClipSelectionActivity::render(RenderLock&&)"
+        if clip in chain:
+            i = chain.index(clip)
+            assert chain[i-2] == "xp_app_render" and "XpAppRenderToken" in chain[i-1]
+            render = "xp_ffi::app::epub::children::selection_render::render"
+            chain[i-1:i+1] = [render]
+            popup = "xp_ffi::app::epub::option_popup::selection::present"
+            if chain[i] == popup:
+                request = one("ReaderOptionAccess::request(")
+                table, = [line for line in symbols if line.endswith(" XP_EPUB_OPTIONS")]
+                slot = int(table.split()[0], 16) + 8 * 4
+                assert _elf_words(image, slot, 1) == [int(functions[request]["address"], 16)]
+                lend = one("(anonymous namespace)::Publication::lendOptions(")
+                use = one(request, "::{lambda(void*, PresentationRows&)")
+                submit = one("(anonymous namespace)::Publication::submit(")
+                bind(popup, request, "option_popup/selection.rs, XP_EPUB_OPTIONS.rows.submit")
+                bind(request, lend, "DictionaryPresentation.cpp, Publication::optionSource")
+                bind(lend, use, "RustEpubResources.cpp, ReaderOptionAccess::request")
+                bind(use, submit, "DictionaryPresentation.cpp, Publication::lendOptions")
+                chain[i+1:i+1] = [request, lend, use, submit]
+            elif chain[i] == "xp_ui_selection_view":
+                chain[i] = "xp_ui::dictionary::ffi::selection_view"
+            elif chain[i] == "ClipSelectionActivity::sampleLayout() const":
+                assert chain[i+1].startswith("GfxRenderer::getTextWidth(")
+                end = chain.index("xp_native_width", i)+1 if "xp_native_width" in chain[i:] else len(chain)
+                # LLVM may inline the label iterator into render. Keep the closure frame
+                # when present and require a direct width call when it disappears.
+                closure = "<xp_ffi::app::epub::children::selection_render::Frame>::build::{closure#0}"
+                width = "<xp_ffi::app::abi::Resources>::text_width"
+                if closure not in functions:
+                    require(any(edge["name"] == width and edge["target"]
+                                and int(edge["target"], 16) == int(functions[width]["address"], 16)
+                                for edge in functions[render]["calls"]), "Missing selection label width call")
+                chain[i:end] = [*([closure] if closure in functions else []), width, "xp_native_width"]
+            elif chain[-1] == "xp_ui_selection_paint":
+                # Rejection is inlined before releasing the gate on the failure branch.
+                leave = one("ClipSelectionAccess::leave(")
+                table, = [line for line in symbols if line.endswith(" XP_CLIP_SELECTION")]
+                slot = int(table.split()[0], 16) + 4 * 4
+                assert _elf_words(image, slot, 1) == [int(functions[leave]["address"], 16)]
+                bind(render, leave, "selection_render.rs, XP_CLIP_SELECTION.unlock(owner, true)")
+                chain[i:] = [leave]
         if white in chain or over in chain:
             i = chain.index(white if white in chain else over)
             if chain[i] == white:
@@ -660,22 +702,30 @@ def rebind_hints(chain, blocks):
 
 
 def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof):
-    clip = "ClipSelectionActivity::render(RenderLock&&)"
+    clip = "xp_ffi::app::epub::children::selection_render::render"
     adapter = "RustActivityAdapter::render(RenderLock&&)"
     original = "RustActivityAdapter::paintRustScene(XpUiScene const&, bool)"
     update = "UpdateUiActivity::render(RenderLock&&)"
     hints = one("RoundedRaffTheme::drawButtonHints(")
     reset = "std::_Optional_payload_base<FontCacheManager::PrewarmScope>::_M_reset()"
-    if clip in chain and (original in chain or reset in chain):
-        # ClipSelectionActivity.cpp:458-469,485. The buffered fallback rejects
-        # (RustActivityAdapter.cpp:30-35). Selected words use dictionary rows.
+    if clip in chain:
+        # selection_render.rs builds under RenderLock, then selection_redraw.rs
+        # prepares the resident dictionary rows before publishing the gate.
         i = chain.index(clip) + 1
         rows = "<xp_ffi::app::epub::children::lookup_bands::redraw::Rows>::prepare"
-        prefix = [one("ClipSelectionActivity::paintSelectionBands("), "xp_dictionary_words_present",
-                  "xp_ffi::app::epub::children::lookup_bands::redraw::selection_redraw::present", rows]
+        prefix = ["xp_ffi::app::epub::children::lookup_bands::redraw::selection_redraw::present", rows]
         record = prefix + ["<xp_ffi::page_render::gray::OwnedGlyphs>::prepare",
                            "xp_ffi::page_render::gray::prepare", "xp_ffi::page_render::direct::record"]
         prepare = record + ["xp_ffi::page_render::render::<xp_ffi::page_render::direct::Direct>"]
+        if any(n.startswith("logPrintf(") for n in chain[i:]) and (
+                chain[i] == original and "xp_page_paint" not in chain or chain[i].startswith("logPrintf(")):
+            j = next(j for j,n in enumerate(chain) if n.startswith("logPrintf("))
+            log = one("rustEpubResources(", "::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN")
+            bind(clip, log, "selection_render.rs, XpEpubLeaves.log")
+            chain[i:j] = [log]
+            return
+        if chain[i] not in (original, reset):
+            return
         if chain[i] == reset:
             # C3 has no buffered scope to end. Charge the resident font
             # preparation in place of the frozen cache cleanup suffix.
@@ -684,14 +734,9 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
             chain[i:] = prepare
         elif "xp_page_paint" in chain:
             chain[i:chain.index("xp_page_paint")+1] = record
-        elif any(n.startswith("logPrintf(") for n in chain):
-            j = next(j for j,n in enumerate(chain) if n.startswith("logPrintf("))
-            chain[i:j] = []  # Scene build failure at ClipSelectionActivity.cpp:456.
         elif any(n.startswith(("GfxRenderer::drawText(", "GfxRenderer::getTextWidth(")) for n in chain):
             j = next(j for j,n in enumerate(chain) if n.startswith(("GfxRenderer::drawText(", "GfxRenderer::getTextWidth(")))
             chain[i:j] = prefix
-        elif chain[-1] == "xp_ui_selection_paint":
-            chain[i:] = [original, "RustActivityAdapter::rejectRustScene()", "xp_ui_scene_gate_reject_until_input"]
         else:
             # Selection no longer invokes the buffered frame prewarmer.
             # The page instead prepares the resident glyph plan.

@@ -265,12 +265,17 @@ query and output objects. Rust owns index validation and rebuilding, search
 sessions and definition decoding. It releases search files before loading data.
 Lookup releases its background reader Page before opening Definition.
 Application retains the lookup owner and its Dictionary until Definition and
-any selection child have exited. `ClipSelectionActivity` remains native and
-borrows Pages from `DefinitionPayload`. For buffered drawing it lends the packed
-page, frozen selection and word bounds to [Rust selection resources](../../rust/crates/xp-ffi/src/app/epub/children/selection_resources.rs).
-Rust validates handles and paints the page, selection, action labels and footer.
-The activity ends the font frame after refresh. The band path uses its existing
-prepared rows and shares the footer labels. On return, the generic `with_result`
+any selection child have exited. `ClipSelectionActivity` owns input and results.
+It borrows Pages from `DefinitionPayload` or adopts reader Pages. Under RenderLock,
+[the Rust selector](../../rust/crates/xp-ffi/src/app/epub/children/selection_render.rs)
+borrows the snapshot, word bounds, packed page and command array through
+`XP_CLIP_SELECTION`. Only the snapshot and scene gate need the model lock.
+[Rust selection resources](../../rust/crates/xp-ffi/src/app/epub/children/selection_resources.rs)
+paint buffered pages, action labels and the footer. Rust ends the font frame after
+refresh. On resident displays the last three command slots hold the replay
+source. A selection error uses the [reader option request](../../rust/crates/xp-ffi/src/app/epub/option_popup/selection.rs)
+over the displayed selection or its retained definition. A failed request leaves
+the previous image in place. On return, the generic `with_result`
 continuation destroys the child under RenderLock, restores and publishes the
 parent, then unlocks before delivering the result. Only `RESULT_CLIPPING`,
 including cancellation, enters Definition selection processing; other child

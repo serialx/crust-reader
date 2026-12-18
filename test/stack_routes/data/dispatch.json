@@ -694,16 +694,37 @@
       "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))"
     ]
   },
-  "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))": {
-    "source": "src/components/ReaderListPresentation.cpp:190",
+  "xp_ffi::app::epub::children::selection_render::render": {
+    "source": "rust/crates/xp-ffi/src/app/epub/children/selection_render.rs, XpEpubLeaves.log and XP_CLIP_SELECTION.unlock",
     "targets": [
-      "(anonymous namespace)::replay(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)",
+      "ClipSelectionAccess::leave(ClipSelectionActivity*, bool)"
+    ]
+  },
+  "xp_ffi::app::epub::option_popup::selection::present": {
+    "source": "rust/crates/xp-ffi/src/app/epub/option_popup/selection.rs, rows.submit",
+    "targets": [
+      "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))"
+    ]
+  },
+  "(anonymous namespace)::Publication::lendOptions(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)": {
+    "source": "src/activities/reader/RustEpubResources.cpp, ReaderOptionAccess::request",
+    "targets": [
+      "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))::{lambda(void*, PresentationRows&)#1}::_FUN(void*, PresentationRows&)"
+    ]
+  },
+  "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))": {
+    "source": "src/components/ReaderListPresentation.cpp:190, src/activities/reader/DictionaryPresentation.cpp, Publication::lendOptions",
+    "targets": [
+      "(anonymous namespace)::replay(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)",
+      "(anonymous namespace)::Publication::lendOptions(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)"
     ]
   },
   "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))::{lambda(void*, PresentationRows&)#1}::_FUN(void*, PresentationRows&)": {
-    "source": "src/components/ListBandPresentation.cpp:425-430",
+    "source": "src/components/ListBandPresentation.cpp:425-430, src/activities/reader/DictionaryPresentation.cpp, Publication::lendOptions",
     "targets": [
-      "ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation, std::default_delete<ListBandPresentation> >, void (*)(void*, PresentationRows&), void*, DetachedRows*)::{lambda(void*, PopupRequest const&)#1}::_FUN(void*, PopupRequest const&)"
+      "ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation, std::default_delete<ListBandPresentation> >, void (*)(void*, PresentationRows&), void*, DetachedRows*)::{lambda(void*, PopupRequest const&)#1}::_FUN(void*, PopupRequest const&)",
+      "(anonymous namespace)::Publication::submit(void*, PopupRequest const&)"
     ]
   },
   "xp_core::textm::draw::walk_glyphs::<xp_core::textm::native::DrawingFace, xp_core::textm::native::Codepoints, xp_ffi::textm::xp_ui_plan_text::{closure#0}>::{closure#1}": {
@@ -1081,7 +1102,6 @@
   "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*, XpAppRenderToken*)#1}::_FUN(void*, XpAppRenderToken*)": {
     "source": "src/activities/ActivityManager.cpp:188",
     "targets": [
-      "ClipSelectionActivity::render(RenderLock&&)",
       "FileBrowserActivity::render(RenderLock&&)",
       "LibraryListActivity::render(RenderLock&&)",
       "SettingsUiActivity::render(RenderLock&&)",

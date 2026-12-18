@@ -93,6 +93,8 @@ impl LookupNotice {
 
 #[path = "selection_redraw.rs"]
 mod selection_redraw;
+#[cfg(target_os = "none")]
+pub(in crate::app::epub::children) use selection_redraw::present as present_selection;
 
 pub(super) enum Decoration {
     Result(definition_bands::ResultPage),

@@ -133,21 +133,12 @@ code += method('src/activities/reader/DictionaryDefinitionActivity.cpp', 'void D
 code += method('src/activities/reader/DictionaryWordSelectActivity.cpp', 'void DictionaryWordSelectActivity::render(').replace('xp_ui_lookup_view(', 'buildLookup(')
 code += r'''
 XpUiInput dictionaryUiInput(const MappedInputManager&){return {};}
-int buildSelection(const XpUiSelectionState*,const XpUiSelectionWord*,uint32_t,const XpUiSelectionLayout*,const XpUiSelectionPainted*,const XpUiBuffer*,XpUiSelectionPainted*,XpUiScene*){return buildOk;}
 class ClipSelectionActivity:public RustActivityAdapter {
  public:
  using RustActivityAdapter::RustActivityAdapter;
- XpUiSelectionState state{},rendered{};
- XpUiSelectionPainted painted{},nextPainted{};
+ XpUiSelectionState state{};
+ XpUiSelectionPainted painted{};
  XpUiSelectionLayout layout{};
- XpUiCommand commands[20]{};
- bool paintBufferedSelection(const XpUiScene&);
- int marginLeft=0,marginTop=0,fontId=0;
- struct Page {
-  bool hasImages() const { return false; }
-  std::array<uint8_t,0> sourceBytes() const { return {}; }
- };
- Page pageAt(int) const { return {}; }
  int wordCount=1;
  unsigned actions=0,cancellations=0;
  struct Popup {
@@ -164,15 +155,19 @@ class ClipSelectionActivity:public RustActivityAdapter {
  XpUiSelectionLayout sampleLayout(){return {};}
  void applySelection(const XpUiSelectionUpdate&){++actions;}
  void loop()override;
- void render(RenderLock&&)override;
  void rustSceneFailed()override;
  void cancelRejectedInput(const XpUiInput&)override;
 };
 '''
-for signature in ['void ClipSelectionActivity::drainRejectedTouch(', 'void ClipSelectionActivity::loop(', 'void ClipSelectionActivity::render(', 'bool ClipSelectionActivity::paintBufferedSelection(']:
-    code += method('src/activities/reader/ClipSelectionActivity.cpp', signature).replace('xp_ui_selection_view(', 'buildSelection(')
+for signature in ['void ClipSelectionActivity::drainRejectedTouch(', 'void ClipSelectionActivity::loop(']:
+    code += method('src/activities/reader/ClipSelectionActivity.cpp', signature)
 for name in ['rustSceneFailed', 'cancelRejectedInput']:
     code += method('src/activities/reader/ClipSelectionActivity.h', '  void '+name+'(').replace('  void '+name+'(', 'void ClipSelectionActivity::'+name+'(').replace(' override', '')
+# Exercise the gate across the same lock boundary as selection_render.rs.
+code += 'struct ClipSelectionAccess {\n'
+for signature in ['static XpUiSceneGate* enter(', 'static void leave(']:
+    code += method('src/activities/reader/ClipSelectionActivity.cpp', signature) + '\n'
+code += '};\n'
 code += r'''
 int main(){
  for(bool first:{false,true})for(bool buildFailure:{false,true}){
@@ -195,7 +190,25 @@ int main(){
   input.released=1u<<unsigned(MappedInputManager::Button::Confirm);
   assert(end.xtcInput(input,&path)==EndOfBookOptions::Action::OpenBook);
   input={};ClipSelectionActivity clip("clip",r,input);
-  auto paintClip=[&]{RenderLock lock;clip.render(std::move(lock));};
+  XpUiSelectionWord word{};
+  word.width=18;word.height=12;
+  xp_ui_selection_init(&clip.state,XP_UI_SELECT_CLIP,&word,1,300,-1,-1);
+  clip.layout.screen=clip.layout.safe={0,0,300,180};
+  auto paintClip=[&]{
+    RenderLock lock;
+    XpUiSelectionPainted next{};
+    XpUiCommand commands[20]{};
+    XpUiScene scene{};
+    const XpUiBuffer buffer{commands,nullptr,20,0};
+    const bool built=xp_ui_selection_view(&clip.state,&word,buildOk?1:0,&clip.layout,&clip.painted,&buffer,&next,&scene)==1;
+    assert(built==buildOk);
+    const bool complete=built&&r.drawUiScene(scene,nullptr);
+    auto* gate=ClipSelectionAccess::enter(&clip);
+    if(complete)assert(xp_ui_scene_gate_publish(gate,1));
+    else xp_ui_scene_gate_reject(gate);
+    ClipSelectionAccess::leave(&clip,!complete);
+    if(complete)clip.painted=next;
+  };
   if(first)paintClip();
   clip.state.pending_count=3;clip.state.dragging=1;
   buildOk=!buildFailure;r.paintOk=buildFailure;paintClip();

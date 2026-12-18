@@ -1,5 +1,5 @@
 //! Buffered selector resources. RenderLock keeps the frozen state and page live
-//! until the native owner has published the scene and ended the font frame.
+//! until the scene has been published and the font frame ended.
 use crate::{app, font_runtime, page_render::direct};
 use core::{ffi::c_void, mem::MaybeUninit, ptr, slice};
 use xp_core::{
@@ -130,4 +130,40 @@ unsafe extern "C" fn xp_ui_selection_resources(frame: *mut Frame) -> Paint {
         resource_valid: Some(valid),
         resource: Some(draw),
     }
+}
+
+#[cfg(all(target_os = "none", not(feature = "app-test")))]
+pub(super) unsafe fn present(
+    owner: *mut c_void,
+    loan: &super::selection_render::Frame,
+    scene: &xp_ui::ffi::SceneView,
+    resources: &app::abi::Resources,
+) -> bool {
+    let mut frame = Frame {
+        state: &*loan.state,
+        layout: &*loan.layout,
+        words: loan.words,
+        count: loan.count,
+        bytes: loan.bytes,
+        len: loan.len,
+        font: loan.font,
+        x: loan.left + (*loan.next).offset_x,
+        y: loan.top + (*loan.next).offset_y,
+        prewarmed: false,
+    };
+    let paint = xp_ui_selection_resources(&mut frame);
+    let complete = app::scene::paint(resources, scene, &paint) != 0;
+    if complete {
+        super::selection_render::commit(owner, scene.refresh);
+    } else {
+        (app::app().unwrap().epub.log)(
+            1,
+            app::abi::Text::from_bytes(b"RUI"),
+            app::abi::Text::from_bytes(b"Invalid scene in ClipSelection"),
+        );
+    }
+    if frame.prewarmed {
+        font_runtime::end(resources.font_owner.get().cast());
+    }
+    complete
 }

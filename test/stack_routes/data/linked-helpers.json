@@ -681,7 +681,7 @@
     ]
   ],
   [
-    "presentDictionaryOptions(OptionPopup const&)",
+    "(anonymous namespace)::Publication::submit(void*, PopupRequest const&)",
     "OptionPopup::paintFrozen(GfxRenderer&, int) const",
     [
       [

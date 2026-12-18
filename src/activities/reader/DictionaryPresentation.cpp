@@ -23,6 +23,15 @@ struct Publication {
   ReaderActionLabels labels;
   const OptionPopup* options = nullptr;
   int selection = 0;
+  // A request must capture the unwrapped dictionary exactly once, even
+  // when replacing an older dialog. It never borrows the displayed pixels.
+  PresentationSource optionSource{this, lendOptions};
+  static bool lendOptions(void* owner, PresentationSource::Use use, void* context, DetachedRows*, bool) {
+    PresentationRows request{owner, nullptr, submit};
+    use(context, request);
+    return true;
+  }
+  static bool submit(void*, const PopupRequest&);
 
   static bool capturePage(void* p, PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat) {
     auto& self = *static_cast<Publication*>(p);
@@ -56,25 +65,33 @@ struct Publication {
 };
 static_assert(sizeof(Publication) <= 2 * sizeof(XpUiCommand));
 static_assert(alignof(Publication) <= alignof(XpUiCommand));
-Publication* current() {
+// Only the selector and its retained definition may supply this underlay.
+// The identity is the address of their reserved publication storage.
+Publication* current(const void* selection, const void* definition) {
   const auto* source = renderer.presentationSource();
-  if (!source || (source->replay != Publication::capturePage && source->replay != Publication::replay)) return nullptr;
+  if (!source || (source->owner != selection && source->owner != definition)) return nullptr;
   return static_cast<Publication*>(source->owner);
 }
 }  // namespace
 
-void forgetDictionaryOptions(const OptionPopup& options) {
-  if (auto* page = current(); page && page->options == &options) renderer.forgetDirectPresentation(page);
+void forgetDictionaryOptions(const void* definition, const OptionPopup& options) {
+  if (auto* page = current(nullptr, definition); page && page->options == &options)
+    renderer.forgetDirectPresentation(page);
 }
 
-bool presentDictionaryOptions(const OptionPopup& options) {
-  auto* page = current();
-  if (!page || renderer.displayedSource() != renderer.presentationSource()) return false;
+const PresentationSource* dictionaryOptionSource(const void* selection, const void* definition) {
+  auto* page = current(selection, definition);
+  return page && renderer.displayedSource() == renderer.presentationSource() ? &page->optionSource : nullptr;
+}
+
+bool Publication::submit(void* raw, const PopupRequest& request) {
+  const auto& options = *request.options;
+  auto* page = static_cast<Publication*>(raw);
   const auto replay = renderer.displayedSource()->replay;
   const auto* prior = page->options;
   const int previous = page->selection;
   page->options = &options;
-  page->selection = options.currentSelection();
+  page->selection = request.progress;
   DetachedRows rows;
   if (!page->labels.messages[0] && Publication::capturePage(page, nullptr, nullptr, &rows, false)) {
     ResidentImageFrame frame(
@@ -88,7 +105,7 @@ bool presentDictionaryOptions(const OptionPopup& options) {
         &rows);
     if (frame.install(display.isInverted())) {
       options.publishGeometry();
-      renderer.displayBuffer();
+      request.refresh(renderer);
       renderer.publishPresentation(page, replay);
       return true;
     }

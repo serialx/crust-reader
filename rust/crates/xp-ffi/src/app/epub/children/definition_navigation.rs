@@ -87,6 +87,19 @@ impl DefinitionSession {
             unsafe { (self.physical.selection_child)(self.payload.get(), &request, self.body()) };
         if child.is_null() {
             unsafe { self.selection_failed(runtime) };
+        } else {
+            #[cfg(all(
+                target_os = "none",
+                feature = "display-uc8253",
+                not(feature = "reader-strips"),
+                not(feature = "app-test")
+            ))]
+            unsafe {
+                super::selection_render::bind_definition(
+                    child,
+                    ptr::addr_of!((*self.frame.get()).commands).cast(),
+                );
+            }
         }
         child
     }

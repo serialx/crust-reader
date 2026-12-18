@@ -179,7 +179,9 @@ void* DefinitionPayload::selectionChild(GfxRenderer& renderer, MappedInputManage
     LOG_ERR("DICT", "OOM: definition selection (%u bytes)", static_cast<unsigned>(sizeof(ClipSelectionActivity)));
     return nullptr;
   }
-  return ownLegacy(std::move(child)).release();
+  auto owner = ownLegacy(std::move(child));
+  if (owner) owner->clipSelection = true;
+  return owner.release();
 }
 void DefinitionPayload::drawHeader(const GfxRenderer& renderer, XpUiRect bounds, int page, int pages) const {
   char counter[16]{};

@@ -1335,7 +1335,14 @@ pub unsafe extern "C" fn xp_app_render(token: *mut abi::RenderToken) {
             unsafe { home.as_ref().render(&mut *app.home_cache.get()) }.is_some()
         }
         Some(Target::Legacy(target) | Target::SettingsSection(target)) => {
-            unsafe { (app.legacy.render)(target.as_ptr(), token) };
+            #[cfg(all(target_os = "none", not(feature = "app-test")))]
+            let selection =
+                unsafe { epub::children::selection_render::try_render(target.as_ptr()) };
+            #[cfg(not(all(target_os = "none", not(feature = "app-test"))))]
+            let selection = false;
+            if !selection {
+                unsafe { (app.legacy.render)(target.as_ptr(), token) };
+            }
             true
         }
         Some(Target::Definition(target)) => app.definition_render(target),

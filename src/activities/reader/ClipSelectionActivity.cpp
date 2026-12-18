@@ -15,12 +15,14 @@
 #include "DictionaryUiBindings.h"
 #include "MappedInputManager.h"
 #include "activities/ActivityResult.h"
+#include "activities/OwnedLegacyActivity.h"
 #include "clippings/ClippingText.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "util/DictionaryRegistry.h"
 #include "util/WordSelectionInput.h"
 
+extern GfxRenderer renderer;
 using Input = WordSelectionInput;
 
 namespace {
@@ -424,113 +426,21 @@ void ClipSelectionActivity::applySelection(const XpUiSelectionUpdate& effect) {
   }
 }
 
-void ClipSelectionActivity::render(RenderLock&&) {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
-  if (actionPopup.isActive() && display.usesBandPath() && presentDictionaryOptions(actionPopup)) {
-    painted.valid = 0;
-    return;
-  }
-#endif
-  if (actionPopup.processRender(renderer, mappedInput)) {
-    painted.valid = 0;
-    return;
-  }
-  {
-    ModelLock lock(*this);
-    rendered = state;
-  }
-  layout = sampleLayout();
-  if (pageAt(rendered.page).hasImages() && painted.selected != rendered.selected) painted.valid = 0;
-  unsigned capacity = std::size(commands);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
-  if (!layout.touch && display.usesBandPath()) capacity -= 3;
-#endif
-  const XpUiBuffer buffer{commands, nullptr, static_cast<uint16_t>(capacity), 0};
-  XpUiScene scene{};
-  if (xp_ui_selection_view(&rendered, wireWords(), wordCount, &layout, &painted, &buffer, &nextPainted, &scene) != 1) {
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
-    renderer.forgetDirectPresentation(commands + std::size(commands) - 3);
-#endif
-    rejectRustScene();
-    LOG_ERR("RUI", "Cannot build scene in %s", name.c_str());
-    return;
-  }
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
-  if (display.usesBandPath() && paintSelectionBands(scene)) {
-    painted = nextPainted;
-    return;
-  }
-#endif
-#if FREEINK_BAND_ONLY
-  const bool complete = paintRustScene(scene);
-#else
-  const bool complete = paintBufferedSelection(scene);
-#endif
-  if (complete) painted = nextPainted;
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
-  if (!complete) renderer.forgetDirectPresentation(commands + std::size(commands) - 3);
-#endif
-}
-
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
-extern "C" DictionaryRows* xp_dictionary_capture_words(const XpDictionaryBandPage*, const XpUiSelectionState*,
-                                                       const XpUiSelectionLayout*, const XpUiSelectionWord*, size_t,
-                                                       bool, XpAppText*);
-
 void ClipSelectionActivity::onExit() {
-  forgetDictionaryOptions(actionPopup);
+  forgetDictionaryOptions(definitionSource, actionPopup);
   renderer.forgetDirectPresentation(commands + std::size(commands) - 3);
   RustActivityAdapter::onExit();
 }
 
-[[gnu::noinline]] bool ClipSelectionActivity::paintSelectionBands(const XpUiScene& scene) {
-  if (scene.refresh != XP_UI_FAST || !scene.command_count) return false;
-  const auto& page = pageAt(rendered.page);
-  const int x = marginLeft + nextPainted.offset_x;
-  const int y = marginTop + nextPainted.offset_y;
-  const auto bytes = page.sourceBytes();
-  const XpDictionaryBandPage source{bytes.data(), bytes.size(), fontId, x, y, layout.safe};
-  struct Commit {
-    ClipSelectionActivity& owner;
-    const XpUiScene& original;
-  };
-  Commit pending{*this, scene};
-  const XpDictionaryWordScenes callbacks{&pending, &rendered, &layout, wireWords(), wordCount, [](void* context) {
-                                           auto& commit = *static_cast<Commit*>(context);
-                                           commit.owner.finishPaintedScene(commit.original, true);
-                                         }};
-  if (!xp_dictionary_words_present(&source, &callbacks)) return false;
-  if (layout.touch) return true;
-  auto capture = [](const void* p, const DictionarySample*, bool repeat, XpAppText* firstPage) {
-    const auto& self = *static_cast<const ClipSelectionActivity*>(p);
-    const auto bytes = self.pageAt(self.painted.page).sourceBytes();
-    const XpDictionaryBandPage page{bytes.data(),
-                                    bytes.size(),
-                                    self.fontId,
-                                    self.marginLeft + self.painted.offset_x,
-                                    self.marginTop + self.painted.offset_y,
-                                    self.layout.safe};
-    return xp_dictionary_capture_words(&page, &self.rendered, &self.layout, self.wireWords(), self.wordCount, repeat,
-                                       firstPage);
-  };
-  const DictionarySample sample{};
-  xp_native_dictionary_publish(commands + std::size(commands) - 3, this, capture, &sample, false);
-  return true;
-}
 #endif
 
-XpUiSelectionLayout ClipSelectionActivity::sampleLayout() const {
+XpUiSelectionLayout ClipSelectionActivity::layoutFacts() const {
   const auto& m = UITheme::getInstance().getMetrics();
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   int top, right, bottom, left;
   renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
   const int font = uiScaleSpec().smallFontId;
-  // Measuring action labels loads their font; button-only selection never needs it.
-  const bool actions = mappedInput.hasTouch() && state.range_start >= 0;
-  const int width =
-      actions ? std::max({renderer.getTextWidth(font, tr(STR_LOOKUP)), renderer.getTextWidth(font, tr(STR_CLIP)),
-                          renderer.getTextWidth(font, tr(STR_BOOKMARK_OPTION))})
-              : 0;
   return {{0, 0, static_cast<int16_t>(renderer.getScreenWidth()), static_cast<int16_t>(renderer.getScreenHeight())},
           {static_cast<int16_t>(safe.x), static_cast<int16_t>(safe.y), static_cast<int16_t>(safe.width),
            static_cast<int16_t>(safe.height)},
@@ -542,8 +452,8 @@ XpUiSelectionLayout ClipSelectionActivity::sampleLayout() const {
           static_cast<int16_t>(m.menuSpacing),
           static_cast<int16_t>(m.topPadding),
           static_cast<int16_t>(lineHeight),
-          static_cast<int16_t>(width),
-          static_cast<int16_t>(actions ? renderer.getLineHeight(font) : 0),
+          0,
+          0,
           font,
           static_cast<uint8_t>(mappedInput.hasTouch()),
           static_cast<uint8_t>(m.controlRadius),
@@ -551,29 +461,91 @@ XpUiSelectionLayout ClipSelectionActivity::sampleLayout() const {
           0};
 }
 
-#if !FREEINK_BAND_ONLY
-bool ClipSelectionActivity::paintBufferedSelection(const XpUiScene& scene) {
-  const auto bytes = pageAt(rendered.page).sourceBytes();
-  XpUiSelectionFrame frame{&rendered,
-                           &layout,
-                           wireWords(),
-                           static_cast<uint32_t>(wordCount),
-                           bytes.data(),
-                           bytes.size(),
-                           fontId,
-                           marginLeft + nextPainted.offset_x,
-                           marginTop + nextPainted.offset_y,
-                           false};
-  const auto resources = xp_ui_selection_resources(&frame);
-  const bool complete = renderer.drawUiScene(scene, &resources);
-  if (complete) {
-    finishPaintedScene(scene, true);
-  } else {
-    LOG_ERR("RUI", "Invalid scene in %s", name.c_str());
-    rejectRustScene();
-  }
-  // The page's prewarm covers the overlay, footer and refresh.
-  if (frame.prewarmed) xp_font_frame_end(renderer.getFontMap().raw());
-  return complete;
+XpUiSelectionLayout ClipSelectionActivity::sampleLayout() const {
+  auto facts = layoutFacts();
+  const int font = facts.action_font;
+  // Measuring action labels loads their font; button-only selection never needs it.
+  const bool actions = mappedInput.hasTouch() && state.range_start >= 0;
+  const int width =
+      actions ? std::max({renderer.getTextWidth(font, tr(STR_LOOKUP)), renderer.getTextWidth(font, tr(STR_CLIP)),
+                          renderer.getTextWidth(font, tr(STR_BOOKMARK_OPTION))})
+              : 0;
+  facts.label_width = width;
+  facts.label_height = actions ? renderer.getLineHeight(font) : 0;
+  return facts;
 }
+
+// The render lock protects the page loan and command arena. Only the POD
+// snapshot and gate updates share the button queue's shorter critical section.
+struct ClipSelectionAccess {
+  struct Frame {
+    const XpUiSelectionState* state;
+    XpUiSelectionLayout* layout;
+    const XpUiSelectionWord* words;
+    uint32_t count;
+    const uint8_t* bytes;
+    size_t length;
+    int32_t font, left, top;
+    XpUiSelectionPainted *painted, *next;
+    XpUiCommand* commands;
+  };
+  ClipSelectionActivity* (*get)(const OwnedLegacyActivity*);
+  OptionPopup* (*popup)(ClipSelectionActivity*);
+  void (*frame)(ClipSelectionActivity*, Frame*, bool);
+  XpUiSceneGate* (*lock)(ClipSelectionActivity*);
+  void (*unlock)(ClipSelectionActivity*, bool);
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
+  void (*parent)(OwnedLegacyActivity*, const void*);
+  const PresentationSource* (*options)(ClipSelectionActivity*);
+  void (*forget)(const void*);
 #endif
+
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
+  static void bind(OwnedLegacyActivity* child, const void* storage) {
+    static_cast<ClipSelectionActivity*>(child->activity.get())->definitionSource = storage;
+  }
+  static const PresentationSource* optionsFor(ClipSelectionActivity* owner) {
+    return dictionaryOptionSource(owner->commands + std::size(owner->commands) - 3, owner->definitionSource);
+  }
+#endif
+  static OptionPopup* active(ClipSelectionActivity* owner) {
+    if (!owner->actionPopup.isActive()) return nullptr;
+    owner->painted.valid = 0;
+    return &owner->actionPopup;
+  }
+  static void borrow(ClipSelectionActivity* owner, Frame* out, bool replay) {
+    if (!replay) {
+      {
+        RustActivityAdapter::ModelLock lock(*owner);
+        owner->rendered = owner->state;
+      }
+      owner->layout = owner->layoutFacts();
+    }
+    const auto bytes = owner->pageAt(replay ? owner->painted.page : owner->rendered.page).sourceBytes();
+    *out = {&owner->rendered, &owner->layout,  owner->wireWords(),  owner->wordCount,
+            bytes.data(),     bytes.size(),    owner->fontId,       owner->marginLeft,
+            owner->marginTop, &owner->painted, &owner->nextPainted, owner->commands};
+  }
+  static XpUiSceneGate* enter(ClipSelectionActivity* owner) {
+    taskENTER_CRITICAL(&owner->modelMutex);
+    return &owner->gate;
+  }
+  static void leave(ClipSelectionActivity* owner, bool failed) {
+    if (failed) owner->rustSceneFailed();
+    taskEXIT_CRITICAL(&owner->modelMutex);
+  }
+};
+extern "C" const ClipSelectionAccess XP_CLIP_SELECTION{
+    [](const OwnedLegacyActivity* owner) {
+      return owner->clipSelection ? static_cast<ClipSelectionActivity*>(owner->activity.get()) : nullptr;
+    },
+    ClipSelectionAccess::active,
+    ClipSelectionAccess::borrow,
+    ClipSelectionAccess::enter,
+    ClipSelectionAccess::leave,
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
+    ClipSelectionAccess::bind,
+    ClipSelectionAccess::optionsFor,
+    [](const void* storage) { renderer.forgetDirectPresentation(storage); },
+#endif
+};

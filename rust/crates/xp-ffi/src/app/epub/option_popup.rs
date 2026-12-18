@@ -467,3 +467,6 @@ mod white;
 
 #[cfg(not(feature = "app-test"))]
 mod text_settings;
+
+#[cfg(all(target_os = "none", not(feature = "app-test")))]
+pub(super) mod selection;

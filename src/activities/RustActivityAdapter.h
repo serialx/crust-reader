@@ -94,6 +94,7 @@ class RustActivityAdapter : public Activity {
   XpUiInput sampleRustInput() const;
 
  private:
+  friend struct ClipSelectionAccess;
   XpUiSceneGate gate{};
 
  protected:

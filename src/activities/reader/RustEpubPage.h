@@ -37,6 +37,7 @@ inline void* selection(GfxRenderer& renderer, MappedInputManager& input, XpEpubO
   auto child = makeLegacyActivity<ClipSelectionActivity>(renderer, input, std::move(pages), args.left, args.top, args.x,
                                                          args.y, static_cast<ClipSelectionActivity::Mode>(args.mode));
   if (!child) return nullptr;
+  child->clipSelection = true;
   if (args.restore) {
     static_cast<ClipSelectionActivity*>(nativeActivity(child.get()))
         ->setInitialSelection({0, 0, args.anchor, args.cursor, true});

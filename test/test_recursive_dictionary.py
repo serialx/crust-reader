@@ -308,7 +308,10 @@ struct RustActivityAdapter {
 };
 struct DictionaryDefinitionActivity;
 static DictionaryDefinitionActivity* widgetViewer;
-struct SelectionOwner { std::unique_ptr<ClipSelectionActivity> activity; };
+struct SelectionOwner {
+  std::unique_ptr<ClipSelectionActivity> activity;
+  bool clipSelection = false;
+};
 static auto ownLegacy(std::unique_ptr<ClipSelectionActivity> child) {
   return std::make_unique<SelectionOwner>(SelectionOwner{std::move(child)});
 }

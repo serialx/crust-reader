@@ -126,23 +126,6 @@ typedef struct {
 } XpUiDictionaryPopup;
 uint8_t xp_ui_dictionary_popup(const XpUiDictionaryPopup*, const char* message, const XpUiMetrics*, const XpUiBuffer*,
                                XpUiScene*);
-// Synchronous loan from the word selector. The owner publishes its original scene before refresh.
-typedef struct {
-  const uint8_t* bytes;
-  size_t len;
-  int32_t font, x, y;
-  XpUiRect clip;
-} XpDictionaryBandPage;
-typedef struct {
-  void* context;
-  const XpUiSelectionState* state;
-  const XpUiSelectionLayout* layout;
-  const XpUiSelectionWord* words;
-  size_t count;
-  void (*commit)(void*);
-} XpDictionaryWordScenes;
-bool xp_dictionary_words_present(const XpDictionaryBandPage*, const XpDictionaryWordScenes*);
-
 #ifdef __cplusplus
 }
 #endif

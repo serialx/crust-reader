@@ -1142,8 +1142,8 @@ the Page. Session shutdown releases reusable strips and idle prewarm before Page
 metadata. The typed `FontScan` loan carries its explicit font owner through begin,
 finish and end. Shipping Rust calls these cache operations directly; host physical
 leaves use `XpEpubFontScan` with `xp_font_frame_begin/finish/end`. Native physical
-leaves perform drawing/display operations. The native `PrewarmScope` remains only
-for shipping ClipSelection and retained host oracles. For Details band recording,
+leaves perform drawing/display operations. The buffered selector ends its font frame in Rust.
+The retained host oracles still use the native `PrewarmScope`. For Details band recording,
 Rust checks the page fonts and scans into a disposable row. The native guard
 ends that font frame when the recording or detached replay releases it.
 Text Settings keeps the decoded preview bytes in its native activity. See the

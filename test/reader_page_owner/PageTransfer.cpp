@@ -41,7 +41,6 @@ XpUiPaint DictionaryWordSelectActivity::rustResources() {
 }
 void ClipSelectionActivity::onEnter() { assert(false); }
 void ClipSelectionActivity::loop() { assert(false); }
-void ClipSelectionActivity::render(RenderLock&&) { assert(false); }
 bool ClipSelectionActivity::handleHomeGesture() {
   assert(false);
   return false;

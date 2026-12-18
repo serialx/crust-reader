@@ -45,7 +45,7 @@ pub(super) fn header(spec: &XpEpubRenderSpec, pages: u16) -> [u32; 21] {
     ]
 }
 
-fn options(spec: &XpEpubRenderSpec) -> Options {
+pub(super) fn options(spec: &XpEpubRenderSpec) -> Options {
     Options {
         alignment: spec.alignment,
         embedded: u8::from(spec.embedded_style != 0),

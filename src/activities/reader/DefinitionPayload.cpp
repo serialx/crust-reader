@@ -16,7 +16,6 @@
 #include "CrossPointSettings.h"
 #include "activities/OwnedLegacyActivity.h"
 #include "components/UITheme.h"
-#include "util/DictHtmlPages.h"
 #include "util/Dictionary.h"
 static_assert(sizeof(DefinitionPayload) <= sizeof(XpDefinitionPayloadStorage));
 static_assert(alignof(DefinitionPayload) <= alignof(XpDefinitionPayloadStorage));
@@ -41,7 +40,7 @@ const DefinitionPayload::Slot& DefinitionPayload::slot(uint8_t index) const {
 }
 void DefinitionPayload::Slot::releasePayload() {
   text.emplace<std::string>();
-  std::vector<std::unique_ptr<Page>>{}.swap(pages);
+  pages = HtmlPages{};
   std::vector<Line>{}.swap(lines);
 }
 namespace {
@@ -53,13 +52,6 @@ constexpr size_t HEAP_HEADROOM = 8 * 1024;
 constexpr size_t SELECTION_PAGE_WINDOW = 3;
 // ASCII tokens need separators; Han/Kana tokens take at least three bytes.
 constexpr size_t MAX_PLAIN_WORDS = (MAX_LINE_BYTES + 1) / 2;
-
-// Styled-path ceiling: the laid-out Pages keep the whole definition resident
-// (TextBlock arenas ≈ text + ~7 bytes/word plus per-line objects), roughly
-// doubling the string's footprint while this activity is stacked over the
-// reader and word-select. Bigger definitions take the span-based plain-text
-// path, which holds no per-page copies.
-constexpr size_t MAX_STYLED_HTML_BYTES = 16 * 1024;
 
 }  // namespace
 
@@ -180,32 +172,6 @@ struct DefinitionPayload::PlainSelectionLine {
   }
 };
 
-bool DefinitionPayload::prepareDefinition(GfxRenderer& renderer, Slot& next, const bool htmlDefinition,
-                                          const bool forcePlain, const XpUiRect body) {
-  const auto view = next.textView();
-  // Both owners provide mutable, NUL-terminated storage until layout completes.
-  if (!view.empty()) {
-    auto* begin = const_cast<char*>(view.data());
-    std::replace(begin, begin + view.size(), '\0', '\n');
-  }
-  return htmlDefinition && !forcePlain && view.size() <= MAX_STYLED_HTML_BYTES && layoutHtmlPages(renderer, next, body);
-}
-
-bool DefinitionPayload::layoutHtmlPages(GfxRenderer& renderer, Slot& next, const XpUiRect body) {
-  const auto definition = next.textView();
-  auto& pages = next.pages;
-  if (body.w <= 0 || body.h <= 0) {
-    LOG_ERR("DHTML", "Invalid definition viewport: %dx%d", body.w, body.h);
-    return false;
-  }
-  if (!buildDictionaryHtmlPages(renderer, definition, static_cast<uint16_t>(body.w), static_cast<uint16_t>(body.h),
-                                pages)) {
-    return false;
-  }
-  next.text.emplace<std::string>();
-  return true;
-}
-
 int DefinitionPayload::measureSpan(const GfxRenderer& renderer, const int fontId, const char* text, size_t len,
                                    const EpdFontFamily::Style family) {
   char buf[MAX_LINE_BYTES + 1];
@@ -234,6 +200,9 @@ static XpAppText definitionText(XpDefinitionPayloadStorage* storage, uint8_t ind
 
 const XpDefinitionStorage XP_DEFINITION_STORAGE = {
     .text = definitionText,
+    .pages = [](XpDefinitionPayloadStorage* storage, uint8_t index) -> void* {
+      return &DefinitionPayload::get(storage).slot(index).pages;
+    },
     .begin = [](XpDefinitionPayloadStorage* storage, uint8_t index, size_t length) -> XpAppText {
       auto& slot = DefinitionPayload::get(storage).slot(index);
       if (length < slot.textView().size()) {

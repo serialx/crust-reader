@@ -8,6 +8,7 @@
 #include <variant>
 #include <vector>
 
+#include "util/DictHtmlPages.h"
 #include "util/DictionaryBuffer.h"
 class GfxRenderer;
 class MappedInputManager;
@@ -36,7 +37,7 @@ class DefinitionPayload {
       if (const auto* buffer = std::get_if<DictionaryBuffer>(&text)) return buffer->view();
       return std::get<std::string>(text);
     }
-    std::vector<std::unique_ptr<Page>> pages;
+    HtmlPages pages;
     std::vector<Line> lines;
     int linesPerPage = 1;
     int totalPages() const {
@@ -53,7 +54,7 @@ class DefinitionPayload {
   static const DefinitionPayload& get(const XpDefinitionPayloadStorage* storage);
   Slot& slot(uint8_t index);
   const Slot& slot(uint8_t index) const;
-  bool prepareDefinition(GfxRenderer& renderer, Slot& next, bool htmlDefinition, bool forcePlain, XpUiRect body);
+
   bool buildPlainSelectionPages(GfxRenderer& renderer, int selectionPage);
   void* selectionChild(GfxRenderer& renderer, MappedInputManager& input, const XpDefinitionSelectionRequest& request,
                        XpUiRect body);
@@ -67,7 +68,7 @@ class DefinitionPayload {
   struct PlainSelectionLine;
   static void drawPlainBody(const GfxRenderer& renderer, const Slot& content, int fontId, int x, int startY,
                             int currentPage);
-  static bool layoutHtmlPages(GfxRenderer& renderer, Slot& next, XpUiRect body);
+
   static int measureSpan(const GfxRenderer& renderer, int fontId, const char* text, size_t len,
                          EpdFontFamily::Style family = EpdFontFamily::REGULAR);
 };

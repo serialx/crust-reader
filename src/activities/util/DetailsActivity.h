@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "UtilityActivity.h"
+#include "util/DictHtmlPages.h"
 struct DetailsSpec {
   std::string header;    // header band title
   std::string title;     // bold hero title
@@ -35,7 +36,7 @@ class DetailsActivity final : public UtilityActivity {
   using DescriptionSize = XpUiRect;
 #endif
   DescriptionSize descriptionRect{}, laidOutRect{};
-  std::vector<std::unique_ptr<Page>> pages;
+  HtmlPages pages;
   const char* utilityText(uint32_t) const override;
   void utilityHints() const override;
   void utilityLayout(XpUiUtilityLayout&) const override;

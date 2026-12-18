@@ -740,12 +740,11 @@ See the [package oracle](../../test/package_golden/README.md) for parity checks
 and their limits.
 
 The reader's `section_owner::driver` owns the Chapter and input buffer directly.
-The retained dictionary driver in `rust/crates/xp-ffi/src/book_parser.rs` borrows
-its native facade's chapter handle and read buffer through `xp_book_parse`. It calls the Rust XML
-parser in 1,024-byte steps, owns finalization and stop checks, and writes the
-packed status/error/line result through `result`.
-`rust/crates/xp-layout/src/chapter/table.rs` opens, seeks and measures through a
-synchronous borrowed native reader; only Rust accesses the active semantic state.
+Dictionary and Details fragments use `section_owner::definition` with the same
+Rust input and table readers. Both drivers feed XML in 1,024-byte steps and
+own finalization and stop checks. The native host fixture still calls
+`xp_book_parse` with its own buffer and receives the packed status, error and
+line number. Only Rust accesses the active semantic state.
 Anchor membership and commit decisions, entity-buffer growth, image-cache
 suffix/counter selection and byte-versus-Page output selection also live in Rust.
 It restores `&name;` for the existing HTML entity lookup in text only, reusing

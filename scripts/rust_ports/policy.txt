@@ -34,7 +34,6 @@ inherited App.book_generate_thumb_from_source R4 # Book thumbnail/image facade r
 inherited App.book_load R4 # Book thumbnail/image facade relay.
 inherited App.library_rebuild R3a # The borrowed metadata service still calls the native EPUB and XTC facades.
 deferred EPUB.child_definition_draw_body R6 # Deferred dictionary/selection/chapter child bridge.
-deferred EPUB.child_definition_payload_prepare R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_definition_selection_build R6 # Deferred dictionary/selection/chapter child bridge.
 physical EPUB.child_definition_selection_child xp_dictionary_registry xp_display_execute_source # 6b863e485: Constructor retains the onEnter vtable address; DefinitionLookup mode always bypasses the registry. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
 deferred EPUB.child_definition_selection_child R6 # Deferred dictionary/selection/chapter child bridge.
@@ -124,6 +123,7 @@ callback EPUB.child_selection # XpEpubOwnedPage.destroy is retained until the de
 # Buffered builds only: XP_HEADER_SERVICES lends theme geometry, HAL state and device callbacks, converts local time and records the back hit.
 import XP_NETWORK_MODES_PHYSICAL # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
+import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
 import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffer, mutex and diagnostics. No callback into Rust.
 import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_SETTINGS_STORAGE # Borrow settings fields, lock the store, append bytes, perform HAL I/O and log write failures. No callback into Rust.

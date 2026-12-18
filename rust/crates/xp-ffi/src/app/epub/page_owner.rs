@@ -83,7 +83,11 @@ impl Page {
 
     // Match native resolveViews admission without retaining decoded views.
     fn validate(&self) -> page::Result<()> {
-        let page = page::Page::open(self.arena())?;
+        Self::validate_arena(self.arena())
+    }
+
+    pub(super) fn validate_arena(arena: &[u8]) -> page::Result<()> {
+        let page = page::Page::open(arena)?;
         for index in 0..page.element_count() {
             let (_, _, tag) = page.position(index)?;
             let element = page.element(index)?;

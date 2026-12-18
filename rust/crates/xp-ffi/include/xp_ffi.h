@@ -2435,6 +2435,19 @@ typedef struct {
   size_t (*size)(void*);
 } XpDictionaryFile;
 // HTML writes borrowed byte slices; limit returns XP_DICTIONARY_HTML_LIMIT_*.
+// The caller owns the page list. Appended arenas are private until successful return.
+// Open constructs a HalFile even on failure. Close ends its lifetime.
+typedef struct {
+  bool (*open)(void*, const uint8_t*);
+  size_t (*write)(void*, const uint8_t*, size_t);
+  void (*close)(void*);
+  int32_t (*language)(void);
+  bool (*reserve)(void*, size_t);
+  uint8_t* (*append)(void*, const XpPageInfo*, uint32_t);
+  void (*clear)(void*);
+} XpHtmlStorage;
+extern const XpHtmlStorage XP_HTML_STORAGE;
+int32_t xp_dictionary_html_pages(const uint8_t*, size_t, uint16_t, uint16_t, void*);
 bool xp_dictionary_html(const uint8_t*, size_t, void*, size_t (*)(void*, const uint8_t*, size_t));
 uint8_t xp_dictionary_html_limit(size_t pages, size_t elements, size_t added, size_t free, size_t largest);
 bool xp_dictionary_html_ready(size_t free, size_t largest);

@@ -131,7 +131,7 @@
   ],
   [
     "xp_layout::para::paragraph_extract::layout_inner",
-    "xp_sd_font_prepare_chapter",
+    "xp_sd_font_prepare_spans",
     [
       "xp_layout::para::paragraph_extract::layout_pass"
     ]

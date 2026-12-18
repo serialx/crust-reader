@@ -93,14 +93,26 @@ def data_for(a, b):
             ):
                 sites.append(pc(i))
             why = f"{field} in the native resource table at sp+112, loaded from sp+{offset}."
-        elif a.startswith(("ChapterPageAssembler::completeBytes(", "ChapterPageAssembler::{lambda(void*, unsigned long, XpChapterSpan,")):
-            if any("lw\ta5,132(s1)" in l for l in lines[max(0, i - 12) : i]):
+        elif "::emit_page::<" in a and b.endswith("ReaderServices>::complete"):
+            if line.endswith("jalr\ta4") and any("lw\ta4,48(a1)" in op for op in lines[max(0, i - 6):i]):
                 sites.append(pc(i))
-            why = "The page-sink branch invokes completePageFn. The dictionary parser constructor in DictHtmlPages.cpp binds the sole page-completion lambda for this owner. The adjacent byte-sink branch is a different std::function."
-        elif a == "xp_dictionary_html" or a.endswith(("html::Writer>::append", "html::Writer>::flush")):
-            sites.append(pc(i))
-            why = "writeNormalizedXhtml in src/util/DictHtmlPages.cpp supplies its sole HalFile output callback to xp_dictionary_html; the Writer retains the same callback."
-        elif ("writeNormalizedXhtml" in a or a.startswith("serialization::fileOps(HalFile&)::")) and b.startswith("HalFile::write("):
+            why = "The reader service vtable at offset 48 selects Services::complete for the styled Chapter."
+        elif a.endswith("ReaderServices>::complete") and b.startswith("XP_HTML_STORAGE::"):
+            if line.endswith("jalr\ts1") and any("lw\ts1,20(s6)" in op for op in lines[:i]):
+                assert any("<XP_HTML_STORAGE>" in op and "addi\ts6," in op for op in lines[:i])
+                sites.append(pc(i))
+            why = "XP_HTML_STORAGE slot 5 allocates the final page. The table words are verified in rebind_html."
+        elif a == "xp_dictionary_html_pages":
+            if line.endswith("jalr\ta2") and any("<XP_HTML_STORAGE>" in op and "lw\ta2," in op for op in lines[:i]):
+                sites.append(pc(i))
+            why = "Slot 0 constructs the temporary HalFile."
+        elif a.endswith("html::Writer>::flush"):
+            if line.endswith("jalr\ta3") and "lw\ta3,0(a0)" in three:
+                entry = "\n".join(body("xp_dictionary_html_pages"))
+                assert re.search(r"addi\s+s6,.*<XP_HTML_STORAGE>\n.*lw\s+a3,4\(s6\)(?:\n.*){4}<xp_dictionary_html>", entry)
+                sites.append(pc(i))
+            why = "The normalizer receives slot 1 as a3. Writer keeps this callback for both flush paths."
+        elif a.startswith("XP_HTML_STORAGE::") and b.startswith("HalFile::write("):
             if line.endswith("jr\ta5") and "lw\ta5,12(a5)" in three:
                 sites.append(pc(i))
             why = vrproof(b)
@@ -238,16 +250,6 @@ bindings = json.loads((Path(__file__).parent / "data/sync-bindings.json").read_t
 proof = []
 for binding in bindings:
     caller, target = binding["caller"], binding["callee"]
-    if (caller == "xp_dictionary_html" or caller.endswith("html::Writer>::append")) and "<xp_ffi::dictionary::html::Writer>::flush" in funcs:
-        caller = "<xp_ffi::dictionary::html::Writer>::flush"
-    if caller.startswith("ChapterPageAssembler::completeBytes(") and caller not in funcs:
-        caller, = [a for a,b in edges if b == target and a.startswith("ChapterPageAssembler::{lambda(void*, unsigned long, XpChapterSpan,")]
-    if "writeNormalizedXhtml" in caller and (caller, target) not in edges:
-        owner, = [a for a,b in edges if b == target and a.startswith("serialization::fileOps(HalFile&)::")]
-        assert any(a.startswith(caller) and b == owner for a,b in edges)
-        caller = owner
-    if "writeNormalizedXhtml" in target and (caller, target) not in edges:
-        target, = [b for a,b in edges if a == caller and b.startswith(target + " [clone .lto_priv.")]
     if caller.startswith("(anonymous namespace)::progress(") and caller not in funcs:
         caller, = [a for a in funcs if a.startswith(caller + " [clone .lto_priv.")]
     if caller.startswith("(anonymous namespace)::progress(") and "CatalogActivity::downloadFile(" in target:

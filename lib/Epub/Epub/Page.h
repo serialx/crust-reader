@@ -136,6 +136,7 @@ class PageElementView {
 
 class Page {
   friend class PageElementView;
+  friend class HtmlPages;
   uint8_t* arena = nullptr;
   size_t arenaSize = 0;
   XpPageInfo info{};

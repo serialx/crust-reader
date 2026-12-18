@@ -11,7 +11,7 @@ Glyph bitmap views and rasterization run in Rust. The Rust reader also owns its
 loaded book, Section and incremental Chapter build. The Rust book answers child
 and sync queries directly. Only explicit native comparison fixtures construct a
 borrowed facade; host reader sessions use the same Rust ownership path.
-The dictionary retains its native Chapter adapter. See [Reader book ownership](rust.md#reader-book-ownership) and
+Dictionary and Details HTML also use Rust Chapter services. See [Reader book ownership](rust.md#reader-book-ownership) and
 [Section ownership](rust.md#chapter-and-section-compatibility), and
 [Reader Page ownership](rust.md#reader-page-ownership).
 The Rust application owns navigation, Home, the ordinary EPUB `EpubSession`, and
@@ -34,8 +34,8 @@ chapter handle. Its production paragraph owner calls `para::paragraph::Paragraph
 and the layout engine directly. The paragraph trait also permits focused mock
 tests for carry, placement and allocation failure.
 
-The Chapter selects a typed reader backend or the retained native dictionary
-sink. Both are synchronous; the reader backend calls Rust build services directly.
+The Chapter calls synchronous Rust build services for reader sections and
+HTML fragments. Host comparison fixtures can also use the native sink.
 The operation contracts are:
 
 | Sink operation | Contract |
@@ -43,16 +43,16 @@ The operation contracts are:
 | Process image | Rust selects cache suffixes/counters, retries cached dimension probes, extracts once and removes failed caches. The reader owns path/input/scratch lifetime in `section_owner`; native decoder, file and framebuffer leaves perform physical operations. The reader retains resolved paths until the next probe. Rust computes CSS sizing and placement in the original order. Dictionary HTML uses mode 2, which skips images and their alt text before probing. Only host chapter fixtures install native image callbacks. |
 | Reclaim paragraph memory | Reader paragraph allocation retries once after Rust requests the failed allocation size plus 8 KiB of free memory and evicts caches in SDK sink order. The separate chapter-storage retry requests 4 KiB. |
 | Font provider and preparation | On catalog firmware, Rust resolves scale to a font ID and checks readiness through the loaded-font registry and SD catalog. Rust derives line height, advances, spaces, kerning, codepoint metrics and SD-font status; native code loads faces and supplies descriptors and dynamic handlers. Host test tables retain scalar metric callbacks; non-catalog builds retain native variant/readiness callbacks. |
-| Complete page | Rust queries whether a byte sink is installed, then selects it or the native Page decoder. The selected sink borrows one complete encoded page, with u16 paragraph/list indices and u32 visible offset. The reader performs one physical file write and records the same LUT entry in its Rust build records. The callback reports success, stop or failure; it retains no byte pointer. |
+| Complete page | Reader sections consume the encoded page directly. For HTML fragments Rust decodes and validates the page in its final arena. The selected sink borrows one complete encoded page, with u16 paragraph/list indices and u32 visible offset. The reader performs one physical file write and records the same LUT entry in its Rust build records. The callback reports success, stop or failure; it retains no byte pointer. |
 | Popup | Show the existing indexing popup at the original probe/extraction point. The image single-shot latch is Rust-owned and distinct from the driver's large-file popup. |
-| Anchors | The reader owns pending/TOC IDs and completed anchors in Rust, moving text into fixed-size record chunks. The dictionary backend retains its native strings. Both preserve membership decisions and the original u16 page transition. |
-| Table prescan | The reader lends its scoped Rust input adapter; the dictionary lends a local `XpChapterReader`. Rust owns open/seek/measure/plan sequencing and exclusively reborrows the active state. The file closes when the visitor returns. |
+| Anchors | The reader owns pending/TOC IDs and completed anchors in Rust, moving text into fixed-size record chunks. HTML fragments use the same anchor records with an empty TOC. Both preserve membership decisions and the original u16 page transition. |
+| Table prescan | Both paths lend the scoped Rust input adapter. Rust owns open/seek/measure/plan sequencing and exclusively reborrows the active state. The file closes when the visitor returns. |
 
 Rust consumes each packed `XpParaLine` synchronously and encodes its text, style,
 font slots and ruby through the page builder. Metrics use native font descriptors;
 synthetic host renderers retain scalar metric callbacks. On catalog firmware,
 Rust checks readiness through the registry/SD catalog and reads inline ascent
-from the registry. The retained native dictionary sink still calls
+from the registry. The native host sink calls
 `ensureFontLoaded` and applies fallback before measuring ascent. Image probing
 retains paths in the selected backend until the image encoder has consumed their
 borrowed spans. No `ImageBlock` is constructed on the Section build path.
@@ -69,7 +69,7 @@ until defer/record.
 Stored page links own their bytes. Reader anchors live in `BuildServices`, outside
 the Chapter handle, so Section can commit them after Chapter finalization. Text
 moves into the completed record; no new 256-byte truncation is introduced.
-The retained dictionary facade keeps its native anchor store and `getAnchors`
+The host comparison facade keeps its native anchor store and `getAnchors`
 interface. TOC membership borrows the selected backend's entries; paragraph and
 assembly operations remain direct Rust calls. Widths
 remain those listed below: u8 flags/kinds, i16 coordinates,
@@ -133,17 +133,15 @@ the Chapter and stable `BuildServices`: input/files, CSS, paths, image scratch,
 drawing surface loans, pending/TOC/completed anchors and Page/LUT records. It drops
 Chapter before services, and holds no mutable owner borrow across a physical
 callback. Native leaves retain hardware access, font preparation and image I/O.
-Section consumes encoded bytes directly. Styled dictionary definitions and
-historical host tests retain the native sink and owned-`Page` callback. `Page::fromBytes` validates and
-copies the encoded page into its single allocation. Its views outlive the parser
-and preserve the dictionary page limits. The reader's Rust driver owns its
-1,024-byte input buffer and chapter file; `xp_book_parse` retains incremental
-lifecycle decisions for the dictionary facade. Entity growth reuses the selected
-driver's buffer, requesting a fallible replacement only when capacity is insufficient. The handle contains semantics,
-assembly and the XML pull parser; XML events and CSS resolution stay inside Rust.
-The private resource base and reserved semantic-pointer slot preserve the existing
-300-byte native dictionary parser allocation on C3 and S3. The reader does not
-allocate that wrapper; its Chapter is owned directly by the Rust build.
+Section consumes encoded bytes directly. For definitions and Details,
+[`section_owner/definition.rs`](../../rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs)
+normalizes the fragment into `/.crosspoint/dicthtml.tmp`, closes the writer,
+then reads in 1,024-byte steps. Entity growth uses the same replaceable buffer.
+Rust decodes into a single allocation per page with a native header and a
+trailing arena. The body painter and selection child borrow the completed
+pages. The 64-page, 512-element and heap limits apply before publication.
+If parsing or admission fails, Rust clears the pages and keeps the input for
+plain fallback. Only host comparisons use the native parser wrapper.
 
 Production measurement and bidi execute in Rust. The synchronous engine borrows
 font tables through a two-family descriptor cache. Chapter metrics borrow the
@@ -294,7 +292,7 @@ handling separates probing/sizing from placement so pending text is flushed at
 the original point without reborrowing active assembly storage.
 
 The reader's stable `BuildServices` remain alive until Chapter destruction. The
-retained dictionary `XpChapterSink` and metrics/context obey the same lifetime.
+host fixture's `XpChapterSink` and metrics/context obey the same lifetime.
 The `ChapterHtmlSlimParser` facade operations forward to `xp_book_parse`,
 which drives the `xp_chapter_begin` / `xp_chapter_feed` / `xp_chapter_finish`
 lifecycle. Table pre-scan is the only callback that receives the semantic-state

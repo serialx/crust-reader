@@ -10,7 +10,6 @@ use core::{
     alloc::Layout as Allocation,
     cell::UnsafeCell,
     ffi::c_void,
-    mem::MaybeUninit,
     ptr::{self, NonNull},
 };
 use xp_ui::{
@@ -242,34 +241,48 @@ impl DefinitionSession {
         leaves: &super::super::abi::XpEpubLeaves,
         fonts: abi::FontOwner,
     ) -> Option<PayloadView> {
-        let mut out = MaybeUninit::<PayloadView>::uninit();
         let body = unsafe { self.body() };
         let html = unsafe { *self.html.get() };
-        let status = unsafe {
-            (self.physical.payload_prepare)(
-                self.payload.get(),
-                slot as u8,
-                html.into(),
-                force_plain.into(),
-                body,
-                out.as_mut_ptr(),
-            )
-        };
-        const READY: u8 = 1;
-        const PLAIN: u8 = 2;
-        match status {
-            READY => Some(unsafe { out.assume_init() }),
-            PLAIN => unsafe {
-                super::definition_plain::prepare(
+        #[cfg(feature = "app-test")]
+        {
+            let _ = (leaves, fonts);
+            let mut out = core::mem::MaybeUninit::uninit();
+            let status = unsafe {
+                (self.physical.payload_prepare)(
                     self.payload.get(),
-                    slot,
-                    html,
+                    slot as u8,
+                    html.into(),
+                    force_plain.into(),
                     body,
-                    leaves,
-                    fonts,
+                    out.as_mut_ptr(),
                 )
-            },
-            _ => None,
+            };
+            (status == 1).then(|| unsafe { out.assume_init() })
+        }
+        #[cfg(not(feature = "app-test"))]
+        unsafe {
+            let payload = self.payload.get();
+            let ops = &super::definition_plain::XP_DEFINITION_STORAGE;
+            let source = (ops.text)(payload, slot as u8);
+            if styled_source(source, html, force_plain, body) {
+                let pages = (ops.pages)(payload, slot as u8);
+                let count = super::super::section_owner::definition::xp_dictionary_html_pages(
+                    source.data,
+                    source.len,
+                    body.w as u16,
+                    body.h as u16,
+                    pages,
+                );
+                if count != 0 {
+                    (self.physical.payload_clear_text)(payload, slot as u8);
+                    return Some(PayloadView {
+                        pages: count,
+                        styled: 1,
+                        ..Default::default()
+                    });
+                }
+            }
+            super::definition_plain::prepare(payload, slot, html, body, leaves, fonts)
         }
     }
     pub(super) fn publish_payload(&self, view: PayloadView, page: i32) {
@@ -280,6 +293,24 @@ impl DefinitionSession {
         });
     }
 }
+// The slot owns mutable bytes. The terminator beyond this span stays intact.
+// Plain fallback must see the same embedded line breaks as the styled parser.
+pub(super) unsafe fn styled_source(
+    source: abi::Text,
+    html: bool,
+    force_plain: bool,
+    body: xp_ui::scene::Rect,
+) -> bool {
+    if source.len != 0 {
+        for byte in unsafe { core::slice::from_raw_parts_mut(source.data.cast_mut(), source.len) } {
+            if *byte == 0 {
+                *byte = b'\n';
+            }
+        }
+    }
+    html && !force_plain && source.len <= 16 * 1024 && body.w > 0 && body.h > 0
+}
+
 #[cfg(target_pointer_width = "32")]
 const _: () = {
     use core::mem::{offset_of, size_of};
@@ -291,3 +322,16 @@ const _: () = {
     assert!(offset_of!(DefinitionSession, navigation) == 232);
     assert!(offset_of!(DefinitionSession, payload) == 920);
 };
+
+#[cfg(feature = "app-test")]
+#[no_mangle]
+/// # Safety
+/// The payload oracle lends initialized mutable slot bytes through this call.
+pub unsafe extern "C" fn xp_app_test_styled_source(
+    source: abi::Text,
+    html: bool,
+    force_plain: bool,
+    body: xp_ui::scene::Rect,
+) -> bool {
+    unsafe { styled_source(source, html, force_plain, body) }
+}

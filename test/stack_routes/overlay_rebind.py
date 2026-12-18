@@ -52,6 +52,42 @@ def overlay_callback_address(block, callee):
     return tables[0]
 
 
+def saved_toolbar_dispatch(body):
+    """Follow the toolbar's spilled a6 through a callee-saved register across menu setup."""
+    ops = dict(re.findall(r"^([0-9a-f]+):\s+[0-9a-f]+\s+([^\n]+)", body, re.M))
+    move = re.search(r"mv\s+s6,a6\b", body)
+    spill = re.search(r"sw\s+s6,(\d+)\(sp\)", body)
+    assert move and spill and move.end() < spill.start()
+    assert not re.search(r"\s\S+\s+s6,", body[move.end():spill.start()])
+    store = spill[1]
+    assert re.findall(r"sw\s+(\w+)," + store + r"\(sp\)", body) == ["s6"]
+    # At the call, every incoming path must last write s5 by loading this same slot.
+    pred = {pc: set() for pc in ops}
+    prev = None
+    for pc, op in ops.items():
+        if prev:
+            pred[pc].add(prev)
+        if re.match(r"(?:b\w+|j)\s", op):
+            dest = re.search(r"([0-9a-f]+) <", op)
+            assert dest
+            pred[dest[1]].add(pc)
+        assert not re.match(r"jr\s", op)
+        prev = None if re.match(r"(?:j|ret)\b", op) else pc
+    (call,) = [pc for pc, op in ops.items() if re.fullmatch(r"jalr\s+s5", op)]
+    pending, seen, loads = {call}, set(), set()
+    while pending:
+        pc = pending.pop()
+        seen.add(pc)
+        if re.match(r"\S+\s+s5,", ops[pc]):
+            assert re.fullmatch(r"lw\s+s5," + store + r"\(sp\)", ops[pc]), ops[pc]
+            loads.add(pc)
+        else:
+            assert pred[pc]
+            pending.update(pred[pc] - seen)
+    assert loads
+    return f"mv s6,a6, sw s6,{store}(sp), lw s5,{store}(sp) at {sorted(loads)}, jalr s5 at {call}"
+
+
 def inline_binding(bind, stream):
     """Prove the stream value jumps past the null case to the owner/stream stores."""
     line = r"([0-9a-f]+):\s+[0-9a-f]+\s+"
@@ -467,6 +503,8 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             call = re.search(r"jalr\s+a3\s*$", after, re.M)
             assert call and not re.search(r"\s\w+\s+a3,|\s(?:jal|jalr)\s+", after[:call.start()])
             dispatched = " ".join([moved[0], forwarded[0], saved[0], loaded[0], call[0]])
+        elif moved and moved[1] == "s6" and re.search(r"jalr\s+s5\s*$", active, re.M):
+            dispatched = saved_toolbar_dispatch(active)
         elif moved and re.search(r"jalr\s+a4\s*$", active, re.M):
             # The menu operands add setup instructions after the FnMut dispatch pointer was reloaded.
             store = re.search(r"sw\s+" + moved[1] + r",(\d+)\(sp\)", active[moved.end() :])

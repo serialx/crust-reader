@@ -49,68 +49,84 @@
     "mechanism": "Dictionary::request binds the resource initializer that supplies this callback for the duration of the Rust operation."
   },
   {
-    "caller": "ChapterPageAssembler::completeBytes(unsigned long, XpChapterSpan, XpChapterPosition)",
-    "callee": "std::_Function_handler<void (std::unique_ptr<Page, std::default_delete<Page> >, unsigned short, unsigned short, unsigned long), buildDictionaryHtmlPages(GfxRenderer&, std::basic_string_view<char, std::char_traits<char> >, unsigned short, unsigned short, std::vector<std::unique_ptr<Page, std::default_delete<Page> >, std::allocator<std::unique_ptr<Page, std::default_delete<Page> > > >&)::{lambda(std::unique_ptr<Page, std::default_delete<Page> >, unsigned short, unsigned short, unsigned long)#1}>::_M_invoke(std::_Any_data const&, std::unique_ptr<Page, std::default_delete<Page> >&&, unsigned short&&, unsigned short&&, unsigned long&&)",
+    "caller": "<xp_layout::chapter::assembly::Assembly<xp_layout::chapter::assembly::runtime::OwnedParagraph, xp_layout::chapter::assembly::runtime::Payload>>::emit_page::<xp_layout::chapter::assembly::runtime::PageSink>",
+    "callee": "<xp_ffi::app::epub::section_owner::definition::Services as xp_layout::chapter::backend::ReaderServices>::complete",
     "kind": "current typed callback",
     "source": [
       {
-        "path": "lib/Epub/Epub/parsers/ChapterPlatform.cpp",
-        "sha256": "bf65b28136d6ff3f52f269877ec1a0146f2faa69fdf8c8f8d07bc90c5c6fb11c"
+        "path": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
+        "sha256": "83bc6d257a9ff331fa658b80433f04df544c1d306975cc7b0aa5cbd8efb4a0dc"
       },
       {
         "path": "src/util/DictHtmlPages.cpp",
-        "sha256": "0c79bbabd6593b9542973a20e2e4adecc2462481c1183089b3fb37eee90ce01a"
+        "sha256": "8d03a7fc977c26a715f1c60bf0e6c84e6147e1bbe84c91ae8315d39de1a2ea8f"
       }
     ],
-    "mechanism": "The same callback binding is emitted at the adjusted source or ABI boundary."
+    "mechanism": "The Chapter reader vtable for styled HTML selects Services::complete."
   },
   {
-    "caller": "<xp_ffi::dictionary::html::Writer>::append",
-    "callee": "(anonymous namespace)::writeNormalizedXhtml(std::basic_string_view<char, std::char_traits<char> >, HalFile&)::{lambda(void*, unsigned char const*, unsigned int)#1}::_FUN(void*, unsigned char const*, unsigned int)",
+    "caller": "<xp_ffi::app::epub::section_owner::definition::Services as xp_layout::chapter::backend::ReaderServices>::complete",
+    "callee": "XP_HTML_STORAGE::{lambda(void*, XpPageInfo const*, unsigned long)#5}::_FUN(XP_HTML_STORAGE, XpPageInfo const, unsigned long)",
     "kind": "current typed callback",
     "source": [
       {
-        "path": "rust/crates/xp-ffi/src/dictionary/html.rs",
-        "sha256": "781ef0069e49d516319aebf7c18cf443151a2e85bd76daf11d321b4528eb0664"
+        "path": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
+        "sha256": "83bc6d257a9ff331fa658b80433f04df544c1d306975cc7b0aa5cbd8efb4a0dc"
       },
       {
         "path": "src/util/DictHtmlPages.cpp",
-        "sha256": "0c79bbabd6593b9542973a20e2e4adecc2462481c1183089b3fb37eee90ce01a"
+        "sha256": "8d03a7fc977c26a715f1c60bf0e6c84e6147e1bbe84c91ae8315d39de1a2ea8f"
       }
     ],
-    "mechanism": "The same callback binding is emitted at the adjusted source or ABI boundary."
+    "mechanism": "XP_HTML_STORAGE.append allocates a checked page arena."
   },
   {
-    "caller": "(anonymous namespace)::writeNormalizedXhtml(std::basic_string_view<char, std::char_traits<char> >, HalFile&)::{lambda(void*, unsigned char const*, unsigned int)#1}::_FUN(void*, unsigned char const*, unsigned int)",
+    "caller": "xp_dictionary_html_pages",
+    "callee": "XP_HTML_STORAGE::{lambda(void*, unsigned char const*)#1}::_FUN(void*, unsigned char const*)",
+    "kind": "current typed callback",
+    "source": [
+      {
+        "path": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
+        "sha256": "83bc6d257a9ff331fa658b80433f04df544c1d306975cc7b0aa5cbd8efb4a0dc"
+      },
+      {
+        "path": "src/util/DictHtmlPages.cpp",
+        "sha256": "8d03a7fc977c26a715f1c60bf0e6c84e6147e1bbe84c91ae8315d39de1a2ea8f"
+      }
+    ],
+    "mechanism": "XP_HTML_STORAGE.open constructs the temporary HalFile."
+  },
+  {
+    "caller": "<xp_ffi::dictionary::html::Writer>::flush",
+    "callee": "XP_HTML_STORAGE::{lambda(void*, unsigned char const*, unsigned int)#2}::_FUN(XP_HTML_STORAGE, unsigned char const, unsigned int)",
+    "kind": "current typed callback",
+    "source": [
+      {
+        "path": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
+        "sha256": "83bc6d257a9ff331fa658b80433f04df544c1d306975cc7b0aa5cbd8efb4a0dc"
+      },
+      {
+        "path": "src/util/DictHtmlPages.cpp",
+        "sha256": "8d03a7fc977c26a715f1c60bf0e6c84e6147e1bbe84c91ae8315d39de1a2ea8f"
+      }
+    ],
+    "mechanism": "Writer::flush uses XP_HTML_STORAGE.write for buffered and final output."
+  },
+  {
+    "caller": "XP_HTML_STORAGE::{lambda(void*, unsigned char const*, unsigned int)#2}::_FUN(XP_HTML_STORAGE, unsigned char const, unsigned int)",
     "callee": "HalFile::write(unsigned char const*, unsigned int)",
     "kind": "current typed callback",
     "source": [
       {
-        "path": "src/util/DictHtmlPages.cpp",
-        "sha256": "0c79bbabd6593b9542973a20e2e4adecc2462481c1183089b3fb37eee90ce01a"
+        "path": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
+        "sha256": "83bc6d257a9ff331fa658b80433f04df544c1d306975cc7b0aa5cbd8efb4a0dc"
       },
       {
         "path": "src/util/DictHtmlPages.cpp",
-        "sha256": "0c79bbabd6593b9542973a20e2e4adecc2462481c1183089b3fb37eee90ce01a"
+        "sha256": "8d03a7fc977c26a715f1c60bf0e6c84e6147e1bbe84c91ae8315d39de1a2ea8f"
       }
     ],
-    "mechanism": "The same callback binding is emitted at the adjusted source or ABI boundary."
-  },
-  {
-    "caller": "xp_dictionary_html",
-    "callee": "(anonymous namespace)::writeNormalizedXhtml(std::basic_string_view<char, std::char_traits<char> >, HalFile&)::{lambda(void*, unsigned char const*, unsigned int)#1}::_FUN(void*, unsigned char const*, unsigned int)",
-    "kind": "current typed callback",
-    "source": [
-      {
-        "path": "rust/crates/xp-ffi/src/dictionary/html.rs",
-        "sha256": "781ef0069e49d516319aebf7c18cf443151a2e85bd76daf11d321b4528eb0664"
-      },
-      {
-        "path": "src/util/DictHtmlPages.cpp",
-        "sha256": "0c79bbabd6593b9542973a20e2e4adecc2462481c1183089b3fb37eee90ce01a"
-      }
-    ],
-    "mechanism": "The same callback binding is emitted at the adjusted source or ABI boundary."
+    "mechanism": "The concrete HalFile write uses its linked vtable."
   },
   {
     "caller": "core::ptr::drop_glue::<xp_ffi::app::epub::children::definition_owned::DefinitionOwner>",

@@ -22,12 +22,6 @@
       "std::_Function_handler<bool (unsigned char const*, unsigned int), freeink::opds::OpdsClient::resolveIndirect(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&, bool&)::{lambda(unsigned char const*, unsigned int)#1}>::_M_invoke(std::_Any_data const&, unsigned char const*&&, unsigned int&&)"
     ]
   },
-  "(anonymous namespace)::writeNormalizedXhtml(std::basic_string_view<char, std::char_traits<char> >, HalFile&)::{lambda(void*, unsigned char const*, unsigned int)#1}::_FUN(void*, unsigned char const*, unsigned int)": {
-    "source": "src/util/DictHtmlPages.cpp:23",
-    "targets": [
-      "HalFile::write(unsigned char const*, unsigned int)"
-    ]
-  },
   "<core::fmt::Formatter>::pad_integral": {
     "source": "core/src/fmt/mod.rs:1826",
     "targets": [
@@ -345,6 +339,12 @@
       "<xp_ffi::app::epub::book_owner::zip::Extract>::services::read"
     ]
   },
+  "<xp_ffi::app::epub::book_owner::writer::io::FileSlot>::close": {
+    "source": "rust/crates/xp-ffi/src/app/epub/book_owner/writer/io.rs",
+    "targets": [
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*)#4}::_FUN(void*)"
+    ]
+  },
   "<xp_ffi::app::epub::book_owner::writer::io::FileSlot>::load_page": {
     "source": "rust/crates/xp-ffi/src/app/epub/book_owner/writer/io.rs:92",
     "targets": [
@@ -356,6 +356,12 @@
     "source": "rust/crates/xp-ffi/src/app/epub/book_owner/writer/io.rs:78",
     "targets": [
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, unsigned char const*, unsigned long)#1}::_FUN(void*, unsigned char const*, unsigned long)"
+    ]
+  },
+  "<xp_ffi::app::epub::book_owner::writer::io::FileSlot>::read": {
+    "source": "rust/crates/xp-ffi/src/app/epub/book_owner/writer/io.rs",
+    "targets": [
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, unsigned char*, unsigned long)#1}::_FUN(void*, unsigned char*, unsigned long)"
     ]
   },
   "<xp_ffi::app::epub::book_owner::zip::Archive>::next": {
@@ -475,12 +481,6 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda()#16}::_FUN()",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage*)#2}::_FUN(XpDefinitionPayloadStorage*)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage*, unsigned char, unsigned char)#1}::_FUN(XpDefinitionPayloadStorage*, unsigned char, unsigned char)"
-    ]
-  },
-  "<xp_ffi::app::epub::children::definition_owned::DefinitionSession>::prepare": {
-    "source": "rust/crates/xp-ffi/src/app/epub/children/definition_physical.rs:191",
-    "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage*, unsigned char, unsigned char, unsigned char, XpUiRect, XpDefinitionPayloadView*)#1}::_FUN(XpDefinitionPayloadStorage*, unsigned char, unsigned char, unsigned char, XpUiRect, XpDefinitionPayloadView*)"
     ]
   },
   "<xp_ffi::app::epub::children::definition_owned::DefinitionSession>::render": {
@@ -684,6 +684,12 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#13}::_FUN(unsigned char)"
     ]
   },
+  "<xp_ffi::app::epub::section_owner::definition::Services as xp_layout::chapter::backend::ReaderServices>::complete": {
+    "source": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
+    "targets": [
+      "XP_HTML_STORAGE::{lambda(void*, XpPageInfo const*, unsigned long)#5}::_FUN(XP_HTML_STORAGE, XpPageInfo const, unsigned long)"
+    ]
+  },
   "<xp_ffi::app::epub::section_owner::file::CacheFile as xp_ffi::section_cache::Reader>::log": {
     "source": "rust/crates/xp-ffi/src/app/epub/section_owner/file.rs:165",
     "targets": [
@@ -769,16 +775,10 @@
       "xp_ffi::app::epub::book_owner::css::run::operation"
     ]
   },
-  "<xp_ffi::dictionary::html::Writer>::append": {
-    "source": "rust/crates/xp-ffi/src/dictionary/html.rs:15",
-    "targets": [
-      "(anonymous namespace)::writeNormalizedXhtml(std::basic_string_view<char, std::char_traits<char> >, HalFile&)::{lambda(void*, unsigned char const*, unsigned int)#1}::_FUN(void*, unsigned char const*, unsigned int)"
-    ]
-  },
   "<xp_ffi::dictionary::html::Writer>::flush": {
     "source": "rust/crates/xp-ffi/src/dictionary/html.rs:15",
     "targets": [
-      "(anonymous namespace)::writeNormalizedXhtml(std::basic_string_view<char, std::char_traits<char> >, HalFile&)::{lambda(void*, unsigned char const*, unsigned int)#1}::_FUN(void*, unsigned char const*, unsigned int)"
+      "XP_HTML_STORAGE::{lambda(void*, unsigned char const*, unsigned int)#2}::_FUN(XP_HTML_STORAGE, unsigned char const, unsigned int)"
     ]
   },
   "<xp_ffi::gif::Input as xp_gif::Read>::read": {
@@ -838,7 +838,7 @@
   "<xp_layout::chapter::assembly::Assembly<xp_layout::chapter::assembly::runtime::OwnedParagraph, xp_layout::chapter::assembly::runtime::Payload>>::emit_page::<xp_layout::chapter::assembly::runtime::PageSink>": {
     "source": "rust/crates/xp-layout/src/chapter/backend.rs:132",
     "targets": [
-      "ChapterPageAssembler::{lambda(void*, unsigned long, XpChapterSpan, XpChapterPosition)#1}::_FUN(void*, unsigned long, XpChapterSpan, XpChapterPosition)"
+      "<xp_ffi::app::epub::section_owner::definition::Services as xp_layout::chapter::backend::ReaderServices>::complete"
     ]
   },
   "<xp_ui::app::Application<xp_ffi::app::Owner>>::drain::<xp_ffi::app::App>": {
@@ -1105,12 +1105,6 @@
       "CatalogUiActivity::applyRustEffect(XpUiEffect const&)"
     ]
   },
-  "ChapterPageAssembler::completeBytes(unsigned long, XpChapterSpan, XpChapterPosition)": {
-    "source": "lib/Epub/Epub/parsers/ChapterPlatform.cpp:321",
-    "targets": [
-      "std::_Function_handler<void (std::unique_ptr<Page, std::default_delete<Page> >, unsigned short, unsigned short, unsigned long), buildDictionaryHtmlPages(GfxRenderer&, std::basic_string_view<char, std::char_traits<char> >, unsigned short, unsigned short, std::vector<std::unique_ptr<Page, std::default_delete<Page> >, std::allocator<std::unique_ptr<Page, std::default_delete<Page> > > >&)::{lambda(std::unique_ptr<Page, std::default_delete<Page> >, unsigned short, unsigned short, unsigned long)#1}>::_M_invoke(std::_Any_data const&, std::unique_ptr<Page, std::default_delete<Page> >&&, unsigned short&&, unsigned short&&, unsigned long&&)"
-    ]
-  },
   "CrossPointWebServer::RouteHandler::handle(WebServer&, http_method, String const&)": {
     "source": "src/network/CrossPointWebServer.cpp:760",
     "targets": [
@@ -1263,6 +1257,12 @@
       "DetailsActivity::applyUtilityEffect(XpUiUtilityEffect const&)"
     ]
   },
+  "XP_HTML_STORAGE::{lambda(void*, unsigned char const*, unsigned int)#2}::_FUN(XP_HTML_STORAGE, unsigned char const, unsigned int)": {
+    "source": "src/util/DictHtmlPages.cpp",
+    "targets": [
+      "HalFile::write(unsigned char const*, unsigned int)"
+    ]
+  },
   "core::fmt::write": {
     "source": "core/src/fmt/mod.rs:1631",
     "targets": [
@@ -1296,12 +1296,6 @@
     "targets": [
       "<xp_ffi::app::epub::abi::XpEpubLeaves as xp_ffi::app::epub::render_resources::PhysicalResources>::prewarm_drop",
       "<xp_ffi::app::epub::abi::XpEpubLeaves as xp_ffi::app::epub::render_resources::PhysicalResources>::release_images"
-    ]
-  },
-  "core::ptr::drop_glue::<xp_ffi::app::epub::section_owner::services::BuildServices>": {
-    "source": "rust/crates/xp-ffi/src/app/resources.rs:241",
-    "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*)#4}::_FUN(void*)"
     ]
   },
   "drawReaderUtilityFooter(GfxRenderer&, MappedInputManager const&, XpUiRect, XpAppText const*)": {
@@ -1622,10 +1616,10 @@
       "Dictionary::definitionResources(void*, void*, XpDictionaryLocation, bool, XpDictionaryDataStorage*, XpDictionaryDefinition*)::{lambda(void*, XpDictionaryZip*)#1}::_FUN(void*, XpDictionaryZip*)"
     ]
   },
-  "xp_dictionary_html": {
-    "source": "rust/crates/xp-ffi/src/dictionary/html.rs:15",
+  "xp_dictionary_html_pages": {
+    "source": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
     "targets": [
-      "(anonymous namespace)::writeNormalizedXhtml(std::basic_string_view<char, std::char_traits<char> >, HalFile&)::{lambda(void*, unsigned char const*, unsigned int)#1}::_FUN(void*, unsigned char const*, unsigned int)"
+      "XP_HTML_STORAGE::{lambda(void*, unsigned char const*)#1}::_FUN(void*, unsigned char const*)"
     ]
   },
   "xp_dictionary_ifo": {
@@ -1736,10 +1730,10 @@
     ]
   },
   "xp_ffi::app::epub::children::definition_plain::prepare": {
-    "source": "src/activities/reader/DefinitionPayload.cpp:235",
+    "source": "src/activities/reader/DefinitionPayload.cpp:201",
     "targets": [
-      "XP_DEFINITION_STORAGE::{lambda(XpDefinitionPayloadStorage*, unsigned char, unsigned int)#1}::_FUN(XpDefinitionPayloadStorage, unsigned char, unsigned int)",
-      "XP_DEFINITION_STORAGE::{lambda(XpDefinitionPayloadStorage*, unsigned char, unsigned long, unsigned short, bool)#2}::_FUN(XpDefinitionPayloadStorage, unsigned char, unsigned long, unsigned short, bool)"
+      "XP_DEFINITION_STORAGE::{lambda(XpDefinitionPayloadStorage*, unsigned char, unsigned int)#2}::_FUN(XpDefinitionPayloadStorage, unsigned char, unsigned int)",
+      "XP_DEFINITION_STORAGE::{lambda(XpDefinitionPayloadStorage*, unsigned char, unsigned long, unsigned short, bool)#3}::_FUN(XpDefinitionPayloadStorage, unsigned char, unsigned long, unsigned short, bool)"
     ]
   },
   "xp_ffi::app::epub::children::percent::report_overflow": {
@@ -1833,32 +1827,6 @@
       "(anonymous namespace)::appRuntime()::{lambda(unsigned char)#1}::_FUN(unsigned char)",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()"
-    ]
-  },
-  "xp_ffi::book_parser::abort": {
-    "source": "rust/crates/xp-ffi/src/book_parser.rs:70",
-    "targets": [
-      "ChapterHtmlSlimParser::PolicyContext::operation(void*, unsigned long, unsigned long)"
-    ]
-  },
-  "xp_ffi::book_parser::begin": {
-    "source": "rust/crates/xp-ffi/src/book_parser.rs:70",
-    "targets": [
-      "ChapterHtmlSlimParser::PolicyContext::diagnostic(void*, unsigned long, unsigned long)"
-    ]
-  },
-  "xp_ffi::book_parser::finish": {
-    "source": "rust/crates/xp-ffi/src/book_parser.rs:70",
-    "targets": [
-      "ChapterHtmlSlimParser::PolicyContext::diagnostic(void*, unsigned long, unsigned long)",
-      "ChapterHtmlSlimParser::PolicyContext::operation(void*, unsigned long, unsigned long)"
-    ]
-  },
-  "xp_ffi::book_parser::step": {
-    "source": "rust/crates/xp-ffi/src/book_parser.rs:70",
-    "targets": [
-      "ChapterHtmlSlimParser::PolicyContext::diagnostic(void*, unsigned long, unsigned long)",
-      "ChapterHtmlSlimParser::PolicyContext::operation(void*, unsigned long, unsigned long)"
     ]
   },
   "xp_ffi::dictionary::lifecycle::sidecar": {
@@ -1971,7 +1939,7 @@
   "xp_layout::para::paragraph_extract::layout_inner": {
     "source": "rust/crates/xp-layout/src/para/paragraph_extract.rs:611",
     "targets": [
-      "xp_sd_font_prepare_chapter"
+      "xp_sd_font_prepare_spans"
     ]
   },
   "xp_native_page_image_write": {

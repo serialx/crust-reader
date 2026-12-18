@@ -214,7 +214,9 @@ construct the owner through typed Rust entry paths.
 `DefinitionSession` owns the current and pending query blocks, the 16-entry
 history, selection position and published model. `DefinitionPayload` contains
 current and candidate resource slots plus temporary plain-selection Pages.
-Native code normalizes NULs and tries styled HTML layout. For plain text or
+Rust replaces embedded NULs with newlines and tries styled HTML layout up
+to 16 KiB unless navigation requires plain text. It releases the source only
+after successful layout. For plain text or
 a fallback, [Rust](../../rust/crates/xp-ffi/src/app/epub/children/definition_plain.rs)
 compacts HTML in place, prepares SD advances and wraps measured tokens into
 line spans. The native `XP_DEFINITION_STORAGE` table lends the slot text and
@@ -224,7 +226,7 @@ only after successful preparation and payload commit.
 The 15 callbacks in
 [`DefinitionPhysical`](../../rust/crates/xp-ffi/src/app/epub/children/definition_physical.rs)
 cover lookup/plain/native construction, destruction, default-heap admission,
-prepare/release/find/commit, selection build/child/release, layout and header/body
+text release, payload release/find/commit, selection build/child/release, layout and header/body
 drawing. Rust computes the body rectangle from layout facts. The layout query
 also returns the last header-back hit; rendering uses `(-1, -1)` for no query.
 The native viewer, its query variants and the three temporary Definition-only

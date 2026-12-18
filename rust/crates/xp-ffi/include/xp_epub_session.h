@@ -342,12 +342,13 @@ typedef struct {
   uint8_t styled;
   uint8_t reserved[3];
 } XpDefinitionPayloadView;
-// Prepare returns READY with a view, or PLAIN for Rust to finish the same slot.
+// Synthetic host leaves return READY with a complete view.
 enum { XP_DEFINITION_READY = 1, XP_DEFINITION_PLAIN = 2 };
-// Only text is borrowed. Begin may invalidate it and returns the new span.
+// Text and page storage are disjoint loans. Begin may invalidate text and returns the new span.
 // Line operations never touch text. Finish trims blank lines or clears a failed attempt.
 typedef struct {
   XpAppText (*text)(XpDefinitionPayloadStorage*, uint8_t);
+  void* (*pages)(XpDefinitionPayloadStorage*, uint8_t);
   XpAppText (*begin)(XpDefinitionPayloadStorage*, uint8_t, size_t);
   bool (*append)(XpDefinitionPayloadStorage*, uint8_t, uint32_t, uint16_t, bool);
   int32_t (*finish)(XpDefinitionPayloadStorage*, uint8_t, int32_t);
@@ -663,8 +664,12 @@ typedef struct XpEpubLeaves {
                                              uint8_t* html);
   void (*child_definition_payload_drop)(XpDefinitionPayloadStorage* storage);
   void (*child_definition_heap)(XpEpubHeap* out);
-  uint8_t (*child_definition_payload_prepare)(XpDefinitionPayloadStorage* storage, uint8_t slot, uint8_t html,
-                                              uint8_t force_plain, XpUiRect body, XpDefinitionPayloadView* out);
+#ifdef XP_APP_TEST
+  uint8_t (*child_definition_payload_prepare)(XpDefinitionPayloadStorage*, uint8_t, uint8_t, uint8_t, XpUiRect,
+                                              XpDefinitionPayloadView*);
+#else
+  void (*child_definition_payload_clear_text)(XpDefinitionPayloadStorage*, uint8_t);
+#endif
   void (*child_definition_payload_release)(XpDefinitionPayloadStorage* storage, uint8_t slot, uint8_t keep_headword);
   XpDictionaryRequest (*child_definition_payload_find)(XpDefinitionPayloadStorage* storage, uint8_t slot,
                                                        XpEpubLookupStorage* lookup, XpAppText query);
@@ -1025,7 +1030,11 @@ XP_EPUB_LEAF_OFFSET(child_definition_payload_plain, 140);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_native, 141);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_drop, 142);
 XP_EPUB_LEAF_OFFSET(child_definition_heap, 143);
+#ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(child_definition_payload_prepare, 144);
+#else
+XP_EPUB_LEAF_OFFSET(child_definition_payload_clear_text, 144);
+#endif
 XP_EPUB_LEAF_OFFSET(child_definition_payload_release, 145);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_find, 146);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_commit, 147);

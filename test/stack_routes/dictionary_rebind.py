@@ -66,6 +66,11 @@ def rebind(spec, calls, source_attestations, output):
                 1,
             )
         # A missing native frame must still be proved at its call site by linked.routes.
+        if "xp_dictionary_html_pages" in by_name and any(token in new for token in (
+            "buildDictionaryHtmlPages(", "(anonymous namespace)::writeNormalizedXhtml("
+        )):
+            # Replay the frozen path until rebind_html replaces the native driver.
+            return new
         if not lto and not (rust_lookup and new.startswith(("Dictionary::readDefinition(", "Dictionary::lookup("))):
             assert new in by_name, (old, new)
         return new
@@ -279,3 +284,120 @@ def rebind_plain(spec, by_name, att, instruction_edge):
         proof[label] = dict(before=steps[i - 2:end], after=path)
         steps[i - 2:end] = path
     return proof
+
+
+def rebind_html(spec, leaves, by_name, att, work, blocks):
+    """Replay the frozen recipes up to prepare, then follow the linked fragment driver."""
+    import re
+    from linked import _elf_words
+
+    entry = "xp_dictionary_html_pages"
+    if entry not in by_name:
+        return {}
+    assert "xp_book_parse" not in by_name
+    assert not any(n.startswith("DefinitionPayload::prepareDefinition(") for n in by_name)
+    prefix = "xp_ffi::app::epub::section_owner::definition::"
+    build = prefix + "build"
+    parse = "<" + prefix + "Services>::parse"
+    complete = "<" + prefix + "Services as xp_layout::chapter::backend::ReaderServices>::complete"
+    leaf = {row["field"]: row["function"] for row in leaves if "function" in row}
+    symbols = (work / "symbols.txt").read_text()
+    address, size = re.findall(r"^(\w+) (\w+) [Rr] XP_HTML_STORAGE$", symbols, re.M)[0]
+    assert int(size, 16) == 7 * 4
+    table = _elf_words((work / "firmware.elf").read_bytes(), int(address, 16), 7)
+    functions = {int(row["address"], 16): n for n, row in by_name.items()}
+    storage = [functions[pc] for pc in table]
+    source = "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs"
+    changes = {"storage": storage}
+    bindings = set()
+
+    def bind(a, b):
+        if (a, b) not in bindings:
+            bindings.add((a, b))
+            att["edges"].append(dict(
+                caller=a, callee=b, kind="styled definition service", source=source,
+                mechanism="Synchronous Chapter uses the definition service, its font metrics, XP_HTML_STORAGE and EPUB leaves.",
+            ))
+
+    file = "<xp_ffi::app::epub::book_owner::writer::io::FileSlot>::"
+    input_type = "xp_ffi::app::epub::section_owner::input::Input"
+    drop = " as core::ops::drop::Drop>::drop"
+    services_drop = "<xp_ffi::app::stable_owner::StableOwner<" + prefix + "Services>" + drop
+    input_drop = "<" + input_type + drop
+    section = "core::ptr::drop_glue::<xp_ffi::app::epub::section_owner::services::BuildServices>"
+    flush = "<xp_ffi::dictionary::html::Writer>::flush"
+    log = "xp_ffi::app::epub::book_owner::log::"
+    for operation, offset in (("read", 144), ("close", 152)):
+        field = "file_" + operation
+        slot, = [row for row in leaves if row["field"] == field]
+        assert slot["index"] * 4 == offset
+        call = re.search(rf"lw\s+(\w+),{offset}\(\w+\)\n(?:[^\n]*\n)?[^\n]*jalr\s+\1\b", blocks[file + operation])
+        assert call, field
+        changes[field] = dict(target=leaf[field], instructions=call[0])
+    for label, row in spec["routes"].items():
+        chain = row["segments"]
+        # Sharing the input destructor outlined the close in the section driver too.
+        if section in chain:
+            j = chain.index(section) + 1
+            if chain[j:j+1] == [leaf["file_close"]]:
+                chain[j:j] = ["core::ptr::drop_glue::<" + input_type + ">", input_drop, file + "close"]
+        i = next((i for i, n in enumerate(chain) if n.startswith("DefinitionPayload::prepareDefinition(")), None)
+        if i is None:
+            continue
+        assert chain[i-2].endswith("DefinitionSession>::prepare") and "XpDefinitionPayloadView" in chain[i-1]
+        old = chain[i-1:]
+        tail = chain[i+3:]
+        path = [entry]
+        if not tail:
+            assert label == "d1-navigate-prepare"
+        elif tail[0].startswith("HalStorage::open("):
+            bind(entry, storage[0])
+            path.extend([storage[0], *tail])
+        elif tail[0] == "xp_dictionary_html":
+            j = next(i for i, n in enumerate(tail) if "writeNormalizedXhtml" in n)
+            bind(flush, storage[1])
+            bind(storage[1], tail[j+1])
+            path.extend([*tail[:j], flush, storage[1], *tail[j+1:]])
+        else:
+            assert tail[2] == "xp_book_parse"
+            action = tail[3].split("::")[-1]
+            rest = tail[4:]
+            path.extend([build, parse])
+            if rest[0].startswith("ChapterHtmlSlimParser::PolicyContext::operation"):
+                if rest[1].startswith("HalFile::read"):
+                    path.extend(["<" + input_type + ">::read", file + "read"])
+                    target = leaf["file_read"]
+                else:
+                    assert rest[1] == "HalFile::close()"
+                    if action == "abort":
+                        path[-1:] = [services_drop, input_drop]
+                    path.append(file + "close")
+                    target = leaf["file_close"]
+                bind(path[-1], target)
+                path.extend([target, *rest[1:]])
+            elif rest[0].startswith("ChapterHtmlSlimParser::PolicyContext::diagnostic"):
+                if action == "step":
+                    path.append("xp_ffi::app::epub::section_owner::diagnostics::parse_error")
+                else:
+                    if action == "begin":
+                        # Begin failure is reported by the outer owner after unwinding.
+                        path = [entry]
+                    path.append(log + "message")
+                path.extend([log + "with_bytes", log + "formatted", leaf["log"], *rest[1:]])
+            else:
+                assert action in ("step", "finish")
+                if "xp_sd_font_prepare_chapter" in rest:
+                    j = rest.index("xp_sd_font_prepare_chapter")
+                    assert rest[j+1] == "xp_sd_font_prepare_spans"
+                    bind(rest[j-1], rest[j+1])
+                    rest.pop(j)
+                j = next((i for i, n in enumerate(rest) if n.startswith("ChapterPageAssembler::")), None)
+                if j is not None:
+                    bind(rest[j-1], complete)
+                    bind(complete, storage[5])
+                    endpoint = next(i for i, n in enumerate(rest) if n.startswith(("operator new(", "logPrintf(")))
+                    rest[j:endpoint] = [complete, storage[5], "HtmlPages::append(XpPageInfo const&, unsigned long)"]
+                path.extend(rest)
+        changes[label] = dict(before=old, after=path)
+        chain[i-1:] = path
+    return changes

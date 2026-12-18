@@ -7,6 +7,8 @@ pub(super) use cached::CachedSection;
 
 mod allocator;
 mod book;
+#[cfg(not(feature = "app-test"))]
+pub(super) mod definition;
 mod diagnostics;
 mod driver;
 mod file;

@@ -20,8 +20,16 @@ static void equalPages(const std::vector<std::unique_ptr<Page>>& a, const std::v
 }
 extern "C" bool xp_app_test_definition_plain(const XpDefinitionStorage*, XpDefinitionPayloadStorage*, bool, XpUiRect,
                                              int);
+extern "C" bool xp_app_test_styled_source(XpAppText, bool, bool, XpUiRect);
 static bool prepare(DefinitionPayload& payload, GfxRenderer& renderer, bool html, XpUiRect body) {
-  if (payload.prepareDefinition(renderer, payload.slots[0], html, false, body)) return true;
+  auto* storage = reinterpret_cast<XpDefinitionPayloadStorage*>(&payload);
+  auto& slot = payload.slots[0];
+  if (xp_app_test_styled_source(XP_DEFINITION_STORAGE.text(storage, 0), html, false, body) &&
+      buildDictionaryHtmlPages(renderer, slot.textView(), body.w, body.h,
+                               *static_cast<HtmlPages*>(XP_DEFINITION_STORAGE.pages(storage, 0)))) {
+    slot.text.emplace<std::string>();
+    return true;
+  }
   return xp_app_test_definition_plain(&XP_DEFINITION_STORAGE, reinterpret_cast<XpDefinitionPayloadStorage*>(&payload),
                                       html, body, renderer.getLineHeight(0, SETTINGS.getReaderLineCompression()));
 }
@@ -30,6 +38,15 @@ int main() {
   static GfxRenderer* target = &renderer;
   geometryLeaves.child_definition_layout =  // LAYOUT_LEAF
       ;
+  std::string boundary(16385, 'x');
+  boundary[0] = 0;
+  XpAppText sourceBytes{reinterpret_cast<const uint8_t*>(boundary.data()), boundary.size()};
+  assert(!xp_app_test_styled_source(sourceBytes, true, false, {0, 0, 1, 1}));
+  assert(boundary.front() == '\n');
+  --sourceBytes.len;
+  assert(xp_app_test_styled_source(sourceBytes, true, false, {0, 0, 1, 1}));
+  assert(!xp_app_test_styled_source(sourceBytes, true, true, {0, 0, 1, 1}));
+  assert(!xp_app_test_styled_source(sourceBytes, true, false, {0, 0, 0, 1}));
   std::vector<std::string> texts{"",
                                  "one two\nthree four",
                                  std::string("a\0b\0c", 5),

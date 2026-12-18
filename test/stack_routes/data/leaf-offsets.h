@@ -106,7 +106,7 @@ XP_EPUB_LEAF_OFFSET(child_definition_payload_plain, 104);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_native, 105);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_drop, 106);
 XP_EPUB_LEAF_OFFSET(child_definition_heap, 107);
-XP_EPUB_LEAF_OFFSET(child_definition_payload_prepare, 108);
+XP_EPUB_LEAF_OFFSET(child_definition_payload_clear_text, 108);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_release, 109);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_find, 110);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_commit, 111);

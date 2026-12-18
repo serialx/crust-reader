@@ -106,3 +106,35 @@ TEST_F(DictionaryHtmlPagesTest, PageCountLimitAlsoStopsParsing) {
 }
 
 }  // namespace
+
+TEST_F(DictionaryHtmlPagesTest, ArenaSlotCanBeCommittedClearedAndReused) {
+  ASSERT_TRUE(buildDictionaryHtmlPages(renderer, "<p>one <b>two</b></p>", 160, 64, pages));
+  const auto source = pages.front()->sourceBytes();
+  XpPageInfo info{};
+  uint32_t visible = 0;
+  ASSERT_EQ(xp_page_info(source.data(), source.size(), &info, &visible), 0u);
+  HtmlPages candidate, current;
+  ASSERT_TRUE(candidate.reserve(1));
+  auto* arena = candidate.append(info, visible);
+  ASSERT_NE(arena, nullptr);
+  memcpy(arena, source.data(), source.size());
+  ASSERT_EQ(candidate.append(info, visible), nullptr);
+  current = std::move(candidate);
+  ASSERT_TRUE(candidate.empty());
+  ASSERT_TRUE(candidate.reserve(1));
+  ASSERT_NE(candidate.append(info, visible), nullptr);
+  candidate.clear();
+  EXPECT_TRUE(candidate.empty());
+  ASSERT_EQ(current.size(), 1u);
+  const auto line = current[0]->element(0).textBlock();
+  ASSERT_EQ(line.wordCount(), 2u);
+  EXPECT_STREQ(line.wordText(1), "two");
+  current.clear();
+  EXPECT_TRUE(current.empty());
+}
+
+TEST_F(DictionaryHtmlPagesTest, MalformedAfterCompletedPageClearsPartialResult) {
+  EXPECT_FALSE(buildDictionaryHtmlPages(renderer, "<p>one</p><p>two</p><p>three</bad>", 160, 16, pages));
+  EXPECT_TRUE(pages.empty());
+  EXPECT_FALSE(Storage.exists(Storage.dictionaryTempPath.c_str()));
+}

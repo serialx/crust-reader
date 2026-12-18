@@ -15,7 +15,8 @@ use xp_ui::{
 
 #[repr(C)]
 pub struct Storage {
-    text: unsafe extern "C" fn(*mut PayloadStorage, u8) -> Text,
+    pub(super) text: unsafe extern "C" fn(*mut PayloadStorage, u8) -> Text,
+    pub(super) pages: unsafe extern "C" fn(*mut PayloadStorage, u8) -> *mut core::ffi::c_void,
     begin: unsafe extern "C" fn(*mut PayloadStorage, u8, usize) -> Text,
     append: unsafe extern "C" fn(*mut PayloadStorage, u8, u32, u16, bool) -> bool,
     finish: unsafe extern "C" fn(*mut PayloadStorage, u8, i32) -> i32,
@@ -23,7 +24,7 @@ pub struct Storage {
 
 #[cfg(not(feature = "app-test"))]
 extern "C" {
-    static XP_DEFINITION_STORAGE: Storage;
+    pub(super) static XP_DEFINITION_STORAGE: Storage;
 }
 
 // The session excludes painting until publication. No slot loan crosses a resize.

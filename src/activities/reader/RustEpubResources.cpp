@@ -2000,16 +2000,10 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
             const auto heap = HalMemory::getDefaultHeap();
             *out = {heap.freeBytes, heap.largestBlockBytes};
           },
-      .child_definition_payload_prepare = [](XpDefinitionPayloadStorage* storage, uint8_t slot, uint8_t html,
-                                             uint8_t plain, XpUiRect body, XpDefinitionPayloadView* out) -> uint8_t {
-        auto& payload = DefinitionPayload::get(storage);
-        auto& value = payload.slot(slot);
-        if (!payload.prepareDefinition(*target, value, html, plain, body)) {
-          return XP_DEFINITION_PLAIN;
-        }
-        *out = {value.totalPages(), 1, {0, 0, 0}};
-        return XP_DEFINITION_READY;
-      },
+      .child_definition_payload_clear_text =
+          [](XpDefinitionPayloadStorage* storage, uint8_t slot) {
+            DefinitionPayload::get(storage).slot(slot).text.emplace<std::string>();
+          },
       .child_definition_payload_release =
           [](XpDefinitionPayloadStorage* storage, uint8_t slot, uint8_t keepHeadword) {
             auto& payload = DefinitionPayload::get(storage).slot(slot);

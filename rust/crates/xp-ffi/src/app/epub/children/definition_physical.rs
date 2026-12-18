@@ -49,6 +49,9 @@ pub struct DefinitionPhysical {
         unsafe extern "C" fn(*mut PayloadStorage, *mut NativeTransfer, *mut u8) -> u8,
     pub payload_drop: unsafe extern "C" fn(*mut PayloadStorage),
     pub heap: unsafe extern "C" fn(*mut crate::app::epub::abi::XpEpubHeap),
+    #[cfg(not(feature = "app-test"))]
+    pub payload_clear_text: unsafe extern "C" fn(*mut PayloadStorage, u8),
+    #[cfg(feature = "app-test")]
     pub payload_prepare: unsafe extern "C" fn(
         *mut PayloadStorage,
         u8,

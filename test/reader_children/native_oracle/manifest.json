@@ -298,6 +298,13 @@
       "bytes": 1741,
       "sha256": "3b21c075c04ea357f6cfb3c450815c11d2abe65cdc3995b90c4d515387f3fb3c",
       "frozen_at_commit": "7fb99f408700ade653a8a73eb55600ead38380a4"
+    },
+    {
+      "source": "src/activities/reader/EndOfBookOptions.cpp",
+      "snapshot": "src/activities/reader/EndOfBookOptions.cpp.txt",
+      "bytes": 13191,
+      "sha256": "fa53b23d07775688a00667040ed44a32b1f906727f59c3d798f51ffdc6ad9a9d",
+      "frozen_at_commit": "7fb99f408700ade653a8a73eb55600ead38380a4"
     }
   ],
   "retained_support_sources_at_freeze": [

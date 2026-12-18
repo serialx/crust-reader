@@ -16,6 +16,9 @@ def method(path, signature):
         source = (ROOT / path).read_text()
     else:
         source = definition_text(path) if "DictionaryDefinitionActivity" in path else native_text(path)
+    # Keep testing the live input loan. Only the retired XTC methods use the frozen source.
+    if signature.startswith(('XpUiReaderEndInput EndOfBookOptions::lockInput(', 'void EndOfBookOptions::finishInput(')):
+        source = (ROOT / path).read_text()
     start = source.index(signature)
     end = source.index('{', start) + 1
     depth = 1

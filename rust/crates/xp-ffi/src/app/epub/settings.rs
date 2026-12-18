@@ -27,6 +27,22 @@ pub(super) struct LabelSource<'a> {
     pub(super) labels: Labels<'a>,
 }
 
+pub(super) fn size_label(size: u8, label: &mut [u8; 7]) -> usize {
+    let mut length = 0;
+    if size >= 100 {
+        label[length] = b'0' + size / 100;
+        length += 1;
+    }
+    if size >= 10 {
+        label[length] = b'0' + (size / 10) % 10;
+        length += 1;
+    }
+    label[length] = b'0' + size % 10;
+    length += 1;
+    label[length..length + 3].copy_from_slice(b" pt");
+    length + 3
+}
+
 pub(super) unsafe extern "C" fn label_at(
     context: *mut c_void,
     index: u32,
@@ -40,22 +56,8 @@ pub(super) unsafe extern "C" fn label_at(
                 return 0;
             };
             let mut label = [0u8; 7];
-            let mut length = 0;
-            if size >= 100 {
-                label[length] = b'0' + size / 100;
-                length += 1;
-            }
-            if size >= 10 {
-                label[length] = b'0' + (size / 10) % 10;
-                length += 1;
-            }
-            label[length] = b'0' + size % 10;
-            length += 1;
-            label[length..length + 3].copy_from_slice(b" pt");
-            sink(
-                sink_context,
-                app_abi::Text::from_bytes(&label[..length + 3]),
-            )
+            let length = size_label(size, &mut label);
+            sink(sink_context, app_abi::Text::from_bytes(&label[..length]))
         }
         Labels::Translated(ids) => {
             let Some(&id) = ids.get(index as usize) else {

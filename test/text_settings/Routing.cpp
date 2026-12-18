@@ -1,5 +1,6 @@
 // Test leaves provide fonts, storage and display; routing/build methods are read from production.
 #include <FreeInkApp.h>
+#include <xp_settings.h>
 #include <xp_ui_text_settings.h>
 
 #include <algorithm>
@@ -10,33 +11,21 @@
 #include <type_traits>
 #include <vector>
 
-#include "RustActivityAdapter.h"
-#include "components/UiAppHelpers.h"
-#define LOG_DBG(...) ((void)0)
+#include "Owner.h"
+// Force a refused schema. The store oracle separately checks successful writes.
+static unsigned saves;
+extern "C" const XpSettingsStorage XP_SETTINGS_STORAGE = {
+    [](void*, XpStoreSink* sink, XpStorePersistOps* file) {
+      *sink = {nullptr, [](void*, const uint8_t*, size_t) { return true; }};
+      *file = {nullptr, [](void*, uint32_t) { return true; }};
+    },
+    [](XpSettingsValue*, size_t limit, XpStoreSettings*, const uint8_t**, const void**) { return limit + 1; },
+    [](void*, bool ok) {
+      assert(!ok);
+      ++saves;
+    }};
+
 namespace fui = freeink::ui;
-static int failCapacity = 0, allocationCalls = 0;
-template <class T>
-std::unique_ptr<T> makeUniqueNoThrow(size_t count) {
-  ++allocationCalls;
-  if (int(count) == failCapacity) return {};
-  return std::unique_ptr<T>(new std::remove_extent_t<T>[count]);
-}
-// ARENA_OWNER
-// ARENA_METHODS
-struct Metrics {
-  int previewHeightPercent = 35, previewPadding = 10, contentSidePadding = 10;
-  int tabSpacing = 4, headerUnderlineSize = 1, tabPillFullSlot = 0;
-};
-struct UITheme {
-  static UITheme& getInstance() {
-    static UITheme t;
-    return t;
-  }
-  const Metrics& getMetrics() {
-    static Metrics m;
-    return m;
-  }
-};
 struct Target : fui::DrawTarget {
   fui::DeviceContext deviceContext() {
     fui::DeviceContext d;
@@ -56,84 +45,6 @@ struct Target : fui::DrawTarget {
   void text(fui::Rect, const char*, fui::TextStyle) override {}
   void bitmap(fui::Rect, fui::BitmapRef, fui::BitmapMode, fui::Paint, fui::Rotation) override {}
 };
-Target makeUiTarget(GfxRenderer&) { return {}; }
-void sampleReaderChromeTheme(GfxRenderer&, XpUiReaderTheme& t) {
-  t = {};
-  t.screen = {0, 0, 528, 792};
-  t.safe = t.screen;
-  t.touch = 1;
-  t.row_min = 30;
-  t.row_gap = 3;
-  t.row_padding = 5;
-  t.spacing = 8;
-  t.header_height = 40;
-  t.tab_height = 50;
-  t.top_padding = 4;
-}
-XpUiTextValues sampleValues() { return {}; }
-#define tr(x) "Preview"
-class TextSettingsActivity : public RustActivityAdapter {
- public:
-  struct Entry {
-    std::string name;
-  };
-  std::vector<Entry> fonts_, sizes_;
-  XpUiTextState state{}, rendering{}, next{};
-  XpUiTextValues values{};
-  XpUiTextLayout layout{};
-  XpUiReaderHitLayout publishedHits{}, nextHits{};
-  ReaderChromeCommands commands;
-  Publication publication{};
-  char rowValues[7][16]{}, caption[128]{};
-  const char* rowText[7]{};
-  int32_t renderingScroll = 0;
-  bool touchActivated = false;
-  bool sceneFailed = false;
-  unsigned saves = 0;
-  bool denseRows = true;
-  TextSettingsActivity(GfxRenderer& r, MappedInputManager& i) : RustActivityAdapter("TextSettings", r, i) {
-    xp_ui_text_init(&state, 0, 0, 0, 20, 20, 0);
-  }
-  void activateRow(int) {
-    ++saves;
-    requestUpdate();
-  }
-  XpUiReaderRows rows() {
-    return {this,
-            [](void*, uint16_t, uint16_t) -> uint8_t { return 1; },
-            [](void* p, uint16_t i, XpUiReaderRow* r) -> uint8_t {
-              *r = {};
-              r->label = i * 4 + 1;
-              if (static_cast<TextSettingsActivity*>(p)->denseRows) {
-                r->value = i * 4 + 3;
-                r->toggle = 1;
-              }
-              return 1;
-            },
-            [](void*, uint32_t, int32_t, uint8_t) -> int32_t { return 64; },
-            [](void*, uint32_t, int32_t, uint8_t, uint8_t, int16_t) -> int32_t { return 20; },
-            [](void*, int32_t) -> int32_t { return 20; },
-            uint16_t(state.tab < 2    ? 20
-                     : state.tab == 2 ? 7
-                                      : 4),
-            64,
-            uint32_t(rendering.tab) + 1};
-  }
-  Publication* rustPublication() override { return &publication; }
-  XpUiInterest rustInterest(uint32_t now) const override { return xp_ui_text_interest(&state, now); }
-  XpUiEffect updateRust(const XpUiInput&) override;
-  void applyRustEffect(const XpUiEffect&) override;
-  bool buildRustScene(XpUiScene&) override;
-  void rustPublished() override;
-  void onExit() override;
-  void enterArena();
-  void paint() {
-    RenderLock l;
-    render(std::move(l));
-  }
-};
-// PRODUCTION_METHODS
-
 // Frozen dc21f50f onTabAction body, routed by the pinned original SDK app.
 struct Original {
   enum class Tab { Family, Size, Layout, Style };
@@ -198,135 +109,167 @@ struct Original {
     ++panels;
   }
 };
-void tap(TextSettingsActivity& a, MappedInputManager& i, XpUiRect r) {
-  i = {};
-  i.touchX = r.x + r.w / 2;
-  i.touchY = r.y + r.h / 2;
-  i.touchFlags = XP_UI_TOUCH_PRESSED;
-  a.loop();
-  i.touchFlags = XP_UI_TOUCH_RELEASED;
-  a.loop();
-  i = {};
+
+unsigned requests, panels, haptics, loads;
+TextScreen* stale;
+extern "C" void update() { ++requests; }
+extern "C" void lock_acquired() {}
+extern "C" void unlock() {}
+extern "C" void refresh(uint8_t mode) {
+  assert(mode == XP_UI_FAST);
+  ++panels;
+}
+extern "C" void feedback(uint8_t longPress) {
+  assert(!longPress);
+  ++haptics;
+}
+extern "C" void on_paint() {
+  if (stale) stale->input({.released = XP_UI_CONFIRM});
+}
+extern "C" void storage(uint8_t op, void* slot, void* data) {
+  static uint8_t fields[11]{}, builtin = 0, points = 18, publisher;
+  static char family[32]{};
+  switch (op) {
+    case 0:
+      *static_cast<void**>(data) = slot;
+      break;
+    case 1:
+      break;
+    case 2: {
+      auto** out = static_cast<uint8_t**>(data);
+      for (auto& f : fields) *out++ = &f;
+      *out++ = &builtin;
+      *out++ = &points;
+      *out++ = reinterpret_cast<uint8_t*>(family);
+      *out = &publisher;
+      break;
+    }
+    case 3: {
+      auto& l = *static_cast<XpUiTextLayout*>(data);
+      auto& t = l.theme;
+      t.safe = t.screen = l.bezel = {0, 0, 528, 1480};
+      t.touch = 1;
+      t.row_min = 30;
+      t.row_gap = 3;
+      t.row_padding = 5;
+      t.spacing = 8;
+      t.header_height = 40;
+      t.tab_height = 50;
+      t.top_padding = 4;
+      l.preview_percent = 35;
+      l.preview_padding = 10;
+      l.side_padding = 10;
+      l.tab_spacing = 4;
+      l.underline = 1;
+      break;
+    }
+    case 5:
+      ++loads;
+      break;
+    default:
+      assert(false);
+  }
 }
 int main() {
+  xp_text_render(nullptr);
+  assert(!panels && !allocations);
+  const XpUiInput choose{.released = XP_UI_CONFIRM};
   {
-    GfxRenderer renderer;
-    MappedInputManager input;
-    TextSettingsActivity a(renderer, input);
-    a.enterArena();
-    // Before the first build, retain the previous port's immediate button effects.
+    TextScreen a(0);
     auto expected = a.state;
-    XpUiInput event{};
-    event.released = XP_UI_CONFIRM;
-    const auto effect = xp_ui_text_update(&expected, &event);
-    input.released = 1u << unsigned(MappedInputManager::Button::Confirm);
-    const auto requests = a.requests;
-    a.loop();
-    assert(memcmp(&expected, &a.state, sizeof(expected)) == 0);
-    assert(a.requests == requests + effect.invalidate && !a.sceneFailed);
-    a.state.tabs[a.state.tab].selected = 1;
-    a.loop();
-    assert(a.saves == 1 && !a.publication.ready);
-    a.onExit();
+    auto effect = xp_ui_text_update(&expected, &choose);
+    auto before = requests;
+    a.input(choose);
+    assert(!memcmp(&expected, &a.state, sizeof(expected)) && requests == before + effect.invalidate);
+    populate(&a.owner, 2, 1);
+    a.input(choose);
+    assert(loads == 1 && saves == 1 && !a.ready);
   }
-
   {
-    GfxRenderer renderer;
-    MappedInputManager input;
-    TextSettingsActivity a(renderer, input);
     failCapacity = 32;
-    a.enterArena();
-    assert(a.finished && !a.commands.ready() && a.requests == 0);
+    auto before = requests;
+    TextScreen a(0);
+    assert(!a.entered && requests == before && !live);
     failCapacity = 0;
   }
+  {
+    TextScreen a(0);
+    stale = &a;
+    a.render();
+    assert(!a.ready && a.state.tab == 1);
+    stale = nullptr;
+    a.render();
+    assert(a.ready && a.hits.generation == 2);
+  }
   for (int ring : {0, 1}) {
-    GfxRenderer renderer;
-    renderer.finishRefresh = true;
-    MappedInputManager input;
-    TextSettingsActivity a(renderer, input);
-    assert(a.commands.reserve(32));
-    a.state.tabs[0].selected = ring;
-    a.paint();
-    assert(a.publication.ready);
-    const auto before = a.state;
-    const int allocations = allocationCalls;
-    const auto requests = a.requests, panels = renderer.panels, haptics = haptic_feedback::count;
+    TextScreen a(0);
+    populate(&a.owner, 20, ring);
+    a.render();
+    assert(a.ready);
+    auto before = requests, p = panels, h = haptics;
+    int n = allocations;
     Original o;
     o.nav.selected = ring;
     o.tap();
-    tap(a, input, a.publishedHits.controls[0].rect);
-    assert(a.requests == requests + 1);
-    a.paint();
-    assert(allocationCalls == allocations);
-    assert(renderer.lastMode == HalDisplay::FAST_REFRESH);
-    assert(renderer.panels - panels == o.panels && haptic_feedback::count - haptics == o.haptics);
-    assert(a.state.tab == before.tab && a.state.tabs[0].selected == ring && a.saves == 0);
-    const auto oldSaves = a.saves;
-    tap(a, input, a.publishedHits.first_row);
-    assert(a.saves == oldSaves + 1);
-    a.paint();
-    const auto beforeTab = a.requests;
-    tap(a, input, a.publishedHits.controls[1].rect);
-    assert(a.state.tab == 1 && a.state.tabs[1].selected == 0 && a.requests == beforeTab + 1);
-    a.paint();
-    const auto beforeScroll = a.requests;
-    input.swipe = MappedInputManager::SwipeDir::Up;
-    a.loop();
-    input = {};
-    assert(a.requests == beforeScroll + 1);
-    a.paint();
-    a.onExit();
-    assert(!a.commands.ready());
+    a.tap(a.hits.controls[0].rect);
+    assert(requests == before + 1);
+    a.render();
+    assert(allocations == n && panels - p == o.panels && haptics - h == o.haptics);
+    assert(a.state.tab == 0 && a.state.tabs[0].selected == ring);
+    auto old = loads;
+    if (a.state.family == 0)
+      a.activateRow(1);
+    else
+      a.activateRow(0);
+    assert(loads == old + 1);
+    if (a.state.family == 0) a.activateRow(1);
+    a.render();
+    old = loads;
+    a.tap(a.hits.first_row);
+    assert(loads == old + 1 && a.state.family == 0);
+    populate(&a.owner, 20, 0);
+    a.render();
+    before = requests;
+    a.tap(a.hits.controls[1].rect);
+    assert(a.state.tab == 1 && !a.state.tabs[1].selected && requests == before + 1);
+    a.render();
+    before = requests;
+    a.input({.swipe = 1});
+    assert(requests == before + 1);
+    a.render();
   }
-  for (bool painted : {false, true}) {
-    GfxRenderer renderer;
-    renderer.finishRefresh = true;
-    MappedInputManager input;
-    TextSettingsActivity a(renderer, input);
-    assert(a.commands.reserve(32));
-    if (painted) {
-      a.denseRows = false;
-      a.paint();
-      assert(a.publication.ready && a.commands.buffer().command_capacity == 32);
-      a.denseRows = true;
+  for (bool painted : {false, true})
+    for (bool cancel : {false, true}) {
+      TextScreen a(0);
+      if (painted) {
+        a.render();
+        assert(a.ready);
+      }
+      const auto p = panels, h = haptics, old = loads;
+      populate(&a.owner, 20, 2);
+      failCapacity = 48;
+      a.render();
+      assert(!a.ready && !live && panels == p);
+      auto before = a.state;
+      if (painted) a.tap(a.hits.first_row);
+      a.input(choose);
+      assert(loads == old && haptics == h && !memcmp(&before, &a.state, sizeof(before)));
+      a.render();
+      assert(!a.ready && panels == p);
+      failCapacity = 0;
+      if (cancel) {
+        assert(a.input({.released = XP_UI_BACK}));
+        continue;
+      }
+      a.input({.pressed = XP_UI_NAV_NEXT});
+      assert(a.state.tabs[0].selected == before.tabs[0].selected);
+      a.render();
+      assert(a.ready && panels == p + 1);
+      a.input({});
+      a.input(choose);
+      assert(loads == old + 1);
+      a.activateRow(0);
     }
-    const auto panels = renderer.panels;
-    failCapacity = 48;
-    a.paint();
-    assert(!a.publication.ready && !a.commands.ready() && renderer.panels == panels);
-    a.state.tabs[0].selected = 1;
-    const auto before = a.state;
-    const auto oldHaptics = haptic_feedback::count;
-    if (painted) tap(a, input, a.publishedHits.first_row);
-    assert(a.saves == 0 && haptic_feedback::count == oldHaptics);
-    input.released = 1u << unsigned(MappedInputManager::Button::Confirm);
-    a.loop();
-    assert(a.saves == 0 && a.requests > 0);
-    assert(memcmp(&before, &a.state, sizeof(before)) == 0);
-    a.paint();
-    assert(!a.publication.ready && renderer.panels == panels);
-    failCapacity = 0;
-    input = {};
-    input.pressed = 1u << unsigned(MappedInputManager::Button::NavNext);
-    a.loop();
-    assert(a.state.tabs[0].selected == before.tabs[0].selected);
-    a.paint();
-    assert(a.publication.ready && renderer.panels == panels + 1);
-    input = {};
-    input.released = 1u << unsigned(MappedInputManager::Button::Confirm);
-    a.loop();
-    assert(a.saves == 1);
-    a.commands.reset();
-    assert(a.commands.reserve(32));
-    failCapacity = 48;
-    a.paint();
-    input = {};
-    input.released = 1u << unsigned(MappedInputManager::Button::Back);
-    a.loop();
-    assert(a.finished);
-    failCapacity = 0;
-    a.onExit();
-    assert(!a.commands.ready());
-  }
-  puts("routed active-tab parity and arena failure/recovery passed");
+  assert(live == 0);
+  puts("routed active-tab parity, stale publication and arena failure/recovery passed");
 }

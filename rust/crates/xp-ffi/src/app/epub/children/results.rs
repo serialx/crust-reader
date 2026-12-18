@@ -24,6 +24,8 @@ pub(crate) enum ReaderChildResult {
     Bookmarks(Option<super::bookmark_owned::Position>),
     Percent(Option<u8>),
     QrClosed,
+    #[cfg(not(feature = "app-test"))]
+    TextClosed,
     Footnote(Option<Text>),
     LookupClosed {
         cancelled: bool,

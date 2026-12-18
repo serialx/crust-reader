@@ -41,7 +41,6 @@ deferred EPUB.child_definition_selection_child R6 # Deferred dictionary/selectio
 physical EPUB.child_selection xp_dictionary_registry # 6b863e485: Constructor retains the onEnter vtable address; the enter callback checks the selected dictionary on SD before extracting words.
 deferred EPUB.child_selection R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_sync R6 # Deferred dictionary/selection/chapter child bridge.
-deferred EPUB.child_text_settings R5 # Deferred preview/popup/end-of-book path.
 physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.
 deferred Legacy.create R7 # Deferred legacy activity factory including XTC/TOC; static closure spans all activities.
@@ -205,7 +204,6 @@ callback EPUB.event_append # Rust events::append obtains native HalFile operatio
 
 import freeink_x3_reverse_band # C2 2d962be9, SDK X3BandTransfer borrows the bus and rows through return, copies for asynchronous use, and drains on zero length.
 import freeink_x3_abandon_band # C2 2d962be9, SDK X3BandTransfer isolates the panel and aborts on loss of the admitted font view. No callback or retained argument.
-physical EPUB.child_text_settings xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical EPUB.display_source xp_display_execute xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical Legacy.create xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical Runtime.sleep_enter xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
@@ -318,7 +316,6 @@ owned xp_native_home_band_prepare xp_native_width textm # Measure the label.
 owned xp_native_home_band_prepare xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
 owned EPUB.child_sync xp_sync_book_open book # K1 lazy cache-only ReaderBook for the native sync child until K4.
 owned EPUB.child_sync xp_sync_book_close book # K1 drops the sync book after its last native loan until K4.
-owned EPUB.child_text_settings xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned Legacy.create xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_home_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
@@ -1015,8 +1012,6 @@ owned xp_native_home_band_replay xp_font_files_begin ui_plan # Home lends its fo
 owned xp_native_home_band_replay xp_font_files_cancel ui_plan # Home lends its fonts through synchronous list recording and clipped glyph binding.
 owned EPUB.child_sync xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned EPUB.child_sync xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-owned EPUB.child_text_settings xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
-owned EPUB.child_text_settings xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned EPUB.end_close xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned EPUB.end_close xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_dialog_begin xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.

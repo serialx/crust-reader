@@ -61,12 +61,26 @@ inline struct { bool present() const { return true; } } Frontlight;
     else:
         assert actual == json.loads(fixture.read_text())
         print('Settings and KOReader parent bytes and write sequences passed',flush=True)
-        # Compile the actual field map and activation methods with host font and popup leaves.
+        # Use the firmware mapping and the Rust owner with instrumented panel and storage leaves.
         text = (src/'activities/settings/TextSettingsActivity.cpp').read_text()
         (build/'TextRows.inc').write_text(
-            text[text.index('constexpr uint8_t CrossPointSettings::* FIELDS'):text.index('uint16_t rowCount(')]
-            + text[text.index('XpUiTextValues sampleValues()'):text.index('static_assert(std::size(FIELDS)')]
-            + text[text.index('bool TextSettingsActivity::applyFamily('):text.index('XpUiEffect TextSettingsActivity::updateRust(')])
+            text[text.index('constexpr uint8_t CrossPointSettings::* FIELDS'):text.index('static_assert(std::size(FIELDS)')]
+            + text[text.index('enum class Operation'):text.index('static_assert(sizeof(Fields)')]
+            + '''extern "C" void storage(uint8_t op, void* slot, void* data) {
+                switch (static_cast<Operation>(op)) {
+                case Operation::Construct: *static_cast<void**>(data) = slot; return;
+                case Operation::Release: return;
+                case Operation::VectorFont: io.emplace_back("load"); return;
+                default: assert(false);
+            ''' + text[text.index('case Operation::Fields:'):text.index('case Operation::Layout:')] + '}}')
+        import os
+        archive = os.environ.get('XP_TEST_TEXT_ARCHIVE')
+        if not archive:
+            import sys
+            sys.path.insert(0, str(HERE.parent/'text_settings'))
+            import owner
+            archive = owner.build(build.resolve()/'owner')
         subprocess.run([*compiler, '-DCROSSPOINT_VECTOR_FONTS=1', HERE/'TextRows.cpp',
-                        *map(str, sources[1:]), '-o', build/'text-rows'], check=True)
+                        *(str(archive if x == args.archive else x) for x in sources[1:]),
+                        '-o', build/'text-rows'], check=True)
         subprocess.run([build/'text-rows'], check=True)

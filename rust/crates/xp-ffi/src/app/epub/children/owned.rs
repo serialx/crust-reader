@@ -28,6 +28,8 @@ use xp_ui::{
 pub(super) use crate::app::stable_owner::allocate;
 
 pub(crate) enum ReaderChild {
+    #[cfg(not(feature = "app-test"))]
+    Text(StableOwner<super::text::Owner>),
     Menu(StableOwner<Menu>),
     Chapters(StableOwner<Chapters>),
     Clippings(StableOwner<Clippings>),
@@ -41,6 +43,8 @@ pub(crate) enum ReaderChild {
 impl ReaderChild {
     pub(crate) fn target(&self) -> ChildTarget {
         match self {
+            #[cfg(not(feature = "app-test"))]
+            Self::Text(owner) => ChildTarget::Text(owner.pointer()),
             Self::Menu(owner) => ChildTarget::Menu(owner.pointer()),
             Self::Chapters(owner) => ChildTarget::Chapters(owner.pointer()),
             Self::Clippings(owner) => ChildTarget::Clippings(owner.pointer()),
@@ -61,6 +65,8 @@ impl ReaderChild {
 // Points into the stable boxes, never into the movable Application owner enum.
 #[derive(Clone, Copy)]
 pub(crate) enum ChildTarget {
+    #[cfg(not(feature = "app-test"))]
+    Text(NonNull<super::text::Owner>),
     Menu(NonNull<Menu>),
     Chapters(NonNull<Chapters>),
     Clippings(NonNull<Clippings>),
@@ -74,6 +80,8 @@ pub(crate) enum ChildTarget {
 impl ChildTarget {
     pub(crate) unsafe fn take_result(self) -> Option<ReaderChildResult> {
         let result = match self {
+            #[cfg(not(feature = "app-test"))]
+            Self::Text(_) => return Some(ReaderChildResult::TextClosed),
             Self::Bookmarks(owner) => {
                 return unsafe { owner.as_ref().take_result() }.map(ReaderChildResult::Bookmarks)
             }

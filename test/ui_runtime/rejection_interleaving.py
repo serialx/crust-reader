@@ -89,34 +89,8 @@ class LanguageSelectActivity:public SettingsUiActivity {
  void activateIndex(int);
  void loop() override{if(!consumeRejectedInput())activateIndex(1);}
 };
-struct {unsigned loads=0;void ensureLoaded(GfxRenderer&){++loads;}} sdFontSystem;
-XpUiTextValues sampleValues(){return {};}
-constexpr uint8_t Settings::*FIELDS[]={&Settings::fontFamily};
-class TextSettingsActivity:public SettingsUiActivity {
- public:
- using SettingsUiActivity::SettingsUiActivity;
- XpUiTextState state{};
- struct Registry { bool findFamily(const std::string&) const { return true; } };
- Registry* registry_ = nullptr;
- struct Font {std::string name;bool isBuiltin;uint8_t settingIndex;};
- struct Size {uint8_t pointSize;};
- std::vector<Font> fonts_{{"first",true,0},{"second",true,1}};
- std::vector<Size> sizes_{{12},{18}};
- struct Popup {template<class F>void show(const char*,const char**,int,int,F){}} optionPopup_;
- int rebuildSizeList(){return 0;}
- void activateRow(int);
- void loop() override{if(!consumeRejectedInput())activateRow(1);}
 '''
-# Both revisions are compiled without adapting their production return contract.
-for name in ['Family','Size']:
-    prefix = 'bool' if ('bool TextSettingsActivity::apply'+name) in (SOURCE/'src/activities/settings/TextSettingsActivity.cpp').read_text() else 'void'
-    code += f' {prefix} apply{name}(int);\n'
-code += '};\n'
 code += method('src/activities/settings/LanguageSelectActivity.cpp', 'void LanguageSelectActivity::activateIndex(')
-for name in ['Family','Size']:
-    prefix = 'bool' if ('bool TextSettingsActivity::apply'+name) in (SOURCE/'src/activities/settings/TextSettingsActivity.cpp').read_text() else 'void'
-    code += method('src/activities/settings/TextSettingsActivity.cpp', prefix+' TextSettingsActivity::apply'+name+'(')
-code += method('src/activities/settings/TextSettingsActivity.cpp', 'void TextSettingsActivity::activateRow(')
 code += method('src/activities/reader/DictionaryUiBindings.cpp', 'XpUiInput dictionaryUiInput(')
 code += r'''
 class ClipSelectionActivity:public SettingsUiActivity {
@@ -293,17 +267,6 @@ int main(int argc,char** argv){
    a.buildOk=r.paintOk=true;paint(a);a.loop();
    assert(SETTINGS.writes==writes+1 && I18N.changes==changes+1 && a.finished==1);
   }
-  if(std::string(argv[1])=="text"){
-   GfxRenderer r;MappedInputManager input;TextSettingsActivity a("text",r,input);
-   xp_ui_text_init(&a.state,atoi(argv[4]),0,0,2,2,0);
-   if(first)paint(a);
-   const auto before=SETTINGS;const auto loads=sdFontSystem.loads;
-   rejectWhileWaiting(a,r,buildFailure);
-   assert(SETTINGS.writes==before.writes && SETTINGS.fontFamily==before.fontFamily &&
-          SETTINGS.fontPointSize==before.fontPointSize && sdFontSystem.loads==loads);
-   a.buildOk=r.paintOk=true;paint(a);a.loop();
-   assert(SETTINGS.writes==before.writes+1 && sdFontSystem.loads==loads+1);
-  }
   if(std::string(argv[1])=="footnote"){
    GfxRenderer r;MappedInputManager input;EpubReaderFootnoteSelectActivity a("footnote",r,input);
    if(first)paint(a);
@@ -354,10 +317,10 @@ class Activity;""")
                     str(out/'interleaving.cpp'), str(out/'RustActivityAdapter.cpp'),
                     str(ROOT/'test/cmake/xp_ffi_host.cpp'), sys.argv[1], '-o', str(out/'interleaving')], check=True)
     results = []
-    for case in (sys.argv[2:] or ['remap', 'footnote', 'clip-lock', 'clip-touch', 'clip-entry', 'clip-entry-lock', 'language', 'text']):
+    for case in (sys.argv[2:] or ['remap', 'footnote', 'clip-lock', 'clip-touch', 'clip-entry', 'clip-entry-lock', 'language']):
         for first in [0, 1]:
             for build_failure in [0, 1]:
-                for action in (range(3) if case in ['remap', 'clip-entry-lock'] else range(2) if case in ['clip-touch', 'text'] else range(1)):
+                for action in (range(3) if case in ['remap', 'clip-entry-lock'] else range(2) if case in ['clip-touch'] else range(1)):
                     label = f'{case}: published={first}, build_failure={build_failure}, action/contact={action}'
                     result = subprocess.run([str(out/'interleaving'), case, str(first), str(build_failure), str(action)], timeout=30)
                     print(label, 'exit='+str(result.returncode), flush=True)

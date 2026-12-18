@@ -223,7 +223,8 @@ note repaint and skips the status fetch.
 | Definition | [`DefinitionSession`](../../rust/crates/xp-ffi/src/app/epub/children/definition_owned.rs) owns navigation, history, input, render publication and results in a `StableOwner` | [`DefinitionPayload`](../../src/activities/reader/DefinitionPayload.h) retains native text, HTML and Page resources behind 15 typed leaves |
 | Clippings | `children/clipping_activity.rs` owns the list and its eight-row preview window; App owns the session-independent clipping store | Storage and drawing leaves; the owned plain-text Definition entry opens details |
 | Bookmarks | `children/bookmark_owned.rs` owns the list, bounded subtitle window and moved jump/rename results; the reader owns one record vector | Physical input, popup, drawing and whole-file storage leaves; rename opens the Rust keyboard |
-| TextSettings, sync and interactive selection | Retained native children use the legacy activity/result boundary | [`RustEpubResources.cpp`](../../src/activities/reader/RustEpubResources.cpp) retains their factories and services |
+| Text Settings | The reader pushes a [Rust child](../../rust/crates/xp-ffi/src/app/epub/children/text.rs). Settings launches the same owner through a [lifecycle adapter](../../src/activities/settings/TextSettingsActivity.cpp). | Native storage holds the live popup and preview. The [band presenter](../../src/activities/settings/TextSettingsBands.cpp) borrows the owner's commands and labels for replay. |
+| Sync and interactive selection | Retained native children use the legacy activity/result boundary | [`RustEpubResources.cpp`](../../src/activities/reader/RustEpubResources.cpp) retains their factories and services |
 
 Definition is a Rust activity owner. `DefinitionOwner` holds one fallible
 `StableOwner<DefinitionSession>` allocation, so native pointers into its payload
@@ -303,8 +304,8 @@ drops the pending owner before redraw. The
 actual-App result compositions, native geometry comparisons and manual Miri
 negative/layout checks.
 
-The `ReaderChromeListActivity` base and its final Bookmarks subclass are removed. FileBrowser, Library and
-TextSettings use `RustActivityAdapter` and retain `ReaderChromeCommands` and the
+The `ReaderChromeListActivity` base and its final Bookmarks subclass are removed. FileBrowser and Library
+use `RustActivityAdapter` and retain `ReaderChromeCommands` and the
 theme sampler. EPUB and TXT use the [Rust end view](../../rust/crates/xp-ffi/src/app/epub/children/end.rs).
 The end owner lends up to four labels and storage for 16 commands. Rust prepares
 the list, publishes the selection and hit layout under the input lock, then
@@ -466,8 +467,8 @@ Native callers still use these bridges.
 `xp_ui_scene_gate_*`, `xp_ui_command_next_capacity` and
 `xp_ui_reader_theme_compose` retire only when their last actual native callers
 retire. Rust owners already call the typed functions directly. Keep the common
-commands in `ReaderChromeListActivity.{cpp,h}` for FileBrowser, Library and
-TextSettings, and the sampler for those three plus EndOfBookOptions; retiring
+commands in `ReaderChromeListActivity.{cpp,h}` for FileBrowser and Library,
+and the sampler for those two plus EndOfBookOptions; retiring
 native Bookmarks alone does not remove those consumers. Keep reader/XTC
 exports and physical drawing services for as long as their callers remain.
 

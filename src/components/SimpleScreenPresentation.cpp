@@ -824,9 +824,9 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     return nullptr;
 #ifndef XP_HOME_BAND_TEST
   if (screen == XP_SIMPLE_TEXT_SETTINGS) {
-    if (!operands || !value || length != sizeof(XpUiTextPreviewOps)) return nullptr;
-    auto& bands = *static_cast<textsettings::Bands*>(operands);
-    return bands.prepare(*scene, *resources, *static_cast<const XpUiTextPreviewOps*>(value)) ? operands : nullptr;
+    if (!operands || !value || length != sizeof(textsettings::Frame)) return nullptr;
+    return textsettings::present(*static_cast<const textsettings::Frame*>(value), *scene, *resources) ? operands
+                                                                                                      : nullptr;
   }
   if (screen == XP_SIMPLE_SPLASH || screen == XP_SIMPLE_CRASH) return prepareStartupBands(*scene, *resources, operands);
   if (screen == XP_SIMPLE_WIFI) return prepareWifiBands(*scene, *resources, title);

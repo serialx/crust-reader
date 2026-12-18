@@ -121,16 +121,6 @@ class LibraryListActivity:public Probe {
   void rustSceneFailed() override;
   void cancelRejectedInput(const XpUiInput&) override;
 };
-class TextSettingsActivity:public Probe {
- public:
- using Probe::Probe;
- XpUiTextState state{};
- XpUiReaderHitLayout publishedHits{};
- bool touchActivated=false;
- XpUiEffect updateRust(const XpUiInput&) override;
- XpUiInterest rustInterest(uint32_t now) const override{return xp_ui_text_interest(&state,now);}
- void rustSceneFailed() override{touchActivated=false;}
-};
 class XtcReaderChapterSelectionActivity:public Probe {
  public:
  using Probe::Probe;
@@ -143,7 +133,6 @@ class XtcReaderChapterSelectionActivity:public Probe {
 
 '''
 for name,path,sigs in [
-    ('TextSettingsActivity','settings',['XpUiEffect']),
     ('XtcReaderChapterSelectionActivity','reader',['XpUiEffect']),
     ('FileBrowserActivity','home',['XpUiEffect','XpUiInterest','void rustSceneFailed','void cancelRejectedInput']),
     ('LibraryListActivity','library',['XpUiEffect','XpUiInterest','void rustSceneFailed','void cancelRejectedInput']),
@@ -232,7 +221,7 @@ int main() {
   for(int kind:{XP_UI_UTILITY_CONFIRMATION,XP_UI_UTILITY_INTERVAL,XP_UI_UTILITY_DETAILS,XP_UI_UTILITY_FRONTLIGHT}) exercise<UtilityActivity>(kind);
   for(int kind:{XP_UI_READER_MENU,XP_UI_READER_CHAPTERS,XP_UI_READER_BOOKMARKS,XP_UI_READER_CLIPPINGS}) exercise<ReaderChromeListActivity>(kind);
   exercise<FileBrowserActivity>();exercise<LibraryListActivity>();
-  exercise<TextSettingsActivity>();exercise<XtcReaderChapterSelectionActivity>();
+  exercise<XtcReaderChapterSelectionActivity>();
   exercise<BmpViewerActivity>();exercise<EpubReaderFootnoteSelectActivity>();
 }
 '''

@@ -105,10 +105,15 @@ typedef struct {
   bool (*record)(const XpUiTextPreviewKey*, const XpUiTextPreviewGeometry*, const uint8_t*, size_t, XpUiPlan*, XpUiRect,
                  uint8_t, void*, bool (*caption)(void*));
 } XpUiTextPreviewOps;
-// A popup uses the published source. Otherwise the scene and the native band
-// loan stay live through publication and refresh. Replay has no publish hook.
-bool xp_ui_text_present(void* popup, const void* source, const XpUiScene* scene, const XpUiPaint* paint, void* bands,
-                        void (*publish)(void*, const XpUiScene*));
+// Settings retains its native launch until the last activity adapter retires.
+// One aligned slot lives inside that activity until exit.
+typedef struct {
+  uintptr_t words[576];
+} XpTextOwner;
+bool xp_text_enter(XpTextOwner*, uint8_t tab);
+bool xp_text_input(XpTextOwner*, const XpUiInput*);
+void xp_text_render(XpTextOwner*);
+void xp_text_release(XpTextOwner*);
 // Fills the measured dimensions and compression in key. Returns the font height.
 int32_t xp_ui_text_preview_geometry(XpUiRect bounds, int16_t padding, int16_t label_gap, int32_t label_font,
                                     const XpLoadedFonts*, uint8_t spacing, bool sd, XpUiTextPreviewKey* key,

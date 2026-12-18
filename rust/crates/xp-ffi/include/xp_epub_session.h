@@ -546,9 +546,14 @@ typedef struct XpEpubLeaves {
   // FINISH delays/reboots, only after successful preparation and popup paint.
   uint8_t (*restart_reader)(uint8_t phase);
 #endif
+#ifdef XP_APP_TEST
+  void* (*child_text_settings)(void);
+#else
+  // The Rust text owner lends inline popup and preview storage for one visit.
+  void (*text_storage)(uint8_t operation, void* storage, void* data);
+#endif
   // Deferred child factories return an owned native legacy wrapper for App adoption.
   // Non-null consumes each Rust Page owner; null leaves every owner with the caller.
-  void* (*child_text_settings)(void);
   void* (*child_selection)(XpEpubOwnedPage* pages, uint8_t count, const XpEpubSelectionArgs* args);
 #ifdef XP_APP_TEST
   void* (*child_wifi)(void);
@@ -944,7 +949,11 @@ XP_EPUB_LEAF_OFFSET(time_start_sync, 61);
 XP_EPUB_LEAF_OFFSET(wifi_connected, 62);
 XP_EPUB_LEAF_OFFSET(wifi_disconnect, 63);
 XP_EPUB_LEAF_OFFSET(restart_reader, 64);
+#ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(child_text_settings, 65);
+#else
+XP_EPUB_LEAF_OFFSET(text_storage, 65);
+#endif
 XP_EPUB_LEAF_OFFSET(child_selection, 66);
 
 #ifdef XP_APP_TEST

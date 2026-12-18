@@ -466,7 +466,7 @@ unsafe fn prewarm(resources: &Resources, popup: *mut c_void, font: i32, count: u
 mod white;
 
 #[cfg(not(feature = "app-test"))]
-mod text_settings;
+pub(super) mod text_settings;
 
 #[cfg(all(target_os = "none", not(feature = "app-test")))]
 pub(super) mod selection;

@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstring>
 
+#include "../text_settings/Owner.h"
 #include "SaveList.h"
 
 extern "C" {
@@ -15,58 +16,26 @@ bool anyPluginInstalledOnDisk() { return false; }
 
 namespace {
 using store_test::io;
-struct {
-  Language getLanguage() { return Language::EN; }
-} I18N;
-struct RenderLock {
-  ~RenderLock() { io.emplace_back("unlock"); }
-};
-struct {
-  void ensureLoaded(int) { io.emplace_back("load"); }
-} sdFontSystem;
+#include "TextRows.inc"
 
-struct TextSettingsActivity {
-  XpUiTextState state{};
-  struct ModelLock {
-    explicit ModelLock(TextSettingsActivity&) {}
-  };
-  struct {
-    std::function<void(int)> confirm;
-    int count = 0;
-    void show(auto, auto, int n, int, std::function<void(int)> callback) {
-      count = n;
-      confirm = callback;
-    }
-  } optionPopup_;
-  struct Registry {
-    bool findFamily(const std::string& name) { return name == "Sample"; }
-  } registry, *registry_ = &registry;
-  struct Font {
-    std::string name;
-    bool isBuiltin;
-    uint8_t settingIndex;
-  } fonts_[3] = {{"Built-in", true, 0}, {"Sample", false, 1}, {"Missing", false, 2}};
-  struct Size {
-    uint8_t pointSize;
-  };
-  std::vector<Size> sizes_ = {{14}, {18}};
-  int renderer = 0;
-  bool rejected = false;
-  bool rustSceneRejected() const { return rejected; }
-  void requestUpdate() { io.emplace_back("update"); }
-  int rebuildSizeList() { return SETTINGS.fontPointSize == 18; }
-  bool applyFamily(int);
-  bool applySize(int);
-  void activateRow(int);
+extern "C" void update() { io.emplace_back("update"); }
+// Rejection after the row was chosen but before the render lock was acquired.
+XpTextOwner* rejectWhileWaiting;
+extern "C" void lock_acquired() {
+  if (rejectWhileWaiting) reject(rejectWhileWaiting, true);
+}
+extern "C" void unlock() { io.emplace_back("unlock"); }
+extern "C" void refresh(uint8_t) { assert(false); }
+extern "C" void feedback(uint8_t) { assert(false); }
+extern "C" void on_paint() { assert(false); }
 
-  explicit TextSettingsActivity(int tab) {
-    xp_ui_text_init(&state, tab, SETTINGS.sdFontFamilyName[0] != 0, rebuildSizeList(), 3, 2, 0);
-    state.publisher_enabled = 1;
+struct TextSettingsActivity : TextScreen {
+  explicit TextSettingsActivity(int tab) : TextScreen(tab) {
+    assert(entered);
+    populate(&owner, 3, 0);
     io.clear();
   }
 };
-
-#include "TextRows.inc"
 
 // Compare the complete file with the native serializer for the same live values.
 void checkWrite(std::vector<std::string> events, bool popup = false) {
@@ -85,9 +54,9 @@ void choices(int tab, int row, uint8_t& value, int first, int step, int count) {
     const auto old = value;
     screen.activateRow(row);
     assert(io == std::vector<std::string>{"update"} && value == old);
-    assert(screen.optionPopup_.count == count);
+    assert(optionCount == count);
     io.clear();
-    screen.optionPopup_.confirm(index);
+    confirm(index);
     assert(value == first + step * index);
     checkWrite({}, true);
   }
@@ -95,7 +64,7 @@ void choices(int tab, int row, uint8_t& value, int first, int step, int count) {
   {
     TextSettingsActivity cancel(tab);
     cancel.activateRow(row);
-    cancel.optionPopup_.confirm = nullptr;
+    confirm = nullptr;
   }
   assert(io == std::vector<std::string>{"update"} && value == old);
 }
@@ -126,15 +95,22 @@ int main() {
   family.activateRow(2);
   assert(io == std::vector<std::string>{"unlock"});
   io.clear();
+  rejectWhileWaiting = &family.owner;
+  family.activateRow(1);
+  assert((io == std::vector<std::string>{"update", "unlock"}) && !SETTINGS.sdFontFamilyName[0]);
+  rejectWhileWaiting = nullptr;
+  reject(&family.owner, false);
+  io.clear();
   family.activateRow(1);
   assert(std::string(SETTINGS.sdFontFamilyName) == "Sample" && family.state.family == 1);
   checkWrite({"load", "unlock"});
   TextSettingsActivity size(1);
-  size.rejected = true;
+  rejectWhileWaiting = &size.owner;
   size.activateRow(1);
   assert((io == std::vector<std::string>{"update", "unlock"}) && SETTINGS.fontPointSize == 14);
   io.clear();
-  size.rejected = false;
+  rejectWhileWaiting = nullptr;
+  reject(&size.owner, false);
   size.activateRow(1);
   assert(SETTINGS.fontPointSize == 18 && size.state.size == 1);
   checkWrite({"load", "unlock"});

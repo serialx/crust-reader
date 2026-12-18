@@ -68,6 +68,7 @@ for path in (root / ffi / "src").rglob("*.rs"):
                          "selection_owned.rs", "footnote.rs"):
             src = src.replace('not(feature = "app-test")', 'feature = "app-test"')
         if path.name == "mod.rs":
+            src = src.replace('#[cfg(feature = "app-test")]\nmod text;', '#[cfg(not(feature = "app-test"))]\nmod text;')
             src += "\nmod guard;\n"
         if path.name in ("definition_bands.rs", "dictionary_redraw.rs"):
             src = src.replace("crate::app::app()", "super::super::guard::bindings()")

@@ -568,7 +568,10 @@ pub struct XpEpubLeaves {
     pub restart_reader: unsafe extern "C" fn(),
     #[cfg(not(feature = "app-test"))]
     pub restart_reader: unsafe extern "C" fn(u8) -> u8,
+    #[cfg(feature = "app-test")]
     pub child_text_settings: unsafe extern "C" fn() -> *mut core::ffi::c_void,
+    #[cfg(not(feature = "app-test"))]
+    pub text_storage: unsafe extern "C" fn(u8, *mut core::ffi::c_void, *mut core::ffi::c_void),
     pub child_selection: unsafe extern "C" fn(
         pages: *mut XpEpubOwnedPage,
         count: u8,
@@ -1026,7 +1029,10 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, wifi_connected) == leaf_index(66) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, wifi_disconnect) == leaf_index(67) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, restart_reader) == leaf_index(68) * pointer);
+    #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, child_text_settings) == leaf_index(69) * pointer);
+    #[cfg(not(feature = "app-test"))]
+    assert!(core::mem::offset_of!(XpEpubLeaves, text_storage) == leaf_index(69) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, child_selection) == leaf_index(70) * pointer);
 
     #[cfg(feature = "app-test")]

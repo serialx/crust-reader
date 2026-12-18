@@ -1,9 +1,31 @@
 #pragma once
-#include "components/ListBandPresentation.h"
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include "TextSettingsPreview.h"
+#include "components/ListBandPresentation.h"
+namespace textsettings {
+struct Buffered {
+  const XpUiCommand* command;
+  XpUiRect clip;
+  const char* label;
+  int16_t padding, gap;
+};
+}  // namespace textsettings
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 
 namespace textsettings {
+PreviewLayout& previewLayout(void* raw);
+struct Frame {
+  XpUiTextPreviewOps ops;
+  void* storage;
+  void* receipt;
+  const char* caption;
+  const char* (*label)(void*, uint32_t);
+  void (*publish)(void*);
+  int32_t font;
+  int16_t padding, gap;
+};
+static_assert(sizeof(Frame) == 9 * sizeof(void*));
+bool present(const Frame&, const XpUiScene&, const XpUiPaint&);
+
 // The render task keeps the frame installed until Rust returns from refresh.
 // Replay transfers it to the row consumer instead.
 struct Bands {

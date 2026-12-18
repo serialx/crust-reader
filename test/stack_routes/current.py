@@ -558,7 +558,7 @@ def qualify(spec, functions, blocks, att, work, proof):
                 bind(n, chain[i+1], "rust/crates/xp-ffi/src/app/clippings_native.rs, CLIPPING_PHYSICAL")
             if n.startswith(("FileBrowserActivity::rows(", "LibraryListActivity::rows(")):
                 bind(chain[i-1], n, "rust/crates/xp-ui/src/home/list_ffi.rs, Rows height/window")
-            if n.startswith(("FileBrowserActivity::rows(", "LibraryListActivity::rows(", "TextSettingsActivity::rows(")) and chain[i+1].startswith("freeink::ui::measureWrappedText("):
+            if n.startswith(("FileBrowserActivity::rows(", "LibraryListActivity::rows(")) and chain[i+1].startswith("freeink::ui::measureWrappedText("):
                 if f"<{chain[i+2]}>" in blocks[n]:
                     chain.pop(i+1)
         if label.startswith("rust-keyboard-sdk-key-") and "xp_native_sd_diagnostic" in chain:
@@ -654,6 +654,8 @@ def qualify(spec, functions, blocks, att, work, proof):
                     bind(flush, n, "src/util/DictHtmlPages.cpp:writeNormalizedXhtml, 128-byte writer flush")
                     chain.insert(i, flush)
                     break
+        if label.startswith("native-textsettings-"):
+            rebind_text(chain, label, spec["routes"], functions, one, bind, proof)
         rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof)
         rebind_hints(chain, blocks)
 
@@ -699,6 +701,65 @@ def rebind_hints(chain, blocks):
         elif any("::drawButtonHints(" in n for n in chain[i:]):
             path.append(canvas + "label")
         chain[i:] = path
+
+
+def rebind_text(chain, label, routes, functions, one, bind, proof):
+    # The two entrances meet at the same Rust frame. Charge the larger
+    # dispatch prefix, recording both so a change in either is visible.
+    text = "<xp_ffi::app::epub::children::text::Owner>::"
+    child = "<xp_ffi::app::epub::children::owned::ChildTarget>::"
+    loop = "TextSettingsActivity::loop()" in chain
+    method = "input" if loop else "render"
+    call = "TextSettingsActivity::loop()" if loop else "TextSettingsActivity::render(RenderLock&&)"
+    i = chain.index(call) - 1
+    legacy = chain[i:i+2] + ["xp_text_" + method]
+    reader = [child + method]
+    def size(prefix):
+        return sum(functions[n]["frame"] for n in prefix)
+    proof.setdefault("text dispatch", {})[method] = dict(reader=size(reader), settings=size(legacy))
+    prefix = max((reader, legacy), key=size) + [text + method]
+    if loop:
+        chain[i:] = prefix
+        if label.endswith("admission"):
+            chain.append("<xp_ui::runtime::SceneGate>::input")
+        elif label.endswith("retry-request"):
+            chain.append("xp_ffi::app::request_update")
+        else:
+            assert label.endswith("failed-back")  # Back returns true directly.
+        return
+    build = prefix + [text + "build"]
+    if "xp_ui_text_view" in chain:
+        chain[i:chain.index("xp_ui_text_view")] = build
+        if "xp_native_width" in chain:
+            j = next(j for j,n in enumerate(chain) if n.startswith("TextSettingsActivity::rows("))
+            source = routes["owned-menu-measure-sd-open"]["segments"]
+            height = "<xp_ffi::app::abi::Resources>::wrapped_height"
+            bind(chain[j-1], text + "rows::height", "rust/crates/xp-ffi/src/app/epub/children/text/view.rs:rows")
+            chain[j:chain.index("xp_native_width")] = [text + "rows::height"] + source[source.index(height):source.index("xp_native_width")]
+    elif "-theme-" in label:
+        theme = routes[label.replace("native-textsettings", "owned-menu")]["segments"]
+        chain[i:] = build + theme[theme.index("<xp_ffi::app::epub::children::physical::Physical>::sample_theme"):]
+    elif "ReaderChromeCommands::grow()" in chain:
+        commands = "<xp_ffi::app::epub::children::commands::Commands>::"
+        chain[i:] = build + [commands + "grow"]
+        if label.endswith("-capacity"):
+            chain.append("xp_ui::runtime::next_capacity")
+        else:
+            entry = routes["owned-child-entry-commands"]["segments"]
+            chain.extend(entry[entry.index(commands + "reserve"):])
+    elif label.endswith("-reject"):
+        chain[i:] = prefix  # SceneGate::reject_until_input is inlined.
+    elif "RustActivityAdapter::publishRustScene(XpUiScene const&)" in chain:
+        present = one("textsettings::present(")
+        publish = "xp_ffi::app::epub::children::text::view::publish"
+        bind(present, publish, "src/activities/settings/TextSettingsBands.cpp:present, Frame.publish")
+        chain[i:] = prefix + ["xp_native_simple_band_prepare", present, publish]
+        if label.endswith("stale-repaint"):
+            chain.append("xp_ffi::app::request_update")
+    else:
+        # Keep the frozen paint suffix for the shared band rebinding below.
+        j = chain.index("RustActivityAdapter::render(RenderLock&&)")
+        chain[i:j] = prefix
 
 
 def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof):
@@ -747,7 +808,7 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
         return
     if adapter in chain:
         i = chain.index(adapter)
-        owner = chain[i-1].split("::")[0]
+        owner = "TextSettingsActivity" if label.startswith("native-textsettings-") else chain[i-1].split("::")[0]
         if owner == "ActivityManager":
             owner = "SettingsUiActivity"
             chain[i] = owner + "::render(RenderLock&&)"
@@ -761,9 +822,9 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
         if not chain[i].startswith("GfxRenderer::drawUiScene("):
             return
     if owner == "TextSettingsActivity":
-        prefix = [one(owner+"::renderTextBands(")]
+        prefix = []
         freeze = one("textsettings::(anonymous namespace)::Capture::freeze(")
-        prepare = [one(owner+"::tryTextBands("), "xp_ui_text_present", "xp_native_simple_band_prepare",
+        prepare = ["xp_native_simple_band_prepare", one("textsettings::present("),
                    one("textsettings::Bands::prepare(")]
     elif owner == "UpdateUiActivity":
         prefix = [one(owner+"::prepareUpdateBands(")]
@@ -791,12 +852,7 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
             chain[i:i] = prefix
         return
     if original in chain and chain[chain.index(original)+1].startswith("RustActivityAdapter::publishRustScene("):
-        if owner == "TextSettingsActivity":
-            publish = one(owner+"::tryTextBands(", "::{lambda(void*, XpUiScene const*)#1}::_FUN")
-            bind("xp_ui_text_present", publish, "src/activities/settings/TextSettingsActivity.cpp:238, synchronous publication")
-            chain[i:chain.index(original)+1] = prefix + prepare[:2] + [publish]
-        else:
-            chain[i:chain.index(original)+1] = prefix + prepare[:1] + [one("RustActivityAdapter::finishPaintedScene(")]
+        chain[i:chain.index(original)+1] = prefix + prepare[:1] + [one("RustActivityAdapter::finishPaintedScene(")]
         return
     source = "src/components/ListBandPresentation.cpp:469-499 and " + owner + "::render"
     bind(callback, freeze, source)

@@ -52,6 +52,10 @@ impl EpubSession {
     pub(in crate::app) fn deliver_reader_child(&self, result: ReaderChildResult) {
         let intent = self.model(|state| core::mem::take(&mut state.child));
         match (intent, result) {
+            #[cfg(not(feature = "app-test"))]
+            (ChildIntent::TextSettings { from_overlay }, ReaderChildResult::TextClosed) => {
+                self.text_settings_result(from_overlay)
+            }
             (
                 ChildIntent::Menu(background),
                 ReaderChildResult::Menu {

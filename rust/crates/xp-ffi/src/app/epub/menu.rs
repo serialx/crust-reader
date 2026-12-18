@@ -1,10 +1,8 @@
 use super::session_section::Section as ReaderSection;
-use super::{
-    abi,
-    book::with_book_text,
-    state::{ChildIntent, Overlay},
-    EpubSession,
-};
+#[cfg(feature = "app-test")]
+use super::state::ChildIntent;
+use super::{abi, book::with_book_text, state::Overlay, EpubSession};
+#[cfg(feature = "app-test")]
 use core::ptr::NonNull;
 use xp_ui::reader::{input::Query, menu_parent::Action};
 
@@ -97,6 +95,7 @@ impl EpubSession {
         });
     }
 
+    #[cfg(feature = "app-test")]
     fn launch_menu_child(&self, child: *mut core::ffi::c_void, intent: ChildIntent) {
         if let Some(child) = NonNull::new(child) {
             self.push_child(child, intent);
@@ -137,6 +136,9 @@ impl EpubSession {
     }
 
     pub(super) fn open_text_settings(&self, from_overlay: bool) {
+        #[cfg(not(feature = "app-test"))]
+        self.launch_owned_text_settings(from_overlay);
+        #[cfg(feature = "app-test")]
         self.launch_menu_child(
             unsafe { (self.leaves.child_text_settings)() },
             ChildIntent::TextSettings { from_overlay },

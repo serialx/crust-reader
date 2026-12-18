@@ -1147,7 +1147,8 @@ leaves perform drawing/display operations. The buffered selector ends its font f
 The retained host oracles still use the native `PrewarmScope`. For Details band recording,
 Rust checks the page fonts and scans into a disposable row. The native guard
 ends that font frame when the recording or detached replay releases it.
-Text Settings keeps the decoded preview bytes in its native activity. See the
+The [Text Settings owner](../../rust/crates/xp-ffi/src/app/epub/children/text.rs)
+keeps a native preview arena and popup for one visit. See the
 [render-resource checks](../../test/reader_render_resources/README.md) for
 production compositions and the explicitly retained parent oracles.
 
@@ -1171,8 +1172,8 @@ using its decoded arena and a synchronous physical target loan. Footnote and
 lookup page views use the same direct path. Native selection and the buffered
 settings preview enter that painter through `xp_page_paint`. On C3,
 [Text Settings](../../rust/crates/xp-ffi/src/app/epub/option_popup/text_settings.rs)
-records the caption and borrowed preview page in the list plan. The native
-activity keeps the frame installed while Rust publishes the hit map and
+records the caption and borrowed preview page in the list plan. The [band presenter](../../src/activities/settings/TextSettingsBands.cpp)
+keeps the frame installed while Rust publishes the hit map and
 requests the refresh. Replays borrow the existing commands and receipt.
 An open popup submits its selection through the same row loan as the reader.
 

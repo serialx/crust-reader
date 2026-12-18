@@ -1,12 +1,13 @@
 //! Text Settings also opens outside the reader, without an EpubSession.
 //! Borrow the same live option widget and published row source in either case.
 use super::*;
-use xp_ui::{
-    ffi::{Paint, SceneView},
-    scene::Refresh,
-};
+use xp_ui::scene::Refresh;
 
-unsafe fn popup(services: &Resources, live: *mut c_void, source: *const c_void) {
+pub(in crate::app::epub) unsafe fn popup(
+    services: &Resources,
+    live: *mut c_void,
+    source: *const c_void,
+) {
     #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
     let _ = source;
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
@@ -43,60 +44,8 @@ unsafe fn popup(services: &Resources, live: *mut c_void, source: *const c_void) 
     }
 }
 
-/// # Safety
-/// The render lock pins the live popup or scene, command arena, preview and
-/// receipt. The caller owns the installed frame through the synchronous refresh.
-/// A replay delivers rows to its consumer without publishing another scene.
-#[no_mangle]
-pub unsafe extern "C" fn xp_ui_text_present(
-    live: *mut c_void,
-    source: *const c_void,
-    view: *const SceneView,
-    paint: *const Paint,
-    bands: *mut c_void,
-    publish: Option<unsafe extern "C" fn(*mut c_void, *const SceneView)>,
-) -> bool {
-    let Some(app) = crate::app::app() else {
-        return false;
-    };
-    if !live.is_null() {
-        popup(app.resources, live, source);
-        return true;
-    }
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    {
-        use crate::app::scene::{xp_native_simple_band_prepare, SimpleScreen};
-        let ops = preview::Ops {
-            layout: preview::layout,
-            record: preview::record,
-        };
-        if xp_native_simple_band_prepare(
-            SimpleScreen::TextSettings,
-            core::ptr::from_ref(&ops).cast(),
-            core::mem::size_of_val(&ops),
-            view,
-            paint,
-            bands,
-        )
-        .is_null()
-        {
-            return false;
-        }
-        if let Some(publish) = publish {
-            publish((*paint).context, view);
-            (app.resources.refresh)((*view).refresh);
-        }
-        return true;
-    }
-    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
-    {
-        let _ = (view, paint, bands, publish);
-        false
-    }
-}
-
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-mod preview {
+pub(in crate::app::epub) mod preview {
     use super::*;
     use crate::{
         app::{
@@ -111,7 +60,7 @@ mod preview {
     use xp_ui::text_settings::preview::{Geometry, Key};
 
     #[repr(C)]
-    pub(super) struct Sample {
+    pub(in crate::app::epub) struct Sample {
         key: *mut Key,
         geometry: *mut Geometry,
         cached: *mut Key,
@@ -128,7 +77,7 @@ mod preview {
         prewarm: bool,
     }
     #[repr(C)]
-    pub(super) struct Ops {
+    pub(in crate::app::epub) struct Ops {
         pub layout: unsafe extern "C" fn(&mut Sample, Rect) -> *mut u8,
         pub record: unsafe extern "C" fn(
             &Key,
@@ -163,7 +112,7 @@ mod preview {
             .cast()
     }
 
-    pub(super) unsafe extern "C" fn layout(s: &mut Sample, bounds: Rect) -> *mut u8 {
+    pub(in crate::app::epub) unsafe extern "C" fn layout(s: &mut Sample, bounds: Rect) -> *mut u8 {
         let height = xp_ui_text_preview_geometry(
             bounds,
             s.padding,
@@ -197,7 +146,7 @@ mod preview {
         arena
     }
 
-    pub(super) unsafe extern "C" fn record(
+    pub(in crate::app::epub) unsafe extern "C" fn record(
         key: &Key,
         geometry: &Geometry,
         data: *const u8,

@@ -1794,11 +1794,16 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
         return 0;
       },
 #endif
+#ifdef XP_APP_TEST
       .child_text_settings = []() -> void* {
         return makeLegacyActivity<TextSettingsActivity>(*target, *mapped, &sdFontSystem.registry(),
                                                         TextSettingsActivity::Tab::Family)
             .release();
       },
+#else
+      .text_storage = [](uint8_t operation, void* storage,
+                         void* data) { textsettings::storage(*target, *mapped, operation, storage, data); },
+#endif
       .child_selection = [](XpEpubOwnedPage* pages, uint8_t count, const XpEpubSelectionArgs* args) -> void* {
         return epubPage::selection(*target, *mapped, pages, count, *args);
       },

@@ -12,6 +12,8 @@ if(STORE_TEST_MBEDTLS)
       --arduinojson ${XP_TEST_ARDUINOJSON_SRC}
       --mbedtls ${STORE_TEST_MBEDTLS}
       --archive ${XP_FFI_HOST_ARCHIVE})
+  set_property(TEST settings_store_oracle APPEND PROPERTY ENVIRONMENT
+    "XP_TEST_TEXT_ARCHIVE=${CMAKE_BINARY_DIR}/text_settings/owner/target/release/libxp_ffi.a")
 else()
   message(STATUS "Settings store oracle needs mbedTLS sources, set STORE_TEST_MBEDTLS to a mbedtls checkout")
 endif()

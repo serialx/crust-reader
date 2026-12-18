@@ -71,14 +71,7 @@ families = {
         'snapshot': 'resourcesChanged=false;frame.snapshot=state;frame.next.list=state.lists[state.active_tab];',
         'stale': ['frame.snapshot.active_tab=1;', 'resourcesChanged=true;'],
     },
-    'TextSettingsActivity': {
-        'folder': 'settings',
-        'fields': '''XpUiTextState state{},rendering{},next{};int renderingScroll=0;
- XpUiReaderHitLayout publishedHits{},nextHits{};bool touchActivated=false;''',
-        'init': 'xp_ui_text_init(&state,0,0,0,3,3,0);state.tabs[0].selected=1;',
-        'snapshot': 'rendering=next=state;',
-        'stale': ['rendering.tab=1;'],
-    },
+    # Text owner publication is exercised by text_settings/Routing.cpp.
 }
 code = r'''
 #include "RustActivityAdapter.h"

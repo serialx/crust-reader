@@ -1,4 +1,4 @@
-if(APPLE)
+if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(SYNC_JSON_DIR "${XP_TEST_ARDUINOJSON_SRC}" CACHE PATH "ArduinoJson headers for sync oracle")
   if(EXISTS "${SYNC_JSON_DIR}/ArduinoJson.h")
     add_executable(SyncOracle Oracle.cpp Wire.cpp
@@ -11,6 +11,9 @@ if(APPLE)
       ${REPO_ROOT}/lib/Utf8/Utf8.cpp
       ${REPO_ROOT}/lib/Epub/Epub/htmlEntities.cpp
       ${REPO_ROOT}/lib/expat/ExpatErrors.cpp)
+    if(NOT APPLE)
+      target_sources(SyncOracle PRIVATE ${REPO_ROOT}/freeink-sdk/libs/font/FreeInkFont/third_party/freetype/src/base/md5.c)
+    endif()
     target_include_directories(SyncOracle PRIVATE stubs ${SYNC_JSON_DIR}
       ${REPO_ROOT}/lib/KOReaderSync ${REPO_ROOT}/lib/Epub ${REPO_ROOT}/lib/Utf8
       ${REPO_ROOT}/lib/HttpHeader ${REPO_ROOT}/lib/expat)

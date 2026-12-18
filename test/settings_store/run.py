@@ -99,6 +99,11 @@ def main():
     includes = [HERE/'stubs', args.source/'src', args.source/'lib/Serialization', args.source/'lib/KOReaderSync', ROOT/'src', ROOT/'lib/HttpHeader', ROOT/'lib/Epub', i18n, ROOT/'lib/BlePageTurner/include', ROOT/'freeink-sdk/libs/network/BleKeyboardHost/include', ROOT/'rust/crates/xp-ffi/include', json_source, args.mbedtls/'include', args.mbedtls/'library', ROOT/'test/sync_golden/stubs']
     flags = [f'-I{x}' for x in includes]
     subprocess.run(['cc', '-c', str(args.mbedtls/'library/base64.c'), *flags, '-DMBEDTLS_CONFIG_FILE="oracle_mbedtls.h"', '-o', str(args.build/'base64.o')], check=True)
+    if sys.platform != 'darwin':
+        md5 = ROOT / "freeink-sdk/libs/font/FreeInkFont/third_party/freetype/src/base/md5.c"
+        obj = args.build / 'md5.o'
+        subprocess.run(['cc', '-c', md5, '-o', obj], check=True)
+        flags.extend([f'-I{ROOT}', str(obj)])
     save.check(args, flags, args.record_settings_parent)
     if args.record_settings_parent:
         return

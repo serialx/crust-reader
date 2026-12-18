@@ -9,7 +9,8 @@ Inputs are synthetic and contain no real credentials or books.
 The host CMake configuration supplies ArduinoJson (pinned in
 `test/cmake/xp_test_arduinojson.cmake`). Build `SyncOracle`, then run
 `ctest --test-dir build/test -R SyncGoldens --output-on-failure`.
-The MD5 leaf uses macOS CommonCrypto, so this target currently runs on macOS.
+On macOS, the MD5 leaf uses CommonCrypto. On Linux it uses the pinned SDK's
+FreeType MD5 implementation.
 The storage, HTTP, heap, obfuscation MAC, and section cache leaves are deterministic
 stubs. The JSON library and sync implementation are real. The oracle does not
 qualify the network or SD hardware.

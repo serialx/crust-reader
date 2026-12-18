@@ -35,8 +35,10 @@ def read(path):
 
 
 class Image:
-    def __init__(self, work):
-        self.blob = (work / "firmware.elf").read_bytes()
+    def __init__(self, work, tool_prefix="riscv32-esp-elf-"):
+        self.elf = work / "firmware.elf"
+        self.addr2line = tool_prefix + "addr2line"
+        self.blob = self.elf.read_bytes()
         self.digest = hashlib.sha256(self.blob).hexdigest()
         rows = read(work / "inspection.json")
         assert rows["elf_sha256"] == self.digest
@@ -184,10 +186,10 @@ def reference_totals(folder=None):
     return totals
 
 
-def audit(out, reference, mode):
+def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
     from json_routes import baseline_kind
     work = out / "stack/candidate/default"
-    image = Image(work)
+    image = Image(work, tool_prefix)
     measured = read(work / "selected-production-chains.json")
     base = base_totals(reference) if mode == "base" else reference_totals(reference)
     assert measured["elf_sha256"] == image.digest and base["elf"] == BASE
@@ -1508,6 +1510,7 @@ def check_parent(report, parent):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tool-prefix", default="riscv32-esp-elf-")
     parser.add_argument("--audit", required=True, type=Path)
     parser.add_argument("--base-audit", type=Path, help="regenerate the pinned comparison totals from this audit")
     parser.add_argument("--parent-report", type=Path, help="also enforce growth against the integration parent in this mode")
@@ -1516,7 +1519,7 @@ if __name__ == "__main__":
     if not __debug__:
         parser.error("run the stack audit with assertions enabled")
     args = parser.parse_args()
-    report = audit(args.audit, args.base_audit, args.mode)
+    report = audit(args.audit, args.base_audit, args.mode, args.tool_prefix)
     if args.parent_report:
         check_parent(report, read(args.parent_report))
         print("Integration parent", {k: v for k, v in report["parent"].items() if k != "added"})

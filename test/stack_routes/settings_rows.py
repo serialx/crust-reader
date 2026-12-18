@@ -2,6 +2,8 @@
 
 import re
 import struct
+import subprocess
+from pathlib import Path
 
 SECTION = "SettingsActivity"
 SCENE = SECTION + "::buildRustScene(XpUiScene&)"
@@ -127,6 +129,71 @@ def rebuild_bounds(im, physical, linked, prefix, record):
                 record("settings-rows/rebuild/" + label + "/" + kind, "render", prefix + path, extra=extra)
 
 
+def delivery_lines():
+    """Locate both arms in this checkout, even if earlier edits moved them."""
+    source = Path(__file__).resolve().parents[2] / "rust/crates/xp-ffi/src/app/mod.rs"
+    lines = source.read_text().splitlines()
+    start, = [i for i, line in enumerate(lines) if "fn deliver_result(&self, parent: Target," in line]
+    sites = {}
+    for arm, argument in (("TextClosed", "core::ptr::null()"), ("Legacy", "original")):
+        call = f"(self.legacy.deliver_result)(parent.as_ptr(), {argument})"
+        line, = [i for i in range(start, len(lines)) if call in lines[i]]
+        assert any("ActivityResult::" + arm in s for s in lines[line-5:line])
+        sites[line + 1] = arm
+    return sites
+
+
+def bind_delivery(im, caller, deliver):
+    table = "ActivityManager::begin(XpAppRuntime const&)::legacy"
+    addr, _ = im.objects[table]
+    target, = struct.unpack("<I", im.bytes_at(addr + 32, 4))
+    assert im.address[target] == deliver, (table, target, deliver)
+
+    # LLVM can share the dispatch, or tail-call for TextClosed and call for
+    # Legacy. A register alone is ambiguous: Files reuses a5 later on.
+    sites = delivery_lines()
+    instructions = im.blocks[caller].splitlines()[1:]
+    slot = re.compile(r"\blw\s+(\w+),32\(a\d\)$")
+    jump = re.compile(r"\b(?:jr|jalr)\s+(\w+)$")
+    candidates = [(i, line.strip()) for i, line in enumerate(instructions)
+                  if slot.search(line) or jump.search(line)]
+    assert candidates, caller
+    pcs = [line.split(":")[0] for _, line in candidates]
+    locations = subprocess.check_output([im.addr2line, "-e", im.elf, *pcs], text=True).splitlines()
+    loads, transfers = {}, {}
+    for (i, line), location in zip(candidates, locations, strict=True):
+        match = re.search(r"\bcrates/xp-ffi/src/app/mod\.rs:(\d+)\b", location)
+        arm = sites.get(int(match[1])) if match else None
+        load = slot.search(line)
+        if not load and not arm:
+            continue
+        records = loads if load else transfers
+        assert arm and arm not in records, (caller, line, location)
+        records[arm] = (i, (load or jump.search(line))[1], line, location)
+
+    assert loads and loads.keys() == transfers.keys(), (caller, loads, transfers)
+    evidence = [f"{table}+32 = {target:#x}"]
+    for arm, (i, register, load, location) in loads.items():
+        j, dest, transfer, _ = transfers[arm]
+        assert i < j and register == dest, (caller, load, transfer)
+        evidence.extend([f"{arm} at {location}", load])
+        # A tail dispatch can restore saved registers via an outlined
+        # epilogue. Check that it returns through t0 and preserves the slot.
+        writes = re.compile(rf"\s\w+\s+{register},")
+        branch = re.compile(r"\s(?:b\w+|j|jr|jal|jalr|ret)\b")
+        for line in instructions[i+1:j]:
+            assert not writes.search(line), (caller, line)
+            if branch.search(line):
+                helper = re.search(r"\bjalr\s+t0,.*<(OUTLINED_FUNCTION_\d+)>$", line)
+                assert helper, (caller, line)
+                body = im.blocks[helper[1]].splitlines()[1:]
+                assert re.search(r"\bjr\s+t0$", body[-1]), helper[1]
+                assert not any(writes.search(op) or branch.search(op) for op in body[:-1]), helper[1]
+                evidence.append(line.strip())
+        evidence.append(transfer)
+    im.proof[caller, deliver] = evidence
+
+
 def input_prefixes(im, routes, linked):
     def prefixes_to(symbol):
         prefixes = set()
@@ -173,13 +240,7 @@ def input_prefixes(im, routes, linked):
     from files_rebind import DELIVER
     pop, = {p[-2] for p in prefixes_to(DELIVER) if ">::pop::<" in p[-2]}
     im.edge(pop, DELIVER)
-    table = "ActivityManager::begin(XpAppRuntime const&)::legacy"
-    addr, _ = im.objects[table]
-    target, = struct.unpack("<I", im.bytes_at(addr + 32, 4))
-    assert im.address[target] == deliver
-    load, = im.lines(DELIVER, r"lw\s+\w+,32\(a\d\)")
-    register = re.search(r"lw\s+(\w+),", load)[1]
-    im.indirect(DELIVER, deliver, register, [load, f"{table}+32 = {target:#x}"])
+    bind_delivery(im, DELIVER, deliver)
     delivery = [p + [DELIVER, deliver] for p in prefixes_to(pop) if "::with_result::receive" in p[-2]]
     assert delivery, pop
     handlers = sorted(n for n in im.frame if TOGGLE + "::{lambda" in n and "::_M_invoke(" in n

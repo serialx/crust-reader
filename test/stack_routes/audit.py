@@ -1550,7 +1550,7 @@ screen = None
 if options.screen_mode:
     screen = subprocess.run([sys.executable, HERE / "screen_stack.py", "--audit", out,
         *(["--base-audit", options.unit_base_audit] if options.unit_base_audit else []),
-        "--mode", options.screen_mode, "--output", out / "simple-screen-stack.json"])
+        "--tool-prefix", options.tool_prefix, "--mode", options.screen_mode, "--output", out / "simple-screen-stack.json"])
 run("report.py", out)
 if screen:
     screen.check_returncode()

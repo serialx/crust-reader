@@ -1,0 +1,70 @@
+"""Check shared and split Settings result dispatch against linked source sites."""
+
+import struct
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import settings_rows as rows
+
+TABLE = "ActivityManager::begin(XpAppRuntime const&)::legacy"
+SPLIT = """1000 <caller>:
+1000: 511c lw a5,32(a0)
+1002: 4581 li a1,0
+1003: 9002 jalr t0,8(t0) # 2000 <OUTLINED_FUNCTION_1>
+1004: 8782 jr a5
+1006: 5110 lw a2,32(a0)
+1008: 8522 mv a0,s0
+100a: 9602 jalr a2
+100c: 9782 jalr a5"""
+SITES = {"1000": "TextClosed", "1004": "TextClosed", "1006": "Legacy", "100a": "Legacy"}
+
+
+class Delivery(unittest.TestCase):
+    def bind(self, block, sites=SITES, target=0x1234, restored="s0"):
+        image = SimpleNamespace(
+            objects={TABLE: (0x4000, 56)}, address={0x1234: "deliver", 0x4321: "different"},
+            bytes_at=lambda addr, size: {(0x4020, 4): struct.pack("<I", target)}[addr, size],
+            blocks={"caller": block, "OUTLINED_FUNCTION_1":
+                    f"2000 <OUTLINED_FUNCTION_1>:\n2000: 4000 lw {restored},0(sp)\n2002: 8282 jr t0"},
+            proof={}, addr2line="tool-addr2line", elf="firmware.elf",
+        )
+        lines = {arm: line for line, arm in rows.delivery_lines().items()}
+
+        def locate(args, text):
+            self.assertEqual(args[:3], ["tool-addr2line", "-e", image.elf])
+            return "\n".join(f"./crates/xp-ffi/src/app/mod.rs:{lines.get(sites.get(pc), 0)}"
+                             for pc in args[3:])
+
+        with patch.object(rows.subprocess, "check_output", locate):
+            rows.bind_delivery(image, "caller", "deliver")
+        return "\n".join(image.proof["caller", "deliver"])
+
+    def test_shared_dispatch(self):
+        proof = self.bind(SPLIT.split("1006:")[0])
+        self.assertIn("1004: 8782 jr a5", proof)
+        self.assertIn("legacy+32 = 0x1234", proof)
+
+    def test_split_dispatch(self):
+        proof = self.bind(SPLIT)
+        for token in ("TextClosed at", "Legacy at", "1000:", "1004:", "1006:", "100a:"):
+            self.assertIn(token, proof)
+        self.assertNotIn("100c:", proof)
+
+    def test_reject_missing_load_or_jump_and_wrong_register(self):
+        for site in SITES:
+            with self.subTest(site=site), self.assertRaises(AssertionError):
+                self.bind("\n".join(line for line in SPLIT.splitlines() if not line.startswith(site + ":")))
+        for original, changed in (("jalr a2", "jalr a5"), ("jr a5", "jr a3"),
+                                  ("mv a0,s0", "mv a2,s0"), ("a2,32", "a2,28")):
+            with self.subTest(changed=changed), self.assertRaises(AssertionError):
+                self.bind(SPLIT.replace(original, changed))
+
+        with self.assertRaises(AssertionError):
+            self.bind(SPLIT, restored="a5")
+
+    def test_reject_crossed_sources_or_wrong_table_target(self):
+        with self.assertRaises(AssertionError):
+            self.bind(SPLIT, {**SITES, "1004": "Legacy", "100a": "TextClosed"})
+        with self.assertRaises(AssertionError):
+            self.bind(SPLIT, target=0x4321)

@@ -728,6 +728,12 @@ use the state record codec and control save ordering. The sleep driver saves
 between plugin delivery and activity exit. The native power lock and network
 remain live across the write. Settings saves run synchronously.
 
+After the reader closes and the sleep screen is on the panel, a successful
+sleep join lets [Rust](../../rust/crates/xp-ffi/src/app/epub/progress_sleep.rs)
+reopen the book from cache and map the pending position under the render lock.
+The book and any framebuffer loan end before the native upload. A failed load
+clears the pending request without rebuilding the cache.
+
 Reader time decisions call the Rust time service directly. Native callbacks
 supply the clock, floor storage, SNTP setup and wait operations. State-path
 reads return borrowed strings without a Rust sink. Document-ID sampling and

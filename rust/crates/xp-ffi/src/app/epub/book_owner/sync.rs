@@ -1,4 +1,4 @@
-//! Cache-only book for the native KOReader child. The reader session has
+//! Cache-only book for manual and sleep sync. The reader session has
 //! already released its book before the first network request.
 use super::{app_abi, cache, queries, ReaderBook, Text, XpEpubLeaves};
 use crate::app::epub::abi::{XpEpubBookBorrow, XpEpubBookView};
@@ -36,17 +36,7 @@ unsafe fn open(
     let out = NonNull::new(out)?;
     let mut path = Text::copy(unsafe { path.bytes() }?).ok()?;
     let cache = Text::copy(unsafe { cache.bytes() }?).ok()?;
-    let book = ReaderBook::load_for(
-        &mut path,
-        cache,
-        resources,
-        leaves,
-        now,
-        false,
-        true,
-        cache::Consumer::Native,
-    )
-    .ok()?;
+    let book = ReaderBook::load_sync(&mut path, cache, resources, leaves, now)?;
     let raw = ReaderBook::into_raw(book);
     let book = unsafe { raw.cast::<ReaderBook>().as_ref() };
     unsafe {
@@ -116,6 +106,49 @@ pub unsafe extern "C" fn xp_sync_book_test_open(
 }
 
 impl ReaderBook {
+    #[inline(never)]
+    pub(in crate::app::epub) fn load_sync(
+        path: &mut Text,
+        cache: Text,
+        resources: &'static app_abi::Resources,
+        leaves: &'static XpEpubLeaves,
+        now: unsafe extern "C" fn() -> u32,
+    ) -> Option<super::Box<Self>> {
+        Self::load_for(
+            path,
+            cache,
+            resources,
+            leaves,
+            now,
+            false,
+            true,
+            cache::Consumer::Native,
+        )
+        .ok()
+    }
+
+    // The native sleep snapshot used xp_book_metadata_cumulative, which
+    // reports the start of the window if the SD read fails.
+    pub(in crate::app::epub) fn sleep_progress(&self, spine: i32, fraction: f32) -> f32 {
+        use crate::book_limits::METADATA_WINDOW;
+        let size = self.cache.total_size;
+        if size == 0 {
+            return 0.0;
+        }
+        let cumulative = |index| {
+            self.cache
+                .cumulative(index)
+                .unwrap_or_else(|| self.cache.starts[(index as u32 / METADATA_WINDOW) as usize])
+                as usize
+        };
+        let previous = if spine >= 1 { cumulative(spine - 1) } else { 0 };
+        xp_core::book::progress(size as usize, previous, cumulative(spine), fraction)
+    }
+
+    pub(in crate::app::epub) fn sync_title_author(&self) -> (&[u8], &[u8]) {
+        (&self.metadata.title, &self.metadata.author)
+    }
+
     pub(in crate::app::epub) fn sync_metadata(
         &self,
         copy: impl FnOnce(&[u8], &[u8], &[u8], Option<f32>),

@@ -48,6 +48,14 @@ struct App<'a> {
     navigation: &'a Leaves,
     runtime: &'a Leaves,
 }
+impl App<'_> {
+    fn prepare_sleep_sync(&self) {
+        extern "C" {
+            fn prepare_sleep_sync();
+        }
+        unsafe { prepare_sleep_sync() };
+    }
+}
 mod driver {
     use super::*;
     include!(env!("SLEEP_DRIVER"));

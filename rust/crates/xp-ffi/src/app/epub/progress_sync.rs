@@ -1,4 +1,4 @@
-//! Manual sync owns a cache-only book after the original reader has exited.
+//! Manual or sleep sync owns a cache-only book after the original reader has exited.
 use super::{
     abi::XpEpubLeaves, app_abi::Runtime, progress_mapping, Native, Owner, Position, ReaderBook,
 };
@@ -47,17 +47,58 @@ pub struct Upload {
     sidecar: unsafe extern "C" fn(*mut c_void),
 }
 
+#[path = "progress_sleep.rs"]
+mod sleep;
+
+fn rich_position(
+    percentage: f32,
+    spine: i32,
+    page: i32,
+    pages: i32,
+    paragraph: u16,
+    has_paragraph: u8,
+) -> Rich {
+    Rich {
+        pct: (percentage.clamp(0.0, 1.0) * 1_000_000.0 + 0.5) as u32,
+        spine: spine as u16,
+        page: page as u16,
+        pages: pages.max(1) as u16,
+        paragraph,
+        has_paragraph,
+    }
+}
+
+impl ReaderBook {
+    fn write_extended(&self, mut write: impl FnMut(*const Metadata)) {
+        let copied = self.sync_metadata(|isbn, asin, series, index| {
+            let fields = Metadata {
+                isbn: Span::new(isbn),
+                asin: Span::new(asin),
+                series: Span::new(series),
+                index: index.unwrap_or_default(),
+                has_index: index.is_some().into(),
+            };
+            write(&fields);
+        });
+        if copied.is_err() {
+            write(core::ptr::null());
+        }
+    }
+}
+
 impl Upload {
     // The caller keeps the source path alive until write has copied the filename.
     #[inline(never)]
     unsafe fn build(&self, context: *mut c_void, options: &Options) {
-        let rich = (options.rich != 0).then(|| Rich {
-            pct: (options.local_percentage.clamp(0.0, 1.0) * 1_000_000.0 + 0.5) as u32,
-            spine: self.spine as u16,
-            page: self.page as u16,
-            pages: self.pages.max(1) as u16,
-            paragraph: self.paragraph,
-            has_paragraph: self.has_paragraph,
+        let rich = (options.rich != 0).then(|| {
+            rich_position(
+                options.local_percentage,
+                self.spine,
+                self.page,
+                self.pages,
+                self.paragraph,
+                self.has_paragraph,
+            )
         });
         let filename = (options.metadata != 0).then(|| {
             let path = unsafe { progress_mapping::span(self.path) };
@@ -77,19 +118,7 @@ impl Upload {
         }
         if options.extended != 0 {
             if let Some(book) = unsafe { book.cast::<ReaderBook>().as_ref() } {
-                let copied = book.sync_metadata(|isbn, asin, series, index| {
-                    let fields = Metadata {
-                        isbn: Span::new(isbn),
-                        asin: Span::new(asin),
-                        series: Span::new(series),
-                        index: index.unwrap_or_default(),
-                        has_index: index.is_some().into(),
-                    };
-                    unsafe { (self.extended)(context, &fields) };
-                });
-                if copied.is_err() {
-                    unsafe { (self.extended)(context, core::ptr::null()) };
-                }
+                book.write_extended(|fields| unsafe { (self.extended)(context, fields) });
             }
         }
         // Parser and ZIP are both gone before reading the plugin sidecar.

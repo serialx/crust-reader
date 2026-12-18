@@ -1,5 +1,5 @@
 #include <SyncBridge.h>
-#include <xp_ui_koreader.h>
+#include <xp_sleep_sync.h>
 
 #include "activities/reader/ProgressFile.h"
 
@@ -8,7 +8,65 @@ extern "C" uint32_t xp_test_koreader_resolve(const XpKoProgress*, void*, float, 
 
 extern "C" void xp_test_koreader_save(const XpKoServices*, XpSyncSpan, const XpSyncPosition*, const XpEpubLeaves*);
 
+extern "C" bool xp_test_sleep_map(void*, const XpSleepSync*, const XpSleepSnapshot*);
+
+static void checkSleepMapping(void* book, const std::shared_ptr<Epub>& epub) {
+  static XpSleepSnapshot input{};
+  static SavedProgressPosition expected;
+  static int writes;
+  const std::string path = "/books/chapter.epub";
+  input.path = syncSpan(path);
+  const XpSleepSync sink{
+      .snapshot = [](XpSleepSnapshot*) -> bool { std::abort(); },
+      .write =
+          [](XpSyncSpan xpath, float percentage, const XpSyncRich* rich, const XpSyncSpan* filename, XpSyncSpan title,
+             XpSyncSpan author) {
+            assert(++writes == 1);
+            assert(expected.xpath == std::string_view(reinterpret_cast<const char*>(xpath.data), xpath.len));
+            assert(expected.percentage == percentage);
+            assert(bool(rich) == input.rich && bool(filename) == input.metadata);
+            if (rich) {
+              assert(rich->pct == uint32_t(percentage * 1000000.0f + 0.5f));
+              assert(rich->spine == 0 && rich->page == input.local.page);
+              assert(rich->pages == (input.local.pages ? input.local.pages : 1));
+              assert(rich->has_paragraph == input.local.has_paragraph && rich->paragraph == input.local.paragraph);
+            }
+            assert(std::string_view(reinterpret_cast<const char*>(title.data), title.len) == "Title");
+            assert(std::string_view(reinterpret_cast<const char*>(author.data), author.len) == "Author");
+            if (filename)
+              assert(std::string_view(reinterpret_cast<const char*>(filename->data), filename->len) == "chapter.epub");
+          },
+      .extended = [](const XpKoMetadata*) { std::abort(); },
+      .sidecar = [] { assert(++writes == 2); },
+      .failed = [] { std::abort(); }};
+  // Fail the first size-window seek on both paths. Prime the shared window
+  // before comparing the remaining mappings on the same cache-only book.
+  for (int mode = -1; mode < 4; ++mode) {
+    if (mode == 0) assert(epub->getCumulativeSpineItemSize(0));
+    BookFault::failAt = mode < 0 ? 1 : 0;
+    input.local = {};
+    input.local.pages = mode ? 12 : 0;
+    input.local.page = mode ? 3 : 0;
+    input.local.has_offset = mode == 1;
+    input.local.offset = 10;
+    input.local.has_paragraph = mode == 2;
+    input.local.paragraph = 2;
+    input.metadata = mode > 1;
+    input.rich = mode != 1;
+    writes = 0;
+    puts("sync-reference");
+    BookFault::step = 0;
+    expected = ProgressMapper::toSavedProgress(epub, syncPosition(input.local));
+    puts("sync-candidate");
+    BookFault::step = 0;
+    assert(xp_test_sleep_map(book, &sink, &input));
+    puts("sync-end");
+    assert(writes == 1 + input.metadata);
+  }
+}
+
 static void checkSyncMapping(void* sync, const std::shared_ptr<Epub>& epub, const SavedProgressPosition& saved) {
+  checkSleepMapping(sync, epub);
   static bool locked = false;
   static const auto runtime = [] {
     auto rt = unexpectedAppRuntime();

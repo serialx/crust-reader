@@ -1,11 +1,10 @@
 #include <CrossPointPosition.h>
-#include <Epub.h>
 #include <HalStorage.h>
 #include <KOReaderCredentialStore.h>
 #include <Logging.h>
-#include <ProgressMapper.h>
+#include <SyncBridge.h>
+#include <xp_sleep_sync.h>
 
-#include <memory>
 #include <optional>
 #include <utility>
 
@@ -17,66 +16,11 @@ struct SleepBook {
   std::string path;
   std::string account;
   CrossPointPosition position;
-  KOReaderProgress progress;  // filled by prepareSleepSync()
+  KOReaderProgress progress;
 };
 // Lives only between the reader's pre-sleep hook and syncOnSleep().
 std::optional<SleepBook> sleepBook;
 }  // namespace
-
-KOReaderProgress syncEngine::localProgress(const std::string& documentHash, const std::string& bookPath, Epub* epub,
-                                           const CrossPointPosition& position, const SavedProgressPosition& saved) {
-  KOReaderProgress progress{};
-  progress.document = documentHash;
-  progress.progress = saved.xpath;
-  progress.percentage = saved.percentage;
-
-  // Rich position for server profiles that explicitly support the CrossPoint extension.
-  // The HTTP client enforces the same boundary before serializing the extension.
-  if (KOREADER_STORE.supportsRichProgress()) {
-    KOReaderRichPosition pos;
-    const float pct = saved.percentage < 0.0f ? 0.0f : saved.percentage > 1.0f ? 1.0f : saved.percentage;
-    pos.pctQ = static_cast<uint32_t>(pct * 1000000.0f + 0.5f);
-    pos.spineIndex = static_cast<uint16_t>(position.spineIndex);
-    pos.pageNumber = static_cast<uint16_t>(position.pageNumber);
-    pos.totalPages = static_cast<uint16_t>(position.totalPages > 0 ? position.totalPages : 1);
-    if (position.hasParagraphIndex) {
-      pos.paragraphIndex = position.paragraphIndex;
-    }
-    pos.xpath = saved.xpath;
-    progress.position = std::move(pos);
-  }
-
-  // Optionally include document metadata (KOReader PR #15306)
-  if (KOREADER_STORE.getSendMetadata()) {
-    KOReaderMetadata meta;
-    const auto lastSlash = bookPath.rfind('/');
-    meta.filename = (lastSlash != std::string::npos) ? bookPath.substr(lastSlash + 1) : bookPath;
-    if (epub) {
-      meta.title = epub->getTitle();
-      meta.authors = epub->getAuthor();
-      if (KOREADER_STORE.supportsExtendedMetadata()) {
-        Epub::SyncMetadata syncMetadata;
-        if (epub->loadSyncMetadata(syncMetadata)) {
-          meta.isbn = std::move(syncMetadata.isbn);
-          meta.asin = std::move(syncMetadata.asin);
-          meta.series = std::move(syncMetadata.series);
-          meta.seriesIndex = syncMetadata.seriesIndex;
-        } else {
-          LOG_DBG("SYNC", "Could not read extended EPUB metadata; sending core metadata only");
-        }
-      }
-    } else {
-      LOG_ERR("SYNC", "Epub unavailable for metadata; sending filename only");
-    }
-    // Plugin sidecar fields ("<book>.meta.json", written at download time via
-    // the catalog sidecar mechanism or /api/plugin-fs) ride along so a custom
-    // sync server can route progress by a service book id.
-    // A missing sidecar (the common case) leaves extraJson empty.
-    Storage.readFileToString("SYNC", bookPath + ".meta.json", 2 * 1024, meta.extraJson);
-    progress.metadata = std::move(meta);
-  }
-  return progress;
-}
 
 void syncEngine::noteSleepBook(const std::string& bookPath, const CrossPointPosition& position) {
   sleepBook = SleepBook{bookPath, SyncRequest::account(), position, {}};
@@ -90,20 +34,64 @@ void syncEngine::cancelSleepSync() { sleepBook.reset(); }
 
 bool syncEngine::sleepSyncPending() { return sleepBook.has_value(); }
 
-bool syncEngine::prepareSleepSync() {
-  if (!sleepBook) return false;
-  // Metadata only, as the manual sync does: no CSS, and no cache rebuild when it is missing.
-  auto epub = std::make_shared<Epub>(sleepBook->path, "/.crosspoint");
-  epub->setupCacheDir();
-  if (!epub->load(false, true)) {
-    LOG_ERR("SYNC", "Sync on sleep: could not load the book");
-    sleepBook.reset();
-    return false;
-  }
-  sleepBook->progress = localProgress("", sleepBook->path, epub.get(), sleepBook->position,
-                                      ProgressMapper::toSavedProgress(epub, sleepBook->position));
-  return true;
-}
+const XpSleepSync XP_SLEEP_SYNC{
+#if !CONFIG_IDF_TARGET_ESP32C3 && !FREEINK_BAND_ONLY
+    .lend_framebuffer = true,
+#else
+    .lend_framebuffer = false,
+#endif
+    .snapshot =
+        [](XpSleepSnapshot* out) {
+          if (!sleepBook) return false;
+          *out = {syncSpan(sleepBook->path), syncPosition(sleepBook->position), KOREADER_STORE.supportsRichProgress(),
+                  KOREADER_STORE.getSendMetadata(), KOREADER_STORE.supportsExtendedMetadata()};
+          return true;
+        },
+    .write =
+        [](XpSyncSpan xpath, float percentage, const XpSyncRich* rich, const XpSyncSpan* filename, XpSyncSpan title,
+           XpSyncSpan author) {
+          auto& progress = sleepBook->progress;
+          progress.progress.assign(reinterpret_cast<const char*>(xpath.data), xpath.len);
+          progress.percentage = percentage;
+          if (rich) {
+            auto& position = progress.position.emplace();
+            position.pctQ = rich->pct;
+            position.spineIndex = rich->spine;
+            position.pageNumber = rich->page;
+            position.totalPages = rich->pages;
+            if (rich->has_paragraph) position.paragraphIndex = rich->paragraph;
+            position.xpath = progress.progress;
+          }
+          if (filename) {
+            auto& meta = progress.metadata.emplace();
+            meta.filename.assign(reinterpret_cast<const char*>(filename->data), filename->len);
+            meta.title.assign(reinterpret_cast<const char*>(title.data), title.len);
+            meta.authors.assign(reinterpret_cast<const char*>(author.data), author.len);
+          }
+        },
+    .extended =
+        [](const XpKoMetadata* fields) {
+          if (!fields) {
+            LOG_DBG("SYNC", "Could not read extended EPUB metadata; sending core metadata only");
+            return;
+          }
+          auto& meta = *sleepBook->progress.metadata;
+          meta.isbn.assign(reinterpret_cast<const char*>(fields->isbn.data), fields->isbn.len);
+          meta.asin.assign(reinterpret_cast<const char*>(fields->asin.data), fields->asin.len);
+          meta.series.assign(reinterpret_cast<const char*>(fields->series.data), fields->series.len);
+          if (fields->has_index) meta.seriesIndex = fields->index;
+        },
+    .sidecar =
+        [] {
+          Storage.readBoundedFile("SYNC", sleepBook->path + ".meta.json", 2 * 1024,
+                                  sleepBook->progress.metadata->extraJson);
+        },
+    .failed =
+        [] {
+          LOG_ERR("SYNC", "Sync on sleep: could not load the book");
+          syncEngine::cancelSleepSync();
+        },
+};
 
 void syncEngine::syncOnSleep() {
   if (!sleepBook) return;

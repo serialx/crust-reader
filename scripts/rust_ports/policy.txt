@@ -975,6 +975,7 @@ owned xp_reader_history xp_sync_samples sync # Native reader history uses the Ru
 owned xp_reader_history xp_utf8_safe_truncate sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
 import xp_bookmark_digest # Hash one borrowed XPath into a fixed 16-byte identifier without retaining it.
 owned EPUB.child_sync xp_bookmark_sync sync # Rust borrows the sync request and merges the current book only.
+import XP_SLEEP_SYNC # Lend the pending snapshot, copy mapped fields, read the bounded sidecar or cancel. No Rust targets.
 import xp_reader_sleep_enabled # Sleep handoff copies any borrowed path or position before returning. No callbacks.
 import xp_reader_sleep_book # Sleep handoff copies any borrowed path or position before returning. No callbacks.
 import xp_reader_sleep_moved # Sleep handoff copies any borrowed path or position before returning. No callbacks.

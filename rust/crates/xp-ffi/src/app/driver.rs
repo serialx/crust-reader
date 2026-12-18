@@ -61,6 +61,7 @@ enum SleepPhase {
     #[cfg(not(any(test, feature = "app-test")))]
     Join,
     BeforeSave = 2,
+    BeforeSync,
     Finish,
 }
 
@@ -102,6 +103,10 @@ fn sleep(app: &App, timeout: bool) {
         (app.runtime.sleep_enter)(timeout, entry.as_mut_ptr(), SleepPhase::BeforeSave as u8);
         #[cfg(not(test))]
         crate::settings::save::save_sleep_state();
+        if (app.runtime.sleep_enter)(timeout, entry.as_mut_ptr(), SleepPhase::BeforeSync as u8) {
+            #[cfg(not(any(test, feature = "app-test")))]
+            app.prepare_sleep_sync();
+        }
         (app.runtime.sleep_enter)(timeout, entry.as_mut_ptr(), SleepPhase::Finish as u8);
     }
 }

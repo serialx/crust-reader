@@ -511,7 +511,7 @@ typedef struct {
   uint8_t (*ble_restart)(uint8_t phase, uint8_t light_on);
 #endif
   // Begin constructs one word for the lock and network. Optional Join reports success,
-  // BeforeSave updates state after delivery, and Finish consumes the word after the save.
+  // BeforeSave updates state, BeforeSync paints and joins, Finish uploads and consumes the word.
   bool (*sleep_enter)(bool from_timeout, uintptr_t* entry, uint8_t phase);
   void (*diagnostic)(uint8_t event, uint32_t first, uint32_t second);
   void* (*render_lock)(void);

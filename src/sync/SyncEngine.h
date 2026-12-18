@@ -5,9 +5,7 @@
 #include <optional>
 #include <string>
 
-class Epub;
 struct CrossPointPosition;
-struct SavedProgressPosition;
 
 // One sync of one book with the configured server.
 //
@@ -41,12 +39,6 @@ Pull pull(const std::string& bookPath, bool smartSync);
 // Uploads the position the user or smart sync chose.
 KOReaderSyncClient::Error push(const KOReaderProgress& progress);
 
-// Builds the upload for a local position: the rich position and book metadata
-// are included when the server type and settings allow them. epub may be null;
-// the metadata then carries the filename only.
-KOReaderProgress localProgress(const std::string& documentHash, const std::string& bookPath, Epub* epub,
-                               const CrossPointPosition& position, const SavedProgressPosition& saved);
-
 // Sync On Sleep. The reader records its book and position before sleep starts;
 // syncOnSleep() runs after the reader has closed, when its memory is free.
 void noteSleepBook(const std::string& bookPath, const CrossPointPosition& position);
@@ -55,9 +47,6 @@ void sleepBookMoved(const std::string& from, const std::string& to);
 bool sleepSyncPending();
 void cancelSleepSync();
 void uploadSleepProgress(const std::string& path, const std::string& account, KOReaderProgress& progress);
-
-// After closing the reader, map the snapshot under the render lock.
-bool prepareSleepSync();
 
 // With WiFi connected, consume the snapshot once. C3 holds the render lock.
 void syncOnSleep();

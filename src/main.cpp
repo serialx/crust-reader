@@ -405,25 +405,23 @@ class SleepNetwork {
 }
 
 // The reader has closed and the sleep image is already on the panel.
-[[gnu::noinline]] static void syncBookOnSleep(SleepNetwork& network) {
-  if (!syncEngine::sleepSyncPending()) return;
+[[gnu::noinline]] static bool joinForSleepSync(SleepNetwork& network) {
+  if (!syncEngine::sleepSyncPending()) return false;
 #if FREEINK_DEVICE_PICCO
   if (gpio.isUsbConnected()) {
     syncEngine::cancelSleepSync();
-    return;
+    return false;
   }
 #endif
   if (!network.join(false)) {
     syncEngine::cancelSleepSync();
-    return;
+    return false;
   }
-  {
-    RenderLock lock;
-#if !CONFIG_IDF_TARGET_ESP32C3 && !FREEINK_BAND_ONLY
-    GfxRenderer::FrameBufferLoan loan(renderer);
-#endif
-    if (!syncEngine::prepareSleepSync()) return;
-  }
+  return true;
+}
+
+static void uploadOnSleep() {
+  if (!syncEngine::sleepSyncPending()) return;
 #if CONFIG_IDF_TARGET_ESP32C3
   RenderLock lock;
 #endif
@@ -470,7 +468,7 @@ static bool holdSleepWhileUsbPowered() {
 }
 #endif
 
-enum class SleepPhase : uint8_t { Begin, Join, BeforeSave, Finish };
+enum class SleepPhase : uint8_t { Begin, Join, BeforeSave, BeforeSync, Finish };
 
 struct SleepEntry {
   HalPowerManager::Lock powerLock;
@@ -510,28 +508,31 @@ bool enterDeepSleep(bool fromTimeout, uintptr_t* storage, uint8_t phase) {
       APP_STATE.showBootScreen = false;
       return true;
     }
+    case SleepPhase::BeforeSync: {
+      auto& entry = *std::launder(reinterpret_cast<SleepEntry*>(storage));
+      activityManager.goToSleep(fromTimeout);
+      endReaderSleepPage();
+
+      if (entry.quickResume) {
+#if !FREEINK_BAND_ONLY
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+        if (!display.usesBandPath())
+#endif
+          saveSleepFrameBuffer();
+#endif
+      } else if (Storage.exists(SLEEP_FRAME_FILE)) {
+        // A stale Quick Resume frame must not replace the selected sleep screen during wake.
+        Storage.remove(SLEEP_FRAME_FILE);
+      }
+
+      return joinForSleepSync(entry.network);
+    }
     case SleepPhase::Finish:
       break;
   }
 
   auto& entry = *std::launder(reinterpret_cast<SleepEntry*>(storage));
-  auto& network = entry.network;
-  activityManager.goToSleep(fromTimeout);
-  endReaderSleepPage();
-
-  if (entry.quickResume) {
-#if !FREEINK_BAND_ONLY
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-    if (!display.usesBandPath())
-#endif
-      saveSleepFrameBuffer();
-#endif
-  } else if (Storage.exists(SLEEP_FRAME_FILE)) {
-    // A stale Quick Resume frame must not replace the selected sleep screen during wake.
-    Storage.remove(SLEEP_FRAME_FILE);
-  }
-
-  syncBookOnSleep(network);
+  uploadOnSleep();
 
   // Tear down WiFi so the modem power domain isn't held alive across deep sleep.
   // Wake from deep sleep is effectively a chip reset, so no state needs to survive.

@@ -14,6 +14,7 @@ mod sync;
 enum Owner<'a, 'lock> {
     Reader(&'a EpubSession, &'a ResourceAccess<'lock>),
     Sync(&'a ReaderBook),
+    Sleep(&'a ReaderBook),
 }
 struct Native<'a, 'lock> {
     owner: Owner<'a, 'lock>,
@@ -49,7 +50,7 @@ impl Native<'_, '_> {
                 session.check_resources(access);
                 (session.resources, session.leaves)
             }
-            Owner::Sync(book) => book.sync_resources(),
+            Owner::Sync(book) | Owner::Sleep(book) => book.sync_resources(),
         }
     }
     fn href(&self, spine: i32) -> Option<Text> {
@@ -163,6 +164,9 @@ impl<'parent, 'lock> Source for Native<'parent, 'lock> {
         result.map_or(-1, i64::from)
     }
     fn progress(&self, spine: i32, fraction: f32) -> Option<f32> {
+        if let Owner::Sleep(book) = self.owner {
+            return Some(book.sleep_progress(spine, fraction));
+        }
         let progress = unsafe { queries::progress(self.book.as_ptr(), spine, fraction) };
         if let (None, Owner::Reader(parent, _)) = (progress, &self.owner) {
             parent.loop_log_parts(1, &[b"Unreadable size window while saving mapped progress"]);

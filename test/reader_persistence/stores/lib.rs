@@ -26,7 +26,13 @@ impl Runtime {
 struct App {
     runtime: Runtime,
 }
+impl App {
+    fn prepare_sleep_sync(&self) {
+        unsafe { prepare_sleep_sync() };
+    }
+}
 extern "C" {
+    fn prepare_sleep_sync();
     fn record_sleep_event();
 }
 unsafe fn sleep_events(app: &App, timeout: bool, entry: *mut usize) {

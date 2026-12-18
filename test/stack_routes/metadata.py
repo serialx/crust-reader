@@ -126,13 +126,13 @@ for side in ("candidate",):
     edges = [witness(a, b) for a, b in zip(path, path[1:])]
     edges.append(witness(events, emit))
     runtime_instructions = register_call(driver, lambda reg, lines: loaded_from(reg, lines, 100))
-    assert len(runtime_instructions) == 3, driver
-    begin, before_save, finish = (int(site[-1].split(":")[0], 16) for site in runtime_instructions)
+    assert len(runtime_instructions) == 4, driver
+    begin, before_save, before_sync, finish = (int(site[-1].split(":")[0], 16) for site in runtime_instructions)
     select, = direct(driver, events)
     join, = register_call(events, lambda reg, lines: loaded_from(reg, lines, 100))
     drain, = direct(events, "xp_ffi::plugin::drain::before_sleep")
     save, = direct(driver, "xp_ffi::settings::save::save_sleep_state")
-    assert begin < int(select["pc"], 16) < before_save < int(save["pc"], 16) < finish
+    assert begin < int(select["pc"], 16) < before_save < int(save["pc"], 16) < before_sync < finish
     assert int(join[-1].split(":")[0], 16) < int(drain["pc"], 16)
     edges.append(witness(events, drain["name"]))
     edges.append({"caller": events, "target": slot, "address": hex(runtime_address),

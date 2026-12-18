@@ -230,11 +230,25 @@ void syncOnSleep() {
 extern "C" void run_sleep(uint8_t (*)(), bool (*)(bool, uintptr_t*, uint8_t));
 extern "C" bool wants_connect() { return pluginevents::wants; }
 extern "C" void before_sleep() { record("drain"); }
+extern "C" void prepare_sleep_sync() {
+  RenderLock lock;
+  syncEngine::prepareSleepSync();
+}
 void deliverSleepPluginEvents(SleepNetwork& network) {
   static SleepNetwork* current;
   current = &network;
   run_sleep([]() -> uint8_t { return WiFi.status() == WL_CONNECTED; },
-            [](bool, uintptr_t*, uint8_t phase) { return phase != 1 || current->join(true); });
+            [](bool, uintptr_t*, uint8_t phase) {
+              if (phase == 1) return current->join(true);
+#ifdef SPLIT_SYNC
+              if (phase == 3) {
+                record("sleep-page");
+                return joinForSleepSync(*current);
+              }
+              if (phase == 4) uploadOnSleep();
+#endif
+              return false;
+            });
   current = nullptr;
 }
 #endif
@@ -258,9 +272,13 @@ void run(bool plugin, int rows, int success, int level = 20, bool allowed = true
   file += "]}";
   SleepNetwork network(allowed);
   deliverSleepPluginEvents(network);
+#ifdef SPLIT_SYNC
+  assert(!joinForSleepSync(network));
+#else
   record("sleep-page");
   syncBookOnSleep(network);
   syncBookOnSleep(network);
+#endif
   const bool load = allowed && success >= 0 && (level < 0 || level >= 20);
   assert(loads == load && refreshes == (load && plugin) && writes == (load && rows > 0));
   assert(!fileLocked && !rowsLocked && !RenderLock::held && !syncEngine::pending);

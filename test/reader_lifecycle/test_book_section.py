@@ -29,7 +29,7 @@ def main():
         result = subprocess.run([str(binary), str(book), str(cache)], capture_output=True)
         assert result.returncode == 0, (result.returncode, result.stderr.decode(errors='replace')[-5000:])
         pairs = re.findall(rb'sync-reference\n(.*?)sync-candidate\n(.*?)sync-end\n', result.stdout, re.S)
-        assert len(pairs) == 27, len(pairs)
+        assert len(pairs) == 32, len(pairs)
 
         def operations(data):
             return [line for line in data.splitlines()

@@ -15,6 +15,17 @@ It checks directory discovery, dirty refresh, file sizes, upload root selection,
 invalid-magic cleanup and delete results under address/undefined-behavior
 sanitizers. Its directory fake supplies filesystem entries, not catalog results.
 
+The `web_transfer_activity` test joins the production transfer activity and
+server to the same event log. The six cases in `transfer.golden` were recorded
+at `08209e7f8`. They check join cancellation, failed server allocation, HTTP
+upload cancellation and completion, exit during a hotspot WebSocket upload,
+and explicit stop followed by destruction. Each HTTP case suspends and resumes
+services inside the pump before delivering the upload. The test checks the
+pump counts separately and omits repeated pump events, watchdog calls, route
+names, collected headers and most diagnostics from the log. The restart stub
+returns so the trace includes the subsequent font calls. Rendering, live radio and actual reboot
+timing are outside this fixture.
+
 Run through the host CMake build. CMake resolves ArduinoJson (pinned in
 `test/cmake/xp_test_arduinojson.cmake`) and generates the web page headers the
 server includes into the build tree, so no PlatformIO install is needed. For a

@@ -12,6 +12,7 @@ use super::{
 use crate::app::{
     app,
     clippings_facade::transfer::{xp_sync_clippings, Transport},
+    exchange,
     settings::NativeMemory,
     stable_owner::allocate,
     App, LaunchPayload, ModelCell, Owner, RenderGuard, Transition,
@@ -61,6 +62,8 @@ pub(in crate::app) struct Physical {
     write: unsafe extern "C" fn(Io, Span, f32, *const Rich),
     metadata: unsafe extern "C" fn(Io, Span, Span, Span),
     extended: unsafe extern "C" fn(Io, *const Metadata),
+    loan: unsafe extern "C" fn(Io, bool, bool) -> exchange::Loan,
+    clear_alternate: unsafe extern "C" fn(Io),
     orient: unsafe extern "C" fn(),
     body_font: unsafe extern "C" fn() -> i32,
     layout: unsafe extern "C" fn(*mut Layout, i32, bool),
@@ -74,17 +77,13 @@ pub(in crate::app) struct Physical {
 }
 unsafe extern "C" {
     pub(in crate::app) static XP_READER_SYNC: Physical;
-    fn xp_reader_sync_extensions(io: Io);
     fn xp_reader_sync_request(io: Io, method: Request, alternate: bool) -> u32;
-    fn xp_reader_sync_sidecar(io: Io);
 }
 
 #[repr(u8)]
 enum Request {
-    Fetch,
-    Upload,
-    Authenticate,
-    SignUp,
+    Authenticate = 2,
+    SignUp = 3,
 }
 
 #[repr(u8)]
@@ -410,7 +409,7 @@ impl ManualSync {
                 (XP_READER_SYNC.clip_close)(slot);
                 result
             };
-            xp_reader_sync_extensions(self.io);
+            exchange::extensions(&(XP_READER_SYNC.loan)(self.io, false, false));
             ok
         }
     }
@@ -494,11 +493,15 @@ unsafe extern "C" fn service(raw: Io, op: Operation, a: u32, b: u32) -> u32 {
         HashPrimary | HashAlternate => return owner.hash(matches!(op, HashAlternate)).into(),
         FetchPrimary => {
             if (XP_READER_SYNC.options)(owner.pct).clippings == 0 {
-                xp_reader_sync_extensions(io)
+                exchange::extensions(&(XP_READER_SYNC.loan)(io, false, false))
             }
-            return xp_reader_sync_request(io, Request::Fetch, false);
+            return exchange::progress(&(XP_READER_SYNC.loan)(io, false, false), false);
         }
-        FetchAlternate => return xp_reader_sync_request(io, Request::Fetch, true),
+        FetchAlternate => {
+            let result = exchange::progress(&(XP_READER_SYNC.loan)(io, false, true), false);
+            (XP_READER_SYNC.clear_alternate)(io);
+            return result;
+        }
         AdoptAlternate => (XP_READER_SYNC.adopt)(io),
         LoadBook => return owner.load_book().is_some().into(),
         ClipSync => return owner.extensions().into(),
@@ -506,7 +509,7 @@ unsafe extern "C" fn service(raw: Io, op: Operation, a: u32, b: u32) -> u32 {
         UploadSend => {
             let http = &*(XP_READER_SYNC.http)();
             let token = guard_enter(http.radio, http.diagnostics);
-            let result = xp_reader_sync_request(io, Request::Upload, false);
+            let result = exchange::progress(&(XP_READER_SYNC.loan)(io, true, false), true);
             guard_exit(token, http.radio, http.diagnostics);
             return result;
         }
@@ -542,7 +545,8 @@ unsafe extern "C" fn extended(raw: Io, fields: *const Metadata) {
     (XP_READER_SYNC.extended)((*raw.cast::<ManualSync>()).io, fields)
 }
 unsafe extern "C" fn sidecar(raw: Io) {
-    xp_reader_sync_sidecar((*raw.cast::<ManualSync>()).io)
+    let loan = (XP_READER_SYNC.loan)((*raw.cast::<ManualSync>()).io, true, false);
+    exchange::sidecar(&loan)
 }
 unsafe extern "C" fn read(raw: Io, alternate: u8, out: *mut Records) {
     let owner = &*raw.cast::<ManualSync>();

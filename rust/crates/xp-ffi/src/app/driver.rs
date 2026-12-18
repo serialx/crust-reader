@@ -63,6 +63,8 @@ enum SleepPhase {
     BeforeSave = 2,
     BeforeSync,
     Finish,
+    Upload,
+    Release,
 }
 
 #[cfg(not(any(test, feature = "app-test")))]
@@ -107,6 +109,13 @@ fn sleep(app: &App, timeout: bool) {
             #[cfg(not(any(test, feature = "app-test")))]
             app.prepare_sleep_sync();
         }
+        #[cfg(not(any(test, feature = "app-test")))]
+        super::exchange::sleep(
+            app.runtime,
+            timeout,
+            SleepPhase::Upload as u8,
+            SleepPhase::Release as u8,
+        );
         (app.runtime.sleep_enter)(timeout, entry.as_mut_ptr(), SleepPhase::Finish as u8);
     }
 }

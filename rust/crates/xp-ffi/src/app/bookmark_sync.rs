@@ -116,10 +116,10 @@ pub fn edit<N: AsRef<[u8]>>(
 
 #[repr(C)]
 pub struct Ports {
-    ctx: *mut c_void,
-    hash: Digest,
-    transfer: unsafe extern "C" fn(*mut c_void, u64, usize) -> usize,
-    save: unsafe extern "C" fn(*mut c_void, Span) -> bool,
+    pub(super) ctx: *mut c_void,
+    pub(super) hash: Digest,
+    pub(super) transfer: unsafe extern "C" fn(*mut c_void, u64, usize) -> usize,
+    pub(super) save: unsafe extern "C" fn(*mut c_void, Span) -> bool,
 }
 
 struct List {

@@ -63,6 +63,9 @@ const readerSync::Physical XP_READER_SYNC = {
           assert(rich && rich->pct == 250000 && rich->page == 2 && rich->pages == 10);
           trace.emplace_back("write");
         },
+    .loan = [](readerSync::Records& io, bool,
+               bool alternate) { return XpSyncLoan{{}, {}, alternate ? &io : nullptr, &io}; },
+    .clearAlternate = [](readerSync::Records&) {},
     .forget = [](void*) { trace.emplace_back("forget"); },
     .prepareHome =
         [] {
@@ -70,17 +73,50 @@ const readerSync::Physical XP_READER_SYNC = {
           return false;
         }};
 
-extern "C" void xp_reader_sync_extensions(void*) { trace.emplace_back("extensions"); }
-extern "C" uint32_t xp_reader_sync_request(void* records, uint8_t upload, bool alternate) {
-  if (upload >= 2) {
-    assert(!records && !alternate && upload <= 3);
-    trace.emplace_back(upload == 2 ? "login" : "register");
-    return fetch;
-  }
-  assert(records);
-  trace.emplace_back(upload ? "put" : alternate ? "get-other" : "get");
-  return upload ? uploadResult : fetch;
+extern "C" uint32_t xp_reader_sync_request(void* records, uint8_t method, bool alternate) {
+  assert(!records && !alternate && (method == 2 || method == 3));
+  trace.emplace_back(method == 2 ? "login" : "register");
+  return fetch;
 }
+
+namespace {
+uint32_t result;
+const XpExtensionHttp extensions{.account = [] {
+  trace.emplace_back("extensions");
+  return XpSyncAccount{};
+}};
+const XpProgressClient progress{
+    .open =
+        [](void*, const void* alternate, void*, bool put, XpSyncModel* model, XpSyncTransport* http) {
+          trace.emplace_back(put ? "put" : alternate ? "get-other" : "get");
+          result = put ? uploadResult : fetch;
+          *model = {nullptr,
+                    [](void*, uint32_t field) {
+                      XpSyncValue value{};
+                      if (result != 1 && (field == XP_SYNC_PROTOCOL_USERNAME || field == XP_SYNC_PROTOCOL_PASSWORD))
+                        value.text = {reinterpret_cast<const uint8_t*>("x"), 1};
+                      return value;
+                    },
+                    [](void*, uint32_t, XpSyncValue) {}};
+          *http = {nullptr,
+                   [](void*, uint32_t op, XpSyncSpan, XpSyncValue) {
+                     XpSyncValue value{};
+                     if (op == XP_SYNC_HTTP_HEAP && result != 7) {
+                       value.number = 60000;
+                       value.real = 30000;
+                     }
+                     if (op == XP_SYNC_HTTP_BEGIN) value.number = 1;
+                     if (op == XP_SYNC_HTTP_GET || op == XP_SYNC_HTTP_PUT) {
+                       constexpr int codes[] = {200, 0, -1, 401, 503, 200, 404, 0, 402};
+                       value.number = codes[result];
+                     }
+                     return value;
+                   },
+                   nullptr};
+        },
+    .close = [](void*) {}};
+}  // namespace
+const XpSyncExchange XP_SYNC_EXCHANGE{.progress = &progress, .http = &extensions};
 
 void manualSyncCases(XpEpubLeaves& leaves, XpAppRuntime& runtime, XpAppResources& resources) {
   static XpAppLegacy legacy{};

@@ -20,6 +20,8 @@ class HalClock {
   // Lend the same polling state and RTC callbacks to a synchronous Rust read.
   XpHalClock* readContext(XpHalClockServices& services) const;
 
+  uint32_t readAgeMs() const { return millis() - lastReadMs; }
+
   // True if an RTC is present on this device
   bool isAvailable() const { return state.available; }
 

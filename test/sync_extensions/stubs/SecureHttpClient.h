@@ -4,12 +4,19 @@
 #include <string>
 
 namespace fake {
+int progress(const std::string&, std::string&);
+int push(const std::string&);
 // Returns the response body; an empty body is sent as HTTP 500.
 inline std::function<std::string(const std::string& method, const std::string& url, const std::string& body)> server;
 }  // namespace fake
 namespace freeink {
 class SecureHttpClient {
  public:
+  std::string response;
+  int GET() { return fake::progress(url_, response); }
+  int sendRequest(const char*, const std::string& body) { return fake::push(body); }
+  const std::string& getString() const { return response; }
+  void end() {}
   void setInsecure() {}
   bool begin(const std::string& url) {
     url_ = url;

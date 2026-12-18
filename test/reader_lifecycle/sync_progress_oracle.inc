@@ -37,7 +37,9 @@ static void checkSleepMapping(void* book, const std::shared_ptr<Epub>& epub) {
               assert(std::string_view(reinterpret_cast<const char*>(filename->data), filename->len) == "chapter.epub");
           },
       .extended = [](const XpKoMetadata*) { std::abort(); },
-      .sidecar = [] { assert(++writes == 2); },
+      .sidecar = [](const char* file, size_t cap) {
+        assert(++writes == 2 && std::string_view(file) == "/books/chapter.epub.meta.json" && cap == 2048);
+      },
       .failed = [] { std::abort(); }};
   // Fail the first size-window seek on both paths. Prime the shared window
   // before comparing the remaining mappings on the same cache-only book.

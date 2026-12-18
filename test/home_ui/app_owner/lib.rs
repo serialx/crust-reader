@@ -2,6 +2,13 @@
 // Compile the production application bridge with the host allocator and test runtime.
 #[path = "../../../rust/crates/xp-ffi/src/app/mod.rs"]
 pub mod app;
+#[path = "../../../rust/crates/xp-ffi/src/hal/mod.rs"]
+mod hal;
+#[path = "../../../rust/crates/xp-ffi/src/sync/protocol.rs"]
+mod protocol;
+mod sync {
+    pub(crate) use super::protocol;
+}
 #[path = "../../../rust/crates/xp-ffi/src/ble.rs"]
 mod ble;
 #[path = "../../../rust/crates/xp-ffi/src/ble_runtime.rs"]
@@ -71,6 +78,9 @@ pub unsafe extern "C" fn xp_crc32(data: *const u8, len: usize) -> u32 {
 mod display_source;
 #[path = "../../../rust/crates/xp-ffi/src/page_plan/storage.rs"]
 mod page_plan_storage;
+extern crate alloc;
+#[path = "../../../rust/crates/xp-ffi/src/plugin/sidecar.rs"]
+pub(crate) mod sidecar;
 // Use the real catalog policy without enabling background event delivery in Home.
 #[cfg(test)]
 #[path = "../../../rust/crates/xp-ffi/src"]
@@ -87,6 +97,7 @@ use catalog_policy::{http_transfer, json_slice, web_jobs};
 mod plugin {
     #[cfg(test)]
     pub(crate) use crate::catalog_policy::plugin::{drain::catalog_fixture, xp_plugin_picker};
+    pub(crate) use super::sidecar;
     pub mod drain {
         pub(crate) fn after_join() {
             panic!("unexpected plugin drain in Home")

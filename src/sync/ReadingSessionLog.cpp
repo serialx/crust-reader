@@ -8,7 +8,6 @@
 #include <Memory.h>
 #include <TrustedTime.h>
 #include <Utf8.h>
-#include <esp_mac.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -19,20 +18,9 @@
 
 namespace {
 constexpr char LOG_PATH[] = "/.crosspoint/reading_sessions.jsonl";
-// Upload position in the log, kept per account so a new account receives the whole history.
-constexpr char STATE_PATH[] = "/.crosspoint/reading_sessions_sync.json";
-
-constexpr size_t BATCH_SIZE = 20;  // server limit per request
-// Bounds one manual sync to 200 sessions when a long history is first uploaded.
-constexpr size_t MAX_BATCHES = 10;
 constexpr size_t MAX_LINE = 512;
 constexpr int MAX_TITLE_BYTES = 80;
 
-// Server limits; a session outside them would make the server reject its whole batch.
-constexpr int64_t MIN_START = 946684800;  // 2000-01-01
-constexpr uint32_t MIN_SECONDS = 10;
-constexpr uint32_t MAX_SECONDS = 7 * 86400;
-constexpr int64_t MAX_FUTURE_SECONDS = 300;
 // Chip readings outside 2025-2100 were never set, or are a fault.
 constexpr int64_t MIN_CHIP_EPOCH = 1735689600;
 constexpr int64_t MAX_CHIP_EPOCH = 4102444800;
@@ -47,41 +35,8 @@ int utcOffsetMinutes(const time_t at) {
   return std::clamp(static_cast<int>((at - mktime(&utc)) / 60), -720, 840);
 }
 
-// Reads the line that starts at offset, without its newline, and moves offset past it.
-// An overlong line comes back empty. Returns false, leaving offset alone, when no
-// complete line is left: the end of the log, an unfinished last line, or a read error.
-bool readLine(HalFile& file, size_t& offset, char* line, const size_t size) {
-  size_t next = offset;
-  bool overlong = false;
-  while (file.seek(next)) {
-    const int got = file.read(line, size - 1);
-    if (got <= 0) return false;
-    if (const void* newline = memchr(line, '\n', got)) {
-      const size_t length = static_cast<const char*>(newline) - line;
-      line[overlong ? 0 : length] = '\0';
-      offset = next + length + 1;
-      return true;
-    }
-    if (static_cast<size_t>(got) < size - 1) return false;
-    overlong = true;
-    next += got;
-  }
-  return false;
-}
-
 bool isDocumentId(const char* document) {
   return strlen(document) == 32 && strspn(document, "0123456789abcdefABCDEF") == 32;
-}
-
-// Unique per device: every CrossPoint reader reports the same device id to the server.
-void formatSessionId(char* out, const size_t size, const int64_t start, const uint8_t* mac) {
-  snprintf(out, size, "%lld-%02x%02x%02x%02x%02x%02x", static_cast<long long>(start), mac[0], mac[1], mac[2], mac[3],
-           mac[4], mac[5]);
-}
-
-bool saveOffset(SyncRequest& sync, const std::string& account, size_t offset) {
-  const size_t used = xp_session_cursor(sync.body(), SyncRequest::BUFFER_SIZE, syncText(account), offset);
-  return used && Storage.writeFileAtomic(STATE_PATH, reinterpret_cast<const uint8_t*>(sync.body()), used);
 }
 
 // The clock chip's UTC epoch while it holds a plausible date.
@@ -117,8 +72,7 @@ bool readingSessionLog::append(const std::string& document, const std::string& b
   size_t length =
       xp_session_encode(line, MAX_LINE - 1, &entry, syncText(bookPath), label, startProgressBp, endProgressBp);
   if (length == 0) {
-    // upload() skips lines longer than its buffer, so a very long path is left out.
-
+    // The uploader skips lines longer than its buffer, so a very long path is left out.
     length = xp_session_encode(line, MAX_LINE - 1, &entry, {}, label, startProgressBp, endProgressBp);
   }
   if (length == 0) return false;
@@ -144,123 +98,6 @@ bool readingSessionLog::append(const std::string& document, const std::string& b
   file.close();
   if (!written) LOG_ERR("RSL", "Failed to append a reading session");
   return written;
-}
-
-bool readingSessionLog::upload(SyncRequest& sync) {
-  if (!Storage.exists(LOG_PATH)) return true;
-  HalFile file = Storage.open(LOG_PATH);
-  if (!file) return false;
-
-  const std::string account = SyncRequest::account();
-  size_t offset = 0;
-  if (Storage.exists(STATE_PATH)) {
-    std::string state;
-    if (!Storage.readFileToString("RSL", STATE_PATH, SyncRequest::BUFFER_SIZE, state) ||
-        !xp_session_offset(syncText(state), syncText(account), &offset))
-      return false;
-  }
-  // A log that shrank was replaced; start over. The server ignores sessions it already holds.
-  if (offset > file.size()) offset = 0;
-
-  uint8_t mac[6] = {};
-  esp_efuse_mac_get_default(mac);
-  // The later of both clocks, so neither a session stamped while the trusted clock ran ahead nor one
-  // stamped from a chip ahead of a lagging trusted clock is taken for a future one and skipped.
-  bool chipReadable = false;
-  const int64_t clock = clockNow(&chipReadable);
-  const int64_t now = std::max(trustedtime::trustedNow(), clock);
-  const std::string url = KOREADER_STORE.getBaseUrl() + "/api/v1/stats/sessions";
-  bool ok = true;
-  size_t consumed = offset;  // end of the last complete line read
-
-  // On the heap: the loop task's stack is small and TLS runs below this frame.
-  const auto lineBuffer = makeUniqueNoThrow<char[]>(MAX_LINE + 1);
-  if (!lineBuffer) return false;
-  char* const line = lineBuffer.get();
-  char sessionId[40];
-
-  for (size_t batch = 0; ok && batch < MAX_BATCHES; ++batch) {
-    // Written straight into the request buffer: every value is a number or checked hex, so nothing needs escaping.
-    char* const body = sync.body();
-    size_t length = snprintf(body, SyncRequest::BUFFER_SIZE, "{\"device_id\":\"%s\",\"items\":[", "crosspoint-reader");
-    int64_t starts[BATCH_SIZE];
-    size_t count = 0;
-    bool chipBatch = false;
-    bool endOfLog = false;
-    while (count < BATCH_SIZE) {
-      const size_t lineStart = consumed;
-      if (!readLine(file, consumed, line, MAX_LINE + 1)) {
-        endOfLog = true;
-        break;
-      }
-      SessionLine entry{};
-      if (!xp_session_read(syncText(line, strlen(line)), &entry)) continue;
-      const char* document = entry.document;
-      const int64_t start = entry.start;
-      const uint32_t seconds = entry.seconds;
-      const bool chipLine = entry.chip;
-      if (chipLine && !chipReadable && now > 0 && start + seconds > now + MAX_FUTURE_SECONDS) {
-        // Ahead of the trusted clock only because the chip that stamped it can't be read now:
-        // wait for the chip instead of dropping the session. Later sessions wait behind it.
-        consumed = lineStart;
-        endOfLog = true;
-        break;
-      }
-      // A session dated in the future was measured with a wrong clock; it stays in the log only.
-      if (!isDocumentId(document) || start < MIN_START || seconds < MIN_SECONDS || seconds > MAX_SECONDS ||
-          (now > 0 && start + seconds > now + MAX_FUTURE_SECONDS) ||
-          std::find(starts, starts + count, start) != starts + count) {
-        continue;
-      }
-      // One batch holds sessions from one clock: the server moves a whole batch by one amount.
-      if (count == 0) {
-        chipBatch = chipLine;
-      } else if (chipLine != chipBatch) {
-        consumed = lineStart;  // starts the next batch
-        break;
-      }
-      formatSessionId(sessionId, sizeof(sessionId), start, mac);
-      length += snprintf(body + length, SyncRequest::BUFFER_SIZE - length,
-                         "%s{\"session_id\":\"%s\",\"document\":\"%s\",\"started_at\":%lld,\"ended_at\":%lld,"
-                         "\"seconds\":%lu,\"utc_offset_minutes\":%d}",
-                         count ? "," : "", sessionId, document, static_cast<long long>(start),
-                         static_cast<long long>(start + seconds), static_cast<unsigned long>(seconds),
-                         std::clamp<int>(entry.zone, -720, 840));
-      starts[count++] = start;
-    }
-
-    if (count > 0) {
-      // The clock this batch's starts were stamped from, read as it is sent, so the server can
-      // compare it with real time and move the sessions back when that clock runs fast. It only
-      // shows an error the clock still has at upload.
-      // A chip batch leaves it out when the chip has no plausible reading.
-      int64_t deviceTime = 0;
-      if (!chipBatch) {
-        deviceTime = trustedtime::trustedNow();
-      } else if (!chipEpoch(deviceTime)) {
-        deviceTime = 0;
-      }
-      length += deviceTime > 0 ? snprintf(body + length, SyncRequest::BUFFER_SIZE - length, "],\"device_time\":%lld}",
-                                          static_cast<long long>(deviceTime))
-                               : snprintf(body + length, SyncRequest::BUFFER_SIZE - length, "]}");
-      const auto response = sync.transfer(url, length);
-      for (size_t i = 0; i < count && ok; ++i) {
-        formatSessionId(sessionId, sizeof(sessionId), starts[i], mac);
-        ok = xp_session_ack(response, syncText(sessionId, strlen(sessionId)));
-      }
-      if (!ok) {
-        LOG_ERR("RSL", "Server did not acknowledge reading sessions");
-        break;
-      }
-    }
-    if (consumed != offset) {
-      offset = consumed;
-      ok = saveOffset(sync, account, offset);
-    }
-    if (endOfLog) break;
-  }
-  file.close();
-  return ok;
 }
 
 extern "C" int64_t xp_reader_clock(bool* chip) { return readingSessionLog::clockNow(chip); }

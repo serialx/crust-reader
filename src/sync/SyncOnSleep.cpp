@@ -1,6 +1,8 @@
 #include <CrossPointPosition.h>
 #include <HalStorage.h>
 #include <KOReaderCredentialStore.h>
+#include <KOReaderDocumentId.h>
+#include <KOReaderSyncClient.h>
 #include <Logging.h>
 #include <SyncBridge.h>
 #include <xp_sleep_sync.h>
@@ -10,6 +12,8 @@
 
 #include "SyncEngine.h"
 #include "SyncRequest.h"
+#include "activities/RenderLock.h"
+#include "clippings/ClippingSync.h"
 
 namespace {
 struct SleepBook {
@@ -81,11 +85,8 @@ const XpSleepSync XP_SLEEP_SYNC{
           meta.series.assign(reinterpret_cast<const char*>(fields->series.data), fields->series.len);
           if (fields->has_index) meta.seriesIndex = fields->index;
         },
-    .sidecar =
-        [] {
-          Storage.readBoundedFile("SYNC", sleepBook->path + ".meta.json", 2 * 1024,
-                                  sleepBook->progress.metadata->extraJson);
-        },
+    .sidecar = [](const char* path,
+                  size_t cap) { Storage.readBoundedFile("SYNC", path, cap, sleepBook->progress.metadata->extraJson); },
     .failed =
         [] {
           LOG_ERR("SYNC", "Sync on sleep: could not load the book");
@@ -93,9 +94,39 @@ const XpSleepSync XP_SLEEP_SYNC{
         },
 };
 
-void syncEngine::syncOnSleep() {
-  if (!sleepBook) return;
+namespace {
+struct Upload {
+#if CONFIG_IDF_TARGET_ESP32C3
+  RenderLock lock;
+#endif
   SleepBook book = std::move(*sleepBook);
+  std::string hash;
+  KOReaderProgress remote{};
+};
+}  // namespace
+
+bool syncEngine::syncOnSleep(XpSleepUpload& upload) {
+  if (!sleepBook) return false;
+  static_assert(sizeof(Upload) <= sizeof(upload.storage) && alignof(Upload) <= alignof(XpSleepUpload));
+  auto& state = *new (upload.storage) Upload;
   sleepBook.reset();
-  uploadSleepProgress(book.path, book.account, book.progress);
+  auto& book = state.book;
+  if (KOREADER_STORE.hasCredentials() && SyncRequest::account() == book.account) {
+    state.hash = KOREADER_STORE.getMatchMethod() == DocumentMatchMethod::FILENAME
+                     ? KOReaderDocumentId::calculateFromFilename(book.path)
+                     : KOReaderDocumentId::calculate(book.path);
+  }
+  if (state.hash.empty()) {
+    state.~Upload();
+    return false;
+  }
+  upload.clipped = !KOREADER_STORE.getSyncClippings() || clippingSync::run(book.path, state.hash);
+  upload.get = {syncSpan(book.path), syncSpan(state.hash), &state.hash, &state.remote};
+  upload.account = syncSpan(book.account);
+  upload.local = &book.progress;
+  return true;
+}
+
+void syncEngine::releaseSleepUpload(XpSleepUpload& upload) {
+  std::launder(reinterpret_cast<Upload*>(upload.storage))->~Upload();
 }

@@ -18,7 +18,7 @@ typedef struct {
   void (*write)(XpSyncSpan xpath, float percentage, const XpSyncRich*, const XpSyncSpan* filename, XpSyncSpan title,
                 XpSyncSpan author);
   void (*extended)(const XpKoMetadata*);
-  void (*sidecar)(void);
+  void (*sidecar)(const char* path, size_t cap);
   void (*failed)(void);
 } XpSleepSync;
 extern const XpSleepSync XP_SLEEP_SYNC;

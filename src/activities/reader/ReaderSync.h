@@ -2,6 +2,7 @@
 
 #include <xp_clippings.h>
 #include <xp_http_transfer.h>
+#include <xp_sync_exchange.h>
 #include <xp_ui_koreader.h>
 
 class GfxRenderer;
@@ -37,6 +38,8 @@ struct Physical {
   void (*write)(Records&, XpSyncSpan, float, const XpSyncRich*);
   void (*metadata)(Records&, XpSyncSpan, XpSyncSpan, XpSyncSpan);
   void (*extended)(Records&, const XpKoMetadata*);
+  XpSyncLoan (*loan)(Records&, bool put, bool alternate);
+  void (*clearAlternate)(Records&);
   void (*orient)();
   int (*bodyFont)();
   void (*layout)(XpKoLayout*, int, bool);

@@ -15,12 +15,23 @@ pub unsafe extern "C" fn xp_crc32(bytes: *const u8, len: usize) -> u32 {
     let _ = (bytes, len);
     panic!("recents/state must not call credential CRC")
 }
+#[derive(Clone, Copy)]
 struct Runtime {
     sleep_enter: unsafe extern "C" fn(bool, *mut usize, u8) -> bool,
 }
 impl Runtime {
     fn frontlight_set(&self, value: u8) {
         assert_eq!(value, 0);
+    }
+}
+mod exchange {
+    pub fn sleep(runtime:super::Runtime, timeout:bool, start:u8, release:u8) {
+        let mut slot=0;
+        unsafe {
+            if (runtime.sleep_enter)(timeout,&mut slot,start) {
+                (runtime.sleep_enter)(timeout,&mut slot,release);
+            }
+        }
     }
 }
 struct App {

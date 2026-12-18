@@ -947,22 +947,9 @@ import XP_EPUB_OPTIONS # Borrow locked labels and touch geometry. List rows loan
 import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.
 import XP_READER_SYNC # Borrow settings, radio and clipping transport, native record buffers, layout and masks. The presentation receipt keeps replay only until forget under the render lock. No Rust targets.
-import xp_reader_sync_extensions # Synchronous bookmark probe and bookmark/session exchange on borrowed path and hash. SX1 (sync extension transport in Rust for both callers) removes it.
-import xp_reader_sync_request # Synchronous progress GET or PUT with records, or account login or creation without records. SX1 (sync extension transport in Rust for both callers) removes it.
-import xp_reader_sync_sidecar # Read up to 2 KiB of plugin JSON into the outgoing record. SX1 (sync extension transport in Rust for both callers) removes it.
-owned xp_reader_sync_extensions xp_bookmark_sync sync # SX1 (sync extension transport in Rust for both callers) removes it.
-owned xp_reader_sync_extensions xp_hal_clock_read sync # SX1 (sync extension transport in Rust for both callers) removes it.
-owned xp_reader_sync_extensions xp_hal_read_string sync # SX1 (sync extension transport in Rust for both callers) removes it.
-owned xp_reader_sync_extensions xp_hal_time_now sync # SX1 (sync extension transport in Rust for both callers) removes it.
-owned xp_reader_sync_extensions xp_session_ack sync # SX1 (sync extension transport in Rust for both callers) removes it.
-owned xp_reader_sync_extensions xp_session_cursor sync # SX1 (sync extension transport in Rust for both callers) removes it.
-owned xp_reader_sync_extensions xp_session_offset sync # SX1 (sync extension transport in Rust for both callers) removes it.
-owned xp_reader_sync_extensions xp_session_read sync # SX1 (sync extension transport in Rust for both callers) removes it.
-owned xp_reader_sync_extensions xp_sync_base_url sync # SX1 (sync extension transport in Rust for both callers) removes it.
-owned xp_reader_sync_extensions xp_sync_offered sync # SX1 (sync extension transport in Rust for both callers) removes it.
-owned xp_reader_sync_request xp_sync_base_url sync # SX1 (sync extension transport in Rust for both callers) removes it.
-owned xp_reader_sync_request xp_sync_request sync # SX1 (sync extension transport in Rust for both callers) removes it.
-owned xp_reader_sync_sidecar xp_hal_read_string sync # SX1 (sync extension transport in Rust for both callers) removes it.
+import XP_SYNC_EXCHANGE # Synchronous HTTP/TLS bytes, credential fields, progress records, HAL storage, clock, MAC and diagnostics. No Rust targets.
+import xp_reader_sync_request # L16 login and account creation only, pending the Rust account exchange.
+owned xp_reader_sync_request xp_sync_request sync # Native account requests still call the Rust protocol.
 import xp_reader_clock # Session timestamps borrow one bool out-parameter and the existing HAL clocks synchronously.
 import xp_reader_history # The history append borrows path and title only until return. No callbacks or retained pointers.
 physical xp_reader_clock xp_hal_clock_read xp_hal_time_now # The same RTC and trusted time sources used by the native readers.
@@ -980,14 +967,7 @@ import xp_reader_sleep_book # Sleep handoff copies any borrowed path or position
 import xp_reader_sleep_moved # Sleep handoff copies any borrowed path or position before returning. No callbacks.
 owned xp_reader_sleep_book xp_sync_base_url sync # Copy the selected server into the short-lived account snapshot.
 physical Runtime.display_poll xp_display_execute xp_display_execute_source # Controller idle finishes outstanding panel transfers through the locked driver.
-owned Runtime.sleep_enter xp_bookmark_sync sync # Rust borrows the sync request and merges the current book only.
 owned Runtime.sleep_enter xp_sync_clippings sync # Rust drives clipping sync over a synchronous HTTP and scratch loan. Card R4c removes this temporary entry.
-owned Runtime.sleep_enter xp_hal_clock_read clock # Reading session upload uses the cached UTC sample to correct session timestamps.
-owned Runtime.sleep_enter xp_session_ack sync # The native sync transport uses the Rust extension codec on borrowed bytes.
-owned Runtime.sleep_enter xp_session_cursor sync # The native sync transport uses the Rust extension codec on borrowed bytes.
-owned Runtime.sleep_enter xp_session_offset sync # The native sync transport uses the Rust extension codec on borrowed bytes.
-owned Runtime.sleep_enter xp_session_read sync # The native sync transport uses the Rust extension codec on borrowed bytes.
-owned Runtime.sleep_enter xp_sync_offered sync # The native sync transport uses the Rust extension codec on borrowed bytes.
 owned EPUB.end_close xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned Legacy.create xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned xp_native_definition_band_prepare xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.

@@ -1,12 +1,13 @@
 #include "KOReaderSyncClient.h"
 
 #include <HalMemory.h>
+#include <KOReaderCredentialStore.h>
 #include <Logging.h>
 #include <SecureHttpClient.h>
+#include <xp_sync_exchange.h>
 
 #include <optional>
 
-#include "KOReaderCredentialStore.h"
 #include "KOReaderXPath.h"
 #include "SyncBridge.h"
 int KOReaderSyncClient::lastHttpCode = 0;
@@ -148,8 +149,8 @@ XpSyncValue call(void* raw, uint32_t op, XpSyncSpan key, XpSyncValue v) {
       KOReaderSyncClient::lastHttpCode = v.number;
       break;
     case XP_SYNC_HTTP_URL_RESET:
-      c.url = KOREADER_STORE.getBaseUrl();
-      break;
+      c.url.clear();
+      return text(KOREADER_STORE.getServerUrl());
     case XP_SYNC_HTTP_URL_APPEND:
       c.url.append(reinterpret_cast<const char*>(key.data), key.len);
       break;
@@ -257,15 +258,34 @@ KOReaderSyncClient::Error KOReaderSyncClient::createUser() {
   Session session;
   return run(1, session);
 }
+#ifdef XP_APP_TEST
+// The wire fixtures drive the same Rust entry as the reader and sleep.
+extern "C" uint32_t xp_test_sync_progress(const XpProgressClient*, const XpSyncLoan*, bool);
 KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& document, KOReaderProgress& out) {
-  Session session;
-  session.document = &document;
-  session.output = &out;
-  return run(2, session);
+  const XpSyncLoan loan{{}, {}, &document, &out};
+  return static_cast<Error>(xp_test_sync_progress(&XP_PROGRESS_CLIENT, &loan, false));
 }
 KOReaderSyncClient::Error KOReaderSyncClient::updateProgress(const KOReaderProgress& progress) {
-  Session session;
-  session.input = &progress;
-  return run(3, session);
+  const XpSyncLoan loan{{}, {}, nullptr, const_cast<KOReaderProgress*>(&progress)};
+  return static_cast<Error>(xp_test_sync_progress(&XP_PROGRESS_CLIENT, &loan, true));
 }
+#endif
 const char* KOReaderSyncClient::errorString(Error error) { return xp_sync_error_string(error); }
+
+// Rust supplies an aligned stack slot and closes it before releasing the record.
+const XpProgressClient XP_PROGRESS_CLIENT{
+    .open =
+        [](void* slot, const void* document, void* record, bool put, XpSyncModel* model, XpSyncTransport* transport) {
+          static_assert(sizeof(Session) <= 144 * sizeof(uintptr_t) && alignof(Session) <= alignof(uint64_t));
+          auto* session = new (slot) Session;
+          if (put) {
+            session->input = static_cast<KOReaderProgress*>(record);
+          } else {
+            session->document = static_cast<const std::string*>(document);
+            session->output = static_cast<KOReaderProgress*>(record);
+          }
+          *model = {session, get, set};
+          *transport = {session, call, diagnostic};
+        },
+    .close = [](void* slot) { static_cast<Session*>(slot)->~Session(); },
+};

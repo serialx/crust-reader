@@ -12,7 +12,10 @@
 #include <vector>
 
 #include "CrossPointPosition.h"
+// Only the historical effects fixture implements the native progress methods.
+#define XP_APP_TEST
 #include "KOReaderSyncClient.h"
+#undef XP_APP_TEST
 #include "ProgressComparison.h"
 
 void trace(const char* format, ...) {

@@ -12,7 +12,7 @@ sleep = a.build.resolve()/'sleep.rs'
 # Exercise the shipping branch with fixture event and network callbacks.
 phase = driver.index('#[repr(u8)]\nenum SleepPhase')
 entry = driver[phase:driver.index('}', phase) + 1] + '\n' + driver[driver.index('fn sleep('):driver.index('fn toggle_light(')]
-sleep.write_text(entry.replace('#[cfg(not(any(test, feature = "app-test")))]', ''))
+sleep.write_text(entry.replace('super::exchange::sleep', 'exchange::sleep').replace('#[cfg(not(any(test, feature = "app-test")))]', ''))
 env['SLEEP_DRIVER'] = str(sleep)
 main = (ROOT/'src/main.cpp').read_text()
 (a.build/'sleep.inc').write_text(main[main.index('enum class SleepPhase'):main.index('namespace {\nvoid mappedSnapshot')])

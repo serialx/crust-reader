@@ -22,7 +22,7 @@ struct SleepSync {
     snapshot: unsafe extern "C" fn(*mut Snapshot) -> bool,
     write: unsafe extern "C" fn(Span, f32, *const Rich, *const Span, Span, Span),
     extended: unsafe extern "C" fn(*const Metadata),
-    sidecar: unsafe extern "C" fn(),
+    sidecar: unsafe extern "C" fn(*const core::ffi::c_char, usize),
     failed: unsafe extern "C" fn(),
 }
 
@@ -89,7 +89,11 @@ impl SleepSync {
             if snapshot.extended {
                 book.write_extended(|fields| unsafe { (self.extended)(fields) });
             }
-            unsafe { (self.sidecar)() };
+            unsafe {
+                crate::app::exchange::sidecar_path(snapshot.path, |path, cap| {
+                    (self.sidecar)(path, cap)
+                });
+            }
         }
         Some(())
     }

@@ -1,7 +1,6 @@
 #include "ReaderSync.h"
 
 #include <GfxRenderer.h>
-#include <HalStorage.h>
 #include <KOReaderCredentialStore.h>
 #include <KOReaderSyncClient.h>
 #include <Memory.h>
@@ -17,7 +16,6 @@
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "network/HttpTransfer.h"
-#include "sync/SyncEngine.h"
 
 extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
@@ -53,29 +51,16 @@ XpKoRecord record(const KOReaderProgress& value) {
   return row;
 }
 }  // namespace
-extern "C" void xp_reader_sync_extensions(const Records& io) {
-  syncEngine::syncProgressExtensions(io.path, io.primary);
-}
-enum class SyncRequestKind : uint8_t { Fetch, Upload, Authenticate, SignUp };
-extern "C" uint32_t xp_reader_sync_request(Records* records, SyncRequestKind method, bool alternate) {
+// Keep the original request tags and ABI for account screens.
+enum class SyncRequestKind : uint8_t { Authenticate = 2, SignUp = 3 };
+extern "C" uint32_t xp_reader_sync_request(Records*, SyncRequestKind method, bool) {
   switch (method) {
     case SyncRequestKind::Authenticate:
       return KOReaderSyncClient::authenticate();
     case SyncRequestKind::SignUp:
       return KOReaderSyncClient::createUser();
-    case SyncRequestKind::Upload:
-      return KOReaderSyncClient::updateProgress(records->scratch);
-    case SyncRequestKind::Fetch:
-      break;
   }
-  auto& io = *records;
-  if (!alternate) return KOReaderSyncClient::getProgress(io.primary, io.remote);
-  const auto result = KOReaderSyncClient::getProgress(io.alternate, io.scratch);
-  std::string{}.swap(io.alternate);
-  return result;
-}
-extern "C" void xp_reader_sync_sidecar(Records& io) {
-  Storage.readFileToString("KOSync", io.path + ".meta.json", 2 * 1024, io.scratch.metadata->extraJson);
+  return KOReaderSyncClient::AUTH_FAILED;
 }
 const Physical XP_READER_SYNC = {
     .create =
@@ -150,6 +135,12 @@ const Physical XP_READER_SYNC = {
           meta.series = copy(fields->series);
           if (fields->has_index) meta.seriesIndex = fields->index;
         },
+    .loan =
+        [](Records& io, bool put, bool alternate) {
+          auto& hash = alternate ? io.alternate : io.primary;
+          return XpSyncLoan{syncSpan(io.path), syncSpan(hash), &hash, put || alternate ? &io.scratch : &io.remote};
+        },
+    .clearAlternate = [](Records& io) { std::string{}.swap(io.alternate); },
     .orient = [] { ReaderUtils::applyOrientation(renderer, SETTINGS.orientation); },
     .bodyFont = []() -> int { return uiScaleSpec().bodyFontId; },
     .layout =

@@ -5,7 +5,11 @@
 #include <KOReaderCredentialStore.h>
 #include <KOReaderDocumentId.h>
 #include <KOReaderSyncClient.h>
+#include <SecureHttpClient.h>
+#include <SyncBridge.h>
 #include <TrustedTime.h>
+#include <activities/RenderLock.h>
+#include <xp_sleep_sync.h>
 
 #include <cassert>
 #include <cstdio>
@@ -18,27 +22,30 @@
 #include "sync/SyncRequest.h"
 #include "util/BookmarkUtil.h"
 
-// The KOSync progress client and document ids are replaced by fakes: the engine's sequencing is under test.
+extern "C" bool xp_test_sync_sessions();
+extern "C" bool xp_test_sync_bookmarks(XpSyncSpan, XpSyncSpan);
+extern "C" uint32_t xp_test_sync_pull(const XpSyncLoan*, bool);
+extern "C" void xp_test_sync_upload(const XpSleepUpload*);
+
 std::vector<std::string> progressFetches;
 bool primaryProgressMissing = false;
 int pushes = 0;
 bool failPull = false;
 bool switchDuringPull = false;
 float serverPosition = 0;
-int KOReaderSyncClient::lastHttpCode = 0;
-KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& documentHash, KOReaderProgress& out) {
-  progressFetches.push_back(documentHash);
-  if (failPull) return NETWORK_ERROR;
+int fake::progress(const std::string& url, std::string& out) {
+  assert(url == "https://sync.test/syncs/progress/filename-id?position_kinds=locator,percentage");
+  progressFetches.push_back("filename-id");
+  if (failPull) return -1;
   if (switchDuringPull) syncCredentials.account = "changed";
-  out.percentage = serverPosition;
-  const bool primary = documentHash == "filename-id";
-  if (primary && primaryProgressMissing) return NOT_FOUND;
-  out.progress = primary ? "/primary" : "/alternate";
-  return OK;
+  if (primaryProgressMissing) return 404;
+  out = R"({"progress":"/primary","percentage":)" + std::to_string(serverPosition) + "}";
+  return 200;
 }
-KOReaderSyncClient::Error KOReaderSyncClient::updateProgress(const KOReaderProgress&) {
+int fake::push(const std::string& body) {
+  assert(RenderLock::held && body.find(R"("document":"filename-id")") != std::string::npos);
   ++pushes;
-  return OK;
+  return 200;
 }
 std::string KOReaderDocumentId::calculate(const std::string&) { return "binary-id"; }
 std::string KOReaderDocumentId::calculateFromFilename(const std::string&) { return "filename-id"; }
@@ -88,14 +95,13 @@ void sessionsUploadOnce() {
   const std::string grown(log.begin(), log.end());
   assert(grown.find("\"title\":\"Long\"}\n") != std::string::npos && grown.find("ppp") == std::string::npos);
 
-  SyncRequest sync;
   // A server that does not list the stored ids leaves everything queued.
-  assert(!readingSessionLog::upload(sync));
+  assert(!xp_test_sync_sessions());
   assert(uploads.size() == 1);
 
   uploads.clear();
   acknowledge = true;
-  assert(readingSessionLog::upload(sync));
+  assert(xp_test_sync_sessions());
   assert(uploads.size() == 2);
   JsonDocument first;
   deserializeJson(first, uploads[0]);
@@ -113,12 +119,12 @@ void sessionsUploadOnce() {
   assert(acceptedCount(uploads[1]) == 3);
 
   uploads.clear();
-  assert(readingSessionLog::upload(sync));
+  assert(xp_test_sync_sessions());
   assert(uploads.empty());
 
   // Only sessions added since the last upload are sent.
   assert(readingSessionLog::append(document, book, "A \"quoted\" title", 1700100000, false, 45, 0, 0));
-  assert(readingSessionLog::upload(sync));
+  assert(xp_test_sync_sessions());
   assert(uploads.size() == 1 && acceptedCount(uploads[0]) == 1);
 
   // A power cut left an unfinished line. The next session starts on its own line and is uploaded.
@@ -127,16 +133,16 @@ void sessionsUploadOnce() {
   bytes.insert(bytes.end(), cut, cut + sizeof(cut) - 1);
   assert(readingSessionLog::append(document, book, "After the cut", 1700200000, false, 45, 0, 0));
   uploads.clear();
-  assert(readingSessionLog::upload(sync));
+  assert(xp_test_sync_sessions());
   assert(uploads.size() == 1 && acceptedCount(uploads[0]) == 1);
 
   // An unfinished last line is not uploaded, and the upload position stays in front of it.
   bytes.insert(bytes.end(), cut, cut + sizeof(cut) - 1);
   uploads.clear();
-  assert(readingSessionLog::upload(sync));
+  assert(xp_test_sync_sessions());
   assert(uploads.empty());
   assert(readingSessionLog::append(document, book, "After the cut", 1700300000, false, 45, 0, 0));
-  assert(readingSessionLog::upload(sync));
+  assert(xp_test_sync_sessions());
   assert(uploads.size() == 1 && acceptedCount(uploads[0]) == 1);
 
   // A clock that was never set sends no reading of it.
@@ -144,7 +150,7 @@ void sessionsUploadOnce() {
   fake::now = 0;
   assert(readingSessionLog::append(document, book, "Unset clock", 1700400000, false, 45, 0, 0));
   uploads.clear();
-  assert(readingSessionLog::upload(sync));
+  assert(xp_test_sync_sessions());
   fake::now = savedNow;
   assert(uploads.size() == 1 && acceptedCount(uploads[0]) == 1);
   JsonDocument unset;
@@ -161,7 +167,7 @@ void sessionsUploadOnce() {
   // A session stamped while the trusted clock ran ahead still uploads, with the chip as device_time.
   assert(readingSessionLog::append(document, book, "Chip clock", fake::now - 600, true, 45, 0, 0));
   uploads.clear();
-  assert(readingSessionLog::upload(sync));
+  assert(xp_test_sync_sessions());
   fake::chipNow = 0;
   assert(uploads.size() == 1 && acceptedCount(uploads[0]) == 1);
   JsonDocument chipped;
@@ -175,7 +181,7 @@ void sessionsUploadOnce() {
   fake::chipNow = fake::now + 3600;
   assert(readingSessionLog::append(document, book, "Chip ahead", fake::now + 1800, true, 45, 0, 0));
   uploads.clear();
-  assert(readingSessionLog::upload(sync));
+  assert(xp_test_sync_sessions());
   assert(uploads.size() == 1 && acceptedCount(uploads[0]) == 1);
   JsonDocument ahead;
   assert(!deserializeJson(ahead, uploads[0]) && ahead["device_time"] == fake::now + 3600);
@@ -188,7 +194,7 @@ void sessionsUploadOnce() {
       std::string(carried.begin(), carried.end()).find("\"title\":\"Chip start\",\"path\":\"/book.epub\",\"clk\":1}") !=
       std::string::npos);
   uploads.clear();
-  assert(readingSessionLog::upload(sync));
+  assert(xp_test_sync_sessions());
   assert(uploads.size() == 1 && acceptedCount(uploads[0]) == 1);
   JsonDocument unread;
   assert(!deserializeJson(unread, uploads[0]) && !unread["device_time"].is<int64_t>());
@@ -198,10 +204,10 @@ void sessionsUploadOnce() {
   assert(readingSessionLog::append(document, book, "Chip waits", fake::now + 1800, true, 45, 0, 0));
   assert(readingSessionLog::append(document, book, "Behind it", 1700460000, false, 45, 0, 0));
   uploads.clear();
-  assert(readingSessionLog::upload(sync));
+  assert(xp_test_sync_sessions());
   assert(uploads.empty());
   fake::chipNow = fake::now + 3600;
-  assert(readingSessionLog::upload(sync));
+  assert(xp_test_sync_sessions());
   fake::chipNow = 0;
   assert(uploads.size() == 2 && acceptedCount(uploads[0]) == 1 && acceptedCount(uploads[1]) == 1);
 
@@ -211,7 +217,7 @@ void sessionsUploadOnce() {
   fake::chipNow = chip;
   assert(readingSessionLog::append(document, book, "Chip clock", 1700600000, true, 45, 0, 0));
   uploads.clear();
-  assert(readingSessionLog::upload(sync));
+  assert(xp_test_sync_sessions());
   fake::chipNow = 0;
   assert(uploads.size() == 2 && acceptedCount(uploads[0]) == 1 && acceptedCount(uploads[1]) == 1);
   JsonDocument trustedBatch;
@@ -223,7 +229,6 @@ void sessionsUploadOnce() {
 
 void historyAccountReplay() {
   fake::reset();
-  SyncRequest sync;
   constexpr char log[] = "/.crosspoint/reading_sessions.jsonl";
   constexpr char state[] = "/.crosspoint/reading_sessions_sync.json";
   assert(readingSessionLog::append(document, book, "title", 1700000000, false, 60, 0, 100));
@@ -240,22 +245,21 @@ void historyAccountReplay() {
     if (puts == 1) return "{}";
     return R"({"accepted_session_ids":["1700000000-a0a1a2a3a4a5"]})";
   };
-  assert(!readingSessionLog::upload(sync));
+  assert(!xp_test_sync_sessions());
   fake::shortWrite = 0;
-  assert(!readingSessionLog::upload(sync));
+  assert(!xp_test_sync_sessions());
   assert(!Storage.exists(state));
   for (const char* user : {"first", "second", "first"}) {
     syncCredentials.account = user;
-    SyncRequest restart;
-    assert(readingSessionLog::upload(restart));
-    assert(readingSessionLog::upload(restart));
+    assert(xp_test_sync_sessions());
+    assert(xp_test_sync_sessions());
     assert(fake::files[log]->bytes == original);
   }
   assert(puts == 5);
   for (const char* invalid : {"{", R"({"version":2,"account":"a","offset":4})"}) {
     fake::add(state, invalid);
     const auto old = fake::files[state]->bytes;
-    assert(!readingSessionLog::upload(sync));
+    assert(!xp_test_sync_sessions());
     assert(fake::files[state]->bytes == old && fake::files[log]->bytes == original);
   }
 }
@@ -331,19 +335,17 @@ void bookmarkDeletionAfterAccountSwitch() {
   fake::files.erase(bookmarkPath);
   fake::add(std::string(bookmarkPath) + ".tmp", "{");
   interrupted = true;
-  SyncRequest resumed;
-  assert(!bookmarkSync::run(resumed, book, document));
+  assert(!xp_test_sync_bookmarks(syncSpan(book), syncSpan(document)));
   assert(contents(backup.c_str()) == original);
   fake::files[bookmarkPath] = fake::files.at(backup);
   fake::files.erase(backup);
-  SyncRequest sync;
-  assert(!bookmarkSync::run(sync, book, document));
+  assert(!xp_test_sync_bookmarks(syncSpan(book), syncSpan(document)));
   assert(contents(bookmarkPath) == original);
   interrupted = false;
   fake::shortWrite = 0;
-  assert(!bookmarkSync::run(sync, book, document));
+  assert(!xp_test_sync_bookmarks(syncSpan(book), syncSpan(document)));
   assert(contents(bookmarkPath) == original);
-  assert(bookmarkSync::run(sync, book, document));
+  assert(xp_test_sync_bookmarks(syncSpan(book), syncSpan(document)));
   assert(puts == 4);
   // As in upstream, the server can delete a matching ID in the same run as the upload.
   JsonDocument saved;
@@ -356,7 +358,7 @@ void bookmarkDeletionAfterAccountSwitch() {
   assert(kept["si"] == 2 && kept["pc"] == 9 && kept["pp"] == 3 && kept["vo"] == 77 && kept["sy"] == true);
   for (const auto& bad : std::vector<std::string>{"{", R"({"bookmarks":[],"version":2})", std::string(50001, ' ')}) {
     fake::add(bookmarkPath, bad);
-    assert(!bookmarkSync::run(sync, book, document));
+    assert(!xp_test_sync_bookmarks(syncSpan(book), syncSpan(document)));
     assert(contents(bookmarkPath) == bad);
   }
   assert(contents("/cache/progress.bin") == "123456" && contents("/clippings") == "keep");
@@ -380,26 +382,19 @@ void engineGatesEveryUpload() {
     ++requests;
     return "{\"items\":[]}";
   };
-  syncEngine::Pull pull = syncEngine::pull(book, false);
-  assert(requests == 1 && pull.extensionsSynced);
-  assert(pull.documentHash == "filename-id" && pull.result == KOReaderSyncClient::OK);
-  assert(pull.remote.progress == "/primary" && !pull.alternate);
-
-  // A plain KOSync server gets the standard progress request and no extension request at all.
+  const std::string path = book, hash = "filename-id";
+  KOReaderProgress remote{};
+  XpSyncLoan loan{syncSpan(path), syncSpan(hash), &hash, &remote};
+  assert(xp_test_sync_pull(&loan, true) == KOReaderSyncClient::OK);
+  assert(requests == 1 && remote.progress == "/primary");
   syncCredentials.serverType = KOReaderServerType::KOSYNC;
   progressFetches.clear();
-  pull = syncEngine::pull(book, false);
-  assert(requests == 1);
-  assert(progressFetches == std::vector<std::string>{"filename-id"} && pull.remote.progress == "/primary");
+  assert(xp_test_sync_pull(&loan, true) == KOReaderSyncClient::OK);
+  assert(requests == 1 && progressFetches == std::vector<std::string>{"filename-id"});
   syncCredentials.serverType = KOReaderServerType::CROSSPOINT;
-
-  // Smart sync adopts the record stored under the other document id when the primary has none.
-  primaryProgressMissing = true;
-  pull = syncEngine::pull(book, true);
-  assert(pull.result == KOReaderSyncClient::OK && pull.remote.progress == "/alternate" && !pull.alternate);
-  primaryProgressMissing = false;
-  pull = syncEngine::pull(book, true);
-  assert(pull.remote.progress == "/primary" && pull.alternate && pull.alternate->progress == "/alternate");
+  progressFetches.clear();
+  assert(xp_test_sync_pull(&loan, false) == KOReaderSyncClient::NETWORK_ERROR);
+  assert(requests == 2 && progressFetches.empty());
 
   // A supporting server receives the bookmark and the session.
   uploads.clear();
@@ -411,7 +406,7 @@ void engineGatesEveryUpload() {
     }
     return "{\"accepted\":" + std::to_string(acceptedCount(body)) + "}";
   };
-  assert(syncEngine::pull(book, false).extensionsSynced);
+  assert(xp_test_sync_pull(&loan, true) == KOReaderSyncClient::OK);
   assert(uploads.size() == 2);
   assert(uploads[0].find("/api/v1/bookmarks/") != std::string::npos);
   assert(uploads[1].find("/api/v1/stats/sessions") != std::string::npos);
@@ -425,11 +420,19 @@ void sleepIsolation() {
   fake::add(bookmarkPath, "saved");
   syncCredentials.serverType = KOReaderServerType::KOSYNC;
   syncCredentials.account = "first";
-  const auto account = SyncRequest::account();
-  KOReaderProgress local{};
-  local.percentage = 0.5f;
   auto attempt = [&](int expected) {
-    syncEngine::uploadSleepProgress(book, account, local);
+    const auto user = syncCredentials.account;
+    syncCredentials.account = "first";
+    syncEngine::noteSleepBook(book, {});
+    syncCredentials.account = user;
+    XP_SLEEP_SYNC.write(syncSpan("/body"), .5f, nullptr, nullptr, {}, {});
+    XpSleepUpload upload;
+    if (syncEngine::syncOnSleep(upload)) {
+      assert(RenderLock::held && !syncEngine::sleepSyncPending());
+      xp_test_sync_upload(&upload);
+      syncEngine::releaseSleepUpload(upload);
+    }
+    assert(!RenderLock::held && !syncEngine::sleepSyncPending());
     assert(pushes == expected);
     assert(contents("/cache/progress.bin") == "123456" && contents("/clippings") == "keep" &&
            contents(bookmarkPath) == "saved");

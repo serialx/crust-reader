@@ -56,6 +56,16 @@ impl App<'_> {
         unsafe { prepare_sleep_sync() };
     }
 }
+mod exchange {
+    pub fn sleep(runtime:&super::Leaves, timeout:bool, start:u8, release:u8) {
+        let mut slot=0;
+        unsafe {
+            if (runtime.sleep_enter)(timeout,&mut slot,start) {
+                (runtime.sleep_enter)(timeout,&mut slot,release);
+            }
+        }
+    }
+}
 mod driver {
     use super::*;
     include!(env!("SLEEP_DRIVER"));

@@ -361,6 +361,8 @@ __attribute__((weak)) void xp_native_page_image_log(void*, const XpPageImage*, c
 // Archives without app-test also contain native definition storage and reader sync imports.
 #include <xp_epub_session.h>
 #include <xp_sleep_sync.h>
+#include <xp_sync_exchange.h>
+extern "C" __attribute__((weak)) const XpSyncExchange XP_SYNC_EXCHANGE = {};
 extern "C" __attribute__((weak)) const XpSleepSync XP_SLEEP_SYNC = {};
 extern "C" __attribute__((weak)) const XpDefinitionStorage XP_DEFINITION_STORAGE = {};
 extern "C" __attribute__((weak)) const XpHtmlStorage XP_HTML_STORAGE = {};
@@ -370,9 +372,7 @@ __attribute__((weak)) bool xp_test_web_move(const uint8_t*, size_t, const uint8_
 // Historical hosts never open the firmware's manual-sync transports.
 extern __attribute__((weak)) const uintptr_t XP_KO_STORAGE[4] = {};
 extern __attribute__((weak)) const uintptr_t XP_READER_SYNC[32] = {};
-__attribute__((weak)) void xp_reader_sync_extensions(void*) { std::abort(); }
 __attribute__((weak)) uint32_t xp_reader_sync_request(void*, uint8_t, bool) { std::abort(); }
-__attribute__((weak)) void xp_reader_sync_sidecar(void*) { std::abort(); }
 __attribute__((weak)) int64_t xp_reader_clock(bool*) { std::abort(); }
 __attribute__((weak)) void xp_reader_history(XpAppText, XpAppText, int64_t, bool, uint32_t, uint16_t, uint16_t) {
   std::abort();

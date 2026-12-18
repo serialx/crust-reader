@@ -307,7 +307,12 @@ pub fn run(method: u32, m: &Model, t: &Transport) -> u32 {
         t.log(0, 0);
         return 1;
     }
-    t.simple(Op::UrlReset);
+    let server = t.simple(Op::UrlReset);
+    let (base, prefix) = xp_core::sync::credentials::base_url(unsafe { bytes(server) });
+    if prefix {
+        t.call(Op::UrlAppend, b"http://", string(&[]));
+    }
+    t.call(Op::UrlAppend, base, string(&[]));
     let endpoint: &[u8] = match method {
         0 => b"/users/auth",
         1 => b"/users/create",

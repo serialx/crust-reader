@@ -61,7 +61,16 @@ bool joinForSleepSync(SleepNetwork& network) {
   return reader;
 }
 extern "C" void prepare_sleep_sync() { io.emplace_back("prepare-sync"); }
-void uploadOnSleep() { io.emplace_back("sync"); }
+struct XpSleepUpload {
+  uintptr_t slot;
+};
+namespace syncEngine {
+bool syncOnSleep(XpSleepUpload&) {
+  io.emplace_back("sync");
+  return reader;
+}
+void releaseSleepUpload(XpSleepUpload&) { io.emplace_back("release"); }
+}  // namespace syncEngine
 struct CrossPointSettings {
   enum class SLEEP_SCREEN_MODE { DARK, QUICK_RESUME } sleepScreen;
   enum class QUICK_RESUME_SLEEP_SCREEN { NEVER, QUICK_RESUME_AFTER_TIMEOUT } quickResumeSleepScreen;
@@ -138,7 +147,9 @@ void check() {
             trace.insert(trace.end(), {"exists", "remove"});
           trace.emplace_back("join-sync");
           if (book) trace.emplace_back("prepare-sync");
-          trace.insert(trace.end(), {"sync", "disconnect", "off", "tilt", "display", "storage",
+          trace.emplace_back("sync");
+          if (book) trace.emplace_back("release");
+          trace.insert(trace.end(), {"disconnect", "off", "tilt", "display", "storage",
                                      "log:DBG:MAIN:Entering deep sleep", "drain", "sleep", "unlock"});
 
           reset();

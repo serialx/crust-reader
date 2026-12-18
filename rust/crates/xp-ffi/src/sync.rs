@@ -185,7 +185,7 @@ pub extern "C" fn xp_sync_server_type(v: u8) -> u8 {
 pub extern "C" fn xp_sync_behavior(v: u8) -> u8 {
     credentials::behavior(v)
 }
-mod protocol;
+pub(crate) mod protocol;
 use protocol::Transport;
 /// # Safety
 /// Descriptors and callbacks remain live for the synchronous request. No callback

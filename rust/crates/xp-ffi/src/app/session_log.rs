@@ -46,11 +46,11 @@ pub unsafe extern "C" fn xp_session_ack(response: Text, id: Text) -> bool {
 
 #[repr(C)]
 pub struct Line {
-    start: i64,
-    seconds: u32,
-    zone: i32,
-    document: [u8; 33],
-    chip: bool,
+    pub(super) start: i64,
+    pub(super) seconds: u32,
+    pub(super) zone: i32,
+    pub(super) document: [u8; 33],
+    pub(super) chip: bool,
 }
 
 #[no_mangle]

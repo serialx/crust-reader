@@ -4,6 +4,7 @@
 #include <OpdsImplicitAuth.h>
 #include <ResumableFetch.h>
 #include <xp_clippings.h>
+#include <xp_sync_exchange.h>
 #include <xp_web.h>
 
 #include <csignal>
@@ -11,9 +12,9 @@
 
 #include "network/HttpDownloader.h"
 #include "network/OpdsHttpTransport.h"
-#include "sync/SyncRequest.h"
 #include "util/PluginHttp.h"
 
+extern "C" size_t xp_test_sync_transfer(const XpExtensionHttp*, XpSyncSpan, XpSyncSpan, XpSyncSpan, uint8_t*, size_t*);
 namespace {
 #include "Clip.inc"
 bool clipping(freeink::SecureHttpClient& http, const std::string& url, bool upload, std::string& response) {
@@ -89,18 +90,22 @@ int main(int argc, char** argv) {
     std::cout << "error=" << error << " status=" << KOReaderSyncClient::lastHttpCode;
     if (!error && kind == "ko-get") body = p.progress;
   } else if (kind.starts_with("sync")) {
-    SyncRequest sync;
+    auto span = [](const std::string& s) { return XpSyncSpan{reinterpret_cast<const uint8_t*>(s.data()), s.size()}; };
+    std::string probe;
     const char* data = "";
-    if (kind == "sync-pair") std::cout << "first=" << sync.transfer(url + "?cursor=0&limit=1").len << " ";
+    if (kind == "sync-pair") probe = url + "?cursor=0&limit=1";
     if (kind == "sync-put" || kind == "sync-pair")
       data = R"({"items":[{"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","deleted":1}]})";
     if (kind == "sync-session")
       data =
           R"({"device_id":"crosspoint-reader","items":[{"session_id":"1700000000-020000000001","document":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","started_at":1700000000,"ended_at":1700000060,"seconds":60,"utc_offset_minutes":0}],"device_time":1700000100})";
-    strcpy(sync.body(), data);
-    auto result = sync.transfer(url, strlen(data));
-    if (result.len) body.assign(sync.body(), result.len);
-    std::cout << "received=" << result.len;
+    size_t first = 0;
+    body.resize(32768);
+    auto received = xp_test_sync_transfer(&XP_EXTENSION_HTTP, span(url), span(probe), span(data),
+                                          reinterpret_cast<uint8_t*>(body.data()), &first);
+    body.resize(received);
+    if (!probe.empty()) std::cout << "first=" << first << " ";
+    std::cout << "received=" << received;
   } else if (kind.starts_with("clip")) {
     freeink::SecureHttpClient http;
     http.setInsecure();

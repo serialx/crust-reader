@@ -44,7 +44,7 @@ bool HalClock::cachedUtc(time_t& out, bool cachedOnly) const {
 
 bool HalClock::utcNow(time_t& out) const {
   if (!cachedUtc(out, false)) return false;
-  const uint32_t age = millis() - lastReadMs;
+  const uint32_t age = readAgeMs();
   if (age >= 30000) return false;
   out += age / 1000;
   return true;

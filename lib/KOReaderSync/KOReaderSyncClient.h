@@ -98,6 +98,7 @@ class KOReaderSyncClient {
    */
   static Error createUser();
 
+#ifdef XP_APP_TEST
   /**
    * Get reading progress for a document.
    * @param documentHash The document hash (from KOReaderDocumentId)
@@ -113,6 +114,7 @@ class KOReaderSyncClient {
    */
   static Error updateProgress(const KOReaderProgress& progress);
 
+#endif
   /**
    * Get human-readable error message.
    */

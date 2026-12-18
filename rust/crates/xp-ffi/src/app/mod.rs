@@ -55,6 +55,7 @@ mod keyboard;
 mod ko_settings;
 mod koreader_view;
 // The Rust-only Home fixture omits the Recent store. LibraryOracle links both.
+pub(crate) mod exchange;
 #[cfg(not(test))]
 mod library_list;
 mod network_modes;

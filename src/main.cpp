@@ -422,14 +422,6 @@ class SleepNetwork {
   return true;
 }
 
-static void uploadOnSleep() {
-  if (!syncEngine::sleepSyncPending()) return;
-#if CONFIG_IDF_TARGET_ESP32C3
-  RenderLock lock;
-#endif
-  syncEngine::syncOnSleep();
-}
-
 #if FREEINK_DEVICE_PICCO
 // Charge strip along the bottom of the retained sleep screen.
 static void drawSleepChargeStrip(const bool charging, const uint16_t percent) {
@@ -470,7 +462,7 @@ static bool holdSleepWhileUsbPowered() {
 }
 #endif
 
-enum class SleepPhase : uint8_t { Begin, Join, BeforeSave, BeforeSync, Finish };
+enum class SleepPhase : uint8_t { Begin, Join, BeforeSave, BeforeSync, Finish, Upload, Release };
 
 struct SleepEntry {
   HalPowerManager::Lock powerLock;
@@ -529,12 +521,16 @@ bool enterDeepSleep(bool fromTimeout, uintptr_t* storage, uint8_t phase) {
 
       return joinForSleepSync(entry.network);
     }
+    case SleepPhase::Upload:
+      return syncEngine::syncOnSleep(*reinterpret_cast<XpSleepUpload*>(storage));
+    case SleepPhase::Release:
+      syncEngine::releaseSleepUpload(*reinterpret_cast<XpSleepUpload*>(storage));
+      return true;
     case SleepPhase::Finish:
       break;
   }
 
   auto& entry = *std::launder(reinterpret_cast<SleepEntry*>(storage));
-  uploadOnSleep();
 
   // Tear down WiFi so the modem power domain isn't held alive across deep sleep.
   // Wake from deep sleep is effectively a chip reset, so no state needs to survive.

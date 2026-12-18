@@ -245,7 +245,15 @@ void deliverSleepPluginEvents(SleepNetwork& network) {
                 record("sleep-page");
                 return joinForSleepSync(*current);
               }
+#ifdef UPLOAD_PHASE
+              if (phase == 5 && syncEngine::pending) {
+                RenderLock lock;
+                syncEngine::syncOnSleep();
+                return true;
+              }
+#else
               if (phase == 4) uploadOnSleep();
+#endif
 #endif
               return false;
             });

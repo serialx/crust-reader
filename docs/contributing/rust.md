@@ -731,8 +731,17 @@ remain live across the write. Settings saves run synchronously.
 After the reader closes and the sleep screen is on the panel, a successful
 sleep join lets [Rust](../../rust/crates/xp-ffi/src/app/epub/progress_sleep.rs)
 reopen the book from cache and map the pending position under the render lock.
-The book and any framebuffer loan end before the native upload. A failed load
+The book and any framebuffer loan end before upload. A failed load
 clears the pending request without rebuilding the cache.
+
+The reader and sleep share the [Rust sync exchange](../../rust/crates/xp-ffi/src/app/exchange.rs).
+It probes the extension server and reuses one 32 KiB buffer for bookmarks
+and reading sessions. A clipping failure still allows both extensions and
+suppresses the progress GET. Rust builds the progress URL and drives the
+protocol over a borrowed native HTTP session. During sleep the native
+pending book and C3 render lock live from Upload through Release. Rust
+checks the account again after the GET and sends progress only for a
+missing or no newer remote position. Release precedes radio shutdown.
 
 Reader time decisions call the Rust time service directly. Native callbacks
 supply the clock, floor storage, SNTP setup and wait operations. State-path

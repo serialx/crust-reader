@@ -16,7 +16,7 @@ parser.add_argument('--parent', type=Path)
 args = parser.parse_args()
 main = (root / 'src/main.cpp').read_text()
 order = ['network.join(true)', 'SleepPhase::BeforeSave', 'activityManager.goToSleep(fromTimeout)', 'endReaderSleepPage()',
-         'joinForSleepSync(entry.network)', 'uploadOnSleep()', 'WiFi.mode(WIFI_OFF)']
+         'joinForSleepSync(entry.network)', 'syncEngine::syncOnSleep(', 'syncEngine::releaseSleepUpload(', 'WiFi.mode(WIFI_OFF)']
 entry = main[main.index('bool enterDeepSleep('):]
 assert [entry.index(op) for op in order] == sorted(entry.index(op) for op in order)
 assert 'bleturner::beforeSleep(2000)' in main
@@ -30,6 +30,8 @@ def trace(path, source, quiet):
     join = source[source.index(start):source.index('// Charge strip')]
     (path / 'join.inc').write_text(join[:join.rindex('#if FREEINK_DEVICE_PICCO')])
     extra = []
+    if "SleepPhase::Upload" in source:
+        extra.append("-DUPLOAD_PHASE")
     if "joinForSleepSync" in join:
         extra.append("-DSPLIT_SYNC")
     if 'enum class SleepPhase' in source:

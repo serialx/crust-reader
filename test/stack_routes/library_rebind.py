@@ -102,6 +102,14 @@ def rebind_library(routes, one, bind, proof, library_open):
             tail = row["segments"][5:]
             bind(render[-1], tail[0], "app/epub/option_popup.rs: file_options, rows.submit")
             add(label.replace("files-", "library-"), render + tail)
+    # Rechecking an option popup uses the same header recorder against
+    # the saved sample, with a different entry to the list freeze callback.
+    head = routes["native-librarylist-header-truncate-sd-open"]["segments"]
+    popup = routes["library-popup-theme"]["segments"]
+    freeze = one("(anonymous namespace)::deliver((anonymous namespace)::Delivery", "::{lambda(void*, ListBandPresentation&")
+    bind(head[12], freeze, "src/components/ReaderListPresentation.cpp: deliver")
+    add("library-popup-header-truncate-sd-open", popup[:8] + [one("ListBandPresentation::prepare(XpUiPaint")]
+        + head[9:13] + [freeze] + head[14:])
     measure = routes["native-librarylist-measure-sd-open"]["segments"]
     fit = "<xp_ffi::app::text_fit::Fit>::"
     add("library-split-sd-open", measure[:10] + [fit + "wrap"] + measure[measure.index(fit + "next_line"):])

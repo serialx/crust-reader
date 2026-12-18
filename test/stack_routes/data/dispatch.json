@@ -1203,7 +1203,8 @@
       "textsettings::(anonymous namespace)::Capture::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "UpdateUiActivity::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "freezeNetworkModeRow(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
-      "prepareReaderList(ListBandPresentation&, XpUiScene const&, XpUiPaint const&, XpReaderListResources const&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
+      "prepareReaderList(ListBandPresentation&, XpUiScene const&, XpUiPaint const&, XpReaderListResources const&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
+      "(anonymous namespace)::deliver((anonymous namespace)::Delivery const&, XpUiScene const&, (anonymous namespace)::Bindings&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
     ]
   },
   "ListBandPresentation::stamp(void (*)(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect), void*, XpUiCommand const&, XpUiRect, void (*)(void*))": {

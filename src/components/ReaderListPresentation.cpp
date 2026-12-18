@@ -171,10 +171,16 @@ bool deliver(const Delivery& request, const XpUiScene& scene, Bindings& bindings
   const XpUiPaint paint{&bindings, nullptr, nullptr, [](void*, uint32_t, uint32_t g) -> uint8_t { return g == 1; },
                         nullptr};
   const auto freeze = [](void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
-    const auto& record = static_cast<Bindings*>(p)->record;
-    if (record.kind == FILES &&
-        (static_cast<Bindings*>(p)->current ? static_cast<Bindings*>(p)->current->flags : record.flags) &&
-        c.resource == XP_UI_FILE_HEADER_FOLDER)
+    const auto& b = *static_cast<Bindings*>(p);
+    const auto& record = b.record;
+    if (record.kind == LIBRARY && c.resource == XP_UI_LIBRARY_HEADER) {
+      // Live replay must record the same operations as the painted header.
+      // Only a detached sleep list needs the self-contained header leaf.
+      auto* header = b.current ? static_cast<XpLibraryBinding*>(b.owner)->header
+                               : static_cast<XpLibraryHeader*>(const_cast<void*>(record.context));
+      return freezeLibraryHeader(frame, c, clip, b.label(c.resource), *header);
+    }
+    if (record.kind == FILES && (b.current ? b.current->flags : record.flags) && c.resource == XP_UI_FILE_HEADER_FOLDER)
       return true;
     SleepListLeaf leaf;
     return describe(p, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
@@ -275,6 +281,8 @@ bool prepareReaderList(ListBandPresentation& frame, const XpUiScene& scene, cons
     RowCuts cuts;
     cuts.read(scene.commands, scene.command_count);
     auto& record = *static_cast<ReaderRecord*>(args.storage);
+    // Library lends its mutable header scratch for exactly the row loan.
+    if (args.kind == LIBRARY) record.context = static_cast<XpLibraryBinding*>(paint.context)->header;
     frame.record(record.receipt, &cuts);
     const bool ready = frame.collect(paint, true) && frame.freezeResources(freeze, &current) && frame.install() &&
                        frame.listWindow(ListBandPresentation::WindowScreen::List);

@@ -6,6 +6,9 @@ use super::{
     sync::ModelCell,
 };
 
+#[path = "transfer.rs"]
+mod transfer;
+
 // The supported firmware targets are C3 and S3 (scripts/build_rust.py).
 #[cfg(target_arch = "xtensa")]
 pub(super) type NativeStore = Store<Native, 64>;

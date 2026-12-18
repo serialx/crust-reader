@@ -780,9 +780,7 @@ owned Legacy.create xp_json_element json # Font settings iterates ab03492a manif
 owned Legacy.create xp_json_cstring json # The ab03492a font catalog copies decoded display bytes into its final arena.
 owned Legacy.create xp_json_text_equal json # Font settings compares ab03492a script tags without allocating temporary strings.
 owned Legacy.create xp_json_u32 json # Font settings checks ab03492a version, size and CRC integer fields.
-owned EPUB.child_sync xp_clipping_json_ack json # Clipping sync validates version and upload acknowledgement before advancing.
-owned EPUB.child_sync xp_clipping_json_page json # The sync owner validates a complete page before applying its retained clipping.
-owned EPUB.child_sync xp_clipping_json_upload json # The existing request buffer receives one record or tombstone.
+owned EPUB.child_sync xp_sync_clippings sync # Rust drives clipping sync over a synchronous HTTP and scratch loan. Card K4 removes this temporary entry.
 owned Legacy.create xp_json_slice_count json # Count retained config fields or list rows before reserving their output.
 owned Legacy.create xp_json_slice_document json # Validate a complete plugin manifest or configuration before reading it.
 owned Legacy.create xp_json_slice_integer json # Apply the existing numeric conversion to an event or catalog field.
@@ -1037,9 +1035,7 @@ import xp_reader_sleep_moved # Sleep handoff copies any borrowed path or positio
 owned xp_reader_sleep_book xp_sync_base_url sync # Copy the selected server into the short-lived account snapshot.
 physical Runtime.display_poll xp_display_execute xp_display_execute_source # Controller idle finishes outstanding panel transfers through the locked driver.
 owned Runtime.sleep_enter xp_bookmark_sync sync # Rust borrows the sync request and merges the current book only.
-owned Runtime.sleep_enter xp_clipping_json_ack json # Clipping sync validates version and upload acknowledgement before advancing.
-owned Runtime.sleep_enter xp_clipping_json_page json # The sync owner validates a complete page before applying its retained clipping.
-owned Runtime.sleep_enter xp_clipping_json_upload json # The existing request buffer receives one record or tombstone.
+owned Runtime.sleep_enter xp_sync_clippings sync # Rust drives clipping sync over a synchronous HTTP and scratch loan. Card R4c removes this temporary entry.
 owned Runtime.sleep_enter xp_hal_clock_read clock # Reading session upload uses the cached UTC sample to correct session timestamps.
 owned Runtime.sleep_enter xp_session_ack sync # The native sync transport uses the Rust extension codec on borrowed bytes.
 owned Runtime.sleep_enter xp_session_cursor sync # The native sync transport uses the Rust extension codec on borrowed bytes.

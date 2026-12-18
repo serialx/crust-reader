@@ -14,7 +14,8 @@ struct SyncCredentials {
   std::string getUsername() const { return "reader"; }
   std::string getMd5Password() const { return "key"; }
   std::string getBasicAuthorization() const { return "Basic cmVhZGVyOnBhc3M="; }
-  std::string getBaseUrl() const { return "https://sync.test"; }
+  std::string serverUrl = "https://sync.test";
+  const std::string& getServerUrl() const { return serverUrl; }
 };
 inline SyncCredentials syncCredentials;
 #define KOREADER_STORE syncCredentials

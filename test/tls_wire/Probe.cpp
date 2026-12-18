@@ -25,7 +25,7 @@ bool clipping(freeink::SecureHttpClient& http, const std::string& url, bool uplo
   if (upload && !length) abort();
   bool ok = request(http, url, data, received, length);
   response.assign(data, received);
-  return ok;
+  return ok && (!upload || xp_clipping_json_ack(span(data, received), true));
 }
 
 }  // namespace

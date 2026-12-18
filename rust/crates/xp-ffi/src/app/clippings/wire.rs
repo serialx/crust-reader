@@ -76,7 +76,7 @@ impl Writer<'_> {
 }
 
 #[no_mangle]
-unsafe extern "C" fn xp_clipping_json_upload(
+pub(super) unsafe extern "C" fn xp_clipping_json_upload(
     output: *mut u8,
     capacity: usize,
     row: &Record,
@@ -94,7 +94,7 @@ unsafe extern "C" fn xp_clipping_json_upload(
 }
 
 #[no_mangle]
-unsafe extern "C" fn xp_clipping_json_ack(input: abi::Text, upload: bool) -> bool {
+pub(super) unsafe extern "C" fn xp_clipping_json_ack(input: abi::Text, upload: bool) -> bool {
     let Some(root) =
         (unsafe { input.bytes() }).and_then(|s| Value::parse(s, CLIPPING_DEPTH_LIMIT).ok())
     else {
@@ -201,7 +201,7 @@ fn decode(item: Value<'_>) -> Option<(Record, Vec<u8>, bool)> {
 }
 
 #[no_mangle]
-unsafe extern "C" fn xp_clipping_json_page(
+pub(super) unsafe extern "C" fn xp_clipping_json_page(
     input: abi::Text,
     cursor: &mut u64,
     more: &mut bool,

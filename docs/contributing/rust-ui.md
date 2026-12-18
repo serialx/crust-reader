@@ -319,10 +319,16 @@ and text into caller storage. Native consumers include the following.
 
 | Native caller | Facade entry  |
 | --- | ---  |
-| ClippingSync | Load, unload, count, row, text and sync transactions  |
 | FileBrowser | Direct `ClippingStoreFacade::moveBook`; delete through BookCacheUtils  |
 | LibraryListActivity | `removeBookFile` → BookCacheUtils → `deleteForFilePath`  |
 | WebDAV and web file jobs | Move and delete  |
+
+Manual and sleep sync call the same [Rust transaction](../../rust/crates/xp-ffi/src/app/clippings/transfer.rs)
+through `xp_sync_clippings`. [ClippingSync](../../src/clippings/ClippingSync.cpp)
+lends the HTTP client, request buffer and text storage. Rust clears the deletion
+journal after all deletions succeed, then clears pending flags after all uploads
+succeed. A retry starts at the first row of the unfinished batch. Each store
+operation releases its lease before the next HTTP request.
 
 Facade mutations check render lock ownership. They borrow the
 caller's protection or acquire and release their own guard. A different task's

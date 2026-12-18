@@ -123,11 +123,21 @@ def file_operations(spec, instruction, functions):
             if step.startswith('clippingSync::run(') and step not in functions:
                 owner, = [n for n in functions if n.startswith('syncEngine::syncExtensions(')]
                 steps[i] = owner
-        if 'ClippingStoreFacade::clippingAt(unsigned int, Clipping&)' in steps:
-            i = steps.index('ClippingStoreFacade::clippingAt(unsigned int, Clipping&)')
-            assert steps[i + 1] == 'xp_clippings_p18_copy_row'
-            receipt[label] = [instruction(steps[i - 1], steps[i + 1])]
-            del steps[i]
+        if label.startswith(('sync-enter-xp_clippings_p18_', 'sync-wifi-return-xp_clippings_p18_')):
+            i, = [j for j, name in enumerate(steps) if name.startswith('ClippingStoreFacade::')]
+            target = steps[i + 1]
+            assert target.startswith('xp_clippings_p18_')
+            path = [steps[i - 1], 'xp_sync_clippings']
+            if target == 'xp_clippings_p18_apply_remote':
+                # clipping_page verifies the rest of this path, including both render guards.
+                steps.insert(i, path[-1])
+            else:
+                if target in {'xp_clippings_p18_next_deletion', 'xp_clippings_p18_finish_deletions',
+                              'xp_clippings_p18_count', 'xp_clippings_p18_copy_row', 'xp_clippings_p18_read_text'}:
+                    path.append('<xp_ffi::app::clippings_facade::transfer::Transfer>::upload')
+                path.append(target)
+                steps[i:i + 1] = path[1:-1]
+            receipt[label] = [instruction(a, b) for a, b in zip(path, path[1:])]
         elif 'xp_web_files' in steps:
             i = steps.index('xp_web_files')
             if steps[i + 1:i + 2] == ['<xp_ffi::web::Request>::book']:

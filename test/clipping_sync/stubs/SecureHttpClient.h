@@ -12,6 +12,7 @@ namespace fake {
 using Headers = std::vector<std::pair<std::string, std::string>>;
 inline std::vector<Headers> headers;  // One entry per begin(), in request order.
 inline std::vector<std::string> uploads;
+inline std::vector<std::string> urls;
 inline std::string remoteResponse;
 inline int requests = 0;
 inline int failHttpAt = -1;
@@ -24,6 +25,7 @@ class SecureHttpClient {
   void setInsecure() {}
   bool begin(const std::string& url) {
     url_ = url;
+    fake::urls.push_back(url);
     fake::headers.emplace_back();
     return true;
   }

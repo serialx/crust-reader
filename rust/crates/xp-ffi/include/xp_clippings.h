@@ -48,6 +48,20 @@ typedef struct XpClippingPhysical {
   uint64_t (*identity)(void* file, uint32_t* modificationTime);
 } XpClippingPhysical;
 
+// Synchronous loan. open lends a 32 KiB request/response buffer until close,
+// including a trailing byte for NUL. Each response expires at the next request.
+// text lends a separate writable string until its next resize or close.
+typedef struct {
+  uint8_t* (*open)(void*, XpAppText* server);
+  XpAppText (*probe)(void*, XpAppText base, bool prefixHttp);
+  uint8_t* (*text)(void*, size_t);
+  XpAppText (*put)(void*, size_t);
+  XpAppText (*page)(void*, uint64_t);
+  void (*incompatible)(void);
+  void (*close)(void*);
+} XpClippingTransport;
+bool xp_sync_clippings(XpAppText path, void* context, const XpClippingTransport* transport);
+
 size_t xp_clipping_json_upload(uint8_t* output, size_t capacity, const XpClippingRecord* row, XpAppText text,
                                bool deleted);
 bool xp_clipping_json_ack(XpAppText input, bool upload);

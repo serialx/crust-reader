@@ -88,6 +88,8 @@ void reset() {
   fake::remoteResponse = "{\"cursor\":0,\"more\":false,\"items\":[]}";
   syncCredentials.enabled = true;
   fake::headers.clear();
+  fake::urls.clear();
+  syncCredentials.serverUrl = "https://sync.test";
   syncCredentials.customHeaders.clear();
 }
 void released() {
@@ -232,6 +234,67 @@ void maximumTextRoundTrip() {
   assert(stored == text);
   ClippingStoreFacade::unload();
 }
+
+void probeBeforeUpload() {
+  reset();
+  fake::syncHeap = 100000;
+  syncCredentials.serverUrl = "sync.test:9000///";
+  const std::string url = "http://sync.test:9000/api/v1/clippings/hash";
+  assert(runSync());
+  assert(fake::urls ==
+         std::vector<std::string>({url + "?cursor=0&limit=1&format=reader", url + "?limit=1&format=reader&cursor=0"}));
+  fake::urls.clear();
+  add("pending", 'a');
+  syncCredentials.enabled = false;
+  assert(runSync() && fake::urls.empty());
+  syncCredentials.enabled = true;
+  assert(runSync() && fake::uploads.size() == 1);
+  assert(fake::urls == std::vector<std::string>(
+                           {url + "?cursor=0&limit=1&format=reader", url, url + "?limit=1&format=reader&cursor=0"}));
+}
+
+// A failed batch is replayed from its first row, even if a prefix was accepted.
+// Deletions commit before uploads. Uploads commit before the first page fetch.
+void retryPending() {
+  std::vector<std::string> expected;
+  for (int failure = -1; failure < 6; ++failure) {
+    reset();
+    fake::syncHeap = 100000;
+    add("first", 'a');
+    add("second", 'b');
+    add("third", 'c');
+    add("fourth", 'd');
+    assert(ClippingStoreFacade::loadForBook(book, "", "", "epub"));
+    assert(xp_epub_test_clipping_remove(clippingReader, 3));
+    assert(xp_epub_test_clipping_remove(clippingReader, 2));
+    ClippingStoreFacade::unload();
+
+    fake::failHttpAt = failure;
+    assert(runSync() == (failure < 0));
+    released();
+    if (failure < 0) {
+      expected = fake::uploads;
+      assert(fake::requests == 6 && expected.size() == 4);
+      assert(expected[0] == R"({"items":[{"id":"d","deleted":1}]})");
+      assert(expected[1] == R"({"items":[{"id":"c","deleted":1}]})");
+      assert(expected[2].find(R"("text":"first")") != std::string::npos);
+      assert(expected[3].find(R"("text":"second")") != std::string::npos);
+    } else {
+      assert(fake::requests == failure + 1);
+      assert(fake::uploads == std::vector<std::string>(expected.begin(), expected.begin() + std::max(0, failure - 1)));
+    }
+
+    fake::uploads.clear();
+    fake::requests = 0;
+    fake::failHttpAt = -1;
+    const auto firstPending = failure < 0 || failure == 5 ? 4 : failure >= 3 ? 2 : 0;
+    assert(runSync());
+    released();
+    assert(fake::uploads == std::vector<std::string>(expected.begin() + firstPending, expected.end()));
+    assert(fake::requests == 6 - firstPending);
+  }
+}
+
 bool hasHeader(const fake::Headers& headers, const std::string& name, const std::string& value) {
   return std::find(headers.begin(), headers.end(), std::make_pair(name, value)) != headers.end();
 }
@@ -313,6 +376,8 @@ int main() {
   facadeLockContracts(true);
   differentTaskHolder();
   maximumTextRoundTrip();
+  probeBeforeUpload();
+  retryPending();
   const std::string basic = "Basic cmVhZGVyOnBhc3M=";
   everyRequestSendsAuthHeaders({}, basic);
   everyRequestSendsAuthHeaders({"CF-Access-Client-Id", "client"}, basic);

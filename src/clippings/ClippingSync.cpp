@@ -10,8 +10,7 @@
 #include <xp_clippings.h>
 
 #include <cstring>
-
-#include "ClippingStore.h"
+#include <optional>
 
 namespace {
 // One item per response: 4 KiB text may occupy 24 KiB when JSON-escaped.
@@ -51,78 +50,89 @@ bool request(freeink::SecureHttpClient& http, const std::string& url, char* buff
     return false;
   }
   buffer[received] = '\0';
-  return !upload || xp_clipping_json_ack(span(buffer, received), true);
+  return true;
 }
 }  // namespace
 
-bool clippingSync::run(const std::string& bookPath, const std::string& documentHash) {
-  // Gate before loading files, allocating buffers, or contacting the server.
-  if (!KOREADER_STORE.getSyncClippings()) return true;
-  if (!KOREADER_STORE.hasCredentials()) return false;
-  if (!ClippingStoreFacade::loadForBook(bookPath, "", "", "epub")) return false;
-  struct Unload {
-    ~Unload() { ClippingStoreFacade::unload(); }
-  } unload;
-
+namespace {
+struct Resources {
 #if defined(CONFIG_IDF_TARGET_ESP32C3) && CONFIG_IDF_TARGET_ESP32C3
+  static constexpr auto releaseScratch = [](char* bytes) { buildscratch::release(reinterpret_cast<uint8_t*>(bytes)); };
   const bool ownScratch = buildscratch::preferOwned();
-  auto owned = ownScratch ? makeUniqueNoThrow<char[]>(BUFFER_SIZE) : nullptr;
-  const auto releaseScratch = [](char* bytes) { buildscratch::release(reinterpret_cast<uint8_t*>(bytes)); };
-  std::unique_ptr<char[], decltype(releaseScratch)> loan(
-      ownScratch ? nullptr : reinterpret_cast<char*>(buildscratch::claim(BUFFER_SIZE)), releaseScratch);
+  decltype(makeUniqueNoThrow<char[]>(BUFFER_SIZE)) owned =
+      ownScratch ? makeUniqueNoThrow<char[]>(BUFFER_SIZE) : nullptr;
+  std::unique_ptr<char[], decltype(releaseScratch)> loan{
+      ownScratch ? nullptr : reinterpret_cast<char*>(buildscratch::claim(BUFFER_SIZE)), releaseScratch};
   char* buffer = owned ? owned.get() : loan.get();
 #else
-  auto owned = makeUniqueNoThrow<char[]>(BUFFER_SIZE);
+  decltype(makeUniqueNoThrow<char[]>(BUFFER_SIZE)) owned = makeUniqueNoThrow<char[]>(BUFFER_SIZE);
   char* buffer = owned.get();
 #endif
-  auto http = makeUniqueNoThrow<freeink::SecureHttpClient>();
-  auto heap = HalMemory::getDefaultHeap();
-  if (!buffer || !http || heap.freeBytes < 40000 || heap.largestBlockBytes < 20000) {
-    LOG_ERR("CLIP", "Insufficient heap for clipping sync");
-    return false;
-  }
-  http->setInsecure();
-  const std::string url = KOREADER_STORE.getBaseUrl() + "/api/v1/clippings/" + documentHash;
-  size_t received = 0;
-  // Probe the extension before any upload, even when the user explicitly enabled it.
-  if (!request(*http, url + "?cursor=0&limit=1&format=reader", buffer, received) ||
-      !xp_clipping_json_ack(span(buffer, received), false)) {
-    LOG_ERR("CLIP", "Clipping sync requires a compatible crosspoint-sync server");
-    return false;
-  }
-  if (!ClippingStoreFacade::prepareSync()) return false;
-
-  uint32_t deletionOffset = 0;
-  char deletedId[65];
-  while (true) {
-    if (!ClippingStoreFacade::nextDeletion(deletionOffset, deletedId)) return false;
-    if (!deletedId[0]) break;
-    XpClippingRecord row{};
-    memcpy(row.id, deletedId, strlen(deletedId) + 1);
-    const size_t size = xp_clipping_json_upload(reinterpret_cast<uint8_t*>(buffer), BUFFER_SIZE - 1, &row, {}, true);
-    if (!size || !request(*http, url, buffer, received, size)) return false;
-  }
-  if (!ClippingStoreFacade::finishDeletions()) return false;
-
+  std::unique_ptr<freeink::SecureHttpClient> http = makeUniqueNoThrow<freeink::SecureHttpClient>();
+  std::string url;
   std::string text;
-  for (size_t i = 0; i < ClippingStoreFacade::clippingCount(); ++i) {
-    XpClippingRecord row;
-    if (!xp_clippings_p18_copy_row(i, &row)) return false;
-    if (!row.pending) continue;
-    if (!ClippingStoreFacade::readClippingText(i, text)) return false;
-    const size_t size = xp_clipping_json_upload(reinterpret_cast<uint8_t*>(buffer), BUFFER_SIZE - 1, &row,
-                                                span(text.data(), text.size()), false);
-    if (!size || !request(*http, url, buffer, received, size)) return false;
-  }
-  if (!ClippingStoreFacade::finishUploads()) return false;
 
-  // ponytail: rescan one book per manual sync; persist an account-scoped cursor if histories grow large.
-  uint64_t cursor = 0;
-  bool more = false;
-  do {
-    if (!request(*http, url + "?limit=1&format=reader&cursor=" + std::to_string(cursor), buffer, received) ||
-        !xp_clipping_json_page(span(buffer, received), &cursor, &more))
-      return false;
-  } while (more);
-  return true;
+  XpAppText send(const std::string& target, size_t size = 0) {
+    size_t received = 0;
+    if (!request(*http, target, buffer, received, size)) return {};
+    return span(buffer, received);
+  }
+};
+
+// Rust opens these resources after loading the book and releases them before unloading it.
+struct Transport {
+  const std::string& hash;
+  std::optional<Resources> resources;
+};
+
+Resources& resources(void* ctx) { return *static_cast<Transport*>(ctx)->resources; }
+
+constexpr XpClippingTransport transport{
+    .open = [](void* ctx, XpAppText* server) -> uint8_t* {
+      auto& t = *static_cast<Transport*>(ctx);
+      auto& r = t.resources.emplace();
+      auto heap = HalMemory::getDefaultHeap();
+      if (!r.buffer || !r.http || heap.freeBytes < 40000 || heap.largestBlockBytes < 20000) {
+        LOG_ERR("CLIP", "Insufficient heap for clipping sync");
+        return nullptr;
+      }
+      r.http->setInsecure();
+      const auto& url = KOREADER_STORE.getServerUrl();
+      *server = span(url.data(), url.size());
+      return reinterpret_cast<uint8_t*>(r.buffer);
+    },
+    .probe =
+        [](void* ctx, XpAppText base, bool prefixHttp) {
+          auto& r = resources(ctx);
+          std::string url = prefixHttp ? "http://" : "";
+          url.append(reinterpret_cast<const char*>(base.data), base.len);
+          r.url = std::move(url) + "/api/v1/clippings/" + static_cast<Transport*>(ctx)->hash;
+          return r.send(r.url + "?cursor=0&limit=1&format=reader");
+        },
+    .text =
+        [](void* ctx, size_t length) {
+          auto& text = resources(ctx).text;
+          text.resize(length);
+          return reinterpret_cast<uint8_t*>(text.data());
+        },
+    .put =
+        [](void* ctx, size_t size) {
+          auto& r = resources(ctx);
+          return r.send(r.url, size);
+        },
+    .page =
+        [](void* ctx, uint64_t cursor) {
+          auto& r = resources(ctx);
+          return r.send(r.url + "?limit=1&format=reader&cursor=" + std::to_string(cursor));
+        },
+    .incompatible = [] { LOG_ERR("CLIP", "Clipping sync requires a compatible crosspoint-sync server"); },
+    .close = [](void* ctx) { static_cast<Transport*>(ctx)->resources.reset(); },
+};
+}  // namespace
+
+bool clippingSync::run(const std::string& bookPath, const std::string& documentHash) {
+  if (!KOREADER_STORE.getSyncClippings()) return true;
+  if (!KOREADER_STORE.hasCredentials()) return false;
+  Transport context{documentHash, {}};
+  return xp_sync_clippings(span(bookPath.data(), bookPath.size()), &context, &transport);
 }

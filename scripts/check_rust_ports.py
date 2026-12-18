@@ -31,7 +31,7 @@ OWNERS = {
 }
 
 
-def policy(path, result=None, *, features=()):
+def policy(path, result=None, *, features=(), comparison=False):
     if result is None:
         result = defaultdict(dict)
     for number, line in enumerate(path.read_text().splitlines(), 1):
@@ -40,6 +40,13 @@ def policy(path, result=None, *, features=()):
         if not words:
             continue
         kind, key, *rest = words
+        if comparison:
+            if kind in OWNERS or (kind == "release-only" and rest):
+                raise ValueError(f"{path}:{number}: invalid comparison contract")
+            if kind == "release-slot":
+                if not key.startswith("_ZTV") or len(rest) != 1 or not rest[0].isdigit():
+                    raise ValueError(f"{path}:{number}: expected release-slot vtable index")
+                key, rest = (key, rest[0]), []
         if kind == "owned":
             if len(rest) != 2:
                 raise ValueError(f"{path}:{number}: expected owned root target owner")
@@ -55,6 +62,7 @@ def policy(path, result=None, *, features=()):
                 "patch",
                 "dispatch",
                 "rustfill",
+                *({"release-only", "release-slot"} if comparison else ()),
                 *OWNERS,
             }
             or key in result[kind]
@@ -72,6 +80,37 @@ def policy(path, result=None, *, features=()):
             rest = []
         result[kind][key] = rest
     return result
+
+
+def comparison_policy(path, config, imports):
+    """Remove only contracts rooted at explicitly compiled-out direct imports."""
+    release = set(config["import"])
+    policy(path, config, comparison=True)
+    excluded = set(config["release-only"])
+    if unknown := excluded - release:
+        raise ValueError(f"unknown release-only imports: {sorted(unknown)}")
+    if present := excluded & imports:
+        raise ValueError(f"release-only imports present in comparison: {sorted(present)}")
+    for root in excluded:
+        del config["import"][root]
+        config["callback"].pop(root, None)
+        config["physical"].pop(root, None)
+    config["owned"] = {
+        pair: owner for pair, owner in config["owned"].items() if pair[0] not in excluded
+    }
+    return excluded
+
+
+def comparison_lock(release, extra, excluded):
+    return {pair for pair in release if pair[0] not in excluded} | extra
+
+
+def comparison_dynamic_lock(release, actual, excluded):
+    if unknown := excluded - release:
+        raise ValueError(f"unknown release-only slots: {sorted(unknown)}")
+    if present := excluded & actual:
+        raise ValueError(f"release-only slots present in comparison: {sorted(present)}")
+    return release - excluded
 
 
 def rust_symbols(text, native_runtime=frozenset()):
@@ -642,8 +681,6 @@ def main():
     started = time.monotonic()
     try:
         config = policy(args.policy, features=("ssd1677-resident",) if args.ssd1677_resident else ())
-        if args.fbf_compare:
-            policy(HERE / "rust_ports/fbf-compare.policy", config)
         files = object_files(args.build_dir)
         archives = list(args.build_dir.glob("rust/*/release/firmware/libxp_ffi.a"))
         if not files or len(archives) != 1:
@@ -690,6 +727,8 @@ def main():
             ),
             native_runtime,
         )
+        if args.fbf_compare:
+            excluded = comparison_policy(HERE / "rust_ports/fbf-compare.policy", config, rust[1])
         with subprocess.Popen(
             [args.tool_prefix + "readelf", "-SW", "-sW", "-rW", *map(str, files)],
             stdout=subprocess.PIPE,
@@ -738,8 +777,10 @@ def main():
             extra_dynamic = HERE / "rust_ports/fbf-compare.dynamic.lock"
             extra_slots = {tuple(row.split()) for row in extra_dynamic.read_text().splitlines()}
             if overlap := dynamic_lock & extra_slots:
-                raise ValueError(f"comparison lock duplicates release slots: {sorted(overlap)}")
-            dynamic_lock = dynamic_lock | extra_slots
+                errors.append(f"comparison lock duplicates release slots: {sorted(overlap)}")
+            dynamic_lock = comparison_dynamic_lock(
+                release_dynamic, dynamic, set(config["release-slot"])
+            ) | extra_slots
         errors += compare_dynamic(dynamic, dynamic_lock)
         lock = {
             tuple(line.split())
@@ -751,8 +792,8 @@ def main():
             extra = HERE / "rust_ports/fbf-compare.lock"
             extra_pairs = {tuple(row.split()) for row in extra.read_text().splitlines()}
             if overlap := lock & extra_pairs:
-                raise ValueError(f"comparison lock duplicates release pairs: {sorted(overlap)}")
-            lock = lock | extra_pairs
+                errors.append(f"comparison lock duplicates release pairs: {sorted(overlap)}")
+            lock = comparison_lock(lock, extra_pairs, excluded)
         differences, summary = compare(paths, lock, config, release_lock)
         errors += differences
         if args.write_lock:

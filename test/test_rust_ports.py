@@ -116,6 +116,74 @@ class PortTests(unittest.TestCase):
             any("stale Reader.bidi -> removed_export" in e for e in self.run_check()[0])
         )
 
+    def test_comparison_policy_extends_release_without_duplicates(self):
+        directory = ports.HERE / "rust_ports"
+        release = ports.policy(directory / "policy.txt", features=("ssd1677-resident",))
+        ports.comparison_policy(directory / "fbf-compare.policy", release, set())
+
+    def test_comparison_locks_only_add_new_entries(self):
+        directory = ports.HERE / "rust_ports"
+        for release, extra in [
+            ("ports.lock", "fbf-compare.lock"),
+            ("dynamic.lock", "fbf-compare.dynamic.lock"),
+        ]:
+            with self.subTest(lock=extra):
+                original = set((directory / release).read_text().splitlines())
+                additions = set((directory / extra).read_text().splitlines())
+                self.assertEqual(original & additions, set())
+
+    def test_release_only_import_must_be_absent_from_comparison_archive(self):
+        directory = ports.HERE / "rust_ports"
+        release = ports.policy(directory / "policy.txt")
+        with self.assertRaisesRegex(ValueError, "release-only imports present"):
+            ports.comparison_policy(
+                directory / "fbf-compare.policy", release, {"xp_native_simple_band_prepare"}
+            )
+
+    def test_comparison_exclusions_are_not_release_policy(self):
+        for entry in ("release-only xp_test", "release-slot _ZTV4Test 2"):
+            with self.subTest(entry=entry), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "policy.txt"
+                path.write_text(f"{entry} # diagnostic only\n")
+                with self.assertRaisesRegex(ValueError, "unknown or duplicate policy entry"):
+                    ports.policy(path)
+
+    def test_comparison_still_requires_other_release_pairs(self):
+        excluded = ("xp_native_simple_band_prepare", "target")
+        required = ("another_import", "target")
+        release = {excluded, required}
+        lock = ports.comparison_lock(release, set(), {excluded[0]})
+        errors, _ = ports.compare({}, lock, defaultdict(dict), release)
+        self.assertEqual(
+            errors,
+            ["stale another_import -> target: regenerate the lock after reviewing the removed path"],
+        )
+
+    def test_unknown_release_slot_fails(self):
+        with self.assertRaisesRegex(ValueError, "unknown release-only slots"):
+            ports.comparison_dynamic_lock({("_ZTV4Test", "2")}, set(), {("_ZTV4Test", "3")})
+
+    def test_duplicate_release_slot_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "compare.policy"
+            path.write_text("release-slot _ZTV4Test 2 # compiled out\n" * 2)
+            with self.assertRaisesRegex(ValueError, "duplicate policy entry"):
+                ports.policy(path, comparison=True)
+
+    def test_returning_release_slot_fails(self):
+        slots = {("_ZTV4Test", "2")}
+        with self.assertRaisesRegex(ValueError, "release-only slots present"):
+            ports.comparison_dynamic_lock(slots, slots, slots)
+
+    def test_comparison_still_requires_other_release_slots(self):
+        excluded = ("_ZTV4Test", "2")
+        required = ("_ZTV4Test", "3")
+        lock = ports.comparison_dynamic_lock({excluded, required}, set(), {excluded})
+        self.assertEqual(
+            ports.compare_dynamic(set(), lock),
+            ["stale dynamic slot _ZTV4Test 3: review removal and regenerate"],
+        )
+
     def test_comparison_lock_refresh_cannot_defer_a_new_target(self):
         root = "Legacy.create"
         old = (root, "existing")
@@ -135,7 +203,7 @@ class PortTests(unittest.TestCase):
         self.assertIn("'deferred': 1", summary)
 
     def test_every_comparison_root_needs_its_own_exact_destination(self):
-        config = ports.policy(ports.HERE / "rust_ports/fbf-compare.policy")
+        config = ports.policy(ports.HERE / "rust_ports/fbf-compare.policy", comparison=True)
         pairs = config["owned"].keys()
         paths = {pair: list(pair) for pair in pairs}
         for root in sorted({root for root, _ in pairs}):
@@ -147,7 +215,7 @@ class PortTests(unittest.TestCase):
                 )
 
     def test_missing_comparison_endpoint_retires_its_contract(self):
-        config = ports.policy(ports.HERE / "rust_ports/fbf-compare.policy")
+        config = ports.policy(ports.HERE / "rust_ports/fbf-compare.policy", comparison=True)
         paths = {pair: list(pair) for pair in config["owned"]}
         retired = ("xp_native_simple_chrome", "xp_sd_font_prewarm")
         del paths[retired]

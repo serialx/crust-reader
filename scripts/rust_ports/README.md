@@ -9,7 +9,8 @@ generated and both reject new and stale entries. The latter includes all native 
 relocations whose targets reach Rust, not just reader-reachable tables. It also
 includes every field of the explicitly declared Rust-filled tables.
 
-Run `python3 scripts/check_rust_ports.py` after a matching build. PlatformIO runs
+Run `python3 scripts/check_rust_ports.py --ssd1677-resident` after a matching
+shared default build. PlatformIO runs
 an always-built, noncached alias after the ELF's object/archive dependencies;
 an order-only dependency schedules it before linking or restoring the ELF.
 The `buildprog` alias also requires it on no-link builds. Mode is an explicit
@@ -76,7 +77,7 @@ explicitly too; receiving output storage is not itself a Rust callback.
 Use matching, freshly built default-X3 objects and the linked Rust archive:
 
 ```sh
-python3 scripts/check_rust_ports.py --write-lock /tmp/ports.next \
+python3 scripts/check_rust_ports.py --ssd1677-resident --write-lock /tmp/ports.next \
   --write-dynamic-lock /tmp/dynamic.next --json /tmp/ports.paths.json
 ```
 
@@ -94,15 +95,27 @@ checker on the release object directory. Add `--fbf-compare` for the X3
 build compiled with `XP_FBF_COMPARE=1`. Each run needs its matching native
 objects and Rust archive.
 
-The diagnostic must retain every release pair. Its additional imports,
-dispatch edges and exact destination owners live in `fbf-compare.policy`.
+The buffered diagnostic compiles out some resident screen imports.
+Each `release-only` line in `fbf-compare.policy` names one release import
+and cites the feature guard that removes it. The checker rejects unknown
+names and imports still present in the comparison archive. Only those
+imports and their callback, ownership and physical contracts are removed
+from the comparison. Every other release pair must still exist.
+
+A `release-slot` line names one exact vtable and index that no longer
+reaches Rust in this build. The slot must exist in the release lock and
+be absent from the comparison inventory. All other release slots must
+still exist.
+
+Additional imports, dispatch edges and exact destination owners live in
+`fbf-compare.policy`. Do not repeat release entries in that file.
 A release root such as `Legacy.create` can have a deferred owner for an old
 pair. Every additional pair needs a separate exact contract, even after
 regenerating the comparison lock.
 
 In comparison mode, `--write-lock` emits the additional rows for
-`fbf-compare.lock`. Both modes check the same full `dynamic.lock` and
-`--write-dynamic-lock` emits all slots. The JSON report includes full native
+`fbf-compare.lock` and `--write-dynamic-lock` emits only the additional
+slots for `fbf-compare.dynamic.lock`. The JSON report includes full native
 witness paths in either mode.
 
 Legitimate update reasons and reviewer checks:

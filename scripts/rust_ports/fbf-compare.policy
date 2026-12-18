@@ -1,4 +1,28 @@
-# Diagnostic-only X3 contracts over the 5caf54ee9 buffered owners.
+# The comparison uses buffered screens instead of resident sources.
+# Paths below are relative to rust/crates/xp-ffi/src/app/.
+release-only xp_dialog_record_selection # dialog.rs:206 skips recording the completed band selection.
+release-only xp_native_dialog_begin # dialog.rs:185 skips retiring the previous band receipt.
+release-only xp_native_join_network_handoff # network_modes.rs:328 skips freezing the departing network list.
+release-only xp_native_reader_list_handoff # epub/children/mod.rs:31 omits the menu underlay module.
+release-only xp_native_simple_band_prepare # scene.rs:64 omits the resident screen preparation loan.
+release-only xp_native_simple_band_release # scene.rs:99 omits the resident screen detach on drop.
+release-only xp_native_wifi_forget # wifi.rs:175 skips clearing a resident Wi-Fi source.
+release-only xp_native_wifi_handoff # wifi.rs:302 skips transferring Wi-Fi operands on exit.
+
+# The comparison omits the crash-screen subclass and the reader navigation exports.
+release-slot _ZTV19BandedCrashActivity 2 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
+release-slot _ZTV19BandedCrashActivity 3 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
+release-slot _ZTV19BandedCrashActivity 5 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
+release-slot _ZTV19BandedCrashActivity 8 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
+release-slot _ZTV19BandedCrashActivity 9 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
+release-slot _ZTV19BandedCrashActivity 10 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
+release-slot _ZTV19BandedCrashActivity 26 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
+release-slot _ZTV19BandedCrashActivity 31 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
+release-slot _ZTVN12_GLOBAL__N_120ReaderListNavigationE@src/components/ReaderListPresentation.cpp.o 2 # epub/children/mod.rs:31 omits the navigation drop export.
+release-slot _ZTVN12_GLOBAL__N_120ReaderListNavigationE@src/components/ReaderListPresentation.cpp.o 3 # epub/children/mod.rs:31 omits the navigation drop export.
+release-slot _ZTVN12_GLOBAL__N_120ReaderListNavigationE@src/components/ReaderListPresentation.cpp.o 5 # epub/children/mod.rs:31 omits the navigation rows export.
+
+# Diagnostic-only X3 contracts.
 import xp_native_simple_screen # 1607c1cf1: bind one UC8253 header/footer to the calling keyboard, settings, network menu or dialog presentation.
 callback xp_native_simple_screen # 1607c1cf1: return writable target and paint slots owned by the synchronous loan. The caller fills the paint slot with xp_native_render_target.
 import xp_native_simple_chrome # 1607c1cf1: paint only the two physical chrome handles from the same presentation.
@@ -10,6 +34,8 @@ dispatch simple.keyboard_labels _ZN24SimpleScreenPresentation11paintChromeERK11X
 
 owned Legacy.create xp_font_screen_begin font_runtime # 1607c1cf1 / 88a8aea60: open the scoped font capture.
 owned Legacy.create xp_font_screen_seal font_runtime # 1607c1cf1 / 88a8aea60: pin the collected glyphs for replay.
+owned Legacy.create xp_ui_render ui # BootActivity paints its buffered splash scene through GfxRenderer::drawUiScene.
+owned xp_native_simple_chrome xp_book_bidi_should_shape textm # Checked native label preparation.
 owned xp_native_simple_chrome xp_font_glyph_miss font_runtime # 1607c1cf1 / 88a8aea60: record a missing glyph.
 owned xp_native_simple_chrome xp_font_lookup font # 1607c1cf1 / 88a8aea60: read a glyph from the selected face.
 owned xp_native_simple_chrome xp_font_record_text font_runtime # 1607c1cf1 / 88a8aea60: collect text for the active scan.
@@ -17,43 +43,22 @@ owned xp_native_simple_chrome xp_font_registry_provider font_registry # 1607c1cf
 owned xp_native_simple_chrome xp_font_registry_query font_registry # 1607c1cf1 / 88a8aea60: resolve the font query for native chrome.
 owned xp_native_simple_chrome xp_font_registry_source font_registry # 1607c1cf1 / 88a8aea60: resolve the font source for native chrome.
 owned xp_native_simple_chrome xp_font_scanning font_runtime # 1607c1cf1 / 88a8aea60: read the active font scan state.
+owned xp_native_simple_chrome xp_font_screen_page_pixels font_runtime # BaseTheme stages header status glyphs during capture.
 owned xp_native_simple_chrome xp_hal_clock_format clock # 1607c1cf1 / 88a8aea60: format the captured header time.
 owned xp_native_simple_chrome xp_hal_clock_read clock # 1607c1cf1 / 88a8aea60: sample header time.
 owned xp_native_simple_chrome xp_hal_power_battery power # 1607c1cf1 / 88a8aea60: sample header battery level.
 owned xp_native_simple_chrome xp_i18n_get i18n # 1607c1cf1 / 88a8aea60: translate the title or mapped footer labels.
 owned xp_native_simple_chrome xp_native_draw_pixels textm # 1607c1cf1 / 88a8aea60: paint resolved text.
 owned xp_native_simple_chrome xp_native_resolve textm # 1607c1cf1 / 88a8aea60: resolve the shaped text.
+owned xp_native_simple_chrome xp_native_title_width textm # UiPlanMetrics measures the prepared header title for fitting.
 owned xp_native_simple_chrome xp_native_width textm # 1607c1cf1 / 88a8aea60: measure the resolved text.
 owned xp_native_simple_chrome xp_sd_font_prewarm font_sd # 1607c1cf1 / 88a8aea60: load the selected SD face for header or footer metrics.
+owned xp_native_simple_chrome xp_ui_plan_shape ui_plan # Record button hint geometry in the active plan.
+owned xp_native_simple_chrome xp_ui_plan_text ui_plan # Record positioned hint glyphs in the active plan.
+owned xp_native_simple_chrome xp_ui_plan_triangle ui_plan # Record header polygon vertices in the active plan.
 owned xp_native_simple_next_band xp_font_scanning font_runtime # 1607c1cf1 / 88a8aea60: read the active font scan state.
 owned xp_native_simple_next_band xp_font_screen_seal font_runtime # 1607c1cf1 / 88a8aea60: pin the collected glyphs for replay.
 owned xp_native_simple_release xp_font_screen_end font_runtime # 1607c1cf1 / 88a8aea60: release the scoped font capture.
 owned xp_native_simple_screen xp_font_screen_begin font_runtime # 1607c1cf1 / 88a8aea60: open the scoped font capture.
 owned xp_native_simple_screen xp_font_screen_end font_runtime # 1607c1cf1 / 88a8aea60: release the scoped font capture.
 owned xp_native_simple_screen xp_i18n_get i18n # 1607c1cf1 / 88a8aea60: translate the title or mapped footer labels.
-
-# Introduced by 6b7b28072. Prepared UI labels consult the shared RTL predicate before acquiring bidi workspace.
-owned App.footer_draw xp_book_bidi_should_shape textm # Checked native label preparation.
-owned App.header_draw xp_book_bidi_should_shape textm # Checked native label preparation.
-owned App.text_box_height xp_book_bidi_should_shape textm # Checked native label preparation.
-owned App.text_draw xp_book_bidi_should_shape textm # Checked native label preparation.
-owned EPUB.child_definition_draw_body xp_book_bidi_should_shape textm # Checked native label preparation.
-owned EPUB.child_definition_selection_child xp_book_bidi_should_shape textm # Checked native label preparation.
-owned EPUB.child_directional_hints xp_book_bidi_should_shape textm # Checked native label preparation.
-owned EPUB.child_header xp_book_bidi_should_shape textm # Checked native label preparation.
-owned EPUB.child_list_icon xp_book_bidi_should_shape textm # Checked native label preparation.
-owned EPUB.child_selection xp_book_bidi_should_shape textm # Checked native label preparation.
-owned EPUB.child_sync xp_book_bidi_should_shape textm # Checked native label preparation.
-owned EPUB.child_text_settings xp_book_bidi_should_shape textm # Checked native label preparation.
-owned EPUB.child_toolbar_icon xp_book_bidi_should_shape textm # Checked native label preparation.
-owned EPUB.child_utility_footer xp_book_bidi_should_shape textm # Checked native label preparation.
-owned EPUB.child_wifi xp_book_bidi_should_shape textm # Checked native label preparation.
-owned EPUB.end_paint xp_book_bidi_should_shape textm # Checked native label preparation.
-owned EPUB.popup_process_render xp_book_bidi_should_shape textm # Checked native label preparation.
-owned Legacy.create xp_book_bidi_should_shape textm # Checked native label preparation.
-owned WiFi.paint xp_book_bidi_should_shape textm # Checked native label preparation.
-owned XP_WIFI_PHYSICAL xp_book_bidi_should_shape textm # Checked native label preparation.
-owned xp_keyboard_draw_key xp_book_bidi_should_shape textm # Checked native label preparation.
-owned xp_native_render_target xp_book_bidi_should_shape textm # Checked native label preparation.
-owned xp_native_simple_chrome xp_book_bidi_should_shape textm # Checked native label preparation.
-owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # Checked native label preparation.

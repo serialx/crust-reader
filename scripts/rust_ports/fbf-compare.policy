@@ -1,7 +1,5 @@
 # The comparison uses buffered screens instead of resident sources.
 # Paths below are relative to rust/crates/xp-ffi/src/app/.
-release-only xp_dialog_record_selection # dialog.rs:206 skips recording the completed band selection.
-release-only xp_native_dialog_begin # dialog.rs:185 skips retiring the previous band receipt.
 release-only xp_native_join_network_handoff # network_modes.rs:328 skips freezing the departing network list.
 # Files uses reader-list navigation and resident band prepare/release in both modes.
 release-only xp_native_wifi_forget # wifi.rs:175 skips clearing a resident Wi-Fi source.

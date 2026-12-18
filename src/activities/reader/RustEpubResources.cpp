@@ -194,7 +194,7 @@ uint32_t physicalRenderOperation(GfxRenderer& renderer, const XpEpubPhysicalOp& 
       break;
     case XP_EPUB_RENDER_CLEANUP:
 #if FREEINK_UC8253_RESIDENT_ONLY && !defined(XP_APP_TEST)
-      if (display.usesBandPath() && !display.isInverted() && !display.hasResidentBaseline()) {
+      if (op.value == 0 && display.usesBandPath() && !display.isInverted() && !display.hasResidentBaseline()) {
         // A screenshot or popup may already have settled the toolbar's asynchronous refresh.
         const auto* source = renderer.displayedSource();
         if (source)
@@ -455,6 +455,7 @@ extern GfxRenderer renderer;
 #include <xp_ffi.h>
 
 #include "ReaderSleepPage.h"
+#include "activities/util/ViewerBands.h"
 #include "components/ReaderActionPresentation.h"
 #include "components/ResidentImageFrame.h"
 #include "components/SleepListSource.h"
@@ -1060,6 +1061,7 @@ bool captureRestoredPercentPage(const void* reader, DetachedRows& rows, bool rep
 }
 
 extern "C" bool xp_native_reader_source(void* owner, uint8_t operation) {
+  if (operation >= 6 && operation <= 9) return viewer::source(owner, operation);
   switch (operation) {
     case 0:
       OpenReaderPage::forget(owner, true);

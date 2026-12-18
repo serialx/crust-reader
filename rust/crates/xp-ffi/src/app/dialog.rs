@@ -49,6 +49,7 @@ pub(super) struct NativeHost {
     app: &'static App,
     object: NonNull<c_void>,
     adopted: Cell<bool>,
+    painted_selection: Cell<u8>,
     message_font: i32,
 }
 impl Drop for NativeHost {
@@ -240,10 +241,8 @@ unsafe impl Host for NativeHost {
             )
         };
         if painted.is_some() {
-            extern "C" {
-                fn xp_dialog_record_selection(object: *mut c_void, selected: u8);
-            }
-            unsafe { xp_dialog_record_selection(self.object.as_ptr(), owner.frame_selection()) };
+            self.painted_selection
+                .set(unsafe { owner.frame_selection() });
         }
         painted
     }
@@ -303,7 +302,8 @@ pub(super) enum Target {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Result {
     Cancelled,
-    Confirmed,
+    // Last row painted by the resident dialog, or MAX for an unpainted result.
+    Confirmed(u8),
     Interval(u32),
     MessageDismissed,
 }
@@ -388,7 +388,9 @@ impl Target {
         let result = unsafe {
             match self {
                 Self::Confirmation(o) => o.as_ref().take_result().map(|r| match r {
-                    owner::ConfirmationResult::Confirmed => Result::Confirmed,
+                    owner::ConfirmationResult::Confirmed => {
+                        Result::Confirmed(o.as_ref().host().painted_selection.get())
+                    }
                     owner::ConfirmationResult::Cancelled => Result::Cancelled,
                 }),
                 Self::Interval(o) => o.as_ref().take_result().map(|r| match r {
@@ -415,6 +417,7 @@ pub(super) fn create(object: NonNull<c_void>) -> Option<Owned> {
         app,
         object,
         adopted: Cell::new(false),
+        painted_selection: Cell::new(u8::MAX),
         message_font: launch.message_font,
     };
     let owner = match launch.kind {

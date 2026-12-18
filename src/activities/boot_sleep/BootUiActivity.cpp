@@ -47,8 +47,7 @@ XpUiPaint BootUiActivity::rustResources() {
           [](void* p, uint32_t handle, uint32_t generation) -> uint8_t {
             const auto& self = *static_cast<BootUiActivity*>(p);
             return generation == 1 &&
-                   ((handle >= XP_UI_BOOT_LOGO && handle <= XP_UI_BOOT_HINTS) || handle == XP_UI_BOOT_IMAGE_BUTTONS ||
-                    handle == XP_UI_BOOT_FIRST_HINT || self.resourceText(handle));
+                   ((handle >= XP_UI_BOOT_LOGO && handle <= XP_UI_BOOT_HINTS) || self.resourceText(handle));
           },
           [](void* p, const XpGlyphTarget*, const XpUiCommand* command, XpUiRect clip) {
             auto& self = *static_cast<BootUiActivity*>(p);
@@ -67,16 +66,8 @@ XpUiPaint BootUiActivity::rustResources() {
                 self.renderer.drawImage(MoonIcon, c.rect.x, c.rect.y, c.rect.w, c.rect.h);
                 break;
               case XP_UI_BOOT_HINTS:
-                self.BootUiActivity::drawBootHints();
-                break;
-              case XP_UI_BOOT_IMAGE_BUTTONS:
                 self.drawBootHints();
                 break;
-              case XP_UI_BOOT_FIRST_HINT: {
-                const auto labels = self.mappedInput.mapLabels(tr(STR_BACK), "", "", "");
-                GUI.drawButtonHints(self.renderer, labels.btn1, "", "", "");
-                break;
-              }
             }
             self.renderer.setClipRect(previous[0], previous[1], previous[2], previous[3]);
           }};
@@ -97,14 +88,13 @@ bool BootUiActivity::paintBootView(const XpUiBootView view, const XpUiRefresh re
       return paintBootViewWithCapacity<4>(view, refresh, data, flags);
     case XP_UI_BOOT_BLANK:
     case XP_UI_BOOT_MOON:
-    case XP_UI_BOOT_IMAGE_HINTS:
     case XP_UI_BOOT_XTC_PAGE:
       return paintBootViewWithCapacity<1>(view, refresh, data, flags);
     case XP_UI_BOOT_SPLASH:
     case XP_UI_BOOT_CRASH:
-      return false;  // Owned by the Rust app.
+    case XP_UI_BOOT_IMAGE_HINTS:
     case XP_UI_BOOT_IMAGE_ERROR:
-      return paintBootViewWithCapacity<3>(view, refresh, data, flags);
+      return false;  // Owned by the Rust app.
     case XP_UI_BOOT_PAGE_ERROR:
       return paintBootViewWithCapacity<2>(view, refresh, data, flags);
   }
@@ -185,22 +175,6 @@ bool BootUiActivity::paintBootView(const XpUiBootView view, const XpUiRefresh re
   return false;
 }
 
-[[gnu::noinline]] bool BootUiActivity::paintImageErrorBands(const XpUiScene& scene, ImageErrorReplay* replay) {
-  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
-  const auto capture = [](void* ctx, ListBandPresentation& target, const XpUiCommand& c, XpUiRect clip) {
-    auto& self = *static_cast<BootUiActivity*>(ctx);
-    return target.stamp(self.rustResources().resource, ctx, c, clip);
-  };
-  if (!frame || !frame->prepare(rustResources(), capture, true)) return false;
-  if (replay) return ListBandPresentation::deliver(std::move(frame), replay->use, replay->context, replay->detached);
-  if (!frame->install()) {
-    LOG_DBG("BMP", "Band refusal: source-install (image error)");
-    return false;
-  }
-  finishPaintedScene(scene, !deferPublication);
-  LOG_DBG("BMP", "Image error bands=%u", frame->bands());
-  return true;
-}
 #endif
 
 // Keep the moon inside the bezel, including the arc at its lower edge.
@@ -243,13 +217,6 @@ bool BootUiActivity::paintBootViewInto(const XpUiBootView view, const XpUiRefres
       }};
   bool result = xp_ui_boot_view(&layout, &metrics, &buffer, &scene);
   if (result && view == XP_UI_BOOT_MOON && scene.command_count == 1) positionMoon(renderer, buffer.commands[0].rect);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  if (view == XP_UI_BOOT_IMAGE_ERROR && refresh == XP_UI_NONE && data.imageError) {
-    const bool ready = result && paintImageErrorBands(scene, data.imageError);
-    activeView = nullptr;
-    return ready;
-  }
-#endif
   if (result) {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
     if (view == XP_UI_BOOT_MOON && data.underlay) {
@@ -264,20 +231,10 @@ bool BootUiActivity::paintBootViewInto(const XpUiBootView view, const XpUiRefres
       return result;
     }
 #endif
-    {
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-      if (view == XP_UI_BOOT_IMAGE_ERROR && refresh == XP_UI_HALF && display.usesBandPath()) {
-        const bool presented = paintImageErrorBands(scene, nullptr);
-        if (data.imageError) data.imageError->presented = presented;
-        result = presented || paintRustScene(scene, !deferPublication);
-      } else
-#endif
-        result = paintRustScene(scene, !deferPublication);
-    }
+    result = paintRustScene(scene);
   }
   activeView = nullptr;
   if (!result) {
-    viewsValid = false;
     rejectRustScene();
     LOG_ERR("RUI", "Cannot build boot/image scene");
   }

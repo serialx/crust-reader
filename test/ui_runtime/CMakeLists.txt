@@ -17,6 +17,8 @@ target_link_libraries(ui_runtime_adapter PRIVATE xp_ffi_host)
 target_compile_options(ui_runtime_adapter PRIVATE -UNDEBUG)
 add_test(NAME ui_runtime_adapter COMMAND ui_runtime_adapter)
 
+add_test(NAME ui_runtime_viewer_popup COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/viewer_popup.py)
 add_test(NAME ui_runtime_rejection_families COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/rejection_families.py ${XP_FFI_HOST_ARCHIVE})
 add_test(NAME ui_runtime_rejection_bypasses COMMAND ${Python3_EXECUTABLE}

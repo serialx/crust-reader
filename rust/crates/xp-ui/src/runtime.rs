@@ -42,6 +42,10 @@ impl SceneGate {
         self.failed != 0
     }
 
+    pub fn retry_queued(&self) -> bool {
+        self.failed == RETRY_QUEUED
+    }
+
     pub fn needs_input(&self) -> bool {
         self.failed() || self.suppressed_buttons != 0 || self.suppressed_contact != 0
     }

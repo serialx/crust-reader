@@ -6,12 +6,12 @@ use xp_core::book::cache_key;
 // Initial probe, scanning directory and current entry are the only
 // overlapping handles. Native objects never move while open.
 #[derive(Default)]
-pub(super) struct Card {
+pub(in crate::app) struct Card {
     slots: [UnsafeCell<[usize; 4]>; 3],
     busy: Cell<u8>,
 }
 
-pub(super) struct Handle<'a> {
+pub(in crate::app) struct Handle<'a> {
     card: &'a Card,
     bit: u8,
     file: *mut c_void,

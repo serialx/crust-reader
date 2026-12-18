@@ -313,6 +313,7 @@ uint8_t xp_native_simple_next_band(void* context, bool prepareText) {
 #include "WifiPresentation.h"
 #include "activities/settings/TextSettingsBands.h"
 #include "activities/util/ConfirmationActivity.h"
+#include "activities/util/ViewerBands.h"
 #include "fontIds.h"
 #include "images/Logo120.h"
 #endif
@@ -776,7 +777,12 @@ struct KeyboardReplay {
 }  // namespace
 
 #ifndef XP_HOME_BAND_TEST
-extern "C" const PresentationSource* xp_native_dialog_begin(void* layout, void* object, uint8_t selection) {
+extern "C" const void* xp_native_dialog_begin(void* layout, void* object, uint8_t selection) {
+  // A viewer owns the rebuilt underlay until delivery or installation.
+  if (!layout)
+    return prepareConfirmationFrame(renderer, mappedInputManager, tr(STR_SET_SLEEP_COVER_CONFIRM),
+                                    static_cast<const char*>(object), selection)
+        .release();
   const auto* source = renderer.presentationSource();
   if (source && static_cast<const void*>(source) == layout) {
     const auto& dialog = *static_cast<const DialogPresentation*>(layout);
@@ -817,6 +823,9 @@ extern "C" bool xp_native_keyboard_rows(void* raw, const char* title, const XpUi
 
 void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, size_t length, const XpUiScene* scene,
                                     const XpUiPaint* resources, void* operands) {
+#ifndef XP_HOME_BAND_TEST
+  if (screen == XP_SIMPLE_VIEWER) return viewer::prepare(operands, length) ? operands : nullptr;
+#endif
   const auto* title = static_cast<const char*>(value);
   if (!display.usesBandPath() || !scene->command_count ||
       (scene->commands[0].kind != XP_UI_CLEAR &&

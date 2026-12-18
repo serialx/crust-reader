@@ -651,3 +651,116 @@ unsafe extern "C" fn xp_page_image_test_cache(image: &Image, needs: bool) -> boo
         cache_valid(path, image.width, image.height)
     }
 }
+
+// Viewer streams bypass the book cache and recovery extractor. The input
+// and cache handles stay pinned through the last decoder callback.
+#[cfg(not(feature = "app-test"))]
+#[repr(C)]
+#[derive(Default)]
+pub(crate) struct ViewerSize {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub crop_x: f32,
+    pub crop_y: f32,
+    pub gray: bool,
+    pub absolute: bool,
+}
+#[cfg(not(feature = "app-test"))]
+pub(crate) enum ViewerOutput {
+    Probe,
+    #[cfg(not(feature = "band-only"))]
+    Buffer,
+    Cover(bool),
+    Packed(
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, u32, *const u8, usize) -> bool,
+    ),
+}
+
+#[cfg(not(feature = "app-test"))]
+#[inline(never)]
+pub(crate) unsafe fn viewer(
+    path: &[u8],
+    size: &mut ViewerSize,
+    output: ViewerOutput,
+) -> Result<(), bool> {
+    use decode::Format;
+    let format = decode::format(path).ok_or(false)?;
+    let file = || File {
+        storage: FileStorage {
+            words: [MaybeUninit::uninit(); if size_of::<usize>() == 4 { 3 } else { 8 }],
+        },
+        pinned: PhantomPinned,
+    };
+    let mut input = core::pin::pin!(file());
+    let mut cache = core::pin::pin!(file());
+    let mut target = MaybeUninit::uninit();
+    super::direct::xp_native_render_target(target.as_mut_ptr());
+    let target = target.assume_init_mut();
+    if matches!(output, ViewerOutput::Packed(..) | ViewerOutput::Cover(true)) {
+        target.glyphs.buffer = ptr::null_mut();
+        target.glyphs.buffer_len = 0;
+        target.glyphs.rows = 0;
+    }
+    let destination = match output {
+        ViewerOutput::Cover(_) => c"/sleep.bmp.pxc.tmp",
+        ViewerOutput::Packed(..) => c"packed",
+        _ => c"",
+    };
+    let mut source = Physical {
+        target: Some(target),
+        image: Image {
+            path: path.as_ptr(),
+            source: ptr::null(),
+            path_len: path.len(),
+            source_len: 0,
+            x: size.x,
+            y: size.y,
+            width: size.width,
+            height: size.height,
+        },
+        file: input.as_mut(),
+        cache: destination.as_ptr().cast(),
+        initialized: true,
+        shortage: false,
+        retry_shortage: false,
+        dither_images: false,
+        write_cache: true,
+    };
+    source.scalar(FileOp::Init, 0);
+    let sink = match output {
+        ViewerOutput::Packed(context, write) => Some(decode::Readback {
+            context,
+            write,
+            read: None,
+            size: 0,
+        }),
+        _ => None,
+    };
+    let mut decoder = decode::Decode::new(&mut source, cache.as_mut(), format);
+    decoder.viewer = true;
+    decoder.readback = sink.as_ref();
+    let ok = if matches!(output, ViewerOutput::Probe) {
+        let (mut width, mut height) = (0, 0);
+        let ok = decode::probe_context(&mut decoder, format, &mut width, &mut height);
+        size.width = width.into();
+        size.height = height.into();
+        size.gray = format == Format::Jpeg;
+        ok && (width as i16) > 0 && (height as i16) > 0
+    } else if format == Format::Jpeg {
+        let mut config = decoder.config();
+        config.crop_x = size.crop_x;
+        config.crop_y = size.crop_y;
+        jpeg::render(&mut decoder, config)
+            && (!matches!(output, ViewerOutput::Cover(_)) || decoder.written)
+    } else {
+        decode::render_bitmap(&mut decoder, format)
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(decoder.physical.shortage)
+    }
+}

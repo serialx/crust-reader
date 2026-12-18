@@ -301,9 +301,6 @@ class BaseTheme {
   static Rect popupBounds(const GfxRenderer& renderer, const char* message);
   static void paintPopup(const GfxRenderer& renderer, const char* message, const Rect& bounds);
   static Rect paintPopupProgress(const GfxRenderer& renderer, const Rect& bounds, int progress);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  static bool drawPopupFrom(const GfxRenderer&, const struct PresentationSource&, const char*, const Rect&, int);
-#endif
   virtual Rect drawPopup(const GfxRenderer& renderer, const char* message) const;
   virtual void fillPopupProgress(const GfxRenderer& renderer, const Rect& layout, const int progress) const;
   static void drawStatusBar(GfxRenderer& renderer, const float bookProgress, const int currentPage, const int pageCount,

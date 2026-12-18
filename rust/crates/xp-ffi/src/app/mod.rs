@@ -532,6 +532,10 @@ impl App {
                 launch.value.file_path.bytes()?
             }));
         }
+        #[cfg(not(feature = "app-test"))]
+        if launch.kind == abi::BITMAP {
+            return viewer::device::create(unsafe { launch.value.bitmap_path.bytes()? });
+        }
         if launch.kind == abi::FRONTLIGHT_PANEL {
             #[cfg(not(feature = "app-test"))]
             return frontlight::create(self);
@@ -2038,6 +2042,8 @@ mod home_test_allocator;
 mod files;
 #[cfg(any(test, not(feature = "app-test")))]
 mod row_presenter;
+#[cfg(any(test, not(feature = "app-test")))]
+mod viewer;
 
 #[cfg(feature = "serial-control")]
 mod serial_control;

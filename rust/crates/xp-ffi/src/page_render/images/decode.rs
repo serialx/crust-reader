@@ -63,9 +63,15 @@ pub(super) struct Decode<'a, 'b> {
     pub(super) last_yield: u32,
     decode_start: u32,
     decoding: bool,
+    pub(super) viewer: bool,
+    pub(super) written: bool,
 }
 impl<'a, 'b> Decode<'a, 'b> {
-    fn new(physical: &'a mut Physical<'b>, cache: Pin<&'a mut File>, format: Format) -> Self {
+    pub(super) fn new(
+        physical: &'a mut Physical<'b>,
+        cache: Pin<&'a mut File>,
+        format: Format,
+    ) -> Self {
         let input = physical.file.as_mut().pointer();
         let log = Log {
             image: &physical.image,
@@ -86,6 +92,8 @@ impl<'a, 'b> Decode<'a, 'b> {
             last_yield: 0,
             decode_start: 0,
             decoding: false,
+            viewer: false,
+            written: false,
         };
         context.cache_op(FileOp::Init);
         context
@@ -100,7 +108,7 @@ impl Decode<'_, '_> {
             diagnostic: Some(Self::diagnostic),
         }
     }
-    fn config(&mut self) -> image::Config {
+    pub(super) fn config(&mut self) -> image::Config {
         let target = self.physical.target();
         let (screen_width, screen_height) = if target.orientation & 1 == 0 {
             (target.height, target.width)
@@ -209,11 +217,13 @@ impl Decode<'_, '_> {
     unsafe extern "C" fn diagnostic(raw: *mut c_void, event: u32, a: u32, b: u32, c: u32, d: u32) {
         let this = &mut *raw.cast::<Self>();
         if event == image::Diagnostic::RowAllocation as u32
-            || (this.readback.is_some() && event == image::Diagnostic::CacheAllocation as u32)
+            || ((this.readback.is_some() || this.viewer)
+                && event == image::Diagnostic::CacheAllocation as u32)
             || (this.log.format == Format::Gif
                 && (event == GifEvent::DecoderAlloc as u32
                     || event == GifEvent::PipelineAlloc as u32))
             || (this.log.format == Format::Png
+                && (!this.viewer || event == PngEvent::DecoderAlloc as u32)
                 && [
                     PngEvent::DecoderAlloc,
                     PngEvent::PipelineAlloc,
@@ -283,7 +293,7 @@ pub(super) fn render_into(
 
 // Keep the PNG and GIF callback tables off the buffered JPEG stack.
 #[inline(never)]
-fn render_bitmap(context: &mut Decode<'_, '_>, format: Format) -> bool {
+pub(super) fn render_bitmap(context: &mut Decode<'_, '_>, format: Format) -> bool {
     let input = context.log.input;
     if format == Format::Png {
         context.last_yield = context.physical.scalar(FileOp::Now, 0) as u32;
@@ -358,8 +368,16 @@ pub(super) fn probe(
         pinned: PhantomPinned,
     });
     let mut context = Decode::new(physical, cache.as_mut(), format);
+    probe_context(&mut context, format, width, height)
+}
+pub(super) fn probe_context(
+    context: &mut Decode<'_, '_>,
+    format: Format,
+    width: &mut u16,
+    height: &mut u16,
+) -> bool {
     if format == Format::Jpeg {
-        return super::jpeg::probe(&mut context, width, height);
+        return super::jpeg::probe(context, width, height);
     }
     let op = if format == Format::Png {
         FileOp::OpenPng
@@ -379,7 +397,7 @@ pub(super) fn probe(
         context.emit(Event::ProbeOpen as u32, 0, 0, 0, 0);
         return false;
     }
-    let raw = ptr::from_mut(&mut context).cast();
+    let raw = ptr::from_mut(&mut *context).cast();
     let (mut w, mut h) = (0u32, 0u32);
     let found = if format == Format::Png {
         let size = context.physical.scalar(FileOp::Size, 0);

@@ -179,7 +179,13 @@ impl Screen {
         let title = label(STR_LIBRARY_REBUILDING);
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         let bands = unsafe {
-            application::popup::xp_native_popup_band(title.data, &mut Default::default(), -1, false)
+            application::popup::xp_native_popup_band(
+                title.data,
+                &mut Default::default(),
+                -1,
+                false,
+                ptr::null(),
+            )
         };
         #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
         let bands = false;
@@ -207,6 +213,7 @@ impl Screen {
                         &mut Default::default(),
                         -1,
                         false,
+                        ptr::null(),
                     );
                 }
                 self.retry.set(Retry::Press);
@@ -574,7 +581,7 @@ impl application::Session for Screen {
                 if open {
                     self.open(s, false);
                 }
-                if r == Some(dialog::Result::Confirmed) && recent::remove(path.bytes()) {
+                if matches!(r, Some(dialog::Result::Confirmed(_))) && recent::remove(path.bytes()) {
                     let mut state = self.lock().with(|m| m.state);
                     s.resolve(&state);
                     state.revealed = -1;
@@ -583,7 +590,7 @@ impl application::Session for Screen {
                 }
             }
             (Some(Pending::Delete(path)), ActivityResult::Dialog(r)) => {
-                if r != Some(dialog::Result::Confirmed) {
+                if !matches!(r, Some(dialog::Result::Confirmed(_))) {
                     self.open(s, false);
                     return;
                 }

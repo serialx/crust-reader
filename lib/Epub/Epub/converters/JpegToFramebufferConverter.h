@@ -8,9 +8,6 @@
 
 class JpegToFramebufferConverter final : public ImageToFramebufferDecoder {
  public:
-#if FREEINK_DEVICE_X3 && CONFIG_IDF_TARGET_ESP32C3
-  static bool viewerDimensions(const std::string& path, ImageDimensions& out, bool& shortage);
-#endif
   static bool getDimensionsStatic(const std::string& imagePath, ImageDimensions& out);
 
   bool decodeToFramebuffer(const std::string& imagePath, GfxRenderer& renderer, const RenderConfig& config) override;

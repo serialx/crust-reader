@@ -259,3 +259,14 @@ pub fn delete(io: &impl Storage, path: Text, buf: &mut Scratch) -> Option<()> {
     }
     Some(())
 }
+
+pub(in crate::app) fn ordered_names(io: &impl Storage, texts: &[Text]) -> Option<Vec<*const u8>> {
+    let mut names = Vec::new();
+    names.try_reserve_exact(texts.len()).ok()?;
+    names.extend(texts.iter().map(|t| t.wire().data));
+    if !names.is_empty() {
+        // Name is transparent. All strings stay live through the sort.
+        io.sort(unsafe { core::slice::from_raw_parts_mut(names.as_mut_ptr().cast(), names.len()) });
+    }
+    Some(names)
+}

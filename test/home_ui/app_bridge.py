@@ -24,6 +24,8 @@ source = source.replace('// KEYBOARD_FACTORY', method(manager, 'std::unique_ptr<
 # owner is exercised by the Files session and device comparison.
 source = source.replace('case XP_APP_OPDS:', """case XP_APP_FILES:
               return makeUniqueNoThrow<FileBrowserActivity>(renderer, input, owned(launch->value.file_path));
+            case XP_APP_BITMAP:
+              return makeUniqueNoThrow<BmpViewerActivity>(renderer, input, owned(launch->value.bitmap_path));
             case XP_APP_LIBRARY:
               return makeUniqueNoThrow<LibraryListActivity>(renderer, input);
             case XP_APP_OPDS:""", 1)

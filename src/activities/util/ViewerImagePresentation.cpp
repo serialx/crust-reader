@@ -3,6 +3,7 @@
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include <Epub/converters/PngToFramebufferConverter.h>
 #include <HalStorage.h>
+#include <I18n.h>
 #include <PreparedScreenText.h>
 #include <esp_rom_crc.h>
 
@@ -10,8 +11,16 @@
 #include <cmath>
 #include <cstring>
 
-#include "BmpViewerActivity.h"
+#include "MappedInputManager.h"
+#include "components/UITheme.h"
 #include "fontIds.h"
+
+extern MappedInputManager mappedInputManager;
+static void drawImageHints(GfxRenderer& renderer, uint8_t flags) {
+  const auto labels = mappedInputManager.mapLabels(tr(STR_BACK), flags & 1 ? tr(STR_SET_SLEEP_COVER) : "",
+                                                   flags & 2 ? "<" : "", flags & 4 ? ">" : "");
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+}
 
 namespace {
 int packedStride(int width, ViewerImagePresentation::Packing packing) {
@@ -29,6 +38,11 @@ int packedStride(int width, ViewerImagePresentation::Packing packing) {
 
 ViewerImagePresentation::ViewerImagePresentation(GfxRenderer& renderer, int x, int y, int width, int height, bool gray,
                                                  Packing packing)
+    : ViewerImagePresentation(renderer, x, y, width, height, gray, packing,
+                              gray && renderer.grayscaleCapabilities(HalDisplay::GrayscaleMode::Absolute).supported()) {
+}
+ViewerImagePresentation::ViewerImagePresentation(GfxRenderer& renderer, int x, int y, int width, int height, bool gray,
+                                                 Packing packing, bool useAbsolute)
     : output{this, writeStream},
       renderer(renderer),
       x(x),
@@ -38,7 +52,7 @@ ViewerImagePresentation::ViewerImagePresentation(GfxRenderer& renderer, int x, i
       stride(packedStride(width, packing)),
       rowsPerChunk(stride > 0 ? CHUNK / stride : 0),
       gray(gray),
-      absolute(gray && renderer.grayscaleCapabilities(HalDisplay::GrayscaleMode::Absolute).supported()),
+      absolute(gray && useAbsolute),
       packing(packing) {}
 
 bool ViewerImagePresentation::allocate(bool allowOutputInversion) {
@@ -283,16 +297,16 @@ void ViewerImagePresentation::setPackedPixel(int column, int line, uint8_t level
   byte = (byte & ~(3 << shift)) | (level << shift);
 }
 
-bool ViewerImagePresentation::captureHints(BmpViewerActivity& activity, uint8_t flags, bool monoOnly) {
+bool ViewerImagePresentation::captureHints(ViewerRows rows, uint8_t flags, bool monoOnly) {
   const auto* fonts = renderer.getFontMap().raw();
   if (!complete) return false;
-  if (renderer.isSdCardFont(UI_10_FONT_ID)) return rasterHints(activity, flags, monoOnly);
+  if (renderer.isSdCardFont(UI_10_FONT_ID)) return rasterHints(rows, flags, monoOnly);
   if (!xp_font_screen_pin_resident(fonts)) return false;
-  const bool captured = rasterHints(activity, flags, monoOnly);
+  const bool captured = rasterHints(rows, flags, monoOnly);
   return xp_font_screen_end(fonts) && captured;
 }
 
-bool ViewerImagePresentation::rasterHints(BmpViewerActivity& activity, uint8_t flags, bool monoOnly) {
+bool ViewerImagePresentation::rasterHints(ViewerRows rows, uint8_t flags, bool monoOnly) {
   constexpr int bandRows = 16;
   const int panelStride = residentpanel::stride();
   auto scratch = makeUniqueNoThrow<uint8_t[]>(2 * bandRows * panelStride);
@@ -311,7 +325,7 @@ bool ViewerImagePresentation::rasterHints(BmpViewerActivity& activity, uint8_t f
     {
       GfxRenderer::RecordScope record(renderer, *plan);
       renderer.setClipRect(0, 0, renderer.getScreenWidth(), renderer.getScreenHeight());
-      activity.drawImageHints(flags);
+      drawImageHints(renderer, flags);
       renderer.setClipRect(clip[0], clip[1], clip[2], clip[3]);
     }
     const auto result = xp_font_screen_load_pixels(fonts, XP_PIXELS_OVER_LIST, plan.get());
@@ -323,7 +337,7 @@ bool ViewerImagePresentation::rasterHints(BmpViewerActivity& activity, uint8_t f
       GfxRenderer::PreparedPlane target(renderer, scratch.get(), first, count,
                                         static_cast<GfxRenderer::RenderMode>(pass), absolute && pass != 0);
       renderer.setClipRect(0, 0, renderer.getScreenWidth(), renderer.getScreenHeight());
-      activity.drawImageHints(flags);
+      drawImageHints(renderer, flags);
       renderer.setClipRect(clip[0], clip[1], clip[2], clip[3]);
     };
     PreparedScreenText labels(renderer);
@@ -343,7 +357,7 @@ bool ViewerImagePresentation::rasterHints(BmpViewerActivity& activity, uint8_t f
       band.originY = first;
       band.rows = count;
       band.bufferLen = count * panelStride;
-      paintImage(band, pass);
+      paintImage(band, pass, rows);
       auto* before = scratch.get() + bandRows * panelStride;
       memcpy(before, band.buffer, band.bufferLen);
       if (recorded) {
@@ -366,20 +380,24 @@ bool ViewerImagePresentation::rasterHints(BmpViewerActivity& activity, uint8_t f
   return true;
 }
 
-void ViewerImagePresentation::paintImage(const XpGlyphTarget& target, uint8_t pass) const {
+void ViewerImagePresentation::paintImage(const XpGlyphTarget& target, uint8_t pass, ViewerRows rows) const {
   memset(target.buffer, !pass || absolute ? 0xff : 0x00, target.bufferLen);
   const XpImageTarget t{
       target.buffer, target.bufferLen, target.stride, target.originY,     target.rows,
       target.width,  target.height,    pass,          target.orientation, static_cast<uint8_t>(absolute && pass != 0)};
   for (int first = 0; first < height; first += rowsPerChunk) {
-    xp_viewer_packed_rows(&t, x, y + first, width, std::min(rowsPerChunk, height - first), row(first),
-                          static_cast<uint8_t>(packing));
+    rows(&t, x, y + first, width, std::min(rowsPerChunk, height - first), row(first), static_cast<uint8_t>(packing));
   }
 }
 
 bool ViewerImagePresentation::paint(void* raw, const XpGlyphTarget& target, uint8_t pass) {
   const auto& self = *static_cast<ViewerImagePresentation*>(raw);
-  self.paintImage(target, pass);
+  return self.paintViewer(target, pass, xp_viewer_packed_rows);
+}
+
+bool ViewerImagePresentation::paintViewer(const XpGlyphTarget& target, uint8_t pass, ViewerRows rows) const {
+  const auto& self = *this;
+  paintImage(target, pass, rows);
   if (const auto* edge = self.hints[pass].get()) {
     for (int y = 0; y < target.rows; ++y) {
       memcpy(target.buffer + (y + 1) * target.stride - EDGE, edge + (target.originY + y) * EDGE, EDGE);
@@ -426,32 +444,4 @@ uint32_t ViewerImagePresentation::imageGeneration() const {
   return crc;
 }
 
-bool ViewerImagePresentation::show() {
-  ResidentImageFrame frame(renderer, paint, this);
-  if (!frame.install(display.isInverted())) {
-    LOG_DBG("BMP", "Band refusal: source-install");
-    return false;
-  }
-  if (!gray) {
-    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
-    return true;
-  }
-  if (display.isInverted()) {
-    renderer.displayGrayscaleBase(HalDisplay::HALF_REFRESH);
-    return true;
-  }
-  if (absolute) {
-    renderer.displayGrayscaleBase(HalDisplay::GrayscaleMode::Absolute);
-  } else {
-    renderer.displayGrayscaleBase(HalDisplay::HALF_REFRESH);
-  }
-  frame.setPass(1);
-  renderer.copyGrayscaleLsbBuffers();
-  frame.setPass(2);
-  renderer.copyGrayscaleMsbBuffers();
-  renderer.displayGrayBuffer();
-  frame.setPass(0);
-  renderer.cleanupGrayscaleWithFrameBuffer();
-  return true;
-}
 #endif

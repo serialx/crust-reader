@@ -123,7 +123,7 @@ class PortTests(unittest.TestCase):
         ports.comparison_policy(
             directory / "fbf-compare.policy",
             release,
-            {"xp_native_simple_band_release", "xp_native_reader_list_handoff"},
+            {"xp_native_simple_band_release", "xp_native_reader_list_handoff", "xp_native_dialog_begin"},
         )
 
     def test_comparison_locks_only_add_new_entries(self):
@@ -142,7 +142,7 @@ class PortTests(unittest.TestCase):
         release = ports.policy(directory / "policy.txt")
         with self.assertRaisesRegex(ValueError, "release-only imports present"):
             ports.comparison_policy(
-                directory / "fbf-compare.policy", release, {"xp_native_dialog_begin"}
+                directory / "fbf-compare.policy", release, {"xp_native_join_network_handoff"}
             )
 
     def test_comparison_exclusions_are_not_release_policy(self):
@@ -154,7 +154,7 @@ class PortTests(unittest.TestCase):
                     ports.policy(path)
 
     def test_comparison_still_requires_other_release_pairs(self):
-        excluded = ("xp_native_dialog_begin", "target")
+        excluded = ("xp_native_join_network_handoff", "target")
         required = ("another_import", "target")
         release = {excluded, required}
         lock = ports.comparison_lock(release, set(), {excluded[0]})

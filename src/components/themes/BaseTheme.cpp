@@ -636,11 +636,17 @@ bool drawSourcePopup(const GfxRenderer& renderer, const PopupRequest& request,
 }  // namespace
 
 extern GfxRenderer renderer;
-extern "C" bool xp_native_popup_band(const uint8_t* message, XpUiRect* bounds, int32_t percent, bool white) {
+extern "C" bool xp_native_popup_band(const uint8_t* message, XpUiRect* bounds, int32_t percent, bool white,
+                                     const void* viewer) {
   if (!display.usesBandPath()) return false;
   const char* text = reinterpret_cast<const char*>(message);
   auto box = text ? BaseTheme::popupBounds(renderer, text) : Rect{bounds->x, bounds->y, bounds->w, bounds->h};
   const PopupRequest request{text, box, percent, refreshPopup};
+  if (viewer) {
+    *bounds = {static_cast<int16_t>(box.x), static_cast<int16_t>(box.y), static_cast<int16_t>(box.width),
+               static_cast<int16_t>(box.height)};
+    return drawSourcePopup(renderer, request, static_cast<const PresentationSource*>(viewer));
+  }
   if (percent == -1) {
     // Library rebuild always borrows the outgoing canvas, even for a ROM label.
     if (text)
@@ -656,11 +662,6 @@ extern "C" bool xp_native_popup_band(const uint8_t* message, XpUiRect* bounds, i
   *bounds = {static_cast<int16_t>(box.x), static_cast<int16_t>(box.y), static_cast<int16_t>(box.width),
              static_cast<int16_t>(box.height)};
   return true;
-}
-
-bool BaseTheme::drawPopupFrom(const GfxRenderer& renderer, const PresentationSource& source, const char* message,
-                              const Rect& box, int progress) {
-  return drawSourcePopup(renderer, {message, box, progress, refreshPopup}, &source);
 }
 #endif
 

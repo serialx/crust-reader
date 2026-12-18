@@ -211,8 +211,10 @@ extern "C" __attribute__((weak)) const HostOptionAccess XP_EPUB_OPTIONS = {
 #include <xp_library_physical.h>
 extern "C" __attribute__((weak)) const XpLibraryPhysical XP_LIBRARY_PHYSICAL = {};
 #include <xp_network_owner.h>
+#include <xp_viewer_physical.h>
 // Non-App host archives link the firmware factory without opening a directory.
 extern "C" __attribute__((weak)) const XpFilesPhysical XP_FILES_PHYSICAL = {};
+extern "C" __attribute__((weak)) const XpViewerPhysical XP_VIEWER_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpLibraryStorage XP_LIBRARY_STORAGE = {};
 #include <xp_recent_store.h>
 #include <xp_source_cover.h>

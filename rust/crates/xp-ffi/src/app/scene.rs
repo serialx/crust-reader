@@ -67,6 +67,8 @@ pub(super) enum SimpleScreen {
     KoReader,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     TextSettings,
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    Viewer = 13,
 }
 
 #[cfg(all(

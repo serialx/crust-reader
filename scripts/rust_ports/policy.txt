@@ -109,6 +109,7 @@ import XP_NETWORK_MODES_PHYSICAL # Layout, visible translation keys and masks, d
 # Buffered builds only: XP_HEADER_SERVICES lends theme geometry, HAL state and device callbacks, converts local time and records the back hit.
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
 import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
+import XP_VIEWER_PHYSICAL # Inline BMP file, bitmap reader, packed pixels, sleep-image file writes, mode and gesture facts. No Rust targets.
 import XP_FILES_PHYSICAL # Inline HAL directory handles, native sort, gesture and popup widget state, icon and layout facts, path result delivery. No Rust targets.
 import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
 import XP_LIBRARY_STORAGE # Library inline HAL open and stat, sleep image cache invalidation and diagnostics. No Rust targets.
@@ -132,7 +133,6 @@ import xp_dialog_deliver # Existing direct native ABI at 5ff7aa05; review its he
 import xp_dialog_footer # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_dialog_launch # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_dialog_log # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-import xp_dialog_record_selection # Copies the selected row of a completed dialog to its still-live native parent. No callback or retained frame.
 import xp_dialog_release_launch # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_display_platform_increment # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_chrome # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
@@ -319,7 +319,7 @@ import xp_native_menu_forget # Drop the menu source before its command arena is 
 import XP_STARTUP # Static branding, geometry, RTC panic reason, logs, render wait and receipt release. No Rust targets.
 owned xp_native_simple_band_prepare xp_ui_boot_view ui # Temporary until L21. Native failed-open replay (PopupPresentation.cpp:271) and crash screenshot reconstruction.
 import xp_native_simple_band_prepare # Freeze the full-screen presentation before publication on the UC8253.
-callback xp_native_simple_band_prepare # Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation.
+callback xp_native_simple_band_prepare # Viewer hint capture and row replay borrow the locked frame until detach. Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation.
 import xp_native_simple_band_release # Detach the source after the synchronous refresh.
 owned xp_native_simple_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 physical xp_native_simple_band_prepare xp_display_execute xp_display_execute_source # Bind or detach the existing UC8253 source.
@@ -386,6 +386,7 @@ owned Runtime.console_service xp_xtc_resident_paint RUNTIME-SHOT # The serial ca
 owned Runtime.console_service xp_hal_power_lock power # A host-requested serial screenshot keeps the normal CPU clock while it redraws the source.
 owned Runtime.console_service xp_hal_power_unlock power # The scoped lock is released when the screenshot call returns.
 import xp_native_popup_band # Synchronous UC8253 update. The message is a translated C string and the bounds are borrowed through return.
+callback xp_native_popup_band # Borrow the optional viewer source synchronously for this popup and report refusal to the viewer alone.
 physical xp_native_popup_band xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_execute_source xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason # The admitted popup uses the shared FAST display operation.
 owned xp_native_popup_band xp_font_registry_provider font_runtime # Measure the translated popup with the current UI font.
 owned xp_native_popup_band xp_font_registry_query font_runtime # Read the metrics for the UI font.
@@ -403,7 +404,7 @@ owned Legacy.create xp_epub_release_page RUNTIME-SLEEP # A prepared sleep activi
 owned xp_native_toolbar_release xp_epub_release_page RUNTIME-READER # A completed synchronous toolbar releases its page.
 owned Runtime.sleep_enter xp_epub_release_page RUNTIME-SLEEP # Release the entry reference once the sleep consumer has its rows.
 import xp_native_reader_source # A completed UC8253 page publishes its live session under the render lock and forgets it on exit.
-callback xp_native_reader_source # Native consumers freeze the guarded page while its session is alive. Detached rows own the glyphs and status masks.
+callback xp_native_reader_source # Viewer replay borrows the session under the render lock. Only owned rows detach. Native consumers freeze the guarded page while its session is alive. Detached rows own the glyphs and status masks.
 owned xp_native_reader_source xp_epub_page_operands RUNTIME-READER # Transfer the cache location and status operands for a second sleep draw.
 owned xp_native_reader_source xp_epub_page_reopen RUNTIME-READER # Prepare a fresh page from the transferred operands after reader teardown.
 owned xp_native_reader_source xp_epub_page_operands_release RUNTIME-READER # Release the transferred operands at the end of the sleep draw.
@@ -448,7 +449,7 @@ owned xp_native_toolbar_prepare xp_hal_clock_format clock # Format the visible h
 owned xp_native_toolbar_prepare xp_hal_clock_read clock # Capture the visible header clock.
 owned xp_native_toolbar_prepare xp_hal_power_battery power # Capture the visible header battery value.
 
-import xp_native_dialog_begin # Retire the completed dialog receipt before Rust overwrites its utility layout. The parent is borrowed while suspended.
+import xp_native_dialog_begin # With no layout, rebuild the viewer confirmation from its selected row and filename. Otherwise retire the completed dialog receipt before Rust overwrites its utility layout. The parent is borrowed while suspended.
 import xp_native_keyboard_rows # Bind the detached keyboard scene during sleep preparation.
 callback xp_native_keyboard_rows # Borrow the synchronous resource table to freeze each key before transfer.
 owned xp_native_keyboard_rows xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
@@ -703,8 +704,7 @@ owned xp_native_dialog_begin xp_native_draw_pixels textm # Resolve glyphs for th
 owned xp_native_dialog_begin xp_native_resolve textm # Resolve glyphs for the rebuilt dialog.
 owned xp_native_dialog_begin xp_native_width textm # Resolve glyphs for the rebuilt dialog.
 owned xp_native_dialog_begin xp_sd_font_prewarm font_sd # Prepare fonts for the saved dialog.
-owned xp_native_dialog_begin xp_app_confirmation_view app # Rebuild the delete confirmation from its labels and selection during replay.
-owned Legacy.create xp_app_confirmation_view app # Image viewer confirmation replay. Retire when Details no longer needs xp_ui_utility_view through Legacy.create.
+owned xp_native_dialog_begin xp_app_confirmation_view app # Rebuild a delete or sleep cover confirmation from its labels and selection during replay.
 
 # Operation-scoped plain popup layout and band painting on UC8253.
 owned xp_native_reader_source xp_ui_render ui # Paint the two logical popup boxes into the borrowed band.

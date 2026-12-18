@@ -633,7 +633,19 @@
       "reason": "Freezes the image rows and button hints used by the standalone viewer."
     },
     {
-      "source": "src/activities/util/BmpViewerActivity.cpp",
+      "source": "src/activities/util/ViewerPhysical.cpp",
+      "status": "shared-implementation",
+      "groups": ["image", "image-navigation"],
+      "reason": "Supplies bitmap input, packed pixels and cover output."
+    },
+    {
+      "source": "src/activities/util/ViewerBands.cpp",
+      "status": "shared-implementation",
+      "groups": ["image", "image-navigation"],
+      "reason": "Binds the viewer's hint masks and replay source."
+    },
+    {
+      "source": "rust/crates/xp-ffi/src/app/viewer/device.rs",
       "status": "captured",
       "groups": [
         "image",

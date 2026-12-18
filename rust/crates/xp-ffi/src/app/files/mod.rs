@@ -26,7 +26,7 @@ pub(super) mod options;
 pub(in crate::app) mod presentation;
 pub(super) mod storage;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 const CANCEL: u8 = model::EffectKind::Cancel as u8;
 const DELETE: u8 = 11;
@@ -135,7 +135,7 @@ where
     }
 }
 
-fn split(path: &[u8]) -> (&[u8], &[u8]) {
+pub(super) fn split(path: &[u8]) -> (&[u8], &[u8]) {
     match path.iter().rposition(|&c| c == b'/') {
         Some(i) => (&path[..i.max(1)], &path[i + 1..]),
         None => (b"/", path),
@@ -529,7 +529,7 @@ fn delete(
     let Pending::Delete(source) = pending.take()? else {
         return None;
     };
-    if result != Some(dialog::Result::Confirmed) {
+    if !matches!(result, Some(dialog::Result::Confirmed(_))) {
         return None;
     }
     storage::delete(io, source, scratch?)?;

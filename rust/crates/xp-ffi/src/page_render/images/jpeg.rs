@@ -64,7 +64,18 @@ impl Jpeg<'_, '_> {
             2 => {
                 this.opened = true;
                 this.native.rows = this.rows.cast();
-                this.native(Operation::Open, 0)
+                let decode = &mut *(*this.rows).decode;
+                let stream = if !decode.viewer {
+                    0
+                } else if decode.physical.target().rows == 0 {
+                    2
+                } else {
+                    1
+                };
+                let result = this.native(Operation::Open, stream);
+                this.opened = result < 2;
+                decode.physical.shortage |= result == 2;
+                u32::from(result == 1)
             }
             3 => {
                 this.native(Operation::Facts, 0);
@@ -151,7 +162,9 @@ impl Jpeg<'_, '_> {
                     .drawing
                     .as_mut()
                     .expect("initialized JPEG pipeline");
-                u32::from(drawing.pipeline.finish(&mut drawing.callbacks))
+                let written = drawing.pipeline.finish(&mut drawing.callbacks);
+                (*(*this.rows).decode).written = written;
+                u32::from(written)
             }
             16 => u32::from(
                 (*this.rows)
@@ -239,7 +252,11 @@ impl Probe<'_, '_> {
             1 => xp_native_page_jpeg(&mut this.native, Operation::Allocate, 0),
             2 => {
                 this.opened = true;
-                xp_native_page_jpeg(&mut this.native, Operation::Open, 0)
+                xp_native_page_jpeg(
+                    &mut this.native,
+                    Operation::Open,
+                    u32::from((*this.decode).viewer),
+                )
             }
             3 => {
                 xp_native_page_jpeg(&mut this.native, Operation::Facts, 0);
@@ -260,7 +277,11 @@ impl Probe<'_, '_> {
         }
     }
     unsafe extern "C" fn diagnostic(raw: *mut c_void, event: u32, argument: u32) {
-        xp_native_page_jpeg_log(&(*raw.cast::<Self>()).native, event, argument);
+        let this = &*raw.cast::<Self>();
+        if (*this.decode).viewer && matches!(event, 0 | 1 | 5 | 11) {
+            (*this.decode).physical.shortage = true;
+        }
+        xp_native_page_jpeg_log(&this.native, event, argument);
     }
 }
 impl Drop for Probe<'_, '_> {

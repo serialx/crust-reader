@@ -33,9 +33,6 @@ namespace {
 DialogActivity& dialog(void* object) { return *nativeActivity(object)->dialog(); }
 }  // namespace
 void xp_dialog_launch(void* object, XpDialogLaunch* out) { *out = dialog(object).launch(); }
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-extern "C" void xp_dialog_record_selection(void* object, uint8_t selected) { dialog(object).recordSelection(selected); }
-#endif
 void xp_dialog_release_launch(void* object) { dialog(object).releaseLaunch(); }
 void xp_dialog_footer(void* object, XpUiRect clip, const XpAppText* labels) { dialog(object).footer(clip, labels); }
 void xp_dialog_log(void* object, uint8_t event, uint32_t bytes) {

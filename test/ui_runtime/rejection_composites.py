@@ -12,7 +12,10 @@ from definition_oracle import native_text as definition_text
 
 
 def method(path, signature):
-    source = definition_text(path) if "DictionaryDefinitionActivity" in path else native_text(path)
+    if path == "test/ui_runtime/native_viewer.inc":
+        source = (ROOT / path).read_text()
+    else:
+        source = definition_text(path) if "DictionaryDefinitionActivity" in path else native_text(path)
     start = source.index(signature)
     end = source.index('{', start) + 1
     depth = 1
@@ -60,8 +63,8 @@ class BootUiActivity:public RustActivityAdapter {
  bool paintBootViewInto(XpUiBootView,XpUiRefresh,const ViewData&,uint16_t,const XpUiBuffer&);
  bool failed(){return rustSceneRejected();}
 '''
-code += method('src/activities/boot_sleep/BootUiActivity.h', '  class ViewPublication') + ';\n};\n'
-code += method('src/activities/boot_sleep/BootUiActivity.cpp', 'bool BootUiActivity::paintBootViewInto(').replace('xp_ui_boot_view(', 'buildBoot(')
+code += method('test/ui_runtime/native_viewer.inc', '  class ViewPublication') + ';\n};\n'
+code += method('test/ui_runtime/native_viewer.inc', 'bool BootUiActivity::paintBootViewInto(').replace('xp_ui_boot_view(', 'buildBoot(')
 code += r'''
 class BmpViewerActivity:public BootUiActivity {
  public:
@@ -69,7 +72,7 @@ class BmpViewerActivity:public BootUiActivity {
  int paints=0;
  void paintImageView(){++paints;XpUiBuffer b{};paintBootViewInto(XP_UI_BOOT_IMAGE_HINTS,XP_UI_NONE,{},0,b);}
 '''
-code += method('src/activities/util/BmpViewerActivity.h', '  void render(') + '\n};\n'
+code += method('test/ui_runtime/native_viewer.inc', '  void render(') + '\n};\n'
 code += r'''
 enum class HomeButtonAction : uint8_t { Ignore = 1 };
 class EndOfBookOptions {

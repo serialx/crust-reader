@@ -37,7 +37,7 @@ pub fn push<V: View + 'static>(app: &App, view: V) -> bool {
 
 pub fn cancelled(result: ActivityResult) -> Option<bool> {
     match result {
-        ActivityResult::Dialog(Some(dialog::Result::Confirmed)) => Some(false),
+        ActivityResult::Dialog(Some(dialog::Result::Confirmed(_))) => Some(false),
         ActivityResult::Dialog(Some(dialog::Result::Cancelled)) => Some(true),
         _ => None,
     }
@@ -80,7 +80,7 @@ impl<V: View> Session for Child<V> {
     }
     fn take_result(&self) -> ActivityResult {
         ActivityResult::Dialog(Some(if self.accepted.get() {
-            dialog::Result::Confirmed
+            dialog::Result::Confirmed(u8::MAX)
         } else {
             dialog::Result::Cancelled
         }))

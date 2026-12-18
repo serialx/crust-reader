@@ -73,9 +73,7 @@ struct {
 }  // namespace
 struct RenderConfig;
 struct PlacedSleepBitmap;
-struct BmpViewerActivity {
-  void drawImageHints(uint8_t);
-};
+using ViewerRows = decltype(&xp_viewer_packed_rows);
 #define tr(key) (StrId::key == StrId::STR_BACK ? label : title)
 #include "owners.inc"
 #undef tr
@@ -309,8 +307,7 @@ void imageCase() {
     assert(out.io(out.context, 1, bytes, 4));
   }
   assert(out.io(out.context, 2, nullptr, 0));
-  BmpViewerActivity activity;
-  assert(image.captureHints(activity, 7));
+  assert(image.captureHints(xp_viewer_packed_rows, 7));
   assert(admitted.count({UI_10_FONT_ID, 0, 0x2026}) == (std::string_view(phase) == "Image"));
   check();
   XpPageTarget target{};

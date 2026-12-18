@@ -14,7 +14,7 @@ pub(in crate::app) fn cache_path(path: &[u8]) -> Option<Text> {
     (&Card::default()).cache_path(path)
 }
 mod paint;
-use card::Card;
+pub(in crate::app) use card::Card;
 use paint::Display;
 
 #[repr(C)]

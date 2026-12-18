@@ -1,6 +1,5 @@
 """Confirmation headings are translated questions, not concatenated button labels."""
 from pathlib import Path
-import re
 import sys
 import unittest
 
@@ -44,18 +43,8 @@ class ConfirmationTranslationsTest(unittest.TestCase):
         self.assertIn("heading: translate(STR_DELETE_ITEM_CONFIRM)", files)
         library = (ROOT / "rust/crates/xp-ffi/src/app/library_list/session.rs").read_text()
         self.assertRegex(library, r"heading:\s*label\(if delete \{\s*STR_DELETE_ITEM_CONFIRM\s*\} else \{\s*STR_REMOVE_FROM_RECENTS")
-        for filename, dialog, key in (
-            ("src/activities/util/BmpViewerActivity.cpp", "ConfirmationActivity", "STR_SET_SLEEP_COVER_CONFIRM"),
-        ):
-            with self.subTest(filename=filename):
-                text = (ROOT / filename).read_text()
-                normalized = re.sub(r"\(\s+", "(", " ".join(text.split()))
-                self.assertIn(
-                    f"makeUniqueNoThrow<{dialog}>(renderer, mappedInput, tr({key}),",
-                    normalized,
-                )
-                self.assertNotIn('tr(STR_DELETE) + std::string("? ")', text)
-                self.assertNotIn('tr(STR_SET_SLEEP_COVER) + std::string("?")', text)
+        viewer = (ROOT / "rust/crates/xp-ffi/src/app/viewer/mod.rs").read_text()
+        self.assertIn("translate_terminated(STR_SET_SLEEP_COVER_CONFIRM)", viewer)
 
 
 if __name__ == "__main__":

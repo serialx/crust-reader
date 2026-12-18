@@ -145,7 +145,7 @@ impl Startup {
     }
 }
 
-fn layout(app: &App, kind: u8) -> view::Layout {
+pub(super) fn layout(app: &App, kind: u8) -> view::Layout {
     let mut layout = view::Layout::default();
     unsafe {
         (XP_STARTUP.layout)(&mut layout);

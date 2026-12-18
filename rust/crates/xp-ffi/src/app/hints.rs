@@ -116,6 +116,13 @@ unsafe fn compose(canvas: &mut Canvas<'_>, labels: &[abi::Text], clip: Option<Re
             } else {
                 pair + ((role - 2) ^ usize::from(rotation >= 2))
             };
+            // A one-label diagnostic shows Back only when it maps to button one.
+            if labels.len() == 1 {
+                if role == 0 {
+                    *label = labels[0];
+                }
+                break;
+            }
             *label = labels[i];
         }
     }

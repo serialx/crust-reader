@@ -253,7 +253,14 @@ def counters(elf, prefix, case=None):
         band = pc(r"ListBandPresentation::feed\(.*\)") if "ListBandPresentation::feed(" in symbols else "0"
         return [entry, "0", "0", "0", pc("_interrupt_handler"), ret, pc("pxCurrentTCBs"), *["0"] * 6, band, "0"]
     if case in XTC or case in VIEWER:
-        entry = pc(r"BmpViewerActivity::onExit\(\)") if case == "viewer-exit" else pc(r"XtcReaderActivity::renderPage\(\)" if case in XTC else r"BmpViewerActivity::paintImageView\(\)")
+        if case in XTC:
+            entry = pc(r"XtcReaderActivity::renderPage\(\)")
+        elif "BmpViewerActivity::onExit(" in symbols:
+            entry = pc(r"BmpViewerActivity::onExit\(\)" if case == "viewer-exit"
+                       else r"BmpViewerActivity::paintImageView\(.*\)")
+        else:
+            entry = pc(r"<xp_ffi::app::viewer::device::Screen as xp_ffi::app::Session>::exit"
+                       if case == "viewer-exit" else r"<xp_ffi::app::viewer::device::Screen>::paint")
         band = pc(r"ResidentImageFrame::feed\(.*\)") if "ResidentImageFrame::feed(" in symbols else "0"
         if case.startswith("viewer-invalid-"):
             band = pc(r"ListBandPresentation::feed\(.*\)") if "ListBandPresentation::feed(" in symbols else "0"

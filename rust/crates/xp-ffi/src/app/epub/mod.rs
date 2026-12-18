@@ -57,6 +57,8 @@ mod rejected_input;
 mod render;
 mod render_physical;
 mod render_resources;
+#[cfg(not(feature = "app-test"))]
+pub(super) use render_resources::physical as display;
 mod render_scope;
 mod section_owner;
 mod selection_metadata;

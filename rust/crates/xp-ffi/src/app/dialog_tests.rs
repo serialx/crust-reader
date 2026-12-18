@@ -330,7 +330,7 @@ fn dialog_real_app_install_results_failures_and_drop_once() {
             } else if cancel {
                 dialog::Result::Cancelled
             } else if kind == 0 {
-                dialog::Result::Confirmed
+                dialog::Result::Confirmed(u8::MAX)
             } else {
                 dialog::Result::Interval(5)
             };

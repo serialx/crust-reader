@@ -378,14 +378,6 @@ struct JpegRenderContext : JpegDimensionsContext {
 };
 }  // namespace
 
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-bool JpegToFramebufferConverter::viewerDimensions(const std::string& path, ImageDimensions& out, bool& shortage) {
-  JpegDimensionsContext context{path, out};
-  context.shortage = &shortage;
-  const XpBookServices services{&context, JpegDimensionsContext::operation, nullptr, JpegDimensionsContext::diagnostic};
-  return xp_book_jpeg(&services, false);
-}
-#endif
 bool JpegToFramebufferConverter::getDimensionsStatic(const std::string& imagePath, ImageDimensions& out) {
   JpegDimensionsContext context{imagePath, out};
   const XpBookServices services{&context, JpegDimensionsContext::operation, nullptr, JpegDimensionsContext::diagnostic};
@@ -415,6 +407,23 @@ extern "C" uint32_t xp_native_page_jpeg(XpPageJpeg* state, XpPageJpegOp operatio
       state->decoder = new (std::nothrow) JPEGDEC();
       return state->decoder != nullptr;
     case XP_PAGE_JPEG_OPEN:
+      // Viewer files use the original unbuffered stream. Only a resident
+      // decode opens the handle separately to distinguish allocation failure.
+      if (argument) {
+        const auto* path = reinterpret_cast<const char*>(state->path);
+        if (argument == 2) {
+          auto file = makeUniqueNoThrow<HalFile>();
+          if (!file) return 2;
+          if (!Storage.openFileForRead("JPG", path, *file)) return 3;
+          const auto size = file->size();
+          state->result = jpeg->open(file.release(), size, jpegClose, jpegRead, jpegSeek, readerJpegDraw);
+        } else {
+          state->result =
+              jpeg->open(path, jpegOpen, jpegClose, jpegRead, jpegSeek, state->rows ? readerJpegDraw : nullptr);
+        }
+        state->error = jpeg->getLastError();
+        return state->result == 1;
+      }
       if (state->readback && state->readback->read) {
         const auto read = [](JPEGFILE* file, uint8_t* dest, int32_t count) -> int32_t {
           auto* source = static_cast<const XpImageReadback*>(file->fHandle);

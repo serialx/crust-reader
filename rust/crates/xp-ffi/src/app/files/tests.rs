@@ -14,12 +14,13 @@ use xp_ui::{
 };
 
 #[derive(Default)]
-struct Card {
+pub(in crate::app) struct Card {
     tree: RefCell<BTreeSet<String>>,
     calls: RefCell<Vec<String>>,
     failure: RefCell<String>,
-    interrupt: Cell<Option<usize>>,
+    pub(in crate::app) interrupt: Cell<Option<usize>>,
     hidden: Cell<bool>,
+    pub(in crate::app) refuse_scratch: Cell<Option<Rc<Probe>>>,
     refuse_chunk: Cell<Option<Rc<Probe>>>,
     refuse_index: Cell<Option<Rc<Probe>>>,
 }
@@ -27,7 +28,7 @@ fn text(bytes: &[u8]) -> &str {
     core::str::from_utf8(bytes).unwrap()
 }
 impl Card {
-    fn new(paths: &[&str]) -> Rc<Self> {
+    pub(in crate::app) fn new(paths: &[&str]) -> Rc<Self> {
         let card = Rc::new(Self::default());
         card.tree
             .borrow_mut()
@@ -39,10 +40,10 @@ impl Card {
         self.calls.borrow_mut().push(op);
         ok
     }
-    fn fail(&self, op: &str) {
+    pub(in crate::app) fn fail(&self, op: &str) {
         *self.failure.borrow_mut() = op.into();
     }
-    fn take(&self) -> Vec<String> {
+    pub(in crate::app) fn take(&self) -> Vec<String> {
         self.calls.take()
     }
     fn erase(&self, op: &str, path: &[u8]) -> bool {
@@ -50,7 +51,7 @@ impl Card {
         self.record(format!("{op} {name}")) && self.tree.borrow_mut().remove(name)
     }
 }
-struct Handle {
+pub(in crate::app) struct Handle {
     card: Rc<Card>,
     path: String,
     children: Vec<String>,
@@ -138,6 +139,9 @@ impl Storage for Rc<Card> {
             })
             .cloned()
             .collect();
+        if let Some(probe) = self.refuse_scratch.take() {
+            probe.fail_next();
+        }
         Some(Handle {
             card: self.clone(),
             path,
@@ -374,7 +378,7 @@ fn no_io_for_cancel_refusal_invalid_unchanged_or_duplicate_result() {
                 .dialog_returned(&card, Some(dialog::Result::Cancelled))
                 .is_none());
             assert!(visit
-                .dialog_returned(&card, Some(dialog::Result::Confirmed))
+                .dialog_returned(&card, Some(dialog::Result::Confirmed(u8::MAX)))
                 .is_none());
         } else {
             assert!(visit.keyboard_returned(&card, None).is_none());
@@ -455,7 +459,7 @@ fn partial_delete_stops_at_first_fatal_failure() {
             card.fail(&trace[i]);
         }
         child(&mut visit, Action::Delete, true);
-        let result = visit.dialog_returned(&card, Some(dialog::Result::Confirmed));
+        let result = visit.dialog_returned(&card, Some(dialog::Result::Confirmed(u8::MAX)));
         assert_eq!(card.take(), trace[..=last]);
         assert_eq!(card.tree.borrow().contains(SOURCE), book_left);
         assert_eq!(card.tree.borrow().contains(&cache), cache_left);
@@ -548,7 +552,7 @@ fn nested_delete_closes_children_before_mutation_and_removes_parents_last() {
         if reject {
             card.fail("rmdir /책/sub");
         }
-        let result = visit.dialog_returned(&card, Some(dialog::Result::Confirmed));
+        let result = visit.dialog_returned(&card, Some(dialog::Result::Confirmed(u8::MAX)));
         assert_eq!(result.is_none(), reject);
         let mut calls = vec![
             "open /책/",

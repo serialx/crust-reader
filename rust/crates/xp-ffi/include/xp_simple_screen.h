@@ -40,6 +40,7 @@ enum {
   XP_SIMPLE_CRASH,
   XP_SIMPLE_KOREADER,
   XP_SIMPLE_TEXT_SETTINGS,
+  XP_SIMPLE_VIEWER,
 };
 
 typedef struct {

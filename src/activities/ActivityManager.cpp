@@ -36,7 +36,6 @@
 #include "reader/RustEpubResources.h"
 #include "settings/OpdsServerListActivity.h"
 #include "settings/SettingsActivity.h"
-#include "util/BmpViewerActivity.h"
 #include "util/ConfirmationActivity.h"
 #include "util/FullScreenMessageActivity.h"
 #include "util/IntervalSelectionActivity.h"
@@ -146,12 +145,6 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
             case XP_APP_READER:
               return ReaderActivity::create(renderer, input, owned(launch->value.reader.path),
                                             launch->value.reader.fast_initial != 0);
-            case XP_APP_BITMAP:
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-              return BmpViewerActivity::create(renderer, input, owned(launch->value.bitmap_path));
-#else
-              return makeUniqueNoThrow<BmpViewerActivity>(renderer, input, owned(launch->value.bitmap_path));
-#endif
             case XP_APP_SLEEP:
               return makeUniqueNoThrow<SleepActivity>(renderer, input, launch->value.sleep_from_timeout != 0);
             case XP_APP_MESSAGE:

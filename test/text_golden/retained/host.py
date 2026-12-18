@@ -95,12 +95,11 @@ reader = root / "src/activities/reader"
 viewer = (util / "ViewerImagePresentation.cpp").read_text()
 header = (util / "ViewerImagePresentation.h").read_text()
 decoder = (root / "lib/Epub/Epub/converters/ImageToFramebufferDecoder.h").read_text()
-activity = (util / "BmpViewerActivity.cpp").read_text()
 band = (reader / "DefinitionBand.cpp").read_text()
 publication = (reader / "DictionaryPresentation.h").read_text()
 parts = [definition(decoder, "struct ResidentPixelOutput {") + ";",
          definition(header, "class ViewerImagePresentation {") + ";",
-         definition(activity, "void BmpViewerActivity::drawImageHints("),
+         definition(viewer, "static void drawImageHints(").replace("mappedInputManager", "mappedInput"),
          viewer[viewer.index("namespace {"):viewer.index("bool ViewerImagePresentation::readBitmap")].replace(
              "renderer.grayscaleCapabilities(HalDisplay::GrayscaleMode::Absolute).supported()", "false"),
          viewer[viewer.index("bool ViewerImagePresentation::captureHints"):viewer.index("bool ViewerImagePresentation::showSleep")],

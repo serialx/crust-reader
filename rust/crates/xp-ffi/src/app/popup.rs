@@ -34,6 +34,7 @@ extern "C" {
         rect: *mut Rect,
         percent: i32,
         white: bool,
+        viewer: *const core::ffi::c_void,
     ) -> bool;
 }
 
@@ -43,7 +44,7 @@ extern "C" {
     not(any(test, feature = "app-test"))
 ))]
 pub(super) unsafe fn white_popup(text: Text) -> bool {
-    xp_native_popup_band(text.data, &mut Rect::default(), 0, true)
+    xp_native_popup_band(text.data, &mut Rect::default(), 0, true, ptr::null())
 }
 
 impl Resources {
@@ -57,7 +58,7 @@ impl Resources {
             #[cfg(all(feature = "display-uc8253", target_os = "none"))]
             {
                 let mut rect = Rect::default();
-                if xp_native_popup_band(text.data, &mut rect, 0, false) {
+                if xp_native_popup_band(text.data, &mut rect, 0, false, ptr::null()) {
                     return rect;
                 }
             }
@@ -79,7 +80,7 @@ impl Resources {
             #[cfg(all(feature = "display-uc8253", target_os = "none"))]
             {
                 let mut bounds = rect;
-                if xp_native_popup_band(ptr::null(), &mut bounds, percent, false) {
+                if xp_native_popup_band(ptr::null(), &mut bounds, percent, false, ptr::null()) {
                     return;
                 }
             }

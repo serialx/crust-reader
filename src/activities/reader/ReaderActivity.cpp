@@ -65,7 +65,8 @@ void ReaderActivity::backInput(int32_t action, void* data) {
                                          renderer.getScreenHeight()};
       return;
     case XP_XTC_BACK_FILES:
-      activityManager.goToFileBrowser(bookPath.c_str());
+      // A damaged library index can contain a NUL. Keep the same prefix the reader opened.
+      activityManager.goToFileBrowser(bookPath.substr(0, bookPath.find('\0')));
       return;
     case XP_XTC_BACK_HOME:
       onGoHome();

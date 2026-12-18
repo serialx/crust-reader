@@ -701,7 +701,6 @@ Legacy.create xp_ui_file_publish
 Legacy.create xp_ui_file_update
 Legacy.create xp_ui_file_view
 Legacy.create xp_ui_hit
-Legacy.create xp_ui_home_list_header
 Legacy.create xp_ui_home_list_hit
 Legacy.create xp_ui_image_hints
 Legacy.create xp_ui_image_place
@@ -720,10 +719,8 @@ Legacy.create xp_ui_koreader_update
 Legacy.create xp_ui_koreader_url_empty
 Legacy.create xp_ui_koreader_view
 Legacy.create xp_ui_library_books
-Legacy.create xp_ui_library_entry
 Legacy.create xp_ui_library_event
 Legacy.create xp_ui_library_flags
-Legacy.create xp_ui_library_group
 Legacy.create xp_ui_library_init
 Legacy.create xp_ui_library_interest
 Legacy.create xp_ui_library_overlap

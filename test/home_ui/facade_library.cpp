@@ -141,7 +141,7 @@ class LibraryListActivity {
   bool filterFailed = false;
   std::unique_ptr<uint16_t[]> filtered;
   uint16_t filteredCount = 4, groupCount = 2;
-  std::vector<uint16_t> groupStarts{0, 2};
+  std::unique_ptr<uint16_t[]> groupStarts{new uint16_t[2]{0, 2}};
   std::vector<int> winItems;
   std::vector<std::string> winTitles;
   int windowStart = 0;
@@ -150,7 +150,7 @@ class LibraryListActivity {
   std::function<void(const ActivityResult&)> searchResult;
   LibraryListActivity() { xp_ui_library_init(&state); }
   void requestUpdate() {}
-  void event(uint8_t, int32_t = 0, uint16_t = 0);
+  bool event(uint8_t, int32_t = 0, uint16_t = 0, const uint16_t* = nullptr);
   bool buildRustScene(XpUiScene&);
   void rustPublished();
   void applyRustEffect(const XpUiEffect&);
@@ -161,7 +161,8 @@ class LibraryListActivity {
   int listCount() const { return filteredCount; }
   int pinnedCount() const { return 0; }
   const DummyBook* storeBook(int) const { return nullptr; }
-  void openSelectedBook() {}
+  void openIndexedBook(int) {}
+  void openBookByPath(const std::string&) {}
   void onGoHome() {}
   void showRecentBookOptions(int) {}
   void promptDeleteBookByPath(const std::string&, const std::string&) {}
@@ -174,10 +175,9 @@ class LibraryListActivity {
   }
   bool groupable() const { return true; }
   bool buildGroupStarts() {
-    groupStarts = {0, 2};
+    groupCount = 2;
     return true;
   }
-  int groupForBook(int i) { return i / 2; }
   void refreshOverlap() {}
   void applyFilter();
   XpUiLibraryFacts facts(const XpUiLibraryState*) const {

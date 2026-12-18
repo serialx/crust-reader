@@ -66,7 +66,7 @@ families = {
  XpUiReaderControl headerControls[4]{};uint8_t headerCount=0;}frame;
  bool resourcesChanged=false,nativeLongPress=false,nativeLongTouch=false;
  int nativeTouchX=0,nativeTouchY=0;uint8_t touchFeedback=0;XpUiHomeListHits publishedHits{};
- XpUiLibraryFacts facts()const{XpUiLibraryFacts f{};f.count=f.books=3;return f;}''',
+ uint8_t pinnedTotal=0; XpUiLibraryFacts facts()const{XpUiLibraryFacts f{};f.count=f.books=3;return f;}''',
         'init': 'xp_ui_library_init(&state);state.lists[0].selected=1;',
         'snapshot': 'resourcesChanged=false;frame.snapshot=state;frame.next.list=state.lists[state.active_tab];',
         'stale': ['frame.snapshot.active_tab=1;', 'resourcesChanged=true;'],

@@ -396,8 +396,6 @@ void LibraryListActivity::swallowHeldReleases() {
                                     (mappedInput.isPressed(MappedInputManager::Button::Back) << 1));
 }
 
-int LibraryListActivity::selectedEntry() const { return xp_ui_library_entry(&state); }
-
 // Ascending Recent reverses the store when it is the entire shelf.
 std::optional<RecentBook> LibraryListActivity::storeBook(int entry, const XpUiLibraryState* model) const {
   const int count = std::min<int>(recent_books::count(), pinnedTotal);
@@ -425,18 +423,12 @@ void LibraryListActivity::refreshOverlap() {
                                        xp_ui_library_flags(&state, 0) & 32, overlapRows);
 }
 
-void LibraryListActivity::openSelectedBook() {
+void LibraryListActivity::openIndexedBook(int entry) {
+  if (!index.isOpen()) return;
   std::string path;
-  if (selectedEntry() < pinnedCount()) {
-    const auto book = storeBook(selectedEntry());
-    if (!book) return;
-    path = book->path;
-  } else {
-    if (!index.isOpen()) return;
-    if (!index.path(state.sort, rowFor(selectedEntry()), path)) {
-      LOG_ERR("LIB", "cannot resolve path for row %d", selectedEntry());
-      return;
-    }
+  if (!index.path(state.sort, rowFor(entry), path)) {
+    LOG_ERR("LIB", "cannot resolve path for row %d", entry);
+    return;
   }
   openBookByPath(path);
 }
@@ -685,10 +677,6 @@ bool LibraryListActivity::buildGroupStarts() {
   return groupCount > 0;
 }
 
-int LibraryListActivity::groupForBook(int entry) const {
-  return xp_ui_library_group(entry, groupStarts.get(), groupCount);
-}
-
 bool LibraryListActivity::collapseGroups(int entry) {
   ResourceLock lock(*this);
   if (rustSceneRejected()) {
@@ -696,7 +684,7 @@ bool LibraryListActivity::collapseGroups(int entry) {
     return false;
   }
   if (!groupable() || !buildGroupStarts()) return false;
-  event(XP_UI_LIBRARY_COLLAPSED, groupForBook(entry));
+  if (!event(XP_UI_LIBRARY_COLLAPSED, entry, groupCount, groupStarts.get())) return false;
   requestUpdate();
   return true;
 }
@@ -707,9 +695,7 @@ void LibraryListActivity::expandGroup(int entry) {
     requestUpdate();
     return;
   }
-  if (!state.collapsed || entry < 0 || entry >= groupCount) return;
-  event(XP_UI_LIBRARY_EXPANDED, groupStarts[entry]);
-  requestUpdate();
+  if (event(XP_UI_LIBRARY_EXPANDED, entry, groupCount, groupStarts.get())) requestUpdate();
 }
 
 void LibraryListActivity::restoreExpandedList() {
@@ -815,10 +801,11 @@ void LibraryListActivity::render(RenderLock&& lock) {
   RustActivityAdapter::render(std::move(lock));
 }
 
-void LibraryListActivity::event(uint8_t code, int32_t value, uint16_t count) {
+bool LibraryListActivity::event(uint8_t code, int32_t value, uint16_t count, const uint16_t* starts) {
   ModelLock lock(*this);
-  xp_ui_library_event(&state, code, value, count);
+  if (!xp_ui_library_event(&state, code, value, count, starts)) return false;
   resourcesChanged = true;
+  return true;
 }
 
 XpUiLibraryFacts LibraryListActivity::facts(const XpUiLibraryState* model) const {
@@ -889,7 +876,7 @@ XpUiEffect LibraryListActivity::updateRust(const XpUiInput& source) {
       nativeLongTouch = false;
   }
   const auto f = facts();
-  const auto result = xp_ui_library_update(&state, &input, &f);
+  const auto result = xp_ui_library_update(&state, &input, &f, pinnedTotal);
   touchFeedback = result.haptic;
   return result.effect;
 }
@@ -909,7 +896,10 @@ void LibraryListActivity::applyRustEffect(const XpUiEffect& effect) {
       LOG_DBG("LIST", "%s swipe delta=%d count=%d", name.c_str(), effect.value, listCount());
       break;
     case XP_UI_ACTIVATE:
-      openSelectedBook();
+      openIndexedBook(effect.value);
+      break;
+    case XP_UI_LIBRARY_OPEN_PINNED:
+      if (const auto book = storeBook(effect.value)) openBookByPath(std::string(book->path));
       break;
     case XP_UI_LIBRARY_HOME:
       onGoHome();
@@ -1217,10 +1207,8 @@ bool LibraryListActivity::buildRows(XpUiScene& scene, RowCuts* cuts) {
 }
 
 void LibraryListActivity::rustPublished() {
-  if (!resourcesChanged)
-    xp_ui_library_publish(&state, &frame.next, frame.snapshot.active_tab,
-                          frame.snapshot.lists[frame.snapshot.active_tab].pending_scroll);
-  xp_ui_home_list_header(&frame.hits, frame.headerControls, frame.headerCount);
+  xp_ui_library_publish(&state, &frame.snapshot, &frame.next, resourcesChanged, &frame.hits, frame.headerControls,
+                        frame.headerCount);
   publishedHits = frame.hits;
 }
 
@@ -1363,7 +1351,7 @@ void LibraryListActivity::cancelRejectedInput(const XpUiInput& input) {
     ModelLock lock(*this);
     auto f = facts();
     f.long_confirm = f.long_touch = 0;
-    effect = xp_ui_library_update(&state, &back, &f).effect;
+    effect = xp_ui_library_update(&state, &back, &f, pinnedTotal).effect;
   }
   if (effect.invalidate) requestUpdate();
   applyRustEffect(effect);

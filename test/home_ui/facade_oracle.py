@@ -40,7 +40,7 @@ class FacadeRoutes(unittest.TestCase):
         end = header.index('  int listCount(', start)
         source = source.replace('// RESOURCE_LOCK', header[start:end])
         source += extracted('src/activities/library/LibraryListActivity.cpp', [
-            'void LibraryListActivity::event(', 'void LibraryListActivity::rustPublished()',
+            'bool LibraryListActivity::event(', 'void LibraryListActivity::rustPublished()',
             'void LibraryListActivity::applyFilter()',
             'void LibraryListActivity::applyRustEffect(',
             'void LibraryListActivity::openSearch()', 'bool LibraryListActivity::collapseGroups(',
@@ -50,7 +50,7 @@ class FacadeRoutes(unittest.TestCase):
         run_cpp(source)
         run_cpp(source.replace('ResourceLock lock(*this);', 'RenderLock lock(*this);'), reject=True)
         run_cpp(source.replace('ResourceLock resourcesLock(*this);', ''), reject=True)
-        run_cpp(source.replace('if (!resourcesChanged)', 'if (true)'), reject=True)
+        run_cpp(source.replace('resourcesChanged, &frame.hits', 'false, &frame.hits'), reject=True)
         run_cpp(source.replace('  groupCount = 0;',
                                "  groupCount = 0; std::string(2000, 'x').swap(frame.headerSearchTitle);"),
                 reject=True)

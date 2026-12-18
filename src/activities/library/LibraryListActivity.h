@@ -112,7 +112,7 @@ class LibraryListActivity final : public RustActivityAdapter {
   XpUiHomeRows rows(RowContext& context);
   bool buildRows(XpUiScene& scene, RowCuts* cuts);
   XpUiLibraryFacts facts(const XpUiLibraryState* model = nullptr) const;
-  void event(uint8_t, int32_t value = 0, uint16_t count = 0);
+  bool event(uint8_t, int32_t value = 0, uint16_t count = 0, const uint16_t* starts = nullptr);
   void prepareRows(uint16_t first, uint16_t capacity, RowCuts* cuts);
   const char* text(uint32_t) const;
   freeink::ui::Rect prepareHeader(const XpUiCommand& command, const HeaderSample* sample = nullptr);
@@ -127,7 +127,7 @@ class LibraryListActivity final : public RustActivityAdapter {
   void finishEntry();
 
   // Input
-  void openSelectedBook();
+  void openIndexedBook(int entry);
   void openSearch();
   // Shared tail of row activation and the options menu's Open entry.
   void openBookByPath(const std::string& path);
@@ -156,16 +156,11 @@ class LibraryListActivity final : public RustActivityAdapter {
                   const XpUiLibraryState* model = nullptr);
   uint32_t titleInitialFor(int entry, const XpUiLibraryState* model = nullptr);
   bool buildGroupStarts();
-  int groupForBook(int bookEntry) const;
   bool groupable() const;
 
   static void formatInitialHeading(uint32_t initial, std::string& out);
   static void formatAuthorHeading(const std::string& author, std::string& out);
   const char* headerTitle() const;
-
-  // Ring 0 is the strip; the selected BOOK is ring - 1, with the strip keeping
-  // row 0 as the working selection exactly as the pre-ring code did.
-  int selectedEntry() const;
 
   // --- pinned recently-opened overlay ---------------------------------------
   // On the unfiltered Recent shelf the RecentBooksStore entries sit on top, in

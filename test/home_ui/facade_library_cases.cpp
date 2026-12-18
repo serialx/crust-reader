@@ -1,4 +1,22 @@
 int main() {
+  // Only the painted frame supplies header controls. Stale scroll feedback is ignored.
+  {
+    LibraryListActivity owner;
+    owner.frame.headerCount = 1;
+    owner.frame.headerControls[0].action = 6;
+    owner.frame.next.list.top = 7;
+    owner.rustPublished();
+    assert(owner.state.lists[0].top == 0);
+    assert(owner.publishedHits.control_count == 1 && owner.publishedHits.controls[0].action == 6);
+    assert(owner.collapseGroups(3));
+    assert(owner.state.lists[0].selected == 2);
+    owner.resourcesChanged = false;
+    owner.expandGroup(2);
+    assert(!owner.resourcesChanged && owner.state.collapsed);
+    owner.expandGroup(1);
+    assert(owner.resourcesChanged && !owner.state.collapsed);
+    assert(owner.state.lists[0].selected == 3 && owner.state.lists[0].top == 2);
+  }
   // Reject while an action is waiting for construction's resource lock.
   for (int action : {0, 1, 2}) {
     LibraryListActivity owner;
@@ -62,7 +80,7 @@ int main() {
           input.pressed = release ? 0 : XP_UI_CONFIRM;
           input.released = release ? XP_UI_CONFIRM : 0;
           const auto facts = library.facts(&library.state);
-          const auto result = xp_ui_library_update(&library.state, &input, &facts);
+          const auto result = xp_ui_library_update(&library.state, &input, &facts, 0);
           library.applyRustEffect(result.effect);
         }
         assert(library.state.active_tab == tab);
@@ -70,7 +88,7 @@ int main() {
       XpUiInput down{};
       down.pressed = XP_UI_NAV_NEXT;
       const auto facts = library.facts(&library.state);
-      library.applyRustEffect(xp_ui_library_update(&library.state, &down, &facts).effect);
+      library.applyRustEffect(xp_ui_library_update(&library.state, &down, &facts, 0).effect);
       assert(library.state.lists[0].selected == 1);
       XpUiEffect clear{};
       clear.kind = XP_UI_LIBRARY_CLEAR_QUERY;

@@ -93,34 +93,80 @@ fn library_sort_keeps_live_resource_order_until_binding_transaction() {
             books: 5,
             ..library::Facts::default()
         },
+        0,
     );
     assert_eq!(u.effect.kind, library::SORT);
     assert_eq!(u.effect.invalidate, 0);
     assert_eq!(s.active_tab, before.active_tab);
     assert_eq!(s.sort, before.sort);
-    s.event(5, u.effect.value, 0);
+    s.event(5, u.effect.value, 0, &[]);
     assert_eq!(s.active_tab, 0);
     assert_eq!(s.sort, 2);
-    s.event(6, u.effect.value, 0);
+    s.event(6, u.effect.value, 0, &[]);
     assert_eq!(s.active_tab, 1);
     assert_eq!(s.nav().selected, 0);
 }
 #[test]
 fn query_result_focus_and_group_restore_preserve_native_rules() {
     let mut s = library::State::default();
-    s.event(3, 1, 0);
-    s.event(4, 0, 0);
+    s.event(3, 1, 0, &[]);
+    s.event(4, 0, 0, &[]);
     assert_eq!(s.nav().selected, 0);
-    s.event(4, 0, 3);
+    s.event(4, 0, 3, &[]);
     assert_eq!(s.nav().selected, 1);
     s.nav_mut().top = 8;
     s.nav_mut().selected = 10;
-    s.event(8, 2, 0);
+    let groups = [0, 4, 8, 10];
+    assert!(!s.event(8, 9, 0, &[]));
+    assert!(s.event(8, 9, 0, &groups));
     assert_eq!(s.nav().selected, 3);
     assert_eq!(s.collapsed, 1);
-    s.event(9, -1, 0);
+    assert!(!s.event(9, 4, 0, &groups));
+    assert_eq!(s.collapsed, 1);
+    assert!(s.event(9, -1, 0, &[]));
     assert_eq!(s.nav().selected, 10);
     assert_eq!(s.nav().top, 8);
+    assert!(s.event(8, 9, 0, &groups));
+    assert!(s.event(9, 1, 0, &groups));
+    assert_eq!((s.nav().selected, s.nav().top, s.nav().follow), (5, 4, 1));
+    assert!(!s.event(9, 1, 0, &groups));
+}
+#[test]
+fn activation_routes_the_selected_row_from_the_input_frame() {
+    let mut s = library::State::default();
+    let press = Input {
+        released: model::CONFIRM,
+        ..Input::default()
+    };
+    let facts = library::Facts {
+        count: 3,
+        books: 3,
+        ..library::Facts::default()
+    };
+    s.nav_mut().selected = 2;
+    let indexed = model::EffectKind::Activate as u8;
+    for (pins, kind) in [(2, library::OPEN_PINNED), (1, indexed)] {
+        let e = s.update_bound(press, facts, pins).effect;
+        assert_eq!((e.kind, e.value), (kind, 1));
+    }
+    let tap = Input {
+        touch_flags: model::TOUCH_RELEASED,
+        touch_x: 1,
+        touch_y: 2,
+        action: 1,
+        value: 0,
+        ..Input::default()
+    };
+    let tapped = s.update_bound(tap, facts, 1);
+    assert_eq!(
+        (tapped.effect.kind, tapped.effect.value, tapped.haptic),
+        (library::OPEN_PINNED, 0, 1)
+    );
+    s.queried = 1;
+    assert_eq!(s.update_bound(press, facts, 2).effect.kind, indexed);
+    s.collapse(1);
+    let e = s.update_bound(press, facts, 2).effect;
+    assert_eq!((e.kind, e.value), (library::EXPAND_SELECTED, 1));
 }
 #[test]
 fn file_directory_transition_waits_for_loaded_resource_set() {

@@ -115,7 +115,7 @@ class LibraryListActivity:public Probe {
   bool nativeLongPress=false,nativeLongTouch=false;
   uint8_t touchFeedback=0;
   int nativeTouchX=0,nativeTouchY=0;
-  XpUiLibraryFacts facts() const{return {3,3,uint8_t(nativeLongPress),uint8_t(nativeLongTouch),0,0};}
+  uint8_t pinnedTotal=0; XpUiLibraryFacts facts() const{return {3,3,uint8_t(nativeLongPress),uint8_t(nativeLongTouch),0,0};}
   XpUiEffect updateRust(const XpUiInput&) override;
   XpUiInterest rustInterest(uint32_t) const override;
   void rustSceneFailed() override;
@@ -222,7 +222,7 @@ void backPolicies() {
     xp_ui_library_init(&family.state);family.state.queried=query;family.state.active_tab=tab;
     auto original=family.state;
     auto facts=family.facts();back.held_ms=0;
-    const auto expected=xp_ui_library_update(&original,&back,&facts).effect;
+    const auto expected=xp_ui_library_update(&original,&back,&facts,0).effect;
     family.cancelRejectedInput(back);
     assert(family.lastEffect.kind==expected.kind && family.lastEffect.value==expected.value);
   }

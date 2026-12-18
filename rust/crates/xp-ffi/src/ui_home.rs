@@ -128,7 +128,7 @@ pub unsafe extern "C" fn xp_ui_library_init(state: *mut home::library::State) {
     }
 }
 /// # Safety
-/// State is aligned and exclusively writable.
+/// State is exclusive. A non-null group map lends count disjoint, initialized entries.
 #[unsafe(no_mangle)]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_library_event(
@@ -136,10 +136,17 @@ pub unsafe extern "C" fn xp_ui_library_event(
     event: u8,
     value: i32,
     count: u16,
-) {
-    if let Some(s) = unsafe { state.as_mut() } {
-        s.event(event, value, count);
-    }
+    starts: *const u16,
+) -> u8 {
+    let Some(s) = (unsafe { state.as_mut() }) else {
+        return 0;
+    };
+    let groups = if starts.is_null() {
+        &[]
+    } else {
+        unsafe { core::slice::from_raw_parts(starts, usize::from(count)) }
+    };
+    u8::from(s.event(event, value, count, groups))
 }
 /// # Safety
 /// State is an aligned immutable descriptor.
@@ -147,13 +154,6 @@ pub unsafe extern "C" fn xp_ui_library_event(
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_library_flags(state: *const home::library::State, books: u16) -> u8 {
     unsafe { state.as_ref() }.map_or(0, |s| s.flags(books))
-}
-/// # Safety
-/// State is an aligned immutable descriptor.
-#[unsafe(no_mangle)]
-#[inline(never)]
-pub unsafe extern "C" fn xp_ui_library_entry(state: *const home::library::State) -> i32 {
-    unsafe { state.as_ref() }.map_or(0, |s| s.entry())
 }
 /// # Safety
 /// State is an aligned immutable descriptor.
@@ -204,18 +204,6 @@ pub unsafe extern "C" fn xp_ui_library_row(
     s.row_for(entry, pins, f, o)
 }
 /// # Safety
-/// Starts contains count aligned immutable elements.
-#[unsafe(no_mangle)]
-#[inline(never)]
-pub unsafe extern "C" fn xp_ui_library_group(book: i32, starts: *const u16, count: u16) -> i32 {
-    if starts.is_null() {
-        return 0;
-    }
-    home::library::group_for(book, unsafe {
-        core::slice::from_raw_parts(starts, usize::from(count))
-    })
-}
-/// # Safety
 /// Disjoint aligned buffers contain capacity elements, no more than ten.
 #[unsafe(no_mangle)]
 #[inline(never)]
@@ -254,6 +242,7 @@ pub unsafe extern "C" fn xp_ui_library_update(
     state: *mut home::library::State,
     input: *const Input,
     facts: *const home::library::Facts,
+    pins: u8,
 ) -> home::library::Update {
     let (Some(s), Some(i), Some(f)) = (
         unsafe { state.as_mut() },
@@ -262,7 +251,7 @@ pub unsafe extern "C" fn xp_ui_library_update(
     ) else {
         return home::library::Update::default();
     };
-    s.update_bound(*i, *f)
+    s.update_bound(*i, *f, pins)
 }
 /// # Safety
 /// Borrowed descriptors follow the private family resource and arena contract.
@@ -281,39 +270,25 @@ pub unsafe extern "C" fn xp_ui_library_view(
     unsafe { home::list_ffi::library_view(state, facts, layout, rows, buffer, next, hits, out) }
 }
 /// # Safety
-/// State is exclusive, feedback is an immutable disjoint descriptor.
+/// State and hits are exclusive. Snapshot, feedback and count header controls
+/// are disjoint borrows of the completed frame, valid only during publication.
 #[unsafe(no_mangle)]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_library_publish(
-    state: *mut home::library::State,
-    next: *const home::library_view::Feedback,
-    tab: u8,
-    scroll: i32,
-) {
-    if let (Some(s), Some(n)) = (unsafe { state.as_mut() }, unsafe { next.as_ref() }) {
-        if tab < 3 {
-            s.lists[usize::from(tab)].publish(&n.list, scroll);
-        }
-    }
-}
-
-/// # Safety
-/// Hits is exclusive; controls is a disjoint aligned array containing count entries.
-#[unsafe(no_mangle)]
-#[inline(never)]
-pub unsafe extern "C" fn xp_ui_home_list_header(
-    hits: *mut home::hits::Layout,
+    state: &mut home::library::State,
+    snapshot: &home::library::State,
+    next: &home::library_view::Feedback,
+    changed: u8,
+    hits: &mut home::hits::Layout,
     controls: *const xp_ui::reader_chrome::hits::Control,
     count: u8,
-) -> u8 {
-    if count > 3 || controls.is_null() {
-        return 0;
+) {
+    let tab = usize::from(snapshot.active_tab);
+    if changed == 0 && tab < state.lists.len() {
+        state.lists[tab].publish(&next.list, snapshot.lists[tab].pending_scroll);
     }
-    let Some(h) = (unsafe { hits.as_mut() }) else {
-        return 0;
-    };
-    u8::from(
-        h.header(unsafe { core::slice::from_raw_parts(controls, usize::from(count)) })
-            .is_ok(),
-    )
+    // Header controls belong to the painted frame even when its viewport is stale.
+    if count <= 3 && !controls.is_null() {
+        let _ = hits.header(unsafe { core::slice::from_raw_parts(controls, usize::from(count)) });
+    }
 }

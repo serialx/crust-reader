@@ -7,6 +7,8 @@ pub const COLLAPSE: u8 = 8;
 pub const EXPAND: u8 = 9;
 pub const CLEAR_QUERY: u8 = 10;
 pub const SORT: u8 = 11;
+pub const EXPAND_SELECTED: u8 = 13;
+pub const OPEN_PINNED: u8 = 14;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -338,7 +340,7 @@ impl State {
         self.update(i, f)
     }
     #[inline(never)]
-    pub fn update_bound(&mut self, i: Input, f: Facts) -> Update {
+    pub fn update_bound(&mut self, i: Input, f: Facts, pins: u8) -> Update {
         let before = *self;
         let mut out = self.update_full(i, f);
         if out.effect.kind == SORT {
@@ -352,8 +354,12 @@ impl State {
         } else if out.effect.kind == CLEAR_QUERY {
             *self = before;
             out.effect.invalidate = 0;
-        } else if out.effect.kind == 2 && self.collapsed != 0 {
-            out.effect.kind = 13;
+        } else if out.effect.kind == model::EffectKind::Activate as u8 {
+            if self.collapsed != 0 {
+                out.effect.kind = EXPAND_SELECTED;
+            } else if out.effect.value < i32::from(self.pinned(pins)) {
+                out.effect.kind = OPEN_PINNED;
+            }
         }
         out
     }
@@ -493,7 +499,7 @@ impl State {
 }
 
 impl State {
-    pub fn event(&mut self, event: u8, value: i32, count: u16) {
+    pub fn event(&mut self, event: u8, value: i32, count: u16, starts: &[u16]) -> bool {
         match event {
             1 => self.degraded = u8::from(value != 0),
             2 => {
@@ -505,8 +511,16 @@ impl State {
             5 => self.sort_begin(value),
             6 => self.sort_finish(value as u8),
             7 => self.rebuilt(count),
-            8 => self.collapse(value),
-            9 => self.expand(value),
+            8 if !starts.is_empty() => self.collapse(group_for(value, starts)),
+            9 if self.collapsed != 0 => {
+                if value == -1 && starts.is_empty() {
+                    self.expand(-1);
+                } else if let Some(&book) = starts.get(value as usize) {
+                    self.expand(i32::from(book));
+                } else {
+                    return false;
+                }
+            }
             10 => {
                 self.queried = 0;
                 self.collapsed = 0;
@@ -515,8 +529,9 @@ impl State {
             }
             11 => self.nav_mut().selected = value,
             12 => self.revealed = -1,
-            _ => {}
+            _ => return false,
         }
+        true
     }
     pub fn flags(&self, books: u16) -> u8 {
         u8::from(self.tabs_focused())
@@ -568,7 +583,7 @@ impl State {
         row
     }
 }
-pub fn group_for(book: i32, starts: &[u16]) -> i32 {
+fn group_for(book: i32, starts: &[u16]) -> i32 {
     let mut group = 0;
     while group + 1 < starts.len() && i32::from(starts[group + 1]) <= book {
         group += 1;

@@ -125,7 +125,8 @@ enum {
   XP_UI_LIBRARY_CLEAR_QUERY,
   XP_UI_LIBRARY_SORT,
   XP_UI_LIBRARY_REBUILD,
-  XP_UI_LIBRARY_EXPAND_SELECTED
+  XP_UI_LIBRARY_EXPAND_SELECTED,
+  XP_UI_LIBRARY_OPEN_PINNED
 };
 enum {
   XP_UI_LIBRARY_DEGRADED = 1,
@@ -152,23 +153,22 @@ enum {
 #define XP_UI_LIBRARY_UNAVAILABLE 0x80000215u
 #define XP_UI_LIBRARY_HELP 0x80000220u
 void xp_ui_library_init(XpUiLibraryState*);
-void xp_ui_library_event(XpUiLibraryState*, uint8_t event, int32_t value, uint16_t count);
+// For fold and selected expansion, starts lends count group boundaries for this call.
+uint8_t xp_ui_library_event(XpUiLibraryState*, uint8_t event, int32_t value, uint16_t count, const uint16_t* starts);
 uint8_t xp_ui_library_flags(const XpUiLibraryState*, uint16_t books);
-int32_t xp_ui_library_entry(const XpUiLibraryState*);
 uint8_t xp_ui_library_pinned(const XpUiLibraryState*, uint8_t total);
 uint16_t xp_ui_library_books(const XpUiLibraryState*, uint16_t indexed, uint16_t filtered, uint8_t pins,
                              uint8_t overlap);
 int32_t xp_ui_library_row(const XpUiLibraryState*, int32_t entry, uint8_t pins, const uint16_t* filtered,
                           uint16_t filtered_count, const uint16_t* overlap, uint8_t overlap_count);
-int32_t xp_ui_library_group(int32_t book, const uint16_t* starts, uint16_t count);
 uint8_t xp_ui_library_overlap(const uint16_t* ascending, uint8_t count, uint16_t total, uint8_t descending,
                               uint16_t* out);
 XpUiInterest xp_ui_library_interest(const XpUiLibraryState*, uint32_t now);
-XpUiLibraryUpdate xp_ui_library_update(XpUiLibraryState*, const XpUiInput*, const XpUiLibraryFacts*);
+XpUiLibraryUpdate xp_ui_library_update(XpUiLibraryState*, const XpUiInput*, const XpUiLibraryFacts*, uint8_t pins);
 uint8_t xp_ui_library_view(const XpUiLibraryState*, const XpUiLibraryFacts*, const XpUiLibraryLayout*,
                            const XpUiHomeRows*, const XpUiBuffer*, XpUiLibraryFeedback*, XpUiHomeListHits*, XpUiScene*);
-void xp_ui_library_publish(XpUiLibraryState*, const XpUiLibraryFeedback*, uint8_t tab, int32_t scroll);
-uint8_t xp_ui_home_list_header(XpUiHomeListHits*, const XpUiReaderControl*, uint8_t count);
+void xp_ui_library_publish(XpUiLibraryState*, const XpUiLibraryState* snapshot, const XpUiLibraryFeedback*,
+                           uint8_t resources_changed, XpUiHomeListHits*, const XpUiReaderControl*, uint8_t count);
 
 #ifdef __cplusplus
 }

@@ -1196,3 +1196,6 @@ impl Drain {
         }
     }
 }
+
+#[cfg(all(test, feature = "app-test"))]
+pub(crate) mod device_code;

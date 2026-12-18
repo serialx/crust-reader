@@ -25,6 +25,26 @@ pub const REDRAW: u8 = 9;
 pub const POLL_AUTH: u8 = 10;
 pub const UNINSTALL: u8 = 11;
 pub const HUB_OPTION: u8 = 12;
+// Selection events and returned actions share the private catalog ABI.
+pub const FOLLOW: u8 = 0;
+pub const RESET: u8 = 1;
+pub const SERVER_ACTIVATE: u8 = 2;
+pub const SERVER_ENTER: u8 = 3;
+pub const SERVER_EDITOR_RETURN: u8 = 4;
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectionAction {
+    None,
+    Browse,
+    AddFromPicker,
+    Edit,
+    Folder,
+    Format,
+    Reload,
+    ReloadAndReset,
+}
+
 pub const POPUP_CHROME: u32 = 13;
 pub const XML: u8 = 1;
 pub const MORE: u8 = 2;
@@ -244,6 +264,36 @@ impl State {
     }
 }
 impl State {
+    pub fn selection(&mut self, event: u8, value: i32) -> (SelectionAction, i32) {
+        use SelectionAction::*;
+        match event {
+            FOLLOW | RESET => self.select(value, event == RESET),
+            SERVER_ACTIVATE if self.kind == SERVERS => {
+                let index = self.list.selected;
+                let servers = value;
+                if self.picker != 0 {
+                    return if index < servers {
+                        (Browse, index)
+                    } else {
+                        (AddFromPicker, -1)
+                    };
+                }
+                return match index.wrapping_sub(servers) {
+                    1 => (Folder, 0),
+                    2 => (Format, 0),
+                    _ => (Edit, if index < servers { index } else { -1 }),
+                };
+            }
+            // Both success and cancellation invalidate published row hits. Only
+            // the picker keeps its cursor when the editor closes.
+            SERVER_EDITOR_RETURN if self.kind == SERVERS && self.picker != 0 => return (Reload, 0),
+            SERVER_ENTER | SERVER_EDITOR_RETURN if self.kind == SERVERS => {
+                return (ReloadAndReset, 0)
+            }
+            _ => {}
+        }
+        (None, 0)
+    }
     pub fn select(&mut self, index: i32, reset: bool) {
         if reset {
             self.list = ListState::new(index);

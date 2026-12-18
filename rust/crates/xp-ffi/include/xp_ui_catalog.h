@@ -91,7 +91,26 @@ uint8_t xp_ui_catalog_page_template(const char*, size_t);
 // only for pager rows. The caller then performs the existing fetch operation.
 int32_t xp_ui_catalog_item(XpUiCatalogState*, int32_t row, int32_t item_count);
 void xp_ui_catalog_init(XpUiCatalogState*, uint8_t kind, int32_t server_index, uint8_t picker);
-void xp_ui_catalog_select(XpUiCatalogState*, int32_t index, uint8_t reset);
+typedef enum {
+  XP_UI_CATALOG_FOLLOW,
+  XP_UI_CATALOG_RESET,
+  XP_UI_SERVER_ACTIVATE,
+  XP_UI_SERVER_ENTER,
+  XP_UI_SERVER_EDITOR_RETURN
+} XpUiCatalogSelection;
+// The returned effect carries a selection action and the server index for Browse or Edit.
+typedef enum {
+  XP_UI_SELECTION_NONE,
+  XP_UI_SERVER_BROWSE,
+  XP_UI_SERVER_ADD_FROM_PICKER,
+  XP_UI_SERVER_EDIT,
+  XP_UI_SERVER_FOLDER,
+  XP_UI_SERVER_FORMAT,
+  XP_UI_SERVER_RELOAD,
+  XP_UI_SERVER_RELOAD_AND_RESET
+} XpUiSelectionAction;
+// Pass the row for Follow/Reset, the current server count for Activate, otherwise zero.
+XpUiEffect xp_ui_catalog_select(XpUiCatalogState*, uint8_t event, int32_t value);
 void xp_ui_catalog_mode(XpUiCatalogState*, uint8_t mode);
 uint8_t xp_ui_catalog_awake(const XpUiCatalogState*);
 uint8_t xp_ui_catalog_progress(XpUiCatalogState*, uint32_t downloaded, uint32_t total, uint32_t now_ms);

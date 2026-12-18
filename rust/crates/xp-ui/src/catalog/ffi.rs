@@ -223,9 +223,15 @@ pub unsafe fn view(
 }
 /// # Safety
 /// Pointers follow the private catalog ABI borrowing contract.
-pub unsafe fn select(s: *mut State, i: i32, r: u8) {
-    if let Some(s) = unsafe { s.as_mut() } {
-        s.select(i, r != 0);
+pub unsafe fn select(s: *mut State, event: u8, value: i32) -> Effect {
+    let Some(s) = (unsafe { s.as_mut() }) else {
+        return Effect::default();
+    };
+    let (action, value) = s.selection(event, value);
+    Effect {
+        kind: action as u8,
+        value,
+        ..Effect::default()
     }
 }
 /// # Safety

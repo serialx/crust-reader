@@ -63,9 +63,20 @@ void OpdsServerListActivity::onEnter() {
   CatalogUiActivity::onEnter();
   if (!hasUiStorage()) return;
 
-  // Reload from disk in case servers were added/removed by a subactivity or the web UI
+  reloadServers(XP_UI_SERVER_ENTER);
+}
+
+// The caller holds ResourceLock through the reload and hit invalidation.
+// Never hold ModelLock during storage I/O.
+void OpdsServerListActivity::reloadServers(XpUiCatalogSelection event) {
+  XpUiEffect effect;
+  {
+    ModelLock lock(*this);
+    effect = xp_ui_catalog_select(&ui, event, 0);
+  }
+  if (effect.kind != XP_UI_SERVER_RELOAD && effect.kind != XP_UI_SERVER_RELOAD_AND_RESET) return;
   OPDS_STORE.loadFromFile();
-  resetSelection();
+  if (effect.kind == XP_UI_SERVER_RELOAD_AND_RESET) resetSelection();
   closeRouting();
 }
 
@@ -85,83 +96,75 @@ const char* OpdsServerListActivity::headerTitle() const { return tr(STR_OPDS_SER
 
 void OpdsServerListActivity::activateIndex(const int index) {
   selectIndex(index);
-  // Activation opens an editor/browser or repaints a new value; a lingering
-  // flash would gray an unrelated row.
   handleSelection();
   requestUpdate();
 }
 
 void OpdsServerListActivity::handleSelection() {
-  const auto serverCount = static_cast<int>(OPDS_STORE.getCount());
-
-  if (ui.picker) {
-    // Picker mode: selecting a server navigates to the OPDS browser
-    if (selectedIndex() < serverCount) {
-      const auto* server = OPDS_STORE.getServer(static_cast<size_t>(selectedIndex()));
+  XpUiEffect effect;
+  {
+    ModelLock lock(*this);
+    effect = xp_ui_catalog_select(&ui, XP_UI_SERVER_ACTIVATE, static_cast<int>(OPDS_STORE.getCount()));
+  }
+  auto resultHandler = [this](const ActivityResult&) {
+    ResourceLock resources(*this);
+    reloadServers(XP_UI_SERVER_EDITOR_RETURN);
+  };
+  switch (static_cast<XpUiSelectionAction>(effect.kind)) {
+    case XP_UI_SERVER_BROWSE: {
+      const auto* server = OPDS_STORE.getServer(static_cast<size_t>(effect.value));
       if (server) {
         activityManager.replaceActivity(std::make_unique<OpdsBookBrowserActivity>(renderer, mappedInput, *server));
       }
-    } else {
-      auto editor = makeUniqueNoThrow<OpdsSettingsActivity>(renderer, mappedInput, -1);
+      return;
+    }
+    case XP_UI_SERVER_ADD_FROM_PICKER: {
+      auto editor = makeUniqueNoThrow<OpdsSettingsActivity>(renderer, mappedInput, effect.value);
       if (!editor) {
         LOG_ERR("OPS", "OOM: OPDS settings activity");
         return;
       }
-      startActivityForResult(std::move(editor), [this](const ActivityResult&) {
-        ResourceLock resources(*this);
-        OPDS_STORE.loadFromFile();
-        closeRouting();
-      });
+      startActivityForResult(std::move(editor), resultHandler);
+      return;
     }
-    return;
-  }
+    case XP_UI_SERVER_EDIT:
+      startActivityForResult(std::make_unique<OpdsSettingsActivity>(renderer, mappedInput, effect.value),
+                             resultHandler);
+      return;
+    case XP_UI_SERVER_FOLDER: {
+      auto folderHandler = [this](const ActivityResult& result) {
+        if (!result.isCancelled) {
+          const auto& kb = std::get<KeyboardResult>(result.data);
+          const std::string norm = normalizeFolder(kb.text);
+          strncpy(SETTINGS.opdsDownloadFolder, norm.c_str(), sizeof(SETTINGS.opdsDownloadFolder) - 1);
+          SETTINGS.opdsDownloadFolder[sizeof(SETTINGS.opdsDownloadFolder) - 1] = '\0';
+          SETTINGS.saveToFile();
+          requestUpdate();
+        }
+      };
+      startActivityForResult(
+          std::make_unique<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_OPDS_DOWNLOAD_FOLDER),
+                                                  std::string(SETTINGS.opdsDownloadFolder), 63, InputType::Text),
+          folderHandler);
+      return;
+    }
 
-  // Index layout: [servers 0..serverCount-1], [Add Server], [Download folder], [Filename format].
-  if (selectedIndex() == serverCount + 1) {
-    auto folderHandler = [this](const ActivityResult& result) {
-      if (!result.isCancelled) {
-        const auto& kb = std::get<KeyboardResult>(result.data);
-        const std::string norm = normalizeFolder(kb.text);
-        strncpy(SETTINGS.opdsDownloadFolder, norm.c_str(), sizeof(SETTINGS.opdsDownloadFolder) - 1);
-        SETTINGS.opdsDownloadFolder[sizeof(SETTINGS.opdsDownloadFolder) - 1] = '\0';
-        SETTINGS.saveToFile();
-        requestUpdate();
-      }
-    };
-    startActivityForResult(
-        std::make_unique<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_OPDS_DOWNLOAD_FOLDER),
-                                                std::string(SETTINGS.opdsDownloadFolder), 63, InputType::Text),
-        folderHandler);
-    return;
-  }
+    case XP_UI_SERVER_FORMAT: {
+      static constexpr StrId formatLabels[] = {StrId::STR_FMT_AUTHOR_TITLE, StrId::STR_FMT_TITLE_AUTHOR,
+                                               StrId::STR_FMT_TITLE, StrId::STR_FMT_SERVER_FILENAME};
+      optionPopup.show(StrId::STR_OPDS_FILENAME_FORMAT, formatLabels, static_cast<int>(OpdsFilenameFormat::Count),
+                       SETTINGS.opdsFilenameFormat, [this](int idx) {
+                         SETTINGS.opdsFilenameFormat = static_cast<uint8_t>(idx);
+                         SETTINGS.saveToFile();
+                       });
+      requestUpdate();
+      return;
+    }
 
-  // "Filename format": picker like every other multi-option setting.
-  if (selectedIndex() == serverCount + 2) {
-    static constexpr StrId formatLabels[] = {StrId::STR_FMT_AUTHOR_TITLE, StrId::STR_FMT_TITLE_AUTHOR,
-                                             StrId::STR_FMT_TITLE, StrId::STR_FMT_SERVER_FILENAME};
-    optionPopup.show(StrId::STR_OPDS_FILENAME_FORMAT, formatLabels, static_cast<int>(OpdsFilenameFormat::Count),
-                     SETTINGS.opdsFilenameFormat, [this](int idx) {
-                       SETTINGS.opdsFilenameFormat = static_cast<uint8_t>(idx);
-                       SETTINGS.saveToFile();
-                     });
-    requestUpdate();
-    return;
-  }
-
-  // Settings mode: open editor for selected server, or create a new one
-  auto resultHandler = [this](const ActivityResult&) {
-    ResourceLock resources(*this);
-    // Reload server list when returning from editor
-    OPDS_STORE.loadFromFile();
-    resetSelection();
-    closeRouting();
-  };
-
-  if (selectedIndex() < serverCount) {
-    startActivityForResult(std::make_unique<OpdsSettingsActivity>(renderer, mappedInput, selectedIndex()),
-                           resultHandler);
-  } else {
-    startActivityForResult(std::make_unique<OpdsSettingsActivity>(renderer, mappedInput, -1), resultHandler);
+    case XP_UI_SELECTION_NONE:
+    case XP_UI_SERVER_RELOAD:
+    case XP_UI_SERVER_RELOAD_AND_RESET:
+      return;
   }
 }
 

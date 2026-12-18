@@ -526,11 +526,11 @@ int CatalogUiActivity::selectedIndex() const {
 }
 void CatalogUiActivity::selectIndex(int i) {
   ModelLock lock(*this);
-  xp_ui_catalog_select(&ui, i, 0);
+  xp_ui_catalog_select(&ui, XP_UI_CATALOG_FOLLOW, i);
 }
 void CatalogUiActivity::resetSelection() {
   ModelLock lock(*this);
-  xp_ui_catalog_select(&ui, 0, 1);
+  xp_ui_catalog_select(&ui, XP_UI_CATALOG_RESET, 0);
 }
 void CatalogUiActivity::closeRouting() {
   ModelLock lock(*this);

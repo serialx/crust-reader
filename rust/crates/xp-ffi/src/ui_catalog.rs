@@ -24,7 +24,7 @@ export!(xp_ui_catalog_update(s:*mut State,i:*const Input,n:u16,q:u8,p:u8)->Effec
 export!(xp_ui_catalog_publish(s:*mut State,n:*const ListState,v:i32)->()=publish);
 export!(xp_ui_catalog_hit(h:*const Hits,x:i16,y:i16,o:*mut Interaction)->u8=hit);
 export!(xp_ui_catalog_view(s:*const State,l:*const Layout,r:*const Services,b:*const Buffer,n:*mut ListState,o:*mut SceneView,h:*mut Hits)->u8=view);
-export!(xp_ui_catalog_select(s:*mut State,i:i32,r:u8)->()=select);
+export!(xp_ui_catalog_select(s:*mut State,event:u8,value:i32)->Effect=select);
 export!(xp_ui_catalog_mode(s:*mut State,m:u8)->()=mode);
 export!(xp_ui_catalog_awake(s:*const State)->u8=awake);
 export!(xp_ui_catalog_progress(s:*mut State,d:u32,t:u32,n:u32)->u8=progress);

@@ -5,6 +5,7 @@ regressions can also be demonstrated against the pre-fix firmware.
 """
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 import tempfile
@@ -25,7 +26,7 @@ def source(path):
 
 
 class Review(unittest.TestCase):
-    def compile_run(self, code):
+    def compile_run(self, code, *, browser_oom=False):
         with tempfile.TemporaryDirectory() as directory:
             path = pathlib.Path(directory) / 'fixture.cpp'
             path.write_text(code)
@@ -37,6 +38,9 @@ class Review(unittest.TestCase):
                             str(path), str(ROOT / 'test/cmake/xp_ffi_host.cpp'), str(LIBRARY),
                             '-o', str(binary)], check=True)
             subprocess.run([str(binary)], check=True, timeout=10)
+            if browser_oom:
+                failed = subprocess.run([str(binary), 'browser-oom'], timeout=10)
+                self.assertEqual(failed.returncode, -signal.SIGABRT)
 
     def test_popup_open_orders_publication_without_waiting_for_panel(self):
         ui = source('src/activities/CatalogUiActivity.cpp')
@@ -54,6 +58,15 @@ class Review(unittest.TestCase):
                          .replace('// ACTIVATE_METHOD', activate)
                          .replace('// SNAPSHOT_CODE', snapshot))
 
+    def test_server_selection_and_editor_return(self):
+        server = source('src/activities/settings/OpdsServerListActivity.cpp')
+        fixture = (ROOT / 'test/ui_catalog/server_selection.inc').read_text()
+        names = ['onEnter', 'activateIndex', 'handleSelection']
+        if '::reloadServers(' in server:
+            names.append('reloadServers')
+        methods = '\n'.join(method(server, '::' + name + '(') for name in names)
+        self.compile_run(fixture.replace('// SERVER_METHODS', methods), browser_oom=True)
+
     def test_server_reload_cannot_publish_old_row_hits(self):
         ui = source('src/activities/CatalogUiActivity.cpp')
         server = source('src/activities/settings/OpdsServerListActivity.cpp')
@@ -70,6 +83,7 @@ class Review(unittest.TestCase):
         snapshot = build[build.index('  XpUiCatalogState snapshot{};'):build.index('  prepareRows();')]
         fixture = fixture.replace('// SNAPSHOT_CODE', snapshot).replace('// RENDER_METHODS', '\n'.join(
             method(ui, '::' + name + '(') for name in ['render', 'updateRust', 'rustPublished', 'closeRouting']))
+        reload_method = method(server, '::reloadServers(') if '::reloadServers(' in server else ''
         callback = method(server, '::handleSelection(').split('  auto resultHandler = ')[1].split('\n  };', 1)[0] + '\n  };'
         fixture += r'''
 #include <utility>
@@ -98,11 +112,12 @@ struct OpdsServerListActivity:RustActivityAdapter {
  struct {bool processOver(Renderer&,int,OpdsServerListActivity*){return false;}} optionPopup;
  int mappedInput=0;
  void render(RenderLock&&);void resetSelection(){}
+ void reloadServers(XpUiCatalogSelection);
  void reload(){auto resultHandler = ''' + callback + r''' resultHandler(ActivityResult{});}
 };
-''' + method(server, '::render(') + r'''
+''' + reload_method + '\n' + method(server, '::render(') + r'''
 int main(){
- OpdsServerListActivity a;std::promise<void> painted,refreshed,started;
+ OpdsServerListActivity a;xp_ui_catalog_init(&a.ui,XP_UI_CATALOG_SERVERS,-1,0);std::promise<void> painted,refreshed,started;
  a.renderer.painted=painted.get_future().share();a.renderer.refreshed=refreshed.get_future().share();
  auto drawing=std::async(std::launch::async,[&]{a.render(RenderLock{});});
  a.renderer.painting.get_future().wait();

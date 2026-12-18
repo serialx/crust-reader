@@ -30,4 +30,5 @@ class OpdsServerListActivity final : public CatalogUiActivity {
 
   int getItemCount() const;
   void handleSelection();
+  void reloadServers(XpUiCatalogSelection event);
 };

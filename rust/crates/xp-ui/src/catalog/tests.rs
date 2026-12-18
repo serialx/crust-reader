@@ -527,3 +527,53 @@ fn plugin_long_press_uses_published_row() {
     );
     assert!(hits.hit(20, 140).is_none());
 }
+
+#[test]
+fn opds_selection_and_editor_return() {
+    use SelectionAction::*;
+    for servers in 0..=8 {
+        for picker in [false, true] {
+            let mut s = State::new(SERVERS, -1, picker.into());
+            let activate = |s: &mut State, row| {
+                s.selection(FOLLOW, row);
+                s.selection(SERVER_ACTIVATE, servers)
+            };
+            assert_eq!(s.selection(SERVER_ENTER, 0), (ReloadAndReset, 0));
+            for index in 0..servers {
+                let action = if picker { Browse } else { Edit };
+                assert_eq!(activate(&mut s, index), (action, index));
+                assert_eq!(s.list.selected, index);
+            }
+            let add = if picker { AddFromPicker } else { Edit };
+            assert_eq!(activate(&mut s, servers), (add, -1));
+            assert_eq!(s.list.selected, servers);
+            let reload = if picker { Reload } else { ReloadAndReset };
+            assert_eq!(s.selection(SERVER_EDITOR_RETURN, 0), (reload, 0));
+            assert_eq!(s.list.selected, servers);
+            if !picker {
+                assert_eq!(activate(&mut s, servers + 1), (Folder, 0));
+                assert_eq!(activate(&mut s, servers + 2), (Format, 0));
+            }
+            // Out-of-range positive rows fell through to Add. A negative
+            // picker row must still pass the native checked lookup.
+            assert_eq!(activate(&mut s, i32::MAX), (add, -1));
+            if picker {
+                assert_eq!(activate(&mut s, -1), (Browse, -1));
+            }
+        }
+    }
+}
+
+#[test]
+fn catalog_selection_events_are_scoped_to_servers() {
+    for kind in [BROWSER, PLUGINS, HUB, EDITOR] {
+        let mut s = State::new(kind, -1, 0);
+        s.selection(FOLLOW, 3);
+        for event in [SERVER_ENTER, SERVER_ACTIVATE, SERVER_EDITOR_RETURN, u8::MAX] {
+            assert_eq!(s.selection(event, 0), (SelectionAction::None, 0));
+            assert_eq!(s.list.selected, 3);
+        }
+        s.selection(RESET, 0);
+        assert_eq!(s.list.selected, 0);
+    }
+}

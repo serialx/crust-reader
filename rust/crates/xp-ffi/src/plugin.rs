@@ -1,5 +1,6 @@
 //! Plugin policy. Containers, JSON conversions and I/O remain synchronous leaves.
 extern crate alloc;
+mod delivery;
 mod legacy;
 pub(crate) mod sidecar;
 use crate::web_jobs::paths::{xp_plugin_path_candidate, xp_sensitive_path};
@@ -58,7 +59,7 @@ impl Span {
 #[repr(C)]
 pub struct Text {
     ctx: *mut c_void,
-    view: unsafe extern "C" fn(*mut c_void) -> Span,
+    view: unsafe extern "C" fn(*const c_void) -> Span,
     replace: unsafe extern "C" fn(*mut c_void, usize, usize, Span),
 }
 #[repr(transparent)]
@@ -547,7 +548,7 @@ pub unsafe extern "C" fn xp_plugin_append(ops: *const Ops, line_size: usize) {
 #[repr(C)]
 pub struct Drain {
     ctx: *mut c_void,
-    deliver: unsafe extern "C" fn(*mut c_void, Span) -> bool,
+    available: unsafe extern "C" fn(*mut c_void) -> bool,
     remove: unsafe extern "C" fn(*mut c_void),
     rewrite: unsafe extern "C" fn(*mut c_void, usize) -> bool,
     diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, bool)>,
@@ -555,7 +556,12 @@ pub struct Drain {
 /// # Safety
 /// raw remains readable while callbacks run, budget is exclusively writable.
 #[no_mangle]
-pub unsafe extern "C" fn xp_plugin_drain_lines(raw: Span, budget: *mut usize, ops: *const Drain) {
+pub unsafe extern "C" fn xp_plugin_drain_lines(
+    raw: Span,
+    budget: *mut usize,
+    ops: *const Drain,
+    delivery: &delivery::Delivery,
+) {
     let s = &*ops;
     let raw = raw.bytes();
     let mut pos = 0;
@@ -564,7 +570,7 @@ pub unsafe extern "C" fn xp_plugin_drain_lines(raw: Span, budget: *mut usize, op
         let line = &raw[pos..];
         let len = line.iter().position(|&b| b == b'\n').unwrap_or(line.len());
         if len != 0 {
-            if !(s.deliver)(s.ctx, Span::new(&line[..len])) {
+            if !(s.available)(s.ctx) || !delivery.deliver(&line[..len]) {
                 stalled = true;
                 break;
             }
@@ -579,122 +585,6 @@ pub unsafe extern "C" fn xp_plugin_drain_lines(raw: Span, budget: *mut usize, op
     }
     s.diagnostic(DrainDiagnostic::Finished as u32, stalled);
 }
-#[repr(u32)]
-enum InstallOp {
-    Exists,
-    RemoveBackup,
-    Backup,
-    Rename,
-    Restore,
-    RemoveTemp,
-    Commit,
-    RestoreError,
-}
-/// # Safety
-/// The callback borrows one download transaction synchronously.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_install_download(status: i32, ops: *const Ops) -> i32 {
-    let s = &*ops;
-    if !(200..300).contains(&status) {
-        s.simple(InstallOp::RemoveTemp as u32);
-        return status;
-    }
-    s.simple(InstallOp::RemoveBackup as u32);
-    let had = s.simple(InstallOp::Exists as u32) != 0;
-    if had && s.simple(InstallOp::Backup as u32) == 0 {
-        s.simple(InstallOp::RemoveTemp as u32);
-        return -1;
-    }
-    if s.simple(InstallOp::Rename as u32) == 0 {
-        s.simple(InstallOp::RemoveTemp as u32);
-        if had && s.simple(InstallOp::Restore as u32) == 0 {
-            s.simple(InstallOp::RestoreError as u32);
-        }
-        return -1;
-    }
-    s.simple(InstallOp::RemoveBackup as u32);
-    s.simple(InstallOp::Commit as u32);
-    status
-}
-#[repr(u32)]
-enum DeliveryOp {
-    Prepare,
-    Dest,
-    Download,
-    Response,
-    Release,
-    Rejected,
-    Mint,
-    Metadata,
-    AcceptToken,
-    Toast,
-}
-#[repr(C)]
-pub struct Delivery {
-    files: *const Files,
-    buffer: *mut c_void,
-    token_file: *const c_void,
-    token_path: Span,
-    auth_type: Span,
-    auth_url: Span,
-    metadata_file: *mut c_void,
-    dest: *const c_void,
-    minted: *const c_void,
-}
-
-unsafe fn run_delivery(s: &Ops, d: &Delivery, download: bool) -> i32 {
-    s.simple(DeliveryOp::Prepare as u32);
-    let status = if download {
-        s.simple(DeliveryOp::Dest as u32);
-        if !(*d.files).allowed(d.buffer, d.dest, false) {
-            s.simple(DeliveryOp::Rejected as u32);
-            200 // Retrying cannot repair an unsafe manifest destination.
-        } else {
-            s.simple(DeliveryOp::Download as u32) as i32
-        }
-    } else {
-        s.simple(DeliveryOp::Response as u32) as i32
-    };
-    s.simple(DeliveryOp::Release as u32);
-    status
-}
-/// # Safety
-/// The callback borrows one delivery, its mutable token and temporary request fields.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_deliver(
-    d: &Delivery,
-    download: bool,
-    show_toast: bool,
-    ops: *const Ops,
-) -> bool {
-    let s = &*ops;
-    let files = &*d.files;
-    if files.allowed(d.buffer, d.metadata_file, true) {
-        s.simple(DeliveryOp::Metadata as u32);
-    }
-    (files.release)(d.metadata_file);
-    let password = d.auth_type.bytes() == b"password" && d.auth_url.len != 0;
-    let mut status = run_delivery(s, d, download);
-    if matches!(status, 401 | 403) && password && s.simple(DeliveryOp::Mint as u32) != 0 {
-        xp_plugin_save_token(
-            files,
-            d.buffer,
-            d.token_file,
-            d.token_path,
-            (files.view)(d.minted),
-        );
-        s.simple(DeliveryOp::AcceptToken as u32);
-        status = run_delivery(s, d, download);
-    }
-    if !(200..300).contains(&status) {
-        return false;
-    }
-    if show_toast {
-        s.simple(DeliveryOp::Toast as u32);
-    }
-    true
-}
-
 fn c_prefix(s: &[u8]) -> &[u8] {
     s.split(|&b| b == 0).next().unwrap_or_default()
 }
@@ -1051,10 +941,6 @@ unsafe fn manifest(root: Value<'_>, s: &Manifest) -> Result<(), Error> {
         Ok(())
     })
 }
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_manifest(view: View, ops: &Manifest) -> bool {
-    manifest(view.value(), ops).is_ok()
-}
 #[repr(C)]
 pub struct Var {
     pub(crate) key: *const c_char,
@@ -1305,49 +1191,17 @@ pub unsafe extern "C" fn xp_plugin_emit(
     }
 }
 #[repr(C)]
-pub struct Substitution {
-    ctx: *mut c_void,
-    pair: unsafe extern "C" fn(*mut c_void, u32, usize, *mut Span, *mut Span) -> bool,
-    replace: unsafe extern "C" fn(*mut c_void, Span, Span, bool),
-}
-/// # Safety
-/// Input spans and callbacks remain valid for this synchronous template expansion.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_event_substitute(
-    token: Span,
-    ts: Span,
-    id: Span,
-    ops: *const Substitution,
-) {
-    let s = &*ops;
-    (s.replace)(s.ctx, Span::new(b"{token}"), token, false);
-    let (mut key, mut value) = (Span::new(&[]), Span::new(&[]));
-    for group in 0..2 {
-        let mut i = 0;
-        while (s.pair)(s.ctx, group, i, &mut key, &mut value) {
-            (s.replace)(s.ctx, key, value, false);
-            i += 1;
-        }
-    }
-    (s.replace)(s.ctx, Span::new(b"{event.ts}"), ts, false);
-    (s.replace)(s.ctx, Span::new(b"{event.id}"), id, false);
-    let mut i = 0;
-    while (s.pair)(s.ctx, 2, i, &mut key, &mut value) {
-        (s.replace)(s.ctx, key, value, true);
-        i += 1;
-    }
-}
-#[repr(C)]
 pub struct DrainFile {
     ctx: *mut c_void,
     exists: unsafe extern "C" fn(*mut c_void) -> bool,
     read: unsafe extern "C" fn(*mut c_void) -> bool,
-    manifest: unsafe extern "C" fn(*mut c_void) -> bool,
+    manifest: unsafe extern "C" fn(*mut c_void, *mut Manifest) -> Span,
+    release_manifest: unsafe extern "C" fn(*mut c_void),
     handlers: unsafe extern "C" fn(*mut c_void) -> usize,
     remove: unsafe extern "C" fn(*mut c_void),
     inputs: unsafe extern "C" fn(*mut c_void, *mut Inputs),
     config: unsafe extern "C" fn(*mut c_void),
-    lines: unsafe extern "C" fn(*mut c_void, *mut usize),
+    lines: unsafe extern "C" fn(*mut c_void, *mut usize, *const Inputs),
 }
 /// # Safety
 /// Callbacks borrow one outbox, manifest and token; budget is exclusively writable.
@@ -1358,7 +1212,18 @@ pub unsafe extern "C" fn xp_plugin_drain_file(
     read: ReadToken,
 ) {
     let s = &*ops;
-    if !(s.exists)(s.ctx) || !(s.read)(s.ctx) || !(s.manifest)(s.ctx) {
+    if !(s.exists)(s.ctx) || !(s.read)(s.ctx) {
+        return;
+    }
+    let mut output = MaybeUninit::uninit();
+    let raw = (s.manifest)(s.ctx, output.as_mut_ptr());
+    if raw.data.is_null() {
+        return;
+    }
+    let parsed = Value::parse(raw.bytes(), xp_core::json::reader::MAX_DEPTH)
+        .and_then(|root| manifest(root, output.assume_init_ref()));
+    (s.release_manifest)(s.ctx);
+    if parsed.is_err() {
         return;
     }
     if (s.handlers)(s.ctx) == 0 {
@@ -1372,7 +1237,7 @@ pub unsafe extern "C" fn xp_plugin_drain_file(
     if (*input.files).allowed(input.buffer, input.config_file, true) {
         (s.config)(s.ctx);
     }
-    (s.lines)(s.ctx, budget);
+    (s.lines)(s.ctx, budget, &input);
 }
 /// # Safety
 /// The table is readable and drain consumes one subscriber synchronously.
@@ -1391,23 +1256,6 @@ pub unsafe extern "C" fn xp_plugin_drain_all(
             drain(ctx, sub, &mut budget);
         }
     }
-}
-/// # Safety
-/// event_at accepts indices below count. usize::MAX means the line is discarded.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_pick_handler(
-    parsed: bool,
-    event: i32,
-    count: usize,
-    ctx: *mut c_void,
-    event_at: unsafe extern "C" fn(*mut c_void, usize) -> i32,
-) -> usize {
-    if !parsed {
-        return usize::MAX;
-    }
-    (0..count)
-        .find(|&i| event_at(ctx, i) == event)
-        .unwrap_or(usize::MAX)
 }
 impl Subscriptions {
     unsafe fn diagnostic(&self, event: u32, index: usize, value: usize) {

@@ -385,6 +385,20 @@ const XpLibraryServices* homeRebuildServices(void* storage, uint8_t** dirty, con
   return nullptr;
 }
 
+const XpLibraryIo* dirtyServices(void* storage, uint8_t** dirty) {
+  struct Marker {
+    Context context{};
+    XpLibraryIo io = libraryIo(context);
+  };
+  static_assert(sizeof(Marker) <= sizeof(HomeBuild) && alignof(Marker) <= alignof(void*));
+  if (dirty) {
+    *dirty = &dirtyInMemory;
+    return &(new (storage) Marker{})->io;
+  }
+  static_cast<Marker*>(storage)->~Marker();
+  return nullptr;
+}
+
 const char* libraryIndexPath() { return INDEX_PATH; }
 bool isLibraryBookFile(std::string_view path) {
   return xp_library_book(reinterpret_cast<const uint8_t*>(path.data()), path.size());

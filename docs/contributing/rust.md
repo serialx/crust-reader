@@ -1451,11 +1451,17 @@ and bodies are absent from firmware. The native XTC emitter remains shipping cod
 The port gate checks references, not arbitrary runtime
 callback stores; linked-image and physical SD failure checks remain separate.
 
-During delivery, `xp_plugin_drain_file` checks token and config paths before
-reading them. `xp_plugin_deliver` checks metadata and download paths, saves a
-renewed token and retries once even if the save fails. Native strings own the
-bytes. The drain releases path scratch before file I/O and token input before
-reading config.
+During delivery, `xp_plugin_drain_file` reads the manifest and checks token
+and config paths before reading them. `xp_plugin_drain_lines` selects the
+first matching handler and expands native request strings in token, config,
+metadata, timestamp, ID and event-variable order. It checks metadata and
+download paths, saves a renewed token and retries once even if the save fails.
+Only the token carries over to the next line from a completed request.
+
+After a successful download rename, Rust removes the backup, notifies the
+sleep image cache and checks the Library book filter. For books it borrows
+`dirtyServices` to mark the index before showing the toast. A failed install
+keeps the line and the rest of the queue for the next drain.
 
 For buffered and file requests, `xp_plugin_exchange` disables Wi-Fi power
 save after the cancellation check. The SDK pushes chunks synchronously, so

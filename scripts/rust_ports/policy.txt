@@ -798,7 +798,6 @@ owned EPUB.child_sync xp_json_slice_integer json # Apply the existing numeric co
 owned EPUB.child_sync xp_json_slice_member json # Select a field from the validated plugin input.
 owned EPUB.child_sync xp_json_slice_pair json # Read config and event variables in the original key order.
 owned EPUB.child_sync xp_json_slice_text json # Copy decoded plugin text into the native output owner.
-owned EPUB.child_sync xp_plugin_saved_document json # Validate a token or outbox line including its released string encodings.
 owned EPUB.child_sync xp_plugin_sidecar_document json # Read per-book metadata including the documented zero-padded ID.
 owned Legacy.create xp_json_slice_count json # Count retained config fields or list rows before reserving their output.
 owned Legacy.create xp_json_slice_document json # Validate a complete plugin manifest or configuration before reading it.
@@ -807,7 +806,6 @@ owned Legacy.create xp_json_slice_member json # Select a field from the validate
 owned Legacy.create xp_json_slice_next json # The catalog reads array elements directly from the manifest.
 owned Legacy.create xp_json_slice_pair json # Read config and event variables in the original key order.
 owned Legacy.create xp_json_slice_text json # Copy decoded plugin text into the native output owner.
-owned Legacy.create xp_plugin_saved_document json # Validate a token or outbox line including its released string encodings.
 owned Legacy.create xp_plugin_sidecar_document json # Read per-book metadata including the documented zero-padded ID.
 owned Runtime.sleep_enter xp_json_slice_count json # Count retained config fields or list rows before reserving their output.
 owned Runtime.sleep_enter xp_json_slice_document json # Validate a complete plugin manifest or configuration before reading it.
@@ -815,7 +813,6 @@ owned Runtime.sleep_enter xp_json_slice_integer json # Apply the existing numeri
 owned Runtime.sleep_enter xp_json_slice_member json # Select a field from the validated plugin input.
 owned Runtime.sleep_enter xp_json_slice_pair json # Read config and event variables in the original key order.
 owned Runtime.sleep_enter xp_json_slice_text json # Copy decoded plugin text into the native output owner.
-owned Runtime.sleep_enter xp_plugin_saved_document json # Validate a token or outbox line including its released string encodings.
 owned Runtime.sleep_enter xp_plugin_sidecar_document json # Read per-book metadata including the documented zero-padded ID.
 owned WiFi.plugin_drain xp_json_slice_count json # Count retained config fields or list rows before reserving their output.
 owned WiFi.plugin_drain xp_json_slice_document json # Validate a complete plugin manifest or configuration before reading it.
@@ -823,7 +820,6 @@ owned WiFi.plugin_drain xp_json_slice_integer json # Apply the existing numeric 
 owned WiFi.plugin_drain xp_json_slice_member json # Select a field from the validated plugin input.
 owned WiFi.plugin_drain xp_json_slice_pair json # Read config and event variables in the original key order.
 owned WiFi.plugin_drain xp_json_slice_text json # Copy decoded plugin text into the native output owner.
-owned WiFi.plugin_drain xp_plugin_saved_document json # Validate a token or outbox line including its released string encodings.
 owned WiFi.plugin_drain xp_plugin_sidecar_document json # Read per-book metadata including the documented zero-padded ID.
 owned XP_WIFI_PHYSICAL xp_json_slice_count json # Count retained config fields or list rows before reserving their output.
 owned XP_WIFI_PHYSICAL xp_json_slice_document json # Validate a complete plugin manifest or configuration before reading it.
@@ -831,7 +827,6 @@ owned XP_WIFI_PHYSICAL xp_json_slice_integer json # Apply the existing numeric c
 owned XP_WIFI_PHYSICAL xp_json_slice_member json # Select a field from the validated plugin input.
 owned XP_WIFI_PHYSICAL xp_json_slice_pair json # Read config and event variables in the original key order.
 owned XP_WIFI_PHYSICAL xp_json_slice_text json # Copy decoded plugin text into the native output owner.
-owned XP_WIFI_PHYSICAL xp_plugin_saved_document json # Validate a token or outbox line including its released string encodings.
 owned XP_WIFI_PHYSICAL xp_plugin_sidecar_document json # Read per-book metadata including the documented zero-padded ID.
 owned Legacy.create xp_json_license_document json # Validate the raw license embedded in the new unlock request.
 owned Legacy.create xp_json_write_string json # Quote device and user identifiers in the OPDS unlock request.

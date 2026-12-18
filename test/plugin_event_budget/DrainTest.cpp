@@ -1,4 +1,5 @@
 #include <HalStorage.h>
+#include <LibraryBuilder.h>
 #include <SecureHttpClient.h>
 #include <gtest/gtest.h>
 
@@ -6,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "components/UITheme.h"
 #include "network/WifiPowerSaveGuard.h"
 #include "util/PluginEvents.h"
 #include "util/PluginHttp.h"
@@ -15,13 +17,25 @@ uint32_t millis() { return freeink::fakeNow; }
 void sleepImageChanged(const char*) {}
 namespace library {
 unsigned marks = 0;
-bool isLibraryBookFile(std::string_view path) { return path == "/book.txt"; }
-bool markLibraryIndexDirty() {
-  ++marks;
-  EXPECT_EQ(Storage.files.at("/book.txt"), "replacement");
-  EXPECT_FALSE(Storage.exists("/book.txt.part"));
-  EXPECT_TRUE(Storage.exists("/plugins/a/events.jsonl"));
-  return true;
+const XpLibraryIo* dirtyServices(void*, uint8_t** dirty) {
+  static uint8_t fallback;
+  static const XpLibraryIo io{
+      nullptr,
+      [](void*, uint8_t op, uint32_t, const uint8_t* path, uint8_t*, size_t, uint64_t) -> int64_t {
+        if (op == 1) {
+          ++marks;
+          EXPECT_STREQ(reinterpret_cast<const char*>(path), "/.crosspoint/library.dirty");
+          EXPECT_EQ(Storage.files.at("/book.txt"), "replacement");
+          EXPECT_FALSE(Storage.exists("/book.txt.part"));
+          EXPECT_FALSE(Storage.exists("/book.txt.bak"));
+          EXPECT_TRUE(Storage.exists("/plugins/a/events.jsonl"));
+        }
+        return 1;
+      },
+      [](void*, uint8_t op, const uint8_t*, const uint8_t*) -> uint8_t { return op != 0; }, nullptr};
+  if (!dirty) return nullptr;
+  *dirty = &fallback;
+  return &io;
 }
 }  // namespace library
 namespace PluginLocations {
@@ -261,6 +275,32 @@ TEST(PluginDrainBudget, MarksLibraryAfterBookInstallBeforeRemovingOutbox) {
   EXPECT_EQ(Storage.files.at("/book.txt"), "previous bytes");
   pluginevents::drain(nullptr, 4, {1, 5000});
   EXPECT_EQ(library::marks, 1u);
+  EXPECT_FALSE(Storage.exists("/plugins/a/events.jsonl"));
+}
+
+TEST(PluginDrainBudget, SubstitutionOrderAndScratchLifetimeAcrossQueuedLines) {
+  const std::string handlers =
+      R"({"config":{"file":"config.json"},"events":{"sleep.enter":{"request":{"url":"https://example.test/{event.id}","body":"{cfg.link}|{meta.id}|{event.ts}|{event.v}|{event.flag}"},"toast":"sleep {event.id}"},"reader.exit":{"request":{"url":"https://example.test/exit"},"toast":"exit {event.v}"}}})";
+  const std::string first =
+      R"({"e":"sleep.enter","ts":-12345678901234567,"vars":{"path":"/book.txt","v":"old","v":"a\\b","flag":true}})"
+      "\n";
+  const std::string last = R"({"e":"reader.exit","vars":{"v":42}})"
+                           "\n";
+  setup({"a"}, handlers, "invalid\n" + first + second + last);
+  Storage.files["/plugins/a/config.json"] = R"({"link":"{meta.id}"})";
+  Storage.files["/book.txt.meta.json"] = R"({"id":007})";
+  SecureHttpClient::replies = {{204, "", 1}, {204, "", 1}, {500, "", 1}, {204, "", 1}};
+  GfxRenderer renderer;
+  pluginevents::drain(&renderer, 4);
+  ASSERT_EQ(SecureHttpClient::sent.size(), 3u);
+  EXPECT_EQ(SecureHttpClient::sent[0].url, "https://example.test/");
+  EXPECT_EQ(SecureHttpClient::sent[0].body, "7|7|-12345678901234|a\\b|");
+  EXPECT_EQ(SecureHttpClient::sent[1].body, "{meta.id}|{meta.id}|2|{event.v}|{event.flag}");
+  EXPECT_EQ(SecureHttpClient::sent[2].url, "https://example.test/exit");
+  EXPECT_EQ(Storage.files.at("/plugins/a/events.jsonl"), last);
+  EXPECT_EQ(renderer.messages, (std::vector<std::string>{"sleep ", "sleep stable-2"}));
+  pluginevents::drain(&renderer, 4);
+  EXPECT_EQ(renderer.messages, (std::vector<std::string>{"sleep ", "sleep stable-2", "exit 42"}));
   EXPECT_FALSE(Storage.exists("/plugins/a/events.jsonl"));
 }
 

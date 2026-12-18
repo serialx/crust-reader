@@ -1,6 +1,5 @@
 #pragma once
-#include <string_view>
+#include <xp_ffi.h>
 namespace library {
-bool isLibraryBookFile(std::string_view path);
-bool markLibraryIndexDirty();
-}  // namespace library
+const XpLibraryIo* dirtyServices(void*, uint8_t**);
+}

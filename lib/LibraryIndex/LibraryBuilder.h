@@ -75,6 +75,9 @@ bool buildLibraryIndex(const char* rootPath, BuildStats& stats, bool readMetadat
 // A dirty output begins the loan. A summary logs it. Two nulls end the loan.
 const XpLibraryServices* homeRebuildServices(void* storage, uint8_t** dirty, const XpLibraryStats* summary);
 
+// Same storage bound as homeRebuildServices. A null dirty output ends the loan.
+const XpLibraryIo* dirtyServices(void* storage, uint8_t** dirty);
+
 // Live index path, shared by the builder and activity.
 const char* libraryIndexPath();
 

@@ -57,7 +57,7 @@ std::string variantToString(const Value& value) {
 }
 
 void substituteAll(std::string& s, const char* key, const std::string& value) {
-  const XpPluginString text{&s, [](void* ctx) { return span(*static_cast<std::string*>(ctx)); },
+  const XpPluginString text{&s, [](const void* ctx) { return span(*static_cast<const std::string*>(ctx)); },
                             [](void* ctx, size_t pos, size_t len, XpPluginSpan value) {
                               static_cast<std::string*>(ctx)->replace(
                                   pos, len, reinterpret_cast<const char*>(value.data), value.len);

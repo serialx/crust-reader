@@ -29,3 +29,17 @@ error string. It does not assert byte-index diagnostics (unused by these SDK
 consumers and not implemented by the adapter). The existing SDK CatalogList
 host tests run unchanged against the adapter. Five focused adapter tests cover
 allocation failure, cancellation, long buffered writes and bounds checking.
+
+## OPDS Rust consumers
+
+Build the two consumer executables above and the `opds_example` target, then run
+`ctest --test-dir build/test -R '^OpdsRustConsumer$' --output-on-failure`.
+The host example uses the same Rust XML core directly. It compares Atom and
+OpenSearch output to the frozen results, including partial rows after errors.
+The JSON case checks the Rust format decision and the bytes passed on to the
+SDK backend. The seven plugin catalog fixtures use the existing SDK adapter.
+
+`opds.py` also compares extra documents, omitted-entry totals, encoded queries
+and template expansions with live runs of the unmodified SDK parsers. On
+selected successful inputs it denies each Rust allocation in turn, including
+XML and text storage. No golden files are written.

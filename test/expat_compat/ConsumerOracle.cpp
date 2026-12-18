@@ -1,4 +1,5 @@
 #include <OpdsFeedParser.h>
+#include <OpdsSearchTemplate.h>
 #include <OpenSearchDescParser.h>
 #include <XmlListParser.h>
 
@@ -57,9 +58,14 @@ int main(int argc, char** argv) {
       value(XML_ErrorString(error));
     }
     XML_ParserFree(parser);
-  } else if (mode == "feed") {
+  } else if (mode == "template") {
+    const auto encoded = opdsPercentEncode(text.substr(chunk));
+    value(encoded);
+    value(expandOpdsSearchTemplate(text.substr(0, chunk), encoded));
+  } else if (mode == "feed" || mode == "feed-total") {
     OpdsFeedParser parser;
     feed(parser, text, chunk);
+    if (mode == "feed-total") std::cout << parser.truncatedEntryTotal() << '\n';
     std::cout << parser.error() << ' ' << parser.truncated() << ' ' << parser.isOpds2() << ' ' << parser.currentPage()
               << ' ' << parser.pageCount() << '\n';
     for (const auto* s :

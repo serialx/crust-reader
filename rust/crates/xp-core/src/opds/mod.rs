@@ -1,6 +1,9 @@
 //! Shared OPDS document storage and streaming boundary. Text limits are byte
 //! limits, including when truncation cuts a multibyte character.
 extern crate alloc;
+pub mod atom;
+pub mod search;
+mod stream;
 use alloc::vec::Vec;
 
 pub const MAX_ENTRIES: usize = 62;
@@ -110,6 +113,24 @@ pub struct Arena {
     pages: Vec<Vec<u8>>,
 }
 impl Arena {
+    fn reserve(&mut self, size: usize) -> Result<(), Error> {
+        if self
+            .pages
+            .last()
+            .is_some_and(|p| p.capacity() - p.len() >= size)
+        {
+            return Ok(());
+        }
+        self.pages.try_reserve(1)?;
+        let mut page = Vec::new();
+        // Large rows would strand up to a URL's worth of space on every
+        // page. Give them a single exact extent, still smaller than 4 KiB.
+        let capacity = if size > PAGE / 2 { size } else { PAGE };
+        page.try_reserve_exact(capacity)?;
+        self.pages.push(page);
+        Ok(())
+    }
+
     pub fn store(&mut self, bytes: &[u8]) -> Result<Span, Error> {
         if bytes.is_empty() {
             return Ok(Span::default());
@@ -117,16 +138,7 @@ impl Arena {
         if bytes.len() > PAGE {
             return Err(Error::Invalid);
         }
-        if self
-            .pages
-            .last()
-            .is_none_or(|p| PAGE - p.len() < bytes.len())
-        {
-            self.pages.try_reserve(1)?;
-            let mut page = Vec::new();
-            page.try_reserve_exact(PAGE)?;
-            self.pages.push(page);
-        }
+        self.reserve(bytes.len())?;
         let page = u16::try_from(self.pages.len() - 1).map_err(|_| Error::Allocation)?;
         let block = &mut self.pages[page as usize];
         let start = block.len() as u16;
@@ -145,21 +157,44 @@ impl Arena {
             .unwrap_or_default()
     }
     pub fn entry(&mut self, row: &Draft) -> Result<Entry, Error> {
-        let mut save = |v: &[u8], cap| self.store(&v[..v.len().min(cap)]);
+        fn clip(bytes: &[u8], cap: usize) -> &[u8] {
+            &bytes[..bytes.len().min(cap)]
+        }
+        let title = clip(&row.title, MAX_TITLE);
+        let author = clip(&row.author, MAX_AUTHOR);
+        let href = clip(&row.href, MAX_HREF);
+        let id = clip(&row.id, MAX_ID);
+        let heading = clip(&row.heading, MAX_TITLE);
+        let detail = clip(&row.detail, 16 + 1 + 8);
+        let self_href = clip(&row.self_href, MAX_HREF);
+        let description = clip(&row.description, MAX_DESCRIPTION);
+        let cover_href = clip(&row.cover_href, MAX_HREF);
+        let size = title.len()
+            + author.len()
+            + href.len()
+            + id.len()
+            + heading.len()
+            + detail.len()
+            + self_href.len()
+            + description.len()
+            + cover_href.len();
+        if size > PAGE / 2 {
+            self.reserve(size)?;
+        }
         Ok(Entry {
             kind: row.kind,
             purchase: row.purchase,
             indirect: row.indirect,
             lcp_license: row.lcp_license,
-            title: save(&row.title, MAX_TITLE)?,
-            author: save(&row.author, MAX_AUTHOR)?,
-            href: save(&row.href, MAX_HREF)?,
-            id: save(&row.id, MAX_ID)?,
-            heading: save(&row.heading, MAX_TITLE)?,
-            detail: save(&row.detail, 16 + 1 + 8)?,
-            self_href: save(&row.self_href, MAX_HREF)?,
-            description: save(&row.description, MAX_DESCRIPTION)?,
-            cover_href: save(&row.cover_href, MAX_HREF)?,
+            title: self.store(title)?,
+            author: self.store(author)?,
+            href: self.store(href)?,
+            id: self.store(id)?,
+            heading: self.store(heading)?,
+            detail: self.store(detail)?,
+            self_href: self.store(self_href)?,
+            description: self.store(description)?,
+            cover_href: self.store(cover_href)?,
         })
     }
 }
@@ -221,14 +256,20 @@ impl Feed {
         if self.entries.len() >= self.entry_limit {
             self.omitted += 1;
         } else {
+            self.entries.try_reserve(1)?;
             self.entries.push(self.arena.entry(row)?);
         }
         Ok(())
     }
     /// Sample largest blocks lazily at the first facet, just as for the SDK.
     pub fn facet_room(&mut self, blocks: Blocks) -> Result<bool, Error> {
+        self.facet_room_with(|| blocks)
+    }
+
+    fn facet_room_with(&mut self, blocks: impl FnOnce() -> Blocks) -> Result<bool, Error> {
         if self.facets.capacity() == 0 {
-            self.facets.try_reserve_exact(blocks.fitting(MAX_FACETS))?;
+            self.facets
+                .try_reserve_exact(blocks().fitting(MAX_FACETS))?;
         }
         let room = self.facets.len() < self.facets.capacity().min(MAX_FACETS);
         self.facets_truncated |= !room;
@@ -324,6 +365,75 @@ mod tests {
             62
         );
     }
+    #[test]
+    fn every_sdk_admission_boundary() {
+        for n in 0usize..=65 {
+            for delta in [0, 227] {
+                let bytes = 4096 + 228 * n + delta;
+                for blocks in [
+                    Blocks {
+                        internal: bytes,
+                        psram: 0,
+                    },
+                    Blocks {
+                        internal: 0,
+                        psram: bytes,
+                    },
+                ] {
+                    match Feed::new(blocks) {
+                        Ok(feed) => assert_eq!(feed.entry_limit, n.min(64) - 2),
+                        Err(err) => assert!(n < 8 && err == Error::Allocation),
+                    }
+                    let mut feed = Feed::new(Blocks::HOST).unwrap();
+                    for _ in 0..n.min(MAX_FACETS) {
+                        assert!(feed.facet_room(blocks).unwrap());
+                        feed.facets.push(Entry::default());
+                    }
+                    assert!(!feed.facet_room(blocks).unwrap());
+                    assert!(feed.truncated());
+                    assert_eq!(feed.truncated_entry_total(), 0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn large_rows_use_one_extent_and_preserve_prior_fields() {
+        let mut feed = Feed::new(Blocks::HOST).unwrap();
+        let bytes = || alloc::vec![b'a'; MAX_HREF + 1];
+        let draft = Draft {
+            title: bytes(),
+            author: bytes(),
+            href: bytes(),
+            id: bytes(),
+            heading: bytes(),
+            detail: bytes(),
+            self_href: bytes(),
+            description: bytes(),
+            cover_href: bytes(),
+            ..Draft::default()
+        };
+        for _ in 0..MAX_ENTRIES {
+            feed.push(&draft).unwrap();
+        }
+        assert_eq!(feed.arena.pages.len(), MAX_ENTRIES);
+        for row in feed.entries {
+            for (span, limit) in [
+                (row.title, 160),
+                (row.author, 120),
+                (row.href, 768),
+                (row.id, 128),
+                (row.heading, 160),
+                (row.detail, 25),
+                (row.self_href, 768),
+                (row.description, 500),
+                (row.cover_href, 768),
+            ] {
+                assert_eq!(feed.arena.get(span), &draft.href[..limit]);
+            }
+        }
+    }
+
     #[test]
     fn ranks_and_split_bom() {
         for (r, n) in [

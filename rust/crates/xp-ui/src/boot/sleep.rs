@@ -1,6 +1,27 @@
 //! Synchronous sleep presentation. The application owns the render guard and
 //! outgoing activities. Only the detached rows survive across their teardown.
-use super::{SleepPlan, SleepRoute};
+use super::{sleep_plan, SleepPlan, SleepRoute};
+
+#[derive(Clone, Copy)]
+pub struct Inputs {
+    pub mode: u8,
+    pub timeout: bool,
+    pub quick_after_timeout: bool,
+    pub reader: bool,
+    pub inverted: bool,
+}
+
+impl Inputs {
+    pub fn plan(self) -> SleepPlan {
+        sleep_plan(
+            self.mode,
+            self.timeout,
+            self.quick_after_timeout,
+            self.reader,
+            self.inverted,
+        )
+    }
+}
 
 pub trait Rows: Default {
     fn prepare(&mut self) -> bool;
@@ -27,7 +48,7 @@ pub trait Host {
 
     fn banded(&self) -> bool;
     /// Sample the current inputs to boot::sleep_plan at each call.
-    fn plan(&self) -> SleepPlan;
+    fn inputs(&self) -> Inputs;
     fn capture(&self, rows: &mut Self::Rows, quick: bool, repeat: bool) -> bool;
     fn publish(&self, rows: &Self::Rows);
     fn end_reader_page(&self);
@@ -74,7 +95,7 @@ pub fn freeze<H: Host>(host: &H, previous: &mut H::Rows) {
     if !host.banded() {
         return;
     }
-    let plan = host.plan();
+    let plan = host.inputs().plan();
     if capture(host, previous, &plan) {
         host.publish(previous);
     }
@@ -103,7 +124,7 @@ fn recheck<H: Host>(host: &H, previous: &mut H::Rows, plan: &SleepPlan) {
 
 /// Called after publication and unlock. Bootstrap can enter without a prior freeze.
 pub fn enter<H: Host>(host: &H, previous: &mut H::Rows) {
-    let plan = host.plan();
+    let plan = host.inputs().plan();
     if !host.banded() {
         return buffered(host, &plan);
     }

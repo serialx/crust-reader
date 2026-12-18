@@ -9,7 +9,7 @@ use xp_ui::boot::{sleep_plan, SleepPlan, SleepRoute};
 
 #[path = "../../rust/crates/xp-ui/src/boot/sleep.rs"]
 mod sleep;
-use sleep::{Cover, Host, Rows};
+use sleep::{Cover, Host, Inputs, Rows};
 
 thread_local! {
     static TRACE: RefCell<String> = const { RefCell::new(String::new()) };
@@ -74,7 +74,7 @@ impl Drop for Standby {
 
 struct Fake<'a> {
     flags: &'a str,
-    plan: SleepPlan,
+    inputs: Inputs,
     entering: bool,
     published: Cell<bool>,
 }
@@ -117,9 +117,9 @@ impl Host for Fake<'_> {
     fn banded(&self) -> bool {
         !self.has("buffered")
     }
-    fn plan(&self) -> SleepPlan {
+    fn inputs(&self) -> Inputs {
         event("plan");
-        self.plan
+        self.inputs
     }
     fn capture(&self, rows: &mut Page, quick: bool, repeat: bool) -> bool {
         if self.has("missing") {
@@ -256,7 +256,7 @@ impl Host for Fake<'_> {
         Cover::Shown
     }
     fn overlay(&self, background: Option<&mut Page>, invert: bool) -> bool {
-        assert_eq!(invert, self.plan.invert_frame != 0);
+        assert_eq!(invert, self.inputs.inverted);
         event(if background.is_some_and(|p| p.live) {
             "overlay-page"
         } else {
@@ -335,10 +335,10 @@ fn native(input: &str) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
-fn run(flags: &str, before: SleepPlan, after: SleepPlan) -> String {
+fn run(flags: &str, before: Inputs, after: Inputs) -> String {
     let mut host = Fake {
         flags,
-        plan: before,
+        inputs: before,
         entering: false,
         published: Cell::new(false),
     };
@@ -349,7 +349,7 @@ fn run(flags: &str, before: SleepPlan, after: SleepPlan) -> String {
         }
         event("enter");
         host.entering = true;
-        host.plan = after;
+        host.inputs = after;
         sleep::enter(&host, &mut previous);
     }
     TRACE.take()
@@ -415,18 +415,31 @@ fn native_sleep_order_and_failures() {
                 for (timeout, quick) in [(false, false), (true, false), (false, true), (true, true)]
                 {
                     let plan = sleep_plan(mode, timeout, quick, reader, inverted);
+                    let inputs = Inputs {
+                        mode,
+                        timeout,
+                        quick_after_timeout: quick,
+                        reader,
+                        inverted,
+                    };
                     for fault in faults {
                         let flags = format!(",{fault},{},", if reader { "reader" } else { "home" });
                         let before = if fault == "replace,changed" {
-                            sleep_plan(6, false, false, reader, !inverted)
+                            Inputs {
+                                mode: 6,
+                                timeout: false,
+                                quick_after_timeout: false,
+                                reader,
+                                inverted: !inverted,
+                            }
                         } else {
-                            plan
+                            inputs
                         };
                         input.push_str(&flags);
-                        write_plan(&mut input, before);
+                        write_plan(&mut input, before.plan());
                         write_plan(&mut input, plan);
                         input.push('\n');
-                        traces.push(run(&flags, before, plan));
+                        traces.push(run(&flags, before, inputs));
                     }
                 }
             }

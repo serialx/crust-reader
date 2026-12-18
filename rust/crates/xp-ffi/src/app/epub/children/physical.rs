@@ -44,7 +44,7 @@ impl Physical {
     }
     // Keep theme facts off shared child dispatch and session render frames.
     #[inline(never)]
-    pub(super) unsafe fn sample_theme(
+    pub(in crate::app) unsafe fn sample_theme(
         &self,
         services: &abi::Resources,
         theme: &mut list::Theme,

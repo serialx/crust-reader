@@ -1,4 +1,6 @@
 #include <xp_ui_updates.h>
+#include <xp_app.h>
+#include <functional>
 #include <xp_firmware_update.h>
 // The effects fixture scripts complete transfers. The OTA and web job
 // oracles separately run the real engines with the same UI transitions.
@@ -15,6 +17,12 @@ namespace firmware_flash {
  }
 }
 struct UpdateUiActivity:Activity {
+ std::function<void(const ActivityResult&)> resultHandler;
+ XpAppEventResult xp_app_event(const XpAppEvent* event) {
+   assert(event->kind == XP_APP_PICK_FIRMWARE && resultHandler);
+   record("push FileBrowser");
+   return XP_APP_ACCEPTED;
+ }
  bool rustSceneRejected() const { return false; }
  XpUiUpdateState model{},painting{};XpUiUpdateFeedback feedback{};
  struct ModelLock { explicit ModelLock(UpdateUiActivity&){} };

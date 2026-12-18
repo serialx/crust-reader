@@ -60,6 +60,7 @@ impl Drop for Chunk {
 pub struct Name<'a>(*const u8, core::marker::PhantomData<&'a [u8]>);
 
 impl Name<'_> {
+    #[cfg(test)]
     pub fn bytes(&self) -> &[u8] {
         // Each pointer starts a terminated name in the borrowed chunk chain.
         unsafe { CStr::from_ptr(self.0.cast()).to_bytes() }

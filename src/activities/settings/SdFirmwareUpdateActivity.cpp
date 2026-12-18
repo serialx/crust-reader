@@ -8,7 +8,6 @@
 #include <esp_ota_ops.h>
 
 #include "MappedInputManager.h"
-#include "activities/home/FileBrowserActivity.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -23,10 +22,9 @@ void SdFirmwareUpdateActivity::onEnter() {
 }
 
 void SdFirmwareUpdateActivity::launchPicker() {
-  // Reuse the standard file browser, restricted to .bin files only.
-  startActivityForResult(
-      std::make_unique<FileBrowserActivity>(renderer, mappedInput, "/", FileBrowserActivity::Mode::PickFirmware),
-      [this](const ActivityResult& result) { onPickerResult(result); });
+  resultHandler = [this](const ActivityResult& result) { onPickerResult(result); };
+  const XpAppEvent event{.kind = XP_APP_PICK_FIRMWARE};
+  if (xp_app_event(&event) != XP_APP_ACCEPTED) resultHandler = nullptr;
 }
 
 void SdFirmwareUpdateActivity::onPickerResult(const ActivityResult& result) {

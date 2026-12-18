@@ -106,7 +106,6 @@ use xp_ui::{
 
 #[derive(Clone, Copy)]
 enum Target {
-    #[cfg(feature = "app-test")]
     Session(NonNull<dyn Session>),
     Home(NonNull<home::Home>),
     Keyboard(NonNull<keyboard::Keyboard>),
@@ -140,13 +139,14 @@ enum ActivityResult {
     Legacy(*const abi::XpAppResultView),
     Child(ChildResultSlot),
     LoanWifi(bool),
-    #[cfg(feature = "app-test")]
     #[allow(dead_code)]
     Closed,
     #[cfg(not(feature = "app-test"))]
     SyncWifi(bool),
     #[cfg(not(feature = "app-test"))]
     TextClosed,
+    #[cfg(not(feature = "app-test"))]
+    Firmware(Option<resources::Text>),
     SectionComplete,
 }
 
@@ -169,11 +169,9 @@ unsafe fn receive_child_result(child: ChildTarget, consume: impl FnOnce(Activity
     ))));
 }
 
-// Enable these arms with the first screen switch. Until then only the owner
-// harness has a presenter. Sessions share lifecycle, never their model or rows.
+// Sessions share lifecycle, never their model or rows.
 // The render task can observe a published session during enter and input.
 // Each screen must synchronize its own state and borrow the token only for paint.
-#[cfg(feature = "app-test")]
 trait Session {
     fn facts(&self) -> abi::LegacyFacts;
     fn enter(&self, app: &App);
@@ -185,7 +183,6 @@ trait Session {
     fn failed_push(&self);
 }
 
-#[cfg(feature = "app-test")]
 impl Owner {
     /// # Safety
     /// Initialize every field without failing or unwinding. On allocation
@@ -199,7 +196,6 @@ impl Owner {
 }
 
 enum Owner {
-    #[cfg(feature = "app-test")]
     Session(StableOwner<dyn Session>),
     Definition(Definition),
     Home(StableOwner<home::Home>),
@@ -233,7 +229,6 @@ impl Activity for Owner {
     type Target = Target;
     fn target(&self) -> Target {
         match self {
-            #[cfg(feature = "app-test")]
             Self::Session(session) => Target::Session(session.pointer()),
             Self::Home(home) => Target::Home(home.pointer()),
             Self::Epub(epub) => Target::Epub(epub.pointer()),
@@ -282,7 +277,6 @@ impl Activity for Owner {
 impl Drop for Owner {
     fn drop(&mut self) {
         match self {
-            #[cfg(feature = "app-test")]
             Self::Session(_) => {}
             Self::Epub(epub) => epub.destroy_owned(),
             Self::Legacy {
@@ -399,7 +393,6 @@ impl App {
 
     fn skip_delay(&self) -> bool {
         match self.navigation.current() {
-            #[cfg(feature = "app-test")]
             Some(Target::Session(session)) => unsafe { session.as_ref() }.facts().skip_delay != 0,
             Some(Target::Epub(epub)) => unsafe { epub.as_ref() }.skip_loop_delay(),
             Some(Target::Legacy(target) | Target::SettingsSection(target)) => unsafe {
@@ -427,7 +420,6 @@ impl App {
             Target::Dialog(dialog) => Some(dialog.facts()),
             Target::NetworkModes(modes) => Some(network_modes::facts(modes)),
             Target::Wifi(wifi) => Some(wifi::facts(wifi)),
-            #[cfg(feature = "app-test")]
             Target::Session(session) => Some(unsafe { session.as_ref() }.facts()),
             Target::Home(_) => None,
             #[cfg(not(feature = "app-test"))]
@@ -498,6 +490,12 @@ impl App {
         #[cfg(not(feature = "app-test"))]
         if matches!(launch.kind, abi::BOOT | abi::CRASH) {
             return startup::create(launch.kind);
+        }
+        #[cfg(not(feature = "app-test"))]
+        if launch.kind == abi::FILES {
+            return files::device::create(files::Launch::Books(unsafe {
+                launch.value.file_path.bytes()?
+            }));
         }
         if launch.kind == abi::FRONTLIGHT_PANEL {
             #[cfg(not(feature = "app-test"))]
@@ -691,7 +689,6 @@ impl App {
             return;
         }
         let full_buttons = match self.navigation.current() {
-            #[cfg(feature = "app-test")]
             Some(Target::Session(_)) => true,
             #[cfg(not(feature = "app-test"))]
             Some(Target::TextSettings(_) | Target::Panel(_) | Target::ManualSync(_)) => true,
@@ -735,7 +732,6 @@ impl App {
                 Target::Dialog(dialog) => Some(dialog.facts()),
                 Target::NetworkModes(modes) => Some(network_modes::facts(modes)),
                 Target::Wifi(wifi) => Some(wifi::facts(wifi)),
-                #[cfg(feature = "app-test")]
                 Target::Session(session) => Some(unsafe { session.as_ref() }.facts()),
                 Target::Home(_) => None,
                 #[cfg(not(feature = "app-test"))]
@@ -772,7 +768,6 @@ impl App {
                         self.go_home(0, false);
                         return;
                     }
-                    #[cfg(feature = "app-test")]
                     Target::Session(_) => {
                         self.go_home(0, false);
                         return;
@@ -830,7 +825,6 @@ impl App {
                 Target::ManualSync(s) => unsafe { s.as_ref() }.input(frame.input),
                 #[cfg(not(feature = "app-test"))]
                 Target::Startup(s) => unsafe { s.as_ref() }.input(self),
-                #[cfg(feature = "app-test")]
                 Target::Session(session) => unsafe { session.as_ref() }.input(self, frame.input),
                 Target::Dialog(dialog) => dialog.input(frame.input),
                 Target::NetworkModes(modes) => network_modes::input(modes, frame.input),
@@ -982,8 +976,14 @@ fn image_path(path: &[u8]) -> bool {
     target_os = "none",
     not(feature = "app-test")
 ))]
-unsafe extern "C" {
-    fn xp_native_finish_navigation_loading();
+// Keep navigation cleanup off the synchronous sleep and render frames.
+#[inline(never)]
+fn finish_loading(app: &App) {
+    unsafe {
+        let _guard = ((app.runtime.render_owned_by_current_task_retire_p18)() == 0)
+            .then(|| app.render_lock());
+        epub::children::list_navigation::finish_loading();
+    }
 }
 
 impl Services<Owner> for App {
@@ -1021,7 +1021,6 @@ impl Services<Owner> for App {
             Target::ManualSync(s) => unsafe { s.as_ref() }.enter(),
             #[cfg(not(feature = "app-test"))]
             Target::Startup(s) => unsafe { s.as_ref() }.enter(self),
-            #[cfg(feature = "app-test")]
             Target::Session(session) => unsafe { session.as_ref() }.enter(self),
             Target::Dialog(dialog) => dialog.enter(),
             Target::NetworkModes(modes) => network_modes::enter(modes),
@@ -1058,7 +1057,7 @@ impl Services<Owner> for App {
             not(feature = "app-test")
         ))]
         if !self.requested() {
-            unsafe { xp_native_finish_navigation_loading() };
+            finish_loading(self);
         }
     }
     fn suspend(&self, target: Target) {
@@ -1075,7 +1074,6 @@ impl Services<Owner> for App {
             Target::ManualSync(s) => unsafe { s.as_ref() }.exit(),
             #[cfg(not(feature = "app-test"))]
             Target::Startup(s) => unsafe { s.as_ref() }.exit(),
-            #[cfg(feature = "app-test")]
             Target::Session(session) => unsafe { session.as_ref() }.exit(),
             Target::Dialog(dialog) => dialog.exit(),
             Target::NetworkModes(modes) => network_modes::exit(modes),
@@ -1125,7 +1123,6 @@ impl Services<Owner> for App {
             Target::ManualSync(_) => consume(ActivityResult::Legacy(core::ptr::null())),
             #[cfg(not(feature = "app-test"))]
             Target::Startup(_) => consume(ActivityResult::Legacy(core::ptr::null())),
-            #[cfg(feature = "app-test")]
             Target::Session(session) => {
                 // End the borrow before the continuation destroys the session.
                 let result = unsafe { session.as_ref() }.take_result();
@@ -1195,13 +1192,16 @@ impl Services<Owner> for App {
             (parent, ActivityResult::Panel(cancelled)) => {
                 frontlight::deliver(self, parent, cancelled)
             }
-            #[cfg(feature = "app-test")]
             (
                 Target::Session(session),
                 result @ (ActivityResult::Keyboard(_)
                 | ActivityResult::Dialog(_)
                 | ActivityResult::Closed),
             ) => unsafe { session.as_ref() }.returned(self, result),
+            #[cfg(not(feature = "app-test"))]
+            (Target::Legacy(parent), ActivityResult::Firmware(path)) => {
+                files::device::deliver(self, parent, path);
+            }
             (_, ActivityResult::Keyboard(result)) => keyboard::deliver(self, parent, result),
             (_, ActivityResult::Dialog(result)) => dialog::deliver(self, parent, result),
             #[cfg(not(feature = "app-test"))]
@@ -1233,7 +1233,6 @@ impl Services<Owner> for App {
     }
     fn failed_push_dropped(&self) {
         match self.navigation.current() {
-            #[cfg(feature = "app-test")]
             Some(Target::Session(session)) => unsafe { session.as_ref() }.failed_push(),
             Some(Target::Definition(parent)) => self.definition_selection_failed(parent),
             _ => {}
@@ -1283,7 +1282,6 @@ impl Services<Owner> for App {
             Target::ManualSync(_) => {}
             #[cfg(not(feature = "app-test"))]
             Target::TextSettings(_) | Target::Startup(_) => {}
-            #[cfg(feature = "app-test")]
             Target::Session(_) => {}
             Target::Home(home) => unsafe { home.as_ref() }.release_masks(),
             Target::NetworkModes(_)
@@ -1516,7 +1514,6 @@ pub unsafe extern "C" fn xp_app_render(token: *mut abi::RenderToken) {
         }
         #[cfg(not(feature = "app-test"))]
         Some(Target::Startup(s)) => unsafe { s.as_ref() }.render(app),
-        #[cfg(feature = "app-test")]
         Some(Target::Session(session)) => unsafe { session.as_ref() }.render(token),
         Some(Target::Dialog(dialog)) => dialog.render(),
         Some(Target::NetworkModes(modes)) => network_modes::render(modes),
@@ -1538,9 +1535,7 @@ pub unsafe extern "C" fn xp_app_render(token: *mut abi::RenderToken) {
             target_os = "none",
             not(feature = "app-test")
         ))]
-        unsafe {
-            xp_native_finish_navigation_loading()
-        };
+        finish_loading(app);
         app.signals.with(|signals| signals.painted_visit = visit);
     }
 }
@@ -1582,6 +1577,15 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                 return abi::EVENT_OUT_OF_MEMORY;
             };
             app.push_text_settings(owner);
+            true
+        }
+        #[cfg(not(feature = "app-test"))]
+        abi::PICK_FIRMWARE => {
+            let Some(owner) = files::device::create(files::Launch::PickFirmware) else {
+                return abi::EVENT_OUT_OF_MEMORY;
+            };
+            app.input.borrow_mut().reset();
+            app.navigation.queue(Transition::Push(owner));
             true
         }
         abi::POP => {
@@ -1638,7 +1642,6 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                 Target::ManualSync(_) => return abi::REJECTED,
                 #[cfg(not(feature = "app-test"))]
                 Target::TextSettings(_) | Target::Startup(_) => return abi::REJECTED,
-                #[cfg(feature = "app-test")]
                 Target::Session(session) => unsafe { session.as_ref() }.facts(),
                 Target::Definition(_) => definition::facts(),
                 Target::Epub(epub) => unsafe { epub.as_ref() }.app_facts(true),
@@ -1669,7 +1672,6 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                     Target::ManualSync(_) => false,
                     #[cfg(not(feature = "app-test"))]
                     Target::TextSettings(_) | Target::Startup(_) => false,
-                    #[cfg(feature = "app-test")]
                     Target::Session(_) => false,
                     Target::Legacy(_) | Target::Definition(_) | Target::SettingsSection(_) => false,
                     Target::Epub(epub) => unsafe { epub.as_ref() }
@@ -1711,7 +1713,6 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                         Target::ManualSync(_) => false,
                         #[cfg(not(feature = "app-test"))]
                         Target::TextSettings(_) | Target::Startup(_) => false,
-                        #[cfg(feature = "app-test")]
                         Target::Session(_) => false,
                         Target::Home(_)
                         | Target::NetworkModes(_)
@@ -1946,12 +1947,9 @@ mod home_tests;
 #[cfg(test)]
 mod home_test_allocator;
 
-// Exercise both Files modes in the owner harness until the list presenter
-// can be transferred without introducing a native return path.
-#[cfg(test)]
+#[cfg(any(test, not(feature = "app-test")))]
 mod files;
-
-#[cfg(test)]
+#[cfg(any(test, not(feature = "app-test")))]
 mod row_presenter;
 
 #[cfg(feature = "serial-control")]

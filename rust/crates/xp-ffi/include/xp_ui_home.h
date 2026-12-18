@@ -76,6 +76,7 @@ enum {
 #define XP_UI_FILE_NO_BIN 0x80000106u
 #define XP_UI_FILE_ELLIPSIS 0x80000107u
 #define XP_UI_FILE_PATH_SUFFIX 0x10000000u
+#ifdef XP_APP_TEST
 void xp_ui_file_init(XpUiFileState*, uint8_t picker);
 XpUiInterest xp_ui_file_interest(const XpUiFileState*, uint32_t now);
 XpUiEffect xp_ui_file_activate(XpUiFileState* state, const XpUiFileFacts* facts);
@@ -84,6 +85,7 @@ uint8_t xp_ui_file_view(const XpUiFileState*, const XpUiFileFacts*, const XpUiFi
                         const XpUiBuffer*, XpUiFileFeedback*, XpUiHomeListHits*, XpUiScene*);
 void xp_ui_file_publish(XpUiFileState*, const XpUiFileFeedback*, int32_t consumed_scroll);
 void xp_ui_file_loaded(XpUiFileState*, uint8_t reason, int32_t selected, uint16_t count);
+#endif
 uint8_t xp_ui_home_list_hit(const XpUiHomeListHits*, int16_t x, int16_t y, XpUiInteraction*);
 
 typedef struct {

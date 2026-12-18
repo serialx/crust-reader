@@ -3,15 +3,10 @@
 release-only xp_dialog_record_selection # dialog.rs:206 skips recording the completed band selection.
 release-only xp_native_dialog_begin # dialog.rs:185 skips retiring the previous band receipt.
 release-only xp_native_join_network_handoff # network_modes.rs:328 skips freezing the departing network list.
-release-only xp_native_reader_list_handoff # epub/children/mod.rs:31 omits the menu underlay module.
-# Text Settings uses xp_native_simple_band_prepare in both modes and owns its frame through refresh.
-release-only xp_native_simple_band_release # scene.rs:99 omits the resident screen detach on drop.
+# Files uses reader-list navigation and resident band prepare/release in both modes.
 release-only xp_native_wifi_forget # wifi.rs:175 skips clearing a resident Wi-Fi source.
 release-only xp_native_wifi_handoff # wifi.rs:302 skips transferring Wi-Fi operands on exit.
 
-release-slot _ZTVN12_GLOBAL__N_120ReaderListNavigationE@src/components/ReaderListPresentation.cpp.o 2 # epub/children/mod.rs:31 omits the navigation drop export.
-release-slot _ZTVN12_GLOBAL__N_120ReaderListNavigationE@src/components/ReaderListPresentation.cpp.o 3 # epub/children/mod.rs:31 omits the navigation drop export.
-release-slot _ZTVN12_GLOBAL__N_120ReaderListNavigationE@src/components/ReaderListPresentation.cpp.o 5 # epub/children/mod.rs:31 omits the navigation rows export.
 
 # Diagnostic-only X3 contracts.
 import xp_native_simple_screen # 1607c1cf1: bind one UC8253 header/footer to the calling keyboard, settings, network menu, dialog or startup presentation.

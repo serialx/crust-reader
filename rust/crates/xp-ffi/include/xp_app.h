@@ -41,7 +41,6 @@ uint8_t xp_app_home_navigation_replay(const void* navigation, void* replay);
 void xp_native_home_band_forget(const void* home);
 void xp_native_home_band_release(void*);
 void xp_native_book_index_complete(void);
-void xp_native_finish_navigation_loading(void);
 bool xp_native_restore_navigation(void);
 // message is a terminated translation, or null to update the supplied progress bounds.
 bool xp_native_popup_band(const uint8_t* message, XpUiRect* bounds, int32_t percent, bool white);
@@ -148,7 +147,8 @@ enum {
   XP_APP_INPUT_POLLED,
   XP_APP_RESET_HOME_INPUT,
   XP_APP_BOOT_INPUT_STATE,
-  XP_APP_PUSH_TEXT_SETTINGS
+  XP_APP_PUSH_TEXT_SETTINGS,
+  XP_APP_PICK_FIRMWARE
 };
 typedef struct {
   XpAppEventKind kind;

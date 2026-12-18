@@ -68,7 +68,7 @@ class FacadeRoutes(unittest.TestCase):
             'void show(const char* titleStr, const char* headlineStr',
             'bool handleButtons(', 'void confirmSelection(', 'void activate('])
         source = source.replace('// POPUP_METHODS', methods)
-        browser = 'src/activities/home/FileBrowserActivity.cpp'
+        browser = 'test/home_ui/native_files.inc'
         limit = next(line for line in (SOURCE / browser).read_text().splitlines()
                      if line.startswith('constexpr size_t NAME_BUFFER_SIZE ='))
         basis = (HERE / 'file_actions.cpp').read_text()
@@ -86,7 +86,7 @@ class FacadeRoutes(unittest.TestCase):
             'XpUiInterest FileBrowserActivity::rustInterest(', 'XpUiEffect FileBrowserActivity::updateRust('])
         source += (HERE / 'file_action_cases.cpp').read_text()
         source += (HERE / 'facade_file_cases.cpp').read_text()
-        extra = ['-I' + str(ROOT / 'src/activities'), '-I' + str(ROOT / 'lib/Utf8'), str(ROOT / 'lib/Utf8/Utf8.cpp')]
+        extra = ['-DXP_APP_TEST', '-I' + str(ROOT / 'test/sdfont_legacy/abi'), '-I' + str(ROOT / 'src/activities'), '-I' + str(ROOT / 'lib/Utf8'), str(ROOT / 'lib/Utf8/Utf8.cpp')]
         run_cpp(source, extra=extra)
         run_cpp(source.replace('effect = xp_ui_file_activate(&state, &f);',
                                'XpUiInput input{}; input.released = XP_UI_CONFIRM; '

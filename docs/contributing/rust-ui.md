@@ -20,7 +20,7 @@ The scene interface is `rust/crates/xp-ffi/include/xp_ui.h:8` (ABI version 2).
 `FullScreenMessageActivity` is the synchronous entry-only example;
 `XtcReaderChapterSelectionActivity` is the stateful list example.
 `SettingsUiActivity`, `UpdateUiActivity` and `CatalogUiActivity` share bindings
-within their families. Library, file browser and network screens other than mode
+within their families. Library and network screens other than mode
 and Wi-Fi selection use `RustActivityAdapter` with their Rust models and native
 resource bindings.
 Home calls its Rust model and view directly and has no native activity class.
@@ -144,7 +144,7 @@ it; when generating with `--strip-unused` and an explicit `--src-dirs`, keep
 `test/i18n_oracle/test_ids.py` checks the mixed-language scan and matching IDs.
 
 The former Home exports and mirrored C layouts are removed. `xp_ui_home.h` still
-serves FileBrowser and Library, including their shared scene-status enum. The
+supplies the Files layout and the Library scene interface. The
 `app-test` feature provides host-only setup, observations and historical oracle
 adapters; it must never be enabled for firmware. Some adapters replace named inner
 methods to preserve their original fixture boundary. Separate composition tests
@@ -307,8 +307,8 @@ drops the pending owner before redraw. The
 actual-App result compositions, native geometry comparisons and manual Miri
 negative/layout checks.
 
-The `ReaderChromeListActivity` base and its final Bookmarks subclass are removed. FileBrowser and Library
-use `RustActivityAdapter` and retain `ReaderChromeCommands` and the
+The `ReaderChromeListActivity` base and its final Bookmarks subclass are removed. Library
+uses `RustActivityAdapter` and retains `ReaderChromeCommands` and the
 theme sampler. EPUB and TXT use the [Rust end view](../../rust/crates/xp-ffi/src/app/epub/children/end.rs).
 The end owner lends up to four labels and storage for 16 commands. Rust prepares
 the list, publishes the selection and hit layout under the input lock, then
@@ -337,10 +337,10 @@ and text into caller storage. Native consumers include the following.
 
 | Native caller | Facade entry  |
 | --- | ---  |
-| FileBrowser | Direct `ClippingStoreFacade::moveBook`; delete through BookCacheUtils  |
 | LibraryListActivity | `removeBookFile` → BookCacheUtils → `deleteForFilePath`  |
 | WebDAV and web file jobs | Move and delete  |
 
+Files calls the Rust clipping store directly for rename and delete.
 Manual and sleep sync call the same [Rust transaction](../../rust/crates/xp-ffi/src/app/clippings/transfer.rs)
 through `xp_sync_clippings`. [ClippingSync](../../src/clippings/ClippingSync.cpp)
 lends the HTTP client, request buffer and text storage. Rust clears the deletion
@@ -422,18 +422,22 @@ the scene during the wait. Native callers use `rustSceneRejected()`; owned
 Chapters evaluates `ListPublication::input` under its model lock after resource
 access, so its gate sees any intervening rejection.
 
-The host App fixture also runs Files through `app/row_presenter.rs`. Hold the
+[Books and the firmware picker](../../rust/crates/xp-ffi/src/app/files/device.rs)
+share the App session owner and `app/row_presenter.rs`. Hold the
 render token, then the row resources, then the model lock. Snapshot the model
 and release its lock before measurement or paint. The renderer borrows only
 the visible rows. It stages a receipt for the source, generation, commands,
 cuts and resolved labels. Only the matching publication enables hits. A stale
-result schedules another paint. A closed visit cannot publish. Files and the
-firmware picker still launch through ActivityManager on devices.
+result schedules another paint. A closed visit cannot publish. Home and reader returns
+use the Files launch. The SD update activity sends `XP_APP_PICK_FIRMWARE`.
+Rust delivers the selected path or cancellation after popping the picker.
+[FilesPhysical.cpp](../../src/activities/home/FilesPhysical.cpp) supplies the
+directory handles, sort order, popup widget, labels and icon resources.
 
 `runtime::next_capacity` computes the next list command capacity; it does not
 allocate. Native `ReaderChromeCommands` and owned `children::Commands` release
 the old allocation before growing and retain the requested capacity even if
-allocation fails. A later reserve retries that request. FileBrowser starts at 32
+allocation fails. A later reserve retries that request. Files starts at 32
 and grows by 16. When that allocation fails it resets the request and tries an
 increase of 4 instead. Library starts at 48 and TextSettings at 32. Both grow by 16.
 ReaderChrome chooses its initial capacity by screen, including 40 for Bookmarks.
@@ -487,8 +491,8 @@ Native callers still use these bridges.
 `xp_ui_scene_gate_*`, `xp_ui_command_next_capacity` and
 `xp_ui_reader_theme_compose` retire only when their last actual native callers
 retire. Rust owners already call the typed functions directly. Keep the common
-commands in `ReaderChromeListActivity.{cpp,h}` for FileBrowser and Library,
-and the sampler for those two plus EndOfBookOptions; retiring
+commands in `ReaderChromeListActivity.{cpp,h}` for Library and the sampler
+for Library and EndOfBookOptions. Retiring
 native Bookmarks alone does not remove those consumers. Keep reader/XTC
 exports and physical drawing services for as long as their callers remain.
 

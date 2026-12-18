@@ -2,6 +2,7 @@
 
 import json
 import re
+from files_rebind import PAINT, SCREEN, additional_routes, rebind_files
 from functools import cache
 
 from linked import _elf_words, aliases, require
@@ -467,7 +468,7 @@ def qualify(spec, functions, blocks, att, work, proof):
                 chain[i-1:i+1] = [direct, direct + "::{closure#3}"]
             elif n == "xp_ui_scene_gate_reject":
                 chain[i] += "_until_input"
-            elif n.startswith(("FileBrowserActivity::rows()", "LibraryListActivity::rows()")):
+            elif n.startswith("LibraryListActivity::rows()"):
                 chain[i] = n.replace("rows()", "rows(" + n.split("::")[0] + "::RowContext&)")
             elif n == engine + "fits":
                 band = one("<xp_ffi::app::epub::render_resources::renderer::bands::BandTurn<", ">::query")
@@ -558,9 +559,9 @@ def qualify(spec, functions, blocks, att, work, proof):
                 chain.insert(i+1, confirm)
             if n.endswith(">>::move_book_with_state") and chain[i+1].startswith("CLIPPING_PHYSICAL::"):
                 bind(n, chain[i+1], "rust/crates/xp-ffi/src/app/clippings_native.rs, CLIPPING_PHYSICAL")
-            if n.startswith(("FileBrowserActivity::rows(", "LibraryListActivity::rows(")):
+            if n.startswith("LibraryListActivity::rows("):
                 bind(chain[i-1], n, "rust/crates/xp-ui/src/home/list_ffi.rs, Rows height/window")
-            if n.startswith(("FileBrowserActivity::rows(", "LibraryListActivity::rows(")) and chain[i+1].startswith("freeink::ui::measureWrappedText("):
+            if n.startswith("LibraryListActivity::rows(") and chain[i+1].startswith("freeink::ui::measureWrappedText("):
                 if f"<{chain[i+2]}>" in blocks[n]:
                     chain.pop(i+1)
         if label.startswith("rust-keyboard-sdk-key-") and "xp_native_sd_diagnostic" in chain:
@@ -640,7 +641,10 @@ def qualify(spec, functions, blocks, att, work, proof):
                   and i + 1 < len(chain) and chain[i+1] == "xp_core::section::decode_detailed"):
                 bind_reader_record(chain, i, functions)
             elif n not in functions:
-                if n.startswith("xp_core::textm::native::with_shaping::") or n.endswith((">::open_dictionary_word_select", "Reader>::record", "Kind>::widths", ">>::preview", "RawVecInner>::deallocate")):
+                if n == "<xp_ffi::app::epub::section_owner::input::Input as core::ops::drop::Drop>::drop":
+                    glue = "core::ptr::drop_glue::<xp_ffi::app::epub::section_owner::input::Input>"
+                    chain[i:i+1] = [] if a == glue else [glue]
+                elif n.startswith("xp_core::textm::native::with_shaping::") or n.endswith((">::open_dictionary_word_select", "Reader>::record", "Kind>::widths", ">>::preview", "RawVecInner>::deallocate")):
                     chain.pop(i)
                 elif n.endswith(("Cache>::build_records::{closure#1}", ">::show_clipping_options")):
                     bind(a, chain[i+1], "rust/crates/xp-core/src/epub/cache.rs:build_records" if "build_records" in n else "rust/crates/xp-ffi/src/app/epub/children:show_clipping_options")
@@ -658,8 +662,11 @@ def qualify(spec, functions, blocks, att, work, proof):
                     break
         if label.startswith("native-textsettings-"):
             rebind_text(chain, label, spec["routes"], one, bind)
+        if any("FileBrowserActivity" in n for n in chain) and rebind_files(chain, label, one, bind, proof):
+            continue
         rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof)
         rebind_hints(chain, blocks)
+    additional_routes(spec["routes"], one, bind)
 
 
 def rebind_hints(chain, blocks):
@@ -816,7 +823,12 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
         i = chain.index(update) + 1
         if not chain[i].startswith("GfxRenderer::drawUiScene("):
             return
-    if owner == "TextSettingsActivity":
+    if owner == "FileBrowserActivity":
+        i = chain.index("xp_app_render") + 1
+        prefix = [SCREEN + "render", "<" + PAINT + "Display>::render_rows", "<" + PAINT + "Target>::prepare"]
+        prepare = ["xp_native_simple_band_prepare", one("prepareReaderList(")]
+        freeze = one("prepareReaderList(", "::{lambda(")
+    elif owner == "TextSettingsActivity":
         prefix = []
         freeze = one("textsettings::(anonymous namespace)::Capture::freeze(")
         prepare = ["xp_native_simple_band_prepare", one("textsettings::present("),
@@ -837,7 +849,7 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
         chain[i:i] = prefix
         return
     if chain[i].startswith(owner+"::buildRustScene("):
-        if owner in ("FileBrowserActivity", "LibraryListActivity"):
+        if owner == "LibraryListActivity":
             build = one(owner+"::render(RenderLock&&)::{lambda(RustActivityAdapter&")
             bind(prefix[-1], build, "src/activities/home/"+owner+".cpp:render, renderRowList builder")
             chain[i:i+1] = prefix + [build, one(owner+"::buildRows(")]

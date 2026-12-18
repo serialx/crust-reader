@@ -21,14 +21,10 @@ pub(super) trait ChapterBook {
     fn count(&self) -> Option<i32>;
     fn label(&mut self, index: i32, text: &mut Text) -> bool;
 }
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
 #[repr(C)]
 #[derive(Default)]
-pub(super) struct Cuts {
+pub(in crate::app) struct Cuts {
     generation: u32,
     first: u32,
     font: i32,

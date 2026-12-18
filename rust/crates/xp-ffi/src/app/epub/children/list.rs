@@ -49,30 +49,22 @@ pub(super) trait Rows: list::Resources {
         false
     }
 }
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
-pub(super) struct HeaderSample {
+pub(in crate::app) struct HeaderSample {
     pub percentage: u16,
     pub charging: u8,
     pub clock: [u8; 10],
 }
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
 #[repr(C)]
-pub(super) struct BandResources {
+pub(in crate::app) struct BandResources<K = list::Screen> {
     pub text: unsafe extern "C" fn(*mut c_void, u32) -> *const u8,
     pub frozen: *const HeaderSample,
     pub observed: *mut HeaderSample,
-    pub kind: list::Screen,
+    pub kind: K,
     pub flags: u8,
     pub storage: *mut c_void,
     pub labels: ReplayLabels,
@@ -82,14 +74,10 @@ pub(super) struct BandResources {
     pub overlay_count: u16,
     pub cuts: *mut super::chapter_view::Cuts,
 }
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
 #[derive(Clone, Copy)]
 #[repr(C)]
-pub(super) struct ReplayLabels {
+pub(in crate::app) struct ReplayLabels {
     pub owner: *const c_void,
     pub context: *const c_void,
     pub text: Option<unsafe extern "C" fn(*const c_void, *const c_void, u32, u8) -> *const u8>,

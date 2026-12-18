@@ -111,6 +111,7 @@ import XP_NETWORK_MODES_PHYSICAL # Layout, visible translation keys and masks, d
 # Buffered builds only: XP_HEADER_SERVICES lends theme geometry, HAL state and device callbacks, converts local time and records the back hit.
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
 import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
+import XP_FILES_PHYSICAL # Inline HAL directory handles, native sort, gesture and popup widget state, icon and layout facts, path result delivery. No Rust targets.
 import XP_LIBRARY_STORAGE # Library inline HAL open and stat, string resize, sleep image cache invalidation and diagnostics. No Rust targets.
 import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffer, mutex and diagnostics. No callback into Rust.
 import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O and log write failures. No callback into Rust.
@@ -589,7 +590,6 @@ owned EPUB.end_close xp_sd_font_prewarm font_sd # The outgoing end menu supplies
 owned EPUB.end_close xp_ui_reader_list_view ui # The outgoing end menu supplies its list reconstruction callback for the next presentation.
 owned EPUB.end_close xp_ui_reader_theme_compose ui # The outgoing end menu supplies its list reconstruction callback for the next presentation.
 
-import xp_native_finish_navigation_loading # Release the temporary Files row names at destination completion or refusal.
 import xp_native_book_index_complete # Mark the stock white working canvas after indexing. No arguments or callbacks.
 import xp_native_restore_navigation # Synchronously repaint the retained list origin after a refusal. No arguments or callbacks.
 physical xp_native_restore_navigation xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_execute_source xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason # Present the previous navigation screen through its synchronous band update.
@@ -616,9 +616,9 @@ import xp_native_home_restore_cover_underlay # Repaint the committed Home select
 owned xp_native_home_restore_cover_underlay xp_app_home_band_replay home # Rebuild the Home scene without its thumbnail progress message.
 owned xp_native_home_restore_cover_underlay xp_font_scanning font_runtime # Check the physical row target before sending recovery bands.
 physical xp_native_home_restore_cover_underlay xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_execute_source xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason # Send the restored selection using the stock synchronous Home update.
-import xp_native_reader_list_handoff # Adopt the departing menu or chapter selection only while its completed source is current.
+import xp_native_reader_list_handoff # Adopt the departing Files, menu or chapter selection only while its completed source is current.
 owned xp_native_reader_list_handoff xp_app_reader_list_navigation_drop RUNTIME-READER # Release the navigation operands when the replacement completes.
-owned xp_native_reader_list_handoff xp_app_reader_list_navigation_rows RUNTIME-READER # Rebuild the outgoing menu or chapter list with its recorded header for Indexing.
+owned xp_native_reader_list_handoff xp_app_reader_list_navigation_rows RUNTIME-READER # Rebuild the outgoing Files, menu or chapter list with its recorded header for Indexing.
 import xp_native_wifi_forget # Clear the UC8253 Wi-Fi source before Rust reuses its hit storage or exits. No loan survives this call.
 owned xp_native_simple_band_prepare xp_wifi_capture_text ui # The Wi-Fi owner snapshots its presented SSID, address, result count and translated error.
 owned xp_native_simple_band_prepare xp_wifi_presented_commands ui # Borrow the Wi-Fi visit's existing scene under the render lock, including after command storage grows.

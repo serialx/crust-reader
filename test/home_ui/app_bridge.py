@@ -20,7 +20,12 @@ source = source.replace('// LEGACY_OWNER', ownership[ownership.index('struct Own
 source = source.replace('// OWNED_TEXT', method(manager, 'std::string owned(') + '\n' +
                         method(manager, '__attribute__((noinline)) void* createDialog('))
 source = source.replace('// KEYBOARD_FACTORY', method(manager, 'std::unique_ptr<Activity> createKeyboard('))
-source = source.replace('// FILE_CONSTRUCTOR', method((ROOT/'src/activities/home/FileBrowserActivity.cpp').read_text(), 'FileBrowserActivity::FileBrowserActivity('))
+# app-test keeps the legacy factory as a path-copy observer. The shipping
+# owner is exercised by the Files session and device comparison.
+source = source.replace('case XP_APP_LIBRARY:', """case XP_APP_FILES:
+              return makeUniqueNoThrow<FileBrowserActivity>(renderer, input, owned(launch->value.file_path));
+            case XP_APP_LIBRARY:""", 1)
+source = source.replace('// FILE_CONSTRUCTOR', method((ROOT/'test/home_ui/native_files.inc').read_text(), 'FileBrowserActivity::FileBrowserActivity('))
 keyboard = (ROOT/'src/activities/util/KeyboardEntryActivity.cpp').read_text()
 projection = method(keyboard, 'void xp_keyboard_deliver(')
 check = r"""

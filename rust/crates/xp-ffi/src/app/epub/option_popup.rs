@@ -398,6 +398,32 @@ impl EpubSession {
     }
 }
 
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(in crate::app) unsafe fn current_source() -> *const c_void {
+    (XP_EPUB_OPTIONS.rows.source)()
+}
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(in crate::app) unsafe fn file_options(slot: *const c_void, popup: *mut c_void) -> bool {
+    let rows = &XP_EPUB_OPTIONS.rows;
+    let mut font = 0;
+    let count = (rows.unprepared)(popup, &mut font);
+    if count != 0 {
+        prewarm(crate::app::app().unwrap().resources, popup, font, count);
+    }
+    unsafe extern "C" fn refresh(_: *const c_void) {
+        (crate::app::app().unwrap().resources.refresh)(xp_ui::scene::Refresh::Fast as u8);
+    }
+    slot == current_source() && (rows.submit)(slot, popup, (rows.selection)(popup), refresh)
+}
+
 // Match the SDK's separate bold caption and regular row batches. Prewarm
 // before rebuilding the list, whose prepared plan borrows resident glyphs.
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
@@ -470,3 +496,20 @@ pub(super) mod text_settings;
 
 #[cfg(all(target_os = "none", not(feature = "app-test")))]
 pub(super) mod selection;
+
+#[cfg(not(any(feature = "band-only", feature = "app-test")))]
+pub(in crate::app) unsafe fn file_plain(popup: *mut c_void) -> bool {
+    let services = crate::app::app().unwrap().resources;
+    hints(services);
+    compose(
+        services,
+        &Source {
+            live: popup,
+            saved: core::ptr::null(),
+            selection: LIVE_TITLE,
+        },
+        &XP_EPUB_OPTIONS,
+    );
+    (services.refresh)(xp_ui::scene::Refresh::Fast as u8);
+    true
+}

@@ -3,6 +3,7 @@
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include <I18n.h>
 #include <Memory.h>
+#include <xp_ui_home.h>
 #include <xp_ui_reader_chrome.h>
 #include <xp_ui_utility.h>
 
@@ -16,6 +17,8 @@ extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
 
 namespace {
+// XpReaderListResources kind outside the reader screen range.
+constexpr uint8_t FILES = 0xff;
 constexpr uint32_t intervalResource = 0x40000000;
 constexpr uint32_t intervalFooter = intervalResource | 1001;
 using Receipt = ListBandPresentation::Receipt;
@@ -60,6 +63,23 @@ XpUiCommand headerCommand(XpUiCommand command, uint8_t kind) {
 
 bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
   auto& b = *static_cast<Bindings*>(raw);
+  if (b.record.kind == FILES) {
+    if (c.resource >= XP_UI_FILE_HEADER_FOLDER && c.resource <= XP_UI_FILE_HEADER_PICKER) {
+      leaf.kind = SleepListLeaf::Kind::Header;
+      leaf.back = true;
+    } else if (c.resource == XP_UI_FILE_FOOTER) {
+      leaf.kind = SleepListLeaf::Kind::Footer;
+      for (unsigned i = 0; i < 4; ++i) leaf.labels[i] = b.label(0x80000120u + i);
+      return true;
+    } else if (c.kind == XP_UI_BITMAP) {
+      leaf.kind = SleepListLeaf::Kind::Icon;
+      leaf.icon = c.resource == XP_UI_READER_DELETE_ICON ? freeink::ui::bitmapFromIcon(icon_trash_2_24)
+                                                         : listIconFor(UITheme::getFileIcon(b.label(c.resource)));
+      return true;
+    }
+    leaf.labels[0] = b.label(c.resource);
+    return leaf.labels[0] != nullptr;
+  }
   if (c.resource == XP_UI_READER_HEADER) {
     leaf.kind = SleepListLeaf::Kind::Custom;
     leaf.iconId = b.record.kind;
@@ -133,6 +153,11 @@ bool deliver(const Delivery& request, const XpUiScene& scene, Bindings& bindings
   const XpUiPaint paint{&bindings, nullptr, nullptr, [](void*, uint32_t, uint32_t g) -> uint8_t { return g == 1; },
                         nullptr};
   const auto freeze = [](void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
+    const auto& record = static_cast<Bindings*>(p)->record;
+    if (record.kind == FILES &&
+        (static_cast<Bindings*>(p)->current ? static_cast<Bindings*>(p)->current->flags : record.flags) &&
+        c.resource == XP_UI_FILE_HEADER_FOLDER)
+      return true;
     SleepListLeaf leaf;
     return describe(p, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
   };
@@ -220,10 +245,22 @@ bool prepareReaderList(ListBandPresentation& frame, const XpUiScene& scene, cons
       return frame.screenHeader(headerCommand(c, args.kind), clip, args.text(source.context, c.resource), nullptr, true,
                                 nullptr, args.frozen);
     }
+    if (args.kind == FILES && args.flags && c.resource == XP_UI_FILE_HEADER_FOLDER) return true;
     Bindings bindings{*static_cast<const ReaderRecord*>(args.storage), &args, source.context};
     SleepListLeaf leaf;
     return describe(&bindings, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
   };
+  if (args.kind == FILES) {
+    RowCuts cuts;
+    cuts.read(scene.commands, scene.command_count);
+    auto& record = *static_cast<ReaderRecord*>(args.storage);
+    frame.record(record.receipt, &cuts);
+    const bool ready = frame.collect(paint, true) && frame.freezeResources(freeze, &current) && frame.install() &&
+                       frame.listWindow(ListBandPresentation::WindowScreen::List);
+
+    frame.record(record.receipt);
+    return ready;
+  }
   if (!frame.collect(paint, true) || !frame.freezeResources(freeze, &current) || !frame.install() ||
       (args.kind != XP_UI_READER_END && !frame.listWindow(ListBandPresentation::WindowScreen::ReaderMenu)))
     return false;

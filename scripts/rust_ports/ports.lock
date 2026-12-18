@@ -133,7 +133,6 @@ Legacy.create xp_book_utf8_next
 Legacy.create xp_book_xtc_progress
 Legacy.create xp_book_xtc_title
 Legacy.create xp_clippings_p17_p18_delete_for_path
-Legacy.create xp_clippings_p17_p18_move_book
 Legacy.create xp_clippings_p17_p18_move_network_book
 Legacy.create xp_css_destroy
 Legacy.create xp_dav_destination_offset
@@ -303,13 +302,6 @@ Legacy.create xp_ui_catalog_update
 Legacy.create xp_ui_catalog_view
 Legacy.create xp_ui_catalog_window_take
 Legacy.create xp_ui_command_next_capacity
-Legacy.create xp_ui_file_activate
-Legacy.create xp_ui_file_init
-Legacy.create xp_ui_file_interest
-Legacy.create xp_ui_file_loaded
-Legacy.create xp_ui_file_publish
-Legacy.create xp_ui_file_update
-Legacy.create xp_ui_file_view
 Legacy.create xp_ui_hit
 Legacy.create xp_ui_home_list_hit
 Legacy.create xp_ui_image_hints
@@ -428,10 +420,7 @@ Legacy.create xp_ui_xtc_restore
 Legacy.create xp_ui_xtc_turn
 Legacy.create xp_ui_xtc_view
 Legacy.create xp_url_build_retire_c2
-Legacy.create xp_utf8_compose
-Legacy.create xp_utf8_compose_in_place
 Legacy.create xp_utf8_encode
-Legacy.create xp_utf8_may_compose
 Legacy.create xp_utf8_safe_truncate
 Legacy.create xp_viewer_packed_rows
 Legacy.create xp_web_config

@@ -137,7 +137,7 @@ int main() {
   const auto changed = legacyFacts(readerOwner.get(), 0, 0);
   assert(changed.kind == UINT8_MAX && changed.reader && !changed.remote_input);
   assert(changed.prevent_sleep && changed.exclusive_storage && reader.identityCalls == 1);
-  settings.name = "FileBrowser";
+  settings.name = "Library";
   assert(legacyFacts(settingsOwner.get(), 0, 0).kind == XP_APP_SETTINGS);
   assert(settings.identityCalls == 1);
   readerOwner.reset();
@@ -146,8 +146,8 @@ int main() {
   // Reusing the same owner storage must not preserve the previous identity.
   alignas(OwnedLegacyActivity) unsigned char storage[sizeof(OwnedLegacyActivity)];
   auto* reused = new (storage) OwnedLegacyActivity(std::make_unique<Activity>());
-  reused->activity->name = "FileBrowser";
-  assert(legacyFacts(reused, 0, 0).kind == XP_APP_FILES);
+  reused->activity->name = "Library";
+  assert(legacyFacts(reused, 0, 0).kind == XP_APP_LIBRARY);
   reused->~OwnedLegacyActivity();
   reused = new (storage) OwnedLegacyActivity(std::make_unique<ReaderActivity>());
   assert(legacyFacts(reused, 0, 0).reader && legacyFacts(reused, 0, 0).kind == UINT8_MAX);

@@ -114,7 +114,7 @@
       "reason": "Supplies branding, panic text and synchronous render services."
     },
     {
-      "source": "src/activities/home/FileBrowserActivity.cpp",
+      "source": "src/activities/home/FilesPhysical.cpp",
       "status": "captured",
       "groups": [
         "empty-files",

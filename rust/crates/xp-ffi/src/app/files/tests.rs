@@ -1095,6 +1095,7 @@ fn refused_chunk_or_index_publishes_no_partial_directory() {
 use super::presentation::{Loan, Target as ListTarget};
 use crate::app::row_presenter::{Cuts, Failure, Surface};
 struct Screen<F> {
+    encoded: bool,
     live: Option<u32>,
     paint: Option<F>,
     resident: bool,
@@ -1105,6 +1106,7 @@ impl<F> Screen<F> {
     fn new(paint: F) -> Self {
         Self {
             live: None,
+            encoded: false,
             paint: Some(paint),
             resident: true,
             transfers: 0,
@@ -1133,6 +1135,9 @@ impl<F> Surface<u32> for Screen<F> {
     }
 }
 impl<F: FnOnce(View<'_>, &[Command], &Feedback) -> Option<u32>> ListTarget<u32> for Screen<F> {
+    fn encode_before_loan(&self) -> bool {
+        self.encoded
+    }
     fn band(&mut self, l: Loan<'_>, _: &mut Cuts) -> Option<u32> {
         self.live = self.paint.take().unwrap()(l.view, l.commands, l.feedback);
         self.live

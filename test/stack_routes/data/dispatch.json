@@ -153,7 +153,8 @@
   "<xp_ffi::app::App>::activity_loop": {
     "source": "rust/crates/xp-ffi/src/app/sync.rs:37",
     "targets": [
-      "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#3}::_FUN(void*)"
+      "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#3}::_FUN(void*)",
+      "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::input"
     ]
   },
   "<xp_ffi::app::App>::definition_exit": {
@@ -917,7 +918,6 @@
       "<xp_ffi::app::keyboard::NativeHost as xp_ui::keyboard::owner::Host>::paint::paint::<xp_ui::keyboard::owner::PaintResources<xp_ffi::app::keyboard::NativeHost>>",
       "<xp_ffi::app::network_modes::NativeHost as xp_ui::network::modes_owner::Host>::paint::paint",
       "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint::paint::<xp_ui::settings::root::rows::Rows<xp_ffi::app::settings::NativeHost>>",
-      "FileBrowserActivity::rustResources()::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)",
       "GfxRenderer::uiPaint() const::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect, char const*)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect, char const*)",
       "UpdateUiActivity::rustResources()::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)",
       "xp_ffi::app::dialog::paint::<xp_ui::utility::owner::labels::View<xp_ffi::app::dialog::NativeHost>>",
@@ -936,21 +936,16 @@
   "<xp_ui::home::list_ffi::Rows as xp_ui::home::rows::Resources>::height": {
     "source": "rust/crates/xp-ui/src/home/list_ffi.rs:69",
     "targets": [
-      "FileBrowserActivity::rows(FileBrowserActivity::RowContext&)::{lambda(void*, unsigned long, long, unsigned char, unsigned char, short)#1}::_FUN(void*, unsigned long, long, unsigned char, unsigned char, short)",
       "LibraryListActivity::rows(LibraryListActivity::RowContext&)::{lambda(void*, unsigned long, long, unsigned char, unsigned char, short)#1}::_FUN(void*, unsigned long, long, unsigned char, unsigned char, short)"
-    ]
-  },
-  "<xp_ui::home::list_ffi::Rows as xp_ui::home::rows::Resources>::window": {
-    "source": "rust/crates/xp-ui/src/home/list_ffi.rs:48",
-    "targets": [
-      "FileBrowserActivity::rows(FileBrowserActivity::RowContext&)::{lambda(void*, unsigned short, unsigned short)#1}::_FUN(void*, unsigned short, unsigned short)"
     ]
   },
   "<xp_ui::home::rows::Content as xp_ui::list::Rows>::height": {
     "source": "rust/crates/xp-ui/src/home/rows.rs:92",
     "targets": [
       "<xp_ui::home::list_ffi::Rows as xp_ui::home::rows::Resources>::height",
-      "<xp_ui::home::list_ffi::Rows as xp_ui::home::rows::Resources>::window"
+      "<xp_ui::home::list_ffi::Rows as xp_ui::home::rows::Resources>::window",
+      "<xp_ffi::app::files::presentation::Labels as xp_ui::home::rows::Resources>::height",
+      "<xp_ffi::app::files::presentation::Labels as xp_ui::home::rows::Resources>::window"
     ]
   },
   "<xp_ui::keyboard::Layouts>::key": {
@@ -1085,7 +1080,6 @@
       "CatalogUiActivity::loop()",
       "ClipSelectionActivity::loop()",
       "CrossPointWebServerActivity::loop()",
-      "FileBrowserActivity::loop()",
       "LibraryListActivity::loop()",
       "SettingsUiActivity::loop()",
       "UpdateUiActivity::loop()"
@@ -1100,7 +1094,6 @@
   "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*, XpAppRenderToken*)#1}::_FUN(void*, XpAppRenderToken*)": {
     "source": "src/activities/ActivityManager.cpp:188",
     "targets": [
-      "FileBrowserActivity::render(RenderLock&&)",
       "LibraryListActivity::render(RenderLock&&)",
       "SettingsUiActivity::render(RenderLock&&)",
       "UpdateUiActivity::render(RenderLock&&)"
@@ -1117,8 +1110,6 @@
     "source": "src/activities/ActivityManager.cpp:236",
     "targets": [
       "std::_Function_handler<void (ActivityResult const&), CatalogActivity::launchSearch()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
-      "std::_Function_handler<void (ActivityResult const&), FileBrowserActivity::deleteSelected()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
-      "std::_Function_handler<void (ActivityResult const&), FileBrowserActivity::startRename()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), KOReaderSettingsActivity::activateIndex(int)::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), LibraryListActivity::openSearch()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), LibraryListActivity::promptDeleteBookByPath(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
@@ -1128,7 +1119,8 @@
       "std::_Function_handler<void (ActivityResult const&), OpdsSettingsActivity::handleSelection()::{lambda(ActivityResult const&)#2}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), OpdsSettingsActivity::handleSelection()::{lambda(ActivityResult const&)#3}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), OpdsSettingsActivity::handleSelection()::{lambda(ActivityResult const&)#4}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
-      "std::_Function_handler<void (ActivityResult const&), OpdsSettingsActivity::handleSelection()::{lambda(ActivityResult const&)#5}>::_M_invoke(std::_Any_data const&, ActivityResult const&)"
+      "std::_Function_handler<void (ActivityResult const&), OpdsSettingsActivity::handleSelection()::{lambda(ActivityResult const&)#5}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
+      "std::_Function_handler<void (ActivityResult const&), SdFirmwareUpdateActivity::launchPicker()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)"
     ]
   },
   "ActivityManager::renderTaskTrampoline(void*)": {
@@ -1193,12 +1185,12 @@
     "source": "src/components/ListBandPresentation.cpp:489",
     "targets": [
       "(anonymous namespace)::SimpleBands::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
-      "FileBrowserActivity::freezeResource(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "LibraryListActivity::freezeResource(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "SettingsUiActivity::render(RenderLock&&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "textsettings::(anonymous namespace)::Capture::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "UpdateUiActivity::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
-      "freezeNetworkModeRow(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
+      "freezeNetworkModeRow(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
+      "prepareReaderList(ListBandPresentation&, XpUiScene const&, XpUiPaint const&, XpReaderListResources const&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
     ]
   },
   "ListBandPresentation::stamp(void (*)(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect), void*, XpUiCommand const&, XpUiRect, void (*)(void*))": {
@@ -1207,7 +1199,8 @@
       "<xp_ffi::app::keyboard::NativeHost as xp_ui::keyboard::owner::Host>::paint::paint::<xp_ui::keyboard::owner::PaintResources<xp_ffi::app::keyboard::NativeHost>>",
       "LibraryListActivity::freezeResource(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)",
       "ListBandPresentation::footer(XpUiCommand const&, XpUiRect, MappedInputManager::Labels)::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)",
-      "UpdateUiActivity::rustResources()::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)"
+      "UpdateUiActivity::rustResources()::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)",
+      "prepareReaderList(ListBandPresentation&, XpUiScene const&, XpUiPaint const&, XpReaderListResources const&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
     ]
   },
   "OptionPopup::confirmSelection()": {
@@ -1228,7 +1221,6 @@
     "source": "src/activities/RustActivityAdapter.cpp:166",
     "targets": [
       "Activity::requestUpdate(bool)",
-      "FileBrowserActivity::cancelRejectedInput(XpUiInput const&)",
       "LibraryListActivity::cancelRejectedInput(XpUiInput const&)",
       "RustActivityAdapter::cancelRejectedInput(XpUiInput const&)",
       "UpdateUiActivity::cancelRejectedInput(XpUiInput const&)"
@@ -1261,7 +1253,6 @@
   "RustActivityAdapter::renderRowList(ReaderChromeCommands&, ListBandPresentation::Receipt&, bool (*)(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect), bool (*)(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool), bool (*)(RustActivityAdapter&, XpUiScene&, RowCuts*))": {
     "source": "src/activities/RustActivityAdapter.cpp:250",
     "targets": [
-      "FileBrowserActivity::render(RenderLock&&)::{lambda(RustActivityAdapter&, XpUiScene&, RowCuts*)#1}::_FUN(RustActivityAdapter&, XpUiScene&, RowCuts*)",
       "LibraryListActivity::render(RenderLock&&)::{lambda(RustActivityAdapter&, XpUiScene&, RowCuts*)#1}::_FUN(RustActivityAdapter&, XpUiScene&, RowCuts*)"
     ]
   },
@@ -1517,7 +1508,8 @@
   "xp_app_render": {
     "source": "rust/crates/xp-ffi/src/app/sync.rs:37",
     "targets": [
-      "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*, XpAppRenderToken*)#1}::_FUN(void*, XpAppRenderToken*)"
+      "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*, XpAppRenderToken*)#1}::_FUN(void*, XpAppRenderToken*)",
+      "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::render"
     ]
   },
   "xp_assets_qr_bitmap": {
@@ -2105,6 +2097,50 @@
     "source": "rust/crates/xp-ffi/src/http_transfer/mod.rs:14",
     "targets": [
       "httptransfer::(anonymous namespace)::setPowerSave(long)"
+    ]
+  },
+  "<xp_ffi::app::files::presentation::Labels as xp_ui::home::rows::Resources>::height": {
+    "source": "rust/crates/xp-ffi/src/app/files/device/paint.rs: Metrics for Fonts",
+    "targets": [
+      "<xp_ffi::app::files::device::paint::Fonts as xp_ffi::app::files::presentation::Metrics>::height",
+      "<xp_ffi::app::files::device::paint::Fonts as xp_ffi::app::files::presentation::Metrics>::split"
+    ]
+  },
+  "<xp_ffi::app::files::presentation::Labels as xp_ui::home::rows::Resources>::window": {
+    "source": "rust/crates/xp-ffi/src/app/files/device/paint.rs: Metrics for Fonts",
+    "targets": [
+      "<xp_ffi::app::files::device::paint::Fonts as xp_ffi::app::files::presentation::Metrics>::prewarm"
+    ]
+  },
+  "<xp_ffi::app::files::device::paint::Fonts>::sample": {
+    "source": "src/activities/home/FilesPhysical.cpp: XP_FILES_PHYSICAL.layout",
+    "targets": [
+      "XP_FILES_PHYSICAL::{lambda(XpUiFileLayout*, bool*, XpUiFileLayout*)#16}::_FUN(XpUiFileLayout, XpUiFileLayout*, XpUiFileLayout*)"
+    ]
+  },
+  "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::deliver_result": {
+    "source": "rust/crates/xp-ffi/src/app/files/device.rs: impl application::Session for Screen",
+    "targets": [
+      "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::returned",
+      "XP_FILES_PHYSICAL::{lambda(XpAppLegacy const*, void*, XpAppText, bool)#19}::_FUN(XpAppLegacy const, XpAppLegacy const*, void*, bool)"
+    ]
+  },
+  "xp_ffi::app::epub::book_owner::log::with_tail": {
+    "source": "rust/crates/xp-ffi/src/app/epub/book_owner/log.rs: with_tail",
+    "targets": [
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"
+    ]
+  },
+  "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::render": {
+    "source": "rust/crates/xp-ffi/src/app/epub/option_popup.rs: file_options, rows.submit",
+    "targets": [
+      "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))"
+    ]
+  },
+  "XP_FILES_PHYSICAL::{lambda(XpAppLegacy const*, void*, XpAppText, bool)#19}::_FUN(XpAppLegacy const, XpAppLegacy const*, void*, bool)": {
+    "source": "src/activities/home/FilesPhysical.cpp: legacy->deliver_result",
+    "targets": [
+      "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*, void const*)#1}::_FUN(void*, void const*)"
     ]
   }
 }

@@ -29,7 +29,6 @@
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
-#include "home/FileBrowserActivity.h"
 #include "library/LibraryListActivity.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "network/UsbDriveActivity.h"
@@ -114,8 +113,6 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
           switch (launch->kind) {
             case XP_APP_KEYBOARD:
               return createKeyboard(renderer, input, launch->value.keyboard);
-            case XP_APP_FILES:
-              return makeUniqueNoThrow<FileBrowserActivity>(renderer, input, owned(launch->value.file_path));
             case XP_APP_LIBRARY:
               return makeUniqueNoThrow<LibraryListActivity>(renderer, input);
             case XP_APP_OPDS: {
@@ -180,9 +177,7 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
         // Adoption reads facts before publication; identity then stays immutable.
         if (!owner.identified) {
           const auto& name = activity->name;
-          if (name == "FileBrowser")
-            owner.kind = XP_APP_FILES;
-          else if (name == "Library")
+          if (name == "Library")
             owner.kind = XP_APP_LIBRARY;
           else if (name == "OpdsBookBrowser")
             owner.kind = XP_APP_OPDS;

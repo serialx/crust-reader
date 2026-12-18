@@ -96,7 +96,7 @@ impl XpEpubLeaves {
     // The caller holds a live popup. The leaf fills all three fields even when inactive.
     // Keep the audited indirect call in each input owner.
     #[inline(always)]
-    pub(super) unsafe fn popup_input(
+    pub(crate) unsafe fn popup_input(
         &self,
         popup: core::ptr::NonNull<core::ffi::c_void>,
     ) -> super::abi::XpEpubPopupInput {

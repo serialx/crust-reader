@@ -39,7 +39,7 @@ pub(super) enum Pending {
 
 const CACHE_ROOT: &[u8] = b"/.crosspoint";
 
-pub(super) fn find_cache_path(
+pub(in crate::app) fn find_cache_path(
     path: &Text,
     leaves: &'static abi::XpEpubLeaves,
     resources: &'static app_abi::Resources,

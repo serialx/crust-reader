@@ -6,6 +6,7 @@ use xp_ui::{
 
 /// # Safety
 /// State is aligned and exclusively writable.
+#[cfg(feature = "app-test")]
 #[unsafe(no_mangle)]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_file_init(state: *mut home::file::State, picker: u8) {
@@ -15,6 +16,7 @@ pub unsafe extern "C" fn xp_ui_file_init(state: *mut home::file::State, picker: 
 }
 /// # Safety
 /// State is a live aligned immutable descriptor.
+#[cfg(feature = "app-test")]
 #[unsafe(no_mangle)]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_file_interest(
@@ -25,6 +27,7 @@ pub unsafe extern "C" fn xp_ui_file_interest(
 }
 /// # Safety
 /// State and facts are live aligned disjoint descriptors, borrowed for this call.
+#[cfg(feature = "app-test")]
 #[unsafe(no_mangle)]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_file_activate(
@@ -38,6 +41,7 @@ pub unsafe extern "C" fn xp_ui_file_activate(
 }
 /// # Safety
 /// State is exclusive; input and facts are aligned disjoint borrowed descriptors.
+#[cfg(feature = "app-test")]
 #[unsafe(no_mangle)]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_file_update(
@@ -56,6 +60,7 @@ pub unsafe extern "C" fn xp_ui_file_update(
 }
 /// # Safety
 /// All descriptors follow the private family's resource and arena contract.
+#[cfg(feature = "app-test")]
 #[unsafe(no_mangle)]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_file_view(
@@ -72,6 +77,7 @@ pub unsafe extern "C" fn xp_ui_file_view(
 }
 /// # Safety
 /// State is exclusively borrowed; next is immutable and disjoint.
+#[cfg(feature = "app-test")]
 #[unsafe(no_mangle)]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_file_publish(
@@ -85,6 +91,7 @@ pub unsafe extern "C" fn xp_ui_file_publish(
 }
 /// # Safety
 /// State is aligned and exclusively writable.
+#[cfg(feature = "app-test")]
 #[unsafe(no_mangle)]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_file_loaded(

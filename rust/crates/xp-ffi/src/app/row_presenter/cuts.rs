@@ -30,17 +30,21 @@ fn label(c: &Command) -> bool {
 
 impl Cuts {
     pub fn read(generation: Option<u32>, commands: &[Command]) -> Self {
-        let mut cuts = Self {
-            generation,
-            ..Self::default()
-        };
+        let mut cuts = Self::default();
+        cuts.reset(generation, commands);
+        cuts
+    }
+    pub fn reset(&mut self, generation: Option<u32>, commands: &[Command]) {
+        self.generation = generation;
+        self.count = 0;
+        self.hidden = None;
         let Some((clear, rest)) = commands.split_first() else {
-            return cuts;
+            return;
         };
         if clear.kind != Kind::Clear as u8
             || Some(u32::from(clear.text_start) | (u32::from(clear.text_len) << 16)) != generation
         {
-            return cuts;
+            return;
         }
         let mut clip = Rect::default();
         for c in rest {
@@ -54,7 +58,7 @@ impl Cuts {
                 continue;
             }
             let hidden = c.radius != 0 && clip.w != 0;
-            if cuts.add(
+            if self.add(
                 (c.font, c.style),
                 Cut {
                     handle: c.resource,
@@ -66,10 +70,9 @@ impl Cuts {
                 },
             ) && hidden
             {
-                cuts.hidden = Some((c.rect, clip));
+                self.hidden = Some((c.rect, clip));
             }
         }
-        cuts
     }
     fn add(&mut self, face: (i32, u8), cut: Cut) -> bool {
         if self.generation.is_none()
@@ -136,6 +139,7 @@ impl Cuts {
     }
     /// Resolve both runs before painting either. The sink reports whether
     /// the second line advanced the text cursor in this exact clip.
+    #[cfg(test)]
     pub fn paint(
         &mut self,
         c: &Command,

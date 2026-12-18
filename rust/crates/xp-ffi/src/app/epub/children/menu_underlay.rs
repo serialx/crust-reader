@@ -1,6 +1,7 @@
 use super::{
     launch::menu_progress,
     list::{BandResources, Drawing, HeaderSample, Presentation},
+    list_navigation::{install, Navigation},
     menu::Items,
     menu_view::{MenuRows, Toggles},
     owned::{allocate, ListFrame, Menu, Percent},
@@ -140,7 +141,7 @@ impl Completed {
     }
 }
 
-struct MenuNavigation {
+pub(super) struct MenuNavigation {
     completed: Completed,
     title: Text,
     progress: Text,
@@ -153,15 +154,6 @@ pub(super) struct ChapterNavigation {
     pub(super) selected: i32,
     pub(super) top: i32,
     pub(super) active: i32,
-}
-
-enum Navigation {
-    Menu(MenuNavigation),
-    Chapters(ChapterNavigation),
-}
-
-extern "C" {
-    fn xp_native_reader_list_handoff(slot: *const c_void, navigation: *mut c_void) -> bool;
 }
 
 pub(super) fn handoff(parent: &EpubSession, owner: &Menu) {
@@ -205,30 +197,7 @@ pub(super) fn handoff_chapters(parent: &EpubSession, owner: &super::owned::Chapt
     );
 }
 
-fn install(slot: *const c_void, value: Navigation) {
-    let Some(nav) = (unsafe { allocate(|out: *mut Navigation| out.write(value)) }) else {
-        return;
-    };
-    let raw = alloc::boxed::Box::into_raw(nav);
-    if !unsafe { xp_native_reader_list_handoff(slot.cast(), raw.cast()) } {
-        unsafe { drop(alloc::boxed::Box::from_raw(raw)) };
-    }
-}
-
-#[no_mangle]
-unsafe extern "C" fn xp_app_reader_list_navigation_drop(raw: *mut Navigation) {
-    unsafe { drop(alloc::boxed::Box::from_raw(raw)) };
-}
-
-#[no_mangle]
-unsafe extern "C" fn xp_app_reader_list_navigation_rows(
-    nav: *const Navigation,
-    delivery: *mut c_void,
-) -> bool {
-    let nav = match unsafe { &*nav } {
-        Navigation::Menu(nav) => nav,
-        Navigation::Chapters(nav) => return unsafe { nav.rows(delivery) }.unwrap_or(false),
-    };
+pub(super) fn menu_rows(nav: &MenuNavigation, delivery: *mut c_void) -> bool {
     let mut rows = nav.completed.rows(nav.services, &nav.title, &nav.progress);
     let Some((frame, count)) = nav
         .completed

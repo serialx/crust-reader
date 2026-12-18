@@ -21,6 +21,8 @@ enum Icon {
     Reader(u32),
     Settings(u32),
     Network(*const u8),
+    #[cfg(not(any(feature = "band-only", feature = "app-test")))]
+    File(*const u8),
 }
 
 extern "C" {
@@ -104,6 +106,8 @@ unsafe fn compose(
 ) {
     use Icon::{Network, Reader, Settings};
     let (bits, size, mode) = match icon {
+        #[cfg(not(any(feature = "band-only", feature = "app-test")))]
+        Icon::File(bits) => (bits, 24, Mode::Contain),
         Network(bits) => (bits, 32, Mode::Contain),
         Settings(id @ 1..=6) => (icons.settings32[(id - 1) as usize], 32, Mode::Contain),
         Reader(0) => (icons.bookmark32, 32u16, Mode::List),
@@ -282,4 +286,9 @@ unsafe fn mask(
             }
         }
     }
+}
+
+#[cfg(not(any(feature = "band-only", feature = "app-test")))]
+pub(super) unsafe fn file(bits: *const u8, rect: Rect, clip: Rect, paint: u8) {
+    current(Icon::File(bits), rect, clip, paint)
 }

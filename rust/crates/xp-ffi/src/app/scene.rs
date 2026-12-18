@@ -92,7 +92,7 @@ pub(super) struct Painted<'a> {
     native: Option<core::ptr::NonNull<core::ffi::c_void>>,
 }
 
-// Text Settings still records a resident list in the buffered comparison build.
+// Files and Text Settings also record resident lists in the comparison build.
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 extern "C" {
     pub(super) fn xp_native_simple_band_prepare(
@@ -103,14 +103,6 @@ extern "C" {
         resources: *const Paint,
         keyboard: *mut core::ffi::c_void,
     ) -> *mut core::ffi::c_void;
-}
-
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
-extern "C" {
     pub(super) fn xp_native_simple_band_release(owner: *mut core::ffi::c_void);
 }
 

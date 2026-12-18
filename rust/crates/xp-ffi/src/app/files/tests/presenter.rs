@@ -226,7 +226,12 @@ fn native_commands_hits_cut_encoding_and_prewarm() {
         }
         assert_eq!(&visit.commands[..expected.len()], expected);
         metrics.heights = 0;
-        let mut next = Screen::new(|_: View<'_>, _: &[Command], _: &Feedback| Some(2));
+        // The physical recorder receives these same cuts before its synchronous loan.
+        let mut next = Screen::new(|_: View<'_>, commands: &[Command], _: &Feedback| {
+            assert_eq!(commands, expected);
+            Some(2)
+        });
+        next.encoded = true;
         next.live = Some(1);
         visit.paint(l, &mut metrics, &mut next).unwrap();
         if n <= 12 {
@@ -541,7 +546,7 @@ fn render_race_generation_source_and_teardown() {
                         drop(rows);
                         Ok(Prepared {
                             source: 42,
-                            hits: 17,
+                            hits: &17,
                             feedback: (),
                         })
                     },
@@ -745,7 +750,13 @@ fn files_loan_races_input_and_rejects_retired_generation() {
             });
             let (_, frame) = visit.frame();
             assert_eq!(
-                frame.paint(&mut &model, layout(), &mut Fonts::default(), &mut screen),
+                frame.paint(
+                    &mut &model,
+                    layout(),
+                    &mut Fonts::default(),
+                    &mut screen,
+                    &mut Default::default()
+                ),
                 Err(Failure::Stale)
             );
             assert_eq!((screen.live, screen.transfers, screen.queued), (None, 0, 1));

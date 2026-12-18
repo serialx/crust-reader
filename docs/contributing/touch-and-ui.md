@@ -2,14 +2,15 @@
 
 Crust runs on touch devices (Seeed Sticky, M5Stack Paper Mono and Xteink X4 Pro) alongside the button-only Xteink X3/X4. Every screen must work with both input styles.
 
-New screens use the [Rust UI runtime](rust-ui.md). Rust owns state, layout and input policy; the Rust application owns navigation. Legacy `RustActivityAdapter` facades retain resource bindings and publication for their screens. Home, the keyboard, Wi-Fi selection, the EPUB session and its Menu, Chapters, Percent, QR, Bookmarks, Clippings, clipping selection, dictionary lookup/Definition and Footnote children have direct Rust owners; the session also owns Toolbar. Use the existing family host when it fits the screen. Rust-owned screens paint through the direct Rust scene entry; native-origin screens enter the same renderer through `xp_ui_render`. FreeInkUI still supplies shared resource painters and supports remaining C++ surfaces.
+New screens use the [Rust UI runtime](rust-ui.md). Rust owns state, layout and input policy; the Rust application owns navigation. Legacy `RustActivityAdapter` facades retain resource bindings and publication for their screens. Home, Files, the keyboard, Wi-Fi selection, the EPUB session and its Menu, Chapters, Percent, QR, Bookmarks, Clippings, clipping selection, dictionary lookup/Definition and Footnote children have direct Rust owners; the session also owns Toolbar. Use the existing family host when it fits the screen. Rust-owned screens paint through the direct Rust scene entry; native-origin screens enter the same renderer through `xp_ui_render`. FreeInkUI still supplies shared resource painters and supports remaining C++ surfaces.
 
 ## Picking the right host
 
 | Your screen is... | Use | In-tree reference |
 |---|---|---|
 | A settings list | `SettingsUiActivity` | [`LanguageSelectActivity`](../../src/activities/settings/LanguageSelectActivity.cpp) |
-| A file or library list | `RustActivityAdapter` with the shared Rust list and Home resources | [`FileBrowserActivity`](../../src/activities/home/FileBrowserActivity.cpp), [`LibraryListActivity`](../../src/activities/library/LibraryListActivity.cpp) |
+| Books and the firmware picker | Rust session and row presenter | [Files](../../rust/crates/xp-ffi/src/app/files/device.rs) |
+| A library list | `RustActivityAdapter` with the shared Rust list and Home resources | [`LibraryListActivity`](../../src/activities/library/LibraryListActivity.cpp) |
 | Wi-Fi selection | Rust `StableOwner` adopted from an `Activity` shell | [`wifi_owner`](../../rust/crates/xp-ui/src/network/wifi_owner/mod.rs), [`WifiSelectionActivity`](../../src/activities/network/WifiSelectionActivity.cpp) |
 | A download or update screen | `UpdateUiActivity` | [`OtaUpdateActivity`](../../src/activities/settings/OtaUpdateActivity.cpp) |
 | A modal picker inside an existing C++ facade | `OptionPopup` | [`SettingsActivity`](../../src/activities/settings/SettingsActivity.cpp) |
@@ -23,7 +24,7 @@ The following describes the remaining C++ hosts. For new screens, use the Rust h
 
 `UiAppHost` ([src/components/UiAppHost.h](../../src/components/UiAppHost.h)) owns what every FUI screen shares: the font-bound render target, the `FreeInkApp`, and the `uiReady` handshake that lets the loop task route touch snapshots against the interaction table the render task rebuilds. Never re-implement that handshake; it is a cross-task protocol and lives in exactly one place.
 
-The C++ list base classes (`UiListActivity`, `UiTabListActivity`) have been deleted; lists and tabbed lists use `RustActivityAdapter` with the shared Rust list scenes. See [the Rust UI guide](rust-ui.md).
+The C++ list base classes (`UiListActivity`, `UiTabListActivity`) have been deleted; remaining native lists and tabbed lists use `RustActivityAdapter` with the shared Rust list scenes. See [the Rust UI guide](rust-ui.md).
 
 ### Rules that apply to every FUI screen
 
@@ -56,19 +57,22 @@ facade retains its static text semaphore and SDK/font drawing bindings. Its raw
 `fui::Frame` has no interactions and only paints one SDK key; it does not own the
 keyboard scene or input geometry.
 
-The eleven native constructor sites in these seven files still launch through
+The ten native constructor sites in these six files still launch through
 `Activity::startActivityForResult`. `ActivityManager::pushActivity` adopts the
 facade into the Rust keyboard owner without pushing an extra child.
 
 | Caller | Constructor sites | Use |
 |---|---|---|
-| [FileBrowserActivity](../../src/activities/home/FileBrowserActivity.cpp) | 376 | Rename |
 | [LibraryListActivity](../../src/activities/library/LibraryListActivity.cpp) | 350 | Search |
 | [KOReaderSettingsActivity](../../src/activities/settings/KOReaderSettingsActivity.cpp) | 114 | Settings fields |
 | [CatalogActivity](../../src/activities/CatalogActivity.cpp) | 73 | Online catalog search |
 | [OpdsBookBrowserActivity](../../src/activities/browser/OpdsBookBrowserActivity.cpp) | 618 | LCP passphrase |
 | [OpdsSettingsActivity](../../src/activities/settings/OpdsSettingsActivity.cpp) | 102, 116, 129, 142, 160 | Server settings fields |
 | [OpdsServerListActivity](../../src/activities/settings/OpdsServerListActivity.cpp) | 130 | Download folder |
+
+[Files](../../rust/crates/xp-ffi/src/app/files/mod.rs) pushes the keyboard from
+`Child::Keyboard`. Its result handler keeps the original path and extension
+until the keyboard returns and drops the pending rename on cancellation.
 
 Bookmarks is the first production Rust parent of the keyboard. Its outlined
 rename action passes a borrowed descriptor through `Legacy.create(Keyboard)`,

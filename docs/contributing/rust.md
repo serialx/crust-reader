@@ -699,8 +699,8 @@ flag. Despite its name, the write leaf is not power-loss atomic: the SDK removes
 the destination before renaming the temporary file. A rename failure followed
 by cleanup can leave neither file. The port preserves
 that inherited behavior; a failed save does not always preserve the old file. The
-bookmark filename convention is unchanged; `BookmarkUtil` remains for the two
-FileBrowser rename-path calls until that screen moves to Rust. XTC and sync keep
+bookmark filename convention is unchanged. Files uses the Rust clipping store
+when moving a book. Bookmark sync still uses `BookmarkUtil`. XTC and sync keep
 `ProgressFile` and `EpubReaderUtils::saveProgress`.
 
 Book cache v10, CSS cache v19, Section cache v68 and the target's

@@ -206,8 +206,11 @@ extern "C" __attribute__((weak)) const HostOptionAccess XP_EPUB_OPTIONS = {
 
 // App tests that open File Transfer override this physical table. Other host
 // compositions fail immediately if they accidentally route a mode activity here.
+#include <xp_files_physical.h>
 #include <xp_library_list.h>
 #include <xp_network_owner.h>
+// Non-App host archives link the firmware factory without opening a directory.
+extern "C" __attribute__((weak)) const XpFilesPhysical XP_FILES_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpLibraryStorage XP_LIBRARY_STORAGE = {};
 #include <xp_recent_store.h>
 #include <xp_source_cover.h>

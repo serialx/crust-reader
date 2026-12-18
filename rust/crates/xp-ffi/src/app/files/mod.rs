@@ -19,8 +19,11 @@ use xp_ui::{
     model::{self, Effect, Input},
 };
 
+#[cfg(not(feature = "app-test"))]
+pub(super) mod device;
+#[cfg(test)]
 pub(super) mod options;
-pub(super) mod presentation;
+pub(in crate::app) mod presentation;
 pub(super) mod storage;
 #[cfg(test)]
 mod tests;
@@ -110,11 +113,13 @@ pub struct Session<R> {
 
 // The host serializes visits. The firmware presenter must guard row access
 // across tasks before enabling this shell on a board.
+#[cfg(test)]
 struct Owned<R, H> {
     visit: core::cell::RefCell<Box<Session<R>>>,
     host: H,
 }
 
+#[cfg(test)]
 impl<R, H> Owned<R, H>
 where
     Self: super::Session + 'static,
@@ -177,7 +182,11 @@ impl<R: Copy + Eq> Session<R> {
         match (visit, launch) {
             (Some(visit), _) => own(visit),
             (None, Launch::Books(_)) => None,
-            // xp-ffi's panic handler calls abort(), matching make_unique.
+            // Match make_unique on picker allocation failure. Keep the
+            // unwinding host probe observable through catch_unwind.
+            #[cfg(not(feature = "app-test"))]
+            (None, Launch::PickFirmware) => unsafe { crate::abort() },
+            #[cfg(feature = "app-test")]
             (None, Launch::PickFirmware) => panic!("firmware picker allocation failed"),
         }
     }
@@ -252,26 +261,58 @@ impl<R: Copy + Eq> Session<R> {
         }
     }
 
+    #[cfg(test)]
     pub fn update(
         &mut self,
+        input: Input,
+        touch: bool,
+        long_confirm: bool,
+        long_touch: bool,
+        gesture: (i16, i16),
+    ) -> file::Update {
+        let root = self.path() == b"/";
+        Self::update_model(
+            &mut self.model,
+            &self.rows,
+            root,
+            input,
+            touch,
+            long_confirm,
+            long_touch,
+            gesture,
+        )
+    }
+
+    fn update_model(
+        model: &mut Model<State, hits::Layout, R>,
+        rows: &Rows,
+        root: bool,
         mut input: Input,
         touch: bool,
         long_confirm: bool,
         long_touch: bool,
         gesture: (i16, i16),
     ) -> file::Update {
-        let mut facts = self.facts();
+        let mut facts = Facts {
+            count: rows.len() as u16,
+            root: root.into(),
+            directory: rows
+                .get(model.state.list.selected as usize)
+                .is_some_and(|s| s.ends_with(b"/"))
+                .into(),
+            ..Facts::default()
+        };
         facts.touch = touch.into();
-        if self.model.gate.needs_input() {
-            let admission = self.model.gate.input(&input);
+        if model.gate.needs_input() {
+            let admission = model.gate.input(&input);
             if admission.consume {
-                let mut update = if self.model.gate.failed() && input.released & model::BACK != 0 {
+                let mut update = if model.gate.failed() && input.released & model::BACK != 0 {
                     let back = Input {
                         released: model::BACK,
                         held_ms: input.held_ms,
                         ..Input::default()
                     };
-                    self.model.state.update_bound(back, facts)
+                    model.state.update_bound(back, facts)
                 } else {
                     file::Update::default()
                 };
@@ -280,21 +321,21 @@ impl<R: Copy + Eq> Session<R> {
                 return update;
             }
         }
-        let long_confirm = self.model.state.picker == 0 && long_confirm;
-        let long_touch = self.model.hits().is_some() && long_touch;
-        if !long_confirm && !long_touch && !self.model.state.interest(input.now_ms).due(&input) {
+        let long_confirm = model.state.picker == 0 && long_confirm;
+        let long_touch = model.hits().is_some() && long_touch;
+        if !long_confirm && !long_touch && !model.state.interest(input.now_ms).due(&input) {
             return file::Update::default();
         }
         facts.long_confirm = long_confirm.into();
         facts.long_touch = long_touch.into();
         let alternate = long_touch || input.swipe == model::SWIPE_LEFT;
-        if self.model.hits().is_some() && (input.touch_flags != 0 || alternate) {
+        if model.hits().is_some() && (input.touch_flags != 0 || alternate) {
             let (x, y) = if alternate {
                 gesture
             } else {
                 (input.touch_x, input.touch_y)
             };
-            if let Some(hit) = self.model.hits().and_then(|hits| hits.hit(x, y)) {
+            if let Some(hit) = model.hits().and_then(|hits| hits.hit(x, y)) {
                 input.action = hit.action;
                 input.value = hit.value;
             } else {
@@ -303,18 +344,18 @@ impl<R: Copy + Eq> Session<R> {
         }
         facts.touch_directory = u8::from(
             input.action == 1
-                && self
-                    .rows
+                && rows
                     .get(input.value as usize)
                     .is_some_and(|s| s.ends_with(b"/")),
         );
-        let update = self.model.state.update_bound(input, facts);
+        let update = model.state.update_bound(input, facts);
         if update.effect.invalidate != 0 && update.effect.kind != file::OPTIONS {
-            self.model.changed();
+            model.changed();
         }
         update
     }
 
+    #[cfg(test)]
     pub fn dispatch(
         &mut self,
         io: &impl Storage,
@@ -425,15 +466,9 @@ impl<R: Copy + Eq> Session<R> {
         self.pending = None;
     }
 
+    #[cfg(test)]
     pub fn returned(&mut self, app: &App, io: &impl Storage, result: ActivityResult) {
-        let reload = match result {
-            ActivityResult::Dialog(result) => self.dialog_returned(io, result),
-            ActivityResult::Keyboard(result) => {
-                self.keyboard_returned(io, result.as_ref().and_then(keyboard::Result::text))
-            }
-            _ => None,
-        };
-        if let Some(reload) = reload {
+        if let Some(reload) = complete(&mut self.pending, self.scratch.as_deref_mut(), io, result) {
             let guard = app.render_lock();
             self.apply(io, reload);
             drop(guard);
@@ -441,57 +476,18 @@ impl<R: Copy + Eq> Session<R> {
         }
     }
 
+    #[cfg(test)]
     fn dialog_returned(
         &mut self,
         io: &impl Storage,
         result: Option<dialog::Result>,
     ) -> Option<Reload> {
-        if !matches!(self.pending, Some(Pending::Delete(_))) {
-            return None;
-        }
-        let Pending::Delete(source) = self.pending.take()? else {
-            return None;
-        };
-        if result != Some(dialog::Result::Confirmed) {
-            return None;
-        }
-        storage::delete(io, source, self.scratch.as_deref_mut()?)?;
-        Some(Reload::Deleted)
+        delete(&mut self.pending, self.scratch.as_deref_mut(), io, result)
     }
 
+    #[cfg(test)]
     fn keyboard_returned(&mut self, io: &impl Storage, stem: Option<&[u8]>) -> Option<Reload> {
-        if !matches!(self.pending, Some(Pending::Rename { .. })) {
-            return None;
-        }
-        let Pending::Rename {
-            source,
-            entry_start,
-            extension_start,
-        } = self.pending.take()?
-        else {
-            return None;
-        };
-        let stem = stem?;
-        let old = source.bytes();
-        let extension = &old[extension_start..];
-        if stem.is_empty() || stem.len() >= LIMIT - extension.len() {
-            return None;
-        }
-        let mut entry = Text::default();
-        entry.assign_parts(&[stem, extension]).ok()?;
-        let name = entry.bytes();
-        if matches!(name, b"." | b"..")
-            || name.iter().any(|c| matches!(c, b'/' | b'\\'))
-            || name == composed(&old[entry_start..])?.bytes()
-        {
-            return None;
-        }
-        let target = join(split(old).0, name)?;
-        if io.exists(target.bytes()) || !io.move_book(old, target.bytes()) {
-            return None;
-        }
-        io.sleep_image_changed(target.bytes());
-        Some(Reload::Renamed(entry))
+        rename(&mut self.pending, io, stem)
     }
 
     /// Apply only after acquiring the render lock. The caller requests an
@@ -502,6 +498,77 @@ impl<R: Copy + Eq> Session<R> {
             Reload::Renamed(name) => self.reload(io, RENAMED, name.bytes()),
         }
     }
+}
+
+// Child completion runs on the loop task. Only the pending action and its
+// scratch are exclusive here. Visible rows can still be used by the renderer.
+fn complete(
+    pending: &mut Option<Pending>,
+    scratch: Option<&mut Scratch>,
+    io: &impl Storage,
+    result: ActivityResult,
+) -> Option<Reload> {
+    match result {
+        ActivityResult::Dialog(r) => delete(pending, scratch, io, r),
+        ActivityResult::Keyboard(r) => {
+            rename(pending, io, r.as_ref().and_then(keyboard::Result::text))
+        }
+        _ => None,
+    }
+}
+
+fn delete(
+    pending: &mut Option<Pending>,
+    scratch: Option<&mut Scratch>,
+    io: &impl Storage,
+    result: Option<dialog::Result>,
+) -> Option<Reload> {
+    if !matches!(pending, Some(Pending::Delete(_))) {
+        return None;
+    }
+    let Pending::Delete(source) = pending.take()? else {
+        return None;
+    };
+    if result != Some(dialog::Result::Confirmed) {
+        return None;
+    }
+    storage::delete(io, source, scratch?)?;
+    Some(Reload::Deleted)
+}
+
+fn rename(pending: &mut Option<Pending>, io: &impl Storage, stem: Option<&[u8]>) -> Option<Reload> {
+    if !matches!(pending, Some(Pending::Rename { .. })) {
+        return None;
+    }
+    let Pending::Rename {
+        source,
+        entry_start,
+        extension_start,
+    } = pending.take()?
+    else {
+        return None;
+    };
+    let stem = stem?;
+    let old = source.bytes();
+    let extension = &old[extension_start..];
+    if stem.is_empty() || stem.len() >= LIMIT - extension.len() {
+        return None;
+    }
+    let mut entry = Text::default();
+    entry.assign_parts(&[stem, extension]).ok()?;
+    let name = entry.bytes();
+    if matches!(name, b"." | b"..")
+        || name.iter().any(|c| matches!(c, b'/' | b'\\'))
+        || name == composed(&old[entry_start..])?.bytes()
+    {
+        return None;
+    }
+    let target = join(split(old).0, name)?;
+    if io.exists(target.bytes()) || !io.move_book(old, target.bytes()) {
+        return None;
+    }
+    io.sleep_image_changed(target.bytes());
+    Some(Reload::Renamed(entry))
 }
 
 pub enum Reload {

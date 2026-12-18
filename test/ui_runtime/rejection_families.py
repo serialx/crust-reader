@@ -12,6 +12,8 @@ SOURCE = Path(os.environ.get('XP_REJECTION_SOURCE_ROOT', ROOT))
 ARCHIVE = Path(sys.argv[1])
 
 def method(path, signature):
+    if path == "src/activities/home/FileBrowserActivity.cpp":
+        path = "test/home_ui/native_files.inc"
     file = SOURCE / path
     source = (native_text(path) if "ReaderChromeListActivity::" in signature
               else file.read_text() if file.is_file() else native_text(path))
@@ -231,7 +233,7 @@ with tempfile.TemporaryDirectory() as directory:
     (out/'families.cpp').write_text(code)
     for name in ['RustActivityAdapter.h', 'RustActivityAdapter.cpp']:
         (out/name).write_bytes((SOURCE/'src/activities'/name).read_bytes())
-    subprocess.run(['c++','-std=c++20', '-DXP_SD_FONT_CATALOG','-pthread','-UNDEBUG',
+    subprocess.run(['c++','-std=c++20', '-DXP_APP_TEST', '-I' + str(ROOT / 'test/sdfont_legacy/abi'), '-DXP_SD_FONT_CATALOG','-pthread','-UNDEBUG',
                     '-I'+str(out),'-I'+str(ROOT/'test/ui_runtime/stubs'),
                     '-I'+str(ROOT/'rust/crates/xp-ffi/include'),str(out/'families.cpp'),
                     str(out/'RustActivityAdapter.cpp'),str(ROOT/'test/cmake/xp_ffi_host.cpp'),

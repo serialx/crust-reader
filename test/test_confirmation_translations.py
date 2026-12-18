@@ -40,8 +40,9 @@ class ConfirmationTranslationsTest(unittest.TestCase):
                 self.assertNotIn("?", values[key])
 
     def test_callers_use_complete_question_keys(self):
+        files = (ROOT / "rust/crates/xp-ffi/src/app/files/mod.rs").read_text()
+        self.assertIn("heading: translate(STR_DELETE_ITEM_CONFIRM)", files)
         for filename, dialog, key in (
-            ("src/activities/home/FileBrowserActivity.cpp", "ConfirmationActivity", "STR_DELETE_ITEM_CONFIRM"),
             ("src/activities/library/LibraryListActivity.cpp", "DeleteConfirmation", "STR_DELETE_ITEM_CONFIRM"),
             ("src/activities/util/BmpViewerActivity.cpp", "ConfirmationActivity", "STR_SET_SLEEP_COVER_CONFIRM"),
         ):

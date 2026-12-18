@@ -117,10 +117,10 @@ pub struct Prepared<R, H, F> {
 /// transfer. A retired visit cannot be revived by an in-flight render.
 /// Screen policy owns the gate transition. It can veto publication for
 /// screen-specific state changes even when the resource generation matches.
-pub fn present<S: Copy, H: Copy, R: Copy + Eq, F: Copy, T: Surface<R>>(
+pub fn present<'a, S: Copy, H: Copy + 'a, R: Copy + Eq, F: Copy, T: Surface<R>>(
     model: &mut impl Lock<S, H, R>,
     surface: &mut T,
-    prepare: impl FnOnce(Snapshot<S, R>, &mut T) -> Result<Prepared<R, H, F>, Error>,
+    prepare: impl FnOnce(Snapshot<S, R>, &mut T) -> Result<Prepared<R, &'a H, F>, Error>,
     publish: impl FnOnce(&mut S, &mut SceneGate, &S, &F) -> Publication,
     reject: impl FnOnce(&mut S, &mut SceneGate, bool),
 ) -> Result<(Key<R>, F), Failure> {
@@ -154,7 +154,7 @@ pub fn present<S: Copy, H: Copy, R: Copy + Eq, F: Copy, T: Surface<R>>(
         if publish(&mut m.state, &mut m.gate, &snapshot.state, &p.feedback) == Publication::Stale {
             return Err(Failure::Stale);
         }
-        m.publication = Some((key, p.hits));
+        m.publication = Some((key, *p.hits));
         Ok((key, p.feedback))
     });
     if outcome.is_ok() {
@@ -240,11 +240,13 @@ pub fn extend(mut hash: u64, bytes: &[u8]) -> u64 {
 
 /// A detached underlay owns just the used command span and the labels
 /// resolved in command order. No view, font pointer or framebuffer escapes.
+#[cfg(test)]
 pub struct Frozen<R> {
     pub key: Key<R>,
     commands: Vec<Command>,
     labels: Vec<u8>,
 }
+#[cfg(test)]
 impl<R: Copy + Eq> Frozen<R> {
     pub fn capture(
         key: Key<R>,

@@ -7,7 +7,7 @@ pub(super) mod bookmark_owned;
 mod bookmark_view;
 mod bookmark_window;
 mod chapter_book;
-mod chapter_view;
+pub(in crate::app) mod chapter_view;
 mod chapters;
 #[path = "results.rs"]
 mod child_result;
@@ -23,7 +23,9 @@ mod host;
 use crate::app::icons;
 mod input;
 mod launch;
-mod list;
+pub(in crate::app) mod list;
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+pub(in crate::app) mod list_navigation;
 mod menu;
 mod menu_actions;
 #[cfg(all(

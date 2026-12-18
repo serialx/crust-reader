@@ -1,6 +1,8 @@
 use super::{file, hits, mem, storage, utf8, Facts, Rows, Session, State, Storage, Text, Vec};
+#[cfg(test)]
+use crate::app::row_presenter::Frozen;
 use crate::app::row_presenter::{
-    self as presenter, Commands, Cuts, Failure, Frozen, Key, Prepared, Surface,
+    self as presenter, Commands, Cuts, Failure, Key, Prepared, Surface,
 };
 use xp_ui::{
     home::{
@@ -20,6 +22,7 @@ pub enum Action {
 }
 
 /// Synchronous loan. A popup may use only the exact source that supplied its rows.
+#[cfg(test)]
 pub trait Popup<R> {
     fn prewarm(&mut self);
     fn active(&self) -> bool;
@@ -39,6 +42,11 @@ pub struct Loan<'a> {
 }
 
 pub trait Target<R>: Surface<R> {
+    /// A native recorder can consume the command encoding instead of
+    /// borrowing the presenter scratch through the language boundary.
+    fn encode_before_loan(&self) -> bool {
+        false
+    }
     fn band(&mut self, loan: Loan<'_>, cuts: &mut Cuts) -> Option<R>;
     fn buffered(&mut self, loan: Loan<'_>) -> Option<R>;
 }
@@ -51,8 +59,25 @@ pub trait Chrome {
     fn footer(&self, home: bool, rows: bool, select: bool) -> [&[u8]; 4];
     fn icon(&self, name: &[u8]) -> Option<&[u8]>;
 }
-impl Loan<'_> {
-    fn label_signature(&self, chrome: &dyn Chrome) -> Option<u64> {
+impl<'a> Loan<'a> {
+    pub(super) fn checked<R>(
+        path: &'a [u8],
+        rows: &'a Rows,
+        commands: &'a [Command],
+        frame: &'a Completed<R>,
+    ) -> Option<Self> {
+        let commands = commands.get(..frame.count)?;
+        let view = View::live(path, rows).visible(commands)?;
+        if view.signature(commands) != Some(frame.signature) {
+            return None;
+        }
+        Some(Self {
+            view,
+            commands,
+            feedback: &frame.feedback,
+        })
+    }
+    pub(super) fn label_signature(&self, chrome: &dyn Chrome) -> Option<u64> {
         let mut hash = 0;
         self.labels(chrome, &mut |label| hash = presenter::extend(hash, label))?;
         Some(hash)
@@ -98,6 +123,12 @@ impl Loan<'_> {
 
 pub type Completed<R> = presenter::Receipt<R, State, Feedback>;
 
+#[derive(Default)]
+pub(super) struct Stage {
+    hits: hits::Layout,
+    cuts: Cuts,
+}
+
 /// All fields here are borrowed under one resource guard. Nothing refers
 /// to model storage, so input can advance while the renderer has this loan.
 pub struct Frame<'a, R> {
@@ -108,8 +139,15 @@ pub struct Frame<'a, R> {
 }
 
 impl<R: Copy + Eq> Session<R> {
+    #[cfg(test)]
     pub fn show_options(&mut self, popup: &mut impl Popup<R>) -> Option<()> {
-        if self.model.state.picker != 0 || popup.active() || self.pending.is_some() {
+        if popup.active() {
+            return None;
+        }
+        self.show_using(|headline, actions| popup.show(headline, actions))
+    }
+    pub(super) fn show_using(&mut self, show: impl FnOnce(&[u8], &[Action])) -> Option<()> {
+        if self.model.state.picker != 0 || self.pending.is_some() {
             return None;
         }
         let entry = self.rows.get(self.model.state.list.selected as usize)?;
@@ -123,7 +161,7 @@ impl<R: Copy + Eq> Session<R> {
         let n = utf8::compose_in_place(&mut headline[..name.len()]);
         headline[n] = 0;
         let options = [Action::Open, Action::Delete, Action::Rename];
-        popup.show(&headline[..n], &options[..if folder { 2 } else { 3 }]);
+        show(&headline[..n], &options[..if folder { 2 } else { 3 }]);
         Some(())
     }
 
@@ -136,18 +174,10 @@ impl<R: Copy + Eq> Session<R> {
         if !self.model.current(frame.key) || !current(&frame.key.source) {
             return None;
         }
-        let commands = self.commands.get(..frame.count)?;
-        let view = View::live(self.path(), &self.rows).visible(commands)?;
-        if view.signature(commands) != Some(frame.signature) {
-            return None;
-        }
-        Some(Loan {
-            view,
-            commands,
-            feedback: &frame.feedback,
-        })
+        Loan::checked(self.path(), &self.rows, &self.commands, frame)
     }
 
+    #[cfg(test)]
     pub fn present_options(
         &self,
         popup: &mut impl Popup<R>,
@@ -175,6 +205,7 @@ impl<R: Copy + Eq> Session<R> {
             .ok_or(Failure::Rejected(Error::Invalid))
     }
 
+    #[cfg(test)]
     pub fn freeze(&self, current: impl Fn(&R) -> bool, chrome: &dyn Chrome) -> Option<Frozen<R>> {
         let loan = self.loan(&current)?;
         let frame = self.completed.as_ref()?;
@@ -188,6 +219,7 @@ impl<R: Copy + Eq> Session<R> {
         })
     }
 
+    #[cfg(test)]
     pub fn render_frame(
         &mut self,
         layout: Layout,
@@ -201,6 +233,7 @@ impl<R: Copy + Eq> Session<R> {
         self.paint(layout, metrics, target)
     }
 
+    #[cfg(test)]
     pub fn paint(
         &mut self,
         layout: Layout,
@@ -208,25 +241,19 @@ impl<R: Copy + Eq> Session<R> {
         target: &mut impl Target<R>,
     ) -> Result<(), Failure> {
         let (model, frame) = self.frame();
-        frame.paint(model, layout, metrics, target)
+        frame.paint(model, layout, metrics, target, &mut Stage::default())
     }
 
+    #[cfg(test)]
     pub fn frame(&mut self) -> (&mut super::Model<State, hits::Layout, R>, Frame<'_, R>) {
-        let path = if self.directory.is_empty() {
-            b"/"
-        } else {
-            self.directory.bytes()
-        };
-        let view = View::live(path, &self.rows);
-        (
-            &mut self.model,
-            Frame {
-                view,
-                commands: &mut self.commands,
-                prewarmed: &mut self.prewarmed,
-                completed: &mut self.completed,
-            },
-        )
+        let frame = Frame::new(
+            &self.directory,
+            &self.rows,
+            &mut self.commands,
+            &mut self.prewarmed,
+            &mut self.completed,
+        );
+        (&mut self.model, frame)
     }
 
     /// The host freezes any popup labels synchronously while the list is alive.
@@ -250,21 +277,45 @@ impl<R: Copy + Eq> Session<R> {
     }
 }
 
-impl<R: Copy + Eq> Frame<'_, R> {
-    pub fn paint(
+impl<'a, R: Copy + Eq> Frame<'a, R> {
+    pub(super) fn new(
+        directory: &'a Text,
+        rows: &'a Rows,
+        commands: &'a mut Commands,
+        prewarmed: &'a mut Option<usize>,
+        completed: &'a mut Option<Completed<R>>,
+    ) -> Self {
+        let path = if directory.is_empty() {
+            b"/"
+        } else {
+            directory.bytes()
+        };
+        Self {
+            view: View::live(path, rows),
+            commands,
+            prewarmed,
+            completed,
+        }
+    }
+    pub(super) fn paint(
         self,
         model: &mut impl presenter::Lock<State, hits::Layout, R>,
         layout: Layout,
         metrics: &mut impl Metrics,
         target: &mut impl Target<R>,
+        stage: &mut Stage,
     ) -> Result<(), Failure> {
         let view = self.view;
-        let previous = self.completed.take();
+        let Stage {
+            hits: staging,
+            cuts,
+        } = stage;
         presenter::present(
             model,
             target,
             move |snapshot, target| {
-                let old = previous
+                let old = self
+                    .completed
                     .as_ref()
                     .filter(|f| target.source() == Some(f.key.source));
                 let valid = old.filter(|f| Some(f.key) == snapshot.previous);
@@ -273,10 +324,11 @@ impl<R: Copy + Eq> Frame<'_, R> {
                         .get(..f.count)
                         .filter(|cmds| view.signature(cmds) == Some(f.signature))
                 });
-                let mut cuts = Cuts::read(metrics.generation(), saved.unwrap_or_default());
+                cuts.reset(metrics.generation(), saved.unwrap_or_default());
                 if let Some(frame) = old {
                     target.forget(frame.key.source)
                 }
+                *self.completed = None;
                 let state = snapshot.state;
                 let facts = Facts {
                     count: view.end as u16,
@@ -291,11 +343,16 @@ impl<R: Copy + Eq> Frame<'_, R> {
                     view,
                     metrics,
                     prewarmed: self.prewarmed,
-                    cuts: &mut cuts,
+                    cuts,
                 };
-                let built = build(self.commands, state, facts, &layout, &mut labels)?;
+                let built = build(self.commands, state, facts, &layout, &mut labels, staging)?;
                 let commands = &mut self.commands[..built.count];
                 let visible = view.visible(commands).ok_or(Error::Invalid)?;
+                // The synchronous physical recorder decodes the same cut
+                // fields that are used for replay. Never lend mutable commands.
+                if target.encode_before_loan() {
+                    cuts.save(commands, metrics.generation());
+                }
                 let loan = Loan {
                     view: visible,
                     commands,
@@ -305,9 +362,10 @@ impl<R: Copy + Eq> Frame<'_, R> {
                     .label_signature(metrics.chrome())
                     .ok_or(Error::Invalid)?;
                 let bands = target.uses_bands();
-                let source = if let Some(id) = bands.then(|| target.band(loan, &mut cuts)).flatten()
-                {
-                    cuts.save(commands, metrics.generation());
+                let source = if let Some(id) = bands.then(|| target.band(loan, cuts)).flatten() {
+                    if !target.encode_before_loan() {
+                        cuts.save(commands, metrics.generation());
+                    }
                     id
                 } else {
                     if bands && target.wait_for_input() {
@@ -328,7 +386,7 @@ impl<R: Copy + Eq> Frame<'_, R> {
                 });
                 Ok(Prepared {
                     source,
-                    hits: built.hits,
+                    hits: &*staging,
                     feedback: built.feedback,
                 })
             },
@@ -365,7 +423,7 @@ pub struct View<'a> {
 }
 
 impl<'a> View<'a> {
-    fn live(path: &'a [u8], rows: &'a Rows) -> Self {
+    pub(super) fn live(path: &'a [u8], rows: &'a Rows) -> Self {
         Self {
             path,
             names: Names::Live(rows),
@@ -582,7 +640,6 @@ impl Resources for Labels<'_> {
 struct Built {
     count: usize,
     feedback: Feedback,
-    hits: hits::Layout,
 }
 
 fn build(
@@ -591,6 +648,7 @@ fn build(
     facts: Facts,
     layout: &Layout,
     labels: &mut Labels<'_>,
+    hits: &mut hits::Layout,
 ) -> Result<Built, Error> {
     if commands.is_empty() {
         commands.reserve(32)?;
@@ -598,8 +656,8 @@ fn build(
     'grow: loop {
         let mut snapshot = state;
         for pass in 0..=8 {
-            let mut hits = hits::Layout::default();
-            let mut arena = Arena::with_hit_sink(commands, &mut hits)?;
+            *hits = hits::Layout::default();
+            let mut arena = Arena::with_hit_sink(commands, hits)?;
             let feedback = match file_view::view(
                 &mut arena,
                 &snapshot,
@@ -616,11 +674,7 @@ fn build(
             };
             let count = arena.finish(Refresh::Fast, 1)?.commands.len();
             if feedback.list.follow == 0 || pass == 8 {
-                return Ok(Built {
-                    count,
-                    feedback,
-                    hits,
-                });
+                return Ok(Built { count, feedback });
             }
             snapshot.list = feedback.list;
         }
@@ -749,7 +803,14 @@ impl<R: Copy> Navigation<R> {
                 metrics,
                 prewarmed: &mut None,
             };
-            if let Ok(built) = build(&mut commands, state, facts, &layout, &mut labels) {
+            if let Ok(built) = build(
+                &mut commands,
+                state,
+                facts,
+                &layout,
+                &mut labels,
+                &mut hits::Layout::default(),
+            ) {
                 let commands = &mut commands[..built.count];
                 cuts.save(commands, metrics.generation());
                 if let Some(visible) = view.visible(commands) {

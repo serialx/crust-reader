@@ -1,0 +1,674 @@
+use super::*;
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+use crate::app::epub::children::{
+    list::{BandResources, ReplayLabels},
+    list_navigation,
+};
+use crate::app::{
+    epub::option_popup,
+    scene,
+    text_fit::{Fit, Measure},
+};
+use core::{cell::Cell, ffi::CStr};
+use file_view::*;
+use presentation::{Metrics, View};
+use row_presenter::{Cuts, Lock, Surface};
+use xp_core::i18n::ids::*;
+use xp_ui::{
+    ffi::{Paint, SceneView},
+    reader_chrome::runtime::ThemeMode,
+    scene::{Error, Refresh},
+};
+
+pub(super) struct Display {
+    slot: UnsafeCell<[u32; 18]>,
+    serial: Cell<u32>,
+    visit: Cell<*mut Visit>,
+    scratch: UnsafeCell<[u8; 512]>,
+    // Only the render task writes the unpublished layout and cuts. They
+    // cannot share storage with the input task's last published geometry.
+    stage: UnsafeCell<presentation::Stage>,
+}
+fn label(id: u16) -> &'static [u8] {
+    unsafe {
+        app()
+            .resources
+            .translate_terminated(id)
+            .text()
+            .bytes()
+            .unwrap_or_default()
+    }
+}
+fn bytes(p: *const u8) -> &'static [u8] {
+    unsafe { CStr::from_ptr(p.cast()).to_bytes() }
+}
+struct Fonts<'a> {
+    display: &'a Display,
+    icons: bool,
+    extensions: bool,
+    font: i32,
+    measuring: bool,
+}
+impl Chrome for Fonts<'_> {
+    fn icons(&self) -> bool {
+        self.icons
+    }
+    fn extensions(&self) -> bool {
+        self.extensions
+    }
+    fn label(&self, h: u32) -> Option<&[u8]> {
+        Some(match h {
+            HEADER_ROOT => label(STR_SD_CARD),
+            HEADER_PICKER => label(STR_SELECT_FIRMWARE_FILE),
+            EMPTY => label(STR_NO_FILES_FOUND),
+            NO_BIN => label(STR_NO_BIN_FILES),
+            ELLIPSIS => c"…".to_bytes(),
+            0x80000008 => b"trash",
+            _ => return None,
+        })
+    }
+    fn footer(&self, home: bool, rows: bool, select: bool) -> [&[u8]; 4] {
+        let mut labels = [
+            if home { STR_HOME } else { STR_BACK },
+            if select { STR_SELECT } else { STR_OPEN },
+            STR_DIR_UP,
+            STR_DIR_DOWN,
+        ]
+        .map(|id| label(id).as_ptr());
+        if !rows {
+            labels[1..].fill(c"".as_ptr().cast());
+        }
+        unsafe { (XP_FILES_PHYSICAL.map)(labels.as_mut_ptr()) };
+        labels.map(bytes)
+    }
+    fn icon(&self, name: &[u8]) -> Option<&[u8]> {
+        let id = unsafe { (XP_FILES_PHYSICAL.icon)(name.as_ptr(), ptr::null_mut()) };
+        // UITheme::getFileIcon returns Folder through File.
+        [0u8, 1, 2, 3, 4, 5]
+            .get(id as usize)
+            .map(core::slice::from_ref)
+    }
+}
+impl<'a> Fonts<'a> {
+    fn sample(display: &'a Display) -> Option<(Self, Layout)> {
+        let mut l = Layout::default();
+        let a = app();
+        unsafe {
+            a.child_drawing?
+                .sample_theme(a.resources, &mut l.theme, ThemeMode::List)
+        }
+        .ok()?;
+        let mut f = Self {
+            display,
+            icons: false,
+            extensions: false,
+            font: l.theme.small_font,
+            measuring: false,
+        };
+        unsafe { (XP_FILES_PHYSICAL.layout)(&mut l, &mut f.icons, &mut f.extensions) };
+        Some((f, l))
+    }
+    fn text(&self, v: View<'_>, h: u32, feedback: Option<&Feedback>) -> Option<*const u8> {
+        let buf = unsafe { &mut *self.display.scratch.get() };
+        let s = match h {
+            HEADER_FOLDER => v.path.rsplit(|&b| b == b'/').next()?,
+            PATH => v.path_text(feedback?, (&mut buf[..256]).try_into().ok()?)?,
+            0x80000120..=0x80000123 => {
+                let f = feedback?;
+                self.footer(f.back_home != 0, f.has_rows != 0, f.select_file != 0)
+                    [(h - 0x80000120) as usize]
+            }
+            PATH_SUFFIX..=0x1fffffff => v.path.get((h - PATH_SUFFIX) as usize..)?,
+            1..PATH_SUFFIX => {
+                let i = (h as usize - 1) / 4;
+                match h % 4 {
+                    1 => {
+                        let n = v.label(i, self.icons, buf)?;
+                        &buf[..n]
+                    }
+                    2 => v.extension(i, self.extensions)?,
+                    0 => v.get(i)?,
+                    _ => return None,
+                }
+            }
+            _ => self.label(h)?,
+        };
+        Some(if s == b"/" {
+            c"/".as_ptr().cast()
+        } else if s.is_empty() {
+            c"".as_ptr().cast()
+        } else {
+            s.as_ptr()
+        })
+    }
+    fn value<'b>(&'b self, v: View<'b>, h: u32) -> Result<&'b [u8], Error> {
+        let p = self.text(v, h, None).ok_or(Error::Invalid)?;
+        Ok(unsafe { CStr::from_ptr(p.cast()).to_bytes() })
+    }
+}
+impl Metrics for Fonts<'_> {
+    fn generation(&self) -> Option<u32> {
+        let owner = unsafe {
+            &*app()
+                .resources
+                .font_owner
+                .get()
+                .cast::<crate::font_registry::Owner>()
+        };
+        self.measuring.then(|| unsafe {
+            (*owner.registry.generation).load(core::sync::atomic::Ordering::Acquire)
+        })
+    }
+    fn chrome(&self) -> &dyn Chrome {
+        self
+    }
+    fn icon_width(&self, name: &[u8]) -> i16 {
+        let mut width = 0;
+        unsafe { (XP_FILES_PHYSICAL.icon)(name.as_ptr(), &mut width) };
+        width
+    }
+    fn width(&mut self, v: View<'_>, h: u32, f: i32, b: u8) -> Result<i32, Error> {
+        Ok(unsafe {
+            app()
+                .resources
+                .text_width(abi::Text::from_bytes(self.value(v, h)?), f, b)
+        })
+    }
+    fn height(&mut self, v: View<'_>, h: u32, f: i32, b: u8, n: u8, w: i16) -> Result<i32, Error> {
+        Ok(unsafe {
+            app()
+                .resources
+                .wrapped_height(abi::Text::from_bytes(self.value(v, h)?), f, w, b, n)
+        } as i32)
+    }
+    fn line(&mut self, f: i32) -> Result<i32, Error> {
+        Ok(unsafe { app().resources.line_height(f) })
+    }
+    fn split(&mut self, v: View<'_>, h: u32, f: i32, b: u8, w: i16) -> Option<(u16, u16)> {
+        let text = self.value(v, h).ok()?;
+        let fit = Fit {
+            services: Measure::Resources(app().resources),
+            font: f,
+            bold: b != 0,
+            width: w.into(),
+        };
+        if fit.measure(text) <= w.into() {
+            return None;
+        }
+        let mut lines = [Text::default(), Text::default()];
+        if fit.wrap(text, &mut lines).ok()? != 2 {
+            return None;
+        }
+        Cuts::split(text, lines[0].bytes(), lines[1].bytes())
+    }
+    fn prewarm(&mut self, view: View<'_>, first: usize, count: usize) {
+        struct Batch<'a> {
+            fonts: &'a Fonts<'a>,
+            view: View<'a>,
+            first: usize,
+            count: usize,
+        }
+        unsafe extern "C" fn row(p: *const c_void, i: u32) -> *const u8 {
+            let b = &*p.cast::<Batch<'_>>();
+            if i as usize == b.count {
+                return card::terminated(b.view.path);
+            }
+            if i as usize > b.count {
+                return c"…".as_ptr().cast();
+            }
+            b.fonts
+                .text(b.view, (b.first as u32 + i) * 4 + 1, None)
+                .unwrap_or(ptr::null())
+        }
+        unsafe {
+            let owner = app()
+                .resources
+                .font_owner
+                .get()
+                .cast::<crate::font_registry::Owner>();
+            if (*owner).registry.fallback(self.font) == 0 {
+                return;
+            }
+            let batch = Batch {
+                fonts: self,
+                view,
+                first,
+                count,
+            };
+            let p = ptr::from_ref(&batch).cast();
+            let provider = app().resources.text_provider();
+            for i in 0..=count as u32 {
+                let s = row(p, i);
+                if s.is_null() || *s == 0 {
+                    continue;
+                }
+                let id = crate::textm::xp_native_resolve(
+                    &provider,
+                    self.font,
+                    s,
+                    CStr::from_ptr(s.cast()).to_bytes().len(),
+                    0,
+                );
+                if id == self.font {
+                    continue;
+                }
+                if crate::font_sd::control(owner).face(id).is_some() {
+                    crate::font_sd::xp_sd_font_prewarm(
+                        owner,
+                        id,
+                        row,
+                        p,
+                        count as u32 + 2,
+                        1,
+                        0,
+                        0,
+                        1,
+                    );
+                }
+                break;
+            }
+        }
+    }
+}
+
+struct Binding<'a> {
+    fonts: &'a Fonts<'a>,
+    loan: Loan<'a>,
+}
+unsafe extern "C" fn text(p: *mut c_void, h: u32) -> *const u8 {
+    let b = &*p.cast::<Binding<'_>>();
+    b.fonts
+        .text(b.loan.view, h, Some(b.loan.feedback))
+        .unwrap_or(ptr::null())
+}
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+unsafe extern "C" fn retained(p: *const c_void, _: *const c_void, h: u32, _: u8) -> *const u8 {
+    let d = &*p.cast::<Display>();
+    let raw = d.visit.get();
+    // The loop may be publishing input. Borrow only render-owned fields.
+    let Some(f) = (*raw).completed.as_ref() else {
+        return ptr::null();
+    };
+    let Some((fonts, _)) = Fonts::sample(d) else {
+        return ptr::null();
+    };
+    let directory = &(*raw).directory;
+    let path = if directory.is_empty() {
+        b"/"
+    } else {
+        directory.bytes()
+    };
+    fonts
+        .text(View::live(path, &(*raw).rows), h, Some(&f.feedback))
+        .unwrap_or(ptr::null())
+}
+unsafe extern "C" fn valid(_: *mut c_void, _: u32, g: u32) -> u8 {
+    (g == 1) as u8
+}
+struct Target<'a> {
+    fonts: &'a Fonts<'a>,
+    pending: *mut c_void,
+}
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+impl Target<'_> {
+    fn prepare(&self, loan: Loan<'_>, delivery: *mut c_void) -> *mut c_void {
+        let d = self.fonts.display;
+        let mut b = Binding {
+            fonts: self.fonts,
+            loan,
+        };
+        let paint = Paint {
+            context: ptr::from_mut(&mut b).cast(),
+            clear: None,
+            text: None,
+            resource_valid: Some(valid),
+            resource: None,
+        };
+        let view = SceneView {
+            commands: loan.commands.as_ptr(),
+            command_count: loan.commands.len() as u16,
+            generation: 1,
+            text: ptr::null(),
+            text_len: 0,
+            interactions: ptr::null(),
+            interaction_count: 0,
+            refresh: 0,
+            reserved: 0,
+        };
+        let args = BandResources {
+            kind: u8::MAX,
+            // Preserve the physical plan budget for an untruncated path
+            // containing thousands of combining marks.
+            flags: u8::from(
+                loan.feedback.path_truncated == 0 && loan.view.path.len() > 3 * 1024 && {
+                    let glyphs = loan.view.path.iter().filter(|&&b| b & 0xc0 != 0x80).count();
+                    3 * glyphs + 26 * glyphs.div_ceil(32) > 13 * 1024
+                },
+            ),
+            storage: d.slot.get().cast(),
+            labels: ReplayLabels {
+                owner: ptr::from_ref(d).cast(),
+                context: ptr::null(),
+                text: Some(retained),
+            },
+            text,
+            frozen: ptr::null(),
+            observed: ptr::null_mut(),
+            rebuild: None,
+            delivery,
+            overlay_count: 0,
+            cuts: ptr::null_mut(),
+        };
+        unsafe {
+            scene::xp_native_simple_band_prepare(
+                scene::SimpleScreen::ReaderList,
+                ptr::from_ref(&args).cast(),
+                mem::size_of_val(&args),
+                &view,
+                &paint,
+                ptr::null_mut(),
+            )
+        }
+    }
+}
+impl Surface<u32> for Target<'_> {
+    fn source(&self) -> Option<u32> {
+        let d = self.fonts.display;
+        (!self.pending.is_null() || d.current()).then_some(d.serial.get())
+    }
+    fn uses_bands(&self) -> bool {
+        cfg!(all(feature = "display-uc8253", target_os = "none"))
+    }
+    fn wait_for_input(&self) -> bool {
+        cfg!(feature = "band-only")
+    }
+    fn requeue(&mut self) {
+        app().request(false)
+    }
+    fn forget(&mut self, _: u32) {
+        // Releasing a prepared plan publishes its record. On a stale paint,
+        // release first and forget that record before requesting a retry.
+        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        if !self.pending.is_null() {
+            unsafe {
+                scene::xp_native_simple_band_release(mem::replace(
+                    &mut self.pending,
+                    ptr::null_mut(),
+                ))
+            };
+        }
+        self.fonts.display.forget()
+    }
+    fn transfer(&mut self) {
+        unsafe { (app().resources.refresh)(Refresh::Fast as u8) };
+    }
+}
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+impl Drop for Target<'_> {
+    fn drop(&mut self) {
+        if !self.pending.is_null() {
+            unsafe { scene::xp_native_simple_band_release(self.pending) }
+        }
+    }
+}
+impl presentation::Target<u32> for Target<'_> {
+    fn encode_before_loan(&self) -> bool {
+        self.uses_bands()
+    }
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    fn band(&mut self, loan: Loan<'_>, _: &mut Cuts) -> Option<u32> {
+        self.pending = self.prepare(loan, ptr::null_mut());
+        if self.pending.is_null() {
+            return None;
+        }
+        let d = self.fonts.display;
+        d.serial.set(d.serial.get().wrapping_add(1));
+        Some(d.serial.get())
+    }
+    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+    fn band(&mut self, _: Loan<'_>, _: &mut Cuts) -> Option<u32> {
+        None
+    }
+    #[cfg(not(feature = "band-only"))]
+    fn buffered(&mut self, loan: Loan<'_>) -> Option<u32> {
+        let d = self.fonts.display;
+        let mut b = Binding {
+            fonts: self.fonts,
+            loan,
+        };
+        let paint = Paint {
+            context: ptr::from_mut(&mut b).cast(),
+            clear: None,
+            text: None,
+            resource_valid: Some(valid),
+            resource: Some(draw),
+        };
+        let view = SceneView {
+            commands: loan.commands.as_ptr(),
+            command_count: loan.commands.len() as u16,
+            generation: 1,
+            text: ptr::null(),
+            text_len: 0,
+            interactions: ptr::null(),
+            interaction_count: 0,
+            refresh: Refresh::None as u8,
+            reserved: 0,
+        };
+        if unsafe { scene::paint(app().resources, &view, &paint) } == 0 {
+            return None;
+        }
+        d.serial.set(d.serial.get().wrapping_add(1));
+        Some(d.serial.get())
+    }
+    #[cfg(feature = "band-only")]
+    fn buffered(&mut self, _: Loan<'_>) -> Option<u32> {
+        None
+    }
+}
+impl Display {
+    pub(super) unsafe fn init(p: *mut Self) {
+        (&raw mut (*p).slot).write(UnsafeCell::new([0; 18]));
+        (&raw mut (*p).serial).write(Cell::new(0));
+        (&raw mut (*p).visit).write(Cell::new(ptr::null_mut()));
+        (&raw mut (*p).scratch).write(UnsafeCell::new([0; 512]));
+        (&raw mut (*p).stage).write(UnsafeCell::new(Default::default()));
+    }
+    fn current(&self) -> bool {
+        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+        {
+            self.serial.get() != 0
+        }
+        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        unsafe {
+            option_popup::current_source() == self.slot.get().cast()
+        }
+    }
+    pub(super) fn forget(&self) {
+        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        scene::forget_command_source((self.slot.get().cast(), 2))
+    }
+    pub(super) fn forget_before_load(&self, e: Effect) {
+        if matches!(e.kind, file::ROOT | file::PARENT | file::DIRECTORY) {
+            self.forget()
+        }
+    }
+    // The model lock validates only the publication key. Resolve labels
+    // and check the immutable row loan outside that lock, under the token.
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[inline(never)]
+    unsafe fn popup_source(&self, raw: *mut Visit, lock: &mut Locked) -> Option<()> {
+        let frame = (*raw).completed.as_ref()?;
+        if self.serial.get() != frame.key.source || !lock.with(|m| m.current(frame.key)) {
+            return None;
+        }
+        let directory = &(*raw).directory;
+        let path = if directory.is_empty() {
+            b"/"
+        } else {
+            directory.bytes()
+        };
+        let loan = Loan::checked(path, &(*raw).rows, &(*raw).commands, frame)?;
+        let (fonts, _) = Fonts::sample(self)?;
+        (loan.label_signature(&fonts)? == frame.labels).then_some(())
+    }
+    pub(super) unsafe fn render(&self, raw: *mut Visit, popup: Widget) -> bool {
+        self.visit.set(raw);
+        let mut lock = Locked(&raw mut (*raw).model);
+        if popup.active() {
+            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            if self.current() && self.popup_source(raw, &mut lock).is_some() {
+                return option_popup::file_options(self.slot.get().cast(), popup.0);
+            }
+            #[cfg(not(feature = "band-only"))]
+            return option_popup::file_plain(popup.0);
+            #[cfg(feature = "band-only")]
+            return false;
+        }
+        self.render_rows(raw, lock)
+    }
+    // The popup replays the previous list. Keep measurement and publication
+    // scratch out of that path, including its SD glyph error continuation.
+    #[inline(never)]
+    unsafe fn render_rows(&self, raw: *mut Visit, mut lock: Locked) -> bool {
+        let Some((mut fonts, layout)) = Fonts::sample(self) else {
+            return false;
+        };
+        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        let owner = app().resources.font_owner.get().cast();
+        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        {
+            fonts.measuring = crate::ui_plan::files::xp_font_files_begin(owner);
+        }
+        let target_fonts = Fonts { ..fonts };
+        let frame = presentation::Frame::new(
+            &(*raw).directory,
+            &(*raw).rows,
+            &mut (*raw).commands,
+            &mut (*raw).prewarmed,
+            &mut (*raw).completed,
+        );
+        let mut target = Target {
+            fonts: &target_fonts,
+            pending: ptr::null_mut(),
+        };
+        let result = frame.paint(
+            &mut lock,
+            layout,
+            &mut fonts,
+            &mut target,
+            &mut *self.stage.get(),
+        );
+        drop(target);
+        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        if fonts.measuring {
+            crate::ui_plan::files::xp_font_files_cancel(owner);
+        }
+        result.is_ok()
+    }
+    pub(super) fn exit(&self, v: &mut Visit) {
+        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+        v.model.close();
+        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        v.exit(
+            |r| self.current() && self.serial.get() == *r,
+            |nav| list_navigation::handoff_files(self.slot.get().cast(), nav),
+        );
+        self.forget()
+    }
+}
+// Keep Files scratch off the Menu and Chapters replay stacks.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[inline(never)]
+pub(in crate::app) fn replay(
+    nav: &mut presentation::Navigation<u32>,
+    delivery: *mut c_void,
+) -> bool {
+    let Some(display) = (unsafe { allocate(|out| Display::init(out)) }) else {
+        return false;
+    };
+    let Some((mut fonts, layout)) = Fonts::sample(&display) else {
+        return false;
+    };
+    let owner = unsafe { app().resources.font_owner.get().cast() };
+    fonts.measuring = unsafe { crate::ui_plan::files::xp_font_files_begin(owner) };
+    let target_fonts = Fonts { ..fonts };
+    let target = Target {
+        fonts: &target_fonts,
+        pending: ptr::null_mut(),
+    };
+    // The native navigation owner holds the render token for this entire loan.
+    let key = nav.key;
+    let result = nav.replay(
+        &&Card::default(),
+        layout,
+        &mut fonts,
+        |k| k == key,
+        |_, view, commands, feedback| {
+            let p = target.prepare(
+                Loan {
+                    view,
+                    commands,
+                    feedback,
+                },
+                delivery,
+            );
+            if p.is_null() {
+                return false;
+            }
+            unsafe { scene::xp_native_simple_band_release(p) };
+            true
+        },
+    );
+    if fonts.measuring {
+        unsafe { crate::ui_plan::files::xp_font_files_cancel(owner) };
+    }
+    result
+}
+
+#[cfg(not(feature = "band-only"))]
+unsafe extern "C" fn draw(
+    p: *mut c_void,
+    _: *const xp_core::glyph::GlyphTarget,
+    cmd: *const xp_ui::scene::Command,
+    clip: xp_ui::scene::Rect,
+) {
+    use crate::app::{header, icons};
+    let b = &*p.cast::<Binding<'_>>();
+    let c = &*cmd;
+    let services = app().resources;
+    match c.resource {
+        FOOTER => {
+            let f = b.loan.feedback;
+            let mut labels = [STR_BACK, STR_OPEN, STR_DIR_UP, STR_DIR_DOWN];
+            if f.back_home != 0 {
+                labels[0] = STR_HOME
+            }
+            if f.select_file != 0 {
+                labels[1] = STR_SELECT
+            }
+            let mut labels = labels.map(|id| services.translate_terminated(id));
+            if f.has_rows == 0 {
+                labels[1..].fill(abi::TerminatedText::from_cstr(c""))
+            }
+            services.draw_footer(&labels)
+        }
+        0x80000008 => icons::draw(1, c.rect, clip, c.paint),
+        h => {
+            let label = text(p, h);
+            if label.is_null() {
+                return;
+            }
+            let label = abi::Text::from_bytes(CStr::from_ptr(label.cast()).to_bytes());
+            if matches!(h, HEADER_PICKER | HEADER_ROOT | HEADER_FOLDER) {
+                header::reader(c.rect, label, true)
+            } else if c.kind == xp_ui::scene::Kind::Bitmap as u8 {
+                let id = (XP_FILES_PHYSICAL.icon)(label.data, ptr::null_mut());
+                if let Some(&bits) = XP_FILES_PHYSICAL.masks.get(id.wrapping_sub(1) as usize) {
+                    icons::file(bits, c.rect, clip, c.paint)
+                }
+            } else {
+                services.draw_text(cmd, clip, label)
+            }
+        }
+    }
+}

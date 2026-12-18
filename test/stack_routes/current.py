@@ -2,7 +2,7 @@
 
 import json
 import re
-from files_rebind import PAINT, SCREEN, additional_routes, rebind_files
+from files_rebind import DELIVER, PAINT, SCREEN, additional_routes, rebind_files
 from functools import cache
 
 from linked import _elf_words, aliases, require
@@ -45,7 +45,27 @@ def bind_reader_record(chain, i, functions):
     chain.pop(i)
 
 
+POP_RESULT = "<xp_ui::app::Application<xp_ffi::app::Owner>>::pop::<xp_ffi::app::App>::{closure#0}"
+CHILD_RESULT = "<xp_ffi::app::App>::deliver_child_result"
+
+
+def result_path(functions):
+    """Keep pop's closure on both paths. Check where it dispatches results."""
+    path = [POP_RESULT, DELIVER] if DELIVER in functions else [POP_RESULT]
+    # app/mod.rs: Services::deliver_result dispatches child results directly.
+    # If inlined, that call must be in the same closure as the Session dispatch.
+    for caller, target in zip(path, path[1:] + [CHILD_RESULT]):
+        require(caller in functions and target in functions and any(
+            edge["name"] == target and edge["target"]
+            and int(edge["target"], 16) == int(functions[target]["address"], 16)
+            for edge in functions[caller]["calls"]), f"Missing result dispatch from {caller} to {target}")
+    return path
+
+
 def qualify(spec, functions, blocks, att, work, proof):
+    delivery = result_path(functions)
+    proof["result dispatch"] = delivery
+
     @cache
     def one(prefix, contains=""):
         name, = [n for n in functions if n.startswith(prefix) and contains in n and
@@ -53,14 +73,16 @@ def qualify(spec, functions, blocks, att, work, proof):
         return name
 
     @cache
-    def bind(a, b, source):
+    def bind(a, b, source, *, via=None):
         if a.startswith("void freeink::ui::button<0u>(") and a not in blocks:
             att["edges"].append(dict(caller=a, callee=b, source=source, kind="typed callback"))
             return
         sites = re.findall(r"^.*\b(?:jalr|jr)\s+(?!ra\b)\w+$", blocks[a], re.M)
         assert sites, (a, b)
-        att["edges"].append(dict(caller=a, callee=b, source=source, kind="typed callback",
-                                 mechanism=sites))
+        edge = dict(caller=a, callee=b, source=source, kind="typed callback", mechanism=sites)
+        if via and via != a:
+            edge["via"] = via
+        att["edges"].append(edge)
 
     image = (work / "firmware.elf").read_bytes()
     symbols = (work / "symbols.txt").read_text().splitlines()
@@ -198,18 +220,17 @@ def qualify(spec, functions, blocks, att, work, proof):
                 i = next(j for j, n in enumerate(chain) if n.startswith("xp_ffi::app::receive_child_result::"))
                 pop = chain[i+1].removesuffix("::{closure#0}")
                 assert pop != chain[i+1]
-                chain[i] = pop
-                chain[i+2] = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::deliver_result"
-                first = i + 3
+                assert chain[i+1] == delivery[0]
+                first = i
+                prefix = [pop, *delivery]
             else:
                 first = chain.index("KOReaderSyncActivity::onEnter()") - 1
                 assert chain[first-1].endswith("::enter")
+                prefix = [sync + "enter"]
             service = "xp_ffi::app::epub::manual_sync::service"
             assert f"<{service}>" in blocks[sync + "run"]
             bind("xp_ui_koreader_sync", service, "rust/crates/xp-ffi/src/app/epub/manual_sync.rs, ManualSync::services")
-            chain[first:end] = [sync + "event", sync + "run", "xp_ui_koreader_sync", service]
-            if label.startswith("sync-enter-"):
-                chain.insert(first, sync + "enter")
+            chain[first:end] = [*prefix, sync + "event", sync + "run", "xp_ui_koreader_sync", service]
         white = "xp_ffi::app::epub::option_popup::white::present"
         over = "<xp_ffi::app::epub::EpubSession>::present_list_popup"
         clip = "ClipSelectionActivity::render(RenderLock&&)"
@@ -687,11 +708,11 @@ def qualify(spec, functions, blocks, att, work, proof):
                     break
         if label.startswith("native-textsettings-"):
             rebind_text(chain, label, spec["routes"], one, bind)
-        if any("FileBrowserActivity" in n for n in chain) and rebind_files(chain, label, one, bind, proof):
+        if any("FileBrowserActivity" in n for n in chain) and rebind_files(chain, label, one, bind, proof, delivery):
             continue
         rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof)
         rebind_hints(chain, blocks)
-    additional_routes(spec["routes"], one, bind)
+    additional_routes(spec["routes"], one, bind, delivery[-1])
 
 
 def rebind_hints(chain, blocks):

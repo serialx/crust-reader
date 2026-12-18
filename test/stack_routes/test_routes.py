@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 import linked
-from current import bind_reader_record
+from current import CHILD_RESULT, DELIVER, POP_RESULT, bind_reader_record, result_path
 from overlay_rebind import inline_binding
 from budgets import check, KEYBOARD, OVERRUN
 
@@ -93,6 +93,26 @@ class Routes(unittest.TestCase):
         calls.pop()
         bind_reader_record(chain, 1, functions)
         self.assertEqual(chain, [caller, decode])
+
+    def test_result_dispatch_standalone(self):
+        functions = {
+            POP_RESULT: dict(calls=[dict(name=DELIVER, target="0x10000020")]),
+            DELIVER: dict(address="10000020", calls=[dict(name=CHILD_RESULT, target="0x10000040")]),
+            CHILD_RESULT: dict(address="10000040"),
+        }
+        self.assertEqual(result_path(functions), [POP_RESULT, DELIVER])
+        functions[POP_RESULT]["calls"].clear()
+        with self.assertRaisesRegex(linked.ConfigError, "Missing result dispatch"):
+            result_path(functions)
+
+    def test_inlined_result_dispatch_requires_child_edge_in_pop(self):
+        edge = dict(name=CHILD_RESULT, target="0x10000040")
+        functions = {POP_RESULT: dict(calls=[edge]), CHILD_RESULT: dict(address="10000040")}
+        self.assertEqual(result_path(functions), [POP_RESULT])
+        for target in ("0x10000030", None):
+            edge["target"] = target
+            with self.assertRaisesRegex(linked.ConfigError, "Missing result dispatch"):
+                result_path(functions)
 
     def test_omitted_helper_frame(self):
         # The input specifies caller -> leaf. The linked helper must still count.

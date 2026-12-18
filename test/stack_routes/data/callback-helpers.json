@@ -58,6 +58,13 @@
     ]
   ],
   [
+    "<xp_ffi::app::epub::children::definition_text::OwnedText>::assign",
+    "<xp_ffi::app::epub::children::definition_text::OwnedText>::assign::release",
+    [
+      "core::ptr::drop_glue::<xp_ffi::app::epub::children::definition_text::OwnedText>"
+    ]
+  ],
+  [
     "<xp_ffi::app::epub::section_owner::file::CacheFile as xp_ffi::section_cache::Reader>::record",
     "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, unsigned char*, unsigned long)#1}::_FUN(void*, unsigned char*, unsigned long)",
     [

@@ -6,7 +6,7 @@ SESSION = "rust/crates/xp-ffi/src/app/files/device.rs: impl application::Session
 DELIVER = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::deliver_result"
 
 
-def rebind_files(chain, label, one, bind, proof):
+def rebind_files(chain, label, one, bind, proof, delivery):
     if label == "s1-render-icon-pixels":
         # This was always a Settings row, charged via the Files bitmap callback.
         paint = one("<xp_ffi::app::settings::NativeHost as ", ">::paint::paint::<")
@@ -15,14 +15,14 @@ def rebind_files(chain, label, one, bind, proof):
                       "<xp_core::glyph::Surface>::pixel"]
         return True
     if label.startswith(("filebrowser-", "r2-native-parent-handler-0")):
-        assert chain[8].endswith("::{closure#0}")
+        assert chain[8] == delivery[0]
         if label.startswith("filebrowser-delete"):
             chain[7] = chain[8].removesuffix("::{closure#0}")
         else:
             chain[7] = one("xp_ffi::app::keyboard::with_result::", "Application<xp_ffi::app::Owner>")
         returned = SCREEN + "returned"
-        bind(DELIVER, returned, SESSION)
-        start = [DELIVER, returned]
+        bind(delivery[-1], returned, SESSION, via=DELIVER)
+        start = [*delivery[1:], returned]
         store = "<xp_ffi::app::clippings::Store<xp_ffi::app::clippings_native::Native, 16>>::"
         if label.startswith("filebrowser-"):
             delete = label.startswith("filebrowser-delete")
@@ -115,7 +115,7 @@ def allocation(element):
             "<alloc::raw_vec::RawVecInner>::finish_grow", "heap_caps_malloc"]
 
 
-def additional_routes(routes, one, bind):
+def additional_routes(routes, one, bind, dispatcher):
     """Check picker result delivery, clipping of a wrapped row and replay."""
     def add(name, path, task="render"):
         assert name not in routes
@@ -142,10 +142,10 @@ def additional_routes(routes, one, bind):
     legacy = one("ActivityManager::begin(", "::{lambda(void*, void const*)#1}::_FUN")
     handler = one("std::_Function_handler<void (ActivityResult const&), SdFirmwareUpdateActivity::launchPicker()::{lambda",
                   "::_M_invoke")
-    bind(DELIVER, deliver, "rust/crates/xp-ffi/src/app/files/device.rs: deliver")
+    bind(dispatcher, deliver, "rust/crates/xp-ffi/src/app/files/device.rs: deliver", via=DELIVER)
     bind(deliver, legacy, "src/activities/home/FilesPhysical.cpp: legacy->deliver_result")
     bind(legacy, handler, "src/activities/settings/SdFirmwareUpdateActivity.cpp: launchPicker")
     dialog = routes["filebrowser-delete-xp_clippings_p17_p18_delete_for_path"]["segments"]
-    add("files-picker-result", dialog[:dialog.index(DELIVER)+1] + [
+    add("files-picker-result", dialog[:dialog.index(dispatcher)+1] + [
         deliver, legacy, handler, one("SdFirmwareUpdateActivity::onPickerResult("),
         one("SdFirmwareUpdateActivity::validateFirmware(")], "loop")

@@ -481,11 +481,12 @@ def outlined_call(body, address):
     """Prove the outlined return through t0 has a matching link at the caller."""
     if re.search(r"\bjal\s+t0," + address + r" <", body):
         return True
+    # objdump prints jalr t0,t0 when the low displacement is zero.
     pair = (r"([0-9a-f]+):\s+[0-9a-f]+\s+auipc\s+t0,0x([0-9a-f]+)\n"
-            r"([0-9a-f]+):\s+[0-9a-f]+\s+jalr\s+t0,(-?\d+)\(t0\) # " + address + r" <")
+            r"([0-9a-f]+):\s+[0-9a-f]+\s+jalr\s+t0,(?:(-?\d+)\(t0\)|t0) # " + address + r" <")
     for pc, high, link, low in re.findall(pair, body):
         base = int(pc, 16)
-        target = (base + (int(high, 16) << 12) + int(low)) & 0xfffffffe
+        target = (base + (int(high, 16) << 12) + int(low or 0)) & 0xfffffffe
         if int(link, 16) == base + 4 and target == int(address, 16):
             return True
     return False

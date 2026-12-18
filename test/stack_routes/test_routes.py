@@ -66,6 +66,14 @@ class Routes(unittest.TestCase):
         for bad in ("jalr ra,16(t0)", "jalr t0,16(t1)", "jalr t0,32(t0)"):
             self.assertFalse(linked.outlined_call(call.replace("jalr t0,16(t0)", bad), "10000010"))
 
+    def test_zero_displacement_outline_call(self):
+        call = ("42228c56: 00120297 auipc t0,0x120\n"
+                "42228c5a: 000282e7 jalr t0,t0 # 42348c56 <OUTLINED_FUNCTION_706>")
+        self.assertTrue(linked.outlined_call(call, "42348c56"))
+        for old, new in (("t0,t0", "t0,t1"), ("t0,t0", "ra,t0"),
+                         ("0x120", "0x121"), ("42228c5a", "42228c5c")):
+            self.assertFalse(linked.outlined_call(call.replace(old, new), "42348c56"))
+
     def test_inlined_record_requires_direct_decode(self):
         caller = "<xp_core::page::Reader>::string"
         record = "<xp_core::page::Reader>::record"

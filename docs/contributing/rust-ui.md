@@ -411,11 +411,20 @@ the scene during the wait. Native callers use `rustSceneRejected()`; owned
 Chapters evaluates `ListPublication::input` under its model lock after resource
 access, so its gate sees any intervening rejection.
 
+The host App fixture also runs Files through `app/row_presenter.rs`. Hold the
+render token, then the row resources, then the model lock. Snapshot the model
+and release its lock before measurement or paint. The renderer borrows only
+the visible rows. It stages a receipt for the source, generation, commands,
+cuts and resolved labels. Only the matching publication enables hits. A stale
+result schedules another paint. A closed visit cannot publish. Files and the
+firmware picker still launch through ActivityManager on devices.
+
 `runtime::next_capacity` computes the next list command capacity; it does not
 allocate. Native `ReaderChromeCommands` and owned `children::Commands` release
 the old allocation before growing and retain the requested capacity even if
 allocation fails. A later reserve retries that request. FileBrowser starts at 32
-and grows by 4; Library starts at 48 and TextSettings at 32, both growing by 16.
+and grows by 16. When that allocation fails it resets the request and tries an
+increase of 4 instead. Library starts at 48 and TextSettings at 32. Both grow by 16.
 ReaderChrome chooses its initial capacity by screen, including 40 for Bookmarks.
 These list buffers stop at 128 commands. Settings keeps its separate initial
 8/16/24/32/48 choices and unclamped +16 retry loop: starts at 8 or 24 reach 120

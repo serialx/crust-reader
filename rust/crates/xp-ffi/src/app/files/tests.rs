@@ -294,7 +294,7 @@ fn folder_selection_filters_and_picker_return() {
     let mut files = Visit::launch(Launch::Books(&path), Some).unwrap();
     path.fill(0);
     files.enter(&card);
-    assert_eq!(files.state.list.selected, 1);
+    assert_eq!(files.model.state.list.selected, 1);
     let Route::Read(book) = release(&mut files, &card, model::CONFIRM) else {
         panic!()
     };
@@ -311,7 +311,7 @@ fn folder_selection_filters_and_picker_return() {
     ));
     let mut pick = enter(&card, Launch::PickFirmware);
     assert_eq!(pick.rows.len(), 2);
-    pick.state.list.selected = 1;
+    pick.model.state.list.selected = 1;
     for path in [b"/Z".as_slice(), b"/Z/empty"] {
         assert!(matches!(
             release(&mut pick, &card, model::CONFIRM),
@@ -327,7 +327,7 @@ fn folder_selection_filters_and_picker_return() {
     card.hidden.set(true);
     release(&mut pick, &card, model::BACK);
     assert_eq!(pick.rows.len(), 3);
-    pick.state.list.selected = 2;
+    pick.model.state.list.selected = 2;
     let Route::Firmware(Some(path)) = release(&mut pick, &card, model::CONFIRM) else {
         panic!()
     };
@@ -408,7 +408,7 @@ fn move_uses_raw_source_and_reloads_only_after_invalidation() {
             card.fail(&operation);
         }
         child(&mut visit, Action::Rename, true);
-        visit.state.list.selected = 0;
+        visit.model.state.list.selected = 0;
         let reload = visit.keyboard_returned(&card, Some(stem.as_bytes()));
         let mut calls = vec![format!("exists {target}")];
         if !collision {
@@ -462,9 +462,9 @@ fn partial_delete_stops_at_first_fatal_failure() {
         assert_eq!(result.is_some(), refresh);
         if let Some(result) = result {
             visit.apply(&card, result);
-            assert_eq!(visit.state.list.selected, 0);
+            assert_eq!(visit.model.state.list.selected, 0);
         } else {
-            assert_eq!(visit.state.list.selected, 1);
+            assert_eq!(visit.model.state.list.selected, 1);
         }
     }
 }
@@ -475,9 +475,15 @@ struct Options {
     actions: Vec<Action>,
     source: u32,
     submitted: usize,
+    warmed: bool,
+    replace_during_submit: bool,
+    overlay: Option<crate::app::row_presenter::Frozen<u32>>,
     fallback: usize,
 }
 impl Popup<u32> for Options {
+    fn prewarm(&mut self) {
+        self.warmed = true;
+    }
     fn active(&self) -> bool {
         !self.actions.is_empty()
     }
@@ -488,21 +494,28 @@ impl Popup<u32> for Options {
     fn current(&self, receipt: &u32) -> bool {
         self.source == *receipt
     }
-    fn submit(
-        &mut self,
-        receipt: &u32,
-        view: View<'_>,
-        commands: &[Command],
-        feedback: &Feedback,
-    ) -> bool {
-        assert_eq!(*receipt, self.source);
-        assert!(!commands.is_empty());
-        assert!(view.get(feedback.list.selected as usize).is_some());
-        self.submitted += 1;
-        true
+    fn submit(&mut self, key: crate::app::row_presenter::Key<u32>, loan: Loan<'_>) -> bool {
+        assert!(self.warmed);
+        assert_eq!(key.source, self.source);
+        assert!(!loan.commands.is_empty());
+        assert!(loan
+            .view
+            .get(loan.feedback.list.selected as usize)
+            .is_some());
+        self.overlay = presenter::stage_popup(key, self);
+        if self.replace_during_submit {
+            self.source += 1
+        }
+        self.overlay.is_some()
     }
-    fn plain(&mut self) {
+    fn transfer(&mut self) {
+        assert!(self.overlay.is_some());
+        self.submitted += 1;
+    }
+    fn plain(&mut self) -> bool {
+        self.overlay = None;
         self.fallback += 1;
+        true
     }
 }
 
@@ -584,9 +597,6 @@ fn nested_delete_closes_children_before_mutation_and_removes_parents_last() {
 #[derive(Default)]
 struct Fonts(Vec<(usize, usize)>);
 impl Metrics for Fonts {
-    fn wait_for_input(&self) -> bool {
-        true
-    }
     fn prewarm(&mut self, view: View<'_>, first: usize, count: usize) {
         assert!(count <= 24);
         let mut buf = [0; 512];
@@ -596,8 +606,8 @@ impl Metrics for Fonts {
         }
         self.0.push((first, count));
     }
-    fn extensions(&self) -> bool {
-        true
+    fn chrome(&self) -> &dyn presentation::Chrome {
+        self
     }
     fn icon_width(&self, _: &[u8]) -> i16 {
         0
@@ -644,8 +654,8 @@ fn popup_uses_only_current_rows_and_never_normalizes_lookup() {
             Some(7)
         })
         .unwrap();
-    assert!(!visit.present_options(&mut popup));
-    let rect = visit.hits.row(1).unwrap().rect;
+    assert!(!visit.present_options(&mut popup, &fonts).unwrap());
+    let rect = visit.model.hits().unwrap().row(1).unwrap().rect;
     let update = visit.update(Input::default(), true, false, true, (rect.x, rect.y));
     assert_eq!(update.effect.kind, file::OPTIONS);
     assert!(matches!(
@@ -658,10 +668,10 @@ fn popup_uses_only_current_rows_and_never_normalizes_lookup() {
         [Action::Open, Action::Delete, Action::Rename]
     );
     assert!(visit.show_options(&mut popup).is_none());
-    assert!(visit.present_options(&mut popup));
+    assert!(visit.present_options(&mut popup, &fonts).unwrap());
     assert_eq!((popup.submitted, popup.fallback), (0, 1));
     popup.source = 7;
-    assert!(visit.present_options(&mut popup));
+    assert!(visit.present_options(&mut popup, &fonts).unwrap());
     assert_eq!((popup.submitted, popup.fallback), (1, 1));
     let Route::Read(path) = visit.choose(&card, Action::Open).unwrap() else {
         panic!()
@@ -699,27 +709,36 @@ fn replay_uses_only_visible_rows_then_reopens_once_on_refusal_or_completion() {
         drop(visit);
         card.take();
         let mut nav = nav.unwrap();
-        assert!(
-            nav.replay(&card, layout(), &mut fonts, |r, view, commands, _| {
+        assert!(nav.replay(
+            &card,
+            layout(),
+            &mut fonts,
+            |_| true,
+            |r, view, commands, _| {
                 assert_eq!(*r, 11);
                 assert!(view.get(0).is_some());
                 assert!(view.get(59).is_none());
                 assert_eq!(commands, expected);
                 true
-            })
-        );
+            }
+        ));
         assert!(card.take().is_empty());
         if finish {
             nav.finish_loading();
         }
         let mut attempts = 0;
-        assert!(
-            nav.replay(&card, layout(), &mut fonts, |_, view, commands, _| {
+        assert!(nav.replay(
+            &card,
+            layout(),
+            &mut fonts,
+            |_| true,
+            |_, view, commands, _| {
                 attempts += 1;
                 assert_eq!(commands, expected);
-                view.get(59).is_some()
-            })
-        );
+                assert!(view.get(59).is_none());
+                finish || attempts == 2
+            }
+        ));
         assert_eq!(attempts, if finish { 1 } else { 2 });
         assert_eq!(card.take().iter().filter(|op| *op == "open /").count(), 1);
     }
@@ -745,9 +764,13 @@ fn oversized_window_falls_back_to_one_scan_and_stale_receipt_is_not_handed_off()
         visit.exit(|_| current, |n| nav = Some(n));
         assert_eq!(nav.is_some(), current);
         if let Some(mut nav) = nav {
-            assert!(nav.replay(&card, layout(), &mut fonts, |_, view, _, _| view
-                .get(19)
-                .is_some()));
+            assert!(nav.replay(
+                &card,
+                layout(),
+                &mut fonts,
+                |_| true,
+                |_, view, _, _| view.get(0).is_some()
+            ));
             assert_eq!(card.take().iter().filter(|op| *op == "open /").count(), 1);
         }
     }
@@ -1068,3 +1091,71 @@ fn refused_chunk_or_index_publishes_no_partial_directory() {
         assert_eq!(probe.counts(), (1, 1, 1, 0, 1));
     }
 }
+
+use super::presentation::{Loan, Target as ListTarget};
+use crate::app::row_presenter::{Cuts, Failure, Surface};
+struct Screen<F> {
+    live: Option<u32>,
+    paint: Option<F>,
+    resident: bool,
+    transfers: usize,
+    queued: usize,
+}
+impl<F> Screen<F> {
+    fn new(paint: F) -> Self {
+        Self {
+            live: None,
+            paint: Some(paint),
+            resident: true,
+            transfers: 0,
+            queued: 0,
+        }
+    }
+}
+impl<F> Surface<u32> for Screen<F> {
+    fn source(&self) -> Option<u32> {
+        self.live
+    }
+    fn forget(&mut self, s: u32) {
+        assert_eq!(self.live.take(), Some(s))
+    }
+    fn uses_bands(&self) -> bool {
+        true
+    }
+    fn wait_for_input(&self) -> bool {
+        self.resident
+    }
+    fn requeue(&mut self) {
+        self.queued += 1
+    }
+    fn transfer(&mut self) {
+        self.transfers += 1
+    }
+}
+impl<F: FnOnce(View<'_>, &[Command], &Feedback) -> Option<u32>> ListTarget<u32> for Screen<F> {
+    fn band(&mut self, l: Loan<'_>, _: &mut Cuts) -> Option<u32> {
+        self.live = self.paint.take().unwrap()(l.view, l.commands, l.feedback);
+        self.live
+    }
+    fn buffered(&mut self, _: Loan<'_>) -> Option<u32> {
+        panic!("resident")
+    }
+}
+impl Visit {
+    fn render(
+        &mut self,
+        layout: Layout,
+        fonts: &mut impl Metrics,
+        present: impl FnOnce(View<'_>, &[Command], &Feedback) -> Option<u32>,
+    ) -> Result<(), Error> {
+        let mut screen = Screen::new(present);
+        self.render_frame(layout, fonts, &mut screen, &mut Options::default())
+            .map_err(|failure| match failure {
+                Failure::Rejected(e) => e,
+                _ => panic!("{failure:?}"),
+            })?;
+        assert_eq!(screen.transfers, 1);
+        Ok(())
+    }
+}
+mod presenter;

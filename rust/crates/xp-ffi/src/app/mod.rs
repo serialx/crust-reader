@@ -1844,5 +1844,8 @@ mod home_test_allocator;
 #[cfg(test)]
 mod files;
 
+#[cfg(test)]
+mod row_presenter;
+
 #[cfg(feature = "serial-control")]
 mod serial_control;

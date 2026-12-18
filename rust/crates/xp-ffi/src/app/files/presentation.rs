@@ -1,11 +1,13 @@
 use super::{file, hits, mem, storage, utf8, Facts, Rows, Session, State, Storage, Text, Vec};
+use crate::app::row_presenter::{
+    self as presenter, Commands, Cuts, Failure, Frozen, Key, Prepared, Surface,
+};
 use xp_ui::{
     home::{
         file_view::{self, Feedback, Layout},
         rows::{Resources, Row},
     },
     model::Effect,
-    runtime::next_capacity,
     scene::{Arena, Command, Error, Kind, Refresh},
 };
 
@@ -19,32 +21,98 @@ pub enum Action {
 
 /// Synchronous loan. A popup may use only the exact source that supplied its rows.
 pub trait Popup<R> {
+    fn prewarm(&mut self);
     fn active(&self) -> bool;
     fn show(&mut self, headline: &[u8], options: &[Action]);
     fn current(&self, receipt: &R) -> bool;
-    fn submit(
-        &mut self,
-        receipt: &R,
-        rows: View<'_>,
-        commands: &[Command],
-        feedback: &Feedback,
-    ) -> bool;
-    fn plain(&mut self);
+    /// Stage the overlay synchronously. No panel writes until transfer.
+    fn submit(&mut self, key: Key<R>, loan: Loan<'_>) -> bool;
+    fn transfer(&mut self);
+    fn plain(&mut self) -> bool;
 }
 
-pub struct Completed<R> {
-    receipt: R,
-    snapshot: State,
-    feedback: Feedback,
-    count: usize,
+#[derive(Clone, Copy)]
+pub struct Loan<'a> {
+    pub view: View<'a>,
+    pub commands: &'a [Command],
+    pub feedback: &'a Feedback,
 }
 
-impl<R> Session<R> {
+pub trait Target<R>: Surface<R> {
+    fn band(&mut self, loan: Loan<'_>, cuts: &mut Cuts) -> Option<R>;
+    fn buffered(&mut self, loan: Loan<'_>) -> Option<R>;
+}
+
+/// Localized, mapped labels and stable icon identifiers are renderer inputs.
+pub trait Chrome {
+    fn icons(&self) -> bool;
+    fn extensions(&self) -> bool;
+    fn label(&self, handle: u32) -> Option<&[u8]>;
+    fn footer(&self, home: bool, rows: bool, select: bool) -> [&[u8]; 4];
+    fn icon(&self, name: &[u8]) -> Option<&[u8]>;
+}
+impl Loan<'_> {
+    fn label_signature(&self, chrome: &dyn Chrome) -> Option<u64> {
+        let mut hash = 0;
+        self.labels(chrome, &mut |label| hash = presenter::extend(hash, label))?;
+        Some(hash)
+    }
+
+    pub fn labels(&self, chrome: &dyn Chrome, emit: &mut dyn FnMut(&[u8])) -> Option<()> {
+        use file_view::*;
+        let v = self.view;
+        let f = self.feedback;
+        let mut buf = [0; 512];
+        for c in self.commands {
+            let h = c.resource;
+            match h {
+                HEADER_FOLDER => emit(v.path.rsplit(|&b| b == b'/').next()?),
+                FOOTER => {
+                    for s in chrome.footer(f.back_home != 0, f.has_rows != 0, f.select_file != 0) {
+                        emit(s)
+                    }
+                }
+                PATH => emit(v.path_text(f, (&mut buf[..256]).try_into().ok()?)?),
+                HEADER_ROOT | HEADER_PICKER | EMPTY | NO_BIN => emit(chrome.label(h)?),
+                1..PATH_SUFFIX if c.kind == Kind::TextHandle as u8 => {
+                    let i = (h as usize - 1) / 4;
+                    match h % 4 {
+                        1 => {
+                            let n = v.label(i, chrome.icons(), &mut buf)?;
+                            emit(&buf[..n])
+                        }
+                        2 => emit(v.extension(i, chrome.extensions())?),
+                        _ => return None,
+                    }
+                }
+                1..PATH_SUFFIX if c.kind == Kind::Bitmap as u8 => {
+                    emit(chrome.icon(v.get((h as usize - 1) / 4)?)?)
+                }
+                _ if c.kind == Kind::Bitmap as u8 => emit(chrome.label(h)?),
+                _ => {}
+            }
+        }
+        Some(())
+    }
+}
+
+pub type Completed<R> = presenter::Receipt<R, State, Feedback>;
+
+/// All fields here are borrowed under one resource guard. Nothing refers
+/// to model storage, so input can advance while the renderer has this loan.
+pub struct Frame<'a, R> {
+    view: View<'a>,
+    commands: &'a mut Commands,
+    prewarmed: &'a mut Option<usize>,
+    completed: &'a mut Option<Completed<R>>,
+}
+
+impl<R: Copy + Eq> Session<R> {
     pub fn show_options(&mut self, popup: &mut impl Popup<R>) -> Option<()> {
-        if self.state.picker != 0 || popup.active() || self.pending.is_some() {
+        if self.model.state.picker != 0 || popup.active() || self.pending.is_some() {
             return None;
         }
-        let entry = self.rows.get(self.state.list.selected as usize)?;
+        let entry = self.rows.get(self.model.state.list.selected as usize)?;
         let folder = entry.ends_with(b"/");
         let name = entry.strip_suffix(b"/").unwrap_or(entry);
         let headline = self.scratch.as_deref_mut()?;
@@ -60,102 +128,117 @@ impl<R> Session<R> {
     }
 
     pub fn activate(&self) -> Effect {
-        self.state.activate_bound(self.facts())
+        self.model.state.activate_bound(self.facts())
     }
 
-    pub fn present_options(&self, popup: &mut impl Popup<R>) -> bool {
+    fn loan(&self, current: impl FnOnce(&R) -> bool) -> Option<Loan<'_>> {
+        let frame = self.completed.as_ref()?;
+        if !self.model.current(frame.key) || !current(&frame.key.source) {
+            return None;
+        }
+        let commands = self.commands.get(..frame.count)?;
+        let view = View::live(self.path(), &self.rows).visible(commands)?;
+        if view.signature(commands) != Some(frame.signature) {
+            return None;
+        }
+        Some(Loan {
+            view,
+            commands,
+            feedback: &frame.feedback,
+        })
+    }
+
+    pub fn present_options(
+        &self,
+        popup: &mut impl Popup<R>,
+        chrome: &dyn Chrome,
+    ) -> Result<bool, Failure> {
         if !popup.active() {
-            return false;
+            return Ok(false);
         }
         if let Some(frame) = &self.completed {
-            if popup.current(&frame.receipt)
-                && popup.submit(
-                    &frame.receipt,
-                    self.view(),
-                    &self.commands[..frame.count],
-                    &frame.feedback,
-                )
-            {
-                return true;
+            if let Some(loan) = self.loan(|r| popup.current(r)) {
+                popup.prewarm();
+                if loan.label_signature(chrome) == Some(frame.labels)
+                    && popup.current(&frame.key.source)
+                    && popup.submit(frame.key, loan)
+                    && popup.current(&frame.key.source)
+                {
+                    popup.transfer();
+                    return Ok(true);
+                }
             }
         }
-        popup.plain();
-        true
+        popup
+            .plain()
+            .then_some(true)
+            .ok_or(Failure::Rejected(Error::Invalid))
     }
 
-    fn view(&self) -> View<'_> {
-        View {
-            path: self.path(),
-            names: Names::Live(&self.rows),
-        }
+    pub fn freeze(&self, current: impl Fn(&R) -> bool, chrome: &dyn Chrome) -> Option<Frozen<R>> {
+        let loan = self.loan(&current)?;
+        let frame = self.completed.as_ref()?;
+        Frozen::capture(frame.key, loan.commands, |emit| {
+            let mut hash = 0;
+            loan.labels(chrome, &mut |s| {
+                hash = presenter::extend(hash, s);
+                emit(s)
+            })?;
+            (hash == frame.labels && current(&frame.key.source)).then_some(())
+        })
     }
 
-    pub fn render(
+    pub fn render_frame(
         &mut self,
         layout: Layout,
         metrics: &mut impl Metrics,
-        present: impl FnOnce(View<'_>, &[Command], &Feedback) -> Option<R>,
-    ) -> Result<(), Error> {
-        let result = self.paint(layout, metrics, present);
-        self.ready = result.is_ok();
-        if self.ready {
-            self.gate.publish(true);
-        } else {
-            self.state.list.last_repeat = 0;
-            if metrics.wait_for_input() {
-                self.gate.reject_until_input();
-            } else {
-                self.gate.reject();
-            }
+        target: &mut impl Target<R>,
+        popup: &mut impl Popup<R>,
+    ) -> Result<(), Failure> {
+        if self.present_options(popup, metrics.chrome())? {
+            return Ok(());
         }
-        result
+        self.paint(layout, metrics, target)
     }
 
-    fn paint(
+    pub fn paint(
         &mut self,
         layout: Layout,
         metrics: &mut impl Metrics,
-        present: impl FnOnce(View<'_>, &[Command], &Feedback) -> Option<R>,
-    ) -> Result<(), Error> {
-        let snapshot = self.state;
-        let facts = self.facts();
-        self.completed = None;
+        target: &mut impl Target<R>,
+    ) -> Result<(), Failure> {
+        let (model, frame) = self.frame();
+        frame.paint(model, layout, metrics, target)
+    }
+
+    pub fn frame(&mut self) -> (&mut super::Model<State, hits::Layout, R>, Frame<'_, R>) {
         let path = if self.directory.is_empty() {
             b"/"
         } else {
             self.directory.bytes()
         };
-        let view = View {
-            path,
-            names: Names::Live(&self.rows),
-        };
-        let mut resources = Labels {
-            view,
-            metrics,
-            prewarmed: &mut self.prewarmed,
-        };
-        let built = build(&mut self.commands, snapshot, facts, &layout, &mut resources)?;
-        let receipt =
-            present(view, &self.commands[..built.count], &built.feedback).ok_or(Error::Invalid)?;
-        self.hits = built.hits;
-        self.state
-            .list
-            .publish(&built.feedback.list, snapshot.list.pending_scroll);
-        self.completed = Some(Completed {
-            receipt,
-            snapshot,
-            feedback: built.feedback,
-            count: built.count,
-        });
-        Ok(())
+        let view = View::live(path, &self.rows);
+        (
+            &mut self.model,
+            Frame {
+                view,
+                commands: &mut self.commands,
+                prewarmed: &mut self.prewarmed,
+                completed: &mut self.completed,
+            },
+        )
     }
 
     /// The host freezes any popup labels synchronously while the list is alive.
     pub fn exit(&mut self, current: impl FnOnce(&R) -> bool, handoff: impl FnOnce(Navigation<R>)) {
-        if let Some(frame) = self.completed.take().filter(|f| current(&f.receipt)) {
+        let usable = self.loan(current).is_some();
+        self.model.close();
+        if let Some(frame) = self.completed.take().filter(|_| usable) {
             let window = Window::capture(&self.rows, &self.commands[..frame.count], frame.snapshot);
             handoff(Navigation {
-                receipt: frame.receipt,
+                key: frame.key,
+                signature: frame.signature,
+                labels: frame.labels,
                 directory: mem::take(&mut self.directory),
                 state: frame.snapshot,
                 count: frame.count,
@@ -167,6 +250,106 @@ impl<R> Session<R> {
     }
 }
 
+impl<R: Copy + Eq> Frame<'_, R> {
+    pub fn paint(
+        self,
+        model: &mut impl presenter::Lock<State, hits::Layout, R>,
+        layout: Layout,
+        metrics: &mut impl Metrics,
+        target: &mut impl Target<R>,
+    ) -> Result<(), Failure> {
+        let view = self.view;
+        let previous = self.completed.take();
+        presenter::present(
+            model,
+            target,
+            move |snapshot, target| {
+                let old = previous
+                    .as_ref()
+                    .filter(|f| target.source() == Some(f.key.source));
+                let valid = old.filter(|f| Some(f.key) == snapshot.previous);
+                let saved = valid.and_then(|f| {
+                    self.commands
+                        .get(..f.count)
+                        .filter(|cmds| view.signature(cmds) == Some(f.signature))
+                });
+                let mut cuts = Cuts::read(metrics.generation(), saved.unwrap_or_default());
+                if let Some(frame) = old {
+                    target.forget(frame.key.source)
+                }
+                let state = snapshot.state;
+                let facts = Facts {
+                    count: view.end as u16,
+                    root: u8::from(view.path == b"/"),
+                    directory: u8::from(
+                        view.get(state.list.selected as usize)
+                            .is_some_and(|s| s.ends_with(b"/")),
+                    ),
+                    ..Facts::default()
+                };
+                let mut labels = Labels {
+                    view,
+                    metrics,
+                    prewarmed: self.prewarmed,
+                    cuts: &mut cuts,
+                };
+                let built = build(self.commands, state, facts, &layout, &mut labels)?;
+                let commands = &mut self.commands[..built.count];
+                let visible = view.visible(commands).ok_or(Error::Invalid)?;
+                let loan = Loan {
+                    view: visible,
+                    commands,
+                    feedback: &built.feedback,
+                };
+                let label_hash = loan
+                    .label_signature(metrics.chrome())
+                    .ok_or(Error::Invalid)?;
+                let bands = target.uses_bands();
+                let source = if let Some(id) = bands.then(|| target.band(loan, &mut cuts)).flatten()
+                {
+                    cuts.save(commands, metrics.generation());
+                    id
+                } else {
+                    if bands && target.wait_for_input() {
+                        return Err(Error::Invalid);
+                    }
+                    target.buffered(loan).ok_or(Error::Invalid)?
+                };
+                let signature = visible.signature(commands).ok_or(Error::Invalid)?;
+                // Stage under the resource guard. Only Model::current makes
+                // this receipt observable as a published frame.
+                *self.completed = Some(Completed {
+                    key: snapshot.key(source),
+                    snapshot: state,
+                    feedback: built.feedback,
+                    count: built.count,
+                    signature,
+                    labels: label_hash,
+                });
+                Ok(Prepared {
+                    source,
+                    hits: built.hits,
+                    feedback: built.feedback,
+                })
+            },
+            |state, gate, snapshot, feedback| {
+                state
+                    .list
+                    .publish(&feedback.list, snapshot.list.pending_scroll);
+                gate.publish(true)
+            },
+            |s, gate, wait| {
+                if wait {
+                    gate.reject_until_input()
+                } else {
+                    gate.reject()
+                }
+                s.list.last_repeat = 0;
+            },
+        )?;
+        Ok(())
+    }
+}
 #[derive(Clone, Copy)]
 enum Names<'a> {
     Live(&'a Rows),
@@ -177,10 +360,60 @@ enum Names<'a> {
 pub struct View<'a> {
     pub path: &'a [u8],
     names: Names<'a>,
+    first: usize,
+    end: usize,
 }
 
 impl<'a> View<'a> {
+    fn live(path: &'a [u8], rows: &'a Rows) -> Self {
+        Self {
+            path,
+            names: Names::Live(rows),
+            first: 0,
+            end: rows.len(),
+        }
+    }
+    fn visible(mut self, commands: &[Command]) -> Option<Self> {
+        let mut first = usize::MAX;
+        let mut end = 0;
+        for c in commands {
+            let h = c.resource;
+            if c.kind == Kind::TextHandle as u8 && h < file_view::PATH_SUFFIX && h % 4 == 1 {
+                first = first.min(h as usize / 4);
+                end = end.max(h as usize / 4 + 1);
+            }
+        }
+        first = first.min(end);
+        if end - first > WINDOW || first < self.first || end > self.end {
+            return None;
+        }
+        self.first = first;
+        self.end = end;
+        Some(self)
+    }
+    fn signature(self, commands: &[Command]) -> Option<u64> {
+        let mut hash = presenter::extend(presenter::signature(commands), self.path);
+        let visible = self.visible(commands)?;
+        for i in visible.first..visible.end {
+            hash = presenter::extend(hash, visible.get(i)?)
+        }
+        Some(hash)
+    }
+    pub fn path_text(self, f: &Feedback, buf: &'a mut [u8; 256]) -> Option<&'a [u8]> {
+        if f.path_truncated == 0 {
+            return Some(self.path);
+        }
+        let suffix = self.path.get(f.path_start as usize..)?;
+        let n = suffix.len().min(252);
+        buf[..3].copy_from_slice("…".as_bytes());
+        buf[3..3 + n].copy_from_slice(&suffix[..n]);
+        buf[3 + n] = 0;
+        Some(&buf[..3 + n])
+    }
     pub fn get(self, index: usize) -> Option<&'a [u8]> {
+        if !(self.first..self.end).contains(&index) {
+            return None;
+        }
         match self.names {
             Names::Live(rows) => rows.get(index),
             Names::Saved(window) => {
@@ -222,10 +455,22 @@ fn dot(name: &[u8]) -> usize {
 }
 
 pub trait Metrics {
-    fn wait_for_input(&self) -> bool;
+    fn generation(&self) -> Option<u32> {
+        None
+    }
+    fn split(
+        &mut self,
+        _view: View<'_>,
+        _h: u32,
+        _font: i32,
+        _style: u8,
+        _width: i16,
+    ) -> Option<(u16, u16)> {
+        None
+    }
     // The path is the final label in the same glyph batch.
     fn prewarm(&mut self, view: View<'_>, first: usize, count: usize);
-    fn extensions(&self) -> bool;
+    fn chrome(&self) -> &dyn Chrome;
     fn icon_width(&self, name: &[u8]) -> i16;
     fn width(&mut self, view: View<'_>, handle: u32, font: i32, bold: u8) -> Result<i32, Error>;
     fn height(
@@ -244,6 +489,7 @@ struct Labels<'a> {
     view: View<'a>,
     metrics: &'a mut dyn Metrics,
     prewarmed: &'a mut Option<usize>,
+    cuts: &'a mut Cuts,
 }
 impl Resources for Labels<'_> {
     fn window(&mut self, first: u16, _: u16) -> Result<(), Error> {
@@ -254,6 +500,8 @@ impl Resources for Labels<'_> {
             ),
             Names::Saved(w) => (w.first, w.entries.len()),
         };
+        self.view.first = start;
+        self.view.end = start + count;
         if *self.prewarmed != Some(start) {
             *self.prewarmed = Some(start);
             self.metrics.prewarm(self.view, start, count);
@@ -270,7 +518,7 @@ impl Resources for Labels<'_> {
         }
         let ext = self
             .view
-            .extension(i as usize, self.metrics.extensions())
+            .extension(i as usize, self.metrics.chrome().extensions())
             .ok_or(Error::Invalid)?;
         Ok(Row {
             label: h,
@@ -281,13 +529,53 @@ impl Resources for Labels<'_> {
         })
     }
     fn width(&mut self, h: u32, f: i32, b: u8) -> Result<i32, Error> {
-        self.metrics.width(self.view, h, f, b)
+        let view = if h >= file_view::PATH_SUFFIX {
+            View {
+                first: 0,
+                end: 0,
+                ..self.view
+            }
+        } else {
+            self.view
+        };
+        let width = self.metrics.width(view, h, f, b)?;
+        (0..=32767)
+            .contains(&width)
+            .then_some(width)
+            .ok_or(Error::Invalid)
     }
     fn height(&mut self, h: u32, f: i32, b: u8, n: u8, w: i16) -> Result<i32, Error> {
-        self.metrics.height(self.view, h, f, b, n, w)
+        let generation = if n == 2
+            && !self
+                .view
+                .get(h as usize / 4)
+                .ok_or(Error::Invalid)?
+                .ends_with(b"/")
+        {
+            self.metrics.generation()
+        } else {
+            None
+        };
+        self.cuts.measure(h, (f, b), w, generation, || {
+            let height = self.metrics.height(self.view, h, f, b, n, w)?;
+            if !(0..=32767).contains(&height) {
+                return Err(Error::Invalid);
+            }
+            let split =
+                if generation.is_some() && Some(height) == self.metrics.line(f)?.checked_mul(2) {
+                    self.metrics.split(self.view, h, f, b, w)
+                } else {
+                    None
+                };
+            Ok((height, split))
+        })
     }
     fn line(&mut self, f: i32) -> Result<i32, Error> {
-        self.metrics.line(f)
+        let line = self.metrics.line(f)?;
+        (1..=8192)
+            .contains(&line)
+            .then_some(line)
+            .ok_or(Error::Invalid)
     }
 }
 
@@ -297,24 +585,15 @@ struct Built {
     hits: hits::Layout,
 }
 
-fn reserve(commands: &mut Vec<Command>, n: u16) -> Result<(), Error> {
-    *commands = Vec::new();
-    commands
-        .try_reserve_exact(n as usize)
-        .map_err(|_| Error::Capacity)?;
-    commands.resize(n as usize, Command::default());
-    Ok(())
-}
-
 fn build(
-    commands: &mut Vec<Command>,
+    commands: &mut Commands,
     state: State,
     facts: Facts,
     layout: &Layout,
     labels: &mut Labels<'_>,
 ) -> Result<Built, Error> {
     if commands.is_empty() {
-        reserve(commands, 32)?;
+        commands.reserve(32)?;
     }
     'grow: loop {
         let mut snapshot = state;
@@ -330,16 +609,7 @@ fn build(
                 labels,
             ) {
                 Err(Error::Capacity) => {
-                    let n = commands.len() as u16;
-                    let small = next_capacity(n, 0, 4, 128).ok_or(Error::Capacity)?;
-                    if reserve(
-                        commands,
-                        next_capacity(n, 0, 16, 128).ok_or(Error::Capacity)?,
-                    )
-                    .is_err()
-                    {
-                        reserve(commands, small)?;
-                    }
+                    commands.grow(true)?;
                     continue 'grow;
                 }
                 other => other?,
@@ -367,17 +637,9 @@ struct Window {
 
 impl Window {
     fn capture(rows: &Rows, commands: &[Command], state: State) -> Option<Self> {
-        // Include the partially visible final label, which has no hit rectangle.
-        let mut first = rows.len();
-        let mut end = 0;
-        for command in commands {
-            let h = command.resource;
-            if command.kind == Kind::TextHandle as u8 && h < file_view::PATH_SUFFIX && h % 4 == 1 {
-                first = first.min(h as usize / 4);
-                end = end.max(h as usize / 4 + 1);
-            }
-        }
-        if end <= first || end > rows.len() || end - first > WINDOW {
+        // A partially visible last row has a label even without a hit.
+        let View { first, end, .. } = View::live(b"", rows).visible(commands)?;
+        if end == first {
             return None;
         }
         let mut bytes = 0;
@@ -413,13 +675,15 @@ impl Window {
 }
 
 pub struct Navigation<R> {
-    pub receipt: R,
+    pub key: Key<R>,
+    signature: u64,
+    labels: u64,
     directory: Text,
     state: State,
     count: usize,
     window: Option<Window>,
 }
-impl<R> Navigation<R> {
+impl<R: Copy> Navigation<R> {
     pub fn finish_loading(&mut self) {
         self.window = None;
     }
@@ -429,6 +693,7 @@ impl<R> Navigation<R> {
         io: &impl Storage,
         mut layout: Layout,
         metrics: &mut impl Metrics,
+        current: impl Fn(Key<R>) -> bool,
         mut freeze: impl FnMut(&R, View<'_>, &[Command], &Feedback) -> bool,
     ) -> bool {
         let path = if self.directory.is_empty() {
@@ -437,6 +702,9 @@ impl<R> Navigation<R> {
             self.directory.bytes()
         };
         loop {
+            if !current(self.key) {
+                return false;
+            }
             let mut state = self.state;
             let scanned;
             let _scratch;
@@ -458,30 +726,46 @@ impl<R> Navigation<R> {
                     .is_some_and(|s| s.ends_with(b"/"));
                 (Names::Live(&scanned), scanned.len(), folder)
             };
-            let view = View { path, names };
+            let view = View {
+                path,
+                names,
+                first: 0,
+                end: count,
+            };
             let facts = file::Facts {
                 count: count as u16,
                 root: (path == b"/").into(),
                 directory: folder.into(),
                 ..Facts::default()
             };
-            let mut commands = Vec::new();
-            let _ = reserve(&mut commands, self.count as u16);
+            let mut commands = Commands::default();
+            if commands.reserve(self.count as u16).is_err() {
+                commands = Commands::default();
+            }
+            let mut cuts = Cuts::read(metrics.generation(), &[]);
             let mut labels = Labels {
+                cuts: &mut cuts,
                 view,
                 metrics,
                 prewarmed: &mut None,
             };
             if let Ok(built) = build(&mut commands, state, facts, &layout, &mut labels) {
-                if built.count == self.count
-                    && freeze(
-                        &self.receipt,
-                        view,
-                        &commands[..built.count],
-                        &built.feedback,
-                    )
-                {
-                    return true;
+                let commands = &mut commands[..built.count];
+                cuts.save(commands, metrics.generation());
+                if let Some(visible) = view.visible(commands) {
+                    let loan = Loan {
+                        view: visible,
+                        commands,
+                        feedback: &built.feedback,
+                    };
+                    if built.count == self.count
+                        && visible.signature(commands) == Some(self.signature)
+                        && loan.label_signature(metrics.chrome()) == Some(self.labels)
+                        && current(self.key)
+                        && freeze(&self.key.source, visible, commands, &built.feedback)
+                    {
+                        return current(self.key);
+                    }
                 }
             }
             if self.window.take().is_none() {

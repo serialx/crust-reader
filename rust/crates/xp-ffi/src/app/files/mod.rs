@@ -2,7 +2,10 @@
 //! The caller holds the render lock for row replacement and replay handoff.
 use super::alloc::{boxed::Box, vec::Vec};
 use super::{
-    abi, clippings_facade, dialog, keyboard, resources::Text, stable_owner::allocate,
+    abi, clippings_facade, dialog, keyboard,
+    resources::Text,
+    row_presenter::{Commands, Model},
+    stable_owner::allocate,
     ActivityResult, App, Owner, Services,
 };
 use core::mem;
@@ -14,9 +17,9 @@ use xp_ui::{
         hits,
     },
     model::{self, Effect, Input},
-    runtime::SceneGate,
 };
 
+pub(super) mod options;
 pub(super) mod presentation;
 pub(super) mod storage;
 #[cfg(test)]
@@ -95,16 +98,13 @@ pub enum Route {
 }
 
 pub struct Session<R> {
-    state: State,
+    model: Model<State, hits::Layout, R>,
     directory: Text,
     rows: Rows,
     scratch: Option<Box<Scratch>>,
     pending: Option<Pending>,
     prewarmed: Option<usize>,
-    hits: hits::Layout,
-    ready: bool,
-    gate: SceneGate,
-    commands: Vec<xp_ui::scene::Command>,
+    commands: Commands,
     completed: Option<presentation::Completed<R>>,
 }
 
@@ -150,7 +150,7 @@ fn composed(raw: &[u8]) -> Option<Text> {
     ok.then_some(text)
 }
 
-impl<R> Session<R> {
+impl<R: Copy + Eq> Session<R> {
     /// Keep the separate checked owner allocation after the activity allocation.
     /// The firmware picker aborts only at the first boundary.
     pub fn launch<T>(launch: Launch<'_>, own: impl FnOnce(Box<Self>) -> Option<T>) -> Option<T> {
@@ -164,16 +164,13 @@ impl<R> Session<R> {
         // Initialize every field without a fallible operation inside allocate.
         let visit = unsafe {
             allocate(|p: *mut Self| {
-                (&raw mut (*p).state).write(State::new(0, picker));
+                (&raw mut (*p).model).write(Model::new(State::new(0, picker)));
                 (&raw mut (*p).directory).write(directory);
                 (&raw mut (*p).rows).write(Rows::default());
                 (&raw mut (*p).scratch).write(None);
                 (&raw mut (*p).pending).write(None);
                 (&raw mut (*p).prewarmed).write(None);
-                (&raw mut (*p).hits).write(hits::Layout::default());
-                (&raw mut (*p).ready).write(false);
-                (&raw mut (*p).gate).write(SceneGate::default());
-                (&raw mut (*p).commands).write(Vec::new());
+                (&raw mut (*p).commands).write(Commands::default());
                 (&raw mut (*p).completed).write(None);
             })
         };
@@ -216,6 +213,7 @@ impl<R> Session<R> {
     }
 
     fn scan(&mut self, io: &impl Storage) {
+        self.model.changed();
         self.completed = None;
         self.rows = Rows::default();
         self.prewarmed = None;
@@ -225,7 +223,7 @@ impl<R> Session<R> {
             self.directory.bytes()
         };
         if let Some(buf) = self.scratch.as_deref_mut() {
-            self.rows = Rows::scan(io, path, self.state.picker != 0, buf).unwrap_or_default();
+            self.rows = Rows::scan(io, path, self.model.state.picker != 0, buf).unwrap_or_default();
         }
     }
 
@@ -236,11 +234,13 @@ impl<R> Session<R> {
         } else {
             self.rows.find(select)
         };
-        self.state.loaded(reason, selected, self.rows.len() as u16);
+        self.model
+            .state
+            .loaded(reason, selected, self.rows.len() as u16);
     }
 
     fn selected(&self) -> Option<&[u8]> {
-        self.rows.get(self.state.list.selected as usize)
+        self.rows.get(self.model.state.list.selected as usize)
     }
 
     fn facts(&self) -> Facts {
@@ -262,16 +262,16 @@ impl<R> Session<R> {
     ) -> file::Update {
         let mut facts = self.facts();
         facts.touch = touch.into();
-        if self.gate.needs_input() {
-            let admission = self.gate.input(&input);
+        if self.model.gate.needs_input() {
+            let admission = self.model.gate.input(&input);
             if admission.consume {
-                let mut update = if self.gate.failed() && input.released & model::BACK != 0 {
+                let mut update = if self.model.gate.failed() && input.released & model::BACK != 0 {
                     let back = Input {
                         released: model::BACK,
                         held_ms: input.held_ms,
                         ..Input::default()
                     };
-                    self.state.update_bound(back, facts)
+                    self.model.state.update_bound(back, facts)
                 } else {
                     file::Update::default()
                 };
@@ -280,21 +280,21 @@ impl<R> Session<R> {
                 return update;
             }
         }
-        let long_confirm = self.state.picker == 0 && long_confirm;
-        let long_touch = self.ready && long_touch;
-        if !long_confirm && !long_touch && !self.state.interest(input.now_ms).due(&input) {
+        let long_confirm = self.model.state.picker == 0 && long_confirm;
+        let long_touch = self.model.hits().is_some() && long_touch;
+        if !long_confirm && !long_touch && !self.model.state.interest(input.now_ms).due(&input) {
             return file::Update::default();
         }
         facts.long_confirm = long_confirm.into();
         facts.long_touch = long_touch.into();
         let alternate = long_touch || input.swipe == model::SWIPE_LEFT;
-        if self.ready && (input.touch_flags != 0 || alternate) {
+        if self.model.hits().is_some() && (input.touch_flags != 0 || alternate) {
             let (x, y) = if alternate {
                 gesture
             } else {
                 (input.touch_x, input.touch_y)
             };
-            if let Some(hit) = self.hits.hit(x, y) {
+            if let Some(hit) = self.model.hits().and_then(|hits| hits.hit(x, y)) {
                 input.action = hit.action;
                 input.value = hit.value;
             } else {
@@ -308,7 +308,11 @@ impl<R> Session<R> {
                     .get(input.value as usize)
                     .is_some_and(|s| s.ends_with(b"/")),
         );
-        self.state.update_bound(input, facts)
+        let update = self.model.state.update_bound(input, facts);
+        if update.effect.invalidate != 0 && update.effect.kind != file::OPTIONS {
+            self.model.changed();
+        }
+        update
     }
 
     pub fn dispatch(
@@ -356,7 +360,7 @@ impl<R> Session<R> {
                 self.directory = Text::copy(parent).ok()?;
                 self.reload(io, file::PARENT, entry.bytes());
             }
-            file::OPEN | file::DIRECTORY if self.gate.failed() => {}
+            file::OPEN | file::DIRECTORY if self.model.gate.failed() => {}
             file::OPEN | file::DIRECTORY => {
                 let name = self.rows.get(effect.value as usize)?;
                 if effect.kind == file::OPEN {
@@ -376,7 +380,7 @@ impl<R> Session<R> {
         push: impl FnOnce(Child<'_>) -> bool,
     ) -> Option<()> {
         use presentation::Action;
-        if self.pending.is_some() || self.state.picker != 0 {
+        if self.pending.is_some() || self.model.state.picker != 0 {
             return None;
         }
         let entry = self.selected()?;

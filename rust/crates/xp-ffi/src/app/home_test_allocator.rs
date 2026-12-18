@@ -7,7 +7,8 @@ use core::{alloc::Layout, cell::Cell, ptr};
 #[derive(Clone, Copy)]
 struct Ledger {
     watched: Option<Layout>,
-    fail_next: bool,
+    skip: usize,
+    deny: usize,
     failures: usize,
     attempts: usize,
     allocations: usize,
@@ -18,7 +19,8 @@ struct Ledger {
 impl Ledger {
     const EMPTY: Self = Self {
         watched: None,
-        fail_next: false,
+        skip: 0,
+        deny: 0,
         failures: 0,
         attempts: 0,
         allocations: 0,
@@ -41,7 +43,10 @@ pub(super) fn denied(layout: Layout) -> bool {
         if l.watched == Some(layout) {
             l.attempts += 1;
         }
-        if core::mem::take(&mut l.fail_next) {
+        if l.skip > 0 {
+            l.skip -= 1;
+        } else if l.deny > 0 {
+            l.deny -= 1;
             l.failures += 1;
             denied = true;
         }
@@ -82,12 +87,18 @@ impl Probe {
         Self
     }
     pub(super) fn fail_next(&self) {
-        update(|l| l.fail_next = true);
+        self.fail_after(0, 1);
+    }
+    pub(super) fn fail_after(&self, skip: usize, deny: usize) {
+        update(|l| {
+            l.skip = skip;
+            l.deny = deny
+        });
     }
     pub(super) fn counts(&self) -> (usize, usize, usize, usize, usize) {
         LEDGER.with(|cell| {
             let l = cell.get();
-            assert!(!l.overflow && !l.fail_next);
+            assert!(!l.overflow && l.deny == 0);
             (
                 l.attempts,
                 l.allocations,
@@ -102,7 +113,7 @@ impl Drop for Probe {
     fn drop(&mut self) {
         LEDGER.with(|cell| {
             let l = cell.replace(Ledger::EMPTY);
-            assert!(!l.overflow && !l.fail_next);
+            assert!(!l.overflow && l.deny == 0);
             assert!(
                 l.live.iter().all(|p| p.is_null()),
                 "watched allocation leaked"

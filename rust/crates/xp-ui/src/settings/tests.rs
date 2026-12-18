@@ -27,7 +27,7 @@ unsafe extern "C" fn height(_: *mut c_void, _: *const c_char, _: i32, _: u8, _: 
 unsafe extern "C" fn line(_: *mut c_void, _: i32) -> i32 {
     1
 }
-fn services(count: u16) -> Services {
+pub(super) fn services(count: u16) -> Services {
     Services {
         context: core::ptr::null_mut(),
         row: Some(row),
@@ -38,7 +38,7 @@ fn services(count: u16) -> Services {
         reserved: 0,
     }
 }
-fn layout() -> Layout {
+pub(super) fn layout() -> Layout {
     let mut l = Layout {
         kind: 2,
         ..Layout::default()

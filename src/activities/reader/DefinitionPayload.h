@@ -54,13 +54,8 @@ class DefinitionPayload {
   static XpDefinitionSelectionView selectionView(XpDefinitionPayloadStorage*);
   void* selectionChild(GfxRenderer& renderer, MappedInputManager& input, const XpDefinitionSelectionRequest& request,
                        XpUiRect body);
-  void drawBody(GfxRenderer& renderer, int fontId, int x, int startY, int currentPage) const;
   std::unique_ptr<Page> bandPlainPage(const GfxRenderer& renderer, int fontId, int page) const;
   void drawHeader(const GfxRenderer& renderer, XpUiRect bounds, int page, int pages) const;
 
   static bool reserveLines(Slot& next, size_t count);
-
- private:
-  static void drawPlainBody(const GfxRenderer& renderer, const Slot& content, int fontId, int x, int startY,
-                            int currentPage);
 };

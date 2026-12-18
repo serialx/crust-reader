@@ -269,6 +269,11 @@ parent, then unlocks before delivering the result. Only `RESULT_CLIPPING`,
 including cancellation, enters Definition selection processing; other child
 returns, such as the frontlight panel, leave the viewer unchanged.
 
+For buffered drawing, [Definition](../../rust/crates/xp-ffi/src/app/epub/children/definition_view.rs)
+borrows the current styled Page arena or the wrapped plain spans under RenderLock.
+Rust scans and paints the same rows with the reader font. The native header
+and the separate band preparation and replay path retain their own resources.
+
 Selection processing releases temporary Pages before heap admission and the
 single source-to-owned-block copy. The synchronous native bridge keeps its
 `ActivityResult` alive until delivery returns, and the copy runs without

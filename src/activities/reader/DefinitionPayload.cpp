@@ -163,37 +163,6 @@ std::unique_ptr<Page> DefinitionPayload::bandPlainPage(const GfxRenderer& render
 }
 #endif
 
-void DefinitionPayload::drawBody(GfxRenderer& renderer, const int fontId, const int x, const int startY,
-                                 const int currentPage) const {
-  const auto& content = slots[0];
-  if (content.pages.empty()) {
-    drawPlainBody(renderer, content, fontId, x, startY, currentPage);
-    return;
-  }
-  content.pages[currentPage]->render(renderer, fontId, x, startY);
-}
-
-// Plain text needs a line buffer. Styled pages can enter the JPEG decoder here.
-[[gnu::noinline]] void DefinitionPayload::drawPlainBody(const GfxRenderer& renderer, const Slot& content,
-                                                        const int fontId, const int x, const int startY,
-                                                        const int currentPage) {
-  const auto& lines = content.lines;
-  const auto definition = content.textView();
-  const int linesPerPage = content.linesPerPage;
-  const int lineHeight = renderer.getLineHeight(fontId, SETTINGS.getReaderLineCompression());
-  char buf[MAX_LINE_BYTES + 1];
-  const int firstLine = currentPage * linesPerPage;
-  const int lastLine = std::min(firstLine + linesPerPage, static_cast<int>(lines.size()));
-  for (int i = firstLine; i < lastLine; i++) {
-    if (lines[i].len == 0) continue;
-    const size_t len = utf8SafeTruncateBuffer(definition.data() + lines[i].start,
-                                              std::min(static_cast<size_t>(lines[i].len), MAX_LINE_BYTES));
-    memcpy(buf, definition.data() + lines[i].start, len);
-    buf[len] = '\0';
-    renderer.drawText(fontId, x, startY + (i - firstLine) * lineHeight, buf, true,
-                      lines[i].bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
-  }
-}
 void* DefinitionPayload::selectionChild(GfxRenderer& renderer, MappedInputManager& input,
                                         const XpDefinitionSelectionRequest& request, const XpUiRect body) {
   const auto& content = slots[0];

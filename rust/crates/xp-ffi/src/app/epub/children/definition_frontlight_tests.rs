@@ -192,7 +192,7 @@ fn fixture() -> app::App {
         *p = physical();
         p.payload_native = native_payload;
         p.draw_header = header;
-        p.draw_body = body;
+        p.page_bytes = body;
         l
     };
     let leaves = &LEAVES;

@@ -698,8 +698,8 @@ typedef struct XpEpubLeaves {
   uint8_t (*child_definition_layout)(XpUiDefinitionLayout* out, int32_t x, int32_t y);
   void (*child_definition_draw_header)(const XpDefinitionPayloadStorage* storage, XpUiRect bounds, int32_t page,
                                        int32_t pages);
-  void (*child_definition_draw_body)(const XpDefinitionPayloadStorage* storage, int32_t font, int32_t x, int32_t y,
-                                     int32_t page);
+  // Borrow the validated styled arena under RenderLock. A plain definition has no arena.
+  XpAppText (*child_definition_page_bytes)(const XpDefinitionPayloadStorage* storage, int32_t page);
 #ifdef XP_APP_TEST
   void (*child_directional_hints)(const XpAppText labels[6]);
 #endif
@@ -1060,7 +1060,7 @@ XP_EPUB_LEAF_OFFSET(child_definition_selection_child, 149);
 XP_EPUB_LEAF_OFFSET(child_definition_selection_release, 150);
 XP_EPUB_LEAF_OFFSET(child_definition_layout, 151);
 XP_EPUB_LEAF_OFFSET(child_definition_draw_header, 152);
-XP_EPUB_LEAF_OFFSET(child_definition_draw_body, 153);
+XP_EPUB_LEAF_OFFSET(child_definition_page_bytes, 153);
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(child_directional_hints, 154);
 #endif

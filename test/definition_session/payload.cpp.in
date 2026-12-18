@@ -24,6 +24,34 @@ extern "C" bool xp_app_test_styled_source(XpAppText, bool, bool, XpUiRect);
 extern "C" bool xp_app_test_definition_selection(XpDefinitionSelectionView, int, int, void (*)(XpEpubHeap*),
                                                  bool (*)(void*, const uint8_t*, size_t));
 
+extern "C" void xp_app_test_definition_rows(XpDefinitionSelectionView, int, int, const XpUiCommand*,
+                                             void (*)(const XpUiCommand*, XpAppText));
+static void compareRows(DefinitionPayload& payload, GfxRenderer& renderer, int page) {
+  const auto view = DefinitionPayload::selectionView(reinterpret_cast<XpDefinitionPayloadStorage*>(&payload));
+  const int height = renderer.getLineHeight(0, SETTINGS.getReaderLineCompression());
+  using Row = std::tuple<int, bool, std::string>;
+  static std::vector<Row> painted;
+  painted.clear();
+  XpUiCommand command{};
+  command.rect = {5, 7, 100, 25};
+  command.font = 9;
+  xp_app_test_definition_rows(view, page, height, &command, [](const XpUiCommand* line, XpAppText text) {
+    assert(line->rect.x == 5 && line->font == 9 && line->max_lines == 0);
+    painted.emplace_back(line->rect.y, line->style == 1, std::string(reinterpret_cast<const char*>(text.data), text.len));
+  });
+  const auto& slot = payload.slots[0];
+  const auto text = slot.textView();
+  const int first = page * slot.linesPerPage;
+  std::vector<Row> expected;
+  for (int i = first; i < std::min(first + slot.linesPerPage, static_cast<int>(slot.lines.size())); ++i) {
+    const auto& line = slot.lines[i];
+    if (!line.len) continue;
+    const auto len = utf8SafeTruncateBuffer(text.data() + line.start, std::min<size_t>(line.len, 191));
+    expected.emplace_back(7 + (i - first) * height, line.bold, text.substr(line.start, len));
+  }
+  assert(painted == expected);
+}
+
 static size_t failPage = SIZE_MAX;
 static bool decodeSelection(void* output, const uint8_t* data, size_t length) {
   auto& pages = *static_cast<HtmlPages*>(output);
@@ -130,8 +158,9 @@ int main() {
     assert(selectPages(payload, renderer, 0));
     HalMemory::available = 1024 * 1024;
     renderer.lastSpacing = 0;
-    payload.drawBody(renderer, 0, 0, 7, 0);
-    assert(renderer.lastSpacing == 1.25f && renderer.paintedRows == std::vector<int>({7, 17}));
+    compareRows(payload, renderer, 0);
+    assert(renderer.lastSpacing == 1.25f);
+    compareRows(payload, renderer, 1);
   }
   // Compare the production in-place fallback with the native converter on both owners.
   for (const std::string& source : std::vector<std::string>{
@@ -152,6 +181,7 @@ int main() {
       const auto* data = slot.textView().data();
       assert(prepare(p, renderer, true, {0, 0, 17, 25}));
       assert(slot.textView().data() == data && slot.textView() == htmlToPlainText(source, DICTIONARY_PLAIN_HEADWORD_MARKER));
+      for (int page = 0; page < slot.totalPages(); ++page) compareRows(p, renderer, page);
       if (source.starts_with("<H2")) assert(slot.lines.front().bold && slot.lines.front().start == 1);
     }
   }
@@ -195,6 +225,7 @@ int main() {
         }
         if (!styled) {
           for (int page = slot.totalPages() - 1; page >= 0; --page) {
+            compareRows(payload, renderer, page);
             oracle.content.selectionPage = page;
             oracle.lookup->selectionPages.clear();
             assert(selectPages(payload, renderer, page) && oracle.buildPlainSelectionPages());

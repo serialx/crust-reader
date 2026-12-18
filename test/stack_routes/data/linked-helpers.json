@@ -157,6 +157,10 @@
     [
       [
         "<xp_ffi::InternalHeap as core::alloc::global::GlobalAlloc>::alloc"
+      ],
+      [
+        "alloc::alloc::alloc",
+        "<xp_ffi::InternalHeap as core::alloc::global::GlobalAlloc>::alloc"
       ]
     ]
   ],

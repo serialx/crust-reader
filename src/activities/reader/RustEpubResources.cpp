@@ -2053,10 +2053,12 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
           [](const XpDefinitionPayloadStorage* storage, XpUiRect bounds, int32_t page, int32_t pages) {
             DefinitionPayload::get(storage).drawHeader(*target, bounds, page, pages);
           },
-      .child_definition_draw_body =
-          [](const XpDefinitionPayloadStorage* storage, int32_t font, int32_t x, int32_t y, int32_t page) {
-            DefinitionPayload::get(storage).drawBody(*target, font, x, y, page);
-          },
+      .child_definition_page_bytes = [](const XpDefinitionPayloadStorage* storage, int32_t page) -> XpAppText {
+        const auto& pages = DefinitionPayload::get(storage).slots[0].pages;
+        if (static_cast<size_t>(page) >= pages.size()) return {};
+        const auto bytes = pages[page]->sourceBytes();
+        return {bytes.data(), bytes.size()};
+      },
 #ifdef XP_APP_TEST
       .child_directional_hints =
           [](const XpAppText* labels) { readerLookup::directionalHints(*target, *mapped, labels); },

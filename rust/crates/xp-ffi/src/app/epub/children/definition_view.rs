@@ -41,6 +41,47 @@ impl Drawing<'_> {
         }
         result
     }
+    // Borrow only for this pass. Font prewarming can change the live render target.
+    #[inline(never)]
+    unsafe fn body(&self, command: &Command, clip: Rect, page: i32) {
+        let fonts = self.services.font_owner;
+        let settings = self.leaves.settings(fonts, true);
+        let font = settings.font;
+        let payload = self.owner.payload.get();
+        let arena = (self.owner.physical.page_bytes)(payload, page);
+        if let Some(bytes) = arena.bytes().filter(|b| !b.is_empty()) {
+            super::super::page_view::View::Arena(bytes).paint(
+                self.leaves,
+                font,
+                command.rect.x.into(),
+                command.rect.y.into(),
+            );
+            return;
+        }
+        #[cfg(not(feature = "app-test"))]
+        {
+            use xp_core::textm::{self, native::Engine};
+            let view = (self.owner.physical.selection_view)(payload);
+            let engine = Engine::new(crate::font_registry::xp_font_registry_provider(fonts.get()));
+            let compression = crate::settings::xp_setting_line_compression(
+                settings.font_family.len != 0,
+                settings.line_spacing,
+            );
+            let height = textm::compressed_line_height(&engine.face(font), compression);
+            let line = Command {
+                font,
+                rect: command.rect,
+                ..Default::default()
+            };
+            plain_rows(view, page, height, line, |line, text| {
+                crate::app::text_paint::paint(line, clip, text);
+            });
+        }
+        // Synthetic session payloads have no rows. The payload oracle supplies the spans directly.
+        #[cfg(feature = "app-test")]
+        let _ = clip;
+    }
+
     unsafe extern "C" fn valid(_: *mut c_void, handle: u32, generation: u32) -> u8 {
         u8::from(
             generation == 1
@@ -73,15 +114,7 @@ impl Drawing<'_> {
                     this.leaves
                         .font_begin(this.prewarm, this.services.font_owner)
                 });
-                let body = || unsafe {
-                    (this.owner.physical.draw_body)(
-                        this.owner.payload.get(),
-                        this.leaves.settings(this.services.font_owner, true).font,
-                        i32::from(command.rect.x),
-                        i32::from(command.rect.y),
-                        state.page,
-                    )
-                };
+                let body = || unsafe { this.body(command, clip, state.page) };
                 body();
                 if this.started.get() {
                     unsafe { this.leaves.font_finish(this.prewarm) };
@@ -94,6 +127,51 @@ impl Drawing<'_> {
         }
     }
 }
+// The published slot lends the wrapped spans and their source until the render lock is released.
+unsafe fn plain_rows(
+    view: super::definition_physical::SelectionView,
+    page: i32,
+    height: i32,
+    mut line: Command,
+    mut paint: impl FnMut(&Command, abi::Text),
+) -> Option<()> {
+    let per_page = usize::try_from(view.per_page).ok()?;
+    let first = usize::try_from(page).ok()?.checked_mul(per_page)?;
+    if first >= view.count {
+        return None;
+    }
+    let text = view.text.bytes()?;
+    let count = per_page.min(view.count - first);
+    let rows = core::slice::from_raw_parts(view.lines.add(first), count);
+    let top = i32::from(line.rect.y);
+    for (i, row) in rows.iter().enumerate() {
+        if row.len != 0 {
+            let span = text
+                .get(row.start as usize..)?
+                .get(..usize::from(row.len).min(191))?;
+            let bytes = &span[..xp_core::utf8::safe_truncate(span)];
+            line.rect.y = (top + i as i32 * height) as i16;
+            line.style = row.bold.into();
+            paint(&line, abi::Text::from_bytes(bytes));
+        }
+    }
+    Some(())
+}
+
+#[cfg(feature = "app-test")]
+#[no_mangle]
+/// # Safety
+/// The payload oracle lends the text, rows and callback for this pass.
+pub unsafe extern "C" fn xp_app_test_definition_rows(
+    view: super::definition_physical::SelectionView,
+    page: i32,
+    height: i32,
+    line: &Command,
+    paint: unsafe extern "C" fn(&Command, abi::Text),
+) {
+    plain_rows(view, page, height, *line, |line, text| paint(line, text));
+}
+
 pub(super) fn footer(resources: &abi::Resources, state: &definition::State) {
     let empty = abi::TerminatedText::from_cstr(c"");
     let translate = |id| unsafe { resources.translate_terminated(id) };

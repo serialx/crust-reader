@@ -1044,6 +1044,32 @@ for label, row in spec["routes"].items():
             chain[i] = tree
 # These monomorphizations can fold into their caller or a sibling closure.
 text_read = "<xp_ffi::app::resources::Text>::read::<<xp_ffi::app::epub::book_owner::cache::Cursor>::text::{closure#0}>"
+# Definition paints the borrowed rows or arena after the data loan returns.
+definition_draw = "<xp_ffi::app::epub::children::definition_view::Drawing>::draw"
+definition_body = definition_draw.removesuffix("draw") + "body"
+body_leaf, = [e["callee"] for e in att["edges"] if e["caller"] == definition_draw
+              and "XpDefinitionPayloadStorage const*, long, long, long, long" in e["callee"]]
+assert body_leaf not in by_name
+att["edges"] = [e for e in att["edges"] if e["callee"] != body_leaf]
+for row in spec["routes"].values():
+    chain = row["segments"]
+    if body_leaf not in chain:
+        continue
+    i = chain.index(body_leaf)
+    assert chain[i-1] == definition_draw and chain[i+1].startswith("DefinitionPayload::drawBody(")
+    if "xp_page_paint" in chain:
+        chain[i:chain.index("xp_page_paint")+1] = [
+            definition_body, "<xp_ffi::app::epub::page_view::View>::paint",
+            "xp_ffi::page_render::direct::paint_current",
+            "xp_ffi::page_render::direct::paint_request_current"]
+    elif "xp_native_draw_pixels" in chain:
+        chain[i:chain.index("xp_native_draw_pixels")+1] = [
+            definition_body, "xp_ffi::app::text_paint::paint", "xp_ffi::app::text_paint::draw",
+            "<xp_ffi::text_run::Run>::paint_styled"]
+    else:
+        assert i + 2 == len(chain)
+        chain[i:] = [definition_body]
+
 proof["folded_render"] = {}
 for name, row in spec["routes"].items():
     steps = row["segments"]

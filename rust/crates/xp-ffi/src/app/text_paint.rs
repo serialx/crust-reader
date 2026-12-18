@@ -43,7 +43,7 @@ extern "C" {
     pub(crate) static XP_APP_TEXT_FACTS: Facts;
 }
 
-// The caller holds the render lock and lends a terminated label through the last glyph.
+// The caller holds the render lock and lends text.len bytes through the last glyph. Definition rows need no trailing NUL.
 #[inline(never)]
 pub(super) unsafe fn paint(c: &Command, clip: Rect, text: abi::Text) {
     let mut target = MaybeUninit::uninit();

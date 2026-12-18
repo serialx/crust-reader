@@ -90,8 +90,8 @@ def rebind(spec, calls, source_attestations, output):
                     "GfxRenderer::drawText("
                 ):
                     plain = "DefinitionPayload::drawPlainBody(GfxRenderer const&, DefinitionPayload::Slot const&, int, int, int, int)"
-                    if plain in by_name:
-                        new_route.append(plain)
+                    # Replay x3-default.patch before the audit binds the Rust body paths.
+                    new_route.append(plain)
                 if (
                     before.startswith("DefinitionPayload::prepareDefinition(")
                     and new == "xp_font_cache_release"

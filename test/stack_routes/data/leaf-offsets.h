@@ -114,7 +114,7 @@ XP_EPUB_LEAF_OFFSET(child_definition_selection_child, 112);
 XP_EPUB_LEAF_OFFSET(child_definition_selection_release, 113);
 XP_EPUB_LEAF_OFFSET(child_definition_layout, 114);
 XP_EPUB_LEAF_OFFSET(child_definition_draw_header, 115);
-XP_EPUB_LEAF_OFFSET(child_definition_draw_body, 116);
+XP_EPUB_LEAF_OFFSET(child_definition_page_bytes, 116);
 XP_EPUB_LEAF_OFFSET(child_dictionary_popup_layout, 117);
 XP_EPUB_LEAF_OFFSET(child_wait_paint, 118);
 XP_EPUB_LEAF_OFFSET(clipping_physical, 119);

@@ -93,7 +93,7 @@ pub struct DefinitionPhysical {
     pub selection_release: unsafe extern "C" fn(*mut PayloadStorage),
     pub layout: unsafe extern "C" fn(*mut xp_ui::dictionary::definition::Layout, i32, i32) -> u8,
     pub draw_header: unsafe extern "C" fn(*const PayloadStorage, xp_ui::scene::Rect, i32, i32),
-    pub draw_body: unsafe extern "C" fn(*const PayloadStorage, i32, i32, i32, i32),
+    pub page_bytes: unsafe extern "C" fn(*const PayloadStorage, i32) -> Text,
 }
 
 const _: () = {
@@ -184,7 +184,7 @@ impl DefinitionPhysical {
         ) {
             panic!("definition header")
         }
-        unsafe extern "C" fn body(_: *const PayloadStorage, _: i32, _: i32, _: i32, _: i32) {
+        unsafe extern "C" fn page_bytes(_: *const PayloadStorage, _: i32) -> Text {
             panic!("definition body")
         }
         Self {
@@ -202,7 +202,7 @@ impl DefinitionPhysical {
             selection_release: storage,
             layout,
             draw_header: header,
-            draw_body: body,
+            page_bytes,
         }
     }
 }

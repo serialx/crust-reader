@@ -9,7 +9,7 @@ use sax::{Events, Sax};
 
 mod links;
 mod resolve;
-mod sax;
+pub(crate) mod sax;
 use links::Link;
 pub use resolve::Resolver;
 

@@ -43,3 +43,14 @@ SDK backend. The seven plugin catalog fixtures use the existing SDK adapter.
 and template expansions with live runs of the unmodified SDK parsers. On
 selected successful inputs it denies each Rust allocation in turn, including
 XML and text storage. No golden files are written.
+
+## Plugin catalog list consumers
+
+With the same build, run
+`ctest --test-dir build/test -R '^PluginCatalogRustConsumer$' --output-on-failure`.
+This compares the Rust XML and JSON plugin lists with the pinned SDK for six
+read sizes. It checks the seven frozen XML fixtures, the raw fields and file
+names of every emitted row, and the final status after malformed or oversized
+input. Selected cases deny every allocation in the Rust parser in turn. The
+sink drops each row during fault injection. This test does not exercise SD
+operations, transport, sorting or screen rendering.

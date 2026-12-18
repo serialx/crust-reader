@@ -1,5 +1,7 @@
 //! Host driver for test/expat_compat. No OPDS parser is linked into xp-core
 //! in a normal build yet. The XML core is the regular library dependency.
+#[path = "../src/catalog_list/mod.rs"]
+mod catalog_list;
 #[path = "../src/opds/mod.rs"]
 #[allow(dead_code)]
 mod opds;
@@ -106,11 +108,121 @@ fn report(feed: &Feed, failed: bool, total: bool) {
     entries(feed, &feed.facets);
 }
 
+fn catalog_xml(
+    mode: &str,
+    data: &[u8],
+    size: usize,
+    sink: impl FnMut(catalog_list::xml::Row) -> Result<(), Error>,
+) -> Result<(), Error> {
+    use catalog_list::xml::{List, Options};
+    let options = Options {
+        item: b"response",
+        container: b"collection",
+        selectors: [
+            if mode == "catalog" {
+                b"href"
+            } else {
+                b"link@href"
+            },
+            b"displayname",
+            b"author",
+            b"@id",
+        ],
+        request: b"https://example.org/books/",
+        skip_self: true,
+        resolve_urls: true,
+        extensions: &[b".epub"],
+    };
+    let mut parser = List::new(options, catalog_list::CAPTURE_BUDGET, sink)?;
+    for chunk in data.chunks(size.min(2048)) {
+        parser.write(chunk)?;
+    }
+    parser.finish()
+}
+
+fn catalog_json(
+    mode: &str,
+    data: &[u8],
+    size: usize,
+    sink: impl FnMut(catalog_list::json::Row) -> Result<(), Error>,
+) -> Result<(), Error> {
+    use catalog_list::json::{List, Paths};
+    let paths = Paths {
+        items: if mode == "catalog-nested" {
+            b"_embedded.items"
+        } else {
+            b""
+        },
+        fields: [
+            b"title",
+            b"authors.0.name",
+            b"id",
+            b"link.url",
+            b"version",
+            b"base",
+        ],
+        files: b"files",
+    };
+    let mut parser = List::new(paths, catalog_list::CAPTURE_BUDGET, sink)?;
+    for chunk in data.chunks(size.min(1024)) {
+        parser.write(chunk)?;
+    }
+    parser.finish()
+}
+
+fn catalog(mode: &str, data: &[u8], size: usize) {
+    let deny = mode.starts_with("deny-");
+    let mode = mode.strip_prefix("deny-").unwrap_or(mode);
+    match mode {
+        "catalog" | "catalog-attributes" => {
+            if deny {
+                return faults(|| catalog_xml(mode, data, size, |_| Ok(())));
+            }
+            let mut rows = Vec::new();
+            let result = catalog_xml(mode, data, size, |row| {
+                rows.push(row);
+                Ok(())
+            });
+            println!("{} {}", result.is_ok() as u8, rows.len());
+            for row in rows {
+                println!("{}", row.directory as u8);
+                for field in [row.url, row.title, row.author, row.id] {
+                    value(&field)
+                }
+            }
+        }
+        "catalog-json" | "catalog-nested" => {
+            if deny {
+                return faults(|| catalog_json(mode, data, size, |_| Ok(())));
+            }
+            let mut rows = Vec::new();
+            let result = catalog_json(mode, data, size, |row| {
+                rows.push(row);
+                Ok(())
+            });
+            println!("{} {}", result.is_ok() as u8, rows.len());
+            for row in rows {
+                for field in row.fields {
+                    value(&field)
+                }
+                println!("{}", row.files.len());
+                for file in row.files {
+                    value(&file)
+                }
+            }
+        }
+        _ => panic!("unknown catalog mode"),
+    }
+}
+
 fn main() {
     let args: Vec<_> = std::env::args().collect();
     let data = std::fs::read(&args[2]).unwrap();
     let size: usize = args[3].parse().unwrap();
     match args[1].as_str() {
+        mode if mode.starts_with("catalog") || mode.starts_with("deny-catalog") => {
+            catalog(mode, &data, size)
+        }
         "feed" | "feed-total" => {
             let mut sniff = Sniffer::default();
             let mut parser = None;

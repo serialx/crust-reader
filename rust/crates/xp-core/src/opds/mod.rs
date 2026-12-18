@@ -3,7 +3,7 @@
 extern crate alloc;
 pub mod atom;
 pub mod search;
-mod stream;
+pub(crate) mod stream;
 use alloc::vec::Vec;
 pub mod auth;
 pub mod client;

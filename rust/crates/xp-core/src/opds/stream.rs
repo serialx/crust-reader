@@ -3,7 +3,7 @@ use super::Error;
 use crate::xml::{Event, Kind, Parser};
 
 #[derive(Default)]
-pub(super) struct Stream {
+pub(crate) struct Stream {
     parser: Parser,
     failed: Option<Error>,
 }
@@ -12,7 +12,7 @@ pub(super) fn local(name: &[u8]) -> &[u8] {
     name.splitn(2, |&c| c == b':').last().unwrap_or_default()
 }
 
-pub(super) fn attr<'a>(e: &Event<'a>, key: &[u8], unqualified: bool) -> Option<&'a [u8]> {
+pub(crate) fn attr<'a>(e: &Event<'a>, key: &[u8], unqualified: bool) -> Option<&'a [u8]> {
     e.fields[1..].chunks_exact(2).find_map(|pair| {
         let name = &e.data[pair[0].range.clone()];
         let name = if unqualified { local(name) } else { name };

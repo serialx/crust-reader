@@ -8,6 +8,7 @@ set(COMPAT_CONSUMERS
   ${SDK_NETWORK}/Opds/src/Opds2Parser.cpp
   ${SDK_NETWORK}/JsonSax/src/StreamingJsonParser.cpp
   ${SDK_NETWORK}/CatalogList/src/XmlListParser.cpp
+  ${SDK_NETWORK}/CatalogList/src/JsonListParser.cpp
 )
 add_executable(ExpatConsumerBaseline ${COMPAT_CONSUMERS}
   ${REPO_ROOT}/test/vendor/expat/xmlparse.c
@@ -64,3 +65,6 @@ add_custom_target(opds_example ALL
 add_test(NAME OpdsRustConsumer COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/opds.py
   ${opds_target}/debug/examples/opds_oracle${CMAKE_EXECUTABLE_SUFFIX}
   $<TARGET_FILE:ExpatConsumerBaseline> $<TARGET_FILE:ExpatConsumerAdapter>)
+add_test(NAME PluginCatalogRustConsumer COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/catalog.py
+  ${opds_target}/debug/examples/opds_oracle${CMAKE_EXECUTABLE_SUFFIX}
+  $<TARGET_FILE:ExpatConsumerBaseline>)

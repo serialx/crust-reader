@@ -5,9 +5,9 @@ use super::{Error, Vec};
 use crate::json::reader::{self, Kind, SliceLexer, StringPolicy};
 
 const TOKEN: usize = 2047;
-pub(super) const DEPTH: usize = 32;
+pub(crate) const DEPTH: usize = 32;
 
-pub(super) trait Events {
+pub(crate) trait Events {
     fn open(&mut self, object: bool);
     fn close(&mut self, object: bool) -> Result<(), Error>;
     fn token(&mut self, kind: Kind, bytes: &[u8]) -> Result<(), Error>;
@@ -25,7 +25,7 @@ enum Scan {
 }
 
 #[derive(Default)]
-pub(super) struct Sax {
+pub(crate) struct Sax {
     scan: Scan,
     value: bool,
     arrays: u32,

@@ -1,3 +1,4 @@
+#include <JsonListParser.h>
 #include <OpdsFeedParser.h>
 #include <OpdsSearchTemplate.h>
 #include <OpenSearchDescParser.h>
@@ -32,6 +33,24 @@ void feed(Print& parser, const std::string& text, size_t chunk) {
     if (parser.write(reinterpret_cast<const uint8_t*>(text.data() + offset), n) != n) std::exit(3);
   }
   parser.flush();
+}
+struct Source {
+  const std::string& text;
+  size_t offset;
+  size_t chunk;
+};
+template <typename Parser>
+bool parseList(Parser& parser, const std::string& text, size_t chunk) {
+  Source source{text, 0, chunk};
+  return parser->parse(
+      [](void* ctx, char* out, size_t capacity) {
+        auto& s = *static_cast<Source*>(ctx);
+        const size_t n = std::min({capacity, s.chunk, s.text.size() - s.offset});
+        memcpy(out, s.text.data() + s.offset, n);
+        s.offset += n;
+        return static_cast<int>(n);
+      },
+      &source);
 }
 }  // namespace
 int main(int argc, char** argv) {
@@ -80,8 +99,23 @@ int main(int argc, char** argv) {
     feed(parser, text, chunk);
     std::cout << parser.error() << '\n';
     value(parser.getTemplate());
-  } else if (mode == "catalog") {
-    const std::string selectors[] = {"href", "displayname", "author", "@id"};
+  } else if (mode == "catalog-json" || mode == "catalog-nested") {
+    const std::string paths[] = {"title", "authors.0.name", "id", "link.url", "version", "base"};
+    const std::string* const selection[] = {&paths[0], &paths[1], &paths[2], &paths[3], &paths[4], &paths[5]};
+    std::vector<JsonListParser::Row> rows;
+    auto parser = std::make_unique<JsonListParser>(
+        mode == "catalog-nested" ? "_embedded.items" : "", selection, "files",
+        [](void* ctx, JsonListParser::Row& row) { static_cast<decltype(rows)*>(ctx)->push_back(std::move(row)); },
+        &rows);
+    const bool ok = parseList(parser, text, chunk);
+    std::cout << ok << ' ' << rows.size() << '\n';
+    for (const auto& row : rows) {
+      for (const auto& s : row.field) value(s);
+      std::cout << row.files.size() << '\n';
+      for (const auto& file : row.files) value(file);
+    }
+  } else if (mode == "catalog" || mode == "catalog-attributes") {
+    const std::string selectors[] = {mode == "catalog" ? "href" : "link@href", "displayname", "author", "@id"};
     const std::string* const selection[] = {&selectors[0], &selectors[1], &selectors[2], &selectors[3]};
     std::vector<XmlListParser::RawItem> rows;
     auto parser = std::make_unique<XmlListParser>(
@@ -93,20 +127,7 @@ int main(int argc, char** argv) {
     urls.resolveUrls = true;
     urls.extensions = {".epub"};
     parser->setUrlOptions(std::move(urls));
-    struct Source {
-      const std::string& text;
-      size_t offset;
-      size_t chunk;
-    } source{text, 0, chunk};
-    const bool ok = parser->parse(
-        [](void* ctx, char* out, size_t capacity) {
-          auto& s = *static_cast<Source*>(ctx);
-          const size_t n = std::min({capacity, s.chunk, s.text.size() - s.offset});
-          memcpy(out, s.text.data() + s.offset, n);
-          s.offset += n;
-          return static_cast<int>(n);
-        },
-        &source);
+    const bool ok = parseList(parser, text, chunk);
     std::cout << ok << ' ' << rows.size() << '\n';
     for (const auto& row : rows) {
       std::cout << row.isDir << '\n';

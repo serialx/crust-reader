@@ -35,10 +35,10 @@ Use the first target for C3 and the second for C61 (OnePage). You can skip
 the target and fetch commands for an MCU you do not build.
 
 ```sh
-rustup toolchain install 1.99.0 --profile minimal --component rustfmt,clippy,rust-src
-rustup target add --toolchain 1.99.0 riscv32imc-unknown-none-elf
+rustup toolchain install 1.99.1 --profile minimal --component rustfmt,clippy,rust-src
+rustup target add --toolchain 1.99.1 riscv32imc-unknown-none-elf
 python3 scripts/rust_sysroot.py riscv32imc-unknown-none-elf
-rustup target add --toolchain 1.99.0 riscv32imac-unknown-none-elf
+rustup target add --toolchain 1.99.1 riscv32imac-unknown-none-elf
 python3 scripts/rust_sysroot.py riscv32imac-unknown-none-elf
 ```
 

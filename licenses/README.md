@@ -56,8 +56,8 @@ Keep original notices when you update or copy third-party code.
 If you change third-party code, identify the changes under its license terms.
 
 The adler2 notices come from the crates.io adler2 2.0.1 archive pinned in
-`rust/Cargo.lock`. The Rust runtime notices come from the Rust 1.99.0 source
-at `rust-lang/rust@b940084d7eb6a299eb4bfeb8e34901bc051e7ac4` and the ESP
+`rust/Cargo.lock`. The Rust runtime notices come from the Rust 1.99.1 source
+at `rust-lang/rust@58cf8f9c35b355199727627d07ae34a4e2846d67` and the ESP
 toolchain 1.97.0.0 source at `esp-rs/rust@8ea53bcd7257011cbf96f6398551bdc650b04334`.
 Both contain the same root MIT and Apache license files and the same
 `library/compiler-builtins/LICENSE.txt` for `compiler_builtins` 0.1.160.

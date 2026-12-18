@@ -1,3 +1,7 @@
+add_executable(StoreLoadTest StoreLoadTest.cpp)
+target_link_libraries(StoreLoadTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(StoreLoadTest)
+
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_path(STORE_TEST_MBEDTLS library/base64.c
   HINTS $ENV{HOME}/.platformio/packages/framework-espidf/components/mbedtls/mbedtls)

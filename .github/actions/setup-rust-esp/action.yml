@@ -17,8 +17,8 @@ runs:
       env:
         RUST_TARGET: ${{ inputs.mcu == 'esp32c61' && 'riscv32imac-unknown-none-elf' || 'riscv32imc-unknown-none-elf' }}
       run: |
-        rustup toolchain install 1.99.0 --profile minimal --component rustfmt,clippy,rust-src
-        rustup target add --toolchain 1.99.0 "$RUST_TARGET"
+        rustup toolchain install 1.99.1 --profile minimal --component rustfmt,clippy,rust-src
+        rustup target add --toolchain 1.99.1 "$RUST_TARGET"
         python3 scripts/rust_sysroot.py "$RUST_TARGET"
 
     - name: Install Rust for ESP32-S3
@@ -38,7 +38,7 @@ runs:
       id: identity
       shell: bash
       env:
-        TOOLCHAIN: ${{ inputs.mcu == 'esp32s3' && 'esp' || '1.99.0' }}
+        TOOLCHAIN: ${{ inputs.mcu == 'esp32s3' && 'esp' || '1.99.1' }}
         MCU: ${{ inputs.mcu }}
       run: |
         library="$(rustc "+$TOOLCHAIN" --print sysroot)/lib/rustlib/src/rust/library"

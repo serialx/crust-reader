@@ -230,7 +230,7 @@ jobs:
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'boat-large' }}
     env:
       RUSTC_BOOTSTRAP: '1'
-      RUSTUP_TOOLCHAIN: '1.99.0'
+      RUSTUP_TOOLCHAIN: '1.99.1'
       CARGO_BUILD_JOBS: '1'
       CMAKE_BUILD_PARALLEL_LEVEL: ${{ github.event_name == 'pull_request' && '4' || '8' }}
       CTEST_PARALLEL_LEVEL: ${{ github.event_name == 'pull_request' && '4' || '8' }}

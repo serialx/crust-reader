@@ -126,8 +126,8 @@ for both copies of pioarduino. [CI](.github/workflows/ci.yml) lists the Python d
 Install the Rust compiler and fetch the locked dependencies while online.
 
 ```sh
-rustup toolchain install 1.99.0 --profile minimal --component rustfmt,clippy,rust-src
-rustup target add --toolchain 1.99.0 riscv32imc-unknown-none-elf
+rustup toolchain install 1.99.1 --profile minimal --component rustfmt,clippy,rust-src
+rustup target add --toolchain 1.99.1 riscv32imc-unknown-none-elf
 python3 scripts/rust_sysroot.py riscv32imc-unknown-none-elf
 ```
 

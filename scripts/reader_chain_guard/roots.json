@@ -152,7 +152,7 @@
     "rust/crates/xp-ffi/src/app/epub/section_owner/image.rs": "a508a0935d645aa0c77d644365708d59149c012c599a63cf82dafc3ea9d70eae",
     "rust/crates/xp-ffi/src/app/epub/settings.rs": "e23c3d8c4e3487d73f65bcf3918de1078d9631f908a61e6da5f1cfe7d7208548",
     "rust/crates/xp-ffi/src/app/resources.rs": "ce0a33fd064f19002a112df58e10fc89789145af2adb6108c1253f06d793761c",
-    "rust/rust-toolchain.toml": "78658521817949560efa836f837aa7b326cd58229a9a015804e0835d0560eff8",
+    "rust/rust-toolchain.toml": "f3407a5afbeeb4ef632998a98307a943f4eb29d8003dacd180fdbb7daa7b48a2",
     "scripts/build_rust.py": "9133311ec98419d79c515b5f1c2c83eacded884b300c98b572c3e313bb144863",
     "src/activities/RustAppResources.cpp": "a1141b3ae0334dc06c213f8e2996c0139628ea664096dd01263b27101b556187",
     "src/activities/reader/ClipSelectionActivity.cpp": "1c4e9e8e7afba448f6d86e9b70db60c1c1d3340cfb639287b07433575d567449",

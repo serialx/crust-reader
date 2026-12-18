@@ -53,6 +53,30 @@ class OracleTests(unittest.TestCase):
         self.write_manifest(self.new, refresh_requests=['fast', 'half'])
         self.assertFalse(compare(self.old, self.new)['passed'])
 
+    def test_virtual_wifi_row_swap_fails_comparison(self):
+        from PIL import ImageDraw
+
+        group = next(g for g in json.loads((HERE / 'screens.json').read_text())['groups']
+                     if g['id'] == 'wifi-populated')
+        self.assertEqual(group['fault'], 'wifi-scan')
+        for machine in ('x3', 'x4'):
+            steps = steps_for(group, machine)
+            shot = steps.index('shot:wifi-list')
+            self.assertEqual(steps[shot - 5:shot], ['press:confirm', 'mark:scan-started',
+                                                   'wait-log:Wi-Fi bands=', 'wait-log:Wi-Fi bands=', 'wait-quiet:1'])
+        names = ['PICSimLabWifi', 'Espressif', 'MasseyWifi']
+        for root, rows in [(self.old, names), (self.new, [names[1], names[0], names[2]])]:
+            image = Image.new('RGB', (160, 60), 'white')
+            draw = ImageDraw.Draw(image)
+            for i, ssid in enumerate(rows):
+                draw.text((0, i * 20), ssid, fill='black')
+            image.save(root / 'screen.png')
+            self.write_manifest(root, machine='x3-o0-d0-wifi-populated', id=group['screens'][0]['id'])
+        result = compare(self.old, self.new)
+        self.assertFalse(result['passed'])
+        self.assertTrue(result['results'][0]['refresh_equal'])
+        self.assertGreater(result['results'][0]['different_pixels'], 0)
+
     def test_refresh_count(self):
         self.write_manifest(self.new, panel_refreshes=3)
         self.assertFalse(compare(self.old, self.new)['passed'])

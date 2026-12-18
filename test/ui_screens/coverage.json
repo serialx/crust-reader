@@ -186,7 +186,8 @@
       "groups": [
         "calibre",
         "hotspot",
-        "wifi"
+        "wifi",
+        "wifi-populated"
       ]
     },
     {
@@ -207,7 +208,8 @@
         "plugins",
         "reader-sync",
         "transfer",
-        "wifi"
+        "wifi",
+        "wifi-populated"
       ],
       "activity": "WifiSelection"
     },
@@ -679,7 +681,8 @@
         "koreader",
         "library-search",
         "opds",
-        "wifi"
+        "wifi",
+        "wifi-populated"
       ],
       "activity": "KeyboardEntry"
     },
@@ -773,7 +776,8 @@
       "source": "src/activities/network/WifiSelectionPhysical.cpp",
       "status": "shared-implementation",
       "groups": [
-        "wifi"
+        "wifi",
+        "wifi-populated"
       ],
       "reason": "Radio/layout/SDK resource leaves for the Rust-owned Wi-Fi scene."
     },
@@ -864,7 +868,7 @@
     }
   ],
   "additional_limits": [
-    "Wi-Fi uses no access points. Empty scan, hidden SSID/password, and failed connection are captured; real AP lists, saved credentials, forget/save prompts, successful connections, and downstream network responses are not.",
+    "Wi-Fi covers empty and virtual scans, hidden network entry, failed connection and Save/Forget prompts. Real access points, successful connections and downstream network responses remain untested.",
     "BLE menu, enable, scan/no peers, and empty paired list are captured. Pairing, remote mapping/learning, disconnect/failure, and persisted peer states need an emulated or physical BLE peer.",
     "Crash is a GDB-forced second isRebootFromPanic return, not a real crash; SD error is an emulated SD-card eject before mount. Neither proves recovery or hardware fault behavior.",
     "Stock English text and built-in fonts only. Arbitrary translations, installed fonts, books, library sizes, content layout variants, and every setting combination are outside this finite matrix.",

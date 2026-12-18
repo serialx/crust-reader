@@ -734,6 +734,45 @@
       ]
     },
     {
+      "id": "wifi-populated",
+      "fault": "wifi-scan",
+      "screens": [
+        {
+          "id": "wifi-list",
+          "activity": "WifiSelection",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "mark:scan-started",
+            "wait-log:Wi-Fi bands=",
+            "wait-log:Wi-Fi bands="
+          ]
+        },
+        {
+          "id": "wifi-add-hidden",
+          "activity": "WifiSelection",
+          "steps": ["press:down", "press:down", "press:down"]
+        },
+        {
+          "id": "wifi-hidden-ssid",
+          "activity": "KeyboardEntry",
+          "steps": ["press:confirm"]
+        },
+        {
+          "id": "wifi-list-return",
+          "activity": "WifiSelection",
+          "steps": ["press:back"]
+        }
+      ]
+    },
+    {
       "id": "wifi",
       "fixture": "empty",
       "rotates": false,

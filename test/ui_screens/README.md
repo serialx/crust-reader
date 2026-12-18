@@ -54,10 +54,10 @@ boards and polarities. These are a separate generation from the original
 
 ## Coverage
 
-The current suite has 191 groups and 352 named states. All four orientations
+The current suite has 192 groups and 356 named states. All four orientations
 run for 29 groups. Clock runs only on X3 because the X4 profile lacks the RTC
-settings entry. The 762 board and polarity cases expand to 1,110 runs and
-2,056 screenshots when counted by orientation.
+settings entry. The 766 board and polarity cases expand to 1,114 runs and
+2,072 screenshots when counted by orientation.
 Historical counts below describe archived generations.
 
 `screens.json` declares each group, settings, fixture, ordered button sequence,
@@ -107,10 +107,10 @@ owners retire; every declared source path must still exist.
 This is a finite state-family matrix, not proof of every data-dependent screen or
 every combination of settings. In particular:
 
-- No access points are configured. Wi-Fi captures the empty list, hidden SSID and
-  password keyboards, and failed connection. OPDS, Calibre, OTA, font downloads,
+- Wi-Fi captures empty and three-network lists, hidden SSID and password
+  keyboards, failed connection and Save/Forget prompts. OPDS, Calibre, OTA, font downloads,
   clock sync, KOReader auth/sync, and plugin installation capture their offline
-  gates. Successful connections, AP/save/forget lists, service responses,
+  gates. Successful connections, service responses,
   downloads, and online details require further fixtures.
 - BLE captures the menu, enable, scan with no peers, and empty paired list.
   Pairing, mapping/learning, connected peers, and their errors need a BLE peer.
@@ -204,8 +204,8 @@ dependencies and cannot use the forced include below. For the full matrix,
 use the complete environment below before running these commands.
 
 The build directory must contain `firmware.bin`, `firmware.elf`, `bootloader.bin`,
-and `partitions.bin`. Boot, SD error and Crash also need the PlatformIO RISC-V GDB at
-its standard package path; `capture.py --gdb` can select another installed GDB.
+and `partitions.bin`. Boot, SD error, Crash and `wifi-populated` need PlatformIO's
+RISC-V GDB. Use `capture.py --gdb` to select another GDB with Python support.
 This logging build is for pixels and refresh policy, not performance equivalence
 with a release build.
 
@@ -394,8 +394,9 @@ not mean no refresh. The full raw evidence is retained for that distinction.
 All books, dictionary definitions, plugin help, BMP patterns, and settings are
 synthetic. EPUB ZIP timestamps are fixed. The XTC fixture reuses
 `test/xtc_diff/generate.py`, whose source hash is recorded. Every case receives a
-fresh card, fixed RTC `2026-01-01T09:00:00`, `--sleep off`, no turbo, no ghosting,
-and no access points. Normal captures wait for serial quiet and a settled panel.
+fresh card, fixed RTC `2026-01-01T09:00:00`, `--sleep off`, no turbo and no ghosting.
+Only `wifi-populated` enables virtual access points.
+Normal captures wait for serial quiet and a settled panel.
 Sleep captures first wait for `Entering deep sleep`, emitted by
 `enterDeepSleep()` after sleep rendering and display/storage shutdown, then use
 the normal `wait-quiet:1` panel-settling step. A quiet gap during cover generation
@@ -409,7 +410,21 @@ each button. The first reader paint
 uses `wait-quiet:2` for display stability so delayed font prewarming cannot swallow
 Select.
 
-For `reader-sync` and `clock-sync-wifi`, the final Confirm starts a scan.
+The `wifi-populated` group enables the three built-in access points on the
+isolated QEMU hub. In eink-qemu 0.10.0, `hw/misc/esp32s3_wifi.c:218` adds
+0–9 dB of jitter per frame. The strongest two networks are only 5 dB apart.
+The CLI pauses the guest to time button presses. The `scan-started` marker
+after the last press tells GDB when it can attach to the emulator's socket.
+At the first Arduino scan read, `fault.py` restores each network's nominal
+RSSI from `hw/misc/esp32_wifi_ap.c:65–69`, keeping the emulator's +96 offset.
+It logs the original order and readings in `gdb.log` and fails on a missing,
+duplicate or unexpected network. The driver records stay in place for
+firmware sorting. Expect PICSimLabWifi, Espressif, MasseyWifi and the hidden
+network option. To check repeatability, capture the same build twice with
+`--groups wifi-populated` and compare both directories with that selection.
+The comparison includes the list, hidden option, SSID keyboard and return.
+
+For `wifi-list`, `reader-sync` and `clock-sync-wifi`, the final Confirm starts a scan.
 The script waits for two `Wi-Fi bands=` records, one for the scan and one for
 the list. For `clipping-save`, it waits for `Reader action popup bands=` and
 then `Rendered page in` when the notice expires. Each wait consumes its match

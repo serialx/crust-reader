@@ -158,7 +158,7 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
     [[gnu::noinline]] static void saveState() { APP_STATE.saveToFile(); }
     [[gnu::noinline]] void rememberPath() { APP_STATE.openEpubPath = o.bookPath; }
     [[gnu::noinline]] void openNext() { activityManager.goToReader(*nonRenderResources().openPath); }
-    uint32_t command(uint8_t cmd, int32_t a, int32_t b) {
+    uint32_t command(uint8_t cmd, int32_t a, int32_t b, void* data) {
       switch (static_cast<XpUiReaderBaseCommand>(cmd)) {
         case XP_UI_READER_BASE_COMMAND_FORCE_REFRESH:
           o.queueForcedRefresh();
@@ -238,7 +238,8 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
           o.endOfBookOptions.reset();
           break;
         case XP_UI_READER_BASE_COMMAND_END_ALLOCATE:
-          o.endOfBookOptions = makeUniqueNoThrow<EndOfBookOptions>(o.renderer);
+          o.endOfBookOptions =
+              makeUniqueNoThrow<EndOfBookOptions>(o.renderer, *static_cast<const XpUiReaderListState*>(data));
           break;
         case XP_UI_READER_BASE_COMMAND_END_OOM:
           LOG_ERR("READER", "OOM: EndOfBookOptions");
@@ -248,11 +249,18 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
           break;
         case XP_UI_READER_BASE_COMMAND_END_RENDER:
           return o.endOfBookOptions->render(o.renderer, o.mappedInput);
-        case XP_UI_READER_BASE_COMMAND_END_INPUT:
-          nonRenderResources().openPath.emplace();
-          return static_cast<uint32_t>(o.endOfBookOptions->xtcInput(o.mappedInput, &*nonRenderResources().openPath,
-                                                                    MappedInputManager::homeButtonAction()));
+        case XP_UI_READER_BASE_COMMAND_END_INPUT: {
+          auto& frame = *static_cast<XpXtcEndInput*>(data);
+          auto& path = nonRenderResources().openPath;
+          if (a == XP_XTC_END_LOCK) {
+            path.emplace();
+            frame.loan =
+                o.endOfBookOptions->lockXtcInput(o.mappedInput, MappedInputManager::homeButtonAction(), frame.input);
+          } else {
+            o.endOfBookOptions->finishInput(frame.loan, frame.result, *path);
+          }
           break;
+        }
         case XP_UI_READER_BASE_COMMAND_OPEN_NEXT:
           openNext();
           break;
@@ -263,7 +271,7 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
           o.onReturnFromEndOfBook();
           break;
         case XP_UI_READER_BASE_COMMAND_FORMAT_INPUT:
-          return o.handleFormatInput();
+          return o.chapterMenu(static_cast<XpXtcMenuPhase>(a), *static_cast<XpXtcMenu*>(data));
           break;
         case XP_UI_READER_BASE_COMMAND_BACK:
           return o.handleBackNavigation();
@@ -324,23 +332,17 @@ uint8_t ReaderActivity::runBase(uint8_t operation, uint8_t a, uint8_t b) {
           [](void* p, uint8_t f) { return static_cast<Context*>(p)->read(f); },
           [](void* p, uint8_t f, uint32_t v) { static_cast<Context*>(p)->write(f, v); },
           [](void* p, uint8_t q) { return static_cast<Context*>(p)->query(q); },
-          [](void* p, uint8_t c, int32_t a, int32_t b
+          [](void* p, uint8_t c, int32_t a, int32_t b, void* data) -> uint32_t {
 #if defined(XP_SD_FONT_CATALOG) && !defined(XP_APP_TEST)
-             ,
-             void* fontEffect
-#endif
-             ) -> uint32_t {
-#if defined(XP_SD_FONT_CATALOG) && !defined(XP_APP_TEST)
-            if (fontEffect) {
-              auto& effect = *static_cast<XpUiReaderFontEffect*>(fontEffect);
-              if (c != XP_UI_READER_BASE_COMMAND_ENSURE_FONTS) return 0;
+            if (c == XP_UI_READER_BASE_COMMAND_ENSURE_FONTS && data) {
+              auto& effect = *static_cast<XpUiReaderFontEffect*>(data);
               effect.owner = sdFontSystem.registry().raw();
               sdFontSystem.fontEffect(static_cast<XpSdAction>(a), effect.settings, effect.token,
                                       static_cast<Context*>(p)->o.renderer);
               return 0;
             }
 #endif
-            return static_cast<Context*>(p)->command(c, a, b);
+            return static_cast<Context*>(p)->command(c, a, b, data);
           },
           [](void* p) -> XpUiReaderTurnInput {
             const auto& owner = static_cast<Context*>(p)->o;

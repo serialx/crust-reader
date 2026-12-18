@@ -332,6 +332,7 @@ impl crate::xtc::Texts for Resources {
 /// # Safety
 /// Resources and callbacks lend live immutable book metadata for the call.
 /// state is aligned, writable and disjoint from those resources.
+#[cfg(any(test, feature = "legacy-reader-oracles"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_ui_list_init(
     state: *mut crate::model::ListState,

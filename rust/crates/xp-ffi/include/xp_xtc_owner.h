@@ -17,7 +17,7 @@ typedef struct {
 // Names are NUL-terminated; name_len excludes the terminator.
 // inline_name is owner-private storage preserving the native short-name allocation shape.
 // Copying a row never transfers ownership of its name.
-typedef struct {
+typedef struct XpXtcChapterRow {
   const uint8_t* name;
   size_t name_len;
   uint8_t inline_name[16];

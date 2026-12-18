@@ -311,10 +311,12 @@ The end owner lends up to four labels and storage for 16 commands. Rust prepares
 the list, publishes the selection and hit layout under the input lock, then
 refreshes while the band source is installed. On teardown, `EndOfBookOptions`
 hands the receipt and book path to navigation, which reopens the labels.
-XTC still uses the native end painter. XTC and navigation replay use the theme
-sampler and the list init and view exports. EPUB reads one mapped frame and runs the Rust end-menu
-update under the widget lock. XTC calls the same update through
-`xp_ui_reader_end_update`. The list select, interest and update exports are test-only. The shared helper file remains until those actual callers move.
+XTC and navigation replay use the native theme sampler and painter. The
+[Rust reader loop](../../rust/crates/xp-ui/src/reader/base.rs) supplies the initial
+list state. Replay reuses the saved selection. Both use the same single-line
+[end rows](../../rust/crates/xp-ui/src/reader_chrome/list.rs) as EPUB. XTC and
+EPUB each sample one mapped frame and run the Rust end-menu update under the
+widget lock. Feedback and path construction follow unlock.
 `UtilityActivity` remains for `DetailsActivity`. The [frontlight panel](../../rust/crates/xp-ffi/src/app/frontlight.rs)
 owns the sheet, its published hit bank and the order of settings and light changes.
 [Native leaves](../../src/activities/util/FrontlightPanelActivity.cpp) lend settings fields
@@ -359,6 +361,12 @@ builder result before painting. Strict arena overflow invalidates the whole buil
 The reader Percent picker uses a separate narrow interval entry with 18 inline
 commands: it reports dropped drawing commands while still publishing the full
 interaction table. Its exhaustive host bound covers all normal drawing states.
+
+The Rust reader loop checks the touch menu gesture before button releases
+and gives a deferred page retry priority. For an XTC chapter menu it borrows
+the book’s chapter rows and selects the first inclusive range containing the
+current page, falling back to the first row. The native child copies the list
+state. Cancel leaves the page alone. A selection returns its start page.
 
 XTC allocates its arena once on entry, fallibly, and releases it on exit. On C3
 it contains 78 commands, two 32-hit buffers, four borrowed hint pointers and the next

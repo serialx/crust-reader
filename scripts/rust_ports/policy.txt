@@ -589,7 +589,6 @@ owned EPUB.end_close xp_native_draw_pixels textm # The outgoing end menu supplie
 owned EPUB.end_close xp_native_resolve textm # The outgoing end menu supplies its list reconstruction callback for the next presentation.
 owned EPUB.end_close xp_native_width textm # The outgoing end menu supplies its list reconstruction callback for the next presentation.
 owned EPUB.end_close xp_sd_font_prewarm font_sd # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_ui_reader_list_init ui # The outgoing end menu supplies its list reconstruction callback for the next presentation.
 owned EPUB.end_close xp_ui_reader_list_view ui # The outgoing end menu supplies its list reconstruction callback for the next presentation.
 owned EPUB.end_close xp_ui_reader_theme_compose ui # The outgoing end menu supplies its list reconstruction callback for the next presentation.
 

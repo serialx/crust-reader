@@ -2,6 +2,16 @@
 use crate::xtc::{self, ChapterAction, Entry, Header, OK, READ_ERROR};
 use core::{cell::Cell, ffi::c_void};
 
+// Stable chapter storage shared by the book owner and its read-only menu loan.
+#[repr(C)]
+pub struct XpXtcChapterRow {
+    pub name: *const u8,
+    pub name_len: usize,
+    pub inline_name: [u8; 16],
+    pub start_page: u16,
+    pub end_page: u16,
+}
+
 const FILE_NOT_FOUND: i32 = 1;
 const PAGE_OUT_OF_RANGE: i32 = 5;
 pub const MEMORY_ERROR: i32 = 8;

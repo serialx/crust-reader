@@ -27,7 +27,7 @@ def main():
     end_bytes = end_source.read_bytes()
     end_method = '\n'.join(method(end_bytes.decode(), sig) for sig in (
         'XpUiReaderEndInput EndOfBookOptions::lockInput(', 'void EndOfBookOptions::finishInput(',
-        'EndOfBookOptions::Action EndOfBookOptions::xtcInput('))
+        'XpUiReaderEndInput EndOfBookOptions::lockXtcInput('))
     template = (HERE / 'prepaint_input.cpp').read_text()
     assert template.count('// PREPAINT_METHODS') == 1
     fixture = template.replace('// PREPAINT_METHODS', end_method)
@@ -77,7 +77,7 @@ def main():
             assert 'observed.end_ready' in stderr and 'beforeFirstPaint' in stderr, stderr
             print(json.dumps({
                 'test_name': 'reader_prepaint_input', 'physical_button_cases': 8,
-                'scope': 'real EpubSession render_base/mark_end_ready; actual shared xtcInput; physical End widget fake',
+                'scope': 'real EpubSession render_base/mark_end_ready; actual lockXtcInput and finishInput; physical End widget fake',
                 'policy_replacements': ['BaseHooks.at_end=true', 'BaseHooks.end_rendered=noop',
                                         'BaseHooks.complete=noop'],
                 'observer': 'BaseHooks.mark records call; actual Rust mark_page_rendered still runs',

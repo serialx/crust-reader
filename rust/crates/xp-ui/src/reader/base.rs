@@ -1,8 +1,13 @@
 //! Shared reader lifecycle with borrowed resource callbacks and POD publication.
-use super::input::Turn;
+use super::input::{self, Turn};
 use super::thresholds::SKIP_HOLD_MS;
 use super::values;
+use crate::{
+    model::{Input, ListState},
+    reader_chrome::{EndInput, EndResult, ListModel},
+};
 use core::ffi::c_void;
+use xp_core::book_io::xtc_reader::XpXtcChapterRow;
 #[repr(u8)]
 #[derive(Clone, Copy)]
 pub enum Field {
@@ -94,10 +99,43 @@ pub enum Operation {
     Flush = 9,
     MenuActive = 10,
 }
-#[cfg(all(feature = "sd-font-catalog", not(feature = "legacy-reader-oracles")))]
+#[repr(i32)]
+enum MenuPhase {
+    Probe,
+    Buttons,
+    Rows,
+    Open,
+}
+
+#[repr(C)]
+struct ChapterMenu {
+    input: input::Services,
+    width: i32,
+    height: i32,
+    gesture: u8,
+    touch_controls: u8,
+    touch_menu: u8,
+    confirm: u8,
+    page: u32,
+    rows: *const XpXtcChapterRow,
+    count: usize,
+    initial: ListState,
+}
+
+#[repr(i32)]
+enum EndPhase {
+    Lock,
+    Finish,
+}
+
+#[repr(C)]
+struct EndFrame {
+    input: Input,
+    loan: EndInput,
+    result: EndResult,
+}
+
 pub type NativeCommand = unsafe extern "C" fn(*mut c_void, u8, i32, i32, *mut c_void) -> u32;
-#[cfg(not(all(feature = "sd-font-catalog", not(feature = "legacy-reader-oracles"))))]
-pub type NativeCommand = unsafe extern "C" fn(*mut c_void, u8, i32, i32) -> u32;
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Services {
@@ -140,14 +178,81 @@ impl Engine {
         unsafe { (self.query)(self.context, q as u8) }
     }
     fn c(&self, c: Command, a: i32, b: i32) -> u32 {
-        #[cfg(all(feature = "sd-font-catalog", not(feature = "legacy-reader-oracles")))]
-        unsafe {
-            (self.command)(self.context, c as u8, a, b, core::ptr::null_mut())
+        unsafe { (self.command)(self.context, c as u8, a, b, core::ptr::null_mut()) }
+    }
+    #[inline(never)]
+    fn chapter_menu(&self) -> bool {
+        // The mapped tap probe sets a held-time override. Sample it before
+        // asking for releases, and give a deferred page retry first refusal.
+        let mut menu: ChapterMenu = unsafe { core::mem::zeroed() };
+        let phase = |step: MenuPhase, menu: &mut ChapterMenu| unsafe {
+            (self.command)(
+                self.context,
+                Command::FormatInput as u8,
+                step as i32,
+                0,
+                core::ptr::from_mut(menu).cast(),
+            ) != 0
+        };
+        if !phase(MenuPhase::Probe, &mut menu) {
+            return false;
         }
-        #[cfg(not(all(feature = "sd-font-catalog", not(feature = "legacy-reader-oracles"))))]
-        unsafe {
-            (self.command)(self.context, c as u8, a, b)
+        let gesture = if menu.touch_controls == 0 && menu.gesture == 1 {
+            0
+        } else {
+            menu.gesture
+        };
+        menu.touch_menu =
+            u8::from(unsafe { input::menu(menu.input, gesture, menu.width, menu.height) });
+        if phase(MenuPhase::Buttons, &mut menu) {
+            self.op(Command::Update);
+            return true;
         }
+        if menu.confirm == 0 && menu.touch_menu == 0 {
+            return false;
+        }
+        if phase(MenuPhase::Rows, &mut menu) && !menu.rows.is_null() && menu.count != 0 {
+            // An oversized list still enters the child for its normal allocation
+            // and cancellation. Never form a slice for that case.
+            if menu.count <= u16::MAX as usize {
+                // The parent keeps the immutable rows alive until Open.
+                let rows = unsafe { core::slice::from_raw_parts(menu.rows, menu.count) };
+                menu.initial = crate::xtc::chapter_selection(rows, menu.page);
+            }
+            phase(MenuPhase::Open, &mut menu);
+        }
+        true
+    }
+    #[inline(never)]
+    fn end_input(&self) -> u32 {
+        let mut frame: EndFrame = unsafe { core::mem::zeroed() };
+        let phase = |step: EndPhase, frame: &mut EndFrame| unsafe {
+            (self.command)(
+                self.context,
+                Command::EndInput as u8,
+                step as i32,
+                0,
+                core::ptr::from_mut(frame).cast(),
+            )
+        };
+        // Only the allocation-free list update runs under the widget lock.
+        phase(EndPhase::Lock, &mut frame);
+        frame.result = unsafe { frame.loan.update(frame.input) };
+        phase(EndPhase::Finish, &mut frame);
+        u32::from(frame.result.action)
+    }
+    #[inline(never)]
+    fn allocate_end(&self) {
+        let mut initial = ListModel::new(0);
+        unsafe {
+            (self.command)(
+                self.context,
+                Command::EndAllocate as u8,
+                0,
+                0,
+                core::ptr::from_mut(&mut initial).cast(),
+            )
+        };
     }
     fn op(&self, c: Command) -> u32 {
         self.c(c, 0, 0)
@@ -178,7 +283,7 @@ impl Engine {
         if suppress || !self.menu_active() {
             return false;
         }
-        let result = match self.op(Command::EndInput) {
+        let result = match self.end_input() {
             values::END_OPEN_BOOK => {
                 self.op(Command::OpenNext);
                 true
@@ -220,7 +325,7 @@ impl Engine {
     fn input(&self) {
         self.remember();
         self.clear_end();
-        if self.menu(false) || self.op(Command::FormatInput) != 0 || self.op(Command::Back) != 0 {
+        if self.menu(false) || self.chapter_menu() || self.op(Command::Back) != 0 {
             return;
         }
         let touch = unsafe { (self.touch)(self.context) };
@@ -256,7 +361,7 @@ impl Engine {
     fn render(&self) {
         if self.q(Query::AtEnd) != 0 {
             if self.q(Query::HasEnd) == 0 {
-                self.op(Command::EndAllocate);
+                self.allocate_end();
                 if self.q(Query::HasEnd) == 0 {
                     self.op(Command::EndOom);
                 }
@@ -353,7 +458,10 @@ impl Engine {
     }
 }
 /// # Safety
-/// The borrowed callbacks are synchronous and valid for this call.
+/// The borrowed callbacks are synchronous and valid for this call. FormatInput
+/// lends the input services and the indicated number of immutable chapter rows
+/// through Open. EndInput must lend a valid exclusive list and optional disjoint
+/// hits from Lock until Finish. Neither callback may retain the frame.
 pub unsafe fn run(services: Services, operation: u8, a: bool, b: bool) -> u8 {
     run_with_fonts(services, operation, a, b, || {
         if let Some(engine) = Engine::new(services) {
@@ -390,6 +498,11 @@ pub unsafe fn run_with_fonts(
 }
 
 const _: () = {
+    let word = core::mem::size_of::<usize>();
+    assert!(core::mem::offset_of!(ChapterMenu, initial) == 6 * word + 16);
+    assert!(core::mem::size_of::<ChapterMenu>() == 6 * word + 56);
+    assert!(core::mem::offset_of!(EndFrame, result) == 48 + 3 * word);
+    assert!(core::mem::size_of::<EndFrame>() == 56 + 3 * word);
     assert!(Command::ForceRefresh as u8 == 48);
     assert!(Operation::MenuActive as u8 == 10);
     assert!(Field::Remembered as u8 == 0);
@@ -617,7 +730,6 @@ mod tests {
             op: u8,
             _: i32,
             _: i32,
-            #[cfg(all(feature = "sd-font-catalog", not(feature = "legacy-reader-oracles")))]
             _: *mut c_void,
         ) -> u32 {
             let c = &*p.cast::<Context>();

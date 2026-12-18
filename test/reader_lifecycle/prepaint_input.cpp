@@ -72,7 +72,15 @@ struct EndOfBookOptions {
   std::string fullPath(size_t index) const { return index == 0 ? "/next.epub" : ""; }
   XpUiReaderEndInput lockInput();
   void finishInput(const XpUiReaderEndInput&, XpUiReaderEndResult, std::string&);
-  Action xtcInput(const MappedInputManager&, std::string*, HomeButtonAction = HomeButtonAction::Ignore);
+  XpUiReaderEndInput lockXtcInput(const MappedInputManager&, HomeButtonAction, XpUiInput&);
+  Action xtcInput(const MappedInputManager& input, std::string* path,
+                  HomeButtonAction home = HomeButtonAction::Ignore) {
+    XpUiInput frame{};
+    auto loan = lockXtcInput(input, home, frame);
+    const auto result = xp_ui_reader_end_update(&loan, &frame);
+    finishInput(loan, result, *path);
+    return static_cast<Action>(result.action);
+  }
   void render(GfxRenderer&, const MappedInputManager&) {
     assert(loaded && !ready);
     if (atFirstPaint) atFirstPaint(*this);

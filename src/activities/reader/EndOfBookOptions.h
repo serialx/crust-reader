@@ -26,7 +26,6 @@ class EndOfBookOptions {
 
   static constexpr size_t MAX_SUGGESTIONS = 3;
 
-  explicit EndOfBookOptions(GfxRenderer& renderer);
   EndOfBookOptions(GfxRenderer& renderer, const XpUiReaderListState& initial) : renderer(renderer), state(initial) {}
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   ~EndOfBookOptions();
@@ -44,7 +43,7 @@ class EndOfBookOptions {
   // Borrow state until finishInput. No callbacks or allocation while locked.
   XpUiReaderEndInput lockInput();
   void finishInput(const XpUiReaderEndInput& loan, XpUiReaderEndResult result, std::string& path);
-  Action xtcInput(const MappedInputManager& input, std::string* openPath, HomeButtonAction home);
+  XpUiReaderEndInput lockXtcInput(const MappedInputManager& input, HomeButtonAction home, XpUiInput& frame);
 
   void view(uint8_t phase, XpEpubEndView& frame, const MappedInputManager& input);
 

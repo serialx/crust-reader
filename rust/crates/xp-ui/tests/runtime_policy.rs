@@ -601,3 +601,93 @@ fn theme_wire_modes_match_typed_composition_and_fail_without_publication() {
         0
     );
 }
+
+#[test]
+fn fixed_end_rows_match_the_native_single_line_callbacks() {
+    unsafe extern "C" fn label(_: *mut c_void, index: u16, out: *mut Row) -> u8 {
+        unsafe {
+            out.write(Row {
+                label: u32::from(index) + 1,
+                ..Row::default()
+            })
+        };
+        1
+    }
+    for count in 0..=5 {
+        for selected in 0..count.max(1) {
+            let state = ListModel::new(selected.into());
+            let mut data = Data::default();
+            let fixed = Rows {
+                context: (&mut data as *mut Data).cast(),
+                window: None,
+                row: None,
+                text_height: None,
+                text_width: Some(width),
+                line_height: Some(line),
+                count,
+                window_capacity: 4,
+                generation: 1,
+            };
+            let prepare = |rows: Rows, kind: Screen| {
+                let mut commands = [Command::default(); 16];
+                let buffer = Buffer {
+                    commands: commands.as_mut_ptr(),
+                    hits: core::ptr::null_mut(),
+                    command_capacity: 16,
+                    hit_capacity: 0,
+                };
+                let mut next = state;
+                let mut hits = Layout::default();
+                let mut scene: SceneView = unsafe { core::mem::zeroed() };
+                let ok = unsafe {
+                    xp_ui_reader_list_view(
+                        &state,
+                        kind as u8,
+                        &theme(),
+                        &rows,
+                        &buffer,
+                        &mut next,
+                        &mut scene,
+                        &mut hits,
+                    )
+                };
+                (ok, commands, scene.command_count, next.list, hits)
+            };
+            assert_eq!(prepare(fixed, Screen::Menu).0, 0);
+            assert_eq!(
+                prepare(
+                    Rows {
+                        row: Some(label),
+                        ..fixed
+                    },
+                    Screen::End
+                )
+                .0,
+                0
+            );
+            let actual = prepare(fixed, Screen::End);
+            if count > 4 {
+                assert_eq!(actual.0, 0);
+                continue;
+            }
+            assert_eq!(actual.0, 1);
+            let reference = prepare(
+                Rows {
+                    window: Some(window),
+                    row: Some(label),
+                    text_height: Some(height),
+                    ..fixed
+                },
+                Screen::End,
+            );
+            assert_eq!(reference.0, 1);
+            assert_eq!(actual.1, reference.1);
+            assert_eq!(actual.2, reference.2);
+            assert_eq!(actual.3, reference.3);
+            assert_eq!(actual.4.len(), reference.4.len());
+            for i in 0..actual.4.len() {
+                assert_eq!(actual.4.get(i), reference.4.get(i));
+            }
+        }
+    }
+}

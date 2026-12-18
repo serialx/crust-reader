@@ -48,6 +48,8 @@ typedef struct {
 
 typedef struct {
   void* context;
+  // For End with capacity four, omit window, row and text_height together
+  // to use the fixed Rust suggestion rows.
   // Prepare the existing bounded row window. No pointer may outlive its owner.
   uint8_t (*window)(void*, uint16_t first, uint16_t requested);
   uint8_t (*row)(void*, uint16_t index, XpUiReaderRow*);
@@ -104,11 +106,11 @@ extern const XpReaderIcons XP_READER_ICONS;
 
 #define XP_UI_READER_PANEL_PAGE 0x8000000eu
 
+// Historical host oracles only.
 void xp_ui_reader_list_init(XpUiReaderListState*, int32_t selected);
 // The common effect IDs retain their meanings. These family effects request
 // the existing bookmark/clipping action and deletion resource bindings.
 enum { XP_UI_READER_ACTIONS = 4, XP_UI_READER_DELETE = 5 };
-void xp_ui_reader_list_publish(XpUiReaderListState*, const XpUiReaderListState*, int32_t consumed_scroll);
 // View outputs remain unchanged on INVALID/CAPACITY; scratch commands may change.
 // Reader scenes have no hit array: buffer.hits may be null with capacity zero.
 uint8_t xp_ui_reader_list_view(const XpUiReaderListState*, uint8_t kind, const XpUiReaderTheme*, const XpUiReaderRows*,
@@ -128,6 +130,7 @@ typedef struct {
   int32_t open_row;  // -1 unless opening a suggestion
   uint8_t action, feedback;
 } XpUiReaderEndResult;
+// Historical host oracles only.
 XpUiReaderEndResult xp_ui_reader_end_update(XpUiReaderEndInput*, const XpUiInput*);
 
 #ifdef __cplusplus

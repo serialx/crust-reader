@@ -124,7 +124,8 @@ class LibraryListActivity:public Probe {
 class XtcReaderChapterSelectionActivity:public Probe {
  public:
  using Probe::Probe;
- struct Book {std::vector<int> getChapters()const{return {0,1,2};}} book,*xtc=&book;
+ bool xtc=true;
+ uint16_t chapterCount=3;
  XpUiListState state{};
  XpUiEffect updateRust(const XpUiInput&) override;
  XpUiInterest rustInterest(uint32_t now)const override{return xp_ui_list_interest(&state,now);}

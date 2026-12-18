@@ -259,6 +259,9 @@ struct EndOfBookOptions {
   bool menu = true;
   Action action = Action::None;
   explicit EndOfBookOptions(GfxRenderer&) { event("end-create"); }
+  EndOfBookOptions(GfxRenderer& renderer, const XpUiReaderListState& initial) : EndOfBookOptions(renderer) {
+    assert(initial.list.visible == 1 && initial.list.follow && initial.revealed == -1);
+  }
   ~EndOfBookOptions() { event("end-drop"); }
   bool menuActive() {
     event("end-active", menu);
@@ -272,6 +275,39 @@ struct EndOfBookOptions {
   bool render(GfxRenderer&, MappedInputManager&) {
     event("end-render");
     return false;
+  }
+  inline static XpUiListState selection{};
+  XpUiReaderEndInput lockXtcInput(MappedInputManager&, HomeButtonAction home, XpUiInput& input) {
+    assert(home == HomeButtonAction::Ignore);
+    input = {};
+    selection = {};
+    switch (action) {
+      case Action::None:
+        break;
+      case Action::Redraw:
+        input.released = XP_UI_NAV_NEXT;
+        break;
+      case Action::OpenBook:
+        input.released = XP_UI_CONFIRM;
+        break;
+      case Action::GoHome:
+        selection.selected = 1;
+        input.released = XP_UI_CONFIRM;
+        break;
+      case Action::LastPage:
+        input.released = XP_UI_BACK;
+        break;
+    }
+    XpUiReaderEndInput loan{};
+    loan.list = &selection;
+    loan.count = 2;
+    return loan;
+  }
+  void finishInput(const XpUiReaderEndInput&, XpUiReaderEndResult result, std::string& path) {
+    assert(result.action == static_cast<uint8_t>(action));
+    assert(result.open_row == (action == Action::OpenBook ? 0 : -1));
+    MappedInputManager input;
+    xtcInput(input, &path, HomeButtonAction::Ignore);
   }
   Action xtcInput(MappedInputManager&, std::string* p, HomeButtonAction home) {
     assert(home == HomeButtonAction::Ignore);
@@ -423,6 +459,13 @@ struct ReaderActivity : Activity {
   bool handleFormatInput() {
     event("format", format);
     return format;
+  }
+  bool chapterMenu(XpXtcMenuPhase phase, XpXtcMenu& menu) {
+    if (phase == XP_XTC_MENU_PROBE) {
+      menu.confirm = handleFormatInput();
+      return true;
+    }
+    return false;
   }
   bool handleBackNavigation() {
     event("back", back);

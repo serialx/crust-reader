@@ -1,6 +1,6 @@
 //! Reader-only C wire boundary. The shared runtime remains ABI 2.
 #[cfg(any(test, feature = "legacy-reader-oracles"))]
-use crate::model::{Effect, Interest};
+use crate::model::{Effect, Input, Interest};
 use crate::reader_chrome::hits::Layout;
 use crate::reader_chrome::{
     list::{Resources, Row, Screen, Theme},
@@ -14,7 +14,6 @@ use crate::scene::{Arena, Refresh};
 use crate::scene::{Rect, MAX_HITS};
 use crate::{
     ffi::{Buffer, SceneView},
-    model::Input,
     reader_chrome::{self, FootnoteState},
     scene::MAX_COMMAND_BYTES,
 };
@@ -84,14 +83,18 @@ impl Resources for ResourceAdapter {
         {
             return Err(Error::Invalid);
         }
-        let callback = self.rows.window.ok_or(Error::Invalid)?;
+        let Some(callback) = self.rows.window else {
+            return Ok(());
+        };
         if unsafe { callback(self.rows.context, first, requested) } == 0 {
             return Err(Error::Invalid);
         }
         self.unchanged()
     }
     fn row(&mut self, index: u16) -> Result<Row, Error> {
-        let callback = self.rows.row.ok_or(Error::Invalid)?;
+        let Some(callback) = self.rows.row else {
+            return reader_chrome::list::end_row(index, self.rows.count);
+        };
         let mut row = Row::default();
         if index >= self.rows.count || unsafe { callback(self.rows.context, index, &mut row) } == 0
         {
@@ -130,6 +133,7 @@ impl Resources for ResourceAdapter {
 
 /// # Safety
 /// A non-null state is aligned and writable for this call.
+#[cfg(any(test, feature = "legacy-reader-oracles"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_ui_reader_list_init(state: *mut ListModel, selected: i32) {
     if let Some(state) = unsafe { state.as_mut() } {
@@ -195,19 +199,6 @@ pub unsafe extern "C" fn xp_ui_reader_list_update(
     }
 }
 /// # Safety
-/// State is writable and next is readable, aligned and disjoint.
-#[no_mangle]
-pub unsafe extern "C" fn xp_ui_reader_list_publish(
-    state: *mut ListModel,
-    next: *const ListModel,
-    scroll: i32,
-) {
-    if let (Some(state), Some(next)) = (unsafe { state.as_mut() }, unsafe { next.as_ref() }) {
-        state.list.publish(&next.list, scroll);
-    }
-}
-
-/// # Safety
 /// Descriptors are aligned and live. Callback data stays valid for the call,
 /// with no reentry. Arrays and writable outputs are exclusive and disjoint
 /// from all descriptors. Scratch may change on failure; outputs do not.
@@ -241,10 +232,19 @@ pub unsafe extern "C" fn xp_ui_reader_list_view(
         return 0;
     }
     let rows_copy = unsafe { rows.read() };
-    if rows_copy.window.is_none()
-        || rows_copy.row.is_none()
+    // The end owner already holds every label. Only measurements need
+    // native resources, including when rebuilding a navigation receipt.
+    let end = kind == Screen::End
+        && rows_copy.count <= 4
+        && rows_copy.window_capacity == 4
+        && rows_copy.window.is_none()
+        && rows_copy.row.is_none()
+        && rows_copy.text_height.is_none();
+    if (!end
+        && (rows_copy.window.is_none()
+            || rows_copy.row.is_none()
+            || rows_copy.text_height.is_none()))
         || rows_copy.text_width.is_none()
-        || rows_copy.text_height.is_none()
         || rows_copy.line_height.is_none()
         || rows_copy.window_capacity == 0
         || rows_copy.window_capacity > 64
@@ -457,6 +457,7 @@ const _: () = {
 
 /// # Safety
 /// The XTC caller holds the widget lock and lends disjoint, live state and frame.
+#[cfg(any(test, feature = "legacy-reader-oracles"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_ui_reader_end_update(
     state: *mut reader_chrome::EndInput,

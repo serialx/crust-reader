@@ -203,6 +203,7 @@ pub unsafe extern "C" fn xp_ui_reader_touch(
 }
 /// # Safety
 /// Reader-family input callbacks and pointers obey xp_ui_reader.h and remain valid for the call.
+#[cfg(any(test, feature = "app-test"))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_reader_menu_gesture(

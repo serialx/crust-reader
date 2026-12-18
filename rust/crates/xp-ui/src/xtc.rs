@@ -4,6 +4,16 @@ use crate::{
     scene::{Arena, Command, Error, Kind, Rect},
 };
 
+pub(crate) fn chapter_selection(
+    rows: &[xp_core::book_io::xtc_reader::XpXtcChapterRow],
+    page: u32,
+) -> ListState {
+    let selected = rows
+        .iter()
+        .position(|row| (u32::from(row.start_page)..=u32::from(row.end_page)).contains(&page));
+    ListState::new(selected.unwrap_or(0) as i32)
+}
+
 pub const TITLE: u32 = 0x8000_0001;
 pub const EMPTY: u32 = 0x8000_0002;
 pub const FOOTER: u32 = 0x8000_0010;

@@ -3,6 +3,8 @@
 
 #include "xp_hal.h"
 #include "xp_ui.h"
+#include "xp_ui_reader_chrome.h"
+struct XpXtcChapterRow;
 #ifdef XP_SD_FONT_CATALOG
 #include "xp_font_registry.h"
 #endif
@@ -137,7 +139,9 @@ typedef struct {
 XpUiReaderTurnInput xp_ui_reader_buttons(const XpUiReaderInputServices*, const XpUiReaderInputConfig*);
 XpUiReaderTurnInput xp_ui_reader_touch(const XpUiReaderInputServices*, const XpUiReaderInputConfig*, int32_t width,
                                        int32_t height, uint8_t rtl);
+#ifdef XP_APP_TEST
 uint8_t xp_ui_reader_menu_gesture(const XpUiReaderInputServices*, uint8_t menu_gesture, int32_t width, int32_t height);
+#endif
 /* 0 unhandled, 1 file browser, 2 Home. C++ applies navigation after this returns. */
 uint8_t xp_ui_reader_back(const XpUiReaderInputServices*, uint8_t back_short_browser);
 /* Flags: bit 0 tap allowed, bit 1 swipe allowed. */
@@ -268,8 +272,8 @@ typedef enum {
   XP_UI_READER_BASE_COMMAND_END_LOAD = 25,
   /* a/b ignored; return ignored; paints child scene; may allocate/log/block. */
   XP_UI_READER_BASE_COMMAND_END_RENDER = 26,
-  /* a/b ignored; returns EndOfBookOptions Action ID; creates scoped output path and dispatches child input; may
-     allocate. */
+  /* a=LOCK or FINISH. LOCK creates the scoped path and lends the list under
+     the widget lock. FINISH commits and unlocks before any allocation. */
   XP_UI_READER_BASE_COMMAND_END_INPUT = 27,
   /* a/b ignored; return ignored; navigates using scoped path; may allocate/log/lock/block. */
   XP_UI_READER_BASE_COMMAND_OPEN_NEXT = 28,
@@ -277,7 +281,8 @@ typedef enum {
   XP_UI_READER_BASE_COMMAND_HOME = 29,
   /* a/b ignored; return ignored; returns to last page; may release resources/lock. */
   XP_UI_READER_BASE_COMMAND_RETURN_END = 30,
-  /* a/b ignored; returns consumed flag; runs format-specific input; may allocate/log/lock/block. */
+  /* a=XpXtcMenuPhase. PROBE reports a book, BUTTONS reports a retried page,
+     ROWS reports available chapters and OPEN pushes the child. May allocate/log/lock/block. */
   XP_UI_READER_BASE_COMMAND_FORMAT_INPUT = 31,
   /* a/b ignored; returns consumed flag; runs existing Back navigation; may allocate/log/lock/block. */
   XP_UI_READER_BASE_COMMAND_BACK = 32,
@@ -357,17 +362,36 @@ typedef struct {
   XpSdContinuation token;
 } XpUiReaderFontEffect;
 #endif
+// FORMAT_INPUT lends this frame for one loop. Rows stay immutable until OPEN,
+// which copies the selection before the native child can outlive the frame.
+typedef enum { XP_XTC_MENU_PROBE, XP_XTC_MENU_BUTTONS, XP_XTC_MENU_ROWS, XP_XTC_MENU_OPEN } XpXtcMenuPhase;
+typedef struct {
+  XpUiReaderInputServices input;
+  int32_t width, height;
+  uint8_t gesture, touch_controls, touch_menu, confirm;
+  uint32_t page;
+  const struct XpXtcChapterRow* rows;
+  size_t count;
+  XpUiListState initial;
+} XpXtcMenu;
+
+// END_INPUT samples the mapped frame before taking the widget lock. FINISH
+// releases the loan before feedback or constructing the selected path.
+enum { XP_XTC_END_LOCK, XP_XTC_END_FINISH };
+typedef struct {
+  XpUiInput input;
+  XpUiReaderEndInput loan;
+  XpUiReaderEndResult result;
+} XpXtcEndInput;
+
 typedef struct {
   void* context;
   uint32_t (*read)(void*, uint8_t);
   void (*write)(void*, uint8_t, uint32_t);
   uint32_t (*query)(void*, uint8_t);
-  uint32_t (*command)(void*, uint8_t, int32_t, int32_t
-#if defined(XP_SD_FONT_CATALOG) && !defined(XP_APP_TEST)
-                      ,
-                      void* font_effect
-#endif
-  );
+  // Optional synchronous data for FORMAT_INPUT, END_INPUT, END_ALLOCATE
+  // (initial XpUiReaderListState) or ENSURE_FONTS (XpUiReaderFontEffect).
+  uint32_t (*command)(void*, uint8_t, int32_t, int32_t, void* data);
   XpUiReaderTurnInput (*touch)(void*);
   XpUiReaderTurnInput (*buttons)(void*);
 } XpUiReaderBaseServices;
@@ -931,6 +955,10 @@ XP_UI_READER_BASE_ASSERT(offsetof(XpUiReaderBaseModel, refresh_requests) == 44);
 XP_UI_READER_BASE_ASSERT(offsetof(XpUiReaderBaseModel, end_ready) == 45);
 XP_UI_READER_BASE_ASSERT(offsetof(XpUiReaderBaseModel, page_rendered) == 46);
 XP_UI_READER_BASE_ASSERT(offsetof(XpUiReaderBaseModel, book_remembered) == 47);
+XP_UI_READER_BASE_ASSERT(offsetof(XpXtcMenu, initial) == 6 * sizeof(void*) + 16);
+XP_UI_READER_BASE_ASSERT(sizeof(XpXtcMenu) == 6 * sizeof(void*) + 56);
+XP_UI_READER_BASE_ASSERT(offsetof(XpXtcEndInput, result) == 48 + 3 * sizeof(void*));
+XP_UI_READER_BASE_ASSERT(sizeof(XpXtcEndInput) == 56 + 3 * sizeof(void*));
 XP_UI_READER_BASE_ASSERT(sizeof(XpUiReaderBaseServices) == 7 * sizeof(void*));
 XP_UI_READER_BASE_ASSERT(XP_UI_READER_BASE_ALIGNOF(XpUiReaderBaseServices) == XP_UI_READER_BASE_ALIGNOF(void*));
 XP_UI_READER_BASE_ASSERT(offsetof(XpUiReaderBaseServices, context) == 0 * sizeof(void*));

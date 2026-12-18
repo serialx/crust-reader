@@ -89,6 +89,17 @@ pub struct Row {
     pub reserved: [u8; 2],
 }
 
+/// End suggestions and Home occupy consecutive single-line label handles.
+pub fn end_row(index: u16, count: u16) -> Result<Row, Error> {
+    if index >= count || count > 4 {
+        return Err(Error::Invalid);
+    }
+    Ok(Row {
+        label: u32::from(index) + 1,
+        ..Default::default()
+    })
+}
+
 pub trait Resources {
     fn window(&mut self, first: u16, requested: u16) -> Result<(), Error>;
     fn row(&mut self, index: u16) -> Result<Row, Error>;

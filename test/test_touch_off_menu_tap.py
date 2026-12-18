@@ -9,8 +9,7 @@ import tempfile
 from rust_host import rust_link_flags
 
 ROOT = Path(__file__).resolve().parents[1]
-reader = (ROOT / "src/activities/reader/ReaderUtils.h").read_text()
-menu = reader[reader.index("inline bool isTouchMenuGesture("):reader.index("// One helper, blocking or deferred")]
+menu = (ROOT / "test/reader_lifecycle/xtc_menu.inc").read_text()
 
 harness = r"""
 #include <cassert>

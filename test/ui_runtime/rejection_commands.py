@@ -25,6 +25,10 @@ code = r'''
 #include <algorithm>
 #include <cassert>
 #include <memory>
+// The frozen ReaderChromeListActivity calls the old reader-specific wrapper.
+static void xp_ui_reader_list_publish(XpUiReaderListState* state, const XpUiReaderListState* next, int32_t scroll) {
+  xp_ui_list_publish(&state->list, &next->list, scroll);
+}
 static bool fail=false;
 static unsigned attempts=0;
 template<class T> std::unique_ptr<T> makeUniqueNoThrow(size_t n){++attempts;return fail?nullptr:std::make_unique<T>(n);}

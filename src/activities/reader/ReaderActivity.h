@@ -51,7 +51,7 @@ class ReaderActivity : public RustActivityAdapter {
   int getProgressPercent() const { return getScreenshotInfo().progressPercent; }
   virtual int getProgressBasisPoints() const { return getProgressPercent() * 100; }
 
-  virtual bool handleFormatInput() { return false; }
+  virtual bool chapterMenu(XpXtcMenuPhase phase, XpXtcMenu& menu) = 0;
   virtual bool pageTurn(bool isForward) = 0;
   virtual bool skipPages(int amount) { return pageTurn(amount > 0); }
   virtual bool isAtEndOfBook() const = 0;

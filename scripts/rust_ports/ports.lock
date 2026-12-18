@@ -100,7 +100,6 @@ EPUB.end_close xp_ui_plan_signature
 EPUB.end_close xp_ui_plan_text
 EPUB.end_close xp_ui_plan_text_cursor
 EPUB.end_close xp_ui_plan_triangle
-EPUB.end_close xp_ui_reader_list_init
 EPUB.end_close xp_ui_reader_list_view
 EPUB.end_close xp_ui_reader_theme_compose
 EPUB.input_raw_contact xp_hal_input_adc
@@ -366,7 +365,6 @@ Legacy.create xp_ui_library_publish
 Legacy.create xp_ui_library_row
 Legacy.create xp_ui_library_update
 Legacy.create xp_ui_library_view
-Legacy.create xp_ui_list_init
 Legacy.create xp_ui_list_interest
 Legacy.create xp_ui_list_publish
 Legacy.create xp_ui_list_update
@@ -401,11 +399,7 @@ Legacy.create xp_ui_reader_base_model_write
 Legacy.create xp_ui_reader_base_publish
 Legacy.create xp_ui_reader_base_run
 Legacy.create xp_ui_reader_buttons
-Legacy.create xp_ui_reader_end_update
-Legacy.create xp_ui_reader_list_init
-Legacy.create xp_ui_reader_list_publish
 Legacy.create xp_ui_reader_list_view
-Legacy.create xp_ui_reader_menu_gesture
 Legacy.create xp_ui_reader_refresh
 Legacy.create xp_ui_reader_session_note
 Legacy.create xp_ui_reader_session_render

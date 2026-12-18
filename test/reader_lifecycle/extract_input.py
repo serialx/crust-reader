@@ -8,6 +8,7 @@ from input_sources import reader_services
 
 repo, output = map(pathlib.Path, sys.argv[1:])
 source = (repo / "src/activities/reader/ReaderUtils.h").read_text()
+source += (repo / "test/reader_lifecycle/xtc_menu.inc").read_text()
 names = ["inline bool gestureAllowsSwipe(", "inline bool gestureAllowsTap(",
          "inline PageTurnResult detectPageTurn(",
          "inline TouchPageTurn detectTouchPageTurn(", "inline bool isTouchMenuTap(",

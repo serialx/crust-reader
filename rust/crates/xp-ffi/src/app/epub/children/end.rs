@@ -113,11 +113,7 @@ impl list::Resources for EndRows<'_> {
         }
     }
     fn row(&mut self, index: u16) -> Result<list::Row, Error> {
-        self.window(index, 1)?;
-        Ok(list::Row {
-            label: u32::from(index) + 1,
-            ..Default::default()
-        })
+        list::end_row(index, self.frame.count)
     }
     fn width(&mut self, h: u32, font: i32, style: u8) -> Result<i32, Error> {
         drawing::width(self.session.resources, self.text(h), font, style)

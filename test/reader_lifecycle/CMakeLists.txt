@@ -70,7 +70,7 @@ add_reader_test(reader_more_actions_session
 set(INPUT_METHODS ${CMAKE_CURRENT_BINARY_DIR}/input_methods.inc)
 add_custom_command(OUTPUT ${INPUT_METHODS}
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/extract_input.py ${REPO_ROOT} ${INPUT_METHODS}
-  DEPENDS extract_input.py extract.py ${REPO_ROOT}/src/activities/reader/ReaderUtils.h
+  DEPENDS extract_input.py extract.py xtc_menu.inc ${REPO_ROOT}/src/activities/reader/ReaderUtils.h
   VERBATIM)
 add_executable(ReaderInputOracle input_oracle.cpp ${INPUT_METHODS})
 target_include_directories(ReaderInputOracle PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${REPO_ROOT}/src/activities/reader)

@@ -1,7 +1,9 @@
 #include <xp_epub_session.h>
 #include <xp_ui_reader.h>
+#include <xp_xtc_owner.h>
 
 #include <cassert>
+#include <cstdlib>
 #include <cstring>
 #include <initializer_list>
 #include <limits>
@@ -229,6 +231,71 @@ static void inputPointers() {
   assert(!xp_ui_reader_toolbar_scroll(nullptr, 1, 10));
 }
 
+static void chapterMenu() {
+  struct Visit {
+    uint32_t page;
+    bool retry, empty;
+    unsigned probes = 0, buttons = 0, reads = 0, opens = 0, updates = 0;
+    int32_t selected = -1;
+    XpXtcChapterRow rows[3]{};
+  };
+  const auto turn = [](void*) -> XpUiReaderTurnInput { std::abort(); };
+  for (const auto page : {0u, 1u, 2u, 3u, 4u, 5u, 6u, UINT32_MAX}) {
+    for (bool retry : {false, true})
+      for (bool empty : {false, true}) {
+        Visit visit{page, retry, empty};
+        visit.rows[0].end_page = 1;
+        visit.rows[1].start_page = 1;
+        visit.rows[1].end_page = 2;
+        visit.rows[2].start_page = 4;
+        visit.rows[2].end_page = 5;
+        const XpUiReaderBaseServices services{
+            &visit,
+            [](void*, uint8_t) -> uint32_t { return 0; },
+            [](void*, uint8_t, uint32_t) {},
+            [](void*, uint8_t) -> uint32_t { return 0; },
+            [](void* p, uint8_t command, int32_t phase, int32_t, void* data) -> uint32_t {
+              auto& visit = *static_cast<Visit*>(p);
+              if (command == XP_UI_READER_BASE_COMMAND_UPDATE) {
+                ++visit.updates;
+                return 0;
+              }
+              assert(command == XP_UI_READER_BASE_COMMAND_FORMAT_INPUT);
+              auto& menu = *static_cast<XpXtcMenu*>(data);
+              switch (static_cast<XpXtcMenuPhase>(phase)) {
+                case XP_XTC_MENU_PROBE:
+                  ++visit.probes;
+                  return 1;
+                case XP_XTC_MENU_BUTTONS:
+                  assert(visit.probes == 1);
+                  ++visit.buttons;
+                  menu.confirm = 1;
+                  return visit.retry;
+                case XP_XTC_MENU_ROWS:
+                  assert(visit.buttons == 1);
+                  ++visit.reads;
+                  menu.page = visit.page;
+                  menu.rows = visit.rows;
+                  menu.count = visit.empty ? 0 : 3;
+                  return 1;
+                case XP_XTC_MENU_OPEN:
+                  assert(visit.reads == 1 && menu.initial.follow && menu.initial.visible == 1);
+                  ++visit.opens;
+                  visit.selected = menu.initial.selected;
+                  return 1;
+              }
+              std::abort();
+            },
+            turn,
+            turn};
+        xp_ui_reader_base_run(&services, XP_UI_READER_BASE_OPERATION_LOOP, 0, 0);
+        assert(visit.buttons == 1 && visit.updates == retry && visit.reads == !retry);
+        assert(visit.opens == (!retry && !empty));
+        if (visit.opens) assert(visit.selected == (page == 2 ? 1 : page == 4 || page == 5 ? 2 : 0));
+      }
+  }
+}
+
 static void basePointers() {
   uint32_t calls = 0;
   const XpUiReaderBaseServices complete{&calls,
@@ -241,7 +308,7 @@ static void basePointers() {
                                           ++*static_cast<uint32_t*>(p);
                                           return 0;
                                         },
-                                        [](void* p, uint8_t, int32_t, int32_t) -> uint32_t {
+                                        [](void* p, uint8_t, int32_t, int32_t, void*) -> uint32_t {
                                           ++*static_cast<uint32_t*>(p);
                                           return 0;
                                         },
@@ -271,6 +338,7 @@ static void basePointers() {
 
 int main() {
   basePointers();
+  chapterMenu();
   inputPointers();
   progressStatuses();
   links();

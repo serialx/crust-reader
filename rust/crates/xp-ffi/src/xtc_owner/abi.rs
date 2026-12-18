@@ -15,14 +15,7 @@ pub const OWNER_WORDS: usize = if core::mem::size_of::<usize>() == 4 {
 pub struct XpXtcOwnerStorage {
     pub words: [usize; OWNER_WORDS],
 }
-#[repr(C)]
-pub struct XpXtcChapterRow {
-    pub name: *const u8,
-    pub name_len: usize,
-    pub inline_name: [u8; 16],
-    pub start_page: u16,
-    pub end_page: u16,
-}
+pub use xp_core::book_io::xtc_reader::XpXtcChapterRow;
 #[repr(C)]
 pub struct XpXtcView {
     pub state: *const State,

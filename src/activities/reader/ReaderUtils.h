@@ -234,17 +234,6 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   return {turn.prev != 0, turn.next != 0, turn.held_ms};
 }
 
-// Reader menu opens on the menu edge-swipe or a center-third tap. Home-key
-// actions are configured separately from screen gestures.
-// Touch off disables the center tap but leaves swipe shortcuts available.
-inline bool isTouchMenuGesture(const GfxRenderer& renderer, const MappedInputManager& input) {
-  const auto services = inputServices(input);
-  const auto gesture = !SETTINGS.touchReaderControls && SETTINGS.showReaderMenu == CrossPointSettings::READER_MENU_TAP
-                           ? CrossPointSettings::READER_MENU_OFF
-                           : SETTINGS.showReaderMenu;
-  return xp_ui_reader_menu_gesture(&services, gesture, renderer.getScreenWidth(), renderer.getScreenHeight());
-}
-
 // One helper, blocking or deferred: the async form starts the refresh and
 // returns so the caller can overlap CPU work with the panel's refresh time.
 // Async callers must not touch the framebuffer until

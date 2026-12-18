@@ -134,37 +134,45 @@ bool XtcReaderActivity::loadBook() {
   return true;
 }
 
-void XtcReaderActivity::openChapterSelection() {
-  if (xtc && xtc->hasChapters() && !xtc->getChapters().empty()) {
-    startActivityForResult(std::make_unique<XtcReaderChapterSelectionActivity>(renderer, mappedInput, xtc, state.page),
-                           [this](const ActivityResult& result) {
-                             if (!result.isCancelled) {
-                               state.page = std::get<PageResult>(result.data).page;
-                               requestUpdate();
-                             }
-                           });
-  }
-}
-
-bool XtcReaderActivity::handleFormatInput() {
-  if (!xtc) {
-    return false;
-  }
-
-  // Enter chapter selection activity on Confirm release or touch menu gesture
-  const bool touchMenu = ReaderUtils::isTouchMenuGesture(renderer, mappedInput);
+bool XtcReaderActivity::chapterMenu(XpXtcMenuPhase phase, XpXtcMenu& menu) {
+  switch (phase) {
+    case XP_XTC_MENU_PROBE:
+      if (!xtc) return false;
+      menu.input = ReaderUtils::inputServices(mappedInput);
+      menu.width = renderer.getScreenWidth();
+      menu.height = renderer.getScreenHeight();
+      menu.gesture = SETTINGS.showReaderMenu;
+      menu.touch_controls = SETTINGS.touchReaderControls;
+      return true;
+    case XP_XTC_MENU_BUTTONS:
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  if ((mappedInput.wasReleased(MappedInputManager::Button::Confirm) ||
-       mappedInput.wasReleased(MappedInputManager::Button::Back) || touchMenu) &&
-      retryPage()) {
-    requestUpdate();
-    return true;
-  }
+      if ((mappedInput.wasReleased(MappedInputManager::Button::Confirm) ||
+           mappedInput.wasReleased(MappedInputManager::Button::Back) || menu.touch_menu) &&
+          retryPage())
+        return true;
 #endif
-  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm) || touchMenu) {
-    if (touchMenu && xtc->hasChapters() && !xtc->getChapters().empty()) haptic_feedback::touchAction();
-    openChapterSelection();
-    return true;
+      menu.confirm = mappedInput.wasReleased(MappedInputManager::Button::Confirm);
+      return false;
+    case XP_XTC_MENU_ROWS: {
+      if (!xtc->hasChapters()) return false;
+      const auto chapters = xtc->getChapters();
+      if (chapters.empty()) return false;
+      if (menu.touch_menu) haptic_feedback::touchAction();
+      menu.page = state.page;
+      menu.rows = chapters.data();
+      menu.count = chapters.size();
+      return true;
+    }
+    case XP_XTC_MENU_OPEN:
+      startActivityForResult(
+          std::make_unique<XtcReaderChapterSelectionActivity>(renderer, mappedInput, xtc, menu.initial),
+          [this](const ActivityResult& result) {
+            if (!result.isCancelled) {
+              state.page = std::get<PageResult>(result.data).page;
+              requestUpdate();
+            }
+          });
+      return true;
   }
   return false;
 }

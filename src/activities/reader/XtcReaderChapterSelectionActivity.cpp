@@ -16,8 +16,8 @@
 XtcReaderChapterSelectionActivity::XtcReaderChapterSelectionActivity(GfxRenderer& renderer,
                                                                      MappedInputManager& mappedInput,
                                                                      const std::shared_ptr<Xtc>& xtc,
-                                                                     const uint32_t currentPage)
-    : RustActivityAdapter("XtcReaderChapterSelection", renderer, mappedInput), xtc(xtc), currentPage(currentPage) {}
+                                                                     const XpUiListState& initial)
+    : RustActivityAdapter("XtcReaderChapterSelection", renderer, mappedInput), xtc(xtc), state(initial) {}
 
 const char* XtcReaderChapterSelectionActivity::text(const uint32_t handle) const {
   switch (handle) {
@@ -44,13 +44,8 @@ XpUiResources XtcReaderChapterSelectionActivity::resources() {
             *length = size < XP_UI_MAX_TEXT ? static_cast<uint16_t>(size) : 0;
             return size < XP_UI_MAX_TEXT ? reinterpret_cast<const uint8_t*>(value) : nullptr;
           },
-          [](void* p, uint16_t index, uint32_t* start, uint32_t* end) {
-            const auto& book = static_cast<XtcReaderChapterSelectionActivity*>(p)->xtc;
-            const auto& chapter = book->getChapters()[index];
-            *start = chapter.start_page;
-            *end = chapter.end_page;
-          },
-          static_cast<uint16_t>(xtc ? xtc->getChapters().size() : 0),
+          nullptr,
+          chapterCount,
           static_cast<uint8_t>(!!xtc),
           0,
           1};
@@ -70,8 +65,7 @@ void XtcReaderChapterSelectionActivity::onEnter() {
   arena->hints[1] = labels.btn2;
   arena->hints[2] = labels.btn3;
   arena->hints[3] = labels.btn4;
-  const auto book = resources();
-  xp_ui_list_init(&state, &book, currentPage);
+  chapterCount = xtc ? static_cast<uint16_t>(xtc->getChapters().size()) : 0;
   requestUpdate();
 }
 
@@ -288,7 +282,7 @@ void XtcReaderChapterSelectionActivity::rustPublished() {
 }
 
 XpUiEffect XtcReaderChapterSelectionActivity::updateRust(const XpUiInput& input) {
-  return xp_ui_list_update(&state, &input, xtc ? xtc->getChapters().size() : 0, !!xtc);
+  return xp_ui_list_update(&state, &input, chapterCount, !!xtc);
 }
 
 void XtcReaderChapterSelectionActivity::applyRustEffect(const XpUiEffect& effect) {

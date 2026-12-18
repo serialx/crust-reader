@@ -91,13 +91,20 @@ class EndOfBookOptions {
  std::string fullPath(size_t i)const{return "book"+std::to_string(i);}
  XpUiReaderEndInput lockInput();
  void finishInput(const XpUiReaderEndInput&,XpUiReaderEndResult,std::string&);
- Action xtcInput(const MappedInputManager&,std::string*,HomeButtonAction=HomeButtonAction::Ignore);
+ XpUiReaderEndInput lockXtcInput(const MappedInputManager&, HomeButtonAction, XpUiInput&);
+  Action xtcInput(const MappedInputManager& input, std::string* path, HomeButtonAction home = HomeButtonAction::Ignore) {
+    XpUiInput frame{};
+    auto loan = lockXtcInput(input, home, frame);
+    const auto result = xp_ui_reader_end_update(&loan, &frame);
+    finishInput(loan, result, *path);
+    return static_cast<Action>(result.action);
+  }
  bool render(GfxRenderer&,const MappedInputManager&);
  void publish(bool,const XpUiReaderHitLayout&);
 };
 '''
 for sig in ['XpUiReaderEndInput EndOfBookOptions::lockInput(', 'void EndOfBookOptions::finishInput(',
-            'EndOfBookOptions::Action EndOfBookOptions::xtcInput(', 'bool EndOfBookOptions::render(', 'void EndOfBookOptions::publish(']:
+            'XpUiReaderEndInput EndOfBookOptions::lockXtcInput(', 'bool EndOfBookOptions::render(', 'void EndOfBookOptions::publish(']:
     code += method('src/activities/reader/EndOfBookOptions.cpp', sig).replace('xp_ui_reader_list_view(', 'buildEnd(')
 code += r'''
 class DictionaryDefinitionActivity:public RustActivityAdapter {

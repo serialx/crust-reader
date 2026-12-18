@@ -16,8 +16,6 @@
 #include "components/UiAppHelpers.h"
 #include "util/NextBookFinder.h"
 
-EndOfBookOptions::EndOfBookOptions(GfxRenderer& renderer) : renderer(renderer) { xp_ui_reader_list_init(&state, 0); }
-
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 class EndOfBookOptions::Navigation final : public NavigationList {
   std::string book;
@@ -33,7 +31,7 @@ class EndOfBookOptions::Navigation final : public NavigationList {
 
  private:
   bool rebuild(DetachedRows& pixels) override {
-    auto end = makeUniqueNoThrow<EndOfBookOptions>(renderer);
+    auto end = makeUniqueNoThrow<EndOfBookOptions>(renderer, selection);
     if (!end || !input) return false;
     const auto slash = book.rfind('/');
     const char* current = slash == std::string::npos ? book.c_str() : book.c_str() + slash + 1;
@@ -121,9 +119,9 @@ void EndOfBookOptions::finishInput(const XpUiReaderEndInput& loan, XpUiReaderEnd
   if (result.open_row >= 0) path = fullPath(result.open_row);
 }
 
-EndOfBookOptions::Action EndOfBookOptions::xtcInput(const MappedInputManager& input, std::string* openPath,
-                                                    HomeButtonAction home) {
-  XpUiInput frame{};
+XpUiReaderEndInput EndOfBookOptions::lockXtcInput(const MappedInputManager& input, HomeButtonAction home,
+                                                  XpUiInput& frame) {
+  frame = {};
   const MappedInputManager::Button buttons[] = {MappedInputManager::Button::Back, MappedInputManager::Button::Confirm,
                                                 MappedInputManager::Button::NavNext,
                                                 MappedInputManager::Button::NavPrevious};
@@ -138,10 +136,7 @@ EndOfBookOptions::Action EndOfBookOptions::xtcInput(const MappedInputManager& in
   if (touch.touchHeld) frame.touch_flags |= XP_UI_TOUCH_HELD;
   frame.touch_x = touch.touchX;
   frame.touch_y = touch.touchY;
-  auto loan = lockInput();
-  const auto result = xp_ui_reader_end_update(&loan, &frame);
-  finishInput(loan, result, *openPath);
-  return static_cast<Action>(result.action);
+  return lockInput();
 }
 
 const char* EndOfBookOptions::text(uint32_t handle) const {
@@ -159,23 +154,18 @@ const char* EndOfBookOptions::text(uint32_t handle) const {
 XpUiReaderRows EndOfBookOptions::resources() {
   return {
       this,
-      [](void* p, uint16_t first, uint16_t count) -> uint8_t {
-        return first + count <= static_cast<EndOfBookOptions*>(p)->rowCount;
-      },
-      [](void* p, uint16_t index, XpUiReaderRow* row) -> uint8_t {
-        if (index >= static_cast<EndOfBookOptions*>(p)->rowCount) return false;
-        *row = {static_cast<uint32_t>(index) + 1, 0, 0, 0, 0, 0, {0, 0}};
-        return true;
-      },
+      nullptr,
+      nullptr,
       [](void* p, uint32_t handle, int32_t font, uint8_t bold) -> int32_t {
         const auto& self = *static_cast<EndOfBookOptions*>(p);
         const char* value = self.text(handle);
         return value ? self.renderer.getTextWidth(font, value, static_cast<EpdFontFamily::Style>(bold)) : -1;
       },
-      // End rows are single-line. Reject wrapped measurements if the view ever requests one.
-      [](void*, uint32_t, int32_t, uint8_t, uint8_t, int16_t) -> int32_t { return -1; },
+      nullptr,
       [](void* p, int32_t font) -> int32_t { return static_cast<EndOfBookOptions*>(p)->renderer.getLineHeight(font); },
-      rowCount, MAX_ROWS, 1};
+      rowCount,
+      MAX_ROWS,
+      1};
 }
 
 void EndOfBookOptions::view(uint8_t phase, XpEpubEndView& frame, const MappedInputManager& input) {
@@ -336,7 +326,7 @@ void EndOfBookOptions::publish(bool valid, const XpUiReaderHitLayout& nextHits) 
     suppressedContact |= lastContact;
   }
   if (valid) {
-    xp_ui_reader_list_publish(&state, &next, 0);
+    xp_ui_list_publish(&state.list, &next.list, 0);
     published = nextHits;
   }
   taskEXIT_CRITICAL(&mutex);

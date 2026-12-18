@@ -39,7 +39,6 @@ class XtcReaderActivity : public ReaderActivity {
   static bool replayPage(void*, PresentationSource::Use, void*, DetachedRows*, bool);
   static bool replayBarePage(void*, PresentationSource::Use, void*, DetachedRows*, bool);
 #endif
-  void openChapterSelection();
   void renderStatusBarOverlay(GfxRenderer& renderer, StatusBarOverlayPosition position) const;
   StatusBarInfo getStatusBarInfo() const;
   void saveProgress() const;
@@ -49,7 +48,7 @@ class XtcReaderActivity : public ReaderActivity {
   std::string getBookTitle() const override { return xtc ? xtc->getTitle() : ""; }
   std::string getBookAuthor() const override { return xtc ? xtc->getAuthor() : ""; }
   std::string getBookThumbBmpPath() const override { return xtc ? xtc->getThumbBmpPath() : ""; }
-  bool handleFormatInput() override;
+  bool chapterMenu(XpXtcMenuPhase phase, XpXtcMenu& menu) override;
   void renderBook() override;
   void applyInitialOrientation() override;
 

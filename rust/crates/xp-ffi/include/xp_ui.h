@@ -205,7 +205,9 @@ uint8_t xp_ui_render_layers(const XpUiLayer* layers, uint8_t count, const XpGlyp
 uint8_t xp_ui_hit(const XpUiScene* scene, int16_t x, int16_t y, uint16_t inputs, XpUiInteraction* out);
 void xp_ui_list_publish(XpUiListState*, const XpUiListState* next, int32_t consumed_scroll);
 XpUiInterest xp_ui_list_interest(const XpUiListState*, uint32_t now_ms);
+#ifdef XP_APP_TEST
 uint8_t xp_ui_list_init(XpUiListState*, const XpUiResources*, uint32_t page);
+#endif
 XpUiEffect xp_ui_list_update(XpUiListState*, const XpUiInput*, uint16_t count, uint8_t present);
 uint8_t xp_ui_xtc_view(const XpUiListState*, const XpUiXtcLayout*, const XpUiMetrics*, const XpUiResources*,
                        const XpUiBuffer*, XpUiListState* next_state, XpUiScene*);

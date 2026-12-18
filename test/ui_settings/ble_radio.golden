@@ -32,3 +32,15 @@
  finish hold:1 end:0 hold:0
  hold:1 begin status bonds foundCount status failure:48 foundCount bonds found:0 linked repaint
  finish hold:1 end:0 hold:0
+ hold:1 begin status bonds foundCount status failure:48 foundCount bonds linked repaint
+ list:60250 status scan:15000 status bonds foundCount status failure:48 foundCount bonds linked repaint
+ poll:60250 status bonds foundCount poll:60500 status bonds foundCount list:60750 scan:0 status bonds foundCount status failure:48 foundCount bonds linked repaint
+ poll:60750 status bonds foundCount list:61000 status scan:15000 status bonds foundCount status failure:48 foundCount bonds linked repaint
+ poll:61000 status bonds foundCount hold:1 end:0 hold:0
+ hold:1 begin status bonds foundCount status failure:48 foundCount bonds linked repaint
+ list:61250 status scan:15000 status bonds foundCount status failure:48 foundCount bonds linked repaint
+ poll:61250 status bonds foundCount poll:61500 status bonds foundCount status bonds foundCount status failure:48 foundCount bonds found:0 linked repaint
+ poll:66499 status bonds foundCount poll:66749 status bonds foundCount status bonds foundCount status failure:48 foundCount bonds linked repaint
+ poll:71749 status bonds foundCount status bonds foundCount status failure:48 foundCount bonds found:0 linked repaint
+ list:71999 status found:0 scan:0 hold:1 connect:01:02:03:04:05:06 status bonds foundCount status failure:48 foundCount bonds found:0 linked repaint
+ poll:71999 status bonds foundCount list:72249 finish poll:72249 status bonds foundCount hold:1 end:0 hold:0

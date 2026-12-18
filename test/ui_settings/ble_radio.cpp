@@ -11,6 +11,7 @@ uint32_t clockMs = 0;
 uint32_t millis() { return clockMs; }
 const char* address = "01:02:03:04:05:06";
 bool up = false, scanningNow = false, linkedNow = false, reject = false, failure = false;
+bool connectingNow = false;
 uint8_t devices = 0, bonds = 0;
 std::deque<bleturner::port::RawEdge> edges;
 
@@ -26,13 +27,13 @@ bool begin() {
 }
 bool end(uint32_t timeout) {
   std::cout << " end:" << timeout;
-  up = linkedNow = scanningNow = false;
+  up = linkedNow = scanningNow = connectingNow = false;
   return true;
 }
 bool running() { return up; }
 bool stopping() { return false; }
 bool connected() { return linkedNow; }
-bool connecting() { return false; }
+bool connecting() { return connectingNow; }
 ConnectionActivity connectionActivity() { return {}; }
 bool scanning() { return scanningNow; }
 void poll() { std::cout << " poll:" << clockMs; }
@@ -59,6 +60,7 @@ void scan(uint32_t duration) {
 bool connect(const char* addr) {
   std::cout << " connect:" << addr;
   failure = reject;
+  connectingNow = !reject;
   return !reject;
 }
 void disconnect() { std::abort(); }
@@ -139,21 +141,40 @@ struct {
 struct SettingsUiRow;
 struct SettingsUiActivity {
   MappedInputManager mappedInput;
-  int selected = 0;
-  SettingsUiActivity(const char*, GfxRenderer&, MappedInputManager&, int) {}
+  XpUiListState state{};
+  XpUiInput input{};
+  bool blocked = false;
+  SettingsUiActivity(const char*, GfxRenderer&, MappedInputManager&, int) { resetSelection(); }
   struct RenderLock {
     explicit RenderLock(SettingsUiActivity&) {}
   };
   bool hasUiStorage() const { return true; }
   void requestUpdate() { std::cout << " repaint\n"; }
-  bool consumeRejectedInput() { return false; }
+  bool consumeRejectedInput() { return blocked; }
   bool rustSceneRejected() { return false; }
-  int selectedIndex() const { return selected; }
-  void selectIndex(int i) { selected = i; }
-  void resetSelection() { selected = 0; }
+  int selectedIndex() const { return state.selected; }
+  void selectIndex(int i) { xp_ui_settings_list_select(&state, i, listCount()); }
+  void resetSelection() { xp_ui_settings_list_init(&state, 0); }
   void finish() { std::cout << " finish"; }
   virtual void onEnter() {}
-  virtual void loop() {}
+  virtual void loop() {
+    if (!input.released) return;
+    std::cout << " list:" << clockMs;
+    const auto effect = xp_ui_settings_list_update(&state, &input, listCount());
+    if (effect.kind == XP_UI_CANCEL)
+      onBackButton();
+    else {
+      assert(effect.kind == XP_UI_ACTIVATE);
+      activateIndex(effect.value);
+    }
+  }
+  void release(XpUiButton button) {
+    clockMs += 250;
+    input.now_ms = clockMs;
+    input.released = button;
+    loop();
+    input = {};
+  }
   virtual void prepareRows() {}
   virtual int listCount() const = 0;
   virtual const SettingsUiRow* rowAt(int) const = 0;
@@ -168,6 +189,62 @@ struct {
 } I18N;
 #define tr(id) #id
 #include "child.inc"
+
+static void pollAndTeardown(GfxRenderer& renderer, MappedInputManager& input) {
+  clockMs = 60000;
+  devices = 0;
+  BleSettingsActivity scan(renderer, input);
+  scan.onEnter();
+  scan.selectIndex(1);
+  scan.release(XP_UI_CONFIRM);
+  assert(scanningNow && !scan.rows[1].enabled);
+  // A rejected input frame still services the radio.
+  scan.blocked = true;
+  scan.release(XP_UI_BACK);
+  assert(scanningNow);
+  scan.blocked = false;
+  scan.release(XP_UI_BACK);
+  assert(!scanningNow && up);
+  scan.selectIndex(1);
+  scan.release(XP_UI_CONFIRM);
+  assert(scanningNow);
+  // A screen replacement can bypass Back and stop an active scan directly.
+  assert(bleturner::rust::xp_ble_before_screen(0, false) && !scanningNow && !up);
+  std::cout << '\n';
+
+  BleSettingsActivity pair(renderer, input);
+  pair.onEnter();
+  pair.selectIndex(1);
+  pair.release(XP_UI_CONFIRM);
+  devices = 1;
+  clockMs += 250;
+  pair.loop();
+  assert(pair.rows[1].enabled);
+  // The five-second repaint threshold is sampled only on a due poll.
+  devices = 0;
+  clockMs += 4999;
+  pair.loop();
+  assert(pair.rows[1].enabled);
+  clockMs += 1;
+  pair.loop();
+  assert(pair.rows[1].enabled);
+  clockMs += 249;
+  pair.loop();
+  assert(!pair.rows[1].enabled);
+  devices = 1;
+  clockMs += 5000;
+  pair.loop();
+  assert(pair.rows[1].enabled);
+  pair.selectIndex(1);
+  pair.release(XP_UI_CONFIRM);
+  assert(!scanningNow && connectingNow && pair.status == "STR_CONNECTING");
+  // Finish is requested before the final poll. Only the transition stops the radio.
+  pair.release(XP_UI_BACK);
+  assert(connectingNow && up);
+  assert(bleturner::rust::xp_ble_before_screen(0, false) && !connectingNow && !up);
+  assert(SETTINGS.ble.enabled && !SETTINGS.ble.peerAddr[0] && !SETTINGS.ble.peerName[0]);
+  std::cout << '\n';
+}
 
 int main() {
   bleturner::begin(host, SETTINGS.ble);
@@ -198,6 +275,7 @@ int main() {
   child.activateIndex(1);
   child.activateIndex(1);
   assert(!SETTINGS.ble.peerAddr[0]);
+  connectingNow = false;
   linkedNow = true;
   bonds = 1;
   tick(5000);
@@ -257,4 +335,5 @@ int main() {
   resumed.onBackButton();
   assert(bleturner::rust::xp_ble_before_screen(0, false) && !up);
   std::cout << '\n';
+  pollAndTeardown(renderer, input);
 }

@@ -36,4 +36,4 @@ if __name__ == "__main__":
     trace = run(ROOT, sys.argv[1])
     expected = (ROOT / "test/ui_settings/ble_radio.golden").read_text()
     assert trace == expected, trace
-    print("Bluetooth radio, save and repaint sequence matches 9cdb07ab")
+    print("Bluetooth input, radio, save, repaint and teardown match the recorded sequence")

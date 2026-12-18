@@ -79,6 +79,9 @@ mod display_source;
 #[path = "../../../rust/crates/xp-ffi/src/page_plan/storage.rs"]
 mod page_plan_storage;
 extern crate alloc;
+#[cfg(test)]
+pub(crate) use catalog_policy::plugin::sidecar;
+#[cfg(not(test))]
 #[path = "../../../rust/crates/xp-ffi/src/plugin/sidecar.rs"]
 pub(crate) mod sidecar;
 // Use the real catalog policy without enabling background event delivery in Home.

@@ -77,9 +77,11 @@ bool openPng(void* storage, HalFile& pngFile, Print& bmpOut, int targetWidth, in
 }
 }  // namespace
 
-bool sourcecover::png(void* storage, XpCoverCodec& codec, HalFile& file, Print& output, int width, int height,
-                      bool* oom, size_t size) {
-  if (!openPng(storage, file, output, width, height, true, true, false, oom, size)) return false;
+bool sourcecover::png(void* storage, XpCoverCodec& codec, HalFile& file, Print& output, const Target& target, bool* oom,
+                      size_t size) {
+  if (!openPng(storage, file, output, target.width, target.height, target.oneBit, target.crop, target.original, oom,
+               size))
+    return false;
   auto& loan = *static_cast<PngLoan*>(storage);
   codec.input = &loan.services;
   codec.config = &loan.config;

@@ -125,7 +125,8 @@ pub unsafe extern "C" fn xp_app_test_home_cover(
     if cover.href.as_deref() == Some(b"OPS/cover.jpg") {
         // The fake decoder runs out of memory. Only band mode requests a retry.
         for expected in [ThumbnailResult::OutOfMemory, ThumbnailResult::Failed] {
-            let result = unsafe { cover.generate(&path, resources, context, 240, leaves, now) };
+            let result =
+                unsafe { cover.generate(&path, resources, context, 240, leaves, now, None) };
             assert!(result == expected);
             assert_eq!(cover.protection.as_ref().unwrap().handle, handle);
         }
@@ -145,12 +146,12 @@ pub unsafe extern "C" fn xp_app_test_sleep_cover(
     path: app_abi::Text,
     cache: app_abi::Text,
     context: *mut c_void,
-    convert: super::super::load::SleepConverter,
+    output: &mut super::super::load::SleepCover,
 ) -> bool {
     unsafe extern "C" fn now() -> u32 {
         0
     }
     unsafe {
-        super::super::load::sleep_book_load(resources, leaves, now, path, cache, context, convert)
+        super::super::load::sleep_book_load(resources, leaves, now, path, cache, context, output)
     }
 }

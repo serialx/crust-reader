@@ -15,8 +15,10 @@ struct XpCoverCodec {
   bool progressive;
 };
 
+struct XpSleepCover;
 struct XpSourceCover {
-  void (*init)(void* files, void* book, int32_t height, bool* oom);
+  // Sleep passes an Epub directly. A null sleep argument means a Home BookReader.
+  void (*init)(void* files, void* book, int32_t height, bool* oom, const XpSleepCover* sleep);
   void (*drop)(void*);
   uint8_t (*operation)(void*, uint32_t, uint32_t);
   void (*log)(void*, uint32_t, uint32_t);
@@ -28,7 +30,7 @@ struct XpSourceCover {
   void (*finish)(void* storage, uint32_t kind, bool success);
   size_t gif_limit;
   bool (*uses_bands)();
-  // Borrow the terminated companion path only while opening the input and thumbnail.
+  // Borrow the terminated companion path only while opening the input and target.
   bool (*open_text)(void*, const uint8_t*);
   int32_t (*read_source)(void*, uint8_t*, size_t);
   size_t (*write_target)(void*, const uint8_t*, size_t);
@@ -43,10 +45,14 @@ namespace sourcecover {
 constexpr size_t CODEC_BYTES = 32 * sizeof(void*);
 Epub& book(void*);
 bool usesBands();
-bool jpeg(void*, XpCoverCodec&, HalFile&, Print&, int, int, bool*);
+struct Target {
+  int width, height;
+  bool oneBit, crop, original;
+};
+bool jpeg(void*, XpCoverCodec&, HalFile&, Print&, const Target&, bool*);
 void closeJpeg(void*, bool);
-bool png(void*, XpCoverCodec&, HalFile&, Print&, int, int, bool*, size_t);
+bool png(void*, XpCoverCodec&, HalFile&, Print&, const Target&, bool*, size_t);
 void closePng(void*);
-void gif(void*, XpCoverCodec&, HalFile&, Print&, int, int, bool*);
+void gif(void*, XpCoverCodec&, HalFile&, Print&, const Target&, bool*);
 void closeGif(void*, bool);
 }  // namespace sourcecover

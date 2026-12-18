@@ -16,11 +16,7 @@ if archive is None:
 source=(ROOT/'src/activities/reader/RustEpubResources.cpp').read_text()
 fields=('file_open_read','file_read','file_close','file_seek','file_size','file_position','protection_close','protection_encrypted','protection_size')
 leaves='\n'.join('leaves.'+name+' = '+native_leaf(source,name,shipping=True)+';' for name in fields)
-sleep=(ROOT/'src/activities/boot_sleep/SleepActivity.cpp').read_text()
-converter=sleep[sleep.index('struct SleepBookCover {'):]
-converter=converter[:converter.index('\n};')+3]
-(args.build/'Oracle.cpp').write_text((HERE/'Oracle.cpp').read_text().replace('// ACTUAL_LEAVES',leaves)
-                                     .replace('// SLEEP_CONVERTER',converter))
+(args.build/'Oracle.cpp').write_text((HERE/'Oracle.cpp').read_text().replace('// ACTUAL_LEAVES',leaves))
 (args.build/'ContentProtection.cpp').write_bytes((ROOT/'lib/Epub/ContentProtection.cpp').read_bytes())
 sdk=ROOT/'freeink-sdk/libs/book/ContentProtection'
 includes=[HERE/'stubs',ROOT/'lib/Epub',ROOT/'lib/DeviceSecret',ROOT/'lib/ZipFile',ROOT/'lib/Memory',ROOT/'lib/miniz/src',sdk/'include',ROOT/'test/book_io/epub-stubs',ROOT/'test/chapter_html_slim_parser/stubs',ROOT/'rust/crates/xp-ffi/include',ROOT/'test/font_cache/legacy',ROOT/'test/sdfont_legacy/abi',ROOT/'test/sdfont_legacy',ROOT/'test/vector_font/legacy',ROOT/'test/reader_lifecycle']

@@ -202,9 +202,10 @@ bool openJpeg(void* storage, HalFile& file, Print& output, int width, int height
 }
 }  // namespace
 
-bool sourcecover::jpeg(void* storage, XpCoverCodec& codec, HalFile& file, Print& output, int width, int height,
+bool sourcecover::jpeg(void* storage, XpCoverCodec& codec, HalFile& file, Print& output, const Target& target,
                        bool* oom) {
-  if (!openJpeg(storage, file, output, width, height, true, true, false, oom)) return false;
+  if (!openJpeg(storage, file, output, target.width, target.height, target.oneBit, target.crop, target.original, oom))
+    return false;
   auto& loan = *static_cast<JpegLoan*>(storage);
   codec.input = &loan.services;
   codec.config = &loan.config;

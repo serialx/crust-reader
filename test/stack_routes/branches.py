@@ -350,19 +350,10 @@ for tag, chain in [("cover", book)]:
     for s in ["Xtc::load()", "Xtc::generateCoverBmp() const"]:
         report(tag + "/" + s, connect(coverDispatch, s, lookup))
 
-    # Preserve the reference labels while charging the shared load and its synchronous converter.
+    # Preserve the reference labels for the two branches of the shared transaction.
     load = connect(coverDispatch, "xp_app_sleep_book_load", lookup)
-    converter = match("SleepBookCover::convert(")
-    # The sixth argument word is the converter. Other indirect calls close resources.
-    assert re.search(r"\baddi\s+a5,a5,.*<" + re.escape(converter) + ">", body[load[-2]])
-    saved_converter, = re.findall(r"\bmv\s+(s\d+),a5\b", body[load[-1]])
-    binding(load[-1], converter, "findBookCover lends SleepBookCover::convert in a5")
-    site_filter[load[-1], converter] = lambda reg, lines: reg == saved_converter
     report("cover/Epub::load(bool, bool)", load + [match("HomeCover>::load_cover")])
-    report(
-        "cover/Epub::generateCoverBmp(bool, bool) const",
-        load + [converter, match("Epub::generateCoverBmp(")],
-    )
+    report("cover/Epub::generateCoverBmp(bool, bool) const", load + [match("HomeCover>::generate")])
     report(
         "cover/open rendered book",
         connect(coverDispatch, read, [v for v in [clone, bookfile, readOver] if v]),

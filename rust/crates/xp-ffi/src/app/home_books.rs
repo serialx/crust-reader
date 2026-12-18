@@ -248,6 +248,7 @@ impl<'a> Book<'a> {
                     height,
                     app.epub,
                     app.runtime.now_ms,
+                    None,
                 )
             }
         }

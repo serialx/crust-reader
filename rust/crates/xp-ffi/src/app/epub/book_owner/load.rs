@@ -208,27 +208,26 @@ impl HomeCover {
         };
         (cover, context.cache.file)
     }
-
-    // The native sleep converter consumes the handle once and releases it before return.
-    fn take_protection(&mut self) -> *mut c_void {
-        match self.protection.take() {
-            Some(loan) => core::mem::ManuallyDrop::new(loan).handle.as_ptr(),
-            None => core::ptr::null_mut(),
-        }
-    }
 }
 
-pub(super) type SleepConverter = unsafe extern "C" fn(*mut c_void, app_abi::Text, *mut c_void);
+#[repr(C)]
+#[cfg(not(feature = "app-test"))]
+pub(in crate::app) struct SleepCover {
+    pub cropped: bool,
+    pub original: bool,
+    pub generated: bool,
+}
 
 /// # Safety
-/// Both paths must be readable through return. The synchronous converter
-/// borrows the href, consumes any protection once and releases it before return.
+/// Both paths and the exclusively borrowed native Epub and output must remain
+/// valid through conversion. The paths must belong to that book.
+#[cfg(not(feature = "app-test"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_app_sleep_book_load(
     path: app_abi::Text,
     cache: app_abi::Text,
-    context: *mut c_void,
-    convert: SleepConverter,
+    epub: *mut c_void,
+    output: &mut SleepCover,
 ) -> bool {
     let Some(app) = crate::app::app() else {
         return false;
@@ -240,37 +239,35 @@ pub unsafe extern "C" fn xp_app_sleep_book_load(
             app.runtime.now_ms,
             path,
             cache,
-            context,
-            convert,
+            epub,
+            output,
         )
     }
 }
 
+#[cfg(not(feature = "app-test"))]
 pub(super) unsafe fn sleep_book_load(
     resources: &'static app_abi::Resources,
     leaves: &'static XpEpubLeaves,
     now: unsafe extern "C" fn() -> u32,
     path: app_abi::Text,
     cache: app_abi::Text,
-    context: *mut c_void,
-    convert: SleepConverter,
+    epub: *mut c_void,
+    output: &mut SleepCover,
 ) -> bool {
     let copy = |text: app_abi::Text| Text::copy(unsafe { text.bytes() }?).ok();
     let (Some(path), Some(cache)) = (copy(path), copy(cache)) else {
         return false;
     };
-    let (mut cover, _file) = HomeCover::load_cover(&path, &cache, resources, leaves, now, true);
-    let Some(href) = cover.href.take() else {
-        return false;
-    };
-    unsafe {
-        convert(
-            context,
-            app_abi::Text::from_bytes(&href),
-            cover.take_protection(),
-        )
-    };
-    true
+    let (mut cover, file) = HomeCover::load_cover(&path, &cache, resources, leaves, now, true);
+    let loaded = cover.href.is_some();
+    output.generated = loaded
+        && unsafe { cover.generate(&path, resources, epub, 0, leaves, now, Some(output)) }
+            == crate::app::home_books::ThumbnailResult::Saved;
+    // Close protection exactly once, while book.bin is still open.
+    drop(cover);
+    drop(file);
+    loaded
 }
 
 impl<'a> Context<'a> {

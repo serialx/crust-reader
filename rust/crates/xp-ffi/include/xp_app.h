@@ -536,10 +536,13 @@ typedef struct XpDefinitionNativeTransfer XpDefinitionNativeTransfer;
 uint8_t xp_app_definition_open_native(XpDefinitionNativeTransfer* transfer);
 void xp_app_loop(void);
 void xp_app_render(XpAppRenderToken* token);
-// Returns whether loading succeeded. The converter borrows the href and consumes
-// the protection handle (if present) exactly once before returning.
-bool xp_app_sleep_book_load(XpAppText path, XpAppText cache, void* context,
-                            void (*convert)(void*, XpAppText href, void* protection));
+typedef struct XpSleepCover {
+  bool cropped;
+  bool original;
+  bool generated;
+} XpSleepCover;
+// Borrows the owned Epub and both paths until return. A loaded book can lack a cover.
+bool xp_app_sleep_book_load(XpAppText path, XpAppText cache, void* epub, XpSleepCover* cover);
 XpAppEventResult xp_app_event(const XpAppEvent* event);
 
 #ifdef __cplusplus

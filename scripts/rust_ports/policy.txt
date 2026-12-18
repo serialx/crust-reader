@@ -56,7 +56,7 @@ patch Runtime.model_lock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE2_4_F
 patch Runtime.model_unlock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE3_4_FUNEv # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
 patch Runtime.notify_render _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE4_4_FUNEv # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
 patch Runtime.render_unlock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlPvE6_4_FUNES3_ # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-owned Legacy.create xp_app_sleep_book_load RUNTIME-SLEEP # Sleep borrows the cover href during conversion. Remove this synchronous entry when L20 owns sleep composition.
+owned Legacy.create xp_app_sleep_book_load RUNTIME-SLEEP # Sleep lends the native Epub for cache paths during Rust conversion. Remove this synchronous entry when L20 owns sleep composition.
 owned Legacy.prepare_sleep xp_ui_sleep_plan RUNTIME-SLEEP # Read the existing sleep plan to identify a repeated underlay before the reader exits.
 dispatch sleep.background root:Legacy.prepare_sleep _ZTV13SleepActivity .*15prepareForSleepEv # Sleep transition freezes the still-current activity under its render guard before releasing that owner.
 dispatch theme.battery (?:_ZNK9BaseTheme15drawBatteryLeftERK11GfxRenderer4Rectb) _ZTV(?:9BaseTheme|9LyraTheme|16Lyra3CoversTheme|16RoundedRaffTheme) .*15fillBatteryIcon.* # UITheme::setTheme stores one of these four concrete themes; select only the invoked virtual method.

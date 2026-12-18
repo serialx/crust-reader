@@ -3,7 +3,11 @@
 #include <BitmapHelpers.h>
 #include <FsHelpers.h>
 #include <GifImageLayout.h>
+#ifdef ARDUINO
+#include <HalDisplay.h>
+#else
 #include <GifLimitedWriter.h>
+#endif
 #include <GifToBmpConverter.h>
 #include <HalStorage.h>
 #include <JpegToBmpConverter.h>
@@ -940,6 +944,7 @@ void gifExtractLog(const std::string& path, uint32_t event) {
   }
 }
 
+#ifndef ARDUINO
 bool extractGifCover(const Epub& epub, const std::string& href, const std::string& path, bool* outOfMemory) {
   HalFile file;
   struct Context {
@@ -975,6 +980,7 @@ bool extractGifCover(const Epub& epub, const std::string& href, const std::strin
                                           }};
   return xp_book_gif_extract(&services) != 0;
 }
+#endif
 }  // namespace
 
 enum class BookCoverMode : uint32_t { Cover, CachedThumbnail, SourceThumbnail };
@@ -987,8 +993,10 @@ struct Epub::CoverContext {
   bool cropped;
   bool original;
   bool* outOfMemory = nullptr;
+#ifndef ARDUINO
   const std::string* href = nullptr;
   std::optional<std::string> ownedHref{};
+#endif
   std::string sourcePath{};
   std::string gifTarget{};
   std::string gifOutput{};
@@ -1158,7 +1166,12 @@ struct SourceCoverFiles {
 #ifdef ARDUINO
   static constexpr XpSourceCover leaves() {
     static_assert(sizeof(CoverContext) <= 64 * sizeof(void*) && alignof(CoverContext) <= alignof(uint64_t));
-    return {[](void* files, void* object, int32_t height, bool* oom) {
+    return {[](void* files, void* object, int32_t height, bool* oom, const XpSleepCover* sleep) {
+              if (sleep) {
+                new (files)
+                    CoverContext{*static_cast<Epub*>(object), BookCoverMode::Cover, 0, sleep->cropped, sleep->original};
+                return;
+              }
               new (files)
                   CoverContext{sourcecover::book(object), BookCoverMode::SourceThumbnail, height, false, false, oom};
             },
@@ -1183,13 +1196,19 @@ struct SourceCoverFiles {
             [](void* files, void* storage, XpCoverCodec* codec, uint32_t kind, int32_t width, int32_t height,
                size_t scratch) {
               auto& c = *static_cast<CoverContext*>(files);
+              const sourcecover::Target target =
+                  c.mode == BookCoverMode::Cover
+                      ? sourcecover::Target{display.getDisplayHeight(), display.getDisplayWidth(), false, c.cropped,
+                                            c.original}
+                      : sourcecover::Target{width, height, true, kind != static_cast<uint32_t>(BookImageKind::Gif),
+                                            false};
               switch (static_cast<BookImageKind>(kind)) {
                 case BookImageKind::Jpeg:
-                  return sourcecover::jpeg(storage, *codec, *c.source, *c.output, width, height, c.outOfMemory);
+                  return sourcecover::jpeg(storage, *codec, *c.source, *c.output, target, c.outOfMemory);
                 case BookImageKind::Png:
-                  return sourcecover::png(storage, *codec, *c.source, *c.output, width, height, c.outOfMemory, scratch);
+                  return sourcecover::png(storage, *codec, *c.source, *c.output, target, c.outOfMemory, scratch);
                 case BookImageKind::Gif:
-                  sourcecover::gif(storage, *codec, *c.source, *c.output, width, height, c.outOfMemory);
+                  sourcecover::gif(storage, *codec, *c.source, *c.output, target, c.outOfMemory);
                   return true;
                 case BookImageKind::Unsupported:
                   break;
@@ -1227,8 +1246,8 @@ struct SourceCoverFiles {
 
 #ifdef ARDUINO
 const XpSourceCover XP_SOURCE_COVER = SourceCoverFiles::leaves();
-#endif
-
+#else
+// The host BookOracle retains the native reference transaction.
 bool Epub::generateBmp(CoverContext& context) const {
   static_assert(sizeof(void*) != 4 || sizeof(CoverContext) <= 256);
   const XpBookCoverServices services{
@@ -1238,9 +1257,8 @@ bool Epub::generateBmp(CoverContext& context) const {
         const auto& epub = ctx.epub;
         switch (static_cast<XpBookCoverOperation>(operation)) {
           case XP_BOOK_COVER_CACHE_LOADED:
-            return ctx.href || (epub.bookMetadataCache && epub.bookMetadataCache->isLoaded());
+            return epub.bookMetadataCache && epub.bookMetadataCache->isLoaded();
           case XP_BOOK_COVER_COPY_COVER:
-            if (ctx.href) break;
             ctx.ownedHref.emplace(epub.bookMetadataCache->coreMetadata.coverItemHref);
             ctx.href = &*ctx.ownedHref;
             break;
@@ -1250,7 +1268,6 @@ bool Epub::generateBmp(CoverContext& context) const {
             return Txt::convertCoverImageToBmp(*ctx.href, ctx.target(),
                                                ctx.mode == BookCoverMode::Cover ? 0 : ctx.height, ctx.cropped,
                                                ctx.original, ctx.outOfMemory);
-#ifndef ARDUINO
           case XP_BOOK_COVER_BORROW_COVER:
             ctx.href = &epub.bookMetadataCache->coreMetadata.coverItemHref;
             break;
@@ -1289,7 +1306,6 @@ bool Epub::generateBmp(CoverContext& context) const {
           case XP_BOOK_COVER_SETUP_CACHE:
             epub.setupCacheDir();
             break;
-#endif
           case XP_BOOK_COVER_EXTRACT_RASTER:
             return epub.extractItemToFile(*ctx.href, ctx.sourcePath, ctx.outOfMemory);
           case XP_BOOK_COVER_EXTRACT_GIF:
@@ -1327,11 +1343,13 @@ bool Epub::generateBmp(CoverContext& context) const {
   return xp_book_cover(&services, static_cast<uint32_t>(context.mode), context.height) != 0;
 }
 
-bool Epub::generateCoverBmp(bool cropped, bool originalThresholds, const std::string* cachedHref) const {
+bool Epub::generateCoverBmp(bool cropped, bool originalThresholds) const {
   if (!requireOwned()) return false;
-  CoverContext context{*this, BookCoverMode::Cover, 0, cropped, originalThresholds, nullptr, cachedHref};
+  CoverContext context{*this, BookCoverMode::Cover, 0, cropped, originalThresholds};
   return generateBmp(context);
 }
+
+#endif
 
 std::string Epub::getThumbBmpPath() const {
   if (!requireOwned()) return {};
@@ -1482,12 +1500,14 @@ bool Epub::readItemContentsToStream(const std::string& itemHref, Print& out, con
   return xp_book_read_stream(&services, itemHref.empty(), chunkSize, allowEarlyStop) != 0;
 }
 
+#ifndef ARDUINO
 bool Epub::extractItemToFile(const std::string& itemHref, const std::string& destPath, bool* outOfMemory) const {
   HalFile out;
   ItemContext context{*this, itemHref, {}, &out, &destPath, &out, outOfMemory};
   const auto services = itemServices(context);
   return xp_book_extract(&services) != 0;
 }
+#endif
 
 bool Epub::getItemSize(const std::string& itemHref, size_t* size) const {
   if (borrowedBook) {

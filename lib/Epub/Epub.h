@@ -21,7 +21,6 @@ struct XpBookMetadataServices;
 class Epub {
   friend struct HomeBookStorage;
   friend struct SourceCoverFiles;
-  friend struct SleepBookCover;
 
  public:
   struct SyncMetadata {
@@ -73,7 +72,9 @@ class Epub {
   struct ItemContext;
   static XpBookIoServices itemServices(ItemContext& context);
   struct CoverContext;
+#ifndef ARDUINO
   bool generateBmp(CoverContext& context) const;
+#endif
 
   bool findContentOpfFile(std::string* contentOpfFile, ZipFile* sharedZip = nullptr) const;
   bool parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, bool writeSpineEntries = true,
@@ -114,12 +115,11 @@ class Epub {
   const std::string& getAuthor() const;
   const std::string& getLanguage() const;
   std::string getCoverBmpPath(bool cropped = false, bool originalThresholds = false) const;
-  bool generateCoverBmp(bool cropped = false, bool originalThresholds = false,
-                        const std::string* cachedHref = nullptr) const;
   std::string getThumbBmpPath() const;
   std::string getThumbBmpPath(int height) const;
 #ifndef ARDUINO
-  // BookOracle compares the original native thumbnail transactions.
+  // BookOracle compares the original native cover transactions.
+  bool generateCoverBmp(bool cropped = false, bool originalThresholds = false) const;
   bool generateThumbBmp(int height, bool* outOfMemory = nullptr) const;
   // Locate the cover without building spine, TOC, or reading caches.
   bool generateThumbBmpFromSource(int height, bool* outOfMemory = nullptr);
@@ -128,8 +128,9 @@ class Epub {
                                    bool trailingNullByte = false) const;
   bool readItemContentsToStream(const std::string& itemHref, Print& out, size_t chunkSize, bool allowEarlyStop = false,
                                 bool* outOfMemory = nullptr) const;
-  // Extract an item to a file on SD. On failure the partial file is removed.
+#ifndef ARDUINO
   bool extractItemToFile(const std::string& itemHref, const std::string& destPath, bool* outOfMemory = nullptr) const;
+#endif
   bool getItemSize(const std::string& itemHref, size_t* size) const;
   BookMetadataCache::SpineEntry getSpineItem(int spineIndex) const;
   BookMetadataCache::TocEntry getTocItem(int tocIndex) const;

@@ -71,9 +71,10 @@ GifLoan* openGif(void* storage, HalFile& file, Print& output, int width, int hei
 }
 }  // namespace
 
-void sourcecover::gif(void* storage, XpCoverCodec& codec, HalFile& file, Print& output, int width, int height,
+void sourcecover::gif(void* storage, XpCoverCodec& codec, HalFile& file, Print& output, const Target& target,
                       bool* oom) {
-  auto* loan = openGif(storage, file, output, width, height, true, false, false, oom);
+  auto* loan =
+      openGif(storage, file, output, target.width, target.height, target.oneBit, target.crop, target.original, oom);
   codec.input = &loan->input;
   codec.config = &loan->config;
   codec.output = &loan->sink;

@@ -30,10 +30,18 @@ extern "C" bool xp_app_test_home_cover(const XpAppResources*, const XpEpubLeaves
 
 static std::string* extracted;
 static int conversions;
+static bool cachedCover;
+static int sleepAttempts;
+static bool sleepConversion;
 static bool* shortageFlag;
 extern "C" const XpSourceCover XP_SOURCE_COVER{
     .init =
-        [](void*, void* object, int32_t, bool* oom) {
+        [](void*, void* object, int32_t height, bool* oom, const XpSleepCover* sleep) {
+          sleepConversion = sleep != nullptr;
+          if (sleep) {
+            assert(sleep->cropped && !sleep->original && height == 0 && !oom);
+            ++sleepAttempts;
+          }
           extracted = static_cast<std::string*>(object);
           shortageFlag = oom;
         },
@@ -42,7 +50,9 @@ extern "C" const XpSourceCover XP_SOURCE_COVER{
           extracted = nullptr;
           shortageFlag = nullptr;
         },
-    .operation = [](void*, uint32_t op, uint32_t) -> uint8_t { return op != XP_BOOK_COVER_TARGET_EXISTS; },
+    .operation = [](void*, uint32_t op, uint32_t) -> uint8_t {
+      return op != XP_BOOK_COVER_TARGET_EXISTS || cachedCover;
+    },
     .log = [](void*, uint32_t, uint32_t) {},
     .open_extract = [](void*) { return true; },
     .write =
@@ -57,7 +67,12 @@ extern "C" const XpSourceCover XP_SOURCE_COVER{
           return true;
         },
     .begin =
-        [](void*, void*, XpCoverCodec*, uint32_t, int32_t, int32_t, size_t) {
+        [](void*, void*, XpCoverCodec*, uint32_t kind, int32_t width, int32_t height, size_t) {
+          if (sleepConversion) {
+            assert(kind == 1 && width == 0 && height == 0 && !shortageFlag);
+            ++conversions;
+            return false;
+          }
           assert((shortageFlag != nullptr) == (conversions == 0));
           if (shortageFlag) *shortageFlag = true;
           ++conversions;
@@ -238,43 +253,32 @@ void offsetOverflow(const std::string& root) {
   printf("Near-4-GiB local offset rejected before wrapped data seek; 120 bytes of fake segments\n");
 }
 extern "C" bool xp_app_test_sleep_cover(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText, void*,
-                                        void (*)(void*, XpAppText, void*));
-
-// Exercise the shipping handoff with a converter that can refuse the output.
-struct Epub {
-  std::unique_ptr<freeink::content::ContentDecryptor> decryptor;
-  int calls = 0;
-  bool generateCoverBmp(bool cropped, bool original, const std::string* href) {
-    assert(++calls == 1 && cropped && !original && href && href->empty());
-    assert(decryptor && decryptor->isEncrypted("OPS/chapter.xhtml"));
-    return decryptor->decryptToSink(
-        "OPS/chapter.xhtml", [](void*, const uint8_t*, size_t) { return !rejectSink; }, nullptr);
-  }
-};
-// SLEEP_CONVERTER
+                                        XpSleepCover*);
 
 void sleepCover(const std::string& path) {
+  std::string bytes;
   for (int key : {0, 1}) {
     run(false, path, 0, key, 0, 1800002000);
     for (int failure : {0, 1, 2}) {
-      for (bool reject : {false, true}) {
+      for (bool hit : {false, true}) {
         protection_test::liveBook = protection_test::liveDecryptor = nullptr;
         protection_test::allocationFailure = failure;
-        rejectSink = reject;
-        Epub book;
-        SleepBookCover cover{book, true, false};
-        const bool loaded = xp_app_test_sleep_cover(&resources, &leaves, wire(path), wire(path + ".cache"), &cover,
-                                                    SleepBookCover::convert);
+        cachedCover = hit;
+        sleepAttempts = 0;
+        XpSleepCover cover{true, false, false};
+        const bool loaded =
+            xp_app_test_sleep_cover(&resources, &leaves, wire(path), wire(path + ".cache"), &bytes, &cover);
         assert(loaded == (key && !failure));
-        assert(book.calls == int(loaded) && !book.decryptor);
-        assert(cover.generated == (loaded && !reject));
+        assert(sleepAttempts == int(loaded) && !extracted && bytes.empty());
+        // An empty href only succeeds if the output already exists.
+        assert(cover.generated == (loaded && hit));
         for (auto* allocation : {protection_test::liveBook, protection_test::liveDecryptor}) {
           if (allocation) assert(__asan_address_is_poisoned(allocation));
         }
       }
     }
     protection_test::allocationFailure = 0;
-    rejectSink = false;
+    cachedCover = false;
   }
   // Fail the cache rebuild after opening protection, before any handoff.
   const auto exists = resources.path_exists;
@@ -282,11 +286,10 @@ void sleepCover(const std::string& path) {
   resources.path_exists = [](XpAppText) -> uint8_t { return 1; };
   leaves.file_open_write = [](XpAppText, XpAppText) -> void* { return nullptr; };
   protection_test::liveBook = protection_test::liveDecryptor = nullptr;
-  Epub book;
-  SleepBookCover cover{book, true, false};
-  assert(!xp_app_test_sleep_cover(&resources, &leaves, wire(path), wire(path + ".missing"), &cover,
-                                  SleepBookCover::convert));
-  assert(book.calls == 0 && !book.decryptor);
+  sleepAttempts = 0;
+  XpSleepCover cover{true, false, false};
+  assert(!xp_app_test_sleep_cover(&resources, &leaves, wire(path), wire(path + ".missing"), &bytes, &cover));
+  assert(!sleepAttempts && !cover.generated);
   for (auto* allocation : {protection_test::liveBook, protection_test::liveDecryptor}) {
     assert(allocation && __asan_address_is_poisoned(allocation));
   }
@@ -391,6 +394,14 @@ int main(int argc, char** argv) {
       &resources, &leaves, wire(covered), wire(covered + ".cache"), &cached,
       [](void*, const uint8_t*, size_t) -> uint8_t { std::abort(); }, &bytes));
   assert(cached && conversions == 2 && bytes == expected + expected);
+  assert(__asan_address_is_poisoned(protection_test::liveDecryptor));
+  assert(__asan_address_is_poisoned(protection_test::liveBook));
+  // A cold sleep cover streams the decrypted image once. Decoder refusal must
+  // release the protection loan without retrying or reporting a load error.
+  bytes.clear();
+  XpSleepCover cover{true, false, false};
+  assert(xp_app_test_sleep_cover(&resources, &leaves, wire(covered), wire(covered + ".cache"), &bytes, &cover));
+  assert(!cover.generated && conversions == 3 && bytes == expected && !extracted);
   assert(__asan_address_is_poisoned(protection_test::liveDecryptor));
   assert(__asan_address_is_poisoned(protection_test::liveBook));
   for (size_t largest : {size_t(100000), size_t(65535)})

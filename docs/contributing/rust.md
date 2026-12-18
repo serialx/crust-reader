@@ -660,9 +660,10 @@ waits for the draw before releasing the book.
 On other returning exits the child destroys the facade before its book. A
 nonreturning silent restart reclaims both.
 Home and Sleep use the shared Rust load transaction with the cache path
-resolved by `Epub`. Sleep builds missing metadata, skips CSS and lends the
-cover path to the native converter. The converter releases any protection
-before the bitmap is painted.
+resolved by `Epub`. Sleep builds missing metadata and skips CSS. Rust converts the
+cover with the same file and codec services as Home, using the panel dimensions,
+crop mode and gray thresholds for sleep. It releases protection before closing
+the metadata file and returning to native painting.
 
 Library rebuilds use the Rust book owner directly. EPUB metadata uses Home's
 cache validation. On a miss, one ZIP stays open from the container through the
@@ -1673,10 +1674,10 @@ and CSS skipped. It validates TXT and Markdown caches and keeps only the cover
 href and any open protection handle. On an EPUB cache miss, [Home](../../rust/crates/xp-ffi/src/app/epub/book_owner/source_cover.rs)
 reads the package directly, keeps the protection handle through any retry and
 runs the JPEG, PNG or GIF converter against borrowed files. Cover Grid uses
-the same path without probing the cache. Cached thumbnails and TXT companion
-images still use the native facade. `openProtectedBook` remains for sync and
-sleep covers. The [protection tests](../../test/reader_protection/README.md)
-compare these native callers with the Rust reader.
+the same path without probing the cache. Cached thumbnails, sleep covers and
+TXT companion images use the same Rust transaction. `openProtectedBook` remains
+for native sync. The [protection tests](../../test/reader_protection/README.md)
+exercise the shared reader and cover paths.
 No key format, protected-book error text or persisted book data changes here.
 
 ## Reader document identity

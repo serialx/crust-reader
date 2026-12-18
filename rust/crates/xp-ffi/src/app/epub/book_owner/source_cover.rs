@@ -1,8 +1,8 @@
-//! Cached and source thumbnails. The native file context and codec stay in place
+//! Sleep covers and thumbnails. The native file context and codec stay in place
 //! until all synchronous callbacks finish. No parser or decoder keeps a loan.
 use super::{
     items::Items,
-    load::HomeCover,
+    load::{HomeCover, SleepCover},
     package::{document, Kind},
     zip::Archive,
     *,
@@ -30,7 +30,7 @@ struct Codec {
 type Raw = *mut c_void;
 #[repr(C)]
 struct Leaves {
-    init: unsafe extern "C" fn(Raw, Raw, i32, *mut bool),
+    init: unsafe extern "C" fn(Raw, Raw, i32, *mut bool, *const SleepCover),
     drop: unsafe extern "C" fn(Raw),
     operation: unsafe extern "C" fn(Raw, u32, u32) -> u8,
     log: unsafe extern "C" fn(Raw, u32, u32),
@@ -72,7 +72,8 @@ impl HomeCover {
     ///
     /// # Safety
     /// `object` is the live reflowable book for `path` and remains exclusively
-    /// borrowed until the native file context has been dropped.
+    /// borrowed until the native file context has been dropped. Sleep supplies
+    /// an Epub directly. Thumbnail callers supply the reflowable BookReader.
     #[inline(never)]
     pub(in crate::app) unsafe fn generate(
         &mut self,
@@ -82,6 +83,7 @@ impl HomeCover {
         height: i32,
         leaves: &'static XpEpubLeaves,
         now: unsafe extern "C" fn() -> u32,
+        sleep: Option<&SleepCover>,
     ) -> ThumbnailResult {
         let mut storage = Storage([MaybeUninit::uninit(); 64]);
         let files = storage.0.as_mut_ptr().cast();
@@ -103,7 +105,8 @@ impl HomeCover {
         };
         // The book is the live reflowable variant. The file envelope borrows
         // its cache path and the failure flag through drop, including on error.
-        let retry = self.href.is_none() || unsafe { (XP_SOURCE_COVER.uses_bands)() };
+        let thumb = sleep.is_none();
+        let retry = thumb && (self.href.is_none() || unsafe { (XP_SOURCE_COVER.uses_bands)() });
         let saved = unsafe {
             // Only the band path retries a cached conversion. A source miss
             // reports allocation failure on every board.
@@ -112,11 +115,17 @@ impl HomeCover {
             } else {
                 core::ptr::null_mut()
             };
-            (XP_SOURCE_COVER.init)(files, object, height, flag);
+            (XP_SOURCE_COVER.init)(
+                files,
+                object,
+                height,
+                flag,
+                sleep.map_or(core::ptr::null(), core::ptr::from_ref),
+            );
             let ok = if (XP_SOURCE_COVER.operation)(files, O::TargetExists as u32, 0) != 0 {
                 true
             } else if txt::is_text(path.bytes()) {
-                source.text_thumbnail(height)
+                source.text_image(height, thumb)
             } else if source.cached.is_some() || source.prepare() {
                 let services = cover::Services {
                     ctx: core::ptr::addr_of_mut!(source).cast(),
@@ -125,7 +134,7 @@ impl HomeCover {
                     convert,
                     diagnostic: Some(diagnostic),
                 };
-                cover::from_href(&services, true, height)
+                cover::from_href(&services, thumb, height)
             } else {
                 false
             };
@@ -169,11 +178,19 @@ impl Source<'_> {
         self.cached.unwrap_or(&self.metadata.cover)
     }
 
-    fn text_thumbnail(&self, height: i32) -> bool {
+    fn text_image(&self, height: i32, thumb: bool) -> bool {
         let path = match self.cached {
             Some([]) => {
                 unsafe {
-                    (XP_SOURCE_COVER.log)(self.files, cover::Diagnostic::EmptyThumb as u32, 0)
+                    (XP_SOURCE_COVER.log)(
+                        self.files,
+                        (if thumb {
+                            cover::Diagnostic::EmptyThumb
+                        } else {
+                            cover::Diagnostic::EmptyCover
+                        }) as u32,
+                        0,
+                    )
                 };
                 return false;
             }
@@ -389,8 +406,12 @@ unsafe extern "C" fn text_operation(raw: Raw, action: u32, width: i32, height: i
     match action {
         x if x == A::Exists as u32 => (ctx.resources.path_exists)(ctx.path) != 0,
         x if x == A::Open as u32 => (XP_SOURCE_COVER.open_text)(files, ctx.path.data),
-        x if x == A::JpegThumb as u32 => convert_files(files, 1, width, height),
-        x if x == A::PngThumb as u32 => convert_files(files, 2, width, height),
+        x if x == A::Jpeg as u32 || x == A::JpegThumb as u32 => {
+            convert_files(files, 1, width, height)
+        }
+        x if x == A::Png as u32 || x == A::PngThumb as u32 => {
+            convert_files(files, 2, width, height)
+        }
         x if x == A::Close as u32 => {
             op(files, O::CloseSource as u32, 0);
             op(files, O::CloseTarget as u32, 0);

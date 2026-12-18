@@ -23,10 +23,6 @@ impl ChildTarget {
             return;
         }
         let message: &[u8] = match (self, entering) {
-            #[cfg(not(feature = "app-test"))]
-            (Self::Text(_), true) => b"Entering activity: TextSettings",
-            #[cfg(not(feature = "app-test"))]
-            (Self::Text(_), false) => b"Exiting activity: TextSettings",
             (Self::Menu(_), true) => b"Entering activity: EpubReaderMenu",
             (Self::Menu(_), false) => b"Exiting activity: EpubReaderMenu",
             (Self::Chapters(_), true) => b"Entering activity: EpubReaderChapterSelection",
@@ -78,8 +74,6 @@ impl ChildTarget {
         self.activity_log(parent, true);
         let _access = parent.lock_resources();
         let ready = match self {
-            #[cfg(not(feature = "app-test"))]
-            Self::Text(owner) => owner.as_ref().enter(0),
             Self::Menu(owner) => unsafe { &mut *owner.as_ref().frame.get() }
                 .list
                 .commands
@@ -136,8 +130,6 @@ impl ChildTarget {
     pub(in crate::app) unsafe fn exit(self, parent: &EpubSession) {
         let _access = unsafe { parent.borrowed_resources() };
         match self {
-            #[cfg(not(feature = "app-test"))]
-            Self::Text(owner) => owner.as_ref().exit(),
             Self::Menu(owner) => {
                 let owner = unsafe { owner.as_ref() };
                 #[cfg(all(
@@ -212,8 +204,6 @@ impl ChildTarget {
     pub(in crate::app) unsafe fn render(self, parent: &EpubSession, physical: &Physical) -> bool {
         let access = unsafe { parent.borrowed_resources() };
         let painted = match self {
-            #[cfg(not(feature = "app-test"))]
-            Self::Text(owner) => owner.as_ref().render(),
             Self::Menu(owner) => {
                 let owner = unsafe { owner.as_ref() };
                 if let Some(handle) = unsafe { (*owner.popup.get()).handle } {
@@ -304,8 +294,6 @@ impl ChildTarget {
 
     pub(in crate::app) unsafe fn cancel(self) {
         match self {
-            #[cfg(not(feature = "app-test"))]
-            Self::Text(_) => {}
             Self::Bookmarks(owner) => unsafe { owner.as_ref().finish(None) },
             Self::Menu(owner) => {
                 let owner = unsafe { owner.as_ref() };
@@ -353,8 +341,6 @@ impl ChildTarget {
         home_gesture: bool,
     ) -> bool {
         match self {
-            #[cfg(not(feature = "app-test"))]
-            Self::Text(owner) => owner.as_ref().input(input),
             Self::Bookmarks(owner) => unsafe {
                 owner.as_ref().input_bookmarks(parent, input, home_gesture)
             },

@@ -583,7 +583,7 @@
       "activity": "StatusBarSettings"
     },
     {
-      "source": "src/activities/settings/TextSettingsActivity.cpp",
+      "source": "src/activities/settings/TextSettingsStorage.cpp",
       "status": "captured",
       "groups": [
         "reader-settings",

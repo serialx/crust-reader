@@ -6,6 +6,13 @@
   "purpose": "Named native oracle inputs captured before O4a/O5b delete production owners and their ABI; public repository source only. O5b entries record their own frozen_at_commit; baseline source bytes remain exact. O5a entries capture Bookmarks and the native list base at dff2b732.",
   "snapshots": [
     {
+      "source": "src/activities/settings/TextSettingsActivity.h",
+      "snapshot": "src/activities/settings/TextSettingsActivity.h.txt",
+      "bytes": 773,
+      "sha256": "8b57de3beae1a865ca2274382d66593e1f092f9918301ca4f8f25719f66201e6",
+      "frozen_at_commit": "955a4f447519dea5dd2b19b61290dce453aeb9b4"
+    },
+    {
       "source": "src/activities/reader/EpubReaderMenuActivity.cpp",
       "snapshot": "src/activities/reader/EpubReaderMenuActivity.cpp.txt",
       "bytes": 9273,

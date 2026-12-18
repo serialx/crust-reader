@@ -62,7 +62,7 @@ inline struct { bool present() const { return true; } } Frontlight;
         assert actual == json.loads(fixture.read_text())
         print('Settings and KOReader parent bytes and write sequences passed',flush=True)
         # Use the firmware mapping and the Rust owner with instrumented panel and storage leaves.
-        text = (src/'activities/settings/TextSettingsActivity.cpp').read_text()
+        text = (src/'activities/settings/TextSettingsStorage.cpp').read_text()
         (build/'TextRows.inc').write_text(
             text[text.index('constexpr uint8_t CrossPointSettings::* FIELDS'):text.index('static_assert(std::size(FIELDS)')]
             + text[text.index('enum class Operation'):text.index('static_assert(sizeof(Fields)')]

@@ -179,3 +179,31 @@ unsafe extern "C" fn populate(owner: &Owner, count: u16, ring: i32) {
         m.state.tabs[m.state.tab as usize].selected = ring;
     });
 }
+
+const _: () = assert!(
+    size_of::<Owner>() <= 576 * size_of::<usize>() && align_of::<Owner>() <= align_of::<usize>()
+);
+
+#[no_mangle]
+unsafe extern "C" fn fixture_text_enter(slot: *mut Owner, tab: u8) -> bool {
+    Owner::initialize(slot, app().runtime);
+    assert!(!(*slot).render());
+    let ready = (*slot).enter(tab);
+    if ready {
+        update();
+    }
+    ready
+}
+#[no_mangle]
+unsafe extern "C" fn fixture_text_input(owner: &Owner, input: &Input) -> bool {
+    owner.input(*input)
+}
+#[no_mangle]
+unsafe extern "C" fn fixture_text_render(owner: &Owner) {
+    owner.render();
+}
+#[no_mangle]
+unsafe extern "C" fn fixture_text_release(owner: *mut Owner) {
+    (*owner).exit();
+    ptr::drop_in_place(owner);
+}

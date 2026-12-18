@@ -171,7 +171,6 @@ extern "C" void storage(uint8_t op, void* slot, void* data) {
   }
 }
 int main() {
-  xp_text_render(nullptr);
   assert(!panels && !allocations);
   const XpUiInput choose{.released = XP_UI_CONFIRM};
   {
@@ -190,6 +189,8 @@ int main() {
     auto before = requests;
     TextScreen a(0);
     assert(!a.entered && requests == before && !live);
+    a.render();
+    assert(!a.ready && requests == before && !live);
     failCapacity = 0;
   }
   {

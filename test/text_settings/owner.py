@@ -38,7 +38,7 @@ def build(out, mutation=''):
             source = source.replace('#[cfg(test)]\npub(super) mod tests', 'pub(super) mod tests')
             source = source.replace('use alloc::{boxed::Box, vec};', '#[cfg(test)] use alloc::{boxed::Box, vec};')
         elif name == children/'mod.rs':
-            source = source.replace('#[cfg(not(feature = "app-test"))]\nmod text;', 'mod text;')
+            source = source.replace('#[cfg(not(feature = "app-test"))]\npub(in crate::app) mod text;', 'mod text;')
         elif name == children/'text.rs':
             source = source[:source.index('fn app()')] + (HERE/'leaves.rs').read_text() + source[source.index('#[repr(u8)]'):]
             source = source.replace('(app().resources.language)()', '0').replace('(services.language)()', '0')

@@ -363,6 +363,11 @@ bool ActivityManager::pushActivity(std::unique_ptr<Activity>&& activity) {
   }
   return true;
 }
+bool ActivityManager::pushTextSettings() {
+  if (send({.kind = XP_APP_PUSH_TEXT_SETTINGS})) return true;
+  LOG_ERR("ACT", "Cannot open Text Settings");
+  return false;
+}
 void ActivityManager::popActivity() { send({.kind = XP_APP_POP}); }
 void ActivityManager::goToFileTransfer() { navigate({.kind = XP_APP_FILE_TRANSFER}); }
 void ActivityManager::goToJoinNetwork() {

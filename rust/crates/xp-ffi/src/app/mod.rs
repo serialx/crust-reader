@@ -87,6 +87,8 @@ use core::{
     ffi::c_void,
     ptr::NonNull,
 };
+#[cfg(not(feature = "app-test"))]
+use epub::children::text::Owner as TextSettings;
 use epub::children::{
     ChildTarget, Definition, DefinitionSession, Physical, ReaderChild, ReaderChildResult,
 };
@@ -124,6 +126,8 @@ enum Target {
         child: ChildTarget,
         parent: NonNull<epub::EpubSession>,
     },
+    #[cfg(not(feature = "app-test"))]
+    TextSettings(NonNull<TextSettings>),
     Settings(NonNull<settings::Settings>),
     SettingsSection(NonNull<c_void>),
 }
@@ -141,6 +145,8 @@ enum ActivityResult {
     Closed,
     #[cfg(not(feature = "app-test"))]
     SyncWifi(bool),
+    #[cfg(not(feature = "app-test"))]
+    TextClosed,
     SectionComplete,
 }
 
@@ -218,6 +224,8 @@ enum Owner {
         reader: bool,
         section: bool,
     },
+    #[cfg(not(feature = "app-test"))]
+    TextSettings(StableOwner<TextSettings>),
     Settings(StableOwner<settings::Settings>),
 }
 
@@ -248,6 +256,8 @@ impl Activity for Owner {
                     Target::Legacy(*object)
                 }
             }
+            #[cfg(not(feature = "app-test"))]
+            Self::TextSettings(owner) => Target::TextSettings(owner.pointer()),
             Self::Settings(root) => Target::Settings(root.pointer()),
             Self::Definition(viewer) => Target::Definition(viewer.pointer()),
             Self::ReaderChild { child, parent } => Target::ReaderChild {
@@ -283,7 +293,7 @@ impl Drop for Owner {
             #[cfg(not(feature = "app-test"))]
             Self::ManualSync(_) => {}
             #[cfg(not(feature = "app-test"))]
-            Self::Startup(_) => {}
+            Self::TextSettings(_) | Self::Startup(_) => {}
             Self::Home(_)
             | Self::Keyboard(_)
             | Self::NetworkModes(_)
@@ -420,6 +430,8 @@ impl App {
             #[cfg(feature = "app-test")]
             Target::Session(session) => Some(unsafe { session.as_ref() }.facts()),
             Target::Home(_) => None,
+            #[cfg(not(feature = "app-test"))]
+            Target::TextSettings(_) => Some(settings::text_facts()),
             Target::Settings(_) => Some(settings::facts()),
         }
     }
@@ -682,7 +694,7 @@ impl App {
             #[cfg(feature = "app-test")]
             Some(Target::Session(_)) => true,
             #[cfg(not(feature = "app-test"))]
-            Some(Target::Panel(_) | Target::ManualSync(_)) => true,
+            Some(Target::TextSettings(_) | Target::Panel(_) | Target::ManualSync(_)) => true,
             Some(
                 Target::Home(_)
                 | Target::Keyboard(_)
@@ -726,6 +738,8 @@ impl App {
                 #[cfg(feature = "app-test")]
                 Target::Session(session) => Some(unsafe { session.as_ref() }.facts()),
                 Target::Home(_) => None,
+                #[cfg(not(feature = "app-test"))]
+                Target::TextSettings(_) => Some(settings::text_facts()),
                 Target::Settings(_) => Some(settings::facts()),
             };
             if facts.is_some_and(|f| f.exclusive_storage != 0) {
@@ -754,7 +768,7 @@ impl App {
                         return;
                     }
                     #[cfg(not(feature = "app-test"))]
-                    Target::Startup(_) => {
+                    Target::TextSettings(_) | Target::Startup(_) => {
                         self.go_home(0, false);
                         return;
                     }
@@ -821,6 +835,13 @@ impl App {
                 Target::Dialog(dialog) => dialog.input(frame.input),
                 Target::NetworkModes(modes) => network_modes::input(modes, frame.input),
                 Target::Wifi(wifi) => wifi::poll(wifi),
+                #[cfg(not(feature = "app-test"))]
+                Target::TextSettings(owner) => {
+                    if unsafe { owner.as_ref().input(frame.input) } {
+                        self.input.borrow_mut().reset();
+                        self.navigation.queue(Transition::Pop);
+                    }
+                }
                 Target::Settings(root) => settings::input(unsafe { root.as_ref() }, frame.input),
                 Target::Keyboard(keyboard) => {
                     keyboard::input_complete(self, unsafe { keyboard.as_ref() }, frame.input)
@@ -1005,6 +1026,8 @@ impl Services<Owner> for App {
             Target::Dialog(dialog) => dialog.enter(),
             Target::NetworkModes(modes) => network_modes::enter(modes),
             Target::Wifi(wifi) => wifi::enter(wifi),
+            #[cfg(not(feature = "app-test"))]
+            Target::TextSettings(owner) => self.enter_text_settings(unsafe { owner.as_ref() }),
             Target::Settings(root) => settings::enter(unsafe { root.as_ref() }),
             Target::Keyboard(keyboard) => {
                 if !keyboard::enter(unsafe { keyboard.as_ref() }) {
@@ -1057,6 +1080,11 @@ impl Services<Owner> for App {
             Target::Dialog(dialog) => dialog.exit(),
             Target::NetworkModes(modes) => network_modes::exit(modes),
             Target::Wifi(wifi) => wifi::exit(wifi),
+            #[cfg(not(feature = "app-test"))]
+            Target::TextSettings(owner) => {
+                unsafe { owner.as_ref().exit() };
+                self.text_log(b"Exiting activity: TextSettings");
+            }
             Target::Settings(root) => settings::exit(unsafe { root.as_ref() }),
             Target::Keyboard(keyboard) => keyboard::exit(unsafe { keyboard.as_ref() }),
             Target::Definition(target) => self.definition_exit(target),
@@ -1140,6 +1168,8 @@ impl Services<Owner> for App {
             Target::Legacy(target) => invoke(self, target, |result| {
                 consume(ActivityResult::Legacy(result))
             }),
+            #[cfg(not(feature = "app-test"))]
+            Target::TextSettings(_) => consume(ActivityResult::TextClosed),
             Target::SettingsSection(target) => {
                 invoke(self, target, |_| consume(ActivityResult::SectionComplete))
             }
@@ -1149,6 +1179,15 @@ impl Services<Owner> for App {
     }
     fn deliver_result(&self, parent: Target, result: ActivityResult) {
         match (parent, result) {
+            #[cfg(not(feature = "app-test"))]
+            (Target::Epub(epub), ActivityResult::TextClosed) => unsafe {
+                epub.as_ref()
+                    .deliver_reader_child(ReaderChildResult::TextClosed)
+            },
+            #[cfg(not(feature = "app-test"))]
+            (Target::SettingsSection(parent), ActivityResult::TextClosed) => unsafe {
+                (self.legacy.deliver_result)(parent.as_ptr(), core::ptr::null())
+            },
             (Target::Settings(root), ActivityResult::SectionComplete) => {
                 unsafe { root.as_ref() }.returned()
             }
@@ -1243,7 +1282,7 @@ impl Services<Owner> for App {
             #[cfg(not(feature = "app-test"))]
             Target::ManualSync(_) => {}
             #[cfg(not(feature = "app-test"))]
-            Target::Startup(_) => {}
+            Target::TextSettings(_) | Target::Startup(_) => {}
             #[cfg(feature = "app-test")]
             Target::Session(_) => {}
             Target::Home(home) => unsafe { home.as_ref() }.release_masks(),
@@ -1482,6 +1521,8 @@ pub unsafe extern "C" fn xp_app_render(token: *mut abi::RenderToken) {
         Some(Target::Dialog(dialog)) => dialog.render(),
         Some(Target::NetworkModes(modes)) => network_modes::render(modes),
         Some(Target::Wifi(wifi)) => wifi::render(wifi),
+        #[cfg(not(feature = "app-test"))]
+        Some(Target::TextSettings(owner)) => unsafe { owner.as_ref().render() },
         Some(Target::Settings(root)) => settings::render(unsafe { root.as_ref() }),
         Some(Target::ReaderChild { child, parent }) => unsafe {
             child.render(
@@ -1530,6 +1571,17 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
             } else {
                 app.navigation.replace(owner, app);
             }
+            true
+        }
+        #[cfg(not(feature = "app-test"))]
+        abi::PUSH_TEXT_SETTINGS => {
+            if !matches!(app.navigation.current(), Some(Target::SettingsSection(_))) {
+                return abi::REJECTED;
+            }
+            let Some(owner) = TextSettings::new(app.runtime) else {
+                return abi::EVENT_OUT_OF_MEMORY;
+            };
+            app.push_text_settings(owner);
             true
         }
         abi::POP => {
@@ -1585,7 +1637,7 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                 #[cfg(not(feature = "app-test"))]
                 Target::ManualSync(_) => return abi::REJECTED,
                 #[cfg(not(feature = "app-test"))]
-                Target::Startup(_) => return abi::REJECTED,
+                Target::TextSettings(_) | Target::Startup(_) => return abi::REJECTED,
                 #[cfg(feature = "app-test")]
                 Target::Session(session) => unsafe { session.as_ref() }.facts(),
                 Target::Definition(_) => definition::facts(),
@@ -1616,7 +1668,7 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                     #[cfg(not(feature = "app-test"))]
                     Target::ManualSync(_) => false,
                     #[cfg(not(feature = "app-test"))]
-                    Target::Startup(_) => false,
+                    Target::TextSettings(_) | Target::Startup(_) => false,
                     #[cfg(feature = "app-test")]
                     Target::Session(_) => false,
                     Target::Legacy(_) | Target::Definition(_) | Target::SettingsSection(_) => false,
@@ -1658,7 +1710,7 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                         #[cfg(not(feature = "app-test"))]
                         Target::ManualSync(_) => false,
                         #[cfg(not(feature = "app-test"))]
-                        Target::Startup(_) => false,
+                        Target::TextSettings(_) | Target::Startup(_) => false,
                         #[cfg(feature = "app-test")]
                         Target::Session(_) => false,
                         Target::Home(_)

@@ -1088,7 +1088,6 @@
       "FileBrowserActivity::loop()",
       "LibraryListActivity::loop()",
       "SettingsUiActivity::loop()",
-      "TextSettingsActivity::loop()",
       "UpdateUiActivity::loop()"
     ]
   },
@@ -1104,7 +1103,6 @@
       "FileBrowserActivity::render(RenderLock&&)",
       "LibraryListActivity::render(RenderLock&&)",
       "SettingsUiActivity::render(RenderLock&&)",
-      "TextSettingsActivity::render(RenderLock&&)",
       "UpdateUiActivity::render(RenderLock&&)"
     ]
   },

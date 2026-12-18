@@ -151,8 +151,7 @@ inline SettingInfo buildFontSizeSetting(const ReaderFontCatalog* registry
 #endif
               readerFontPointSizes(registry, SETTINGS.sdFontFamilyName);
 
-  // "pt" is deliberately not translated — see the matching note in
-  // TextSettingsActivity::rebuildSizeList().
+  // Keep "pt" untranslated, as in the Rust Text Settings size labels.
   std::vector<std::string> labels;
   labels.reserve(sizes.size());
   std::transform(sizes.begin(), sizes.end(), std::back_inserter(labels),

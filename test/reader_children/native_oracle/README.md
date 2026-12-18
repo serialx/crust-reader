@@ -1,6 +1,6 @@
 # Native reader child oracle inputs
 
-These 21 immutable snapshots contain 149,035 bytes of public source. The first
+These 22 immutable snapshots contain 149,808 bytes of public source. The first
 ten come from `8389157f`, verified again at `e209b1b5`; the five footnote,
 lookup and Page-transfer inputs were frozen at `65849737` before their native
 owners were deleted. The two clipping-list snapshots were frozen at `235062b3`
@@ -14,6 +14,7 @@ Paths below are under `src/activities/reader/`. Each consumer is a CTest name.
 
 | Snapshot | Consumers and extracted contract |
 | --- | --- |
+| `../settings/TextSettingsActivity.h.txt` | `reader_child_handle_composition` and `reader_owned_app_children` use the historical base class with the frozen text factory. |
 | `EpubReaderMenuActivity.cpp.txt` | `reader_more_actions_session`: menu item construction |
 | `EpubReaderMenuActivity.h.txt` | `reader_more_actions_session`: action enum and item limit; `reader_child_handle_composition`, `reader_owned_app_children`: child declaration |
 | `EpubReaderChapterSelectionActivity.cpp.txt` | `reader_chapter_native_parity`: TOC window loading; `reader_child_handle_composition`, `reader_owned_app_children`: constructor |

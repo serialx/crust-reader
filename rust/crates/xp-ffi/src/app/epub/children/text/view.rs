@@ -221,8 +221,8 @@ impl Owner {
     }
 
     #[inline(never)]
-    pub(in crate::app::epub::children) unsafe fn render(&self) -> bool {
-        // App publishes a ReaderChild before taking the entry resource lock.
+    pub(in crate::app) unsafe fn render(&self) -> bool {
+        // App publishes the target before entry takes the render lock.
         let popup = self.popup.get();
         if popup.is_null() {
             return false;

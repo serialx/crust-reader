@@ -39,7 +39,7 @@ mod percent;
 mod physical;
 mod qr;
 #[cfg(not(feature = "app-test"))]
-mod text;
+pub(in crate::app) mod text;
 mod toolbar_owner;
 mod toolbar_view;
 pub(in crate::app::epub) use toolbar_view::ToolbarPaint;

@@ -7,6 +7,13 @@
 #include <functional>
 
 extern "C" {
+typedef struct {
+  uintptr_t words[576];
+} XpTextOwner;
+bool fixture_text_enter(XpTextOwner*, uint8_t tab);
+bool fixture_text_input(XpTextOwner*, const XpUiInput*);
+void fixture_text_render(XpTextOwner*);
+void fixture_text_release(XpTextOwner*);
 bool inspect(XpTextOwner*, XpUiTextState*, XpUiReaderHitLayout*);
 void activate(XpTextOwner*, int32_t);
 void reject(XpTextOwner*, bool);
@@ -20,20 +27,20 @@ struct TextScreen {
   bool ready = false;
   bool entered;
 
-  explicit TextScreen(int tab) : entered(xp_text_enter(&owner, tab)) { sample(); }
-  ~TextScreen() { xp_text_release(&owner); }
+  explicit TextScreen(int tab) : entered(fixture_text_enter(&owner, tab)) { sample(); }
+  ~TextScreen() { fixture_text_release(&owner); }
   void sample() { ready = inspect(&owner, &state, &hits); }
   void activateRow(int row) {
     activate(&owner, row);
     sample();
   }
   bool input(XpUiInput event) {
-    bool close = xp_text_input(&owner, &event);
+    bool close = fixture_text_input(&owner, &event);
     sample();
     return close;
   }
   void render() {
-    xp_text_render(&owner);
+    fixture_text_render(&owner);
     sample();
   }
   void tap(XpUiRect r) {

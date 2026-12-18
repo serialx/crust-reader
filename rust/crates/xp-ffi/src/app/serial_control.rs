@@ -36,6 +36,8 @@ pub unsafe extern "C" fn xp_app_control_state(
         #[cfg(not(feature = "app-test"))]
         Target::ManualSync(_) => c"KOReaderSync",
         #[cfg(not(feature = "app-test"))]
+        Target::TextSettings(_) => c"TextSettings",
+        #[cfg(not(feature = "app-test"))]
         Target::Panel(_) => c"FrontlightPanel",
         #[cfg(not(feature = "app-test"))]
         Target::Startup(startup) => match startup.as_ref() {
@@ -53,8 +55,6 @@ pub unsafe extern "C" fn xp_app_control_state(
             c"EpubReader"
         }
         Target::ReaderChild { child, .. } => match child {
-            #[cfg(not(feature = "app-test"))]
-            ChildTarget::Text(_) => c"TextSettings",
             ChildTarget::Menu(_) => c"EpubReaderMenu",
             ChildTarget::Chapters(_) => c"EpubReaderChapterSelection",
             ChildTarget::Bookmarks(_) => c"EpubReaderBookmarks",

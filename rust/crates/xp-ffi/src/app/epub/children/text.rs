@@ -1,4 +1,4 @@
-//! One visit, shared by the reader child and the Settings lifecycle adapter.
+//! One visit, shared by the reader and Settings.
 extern crate alloc;
 use super::commands::Commands;
 use crate::app::{
@@ -98,7 +98,8 @@ pub(crate) struct Owner {
     sizes: UnsafeCell<Vec<Size>>,
     edit: Cell<Edit>,
     popup: Cell<*mut c_void>,
-    native: UnsafeCell<MaybeUninit<[u32; 208]>>,
+    // TextSettingsStorage.cpp checks the size and alignment of the native popup and preview.
+    native: UnsafeCell<MaybeUninit<[u32; 188]>>,
 }
 
 struct Size {
@@ -108,12 +109,12 @@ struct Size {
 
 #[cfg(target_pointer_width = "32")]
 const _: () = {
-    assert!(size_of::<Owner>() <= 576 * 4 && align_of::<Owner>() <= 4);
     assert!(size_of::<Fields>() == 15 * 4);
 };
 
 impl Owner {
-    pub(super) fn new(runtime: &'static abi::Runtime) -> Option<StableOwner<Self>> {
+    #[inline(never)]
+    pub(in crate::app) fn new(runtime: &'static abi::Runtime) -> Option<StableOwner<Self>> {
         unsafe { allocate(|p| Self::initialize(p, runtime)).map(StableOwner::from) }
     }
 
@@ -149,9 +150,15 @@ impl Owner {
     }
 
     #[inline(never)]
-    pub(super) unsafe fn enter(&self, tab: u8) -> bool {
+    pub(in crate::app) unsafe fn enter(&self, tab: u8) -> bool {
         self.storage(Operation::Construct, self.popup.as_ptr().cast());
-        self.load(tab).is_some() && (*self.frame.get()).commands.recover(app().resources)
+        let ready =
+            self.load(tab).is_some() && (*self.frame.get()).commands.recover(app().resources);
+        if !ready {
+            // A pending render can still see this visit before the failed entry pops.
+            self.popup.set(ptr::null_mut());
+        }
+        ready
     }
 
     unsafe fn load(&self, tab: u8) -> Option<()> {
@@ -227,7 +234,7 @@ impl Owner {
         (best as i32, sizes.len() as u16)
     }
 
-    pub(super) unsafe fn exit(&self) {
+    pub(in crate::app) unsafe fn exit(&self) {
         self.forget();
         self.model.with(|m| m.ready = false);
         (*self.frame.get()).commands.clear();
@@ -235,7 +242,7 @@ impl Owner {
     }
 
     #[inline(never)]
-    pub(super) unsafe fn input(&self, mut input: Input) -> bool {
+    pub(in crate::app) unsafe fn input(&self, mut input: Input) -> bool {
         let popup = app()
             .epub
             .popup_input(NonNull::new_unchecked(self.popup.get()));
@@ -448,39 +455,4 @@ unsafe extern "C" fn choose(raw: *mut c_void, index: i32) {
     let owner = &*raw.cast::<Owner>();
     let edit = owner.edit.get();
     crate::ui_text_settings::xp_ui_text_commit(edit, owner.fields().setting(edit), index as u8);
-}
-
-/// # Safety
-/// The Settings adapter owns one aligned XpTextOwner slot until release, even
-/// on failed entry. The adapter publishes the slot only after success.
-#[no_mangle]
-pub unsafe extern "C" fn xp_text_enter(slot: *mut Owner, tab: u8) -> bool {
-    Owner::initialize(slot, app().runtime);
-    let ready = (*slot).enter(tab);
-    if ready {
-        app::request_update();
-    }
-    ready
-}
-/// # Safety
-/// A live adapter lends the current mapped input on the loop task.
-#[no_mangle]
-pub unsafe extern "C" fn xp_text_input(owner: &Owner, input: &Input) -> bool {
-    owner.input(*input)
-}
-/// # Safety
-/// The adapter holds the render lock. A pending render before entry
-/// completes has no live owner yet.
-#[no_mangle]
-pub unsafe extern "C" fn xp_text_render(slot: *const Owner) {
-    if let Some(owner) = slot.as_ref() {
-        owner.render();
-    }
-}
-/// # Safety
-/// Exactly once after enter, with the render lock held.
-#[no_mangle]
-pub unsafe extern "C" fn xp_text_release(owner: *mut Owner) {
-    (*owner).exit();
-    ptr::drop_in_place(owner);
 }

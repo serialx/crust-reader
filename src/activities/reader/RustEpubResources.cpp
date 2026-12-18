@@ -73,7 +73,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/OwnedLegacyActivity.h"
 #include "activities/RenderLock.h"
-#include "activities/settings/TextSettingsActivity.h"
+#include "activities/settings/TextSettingsBands.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/ListBandPresentation.h"
 #include "components/OptionPopup.h"
@@ -1800,13 +1800,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
         return 0;
       },
 #endif
-#ifdef XP_APP_TEST
-      .child_text_settings = []() -> void* {
-        return makeLegacyActivity<TextSettingsActivity>(*target, *mapped, &sdFontSystem.registry(),
-                                                        TextSettingsActivity::Tab::Family)
-            .release();
-      },
-#else
+#ifndef XP_APP_TEST
       .text_storage = [](uint8_t operation, void* storage,
                          void* data) { textsettings::storage(*target, *mapped, operation, storage, data); },
 #endif

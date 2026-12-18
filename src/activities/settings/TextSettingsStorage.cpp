@@ -1,5 +1,3 @@
-#include "TextSettingsActivity.h"
-
 #include <GfxRenderer.h>
 #include <I18n.h>
 
@@ -7,8 +5,8 @@
 #include "SdCardFontSystem.h"
 #include "TextSettingsBands.h"
 #include "components/OptionPopup.h"
-#include "components/RustInputSnapshot.h"
 #include "components/UITheme.h"
+#include "components/UiAppHelpers.h"
 
 namespace {
 static_assert(sizeof(XpUiTextState) == 180 && alignof(XpUiTextState) == 4);
@@ -91,23 +89,6 @@ static_assert(CrossPointSettings::WORD_SPACING_MIN == 50 && CrossPointSettings::
 static_assert(CrossPointSettings::SCREEN_MARGIN_MIN == 5 && CrossPointSettings::SCREEN_MARGIN_MAX == 40 &&
               CrossPointSettings::SCREEN_MARGIN_STEP == 5);
 }  // namespace
-TextSettingsActivity::TextSettingsActivity(GfxRenderer& renderer, MappedInputManager& input, const ReaderFontCatalog*,
-                                           Tab initial)
-    : Activity("TextSettings", renderer, input), tab(initial) {}
-void TextSettingsActivity::onEnter() {
-  Activity::onEnter();
-  if (!xp_text_enter(&owner, static_cast<uint8_t>(tab))) return finish();
-  live.store(&owner, std::memory_order_release);
-}
-void TextSettingsActivity::onExit() {
-  xp_text_release(&owner);
-  Activity::onExit();
-}
-void TextSettingsActivity::loop() {
-  const auto input = rustInputSnapshot(mappedInput);
-  if (xp_text_input(&owner, &input)) finish();
-}
-void TextSettingsActivity::render(RenderLock&&) { xp_text_render(live.load(std::memory_order_acquire)); }
 
 namespace textsettings {
 namespace {
@@ -125,7 +106,7 @@ struct TextStorage {
   OptionPopup popup;
   PreviewLayout preview;
 };
-static_assert(sizeof(TextStorage) <= 832 && alignof(TextStorage) <= alignof(uint32_t));
+static_assert(sizeof(TextStorage) <= 752 && alignof(TextStorage) <= alignof(uint32_t));
 }  // namespace
 
 void storage(GfxRenderer& renderer, MappedInputManager& input, uint8_t operation, void* raw, void* data) {

@@ -18,7 +18,7 @@ class TextSettingsActivity final : public Activity {
  private:
   // A pending render can observe the published activity before onEnter.
   std::atomic<XpTextOwner*> live{nullptr};
-  XpTextOwner owner{};
+  XpTextOwner owner;
   Tab tab;
 };
 

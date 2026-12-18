@@ -831,6 +831,8 @@ pub const FORCED_REFRESH: u8 = 11;
 pub const INPUT_POLLED: u8 = 12;
 pub const RESET_HOME_INPUT: u8 = 13;
 pub const BOOT_INPUT_STATE: u8 = 14;
+#[cfg(not(feature = "app-test"))]
+pub const PUSH_TEXT_SETTINGS: u8 = 15;
 pub const MEMORY_DEFAULT: u8 = 0;
 #[cfg(not(all(feature = "band-only", target_os = "none")))]
 pub const MEMORY_PSRAM_ONLY: u8 = 1;

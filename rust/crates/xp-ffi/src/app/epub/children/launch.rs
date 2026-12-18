@@ -99,11 +99,14 @@ impl EpubSession {
     #[cfg(not(feature = "app-test"))]
     #[inline(never)]
     pub(in crate::app::epub) fn launch_owned_text_settings(&self, from_overlay: bool) {
-        let owner = super::text::Owner::new(self.runtime);
-        self.push_owned_child(
-            owner.map(ReaderChild::Text),
-            ChildIntent::TextSettings { from_overlay },
-        );
+        let Some(owner) = super::text::Owner::new(self.runtime) else {
+            self.request_update();
+            return;
+        };
+        self.set_child_intent(ChildIntent::TextSettings { from_overlay });
+        crate::app::app()
+            .expect("application initialized")
+            .push_text_settings(owner);
     }
 
     pub(in crate::app::epub) fn push_owned_child(

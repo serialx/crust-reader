@@ -1,7 +1,9 @@
 #pragma once
 #include "TextSettingsPreview.h"
 #include "components/ListBandPresentation.h"
+class MappedInputManager;
 namespace textsettings {
+void storage(GfxRenderer&, MappedInputManager&, uint8_t operation, void* storage, void* data);
 struct Buffered {
   const XpUiCommand* command;
   XpUiRect clip;

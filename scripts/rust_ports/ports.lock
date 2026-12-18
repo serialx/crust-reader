@@ -288,10 +288,6 @@ Legacy.create xp_sync_request
 Legacy.create xp_sync_samples
 Legacy.create xp_sync_server_type
 Legacy.create xp_sync_store_save
-Legacy.create xp_text_enter
-Legacy.create xp_text_input
-Legacy.create xp_text_release
-Legacy.create xp_text_render
 Legacy.create xp_ui_boot_interest
 Legacy.create xp_ui_boot_view
 Legacy.create xp_ui_catalog_awake

@@ -310,3 +310,45 @@ pub(super) fn create_section(app: &App, launch: &abi::Launch) -> Option<Owner> {
     }
     Some(owner)
 }
+
+#[cfg(not(feature = "app-test"))]
+pub(super) fn text_facts() -> abi::LegacyFacts {
+    abi::LegacyFacts {
+        kind: u8::MAX,
+        ..facts()
+    }
+}
+
+#[cfg(not(feature = "app-test"))]
+impl App {
+    pub(super) fn push_text_settings(&self, owner: StableOwner<super::TextSettings>) {
+        self.input.borrow_mut().reset();
+        self.navigation
+            .queue(Transition::Push(Owner::TextSettings(owner)));
+    }
+
+    // Keep the visit's render guard off the shared entry path used by sleep.
+    #[inline(never)]
+    pub(super) fn enter_text_settings(&self, owner: &super::TextSettings) {
+        use xp_ui::app::Services;
+        self.text_log(b"Entering activity: TextSettings");
+        let _guard = self.render_lock();
+        if unsafe { owner.enter(0) } {
+            self.request(false);
+        } else {
+            self.navigation.queue(Transition::Pop);
+        }
+    }
+
+    pub(super) fn text_log(&self, message: &'static [u8]) {
+        unsafe {
+            if (self.epub.log_enabled)(0) != 0 {
+                (self.epub.log)(
+                    0,
+                    abi::Text::from_bytes(b"ACT"),
+                    abi::Text::from_bytes(message),
+                );
+            }
+        }
+    }
+}

@@ -657,7 +657,7 @@ def qualify(spec, functions, blocks, att, work, proof):
                     chain.insert(i, flush)
                     break
         if label.startswith("native-textsettings-"):
-            rebind_text(chain, label, spec["routes"], functions, one, bind, proof)
+            rebind_text(chain, label, spec["routes"], one, bind)
         rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof)
         rebind_hints(chain, blocks)
 
@@ -705,21 +705,14 @@ def rebind_hints(chain, blocks):
         chain[i:] = path
 
 
-def rebind_text(chain, label, routes, functions, one, bind, proof):
-    # The two entrances meet at the same Rust frame. Charge the larger
-    # dispatch prefix, recording both so a change in either is visible.
+def rebind_text(chain, label, routes, one, bind):
+    # Both launches dispatch directly from App to the same Rust owner.
     text = "<xp_ffi::app::epub::children::text::Owner>::"
-    child = "<xp_ffi::app::epub::children::owned::ChildTarget>::"
     loop = "TextSettingsActivity::loop()" in chain
     method = "input" if loop else "render"
     call = "TextSettingsActivity::loop()" if loop else "TextSettingsActivity::render(RenderLock&&)"
     i = chain.index(call) - 1
-    legacy = chain[i:i+2] + ["xp_text_" + method]
-    reader = [child + method]
-    def size(prefix):
-        return sum(functions[n]["frame"] for n in prefix)
-    proof.setdefault("text dispatch", {})[method] = dict(reader=size(reader), settings=size(legacy))
-    prefix = max((reader, legacy), key=size) + [text + method]
+    prefix = [text + method]
     if loop:
         chain[i:] = prefix
         if label.endswith("admission"):

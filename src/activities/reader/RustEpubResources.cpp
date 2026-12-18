@@ -1876,9 +1876,8 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
                 break;
             }
           },
-      .end_paint = [](void* handle) -> uint8_t {
-        return static_cast<EndOfBookOptions*>(handle)->render(*target, *mapped);
-      },
+      .end_view = [](void* handle, uint8_t phase,
+                     XpEpubEndView* frame) { static_cast<EndOfBookOptions*>(handle)->view(phase, *frame, *mapped); },
 
       .state_open_path = [] { return text(APP_STATE.openEpubPath); },
       .state_set_open_path =

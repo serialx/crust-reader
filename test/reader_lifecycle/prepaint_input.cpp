@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "base_owner_fixture.h"
+#include "end_view_fixture.h"
 #include "overlay_actions_session_fixture.h"
 
 #define taskENTER_CRITICAL(mutex) ((void)(mutex))
@@ -75,7 +76,6 @@ struct EndOfBookOptions {
   void render(GfxRenderer&, const MappedInputManager&) {
     assert(loaded && !ready);
     if (atFirstPaint) atFirstPaint(*this);
-    ready = true;
   }
 };
 struct ReaderFixture {
@@ -84,6 +84,7 @@ struct ReaderFixture {
   std::unique_ptr<EndOfBookOptions> endOfBookOptions;
   void* owner = nullptr;
   unsigned markCalls = 0;
+  bool rejectPaint = false;
   XpEpubTestBaseObservation observe() const {
     XpEpubTestBaseObservation value{};
     xp_epub_test_base_observe(owner, &value);
@@ -102,6 +103,15 @@ static void context(void* value) {
 static const XpAppResources resources = [] {
   auto table = overlayUnexpectedResources();
   table.translate = [](uint16_t) -> XpAppText { return {reinterpret_cast<const uint8_t*>("Home"), 4}; };
+  table.line_height = [](int32_t) { return 20; };
+  table.text_width = [](XpAppText text, int32_t, uint8_t) { return int32_t(text.len * 8); };
+  table.paint_scene = [](const XpUiScene* scene, const XpUiPaint* paint) -> uint8_t {
+    leaf();
+    auto& end = *active->endOfBookOptions;
+    EndViewFixture::check(*scene, *paint, end.rowCount);
+    if (!active->markCalls) end.render(active->renderer, active->mappedInput);
+    return !active->rejectPaint;
+  };
   return table;
 }();
 static const XpAppRuntime runtime = [] {
@@ -153,11 +163,24 @@ static const LegacyEpubLeaves leaves = [] {
     assert(text == "/book.epub");
     active->endOfBookOptions->loadOnce(text);
   };
-  table.physical.end_paint = [](void* value) -> uint8_t {
+  table.physical.child_list_theme = EndViewFixture::sample;
+  table.physical.end_view = [](void* value, uint8_t phase, XpEpubEndView* frame) {
     leaf();
-    assert(value == active->endOfBookOptions.get());
-    active->endOfBookOptions->render(active->renderer, active->mappedInput);
-    return 0;
+    assert(value && value == active->endOfBookOptions.get());
+    static EndViewFixture scratch;
+    auto& end = *active->endOfBookOptions;
+    if (phase == XP_EPUB_END_REJECT) {
+      assert(active->rejectPaint && !scratch.locked);
+      end.ready = false;
+      end.sceneFailed = true;
+      return;
+    }
+    scratch.loan(phase, *frame, end.rowCount);
+    if (phase == XP_EPUB_END_COMMIT) {
+      assert(!active->rejectPaint);
+      end.ready = true;
+      end.sceneFailed = false;
+    }
   };
   table.physical.end_menu_active = [](void* value) -> uint8_t {
     leaf();
@@ -214,7 +237,7 @@ void ReaderFixture::initialize() {
   seed.hooks.complete = [](void* value) { context(value); };
   seed.hooks.mark = [](void* value) {
     context(value);
-    assert(!active->observe().rendered);
+    assert(bool(active->observe().rendered) == (active->markCalls != 0));
     ++active->markCalls;
   };
   owner = xp_epub_test_base_create_legacy_book(&seed, &leaves.physical, &runtime, &resources, &leaves.book);
@@ -280,4 +303,14 @@ int main() {
   const auto observed = reader.observe();
   assert(tested == 8 && observed.rendered && observed.end_ready && reader.endOfBookOptions->ready);
   assert(reader.markCalls == 1 && renderDepth == 0 && modelDepth == 0);
+  auto& end = *reader.endOfBookOptions;
+  for (unsigned count : {2u, 3u, 4u}) {
+    end.rowCount = count;
+    for (bool reject : {true, false}) {
+      reader.rejectPaint = reject;
+      RenderLock lock;
+      assert(xp_epub_test_base_render(reader.owner, &OverlayUnexpected<void (*)(void*)>::call, &reader) == 1);
+      assert(end.ready == !reject && end.sceneFailed == reject);
+    }
+  }
 }

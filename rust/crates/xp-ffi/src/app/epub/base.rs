@@ -549,7 +549,7 @@ impl EpubSession {
                 let home = unsafe { self.resources.translate(xp_core::i18n::ids::STR_EOB_HOME) };
                 unsafe { (self.leaves.end_load)(end.as_ptr(), self.path().wire(), home) };
                 self.mark_end_ready(access);
-                presented = unsafe { (self.leaves.end_paint)(end.as_ptr()) } != 0;
+                presented = self.present_end(access, end);
             }
             if !presented {
                 self.render_operation(access, Command::Display(Refresh::Fast));

@@ -1459,27 +1459,18 @@ for edge in att["edges"]:
         if edge[key] in epub_ports:
             edge[key] = epub_ports[edge[key]]
 
-# The End painter's lambda ordinal depends on the physical port signatures.
-end_leaf = next(leaf for leaf in leaves if leaf["field"] == "end_paint")
-end_view = "EndOfBookOptions::render(GfxRenderer&, MappedInputManager const&)"
+# Keep the historical end route names. Rust samples the same theme as the
+# menu before writing into the owner's command array.
+end_theme = "<xp_ffi::app::epub::children::physical::Physical>::sample_theme"
 for name, route in spec["routes"].items():
-    chain = route["segments"]
     if not name.startswith("native-endofbook-theme-"):
         continue
-    i = chain.index(end_view)
-    prior, old = chain[i - 2 : i]
-    current = end_leaf["function"]
-    if old == current:
-        continue
-    # The table slot is loaded and called with the retained options handle.
-    offset = end_leaf["index"] * 4
-    call = re.search(rf"lw\s+(\w+),{offset}\(\w+\)\n[^\n]*\bmv\s+a0,\w+\n[^\n]*\bjalr\s+\1\b", blocks[prior])
-    assert call, (prior, offset)
-    proof.setdefault("end options port", {})[name] = [call[0], instruction_edge(current, end_view)]
-    if not any((edge["caller"], edge["callee"]) == (prior, current) for edge in att["edges"]):
-        att["edges"].append(dict(caller=prior, callee=current, kind="linked EPUB end_paint slot",
-                                 source="linked-epub-leaves.json", mechanism=call[0]))
-    chain[i - 1] = current
+    chain = route["segments"]
+    menu = spec["routes"][name.replace("native-endofbook-", "owned-menu-")]["segments"]
+    start = chain.index(session + "render")
+    path = [session + "render", session + "present_end", end_theme]
+    proof.setdefault("end view", {})[name] = [instruction_edge(a, b) for a, b in zip(path, path[1:])]
+    chain[start:] = path[:-1] + menu[menu.index(end_theme):]
 qualify_current(spec, by_name, blocks, att, work, proof)
 import lto
 lto.qualify(spec, by_name, blocks, att, work, proof, options.tool_prefix)

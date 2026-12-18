@@ -292,7 +292,6 @@
     "source": "rust/crates/xp-ffi/src/app/epub/mod.rs:276",
     "targets": [
       "<xp_ffi::app::epub::EpubSession>::book_loading_log",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*)#10}::_FUN(void*)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, void const*, unsigned char)#1}::_FUN(void*, void const*, unsigned char)"
     ]
   },

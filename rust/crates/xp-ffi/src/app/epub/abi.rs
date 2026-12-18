@@ -256,6 +256,28 @@ pub enum EndPhase {
     Release,
 }
 
+#[repr(u8)]
+pub enum EndViewPhase {
+    Snapshot,
+    Rows,
+    Lock,
+    Commit,
+    Reject,
+}
+
+#[repr(C)]
+pub struct XpEpubEndView {
+    pub snapshot: xp_ui::reader_chrome::ListModel,
+    pub next: *mut xp_ui::reader_chrome::ListModel,
+    pub theme: *mut xp_ui::reader_chrome::list::Theme,
+    pub commands: *mut xp_ui::scene::Command,
+    pub state: *mut xp_ui::reader_chrome::ListModel,
+    pub hits: *mut xp_ui::reader_chrome::hits::Layout,
+    pub labels: [XpAppText; 4],
+    pub count: u16,
+    pub bands: u8,
+}
+
 #[repr(C)]
 pub struct XpEpubEndInput {
     pub loan: xp_ui::reader_chrome::EndInput,
@@ -266,6 +288,8 @@ pub struct XpEpubEndInput {
 
 const _: () = {
     let word = core::mem::size_of::<usize>();
+    assert!(core::mem::offset_of!(XpEpubEndView, labels) == 48 + 5 * word);
+    assert!(core::mem::size_of::<XpEpubEndView>() == 48 + 14 * word);
     assert!(core::mem::size_of::<xp_ui::reader_chrome::EndInput>() == 2 * word + 16);
     assert!(core::mem::offset_of!(XpEpubEndInput, path) == 2 * word + 24);
     assert!(core::mem::size_of::<XpEpubEndInput>() == 12 * word + 24);
@@ -592,7 +616,7 @@ pub struct XpEpubLeaves {
         unsafe extern "C" fn(r#end: *mut core::ffi::c_void, path: XpAppText, home_label: XpAppText),
     pub end_menu_active: unsafe extern "C" fn(r#end: *mut core::ffi::c_void) -> u8,
     pub end_input: unsafe extern "C" fn(*mut core::ffi::c_void, EndPhase, *mut XpEpubEndInput),
-    pub end_paint: unsafe extern "C" fn(r#end: *mut core::ffi::c_void) -> u8,
+    pub end_view: unsafe extern "C" fn(*mut core::ffi::c_void, EndViewPhase, *mut XpEpubEndView),
 
     #[cfg(feature = "app-test")]
     pub recents_remove: unsafe extern "C" fn(path: XpAppText) -> u8,
@@ -1021,7 +1045,7 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, end_load) == leaf_index(83) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, end_menu_active) == leaf_index(84) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, end_input) == leaf_index(85) * pointer);
-    assert!(core::mem::offset_of!(XpEpubLeaves, end_paint) == leaf_index(86) * pointer);
+    assert!(core::mem::offset_of!(XpEpubLeaves, end_view) == leaf_index(86) * pointer);
 
     #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, recents_remove) == leaf_index(87) * pointer);

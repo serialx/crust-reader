@@ -843,6 +843,17 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     owner->name = bands.capacity == 32 ? "KOReaderSync" : "KOReaderAuth";
     return owner.release();
   }
+  // The end owner supplies stack storage through release. Other lists allocate their frame.
+  if (screen == XP_SIMPLE_READER_LIST && operands && value && length == sizeof(XpReaderListResources)) {
+    const auto& args = *static_cast<const XpReaderListResources*>(value);
+    if (args.kind != XP_UI_READER_END) return nullptr;
+    static_assert(sizeof(SimpleBands) <= 328 && alignof(SimpleBands) <= alignof(uint64_t));
+    auto* end = new (operands) SimpleBands(renderer, *scene, {});
+    end->headerId = XP_UI_READER_TITLE;
+    if (prepareReaderList(end->frame, *scene, *resources, args)) return end;
+    std::destroy_at(end);
+    return nullptr;
+  }
 #endif
   auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, *resources);
   if (!owner) return nullptr;
@@ -955,6 +966,12 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
 void xp_native_simple_band_release(void* ptr) {
   auto* owner = static_cast<SimpleBands*>(ptr);
 #ifndef XP_HOME_BAND_TEST
+  if (owner->headerId == XP_UI_READER_TITLE) {
+    owner->frame.publishRecord();
+    LOG_INF("FBF", "End of book bands=%u", owner->frame.bands());
+    std::destroy_at(owner);
+    return;
+  }
   if (owner->headerId == XP_UI_BOOT_HEADER) {
     auto* startup = static_cast<StartupBands*>(owner);
     const auto source = startup->next.receipt.source;

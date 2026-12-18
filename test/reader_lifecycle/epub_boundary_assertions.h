@@ -281,9 +281,9 @@ static_assert(std::is_pointer_v<decltype(XpEpubLeaves::end_menu_active)> &&
 static_assert(offsetof(XpEpubLeaves, end_input) == xpTestEpubLeafSlot(80) * sizeof(void (*)()));
 static_assert(std::is_pointer_v<decltype(XpEpubLeaves::end_input)> &&
               std::is_function_v<std::remove_pointer_t<decltype(XpEpubLeaves::end_input)>>);
-static_assert(offsetof(XpEpubLeaves, end_paint) == xpTestEpubLeafSlot(81) * sizeof(void (*)()));
-static_assert(std::is_pointer_v<decltype(XpEpubLeaves::end_paint)> &&
-              std::is_function_v<std::remove_pointer_t<decltype(XpEpubLeaves::end_paint)>>);
+static_assert(offsetof(XpEpubLeaves, end_view) == xpTestEpubLeafSlot(81) * sizeof(void (*)()));
+static_assert(std::is_pointer_v<decltype(XpEpubLeaves::end_view)> &&
+              std::is_function_v<std::remove_pointer_t<decltype(XpEpubLeaves::end_view)>>);
 static_assert(offsetof(XpEpubLeaves, recents_remove) == xpTestEpubLeafSlot(82) * sizeof(void (*)()));
 static_assert(std::is_pointer_v<decltype(XpEpubLeaves::recents_remove)> &&
               std::is_function_v<std::remove_pointer_t<decltype(XpEpubLeaves::recents_remove)>>);

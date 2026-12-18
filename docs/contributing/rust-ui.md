@@ -300,9 +300,13 @@ negative/layout checks.
 
 The `ReaderChromeListActivity` base and its final Bookmarks subclass are removed. FileBrowser, Library and
 TextSettings use `RustActivityAdapter` and retain `ReaderChromeCommands` and the
-theme sampler. `EndOfBookOptions` uses the theme sampler and the list view
-and publish exports. EPUB passes the initial list model to the native owner.
-XTC and navigation replay use the list init export. EPUB reads one mapped frame and runs the Rust end-menu
+theme sampler. EPUB and TXT use the [Rust end view](../../rust/crates/xp-ffi/src/app/epub/children/end.rs).
+The end owner lends up to four labels and storage for 16 commands. Rust prepares
+the list, publishes the selection and hit layout under the input lock, then
+refreshes while the band source is installed. On teardown, `EndOfBookOptions`
+hands the receipt and book path to navigation, which reopens the labels.
+XTC still uses the native end painter. XTC and navigation replay use the theme
+sampler and the list init and view exports. EPUB reads one mapped frame and runs the Rust end-menu
 update under the widget lock. XTC calls the same update through
 `xp_ui_reader_end_update`. The list select, interest and update exports are test-only. The shared helper file remains until those actual callers move.
 `UtilityActivity` remains for `DetailsActivity`. The [frontlight panel](../../rust/crates/xp-ffi/src/app/frontlight.rs)

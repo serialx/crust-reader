@@ -225,7 +225,7 @@ bool prepareReaderList(ListBandPresentation& frame, const XpUiScene& scene, cons
     return describe(&bindings, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
   };
   if (!frame.collect(paint, true) || !frame.freezeResources(freeze, &current) || !frame.install() ||
-      !frame.listWindow(ListBandPresentation::WindowScreen::ReaderMenu))
+      (args.kind != XP_UI_READER_END && !frame.listWindow(ListBandPresentation::WindowScreen::ReaderMenu)))
     return false;
   if (args.observed) *args.observed = static_cast<const ReaderRecord*>(args.storage)->receipt.status;
   return true;

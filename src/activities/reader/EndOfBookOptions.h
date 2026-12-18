@@ -12,6 +12,7 @@
 
 enum class HomeButtonAction : uint8_t;
 class GfxRenderer;
+struct XpEpubEndView;
 class ListBandPresentation;
 class MappedInputManager;
 
@@ -45,7 +46,9 @@ class EndOfBookOptions {
   void finishInput(const XpUiReaderEndInput& loan, XpUiReaderEndResult result, std::string& path);
   Action xtcInput(const MappedInputManager& input, std::string* openPath, HomeButtonAction home);
 
-  // Draws the full end screen (plain title, or the suggestion menu) onto a cleared buffer.
+  void view(uint8_t phase, XpEpubEndView& frame, const MappedInputManager& input);
+
+  // XTC draws the full end screen (plain title, or the suggestion menu) onto a cleared buffer.
   // True when the caller must skip its buffered refresh.
   bool render(GfxRenderer& renderer, const MappedInputManager& input);
 

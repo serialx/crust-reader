@@ -226,7 +226,7 @@ inline XpEpubLeaves overlayUnexpectedLeaves() {
   table.end_load = &OverlayUnexpected<decltype(table.end_load)>::call;
   table.end_menu_active = &OverlayUnexpected<decltype(table.end_menu_active)>::call;
   table.end_input = &OverlayUnexpected<decltype(table.end_input)>::call;
-  table.end_paint = &OverlayUnexpected<decltype(table.end_paint)>::call;
+  table.end_view = &OverlayUnexpected<decltype(table.end_view)>::call;
   table.recents_remove = &OverlayUnexpected<decltype(table.recents_remove)>::call;
   table.recents_add = &OverlayUnexpected<decltype(table.recents_add)>::call;
   table.recents_update_path = &OverlayUnexpected<decltype(table.recents_update_path)>::call;

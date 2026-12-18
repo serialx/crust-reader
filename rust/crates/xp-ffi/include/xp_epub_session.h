@@ -178,6 +178,21 @@ typedef struct {
   uintptr_t storage[8];
 } XpEpubEndInput;
 
+// SNAPSHOT lends render scratch until the next paint. ROWS only reads immutable
+// labels for replay. LOCK lends publication fields until COMMIT. REJECT locks internally.
+enum { XP_EPUB_END_SNAPSHOT, XP_EPUB_END_ROWS, XP_EPUB_END_LOCK_VIEW, XP_EPUB_END_COMMIT, XP_EPUB_END_REJECT };
+typedef struct XpEpubEndView {
+  XpUiReaderListState snapshot;
+  XpUiReaderListState* next;
+  XpUiReaderTheme* theme;
+  XpUiCommand* commands;
+  XpUiReaderListState* state;
+  XpUiReaderHitLayout* hits;
+  XpAppText labels[4];
+  uint16_t count;
+  uint8_t bands;
+} XpEpubEndView;
+
 enum { XP_EPUB_STATUS_LIVE, XP_EPUB_STATUS_PREPARE, XP_EPUB_STATUS_COMMIT };
 
 // Synchronous native facts for Rust composition; no font or paint callbacks.
@@ -560,7 +575,7 @@ typedef struct XpEpubLeaves {
   void (*end_load)(void* end, XpAppText path, XpAppText home_label);
   uint8_t (*end_menu_active)(void* end);
   void (*end_input)(void* end, uint8_t phase, XpEpubEndInput* frame);
-  uint8_t (*end_paint)(void* end);
+  void (*end_view)(void* end, uint8_t phase, XpEpubEndView* frame);
   // Fixture-only fields/signatures (HOST-RETIRE); absent from firmware.
 #ifdef XP_APP_TEST
   uint8_t (*recents_remove)(XpAppText path);
@@ -761,6 +776,8 @@ XP_EPUB_ASSERT(sizeof(XpEpubSessionEvent) == 24, "XpEpubSessionEvent size");
 XP_EPUB_ASSERT(offsetof(XpEpubSessionEvent, duration_seconds) == 16, "XpEpubSessionEvent.duration_seconds");
 XP_EPUB_ASSERT(sizeof(XpUiReaderEndInput) == 2 * sizeof(void*) + 16, "end input loan size");
 XP_EPUB_ASSERT(offsetof(XpEpubEndInput, path) == 2 * sizeof(void*) + 24, "end input path offset");
+XP_EPUB_ASSERT(offsetof(XpEpubEndView, labels) == 48 + 5 * sizeof(void*), "end labels offset");
+XP_EPUB_ASSERT(sizeof(XpEpubEndView) == 48 + 14 * sizeof(void*), "end view loan size");
 XP_EPUB_ASSERT(sizeof(XpEpubEndInput) == 12 * sizeof(void*) + 24, "end input frame size");
 XP_EPUB_ASSERT(sizeof(XpEpubPopupInput) == 3, "XpEpubPopupInput size");
 XP_EPUB_ASSERT(offsetof(XpEpubPopupInput, active) == 0, "XpEpubPopupInput.active");
@@ -948,7 +965,7 @@ XP_EPUB_LEAF_OFFSET(end_close, 78);
 XP_EPUB_LEAF_OFFSET(end_load, 79);
 XP_EPUB_LEAF_OFFSET(end_menu_active, 80);
 XP_EPUB_LEAF_OFFSET(end_input, 81);
-XP_EPUB_LEAF_OFFSET(end_paint, 82);
+XP_EPUB_LEAF_OFFSET(end_view, 82);
 
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(recents_remove, 83);

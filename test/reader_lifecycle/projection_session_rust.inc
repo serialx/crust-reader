@@ -270,7 +270,7 @@ static const LegacyEpubLeaves leaves = [] {
   UNUSED_LEAF(physical.end_load);
   UNUSED_LEAF(physical.end_menu_active);
   UNUSED_LEAF(physical.end_input);
-  UNUSED_LEAF(physical.end_paint);
+  UNUSED_LEAF(physical.end_view);
   UNUSED_LEAF(book.bookmarks_load);
   UNUSED_LEAF(book.bookmarks_save);
   UNUSED_LEAF(book.clippings_load);

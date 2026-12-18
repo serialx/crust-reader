@@ -4,6 +4,7 @@
 #include <GfxRenderer.h>
 #include <I18n.h>
 #include <Memory.h>
+#include <xp_epub_session.h>
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
@@ -175,6 +176,50 @@ XpUiReaderRows EndOfBookOptions::resources() {
       [](void*, uint32_t, int32_t, uint8_t, uint8_t, int16_t) -> int32_t { return -1; },
       [](void* p, int32_t font) -> int32_t { return static_cast<EndOfBookOptions*>(p)->renderer.getLineHeight(font); },
       rowCount, MAX_ROWS, 1};
+}
+
+void EndOfBookOptions::view(uint8_t phase, XpEpubEndView& frame, const MappedInputManager& input) {
+  static_assert(std::extent_v<decltype(frame.labels)> == MAX_ROWS);
+  static_assert(sizeof(commands) == 16 * sizeof(XpUiCommand));
+  switch (phase) {
+    case XP_EPUB_END_SNAPSHOT:
+      frame = {};
+      taskENTER_CRITICAL(&mutex);
+      frame.snapshot = state;
+      taskEXIT_CRITICAL(&mutex);
+      frame.next = &next;
+      frame.theme = &theme;
+      frame.commands = commands;
+      renderingInput = &input;
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+      renderer.forgetPresentation(reinterpret_cast<const PresentationSource*>(&theme));
+      frame.bands = display.usesBandPath();
+#endif
+      [[fallthrough]];
+    case XP_EPUB_END_ROWS:
+      frame.count = rowCount;
+      for (uint16_t i = 0; i < rowCount; ++i)
+        frame.labels[i] = {reinterpret_cast<const uint8_t*>(rowLabels[i].c_str()), rowLabels[i].size()};
+      break;
+    case XP_EPUB_END_LOCK_VIEW:
+      taskENTER_CRITICAL(&mutex);
+      frame.state = &state;
+      frame.hits = &published;
+      break;
+    case XP_EPUB_END_COMMIT:
+      ready = true;
+      sceneFailed = false;
+      taskEXIT_CRITICAL(&mutex);
+      break;
+    case XP_EPUB_END_REJECT:
+      taskENTER_CRITICAL(&mutex);
+      ready = false;
+      sceneFailed = true;
+      suppressed |= lastHeld;
+      suppressedContact |= lastContact;
+      taskEXIT_CRITICAL(&mutex);
+      break;
+  }
 }
 
 bool EndOfBookOptions::render(GfxRenderer& renderer, const MappedInputManager& input) {

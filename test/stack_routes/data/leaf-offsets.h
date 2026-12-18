@@ -62,7 +62,7 @@ XP_EPUB_LEAF_OFFSET(end_close, 60);
 XP_EPUB_LEAF_OFFSET(end_load, 61);
 XP_EPUB_LEAF_OFFSET(end_menu_active, 62);
 XP_EPUB_LEAF_OFFSET(end_input, 63);
-XP_EPUB_LEAF_OFFSET(end_paint, 64);
+XP_EPUB_LEAF_OFFSET(end_view, 64);
 XP_EPUB_LEAF_OFFSET(state_open_path, 65);
 XP_EPUB_LEAF_OFFSET(state_set_open_path, 66);
 XP_EPUB_LEAF_OFFSET(state_reset_reader_count, 67);

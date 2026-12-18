@@ -110,7 +110,7 @@ inline XpEpubLeaves unexpectedEpubLeaves() {
   value.end_load = &AppFixtureUnexpected<decltype(value.end_load), 142>::call;
   value.end_menu_active = &AppFixtureUnexpected<decltype(value.end_menu_active), 143>::call;
   value.end_input = &AppFixtureUnexpected<decltype(value.end_input), 144>::call;
-  value.end_paint = &AppFixtureUnexpected<decltype(value.end_paint), 145>::call;
+  value.end_view = &AppFixtureUnexpected<decltype(value.end_view), 145>::call;
   value.recents_remove = &AppFixtureUnexpected<decltype(value.recents_remove), 163>::call;
   value.recents_add = &AppFixtureUnexpected<decltype(value.recents_add), 164>::call;
   value.recents_update_path = &AppFixtureUnexpected<decltype(value.recents_update_path), 165>::call;

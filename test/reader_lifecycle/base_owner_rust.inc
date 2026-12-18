@@ -1,4 +1,5 @@
 #include "epub_fixture_abi.h"
+#include "end_view_fixture.h"
 #include <cstring>
 
 namespace base_owner_adapter {
@@ -63,20 +64,25 @@ static const XpAppResources resources = [] {
   UNUSED_LEAF(popup_progress);
   UNUSED_LEAF(icon_draw);
   UNUSED_LEAF(text_draw);
-  UNUSED_LEAF(text_width);
-  UNUSED_LEAF(line_height);
   UNUSED_LEAF(region_size);
   UNUSED_LEAF(region_read);
   UNUSED_LEAF(region_write);
   UNUSED_LEAF(rounded_mask);
   UNUSED_LEAF(polygon_draw);
-  UNUSED_LEAF(paint_scene);
   UNUSED_LEAF(refresh);
   UNUSED_LEAF(buffer_allocate);
   UNUSED_LEAF(buffer_release);
   table.path_exists = [](XpAppText value) -> uint8_t {
     unlocked(); path(value); assert(value.data[value.len] == 0);
     return Storage.exists(reinterpret_cast<const char*>(value.data));
+  };
+  table.line_height = [](int32_t) { return 20; };
+  table.text_width = [](XpAppText text, int32_t, uint8_t) { return int32_t(text.len * 8); };
+  table.paint_scene = [](const XpUiScene* scene, const XpUiPaint* paint) -> uint8_t {
+    locked();
+    EndViewFixture::check(*scene, *paint, 0);
+    liveEnd->render(active->renderer, active->mappedInput);
+    return 1;
   };
   return table;
 }();
@@ -296,7 +302,7 @@ static const LegacyEpubLeaves leaves = [] {
   UNUSED_LEAF(physical.end_load);
   UNUSED_LEAF(physical.end_menu_active);
   UNUSED_LEAF(physical.end_input);
-  UNUSED_LEAF(physical.end_paint);
+  UNUSED_LEAF(physical.end_view);
   UNUSED_LEAF(book.bookmarks_load);
   UNUSED_LEAF(book.bookmarks_save);
   UNUSED_LEAF(book.clippings_load);
@@ -361,7 +367,6 @@ static const LegacyEpubLeaves leaves = [] {
   UNUSED_LEAF(physical.image_read_window);
   UNUSED_LEAF(physical.display_source);
   UNUSED_LEAF(physical.framebuffer_view);
-  UNUSED_LEAF(physical.child_list_theme);
   UNUSED_LEAF(physical.child_header);
   UNUSED_LEAF(physical.child_utility_footer);
   UNUSED_LEAF(physical.child_qr_encode);
@@ -477,8 +482,12 @@ static const LegacyEpubLeaves leaves = [] {
   table.physical.end_load = [](void* end, XpAppText value, XpAppText home) {
     locked(); assert(end == liveEnd && end); path(value); liveEnd->loadOnce(active->bookPath, view(home));
   };
-  table.physical.end_paint = [](void* end) -> uint8_t {
-    locked(); assert(end == liveEnd && end); liveEnd->render(active->renderer, active->mappedInput); return 0;
+  table.physical.child_list_theme = EndViewFixture::sample;
+  table.physical.end_view = [](void* value, uint8_t phase, XpEpubEndView* frame) {
+    locked();
+    assert(value && value == liveEnd);
+    static EndViewFixture scratch;
+    scratch.loan(phase, *frame, 0);
   };
   table.physical.end_menu_active = [](void* end) -> uint8_t {
     unlocked(); assert(end == liveEnd && end); return liveEnd->menuActive();

@@ -1,55 +1,20 @@
 #include "TextSettingsPreview.h"
 
-#include <Epub/Page.h>
-#include <Epub/Paragraph.h>
-#include <FontCacheManager.h>
+#include <Epub/hyphenation/Hyphenator.h>
 #include <GfxRenderer.h>
 #include <I18n.h>
 #include <Logging.h>
+#include <xp_page_paint.h>
 
 #include "CrossPointSettings.h"
 #include "fontIds.h"
+const XpParaAllocator* paragraphPhysicalAllocator();
+
 namespace textsettings {
-PreviewLayout::PreviewLayout() = default;
-PreviewLayout::~PreviewLayout() = default;
-namespace {
-bool relayout(PreviewLayout& layout, const GfxRenderer& renderer, const XpUiTextPreviewKey& key,
-              const XpUiTextPreviewGeometry& geometry, int lineHeight) {
-  layout.page.reset();
-  BlockStyle style;
-  style.alignment = static_cast<CssTextAlign>(xp_ui_text_preview_align(key.alignment));
-  style.textAlignDefined = true;
-  Paragraph paragraph(key.hyphenation, key.focus, style, key.indent);
-  xp_ui_text_preview_feed(paragraph.handle(), I18N.get(StrId::STR_FONT_PREVIEW_TEXT));
-  const auto capacity = xp_ui_text_preview_capacity(paragraph.handle(), key.height, lineHeight, geometry.advance);
-  if (capacity == SIZE_MAX) return false;
-  LinePageBuilder builder(capacity);
-  struct Lines {
-    LinePageBuilder& builder;
-    Paragraph& paragraph;
-    int row, height, lineHeight, advance, gap;
-  } lines{builder, paragraph, 0, key.height, lineHeight, geometry.advance, geometry.gap};
-  paragraph.layoutLines(
-      renderer, key.font_id, key.width, &lines,
-      [](void* raw, const XpParaLine* line) -> uint8_t {
-        auto& c = *static_cast<Lines*>(raw);
-        int16_t y[2]{};
-        const uint8_t visible = xp_ui_text_preview_line(c.row++, c.paragraph.linesAfterCurrentLine(), c.height,
-                                                        c.lineHeight, c.advance, c.gap, y);
-        if ((visible & 1) && !c.builder.addLine(*line, 0, y[0])) return false;
-        return !(visible & 2) || c.builder.addLine(*line, 0, y[1]);
-      },
-      true, key.tracking, key.word_spacing);
-  if (paragraph.hadDroppedWords()) return false;
-  layout.page = builder.finish();
-  return layout.page != nullptr;
-}
-}  // namespace
 Preview::Preview(const GfxRenderer& renderer, int padding, int labelGap, Rect bounds) {
   key.font_id = SETTINGS.getReaderFontId();
   key.point_size = SETTINGS.fontPointSize;
   key.margin = SETTINGS.screenMargin;
-  key.compression = SETTINGS.getReaderLineCompression();
   key.alignment = SETTINGS.paragraphAlignment;
   key.paragraph_gap = SETTINGS.extraParagraphSpacing != 0;
   key.indent = SETTINGS.paragraphIndentSpaces;
@@ -57,34 +22,45 @@ Preview::Preview(const GfxRenderer& renderer, int padding, int labelGap, Rect bo
   key.word_spacing = SETTINGS.wordSpacing;
   key.focus = SETTINGS.focusReadingEnabled != 0;
   key.hyphenation = SETTINGS.hyphenationEnabled != 0;
-  lineHeight = key.font_id ? renderer.getTextHeight(key.font_id) : 0;
-  xp_ui_text_preview_geometry({static_cast<int16_t>(bounds.x), static_cast<int16_t>(bounds.y),
-                               static_cast<int16_t>(bounds.width), static_cast<int16_t>(bounds.height)},
-                              padding, labelGap, renderer.getTextHeight(UI_10_FONT_ID), lineHeight,
-                              key.font_id ? renderer.getLineHeight(key.font_id, key.compression) : 0, &key, &geometry);
-  key.width = geometry.text.w;
-  key.height = geometry.text.h;
+#ifdef XP_PAGE_CODEC_TEST
+  key.compression = SETTINGS.getReaderLineCompression();
+  constexpr uint8_t spacing = 0;
+  constexpr bool sd = false;
+#else
+  const auto spacing = SETTINGS.lineSpacing;
+  const bool sd = SETTINGS.sdFontFamilyName[0] != 0;
+#endif
+  lineHeight = xp_ui_text_preview_geometry({static_cast<int16_t>(bounds.x), static_cast<int16_t>(bounds.y),
+                                            static_cast<int16_t>(bounds.width), static_cast<int16_t>(bounds.height)},
+                                           padding, labelGap, UI_10_FONT_ID, renderer.getFontMap().raw(), spacing, sd,
+                                           &key, &geometry);
 }
 void Preview::drawCaption(const GfxRenderer& renderer, const char* caption) const {
   if (geometry.caption_visible) renderer.drawText(UI_10_FONT_ID, geometry.caption.x, geometry.caption.y, caption);
 }
 void Preview::layOut(const GfxRenderer& renderer, PreviewLayout& layout) {
   if (!geometry.text_visible) return;
-  if (!xp_ui_text_preview_same(&key, &layout.key) || !layout.page) {
-    if (auto* cache = renderer.getFontCacheManager())
-      cache->prewarmCache(key.font_id, I18N.get(StrId::STR_FONT_PREVIEW_TEXT), key.focus ? 0x03 : 0x01);
-    if (!relayout(layout, renderer, key, geometry, lineHeight)) {
-      LOG_ERR("TXT", "Cannot build text preview page");
-      return;
-    }
-    layout.key = key;
+  layout.arena.reset(xp_ui_text_preview_pack(
+      &key, &geometry, lineHeight, renderer.getFontMap().raw(), paragraphPhysicalAllocator(),
+      I18N.get(StrId::STR_FONT_PREVIEW_TEXT), Hyphenator::preferredLanguageId(),
+      renderer.getFontCacheManager() != nullptr, &layout.key, layout.arena.release(), &layout.size));
+  if (!layout.arena) {
+    LOG_ERR("TXT", "Cannot build text preview page");
+    return;
   }
-  page = layout.page.get();
+  layout.key = key;
+  page = &layout;
 }
-bool Preview::drawPage(GfxRenderer& renderer) const {
-  return !page || page->render(renderer, key.font_id, geometry.text.x, geometry.text.y);
+bool Preview::drawPage(const GfxRenderer& renderer) const {
+  if (!page) return true;
+  XpPageTarget target;
+  renderer.pageTarget(target);
+  const XpPagePaint request{key.font_id, geometry.text.x, geometry.text.y, 0, nullptr, nullptr, 0, 0};
+  const auto status = xp_page_paint(page->arena.get(), page->size, &target, &request);
+  if (status) LOG_ERR("GFX", "Invalid page render (%u)", static_cast<unsigned>(status));
+  return status == 0;
 }
-void renderPreview(GfxRenderer& renderer, PreviewLayout& layout, int padding, int labelGap, Rect bounds,
+void renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int padding, int labelGap, Rect bounds,
                    const char* caption) {
   Preview preview(renderer, padding, labelGap, bounds);
   preview.drawCaption(renderer, caption);

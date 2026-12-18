@@ -49,7 +49,7 @@ static ALLOCATOR: Allocator = Allocator {
 };
 
 #[cfg(not(feature = "app-test"))]
-unsafe extern "C" fn reclaim(bytes: usize) {
+pub(in crate::app::epub) unsafe extern "C" fn reclaim(bytes: usize) {
     use crate::font_sd::heap_caps_get_free_size;
     // Same capability and sink order as the renderer's SDK MemoryManager sinks.
     let have = heap_caps_get_free_size(1 << 12);

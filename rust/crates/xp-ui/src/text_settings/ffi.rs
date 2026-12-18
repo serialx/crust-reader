@@ -1,6 +1,6 @@
 use super::{
     labels,
-    preview::{self, Geometry, Key},
+    preview::Key,
     view::{self, Layout},
     Edit, State, Values,
 };
@@ -12,10 +12,10 @@ use crate::{
         list::{Resources, Row},
     },
     reader_chrome_ffi::Rows,
-    scene::{Arena, Error, Rect, Refresh, MAX_COMMAND_BYTES},
+    scene::{Arena, Error, Refresh, MAX_COMMAND_BYTES},
 };
 use core::{ffi::c_char, ptr, slice};
-use xp_layout::para::paragraph::Paragraph;
+
 struct Adapter(Rows);
 impl Adapter {
     fn measured(v: i32) -> Result<i32, Error> {
@@ -220,71 +220,10 @@ pub unsafe fn label(
     labels::label(language, kind, index, value, bytes)
 }
 /// # Safety
-/// Key is readable and output exclusive/disjoint, or null.
-#[allow(clippy::too_many_arguments)]
-pub unsafe fn geometry(
-    bounds: Rect,
-    padding: i16,
-    gap: i16,
-    label_height: i32,
-    line_height: i32,
-    advance: i32,
-    key: *const Key,
-    out: *mut Geometry,
-) {
-    if let (Some(key), Some(out)) = (unsafe { key.as_ref() }, unsafe { out.as_mut() }) {
-        if let Some(g) = preview::geometry(
-            bounds,
-            padding,
-            gap,
-            label_height,
-            line_height,
-            advance,
-            *key,
-        ) {
-            *out = g;
-        }
-    }
-}
-/// # Safety
 /// Keys are aligned and readable, or null.
 pub unsafe fn same(a: *const Key, b: *const Key) -> u8 {
     match (unsafe { a.as_ref() }, unsafe { b.as_ref() }) {
         (Some(a), Some(b)) => u8::from(a == b),
         _ => 0,
     }
-}
-/// # Safety
-/// Paragraph is live, aligned and exclusive. Text is terminated and readable.
-pub unsafe fn feed(p: *mut Paragraph, text: *const c_char) {
-    if let Some(p) = unsafe { p.as_mut() } {
-        unsafe { preview::feed(p, text) };
-    }
-}
-/// # Safety
-/// Paragraph is live and aligned, or null.
-pub unsafe fn capacity(p: *const Paragraph, h: i32, line: i32, advance: i32) -> usize {
-    unsafe { p.as_ref() }.map_or(usize::MAX, |p| preview::capacity(p, h, line, advance))
-}
-/// # Safety
-/// Output contains two exclusive aligned i16 slots, or null.
-pub unsafe fn line(
-    row: i32,
-    after: i32,
-    h: i32,
-    line: i32,
-    advance: i32,
-    gap: i32,
-    y: *mut i16,
-) -> u8 {
-    if y.is_null() {
-        return 0;
-    }
-    let Some((ys, mask)) = preview::line(row, after, h, line, advance, gap) else {
-        return 0;
-    };
-    unsafe {
-        ptr::copy_nonoverlapping(ys.as_ptr(), y, 2);
-    }
-    mask
 }

@@ -890,10 +890,12 @@ builder rejects incomplete output.
 A line borrows packed NUL-separated text, word offsets and numeric arrays until
 the sink returns. One fallible allocation holds the line metadata, ruby spans,
 order indices and text; it is released immediately after the sink returns. The
-settings preview copies these values through the Rust page-byte builder. Plain
-dictionary selection uses the same builder with its existing word and position
-vectors. Both load the finished bytes through `Page::fromBytes`; chapter assembly
-also writes Rust-built page records. Loaded pages lend immutable TextBlock views
+settings preview uses `app/epub/text_preview.rs` to measure the pane, feed
+the sample, pack both visible copies and validate the decoded arena. The
+activity owns one byte array and lends its span to the painter. A cache miss
+prewarms the new font before releasing the previous array. Plain dictionary
+selection uses the same page-byte builder. Chapter assembly also writes
+Rust-built page records. Loaded pages lend immutable TextBlock views
 from their arena. Owning TextBlocks remain only in host codec/layout fixtures.
 See [chapter-pipeline.md](chapter-pipeline.md) for
 those ownership and cache boundaries. Rust computes direction and visual word
@@ -1119,8 +1121,7 @@ finish and end. Shipping Rust calls these cache operations directly; host physic
 leaves use `XpEpubFontScan` with `xp_font_frame_begin/finish/end`. Native physical
 leaves perform drawing/display operations. The native `PrewarmScope` remains only
 for shipping ClipSelection and Details callers, and for retained host oracles.
-Dictionary and settings-preview Pages retain native
-ownership. See the
+Text Settings keeps the decoded preview bytes in its native activity. See the
 [render-resource checks](../../test/reader_render_resources/README.md) for
 production compositions and the explicitly retained parent oracles.
 
@@ -1132,7 +1133,8 @@ native construction succeeds; adoption then commits all owners without another
 allocation or callback. A borrowed facade never frees the arena; an adopted one
 calls the Rust destructor exactly once. Each transferred facade is 40 bytes on
 C3/S3. The native Page header is also 40 bytes, eight more than before this
-boundary, including dictionary/preview Pages. No second decoded arena is copied.
+boundary, including dictionary Pages. The settings preview needs no Page header.
+No second decoded arena is copied.
 See the [Page owner checks](../../test/reader_page_owner/README.md) for the real
 codec/consumer compositions and their host-only limits.
 

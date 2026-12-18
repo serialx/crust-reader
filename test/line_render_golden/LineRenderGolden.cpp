@@ -8,6 +8,7 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <Utf8.h>
+#include <xp_settings.h>
 #include <xp_ui_dictionary.h>
 
 #include <chrono>
@@ -121,6 +122,55 @@ static int resources(GfxRenderer& renderer) {
   return 0;
 }
 
+// Empty samples still produce a valid page. Exercise the no-line path and both
+// scratch and destination failures without changing the frozen frame stream.
+static bool previewContracts(GfxRenderer& renderer) {
+  SETTINGS = {};
+  constexpr Rect bounds{7, 11, 466, 280};
+  textsettings::Preview preview(renderer, 8, 4, bounds);
+  const auto* fonts = renderer.getFontMap().raw();
+  for (uint8_t spacing = 0; spacing <= 7; ++spacing) {
+    auto key = preview.key;
+    key.compression = 0;
+    XpUiTextPreviewGeometry geometry{};
+    const auto height =
+        xp_ui_text_preview_geometry({7, 11, 466, 280}, 8, 4, UI_10_FONT_ID, fonts, spacing, true, &key, &geometry);
+    if (height != renderer.getTextHeight(key.font_id) ||
+        geometry.advance != renderer.getLineHeight(key.font_id, xp_setting_line_compression(true, spacing)))
+      return false;
+  }
+
+  static int attempts, fail, live;
+  const XpParaAllocator allocator{[](size_t bytes, uint8_t) -> void* {
+                                    if (++attempts == fail) return nullptr;
+                                    auto* data = makeUniqueNoThrow<uint8_t[]>(bytes).release();
+                                    if (data) ++live;
+                                    return data;
+                                  },
+                                  [](void* data) {
+                                    if (data) --live;
+                                    delete[] static_cast<uint8_t*>(data);
+                                  }};
+  size_t size = 0;
+  auto pack = [&](const XpUiTextPreviewKey& key, uint8_t* previous) {
+    return xp_ui_text_preview_pack(&key, &preview.geometry, preview.lineHeight, fonts, &allocator, "", 0, false,
+                                   &preview.key, previous, &size);
+  };
+  auto* page = pack(preview.key, nullptr);
+  XpPageInfo info{};
+  uint32_t offset = 0;
+  if (!page || xp_page_info(page, size, &info, &offset) || info.elements || live != 1) return false;
+  const auto before = attempts;
+  if (pack(preview.key, page) != page || attempts != before) return false;
+  auto changed = preview.key;
+  ++changed.indent;
+  fail = attempts + 1;
+  if (pack(changed, page) || size || live) return false;
+  fail = attempts + 2;
+  if (pack(changed, nullptr) || size || live || attempts != fail) return false;
+  return true;
+}
+
 int main(int argc, char** argv) {
   const bool quick = argc > 1 && std::string(argv[1]) == "--quick";
   HalDisplay display;
@@ -133,6 +183,7 @@ int main(int argc, char** argv) {
   cache.setFontDecompressor(&decompressor);
   renderer.setFontCacheManager(&cache);
   if (argc > 1 && std::string(argv[1]) == "--bench") return resources(renderer);
+  if (!previewContracts(renderer)) return 21;
   const int fonts[] = {NOTOSANS_12_FONT_ID, NOTOSANS_14_FONT_ID, NOTOSANS_16_FONT_ID, NOTOSANS_18_FONT_ID};
   const float compression[] = {0.90f, 0.95f, 1.0f, 1.05f};
   for (int font = 0; font < (quick ? 1 : 4); ++font)

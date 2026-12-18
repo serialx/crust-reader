@@ -1,5 +1,6 @@
 #pragma once
 #include "xp_ffi.h"
+#include "xp_font_registry.h"
 #include "xp_ui_reader_chrome.h"
 #ifdef __cplusplus
 extern "C" {
@@ -71,9 +72,6 @@ bool xp_ui_text_commit(XpUiTextEdit edit, uint8_t* setting, uint8_t selected);
 const char* xp_ui_text_label(uint8_t language, uint8_t kind, uint8_t index, uint8_t value, char* scratch,
                              uint16_t capacity);
 
-// Preview policy uses the existing paragraph/page engines and C++ resource
-// owners. Feed may grow the existing paragraph storage; the other calls
-// allocate nothing. No call retains the borrowed text or output pointers.
 typedef struct {
   int32_t font_id, point_size, margin, width, height;
   float compression;
@@ -86,16 +84,19 @@ typedef struct {
   int32_t advance, gap;
   uint8_t caption_visible, text_visible, reserved[2];
 } XpUiTextPreviewGeometry;
-void xp_ui_text_preview_geometry(XpUiRect bounds, int16_t padding, int16_t label_gap, int32_t label_height,
-                                 int32_t line_height, int32_t advance, const XpUiTextPreviewKey*,
-                                 XpUiTextPreviewGeometry*);
+// Fills the measured dimensions and compression in key. Returns the font height.
+int32_t xp_ui_text_preview_geometry(XpUiRect bounds, int16_t padding, int16_t label_gap, int32_t label_font,
+                                    const XpLoadedFonts*, uint8_t spacing, bool sd, XpUiTextPreviewKey* key,
+                                    XpUiTextPreviewGeometry*);
+#ifdef XP_APP_TEST
 uint8_t xp_ui_text_preview_same(const XpUiTextPreviewKey*, const XpUiTextPreviewKey*);
-uint8_t xp_ui_text_preview_align(uint8_t setting);
-void xp_ui_text_preview_feed(XpParagraph*, const char* text);
-size_t xp_ui_text_preview_capacity(const XpParagraph*, int32_t height, int32_t line_height, int32_t advance);
-// Bit 0/1 admits each of the two paragraph copies; y[0..2] is caller-owned.
-uint8_t xp_ui_text_preview_line(int32_t row, int32_t lines_after, int32_t height, int32_t line_height, int32_t advance,
-                                int32_t gap, int16_t* y);
+#endif
+// Consumes the previous array (null on first use). Returns it on a cache hit,
+// a replacement on success or null on failure. Release with delete[]. The
+// allocator must supply zeroed new[] bytes. Other inputs borrow for the call.
+uint8_t* xp_ui_text_preview_pack(const XpUiTextPreviewKey*, const XpUiTextPreviewGeometry*, int32_t line_height,
+                                 const XpLoadedFonts*, const XpParaAllocator*, const char* text, int32_t language,
+                                 bool prewarm, const XpUiTextPreviewKey* cached, uint8_t* previous, size_t* size);
 #ifdef __cplusplus
 }
 #endif

@@ -202,8 +202,6 @@ fn invalid_descriptors_leave_outputs() {
         );
         assert_eq!(ffi::edit(ptr::null(), 0, ptr::null()).kind, 0);
         assert_eq!(ffi::same(ptr::null(), ptr::null()), 0);
-        assert_eq!(ffi::capacity(ptr::null(), 1, 1, 1), usize::MAX);
-        assert_eq!(ffi::line(1, 1, 1, 1, 1, 1, ptr::null_mut()), 0);
         assert!(ffi::label(0, 3, 1, 100, ptr::null_mut(), 1).is_null());
         let mut state = State::new(0, 0, 0, 1, 1, 0);
         ffi::init(&mut state, 255, i32::MAX, 0, 1, 1, 0);

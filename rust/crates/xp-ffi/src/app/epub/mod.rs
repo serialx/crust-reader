@@ -70,6 +70,8 @@ mod sync;
 #[cfg(feature = "app-test")]
 mod test_support;
 pub(super) mod text;
+#[cfg(any(not(feature = "app-test"), feature = "chapter-test"))]
+mod text_preview;
 #[cfg(all(
     feature = "display-uc8253",
     not(feature = "reader-strips"),

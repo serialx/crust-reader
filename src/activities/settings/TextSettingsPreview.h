@@ -2,26 +2,27 @@
 #include <xp_ui_text_settings.h>
 
 #include <memory>
+#include <span>
 
 #include "components/themes/BaseTheme.h"
 class GfxRenderer;
-class Page;
 namespace textsettings {
 struct PreviewLayout {
-  PreviewLayout();
-  ~PreviewLayout();
-  std::unique_ptr<Page> page;
+  std::unique_ptr<uint8_t[]> arena;
+  size_t size = 0;
+  std::span<const uint8_t> sourceBytes() const { return {arena.get(), size}; }
   XpUiTextPreviewKey key{};
 };
 struct Preview {
   XpUiTextPreviewKey key{};
   XpUiTextPreviewGeometry geometry{};
   int lineHeight = 0;
-  const Page* page = nullptr;
+  const PreviewLayout* page = nullptr;
   Preview(const GfxRenderer&, int padding, int labelGap, Rect bounds);
   void layOut(const GfxRenderer&, PreviewLayout&);
   void drawCaption(const GfxRenderer&, const char* caption) const;
-  bool drawPage(GfxRenderer&) const;
+  bool drawPage(const GfxRenderer&) const;
 };
-void renderPreview(GfxRenderer&, PreviewLayout&, int previewPadding, int labelGap, Rect bounds, const char* caption);
+void renderPreview(const GfxRenderer&, PreviewLayout&, int previewPadding, int labelGap, Rect bounds,
+                   const char* caption);
 }  // namespace textsettings

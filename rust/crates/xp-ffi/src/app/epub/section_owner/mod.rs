@@ -6,6 +6,8 @@ use crate::{app::abi, section_cache};
 pub(super) use cached::CachedSection;
 
 mod allocator;
+#[cfg(not(feature = "app-test"))]
+pub(super) use allocator::reclaim;
 mod book;
 #[cfg(not(feature = "app-test"))]
 pub(super) mod definition;

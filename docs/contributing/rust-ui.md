@@ -559,7 +559,7 @@ incremental Chapter build resources. Child and sync queries read the Rust book
 directly; the Rust-owned image extractor borrows it for lazy extraction. Native
 facade composition remains only in explicit comparison fixtures; normal host
 sessions share the shipping ownership path. Rust's `page_owner` owns reader
-Pages and Page metadata. C++ retains dictionary/preview Pages, borrowed/transferred
+Pages and Page metadata. C++ retains the preview byte array, dictionary Pages, borrowed/transferred
 Page facades for retained native consumers, the remaining native child
 screens and physical leaves, including file implementations, stores and
 font/display services. Rust owns Menu, Chapters, Percent, QR, Toolbar, Footnote

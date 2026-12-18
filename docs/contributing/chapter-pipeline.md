@@ -5,8 +5,8 @@ load-time decoding and page rendering through `xp-core::page`. The reader owns
 its Page allocation, metadata and render resources in Rust; render frames borrow
 the arena and native selection children adopt it through a facade. C++ retains
 file I/O, font registration/preparation, built-in/TTF caches, JPEGDEC
-integration and physical display operations. Dictionary and settings-preview
-Pages remain native.
+integration and physical display operations. The native Text Settings activity owns the
+decoded preview bytes. Rust builds them without a native Page or line views.
 Glyph bitmap views and rasterization run in Rust. The Rust reader also owns its
 loaded book, Section and incremental Chapter build. The Rust book answers child
 and sync queries directly. Only explicit native comparison fixtures construct a

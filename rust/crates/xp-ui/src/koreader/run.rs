@@ -30,12 +30,12 @@ pub enum Operation {
 #[derive(Clone, Copy)]
 pub struct Services {
     pub context: *mut c_void,
-    pub call: Option<unsafe extern "C" fn(*mut c_void, u32, u32, u32) -> u32>,
+    pub call: Option<unsafe extern "C" fn(*mut c_void, Operation, u32, u32) -> u32>,
 }
 impl Services {
     fn call(&self, op: Operation, a: u32, b: u32) -> u32 {
         self.call
-            .map_or(0, |f| unsafe { f(self.context, op as u32, a, b) })
+            .map_or(0, |f| unsafe { f(self.context, op, a, b) })
     }
     fn state(&self, phase: Phase, message: Message) {
         self.call(Operation::Publish, phase as u32, message as u32);
@@ -64,7 +64,7 @@ pub struct Options {
     pub signup: u8,
     pub reserved: [u8; 2],
 }
-// The C++ owner rejects same-activity callback reentry on the activity task.
+// The activity owner rejects same-activity callback reentry on the activity task.
 fn complete(s: &Services) {
     s.state(Phase::Synchronized, Message::None);
     s.call(Operation::MarkReturn, 0, 0);

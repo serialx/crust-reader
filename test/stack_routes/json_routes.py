@@ -127,6 +127,8 @@ def file_operations(spec, instruction, functions):
             i, = [j for j, name in enumerate(steps) if name.startswith('ClippingStoreFacade::')]
             target = steps[i + 1]
             assert target.startswith('xp_clippings_p18_')
+            assert steps[i - 1].startswith(('clippingSync::run(', 'syncEngine::syncExtensions('))
+            steps[i - 1] = '<xp_ffi::app::epub::manual_sync::ManualSync>::extensions'
             path = [steps[i - 1], 'xp_sync_clippings']
             if target == 'xp_clippings_p18_apply_remote':
                 # clipping_page verifies the rest of this path, including both render guards.

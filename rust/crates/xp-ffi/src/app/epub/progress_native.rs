@@ -9,7 +9,7 @@ use core::{ffi::c_void, ptr::NonNull};
 use xp_core::sync::mapping::{Position, Query};
 
 #[path = "progress_sync.rs"]
-mod sync;
+pub(super) mod sync;
 
 enum Owner<'a, 'lock> {
     Reader(&'a EpubSession, &'a ResourceAccess<'lock>),
@@ -210,7 +210,7 @@ impl<'parent, 'lock> Source for Native<'parent, 'lock> {
         href.is_some_and(|href| self.read(&href, consume))
     }
 }
-fn input(value: &abi::XpEpubPosition) -> Position {
+pub(super) fn input(value: &abi::XpEpubPosition) -> Position {
     Position {
         spine: value.spine,
         page: value.page,

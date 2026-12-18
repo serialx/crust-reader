@@ -34,6 +34,8 @@ pub unsafe extern "C" fn xp_app_control_state(
         Target::NetworkModes(_) => c"NetworkModeSelection",
         Target::Wifi(_) => c"WifiSelection",
         #[cfg(not(feature = "app-test"))]
+        Target::ManualSync(_) => c"KOReaderSync",
+        #[cfg(not(feature = "app-test"))]
         Target::Panel(_) => c"FrontlightPanel",
         #[cfg(not(feature = "app-test"))]
         Target::Startup(startup) => match startup.as_ref() {

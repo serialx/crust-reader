@@ -12,39 +12,40 @@ use xp_core::sync::mapping::{self, Rich, Span};
 use xp_ui::koreader::{self, Options, Services};
 
 #[repr(C)]
-struct Record {
-    path: Span,
-    rich_path: Span,
-    percentage: f32,
-    rich: Rich,
-    has_rich: u8,
+pub(in crate::app) struct Record {
+    pub(in crate::app) path: Span,
+    pub(in crate::app) rich_path: Span,
+    pub(in crate::app) percentage: f32,
+    pub(in crate::app) rich: Rich,
+    pub(in crate::app) has_rich: u8,
 }
 #[repr(C)]
-struct Records {
-    book: *mut c_void,
-    local: Position,
-    primary: Record,
-    alternate: Record,
+pub(in crate::app) struct Records {
+    pub(in crate::app) book: *mut c_void,
+    pub(in crate::app) local: Position,
+    pub(in crate::app) primary: Record,
+    pub(in crate::app) alternate: Record,
 }
 #[repr(C)]
-struct Metadata {
-    isbn: Span,
-    asin: Span,
-    series: Span,
-    index: f32,
-    has_index: u8,
+pub(in crate::app) struct Metadata {
+    pub(in crate::app) isbn: Span,
+    pub(in crate::app) asin: Span,
+    pub(in crate::app) series: Span,
+    pub(in crate::app) index: f32,
+    pub(in crate::app) has_index: u8,
 }
 #[repr(C)]
 pub struct Upload {
-    path: Span,
-    spine: i32,
-    page: i32,
-    pages: i32,
-    paragraph: u16,
-    has_paragraph: u8,
-    write: unsafe extern "C" fn(*mut c_void, *const Rich, *const Span) -> *mut c_void,
-    extended: unsafe extern "C" fn(*mut c_void, *const Metadata),
-    sidecar: unsafe extern "C" fn(*mut c_void),
+    pub(in crate::app) path: Span,
+    pub(in crate::app) spine: i32,
+    pub(in crate::app) page: i32,
+    pub(in crate::app) pages: i32,
+    pub(in crate::app) paragraph: u16,
+    pub(in crate::app) has_paragraph: u8,
+    pub(in crate::app) write:
+        unsafe extern "C" fn(*mut c_void, *const Rich, *const Span) -> *mut c_void,
+    pub(in crate::app) extended: unsafe extern "C" fn(*mut c_void, *const Metadata),
+    pub(in crate::app) sidecar: unsafe extern "C" fn(*mut c_void),
 }
 
 #[path = "progress_sleep.rs"]
@@ -142,9 +143,9 @@ pub unsafe extern "C" fn xp_ui_koreader_upload(
 
 #[repr(C)]
 pub struct Progress {
-    upload: Upload,
-    read: unsafe extern "C" fn(*mut c_void, u8, *mut Records),
-    select: unsafe extern "C" fn(*mut c_void, u8, u8, *const Position),
+    pub(in crate::app) upload: Upload,
+    pub(in crate::app) read: unsafe extern "C" fn(*mut c_void, u8, *mut Records),
+    pub(in crate::app) select: unsafe extern "C" fn(*mut c_void, u8, u8, *const Position),
 }
 
 impl ReaderBook {

@@ -7,18 +7,18 @@ use xp_ui::{
 };
 
 #[repr(C)]
-struct View {
-    owner: *mut c_void,
-    text: unsafe extern "C" fn(*mut c_void, u32) -> *const c_char,
-    publish: unsafe extern "C" fn(*mut c_void, *const SceneView),
-    icons: [*const u8; 2],
-    bands: *mut c_void,
-    language: u8,
+pub(in crate::app) struct View {
+    pub(in crate::app) owner: *mut c_void,
+    pub(in crate::app) text: unsafe extern "C" fn(*mut c_void, u32) -> *const c_char,
+    pub(in crate::app) publish: unsafe extern "C" fn(*mut c_void, *const SceneView),
+    pub(in crate::app) icons: [*const u8; 2],
+    pub(in crate::app) bands: *mut c_void,
+    pub(in crate::app) language: u8,
 }
 
 #[no_mangle]
 #[inline(never)]
-unsafe extern "C" fn xp_ui_koreader_view(
+pub(super) unsafe extern "C" fn xp_ui_koreader_view(
     state: *const State,
     layout: *const Layout,
     buffer: *const Buffer,

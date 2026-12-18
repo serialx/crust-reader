@@ -9,10 +9,15 @@ pub unsafe extern "C" fn xp_app_test_document_id(
     leaves: &XpEpubLeaves,
     path: app_abi::Text,
     output: *mut u8,
+    manual: bool,
 ) -> bool {
     let path = Text::copy(unsafe { path.bytes().unwrap() }).unwrap();
     unsafe { cssTestFailAllocation(0) };
-    let digest = calculate(leaves, &path);
+    let digest = if manual {
+        hash(leaves, &path, true, false)
+    } else {
+        calculate(leaves, &path)
+    };
     let attempts = unsafe { cssTestAllocationAttempts() };
     unsafe { cssTestFailAllocation(usize::MAX) };
     assert_eq!(attempts, 0, "document sampling allocated Rust heap storage");

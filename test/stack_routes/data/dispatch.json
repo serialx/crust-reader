@@ -1076,8 +1076,7 @@
     "targets": [
       "Activity::onEnter()",
       "Activity::onExit()",
-      "ClipSelectionActivity::onEnter()",
-      "KOReaderSyncActivity::onEnter()"
+      "ClipSelectionActivity::onEnter()"
     ]
   },
   "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#3}::_FUN(void*)": {
@@ -1123,7 +1122,6 @@
       "std::_Function_handler<void (ActivityResult const&), FileBrowserActivity::deleteSelected()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), FileBrowserActivity::startRename()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), KOReaderSettingsActivity::activateIndex(int)::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
-      "std::_Function_handler<void (ActivityResult const&), KOReaderSyncActivity::onEnter()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), LibraryListActivity::openSearch()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), LibraryListActivity::promptDeleteBookByPath(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), OpdsBookBrowserActivity::promptLcpPassphrase(bool)::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
@@ -2076,9 +2074,9 @@
     ]
   },
   "xp_ui_koreader_sync": {
-    "source": "rust/crates/xp-ui/src/koreader/run.rs:38",
+    "source": "rust/crates/xp-ffi/src/app/epub/manual_sync.rs, ManualSync::services",
     "targets": [
-      "KOReaderSyncActivity::service(void*, unsigned long, unsigned long, unsigned long)"
+      "xp_ffi::app::epub::manual_sync::service"
     ]
   },
   "xp_ui_network_web_run": {

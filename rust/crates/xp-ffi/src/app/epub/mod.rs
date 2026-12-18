@@ -28,6 +28,8 @@ mod links;
 mod loop_input;
 mod loop_maintenance;
 mod loop_owner;
+#[cfg(not(feature = "app-test"))]
+pub(super) mod manual_sync;
 mod menu;
 mod menu_more;
 mod navigation;

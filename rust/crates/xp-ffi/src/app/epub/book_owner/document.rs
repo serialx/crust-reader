@@ -48,14 +48,15 @@ struct Sample<'a, 'b> {
     io: &'a mut Physical<'b>,
     bytes: [u8; 1024],
     failed: bool,
+    manual: bool,
 }
 unsafe extern "C" fn read(raw: *mut c_void, offset: usize, count: usize) -> usize {
     let sample = unsafe { &mut *raw.cast::<Sample<'_, '_>>() };
-    if sample.failed {
+    if sample.failed && !sample.manual {
         return 0;
     }
     if sample.io.step(Operation::Seek, offset as u32) == 0 {
-        sample.failed = true;
+        sample.failed |= !sample.manual;
         log::message(
             sample.io.leaves,
             0,
@@ -71,8 +72,11 @@ unsafe extern "C" fn read(raw: *mut c_void, offset: usize, count: usize) -> usiz
         count as u32,
     );
     // The plan bounds count by the size captured at open, including the final sample.
-    if read != count as i64 {
+    if read < 0 || (!sample.manual && read != count as i64) {
         sample.failed = true;
+        return 0;
+    }
+    if read == 0 {
         return 0;
     }
     sample.io.call(
@@ -85,6 +89,18 @@ unsafe extern "C" fn read(raw: *mut c_void, offset: usize, count: usize) -> usiz
 }
 
 pub(in crate::app::epub) fn calculate(leaves: &XpEpubLeaves, path: &Text) -> Option<DocumentId> {
+    hash(leaves, path, false, false)
+}
+
+// Manual sync skips failed seeks, hashes short reads and rejects a negative read.
+// The event writer instead requires every sample to be complete.
+#[inline(never)]
+pub(in crate::app::epub) fn hash(
+    leaves: &XpEpubLeaves,
+    path: &Text,
+    manual: bool,
+    filename: bool,
+) -> Option<DocumentId> {
     let mut storage = core::pin::pin!(Storage {
         bytes: MaybeUninit::uninit(),
         _pin: PhantomPinned
@@ -96,35 +112,64 @@ pub(in crate::app::epub) fn calculate(leaves: &XpEpubLeaves, path: &Text) -> Opt
     io.step(Operation::Init, 0);
     let bytes = path.bytes();
     let logged_path = &bytes[..bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len())];
-    if io.call(Operation::Open, path.wire().data, ptr::null_mut(), 0) == 0 {
+    let total;
+    if filename {
+        total = logged_path.len();
+        let name = xp_core::sync::document::filename(logged_path);
+        if name.is_empty() {
+            return None;
+        }
+        io.step(Operation::DigestBegin, 0);
+        io.call(
+            Operation::DigestAdd,
+            name.as_ptr(),
+            ptr::null_mut(),
+            name.len() as u32,
+        );
+    } else {
+        if io.call(Operation::Open, path.wire().data, ptr::null_mut(), 0) == 0 {
+            log::with_bytes(
+                leaves,
+                0,
+                b"KODoc",
+                &[b"Failed to open file: ", logged_path],
+                format_args!(""),
+            );
+            return None;
+        }
+        let size = io.step(Operation::Size, 0) as usize;
         log::with_bytes(
             leaves,
             0,
             b"KODoc",
-            &[b"Failed to open file: ", logged_path],
-            format_args!(""),
+            &[b"Calculating hash for file: ", logged_path],
+            format_args!(" (size: {size})"),
         );
-        return None;
-    }
-    let size = io.step(Operation::Size, 0) as usize;
-    log::with_bytes(
-        leaves,
-        0,
-        b"KODoc",
-        &[b"Calculating hash for file: ", logged_path],
-        format_args!(" (size: {size})"),
-    );
-    io.step(Operation::DigestBegin, 0);
-    let mut sample = Sample {
-        io: &mut io,
-        bytes: [0; 1024],
-        failed: false,
-    };
-    let total = unsafe {
-        xp_core::sync::document::samples((&mut sample as *mut Sample<'_, '_>).cast(), size, read)
-    };
-    if sample.failed {
-        return None;
+        io.step(Operation::DigestBegin, 0);
+        let mut sample = Sample {
+            io: &mut io,
+            bytes: [0; 1024],
+            failed: false,
+            manual,
+        };
+        total = unsafe {
+            xp_core::sync::document::samples(
+                (&mut sample as *mut Sample<'_, '_>).cast(),
+                size,
+                read,
+            )
+        };
+        if sample.failed {
+            if manual {
+                log::message(
+                    leaves,
+                    1,
+                    b"KODoc",
+                    format_args!("Incomplete document sample"),
+                );
+            }
+            return None;
+        }
     }
     let mut digest = [0; 16];
     io.call(Operation::DigestFinish, ptr::null(), digest.as_mut_ptr(), 0);

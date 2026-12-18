@@ -7,7 +7,7 @@ use super::{
 };
 
 #[path = "transfer.rs"]
-mod transfer;
+pub(super) mod transfer;
 
 // The supported firmware targets are C3 and S3 (scripts/build_rust.py).
 #[cfg(target_arch = "xtensa")]

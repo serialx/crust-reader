@@ -60,8 +60,8 @@
 #include "DictionaryUiBindings.h"
 #include "EndOfBookOptions.h"
 #include "KOReaderCredentialStore.h"
-#include "KOReaderSyncActivity.h"
 #include "MappedInputManager.h"
+#include "ProgressMapper.h"
 #include "ReaderFontSizes.h"
 #include "ReaderUtils.h"
 #include "RustEpubPage.h"
@@ -1448,6 +1448,10 @@ extern "C" const ReaderOptionAccess XP_EPUB_OPTIONS{
 };
 #endif
 
+#ifndef XP_APP_TEST
+static void disableSyncSleep() { WiFi.setSleep(false); }
+#endif
+
 const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager& input) {
   static GfxRenderer* const target = &renderer;
   static MappedInputManager* const mapped = &input;
@@ -1807,14 +1811,9 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .child_selection = [](XpEpubOwnedPage* pages, uint8_t count, const XpEpubSelectionArgs* args) -> void* {
         return epubPage::selection(*target, *mapped, pages, count, *args);
       },
-
-      .child_sync = [](XpAppText path, const XpEpubPosition* current, const XpEpubSavedProgress* saved,
-                       XpAppText chapter, uint8_t eventsOnly) -> void* {
-        return makeLegacyActivity<KOReaderSyncActivity>(*target, *mapped, owned(path), position(*current),
-                                                        SavedProgressPosition{owned(saved->xpath), saved->percentage},
-                                                        owned(chapter), eventsOnly != 0)
-            .release();
-      },
+#ifndef XP_APP_TEST
+      .sync_disable_sleep = disableSyncSleep,
+#endif
       .popup_open = []() -> void* { return makeUniqueNoThrow<OptionPopup>().release(); },
       .popup_close =
           [](void* handle) {

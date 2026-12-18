@@ -160,25 +160,27 @@ def qualify(spec, functions, blocks, att, work, proof):
     for label, route in spec["routes"].items():
         chain = route["segments"]
         if label.startswith(("sync-enter-", "sync-wifi-return-")):
-            # K3 enters the guarded protocol only after the entry call returns.
+            # The picker now passes cancellation straight to its Rust parent.
+            sync = "<xp_ffi::app::epub::manual_sync::ManualSync>::"
             start = chain.index("KOReaderSyncActivity::performSync()")
-            old = "KOReaderSyncActivity::onWifiSelectionComplete(bool)"
-            assert chain[start-1] == old + " [clone .part.0]" and old not in functions
-            wifi = label.startswith("sync-wifi-return-")
-            if wifi:
-                assert chain[start-2] == old
-            chain[start-(2 if wifi else 1):start] = ["KOReaderSyncActivity::syncEvent(XpKoEvent)"]
-            if wifi:
-                # App::with_result consumes the cancellation bit directly in
-                # pop, then projects it to the native parent's result handler.
+            end = chain.index(sync + "extensions")
+            assert chain[start + 1] == "xp_ui_koreader_sync"
+            if label.startswith("sync-wifi-return-"):
                 i = next(j for j, n in enumerate(chain) if n.startswith("xp_ffi::app::receive_child_result::"))
                 pop = chain[i+1].removesuffix("::{closure#0}")
                 assert pop != chain[i+1]
                 chain[i] = pop
-                delivery = "xp_dialog_deliver"
-                bind(delivery, chain[i+2], "src/activities/util/DialogActivity.cpp:58, XpAppLegacy.deliver_result")
-                chain[i+2:i+2] = ["<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::deliver_result",
-                                  "xp_ffi::app::dialog::deliver", delivery]
+                chain[i+2] = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::deliver_result"
+                first = i + 3
+            else:
+                first = chain.index("KOReaderSyncActivity::onEnter()") - 1
+                assert chain[first-1].endswith("::enter")
+            service = "xp_ffi::app::epub::manual_sync::service"
+            assert f"<{service}>" in blocks[sync + "run"]
+            bind("xp_ui_koreader_sync", service, "rust/crates/xp-ffi/src/app/epub/manual_sync.rs, ManualSync::services")
+            chain[first:end] = [sync + "event", sync + "run", "xp_ui_koreader_sync", service]
+            if label.startswith("sync-enter-"):
+                chain.insert(first, sync + "enter")
         white = "xp_ffi::app::epub::option_popup::white::present"
         over = "<xp_ffi::app::epub::EpubSession>::present_list_popup"
         clip = "ClipSelectionActivity::render(RenderLock&&)"

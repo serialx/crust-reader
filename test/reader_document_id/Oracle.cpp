@@ -11,7 +11,7 @@
 
 #include "BookFixture.h"
 #include "RustReaderDocument.h"
-extern "C" bool xp_app_test_document_id(const XpEpubLeaves*, XpAppText, uint8_t*);
+extern "C" bool xp_app_test_document_id(const XpEpubLeaves*, XpAppText, uint8_t*, bool);
 [[noreturn]] void unused() { std::abort(); }
 XpEpubLeaves leaves;
 XpAppRuntime runtime;
@@ -120,7 +120,7 @@ struct Result {
   bool operator==(const Result&) const = default;
 };
 Result run(bool rust, const std::string& path, uint32_t size, int seek, int shortRead, bool failOpen = false,
-           int readError = -1, int zeroRead = -1) {
+           int readError = -1, int zeroRead = -1, bool manual = false) {
   using namespace document_test;
   trace.clear();
   document_test::size = size;
@@ -134,13 +134,14 @@ Result run(bool rust, const std::string& path, uint32_t size, int seek, int shor
   std::string digest;
   if (rust) {
     uint8_t output[32]{};
-    if (xp_app_test_document_id(&leaves, {reinterpret_cast<const uint8_t*>(path.c_str()), path.size()}, output))
+    if (xp_app_test_document_id(&leaves, {reinterpret_cast<const uint8_t*>(path.c_str()), path.size()}, output, manual))
       digest.assign(reinterpret_cast<const char*>(output), 32);
   } else {
     digest = KOReaderDocumentId::calculate(path);
   }
   return {digest, trace};
 }
+void manualSyncCases(XpEpubLeaves&, XpAppRuntime&, XpAppResources&);
 int main() {
   auto trap = &unused;
   for (size_t i = 0; i < sizeof(leaves); i += sizeof(trap))
@@ -151,7 +152,7 @@ int main() {
     return document_test::logs;
   };
   leaves.log = [](uint8_t severity, XpAppText origin, XpAppText message) {
-    assert(severity == 0);
+    assert(severity <= 1);
     document_test::log(owned(origin).c_str(), "%.*s", int(message.len), message.data);
   };
   size_t cases = 0, healthyCases = 0, rejectedCases = 0;
@@ -180,6 +181,12 @@ int main() {
           for (int fault = 0; fault < 4; ++fault) {
             const auto result = run(true, path, size, fault == 0 ? sample : -1, fault == 1 ? sample : -1, false,
                                     fault == 2 ? sample : -1, fault == 3 ? sample : -1);
+            // Manual sync continues the sample plan after a bad seek or short read.
+            auto sync = [&](bool rust) {
+              return run(rust, path, size, fault == 0 ? sample : -1, fault == 1 ? sample : -1, false,
+                         fault == 2 ? sample : -1, fault == 3 ? sample : -1, true);
+            };
+            assert(sync(true) == sync(false));
             if (sampleOffset(sample) < size) {
               assert(result.digest.empty());
               assert(std::count(result.trace.begin(), result.trace.end(), "size") == 1);
@@ -287,6 +294,7 @@ int main() {
       sessionCase(UINT32_MAX, -1, -1);  // A fresh open retries after the fault clears.
     }
   for (uint32_t size : {0u, 1u, 1023u, 1024u, 1025u, 16385u}) sessionCase(size, -1, -1);
+  manualSyncCases(leaves, runtime, resources);
   std::cout << cases << " differential/failure/recovery cases (" << healthyCases << " healthy boundaries, "
             << rejectedCases << " active read/seek faults) plus " << sessionCases << " shipping sessions PASS\n";
 }

@@ -139,12 +139,18 @@ impl EpubSession {
         chapter: app_abi::Text,
         events_only: bool,
     ) {
+        #[cfg(not(feature = "app-test"))]
+        let replaced = super::manual_sync::replace(path, position, saved, chapter, events_only);
+        #[cfg(feature = "app-test")]
         let child = NonNull::new(unsafe {
             (self.leaves.child_sync)(path, position, saved, chapter, u8::from(events_only))
         });
-        if let Some(child) = child {
-            self.replace_child(child);
-        } else if events_only {
+        #[cfg(feature = "app-test")]
+        let replaced = child.map(|child| self.replace_child(child)).is_some();
+        if replaced {
+            return;
+        }
+        if events_only {
             self.request_update();
         } else {
             self.loop_log_at(1, b"KOSync", &[b"OOM: KOReaderSyncActivity"]);

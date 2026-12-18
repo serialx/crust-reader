@@ -22,16 +22,19 @@ std::string documentIdFor(const std::string& bookPath, const DocumentMatchMethod
 bool syncEngine::syncExtensions(const std::string& bookPath, const std::string& documentHash) {
   // Release clipping storage and transport before allocating extension scratch.
   const bool clippingsSynced = !KOREADER_STORE.getSyncClippings() || clippingSync::run(bookPath, documentHash);
-  if (!KOREADER_STORE.hasCredentials() || KOREADER_STORE.getServerType() == KOReaderServerType::KOSYNC)
-    return clippingsSynced;
+  syncProgressExtensions(bookPath, documentHash);
+  return clippingsSynced;
+}
+
+void syncEngine::syncProgressExtensions(const std::string& bookPath, const std::string& documentHash) {
+  if (!KOREADER_STORE.hasCredentials() || KOREADER_STORE.getServerType() == KOReaderServerType::KOSYNC) return;
   SyncRequest sync;
-  if (!sync.ready()) return clippingsSynced;
+  if (!sync.ready()) return;
   const std::string url = KOREADER_STORE.getBaseUrl() + "/api/v1/bookmarks/" + documentHash;
   if (xp_sync_offered(sync.transfer(url + "?cursor=0&limit=1"))) {
     if (!bookmarkSync::run(sync, bookPath, documentHash)) LOG_ERR("SYNC", "Bookmark sync failed");
     if (!readingSessionLog::upload(sync)) LOG_ERR("SYNC", "Reading session upload failed");
   }
-  return clippingsSynced;
 }
 
 std::string syncEngine::documentId(const std::string& bookPath) {

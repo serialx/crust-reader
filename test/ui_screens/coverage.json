@@ -344,13 +344,13 @@
       "activity": "EpubReaderPercentSelection"
     },
     {
-      "source": "src/activities/reader/KOReaderSyncActivity.cpp",
+      "source": "src/activities/reader/ReaderSync.cpp",
       "status": "offline-gate",
       "groups": [
         "reader-sync"
       ],
       "reason": "Wi-Fi gate captured; fetch/upload, remote progress confirmation, and service errors require a reachable sync service.",
-      "contract": "src/activities/reader/KOReaderSyncActivity.cpp:474"
+      "contract": "rust/crates/xp-ffi/src/app/epub/manual_sync.rs"
     },
     {
       "source": "src/activities/reader/KOReaderUiActivity.cpp",

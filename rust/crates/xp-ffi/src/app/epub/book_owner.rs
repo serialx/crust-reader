@@ -16,7 +16,7 @@ mod facade;
 mod publisher;
 #[cfg(feature = "app-test")]
 mod reference;
-mod sync;
+pub(super) mod sync;
 #[cfg(feature = "app-test")]
 pub(super) use reference::NativeReference;
 mod inflate;

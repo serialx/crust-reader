@@ -172,6 +172,20 @@
       "snapshot": "src/activities/reader/ReaderChromeListActivity.h.txt",
       "frozen_at_commit": "dff2b732e59400cd4d8533ba8e55d15c6c230bcc",
       "task": "P16-O5a"
+    },
+    {
+      "source": "src/activities/reader/KOReaderSyncActivity.cpp",
+      "snapshot": "src/activities/reader/KOReaderSyncActivity.cpp.txt",
+      "bytes": 18122,
+      "sha256": "1a7991b281d335b3d5b149b1c1217241898cee5a970d8f45f8449233b8ab9b09",
+      "frozen_at_commit": "46fab493bd0b4700f2a4701c045011a8044e85fd"
+    },
+    {
+      "source": "src/activities/reader/KOReaderSyncActivity.h",
+      "snapshot": "src/activities/reader/KOReaderSyncActivity.h.txt",
+      "bytes": 2332,
+      "sha256": "89e53b7641f893261df095fa40d5184ea622b4409c672d0365b360ec1156b6e2",
+      "frozen_at_commit": "46fab493bd0b4700f2a4701c045011a8044e85fd"
     }
   ],
   "retained_support_sources_at_freeze": [

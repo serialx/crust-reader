@@ -113,6 +113,8 @@ enum Target {
     #[cfg(not(feature = "app-test"))]
     Panel(NonNull<frontlight::Panel>),
     #[cfg(not(feature = "app-test"))]
+    ManualSync(NonNull<epub::manual_sync::ManualSync>),
+    #[cfg(not(feature = "app-test"))]
     Startup(NonNull<startup::Startup>),
     Dialog(dialog::Target),
     Epub(NonNull<epub::EpubSession>),
@@ -137,6 +139,8 @@ enum ActivityResult {
     #[cfg(feature = "app-test")]
     #[allow(dead_code)]
     Closed,
+    #[cfg(not(feature = "app-test"))]
+    SyncWifi(bool),
     SectionComplete,
 }
 
@@ -199,6 +203,8 @@ enum Owner {
     #[cfg(not(feature = "app-test"))]
     Panel(StableOwner<frontlight::Panel>),
     #[cfg(not(feature = "app-test"))]
+    ManualSync(StableOwner<epub::manual_sync::ManualSync>),
+    #[cfg(not(feature = "app-test"))]
     Startup(StableOwner<startup::Startup>),
     Dialog(dialog::Owned),
     Epub(StableOwner<epub::EpubSession>),
@@ -228,6 +234,8 @@ impl Activity for Owner {
             Self::Wifi(wifi) => Target::Wifi(wifi.pointer()),
             #[cfg(not(feature = "app-test"))]
             Self::Panel(panel) => Target::Panel(panel.pointer()),
+            #[cfg(not(feature = "app-test"))]
+            Self::ManualSync(s) => Target::ManualSync(s.pointer()),
             #[cfg(not(feature = "app-test"))]
             Self::Startup(s) => Target::Startup(s.pointer()),
             Self::Dialog(dialog) => Target::Dialog(dialog.target()),
@@ -265,6 +273,8 @@ impl Drop for Owner {
             } => unsafe { (services.destroy)(object.as_ptr()) },
             #[cfg(not(feature = "app-test"))]
             Self::Panel(_) => {}
+            #[cfg(not(feature = "app-test"))]
+            Self::ManualSync(_) => {}
             #[cfg(not(feature = "app-test"))]
             Self::Startup(_) => {}
             Self::Home(_)
@@ -393,6 +403,8 @@ impl App {
             Target::Keyboard(keyboard) => Some(keyboard::facts(unsafe { keyboard.as_ref() })),
             #[cfg(not(feature = "app-test"))]
             Target::Panel(_) => Some(frontlight::facts()),
+            #[cfg(not(feature = "app-test"))]
+            Target::ManualSync(s) => Some(unsafe { s.as_ref() }.facts()),
             #[cfg(not(feature = "app-test"))]
             Target::Startup(_) => Some(startup::facts()),
             Target::Dialog(dialog) => Some(dialog.facts()),
@@ -663,7 +675,7 @@ impl App {
             #[cfg(feature = "app-test")]
             Some(Target::Session(_)) => true,
             #[cfg(not(feature = "app-test"))]
-            Some(Target::Panel(_)) => true,
+            Some(Target::Panel(_) | Target::ManualSync(_)) => true,
             Some(
                 Target::Home(_)
                 | Target::Keyboard(_)
@@ -698,6 +710,8 @@ impl App {
                 #[cfg(not(feature = "app-test"))]
                 Target::Panel(_) => Some(frontlight::facts()),
                 #[cfg(not(feature = "app-test"))]
+                Target::ManualSync(s) => Some(unsafe { s.as_ref() }.facts()),
+                #[cfg(not(feature = "app-test"))]
                 Target::Startup(_) => Some(startup::facts()),
                 Target::Dialog(dialog) => Some(dialog.facts()),
                 Target::NetworkModes(modes) => Some(network_modes::facts(modes)),
@@ -725,6 +739,11 @@ impl App {
                         if unsafe { (self.legacy.home_gesture)(target.as_ptr()) } == 0 {
                             self.go_home(0, false);
                         }
+                        return;
+                    }
+                    #[cfg(not(feature = "app-test"))]
+                    Target::ManualSync(_) => {
+                        self.go_home(0, false);
                         return;
                     }
                     #[cfg(not(feature = "app-test"))]
@@ -786,6 +805,8 @@ impl App {
                 }
                 #[cfg(not(feature = "app-test"))]
                 Target::Panel(p) => unsafe { p.as_ref() }.input(self, frame.input),
+                #[cfg(not(feature = "app-test"))]
+                Target::ManualSync(s) => unsafe { s.as_ref() }.input(frame.input),
                 #[cfg(not(feature = "app-test"))]
                 Target::Startup(s) => unsafe { s.as_ref() }.input(self),
                 #[cfg(feature = "app-test")]
@@ -969,6 +990,8 @@ impl Services<Owner> for App {
             #[cfg(not(feature = "app-test"))]
             Target::Panel(p) => unsafe { p.as_ref() }.enter(self),
             #[cfg(not(feature = "app-test"))]
+            Target::ManualSync(s) => unsafe { s.as_ref() }.enter(),
+            #[cfg(not(feature = "app-test"))]
             Target::Startup(s) => unsafe { s.as_ref() }.enter(self),
             #[cfg(feature = "app-test")]
             Target::Session(session) => unsafe { session.as_ref() }.enter(self),
@@ -1019,6 +1042,8 @@ impl Services<Owner> for App {
             #[cfg(not(feature = "app-test"))]
             Target::Panel(p) => unsafe { p.as_ref() }.exit(self),
             #[cfg(not(feature = "app-test"))]
+            Target::ManualSync(s) => unsafe { s.as_ref() }.exit(),
+            #[cfg(not(feature = "app-test"))]
             Target::Startup(s) => unsafe { s.as_ref() }.exit(),
             #[cfg(feature = "app-test")]
             Target::Session(session) => unsafe { session.as_ref() }.exit(),
@@ -1062,6 +1087,8 @@ impl Services<Owner> for App {
             #[cfg(not(feature = "app-test"))]
             Target::Panel(p) => consume(ActivityResult::Panel(unsafe { p.as_ref() }.cancelled())),
             #[cfg(not(feature = "app-test"))]
+            Target::ManualSync(_) => consume(ActivityResult::Legacy(core::ptr::null())),
+            #[cfg(not(feature = "app-test"))]
             Target::Startup(_) => consume(ActivityResult::Legacy(core::ptr::null())),
             #[cfg(feature = "app-test")]
             Target::Session(session) => {
@@ -1080,8 +1107,11 @@ impl Services<Owner> for App {
                 wifi::ResultSource::Legacy(object) => invoke(self, object, |result| {
                     consume(ActivityResult::Legacy(result))
                 }),
-                // The legacy sync parent needs only the cancellation bit.
-                // Use the same empty/cancelled result projection as the panel.
+                #[cfg(not(feature = "app-test"))]
+                wifi::ResultSource::Sync { cancelled } => {
+                    consume(ActivityResult::SyncWifi(cancelled))
+                }
+                #[cfg(feature = "app-test")]
                 wifi::ResultSource::Sync { cancelled } => {
                     consume(ActivityResult::Dialog(Some(if cancelled {
                         dialog::Result::Cancelled
@@ -1128,6 +1158,10 @@ impl Services<Owner> for App {
             ) => unsafe { session.as_ref() }.returned(self, result),
             (_, ActivityResult::Keyboard(result)) => keyboard::deliver(self, parent, result),
             (_, ActivityResult::Dialog(result)) => dialog::deliver(self, parent, result),
+            #[cfg(not(feature = "app-test"))]
+            (Target::ManualSync(owner), ActivityResult::SyncWifi(cancelled)) => {
+                unsafe { owner.as_ref() }.joined(cancelled)
+            }
             (Target::Epub(epub), ActivityResult::LoanWifi(cancelled)) => unsafe {
                 epub.as_ref().loan_returned(cancelled)
             },
@@ -1199,6 +1233,8 @@ impl Services<Owner> for App {
             },
             #[cfg(not(feature = "app-test"))]
             Target::Panel(_) => {}
+            #[cfg(not(feature = "app-test"))]
+            Target::ManualSync(_) => {}
             #[cfg(not(feature = "app-test"))]
             Target::Startup(_) => {}
             #[cfg(feature = "app-test")]
@@ -1428,6 +1464,11 @@ pub unsafe extern "C" fn xp_app_render(token: *mut abi::RenderToken) {
         #[cfg(not(feature = "app-test"))]
         Some(Target::Panel(p)) => unsafe { p.as_ref() }.render(app),
         #[cfg(not(feature = "app-test"))]
+        Some(Target::ManualSync(s)) => {
+            unsafe { s.as_ref() }.render();
+            true
+        }
+        #[cfg(not(feature = "app-test"))]
         Some(Target::Startup(s)) => unsafe { s.as_ref() }.render(app),
         #[cfg(feature = "app-test")]
         Some(Target::Session(session)) => unsafe { session.as_ref() }.render(token),
@@ -1535,6 +1576,8 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                 #[cfg(not(feature = "app-test"))]
                 Target::Panel(_) => return abi::REJECTED,
                 #[cfg(not(feature = "app-test"))]
+                Target::ManualSync(_) => return abi::REJECTED,
+                #[cfg(not(feature = "app-test"))]
                 Target::Startup(_) => return abi::REJECTED,
                 #[cfg(feature = "app-test")]
                 Target::Session(session) => unsafe { session.as_ref() }.facts(),
@@ -1563,6 +1606,8 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                 match target {
                     #[cfg(not(feature = "app-test"))]
                     Target::Panel(_) => false,
+                    #[cfg(not(feature = "app-test"))]
+                    Target::ManualSync(_) => false,
                     #[cfg(not(feature = "app-test"))]
                     Target::Startup(_) => false,
                     #[cfg(feature = "app-test")]
@@ -1603,6 +1648,8 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                             .app_remote_turn(turn.forward != 0, turn.chapter != 0),
                         #[cfg(not(feature = "app-test"))]
                         Target::Panel(_) => false,
+                        #[cfg(not(feature = "app-test"))]
+                        Target::ManualSync(_) => false,
                         #[cfg(not(feature = "app-test"))]
                         Target::Startup(_) => false,
                         #[cfg(feature = "app-test")]

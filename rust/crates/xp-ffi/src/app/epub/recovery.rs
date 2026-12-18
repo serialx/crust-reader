@@ -48,8 +48,8 @@ impl EpubSession {
         app.navigation.queue(Transition::Push(owner));
     }
 
+    #[cfg(feature = "app-test")]
     pub(super) fn replace_child(&self, child: NonNull<c_void>) {
-        #[cfg(feature = "app-test")]
         if let Some(hooks) = self.child_hooks {
             unsafe { (hooks.replace)(hooks.context, child.as_ptr()) };
             return;

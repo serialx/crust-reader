@@ -45,7 +45,7 @@ add_test(NAME koreader_touch COMMAND koreader_touch)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/book-methods.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/book_methods.py
     ${REPO_ROOT} ${CMAKE_CURRENT_BINARY_DIR}/book-methods.inc
-  DEPENDS book_methods.py ${REPO_ROOT}/src/activities/reader/KOReaderSyncActivity.cpp VERBATIM)
+  DEPENDS book_methods.py ${REPO_ROOT}/test/reader_children/native_oracle/src/activities/reader/KOReaderSyncActivity.cpp.txt VERBATIM)
 add_executable(koreader_book_lifetime book_lifetime.cpp ${CMAKE_CURRENT_BINARY_DIR}/book-methods.inc)
 target_include_directories(koreader_book_lifetime PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(koreader_book_lifetime PRIVATE xp_ffi_host)

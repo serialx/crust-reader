@@ -21,8 +21,8 @@ static QUERIES: XpEpubBookBorrow = XpEpubBookBorrow {
 pub struct SyncBookView {
     view: XpEpubBookView,
     queries: &'static XpEpubBookBorrow,
-    title: app_abi::Text,
-    author: app_abi::Text,
+    pub(in crate::app::epub) title: app_abi::Text,
+    pub(in crate::app::epub) author: app_abi::Text,
 }
 
 unsafe fn open(

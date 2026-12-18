@@ -1,7 +1,7 @@
 from pathlib import Path
 import sys
 root, out = map(Path, sys.argv[1:3])
-s = (Path(sys.argv[3]) if len(sys.argv)>3 else root/'src/activities/reader/KOReaderSyncActivity.cpp').read_text()
+s = (Path(sys.argv[3]) if len(sys.argv)>3 else root/'test/reader_children/native_oracle/src/activities/reader/KOReaderSyncActivity.cpp.txt').read_text()
 parts=[]
 for signature in ['void KOReaderSyncActivity::releaseEpub(', 'void KOReaderSyncActivity::snapshotResources(',
                   'void KOReaderSyncActivity::prepareText(', 'void KOReaderSyncActivity::render(']:

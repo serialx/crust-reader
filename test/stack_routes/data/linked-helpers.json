@@ -180,6 +180,10 @@
       [
         "<xp_ffi::app::clippings::record::Index<16>>::clear",
         "core::ptr::drop_glue::<core::option::Option<alloc::boxed::Box<[xp_ffi::app::clippings::record::Record; 16]>>>"
+      ],
+      [
+        "<xp_ffi::app::clippings::record::Index<16>>::clear",
+        "core::ptr::drop_glue::<core::option::Option<alloc::boxed::Box<[xp_ui::scene::Command; 32]>>>"
       ]
     ]
   ],
@@ -614,15 +618,6 @@
     [
       [
         "RowCuts::measure(GfxRenderer&, RowCuts*, unsigned long, char const*, int, unsigned char, unsigned char, short)"
-      ]
-    ]
-  ],
-  [
-    "KOReaderSyncActivity::service(XpKoOperation, unsigned long, unsigned long)",
-    "clippingSync::run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)",
-    [
-      [
-        "syncEngine::syncExtensions(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)"
       ]
     ]
   ],

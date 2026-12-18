@@ -136,3 +136,11 @@ bool clippingSync::run(const std::string& bookPath, const std::string& documentH
   Transport context{documentHash, {}};
   return xp_sync_clippings(span(bookPath.data(), bookPath.size()), &context, &transport);
 }
+
+// Reader owns the transaction. Its stack slot holds the transport through close.
+extern "C" const XpClippingTransport* xp_reader_clipping_open(void* slot, const void* hash) {
+  static_assert(sizeof(Transport) <= 32 * sizeof(void*) && alignof(Transport) <= alignof(void*));
+  new (slot) Transport{*static_cast<const std::string*>(hash), {}};
+  return &transport;
+}
+extern "C" void xp_reader_clipping_close(void* slot) { static_cast<Transport*>(slot)->~Transport(); }

@@ -580,6 +580,9 @@ pub struct XpEpubLeaves {
 
     #[cfg(feature = "app-test")]
     pub child_wifi: unsafe extern "C" fn() -> *mut core::ffi::c_void,
+    #[cfg(not(feature = "app-test"))]
+    pub sync_disable_sleep: unsafe extern "C" fn(),
+    #[cfg(feature = "app-test")]
     pub child_sync: unsafe extern "C" fn(
         path: XpAppText,
         position: *const XpEpubPosition,
@@ -1037,6 +1040,9 @@ const _: () = {
 
     #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, child_wifi) == leaf_index(71) * pointer);
+    #[cfg(not(feature = "app-test"))]
+    assert!(core::mem::offset_of!(XpEpubLeaves, sync_disable_sleep) == leaf_index(72) * pointer);
+    #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, child_sync) == leaf_index(72) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_open) == leaf_index(73) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_close) == leaf_index(74) * pointer);

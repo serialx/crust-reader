@@ -40,7 +40,6 @@ deferred EPUB.child_definition_selection_child R6 # Deferred dictionary/selectio
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
 physical EPUB.child_selection xp_dictionary_registry # 6b863e485: Constructor retains the onEnter vtable address; the enter callback checks the selected dictionary on SD before extracting words.
 deferred EPUB.child_selection R6 # Deferred dictionary/selection/chapter child bridge.
-deferred EPUB.child_sync R6 # Deferred dictionary/selection/chapter child bridge.
 physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.
 deferred Legacy.create R7 # Deferred legacy activity factory including XTC/TOC; static closure spans all activities.
@@ -314,8 +313,6 @@ owned xp_native_home_band_prepare xp_native_draw_pixels textm # Draw prepared la
 owned xp_native_home_band_prepare xp_native_resolve textm # Resolve a label font.
 owned xp_native_home_band_prepare xp_native_width textm # Measure the label.
 owned xp_native_home_band_prepare xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
-owned EPUB.child_sync xp_sync_book_open book # K1 lazy cache-only ReaderBook for the native sync child until K4.
-owned EPUB.child_sync xp_sync_book_close book # K1 drops the sync book after its last native loan until K4.
 owned Legacy.create xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_home_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
@@ -350,7 +347,6 @@ owned xp_native_simple_band_prepare xp_hal_power_battery power # Capture the vis
 owned xp_native_simple_band_prepare xp_i18n_get i18n # Resolve the frozen screen title before transfer.
 owned xp_native_simple_band_prepare xp_assets_qr_plan qr # Size the compact QR module array before admission.
 owned xp_native_simple_band_prepare xp_assets_qr_bitmap qr # Encode the frozen payload into owned module bits before pinning.
-owned EPUB.child_sync xp_hal_clock_read clock # Capture the visible header clock.
 owned Legacy.create xp_details_paint page_render # Check the borrowed preview page and scan it for band recording or paint both buffered passes.
 
 owned xp_native_definition_band_battery xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
@@ -482,10 +478,6 @@ owned xp_native_simple_band_prepare xp_keyboard_last_image ui # The keyboard own
 owned xp_native_simple_band_prepare xp_keyboard_image_rows ui # The keyboard owns its detached editable text and reconstructs its command arena during capture.
 owned xp_native_simple_band_prepare xp_keyboard_release_image ui # The keyboard owns its detached editable text and reconstructs its command arena during capture.
 dispatch keyboard.detached.prepare root:Legacy.create _ZN12_GLOBAL__N_114KeyboardReplay7prepareEPv # Rebuild the keyboard after the outgoing activity has been destroyed.
-owned Legacy.create XpEpubBookBorrow.spine ui # A KOReader Result source resolves the published spine while its book is live.
-owned Legacy.create XpEpubBookBorrow.toc ui # Read the original chapter label under the Result render lock.
-owned Legacy.create xp_book_lookup ui # Select the TOC entry for the displayed KOReader progress.
-owned Legacy.create xp_book_metadata_entry ui # Read the selected item's title through the existing book owner.
 owned Legacy.create xp_keyboard_image_rows RUNTIME-SLEEP # Rebuild the detached keyboard for the second transparent-sleep update.
 owned xp_native_toolbar_prepare xp_i18n_get i18n # Prepare localized option-dialog text through the shared UI painter.
 owned xp_native_home_band_replay xp_app_home_sleep_operand home # Transfer the prior Home model's visible logical operands before teardown.
@@ -729,7 +721,6 @@ owned Legacy.create xp_json_element json # Font settings iterates ab03492a manif
 owned Legacy.create xp_json_cstring json # The ab03492a font catalog copies decoded display bytes into its final arena.
 owned Legacy.create xp_json_text_equal json # Font settings compares ab03492a script tags without allocating temporary strings.
 owned Legacy.create xp_json_u32 json # Font settings checks ab03492a version, size and CRC integer fields.
-owned EPUB.child_sync xp_sync_clippings sync # Rust drives clipping sync over a synchronous HTTP and scratch loan. Card K4 removes this temporary entry.
 owned Legacy.create xp_json_slice_count json # Count retained config fields or list rows before reserving their output.
 owned Legacy.create xp_json_slice_document json # Validate a complete plugin manifest or configuration before reading it.
 owned Legacy.create xp_json_slice_integer json # Apply the existing numeric conversion to an event or catalog field.
@@ -958,14 +949,26 @@ import XP_CLIP_SELECTION # Borrow a locked word snapshot, page, geometry, gate a
 import XP_EPUB_OPTIONS # Borrow locked labels and touch geometry. List rows loan the refresh hook synchronously. The live widget owns replay until popup_close forgets it. Detached rows own a static operations table and release copied labels on reset.
 import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.
+import XP_READER_SYNC # Borrow settings, radio and clipping transport, native record buffers, layout and masks. The presentation receipt keeps replay only until forget under the render lock. No Rust targets.
+import xp_reader_sync_extensions # Synchronous bookmark probe and bookmark/session exchange on borrowed path and hash. SX1 (sync extension transport in Rust for both callers) removes it.
+import xp_reader_sync_request # Synchronous progress GET or PUT on native record buffers. SX1 (sync extension transport in Rust for both callers) removes it.
+import xp_reader_sync_sidecar # Read up to 2 KiB of plugin JSON into the outgoing record. SX1 (sync extension transport in Rust for both callers) removes it.
+owned xp_reader_sync_extensions xp_bookmark_sync sync # SX1 (sync extension transport in Rust for both callers) removes it.
+owned xp_reader_sync_extensions xp_hal_clock_read sync # SX1 (sync extension transport in Rust for both callers) removes it.
+owned xp_reader_sync_extensions xp_hal_read_string sync # SX1 (sync extension transport in Rust for both callers) removes it.
+owned xp_reader_sync_extensions xp_hal_time_now sync # SX1 (sync extension transport in Rust for both callers) removes it.
+owned xp_reader_sync_extensions xp_session_ack sync # SX1 (sync extension transport in Rust for both callers) removes it.
+owned xp_reader_sync_extensions xp_session_cursor sync # SX1 (sync extension transport in Rust for both callers) removes it.
+owned xp_reader_sync_extensions xp_session_offset sync # SX1 (sync extension transport in Rust for both callers) removes it.
+owned xp_reader_sync_extensions xp_session_read sync # SX1 (sync extension transport in Rust for both callers) removes it.
+owned xp_reader_sync_extensions xp_sync_base_url sync # SX1 (sync extension transport in Rust for both callers) removes it.
+owned xp_reader_sync_extensions xp_sync_offered sync # SX1 (sync extension transport in Rust for both callers) removes it.
+owned xp_reader_sync_request xp_sync_base_url sync # SX1 (sync extension transport in Rust for both callers) removes it.
+owned xp_reader_sync_request xp_sync_request sync # SX1 (sync extension transport in Rust for both callers) removes it.
+owned xp_reader_sync_sidecar xp_hal_read_string sync # SX1 (sync extension transport in Rust for both callers) removes it.
 import xp_reader_clock # Session timestamps borrow one bool out-parameter and the existing HAL clocks synchronously.
 import xp_reader_history # The history append borrows path and title only until return. No callbacks or retained pointers.
 physical xp_reader_clock xp_hal_clock_read xp_hal_time_now # The same RTC and trusted time sources used by the native readers.
-owned EPUB.child_sync xp_session_ack sync # The native sync transport uses the Rust extension codec on borrowed bytes.
-owned EPUB.child_sync xp_session_cursor sync # The native sync transport uses the Rust extension codec on borrowed bytes.
-owned EPUB.child_sync xp_session_offset sync # The native sync transport uses the Rust extension codec on borrowed bytes.
-owned EPUB.child_sync xp_session_read sync # The native sync transport uses the Rust extension codec on borrowed bytes.
-owned EPUB.child_sync xp_sync_offered sync # The native sync transport uses the Rust extension codec on borrowed bytes.
 owned Legacy.create xp_session_encode sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
 owned Legacy.create xp_sync_filename sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
 owned Legacy.create xp_utf8_safe_truncate sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
@@ -974,7 +977,6 @@ owned xp_reader_history xp_sync_filename sync # Native reader history uses the R
 owned xp_reader_history xp_sync_samples sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
 owned xp_reader_history xp_utf8_safe_truncate sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
 import xp_bookmark_digest # Hash one borrowed XPath into a fixed 16-byte identifier without retaining it.
-owned EPUB.child_sync xp_bookmark_sync sync # Rust borrows the sync request and merges the current book only.
 import XP_SLEEP_SYNC # Lend the pending snapshot, copy mapped fields, read the bounded sidecar or cancel. No Rust targets.
 import xp_reader_sleep_enabled # Sleep handoff copies any borrowed path or position before returning. No callbacks.
 import xp_reader_sleep_book # Sleep handoff copies any borrowed path or position before returning. No callbacks.
@@ -1011,8 +1013,6 @@ owned xp_native_wifi_handoff xp_ui_plan_text_cursor ui_plan # List recording che
 owned xp_settings_shell_theme_reload xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_native_home_band_replay xp_font_files_begin ui_plan # Home lends its fonts through synchronous list recording and clipped glyph binding.
 owned xp_native_home_band_replay xp_font_files_cancel ui_plan # Home lends its fonts through synchronous list recording and clipped glyph binding.
-owned EPUB.child_sync xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
-owned EPUB.child_sync xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned EPUB.end_close xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned EPUB.end_close xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_dialog_begin xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.

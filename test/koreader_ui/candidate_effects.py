@@ -1,4 +1,4 @@
-"""Run production C++ resource bindings against the Rust UI orchestration ABI."""
+"""Run frozen reader and live auth bindings against the Rust UI orchestration ABI."""
 from pathlib import Path
 import subprocess,tempfile,sys,re
 HERE=Path(__file__).resolve().parent
@@ -13,6 +13,9 @@ def method(source, signature):
 def record(archive,draft=None):
     paths={name:(Path(draft)/name if draft else ROOT/('src/activities/reader/' if name.startswith('KOReaderSync') else 'src/activities/settings/')/name)
            for name in ['KOReaderSyncActivity.h','KOReaderSyncActivity.cpp','KOReaderAuthActivity.h','KOReaderAuthActivity.cpp','KOReaderSettingsActivity.cpp']}
+    if not draft:
+        for name in ['KOReaderSyncActivity.h','KOReaderSyncActivity.cpp']:
+            paths[name]=ROOT/'test/reader_children/native_oracle/src/activities/reader'/(name+'.txt')
     harness=(HERE/'effects.cpp').read_text()
     source='#include "xp_ui_koreader.h"\n#define override\nconstexpr int MENU_ITEMS=13;\n'+harness.split('struct KOReaderSyncActivity : Activity')[0]
     source=source.replace('struct Activity {','struct KOReaderAuthActivity;\nstruct Activity {').replace('startActivityForResult(std::unique_ptr<T>, F f)', 'startActivityForResult(std::unique_ptr<T> child, F f)')

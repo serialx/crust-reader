@@ -103,7 +103,7 @@ def fixture(native):
     cases = (HERE / 'child_native_faults.cpp').read_text()
     cases = replace_once(cases, '// ACTUAL_OWNED_TEXT', definition(native, 'std::string owned(XpAppText value)'))
     for leaf in ('selection', 'dictionary', 'footnote', 'clippings', 'sync'):
-        if leaf == 'clippings':
+        if leaf in ('clippings', 'sync'):
             sys.path.insert(0, str(ROOT / 'test/reader_children'))
             from oracle_sources import native_text
             selected = native_text('src/activities/reader/RustEpubResources.cpp')

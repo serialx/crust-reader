@@ -1,6 +1,5 @@
 #include "KOReaderUiActivity.h"
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-#include "KOReaderSyncActivity.h"
 #include "components/KOReaderBands.h"
 #endif
 
@@ -10,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 
+#include "ReaderSync.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
@@ -24,7 +24,7 @@ KOReaderUiActivity::KOReaderUiActivity(const char* name, GfxRenderer& renderer, 
   xp_ui_koreader_init(&model, kind, 0, 0);
 }
 bool KOReaderUiActivity::initializeUi() {
-  const unsigned count = model.kind == XP_KO_SYNC ? 32 : 6;
+  const unsigned count = 6;
   commands = makeUniqueNoThrow<XpUiCommand[]>(count);
   if (!commands) {
     LOG_ERR("RUI", "Cannot allocate %u command bytes", count * unsigned(sizeof(XpUiCommand)));
@@ -109,14 +109,14 @@ XpUiEffect KOReaderUiActivity::updateRust(const XpUiInput& input) {
   if (touchDispatched) effect.invalidate = 0;
   return effect;
 }
-void KOReaderUiActivity::sampleLayout(XpKoLayout& layout) const {
+void sampleKoLayout(GfxRenderer& renderer, MappedInputManager& mappedInput, XpKoLayout& layout, int body, bool sync) {
   const auto& m = UITheme::getInstance().getMetrics();
-  const auto& tokens = refreshSharedUiThemeTokens(renderer.getLineHeight(uiScaleSpec().bodyFontId));
+  const auto& tokens = refreshSharedUiThemeTokens(body);
   int top = 0, right = 0, bottom = 0, left = 0;
   renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  const auto header = painting.kind == XP_KO_SYNC ? UITheme::getInstance().getHeaderRect(renderer, true, false)
-                                                  : Rect{0, m.topPadding, renderer.getScreenWidth(), m.headerHeight};
+  const auto header = sync ? UITheme::getInstance().getHeaderRect(renderer, true, false)
+                           : Rect{0, m.topPadding, renderer.getScreenWidth(), m.headerHeight};
   const auto fonts = uiScaleSpec();
   auto& style = layout.list;
   style.screen = {0, 0, static_cast<int16_t>(renderer.getScreenWidth()),
@@ -146,10 +146,14 @@ void KOReaderUiActivity::sampleLayout(XpKoLayout& layout) const {
   layout.space_sm = tokens.spaceSm;
   layout.space_md = tokens.spaceMd;
   layout.space_lg = tokens.spaceLg;
+  layout.touch = mappedInput.hasTouch();
+}
+void KOReaderUiActivity::sampleLayout(XpKoLayout& layout) const {
+  const auto fonts = uiScaleSpec();
+  sampleKoLayout(renderer, mappedInput, layout, renderer.getLineHeight(fonts.bodyFontId), false);
   layout.body_height = renderer.getLineHeight(fonts.bodyFontId);
   layout.small_height = renderer.getLineHeight(fonts.smallFontId);
   layout.fixed_height = renderer.getLineHeight(UI_10_FONT_ID);
-  layout.touch = mappedInput.hasTouch();
   const auto* deviceText = resourceText(6);
   layout.has_device = deviceText && deviceText[0];
 }
@@ -181,8 +185,7 @@ void KOReaderUiActivity::render(RenderLock&&) {
   }
   XpKoLayout layout{};
   sampleLayout(layout);
-  XpUiBuffer buffer{commands.get(), hitBuffers[nextHits], static_cast<uint16_t>(painting.kind == XP_KO_SYNC ? 32 : 6),
-                    2};
+  XpUiBuffer buffer{commands.get(), hitBuffers[nextHits], static_cast<uint16_t>(6), 2};
   XpUiScene scene{};
   auto view = viewResources();
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
@@ -199,19 +202,14 @@ bool KOReaderUiActivity::replay(void* p, PresentationSource::Use use, void* cont
   const auto* source = self.renderer.presentationSource();
   if (!source || source->owner != p || source->replay != replay) return false;
   const auto& receipt = *reinterpret_cast<const ListBandPresentation::Receipt*>(source);
-  const uint16_t count = self.painting.kind == XP_KO_SYNC ? 32 : 6;
+  const uint16_t count = 6;
   if (!receipt.commands || receipt.commands > count) return false;
-  auto* sync = self.painting.kind == XP_KO_SYNC && self.painting.phase == XP_KO_RESULT
-                   ? static_cast<KOReaderSyncActivity*>(&self)
-                   : nullptr;
-  if (sync && !sync->restoreChapterLabel()) return false;
   UiPlanMetrics metrics(repeat && rows ? nullptr : self.renderer.getFontMap().raw());
   KOReaderBands bands{{p, replay}, count, nullptr, &receipt, use, context, rows, repeat};
   auto view = self.viewResources();
   view.bands = &bands;
   XpUiScene scene{self.commands.get(), nullptr, nullptr, 1, receipt.commands, 0, 0, XP_UI_NONE, 0};
   const bool ready = xp_ui_koreader_view(nullptr, nullptr, nullptr, &scene, &view);
-  if (sync) std::string().swap(sync->remoteChapter);
   return ready;
 }
 #endif

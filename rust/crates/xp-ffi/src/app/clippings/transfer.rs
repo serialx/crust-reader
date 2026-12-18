@@ -12,7 +12,7 @@ use super::{
 use core::ffi::c_void;
 
 #[repr(C)]
-struct Transport {
+pub(in crate::app) struct Transport {
     open: unsafe extern "C" fn(*mut c_void, *mut Text) -> *mut u8,
     probe: unsafe extern "C" fn(*mut c_void, Text, bool) -> Text,
     text: unsafe extern "C" fn(*mut c_void, usize) -> *mut u8,
@@ -123,7 +123,7 @@ impl Transfer<'_> {
 /// until close. The text buffer lasts until resized or closed. Responses expire
 /// at the next request.
 #[no_mangle]
-unsafe extern "C" fn xp_sync_clippings(
+pub(in crate::app) unsafe extern "C" fn xp_sync_clippings(
     path: Text,
     context: *mut c_void,
     transport: &Transport,

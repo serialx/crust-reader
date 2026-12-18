@@ -557,9 +557,11 @@ typedef struct XpEpubLeaves {
   void* (*child_selection)(XpEpubOwnedPage* pages, uint8_t count, const XpEpubSelectionArgs* args);
 #ifdef XP_APP_TEST
   void* (*child_wifi)(void);
-#endif
   void* (*child_sync)(XpAppText path, const XpEpubPosition* position, const XpEpubSavedProgress* saved,
                       XpAppText chapter, uint8_t events_only);
+#else
+  void (*sync_disable_sleep)(void);
+#endif
   void* (*popup_open)(void);
   void (*popup_close)(void* popup);
   uint8_t (*popup_active)(void* popup);
@@ -958,8 +960,10 @@ XP_EPUB_LEAF_OFFSET(child_selection, 66);
 
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(child_wifi, 67);
-#endif
 XP_EPUB_LEAF_OFFSET(child_sync, 68);
+#else
+XP_EPUB_LEAF_OFFSET(sync_disable_sleep, 68);
+#endif
 XP_EPUB_LEAF_OFFSET(popup_open, 69);
 XP_EPUB_LEAF_OFFSET(popup_close, 70);
 XP_EPUB_LEAF_OFFSET(popup_active, 71);

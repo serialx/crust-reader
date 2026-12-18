@@ -11,6 +11,26 @@ ROOT = HERE.parents[1]
 NAMES = ['OtaUpdate', 'SdFirmwareUpdate', 'ClearCache', 'FontDownload']
 EXCLUDE = {'fetchAndParseManifest', 'parseManifest', 'checkInstalledFamilies', 'internString', 'computeFileCrc32', 'rebuildRowItems', 'rebuildGroupRowItems', 'rebuildFamilyRowItems', 'prepareRows', 'row'}
 
+def input_host(source, extra=""):
+    from test_failure_bridge import method
+    bridge = (source/'UpdateUiActivity.cpp').read_text()
+    host = (HERE/'candidate_host.inc').read_text()
+    host = host.replace('struct UpdateUiActivity:Activity {', '''
+    namespace haptic_feedback { void touchAction(bool) {} }
+    struct UpdateUiActivity:Activity {
+     struct Publication { bool ready = true; } publication;
+     XpUiUpdateFeedback next{};
+     XpUiUpdateEffect pending{};
+     bool pendingHaptic = false;
+     int inputRowCount = 4, inputFamilyCount = 3;
+     XpUiEffect updateRust(const XpUiInput&);
+     void applyRustEffect(const XpUiEffect&);
+     void rustPublished();
+    ''' + extra)
+    host += '\n' + '\n'.join(method(bridge, 'UpdateUiActivity::'+name)
+                              for name in ['updateRust', 'rustPublished', 'applyRustEffect'])
+    return host
+
 def filtered(data):
     return '\n'.join(line.rstrip() for line in data.splitlines() if not line.startswith(('paint.', 'popup', 'DBG UI ', 'DBG OTA Update progress:', 'tap.clear', 'routing.close')))+'\n'
 

@@ -61,7 +61,7 @@ struct UpdateUiActivity:Activity {
    if(e.action)performAction(XpUiUpdateAction(e.action),e.value);
    if(e.repaint==1)requestUpdate(e.immediate);
  }
- void render(RenderLock&&)override{
+ uint8_t buildFrame(uint32_t* firstText = nullptr){
    painting=model;
    XpUiCommand commands[128]{};XpUiBuffer buffer{commands,nullptr,128,0};XpUiScene scene{};
    XpUiUpdateLayout layout{};layout.list.list.screen={0,0,528,792};layout.list.list.area=layout.list.list.screen;
@@ -72,9 +72,20 @@ struct UpdateUiActivity:Activity {
    resources.rows.line=[](void*,int32_t)->int32_t{return 24;};
    resources.text=[](void*,uint32_t)->const char*{return "text";};
    resources.text_height=[](void*,uint32_t,int32_t,int16_t,uint8_t,uint8_t)->int16_t{return 24;};
-   if(model.kind==XP_UI_UPDATE_FONTS&&(model.phase==2||model.phase==3)){renderer.displayBuffer();return;}
+   if(model.kind==XP_UI_UPDATE_FONTS&&(model.phase==2||model.phase==3))return XP_UI_FAST;
    assert(xp_ui_updates_view(&painting,&layout,&resources,&buffer,&feedback,&scene)==1);
+   if (firstText) {
+     for (unsigned i = 0; i < scene.command_count; ++i) {
+       if (commands[i].kind == XP_UI_TEXT_HANDLE) {
+         *firstText = commands[i].resource;
+         break;
+       }
+     }
+   }
    xp_ui_updates_publish(&model,&painting,&feedback);
-   if(scene.refresh)renderer.displayBuffer();
+   return scene.refresh;
+ }
+ void render(RenderLock&&)override{
+   if(buildFrame())renderer.displayBuffer();
  }
 };

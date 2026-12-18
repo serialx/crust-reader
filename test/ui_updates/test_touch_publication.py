@@ -1,29 +1,13 @@
 """Interleave real update input/publication/effect methods with service leaves."""
 from pathlib import Path
 import argparse
-from candidate_effects import run, HERE, ROOT
-from test_failure_bridge import method
+from candidate_effects import run, input_host, HERE, ROOT
 
 parser = argparse.ArgumentParser()
 parser.add_argument('library', type=Path)
 parser.add_argument('--source', type=Path, default=ROOT/'src/activities/settings')
 args = parser.parse_args()
-bridge = (args.source/'UpdateUiActivity.cpp').read_text()
-host = (HERE/'candidate_host.inc').read_text()
-host = host.replace('struct UpdateUiActivity:Activity {', '''
-namespace haptic_feedback { void touchAction(bool) {} }
-struct UpdateUiActivity:Activity {
- struct Publication { bool ready = true; } publication;
- XpUiUpdateFeedback next{};
- XpUiUpdateEffect pending{};
- bool pendingHaptic = false;
- int inputRowCount = 4, inputFamilyCount = 3;
- XpUiEffect updateRust(const XpUiInput&);
- void applyRustEffect(const XpUiEffect&);
- void rustPublished();
-''')
-host += '\n' + '\n'.join(method(bridge, 'UpdateUiActivity::'+name)
-                          for name in ['updateRust', 'rustPublished', 'applyRustEffect'])
+host = input_host(args.source)
 cases = (HERE/'effects_cases.inc').read_text().split('int main(){')[0] + r'''
 int main(){
  GfxRenderer r; MappedInputManager i;

@@ -7,6 +7,8 @@ add_test(NAME ui_updates_original_widgets
 add_test(NAME ui_updates_abi COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_abi.py)
 add_test(NAME ui_updates_service_parity COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/candidate_effects.py ${XP_FFI_HOST_ARCHIVE})
+add_test(NAME ui_updates_firmware_flow COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/test_firmware_flow.py ${XP_FFI_HOST_ARCHIVE})
 get_target_property(UPDATES_RENDER_SOURCES UiSceneTarget SOURCES)
 list(REMOVE_ITEM UPDATES_RENDER_SOURCES UiSceneTarget.cpp)
 list(TRANSFORM UPDATES_RENDER_SOURCES PREPEND "${REPO_ROOT}/test/text_golden/" REGEX "^[^/]")

@@ -1,5 +1,6 @@
 #include "Oracle.h"
 
+#include <cassert>
 #include <cstdlib>
 #include <iostream>
 #include <new>
@@ -148,7 +149,63 @@ static std::vector<uint8_t> firmware(bool sha = false) {
   }
   return b;
 }
+#ifndef ORACLE_NATIVE_UPDATE_DRIVER
+// The picker and confirmation share one screen. Neither the file nor the
+// validation result may serve as a loan across the confirmation dialog.
+static void changedMediaAtConfirmation() {
+  using firmware_flash::Result;
+  for (bool removed : {false, true}) {
+    oracle::reset();
+    oracle::files["/fw.bin"] = firmware();
+    XpUiUpdateState model{};
+    xp_ui_updates_init(&model, XP_UI_UPDATE_SD, 0);
+    bool locked = false;
+    XpUiFirmware binding{.activity = &locked,
+                         .mutex = &locked,
+                         .lock =
+                             [](void* owner, bool acquire) {
+                               auto& held = *static_cast<bool*>(owner);
+                               assert(held != acquire);
+                               held = acquire;
+                             },
+                         .validate =
+                             [](void* owner, void* storage, XpImageValidation* job) {
+                               assert(!*static_cast<bool*>(owner));
+                               firmware_flash::prepareValidation(storage, job, "/fw.bin", oraclePartition.size);
+                               return true;
+                             },
+                         .write =
+                             [](void* owner, void* storage, XpImageWrite* job) {
+                               assert(!*static_cast<bool*>(owner));
+                               firmware_flash::prepareWrite(
+                                   storage, job, "/fw.bin", [](size_t, size_t, void*) { std::abort(); }, nullptr);
+                             },
+                         .destroy = firmware_flash::destroy};
+    xp_ui_updates_result(&model, XP_UI_UPDATE_PICKED, 0, 1, &binding);
+    assert(!locked && binding.result == static_cast<unsigned>(Result::OK));
+    assert(std::count(oracle::trace.begin(), oracle::trace.end(), "close /fw.bin") == 1);
+    xp_ui_updates_notify(&model, XP_UI_UPDATE_VALIDATED, 1, 0);
+
+    oracle::trace.clear();
+    if (removed) {
+      oracle::files.clear();
+    } else {
+      oracle::files.at("/fw.bin")[12] = 9;  // Same size, wrong chip.
+    }
+    xp_ui_updates_result(&model, XP_UI_UPDATE_CONFIRMED, 0, 0, &binding);
+    assert(!locked && binding.result == static_cast<unsigned>(removed ? Result::OPEN_FAIL : Result::BAD_CHIP));
+    std::erase_if(oracle::trace, [](const auto& line) { return line.starts_with("ERR FLASH "); });
+    const std::vector<std::string> missing{"partition", "open /fw.bin 0 0"};
+    const std::vector<std::string> swapped{"partition", "open /fw.bin 0 1", "read 24 24 389070014", "close /fw.bin"};
+    assert(oracle::trace == (removed ? missing : swapped));
+  }
+}
+#endif
+
 int main() {
+#ifndef ORACLE_NATIVE_UPDATE_DRIVER
+  changedMediaAtConfirmation();
+#endif
   for (bool sha : {false, true})
     for (int mutation = 0; mutation < 15; ++mutation) {
       oracle::reset();

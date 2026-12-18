@@ -55,8 +55,34 @@ impl ReaderBook {
         build_if_missing: bool,
         skip_css: bool,
     ) -> Result<Box<Self>, LoadError> {
+        Self::load_for(
+            path,
+            cache_path,
+            resources,
+            leaves,
+            now,
+            build_if_missing,
+            skip_css,
+            cache::Consumer::Reader,
+        )
+    }
+
+    // Keep the unpublished context in the caller's frame. The reader's
+    // linked stack contract follows load_book directly into Context::run.
+    #[inline(always)]
+    pub(super) fn load_for(
+        path: &mut Text,
+        cache_path: Text,
+        resources: &'static app_abi::Resources,
+        leaves: &'static XpEpubLeaves,
+        now: unsafe extern "C" fn() -> u32,
+        build_if_missing: bool,
+        skip_css: bool,
+        consumer: cache::Consumer,
+    ) -> Result<Box<Self>, LoadError> {
         let (metadata, cache, css, protection) = {
             let mut context = Context::new(path, &cache_path, resources, leaves, now);
+            context.consumer = consumer;
             context.run(build_if_missing, skip_css)?;
             (
                 context.metadata,
@@ -103,7 +129,7 @@ impl HomeCover {
         now: unsafe extern "C" fn() -> u32,
     ) -> Self {
         let mut context = Context::new(path, cache_path, resources, leaves, now);
-        context.consumer = cache::Consumer::Home;
+        context.consumer = cache::Consumer::Native;
         let loaded = context.run(false, true).is_ok();
         Self {
             href: loaded.then_some(context.metadata.cover),

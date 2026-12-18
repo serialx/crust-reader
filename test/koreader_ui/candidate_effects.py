@@ -66,6 +66,12 @@ struct KOReaderUiActivity : Activity {
   }
 };
 '''
+    source = '#include <xp_epub_session.h>\n' + source
+    source = source.replace('  void setupCacheDir()', """
+  std::string getCachePath() const { return "cache"; }
+  void borrowForSync(void* book, const XpSyncBookView&) { assert(book); }
+  void setupCacheDir()""")
+    source += (HERE / 'sync_book.inc').read_text()
     for name in ['KOReaderSyncActivity.h','KOReaderAuthActivity.h']:
         header=paths[name].read_text()
         source+='\n'.join(line for line in header.splitlines() if not line.startswith(('#include','#pragma'))).replace(' private:',' public:')+'\n'
@@ -107,11 +113,16 @@ bool syncExtensions(const std::string& path, const std::string& hash) {
 }
 }
 """
+    source += (HERE / 'sync_lifetime.inc').read_text()
+    main = main.replace('int main() {', 'int main() { checkBookLifetime(); trace("END LIFETIME");')
+    main = main.replace('  trace("CASE %s", name);',
+        '  assert(!live && opens == closes); attempts = 0; trace("CASE %s", name);')
+    main = main.replace('  activity.onExit();', '  activity.onExit(); assert(attempts <= 1);', 1)
     source+=main
     with tempfile.TemporaryDirectory() as directory:
         cpp=Path(directory)/'candidate.cpp';exe=Path(directory)/'candidate';cpp.write_text(source)
         subprocess.run(['c++','-std=c++20', '-DXP_SD_FONT_CATALOG','-DCONFIG_IDF_TARGET_ESP32C3=1','-I'+str(ROOT/'lib/KOReaderSync'),'-I'+str(ROOT/'rust/crates/xp-ffi/include'),str(cpp),str(ROOT/'test/cmake/xp_ffi_host.cpp'),archive,'-o',str(exe)],check=True)
-        return subprocess.check_output([str(exe)])
+        return subprocess.check_output([str(exe)]).split(b'END LIFETIME\n', 1)[1]
 
 if __name__=='__main__':
     actual=record(sys.argv[1],sys.argv[2] if len(sys.argv)>2 else None)

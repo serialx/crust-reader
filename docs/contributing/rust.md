@@ -641,11 +641,15 @@ more are skipped as before. A failed walk stops book loading before CSS parsing 
 cache saving.
 
 The shipping reader has no native book facade or book-open/load/getter table.
-Normal host sessions use that same Rust ownership path. Explicit native comparison
-fixtures construct a separate borrowed `Epub` with six `XpEpubBookBorrow` queries
-and destroy it before its Rust book. These fixtures test native reference-return
-APIs and reject unsupported native load/metadata access. Ordinary `Epub` objects
-used by Home, Library, Sleep and sync retain their existing native interfaces.
+Normal host sessions use that same Rust ownership path. Native comparison
+fixtures and KOReader sync borrow six `XpEpubBookBorrow` queries. The reader
+drops its own book before starting sync. The sync child resolves the cache
+directory once and opens a separate cache-only `ReaderBook` on first demand.
+It uses the same metadata validation as Home. The native facade retains the
+source path for extended metadata. Title and author bytes belong to the Rust
+book until the facade is released. Upload waits for the draw before release.
+On other returning exits the child destroys the facade before its book. A
+nonreturning silent restart reclaims both.
 Book-owner logs use the leaf described under [Diagnostics](#diagnostics).
 
 Image failure reset, RAM-cache release and decoded-cache eligibility run
@@ -734,8 +738,8 @@ must be destroyed first. `PackagePlatform.cpp` implements the shared native
 facades and resource adapter, retaining HalFile ownership, buffered I/O, ZIP
 access, string/deque storage and the size-window lock for those native owners.
 The [reader book owner](#reader-book-ownership) has its own scoped native file and
-cache-lock leaves. Only explicit native comparison fixtures construct a borrowed
-facade; it is not part of ReaderBook or session ownership.
+cache-lock leaves. The borrowed facade belongs to the sync child or an explicit
+native comparison fixture. Reader sessions never retain one.
 See the [package oracle](../../test/package_golden/README.md) for parity checks
 and their limits.
 

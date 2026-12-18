@@ -87,11 +87,17 @@ Epub::BorrowedBook::BorrowedBook(void* context, const XpEpubBookView& view, cons
       language(reinterpret_cast<const char*>(view.language.data), view.language.len),
       spineCount(view.spine_count),
       tocCount(view.toc_count),
-      css(std::string(reinterpret_cast<const char*>(view.cache_path.data), view.cache_path.len)) {}
+      // Borrowers never load CSS. Keep the cache path only on the facade.
+      css(std::string()) {}
 
 Epub::Epub(void* book, const XpEpubBookView& view, const XpEpubBookBorrow& callbacks)
     : borrowedBook(std::in_place, book, view, callbacks),
       cachePath(reinterpret_cast<const char*>(view.cache_path.data), view.cache_path.len) {}
+
+void Epub::borrowForSync(void* book, const XpSyncBookView& view) {
+  assert(!borrowedBook && !bookMetadataCache);
+  borrowedBook.emplace(book, view.view, *view.queries);
+}
 
 bool Epub::requireOwned() const {
   assert(!borrowedBook);
@@ -780,7 +786,7 @@ bool Epub::loadMetadataFromSource(std::string& title, std::string& author) {
 }
 
 bool Epub::loadSyncMetadata(SyncMetadata& metadata) {
-  if (!requireOwned()) return false;
+  if (borrowedBook && filepath.empty()) return false;
   struct Context {
     Epub& epub;
     SyncMetadata& result;

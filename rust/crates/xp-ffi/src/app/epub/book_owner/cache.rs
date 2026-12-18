@@ -15,7 +15,7 @@ pub(super) enum Error {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Consumer {
     Reader,
-    Home,
+    Native,
 }
 
 pub(super) struct Spine {
@@ -233,7 +233,7 @@ impl BookCache {
         cursor.u16(&mut self.spine_count);
         cursor.u16(&mut self.toc_count);
         let size = cursor.limit;
-        if consumer == Consumer::Home {
+        if consumer == Consumer::Native {
             // The native metadata reader bounds its five strings by the LUT start.
             cursor.limit = size.min(self.lut_offset);
         }
@@ -262,8 +262,8 @@ impl BookCache {
             return Err(Error::Invalid);
         }
         let mut last_record = records;
-        if consumer == Consumer::Home {
-            // Match book_cache::load_records: Home never queries individual rows.
+        if consumer == Consumer::Native {
+            // Match book_cache::load_records for Home and sync.
             // Skip the LUT, scan the spine sizes, and check only the final TOC extent.
             if !cursor.seek(records) {
                 return Err(Error::Io);
@@ -330,7 +330,7 @@ impl BookCache {
         {
             return Err(Error::Invalid);
         }
-        if consumer == Consumer::Home && cursor.position != cursor.limit {
+        if consumer == Consumer::Native && cursor.position != cursor.limit {
             return Err(Error::Invalid);
         }
         self.loaded = true;

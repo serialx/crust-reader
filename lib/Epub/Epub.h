@@ -91,6 +91,9 @@ class Epub {
   // Load/cache mutation, getPath/getTitle/getAuthor/getProtectionError, cover/thumbnail
   // and readItemContentsToBytes are ordinary-only; see that section for the full list.
   Epub(void* book, const XpEpubBookView& view, const XpEpubBookBorrow& callbacks);
+  // Sync resolves and creates the cache directory before borrowing. Its
+  // original path remains available for the separate metadata ZIP pass.
+  void borrowForSync(void* book, const XpSyncBookView& view);
   ~Epub() = default;
   bool load(bool buildIfMissing = true, bool skipLoadingCss = false);
   bool loadMetadata(std::string& title, std::string& author);

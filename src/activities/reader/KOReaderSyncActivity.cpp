@@ -56,14 +56,23 @@ KOReaderSyncActivity::KOReaderSyncActivity(GfxRenderer& renderer, MappedInputMan
 }
 
 void KOReaderSyncActivity::ensureEpubLoaded() {
-  if (epub) return;
+  if (loadAttempted) return;
+  loadAttempted = true;
   LOG_DBG("KOSync", "Loading epub for progress mapping (heap: %u)", (unsigned)ESP.getFreeHeap());
   auto loaded = std::make_shared<Epub>(epubPath, "/.crosspoint");
   loaded->setupCacheDir();
-  if (!loaded->load(false, true)) {
+  const auto text = [](const std::string& value) -> XpAppText {
+    return {reinterpret_cast<const uint8_t*>(value.data()), value.size()};
+  };
+  XpSyncBookView view{};
+  syncBook.reset(xp_sync_book_open(text(epubPath), text(loaded->getCachePath()), &view));
+  if (!syncBook) {
     LOG_ERR("KOSync", "Failed to load epub for progress mapping");
     return;
   }
+  loaded->borrowForSync(syncBook.get(), view);
+  title = view.title;
+  author = view.author;
   {
     ModelLock lock(*this);
     epub.swap(loaded);
@@ -76,6 +85,8 @@ void KOReaderSyncActivity::releaseEpub() {
     ModelLock lock(*this);
     released.swap(epub);
   }
+  released.reset();
+  syncBook.reset();
 }
 XpKoOptions KOReaderSyncActivity::options() const {
   return {localProgress.percentage,
@@ -316,8 +327,8 @@ uint32_t KOReaderSyncActivity::service(XpKoOperation operation, uint32_t a, uint
       const auto slash = epubPath.rfind('/');
       meta.filename = slash == std::string::npos ? epubPath : epubPath.substr(slash + 1);
       if (epub) {
-        meta.title = epub->getTitle();
-        meta.authors = epub->getAuthor();
+        meta.title.assign(reinterpret_cast<const char*>(title.data), title.len);
+        meta.authors.assign(reinterpret_cast<const char*>(author.data), author.len);
         if (a) {
           Epub::SyncMetadata syncMetadata;
           if (epub->loadSyncMetadata(syncMetadata)) {

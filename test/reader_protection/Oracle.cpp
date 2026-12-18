@@ -17,6 +17,8 @@
 #include <iterator>
 
 extern "C" bool xp_app_test_protection_key_wiped();
+extern "C" void* xp_sync_book_test_open(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText,
+                                        XpSyncBookView*);
 extern "C" size_t cssTestAllocationAttempts();
 extern "C" bool xp_app_test_protection_load(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText,
                                             XpAppTextSink, void*);
@@ -250,6 +252,15 @@ int main(int argc, char** argv) {
     run(false, path, 0, key, 0, 1800002000);
     for (const std::string suffix : {".missing", ".cache", ".bad-lut", ".tail"}) {
       const bool warm = suffix == ".cache" || suffix == ".bad-lut";
+      XpSyncBookView sync{};
+      auto* owner = xp_sync_book_test_open(&resources, &leaves, wire(path), wire(path + suffix), &sync);
+      assert(bool(owner) == (warm && key));
+      if (owner) {
+        assert(owned(sync.title) == "Cached protected book" && owned(sync.author) == "Test");
+        assert(sync.view.spine_count == 1 && sync.queries->cumulative(owner, 0) == expected.size());
+        xp_sync_book_close(owner);
+        assert(__asan_address_is_poisoned(protection_test::liveBook));
+      }
       bool cached = false;
       auto book = freeink::content::takeReaderProtection(
           xp_app_test_home_cover(&resources, &leaves, wire(path), wire(path + suffix), &cached));

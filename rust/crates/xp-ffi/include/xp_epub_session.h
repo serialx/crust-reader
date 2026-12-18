@@ -264,6 +264,16 @@ typedef struct {
   uint8_t (*item_size)(void* book, XpAppText href, uint32_t* size);
 } XpEpubBookBorrow;
 
+// The sync activity owns the returned book. All output spans and the query
+// context expire at close, after the native facade and its last render loan.
+typedef struct {
+  XpEpubBookView view;
+  const XpEpubBookBorrow* queries;
+  XpAppText title, author;
+} XpSyncBookView;
+void* xp_sync_book_open(XpAppText path, XpAppText cache, XpSyncBookView* out);
+void xp_sync_book_close(void* book);
+
 // Typed scan loan for host oracle fixtures only.
 #ifdef XP_APP_TEST
 typedef struct {

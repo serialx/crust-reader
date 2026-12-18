@@ -107,6 +107,9 @@ class KOReaderSyncActivity : public KOReaderUiActivity {
       owner.mutex.unlock();
     }
   };
+  struct Book {
+    void reset() { assert(destroyed && !inModelLock); }
+  } syncBook;
   std::shared_ptr<Epub> epub = std::make_shared<Epub>();
   Epub* paintingEpub = nullptr;
   XpKoState model{}, painting{};

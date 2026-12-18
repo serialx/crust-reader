@@ -11,6 +11,7 @@ extern "C" {
 void* xp_epub_test_section_fixture_open(const XpAppResources*, const XpEpubLeaves*, const XpAppRuntime*, XpAppText,
                                         XpAppText, int32_t);
 void* xp_epub_test_section_fixture_facade(void*);
+void* xp_sync_book_test_open(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText, XpSyncBookView*);
 void xp_epub_test_section_fixture_close(void*);
 uint8_t xp_epub_test_section_fixture_start(void*, const XpEpubRenderSpec*, XpEpubBuildPopup, void*);
 uint8_t xp_epub_test_section_fixture_advance(void*, int32_t, uint8_t);
@@ -33,7 +34,7 @@ static bool buildOnRenderThread(void* section) {
 }
 static BookHandle* mappingBook;
 static unsigned mappingSectionOpens;
-static void exercise(void* section, void* raw) {
+static SavedProgressPosition exercise(void* section, void* raw) {
   auto& handle = book(raw);
   const XpEpubRenderSpec spec{16, 1.0f, 240, 320, 0, 0, 0, 100, 0, 0, 1, 0, 0};
   assert(handle.value().getCssParser() == nullptr);
@@ -94,6 +95,7 @@ static void exercise(void* section, void* raw) {
       "actual Section/Chapter parser: %u ticks, native Page and facade metadata reads, "
       "mapper cache opens=%u; active parser closes before Book.\n",
       ticks, mappingSectionOpens);
+  return saved;
 }
 static std::string imageOutput, sourceBook;
 static unsigned faultHits;
@@ -211,9 +213,21 @@ int main(int argc, char** argv) {
   assert(owner);
   auto* facade = xp_epub_test_section_fixture_facade(owner);
   assert(facade);
-  exercise(owner, facade);
+  const auto saved = exercise(owner, facade);
   extractionFailures(owner, path, cache);
   xp_epub_test_section_fixture_close(owner);
+  // Sync reacquires the cache after the reader and its active parser are gone.
+  XpSyncBookView view{};
+  auto* sync = xp_sync_book_test_open(&resources, &leaves, text(path), text(cache), &view);
+  assert(sync);
+  {
+    auto borrowed = std::make_shared<Epub>(sync, view.view, *view.queries);
+    const auto restored = ProgressMapper::toCrossPoint(borrowed, saved, driverRenderer);
+    assert(restored.spineIndex == 0 && restored.hasVisibleTextOffset && restored.visibleTextOffset == 10);
+    assert(borrowed->getTocItem(borrowed->getTocIndexForSpineIndex(0)).title == "Chapter");
+    assert(borrowed.use_count() == 1);
+  }
+  xp_sync_book_close(sync);
   assert(driverRenderer.loanDepth == 0);
   assert(xp_test_live_allocations() == 0 && nativeBuffers.empty());
 }

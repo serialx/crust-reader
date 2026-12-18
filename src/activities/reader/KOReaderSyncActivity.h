@@ -22,6 +22,13 @@ class KOReaderSyncActivity final : public KOReaderUiActivity {
   friend struct UiOracleKOReader;
   bool oracleFreeze = false;
 #endif
+  // Destroy the native facade before returning its borrowed bytes and queries.
+  struct CloseBook {
+    void operator()(void* book) const { xp_sync_book_close(book); }
+  };
+  std::unique_ptr<void, CloseBook> syncBook;
+  XpAppText title{}, author{};
+  bool loadAttempted = false;
   std::shared_ptr<Epub> epub;
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   union {

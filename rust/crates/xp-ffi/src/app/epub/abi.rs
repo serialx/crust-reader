@@ -351,7 +351,6 @@ pub type XpEpubRowSource = unsafe extern "C" fn(
 ) -> u8;
 
 #[repr(C)]
-#[cfg(feature = "app-test")]
 pub struct XpEpubBookView {
     pub cache_path: XpAppText,
     pub language: XpAppText,
@@ -360,7 +359,6 @@ pub struct XpEpubBookView {
 }
 
 #[repr(C)]
-#[cfg(feature = "app-test")]
 pub struct XpEpubBookBorrow {
     pub spine: unsafe extern "C" fn(
         *mut core::ffi::c_void,

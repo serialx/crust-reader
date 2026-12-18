@@ -347,6 +347,15 @@ def rebind_selection(spec, by_name, instruction_edge):
         elif label in ("d1-transfer-pages-release", "o5a-physical-9-popup_close"):
             # GCC may inline the element or vector destructor into its caller.
             i = next(i for i, n in enumerate(chain) if n.endswith(("::~unique_ptr()", "::~vector()")))
+            if label == "o5a-physical-9-popup_close":
+                # GCC can instead inline the popup destructor into the leaf
+                # and keep the vector destructor out of line.
+                leaf, popup, vector, release = chain[i-2:i+2]
+                assert popup == "OptionPopup::~OptionPopup()"
+                if not any(c["name"] == popup for c in by_name[leaf]["calls"]):
+                    proof[label] = [instruction_edge(leaf, vector), instruction_edge(vector, release)]
+                    chain.pop(i-1)
+                    continue
             if any(c["name"] == chain[i] for c in by_name[chain[i-1]]["calls"]):
                 continue
             proof[label] = instruction_edge(chain[i-1], chain[i+1])

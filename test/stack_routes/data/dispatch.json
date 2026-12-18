@@ -315,8 +315,8 @@
       "xp_ffi::app::epub::book::with_text::receive::<&mut <xp_ffi::app::epub::EpubSession>::render_overlay_to::{closure#1}, ()>"
     ]
   },
-  "<xp_ffi::app::epub::book_owner::BookCache>::load": {
-    "source": "rust/crates/xp-ffi/src/app/epub/book_owner.rs:202",
+  "<xp_ffi::app::epub::book_owner::BookCache>::load_for": {
+    "source": "rust/crates/xp-ffi/src/app/epub/book_owner/cache.rs:221",
     "targets": [
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, unsigned char*, unsigned long)#1}::_FUN(void*, unsigned char*, unsigned long)"
     ]

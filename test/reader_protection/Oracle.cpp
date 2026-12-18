@@ -20,6 +20,7 @@ extern "C" bool xp_app_test_protection_key_wiped();
 extern "C" size_t cssTestAllocationAttempts();
 extern "C" bool xp_app_test_protection_load(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText,
                                             XpAppTextSink, void*);
+extern "C" void* xp_app_test_home_cover(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText, bool*);
 size_t rustAttempts = 0;
 extern "C" void* xp_app_test_protection_open(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppTextSink,
                                              void*);
@@ -244,6 +245,33 @@ int main(int argc, char** argv) {
   size_t cases = 0;
   std::ifstream plaintext(root + "/chapter.xhtml", std::ios::binary);
   const std::string expected((std::istreambuf_iterator<char>(plaintext)), {});
+  const auto path = root + "/protected.epub";
+  for (int key : {0, 1}) {
+    run(false, path, 0, key, 0, 1800002000);
+    for (const std::string suffix : {".missing", ".cache", ".bad-lut", ".tail"}) {
+      const bool warm = suffix == ".cache" || suffix == ".bad-lut";
+      bool cached = false;
+      auto book = freeink::content::takeReaderProtection(
+          xp_app_test_home_cover(&resources, &leaves, wire(path), wire(path + suffix), &cached));
+      assert(cached == (warm && key) && bool(book) == bool(key));
+      if (!book) continue;
+      assert(book->isEncrypted("OPS/chapter.xhtml"));
+      for (int attempt = 0; attempt < 2; ++attempt) {
+        std::string bytes;
+        assert(book->decryptToSink(
+            "OPS/chapter.xhtml",
+            [](void* raw, const uint8_t* data, size_t size) {
+              static_cast<std::string*>(raw)->append(reinterpret_cast<const char*>(data), size);
+              return true;
+            },
+            &bytes));
+        assert(bytes == expected);
+      }
+      book.reset();
+      assert(__asan_address_is_poisoned(protection_test::liveDecryptor));
+      assert(__asan_address_is_poisoned(protection_test::liveBook));
+    }
+  }
   for (size_t largest : {size_t(100000), size_t(65535)})
     for (const char* name : {"protected.epub", "plain.epub", "unsupported.epub", "bad-xml.epub", "truncated.epub",
                              "corrupt-content.epub", "sample.txt"})

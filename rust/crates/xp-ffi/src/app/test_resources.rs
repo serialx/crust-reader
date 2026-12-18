@@ -32,19 +32,22 @@ unsafe extern "C" fn book_open(_arg0: BookKind, _arg1: Text) -> *mut core::ffi::
 unsafe extern "C" fn book_cache(_: *mut core::ffi::c_void, _: *mut u8) -> Text {
     panic!("unexpected resource callback: book_cache")
 }
-unsafe extern "C" fn book_load(_arg0: *mut core::ffi::c_void, _arg1: u8, _arg2: u8) -> u8 {
-    panic!("unexpected resource callback: book_load")
-}
-unsafe extern "C" fn book_generate_thumb(_arg0: *mut core::ffi::c_void, _arg1: i32) -> u8 {
+unsafe extern "C" fn book_generate_thumb(
+    _: *mut core::ffi::c_void,
+    _: i32,
+    _: Text,
+    _: *mut core::ffi::c_void,
+) -> u8 {
     panic!("unexpected resource callback: book_generate_thumb")
 }
 unsafe extern "C" fn book_generate_thumb_from_source(
     _arg0: *mut core::ffi::c_void,
     _arg1: i32,
+    _: *mut core::ffi::c_void,
 ) -> u8 {
     panic!("unexpected resource callback: book_generate_thumb_from_source")
 }
-unsafe extern "C" fn book_close(_: *mut core::ffi::c_void, _: u8) -> *mut core::ffi::c_void {
+unsafe extern "C" fn book_close(_: *mut core::ffi::c_void) {
     panic!("unexpected resource callback: book_close")
 }
 unsafe extern "C" fn path_exists(_arg0: Text) -> u8 {
@@ -147,7 +150,6 @@ pub fn resources() -> Resources {
         library_rebuild,
         book_open,
         book_cache,
-        book_load,
         book_generate_thumb,
         book_generate_thumb_from_source,
         book_close,

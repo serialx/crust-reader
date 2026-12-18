@@ -1605,8 +1605,11 @@ The stream opens its SD handle before reclaim. Persistent SD advances are retain
 The named physical continuation is the SDK protected byte stream, including
 `lib/miniz/src/MinizCompat.cpp` calls to `xp_inflate_*` and its synchronous byte sink.
 
-`openProtectedBook` remains for native EPUB callers such as sync, sleep covers,
-home progress and thumbnails. The [protection tests](../../test/reader_protection/README.md)
+Home runs the same unpublished load transaction with cache building disabled
+and CSS skipped. It validates TXT and Markdown caches and keeps only the cover
+href and any open protection handle. The native thumbnail converter takes the
+handle in place, including on a cache miss, and retains it through retries.
+`openProtectedBook` remains for sync, sleep covers and source-only thumbnails. The [protection tests](../../test/reader_protection/README.md)
 compare these native callers with the Rust reader.
 No key format, protected-book error text or persisted book data changes here.
 

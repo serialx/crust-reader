@@ -42,6 +42,11 @@ def generate(out):
         directory = out / (kind + '.epub.cache')
         directory.mkdir(exist_ok=True)
         (directory/'book.bin').write_bytes(cache)
+    # Home reads records sequentially. A damaged LUT alone does not invalidate its cover.
+    for suffix, content in [('bad-lut', cache[:lut] + bytes(4) + row), ('tail', cache + b'x')]:
+        directory = out / ('protected.epub.' + suffix)
+        directory.mkdir(exist_ok=True)
+        (directory/'book.bin').write_bytes(content)
     (out/'truncated.epub').write_bytes((out/'protected.epub').read_bytes()[:-22])
     (out/'sample.txt').write_bytes(b'A plain text book still takes the protection probe.\n')
     (out/'chapter.xhtml').write_bytes(CHAPTER)

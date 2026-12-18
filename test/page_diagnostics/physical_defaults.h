@@ -193,7 +193,7 @@ inline XpAppLegacy unexpectedAppLegacy() {
 
 inline XpAppResources unexpectedAppResources() {
   XpAppResources value{};
-  static_assert(sizeof(XpAppResources) == 41 * sizeof(void (*)()) + sizeof(void*));
+  static_assert(sizeof(XpAppResources) == 40 * sizeof(void (*)()) + sizeof(void*));
   value.settings_snapshot = &AppFixtureUnexpected<decltype(value.settings_snapshot), 87>::call;
   value.recents_visit = &AppFixtureUnexpected<decltype(value.recents_visit), 2001>::call;
   value.recent_missing = &AppFixtureUnexpected<decltype(value.recent_missing), 2002>::call;
@@ -207,7 +207,6 @@ inline XpAppResources unexpectedAppResources() {
   value.library_rebuild = &AppFixtureUnexpected<decltype(value.library_rebuild), 2010>::call;
   value.book_open = &AppFixtureUnexpected<decltype(value.book_open), 15>::call;
   value.book_cache = &AppFixtureUnexpected<decltype(value.book_cache), 2012>::call;
-  value.book_load = &AppFixtureUnexpected<decltype(value.book_load), 16>::call;
   value.book_generate_thumb = &AppFixtureUnexpected<decltype(value.book_generate_thumb), 2014>::call;
   value.book_generate_thumb_from_source =
       &AppFixtureUnexpected<decltype(value.book_generate_thumb_from_source), 2015>::call;

@@ -14,6 +14,7 @@
 #include <LibraryBuilder.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <ReaderProtection.h>
 #include <Txt.h>
 #include <Xtc.h>
 #include <xp_button_hints.h>
@@ -154,57 +155,33 @@ struct HomeBookStorage {
     return parser.release();
   }
 
-  static void release(BookMetadataCache* metadata) {
-    auto& [path, lut, spineCount, tocCount, loaded, writer, book, spine, toc, output, starts, size, first, window,
-           fields] = *metadata;
-    assert(!writer && !output);
-    std::destroy_at(&fields);
-    std::destroy_at(&starts);
-    std::destroy_at(&toc);
-    std::destroy_at(&spine);
-    std::destroy_at(&book);
-    std::destroy_at(&path);
-    ::operator delete(metadata);
+  static Epub* forThumbnail(void* object, void* protection) {
+    auto* book = std::get_if<Epub>(static_cast<BookReader*>(object));
+    auto opened = freeink::content::takeReaderProtection(protection);
+    if (book && opened) book->decryptor = std::move(opened);
+    return book;
   }
 
-  static void* close(void* object, uint8_t stage) {
+  static void close(void* object) {
     auto* book = static_cast<BookReader*>(object);
     if (auto* xtc = std::get_if<Xtc>(book)) {
       auto& [path, cache, parser, loaded] = *xtc;
-      assert(stage == XP_APP_BOOK_RELEASE);
       assert(!parser);
       std::destroy_at(&cache);
       std::destroy_at(&path);
     } else {
       auto& [borrowed, ncx, nav, path, base, cache, metadata, css, files, decryptor, error] = std::get<Epub>(*book);
-      assert(!borrowed);
-      switch (stage) {
-        case XP_APP_BOOK_TAKE_CSS:
-          std::destroy_at(&error);
-          std::destroy_at(&decryptor);
-          std::destroy_at(&files);
-          return css ? std::exchange(css->handle, nullptr) : nullptr;
-        case XP_APP_BOOK_TAKE_WRITER:
-          if (auto* parser = css.release()) {
-            auto& [handle, folder] = *parser;
-            std::destroy_at(&folder);
-            ::operator delete(parser);
-          }
-          return metadata ? std::exchange(metadata->build, nullptr) : nullptr;
-        case XP_APP_BOOK_RELEASE:
-          if (metadata) release(metadata.release());
-          std::destroy_at(&cache);
-          std::destroy_at(&base);
-          std::destroy_at(&path);
-          std::destroy_at(&nav);
-          std::destroy_at(&ncx);
-          break;
-        default:
-          return nullptr;
-      }
+      assert(!borrowed && !metadata && !css);
+      std::destroy_at(&error);
+      std::destroy_at(&decryptor);
+      std::destroy_at(&files);
+      std::destroy_at(&cache);
+      std::destroy_at(&base);
+      std::destroy_at(&path);
+      std::destroy_at(&nav);
+      std::destroy_at(&ncx);
     }
     ::operator delete(book);
-    return nullptr;
   }
 };
 
@@ -265,24 +242,21 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
         }
         return text(std::get<Xtc>(book).getCachePath());
       },
-      .book_load = [](void* object, uint8_t buildMissing, uint8_t skipCss) -> uint8_t {
-        auto* book = std::get_if<Epub>(static_cast<BookReader*>(object));
-        return book && !buildMissing && skipCss && book->load(false, true);
-      },
-      .book_generate_thumb = [](void* object, int32_t height) -> uint8_t {
-        auto* book = std::get_if<Epub>(static_cast<BookReader*>(object));
+      .book_generate_thumb = [](void* object, int32_t height, XpAppText href, void* protection) -> uint8_t {
+        const auto* book = HomeBookStorage::forThumbnail(object, protection);
         if (!book) return XP_APP_THUMB_FAILED;
+        const auto cover = owned(href);
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
         if (display.usesBandPath()) {
           bool outOfMemory = false;
-          if (book->generateThumbBmp(height, &outOfMemory)) return XP_APP_THUMB_SAVED;
+          if (book->generateThumbBmp(height, &outOfMemory, &cover)) return XP_APP_THUMB_SAVED;
           return outOfMemory ? XP_APP_THUMB_NO_MEMORY : XP_APP_THUMB_FAILED;
         }
 #endif
-        return book->generateThumbBmp(height);
+        return book->generateThumbBmp(height, nullptr, &cover);
       },
-      .book_generate_thumb_from_source = [](void* object, int32_t height) -> uint8_t {
-        auto* book = std::get_if<Epub>(static_cast<BookReader*>(object));
+      .book_generate_thumb_from_source = [](void* object, int32_t height, void* protection) -> uint8_t {
+        auto* book = HomeBookStorage::forThumbnail(object, protection);
         bool outOfMemory = false;
         if (book && book->generateThumbBmpFromSource(height, &outOfMemory)) return XP_APP_THUMB_SAVED;
         return outOfMemory ? XP_APP_THUMB_NO_MEMORY : XP_APP_THUMB_FAILED;

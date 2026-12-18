@@ -679,6 +679,9 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             helpers = [finish_entry]
             if not any(edge["name"] == target for edge in by_name[finish_entry]["calls"]):
                 helpers.append(load_book)
+            transaction = "<xp_ffi::app::epub::book_owner::load::Context>::run"
+            if target == "xp_core::book::load" and transaction in by_name:
+                helpers.append(transaction)
             cached = "<xp_ffi::app::epub::EpubSession>::load_cached_bookmarks"
             if target.endswith(">::read_bookmarks") and cached in by_name:
                 helpers.append(cached)

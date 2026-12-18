@@ -22,6 +22,7 @@ mod inflate;
 pub(super) use inflate::ChapterScratch;
 mod items;
 mod load;
+pub(in crate::app) use load::HomeCover;
 pub(in crate::app) mod log;
 #[cfg(feature = "app-test")]
 mod observer;

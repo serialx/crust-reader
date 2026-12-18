@@ -18,22 +18,7 @@ pub unsafe extern "C" fn xp_epub_test_discover_parse(
 ) -> u32 {
     let path = Text::copy(unsafe { path.bytes() }.unwrap()).unwrap();
     let cache_path = Text::copy(unsafe { cache.bytes() }.unwrap()).unwrap();
-    let mut context = Context {
-        path: &path,
-        cache_path: &cache_path,
-        resources,
-        leaves,
-        now,
-        metadata: Metadata::default(),
-        cache: BookCache::new(leaves),
-        css: None,
-        protection: Protection::Plain,
-        paths: Paths::default(),
-        archive: None,
-        writer: None,
-        work: None,
-        error: None,
-    };
+    let mut context = Context::new(&path, &cache_path, resources, leaves, now);
     let raw = (&mut context as *mut Context<'_>).cast();
     unsafe {
         fault();

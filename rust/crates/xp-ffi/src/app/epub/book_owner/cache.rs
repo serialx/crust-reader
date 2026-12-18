@@ -12,6 +12,12 @@ pub(super) enum Error {
     OutOfMemory,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Consumer {
+    Reader,
+    Home,
+}
+
 pub(super) struct Spine {
     pub href: Vec<u8>,
     pub cumulative: u32,
@@ -198,6 +204,15 @@ impl BookCache {
 
     // The unpublished transaction exclusively owns these fields throughout load.
     pub(super) fn load(&mut self, metadata: &mut Metadata, path: &Text) -> Result<(), Error> {
+        self.load_for(metadata, path, Consumer::Reader)
+    }
+
+    pub(super) fn load_for(
+        &mut self,
+        metadata: &mut Metadata,
+        path: &Text,
+        consumer: Consumer,
+    ) -> Result<(), Error> {
         self.loaded = false;
         self.file.close();
         self.file = File::open(self.file.leaves, path, c"BMC").ok_or(Error::Io)?;
@@ -217,6 +232,11 @@ impl BookCache {
         cursor.u32(&mut self.lut_offset);
         cursor.u16(&mut self.spine_count);
         cursor.u16(&mut self.toc_count);
+        let size = cursor.limit;
+        if consumer == Consumer::Home {
+            // The native metadata reader bounds its five strings by the LUT start.
+            cursor.limit = size.min(self.lut_offset);
+        }
         for bytes in [
             &mut metadata.title,
             &mut metadata.author,
@@ -226,6 +246,7 @@ impl BookCache {
         ] {
             cursor.string(bytes)?;
         }
+        cursor.limit = size;
         self.starts.clear();
         self.total_size = 0;
         self.window.get_mut().first = None;
@@ -240,45 +261,76 @@ impl BookCache {
         if cursor.failed || self.lut_offset != cursor.position || records > cursor.limit {
             return Err(Error::Invalid);
         }
-        // Bound the LUT in one pass, then load spine records in order.
-        let mut minimum = records;
-        let mut first_toc = 0;
         let mut last_record = records;
-        for index in 0..count {
-            let mut offset = 0;
-            let row_minimum = if index < u32::from(self.spine_count) {
-                10
-            } else {
-                15
-            };
-            if !cursor.u32(&mut offset) || offset < minimum || (index == 0 && offset != records) {
+        if consumer == Consumer::Home {
+            // Match book_cache::load_records: Home never queries individual rows.
+            // Skip the LUT, scan the spine sizes, and check only the final TOC extent.
+            if !cursor.seek(records) {
+                return Err(Error::Io);
+            }
+            for index in 0..u32::from(self.spine_count) {
+                if index % METADATA_WINDOW == 0 {
+                    self.starts.push(self.total_size);
+                }
+                if !cursor.skip_string()
+                    || !cursor.u32(&mut self.total_size)
+                    || !cursor.read(&mut [0; 2])
+                {
+                    return Err(Error::Io);
+                }
+            }
+            let first_toc = cursor.position;
+            if self.toc_count != 0
+                && (!cursor.seek(records - 4)
+                    || !cursor.u32(&mut last_record)
+                    || last_record < first_toc)
+            {
                 return Err(Error::Invalid);
             }
-            if index == u32::from(self.spine_count) {
-                first_toc = offset;
+        } else {
+            // Bound the LUT in one pass, then load spine records in order.
+            let mut minimum = records;
+            let mut first_toc = 0;
+            for index in 0..count {
+                let mut offset = 0;
+                let row_minimum = if index < u32::from(self.spine_count) {
+                    10
+                } else {
+                    15
+                };
+                if !cursor.u32(&mut offset) || offset < minimum || (index == 0 && offset != records)
+                {
+                    return Err(Error::Invalid);
+                }
+                if index == u32::from(self.spine_count) {
+                    first_toc = offset;
+                }
+                last_record = offset;
+                minimum = offset.checked_add(row_minimum).ok_or(Error::Invalid)?;
+                if minimum > cursor.limit {
+                    return Err(Error::Invalid);
+                }
             }
-            last_record = offset;
-            minimum = offset.checked_add(row_minimum).ok_or(Error::Invalid)?;
-            if minimum > cursor.limit {
+            for index in 0..u32::from(self.spine_count) {
+                if index % METADATA_WINDOW == 0 {
+                    self.starts.push(self.total_size);
+                }
+                self.total_size = cursor.spine()?.cumulative;
+            }
+            if self.toc_count != 0 && first_toc != cursor.position {
                 return Err(Error::Invalid);
             }
         }
-        for index in 0..u32::from(self.spine_count) {
-            if index % METADATA_WINDOW == 0 {
-                self.starts.push(self.total_size);
-            }
-            self.total_size = cursor.spine()?.cumulative;
-        }
-        // Earlier TOC extents are bounded by later LUT targets. Inspect the last
-        // record so a truncated tail is rejected now; other lengths are checked on query.
         if self.toc_count != 0
-            && (first_toc != cursor.position
-                || !cursor.seek(last_record)
+            && (!cursor.seek(last_record)
                 || !cursor.skip_string()
                 || !cursor.skip_string()
                 || !cursor.skip_string()
                 || !cursor.read(&mut [0; 3]))
         {
+            return Err(Error::Invalid);
+        }
+        if consumer == Consumer::Home && cursor.position != cursor.limit {
             return Err(Error::Invalid);
         }
         self.loaded = true;

@@ -102,7 +102,7 @@ unsafe extern "C" fn frontlight() -> u8 {
     0
 }
 unsafe extern "C" fn feedback(_: u8) {}
-fn build_app() -> &'static App {
+pub(super) fn build_app() -> &'static App {
     let legacy = Box::into_raw(Box::new(abi::Legacy {
         create,
         destroy,

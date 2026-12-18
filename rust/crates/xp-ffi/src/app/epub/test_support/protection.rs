@@ -99,3 +99,27 @@ pub unsafe extern "C" fn xp_app_test_protection_load(
         Err(_) => false,
     }
 }
+
+#[no_mangle]
+pub unsafe extern "C" fn xp_app_test_home_cover(
+    resources: &'static app_abi::Resources,
+    leaves: &'static XpEpubLeaves,
+    path: app_abi::Text,
+    cache: app_abi::Text,
+    cached: *mut bool,
+) -> *mut c_void {
+    let path = Text::copy(unsafe { path.bytes().unwrap() }).unwrap();
+    let cache = Text::copy(unsafe { cache.bytes().unwrap() }).unwrap();
+    unsafe extern "C" fn now() -> u32 {
+        panic!("Home must not start cache indexing")
+    }
+    let mut cover = super::super::HomeCover::load(&path, &cache, resources, leaves, now);
+    // A valid cache with an empty href must not select the source fallback.
+    if let Some(href) = &cover.href {
+        assert!(href.is_empty());
+    }
+    unsafe { cached.write(cover.href.is_some()) };
+    let handle = cover.take_protection();
+    assert!(cover.take_protection().is_null());
+    handle
+}

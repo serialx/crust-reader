@@ -54,10 +54,10 @@ boards and polarities. These are a separate generation from the original
 
 ## Coverage
 
-The current suite has 190 groups and 351 named states. All four orientations
+The current suite has 191 groups and 352 named states. All four orientations
 run for 29 groups. Clock runs only on X3 because the X4 profile lacks the RTC
-settings entry. The 758 board and polarity cases expand to 1,106 runs and
-2,052 screenshots when counted by orientation.
+settings entry. The 762 board and polarity cases expand to 1,110 runs and
+2,056 screenshots when counted by orientation.
 Historical counts below describe archived generations.
 
 `screens.json` declares each group, settings, fixture, ordered button sequence,
@@ -65,6 +65,12 @@ expected activity, and screenshot name. Groups start on independent fresh cards;
 screens within a group share navigation state. The original 66 groups and 168
 named states expand into 430 runs and 1,044 images. Seven fixture-entry groups
 add 28 runs and 88 images; they require the local build described below.
+
+The `home-cold-covers` group boots Lyra 3 Covers with XTC, EPUB and TXT
+in that order. All three thumbnail paths are set and the cache is empty.
+The capture records the startup refresh sequence through the settled Home
+picture. Expect one final Home redraw for the whole batch. Older builds
+can repeat that redraw depending on when the loop forwards cover updates. Compare both builds with the same harness.
 
 The `dictionary-pages` group uses 34 numbered examples. At the suite font
 size the definition takes three pages in portrait and five in landscape. Four

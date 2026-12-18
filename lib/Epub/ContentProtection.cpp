@@ -99,6 +99,7 @@ class ProtectedContent {
 // Only native EPUB callers need virtual streaming and native cache reclaim.
 class ProtectedBookDecryptor : public ContentDecryptor {
  public:
+  explicit ProtectedBookDecryptor(ProtectedContent&& opened) : content(std::move(opened)) {}
   ProtectedBookDecryptor(std::string epubPath, std::unique_ptr<ProtectedBook> book)
       : content(std::move(epubPath), std::move(book)) {}
 
@@ -182,6 +183,17 @@ void* readerProtectionFinish(void* storage, uint8_t stage, const uint8_t* key, s
   }
   index.~ReaderIndex();
   return result;
+}
+
+std::unique_ptr<ContentDecryptor> takeReaderProtection(void* handle) {
+  if (!handle) return nullptr;
+  // Home hands the opened SDK book to the native cover converter. Reuse the
+  // equally sized reader allocation so the handoff cannot fail or reopen it.
+  static_assert(alignof(ReaderDecryptor) == alignof(ProtectedBookDecryptor));
+  auto* reader = static_cast<ReaderDecryptor*>(handle);
+  auto opened = std::move(reader->content);
+  reader->~ReaderDecryptor();
+  return std::unique_ptr<ContentDecryptor>(new (handle) ProtectedBookDecryptor(std::move(opened)));
 }
 
 void readerProtectionClose(void* handle) { delete static_cast<ReaderDecryptor*>(handle); }

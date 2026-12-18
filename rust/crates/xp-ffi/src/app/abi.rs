@@ -599,10 +599,11 @@ pub struct Resources {
     pub library_rebuild: LibraryRebuild,
     pub book_open: unsafe extern "C" fn(BookKind, Text) -> *mut core::ffi::c_void,
     pub book_cache: unsafe extern "C" fn(*mut core::ffi::c_void, *mut u8) -> Text,
-    pub book_load: unsafe extern "C" fn(*mut core::ffi::c_void, u8, u8) -> u8,
-    pub book_generate_thumb: unsafe extern "C" fn(*mut core::ffi::c_void, i32) -> u8,
-    pub book_generate_thumb_from_source: unsafe extern "C" fn(*mut core::ffi::c_void, i32) -> u8,
-    pub book_close: unsafe extern "C" fn(*mut core::ffi::c_void, u8) -> *mut core::ffi::c_void,
+    pub book_generate_thumb:
+        unsafe extern "C" fn(*mut core::ffi::c_void, i32, Text, *mut core::ffi::c_void) -> u8,
+    pub book_generate_thumb_from_source:
+        unsafe extern "C" fn(*mut core::ffi::c_void, i32, *mut core::ffi::c_void) -> u8,
+    pub book_close: unsafe extern "C" fn(*mut core::ffi::c_void),
     pub path_exists: unsafe extern "C" fn(Text) -> u8,
     pub thumbnail_path: unsafe extern "C" fn(Text, i32, TextSink, *mut core::ffi::c_void) -> u8,
     pub bitmap_open: unsafe extern "C" fn(Text) -> *mut core::ffi::c_void,
@@ -646,7 +647,7 @@ pub struct Resources {
 
 const _: () = assert!(
     core::mem::size_of::<Resources>()
-        == (33 + 9 * cfg!(any(test, feature = "app-test")) as usize)
+        == (32 + 9 * cfg!(any(test, feature = "app-test")) as usize)
             * core::mem::size_of::<usize>()
 );
 
@@ -800,9 +801,6 @@ pub const BOOT_INPUT_STATE: u8 = 14;
 pub const MEMORY_DEFAULT: u8 = 0;
 #[cfg(not(all(feature = "band-only", target_os = "none")))]
 pub const MEMORY_PSRAM_ONLY: u8 = 1;
-pub const BOOK_TAKE_CSS: u8 = 1;
-pub const BOOK_TAKE_WRITER: u8 = 2;
-pub const BOOK_RELEASE: u8 = 3;
 
 pub const BOOK_REFLOWABLE: u8 = 0;
 pub const BOOK_XTC: u8 = 1;

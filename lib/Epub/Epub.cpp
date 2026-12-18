@@ -1000,13 +1000,13 @@ bool Epub::generateBmp(CoverContext& context) const {
             if (ctx.gifTarget.empty()) return Storage.exists(ctx.target().c_str());
             return Storage.exists(ctx.gifTarget.c_str());
           case XP_BOOK_COVER_CACHE_LOADED:
-            return epub.bookMetadataCache && epub.bookMetadataCache->isLoaded();
+            return ctx.href || (epub.bookMetadataCache && epub.bookMetadataCache->isLoaded());
           case XP_BOOK_COVER_COPY_COVER:
             ctx.ownedHref.emplace(epub.bookMetadataCache->coreMetadata.coverItemHref);
             ctx.href = &*ctx.ownedHref;
             break;
           case XP_BOOK_COVER_BORROW_COVER:
-            ctx.href = &epub.bookMetadataCache->coreMetadata.coverItemHref;
+            if (!ctx.href) ctx.href = &epub.bookMetadataCache->coreMetadata.coverItemHref;
             break;
           case XP_BOOK_COVER_IS_TEXT:
             return Txt::isTxtOrMd(epub.filepath);
@@ -1229,9 +1229,9 @@ std::string Epub::getThumbBmpPath(int height) const {
   return cachePath + "/thumb_" + std::to_string(height) + ".bmp";
 }
 
-bool Epub::generateThumbBmp(int height, bool* outOfMemory) const {
+bool Epub::generateThumbBmp(int height, bool* outOfMemory, const std::string* cachedHref) const {
   if (!requireOwned()) return false;
-  CoverContext context{*this, BookCoverMode::CachedThumbnail, height, false, false, outOfMemory};
+  CoverContext context{*this, BookCoverMode::CachedThumbnail, height, false, false, outOfMemory, cachedHref};
   return generateBmp(context);
 }
 

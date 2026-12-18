@@ -40,8 +40,6 @@ struct CssAncestor {
 };
 
 class CssParser {
-  friend struct HomeBookStorage;
-
  public:
   enum class ParseResult : uint8_t {
     Complete,

@@ -77,14 +77,20 @@ def qualify(spec, functions, blocks, att, work, proof):
         slot = int(line.split()[0], 16) + 8 + offset
         assert _elf_words(image, slot, 1) == [int(functions[target]["address"], 16)]
 
+    # Reader and Home share the metadata loader. The version read still uses file_read.
+    warm = spec["routes"]["warm-cache-physical-read"]["segments"]
+    index = warm.index("<xp_ffi::app::epub::book_owner::BookCache>::load")
+    warm[index] = "<xp_ffi::app::epub::book_owner::BookCache>::load_for"
+    bind(warm[index], warm[index + 1], "rust/crates/xp-ffi/src/app/epub/book_owner/cache.rs:221")
+
     # Utility entry and painting now read the same App.theme_snapshot slot.
     sample = "<xp_ffi::app::abi::Resources>::sample_utility"
     snapshot = one("rustAppResources(", "::{lambda(XpAppTheme*, XpUiUtilityFacts*)")
     facts = one("sampleUtilityFacts(")
     table, = [line for line in symbols if line.endswith(" rustAppResources(GfxRenderer&, MappedInputManager&)::resources")]
-    slot = int(table.split()[0], 16) + 80
+    slot = int(table.split()[0], 16) + 76
     assert _elf_words(image, slot, 1) == [int(functions[snapshot]["address"], 16)]
-    bind(sample, snapshot, "rust/crates/xp-ffi/src/app/resources.rs:306 and src/activities/RustAppResources.cpp:308")
+    bind(sample, snapshot, "rust/crates/xp-ffi/src/app/resources.rs:306 and src/activities/RustAppResources.cpp:280")
     proof["utility snapshot"] = dict(slot=hex(slot), target=snapshot)
     child = "<xp_ffi::app::epub::children::owned::ChildTarget>"
     host = "<xp_ffi::app::dialog::NativeHost as xp_ui::utility::owner::Host>::layout"

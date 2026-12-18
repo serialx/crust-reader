@@ -566,6 +566,7 @@ impl Home {
             (view::thumbnail_height(paint.layout), paint.covers.len())
         };
         let mut popup = None;
+        let mut changed = false;
         for (index, identity) in identities.iter().take(count).enumerate() {
             let mut cover =
                 core::mem::take(&mut unsafe { &mut *self.render.get() }.paint.covers[index]);
@@ -588,7 +589,7 @@ impl Home {
                 },
                 || {
                     unsafe { &mut (*self.render.get()).paint }.cover_rendered = false;
-                    (self.request_update)();
+                    changed = true;
                 },
             );
             unsafe { &mut (*self.render.get()).paint }.covers[index] = cover;
@@ -600,6 +601,11 @@ impl Home {
             }
         }
         self.model.with(Model::loaded);
+        // The render lock keeps the whole batch off screen. Publishing each
+        // cover lets the loop notify us again after we take the first redraw.
+        if changed {
+            (self.request_update)();
+        }
     }
 }
 
@@ -1386,7 +1392,7 @@ mod backup_lifetime_tests {
     static GENERATED: AtomicBool = AtomicBool::new(false);
     static UPDATED: AtomicBool = AtomicBool::new(false);
     static RECENT_CLEARED: AtomicBool = AtomicBool::new(false);
-    static CLOSE_STEP: AtomicU8 = AtomicU8::new(0);
+    static CLOSE_COUNT: AtomicU8 = AtomicU8::new(0);
     unsafe extern "C" fn noop() {}
     unsafe extern "C" fn allocate(_: u8, _: usize) -> *mut u8 {
         core::ptr::NonNull::<u8>::dangling().as_ptr()
@@ -1421,28 +1427,18 @@ mod backup_lifetime_tests {
         assert_eq!(MODE.load(Relaxed), 2);
         core::ptr::null_mut()
     }
-    unsafe extern "C" fn load(_: *mut c_void, _: u8, _: u8) -> u8 {
-        assert_ne!(MODE.load(Relaxed), 2);
-        u8::from(MODE.load(Relaxed) != 5)
-    }
-    unsafe extern "C" fn source(book: *mut c_void, height: i32) -> u8 {
-        assert_eq!(MODE.load(Relaxed), 5);
-        unsafe { generate(book, height) }
-    }
-    unsafe extern "C" fn generate(_: *mut c_void, _: i32) -> u8 {
+    unsafe extern "C" fn source(_: *mut c_void, _: i32, protection: *mut c_void) -> u8 {
+        assert!(protection.is_null());
+        if MODE.load(Relaxed) == 5 && !GENERATED.swap(true, Relaxed) {
+            return 2;
+        }
         assert!(RELEASED.load(Relaxed));
         assert!(!UPDATED.load(Relaxed));
         GENERATED.store(true, Relaxed);
         u8::from(MODE.load(Relaxed) != 3)
     }
-    unsafe extern "C" fn close(_: *mut c_void, stage: u8) -> *mut c_void {
-        let expected = if MODE.load(Relaxed) == 2 {
-            &[abi::BOOK_RELEASE][..]
-        } else {
-            &[abi::BOOK_TAKE_CSS, abi::BOOK_TAKE_WRITER, abi::BOOK_RELEASE][..]
-        };
-        assert_eq!(stage, expected[CLOSE_STEP.fetch_add(1, Relaxed) as usize]);
-        core::ptr::null_mut()
+    unsafe extern "C" fn close(_: *mut c_void) {
+        assert_eq!(CLOSE_COUNT.fetch_add(1, Relaxed), 0);
     }
     unsafe extern "C" fn translate(_: u16) -> abi::Text {
         abi::Text::from_terminated(b"Loading\0")
@@ -1475,17 +1471,120 @@ mod backup_lifetime_tests {
     }
 
     #[test]
+    fn publish_once_after_all_covers_close_and_the_model_is_loaded() {
+        use super::super::dialog_tests;
+        use core::cell::RefCell;
+
+        std::thread_local! {
+            static EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+        }
+        unsafe extern "C" fn generate(_: *mut c_void, _: i32, _: *mut c_void) -> u8 {
+            EVENTS.with_borrow_mut(|events| events.push("generate"));
+            1
+        }
+        unsafe extern "C" fn closed(_: *mut c_void) {
+            EVENTS.with_borrow_mut(|events| events.push("close"));
+        }
+        unsafe extern "C" fn unlocked() {
+            EVENTS.with_borrow_mut(|events| events.push("unlock"));
+        }
+        fn redraw() {
+            EVENTS.with_borrow_mut(|events| events.push("redraw"));
+        }
+        unsafe extern "C" fn saved(_: *const abi::Book) {}
+
+        let _serial = dialog_tests::APP_LOCK.lock().unwrap();
+        MODE.store(4, Relaxed);
+        RELEASED.store(false, Relaxed);
+        let mut services = super::super::test_resources::resources();
+        services.path_exists = exists;
+        services.thumbnail_path = thumbnail;
+        services.book_open = open;
+        services.book_cache = migrated_cover;
+        services.book_generate_thumb_from_source = generate;
+        services.book_close = closed;
+        services.translate = translate;
+        services.popup_draw = popup;
+        services.popup_progress = progress;
+        services.recent_update = saved;
+        let services = StableOwner::from(Box::new(services));
+        let mut runtime = super::super::test_resources::runtime();
+        runtime.model_lock = noop;
+        runtime.model_unlock = unlocked;
+        let runtime = StableOwner::from(Box::new(runtime));
+        for count in 1..=3 {
+            let mut home = Home::new(
+                unsafe { services.pointer().as_ref() },
+                unsafe { runtime.pointer().as_ref() },
+                redraw,
+                0,
+                false,
+            );
+            let identities: Vec<_> = [b"/a.epub".as_slice(), b"/b.txt", b"/c.epub"][..count]
+                .iter()
+                .map(|path| Identity {
+                    path: Text::copy(path).unwrap(),
+                    title: Text::default(),
+                    author: Text::default(),
+                })
+                .collect();
+            home.render.get_mut().paint.covers =
+                (0..count).map(|_| Text::copy(b"cover").unwrap()).collect();
+            home.load_covers(&identities);
+            let mut expected = ["generate", "close"].repeat(count);
+            expected.extend(["unlock", "redraw"]);
+            assert_eq!(EVENTS.take(), expected);
+        }
+    }
+
+    #[test]
+    fn cached_batch_keeps_an_unrelated_redraw_pending() {
+        use super::super::{app, dialog_tests};
+        unsafe extern "C" fn cached(_: abi::Text) -> u8 {
+            // An input or power request arrives while checking the thumbnail.
+            app().unwrap().request(false);
+            1
+        }
+        let _serial = dialog_tests::APP_LOCK.lock().unwrap();
+        let app = dialog_tests::build_app();
+        app.flush_update();
+        let mut services = super::super::test_resources::resources();
+        services.path_exists = cached;
+        services.thumbnail_path = thumbnail;
+        let services = StableOwner::from(Box::new(services));
+        {
+            let mut home = Home::new(
+                unsafe { services.pointer().as_ref() },
+                app.runtime,
+                || panic!("cached covers need no redraw"),
+                0,
+                false,
+            );
+            home.render.get_mut().paint.covers = vec![Text::copy(b"cover").unwrap()];
+            home.load_covers(&[Identity {
+                path: Text::copy(b"/book.epub").unwrap(),
+                title: Text::default(),
+                author: Text::default(),
+            }]);
+            assert!(app.requested());
+            app.flush_update();
+            assert!(!app.requested());
+        }
+        dialog_tests::drop_app();
+    }
+
+    #[test]
     fn backup_survives_skips_but_leaves_before_generation() {
+        // Cover preparation consults the global app for the EPUB leaves.
+        let _serial = super::super::dialog_tests::APP_LOCK.lock().unwrap();
         let mut services = super::super::test_resources::resources();
         services.buffer_allocate = allocate;
         services.buffer_release = release;
         services.path_exists = exists;
         services.thumbnail_path = thumbnail;
         services.book_open = open;
-        services.book_load = load;
         services.xtc_storage = no_parser;
         services.book_cache = migrated_cover;
-        services.book_generate_thumb = generate;
         services.book_generate_thumb_from_source = source;
         services.book_close = close;
         services.translate = translate;
@@ -1507,7 +1606,7 @@ mod backup_lifetime_tests {
             GENERATED.store(false, Relaxed);
             UPDATED.store(false, Relaxed);
             RECENT_CLEARED.store(false, Relaxed);
-            CLOSE_STEP.store(0, Relaxed);
+            CLOSE_COUNT.store(0, Relaxed);
             let home = Home::new(services, runtime, update, 0, false);
             let identities = [Identity {
                 path: Text::copy(if mode == 2 {
@@ -1555,7 +1654,7 @@ mod backup_lifetime_tests {
             );
             masks.save(0, rect, rect, rect, &[1; 8]);
             home.load_covers(&identities);
-            assert_eq!(CLOSE_STEP.load(Relaxed), [0, 0, 1, 3, 3, 3][mode as usize]);
+            assert_eq!(CLOSE_COUNT.load(Relaxed), [0, 0, 1, 1, 1, 1][mode as usize]);
             let frame = unsafe { &*home.render.get() };
             let generated = mode >= 3;
             assert_eq!(frame.paint.masks.get(0, rect, rect).is_none(), generated);

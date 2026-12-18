@@ -40,6 +40,7 @@ struct Context<'a> {
     writer: Option<Writer<'a>>,
     work: Option<Metadata>,
     error: Option<LoadError>,
+    consumer: cache::Consumer,
 }
 
 impl ReaderBook {
@@ -55,46 +56,14 @@ impl ReaderBook {
         skip_css: bool,
     ) -> Result<Box<Self>, LoadError> {
         let (metadata, cache, css, protection) = {
-            let mut context = Context {
-                path,
-                cache_path: &cache_path,
-                resources,
-                leaves,
-                now,
-                metadata: Metadata::default(),
-                cache: BookCache::new(leaves),
-                css: None,
-                protection: Protection::Plain,
-                paths: Paths::default(),
-                archive: None,
-                writer: None,
-                work: None,
-                error: None,
-            };
-            let services = book::Services {
-                ctx: (&mut context as *mut Context<'_>).cast(),
-                operation: Some(operation),
-                millis: Some(millis),
-                diagnostic: Some(diagnostic),
-            };
-            if !unsafe { book::load(&services, build_if_missing, skip_css) }
-                || context.error.is_some()
-            {
-                return Err(context.error.take().unwrap_or(LoadError::Failed));
-            }
-            let Context {
-                metadata,
-                cache,
-                css,
-                protection,
-                writer,
-                work,
-                paths,
-                error,
-                ..
-            } = context;
-            drop((writer, work, paths, error));
-            (metadata, cache, css, protection)
+            let mut context = Context::new(path, &cache_path, resources, leaves, now);
+            context.run(build_if_missing, skip_css)?;
+            (
+                context.metadata,
+                context.cache,
+                context.css,
+                context.protection,
+            )
         };
         let raw = unsafe { alloc(Layout::new::<Self>()) }.cast::<Self>();
         if raw.is_null() {
@@ -117,7 +86,84 @@ impl ReaderBook {
         }
     }
 }
+
+// A cache miss still leaves any opened protection available to the source converter.
+#[derive(Default)]
+pub(in crate::app) struct HomeCover {
+    pub(in crate::app) href: Option<Vec<u8>>,
+    protection: Option<ProtectionLoan>,
+}
+
+impl HomeCover {
+    pub(in crate::app) fn load(
+        path: &Text,
+        cache_path: &Text,
+        resources: &'static app_abi::Resources,
+        leaves: &'static XpEpubLeaves,
+        now: unsafe extern "C" fn() -> u32,
+    ) -> Self {
+        let mut context = Context::new(path, cache_path, resources, leaves, now);
+        context.consumer = cache::Consumer::Home;
+        let loaded = context.run(false, true).is_ok();
+        Self {
+            href: loaded.then_some(context.metadata.cover),
+            protection: match context.protection {
+                Protection::Plain => None,
+                Protection::Encrypted(loan) => Some(loan),
+            },
+        }
+    }
+
+    // The native thumbnail facade consumes the handle once and retains it for retries.
+    pub(in crate::app) fn take_protection(&mut self) -> *mut c_void {
+        match self.protection.take() {
+            Some(loan) => core::mem::ManuallyDrop::new(loan).handle.as_ptr(),
+            None => core::ptr::null_mut(),
+        }
+    }
+}
+
 impl<'a> Context<'a> {
+    fn new(
+        path: &'a Text,
+        cache_path: &'a Text,
+        resources: &'static app_abi::Resources,
+        leaves: &'static XpEpubLeaves,
+        now: unsafe extern "C" fn() -> u32,
+    ) -> Self {
+        Self {
+            path,
+            cache_path,
+            resources,
+            leaves,
+            now,
+            metadata: Metadata::default(),
+            cache: BookCache::new(leaves),
+            css: None,
+            protection: Protection::Plain,
+            paths: Paths::default(),
+            archive: None,
+            writer: None,
+            work: None,
+            error: None,
+            consumer: cache::Consumer::Reader,
+        }
+    }
+
+    fn run(&mut self, build_if_missing: bool, skip_css: bool) -> Result<(), LoadError> {
+        let services = book::Services {
+            ctx: (self as *mut Self).cast(),
+            operation: Some(operation),
+            millis: Some(millis),
+            diagnostic: Some(diagnostic),
+        };
+        let loaded = unsafe { book::load(&services, build_if_missing, skip_css) };
+        if let Some(error) = self.error.take() {
+            return Err(error);
+        }
+        loaded.then_some(()).ok_or(LoadError::Failed)
+    }
+
     fn reset_metadata(&mut self) {
         self.writer = None;
         self.metadata = Metadata::default();
@@ -183,7 +229,9 @@ impl<'a> Context<'a> {
                 path.assign_parts(&[self.cache_path.bytes(), b"/book.bin"])
                     .map_err(|_| ())?;
                 Ok(u32::from(
-                    self.cache.load(&mut self.metadata, &path).is_ok(),
+                    self.cache
+                        .load_for(&mut self.metadata, &path, self.consumer)
+                        .is_ok(),
                 ))
             }
             x if x == O::IsText as u32 => Ok(u32::from(txt::is_text(self.path.bytes()))),

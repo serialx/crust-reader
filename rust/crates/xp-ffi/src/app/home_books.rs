@@ -2,6 +2,7 @@ extern crate alloc;
 
 use super::{
     abi,
+    epub::book_owner::HomeCover,
     home_library::{self, Library},
     resources::{Identity, Recent, Text},
 };
@@ -134,6 +135,7 @@ struct Book<'a> {
     path: &'a Text,
     kind: abi::BookKind,
     xtc: Option<Xtc>,
+    cover: HomeCover,
     object: NonNull<c_void>,
     services: &'static abi::Resources,
 }
@@ -148,6 +150,7 @@ impl<'a> Book<'a> {
             path,
             kind,
             xtc: None,
+            cover: HomeCover::default(),
             object: NonNull::new(unsafe { (services.book_open)(kind, path.wire()) })?,
             services,
         })
@@ -176,21 +179,27 @@ impl<'a> Book<'a> {
         Some(path)
     }
 
-    fn load(&mut self, build_missing: bool, skip_css: bool) -> bool {
+    fn prepare_thumbnail(&mut self) -> bool {
         if self.kind == abi::BOOK_XTC {
             self.xtc = Xtc::open(self.services, self.path.bytes());
             return self.xtc.is_some();
         }
-        unsafe {
-            (self.services.book_load)(
-                self.object.as_ptr(),
-                u8::from(build_missing),
-                u8::from(skip_css),
-            ) != 0
+        // book_open already resolved the cache identity, including any migration.
+        let cache = unsafe { (self.services.book_cache)(self.object.as_ptr(), &mut 0) };
+        let cache = (unsafe { cache.bytes() }).and_then(|bytes| Text::copy(bytes).ok());
+        if let (Some(app), Some(cache)) = (super::app(), cache) {
+            self.cover = HomeCover::load(
+                self.path,
+                &cache,
+                self.services,
+                app.epub,
+                app.runtime.now_ms,
+            );
         }
+        true
     }
 
-    fn generate(&mut self, height: i32, from_source: bool) -> ThumbnailResult {
+    fn generate(&mut self, height: i32) -> ThumbnailResult {
         if self.kind == abi::BOOK_XTC {
             let Some(xtc) = &mut self.xtc else {
                 return ThumbnailResult::Failed;
@@ -198,12 +207,20 @@ impl<'a> Book<'a> {
             let cache = unsafe { (self.services.book_cache)(self.object.as_ptr(), &mut 0) };
             return xtc.generate(cache, height);
         }
-        let generate = if from_source {
-            self.services.book_generate_thumb_from_source
-        } else {
-            self.services.book_generate_thumb
+        let protection = self.cover.take_protection();
+        let object = self.object.as_ptr();
+        let result = unsafe {
+            match &self.cover.href {
+                Some(href) => (self.services.book_generate_thumb)(
+                    object,
+                    height,
+                    abi::Text::from_bytes(href),
+                    protection,
+                ),
+                None => (self.services.book_generate_thumb_from_source)(object, height, protection),
+            }
         };
-        match unsafe { generate(self.object.as_ptr(), height) } {
+        match result {
             1 => ThumbnailResult::Saved,
             2 => ThumbnailResult::OutOfMemory,
             _ => ThumbnailResult::Failed,
@@ -213,17 +230,8 @@ impl<'a> Book<'a> {
 
 impl Drop for Book<'_> {
     fn drop(&mut self) {
-        // Release each Rust owner while its native backing is still live.
-        let close = |stage| unsafe { (self.services.book_close)(self.object.as_ptr(), stage) };
-        unsafe {
-            if self.kind == abi::BOOK_XTC {
-                drop(self.xtc.take());
-            } else {
-                crate::css::xp_css_destroy(close(abi::BOOK_TAKE_CSS).cast());
-                crate::pkg::xp_pkg_cache_destroy(close(abi::BOOK_TAKE_WRITER).cast());
-            }
-        }
-        close(abi::BOOK_RELEASE);
+        drop(self.xtc.take());
+        unsafe { (self.services.book_close)(self.object.as_ptr()) };
     }
 }
 
@@ -448,11 +456,9 @@ pub(super) fn grid_cover(
         unsafe { services.popup_progress(rect, 0) };
         *popup = Some(rect);
     }
-    if kind == abi::BOOK_REFLOWABLE {
-        book.generate(height, true) == ThumbnailResult::Saved
-    } else {
-        book.load(false, false) && book.generate(height, false) == ThumbnailResult::Saved
-    }
+    // The reflowable grid always generates from source, without probing book.bin.
+    (kind == abi::BOOK_REFLOWABLE || book.prepare_thumbnail())
+        && book.generate(height) == ThumbnailResult::Saved
 }
 
 pub fn load_cover(
@@ -481,8 +487,7 @@ pub fn load_cover(
     let Some(mut book) = Book::open(services, kind, &identity.path) else {
         return true;
     };
-    let loaded = book.load(false, kind == abi::BOOK_REFLOWABLE);
-    if kind == abi::BOOK_XTC && !loaded {
+    if !book.prepare_thumbnail() {
         return true;
     }
     let rect = *popup.get_or_insert_with(|| unsafe {
@@ -491,13 +496,13 @@ pub fn load_cover(
     unsafe { services.popup_progress(rect, (10 + index * (90 / count)) as i32) };
     before_generate();
     // A deleted cache leaves the book itself as the only source of cover metadata.
-    let mut result = book.generate(height, !loaded);
+    let mut result = book.generate(height);
     if result == ThumbnailResult::OutOfMemory {
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         unsafe {
             crate::font_runtime::release(services.font_owner.get().cast(), 1);
         }
-        result = book.generate(height, !loaded);
+        result = book.generate(height);
         if result == ThumbnailResult::OutOfMemory {
             return false;
         }

@@ -18,6 +18,14 @@ so that an update keeps you on Crust and matches your device.
 
 Sync, Plugin Hub and font downloads still use CrossPoint's services.
 
+## Book covers on Home
+
+On a cold start with several missing thumbnails, you may see one fewer
+flash on Home. CrossPoint requests a redraw after each cover, so timing
+can make the same picture appear twice. Crust requests one redraw when
+the whole batch is ready. A button press or a power event during loading
+can still cause another refresh.
+
 ## LCP-protected books
 
 Crust has no release key to enrol a device for LCP. On a fresh device you

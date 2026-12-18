@@ -2,12 +2,13 @@
 import importlib.util
 import html
 import struct
+import tarfile
 import zipfile
 import zlib
 from pathlib import Path
 
 
-def epub(path, title="UI Oracle", chapter="First chapter"):
+def epub(path, title="UI Oracle", chapter="First chapter", *, cover=None):
     files = {
         'mimetype': 'application/epub+zip',
         'META-INF/container.xml': '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
@@ -18,11 +19,18 @@ def epub(path, title="UI Oracle", chapter="First chapter"):
     }
     files['book.opf'] = files['book.opf'].replace('<dc:title>UI Oracle</dc:title>', '<dc:title>' + html.escape(title) + '</dc:title>')
     files['nav.xhtml'] = files['nav.xhtml'].replace('First chapter</a>', html.escape(chapter) + '</a>')
+    if cover is not None:
+        item = '<item id="image" properties="cover-image" href="test.jpg" media-type="image/jpeg"/>'
+        files['book.opf'] = files['book.opf'].replace(
+            '</metadata>', '<meta name="cover" content="image"/></metadata>').replace('</manifest>', item + '</manifest>')
+        files['one.xhtml'] = files['one.xhtml'].split('<body>')[0] + '<body><p>Cover test.</p></body></html>'
     with zipfile.ZipFile(path, 'w') as archive:
         for name, value in files.items():
             info = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_STORED if name == 'mimetype' else zipfile.ZIP_DEFLATED
             archive.writestr(info, value)
+        if cover is not None:
+            archive.writestr(zipfile.ZipInfo('test.jpg', (2026, 1, 1, 0, 0, 0)), cover)
 
 
 def bitmap(path, overlay=False):
@@ -146,7 +154,14 @@ def prepare(case, kind):
         (root / 'Broken.epub').write_bytes(b'not a zip')
     if kind == 'firmware':
         (root / 'Invalid.bin').write_bytes(b'not firmware')
-    if kind in ('xtc', 'xtc-gray'):
+    if kind == 'home-cold-covers':
+        with tarfile.open(Path(__file__).resolve().parents[1] / 'image_golden/corpus.tar.gz') as archive:
+            cover = archive.extractfile('epub-0c85c13d85425f37.jpg').read()
+        epub(root / 'Oracle.epub', cover=cover)
+        (root / 'Oracle.jpg').write_bytes(cover)
+        (root / 'Oracle.txt').write_text(
+            'Oracle reader screen. This deterministic paragraph has no private content.\n\n' * 80)
+    if kind in ('xtc', 'xtc-gray', 'home-cold-covers'):
         spec = importlib.util.spec_from_file_location('xtc_fixture', Path(__file__).resolve().parents[1] / 'xtc_diff/generate.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)

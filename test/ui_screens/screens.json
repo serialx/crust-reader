@@ -2212,6 +2212,47 @@
       }
     },
     {
+      "id": "home-cold-covers",
+      "fixture": "home-cold-covers",
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "home-cold-covers",
+          "activity": "Home",
+          "steps": [
+            "wait-quiet:2",
+            "wait:11"
+          ]
+        }
+      ],
+      "config_files": {
+        "recent.json": {
+          "books": [
+            {
+              "path": "/Oracle.xtc",
+              "title": "Oracle xtc",
+              "author": "Public Test",
+              "coverBmpPath": "/.crosspoint/xtc_4256044182/thumb_[HEIGHT].bmp"
+            },
+            {
+              "path": "/Oracle.epub",
+              "title": "Oracle epub",
+              "author": "Public Test",
+              "coverBmpPath": "/.crosspoint/missing_epub/thumb_[HEIGHT].bmp"
+            },
+            {
+              "path": "/Oracle.txt",
+              "title": "Oracle txt",
+              "author": "Public Test",
+              "coverBmpPath": "/.crosspoint/missing_txt/thumb_[HEIGHT].bmp"
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "home-theme-3",
       "fixture": "files",
       "settings": {

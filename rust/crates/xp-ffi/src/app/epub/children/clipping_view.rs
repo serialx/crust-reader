@@ -96,6 +96,7 @@ impl Rows for ClippingRows<'_> {
             || self.row_for(handle).is_some()
                 && matches!(RowSlot::decode(handle), Some((_, RowSlot::Icon)))
     }
+    #[cfg(any(feature = "app-test", not(feature = "band-only")))]
     fn header_list(&self) -> u8 {
         0
     }

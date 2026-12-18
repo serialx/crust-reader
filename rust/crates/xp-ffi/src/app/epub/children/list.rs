@@ -41,6 +41,7 @@ pub(super) trait Rows: list::Resources {
         not(feature = "simple-band-compare")
     ))]
     fn replay_labels(&self) -> ReplayLabels;
+    #[cfg(any(feature = "app-test", not(feature = "band-only")))]
     fn header_list(&self) -> u8 {
         1
     }
@@ -104,6 +105,7 @@ pub(super) fn data(text: Option<abi::Text>) -> *const u8 {
 pub(super) struct Drawing<'a> {
     pub(super) rows: &'a mut dyn Rows,
     pub(super) services: &'a abi::Resources,
+    #[cfg(feature = "app-test")]
     pub(super) physical: &'a Physical,
 }
 impl Drawing<'_> {
@@ -137,8 +139,21 @@ impl Drawing<'_> {
         }
         match command.resource {
             list::HEADER => {
+                // Band owners already captured the header when freezing the scene.
+                #[cfg(any(feature = "app-test", not(feature = "band-only")))]
                 if let Some(title) = this.rows.text(list::HEADER) {
-                    unsafe { (this.physical.header)(command.rect, title, this.rows.header_list()) };
+                    #[cfg(not(feature = "app-test"))]
+                    unsafe {
+                        crate::app::header::reader(
+                            command.rect,
+                            title,
+                            this.rows.header_list() != 0,
+                        )
+                    };
+                    #[cfg(feature = "app-test")]
+                    unsafe {
+                        (this.physical.header)(command.rect, title, this.rows.header_list())
+                    };
                 }
             }
             list::FOOTER => {
@@ -179,7 +194,7 @@ impl ListFrame {
         snapshot: reader_chrome::ListModel,
         kind: list::Screen,
         services: &'static abi::Resources,
-        physical: &Physical,
+        _physical: &Physical,
         rows: &mut dyn Rows,
         count: u16,
         capacity: u16,
@@ -201,7 +216,8 @@ impl ListFrame {
         let mut drawing = Drawing {
             rows,
             services,
-            physical,
+            #[cfg(feature = "app-test")]
+            physical: _physical,
         };
         let paint = Paint {
             context: (&mut drawing as *mut Drawing<'_>).cast(),

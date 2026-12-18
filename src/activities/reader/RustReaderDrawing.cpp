@@ -104,11 +104,13 @@ void sampleReaderChildTheme(const GfxRenderer& renderer, XpUiReaderTheme& theme,
   }
 }
 
+#ifdef XP_APP_TEST
 void drawReaderHeader(const GfxRenderer& renderer, const XpUiRect bounds, const XpAppText title, const bool list) {
   const Rect rect{bounds.x, bounds.y, bounds.w, bounds.h};
   GUI.drawHeader(renderer, list ? UITheme::getInstance().getHeaderRect(renderer, true, false) : rect, text(title));
 }
 
+#endif
 void drawReaderUtilityFooter(GfxRenderer& renderer, const MappedInputManager& input, XpUiRect clip,
                              const XpAppText* labels) {
   const auto old = renderer.getClipRect();

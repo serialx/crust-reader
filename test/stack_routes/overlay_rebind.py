@@ -307,7 +307,7 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             current = step.replace("#2", "#1")
             assert step not in by_name and current in by_name
             return current
-        if step.startswith(("drawReaderHeader(", "drawReaderToolbarIcon(", "sampleReaderUtilityLayout(",
+        if step.startswith(("drawReaderToolbarIcon(", "sampleReaderUtilityLayout(",
                             "DefinitionPayload::drawHeader(")):
             return step.replace("GfxRenderer&", "GfxRenderer const&")
         if step.startswith("rustEpubResources("):
@@ -318,7 +318,25 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             return step.replace("MappedInputManager&", "MappedInputManager const&")
         return step
 
-    # RoundedRaff inherits the base implementation. Both callers already attest that target.
+    # On the resident build Home, lists and QR freeze their header before the
+    # raster callback. Its old buffered branch ends here. Prepared header paths
+    # and the remaining native theme callers are audited independently.
+    retired = ("rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText)#",
+               "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText, unsigned char)#",
+               "drawReaderHeader(")
+    assert not any(name.startswith(retired) for name in by_name)
+    att["edges"] = [edge for edge in att["edges"]
+                    if not any(edge[key].startswith(retired) for key in ("caller", "callee"))]
+    for label, row in spec["routes"].items():
+        steps = row["segments"]
+        for i, name in enumerate(steps):
+            if name.startswith(retired):
+                assert steps[i-1].endswith(">::paint") and "lambda" in name
+                proof.setdefault("retired buffered headers", {})[label] = steps[i:]
+                del steps[i:]
+                break
+
+    # RoundedRaff inherits the base implementation.
     rounded = "RoundedRaffTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const"
     base = rounded.replace("RoundedRaffTheme", "BaseTheme")
     assert rounded not in by_name and base in by_name

@@ -7,6 +7,8 @@ sys.path.insert(0, str(root / "test/reader_lifecycle"))
 from extract import definition
 
 theme = (root / "src/components/themes/BaseTheme.cpp").read_text()
+services = (root / "src/activities/RustHeader.cpp").read_text()
+output.with_name("header_services.inc").write_text(services[services.index("const XpHeaderServices XP_HEADER_SERVICES"):services.rindex("#endif")])
 clock = (root / "src/activities/settings/ClockSettingsActivity.cpp").read_text()
 parts = [definition(theme, "bool BaseTheme::buttonHintsHidden(").replace("BaseTheme::", "")]
 for signature in ("int headerBandTopShift(", "int BaseTheme::headerStatusInset(", "void BaseTheme::applyHeaderStatus(",

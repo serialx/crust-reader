@@ -29,6 +29,12 @@ mod epub;
     target_os = "none"
 ))]
 pub(crate) use epub::reader_image_fingerprint;
+#[cfg(all(
+    not(test),
+    not(feature = "band-only"),
+    any(not(feature = "app-test"), feature = "sd-font-catalog")
+))]
+mod header;
 mod home;
 mod home_books;
 mod home_library;

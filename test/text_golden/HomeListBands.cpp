@@ -8,13 +8,16 @@
 #include <builtinFonts/all.h>
 #include <components/overlays/option-dialog.h>
 #include <fontIds.h>
+#include <xp_app_header.h>
 #include <xp_hal.h>
+#include <xp_page_paint.h>
 #include <xp_simple_screen.h>
 #include <xp_ui_boot.h>
 #include <xp_ui_dictionary.h>
 #include <xp_ui_home.h>
 
 #include <cassert>
+#include <ctime>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -39,6 +42,7 @@ namespace fui = freeink::ui;
 #include "HeaderFixtureHardware.h"
 #include "LegacyChrome.inc"
 #include "clock_methods.inc"
+#include "header_services.inc"
 constexpr int cornerRadius = 6, hPaddingInSelection = 8, kBottomRadius = 15, kGuideFontId = SMALL_FONT_ID;
 #include "theme_footers.inc"
 
@@ -277,6 +281,79 @@ void setHeaderTheme(const ThemeMetrics& metrics) {
   tokens.headerSidePadding = metrics.headerSidePadding;
   tokens.headerUnderline = metrics.headerUnderlineSize;
   tokens.headerTitleAlign = static_cast<fui::TextAlign>(metrics.headerTitleAlign);
+}
+
+static GfxRenderer* headerRenderer;
+extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint*) {
+  headerRenderer->pageTarget(*out, false);
+  return headerRenderer->getFontCacheManager() != nullptr;
+}
+extern "C" void xp_app_test_header(const XpHeaderServices*, XpUiRect, XpAppText, bool, bool);
+
+void bufferedHeaders(Fixture& f) {
+  halClock.fixedMinute = -1;
+  headerRenderer = &f.renderer;
+  auto services = XP_HEADER_SERVICES;
+  services.local = [](int64_t utc, uint8_t* hour, uint8_t* minute) {
+    *hour = utc / 3600 % 24;
+    *minute = utc / 60 % 60;
+  };
+  using Hide = CrossPointSettings::HIDE_BATTERY_PERCENTAGE;
+  const char* titles[] = {nullptr,        "",         "7",
+                          "אבגד English", "أبجد هوز", "A long title with enough words to truncate at the battery"};
+  for (const auto* theme :
+       {&BaseMetrics::values, &LyraMetrics::values, &Lyra3CoversMetrics::values, &RoundedRaffMetrics::values}) {
+    setHeaderTheme(*theme);
+    for (int mode = 0; mode < 3; ++mode) {
+      const bool list = mode == 2;
+      const bool back = mode != 0;
+      const XpUiRect bounds{3, 4, 231, static_cast<int16_t>(mode == 0 ? 42 : 86)};
+      const Rect expectedRect = list ? UITheme::getInstance().getHeaderRect(f.renderer, true, false)
+                                     : Rect{bounds.x, bounds.y, bounds.w, bounds.h};
+      for (const char* title : titles) {
+        // Give Rust a bounded span with a visible sentinel beyond its end.
+        std::string span = title ? title : "";
+        span += '!';
+        const XpAppText label{title ? reinterpret_cast<const uint8_t*>(span.data()) : nullptr, span.size() - 1};
+        for (unsigned mask = 0; mask < 16; ++mask) {
+          display.inverted = mask & 1;
+          gpio.charging = mask & 2;
+          powerManager.percent = (mask & 1) ? 1 : 100;
+          gpio.touch = mask & 4;
+          SETTINGS.clockShowInHeader = mask & 8;
+          SETTINGS.clockFormat = mask & 1;
+          SETTINGS.hideBatteryPercentage = (mask & 4) ? Hide::SHOW : Hide::HIDE_ALWAYS;
+          halClock.reset();
+          display.pixels.fill(0x69);
+          legacyDrawHeader(f.renderer, expectedRect, title, nullptr, back);
+          const auto expected = display.pixels;
+          const auto hit = std::array{HeaderBackTapTarget::x, HeaderBackTapTarget::y, HeaderBackTapTarget::w};
+          halClock.reset();
+          powerManager.samples = gpio.samples = 0;
+          display.pixels.fill(0x69);
+          HeaderBackTapTarget::set(0, 0, 1, 1);
+          xp_app_test_header(&services, bounds, label, back, list);
+          assert(powerManager.samples == 1 && gpio.samples == 1);
+          assert(halClock.samples == unsigned(SETTINGS.clockShowInHeader));
+          assert(HeaderBackTapTarget::w == hit[2]);
+          assert(!hit[2] || (HeaderBackTapTarget::x == hit[0] && HeaderBackTapTarget::y == hit[1] &&
+                             HeaderBackTapTarget::h == 48));
+          if (display.pixels != expected) {
+            const auto offset =
+                std::mismatch(expected.begin(), expected.end(), display.pixels.begin()).first - expected.begin();
+            fprintf(stderr, "header mode %d mask %u title %s byte %td expected %u actual %u\n", mode, mask,
+                    title ? title : "(none)", offset, expected[offset], display.pixels[offset]);
+            abort();
+          }
+        }
+      }
+    }
+  }
+  gpio.touch = display.inverted = false;
+  powerManager.percent = 63;
+  SETTINGS.hideBatteryPercentage = Hide::SHOW;
+  SETTINGS.clockFormat = 0;
+  halClock.reset();
 }
 
 void committedHeader(Fixture& f) {
@@ -1018,6 +1095,7 @@ int main(int argc, char** argv) {
     f.renderer.setOrientation(static_cast<GfxRenderer::Orientation>(orientation));
     f.renderer.setClipRect(0, 0, f.renderer.getScreenWidth(), f.renderer.getScreenHeight());
     splash(f);
+    bufferedHeaders(f);
     committedHeader(f);
     for (bool charging : {false, true}) {
       gpio.charging = charging;

@@ -153,6 +153,16 @@ extern "C" __attribute__((weak)) void* xp_test_definition_malloc(size_t bytes) {
 extern "C" __attribute__((weak)) void xp_test_definition_free(void* data) { std::free(data); }
 extern "C" __attribute__((weak)) void xp_test_definition_copied(const uint8_t*, uint8_t*, size_t) {}
 
+// The buffered header fixture supplies the real callbacks. Other archives must never paint.
+#include <xp_app_header.h>
+extern "C" __attribute__((weak))
+const XpHeaderServices XP_HEADER_SERVICES = {[](void*, XpHeaderFacts*, XpUiRect*) { std::abort(); },
+                                             [](XpHalBatteryServices*, bool*) -> XpHalBattery* { std::abort(); },
+                                             []() -> bool { std::abort(); },
+                                             [](XpHalClockServices*) -> XpHalClock* { std::abort(); },
+                                             [](int64_t, uint8_t*, uint8_t*) { std::abort(); },
+                                             [](XpUiRect) { std::abort(); }};
+
 // Reader icon traces link the real assets. Other host archives must never draw.
 #include <xp_ui_reader_chrome.h>
 extern "C" __attribute__((weak)) const XpReaderIcons XP_READER_ICONS = {

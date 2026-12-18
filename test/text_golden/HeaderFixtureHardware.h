@@ -12,6 +12,11 @@ struct Clock {
     samples = 0;
     tick = 10999;
   }
+  XpHalClock* readContext(XpHalClockServices& services) {
+    ++samples;
+    services = {nullptr, nullptr, [] { return tick++; }};
+    return &state;
+  }
   bool isAvailable() const { return true; }
   bool formatTime(char* out, size_t len, bool twelve) {
     ++samples;
@@ -32,6 +37,15 @@ struct Clock {
 struct {
   unsigned samples = 0;
   unsigned percent = 63;
+  XpHalBattery* batteryContext(XpHalBatteryServices& services, bool& gauge) {
+    static XpHalBattery filter;
+    filter = {};
+    gauge = false;
+    services = {
+        this, [] { return 0u; }, [](void*, uint16_t*) { return false; },
+        [](void* raw) { return static_cast<uint16_t>(static_cast<decltype(this)>(raw)->getBatteryPercentage()); }};
+    return &filter;
+  }
   unsigned getBatteryPercentage() {
     ++samples;
     return percent;

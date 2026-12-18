@@ -51,6 +51,9 @@ class HalPowerManager {
   bool holdWhileUsbPowered(HalGPIO& gpio, void (*onStatus)(bool charging, uint16_t percent)) const;
 #endif
 
+  // Lend the filter state and sensor callbacks for one synchronous Rust read.
+  XpHalBattery* batteryContext(XpHalBatteryServices& services, bool& gauge) const;
+
   // Get battery percentage (range 0-100)
   uint16_t getBatteryPercentage() const;
   bool cachedGaugePercentage(uint16_t& percent) const;

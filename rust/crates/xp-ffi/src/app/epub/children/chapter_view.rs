@@ -419,7 +419,6 @@ impl super::menu_underlay::ChapterNavigation {
             scene.command_count,
             &mut rows,
             parent.resources,
-            physical,
             list::Screen::Chapters,
             core::ptr::null(),
             delivery,

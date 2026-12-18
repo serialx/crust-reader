@@ -154,7 +154,7 @@ unsafe fn draw(
 }
 
 // Like the SDK, center a lone digit by its ink, including the left bearing.
-unsafe fn digit(owner: *const Owner, c: &Command, byte: u8) -> Option<(i32, i32)> {
+pub(super) unsafe fn digit(owner: *const Owner, c: &Command, byte: u8) -> Option<(i32, i32)> {
     let data = Owner::data(owner, c.font, c.style & 1).as_ref()?;
     let raw = crate::font::xp_font_lookup(data, byte.into());
     if raw.is_null() {

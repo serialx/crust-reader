@@ -29,7 +29,7 @@
    ((index) >= 137 ? 1 : 0) - ((index) >= 138 ? 1 : 0) - ((index) > 102 ? 1 : 0) - ((index) > 113 ? 1 : 0) -        \
    ((index) > 115 ? 1 : 0) - ((index) > 124 ? 1 : 0) - ((index) > 120 ? 2 : 0) - ((index) > 100 ? 1 : 0) -          \
    ((index) > 39 ? 1 : 0) - ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) - ((index) > 135 ? 1 : 0) -            \
-   ((index) > 164 ? 1 : 0) - ((index) > 110 ? 1 : 0))
+   ((index) > 164 ? 1 : 0) - ((index) > 110 ? 1 : 0) - ((index) > 132 ? 1 : 0))
 #endif
 
 #ifndef XP_APP_TEST
@@ -58,7 +58,9 @@ CONTRACT(offsetof(XpEpubLeaves, protection_finish) == FONT_LEAF_INDEX(168) * siz
 CONTRACT(offsetof(XpEpubLeaves, key_platform) == FONT_LEAF_INDEX(169) * sizeof(void (*)(void)));
 #endif
 CONTRACT(offsetof(XpEpubLeaves, child_list_theme) == FONT_LEAF_INDEX(130) * sizeof(void (*)(void)));
+#ifdef XP_APP_TEST
 CONTRACT(offsetof(XpEpubLeaves, child_header) == FONT_LEAF_INDEX(132) * sizeof(void (*)(void)));
+#endif
 CONTRACT(offsetof(XpEpubLeaves, child_utility_footer) == FONT_LEAF_INDEX(133) * sizeof(void (*)(void)));
 CONTRACT(offsetof(XpEpubLeaves, child_qr_encode) == FONT_LEAF_INDEX(134) * sizeof(void (*)(void)));
 #ifdef XP_APP_TEST
@@ -67,7 +69,9 @@ CONTRACT(offsetof(XpEpubLeaves, child_clear_fonts) == FONT_LEAF_INDEX(136) * siz
 CONTRACT(offsetof(XpEpubLeaves, child_prewarm_rows) == FONT_LEAF_INDEX(137) * sizeof(void (*)(void)));
 #endif
 SIGNATURE(child_list_theme, ChildTheme);
+#ifdef XP_APP_TEST
 SIGNATURE(child_header, ChildHeader);
+#endif
 SIGNATURE(child_utility_footer, ChildFooter);
 SIGNATURE(child_qr_encode, ChildQr);
 #ifdef XP_APP_TEST

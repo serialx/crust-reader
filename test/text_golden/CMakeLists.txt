@@ -85,11 +85,11 @@ target_link_options(BootSplashPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LIN
 target_link_libraries(BootSplashPixels PRIVATE xp_ffi_host)
 add_test(NAME BootSplashPixels COMMAND BootSplashPixels)
 
-add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc ${CMAKE_CURRENT_BINARY_DIR}/sync_row.inc
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc ${CMAKE_CURRENT_BINARY_DIR}/sync_row.inc
   ${CMAKE_CURRENT_BINARY_DIR}/presentation_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/simple_owners.inc ${CMAKE_CURRENT_BINARY_DIR}/app_keyboard.inc ${CMAKE_CURRENT_BINARY_DIR}/splash_owner.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/clock_methods.py ${REPO_ROOT}
           ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
-  DEPENDS clock_methods.py ${REPO_ROOT}/src/components/ScreenHeaderBands.cpp ${REPO_ROOT}/src/components/themes/lyra/LyraTheme.cpp
+  DEPENDS clock_methods.py ${REPO_ROOT}/src/activities/RustHeader.cpp ${REPO_ROOT}/src/components/ScreenHeaderBands.cpp ${REPO_ROOT}/src/components/themes/lyra/LyraTheme.cpp
           ${REPO_ROOT}/src/components/themes/roundedraff/RoundedRaffTheme.cpp ${REPO_ROOT}/test/keyboard_oracle/layout_instrument.py
           ${REPO_ROOT}/src/activities/util/KeyboardEntryActivity.cpp ${REPO_ROOT}/src/activities/util/KeyboardLayoutSet.h ${REPO_ROOT}/src/activities/boot_sleep/BootActivity.cpp ${REPO_ROOT}/src/activities/RustActivityAdapter.cpp
           ${REPO_ROOT}/src/activities/settings/SettingsUiActivity.cpp ${REPO_ROOT}/src/activities/boot_sleep/BootUiActivity.cpp ${REPO_ROOT}/src/components/SimpleScreenPresentation.h

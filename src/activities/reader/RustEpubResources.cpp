@@ -1912,8 +1912,10 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .framebuffer_view = [](uint32_t* bytes) -> uint8_t* { return physicalFramebuffer(*target, bytes); },
       .child_list_theme = [](XpUiReaderTheme* theme, XpUiReaderThemeFacts* facts,
                              uint8_t toolbar) { sampleReaderChildTheme(*target, *theme, *facts, toolbar != 0); },
+#ifdef XP_APP_TEST
       .child_header = [](XpUiRect bounds, XpAppText title,
                          uint8_t list) { drawReaderHeader(*target, bounds, title, list != 0); },
+#endif
       .child_utility_footer = [](XpUiRect clip,
                                  const XpAppText* labels) { drawReaderUtilityFooter(*target, *mapped, clip, labels); },
       .child_qr_encode =

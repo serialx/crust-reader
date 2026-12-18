@@ -851,12 +851,18 @@ impl PaintContext<'_> {
         }
         match resource {
             Resource::Header => {
+                #[cfg(any(test, feature = "app-test", not(feature = "band-only")))]
                 let title = if !this.state.snapshot.grid && this.state.layout.continue_in_menu != 0
                 {
                     this.identities.first().map(|book| book.title.wire())
                 } else {
                     None
                 };
+                #[cfg(not(any(test, feature = "app-test", feature = "band-only")))]
+                unsafe {
+                    super::header::home(rect, title)
+                };
+                #[cfg(any(test, feature = "app-test"))]
                 unsafe {
                     (this.services.header_draw)(
                         rect,

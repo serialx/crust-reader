@@ -549,8 +549,7 @@
     "source": "rust/crates/xp-ffi/src/app/epub/children/list.rs:135",
     "targets": [
       "<xp_ffi::app::epub::children::clipping_view::ClippingRows as xp_ffi::app::epub::children::list::Rows>::paint_special",
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText const*)#1}::_FUN(XpAppText const*)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText, unsigned char)#1}::_FUN(XpUiRect, XpAppText, unsigned char)"
+      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText const*)#1}::_FUN(XpAppText const*)"
     ]
   },
   "<xp_ffi::app::epub::children::lookup_bands::redraw::Rows>::prepare": {
@@ -657,8 +656,7 @@
   "<xp_ffi::app::epub::children::qr::Drawing>::paint": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/qr.rs:88",
     "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText const*)#1}::_FUN(XpUiRect, XpAppText const*)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText, unsigned char)#1}::_FUN(XpUiRect, XpAppText, unsigned char)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText const*)#1}::_FUN(XpUiRect, XpAppText const*)"
     ]
   },
   "<xp_ffi::app::epub::children::selection_owned::Footnote>::activity_render": {
@@ -771,12 +769,6 @@
     "source": "rust/crates/xp-ffi/src/app/home_books.rs:169",
     "targets": [
       "GfxRenderer::drawUiScene(XpUiScene const&, XpUiPaint const*) const"
-    ]
-  },
-  "<xp_ffi::app::home::PaintContext>::paint": {
-    "source": "rust/crates/xp-ffi/src/app/home.rs:812",
-    "targets": [
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText)#1}::_FUN(XpUiRect, XpAppText)"
     ]
   },
   "<xp_ffi::app::keyboard::NativeMemory as xp_ui::keyboard::owner::storage::Memory>::allocate": {
@@ -1344,12 +1336,6 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*)#4}::_FUN(void*)"
     ]
   },
-  "drawReaderHeader(GfxRenderer const&, XpUiRect, XpAppText, bool)": {
-    "source": "src/activities/reader/RustReaderDrawing.cpp:111",
-    "targets": [
-      "BaseTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const"
-    ]
-  },
   "drawReaderUtilityFooter(GfxRenderer&, MappedInputManager const&, XpUiRect, XpAppText const*)": {
     "source": "src/activities/reader/RustReaderDrawing.cpp:134",
     "targets": [
@@ -1468,12 +1454,6 @@
       "BaseTheme::drawButtonHints(GfxRenderer&, char const*, char const*, char const*, char const*) const",
       "LyraTheme::drawButtonHints(GfxRenderer&, char const*, char const*, char const*, char const*) const",
       "RoundedRaffTheme::drawButtonHints(GfxRenderer&, char const*, char const*, char const*, char const*) const"
-    ]
-  },
-  "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText)#1}::_FUN(XpUiRect, XpAppText)": {
-    "source": "src/activities/RustAppResources.cpp:289",
-    "targets": [
-      "BaseTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const"
     ]
   },
   "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*)#1}::_FUN(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*)": {

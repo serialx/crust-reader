@@ -244,7 +244,6 @@ unsafe extern "C" fn xp_app_reader_list_navigation_rows(
         count,
         &mut rows,
         nav.services,
-        nav.physical,
         list::Screen::Menu,
         &nav.completed.header,
         delivery,
@@ -256,7 +255,6 @@ pub(super) fn deliver_navigation(
     count: u16,
     rows: &mut dyn super::list::Rows,
     services: &'static abi::Resources,
-    physical: &'static Physical,
     kind: list::Screen,
     header: *const HeaderSample,
     delivery: *mut c_void,
@@ -279,11 +277,7 @@ pub(super) fn deliver_navigation(
         refresh: Refresh::None as u8,
         reserved: 0,
     };
-    let mut drawing = Drawing {
-        rows,
-        services: services,
-        physical: physical,
-    };
+    let mut drawing = Drawing { rows, services };
     let paint = Paint {
         context: ptr::from_mut(&mut drawing).cast(),
         clear: None,
@@ -468,7 +462,6 @@ pub(super) unsafe fn present(
         base: Drawing {
             rows: &mut rows,
             services: parent.resources,
-            physical,
         },
         labels,
     };

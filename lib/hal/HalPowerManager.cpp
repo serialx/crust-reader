@@ -207,12 +207,20 @@ bool HalPowerManager::readBatteryPercentage(uint16_t& percent) const {
   return battery.readPercentageChecked(percent);
 }
 
-uint16_t HalPowerManager::getBatteryPercentage() const {
+XpHalBattery* HalPowerManager::batteryContext(XpHalBatteryServices& services, bool& gauge) const {
   static const BatteryMonitor battery;
-  const XpHalBatteryServices services{nullptr, []() { return static_cast<uint32_t>(millis()); },
-                                      [](void*, uint16_t* percent) { return battery.readPercentageChecked(*percent); },
-                                      [](void*) { return battery.readPercentage(); }};
-  return xp_hal_power_battery(&batteryState, &services, BoardConfig::ACTIVE.batteryGauge.gaugeAddr != 0);
+  services = {nullptr, []() { return static_cast<uint32_t>(millis()); },
+              [](void*, uint16_t* percent) { return battery.readPercentageChecked(*percent); },
+              [](void*) { return battery.readPercentage(); }};
+  gauge = BoardConfig::ACTIVE.batteryGauge.gaugeAddr != 0;
+  return &batteryState;
+}
+
+uint16_t HalPowerManager::getBatteryPercentage() const {
+  XpHalBatteryServices services;
+  bool gauge;
+  auto* filter = batteryContext(services, gauge);
+  return xp_hal_power_battery(filter, &services, gauge);
 }
 
 bool HalPowerManager::cachedGaugePercentage(uint16_t& percent) const {

@@ -195,7 +195,7 @@ note repaint and skips the status fetch.
 
 | Route | State, storage and results | Native services |
 | --- | --- | --- |
-| Menu, Chapters, Percent and QR | [`epub/children/`](../../rust/crates/xp-ffi/src/app/epub/children/) owns each child; Application retains its EPUB parent and delivers owned results | [`RustReaderDrawing.cpp`](../../src/activities/reader/RustReaderDrawing.cpp) supplies theme/layout, header/footer and font services; Rust plans and paints QR modules on the borrowed surface, with native encoding via `QrUtils::encodeModules` and separate band preparation |
+| Menu, Chapters, Percent and QR | [`epub/children/`](../../rust/crates/xp-ffi/src/app/epub/children/) owns each child; Application retains its EPUB parent and delivers owned results | [`RustReaderDrawing.cpp`](../../src/activities/reader/RustReaderDrawing.cpp) supplies theme/layout, footer and font services; Rust plans and paints QR modules on the borrowed surface, with native encoding via `QrUtils::encodeModules` and separate band preparation |
 | Toolbar | `children/toolbar_owner.rs` and `children/toolbar_view.rs` own the session's toolbar slot, row window and publication | The same drawing leaves supply metrics, icons and painting |
 | Footnote and dictionary lookup | `children/selection_owned.rs` owns one reader Page while it is needed, plus inline commands and an owned result; footnote returns an href to reader history | Typed leaves in [`RustReaderLookup.cpp`](../../src/activities/reader/RustReaderLookup.cpp) supply dictionary operations, hint mapping and popup metrics |
 | Definition | [`DefinitionSession`](../../rust/crates/xp-ffi/src/app/epub/children/definition_owned.rs) owns navigation, history, input, render publication and results in a `StableOwner` | [`DefinitionPayload`](../../src/activities/reader/DefinitionPayload.h) retains native text, HTML and Page resources behind 15 typed leaves |
@@ -383,8 +383,12 @@ current font facts. `ThemeFacts::compose` applies bookmark help-font, touch row-
 and spacing choices in Rust; the retained native sampler calls
 `xp_ui_reader_theme_compose`. Toolbar keeps its own safe rectangle and row
 minimum. The 12-byte facts value is local preparation storage, with no settings
-cache. `UITheme`, its SDK storage and physical header/footer/font services remain
-in use. Menu, Chapters, Clippings and Bookmarks use the typed `RowSlot` codec;
+cache. [Rust](../../rust/crates/xp-ffi/src/app/header.rs) paints the buffered
+Home, list and QR headers using the active theme and one battery and clock
+sample. Menu and Chapters use the theme header rectangle. Other lists and QR
+use the command rectangle. The band owners still capture the header during
+preparation and replay the saved sample. `UITheme`, its SDK storage and native
+footer and font services remain in use. Menu, Chapters, Clippings and Bookmarks use the typed `RowSlot` codec;
 the native Bookmarks row-resource codec is removed. Physical refresh timing and resource-release order stay at each
 caller, including UpdateUi's release-text-before-publication sequence.
 

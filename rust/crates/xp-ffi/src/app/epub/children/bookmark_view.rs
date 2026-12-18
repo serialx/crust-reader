@@ -119,6 +119,7 @@ impl<N: Label> Rows for BookmarkRows<'_, N> {
             || self.text(handle).is_some()
             || matches!(RowSlot::decode(handle), Some((index, RowSlot::Icon)) if self.window.subtitle(usize::from(index)).is_some())
     }
+    #[cfg(any(feature = "app-test", not(feature = "band-only")))]
     fn header_list(&self) -> u8 {
         0
     }

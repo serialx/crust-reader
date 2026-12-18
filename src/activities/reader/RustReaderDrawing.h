@@ -11,7 +11,9 @@ class MappedInputManager;
 void sampleUtilityFacts(const GfxRenderer& renderer, const MappedInputManager& input, XpUiUtilityFacts& facts);
 void sampleReaderChildTheme(const GfxRenderer& renderer, XpUiReaderTheme& theme, XpUiReaderThemeFacts& facts,
                             bool toolbar);
+#ifdef XP_APP_TEST
 void drawReaderHeader(const GfxRenderer& renderer, XpUiRect bounds, XpAppText title, bool list);
+#endif
 void drawReaderUtilityFooter(GfxRenderer& renderer, const MappedInputManager& input, XpUiRect clip,
                              const XpAppText* labels);
 void drawReaderToolbarIcon(const GfxRenderer& renderer, uint32_t icon, XpUiRect bounds, XpUiRect clip);

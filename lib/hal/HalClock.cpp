@@ -18,17 +18,23 @@ void HalClock::setTimezone(const char* posixTz) {
   state.last_poll_ms = 0;  // re-derive local time under the new rule immediately
 }
 
+XpHalClock* HalClock::readContext(XpHalClockServices& services) const {
+  services = {const_cast<HalClock*>(this),
+              [](void* ctx, XpHalCalendar* date) {
+                Rtc::DateTime dt;
+                auto& clock = *static_cast<HalClock*>(ctx);
+                if (!clock._sdkRtc.now(dt)) return false;
+                clock.lastReadMs = millis();
+                *date = {dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second};
+                return true;
+              },
+              []() { return static_cast<uint32_t>(millis()); }};
+  return &state;
+}
+
 bool HalClock::cachedUtc(time_t& out, bool cachedOnly) const {
-  XpHalClockServices services{const_cast<HalClock*>(this),
-                              [](void* ctx, XpHalCalendar* date) {
-                                Rtc::DateTime dt;
-                                auto& clock = *static_cast<HalClock*>(ctx);
-                                if (!clock._sdkRtc.now(dt)) return false;
-                                clock.lastReadMs = millis();
-                                *date = {dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second};
-                                return true;
-                              },
-                              []() { return static_cast<uint32_t>(millis()); }};
+  XpHalClockServices services;
+  readContext(services);
   if (cachedOnly) services.read = nullptr;
   int64_t utc;
   if (!xp_hal_clock_read(&state, &services, &utc)) return false;

@@ -326,10 +326,12 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
 #else
       .language = []() -> uint8_t { return static_cast<uint8_t>(I18N.getLanguage()); },
 #endif
+#ifdef XP_APP_TEST
       .header_draw =
           [](XpUiRect bounds, XpAppText title) {
             GUI.drawHeader(*target, rect(bounds), title.data ? cstr(title) : nullptr, nullptr, false);
           },
+#endif
       .footer_draw =
           [](const XpAppText* labels) {
             const auto mappedLabels =

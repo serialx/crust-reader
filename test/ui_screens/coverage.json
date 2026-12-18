@@ -140,6 +140,11 @@
       "reason": "Native storage and font leaves used by the Rust Home owner."
     },
     {
+      "source": "src/activities/RustHeader.cpp",
+      "status": "unsupported-profile",
+      "reason": "Buffered Home and reader headers use these services. X3 and X4 use band replay and exclude them under FREEINK_BAND_ONLY in RustHeader.cpp:3. HomeListBands tests the buffered path."
+    },
+    {
       "source": "src/activities/library/LibraryListActivity.cpp",
       "status": "captured",
       "groups": [

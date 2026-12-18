@@ -17,6 +17,9 @@ class HalClock {
   // Call after BoardConfig has selected the active device.
   void begin();
 
+  // Lend the same polling state and RTC callbacks to a synchronous Rust read.
+  XpHalClock* readContext(XpHalClockServices& services) const;
+
   // True if an RTC is present on this device
   bool isAvailable() const { return state.available; }
 

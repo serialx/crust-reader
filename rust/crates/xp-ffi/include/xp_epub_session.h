@@ -635,7 +635,9 @@ typedef struct XpEpubLeaves {
   uint8_t* (*framebuffer_view)(uint32_t* bytes);
   // Synchronous drawing leaves; inputs borrow storage held under the resource guard.
   void (*child_list_theme)(XpUiReaderTheme* out, XpUiReaderThemeFacts* facts, uint8_t toolbar);
+#ifdef XP_APP_TEST
   void (*child_header)(XpUiRect rect, XpAppText title, uint8_t list);
+#endif
   void (*child_utility_footer)(XpUiRect clip, const XpAppText* labels);
   // Rust lends the payload and output for one encode. Null output reports bitmap allocation failure.
   bool (*child_qr_encode)(XpAppText payload, uint8_t version, uint8_t* bitmap, size_t bytes);
@@ -762,8 +764,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 98 ? 1 : 0) - ((index) > 108 ? 1 : 0) - ((index) > 109 ? 1 : 0) - ((index) > 110 ? 1 : 0) -           \
    ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) -           \
    ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) -             \
-   ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 131
+   ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 130
 #endif
 #else
 #ifdef XP_APP_TEST
@@ -777,8 +779,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) >= 23 ? 2 : 0) - ((index) >= 120 ? 1 : 0) - ((index) >= 133 ? 1 : 0) - ((index) > 98 ? 1 : 0) -         \
    ((index) > 109 ? 1 : 0) - ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) -          \
    ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) -              \
-   ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 134
+   ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0))
+#define XP_EPUB_LEAF_COUNT 133
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
@@ -989,7 +991,9 @@ XP_EPUB_LEAF_OFFSET(image_read_window, 123);
 XP_EPUB_LEAF_OFFSET(display_source, 124);
 XP_EPUB_LEAF_OFFSET(framebuffer_view, 125);
 XP_EPUB_LEAF_OFFSET(child_list_theme, 126);
+#ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(child_header, 128);
+#endif
 XP_EPUB_LEAF_OFFSET(child_utility_footer, 129);
 XP_EPUB_LEAF_OFFSET(child_qr_encode, 130);
 #ifdef XP_APP_TEST

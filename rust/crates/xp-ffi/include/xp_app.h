@@ -387,7 +387,9 @@ typedef struct {
 #else
   XpAppLanguage language;
 #endif
+#ifdef XP_APP_TEST
   void (*header_draw)(XpUiRect rect, XpAppText title);
+#endif
   void (*footer_draw)(const XpAppText labels[4]);
 #ifdef XP_APP_TEST
   // Fixture-only callbacks (HOST-RETIRE); shipping composes directly in Rust.
@@ -532,7 +534,7 @@ static_assert(sizeof(XpAppCompatibility) == 3 * sizeof(void*));
 #ifdef XP_APP_TEST
 static_assert(sizeof(XpAppResources) == 43 * sizeof(void*));
 #else
-static_assert(sizeof(XpAppResources) == 36 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 35 * sizeof(void*));
 #endif
 static_assert(sizeof(XpHalRawInput) == 12);
 static_assert(offsetof(XpHalRawInput, auxiliary) == 1);

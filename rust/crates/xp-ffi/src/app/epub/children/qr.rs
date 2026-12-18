@@ -4,10 +4,7 @@ use super::{
 };
 use crate::app::abi;
 use core::ffi::c_void;
-use xp_core::{
-    glyph::GlyphTarget,
-    i18n::ids::{STR_BACK, STR_DISPLAY_QR},
-};
+use xp_core::{glyph::GlyphTarget, i18n::ids::STR_BACK};
 use xp_ui::{
     ffi::{Paint, SceneView},
     scene::{Arena, Command, Error, Rect, Refresh},
@@ -72,9 +69,18 @@ impl Drawing<'_> {
         let this = unsafe { &*context.cast::<Self>() };
         let command = unsafe { &*command };
         match command.resource {
-            utility::HEADER => unsafe {
-                (this.physical.header)(command.rect, this.services.translate(STR_DISPLAY_QR), 0)
-            },
+            utility::HEADER => {
+                #[cfg(any(feature = "app-test", not(feature = "band-only")))]
+                let title = unsafe { this.services.translate(xp_core::i18n::ids::STR_DISPLAY_QR) };
+                #[cfg(not(any(feature = "app-test", feature = "band-only")))]
+                unsafe {
+                    crate::app::header::reader(command.rect, title, false)
+                };
+                #[cfg(feature = "app-test")]
+                unsafe {
+                    (this.physical.header)(command.rect, title, 0)
+                }
+            }
             utility::FOOTER => {
                 let empty = abi::Text::from_terminated(b"\0");
                 let labels = [

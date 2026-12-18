@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from layout_instrument import bindings, function
+from layout_instrument import bindings
 
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / 'test'))
@@ -13,11 +13,8 @@ from rust_host import generated_i18n_directory
 
 sdk = root / 'freeink-sdk/libs/ui/FreeInkUI'
 archive = Path(sys.argv[1])
-painter = function((root / 'src/activities/util/KeyboardEntryActivity.cpp').read_text(), 'void KeyboardEntryActivity::paintKey(')
-font = re.search(r'props.labelText.font =\s*(.*?);', painter, re.S)[1]
-font = font.replace('ALL[layout]', 'ALL[s.layout]').replace('!symbols', '!s.symbols').replace('arena->snapshot.', 's.').replace('fui::GfxRendererTarget::FONT_SMALL', '0').replace('fui::GfxRendererTarget::FONT_BODY', '1')
 production = (root / 'test/keyboard_oracle/native_oracle/KeyboardLayoutSet.cpp.txt').read_text()
-source = '#include "'+str(root / 'test/keyboard_oracle/legacy_keyboard_wire.h')+'"\n' + bindings(root) + '\nnamespace keyboard_layouts { freeink::ui::KeyboardLayoutId startingLayout(); freeink::ui::KeyboardLayoutId next(freeink::ui::KeyboardLayoutId); }\n' + '\nint selectedFont(const XpUiKeyboardState& s) { return '+font+'; }\n' + '''
+source = '#include "'+str(root / 'test/keyboard_oracle/legacy_keyboard_wire.h')+'"\n' + bindings(root) + '\nnamespace keyboard_layouts { freeink::ui::KeyboardLayoutId startingLayout(); freeink::ui::KeyboardLayoutId next(freeink::ui::KeyboardLayoutId); }\n' + '\nextern "C" bool xp_test_keyboard_small_label(uint8_t, bool);\n' + '''
 #include <cassert>
 #include <cstring>
 struct { uint16_t keyboardLayouts = 1023; } SETTINGS;
@@ -29,9 +26,8 @@ int main() {
  assert(xp_ui_keyboard_enabled(UINT16_MAX, 0) == (1u << COUNT) - 1);
  for(uint8_t i=0;i<COUNT;++i) {
   I18N.language=ALL[i].language;
-  XpUiKeyboardState state{};state.layout=i;
-  assert(selectedFont(state)==(ALL[i].id==fui::KeyboardLayoutId::ArabicAr?0:1));
-  state.symbols=1;assert(selectedFont(state)==1);
+  assert(xp_test_keyboard_small_label(i, false)==(ALL[i].id==fui::KeyboardLayoutId::ArabicAr));
+  assert(!xp_test_keyboard_small_label(i, true));
   assert(xp_ui_keyboard_start(1023,uint8_t(I18N.language)) == i);
   assert(startingLayout() == ALL[i].id);
   for(uint16_t mask=1;mask<1024;++mask) {

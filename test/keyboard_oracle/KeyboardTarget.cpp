@@ -16,12 +16,25 @@
 #include <vector>
 
 #include "../panel_reference/BandPaint.h"
+#include "../ui_runtime/app_leaves.h"
 #include "BandComparison.h"
 #include "Trace.h"
 #include "keyboard-layout-bindings.inc"
 #include "legacy_keyboard_wire.h"
 void textGoldenGlyph(const EpdFontFamily&, uint32_t, int, int, EpdFontFamily::Style) {}
 void textGoldenScaled(int, uint32_t, int, int, EpdFontFamily::Style) {}
+extern "C" void xp_test_keyboard_key(const XpAppResources*, const XpUiCommand*, const XpUiKeyboardPaintKey*, uint8_t,
+                                     bool, bool);
+extern "C" void xp_app_test_text_paint(const XpAppResources*, const XpUiCommand*, XpUiRect, XpAppText);
+static GfxRenderer* target;
+static XpAppResources services;
+void setOwnerTestRenderer(GfxRenderer&);
+static XpAppText translated(uint16_t id) {
+  const char* text = id == uint16_t(StrId::STR_OK_BUTTON)      ? "OK"
+                     : id == uint16_t(StrId::STR_KEY_MODE_ABC) ? "abc"
+                                                               : "?123";
+  return {reinterpret_cast<const uint8_t*>(text), strlen(text)};
+}
 #define STR_OK_BUTTON "OK"
 #define STR_KEY_MODE_ABC "abc"
 #define STR_KEY_MODE_SYMBOLS "?123"
@@ -51,7 +64,16 @@ class KeyboardEntryActivity {
   std::unique_ptr<Arena> arena = std::make_unique<Arena>();
   explicit KeyboardEntryActivity(GfxRenderer& r) : renderer(r) {}
   static XpUiKeyboardLayouts layouts() { return ProductionKeyboardLayouts::layouts(); }
-  void paintKey(const XpUiCommand&);
+  void paintReference(const XpUiCommand&);
+  void paintKey(const XpUiCommand& command) {
+    const auto tables = layouts();
+    const auto index = command.resource - 0x100;
+    XpUiKeyboardPaintKey value{};
+    const auto& state = arena->snapshot;
+    assert(xp_ui_keyboard_paint_key(&state, &tables, index / 16, index % 16, &value));
+    xp_test_keyboard_key(&services, &command, &value, state.layout, state.symbols,
+                         state.symbols || (state.input_type == 2 && state.url_panel));
+  }
   void paintRow(const XpUiCommand&);
   void paintText(const XpUiCommand&, XpUiRect);
   bool validText(uint32_t) const;
@@ -91,6 +113,61 @@ int main() {
   renderer.setFontCacheManager(&cache);
   KeyboardEntryActivity owner(renderer);
   auto tables = owner.layouts();
+  target = &renderer;
+  setOwnerTestRenderer(renderer);
+  services = appTestResources();
+  services.translate = translated;
+  services.line_height = [](int32_t font) -> int32_t { return target->getFontMap().data(font)->advanceY; };
+  services.text_width = [](XpAppText text, int32_t font, uint8_t style) -> int32_t {
+    std::string line(reinterpret_cast<const char*>(text.data), text.len);
+    return target->getTextWidth(font, line.c_str(), static_cast<EpdFontFamily::Style>(style));
+  };
+  services.text_draw = [](const XpUiCommand* c, XpUiRect clip, XpAppText text) {
+    if (PreparedScreenText::preparingOrReplaying(*target))
+      target->drawUiText(*c, clip, reinterpret_cast<const char*>(text.data));
+    else
+      xp_app_test_text_paint(&services, c, clip, text);
+  };
+  // Exercise each actual SDK key in both ink directions, including scaled masks.
+  unsigned comparisons = 0;
+  for (int orientation = 0; orientation < 4; ++orientation) {
+    renderer.setOrientation(static_cast<GfxRenderer::Orientation>(orientation));
+    renderer.setClipRect(0, 0, renderer.getScreenWidth(), renderer.getScreenHeight());
+    for (uint8_t layout = 0; layout < keyboard_layouts::COUNT; ++layout)
+      for (uint8_t layer = 0; layer < (layout == 0 ? 7 : 4); ++layer) {
+        auto& state = owner.arena->snapshot;
+        xp_ui_keyboard_init(&state, 0, 0, layer >= 4 ? 2 : 0, 1023, 0);
+        state.layout = layout;
+        state.shifted = layer & 1;
+        state.symbols = layer == 2 || layer == 3;
+        state.url_panel = layer == 6;
+        state.show_language = 1;
+        for (uint8_t row = 0; row < 5; ++row)
+          for (uint8_t col = 0; col < 16; ++col) {
+            XpUiKeyboardPaintKey value{};
+            if (!xp_ui_keyboard_paint_key(&state, &tables, row, col, &value)) break;
+            for (uint8_t selected : {0, 1}) {
+              XpUiCommand key{};
+              key.resource = 0x100 + 16 * row + col;
+              key.rect = {33, 47, int16_t(orientation % 2 ? 23 : 43), int16_t(orientation % 2 ? 35 : 56)};
+              key.paint = selected;
+              display.pixels.fill(0x5a);
+              owner.paintReference(key);
+              const auto expected = display.pixels;
+              display.pixels.fill(0x5a);
+              owner.paintKey(key);
+              if (expected != display.pixels) {
+                fprintf(stderr, "Key mismatch orientation %d layout %u layer %u row %u col %u selected %u\n",
+                        orientation, layout, layer, row, col, selected);
+                std::abort();
+              }
+              ++comparisons;
+            }
+          }
+      }
+  }
+  assert(comparisons > 10000);
+  printf("%u key pixel comparisons passed\n", comparisons);
   XpUiPaint paint{&owner, nullptr, nullptr,
                   [](void* p, uint32_t id, uint32_t generation) -> uint8_t {
                     return generation == 1 && (id < 0x200 || static_cast<KeyboardEntryActivity*>(p)->validText(id));

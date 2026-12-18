@@ -82,7 +82,7 @@ output.with_name("splash_owner.inc").write_text(
 sys.path.insert(0, str(root / "test/keyboard_oracle"))
 from layout_instrument import bindings
 keys = (activities / "util/KeyboardEntryActivity.cpp").read_text()
-key_method = definition(keys, "void KeyboardEntryActivity::paintKey(")
+key_method = definition(keys, "const XpKeyboardAssets XP_KEYBOARD_ASSETS") + ";"
 side_hints = definition(theme, "void BaseTheme::drawSideButtonHints(")
 side_hints = side_hints.replace("BaseTheme::drawSideButtonHints", "drawSideButtonHints").replace(") const {", ") {")
 side_hints = side_hints.replace("gpio.hasTouch()", "false").replace("gpio.hasEdgeSideButtons()", "true")

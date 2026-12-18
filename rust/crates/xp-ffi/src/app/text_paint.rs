@@ -15,7 +15,7 @@ use xp_ui::scene::{Command, Rect};
 #[repr(C)]
 pub(crate) struct Facts {
     prepared: unsafe extern "C" fn(*mut c_void) -> bool,
-    plan: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
+    pub(super) plan: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
     pub(crate) flash: unsafe extern "C" fn(*const u8) -> bool,
 }
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]

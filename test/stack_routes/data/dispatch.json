@@ -1501,12 +1501,6 @@
       "loopTask(void*)"
     ]
   },
-  "void freeink::ui::button<0u>(freeink::ui::Frame<0u>&, freeink::ui::Rect, freeink::ui::ButtonProps const&)": {
-    "source": "freeink-sdk/libs/ui/FreeInkUI/include/components/controls/button.h:58",
-    "targets": [
-      "RecordingUiTarget::text(freeink::ui::Rect, char const*, freeink::ui::TextStyle)"
-    ]
-  },
   "void freeink::ui::button<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::ButtonProps const&)": {
     "source": "freeink-sdk/libs/ui/FreeInkUI/include/components/controls/button.h:58",
     "targets": [

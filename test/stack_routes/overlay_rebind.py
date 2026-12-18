@@ -362,10 +362,6 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             return metric + ("measure" if "unsigned char const*" in key else "line")
         return (
             key.replace(
-                "KeyboardEntryActivity::paintKey(XpUiCommand",
-                "KeyboardEntryActivity::paintKey(GfxRenderer&, XpUiCommand",
-            )
-            .replace(
                 "KeyboardEntryActivity::paintChrome(XpUiCommand const&, XpUiRect, XpAppText)",
                 "KeyboardEntryActivity::paintChrome(GfxRenderer&, MappedInputManager const&, XpUiCommand const&, "
                 "XpUiRect, XpAppText, XpAppText const*)",
@@ -405,7 +401,7 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
                 new = keyboard_painter(step)
                 if new == step:
                     continue
-                if new not in by_name and steps[i-1] in ("xp_keyboard_draw_key", "xp_keyboard_chrome"):
+                if new not in by_name and steps[i-1] == "xp_keyboard_chrome":
                     # The caller may contain the whole painter. Keep the source step
                     # until the linked route verifies its inlined body.
                     steps[i] = new

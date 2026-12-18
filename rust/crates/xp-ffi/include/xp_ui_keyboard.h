@@ -27,11 +27,14 @@ typedef struct {
   uint8_t centered, touch, x3, language;
   uint16_t strings[18];
 } XpUiKeyboardViewLayout;
+// The SDK owns these immutable, row-padded masks for the lifetime of the firmware.
 typedef struct {
-  char label[16], alternate[8];
-  int16_t value;
-  uint8_t kind, units, label_present, alternate_present;
-} XpUiKeyboardPaintKey;
+  int32_t body, small;
+  const uint8_t* (*shift24)(void);
+  const uint8_t* (*delete28)(void);
+  const uint8_t* (*globe24)(void);
+} XpKeyboardAssets;
+extern const XpKeyboardAssets XP_KEYBOARD_ASSETS;
 uint16_t xp_ui_keyboard_enabled(uint16_t configured, uint8_t language);
 
 // Launch storage is borrowed until release_launch, never retained by a callback.
@@ -49,9 +52,6 @@ XpUiKeyboardLayouts xp_keyboard_layouts(void);
 void xp_keyboard_snapshot(void* activity, XpUiKeyboardViewLayout* layout, uint16_t* configured, uint8_t* language);
 // Nonzero acquire locks TextLock; zero unlocks it. Acquire before ModelLock.
 void xp_keyboard_text_lock(void* activity, uint8_t acquire);
-// layout is a validated table id; symbols selects symbol-page styling; mode_abc selects the ABC label.
-void xp_keyboard_draw_key(void* activity, const XpUiCommand* command, const XpUiKeyboardPaintKey* key, uint8_t layout,
-                          uint8_t symbols, uint8_t mode_abc);
 // Chrome resource ids: 1 header, 2 front hints, 3 side hints. Text is a call-scoped loan.
 // Front hints read four NUL-terminated labels: back, select, left, right. Other ids ignore labels.
 void xp_keyboard_chrome(void* activity, const XpUiCommand* command, XpUiRect clip, XpAppText title,

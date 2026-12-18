@@ -5,6 +5,11 @@
 extern "C" {
 #endif
 typedef struct {
+  char label[16], alternate[8];
+  int16_t value;
+  uint8_t kind, units, label_present, alternate_present;
+} XpUiKeyboardPaintKey;
+typedef struct {
   void* context;
   // mode: 0 ink width, 1 logical advance, 2 paragraph direction (RTL=1).
   int32_t (*measure)(void*, int32_t font, const uint8_t*, uint32_t length, uint8_t mode);

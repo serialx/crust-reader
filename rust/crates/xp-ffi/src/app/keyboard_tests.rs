@@ -8,7 +8,7 @@ use std::{
 use xp_ui::{
     ffi::{Paint, SceneView},
     keyboard::{Layouts, Row, WireKey},
-    keyboard_view::{Layout, PaintKey},
+    keyboard_view::Layout,
     model::{self, Input},
     scene::{Command, Rect},
 };
@@ -399,16 +399,6 @@ unsafe extern "C" fn xp_keyboard_text_lock(p: *mut c_void, acquire: u8) {
     } else {
         assert!(c.text_locked.replace(false));
     }
-}
-#[no_mangle]
-unsafe extern "C" fn xp_keyboard_draw_key(
-    _: *mut c_void,
-    _: *const Command,
-    _: *const PaintKey,
-    _: u8,
-    _: u8,
-    _: u8,
-) {
 }
 #[no_mangle]
 unsafe extern "C" fn xp_keyboard_chrome(

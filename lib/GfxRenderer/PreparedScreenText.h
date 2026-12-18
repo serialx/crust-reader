@@ -4,9 +4,6 @@
 
 #include "PreparedUiLabel.h"
 
-namespace freeink::ui {
-class DrawTarget;
-}
 class PreparedGfxTarget;
 
 // The render lock serializes a presentation from its buffered draw through its last band.
@@ -23,8 +20,6 @@ class PreparedScreenText {
   static bool replaying(const GfxRenderer& renderer);
   static bool preparingOrReplaying(const GfxRenderer& renderer);
   bool finishPass();
-  static freeink::ui::DrawTarget* keyboardTarget(const GfxRenderer& renderer, freeink::ui::DrawTarget& buffered,
-                                                 int small, int body);
   static bool native(const GfxRenderer& renderer, int font, const char* text, int limit,
                      const PreparedUiLabel::NativeBox& box);
   void plain(int font, int x, int y, const char* text, bool black, EpdFontFamily::Style style, bool rotated);

@@ -1,21 +1,17 @@
+#include "KeyboardEntryActivity.h"
+
+#include <BoardConfig.h>
 #include <FreeInkUIGfxRenderer.h>
 #include <HalGPIO.h>
 #include <I18n.h>
-#if XP_UI_PREPARED_TEXT || (defined(XP_FBF_COMPARE) && XP_FBF_COMPARE)
-#include <PreparedScreenText.h>
-#endif
-
-#include <BoardConfig.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
 
 #include "CrossPointSettings.h"
-#include "KeyboardEntryActivity.h"
 #include "KeyboardLayoutSet.h"
 #include "activities/OwnedLegacyActivity.h"
-#include "components/RecordingUiTarget.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
@@ -126,51 +122,9 @@ XpUiKeyboardViewLayout KeyboardEntryActivity::viewLayout() const {
   return out;
 }
 
-void KeyboardEntryActivity::paintKey(GfxRenderer& renderer, const XpUiCommand& command,
-                                     const XpUiKeyboardPaintKey& value, uint8_t layout, bool symbols, bool modeAbc) {
-  const fui::KeyboardKey key{value.label_present ? value.label : nullptr,
-                             nullptr,
-                             static_cast<fui::KeyKind>(value.kind),
-                             fui::StateNormal,
-                             value.value,
-                             value.units,
-                             true,
-                             value.alternate_present ? value.alternate : nullptr};
-  const fui::KeyboardRow row{&key, 1, 0};
-  const fui::KeyboardLayout keys{&row, 1};
-  fui::GfxRendererTarget target(renderer);
-  target.setFont(fui::GfxRendererTarget::FONT_SMALL, SMALL_FONT_ID);
-  target.setFont(fui::GfxRendererTarget::FONT_BODY, UI_12_FONT_ID);
-  fui::InteractionBuffer<0> noHits;
-#if XP_UI_PREPARED_TEXT || (defined(XP_FBF_COMPARE) && XP_FBF_COMPARE)
-#if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3) || defined(XP_HOME_BAND_TEST)
-  RecordingUiTarget recording(target, renderer);
-  auto* output = PreparedScreenText::keyboardTarget(renderer, recording, SMALL_FONT_ID, UI_12_FONT_ID);
-#else
-  auto* output = PreparedScreenText::keyboardTarget(renderer, target, SMALL_FONT_ID, UI_12_FONT_ID);
-#endif
-  if (!output) return;
-  fui::Frame<0> frame(*output, target.deviceContext(), {}, noHits);
-#else
-  fui::Frame<0> frame(target, target.deviceContext(), {}, noHits);
-#endif
-  fui::KeyboardProps props;
-  props.layout = &keys;
-  props.selectedIndex = command.paint ? 0 : -1;
-  props.okLabel = tr(STR_OK_BUTTON);
-  props.modeLabel = modeAbc ? tr(STR_KEY_MODE_ABC) : tr(STR_KEY_MODE_SYMBOLS);
-  props.labelText.font = keyboard_layouts::ALL[layout].id == fui::KeyboardLayoutId::ArabicAr && !symbols
-                             ? fui::GfxRendererTarget::FONT_SMALL
-                             : fui::GfxRendererTarget::FONT_BODY;
-  props.altText.font = fui::GfxRendererTarget::FONT_SMALL;
-  props.background = fui::Paint::none();
-  props.uniformKeyWidth = false;
-  const auto r = command.rect;
-  fui::keyboard(frame,
-                fui::Rect{static_cast<int16_t>(r.x - 4), static_cast<int16_t>(r.y - 4), static_cast<int16_t>(r.w + 8),
-                          static_cast<int16_t>(r.h + 8)},
-                props);
-}
+const XpKeyboardAssets XP_KEYBOARD_ASSETS{
+    UI_12_FONT_ID, SMALL_FONT_ID, [] { return fui::lucideArrowBigUpIcon24().data; },
+    [] { return fui::lucideDeleteIcon28().data; }, [] { return fui::lucideGlobeIcon24().data; }};
 
 void KeyboardEntryActivity::paintChrome(GfxRenderer& renderer, const MappedInputManager& mappedInput,
                                         const XpUiCommand& command, XpUiRect clip, XpAppText text,
@@ -211,11 +165,6 @@ void xp_keyboard_snapshot(void* activity, XpUiKeyboardViewLayout* layout, uint16
   if (language) *language = static_cast<uint8_t>(I18N.getLanguage());
 }
 void xp_keyboard_text_lock(void* activity, uint8_t acquire) { keyboard(activity).textLock(acquire != 0); }
-void xp_keyboard_draw_key(void* activity, const XpUiCommand* command, const XpUiKeyboardPaintKey* key, uint8_t layout,
-                          uint8_t symbols, uint8_t modeAbc) {
-  KeyboardEntryActivity::paintKey(activity ? keyboard(activity).displayRenderer() : renderer, *command, *key, layout,
-                                  symbols != 0, modeAbc != 0);
-}
 void xp_keyboard_chrome(void* activity, const XpUiCommand* command, XpUiRect clip, XpAppText title,
                         const XpAppText* labels) {
   KeyboardEntryActivity::paintChrome(activity ? keyboard(activity).displayRenderer() : renderer,

@@ -24,12 +24,7 @@ void testCrashBands(GfxRenderer&, HalDisplay&);
 void textGoldenGlyph(const EpdFontFamily&, uint32_t, int, int, EpdFontFamily::Style) {}
 void textGoldenScaled(int, uint32_t, int, int, EpdFontFamily::Style) {}
 
-struct KeyboardEntryActivity {
-  static void paintKey(GfxRenderer&, const XpUiCommand&, const XpUiKeyboardPaintKey&, uint8_t, bool, bool);
-};
-#define tr(key) xp_i18n_get(0, uint16_t(StrId::key))
 #include "app_keyboard.inc"
-#undef tr
 
 namespace {
 GfxRenderer* gfx;
@@ -37,6 +32,9 @@ HalDisplay* panel;
 enum class Screen { Keyboard, Settings, Network, Confirmation, Message, Crash, Interval };
 Screen screen;
 bool releaseBands = false;
+// The frozen field layout uses 20 px. Once the key painter acquires its
+// target, the SDK key reference uses the real font advance, including in band replay.
+bool paintingKeyboard = false;
 XpAppText text(const char* value) { return {reinterpret_cast<const uint8_t*>(value), strlen(value)}; }
 const char* chars(XpAppText value) { return reinterpret_cast<const char*>(value.data); }
 XpUiRect bounds() { return {0, 0, int16_t(gfx->getScreenWidth()), int16_t(gfx->getScreenHeight())}; }
@@ -92,9 +90,9 @@ extern "C" void xp_keyboard_snapshot(void*, XpUiKeyboardViewLayout* l, uint16_t*
   l->field_normal = 1;
   l->field_cursor = 2;
 }
-extern "C" void xp_keyboard_draw_key(void*, const XpUiCommand* c, const XpUiKeyboardPaintKey* key, uint8_t layout,
-                                     uint8_t symbols, uint8_t modeAbc) {
-  KeyboardEntryActivity::paintKey(*gfx, *c, *key, layout, symbols, modeAbc);
+extern "C" void* xp_test_keyboard_plan() {
+  paintingKeyboard = true;
+  return gfx->currentPlan();
 }
 extern "C" void xp_keyboard_chrome(void*, const XpUiCommand* c, XpUiRect, XpAppText title, const XpAppText*) {
   if (c->resource == 1)
@@ -233,7 +231,9 @@ int main(int argc, char** argv) {
   };
   resources.text_draw = [](const XpUiCommand* c, XpUiRect clip, XpAppText t) { gfx->drawUiText(*c, clip, chars(t)); };
   resources.text_width = [](XpAppText t, int32_t, uint8_t) -> int32_t { return t.len * 8; };
-  resources.line_height = [](int32_t) -> int32_t { return 20; };
+  resources.line_height = [](int32_t font) -> int32_t {
+    return paintingKeyboard ? gfx->getFontMap().data(font)->advanceY : 20;
+  };
   const XpAppPlatform platform{&legacy, &resources, &runtime, &epub};
   XpAppCompatibility compat{};
   assert(xp_app_init(&platform, &compat) == XP_APP_OK);
@@ -260,6 +260,7 @@ int main(int argc, char** argv) {
     else {
       XpAppRenderToken token{panel};
       xp_app_render(&token);
+      paintingKeyboard = false;
     }
   };
   if (releaseBands) {

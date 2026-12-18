@@ -973,8 +973,10 @@ share this workspace and add no visual-string allocation. The small C++ bidi
 wrapper also serves dictionary and selection callers. Keyboard layout and
 image replay determine paragraph direction in Rust. They borrow the same
 font registry as Wi-Fi for ink width, layout advance and line height, using
-the full byte span even for an unterminated cursor prefix. The SDK still paints
-individual keys.
+the full byte span even for an unterminated cursor prefix. Rust paints each
+key on both the live screen and replay. It uses the App text painter for
+labels and the SDK's static masks for Shift, Delete and the language switch.
+The SDK still supplies layout rows and key data.
 Those native wrappers use the shared compile-time workspace constants in
 `xp_ffi.h`; Rust checks them against its actual layout during compilation.
 They do not call Rust for workspace metadata, including on warm reuse.

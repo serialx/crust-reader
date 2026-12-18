@@ -129,10 +129,10 @@ __attribute__((weak)) void xp_keyboard_release_launch(void*) { std::abort(); }
 __attribute__((weak)) XpUiKeyboardLayouts xp_keyboard_layouts() { std::abort(); }
 __attribute__((weak)) void xp_keyboard_snapshot(void*, XpUiKeyboardViewLayout*, uint16_t*, uint8_t*) { std::abort(); }
 __attribute__((weak)) void xp_keyboard_text_lock(void*, uint8_t) { std::abort(); }
-__attribute__((weak)) void xp_keyboard_draw_key(void*, const XpUiCommand*, const XpUiKeyboardPaintKey*, uint8_t,
-                                                uint8_t, uint8_t) {
-  std::abort();
-}
+static const uint8_t* noKeyboardMask() { std::abort(); }
+__attribute__((weak)) extern const XpKeyboardAssets XP_KEYBOARD_ASSETS{0, 0, noKeyboardMask, noKeyboardMask,
+                                                                       noKeyboardMask};
+__attribute__((weak)) void* xp_test_keyboard_plan() { return nullptr; }
 __attribute__((weak)) void xp_keyboard_chrome(void*, const XpUiCommand*, XpUiRect, XpAppText, const XpAppText*) {
   std::abort();
 }

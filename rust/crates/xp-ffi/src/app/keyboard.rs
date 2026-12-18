@@ -17,6 +17,10 @@ use xp_ui::{
     scene::{Command, Rect, Refresh, Scene},
 };
 
+#[cfg(all(not(test), any(not(feature = "app-test"), feature = "sd-font-catalog")))]
+#[path = "keyboard_paint.rs"]
+mod paint;
+
 pub(super) use abi::KeyboardLaunch as Launch;
 extern "C" {
     fn xp_keyboard_launch(activity: *mut c_void, out: *mut Launch);
@@ -29,14 +33,6 @@ extern "C" {
         language: *mut u8,
     );
     fn xp_keyboard_text_lock(activity: *mut c_void, acquire: u8);
-    fn xp_keyboard_draw_key(
-        activity: *mut c_void,
-        command: *const Command,
-        key: *const PaintKey,
-        layout: u8,
-        symbols: u8,
-        mode_abc: u8,
-    );
     fn xp_keyboard_chrome(
         activity: *mut c_void,
         command: *const Command,
@@ -270,16 +266,12 @@ unsafe impl Host for NativeHost {
         };
     }
     fn key(&self, command: &Command, key: &PaintKey, layout: u8, symbols: bool, mode_abc: bool) {
+        #[cfg(all(not(test), any(not(feature = "app-test"), feature = "sd-font-catalog")))]
         unsafe {
-            xp_keyboard_draw_key(
-                self.object.as_ptr(),
-                command,
-                key,
-                layout,
-                symbols.into(),
-                mode_abc.into(),
-            )
+            paint::key(self.app.resources, command, key, layout, symbols, mode_abc)
         };
+        #[cfg(any(test, all(feature = "app-test", not(feature = "sd-font-catalog"))))]
+        let _ = (command, key, layout, symbols, mode_abc);
     }
     fn text(&self, command: &Command, clip: Rect, terminated: &[u8]) {
         unsafe {
@@ -362,9 +354,7 @@ mod replay {
             unsafe { chrome(self.0, ptr::null_mut(), c, clip, title) };
         }
         fn draw_key(&self, c: &Command, key: &PaintKey, layout: u8, symbols: bool, abc: bool) {
-            unsafe {
-                xp_keyboard_draw_key(ptr::null_mut(), c, key, layout, symbols.into(), abc.into())
-            };
+            unsafe { paint::key(self.0, c, key, layout, symbols, abc) };
         }
         fn draw_text(&self, c: &Command, clip: Rect, text: &[u8]) {
             unsafe { self.0.draw_text(c, clip, abi::Text::from_terminated(text)) };

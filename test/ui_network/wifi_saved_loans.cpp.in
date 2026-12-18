@@ -48,7 +48,6 @@ extern "C" void xp_keyboard_text_lock(void*, uint8_t acquire) {
   assert(keyboardLocked != bool(acquire));
   keyboardLocked = acquire;
 }
-extern "C" void xp_keyboard_draw_key(void*, const XpUiCommand*, const XpUiKeyboardPaintKey*, uint8_t, uint8_t, uint8_t) {}
 extern "C" void xp_keyboard_chrome(void*, const XpUiCommand*, XpUiRect, XpAppText, const XpAppText*) {}
 // MAIN
 int main(int argc, char** argv) {

@@ -169,16 +169,20 @@ def qualify(spec, functions, blocks, att, work, proof):
             assert f"<{target}>" in blocks[chain[i-1]], (label,target)
             bind(stamp, target, "src/components/ListBandPresentation.cpp:138, SimpleScreenPresentation.cpp:337 and rust/crates/xp-ffi/src/app/keyboard.rs:166-180")
             chain[i:i+4] = capture
-            for i, name in enumerate(chain):
-                if name.startswith("freeink::ui::GfxRendererTarget::text("):
-                    recorder = name.replace("freeink::ui::GfxRendererTarget", "RecordingUiTarget")
-                    vtable("RecordingUiTarget", 44, recorder)
-                    owner = next((n for n in functions if n.startswith("KeyboardEntryActivity::paintKey(")),
-                                 "xp_keyboard_draw_key")
-                    assert "vtable for RecordingUiTarget+0x8" in blocks[owner]
-                    bind(chain[i-1], recorder, "src/activities/util/KeyboardEntryActivity.cpp:160-166, src/components/RecordingUiTarget.h:32 and FreeInkUI/include/components/controls/button.h:84,91")
-                    chain.insert(i, recorder)
-                    break
+            # The row callback now paints each key directly. The same App painter
+            # handles the fast width probe, single-line truncation and glyph miss.
+            assert "xp_keyboard_draw_key" not in functions
+            i = chain.index("xp_keyboard_draw_key")
+            key = "xp_ffi::app::keyboard::paint::key"
+            paint = [key, "xp_ffi::app::text_paint::paint", "xp_ffi::app::text_paint::draw"]
+            if "xp_native_draw_pixels" in chain:
+                chain[i:chain.index("xp_native_draw_pixels")+1] = [*paint, "<xp_ffi::text_run::Run>::paint_styled"]
+            elif "-truncate-" in label:
+                fit = "<xp_ffi::app::text_fit::Fit>::"
+                chain[i:chain.index("xp_native_width")] = [*paint, fit + "wrap", fit + "truncate",
+                    fit + "truncate::{closure#1}", fit + "measure", "<xp_ffi::app::abi::Resources>::text_width"]
+            else:
+                chain[i:chain.index("xp_native_width")+1] = [*paint, "<xp_ffi::text_run::Run>::width_styled"]
             if old_font in chain:
                 i = chain.index(old_font)
                 chain[i:i+3] = [glyph + "_slot", "xp_ffi::font_sd::metrics::glyph"]

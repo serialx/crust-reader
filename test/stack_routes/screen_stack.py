@@ -702,9 +702,9 @@ def resident_headers(im, routes, names, linked, continuation, record):
     # The title uses the file metric scope, as on keyboard labels.
     font = names(routes["rust-keyboard-sdk-key-truncate-sd-open"])
     width = im.one("GfxRenderer::getTextWidth(")
-    truncate = next(n for n in font if n.startswith("GfxRenderer::truncatedText"))
-    linked(text, truncate, width)
-    first_width = font[font.index(width):]
+    truncate, = (n for n in im.outgoing(text) if n.startswith("GfxRenderer::truncatedText"))
+    linked(text, truncate, width, "xp_native_width")
+    first_width = [width] + font[font.index("xp_native_width"):]
     for screen, path in (("crash", crash_path), ("settings", settings[:plan+4])):
         root = path + [stamp] + widget
         continuation("resident/" + screen + "/header", "render", root[:-1], sdk)

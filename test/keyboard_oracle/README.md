@@ -4,7 +4,7 @@ Production keyboard scenes enter the Rust renderer directly. `KeyboardTarget`
 uses the native entry into that same renderer for packed-pixel and band parity;
 historical `app-test` owner fixtures keep their test-only scene observer. The
 `ui_runtime_abi` direct-scene case checks separate physical/resource contexts,
-scan/band metadata and rejection before writes. SDK key painters are retained.
+scan/band metadata and rejection before writes. The SDK key painter is the host pixel reference.
 
 `record.py` compiles the original keyboard state methods, URL tables,
 layout-set policy and ButtonNavigator against the pinned SDK's real layouts.
@@ -33,8 +33,10 @@ and compares both frozen byte streams. Original method bodies are read from
 `git show ba6860d8`, so the firmware contains no legacy keyboard implementation.
 
 CTest also checks wire layout, SDK label bounds, atomic capacity failures, and
-a 10 KB zero-advance field. `KeyboardTarget` extracts the actual C++ resource
-painters and the original field renderer. It compares normal, full-field and
+a 10 KB zero-advance field. `KeyboardTarget` compares the Rust key painter and
+App text path with the frozen SDK call on every layout, shift and symbol
+layer, selected and unselected, in all four orientations. It also extracts
+the original field renderer. It compares normal, full-field and
 long entries across four orientations, text/password/URL modes and cursor modes,
 and compares full-frame rendering with guarded 16-row bands. `KeyboardAllocation`
 extracts the frozen pre-owner allocation, update/retry and view-build methods;
@@ -44,7 +46,7 @@ scratch fails.
 It also checks that touch queries use the painted layout until the next frame
 is published, and that ordinary password key taps allocate no cursor scratch.
 Compact row resources use the same Rust geometry walker as the expanded golden
-commands; the target test paints those rows through the actual facade.
+commands; the target test paints those rows with the Rust key painter.
 Run all keyboard checks with `ctest --test-dir build/test -R keyboard_ --output-on-failure`.
 
 `KeyboardTouch` compares 16,384 deterministic input frames directly with the

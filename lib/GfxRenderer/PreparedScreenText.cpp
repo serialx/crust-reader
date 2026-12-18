@@ -67,7 +67,6 @@ class Sequence {
 struct PreparedScreenText::Layout {
   Sequence<PreparedUiLabel, 8> labels;
   Sequence<Metric, 8> metrics;
-  std::unique_ptr<PreparedGfxTarget> keyboard;
 };
 
 PreparedScreenText::PreparedScreenText(const GfxRenderer& renderer)
@@ -120,22 +119,6 @@ bool PreparedScreenText::replaying(const GfxRenderer& renderer) {
 }
 
 bool PreparedScreenText::preparingOrReplaying(const GfxRenderer& renderer) { return renderer.preparedText != nullptr; }
-
-freeink::ui::DrawTarget* PreparedScreenText::keyboardTarget(const GfxRenderer& renderer,
-                                                            freeink::ui::DrawTarget& buffered, int small, int body) {
-  auto* frame = renderer.preparedText;
-  if (!frame) return &buffered;
-  if (!frame->layout) return nullptr;
-  auto& keyboard = frame->layout->keyboard;
-  if (!keyboard && frame->phase == Phase::Preparing) {
-    keyboard = makeUniqueNoThrow<PreparedGfxTarget>(renderer, small, body, 0, small);
-    if (!keyboard) {
-      LOG_ERR("FBF", "Cannot allocate %zu keyboard text target bytes", sizeof(PreparedGfxTarget));
-      frame->phase = Phase::Failed;
-    }
-  }
-  return keyboard.get();
-}
 
 bool PreparedScreenText::native(const GfxRenderer& renderer, int font, const char* text, int limit,
                                 const PreparedUiLabel::NativeBox& box) {

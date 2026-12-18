@@ -128,6 +128,19 @@ enum Mode {
     Cover,
 }
 
+// The key lends its row-padded SDK mask and the active target under the render lock.
+pub(super) unsafe fn key(g: &mut GlyphTarget, bits: *const u8, size: u16, rect: Rect, black: bool) {
+    mask(
+        g,
+        bits,
+        size,
+        rect,
+        black,
+        Mode::List,
+        core::ptr::null_mut(),
+    );
+}
+
 unsafe fn mask(
     g: &mut GlyphTarget,
     bits: *const u8,
@@ -166,7 +179,7 @@ unsafe fn mask(
     } else {
         None
     };
-    // Center toolbar icons at native size. Lists use the SDK's 8.8 Contain scale.
+    // Center toolbar icons at native size. Lists and keys use the SDK's 8.8 Contain scale.
     let side = i32::from(size);
     let w = i32::from(rect.w);
     let h = i32::from(rect.h);

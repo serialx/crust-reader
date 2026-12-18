@@ -32,8 +32,6 @@ class KeyboardEntryActivity : public Activity {
   }
   static XpUiKeyboardLayouts layouts();
   XpUiKeyboardViewLayout viewLayout() const;
-  static void paintKey(GfxRenderer&, const XpUiCommand&, const XpUiKeyboardPaintKey&, uint8_t layout, bool symbols,
-                       bool modeAbc);
   static void paintChrome(GfxRenderer&, const MappedInputManager&, const XpUiCommand&, XpUiRect clip, XpAppText title,
                           const XpAppText* labels);
   GfxRenderer& displayRenderer() { return renderer; }

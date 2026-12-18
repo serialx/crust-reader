@@ -56,7 +56,6 @@ inherited WiFi.paint R1b # Shared SDK UI font references; references are not pro
 inherited WiFi.plugin_drain R3a # Native persistence/state/store or shared app relay.
 inherited XP_NETWORK_MODES_PHYSICAL R3a # Native persistence/state/store or shared app relay.
 inherited XP_WIFI_PHYSICAL R3a # Native persistence/state/store or shared app relay.
-deferred xp_keyboard_draw_key R6 # Deferred child dialog/keyboard bridge.
 inherited xp_native_render_target R1b # Target query references font paths; audit says the branch is unreachable.
 deferred xp_settings_shell_theme_reload R5 # Deferred text settings shell.
 
@@ -149,7 +148,6 @@ import xp_dialog_release_launch # Existing direct native ABI at 5ff7aa05; review
 import xp_display_platform_increment # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_chrome # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_deliver # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-import xp_keyboard_draw_key # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_launch # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_layouts # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_release_launch # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
@@ -353,7 +351,6 @@ owned Modes.paint xp_book_bidi_should_shape textm # The checked label hook tests
 owned WiFi.paint xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned XP_NETWORK_MODES_PHYSICAL xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned XP_WIFI_PHYSICAL xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned xp_keyboard_draw_key xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_home_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_render_target xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
@@ -1062,7 +1059,6 @@ owned xp_native_shape xp_utf8_encode textm # 472021cb encodes visual-order chara
 import xp_native_shape_scope # 472021cb scopes the last SD shaping face to incremental chapter or frame work. No callbacks.
 owned Legacy.create xp_sd_release_for_storage font_registry # 5c4e609c disconnects reader and UI file owners before font download or deletion under RenderLock.
 
-owned xp_keyboard_draw_key xp_ui_plan_image ui_plan # Preserve the keyboard icon mask during recording.
 
 import xp_vocabulary_enabled # Reads the current setting on the loop task without callbacks or retention.
 import xp_vocabulary_append # Borrows the successful root lookup and metadata synchronously before moving the definition. No callbacks or retained pointers.
@@ -1076,6 +1072,7 @@ owned xp_vocabulary_append xp_utf8_encode DICTIONARY-RESULT # Encode the bounded
 owned xp_vocabulary_append xp_utf8_safe_truncate DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
 
 import XP_APP_TEXT_FACTS # Query the locked prepared label pass and plan, and whether a glyph bitmap is in flash. No calls into Rust.
+import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.
 import xp_reader_clock # Session timestamps borrow one bool out-parameter and the existing HAL clocks synchronously.
 import xp_reader_history # The history append borrows path and title only until return. No callbacks or retained pointers.

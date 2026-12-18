@@ -263,7 +263,11 @@ sessions and definition decoding. It releases search files before loading data.
 Lookup releases its background reader Page before opening Definition.
 Application retains the lookup owner and its Dictionary until Definition and
 any selection child have exited. `ClipSelectionActivity` remains native and
-borrows Pages from `DefinitionPayload`. On return, the generic `with_result`
+borrows Pages from `DefinitionPayload`. For buffered drawing it lends the packed
+page, frozen selection and word bounds to [Rust selection resources](../../rust/crates/xp-ffi/src/app/epub/children/selection_resources.rs).
+Rust validates handles and paints the page, selection, action labels and footer.
+The activity ends the font frame after refresh. The band path uses its existing
+prepared rows and shares the footer labels. On return, the generic `with_result`
 continuation destroys the child under RenderLock, restores and publishes the
 parent, then unlocks before delivering the result. Only `RESULT_CLIPPING`,
 including cancellation, enters Definition selection processing; other child

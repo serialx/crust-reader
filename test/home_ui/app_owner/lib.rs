@@ -103,6 +103,12 @@ mod font_registry {
     }
 }
 mod font_runtime {
+    pub(crate) unsafe fn begin(_: *const core::ffi::c_void) {
+        panic!("owner fixture must use its scene observer");
+    }
+    pub(crate) unsafe fn finish(_: *const core::ffi::c_void) {
+        panic!("owner fixture must use its scene observer");
+    }
     pub(crate) unsafe fn scanning(_: *const core::ffi::c_void) -> u8 {
         panic!("owner fixture must use its scene observer");
     }
@@ -144,6 +150,9 @@ mod page_render {
             pub inverted: u8,
         }
         pub(crate) unsafe fn xp_native_render_target(_: *mut Target) -> u8 {
+            panic!("owner fixture must use its scene observer");
+        }
+        pub(crate) unsafe fn paint(_: &[u8], _: &Target, _: &Request) -> u32 {
             panic!("owner fixture must use its scene observer");
         }
         // Only the ownership contract is observed in this fixture.

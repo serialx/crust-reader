@@ -1,13 +1,11 @@
 #pragma once
 
 #include <Epub/Page.h>
-#include <FontCacheManager.h>
 #include <xp_ui_dictionary.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -55,7 +53,6 @@ class ClipSelectionActivity final : public RustActivityAdapter {
   size_t pageCount() const { return borrowedPages.empty() ? pages.size() : borrowedPages.size(); }
   const Page& pageAt(size_t index) const { return *(borrowedPages.empty() ? pages[index] : borrowedPages[index]); }
   bool paintSelectionBands(const XpUiScene& scene);
-  bool isLookup() const { return mode != Mode::Clip; }
   void confirmSelection(ClippingResult::Action action = ClippingResult::Action::Clip);
   void loopButtons();
   void drainRejectedTouch();
@@ -86,7 +83,9 @@ class ClipSelectionActivity final : public RustActivityAdapter {
   const XpUiSelectionWord* wireWords() const { return words.get(); }
   XpUiSelectionLayout sampleLayout() const;
   void applySelection(const XpUiSelectionUpdate&);
-  XpUiPaint rustResources() override;
+#if !FREEINK_BAND_ONLY
+  bool paintBufferedSelection(const XpUiScene& scene);
+#endif
   void rustSceneFailed() override {
     state.pending_count = state.dragging = state.repeating = state.moved = 0;
     state.last_repeat = state.dwell_since = 0;
@@ -100,6 +99,4 @@ class ClipSelectionActivity final : public RustActivityAdapter {
     else
       cancel();
   }
-  // Keep the cache through overlays, footer and refresh, then release it for this frame.
-  std::optional<FontCacheManager::PrewarmScope> framePrewarm;
 };

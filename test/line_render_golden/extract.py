@@ -46,7 +46,24 @@ parts += ['void ClipSelectionActivity::drawSelection(int first, int last) {\n' +
       HalDisplay::DISPLAY_WIDTH, HalDisplay::DISPLAY_HEIGHT, HalDisplay::DISPLAY_WIDTH_BYTES,
       0, HalDisplay::DISPLAY_HEIGHT, {clip[0], clip[1], clip[0] + clip[2], clip[1] + clip[3]},
       static_cast<uint8_t>(renderer.getOrientation()), static_cast<uint8_t>(renderer.getRenderMode()), 0, 0, 0};
-  if (!xp_ui_selection_paint(&state, words.get(), wordCount, &layout, &target)) abort();
+  const auto bytes = pageAt(currentPageOffset).sourceBytes();
+  XpUiSelectionFrame frame{&state, &layout, words.get(), uint32_t(wordCount), bytes.data(), bytes.size(), fontId,
+                           marginLeft, marginTop, false};
+  const auto paint = xp_ui_selection_resources(&frame);
+  for (uint32_t id = 0; id <= XP_UI_DICT_BOOKMARK + 1; ++id) {
+    const bool expected = (id >= XP_UI_DICT_PAGE && id <= XP_UI_DICT_FOOTER) ||
+                          (id >= XP_UI_DICT_LOOKUP && id <= XP_UI_DICT_BOOKMARK);
+    if (paint.resource_valid(paint.context, id, 1) != expected || paint.resource_valid(paint.context, id, 0) ||
+        paint.resource_valid(paint.context, id, 2)) abort();
+  }
+  const XpUiRect rect{int16_t(clip[0]), int16_t(clip[1]), int16_t(clip[2]), int16_t(clip[3])};
+  XpUiCommand command{};
+  command.resource = XP_UI_DICT_PAGE;
+  paint.resource(paint.context, &target, &command, rect);
+  if (!frame.prewarmed || renderer.getFontCacheManager()->isScanning()) abort();
+  command.resource = XP_UI_DICT_SELECTION;
+  paint.resource(paint.context, &target, &command, rect);
+  xp_font_frame_end(renderer.getFontMap().raw());
 }
 ''']
 output.write_text('\n'.join(parts))

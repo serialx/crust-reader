@@ -7,7 +7,7 @@ extern "C" {
 
 // Private dictionary/selection family. All pointers borrow immutable owner
 // storage for the synchronous call. No callback retains pointers or reenters a
-// scene builder/renderer. The selection paint entry only calls font leaves.
+// scene builder/renderer.
 typedef struct {
   int16_t x, y, width, height;
   uint16_t row;
@@ -69,13 +69,21 @@ XpUiSelectionUpdate xp_ui_selection_buttons(XpUiSelectionState*, const XpUiSelec
 uint8_t xp_ui_selection_view(const XpUiSelectionState*, const XpUiSelectionWord*, uint32_t count,
                              const XpUiSelectionLayout*, const XpUiSelectionPainted*, const XpUiBuffer*,
                              XpUiSelectionPainted*, XpUiScene*);
-// Paints a frozen selection resource into a caller-owned packed full/band target.
-// Word storage is owned by ClipSelectionActivity until exit; RenderLock prevents
-// destruction/replacement. Input changes indices only, never these records.
-uint8_t xp_ui_selection_paint(const XpUiSelectionState*, const XpUiSelectionWord*, uint32_t count,
-                              const XpUiSelectionLayout*, const XpGlyphTarget*);
-// Resources emitted by view: page, selected span, footer, handles and action
-// text. Geometry is emitted in Rust; C++ binds pages and existing text services.
+// Buffered selector resources borrow the frozen frame through drawUiScene.
+// The caller ends the font frame after publication and refresh if prewarmed.
+typedef struct {
+  const XpUiSelectionState* state;
+  const XpUiSelectionLayout* layout;
+  const XpUiSelectionWord* words;
+  uint32_t count;
+  const uint8_t* bytes;
+  size_t len;
+  int32_t font, x, y;
+  bool prewarmed;
+} XpUiSelectionFrame;
+XpUiPaint xp_ui_selection_resources(XpUiSelectionFrame*);
+
+// Resource handles emitted by the dictionary and selection scenes.
 enum {
   XP_UI_DICT_PAGE = 1,
   XP_UI_DICT_SELECTION,

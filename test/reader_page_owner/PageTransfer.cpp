@@ -46,10 +46,6 @@ bool ClipSelectionActivity::handleHomeGesture() {
   assert(false);
   return false;
 }
-XpUiPaint ClipSelectionActivity::rustResources() {
-  assert(false);
-  return {};
-}
 void ClipSelectionActivity::cancel() { assert(false); }
 
 extern "C" void xp_epub_test_page_query(const XpEpubPageView*, const XpEpubLeaves*, uint16_t, uint16_t, int32_t,

@@ -68,6 +68,8 @@ mod lookup_bands;
 mod lookup_view;
 mod selection_owned;
 pub(in crate::app::epub) mod selection_physical;
+#[cfg(not(feature = "band-only"))]
+mod selection_resources;
 mod selection_scene;
 
 #[cfg(all(test, feature = "app-test"))]

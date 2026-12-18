@@ -43,6 +43,12 @@ struct DictionaryDefinitionActivity {
   int measureSpan(int font, const char* bytes, size_t n, EpdFontFamily::Style family = EpdFontFamily::REGULAR) const;
   bool buildPlainSelectionPages();
 };
+static GfxRenderer* activeRenderer;
+extern "C" uint8_t xp_native_render_target(XpPageTarget* target) {
+  activeRenderer->pageTargetFacts(*target);
+  return 1;
+}
+
 #include "Consumers.inc"
 
 static void frame(const std::string& key, const HalDisplay& display) {
@@ -176,6 +182,7 @@ int main(int argc, char** argv) {
   HalDisplay display;
   GfxRenderer renderer(display);
   renderer.begin();
+  activeRenderer = &renderer;
   builtinFonts(renderer);
   FontDecompressor decompressor;
   if (!decompressor.init()) return 2;
@@ -253,8 +260,10 @@ int main(int argc, char** argv) {
             renderer.setRenderMode(static_cast<GfxRenderer::RenderMode>(plane));
             renderer.clearScreen(plane == 0 ? 0xff : 0);
             clip.currentPageOffset = p;
-            clip.pageAt(p).render(renderer, SETTINGS.font, 12, 12);
-            if (highlight) clip.drawSelection(0, clip.wordCount - 1);
+            if (highlight)
+              clip.drawSelection(0, clip.wordCount - 1);
+            else
+              clip.pageAt(p).render(renderer, SETTINGS.font, 12, 12);
             frame("dictionary/" + std::to_string(fixture) + "/" + std::to_string(p) + "/" +
                       std::to_string(orientation) + "/" + std::to_string(plane) + "/" + std::to_string(highlight),
                   display);
@@ -296,7 +305,6 @@ int main(int argc, char** argv) {
         renderer.setOrientation(static_cast<GfxRenderer::Orientation>(orientation));
         renderer.setRenderMode(static_cast<GfxRenderer::RenderMode>(plane));
         renderer.clearScreen(plane == 0 ? 0xff : 0);
-        clip.pageAt(0).render(renderer, SETTINGS.font, 12, 12);
         clip.drawSelection(1, clip.wordCount - 1);
         frame("book-clip/" + std::to_string(fixture) + "/" + std::to_string(orientation) + "/" + std::to_string(plane),
               display);

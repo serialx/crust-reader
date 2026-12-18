@@ -628,3 +628,63 @@ fn plain_span_limit_and_rejected_growth_stop_at_the_first_failed_line() {
     ));
     assert_eq!(lines, 1);
 }
+
+#[test]
+fn restored_mixed_range_drags_either_handle_and_crosses_a_page() {
+    let words = [
+        word(30, 0, 0, 0),
+        word(50, 1, 0, 1),
+        word(95, 1, 0, 0),
+        word(40, 2, 0, 0),
+        word(10, 3, 1, 1),
+    ];
+    let safe = Rect {
+        x: 0,
+        y: 0,
+        w: 180,
+        h: 100,
+    };
+    let layout = Layout {
+        safe,
+        screen: safe,
+        line_height: 20,
+        touch: 1,
+        ..Default::default()
+    };
+    let mut state = State::init(&words, 2, 180, 1, 2);
+    assert_eq!(state.bounds(), (1, 2));
+    let start = state.handle(&words, &layout, 1, true);
+    let end = state.handle(&words, &layout, 2, false);
+    assert_eq!((start.x, start.y, end.x, end.y), (70, 40, 115, 40));
+    let drag = |state: &mut State, handle: Rect, dx: i16, dy: i16| {
+        let mut event = Input {
+            input: model::Input {
+                touch_x: handle.x + 12,
+                touch_y: handle.y + 12,
+                ..Default::default()
+            },
+            pressed: 1,
+            ..Default::default()
+        };
+        state.update(&words, &layout, event);
+        event.pressed = 0;
+        event.held = 1;
+        event.input.touch_x += dx;
+        event.input.touch_y += dy;
+        for now in [0, 1000] {
+            event.input.now_ms = now;
+            state.update(&words, &layout, event);
+        }
+        state.update(&words, &layout, Input::default());
+    };
+    let mut reversed = state;
+    drag(&mut reversed, start, -10, 20);
+    assert_eq!((reversed.bounds(), reversed.page), ((2, 4), 1));
+    drag(&mut state, start, -20, -20);
+    assert_eq!((state.bounds(), state.page), ((0, 2), 0));
+    drag(&mut state, end, -55, 20);
+    assert_eq!((state.bounds(), state.page), ((0, 4), 1));
+    let end = state.handle(&words, &layout, 4, false);
+    assert_eq!((end.x, end.y), (0, 76));
+    assert!(!State::init(&[], 0, 180, -1, -1).valid(&[]));
+}

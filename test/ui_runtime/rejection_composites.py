@@ -141,8 +141,12 @@ class ClipSelectionActivity:public RustActivityAdapter {
  XpUiSelectionPainted painted{},nextPainted{};
  XpUiSelectionLayout layout{};
  XpUiCommand commands[20]{};
- Scope framePrewarm;
- struct Page { bool hasImages() const { return false; } };
+ bool paintBufferedSelection(const XpUiScene&);
+ int marginLeft=0,marginTop=0,fontId=0;
+ struct Page {
+  bool hasImages() const { return false; }
+  std::array<uint8_t,0> sourceBytes() const { return {}; }
+ };
  Page pageAt(int) const { return {}; }
  int wordCount=1;
  unsigned actions=0,cancellations=0;
@@ -165,7 +169,7 @@ class ClipSelectionActivity:public RustActivityAdapter {
  void cancelRejectedInput(const XpUiInput&)override;
 };
 '''
-for signature in ['void ClipSelectionActivity::drainRejectedTouch(', 'void ClipSelectionActivity::loop(', 'void ClipSelectionActivity::render(']:
+for signature in ['void ClipSelectionActivity::drainRejectedTouch(', 'void ClipSelectionActivity::loop(', 'void ClipSelectionActivity::render(', 'bool ClipSelectionActivity::paintBufferedSelection(']:
     code += method('src/activities/reader/ClipSelectionActivity.cpp', signature).replace('xp_ui_selection_view(', 'buildSelection(')
 for name in ['rustSceneFailed', 'cancelRejectedInput']:
     code += method('src/activities/reader/ClipSelectionActivity.h', '  void '+name+'(').replace('  void '+name+'(', 'void ClipSelectionActivity::'+name+'(').replace(' override', '')
@@ -244,9 +248,12 @@ with tempfile.TemporaryDirectory() as directory:
     for name in ['RustActivityAdapter.h', 'RustActivityAdapter.cpp']:
         (out / name).write_bytes((ROOT / 'src/activities' / name).read_bytes())
     stub = (ROOT / 'test/ui_runtime/stubs/Activity.h').read_text()
+    stub = stub.replace('#include <xp_ui.h>', '#include <xp_ui.h>\n#include <xp_font_registry.h>')
     stub = stub.replace('class GfxRenderer {', 'struct EpdFontFamily {enum Style {REGULAR};};\nclass GfxRenderer {')
     stub = stub.replace('  bool paintOk = true;', '''  int getTextWidth(int,const char*,EpdFontFamily::Style)const{return 40;}
   void drawUiText(const XpUiCommand&,XpUiRect,const char*){}
+  struct Fonts { const XpLoadedFonts* raw() const { std::abort(); } };
+  Fonts getFontMap() const { return {}; }
   bool paintOk = true;''')
     stub = stub.replace('  SwipeDir swipe', '''  bool hasTouch()const{return touchFlags;}
   bool isScreenTouchHeld(int& x,int& y)const{x=y=10;return touchFlags&XP_UI_TOUCH_HELD;}

@@ -1,7 +1,6 @@
 #include "ClipSelectionActivity.h"
 
 #include <Arduino.h>
-#include <FontCacheManager.h>
 #include <GfxRenderer.h>
 #include <HalMemory.h>
 #include <I18n.h>
@@ -458,13 +457,15 @@ void ClipSelectionActivity::render(RenderLock&&) {
   }
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
   if (display.usesBandPath() && paintSelectionBands(scene)) {
-    framePrewarm.reset();
     painted = nextPainted;
     return;
   }
 #endif
+#if FREEINK_BAND_ONLY
   const bool complete = paintRustScene(scene);
-  framePrewarm.reset();
+#else
+  const bool complete = paintBufferedSelection(scene);
+#endif
   if (complete) painted = nextPainted;
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
   if (!complete) renderer.forgetDirectPresentation(commands + std::size(commands) - 3);
@@ -550,52 +551,29 @@ XpUiSelectionLayout ClipSelectionActivity::sampleLayout() const {
           0};
 }
 
-XpUiPaint ClipSelectionActivity::rustResources() {
-  return {this, nullptr, nullptr,
-          [](void*, uint32_t handle, uint32_t generation) -> uint8_t {
-            return generation == 1 &&
-                   (handle == XP_UI_DICT_PAGE || handle == XP_UI_DICT_SELECTION || handle == XP_UI_DICT_FOOTER ||
-                    (handle >= XP_UI_DICT_LOOKUP && handle <= XP_UI_DICT_BOOKMARK));
-          },
-          [](void* context, const XpGlyphTarget* target, const XpUiCommand* command, XpUiRect clip) {
-            auto& self = *static_cast<ClipSelectionActivity*>(context);
-            auto& renderer = self.renderer;
-            const auto previous = renderer.getClipRect();
-            // The shared footer temporarily rotates to portrait and retains the caller's clip.
-            if (command->resource != XP_UI_DICT_FOOTER) renderer.setClipRect(clip.x, clip.y, clip.w, clip.h);
-            switch (command->resource) {
-              case XP_UI_DICT_PAGE: {
-                self.framePrewarm.emplace(*renderer.getFontCacheManager());
-                self.pageAt(self.rendered.page)
-                    .render(renderer, self.fontId, self.marginLeft + self.nextPainted.offset_x,
-                            self.marginTop + self.nextPainted.offset_y);
-                self.framePrewarm->endScanAndPrewarm();
-                self.pageAt(self.rendered.page)
-                    .render(renderer, self.fontId, self.marginLeft + self.nextPainted.offset_x,
-                            self.marginTop + self.nextPainted.offset_y);
-                break;
-              }
-              case XP_UI_DICT_SELECTION: {
-                auto band = *target;
-                band.clip = {clip.x, clip.y, clip.x + clip.w, clip.y + clip.h};
-                if (!xp_ui_selection_paint(&self.rendered, self.wireWords(), self.wordCount, &self.layout, &band))
-                  LOG_ERR("RUI", "Invalid selection span");
-                break;
-              }
-              case XP_UI_DICT_FOOTER: {
-                const auto labels = self.mappedInput.mapLabels(
-                    tr(STR_BACK),
-                    self.rendered.range_start < 0 ? tr(STR_SELECT) : (self.isLookup() ? tr(STR_LOOKUP) : tr(STR_DONE)),
-                    tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
-                GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-                break;
-              }
-              default: {
-                const char* labels[] = {tr(STR_LOOKUP), tr(STR_CLIP), tr(STR_BOOKMARK_OPTION)};
-                renderer.drawUiText(*command, clip, labels[command->resource - XP_UI_DICT_LOOKUP]);
-                break;
-              }
-            }
-            renderer.setClipRect(previous[0], previous[1], previous[2], previous[3]);
-          }};
+#if !FREEINK_BAND_ONLY
+bool ClipSelectionActivity::paintBufferedSelection(const XpUiScene& scene) {
+  const auto bytes = pageAt(rendered.page).sourceBytes();
+  XpUiSelectionFrame frame{&rendered,
+                           &layout,
+                           wireWords(),
+                           static_cast<uint32_t>(wordCount),
+                           bytes.data(),
+                           bytes.size(),
+                           fontId,
+                           marginLeft + nextPainted.offset_x,
+                           marginTop + nextPainted.offset_y,
+                           false};
+  const auto resources = xp_ui_selection_resources(&frame);
+  const bool complete = renderer.drawUiScene(scene, &resources);
+  if (complete) {
+    finishPaintedScene(scene, true);
+  } else {
+    LOG_ERR("RUI", "Invalid scene in %s", name.c_str());
+    rejectRustScene();
+  }
+  // The page's prewarm covers the overlay, footer and refresh.
+  if (frame.prewarmed) xp_font_frame_end(renderer.getFontMap().raw());
+  return complete;
 }
+#endif

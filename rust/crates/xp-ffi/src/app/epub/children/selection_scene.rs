@@ -106,3 +106,22 @@ pub(super) fn empty() -> Paint {
         resource: None,
     }
 }
+
+pub(super) unsafe fn footer(
+    resources: &abi::Resources,
+    state: &xp_ui::dictionary::selection::State,
+) {
+    use xp_core::i18n::ids::{
+        STR_BACK, STR_DIR_LEFT, STR_DIR_RIGHT, STR_DONE, STR_LOOKUP, STR_SELECT,
+    };
+    let action = if state.range_start < 0 {
+        STR_SELECT
+    } else if state.mode == 0 {
+        STR_DONE
+    } else {
+        STR_LOOKUP
+    };
+    let labels = [STR_BACK, action, STR_DIR_LEFT, STR_DIR_RIGHT]
+        .map(|id| resources.translate_terminated(id));
+    resources.draw_footer(&labels);
+}

@@ -1,6 +1,5 @@
 //! Thin private ABI wrappers; dictionary screen policy and drawing live in xp-ui.
 use core::ffi::c_char;
-use xp_core::glyph::GlyphTarget;
 #[cfg(feature = "app-test")]
 use xp_ui::{dictionary::definition, model::Effect, scene::Rect};
 use xp_ui::{
@@ -68,16 +67,6 @@ forward!(
         out: *mut SceneView,
     ) -> u8,
     selection_view
-);
-forward!(
-    xp_ui_selection_paint(
-        state: *const selection::State,
-        words: *const selection::Word,
-        count: u32,
-        layout: *const selection::Layout,
-        target: *const GlyphTarget,
-    ) -> u8,
-    selection_paint
 );
 #[cfg(feature = "app-test")]
 forward!(

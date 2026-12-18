@@ -623,17 +623,25 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
     original = "RustActivityAdapter::paintRustScene(XpUiScene const&, bool)"
     update = "UpdateUiActivity::render(RenderLock&&)"
     hints = one("RoundedRaffTheme::drawButtonHints(")
-    if clip in chain and original in chain:
-        # ClipSelectionActivity.cpp:460-466,485. The buffered fallback rejects
+    reset = "std::_Optional_payload_base<FontCacheManager::PrewarmScope>::_M_reset()"
+    if clip in chain and (original in chain or reset in chain):
+        # ClipSelectionActivity.cpp:458-469,485. The buffered fallback rejects
         # (RustActivityAdapter.cpp:30-35). Selected words use dictionary rows.
         i = chain.index(clip) + 1
         rows = "<xp_ffi::app::epub::children::lookup_bands::redraw::Rows>::prepare"
         prefix = [one("ClipSelectionActivity::paintSelectionBands("), "xp_dictionary_words_present",
                   "xp_ffi::app::epub::children::lookup_bands::redraw::selection_redraw::present", rows]
-        if "xp_page_paint" in chain:
-            chain[i:chain.index("xp_page_paint")+1] = prefix + [
-                "<xp_ffi::page_render::gray::OwnedGlyphs>::prepare", "xp_ffi::page_render::gray::prepare",
-                "xp_ffi::page_render::direct::record"]
+        record = prefix + ["<xp_ffi::page_render::gray::OwnedGlyphs>::prepare",
+                           "xp_ffi::page_render::gray::prepare", "xp_ffi::page_render::direct::record"]
+        prepare = record + ["xp_ffi::page_render::render::<xp_ffi::page_render::direct::Direct>"]
+        if chain[i] == reset:
+            # C3 has no buffered scope to end. Charge the resident font
+            # preparation in place of the frozen cache cleanup suffix.
+            assert chain[i+1] == "xp_font_frame_end" and f"<{reset}>" not in blocks[clip]
+            proof.setdefault("replaced selection frame end", {})[label] = chain[i:]
+            chain[i:] = prepare
+        elif "xp_page_paint" in chain:
+            chain[i:chain.index("xp_page_paint")+1] = record
         elif any(n.startswith("logPrintf(") for n in chain):
             j = next(j for j,n in enumerate(chain) if n.startswith("logPrintf("))
             chain[i:j] = []  # Scene build failure at ClipSelectionActivity.cpp:456.
@@ -646,9 +654,7 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
             # Selection no longer invokes the buffered frame prewarmer.
             # The page instead prepares the resident glyph plan.
             proof.setdefault("replaced selection prewarm", {})[label] = chain[i:]
-            chain[i:] = prefix + ["<xp_ffi::page_render::gray::OwnedGlyphs>::prepare",
-                                  "xp_ffi::page_render::gray::prepare", "xp_ffi::page_render::direct::record",
-                                  "xp_ffi::page_render::render::<xp_ffi::page_render::direct::Direct>"]
+            chain[i:] = prepare
         return
     if adapter not in chain and update not in chain:
         return

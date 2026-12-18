@@ -1,7 +1,6 @@
 //! Capture the displayed span and footer before the selector releases its pages.
 use super::*;
 use xp_core::glyph::GlyphTarget;
-use xp_core::i18n::ids::{STR_BACK, STR_DIR_LEFT, STR_DIR_RIGHT, STR_DONE, STR_LOOKUP, STR_SELECT};
 use xp_ui::dictionary::{
     paint,
     selection::{Layout, State, Word},
@@ -56,16 +55,7 @@ impl Selection {
     }
 
     pub(super) unsafe fn footer(&self, resources: &abi::Resources) -> Result<(), Error> {
-        let action = if self.state.range_start < 0 {
-            STR_SELECT
-        } else if self.state.mode == 0 {
-            STR_DONE
-        } else {
-            STR_LOOKUP
-        };
-        let labels = [STR_BACK, action, STR_DIR_LEFT, STR_DIR_RIGHT]
-            .map(|id| resources.translate_terminated(id));
-        resources.draw_footer(&labels);
+        crate::app::epub::children::selection_scene::footer(resources, &self.state);
         Ok(())
     }
 }

@@ -6,10 +6,8 @@
 #include "MappedInputManager.h"
 #include "OpdsServerStore.h"
 #include "activities/OwnedLegacyActivity.h"
-#include "components/RecordingUiTarget.h"
 #include "components/SleepListSource.h"
 #include "components/UiAppHelpers.h"
-namespace fui = freeink::ui;
 namespace {
 struct ModeRow {
   NetworkMode mode;
@@ -37,18 +35,6 @@ NetworkModeSelectionActivity::NetworkModeSelectionActivity(GfxRenderer& renderer
     rows[rowCount++] = i;
   }
 }
-const char* NetworkModeSelectionActivity::text(uint32_t handle) const {
-  if (handle == 0 || (handle - 1) / 4 >= rowCount) return nullptr;
-  const auto& row = MODE_ROWS[rows[(handle - 1) / 4]];
-  switch ((handle - 1) % 4) {
-    case 0:
-      return I18N.get(row.label);
-    case 1:
-      return I18N.get(row.desc);
-    default:
-      return nullptr;
-  }
-}
 XpNetworkModeRows NetworkModeSelectionActivity::visibleRows() const {
   XpNetworkModeRows out{};
   static_assert(MAX_ITEM_COUNT <= sizeof(out.keys) / sizeof(out.keys[0]));
@@ -57,6 +43,7 @@ XpNetworkModeRows NetworkModeSelectionActivity::visibleRows() const {
     const auto& row = MODE_ROWS[rows[i]];
     out.keys[i][0] = static_cast<uint16_t>(row.label);
     out.keys[i][1] = static_cast<uint16_t>(row.desc);
+    out.icons[i] = listIconFor(row.icon, 32).data;
   }
   return out;
 }
@@ -86,32 +73,20 @@ void NetworkModeSelectionActivity::physicalLayout(XpUiSettingsLayout& layout) {
   layout.touch = mappedInput.hasTouch();
 }
 
-void NetworkModeSelectionActivity::paint(const XpUiCommand& command, XpUiRect clip) {
-  const auto r = command.rect;
-  if (command.resource == XP_UI_NETWORK_HEADER) {
-    GUI.drawHeader(renderer, Rect{r.x, r.y, r.w, r.h}, tr(STR_FILE_TRANSFER));
-  } else if (command.resource == XP_UI_NETWORK_FOOTER) {
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
-    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-  } else if (command.kind == XP_UI_BITMAP) {
-    const auto old = renderer.getClipRect();
-    renderer.setClipRect(clip.x, clip.y, clip.w, clip.h);
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-    RecordingUiTarget recording(textTarget, renderer);
-    fui::DrawTarget& target =
-        renderer.recordingPlan() ? static_cast<fui::DrawTarget&>(recording) : static_cast<fui::DrawTarget&>(textTarget);
-#else
-    auto& target = textTarget;
-#endif
-    target.bitmap({r.x, r.y, r.w, r.h}, listIconFor(MODE_ROWS[rows[(command.resource - 1) / 4]].icon, 32),
-                  fui::BitmapMode::Contain,
-                  fui::Paint::solid(command.paint == 1 ? fui::Color::White : fui::Color::Black), fui::Rotation::None);
-    renderer.setClipRect(old[0], old[1], old[2], old[3]);
-  } else
-    renderer.drawUiText(command, clip, text(command.resource));
+const char* NetworkModeSelectionActivity::text(uint32_t handle) const {
+  if (handle == 0 || (handle - 1) / 4 >= rowCount) return nullptr;
+  const auto& row = MODE_ROWS[rows[(handle - 1) / 4]];
+  switch ((handle - 1) % 4) {
+    case 0:
+      return I18N.get(row.label);
+    case 1:
+      return I18N.get(row.desc);
+    default:
+      return nullptr;
+  }
 }
 
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 bool NetworkModeSelectionActivity::describeSleepRow(const XpUiCommand& command, SleepListLeaf& leaf) const {
   if (command.kind != XP_UI_BITMAP) {
     leaf.labels[0] = text(command.resource);
@@ -143,7 +118,6 @@ NetworkModeSelectionActivity& modes(const void* object) {
 const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL = {
     [](void* object, XpUiSettingsLayout* out) { modes(object).physicalLayout(*out); },
     [](void* object) { return modes(object).visibleRows(); },
-    [](void* object, const XpUiCommand* command, XpUiRect clip) { modes(object).paint(*command, clip); },
     [](int32_t delta, uint16_t count) {
       LOG_DBG("LIST", "%s swipe delta=%d count=%d", "NetworkModeSelection", static_cast<int>(delta), count);
     },

@@ -752,15 +752,9 @@
     ]
   },
   "<xp_ffi::app::network_modes::NativeHost as xp_ui::network::modes_owner::Host>::complete": {
-    "source": "rust/crates/xp-ffi/src/app/network_modes.rs:210",
+    "source": "rust/crates/xp-ffi/src/app/network_modes.rs:316",
     "targets": [
-      "XP_NETWORK_MODES_PHYSICAL::{lambda(void*, unsigned char, unsigned char)#6}::_FUN(XP_NETWORK_MODES_PHYSICAL, unsigned char, unsigned char)"
-    ]
-  },
-  "<xp_ffi::app::network_modes::NativeHost as xp_ui::network::modes_owner::Host>::paint::paint": {
-    "source": "rust/crates/xp-ffi/src/app/network_modes.rs:149",
-    "targets": [
-      "XP_NETWORK_MODES_PHYSICAL::{lambda(void*, XpUiCommand const*, XpUiRect)#3}::_FUN(XP_NETWORK_MODES_PHYSICAL, XpUiCommand const, XpUiCommand const*)"
+      "XP_NETWORK_MODES_PHYSICAL::{lambda(void*, unsigned char, unsigned char)#5}::_FUN(XP_NETWORK_MODES_PHYSICAL, unsigned char, unsigned char)"
     ]
   },
   "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::log": {
@@ -920,7 +914,7 @@
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
-      "XP_NETWORK_MODES_PHYSICAL::{lambda(unsigned char)#5}::_FUN(unsigned char)",
+      "XP_NETWORK_MODES_PHYSICAL::{lambda(unsigned char)#4}::_FUN(unsigned char)",
       "XP_NETWORK_MODES_PHYSICAL::{lambda(void*, XpUiSettingsLayout*)#1}::_FUN(void*, XpUiSettingsLayout*)",
       "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#1}::_FUN(unsigned char)",
       "xp_ui::network::modes::build"
@@ -1152,7 +1146,8 @@
       "LibraryListActivity::freezeResource(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "SettingsUiActivity::render(RenderLock&&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "TextSettingsActivity::prepareTextBands(ListBandPresentation&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
-      "UpdateUiActivity::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
+      "UpdateUiActivity::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
+      "freezeNetworkModeRow(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
     ]
   },
   "ListBandPresentation::stamp(void (*)(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect), void*, XpUiCommand const&, XpUiRect, void (*)(void*))": {
@@ -1162,16 +1157,6 @@
       "LibraryListActivity::freezeResource(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)",
       "ListBandPresentation::footer(XpUiCommand const&, XpUiRect, MappedInputManager::Labels)::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)",
       "UpdateUiActivity::rustResources()::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)"
-    ]
-  },
-  "NetworkModeSelectionActivity::paint(XpUiCommand const&, XpUiRect)": {
-    "source": "src/activities/network/NetworkModeSelectionActivity.cpp:109",
-    "targets": [
-      "BaseTheme::drawButtonHints(GfxRenderer&, char const*, char const*, char const*, char const*) const",
-      "BaseTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const",
-      "LyraTheme::drawButtonHints(GfxRenderer&, char const*, char const*, char const*, char const*) const",
-      "RoundedRaffTheme::drawButtonHints(GfxRenderer&, char const*, char const*, char const*, char const*) const",
-      "freeink::ui::GfxRendererTarget::bitmap(freeink::ui::Rect, freeink::ui::BitmapRef, freeink::ui::BitmapMode, freeink::ui::Paint, freeink::ui::Rotation)"
     ]
   },
   "OptionPopup::confirmSelection()": {
@@ -1390,6 +1375,12 @@
     "source": "src/activities/network/NetworkUiBinding.cpp:14",
     "targets": [
       "freeink::ui::GfxRendererTarget::text(freeink::ui::Rect, char const*, freeink::ui::TextStyle)"
+    ]
+  },
+  "freezeListLeaf(GfxRenderer&, ListBandPresentation&, XpUiCommand const&, XpUiRect, SleepListLeaf const&)": {
+    "source": "src/components/MenuPresentation.cpp:41",
+    "targets": [
+      "(anonymous namespace)::MenuRows::describe(void*, XpUiCommand const&, SleepListLeaf&)::{lambda(GfxRenderer&, ListBandPresentation&, XpUiCommand const&, XpUiRect, SleepListLeaf const&)#1}::_FUN(GfxRenderer&, ListBandPresentation&, XpUiCommand const&, XpUiRect, SleepListLeaf const&)"
     ]
   },
   "httptransfer::(anonymous namespace)::write(void*, XpHttpBytes)": {
@@ -1805,7 +1796,7 @@
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
-      "XP_NETWORK_MODES_PHYSICAL::{lambda(long, unsigned short)#4}::_FUN(long, unsigned short)"
+      "XP_NETWORK_MODES_PHYSICAL::{lambda(long, unsigned short)#3}::_FUN(long, unsigned short)"
     ]
   },
   "xp_ffi::app::settings::create_section": {

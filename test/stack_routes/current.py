@@ -64,6 +64,14 @@ def qualify(spec, functions, blocks, att, work, proof):
     image = (work / "firmware.elf").read_bytes()
     symbols = (work / "symbols.txt").read_text().splitlines()
 
+    @cache
+    def mode_slot(caller, target, table, index, line):
+        entry, = [s for s in symbols if s.endswith(" " + table)]
+        slot = int(entry.split()[0], 16) + 4 * index
+        assert _elf_words(image, slot, 1) == [int(functions[target]["address"], 16)]
+        bind(caller, target, f"rust/crates/xp-ffi/src/app/network_modes.rs:{line}")
+        proof.setdefault("network mode slots", {})[target] = hex(slot)
+
     def vtable(owner, offset, target):
         line, = [s for s in symbols if s.endswith(" vtable for " + owner)]
         slot = int(line.split()[0], 16) + 8 + offset
@@ -120,9 +128,54 @@ def qualify(spec, functions, blocks, att, work, proof):
     close = "freeink::content::readerProtectionClose(void*)"
     for label, route in spec["routes"].items():
         chain = route["segments"]
+        # The mode table lost its third slot. Follow the surviving callbacks
+        # and charge the shared header, footer, mask and App text paths.
+        for i, name in enumerate(chain):
+            if not name.startswith("XP_NETWORK_MODES_PHYSICAL::"):
+                continue
+            if "XpUiCommand" not in name:
+                ordinal = int(re.search(r"#(\d+)", name)[1])
+                if ordinal > 3:
+                    chain[i] = name.replace(f"#{ordinal}", f"#{ordinal - 1}")
+                    mode_slot(chain[i-1], chain[i], "XP_NETWORK_MODES_PHYSICAL", ordinal - 2,
+                              {4: 326, 5: 329, 6: 316}[ordinal])
+            else:
+                assert name not in functions and chain[i+1].startswith("NetworkModeSelectionActivity::paint(")
+                target = chain[i+2]
+                if "::drawHeader(" in target:
+                    # Band-only modes freeze the title with Back before replay. Charge
+                    # the same theme token suffix through the linked prepared header.
+                    mode = chain.index("<xp_ffi::app::network_modes::NativeHost as xp_ui::network::modes_owner::Host>::paint")
+                    row = one("freezeNetworkModeRow(")
+                    menu = "(anonymous namespace)::MenuRows::"
+                    leaf = one("freezeListLeaf(")
+                    custom = one(menu + "describe(", "::{lambda(GfxRenderer&")
+                    assert f"<{row}>" in blocks[capture[0]]
+                    assert f"<{custom}>" in blocks[one(menu + "describe(")]
+                    bind(callback, row, "src/components/SimpleScreenPresentation.cpp:732-740")
+                    bind(leaf, custom, "src/components/MenuPresentation.cpp:37-45")
+                    chain[mode+1:i+3] = [capture[0], *capture[3:-2], row, one(menu + "freeze("), leaf,
+                                         custom, one("ListBandPresentation::screenHeader("),
+                                         one("PreparedHeader::capture("), one("BaseTheme::prepareHeader(")]
+                elif "::drawButtonHints(" in target:
+                    # rebind_hints follows the direct Rust call, including text and glyph tails.
+                    chain[i:i+2] = ["<xp_ffi::app::abi::Resources>::draw_footer"]
+                elif "::bitmap(" in target:
+                    tail = ["xp_ffi::app::icons::current", "xp_ffi::app::icons::mask"]
+                    if label == "mode-bitmap-1":
+                        tail.append("<xp_core::glyph::Surface>::pixel")
+                    else:
+                        assert label == "mode-bitmap-0"
+                        tail += ["xp_ui_plan_image", "<xp_ffi::ui_plan::Plan>::image",
+                                 "<xp_ffi::ui_plan::Plan>::header", "<xp_ffi::ui_plan::Plan>::clip_index"]
+                    chain[i:] = tail
+                else:
+                    assert target.startswith("GfxRenderer::drawUiText(")
+            break
         # The App painter uses the same glyph walk and width engine as the native origin.
         for i, name in enumerate(chain):
-            if "lambda(XpUiCommand const*, XpUiRect, XpAppText)" not in name:
+            if ("lambda(XpUiCommand const*, XpUiRect, XpAppText)" not in name
+                    and not name.startswith("XP_NETWORK_MODES_PHYSICAL::{lambda(void*, XpUiCommand")):
                 continue
             assert name not in functions
             paint = "xp_ffi::app::text_paint::paint"
@@ -147,7 +200,7 @@ def qualify(spec, functions, blocks, att, work, proof):
                 i -= 1
                 end = i + 6
                 height = "<xp_ffi::app::network_modes::Labels as xp_ui::settings::view::Resources>::height"
-                bind(chain[i-1], height, "rust/crates/xp-ffi/src/app/network_modes.rs:70")
+                bind(chain[i-1], height, "rust/crates/xp-ffi/src/app/network_modes.rs:83")
                 prefix.append(height)
             elif "XpAppTextLayout" in name:
                 end = i + 4
@@ -455,6 +508,8 @@ def rebind_hints(chain, blocks):
     # and selection_redraw's Rows now enter the Rust painter.
     rows = "<xp_ffi::app::epub::children::lookup_bands::redraw::Rows>::prepare"
     for i, n in enumerate(chain):
+        if n == "<xp_ffi::app::abi::Resources>::draw_footer" and "network_modes::NativeHost" in chain[i-1]:
+            break
         if n.startswith(("rustAppResources(", "rustEpubResources(")) and "XpAppText const*)#1}" in n:
             assert n not in blocks
             break

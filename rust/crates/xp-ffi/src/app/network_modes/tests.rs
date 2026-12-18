@@ -5,6 +5,7 @@ use super::super::{
 use super::*;
 use core::{alloc::Layout as Allocation, ptr};
 use std::{boxed::Box, cell::RefCell, vec::Vec};
+use xp_core::i18n::{self, ids::*};
 use xp_ui::app::Services as _;
 use xp_ui::{
     ffi::SceneView,
@@ -14,6 +15,7 @@ use xp_ui::{
 
 #[derive(Default)]
 struct State {
+    language: u8,
     locked: bool,
     model: bool,
     shell_fail: bool,
@@ -236,11 +238,24 @@ unsafe extern "C" fn layout(_: *mut c_void, out: *mut Layout) {
         })
     };
 }
+const KEYS: [[u16; 2]; 5] = [
+    [STR_JOIN_NETWORK, STR_JOIN_DESC],
+    [STR_CALIBRE_WIRELESS, STR_CALIBRE_DESC],
+    [STR_CREATE_HOTSPOT, STR_HOTSPOT_DESC],
+    [STR_OPDS_BROWSER, STR_OPDS_DESC],
+    [STR_USB_DRIVE, STR_USB_DRIVE_DESC],
+];
+static MASKS: [[u8; 128]; 5] = [[0; 128]; 5];
 unsafe extern "C" fn rows(_: *mut c_void) -> ModeRows {
     ModeRows {
-        keys: [[1, 2], [3, 4], [5, 6], [0; 2], [0; 2]],
-        count: 3,
+        icons: MASKS.each_ref().map(|mask| mask.as_ptr()),
+        keys: KEYS,
+        count: 5,
     }
+}
+unsafe extern "C" fn localized(key: u16) -> abi::Text {
+    let ptr = i18n::get(state(|s| s.language), key);
+    abi::Text::from_terminated(unsafe { core::ffi::CStr::from_ptr(ptr) }.to_bytes_with_nul())
 }
 unsafe extern "C" fn translate(key: u16) -> abi::Text {
     let text: &[u8] = match key {
@@ -259,8 +274,35 @@ unsafe extern "C" fn width(value: abi::Text, _: i32, _: u8) -> i32 {
 unsafe extern "C" fn line(_: i32) -> i32 {
     24
 }
-unsafe extern "C" fn draw(_: *mut c_void, _: *const Command, _: Rect) {
-    state(|s| assert!(!s.model));
+pub(super) fn icon(bits: *const u8, command: &Command) {
+    assert_eq!(bits, MASKS[(command.resource / 4 - 1) as usize].as_ptr());
+    state(|s| s.events.push("icon"));
+}
+unsafe extern "C" fn draw(c: *const Command, _: Rect, t: abi::Text) {
+    let handle = unsafe { (*c).resource } - 1;
+    let key = KEYS[(handle / 4) as usize][(handle % 4) as usize];
+    assert_eq!(unsafe { t.bytes() }, unsafe { localized(key).bytes() });
+    state(|s| {
+        assert!(!s.model);
+        s.events.push("text");
+    });
+}
+unsafe extern "C" fn header(_: Rect, title: abi::Text, list: u8) {
+    assert_eq!(title.data, unsafe { localized(STR_FILE_TRANSFER) }.data);
+    assert_eq!(list, 0);
+    state(|s| s.events.push("header"));
+}
+unsafe extern "C" fn footer(labels: *const abi::TerminatedText) {
+    for (i, key) in [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(
+            unsafe { (*labels.add(i)).text().data },
+            unsafe { localized(key) }.data
+        );
+    }
+    state(|s| s.events.push("footer"));
 }
 unsafe extern "C" fn scroll(_: i32, _: u16) {}
 unsafe extern "C" fn scene_error(_: u8) {
@@ -277,7 +319,6 @@ unsafe extern "C" fn prepare(p: *mut c_void, cancelled: u8, mode: u8) {
 static XP_NETWORK_MODES_PHYSICAL: Physical = Physical {
     layout,
     rows,
-    paint: draw,
     scroll_diagnostic: scroll,
     scene_diagnostic: scene_error,
     prepare_result_retire_n8: prepare,
@@ -301,10 +342,14 @@ fn setup() -> &'static App {
         screenshot_info: shot,
     };
     let mut physical = test_resources::resources();
-    physical.translate = translate;
+    physical.translate = localized;
     physical.text_width = width;
     physical.line_height = line;
     physical.paint_scene = paint;
+    physical.text_draw = draw;
+    physical.footer_draw = footer;
+    let mut leaves = keyboard_tests::dialog_leaves();
+    leaves.child_drawing.header = header;
     physical.refresh = refresh;
     let mut runtime = test_resources::runtime();
     runtime.render_lock = lock;
@@ -322,7 +367,7 @@ fn setup() -> &'static App {
         legacy: Box::into_raw(Box::new(legacy)),
         resources: Box::into_raw(Box::new(physical)),
         runtime: Box::into_raw(Box::new(runtime)),
-        epub: Box::into_raw(Box::new(keyboard_tests::dialog_leaves())),
+        epub: Box::into_raw(Box::new(leaves)),
     };
     dialog_tests::record_tables(&platform);
     let mut compatibility = core::mem::MaybeUninit::uninit();
@@ -362,11 +407,39 @@ fn close() {
     dialog_tests::drop_app();
 }
 #[test]
+fn mode_paint_resolves_the_current_language_for_each_render() {
+    let _serial = dialog_tests::APP_LOCK.lock().unwrap();
+    let app = setup();
+    adopt(app, false, false);
+    adopt(app, true, true);
+    for language in 0..i18n::LANGUAGE_COUNT {
+        state(|s| {
+            s.events.clear();
+            s.language = language;
+        });
+        render(app);
+        state(|s| {
+            for event in ["header", "icon", "text", "footer"] {
+                assert!(
+                    s.events.contains(&event),
+                    "missing {event} for language {language}"
+                );
+            }
+        });
+    }
+    // Release the mode owner while its borrowed App is still in place.
+    state(|s| s.input.released = model::BACK);
+    app.activity_loop();
+    app.navigation.drain(app);
+    state(|s| assert_eq!(s.delivered, [(true, 0)]));
+    close();
+}
+#[test]
 fn mode_real_app_results_render_rejection_and_drop_order() {
     let _serial = dialog_tests::APP_LOCK.lock().unwrap();
     let app = setup();
     adopt(app, false, false);
-    for choice in 0..3u8 {
+    for choice in 0..5u8 {
         adopt(app, true, true);
         assert!(matches!(
             app.navigation.current(),
@@ -418,7 +491,7 @@ fn mode_real_app_results_render_rejection_and_drop_order() {
     app.navigation.drain(app);
     state(|s| {
         assert_eq!(s.delivered.last(), Some(&(true, 0)));
-        assert_eq!(s.destroyed, 4);
+        assert_eq!(s.destroyed, 6);
     });
     close();
 }
@@ -454,6 +527,7 @@ fn mode_labels_follow_visible_order_and_wrap_subtitles() {
     app.line_height = line;
     for count in 3..=5 {
         let rows = ModeRows {
+            icons: MASKS.each_ref().map(|mask| mask.as_ptr()),
             keys: [[1, 2], [3, 4], [5, 6], [7, 8], [9, 10]],
             count,
         };
@@ -476,6 +550,8 @@ fn mode_labels_follow_visible_order_and_wrap_subtitles() {
             assert_eq!(labels.height(row.subtitle, 2, 0, 1, 48), Ok(24));
             assert!(labels.text(handle + 2).is_err());
             assert!(labels.text(row.icon).is_err());
+            assert_eq!(labels.icon(row.icon), Some(MASKS[index as usize].as_ptr()));
+            assert_eq!(labels.icon(row.label), None);
         }
         assert!(labels.row(count).is_err());
         assert!(labels.text(0).is_err());

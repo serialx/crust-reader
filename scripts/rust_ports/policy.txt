@@ -48,10 +48,8 @@ physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_ba
 deferred EPUB.popup_process_render R5 # Deferred preview/popup/end-of-book path.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.
 deferred Legacy.create R7 # Deferred legacy activity factory including XTC/TOC; static closure spans all activities.
-inherited Modes.paint R1b # Shared SDK UI font references; references are not proof of execution.
 inherited WiFi.paint R1b # Shared SDK UI font references; references are not proof of execution.
 inherited WiFi.plugin_drain R3a # Native persistence/state/store or shared app relay.
-inherited XP_NETWORK_MODES_PHYSICAL R3a # Native persistence/state/store or shared app relay.
 inherited XP_WIFI_PHYSICAL R3a # Native persistence/state/store or shared app relay.
 inherited xp_native_render_target R1b # Target query references font paths; audit says the branch is unreachable.
 deferred xp_settings_shell_theme_reload R5 # Deferred text settings shell.
@@ -120,8 +118,8 @@ rustfill XpEpubBookBorrow.spine_for_size (?:_ZNK4Epub20getSpineIndexForSizeEj) r
 rustfill XpEpubBookBorrow.stream (?:_ZNK4Epub24readItemContentsToStreamERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEER5PrintjbPb|_ZZNK4Epub24readItemContentsToStreamERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEER5PrintjbPbENUlPvPKhjE_4_FUNESB_SD_j) rust/crates/xp-ffi/include/xp_epub_session.h # Host-fixture-only BORROW registration stores the Rust query; the dormant native borrowed-facade branch calls this field.
 rustfill XpEpubBookBorrow.item_size (?:_ZNK4Epub11getItemSizeERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEPj) rust/crates/xp-ffi/include/xp_epub_session.h # Host-fixture-only BORROW registration stores the Rust query; the dormant native borrowed-facade branch calls this field.
 callback EPUB.child_selection # XpEpubOwnedPage.destroy is retained until the deferred selection child releases the page.
+import XP_NETWORK_MODES_PHYSICAL # Layout, visible translation keys and masks, diagnostics and native result projection. No callback into Rust.
 # Buffered builds only: XP_HEADER_SERVICES lends theme geometry, HAL state and device callbacks, converts local time and records the back hit.
-import XP_NETWORK_MODES_PHYSICAL # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
 import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
 import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffer, mutex and diagnostics. No callback into Rust.
@@ -335,9 +333,7 @@ owned EPUB.child_wifi xp_book_bidi_should_shape textm # The checked label hook t
 owned EPUB.end_paint xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.popup_process_render xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned Legacy.create xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned Modes.paint xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned WiFi.paint xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned XP_NETWORK_MODES_PHYSICAL xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned XP_WIFI_PHYSICAL xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_home_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_render_target xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.

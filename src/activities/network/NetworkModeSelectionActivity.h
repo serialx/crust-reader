@@ -18,7 +18,6 @@ class NetworkModeSelectionActivity final : public Activity {
 #endif
   void physicalLayout(XpUiSettingsLayout&);
   XpNetworkModeRows visibleRows() const;
-  void paint(const XpUiCommand&, XpUiRect);
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   bool describeSleepRow(const XpUiCommand&, SleepListLeaf&) const;
 #endif
@@ -28,5 +27,7 @@ class NetworkModeSelectionActivity final : public Activity {
   uint8_t rows[MAX_ITEM_COUNT]{};
   uint8_t rowCount = 0;
   freeink::ui::GfxRendererTarget textTarget;
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   const char* text(uint32_t) const;
+#endif
 };

@@ -27,8 +27,10 @@ Home calls its Rust model and view directly and has no native activity class.
 
 Network mode selection is a Rust `StableOwner` in `app/network_modes`.
 `xp-ui::network::modes_owner` owns its list, input, scene publication and result
-decision. `NetworkModeSelectionActivity` retains borrowed labels, measurement,
-drawing and native result projection through the six fields in `xp_network_owner.h`.
+decision. Rust measures and paints the visible rows using translation keys
+and static icon masks from `NetworkModeSelectionActivity`. Its five callbacks
+in `xp_network_owner.h` supply layout, rows, diagnostics and result delivery.
+The native activity still describes rows for sleep replay.
 The shared settings-list exports remain for `SettingsUiActivity` callers.
 
 Wi-Fi selection is a Rust `StableOwner` in `app/wifi`.

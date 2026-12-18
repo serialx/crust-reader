@@ -17,9 +17,10 @@ struct Icons {
     cover32: *const u8,
 }
 #[derive(Clone, Copy)]
-enum Family {
-    Reader,
-    Settings,
+enum Icon {
+    Reader(u32),
+    Settings(u32),
+    Network(*const u8),
 }
 
 extern "C" {
@@ -29,22 +30,26 @@ extern "C" {
 #[cfg(not(feature = "app-test"))]
 #[inline(always)]
 pub(super) unsafe fn draw(id: u32, rect: Rect, clip: Rect, paint: u8) {
-    current(Family::Reader, id, rect, clip, paint);
+    current(Icon::Reader(id), rect, clip, paint);
 }
 
 pub(super) unsafe fn settings(id: u8, rect: Rect, clip: Rect, paint: u8) {
-    current(Family::Settings, u32::from(id), rect, clip, paint);
+    current(Icon::Settings(u32::from(id)), rect, clip, paint);
+}
+
+/// The mode row lends a static 32x32 Mask1 image under the render lock.
+pub(super) unsafe fn network(bits: *const u8, rect: Rect, clip: Rect, paint: u8) {
+    current(Icon::Network(bits), rect, clip, paint);
 }
 
 #[inline(never)]
-unsafe fn current(family: Family, id: u32, rect: Rect, clip: Rect, paint: u8) {
+unsafe fn current(icon: Icon, rect: Rect, clip: Rect, paint: u8) {
     let mut target = core::mem::MaybeUninit::uninit();
     crate::page_render::direct::xp_native_render_target(target.as_mut_ptr(), core::ptr::null_mut());
     compose(
         &XP_READER_ICONS,
         &mut target.assume_init_mut().glyphs,
-        family,
-        id,
+        icon,
         rect,
         clip,
         paint,
@@ -58,22 +63,24 @@ unsafe extern "C" fn xp_test_icon(
     icons: &Icons,
     g: &GlyphTarget,
     plan: *mut c_void,
+    network: *const u8,
     settings: bool,
     id: u32,
     rect: Rect,
     clip: Rect,
     paint: u8,
 ) {
-    let family = if settings {
-        Family::Settings
+    let icon = if !network.is_null() {
+        Icon::Network(network)
+    } else if settings {
+        Icon::Settings(id)
     } else {
-        Family::Reader
+        Icon::Reader(id)
     };
     compose(
         icons,
         &mut core::ptr::read(g),
-        family,
-        id,
+        icon,
         rect,
         clip,
         paint,
@@ -85,25 +92,25 @@ unsafe extern "C" fn xp_test_icon(
 unsafe fn compose(
     icons: &Icons,
     g: &mut GlyphTarget,
-    family: Family,
-    id: u32,
+    icon: Icon,
     rect: Rect,
     clip: Rect,
     paint: u8,
     plan: *mut c_void,
 ) {
-    use Family::{Reader, Settings};
-    let (bits, size, mode) = match (family, id) {
-        (Settings, 1..=6) => (icons.settings32[(id - 1) as usize], 32, Mode::Settings),
-        (Reader, 0) => (icons.bookmark32, 32u16, Mode::List),
-        (Reader, 1) => (icons.trash24, 24, Mode::List),
-        (Reader, 3) => ((icons.key_delete28)(), 28, Mode::List),
-        (Reader, toolbar::CONTENTS..=toolbar::NEXT) => (
+    use Icon::{Network, Reader, Settings};
+    let (bits, size, mode) = match icon {
+        Network(bits) => (bits, 32, Mode::Contain),
+        Settings(id @ 1..=6) => (icons.settings32[(id - 1) as usize], 32, Mode::Contain),
+        Reader(0) => (icons.bookmark32, 32u16, Mode::List),
+        Reader(1) => (icons.trash24, 24, Mode::List),
+        Reader(3) => ((icons.key_delete28)(), 28, Mode::List),
+        Reader(id @ toolbar::CONTENTS..=toolbar::NEXT) => (
             icons.toolbar24[(id - toolbar::CONTENTS) as usize],
             24,
             Mode::Toolbar,
         ),
-        _ => return,
+        Settings(_) | Reader(_) => return,
     };
     if rect.w <= 0 || rect.h <= 0 {
         return;
@@ -123,7 +130,7 @@ unsafe fn compose(
 #[derive(PartialEq)]
 enum Mode {
     List,
-    Settings,
+    Contain,
     Toolbar,
     Cover,
 }
@@ -161,7 +168,7 @@ unsafe fn mask(
             rect,
             width: size,
             height: size,
-            mode: if mode == Mode::Settings { 2 } else { 0 }, // Contain or Center
+            mode: if mode == Mode::Contain { 2 } else { 0 }, // Contain or Center
             rotation: u8::from(mode == Mode::Cover),
             flags: 1 | (u8::from(!black) << 1),
         };

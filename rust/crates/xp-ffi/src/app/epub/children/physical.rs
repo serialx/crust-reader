@@ -18,7 +18,7 @@ use xp_ui::{
 pub(crate) struct Physical {
     pub(super) list_theme: unsafe extern "C" fn(*mut list::Theme, *mut ThemeFacts, u8),
     #[cfg(feature = "app-test")]
-    pub(super) header: unsafe extern "C" fn(Rect, abi::Text, u8),
+    pub(in crate::app) header: unsafe extern "C" fn(Rect, abi::Text, u8),
     #[cfg(feature = "app-test")]
     pub(super) utility_footer: unsafe extern "C" fn(Rect, *const abi::Text),
     pub(super) qr: unsafe extern "C" fn(abi::Text, u8, *mut u8, usize) -> bool,

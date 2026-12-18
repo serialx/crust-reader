@@ -1,6 +1,9 @@
 use super::{abi, app, App, StableOwner, Transition};
 use core::{cell::Cell, ffi::c_void, ptr::NonNull};
-use xp_core::glyph::GlyphTarget;
+use xp_core::{
+    glyph::GlyphTarget,
+    i18n::ids::{STR_BACK, STR_DIR_DOWN, STR_DIR_UP, STR_SELECT},
+};
 use xp_ui::{
     ffi::Paint,
     network::{
@@ -13,6 +16,7 @@ use xp_ui::{
 
 #[repr(C)]
 struct ModeRows {
+    icons: [*const u8; 5],
     keys: [[u16; 2]; 5],
     count: u16,
 }
@@ -23,6 +27,15 @@ struct Labels<'a> {
 }
 
 impl Labels<'_> {
+    fn icon(&self, handle: u32) -> Option<*const u8> {
+        let h = handle.checked_sub(1)?;
+        if h % 4 != 3 || h / 4 >= u32::from(self.rows.count) {
+            return None;
+        }
+        let bits = *self.rows.icons.get((h / 4) as usize)?;
+        (!bits.is_null()).then_some(bits)
+    }
+
     fn text(&self, handle: u32) -> Result<abi::Text, Error> {
         let h = handle.checked_sub(1).ok_or(Error::Invalid)?;
         if h / 4 >= u32::from(self.rows.count) {
@@ -89,7 +102,6 @@ impl Resources for Labels<'_> {
 struct Physical {
     layout: unsafe extern "C" fn(*mut c_void, *mut Layout),
     rows: unsafe extern "C" fn(*mut c_void) -> ModeRows,
-    paint: unsafe extern "C" fn(*mut c_void, *const Command, Rect),
     scroll_diagnostic: unsafe extern "C" fn(i32, u16),
     scene_diagnostic: unsafe extern "C" fn(u8),
     prepare_result_retire_n8: unsafe extern "C" fn(*mut c_void, u8, u8),
@@ -202,7 +214,45 @@ unsafe impl Host for NativeHost {
             clip: Rect,
         ) {
             let host = unsafe { &*context.cast::<NativeHost>() };
-            unsafe { (XP_NETWORK_MODES_PHYSICAL.paint)(host.object.as_ptr(), command, clip) };
+            // The scene borrows the host and active target under the render lock.
+            let command = unsafe { &*command };
+            let app = host.app.resources;
+            match command.resource {
+                HEADER => {
+                    // The band owner freezes the File Transfer header before replay.
+                    #[cfg(any(feature = "app-test", not(feature = "band-only")))]
+                    let title = unsafe { app.translate(xp_core::i18n::ids::STR_FILE_TRANSFER) };
+                    #[cfg(not(any(feature = "app-test", feature = "band-only")))]
+                    unsafe {
+                        super::header::reader(command.rect, title, false)
+                    };
+                    #[cfg(feature = "app-test")]
+                    unsafe {
+                        (host.app.epub.child_drawing.header)(command.rect, title, 0)
+                    }
+                }
+                FOOTER => {
+                    let labels = [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
+                        .map(|key| unsafe { app.translate_terminated(key) });
+                    unsafe { app.draw_footer(&labels) };
+                }
+                handle => {
+                    let rows = host.rows();
+                    let labels = Labels { rows: &rows, app };
+                    if command.kind == xp_ui::scene::Kind::Bitmap as u8 {
+                        if let Some(bits) = labels.icon(handle) {
+                            #[cfg(not(test))]
+                            unsafe {
+                                super::icons::network(bits, command.rect, clip, command.paint)
+                            };
+                            #[cfg(test)]
+                            tests::icon(bits, command);
+                        }
+                    } else if let Ok(text) = labels.text(handle) {
+                        unsafe { app.draw_text(command, clip, text) };
+                    }
+                }
+            }
         }
         let resources = Paint {
             context: (self as *const Self).cast_mut().cast(),
@@ -303,7 +353,7 @@ const _: () = {
     assert!(core::mem::size_of::<NativeHost>() == 12);
     assert!(core::mem::size_of::<Modes>() == 1040);
     assert!(core::mem::align_of::<Modes>() == 4);
-    assert!(core::mem::size_of::<Physical>() == 24);
+    assert!(core::mem::size_of::<Physical>() == 20);
 };
 
 // Outlined dispatch keeps this screen's scratch out of shared App frames.

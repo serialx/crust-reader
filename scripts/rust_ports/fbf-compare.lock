@@ -18,9 +18,7 @@ EPUB.popup_process_render xp_book_bidi_should_shape
 Legacy.create xp_book_bidi_should_shape
 Legacy.create xp_font_screen_begin
 Legacy.create xp_font_screen_seal
-Modes.paint xp_book_bidi_should_shape
 WiFi.paint xp_book_bidi_should_shape
-XP_NETWORK_MODES_PHYSICAL xp_book_bidi_should_shape
 XP_WIFI_PHYSICAL xp_book_bidi_should_shape
 xp_keyboard_draw_key xp_book_bidi_should_shape
 xp_native_render_target xp_book_bidi_should_shape

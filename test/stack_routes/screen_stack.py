@@ -1114,17 +1114,7 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
                     start = chain[:chain.index(RASTER) + 1]
                     record("settings/root-footer/" + label, row["task"],
                            start + [paint_callback, footer] + chain[chain.index(draw_footer):], label)
-        if "network_modes" in owner:
-            table = "XP_NETWORK_MODES_PHYSICAL"
-            pc, _ = im.objects[table]
-            (ptr,) = struct.unpack("<I", im.bytes_at(pc + 8, 4))
-            native = im.address[ptr]
-            assert native.startswith(table + "::{lambda(void*, XpUiCommand")
-            im.indirect(paint_callback, native, "a5", im.lines(paint_callback, r"<XP_NETWORK_MODES_PHYSICAL\+0x8>"))
-            host = one("NetworkModeSelectionActivity::paint(")
-            linked(native, host, text_leaf)
-            source_roots.append(([native, host], text_leaf))
-        elif "message::Empty" not in owner:
+        if "message::Empty" not in owner:
             im.edge(paint_callback, app_paint)
             source_roots.append(([app_paint, text_draw], text_leaf))
         if "settings::NativeHost" in owner:

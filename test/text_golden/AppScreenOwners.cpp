@@ -54,17 +54,6 @@ void header(const XpUiCommand* c, const char* title, const char* subtitle = null
 void hints(bool keyboard = false) {
   paintOwnerBaseHints(*gfx, "« Back", "Select", keyboard ? "Left" : "Up", keyboard ? "Right" : "Down");
 }
-void bitmap(const XpUiCommand& command, XpUiRect clip, const freeink::Icon& icon) {
-  const auto old = gfx->getClipRect();
-  gfx->setClipRect(clip.x, clip.y, clip.w, clip.h);
-  fui::GfxRendererTarget target(*gfx);
-  const auto r = command.rect;
-  RecordingUiTarget recording(target, *gfx);
-  recording.bitmap({r.x, r.y, r.w, r.h}, fui::bitmapFromIcon(icon), fui::BitmapMode::Contain,
-                   fui::Paint::solid(command.paint == 1 ? fui::Color::White : fui::Color::Black), fui::Rotation::None);
-  gfx->setClipRect(old[0], old[1], old[2], old[3]);
-}
-const char* localized(StrId id) { return xp_i18n_get(0, uint16_t(id)); }
 static constexpr StrId modeNames[] = {StrId::STR_JOIN_NETWORK, StrId::STR_CALIBRE_WIRELESS, StrId::STR_CREATE_HOTSPOT};
 static constexpr StrId modeDetails[] = {StrId::STR_JOIN_DESC, StrId::STR_CALIBRE_DESC, StrId::STR_HOTSPOT_DESC};
 
@@ -149,30 +138,19 @@ extern "C" const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL{
     [](void*) {
       XpNetworkModeRows rows{};
       rows.count = 3;
+      rows.icons[0] = icon_wifi_32_bits;
+      rows.icons[1] = icon_library_32_bits;
+      rows.icons[2] = icon_radio_tower_32_bits;
       for (uint16_t i = 0; i < rows.count; ++i) {
         rows.keys[i][0] = uint16_t(modeNames[i]);
         rows.keys[i][1] = uint16_t(modeDetails[i]);
       }
       return rows;
     },
-    [](void*, const XpUiCommand* c, XpUiRect clip) {
-      if (c->resource == XP_UI_NETWORK_HEADER)
-        header(c, "File Transfer");
-      else if (c->resource == XP_UI_NETWORK_FOOTER)
-        hints();
-      else {
-        const auto index = (c->resource - 1) / 4;
-        if (c->kind == XP_UI_BITMAP) {
-          const freeink::Icon* icons[] = {&icon_wifi_32, &icon_library_32, &icon_radio_tower_32};
-          bitmap(*c, clip, *icons[index]);
-        } else {
-          gfx->drawUiText(*c, clip, localized((c->resource - 1) % 4 == 0 ? modeNames[index] : modeDetails[index]));
-        }
-      }
-    },
     [](int32_t, uint16_t) {},
     [](uint8_t) {},
-    [](void*, uint8_t, uint8_t) {}};
+    [](void*, uint8_t, uint8_t) {},
+};
 
 GfxRenderer renderer(display);
 
@@ -201,6 +179,12 @@ int main(int argc, char** argv) {
   auto resources = appTestResources();
   resources.theme_snapshot = themeSnapshot;
   auto epub = unexpectedEpubLeaves();
+  epub.child_header = [](XpUiRect rect, XpAppText title, uint8_t list) {
+    assert(!list);
+    XpUiCommand command{};
+    command.rect = rect;
+    header(&command, chars(title));
+  };
   epub.log = [](uint8_t, XpAppText, XpAppText) {};
   runtime.render_lock = []() -> void* { return panel; };
   runtime.render_try_lock = runtime.render_lock;

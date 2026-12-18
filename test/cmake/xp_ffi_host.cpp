@@ -192,13 +192,10 @@ extern "C" __attribute__((weak)) const XpRecentStorage XP_RECENT_STORAGE = {};
 extern "C" __attribute__((weak)) const XpSettingsStorage XP_SETTINGS_STORAGE = {};
 extern "C" __attribute__((weak)) const XpStateStorage XP_STATE_STORAGE = {};
 extern "C" __attribute__((weak)) const XpWifiStorage XP_WIFI_STORAGE = {};
-extern "C" __attribute__((weak))
-const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL = {[](void*, XpUiSettingsLayout*) { std::abort(); },
-                                                          [](void*) -> XpNetworkModeRows { std::abort(); },
-                                                          [](void*, const XpUiCommand*, XpUiRect) { std::abort(); },
-                                                          [](int32_t, uint16_t) { std::abort(); },
-                                                          [](uint8_t) { std::abort(); },
-                                                          [](void*, uint8_t, uint8_t) { std::abort(); }};
+extern "C" __attribute__((weak)) const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL = {
+    [](void*, XpUiSettingsLayout*) { std::abort(); }, [](void*) -> XpNetworkModeRows { std::abort(); },
+    [](int32_t, uint16_t) { std::abort(); }, [](uint8_t) { std::abort(); },
+    [](void*, uint8_t, uint8_t) { std::abort(); }};
 
 // Wi-Fi App fixtures provide their own table; unrelated suites must not enter it.
 extern "C" __attribute__((weak)) const XpWifiPhysical XP_WIFI_PHYSICAL = {

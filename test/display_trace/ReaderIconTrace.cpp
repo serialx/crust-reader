@@ -16,8 +16,8 @@
 #include "src/driver/RustPanelDriver.cpp"
 
 namespace ui = freeink::ui;
-extern "C" void xp_test_icon(const XpReaderIcons*, const XpGlyphTarget*, XpUiPlan*, bool, uint32_t, XpUiRect, XpUiRect,
-                             uint8_t);
+extern "C" void xp_test_icon(const XpReaderIcons*, const XpGlyphTarget*, XpUiPlan*, const uint8_t*, bool, uint32_t,
+                             XpUiRect, XpUiRect, uint8_t);
 
 extern "C" void xp_app_test_placeholder(const XpGlyphTarget*, XpUiRect, XpUiPlan*);
 
@@ -87,7 +87,7 @@ static void placeholder(std::vector<uint8_t>& bytes, int w, int h, XpUiRect box,
 
 // Compare the SDK's buffered sampling with both direct and recorded Rust bands.
 static std::vector<uint8_t> frame(int w, int h, bool toolbar, bool selected, bool candidate, uint8_t orientation = 3) {
-  enum class Group { List, Toolbar, Settings };
+  enum class Group { List, Toolbar, Settings, Network };
   struct Mask {
     Group group;
     uint32_t id;
@@ -109,6 +109,11 @@ static std::vector<uint8_t> frame(int w, int h, bool toolbar, bool selected, boo
       {Group::Settings, 5, ui::bitmapFromIcon(icon_library_32)},
       {Group::Settings, 6, ui::bitmapFromIcon(icon_wifi_32)},
       {Group::Settings, 7, {}},
+      {Group::Network, 0, ui::bitmapFromIcon(icon_wifi_32)},
+      {Group::Network, 1, ui::bitmapFromIcon(icon_library_32)},
+      {Group::Network, 2, ui::bitmapFromIcon(icon_radio_tower_32)},
+      {Group::Network, 3, ui::bitmapFromIcon(icon_book_32)},
+      {Group::Network, 4, ui::bitmapFromIcon(icon_usb_32)},
   };
   std::vector<uint8_t> bytes(w / 8 * h, selected && !toolbar ? 0 : 255);
   // Keep adjacent SPI rows distinct so the trace cannot collapse them.
@@ -117,9 +122,12 @@ static std::vector<uint8_t> frame(int w, int h, bool toolbar, bool selected, boo
   for (const auto& [group, id, bitmap] : icons) {
     if (toolbar != (group == Group::Toolbar)) continue;
     const bool settings = group == Group::Settings;
-    const XpUiRect box{static_cast<int16_t>(x), 13, 37, 31};
+    const auto* network = group == Group::Network ? bitmap.data : nullptr;
+    const XpUiRect box{static_cast<int16_t>(network ? 11 + 46 * id : x), static_cast<int16_t>(network ? 336 : 13), 37,
+                       31};
     x += 46;
-    const XpUiRect clip = selected ? XpUiRect{static_cast<int16_t>(box.x + 10), 21, 17, 16} : box;
+    const XpUiRect clip =
+        selected ? XpUiRect{static_cast<int16_t>(box.x + 10), static_cast<int16_t>(box.y + 8), 17, 16} : box;
     if (!candidate) {
       if (!bitmap) continue;
       ui::forEachBitmapPixel({box.x, box.y, box.w, box.h}, bitmap,
@@ -150,19 +158,19 @@ static std::vector<uint8_t> frame(int w, int h, bool toolbar, bool selected, boo
                        0,
                        0,
                        0};
-    xp_test_icon(&XP_READER_ICONS, &full, nullptr, settings, id, box, clip, selected);
+    xp_test_icon(&XP_READER_ICONS, &full, nullptr, network, settings, id, box, clip, selected);
     assert(full.clip.left == 1 && full.clip.top == 2 && full.clip.right == 3 && full.clip.bottom == 4);
     auto* plan = xp_ui_plan_create(w, h, 24576);
     assert(plan);
     XpGlyphTarget target{nullptr, 0, w, h, w / 8, 0, 0, {0, 0, w, h}, orientation, 0, 0, 1, 0};
-    xp_test_icon(&XP_READER_ICONS, &target, plan, settings, id, box, clip, selected);
+    xp_test_icon(&XP_READER_ICONS, &target, plan, network, settings, id, box, clip, selected);
     assert(xp_ui_plan_ready(plan));
     for (int y = 0; y < h; y += 9) {
       target.originY = y;
       target.rows = std::min(9, h - y);
       target.bufferLen = target.rows * w / 8;
       target.buffer = direct.data() + y * w / 8;
-      xp_test_icon(&XP_READER_ICONS, &target, nullptr, settings, id, box, clip, selected);
+      xp_test_icon(&XP_READER_ICONS, &target, nullptr, network, settings, id, box, clip, selected);
       target.buffer = bytes.data() + y * w / 8;
       assert(xp_ui_plan_replay(plan, &target));
     }

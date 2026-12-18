@@ -440,6 +440,43 @@ fn frozen_application_traces() {
     assert_eq!(actual, expected);
 }
 #[test]
+fn settings_sleep_interval_requires_the_underlying_list() {
+    use crate::scene::{Arena, Command, Kind};
+
+    // SettingsActivity::openSleepTimeoutPicker launches a non-reader dialog.
+    // DialogPresentation::record classifies it by the first command.
+    for touch in [0, 1] {
+        let mut state = State {
+            kind: Screen::Interval as u8,
+            minimum: 1,
+            maximum: 31,
+            small_step: 1,
+            large_step: 5,
+            value: 15,
+            ..State::default()
+        };
+        assert!(state.init());
+        let mut commands = [Command::default(); 64];
+        let mut hits = [Interaction::default(); 16];
+        let mut arena = Arena::new(&mut commands, &mut [], &mut hits).unwrap();
+        let (_, refresh) = view(
+            &mut arena,
+            &state,
+            &Layout {
+                touch,
+                ..utility_test_layout()
+            },
+            &mut UtilityTestResources { description: false },
+            &UtilityTestResources { description: false },
+            Feedback::default(),
+        )
+        .unwrap();
+        let scene = arena.finish(refresh, 1).unwrap();
+        assert_ne!(scene.commands[0].kind, Kind::Clear as u8);
+    }
+}
+
+#[test]
 fn contact_grab_and_release_keeps_last_held_x() {
     let mut s = State {
         kind: Screen::Interval as u8,

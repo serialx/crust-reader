@@ -31,6 +31,7 @@ inline struct {
     files[to] = files.at(from);
     return remove(from);
   }
+  bool readBoundedFile(const char*, const std::string&, size_t, std::string&) { abort(); }
   bool readFileToString(const char*, const std::string&, size_t, std::string&) { abort(); }
   bool writeFile(const char*, const std::string&) { abort(); }
 } Storage;

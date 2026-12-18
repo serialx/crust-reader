@@ -20,7 +20,8 @@ typedef enum {
   XP_PLUGIN_SUB_FULL,
   XP_PLUGIN_SUB_LONG,
   XP_PLUGIN_SUB_UNKNOWN,
-  XP_PLUGIN_SUB_ADDED
+  XP_PLUGIN_SUB_ADDED,
+  XP_PLUGIN_SUB_INVALID_META
 } XpPluginSubscriptionDiagnostic;
 typedef enum { XP_PLUGIN_DRAIN_REWRITE, XP_PLUGIN_DRAIN_FINISHED } XpPluginDrainDiagnostic;
 typedef enum {
@@ -84,20 +85,16 @@ typedef struct {
   uint32_t meta_key_hash[XP_PLUGIN_EVENT_COUNT];
 } XpPluginSubscriber;
 // name/dir remain valid through the subscription iteration, including release.
-// parse opens event storage; event returns null at end, otherwise valid until
-// release. options supplies connect and require_meta for the same index;
-// false skips the handler. release runs even after parse failure.
+// read lends the manifest through release. Diagnostics copy the event name synchronously.
 typedef struct {
   void* ctx;
   size_t (*count)(void*);
   bool (*device)(void*, size_t);
   XpPluginSpan (*name)(void*, size_t);
   XpPluginSpan (*dir)(void*, size_t);
-  bool (*parse)(void*, size_t);
-  XpPluginSpan (*event)(void*, size_t);
-  bool (*options)(void*, size_t, bool* connect, XpPluginSpan* require_meta);
+  XpPluginSpan (*read)(void*, size_t);
   void (*release)(void*);
-  void (*diagnostic)(void*, uint32_t, size_t, size_t);
+  void (*diagnostic)(void*, uint32_t, size_t, size_t, XpPluginSpan);
 } XpPluginSubscriptionOps;
 void xp_plugin_subscriptions(XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], const XpPluginSubscriptionOps*);
 bool xp_plugin_any(const XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], uint32_t event);
@@ -223,9 +220,11 @@ typedef struct {
   void (*reserve)(void*, size_t count);
 } XpPluginRequest;
 XpJsonView xp_plugin_resolve(XpJsonView, XpPluginSpan);
-// Request field order is URL, method, body. Headers retain JSON insertion order.
-bool xp_plugin_read_request(XpJsonView, XpPluginSpan default_method, const XpPluginRequest*);
-bool xp_plugin_read_headers(XpJsonView, const XpPluginRequest*);
+// Request field order is URL, method, body. Both headers and optional
+// lists_headers retain JSON insertion order. Only browse passes a lists sink.
+bool xp_plugin_read_request(XpJsonView, XpPluginSpan default_method, const XpPluginRequest*,
+                            const XpPluginRequest* lists);
+
 // A scan owns one directory cursor. name is valid until next/root; append must
 // copy retained names/paths. find candidates own their path until candidate or
 // clear is called again. No cursor or path survives the enclosing API call.
@@ -255,7 +254,6 @@ bool xp_plugin_sidecar_document(uint8_t* data, size_t len);
 // Only input preparation borrows the HAL read operation. A null result means
 // failure. Successful bytes remain in buffer until files->release.
 typedef XpPluginSpan (*XpPluginReadToken)(const void* file, void* buffer);
-bool xp_plugin_load_token(const XpPluginInputs*, XpPluginReadToken);
 bool xp_plugin_save_token(const XpPluginFiles*, void* buffer, const void* file, XpPluginSpan path, XpPluginSpan value);
 typedef struct {
   void* ctx;
@@ -303,6 +301,23 @@ typedef struct {
   XpPluginClose close;
   XpPluginSpan token_path;
 } XpPluginTransport;
+// A catalog borrows its session, templates and token for one synchronous call.
+// prepare expands the password request into caller storage. release destroys
+// both exchange and expanded request before the token file is written.
+typedef struct {
+  void* ctx;
+  void* minted;
+  XpPluginReadToken read;
+  void (*clear)(void*, bool token);
+  void* (*fields)(void*, bool metadata, size_t);
+  void* (*field)(void*, bool key);
+  bool (*prepare)(void*, void* storage, XpPluginTransport*);
+  void (*release)(void*, void* storage);
+  void (*adopt)(void*);
+} XpPluginCatalogAuth;
+// Null previous status loads config and token. Otherwise only 401/403 can retry.
+bool xp_plugin_catalog_credentials(const XpPluginInputs*, const XpPluginCatalogAuth*, bool password,
+                                   const int32_t* previous);
 typedef enum { XP_PLUGIN_RESPONSE, XP_PLUGIN_DOWNLOAD, XP_PLUGIN_MINT } XpPluginTransfer;
 
 // Pinned stack loans. A null output destroys the corresponding live context.

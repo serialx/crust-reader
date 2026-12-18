@@ -174,8 +174,7 @@ class PluginCatalogActivity final : public CatalogActivity {
   void openList(int index);
   bool loadManifest();
   bool loadBrowseListIndex(int& status);
-  bool loadToken();
-  void loadConfig();
+  bool authorizeRequest(int& status, bool initial = false);
   bool saveToken(const std::string& value);
   // Show named lists when present, otherwise fetch the first page.
   void startBrowse() override;
@@ -224,7 +223,6 @@ class PluginCatalogActivity final : public CatalogActivity {
   HttpDownloader::DownloadError downloadBook(const Item& item);
   void beginAuth();
   void pollAuth();
-  bool refreshCredentialToken(int& status);  // password grant: mint a token from config creds
   // Load credentials and stream a JSON/XML browse response to the SD temp file.
   // Retries a password grant once on 401/403; displays failures and returns false.
   bool fetchBrowseResponse();

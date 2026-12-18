@@ -121,7 +121,7 @@ unsafe fn replay(file: &Drain, raw: Span, budget: &mut usize) {
     let mut input = MaybeUninit::uninit();
     (ops.inputs)(file.ctx, input.as_mut_ptr());
     let input = input.assume_init_ref();
-    xp_plugin_load_token(input, ops.read_token);
+    load_token(input, ops.read_token);
     if (*input.files).allowed(input.buffer, input.config_file, true) {
         fields(input, file.ctx, input.config_file, false);
     }
@@ -171,8 +171,33 @@ unsafe fn variant(files: &Files, value: View, out: Context) {
 // during in-place normalization of zero-padded book IDs.
 pub(super) unsafe fn fields(input: &Inputs, ctx: Context, path: *const c_void, metadata: bool) {
     let ops = &XP_PLUGIN_OUTBOX;
+    if let Some(pairs) = read_fields(
+        input,
+        ctx,
+        path,
+        metadata,
+        ops.read_token,
+        ops.fields,
+        ops.field,
+    ) {
+        (ops.prefix)(pairs, metadata);
+    }
+}
+
+type Fields = unsafe extern "C" fn(Context, bool, usize) -> Context;
+type Field = unsafe extern "C" fn(Context, bool) -> Context;
+
+unsafe fn read_fields(
+    input: &Inputs,
+    ctx: Context,
+    path: *const c_void,
+    metadata: bool,
+    read: ReadToken,
+    fields: Fields,
+    field: Field,
+) -> Option<Context> {
     let files = &*input.files;
-    let raw = (ops.read_token)(path, input.buffer);
+    let raw = read(path, input.buffer);
     if !raw.data.is_null() {
         let parsed = if metadata {
             sidecar::parse(core::slice::from_raw_parts_mut(
@@ -184,22 +209,22 @@ pub(super) unsafe fn fields(input: &Inputs, ctx: Context, path: *const c_void, m
         };
         if let Ok(value) = parsed {
             let doc = View::new(value);
-            let pairs = (ops.fields)(ctx, metadata, xp_json_slice_count(doc));
+            let pairs = fields(ctx, metadata, xp_json_slice_count(doc));
             let (mut cursor, mut key, mut item) = (0, doc, doc);
             while xp_json_slice_pair(doc, &mut cursor, &mut key, &mut item) {
-                xp_json_slice_text(key, (ops.field)(pairs, true), files.append);
-                variant(files, item, (ops.field)(pairs, false));
+                xp_json_slice_text(key, field(pairs, true), files.append);
+                variant(files, item, field(pairs, false));
             }
             (files.release)(input.buffer);
-            (ops.prefix)(pairs, metadata);
-            return;
+            return Some(pairs);
         }
     }
     (files.release)(input.buffer);
+    None
 }
 
 #[repr(C)]
-struct Transport {
+pub struct Transport {
     leaves: *const crate::http_transfer::Leaves,
     ctx: Context,
     send: SendRequest,
@@ -223,9 +248,18 @@ pub(super) unsafe fn exchange(ctx: Context, kind: Transfer, files: &Files, minte
     if !init(ptr, ctx, kind as u32, ops.as_mut_ptr()) {
         return -1;
     }
-    let ops = ops.assume_init_ref();
+    let status = send(
+        ops.assume_init_ref(),
+        matches!(kind, Transfer::Mint),
+        files,
+        minted,
+    );
+    init(ptr, null_mut(), kind as u32, null_mut());
+    status
+}
+
+unsafe fn send(ops: &Transport, mint: bool, files: &Files, minted: Context) -> i32 {
     let mut token = MaybeUninit::uninit();
-    let mint = matches!(kind, Transfer::Mint);
     let mut status = xp_plugin_exchange(
         &*ops.leaves,
         ops.ctx,
@@ -240,6 +274,88 @@ pub(super) unsafe fn exchange(ctx: Context, kind: Transfer, files: &Files, minte
             status = -1;
         }
     }
-    init(ptr, null_mut(), kind as u32, null_mut());
     status
+}
+
+#[repr(C)]
+pub struct CatalogAuth {
+    ctx: Context,
+    minted: Context,
+    read: ReadToken,
+    clear: unsafe extern "C" fn(Context, bool),
+    fields: Fields,
+    field: Field,
+    prepare: unsafe extern "C" fn(Context, Context, *mut Transport) -> bool,
+    release: unsafe extern "C" fn(Context, Context),
+    adopt: unsafe extern "C" fn(Context),
+}
+
+impl CatalogAuth {
+    unsafe fn config(&self, input: &Inputs) {
+        (self.clear)(self.ctx, false);
+        if (*input.files).allowed(input.buffer, input.config_file, true) {
+            read_fields(
+                input,
+                self.ctx,
+                input.config_file,
+                false,
+                self.read,
+                self.fields,
+                self.field,
+            );
+        }
+    }
+
+    #[inline(never)]
+    unsafe fn mint(&self, files: &Files) -> bool {
+        let mut storage = MaybeUninit::<Storage<EXCHANGE_WORDS>>::uninit();
+        let ptr = storage.as_mut_ptr().cast();
+        let mut ops = MaybeUninit::uninit();
+        if !(self.prepare)(self.ctx, ptr, ops.as_mut_ptr()) {
+            return false;
+        }
+        let status = send(ops.assume_init_ref(), true, files, self.minted);
+        (self.release)(self.ctx, ptr);
+        status >= 0
+    }
+}
+
+/// # Safety
+/// All native strings, session and request storage live through this call.
+/// The response backs the token view until release. Only adopt moves the token.
+#[no_mangle]
+pub unsafe extern "C" fn xp_plugin_catalog_credentials(
+    input: &Inputs,
+    auth: &CatalogAuth,
+    password: bool,
+    previous: *const i32,
+) -> bool {
+    if previous.is_null() {
+        auth.config(input);
+        (auth.clear)(auth.ctx, true);
+        if load_token(input, auth.read) {
+            return true;
+        }
+    } else if !matches!(*previous, 401 | 403) {
+        return false;
+    }
+    if !password {
+        return false;
+    }
+    // A missed initial token still reloads config before expanding the grant.
+    auth.config(input);
+    let files = &*input.files;
+    if !auth.mint(files)
+        || !xp_plugin_save_token(
+            files,
+            input.buffer,
+            input.token_file,
+            input.token_path,
+            (files.view)(auth.minted),
+        )
+    {
+        return false;
+    }
+    (auth.adopt)(auth.ctx);
+    true
 }

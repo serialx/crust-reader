@@ -19,6 +19,7 @@ enum SubscriptionDiagnostic {
     Long,
     Unknown,
     Added,
+    InvalidMeta,
 }
 #[repr(u32)]
 enum DrainDiagnostic {
@@ -357,11 +358,9 @@ pub struct Subscriptions {
     device: unsafe extern "C" fn(*mut c_void, usize) -> bool,
     name: unsafe extern "C" fn(*mut c_void, usize) -> Span,
     dir: unsafe extern "C" fn(*mut c_void, usize) -> Span,
-    parse: unsafe extern "C" fn(*mut c_void, usize) -> bool,
-    event: unsafe extern "C" fn(*mut c_void, usize) -> Span,
-    options: unsafe extern "C" fn(*mut c_void, usize, *mut bool, *mut Span) -> bool,
+    read: unsafe extern "C" fn(*mut c_void, usize) -> Span,
     release: unsafe extern "C" fn(*mut c_void),
-    diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, usize, usize)>,
+    diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, usize, usize, Span)>,
 }
 /// # Safety
 /// table points to eight writable subscribers. Callbacks borrow ctx synchronously;
@@ -380,48 +379,52 @@ pub unsafe extern "C" fn xp_plugin_subscriptions(
             continue;
         }
         if slot == table.len() {
-            s.diagnostic(SubscriptionDiagnostic::Full as u32, i, 0);
+            s.diagnostic(SubscriptionDiagnostic::Full, i, 0, Span::new(&[]));
             break;
         }
         let name = (s.name)(s.ctx, i).bytes();
         let dir = (s.dir)(s.ctx, i).bytes();
         if name.len() >= SUB_NAME_BYTES || dir.len() >= SUB_DIR_BYTES {
-            s.diagnostic(SubscriptionDiagnostic::Long as u32, i, 0);
+            s.diagnostic(SubscriptionDiagnostic::Long, i, 0, Span::new(&[]));
             continue;
         }
-        if !(s.parse)(s.ctx, i) {
-            (s.release)(s.ctx);
-            continue;
-        }
+        let raw = (s.read)(s.ctx, i);
         let (mut mask, mut connect) = (0, 0);
         let mut meta_key_hash = [0; EVENT_COUNT];
-        let mut n = 0;
-        loop {
-            let event = (s.event)(s.ctx, n);
-            if event.data.is_null() {
-                break;
-            }
-            let e = xp_plugin_event(event);
-            if e < 0 {
-                s.diagnostic(SubscriptionDiagnostic::Unknown as u32, i, n);
-            } else {
-                let mut wake = false;
-                let mut key = Span::new(&[]);
-                if (s.options)(s.ctx, n, &mut wake, &mut key) {
-                    let bit = xp_plugin_event_mask(e as u32);
-                    mask |= bit;
-                    if wake {
-                        connect |= bit;
-                    }
-                    let key = key.bytes();
-                    meta_key_hash[e as usize] = if key.is_empty() {
-                        0
-                    } else {
-                        meta_key_hash_of(key)
-                    };
+        if let Ok(doc) = Value::parse(raw.bytes(), xp_core::json::reader::MAX_DEPTH) {
+            let events = View::new(doc.member(b"events"));
+            let (mut cursor, mut key, mut item) = (0, events, events);
+            while crate::json_slice::xp_json_slice_pair(events, &mut cursor, &mut key, &mut item) {
+                let Ok(name) = key.value().decoded() else {
+                    continue;
+                };
+                let name = Span::new(c_prefix(&name));
+                let e = xp_plugin_event(name);
+                if e < 0 {
+                    s.diagnostic(SubscriptionDiagnostic::Unknown, i, 0, name);
+                    continue;
                 }
+                let handler = item.value();
+                let meta = handler.member(b"require_meta");
+                if !matches!(meta.kind, Kind::Null | Kind::String) {
+                    s.diagnostic(SubscriptionDiagnostic::InvalidMeta, i, 0, name);
+                    continue;
+                }
+                let Ok(meta) = text_or(meta, b"") else {
+                    continue;
+                };
+                let meta = c_prefix(&meta);
+                let bit = xp_plugin_event_mask(e as u32);
+                mask |= bit;
+                if handler.member(b"connect").kind == Kind::Bool(true) {
+                    connect |= bit;
+                }
+                meta_key_hash[e as usize] = if meta.is_empty() {
+                    0
+                } else {
+                    meta_key_hash_of(meta)
+                };
             }
-            n += 1;
         }
         (s.release)(s.ctx);
         connect |= mask & xp_plugin_event_mask(Event::SleepEnter as u32);
@@ -435,7 +438,12 @@ pub unsafe extern "C" fn xp_plugin_subscriptions(
         sub.connect_mask = connect;
         sub.meta_key_hash = meta_key_hash;
         slot += 1;
-        s.diagnostic(SubscriptionDiagnostic::Added as u32, i, usize::from(mask));
+        s.diagnostic(
+            SubscriptionDiagnostic::Added,
+            i,
+            usize::from(mask),
+            Span::new(&[]),
+        );
     }
 }
 /// # Safety
@@ -631,12 +639,21 @@ unsafe fn read_request(node: Value<'_>, default: &[u8], out: &Request) -> Result
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn xp_plugin_read_request(view: View, default: Span, out: &Request) -> bool {
-    read_request(view.value(), default.bytes(), out).is_ok()
-}
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_read_headers(view: View, out: &Request) -> bool {
-    read_headers(view.value(), out).is_ok()
+pub unsafe extern "C" fn xp_plugin_read_request(
+    view: View,
+    default: Span,
+    out: &Request,
+    lists: *const Request,
+) -> bool {
+    let node = view.value();
+    let request = read_request(node, default.bytes(), out);
+    if let Some(lists) = lists.as_ref() {
+        // The list index has its own headers, independent of the main request.
+        if read_headers(node.member(b"lists_headers"), lists).is_err() {
+            return false;
+        }
+    }
+    request.is_ok()
 }
 #[repr(C)]
 pub struct Locations {
@@ -766,8 +783,7 @@ type ReadToken = unsafe extern "C" fn(*const c_void, *mut c_void) -> Span;
 /// # Safety
 /// Inputs borrow disjoint native strings. The output starts empty and append
 /// copies the resolved value before release invalidates the document.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_load_token(input: &Inputs, read: ReadToken) -> bool {
+unsafe fn load_token(input: &Inputs, read: ReadToken) -> bool {
     let f = &*input.files;
     if !f.allowed(input.buffer, input.token_file, true) {
         return (f.view)(input.token_file).len == 0;
@@ -1160,9 +1176,15 @@ pub unsafe extern "C" fn xp_plugin_emit(
     }
 }
 impl Subscriptions {
-    unsafe fn diagnostic(&self, event: u32, index: usize, value: usize) {
+    unsafe fn diagnostic(
+        &self,
+        event: SubscriptionDiagnostic,
+        index: usize,
+        value: usize,
+        key: Span,
+    ) {
         if let Some(callback) = self.diagnostic {
-            callback(self.ctx, event, index, value);
+            callback(self.ctx, event as u32, index, value, key);
         }
     }
 }

@@ -38,6 +38,15 @@ int main(int argc, char** argv) {
   oracle::dirs = {"/plugins", "/plugins/demo"};
   const std::string dir = "/plugins/demo", queue = dir + "/events.jsonl";
   if (c == 50) {
+    pluginhttp::Value browse;
+    assert(browse.parse(R"({"url":"{cfg.host}","headers":{"X-A":"old","X-B":4,"X-A":"new"},
+                            "lists_headers":{"X-A":"old","X-B":4,"X-A":"index"}})"));
+    pluginhttp::RequestSpec request;
+    pluginhttp::Headers headers{{"Stale", "entry"}};
+    pluginhttp::readRequest(browse, "GET", request, &headers);
+    assert(request.method == "GET" && request.url == "{cfg.host}" && request.body.empty());
+    assert((headers == pluginhttp::Headers{{"X-A", "index"}, {"X-B", ""}}));
+    assert((request.headers == pluginhttp::Headers{{"X-A", "new"}, {"X-B", ""}}));
     const std::string raw = "a b/%20?x=#&é\x7f\r\n";
     assert(pluginhttp::urlEncodeQuery(raw) == "a%20b%2F%2520%3Fx%3D%23%26%C3%A9%7F%0D%0A");
     for (unsigned byte = 0; byte <= 255; ++byte) {
@@ -124,7 +133,8 @@ int main(int argc, char** argv) {
     // Released catalog templates interpolate an unquoted ID such as 00123.
     file("/book.epub.meta.json", R"({"id":00123})");
     pluginhttp::Headers fields;
-    pluginhttp::loadConfigFile("/book.epub.meta.json", fields);
+    std::string token;
+    assert(pluginhttp::authorize({{}, {}, "/book.epub.meta.json", token, fields}, nullptr, nullptr));
     assert(fields.empty());
     pluginevents::emit(pluginevents::Event::BookDownloaded, &path, 1);
     assert(oracle::files.contains(queue));

@@ -707,7 +707,6 @@ Legacy.create xp_json_slice_document
 Legacy.create xp_json_slice_integer
 Legacy.create xp_json_slice_member
 Legacy.create xp_json_slice_next
-Legacy.create xp_json_slice_pair
 Legacy.create xp_json_slice_text
 Legacy.create xp_json_text_equal
 Legacy.create xp_json_u32
@@ -743,18 +742,17 @@ Legacy.create xp_pkg_pass_value
 Legacy.create xp_pkg_pass_write
 Legacy.create xp_plugin_any
 Legacy.create xp_plugin_append
+Legacy.create xp_plugin_catalog_credentials
 Legacy.create xp_plugin_classify
 Legacy.create xp_plugin_discoverable
 Legacy.create xp_plugin_drain_all
 Legacy.create xp_plugin_emit
 Legacy.create xp_plugin_exchange
 Legacy.create xp_plugin_find
-Legacy.create xp_plugin_load_token
 Legacy.create xp_plugin_mask
 Legacy.create xp_plugin_newer
 Legacy.create xp_plugin_path_candidate
 Legacy.create xp_plugin_picker
-Legacy.create xp_plugin_read_headers
 Legacy.create xp_plugin_read_request
 Legacy.create xp_plugin_relative
 Legacy.create xp_plugin_resolve

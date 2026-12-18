@@ -18,6 +18,7 @@ url_utils = (ROOT / "src/util/UrlUtils.cpp").read_text()
 start = url_utils.index("bool isServerPath")
 policy += "\nnamespace UrlUtils {\n" + url_utils[start:url_utils.rindex("}  // namespace UrlUtils")] + "\n}\n"
 
+plugin_header = (ROOT / "src/util/PluginHttp.h").read_text()
 plugin_http = (ROOT / "src/util/PluginHttp.cpp").read_text()
 start = plugin_http.index("std::string escapeUrl(")
 policy += "\nnamespace pluginhttp {\n" + plugin_http[start:plugin_http.index("\n}", start) + 2] + "\n}\n"
@@ -33,7 +34,7 @@ def method(name):
 requests = "\n".join(method(name) for name in (
     "std::string persistentNoticeId(", "std::string httpStatusDetail(", "std::string httpFailureDetail(",
     "void PluginCatalogActivity::noteFileFailure(", "void PluginCatalogActivity::showItemDetails", "void PluginCatalogActivity::startBrowse",
-    "bool PluginCatalogActivity::detailsRequest", "bool PluginCatalogActivity::refreshCredentialToken",
+    "bool PluginCatalogActivity::detailsRequest", "bool PluginCatalogActivity::authorizeRequest",
     "HttpDownloader::DownloadError PluginCatalogActivity::downloadBundle", "HttpDownloader::DownloadError PluginCatalogActivity::downloadBook",
     "bool PluginCatalogActivity::substituted", "bool PluginCatalogActivity::fetchBrowseResponse", "void PluginCatalogActivity::fetchPage",
     "bool PluginCatalogActivity::buildRequest", "const std::string& PluginCatalogActivity::activeBrowseUrl",
@@ -49,6 +50,7 @@ stub = r"""
 #include <algorithm>
 #include <cassert>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include "util/FirmwareIdentity.h"
 #include "activities/plugins/PluginCatalogTemplate.h"
@@ -150,11 +152,31 @@ int requestToFile(int* session, const std::string& url, const std::string&, cons
 Headers sent;
 int nextStatus = 200, replayStatus = 200, calls = 0, mints = 0;
 std::string minted = "fresh";
-bool mintPasswordToken(int*, const std::string&, const std::string&, const std::string&, const Headers&,
-                       const std::string&, std::string& out) {
-  ++mints;
-  out = minted;
+std::string responseBody;
+bool exchangeLive = false, complete = true;
+int power = 1;
+bool prepareExchange(void*, const std::string&, const std::string&, const std::string&, const Headers&,
+                     const char*, const std::function<bool()>&, XpPluginSpan path, XpPluginTransport& ops, int*) {
+  assert(!exchangeLive && power == 1);
+  exchangeLive = true;
+  static const XpHttpRadioLeaves radio{
+    [](int32_t* mode) { *mode = power; return 0; },
+    [](int32_t mode) {power = mode; return 0;}
+  };
+  static const XpHttpLeaves leaves{nullptr, nullptr, &radio, nullptr, nullptr};
+  ops = {&leaves, nullptr, [](void*, XpPluginReceive, XpPluginResponse* out) {
+      assert(exchangeLive && !power);
+      ++mints;
+      responseBody = R"({"token":")" + minted + R"("})";
+      *out = {{reinterpret_cast<const uint8_t*>(responseBody.data()), responseBody.size()}, 200, false, complete};
+      return true;
+    }, [](void*, const XpPluginResponse* failure) {assert(!power && bool(failure) == !complete);}, path};
   return true;
+}
+void releaseExchange(void*) {
+  assert(exchangeLive && power == 1);
+  exchangeLive = false;
+  responseBody.clear();
 }
 int request(int* session, const std::string& url, const std::string&, const std::string&, const Headers& headers,
             String& response, size_t maxSize) {
@@ -219,9 +241,34 @@ struct {
   std::string contents;
   bool exists(const char*) { return directories != 0; }
   bool mkdir(const char*) { if (canMkdir) ++directories; return canMkdir; }
-  bool writeFile(const char*, const String& s) { ++sidecars; contents = s; return true; }
+  bool saveWorks = true;
+  std::string savedToken;
+  int tokenSaves = 0;
+  std::vector<std::string> reads;
+  bool readBoundedFile(const char*, const std::string& path, size_t cap, std::string& raw) {
+    assert(cap == 2048);
+    reads.push_back(path);
+    if (path == "/missing") return false;
+    raw = path == "/config" ? R"({"early":"","late":"{cfg.early}"})" : R"({"token":"old"})";
+    return true;
+  }
+  bool writeFile(const char* path, const String& s) {
+    if (std::string_view(path) == "/token" || std::string_view(path) == "/missing") {
+      assert(!pluginhttp::exchangeLive && pluginhttp::power == 1);
+      ++tokenSaves;
+      assert(s == R"({"token":")" + pluginhttp::minted + R"("})");
+      savedToken = saveWorks ? pluginhttp::minted : "";
+      return saveWorks;
+    }
+    ++sidecars; contents = s; return true;
+  }
   void remove(const char*) {}
 } Storage;
+namespace pluginhttp {
+XpPluginSpan span(const std::string& s) {return {reinterpret_cast<const uint8_t*>(s.data()), s.size()};}
+constexpr size_t MAX_TOKEN_FILE_SIZE = 2048;
+""" + plugin_header[plugin_header.index("struct CatalogCredentials"):plugin_header.index("// A null previous")].replace("freeink::SecureHttpClient*", "int*") + plugin_http[plugin_http.index("const XpPluginFiles files{"):plugin_http.index("bool saveTextFile(")] + r"""
+}
 namespace HttpDownloader {
 enum DownloadError { OK, HTTP_ERROR, FILE_ERROR, UNAUTHORIZED, REQUEST_TOO_LARGE, ABORTED };
 
@@ -251,8 +298,6 @@ struct PluginCatalogActivity {
   void setState(State) {}
   void requestUpdate() {}
   void resetSelection() {}
-  void loadConfig() {}
-  bool tokenPresent = true; bool loadToken() {return tokenPresent;}
   bool parseBrowseResponse() { return true; }
   bool failed = false; void fail(StrId reason) { assert(reason == StrId::STR_FETCH_FEED_FAILED); failed = true; }
   int lastDownloadStatus = 0;
@@ -275,7 +320,7 @@ struct PluginCatalogActivity {
     };
     std::string listOrigin, searchUrl, searchBody, dlUser, dlPass;
     pluginhttp::RequestSpec browseReq, downloadReq, authReq;
-    std::string authTokenPath, bundleSubdir = "bundle";
+    std::string authTokenPath = "token", tokenFile = "/token", tokenPath = "token", configFile, bundleSubdir = "bundle";
     std::string dlUrlPath, filenameTpl = "book.epub", sidecarPath, sidecarBody;
     int pageSize = 8;
     std::string xmlItem;
@@ -316,21 +361,18 @@ struct PluginCatalogActivity {
   const std::string& activeBrowseBody() const;
   plugincatalogpaging::Paging browsePaging() const;
   std::string manifestPath, directory;
-  bool saveWorks = true;
-  std::string savedToken;
   size_t largeAllocationsAtGet = 0;
-  int events = 0, files = 0, attempts = 0, unauthorized = 0, tokenSaves = 0;
+  int events = 0, files = 0, attempts = 0, unauthorized = 0;
   std::vector<std::string> urls;
   std::vector<pluginhttp::Headers> fileHeaders;
   std::string downloadDir() {return directory;}
-  bool saveToken(const std::string& value) {++tokenSaves; if (saveWorks) savedToken=value; return saveWorks;}
   void emitBookDownloaded(const std::string&, const std::string&, const std::string&) {++events;}
   HttpDownloader::DownloadError downloadFile(const std::string& url, const std::string&, const std::string&,
           const std::string&, const pluginhttp::Headers& headers) {
     urls.push_back(url);
     largeAllocationsAtGet = largeAllocations;
     fileHeaders.push_back(headers);
-    if (attempts++ < unauthorized) return HttpDownloader::UNAUTHORIZED;
+    if (attempts++ < unauthorized) {lastDownloadStatus = 403; return HttpDownloader::UNAUTHORIZED;}
     ++files;
     return HttpDownloader::OK;
   }
@@ -339,7 +381,7 @@ struct PluginCatalogActivity {
     urls.push_back(url); ++files; return HttpDownloader::OK;
   }
   HttpDownloader::DownloadError downloadBundle(const Item&);
-  bool refreshCredentialToken(int&);
+  bool authorizeRequest(int&, bool initial = false);
   bool loadBrowseListIndex(int&);
 };
 """
@@ -444,6 +486,17 @@ int main() {
     assert(mapped.manifest.browseLists.front().title == "Mapped");
     assert(mapped.manifest.browseLists.front().id == "42");
     assert(mapped.manifest.browseLists.front().url.empty());
+  }
+
+  {
+    PluginCatalogActivity retry;
+    retry.manifest.password = true;
+    pluginhttp::nextStatus = 403;
+    pluginhttp::replayStatus = 401;
+    const int before = pluginhttp::calls, grants = pluginhttp::mints;
+    assert(!retry.loadBrowseListIndex(status));
+    assert(status == 401 && pluginhttp::calls == before + 2 && pluginhttp::mints == grants + 1);
+    pluginhttp::nextStatus = pluginhttp::replayStatus = 200;
   }
 
   PluginCatalogActivity idOnly;
@@ -552,7 +605,7 @@ int main() {
     PluginCatalogActivity xml;
     xml.manifest.xml = true;
     xml.manifest.xmlItem = "row";
-    xml.config = {{"early", ""}, {"late", "{cfg.early}"}};
+    xml.manifest.configFile = "/config";
     xml.manifest.browseReq.url = "https://x/" + std::string(16384 + delta - 21, 'p') + "{cfg.late}";
     const size_t calls = pluginhttp::pageUrls.size();
     assert(xml.fetchBrowseResponse() == (delta <= 0));
@@ -633,12 +686,12 @@ int main() {
   {
     PluginCatalogActivity book;
     book.manifest.downloadReq.url = "https://h/book";
-    book.manifest.downloadReq.headers = {{"X", "{token}{token}{token}"}};
+    book.manifest.downloadReq.headers = {{"X", "{token}{token}{token}{token}{token}{token}{token}{token}{token}"}};
     book.manifest.password = true;
     book.unauthorized = 1;
-    pluginhttp::minted.assign(5462, 't');
+    pluginhttp::minted.assign(1821, 't');
     assert(book.downloadBook(item) == HttpDownloader::REQUEST_TOO_LARGE);
-    assert(book.attempts == 1 && book.savedToken == pluginhttp::minted && book.events == 0);
+    assert(book.attempts == 1 && Storage.savedToken == pluginhttp::minted && book.events == 0);
   }
   {
     PluginCatalogActivity book;
@@ -652,6 +705,7 @@ int main() {
   }
   for (bool fitsAfterRefresh : {false, true}) {
     PluginCatalogActivity book;
+    Storage.tokenSaves = 0;
     book.manifest.password = true;
     book.manifest.downloadReq.url = "https://h/with space/{token}";
     book.manifest.downloadReq.headers = {{"X", "{token}"}};
@@ -667,23 +721,40 @@ int main() {
     assert(book.fileHeaders[0][0].second != book.fileHeaders[1][0].second);
     assert(book.files == 1 && book.events == 1);
     assert(library::changes == initial + book.files && Storage.sidecars == writes + fitsAfterRefresh);
-    assert(book.tokenSaves == 1 && book.savedToken == pluginhttp::minted);
+    assert(Storage.tokenSaves == 1 && Storage.savedToken == pluginhttp::minted);
     if (fitsAfterRefresh) assert(Storage.contents == std::string(16383, 'b') + "x");
   }
   for (bool canSave : {true, false}) {
     PluginCatalogActivity book;
+    Storage.tokenSaves = 0;
     book.manifest.password = true;
     book.manifest.downloadReq.url = "https://h/api";
     book.manifest.downloadReq.method = "POST";
     book.manifest.dlUrlPath = "url";
-    book.saveWorks = canSave;
+    Storage.saveWorks = canSave;
     pluginhttp::nextStatus = 401;
     pluginhttp::replayStatus = 500;
     int calls = pluginhttp::calls;
     assert(book.downloadBook(item) == HttpDownloader::HTTP_ERROR);
-    assert(pluginhttp::calls == calls + 1 + canSave && book.attempts == 0 && book.tokenSaves == 1);
-    assert(book.savedToken == (canSave ? pluginhttp::minted : ""));
+    assert(pluginhttp::calls == calls + 1 + canSave && book.attempts == 0 && Storage.tokenSaves == 1);
+    assert(Storage.savedToken == (canSave ? pluginhttp::minted : ""));
+    assert(book.token == (canSave ? pluginhttp::minted : "old"));
     pluginhttp::nextStatus = pluginhttp::replayStatus = 200;
+  }
+  {
+    PluginCatalogActivity interrupted;
+    Storage.saveWorks = true;
+    interrupted.manifest.password = true;
+    interrupted.manifest.tokenFile = "/missing";
+    interrupted.manifest.configFile = "/config";
+    Storage.reads.clear();
+    Storage.tokenSaves = 0;
+    pluginhttp::complete = false;
+    assert(!interrupted.fetchBrowseResponse());
+    assert((Storage.reads == std::vector<std::string>{"/config","/missing","/config"}));
+    assert(Storage.tokenSaves == 0 && interrupted.token.empty());
+    assert(!pluginhttp::exchangeLive && pluginhttp::power == 1);
+    pluginhttp::complete = true;
   }
   for (bool present : {true, false}) {
     PluginCatalogActivity basic;
@@ -712,12 +783,13 @@ int main() {
       assert(bundle.files == 2 && Storage.renames == 2 && bundle.events == 1);
     } else assert(bundle.files == 1 && Storage.renames == 0 && Storage.directories == 1 && bundle.events == 0);
     PluginCatalogActivity auth;
-    auth.tokenPresent = false;
+    Storage.tokenSaves = 0;
+    auth.manifest.tokenFile = "/missing";
     auth.manifest.password = true;
     auth.manifest.authReq.url = std::string(16384 + delta, 'x');
     const int mints = pluginhttp::mints;
     assert(auth.fetchBrowseResponse() == (delta <= 0));
-    assert(auth.failed == (delta > 0) && auth.tokenSaves == (delta <= 0) && pluginhttp::mints == mints + (delta <= 0));
+    assert(auth.failed == (delta > 0) && Storage.tokenSaves == (delta <= 0) && pluginhttp::mints == mints + (delta <= 0));
     PluginCatalogActivity index;
     index.manifest.browseListsUrl = std::string(16384 + delta, 'x');
     pluginhttp::body = R"({"lists":[{"title":"Row","id":"1"}]})";
@@ -732,7 +804,7 @@ int main() {
     picker.startBrowse();
     assert(picker.failed == (delta > 0) && picker.listIndexLoaded == (delta <= 0));
     PluginCatalogActivity signIn;
-    signIn.tokenPresent = false;
+    signIn.manifest.tokenFile = "/missing";
     signIn.manifest.password = true;
     signIn.manifest.authReq.url = auth.manifest.authReq.url;
     signIn.startBrowse();

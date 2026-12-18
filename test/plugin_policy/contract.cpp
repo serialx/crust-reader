@@ -64,12 +64,22 @@ int main() {
       [](void*, size_t) { return true; },
       [](void*, size_t) { return span("demo"); },
       [](void*, size_t) { return span("/plugins/demo"); },
-      [](void*, size_t) { return true; },
-      [](void*, size_t i) { return i < 5 ? span(NAMES[i]) : XpPluginSpan{nullptr, 0}; },
-      [](void*, size_t, bool*, XpPluginSpan*) { return true; },
+      [](void*, size_t) {
+        return span(
+            R"({"events":{"reader.open":{},"reader.exit":{},"reader.session":{},"book.downloaded":{},"sleep.enter":{}}})");
+      },
       [](void*) {},
       nullptr};
+  auto edited = subscriptions;
+  edited.read = [](void*, size_t) {
+    return span(R"({"events":{"reader.open":{"connect":true},"reader\u002eopen":{},"reader.exit":{"require_meta":42},)"
+                R"("book.downloaded":{"connect":true,"require_meta":"i\u0064"},"sleep.enter":null}})");
+  };
+  xp_plugin_subscriptions(table, &edited);
+  assert(table[0].mask == 25 && table[0].connect_mask == 24);
+  assert(table[0].meta_key_hash[3] != 0);
   xp_plugin_subscriptions(table, &subscriptions);
+  assert(table[0].meta_key_hash[3] == 0);
   assert(table[0].mask == 31);
   assert(table[0].connect_mask == xp_plugin_event_mask(static_cast<unsigned>(pluginevents::Event::SleepEnter)));
   for (unsigned i = 0; i < 5; ++i) assert(xp_plugin_any(table, i));

@@ -13,7 +13,6 @@
 #include <cstring>
 #include <optional>
 
-#include "network/ProtectedPaths.h"
 #include "network/WifiPowerSaveGuard.h"
 
 namespace {
@@ -87,12 +86,7 @@ XpPluginRequest requestOutput(RequestSpec& out) {
   return target;
 }
 
-void readRequest(const Value& node, const char* defaultMethod, RequestSpec& out) {
-  auto target = requestOutput(out);
-  xp_plugin_read_request(node.view, span(defaultMethod), &target);
-}
-
-void readHeaders(const Value& node, Headers& out) {
+void readRequest(const Value& node, const char* defaultMethod, RequestSpec& out, Headers* lists) {
   static const XpPluginRequest targetCallbacks{nullptr, nullptr,
                                                [](void* p, XpPluginSpan key, XpPluginSpan value) {
                                                  static_cast<Headers*>(p)->emplace_back(
@@ -104,9 +98,10 @@ void readHeaders(const Value& node, Headers& out) {
                                                  h.clear();
                                                  h.reserve(count);
                                                }};
-  auto target = targetCallbacks;
-  target.ctx = &out;
-  xp_plugin_read_headers(node.view, &target);
+  auto request = requestOutput(out);
+  auto listHeaders = targetCallbacks;
+  listHeaders.ctx = lists;
+  xp_plugin_read_request(node.view, span(defaultMethod), &request, lists ? &listHeaders : nullptr);
 }
 
 std::string urlEncodeQuery(const std::string& s) {
@@ -142,13 +137,6 @@ std::string inPluginDir(const std::string& pluginDir, const char* path) {
   return pluginDir + "/" + path;
 }
 
-// A manifest may not point the firmware at a credential store.
-static bool allowedFile(const std::string& file) {
-  if (protectedpaths::isPluginPath(file)) return true;
-  LOG_ERR("PHTP", "Manifest file not allowed: %s", file.c_str());
-  return false;
-}
-
 const XpPluginFiles files{[](const void* p) { return span(*static_cast<const std::string*>(p)); },
                           [](void* p, size_t n) {
                             auto& buffer = *static_cast<std::string*>(p);
@@ -172,16 +160,71 @@ const XpPluginFiles files{[](const void* p) { return span(*static_cast<const std
 
 XpPluginSpan readToken(const void* p, void* output) {
   auto& raw = *static_cast<std::string*>(output);
-  return Storage.readFileToString("PHTP", *static_cast<const std::string*>(p), MAX_TOKEN_FILE_SIZE, raw)
+  return Storage.readBoundedFile("PHTP", *static_cast<const std::string*>(p), MAX_TOKEN_FILE_SIZE, raw)
              ? span(raw)
              : XpPluginSpan{};
 }
 
-bool loadTokenFromFile(const std::string& file, const std::string& path, std::string& out) {
-  out.clear();
+bool authorize(const CatalogCredentials& credentials, const PasswordGrant* grant, const int32_t* previous) {
+  struct Context {
+    const CatalogCredentials& credentials;
+    const PasswordGrant* grant;
+    std::optional<RequestSpec> request;
+    std::string minted;
+    const std::function<bool()> abort;
+  } context{credentials, grant, {}, {}, {}};
   std::string buffer;
-  const XpPluginInputs input{&files, &buffer, &file, span(path), nullptr, &out};
-  return xp_plugin_load_token(&input, readToken);
+  const XpPluginInputs input{&files,
+                             &buffer,
+                             &credentials.tokenFile,
+                             span(credentials.tokenPath),
+                             &credentials.configFile,
+                             &credentials.token};
+  static const XpPluginCatalogAuth callbacks{
+      .ctx = nullptr,
+      .minted = nullptr,
+      .read = readToken,
+      .clear =
+          [](void* p, bool token) {
+            auto& c = static_cast<Context*>(p)->credentials;
+            if (token)
+              c.token.clear();
+            else
+              c.config.clear();
+          },
+      .fields = [](void* p, bool, size_t n) -> void* {
+        auto& pairs = static_cast<Context*>(p)->credentials.config;
+        pairs.reserve(n);
+        return &pairs;
+      },
+      .field = [](void* p, bool key) -> void* {
+        auto& pairs = *static_cast<Headers*>(p);
+        return key ? &pairs.emplace_back().first : &pairs.back().second;
+      },
+      .prepare =
+          [](void* p, void* storage, XpPluginTransport* transport) {
+            auto& c = *static_cast<Context*>(p);
+            auto& req = c.request.emplace();
+            const auto& grant = *c.grant;
+            if (!grant.expand(grant.ctx, req)) return false;
+            return prepareExchange(storage, req.url, grant.method, req.body, req.headers, nullptr, c.abort,
+                                   span(grant.tokenPath), *transport, grant.session);
+          },
+      .release =
+          [](void* p, void* storage) {
+            releaseExchange(storage);
+            static_cast<Context*>(p)->request.reset();
+          },
+      .adopt =
+          [](void* p) {
+            auto& c = *static_cast<Context*>(p);
+            c.credentials.token = std::move(c.minted);
+          },
+  };
+  auto auth = callbacks;
+  auth.ctx = &context;
+  auth.minted = &context.minted;
+  return xp_plugin_catalog_credentials(&input, &auth, grant != nullptr, previous);
 }
 
 bool saveTextFile(const char* path, const char* text) {
@@ -192,19 +235,6 @@ bool saveTextFile(const char* path, const char* text) {
 bool saveTokenToFile(const std::string& file, const std::string& path, const std::string& value) {
   std::string buffer;
   return xp_plugin_save_token(&files, &buffer, &file, span(path), span(value));
-}
-
-void loadConfigFile(const std::string& file, Headers& out) {
-  out.clear();
-  if (file.empty() || !allowedFile(file)) return;
-  std::string raw;
-  if (!Storage.readFileToString("PHTP", file, MAX_TOKEN_FILE_SIZE, raw)) return;
-  Value doc;
-  if (!doc.parse(raw)) return;
-  out.reserve(doc.size());
-  Value key, value;
-  size_t cursor = 0;
-  while (doc.pair(cursor, key, value)) out.emplace_back(key.text(), variantToString(value));
 }
 
 namespace {
@@ -296,13 +326,13 @@ struct Exchange {
     r.tmp.reset();
   }
 
-  int run(XpPluginSpan path = {}, XpJsonView* token = nullptr) {
+  int run() {
     if (shouldAbort && shouldAbort()) return -1;
-    return xp_plugin_exchange(&httptransfer::leaves(), this, send, close, path, token);
+    return xp_plugin_exchange(&httptransfer::leaves(), this, send, close, {}, nullptr);
   }
 };
 
-struct OutboxExchange {
+struct BufferedExchange {
   String response;
   Exchange exchange;
 };
@@ -310,17 +340,17 @@ struct OutboxExchange {
 
 bool prepareExchange(void* storage, const std::string& url, const std::string& method, const std::string& body,
                      const Headers& headers, const char* dest, const std::function<bool()>& abort, XpPluginSpan path,
-                     XpPluginTransport& ops) {
-  static_assert(sizeof(OutboxExchange) <= XP_PLUGIN_EXCHANGE_WORDS * sizeof(void*) && alignof(OutboxExchange) <= 8);
+                     XpPluginTransport& ops, freeink::SecureHttpClient* session) {
+  static_assert(sizeof(BufferedExchange) <= XP_PLUGIN_EXCHANGE_WORDS * sizeof(void*) && alignof(BufferedExchange) <= 8);
   if (abort && abort()) return false;
-  auto& context = *new (storage) OutboxExchange(OutboxExchange{
-      {}, {nullptr, url, method, body, headers, dest ? 1024u * 1024 : 8u * 1024, abort, nullptr, nullptr, dest}});
+  auto& context = *new (storage) BufferedExchange(BufferedExchange{
+      {}, {session, url, method, body, headers, dest ? 1024u * 1024 : 8u * 1024, abort, nullptr, nullptr, dest}});
   if (!dest) context.exchange.out = &context.response;
   ops = {&httptransfer::leaves(), &context.exchange, Exchange::send, Exchange::close, path};
   return true;
 }
 
-void releaseExchange(void* storage) { static_cast<OutboxExchange*>(storage)->~OutboxExchange(); }
+void releaseExchange(void* storage) { static_cast<BufferedExchange*>(storage)->~BufferedExchange(); }
 
 int request(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
             const std::string& body, const Headers& headers, String& out, const size_t maxResponse,
@@ -370,18 +400,6 @@ int requestToFile(freeink::SecureHttpClient* session, const std::string& url, co
                   const std::string& body, const Headers& headers, const char* destPath, const size_t maxResponse,
                   const std::function<bool()>& shouldAbort) {
   return Exchange{session, url, method, body, headers, maxResponse, shouldAbort, nullptr, nullptr, destPath}.run();
-}
-
-bool mintPasswordToken(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
-                       const std::string& body, const Headers& headers, const std::string& tokenPath,
-                       std::string& outToken, const std::function<bool()>& shouldAbort) {
-  String response;
-  constexpr size_t MAX_AUTH_RESPONSE = 8 * 1024;
-  Value token;
-  Exchange exchange{session, url, method, body, headers, MAX_AUTH_RESPONSE, shouldAbort, &response, nullptr, nullptr};
-  if (exchange.run(span(tokenPath), &token.view) < 0) return false;
-  outToken = variantToString(token);
-  return !outToken.empty();
 }
 
 }  // namespace pluginhttp

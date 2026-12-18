@@ -168,16 +168,21 @@ struct PluginCatalogActivity {
  struct Manifest {
   bool xml=false; std::string xmlItem="item";
   pluginhttp::RequestSpec browseReq{};std::vector<int> browseLists;
-  bool hasPasswordGrant(){return false;}bool isXmlList(){return xml;}
+  bool isXmlList(){return xml;}
  } manifest;
  std::unique_ptr<int> session;
- bool rootMode=false,searchActive=false;int starts=0,auth=0,exits=0;
+ bool rootMode=false,searchActive=false;int starts=0,checks=0,exits=0;
  std::string searchQuery,browseCurrentUrl;std::vector<std::string> browseHistory;
  PluginCatalogActivity(){xp_ui_catalog_init(&ui,XP_UI_CATALOG_PLUGINS,-1,0);}
  State getState(){return static_cast<State>(ui.mode);}
  void setState(State s){xp_ui_catalog_mode(&ui,static_cast<uint8_t>(s));}
- void requestUpdate(){}void loadConfig(){}bool loadToken(){return true;}
- bool refreshCredentialToken(int&){++auth;return false;}
+ void requestUpdate(){}
+ bool authorizeRequest(int& status,bool initial=false){
+  assert(initial==(checks%2==0));
+  assert(status==(initial?0:pluginhttp::status));
+  ++checks;
+  return initial; // The fixture has a token and no password grant.
+ }
  void fail(int){assert(false);}
  bool substituted(const std::string& s,std::string& out,const void*,size_t){out=s;return true;}
  bool buildRequest(pluginhttp::RequestSpec&,const std::string&,const std::string&,const std::vector<int>&,void*,std::string_view){return true;}
@@ -202,7 +207,7 @@ int main(){
   assert(a.getState()==PluginCatalogActivity::State::NO_TOKEN);
   const int requests=pluginhttp::requests;a.back();
   assert(a.getState()==PluginCatalogActivity::State::PLUGIN_PICKER);
-  assert(a.exits==1 && a.starts==0 && a.auth==0 && pluginhttp::requests==requests);
+  assert(a.exits==1 && a.starts==0 && a.checks==2 && pluginhttp::requests==requests);
  }
  PluginCatalogActivity auth;auth.setState(PluginCatalogActivity::State::AUTH);auth.back();
  assert(auth.getState()==PluginCatalogActivity::State::NO_TOKEN && auth.exits==0);

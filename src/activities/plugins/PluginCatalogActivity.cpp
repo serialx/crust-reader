@@ -317,7 +317,7 @@ bool PluginCatalogActivity::loadManifest() {
 
   pluginhttp::Value browse = doc["browse"];
   manifest.browseFormat = browse["format"].text("json");
-  pluginhttp::readRequest(browse, "GET", manifest.browseReq);
+  pluginhttp::readRequest(browse, "GET", manifest.browseReq, &manifest.listsHeaders);
   manifest.itemsPath = browse["items"].text();
   manifest.titlePath = browse["fields"]["title"].text(manifest.isXmlList() ? "" : "title");
   manifest.authorPath = browse["fields"]["author"].text();
@@ -349,7 +349,6 @@ bool PluginCatalogActivity::loadManifest() {
   // Documented bounds: each row costs an Item (strings) and a screen slot.
   manifest.pageSize = std::clamp(manifest.pageSize, 1, MAX_PAGE_SIZE);
   manifest.browseListsUrl = browse["lists_url"].text();
-  pluginhttp::readHeaders(browse["lists_headers"], manifest.listsHeaders);
   manifest.listsItemsPath = browse["lists_items"].text("lists");
   pluginhttp::Value listFields = browse["lists_fields"];
   manifest.listsTitlePath = listFields["title"].text("title");
@@ -487,8 +486,7 @@ bool PluginCatalogActivity::loadBrowseListIndex(int& status) {
     }
     return true;
   };
-  if (!fetch() &&
-      !((status == 401 || status == 403) && manifest.hasPasswordGrant() && refreshCredentialToken(status) && fetch())) {
+  if (!fetch() && !(authorizeRequest(status) && fetch())) {
     return false;
   }
 
@@ -511,12 +509,6 @@ bool PluginCatalogActivity::loadBrowseListIndex(int& status) {
 bool PluginCatalogActivity::saveToken(const std::string& value) {
   return pluginhttp::saveTokenToFile(manifest.tokenFile, manifest.tokenPath, value);
 }
-
-bool PluginCatalogActivity::loadToken() {
-  return pluginhttp::loadTokenFromFile(manifest.tokenFile, manifest.tokenPath, token);
-}
-
-void PluginCatalogActivity::loadConfig() { pluginhttp::loadConfigFile(manifest.configFile, config); }
 
 struct PluginCatalogActivity::Variables : plugincatalog::Template {
   char api[12], page[12], limit[12], offset[16];
@@ -899,9 +891,8 @@ void PluginCatalogActivity::startBrowse() {
   if (needsListAuth) {
     // Dynamic list indexes and list pickers may both use {token}/{cfg.KEY}, so
     // resolve credentials before either path. Token-less catalogs skip the gate.
-    loadConfig();
     int status = 0;
-    if (!loadToken() && !(manifest.hasPasswordGrant() && refreshCredentialToken(status))) {
+    if (!authorizeRequest(status, true)) {
       if (status == REQUEST_REFUSED) {
         fail(StrId::STR_FETCH_FEED_FAILED);
       } else if (manifest.hasDeviceCode()) {
@@ -973,29 +964,33 @@ void PluginCatalogActivity::performSearch(const std::string& query) {
   fetchPage(1);
 }
 
-bool PluginCatalogActivity::refreshCredentialToken(int& status) {
-  loadConfig();
-  std::string minted;
-  {
-    pluginhttp::RequestSpec req;
-    if (!buildRequest(req, manifest.authReq.url, manifest.authReq.body, manifest.authReq.headers)) {
-      status = REQUEST_REFUSED;
-      return false;
-    }
-    if (!pluginhttp::mintPasswordToken(session.get(), req.url, manifest.authReq.method, req.body, req.headers,
-                                       manifest.authTokenPath, minted)) {
-      return false;
-    }
-  }
-  if (!saveToken(minted)) return false;
-  token = std::move(minted);  // usable immediately, without re-reading the file
-  return true;
+bool PluginCatalogActivity::authorizeRequest(int& status, bool initial) {
+  struct Context {
+    PluginCatalogActivity& catalog;
+    int& status;
+  } context{*this, status};
+  const pluginhttp::PasswordGrant grant{
+      .ctx = &context,
+      .session = session.get(),
+      .method = manifest.authReq.method,
+      .tokenPath = manifest.authTokenPath,
+      .expand =
+          [](void* p, pluginhttp::RequestSpec& req) {
+            auto& c = *static_cast<Context*>(p);
+            const auto& auth = c.catalog.manifest.authReq;
+            if (c.catalog.buildRequest(req, auth.url, auth.body, auth.headers)) return true;
+            c.status = REQUEST_REFUSED;
+            return false;
+          },
+  };
+  const int32_t previous = status;
+  return pluginhttp::authorize({manifest.tokenFile, manifest.tokenPath, manifest.configFile, token, config},
+                               manifest.hasPasswordGrant() ? &grant : nullptr, initial ? nullptr : &previous);
 }
 
 bool PluginCatalogActivity::fetchBrowseResponse() {
-  loadConfig();
   int status = 0;
-  if (!loadToken() && !(manifest.hasPasswordGrant() && refreshCredentialToken(status))) {
+  if (!authorizeRequest(status, true)) {
     if (status == REQUEST_REFUSED) {
       fail(StrId::STR_FETCH_FEED_FAILED);
       return false;
@@ -1026,7 +1021,7 @@ bool PluginCatalogActivity::fetchBrowseResponse() {
   };
   status = run();
   // Rebuild templates with the refreshed token; retry only once.
-  if ((status == 401 || status == 403) && manifest.hasPasswordGrant() && refreshCredentialToken(status)) status = run();
+  if (authorizeRequest(status)) status = run();
   if (status >= 200 && status < 300) return true;  // includes WebDAV's 207 Multi-Status
   if (status != REQUEST_REFUSED) Storage.remove(BROWSE_TMP_PATH);
   if (status == 401 || status == 403) {
@@ -1651,8 +1646,7 @@ HttpDownloader::DownloadError PluginCatalogActivity::downloadBook(const Item& it
         return code;
       };
       status = resolve();
-      if ((status == 401 || status == 403) && manifest.hasPasswordGrant() && refreshCredentialToken(status))
-        status = resolve();
+      if (authorizeRequest(status)) status = resolve();
       if (status == REQUEST_REFUSED) return HttpDownloader::REQUEST_TOO_LARGE;
       if (status < 200 || status >= 300) {
         if (status > 0) downloadFailure = httpFailureDetail(status, response);
@@ -1695,8 +1689,8 @@ HttpDownloader::DownloadError PluginCatalogActivity::downloadBook(const Item& it
         pluginhttp::Headers().swap(file.headers);
         std::string().swap(credentials.user);
         std::string().swap(credentials.password);
-        if (!refreshCredentialToken(status))
-          return status == REQUEST_REFUSED ? HttpDownloader::REQUEST_TOO_LARGE : result;
+        status = lastDownloadStatus;
+        if (!authorizeRequest(status)) return status == REQUEST_REFUSED ? HttpDownloader::REQUEST_TOO_LARGE : result;
         if (!prepare(frozen, {}, true)) return HttpDownloader::REQUEST_TOO_LARGE;
       }
       result = fetch();

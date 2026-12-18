@@ -93,21 +93,7 @@ void refreshSubscriptions(const std::vector<PluginLocations::Entry>& entries) {
   struct Context {
     const std::vector<PluginLocations::Entry>& entries;
     std::string raw;
-    pluginhttp::Value events, value;
-    std::string name, metaKey;
-    size_t cursor = 0, nextIndex = 0;
-    const char* eventKey(size_t i) {
-      if (i + 1 == nextIndex) return name.c_str();
-      if (i < nextIndex) cursor = nextIndex = 0;
-      pluginhttp::Value key;
-      while (nextIndex <= i) {
-        if (!events.pair(cursor, key, value)) return nullptr;
-        ++nextIndex;
-      }
-      name = key.text();
-      return name.c_str();
-    }
-  } context{entries, {}, {}, {}, {}, {}};
+  } context{entries, {}};
   static const XpPluginSubscriptionOps opsCallbacks{
       nullptr,
       [](void* p) { return static_cast<Context*>(p)->entries.size(); },
@@ -116,36 +102,12 @@ void refreshSubscriptions(const std::vector<PluginLocations::Entry>& entries) {
       [](void* p, size_t i) { return span(static_cast<Context*>(p)->entries[i].dir); },
       [](void* p, size_t i) {
         auto& c = *static_cast<Context*>(p);
-        if (!Storage.readFileToString("PEVT", c.entries[i].dir + "/device.json", MAX_MANIFEST_SIZE, c.raw))
-          return false;
-        pluginhttp::Value doc;
-        if (!doc.parse(c.raw)) return false;
-        c.events = doc["events"];
-        c.cursor = c.nextIndex = 0;
-        return true;
+        return Storage.readBoundedFile("PEVT", c.entries[i].dir + "/device.json", MAX_MANIFEST_SIZE, c.raw)
+                   ? span(c.raw)
+                   : XpPluginSpan{};
       },
-      [](void* p, size_t i) { return span(static_cast<Context*>(p)->eventKey(i)); },
-      [](void* p, size_t i, bool* connect, XpPluginSpan* metaKey) {
-        auto& c = *static_cast<Context*>(p);
-        if (!c.eventKey(i)) return false;
-        const auto value = c.value;
-        const auto requireMeta = value["require_meta"];
-        if (!requireMeta.isNull() && requireMeta.kind() != XP_JSON_STRING) {
-          LOG_ERR("PEVT", "%s require_meta is not a string; handler ignored", c.eventKey(i));
-          return false;
-        }
-        *connect = value["connect"].kind() == XP_JSON_TRUE;
-        c.metaKey = requireMeta.text();
-        *metaKey = span(c.metaKey);
-        return true;
-      },
-      [](void* p) {
-        auto& c = *static_cast<Context*>(p);
-        c.events = {};
-        c.value = {};
-        std::string{}.swap(c.raw);
-      },
-      [](void* p, uint32_t event, size_t i, size_t value) {
+      [](void* p) { std::string{}.swap(static_cast<Context*>(p)->raw); },
+      [](void* p, uint32_t event, size_t i, size_t value, XpPluginSpan key) {
         auto& c = *static_cast<Context*>(p);
         switch (static_cast<XpPluginSubscriptionDiagnostic>(event)) {
           case XP_PLUGIN_SUB_FULL:
@@ -155,7 +117,12 @@ void refreshSubscriptions(const std::vector<PluginLocations::Entry>& entries) {
             LOG_ERR("PEVT", "plugin name/path too long for events; ignoring %s", c.entries[i].name.c_str());
             break;
           case XP_PLUGIN_SUB_UNKNOWN:
-            LOG_DBG("PEVT", "%s: unknown event '%s' ignored", c.entries[i].name.c_str(), c.eventKey(value));
+            LOG_DBG("PEVT", "%s: unknown event '%.*s' ignored", c.entries[i].name.c_str(), static_cast<int>(key.len),
+                    reinterpret_cast<const char*>(key.data));
+            break;
+          case XP_PLUGIN_SUB_INVALID_META:
+            LOG_ERR("PEVT", "%.*s require_meta is not a string; handler ignored", static_cast<int>(key.len),
+                    reinterpret_cast<const char*>(key.data));
             break;
           case XP_PLUGIN_SUB_ADDED:
             LOG_DBG("PEVT", "%s subscribes mask=0x%02x", c.entries[i].name.c_str(), static_cast<unsigned>(value));
@@ -601,11 +568,7 @@ constexpr XpPluginOutbox outboxServices() {
             *inputs = {&pluginhttp::files,     &c.buffer, &c.manifest.tokenFile, span(c.manifest.tokenPath),
                        &c.manifest.configFile, &c.token};
           },
-          [](const void* path, void* buffer) {
-            auto& raw = *static_cast<std::string*>(buffer);
-            return Storage.readBoundedFile("PHTP", *static_cast<const std::string*>(path), 2048, raw) ? span(raw)
-                                                                                                      : XpPluginSpan{};
-          },
+          pluginhttp::readToken,
           [](void* p, bool metadata, size_t n) -> void* {
             auto& pairs = metadata ? static_cast<Delivery*>(p)->meta : static_cast<Outbox*>(p)->config;
             pairs.reserve(n);

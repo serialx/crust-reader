@@ -35,9 +35,6 @@ std::string variantToString(const Value& v);
 // Replaces every occurrence of `key` in `s` with `value`.
 void substituteAll(std::string& s, const char* key, const std::string& value);
 
-// Reads a manifest "headers" object into name/value pairs.
-void readHeaders(const Value& node, Headers& out);
-
 // One declarative HTTP request as manifests express it. Shared by the catalog
 // auth/poll groups and the event handlers so the {url, method, body, headers}
 // shape is parsed in exactly one place.
@@ -48,7 +45,7 @@ struct RequestSpec {
 
 // Fills `out` from a manifest request node ({url, method, body, headers}).
 XpPluginRequest requestOutput(RequestSpec& out);
-void readRequest(const Value& node, const char* defaultMethod, RequestSpec& out);
+void readRequest(const Value& node, const char* defaultMethod, RequestSpec& out, Headers* lists = nullptr);
 
 // Percent-encodes a query value ('/' included).
 std::string urlEncodeQuery(const std::string& s);
@@ -62,9 +59,25 @@ std::string escapeUrl(const std::string& url);
 // ("token.json" -> "<pluginDir>/token.json"); absolute and empty pass through.
 std::string inPluginDir(const std::string& pluginDir, const char* path);
 
-// Reads the token at `path` (dotted) from the JSON file at `file`.
-// An empty `file` means a token-less plugin: returns true with `out` empty.
-bool loadTokenFromFile(const std::string& file, const std::string& path, std::string& out);
+struct CatalogCredentials {
+  const std::string& tokenFile;
+  const std::string& tokenPath;
+  const std::string& configFile;
+  std::string& token;
+  Headers& config;
+};
+
+struct PasswordGrant {
+  void* ctx;
+  freeink::SecureHttpClient* session;
+  const std::string& method;
+  const std::string& tokenPath;
+  bool (*expand)(void*, RequestSpec&);
+};
+
+// A null previous status starts a browse. A retry retains the current token
+// until the grant succeeds and its replacement is on disk.
+bool authorize(const CatalogCredentials& credentials, const PasswordGrant* grant, const int32_t* previous);
 
 // Used by sidecars and outbox rewrites. An incomplete buffer leaves the file untouched.
 bool saveTextFile(const char* path, const char* text);
@@ -73,15 +86,13 @@ bool saveTextFile(const char* path, const char* text);
 // expects. Failed serialization or storage replacement keeps the previous file.
 bool saveTokenToFile(const std::string& file, const std::string& path, const std::string& value);
 
-// Loads a flat JSON config file into {cfg.KEY} pairs. Missing file = empty.
-void loadConfigFile(const std::string& file, Headers& out);
 extern const XpPluginFiles files;
 XpPluginSpan readToken(const void* file, void* buffer);
 
-// Synchronous exchange scratch owned by the Rust outbox driver.
+// Synchronous exchange scratch owned by the Rust catalog and outbox drivers.
 bool prepareExchange(void* storage, const std::string& url, const std::string& method, const std::string& body,
                      const Headers& headers, const char* dest, const std::function<bool()>& abort, XpPluginSpan path,
-                     XpPluginTransport& ops);
+                     XpPluginTransport& ops, freeink::SecureHttpClient* session = nullptr);
 void releaseExchange(void* storage);
 
 // --- bounded transport ---
@@ -112,11 +123,5 @@ int requestStream(freeink::SecureHttpClient* session, const std::string& url, co
 int requestToFile(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
                   const std::string& body, const Headers& headers, const char* destPath, size_t maxResponse,
                   const std::function<bool()>& shouldAbort = nullptr);
-
-// Password-grant token mint: runs the (already-substituted) auth request and
-// extracts the token at `tokenPath` from a 2xx JSON response.
-bool mintPasswordToken(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
-                       const std::string& body, const Headers& headers, const std::string& tokenPath,
-                       std::string& outToken, const std::function<bool()>& shouldAbort = nullptr);
 
 }  // namespace pluginhttp

@@ -151,7 +151,18 @@ int main(int argc, char** argv) {
              kind == "mint" || kind == "event-file" || kind == "session" || kind == "session-post") {
     freeink::SecureHttpClient session;
     if (kind == "mint") {
-      std::cout << "ok=" << pluginhttp::mintPasswordToken(&session, url, "POST", "{}", headers, "token", body);
+      alignas(8) uintptr_t storage[XP_PLUGIN_EXCHANGE_WORDS];
+      XpPluginTransport ops;
+      const std::string method = "POST", data = "{}";
+      const std::function<bool()> abort;
+      const XpPluginSpan path{reinterpret_cast<const uint8_t*>("token"), 5};
+      pluginhttp::Value token;
+      if (!pluginhttp::prepareExchange(storage, url, method, data, headers, nullptr, abort, path, ops, &session))
+        return 1;
+      if (xp_plugin_exchange(ops.leaves, ops.ctx, ops.send, ops.close, ops.token_path, &token.view) >= 0)
+        body = pluginhttp::variantToString(token);
+      pluginhttp::releaseExchange(storage);
+      std::cout << "ok=" << !body.empty();
     } else if (kind == "details" || kind == "index" || kind.starts_with("session")) {
       String out;
       if (kind.starts_with("session"))

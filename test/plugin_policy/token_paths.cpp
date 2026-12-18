@@ -41,6 +41,11 @@ size_t check(const std::string& path, const std::string& value, const std::strin
   return maximum;
 }
 
+bool loadToken(const std::string& file, const std::string& path, std::string& token) {
+  pluginhttp::Headers config;
+  return pluginhttp::authorize({file, path, {}, token, config}, nullptr, nullptr);
+}
+
 void byteRoundTrip() {
   const std::string file = "/plugins/demo/generated.json";
   for (unsigned byte = 0; byte <= 255; ++byte) {
@@ -51,7 +56,7 @@ void byteRoundTrip() {
     serializeJson(old, released);
     oracle::files[file] = {released.begin(), released.end()};
     std::string loaded;
-    assert(pluginhttp::loadTokenFromFile(file, "nested.value", loaded));
+    assert(loadToken(file, "nested.value", loaded));
     assert(loaded == text.c_str());
     assert(pluginhttp::saveTokenToFile(file, "nested.value", text));
     const auto& current = oracle::files[file];
@@ -59,20 +64,20 @@ void byteRoundTrip() {
     assert(!deserializeJson(downgrade, current.data(), current.size()));
     const auto saved = downgrade["nested"]["value"].as<JsonString>();
     assert(std::string(saved.c_str(), saved.size()) == text);
-    assert(pluginhttp::loadTokenFromFile(file, "nested.value", loaded) && loaded == text.c_str());
+    assert(loadToken(file, "nested.value", loaded) && loaded == text.c_str());
   }
   for (const std::string bad :
        {std::string("{'nested':{'value':'x'}}"), std::string("{\"nested\":{\"value\":\"x\"},\"unknown\":\"\xff\"}")}) {
     oracle::files[file] = {bad.begin(), bad.end()};
     std::string value = "previous";
-    assert(!pluginhttp::loadTokenFromFile(file, "nested.value", value) && value.empty());
+    assert(!loadToken(file, "nested.value", value) && value.empty());
   }
   for (const size_t n : {340, 341}) {
     const std::string input(n, '\x01');
     assert(pluginhttp::saveTokenToFile(file, "v", input) == (n == 340));
     assert(oracle::files[file].size() == 2048);
     std::string loaded;
-    assert(pluginhttp::loadTokenFromFile(file, "v", loaded));
+    assert(loadToken(file, "v", loaded));
     assert(loaded == std::string(340, '\x01'));
   }
 }

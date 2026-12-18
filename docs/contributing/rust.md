@@ -1493,6 +1493,16 @@ sleep image cache and checks the Library book filter. For books it borrows
 `dirtyServices` to mark the index before showing the toast. A failed install
 keeps the line and the rest of the queue for the next drain.
 
+The catalog calls `xp_plugin_catalog_credentials` before browsing and
+after a rejected request. Rust reads the flat config before the token.
+On a missing token or a 401/403 with a password grant it reloads the
+config, borrows the catalog's template expansion and TLS session, and uses
+the same bounded exchange as replay. It releases the response and request
+before saving. The catalog adopts a new token and retries only if the save
+succeeds. The native activity still owns the picker, device-code flow and
+download UI. During subscription refresh Rust reads the event names,
+connect flags and metadata requirements from each borrowed manifest.
+
 For buffered and file requests, `xp_plugin_exchange` disables Wi-Fi power
 save after the cancellation check. The SDK pushes chunks synchronously, so
 each sink borrows the Rust size check for one call per chunk. It retains no

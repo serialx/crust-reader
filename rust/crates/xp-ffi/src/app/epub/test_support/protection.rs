@@ -107,21 +107,35 @@ pub unsafe extern "C" fn xp_app_test_home_cover(
     path: app_abi::Text,
     cache: app_abi::Text,
     cached: *mut bool,
-) -> *mut c_void {
+    sink: Sink,
+    context: *mut c_void,
+) -> bool {
+    use crate::app::home_books::ThumbnailResult;
     let path = Text::copy(unsafe { path.bytes().unwrap() }).unwrap();
     let cache = Text::copy(unsafe { cache.bytes().unwrap() }).unwrap();
     unsafe extern "C" fn now() -> u32 {
         panic!("Home must not start cache indexing")
     }
     let mut cover = super::super::HomeCover::load(&path, &cache, resources, leaves, now);
-    // A valid cache with an empty href must not select the source fallback.
-    if let Some(href) = &cover.href {
-        assert!(href.is_empty());
-    }
     unsafe { cached.write(cover.href.is_some()) };
-    let handle = cover.take_protection();
-    assert!(cover.take_protection().is_null());
-    handle
+    let Some(loan) = cover.protection.as_ref() else {
+        return false;
+    };
+    let handle = loan.handle;
+    if cover.href.as_deref() == Some(b"OPS/cover.jpg") {
+        // The fake decoder runs out of memory. Only band mode requests a retry.
+        for expected in [ThumbnailResult::OutOfMemory, ThumbnailResult::Failed] {
+            let result = unsafe { cover.generate(&path, resources, context, 240, leaves, now) };
+            assert!(result == expected);
+            assert_eq!(cover.protection.as_ref().unwrap().handle, handle);
+        }
+    } else {
+        assert!(cover.href.as_ref().is_none_or(|href| href.is_empty()));
+        for _ in 0..2 {
+            assert!(unsafe { stream(loan, resources, b"OPS/chapter.xhtml", sink, context, None) });
+        }
+    }
+    true
 }
 
 #[no_mangle]

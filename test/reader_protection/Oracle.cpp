@@ -11,6 +11,7 @@
 #include <TrustedTime.h>
 #include <sanitizer/asan_interface.h>
 #include <xp_epub_session.h>
+#include <xp_source_cover.h>
 
 #include <cstring>
 #include <fstream>
@@ -22,7 +23,50 @@ extern "C" void* xp_sync_book_test_open(const XpAppResources*, const XpEpubLeave
 extern "C" size_t cssTestAllocationAttempts();
 extern "C" bool xp_app_test_protection_load(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText,
                                             XpAppTextSink, void*);
-extern "C" void* xp_app_test_home_cover(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText, bool*);
+extern "C" bool xp_app_test_home_cover(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText, bool*,
+                                       XpBookSink, void*);
+
+static std::string* extracted;
+static int conversions;
+static bool* shortageFlag;
+extern "C" const XpSourceCover XP_SOURCE_COVER{
+    .init =
+        [](void*, void* object, int32_t, bool* oom) {
+          extracted = static_cast<std::string*>(object);
+          shortageFlag = oom;
+        },
+    .drop =
+        [](void*) {
+          extracted = nullptr;
+          shortageFlag = nullptr;
+        },
+    .operation = [](void*, uint32_t op, uint32_t) -> uint8_t { return op != XP_BOOK_COVER_TARGET_EXISTS; },
+    .log = [](void*, uint32_t, uint32_t) {},
+    .open_extract = [](void*) { return true; },
+    .write =
+        [](void*, const uint8_t* bytes, size_t size) {
+          extracted->append(reinterpret_cast<const char*>(bytes), size);
+          return size;
+        },
+    .log_gif = [](void*, uint32_t) { std::abort(); },
+    .close_extract =
+        [](void*, bool flush) {
+          assert(flush);
+          return true;
+        },
+    .begin =
+        [](void*, void*, XpCoverCodec*, uint32_t, int32_t, int32_t, size_t) {
+          assert((shortageFlag != nullptr) == (conversions == 0));
+          if (shortageFlag) *shortageFlag = true;
+          ++conversions;
+          return false;
+        },
+    .finish = [](void*, uint32_t, bool) { std::abort(); },
+    .uses_bands = [] { return conversions == 0; },
+    .open_text = [](void*, const uint8_t*) -> bool { std::abort(); },
+    .read_source = [](void*, uint8_t*, size_t) -> int32_t { std::abort(); },
+    .write_target = [](void*, const uint8_t*, size_t) -> size_t { std::abort(); },
+};
 size_t rustAttempts = 0;
 extern "C" void* xp_app_test_protection_open(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppTextSink,
                                              void*);
@@ -321,27 +365,31 @@ int main(int argc, char** argv) {
         assert(__asan_address_is_poisoned(protection_test::liveBook));
       }
       bool cached = false;
-      auto book = freeink::content::takeReaderProtection(
-          xp_app_test_home_cover(&resources, &leaves, wire(path), wire(path + suffix), &cached));
-      assert(cached == (warm && key) && bool(book) == bool(key));
-      if (!book) continue;
-      assert(book->isEncrypted("OPS/chapter.xhtml"));
-      for (int attempt = 0; attempt < 2; ++attempt) {
-        std::string bytes;
-        assert(book->decryptToSink(
-            "OPS/chapter.xhtml",
-            [](void* raw, const uint8_t* data, size_t size) {
-              static_cast<std::string*>(raw)->append(reinterpret_cast<const char*>(data), size);
-              return true;
-            },
-            &bytes));
-        assert(bytes == expected);
-      }
-      book.reset();
+      std::string bytes;
+      const bool opened = xp_app_test_home_cover(
+          &resources, &leaves, wire(path), wire(path + suffix), &cached,
+          [](void* raw, const uint8_t* data, size_t size) -> uint8_t {
+            static_cast<std::string*>(raw)->append(reinterpret_cast<const char*>(data), size);
+            return 1;
+          },
+          &bytes);
+      assert(cached == (warm && key) && opened == bool(key));
+      if (!opened) continue;
+      assert(bytes == expected + expected);
       assert(__asan_address_is_poisoned(protection_test::liveDecryptor));
       assert(__asan_address_is_poisoned(protection_test::liveBook));
     }
   }
+  const auto covered = root + "/covered.epub";
+  run(true, covered, 0, 1, 0, 1800002000, true);
+  bool cached = false;
+  std::string bytes;
+  assert(xp_app_test_home_cover(
+      &resources, &leaves, wire(covered), wire(covered + ".cache"), &cached,
+      [](void*, const uint8_t*, size_t) -> uint8_t { std::abort(); }, &bytes));
+  assert(cached && conversions == 2 && bytes == expected + expected);
+  assert(__asan_address_is_poisoned(protection_test::liveDecryptor));
+  assert(__asan_address_is_poisoned(protection_test::liveBook));
   for (size_t largest : {size_t(100000), size_t(65535)})
     for (const char* name : {"protected.epub", "plain.epub", "unsupported.epub", "bad-xml.epub", "truncated.epub",
                              "corrupt-content.epub", "sample.txt"})

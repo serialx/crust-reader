@@ -170,7 +170,7 @@ pub(super) fn read_metadata(
 // A cache miss still leaves any opened protection available to the source converter.
 #[derive(Default)]
 pub(in crate::app) struct HomeCover {
-    pub(in crate::app) href: Option<Vec<u8>>,
+    pub(super) href: Option<Vec<u8>>,
     pub(super) protection: Option<ProtectionLoan>,
 }
 
@@ -209,8 +209,8 @@ impl HomeCover {
         (cover, context.cache.file)
     }
 
-    // The native thumbnail facade consumes the handle once and retains it for retries.
-    pub(in crate::app) fn take_protection(&mut self) -> *mut c_void {
+    // The native sleep converter consumes the handle once and releases it before return.
+    fn take_protection(&mut self) -> *mut c_void {
         match self.protection.take() {
             Some(loan) => core::mem::ManuallyDrop::new(loan).handle.as_ptr(),
             None => core::ptr::null_mut(),

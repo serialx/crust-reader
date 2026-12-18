@@ -34,14 +34,29 @@ def generate(out):
                 book.writestr('META-INF/encryption.xml', data, compress_type=zipfile.ZIP_DEFLATED)
     # A real v11 metadata cache with one usable spine row; verified by ReaderBook::load.
     text = lambda value: struct.pack('<I', len(value)) + value
-    metadata = b''.join(text(value) for value in (b'Cached protected book', b'Test', b'en', b'', b''))
-    lut = 9 + len(metadata)
+    header = b''.join(text(value) for value in (b'Cached protected book', b'Test', b'en'))
     row = text(b'OPS/chapter.xhtml') + struct.pack('<Ih', len(CHAPTER), -1)
-    cache = b'\x0b' + struct.pack('<IHH', lut, 1, 0) + metadata + struct.pack('<I', lut + 4) + row
+    def book_cache(cover):
+        metadata = header + text(cover) + text(b'')
+        lut = 9 + len(metadata)
+        return b'\x0b' + struct.pack('<IHH', lut, 1, 0) + metadata + struct.pack('<I', lut + 4) + row, lut
+    cache, lut = book_cache(b'')
     for kind in ('protected', 'plain-spine', 'plain'):
         directory = out / (kind + '.epub.cache')
         directory.mkdir(exist_ok=True)
         (directory/'book.bin').write_bytes(cache)
+    # The decoder is a failure stub. Reuse the known encrypted payload to
+    # check the bytes delivered for each attempt on a cached, protected cover.
+    with zipfile.ZipFile(out / 'covered.epub', 'w') as book:
+        book.writestr('META-INF/container.xml', CONTAINER)
+        book.writestr('OPS/package.opf', OPF)
+        book.writestr('OPS/chapter.xhtml', CHAPTER)
+        book.writestr('OPS/cover.jpg', encrypted)
+        book.writestr('META-INF/encryption.xml', manifest.replace(b'OPS/chapter.xhtml', b'OPS/cover.jpg'))
+    directory = out / 'covered.epub.cache'
+    directory.mkdir(exist_ok=True)
+    covered, _ = book_cache(b'OPS/cover.jpg')
+    (directory / 'book.bin').write_bytes(covered)
     # Home reads records sequentially. A damaged LUT alone does not invalidate its cover.
     for suffix, content in [('bad-lut', cache[:lut] + bytes(4) + row), ('tail', cache + b'x')]:
         directory = out / ('protected.epub.' + suffix)

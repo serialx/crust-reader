@@ -98,7 +98,6 @@ static const XpAppResources& physicalResources() {
     UNUSED_LEAF(library_rebuild);
     UNUSED_LEAF(book_open);
     UNUSED_LEAF(book_cache);
-    UNUSED_LEAF(book_generate_thumb);
     UNUSED_LEAF(book_close);
     UNUSED_LEAF(path_exists);
     UNUSED_LEAF(thumbnail_path);

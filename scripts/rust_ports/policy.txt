@@ -35,7 +35,6 @@ callback Legacy.with_result # The synchronous continuation destroys the child an
 callback Legacy.screenshot_info # Copies native screenshot metadata through the supplied sink.
 callback EPUB.clipping_physical # Nested callback struct; not inferred from pointer-to-struct type.
 owned App.book_open xp_book_epub_key book # Formats the native path hash in caller storage without callbacks or allocation.
-inherited App.book_generate_thumb R4 # Book thumbnail/image facade relay.
 physical EPUB.child_definition_selection_child xp_dictionary_registry xp_display_execute_source # 6b863e485: Constructor retains the onEnter vtable address; DefinitionLookup mode always bypasses the registry. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
 deferred EPUB.child_definition_selection_child R6 # Deferred dictionary/selection/chapter child bridge.
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
@@ -123,7 +122,7 @@ import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffe
 import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_FRONTLIGHT_PANEL # Borrow live settings fields and static masks, sample capabilities, set warmth, promote refresh and log. No callback into Rust.
 import XP_SETTINGS_STORAGE # Borrow settings fields, lock the store, append bytes, perform HAL I/O and log write failures. No callback into Rust.
-import XP_SOURCE_COVER # Lend HAL files, GIF lock and limit, JPEGDEC, PNG scratch, image I/O and diagnostics. No Rust targets.
+import XP_SOURCE_COVER # Lend display band status, HAL files, GIF lock and limit, JPEGDEC, PNG scratch, image I/O and diagnostics. No Rust targets.
 import XP_WIFI_STORAGE # Wi-Fi file buffer, HAL I/O, blocking locks, diagnostics, eFuse MAC and mbedTLS. No callback into Rust.
 import XP_WIFI_MUTEX # Allocate and release a private static FreeRTOS mutex for the reader Wi-Fi owner. No Rust callbacks.
 import XP_PLUGIN_OUTBOX # Subscriber and renderer loans, bounded HAL reads, native string and file scratch, SDK transport and diagnostics. No Rust target.

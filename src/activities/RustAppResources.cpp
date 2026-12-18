@@ -15,7 +15,6 @@
 #include <LibraryBuilder.h>
 #include <Logging.h>
 #include <Memory.h>
-#include <ReaderProtection.h>
 #include <Txt.h>
 #include <Xtc.h>
 #include <xp_button_hints.h>
@@ -126,6 +125,14 @@ extern "C" bool xp_native_home_thumbnail_rows(void* object, int32_t top, int32_t
 
 Epub& sourcecover::book(void* object) { return std::get<Epub>(*static_cast<BookReader*>(object)); }
 
+bool sourcecover::usesBands() {
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+  return display.usesBandPath();
+#else
+  return false;
+#endif
+}
+
 // Home only reads a cache, never starts a build or loads a stylesheet. The
 // general destructors also handle writers, borrowed books and live Rust CSS.
 // Bind every field here so changes to the facade layout require a review.
@@ -145,25 +152,12 @@ struct HomeBookStorage {
     if (parser) {
       *owner = &parser->owner;
       static const XpHomeXtcLeaves home{
-          .parser = &xtc::RustXtcParser::progressLeaves, .image = &xtcImageLeaves, .retry_oom = [] {
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-            return display.usesBandPath();
-#else
-            return false;
-#endif
-          }};
+          .parser = &xtc::RustXtcParser::progressLeaves, .image = &xtcImageLeaves, .retry_oom = sourcecover::usesBands};
       *leaves = &home;
     } else {
       LOG_ERR("HOME", "OOM: XTC parser (%u bytes)", static_cast<unsigned>(sizeof(*parser)));
     }
     return parser.release();
-  }
-
-  static Epub* forThumbnail(void* object, void* protection) {
-    auto* book = std::get_if<Epub>(static_cast<BookReader*>(object));
-    auto opened = freeink::content::takeReaderProtection(protection);
-    if (book && opened) book->decryptor = std::move(opened);
-    return book;
   }
 
   static void close(void* object) {
@@ -245,24 +239,6 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
           return text(epub->getCachePath());
         }
         return text(std::get<Xtc>(book).getCachePath());
-      },
-      .book_generate_thumb = [](void* object, int32_t height, XpAppText href, void* protection) -> uint8_t {
-        auto* book = HomeBookStorage::forThumbnail(object, protection);
-        if (!book) return XP_APP_THUMB_FAILED;
-        if (!href.data) {
-          bool outOfMemory = false;
-          if (book->generateThumbBmpFromSource(height, &outOfMemory)) return XP_APP_THUMB_SAVED;
-          return outOfMemory ? XP_APP_THUMB_NO_MEMORY : XP_APP_THUMB_FAILED;
-        }
-        const auto cover = owned(href);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-        if (display.usesBandPath()) {
-          bool outOfMemory = false;
-          if (book->generateThumbBmp(height, &outOfMemory, &cover)) return XP_APP_THUMB_SAVED;
-          return outOfMemory ? XP_APP_THUMB_NO_MEMORY : XP_APP_THUMB_FAILED;
-        }
-#endif
-        return book->generateThumbBmp(height, nullptr, &cover);
       },
       .book_close = HomeBookStorage::close,
       .path_exists = [](XpAppText path) -> uint8_t { return Storage.exists(cstr(path)); },

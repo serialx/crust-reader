@@ -16,7 +16,7 @@ enum class StreamStage : uint8_t { Prepare, Read };
 uint8_t readerProtectionIndex(void* storage, uint8_t stage, XpAppText path);
 // Take and Discard consume the index even on failure. Close a non-null Take result exactly once.
 void* readerProtectionFinish(void* storage, uint8_t stage, const uint8_t* key, size_t length);
-// Consumes a Take result instead of Close when Home needs native cover streaming.
+// Consumes a Take result instead of Close when Sleep needs native cover streaming.
 std::unique_ptr<ContentDecryptor> takeReaderProtection(void* handle);
 void readerProtectionClose(void* handle);
 bool readerProtectionEncrypted(void* handle, const std::string& path);

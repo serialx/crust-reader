@@ -1208,7 +1208,19 @@ struct SourceCoverFiles {
                   break;
               }
             },
-            GifCommon::MAX_FILE_BYTES};
+            GifCommon::MAX_FILE_BYTES,
+            sourcecover::usesBands,
+            [](void* files, const uint8_t* path) {
+              auto& ctx = *static_cast<CoverContext*>(files);
+              return Storage.openFileForRead("TXT", reinterpret_cast<const char*>(path), ctx.source.emplace()) &&
+                     Storage.openFileForWrite("TXT", ctx.target(), ctx.output.emplace());
+            },
+            [](void* files, uint8_t* bytes, size_t length) -> int32_t {
+              return static_cast<CoverContext*>(files)->source->read(bytes, length);
+            },
+            [](void* files, const uint8_t* bytes, size_t length) {
+              return static_cast<CoverContext*>(files)->output->write(bytes, length);
+            }};
   }
 #endif
 };
@@ -1232,20 +1244,20 @@ bool Epub::generateBmp(CoverContext& context) const {
             ctx.ownedHref.emplace(epub.bookMetadataCache->coreMetadata.coverItemHref);
             ctx.href = &*ctx.ownedHref;
             break;
-          case XP_BOOK_COVER_BORROW_COVER:
-            if (!ctx.href) ctx.href = &epub.bookMetadataCache->coreMetadata.coverItemHref;
-            break;
           case XP_BOOK_COVER_IS_TEXT:
             return Txt::isTxtOrMd(epub.filepath);
           case XP_BOOK_COVER_CONVERT_TEXT:
             return Txt::convertCoverImageToBmp(*ctx.href, ctx.target(),
                                                ctx.mode == BookCoverMode::Cover ? 0 : ctx.height, ctx.cropped,
                                                ctx.original, ctx.outOfMemory);
+#ifndef ARDUINO
+          case XP_BOOK_COVER_BORROW_COVER:
+            ctx.href = &epub.bookMetadataCache->coreMetadata.coverItemHref;
+            break;
           case XP_BOOK_COVER_COMPANION_COVER:
             ctx.ownedHref.emplace(Txt::findCompanionCoverImage(epub.filepath));
             ctx.href = &*ctx.ownedHref;
             break;
-#ifndef ARDUINO
           case XP_BOOK_COVER_NEW_SOURCE:
             ctx.metadata = makeUniqueNoThrow<BookMetadataCache::BookMetadata>();
             ctx.zip = makeUniqueNoThrow<ZipFile>(epub.filepath);
@@ -1274,10 +1286,10 @@ bool Epub::generateBmp(CoverContext& context) const {
           case XP_BOOK_COVER_SOURCE_COVER:
             ctx.href = &ctx.metadata->coverItemHref;
             break;
-#endif
           case XP_BOOK_COVER_SETUP_CACHE:
             epub.setupCacheDir();
             break;
+#endif
           case XP_BOOK_COVER_EXTRACT_RASTER:
             return epub.extractItemToFile(*ctx.href, ctx.sourcePath, ctx.outOfMemory);
           case XP_BOOK_COVER_EXTRACT_GIF:
@@ -1330,9 +1342,10 @@ std::string Epub::getThumbBmpPath(int height) const {
   return cachePath + "/thumb_" + std::to_string(height) + ".bmp";
 }
 
-bool Epub::generateThumbBmp(int height, bool* outOfMemory, const std::string* cachedHref) const {
+#ifndef ARDUINO
+bool Epub::generateThumbBmp(int height, bool* outOfMemory) const {
   if (!requireOwned()) return false;
-  CoverContext context{*this, BookCoverMode::CachedThumbnail, height, false, false, outOfMemory, cachedHref};
+  CoverContext context{*this, BookCoverMode::CachedThumbnail, height, false, false, outOfMemory};
   return generateBmp(context);
 }
 
@@ -1341,6 +1354,8 @@ bool Epub::generateThumbBmpFromSource(int height, bool* outOfMemory) {
   CoverContext context{*this, BookCoverMode::SourceThumbnail, height, false, false, outOfMemory};
   return generateBmp(context);
 }
+
+#endif
 
 struct Epub::ItemContext {
   const Epub& epub;

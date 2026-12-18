@@ -301,7 +301,6 @@ static RESOURCES: abi::Resources = abi::Resources {
     library_rebuild: unexpected3,
     book_open: unexpected2,
     book_cache: unexpected2,
-    book_generate_thumb: unexpected4,
     book_close: unexpected1,
     path_exists: unexpected1,
     thumbnail_path: unexpected4,

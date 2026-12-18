@@ -1,4 +1,4 @@
-//! Source-only EPUB thumbnail. The native file context and codec stay in place
+//! Cached and source thumbnails. The native file context and codec stay in place
 //! until all synchronous callbacks finish. No parser or decoder keeps a loan.
 use super::{
     items::Items,
@@ -13,6 +13,7 @@ use xp_core::book::{
     cover::{self, Operation as O},
     css::Span,
 };
+use xp_core::book_io::txt as text_image;
 
 #[repr(C)]
 struct Codec {
@@ -40,6 +41,10 @@ struct Leaves {
     begin: unsafe extern "C" fn(Raw, Raw, *mut Codec, u32, i32, i32, usize) -> bool,
     finish: unsafe extern "C" fn(Raw, u32, bool),
     gif_limit: usize,
+    uses_bands: unsafe extern "C" fn() -> bool,
+    open_text: unsafe extern "C" fn(Raw, *const u8) -> bool,
+    read_source: text_image::Read,
+    write_target: text_image::Write,
 }
 
 extern "C" {
@@ -57,6 +62,7 @@ struct Source<'a> {
     leaves: &'static XpEpubLeaves,
     now: unsafe extern "C" fn() -> u32,
     protection: Protection,
+    cached: Option<&'a [u8]>,
     metadata: Metadata,
     oom: *mut bool,
 }
@@ -68,7 +74,7 @@ impl HomeCover {
     /// `object` is the live reflowable book for `path` and remains exclusively
     /// borrowed until the native file context has been dropped.
     #[inline(never)]
-    pub(in crate::app) unsafe fn source(
+    pub(in crate::app) unsafe fn generate(
         &mut self,
         path: &Text,
         resources: &'static app_abi::Resources,
@@ -91,16 +97,27 @@ impl HomeCover {
                 .protection
                 .take()
                 .map_or(Protection::Plain, Protection::Encrypted),
+            cached: self.href.as_deref(),
             metadata: Metadata::default(),
             oom: &mut oom,
         };
         // The book is the live reflowable variant. The file envelope borrows
         // its cache path and the failure flag through drop, including on error.
+        let retry = self.href.is_none() || unsafe { (XP_SOURCE_COVER.uses_bands)() };
         let saved = unsafe {
-            (XP_SOURCE_COVER.init)(files, object, height, source.oom);
+            // Only the band path retries a cached conversion. A source miss
+            // reports allocation failure on every board.
+            let flag = if retry {
+                source.oom
+            } else {
+                core::ptr::null_mut()
+            };
+            (XP_SOURCE_COVER.init)(files, object, height, flag);
             let ok = if (XP_SOURCE_COVER.operation)(files, O::TargetExists as u32, 0) != 0 {
                 true
-            } else if source.prepare() {
+            } else if txt::is_text(path.bytes()) {
+                source.text_thumbnail(height)
+            } else if source.cached.is_some() || source.prepare() {
                 let services = cover::Services {
                     ctx: core::ptr::addr_of_mut!(source).cast(),
                     operation,
@@ -120,7 +137,7 @@ impl HomeCover {
         }
         if saved {
             ThumbnailResult::Saved
-        } else if oom {
+        } else if retry && oom {
             ThumbnailResult::OutOfMemory
         } else {
             ThumbnailResult::Failed
@@ -146,6 +163,52 @@ impl Source<'_> {
                 (self.leaves.path_mkdir)(cache);
             }
         }
+    }
+
+    fn href(&self) -> &[u8] {
+        self.cached.unwrap_or(&self.metadata.cover)
+    }
+
+    fn text_thumbnail(&self, height: i32) -> bool {
+        let path = match self.cached {
+            Some([]) => {
+                unsafe {
+                    (XP_SOURCE_COVER.log)(self.files, cover::Diagnostic::EmptyThumb as u32, 0)
+                };
+                return false;
+            }
+            Some(path) => {
+                let Ok(path) = Text::copy(path) else {
+                    return false;
+                };
+                path
+            }
+            None => {
+                let Ok(found) = txt::companion(self.path, self.resources) else {
+                    return false;
+                };
+                if found.is_empty() {
+                    return false;
+                }
+                self.setup();
+                found
+            }
+        };
+        let mut context = TextFiles {
+            files: self.files,
+            path: path.wire(),
+            resources: self.resources,
+        };
+        let io = text_image::FileServices {
+            context: core::ptr::addr_of_mut!(context).cast(),
+            control: Some(text_operation),
+            read: Some(read_source),
+            write: Some(write_target),
+            size: None,
+            diagnostic: None,
+        };
+        // The path and native file storage stay valid through the last callback.
+        unsafe { text_image::convert(&io, xp_core::book::residual::txt_kind(path.bytes()), height) }
     }
 
     fn prepare(&mut self) -> bool {
@@ -223,7 +286,7 @@ impl Source<'_> {
         let mut scratch = ChapterScratch::default();
         let streamed = unsafe {
             self.items().stream_reserved(
-                &self.metadata.cover,
+                self.href(),
                 if gif { 1024 } else { 8192 },
                 false,
                 append,
@@ -289,7 +352,7 @@ unsafe extern "C" fn operation(raw: Raw, op: u32, arg: u32) -> u8 {
 }
 
 unsafe extern "C" fn href(raw: Raw) -> Span {
-    let cover = &(*raw.cast::<Source>()).metadata.cover;
+    let cover = (*raw.cast::<Source>()).href();
     Span {
         data: cover.as_ptr(),
         len: cover.len(),
@@ -301,12 +364,50 @@ unsafe extern "C" fn diagnostic(raw: Raw, event: u32, arg: u32) {
 }
 
 unsafe extern "C" fn convert(raw: Raw, kind: u32, _: u8, width: i32, height: i32) -> u8 {
+    convert_files((*raw.cast::<Source>()).files, kind, width, height) as u8
+}
+
+struct TextFiles {
+    files: Raw,
+    path: app_abi::Text,
+    resources: &'static app_abi::Resources,
+}
+
+unsafe extern "C" fn read_source(raw: Raw, bytes: *mut u8, length: usize) -> i32 {
+    (XP_SOURCE_COVER.read_source)((*raw.cast::<TextFiles>()).files, bytes, length)
+}
+
+unsafe extern "C" fn write_target(raw: Raw, bytes: *const u8, length: usize) -> usize {
+    (XP_SOURCE_COVER.write_target)((*raw.cast::<TextFiles>()).files, bytes, length)
+}
+
+unsafe extern "C" fn text_operation(raw: Raw, action: u32, width: i32, height: i32) -> bool {
+    use text_image::ConvertAction as A;
+    let ctx = &*raw.cast::<TextFiles>();
+    let files = ctx.files;
+    let op = XP_SOURCE_COVER.operation;
+    match action {
+        x if x == A::Exists as u32 => (ctx.resources.path_exists)(ctx.path) != 0,
+        x if x == A::Open as u32 => (XP_SOURCE_COVER.open_text)(files, ctx.path.data),
+        x if x == A::JpegThumb as u32 => convert_files(files, 1, width, height),
+        x if x == A::PngThumb as u32 => convert_files(files, 2, width, height),
+        x if x == A::Close as u32 => {
+            op(files, O::CloseSource as u32, 0);
+            op(files, O::CloseTarget as u32, 0);
+            true
+        }
+        x if x == A::Remove as u32 => op(files, O::RemoveTarget as u32, 0) != 0,
+        _ => false,
+    }
+}
+
+unsafe fn convert_files(files: Raw, kind: u32, width: i32, height: i32) -> bool {
     let mut storage = Storage([MaybeUninit::uninit(); 32]);
     let ptr = storage.0.as_mut_ptr().cast();
     let mut codec = core::mem::zeroed::<Codec>();
     let io = &XP_SOURCE_COVER;
     if !(io.begin)(
-        (*raw.cast::<Source>()).files,
+        files,
         ptr,
         &mut codec,
         kind,
@@ -314,7 +415,7 @@ unsafe extern "C" fn convert(raw: Raw, kind: u32, _: u8, width: i32, height: i32
         height,
         crate::png::xp_png_scratch_size(),
     ) {
-        return 0;
+        return false;
     }
     // Begin initialized exactly the services for this image kind. Finish closes
     // JPEGDEC or releases scratch after the last borrowed row, even on failure.
@@ -336,5 +437,5 @@ unsafe extern "C" fn convert(raw: Raw, kind: u32, _: u8, width: i32, height: i32
         _ => false,
     };
     (io.finish)(ptr, kind, ok);
-    ok as u8
+    ok
 }

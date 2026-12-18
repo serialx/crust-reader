@@ -187,7 +187,7 @@ void* readerProtectionFinish(void* storage, uint8_t stage, const uint8_t* key, s
 
 std::unique_ptr<ContentDecryptor> takeReaderProtection(void* handle) {
   if (!handle) return nullptr;
-  // Home hands the opened SDK book to the native cover converter. Reuse the
+  // Sleep hands the opened SDK book to the native cover converter. Reuse the
   // equally sized reader allocation so the handoff cannot fail or reopen it.
   static_assert(alignof(ReaderDecryptor) == alignof(ProtectedBookDecryptor));
   auto* reader = static_cast<ReaderDecryptor*>(handle);

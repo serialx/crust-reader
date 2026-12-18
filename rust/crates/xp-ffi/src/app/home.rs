@@ -1428,23 +1428,17 @@ mod backup_lifetime_tests {
         assert_eq!(MODE.load(Relaxed), 2);
         core::ptr::null_mut()
     }
-    unsafe extern "C" fn source(
-        _: *mut c_void,
-        _: i32,
-        href: abi::Text,
-        protection: *mut c_void,
-    ) -> u8 {
-        assert!(href.data.is_null());
-        assert!(protection.is_null());
+    fn source() -> home_books::ThumbnailResult {
+        use home_books::ThumbnailResult::*;
         let attempt = ATTEMPTS.fetch_add(1, Relaxed);
         assert!(RELEASED.load(Relaxed));
         assert!(!UPDATED.load(Relaxed));
         GENERATED.store(true, Relaxed);
         match MODE.load(Relaxed) {
-            3 => 0, // Ordinary failure clears the stale recent cover.
-            5 if attempt == 0 => 2,
-            6 => 2, // Two allocation failures defer the batch until input.
-            _ => 1,
+            3 => Failed, // Ordinary failure clears the stale recent cover.
+            5 if attempt == 0 => OutOfMemory,
+            6 => OutOfMemory, // Two allocation failures defer the batch until input.
+            _ => Saved,
         }
     }
     unsafe extern "C" fn close(_: *mut c_void) {
@@ -1489,9 +1483,9 @@ mod backup_lifetime_tests {
         std::thread_local! {
             static EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
         }
-        unsafe extern "C" fn generate(_: *mut c_void, _: i32, _: abi::Text, _: *mut c_void) -> u8 {
+        fn generate() -> home_books::ThumbnailResult {
             EVENTS.with_borrow_mut(|events| events.push("generate"));
-            1
+            home_books::ThumbnailResult::Saved
         }
         unsafe extern "C" fn closed(_: *mut c_void) {
             EVENTS.with_borrow_mut(|events| events.push("close"));
@@ -1512,7 +1506,7 @@ mod backup_lifetime_tests {
         services.thumbnail_path = thumbnail;
         services.book_open = open;
         services.book_cache = migrated_cover;
-        services.book_generate_thumb = generate;
+        home_books::MOCK_THUMBNAIL.set(generate);
         services.book_close = closed;
         services.translate = translate;
         services.popup_draw = popup;
@@ -1596,7 +1590,7 @@ mod backup_lifetime_tests {
         services.book_open = open;
         services.xtc_storage = no_parser;
         services.book_cache = migrated_cover;
-        services.book_generate_thumb = source;
+        home_books::MOCK_THUMBNAIL.set(source);
         services.book_close = close;
         services.translate = translate;
         services.popup_draw = popup;

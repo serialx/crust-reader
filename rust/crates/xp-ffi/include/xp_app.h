@@ -352,7 +352,6 @@ typedef uint8_t XpAppMemoryDomain;
 enum { XP_APP_MEMORY_DEFAULT, XP_APP_MEMORY_PSRAM_ONLY };
 typedef uint8_t XpAppBookKind;
 enum { XP_APP_BOOK_REFLOWABLE, XP_APP_BOOK_XTC };
-enum { XP_APP_THUMB_FAILED, XP_APP_THUMB_SAVED, XP_APP_THUMB_NO_MEMORY };
 
 #ifdef XP_APP_TEST
 typedef XpAppText (*XpAppTranslate)(uint16_t string_id);
@@ -380,9 +379,6 @@ typedef struct {
   void* (*book_open)(XpAppBookKind kind, XpAppText path);
   // Borrowed until the next book operation. The flag selects the PSRAM text-cover check.
   XpAppText (*book_cache)(void* book, uint8_t* check_companion);
-  // Consumes protection even on failure. A null href selects the TXT/Markdown companion fallback.
-  // The cached converter borrows the validated cover href for this call only.
-  uint8_t (*book_generate_thumb)(void* book, int32_t height, XpAppText href, void* protection);
   void (*book_close)(void* book);
   uint8_t (*path_exists)(XpAppText path);
   uint8_t (*thumbnail_path)(XpAppText base, int32_t height, XpAppTextSink sink, void* context);
@@ -555,9 +551,9 @@ static_assert(sizeof(XpAppBook) == 8 * sizeof(void*));
 static_assert(sizeof(XpAppLegacy) == 14 * sizeof(void*));
 static_assert(sizeof(XpAppCompatibility) == 3 * sizeof(void*));
 #ifdef XP_APP_TEST
-static_assert(sizeof(XpAppResources) == 40 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 39 * sizeof(void*));
 #else
-static_assert(sizeof(XpAppResources) == 36 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 35 * sizeof(void*));
 #endif
 static_assert(sizeof(XpHalRawInput) == 12);
 static_assert(offsetof(XpHalRawInput, auxiliary) == 1);

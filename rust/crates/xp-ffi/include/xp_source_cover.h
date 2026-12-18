@@ -27,6 +27,11 @@ struct XpSourceCover {
   bool (*begin)(void*, void* storage, XpCoverCodec*, uint32_t kind, int32_t width, int32_t height, size_t scratch);
   void (*finish)(void* storage, uint32_t kind, bool success);
   size_t gif_limit;
+  bool (*uses_bands)();
+  // Borrow the terminated companion path only while opening the input and thumbnail.
+  bool (*open_text)(void*, const uint8_t*);
+  int32_t (*read_source)(void*, uint8_t*, size_t);
+  size_t (*write_target)(void*, const uint8_t*, size_t);
 };
 extern "C" const XpSourceCover XP_SOURCE_COVER;
 
@@ -37,6 +42,7 @@ class Epub;
 namespace sourcecover {
 constexpr size_t CODEC_BYTES = 32 * sizeof(void*);
 Epub& book(void*);
+bool usesBands();
 bool jpeg(void*, XpCoverCodec&, HalFile&, Print&, int, int, bool*);
 void closeJpeg(void*, bool);
 bool png(void*, XpCoverCodec&, HalFile&, Print&, int, int, bool*, size_t);

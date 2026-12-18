@@ -56,6 +56,12 @@ pub(super) enum ThumbnailResult {
     OutOfMemory,
 }
 
+#[cfg(test)]
+std::thread_local! {
+    pub(super) static MOCK_THUMBNAIL: core::cell::Cell<fn() -> ThumbnailResult> =
+        const { core::cell::Cell::new(|| panic!("unexpected cover generation")) };
+}
+
 #[repr(C)]
 struct HomeXtcLeaves {
     parser: *const XpXtcLeaves,
@@ -223,40 +229,27 @@ impl<'a> Book<'a> {
             let cache = unsafe { (self.services.book_cache)(self.object.as_ptr(), &mut 0) };
             return xtc.generate(cache, height);
         }
-        let object = self.object.as_ptr();
-        let href = match &self.cover.href {
-            Some(href) => abi::Text::from_bytes(href),
-            None => {
-                #[cfg(not(feature = "app-test"))]
-                if !super::epub::book_owner::is_text(self.path.bytes()) {
-                    let Some(app) = super::app() else {
-                        return ThumbnailResult::Failed;
-                    };
-                    // The XTC case returned above. This Book owns the reflowable handle.
-                    return unsafe {
-                        self.cover.source(
-                            self.path,
-                            self.services,
-                            object,
-                            height,
-                            app.epub,
-                            app.runtime.now_ms,
-                        )
-                    };
-                }
-                abi::Text {
-                    data: ptr::null(),
-                    len: 0,
-                }
+        #[cfg(test)]
+        return MOCK_THUMBNAIL.with(|generate| generate.get()());
+        #[cfg(all(not(test), feature = "app-test"))]
+        return ThumbnailResult::Failed;
+        #[cfg(not(any(test, feature = "app-test")))]
+        {
+            let Some(app) = super::app() else {
+                return ThumbnailResult::Failed;
+            };
+            // XTC returned above. The reflowable book and its protection stay
+            // with this owner across both attempts.
+            unsafe {
+                self.cover.generate(
+                    self.path,
+                    self.services,
+                    self.object.as_ptr(),
+                    height,
+                    app.epub,
+                    app.runtime.now_ms,
+                )
             }
-        };
-        let protection = self.cover.take_protection();
-        let result =
-            unsafe { (self.services.book_generate_thumb)(object, height, href, protection) };
-        match result {
-            1 => ThumbnailResult::Saved,
-            2 => ThumbnailResult::OutOfMemory,
-            _ => ThumbnailResult::Failed,
         }
     }
 }

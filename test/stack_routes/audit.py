@@ -1497,33 +1497,6 @@ for name, route in spec["routes"].items():
     proof.setdefault("end view", {})[name] = [instruction_edge(a, b) for a, b in zip(path, path[1:])]
     chain[start:] = path[:-1] + menu[menu.index(end_theme):]
 qualify_current(spec, by_name, blocks, att, work, proof)
-# LLVM can share this reserve wrapper for any vector of four-byte elements.
-clip_writer = "<xp_ffi::app::clippings::Store<xp_ffi::app::clippings_native::Native, 16>>::prepare_write"
-reserve = "<alloc::raw_vec::RawVecInner>::try_reserve_exact"
-pointer_reserve = "<alloc::vec::Vec<*const u8>>::try_reserve_exact"
-if f"<{pointer_reserve}>" in blocks[clip_writer] and f"<{reserve}>" not in blocks[clip_writer]:
-    via = [pointer_reserve]
-    if f"<{reserve}>" not in blocks[pointer_reserve]:
-        helper, = re.findall(r"<(OUTLINED_FUNCTION_\d+)>", blocks[pointer_reserve])
-        via.append(helper)
-    path = [clip_writer, *via, reserve]
-    proof["clipping reserve"] = [call_edge(a, b) for a,b in zip(path,path[1:])]
-    for row in spec["routes"].values():
-        chain = row["segments"]
-        if clip_writer in chain:
-            at = chain.index(clip_writer) + 1
-            if chain[at:at+1] == [reserve]:
-                chain[at:at] = via
-
-# A dialog can inline pop's continuation while other children call its body.
-chain = spec["routes"]["r3-exit-release"]["segments"]
-at, = [i for i, step in enumerate(chain) if step.startswith("<xp_ffi::app::dialog::Target>::with_result::")]
-caller, continuation, exit_current = chain[at:at+3]
-assert continuation.endswith("::pop::<xp_ffi::app::App>::{closure#0}") and "::exit_current::" in exit_current
-if f"<{continuation}>" not in blocks[caller]:
-    proof["dialog continuation"] = call_edge(caller, exit_current)
-    del chain[at+1]
-
 import lto
 lto.qualify(spec, by_name, blocks, att, work, proof, options.tool_prefix)
 wifi = json.loads((DATA / "wifi.json").read_text())["prefixes"]

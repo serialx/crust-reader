@@ -138,6 +138,9 @@
     "<alloc::raw_vec::RawVecInner>::try_reserve_exact",
     [
       [
+        "<alloc::vec::Vec<*const u8>>::try_reserve_exact"
+      ],
+      [
         "<alloc::vec::Vec<u32>>::try_reserve_exact"
       ]
     ]

@@ -7,14 +7,12 @@
       "source": "src/activities/boot_sleep/BootUiActivity.cpp",
       "status": "shared-implementation",
       "groups": [
-        "image",
-        "image-navigation",
         "sleep-0",
         "sleep-1",
         "sleep-5",
         "sleep-6"
       ],
-      "reason": "Borrowed resources and bounded stack scenes shared by sleep and image activities."
+      "reason": "Borrowed resources and bounded stack scenes for sleep and quick resume."
     },
     {
       "source": "src/activities/RustActivityAdapter.cpp",

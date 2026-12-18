@@ -18,6 +18,10 @@ mod book_parser {
 }
 
 mod direct {
+    pub unsafe fn xp_native_render_target(_: *mut Target) -> u8 {
+        panic!("book page decoding must use the supplied target")
+    }
+
     pub struct Target {
         pub glyphs: xp_core::glyph::GlyphTarget,
         pub native: *mut core::ffi::c_void,

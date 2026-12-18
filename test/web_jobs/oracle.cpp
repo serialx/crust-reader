@@ -11,6 +11,63 @@
 #include "network/HttpDownloader.h"
 #include "network/OtaBootSwitch.h"
 #include "network/ProtectedPaths.h"
+
+#ifndef ORACLE_NATIVE_UPDATE_DRIVER
+#include "xp_ui_updates.h"
+
+namespace firmware_flash {
+static Result validateImageFile(const char* path, size_t limit) {
+  struct Source {
+    const char* path;
+    size_t limit;
+  } source{path, limit};
+  XpUiUpdateState model{};
+  xp_ui_updates_init(&model, XP_UI_UPDATE_SD, 0);
+  XpUiFirmware binding{.activity = &source,
+                       .lock = [](void*, bool) {},
+                       .validate =
+                           [](void* owner, void* storage, XpImageValidation* job) {
+                             const auto& input = *static_cast<Source*>(owner);
+                             prepareValidation(storage, job, input.path, input.limit);
+                             return true;
+                           },
+                       .destroy = destroy};
+  xp_ui_updates_result(&model, XP_UI_UPDATE_PICKED, 0, 1, &binding);
+  return static_cast<Result>(binding.result);
+}
+static Result flashFromSdPath(const char* path, ProgressCb progress, void* context, bool skip) {
+  if (skip) {
+    // Only the standalone engine oracle exercises the non-removable input case.
+    uint64_t storage[24];
+    XpImageWrite job{};
+    prepareWrite(storage, &job, path, progress, context);
+    const auto result = xp_flash_run(&job.api, true, &job.boot);
+    destroy(storage);
+    return static_cast<Result>(result);
+  }
+  struct Source {
+    const char* path;
+    ProgressCb progress;
+    void* context;
+  } source{path, progress, context};
+  XpUiUpdateState model{};
+  xp_ui_updates_init(&model, XP_UI_UPDATE_SD, 0);
+  xp_ui_updates_notify(&model, XP_UI_UPDATE_VALIDATED, 1, 0);
+  XpUiFirmware binding{.activity = &source,
+                       .lock = [](void*, bool) {},
+                       .write =
+                           [](void* owner, void* storage, XpImageWrite* job) {
+                             const auto& input = *static_cast<Source*>(owner);
+                             prepareWrite(storage, job, input.path, input.progress, input.context);
+                           },
+                       .destroy = destroy};
+  xp_ui_updates_result(&model, XP_UI_UPDATE_CONFIRMED, 0, 0, &binding);
+  return static_cast<Result>(binding.result);
+}
+}  // namespace firmware_flash
+
+#endif
+
 static void* trackedAllocation = nullptr;
 void* operator new[](size_t n, const std::nothrow_t&) noexcept {
   oracle::record("allocate %zu", n);

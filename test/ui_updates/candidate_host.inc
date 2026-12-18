@@ -1,4 +1,19 @@
 #include <xp_ui_updates.h>
+#include <xp_firmware_update.h>
+// The effects fixture scripts complete transfers. The OTA and web job
+// oracles separately run the real engines with the same UI transitions.
+struct FixtureUpdater : OtaUpdater {
+ static void destroy(void*) {}
+ void prepareCheck(void*,XpReleaseCheck*) { checkForUpdate(); }
+ void prepareInstall(void*,XpReleaseInstall*,void (*cb)(void*),void* ctx) { installUpdate(cb,ctx); }
+};
+namespace firmware_flash {
+ static void destroy(void*) {}
+ static void prepareValidation(void*,XpImageValidation*,const char* path,size_t limit) { validateImageFile(path,limit); }
+ static void prepareWrite(void*,XpImageWrite*,const char* path,void (*cb)(size_t,size_t,void*),void* ctx) {
+   flashFromSdPath(path,cb,ctx);
+ }
+}
 struct UpdateUiActivity:Activity {
  bool rustSceneRejected() const { return false; }
  XpUiUpdateState model{},painting{};XpUiUpdateFeedback feedback{};
@@ -9,7 +24,15 @@ struct UpdateUiActivity:Activity {
  int paintedSelectedIndex()const{return feedback.list.selected;}
  int groupIndex()const{return model.groups.selected;}
  void notify(XpUiUpdateEvent e,uint32_t a=0,uint32_t b=0){xp_ui_updates_notify(&model,e,a,b);}
- uint8_t serviceResult(XpUiUpdateEvent e,uint32_t a=0,uint32_t b=0){return xp_ui_updates_result(&model,e,a,b);}
+ uint8_t serviceResult(XpUiUpdateEvent e,uint32_t a=0,uint32_t b=0){return xp_ui_updates_result(&model,e,a,b,nullptr);}
+ uint32_t firmwareResult(XpUiUpdateEvent e,uint32_t a,uint32_t b,XpUiFirmware& f){
+   serviceResult(e,a,b);
+   if(f.check){f.check(f.activity,nullptr,nullptr);return cfg.otaCheck;}
+   if(f.install){f.install(f.activity,nullptr,nullptr);return cfg.otaInstall;}
+   if(f.validate)return f.validate(f.activity,nullptr,nullptr)?uint32_t(cfg.validate):UINT32_MAX;
+   assert(f.write);
+   f.write(f.activity,nullptr,nullptr);return cfg.flash;
+ }
  struct ResourceLock {ResourceLock(UpdateUiActivity&){} ~ResourceLock(){}};
  virtual int paintedRowCount()const{return 0;}
  virtual void releaseText(){}

@@ -2,6 +2,7 @@
 
 #include <I18n.h>
 #include <Memory.h>
+#include <xp_firmware_update.h>
 
 #include "components/UIScale.h"
 #include "components/UITheme.h"
@@ -227,7 +228,20 @@ void UpdateUiActivity::notify(XpUiUpdateEvent event, uint32_t a, uint32_t b) {
 }
 uint8_t UpdateUiActivity::serviceResult(XpUiUpdateEvent event, uint32_t a, uint32_t b) {
   ModelLock lock(*this);
-  return xp_ui_updates_result(&model, event, a, b);
+  return xp_ui_updates_result(&model, event, a, b, nullptr);
+}
+uint32_t UpdateUiActivity::firmwareResult(XpUiUpdateEvent event, uint32_t a, uint32_t b, XpUiFirmware& binding) {
+  binding.mutex = &modelMutex;
+  binding.lock = [](void* context, bool acquire) {
+    auto& mutex = *static_cast<portMUX_TYPE*>(context);
+    if (acquire) {
+      taskENTER_CRITICAL(&mutex);
+    } else {
+      taskEXIT_CRITICAL(&mutex);
+    }
+  };
+  xp_ui_updates_result(&model, event, a, b, &binding);
+  return binding.result;
 }
 void UpdateUiActivity::closeRouting() {
   ModelLock lock(*this);

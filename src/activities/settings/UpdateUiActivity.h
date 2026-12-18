@@ -35,6 +35,7 @@ class UpdateUiActivity : public RustActivityAdapter {
   int paintedSelectedIndex() const { return next.list.selected; }
   void notify(XpUiUpdateEvent, uint32_t a = 0, uint32_t b = 0);
   uint8_t serviceResult(XpUiUpdateEvent, uint32_t a = 0, uint32_t b = 0);
+  uint32_t firmwareResult(XpUiUpdateEvent, uint32_t, uint32_t, XpUiFirmware&);
   void closeRouting();
   virtual void performAction(XpUiUpdateAction, int32_t) = 0;
   virtual int rowCount() const { return 0; }

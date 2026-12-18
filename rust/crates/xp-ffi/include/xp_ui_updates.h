@@ -88,7 +88,11 @@ void xp_ui_updates_init(XpUiUpdateState* state, uint8_t kind, uint8_t recovery);
 void xp_ui_updates_notify(XpUiUpdateState* state, uint8_t event, uint32_t a, uint32_t b);
 // Results: WifiResult -> None/Finish; Picked -> None/Finish/Picker;
 // Confirmed -> None/Finish/Picker; FontAborted -> None/Home (XpUiUpdateAction).
-uint8_t xp_ui_updates_result(XpUiUpdateState* state, uint8_t event, uint32_t a, uint32_t b);
+// A firmware binding lends the active screen for one synchronous transition.
+// Rust takes its model lock only for state mutation, never for a render wait or I/O.
+struct XpUiFirmware;
+uint8_t xp_ui_updates_result(XpUiUpdateState* state, uint8_t event, uint32_t a, uint32_t b,
+                             struct XpUiFirmware* firmware);
 XpUiInterest xp_ui_updates_interest(const XpUiUpdateState* state, uint32_t now_ms);
 XpUiUpdateEffect xp_ui_updates_input(XpUiUpdateState* state, const XpUiInput* input, const XpUiUpdateFeedback* feedback,
                                      uint8_t published, int32_t row_count, int32_t family_count);

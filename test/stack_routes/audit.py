@@ -827,6 +827,23 @@ for original, checked, patch in (
         assert expected == actual, patch
         continue
     assert expected == json.loads(checked.read_text()), patch
+# OTA keeps the activity binding and Rust job live through the HTTP fetch.
+ota_old = "OtaUpdater::installUpdate(void (*)(void*), void*)"
+ota_path = [
+    "OtaUpdateActivity::runUpdateInstall()",
+    "UpdateUiActivity::firmwareResult(XpUiUpdateEvent, unsigned long, unsigned long, XpUiFirmware&)",
+    "xp_ui_updates_result",
+    "xp_ffi::ui_updates::firmware::install",
+    "xp_ota_install",
+]
+proof["OTA install"] = [instruction_edge(a, b) for a, b in zip(ota_path, ota_path[1:])]
+for row in spec["routes"].values():
+    chain = row["segments"]
+    if ota_old in chain:
+        i = chain.index(ota_old)
+        assert chain[i - 1:i + 2] == [ota_path[0], ota_old, ota_path[-1]]
+        chain[i:i + 1] = ota_path[1:-1]
+
 for label, binding in proof["web_routes"].items():
     if route_handler not in blocks:
         break

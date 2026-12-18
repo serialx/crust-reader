@@ -82,6 +82,7 @@ struct Context {
   ProgressCb progress = nullptr;
   void* progressContext = nullptr;
 };
+static_assert(sizeof(Context) <= 24 * sizeof(uint64_t) && alignof(Context) <= alignof(uint64_t));
 size_t operation(void* opaque, uint32_t op, size_t a, size_t b, uint8_t* bytes) {
   auto& c = *static_cast<Context*>(opaque);
   switch (op) {
@@ -212,18 +213,17 @@ XpFlashServices services(Context& ctx) {
   return {&ctx, operation, diagnostic, reinterpret_cast<const uint8_t*>(board_tag::TAG),
           20 + board_tag::boardNameLen() + 1};
 }
+Context& constructContext(void* storage, const char* path) { return *new (storage) Context{path}; }
 }  // namespace
-Result validateImageFile(const char* path, size_t partitionSize) {
-  Context ctx{path};
-  const auto api = services(ctx);
-  return static_cast<Result>(xp_flash_validate(&api, partitionSize));
+void prepareValidation(void* storage, XpImageValidation* job, const char* path, size_t limit) {
+  auto& ctx = constructContext(storage, path);
+  *job = {services(ctx), limit};
 }
-Result flashFromSdPath(const char* path, ProgressCb progress, void* opaque, bool validated) {
-  Context ctx{path};
+void prepareWrite(void* storage, XpImageWrite* job, const char* path, ProgressCb progress, void* opaque) {
+  auto& ctx = constructContext(storage, path);
   ctx.progress = progress;
   ctx.progressContext = opaque;
-  const auto api = services(ctx);
-  const auto boot = ota_boot::services(ctx.boot);
-  return static_cast<Result>(xp_flash_run(&api, validated, &boot));
+  *job = {services(ctx), ota_boot::services(ctx.boot)};
 }
+void destroy(void* storage) { static_cast<Context*>(storage)->~Context(); }
 }  // namespace firmware_flash

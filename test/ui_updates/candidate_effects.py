@@ -31,7 +31,7 @@ def run(source, library, extra_cases=None, expected=None, host=None):
             text = cpp[match.start():starts[i+1].start() if i+1<len(starts) else len(cpp)]
             method = re.search(name+r'Activity::(\w+)\(', text)[1]
             if method not in EXCLUDE: methods.append(text)
-    bodies = '\n'.join(headers+methods)
+    bodies = '\n'.join(headers+methods).replace('OtaUpdater', 'FixtureUpdater').replace('Result::WRITE_FAIL', 'Result::WRITE')
     labels = sorted(set(re.findall(r'tr\((STR_\w+)\)', bodies)))
     defines = '\n'.join(f'#define {s} "{s}"' for s in labels)+'\n#define tr(x) x\n'
     cases = (HERE/'effects_cases.inc').read_text() if extra_cases is None else extra_cases

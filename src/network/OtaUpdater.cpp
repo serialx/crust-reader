@@ -23,6 +23,7 @@ struct Context {
   OtaUpdater::ProgressCallback progress = nullptr;
   void* progressContext = nullptr;
 };
+static_assert(sizeof(Context) <= 7 * sizeof(uintptr_t) && alignof(Context) <= alignof(uintptr_t));
 size_t operation(void* opaque, XpOtaOperation op, const uint8_t* bytes, size_t len) {
   auto& c = *static_cast<Context*>(opaque);
   switch (op) {
@@ -142,20 +143,22 @@ XpOtaServices services(Context& c) {
           20 + board_tag::boardNameLen() + 1,
           c.progress != nullptr};
 }
+Context& constructContext(void* storage, std::string& latest, std::string& url) {
+  return *new (storage) Context{latest, url, nullptr};
+}
 }  // namespace
 
-OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
+void OtaUpdater::prepareCheck(void* storage, XpReleaseCheck* job) {
   LOG_DBG("OTA", "Checking for update (current: %s)", CROSSPOINT_VERSION);
-  Context ctx{latestVersion, otaUrl, nullptr};
-  const auto api = services(ctx);
-  return static_cast<OtaUpdaterError>(xp_ota_check(&state, &api, CROSSPOINT_VERSION));
+  auto& ctx = constructContext(storage, latestVersion, otaUrl);
+  *job = {services(ctx), &state, CROSSPOINT_VERSION};
 }
 bool OtaUpdater::isUpdateNewer() const { return state.newer; }
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
-OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback progress, void* opaque) {
-  Context ctx{latestVersion, otaUrl, nullptr};
+void OtaUpdater::prepareInstall(void* storage, XpReleaseInstall* job, ProgressCallback progress, void* opaque) {
+  auto& ctx = constructContext(storage, latestVersion, otaUrl);
   ctx.progress = progress;
   ctx.progressContext = opaque;
-  const auto api = services(ctx);
-  return static_cast<OtaUpdaterError>(xp_ota_install(&state, &api));
+  *job = {services(ctx), &state};
 }
+void OtaUpdater::destroy(void* storage) { static_cast<Context*>(storage)->~Context(); }

@@ -19,9 +19,15 @@ void OtaUpdateActivity::onWifiSelectionComplete(bool success) {
     return;
   }
   LOG_DBG("OTA", "WiFi connected, checking for update");
-  notify(XP_UI_UPDATE_WIFI_RESULT, 1);
-  requestUpdateAndWait();
-  const auto res = updater.checkForUpdate();
+  XpUiFirmware binding{.activity = this,
+                       .check =
+                           [](void* owner, void* storage, XpReleaseCheck* job) {
+                             auto& self = *static_cast<OtaUpdateActivity*>(owner);
+                             self.requestUpdateAndWait();
+                             self.updater.prepareCheck(storage, job);
+                           },
+                       .destroy = OtaUpdater::destroy};
+  const auto res = firmwareResult(XP_UI_UPDATE_WIFI_RESULT, 1, 0, binding);
   if (res == OtaUpdater::NO_UPDATE) {
     LOG_DBG("OTA", "No firmware asset for this board in latest release");
     notify(XP_UI_UPDATE_OTA_CHECKED, res, 0);
@@ -66,16 +72,24 @@ void OtaUpdateActivity::onExit() {
 }
 void OtaUpdateActivity::runUpdateInstall() {
   LOG_DBG("OTA", "New update available, starting download...");
-  notify(XP_UI_UPDATE_INSTALL_BEGIN);
-  notify(XP_UI_UPDATE_PROGRESS, updater.getProcessedSize(), updater.getTotalSize());
-  requestUpdateAndWait();
-  const auto res = updater.installUpdate(
-      [](void* p) {
-        auto& self = *static_cast<OtaUpdateActivity*>(p);
-        self.notify(XP_UI_UPDATE_PROGRESS, self.updater.getProcessedSize(), self.updater.getTotalSize());
-        self.requestUpdate(true);
-      },
-      this);
+  XpUiFirmware binding{
+      .activity = this,
+      .install =
+          [](void* owner, void* storage, XpReleaseInstall* job) {
+            auto& screen = *static_cast<OtaUpdateActivity*>(owner);
+            screen.notify(XP_UI_UPDATE_PROGRESS, screen.updater.getProcessedSize(), screen.updater.getTotalSize());
+            screen.requestUpdateAndWait();
+            screen.updater.prepareInstall(
+                storage, job,
+                [](void* p) {
+                  auto& self = *static_cast<OtaUpdateActivity*>(p);
+                  self.notify(XP_UI_UPDATE_PROGRESS, self.updater.getProcessedSize(), self.updater.getTotalSize());
+                  self.requestUpdate(true);
+                },
+                owner);
+          },
+      .destroy = OtaUpdater::destroy};
+  const auto res = firmwareResult(XP_UI_UPDATE_INSTALL_BEGIN, 0, 0, binding);
   if (res != OtaUpdater::OK) {
     LOG_DBG("OTA", "Update failed: %d", res);
     failedDetail = res == OtaUpdater::WRONG_DEVICE_ERROR ? tr(STR_FIRMWARE_WRONG_DEVICE) : nullptr;

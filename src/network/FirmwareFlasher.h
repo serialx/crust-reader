@@ -1,5 +1,7 @@
 #pragma once
 
+#include <xp_firmware_update.h>
+
 #include <cstddef>
 #include <cstdint>
 
@@ -34,28 +36,11 @@ enum class Result {
 // Progress callback: called after every chunk write. `written`/`total` are bytes.
 using ProgressCb = void (*)(size_t written, size_t total, void* ctx);
 
-// Open `sdPath`, validate it looks like an ESP32 image, then stream it into the
-// next OTA app partition with interleaved 64 KiB erase + sector writes. On
-// success Rust selects the boot slot through the otadata leaves. Caller is responsible for
-// ESP.restart() afterwards.
-//
-// `alreadyValidated` lets callers that have just run `validateImageFile()`
-// on the same byte stream skip the second pass. Removable SD media must
-// be validated again after the confirmation prompt.
-Result flashFromSdPath(const char* sdPath, ProgressCb onProgress, void* ctx, bool alreadyValidated = false);
-
-// Full-image integrity check that mirrors the bootloader's verification:
-// header magic, segment table walk, XOR checksum, and SHA256 trailer (when
-// hash_appended == 1). Also scans for the embedded board tag (see
-// FirmwareBoardTag.h) and rejects an image tagged for a different board.
-// Run this before flashing a candidate firmware so a truncated/corrupted/
-// wrong-board .bin never reaches otadata.
-//
-// `partitionSize` is the size of the destination OTA partition; pass 0 to
-// skip the size-fits-partition check (e.g. when validating ahead of partition
-// lookup). Streams the file in CHUNK-sized reads; the file is rewound on
-// success so the caller can immediately reread it for flashing.
-Result validateImageFile(const char* sdPath, size_t partitionSize);
+// Both contexts borrow the path through destroy. Writing uses a fresh file
+// and destination after confirmation, even if validation already succeeded.
+void prepareValidation(void* storage, XpImageValidation* job, const char* path, size_t limit);
+void prepareWrite(void* storage, XpImageWrite* job, const char* path, ProgressCb progress, void* opaque);
+void destroy(void* storage);
 
 const char* resultName(Result r);
 

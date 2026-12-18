@@ -395,3 +395,38 @@ fn older_font_publication_preserves_touch_selection() {
     unsafe { super::ffi::publish(&mut state, &snapshot, &feedback) };
     assert_eq!(state.list.selected, 2);
 }
+
+#[test]
+fn firmware_jobs_require_the_matching_transition() {
+    let mut ota = State::new(OTA, 0);
+    assert_eq!(ota.firmware(Event::WifiResult, 0, 0), None);
+    assert_eq!(ota.firmware(Event::WifiResult, 1, 0), Some(Firmware::Check));
+    ota.service(Event::WifiResult, 1, 0);
+    assert_eq!(ota.firmware(Event::InstallBegin, 0, 0), None);
+    for (code, newer) in [(0, 0), (1, 0), (2, 0)] {
+        ota.service(Event::OtaChecked, code, newer);
+        assert_eq!(ota.firmware(Event::InstallBegin, 0, 0), None);
+    }
+    ota.service(Event::OtaChecked, 0, 1);
+    assert_eq!(
+        ota.firmware(Event::InstallBegin, 0, 0),
+        Some(Firmware::Install)
+    );
+    assert_eq!(ota.firmware(Event::Confirmed, 0, 0), None);
+
+    for recovery in [0, 1] {
+        let mut sd = State::new(SD, recovery);
+        assert_eq!(sd.firmware(Event::Picked, 1, 1), None);
+        assert_eq!(sd.firmware(Event::Picked, 0, 0), None);
+        assert_eq!(sd.firmware(Event::Picked, 0, 1), Some(Firmware::Validate));
+        sd.service(Event::Picked, 0, 1);
+        assert_eq!(sd.firmware(Event::Confirmed, 0, 0), None);
+        sd.service(Event::Validated, 0, 0);
+        assert_eq!(sd.firmware(Event::Confirmed, 0, 0), None);
+        sd.service(Event::Validated, 1, 0);
+        assert_eq!(sd.firmware(Event::Confirmed, 1, 0), None);
+        assert_eq!(sd.firmware(Event::Confirmed, 0, 0), Some(Firmware::Write));
+        sd.service(Event::Confirmed, 0, 0);
+        assert_eq!(sd.firmware(Event::Confirmed, 0, 0), None);
+    }
+}

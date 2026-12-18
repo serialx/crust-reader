@@ -5,6 +5,61 @@
 #include "FirmwareFlasher.h"
 #include "OtaBootSwitch.h"
 #include "OtaUpdater.h"
+
+#ifdef ORACLE_NATIVE_UPDATE_DRIVER
+using ReleaseFixture = OtaUpdater;
+#else
+#include "xp_ui_updates.h"
+
+// Drive the same scripted transport through the UI owner. Some engine tests
+// deliberately present a confirmation for an older or unchecked release.
+struct ReleaseFixture : OtaUpdater {
+  ProgressCallback progress = nullptr;
+  void* context = nullptr;
+  bool locked = false;
+  static void lock(void* owner, bool acquire) {
+    auto& self = *static_cast<ReleaseFixture*>(owner);
+    if (self.locked == acquire) std::abort();
+    self.locked = acquire;
+  }
+  uint32_t checkForUpdate() {
+    XpUiUpdateState model{};
+    xp_ui_updates_init(&model, XP_UI_UPDATE_OTA, 0);
+    XpUiFirmware binding{.activity = this,
+                         .mutex = this,
+                         .lock = lock,
+                         .check =
+                             [](void* owner, void* storage, XpReleaseCheck* job) {
+                               auto& self = *static_cast<ReleaseFixture*>(owner);
+                               if (self.locked) std::abort();
+                               self.prepareCheck(storage, job);
+                             },
+                         .destroy = destroy};
+    xp_ui_updates_result(&model, XP_UI_UPDATE_WIFI_RESULT, 1, 0, &binding);
+    return binding.result;
+  }
+  uint32_t installUpdate(ProgressCallback callback = nullptr, void* opaque = nullptr) {
+    progress = callback;
+    context = opaque;
+    XpUiUpdateState model{};
+    xp_ui_updates_init(&model, XP_UI_UPDATE_OTA, 0);
+    xp_ui_updates_notify(&model, XP_UI_UPDATE_OTA_CHECKED, 0, 1);
+    XpUiFirmware binding{.activity = this,
+                         .mutex = this,
+                         .lock = lock,
+                         .install =
+                             [](void* owner, void* storage, XpReleaseInstall* job) {
+                               auto& self = *static_cast<ReleaseFixture*>(owner);
+                               if (self.locked) std::abort();
+                               self.prepareInstall(storage, job, self.progress, self.context);
+                             },
+                         .destroy = destroy};
+    xp_ui_updates_result(&model, XP_UI_UPDATE_INSTALL_BEGIN, 0, 0, &binding);
+    return binding.result;
+  }
+};
+#endif
+
 namespace firmware_flash {
 uint16_t runningPartitionChipId() {
   oracle::record("chip");
@@ -47,7 +102,7 @@ static void install(const std::string& fault, size_t chunk, int cut = -1) {
     auto pos = oracle::manifest.find("\"size\":96");
     oracle::manifest.replace(pos, 9, fault == "zero-size" ? "\"size\":0" : "\"size\":1000");
   }
-  OtaUpdater updater;
+  ReleaseFixture updater;
   auto checked = updater.checkForUpdate();
   oracle::record("checked %d newer %d size %zu", checked, updater.isUpdateNewer(), updater.getOtaSize());
   oracle::step = 0;
@@ -55,7 +110,7 @@ static void install(const std::string& fault, size_t chunk, int cut = -1) {
   try {
     auto r = updater.installUpdate(
         [](void* p) {
-          auto& u = *static_cast<OtaUpdater*>(p);
+          auto& u = *static_cast<ReleaseFixture*>(p);
           oracle::record("progress %zu %zu", u.getProcessedSize(), u.getTotalSize());
         },
         &updater);
@@ -93,7 +148,7 @@ int main(int argc, char** argv) {
                         "1.5.0-rc-4", "1.2.3-dev-branch-sha"}) {
     oracle::reset();
     prepare(v);
-    OtaUpdater u;
+    ReleaseFixture u;
     auto r = u.checkForUpdate();
     oracle::record("manifest %d %d %s %zu %zu", r, u.isUpdateNewer(), u.getLatestVersion().c_str(), u.getOtaSize(),
                    u.getTotalSize());
@@ -104,7 +159,7 @@ int main(int argc, char** argv) {
     prepare("2.1.0-crust.1", std::string(fault) != "no-asset");
     oracle::fault = fault;
     if (oracle::fault == "no-tag") oracle::manifest = "{}";
-    OtaUpdater u;
+    ReleaseFixture u;
     auto r = u.checkForUpdate();
     oracle::record("result %d", r);
     dump(std::string("manifest-") + fault);
@@ -116,21 +171,21 @@ int main(int argc, char** argv) {
   for (const char* version : {"1.2.3-crust.1", "0.9.0-crust.1"}) {
     oracle::reset();
     prepare(version);
-    OtaUpdater updater;
+    ReleaseFixture updater;
     updater.checkForUpdate();
     oracle::record("install %d", updater.installUpdate());
     dump(std::string("skip-") + version);
   }
   oracle::reset();
   {
-    OtaUpdater updater;
+    ReleaseFixture updater;
     oracle::record("install %d", updater.installUpdate());
     dump("skip-unchecked");
   }
   oracle::reset();
   prepare();
   {
-    OtaUpdater updater;
+    ReleaseFixture updater;
     updater.checkForUpdate();
     oracle::fault = "manifest-fetch";
     oracle::record("check-again %d", updater.checkForUpdate());
@@ -170,7 +225,7 @@ int main(int argc, char** argv) {
       oracle::reset();
       oracle::currentVersion = current;
       prepare(latest);
-      OtaUpdater u;
+      ReleaseFixture u;
       u.checkForUpdate();
       std::cout << "VERSION " << current << " | " << latest << " | " << u.isUpdateNewer() << '\n';
     }

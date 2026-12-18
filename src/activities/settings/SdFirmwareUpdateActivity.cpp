@@ -46,22 +46,48 @@ void SdFirmwareUpdateActivity::onPickerResult(const ActivityResult& result) {
   firmwarePath = path->path;
   LOG_DBG("FW", "Selected: %s", firmwarePath.c_str());
 
-  {
-    notify(XP_UI_UPDATE_PICKED, 0, 1);
-  }
-  requestUpdateAndWait();
-
   if (!validateFirmware()) {
     notify(XP_UI_UPDATE_VALIDATED, 0);
     requestUpdate();
     return;
   }
-
   promptConfirmation();
 }
 
 bool SdFirmwareUpdateActivity::validateFirmware() {
-  HalFile file;
+  // Keep the closed size probe alive through validation and error reporting.
+  struct Probe {
+    SdFirmwareUpdateActivity& screen;
+    HalFile file;
+  } probe{*this, {}};
+  XpUiFirmware binding{.activity = &probe,
+                       .validate =
+                           [](void* owner, void* storage, XpImageValidation* job) {
+                             auto& input = *static_cast<Probe*>(owner);
+                             input.screen.requestUpdateAndWait();
+                             return input.screen.prepareValidation(input.file, storage, job);
+                           },
+                       .destroy = firmware_flash::destroy};
+  const auto status = firmwareResult(XP_UI_UPDATE_PICKED, 0, 1, binding);
+  if (status == UINT32_MAX) return false;
+  const auto vr = static_cast<firmware_flash::Result>(status);
+  if (vr != firmware_flash::Result::OK) {
+    LOG_ERR("FW", "image validation failed: %s", firmware_flash::resultName(vr));
+    if (vr == firmware_flash::Result::TOO_LARGE) {
+      errorMessage = tr(STR_FIRMWARE_TOO_LARGE);
+    } else if (vr == firmware_flash::Result::TOO_SMALL) {
+      errorMessage = tr(STR_FIRMWARE_TOO_SMALL);
+    } else if (vr == firmware_flash::Result::BAD_CHIP || vr == firmware_flash::Result::WRONG_BOARD) {
+      errorMessage = tr(STR_FIRMWARE_WRONG_DEVICE);
+    } else {
+      errorMessage = tr(STR_INVALID_FIRMWARE);
+    }
+    return false;
+  }
+  return true;
+}
+
+bool SdFirmwareUpdateActivity::prepareValidation(HalFile& file, void* storage, XpImageValidation* job) {
   if (!Storage.openFileForRead("FW", firmwarePath.c_str(), file) || !file) {
     errorMessage = tr(STR_FIRMWARE_FILE_OPEN_FAILED);
     return false;
@@ -87,24 +113,7 @@ bool SdFirmwareUpdateActivity::validateFirmware() {
     return false;
   }
 
-  // Run the same end-to-end integrity check (header / segment table / XOR checksum / SHA256
-  // trailer) that the shared firmware-flasher applies right before raw-writing otadata. This
-  // catches truncated or corrupted .bin files at confirmation time, before the user ever sees
-  // the "Updating…" progress bar.
-  const auto vr = firmware_flash::validateImageFile(firmwarePath.c_str(), partitionLimit);
-  if (vr != firmware_flash::Result::OK) {
-    LOG_ERR("FW", "image validation failed: %s", firmware_flash::resultName(vr));
-    if (vr == firmware_flash::Result::TOO_LARGE) {
-      errorMessage = tr(STR_FIRMWARE_TOO_LARGE);
-    } else if (vr == firmware_flash::Result::TOO_SMALL) {
-      errorMessage = tr(STR_FIRMWARE_TOO_SMALL);
-    } else if (vr == firmware_flash::Result::BAD_CHIP || vr == firmware_flash::Result::WRONG_BOARD) {
-      errorMessage = tr(STR_FIRMWARE_WRONG_DEVICE);
-    } else {
-      errorMessage = tr(STR_INVALID_FIRMWARE);
-    }
-    return false;
-  }
+  firmware_flash::prepareValidation(storage, job, firmwarePath.c_str(), partitionLimit);
   return true;
 }
 
@@ -123,37 +132,25 @@ void SdFirmwareUpdateActivity::promptConfirmation() {
                          [this](const ActivityResult& result) { onConfirmationResult(result); });
 }
 
-void SdFirmwareUpdateActivity::onConfirmationResult(const ActivityResult& result) {
-  if (result.isCancelled) {
+void SdFirmwareUpdateActivity::onConfirmationResult(const ActivityResult& confirmation) {
+  if (confirmation.isCancelled) {
     const auto action = serviceResult(XP_UI_UPDATE_CONFIRMED, 1);
     performAction(static_cast<XpUiUpdateAction>(action), 0);
     return;
   }
 
-  {
-    notify(XP_UI_UPDATE_CONFIRMED, 0);
-    notify(XP_UI_UPDATE_PROGRESS, 0, firmwareSize);
-  }
-  requestUpdateAndWait();
-  performUpdate();
-}
-
-void SdFirmwareUpdateActivity::performUpdate() {
-  LOG_INF("FW", "SD update: %s (%u bytes)", firmwarePath.c_str(), static_cast<unsigned>(firmwareSize));
-
-  auto progressCb = +[](size_t written, size_t total, void* ctx) {
-    auto* self = static_cast<SdFirmwareUpdateActivity*>(ctx);
-    self->notify(XP_UI_UPDATE_PROGRESS, written, total);
-    // immediate=true: wake the render task directly. We're in a tight sync
-    // loop so the main loop won't drain the requestedUpdate flag for us.
-    self->requestUpdate(true);
-  };
-
-  // Re-validate at flash time (TOCTOU): SD is removable, so don't trust the
-  // pre-confirmation pass. The alreadyValidated parameter on the API stays
-  // for callers (e.g. an OTA staging path) where the same byte stream was
-  // just hashed and there's no removable-media gap.
-  const auto result = firmware_flash::flashFromSdPath(firmwarePath.c_str(), progressCb, this);
+  XpUiFirmware binding{.activity = this,
+                       .write =
+                           [](void* owner, void* storage, XpImageWrite* job) {
+                             auto& self = *static_cast<SdFirmwareUpdateActivity*>(owner);
+                             self.notify(XP_UI_UPDATE_PROGRESS, 0, self.firmwareSize);
+                             self.requestUpdateAndWait();
+                             self.prepareWrite(storage, job);
+                           },
+                       .destroy = firmware_flash::destroy};
+  const auto status = firmwareResult(XP_UI_UPDATE_CONFIRMED, 0, 0, binding);
+  const auto result =
+      status == UINT32_MAX ? firmware_flash::Result::WRITE_FAIL : static_cast<firmware_flash::Result>(status);
   if (result != firmware_flash::Result::OK) {
     LOG_ERR("FW", "flash failed: %s", firmware_flash::resultName(result));
     // BAD_CHIP / WRONG_BOARD here is the TOCTOU re-validation catching a
@@ -174,6 +171,20 @@ void SdFirmwareUpdateActivity::performUpdate() {
   requestUpdateAndWait();
   delay(1500);
   ESP.restart();
+}
+
+void SdFirmwareUpdateActivity::prepareWrite(void* storage, XpImageWrite* job) {
+  LOG_INF("FW", "SD update: %s (%u bytes)", firmwarePath.c_str(), static_cast<unsigned>(firmwareSize));
+
+  auto progressCb = +[](size_t written, size_t total, void* ctx) {
+    auto* self = static_cast<SdFirmwareUpdateActivity*>(ctx);
+    self->notify(XP_UI_UPDATE_PROGRESS, written, total);
+    // immediate=true: wake the render task directly. We're in a tight sync
+    // loop so the main loop won't drain the requestedUpdate flag for us.
+    self->requestUpdate(true);
+  };
+
+  firmware_flash::prepareWrite(storage, job, firmwarePath.c_str(), progressCb, this);
 }
 
 void SdFirmwareUpdateActivity::performAction(XpUiUpdateAction action, int32_t) {

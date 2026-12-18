@@ -1,3 +1,5 @@
+mod firmware;
+
 use xp_ui::updates::{
     ffi,
     state::{Effect, State},
@@ -17,7 +19,6 @@ macro_rules! export {
  };
 }
 export!(xp_ui_updates_init(state:*mut State,kind:u8,recovery:u8)->()=init);
-export!(xp_ui_updates_result(state:*mut State,event:u8,a:u32,b:u32)->u8=service);
 export!(xp_ui_updates_interest(state:*const State,now_ms:u32)->Interest=interest);
 export!(xp_ui_updates_input(state:*mut State,input:*const Input,feedback:*const Feedback,published:u8,row_count:i32,family_count:i32)->Effect=input);
 export!(xp_ui_updates_sleep(state:*const State)->u8=sleep);

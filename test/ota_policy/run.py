@@ -23,6 +23,8 @@ for name in ('OtaUpdater', 'OtaBootSwitch', 'FirmwareBoardTag'):
     shutil.copyfile(a.source/'src/network'/(name+'.cpp'), dest)
     sources.append(dest)
 cmd = ['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-O2', '-DCROSSPOINT_VERSION=oracle::currentVersion.c_str()']
+if not (a.source / 'rust/crates/xp-ffi/include/xp_firmware_update.h').exists():
+    cmd.append('-DORACLE_NATIVE_UPDATE_DRIVER')
 # Original exports expose the complete switch instead of borrowing boot leaves.
 if not a.usb and 'bool switchTo(' in (a.source / 'src/network/OtaBootSwitch.h').read_text():
     cmd.append('-DORACLE_NATIVE_BOOT_SWITCH')

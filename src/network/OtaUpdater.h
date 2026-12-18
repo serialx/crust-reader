@@ -1,6 +1,6 @@
 #pragma once
 
-#include <xp_ota.h>
+#include <xp_firmware_update.h>
 
 #include <string>
 
@@ -34,6 +34,7 @@ class OtaUpdater {
   OtaUpdater() = default;
   bool isUpdateNewer() const;
   const std::string& getLatestVersion() const;
-  OtaUpdaterError checkForUpdate();
-  OtaUpdaterError installUpdate(ProgressCallback onProgress = nullptr, void* ctx = nullptr);
+  void prepareCheck(void* storage, XpReleaseCheck* job);
+  void prepareInstall(void* storage, XpReleaseInstall* job, ProgressCallback progress, void* opaque);
+  static void destroy(void* storage);
 };

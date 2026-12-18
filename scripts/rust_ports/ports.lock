@@ -1064,8 +1064,6 @@ Legacy.create xp_display_execute_source
 Legacy.create xp_display_init_v2
 Legacy.create xp_epub_frozen_rows
 Legacy.create xp_epub_release_page
-Legacy.create xp_flash_run
-Legacy.create xp_flash_validate
 Legacy.create xp_fnv1a64
 Legacy.create xp_font_cache_release
 Legacy.create xp_font_files_begin
@@ -1155,8 +1153,6 @@ Legacy.create xp_native_draw_pixels
 Legacy.create xp_native_resolve
 Legacy.create xp_native_title_width
 Legacy.create xp_native_width
-Legacy.create xp_ota_check
-Legacy.create xp_ota_install
 Legacy.create xp_page_arena_size_diagnostic
 Legacy.create xp_page_builder_finish
 Legacy.create xp_page_builder_init

@@ -164,7 +164,27 @@ pub struct State {
     pub touch_active: u8,
     pub reserved: [u8; 3],
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Firmware {
+    Check,
+    Install,
+    Validate,
+    Write,
+}
+
 impl State {
+    /// Only accepted transitions can borrow the firmware services. The SD
+    /// picker can reopen from confirmation or a failed attempt in recovery.
+    pub fn firmware(&self, event: Event, a: u32, b: u32) -> Option<Firmware> {
+        match (self.kind, self.phase, event) {
+            (OTA, ota::WIFI, Event::WifiResult) if a == 1 => Some(Firmware::Check),
+            (OTA, ota::CONFIRM, Event::InstallBegin) => Some(Firmware::Install),
+            (SD, _, Event::Picked) if a == 0 && b == 1 => Some(Firmware::Validate),
+            (SD, sd::CONFIRM, Event::Confirmed) if a == 0 => Some(Firmware::Write),
+            _ => None,
+        }
+    }
+
     pub fn valid(&self) -> bool {
         self.kind <= 3
             && self.phase

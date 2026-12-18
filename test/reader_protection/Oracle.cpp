@@ -191,6 +191,64 @@ void offsetOverflow(const std::string& root) {
   for (const auto& step : result.trace) assert(step != "seek " + path + " " + std::to_string(uint32_t(offset)));
   printf("Near-4-GiB local offset rejected before wrapped data seek; 120 bytes of fake segments\n");
 }
+extern "C" bool xp_app_test_sleep_cover(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText, void*,
+                                        void (*)(void*, XpAppText, void*));
+
+// Exercise the shipping handoff with a converter that can refuse the output.
+struct Epub {
+  std::unique_ptr<freeink::content::ContentDecryptor> decryptor;
+  int calls = 0;
+  bool generateCoverBmp(bool cropped, bool original, const std::string* href) {
+    assert(++calls == 1 && cropped && !original && href && href->empty());
+    assert(decryptor && decryptor->isEncrypted("OPS/chapter.xhtml"));
+    return decryptor->decryptToSink(
+        "OPS/chapter.xhtml", [](void*, const uint8_t*, size_t) { return !rejectSink; }, nullptr);
+  }
+};
+// SLEEP_CONVERTER
+
+void sleepCover(const std::string& path) {
+  for (int key : {0, 1}) {
+    run(false, path, 0, key, 0, 1800002000);
+    for (int failure : {0, 1, 2}) {
+      for (bool reject : {false, true}) {
+        protection_test::liveBook = protection_test::liveDecryptor = nullptr;
+        protection_test::allocationFailure = failure;
+        rejectSink = reject;
+        Epub book;
+        SleepBookCover cover{book, true, false};
+        const bool loaded = xp_app_test_sleep_cover(&resources, &leaves, wire(path), wire(path + ".cache"), &cover,
+                                                    SleepBookCover::convert);
+        assert(loaded == (key && !failure));
+        assert(book.calls == int(loaded) && !book.decryptor);
+        assert(cover.generated == (loaded && !reject));
+        for (auto* allocation : {protection_test::liveBook, protection_test::liveDecryptor}) {
+          if (allocation) assert(__asan_address_is_poisoned(allocation));
+        }
+      }
+    }
+    protection_test::allocationFailure = 0;
+    rejectSink = false;
+  }
+  // Fail the cache rebuild after opening protection, before any handoff.
+  const auto exists = resources.path_exists;
+  const auto write = leaves.file_open_write;
+  resources.path_exists = [](XpAppText) -> uint8_t { return 1; };
+  leaves.file_open_write = [](XpAppText, XpAppText) -> void* { return nullptr; };
+  protection_test::liveBook = protection_test::liveDecryptor = nullptr;
+  Epub book;
+  SleepBookCover cover{book, true, false};
+  assert(!xp_app_test_sleep_cover(&resources, &leaves, wire(path), wire(path + ".missing"), &cover,
+                                  SleepBookCover::convert));
+  assert(book.calls == 0 && !book.decryptor);
+  for (auto* allocation : {protection_test::liveBook, protection_test::liveDecryptor}) {
+    assert(allocation && __asan_address_is_poisoned(allocation));
+  }
+  resources.path_exists = exists;
+  leaves.file_open_write = write;
+  printf("Sleep converter releases protection before return on success, refusal and allocation failures\n");
+}
+
 int main(int argc, char** argv) {
   assert(argc == 2);
   assert(xp_app_test_protection_key_wiped());
@@ -223,6 +281,7 @@ int main(int argc, char** argv) {
       "%zu one-shot Rust allocation failures plus 8 wrapper failures refuse missing/expired keys before cache access\n",
       allocationCases);
   assert(run(true, root + "/plain-spine.epub", 0, 1, 0, 1800002000, true).opened);
+  sleepCover(root + "/protected.epub");
   offsetOverflow(root);
   protection_test::bufferFailure = 1;
   const auto nativeEocd = run(false, root + "/protected.epub", 0, 0, 0, 1800002000);

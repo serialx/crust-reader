@@ -21,6 +21,7 @@ struct XpBookMetadataServices;
 class Epub {
   friend struct HomeBookStorage;
   friend struct SourceCoverFiles;
+  friend struct SleepBookCover;
 
  public:
   struct SyncMetadata {
@@ -109,7 +110,8 @@ class Epub {
   const std::string& getAuthor() const;
   const std::string& getLanguage() const;
   std::string getCoverBmpPath(bool cropped = false, bool originalThresholds = false) const;
-  bool generateCoverBmp(bool cropped = false, bool originalThresholds = false) const;
+  bool generateCoverBmp(bool cropped = false, bool originalThresholds = false,
+                        const std::string* cachedHref = nullptr) const;
   std::string getThumbBmpPath() const;
   std::string getThumbBmpPath(int height) const;
   bool generateThumbBmp(int height, bool* outOfMemory = nullptr, const std::string* cachedHref = nullptr) const;

@@ -21,6 +21,7 @@ pub unsafe extern "C" fn xp_epub_test_txt_build(
         &cache_path,
         &mut cache,
         &mut metadata,
+        super::super::cache::Consumer::Reader,
         resources,
         leaves,
         &xp_core::epub::diagnostic::SILENT,

@@ -1,4 +1,4 @@
-use super::super::{writer::Writer, BookCache, Metadata};
+use super::super::{cache::Consumer, writer::Writer, BookCache, Metadata};
 use super::*;
 use xp_core::epub::{diagnostic::Diagnostics, opf};
 
@@ -7,6 +7,7 @@ pub(in super::super) fn build(
     cache_path: &Text,
     cache: &mut BookCache,
     metadata: &mut Metadata,
+    consumer: Consumer,
     resources: &'static abi::Resources,
     leaves: &'static XpEpubLeaves,
     diagnostics: &Diagnostics,
@@ -16,6 +17,7 @@ pub(in super::super) fn build(
         cache_path: &'a Text,
         cache: &'a mut BookCache,
         metadata: &'a mut Metadata,
+        consumer: Consumer,
         resources: &'static abi::Resources,
         leaves: &'static XpEpubLeaves,
         diagnostics: &'a Diagnostics,
@@ -168,7 +170,9 @@ pub(in super::super) fn build(
                 {
                     return false;
                 }
-                ctx.cache.load(ctx.metadata, &path).is_ok()
+                ctx.cache
+                    .load_for(ctx.metadata, &path, ctx.consumer)
+                    .is_ok()
             }
             _ => false,
         }
@@ -185,6 +189,7 @@ pub(in super::super) fn build(
         cache_path,
         cache,
         metadata,
+        consumer,
         resources,
         leaves,
         diagnostics,

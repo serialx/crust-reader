@@ -12,6 +12,7 @@
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Memory.h>
+#include <ReaderProtection.h>
 #include <Xtc.h>
 #include <xp_ffi.h>
 
@@ -1196,6 +1197,21 @@ void SleepActivity::renderTransparentCustomSleepScreen(DetachedRows* background)
   renderDefaultSleepScreen();
 }
 
+struct SleepBookCover {
+  Epub& book;
+  bool cropped;
+  bool original;
+  bool generated = false;
+
+  static void convert(void* context, XpAppText href, void* protection) {
+    auto& cover = *static_cast<SleepBookCover*>(context);
+    cover.book.decryptor = freeink::content::takeReaderProtection(protection);
+    const std::string item(reinterpret_cast<const char*>(href.data), href.len);
+    cover.generated = cover.book.generateCoverBmp(cover.cropped, cover.original, &item);
+    cover.book.decryptor.reset();
+  }
+};
+
 namespace {
 [[gnu::noinline]] bool findBookCover(std::string& coverBmpPath, const bool originalThresholds) {
   if (APP_STATE.openEpubPath.empty()) {
@@ -1220,15 +1236,18 @@ namespace {
 
     coverBmpPath = lastXtc.getCoverBmpPath();
   } else if (FsHelpers::hasReflowableBookExtension(APP_STATE.openEpubPath)) {
-    // Handle EPUB, TXT, or Markdown file
     Epub lastEpub(APP_STATE.openEpubPath, "/.crosspoint");
-    // Skip loading css since we only need metadata here
-    if (!lastEpub.load(true, true)) {
+    SleepBookCover cover{lastEpub, cropped, originalThresholds};
+    const auto text = [](const std::string& value) -> XpAppText {
+      return {reinterpret_cast<const uint8_t*>(value.data()), value.size()};
+    };
+    if (!xp_app_sleep_book_load(text(lastEpub.getPath()), text(lastEpub.getCachePath()), &cover,
+                                SleepBookCover::convert)) {
       LOG_ERR("SLP", "Failed to load last book");
       return false;
     }
 
-    if (!lastEpub.generateCoverBmp(cropped, originalThresholds)) {
+    if (!cover.generated) {
       LOG_ERR("SLP", "Failed to generate cover bmp");
       return false;
     }

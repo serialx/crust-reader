@@ -650,6 +650,10 @@ source path for extended metadata. Title and author bytes belong to the Rust
 book until the facade is released. Upload waits for the draw before release.
 On other returning exits the child destroys the facade before its book. A
 nonreturning silent restart reclaims both.
+Home and Sleep use the shared Rust load transaction with the cache path
+resolved by `Epub`. Sleep builds missing metadata, skips CSS and lends the
+cover path to the native converter. The converter releases any protection
+before the bitmap is painted.
 Book-owner logs use the leaf described under [Diagnostics](#diagnostics).
 
 Image failure reset, RAM-cache release and decoded-cache eligibility run

@@ -1225,6 +1225,7 @@ bool Epub::generateBmp(CoverContext& context) const {
           case XP_BOOK_COVER_CACHE_LOADED:
             return ctx.href || (epub.bookMetadataCache && epub.bookMetadataCache->isLoaded());
           case XP_BOOK_COVER_COPY_COVER:
+            if (ctx.href) break;
             ctx.ownedHref.emplace(epub.bookMetadataCache->coreMetadata.coverItemHref);
             ctx.href = &*ctx.ownedHref;
             break;
@@ -1311,9 +1312,9 @@ bool Epub::generateBmp(CoverContext& context) const {
   return xp_book_cover(&services, static_cast<uint32_t>(context.mode), context.height) != 0;
 }
 
-bool Epub::generateCoverBmp(bool cropped, bool originalThresholds) const {
+bool Epub::generateCoverBmp(bool cropped, bool originalThresholds, const std::string* cachedHref) const {
   if (!requireOwned()) return false;
-  CoverContext context{*this, BookCoverMode::Cover, 0, cropped, originalThresholds};
+  CoverContext context{*this, BookCoverMode::Cover, 0, cropped, originalThresholds, nullptr, cachedHref};
   return generateBmp(context);
 }
 

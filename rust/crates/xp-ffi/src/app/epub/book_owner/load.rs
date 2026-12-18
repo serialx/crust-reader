@@ -128,16 +128,31 @@ impl HomeCover {
         leaves: &'static XpEpubLeaves,
         now: unsafe extern "C" fn() -> u32,
     ) -> Self {
+        Self::load_cover(path, cache_path, resources, leaves, now, false).0
+    }
+
+    // Both cover callers use the native metadata scan. Sleep also builds a
+    // missing cache and keeps book.bin open until the converter returns.
+    #[inline(never)]
+    fn load_cover(
+        path: &Text,
+        cache_path: &Text,
+        resources: &'static app_abi::Resources,
+        leaves: &'static XpEpubLeaves,
+        now: unsafe extern "C" fn() -> u32,
+        build_if_missing: bool,
+    ) -> (Self, File) {
         let mut context = Context::new(path, cache_path, resources, leaves, now);
         context.consumer = cache::Consumer::Native;
-        let loaded = context.run(false, true).is_ok();
-        Self {
+        let loaded = context.run(build_if_missing, true).is_ok();
+        let cover = Self {
             href: loaded.then_some(context.metadata.cover),
             protection: match context.protection {
                 Protection::Plain => None,
                 Protection::Encrypted(loan) => Some(loan),
             },
-        }
+        };
+        (cover, context.cache.file)
     }
 
     // The native thumbnail facade consumes the handle once and retains it for retries.
@@ -147,6 +162,61 @@ impl HomeCover {
             None => core::ptr::null_mut(),
         }
     }
+}
+
+pub(super) type SleepConverter = unsafe extern "C" fn(*mut c_void, app_abi::Text, *mut c_void);
+
+/// # Safety
+/// Both paths must be readable through return. The synchronous converter
+/// borrows the href, consumes any protection once and releases it before return.
+#[no_mangle]
+pub unsafe extern "C" fn xp_app_sleep_book_load(
+    path: app_abi::Text,
+    cache: app_abi::Text,
+    context: *mut c_void,
+    convert: SleepConverter,
+) -> bool {
+    let Some(app) = crate::app::app() else {
+        return false;
+    };
+    unsafe {
+        sleep_book_load(
+            app.resources,
+            app.epub,
+            app.runtime.now_ms,
+            path,
+            cache,
+            context,
+            convert,
+        )
+    }
+}
+
+pub(super) unsafe fn sleep_book_load(
+    resources: &'static app_abi::Resources,
+    leaves: &'static XpEpubLeaves,
+    now: unsafe extern "C" fn() -> u32,
+    path: app_abi::Text,
+    cache: app_abi::Text,
+    context: *mut c_void,
+    convert: SleepConverter,
+) -> bool {
+    let copy = |text: app_abi::Text| Text::copy(unsafe { text.bytes() }?).ok();
+    let (Some(path), Some(cache)) = (copy(path), copy(cache)) else {
+        return false;
+    };
+    let (mut cover, _file) = HomeCover::load_cover(&path, &cache, resources, leaves, now, true);
+    let Some(href) = cover.href.take() else {
+        return false;
+    };
+    unsafe {
+        convert(
+            context,
+            app_abi::Text::from_bytes(&href),
+            cover.take_protection(),
+        )
+    };
+    true
 }
 
 impl<'a> Context<'a> {
@@ -278,6 +348,7 @@ impl<'a> Context<'a> {
                 self.cache_path,
                 &mut self.cache,
                 &mut self.metadata,
+                self.consumer,
                 self.resources,
                 self.leaves,
                 &diagnostics,
@@ -309,7 +380,10 @@ impl<'a> Context<'a> {
                 Ok(0)
             }
             x if x == O::ParseOpf as u32 || x == O::ParseNav as u32 || x == O::ParseNcx as u32 => {
-                if x == O::ParseOpf as u32
+                // Sleep opens the ZIP separately for each size and stream request.
+                // Only the reader keeps an archive across the indexing passes.
+                if self.consumer == cache::Consumer::Reader
+                    && x == O::ParseOpf as u32
                     && argument != 0
                     && matches!(self.protection, Protection::Plain)
                 {

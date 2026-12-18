@@ -203,6 +203,7 @@ impl BookCache {
     }
 
     // The unpublished transaction exclusively owns these fields throughout load.
+    #[cfg(any(feature = "app-test", feature = "chapter-test"))]
     pub(super) fn load(&mut self, metadata: &mut Metadata, path: &Text) -> Result<(), Error> {
         self.load_for(metadata, path, Consumer::Reader)
     }
@@ -263,7 +264,7 @@ impl BookCache {
         }
         let mut last_record = records;
         if consumer == Consumer::Native {
-            // Match book_cache::load_records for Home and sync.
+            // Match book_cache::load_records for Home, Sleep and sync.
             // Skip the LUT, scan the spine sizes, and check only the final TOC extent.
             if !cursor.seek(records) {
                 return Err(Error::Io);

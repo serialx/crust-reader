@@ -123,3 +123,20 @@ pub unsafe extern "C" fn xp_app_test_home_cover(
     assert!(cover.take_protection().is_null());
     handle
 }
+
+#[no_mangle]
+pub unsafe extern "C" fn xp_app_test_sleep_cover(
+    resources: &'static app_abi::Resources,
+    leaves: &'static XpEpubLeaves,
+    path: app_abi::Text,
+    cache: app_abi::Text,
+    context: *mut c_void,
+    convert: super::super::load::SleepConverter,
+) -> bool {
+    unsafe extern "C" fn now() -> u32 {
+        0
+    }
+    unsafe {
+        super::super::load::sleep_book_load(resources, leaves, now, path, cache, context, convert)
+    }
+}

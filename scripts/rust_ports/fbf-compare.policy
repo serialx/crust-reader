@@ -9,21 +9,12 @@ release-only xp_native_simple_band_release # scene.rs:99 omits the resident scre
 release-only xp_native_wifi_forget # wifi.rs:175 skips clearing a resident Wi-Fi source.
 release-only xp_native_wifi_handoff # wifi.rs:302 skips transferring Wi-Fi operands on exit.
 
-# The comparison omits the crash-screen subclass and the reader navigation exports.
-release-slot _ZTV19BandedCrashActivity 2 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
-release-slot _ZTV19BandedCrashActivity 3 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
-release-slot _ZTV19BandedCrashActivity 5 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
-release-slot _ZTV19BandedCrashActivity 8 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
-release-slot _ZTV19BandedCrashActivity 9 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
-release-slot _ZTV19BandedCrashActivity 10 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
-release-slot _ZTV19BandedCrashActivity 26 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
-release-slot _ZTV19BandedCrashActivity 31 # src/activities/home/CrashActivity.h:16 excludes the banded crash screen.
 release-slot _ZTVN12_GLOBAL__N_120ReaderListNavigationE@src/components/ReaderListPresentation.cpp.o 2 # epub/children/mod.rs:31 omits the navigation drop export.
 release-slot _ZTVN12_GLOBAL__N_120ReaderListNavigationE@src/components/ReaderListPresentation.cpp.o 3 # epub/children/mod.rs:31 omits the navigation drop export.
 release-slot _ZTVN12_GLOBAL__N_120ReaderListNavigationE@src/components/ReaderListPresentation.cpp.o 5 # epub/children/mod.rs:31 omits the navigation rows export.
 
 # Diagnostic-only X3 contracts.
-import xp_native_simple_screen # 1607c1cf1: bind one UC8253 header/footer to the calling keyboard, settings, network menu or dialog presentation.
+import xp_native_simple_screen # 1607c1cf1: bind one UC8253 header/footer to the calling keyboard, settings, network menu, dialog or startup presentation.
 callback xp_native_simple_screen # The synchronous loan supplies writable page target storage. Rust constructs the paint table.
 import xp_native_simple_chrome # 1607c1cf1: paint only the two physical chrome handles from the same presentation.
 import xp_native_simple_release # 1607c1cf1: drop the synchronous presentation's native resources before owner publication.
@@ -31,10 +22,11 @@ dispatch simple.footer _ZN24SimpleScreenPresentation11paintChromeERK11XpUiComman
 import xp_native_simple_next_band # 88a8aea60: Rust requests the next comparison strip on its synchronous loan.
 dispatch simple.standard_labels _ZN24SimpleScreenPresentation11paintChromeERK11XpUiCommand8XpUiRect _ZZ23xp_native_simple_screenENUlPKvE_4_FUNES0_ # 1607c1cf1: non-keyboard presentation reads mapped directional hints.
 dispatch simple.keyboard_labels _ZN24SimpleScreenPresentation11paintChromeERK11XpUiCommand8XpUiRect _ZZ23xp_native_simple_screenENUlPKvE0_4_FUNES0_ # 1607c1cf1: keyboard presentation reads mapped left and right hints.
+dispatch simple.crash_labels _ZN24SimpleScreenPresentation11paintChromeERK11XpUiCommand8XpUiRect _ZZ23xp_native_simple_screenENUlPKvE1_4_FUNES0_ # Crash borrows mapped Back as its only footer label during the diagnostic loan.
 
 owned Legacy.create xp_font_screen_begin font_runtime # 1607c1cf1 / 88a8aea60: open the scoped font capture.
 owned Legacy.create xp_font_screen_seal font_runtime # 1607c1cf1 / 88a8aea60: pin the collected glyphs for replay.
-owned Legacy.create xp_ui_render ui # BootActivity paints its buffered splash scene through GfxRenderer::drawUiScene.
+owned Legacy.create xp_ui_render ui # SettingsUiActivity still calls SimpleScreenPresentation::paintBuffered, which uses GfxRenderer::drawUiScene.
 owned xp_native_simple_chrome xp_book_bidi_should_shape textm # Checked native label preparation.
 owned xp_native_simple_chrome xp_font_glyph_miss font_runtime # 1607c1cf1 / 88a8aea60: record a missing glyph.
 owned xp_native_simple_chrome xp_font_lookup font # 1607c1cf1 / 88a8aea60: read a glyph from the selected face.

@@ -170,6 +170,7 @@ extern "C" __attribute__((weak)) const XpReaderIcons XP_READER_ICONS = {
 
 #ifndef XP_APP_TEST
 // Translation archives link the buffered panel, but must never drive hardware.
+extern "C" __attribute__((weak)) const void* const XP_STARTUP[8] = {};
 struct HostFrontlightPanel {
   void (*fields)(void*);
   uint8_t (*brightness)();

@@ -110,6 +110,22 @@ impl XpEpubLeaves {
     }
 
     #[cfg(not(feature = "app-test"))]
+    pub(crate) unsafe fn back_pressed(&self) -> bool {
+        let sources = &*(self.input_sources)();
+        let mut query = QueryContext {
+            mapped: sources.context,
+            tilt: core::ptr::null_mut(),
+            home: crate::app::home_action(),
+        };
+        (sources.button.unwrap())(
+            (&mut query as *mut QueryContext).cast(),
+            xp_ui::model::BACK,
+            xp_ui::reader::input::ButtonQuery::Press as u8,
+            0,
+        ) != 0
+    }
+
+    #[cfg(not(feature = "app-test"))]
     pub(super) unsafe fn nav_swapped(&self) -> bool {
         let sources = &*(self.input_sources)();
         let mut query = QueryContext {

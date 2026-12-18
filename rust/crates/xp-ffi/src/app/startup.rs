@@ -1,0 +1,316 @@
+//! Splash paints synchronously on entry. The crash report belongs to the render task.
+use super::{
+    abi,
+    resources::Text,
+    scene::{self, SimpleScreen},
+    stable_owner,
+    text_fit::{Fit, Measure},
+    App, Owner, Transition,
+};
+use core::{
+    cell::UnsafeCell,
+    ffi::{c_void, CStr},
+    mem::MaybeUninit,
+    ptr,
+};
+use xp_core::i18n::ids::*;
+use xp_ui::{
+    boot::{self, view},
+    ffi::Paint,
+    model::{self, Input},
+    scene::{Arena, Command, Refresh},
+};
+
+#[repr(C)]
+struct Leaves {
+    version: *const u8,
+    product: *const u8,
+    panic: unsafe extern "C" fn() -> *const u8,
+    layout: unsafe extern "C" fn(*mut view::Layout),
+    log: unsafe extern "C" fn(bool, bool),
+    wait: unsafe extern "C" fn(),
+    forget: unsafe extern "C" fn(*mut c_void),
+    failed: unsafe extern "C" fn() -> !,
+}
+extern "C" {
+    static XP_STARTUP: Leaves;
+}
+
+// Native replay borrows only the receipt and the boot-lifetime panic label.
+// The render lock serializes replacement, replay and exit.
+pub(super) enum Startup {
+    Splash,
+    Crash(UnsafeCell<[MaybeUninit<u32>; 20]>),
+}
+
+pub(super) fn facts() -> abi::LegacyFacts {
+    // Neither name was identified as a special activity by the legacy shell.
+    abi::LegacyFacts {
+        kind: u8::MAX,
+        reader: 0,
+        remote_input: 0,
+        prevent_sleep: 0,
+        exclusive_storage: 0,
+        skip_delay: 0,
+        input_over_page: 0,
+    }
+}
+
+#[inline(never)]
+pub(super) fn create(kind: u8) -> Option<Owner> {
+    let screen = match kind {
+        abi::BOOT => Startup::Splash,
+        abi::CRASH => Startup::Crash(UnsafeCell::new([MaybeUninit::zeroed(); 20])),
+        _ => return None,
+    };
+    unsafe { stable_owner::allocate::<Startup>(|p| p.write(screen)) }
+        .map(|s| Owner::Startup(s.into()))
+}
+
+impl Startup {
+    #[inline(never)]
+    pub(super) fn enter(&self, app: &App) {
+        unsafe { (XP_STARTUP.log)(matches!(self, Self::Crash(_)), true) };
+        match self {
+            Self::Splash => {
+                let mut commands = [Command::default(); 5];
+                let mut labels = Labels::default();
+                unsafe {
+                    labels.text[0] = XP_STARTUP.version;
+                    labels.text[1] = XP_STARTUP.product;
+                    labels.text[2] = app.resources.translate(STR_BOOTING).data;
+                }
+                present(
+                    app,
+                    SimpleScreen::Splash,
+                    layout(app, view::SPLASH),
+                    &mut commands,
+                    &labels,
+                    ptr::null_mut(),
+                );
+            }
+            Self::Crash(_) => unsafe { (XP_STARTUP.wait)() },
+        }
+    }
+
+    pub(super) fn exit(&self) {
+        unsafe {
+            (XP_STARTUP.log)(matches!(self, Self::Crash(_)), false);
+            if let Self::Crash(slot) = self {
+                (XP_STARTUP.forget)(slot.get().cast());
+            }
+        }
+    }
+
+    #[inline(never)]
+    pub(super) fn input(&self, app: &App) {
+        if let Self::Crash(_) = self {
+            // A contact release or a long press alone is not a completed tap.
+            let mut input = Input::default();
+            if unsafe { app.epub.back_pressed() } {
+                input.pressed = model::BACK;
+            } else {
+                input.action = unsafe { (app.epub.input_screen_tap)(&mut 0, &mut 0) }.into();
+            }
+            if boot::crash_update(&input).kind == model::EffectKind::Cancel as u8 {
+                app.input.borrow_mut().reset();
+                app.navigation.queue(Transition::Pop);
+            }
+        }
+    }
+
+    #[inline(never)]
+    pub(super) fn render(&self, app: &App) -> bool {
+        if let Self::Crash(slot) = self {
+            // Keep the 19 commands and wrapped labels out of the header's stack.
+            let Some(mut report) = (unsafe {
+                stable_owner::allocate::<Report>(|p| {
+                    // Construct each Vec in place. An array temporary would keep
+                    // 180 extra bytes live through the SD font lookup in the header.
+                    let lines = ptr::addr_of_mut!((*p).lines).cast::<Text>();
+                    for i in 0..REPORT_LINES {
+                        lines.add(i).write(Text::default());
+                    }
+                    ptr::addr_of_mut!((*p).labels).write(Labels::default());
+                    ptr::addr_of_mut!((*p).commands).write_bytes(0, 1);
+                })
+            }) else {
+                unsafe { (XP_STARTUP.failed)() }
+            };
+            if !report.draw(app, slot.get().cast()) {
+                unsafe { (XP_STARTUP.failed)() }
+            }
+        }
+        true
+    }
+}
+
+fn layout(app: &App, kind: u8) -> view::Layout {
+    let mut layout = view::Layout::default();
+    unsafe {
+        (XP_STARTUP.layout)(&mut layout);
+        layout.line_height = app.resources.line_height(layout.title_font) as i16;
+    }
+    layout.view = kind;
+    layout.refresh = Refresh::Fast as u8;
+    layout
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct Labels {
+    panic: *const u8,
+    text: [*const u8; 16],
+}
+
+const REPORT_LINES: usize = 15;
+
+struct Report {
+    commands: [Command; 19],
+    lines: [Text; REPORT_LINES],
+    labels: Labels,
+}
+
+impl Report {
+    fn draw(&mut self, app: &App, slot: *mut c_void) -> bool {
+        let mut l = layout(app, view::CRASH);
+        let fit = Fit {
+            services: Measure::Resources(app.resources),
+            font: l.title_font,
+            bold: false,
+            width: i32::from(l.screen.w) - 2 * i32::from(l.side_padding),
+        };
+        let description =
+            unsafe { app.resources.translate(STR_CRASH_DESCRIPTION).bytes() }.unwrap_or_default();
+        // The HAL lends the captured RTC message until reset. Translations are static.
+        let mut reason = unsafe { (XP_STARTUP.panic)() };
+        if unsafe { *reason } == 0 {
+            reason = unsafe { app.resources.translate(STR_CRASH_NO_REASON).data };
+        }
+        self.labels.panic = reason;
+        self.labels.text[0] = unsafe { app.resources.translate(STR_CRASH_REASON).data };
+        let Ok(count) = fit.wrap(description, &mut self.lines[..10]) else {
+            return false;
+        };
+        l.description_lines = count as u8;
+        let Ok(count) = fit.wrap(
+            unsafe { CStr::from_ptr(reason.cast()) }.to_bytes(),
+            &mut self.lines[10..],
+        ) else {
+            return false;
+        };
+        l.panic_lines = count as u8;
+        for (label, line) in self.labels.text[1..].iter_mut().zip(&self.lines) {
+            *label = line.wire().data;
+        }
+        present(
+            app,
+            SimpleScreen::Crash,
+            l,
+            &mut self.commands,
+            &self.labels,
+            slot,
+        );
+        true
+    }
+}
+
+unsafe fn text(labels: &Labels, h: u32) -> abi::Text {
+    let i = match h {
+        view::VERSION..=view::SUBTITLE => h - view::VERSION,
+        view::REASON => 0,
+        16..=25 => h - view::DESCRIPTION + 1,
+        32..=36 => h - view::PANIC + 11,
+        _ => return abi::Text::from_terminated(b"\0"),
+    };
+    abi::Text::from_terminated(CStr::from_ptr(labels.text[i as usize].cast()).to_bytes_with_nul())
+}
+
+#[inline(never)]
+fn present(
+    app: &App,
+    screen: SimpleScreen,
+    l: view::Layout,
+    commands: &mut [Command],
+    labels: &Labels,
+    slot: *mut c_void,
+) {
+    let Ok(mut arena) = Arena::new(commands, &mut [], &mut []) else {
+        return;
+    };
+    if view::view(&mut arena, &l, &mut |h, f, s| unsafe {
+        app.resources.text_width(text(labels, h), f, s)
+    })
+    .is_err()
+    {
+        return;
+    }
+    let Ok(scene) = arena.finish(Refresh::Fast, 1) else {
+        return;
+    };
+    let paint = Paint {
+        context: ptr::from_ref(labels).cast_mut().cast(),
+        clear: None,
+        text: None,
+        resource_valid: Some(valid),
+        resource: Some(resource),
+    };
+    // Preparation and both uploads are synchronous. No scene pointer survives drop.
+    unsafe {
+        let painted = scene::present_with_owner(
+            app.resources,
+            screen,
+            ptr::null(),
+            &scene,
+            &paint,
+            Refresh::Fast,
+            slot,
+        );
+        if painted.is_some() {
+            (app.resources.refresh)(Refresh::Fast as u8);
+        } else if cfg!(all(
+            feature = "band-only",
+            not(feature = "simple-band-compare")
+        )) {
+            (XP_STARTUP.failed)()
+        }
+    }
+}
+
+unsafe extern "C" fn valid(_: *mut c_void, h: u32, generation: u32) -> u8 {
+    (generation == 1
+        && matches!(
+            h,
+            view::LOGO | view::HEADER | view::HINTS | view::VERSION..=view::REASON | 16..=25 | 32..=36
+        )) as u8
+}
+
+unsafe extern "C" fn resource(
+    _ctx: *mut c_void,
+    _: *const xp_core::glyph::GlyphTarget,
+    _cmd: *const Command,
+    _clip: xp_ui::scene::Rect,
+) {
+    #[cfg(any(not(feature = "band-only"), feature = "simple-band-compare"))]
+    {
+        let services = super::app().unwrap().resources;
+        let c = &*_cmd;
+        match c.resource {
+            view::LOGO => (services.icon_draw)(7, c.rect),
+            #[cfg(feature = "band-only")]
+            view::HEADER | view::HINTS => {} // The comparison loan owns both.
+            #[cfg(not(feature = "band-only"))]
+            view::HEADER => super::header::home(c.rect, Some(services.translate(STR_CRASH_TITLE))),
+            #[cfg(not(feature = "band-only"))]
+            view::HINTS => {
+                let blank = abi::Text::from_terminated(b"\0");
+                super::hints::paint(
+                    services,
+                    &[services.translate(STR_BACK), blank, blank, blank],
+                    Some(_clip),
+                );
+            }
+            h => services.draw_text(c, _clip, text(&*_ctx.cast(), h)),
+        }
+    }
+}

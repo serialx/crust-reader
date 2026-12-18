@@ -91,8 +91,8 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAK
           ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
   DEPENDS clock_methods.py ${REPO_ROOT}/src/activities/RustHeader.cpp ${REPO_ROOT}/src/components/ScreenHeaderBands.cpp ${REPO_ROOT}/src/components/themes/lyra/LyraTheme.cpp
           ${REPO_ROOT}/src/components/themes/roundedraff/RoundedRaffTheme.cpp ${REPO_ROOT}/test/keyboard_oracle/layout_instrument.py
-          ${REPO_ROOT}/src/activities/util/KeyboardEntryActivity.cpp ${REPO_ROOT}/src/activities/util/KeyboardLayoutSet.h ${REPO_ROOT}/src/activities/boot_sleep/BootActivity.cpp ${REPO_ROOT}/src/activities/RustActivityAdapter.cpp
-          ${REPO_ROOT}/src/activities/settings/SettingsUiActivity.cpp ${REPO_ROOT}/src/activities/boot_sleep/BootUiActivity.cpp ${REPO_ROOT}/src/components/SimpleScreenPresentation.h
+          ${REPO_ROOT}/src/activities/util/KeyboardEntryActivity.cpp ${REPO_ROOT}/src/activities/util/KeyboardLayoutSet.h ${REPO_ROOT}/src/activities/RustActivityAdapter.cpp
+          ${REPO_ROOT}/src/activities/settings/SettingsUiActivity.cpp ${REPO_ROOT}/src/components/SimpleScreenPresentation.h
           ${REPO_ROOT}/src/components/SimpleScreenPresentation.cpp ${REPO_ROOT}/src/activities/settings/ClockSettingsActivity.cpp
           ${REPO_ROOT}/src/components/themes/BaseTheme.cpp VERBATIM)
 add_executable(ClockRolloverPixels ClockRolloverPixels.cpp ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc

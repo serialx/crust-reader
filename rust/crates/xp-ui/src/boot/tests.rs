@@ -213,14 +213,22 @@ fn no_repeat_or_hold_actions_and_crash_press_only() {
         .kind,
         0
     );
-    assert_eq!(
-        crash_update(&Input {
-            released: BACK,
-            ..Input::default()
-        })
-        .kind,
-        0
-    );
+    // A held boot key and its release must leave the report visible.
+    for mask in [BACK, POWER, CONFIRM, UP, DOWN] {
+        for input in [
+            Input {
+                held: mask,
+                held_ms: 99999,
+                ..Input::default()
+            },
+            Input {
+                released: mask,
+                ..Input::default()
+            },
+        ] {
+            assert_eq!(crash_update(&input).kind, 0);
+        }
+    }
     assert_eq!(
         crash_update(&Input {
             pressed: BACK,

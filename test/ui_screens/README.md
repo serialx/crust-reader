@@ -455,8 +455,10 @@ associates the late X4 boot completion log with its measured single paint. The
 exact original recording source is archived as `p9-o2/capture-v5-recording.py`.
 
 Boot, SD error and Crash use per-process Unix GDB sockets. Boot stops the emulator at
-the first `Activity::onExit()` (`src/activities/Activity.cpp:12`), after the
-synchronous splash paint and before Home. It waits for the X3 Boot band log
+the exit call to `logStartupActivity` in `StartupResources.cpp`, after the
+synchronous splash paint and before Home. For a parent without that symbol,
+the fixture uses the first `Activity::onExit()`. Use this same harness for both
+sides of a comparison. It waits for the X3 Boot band log
 or the X4 SSD1677 refresh log before taking the shot with zero settle and
 panel-idle delays. The initial blank display event cannot establish readiness.
 SD error ejects only that case's emulated `sd-card` before mount. It waits for
@@ -465,7 +467,7 @@ the FullScreenMessage band log and holds the guest at the start of `loop()`
 normal power input suppression. The emulated held power key can then send
 the device to Sleep. This fixture checks the error paint only.
 Crash forces the **second** `HalSystem::isRebootFromPanic()` result to true, then
-detaches. The second call is the boot routing decision in `src/main.cpp:962`;
+detaches. The second call is the boot routing decision in `src/main.cpp:924`;
 the first is HAL initialization. This renders Crash without causing a real
 panic, writing a panic record, opening a TCP port, or touching hardware. If that
 call ordering or symbol changes, update and revalidate the fixture explicitly.

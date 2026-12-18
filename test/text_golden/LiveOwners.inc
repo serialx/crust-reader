@@ -143,17 +143,6 @@ struct SettingsUiActivity : RustActivityAdapter {
   MappedInputManager::Labels footerLabels() const { return labels; }
   void render(RenderLock&&);
 };
-struct BootUiActivity : RustActivityAdapter {
-  struct ViewData {
-    const char *subtitle, *error;
-    const std::vector<std::string>*description, *panic;
-  };
-  bool deferPublication = false, viewsValid = true;
-  const ViewData* activeView = nullptr;
-  MappedInputManager mappedInput;
-  const char* resourceText(uint32_t) const;
-  bool paintBootViewInto(XpUiBootView, XpUiRefresh, const ViewData&, uint16_t, const XpUiBuffer&, bool = false);
-};
 static void logComparison(const char* tag, const char* format, ...) {
   if (strcmp(tag, "FBF") || strncmp(format, "Compared bands=", 15)) return;
   char text[128], expected[128];
@@ -219,8 +208,9 @@ static void runOwner(GfxRenderer& renderer, HalDisplay& panel, XpUiScene scene, 
   fixtureDisplay = &panel;
   scene.refresh = XP_UI_FAST;
   panel.expectedAtRefresh = expected.data();
-  const bool native = crash || kind > XP_UI_SETTINGS_ROOT;
-  const auto screen = header == 1                      ? XP_SIMPLE_KEYBOARD
+  const bool native = !crash && kind > XP_UI_SETTINGS_ROOT;
+  const auto screen = crash                       ? XP_SIMPLE_CRASH
+                      : header == 1                     ? XP_SIMPLE_KEYBOARD
                       : kind == XP_UI_SETTINGS_ROOT    ? XP_SIMPLE_SETTINGS_ROOT
                       : header == XP_UI_NETWORK_HEADER ? XP_SIMPLE_NETWORK_MODES
                                                        : XP_SIMPLE_DIALOG;
@@ -253,7 +243,6 @@ static void runOwner(GfxRenderer& renderer, HalDisplay& panel, XpUiScene scene, 
   };
   RustActivityAdapter base{renderer, scene, resources, title, labels};
   SettingsUiActivity settings{base, kind, rows};
-  BootUiActivity boot{base};
   auto update = [&](Fault attempt) {
     fault = attempt;
     injected = comparisons = equalBands = fallback = completed = errors = 0;
@@ -271,19 +260,9 @@ static void runOwner(GfxRenderer& renderer, HalDisplay& panel, XpUiScene scene, 
       require(result == accepted, "Rust buffered result");
       checkRestored();
     } else {
-      auto& owner = crash ? static_cast<RustActivityAdapter&>(boot) : static_cast<RustActivityAdapter&>(settings);
+      auto& owner = settings;
       const auto prior = owner.published;
-      if (crash) {
-        const std::vector<std::string> description{"The device restarted.", "Press Back to continue."};
-        const std::vector<std::string> panic{"Panic reason", "Register dump"};
-        const BootUiActivity::ViewData view{nullptr, nullptr, &description, &panic};
-        XpUiCommand commands[19]{};
-        XpUiBuffer arena{commands, nullptr, 19, 0};
-        require(boot.paintBootViewInto(XP_UI_BOOT_CRASH, XP_UI_FAST, view, 0, arena) == accepted, "crash result");
-        require(boot.activeView == nullptr, "crash owner cleanup");
-      } else {
-        settings.render({});
-      }
+      settings.render({});
       require(owner.publication.ready == accepted && bool(owner.gate.failed) == !accepted, "owner publication gate");
       require(owner.published - prior == unsigned(accepted) && panel.refreshes - before == unsigned(accepted),
               "publication/refresh");

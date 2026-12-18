@@ -29,6 +29,8 @@ pub const ERROR: u32 = 9;
 pub const DESCRIPTION: u32 = 16;
 pub const PANIC: u32 = 32;
 pub const XTC_PIXELS: u32 = 12;
+pub const SPLASH: u8 = 0;
+pub const CRASH: u8 = 4;
 pub const XTC_PAGE: u8 = 8;
 struct View<'a, 'b> {
     arena: &'a mut Arena<'b>,
@@ -114,7 +116,7 @@ pub fn view(
         })?;
     }
     match l.view {
-        0 | 1 => {
+        SPLASH | 1 => {
             v.resource(
                 LOGO,
                 Rect {
@@ -126,7 +128,7 @@ pub fn view(
             )?;
             v.centered(TITLE, l.title_font, l.screen.h / 2 + 70, 1)?;
             v.centered(SUBTITLE, l.small_font, l.screen.h / 2 + 95, 0)?;
-            if l.view == 0 {
+            if l.view == SPLASH {
                 v.centered(VERSION, l.small_font, l.screen.h - 30, 0)?;
             }
         }
@@ -140,7 +142,7 @@ pub fn view(
                 h: 48,
             },
         )?,
-        4 => {
+        CRASH => {
             v.resource(
                 HEADER,
                 Rect {

@@ -24,13 +24,11 @@
 #include "OpdsServerStore.h"
 #include "OwnedLegacyActivity.h"
 #include "RustAppResources.h"
-#include "boot_sleep/BootActivity.h"
 #include "boot_sleep/SleepActivity.h"
 #include "boot_sleep/SleepFrame.h"
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
-#include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "library/LibraryListActivity.h"
 #include "network/CrossPointWebServerActivity.h"
@@ -148,19 +146,12 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
 #else
               return makeUniqueNoThrow<BmpViewerActivity>(renderer, input, owned(launch->value.bitmap_path));
 #endif
-            case XP_APP_BOOT:
-              return makeUniqueNoThrow<BootActivity>(renderer, input);
             case XP_APP_SLEEP:
               return makeUniqueNoThrow<SleepActivity>(renderer, input, launch->value.sleep_from_timeout != 0);
             case XP_APP_MESSAGE:
               return makeUniqueNoThrow<FullScreenMessageActivity>(
                   renderer, input, owned(launch->value.message.text),
                   static_cast<EpdFontFamily::Style>(launch->value.message.style));
-            case XP_APP_CRASH:
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !(defined(XP_FBF_COMPARE) && XP_FBF_COMPARE)
-              if (display.usesBandPath()) return makeUniqueNoThrow<BandedCrashActivity>(renderer, input);
-#endif
-              return makeUniqueNoThrow<CrashActivity>(renderer, input);
             case XP_APP_SETTINGS_SECTION: {
               static_assert(static_cast<uint8_t>(SettingsSection::End) == 6);
               if (launch->value.settings_section >= static_cast<uint8_t>(SettingsSection::End)) return nullptr;

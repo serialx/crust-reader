@@ -26,7 +26,6 @@ struct BootActivity : Activity {
   HalDisplay& display;
   unsigned publishes = 0, rejections = 0;
   void onEnter();
-  void paintSplash();
   struct Publication {
     XpUiScene scene{};
     bool ready = false;
@@ -53,10 +52,6 @@ struct BootActivity : Activity {
     assert(xp_font_screen_begin(fonts) && xp_font_screen_end(fonts));
     ++publishes;
   }
-  struct ViewData {
-    const char* subtitle;
-  };
-  void paintBootView(XpUiBootView, XpUiRefresh, ViewData) { std::exit(1); }
 };
 using RustActivityAdapter = BootActivity;
 #define FREEINK_DEVICE_X3 1
@@ -66,6 +61,23 @@ using RustActivityAdapter = BootActivity;
 #define tr(key) key
 #define SimpleScreenFonts ObservedSplashFonts
 #include "splash_owner.inc"
+
+// Frozen buffered reference for comparison faults and profile pixels.
+void BootActivity::onEnter() {
+  BootSplashPresentation splash(renderer, CROSSPOINT_VERSION, CRUST_PRODUCT_NAME, tr(STR_BOOTING));
+  XpUiScene scene{};
+  {
+    PreparedScreenText text(renderer);
+    SimpleScreenFonts fonts(renderer);
+    const auto resources = splash.resources();
+    if (!splash.prepare(scene) || !renderer.drawUiScene(scene, &resources)) {
+      rejectRustScene();
+      return;
+    }
+    if (fonts.prepareBands()) renderer.compareUiBands(scene, &resources, text);
+  }
+  finishPaintedScene(scene, true);
+}
 #undef SimpleScreenFonts
 #undef tr
 #undef STR_BOOTING

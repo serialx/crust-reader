@@ -226,7 +226,15 @@ unsafe extern "C" fn source_read(ctx: *mut core::ffi::c_void, query: u8) -> u32 
     }
     u32::from(ctx.home)
 }
-unsafe extern "C" fn source_button(ctx: *mut core::ffi::c_void, _: u32, _: u8, _: u32) -> u8 {
+unsafe extern "C" fn source_button(
+    ctx: *mut core::ffi::c_void,
+    mask: u32,
+    query: u8,
+    threshold: u32,
+) -> u8 {
+    assert_eq!(mask, xp_ui::model::BACK);
+    assert_eq!(query, xp_ui::reader::input::ButtonQuery::Press as u8);
+    assert_eq!(threshold, 0);
     (*ctx.cast::<NativeQuery>()).home
 }
 unsafe extern "C" fn source_tap(_: *mut core::ffi::c_void, x: *mut i32, y: *mut i32) -> u8 {
@@ -251,6 +259,20 @@ unsafe extern "C" fn popup_input(
 ) {
     out.write(abi::XpEpubPopupInput(home));
 }
+#[test]
+fn crash_reads_a_mapped_back_press_without_a_reader_session() {
+    let leaves = Leaves {
+        popup_input,
+        input_sources: source,
+        input_facts: unused_facts,
+        input_snapshot: unused_snapshot,
+    };
+    for home in [0, 1] {
+        ACTION.with_borrow_mut(|value| *value = home);
+        assert_eq!(unsafe { leaves.back_pressed() }, home != 0);
+    }
+}
+
 #[test]
 fn reader_services_cache_only_address_and_consume_tilt_lazily() {
     let leaves = Box::leak(Box::new(Leaves {

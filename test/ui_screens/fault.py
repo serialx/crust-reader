@@ -1,4 +1,5 @@
 """Emulator-only boot breakpoints; never connects to hardware."""
+import mmap
 import subprocess
 import tempfile
 import time
@@ -11,7 +12,12 @@ def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault):
         cmd += ['--qemu-arg=-gdb', '--qemu-arg=unix:' + str(socket) + ',server=on,wait=off', '--qemu-arg=-S']
         if fault in ('boot-exit', 'sd-error'):
             # Stop before Home replaces Boot or the first loop handles held Power.
-            target = 'Activity::onExit()' if fault == 'boot-exit' else 'src/main.cpp:loop()'
+            target = 'src/main.cpp:loop()'
+            if fault == 'boot-exit':
+                # Paired captures also cover the pre-migration C++ owner.
+                with (build / 'firmware.elf').open('rb') as elf, mmap.mmap(elf.fileno(), 0, access=mmap.ACCESS_READ) as image:
+                    rust_boot = image.find(b'logStartupActivity\0') >= 0
+                target = '*logStartupActivity if $a1 == 0' if rust_boot else 'Activity::onExit()'
             script = case / (fault + '.gdb')
             commands = f'''hbreak {target}
 commands

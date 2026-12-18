@@ -32,13 +32,6 @@ pub extern "C" fn xp_ui_boot_interest(crash: u8) -> Interest {
     boot::interest(crash != 0)
 }
 /// # Safety
-/// Input is live and aligned for this call.
-#[no_mangle]
-#[inline(never)]
-pub unsafe extern "C" fn xp_ui_crash_update(i: *const Input) -> Effect {
-    unsafe { i.as_ref() }.map_or_else(Effect::default, boot::crash_update)
-}
-/// # Safety
 /// State is exclusively borrowed and disjoint from input.
 #[no_mangle]
 #[inline(never)]

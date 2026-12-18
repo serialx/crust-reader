@@ -334,6 +334,8 @@ owned xp_native_home_band_prepare xp_book_bidi_should_shape textm # The checked 
 owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 
 import xp_native_menu_forget # Drop the menu source before its command arena is reused or freed.
+import XP_STARTUP # Static branding, geometry, RTC panic reason, logs, render wait and receipt release. No Rust targets.
+owned xp_native_simple_band_prepare xp_ui_boot_view ui # Temporary until L21. Native failed-open replay (PopupPresentation.cpp:271) and crash screenshot reconstruction.
 import xp_native_simple_band_prepare # Freeze the full-screen presentation before publication on the UC8253.
 callback xp_native_simple_band_prepare # Borrow immutable scene arrays through detach and use the resource callbacks only during preparation.
 import xp_native_simple_band_release # Detach the source after the synchronous refresh.

@@ -1045,7 +1045,6 @@ Legacy.create xp_ui_catalog_update
 Legacy.create xp_ui_catalog_view
 Legacy.create xp_ui_catalog_window_take
 Legacy.create xp_ui_command_next_capacity
-Legacy.create xp_ui_crash_update
 Legacy.create xp_ui_file_activate
 Legacy.create xp_ui_file_init
 Legacy.create xp_ui_file_interest
@@ -1919,6 +1918,7 @@ xp_native_simple_band_prepare xp_native_resolve
 xp_native_simple_band_prepare xp_native_title_width
 xp_native_simple_band_prepare xp_native_width
 xp_native_simple_band_prepare xp_sd_font_prewarm
+xp_native_simple_band_prepare xp_ui_boot_view
 xp_native_simple_band_prepare xp_ui_plan_bytes
 xp_native_simple_band_prepare xp_ui_plan_create
 xp_native_simple_band_prepare xp_ui_plan_drop

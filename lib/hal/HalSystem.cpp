@@ -202,6 +202,8 @@ static const char* resetReasonName(esp_reset_reason_t reason) {
   }
 }
 
+const char* panicReason() { return panicMessage; }
+
 std::string getPanicInfo(bool full) {
   if (!full) {
     return panicMessage;

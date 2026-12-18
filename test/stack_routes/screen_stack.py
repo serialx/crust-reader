@@ -666,26 +666,36 @@ def boot_view_into(image):
 
 
 def resident_headers(im, routes, names, linked, continuation, record):
-    # BootUiActivity.cpp:152,311-322 and SettingsUiActivity.cpp:428-434
-    # both feed a prepared header into ScreenHeaderBands.cpp:31-57.
+    # Both views record a ListBandPresentation header. Only their paths
+    # into prepare and their selected freeze callback differ.
     settings = names(routes["native-settingsui-header"])
-    source = settings.index(NATIVE)
-    crash = "CrashActivity::render(RenderLock&&)"
-    view = "BootUiActivity::paintBootView(XpUiBootView, XpUiRefresh, BootUiActivity::ViewData const&, unsigned short)"
-    into = boot_view_into(im)
-    assert im.slot("CrashActivity", 28)[0] == crash
-    im.indirect(settings[source-1], crash, r"\w+", [im.slot("CrashActivity", 28)[1]])
-    band = next(n for n in settings if n.startswith("RustActivityAdapter::tryBandList("))
     plan = settings.index("xp_ui_plan_scene")
-    freeze, = [n for n in im.frame if n.startswith(into + "::{lambda") and
-               any(t.startswith("ListBandPresentation::screenHeader(") for t in im.outgoing(n))]
     callback = settings[plan+1]
-    im.indirect(callback, freeze, r"\w+", im.initializer(into, freeze))
     header = settings[plan+3]
     assert header.startswith("ListBandPresentation::screenHeader(")
+    band = next(n for n in settings if n.startswith("RustActivityAdapter::tryBandList("))
+    prepare = settings[settings.index(band)+1]
+    assert prepare.startswith("ListBandPresentation::prepare(")
+    crash = "CrashActivity::render(RenderLock&&)"
+    if crash in im.frame:
+        source = settings.index(NATIVE)
+        view = "BootUiActivity::paintBootView(XpUiBootView, XpUiRefresh, BootUiActivity::ViewData const&, unsigned short)"
+        into = boot_view_into(im)
+        assert im.slot("CrashActivity", 28)[0] == crash
+        im.indirect(settings[source-1], crash, r"\w+", [im.slot("CrashActivity", 28)[1]])
+        freeze, = [n for n in im.frame if n.startswith(into + "::{lambda") and
+                   any(t.startswith("ListBandPresentation::screenHeader(") for t in im.outgoing(n))]
+        start = settings[:source] + linked(crash, *([view] if view in im.outgoing(crash) else []),
+                                           im.one("BootUiActivity::paintCrashView("), into, band, prepare)
+    else:
+        into = im.one("(anonymous namespace)::prepareStartupBands(")
+        freeze = "(anonymous namespace)::StartupLabels::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
+        start = settings[:settings.index("xp_app_render")] + linked(
+            "xp_app_render", "<xp_ffi::app::startup::Startup>::render", "xp_ffi::app::startup::present",
+            "xp_native_simple_band_prepare", into, prepare)
+    im.indirect(callback, freeze, r"\w+", im.initializer(into, freeze))
     im.edge(freeze, header)
-    start = settings[:source] + linked(crash, *([view] if view in im.outgoing(crash) else []), im.one("BootUiActivity::paintCrashView("), into, band)
-    crash_path = start + settings[settings.index(band)+1:plan+2] + [freeze, header]
+    crash_path = start + settings[settings.index(prepare)+1:plan+2] + [freeze, header]
     stamp = im.one("ListBandPresentation::stamp(")
     paint = im.one(header + "::{lambda(void*, XpGlyphTarget")
     prepared = [im.one("PreparedHeader::paint(")] if any(n.startswith("PreparedHeader::paint(") for n in im.frame) else []

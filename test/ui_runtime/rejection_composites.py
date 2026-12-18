@@ -53,11 +53,11 @@ int buildLookup(const XpUiLookupState*,XpUiRect,const XpUiBuffer*,XpUiScene*){re
 class BootUiActivity:public RustActivityAdapter {
  public:
  using RustActivityAdapter::RustActivityAdapter;
- struct ViewData {const char* subtitle=nullptr;const char* error=nullptr;const std::vector<std::string>* description=nullptr;const std::vector<std::string>* panic=nullptr;};
+ struct ViewData {const char* subtitle=nullptr;const char* error=nullptr;};
  const ViewData* activeView=nullptr;
  bool deferPublication=false,viewsValid=true;
  const char* resourceText(uint32_t)const{return "text";}
- bool paintBootViewInto(XpUiBootView,XpUiRefresh,const ViewData&,uint16_t,const XpUiBuffer&,bool=false);
+ bool paintBootViewInto(XpUiBootView,XpUiRefresh,const ViewData&,uint16_t,const XpUiBuffer&);
  bool failed(){return rustSceneRejected();}
 '''
 code += method('src/activities/boot_sleep/BootUiActivity.h', '  class ViewPublication') + ';\n};\n'

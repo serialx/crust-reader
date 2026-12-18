@@ -41,6 +41,9 @@
 #include "components/icons/settings2.h"
 #include "components/icons/transfer.h"
 #include "fontIds.h"
+#ifndef XP_APP_TEST
+#include "images/Logo120.h"
+#endif
 
 #ifndef XP_APP_TEST
 // Borrow only the active theme and button settings under the render lock.
@@ -397,6 +400,9 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
           [](uint8_t icon, XpUiRect bounds) {
             static constexpr const uint8_t* icons[] = {BookIcon,     FolderIcon,    LibraryIcon, BlocksIcon,
                                                        TransferIcon, Settings2Icon, CoverIcon};
+#if !defined(XP_APP_TEST) && (!FREEINK_BAND_ONLY || (defined(XP_FBF_COMPARE) && XP_FBF_COMPARE))
+            if (icon == 7) target->drawImage(Logo120, bounds.x, bounds.y, bounds.w, bounds.h);
+#endif
             if (icon < sizeof(icons) / sizeof(icons[0])) target->drawIcon(icons[icon], bounds.x, bounds.y, bounds.w);
           },
 #ifdef XP_APP_TEST

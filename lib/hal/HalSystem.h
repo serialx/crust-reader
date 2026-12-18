@@ -17,6 +17,8 @@ bool getEegoUid(uint32_t& uid);
 // Dump panic info to SD card if necessary
 void checkPanic();
 void clearPanic();
+// Borrowed RTC text, valid until clearPanic or the next panic.
+const char* panicReason();
 
 std::string getPanicInfo(bool full = false);
 bool isRebootFromPanic();

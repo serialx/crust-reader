@@ -83,8 +83,6 @@ XpUiSleepPlan xp_ui_sleep_plan(uint8_t mode, uint8_t timeout, uint8_t quick_afte
                                uint8_t inverted);
 uint8_t xp_ui_boot_view(const XpUiBootLayout*, const XpUiBootMetrics*, const XpUiBuffer*, XpUiScene*);
 XpUiInterest xp_ui_boot_interest(uint8_t crash);
-// Crash input uses action=1 for the platform's completed screen-tap gesture.
-XpUiEffect xp_ui_crash_update(const XpUiInput*);
 // Image update returns Cancel (browser), Activate (cover confirmation), or Scroll (new sibling).
 XpUiEffect xp_ui_image_update(XpUiImageState*, const XpUiInput*);
 uint8_t xp_ui_image_hints(const XpUiImageState*);

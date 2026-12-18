@@ -7,8 +7,6 @@
       "source": "src/activities/boot_sleep/BootUiActivity.cpp",
       "status": "shared-implementation",
       "groups": [
-        "boot",
-        "crash",
         "image",
         "image-navigation",
         "sleep-0",
@@ -16,7 +14,7 @@
         "sleep-5",
         "sleep-6"
       ],
-      "reason": "Borrowed resources and bounded stack scenes shared by boot, sleep, crash, and image activities."
+      "reason": "Borrowed resources and bounded stack scenes shared by sleep and image activities."
     },
     {
       "source": "src/activities/RustActivityAdapter.cpp",
@@ -52,12 +50,13 @@
       ]
     },
     {
-      "source": "src/activities/boot_sleep/BootActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/startup.rs",
       "status": "captured",
       "groups": [
-        "boot"
+        "boot",
+        "crash"
       ],
-      "activity": "Boot"
+      "reason": "The startup owner paints Boot on entry and Crash on the render task."
     },
     {
       "source": "src/activities/boot_sleep/SleepOverlayPixels.cpp",
@@ -106,12 +105,13 @@
       "contract": "src/activities/CatalogActivity.cpp:52"
     },
     {
-      "source": "src/activities/home/CrashActivity.cpp",
-      "status": "captured",
+      "source": "src/activities/boot_sleep/StartupResources.cpp",
+      "status": "shared-implementation",
       "groups": [
+        "boot",
         "crash"
       ],
-      "activity": "Crash"
+      "reason": "Supplies branding, panic text and synchronous render services."
     },
     {
       "source": "src/activities/home/FileBrowserActivity.cpp",

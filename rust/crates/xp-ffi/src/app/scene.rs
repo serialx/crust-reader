@@ -61,6 +61,8 @@ pub(super) enum SimpleScreen {
         not(feature = "simple-band-compare")
     ))]
     Message,
+    Splash = 9,
+    Crash,
 }
 
 #[cfg(all(
@@ -287,6 +289,10 @@ pub(super) unsafe fn present_with_owner<'a>(
                 native: Some(native),
             });
         }
+        #[cfg(feature = "band-only")]
+        if matches!(screen, SimpleScreen::Splash | SimpleScreen::Crash) {
+            return None;
+        }
     }
     (unsafe { simple_screen(services, screen, title, &view, resources) } != 0)
         .then(Painted::buffered)
@@ -446,6 +452,8 @@ pub unsafe extern "C" fn xp_app_test_simple_screen(
         1 => SimpleScreen::SettingsRoot,
         2 => SimpleScreen::NetworkModes,
         3 => SimpleScreen::Dialog,
+        9 => SimpleScreen::Splash,
+        10 => SimpleScreen::Crash,
         _ => return 0,
     };
     unsafe { simple_screen(&*services, screen, title, &*scene, &*resources) }

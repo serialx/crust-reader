@@ -91,15 +91,9 @@ struct Index {
   int selections=0;
   bool isOpen()const{return opened;}
   void close(){opened=false;}
-  bool open(const char*){assert(locked);opened=true;return true;}
-  uint16_t ordinalForRow(library::SortOrder,uint16_t row){assert(opened && row==0);++selections;return 0;}
-  bool readRecord(uint16_t,library::ClixRecord&){assert(opened);return true;}
-  bool readPath(const library::ClixRecord&,std::string& out){assert(opened);out="/book.epub";return true;}
+  bool open(){assert(locked);opened=true;return true;}
+  bool path(int,uint16_t row,std::string& out){assert(opened && row==0);++selections;out="/book.epub";return true;}
 };
-namespace recent_books {
-  bool removeByPath(const std::string&){assert(false && "cancel must not remove recent");return false;}
-  void saveToFile(){assert(false);}
-}
 struct Gui {void drawPopup(GfxRenderer&,const char*){assert(false);}} GUI;
 enum {XP_UI_LIBRARY_CLOSE_REVEAL,XP_UI_LIBRARY_REBUILT};
 struct LibraryListActivity:Activity {
@@ -117,7 +111,7 @@ struct LibraryListActivity:Activity {
   int bookRowCount(){return 1;}
   int rowFor(int n){return n;}
   void rowTextFor(int,std::string& title,std::string& author){title="A public book";author="Author";}
-  bool removeBookFile(const std::string&){assert(false && "cancel must not delete");return false;}
+  bool removeBook(const std::string&,bool){assert(false && "cancel must not delete");return false;}
   void resolvePinned(){assert(false);}
   enum class Rebuild { Finished, AwaitInput };
   Rebuild rebuildIndex(){assert(false);return Rebuild::Finished;}

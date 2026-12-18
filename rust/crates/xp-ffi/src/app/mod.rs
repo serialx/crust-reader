@@ -45,6 +45,9 @@ mod home_thumbnail;
 mod icons;
 mod input_ports;
 mod keyboard;
+// The Rust-only Home fixture omits the Recent store. LibraryOracle links both.
+#[cfg(not(test))]
+mod library_list;
 mod network_modes;
 mod popup;
 #[cfg(feature = "display-uc8253")]

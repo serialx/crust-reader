@@ -185,7 +185,9 @@ extern "C" __attribute__((weak)) const HostOptionAccess XP_EPUB_OPTIONS = {
 
 // App tests that open File Transfer override this physical table. Other host
 // compositions fail immediately if they accidentally route a mode activity here.
+#include <xp_library_list.h>
 #include <xp_network_owner.h>
+extern "C" __attribute__((weak)) const XpLibraryStorage XP_LIBRARY_STORAGE = {};
 #include <xp_recent_store.h>
 extern "C" __attribute__((weak)) const XpRecentStorage XP_RECENT_STORAGE = {};
 #include <xp_wifi_store.h>

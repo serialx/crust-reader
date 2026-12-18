@@ -15,6 +15,20 @@ use xp_core::library::{
     reader::Read,
 };
 
+pub(super) fn read_header(
+    services: &abi::Resources,
+    file: *mut c_void,
+    header: &mut Header,
+    rejection: &mut u8,
+) -> bool {
+    let size = unsafe { (services.library_count)(file, ptr::from_mut(header).cast()) };
+    if size == 0 {
+        return false;
+    }
+    *rejection = format::validate(header, size, false);
+    *rejection == 0
+}
+
 pub(super) struct Library {
     file: NonNull<c_void>,
     services: &'static abi::Resources,
@@ -36,14 +50,13 @@ impl Library {
     }
     pub fn header(&mut self) -> Option<Header> {
         let mut header = Header::default();
-        let size = unsafe {
-            (self.services.library_count)(self.file.as_ptr(), ptr::from_mut(&mut header).cast())
-        };
-        if size == 0 {
-            return None;
-        }
-        self.rejection = format::validate(&header, size, false);
-        (self.rejection == 0).then_some(header)
+        read_header(
+            self.services,
+            self.file.as_ptr(),
+            &mut header,
+            &mut self.rejection,
+        )
+        .then_some(header)
     }
     pub fn empty(&self) -> bool {
         self.output.is_empty()
@@ -110,7 +123,29 @@ pub unsafe extern "C" fn xp_test_home_library_build(
 }
 
 #[inline(never)]
-fn build(setup: abi::LibraryRebuild, metadata: bool, stats: &mut Stats) -> bool {
+pub(super) fn build(setup: abi::LibraryRebuild, metadata: bool, stats: &mut Stats) -> bool {
+    with_services(setup, |api, dirty, ctx| {
+        let result = builder::build(api, b"/\0", stats, metadata, dirty);
+        if matches!(result, BuildResult::EmitFailed | BuildResult::Installed) {
+            unsafe {
+                setup(ctx, ptr::null_mut(), ptr::from_ref(stats).cast());
+            }
+        }
+        if matches!(result, BuildResult::Installed) {
+            builder::dirty(api, dirty, 2);
+        }
+        matches!(result, BuildResult::Unchanged | BuildResult::Installed)
+    })
+}
+
+pub(super) fn dirty(setup: abi::LibraryRebuild) -> bool {
+    with_services(setup, |api, dirty, _| builder::dirty(api, dirty, 0))
+}
+
+fn with_services(
+    setup: abi::LibraryRebuild,
+    action: impl FnOnce(&builder::Services, &mut u8, *mut c_void) -> bool,
+) -> bool {
     // LibraryBuilder.cpp checks the size and alignment of its ten file handles,
     // metadata strings and service table. The host HAL stores larger handles.
     const WORDS: usize = if size_of::<usize>() == 4 { 56 } else { 128 };
@@ -124,14 +159,8 @@ fn build(setup: abi::LibraryRebuild, metadata: bool, stats: &mut Stats) -> bool 
         let Some(api) = api.as_ref() else {
             return false;
         };
-        let result = builder::build(api, b"/\0", stats, metadata, &mut *dirty);
-        if matches!(result, BuildResult::EmitFailed | BuildResult::Installed) {
-            setup(ctx, ptr::null_mut(), ptr::from_ref(stats).cast());
-        }
-        if matches!(result, BuildResult::Installed) {
-            builder::dirty(api, &mut *dirty, 2);
-        }
+        let result = action(api, &mut *dirty, ctx);
         setup(ctx, ptr::null_mut(), ptr::null());
-        matches!(result, BuildResult::Unchanged | BuildResult::Installed)
+        result
     }
 }

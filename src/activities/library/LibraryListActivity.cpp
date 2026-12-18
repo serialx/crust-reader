@@ -15,7 +15,6 @@
 #include <HalStorage.h>
 #include <I18n.h>
 #include <LibraryBuilder.h>
-#include <LibraryText.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <Utf8.h>
@@ -39,6 +38,62 @@
 #include "util/BookCacheUtils.h"
 
 namespace fui = freeink::ui;
+
+const XpLibraryStorage XP_LIBRARY_STORAGE{
+    [](void* file) {
+      return Storage.openFileForRead("LIBIDX", library::libraryIndexPath(), *static_cast<HalFile*>(file));
+    },
+    [](const uint8_t* path) -> uint32_t {
+      HalFile file;
+      return Storage.openFileForRead("LIB", reinterpret_cast<const char*>(path), file) ? file.fileSize() : 0;
+    },
+    [](void* output, size_t n) {
+      auto& text = *static_cast<std::string*>(output);
+      text.resize(n);
+      return reinterpret_cast<uint8_t*>(text.data());
+    },
+    sleepImageChanged,
+    []([[maybe_unused]] const uint8_t* path) {
+      LOG_ERR("BookCache", "Failed to clear cache after deleting book: %s", reinterpret_cast<const char*>(path));
+    },
+    [](void* cache, const uint8_t* failed) {
+      std::string().swap(*static_cast<std::string*>(cache));
+      if (failed) LOG_ERR("LIB", "cannot delete %s", reinterpret_cast<const char*>(failed));
+    },
+    [] { LOG_ERR("LIBIDX", "OOM: %u-byte lookup chunk", 4096u); }};
+
+bool LibraryListActivity::Index::open(bool entry) {
+  close();
+  uint8_t rejection = 0;
+  if (xp_library_list_open(&data, &handle, entry, entry && SETTINGS.libraryUseMetadata != 0, &rejection)) return true;
+  if (rejection)
+    LOG_INF("LIBIDX", "index rejected: %s", library::clixValidityName(static_cast<library::ClixValidity>(rejection)));
+  close();
+  return false;
+}
+
+void LibraryListActivity::Index::close() {
+  if (handle.isOpen()) handle.close();
+  data.file = nullptr;
+}
+
+static library::ClixHeader indexHeader(const XpLibraryList& index) {
+  library::ClixHeader value;
+  memcpy(&value, index.header, sizeof(value));
+  return value;
+}
+
+uint16_t LibraryListActivity::Index::bookCount() const { return isOpen() ? indexHeader(data).bookCount : 0; }
+
+bool LibraryListActivity::Index::path(uint8_t sort, uint16_t row, std::string& out) {
+  return xp_library_list_row(&data, sort, row, XP_LIST_PATH, &out, nullptr, nullptr);
+}
+
+bool LibraryListActivity::removeBook(const std::string& path, bool deleteFile) {
+  if (!deleteFile) return xp_library_list_remove(recent_books::bytes(path), nullptr, {});
+  auto cache = getBookCachePath(path);
+  return xp_library_list_remove(recent_books::bytes(path), &cache, recent_books::bytes(cache));
+}
 
 namespace {
 constexpr int SIDE_PADDING = 12;
@@ -75,26 +130,17 @@ void LibraryListActivity::onEnter() {
   refreshSharedUiThemeTokens(textTarget);
   requestUpdate();
 
-  // Recent is backed by the resident store. Prune before opening the index so
-  // its persistence write never overlaps the long-lived index reader.
-  if (xp_recent_prune()) xp_recent_save();
-
-  // Rebuild when the index is missing, invalid, or was built with the other
-  // metadata mode. Otherwise entering the screen stays instant.
-  const bool readMetadata = SETTINGS.libraryUseMetadata != 0;
-  const bool rebuildNeeded = library::isLibraryIndexDirty() || !index.open(library::libraryIndexPath()) ||
-                             index.header().metadataEnabled != readMetadata;
-  if (rebuildNeeded) {
-    index.close();
+  if (!index.open(true)) {
     if (rebuildIndex() == Rebuild::AwaitInput) return;  // cppcheck-suppress knownConditionTrueFalse
-    if (!index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot open library index");
+    if (!index.open()) LOG_ERR("LIB", "cannot open library index");
   }
   finishEntry();
 }
 
 void LibraryListActivity::finishEntry() {
-  event(XP_UI_LIBRARY_DEGRADED, index.isOpen() && index.ranksDegraded());
-  if (index.isOpen() && index.dedupDegraded()) {
+  event(XP_UI_LIBRARY_DEGRADED,
+        index.isOpen() && (indexHeader(index.data).flags & library::CLIX_FLAG_RANKS_DEGRADED) != 0);
+  if (index.isOpen() && (indexHeader(index.data).flags & library::CLIX_FLAG_DEDUP_DEGRADED) != 0) {
     LOG_ERR("LIB", "index was built without duplicate detection");
   }
   resolvePinned();
@@ -115,7 +161,6 @@ LibraryListActivity::~LibraryListActivity() {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 // Only the reopened Library uses this window. It dies before the first panel byte.
 class LibraryListActivity::ReplayWindow {
-  using Field = library::LibraryIndexFile::DisplayField;
   struct Row {
     WindowRow item;
     std::unique_ptr<char[]> title, author, heading;
@@ -139,11 +184,8 @@ class LibraryListActivity::ReplayWindow {
       fileName = book->path.data();
       return true;
     }
-    library::ClixRecord rec{};
-    const auto ordinal = list.index.ordinalForRow(static_cast<library::SortOrder>(list.state.sort), list.rowFor(entry));
-    if (!list.index.readRecord(ordinal, rec) || !list.index.readDisplayField(rec, Field::Name, name) ||
-        !list.index.readDisplayField(rec, Field::Author, author) ||
-        !list.index.readDisplayField(rec, Field::Title, title))
+    if (!xp_library_list_row(&list.index.data, list.state.sort, list.rowFor(entry), XP_LIST_REPLAY, title, author,
+                             name))
       return false;
     titleText = *title ? title : (*name ? name : tr(STR_LIBRARY_UNKNOWN_TITLE));
     authorText = author;
@@ -191,19 +233,11 @@ class LibraryListActivity::ReplayWindow {
     auto needle = copy(list.query);
     auto matches = makeUniqueNoThrow<uint16_t[]>(list.index.bookCount());
     if (!needle || !matches) return false;
-    const auto length = xp_library_text(reinterpret_cast<uint8_t*>(needle.get()), list.query.size(), 0);
-    std::string_view query(needle.get(), length);
-    for (uint16_t row = 0; row < list.index.bookCount(); ++row) {
-      const auto ordinal = list.index.ordinalForRow(static_cast<library::SortOrder>(list.state.sort), row);
-      library::ClixRecord rec{};
-      if (!list.index.readRecord(ordinal, rec)) return false;
-      if (!library::matchesQuery({rec.fold, rec.foldLen}, query)) {
-        if (!list.index.readDisplayField(rec, Field::Author, author)) return false;
-        const auto length = xp_library_text(reinterpret_cast<uint8_t*>(author), strlen(author), 0);
-        if (!length || !library::matchesQuery({author, length}, query)) continue;
-      }
-      matches[list.filteredCount++] = row;
-    }
+    const auto found =
+        xp_library_list_filter(&list.index.data, list.state.sort, reinterpret_cast<uint8_t*>(needle.get()),
+                               list.query.size(), matches.get(), author, true);
+    if (found < 0) return false;
+    list.filteredCount = found;
     list.filtered = std::move(matches);
     return true;
   }
@@ -291,7 +325,7 @@ class LibraryListActivity::Navigation final : public NavigationList {
  private:
   bool rebuild(DetachedRows& rows) override {
     auto list = makeUniqueNoThrow<LibraryListActivity>(renderer, input);
-    if (!list || !list->index.open(library::libraryIndexPath())) return false;
+    if (!list || !list->index.open()) return false;
     auto window = makeUniqueNoThrow<ReplayWindow>(*list);
     if (!window) return false;
     list->replayWindow = window.get();
@@ -329,15 +363,15 @@ LibraryListActivity::Rebuild LibraryListActivity::rebuildIndex() {
 #endif
     GUI.drawPopup(renderer, label);
   index.close();
-  library::BuildStats stats;
-  const auto build = [&] { return library::buildLibraryIndex("/", stats, SETTINGS.libraryUseMetadata != 0); };
+  XpLibraryStats stats{};
+  const auto build = [&] { return xp_library_rebuild(&stats, SETTINGS.libraryUseMetadata != 0); };
   bool ok = build();  // Only the UC8253 can wait for input after a failed retry.
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  if (!ok && bands && stats.outOfMemory) {
+  if (!ok && bands && stats.out_of_memory) {
     if (auto* cache = renderer.getFontCacheManager()) cache->releaseSdFontCaches();
     ok = build();
-    if (!ok && stats.outOfMemory) {
-      index.open(library::libraryIndexPath());
+    if (!ok && stats.out_of_memory) {
+      index.open();
       restorePopupUnderlay(renderer, renderer.presentationSource());
       rebuildInput = RebuildInput::WaitForPress;
       return Rebuild::AwaitInput;
@@ -351,9 +385,9 @@ LibraryListActivity::Rebuild LibraryListActivity::rebuildIndex() {
   LOG_INF("LIB", "reconciled: %u unchanged, %u added, %u renamed, %u removed, %u enriched (%u dup, %u unreadable)",
           static_cast<unsigned>(stats.unchanged), static_cast<unsigned>(stats.added),
           static_cast<unsigned>(stats.renamed), static_cast<unsigned>(stats.removed),
-          static_cast<unsigned>(stats.enriched), static_cast<unsigned>(stats.duplicatesDropped),
-          static_cast<unsigned>(stats.unreadableSkipped));
-  if (stats.dedupDegraded) LOG_ERR("LIB", "rebuild completed without duplicate detection");
+          static_cast<unsigned>(stats.enriched), static_cast<unsigned>(stats.duplicates),
+          static_cast<unsigned>(stats.unreadable));
+  if (stats.dedup_degraded) LOG_ERR("LIB", "rebuild completed without duplicate detection");
   return Rebuild::Finished;
 }
 
@@ -377,29 +411,10 @@ int LibraryListActivity::pinnedCount(const XpUiLibraryState* model) const {
 }
 
 bool LibraryListActivity::resolvePinned() {
-  bool complete = true;
-  pinnedTotal = static_cast<uint8_t>(std::min<size_t>(recent_books::count(), recent_books::MAX_RECENT_BOOKS));
-  for (int i = 0; i < pinnedTotal; i++) pinnedAscRows[i] = 0xFFFF;
-  if (pinnedTotal > 0 && index.isOpen()) {
-    library::BookIdentity identities[recent_books::MAX_RECENT_BOOKS];
-    for (int i = 0; i < pinnedTotal; i++) {
-      const auto path = recent_books::at(i)->path;
-      identities[i].pathHash = library::clixPathHash(path.data(), path.size());
-      // Size is only a lookup prefilter; 0 (stat failed, e.g. the index handle
-      // is the card's one open reader) falls back to hash-only matching.
-      identities[i].fileSize = 0;
-      HalFile file;
-      if (Storage.openFileForRead("LIB", path.data(), file)) {
-        identities[i].fileSize = static_cast<uint32_t>(file.fileSize());
-      }
-    }
-    if (!index.recentRowsFor(identities, pinnedTotal, pinnedAscRows)) {
-      // Without the match the overlay would duplicate every pinned book that is
-      // also in the index; better to drop the pins than to show doubles.
-      LOG_ERR("LIB", "recent-book lookup failed; overlay disabled");
-      pinnedTotal = 0;
-      complete = false;
-    }
+  const bool complete = xp_library_list_pins(&index.data, pinnedAscRows, &pinnedTotal);
+  if (!complete) {
+    LOG_ERR("LIB", "recent-book lookup failed; overlay disabled");
+    pinnedTotal = 0;
   }
   refreshOverlap();
   return complete;
@@ -418,12 +433,7 @@ void LibraryListActivity::openSelectedBook() {
     path = book->path;
   } else {
     if (!index.isOpen()) return;
-    const uint16_t ordinal = index.ordinalForRow(static_cast<library::SortOrder>(state.sort),
-                                                 static_cast<uint16_t>(rowFor(selectedEntry())));
-    if (ordinal == 0xFFFF) return;
-
-    library::ClixRecord record{};
-    if (!index.readRecord(ordinal, record) || !index.readPath(record, path)) {
+    if (!index.path(state.sort, rowFor(selectedEntry()), path)) {
       LOG_ERR("LIB", "cannot resolve path for row %d", selectedEntry());
       return;
     }
@@ -453,12 +463,8 @@ void LibraryListActivity::showRecentBookOptions(const int entry) {
     title = book->title;
   } else {
     if (!index.isOpen()) return;
-    const uint16_t ordinal =
-        index.ordinalForRow(static_cast<library::SortOrder>(state.sort), static_cast<uint16_t>(rowFor(entry)));
-    library::ClixRecord record{};
     std::string author;
-    if (ordinal == 0xFFFF || !index.readRecord(ordinal, record) || !index.readPath(record, path) ||
-        !rowTextFor(entry, title, author)) {
+    if (!index.path(state.sort, rowFor(entry), path) || !rowTextFor(entry, title, author)) {
       LOG_ERR("LIB", "cannot resolve Recent row %d", entry);
       return;
     }
@@ -502,7 +508,7 @@ void LibraryListActivity::showRecentBookOptions(const int entry) {
 void LibraryListActivity::promptRebuildIndex() {
   RenderLock lock(*this);
   if (rebuildIndex() == Rebuild::AwaitInput) return;  // cppcheck-suppress knownConditionTrueFalse
-  if (!index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot open library index");
+  if (!index.open()) LOG_ERR("LIB", "cannot open library index");
   resetAfterRebuild();
   requestUpdate(true);
 }
@@ -520,15 +526,15 @@ void LibraryListActivity::promptRemoveRecentBook(const std::string& path, const 
       makeUniqueNoThrow<ConfirmationActivity>(renderer, mappedInput, tr(STR_REMOVE_FROM_RECENTS), title);
   if (!confirmation) {
     LOG_ERR("LIB", "OOM: recent removal confirmation");
-    if (reopenIndex && !index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot reopen library index");
+    if (reopenIndex && !index.open()) LOG_ERR("LIB", "cannot reopen library index");
     return;
   }
 
   startActivityForResult(std::move(confirmation), [this, path, reopenIndex](const ActivityResult& result) {
     swallowHeldReleases();
     RenderLock lock(*this);
-    if (reopenIndex && !index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot reopen library index");
-    if (!result.isCancelled && recent_books::removeByPath(path)) {
+    if (reopenIndex && !index.open()) LOG_ERR("LIB", "cannot reopen library index");
+    if (!result.isCancelled && removeBook(path, false)) {
       resolvePinned();
       event(XP_UI_LIBRARY_CLOSE_REVEAL);
       event(XP_UI_LIBRARY_REBUILT, 0, listCount());
@@ -538,13 +544,8 @@ void LibraryListActivity::promptRemoveRecentBook(const std::string& path, const 
 
 void LibraryListActivity::promptDeleteBook(const int entry) {
   if (!index.isOpen() || entry < 0 || entry >= bookRowCount()) return;
-  const uint16_t ordinal =
-      index.ordinalForRow(static_cast<library::SortOrder>(state.sort), static_cast<uint16_t>(rowFor(entry)));
-  if (ordinal == 0xFFFF) return;
-
   std::string path;
-  library::ClixRecord record{};
-  if (!index.readRecord(ordinal, record) || !index.readPath(record, path)) {
+  if (!index.path(state.sort, rowFor(entry), path)) {
     LOG_ERR("LIB", "cannot resolve path for row %d", entry);
     return;
   }
@@ -572,7 +573,7 @@ void LibraryListActivity::promptDeleteBookByPath(const std::string& path, const 
   auto confirmation = makeUniqueNoThrow<DeleteConfirmation>(renderer, mappedInput, tr(STR_DELETE_ITEM_CONFIRM), title);
   if (!confirmation) {
     LOG_ERR("LIB", "OOM: delete confirmation");
-    if (!index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot reopen library index");
+    if (!index.open()) LOG_ERR("LIB", "cannot reopen library index");
     return;
   }
 
@@ -585,11 +586,10 @@ void LibraryListActivity::promptDeleteBookByPath(const std::string& path, const 
       RenderLock lock(*this);
       if (!result.isCancelled) {
         LOG_DBG("LIB", "deleting %s", path.c_str());
-        if (!removeBookFile(path)) LOG_ERR("LIB", "cannot delete %s", path.c_str());
-        recent_books::removeByPath(path);
+        removeBook(path, true);
         if (rebuildIndex() == Rebuild::AwaitInput) return;  // cppcheck-suppress knownConditionTrueFalse
       }
-      if (!index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot reopen library index");
+      if (!index.open()) LOG_ERR("LIB", "cannot reopen library index");
       if (!result.isCancelled) {
         resetAfterRebuild();
       }
@@ -642,11 +642,8 @@ int LibraryListActivity::rowFor(int entry, const XpUiLibraryState* model) const 
 bool LibraryListActivity::groupable() const { return xp_ui_library_flags(&state, bookRowCount()) & 2; }
 
 uint32_t LibraryListActivity::titleInitialFor(const int entry, const XpUiLibraryState* model) {
-  const uint16_t ordinal = index.ordinalForRow(static_cast<library::SortOrder>((model ? model : &state)->sort),
-                                               static_cast<uint16_t>(rowFor(entry, model)));
-  library::ClixRecord record{};
-  if (ordinal == 0xFFFF || !index.readRecord(ordinal, record)) return 0;
-  return library::foldedGroupInitial(std::string_view(record.fold, record.foldLen));
+  return xp_library_list_row(&index.data, (model ? model : &state)->sort, rowFor(entry, model), XP_LIST_INITIAL,
+                             nullptr, nullptr, nullptr);
 }
 
 bool LibraryListActivity::buildGroupStarts() {
@@ -732,7 +729,7 @@ void LibraryListActivity::applyFilter() {
   filterFailed = false;
   if (query.empty()) return;
 
-  const std::string needle = library::fold(query);
+  std::string needle = query;
   const int total = static_cast<int>(index.bookCount());
   if (total <= 0) return;
 
@@ -743,28 +740,10 @@ void LibraryListActivity::applyFilter() {
     return;
   }
 
-  uint16_t matchCount = 0;
   std::string author;
-  for (int row = 0; row < total; row++) {
-    const uint16_t ordinal =
-        index.ordinalForRow(static_cast<library::SortOrder>(state.sort), static_cast<uint16_t>(row));
-    library::ClixRecord record{};
-    if (ordinal == 0xFFFF || !index.readRecord(ordinal, record)) continue;
-    if (library::matchesQuery(std::string_view(record.fold, record.foldLen), needle)) {
-      matches[matchCount++] = static_cast<uint16_t>(row);
-      continue;
-    }
-    // The stored fold covers the title only, so the author has to be read and
-    // folded here. That is the search most worth having: the reader who knows
-    // the author usually also knows where the book is, while "emily" finding
-    // Alice Hunter is the case the shelf exists to answer.
-    author.clear();
-    if (index.readAuthor(record, author) && library::matchesQuery(library::fold(author), needle)) {
-      matches[matchCount++] = static_cast<uint16_t>(row);
-    }
-  }
+  filteredCount = xp_library_list_filter(&index.data, state.sort, reinterpret_cast<uint8_t*>(needle.data()),
+                                         needle.size(), matches.get(), &author, false);
   filtered = std::move(matches);
-  filteredCount = matchCount;
 }
 
 // Title and author for one entry, read straight from the index. Only ever
@@ -783,19 +762,8 @@ bool LibraryListActivity::rowTextFor(const int entry, std::string& title, std::s
     if (fileName) *fileName = book->path;
     return true;
   }
-  const uint16_t ordinal = index.ordinalForRow(static_cast<library::SortOrder>((model ? model : &state)->sort),
-                                               static_cast<uint16_t>(rowFor(entry, model)));
-  library::ClixRecord record{};
-  if (ordinal != 0xFFFF && index.readRecord(ordinal, record)) {
-    // The build already decided both fields — from the book's own metadata when
-    // it has any, and with one spelling chosen per author across the library.
-    // Re-parsing the name here would throw that away, and only works while the
-    // name still looks like "Title - Author".
-    if (!index.readAuthor(record, author)) author.clear();
-    // The stored title when the book gave one, the filename otherwise.
-    if (!index.readTitle(record, title) || title.empty()) index.readName(record, title);
-    if (fileName) index.readName(record, *fileName);
-  }
+  xp_library_list_row(&index.data, (model ? model : &state)->sort, rowFor(entry, model), XP_LIST_DISPLAY, &title,
+                      &author, fileName);
   if (title.empty()) title = tr(STR_LIBRARY_UNKNOWN_TITLE);
   return true;
 }
@@ -872,7 +840,7 @@ void LibraryListActivity::loop() {
       RenderLock lock(*this);
       rebuildInput = RebuildInput::Idle;
       if (rebuildIndex() == Rebuild::Finished) {
-        if (!index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot reopen library index");
+        if (!index.open()) LOG_ERR("LIB", "cannot reopen library index");
         if (publication.ready) resetAfterRebuild();
         finishEntry();
       }

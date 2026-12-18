@@ -19,12 +19,14 @@ add_test(NAME LibraryOracleBytes COMMAND ${Python3_EXECUTABLE}
 
 add_executable(LibraryRustAllocationTest
   RustAllocationTest.cpp
+  ListDataTest.cpp
   ${REPO_ROOT}/lib/LibraryIndex/LibraryBuilder.cpp
   ${REPO_ROOT}/lib/LibraryIndex/LibraryIndexFile.cpp
   ${REPO_ROOT}/lib/LibraryIndex/LibraryFormat.cpp
   ${REPO_ROOT}/lib/LibraryIndex/LibraryText.cpp
 )
 target_include_directories(LibraryRustAllocationTest PRIVATE
+  ${REPO_ROOT}/test/ui_runtime
   ${REPO_ROOT}/test/library_builder/stubs
   ${REPO_ROOT}/lib/LibraryIndex
 )

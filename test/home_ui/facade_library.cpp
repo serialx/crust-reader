@@ -89,21 +89,14 @@ struct Commands {
   bool grow() { return false; }
   XpUiBuffer buffer() const { return {}; }
 };
-namespace library {
-enum class SortOrder : uint8_t {};
-struct ClixRecord {
-  char fold[96]{};
-  uint8_t foldLen = 0;
-};
-std::string fold(const std::string& value) { return value; }
-bool matchesQuery(std::string_view, const std::string&) { return true; }
-}  // namespace library
 struct Index {
-  uint16_t bookCount() const { return 4; }
-  uint16_t ordinalForRow(library::SortOrder, uint16_t row) { return row; }
-  bool readRecord(uint16_t, library::ClixRecord&) { return true; }
-  bool readAuthor(const library::ClixRecord&, std::string&) { return true; }
+  int data = 4;
+  uint16_t bookCount() const { return data; }
 };
+int xp_library_list_filter(int* count, uint8_t, uint8_t*, size_t, uint16_t* matches, void*, bool) {
+  for (int i = 0; i < *count; ++i) matches[i] = i;
+  return *count;
+}
 struct DummyBook {
   std::string path, title;
 };

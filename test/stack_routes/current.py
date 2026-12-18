@@ -126,6 +126,16 @@ def qualify(spec, functions, blocks, att, work, proof):
     folded = aliases(work, functions.values())
     decryptor = "freeink::content::(anonymous namespace)::ProtectedBookDecryptor::"
     close = "freeink::content::readerProtectionClose(void*)"
+    # The list reopens its inline file through the first Library storage slot.
+    library_open = one("XP_LIBRARY_STORAGE::{lambda(void*)", "_FUN(void*)")
+    table, = [line for line in symbols if line.endswith(" XP_LIBRARY_STORAGE")]
+    slot = int(table.split()[0], 16)
+    assert _elf_words(image, slot, 1) == [int(functions[library_open]["address"], 16)]
+    assert re.search(r"lw\s+(\w+),.* <XP_LIBRARY_STORAGE>\n(?:[^\n]*\n){0,4}[^\n]*jalr\s+\1\b",
+                     blocks["xp_library_list_open"])
+    bind("xp_library_list_open", library_open, "rust/crates/xp-ffi/src/app/library_list.rs:58 and src/activities/library/LibraryListActivity.cpp:42")
+    proof["library open"] = dict(slot=hex(slot), target=library_open)
+    delete_clippings = one("<xp_ffi::app::clippings::Store<", ">::delete_for_path")
     for label, route in spec["routes"].items():
         chain = route["segments"]
         # The mode table lost its third slot. Follow the surviving callbacks
@@ -172,6 +182,18 @@ def qualify(spec, functions, blocks, att, work, proof):
                 else:
                     assert target.startswith("GfxRenderer::drawUiText(")
             break
+        if label.startswith("r3-rejected-library-"):
+            i = chain.index("library::LibraryIndexFile::open(char const*)")
+            assert chain[i+1] == "library::LibraryIndexFile::openImpl(char const*, bool)"
+            chain[i:i+2] = ["LibraryListActivity::Index::open(bool)", "xp_library_list_open", library_open]
+        # Library and the remaining native facade now share an outlined Rust method.
+        if "xp_clippings_p17_p18_delete_for_path" in chain:
+            i = chain.index("xp_clippings_p17_p18_delete_for_path")
+            if label.startswith("library-delete-"):
+                assert chain[i-2].startswith("removeBookFile(") and chain[i-1].startswith("ClippingStoreFacade::")
+                chain[i-2:i+1] = [one("LibraryListActivity::removeBook(", ".part."), "xp_library_list_remove", delete_clippings]
+            else:
+                chain.insert(i+1, delete_clippings)
         # The App painter uses the same glyph walk and width engine as the native origin.
         for i, name in enumerate(chain):
             if ("lambda(XpUiCommand const*, XpUiRect, XpAppText)" not in name

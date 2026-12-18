@@ -1,7 +1,8 @@
 #pragma once
 
-#include <LibraryIndexFile.h>
+#include <HalStorage.h>
 #include <freertos/semphr.h>
+#include <xp_library_list.h>
 #include <xp_ui_home.h>
 
 #include <atomic>
@@ -178,7 +179,18 @@ class LibraryListActivity final : public RustActivityAdapter {
   // Direction-space translation of the matched rows. Call on sort toggles.
   void refreshOverlap();
 
-  library::LibraryIndexFile index;
+  struct Index {
+    HalFile handle;
+    XpLibraryList data{};
+    bool open(bool entry = false);
+    void close();
+    bool isOpen() const { return data.file != nullptr; }
+    uint16_t bookCount() const;
+    bool path(uint8_t sort, uint16_t row, std::string& out);
+    bool ioFailed() const { return data.failed; }
+    ~Index() { close(); }
+  } index;
+  static bool removeBook(const std::string& path, bool deleteFile);
 
   // Rows surviving the current query, as positions in the active sort order.
   // Empty query means no filtering and this owns no allocation, so the ordinary

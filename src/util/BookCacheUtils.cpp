@@ -11,7 +11,6 @@
 
 #include "ClippingStore.h"
 
-namespace {
 std::string getBookCachePath(const std::string& path) {
   if (FsHelpers::hasReflowableBookExtension(path)) {
     return Epub::findCachePath(path, "/.crosspoint");
@@ -21,7 +20,6 @@ std::string getBookCachePath(const std::string& path) {
   }
   return "";
 }
-}  // namespace
 
 bool isBookCacheDirectoryName(const char* name) {
   if (!name) {

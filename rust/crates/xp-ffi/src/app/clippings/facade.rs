@@ -41,7 +41,7 @@ fn metadata<R>(action: impl FnOnce(&NativeStore) -> R) -> Option<R> {
     app()?.clippings.read(action)
 }
 
-fn storage<R>(action: impl FnOnce(&NativeStore) -> R) -> Option<R> {
+pub(super) fn storage<R>(action: impl FnOnce(&NativeStore) -> R) -> Option<R> {
     Some(app()?.clippings.operation()?.read(action))
 }
 

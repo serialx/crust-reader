@@ -1933,6 +1933,12 @@
       "xp_sd_font_prepare_spans"
     ]
   },
+  "xp_library_list_open": {
+    "source": "rust/crates/xp-ffi/src/app/library_list.rs:58",
+    "targets": [
+      "XP_LIBRARY_STORAGE::{lambda(void*)#1}::_FUN(void*)"
+    ]
+  },
   "xp_native_page_image_write": {
     "source": "lib/Epub/Epub/blocks/ImageBlock.cpp:168",
     "targets": [

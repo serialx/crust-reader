@@ -6,7 +6,7 @@ use super::*;
 use alloc::vec::Vec;
 use core::{cell::UnsafeCell, mem::MaybeUninit};
 
-const LIMIT: usize = 10;
+pub(crate) const LIMIT: usize = 10;
 const PATH: &core::ffi::CStr = c"/.crosspoint/recent.json";
 #[repr(C)]
 struct Storage {

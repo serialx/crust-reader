@@ -1,4 +1,4 @@
-//! Buffered Home and reader headers. Band presentations intercept the resource
+//! Buffered Home, Wi-Fi and reader headers. Band presentations intercept the resource
 //! before painting and keep their own HeaderSample for both uploads and replay.
 use super::abi;
 use crate::{
@@ -50,12 +50,24 @@ extern "C" {
 // None distinguishes the untitled Home band from a titled band with an empty string.
 #[cfg(not(feature = "app-test"))]
 pub(super) unsafe fn home(rect: Rect, title: Option<abi::Text>) {
-    compose(&XP_HEADER_SERVICES, rect, title, false, false);
+    compose(&XP_HEADER_SERVICES, rect, title, None, false, false);
 }
 
 #[cfg(not(feature = "app-test"))]
 pub(super) unsafe fn reader(rect: Rect, title: abi::Text, list: bool) {
-    compose(&XP_HEADER_SERVICES, rect, Some(title), true, list);
+    compose(&XP_HEADER_SERVICES, rect, Some(title), None, true, list);
+}
+
+#[cfg(not(feature = "app-test"))]
+pub(super) unsafe fn wifi(rect: Rect, title: abi::Text, count: abi::Text) {
+    compose(
+        &XP_HEADER_SERVICES,
+        rect,
+        Some(title),
+        Some(count),
+        true,
+        false,
+    );
 }
 
 #[cfg(feature = "app-test")]
@@ -64,6 +76,7 @@ unsafe extern "C" fn xp_app_test_header(
     s: &Services,
     rect: Rect,
     title: abi::Text,
+    count: abi::Text,
     back: bool,
     list: bool,
 ) {
@@ -71,6 +84,7 @@ unsafe extern "C" fn xp_app_test_header(
         s,
         rect,
         (!title.data.is_null()).then_some(title),
+        (!count.data.is_null()).then_some(count),
         back,
         list,
     );
@@ -136,6 +150,20 @@ unsafe fn ink(run: &Run<'_>, font: i32, bold: u8, value: &[u8]) -> (i16, i16) {
     }
 }
 
+// The catalog bound is checked for every language. Keep this scratch off
+// the Home and reader paths, whose titles can be arbitrarily long.
+#[inline(never)]
+unsafe fn wifi_title(run: &Run<'_>, f: &Facts, r: Rect, value: &[u8]) {
+    let mut line = [0; 80];
+    if r.w <= 0 || value.len() + 4 > line.len() {
+        return;
+    }
+    let n = super::text_fit::fit_label(value, &mut line, r.w.into(), |v| {
+        run.width_styled(f.title_font, v, 1)
+    });
+    draw_title(run, f, r, &line[..n]);
+}
+
 unsafe fn title(run: &Run<'_>, f: &Facts, r: Rect, value: &[u8]) {
     if r.w <= 0 || r.h <= 0 || value.is_empty() {
         return;
@@ -152,10 +180,14 @@ unsafe fn title(run: &Run<'_>, f: &Facts, r: Rect, value: &[u8]) {
     } else {
         value
     };
+    draw_title(run, f, r, value);
+}
+
+unsafe fn draw_title(run: &Run<'_>, f: &Facts, r: Rect, value: &[u8]) {
     let mut x = i32::from(r.x);
     let mut y = i32::from(r.y) + ((i32::from(r.h) - run.height(f.title_font)) / 2).max(0);
     if f.align != 0 {
-        let slack = (i32::from(r.w) - width(value)).max(0);
+        let slack = (i32::from(r.w) - run.width_styled(f.title_font, value, 1)).max(0);
         x += if f.align == 1 { slack / 2 } else { slack };
         if f.align == 1 && value.len() == 1 && value[0].is_ascii_digit() {
             let cmd = Command {
@@ -209,7 +241,14 @@ fn percent_label(buf: &mut [u8; 7], mut percent: u16) -> &[u8] {
 }
 
 #[inline(never)]
-unsafe fn compose(s: &Services, mut r: Rect, label: Option<abi::Text>, back: bool, list: bool) {
+unsafe fn compose(
+    s: &Services,
+    mut r: Rect,
+    label: Option<abi::Text>,
+    count: Option<abi::Text>,
+    back: bool,
+    list: bool,
+) {
     let mut target = MaybeUninit::uninit();
     let cache = xp_native_render_target(target.as_mut_ptr(), ptr::null_mut()) != 0;
     let target = target.assume_init_mut();
@@ -323,17 +362,32 @@ unsafe fn compose(s: &Services, mut r: Rect, label: Option<abi::Text>, back: boo
         } else {
             0
         };
-        title(
-            &run,
-            &f,
-            Rect {
-                x,
-                y: y + offset,
-                w: right - pad - x - reserve,
-                h,
-            },
-            value,
-        );
+        let mut bounds = Rect {
+            x,
+            y: y + offset,
+            w: right - pad - x - reserve,
+            h,
+        };
+        if let Some(count) = count {
+            let count = count.bytes().unwrap_or_default();
+            let width = run.width(f.label_font, count) as i16;
+            // FreeInkUI bottom-aligns the count with the title line and reserves
+            // the gap even for an empty label. Centered titles lose both sides.
+            run.draw(
+                f.label_font,
+                (bounds.x + bounds.w - width).into(),
+                i32::from(bounds.y + (h - line) / 2 + line) - run.height(f.label_font),
+                count,
+            );
+            bounds.w -= width + 6;
+            if f.align == 1 {
+                bounds.x += width + 6;
+                bounds.w -= width + 6;
+            }
+            wifi_title(&run, &f, bounds, value);
+        } else {
+            title(&run, &f, bounds, value);
+        }
     }
     let x = right - edge;
     battery(

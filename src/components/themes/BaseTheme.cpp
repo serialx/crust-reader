@@ -184,34 +184,9 @@ void BaseTheme::drawCoverPlaceholder(const GfxRenderer& renderer, Rect rect) {
   }
 }
 
-void BaseTheme::drawProgressBar(const GfxRenderer& renderer, Rect rect, const size_t current, const size_t total) {
-  if (!total) return;
-  logProgressBar(current, total);
-  paintProgressBar(renderer, rect, current, total);
-}
-
 void BaseTheme::logProgressBar(size_t current, size_t total) {
   const int percent = static_cast<int>((static_cast<uint64_t>(current) * 100) / total);
   LOG_DBG("UI", "Drawing progress bar: current=%u, total=%u, percent=%d", current, total, percent);
-}
-
-void BaseTheme::paintProgressBar(const GfxRenderer& renderer, Rect rect, size_t current, size_t total) {
-  if (!total) return;
-  // Use 64-bit arithmetic to avoid overflow for large files
-  const int percent = static_cast<int>((static_cast<uint64_t>(current) * 100) / total);
-
-  // Draw outline
-  renderer.drawRect(rect.x, rect.y, rect.width, rect.height);
-
-  // Draw filled portion
-  const int fillWidth = (rect.width - 4) * percent / 100;
-  if (fillWidth > 0) {
-    renderer.fillRect(rect.x + 2, rect.y + 2, fillWidth, rect.height - 4);
-  }
-
-  // Draw percentage text centered below bar
-  const std::string percentText = std::to_string(percent) + "%";
-  renderer.drawCenteredText(UI_10_FONT_ID, rect.y + rect.height + PROGRESS_LABEL_GAP, percentText.c_str());
 }
 
 // Centre hint labels by text height, wrapping to at most two lines.

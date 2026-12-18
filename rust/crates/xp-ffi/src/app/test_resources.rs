@@ -73,7 +73,7 @@ unsafe extern "C" fn theme_snapshot(_arg0: *mut Theme, _: *mut xp_ui::utility::F
 unsafe extern "C" fn translate(_arg0: u16) -> Text {
     panic!("unexpected resource callback: translate")
 }
-unsafe extern "C" fn header_draw(_arg0: xp_ui::scene::Rect, _arg1: Text) {
+unsafe extern "C" fn header_draw(_: xp_ui::scene::Rect, _: Text, _: Text, _: u8) {
     panic!("unexpected resource callback: header_draw")
 }
 unsafe extern "C" fn footer_draw(_arg0: *const TerminatedText) {

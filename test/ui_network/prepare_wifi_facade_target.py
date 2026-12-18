@@ -67,14 +67,24 @@ header=header.replace('WifiSelectionActivity','Candidate').replace('class Candid
 production=prepare_wifi_parent.source(ROOT)
 methods='\n'.join(prepare.extract(production,'WifiSelectionActivity',m)for m in ['WifiSelectionActivity','~WifiSelectionActivity','releaseResources','text','resources','buildRustScene','render','rustResources','rustPublished','rustSceneFailed','rustSceneCurrent','retireRows','publish','run','loop','CallContext::inputCurrent']).replace('WifiSelectionActivity','Candidate').replace('RustActivityAdapter(', 'FakeBase(').replace('makeUniqueNoThrow<','fixtureAllocate<').replace('millis()','fixtureMillis()')
 methods+='\nvoid Candidate::onEnter(){} void Candidate::onExit(){} \n'
-nh=re.sub(r'^#pragma[^\n]*\n','',(ROOT/'src/activities/network/NetworkUiBinding.h').read_text(),flags=re.M)
-if not flow:
- # Match the frozen painter's mutable input declaration without changing its source.
- nh=nh.replace('void paint(GfxRenderer&, const MappedInputManager&', 'void paint(GfxRenderer&, MappedInputManager&')
-binding = ((ROOT/'src/activities/network/NetworkUiBinding.cpp').read_text() if flow
-           else prepare_wifi_parent.frozen('network_binding_b69dc74b.cpp.txt'))
+nh='''#include <xp_network_owner.h>
+namespace networkui {
+enum class Kind { Text, Header, Subheader, Footer, Progress, Qr, Help, Centered, Wrapped, WrappedBottom, FlowText };
+struct Resource {
+  Kind kind;
+  const char* labels[4]{};
+  const std::string* qr = nullptr;
+  uint32_t received = 0, total = 0;
+};
+void paint(GfxRenderer&, MappedInputManager&, const XpUiCommand&, XpUiRect, const Resource&);
+}'''
+binding = prepare_wifi_parent.frozen('network_binding_b69dc74b.cpp.txt')
 nb=re.sub(r'^#include[^\n]*\n','',binding,flags=re.M)
 if flow:
+ # Exercise the Rust owner's production line splitter with the same renderer as the SDK oracle.
+ nb=nb[:nb.index('namespace {')]+(HERE/'wifi_flow.inc').read_text()+nb[nb.index('namespace {'):]
+ nb=nb.replace('paintFlowText(renderer, command, clip, resource.labels[0]);',
+               'rustFlow(renderer, command, clip, resource);')
  methods=methods.replace('networkui::Resource resource', 'char lines[2][64]{};\n            networkui::Resource resource')
  methods=methods.replace('{Kind::FlowText, {self.text(command->resource)}}',
                          '{Kind::FlowText, {self.text(command->resource), lines[0], lines[1]}}')

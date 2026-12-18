@@ -1,6 +1,7 @@
 #pragma once
 
 #include <GfxRenderer.h>
+#include <xp_ui.h>
 
 #include <memory>
 #include <string>
@@ -28,6 +29,7 @@ bool encodeModules(const uint8_t* text, size_t length, uint8_t version, uint8_t*
 bool encodeQrBitmap(const std::string& text, uint8_t* bitmap, size_t capacity, uint8_t& modules);
 
 // Renders a QR code with the given text payload within the specified bounding box.
+void drawQrCode(const XpGlyphTarget*, XpUiRect, const std::string&);
 void drawQrCode(const GfxRenderer& renderer, const Rect& bounds, const std::string& textPayload);
 
 // Borrows payload only for this call; allocates only the existing QR bitmap.

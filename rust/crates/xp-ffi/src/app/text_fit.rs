@@ -98,7 +98,7 @@ impl Fit<'_> {
     }
 }
 
-fn skip_spaces(mut bytes: &[u8]) -> &[u8] {
+pub(super) fn skip_spaces(mut bytes: &[u8]) -> &[u8] {
     while let Some(rest) = bytes.strip_prefix(b" ") {
         bytes = rest;
     }
@@ -138,4 +138,47 @@ impl abi::Resources {
         }
         (i32::from(count) * unsafe { self.line_height(font) }) as i16
     }
+}
+
+// The renderer searches by code point and requires a strict fit with the ellipsis.
+// The caller supplies the full UTF-8 label plus room for an ellipsis and a terminator.
+#[inline(never)]
+pub(super) fn fit_label(
+    source: &[u8],
+    out: &mut [u8],
+    width: i32,
+    measure: impl Fn(&[u8]) -> i32,
+) -> usize {
+    if measure(source) <= width {
+        out[..source.len()].copy_from_slice(source);
+        out[source.len()] = 0;
+        return source.len();
+    }
+    let mut lo = 0;
+    let mut hi = source.iter().filter(|b| **b & 0xc0 != 0x80).count();
+    let mut kept = 0;
+    fn write<'a>(out: &'a mut [u8], source: &[u8], n: usize) -> &'a [u8] {
+        out[..n].copy_from_slice(&source[..n]);
+        out[n..n + 3].copy_from_slice("…".as_bytes());
+        out[n + 3] = 0;
+        &out[..n + 3]
+    }
+    while lo < hi {
+        let mid = lo + (hi - lo).div_ceil(2);
+        let mut n = 0;
+        for _ in 0..mid {
+            n += 1;
+            while n < source.len() && source[n] & 0xc0 == 0x80 {
+                n += 1;
+            }
+        }
+        if measure(write(out, source, n)) < width {
+            kept = n;
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    write(out, source, kept);
+    kept + 3
 }

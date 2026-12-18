@@ -138,7 +138,7 @@ set(WIFI_FLOW_TARGET ${CMAKE_CURRENT_BINARY_DIR}/WifiFlowTarget.cpp)
 add_custom_command(OUTPUT ${WIFI_FLOW_TARGET}
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/prepare_wifi_facade_target.py ${WIFI_FLOW_TARGET} flow
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/WifiTarget.cpp ${CMAKE_CURRENT_SOURCE_DIR}/wifi_facade_support.inc ${WIFI_PARENT_ORACLE}
-    ${CMAKE_CURRENT_SOURCE_DIR}/prepare_wifi_facade_target.py ${CMAKE_CURRENT_SOURCE_DIR}/prepare.py
+    ${CMAKE_CURRENT_SOURCE_DIR}/wifi_flow.inc ${CMAKE_CURRENT_SOURCE_DIR}/prepare_wifi_facade_target.py ${CMAKE_CURRENT_SOURCE_DIR}/prepare.py
     ${CMAKE_CURRENT_SOURCE_DIR}/wifi_render_original.inc
     ${REPO_ROOT}/src/activities/network/NetworkUiBinding.h ${REPO_ROOT}/src/activities/network/NetworkUiBinding.cpp)
 add_executable(NetworkWifiFlowTarget ${WIFI_FLOW_TARGET} ${NETWORK_RENDER_SOURCES})

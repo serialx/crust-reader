@@ -1458,10 +1458,6 @@ for chain in wifi.values():
     for a, b in zip(chain, chain[1:]):
         if b.startswith("xp_ui::network::wifi_owner::view::bindings::paint::"):
             source = "rust/crates/xp-ui/src/network/wifi_owner/view.rs:386-403"
-        elif b.startswith("WifiPhysical::paint("):
-            source = "src/activities/network/WifiSelectionPhysical.cpp:175"
-        elif a.startswith("freeink::ui::layoutText<") and b.startswith("freeink::ui::GfxRendererTarget::measureText("):
-            source = "src/activities/network/NetworkUiBinding.cpp:14-27"
         else:
             continue
         att["edges"].append(dict(caller=a, callee=b, source=source, kind="Wi-Fi paint dispatch"))

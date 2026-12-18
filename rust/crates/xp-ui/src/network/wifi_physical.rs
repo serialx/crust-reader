@@ -1,6 +1,5 @@
 //! Physical Wi-Fi leaves; Rust owns visit resources.
 use super::wifi_view;
-use crate::scene::{Command, Rect};
 use core::ffi::{c_char, c_void};
 pub const ERROR_GENERAL: u32 = 0x200000;
 pub const ERROR_MISSING: u32 = 0x200001;
@@ -76,7 +75,6 @@ pub struct Physical {
     pub release_resources: unsafe extern "C" fn(*mut c_void),
     pub screen_facts: unsafe extern "C" fn(*mut c_void, *mut wifi_view::Layout),
     pub height: unsafe extern "C" fn(*mut c_void, *const c_char, i32, u8, u8, i16) -> i32,
-    pub paint: unsafe extern "C" fn(*mut c_void, *const Command, Rect, *const PaintData),
     pub read_mac: unsafe extern "C" fn(*mut u8) -> i32,
     pub station_mode: unsafe extern "C" fn(),
     pub disconnect: unsafe extern "C" fn(),
@@ -100,7 +98,7 @@ pub struct Physical {
     pub prepare_result_retire_zc1: unsafe extern "C" fn(*mut c_void, u8, Bytes, Bytes),
 }
 const _: () = {
-    assert!(core::mem::size_of::<Physical>() == 27 * core::mem::size_of::<usize>());
+    assert!(core::mem::size_of::<Physical>() == 26 * core::mem::size_of::<usize>());
     #[cfg(target_pointer_width = "32")]
     {
         assert!(core::mem::size_of::<PaintData>() == 20);

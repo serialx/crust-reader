@@ -280,6 +280,18 @@ unsafe extern "C" fn paint(scene: *const SceneView, p: *const Paint) -> u8 {
     1
 }
 unsafe extern "C" fn refresh(_: u8) {}
+unsafe extern "C" fn wifi_header(_: Rect, title: abi::Text, subtitle: abi::Text, kind: u8) {
+    assert!(matches!(kind, 1 | 2));
+    for label in [title, subtitle] {
+        assert_eq!(unsafe { *label.data.add(label.len) }, 0);
+    }
+}
+unsafe extern "C" fn wifi_footer(labels: *const abi::TerminatedText) {
+    for label in unsafe { core::slice::from_raw_parts(labels, 4) } {
+        let label = label.text();
+        assert_eq!(unsafe { *label.data.add(label.len) }, 0);
+    }
+}
 unsafe extern "C" fn text(_: *const Command, _: Rect, t: abi::Text) {
     assert_eq!(unsafe { *t.data.add(t.len) }, 0);
 }
@@ -501,6 +513,8 @@ fn build_app_kind(wifi: bool) -> &'static App {
     let mut epub = leaves::leaves();
     if wifi {
         state(|s| s.wifi_mode = true);
+        resources.header_draw = wifi_header;
+        resources.footer_draw = wifi_footer;
         runtime.now_ms = super::wifi::tests::now;
         runtime.delay_ms = super::wifi::tests::delay;
         epub.input_snapshot = super::wifi::tests::input_snapshot;

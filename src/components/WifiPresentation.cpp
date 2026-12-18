@@ -2,11 +2,12 @@
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include <Memory.h>
+#include <xp_network_owner.h>
 
 #include "NavigationList.h"
+#include "UITheme.h"
 #include "WifiPresentation.h"
 #include "activities/OwnedLegacyActivity.h"
-#include "activities/network/NetworkUiBinding.h"
 #include "activities/network/WifiSelectionActivity.h"
 
 extern GfxRenderer renderer;
@@ -24,17 +25,23 @@ bool stampWifi(GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCom
                const SleepListLeaf& leaf) {
   struct Widget {
     GfxRenderer& renderer;
-    networkui::Resource resource;
-  } widget{renderer, {static_cast<networkui::Kind>(leaf.iconId), {leaf.labels[0], leaf.labels[1]}}};
+    XpWifiPaintData data;
+  } widget{renderer, {{leaf.labels[0], leaf.labels[1]}, static_cast<uint8_t>(leaf.iconId)}};
   char lines[2][64];
-  if (widget.resource.kind == networkui::Kind::FlowText) {
-    widget.resource.labels[1] = lines[0];
-    widget.resource.labels[2] = lines[1];
+  if (widget.data.kind == XP_WIFI_DRAW_FLOW_TEXT) {
+    widget.data.labels[1] = lines[0];
+    widget.data.labels[2] = lines[1];
   }
   return frame.stamp(
       [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip) {
         auto& w = *static_cast<Widget*>(p);
-        networkui::paint(w.renderer, mappedInputManager, *c, clip, w.resource);
+        const auto& r = c->rect;
+        if (w.data.kind == XP_WIFI_DRAW_SUBHEADER)
+          GUI.drawSubHeader(w.renderer, Rect{r.x, r.y, r.w, r.h}, w.data.labels[0], w.data.labels[1]);
+        else if (w.data.kind == XP_WIFI_DRAW_HELP)
+          GUI.drawHelpText(w.renderer, Rect{r.x, r.y, r.w, r.h}, w.data.labels[0]);
+        else
+          xp_wifi_replay_text(c, clip, &w.data);
       },
       &widget, c, clip);
 }
@@ -60,7 +67,7 @@ bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
     }
     default:
       leaf.kind = SleepListLeaf::Kind::Custom;
-      leaf.iconId = static_cast<uint32_t>(networkui::wifiKind(data.kind));
+      leaf.iconId = data.kind;
       leaf.custom = stampWifi;
       if (data.kind == XP_WIFI_DRAW_SUBHEADER) leaf.labels[1] = data.labels[1];
       break;

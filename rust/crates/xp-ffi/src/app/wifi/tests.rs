@@ -5,10 +5,10 @@ use std::{cell::RefCell, vec, vec::Vec};
 use xp_ui::{
     app::Services as _,
     network::{
-        wifi_physical::{Bytes, Diagnostic, PaintData},
+        wifi_physical::{Bytes, Diagnostic},
         wifi_view,
     },
-    scene::{Command, Rect},
+    scene::Rect,
 };
 #[derive(Clone, Debug, PartialEq)]
 struct ResultValue {
@@ -128,7 +128,6 @@ static XP_WIFI_PHYSICAL: Physical = Physical {
     release_resources: c!(a:*mut c_void;();|_|event("sdk_release")),
     screen_facts: c!(a:*mut c_void,b:*mut wifi_view::Layout;();|_,out|{let mut l=wifi_view::Layout::default();let r=Rect{x:0,y:0,w:480,h:800};l.base.safe=r;l.base.list.screen=r;l.base.list.area=r;l.base.list.row_height=40;l.base.header_height=40;l.base.tab_height=24;l.base.spacing=8;unsafe{out.write(l)};}),
     height: c!(a:*mut c_void,b:*const core::ffi::c_char,c:i32,d:u8,e:u8,f:i16;i32;|_,_,_,_,_,_|20),
-    paint: c!(a:*mut c_void,b:*const Command,c:Rect,d:*const PaintData;();|_,_,_,_|()),
     read_mac: c!(a:*mut u8;i32;|out|{unsafe{ptr::write_bytes(out,0,6)};0}),
     station_mode: c!(;();||()),
     disconnect: c!(;();||event("disconnect")),

@@ -191,8 +191,7 @@ pub unsafe extern "C" fn xp_assets_qr_draw(
     );
 }
 
-/// Paint the stock module rectangles into the detached sleep band.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+/// Paint borrowed modules into the live framebuffer or a detached sleep band.
 #[no_mangle]
 pub unsafe extern "C" fn xp_assets_qr_band(
     target: *const xp_core::glyph::GlyphTarget,

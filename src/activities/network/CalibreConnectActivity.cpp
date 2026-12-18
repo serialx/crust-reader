@@ -331,9 +331,7 @@ bool CalibreConnectActivity::describe(void* context, const XpUiCommand& c, Sleep
         return frame.stamp(
             [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect) {
               const auto& data = *static_cast<Progress*>(p);
-              const auto& r = c->rect;
-              BaseTheme::paintProgressBar(data.renderer, Rect{r.x, r.y, r.w, r.h}, data.leaf.progress.received,
-                                          data.leaf.progress.total);
+              networkui::progress(data.renderer, c->rect, data.leaf.progress.received, data.leaf.progress.total);
             },
             &data, c, clip);
       };
@@ -486,56 +484,56 @@ void CalibreConnectActivity::render(RenderLock&&) {
 #endif
 }
 XpUiPaint CalibreConnectActivity::rustResources() {
-  return {
-      this, nullptr, nullptr,
-      [](void*, uint32_t handle, uint32_t generation) -> uint8_t {
-        return generation == 1 && (handle == XP_UI_NETWORK_HEADER || handle == XP_UI_NETWORK_FOOTER ||
-                                   (handle >= XP_UI_CALIBRE_SUBHEADER && handle <= XP_UI_CALIBRE_COMPLETED_TEXT));
-      },
-      [](void* context, const XpGlyphTarget*, const XpUiCommand* command, XpUiRect clip) {
-        auto& self = *static_cast<CalibreConnectActivity*>(context);
-        const auto& r = command->rect;
-        using networkui::Kind;
-        networkui::Resource resource{Kind::Text};
-        switch (command->resource) {
-          case XP_UI_NETWORK_HEADER:
-            resource = {Kind::Header, {tr(STR_CALIBRE_WIRELESS)}};
-            break;
-          case XP_UI_NETWORK_FOOTER: {
-            resource = {Kind::Footer, {tr(STR_EXIT), "", "", ""}};
-            break;
-          }
-          case XP_UI_CALIBRE_SUBHEADER: {
-            const auto label = std::string(tr(STR_IP_ADDRESS_PREFIX)) + self.connectedIP;
-            networkui::paint(self.renderer, self.mappedInput, *command, clip,
-                             {Kind::Subheader, {self.connectedSSID.c_str(), label.c_str()}});
-            return;
-          }
-          case XP_UI_CALIBRE_PROGRESS:
-            networkui::paint(self.renderer, self.mappedInput, *command, clip,
-                             {Kind::Progress, {}, nullptr, self.renderingState.received, self.renderingState.total});
-            std::string().swap(self.paintingUploadLabel);
-            return;
-          case XP_UI_CALIBRE_RECEIVING_TEXT: {
-            auto& label = self.paintingUploadLabel;
-            std::string(tr(STR_CALIBRE_RECEIVING)).swap(label);
-            if (!self.currentUploadName.empty()) {
-              label += ": " + self.currentUploadName;
-              label = self.renderer.truncatedText(SMALL_FONT_ID, label.c_str(), r.w - r.x * 2, EpdFontFamily::REGULAR);
+  return {this, nullptr, nullptr,
+          [](void*, uint32_t handle, uint32_t generation) -> uint8_t {
+            return generation == 1 && (handle == XP_UI_NETWORK_HEADER || handle == XP_UI_NETWORK_FOOTER ||
+                                       (handle >= XP_UI_CALIBRE_SUBHEADER && handle <= XP_UI_CALIBRE_COMPLETED_TEXT));
+          },
+          [](void* context, const XpGlyphTarget*, const XpUiCommand* command, XpUiRect clip) {
+            auto& self = *static_cast<CalibreConnectActivity*>(context);
+            const auto& r = command->rect;
+            using networkui::Kind;
+            networkui::Resource resource{Kind::Text};
+            switch (command->resource) {
+              case XP_UI_NETWORK_HEADER:
+                resource = {Kind::Header, {tr(STR_CALIBRE_WIRELESS)}};
+                break;
+              case XP_UI_NETWORK_FOOTER: {
+                resource = {Kind::Footer, {tr(STR_EXIT), "", "", ""}};
+                break;
+              }
+              case XP_UI_CALIBRE_SUBHEADER: {
+                const auto label = std::string(tr(STR_IP_ADDRESS_PREFIX)) + self.connectedIP;
+                networkui::paint(self.renderer, self.mappedInput, *command, clip,
+                                 {Kind::Subheader, {self.connectedSSID.c_str(), label.c_str()}});
+                return;
+              }
+              case XP_UI_CALIBRE_PROGRESS:
+                BaseTheme::logProgressBar(self.renderingState.received, self.renderingState.total);
+                networkui::progress(self.renderer, r, self.renderingState.received, self.renderingState.total);
+                std::string().swap(self.paintingUploadLabel);
+                return;
+              case XP_UI_CALIBRE_RECEIVING_TEXT: {
+                auto& label = self.paintingUploadLabel;
+                std::string(tr(STR_CALIBRE_RECEIVING)).swap(label);
+                if (!self.currentUploadName.empty()) {
+                  label += ": " + self.currentUploadName;
+                  label =
+                      self.renderer.truncatedText(SMALL_FONT_ID, label.c_str(), r.w - r.x * 2, EpdFontFamily::REGULAR);
+                }
+                resource.labels[0] = label.c_str();
+                break;
+              }
+              case XP_UI_CALIBRE_COMPLETED_TEXT: {
+                std::string msg = std::string(tr(STR_CALIBRE_RECEIVED)) + self.lastCompleteName;
+                msg = self.renderer.truncatedText(SMALL_FONT_ID, msg.c_str(), r.w - r.x * 2, EpdFontFamily::REGULAR);
+                networkui::paint(self.renderer, self.mappedInput, *command, clip, {Kind::Text, {msg.c_str()}});
+                return;
+              }
+              default:
+                resource.labels[0] = text(command->resource);
+                break;
             }
-            resource.labels[0] = label.c_str();
-            break;
-          }
-          case XP_UI_CALIBRE_COMPLETED_TEXT: {
-            std::string msg = std::string(tr(STR_CALIBRE_RECEIVED)) + self.lastCompleteName;
-            msg = self.renderer.truncatedText(SMALL_FONT_ID, msg.c_str(), r.w - r.x * 2, EpdFontFamily::REGULAR);
-            networkui::paint(self.renderer, self.mappedInput, *command, clip, {Kind::Text, {msg.c_str()}});
-            return;
-          }
-          default:
-            resource.labels[0] = text(command->resource);
-            break;
-        }
-        networkui::paint(self.renderer, self.mappedInput, *command, clip, resource);
-      }};
+            networkui::paint(self.renderer, self.mappedInput, *command, clip, resource);
+          }};
 }

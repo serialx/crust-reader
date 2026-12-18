@@ -226,7 +226,6 @@ extern "C" __attribute__((weak)) const XpWifiPhysical XP_WIFI_PHYSICAL = {
     [](void*) { std::abort(); },
     [](void*, XpUiWifiLayout*) { std::abort(); },
     [](void*, const char*, int32_t, uint8_t, uint8_t, int16_t) -> int32_t { std::abort(); },
-    [](void*, const XpUiCommand*, XpUiRect, const XpWifiPaintData*) { std::abort(); },
     [](uint8_t*) -> int32_t { std::abort(); },
     [] { std::abort(); },
     [] { std::abort(); },

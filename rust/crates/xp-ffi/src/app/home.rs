@@ -868,6 +868,11 @@ impl PaintContext<'_> {
                             data: core::ptr::null(),
                             len: 0,
                         }),
+                        abi::Text {
+                            data: core::ptr::null(),
+                            len: 0,
+                        },
+                        0,
                     )
                 };
             }

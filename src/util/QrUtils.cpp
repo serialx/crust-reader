@@ -40,24 +40,40 @@ bool QrUtils::encodeQrBitmap(const std::string& text, uint8_t* bitmap, size_t ca
   return xp_assets_qr_bitmap(reinterpret_cast<const uint8_t*>(text.data()), text.size(), bitmap, capacity, &modules,
                              nullptr, encode);
 }
+namespace {
+bool prepareQr(const uint8_t* text, size_t textLength, std::unique_ptr<uint8_t[]>& bitmap, size_t& bytes,
+               uint8_t& size) {
+  uint8_t version = 0;
+  size_t length = 0;
+  bytes = xp_assets_qr_plan(text, textLength, &version, &length);
+  bitmap = makeUniqueNoThrow<uint8_t[]>(bytes);
+  if (!bitmap) {
+    LOG_ERR("QR", "Failed to allocate QR bitmap (%u bytes)", static_cast<unsigned>(bytes));
+    return false;
+  }
+  bool scratchAllocationFailed = false;
+  if (!xp_assets_qr_bitmap(text, textLength, bitmap.get(), bytes, &size, &scratchAllocationFailed, encode)) {
+    if (!scratchAllocationFailed) LOG_ERR("QR", "Text too large for QR Code version %d", version);
+    return false;
+  }
+  return true;
+}
+}  // namespace
+void QrUtils::drawQrCode(const XpGlyphTarget* target, XpUiRect bounds, const std::string& text) {
+  std::unique_ptr<uint8_t[]> bitmap;
+  size_t bytes = 0;
+  uint8_t size = 0;
+  if (prepareQr(reinterpret_cast<const uint8_t*>(text.data()), text.size(), bitmap, bytes, size))
+    xp_assets_qr_band(target, bitmap.get(), bytes, size, bounds.x, bounds.y, bounds.w, bounds.h);
+}
 void QrUtils::drawQrCode(const GfxRenderer& renderer, const Rect& bounds, const std::string& text) {
   drawQrBytes(renderer, bounds, reinterpret_cast<const uint8_t*>(text.data()), text.size());
 }
 void QrUtils::drawQrBytes(const GfxRenderer& renderer, const Rect& bounds, const uint8_t* text, size_t textLength) {
-  uint8_t version = 0;
-  size_t length = 0;
-  const size_t bytes = xp_assets_qr_plan(text, textLength, &version, &length);
-  const auto bitmap = makeUniqueNoThrow<uint8_t[]>(bytes);
-  if (!bitmap) {
-    LOG_ERR("QR", "Failed to allocate QR bitmap (%u bytes)", static_cast<unsigned>(bytes));
-    return;
-  }
+  std::unique_ptr<uint8_t[]> bitmap;
+  size_t bytes = 0;
   uint8_t size = 0;
-  bool scratchAllocationFailed = false;
-  if (!xp_assets_qr_bitmap(text, textLength, bitmap.get(), bytes, &size, &scratchAllocationFailed, encode)) {
-    if (!scratchAllocationFailed) LOG_ERR("QR", "Text too large for QR Code version %d", version);
-    return;
-  }
+  if (!prepareQr(text, textLength, bitmap, bytes, size)) return;
   xp_assets_qr_draw(bitmap.get(), bytes, size, bounds.x, bounds.y, bounds.width, bounds.height,
                     const_cast<GfxRenderer*>(&renderer), draw);
 }

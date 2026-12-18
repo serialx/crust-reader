@@ -46,7 +46,6 @@ physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_ba
 deferred EPUB.popup_process_render R5 # Deferred preview/popup/end-of-book path.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.
 deferred Legacy.create R7 # Deferred legacy activity factory including XTC/TOC; static closure spans all activities.
-inherited WiFi.paint R1b # Shared SDK UI font references; references are not proof of execution.
 inherited WiFi.plugin_drain R3a # Native persistence/state/store or shared app relay.
 inherited XP_WIFI_PHYSICAL R3a # Native persistence/state/store or shared app relay.
 inherited xp_native_render_target R1b # Target query references font paths; audit says the branch is unreachable.
@@ -333,8 +332,6 @@ owned EPUB.child_wifi xp_book_bidi_should_shape textm # The checked label hook t
 owned EPUB.end_paint xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.popup_process_render xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned Legacy.create xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned WiFi.paint xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned XP_WIFI_PHYSICAL xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_home_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_render_target xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
@@ -367,7 +364,6 @@ owned xp_native_simple_band_prepare xp_hal_power_battery power # Capture the vis
 owned xp_native_simple_band_prepare xp_i18n_get i18n # Resolve the frozen screen title before transfer.
 owned xp_native_simple_band_prepare xp_assets_qr_plan qr # Size the compact QR module array before admission.
 owned xp_native_simple_band_prepare xp_assets_qr_bitmap qr # Encode the frozen payload into owned module bits before pinning.
-owned xp_native_simple_band_prepare xp_assets_qr_draw qr # Draw the already encoded module array into a panel strip.
 owned EPUB.child_sync xp_font_screen_end font_runtime # Require complete SD pixels before admitting the screen scene.
 owned EPUB.child_sync xp_font_screen_pin_resident font_runtime # Freeze screen text with physical SD misses disabled.
 owned EPUB.child_sync xp_font_screen_scan_pixels font_runtime # Collect SD glyphs without storage inside the widget.
@@ -724,9 +720,6 @@ owned xp_native_join_network_handoff xp_sd_font_prewarm font_sd # Prepare fonts 
 
 import xp_native_wifi_handoff # Transfer the displayed Wi-Fi operands before Settings restarts. No callbacks are passed.
 owned xp_native_wifi_handoff xp_app_event app # The temporary native row adapter references Activity's event vtable. Rebuilding only calls its layout and resource methods.
-owned xp_native_wifi_handoff xp_assets_qr_bitmap qr # The shared widget binding includes QR rendering. The Wi-Fi selector draws names and status text.
-owned xp_native_wifi_handoff xp_assets_qr_draw qr # The shared widget binding includes the QR branch.
-owned xp_native_wifi_handoff xp_assets_qr_plan qr # The shared widget binding includes QR layout.
 owned xp_native_wifi_handoff xp_book_bidi_should_shape textm # Shape translated selector labels during reconstruction.
 owned xp_native_wifi_handoff xp_display_execute display # The shared presenter references display transport. Only the popup consumer installs the reconstructed rows.
 owned xp_native_wifi_handoff xp_display_execute_source display # The shared presenter references source transport. Only the popup consumer installs the reconstructed rows.
@@ -1171,3 +1164,7 @@ owned xp_native_toolbar_prepare xp_native_title_width textm # Measure a synchron
 owned xp_native_wifi_handoff xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_home_band_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_home_band_prepare xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
+owned Legacy.create xp_assets_qr_band qr # Draw the web server's borrowed modules into the current target.
+owned Legacy.create xp_ui_network_calibre_progress ui # Compute the Calibre bar and label from the current transfer sample.
+owned xp_native_simple_band_prepare xp_wifi_replay_text ui # Paint borrowed Wi-Fi labels during synchronous band preparation.
+owned xp_native_wifi_handoff xp_wifi_replay_text ui # Replay borrowed selector labels before releasing the saved view.

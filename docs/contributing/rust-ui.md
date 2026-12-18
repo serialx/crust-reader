@@ -40,7 +40,10 @@ Wi-Fi selection is a Rust `StableOwner` in `app/wifi`.
 static mutex and auto-connect input. Native result transport remains for compatibility.
 The shell supplies screen, theme and language facts. Rust uses the app font registry
 to measure label widths and line heights, then sets the touch row and preview heights.
-The SDK target still measures wrapped text.
+The physical table still measures wrapped heights. Rust paints selector labels through
+the App text painter. Buffered headers reserve space for the count in Rust.
+Band headers keep the shared sampled header. The selector draws the MAC line
+and uses the Rust button hints on both paths.
 
 Saved credentials live in `xp-ffi/src/settings/wifi.rs`. The selector, web
 handlers and sleep join use the same Rust rows. In `settings/sleep_network.rs`,
@@ -54,14 +57,21 @@ protects snapshots and mutations and is released before SD writes. The native
 `XP_WIFI_STORAGE` table supplies blocking mutex operations, file buffers and HAL
 calls, the eFuse key, mbedTLS base64 and diagnostics.
 
-Wi-Fi Save and Forget dialogs use the SDK's FlowText layout. Layout finishes before
-their lines are painted, so SDK layout scratch is absent during cold glyph loads.
+Wi-Fi Save and Forget dialogs use the SDK's line breaks and alignment rules in
+`xp-ffi/src/app/wifi/paint.rs`. Layout finishes before painting, so cold glyph
+loads do not keep the fitting scratch on the stack.
 The owner lends its two 64-byte header buffers after the headers have painted;
 the next frame rebuilds both headers. Only FlowText treats paint labels 1 and 2
 as mutable scratch, borrowed synchronously without adding ABI fields. Its callers
 emit at most two lines from a 32-byte SSID plus a translated prefix, or a translated
 title. Translation and lifetime tests enforce the buffer bound; this loan is not
 a general replacement for the SDK's 16-line, 220-byte layout capacity.
+
+The saved Wi-Fi view replays borrowed text through the same Rust painter.
+Calibre uses `xp_ui_network_calibre_progress` for the bar and percentage label
+in both live and recorded scenes. The web server borrows the encoded QR modules
+for `xp_assets_qr_band` on a framebuffer. Its band presenter still records the
+modules before transfer.
 
 ## Application ownership
 

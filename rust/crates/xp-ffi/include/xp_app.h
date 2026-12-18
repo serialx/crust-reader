@@ -388,7 +388,7 @@ typedef struct {
   XpAppLanguage language;
 #endif
 #ifdef XP_APP_TEST
-  void (*header_draw)(XpUiRect rect, XpAppText title);
+  void (*header_draw)(XpUiRect rect, XpAppText title, XpAppText subtitle, uint8_t kind);
   void (*footer_draw)(const XpAppText labels[4]);
   // Fixture-only callbacks (HOST-RETIRE); shipping composes directly in Rust.
   XpUiRect (*popup_draw)(XpAppText text);

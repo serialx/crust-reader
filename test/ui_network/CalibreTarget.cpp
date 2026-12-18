@@ -63,9 +63,13 @@ struct {
     allocations::Pause pause;
     chrome.push_back("sub:" + rectText(r) + ":" + a + ":" + b);
   }
-  void drawProgressBar(GfxRenderer&, Rect r, size_t a, size_t b) {
+  void drawProgressBar(GfxRenderer& renderer, Rect r, size_t a, size_t b) {
     allocations::Pause pause;
-    chrome.push_back("progress:" + rectText(r) + ":" + std::to_string(a) + ":" + std::to_string(b));
+    const int percent = static_cast<int>(uint64_t(a) * 100 / b);
+    renderer.drawRect(r.x, r.y, r.width, r.height);
+    const int filled = (r.width - 4) * percent / 100;
+    if (filled > 0) renderer.fillRect(r.x + 2, r.y + 2, filled, r.height - 4);
+    renderer.drawCenteredText(UI_10_FONT_ID, r.y + r.height + 15, (std::to_string(percent) + "%").c_str());
   }
   void drawButtonHints(GfxRenderer&, const char* a, const char* b, const char* c, const char* d) {
     allocations::Pause pause;
@@ -80,6 +84,9 @@ struct MappedInputManager {
     const char* btn4;
   };
   Labels mapLabels(const char* a, const char* b, const char* c, const char* d) const { return {a, b, c, d}; }
+};
+struct BaseTheme {
+  static void logProgressBar(size_t, size_t) {}
 };
 enum class CalibreConnectState { WIFI_SELECTION, SERVER_STARTING, SERVER_RUNNING, ERROR };
 struct Original {
@@ -178,6 +185,11 @@ int main() {
               ++cases;
             }
   for (int width : {480, 528, 792, 800}) {
+    for (uint32_t n = 0; n <= 100; ++n) {
+      const auto bar = xp_ui_network_calibre_progress({16, 100, int16_t(width), 8}, n * 40000000u, 4000000000u);
+      assert(bar.fill.w == (width - 4) * int(n) / 100 && bar.label_y == 123);
+      assert(std::to_string(n) + "%" == bar.label);
+    }
     XpUiCalibreState state{};
     state.phase = XP_UI_CALIBRE_RUNNING;
     state.received = 42;

@@ -316,7 +316,7 @@ impl<H: Host> Wifi<H> {
     }
     fn paint_resource(&self, command: &Command, clip: Rect) {
         if let Some(ref data) = self.labels(command, None) {
-            unsafe { (self.physical().paint)(self.object(), command, clip, data) };
+            unsafe { self.host.paint_label(command, clip, data) };
         }
     }
 }

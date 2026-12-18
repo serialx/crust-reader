@@ -639,7 +639,7 @@ XpUiPaint CrossPointWebServerActivity::rustResources() {
             return generation == 1 && (handle == XP_UI_NETWORK_HEADER || handle == XP_UI_NETWORK_FOOTER ||
                                        (handle >= XP_UI_WEB_SUBHEADER && handle <= XP_UI_WEB_ALTERNATE_URL));
           },
-          [](void* context, const XpGlyphTarget*, const XpUiCommand* command, XpUiRect clip) {
+          [](void* context, const XpGlyphTarget* target, const XpUiCommand* command, XpUiRect clip) {
             auto& self = *static_cast<CrossPointWebServerActivity*>(context);
             using networkui::Kind;
             networkui::Resource resource{Kind::Text};
@@ -665,8 +665,8 @@ XpUiPaint CrossPointWebServerActivity::rustResources() {
                 break;
               case XP_UI_WEB_WIFI_QR:
                 self.wifiConfig.emplace(std::string("WIFI:T:nopass;S:") + self.connectedSSID + ";;");
-                resource = {Kind::Qr, {}, &*self.wifiConfig};
-                break;
+                QrUtils::drawQrCode(target, command->rect, *self.wifiConfig);
+                return;
               case XP_UI_WEB_SSID_TEXT:
                 resource.labels[0] = self.connectedSSID.c_str();
                 break;
@@ -682,8 +682,8 @@ XpUiPaint CrossPointWebServerActivity::rustResources() {
                   self.alternateUrl.emplace(tr(STR_OR_HTTP_PREFIX) + self.connectedIP + "/");
                 } else
                   self.primaryUrl.emplace("http://" + self.connectedIP + "/");
-                resource = {Kind::Qr, {}, &*self.primaryUrl};
-                break;
+                QrUtils::drawQrCode(target, command->rect, *self.primaryUrl);
+                return;
               case XP_UI_WEB_PRIMARY_URL:
                 resource.labels[0] = self.primaryUrl->c_str();
                 break;

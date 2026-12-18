@@ -15,6 +15,7 @@ use xp_ui::{
     },
     scene::Refresh,
 };
+mod paint;
 extern "C" {
     static XP_WIFI_PHYSICAL: Physical;
 }
@@ -58,6 +59,14 @@ unsafe impl Host for NativeHost {
     }
     fn object(&self) -> *mut c_void {
         self.object.as_ptr()
+    }
+    unsafe fn paint_label(
+        &self,
+        command: &xp_ui::scene::Command,
+        clip: xp_ui::scene::Rect,
+        data: &xp_ui::network::wifi_physical::PaintData,
+    ) {
+        paint::label(self, command, clip, data);
     }
     fn width(&self, text: &[u8], font: i32, bold: u8) -> i32 {
         unsafe {

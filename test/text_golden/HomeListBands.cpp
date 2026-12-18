@@ -16,6 +16,7 @@
 #include <xp_ui_boot.h>
 #include <xp_ui_dictionary.h>
 #include <xp_ui_home.h>
+#include <xp_ui_network.h>
 
 #include <algorithm>
 #include <cassert>
@@ -292,9 +293,45 @@ extern "C" uint8_t xp_native_render_target(XpPageTarget* out, XpUiPaint*) {
   headerRenderer->pageTarget(*out, false);
   return headerRenderer->getFontCacheManager() != nullptr;
 }
-extern "C" void xp_app_test_header(const XpHeaderServices*, XpUiRect, XpAppText, bool, bool);
+extern "C" void xp_app_test_header(const XpHeaderServices*, XpUiRect, XpAppText, XpAppText, bool, bool);
+extern "C" void xp_app_test_wifi_subheader(const XpAppResources*, const XpUiWifiLayout*, XpUiRect, const char*);
 
-void bufferedHeaders(Fixture& f) {
+void wifiSubheaders(Fixture& f, const ThemeMetrics& theme) {
+  auto app = appTestResources();
+  app.text_width = [](XpAppText t, int32_t font, uint8_t) -> int32_t {
+    assert(t.data[t.len] == 0);
+    return headerRenderer->getTextWidth(font, reinterpret_cast<const char*>(t.data));
+  };
+  app.text_draw = [](const XpUiCommand* c, XpUiRect, XpAppText t) {
+    assert(t.data[t.len] == 0);
+    headerRenderer->drawText(c->font, c->rect.x, c->rect.y, reinterpret_cast<const char*>(t.data));
+  };
+  XpUiWifiLayout layout{};
+  layout.base.side_padding = theme.contentSidePadding;
+  layout.base.fixed_font = UI_10_FONT_ID;
+  layout.legacy_body_font = UI_12_FONT_ID;
+  layout.theme = &theme == &LyraMetrics::values          ? 1
+                 : &theme == &Lyra3CoversMetrics::values ? 2
+                 : &theme == &RoundedRaffMetrics::values ? 3
+                                                         : 0;
+  const auto native = layout.theme == 1 || layout.theme == 2 ? LyraThemeDrawSubHeader : drawSubHeader;
+  for (bool inverted : {false, true}) {
+    display.inverted = inverted;
+    for (const char* label : {"MAC: 00:11:22:33:44:55", "عنوان 00:11:22:33:44:55", ""}) {
+      for (int width : {50, 173, 472}) {
+        const Rect rect{3, 90, width, 34};
+        display.pixels.fill(0x69);
+        native(f.renderer, rect, label, "");
+        const auto expected = display.pixels;
+        display.pixels.fill(0x69);
+        xp_app_test_wifi_subheader(&app, &layout, {3, 90, static_cast<int16_t>(width), 34}, label);
+        assert(display.pixels == expected);
+      }
+    }
+  }
+}
+
+void bufferedHeaders(Fixture& f, bool wifi = false) {
   halClock.fixedMinute = -1;
   headerRenderer = &f.renderer;
   auto services = XP_HEADER_SERVICES;
@@ -308,13 +345,17 @@ void bufferedHeaders(Fixture& f) {
   for (const auto* theme :
        {&BaseMetrics::values, &LyraMetrics::values, &Lyra3CoversMetrics::values, &RoundedRaffMetrics::values}) {
     setHeaderTheme(*theme);
-    for (int mode = 0; mode < 3; ++mode) {
+    if (wifi) wifiSubheaders(f, *theme);
+    for (int mode = wifi ? 3 : 0; mode < (wifi ? 5 : 3); ++mode) {
+      const char* count = mode == 3 ? "17" : mode == 4 ? "" : nullptr;
+      const XpAppText trailing{reinterpret_cast<const uint8_t*>(count), count ? strlen(count) : 0};
       const bool list = mode == 2;
       const bool back = mode != 0;
       const XpUiRect bounds{3, 4, 231, static_cast<int16_t>(mode == 0 ? 42 : 86)};
       const Rect expectedRect = list ? UITheme::getInstance().getHeaderRect(f.renderer, true, false)
                                      : Rect{bounds.x, bounds.y, bounds.w, bounds.h};
       for (const char* title : titles) {
+        if (count && !title) continue;
         // Give Rust a bounded span with a visible sentinel beyond its end.
         std::string span = title ? title : "";
         span += '!';
@@ -329,14 +370,24 @@ void bufferedHeaders(Fixture& f) {
           SETTINGS.hideBatteryPercentage = (mask & 4) ? Hide::SHOW : Hide::HIDE_ALWAYS;
           halClock.reset();
           display.pixels.fill(0x69);
-          legacyDrawHeader(f.renderer, expectedRect, title, nullptr, back);
+          if (wifi) {
+            const auto spec = uiScaleSpec();
+            fui::GfxRendererFrame<1> ui(f.renderer, spec.smallFontId, spec.bodyFontId, spec.titleFontId);
+            ui.target.setFont(fui::GfxRendererTarget::FONT_SMALL, SMALL_FONT_ID);
+            ui.target.setFont(fui::GfxRendererTarget::FONT_LABEL, SMALL_FONT_ID);
+            fui::HeaderProps props;
+            const auto band = BaseTheme::prepareHeader(f.renderer, expectedRect, title, count, back, ui.target, props);
+            fui::header(ui.frame, band, props);
+          } else {
+            legacyDrawHeader(f.renderer, expectedRect, title, nullptr, back);
+          }
           const auto expected = display.pixels;
           const auto hit = std::array{HeaderBackTapTarget::x, HeaderBackTapTarget::y, HeaderBackTapTarget::w};
           halClock.reset();
           powerManager.samples = gpio.samples = 0;
           display.pixels.fill(0x69);
           HeaderBackTapTarget::set(0, 0, 1, 1);
-          xp_app_test_header(&services, bounds, label, back, list);
+          xp_app_test_header(&services, bounds, label, trailing, back, list);
           assert(powerManager.samples == 1 && gpio.samples == 1);
           assert(halClock.samples == unsigned(SETTINGS.clockShowInHeader));
           assert(HeaderBackTapTarget::w == hit[2]);
@@ -1182,7 +1233,17 @@ int main(int argc, char** argv) {
     guardScreens(f, argv[1]);
     return 0;
   }
+  // Different line heights catch a count centered on the band instead of bottom-aligned.
+  Fixture wifi;
+  wifi.renderer.begin();
+  static EpdFont small(&ubuntu_8_regular), large(&ubuntu_12_regular), largeBold(&ubuntu_12_bold);
+  wifi.renderer.insertFont(SMALL_FONT_ID, EpdFontFamily(&small));
+  wifi.renderer.insertFont(UI_10_FONT_ID, EpdFontFamily(&regular, &bold));
+  wifi.renderer.insertFont(UI_12_FONT_ID, EpdFontFamily(&large, &largeBold));
   for (int orientation = 0; orientation < 4; ++orientation) {
+    wifi.renderer.setOrientation(static_cast<GfxRenderer::Orientation>(orientation));
+    wifi.renderer.setClipRect(0, 0, wifi.renderer.getScreenWidth(), wifi.renderer.getScreenHeight());
+    bufferedHeaders(wifi, true);
     f.renderer.setOrientation(static_cast<GfxRenderer::Orientation>(orientation));
     f.renderer.setClipRect(0, 0, f.renderer.getScreenWidth(), f.renderer.getScreenHeight());
     splash(f);

@@ -49,6 +49,15 @@ pub unsafe trait Host {
         unsafe { alloc::alloc::alloc(layout) }
     }
     fn physical(&self) -> &Physical;
+    /// # Safety
+    /// The render lock protects all terminated labels. FlowText lends two disjoint
+    /// writable 64-byte buffers until this call returns.
+    unsafe fn paint_label(
+        &self,
+        command: &Command,
+        clip: crate::scene::Rect,
+        data: &super::wifi_physical::PaintData,
+    );
     fn object(&self) -> *mut c_void;
     fn screen_facts(&self) -> wifi_view::Layout {
         let mut out = core::mem::MaybeUninit::uninit();

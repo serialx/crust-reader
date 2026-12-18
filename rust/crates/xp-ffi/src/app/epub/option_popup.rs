@@ -32,10 +32,9 @@ impl EpubSession {
     }
 }
 
-// Each shape borrows just the current strip. Release it before the next font call.
 #[inline(never)]
 unsafe fn shape(rect: Rect, paint: u8, radius: u8, width: u8) {
-    let cmd = Command {
+    crate::app::scene::shape(&Command {
         kind: if width == 0 { Kind::Fill } else { Kind::Stroke } as u8,
         rect,
         paint,
@@ -43,32 +42,7 @@ unsafe fn shape(rect: Rect, paint: u8, radius: u8, width: u8) {
         width,
         corners: 15,
         ..Command::default()
-    };
-    let mut target = MaybeUninit::uninit();
-    let cache = crate::page_render::direct::xp_native_render_target(
-        target.as_mut_ptr(),
-        core::ptr::null_mut(),
-    ) != 0;
-    let target = target.assume_init_ref();
-    let g = &target.glyphs;
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    if let Some(plan) = (crate::app::text_paint::XP_APP_TEXT_FACTS.plan)(target.native)
-        .cast::<crate::ui_plan::Plan>()
-        .as_mut()
-    {
-        crate::ui_plan::xp_ui_plan_shape(plan, &cmd, g.clip, g.orientation);
-        return;
-    }
-    if g.buffer.is_null()
-        || (cfg!(feature = "band-only") && g.strip == 0)
-        || (cache && crate::font_runtime::scanning(target.fonts) != 0)
-    {
-        return;
-    }
-    let bytes = core::slice::from_raw_parts_mut(g.buffer, g.buffer_len as usize);
-    if let Some(mut strip) = xp_core::strip::Strip::new(core::ptr::read(g), bytes) {
-        xp_ui::draw::geometry(&mut strip, &cmd);
-    }
+    });
 }
 
 // The SDK centers each wrapped title line by its advance, even a lone digit.

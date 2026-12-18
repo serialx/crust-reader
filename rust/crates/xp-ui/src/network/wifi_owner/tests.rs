@@ -494,6 +494,20 @@ fn flow_text_loans_fit_every_language_and_headers_are_restored_on_repaint() {
 #[test]
 fn all_translations_fit_inline_mac_and_count_buffers_and_render_every_phase() {
     for language in 0..xp_core::i18n::LANGUAGE_COUNT {
+        for id in [
+            xp_core::i18n::ids::STR_WIFI_NETWORKS,
+            xp_core::i18n::ids::STR_NETWORK_LEGEND,
+            xp_core::i18n::ids::STR_SCANNING,
+            xp_core::i18n::ids::STR_FINDING_SAVED_WIFI,
+            xp_core::i18n::ids::STR_CONNECTING,
+            xp_core::i18n::ids::STR_CONNECTING_SAVED_WIFI,
+        ] {
+            let text = unsafe { CStr::from_ptr(xp_core::i18n::get(language, id)) };
+            assert!(
+                text.to_bytes().len() + 5 <= 80,
+                "two terminators and an ellipsis"
+            );
+        }
         let mut mac = [0; 64];
         let mut count = [0; 64];
         view::mac(&mut mac, language, &[0xff; 6], true);

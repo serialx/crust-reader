@@ -68,6 +68,7 @@ struct Rectangle {
 Rectangle rect(XpUiRect r) { return {r.x, r.y, r.w, r.h}; }
 XpUiRect rect(Rectangle r) { return {int16_t(r.x), int16_t(r.y), int16_t(r.w), int16_t(r.h)}; }
 struct Gui {
+  void drawSubHeader(Renderer&, Rectangle, const char*, const char*) { std::abort(); }
   void drawHeader(Renderer&, Rectangle, const char* s, const char*, bool) { read(s); }
   Rectangle drawPopup(Renderer&, const char* s) {
     read(s);
@@ -173,7 +174,7 @@ static void verify(XpAppText value, const std::string& bytes) {
   reads.clear();
   delete static_cast<BitmapReader*>(app_bitmap_open(value));
   assert(reads == std::vector<std::string>({"HOME", expected}));
-  check([&] { app_header_draw({}, value); }, 1);
+  check([&] { app_header_draw({}, value, {}, 0); }, 1);
   check([&] { app_popup_draw(value); }, 1);
   check(
       [&] {

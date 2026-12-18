@@ -13,6 +13,5 @@ Path(sys.argv[1]).write_text(source)
 
 header = re.sub(r'^#pragma[^\n]*\n', '', (ROOT/'src/activities/network/NetworkUiBinding.h').read_text(), flags=re.M)
 binding = re.sub(r'^#include[^\n]*\n', '', (ROOT/'src/activities/network/NetworkUiBinding.cpp').read_text(), flags=re.M)
-binding = "namespace QrUtils {void drawQrCode(const GfxRenderer&, const Rect&, const std::string&) {std::abort();}}\n" + binding
 source = source.replace("// SHARED_BINDING", header+"\n"+binding)
 Path(sys.argv[1]).write_text(source)

@@ -246,8 +246,7 @@ class BaseTheme {
   static void drawCoverPlaceholder(const GfxRenderer& renderer, Rect rect);
   static constexpr int PROGRESS_LABEL_GAP = 15;
   static void logProgressBar(size_t current, size_t total);
-  static void paintProgressBar(const GfxRenderer&, Rect, size_t current, size_t total);
-  static void drawProgressBar(const GfxRenderer& renderer, Rect rect, size_t current, size_t total);
+
   void drawBatteryLeft(const GfxRenderer& renderer, Rect rect,
                        bool showPercentage = true) const;  // Left aligned (reader mode)
   static Rect drawBatteryLabelAndOutline(const GfxRenderer&, Rect, bool showPercentage, uint16_t percentage);

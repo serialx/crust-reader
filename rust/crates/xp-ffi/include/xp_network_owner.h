@@ -46,6 +46,7 @@ typedef struct {
 void* xp_wifi_capture_text(void* owner, XpWifiPresentedText*);
 const XpUiCommand* xp_wifi_presented_commands(void* owner);
 bool xp_wifi_presented_labels(void* owner, const XpUiCommand*, const XpWifiPresentedText*, XpWifiPaintData*);
+void xp_wifi_replay_text(const XpUiCommand*, XpUiRect, const XpWifiPaintData*);
 void xp_native_wifi_forget(const void* slot);
 typedef struct {
   uint8_t (*allow_auto)(void*);
@@ -54,7 +55,6 @@ typedef struct {
   // Raw theme, device and language values. Rust resolves touch rows and preview height.
   void (*screen_facts)(void*, XpUiWifiLayout*);
   int32_t (*height)(void*, const char*, int32_t font, uint8_t bold, uint8_t lines, int16_t width);
-  void (*paint)(void*, const XpUiCommand*, XpUiRect, const XpWifiPaintData*);
   int32_t (*read_mac)(uint8_t out[6]);
   void (*station_mode)(void);
   void (*disconnect)(void);

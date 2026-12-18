@@ -614,7 +614,7 @@ pub struct Resources {
     #[cfg(not(any(test, feature = "app-test")))]
     pub language: unsafe extern "C" fn() -> u8,
     #[cfg(any(test, feature = "app-test"))]
-    pub header_draw: unsafe extern "C" fn(xp_ui::scene::Rect, Text),
+    pub header_draw: unsafe extern "C" fn(xp_ui::scene::Rect, Text, Text, u8),
     #[cfg(any(test, feature = "app-test"))]
     pub footer_draw: unsafe extern "C" fn(*const TerminatedText),
     #[cfg(any(test, feature = "app-test"))]

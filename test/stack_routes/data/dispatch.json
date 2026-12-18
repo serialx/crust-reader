@@ -2002,12 +2002,6 @@
       "<xp_ui::settings::view::Content as xp_ui::list::Rows>::paint"
     ]
   },
-  "xp_ui::network::wifi_owner::view::bindings::paint::<xp_ffi::app::wifi::NativeHost>": {
-    "source": "rust/crates/xp-ui/src/network/wifi_owner/view.rs:394",
-    "targets": [
-      "WifiPhysical::paint(void*, XpUiCommand const*, XpUiRect, XpWifiPaintData const*)"
-    ]
-  },
   "xp_ui::settings::view::prepare": {
     "source": "rust/crates/xp-ui/src/settings/view.rs:655",
     "targets": [

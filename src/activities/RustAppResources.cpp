@@ -354,8 +354,13 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
 #endif
 #ifdef XP_APP_TEST
       .header_draw =
-          [](XpUiRect bounds, XpAppText title) {
-            GUI.drawHeader(*target, rect(bounds), title.data ? cstr(title) : nullptr, nullptr, false);
+          [](XpUiRect bounds, XpAppText title, XpAppText subtitle, uint8_t kind) {
+            const char* label = title.data ? cstr(title) : nullptr;
+            const char* trailing = subtitle.data ? cstr(subtitle) : nullptr;
+            if (kind == 2)
+              GUI.drawSubHeader(*target, rect(bounds), label, trailing);
+            else
+              GUI.drawHeader(*target, rect(bounds), label, trailing, kind == 1);
           },
       .footer_draw =
           [](const XpAppText* labels) {

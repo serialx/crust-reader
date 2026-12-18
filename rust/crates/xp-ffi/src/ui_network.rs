@@ -104,3 +104,47 @@ pub unsafe extern "C" fn xp_ui_network_web_view(
 ) -> u8 {
     unsafe { ffi::web_view(state, layout, buffer, out) }
 }
+
+// Calibre publishes progress only while received <= total. The native scene
+// stamps these same primitives into a recording plan or the live framebuffer.
+#[repr(C)]
+#[derive(Default)]
+pub struct Progress {
+    outline: xp_ui::scene::Rect,
+    fill: xp_ui::scene::Rect,
+    label_y: i16,
+    label: [u8; 5],
+}
+
+#[no_mangle]
+pub extern "C" fn xp_ui_network_calibre_progress(
+    r: xp_ui::scene::Rect,
+    received: u32,
+    total: u32,
+) -> Progress {
+    use xp_ui::scene::Rect;
+    if total == 0 || received > total {
+        return Progress::default();
+    }
+    let percent = (u64::from(received) * 100 / u64::from(total)) as i32;
+    let mut label = [0; 5];
+    let mut n = 0;
+    for place in [100, 10, 1] {
+        if percent >= place || place == 1 {
+            label[n] = b'0' + (percent / place % 10) as u8;
+            n += 1;
+        }
+    }
+    label[n] = b'%';
+    Progress {
+        outline: r,
+        fill: Rect {
+            x: r.x + 2,
+            y: r.y + 2,
+            w: ((i32::from(r.w) - 4) * percent / 100) as i16,
+            h: r.h - 4,
+        },
+        label_y: r.y + r.h + 15,
+        label,
+    }
+}

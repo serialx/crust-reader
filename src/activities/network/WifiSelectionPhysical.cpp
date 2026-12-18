@@ -8,7 +8,6 @@
 #include <string_view>
 
 #include "CrossPointSettings.h"
-#include "NetworkUiBinding.h"
 #include "WifiSelectionActivity.h"
 #include "activities/OwnedLegacyActivity.h"
 #include "components/UiAppHelpers.h"
@@ -23,7 +22,6 @@ struct WifiPhysical {
     return s.len ? std::string_view(reinterpret_cast<const char*>(s.data), s.len) : std::string_view();
   }
   static void screenFacts(void*, XpUiWifiLayout*);
-  static void paint(void*, const XpUiCommand*, XpUiRect, const XpWifiPaintData*);
   static void diagnostic(XpWifiDiagnostic, XpAppText, uint32_t);
   static constexpr XpWifiPhysical table() {
     return {[](void* o) -> uint8_t { return get(o).allowAutoConnect; },
@@ -44,7 +42,6 @@ struct WifiPhysical {
               style.maxLines = lines;
               return freeink::ui::measureWrappedText(target, text, style, width).height;
             },
-            paint,
             [](uint8_t out[6]) -> int32_t {
               const auto result = esp_read_mac(out, ESP_MAC_WIFI_STA);
               if (result != ESP_OK) LOG_ERR("WIFI", "Failed to read station MAC (err=%d)", static_cast<int>(result));
@@ -125,7 +122,7 @@ struct WifiPhysical {
 const XpWifiPhysical XP_WIFI_PHYSICAL = WifiPhysical::table();
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
 static_assert(sizeof(XpWifiPaintData) == 20);
-static_assert(sizeof(XpWifiPhysical) == 108);
+static_assert(sizeof(XpWifiPhysical) == 104);
 #endif
 
 void WifiPhysical::screenFacts(void* object, XpUiWifiLayout* out) {
@@ -164,14 +161,8 @@ void WifiPhysical::screenFacts(void* object, XpUiWifiLayout* out) {
   layout.popup_border = m.popupFrameThickness;
   layout.popup_radius = m.popupCornerRadius;
   layout.language = static_cast<uint8_t>(I18N.getLanguage());
+  layout.theme = GUI.homeThemeKind();
   *out = layout;
-}
-
-void WifiPhysical::paint(void* object, const XpUiCommand* command, XpUiRect clip, const XpWifiPaintData* data) {
-  auto& self = get(object);
-  networkui::paint(
-      self.renderer, self.mappedInput, *command, clip,
-      {networkui::wifiKind(data->kind), {data->labels[0], data->labels[1], data->labels[2], data->labels[3]}});
 }
 
 void WifiPhysical::diagnostic(XpWifiDiagnostic event, XpAppText text, uint32_t bytes) {

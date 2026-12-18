@@ -312,7 +312,7 @@ static RESOURCES: abi::Resources = abi::Resources {
     bitmap_close: unexpected1,
     theme_snapshot: unexpected2,
     translate: unexpected1,
-    header_draw: unexpected2,
+    header_draw: unexpected4,
     footer_draw: unexpected1,
     popup_draw: unexpected1,
     popup_progress: unexpected2,

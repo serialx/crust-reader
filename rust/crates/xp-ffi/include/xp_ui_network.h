@@ -179,6 +179,12 @@ enum {
 };
 // Resources borrow owned strings under the resource mutex through CPU painting.
 // now_ms is sampled before scene construction for completion visibility.
+typedef struct {
+  XpUiRect outline, fill;
+  int16_t label_y;
+  char label[5];
+} XpUiCalibreProgress;
+XpUiCalibreProgress xp_ui_network_calibre_progress(XpUiRect, uint32_t received, uint32_t total);
 uint8_t xp_ui_network_calibre_view(const XpUiCalibreState*, const XpUiCalibreLayout*, uint32_t now_ms,
                                    const XpUiBuffer*, XpUiScene*);
 
@@ -293,7 +299,7 @@ uint8_t xp_ui_network_web_view(const XpUiWebState*, const XpUiWebLayout*, const 
 typedef struct {
   XpUiSettingsLayout base;
   int32_t legacy_body_font;
-  uint8_t popup_border, popup_radius, language, reserved;
+  uint8_t popup_border, popup_radius, language, theme;
 } XpUiWifiLayout;
 typedef enum {
   XP_UI_WIFI_HEADER = 0x100000,

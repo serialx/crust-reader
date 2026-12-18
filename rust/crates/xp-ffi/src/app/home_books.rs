@@ -670,3 +670,22 @@ pub(super) mod tests {
         assert_eq!(collection.covers.len(), 2);
     }
 }
+
+#[cfg(all(feature = "chapter-test", not(feature = "app-test")))]
+impl Xtc {
+    pub(super) fn sleep_cover(&mut self, cache: &Text) -> bool {
+        let path = cache.wire();
+        // Full size. Sleep neither requests a thumbnail nor retries on shortage.
+        unsafe {
+            xp_xtc_owner_generate(
+                self.owner,
+                &*self.leaves.image,
+                path.data,
+                path.len,
+                false,
+                0,
+                ptr::null_mut(),
+            )
+        }
+    }
+}

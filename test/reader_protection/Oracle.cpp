@@ -33,13 +33,16 @@ static int conversions;
 static bool cachedCover;
 static int sleepAttempts;
 static bool sleepConversion;
+static uint32_t expectedCodec = 1;
+static XpSleepCover expectedSleep{true, false, false};
 static bool* shortageFlag;
 extern "C" const XpSourceCover XP_SOURCE_COVER{
     .init =
         [](void*, void* object, int32_t height, bool* oom, const XpSleepCover* sleep) {
           sleepConversion = sleep != nullptr;
           if (sleep) {
-            assert(sleep->cropped && !sleep->original && height == 0 && !oom);
+            assert(sleep->cropped == expectedSleep.cropped && sleep->original == expectedSleep.original &&
+                   height == 0 && !oom);
             ++sleepAttempts;
           }
           extracted = static_cast<std::string*>(object);
@@ -63,13 +66,13 @@ extern "C" const XpSourceCover XP_SOURCE_COVER{
     .log_gif = [](void*, uint32_t) { std::abort(); },
     .close_extract =
         [](void*, bool flush) {
-          assert(flush);
+          assert(flush == (expectedCodec != 3));
           return true;
         },
     .begin =
         [](void*, void*, XpCoverCodec*, uint32_t kind, int32_t width, int32_t height, size_t) {
           if (sleepConversion) {
-            assert(kind == 1 && width == 0 && height == 0 && !shortageFlag);
+            assert(kind == expectedCodec && width == 0 && height == 0 && !shortageFlag);
             ++conversions;
             return false;
           }
@@ -79,6 +82,7 @@ extern "C" const XpSourceCover XP_SOURCE_COVER{
           return false;
         },
     .finish = [](void*, uint32_t, bool) { std::abort(); },
+    .gif_limit = 8192,
     .uses_bands = [] { return conversions == 0; },
     .open_text = [](void*, const uint8_t*) -> bool { std::abort(); },
     .read_source = [](void*, uint8_t*, size_t) -> int32_t { std::abort(); },
@@ -298,6 +302,8 @@ void sleepCover(const std::string& path) {
   printf("Sleep converter releases protection before return on success, refusal and allocation failures\n");
 }
 
+#include "SleepLookup.h"
+
 int main(int argc, char** argv) {
   assert(argc == 2);
   assert(xp_app_test_protection_key_wiped());
@@ -404,6 +410,13 @@ int main(int argc, char** argv) {
   assert(!cover.generated && conversions == 3 && bytes == expected && !extracted);
   assert(__asan_address_is_poisoned(protection_test::liveDecryptor));
   assert(__asan_address_is_poisoned(protection_test::liveBook));
+  sleep_lookup::reflowable(covered, expected);
+  for (auto name : {"/png.epub", "/gif.epub"}) {
+    ++expectedCodec;
+    assert(run(true, root + name, 0, 1, 0, 1800002000, true).opened);
+    sleep_lookup::reflowable(root + name, expected);
+  }
+  sleep_lookup::xtc(root + "/synthetic.xtc");
   for (size_t largest : {size_t(100000), size_t(65535)})
     for (const char* name : {"protected.epub", "plain.epub", "unsupported.epub", "bad-xml.epub", "truncated.epub",
                              "corrupt-content.epub", "sample.txt"})

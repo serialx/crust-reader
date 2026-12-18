@@ -325,3 +325,7 @@ impl Drop for ProtectionLoan {
         unsafe { (self.leaves.protection_close)(self.handle.as_ptr()) };
     }
 }
+
+// The native sleep factory still supplies an Epub, not a resolved codec loan.
+#[cfg(all(feature = "chapter-test", not(feature = "app-test")))]
+mod sleep;

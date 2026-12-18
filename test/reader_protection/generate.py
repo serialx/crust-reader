@@ -47,16 +47,18 @@ def generate(out):
         (directory/'book.bin').write_bytes(cache)
     # The decoder is a failure stub. Reuse the known encrypted payload to
     # check the bytes delivered for each attempt on a cached, protected cover.
-    with zipfile.ZipFile(out / 'covered.epub', 'w') as book:
-        book.writestr('META-INF/container.xml', CONTAINER)
-        book.writestr('OPS/package.opf', OPF)
-        book.writestr('OPS/chapter.xhtml', CHAPTER)
-        book.writestr('OPS/cover.jpg', encrypted)
-        book.writestr('META-INF/encryption.xml', manifest.replace(b'OPS/chapter.xhtml', b'OPS/cover.jpg'))
-    directory = out / 'covered.epub.cache'
-    directory.mkdir(exist_ok=True)
-    covered, _ = book_cache(b'OPS/cover.jpg')
-    (directory / 'book.bin').write_bytes(covered)
+    for name, member in [('covered.epub', 'OPS/cover.jpg'), ('png.epub', 'OPS/cover.png'),
+                         ('gif.epub', 'OPS/cover.gif')]:
+        with zipfile.ZipFile(out / name, 'w') as book:
+            book.writestr('META-INF/container.xml', CONTAINER)
+            book.writestr('OPS/package.opf', OPF)
+            book.writestr('OPS/chapter.xhtml', CHAPTER)
+            book.writestr(member, encrypted)
+            book.writestr('META-INF/encryption.xml', manifest.replace(b'OPS/chapter.xhtml', member.encode()))
+        directory = out / (name + '.cache')
+        directory.mkdir(exist_ok=True)
+        covered, _ = book_cache(member.encode())
+        (directory / 'book.bin').write_bytes(covered)
     # Home reads records sequentially. A damaged LUT alone does not invalidate its cover.
     for suffix, content in [('bad-lut', cache[:lut] + bytes(4) + row), ('tail', cache + b'x')]:
         directory = out / ('protected.epub.' + suffix)

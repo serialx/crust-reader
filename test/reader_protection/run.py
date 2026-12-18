@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the shipping Rust gate and retained native gate against the same strict physical fakes."""
-import argparse, hashlib, json, os, pathlib, shlex, subprocess, sys
+import argparse, hashlib, json, os, pathlib, runpy, shlex, subprocess, sys
 HERE=pathlib.Path(__file__).resolve().parent
 ROOT=HERE.parents[1]
 sys.path.insert(0,str(ROOT/'test/reader_lifecycle'))
@@ -19,7 +19,7 @@ leaves='\n'.join('leaves.'+name+' = '+native_leaf(source,name,shipping=True)+';'
 (args.build/'Oracle.cpp').write_text((HERE/'Oracle.cpp').read_text().replace('// ACTUAL_LEAVES',leaves))
 (args.build/'ContentProtection.cpp').write_bytes((ROOT/'lib/Epub/ContentProtection.cpp').read_bytes())
 sdk=ROOT/'freeink-sdk/libs/book/ContentProtection'
-includes=[HERE/'stubs',ROOT/'lib/Epub',ROOT/'lib/DeviceSecret',ROOT/'lib/ZipFile',ROOT/'lib/Memory',ROOT/'lib/miniz/src',sdk/'include',ROOT/'test/book_io/epub-stubs',ROOT/'test/chapter_html_slim_parser/stubs',ROOT/'rust/crates/xp-ffi/include',ROOT/'test/font_cache/legacy',ROOT/'test/sdfont_legacy/abi',ROOT/'test/sdfont_legacy',ROOT/'test/vector_font/legacy',ROOT/'test/reader_lifecycle']
+includes=[HERE,HERE/'stubs',ROOT/'lib/Epub',ROOT/'lib/DeviceSecret',ROOT/'lib/ZipFile',ROOT/'lib/Memory',ROOT/'lib/miniz/src',sdk/'include',ROOT/'test/book_io/epub-stubs',ROOT/'test/chapter_html_slim_parser/stubs',ROOT/'rust/crates/xp-ffi/include',ROOT/'test/font_cache/legacy',ROOT/'test/sdfont_legacy/abi',ROOT/'test/sdfont_legacy',ROOT/'test/vector_font/legacy',ROOT/'test/reader_lifecycle']
 sources=[args.build/'Oracle.cpp',args.build/'ContentProtection.cpp',ROOT/'lib/Epub/BookKey.cpp',ROOT/'lib/DeviceSecret/DeviceSecret.cpp',ROOT/'lib/ZipFile/ZipPlatform.cpp',ROOT/'lib/miniz/src/InflateStream.cpp',ROOT/'lib/miniz/src/MinizCompat.cpp',ROOT/'lib/Memory/BuildScratch.cpp',sdk/'src/ProtectedBook.cpp',sdk/'src/Zip.cpp',ROOT/'test/cmake/xp_ffi_host.cpp']
 crypto=shlex.split(subprocess.check_output(['pkg-config','--cflags','--libs','openssl'],text=True))
 flags=['-O1','-g','-UNDEBUG','-DXP_SD_FONT_CATALOG','-DCONTENT_EXTERNAL_MINIZ=1','-DXP_FFI_HOST_CSS_FAULT_INJECTION=1','-fsanitize=address,undefined','-fno-sanitize-recover=all',*[f'-I{x}' for x in includes]]
@@ -28,4 +28,6 @@ subprocess.run(['c++','-std=c++20',*flags,*[str(x) for x in sources],str(args.bu
 identities={str(path):hashlib.sha256(path.read_bytes()).hexdigest() for path in [*sources,archive,ROOT/'rust/crates/xp-ffi/src/app/epub/book_owner/protection.rs']}
 (args.build/'source-identities.json').write_text(json.dumps(identities,indent=2)+'\n')
 generate(args.build/'fixtures')
+xtc = runpy.run_path(str(ROOT/'test/xtc_diff/generate.py'))
+(args.build/'fixtures/synthetic.xtc').write_bytes(xtc['book'](legacy=True))
 subprocess.run([str(args.build/'oracle'),str(args.build/'fixtures')],check=True)

@@ -85,9 +85,9 @@ pub(crate) mod sidecar;
 #[cfg(test)]
 #[path = "../../../rust/crates/xp-ffi/src"]
 mod catalog_policy {
-    pub mod plugin;
-    pub mod json_slice;
     pub mod http_transfer;
+    pub mod json_slice;
+    pub mod plugin;
     pub mod web_jobs {
         pub mod paths;
     }
@@ -95,9 +95,9 @@ mod catalog_policy {
 #[cfg(test)]
 use catalog_policy::{http_transfer, json_slice, web_jobs};
 mod plugin {
+    pub(crate) use super::sidecar;
     #[cfg(test)]
     pub(crate) use crate::catalog_policy::plugin::{drain::catalog_fixture, xp_plugin_picker};
-    pub(crate) use super::sidecar;
     pub mod drain {
         pub(crate) fn after_join() {
             panic!("unexpected plugin drain in Home")

@@ -63,14 +63,16 @@ writer = writer.replace('return index + 10;', 'return index == 0 ? 0xffffffffu :
 source += ('\n#include <array>\n#include <deque>\n#include <algorithm>\n#include <fstream>\n'
            '#include <xp_book.h>\nnamespace WriterFixture {\n' + writer + '\n}\n')
 source += (HERE / 'writer_boundary.cpp').read_text()
-# Compile the actual native consumers of the screenshot and exit ABI values.
+# Keep the original XTC percentage calculation as a native oracle.
+sys.path.insert(0, str(ROOT / 'test/reader_children'))
+from oracle_sources import native_text
 boundaries = (HERE / 'boundary_consumers.cpp').read_text()
 for marker, path, signature in [
     ('// ACTUAL_SCREENSHOT_FILENAME', 'src/util/ScreenshotUtil.cpp', 'void ScreenshotUtil::buildFilename'),
     ('// ACTUAL_SCREENSHOT_INFO', 'src/activities/ActivityManager.cpp', 'ScreenshotInfo ActivityManager::getScreenshotInfo'),
     ('// ACTUAL_XTC_PROGRESS', 'src/activities/reader/XtcReaderActivity.cpp', 'ScreenshotInfo XtcReaderActivity::getScreenshotInfo'),
     ('// ACTUAL_EXIT', 'src/activities/reader/RustEpubResources.cpp', 'void emitExit')]:
-    boundaries = replace_once(boundaries, marker, definition((ROOT / path).read_text(), signature))
+    boundaries = replace_once(boundaries, marker, definition(native_text(path), signature))
 source += boundaries
 cpp.write_text(source + (HERE / 'unit1.cpp').read_text())
 binary = args.build / 'unit1'

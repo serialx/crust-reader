@@ -1,11 +1,13 @@
-"""Extract the shared production reader lifecycle against deterministic leaves."""
+"""Extract the frozen native reader lifecycle against deterministic leaves."""
 import pathlib
 import sys
 import re
 from extract import definition
 
 repo, output = map(pathlib.Path, sys.argv[1:])
-source = (repo / "src/activities/reader/ReaderActivity.cpp").read_text()
+sys.path.insert(0, str(repo / 'test/reader_children'))
+from oracle_sources import native_text
+source = native_text('src/activities/reader/ReaderActivity.cpp')
 names = (
     "uint8_t ReaderActivity::runBase(",
     "void ReaderActivity::rememberBookOnceRendered(",

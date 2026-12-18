@@ -193,7 +193,7 @@ typedef struct XpEpubEndView {
   uint8_t bands;
 } XpEpubEndView;
 
-enum { XP_EPUB_STATUS_LIVE, XP_EPUB_STATUS_PREPARE, XP_EPUB_STATUS_COMMIT };
+enum { XP_EPUB_STATUS_LIVE, XP_EPUB_STATUS_PREPARE, XP_EPUB_STATUS_COMMIT, XP_EPUB_STATUS_XTC_COMMIT };
 
 // Synchronous native facts for Rust composition; no font or paint callbacks.
 typedef struct {

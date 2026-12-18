@@ -60,7 +60,7 @@ void* operator new(size_t bytes, const std::nothrow_t&) noexcept {
     source = replace_once(source, 'struct ResultPage { int page; };',
                           'struct ResultPage { int page; ~ResultPage(); };\nusing Page = ResultPage;')
     physical = (HERE / 'child_handle_composition.inc').read_text()
-    xtc = (ROOT / 'src/activities/reader/XtcReaderActivity.h').read_text()
+    xtc = native_text('src/activities/reader/XtcReaderActivity.h')
     xtc_base = re.search(r'class XtcReaderActivity(?: final)? : public (\w+)', xtc).group(1)
     physical = replace_once(physical, '// ACTUAL_XTC_BASE',
                             f'struct XtcReaderActivity final : {xtc_base} {{ using {xtc_base}::{xtc_base}; }};')
@@ -70,7 +70,7 @@ void* operator new(size_t bytes, const std::nothrow_t&) noexcept {
         ('READER_CAPABILITY', 'reader/ReaderActivity.h', 'ReaderActivity* readerControls()'),
         ('INTERVAL_IDENTITY', 'util/IntervalSelectionActivity.h', 'bool isReaderActivity()'),
     ]:
-        actual = block((ROOT / 'src/activities' / path).read_text(), signature)
+        actual = block(native_text(ROOT / 'src/activities' / path), signature)
         physical = replace_once(physical, '// ACTUAL_' + marker, actual)
     classes = []
     retained_constructors = []
@@ -242,8 +242,8 @@ def main():
         out = args.evidence_dir or Path(tmp)
         out.mkdir(exist_ok=True, parents=True)
         inputs = {NATIVE, OWNER, MANAGER, ROOT/'lib/Memory/Memory.h', ROOT/'src/activities/Activity.cpp',
-                  ROOT/'src/activities/Activity.h', ROOT/'src/activities/reader/ReaderActivity.h',
-                  ROOT/'src/activities/reader/XtcReaderActivity.h', ROOT/'src/activities/util/IntervalSelectionActivity.h',
+                  ROOT/'src/activities/Activity.h', oracle_path('src/activities/reader/ReaderActivity.h'),
+                  oracle_path('src/activities/reader/XtcReaderActivity.h'), ROOT/'src/activities/util/IntervalSelectionActivity.h',
                   *HERE.glob('*.py'), *HERE.glob('*.inc'), *HERE.glob('*.h'), *HERE.glob('*.cpp')}
         inputs.update(facade_inputs(ROOT))
         inputs.update(ROOT/'src/activities'/directory/(name+'.h') for name,directory,_ in CHILDREN.values())

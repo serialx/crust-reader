@@ -62,7 +62,7 @@ mod definition_plain;
 mod definition_selection;
 mod definition_text;
 mod definition_view;
-mod end;
+pub(super) mod end;
 mod footnote;
 mod lookup;
 #[cfg(all(

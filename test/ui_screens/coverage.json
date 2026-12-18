@@ -18,10 +18,10 @@
       "source": "src/activities/RustActivityAdapter.cpp",
       "status": "shared-implementation",
       "groups": [
-        "sd-error",
-        "xtc"
+        "files",
+        "library"
       ],
-      "reason": "Mixed C++/Rust activity boundary; exercised through the message and XTC chapter screens."
+      "reason": "The file browser and library use the shared native activity adapter."
     },
     {
       "source": "src/activities/Activity.cpp",
@@ -378,9 +378,14 @@
       "activity": "QrDisplay"
     },
     {
-      "source": "src/activities/reader/ReaderActivity.cpp",
+      "source": "src/activities/reader/XtcPhysical.cpp",
       "status": "shared-implementation",
-      "reason": "No separate activity entry; exercised through its concrete callers."
+      "groups": [
+        "xtc",
+        "xtc-gray",
+        "xtc-visits"
+      ],
+      "reason": "The Rust XTC session borrows physical page and chapter drawing services."
     },
     {
       "source": "src/activities/reader/ReaderSession.cpp",
@@ -393,7 +398,7 @@
       "reason": "No separate activity entry; exercised through its concrete callers."
     },
     {
-      "source": "src/activities/reader/XtcReaderActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/epub/xtc.rs",
       "status": "captured",
       "groups": [
         "xtc",
@@ -403,7 +408,7 @@
       "activity": "XtcReader"
     },
     {
-      "source": "src/activities/reader/XtcReaderChapterSelectionActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/epub/xtc/chapters.rs",
       "status": "captured",
       "groups": [
         "xtc"

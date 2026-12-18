@@ -232,36 +232,7 @@ impl EpubSession {
     #[cfg(feature = "sd-font-catalog")]
     #[inline(never)]
     pub(super) fn ensure_fonts(&self) {
-        #[cfg(feature = "app-test")]
-        unsafe {
-            (self.leaves.fonts_ensure_loaded)()
-        };
-        #[cfg(not(feature = "app-test"))]
-        unsafe {
-            use crate::font_sd::catalog::{xp_sd_fonts_ensure, Action, Continuation, Settings};
-            let owner = self.resources.font_owner.get().cast();
-            let mut request = MaybeUninit::<Settings>::uninit();
-            let mut token = MaybeUninit::<Continuation>::zeroed();
-            let (request, token) = (request.as_mut_ptr(), token.as_mut_ptr());
-            (self.leaves.fonts_ensure_loaded)(Action::BorrowSettings as u32, request, token);
-            loop {
-                let action = xp_sd_fonts_ensure(owner, request, token);
-                if matches!(action, Action::Complete) {
-                    break;
-                }
-                if matches!(action, Action::PersistSettings) {
-                    crate::settings::save::save();
-                    continue;
-                }
-                let terminal = matches!(action, Action::Rejected);
-                #[cfg(all(not(feature = "vector-fonts"), any(test, feature = "app-test")))]
-                let terminal = terminal || matches!(action, Action::LoadVector);
-                (self.leaves.fonts_ensure_loaded)(action as u32, request, token);
-                if terminal {
-                    break;
-                }
-            }
-        }
+        ensure_reader_fonts(self.leaves, self.resources)
     }
     #[cfg(feature = "sd-font-catalog")]
     fn font_choices(&self, family: app_abi::Text) -> Option<Vec<u8>> {
@@ -423,5 +394,43 @@ impl EpubSession {
             _ => return,
         }
         self.apply_text_setting_live();
+    }
+}
+
+#[cfg(feature = "sd-font-catalog")]
+#[inline(never)]
+pub(super) fn ensure_reader_fonts(
+    leaves: &super::abi::XpEpubLeaves,
+    _resources: &super::app_abi::Resources,
+) {
+    #[cfg(feature = "app-test")]
+    unsafe {
+        (leaves.fonts_ensure_loaded)()
+    };
+    #[cfg(not(feature = "app-test"))]
+    unsafe {
+        use crate::font_sd::catalog::{xp_sd_fonts_ensure, Action, Continuation, Settings};
+        let owner = _resources.font_owner.get().cast();
+        let mut request = MaybeUninit::<Settings>::uninit();
+        let mut token = MaybeUninit::<Continuation>::zeroed();
+        let (request, token) = (request.as_mut_ptr(), token.as_mut_ptr());
+        (leaves.fonts_ensure_loaded)(Action::BorrowSettings as u32, request, token);
+        loop {
+            let action = xp_sd_fonts_ensure(owner, request, token);
+            if matches!(action, Action::Complete) {
+                break;
+            }
+            if matches!(action, Action::PersistSettings) {
+                crate::settings::save::save();
+                continue;
+            }
+            let terminal = matches!(action, Action::Rejected);
+            #[cfg(all(not(feature = "vector-fonts"), any(test, feature = "app-test")))]
+            let terminal = terminal || matches!(action, Action::LoadVector);
+            (leaves.fonts_ensure_loaded)(action as u32, request, token);
+            if terminal {
+                break;
+            }
+        }
     }
 }

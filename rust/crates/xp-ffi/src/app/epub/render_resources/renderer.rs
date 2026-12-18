@@ -6,7 +6,7 @@ use core::pin::Pin;
 use xp_ui::reader::render::{self, Buffer, Command, Plane, Query, Renderer};
 
 #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-mod bands;
+pub(in crate::app::epub) mod bands;
 #[cfg(all(
     feature = "display-uc8253",
     not(feature = "reader-strips"),

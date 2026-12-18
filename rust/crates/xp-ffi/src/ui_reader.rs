@@ -288,153 +288,115 @@ pub unsafe extern "C" fn xp_ui_reader_toolbar_nav_publish(
     input::toolbar_publish(&mut *state, &*painted);
 }
 
-use xp_ui::reader::base;
-/// # Safety
-/// Services obey the reader-family synchronous resource callback contract.
-#[no_mangle]
-#[inline(never)]
-pub unsafe extern "C" fn xp_ui_reader_base_run(
-    services: *const base::Services,
-    operation: u8,
-    a: u8,
-    b: u8,
-) -> u8 {
-    let Some(s) = services.as_ref() else { return 0 };
-    base::run(
-        *s,
-        crate::app::XtcEffects::new(s),
-        operation,
-        a != 0,
-        b != 0,
-        || {
-            #[cfg(all(feature = "sd-font-catalog", not(feature = "app-test")))]
-            ensure_reader_fonts(s);
-            #[cfg(not(all(feature = "sd-font-catalog", not(feature = "app-test"))))]
-            (s.command.unwrap())(
-                s.context,
-                base::Command::EnsureFonts as u8,
-                0,
-                0,
-                core::ptr::null_mut(),
+#[cfg(feature = "app-test")]
+mod base_oracle {
+    use xp_ui::reader::base;
+    /// # Safety
+    /// Services obey the reader-family synchronous resource callback contract.
+    #[no_mangle]
+    #[inline(never)]
+    pub unsafe extern "C" fn xp_ui_reader_base_run(
+        services: *const base::Services,
+        operation: u8,
+        a: u8,
+        b: u8,
+    ) -> u8 {
+        let Some(s) = services.as_ref() else { return 0 };
+        base::run(
+            *s,
+            crate::app::XtcEffects::new(s),
+            operation,
+            a != 0,
+            b != 0,
+            || {
+                (s.command.unwrap())(
+                    s.context,
+                    base::Command::EnsureFonts as u8,
+                    0,
+                    0,
+                    core::ptr::null_mut(),
+                );
+            },
+        )
+    }
+    /// # Safety
+    /// Non-null model is valid and exclusively borrowed for this POD-only call.
+    #[no_mangle]
+    #[inline(never)]
+    pub unsafe extern "C" fn xp_ui_reader_base_init(
+        model: *mut base::Model,
+        fast: u8,
+        frequency_setting: u8,
+    ) {
+        if let Some(model) = model.as_mut() {
+            *model = base::Model::new(
+                fast != 0,
+                crate::settings::xp_setting_refresh(frequency_setting),
             );
-        },
-    )
-}
-#[cfg(all(feature = "sd-font-catalog", not(feature = "app-test")))]
-#[repr(C)]
-struct ReaderFontEffect {
-    owner: *const crate::font_registry::Owner,
-    settings: crate::font_sd::catalog::Settings,
-    token: crate::font_sd::catalog::Continuation,
-}
-#[cfg(all(feature = "sd-font-catalog", not(feature = "app-test")))]
-#[inline(never)]
-unsafe fn ensure_reader_fonts(services: &base::Services) {
-    use crate::font_sd::catalog::{xp_sd_fonts_ensure, Action};
-    use core::{mem::MaybeUninit, ptr};
-    let Some(command) = services.command else {
-        return;
-    };
-    let mut storage = MaybeUninit::<ReaderFontEffect>::zeroed();
-    let loan = storage.as_mut_ptr();
-    let effect = move |action: Action| {
-        command(
-            services.context,
-            base::Command::EnsureFonts as u8,
-            action as i32,
-            0,
-            loan.cast(),
-        );
-    };
-    effect(Action::BorrowSettings);
-    loop {
-        let action = xp_sd_fonts_ensure(
-            (*loan).owner,
-            ptr::addr_of_mut!((*loan).settings),
-            ptr::addr_of_mut!((*loan).token),
-        );
-        if matches!(action, Action::Complete) {
-            break;
-        }
-        let terminal = matches!(action, Action::Rejected);
-        #[cfg(all(not(feature = "vector-fonts"), any(test, feature = "app-test")))]
-        let terminal = terminal || matches!(action, Action::LoadVector);
-        effect(action);
-        if terminal {
-            break;
         }
     }
-}
-/// # Safety
-/// Non-null model is valid and exclusively borrowed for this POD-only call.
-#[no_mangle]
-#[inline(never)]
-pub unsafe extern "C" fn xp_ui_reader_base_init(
-    model: *mut base::Model,
-    fast: u8,
-    frequency_setting: u8,
-) {
-    if let Some(model) = model.as_mut() {
-        *model = base::Model::new(
-            fast != 0,
-            crate::settings::xp_setting_refresh(frequency_setting),
+    /// # Safety
+    /// Non-null model is valid and readable for this POD-only call.
+    #[no_mangle]
+    #[inline(never)]
+    pub unsafe extern "C" fn xp_ui_reader_base_model_read(
+        model: *const base::Model,
+        field: u8,
+    ) -> u32 {
+        model.as_ref().map_or(0, |model| model.read(field))
+    }
+    /// # Safety
+    /// Non-null model is valid and exclusively borrowed for this POD-only call.
+    #[no_mangle]
+    #[inline(never)]
+    pub unsafe extern "C" fn xp_ui_reader_base_model_write(
+        model: *mut base::Model,
+        field: u8,
+        value: u32,
+    ) {
+        if let Some(model) = model.as_mut() {
+            model.write(field, value);
+        }
+    }
+    /// # Safety
+    /// Non-null models are valid, disjoint and exclusively borrowed for this POD-only call.
+    #[no_mangle]
+    #[inline(never)]
+    pub unsafe extern "C" fn xp_ui_reader_base_begin_render(
+        model: *mut base::Model,
+        frame: *mut base::Model,
+    ) {
+        if model.is_null() || frame.is_null() {
+            return;
+        }
+        debug_assert!(
+            (model as usize).abs_diff(frame as usize) >= core::mem::size_of::<base::Model>()
         );
+        frame.write((*model).begin_render());
     }
-}
-/// # Safety
-/// Non-null model is valid and readable for this POD-only call.
-#[no_mangle]
-#[inline(never)]
-pub unsafe extern "C" fn xp_ui_reader_base_model_read(model: *const base::Model, field: u8) -> u32 {
-    model.as_ref().map_or(0, |model| model.read(field))
-}
-/// # Safety
-/// Non-null model is valid and exclusively borrowed for this POD-only call.
-#[no_mangle]
-#[inline(never)]
-pub unsafe extern "C" fn xp_ui_reader_base_model_write(
-    model: *mut base::Model,
-    field: u8,
-    value: u32,
-) {
-    if let Some(model) = model.as_mut() {
-        model.write(field, value);
+    /// # Safety
+    /// Non-null models are valid, disjoint and exclusively borrowed for this POD-only call.
+    #[no_mangle]
+    #[inline(never)]
+    pub unsafe extern "C" fn xp_ui_reader_base_publish(
+        model: *mut base::Model,
+        frame: *const base::Model,
+    ) {
+        if model.is_null() || frame.is_null() {
+            return;
+        }
+        debug_assert!(
+            (model as usize).abs_diff(frame as usize) >= core::mem::size_of::<base::Model>()
+        );
+        (*model).publish(&*frame);
     }
-}
-/// # Safety
-/// Non-null models are valid, disjoint and exclusively borrowed for this POD-only call.
-#[no_mangle]
-#[inline(never)]
-pub unsafe extern "C" fn xp_ui_reader_base_begin_render(
-    model: *mut base::Model,
-    frame: *mut base::Model,
-) {
-    if model.is_null() || frame.is_null() {
-        return;
-    }
-    debug_assert!((model as usize).abs_diff(frame as usize) >= core::mem::size_of::<base::Model>());
-    frame.write((*model).begin_render());
-}
-/// # Safety
-/// Non-null models are valid, disjoint and exclusively borrowed for this POD-only call.
-#[no_mangle]
-#[inline(never)]
-pub unsafe extern "C" fn xp_ui_reader_base_publish(
-    model: *mut base::Model,
-    frame: *const base::Model,
-) {
-    if model.is_null() || frame.is_null() {
-        return;
-    }
-    debug_assert!((model as usize).abs_diff(frame as usize) >= core::mem::size_of::<base::Model>());
-    (*model).publish(&*frame);
-}
-/// # Safety
-/// Non-null model is valid and exclusively borrowed for this POD-only call.
-#[no_mangle]
-#[inline(never)]
-pub unsafe extern "C" fn xp_ui_reader_base_force_refresh(model: *mut base::Model) {
-    if let Some(model) = model.as_mut() {
-        model.force_refresh();
+    /// # Safety
+    /// Non-null model is valid and exclusively borrowed for this POD-only call.
+    #[no_mangle]
+    #[inline(never)]
+    pub unsafe extern "C" fn xp_ui_reader_base_force_refresh(model: *mut base::Model) {
+        if let Some(model) = model.as_mut() {
+            model.force_refresh();
+        }
     }
 }

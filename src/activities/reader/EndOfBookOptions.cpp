@@ -119,26 +119,6 @@ void EndOfBookOptions::finishInput(const XpUiReaderEndInput& loan, XpUiReaderEnd
   if (result.open_row >= 0) path = fullPath(result.open_row);
 }
 
-XpUiReaderEndInput EndOfBookOptions::lockXtcInput(const MappedInputManager& input, HomeButtonAction home,
-                                                  XpUiInput& frame) {
-  frame = {};
-  const MappedInputManager::Button buttons[] = {MappedInputManager::Button::Back, MappedInputManager::Button::Confirm,
-                                                MappedInputManager::Button::NavNext,
-                                                MappedInputManager::Button::NavPrevious};
-  for (unsigned i = 0; i < 4; ++i) {
-    if (input.wasPressed(buttons[i], home)) frame.pressed |= 1u << i;
-    if (input.isPressed(buttons[i])) frame.held |= 1u << i;
-    if (input.wasReleased(buttons[i], home)) frame.released |= 1u << i;
-  }
-  frame.held_ms = input.getHeldTime(home);
-  const auto touch = touchSnapshotFrom(input);
-  frame.touch_flags = (touch.touchPressed ? XP_UI_TOUCH_PRESSED : 0) | (touch.touchReleased ? XP_UI_TOUCH_RELEASED : 0);
-  if (touch.touchHeld) frame.touch_flags |= XP_UI_TOUCH_HELD;
-  frame.touch_x = touch.touchX;
-  frame.touch_y = touch.touchY;
-  return lockInput();
-}
-
 const char* EndOfBookOptions::text(uint32_t handle) const {
   if (handle == XP_UI_READER_TITLE) return tr(STR_END_OF_BOOK);
   if (handle == XP_UI_READER_SUBTITLE) return tr(STR_EOB_CONTINUE_WITH);
@@ -212,64 +192,6 @@ void EndOfBookOptions::view(uint8_t phase, XpEpubEndView& frame, const MappedInp
   }
 }
 
-bool EndOfBookOptions::render(GfxRenderer& renderer, const MappedInputManager& input) {
-  XpUiReaderListState snapshot{};
-  taskENTER_CRITICAL(&mutex);
-  snapshot = state;
-  taskEXIT_CRITICAL(&mutex);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  renderer.forgetPresentation(reinterpret_cast<const PresentationSource*>(&theme));
-#endif
-  sampleReaderChromeTheme(renderer, theme);
-  const auto rows = resources();
-  const XpUiBuffer buffer{commands, nullptr, 16, 0};
-  XpUiScene scene{};
-  XpUiReaderHitLayout nextHits{};
-  if (xp_ui_reader_list_view(&snapshot, XP_UI_READER_END, &theme, &rows, &buffer, &next, &scene, &nextHits) !=
-      XP_UI_READER_VIEW_OK) {
-    taskENTER_CRITICAL(&mutex);
-    ready = false;
-    sceneFailed = true;
-    suppressed |= lastHeld;
-    suppressedContact |= lastContact;
-    taskEXIT_CRITICAL(&mutex);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-    if (display.usesBandPath()) return true;
-#endif
-    return false;
-  }
-  renderingInput = &input;
-  const XpUiPaint paint{
-      this, nullptr, nullptr,
-      [](void* p, uint32_t handle, uint32_t generation) -> uint8_t {
-        return generation == 1 && (handle == XP_UI_READER_FOOTER || static_cast<EndOfBookOptions*>(p)->text(handle));
-      },
-      [](void* p, const XpGlyphTarget*, const XpUiCommand* command, XpUiRect clip) {
-        auto& self = *static_cast<EndOfBookOptions*>(p);
-        if (command->resource == XP_UI_READER_FOOTER) {
-          const auto labels =
-              self.renderingInput->mapLabels(tr(STR_BACK), tr(STR_OPEN), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
-          GUI.drawButtonHints(self.renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-        } else
-          self.renderer.drawUiText(*command, clip, self.text(command->resource));
-      }};
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  if (display.usesBandPath()) {
-    if (presentBands(scene, paint, nextHits)) return true;
-#if FREEINK_UC8253_RESIDENT_ONLY
-    publish(false, nextHits);
-    return true;
-#endif
-  }
-#endif
-  const bool painted = renderer.drawUiScene(scene, &paint);
-  publish(painted, nextHits);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  if (!painted && display.usesBandPath()) return true;
-#endif
-  return false;
-}
-
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 bool EndOfBookOptions::prependClear(XpUiScene& scene) {
   // The reader clears the canvas before this scene. Its existing command array has room for the clear.
@@ -292,42 +214,4 @@ bool EndOfBookOptions::freezeResource(void* p, ListBandPresentation& frame, cons
   return frame.text(c, clip, self.text(c.resource));
 }
 
-bool EndOfBookOptions::presentBands(XpUiScene scene, XpUiPaint paint, const XpUiReaderHitLayout& hits) {
-  const auto count = scene.command_count;
-  if (!prependClear(scene)) return false;
-  XpReaderListResources args{};
-  args.kind = XP_UI_READER_END;
-  args.storage = &theme;
-  args.text = [](void* owner, uint32_t h) { return static_cast<const EndOfBookOptions*>(owner)->text(h); };
-  args.labels = {this, nullptr, [](const void* owner, const void*, uint32_t h, uint8_t) {
-                   return static_cast<const EndOfBookOptions*>(owner)->text(h);
-                 }};
-  ListBandPresentation frame(renderer, scene);
-  recordReaderList(frame, scene, args);
-  UiPlanMetrics metrics(renderer.getFontMap().raw());
-  if (!frame.prepare(paint, freezeResource, true) || !frame.install()) {
-    std::move(commands + 1, commands + count + 1, commands);
-    return false;
-  }
-  publish(true, hits);
-  renderer.displayBuffer();
-  frame.publishRecord();
-  LOG_INF("FBF", "End of book bands=%u", frame.bands());
-  return true;
-}
 #endif
-
-void EndOfBookOptions::publish(bool valid, const XpUiReaderHitLayout& nextHits) {
-  taskENTER_CRITICAL(&mutex);
-  ready = valid;
-  sceneFailed = !valid;
-  if (!valid) {
-    suppressed |= lastHeld;
-    suppressedContact |= lastContact;
-  }
-  if (valid) {
-    xp_ui_list_publish(&state.list, &next.list, 0);
-    published = nextHits;
-  }
-  taskEXIT_CRITICAL(&mutex);
-}

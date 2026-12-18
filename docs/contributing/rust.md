@@ -700,7 +700,8 @@ the destination before renaming the temporary file. A rename failure followed
 by cleanup can leave neither file. The port preserves
 that inherited behavior; a failed save does not always preserve the old file. The
 bookmark filename convention is unchanged. Files uses the Rust clipping store
-when moving a book. Bookmark sync still uses `BookmarkUtil`. XTC and sync keep
+when moving a book. Bookmark sync still uses `BookmarkUtil`. XTC shares
+the Rust progress transaction with EPUB. Sync retains
 `ProgressFile` and `EpubReaderUtils::saveProgress`.
 
 Book cache v10, CSS cache v19, Section cache v68 and the target's
@@ -1489,8 +1490,8 @@ sequence and cached boot nonce for reader events, `sleep.enter` and native emitt
 There is no new event queue or persistent state. Payload fields, string values,
 0–100 exit percent and size limits retain the [plugin event contract](../plugin-events.md).
 Existing decimal formatting, JSON escaping, newline and short-write rollback are
-checked by the outbox/file-trace fixtures. The deferred XTC reader still formats
-and emits these events natively through the generic emitter in `ReaderActivity`.
+checked by the outbox/file-trace fixtures. The [XTC session](../../rust/crates/xp-ffi/src/app/epub/xtc.rs) uses
+the same Rust reader event functions.
 
 The event and append scratch bounds are 24 and 12 pointer words, aligned to eight
 bytes; native compile-time assertions check both contexts fit. Rust pins the
@@ -1505,7 +1506,7 @@ eight subscribers, oversize lines, failed opens and short writes. The shipping
 branch of `reader_direct_relays` checks dispatch to the Rust event owner.
 Pre-existing injected EPUB emit fields and their native EPUB adapters remain under
 `app-test`/`XP_APP_TEST` for lifecycle oracles; those specific fields
-and bodies are absent from firmware. The native XTC emitter remains shipping code.
+and bodies are absent from firmware.
 The port gate checks references, not arbitrary runtime
 callback stores; linked-image and physical SD failure checks remain separate.
 
@@ -1708,9 +1709,9 @@ On success the HAL file closes after the hash diagnostic and before the session 
 reset still follows emission. If there is no subscriber or the session is too
 short, the reader skips file I/O.
 
-The remaining native `KOReaderDocumentId::calculate` serves the XTC/XTCH reader,
+The remaining native `KOReaderDocumentId::calculate` serves reading history,
 non-reader callers and the differential oracle. The `xp_sync_samples`
-export remains for that helper; the EPUB/TXT/Markdown reader calls Rust directly.
+export remains for that helper; the EPUB and XTC session events call Rust directly.
 The app-test `document_id` adapter is a host fixture.
 
 Healthy reads produce identical IDs and operation order, including empty files

@@ -88,7 +88,10 @@ mod toolbar_bands;
 mod view_values;
 #[cfg(target_os = "none")]
 mod vocabulary;
+#[cfg(not(feature = "app-test"))]
 pub(crate) mod xtc;
+#[cfg(feature = "app-test")]
+pub(crate) mod xtc_fixture;
 
 use super::{abi as app_abi, resources::Text};
 use alloc::{alloc::alloc, boxed::Box};

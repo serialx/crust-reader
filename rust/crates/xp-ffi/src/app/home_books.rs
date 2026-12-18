@@ -74,7 +74,7 @@ struct HomeXtcLeaves {
 pub(super) struct Xtc {
     services: &'static abi::Resources,
     parser: NonNull<c_void>,
-    owner: *mut XpXtcOwnerStorage,
+    pub(super) owner: *mut XpXtcOwnerStorage,
     leaves: &'static HomeXtcLeaves,
 }
 

@@ -256,6 +256,48 @@
       "bytes": 4934,
       "sha256": "51fb97845b736d632c728ef9e447205b7160031f358e15c762d98118c916f80b",
       "frozen_at_commit": "b2c62377f1bd5f3a7c1328ece0f7248d3df31680"
+    },
+    {
+      "source": "src/activities/reader/ReaderActivity.cpp",
+      "snapshot": "src/activities/reader/ReaderActivity.cpp.txt",
+      "bytes": 19938,
+      "sha256": "b46787deb7bde0309223e8ae6c3b907f8ac37cf34ac9fd7959783a9aa611245b",
+      "frozen_at_commit": "7fb99f408700ade653a8a73eb55600ead38380a4"
+    },
+    {
+      "source": "src/activities/reader/ReaderActivity.h",
+      "snapshot": "src/activities/reader/ReaderActivity.h.txt",
+      "bytes": 4038,
+      "sha256": "52a7a10321960933da3e04a20eb40c38c7b627e60e70874cb9400f535125235d",
+      "frozen_at_commit": "7fb99f408700ade653a8a73eb55600ead38380a4"
+    },
+    {
+      "source": "src/activities/reader/XtcReaderActivity.cpp",
+      "snapshot": "src/activities/reader/XtcReaderActivity.cpp.txt",
+      "bytes": 30347,
+      "sha256": "30afa4ef646d195e04f0a8dbd33b817051d383f67780d7fa87110fdaafb2e217",
+      "frozen_at_commit": "7fb99f408700ade653a8a73eb55600ead38380a4"
+    },
+    {
+      "source": "src/activities/reader/XtcReaderActivity.h",
+      "snapshot": "src/activities/reader/XtcReaderActivity.h.txt",
+      "bytes": 2505,
+      "sha256": "b75c57df1e89962000230ed41a900b7fd80270619ca72f870e3640aa9acfd7b4",
+      "frozen_at_commit": "7fb99f408700ade653a8a73eb55600ead38380a4"
+    },
+    {
+      "source": "src/activities/reader/XtcReaderChapterSelectionActivity.cpp",
+      "snapshot": "src/activities/reader/XtcReaderChapterSelectionActivity.cpp.txt",
+      "bytes": 13684,
+      "sha256": "a63e14e5f74269b1efe8394c75776dec342ca83bcee9ad7597c29c575e8231f3",
+      "frozen_at_commit": "7fb99f408700ade653a8a73eb55600ead38380a4"
+    },
+    {
+      "source": "src/activities/reader/XtcReaderChapterSelectionActivity.h",
+      "snapshot": "src/activities/reader/XtcReaderChapterSelectionActivity.h.txt",
+      "bytes": 1741,
+      "sha256": "3b21c075c04ea357f6cfb3c450815c11d2abe65cdc3995b90c4d515387f3fb3c",
+      "frozen_at_commit": "7fb99f408700ade653a8a73eb55600ead38380a4"
     }
   ],
   "retained_support_sources_at_freeze": [

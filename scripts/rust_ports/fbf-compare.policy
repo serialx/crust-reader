@@ -2,6 +2,7 @@
 # Paths below are relative to rust/crates/xp-ffi/src/app/.
 release-only xp_native_join_network_handoff # network_modes.rs:328 skips freezing the departing network list.
 # Files uses reader-list navigation and resident band prepare/release in both modes.
+# XTC keeps both simple band imports for the runtime panel choice in comparison builds.
 release-only xp_native_wifi_forget # wifi.rs:175 skips clearing a resident Wi-Fi source.
 release-only xp_native_wifi_handoff # wifi.rs:302 skips transferring Wi-Fi operands on exit.
 

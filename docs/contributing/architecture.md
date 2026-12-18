@@ -61,7 +61,7 @@ Top-level activity groups:
 - `src/activities/home/`: home and library navigation
 - `rust/crates/xp-ffi/src/app/epub/`: EPUB/TXT/Markdown session policy
 - `rust/crates/xp-ffi/src/app/epub/children/`: Rust Menu, Chapters, Percent, QR and Toolbar owners
-- `src/activities/reader/`: native XTC owner, retained native children and physical reader services; see the [ownership map](rust-ui.md#reader-child-ownership)
+- `src/activities/reader/`: XTC drawing services, retained native children and physical reader services. See the [ownership map](rust-ui.md#reader-child-ownership)
 - `src/activities/settings/`: settings menus and configuration
 - `src/activities/network/`: Wi-Fi selection, AP/STA mode, file transfer server
 - `src/activities/boot_sleep/`: boot and sleep transitions
@@ -69,7 +69,7 @@ Top-level activity groups:
 ## Reader and content pipeline
 
 Reader launches enter the Rust application. Reflowable books use its `EpubSession`;
-XTC/XTCH retain the native `ReaderActivity`/`XtcReaderActivity` route.
+XTC and XTCH use a [Rust XTC session](../../rust/crates/xp-ffi/src/app/epub/xtc.rs).
 The [reader policy boundary](rust-ui.md#reader-policy-boundary) describes Rust policy ownership and native resource lifetimes.
 The reader owns one Rust `ReaderBook` for metadata, cache setup and resource
 lifetimes, and one Rust `ReaderSection` for cache/build/Chapter lifetime. Child
@@ -96,7 +96,7 @@ flowchart LR
     B --> C{Format}
     C -->|EPUB / TXT / Markdown| F[EpubSession]
     F --> D[Rust ReaderBook / native physical leaves]
-    C -->|XTC / XTCH| E[Native XtcReaderActivity]
+    C -->|XTC / XTCH| E[Rust XTC session]
     D --> G[Parse OPF/TOC and collect CSS refs]
     G --> H[Build/load book.bin and css_rules.cache]
     H --> I[Section layout over the Rust ReaderBook]
@@ -125,7 +125,7 @@ This diagram zooms into the EPUB path to show the main control and data flow fro
 flowchart TD
     A[Rust application Reader launch] --> B{File type}
     B -->|Reflowable| C[EpubSession creates Rust ReaderBook]
-    B -->|XTC / XTCH| Z[Native XtcReaderActivity]
+    B -->|XTC / XTCH| Z[Rust XTC session]
 
     C --> D[ReaderBook load]
     D --> E[Locate container and OPF]

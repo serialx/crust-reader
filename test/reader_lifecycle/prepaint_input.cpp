@@ -260,6 +260,27 @@ ReaderFixture::~ReaderFixture() {
   active = nullptr;
 }
 // PREPAINT_METHODS
+
+// Historical mapped XTC input probe from 7fb99f408.
+XpUiReaderEndInput EndOfBookOptions::lockXtcInput(const MappedInputManager& input, HomeButtonAction home,
+                                                  XpUiInput& frame) {
+  frame = {};
+  const MappedInputManager::Button buttons[] = {MappedInputManager::Button::Back, MappedInputManager::Button::Confirm,
+                                                MappedInputManager::Button::NavNext,
+                                                MappedInputManager::Button::NavPrevious};
+  for (unsigned i = 0; i < 4; ++i) {
+    if (input.wasPressed(buttons[i], home)) frame.pressed |= 1u << i;
+    if (input.isPressed(buttons[i])) frame.held |= 1u << i;
+    if (input.wasReleased(buttons[i], home)) frame.released |= 1u << i;
+  }
+  frame.held_ms = input.getHeldTime(home);
+  const auto touch = touchSnapshotFrom(input);
+  frame.touch_flags = (touch.touchPressed ? XP_UI_TOUCH_PRESSED : 0) | (touch.touchReleased ? XP_UI_TOUCH_RELEASED : 0);
+  if (touch.touchHeld) frame.touch_flags |= XP_UI_TOUCH_HELD;
+  frame.touch_x = touch.touchX;
+  frame.touch_y = touch.touchY;
+  return lockInput();
+}
 static unsigned tested;
 static void beforeFirstPaint(EndOfBookOptions& end) {
   const auto observed = active->observe();

@@ -16,7 +16,7 @@ Dictionary and Details HTML also use Rust Chapter services. See [Reader book own
 [Reader Page ownership](rust.md#reader-page-ownership).
 The Rust application owns navigation, Home, the ordinary EPUB `EpubSession`, and
 its Menu, Chapters, Percent and QR children. The session also owns Toolbar in Rust.
-XTC and the retained native children use owned legacy activities; see the
+Rust owns the [XTC session](../../rust/crates/xp-ffi/src/app/epub/xtc.rs) and chapter picker. For the retained native children see the
 [reader child ownership map](rust-ui.md#reader-child-ownership). The session calls typed
 physical leaves for those resources without changing the chapter assembly and
 page-storage boundary described here. The wider reader also uses Rust for

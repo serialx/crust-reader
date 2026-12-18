@@ -10,7 +10,6 @@
 #include <string_view>
 #include <vector>
 
-enum class HomeButtonAction : uint8_t;
 class GfxRenderer;
 struct XpEpubEndView;
 class ListBandPresentation;
@@ -43,13 +42,8 @@ class EndOfBookOptions {
   // Borrow state until finishInput. No callbacks or allocation while locked.
   XpUiReaderEndInput lockInput();
   void finishInput(const XpUiReaderEndInput& loan, XpUiReaderEndResult result, std::string& path);
-  XpUiReaderEndInput lockXtcInput(const MappedInputManager& input, HomeButtonAction home, XpUiInput& frame);
 
   void view(uint8_t phase, XpEpubEndView& frame, const MappedInputManager& input);
-
-  // XTC draws the full end screen (plain title, or the suggestion menu) onto a cleared buffer.
-  // True when the caller must skip its buffered refresh.
-  bool render(GfxRenderer& renderer, const MappedInputManager& input);
 
  private:
   GfxRenderer& renderer;
@@ -80,12 +74,10 @@ class EndOfBookOptions {
   const MappedInputManager* renderingInput = nullptr;
   const char* text(uint32_t handle) const;
   XpUiReaderRows resources();
-  void publish(bool valid, const XpUiReaderHitLayout& hits);
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   class Navigation;
   bool prependClear(XpUiScene&);
   static bool freezeResource(void*, ListBandPresentation&, const XpUiCommand&, XpUiRect);
-  bool presentBands(XpUiScene scene, XpUiPaint paint, const XpUiReaderHitLayout& hits);
 #endif
   std::string fullPath(size_t index) const;
 };

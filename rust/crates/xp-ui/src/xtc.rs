@@ -4,7 +4,50 @@ use crate::{
     scene::{Arena, Command, Error, Kind, Rect},
 };
 
-pub(crate) fn chapter_selection(
+/// Input can advance while an earlier paint is in flight. Publication commits
+/// the live request, including any queued turns. A failed admission rolls it
+/// back and gives that request priority over the next turn or menu action.
+#[derive(Default)]
+pub struct Pages {
+    pub current: crate::boot::XtcState,
+    committed: u32,
+    deferred: Option<u32>,
+}
+
+impl Pages {
+    pub fn restored(mut current: crate::boot::XtcState, count: u32) -> Self {
+        current.restore(count, false);
+        Self {
+            committed: current.page,
+            current,
+            deferred: None,
+        }
+    }
+
+    pub fn retry(&mut self) -> bool {
+        let Some(page) = self.deferred.take() else {
+            return false;
+        };
+        self.current.page = page;
+        true
+    }
+
+    pub fn turn(&mut self, count: u32, amount: i32, skip: bool) -> bool {
+        self.retry() || self.current.turn(count, amount, skip)
+    }
+
+    pub fn complete(&mut self, admitted: bool) -> Option<u32> {
+        if !admitted {
+            self.deferred = Some(self.current.page);
+            self.current.page = self.committed;
+            return None;
+        }
+        self.committed = self.current.page;
+        Some(self.committed)
+    }
+}
+
+pub fn chapter_selection(
     rows: &[xp_core::book_io::xtc_reader::XpXtcChapterRow],
     page: u32,
 ) -> ListState {
@@ -277,4 +320,36 @@ fn footer(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod page_tests {
+    use super::Pages;
+    use crate::boot::XtcState;
+
+    #[test]
+    fn queued_turns_commit_the_live_page_and_retry_once() {
+        let mut pages = Pages::restored(XtcState { page: 2 }, 15);
+        assert!(pages.turn(15, 1, false));
+        assert!(pages.turn(15, 1, false));
+        assert_eq!(pages.complete(true), Some(4));
+        assert!(pages.turn(15, 10, true));
+        assert_eq!(pages.complete(false), None);
+        assert_eq!(pages.current.page, 4);
+        assert!(pages.turn(15, -1, false));
+        assert_eq!(pages.current.page, 14);
+        assert!(!pages.retry());
+        assert_eq!(pages.complete(true), Some(14));
+    }
+
+    #[test]
+    fn stale_progress_clamps_and_end_is_one_past_last() {
+        let mut pages = Pages::restored(XtcState { page: u32::MAX }, 3);
+        assert_eq!(pages.current.page, 2);
+        assert!(pages.turn(3, 10, true));
+        assert_eq!(pages.current.page, 3);
+        assert!(!pages.turn(3, 1, false));
+        pages.current.restore(3, true);
+        assert_eq!(pages.current.page, 2);
+    }
 }

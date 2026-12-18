@@ -1,4 +1,4 @@
-"""Run the production base publication helpers while a paint is blocked."""
+"""Run the frozen native base publication helpers while a paint is blocked."""
 from test_part import positive_only
 from pathlib import Path
 import re
@@ -13,7 +13,9 @@ sys.path.insert(0, str(HERE))
 from extract import definition
 from test_lifecycle_boundary import retirement_absence
 retirement_absence(ROOT)
-source = (ROOT / 'src/activities/reader/ReaderActivity.cpp').read_text()
+sys.path.insert(0, str(ROOT / 'test/reader_children'))
+from oracle_sources import native_text
+source = native_text('src/activities/reader/ReaderActivity.cpp')
 methods = ['void ReaderActivity::render(', 'uint32_t ReaderActivity::readBaseField(',
            'void ReaderActivity::writeBaseField(', 'ReaderSession ReaderActivity::snapshotReaderSession(',
            'void ReaderActivity::resetReaderSession(', 'void ReaderActivity::completeReaderSession(',

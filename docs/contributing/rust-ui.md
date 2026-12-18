@@ -4,9 +4,7 @@ The Rust application in `xp-ffi/src/app` owns the main-loop policy, current acti
 retained parents, pending transition, Home gestures and screen, and EPUB session. `ActivityManager`
 forwards native callers through `xp_app.h`; it retains the physical render task,
 RenderLock and completion notification. There is one activity stack, owned by
-`xp-ui::app::Application`. Its entries are Rust Home, Wi-Fi selection, EPUB session
-and reader child owners, or owned legacy native activities such as XTC and the
-retained native children. A legacy pointer transfers only when the Rust event accepts it.
+`xp-ui::app::Application`. Its entries are Rust Home, Wi-Fi selection, EPUB and XTC sessions, reader children and owned legacy native activities. A legacy pointer transfers only when the Rust event accepts it.
 
 `xp_app_init`, `xp_app_loop`, `xp_app_render` and `xp_app_event` are the application
 boundary. Typed legacy, resource and runtime tables supply existing services;
@@ -18,7 +16,7 @@ deferred actions, global navigation and loop dispatch.
 
 The scene interface is `rust/crates/xp-ffi/include/xp_ui.h:8` (ABI version 2).
 `FullScreenMessageActivity` is the synchronous entry-only example;
-`XtcReaderChapterSelectionActivity` is the stateful list example.
+The [XTC chapter picker](../../rust/crates/xp-ffi/src/app/epub/xtc/chapters.rs) owns a stateful list.
 `SettingsUiActivity`, `UpdateUiActivity` and `CatalogUiActivity` share bindings
 within their families. Network screens other than mode
 and Wi-Fi selection use `RustActivityAdapter` with their Rust models and native
@@ -327,15 +325,13 @@ actual-App result compositions, native geometry comparisons and manual Miri
 negative/layout checks.
 
 The `ReaderChromeListActivity` base and its final Bookmarks subclass are removed.
-EPUB and TXT use the [Rust end view](../../rust/crates/xp-ffi/src/app/epub/children/end.rs).
+EPUB, TXT and XTC use the [Rust end view](../../rust/crates/xp-ffi/src/app/epub/children/end.rs).
 The end owner lends up to four labels and storage for 16 commands. Rust prepares
 the list, publishes the selection and hit layout under the input lock, then
 refreshes while the band source is installed. On teardown, `EndOfBookOptions`
 hands the receipt and book path to navigation, which reopens the labels.
-XTC and navigation replay use the native theme sampler and painter. The
-[Rust reader loop](../../rust/crates/xp-ui/src/reader/base.rs) supplies the initial
-list state. Replay reuses the saved selection. Both use the same single-line
-[end rows](../../rust/crates/xp-ui/src/reader_chrome/list.rs) as EPUB. XTC and
+Navigation replay samples the native theme and uses the same single-line
+[end rows](../../rust/crates/xp-ui/src/reader_chrome/list.rs) as the initial view. XTC and
 EPUB each sample one mapped frame and run the Rust end-menu update under the
 widget lock. Feedback and path construction follow unlock.
 `UtilityActivity` remains for `DetailsActivity`. The [frontlight panel](../../rust/crates/xp-ffi/src/app/frontlight.rs)
@@ -386,12 +382,12 @@ interaction table. Its exhaustive host bound covers all normal drawing states.
 The Rust reader loop checks the touch menu gesture before button releases
 and gives a deferred page retry priority. For an XTC chapter menu it borrows
 the book’s chapter rows and selects the first inclusive range containing the
-current page, falling back to the first row. The native child copies the list
+current page, falling back to the first row. The Rust child copies the list
 state. Cancel leaves the page alone. A selection returns its start page.
 
 XTC allocates its arena once on entry, fallibly, and releases it on exit. On C3
-it contains 78 commands, two 32-hit buffers, four borrowed hint pointers and the next
-viewport state: 4,088 bytes. Chapter names stay in the immutable Xtc model;
+it contains 78 commands, two 32-hit buffers, four borrowed hint pointers and a replay binding.
+Chapter names stay in the immutable book table and
 there is no per-chapter UI allocation. A message borrows its owned string and
 uses two stack commands, with no new heap allocation.
 
@@ -680,15 +676,16 @@ leaves perform native font, paint and display operations. In `XpEpubPhysicalQuer
 (equal to width / 8 on current panels). See
 [Reader Page ownership](rust.md#reader-page-ownership)
 for Page lifetimes and [Reader book ownership](rust.md#reader-book-ownership)
-for book lifetime, cache locking and teardown. `ReaderActivity` and
-`XtcReaderActivity` remain the native XTC owner path with shared reader helpers.
-The [XTC effects](../../rust/crates/xp-ffi/src/app/epub/xtc.rs) borrow this owner
-for one base operation. They share the EPUB mapped input probes and plugin event
-formatting. Back precedes touch and button turns. The native renderer reports
-whether it used a refresh and whether to save progress separately. A deferred
-turn does neither. Rust updates the private refresh counter and writes the
-zero-based page as four little-endian bytes through the scoped HAL file.
-Reader launches for XTC/XTCH use that native owner; EPUB, TXT, Markdown and the
+for book lifetime, cache locking and teardown.
+
+The [XTC session](../../rust/crates/xp-ffi/src/app/epub/xtc.rs) retains its parser,
+page, pending retry and chapter result. Back precedes touch and button turns.
+A completed turn publishes the page before saving its zero-based index as four
+little-endian bytes. A deferred turn leaves the refresh counter and file alone.
+[Resident replay](../../rust/crates/xp-ffi/src/app/epub/xtc/resident.rs) remembers
+the displayed page and status sample. A detached consumer owns the path, title
+and ink mask so sleep can redraw after the session closes.
+EPUB, TXT, Markdown and the
 existing non-image fallback use `EpubSession`. Empty paths open Files, and BMP,
 PNG, JPG and JPEG paths retain their bitmap route. Extension matching remains
 case-insensitive.

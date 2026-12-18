@@ -102,6 +102,7 @@ pub unsafe extern "C" fn xp_xtc_status_reproduce(
 }
 
 #[no_mangle]
+#[inline(never)]
 pub unsafe extern "C" fn xp_xtc_frozen_status_overlay(status: &FrozenStatus, t: &GlyphTarget) {
     let bytes = slice::from_raw_parts_mut(t.buffer, t.buffer_len as usize);
     status

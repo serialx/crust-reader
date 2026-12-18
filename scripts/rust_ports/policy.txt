@@ -205,13 +205,6 @@ physical EPUB.display_source xp_display_execute xp_display_execute_source # C2 2
 physical Legacy.create xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical Runtime.sleep_enter xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical xp_settings_shell_theme_reload xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
-owned Legacy.create xp_xtc_resident_load XTC-PAGE # XtcReaderActivity borrows the XTC file owner to freeze one page before panel upload.
-owned Legacy.create xp_xtc_resident_paint XTC-PAGE # ResidentImageFrame borrows that page to rasterize one synchronous physical band.
-owned Legacy.create xp_xtc_resident_drop XTC-PAGE # XtcReaderActivity releases the page after detaching the panel source.
-owned Legacy.create xp_xtc_status_prepare XTC-PAGE # Freeze the page overlay before installing the display source.
-owned Legacy.create xp_xtc_status_commit XTC-PAGE # Compose the already prepared status from the committed gauge and clock sample.
-owned Legacy.create xp_xtc_status_overlay XTC-PAGE # Replay the page owner's frozen status on this physical band.
-owned Legacy.create xp_xtc_status_drop XTC-PAGE # Release the scoped status operands after the transfer.
 owned Legacy.create xp_viewer_packed_rows VIEWER-IMAGE # The synchronous viewer source paints its owned packed rows with the existing image writer.
 
 # Definition result presentation. These direct functions do not receive callback parameters.
@@ -319,7 +312,7 @@ import xp_native_menu_forget # Drop the menu source before its command arena is 
 import XP_STARTUP # Static branding, geometry, RTC panic reason, logs, render wait and receipt release. No Rust targets.
 owned xp_native_simple_band_prepare xp_ui_boot_view ui # Temporary until L21. Native failed-open replay (PopupPresentation.cpp:271) and crash screenshot reconstruction.
 import xp_native_simple_band_prepare # Freeze the full-screen presentation before publication on the UC8253.
-callback xp_native_simple_band_prepare # Viewer hint capture and row replay borrow the locked frame until detach. Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation.
+callback xp_native_simple_band_prepare # Viewer hint capture and row replay borrow the locked frame until detach. Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation. The XTC chapter frame lends labels through receipt teardown and publishes hits synchronously.
 import xp_native_simple_band_release # Detach the source after the synchronous refresh.
 owned xp_native_simple_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 physical xp_native_simple_band_prepare xp_display_execute xp_display_execute_source # Bind or detach the existing UC8253 source.
@@ -373,16 +366,7 @@ import xp_native_home_band_forget # Clear the Home source before its command are
 import xp_native_home_band_replay # Validate the committed Home resources against the uploaded rows before reuse.
 callback xp_native_home_band_replay # The render lock holds the visit for synchronous replay. Detached captures own their scene and masks before returning.
 owned Legacy.create xp_png_overlay RUNTIME-SLEEP # The sleep activity decodes visible PNG samples into the selected cover before uploading its gray planes.
-dispatch xtc.detached.prepare root:Runtime.console_service|Legacy.create _ZN12_GLOBAL__N_111DetachedXtc7prepareEPv # The serial command and the Sleep draw reopen the named XTC page after unlocking and after outgoing teardown, respectively.
-dispatch xtc.detached.band root:Runtime.console_service|Legacy.create _ZN12_GLOBAL__N_111DetachedXtc4bandEPvii # Serial payload and moon composition paint the frozen page with no card access.
 dispatch lists.detached.band root:Runtime.console_service|Legacy.create _ZN20ListBandPresentation6Frozen4bandEPvii # Detached scenes supply logical rows to the serial payload and Quick Resume.
-owned Runtime.console_service xp_xtc_owner_drop RUNTIME-SHOT # The serial capture reopens and paints the named XTC page outside the render mutex.
-owned Runtime.console_service xp_xtc_owner_init RUNTIME-SHOT # The serial capture reopens and paints the named XTC page outside the render mutex.
-owned Runtime.console_service xp_xtc_owner_open RUNTIME-SHOT # The serial capture reopens and paints the named XTC page outside the render mutex.
-owned Runtime.console_service xp_xtc_owner_view RUNTIME-SHOT # The serial capture reopens and paints the named XTC page outside the render mutex.
-owned Runtime.console_service xp_xtc_resident_drop RUNTIME-SHOT # The serial capture reopens and paints the named XTC page outside the render mutex.
-owned Runtime.console_service xp_xtc_resident_load RUNTIME-SHOT # The serial capture reopens and paints the named XTC page outside the render mutex.
-owned Runtime.console_service xp_xtc_resident_paint RUNTIME-SHOT # The serial capture reopens and paints the named XTC page outside the render mutex.
 owned Runtime.console_service xp_hal_power_lock power # A host-requested serial screenshot keeps the normal CPU clock while it redraws the source.
 owned Runtime.console_service xp_hal_power_unlock power # The scoped lock is released when the screenshot call returns.
 import xp_native_popup_band # Synchronous UC8253 update. The message is a translated C string and the bounds are borrowed through return.
@@ -404,7 +388,7 @@ owned Legacy.create xp_epub_release_page RUNTIME-SLEEP # A prepared sleep activi
 owned xp_native_toolbar_release xp_epub_release_page RUNTIME-READER # A completed synchronous toolbar releases its page.
 owned Runtime.sleep_enter xp_epub_release_page RUNTIME-SLEEP # Release the entry reference once the sleep consumer has its rows.
 import xp_native_reader_source # A completed UC8253 page publishes its live session under the render lock and forgets it on exit.
-callback xp_native_reader_source # Viewer replay borrows the session under the render lock. Only owned rows detach. Native consumers freeze the guarded page while its session is alive. Detached rows own the glyphs and status masks.
+callback xp_native_reader_source # Viewer replay borrows the session under the render lock. Only owned rows detach. Native consumers freeze the guarded page while its session is alive. Detached rows own the glyphs and status masks. XTC borrows the raster during transfer and lends its published replay until forget. Detached rows own their path and mask through release.
 owned xp_native_reader_source xp_epub_page_operands RUNTIME-READER # Transfer the cache location and status operands for a second sleep draw.
 owned xp_native_reader_source xp_epub_page_reopen RUNTIME-READER # Prepare a fresh page from the transferred operands after reader teardown.
 owned xp_native_reader_source xp_epub_page_operands_release RUNTIME-READER # Release the transferred operands at the end of the sleep draw.
@@ -480,11 +464,6 @@ dispatch keyboard.detached.prepare root:Legacy.create _ZN12_GLOBAL__N_114Keyboar
 owned Legacy.create xp_keyboard_image_rows RUNTIME-SLEEP # Rebuild the detached keyboard for the second transparent-sleep update.
 owned xp_native_toolbar_prepare xp_i18n_get i18n # Prepare localized option-dialog text through the shared UI painter.
 owned xp_native_home_band_replay xp_app_home_sleep_operand home # Transfer the prior Home model's visible logical operands before teardown.
-owned Legacy.create xp_xtc_status_reproduce XTC-PAGE # Rebuild the displayed status using its original clock and battery operands.
-owned Legacy.create xp_xtc_frozen_status_overlay XTC-PAGE # Paint committed XTC status rows over the reopened page.
-owned Legacy.create xp_xtc_frozen_status_drop XTC-PAGE # Release this overlay's private status ink.
-owned Runtime.console_service xp_xtc_status_reproduce RUNTIME-SHOT # Prepare the displayed XTC status before detaching the page.
-owned Runtime.console_service xp_xtc_frozen_status_overlay RUNTIME-SHOT # Compose the detached XTC status in the serial payload.
 owned xp_native_reader_source xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_reader_source xp_display_execute display # Preserve the ordinary refresh on a refused producer.
 owned xp_native_reader_source xp_display_execute_source display # Send the prepared reader and popup with its existing refresh mode.
@@ -952,9 +931,6 @@ owned xp_reader_sync_request xp_sync_request sync # Native account requests stil
 import xp_reader_clock # Session timestamps borrow one bool out-parameter and the existing HAL clocks synchronously.
 import xp_reader_history # The history append borrows path and title only until return. No callbacks or retained pointers.
 physical xp_reader_clock xp_hal_clock_read xp_hal_time_now # The same RTC and trusted time sources used by the native readers.
-owned Legacy.create xp_session_encode sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
-owned Legacy.create xp_sync_filename sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
-owned Legacy.create xp_utf8_safe_truncate sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
 owned xp_reader_history xp_session_encode sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
 owned xp_reader_history xp_sync_filename sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
 owned xp_reader_history xp_sync_samples sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
@@ -1029,3 +1005,4 @@ owned Legacy.create xp_assets_qr_band qr # Draw the web server's borrowed module
 owned Legacy.create xp_ui_network_calibre_progress ui # Compute the Calibre bar and label from the current transfer sample.
 owned xp_native_simple_band_prepare xp_wifi_replay_text ui # Paint borrowed Wi-Fi labels during synchronous band preparation.
 owned xp_native_wifi_handoff xp_wifi_replay_text ui # Replay borrowed selector labels before releasing the saved view.
+import XP_XTC_PHYSICAL # XTC progress file read, display geometry and mapped chapter hints. No Rust targets in the default build.

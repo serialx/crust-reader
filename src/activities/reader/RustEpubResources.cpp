@@ -1060,6 +1060,23 @@ bool captureRestoredPercentPage(const void* reader, DetachedRows& rows, bool rep
   return EpubPageRows::replay(const_cast<void*>(reader), nullptr, nullptr, &rows, repeat);
 }
 
+namespace {
+struct XtcSource {
+  ReaderActionLabels actions;
+  PresentationSource::Replay bare;
+
+  static bool replay(void* owner, PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat) {
+    auto& source = *static_cast<XtcSource*>(owner);
+    auto remember = [](void* raw, const ReaderActionLabels& labels) {
+      static_cast<XtcSource*>(raw)->actions = labels;
+      return true;
+    };
+    return ReaderActionPresentation::replay(renderer, {owner, replay}, source.bare, source.actions, remember, use,
+                                            context, detached, repeat);
+  }
+};
+}  // namespace
+
 extern "C" bool xp_native_reader_source(void* owner, uint8_t operation) {
   if (operation >= 6 && operation <= 9) return viewer::source(owner, operation);
   switch (operation) {
@@ -1089,6 +1106,64 @@ extern "C" bool xp_native_reader_source(void* owner, uint8_t operation) {
       query.receipt = source;
       return true;
     }
+    case 10: {
+      // Only the synchronous transfer borrows the frame and raster callback.
+      struct Image {
+        void* context;
+        ResidentImageFrame::Paint paint;
+        void (*transfer)(void*, void*, void (*)(void*, uint8_t));
+      };
+      auto& image = *static_cast<Image*>(owner);
+      ResidentImageFrame frame(renderer, image.paint, image.context);
+      if (!frame.install(display.isInverted())) {
+        LOG_DBG("XTR", "Band refusal: source-install");
+        return false;
+      }
+      image.transfer(image.context, &frame, [](void* p, uint8_t pass) {
+        auto& source = *static_cast<ResidentImageFrame*>(p);
+        if (pass == UINT8_MAX)
+          source.repaintFirstBand();
+        else
+          source.setPass(pass);
+      });
+      return true;
+    }
+    case 11:
+      renderer.publishPresentation(owner, XtcSource::replay);
+      return true;
+    case 12: {
+      struct Raster {
+        void* context;
+        bool (*paint)(void*, const XpGlyphTarget&);
+        PresentationSource::Use use;
+        void* data;
+      };
+      auto& raster = *static_cast<Raster*>(owner);
+      auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, XpUiScene{});
+      if (!frame || !frame->prepareRaster(raster.paint, raster.context, nullptr)) return false;
+      // A bare raster has no list receipt. As in deliver(), it can only supply
+      // rows. ReaderActionPresentation handles overlays on the caller's side.
+      PresentationRows rows{frame.get(),
+                            [](void* p, uint8_t* dst, int first, int count) {
+                              return static_cast<ListBandPresentation*>(p)->paintRows(dst, first, count);
+                            },
+                            [](void*, const PopupRequest&) { return false; }};
+      raster.use(raster.data, rows);
+      return true;
+    }
+    case 13: {
+      struct Adopt {
+        DetachedRows* out;
+        void* context;
+        const DetachedRows::Operations* operations;
+      };
+      auto& rows = *static_cast<Adopt*>(owner);
+      rows.out->adopt(rows.context, *rows.operations);
+      return rows.out->allowChangedSource;
+    }
+    case 14:
+      renderer.forgetDirectPresentation(owner);
+      return true;
     default:
       const auto* source = renderer.presentationSource();
       return source && source->owner == owner && source->replay == EpubPageRows::replay;
@@ -1532,17 +1607,21 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
 #else
       .status_facts =
           [](XpEpubStatusFacts* out, uint8_t phase) {
-            if (phase != XP_EPUB_STATUS_COMMIT) {
+            if (phase < XP_EPUB_STATUS_COMMIT) {
               captureStatusLayout(*target, out, BookmarkStatusIcon + 4);
             }
             if (phase == XP_EPUB_STATUS_PREPARE) return;
-            out->clock_valid =
-                out->clock_mode && out->clock_available &&
-                halClock.formatTime(reinterpret_cast<char*>(out->clock), sizeof(out->clock), out->clock_12h);
+            auto sampleClock = [&] {
+              out->clock_valid =
+                  out->clock_mode && out->clock_available &&
+                  halClock.formatTime(reinterpret_cast<char*>(out->clock), sizeof(out->clock), out->clock_12h);
+            };
+            if (phase != XP_EPUB_STATUS_XTC_COMMIT) sampleClock();
             if (out->show_battery) {
               out->battery_percent = powerManager.getBatteryPercentage();
               out->charging = gpio.isUsbConnected();
             }
+            if (phase == XP_EPUB_STATUS_XTC_COMMIT) sampleClock();
           },
 #endif
 #if defined(XP_SD_FONT_CATALOG) && !defined(XP_APP_TEST)

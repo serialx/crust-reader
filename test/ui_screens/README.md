@@ -89,7 +89,7 @@ captures with different font inputs.
 Both X3 and X4 run in normal and inverted mode. EPUB reader groups run with all
 four orientation settings: portrait, clockwise landscape, inverted portrait, and
 counterclockwise landscape. Other activities use portrait. This follows
-`ReaderActivity.cpp:48,118` and `XtcReaderActivity.cpp:62`; XTC forces portrait.
+the [XTC session](../../rust/crates/xp-ffi/src/app/epub/xtc.rs), which forces portrait.
 Sleep intentionally ignores the normal inversion setting, so some polarity
 pairs have identical pixels.
 

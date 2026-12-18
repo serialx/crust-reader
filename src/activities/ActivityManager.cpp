@@ -142,9 +142,6 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
               LOG_ERR("ACT", "USB Drive requested in a build without USB Drive capability");
               return nullptr;
 #endif
-            case XP_APP_READER:
-              return ReaderActivity::create(renderer, input, owned(launch->value.reader.path),
-                                            launch->value.reader.fast_initial != 0);
             case XP_APP_SLEEP:
               return makeUniqueNoThrow<SleepActivity>(renderer, input, launch->value.sleep_from_timeout != 0);
             case XP_APP_MESSAGE:

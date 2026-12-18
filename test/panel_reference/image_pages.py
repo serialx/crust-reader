@@ -248,13 +248,18 @@ def counters(elf, prefix, case=None):
         band = pc(re.escape(name)) if name in symbols else "0"
         return [entry, "0", "0", "0", pc("_interrupt_handler"), ret, pc("pxCurrentTCBs"), *["0"] * 6, band, "0"]
     if case == "xtc-chapters":
-        name = r"XtcReaderChapterSelectionActivity::render\(RenderLock&&\)"
-        entry = pc(name if "XtcReaderChapterSelectionActivity::render(" in symbols else r"RustActivityAdapter::render\(RenderLock&&\)")
+        name = "<xp_ffi::app::epub::xtc::chapters::Chapters>::render"
+        if name not in symbols:
+            name = ("XtcReaderChapterSelectionActivity::render(RenderLock&&)"
+                    if "XtcReaderChapterSelectionActivity::render(" in symbols
+                    else "RustActivityAdapter::render(RenderLock&&)")
+        entry = pc(re.escape(name))
         band = pc(r"ListBandPresentation::feed\(.*\)") if "ListBandPresentation::feed(" in symbols else "0"
         return [entry, "0", "0", "0", pc("_interrupt_handler"), ret, pc("pxCurrentTCBs"), *["0"] * 6, band, "0"]
     if case in XTC or case in VIEWER:
         if case in XTC:
-            entry = pc(r"XtcReaderActivity::renderPage\(\)")
+            name = "<xp_ffi::app::epub::xtc::Session>::render_page"
+            entry = pc(re.escape(name) if name in symbols else r"XtcReaderActivity::renderPage\(.*\)")
         elif "BmpViewerActivity::onExit(" in symbols:
             entry = pc(r"BmpViewerActivity::onExit\(\)" if case == "viewer-exit"
                        else r"BmpViewerActivity::paintImageView\(.*\)")

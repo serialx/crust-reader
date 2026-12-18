@@ -26,7 +26,10 @@ mod cover_cache;
 mod dialog;
 mod driver;
 mod epub;
-pub(crate) use epub::xtc::XtcEffects;
+#[cfg(not(feature = "app-test"))]
+use epub::xtc;
+#[cfg(feature = "app-test")]
+pub(crate) use epub::xtc_fixture::XtcEffects;
 #[cfg(not(feature = "app-test"))]
 mod frontlight;
 #[cfg(not(feature = "app-test"))]
@@ -131,6 +134,10 @@ enum Target {
     Startup(NonNull<startup::Startup>),
     Dialog(dialog::Target),
     Epub(NonNull<epub::EpubSession>),
+    #[cfg(not(feature = "app-test"))]
+    Xtc(NonNull<xtc::Session>),
+    #[cfg(not(feature = "app-test"))]
+    XtcChapters(NonNull<xtc::Chapters>),
     Legacy(NonNull<c_void>),
     Definition(NonNull<DefinitionSession>),
     DefinitionClip(NonNull<epub::children::clip::Clip>),
@@ -149,6 +156,8 @@ enum ActivityResult {
     Panel(bool),
     Keyboard(Option<keyboard::Result>),
     Dialog(Option<dialog::Result>),
+    #[cfg(not(feature = "app-test"))]
+    XtcPage(Option<u32>),
     Legacy(*const abi::XpAppResultView),
     Child(ChildResultSlot),
     LoanWifi(bool),
@@ -226,6 +235,10 @@ enum Owner {
     Startup(StableOwner<startup::Startup>),
     Dialog(dialog::Owned),
     Epub(StableOwner<epub::EpubSession>),
+    #[cfg(not(feature = "app-test"))]
+    Xtc(StableOwner<xtc::Session>),
+    #[cfg(not(feature = "app-test"))]
+    XtcChapters(StableOwner<xtc::Chapters>),
     ReaderChild {
         child: ReaderChild,
         parent: NonNull<epub::EpubSession>,
@@ -247,6 +260,10 @@ impl Activity for Owner {
         match self {
             Self::Session(session) => Target::Session(session.pointer()),
             Self::Home(home) => Target::Home(home.pointer()),
+            #[cfg(not(feature = "app-test"))]
+            Self::Xtc(s) => Target::Xtc(s.pointer()),
+            #[cfg(not(feature = "app-test"))]
+            Self::XtcChapters(s) => Target::XtcChapters(s.pointer()),
             Self::Epub(epub) => Target::Epub(epub.pointer()),
             Self::Keyboard(keyboard) => Target::Keyboard(keyboard.pointer()),
             Self::NetworkModes(modes) => Target::NetworkModes(modes.pointer()),
@@ -281,6 +298,10 @@ impl Activity for Owner {
         }
     }
     fn is_reader(&self) -> bool {
+        #[cfg(not(feature = "app-test"))]
+        if matches!(self, Self::Xtc(_)) {
+            return true;
+        }
         matches!(
             self,
             Self::Epub(_)
@@ -298,6 +319,8 @@ impl Drop for Owner {
     fn drop(&mut self) {
         match self {
             Self::Session(_) => {}
+            #[cfg(not(feature = "app-test"))]
+            Self::Xtc(_) | Self::XtcChapters(_) => {}
             Self::Epub(epub) => epub.destroy_owned(),
             Self::Legacy {
                 object, services, ..
@@ -439,6 +462,10 @@ impl App {
             }
             Target::DefinitionClip(p) => Some(unsafe { ChildTarget::Clip(p).facts() }),
             Target::Definition(_) => Some(definition::facts()),
+            #[cfg(not(feature = "app-test"))]
+            Target::Xtc(s) => Some(unsafe { s.as_ref() }.facts(false)),
+            #[cfg(not(feature = "app-test"))]
+            Target::XtcChapters(_) => Some(xtc::Chapters::facts()),
             Target::Epub(epub) => Some(unsafe { epub.as_ref() }.app_facts(false)),
             Target::ReaderChild { child, .. } => Some(unsafe { child.facts() }),
             Target::Keyboard(keyboard) => Some(keyboard::facts(unsafe { keyboard.as_ref() })),
@@ -557,7 +584,13 @@ impl App {
         if launch.kind == abi::READER {
             let reader = unsafe { launch.value.reader };
             let path = unsafe { reader.path.bytes() }?;
-            if home_books::book_kind(path) != Some(abi::BOOK_XTC) {
+            if home_books::book_kind(path) == Some(abi::BOOK_XTC) {
+                #[cfg(not(feature = "app-test"))]
+                return xtc::Session::create(path, reader.fast_initial != 0);
+                // The lifecycle fixture injects a synthetic native reader.
+                #[cfg(feature = "app-test")]
+                return self.adopt(unsafe { (self.legacy.create)(launch) });
+            } else {
                 #[cfg(feature = "app-test")]
                 {
                     if let Some(fixture) = self.legacy_entry_fixture.get() {
@@ -622,7 +655,6 @@ impl App {
                 | abi::PLUGINS
                 | abi::FILE_TRANSFER
                 | abi::USB_DRIVE
-                | abi::READER
                 | abi::BITMAP
                 | abi::SLEEP
                 | abi::MESSAGE
@@ -767,6 +799,10 @@ impl App {
                     );
                     return;
                 }
+                #[cfg(not(feature = "app-test"))]
+                Target::Xtc(s) => Some(unsafe { s.as_ref() }.facts(false)),
+                #[cfg(not(feature = "app-test"))]
+                Target::XtcChapters(_) => Some(xtc::Chapters::facts()),
                 Target::Epub(epub) => Some(unsafe { epub.as_ref() }.app_facts(false)),
                 Target::ReaderChild { child, .. } => Some(unsafe { child.facts() }),
                 Target::Keyboard(keyboard) => Some(keyboard::facts(unsafe { keyboard.as_ref() })),
@@ -821,6 +857,11 @@ impl App {
                         self.go_home(0, false);
                         return;
                     }
+                    #[cfg(not(feature = "app-test"))]
+                    Target::Xtc(_) | Target::XtcChapters(_) => {
+                        self.go_home(0, false);
+                        return;
+                    }
                     Target::Epub(_)
                     | Target::Keyboard(_)
                     | Target::Dialog(_)
@@ -865,6 +906,10 @@ impl App {
                 },
                 Target::DefinitionClip(p) => self.definition_clip_input(p, frame.input, false),
                 Target::Definition(_) => unreachable!("Definition input already dispatched"),
+                #[cfg(not(feature = "app-test"))]
+                Target::Xtc(s) => unsafe { s.as_ref() }.input(self),
+                #[cfg(not(feature = "app-test"))]
+                Target::XtcChapters(s) => unsafe { s.as_ref() }.input(self),
                 Target::Epub(epub) => {
                     let epub = unsafe { epub.as_ref() };
                     if full_buttons {
@@ -984,6 +1029,8 @@ impl App {
 
     fn forced_refresh(&self) -> bool {
         match self.navigation.current() {
+            #[cfg(not(feature = "app-test"))]
+            Some(Target::Xtc(s)) => unsafe { s.as_ref() }.force_refresh(),
             Some(Target::Epub(epub)) => unsafe { epub.as_ref() }.force_refresh(),
             Some(Target::Legacy(target) | Target::SettingsSection(target)) => unsafe {
                 (self.legacy.forced_refresh)(target.as_ptr()) != 0
@@ -1093,6 +1140,10 @@ impl Services<Owner> for App {
             }
             Target::DefinitionClip(p) => self.definition_clip_enter(p),
             Target::Definition(target) => self.definition_enter(target),
+            #[cfg(not(feature = "app-test"))]
+            Target::Xtc(s) => unsafe { s.as_ref() }.enter(self),
+            #[cfg(not(feature = "app-test"))]
+            Target::XtcChapters(s) => unsafe { s.as_ref() }.enter(self),
             Target::Epub(epub) => unsafe { epub.as_ref() }.enter(),
             Target::Legacy(target) | Target::SettingsSection(target) => unsafe {
                 (self.legacy.enter)(target.as_ptr())
@@ -1151,6 +1202,10 @@ impl Services<Owner> for App {
                 unsafe { p.as_ref().exit() };
             }
             Target::Definition(target) => self.definition_exit(target),
+            #[cfg(not(feature = "app-test"))]
+            Target::Xtc(s) => unsafe { s.as_ref() }.exit(self),
+            #[cfg(not(feature = "app-test"))]
+            Target::XtcChapters(s) => unsafe { s.as_ref() }.exit(self),
             Target::Epub(epub) => unsafe { epub.as_ref().exit_owned() },
             Target::Legacy(target) | Target::SettingsSection(target) => unsafe {
                 (self.legacy.exit)(target.as_ptr())
@@ -1222,6 +1277,12 @@ impl Services<Owner> for App {
                     consume(ActivityResult::LoanWifi(cancelled))
                 }
             },
+            #[cfg(not(feature = "app-test"))]
+            Target::XtcChapters(s) => {
+                consume(ActivityResult::XtcPage(unsafe { s.as_ref() }.result()))
+            }
+            #[cfg(not(feature = "app-test"))]
+            Target::Xtc(_) => consume(ActivityResult::Legacy(core::ptr::null())),
             Target::Home(_) | Target::Epub(_) | Target::Settings(_) => {
                 consume(ActivityResult::Legacy(core::ptr::null()))
             }
@@ -1279,6 +1340,10 @@ impl Services<Owner> for App {
             #[cfg(not(feature = "app-test"))]
             (Target::ManualSync(owner), ActivityResult::SyncWifi(cancelled)) => {
                 unsafe { owner.as_ref() }.joined(cancelled)
+            }
+            #[cfg(not(feature = "app-test"))]
+            (Target::Xtc(s), ActivityResult::XtcPage(Some(page))) => {
+                unsafe { s.as_ref() }.jump(page)
             }
             (Target::Epub(epub), ActivityResult::LoanWifi(cancelled)) => unsafe {
                 epub.as_ref().loan_returned(cancelled)
@@ -1356,6 +1421,10 @@ impl Services<Owner> for App {
 
     fn prepare_sleep(&self, target: Target) {
         match target {
+            #[cfg(not(feature = "app-test"))]
+            Target::Xtc(s) => unsafe { s.as_ref() }.flush(),
+            #[cfg(not(feature = "app-test"))]
+            Target::XtcChapters(_) => {}
             Target::Epub(epub) => unsafe { epub.as_ref() }.prepare_sleep(),
             Target::Legacy(target) | Target::SettingsSection(target) => unsafe {
                 (self.legacy.prepare_sleep)(target.as_ptr())
@@ -1468,6 +1537,11 @@ unsafe extern "C" fn screenshot_info(sink: abi::ScreenshotSink, context: *mut c_
                     unsafe { (app.legacy.screenshot_info)(object.as_ptr(), sink, context) };
                     return;
                 }
+            }
+            #[cfg(not(feature = "app-test"))]
+            Some(Target::Xtc(s)) => {
+                unsafe { sink(context, &s.as_ref().screenshot()) };
+                return;
             }
             Some(Target::Epub(epub)) => {
                 let info = unsafe { epub.as_ref() }.screenshot_info();
@@ -1584,6 +1658,10 @@ pub unsafe extern "C" fn xp_app_render(token: *mut abi::RenderToken) {
         }
         Some(Target::DefinitionClip(p)) => unsafe { p.as_ref().render() },
         Some(Target::Definition(target)) => app.definition_render(target),
+        #[cfg(not(feature = "app-test"))]
+        Some(Target::Xtc(s)) => unsafe { s.as_ref() }.render(),
+        #[cfg(not(feature = "app-test"))]
+        Some(Target::XtcChapters(s)) => unsafe { s.as_ref() }.render(),
         Some(Target::Epub(epub)) => unsafe { epub.as_ref().render() },
         Some(Target::Keyboard(keyboard)) => keyboard::render(unsafe { keyboard.as_ref() }),
         #[cfg(not(feature = "app-test"))]
@@ -1735,6 +1813,10 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                 Target::Session(session) => unsafe { session.as_ref() }.facts(),
                 Target::DefinitionClip(p) => unsafe { ChildTarget::Clip(p).facts() },
                 Target::Definition(_) => definition::facts(),
+                #[cfg(not(feature = "app-test"))]
+                Target::Xtc(s) => unsafe { s.as_ref() }.facts(true),
+                #[cfg(not(feature = "app-test"))]
+                Target::XtcChapters(_) => xtc::Chapters::facts(),
                 Target::Epub(epub) => unsafe { epub.as_ref() }.app_facts(true),
                 Target::ReaderChild { child, .. } => unsafe { child.facts() },
                 Target::Home(_)
@@ -1759,6 +1841,8 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                 match target {
                     #[cfg(not(feature = "app-test"))]
                     Target::Panel(_) => false,
+                    #[cfg(not(feature = "app-test"))]
+                    Target::Xtc(_) | Target::XtcChapters(_) => false,
                     #[cfg(not(feature = "app-test"))]
                     Target::KoSettings(_) | Target::ManualSync(_) => false,
                     #[cfg(not(feature = "app-test"))]
@@ -1799,6 +1883,12 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                             (app.legacy.reader_turn)(target.as_ptr(), turn.forward, turn.chapter)
                                 != 0
                         },
+                        #[cfg(not(feature = "app-test"))]
+                        Target::Xtc(s) => {
+                            unsafe { s.as_ref() }.remote(turn.forward != 0, turn.chapter != 0)
+                        }
+                        #[cfg(not(feature = "app-test"))]
+                        Target::XtcChapters(_) => false,
                         Target::Epub(epub) => unsafe { epub.as_ref() }
                             .app_remote_turn(turn.forward != 0, turn.chapter != 0),
                         #[cfg(not(feature = "app-test"))]

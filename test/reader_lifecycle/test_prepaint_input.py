@@ -26,8 +26,7 @@ def main():
     end_source = ROOT / 'src/activities/reader/EndOfBookOptions.cpp'
     end_bytes = end_source.read_bytes()
     end_method = '\n'.join(method(end_bytes.decode(), sig) for sig in (
-        'XpUiReaderEndInput EndOfBookOptions::lockInput(', 'void EndOfBookOptions::finishInput(',
-        'XpUiReaderEndInput EndOfBookOptions::lockXtcInput('))
+        'XpUiReaderEndInput EndOfBookOptions::lockInput(', 'void EndOfBookOptions::finishInput('))
     template = (HERE / 'prepaint_input.cpp').read_text()
     assert template.count('// PREPAINT_METHODS') == 1
     fixture = template.replace('// PREPAINT_METHODS', end_method)

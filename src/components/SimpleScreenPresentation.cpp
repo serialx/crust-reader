@@ -823,12 +823,50 @@ extern "C" bool xp_native_keyboard_rows(void* raw, const char* title, const XpUi
 
 #endif
 
+#if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
+namespace {
+struct XtcChapterBands : SimpleBands {
+  using SimpleBands::SimpleBands;
+  ListBandPresentation::Receipt receipt{};
+  unsigned bank = 0;
+};
+constexpr uint32_t xtcChapterLoan = UINT32_MAX - 1;
+}  // namespace
+
+void* prepareXtcError(const XpUiScene& scene, const XpUiPaint& paint, ListBandPresentation::Freeze capture) {
+  auto owner = makeUniqueNoThrow<SimpleBands>(renderer, scene, XpUiPaint{});
+  if (!owner || !owner->frame.prepare(paint, capture, true) || !owner->frame.install()) return nullptr;
+  return owner.release();
+}
+#endif
+
 void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, size_t length, const XpUiScene* scene,
                                     const XpUiPaint* resources, void* operands) {
 #ifndef XP_HOME_BAND_TEST
   if (screen == XP_SIMPLE_VIEWER) return viewer::prepare(operands, length) ? operands : nullptr;
 #endif
   const auto* title = static_cast<const char*>(value);
+#if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
+  if (screen == XP_SIMPLE_XTC_ERROR) {
+    extern void* xtcError(const char*, void*);
+    return xtcError(title, operands);
+  }
+  if (screen == XP_SIMPLE_XTC_CHAPTERS) {
+    extern void xtcChapterCuts(void*, XpChapterCuts*);
+    extern bool installXtcChapters(void*, XpChapterCuts&, const XpUiScene&, ListBandPresentation&,
+                                   ListBandPresentation::Receipt&);
+    auto* cuts = static_cast<XpChapterCuts*>(const_cast<void*>(value));
+    if (!scene) {
+      xtcChapterCuts(operands, cuts);
+      return nullptr;
+    }
+    auto owner = makeUniqueNoThrow<XtcChapterBands>(renderer, *scene, XpUiPaint{});
+    if (!owner || !installXtcChapters(operands, *cuts, *scene, owner->frame, owner->receipt)) return nullptr;
+    owner->headerId = xtcChapterLoan;
+    owner->bank = length;
+    return owner.release();
+  }
+#endif
   if (!display.usesBandPath() || !scene->command_count ||
       (scene->commands[0].kind != XP_UI_CLEAR &&
        ((screen != XP_SIMPLE_DIALOG && screen != XP_SIMPLE_PERCENT) || !operands)))
@@ -985,6 +1023,17 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
 void xp_native_simple_band_release(void* ptr) {
   auto* owner = static_cast<SimpleBands*>(ptr);
 #ifndef XP_HOME_BAND_TEST
+#ifndef XP_APP_TEST
+  if (owner->headerId == xtcChapterLoan) {
+    extern void commitXtcChapters(XpChapterCuts&, const ListBandPresentation::Receipt&, unsigned, unsigned);
+    auto* chapters = static_cast<XtcChapterBands*>(owner);
+    XpChapterCuts empty{};
+    commitXtcChapters(chapters->frame.chapterCuts ? *chapters->frame.chapterCuts : empty, chapters->receipt,
+                      chapters->bank, chapters->frame.bands());
+    delete chapters;
+    return;
+  }
+#endif
   if (owner->headerId == XP_UI_READER_TITLE) {
     owner->frame.publishRecord();
     LOG_INF("FBF", "End of book bands=%u", owner->frame.bands());

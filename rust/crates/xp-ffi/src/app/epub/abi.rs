@@ -318,6 +318,8 @@ pub enum StatusPhase {
     Prepare,
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
     Commit,
+    #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
+    XtcCommit,
 }
 
 #[repr(C)]

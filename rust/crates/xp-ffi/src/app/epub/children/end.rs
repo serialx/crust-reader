@@ -27,7 +27,8 @@ use xp_ui::{
 type BandStorage = MaybeUninit<[u64; 41]>;
 
 struct EndRows<'a> {
-    session: &'a EpubSession,
+    services: &'static abi::Resources,
+    leaves: &'static super::super::abi::XpEpubLeaves,
     #[cfg(all(
         feature = "display-uc8253",
         target_os = "none",
@@ -46,10 +47,8 @@ impl XpEpubEndView {
 impl Rows for EndRows<'_> {
     fn text(&self, h: u32) -> Option<abi::Text> {
         match h {
-            list::TITLE => Some(unsafe { self.session.resources.translate(STR_END_OF_BOOK) }),
-            list::SUBTITLE => {
-                Some(unsafe { self.session.resources.translate(STR_EOB_CONTINUE_WITH) })
-            }
+            list::TITLE => Some(unsafe { self.services.translate(STR_END_OF_BOOK) }),
+            list::SUBTITLE => Some(unsafe { self.services.translate(STR_EOB_CONTINUE_WITH) }),
             1..=4 if h <= u32::from(self.frame.count) => Some(self.frame.labels[h as usize - 1]),
             _ => None,
         }
@@ -59,7 +58,7 @@ impl Rows for EndRows<'_> {
         if command.resource != list::FOOTER {
             return false;
         }
-        let services = self.session.resources;
+        let services = self.services;
         let labels = [STR_BACK, STR_OPEN, STR_DIR_UP, STR_DIR_DOWN]
             .map(|key| unsafe { services.translate_terminated(key) });
         unsafe { services.draw_footer(&labels) };
@@ -80,13 +79,15 @@ impl Rows for EndRows<'_> {
             h: u32,
             _: u8,
         ) -> *const u8 {
-            let session = &*context.cast::<EpubSession>();
+            let app = crate::app::app().unwrap();
+            let services = &*context.cast::<abi::Resources>();
             let owner = NonNull::new_unchecked(owner.cast_mut());
             let mut frame = MaybeUninit::zeroed();
-            (session.leaves.end_view)(owner.as_ptr(), Phase::Rows, frame.as_mut_ptr());
+            (app.epub.end_view)(owner.as_ptr(), Phase::Rows, frame.as_mut_ptr());
             drawing::data(
                 EndRows {
-                    session,
+                    services,
+                    leaves: app.epub,
                     owner,
                     frame: frame.assume_init_ref(),
                 }
@@ -95,7 +96,7 @@ impl Rows for EndRows<'_> {
         }
         drawing::ReplayLabels {
             owner: self.owner.as_ptr(),
-            context: ptr::from_ref(self.session).cast(),
+            context: ptr::from_ref(self.services).cast(),
             text: Some(label),
         }
     }
@@ -116,13 +117,13 @@ impl list::Resources for EndRows<'_> {
         list::end_row(index, self.frame.count)
     }
     fn width(&mut self, h: u32, font: i32, style: u8) -> Result<i32, Error> {
-        drawing::width(self.session.resources, self.text(h), font, style)
+        drawing::width(self.services, self.text(h), font, style)
     }
     fn height(&mut self, _: u32, _: i32, _: u8, _: u8, _: i16) -> Result<i32, Error> {
         Err(Error::Invalid)
     }
     fn line(&mut self, font: i32) -> Result<i32, Error> {
-        drawing::line(self.session.resources, font)
+        drawing::line(self.services, font)
     }
 }
 
@@ -134,46 +135,59 @@ impl EpubSession {
         owner: NonNull<c_void>,
     ) -> bool {
         self.check_resources(access);
-        let mut loan = MaybeUninit::uninit();
-        let view = self.leaves.end_view;
-        unsafe { view(owner.as_ptr(), Phase::Snapshot, loan.as_mut_ptr()) };
-        // RenderLock excludes teardown and concurrent paints. The owner lends
-        // disjoint scratch, keeping visible hits untouched until commit.
-        let frame = unsafe { loan.assume_init_mut() };
-        let mut hits = hits::Layout::default();
-        let mut rows = EndRows {
-            session: self,
-            #[cfg(all(
-                feature = "display-uc8253",
-                target_os = "none",
-                not(feature = "simple-band-compare")
-            ))]
-            owner,
-            frame,
-        };
-        let commands = unsafe { &mut *frame.commands.cast::<[Command; 16]>() };
-        // The end screen has always kept its short-lived band frame on the stack.
-        let mut bands = BandStorage::uninit();
-        let result = unsafe { rows.paint(&mut hits, commands, &mut bands) };
-        if let Ok(source) = result {
-            unsafe {
-                view(owner.as_ptr(), Phase::Lock, frame);
-                (*frame.state).list.publish(&(*frame.next).list, 0);
-                frame.hits.write(hits);
-                view(owner.as_ptr(), Phase::Commit, frame);
-            }
-            if frame.uses_bands() {
-                self.render_operation(
-                    access,
-                    xp_ui::reader::render::Command::Display(Refresh::Fast),
-                );
-            }
-            drop(source);
-        } else {
-            unsafe { view(owner.as_ptr(), Phase::Reject, frame) };
-        }
-        frame.uses_bands()
+        present(self.resources, self.leaves, owner, || {
+            self.render_operation(
+                access,
+                xp_ui::reader::render::Command::Display(Refresh::Fast),
+            );
+        })
     }
+}
+// Preserve the audited present_end -> sample_theme edge for EPUB.
+#[inline(always)]
+pub(in crate::app::epub) fn present(
+    services: &'static abi::Resources,
+    leaves: &'static super::super::abi::XpEpubLeaves,
+    owner: NonNull<c_void>,
+    display: impl FnOnce(),
+) -> bool {
+    let mut loan = MaybeUninit::uninit();
+    let view = leaves.end_view;
+    unsafe { view(owner.as_ptr(), Phase::Snapshot, loan.as_mut_ptr()) };
+    // RenderLock excludes teardown and concurrent paints. The owner lends
+    // disjoint scratch, keeping visible hits untouched until commit.
+    let frame = unsafe { loan.assume_init_mut() };
+    let mut hits = hits::Layout::default();
+    let mut rows = EndRows {
+        services,
+        leaves,
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "simple-band-compare")
+        ))]
+        owner,
+        frame,
+    };
+    let commands = unsafe { &mut *frame.commands.cast::<[Command; 16]>() };
+    // The end screen has always kept its short-lived band frame on the stack.
+    let mut bands = BandStorage::uninit();
+    let result = unsafe { rows.paint(&mut hits, commands, &mut bands) };
+    if let Ok(source) = result {
+        unsafe {
+            view(owner.as_ptr(), Phase::Lock, frame);
+            (*frame.state).list.publish(&(*frame.next).list, 0);
+            frame.hits.write(hits);
+            view(owner.as_ptr(), Phase::Commit, frame);
+        }
+        if frame.uses_bands() {
+            display();
+        }
+        drop(source);
+    } else {
+        unsafe { view(owner.as_ptr(), Phase::Reject, frame) };
+    }
+    frame.uses_bands()
 }
 
 impl EndRows<'_> {
@@ -183,8 +197,8 @@ impl EndRows<'_> {
         commands: &'a mut [Command; 16],
         _bands: &'a mut BandStorage,
     ) -> Result<scene::Painted<'a>, Error> {
-        let services = self.session.resources;
-        let physical = &self.session.leaves.child_drawing;
+        let services = self.services;
+        let physical = &self.leaves.child_drawing;
         let frame = self.frame;
         let theme = &mut *frame.theme;
         physical.sample_theme(services, theme, ThemeMode::List)?;

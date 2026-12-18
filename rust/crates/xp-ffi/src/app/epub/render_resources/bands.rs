@@ -1039,4 +1039,4 @@ impl Drop for SharedBody {
 
 #[cfg(not(feature = "app-test"))]
 #[path = "xtc_status.rs"]
-mod xtc_status;
+pub(in crate::app::epub) mod xtc_status;

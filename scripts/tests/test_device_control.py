@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 from pathlib import Path
@@ -50,6 +51,54 @@ class WaitDeadlineTests(unittest.TestCase):
             device.wait_ready(lambda state: state["activity"] == "Settings", 1)
         self.assertEqual(failure.exception.code, 5)
         self.assertEqual(str(failure.exception), "No STATE reply")
+
+
+class ScreenshotRetryTests(unittest.TestCase):
+    def test_retry_only_one_damaged_frame_and_preserve_destination(self):
+        def broken(length):
+            return (b"SCREENSHOT_BEGIN:224:8:224\nS:00000000:"
+                    + b"0" * (length - 11) + b"\nSCREENSHOT_END\n")
+
+        bad = broken(62)
+        good = b"SCREENSHOT_BEGIN:2:8:2\nS:00000000:80ff\nSCREENSHOT_END\n"
+        state = dict(boot=1, activity="Home", requested=2, completed=2)
+        for frames, second, success in (
+            ((bad, good), state, True),
+            ((broken(368), good), state, True),
+            ((bad, bad), state, False),
+            ((bad,), dict(state, requested=3, completed=3), False),
+            ((b"SCREENSHOT_ERROR:source unavailable\n",), None, False),
+        ):
+            with self.subTest(frames=frames), tempfile.TemporaryDirectory() as root:
+                monitor = monitor_tests.DeviceSession("fake", 115200, root)
+                monitor.connection = monitor_tests.FakeSerial()
+                device = DeviceControl()
+                target = Path(root) / "saved.raw"
+                target.write_bytes(b"old")
+
+                def api(path, body=None, binary=False):
+                    if binary:
+                        return (Path(root) / Path(path).name).read_bytes()
+                    self.assertEqual(path, "/screenshot")
+                    sent = monitor._execute("command", "SCREENSHOT")
+                    for byte in frames[sent["command_id"] - 1]:
+                        monitor._feed(bytes([byte]))
+                    return sent
+
+                with (
+                    patch.object(device, "api", side_effect=api),
+                    patch.object(device, "claim"),
+                    patch.object(device, "wait_ready", side_effect=[state, second]) as ready,
+                    patch.object(device, "events", side_effect=monitor.read_events),
+                ):
+                    if success:
+                        self.assertEqual(device.screenshot(target)["command_id"], 2)
+                    else:
+                        with self.assertRaises(ControlError):
+                            device.screenshot(target)
+                    self.assertEqual(ready.call_count, 2 if second else 1)
+                    self.assertEqual(monitor.connection.writes, [b"CMD:SCREENSHOT\n"] * len(frames))
+                    self.assertEqual(target.read_bytes(), b"\x80\xff" if success else b"old")
 
 
 class CliTests(monitor_tests.SessionFixture):

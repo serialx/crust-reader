@@ -329,6 +329,39 @@ class DeviceControl:
                 result = self.status()
         return result
 
+    def _capture_frame(self, previous=None):
+        # A fresh STATE reply also drains the failed frame before a new request.
+        state = self.wait_ready()
+        if previous is not None:
+            for key in ("boot", "activity", "requested", "completed"):
+                if key not in state or state[key] != previous.get(key):
+                    raise ControlError("Screen changed during screenshot retry")
+        self.claim()
+        sent = self.api("/screenshot", {})
+        self.last_command = {
+            "command": "SCREENSHOT",
+            "command_id": sent["command_id"],
+            "stage": "written",
+        }
+        cursor = sent["after"]
+        while True:
+            batch = self.events(cursor)
+            cursor = batch["cursor"]
+            capture = None
+            for event in batch["events"]:
+                if event.get("command_id") != sent["command_id"]:
+                    continue
+                if event["type"] == "screenshot_error":
+                    if previous is None and event.get("error") == "Incomplete screenshot chunk sequence":
+                        return self._capture_frame(state)
+                    raise ControlError(
+                        "Screenshot failed: " + str(event.get("error"))
+                    )
+                if event["type"] == "screenshot":
+                    capture = event
+            if capture is not None:
+                return capture
+
     def screenshot(self, path):
         path = screenshot_path(path)
         image_module = None
@@ -347,30 +380,7 @@ class DeviceControl:
         ) as stream:
             temporary = Path(stream.name)
         try:
-            self.wait_ready()
-            self.claim()
-            sent = self.api("/screenshot", {})
-            self.last_command = {
-                "command": "SCREENSHOT",
-                "command_id": sent["command_id"],
-                "stage": "written",
-            }
-            cursor = sent["after"]
-            while True:
-                batch = self.events(cursor)
-                cursor = batch["cursor"]
-                capture = None
-                for event in batch["events"]:
-                    if event.get("command_id") != sent["command_id"]:
-                        continue
-                    if event["type"] == "screenshot_error":
-                        raise ControlError(
-                            "Screenshot failed: " + str(event.get("error"))
-                        )
-                    if event["type"] == "screenshot":
-                        capture = event
-                if capture is not None:
-                    break
+            capture = self._capture_frame()
             key = "raw_path" if path.suffix.lower() == ".raw" else "image_path"
             payload = self.api(
                 "/screenshots/" + quote(Path(capture[key]).name), binary=True

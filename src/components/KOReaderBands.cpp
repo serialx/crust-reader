@@ -1,0 +1,85 @@
+#include "KOReaderBands.h"
+
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+#include <Memory.h>
+
+#include "SleepListSource.h"
+
+extern GfxRenderer renderer;
+extern MappedInputManager mappedInputManager;
+
+namespace {
+struct Bindings {
+  const XpUiPaint& paint;
+  const XpKoLabels& labels;
+};
+
+bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
+  const auto& b = *static_cast<Bindings*>(raw);
+  const auto* view = static_cast<const XpKoView*>(b.paint.context);
+  const uint8_t* mask = nullptr;
+  switch (b.labels.resolve(view, &c, leaf.labels, &mask)) {
+    case XP_KO_TITLE:
+      leaf.kind = SleepListLeaf::Kind::Header;
+      leaf.back = true;
+      break;
+    case XP_KO_HINTS: {
+      const auto hints = mappedInputManager.mapLabels(leaf.labels[0], leaf.labels[1], leaf.labels[2], leaf.labels[3]);
+      leaf.kind = SleepListLeaf::Kind::Footer;
+      leaf.labels[0] = hints.btn1;
+      leaf.labels[1] = hints.btn2;
+      leaf.labels[2] = hints.btn3;
+      leaf.labels[3] = hints.btn4;
+      break;
+    }
+    case XP_KO_ICON:
+      leaf.kind = SleepListLeaf::Kind::Icon;
+      leaf.icon = {mask, 24, 24, freeink::ui::BitmapFormat::Mask1};
+      return mask != nullptr;
+    case XP_KO_LABEL:
+      break;
+    case XP_KO_CENTERED:
+      leaf.kind = SleepListLeaf::Kind::Custom;
+      leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
+                       const SleepListLeaf& leaf) {
+        auto placed = c;
+        placed.rect.x +=
+            (c.rect.w - renderer.getTextWidth(c.font, leaf.labels[0], static_cast<EpdFontFamily::Style>(c.style))) / 2;
+        return frame.text(placed, clip, leaf.labels[0]);
+      };
+      break;
+  }
+  return leaf.labels[0] != nullptr;
+}
+
+bool freeze(void* raw, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
+  SleepListLeaf leaf;
+  return describe(raw, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
+}
+}  // namespace
+
+bool KOReaderBands::deliver(const XpUiScene& scene, const XpUiPaint& paint, const XpKoLabels& labels) const {
+  Bindings bindings{paint, labels};
+  if (repeat && rows)
+    return captureSleepList(renderer, scene.commands, capacity, *original, &bindings, describe, *rows);
+  auto copy = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
+  if (!copy) return false;
+  copy->replay(*original);
+  return copy->collect(paint, true) && copy->freezeResources(freeze, &bindings) && copy->reproducesOriginal() &&
+         ListBandPresentation::deliver(std::move(copy), use, context, rows);
+}
+
+bool KOReaderBands::prepare(ListBandPresentation& frame, const XpUiScene& scene, const XpUiPaint& paint,
+                            const XpKoLabels& labels) const {
+  Bindings bindings{paint, labels};
+  using Receipt = ListBandPresentation::Receipt;
+  constexpr size_t slots = (sizeof(Receipt) + sizeof(XpUiCommand) - 1) / sizeof(XpUiCommand);
+  void* slot = nullptr;
+  if (scene.command_count + slots <= capacity)
+    slot = const_cast<XpUiCommand*>(scene.commands) + capacity - slots;
+  else if (!scene.interaction_count)
+    slot = unusedHits;
+  if (slot) frame.record(*::new (slot) Receipt{source, {}, 0, scene.command_count});
+  return frame.collect(paint, slot != nullptr) && frame.freezeResources(freeze, &bindings) && frame.install();
+}
+#endif

@@ -38,6 +38,7 @@ enum {
   XP_SIMPLE_MESSAGE,
   XP_SIMPLE_SPLASH,
   XP_SIMPLE_CRASH,
+  XP_SIMPLE_KOREADER,
 };
 
 typedef struct {

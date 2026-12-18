@@ -49,6 +49,7 @@ mod home_thumbnail;
 mod icons;
 mod input_ports;
 mod keyboard;
+mod koreader_view;
 // The Rust-only Home fixture omits the Recent store. LibraryOracle links both.
 #[cfg(not(test))]
 mod library_list;

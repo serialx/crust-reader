@@ -1,7 +1,5 @@
-use core::ffi::c_char;
 use xp_ui::{
-    ffi::{Buffer, SceneView},
-    koreader::{abi, Layout, Services, State},
+    koreader::{abi, Services, State},
     model::{Effect, Input, Interest},
 };
 macro_rules! export {
@@ -22,13 +20,7 @@ export!(xp_ui_koreader_busy(s:*const State)->u8=busy);
 export!(xp_ui_koreader_interest(s:*const State,t:u32)->Interest=interest);
 export!(xp_ui_koreader_update(s:*mut State,i:*const Input)->Effect=update);
 export!(xp_ui_koreader_auth(k:u8,s:*const Services)->()=auth);
-export!(xp_ui_koreader_view(s:*const State,l:*const Layout,b:*const Buffer,o:*mut SceneView)->u8=view);
 export!(xp_ui_koreader_url_empty(p:*const u8,n:u32)->u8=url_empty);
-#[no_mangle]
-#[inline(never)]
-pub extern "C" fn xp_ui_koreader_text(language: u8, handle: u32) -> *const c_char {
-    abi::text(language, handle)
-}
 #[no_mangle]
 #[inline(never)]
 pub extern "C" fn xp_ui_koreader_edit(row: u8, value: u8, credentials: u8) -> Effect {

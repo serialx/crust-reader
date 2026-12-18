@@ -145,9 +145,22 @@ typedef struct {
 // Resources: 1 header, 2 hints, 3 status/error, 4 remote chapter,
 // 5 remote value, 6 remote device, 7 local chapter, 8 local value,
 // 9 apply icon, 10 upload icon; 64..83 are semantic translation resources.
-// text() borrows the generated table by its existing StrId, not a resource id.
-uint8_t xp_ui_koreader_view(const XpKoState*, const XpKoLayout*, const XpUiBuffer*, XpUiScene*);
-const char* xp_ui_koreader_text(uint8_t language, uint32_t handle);
+// Render-lock loan. Only resources 3..8 borrow activity strings. On replay
+// the caller supplies the published scene and leaves state/layout/buffer null.
+typedef struct {
+  void* owner;
+  const char* (*text)(void*, uint32_t);
+  void (*publish)(void*, const XpUiScene*);
+  const uint8_t* icons[2];
+  void* bands;
+  uint8_t language;
+} XpKoView;
+typedef enum { XP_KO_TITLE, XP_KO_HINTS, XP_KO_ICON, XP_KO_LABEL, XP_KO_CENTERED } XpKoLeaf;
+typedef struct {
+  XpKoLeaf (*resolve)(const XpKoView*, const XpUiCommand*, const char** labels, const uint8_t** mask);
+  bool* delivered;  // Only row replay writes a result instead of installing a frame.
+} XpKoLabels;
+uint8_t xp_ui_koreader_view(const XpKoState*, const XpKoLayout*, const XpUiBuffer*, XpUiScene*, const XpKoView*);
 // Settings policy reuses the existing Rust settings list and U4 keyboard.
 // Edit effects are private to settings; NONE leaves disabled rows unchanged.
 typedef enum { XP_KO_EDIT_KEYBOARD = 4, XP_KO_EDIT_POPUP, XP_KO_EDIT_SAVE, XP_KO_EDIT_AUTH } XpKoEditEffect;

@@ -177,6 +177,10 @@ void* xp_native_simple_screen(XpSimpleScreen screen, const char* keyboardTitle, 
       footerId = XP_UI_BOOT_HINTS;
       title = tr(STR_CRASH_TITLE);
       break;
+    case XP_SIMPLE_KOREADER:
+      headerId = 1;
+      title = keyboardTitle;
+      break;
     case XP_SIMPLE_KEYBOARD:
       headerId = 1;
       footerId = 2;
@@ -304,6 +308,7 @@ uint8_t xp_native_simple_next_band(void* context, bool prepareText) {
 #include "MenuPresentation.h"
 #ifndef XP_HOME_BAND_TEST
 #include "BootSplashPresentation.h"
+#include "KOReaderBands.h"
 #include "NavigationList.h"
 #include "WifiPresentation.h"
 #include "activities/util/ConfirmationActivity.h"
@@ -819,6 +824,19 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
 #ifndef XP_HOME_BAND_TEST
   if (screen == XP_SIMPLE_SPLASH || screen == XP_SIMPLE_CRASH) return prepareStartupBands(*scene, *resources, operands);
   if (screen == XP_SIMPLE_WIFI) return prepareWifiBands(*scene, *resources, title);
+  if (screen == XP_SIMPLE_KOREADER) {
+    const auto& labels = *static_cast<const XpKoLabels*>(value);
+    const auto& bands = *static_cast<const KOReaderBands*>(operands);
+    // A row consumer completes its loan here, without allocating a second live frame.
+    if (labels.delivered) {
+      *labels.delivered = bands.deliver(*scene, *resources, labels);
+      return nullptr;
+    }
+    auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, *resources);
+    if (!owner || !bands.prepare(owner->frame, *scene, *resources, labels)) return nullptr;
+    owner->name = bands.capacity == 32 ? "KOReaderSync" : "KOReaderAuth";
+    return owner.release();
+  }
 #endif
   auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, *resources);
   if (!owner) return nullptr;

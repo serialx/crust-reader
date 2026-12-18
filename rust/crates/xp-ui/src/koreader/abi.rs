@@ -88,6 +88,8 @@ pub unsafe fn auth(signup: u8, s: *const Services) {
 /// # Safety
 /// The owner lends disjoint command/hit arrays and live aligned descriptors.
 /// State/output are unchanged on failure; array contents are scratch until success.
+// Release the scene builder's stack before the renderer borrows the panel.
+#[inline(never)]
 pub unsafe fn view(s: *const State, l: *const Layout, b: *const Buffer, o: *mut SceneView) -> u8 {
     let (Some(s), Some(l), Some(b), Some(o)) = (
         unsafe { s.as_ref() },

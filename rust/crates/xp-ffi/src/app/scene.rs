@@ -63,6 +63,8 @@ pub(super) enum SimpleScreen {
     Message,
     Splash = 9,
     Crash,
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    KoReader,
 }
 
 #[cfg(all(
@@ -94,7 +96,7 @@ pub(super) struct Painted<'a> {
     not(feature = "simple-band-compare")
 ))]
 extern "C" {
-    fn xp_native_simple_band_prepare(
+    pub(super) fn xp_native_simple_band_prepare(
         screen: SimpleScreen,
         value: *const u8,
         length: usize,
@@ -102,7 +104,7 @@ extern "C" {
         resources: *const Paint,
         keyboard: *mut core::ffi::c_void,
     ) -> *mut core::ffi::c_void;
-    fn xp_native_simple_band_release(owner: *mut core::ffi::c_void);
+    pub(super) fn xp_native_simple_band_release(owner: *mut core::ffi::c_void);
 }
 
 impl Painted<'_> {

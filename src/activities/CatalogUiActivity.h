@@ -98,7 +98,6 @@ class CatalogUiActivity : public RustActivityAdapter {
 #endif
   std::unique_ptr<XpUiCommand[]> commands;
   uint16_t capacity = 0;
-  bool touchActivated = false;
   bool buildCatalogScene(XpUiScene&);
   void fillCatalogLayout(XpUiCatalogLayout&);
   XpUiCatalogResources catalogResources();
@@ -109,11 +108,8 @@ class CatalogUiActivity : public RustActivityAdapter {
   void paintHeader(XpUiRect);
   __attribute__((noinline)) void paintBrowserHeader();
   __attribute__((noinline)) XpUiRect searchButtonRect(int16_t minimum) const;
-  Publication* rustPublication() override { return &publication; }
   bool buildRustScene(XpUiScene&) override;
-  bool rustSceneCurrent() const override;
-  void rustPublished() override;
-  void rustSceneFailed() override;
+  void publishCatalogScene(bool painted);
   void cancelRejectedInput(const XpUiInput&) override;
   XpUiPaint rustResources() override;
   XpUiInterest rustInterest(uint32_t) const override;

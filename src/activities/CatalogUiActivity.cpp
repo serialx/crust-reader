@@ -70,16 +70,13 @@ void CatalogUiActivity::loop() {
   bool listOwnsTouch;
   {
     ModelLock lock(*this);
-    listOwnsTouch = ui.kind == XP_UI_CATALOG_PLUGINS && !ui.popup &&
-                    (ui.mode == XP_UI_CATALOG_PLUGIN_PICKER || ui.mode == XP_UI_CATALOG_LIST_PICKER ||
-                     ui.mode == XP_UI_CATALOG_BROWSING);
+    listOwnsTouch = xp_ui_catalog_interest(&ui, 0, nullptr);
   }
   if (listOwnsTouch && mappedInput.wasScreenLongPress(x, y)) {
     XpUiInput input{};
-    input.touch_flags = XP_UI_TOUCH_RELEASED;
+    input.reserved = XP_UI_CATALOG_LONG_TOUCH;
     input.touch_x = x;
     input.touch_y = y;
-    input.action = XP_UI_CATALOG_UNINSTALL;
     XpUiEffect effect;
     {
       ModelLock lock(*this);
@@ -329,7 +326,7 @@ bool CatalogUiActivity::renderCatalogPopup() {
       return false;
     next = popup->next;
     stageCatalogHits(popup->hits);
-    publishRustScene(popup->scene);
+    publishCatalogScene(true);
   }
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
   presented.popup = selection;
@@ -405,7 +402,7 @@ void CatalogUiActivity::render(RenderLock&&) {
     }
 #endif
     if (!buildRustScene(scene)) {
-      rejectRustScene();
+      publishCatalogScene(false);
       LOG_ERR("RUI", "Cannot build scene in %s", name.c_str());
       return;
     }
@@ -461,7 +458,7 @@ void CatalogUiActivity::render(RenderLock&&) {
       stageCatalogHits(nextHits);
       labels = makeUniqueNoThrow<const char*[]>(scene.command_count);
       if (!labels || !captureCatalogLabels(scene, labels.get())) {
-        rejectRustScene();
+        publishCatalogScene(false);
         return;
       }
 #if FREEINK_BAND_ONLY
@@ -477,7 +474,7 @@ void CatalogUiActivity::render(RenderLock&&) {
     }
 #if FREEINK_UC8253_RESIDENT_ONLY
     else if (display.usesBandPath()) {
-      rejectRustScene();
+      publishCatalogScene(false);
       return;
     }
 #endif
@@ -493,14 +490,14 @@ void CatalogUiActivity::render(RenderLock&&) {
       }
       downloadVisit = 0;
       if (!drawProgressWindow(scene, rustResources(), region)) {
-        rejectRustScene();
+        publishCatalogScene(false);
         LOG_ERR("RUI", "Invalid scene in %s", name.c_str());
         return;
       }
       downloadVisit = visit;
     }
 #endif
-    publishRustScene(scene);
+    publishCatalogScene(true);
   }
   if (region.h)
     renderer.displayWindow(region.x, region.y, region.w, region.h);
@@ -536,41 +533,32 @@ void CatalogUiActivity::closeRouting() {
   ModelLock lock(*this);
   publication.ready = false;
 }
-XpUiInterest CatalogUiActivity::rustInterest(uint32_t now) const { return xp_ui_catalog_interest(&ui, now); }
-XpUiEffect CatalogUiActivity::updateRust(const XpUiInput& source) {
-  touchActivated = false;
-  auto input = source;
-  if (publication.ready && input.touch_flags) {
-    XpUiInteraction hit{};
-    input.action = 0;
-    if (xp_ui_catalog_hit(&publishedHits, input.touch_x, input.touch_y, &hit)) {
-      if (source.action == XP_UI_CATALOG_UNINSTALL) {
-        if (hit.action == 1 && !ui.popup) input.action = XP_UI_CATALOG_UNINSTALL;
-      } else {
-        input.action = hit.action;
-      }
-      input.value = hit.value;
-    }
-    if (source.action == XP_UI_CATALOG_UNINSTALL && !input.action) input.touch_flags = 0;
-  } else if (ui.popup || source.action == XP_UI_CATALOG_UNINSTALL) {
-    input.touch_flags = 0;
+XpUiInterest CatalogUiActivity::rustInterest(uint32_t now) const {
+  XpUiInterest frame{};
+  xp_ui_catalog_interest(&ui, now, &frame);
+  return frame;
+}
+XpUiEffect CatalogUiActivity::updateRust(const XpUiInput& input) {
+  XpUiCatalogFacts facts{};
+  if (input.reserved != XP_UI_CATALOG_REJECTED) {
+    facts = {static_cast<uint16_t>(listCount()), hasSearch(), pageLinks()};
   }
-  const bool popupWasOpen = ui.popup != 0;
-  const auto effect = xp_ui_catalog_update(&ui, &input, listCount(), hasSearch(), pageLinks());
-  touchActivated = input.action && (input.touch_flags & XP_UI_TOUCH_RELEASED) &&
-                   (effect.kind == XP_UI_ACTIVATE || effect.kind == XP_UI_CATALOG_SEARCH ||
-                    effect.kind == XP_UI_CATALOG_PAGE || effect.kind == XP_UI_CATALOG_CANCEL_TRANSFER ||
-                    effect.kind == XP_UI_CATALOG_UNINSTALL || effect.kind == XP_UI_CATALOG_HUB_OPTION);
-  if (popupWasOpen && !ui.popup && effect.invalidate && (input.touch_flags & XP_UI_TOUCH_RELEASED)) {
-    touchActivated = true;
-  }
-  return effect;
+  return xp_ui_catalog_update(&ui, &sceneGate(), publication.ready ? &publishedHits : nullptr, &input, facts);
 }
 void CatalogUiActivity::applyRustEffect(const XpUiEffect& e) {
-  if (touchActivated)
-    haptic_feedback::touchAction(e.kind == XP_UI_CATALOG_UNINSTALL);
-  else if (e.kind == XP_UI_CATALOG_UNINSTALL)
-    mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, 1000);
+  switch (static_cast<XpUiCatalogFeedback>(e.reserved[0])) {
+    case XP_UI_CATALOG_SILENT:
+      break;
+    case XP_UI_CATALOG_TAP:
+      haptic_feedback::touchAction(false);
+      break;
+    case XP_UI_CATALOG_HOLD:
+      haptic_feedback::touchAction(true);
+      break;
+    case XP_UI_CATALOG_HOLD_CONFIRM:
+      mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, 1000);
+      break;
+  }
   switch (e.kind) {
     case XP_UI_CANCEL:
       onBackButton();
@@ -627,14 +615,6 @@ const char* CatalogUiActivity::text(uint32_t h) const {
   }
 }
 bool CatalogUiActivity::buildRustScene(XpUiScene& scene) { return buildCatalogScene(scene); }
-void CatalogUiActivity::rustSceneFailed() {
-  touchActivated = false;
-  ui.list.active = -1;
-  ui.list.pending_scroll = 0;
-  ui.list.last_repeat = 0;
-  ui.search_pending = 0;
-  ui.long_press = 0;
-}
 bool CatalogUiActivity::buildCatalogScene(XpUiScene& scene) {
   if (!commands && !reserveCommands(capacity)) return false;
   if (listCount() < 0 || listCount() > UINT16_MAX) return false;
@@ -732,12 +712,23 @@ XpUiCatalogResources CatalogUiActivity::catalogResources() {
           static_cast<uint16_t>(listCount()),
           0};
 }
-void CatalogUiActivity::rustPublished() {
-  xp_ui_catalog_publish(&ui, &next, paintState.list.pending_scroll);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  if (display.usesBandPath()) return;
+void CatalogUiActivity::publishCatalogScene(bool painted) {
+  bool ready;
+  {
+    ModelLock lock(*this);
+    auto event = painted ? XP_UI_CATALOG_COMMIT : XP_UI_CATALOG_FAILED;
+#if FREEINK_UC8253_RESIDENT_ONLY
+    if (!painted && display.usesBandPath()) event = XP_UI_CATALOG_WAIT_FOR_INPUT;
 #endif
-  publishedHits = nextHits;
+    ready = xp_ui_catalog_publish(&ui, &sceneGate(), &paintState, &next, event);
+    publication.ready = ready;
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+    // Bands already staged the hits before reusing nextHits for the label receipt.
+    if (ready && display.usesBandPath()) return;
+#endif
+    if (ready) publishedHits = nextHits;
+  }
+  if (painted && !ready) requestUpdate();
 }
 XpUiPaint CatalogUiActivity::rustResources() {
   return {this, nullptr, nullptr,
@@ -808,17 +799,12 @@ XpUiRect CatalogUiActivity::searchButtonRect(int16_t minimum) const {
 }
 
 void CatalogUiActivity::cancelRejectedInput(const XpUiInput& input) {
-  if (!(input.released & XP_UI_BACK)) return;
-  XpUiInput back{};
-  back.released = XP_UI_BACK;
+  auto rejected = input;
+  rejected.reserved = XP_UI_CATALOG_REJECTED;
   XpUiEffect effect{};
   {
     ModelLock lock(*this);
-    effect = updateRust(back);
+    effect = updateRust(rejected);
   }
-  applyRustEffect(effect);
-}
-
-bool CatalogUiActivity::rustSceneCurrent() const {
-  return ui.kind == paintState.kind && ui.mode == paintState.mode && ui.popup == paintState.popup;
+  if (effect.kind || effect.invalidate) applyRustEffect(effect);
 }

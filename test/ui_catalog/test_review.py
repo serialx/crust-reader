@@ -46,7 +46,7 @@ class Review(unittest.TestCase):
         ui = source('src/activities/CatalogUiActivity.cpp')
         plugin = source('src/activities/plugins/PluginCatalogActivity.cpp')
         render = '\n'.join(method(ui, '::' + name + '(') for name in
-                           ['render', 'updateRust', 'rustPublished', 'closeRouting'])
+                           ['render', 'updateRust', 'publishCatalogScene', 'closeRouting'])
         activate = method(plugin, '::activateIndex(')
         # Keep the production picker/Hub dispatch; unrelated plugin loading is
         # outside this fixture's service boundary.
@@ -70,45 +70,18 @@ class Review(unittest.TestCase):
     def test_server_reload_cannot_publish_old_row_hits(self):
         ui = source('src/activities/CatalogUiActivity.cpp')
         server = source('src/activities/settings/OpdsServerListActivity.cpp')
-        adapter = source('src/activities/RustActivityAdapter.cpp')
         fixture = (ROOT / 'test/ui_catalog/publication_fixture.inc').read_text().split('struct PluginCatalogActivity:')[0]
-        fixture = fixture.replace('struct HalDisplay {enum {FAST_REFRESH};};',
-                                  'struct HalDisplay {enum {FAST_REFRESH,HALF_REFRESH,FULL_REFRESH};};')
-        fixture = fixture.replace('struct {bool ready=false;} publication;',
-                                  'struct Publication {bool ready=false;XpUiScene scene{};} publication;\n'
-                                  'Publication* rustPublication(){return &publication;}')
-        fixture = fixture.replace('bool buildRustScene(XpUiScene&){',
-                                  'bool buildRustScene(XpUiScene& scene){scene.refresh=XP_UI_FAST;')
         build = method(ui, '::buildCatalogScene(')
         snapshot = build[build.index('  XpUiCatalogState snapshot{};'):build.index('  prepareRows();')]
         fixture = fixture.replace('// SNAPSHOT_CODE', snapshot).replace('// RENDER_METHODS', '\n'.join(
-            method(ui, '::' + name + '(') for name in ['render', 'updateRust', 'rustPublished', 'closeRouting']))
+            method(ui, '::' + name + '(') for name in ['render', 'updateRust', 'publishCatalogScene', 'closeRouting']))
         reload_method = method(server, '::reloadServers(') if '::reloadServers(' in server else ''
         callback = method(server, '::handleSelection(').split('  auto resultHandler = ')[1].split('\n  };', 1)[0] + '\n  };'
         fixture += r'''
 #include <utility>
 struct ActivityResult {};
 struct {void loadFromFile(){}} OPDS_STORE;
-struct RustActivityAdapter:CatalogUiActivity {
- void render(RenderLock&&);bool paintRustScene(const XpUiScene&);
- void finishPaintedScene(const XpUiScene&,bool);
- virtual void rustSceneFailed() {}
- bool rustSceneCurrent()const{return true;}void requestUpdate(){}
-};
-'''
-        fixture = fixture.replace('bool drawUiScene(XpUiScene&,const int*)', 'bool drawUiScene(const XpUiScene&,const int*)')
-        if 'void RustActivityAdapter::rejectRustScene()' in adapter:
-            fixture = fixture.replace('bool paintRustScene(const XpUiScene&);',
-                                      'bool paintRustScene(const XpUiScene&, bool publish=true);\n'
-                                      'void rejectRustScene();void publishRustScene(const XpUiScene&);\n'
-                                      'XpUiSceneGate gate{};\n'
-                                      'uint32_t lastHeld=0;bool lastContact=false;')
-            fixture += method(adapter, '::rejectRustScene(') + '\n' + method(adapter, '::publishRustScene(')
-        if 'void RustActivityAdapter::finishPaintedScene(' in adapter:
-            fixture += method(adapter, '::finishPaintedScene(') + '\n'
-        fixture += method(adapter, '::render(') + '\n' + method(adapter, '::paintRustScene(')
-        fixture += r'''
-struct OpdsServerListActivity:RustActivityAdapter {
+struct OpdsServerListActivity:CatalogUiActivity {
  struct {bool processOver(Renderer&,int,OpdsServerListActivity*){return false;}} optionPopup;
  int mappedInput=0;
  void render(RenderLock&&);void resetSelection(){}
@@ -132,6 +105,66 @@ int main(){
 }
 '''
         self.compile_run(fixture)
+
+    def test_sdk_long_press_routes_only_published_rows(self):
+        cpp = source('src/activities/CatalogUiActivity.cpp')
+        callbacks = '\n'.join(method(cpp, '::' + name + '(') for name in
+                              ['updateRust', 'applyRustEffect', 'publishCatalogScene'])
+        self.compile_run(r"""
+#include <cassert>
+#include <initializer_list>
+#include "xp_ui_catalog.h"
+#define LOG_DBG(...) ((void)0)
+namespace haptic_feedback {
+int taps=0,holds=0;
+void touchAction(bool held){++(held?holds:taps);}
+}
+struct MappedInputManager {
+ enum class Button {Confirm};int probes=0;
+ void wasLongPressed(Button,unsigned ms){assert(ms==1000);++probes;}
+};
+struct ModelLock {template<class T>explicit ModelLock(T&) {}};
+struct CatalogUiActivity {
+ void requestUpdate(){assert(false);}
+ XpUiSceneGate gate{};XpUiSceneGate& sceneGate(){return gate;}
+ struct {bool ready=true;} publication;
+ XpUiCatalogState ui{},paintState{};XpUiCatalogHits publishedHits{},nextHits{};XpUiListState next{};
+ MappedInputManager mappedInput;
+ void publishCatalogScene(bool);
+ int listCount(){return 8;}bool hasSearch(){return true;}uint8_t pageLinks(){return 0;}
+ XpUiEffect updateRust(const XpUiInput&);void applyRustEffect(const XpUiEffect&);
+ void onBackButton(){assert(false);}void activateIndex(int){assert(false);}
+ int actions=0;
+ void catalogEffect(const XpUiEffect& e){
+  if(!e.kind)return;
+  assert(e.kind==XP_UI_CATALOG_UNINSTALL && e.value==4);
+  ++actions;
+  assert(haptic_feedback::holds+mappedInput.probes==actions);
+ }
+};
+""" + callbacks + r"""
+int main(){
+ CatalogUiActivity a;xp_ui_catalog_init(&a.ui,XP_UI_CATALOG_PLUGINS,-1,0);
+ a.ui.mode=XP_UI_CATALOG_PLUGIN_PICKER;
+ auto& h=a.nextHits;h.rows=1;h.row_area={0,0,100,100};h.heights[0]=100;h.first_index=4;
+ h.controls[0]={{200,0,100,100},XP_UI_CATALOG_SEARCH,0,1,0};h.control_count=1;
+ a.paintState=a.ui;a.publishCatalogScene(true);
+ auto hold=[&](int x){XpUiInput input{};input.touch_x=x;
+  input.reserved=XP_UI_CATALOG_LONG_TOUCH;a.applyRustEffect(a.updateRust(input));};
+ hold(20);assert(a.actions==1 && haptic_feedback::holds==1);
+ for(int x:{-1,200})hold(x);
+ a.ui.popup=1;hold(20);assert(a.ui.popup);
+ a.ui.popup=0;a.publication.ready=false;hold(20);
+ a.paintState=a.ui;a.publishCatalogScene(true);assert(a.publication.ready);hold(20);assert(a.actions==2);
+ a.ui.popup=1;XpUiInput input{};input.touch_flags=XP_UI_TOUCH_RELEASED;input.touch_x=500;
+ a.applyRustEffect(a.updateRust(input));assert(!a.ui.popup && haptic_feedback::taps==1);
+ input={};input.held=XP_UI_CONFIRM;input.held_ms=1000;
+ a.applyRustEffect(a.updateRust(input));a.applyRustEffect(a.updateRust(input));
+ input={};input.released=XP_UI_CONFIRM;a.applyRustEffect(a.updateRust(input));
+ assert(a.actions==3 && a.mappedInput.probes==1 && haptic_feedback::holds==2);
+ xp_ui_scene_gate_reject(&a.gate);hold(20);assert(a.actions==3 && haptic_feedback::holds==2);
+}
+""")
 
     def test_sdk_contacts_retain_original_owner(self):
         sdk = (ROOT / 'freeink-sdk/libs/hardware/InputManager/src/InputManager.cpp').read_text()
@@ -210,8 +243,8 @@ struct PluginCatalogActivity {
  void enterPluginPicker(){++exits;setState(State::PLUGIN_PICKER);}
  void onGoHome(){assert(false);}void finish(){assert(false);}
  bool fetchBrowseResponse();void performSearch(const std::string&);void onBackButton();void exitCatalog();
- void back(){XpUiInput i{};i.released=XP_UI_BACK;
-  auto e=xp_ui_catalog_update(&ui,&i,2,1,0);if(e.kind==XP_UI_CANCEL)onBackButton();}
+ void back(){XpUiSceneGate gate{};XpUiInput i{};i.released=XP_UI_BACK;
+  auto e=xp_ui_catalog_update(&ui,&gate,nullptr,&i,{2,1,0});if(e.kind==XP_UI_CANCEL)onBackButton();}
 };
 ''' + methods + r'''
 int main(){

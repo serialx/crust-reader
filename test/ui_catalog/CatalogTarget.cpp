@@ -494,12 +494,9 @@ static bool popupCases(GfxRenderer& renderer, HalDisplay& display) {
               routed.touch_x = x;
               routed.touch_y = y;
               routed.touch_flags = release ? XP_UI_TOUCH_RELEASED : XP_UI_TOUCH_PRESSED;
-              XpUiInteraction hit{};
-              if (xp_ui_catalog_hit(&hits, x, y, &hit)) {
-                routed.action = hit.action;
-                routed.value = hit.value;
-              }
-              const auto effect = xp_ui_catalog_update(&state, &routed, 0, 0, 0);
+              XpUiSceneGate gate{};
+              const auto effect = xp_ui_catalog_update(&state, &gate, &hits, &routed, {});
+              assert(effect.reserved[0] == (!open && redraw ? XP_UI_CATALOG_TAP : XP_UI_CATALOG_SILENT));
               assert(state.popup == (open ? highlight + 1 : 0));
               assert(bool(effect.invalidate) == redraw);
               assert(effect.kind == (chosen >= 0 ? int(XP_UI_CATALOG_HUB_OPTION) : int(XP_UI_EFFECT_NONE)));

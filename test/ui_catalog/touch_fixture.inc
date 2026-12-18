@@ -86,7 +86,7 @@ struct ModelLock {explicit ModelLock(CatalogUiActivity&) {}};
 struct RustActivityAdapter {virtual void normalInput()=0;void loop(){normalInput();}};
 struct CatalogUiActivity:RustActivityAdapter {
  XpUiCatalogState ui{};XpUiCatalogHits publishedHits{};
- bool sceneFailed=false,touchActivated=false,rejectedTouch=false;uint16_t rejectedButtons=0;
+ XpUiSceneGate gate{};XpUiSceneGate& sceneGate(){return gate;}
  struct {bool ready=true;} publication;
  MappedInputManager mappedInput;
  int actions=0,value=-1,uninstalls=0;

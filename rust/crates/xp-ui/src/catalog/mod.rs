@@ -1,3 +1,4 @@
+pub mod driver;
 pub mod ffi;
 pub mod hits;
 pub mod state;

@@ -148,7 +148,7 @@ fn failed_view_preserves_publication_and_hit_output() {
     use super::{ffi, hits::Hits, view::Layout};
     use crate::{
         ffi::{Buffer, SceneView},
-        scene::{Command, Interaction, Rect},
+        scene::{Command, Rect},
     };
     use core::ffi::{c_char, c_void};
     unsafe extern "C" fn row(_: *mut c_void, _: u16, _: *mut ffi::DataRow) -> u8 {
@@ -245,12 +245,7 @@ fn failed_view_preserves_publication_and_hit_output() {
         1
     );
     assert_eq!(hits.rows, 0);
-    let mut hit = Interaction {
-        action: 99,
-        ..Interaction::default()
-    };
-    assert_eq!(unsafe { ffi::hit(&hits, 1, 1, &mut hit) }, 0);
-    assert_eq!(hit.action, 99);
+    assert!(hits.hit(1, 1).is_none());
 }
 
 #[test]
@@ -576,4 +571,187 @@ fn catalog_selection_events_are_scoped_to_servers() {
         s.selection(RESET, 0);
         assert_eq!(s.list.selected, 0);
     }
+}
+
+#[test]
+fn catalog_driver_routes_published_controls_and_feedback() {
+    use super::{
+        driver::{self, Action, Event, Facts, Feedback},
+        hits::Hits,
+    };
+    use crate::{runtime::SceneGate, scene::Rect};
+
+    let gate = SceneGate::default();
+    let facts = Facts {
+        count: 3,
+        search: 1,
+        pages: 4,
+    };
+    let release = Input {
+        touch_flags: TOUCH_RELEASED,
+        ..Input::default()
+    };
+    for (kind, mode, control, expected) in [
+        (SERVERS, BROWSING, 1, Action::Activate),
+        (EDITOR, BROWSING, 1, Action::Activate),
+        (BROWSER, BROWSING, SEARCH, Action::Search),
+        (BROWSER, BROWSING, PAGE, Action::Page),
+        (
+            BROWSER,
+            DOWNLOADING,
+            CANCEL_TRANSFER,
+            Action::CancelTransfer,
+        ),
+        (PLUGINS, BROWSING, SEARCH, Action::Search),
+        (HUB, DOWNLOADING, CANCEL_TRANSFER, Action::CancelTransfer),
+    ] {
+        let mut state = State::new(kind, 0, 0);
+        state.set_mode(mode);
+        let mut hits = Hits::default();
+        hits.control_count = 1;
+        hits.controls[0].rect = Rect {
+            x: 0,
+            y: 0,
+            w: 10,
+            h: 10,
+        };
+        hits.controls[0].action = u32::from(control);
+        hits.controls[0].value = 2;
+        let closed = driver::update(&mut state, &gate, None, Event::Frame(release), facts);
+        assert_eq!(
+            (closed.action, closed.feedback),
+            (Action::None, Feedback::None)
+        );
+        let open = driver::update(&mut state, &gate, Some(&hits), Event::Frame(release), facts);
+        assert_eq!((open.action, open.feedback), (expected, Feedback::Tap));
+        if matches!(expected, Action::Activate | Action::Page) {
+            assert_eq!(open.value, 2);
+        }
+    }
+}
+
+#[test]
+fn catalog_driver_rejection_isolates_back_and_suppresses_held_contact() {
+    use super::driver::{self, Action, Event, Facts, Feedback};
+    use crate::runtime::{Publication, SceneGate};
+    let mut state = State::new(PLUGINS, 0, 0);
+    state.set_mode(PLUGIN_PICKER);
+    assert!(driver::long_touch(&state));
+    let stale = state;
+    state.popup = 1;
+    assert!(!driver::long_touch(&state));
+    state.list.active = 2;
+    state.list.pending_scroll = 3;
+    state.list.last_repeat = 42;
+    state.long_press = 1;
+    state.search_pending = 1;
+    let mut gate = SceneGate::default();
+    driver::reject(&mut state, &mut gate, false);
+    assert_eq!(
+        (
+            state.list.active,
+            state.list.pending_scroll,
+            state.list.last_repeat,
+            state.long_press,
+            state.search_pending
+        ),
+        (-1, 0, 0, 0, 0)
+    );
+    assert_eq!(
+        driver::publish(&mut state, &mut gate, &stale, &stale.list),
+        Publication::Stale
+    );
+    let held = Input {
+        held: CONFIRM,
+        touch_flags: TOUCH_HELD,
+        ..Input::default()
+    };
+    assert!(gate.input(&held).consume);
+    let ignored = driver::update(
+        &mut state,
+        &gate,
+        None,
+        Event::Rejected(held),
+        Facts::default(),
+    );
+    assert_eq!(ignored.action, Action::None);
+    assert_eq!(state.popup, 1);
+    let mixed = Input {
+        released: BACK | CONFIRM,
+        touch_flags: TOUCH_RELEASED,
+        ..Input::default()
+    };
+    let back = driver::update(
+        &mut state,
+        &gate,
+        None,
+        Event::Rejected(mixed),
+        Facts::default(),
+    );
+    assert_eq!((back.action, back.feedback), (Action::None, Feedback::None));
+    assert!(back.invalidate);
+    assert_eq!(state.popup, 0);
+    let current = state;
+    assert_eq!(
+        driver::publish(&mut state, &mut gate, &current, &current.list),
+        Publication::Current
+    );
+    assert!(gate.input(&mixed).consume);
+    assert!(!gate.input(&mixed).consume);
+}
+
+#[test]
+fn catalog_publication_preserves_input_during_layout() {
+    use super::driver;
+    use crate::runtime::{Publication, SceneGate};
+    let mut gate = SceneGate::default();
+    let mut state = State::new(BROWSER, -1, 0);
+    state.list.scroll(3);
+    let painted = state;
+    let next = ListState {
+        top: 3,
+        ..painted.list
+    };
+    state.list.scroll(2);
+    assert_eq!(
+        driver::publish(&mut state, &mut gate, &painted, &next),
+        Publication::Current
+    );
+    assert_eq!((state.list.top, state.list.pending_scroll), (3, 2));
+
+    let painted = state;
+    state.select(5, false);
+    assert_eq!(
+        driver::publish(&mut state, &mut gate, &painted, &painted.list),
+        Publication::Current
+    );
+    assert_eq!(
+        (
+            state.list.selected,
+            state.list.follow,
+            state.list.pending_scroll
+        ),
+        (5, 1, 2)
+    );
+}
+
+#[test]
+fn catalog_resident_rejection_waits_for_a_new_edge() {
+    use super::driver;
+    use crate::runtime::SceneGate;
+    let mut state = State::new(EDITOR, 0, 0);
+    let mut gate = SceneGate::default();
+    driver::reject(&mut state, &mut gate, true);
+    let held = Input {
+        held: CONFIRM,
+        ..Input::default()
+    };
+    assert!(!gate.input(&held).retry);
+    assert!(!gate.input(&Input::default()).retry);
+    let press = Input {
+        pressed: CONFIRM,
+        ..held
+    };
+    assert!(gate.input(&press).retry);
+    assert!(!gate.input(&press).retry);
 }

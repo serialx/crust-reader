@@ -53,7 +53,7 @@ families = {
     'CatalogUiActivity': {
         'folder': '',
         'fields': '''XpUiCatalogState ui{},paintState{}; XpUiListState next{};
- XpUiCatalogHits publishedHits{},nextHits{}; bool touchActivated=false;
+ XpUiCatalogHits publishedHits{},nextHits{}; void publishCatalogScene(bool);
  int listCount()const{return 3;} bool hasSearch()const{return false;} uint8_t pageLinks()const{return 0;}''',
         'init': 'xp_ui_catalog_init(&ui,XP_UI_CATALOG_SERVERS,0,0);',
         'snapshot': 'paintState=ui;next=ui.list;',
@@ -97,6 +97,8 @@ for name, spec in families.items():
     for ret, member, args in [('void', 'rustPublished', ''),
                               ('bool', 'rustSceneCurrent', ''),
                               ('XpUiInterest', 'rustInterest', 'uint32_t now')]:
+        if name == 'CatalogUiActivity' and member != 'rustInterest':
+            continue
         signature = ret + ' ' + member + '(' + args + ')'
         const = ' const' if member != 'rustPublished' else ''
         if signature + const + ' override {' in header:
@@ -105,6 +107,14 @@ for name, spec in families.items():
         else:
             body = method(path + '.cpp', name + '::' + member + '(')
         bodies.append(body)
+    if name == 'CatalogUiActivity':
+        bodies.append(method(path + '.cpp', name + '::publishCatalogScene('))
+        publication = 'void complete(){publishCatalogScene(true);}void reject(){++failures;publishCatalogScene(false);}'
+    else:
+        publication = '''Publication* rustPublication()override{return &publication;}
+ void rustPublished()override;bool rustSceneCurrent()const override;
+ void complete(){publishRustScene(XpUiScene{});}
+ void reject(){rejectRustScene();}'''
     bodies.append(method(path + '.cpp', name + '::updateRust('))
     effect = spec.get('effect', 'if(e.kind){++actions;lastKind=e.kind;lastValue=e.value;}')
     code += f'''
@@ -116,12 +126,9 @@ struct {name}:RustActivityAdapter {{
  XpUiInterest rustInterest(uint32_t)const override;
  XpUiEffect updateRust(const XpUiInput&)override;
  void applyRustEffect(const XpUiEffect& e)override{{{effect}}}
- Publication* rustPublication()override{{return &publication;}}
- void rustPublished()override;bool rustSceneCurrent()const override;
+ {publication}
  void initialize(){{{spec['init']}}}
  void snapshot(){{{spec['snapshot']}}}
- void complete(){{publishRustScene(XpUiScene{{}});}}
- void reject(){{rejectRustScene();}}
  bool rejected()const{{return rustSceneRejected();}}
 }};
 ''' + '\n'.join(bodies) + '\n'

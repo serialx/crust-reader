@@ -92,6 +92,8 @@ class RustActivityAdapter : public Activity {
   void finishPaintedScene(const XpUiScene& scene, bool publish);
   void publishRustScene(const XpUiScene& scene);
   XpUiInput sampleRustInput() const;
+  // Borrow only under ModelLock, including a contact sampled outside the lock.
+  XpUiSceneGate& sceneGate() { return gate; }
 
  private:
   friend struct ClipSelectionAccess;

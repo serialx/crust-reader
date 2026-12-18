@@ -19,7 +19,7 @@ struct CatalogUiActivity {
  std::recursive_mutex resources;std::mutex model;
  XpUiCatalogState ui{},paintState{};XpUiCatalogHits publishedHits{},nextHits{};
  XpUiListState next{};int32_t consumedScroll=0;
- bool sceneFailed=false,touchActivated=false,rejectedTouch=false;uint16_t rejectedButtons=0;
+ XpUiSceneGate gate{};XpUiSceneGate& sceneGate(){return gate;}
  struct {bool ready=false;} publication;
  std::string name="catalog";
  struct Renderer {
@@ -40,9 +40,8 @@ struct CatalogUiActivity {
   }else{nextHits.rows=1;nextHits.row_area={0,0,100,100};nextHits.heights[0]=100;}
   return true;
  }
- int rustResources(){return 0;}void rejectRustScene(){assert(false);}
- void publishRustScene(const XpUiScene&){ModelLock lock(*this);rustPublished();publication.ready=true;}
- void render(RenderLock&&);void rustPublished();void closeRouting();XpUiEffect updateRust(const XpUiInput&);
+ int rustResources(){return 0;}void requestUpdate(){}
+ void render(RenderLock&&);void publishCatalogScene(bool);void closeRouting();XpUiEffect updateRust(const XpUiInput&);
 };
 ResourceLock::ResourceLock(CatalogUiActivity& a):lock(a.resources){}
 ModelLock::ModelLock(CatalogUiActivity& a):lock(a.model){}

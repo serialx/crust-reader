@@ -563,6 +563,19 @@ press/release, Back/Confirm release, touch edges, vertical swipes, and held
 navigation after 500 ms at the existing repeat cadence. The static message
 screen requests no input or timer work.
 
+`xp_ui::catalog::driver` routes OPDS, plugin and Hub input. The server list
+offers its format popup the frame first. After scene admission, the adapter
+asks Rust whether to probe for a long touch, since the SDK consumes the
+contact on success. Ordinary input and transfer cancellation use the same
+published hits. The driver borrows them under the model lock and returns the
+action, redraw flag and feedback together. The adapter delivers feedback
+before the family action, outside the lock.
+
+Only matching catalog kind, mode and popup snapshots can publish. A successful
+paint consumes the snapshot's scroll. On X3 the adapter closes routing while
+it reuses the hit buffer for replay data. A failed paint clears transient
+gestures and leaves routing closed until a current scene succeeds.
+
 ## Invalidation and verification
 
 An update returns an effect and a repaint flag. Screens conservatively rebuild

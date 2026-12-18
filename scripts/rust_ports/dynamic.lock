@@ -100,7 +100,6 @@ _ZTV15ActivityManager 2
 _ZTV15CatalogActivity 10
 _ZTV15CatalogActivity 13
 _ZTV15CatalogActivity 22
-_ZTV15CatalogActivity 24
 _ZTV15CatalogActivity 26
 _ZTV15CatalogActivity 27
 _ZTV15CatalogActivity 28
@@ -211,7 +210,6 @@ _ZTV17BmpViewerActivity 8
 _ZTV17BmpViewerActivity 9
 _ZTV17CatalogUiActivity 10
 _ZTV17CatalogUiActivity 22
-_ZTV17CatalogUiActivity 24
 _ZTV17CatalogUiActivity 26
 _ZTV17CatalogUiActivity 27
 _ZTV17CatalogUiActivity 28
@@ -450,7 +448,6 @@ _ZTV20KOReaderSyncActivity 9
 _ZTV20OpdsSettingsActivity 10
 _ZTV20OpdsSettingsActivity 2
 _ZTV20OpdsSettingsActivity 22
-_ZTV20OpdsSettingsActivity 24
 _ZTV20OpdsSettingsActivity 26
 _ZTV20OpdsSettingsActivity 27
 _ZTV20OpdsSettingsActivity 28
@@ -514,7 +511,6 @@ _ZTV21PluginCatalogActivity 10
 _ZTV21PluginCatalogActivity 13
 _ZTV21PluginCatalogActivity 2
 _ZTV21PluginCatalogActivity 22
-_ZTV21PluginCatalogActivity 24
 _ZTV21PluginCatalogActivity 26
 _ZTV21PluginCatalogActivity 27
 _ZTV21PluginCatalogActivity 28
@@ -567,7 +563,6 @@ _ZTV22LanguageSelectActivity 9
 _ZTV22OpdsServerListActivity 10
 _ZTV22OpdsServerListActivity 2
 _ZTV22OpdsServerListActivity 22
-_ZTV22OpdsServerListActivity 24
 _ZTV22OpdsServerListActivity 26
 _ZTV22OpdsServerListActivity 27
 _ZTV22OpdsServerListActivity 28
@@ -619,7 +614,6 @@ _ZTV23OpdsBookBrowserActivity 10
 _ZTV23OpdsBookBrowserActivity 13
 _ZTV23OpdsBookBrowserActivity 2
 _ZTV23OpdsBookBrowserActivity 22
-_ZTV23OpdsBookBrowserActivity 24
 _ZTV23OpdsBookBrowserActivity 26
 _ZTV23OpdsBookBrowserActivity 27
 _ZTV23OpdsBookBrowserActivity 28
@@ -661,7 +655,6 @@ _ZTV24PluginHubInstallActivity 10
 _ZTV24PluginHubInstallActivity 13
 _ZTV24PluginHubInstallActivity 2
 _ZTV24PluginHubInstallActivity 22
-_ZTV24PluginHubInstallActivity 24
 _ZTV24PluginHubInstallActivity 26
 _ZTV24PluginHubInstallActivity 27
 _ZTV24PluginHubInstallActivity 28

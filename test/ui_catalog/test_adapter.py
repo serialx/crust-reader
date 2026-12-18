@@ -278,9 +278,7 @@ struct CatalogUiActivity {
  std::string name="catalog";
  bool buildRustScene(XpUiScene&) {renderer.text=rows[0].c_str();return true;}
  int rustResources() {return 0;}
- void rustPublished() {}
- void rejectRustScene() {sceneFailed=true;publication.ready=false;}
- void publishRustScene(const XpUiScene&){rustPublished();publication.ready=true;}
+ void publishCatalogScene(bool painted){sceneFailed=!painted;publication.ready=painted;}
  void render(RenderLock&&);
 };
 ResourceLock::ResourceLock(CatalogUiActivity& a):lock(a.resources) {}
@@ -346,45 +344,6 @@ int main(){PluginCatalogActivity a;std::unique_lock<std::mutex> busy(panel);
 }
 """
         self.compile_run(fixture)
-
-    def test_sdk_long_press_routes_only_published_rows(self):
-        cpp = (ROOT/'src/activities/CatalogUiActivity.cpp').read_text()
-        source = method(cpp, '::updateRust(') + '\n' + method(cpp, '::rustPublished(')
-        fixture = r"""
-#include <cassert>
-#include "xp_ui_catalog.h"
-XpUiInput received{};
-extern "C" void xp_ui_catalog_publish(XpUiCatalogState*,const XpUiListState*,int32_t) {}
-extern "C" uint8_t xp_ui_catalog_hit(const XpUiCatalogHits*,int16_t x,int16_t,XpUiInteraction* hit) {
- if(x<0 || x==500)return 0;hit->action=x<100?1:XP_UI_CATALOG_SEARCH;hit->value=4;return 1;
-}
-extern "C" XpUiEffect xp_ui_catalog_update(XpUiCatalogState* state,const XpUiInput* input,uint16_t,uint8_t,uint8_t){
- received=*input;XpUiEffect effect{};
- if(state->popup && !input->action && (input->touch_flags & XP_UI_TOUCH_RELEASED)){state->popup=0;effect.invalidate=1;}
- if(input->action==XP_UI_CATALOG_UNINSTALL && input->touch_flags) {effect.kind=XP_UI_CATALOG_UNINSTALL;effect.value=input->value;}
- return effect;
-}
-struct CatalogUiActivity {
- bool sceneFailed=false,touchActivated=false,rejectedTouch=false;uint16_t rejectedButtons=0;
- struct {bool ready=true;} publication;
- XpUiCatalogState ui{},paintState{};XpUiCatalogHits publishedHits{},nextHits{};XpUiListState next{};
- void rustPublished();
- int listCount(){return 8;}bool hasSearch(){return true;}uint8_t pageLinks(){return 0;}
- XpUiEffect updateRust(const XpUiInput&);
-};
-""" + source + r"""
-int main(){CatalogUiActivity a;XpUiInput input{};input.action=XP_UI_CATALOG_UNINSTALL;
- input.touch_flags=XP_UI_TOUCH_RELEASED;input.touch_x=20;
- auto effect=a.updateRust(input);assert(effect.kind==XP_UI_CATALOG_UNINSTALL && effect.value==4 && a.touchActivated);
- for(int x:{-1,200}){input.touch_x=x;effect=a.updateRust(input);assert(effect.kind==XP_UI_EFFECT_NONE && !received.touch_flags);}
- input.touch_x=20;a.ui.popup=1;effect=a.updateRust(input);assert(effect.kind==XP_UI_EFFECT_NONE && !received.touch_flags);
- a.ui.popup=0;a.publication.ready=false;effect=a.updateRust(input);assert(effect.kind==XP_UI_EFFECT_NONE && !received.touch_flags);
- a.rustPublished();a.publication.ready=true;effect=a.updateRust(input);assert(effect.kind==XP_UI_CATALOG_UNINSTALL);
- a.ui.popup=1;input.action=0;input.touch_x=500;effect=a.updateRust(input);assert(effect.invalidate && a.touchActivated && !a.ui.popup);
-}
-"""
-        self.compile_run(fixture)
-
 
     def compile_run(self, source, sanitize=False):
         with tempfile.TemporaryDirectory() as directory:

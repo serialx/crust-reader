@@ -36,12 +36,12 @@ struct CatalogUiActivity:RustActivityAdapter {
  struct ResourceLock{ResourceLock(CatalogUiActivity&){}};
  Publication publication;XpUiCatalogState ui{},paintState{};XpUiListState next{};
  XpUiCatalogHits publishedHits{},nextHits{};
- bool buildOk=true,touchActivated=false;unsigned activations=0,backs=0,failures=0;
- Publication* rustPublication()override{return &publication;}
+ bool buildOk=true;unsigned activations=0,backs=0,failures=0;
+ void publishCatalogScene(bool);
  bool buildCatalogScene(XpUiScene& s){paintState=ui;next=ui.list;s={};nextHits={};
  nextHits.row_area={0,0,100,20};nextHits.rows=1;nextHits.heights[0]=20;return buildOk;}
  bool buildRustScene(XpUiScene&)override;void render(RenderLock&&)override;void loop()override;
- void rustSceneFailed()override;void rustPublished()override;void cancelRejectedInput(const XpUiInput&)override;
+ void cancelRejectedInput(const XpUiInput&)override;
  XpUiEffect updateRust(const XpUiInput&)override;void applyRustEffect(const XpUiEffect&)override;
  XpUiInterest rustInterest(uint32_t)const override;
  bool handleCustomInput(){return false;}int listCount()const{return 3;}bool hasSearch()const{return false;}
@@ -80,9 +80,12 @@ struct FontDownloadActivity:RustActivityAdapter {
 code+=method('src/activities/settings/FontDownloadActivity.cpp','FontDownloadActivity::enterGroup(')
 for name,path in [('CatalogUiActivity','src/activities/CatalogUiActivity.cpp'),('UpdateUiActivity','src/activities/settings/UpdateUiActivity.cpp')]:
  names=['render','loop','rustSceneFailed','rustPublished','cancelRejectedInput','updateRust','applyRustEffect','rustInterest']
- if name=='CatalogUiActivity':names+=['buildRustScene']
+ if name=='CatalogUiActivity':
+  names.remove('rustPublished');names.remove('rustSceneFailed')
+  names+=['buildRustScene','publishCatalogScene']
  for n in names:
   body=method(path,name+'::'+n+'(')
+  if n=='publishCatalogScene':body=body.replace('{','{ if(!painted)++failures;',1)
   if n=='rustSceneFailed':body=body.replace('{','{ ++failures;',1)
   code+='\n'+body
 code+=r'''

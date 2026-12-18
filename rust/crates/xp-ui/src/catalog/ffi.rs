@@ -1,4 +1,5 @@
 use super::{
+    driver,
     hits::Hits,
     state::State,
     view::{self, Layout},
@@ -7,7 +8,8 @@ use crate::settings::view::{Resources, Row};
 use crate::{
     ffi::{Buffer, SceneView},
     model::{Effect, Input, Interest, ListState},
-    scene::{Arena, Error, Interaction, Refresh},
+    runtime::{Publication, SceneGate},
+    scene::{Arena, Error, Refresh},
 };
 use core::ffi::{c_char, c_void};
 #[repr(C)]
@@ -116,33 +118,65 @@ pub unsafe fn init(s: *mut State, k: u8, i: i32, p: u8) {
 }
 /// # Safety
 /// Pointers follow the catalog ABI borrowing contract.
-pub unsafe fn interest(s: *const State, t: u32) -> Interest {
-    unsafe { s.as_ref() }.map_or(Interest::default(), |s| s.interest(t))
+pub unsafe fn interest(s: *const State, t: u32, frame: *mut Interest) -> u8 {
+    let Some(s) = (unsafe { s.as_ref() }) else {
+        return 0;
+    };
+    if !frame.is_null() {
+        unsafe { frame.write(s.interest(t)) };
+    }
+    u8::from(driver::long_touch(s))
 }
 /// # Safety
-/// Pointers follow the catalog ABI borrowing contract.
-pub unsafe fn update(s: *mut State, i: *const Input, n: u16, q: u8, p: u8) -> Effect {
-    match (unsafe { s.as_mut() }, unsafe { i.as_ref() }) {
-        (Some(s), Some(i)) => s.update(*i, n, q != 0, p),
-        _ => Effect::default(),
+/// All descriptors are borrowed under the model lock. Null hits mean routing is closed.
+pub unsafe fn update(
+    s: *mut State,
+    gate: *const SceneGate,
+    hits: *const Hits,
+    i: *const Input,
+    facts: driver::Facts,
+) -> Effect {
+    let (Some(state), Some(gate), Some(input)) =
+        (unsafe { s.as_mut() }, unsafe { gate.as_ref() }, unsafe {
+            i.as_ref()
+        })
+    else {
+        return Effect::default();
+    };
+    let event = match input.reserved {
+        0 => driver::Event::Frame(*input),
+        1 => driver::Event::LongTouch(input.touch_x, input.touch_y),
+        2 => driver::Event::Rejected(*input),
+        _ => return Effect::default(),
+    };
+    let delivery = driver::update(state, gate, unsafe { hits.as_ref() }, event, facts);
+    Effect {
+        reserved: [delivery.feedback as u8, 0],
+        kind: delivery.action as u8,
+        value: delivery.value,
+        invalidate: u8::from(delivery.invalidate),
     }
 }
 /// # Safety
-/// Pointers follow the catalog ABI borrowing contract.
-pub unsafe fn publish(s: *mut State, n: *const ListState, v: i32) {
-    if let (Some(s), Some(n)) = (unsafe { s.as_mut() }, unsafe { n.as_ref() }) {
-        s.list.publish(n, v);
-    }
-}
-/// # Safety
-/// Pointers follow the catalog ABI borrowing contract.
-pub unsafe fn hit(h: *const Hits, x: i16, y: i16, o: *mut Interaction) -> u8 {
-    if let (Some(h), Some(o)) = (unsafe { h.as_ref() }, unsafe { o.as_mut() }) {
-        if let Some(v) = h.hit(x, y) {
-            *o = v;
-            return 1;
+/// State and gate are exclusive under the model lock. Painted state and next
+/// viewport are borrowed only on success and must be disjoint from both.
+pub unsafe fn publish(
+    state: *mut State,
+    gate: *mut SceneGate,
+    painted: *const State,
+    next: *const ListState,
+    event: u8,
+) -> u8 {
+    let (Some(state), Some(gate)) = (unsafe { state.as_mut() }, unsafe { gate.as_mut() }) else {
+        return 0;
+    };
+    if event == 0 {
+        if let (Some(painted), Some(next)) = (unsafe { painted.as_ref() }, unsafe { next.as_ref() })
+        {
+            return u8::from(driver::publish(state, gate, painted, next) == Publication::Current);
         }
     }
+    driver::reject(state, gate, event == 2);
     0
 }
 /// # Safety

@@ -114,14 +114,31 @@ XpUiEffect xp_ui_catalog_select(XpUiCatalogState*, uint8_t event, int32_t value)
 void xp_ui_catalog_mode(XpUiCatalogState*, uint8_t mode);
 uint8_t xp_ui_catalog_awake(const XpUiCatalogState*);
 uint8_t xp_ui_catalog_progress(XpUiCatalogState*, uint32_t downloaded, uint32_t total, uint32_t now_ms);
-XpUiInterest xp_ui_catalog_interest(const XpUiCatalogState*, uint32_t now_ms);
-XpUiEffect xp_ui_catalog_update(XpUiCatalogState*, const XpUiInput*, uint16_t count, uint8_t search, uint8_t pages);
-void xp_ui_catalog_publish(XpUiCatalogState*, const XpUiListState*, int32_t consumed_scroll);
+typedef struct {
+  uint16_t count;
+  uint8_t search, pages;
+} XpUiCatalogFacts;
+typedef enum { XP_UI_CATALOG_FRAME, XP_UI_CATALOG_LONG_TOUCH, XP_UI_CATALOG_REJECTED } XpUiCatalogEvent;
+typedef enum {
+  XP_UI_CATALOG_SILENT,
+  XP_UI_CATALOG_TAP,
+  XP_UI_CATALOG_HOLD,
+  XP_UI_CATALOG_HOLD_CONFIRM
+} XpUiCatalogFeedback;
+typedef enum { XP_UI_CATALOG_COMMIT, XP_UI_CATALOG_FAILED, XP_UI_CATALOG_WAIT_FOR_INPUT } XpUiCatalogPublication;
+// Returns whether to probe for a long touch. Pass null to omit ordinary frame interest.
+uint8_t xp_ui_catalog_interest(const XpUiCatalogState*, uint32_t now_ms, XpUiInterest* frame);
+// Input reserved carries XpUiCatalogEvent (zero for mapped frames). Null hits close routing.
+// The returned effect carries XpUiCatalogFeedback in reserved[0].
+XpUiEffect xp_ui_catalog_update(XpUiCatalogState*, const XpUiSceneGate*, const XpUiCatalogHits*, const XpUiInput*,
+                                XpUiCatalogFacts);
+// Returns true only for a current commit. Rejection clears transient input and arms suppression.
+uint8_t xp_ui_catalog_publish(XpUiCatalogState*, XpUiSceneGate*, const XpUiCatalogState* painted,
+                              const XpUiListState* next, uint8_t event);
 // Returns 1 on success, 2 for command capacity, or 0 for invalid input.
 // Failure leaves next/list, scene, and hit outputs unchanged; commands are scratch.
 uint8_t xp_ui_catalog_view(const XpUiCatalogState*, const XpUiCatalogLayout*, const XpUiCatalogResources*,
                            const XpUiBuffer*, XpUiListState*, XpUiScene*, XpUiCatalogHits*);
-uint8_t xp_ui_catalog_hit(const XpUiCatalogHits*, int16_t x, int16_t y, XpUiInteraction*);
 #ifdef __cplusplus
 }
 #endif

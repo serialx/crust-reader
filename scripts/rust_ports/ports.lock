@@ -437,7 +437,6 @@ Legacy.create xp_sync_store_save
 Legacy.create xp_ui_boot_interest
 Legacy.create xp_ui_boot_view
 Legacy.create xp_ui_catalog_awake
-Legacy.create xp_ui_catalog_hit
 Legacy.create xp_ui_catalog_init
 Legacy.create xp_ui_catalog_interest
 Legacy.create xp_ui_catalog_item

@@ -4,6 +4,9 @@
 #include <iostream>
 
 #include "SaveList.h"
+#ifndef SAVE_PARENT
+#include <xp_ui_settings.h>
+#endif
 
 extern "C" {
 volatile uint64_t mbedtls_ct_zero = 0;
@@ -113,8 +116,38 @@ int main(int argc, char** argv) {
   if (!save() || files[syncPath] != savedSync) return 3;
   for (const auto& op : store_test::io) std::cout << op << '\n';
   std::cout << files[settingsPath] << '\n' << files[syncPath] << '\n';
+  const int calls = String::appendCalls;
+#ifndef SAVE_PARENT
+  // A child return saves even after Back. It must not touch the sync store.
+  const auto saved = files[settingsPath];
+  const auto writes = store_test::io;
+  for (int action : {XP_UI_SETTINGS_ACTION_LANGUAGE, XP_UI_SETTINGS_ACTION_CLOCK_SETTINGS,
+                     XP_UI_SETTINGS_ACTION_CUSTOMISE_STATUS_BAR}) {
+    store_test::io.clear();
+    const auto result = xp_ui_settings_menu_edit(XP_UI_SETTINGS_CHILD_RETURN, action, 0, nullptr);
+    if (result.invalidate != (action == XP_UI_SETTINGS_ACTION_LANGUAGE) || files[settingsPath] != saved ||
+        store_test::io != writes || files[syncPath] != savedSync)
+      return 8;
+  }
+  if (mode == "defaults") {
+    XpUiSettingsWrite zone{&SETTINGS.clockTimezone, 1, nullptr};
+    store_test::io.clear();
+    xp_ui_settings_menu_edit(XP_UI_SETTINGS_TIMEZONE, -1, 50, &zone);
+    xp_ui_settings_menu_edit(XP_UI_SETTINGS_SYNC, 0, 0, nullptr);
+    if (!store_test::io.empty() || files[settingsPath] != saved) return 9;
+    xp_ui_settings_menu_edit(XP_UI_SETTINGS_TIMEZONE, 3, 50, &zone);
+    if (SETTINGS.clockTimezone != 3 || store_test::io != writes) return 10;
+    XpUiSettingsWrite bar{&SETTINGS.statusBarTitle, 1, nullptr};
+    store_test::io.clear();
+    xp_ui_settings_menu_edit(XP_UI_SETTINGS_STATUS_BAR, XP_UI_SETTINGS_STATUS_TITLE, *bar.field, &bar);
+    if (!store_test::io.empty()) return 11;
+    xp_ui_settings_menu_edit(XP_UI_SETTINGS_PICK_STATUS, 2, 0, &bar);
+    if (SETTINGS.statusBarTitle != 2 || store_test::io != writes) return 12;
+    const auto edited = files[settingsPath];
+    if (!SETTINGS.saveToFile() || files[settingsPath] != edited) return 13;
+  }
+#endif
   if (mode == "changed") {
-    const int calls = String::appendCalls;
     files[settingsPath] = "previous";
     for (int i = 0; i < calls; ++i) {
       String::appendCalls = 0;

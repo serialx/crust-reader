@@ -33,6 +33,15 @@ in `xp_network_owner.h` supply layout, rows, diagnostics and result delivery.
 The native activity still describes rows for sleep replay.
 The shared settings-list exports remain for `SettingsUiActivity` callers.
 
+`xp-ui::settings::actions` decides how a Settings menu handles activation,
+confirmation and child return. The native list lends the current field or
+dictionary label only for the edit. `xp-ffi/src/settings/actions.rs` uses the
+same library builder as Home and the same clock operations as Wi-Fi selection.
+The list holds the render lock during a rebuild and waits for the syncing
+frame before starting a manual clock sync. Only a successful sync marks and
+saves the clock. The band preview records sample progress and text before
+the native host samples the battery and clock for the first band.
+
 Wi-Fi selection is a Rust `StableOwner` in `app/wifi`.
 `xp-ui::network::wifi_owner` owns its model, rows, input, scene and effect sequencing.
 `WifiSelectionActivity` derives from `Activity`; `ActivityManager` identifies it as
@@ -189,8 +198,11 @@ snapshot is not used for font resolution or layout.
 Reuse depends on writers running on the loop task or not touching these six
 fields; a writer on another task would invalidate that assumption.
 
-EPUB, Text Settings, runtime controls and successful Wi-Fi clock sync save through
-`xp-ffi/src/settings/save.rs`. Text Settings commits a toggle immediately,
+EPUB, Text Settings, runtime controls, successful clock sync, timezone and
+status edits save through `xp-ffi/src/settings/save.rs`. Returning from
+language, clock or status settings saves again, even after Back. The language
+return also rebuilds the section so cached labels follow the new language.
+Text Settings commits a toggle immediately,
 a popup value on confirmation and a font after the native host applies it
 and releases the render lock. During loading, `xp_sd_fonts_apply` saves each
 font correction before resuming the continuation under that lock. A failed

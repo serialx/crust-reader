@@ -20,6 +20,8 @@ class I18n {
 
   Language getLanguage() const { return _language; }
   void setLanguage(Language lang);
+  // Only for a language validated by the Rust menu under the render lock.
+  void applySelectedLanguage(Language lang) { _language = lang; }
   const char* getLanguageName(Language lang) const;
   static Language languageFromCode(const char* code);
 

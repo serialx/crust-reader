@@ -70,6 +70,17 @@ const StrId xtcStatusBarNames[XTC_STATUS_BAR_ITEMS] = {StrId::STR_HIDE, StrId::S
 constexpr int STATUS_BAR_CLOCK_ITEMS = CrossPointSettings::STATUS_BAR_CLOCK_MODE_COUNT;
 const StrId statusBarClockNames[STATUS_BAR_CLOCK_ITEMS] = {StrId::STR_HIDE, StrId::STR_DIR_RIGHT, StrId::STR_DIR_LEFT};
 
+using Field = uint8_t CrossPointSettings::*;
+constexpr Field fields[] = {&CrossPointSettings::statusBarChapterPageCount,
+                            &CrossPointSettings::statusBarBookProgressPercentage,
+                            &CrossPointSettings::statusBarProgressBar,
+                            &CrossPointSettings::statusBarProgressBarThickness,
+                            &CrossPointSettings::statusBarTitle,
+                            &CrossPointSettings::statusBarBattery,
+                            &CrossPointSettings::xtcStatusBarMode,
+                            &CrossPointSettings::statusBarClock};
+constexpr const StrId* choices[] = {nullptr,    nullptr, progressBarNames,  progressBarThicknessNames,
+                                    titleNames, nullptr, xtcStatusBarNames, statusBarClockNames};
 }  // namespace
 
 StatusBarSettingsActivity::StatusBarSettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
@@ -81,12 +92,12 @@ void StatusBarSettingsActivity::onEnter() {
 
   visibleItemCount = halClock.isAvailable() ? FULL_MENU_ITEMS : BASE_MENU_ITEMS;
 
-  SETTINGS.statusBarProgressBar = xp_ui_settings_status_value(ITEM_PROGRESS_BAR, SETTINGS.statusBarProgressBar);
-  SETTINGS.statusBarProgressBarThickness =
-      xp_ui_settings_status_value(ITEM_PROGRESS_BAR_THICKNESS, SETTINGS.statusBarProgressBarThickness);
-  SETTINGS.statusBarTitle = xp_ui_settings_status_value(ITEM_TITLE, SETTINGS.statusBarTitle);
-  SETTINGS.xtcStatusBarMode = xp_ui_settings_status_value(ITEM_XTC_STATUS_BAR, SETTINGS.xtcStatusBarMode);
-  SETTINGS.statusBarClock = xp_ui_settings_status_value(ITEM_CLOCK, SETTINGS.statusBarClock);
+  // Normalize the clock position even when the RTC row is hidden.
+  for (int i = 0; i < FULL_MENU_ITEMS; ++i) {
+    if (!choices[i]) continue;
+    auto& value = SETTINGS.*fields[i];
+    value = xp_ui_settings_menu_edit(XP_UI_SETTINGS_NORMALIZE_STATUS, i, value, nullptr).value;
+  }
 
   // Labels never change (unlike the values, which track live SETTINGS
   // state), so they're set once here rather than every prepareRows() call.
@@ -111,73 +122,20 @@ void StatusBarSettingsActivity::activateIndex(const int index) {
 }
 
 void StatusBarSettingsActivity::handleSelection() {
-  switch (selectedIndex()) {
-    case ITEM_CHAPTER_PAGE_COUNT:
-      SETTINGS.statusBarChapterPageCount =
-          xp_ui_settings_menu_edit(XP_UI_SETTINGS_STATUS_BAR, selectedIndex(), SETTINGS.statusBarChapterPageCount)
-              .value;
-      break;
-    case ITEM_BOOK_PROGRESS_PERCENTAGE:
-      SETTINGS.statusBarBookProgressPercentage =
-          xp_ui_settings_menu_edit(XP_UI_SETTINGS_STATUS_BAR, selectedIndex(), SETTINGS.statusBarBookProgressPercentage)
-              .value;
-      break;
-    case ITEM_PROGRESS_BAR:
-      optionPopup.show(StrId::STR_PROGRESS_BAR, progressBarNames, PROGRESS_BAR_ITEMS, SETTINGS.statusBarProgressBar,
-                       [this](int idx) {
-                         SETTINGS.statusBarProgressBar = idx;
-                         SETTINGS.saveToFile();
-                       });
-      return;
-    case ITEM_PROGRESS_BAR_THICKNESS:
-      optionPopup.show(StrId::STR_PROGRESS_BAR_THICKNESS, progressBarThicknessNames, PROGRESS_BAR_THICKNESS_ITEMS,
-                       SETTINGS.statusBarProgressBarThickness, [this](int idx) {
-                         SETTINGS.statusBarProgressBarThickness = idx;
-                         SETTINGS.saveToFile();
-                       });
-      return;
-    case ITEM_TITLE:
-      optionPopup.show(StrId::STR_TITLE, titleNames, TITLE_ITEMS, SETTINGS.statusBarTitle, [this](int idx) {
-        SETTINGS.statusBarTitle = idx;
-        SETTINGS.saveToFile();
-      });
-      return;
-    case ITEM_BATTERY:
-      SETTINGS.statusBarBattery =
-          xp_ui_settings_menu_edit(XP_UI_SETTINGS_STATUS_BAR, selectedIndex(), SETTINGS.statusBarBattery).value;
-      break;
-    case ITEM_XTC_STATUS_BAR:
-      optionPopup.show(StrId::STR_XTC_STATUS_BAR, xtcStatusBarNames, XTC_STATUS_BAR_ITEMS, SETTINGS.xtcStatusBarMode,
-                       [this](int idx) {
-                         SETTINGS.xtcStatusBarMode = idx;
-                         SETTINGS.saveToFile();
-                       });
-      return;
-    case ITEM_CLOCK:
-      SETTINGS.statusBarClock =
-          xp_ui_settings_menu_edit(XP_UI_SETTINGS_STATUS_BAR, selectedIndex(), SETTINGS.statusBarClock).value;
-      break;
-    default:
-      return;
-  }
-  SETTINGS.saveToFile();
+  const int item = selectedIndex();
+  if (item < 0 || item >= visibleItemCount) return;
+  const XpUiSettingsWrite write{&(SETTINGS.*fields[item]), 1, nullptr};
+  const auto edit = xp_ui_settings_menu_edit(XP_UI_SETTINGS_STATUS_BAR, item, *write.field, &write);
+  if (edit.kind != XP_UI_SETTINGS_POPUP) return;
+  optionPopup.show(menuNames[item], choices[item], 3, edit.value, [field = write.field](int choice) {
+    const XpUiSettingsWrite selected{field, 1, nullptr};
+    xp_ui_settings_menu_edit(XP_UI_SETTINGS_PICK_STATUS, choice, 0, &selected);
+  });
 }
 
 std::string StatusBarSettingsActivity::rowValueText(const int index) {
-  switch (index) {
-    case ITEM_PROGRESS_BAR:
-      return I18N.get(progressBarNames[SETTINGS.statusBarProgressBar]);
-    case ITEM_PROGRESS_BAR_THICKNESS:
-      return I18N.get(progressBarThicknessNames[SETTINGS.statusBarProgressBarThickness]);
-    case ITEM_TITLE:
-      return I18N.get(titleNames[SETTINGS.statusBarTitle]);
-    case ITEM_XTC_STATUS_BAR:
-      return I18N.get(xtcStatusBarNames[SETTINGS.xtcStatusBarMode]);
-    case ITEM_CLOCK:
-      return I18N.get(statusBarClockNames[SETTINGS.statusBarClock]);
-    default:
-      return "";
-  }
+  if (index < 0 || index >= FULL_MENU_ITEMS || !choices[index]) return "";
+  return I18N.get(choices[index][SETTINGS.*fields[index]]);
 }
 
 void StatusBarSettingsActivity::prepareRows() {

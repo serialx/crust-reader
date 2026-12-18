@@ -123,8 +123,24 @@ enum {
 enum { XP_UI_SETTINGS_SHARED_ROWS = 255 };
 // Schema kind: toggle=0, enum=1, action=2, range=3, string=4.
 XpUiEffect xp_ui_settings_edit(uint8_t kind, uint8_t value, uint8_t count, uint8_t min, uint8_t max, uint8_t step);
-XpUiEffect xp_ui_settings_menu_edit(uint8_t kind, int32_t index, uint8_t value);
-uint8_t xp_ui_settings_status_value(uint8_t index, uint8_t value);
+// Menu activations use the screen kind. Returns and popup confirmations
+// are separate events so cancelling a picker never commits its highlight.
+enum {
+  XP_UI_SETTINGS_NORMALIZE_STATUS = 12,
+  XP_UI_SETTINGS_PICK_STATUS = 13,
+  XP_UI_SETTINGS_CHILD_RETURN = 14,
+  XP_UI_SETTINGS_WIFI_RETURN = 15,
+  XP_UI_SETTINGS_PICK_DICTIONARY = 16,
+  XP_UI_SETTINGS_REBUILD_LIBRARY = 17,
+};
+// A menu write borrows one live settings byte, or the dictionary buffer
+// and the selected NUL-terminated label. The latter is never retained.
+typedef struct {
+  uint8_t* field;
+  size_t capacity;
+  const char* label;
+} XpUiSettingsWrite;
+XpUiEffect xp_ui_settings_menu_edit(uint8_t event, int32_t index, uint8_t value, const XpUiSettingsWrite* write);
 uint8_t xp_ui_settings_section(uint8_t category, uint8_t field);
 uint8_t xp_ui_settings_visible(uint8_t category, uint8_t field, uint8_t text_setting, uint8_t caps, uint8_t footnotes);
 uint8_t xp_ui_settings_extra(uint8_t section, uint8_t caps, uint8_t index);
@@ -147,7 +163,6 @@ typedef struct {
 void xp_ui_settings_remap_init(XpUiSettingsRemap*);
 XpUiEffect xp_ui_settings_remap_update(XpUiSettingsRemap*, const XpUiInput*, int32_t raw_front);
 XpUiEffect xp_ui_settings_sync_update(uint8_t state, const XpUiInput*);
-uint8_t xp_ui_settings_sync_result(uint8_t wifi, uint8_t success);
 uint8_t xp_ui_settings_layout_locked(const XpUiSettingsLayouts*, uint8_t index);
 void xp_ui_settings_layout_toggle(XpUiSettingsLayouts*, uint8_t index);
 typedef struct {

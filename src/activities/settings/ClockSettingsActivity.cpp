@@ -56,36 +56,29 @@ const char* ClockSettingsActivity::headerTitle() const { return tr(STR_CLOCK); }
 
 void ClockSettingsActivity::activateIndex(const int index) {
   selectIndex(index);
-
-  switch (index) {
-    case ITEM_TIMEZONE:
+  static constexpr uint8_t CrossPointSettings::* fields[ITEM_COUNT] = {nullptr, &CrossPointSettings::clockDst,
+                                                                       &CrossPointSettings::clockFormat,
+                                                                       &CrossPointSettings::clockShowInHeader, nullptr};
+  if (index < 0 || index >= ITEM_COUNT) return;
+  const auto field = fields[index];
+  const auto edit = xp_ui_settings_menu_edit(XP_UI_SETTINGS_CLOCK, index, field ? SETTINGS.*field : 0, nullptr);
+  if (edit.kind == XP_UI_SETTINGS_OPEN) {
+    if (edit.value == ITEM_TIMEZONE) {
       if (auto activity = makeUniqueNoThrow<TimezonePickerActivity>(renderer, mappedInput)) {
         startActivityForResult(std::move(activity), nullptr);
       } else {
         LOG_ERR("CLKSET", "OOM: TimezonePickerActivity");
       }
-      return;
-    case ITEM_DST:
-      SETTINGS.clockDst = xp_ui_settings_menu_edit(XP_UI_SETTINGS_CLOCK, index, SETTINGS.clockDst).value;
-      timezones::applyToClock();
-      break;
-    case ITEM_FORMAT:
-      SETTINGS.clockFormat = xp_ui_settings_menu_edit(XP_UI_SETTINGS_CLOCK, index, SETTINGS.clockFormat).value;
-      break;
-    case ITEM_SHOW_ON_HOME:
-      SETTINGS.clockShowInHeader =
-          xp_ui_settings_menu_edit(XP_UI_SETTINGS_CLOCK, index, SETTINGS.clockShowInHeader).value;
-      break;
-    case ITEM_SYNC:
-      if (auto activity = makeUniqueNoThrow<ClockSyncActivity>(renderer, mappedInput)) {
-        startActivityForResult(std::move(activity), nullptr);
-      } else {
-        LOG_ERR("CLKSET", "OOM: ClockSyncActivity");
-      }
-      return;
-    default:
-      return;
+    } else if (auto activity = makeUniqueNoThrow<ClockSyncActivity>(renderer, mappedInput)) {
+      startActivityForResult(std::move(activity), nullptr);
+    } else {
+      LOG_ERR("CLKSET", "OOM: ClockSyncActivity");
+    }
+    return;
   }
+  if (edit.kind != XP_UI_SETTINGS_SAVE_VALUE || !field) return;
+  SETTINGS.*field = edit.value;
+  if (index == ITEM_DST) timezones::applyToClock();
   SETTINGS.saveToFile();
   requestUpdate();
 }

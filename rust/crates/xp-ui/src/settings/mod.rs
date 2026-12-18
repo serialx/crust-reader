@@ -1,4 +1,5 @@
 mod abi;
+pub mod actions;
 pub mod ble;
 pub mod hits;
 pub mod protocol;

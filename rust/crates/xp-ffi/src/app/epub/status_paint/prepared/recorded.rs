@@ -349,10 +349,45 @@ unsafe extern "C" fn xp_ui_plan_status(
     v: &XpEpubStatus,
     target: &Target,
 ) -> *mut Recorded {
-    xp_ui_plan_status_with_workspace(plan, f, v, target, 0)
+    record(plan, f, v, target, 0)
 }
 #[no_mangle]
 unsafe extern "C" fn xp_ui_plan_status_with_workspace(
+    plan: &mut Plan,
+    facts: &Facts,
+    title: Text,
+    target: &Target,
+    workspace: usize,
+) -> *mut Recorded {
+    // The preview draws its sample progress separately, before recording
+    // the status text. Late clock and battery sampling still binds at commit.
+    let mut layout = *facts;
+    layout.bar_mode = 2;
+    if let Some(rect) = xp_ui::settings::view::preview_bar(facts) {
+        if !ui_plan::xp_ui_plan_shape(
+            plan,
+            &Command {
+                rect,
+                ..Command::default()
+            },
+            target.glyphs.clip,
+            target.glyphs.orientation,
+        ) {
+            return ptr::null_mut();
+        }
+    }
+    let sample = XpEpubStatus {
+        title,
+        book_progress: 75.0,
+        page: 8,
+        pages: 32,
+        y_offset: 0,
+        bookmarked: 0,
+        building: 0,
+    };
+    record(plan, &layout, &sample, target, workspace)
+}
+unsafe fn record(
     plan: &mut Plan,
     f: &Facts,
     v: &XpEpubStatus,

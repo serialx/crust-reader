@@ -17,7 +17,7 @@ use xp_ui::{
 };
 mod paint;
 extern "C" {
-    static XP_WIFI_PHYSICAL: Physical;
+    pub(super) static XP_WIFI_PHYSICAL: Physical;
     static XP_WIFI_MUTEX: Mutex;
 }
 #[repr(C)]

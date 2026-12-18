@@ -386,3 +386,65 @@ fn root_list_uses_oriented_bezel_before_hint_reservation() {
         }
     }
 }
+
+#[test]
+fn manual_clock_sync_only_commits_after_success() {
+    use super::{actions::sync, protocol::*};
+    use core::cell::Cell;
+
+    for (wifi, success, row, kind, calls) in [
+        (false, false, 2, RESET, 0),
+        (false, true, 2, RESET, 0),
+        (true, false, 3, RESET, 1),
+        (true, true, 1, COMMIT, 2),
+    ] {
+        let steps = Cell::new(0);
+        let result = sync(
+            wifi,
+            || {
+                assert_eq!(steps.replace(1), 0);
+                success
+            },
+            || assert_eq!(steps.replace(2), 1),
+        );
+        assert_eq!((result.value, result.kind, steps.get()), (row, kind, calls));
+    }
+}
+
+#[test]
+fn preview_bar_uses_truncated_book_or_chapter_progress_above_hints() {
+    use crate::reader::status::Facts;
+    let mut facts = Facts {
+        screen_width: 500,
+        screen_height: 610,
+        margin_left: 12,
+        margin_right: 17,
+        margin_bottom: 9,
+        bar_height: 3,
+        ..Facts::default()
+    };
+    for (mode, width) in [(0, 353), (1, 117)] {
+        facts.bar_mode = mode;
+        let bar = super::view::preview_bar(&facts).unwrap();
+        assert_eq!((bar.x, bar.y, bar.w, bar.h), (12, 598, width, 3));
+    }
+    facts.bar_mode = 2;
+    assert!(super::view::preview_bar(&facts).is_none());
+}
+
+#[test]
+fn section_child_result_resaves_on_cancel_and_only_language_invalidates_rows() {
+    use super::{actions::*, protocol::*};
+    for child in [
+        ACTION_LANGUAGE,
+        ACTION_CUSTOMISE_STATUS_BAR,
+        ACTION_CLOCK_SETTINGS,
+    ] {
+        let result = edit(CHILD_RETURN, child.into(), 0);
+        assert_eq!(result.kind, COMMIT);
+        assert_eq!(result.invalidate != 0, child == ACTION_LANGUAGE);
+    }
+    for invalid in [-1, 0, 256, 257, 267] {
+        assert_eq!(edit(CHILD_RETURN, invalid, 0).kind, 0);
+    }
+}

@@ -36,9 +36,9 @@ int TimezonePickerActivity::listCount() const { return static_cast<int>(timezone
 const char* TimezonePickerActivity::headerTitle() const { return tr(STR_TIMEZONE); }
 
 void TimezonePickerActivity::activateIndex(const int index) {
-  if (index < 0 || index >= listCount()) return;
-  SETTINGS.clockTimezone = static_cast<uint8_t>(index);
-  SETTINGS.saveToFile();
+  const XpUiSettingsWrite write{&SETTINGS.clockTimezone, 1, nullptr};
+  const auto edit = xp_ui_settings_menu_edit(XP_UI_SETTINGS_TIMEZONE, index, listCount(), &write);
+  if (edit.kind != XP_UI_SETTINGS_SAVE_VALUE) return;
   timezones::applyToClock();
   finish();
 }

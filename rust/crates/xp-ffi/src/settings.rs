@@ -757,7 +757,7 @@ pub struct FieldCodec {
     encode: unsafe extern "C" fn(*mut c_void, *const u8) -> Bytes,
     diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, *const core::ffi::c_char)>,
 }
-unsafe fn cbytes(data: *const u8) -> Bytes {
+pub(crate) unsafe fn cbytes(data: *const u8) -> Bytes {
     let mut len = 0;
     while *data.add(len) != 0 {
         len += 1;
@@ -767,7 +767,7 @@ unsafe fn cbytes(data: *const u8) -> Bytes {
 unsafe fn same(a: Bytes, b: Bytes) -> bool {
     a.len == b.len && (0..a.len).all(|i| *a.data.add(i) == *b.data.add(i))
 }
-unsafe fn copy_field(dst: *mut u8, capacity: usize, src: Bytes) {
+pub(crate) unsafe fn copy_field(dst: *mut u8, capacity: usize, src: Bytes) {
     if capacity == 0 {
         return;
     }

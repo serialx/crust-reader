@@ -22,7 +22,7 @@ def run(archive, mutate=False):
     assertions = '\n'.join(re.findall(r'static_assert\(.*?\);', activity, re.S))
     labels = block(activity, r'static constexpr StrId actionLabels\[\] = \{.*?\};')
     label_names = re.findall(r'StrId::(\w+)', labels)
-    source = '#include <cassert>\n#include <cstdint>\n#include <vector>\n#include "xp_ui_settings.h"\n'
+    source = '#include <cassert>\n#include <cstdint>\n#include <vector>\n#include <string>\n#include "xp_ui_settings.h"\n'
     source += native + section + assertions
     source += 'enum class StrId {' + ','.join(label_names) + '};\n' + labels
     for file, namespace in [('ClockSettingsActivity.cpp', 'clock_menu'), ('StatusBarSettingsActivity.cpp', 'status_menu')]:
@@ -58,15 +58,37 @@ def run(archive, mutate=False):
         assert(xp_ui_settings_extra(section, caps, index) == 0);
       }
     }
+    assert(xp_ui_settings_menu_edit(XP_UI_SETTINGS_LANGUAGE, 1, 0, nullptr).value == 1);
+    assert(xp_ui_settings_menu_edit(XP_UI_SETTINGS_LANGUAGE, 255, 1, nullptr).value == 1);
+    for (int item : {-1,0,49,50}) {
+      auto zone = xp_ui_settings_menu_edit(XP_UI_SETTINGS_TIMEZONE, item, 50, nullptr);
+      assert((zone.kind == XP_UI_SETTINGS_SAVE_VALUE) == (item >= 0 && item < 50));
+      auto status = xp_ui_settings_menu_edit(XP_UI_SETTINGS_PICK_STATUS, item, 0, nullptr);
+      assert((status.kind == XP_UI_SETTINGS_SAVE_VALUE) == (item == 0));
+    }
+    auto offline = xp_ui_settings_menu_edit(XP_UI_SETTINGS_SYNC, 0, 0, nullptr);
+    assert(offline.kind == XP_UI_SETTINGS_RESET && offline.value == 2);
+    assert(xp_ui_settings_menu_edit(XP_UI_SETTINGS_WIFI_RETURN, 0, 1, nullptr).kind == XP_UI_CANCEL);
+    assert(xp_ui_settings_menu_edit(XP_UI_SETTINGS_WIFI_RETURN, 0, 0, nullptr).kind == XP_UI_SETTINGS_RESET);
+    uint8_t folder[128]{};
+    std::string longest(127, 'q');
+    XpUiSettingsWrite write{folder, sizeof(folder), longest.c_str()};
+    xp_ui_settings_menu_edit(XP_UI_SETTINGS_PICK_DICTIONARY, 1, 0, &write);
+    assert(std::string(reinterpret_cast<char*>(folder)) == longest);
+    xp_ui_settings_menu_edit(XP_UI_SETTINGS_PICK_DICTIONARY, 0, 0, &write);
+    assert(folder[0] == 0 && folder[1] == 'q');
+    write.label = "Another";
+    xp_ui_settings_menu_edit(XP_UI_SETTINGS_PICK_DICTIONARY, 2, 0, &write);
+    assert(std::string(reinterpret_cast<char*>(folder)) == "Another" && folder[126] == 0);
     for (int value = 0; value < 256; ++value) {
       for (int item = 0; item < 5; ++item) {
-        auto result = xp_ui_settings_menu_edit(XP_UI_SETTINGS_CLOCK, item, value);
+        auto result = xp_ui_settings_menu_edit(XP_UI_SETTINGS_CLOCK, item, value, nullptr);
         int kind = item == 0 || item == 4 ? XP_UI_SETTINGS_OPEN : XP_UI_SETTINGS_SAVE_VALUE;
         int next = item == 0 || item == 4 ? item : item == 1 ? (value + 1) % 3 : uint8_t(value + 1) % 2;
         assert(result.kind == kind && result.value == next);
       }
       for (int item = 0; item < 8; ++item) {
-        auto result = xp_ui_settings_menu_edit(XP_UI_SETTINGS_STATUS_BAR, item, value);
+        auto result = xp_ui_settings_menu_edit(XP_UI_SETTINGS_STATUS_BAR, item, value, nullptr);
         bool popup = item == 2 || item == 3 || item == 4 || item == 6;
         int next = popup ? value : item == 7 ? (value + 1) % 3 : uint8_t(value + 1) % 2;
         assert(result.kind == (popup ? XP_UI_SETTINGS_POPUP : XP_UI_SETTINGS_SAVE_VALUE) && result.value == next);
@@ -76,7 +98,7 @@ def run(archive, mutate=False):
           if (item == 3) normalized = 1;
           if (item == 6 || item == 7) normalized = 0;
         }
-        assert(xp_ui_settings_status_value(item, value) == normalized);
+        assert(xp_ui_settings_menu_edit(XP_UI_SETTINGS_NORMALIZE_STATUS, item, value, nullptr).value == normalized);
       }
     }
     }

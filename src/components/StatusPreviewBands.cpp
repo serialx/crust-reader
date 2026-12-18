@@ -31,23 +31,8 @@ class StatusPreview final : public ListBandPresentation::StatusLayer {
       title = tr(STR_EXAMPLE_CHAPTER);
     XpPageTarget target{};
     renderer.pageTarget(target);
-    XpEpubStatus value{};
-    value.title = {reinterpret_cast<const uint8_t*>(title), strlen(title)};
-    value.book_progress = 75;
-    value.page = 8;
-    value.pages = 32;
-    auto layout = facts;
-    layout.bar_mode = 2;
-    if (facts.bar_mode != 2) {
-      XpUiCommand bar{};
-      bar.rect = {static_cast<int16_t>(facts.margin_left),
-                  static_cast<int16_t>(facts.screen_height - facts.margin_bottom - facts.bar_height),
-                  static_cast<int16_t>((facts.screen_width - facts.margin_left - facts.margin_right) *
-                                       (facts.bar_mode == 0 ? 75 : 25) / 100),
-                  static_cast<int16_t>(facts.bar_height)};
-      if (!xp_ui_plan_shape(plan, &bar, target.glyphs.clip, target.glyphs.orientation)) return false;
-    }
-    recorded = xp_ui_plan_status_with_workspace(plan, &layout, &value, &target, sizeof(*this) + (restore ? 0 : 8));
+    const XpAppText label{reinterpret_cast<const uint8_t*>(title), strlen(title)};
+    recorded = xp_ui_plan_status_with_workspace(plan, &facts, label, &target, sizeof(*this) + (restore ? 0 : 8));
     if (!recorded) return false;
     if (restore) xp_ui_plan_status_commit(recorded, &facts, layoutPercent);
     return true;

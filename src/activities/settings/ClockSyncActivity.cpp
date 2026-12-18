@@ -44,11 +44,11 @@ void ClockSyncActivity::launchWifiSelection() {
   LOG_INF("CLK", "Manual sync requested without WiFi, launching WiFi selection");
   startActivityForResult(
       std::make_unique<WifiSelectionActivity>(renderer, mappedInput, WifiSelectionActivity::PopupAfter::Cancel),
-      [this](const ActivityResult& result) { onWifiSelectionComplete(!result.isCancelled); });
+      [this](const ActivityResult& result) { onWifiSelectionComplete(result.isCancelled); });
 }
 
-void ClockSyncActivity::onWifiSelectionComplete(const bool connected) {
-  if (!connected) {
+void ClockSyncActivity::onWifiSelectionComplete(const bool cancelled) {
+  if (xp_ui_settings_menu_edit(XP_UI_SETTINGS_WIFI_RETURN, 0, cancelled, nullptr).kind == XP_UI_CANCEL) {
     LOG_INF("CLK", "WiFi selection cancelled before manual clock sync");
     finish();
     return;
@@ -59,30 +59,16 @@ void ClockSyncActivity::onWifiSelectionComplete(const bool connected) {
 }
 
 void ClockSyncActivity::runSync() {
-  if (WiFi.status() != WL_CONNECTED) {
-    LOG_INF("CLK", "Manual sync requested but WiFi is not connected after selection");
-    selectIndex(xp_ui_settings_sync_result(0, 0));
-    requestUpdate();
-    return;
+  const bool connected = WiFi.status() == WL_CONNECTED;
+  if (!connected) LOG_INF("CLK", "Manual sync requested but WiFi is not connected after selection");
+  const auto result = xp_ui_settings_menu_edit(XP_UI_SETTINGS_SYNC, 0, connected, nullptr);
+  if (result.kind == XP_UI_SETTINGS_COMMIT) {
+    char buf[9];
+    if (halClock.formatTime(buf, sizeof(buf), SETTINGS.clockFormat == 1)) {
+      snprintf(syncedTime, sizeof(syncedTime), "%s", buf);
+    }
   }
-
-  const bool ok = halClock.syncFromNTP();
-  if (!ok) {
-    selectIndex(xp_ui_settings_sync_result(1, 0));
-    requestUpdate();
-    return;
-  }
-
-  // Mark as synced so the auto-sync hook stops firing on future WiFi connects.
-  SETTINGS.clockHasBeenSynced = 1;
-  SETTINGS.saveToFile();
-
-  // Read the freshly synced time back for the user-facing confirmation.
-  char buf[9];
-  if (halClock.formatTime(buf, sizeof(buf), SETTINGS.clockFormat == 1)) {
-    snprintf(syncedTime, sizeof(syncedTime), "%s", buf);
-  }
-  selectIndex(xp_ui_settings_sync_result(1, 1));
+  selectIndex(result.value);
   requestUpdate();
 }
 

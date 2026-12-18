@@ -80,9 +80,14 @@ for signature in ['XpUiEffect EpubReaderFootnoteSelectActivity::updateRust(',
                   'void EpubReaderFootnoteSelectActivity::applyRustEffect(']:
     code += method('src/activities/reader/EpubReaderFootnoteSelectActivity.cpp', signature)
 code += r'''
-enum class Language {English,French};
+enum class Language {English,Arabic};
 constexpr uint8_t SORTED_LANGUAGE_INDICES[]={0,1};
-struct {unsigned changes=0;void setLanguage(Language){++changes;} int getLanguage(){return 0;}} I18N;
+struct {
+ unsigned changes=0;
+ Language current=Language::English;
+ void applySelectedLanguage(Language value){current=value;++changes;}
+ Language getLanguage(){return current;}
+} I18N;
 class LanguageSelectActivity:public SettingsUiActivity {
  public:
  using SettingsUiActivity::SettingsUiActivity;
@@ -264,8 +269,10 @@ int main(int argc,char** argv){
    const auto writes=SETTINGS.writes,changes=I18N.changes;
    rejectWhileWaiting(a,r,buildFailure);
    assert(SETTINGS.writes==writes && I18N.changes==changes && !a.finished);
+   assert(I18N.getLanguage()==Language::English && SETTINGS.language==0);
    a.buildOk=r.paintOk=true;paint(a);a.loop();
    assert(SETTINGS.writes==writes+1 && I18N.changes==changes+1 && a.finished==1);
+   assert(I18N.getLanguage()==Language::Arabic && SETTINGS.language==1);
   }
   if(std::string(argv[1])=="footnote"){
    GfxRenderer r;MappedInputManager input;EpubReaderFootnoteSelectActivity a("footnote",r,input);

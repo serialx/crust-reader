@@ -33,22 +33,6 @@ export!(xp_ui_settings_remap_update(s:*mut Remap,i:*const Input,f:i32)->Effect=r
 export!(xp_ui_settings_sync_update(s:u8,i:*const Input)->Effect=sync_update);
 #[no_mangle]
 #[inline(never)]
-pub extern "C" fn xp_ui_settings_sync_result(w: u8, s: u8) -> u8 {
-    settings_ffi::sync_result(w, s)
-}
-
-#[no_mangle]
-#[inline(never)]
-pub extern "C" fn xp_ui_settings_menu_edit(k: u8, i: i32, v: u8) -> Effect {
-    settings_ffi::menu_edit(k, i, v)
-}
-#[no_mangle]
-#[inline(never)]
-pub extern "C" fn xp_ui_settings_status_value(i: u8, v: u8) -> u8 {
-    settings_ffi::status_value(i, v)
-}
-#[no_mangle]
-#[inline(never)]
 pub extern "C" fn xp_ui_settings_section(c: u8, f: u8) -> u8 {
     settings_ffi::section(c, f)
 }

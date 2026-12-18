@@ -328,22 +328,6 @@ pub unsafe fn sync_update(state: u8, input: *const Input) -> Effect {
         ..Effect::default()
     }
 }
-pub fn sync_result(wifi: u8, success: u8) -> u8 {
-    if wifi == 0 {
-        2
-    } else if success == 0 {
-        3
-    } else {
-        1
-    }
-}
-
-pub fn menu_edit(kind: u8, index: i32, value: u8) -> Effect {
-    super::state::menu_edit(kind, index, value)
-}
-pub fn status_value(index: u8, value: u8) -> u8 {
-    super::state::status_value(index, value)
-}
 pub fn section(category: u8, field: u8) -> u8 {
     super::state::section(category, field)
 }

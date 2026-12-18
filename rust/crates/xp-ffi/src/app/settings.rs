@@ -1,3 +1,7 @@
+#[cfg(not(test))]
+#[path = "../settings/actions.rs"]
+mod actions;
+
 use super::{abi, app, App, Owner, StableOwner, Transition};
 use core::{
     alloc::Layout as Allocation,

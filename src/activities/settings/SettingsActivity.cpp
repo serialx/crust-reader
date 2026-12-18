@@ -9,7 +9,6 @@
 #include <Memory.h>
 #include <WiFi.h>
 #include <xp_app.h>
-#include <xp_library_list.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -128,6 +127,14 @@ bool belongsToControlsGroup(const SettingInfo& setting, ControlsGroup group) {
              !belongsToControlsGroup(setting, ControlsGroup::Touch);
   }
   return false;
+}
+
+// Index zero is the translated None row. Rust stores the actual folder
+// from the live list or the popup's own copy, before the section saves.
+void pickDictionary(uint8_t index, const char* label) {
+  const XpUiSettingsWrite write{reinterpret_cast<uint8_t*>(SETTINGS.dictionaryName), sizeof(SETTINGS.dictionaryName),
+                                label};
+  xp_ui_settings_menu_edit(XP_UI_SETTINGS_PICK_DICTIONARY, index, 0, &write);
 }
 
 // Device-only action rows added per section, beyond the shared list.
@@ -359,10 +366,14 @@ void SettingsActivity::toggleSelectedSetting() {
                                     : static_cast<uint8_t>(setting.enumStringValues.size());
     const uint8_t cur = setting.valueGetter();
     const auto edit = xp_ui_settings_edit(1, cur, totalValues, 0, 0, 0);
+    const bool dictionary = setting.nameId == StrId::STR_DICTIONARY;
     if (edit.kind == XP_UI_SETTINGS_POPUP) {
-      const auto valueSetter = setting.valueSetter;
+      const auto valueSetter = dictionary ? nullptr : setting.valueSetter;
       auto onSelect = [this, valueSetter, sleepScreenChanged, quickResumeTimeoutChanged](int idx) {
-        valueSetter(idx);
+        if (valueSetter)
+          valueSetter(idx);
+        else
+          pickDictionary(idx, optionPopup.optionLabel(static_cast<uint8_t>(idx)));
         syncQuickResumeTimeoutForSleepScreen(sleepScreenChanged, quickResumeTimeoutChanged);
         SETTINGS.saveToFile();
         rebuildSettings();
@@ -378,7 +389,10 @@ void SettingsActivity::toggleSelectedSetting() {
       return;
     }
     if (edit.kind != XP_UI_SETTINGS_SAVE_VALUE) return;
-    setting.valueSetter(edit.value);
+    if (dictionary)
+      pickDictionary(edit.value, setting.enumStringValues[edit.value].c_str());
+    else
+      setting.valueSetter(edit.value);
   } else if (setting.type == SettingType::VALUE && setting.valuePtr != nullptr) {
     SETTINGS.*setting.valuePtr = xp_ui_settings_edit(3, SETTINGS.*setting.valuePtr, 0, setting.valueRange.min,
                                                      setting.valueRange.max, setting.valueRange.step)
@@ -386,6 +400,10 @@ void SettingsActivity::toggleSelectedSetting() {
   } else if (setting.type == SettingType::ACTION) {
     auto resultHandler = [this](const ActivityResult&) { SETTINGS.saveToFile(); };
 
+    const auto menuReturned = [this, action = setting.action](const ActivityResult&) {
+      const auto result = xp_ui_settings_menu_edit(XP_UI_SETTINGS_CHILD_RETURN, static_cast<int>(action), 0, nullptr);
+      if (result.invalidate) rebuildSettings();
+    };
     switch (setting.action) {
       case SettingAction::ControlsPower:
       case SettingAction::ControlsFront:
@@ -431,11 +449,11 @@ void SettingsActivity::toggleSelectedSetting() {
         startActivityForResult(std::make_unique<ButtonRemapActivity>(renderer, mappedInput), resultHandler);
         break;
       case SettingAction::CustomiseStatusBar:
-        startActivityForResult(std::make_unique<StatusBarSettingsActivity>(renderer, mappedInput), resultHandler);
+        startActivityForResult(std::make_unique<StatusBarSettingsActivity>(renderer, mappedInput), menuReturned);
         break;
       case SettingAction::ClockSettings:
         if (auto activity = makeUniqueNoThrow<ClockSettingsActivity>(renderer, mappedInput)) {
-          startActivityForResult(std::move(activity), resultHandler);
+          startActivityForResult(std::move(activity), menuReturned);
         } else {
           LOG_ERR("SETTINGS", "OOM: ClockSettingsActivity");
         }
@@ -490,10 +508,10 @@ void SettingsActivity::toggleSelectedSetting() {
         // card to itself, so the render task stays locked out.
         RenderLock lock;
         GUI.drawPopup(renderer, tr(STR_LIBRARY_REBUILDING));
-        XpLibraryStats stats{};
-        const bool ok = xp_library_rebuild(&stats, SETTINGS.libraryUseMetadata != 0);
-        if (!ok) LOG_ERR("SET", "library index build failed");
-        GUI.drawPopup(renderer, ok ? tr(STR_LIBRARY_REBUILD_DONE) : tr(STR_LIBRARY_REBUILD_FAILED));
+        const auto result =
+            xp_ui_settings_menu_edit(XP_UI_SETTINGS_REBUILD_LIBRARY, 0, SETTINGS.libraryUseMetadata, nullptr);
+        if (result.kind != XP_UI_SETTINGS_COMMIT) LOG_ERR("SET", "library index build failed");
+        GUI.drawPopup(renderer, I18N.get(static_cast<StrId>(result.value)));
         delay(1000);
         requestUpdate();
         break;
@@ -518,14 +536,7 @@ void SettingsActivity::toggleSelectedSetting() {
         }
         break;
       case SettingAction::Language:
-        // Row labels are translated once in rebuildRowItems() and don't
-        // re-run on Pop (see ActivityManager::loop()), so a language switch
-        // needs an explicit rebuild here rather than the generic resultHandler.
-        startActivityForResult(std::make_unique<LanguageSelectActivity>(renderer, mappedInput),
-                               [this](const ActivityResult&) {
-                                 SETTINGS.saveToFile();
-                                 rebuildSettings();
-                               });
+        startActivityForResult(std::make_unique<LanguageSelectActivity>(renderer, mappedInput), menuReturned);
         break;
       case SettingAction::Plugins: {
         static constexpr StrId OPTIONS[] = {StrId::STR_ENABLED, StrId::STR_DISABLED, StrId::STR_CANCEL};

@@ -170,7 +170,6 @@ Legacy.create xp_gif_frame
 Legacy.create xp_gif_inspect
 Legacy.create xp_hal_clock_format
 Legacy.create xp_hal_clock_read
-Legacy.create xp_hal_clock_sync
 Legacy.create xp_hal_display_refresh
 Legacy.create xp_hal_input_adc
 Legacy.create xp_hal_input_update
@@ -185,7 +184,6 @@ Legacy.create xp_http_transfer_retire_n5_n6_c2_c4_b2
 Legacy.create xp_i18n_get
 Legacy.create xp_i18n_language_from_code
 Legacy.create xp_i18n_language_name
-Legacy.create xp_i18n_select_language
 Legacy.create xp_image_cache_begin
 Legacy.create xp_image_destroy
 Legacy.create xp_image_finish
@@ -373,8 +371,6 @@ Legacy.create xp_ui_settings_quick_resume
 Legacy.create xp_ui_settings_remap_init
 Legacy.create xp_ui_settings_remap_update
 Legacy.create xp_ui_settings_section
-Legacy.create xp_ui_settings_status_value
-Legacy.create xp_ui_settings_sync_result
 Legacy.create xp_ui_settings_sync_update
 Legacy.create xp_ui_settings_view
 Legacy.create xp_ui_settings_visible

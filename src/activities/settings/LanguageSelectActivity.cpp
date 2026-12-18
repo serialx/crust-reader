@@ -57,7 +57,9 @@ void LanguageSelectActivity::activateIndex(const int index) {
       requestUpdate();
       return;
     }
-    I18N.setLanguage(static_cast<Language>(langIndex));
+    const auto choice =
+        xp_ui_settings_menu_edit(XP_UI_SETTINGS_LANGUAGE, langIndex, static_cast<uint8_t>(I18N.getLanguage()), nullptr);
+    I18N.applySelectedLanguage(static_cast<Language>(choice.value));
   }
 
   SETTINGS.language = langIndex;

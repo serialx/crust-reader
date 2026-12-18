@@ -68,7 +68,7 @@ unsafe extern "C" fn xp_library_list_open(
 }
 
 #[no_mangle]
-extern "C" fn xp_library_rebuild(stats: &mut Stats, metadata: bool) -> bool {
+pub(super) extern "C" fn xp_library_rebuild(stats: &mut Stats, metadata: bool) -> bool {
     app().is_some_and(|a| home_library::build(a.resources.library_rebuild, metadata, stats))
 }
 

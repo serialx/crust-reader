@@ -437,6 +437,24 @@ impl Layout {
     }
 }
 
+// The Settings sample is three quarters through the book, one quarter
+// through its chapter. Its height already excludes the button hints.
+pub fn preview_bar(facts: &crate::reader::status::Facts) -> Option<Rect> {
+    let percent = match facts.bar_mode {
+        2 => return None,
+        0 => 75,
+        _ => 25,
+    };
+    let height = i32::from(facts.bar_height);
+    let width = facts.screen_width - facts.margin_left - facts.margin_right;
+    Some(Rect {
+        x: facts.margin_left as i16,
+        y: (facts.screen_height - facts.margin_bottom - height) as i16,
+        w: (width * percent / 100) as i16,
+        h: height as i16,
+    })
+}
+
 pub const HEADER: u32 = 0x8000_0001;
 pub const FOOTER: u32 = 0x8000_0002;
 pub const PREVIEW: u32 = 0x8000_0003;

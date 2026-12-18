@@ -68,6 +68,19 @@ pub unsafe trait Host {
     }
     fn width(&self, text: &[u8], font: i32, bold: u8) -> i32;
     fn line(&self, font: i32) -> i32;
+    fn height(&self, text: &core::ffi::CStr, font: i32, bold: u8, lines: u8, width: i16) -> i32 {
+        unsafe { (self.physical().height)(self.object(), text.as_ptr(), font, bold, lines, width) }
+    }
+    fn prepare_result(&self, connected: u8, ssid: &[u8], ip: &[u8]) {
+        unsafe {
+            (self.physical().prepare_result_retire_zc1)(
+                self.object(),
+                connected,
+                Bytes::from_slice(ssid),
+                Bytes::from_slice(ip),
+            )
+        };
+    }
     fn model_lock(&self);
     fn model_unlock(&self);
     fn render_lock(&self) -> *mut c_void;

@@ -482,14 +482,8 @@ impl<'a, H: Host> Call<'a, H> {
                     let _guard = o.resource();
                     let r = unsafe { &*o.owned() };
                     let n = r.ip.iter().position(|b| *b == 0).unwrap_or(15);
-                    unsafe {
-                        (p.prepare_result_retire_zc1)(
-                            o.object(),
-                            value as u8,
-                            Bytes::from_slice(r.selected.as_bytes()),
-                            Bytes::from_slice(&r.ip[..n]),
-                        )
-                    };
+                    o.host
+                        .prepare_result(value as u8, r.selected.as_bytes(), &r.ip[..n]);
                 }
                 o.host.complete();
             }

@@ -46,7 +46,6 @@ physical EPUB.child_selection xp_dictionary_registry xp_display_execute_source #
 deferred EPUB.child_selection R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_sync R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.child_text_settings R5 # Deferred preview/popup/end-of-book path.
-deferred EPUB.child_wifi R6 # Deferred dictionary/selection/chapter child bridge.
 deferred EPUB.end_paint R5 # Deferred preview/popup/end-of-book path.
 physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.
 deferred EPUB.popup_process_render R5 # Deferred preview/popup/end-of-book path.
@@ -130,6 +129,7 @@ import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O
 import XP_FRONTLIGHT_PANEL # Borrow live settings fields and static masks, sample capabilities, set warmth, promote refresh and log. No callback into Rust.
 import XP_SETTINGS_STORAGE # Borrow settings fields, lock the store, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_WIFI_STORAGE # Wi-Fi file buffer, HAL I/O, blocking locks, diagnostics, eFuse MAC and mbedTLS. No callback into Rust.
+import XP_WIFI_MUTEX # Allocate and release a private static FreeRTOS mutex for the reader Wi-Fi owner. No Rust callbacks.
 import XP_WIFI_PHYSICAL # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import fiFontFree # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import fiFontMalloc # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
@@ -330,7 +330,6 @@ owned EPUB.child_definition_selection_child xp_book_bidi_should_shape textm # Th
 owned EPUB.child_selection xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_sync xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.child_text_settings xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned EPUB.child_wifi xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.end_paint xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned EPUB.popup_process_render xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned Legacy.create xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.

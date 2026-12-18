@@ -221,6 +221,7 @@ extern "C" __attribute__((weak)) const XpNetworkModesPhysical XP_NETWORK_MODES_P
     [](void*, uint8_t, uint8_t) { std::abort(); }};
 
 // Wi-Fi App fixtures provide their own table; unrelated suites must not enter it.
+extern "C" __attribute__((weak)) const XpWifiMutex XP_WIFI_MUTEX = {};
 extern "C" __attribute__((weak)) const XpWifiPhysical XP_WIFI_PHYSICAL = {
     [](void*) -> uint8_t { std::abort(); },
     [](void*, uint8_t) { std::abort(); },

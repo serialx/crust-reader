@@ -129,6 +129,7 @@ enum ActivityResult {
     Dialog(Option<dialog::Result>),
     Legacy(*const abi::XpAppResultView),
     Child(ChildResultSlot),
+    LoanWifi(bool),
     SectionComplete,
 }
 
@@ -1008,11 +1009,14 @@ impl Services<Owner> for App {
                     consume(ActivityResult::Legacy(result))
                 });
             }
-            Target::Wifi(wifi) => {
-                invoke(self, wifi::object(wifi), |result| {
+            Target::Wifi(wifi) => match wifi::result_source(wifi) {
+                wifi::ResultSource::Legacy(object) => invoke(self, object, |result| {
                     consume(ActivityResult::Legacy(result))
-                });
-            }
+                }),
+                wifi::ResultSource::Reader { cancelled } => {
+                    consume(ActivityResult::LoanWifi(cancelled))
+                }
+            },
             Target::Home(_) | Target::Epub(_) | Target::Settings(_) => {
                 consume(ActivityResult::Legacy(core::ptr::null()))
             }
@@ -1041,6 +1045,9 @@ impl Services<Owner> for App {
             }
             (_, ActivityResult::Keyboard(result)) => keyboard::deliver(self, parent, result),
             (_, ActivityResult::Dialog(result)) => dialog::deliver(self, parent, result),
+            (Target::Epub(epub), ActivityResult::LoanWifi(cancelled)) => unsafe {
+                epub.as_ref().loan_returned(cancelled)
+            },
             (Target::Epub(epub), ActivityResult::Legacy(result)) => unsafe {
                 epub.as_ref().child_result(result.as_ref())
             },
@@ -1204,8 +1211,10 @@ unsafe extern "C" fn screenshot_info(sink: abi::ScreenshotSink, context: *mut c_
                 return;
             }
             Some(Target::Wifi(wifi)) => {
-                unsafe { (app.legacy.screenshot_info)(wifi::object(wifi).as_ptr(), sink, context) };
-                return;
+                if let wifi::ResultSource::Legacy(object) = wifi::result_source(wifi) {
+                    unsafe { (app.legacy.screenshot_info)(object.as_ptr(), sink, context) };
+                    return;
+                }
             }
             Some(Target::Epub(epub)) => {
                 let info = unsafe { epub.as_ref() }.screenshot_info();

@@ -113,7 +113,8 @@ class WifiOrigin final : public NavigationList {
 }  // namespace
 
 extern "C" void xp_native_wifi_handoff(void* object, void* slot) {
-  if (!static_cast<WifiSelectionActivity*>(nativeActivity(object))->needsPopupHandoff()) return;
+  // A reader without a native activity requests handoff only after connection.
+  if (object && !static_cast<WifiSelectionActivity*>(nativeActivity(object))->needsPopupHandoff()) return;
   const auto* source = renderer.presentationSource();
   if (!source || source != slot || source->replay != WifiPresentation::replay) return;
   const auto& shown = *static_cast<const WifiPresentation*>(slot);

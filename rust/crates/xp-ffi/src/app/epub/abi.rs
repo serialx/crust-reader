@@ -553,6 +553,7 @@ pub struct XpEpubLeaves {
         args: *const XpEpubSelectionArgs,
     ) -> *mut core::ffi::c_void,
 
+    #[cfg(feature = "app-test")]
     pub child_wifi: unsafe extern "C" fn() -> *mut core::ffi::c_void,
     pub child_sync: unsafe extern "C" fn(
         path: XpAppText,
@@ -1011,6 +1012,7 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, child_text_settings) == leaf_index(69) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, child_selection) == leaf_index(70) * pointer);
 
+    #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(XpEpubLeaves, child_wifi) == leaf_index(71) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, child_sync) == leaf_index(72) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_open) == leaf_index(73) * pointer);
@@ -1169,6 +1171,7 @@ const fn leaf_index(index: usize) -> usize {
                 0
             }
             - if index >= 64 { 6 } else { 0 }
+            - (index > 71) as usize
             - if index > 79 { 1 } else { 0 }
             - if index >= 90 { 3 } else { 0 }
             - if index >= 97 { 1 } else { 0 }

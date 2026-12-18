@@ -71,7 +71,6 @@
 #include "activities/ActivityManager.h"
 #include "activities/OwnedLegacyActivity.h"
 #include "activities/RenderLock.h"
-#include "activities/network/WifiSelectionActivity.h"
 #include "activities/settings/TextSettingsActivity.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/ListBandPresentation.h"
@@ -1693,10 +1692,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
         return epubPage::selection(*target, *mapped, pages, count, *args);
       },
 
-      .child_wifi = []() -> void* {
-        return makeLegacyActivity<WifiSelectionActivity>(*target, *mapped, WifiSelectionActivity::PopupAfter::Connect)
-            .release();
-      },
       .child_sync = [](XpAppText path, const XpEpubPosition* current, const XpEpubSavedProgress* saved,
                        XpAppText chapter, uint8_t eventsOnly) -> void* {
         return makeLegacyActivity<KOReaderSyncActivity>(*target, *mapped, owned(path), position(*current),

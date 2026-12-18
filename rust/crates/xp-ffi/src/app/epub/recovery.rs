@@ -136,20 +136,30 @@ impl EpubSession {
         true
     }
 
+    #[inline(never)]
     pub(super) fn begin_loan_time_sync(&self) {
-        let child = NonNull::new(unsafe { (self.leaves.child_wifi)() });
-        if let Some(child) = child {
+        // The historical recovery fixtures supply their own child and result.
+        #[cfg(feature = "app-test")]
+        if let Some(child) = NonNull::new(unsafe { (self.leaves.child_wifi)() }) {
             self.push_child(child, ChildIntent::Wifi);
-        } else {
-            unsafe {
-                (self.leaves.log)(
-                    1,
-                    app_abi::Text::from_bytes(b"ERS"),
-                    app_abi::Text::from_bytes(b"OOM: Wi-Fi selection for loan time sync"),
-                )
-            };
-            self.finish();
+            return;
         }
+        #[cfg(not(feature = "app-test"))]
+        if let Some(owner) = super::super::wifi::for_reader() {
+            let app = super::super::app().expect("application initialized");
+            self.set_child_intent(ChildIntent::Wifi);
+            app.input.borrow_mut().reset();
+            app.navigation.queue(Transition::Push(owner));
+            return;
+        }
+        unsafe {
+            (self.leaves.log)(
+                1,
+                app_abi::Text::from_bytes(b"ERS"),
+                app_abi::Text::from_bytes(b"OOM: Wi-Fi selection for loan time sync"),
+            )
+        };
+        self.finish();
     }
 
     pub(super) fn choose_failure(&self, index: i32) {
@@ -163,6 +173,11 @@ impl EpubSession {
         } else {
             self.finish();
         }
+    }
+
+    pub(in crate::app) fn loan_returned(&self, cancelled: bool) {
+        self.set_child_intent(ChildIntent::None);
+        self.loan_wifi_result(cancelled);
     }
 
     pub(super) fn loan_wifi_result(&self, cancelled: bool) {

@@ -18,24 +18,68 @@ use xp_ui::{
 mod paint;
 extern "C" {
     static XP_WIFI_PHYSICAL: Physical;
+    static XP_WIFI_MUTEX: Mutex;
+}
+#[repr(C)]
+struct Mutex {
+    create: unsafe extern "C" fn() -> *mut c_void,
+    destroy: unsafe extern "C" fn(*mut c_void),
+}
+#[repr(C)]
+struct Binding {
+    object: NonNull<c_void>,
+    reader: bool,
+    adopted: Cell<bool>,
+    connected: Cell<bool>,
+}
+impl Binding {
+    fn legacy(object: NonNull<c_void>) -> Self {
+        Self {
+            object,
+            reader: false,
+            adopted: Cell::new(false),
+            connected: Cell::new(false),
+        }
+    }
 }
 pub(super) type Wifi = wifi_owner::Wifi<NativeHost>;
 #[repr(C)]
 pub(super) struct NativeHost {
     app: &'static App,
-    object: NonNull<c_void>,
-    adopted: Cell<bool>,
+    binding: Binding,
 }
 impl Drop for NativeHost {
     fn drop(&mut self) {
-        if self.adopted.get() {
-            unsafe { (self.app.legacy.destroy)(self.object.as_ptr()) };
+        if self.binding.reader {
+            unsafe { (XP_WIFI_MUTEX.destroy)(self.binding.object.as_ptr()) };
+        } else if self.binding.adopted.get() {
+            unsafe { (self.app.legacy.destroy)(self.binding.object.as_ptr()) };
         }
     }
 }
 impl NativeHost {
+    fn log_activity(&self, message: &[u8]) {
+        unsafe {
+            (self.app.epub.log)(
+                0,
+                abi::Text::from_bytes(b"ACT"),
+                abi::Text::from_bytes(message),
+            )
+        };
+    }
     fn facts(&self) -> abi::LegacyFacts {
-        let facts = unsafe { (self.app.legacy.facts)(self.object.as_ptr(), 0, 0) };
+        if self.binding.reader {
+            return abi::LegacyFacts {
+                kind: abi::WIFI,
+                prevent_sleep: 1,
+                reader: 0,
+                remote_input: 0,
+                exclusive_storage: 0,
+                skip_delay: 0,
+                input_over_page: 0,
+            };
+        }
+        let facts = unsafe { (self.app.legacy.facts)(self.binding.object.as_ptr(), 0, 0) };
         debug_assert_eq!(facts.kind, abi::WIFI);
         facts
     }
@@ -58,7 +102,38 @@ unsafe impl Host for NativeHost {
         unsafe { &XP_WIFI_PHYSICAL }
     }
     fn object(&self) -> *mut c_void {
-        self.object.as_ptr()
+        // Physical calls borrow this stable binding synchronously and read
+        // only object and reader. No leaf may retain or mutate the binding.
+        core::ptr::from_ref(&self.binding).cast_mut().cast()
+    }
+    fn height(&self, text: &CStr, font: i32, bold: u8, lines: u8, width: i16) -> i32 {
+        if self.binding.reader {
+            return i32::from(unsafe {
+                self.app.resources.wrapped_height(
+                    abi::Text::from_bytes(text.to_bytes()),
+                    font,
+                    width,
+                    bold,
+                    lines,
+                )
+            });
+        }
+        unsafe { (self.physical().height)(self.object(), text.as_ptr(), font, bold, lines, width) }
+    }
+    fn prepare_result(&self, connected: u8, ssid: &[u8], ip: &[u8]) {
+        if self.binding.reader {
+            self.binding.connected.set(connected != 0);
+            return;
+        }
+        use xp_ui::network::wifi_physical::Bytes;
+        unsafe {
+            (self.physical().prepare_result_retire_zc1)(
+                self.object(),
+                connected,
+                Bytes::from_slice(ssid),
+                Bytes::from_slice(ip),
+            )
+        };
     }
     unsafe fn paint_label(
         &self,
@@ -91,10 +166,18 @@ unsafe impl Host for NativeHost {
         unsafe { (self.app.runtime.render_unlock)(token) };
     }
     fn enter(&self) {
-        unsafe { (self.app.legacy.enter)(self.object.as_ptr()) };
+        if self.binding.reader {
+            self.log_activity(b"Entering activity: WifiSelection");
+            return;
+        }
+        unsafe { (self.app.legacy.enter)(self.binding.object.as_ptr()) };
     }
     fn exit(&self) {
-        unsafe { (self.app.legacy.exit)(self.object.as_ptr()) };
+        if self.binding.reader {
+            self.log_activity(b"Exiting activity: WifiSelection");
+            return;
+        }
+        unsafe { (self.app.legacy.exit)(self.binding.object.as_ptr()) };
     }
     fn now(&self) -> u32 {
         unsafe { (self.app.runtime.now_ms)() }
@@ -232,8 +315,7 @@ mod present {
         };
         let Some(view) = Wifi::try_new(NativeHost {
             app,
-            object,
-            adopted: Cell::new(false),
+            binding: Binding::legacy(object),
         }) else {
             return core::ptr::null_mut();
         };
@@ -283,16 +365,43 @@ mod present {
 pub(super) fn create(object: NonNull<c_void>) -> Option<StableOwner<Wifi>> {
     let owner = Wifi::try_new(NativeHost {
         app: app()?,
-        object,
-        adopted: Cell::new(false),
+        binding: Binding::legacy(object),
     })?;
     let owner = StableOwner::from(owner);
-    owner.host().adopted.set(true);
+    owner.host().binding.adopted.set(true);
     Some(owner)
 }
 #[inline(never)]
-pub(super) fn object(target: NonNull<Wifi>) -> NonNull<c_void> {
-    unsafe { target.as_ref() }.host().object
+pub(super) fn for_reader() -> Option<super::Owner> {
+    let app = app()?;
+    let object = NonNull::new(unsafe { (XP_WIFI_MUTEX.create)() })?;
+    // try_new drops the host (and its private mutex) even on allocation failure.
+    let owner = Wifi::try_new(NativeHost {
+        app,
+        binding: Binding {
+            object,
+            reader: true,
+            adopted: Cell::new(false),
+            connected: Cell::new(false),
+        },
+    })?;
+    Some(super::Owner::Wifi(StableOwner::from(owner)))
+}
+
+pub(super) enum ResultSource {
+    Legacy(NonNull<c_void>),
+    Reader { cancelled: bool },
+}
+#[inline(never)]
+pub(super) fn result_source(target: NonNull<Wifi>) -> ResultSource {
+    let binding = &unsafe { target.as_ref() }.host().binding;
+    if binding.reader {
+        ResultSource::Reader {
+            cancelled: !binding.connected.get(),
+        }
+    } else {
+        ResultSource::Legacy(binding.object)
+    }
 }
 #[inline(never)]
 pub(super) fn facts(target: NonNull<Wifi>) -> abi::LegacyFacts {
@@ -314,7 +423,16 @@ pub(super) fn exit(target: NonNull<Wifi>) {
         extern "C" {
             fn xp_native_wifi_handoff(object: *mut c_void, slot: *mut c_void);
         }
-        unsafe { xp_native_wifi_handoff(wifi.host().object(), wifi.presentation_storage()) };
+        // Only connection returns the loan reader to a popup. Legacy parents
+        // keep their own handoff rules on the activity.
+        let object = match result_source(target) {
+            ResultSource::Legacy(object) => Some(object.as_ptr()),
+            ResultSource::Reader { cancelled: false } => Some(core::ptr::null_mut()),
+            ResultSource::Reader { cancelled: true } => None,
+        };
+        if let Some(object) = object {
+            unsafe { xp_native_wifi_handoff(object, wifi.presentation_storage()) };
+        }
     }
     wifi.exit();
 }
@@ -335,6 +453,8 @@ pub(super) fn keyboard_returned(target: NonNull<Wifi>, result: &mut Option<keybo
 }
 #[cfg(target_pointer_width = "32")]
 const _: () = {
+    assert!(core::mem::size_of::<Binding>() == 8);
+    assert!(core::mem::offset_of!(Binding, reader) == 4);
     assert!(core::mem::size_of::<NativeHost>() == 12);
     assert!(core::mem::size_of::<Wifi>() == 744);
     assert!(core::mem::align_of::<Wifi>() == 4);

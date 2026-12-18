@@ -40,7 +40,10 @@ Wi-Fi selection is a Rust `StableOwner` in `app/wifi`.
 static mutex and auto-connect input. Native result transport remains for compatibility.
 The shell supplies screen, theme and language facts. Rust uses the app font registry
 to measure label widths and line heights, then sets the touch row and preview heights.
-The physical table still measures wrapped heights. Rust paints selector labels through
+For loan-time recovery, the reader creates the same Rust owner directly. It
+borrows the renderer and input, owns a private native mutex, measures wrapped
+heights in Rust and returns only the cancellation flag. The physical table
+measures wrapped heights for native callers. Rust paints selector labels through
 the App text painter. Buffered headers reserve space for the count in Rust.
 Band headers keep the shared sampled header. The selector draws the MAC line
 and uses the Rust button hints on both paths.
@@ -217,7 +220,7 @@ note repaint and skips the status fetch.
 | Definition | [`DefinitionSession`](../../rust/crates/xp-ffi/src/app/epub/children/definition_owned.rs) owns navigation, history, input, render publication and results in a `StableOwner` | [`DefinitionPayload`](../../src/activities/reader/DefinitionPayload.h) retains native text, HTML and Page resources behind 15 typed leaves |
 | Clippings | `children/clipping_activity.rs` owns the list and its eight-row preview window; App owns the session-independent clipping store | Storage and drawing leaves; the owned plain-text Definition entry opens details |
 | Bookmarks | `children/bookmark_owned.rs` owns the list, bounded subtitle window and moved jump/rename results; the reader owns one record vector | Physical input, popup, drawing and whole-file storage leaves; rename opens the Rust keyboard |
-| TextSettings, Wi-Fi, sync and interactive selection | Retained native children use the legacy activity/result boundary | [`RustEpubResources.cpp`](../../src/activities/reader/RustEpubResources.cpp) retains their factories and services |
+| TextSettings, sync and interactive selection | Retained native children use the legacy activity/result boundary | [`RustEpubResources.cpp`](../../src/activities/reader/RustEpubResources.cpp) retains their factories and services |
 
 Definition is a Rust activity owner. `DefinitionOwner` holds one fallible
 `StableOwner<DefinitionSession>` allocation, so native pointers into its payload

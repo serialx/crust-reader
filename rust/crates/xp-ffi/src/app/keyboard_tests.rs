@@ -515,6 +515,7 @@ fn build_app_kind(wifi: bool) -> &'static App {
         state(|s| s.wifi_mode = true);
         resources.header_draw = wifi_header;
         resources.footer_draw = wifi_footer;
+        runtime.diagnostic = super::wifi::tests::diagnostic;
         runtime.now_ms = super::wifi::tests::now;
         runtime.delay_ms = super::wifi::tests::delay;
         epub.input_snapshot = super::wifi::tests::input_snapshot;

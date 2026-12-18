@@ -80,6 +80,21 @@ typedef struct {
 } XpWifiPhysical;
 extern const XpWifiPhysical XP_WIFI_PHYSICAL;
 
+// Synchronous loan from the Rust host. Native code reads the resource kind
+// and handle only. Rust owns adoption and the reader's result.
+typedef struct {
+  void* object;
+  bool reader;
+  bool adopted;
+  bool connected;
+} XpWifiBinding;
+
+typedef struct {
+  void* (*create)(void);
+  void (*destroy)(void*);
+} XpWifiMutex;
+extern const XpWifiMutex XP_WIFI_MUTEX;
+
 // Visible rows in result order. Icons point to static 32x32 Mask1 data.
 typedef struct {
   const uint8_t* icons[5];

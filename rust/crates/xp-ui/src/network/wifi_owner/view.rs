@@ -368,8 +368,8 @@ impl<H: Host> Resources for View<'_, H> {
         width: i16,
     ) -> Result<i32, Error> {
         let o = self.owner;
-        let text = o.text(id)?;
-        metric(unsafe { (o.physical().height)(o.object(), text, font, bold, lines, width) })
+        let text = unsafe { CStr::from_ptr(o.text(id)?) };
+        metric(o.host.height(text, font, bold, lines, width))
     }
     fn line(&mut self, font: i32) -> Result<i32, Error> {
         metric(self.owner.host.line(font))

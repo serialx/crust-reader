@@ -728,6 +728,8 @@ use the state record codec and control save ordering. The sleep driver saves
 between plugin delivery and activity exit. The native power lock and network
 remain live across the write. Settings saves run synchronously.
 
+Before the reader closes, Rust snapshots the account, path and position.
+If the reader moves a finished book, the pending path follows it.
 After the reader closes and the sleep screen is on the panel, a successful
 sleep join lets [Rust](../../rust/crates/xp-ffi/src/app/epub/progress_sleep.rs)
 reopen the book from cache and map the pending position under the render lock.
@@ -738,9 +740,11 @@ The reader and sleep share the [Rust sync exchange](../../rust/crates/xp-ffi/src
 It probes the extension server and reuses one 32 KiB buffer for bookmarks
 and reading sessions. A clipping failure still allows both extensions and
 suppresses the progress GET. Rust builds the progress URL and drives the
-protocol over a borrowed native HTTP session. During sleep the native
-pending book and C3 render lock live from Upload through Release. Rust
-checks the account again after the GET and sends progress only for a
+protocol over a borrowed native HTTP session. Upload takes the C3 render
+lock and lends the progress records until Release. Rust takes the pending
+book once, checks the account, hashes the filename or file samples and
+closes the optional clipping transport before probing extensions. Rust
+checks the account again after the primary GET and sends progress only for a
 missing or no newer remote position. Release precedes radio shutdown.
 
 Reader time decisions call the Rust time service directly. Native callbacks

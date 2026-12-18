@@ -333,6 +333,8 @@ struct App {
     navigation: Application<Owner>,
     input: RefCell<HomeInput>,
     driver: Cell<driver::State>,
+    #[cfg(not(feature = "app-test"))]
+    sleep_sync: RefCell<Option<epub::PendingSleep>>,
     signals: ModelCell<Signals>,
     home_cache: UnsafeCell<home::RenderCache>,
     legacy: &'static abi::Legacy,
@@ -1496,6 +1498,8 @@ pub unsafe extern "C" fn xp_app_init(
         navigation,
         input: RefCell::new(HomeInput::default()),
         driver: Cell::new(driver::State::default()),
+        #[cfg(not(feature = "app-test"))]
+        sleep_sync: RefCell::new(None),
         signals: ModelCell::new(
             Signals {
                 target: None,

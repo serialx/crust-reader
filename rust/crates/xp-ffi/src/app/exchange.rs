@@ -17,10 +17,10 @@ const CAPACITY: usize = 32 * 1024;
 
 #[repr(C)]
 pub(super) struct Loan {
-    path: Span,
-    hash: Span,
-    document: *const c_void,
-    record: Ptr,
+    pub(super) path: Span,
+    pub(super) hash: Span,
+    pub(super) document: *const c_void,
+    pub(super) record: Ptr,
 }
 #[repr(C)]
 struct Client {
@@ -401,36 +401,41 @@ impl Request<'_> {
     }
 }
 
-#[repr(C)]
-struct Sleep {
-    get: Loan,
-    account: Span,
-    local: Ptr,
-    clipped: bool,
+pub(super) fn has_credentials() -> bool {
+    Account::load().credentials
 }
-unsafe fn upload(s: &Sleep) {
-    extensions(&s.get);
-    if !s.clipped {
+
+pub(super) fn sleep_account() -> Option<Vec<u8>> {
+    let account = Account::load();
+    if !account.credentials {
+        return None;
+    }
+    account.build(true, b"", b"")
+}
+
+pub(super) unsafe fn upload(get: &Loan, account: &[u8], local: Ptr, clipped: bool) {
+    extensions(get);
+    if !clipped {
         return;
     }
-    let result = progress(&s.get, false);
-    if Account::load().build(true, b"", b"").as_deref() != Some(bytes(s.account)) {
+    let result = progress(get, false);
+    if Account::load().build(true, b"", b"").as_deref() != Some(account) {
         return;
     }
     // Match KOReaderSyncClient::Error. A failed pull never authorizes a PUT.
     const OK: u32 = 0;
     const NOT_FOUND: u32 = 6;
     if result != NOT_FOUND
-        && !(result == OK && (IO.percentage)(s.local) >= (IO.percentage)(s.get.record))
+        && !(result == OK && (IO.percentage)(local) >= (IO.percentage)(get.record))
     {
         return;
     }
-    (IO.set_document)(s.local, s.get.document);
+    (IO.set_document)(local, get.document);
     let put = Loan {
-        path: s.get.path,
-        hash: s.get.hash,
-        document: s.get.document,
-        record: s.local,
+        path: get.path,
+        hash: get.hash,
+        document: get.document,
+        record: local,
     };
     log(Event::SleepProgress, progress(&put, true) as i32);
 }
@@ -438,18 +443,18 @@ unsafe fn upload(s: &Sleep) {
 #[cfg(not(any(test, feature = "app-test")))]
 #[inline(never)]
 pub(super) fn sleep(runtime: &super::abi::Runtime, timeout: bool, start: u8, release: u8) {
-    #[repr(C)]
-    struct Pending {
-        loan: Sleep,
-        storage: [u64; 112],
-    }
-    let mut slot = MaybeUninit::<Pending>::uninit();
+    let mut slot = MaybeUninit::<[u64; 92]>::uninit();
     let p = slot.as_mut_ptr().cast();
-    // Only a successful Upload constructed a loan. Its owner holds the C3
-    // render lock until Release, including all early returns from upload.
+    let app = super::app().expect("sleep requires the active app");
+    // Failed join or cache open discarded the native record. Otherwise Upload
+    // holds the C3 guard through the single take and every exit from send.
     unsafe {
-        if (runtime.sleep_enter)(timeout, p, start) {
-            upload(&*core::ptr::addr_of!((*slot.as_ptr()).loan));
+        let started = (runtime.sleep_enter)(timeout, p, start);
+        let pending = app.sleep_sync.take();
+        if started {
+            if let Some(book) = pending {
+                book.send(app.epub, p.cast());
+            }
             (runtime.sleep_enter)(timeout, p, release);
         }
     }
@@ -482,10 +487,6 @@ mod host {
         } else {
             2
         }
-    }
-    #[no_mangle]
-    unsafe extern "C" fn xp_test_sync_upload(loan: &Sleep) {
-        upload(loan)
     }
     #[no_mangle]
     unsafe extern "C" fn xp_test_sync_transfer(

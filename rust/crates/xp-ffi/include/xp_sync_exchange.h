@@ -65,14 +65,9 @@ typedef struct {
 } XpSyncExchange;
 extern const XpSyncExchange XP_SYNC_EXCHANGE;
 
-// The native pending book, render lock and response live in storage only
-// between the Upload and Release phases. The Rust caller never moves it.
+// Holds the render guard and native progress records from Upload to Release.
 typedef struct {
-  XpSyncLoan get;
-  XpSyncSpan account;
-  void* local;
-  bool clipped;
-  uint64_t storage[112];
+  uint64_t storage[92];
 } XpSleepUpload;
 
 #ifdef __cplusplus

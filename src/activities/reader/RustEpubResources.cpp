@@ -82,7 +82,6 @@
 #include "components/UiAppHelpers.h"
 #include "components/icons/bookmark.h"
 #include "fontIds.h"
-#include "sync/SyncEngine.h"
 #include "util/HomeButtonInput.h"
 #include "util/PluginEvents.h"
 #include "util/QrUtils.h"
@@ -436,21 +435,6 @@ MappedInputManager::Button inputButton(uint32_t index) {
                                 Button::Up,   Button::Down,    Button::Power};
   assert(index < std::size(buttons));
   return buttons[index];
-}
-
-CrossPointPosition position(const XpEpubPosition& value) {
-  CrossPointPosition result{value.spine, value.page, value.count};
-  result.visibleTextOffset = value.visible_offset;
-  result.hasVisibleTextOffset = value.has_visible_offset;
-  result.paragraphIndex = value.paragraph;
-  result.hasParagraphIndex = value.has_paragraph;
-  result.liIndex = value.list_item;
-  result.hasLiIndex = value.has_list_item;
-  result.hasResolvedSpineIndex = value.resolved_spine;
-  result.hasMappedPage = value.mapped_page;
-  static_assert(sizeof(result.xpathAnchorId) == sizeof(value.anchor));
-  memcpy(result.xpathAnchorId, value.anchor, sizeof(result.xpathAnchorId));
-  return result;
 }
 
 void readMargins(const GfxRenderer& renderer, int32_t* out) {
@@ -2167,14 +2151,3 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
 }
 
 extern "C" bool xp_reader_sleep_enabled() { return KOREADER_STORE.getSyncOnSleep() && KOREADER_STORE.hasCredentials(); }
-extern "C" void xp_reader_sleep_book(XpAppText path, const XpEpubPosition* current, int32_t count) {
-  auto local = position(*current);
-  if (count > 0 && local.spineIndex >= count) {
-    local = {count - 1, 1, 2};
-    local.hasResolvedSpineIndex = true;
-  }
-  syncEngine::noteSleepBook(owned(path), local);
-}
-extern "C" void xp_reader_sleep_moved(XpAppText from, XpAppText to) {
-  if (syncEngine::sleepSyncPending()) syncEngine::sleepBookMoved(owned(from), owned(to));
-}

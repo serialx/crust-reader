@@ -94,6 +94,12 @@ use core::{alloc::Layout, cell::UnsafeCell, ffi::c_void, marker::PhantomData, pt
 use guarded::GuardedCell;
 use state::{SectionFacts, State};
 
+pub(super) struct PendingSleep {
+    path: Text,
+    account: alloc::vec::Vec<u8>,
+    local: xp_core::sync::mapping::Position,
+}
+
 pub(super) struct EpubSession {
     #[cfg(feature = "app-test")]
     clipping_fixture: test_support::clipping_store::Fixture,

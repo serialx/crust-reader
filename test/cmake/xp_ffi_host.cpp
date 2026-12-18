@@ -378,6 +378,4 @@ __attribute__((weak)) void xp_reader_history(XpAppText, XpAppText, int64_t, bool
   std::abort();
 }
 __attribute__((weak)) bool xp_reader_sleep_enabled() { std::abort(); }
-__attribute__((weak)) void xp_reader_sleep_book(XpAppText, const XpEpubPosition*, int32_t) { std::abort(); }
-__attribute__((weak)) void xp_reader_sleep_moved(XpAppText, XpAppText) { std::abort(); }
 }

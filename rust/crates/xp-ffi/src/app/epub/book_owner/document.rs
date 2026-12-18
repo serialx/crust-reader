@@ -3,9 +3,14 @@ use core::{ffi::c_void, marker::PhantomPinned, mem::MaybeUninit, pin::Pin, ptr};
 
 // Plugin event variables are C strings even though the wire view has length 32.
 pub(in crate::app::epub) struct DocumentId([u8; 33]);
+impl AsRef<[u8]> for DocumentId {
+    fn as_ref(&self) -> &[u8] {
+        &self.0[..32]
+    }
+}
 impl DocumentId {
     pub(in crate::app::epub) fn wire(&self) -> app_abi::Text {
-        app_abi::Text::from_bytes(&self.0[..32])
+        app_abi::Text::from_bytes(self.as_ref())
     }
 }
 

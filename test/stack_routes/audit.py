@@ -1389,7 +1389,7 @@ if slot_drop not in by_name:
             steps[i] = section_close
 rebind_dialog(spec, by_name, blocks, att, attestations, proof, instruction_edge)
 if "xp_store_output_finish" in by_name:
-    proof["file operations"] = file_operations(spec, instruction_edge, by_name)
+    proof["file operations"] = file_operations(spec, instruction_edge)
     writer, = [n for n in by_name if n.startswith("PersistableStoreBase::writeDocToFile(")]
     for label, route in spec["routes"].items():
         chain = route["segments"]

@@ -25,7 +25,8 @@
 extern "C" bool xp_test_sync_sessions();
 extern "C" bool xp_test_sync_bookmarks(XpSyncSpan, XpSyncSpan);
 extern "C" uint32_t xp_test_sync_pull(const XpSyncLoan*, bool);
-extern "C" void xp_test_sync_upload(const XpSleepUpload*);
+extern "C" void xp_test_sync_upload(XpSyncSpan path, XpSyncSpan moved, bool (*start)(XpSleepUpload*),
+                                    XpSyncSpan (*digest)(XpSyncSpan, bool), void (*release)(XpSleepUpload*));
 
 std::vector<std::string> progressFetches;
 bool primaryProgressMissing = false;
@@ -365,9 +366,25 @@ void bookmarkDeletionAfterAccountSwitch() {
 }
 }  // namespace
 
-namespace clippingSync {
-bool run(const std::string&, const std::string&) { return true; }
-}  // namespace clippingSync
+// No clipping store is installed in this fixture. Loading fails before HTTP.
+static bool clipping;
+extern "C" const XpClippingTransport* xp_reader_clipping_open(void*, const void* hash) {
+  assert(RenderLock::held && !clipping && *static_cast<const std::string*>(hash) == "filename-id");
+  clipping = true;
+  static const XpClippingTransport transport{[](void*, XpAppText*) -> uint8_t* { std::abort(); },
+                                             [](void*, XpAppText, bool) -> XpAppText { std::abort(); },
+                                             [](void*, size_t) -> uint8_t* { std::abort(); },
+                                             [](void*, size_t) -> XpAppText { std::abort(); },
+                                             [](void*, uint64_t) -> XpAppText { std::abort(); },
+                                             [] { std::abort(); },
+                                             [](void*) { std::abort(); }};
+  return &transport;
+}
+extern "C" void xp_reader_clipping_close(void*) {
+  assert(clipping && RenderLock::held);
+  clipping = false;
+}
+
 void engineGatesEveryUpload() {
   fake::reset();
   fake::add(bookmarkPath, R"({"bookmarks":[{"xpath":"/local","percentage":0.25}]})");
@@ -420,19 +437,32 @@ void sleepIsolation() {
   fake::add(bookmarkPath, "saved");
   syncCredentials.serverType = KOReaderServerType::KOSYNC;
   syncCredentials.account = "first";
+  syncCredentials.enabled = false;
   auto attempt = [&](int expected) {
-    const auto user = syncCredentials.account;
+    static std::string user;
+    user = syncCredentials.account;
     syncCredentials.account = "first";
-    syncEngine::noteSleepBook(book, {});
-    syncCredentials.account = user;
-    XP_SLEEP_SYNC.write(syncSpan("/body"), .5f, nullptr, nullptr, {}, {});
-    XpSleepUpload upload;
-    if (syncEngine::syncOnSleep(upload)) {
-      assert(RenderLock::held && !syncEngine::sleepSyncPending());
-      xp_test_sync_upload(&upload);
-      syncEngine::releaseSleepUpload(upload);
-    }
-    assert(!RenderLock::held && !syncEngine::sleepSyncPending());
+    xp_test_sync_upload(
+        syncSpan(book), syncSpan("/read/book.epub"),
+        [](XpSleepUpload* upload) {
+          assert(syncEngine::sleepSyncPending() && !RenderLock::held);
+          syncCredentials.account = user;
+          XP_SLEEP_SYNC.write(syncSpan("/body"), .5f, nullptr, nullptr, {}, {});
+          return syncEngine::syncOnSleep(*upload);
+        },
+        [](XpSyncSpan path, bool filename) {
+          assert(RenderLock::held && !syncEngine::sleepSyncPending());
+          assert(std::string_view(reinterpret_cast<const char*>(path.data), path.len) == "/read/book.epub");
+          assert(filename);
+          static const std::string hash = "filename-id";
+          return syncSpan(hash);
+        },
+        [](XpSleepUpload* upload) {
+          assert(!clipping && RenderLock::held);
+          syncEngine::releaseSleepUpload(*upload);
+        });
+    XpSleepUpload again;
+    assert(!RenderLock::held && !syncEngine::sleepSyncPending() && !syncEngine::syncOnSleep(again));
     assert(pushes == expected);
     assert(contents("/cache/progress.bin") == "123456" && contents("/clippings") == "keep" &&
            contents(bookmarkPath) == "saved");
@@ -453,7 +483,19 @@ void sleepIsolation() {
   attempt(2);
   syncCredentials.account = "first";
   attempt(3);
+  serverPosition = .5f;
+  attempt(4);
   syncCredentials.serverType = KOReaderServerType::CROSSPOINT;
+  syncCredentials.enabled = true;
+  progressFetches.clear();
+  int probes = 0;
+  fake::server = [&](const std::string& method, const std::string&, const std::string&) -> std::string {
+    assert(RenderLock::held && !clipping && method == "GET");
+    ++probes;
+    return "{}";
+  };
+  attempt(4);
+  assert(probes == 1 && progressFetches.empty());
 }
 int main() {
   fake::syncHeap = 100000;

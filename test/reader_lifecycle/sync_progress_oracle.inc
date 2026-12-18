@@ -17,7 +17,8 @@ static void checkSleepMapping(void* book, const std::shared_ptr<Epub>& epub) {
   const std::string path = "/books/chapter.epub";
   input.path = syncSpan(path);
   const XpSleepSync sink{
-      .snapshot = [](XpSleepSnapshot*) -> bool { std::abort(); },
+      .stage = [](bool) { std::abort(); },
+      .options = [](XpSleepSnapshot*) { std::abort(); },
       .write =
           [](XpSyncSpan xpath, float percentage, const XpSyncRich* rich, const XpSyncSpan* filename, XpSyncSpan title,
              XpSyncSpan author) {
@@ -37,10 +38,16 @@ static void checkSleepMapping(void* book, const std::shared_ptr<Epub>& epub) {
               assert(std::string_view(reinterpret_cast<const char*>(filename->data), filename->len) == "chapter.epub");
           },
       .extended = [](const XpKoMetadata*) { std::abort(); },
-      .sidecar = [](const char* file, size_t cap) {
-        assert(++writes == 2 && std::string_view(file) == "/books/chapter.epub.meta.json" && cap == 2048);
-      },
-      .failed = [] { std::abort(); }};
+      .sidecar =
+          [](const char* file, size_t cap) {
+            assert(++writes == 2 && std::string_view(file) == "/books/chapter.epub.meta.json" && cap == 2048);
+          },
+      .failed = [] { std::abort(); },
+      .filename = []() -> bool { std::abort(); },
+      .document = [](XpSleepUpload*, XpSyncSpan, XpSyncLoan*) -> void* { std::abort(); },
+      .clippings = []() -> bool { std::abort(); },
+      .clip_open = [](void*, const void*) -> const XpClippingTransport* { std::abort(); },
+      .clip_close = [](void*) { std::abort(); }};
   // Fail the first size-window seek on both paths. Prime the shared window
   // before comparing the remaining mappings on the same cache-only book.
   for (int mode = -1; mode < 4; ++mode) {

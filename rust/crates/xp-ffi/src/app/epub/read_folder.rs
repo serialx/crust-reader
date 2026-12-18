@@ -106,11 +106,8 @@ pub(in crate::app) fn book_moved(
     let destination = app_abi::Text::from_bytes(to);
     unsafe {
         #[cfg(not(feature = "app-test"))]
-        {
-            unsafe extern "C" {
-                fn xp_reader_sleep_moved(from: app_abi::Text, to: app_abi::Text);
-            }
-            xp_reader_sleep_moved(source, destination);
+        if let Some(app) = crate::app::app() {
+            super::PendingSleep::moved(&mut app.sleep_sync.borrow_mut(), from, to);
         }
         super::stores::update_path(
             leaves,

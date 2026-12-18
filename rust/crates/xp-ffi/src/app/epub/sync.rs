@@ -14,11 +14,6 @@ impl EpubSession {
         unsafe {
             unsafe extern "C" {
                 fn xp_reader_sleep_enabled() -> bool;
-                fn xp_reader_sleep_book(
-                    path: app_abi::Text,
-                    current: &abi::XpEpubPosition,
-                    count: i32,
-                );
             }
             if !xp_reader_sleep_enabled() {
                 return;
@@ -29,9 +24,9 @@ impl EpubSession {
                 return;
             };
             let current = self.current_position(&access);
-            xp_reader_sleep_book(
-                self.path().wire(),
-                &current,
+            super::PendingSleep::capture(
+                self.path().bytes(),
+                super::progress_native::input(&current),
                 super::session_book::spine_count(book.as_ptr()),
             );
         }

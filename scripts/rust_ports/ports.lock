@@ -445,10 +445,6 @@ Runtime.sleep_enter xp_hal_tilt_sleep
 Runtime.sleep_enter xp_hal_time_note
 Runtime.sleep_enter xp_i18n_get
 Runtime.sleep_enter xp_sleep_network_join
-Runtime.sleep_enter xp_sync_base_url
-Runtime.sleep_enter xp_sync_clippings
-Runtime.sleep_enter xp_sync_filename
-Runtime.sleep_enter xp_sync_samples
 Runtime.sleep_enter xp_ui_plan_drop
 WiFi.clock_sync xp_hal_clock_sync
 XP_WIFI_PHYSICAL xp_hal_clock_sync
@@ -1075,7 +1071,6 @@ xp_reader_history xp_session_encode
 xp_reader_history xp_sync_filename
 xp_reader_history xp_sync_samples
 xp_reader_history xp_utf8_safe_truncate
-xp_reader_sleep_book xp_sync_base_url
 xp_reader_sync_request xp_sync_request
 xp_settings_shell_theme_reload xp_book_bidi_should_shape
 xp_settings_shell_theme_reload xp_display_abort

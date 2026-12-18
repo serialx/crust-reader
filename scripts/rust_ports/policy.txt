@@ -959,13 +959,9 @@ owned xp_reader_history xp_sync_filename sync # Native reader history uses the R
 owned xp_reader_history xp_sync_samples sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
 owned xp_reader_history xp_utf8_safe_truncate sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
 import xp_bookmark_digest # Hash one borrowed XPath into a fixed 16-byte identifier without retaining it.
-import XP_SLEEP_SYNC # Lend the pending snapshot, copy mapped fields, read the bounded sidecar or cancel. No Rust targets.
-import xp_reader_sleep_enabled # Sleep handoff copies any borrowed path or position before returning. No callbacks.
-import xp_reader_sleep_book # Sleep handoff copies any borrowed path or position before returning. No callbacks.
-import xp_reader_sleep_moved # Sleep handoff copies any borrowed path or position before returning. No callbacks.
-owned xp_reader_sleep_book xp_sync_base_url sync # Copy the selected server into the short-lived account snapshot.
+import XP_SLEEP_SYNC # Stage native progress records, read settings and the bounded sidecar, lend the document and clipping transport. No Rust targets.
+import xp_reader_sleep_enabled # Read the sleep sync opt-in and credential presence before the reader exits. No callbacks.
 physical Runtime.display_poll xp_display_execute xp_display_execute_source # Controller idle finishes outstanding panel transfers through the locked driver.
-owned Runtime.sleep_enter xp_sync_clippings sync # Rust drives clipping sync over a synchronous HTTP and scratch loan. Card R4c removes this temporary entry.
 owned EPUB.end_close xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned Legacy.create xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned xp_native_definition_band_prepare xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.

@@ -36,6 +36,7 @@ extern "C" {
 use XP_OPDS_STORAGE as IO;
 pub(crate) struct Servers(Ptr);
 pub(crate) struct Buffer(Ptr);
+#[derive(Default)]
 pub(crate) struct Scratch(Vec<u8>);
 
 pub(crate) type Device = Store<Servers, Scratch, Buffer>;

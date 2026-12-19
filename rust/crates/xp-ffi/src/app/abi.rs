@@ -122,6 +122,8 @@ pub union LaunchValue {
     pub dialog: *const DialogLaunch,
     pub keyboard: *const KeyboardLaunch,
     pub opds_server: u32,
+    #[cfg(not(feature = "app-test"))]
+    pub opds_details: *const super::catalog::opds::DetailsLaunch,
     pub settings_section: u8,
     pub settings_action: u8,
     pub transfer_join_network: u8,
@@ -158,6 +160,8 @@ pub enum LaunchPayload {
     Keyboard(*const KeyboardLaunch),
     SettingsSection(u8),
     SettingsChild(u8),
+    #[cfg(not(feature = "app-test"))]
+    OpdsDetails(*const super::catalog::opds::DetailsLaunch),
 }
 
 impl Launch {
@@ -178,6 +182,7 @@ impl Launch {
                     | (KEYBOARD, Keyboard(_))
                     | (SETTINGS_SECTION, SettingsSection(0..=5))
                     | (SETTINGS_CHILD, SettingsChild(1..=17))
+                    | (OPDS_DETAILS, _)
                     | (
                         LIBRARY
                             | OPDS_PICKER
@@ -206,6 +211,8 @@ impl Launch {
             Keyboard(keyboard) => LaunchValue { keyboard },
             SettingsSection(settings_section) => LaunchValue { settings_section },
             SettingsChild(settings_action) => LaunchValue { settings_action },
+            #[cfg(not(feature = "app-test"))]
+            OpdsDetails(opds_details) => LaunchValue { opds_details },
         };
         Self {
             kind,
@@ -810,6 +817,8 @@ pub const FILES: u8 = 0;
 pub const LIBRARY: u8 = 1;
 pub const OPDS: u8 = 2;
 pub const OPDS_PICKER: u8 = 3;
+/// The native details page of the Rust OPDS browser (CL12c, tag 24).
+pub const OPDS_DETAILS: u8 = 24;
 pub const PLUGINS: u8 = 4;
 pub const FILE_TRANSFER: u8 = 5;
 pub const USB_DRIVE: u8 = 6;

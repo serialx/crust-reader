@@ -632,24 +632,6 @@
     ]
   ],
   [
-    "freeink::opds::OpdsClient::fetchFeed(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, OpdsFeedParser&)",
-    "freeink::opds::OpdsClient::authenticate(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)",
-    [
-      [
-        "freeink::opds::OpdsClient::handleUnauthorized(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, int)"
-      ]
-    ]
-  ],
-  [
-    "freeink::opds::OpdsClient::fetchFeed(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, OpdsFeedParser&)",
-    "freeink::opds::OpdsClient::tryRefreshToken()",
-    [
-      [
-        "freeink::opds::OpdsClient::handleUnauthorized(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, int)"
-      ]
-    ]
-  ],
-  [
     "(anonymous namespace)::Publication::submit(void*, PopupRequest const&)",
     "OptionPopup::paintFrozen(GfxRenderer&, int) const",
     [

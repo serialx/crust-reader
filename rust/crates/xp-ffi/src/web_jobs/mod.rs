@@ -2,5 +2,5 @@
 pub(crate) mod board;
 mod dav;
 pub(crate) mod flash;
-mod lcp;
+pub(crate) mod lcp;
 pub(crate) mod paths;

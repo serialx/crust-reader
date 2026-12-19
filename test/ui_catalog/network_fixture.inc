@@ -236,15 +236,6 @@ void RustActivityAdapter::loop() {
   static_cast<CatalogActivity*>(this)->frame({.touch_x = 10, .touch_y = 10, .touch_flags = XP_UI_TOUCH_RELEASED},
                                              &hits);
 }
-struct OpdsBookBrowserActivity : CatalogActivity {
-  std::string currentPath = "/search?q=stars&page=2";
-  void releaseEntries() { trace += "release "; }
-  void resetSelection() { trace += "reset "; }
-  void beginLoading() { trace += "loading "; }
-  void fetchFeed(const std::string& path) { trace += path; }
-  void startBrowse() override;
-  void downloadFinished(bool) override;
-};
 struct PluginHubInstallActivity : CatalogActivity {
   void wifiSelectionCancelled() override;
   void setResult(ActivityResult result) {
@@ -363,10 +354,11 @@ int main() {
     assert(polled && a.cancelDownload && a.goHomeAfterCancel == input.home);
     expect("poll paint ");
   }
+  // The OPDS browser is a Rust owner since CL12c; the base class keeps the
+  // completion routing that the plugin catalog still uses.
   for (auto result : {Http::OK, Http::ABORTED, Http::HTTP_ERROR, Http::FILE_ERROR}) {
-    OpdsBookBrowserActivity browser;
-    browser.finishDownload(result);
-    expect(result == Http::OK || result == Http::ABORTED ? "release reset loading /search?q=stars&page=2"
-                                                         : "error update ");
+    CatalogActivity done;
+    done.finishDownload(result);
+    expect(result == Http::OK ? "done " : result == Http::ABORTED ? "cancelled " : "error update ");
   }
 }

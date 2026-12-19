@@ -35,7 +35,7 @@ C++ new and Rust allocator bytes, including simultaneous old and new
 storage during growth. It excludes script and trace storage, stack, C
 library malloc outside new, padding, TLS and the real socket/header store.
 The script retains the original headers. The Rust column also includes
-the native snapshot and a 124-word client block (992 bytes on a 64-bit
+the native snapshot and a 128-word client block (1024 bytes on a 64-bit
 host, 496 on C3). The SDK column uses a fake that returns a reference.
 The pinned SDK copies the headers by value in `SecureHttpClient.h` lines
 407–412. Its vector and string allocations can still abort on firmware

@@ -19,7 +19,14 @@ ownership = (ROOT / 'src/activities/OwnedLegacyActivity.h').read_text()
 source = source.replace('// LEGACY_OWNER', ownership[ownership.index('struct OwnedLegacyActivity {'):])
 # app-test keeps the legacy factory as a path-copy observer. The shipping
 # owner is exercised by the Files session and device comparison.
-source = source.replace('case XP_APP_OPDS:', """case XP_APP_FILES:
+source = source.replace('case XP_APP_OPDS_DETAILS:', """case XP_APP_OPDS: {
+              const auto& servers = OPDS_STORE.getServers();
+              if (launch->value.opds_server >= servers.size()) return nullptr;
+              if (launch->from_opds)
+                return std::make_unique<OpdsBookBrowserActivity>(renderer, input, servers[launch->value.opds_server]);
+              return makeUniqueNoThrow<OpdsBookBrowserActivity>(renderer, input, servers[launch->value.opds_server]);
+            }
+            case XP_APP_FILES:
               return makeUniqueNoThrow<FileBrowserActivity>(renderer, input, owned(launch->value.file_path));
             case XP_APP_BITMAP:
               return makeUniqueNoThrow<BmpViewerActivity>(renderer, input, owned(launch->value.bitmap_path));
@@ -27,7 +34,7 @@ source = source.replace('case XP_APP_OPDS:', """case XP_APP_FILES:
               return makeUniqueNoThrow<LibraryListActivity>(renderer, input);
             case XP_APP_OPDS_PICKER:
               return makeUniqueNoThrow<OpdsServerListActivity>(renderer, input, true);
-            case XP_APP_OPDS:""", 1)
+            case XP_APP_OPDS_DETAILS:""", 1)
 source = source.replace('// FILE_CONSTRUCTOR', method((ROOT/'test/home_ui/native_files.inc').read_text(), 'FileBrowserActivity::FileBrowserActivity('))
 keyboard = (ROOT/'src/activities/util/KeyboardEntryActivity.cpp').read_text()
 projection = method(keyboard, 'void xp_keyboard_deliver(')

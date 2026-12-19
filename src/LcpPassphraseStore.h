@@ -23,6 +23,7 @@ class LcpPassphraseStore : public PersistableStore<LcpPassphraseStore> {
 
   LcpPassphraseStore() = default;
   friend class PersistableStore<LcpPassphraseStore>;
+  friend struct OpdsBrowserStores;
 
  public:
   static const char* getFilePath() { return "/.crosspoint/lcp_passphrases.json"; }

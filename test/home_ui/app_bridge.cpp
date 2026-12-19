@@ -69,6 +69,12 @@ struct OpdsBookBrowserActivity : Activity {
   }
 };
 using OpdsServerListActivity = Stub<XP_APP_OPDS_PICKER>;
+// The shipping OPDS browser is the Rust catalog::opds owner; app-test keeps
+// the legacy launch as an observer and never opens the details page.
+struct XpOpdsDetailsLaunch {};
+std::unique_ptr<Activity> createOpdsDetails(GfxRenderer&, MappedInputManager&, const XpOpdsDetailsLaunch&) {
+  return nullptr;
+}
 using SleepActivity = Stub<XP_APP_SLEEP>;
 using FullScreenMessageActivity = Stub<XP_APP_MESSAGE>;
 using ConfirmationActivity = Stub<XP_APP_DIALOG>;

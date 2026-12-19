@@ -55,12 +55,10 @@ class Review(unittest.TestCase):
 
     def test_network_children_and_transfers(self):
         catalog = source('src/activities/CatalogActivity.cpp')
-        browser = source('src/activities/browser/OpdsBookBrowserActivity.cpp')
         names = ['onExit', 'checkAndConnectWifi', 'transition', 'launchWifiSelection',
                  'wifiSelectionCancelled', 'launchSearch', 'catalogEffect', 'beginDownload',
                  'onDownloadProgress', 'downloadFile', 'finishDownload']
         callbacks = [method(catalog, '::' + name + '(') for name in names]
-        callbacks.extend(method(browser, '::' + name + '(') for name in ['downloadFinished', 'startBrowse'])
         hub = source('src/activities/settings/PluginHubInstallActivity.cpp')
         callbacks.append(method(hub, '::wifiSelectionCancelled('))
         fixture = (ROOT / 'test/ui_catalog/network_fixture.inc').read_text()

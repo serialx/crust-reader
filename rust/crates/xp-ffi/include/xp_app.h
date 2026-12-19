@@ -94,7 +94,8 @@ enum {
   XP_APP_KEYBOARD,
   XP_APP_WIFI,
   XP_APP_SETTINGS_SECTION,
-  XP_APP_SETTINGS_CHILD
+  XP_APP_SETTINGS_CHILD,
+  XP_APP_OPDS_DETAILS = 24  // native details page opened by the Rust OPDS browser
 };
 typedef struct {
   XpAppText path;
@@ -107,6 +108,7 @@ typedef struct {
 } XpAppMessageLaunch;
 typedef struct XpDialogLaunch XpDialogLaunch;
 typedef struct XpAppKeyboardLaunch XpAppKeyboardLaunch;
+typedef struct XpOpdsDetailsLaunch XpOpdsDetailsLaunch;
 typedef struct {
   XpAppLaunchKind kind;
   uint8_t from_opds;  // OPDS picker and editor retain their aborting native construction.
@@ -118,6 +120,7 @@ typedef struct {
     const XpDialogLaunch* dialog;
     const XpAppKeyboardLaunch* keyboard;
     uint32_t opds_server;
+    const XpOpdsDetailsLaunch* opds_details;
     uint8_t settings_section;
     uint8_t settings_action;
     uint8_t transfer_join_network;

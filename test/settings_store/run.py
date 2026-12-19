@@ -96,7 +96,7 @@ def main():
     counter.write_text('#pragma once\n#include <cstddef>\ninline std::size_t store_test_list_steps = 0;\n')
     # The store facades and the archive must share one StrId numbering.
     i18n = generated_i18n_directory(args.archive)
-    includes = [HERE/'stubs', args.source/'src', args.source/'lib/Serialization', args.source/'lib/KOReaderSync', ROOT/'src', ROOT/'lib/HttpHeader', ROOT/'lib/Epub', i18n, ROOT/'lib/BlePageTurner/include', ROOT/'freeink-sdk/libs/network/BleKeyboardHost/include', ROOT/'rust/crates/xp-ffi/include', json_source, args.mbedtls/'include', args.mbedtls/'library', ROOT/'test/sync_golden/stubs']
+    includes = [HERE/'stubs', args.source/'src', args.source/'lib/Serialization', args.source/'lib/KOReaderSync', ROOT/'src', ROOT/'test/web_jobs/native', ROOT/'lib/HttpHeader', ROOT/'lib/Epub', i18n, ROOT/'lib/BlePageTurner/include', ROOT/'freeink-sdk/libs/network/BleKeyboardHost/include', ROOT/'rust/crates/xp-ffi/include', json_source, args.mbedtls/'include', args.mbedtls/'library', ROOT/'test/sync_golden/stubs']
     flags = [f'-I{x}' for x in includes]
     subprocess.run(['cc', '-c', str(args.mbedtls/'library/base64.c'), *flags, '-DMBEDTLS_CONFIG_FILE="oracle_mbedtls.h"', '-o', str(args.build/'base64.o')], check=True)
     if sys.platform != 'darwin':

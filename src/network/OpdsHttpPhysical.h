@@ -12,6 +12,8 @@ struct XpOpdsHttp {
   // Start at zero once per response. All spans expire at close.
   bool (*at)(void* client, size_t index, XpHttpBytes* name, XpHttpBytes* value);
   void (*close)(void* client);
+  // The HalFile that a download through this client writes.
+  void* (*file)(void* client);
 };
 
 extern "C" const XpOpdsHttp XP_OPDS_HTTP;

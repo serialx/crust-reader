@@ -54,10 +54,10 @@ add_executable(probe Probe.cpp Crypto.cpp ${callbacks}
 target_compile_definitions(probe PRIVATE CROSSPOINT_VERSION="wire")
 target_compile_options(probe PRIVATE -Wno-deprecated-declarations)
 target_include_directories(probe PRIVATE host ${CMAKE_CURRENT_BINARY_DIR} ${sdk}/network/SecureNet/include
-  ${sdk}/network/Opds/include ${root}/src ${root}/lib/HttpHeader ${root}/lib/KOReaderSync
+  ${sdk}/network/Opds/include ../opds_client/native ${root}/src ${root}/lib/HttpHeader ${root}/lib/KOReaderSync
   ${root}/lib/Epub ../sync_golden/stubs ../plugin_policy/stubs)
 target_link_libraries(probe PRIVATE transport mbedcrypto xp_ffi_host)
-target_sources(probe PRIVATE ${root}/src/network/OpdsHttpTransport.cpp ${root}/src/util/UrlUtils.cpp)
+target_sources(probe PRIVATE ${root}/test/opds_client/native/network/OpdsHttpTransport.cpp ${root}/src/util/UrlUtils.cpp)
 
 find_program(GO go REQUIRED)
 add_custom_command(OUTPUT large

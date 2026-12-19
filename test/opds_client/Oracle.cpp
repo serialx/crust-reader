@@ -230,7 +230,7 @@ void hostChecks(size_t* sizes);
 
 namespace {
 void checkLoans() {
-  alignas(uintptr_t) std::byte block[124 * sizeof(uintptr_t)];
+  alignas(uintptr_t) std::byte block[128 * sizeof(uintptr_t)];
   const XpHttpLeaves* leaves = nullptr;
   const auto& api = XP_OPDS_HTTP;
   assert(!api.init(block, 1, &leaves));

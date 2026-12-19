@@ -3,7 +3,7 @@ add_executable(OpdsFeedErrorTest
 )
 
 target_include_directories(OpdsFeedErrorTest PRIVATE
-  ${REPO_ROOT}/src/util
+  ${CMAKE_CURRENT_SOURCE_DIR}/native
 )
 
 target_link_libraries(OpdsFeedErrorTest PRIVATE

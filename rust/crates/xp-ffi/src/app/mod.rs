@@ -560,6 +560,13 @@ impl App {
             return catalog::device::create(true, None);
         }
         #[cfg(not(feature = "app-test"))]
+        if launch.kind == abi::OPDS {
+            return catalog::opds::create(
+                unsafe { launch.value.opds_server },
+                launch.from_opds != 0,
+            );
+        }
+        #[cfg(not(feature = "app-test"))]
         if launch.kind == abi::LIBRARY {
             return library_list::session::create();
         }

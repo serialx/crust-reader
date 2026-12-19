@@ -31,16 +31,17 @@ pub unsafe extern "C" fn xp_lcp_json(state: *mut Parse, key: bool, data: *const 
 }
 #[repr(C)]
 pub struct Services {
-    ctx: *mut c_void,
-    operation: unsafe extern "C" fn(*mut c_void, u32, usize, *mut u8) -> usize,
-    parse: unsafe extern "C" fn(*mut c_void, *mut Parse) -> bool,
-    diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32)>,
-    loaded: *mut bool,
-    release: *const u8,
-    release_len: usize,
+    pub(crate) ctx: *mut c_void,
+    pub(crate) operation: unsafe extern "C" fn(*mut c_void, u32, usize, *mut u8) -> usize,
+    pub(crate) parse: unsafe extern "C" fn(*mut c_void, *mut Parse) -> bool,
+    pub(crate) diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32)>,
+    pub(crate) loaded: *mut bool,
+    pub(crate) release: *const u8,
+    pub(crate) release_len: usize,
 }
 #[repr(u32)]
-enum Op {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Op {
     Load,
     IdLen,
     PrivateLen,

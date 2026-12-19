@@ -10,6 +10,10 @@ pub type Server<'a> = [&'a [u8]; 8];
 // The two loans disallow row replacement while reading a name or copying
 // the eight fields into the editor. The scratch row is addressed by SIZE_MAX.
 pub trait Vector {
+    /// The schema and file of this vector. OPDS servers by default; the
+    /// browser's token vector shares the row bridge.
+    const KIND: StoreKind = StoreKind::Opds;
+    const PATH: &'static core::ffi::CStr = PATH;
     fn count(&self) -> usize;
     fn field(&self, row: usize, field: usize) -> &[u8];
     fn set(&mut self, row: usize, field: usize, text: &[u8]);
@@ -58,7 +62,7 @@ fn span(bytes: &[u8]) -> Bytes {
     }
 }
 
-unsafe fn slice<'a>(bytes: Bytes) -> &'a [u8] {
+pub(crate) unsafe fn slice<'a>(bytes: Bytes) -> &'a [u8] {
     if bytes.len == 0 {
         &[]
     } else {
@@ -84,6 +88,9 @@ impl<V: Vector, C: Codec> Bridge<'_, V, C> {
             x if x == RowEdit::Reserve as u32 => v.reserve(n),
             x if x == RowEdit::ResetScratch as u32 => v.reset(),
             x if x == RowEdit::AppendScratch as u32 => v.append(),
+            // Only the token vector erases or appends by move.
+            x if x == RowEdit::Erase as u32 => v.erase(n),
+            x if x == RowEdit::AppendMove as u32 => v.append(),
             _ => unreachable!(),
         }
     }
@@ -170,14 +177,14 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
         unsafe {
             if wire::xp_store_input(
                 storage.as_mut_ptr(),
-                PATH.as_ptr(),
+                V::PATH.as_ptr(),
                 span(raw),
                 json.as_mut_ptr(),
             ) != 0
             {
                 return None;
             }
-            let resave = xp_store_rows_load(StoreKind::Opds as u32, json.as_ptr(), &bridge.ops());
+            let resave = xp_store_rows_load(V::KIND as u32, json.as_ptr(), &bridge.ops());
             wire::xp_store_input_close(storage.as_mut_ptr());
             Some(resave)
         }
@@ -212,7 +219,7 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
                 append::<F>,
                 json.as_mut_ptr(),
             );
-            xp_store_rows_save(StoreKind::Opds as u32, json.as_ptr(), &bridge.ops());
+            xp_store_rows_save(V::KIND as u32, json.as_ptr(), &bridge.ops());
             (*ctx).mkdir();
             wire::xp_store_output_finish(json.assume_init_ref())
         } && file.write();
@@ -245,6 +252,27 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
         }
         self.save()
     }
+    /// OpdsTokenStore::get: the row whose first field equals `key`.
+    pub fn find(&mut self, key: &[u8]) -> Option<usize> {
+        let mut bridge = Bridge {
+            vector: &mut self.vector,
+            codec: &mut self.codec,
+        };
+        let index = unsafe { xp_store_find(&bridge.ops(), 0, span(key)) };
+        (index != usize::MAX).then_some(index)
+    }
+    /// OpdsTokenStore::put: mutate without the file lock, then save unless
+    /// the row was unchanged.
+    pub fn token_put(&mut self, fields: [&[u8]; 4]) -> bool {
+        let mut bridge = Bridge {
+            vector: &mut self.vector,
+            codec: &mut self.codec,
+        };
+        let args = fields.map(span);
+        let result =
+            unsafe { xp_store_mutate(&bridge.ops(), Mutation::TokenPut as u32, args.as_ptr()) };
+        result == MutationResult::Unchanged as u32 || self.save()
+    }
     pub fn remove(&mut self, index: usize) -> bool {
         if !xp_store_index_action(self.vector.count(), index, false) {
             return false;
@@ -254,6 +282,9 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
     }
 }
 
+#[cfg(not(any(test, feature = "app-test")))]
+#[path = "browser.rs"]
+pub(crate) mod browser;
 #[cfg(not(test))]
 #[path = "opds_device.rs"]
 pub(crate) mod device;

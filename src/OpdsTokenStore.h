@@ -35,6 +35,7 @@ class OpdsTokenStore : public PersistableStore<OpdsTokenStore> {
 
   OpdsTokenStore() = default;
   friend class PersistableStore<OpdsTokenStore>;
+  friend struct OpdsBrowserStores;
 
  public:
   static const char* getFilePath() { return "/.crosspoint/opds_tokens.json"; }

@@ -21,12 +21,11 @@
 #include "ActivityResultView.h"
 #include "CrossPointSettings.h"
 #include "HapticFeedback.h"
-#include "OpdsServerStore.h"
 #include "OwnedLegacyActivity.h"
 #include "RustAppResources.h"
 #include "boot_sleep/SleepActivity.h"
 #include "boot_sleep/SleepFrame.h"
-#include "browser/OpdsBookBrowserActivity.h"
+#include "browser/OpdsBrowserNative.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -74,13 +73,8 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
         auto& input = activityManager.mappedInput;
         const auto create = [&]() -> std::unique_ptr<Activity> {
           switch (launch->kind) {
-            case XP_APP_OPDS: {
-              const auto& servers = OPDS_STORE.getServers();
-              if (launch->value.opds_server >= servers.size()) return nullptr;
-              if (launch->from_opds)
-                return std::make_unique<OpdsBookBrowserActivity>(renderer, input, servers[launch->value.opds_server]);
-              return makeUniqueNoThrow<OpdsBookBrowserActivity>(renderer, input, servers[launch->value.opds_server]);
-            }
+            case XP_APP_OPDS_DETAILS:
+              return createOpdsDetails(renderer, input, *launch->value.opds_details);
             case XP_APP_PLUGINS:
               return makeUniqueNoThrow<PluginCatalogActivity>(renderer, input, true);
             case XP_APP_FILE_TRANSFER:
@@ -117,9 +111,7 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
         // Adoption reads facts before publication; identity then stays immutable.
         if (!owner.identified) {
           const auto& name = activity->name;
-          if (name == "OpdsBookBrowser")
-            owner.kind = XP_APP_OPDS;
-          else if (name == "PluginCatalog")
+          if (name == "PluginCatalog")
             owner.kind = XP_APP_PLUGINS;
           else if (name == "CrossPointWebServer")
             owner.kind = XP_APP_FILE_TRANSFER;

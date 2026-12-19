@@ -71,14 +71,40 @@ impl Http {
         })
     }
 
+    /// HttpDownloader::postForm: a direct form POST that also reports the
+    /// answer status and keeps the body of any answer.
+    pub fn post(&mut self, url: &[u8], body: &[u8]) -> Result<(Response, Vec<u8>), Error> {
+        let request = Get {
+            url,
+            auth: Auth::default(),
+            accept: b"",
+            language: b"",
+            capture_error: false,
+        };
+        unsafe { self.transfer(request, Some(body), None, &mut |_| true) }.map(|(_, r, b)| (r, b))
+    }
+    /// HttpDownloader::downloadToFile without progress, cancel or
+    /// Content-Disposition. Returns its DownloadError number.
+    pub fn download(&mut self, url: &[u8], auth: Auth, dest: &[u8]) -> Result<u32, Error> {
+        let request = Get {
+            url,
+            auth,
+            accept: b"",
+            language: b"",
+            capture_error: false,
+        };
+        unsafe { self.transfer(request, None, Some(dest), &mut |_| true) }.map(|(code, _, _)| code)
+    }
+
     #[inline(never)]
     unsafe fn transfer(
         &mut self,
         get: Get,
         body: Option<&[u8]>,
+        destination: Option<&[u8]>,
         sink: &mut dyn FnMut(&[u8]) -> bool,
-    ) -> Result<(Response, Vec<u8>), Error> {
-        let slots = text::slots::<8>();
+    ) -> Result<(u32, Response, Vec<u8>), Error> {
+        let slots = text::slots::<9>();
         let pool = Pool::new(&*self.leaves.text, &slots);
         let mut context = Context {
             sink,
@@ -91,9 +117,14 @@ impl Http {
             context: ptr::addr_of_mut!(context).cast(),
             header_count: context.headers.len(),
             header_at,
-            sink: Some(chunk),
+            sink: if destination.is_some() {
+                None
+            } else {
+                Some(chunk)
+            },
             progress: None,
         };
+        let dest = pool.copy(span(destination.unwrap_or_default()));
         let user = pool.copy(span(get.auth.username));
         let pass = pool.copy(span(get.auth.password));
         let accept = pool.copy(span(get.accept));
@@ -108,7 +139,9 @@ impl Http {
         };
         let url = pool.copy(span(get.url));
         let request = Request {
-            kind: if body.is_some() {
+            kind: if destination.is_some() {
+                Kind::Download
+            } else if body.is_some() {
                 Kind::Form
             } else {
                 Kind::Catalog
@@ -121,7 +154,11 @@ impl Http {
             accept_language: language.native(),
             body: bytes(body.unwrap_or_default()),
             content_type: NativeText::EMPTY,
-            destination: NativeText::EMPTY,
+            destination: if destination.is_some() {
+                dest.native()
+            } else {
+                NativeText::EMPTY
+            },
             form_response: &mut form.value,
             consumer: &consumer,
             cancel_flag: ptr::null(),
@@ -131,12 +168,17 @@ impl Http {
             capture_error_body: get.capture_error,
             downgrade_redirects: false,
             client_storage: self.storage.raw(),
-            file_storage: ptr::null_mut(),
+            file_storage: if destination.is_some() {
+                self.storage.file()
+            } else {
+                ptr::null_mut()
+            },
         };
         if get.capture_error {
             self.storage.arm();
         }
-        let ok = transfer::xp_http_transfer_retire_n5_n6_c2_c4_b2(&request, self.leaves) == 0;
+        let code = transfer::xp_http_transfer_retire_n5_n6_c2_c4_b2(&request, self.leaves);
+        let ok = code == 0;
         let challenge = if get.capture_error {
             let answer = self.storage.answer();
             if context.stopped {
@@ -148,6 +190,7 @@ impl Http {
             Vec::new()
         };
         Ok((
+            code,
             Response {
                 ok,
                 status,
@@ -202,7 +245,10 @@ impl Transport for Http {
         request: Get,
         mut sink: impl FnMut(&[u8]) -> bool,
     ) -> Result<Response, Error> {
-        unsafe { self.transfer(request, None, &mut sink).map(|(r, _)| r) }
+        unsafe {
+            self.transfer(request, None, None, &mut sink)
+                .map(|(_, r, _)| r)
+        }
     }
     fn form(&mut self, url: &[u8], body: &[u8]) -> Result<Option<Vec<u8>>, Error> {
         let request = Get {
@@ -212,7 +258,7 @@ impl Transport for Http {
             language: b"",
             capture_error: false,
         };
-        let (r, bytes) = unsafe { self.transfer(request, Some(body), &mut |_| true) }?;
+        let (_, r, bytes) = unsafe { self.transfer(request, Some(body), None, &mut |_| true) }?;
         Ok(r.ok.then_some(bytes))
     }
     #[inline(never)]

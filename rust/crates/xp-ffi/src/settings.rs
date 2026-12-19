@@ -60,7 +60,7 @@ enum RowEdit {
 }
 #[repr(u32)]
 #[derive(Clone, Copy)]
-enum StoreKind {
+pub(crate) enum StoreKind {
     Recent = 0,
     Opds = 2,
     Tokens = 3,

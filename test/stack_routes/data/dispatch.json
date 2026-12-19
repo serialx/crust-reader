@@ -8,12 +8,7 @@
   },
   "(anonymous namespace)::sink(void*, XpHttpBytes)": {
     "source": "src/network/HttpDownloader.cpp:25",
-    "targets": [
-      "std::_Function_handler<bool (unsigned char const*, unsigned int), freeink::opds::OpdsClient::authenticate(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda(unsigned char const*, unsigned int)#1}>::_M_invoke(std::_Any_data const&, unsigned char const*&&, unsigned int&&)",
-      "std::_Function_handler<bool (unsigned char const*, unsigned int), freeink::opds::OpdsClient::fetchFeed(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, OpdsFeedParser&)::{lambda(unsigned char const*, unsigned int)#1}>::_M_invoke(std::_Any_data const&, unsigned char const*&&, unsigned int&&)",
-      "std::_Function_handler<bool (unsigned char const*, unsigned int), freeink::opds::OpdsClient::fetchPublication(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, OpdsPublication&)::{lambda(unsigned char const*, unsigned int)#1}>::_M_invoke(std::_Any_data const&, unsigned char const*&&, unsigned int&&)",
-      "std::_Function_handler<bool (unsigned char const*, unsigned int), freeink::opds::OpdsClient::resolveIndirect(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&, bool&)::{lambda(unsigned char const*, unsigned int)#1}>::_M_invoke(std::_Any_data const&, unsigned char const*&&, unsigned int&&)"
-    ]
+    "targets": []
   },
   "<core::fmt::Formatter>::pad_integral": {
     "source": "core/src/fmt/mod.rs:1826",
@@ -1128,7 +1123,6 @@
     "source": "src/activities/ActivityManager.cpp:236",
     "targets": [
       "std::_Function_handler<void (ActivityResult const&), CatalogActivity::launchSearch()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
-      "std::_Function_handler<void (ActivityResult const&), OpdsBookBrowserActivity::promptLcpPassphrase(bool)::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), SdFirmwareUpdateActivity::launchPicker()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)"
     ]
   },
@@ -1141,7 +1135,6 @@
   "CatalogUiActivity::applyRustEffect(XpUiEffect const&)": {
     "source": "src/activities/CatalogUiActivity.cpp:546",
     "targets": [
-      "OpdsBookBrowserActivity::activateIndex(int)",
       "PluginCatalogActivity::activateIndex(int)"
     ]
   },
@@ -1368,31 +1361,6 @@
     "targets": [
       "<xp_ffi::app::epub::section_owner::owner::ReaderSection>::start::write",
       "xp_native_page_image_write"
-    ]
-  },
-  "freeink::opds::OpdsClient::authenticate(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)": {
-    "source": "freeink-sdk/libs/network/Opds/src/OpdsClient.cpp:228",
-    "targets": [
-      "OpdsHttpTransport::get(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, freeink::opds::HttpAuth const&, char const*, char const*, bool, std::function<bool (unsigned char const*, unsigned int)> const&)",
-      "OpdsHttpTransport::postForm(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&, int&)"
-    ]
-  },
-  "freeink::opds::OpdsClient::fetchFeed(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, OpdsFeedParser&)": {
-    "source": "freeink-sdk/libs/network/Opds/src/OpdsClient.cpp:142",
-    "targets": [
-      "OpdsHttpTransport::get(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, freeink::opds::HttpAuth const&, char const*, char const*, bool, std::function<bool (unsigned char const*, unsigned int)> const&)"
-    ]
-  },
-  "freeink::opds::OpdsClient::fetchPublication(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, OpdsPublication&)": {
-    "source": "freeink-sdk/libs/network/Opds/src/OpdsClient.cpp:162",
-    "targets": [
-      "OpdsHttpTransport::get(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, freeink::opds::HttpAuth const&, char const*, char const*, bool, std::function<bool (unsigned char const*, unsigned int)> const&)"
-    ]
-  },
-  "freeink::opds::OpdsClient::tryRefreshToken()": {
-    "source": "freeink-sdk/libs/network/Opds/src/OpdsClient.cpp:303",
-    "targets": [
-      "OpdsHttpTransport::postForm(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&, int&)"
     ]
   },
   "freeink::ui::layoutText<(anonymous namespace)::layoutFlowText(GfxRenderer const&, XpUiCommand const&, networkui::Resource const&, XpUiRect (&) [2])::{lambda(char const*, freeink::ui::Rect)#1}>(freeink::ui::DrawTarget const&, freeink::ui::Rect, char const*, freeink::ui::TextStyle, (anonymous namespace)::layoutFlowText(GfxRenderer const&, XpUiCommand const&, networkui::Resource const&, XpUiRect (&) [2])::{lambda(char const*, freeink::ui::Rect)#1}&&)::{lambda(char const*, unsigned short, bool)#1}::operator()(char const*, unsigned short, bool) const": {

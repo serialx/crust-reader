@@ -55,22 +55,6 @@ int main(){
 """
         self.compile_run(fixture)
 
-    def test_original_width_page_metadata_bridge(self):
-        source = (ROOT/'src/activities/browser/OpdsBookBrowserActivity.h').read_text()
-        declaration = method(source, 'pageNumbers(').replace(' const override', ' const')
-        fixture = '#include <cassert>\n#include "xp_ui_catalog.h"\nstruct Browser { int pageCurrent,pageTotal;\n' + declaration + r"""
-};
-int main(){
- for(int current: {0,1,32767,32768,65535,65536,2147483647})
- for(int total: {0,1,32767,32768,65535,65536,2147483647}) {
-  Browser browser{current,total};XpUiCatalogLayout layout{};
-  browser.pageNumbers(layout.page_current,layout.page_total);
-  assert(layout.page_current==current && layout.page_total==total);
- }
-}
-"""
-        self.compile_run(fixture)
-
     def test_resource_lifetime_and_panel_independence(self):
         source = (ROOT/'src/activities/CatalogUiActivity.cpp').read_text()
         render = method(source, '::render(')

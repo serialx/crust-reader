@@ -11,6 +11,7 @@ struct Physical {
     challenge: unsafe extern "C" fn(*mut c_void, bool) -> Bytes,
     at: unsafe extern "C" fn(*mut c_void, usize, *mut Bytes, *mut Bytes) -> bool,
     close: unsafe extern "C" fn(*mut c_void),
+    file: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
 }
 extern "C" {
     static XP_OPDS_HTTP: Physical;
@@ -18,7 +19,7 @@ extern "C" {
 
 // Includes the client, one challenge string and the ordered vector descriptor.
 // The native side checks the size and alignment before placement construction.
-const BLOCK: Layout = Layout::new::<[usize; 124]>();
+const BLOCK: Layout = Layout::new::<[usize; 128]>();
 
 pub(super) struct Storage {
     allocation: NonNull<u8>,
@@ -41,6 +42,11 @@ impl Storage {
 
     pub(super) fn raw(&self) -> *mut c_void {
         self.client.as_ptr()
+    }
+
+    /// The HalFile of a download, owned by the same block.
+    pub(super) fn file(&self) -> *mut c_void {
+        unsafe { (XP_OPDS_HTTP.file)(self.raw()) }
     }
 
     pub(super) fn arm(&mut self) {

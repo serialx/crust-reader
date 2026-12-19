@@ -2,8 +2,8 @@
 // is the HalStorage or WiFi call the native activities made, unchanged.
 // No leaf calls into Rust.
 #include <HalStorage.h>
-#include <WiFi.h>
 #include <WString.h>
+#include <WiFi.h>
 #include <xp_plugin_physical.h>
 
 const XpPluginPhysical XP_PLUGIN_PHYSICAL{

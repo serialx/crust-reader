@@ -14,6 +14,10 @@ use physical::XP_CATALOG_PHYSICAL as PHYSICAL;
 
 pub trait Screen {}
 
+extern "C" {
+    fn signIn(active: bool);
+}
+
 // shell.rs Download and from_code.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u32)]
@@ -99,11 +103,19 @@ impl<S: Screen> Shell<S> {
     pub fn cancel_requested(&self) -> bool {
         unsafe { core::ptr::read_volatile(self.cancel.get()) }
     }
+    // requests::download_book reads the status line just before the
+    // retry's sign-in and writes it back just after; the hooks tell the
+    // fault sweep which faults land inside that sign-in.
     pub fn status(&self, out: &mut Text) -> bool {
+        unsafe { signIn(true) };
         out.assign(self.status.borrow().bytes()).is_ok()
     }
     pub fn set_status(&self, text: &[u8]) {
+        unsafe { signIn(false) };
         let _ = self.status.borrow_mut().assign(text);
+    }
+    pub fn status_is(&self, text: &[u8]) -> bool {
+        self.status.borrow().bytes() == text
     }
     fn release_font_caches(&self) {}
     fn log_error(&self, _: &[u8]) {}

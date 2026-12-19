@@ -110,6 +110,11 @@ def cases(wolf):
     yield case("book-plain-http-no-retry", DENIED, kind="book", url="http://a.test/book.epub", tokens=TOKENS)
     yield case("book-redirected-no-retry", redirect(FOREIGN), DENIED, kind="book", tokens=TOKENS)
     yield case("book-not-401", (403, "", []), kind="book", tokens=TOKENS)
+    # A real 401 whose retry sign-in fails without a memory fault: the
+    # first transfer's Unauthorized result stays, and no second transfer.
+    yield case("book-sign-in-rejected", DENIED, DENIED, kind="book")
+    yield case("book-sign-in-missing-user", DENIED, BASIC, kind="book", user="")
+    yield case("book-refresh-rejected", DENIED, DENIED, DENIED, kind="book", tokens=TOKENS)
     yield case("cover-basic", (200, "jpeg", []), kind="cover")
     yield case("cover-bearer", (200, "jpeg", []), kind="cover", tokens=TOKENS)
     yield case("cover-foreign", (200, "jpeg", []), kind="cover", url=FOREIGN, tokens=TOKENS)
@@ -199,6 +204,13 @@ def run(directory, store_oracle=None):
                 raise SystemExit("failed " + name)
             peaks[name] = list(map(int, result.stdout.split()))
     print(json.dumps(peaks, indent=2))
+    # Fault sweep columns: no fault is absorbed, and every book case that
+    # reaches the retry sign-in had faults injected inside it, each ending
+    # with the memory error (Oracle.cpp asserts the latter per fault).
+    assert all(row[3] == 0 for row in peaks.values()), "absorbed allocation faults"
+    signing = [name for name, row in peaks.items() if row[4]]
+    print(f"{sum(peaks[n][4] for n in signing)} faults inside the download sign-in of "
+          f"{len(signing)} book cases ended with the memory error", file=sys.stderr)
     if store_oracle:
         # Replay every case's token writes on OPDS_TOKENS.put and on
         # settings/browser.rs put_tokens, comparing the file after each.

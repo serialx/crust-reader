@@ -183,7 +183,9 @@ impl<S: Screen> Downloads for ShellDownloads<'_, S> {
 /// downloadBook's transfer loop: the download credentials, one retry after
 /// authenticateDownload for a direct 401 from the catalog's origin, and
 /// persistTokens when that sign-in changed them. The status line is kept
-/// across the sign-in.
+/// across the sign-in. An allocation failure in the sign-in ends the
+/// download with Error::Allocation (the memory error), not with the 401
+/// result; the native code aborts there.
 #[inline(always)]
 pub(super) fn download_book<S: Screen>(
     client: &mut Client<'static, Http>,
@@ -191,14 +193,22 @@ pub(super) fn download_book<S: Screen>(
     url: &[u8],
     downloads: &mut ShellDownloads<'_, S>,
 ) -> Result<u32, Error> {
-    http_opds::download_book(client, url, &account.normalized, downloads, |client, d| {
-        let mut title = Text::default();
-        d.shell.status(&mut title);
-        let authenticated = matches!(client.authenticate_download(url), Ok(true));
-        d.shell.set_status(title.bytes());
-        if client.dirty() {
-            save_tokens(account, client);
-        }
-        authenticated
-    })
+    let mut out_of_memory = false;
+    let result =
+        http_opds::download_book(client, url, &account.normalized, downloads, |client, d| {
+            let mut title = Text::default();
+            d.shell.status(&mut title);
+            let signed_in = client.authenticate_download(url);
+            d.shell.set_status(title.bytes());
+            if client.dirty() {
+                save_tokens(account, client);
+            }
+            out_of_memory = matches!(signed_in, Err(Failure::Allocation));
+            // Not signed in: the loop returns without a second transfer.
+            matches!(signed_in, Ok(true))
+        });
+    if out_of_memory {
+        return Err(Error::Allocation);
+    }
+    result
 }

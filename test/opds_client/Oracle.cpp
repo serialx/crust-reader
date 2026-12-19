@@ -25,6 +25,9 @@ bool active;
 bool rejectBegin;
 bool implicit;
 size_t allocations, failAt, writes;
+// The Rust download retry's sign-in is running, and the injected fault
+// landed inside it.
+bool signingIn, signInFault;
 size_t rustLive;
 bool reload;
 bool checking;
@@ -383,8 +386,12 @@ const XpHttpLeaves* harnessLeaves() { return &httptransfer::leaves(); }
 void traceNumber(uint32_t n) { number(n); }
 void traceField(Bytes b) { record(b); }
 void tokenWrite() { ++writes; }
+void signIn(bool active) { signingIn = active; }
 bool allocateRust(size_t n) {
-  if (++allocations == failAt) return false;
+  if (++allocations == failAt) {
+    signInFault = signingIn;
+    return false;
+  }
   rustLive += n;
   live += n;
   peak = std::max(peak, live);
@@ -498,22 +505,28 @@ int main(int argc, char** argv) {
     const size_t sdkPeak = peak - base;
     const auto expected = trace;
     const size_t baseline = live;
-    size_t absorbed = 0;
+    size_t absorbed = 0, signInFaults = 0;
     const auto run = [&](size_t fault) {
       step = writes = allocations = 0;
       last = nullptr;
       failAt = fault;
+      signingIn = signInFault = false;
       trace.clear();
       peak = baseline;
       const bool ok = candidate(input.data(), wolf);
-      // Every fault releases all memory. Most end the case. The shipping
-      // browser absorbs a few: downloadBook's retry treats a failed
-      // authenticateDownload as "not signed in" and keeps the 401 result.
-      // A token write before the failing allocation is the shipping order:
-      // fetchFeed and downloadBook persist before the caller sees the error.
+      // Every fault releases all memory and ends the case with the memory
+      // error (candidate returns false). That includes a fault inside
+      // downloadBook's retry sign-in: it is not absorbed as "not signed
+      // in" with the 401 result. A token write before the failing
+      // allocation is the shipping order: fetchFeed and downloadBook
+      // persist before the caller sees the error.
       assert(fault != 0 || ok);
       assert(!active && live == baseline && rustLive == 0);
       if (fault && ok) ++absorbed;
+      if (signInFault) {
+        assert(!ok);
+        ++signInFaults;
+      }
       if (fault) assert(allocations >= fault);
     };
     run(0);
@@ -529,6 +542,6 @@ int main(int argc, char** argv) {
     for (size_t i = 1; i <= count; ++i) {
       run(i);
     }
-    std::cout << sdkPeak << " " << rustPeak << " " << count << " " << absorbed << std::endl;
+    std::cout << sdkPeak << " " << rustPeak << " " << count << " " << absorbed << " " << signInFaults << std::endl;
   }
 }

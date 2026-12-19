@@ -91,9 +91,7 @@ pub fn run(input: [&[u8]; 9], headers: [&[u8]; 4], http: Http, wolf: bool) -> Re
                 disposition: None,
             };
             let result = requests::download_book(&mut client, account, url, &mut downloads)?;
-            let mut status = Text::default();
-            shell.status(&mut status);
-            assert_eq!(status.bytes(), b"Book title");
+            assert!(shell.status_is(b"Book title"));
             number(result);
             // lastDownloadStatus, then HttpDownloader::lastStatus.
             number(shell.last_status() as u32);

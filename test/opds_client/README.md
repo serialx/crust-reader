@@ -45,9 +45,13 @@ redirect flag and origin check, the token write after the sign-in,
 `download_cover` and `fetch_license` from `http_transfer/opds.rs`. Server
 cases cover inactive header rows, a URL that normalizes, plain HTTP
 servers with basic, bearer, refresh and implicit sign-in, and the token key
-of a guest. A fault that the shipping code absorbs (a failed
-authenticateDownload counts as "not signed in") still has to release all
-memory; the fourth JSON column counts those faults.
+of a guest. Three book cases get a real 401 whose retry sign-in fails
+without a memory fault; they keep the Unauthorized result as on native.
+Every injected fault must release all memory and end the case with the
+memory error, including a fault inside the download retry's sign-in
+(the native browser aborts there). The fourth JSON column counts faults
+the shipping code absorbed and must be zero; the fifth counts faults
+inside that sign-in.
 
 Pass `--store-oracle <dir>/oracle` with the binary that
 `test/settings_store/run.py --build <dir>` builds. Every case's token
@@ -61,7 +65,8 @@ contain), and the shell's progress pump and cancel button.
 File leaves record their operations instead of writing files. Never print traces or input payloads.
 
 Each JSON row gives SDK peak bytes, Rust peak bytes, the number of
-Rust allocations failed individually and the faults absorbed. The meter counts live requested
+Rust allocations failed individually, the faults absorbed and the faults
+inside the download sign-in. The meter counts live requested
 C++ new and Rust allocator bytes, including simultaneous old and new
 storage during growth. It excludes script and trace storage, stack, C
 library malloc outside new, padding, TLS and the real socket/header store.

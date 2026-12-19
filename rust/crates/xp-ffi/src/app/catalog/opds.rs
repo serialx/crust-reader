@@ -26,6 +26,8 @@ use xp_ui::catalog::{driver::Action, state::*};
 mod acquire;
 mod details;
 mod native;
+#[cfg(feature = "ui-oracle")]
+mod oracle;
 use native::{log, Log, XP_OPDS_BROWSER as IO};
 
 const GO_HOME_MS: u32 = 1000;
@@ -336,6 +338,12 @@ fn build(index: usize) -> Option<Owner> {
         language: Vec::new(),
         key: Vec::new(),
     };
+    let (screen, page) = new_screen(account)?;
+    Shell::create(screen, page)
+}
+
+/// The browser for one copied server, before its visit starts.
+fn new_screen(account: Account) -> Option<(Opds, Page)> {
     let mut account =
         unsafe { crate::app::stable_owner::allocate(|p: *mut Account| p.write(account)) }?;
     let name = Text::copy(account.name.bytes()).ok()?;
@@ -359,7 +367,7 @@ fn build(index: usize) -> Option<Owner> {
         cover: Text::default(),
         lcp: None,
     };
-    Shell::create(screen, Page::new(name))
+    Some((screen, Page::new(name)))
 }
 
 impl Opds {
@@ -726,6 +734,12 @@ impl Screen for Opds {
     /// onEnter.
     fn enter(&mut self, shell: &Shell<Self>) {
         ACTIVE.store(ptr::from_ref(shell).cast_mut(), Ordering::Release);
+        #[cfg(feature = "ui-oracle")]
+        if let Some(case) = shell.staged() {
+            if oracle::stage(self, shell, case) {
+                return;
+            }
+        }
         if !self.connect() {
             shell.fail(STR_MEMORY_ERROR, b"");
             return;

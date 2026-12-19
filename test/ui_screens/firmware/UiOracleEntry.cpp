@@ -10,13 +10,15 @@
 #include "UiOracleFrontlight.h"
 #include "UiOracleKOReader.h"
 #include "activities/ActivityManager.h"
-#include "activities/browser/OpdsBookBrowserActivity.h"
 #include "activities/plugins/PluginCatalogActivity.h"
 #include "activities/settings/HomeButtonSettingsActivity.h"
 #include "activities/settings/PluginHubInstallActivity.h"
 #include "activities/util/DetailsActivity.h"
 
 extern "C" bool xp_app_push_frontlight();
+// rust/crates/xp-ffi/src/app/catalog/opds/oracle.rs: stages one OPDS browser
+// fixture (1 browse, 2 empty, 3 auth, 4 error, 5 loading, 6 download, 7 bytes).
+extern "C" bool xp_opds_oracle_launch(uint8_t fixture);
 
 UiOracleFrontlight uiOracleFrontlight;
 #ifdef CROSSPOINT_UPDATE_UI_ORACLE
@@ -25,7 +27,6 @@ bool uiUpdateOracleEnter(GfxRenderer&, MappedInputManager&, std::string_view);
 
 namespace {
 UiOracleCase pluginCase = UiOracleCase::Invalid, hubCase = UiOracleCase::Invalid;
-UiOracleCase opdsCase = UiOracleCase::Invalid;
 UiOracleCase wifiCase = UiOracleCase::Invalid;
 constexpr char SELECTOR_PATH[] = "/.crosspoint/ui-oracle-case.txt";
 
@@ -60,63 +61,6 @@ void openDetails(GfxRenderer& renderer, MappedInputManager& input, const UiOracl
 }  // namespace
 
 int32_t uiOracleWifiConnectionStatus(const int32_t actual) { return wifiCase == UiOracleCase::WifiSave ? 3 : actual; }
-
-bool uiOracleOpdsEnter(OpdsBookBrowserActivity& activity) {
-  if (opdsCase == UiOracleCase::Invalid) return false;
-  activity.setState(CatalogActivity::State::BROWSING);
-  activity.feedTitle = "Fixture catalog";
-  activity.statusMessage = "A synthetic book with a long title that wraps onto a second line";
-  activity.errorMessage = "The fixture server could not return its catalog. Please try again.";
-  switch (opdsCase) {
-    case UiOracleCase::OpdsBrowse:
-      activity.entries.reserve(14);
-      for (int i = 0; i < 14; ++i) {
-        OpdsEntry entry;
-        entry.type = i % 3 == 0 ? OpdsEntryType::NAVIGATION : OpdsEntryType::BOOK;
-        entry.title = i == 0   ? "All books"
-                      : i == 1 ? "A synthetic observatory book with a long title to wrap"
-                               : "The Observatory";
-        entry.author = "Synthetic Author";
-        entry.heading = i == 0 ? "Browse" : i == 1 ? "Publications" : "";
-        entry.purchase = i == 2;
-        entry.detail = i == 2 ? "$3.00" : "";
-        activity.entries.push_back(std::move(entry));
-      }
-      activity.pageNextHref = "/page/2";
-      activity.pageLastHref = "/page/4";
-      activity.pageCurrent = 1;
-      activity.pageTotal = 4;
-      activity.searchTemplate = "/search?q={searchTerms}";
-      break;
-    case UiOracleCase::OpdsEmpty:
-      break;
-    case UiOracleCase::OpdsAuth:
-      activity.setState(CatalogActivity::State::AUTH);
-      activity.statusMessage = "Passphrase fixture";
-      break;
-    case UiOracleCase::OpdsError:
-      activity.setState(CatalogActivity::State::ERROR);
-      break;
-    case UiOracleCase::OpdsLoading:
-      activity.setState(CatalogActivity::State::LOADING);
-      activity.statusMessage = "Loading fixture catalog";
-      break;
-    case UiOracleCase::OpdsDownload:
-    case UiOracleCase::OpdsBytes:
-      activity.setState(CatalogActivity::State::DOWNLOADING);
-      activity.downloadProgress = 1572864;
-      activity.downloadTotal = opdsCase == UiOracleCase::OpdsBytes ? 0 : 4194304;
-      break;
-    default:
-      return false;
-  }
-  activity.ui.progress = activity.downloadProgress;
-  activity.ui.total = activity.downloadTotal;
-  activity.ui.progress = activity.downloadProgress;
-  activity.ui.total = activity.downloadTotal;
-  activity.requestUpdate();
-  return true;
-}
 
 bool uiOraclePluginEnter(PluginCatalogActivity& activity) {
   if (pluginCase == UiOracleCase::Invalid) return false;
@@ -249,18 +193,19 @@ void uiOracleEnter(GfxRenderer& renderer, MappedInputManager& input) {
       return;
     case UiOracleCase::OpdsBrowse:
     case UiOracleCase::OpdsEmpty:
+    case UiOracleCase::OpdsAuth:
     case UiOracleCase::OpdsError:
     case UiOracleCase::OpdsLoading:
     case UiOracleCase::OpdsDownload:
-    case UiOracleCase::OpdsAuth:
     case UiOracleCase::OpdsBytes: {
-      opdsCase = selected;
-      auto activity = makeUniqueNoThrow<OpdsBookBrowserActivity>(renderer, input, OpdsServer{});
-      if (!activity) {
-        LOG_ERR("ORACLE", "OOM: OPDS activity");
-        return;
-      }
-      activityManager.replaceActivity(std::move(activity));
+      const uint8_t fixture = selected == UiOracleCase::OpdsBrowse     ? 1
+                              : selected == UiOracleCase::OpdsEmpty    ? 2
+                              : selected == UiOracleCase::OpdsAuth     ? 3
+                              : selected == UiOracleCase::OpdsError    ? 4
+                              : selected == UiOracleCase::OpdsLoading  ? 5
+                              : selected == UiOracleCase::OpdsDownload ? 6
+                                                                       : 7;
+      if (!xp_opds_oracle_launch(fixture)) LOG_ERR("ORACLE", "OOM: OPDS activity");
       return;
     }
     case UiOracleCase::PluginBrowse:

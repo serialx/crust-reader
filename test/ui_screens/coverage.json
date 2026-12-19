@@ -36,15 +36,24 @@
     {
       "source": "src/activities/CatalogActivity.cpp",
       "status": "shared-implementation",
-      "reason": "Offline gate plus canned catalog, error, loading and transfer views; network transactions are not exercised.",
+      "reason": "Offline gate plus canned catalog, error, loading and transfer views of the plugin catalog and hub; network transactions are not exercised.",
       "groups": [
-        "fixture-opds-browse",
-        "fixture-opds-empty",
-        "fixture-opds-error",
-        "fixture-opds-loading",
-        "fixture-opds-download",
-        "fixture-opds-bytes",
-        "fixture-opds-auth"
+        "fixture-plugin-browse",
+        "fixture-plugin-xml",
+        "fixture-plugin-lists",
+        "fixture-plugin-empty",
+        "fixture-plugin-error",
+        "fixture-plugin-loading",
+        "fixture-plugin-wifi",
+        "fixture-plugin-search",
+        "fixture-plugin-download",
+        "fixture-plugin-done",
+        "fixture-plugin-no-token",
+        "fixture-plugin-auth",
+        "fixture-hub-download",
+        "fixture-hub-done",
+        "fixture-hub-error",
+        "fixture-hub-loading"
       ]
     },
     {
@@ -87,7 +96,7 @@
       "activity": "Sleep"
     },
     {
-      "source": "src/activities/browser/OpdsBookBrowserActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/catalog/opds.rs",
       "status": "offline-gate",
       "groups": [
         "opds-offline",
@@ -100,7 +109,27 @@
         "fixture-opds-auth"
       ],
       "reason": "Offline gate plus canned catalog, error, loading and transfer views; network transactions are not exercised.",
-      "contract": "src/activities/CatalogActivity.cpp:52"
+      "contract": "rust/crates/xp-ffi/src/app/catalog/opds.rs:749"
+    },
+    {
+      "source": "src/activities/browser/OpdsBrowserNative.cpp",
+      "status": "shared-implementation",
+      "groups": [
+        "opds-offline",
+        "fixture-opds-browse",
+        "fixture-opds-empty",
+        "fixture-opds-error",
+        "fixture-opds-loading",
+        "fixture-opds-download",
+        "fixture-opds-bytes",
+        "fixture-opds-auth"
+      ],
+      "reason": "Native SD, LCP, settings and log leaves of the Rust OPDS browser; network transactions are not exercised."
+    },
+    {
+      "source": "src/activities/util/DetailsLaunch.cpp",
+      "status": "shared-implementation",
+      "reason": "Creates the native details page for Rust catalogs after an online response; no offline capture reaches it. The details fixtures build DetailsActivity directly."
     },
     {
       "source": "src/activities/boot_sleep/StartupResources.cpp",

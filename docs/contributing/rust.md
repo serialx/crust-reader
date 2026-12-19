@@ -896,7 +896,7 @@ buffer ownership, long writes and callback cancellation.
 
 ## HTTP transfer boundary
 
-`xp-ffi/src/http_transfer` owns HTTP transfer/resume, URL/header policy and WiFi guard ordering; `HttpDownloader` and `OpdsHttpTransport` retain the native consumer interfaces.
+`xp-ffi/src/http_transfer` owns HTTP transfer/resume, URL/header policy and WiFi guard ordering; `HttpDownloader` retains the native consumer interface, and the Rust OPDS browser calls `http_transfer::opds` directly.
 
 The [HTTP ABI](../../rust/crates/xp-ffi/include/xp_http_transfer.h) lends one request whose text, body and callbacks expire before the transfer returns; its five descriptors provide SDK socket/TLS/parser operations, HalFile operations, radio get/set, native `std::string` storage and diagnostics. Log strings stay in `src/network/HttpTransfer.cpp`; Rust selects the diagnostic events and their order.
 

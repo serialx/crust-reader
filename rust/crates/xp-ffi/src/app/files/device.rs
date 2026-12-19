@@ -296,3 +296,10 @@ impl application::Session for Screen {
 }
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 pub(in crate::app) use paint::replay;
+
+#[cfg(all(feature = "serial-control", not(feature = "app-test")))]
+impl crate::app::ControlScreen for Screen {
+    fn control_screen(&self) -> crate::app::session_name::Screen {
+        crate::app::session_name::Screen::Files
+    }
+}

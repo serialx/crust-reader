@@ -613,3 +613,10 @@ impl application::Session for Screen {
         }
     }
 }
+
+#[cfg(all(feature = "serial-control", not(feature = "app-test")))]
+impl crate::app::ControlScreen for Screen {
+    fn control_screen(&self) -> crate::app::session_name::Screen {
+        crate::app::session_name::Screen::Library
+    }
+}

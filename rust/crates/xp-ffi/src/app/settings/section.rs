@@ -288,3 +288,10 @@ impl Session for Editor {
         self.app.request(false);
     }
 }
+
+#[cfg(all(feature = "serial-control", not(feature = "app-test")))]
+impl crate::app::ControlScreen for Editor {
+    fn control_screen(&self) -> crate::app::session_name::Screen {
+        crate::app::session_name::Screen::Settings
+    }
+}

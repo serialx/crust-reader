@@ -387,3 +387,12 @@ impl Session for Screen {
         unsafe { (&*self.editor.get()).failed_push() }
     }
 }
+
+#[cfg(all(feature = "serial-control", not(feature = "app-test")))]
+impl crate::app::ControlScreen for Screen {
+    fn control_screen(&self) -> crate::app::session_name::Screen {
+        crate::app::session_name::Screen::Opds {
+            editor: self.popup.is_null(),
+        }
+    }
+}

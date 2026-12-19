@@ -194,7 +194,7 @@ unsafe fn receive_child_result(child: ChildTarget, consume: impl FnOnce(Activity
 // Sessions share lifecycle, never their model or rows.
 // The render task can observe a published session during enter and input.
 // Each screen must synchronize its own state and borrow the token only for paint.
-trait Session {
+trait Session: ControlScreen {
     fn facts(&self) -> abi::LegacyFacts;
     fn enter(&self, app: &App);
     fn input(&self, app: &App, input: xp_ui::model::Input);
@@ -2147,3 +2147,14 @@ mod serial_control;
 
 #[cfg(any(test, not(feature = "app-test")))]
 mod catalog;
+
+#[cfg(any(test, feature = "serial-control"))]
+mod session_name;
+
+// Only device control requires a name. Other builds keep the session vtable unchanged.
+trait ControlScreen {
+    #[cfg(all(feature = "serial-control", not(feature = "app-test")))]
+    fn control_screen(&self) -> session_name::Screen;
+}
+#[cfg(any(not(feature = "serial-control"), feature = "app-test"))]
+impl<T> ControlScreen for T {}

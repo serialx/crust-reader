@@ -357,3 +357,10 @@ impl Screen {
         self.save(unsafe { (*self.record.get()).selection })
     }
 }
+
+#[cfg(all(feature = "serial-control", not(feature = "app-test")))]
+impl crate::app::ControlScreen for Screen {
+    fn control_screen(&self) -> crate::app::session_name::Screen {
+        crate::app::session_name::Screen::Image
+    }
+}

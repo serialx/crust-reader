@@ -109,6 +109,8 @@ pub(in crate::app) trait Screen: Sized + 'static {
     const UI_KIND: u8;
 
     /// onEnter after the shell reserved its commands and reset selection.
+    /// When the command arena cannot be reserved the shell calls `back`
+    /// instead and never calls `enter`, as CatalogUiActivity::onEnter does.
     fn enter(&mut self, shell: &Shell<Self>);
     /// onExit before the shell's radio decision (Wi-Fi off and restart).
     fn exit(&mut self, shell: &Shell<Self>) {}
@@ -261,6 +263,10 @@ impl<S: Screen> Shell<S> {
     }
     /// lastDownloadStatus of the last `download`.
     pub(in crate::app) fn last_status(&self) -> i32 {
+        unimplemented!()
+    }
+    /// HttpDownloader::lastAnswerRedirected of the last `download`.
+    pub(in crate::app) fn last_redirected(&self) -> bool {
         unimplemented!()
     }
     /// cancelDownload; stays set after the transfer returns.

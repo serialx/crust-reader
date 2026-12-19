@@ -10,7 +10,7 @@ use std::{
     alloc::{GlobalAlloc, Layout, System},
     sync::atomic::{AtomicUsize, Ordering::Relaxed},
 };
-use xp_core::{json, xml};
+use xp_core::{json, utf8, xml};
 
 struct Faults;
 static ATTEMPTS: AtomicUsize = AtomicUsize::new(0);

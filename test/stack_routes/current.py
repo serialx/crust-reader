@@ -113,7 +113,8 @@ def qualify(spec, functions, blocks, att, work, proof):
         table = json.loads((work / "linked-epub-leaves.json").read_text())
         popup, = [slot for slot in table["leaves"] if slot["field"] == "popup_open"]
         offset = popup["index"] * 4
-        site = re.search(rf"lw\s+(\w+),{offset}\(\w+\)\n[^\n]*jalr\s+\1\b", blocks[section])
+        # objdump may annotate the load with an unrelated symbol comment.
+        site = re.search(rf"lw\s+(\w+),{offset}\(\w+\)[^\n]*\n[^\n]*jalr\s+\1\b", blocks[section])
         assert site, popup
         bind(section, popup["function"], "rust/crates/xp-ffi/src/app/settings/section.rs: popup_open")
         att["edges"] = [edge for edge in att["edges"] if edge["caller"] != section_factory]
@@ -777,6 +778,10 @@ def qualify(spec, functions, blocks, att, work, proof):
             if inner in chain:
                 i = chain.index(inner)
                 assert chain[i-1] == launch + "_FUN(XpAppLaunch const*)", label
+                if chain[i+1] not in functions:
+                    # Retired native targets (createKeyboard) are rebound later in audit.py.
+                    proof.setdefault("launch constructor left for later rebinding", []).append(label)
+                    continue
                 require(any(e["name"] == chain[i+1] for e in functions[chain[i-1]]["calls"]),
                         f"Missing launch call from {chain[i-1]} to {chain[i+1]}")
                 proof.setdefault("inlined launch constructor", {})[label] = chain[i+1]

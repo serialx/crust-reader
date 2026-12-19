@@ -96,13 +96,12 @@ struct CrossPointWebServerActivity : Activity {
     flag = join;
   }
 };
-enum class SettingsSection : uint8_t { End = 6 };
-struct SettingsActivity : Activity {
-  SettingsActivity(GfxRenderer&, MappedInputManager&, SettingsSection section) {
-    created = XP_APP_SETTINGS_SECTION;
-    flag = int(section);
-  }
-};
+enum class SettingAction {};
+std::unique_ptr<Activity> createSettingsChild(GfxRenderer&, MappedInputManager&, SettingAction action) {
+  created = XP_APP_SETTINGS_CHILD;
+  flag = int(action);
+  return std::make_unique<Activity>();
+}
 struct EpdFontFamily {
   enum class Style {};
 };

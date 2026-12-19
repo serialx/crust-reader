@@ -13,10 +13,12 @@
 
 #include "../opds_auth/Script.h"
 #include "network/OpdsHttpPhysical.h"
+#include "xp_catalog_physical.h"
 
 namespace {
 using namespace freeink::opds;
-using Fields = std::array<std::string, 9>;
+// Nine case fields, then the server's two custom header rows.
+using Fields = std::array<std::string, 13>;
 using Bytes = XpHttpBytes;
 using Native = XpHttpNativeText;
 bool active;
@@ -41,18 +43,66 @@ void auth(const HttpAuth& a) {
   field("");
 }
 
+// OpdsBookBrowserActivity::persistTokens at f02a9e88d:950-962 with
+// OPDS_TOKENS.put(tokenKey(), tokens) recorded field by field.
+// With OPDS_PERSIST_OUT set, each case's writes go to that file as one
+// hex-encoded line for test/settings_store opds-credentials. A static
+// buffer keeps the record outside the allocation meter.
+char persisted[1 << 20];
+size_t persistedLength, persistedCount;
+void recordHex(std::string_view s) {
+  static constexpr char digits[] = "0123456789abcdef";
+  assert(persistedLength + 2 * s.size() + 8 < sizeof(persisted));
+  persisted[persistedLength++] = '"';
+  for (const unsigned char c : s) {
+    persisted[persistedLength++] = digits[c >> 4];
+    persisted[persistedLength++] = digits[c & 15];
+  }
+  persisted[persistedLength++] = '"';
+}
+void persist(const OpdsClient& client, const std::string& key) {
+  persisted[persistedLength++] = persistedCount++ ? ',' : ' ';
+  persisted[persistedLength++] = '[';
+  recordHex(key);
+  for (const auto& value : {client.accessToken(), client.refreshToken(), client.refreshUrl()}) {
+    persisted[persistedLength++] = ',';
+    recordHex(value);
+  }
+  persisted[persistedLength++] = ']';
+  field("persist");
+  field(key);
+  field(client.accessToken());
+  field(client.refreshToken());
+  field(client.refreshUrl());
+  ++writes;
+}
+
 void oracle(const Fields& in) {
-  const auto& [kind, url, user, pass, lang, access, refresh, endpoint, root] = in;
+  const auto& [kind, url, user, pass, lang, access, refresh, endpoint, root, n0, v0, n1, v1] = in;
+  // onEnter at f02a9e88d:88-110 with OpdsServer::activeCustomHeaders and
+  // the token row read from OPDS_TOKENS.get(tokenKey()).
+  const std::string key = root + '\x1f' + user;
+  std::vector<HttpDownloader::Header> active;
+  active.reserve(2);
+  for (const auto& [name, value] : {std::pair{n0, v0}, std::pair{n1, v1}})
+    if (!name.empty()) active.emplace_back(name, value);
+  const auto normalizedUrl = root.empty() ? std::string() : UrlUtils::buildUrl(root, {});
   OpdsHttpTransport transport;
   OpdsClient client(transport);
-  client.setServer(root, user, pass, {{"X-Proxy", "one"}, {"X-Other", "two"}});
+  client.setServer(normalizedUrl, user, pass, active);
   client.setTokens(access, refresh, endpoint);
-  client.setAcceptLanguage(lang);
   client.resetAuthState();
+  client.setAcceptLanguage(lang);
   client.onStatus([](void*, ClientPhase phase) { number(static_cast<unsigned>(phase)); }, nullptr);
+  // fetchFeed at f02a9e88d:230-245: persist when an auth handshake ran.
+  const auto fetchFeed = [&](OpdsFeedParser& parser) {
+    const auto status = client.fetchFeed(url, parser);
+    if (client.tokensDirty()) persist(client, key);
+    return status;
+  };
   if (kind == "reload") {
     OpdsFeedParser first;
-    assert(client.fetchFeed(url, first) == OpdsClient::FetchStatus::Ok);
+    assert(fetchFeed(first) == OpdsClient::FetchStatus::Ok);
     assert(!first.takeEntries().empty());
   }
   const bool book = kind == "book";
@@ -64,25 +114,38 @@ void oracle(const Fields& in) {
     // device sends the file through CatalogActivity::downloadFile, which
     // adds only the heap gate, progress and the cancel flag.
     const bool cancelDownload = false;
+    int lastDownloadStatus = 0;
+    std::string statusMessage = "Book title";
     HttpDownloader::DownloadError result;
     for (int attempt = 0; attempt < 2; ++attempt) {
       {
         const freeink::opds::HttpAuth dlAuth = client.downloadAuth(url);
         std::vector<HttpDownloader::Header> headers = dlAuth.headers;
         if (!dlAuth.bearer.empty()) headers.push_back({"Authorization", "Bearer " + dlAuth.bearer});
+        // CatalogActivity::downloadFile at f02a9e88d:186-203.
+        lastDownloadStatus = 0;
         result = HttpDownloader::downloadToFile(url, "/book.epub", nullptr, nullptr, dlAuth.username, dlAuth.password,
                                                 headers);
+        if (result == HttpDownloader::HTTP_ERROR || result == HttpDownloader::UNAUTHORIZED)
+          lastDownloadStatus = HttpDownloader::lastStatus();
       }
       if (attempt != 0 || result != HttpDownloader::UNAUTHORIZED || HttpDownloader::lastStatus() != 401 ||
-          HttpDownloader::lastAnswerRedirected() ||
-          freeink::fetchOrigin(url) !=
-              freeink::fetchOrigin(root.empty() ? std::string() : UrlUtils::buildUrl(root, {})) ||
+          HttpDownloader::lastAnswerRedirected() || freeink::fetchOrigin(url) != freeink::fetchOrigin(normalizedUrl) ||
           cancelDownload)
         break;
+      std::string title = std::move(statusMessage);
       const bool authenticated = client.authenticateDownload(url);
+      statusMessage = std::move(title);
+      if (client.tokensDirty()) persist(client, key);
+      if (cancelDownload) {
+        result = HttpDownloader::ABORTED;
+        break;
+      }
       if (!authenticated) break;
     }
+    assert(statusMessage == "Book title");
     number(result);
+    number(lastDownloadStatus);
     number(HttpDownloader::lastStatus());
     number(HttpDownloader::lastAnswerRedirected());
   } else if (kind == "cover") {
@@ -133,7 +196,7 @@ void oracle(const Fields& in) {
     number(epub);
   } else {
     OpdsFeedParser parser;
-    const auto status = client.fetchFeed(url, parser);
+    const auto status = fetchFeed(parser);
     number(static_cast<unsigned>(status));
     if (status == OpdsClient::FetchStatus::Ok) {
       field(parser.getFeedTitle());
@@ -288,7 +351,35 @@ const XpHttpLeaves& leaves() {
   return table;
 }
 }  // namespace httptransfer
+namespace {
+// CatalogPhysical.cpp transfer storage. The file leaves above record each
+// operation, so the HalFile slot is only reserved space here.
+struct CatalogTransfer {
+  httptransfer::ClientStorage client;
+  alignas(8) std::byte file[64];
+  std::string disposition;
+};
+static_assert(sizeof(CatalogTransfer) <= XP_CATALOG_TRANSFER_WORDS * sizeof(void*) && alignof(CatalogTransfer) <= 8);
+}  // namespace
+
 extern "C" {
+// The shell's downloadFile reads only the heap facts and the transfer
+// storage. Both heap facts clear the floors, as on a device with room.
+const XpCatalogPhysical XP_CATALOG_PHYSICAL{
+    .heap = [](uint8_t) -> uint32_t { return 200000; },
+    .transfer_init =
+        [](void* storage, XpCatalogTransfer* out, uint8_t disposition) {
+          auto* transfer = new (storage) CatalogTransfer{};
+          if (disposition) transfer->client.disposition = &transfer->disposition;
+          *out = {&transfer->client, &transfer->file};
+        },
+    .transfer_disposition = [](const void* storage) -> XpHttpBytes {
+      const auto& value = static_cast<const CatalogTransfer*>(storage)->disposition;
+      return {reinterpret_cast<const uint8_t*>(value.data()), value.size()};
+    },
+    .transfer_destroy = [](void* storage) { std::destroy_at(static_cast<CatalogTransfer*>(storage)); },
+};
+const XpHttpLeaves* harnessLeaves() { return &httptransfer::leaves(); }
 void traceNumber(uint32_t n) { number(n); }
 void traceField(Bytes b) { record(b); }
 void tokenWrite() { ++writes; }
@@ -374,7 +465,7 @@ int main(int argc, char** argv) {
 
   while (std::cin.peek() != EOF) {
     Fields fields;
-    std::array<Bytes, 9> input;
+    std::array<Bytes, 13> input;
     for (size_t i = 0; i < fields.size(); ++i) {
       fields[i] = readField();
       input[i] = bytes(fields[i]);
@@ -394,12 +485,20 @@ int main(int argc, char** argv) {
     peak = base;
     checking = false;
     reload = fields[0] == "reload";
+    persistedLength = persistedCount = 0;
     oracle(fields);
+    if (const char* out = std::getenv("OPDS_PERSIST_OUT"); out && persistedCount) {
+      if (FILE* f = std::fopen(out, "a")) {
+        std::fprintf(f, "{\"seed\":[],\"writes\":[%.*s]}\n", static_cast<int>(persistedLength), persisted);
+        std::fclose(f);
+      }
+    }
     checking = true;
     assert(!active && step == script.size() && live == base);
     const size_t sdkPeak = peak - base;
     const auto expected = trace;
     const size_t baseline = live;
+    size_t absorbed = 0;
     const auto run = [&](size_t fault) {
       step = writes = allocations = 0;
       last = nullptr;
@@ -407,9 +506,15 @@ int main(int argc, char** argv) {
       trace.clear();
       peak = baseline;
       const bool ok = candidate(input.data(), wolf);
-      assert(ok == (fault == 0));
+      // Every fault releases all memory. Most end the case. The shipping
+      // browser absorbs a few: downloadBook's retry treats a failed
+      // authenticateDownload as "not signed in" and keeps the 401 result.
+      // A token write before the failing allocation is the shipping order:
+      // fetchFeed and downloadBook persist before the caller sees the error.
+      assert(fault != 0 || ok);
       assert(!active && live == baseline && rustLive == 0);
-      if (fault) assert(!writes && allocations == fault);
+      if (fault && ok) ++absorbed;
+      if (fault) assert(allocations >= fault);
     };
     run(0);
     if (step != script.size() || trace != expected) {
@@ -424,6 +529,6 @@ int main(int argc, char** argv) {
     for (size_t i = 1; i <= count; ++i) {
       run(i);
     }
-    std::cout << sdkPeak << " " << rustPeak << " " << count << std::endl;
+    std::cout << sdkPeak << " " << rustPeak << " " << count << " " << absorbed << std::endl;
   }
 }

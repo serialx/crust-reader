@@ -4,14 +4,24 @@ Run `RUSTC_BOOTSTRAP=1 python3 test/opds_client/compare.py` from the checkout
 with the pinned SDK and Rust toolchain, C++20 and Expat. Both configurations
 use synthetic replies. No socket, account, device or SD card is needed.
 
-The SDK path uses OpdsClient, OpdsHttpTransport and HttpDownloader. The
-Rust path implements the browser Client trait. Its visit fixture substitutes
-text storage, row presentation, token storage and the Details child. Both
-paths use the reader's Rust URL builder, catalog GET and direct form transfer
-with native string leaves. The fake records calls at the HTTP client, before
-socket framing. Basic is recorded as the two arguments to setBasicAuth.
-The SDK's implicit path uses the separate OPDS auth fake. Rust uses one
-physical send and borrows ordered header pairs before release.
+The SDK path uses OpdsClient, OpdsHttpTransport and HttpDownloader with
+the native browser steps copied from `OpdsBookBrowserActivity.cpp` at
+f02a9e88d: onEnter's set-up, fetchFeed with persistTokens, and
+downloadBook's loop through `CatalogActivity::downloadFile`. The Rust path
+compiles the shipping browser steps unchanged:
+`app/catalog/opds/requests.rs` (the server copy and token key, the client
+set-up of `Opds::connect`, `fetch` with the token write, and
+`download_book` with its one retry) and the shell's
+`shell/transfer.rs` and `shell/physical.rs`. `shipping.rs`, `catalog.rs`,
+`shell.rs` and `driver.rs` give them the firmware module tree. The
+stand-ins carry no credential decision: text storage, the shell's status
+line and model, the transfer storage of `CatalogPhysical.cpp`, and the
+store write, which records its four fields. Both paths use the reader's
+Rust URL builder, catalog GET and direct form transfer with native string
+leaves. The fake records calls at the HTTP client, before socket framing.
+Basic is recorded as the two arguments to setBasicAuth. The SDK's implicit
+path uses the separate OPDS auth fake. Rust uses one physical send
+(`Http::hop`) and borrows ordered header pairs before release.
 
 The `XP_OPDS_HTTP` table in `src/network/OpdsHttpPhysical.cpp` initializes one block
 allocated by Rust and lends the existing HTTP leaves. The firmware and
@@ -28,16 +38,30 @@ and independent download credentials. The synthetic late failures change
 the final status after delivering a 200 body to exercise parser reset.
 Credential scope cases deliberately include cross-host and plain HTTP
 password posts required for parity.
-The book, cover and license cases run the browser transfers of the
-Rust OPDS owner (`download_book`, `download_cover` and `fetch_license`
-in `http_transfer/opds.rs`) against the native browser code they
-replace, copied from `OpdsBookBrowserActivity.cpp` at f02a9e88d. They
-cover the one 401 retry and the cases without a retry: foreign
-origin, plain HTTP, redirected answer and a status other than 401.
+The book cases run the shipping download loop through the shell's
+`transfer::run` and compare the request, the one 401 retry with the
+redirect flag and origin check, the token write after the sign-in,
+`lastDownloadStatus` and the downloader status. Cover and license run
+`download_cover` and `fetch_license` from `http_transfer/opds.rs`. Server
+cases cover inactive header rows, a URL that normalizes, plain HTTP
+servers with basic, bearer, refresh and implicit sign-in, and the token key
+of a guest. A fault that the shipping code absorbs (a failed
+authenticateDownload counts as "not signed in") still has to release all
+memory; the fourth JSON column counts those faults.
+
+Pass `--store-oracle <dir>/oracle` with the binary that
+`test/settings_store/run.py --build <dir>` builds. Every case's token
+writes are then replayed on `OPDS_TOKENS.put` and on
+`settings/browser.rs`, and the token file is compared byte for byte after
+each write, also with a failing SD write. The settings_store oracle
+compares the LCP passphrase and device identity files the same way.
+Not covered on host: the LCP license fulfilment POST, enrolment and
+unlock requests (they need a release key, which a fixture must not
+contain), and the shell's progress pump and cancel button.
 File leaves record their operations instead of writing files. Never print traces or input payloads.
 
-Each JSON row gives SDK peak bytes, Rust peak bytes and the number of
-Rust allocations failed individually. The meter counts live requested
+Each JSON row gives SDK peak bytes, Rust peak bytes, the number of
+Rust allocations failed individually and the faults absorbed. The meter counts live requested
 C++ new and Rust allocator bytes, including simultaneous old and new
 storage during growth. It excludes script and trace storage, stack, C
 library malloc outside new, padding, TLS and the real socket/header store.

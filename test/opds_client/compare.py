@@ -1,6 +1,7 @@
 """Byte comparison stays inside the executable. Never print request material."""
 from pathlib import Path
 import json
+import os
 import struct
 import subprocess
 import tempfile
@@ -33,8 +34,9 @@ def challenge(kind, url, refresh="", basic=False):
 
 
 def cases(wolf):
-    def case(name, *steps, kind="feed", url=ROOT, tokens=("", "", ""), user="r+ é", password="fixture&?", lang="fr-CA,en;q=0.8"):
-        return name, (kind, url, user, password, lang, *tokens, ROOT), steps
+    def case(name, *steps, kind="feed", url=ROOT, tokens=("", "", ""), user="r+ é", password="fixture&?", lang="fr-CA,en;q=0.8",
+             root=ROOT, headers=("X-Proxy", "one", "X-Other", "two")):
+        return name, (kind, url, user, password, lang, *tokens, root, *headers), steps
 
     yield case("initial-basic", FEED)
     yield case("language-json", JSON)
@@ -128,6 +130,24 @@ def cases(wolf):
         yield case(kind + "-exact-cap", (200, pub.rjust(16384) + "extra", []), kind=kind)
         yield case(kind + "-over-cap", (200, " " * 16384 + pub, []), kind=kind)
         yield case(kind + "-denied", DENIED, kind=kind)
+    # The shipping set-up of Opds::connect: inactive header rows, a server
+    # URL that normalizes, a plain HTTP server, and the token key with an
+    # empty user name.
+    yield case("headers-first-inactive", FEED, headers=("", "skip", "X-Other", "two"))
+    yield case("headers-none", JSON, headers=("", "a", "", "b"), tokens=TOKENS)
+    yield case("book-headers-inactive", DENIED, TOKEN, book, kind="book", tokens=TOKENS, headers=("", "x", "X-Other", "two"))
+    yield case("root-userinfo-normalized", DENIED, BASIC, FEED, root="HTTPS://x@A.TEST:443/feed")
+    yield case("book-root-userinfo-retry", DENIED, TOKEN, book, kind="book", tokens=TOKENS, root="HTTPS://x@A.TEST:443/feed")
+    yield case("plain-http-server-basic", DENIED, BASIC, FEED, url="http://a.test/feed", root="http://a.test/feed")
+    yield case("plain-http-server-bearer", JSON, url="http://a.test/feed", root="http://a.test/feed", tokens=TOKENS)
+    yield case("plain-http-server-refresh", DENIED, TOKEN, JSON, url="http://a.test/feed", root="http://a.test/feed",
+               tokens=("old", "r", "http://a.test/session"))
+    yield case("book-plain-http-server-retry", DENIED, TOKEN, book, kind="book", url="http://a.test/b.epub",
+               root="http://a.test/feed", tokens=("old", "r", "http://a.test/session"))
+    yield case("guest-token-key", DENIED, TOKEN, FEED, user="", password="", tokens=TOKENS)
+    yield case("book-redirect-then-ok", redirect("/b2.epub"), book, kind="book", tokens=TOKENS)
+    yield case("book-redirect-foreign-basic", redirect(FOREIGN), book, kind="book")
+    yield case("book-password-login-retry", DENIED, oauth, TOKEN, book, kind="book")
     login = challenge("implicit", "/login", basic=True)
     if not wolf:
         yield case("no-wolfssl-no-request", DENIED, login)
@@ -144,6 +164,9 @@ def cases(wolf):
     yield case("implicit-rejected", DENIED, login, page, page)
     yield case("implicit-too-many-hops", DENIED, login, *([redirect("/login")] * 10))
     yield case("implicit-page-cap", DENIED, login, (200, " " * 16384 + FORM, []))
+    # Http::hop through downloadBook's one retry, and on a plain HTTP server.
+    yield case("book-implicit-retry", DENIED, login, page, done, book, kind="book")
+    yield case("implicit-plain-http-server", DENIED, login, page, done, JSON, url="http://a.test/feed", root="http://a.test/feed")
 
 
 def num(n):
@@ -155,8 +178,11 @@ def field(s):
     return num(len(data)) + data
 
 
-def run(directory):
+def run(directory, store_oracle=None):
     subprocess.run([directory / "wolf", "--sizes"], stdout=sys.stderr, check=True)
+    writes = directory / "persisted.jsonl"
+    writes.unlink(missing_ok=True)
+    env = dict(os.environ, OPDS_PERSIST_OUT=str(writes))
     peaks = {}
     for wolf in (True, False):
         exe = directory / ("wolf" if wolf else "plain")
@@ -168,14 +194,25 @@ def run(directory):
                 data += num(status) + field(page) + num(len(headers))
                 for key, value in headers:
                     data += field(key) + field(value)
-            result = subprocess.run([exe], input=data, stdout=subprocess.PIPE)
+            result = subprocess.run([exe], input=data, stdout=subprocess.PIPE, env=env)
             if result.returncode:
                 raise SystemExit("failed " + name)
             peaks[name] = list(map(int, result.stdout.split()))
     print(json.dumps(peaks, indent=2))
+    if store_oracle:
+        # Replay every case's token writes on OPDS_TOKENS.put and on
+        # settings/browser.rs put_tokens, comparing the file after each.
+        lines = writes.read_text()
+        out = subprocess.run([store_oracle, "opds-credentials"], input=lines, text=True,
+                             stdout=subprocess.PIPE, check=True).stdout.splitlines()
+        assert len(out) == lines.count("\n") and all(json.loads(r)["valid"] for r in out)
+        total = sum(json.loads(r)["writes"] for r in out)
+        print(f"token files matched native bytes for {len(out)} writing cases, {total} writes", file=sys.stderr)
 
 
 if __name__ == "__main__":
+    # --store-oracle: the test/settings_store oracle binary (run.py --build).
+    oracle = sys.argv[sys.argv.index("--store-oracle") + 1] if "--store-oracle" in sys.argv else None
     with tempfile.TemporaryDirectory() as temp:
         subprocess.run(["sh", HERE / "build.sh", temp], check=True)
-        run(Path(temp))
+        run(Path(temp), oracle)

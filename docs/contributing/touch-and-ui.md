@@ -64,9 +64,9 @@ X3, the display receipt until the owner drops.
 
 | Caller | Launch sites | Use |
 |---|---|---|
-| [Library session](../../rust/crates/xp-ffi/src/app/library_list/session.rs) | 350 | Search |
-| [CatalogActivity](../../src/activities/CatalogActivity.cpp) | 73 | Online catalog search |
-| [OpdsBookBrowserActivity](../../src/activities/browser/OpdsBookBrowserActivity.cpp) | 618 | LCP passphrase |
+| [Library session](../../rust/crates/xp-ffi/src/app/library_list/session.rs) | 379 | Search |
+| [CatalogActivity](../../src/activities/CatalogActivity.cpp) | 86 | Online catalog search |
+| [OpdsBookBrowserActivity](../../src/activities/browser/OpdsBookBrowserActivity.cpp) | 684 | LCP passphrase |
 | [OPDS server editor](../../rust/crates/xp-ffi/src/app/catalog/editor.rs) | `Editor::push` | Six server fields |
 | [OPDS server list](../../rust/crates/xp-ffi/src/app/catalog/device.rs) | `Screen::activate` | Download folder |
 

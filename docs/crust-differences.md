@@ -36,7 +36,7 @@ shows the rebuilding message before the list.
 This is an upstream bug. In CrossPoint commit `42d58daaa`,
 `LibraryListActivity.cpp:90` requests a refresh through
 `UiTabListActivity.cpp:25` and `UiListActivity.cpp:32`.
-`LibraryListActivity.cpp:119` requests another. Crust commit `406068d95`
+`LibraryListActivity.cpp:119` requests another. Crust commit `d77451780`
 combines the two requests.
 
 ## LCP-protected books

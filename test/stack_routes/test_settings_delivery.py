@@ -61,6 +61,23 @@ class Delivery(unittest.TestCase):
         self.assertIn("1004: 8782 jr a5", proof)
         self.assertIn("legacy+32 = 0x1234", proof)
 
+    def test_shared_unlabelled_transfer(self):
+        block = """1000 <caller>:
+1000: 5110 lw a2,32(a0)
+1002: 4581 li a1,0
+1004: 9602 jalr a2
+1006: 5110 lw a2,32(a0)
+1008: 8522 mv a0,s0
+100a: bd55 j 1004 <caller+0x4>"""
+        sites = {"1000": "TextClosed", "1006": "Legacy"}
+        proof = self.bind(block, sites)
+        self.assertIn("100a: bd55 j 1004", proof)
+        self.assertEqual(proof.count("1004: 9602 jalr a2"), 2)
+        for old, new in (("j 1004", "j 1002"), ("jalr a2", "jalr a3"), ("mv a0", "mv a2"),
+                         ("j 1004", "jalr a2"), ("li a1", "li a2")):
+            with self.subTest(new=new), self.assertRaises((AssertionError, ValueError)):
+                self.bind(block.replace(old, new), sites)
+
     def test_split_dispatch(self):
         proof = self.bind(SPLIT)
         for token in ("TextClosed at", "Legacy at", "1000:", "1004:", "1006:", "100a:"):

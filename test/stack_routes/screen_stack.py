@@ -196,10 +196,11 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
     assert (image.digest == BASE) == (mode == "base")
     routes = measured["routes"]
     if mode != "base":
-        # The pinned image predates the Files and Library session routes. Require every
+        # The pinned image predates the Files, Library and OPDS session routes. Require every
         # new chain and charge it as growth with the full 800-byte reserve.
         for name in read(PIN.with_name("totals.json"))["routes"]:
-            if name.startswith(("files-", "library-create-", "library-popup-", "library-split-", "library-replay-")):
+            if name.startswith(("files-", "library-create-", "library-popup-", "library-split-", "library-replay-",
+                                "opds-list-", "opds-keyboard-")):
                 base["routes"][name] = 0
                 base["matched"]["paired/" + name] = 0
     assert routes.keys() == base["routes"].keys()

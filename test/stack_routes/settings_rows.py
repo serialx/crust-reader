@@ -171,6 +171,27 @@ def bind_delivery(im, caller, deliver):
         assert arm and arm not in records, (caller, line, location)
         records[arm] = (i, (load or jump.search(line))[1], line, location)
 
+    # LLVM can fold both calls into one unlabelled jalr. Require a fall-through
+    # from one checked load and a direct jump from the other to that exact PC.
+    shared = {}
+    if not transfers and loads.keys() == {"TextClosed", "Legacy"}:
+        paths = {}
+        for arm, (start, _, _, _) in loads.items():
+            for i in range(start + 1, len(instructions)):
+                line = instructions[i].strip()
+                if re.match(r"^[0-9a-f]+:\s+[0-9a-f]+\s+(?:b\w+|j|jr|jal|jalr|ret)\b", line):
+                    direct = re.search(r"\bj\s+([0-9a-f]+)\b", line)
+                    paths[arm] = (i, direct[1] if direct else line.split(":")[0], bool(direct))
+                    break
+        assert len(paths) == 2 and sum(p[2] for p in paths.values()) == 1, paths
+        pc, = {p[1] for p in paths.values()}
+        call, = [line for _, line in candidates if line.startswith(pc + ":")]
+        indirect = jump.search(call)
+        assert indirect, call
+        for arm, (i, _, direct) in paths.items():
+            transfers[arm] = (i, indirect[1], call, None)
+            if direct:
+                shared[arm] = instructions[i].strip()
     assert loads and loads.keys() == transfers.keys(), (caller, loads, transfers)
     evidence = [f"{table}+32 = {target:#x}"]
     for arm, (i, register, load, location) in loads.items():
@@ -190,6 +211,8 @@ def bind_delivery(im, caller, deliver):
                 assert re.search(r"\bjr\s+t0$", body[-1]), helper[1]
                 assert not any(writes.search(op) or branch.search(op) for op in body[:-1]), helper[1]
                 evidence.append(line.strip())
+        if arm in shared:
+            evidence.append(shared[arm])
         evidence.append(transfer)
     im.proof[caller, deliver] = evidence
 

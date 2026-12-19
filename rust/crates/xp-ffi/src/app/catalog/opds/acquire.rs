@@ -1,6 +1,7 @@
 //! Book acquisition: plain downloads (downloadBook), LCP fulfilment and the
 //! passphrase unlock (downloadLcpBook, requestLcpUnlock, startLcpUnlock,
 //! promptLcpPassphrase) and the device enrolment of LcpDevice.cpp.
+use super::requests::{self, ShellDownloads};
 use super::*;
 use crate::web_jobs::lcp::{self, Op};
 use core::{ffi::c_void, mem::MaybeUninit};
@@ -66,41 +67,6 @@ fn download_result(code: u32) -> Download {
     }
 }
 
-/// CatalogActivity::downloadFile for the shared download loop.
-struct ShellDownloads<'a> {
-    shell: &'a Shell<Opds>,
-    dest: &'a [u8],
-    disposition: Option<&'a mut Text>,
-}
-impl Downloads for ShellDownloads<'_> {
-    fn download(
-        &mut self,
-        url: &[u8],
-        user: &[u8],
-        password: &[u8],
-        headers: &[(&[u8], &[u8])],
-    ) -> u32 {
-        self.shell.download(Transfer {
-            url,
-            dest: self.dest,
-            user,
-            password,
-            headers,
-            post: None,
-            disposition: self.disposition.as_deref_mut(),
-        }) as u32
-    }
-    fn last_status(&self) -> i32 {
-        self.shell.last_status()
-    }
-    fn last_redirected(&self) -> bool {
-        self.shell.last_redirected()
-    }
-    fn cancelled(&self) -> bool {
-        self.shell.cancel_requested()
-    }
-}
-
 impl Opds {
     /// downloadBook.
     pub(super) fn download_book(&mut self, shell: &Shell<Self>, book: details::Book) {
@@ -158,22 +124,7 @@ impl Opds {
                 dest: path.bytes(),
                 disposition: server_name.then_some(&mut disposition),
             };
-            http_opds::download_book(
-                client,
-                &url,
-                &account.normalized,
-                &mut downloads,
-                |client, d| {
-                    let mut title = Text::default();
-                    d.shell.status(&mut title);
-                    let authenticated = matches!(client.authenticate_download(&url), Ok(true));
-                    d.shell.set_status(title.bytes());
-                    if client.dirty() {
-                        save_tokens(account, client);
-                    }
-                    authenticated
-                },
-            )
+            requests::download_book(client, account, &url, &mut downloads)
         };
         let mut result = match result {
             Ok(code) => download_result(code),

@@ -7,10 +7,10 @@ use super::shell::{
     Download, Footer, Keyboard, Label, Returned, Row, Rows, Screen, Shell, Transfer,
 };
 use crate::app::{abi, app, resources::Text, ActivityResult, Owner};
-use crate::http_transfer::opds::{self as http_opds, Downloads, Http};
+use crate::http_transfer::opds::{self as http_opds, Http};
 use crate::opds::{
     browse,
-    client::{Auth, Client, Failure, Phase, Server, Tokens},
+    client::{Auth, Client, Failure, Phase},
     Blocks, Draft, Entry, Feed, Kind, MAX_ENTRIES,
 };
 use crate::settings::opds::{browser as stores, device::XP_OPDS_STORAGE as SERVERS};
@@ -28,7 +28,9 @@ mod details;
 mod native;
 #[cfg(feature = "ui-oracle")]
 mod oracle;
+mod requests;
 use native::{log, Log, XP_OPDS_BROWSER as IO};
+use requests::Account;
 
 const GO_HOME_MS: u32 = 1000;
 const SEE_ALL_ID: &[u8] = b"opds:group-self";
@@ -69,21 +71,6 @@ fn phase(phase: Phase) {
         });
         shell.request(true);
     }
-}
-
-/// The OpdsServer copy taken at construction, and the strings the client
-/// borrows. Boxed so the borrows stay valid while the screen moves.
-struct Account {
-    name: Text,
-    url: Text,
-    username: Text,
-    password: Text,
-    header: [(Text, Text); 2],
-    // UrlUtils::buildUrl(server.url, "") or empty.
-    normalized: Vec<u8>,
-    language: Vec<u8>,
-    // tokenKey(): url, unit separator, username.
-    key: Vec<u8>,
 }
 
 /// Render-visible rows. Read under the visit lock with the painted state.
@@ -264,21 +251,6 @@ impl Rows for Page {
     }
 }
 
-/// persistTokens: write the client's tokens under the server key.
-fn save_tokens(account: &Account, client: &Client<'static, Http>) -> bool {
-    let tokens = &client.tokens;
-    let ok = stores::put_tokens(
-        &account.key,
-        &tokens.access,
-        &tokens.refresh,
-        &tokens.endpoint,
-    );
-    if !ok {
-        log(Log::TokensFailed, c(&account.url), ptr::null(), 0);
-    }
-    ok
-}
-
 /// One feed location in the navigation history.
 #[derive(Default)]
 struct Location {
@@ -349,12 +321,7 @@ fn new_screen(account: Account) -> Option<(Opds, Page)> {
     let mut account =
         unsafe { crate::app::stable_owner::allocate(|p: *mut Account| p.write(account)) }?;
     let name = Text::copy(account.name.bytes()).ok()?;
-    let key = &mut account.key;
-    let (url, username) = (account.url.bytes(), account.username.bytes());
-    key.try_reserve_exact(url.len() + 1 + username.len()).ok()?;
-    key.extend_from_slice(url);
-    key.push(0x1f);
-    key.extend_from_slice(username);
+    account.set_key()?;
     let screen = Opds {
         client: None,
         headers: Vec::new(),
@@ -389,16 +356,9 @@ impl Opds {
     /// Configure the client for this server (onEnter). The OPDS HTTP client
     /// block is allocated here; a failure leaves the browser on its error.
     fn connect(&mut self) -> bool {
-        let account: &'static Account = unsafe { &*ptr::from_ref(&*self.account) };
-        let mut headers = Vec::new();
-        if headers.try_reserve_exact(2).is_err() {
+        let Some(headers) = self.account.headers() else {
             return false;
-        }
-        for (name, value) in &account.header {
-            if !name.is_empty() {
-                headers.push((name.bytes(), value.bytes()));
-            }
-        }
+        };
         self.headers = headers;
         let Ok(http) = Http::new(blocks, phase) else {
             return false;
@@ -412,57 +372,20 @@ impl Opds {
         if browse::accept_language(code, &mut language).is_err() {
             return false;
         }
-        let Some(tokens) = stores::tokens(&account.key) else {
+        let Some(tokens) = stores::tokens(&self.account.key) else {
             return false;
         };
-        let [access, refresh, endpoint] = tokens;
-        let client = Client::new(
-            http,
-            Server {
-                url: b"",
-                username: b"",
-                password: b"",
-                headers: &[],
-                language: b"",
-                implicit_version: None,
-            },
-            Tokens {
-                access,
-                refresh,
-                endpoint,
-            },
-        );
-        let mut normalized = Vec::new();
-        if !account.url.is_empty() {
-            use crate::opds::client::Transport;
-            match client.http.resolve(account.url.bytes(), b"") {
-                Ok(url) => normalized = url,
-                Err(_) => return false,
-            }
-        }
-        self.account.language = language;
-        self.account.normalized = normalized;
-        let mut client = client;
-        let account: &'static Account = unsafe { &*ptr::from_ref(&*self.account) };
         let headers: &'static [(&[u8], &[u8])] = unsafe { &*ptr::from_ref(&self.headers[..]) };
         let version = unsafe { IO.implicit_version };
-        client.server = Server {
-            url: &account.normalized,
-            username: account.username.bytes(),
-            password: account.password.bytes(),
-            headers,
-            language: &account.language,
-            implicit_version: (!version.is_null()).then(|| native::bytes(version)),
+        let implicit = (!version.is_null()).then(|| native::bytes(version));
+        let Some(client) = self
+            .account
+            .configure(http, headers, language, tokens, implicit)
+        else {
+            return false;
         };
-        client.reset_auth();
         self.client = Some(client);
         true
-    }
-
-    /// persistTokens.
-    fn persist_tokens(&mut self) -> bool {
-        let client = self.client.as_ref().expect("client exists after enter");
-        save_tokens(&self.account, client)
     }
 
     /// releaseEntries.
@@ -509,11 +432,11 @@ impl Opds {
             shell.fail(STR_MEMORY_ERROR, b"");
             return;
         };
-        let result = self.client().fetch(&url);
-        if self.client().dirty() {
-            self.persist_tokens();
-        }
-        match result {
+        let Opds {
+            client, account, ..
+        } = self;
+        let client = client.as_mut().expect("client exists after enter");
+        match requests::fetch(client, account, &url) {
             Ok(feed) => self.show(shell, feed),
             Err(failure) => self.fetch_failed(shell, failure),
         }

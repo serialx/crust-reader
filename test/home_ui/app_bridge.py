@@ -34,6 +34,8 @@ source = source.replace('case XP_APP_DETAILS:', """case XP_APP_OPDS: {
               return makeUniqueNoThrow<LibraryListActivity>(renderer, input);
             case XP_APP_OPDS_PICKER:
               return makeUniqueNoThrow<OpdsServerListActivity>(renderer, input, true);
+            case XP_APP_PLUGINS:
+              return makeUniqueNoThrow<PluginCatalogActivity>(renderer, input, true);
             case XP_APP_DETAILS:""", 1)
 source = source.replace('// FILE_CONSTRUCTOR', method((ROOT/'test/home_ui/native_files.inc').read_text(), 'FileBrowserActivity::FileBrowserActivity('))
 keyboard = (ROOT/'src/activities/util/KeyboardEntryActivity.cpp').read_text()

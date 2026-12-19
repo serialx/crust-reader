@@ -1,6 +1,19 @@
 import json
 
 
+def file_get_kind(name):
+    """The four recorded names bind_file_get renames in a plugin download."""
+    if name.startswith("PluginCatalogActivity::downloadBook(") and "::{lambda" in name:
+        return "closure"
+    if name.startswith("CatalogActivity::downloadFile("):
+        return "catalog"
+    if name.startswith(("HttpDownloader::postToFile(", "HttpDownloader::downloadToFile(")):
+        return "get"
+    if name.startswith("std::_Function_handler<void (unsigned int, unsigned int), CatalogActivity::downloadFile("):
+        return "progress"
+    return None
+
+
 def bind_file_get(spec, linked, work, attestations):
     owner = "PluginCatalogActivity::downloadBook(PluginCatalogActivity::Item const&)"
     old_closure = owner + "::{lambda()#1}::operator()() const"

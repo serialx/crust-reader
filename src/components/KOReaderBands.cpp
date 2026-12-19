@@ -18,7 +18,20 @@ namespace {
 struct Bindings {
   const XpUiPaint& paint;
   const XpKoLabels& labels;
+  const HeaderSample* header = nullptr;
 };
+
+// CatalogUiActivity::renderCatalogPopup: the title keeps the presented header sample.
+void frozenTitle(SleepListLeaf& leaf, const HeaderSample* header, bool search) {
+  leaf.kind = SleepListLeaf::Kind::Custom;
+  leaf.back = search;
+  leaf.labels[2] = reinterpret_cast<const char*>(header);
+  leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
+                   const SleepListLeaf& l) {
+    return frame.screenHeader(c, clip, l.labels[0], nullptr, true, l.back ? &icon_search_32 : nullptr,
+                              reinterpret_cast<const HeaderSample*>(l.labels[2]));
+  };
+}
 
 bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
   const auto& b = *static_cast<Bindings*>(raw);
@@ -26,6 +39,10 @@ bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
   const uint8_t* mask = nullptr;
   switch (b.labels.resolve(view, &c, leaf.labels, &mask)) {
     case XP_KO_TITLE:
+      if (b.header) {
+        frozenTitle(leaf, b.header, false);
+        break;
+      }
       leaf.kind = SleepListLeaf::Kind::Header;
       leaf.back = true;
       break;
@@ -64,6 +81,10 @@ bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
     case XP_KO_LABEL:
       break;
     case XP_KO_SEARCH_TITLE:
+      if (b.header) {
+        frozenTitle(leaf, b.header, true);
+        break;
+      }
       leaf.kind = SleepListLeaf::Kind::Custom;
       leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
                        const SleepListLeaf& l) {
@@ -121,8 +142,11 @@ bool KOReaderBands::deliver(const XpUiScene& scene, const XpUiPaint& paint, cons
 
 bool KOReaderBands::prepare(ListBandPresentation& frame, const XpUiScene& scene, const XpUiPaint& paint,
                             const XpKoLabels& labels) const {
-  Bindings bindings{paint, labels};
   using Receipt = ListBandPresentation::Receipt;
+  // Copy the sample first: the new receipt may reuse the presented slot.
+  HeaderSample header{};
+  if (labels.header) header = static_cast<const Receipt*>(labels.header)->status;
+  Bindings bindings{paint, labels, labels.header ? &header : nullptr};
   // The OPDS list provides this much aligned space when the arena is full.
   static_assert(sizeof(Receipt) <= 16 * sizeof(uintptr_t) && alignof(Receipt) <= alignof(uintptr_t));
   // Preserve the section adapter's receipt threshold (three extra pointers).
@@ -134,7 +158,7 @@ bool KOReaderBands::prepare(ListBandPresentation& frame, const XpUiScene& scene,
     slot = const_cast<XpUiCommand*>(scene.commands) + capacity - slots;
   else if (!scene.interaction_count)
     slot = unusedHits;
-  if (slot) frame.record(*::new (slot) Receipt{source, {}, 0, scene.command_count});
+  if (slot) frame.record(*::new (slot) Receipt{source, header, 0, scene.command_count});
   return frame.collect(paint, slot != nullptr) && frame.freezeResources(freeze, &bindings) && frame.install() &&
          (!settings || !slot || frame.listWindow(ListBandPresentation::WindowScreen::PopupUnderlay));
 }

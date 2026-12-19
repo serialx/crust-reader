@@ -59,14 +59,14 @@ class Review(unittest.TestCase):
                  'wifiSelectionCancelled', 'launchSearch', 'catalogEffect', 'beginDownload',
                  'onDownloadProgress', 'downloadFile', 'finishDownload']
         callbacks = [method(catalog, '::' + name + '(') for name in names]
-        hub = source('src/activities/settings/PluginHubInstallActivity.cpp')
+        hub = source('test/plugin_catalog/native/PluginHubInstallActivity.cpp')
         callbacks.append(method(hub, '::wifiSelectionCancelled('))
         fixture = (ROOT / 'test/ui_catalog/network_fixture.inc').read_text()
         self.compile_run(fixture.replace('// NETWORK_METHODS', '\n'.join(callbacks)))
 
     def test_popup_open_orders_publication_without_waiting_for_panel(self):
         ui = source('src/activities/CatalogUiActivity.cpp')
-        plugin = source('src/activities/plugins/PluginCatalogActivity.cpp')
+        plugin = source('test/plugin_catalog/native/PluginCatalogActivity.cpp')
         render = '\n'.join(method(ui, '::' + name + '(') for name in
                            ['render', 'updateRust', 'publishCatalogScene', 'closeRouting'])
         activate = method(plugin, '::activateIndex(')
@@ -207,7 +207,7 @@ int main(){
                          .replace('// CATALOG_METHODS', callbacks))
 
     def test_unauthorized_back_follows_production_callback(self):
-        plugin = source('src/activities/plugins/PluginCatalogActivity.cpp')
+        plugin = source('test/plugin_catalog/native/PluginCatalogActivity.cpp')
         methods = '\n'.join(method(plugin, '::' + name + '(') for name in
                             ['fetchBrowseResponse', 'performSearch', 'onBackButton', 'exitCatalog'])
         self.compile_run(r'''

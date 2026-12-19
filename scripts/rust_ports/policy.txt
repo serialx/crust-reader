@@ -132,6 +132,7 @@ import XP_SOURCE_COVER # Lend display band status, HAL files, GIF lock and limit
 import XP_WIFI_STORAGE # Wi-Fi file buffer, HAL I/O, blocking locks, diagnostics, eFuse MAC and mbedTLS. No callback into Rust.
 import XP_WIFI_MUTEX # Allocate and release a private static FreeRTOS mutex for the reader Wi-Fi owner. No Rust callbacks.
 import XP_PLUGIN_OUTBOX # Subscriber and renderer loans, bounded HAL reads, native string and file scratch, SDK transport and diagnostics. No Rust target.
+import XP_PLUGIN_PHYSICAL # Plugin catalog leaves: SD files and plugin roots, settings flags and the Hub prompt field, MD5, the library dirty loan, the plugin event codec and append loans and subscription view, catalog TLS session, the pluginhttp request exchange (run by xp_plugin_exchange, as the event outbox does), README read services and its log lines, firmware identity strings. No Rust targets.
 import XP_WIFI_PHYSICAL # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import fiFontFree # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import fiFontMalloc # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
@@ -704,12 +705,6 @@ owned Legacy.create xp_json_element json # Font settings iterates ab03492a manif
 owned Legacy.create xp_json_cstring json # The ab03492a font catalog copies decoded display bytes into its final arena.
 owned Legacy.create xp_json_text_equal json # Font settings compares ab03492a script tags without allocating temporary strings.
 owned Legacy.create xp_json_u32 json # Font settings checks ab03492a version, size and CRC integer fields.
-owned Legacy.create xp_json_slice_count json # Count retained config fields or list rows before reserving their output.
-owned Legacy.create xp_json_slice_document json # Validate a complete plugin manifest or configuration before reading it.
-owned Legacy.create xp_json_slice_integer json # Apply the existing numeric conversion to an event or catalog field.
-owned Legacy.create xp_json_slice_member json # Select a field from the validated plugin input.
-owned Legacy.create xp_json_slice_next json # The catalog reads array elements directly from the manifest.
-owned Legacy.create xp_json_slice_text json # Copy decoded plugin text into the native output owner.
 owned Legacy.create xp_store_ble_write json # Emit the bounded BLE settings fields inside the settings root.
 owned Legacy.create xp_store_input json # Validate the saved document in the shared persistence adapter.
 owned Legacy.create xp_store_output json # Initialize the store writer with the native append sink.

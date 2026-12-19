@@ -1,16 +1,22 @@
 use super::*;
+use xp_core::json::reader;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Failure {
     File,
     Http(i32),
+    // A file transfer result (HttpDownloader numbers) and lastDownloadStatus.
+    Transfer(u32, i32),
     TooLarge,
+    #[cfg_attr(not(test), allow(dead_code))] // The host transport's cancel.
     Cancelled,
     Reparse,
 }
 use Failure::*;
 
+#[cfg(test)]
 const HUB: &[u8] = b"/.crosspoint/plugins/pluginhub";
+#[cfg(test)]
 const MARKER: &[u8] = b"/.crosspoint/plugins/pluginhub/.installing";
 
 fn get(url: Bytes) -> RequestBytes {
@@ -23,10 +29,12 @@ fn get(url: Bytes) -> RequestBytes {
         basic: None,
     }
 }
+#[cfg(test)]
 fn staged(file: &str) -> Bytes {
     [HUB, b"/", file.as_bytes(), b".new"].concat()
 }
 
+#[cfg(test)]
 impl<C: Hal> Hub for Binding<'_, C> {
     type Failure = Failure;
     fn prepare_directories(&mut self) -> Result<bool, Failure> {
@@ -86,6 +94,63 @@ fn dest(doc: &Document, vars: &ContextVars) -> Result<Bytes, Failure> {
     join(&[&doc.dest]).ok_or(File)
 }
 
+/// httpStatusDetail.
+fn status_detail(status: i32) -> Bytes {
+    let mut digits = [0u8; 12];
+    let mut n = status.unsigned_abs();
+    let mut at = digits.len();
+    loop {
+        at -= 1;
+        digits[at] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    let sign: &[u8] = if status < 0 { b"-" } else { b"" };
+    join(&[b"HTTP ", sign, &digits[at..]]).unwrap_or_default()
+}
+/// httpFailureDetail: the status, plus the reason a JSON answer gives in
+/// "error" or "message", cut to 120 bytes on a UTF-8 boundary.
+fn failure_detail(status: i32, body: &[u8]) -> Bytes {
+    let mut detail = status_detail(status);
+    let Ok(doc) = crate::json::Value::parse(body, reader::MAX_DEPTH) else {
+        return detail;
+    };
+    let mut field = doc.member(b"error");
+    if field.kind != reader::Kind::String || field.bytes.len() <= 2 {
+        field = doc.member(b"message");
+    }
+    if field.kind != reader::Kind::String {
+        return detail;
+    }
+    let mut reason = Bytes::new();
+    if field
+        .text(|part| {
+            reason
+                .try_reserve(part.len())
+                .map_err(|_| reader::Error::Sink)?;
+            reason.extend_from_slice(part);
+            Ok(())
+        })
+        .is_err()
+    {
+        return detail;
+    }
+    let mut len = reason.len();
+    if len > 120 {
+        len = 120;
+        while len > 0 && reason[len] & 0xC0 == 0x80 {
+            len -= 1;
+        }
+    }
+    if len > 0 && detail.try_reserve(2 + len).is_ok() {
+        detail.extend_from_slice(b": ");
+        detail.extend_from_slice(&reason[..len]);
+    }
+    detail
+}
+
 fn item(r: &json::Row) -> Item<'_> {
     let [title, author, id, url, ..] = &r.fields;
     [id, title, author, url]
@@ -128,14 +193,46 @@ impl<C: Hal> Binding<'_, C> {
         };
         let id = core::mem::take(&mut row.fields[2]);
         drop(row);
-        if !visit.after_download(state, self, result.is_ok(), &id) {
+        self.after_row(visit, state, result, &id)
+    }
+
+    /// The catalog's afterDownload and publishMore, out of line from the
+    /// transfer path.
+    #[inline(never)]
+    fn after_row(
+        &mut self,
+        visit: &Plugins,
+        state: &mut State,
+        result: Result<(), Failure>,
+        id: &[u8],
+    ) -> Result<(), Failure> {
+        if !visit.after_download(state, self, result.is_ok(), id) {
             return Err(Reparse);
         }
         self.publish_more(state);
         result
     }
 
-    pub(super) fn bundle(&mut self, row: &json::Row) -> Result<(), Failure> {
+    /// pluginNameFromManifestPath: the open catalog's folder name.
+    fn plugin(&self) -> Bytes {
+        self.active
+            .and_then(|i| self.entries.get(i))
+            .and_then(|e| join(&[&e.name]))
+            .unwrap_or_default()
+    }
+
+    /// noteFileFailure: the file GET's error status, when the server sent one.
+    fn note(&mut self, failure: Failure) {
+        if let Transfer(_, status) = failure {
+            if status > 0 && !(200..300).contains(&status) {
+                self.detail = status_detail(status);
+            }
+        }
+    }
+
+    /// The bundle's directory, created when missing.
+    #[inline(never)]
+    fn plan_bundle(&mut self, row: &json::Row) -> Result<Bytes, Failure> {
         self.release_session();
         let doc = self.doc.as_ref().ok_or(File)?;
         let sub = doc
@@ -169,6 +266,12 @@ impl<C: Hal> Binding<'_, C> {
         } else if !self.io.mkdir(&dir) {
             return Err(File);
         }
+        Ok(dir)
+    }
+
+    #[inline(never)]
+    pub(super) fn bundle(&mut self, row: &json::Row) -> Result<(), Failure> {
+        let dir = self.plan_bundle(row)?;
         let base = &row.fields[5];
         let sep: &[u8] = if base.is_empty() || base.ends_with(b"/") {
             b""
@@ -176,7 +279,7 @@ impl<C: Hal> Binding<'_, C> {
             b"/"
         };
         let mut done = Vec::new();
-        let mut stage = || {
+        let mut stage = |this: &mut Self| {
             done.try_reserve_exact(row.files.len()).map_err(|_| File)?;
             for name in &row.files {
                 let rel = &name[name.iter().take_while(|&&c| c == b'/').count()..];
@@ -188,23 +291,32 @@ impl<C: Hal> Binding<'_, C> {
                     return Err(File);
                 }
                 let parent = &path[..path.iter().rposition(|&v| v == b'/').ok_or(File)?];
-                if !self.io.exists(parent) {
-                    self.io.mkdir(parent);
+                if !this.io.exists(parent) {
+                    this.io.mkdir(parent);
                 }
                 let url = escape(&join(&[base, sep, rel]).ok_or(File)?)?;
                 let staged = join(&[&path, b".new"]).ok_or(File)?;
-                self.io.install_file(&get(url), &staged)?;
+                if let Err(e) = this.io.install_file(&get(url), &staged) {
+                    this.note(e);
+                    return Err(e);
+                }
                 done.push(staged);
             }
             Ok(())
         };
-        if let Err(e) = stage() {
+        if let Err(e) = stage(self) {
             for path in &done {
                 self.io.remove(path);
             }
             self.io.rmdir(&dir, false);
             return Err(e);
         }
+        self.finish_bundle(row, &done)
+    }
+
+    /// Commit the staged files, emit book_downloaded and rescan subscriptions.
+    #[inline(never)]
+    fn finish_bundle(&mut self, row: &json::Row, done: &[Bytes]) -> Result<(), Failure> {
         for (i, path) in done.iter().enumerate() {
             if !self.io.replace(path, &path[..path.len() - 4]) {
                 // Native replacement commits each file independently.
@@ -216,13 +328,15 @@ impl<C: Hal> Binding<'_, C> {
         }
         if let Some(first) = done.first() {
             self.io
-                .downloaded(&first[..first.len() - 4], &row.fields[0]);
+                .downloaded(&self.plugin(), &first[..first.len() - 4], &row.fields[0]);
         }
         let mut entries = scan(&mut self.io);
-        subscribe(&mut entries, &mut self.io, &mut self.table);
+        let table = self.io.table();
+        subscribe(&mut entries, &mut self.io, unsafe { &mut *table });
         Ok(())
     }
 
+    #[inline(never)]
     fn resolve_file(&mut self, row: &json::Row) -> Result<(RequestBytes, bool), Failure> {
         let doc = self.doc.as_ref().ok_or(File)?;
         if doc.url_path.is_empty() {
@@ -252,12 +366,40 @@ impl<C: Hal> Binding<'_, C> {
                     _ => {}
                 }
             }
+            if status > 0 {
+                self.detail = failure_detail(status, &body);
+            }
             return Err(Http(status));
         }
         unreachable!()
     }
 
+    // The file GETs run under book and bundle. Their planning, sign-in retry
+    // and finishing steps stay out of line so those locals are not on the
+    // stack during a transfer; the steps run in the same order as before.
+    #[inline(never)]
     fn book(&mut self, row: &json::Row) -> Result<(), Failure> {
+        let (mut file, headers, dest) = self.plan_book(row)?;
+        let mut result = self.io.install_file(&file, &dest);
+        if let (true, Err(Transfer(4, status))) = (headers, result) {
+            let frozen = core::mem::take(&mut file.spec.url);
+            drop(file);
+            file = self.retry_book(row, &frozen, status)?;
+            result = self.io.install_file(&file, &dest);
+        }
+        if let Err(e) = result {
+            self.note(e);
+            return Err(e);
+        }
+        drop(file);
+        self.finish_book(row, &dest);
+        Ok(())
+    }
+
+    /// The file request and its destination; `headers` is true when a 401 on
+    /// the file GET may sign in once and retry.
+    #[inline(never)]
+    fn plan_book(&mut self, row: &json::Row) -> Result<(RequestBytes, bool, Bytes), Failure> {
         let (mut file, headers) = self.resolve_file(row)?;
         if file.spec.url.is_empty() {
             return Err(File);
@@ -280,43 +422,60 @@ impl<C: Hal> Binding<'_, C> {
             return Err(File);
         }
         file.spec.url = escape(&file.spec.url)?;
-        let result = self.io.install_file(&file, &dest);
-        if let (true, Err(Http(status @ (401 | 403)))) = (headers && doc.password, result) {
-            let frozen = core::mem::take(&mut file.spec.url);
-            drop(file);
-            doc.authorize(&mut self.vars, &mut self.io, Some(status))
-                .map_err(|s| if s == REFUSED { TooLarge } else { Http(status) })?;
-            file = doc
-                .variables(&self.vars, Some(item(row)))
-                .build(
-                    &doc.download,
-                    b"",
-                    (&frozen, b""),
-                    None,
-                    true,
-                    Some((&doc.user, &doc.pass)),
-                )
-                .ok_or(TooLarge)?;
-            file.spec.method = b"GET".to_vec();
-            self.io.install_file(&file, &dest)?;
-        } else {
-            result?
-        }
-        drop(file);
-        self.io.clear_book(&dest);
+        Ok((file, headers && doc.password, dest))
+    }
+
+    /// Sign in once after a 401 on the file GET and rebuild the request.
+    #[inline(never)]
+    fn retry_book(
+        &mut self,
+        row: &json::Row,
+        frozen: &[u8],
+        status: i32,
+    ) -> Result<RequestBytes, Failure> {
+        let doc = self.doc.as_ref().ok_or(File)?;
+        doc.authorize(&mut self.vars, &mut self.io, Some(status))
+            .map_err(|s| {
+                if s == REFUSED {
+                    TooLarge
+                } else {
+                    Transfer(4, status)
+                }
+            })?;
+        let mut file = doc
+            .variables(&self.vars, Some(item(row)))
+            .build(
+                &doc.download,
+                b"",
+                (frozen, b""),
+                None,
+                true,
+                Some((&doc.user, &doc.pass)),
+            )
+            .ok_or(TooLarge)?;
+        file.spec.method = b"GET".to_vec();
+        Ok(file)
+    }
+
+    /// Clear the book cache, write the sidecar and emit book_downloaded.
+    #[inline(never)]
+    fn finish_book(&mut self, row: &json::Row, dest: &[u8]) {
+        self.io.clear_book(dest);
+        let Some(doc) = self.doc.as_ref() else {
+            return;
+        };
         if !doc.sidecar_path.is_empty() && !doc.sidecar_body.is_empty() {
-            let hash = self.io.digest(&dest);
+            let hash = self.io.digest(dest);
             let vars = doc.variables(&self.vars, Some(item(row)));
             if let Some(path) = vars
-                .sidecar(&doc.sidecar_path, &hash, &dest)
+                .sidecar(&doc.sidecar_path, &hash, dest)
                 .filter(|p| allowed(p))
             {
-                if let Some(body) = vars.sidecar(&doc.sidecar_body, &hash, &dest) {
+                if let Some(body) = vars.sidecar(&doc.sidecar_body, &hash, dest) {
                     self.io.write(&path, &body);
                 }
             }
         }
-        self.io.downloaded(&dest, &row.fields[0]);
-        Ok(())
+        self.io.downloaded(&self.plugin(), dest, &row.fields[0]);
     }
 }

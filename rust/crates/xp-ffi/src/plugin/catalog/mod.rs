@@ -5,8 +5,11 @@ use device_code::{Failure, Paths};
 use xp_core::json::reader::MAX_DEPTH;
 use xp_ui::catalog::state::page_template;
 
+#[cfg(not(feature = "app-test"))]
+pub mod device;
 mod manifest;
 mod template;
+#[cfg(test)]
 mod tests;
 pub use manifest::*;
 pub use template::*;

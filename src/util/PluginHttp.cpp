@@ -325,11 +325,6 @@ struct Exchange {
     }
     r.tmp.reset();
   }
-
-  int run() {
-    if (shouldAbort && shouldAbort()) return -1;
-    return xp_plugin_exchange(&httptransfer::leaves(), this, send, close, {}, nullptr);
-  }
 };
 
 struct BufferedExchange {
@@ -338,25 +333,26 @@ struct BufferedExchange {
 };
 }  // namespace
 
-bool prepareExchange(void* storage, const std::string& url, const std::string& method, const std::string& body,
-                     const Headers& headers, const char* dest, const std::function<bool()>& abort, XpPluginSpan path,
-                     XpPluginTransport& ops, freeink::SecureHttpClient* session) {
+bool prepareRequest(void* storage, const std::string& url, const std::string& method, const std::string& body,
+                    const Headers& headers, const size_t limit, const char* dest, const std::function<bool()>& abort,
+                    XpPluginSpan path, XpPluginTransport& ops, freeink::SecureHttpClient* session) {
   static_assert(sizeof(BufferedExchange) <= XP_PLUGIN_EXCHANGE_WORDS * sizeof(void*) && alignof(BufferedExchange) <= 8);
   if (abort && abort()) return false;
-  auto& context = *new (storage) BufferedExchange(BufferedExchange{
-      {}, {session, url, method, body, headers, dest ? 1024u * 1024 : 8u * 1024, abort, nullptr, nullptr, dest}});
+  auto& context = *new (storage) BufferedExchange(
+      BufferedExchange{{}, {session, url, method, body, headers, limit, abort, nullptr, nullptr, dest}});
   if (!dest) context.exchange.out = &context.response;
   ops = {&httptransfer::leaves(), &context.exchange, Exchange::send, Exchange::close, path};
   return true;
 }
 
-void releaseExchange(void* storage) { static_cast<BufferedExchange*>(storage)->~BufferedExchange(); }
-
-int request(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
-            const std::string& body, const Headers& headers, String& out, const size_t maxResponse,
-            Headers* responseHeaders, const std::function<bool()>& shouldAbort) {
-  return Exchange{session, url, method, body, headers, maxResponse, shouldAbort, &out, responseHeaders, nullptr}.run();
+bool prepareExchange(void* storage, const std::string& url, const std::string& method, const std::string& body,
+                     const Headers& headers, const char* dest, const std::function<bool()>& abort, XpPluginSpan path,
+                     XpPluginTransport& ops, freeink::SecureHttpClient* session) {
+  return prepareRequest(storage, url, method, body, headers, dest ? 1024u * 1024 : 8u * 1024, dest, abort, path, ops,
+                        session);
 }
+
+void releaseExchange(void* storage) { static_cast<BufferedExchange*>(storage)->~BufferedExchange(); }
 
 int requestStream(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
                   const std::string& body, const Headers& headers, const StreamStart& onStart, const StreamData& onData,
@@ -394,12 +390,6 @@ int requestStream(freeink::SecureHttpClient* session, const std::string& url, co
             url.c_str());
   }
   return started ? status : -1;
-}
-
-int requestToFile(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
-                  const std::string& body, const Headers& headers, const char* destPath, const size_t maxResponse,
-                  const std::function<bool()>& shouldAbort) {
-  return Exchange{session, url, method, body, headers, maxResponse, shouldAbort, nullptr, nullptr, destPath}.run();
 }
 
 }  // namespace pluginhttp

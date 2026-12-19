@@ -352,28 +352,4 @@ TEST(PluginDrainBudget, ElapsedTimeSurvivesMillisWrap) {
   EXPECT_EQ(Storage.files["/plugins/a/events.jsonl"], second);
 }
 
-TEST(PluginHttpAbort, CancelBeforeSendStartsNoTransport) {
-  setup({}, manifest, "");
-  String response;
-  const pluginhttp::Headers headers;
-  EXPECT_EQ(pluginhttp::request(nullptr, "https://example.test/", "GET", "", headers, response, 1024, nullptr,
-                                [] { return true; }),
-            -1);
-  EXPECT_EQ(pluginhttp::requestToFile(nullptr, "https://example.test/", "GET", "", headers, "/new.part", 1024,
-                                      [] { return true; }),
-            -1);
-  EXPECT_TRUE(httptransfer::modes.empty());
-  SecureHttpClient::beginDelayMs = 5000;
-  EXPECT_EQ(pluginhttp::request(nullptr, "https://example.test/", "GET", "", headers, response, 1024, nullptr,
-                                [] { return freeink::fakeNow >= 5000; }),
-            -1);
-  freeink::fakeNow = 0;
-  EXPECT_EQ(pluginhttp::requestToFile(nullptr, "https://example.test/", "GET", "", headers, "/new.part", 1024,
-                                      [] { return freeink::fakeNow >= 5000; }),
-            -1);
-  EXPECT_EQ(SecureHttpClient::sends, 0u);
-  EXPECT_EQ(httptransfer::modes, (std::vector<int32_t>{0, 1, 0, 1}));
-  EXPECT_FALSE(Storage.exists("/new.part"));
-}
-
 }  // namespace

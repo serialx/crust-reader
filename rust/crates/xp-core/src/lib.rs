@@ -108,5 +108,4 @@ pub mod assets;
 
 pub mod opds;
 
-#[cfg(test)]
 pub mod catalog_list;

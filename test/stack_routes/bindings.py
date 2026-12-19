@@ -109,7 +109,9 @@ def data_for(a, b):
         elif a.endswith("html::Writer>::flush"):
             if line.endswith("jalr\ta3") and "lw\ta3,0(a0)" in three:
                 entry = "\n".join(body("xp_dictionary_html_pages"))
-                assert re.search(r"addi\s+s6,.*<XP_HTML_STORAGE>\n.*lw\s+a3,4\(s6\)(?:\n.*){4}<xp_dictionary_html>", entry)
+                # The call is jal, or auipc ra + jalr when the target is out of jal range.
+                assert re.search(r"addi\s+s6,.*<XP_HTML_STORAGE>\n.*lw\s+a3,4\(s6\)(?:\n.*){3}"
+                                 r"\n.*(?:\bjal\s+\w+|auipc\s+ra,.*\n.*jalr\s+-?\d+\(ra\).*) <xp_dictionary_html>", entry)
                 sites.append(pc(i))
             why = "The normalizer receives slot 1 as a3. Writer keeps this callback for both flush paths."
         elif a.startswith("XP_HTML_STORAGE::") and b.startswith("HalFile::write("):
@@ -253,6 +255,9 @@ for binding in bindings:
     if caller.startswith("(anonymous namespace)::progress(") and caller not in funcs:
         caller, = [a for a in funcs if a.startswith(caller + " [clone .lto_priv.")]
     if caller.startswith("(anonymous namespace)::progress(") and "CatalogActivity::downloadFile(" in target:
+        if not any(name.startswith("CatalogActivity::") for name in funcs):
+            # The plugin catalog download moved to the Rust shell; no native catalog is linked.
+            continue
         target, = [b for a,b in edges if a == caller and "CatalogActivity::downloadFile(" in b]
     if caller.startswith("FunctionRequestHandler::handle(") and "registerRoutes()" in target:
         web = json.loads((root / "rebind-proof.json").read_text())["web_routes"]

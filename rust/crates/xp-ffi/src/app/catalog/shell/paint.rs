@@ -12,7 +12,7 @@ use crate::app::{
         XP_READER_SYNC,
     },
     koreader_view::View,
-    settings::NativeHost,
+    settings::{NativeHost, NativeMemory},
 };
 use core::{
     ffi::{c_char, c_void, CStr},
@@ -33,7 +33,7 @@ use xp_ui::{
     model::ListState,
     runtime::Publication as Published,
     scene::{Command, Rect},
-    settings::root::Host,
+    settings::root::{Commands, Host},
 };
 
 type Raw = *mut c_void;
@@ -53,6 +53,12 @@ pub(in crate::app) struct Frame {
     // CatalogUiActivity::downloadVisit
     download_visit: u32,
     receipt: [usize; 16],
+    // CatalogUiActivity::presented: the command count and footer labels of
+    // the last list frame. The popup keeps both under its modal.
+    base: u16,
+    footer: [*const c_char; 4],
+    // The presented receipt for this popup render, read before forget.
+    presented: *const c_void,
 }
 impl Frame {
     pub(super) unsafe fn init(p: *mut Self) {
@@ -66,6 +72,9 @@ impl Frame {
         (&raw mut (*p).previous).write(0);
         (&raw mut (*p).download_visit).write(0);
         (&raw mut (*p).receipt).write([0; 16]);
+        (&raw mut (*p).base).write(0);
+        (&raw mut (*p).footer).write([ptr::null(); 4]);
+        (&raw mut (*p).presented).write(ptr::null());
     }
 }
 
@@ -121,6 +130,7 @@ unsafe extern "C" fn valid<S: Screen>(raw: Raw, h: u32, generation: u32) -> u8 {
         generation == 1
             && (h == handle::HEADER
                 || h == handle::FOOTER
+                || h == handle::BASE_FOOTER
                 || is_icon(h)
                 || h == handle::QR
                 || !text::<S>(raw, h).is_null()),
@@ -228,6 +238,7 @@ mod bands {
         pub(super) window: Rect,
         pub(super) previous: u32,
         pub(super) windowed: *mut bool,
+        pub(super) header: *const c_void,
     }
 
     // CatalogUiActivity::render freeze. Labels stay valid while the visit
@@ -250,7 +261,13 @@ mod bands {
                     Leaf::Title
                 }
             }
-            handle::FOOTER | handle::BASE_FOOTER => {
+            // presented.footer of the list frame under a popup.
+            handle::FOOTER => {
+                labels.cast::<[*const c_char; 4]>().write(f.footer);
+                Leaf::Hints
+            }
+            // The popup's own footer: footerLabels().
+            handle::BASE_FOOTER => {
                 labels
                     .cast::<[*const c_char; 4]>()
                     .write(s.footer(&f.snapshot).map(|t| t.text().data.cast()));
@@ -280,24 +297,26 @@ pub(super) fn render<S: Screen>(s: &Shell<S>) -> bool {
             f.window = (PHYSICAL.progress)(raw, &mut f.previous) != 0;
         }
         let visit = s.render_visit();
-        // forgetListPresentation
+        // renderCatalogPopup reads the presented receipt before
+        // forgetListPresentation.
+        (*s.frame.get()).presented = (XP_READER_SYNC.source)(raw);
         (XP_READER_SYNC.forget)(raw);
         let mut slot = MaybeUninit::<[usize; 10]>::uninit();
         let bands = slot.as_mut_ptr().cast();
         let active = begin::<S>(s, bands);
         let mut scene: SceneView = core::mem::zeroed();
+        // A popup that grows the arena keeps the old one, which holds the
+        // presented receipt, until the frame is frozen.
+        let mut kept = Commands::<NativeMemory>::new();
         let built = metrics(s.app, active, || {
-            if !build::<S>(s, if active { bands } else { ptr::null_mut() }, &mut scene) {
+            let bands = if active { bands } else { ptr::null_mut() };
+            if !build::<S>(s, bands, &mut scene, &mut kept) {
                 s.log_scene(b"Cannot build scene in ");
                 return false;
             }
-            present::<S>(
-                s,
-                if active { bands } else { ptr::null_mut() },
-                &scene,
-                visit,
-            )
+            present::<S>(s, bands, &scene, visit)
         });
+        drop(kept);
         if !built {
             reject(s, active);
         }
@@ -349,9 +368,18 @@ unsafe fn begin<S: Screen>(s: &Shell<S>, bands: Raw) -> bool {
 
 // buildCatalogScene. The caller holds the visit lock.
 #[inline(never)]
-unsafe fn build<S: Screen>(s: &Shell<S>, bands: Raw, scene: &mut SceneView) -> bool {
+unsafe fn build<S: Screen>(
+    s: &Shell<S>,
+    bands: Raw,
+    scene: &mut SceneView,
+    kept: &mut Commands<NativeMemory>,
+) -> bool {
     let f = &mut *s.frame.get();
     f.snapshot = s.model.with(|m| m.state);
+    let popup = f.snapshot.popup != 0;
+    if !popup {
+        f.base = 0;
+    }
     let rows = &mut *s.rows.get();
     rows.prepare(&f.snapshot);
     let state = &f.snapshot;
@@ -381,6 +409,9 @@ unsafe fn build<S: Screen>(s: &Shell<S>, bands: Raw, scene: &mut SceneView) -> b
         count: rows.count(state),
         reserved: 0,
     };
+    if popup && !bands.is_null() {
+        return modal::<S>(s, bands, &layout, &services, scene, kept);
+    }
     let arena = s.commands.get();
     loop {
         if !(*arena).present() && !s.reserve(s.capacity.get()) {
@@ -402,7 +433,13 @@ unsafe fn build<S: Screen>(s: &Shell<S>, bands: Raw, scene: &mut SceneView) -> b
             scene,
             &mut f.hits,
         ) {
-            1 => return true,
+            1 => {
+                if !popup {
+                    f.base = scene.command_count;
+                    f.footer = s.footer(&f.snapshot).map(|t| t.text().data.cast());
+                }
+                return true;
+            }
             2 if s.reserve(capacity + 16) => {
                 if !bands.is_null() {
                     begin::<S>(s, bands);
@@ -411,6 +448,70 @@ unsafe fn build<S: Screen>(s: &Shell<S>, bands: Raw, scene: &mut SceneView) -> b
             _ => return false,
         }
     }
+}
+
+// CatalogUiActivity::buildPopupScene with renderCatalogPopup's checks: the
+// modal follows the presented list commands, which stay in the arena.
+#[inline(never)]
+unsafe fn modal<S: Screen>(
+    s: &Shell<S>,
+    bands: Raw,
+    layout: &Layout,
+    services: &Services,
+    scene: &mut SceneView,
+    kept: &mut Commands<NativeMemory>,
+) -> bool {
+    // The hub prompt emits the footer, card, title and three buttons.
+    const MODAL: u16 = 24;
+    // KOReaderBands::prepare keeps the receipt (at most 16 pointers) after
+    // the commands; the modal must not overwrite the presented one.
+    const RECEIPT: u16 =
+        (core::mem::size_of::<[usize; 16]>()).div_ceil(core::mem::size_of::<Command>()) as u16;
+    let f = &mut *s.frame.get();
+    let base = f.base;
+    if base == 0 || f.presented.is_null() {
+        return false;
+    }
+    let arena = &mut *s.commands.get();
+    let need = base + MODAL + RECEIPT;
+    if arena.capacity() < need {
+        let mut grown = Commands::<NativeMemory>::new();
+        if !grown.reserve(need) {
+            return false;
+        }
+        ptr::copy_nonoverlapping(arena.pointer(), grown.pointer(), base.into());
+        core::mem::swap(arena, &mut grown);
+        *kept = grown;
+        s.capacity.set(arena.capacity());
+        begin::<S>(s, bands);
+    }
+    let buffer = Buffer {
+        commands: arena.pointer().add(base.into()),
+        command_capacity: MODAL,
+        hits: ptr::null_mut(),
+        hit_capacity: 0,
+    };
+    if ffi::view(
+        &f.snapshot,
+        layout,
+        services,
+        &buffer,
+        &mut f.next,
+        scene,
+        &mut f.hits,
+    ) != 1
+    {
+        return false;
+    }
+    let modal = core::slice::from_raw_parts_mut(buffer.commands, scene.command_count.into());
+    for c in modal {
+        if c.kind != xp_ui::scene::Kind::TextHandle as u8 && c.resource == handle::FOOTER {
+            c.resource = handle::BASE_FOOTER;
+        }
+    }
+    scene.commands = arena.pointer();
+    scene.command_count += base;
+    true
 }
 
 // BaseTheme::applyHeaderStatus: centre header icons on the title capital H
@@ -563,11 +664,15 @@ unsafe fn freeze<S: Screen>(view: &View, scene: &SceneView, replaying: bool) -> 
         window: Rect::default(),
         previous: 0,
         windowed: ptr::null_mut(),
+        header: ptr::null(),
     };
     let mut windowed = false;
     if !replaying {
         // XP_CATALOG_PAINT with bands: a download asks for the content window.
         let f = &*s.frame.get();
+        if f.snapshot.popup != 0 {
+            labels.header = f.presented;
+        }
         if f.window && f.snapshot.mode == xp_ui::catalog::state::DOWNLOADING {
             let (mut top, mut bottom) = (0i16, 0i16);
             (PHYSICAL.margin)(&mut top, &mut bottom);

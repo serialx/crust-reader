@@ -374,6 +374,9 @@ extern "C" __attribute__((weak)) const XpDefinitionStorage XP_DEFINITION_STORAGE
 extern "C" __attribute__((weak)) const XpHtmlStorage XP_HTML_STORAGE = {};
 extern "C" __attribute__((weak)) const XpCatalogPhysical XP_CATALOG_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpCatalogWindow XP_CATALOG_WINDOW = {};
+// The plugin catalog and Hub owners are linked from App::create; hosts never open them.
+#include <xp_plugin_physical.h>
+extern "C" __attribute__((weak)) const XpPluginPhysical XP_PLUGIN_PHYSICAL = {};
 extern "C" {
 __attribute__((weak)) bool xp_bookmark_digest(XpAppText, uint8_t*) { std::abort(); }
 __attribute__((weak)) bool xp_test_web_move(const uint8_t*, size_t, const uint8_t*, size_t) { std::abort(); }

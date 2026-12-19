@@ -10,6 +10,7 @@
 #include <csignal>
 #include <iostream>
 
+#include "../plugin_catalog/ShippingRequest.h"
 #include "network/HttpDownloader.h"
 #include "network/OpdsHttpTransport.h"
 #include "util/PluginHttp.h"
@@ -171,22 +172,22 @@ int main(int argc, char** argv) {
     } else if (kind == "details" || kind == "index" || kind.starts_with("session")) {
       String out;
       if (kind.starts_with("session"))
-        std::cout << "first=" << pluginhttp::request(&session, url, "GET", "", headers, out, 16384) << " ";
+        std::cout << "first=" << shipping::request(&session, url, "GET", "", headers, out, 16384) << " ";
       std::cout << "status="
-                << pluginhttp::request(&session, kind.starts_with("session") ? url + "/next" : url,
-                                       kind == "session-post" ? "POST" : "GET", kind == "session-post" ? "{}" : "",
-                                       kind == "details" ? pluginhttp::Headers{} : headers, out,
-                                       (kind == "details" ? 24 : 16) * 1024);
+                << shipping::request(&session, kind.starts_with("session") ? url + "/next" : url,
+                                     kind == "session-post" ? "POST" : "GET", kind == "session-post" ? "{}" : "",
+                                     kind == "details" ? pluginhttp::Headers{} : headers, out,
+                                     (kind == "details" ? 24 : 16) * 1024);
       body = out;
     } else if (kind == "browse" || kind == "event-file") {
       std::cout << "status="
-                << pluginhttp::requestToFile(kind == "event-file" ? nullptr : &session, url, "GET", "", headers, "out",
-                                             1024 * 1024);
+                << shipping::requestToFile(kind == "event-file" ? nullptr : &session, url, "GET", "", headers, "out",
+                                           1024 * 1024);
       body = files["out"];
     } else {
       String out;
-      int code = pluginhttp::request(kind == "event" ? nullptr : &session, url, "POST", "{}", headers, out,
-                                     (kind == "event" ? 8 : 48) * 1024);
+      int code = shipping::request(kind == "event" ? nullptr : &session, url, "POST", "{}", headers, out,
+                                   (kind == "event" ? 8 : 48) * 1024);
       body = out;
       std::cout << "status=" << code;
     }

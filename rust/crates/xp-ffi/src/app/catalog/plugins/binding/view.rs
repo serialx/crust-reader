@@ -10,6 +10,7 @@ pub(super) enum Label<'a> {
     Literal(&'a [u8]),
     Version(&'a [u8]),
     Events(u8, &'a [u8]),
+    #[cfg_attr(not(test), allow(dead_code))] // Only the host heading builds it.
     Search(&'a [u8]),
 }
 use Label::*;
@@ -35,6 +36,8 @@ fn next(s: &State) -> bool {
 
 impl<C: Hal> Binding<'_, C> {
     // Like prepareRows, add a page suffix only to the browsing title.
+    // The device builds the heading and footer from the View copies.
+    #[cfg(test)]
     pub(super) fn heading<'a>(&'a self, visit: &'a Plugins, s: &State) -> (Label<'a>, Option<i32>) {
         let page = (s.mode == BROWSING && s.page > 1).then_some(s.page);
         if matches!(s.mode, LIST_PICKER | BROWSING) && !visit.query.is_empty() {
@@ -115,13 +118,14 @@ impl<C: Hal> Binding<'_, C> {
         })
     }
 
-    fn has_details(&self) -> bool {
+    pub(super) fn has_details(&self) -> bool {
         self.doc.as_ref().is_some_and(|d| {
             !d.xml && (!d.fields[4].is_empty() || d.details[1..=3].iter().any(|f| !f.is_empty()))
         })
     }
 
     // Logical Back, Confirm, Up and Down. The shared popup owns its own labels.
+    #[cfg(test)]
     pub(super) fn footer(&self, visit: &Plugins, s: &State) -> Option<[Option<u16>; 4]> {
         if s.popup != 0 {
             return None;

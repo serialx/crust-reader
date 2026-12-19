@@ -18,11 +18,11 @@ mod clipping;
 #[cfg(not(feature = "app-test"))]
 mod details;
 #[cfg(any(not(feature = "app-test"), feature = "chapter-test"))]
-mod events;
+pub(in crate::app) mod events;
 mod fonts;
 mod guarded;
 mod idle;
-mod input_ports;
+pub(in crate::app) mod input_ports;
 mod lifetime;
 mod links;
 mod loop_input;

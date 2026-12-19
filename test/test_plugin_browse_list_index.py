@@ -7,7 +7,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-source = (ROOT / "src/activities/plugins/PluginCatalogActivity.cpp").read_text()
+source = (ROOT / "test/plugin_catalog/native/PluginCatalogActivity.cpp").read_text()
 limits = re.findall(r"^constexpr size_t MAX_BROWSE_LIST(?:_INDEX_RESPONSE|S) = .*;$", source, re.M)
 start = source.index("bool PluginCatalogActivity::loadBrowseListIndex(")
 loader = source[start:source.index("\n}", start) + 2]

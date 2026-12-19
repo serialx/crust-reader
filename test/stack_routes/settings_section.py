@@ -39,7 +39,14 @@ def qualify(im, work, routes, names, linked, record):
     callback, = [n for n in im.frame if n.startswith("xp_ffi::app::") and n.endswith("::height")
                  and f"<{n}>" in im.blocks[prepare]]
     im.indirect(height, callback, r"\w+", im.initializer(prepare, callback))
-    prefix += linked(callback, im.one("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::height"), WRAP)
+    host = im.one("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::height")
+    # The machine outliner can also move the callback's argument set-up into
+    # an OUTLINED_FUNCTION that tail-jumps to the same NativeHost thunk.
+    # Count that block's frame too.
+    hops = [n for n in im.outgoing(callback) if n.startswith("OUTLINED_FUNCTION_") and host in im.outgoing(n)]
+    via = [] if host in im.outgoing(callback) else hops
+    assert len(via) <= 1, via
+    prefix += linked(callback, *via, host, WRAP)
     for suffix in ("open", "read", "error", "error--guarded-emit"):
         path = names(routes["owned-menu-measure-sd-" + suffix])
         record("settings-section/measure-sd-" + suffix, "render", prefix + path[path.index(WRAP) + 1:])

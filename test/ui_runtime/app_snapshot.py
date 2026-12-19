@@ -137,7 +137,7 @@ int main() {
   const auto changed = legacyFacts(readerOwner.get(), 0, 0);
   assert(changed.kind == UINT8_MAX && changed.reader && !changed.remote_input);
   assert(changed.prevent_sleep && changed.exclusive_storage && reader.identityCalls == 1);
-  settings.name = "PluginCatalog";
+  settings.name = "CrossPointWebServer";
   assert(legacyFacts(settingsOwner.get(), 0, 0).kind == XP_APP_SETTINGS);
   assert(settings.identityCalls == 1);
   readerOwner.reset();
@@ -146,8 +146,8 @@ int main() {
   // Reusing the same owner storage must not preserve the previous identity.
   alignas(OwnedLegacyActivity) unsigned char storage[sizeof(OwnedLegacyActivity)];
   auto* reused = new (storage) OwnedLegacyActivity(std::make_unique<Activity>());
-  reused->activity->name = "PluginCatalog";
-  assert(legacyFacts(reused, 0, 0).kind == XP_APP_PLUGINS);
+  reused->activity->name = "CrossPointWebServer";
+  assert(legacyFacts(reused, 0, 0).kind == XP_APP_FILE_TRANSFER);
   reused->~OwnedLegacyActivity();
   reused = new (storage) OwnedLegacyActivity(std::make_unique<ReaderActivity>());
   assert(legacyFacts(reused, 0, 0).reader && legacyFacts(reused, 0, 0).kind == UINT8_MAX);

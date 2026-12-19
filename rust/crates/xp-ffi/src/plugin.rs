@@ -1197,5 +1197,5 @@ impl Drain {
     }
 }
 
-#[cfg(all(test, feature = "app-test"))]
+#[cfg(any(all(test, feature = "app-test"), not(feature = "app-test")))]
 pub(crate) mod device_code;

@@ -2,6 +2,7 @@
 //! instead. These adapters must stay in the owner fixture.
 use super::*;
 use crate::http_transfer::{Leaves, RadioLeaves};
+use alloc::string::ToString;
 use core::ptr::{addr_of_mut, null};
 
 pub trait FilesIo {

@@ -2,15 +2,12 @@
 #[cfg(not(feature = "app-test"))]
 pub(super) mod device;
 #[cfg(not(feature = "app-test"))]
-#[allow(dead_code)] // Used by the plugin catalog in the next commit.
 pub(super) mod hub;
 #[cfg(not(feature = "app-test"))]
 pub(super) mod opds;
 #[cfg(not(feature = "app-test"))]
-#[allow(dead_code)] // Used by the plugin catalog in the next commit.
 pub(super) mod plugin_physical;
 #[cfg(not(feature = "app-test"))]
-#[allow(dead_code)] // Used by the plugin catalog in the next commit.
 pub(super) mod shell;
 #[cfg(test)]
 use super::row_presenter;
@@ -22,8 +19,11 @@ mod browser;
 #[cfg(test)]
 mod details;
 mod editor;
-#[cfg(test)]
+#[cfg(any(test, not(feature = "app-test")))]
 mod plugins;
+/// The plugin catalog owner (XP_APP_PLUGINS).
+#[cfg(not(feature = "app-test"))]
+pub(super) use plugins::create as plugin_catalog;
 #[cfg(test)]
 mod scene;
 #[cfg(test)]
@@ -34,13 +34,13 @@ type Model<R> = row_presenter::Model<State, Hits, R>;
 
 // The child carries no native result pointer. OPDS retains the publication
 // while plugins retain their list. Only OPDS owns a temporary cover.
-#[cfg(test)]
+#[cfg(any(test, not(feature = "app-test")))]
 #[derive(Debug, PartialEq)]
 enum Details<T> {
     Publication(T),
     Plugin(usize),
 }
-#[cfg(test)]
+#[cfg(any(test, not(feature = "app-test")))]
 #[derive(Debug, PartialEq)]
 enum Return<T> {
     Reload,
@@ -48,7 +48,7 @@ enum Return<T> {
     Download(usize),
     Stay,
 }
-#[cfg(test)]
+#[cfg(any(test, not(feature = "app-test")))]
 impl<T> Details<T> {
     fn returned(self, cancelled: bool, count: usize, cleanup: impl FnOnce()) -> Return<T> {
         match self {

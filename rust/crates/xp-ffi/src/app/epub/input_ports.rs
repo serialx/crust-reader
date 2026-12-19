@@ -41,7 +41,7 @@ impl EpubSession {
 // expect QueryContext, never the bare mapped-input pointer.
 #[cfg(not(feature = "app-test"))]
 #[inline(always)]
-pub(super) fn mapped(sources: &'static Services) -> Services {
+pub(crate) fn mapped(sources: &'static Services) -> Services {
     Services {
         context: core::ptr::from_ref(sources).cast_mut().cast(),
         button: Some(mapped_button),

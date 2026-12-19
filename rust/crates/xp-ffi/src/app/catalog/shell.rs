@@ -847,7 +847,11 @@ impl<S: Screen> Shell<S> {
             driver::Feedback::LongTouch => unsafe { (app.runtime.touch_feedback)(1) },
             driver::Feedback::LongConfirm => unsafe {
                 // mappedInput.wasLongPressed(Confirm, 1000) consumes the hold.
-                let services = &*(app.epub.input_sources)();
+                // The raw table's callbacks take a query, not its context.
+                #[cfg(not(feature = "app-test"))]
+                let services = crate::app::epub::input_ports::mapped(&*(app.epub.input_sources)());
+                #[cfg(feature = "app-test")]
+                let services = *(app.epub.input_sources)();
                 if let Some(button) = services.button {
                     button(
                         services.context,

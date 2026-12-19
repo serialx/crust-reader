@@ -167,7 +167,6 @@ enum ActivityResult {
     SyncWifi(bool),
     /// A catalog shell child closed after setResult(isCancelled).
     #[cfg(not(feature = "app-test"))]
-    #[allow(dead_code)] // Read by the plugin catalog in part 2.
     CatalogClosed(bool),
     #[cfg(not(feature = "app-test"))]
     TextClosed,
@@ -565,6 +564,10 @@ impl App {
                 unsafe { launch.value.opds_server },
                 launch.from_opds != 0,
             );
+        }
+        #[cfg(not(feature = "app-test"))]
+        if launch.kind == abi::PLUGINS {
+            return catalog::plugin_catalog();
         }
         #[cfg(not(feature = "app-test"))]
         if launch.kind == abi::LIBRARY {

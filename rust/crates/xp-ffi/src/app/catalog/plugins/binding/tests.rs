@@ -65,6 +65,7 @@ struct Card {
     hidden: bool,
     reads: Vec<Bytes>,
     events: usize,
+    table: Option<Box<Table>>,
 }
 impl Card {
     fn call(&mut self, op: char) -> bool {
@@ -200,7 +201,7 @@ impl Hal for Card {
         assert!(self.session.is_none() && r.spec.method == b"GET");
         self.files += 1;
         if !self.call('g') {
-            return Err(Failure::Http(-1));
+            return Err(Failure::Transfer(1, 0));
         }
         match self.file_status.pop_front().unwrap_or(200) {
             200 => {
@@ -208,11 +209,15 @@ impl Hal for Card {
                 Ok(())
             }
             0 => Err(Failure::Cancelled),
-            code => Err(Failure::Http(code)),
+            code @ (401 | 403) => Err(Failure::Transfer(4, code)),
+            code => Err(Failure::Transfer(1, code)),
         }
     }
-    fn downloaded(&mut self, _: &[u8], _: &[u8]) {
+    fn downloaded(&mut self, _: &[u8], _: &[u8], _: &[u8]) {
         self.events += 1
+    }
+    fn table(&mut self) -> *mut Table {
+        &mut **self.table.get_or_insert_with(|| Box::new(empty_table()))
     }
     fn clear_book(&mut self, _: &[u8]) {}
     fn sanitize(&self, name: &[u8]) -> Bytes {
@@ -451,7 +456,7 @@ fn hub_and_bundle_match_native_fault_matrix() {
                     let status = match result {
                         Ok(()) => 0,
                         Err(Failure::File) => 1,
-                        Err(Failure::Http(_)) => 2,
+                        Err(Failure::Transfer(..)) => 2,
                         _ => panic!(),
                     };
                     let mut line = format!("{hub} {old} {first} {second} {status} {} ", h.io.ops);
@@ -512,6 +517,23 @@ fn index_retry_notice_marker_failures_and_uninstall() {
     }
 }
 
+// fetchBrowseResponse: an XML feed without an item path is refused after
+// authorization and before any request; a response that does not parse is
+// a parse failure, not a fetch failure.
+#[test]
+fn empty_xml_item_path_and_unparsable_response() {
+    let (mut h, mut v, mut s) = setup(
+        br#"{"browse":{"url":"https://example.invalid/","format":"xml","item":"","fields":{"title":"title"}}}"#,
+    );
+    assert_eq!(h.fetch(&mut v, &mut s), Err(Action::Invalid));
+    assert_eq!(h.io.requests, 0);
+    let (mut h, mut v, mut s) =
+        setup(br#"{"browse":{"url":"https://example.invalid/","items":"rows","fields":{"title":"title"}}}"#);
+    h.io.reply(200, b"{\"rows\":[");
+    assert_eq!(h.fetch(&mut v, &mut s), Err(Action::Parse));
+    assert_eq!(h.io.requests, 1);
+}
+
 #[test]
 fn index_fallback_and_refusal_preserve_the_prior_response() {
     let (mut h, mut v, mut state) = setup(
@@ -549,7 +571,7 @@ fn file_retry_freezes_url_and_reparses_on_cancel_or_failure() {
             result,
             match status {
                 200 => Ok(()),
-                401 => Err(Failure::Http(401)),
+                401 => Err(Failure::Transfer(4, 401)),
                 _ => Err(Failure::Cancelled),
             }
         );

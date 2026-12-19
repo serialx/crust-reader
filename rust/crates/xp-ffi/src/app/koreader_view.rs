@@ -186,6 +186,7 @@ pub(super) mod paint {
             pub(super) window: xp_ui::scene::Rect,
             pub(super) previous: u32,
             pub(super) windowed: *mut bool,
+            pub(super) header: *const core::ffi::c_void,
         }
 
         // The list copies non-flash labels before a repeated row loan leaves RenderLock.
@@ -255,6 +256,7 @@ pub(super) mod paint {
                 window: xp_ui::scene::Rect::default(),
                 previous: 0,
                 windowed: core::ptr::null_mut(),
+                header: core::ptr::null(),
             };
             let frame = scene::xp_native_simple_band_prepare(
                 scene::SimpleScreen::KoReader,

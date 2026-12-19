@@ -93,6 +93,10 @@ XpPluginSpan readToken(const void* file, void* buffer);
 bool prepareExchange(void* storage, const std::string& url, const std::string& method, const std::string& body,
                      const Headers& headers, const char* dest, const std::function<bool()>& abort, XpPluginSpan path,
                      XpPluginTransport& ops, freeink::SecureHttpClient* session = nullptr);
+// The same exchange with the caller's response limit (the Rust plugin catalog).
+bool prepareRequest(void* storage, const std::string& url, const std::string& method, const std::string& body,
+                    const Headers& headers, size_t limit, const char* dest, const std::function<bool()>& abort,
+                    XpPluginSpan path, XpPluginTransport& ops, freeink::SecureHttpClient* session);
 void releaseExchange(void* storage);
 
 // --- bounded transport ---
@@ -100,15 +104,7 @@ void releaseExchange(void* storage);
 // (repeated handshakes permanently fragment the heap); pass nullptr to use a
 // per-call stack client.
 
-// Collects one checked DRAM buffer, capped at maxResponse. Returns HTTP status
-// (including OAuth polling's 4xx bodies), or -1 on OOM, truncation, or transport failure.
-// responseHeaders (optional) receives the response headers in receive order,
-// duplicates kept. shouldAbort (optional) is polled in every wait loop.
-int request(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
-            const std::string& body, const Headers& headers, String& out, size_t maxResponse,
-            Headers* responseHeaders = nullptr, const std::function<bool()>& shouldAbort = nullptr);
-
-// Same request, nothing buffered: onStart gets the status, the headers and the
+// A request with nothing buffered: onStart gets the status, the headers and the
 // body length (-1 if unknown) once, before the first body bytes; onData gets
 // each piece as it arrives. Either returning false stops the request. Returns
 // the status, or -1 if the request failed or onStart refused it. `complete` is
@@ -118,10 +114,5 @@ using StreamData = std::function<bool(const uint8_t* data, size_t len)>;
 int requestStream(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
                   const std::string& body, const Headers& headers, const StreamStart& onStart, const StreamData& onData,
                   bool& complete, const std::function<bool()>& shouldAbort = nullptr);
-
-// Same request, body streamed to a file on SD instead of DRAM.
-int requestToFile(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
-                  const std::string& body, const Headers& headers, const char* destPath, size_t maxResponse,
-                  const std::function<bool()>& shouldAbort = nullptr);
 
 }  // namespace pluginhttp

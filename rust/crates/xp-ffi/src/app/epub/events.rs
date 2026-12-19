@@ -31,7 +31,7 @@ impl<const WORDS: usize> Storage<WORDS> {
 pub type Codec = unsafe extern "C" fn(*mut Storage<24>, *mut Emit) -> *mut Sequence;
 pub type Append = unsafe extern "C" fn(*mut Storage<12>, *mut c_void, *const Subscriber, *mut Ops);
 #[repr(C)]
-pub(super) struct Ports {
+pub(in crate::app) struct Ports {
     pub subscribers: unsafe extern "C" fn() -> *const Subscriber,
     pub codec: Codec,
     pub append: Append,
@@ -66,7 +66,7 @@ unsafe extern "C" fn append(ctx: *mut c_void, subscriber: *const Subscriber, siz
 }
 
 #[inline(never)]
-unsafe fn emit(ports: &Ports, event: Event, vars: &[Var]) {
+pub(in crate::app) unsafe fn emit(ports: &Ports, event: Event, vars: &[Var]) {
     let event = event as u32;
     let table = (ports.subscribers)().cast();
     if !plugin::xp_plugin_any(table, event) {

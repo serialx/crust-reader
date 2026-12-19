@@ -222,6 +222,7 @@ pub fn describe(entries: &mut [Entry], io: &mut impl Disk) {
 }
 
 pub type Table = [Subscriber; MAX_EVENT_PLUGINS];
+#[cfg_attr(not(test), allow(dead_code))] // Host tests lend a fresh table.
 pub fn empty_table() -> Table {
     [EMPTY_SUB; MAX_EVENT_PLUGINS]
 }

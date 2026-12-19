@@ -177,6 +177,9 @@ typedef struct {
   XpUiRect window;
   uint32_t previous;
   bool* windowed;
+  // Catalog popup (CatalogUiActivity::renderCatalogPopup): the presented
+  // receipt whose header sample the title keeps. Null samples the header.
+  const void* header;
 } XpKoLabels;
 uint8_t xp_ui_koreader_view(const XpKoState*, const XpKoLayout*, const XpUiBuffer*, XpUiScene*, const XpKoView*);
 // Settings policy reuses the existing Rust settings list and U4 keyboard.

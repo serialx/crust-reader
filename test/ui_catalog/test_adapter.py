@@ -130,7 +130,7 @@ int main(){
 
 
     def test_auth_poll_does_not_wait_for_panel(self):
-        source = method((ROOT/'src/activities/plugins/PluginCatalogActivity.cpp').read_text(), '::pollAuth(')
+        source = method((ROOT/'test/plugin_catalog/native/PluginCatalogActivity.cpp').read_text(), '::pollAuth(')
         # ESP32 long is 32-bit; the host's long is 64-bit.
         source = source[:source.index('  pluginhttp::Value doc;')].replace('static_cast<long>', 'static_cast<int32_t>') + '}\n'
         fixture = r"""

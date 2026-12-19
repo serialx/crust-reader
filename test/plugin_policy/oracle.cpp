@@ -6,6 +6,7 @@
 
 #include <cassert>
 
+#include "../plugin_catalog/ShippingRequest.h"
 #include "util/PluginEvents.h"
 #include "util/PluginHttp.h"
 #include "util/PluginLocations.h"
@@ -64,7 +65,7 @@ int main(int argc, char** argv) {
     }
     String out;
     response(200);
-    assert(pluginhttp::request(nullptr, "https://example/" + raw, "POST", raw, {{"X-Test", raw}}, out, 16) == 200);
+    assert(shipping::request(nullptr, "https://example/" + raw, "POST", raw, {{"X-Test", raw}}, out, 16) == 200);
     const auto seen = [](const std::string& line) {
       return std::find(oracle::trace.begin(), oracle::trace.end(), line) != oracle::trace.end();
     };
@@ -332,7 +333,7 @@ int main(int argc, char** argv) {
     String out = "prior";
     response(400, "error");
     oracle::responseIndex = oracle::responses.size() - 1;
-    printf("HTTP %d\n", pluginhttp::request(nullptr, "https://example", "GET", "", {}, out, c == 33 ? 2 : 16));
+    printf("HTTP %d\n", shipping::request(nullptr, "https://example", "GET", "", {}, out, c == 33 ? 2 : 16));
     printf("BODY %s\n", out.c_str());
     printf("SAVE %d\n", pluginhttp::saveTokenToFile(dir + "/save.json", "a.b", "new"));
   }

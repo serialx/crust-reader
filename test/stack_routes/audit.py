@@ -17,7 +17,7 @@ from overlay_rebind import dialog_lifetimes, rebind_overlays, rebind_dialog
 from simple_screens import qualify as qualify_simple_screens
 from dictionary_rebind import rebind, rebind_clip, rebind_html, rebind_lookup, rebind_plain, rebind_selection
 from gray_routes import qualify as qualify_gray_routes
-from plugin_bindings import bind_file_get
+from plugin_bindings import bind_file_get, file_get_kind
 from json_routes import bookmark_codec, clipping_page, file_operations
 
 HERE = Path(__file__).resolve().parent
@@ -400,7 +400,11 @@ proof["list epilogue"] = dict(link=call_edge(list_update, list_steps[-1]), opcod
 
 canonical_attestations = Path(cfg.data["linked"]["attestations_source"]["default"])
 attestations = rebind(spec, calls, canonical_attestations, work)
-bind_file_get(spec, by_name, work, attestations)
+# The native plugin catalog is the recorded file GET owner. Once the Rust
+# catalog replaces it, plugin_catalog_rebind follows its routes instead.
+native_catalog = any(n.startswith("PluginCatalogActivity::") for n in by_name)
+if native_catalog:
+    bind_file_get(spec, by_name, work, attestations)
 att = json.loads(attestations.read_text())
 
 proof["teardown"] = {}
@@ -770,7 +774,7 @@ for original, checked, patch in (
     # bind_file_get checks both linked downloads and the progress invoker.
     extra = b", std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*"
     renames = {}
-    for prefix in (b"CatalogActivity::downloadFile(", b"HttpDownloader::downloadToFile("):
+    for prefix in (b"CatalogActivity::downloadFile(", b"HttpDownloader::downloadToFile(") if native_catalog else ():
         current, = [n.encode() for n in by_name if n.startswith(prefix.decode()) and n.endswith(extra.decode() + ")")]
         renames[(current[:-len(extra)-1] + b")").decode()] = current.decode()
     expected = json.loads(result)
@@ -796,6 +800,11 @@ for original, checked, patch in (
             original = original_routes[label]["segments"]
             if label in proof.get("merged TOC drop", {}):
                 chain[chain.index(toc_drop)] = proof["merged TOC drop"][label]["callee"]["name"]
+            if not native_catalog and any(n.startswith("PluginCatalogActivity::downloadBook(") for n in chain):
+                # bind_file_get did not run: keep the recorded closure, GET
+                # and progress names that the patch renames.
+                recorded = {file_get_kind(n): n for n in original if file_get_kind(n)}
+                chain[:] = [recorded[file_get_kind(n)] if file_get_kind(n) else n for n in chain]
             if any(n.startswith("PluginCatalogActivity::downloadBook(") for n in chain):
                 for i, n in enumerate(chain):
                     for old, new in renames.items():
@@ -875,10 +884,11 @@ for original, checked, patch in (
         if route_handler in blocks:
             for table in (expected, actual):
                 table["edges"] = [e for e in table["edges"] if "registerRoutes()::{lambda()" not in e["callee"]]
-        progress, = [n for n in by_name if n.startswith("std::_Function_handler<void (unsigned int, unsigned int), CatalogActivity::downloadFile(") and "#2}>::_M_invoke" in n]
-        extra, = [e for e in actual["edges"] if e["callee"] == progress and e["caller"].startswith("(anonymous namespace)::progress(")]
-        assert progress in json.loads((work / "file-get-bindings.json").read_text())["proof"]
-        actual["edges"].remove(extra)
+        if native_catalog:
+            progress, = [n for n in by_name if n.startswith("std::_Function_handler<void (unsigned int, unsigned int), CatalogActivity::downloadFile(") and "#2}>::_M_invoke" in n]
+            extra, = [e for e in actual["edges"] if e["callee"] == progress and e["caller"].startswith("(anonymous namespace)::progress(")]
+            assert progress in json.loads((work / "file-get-bindings.json").read_text())["proof"]
+            actual["edges"].remove(extra)
         assert expected == actual, patch
         continue
     assert expected == json.loads(checked.read_text()), patch

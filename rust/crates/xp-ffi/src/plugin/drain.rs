@@ -363,6 +363,6 @@ pub unsafe extern "C" fn xp_plugin_catalog_credentials(
 #[path = "catalog_fixture.rs"]
 pub(crate) mod catalog_fixture;
 
-#[cfg(all(test, feature = "app-test"))]
+#[cfg(any(all(test, feature = "app-test"), not(feature = "app-test")))]
 #[path = "catalog/mod.rs"]
 pub(crate) mod catalog;

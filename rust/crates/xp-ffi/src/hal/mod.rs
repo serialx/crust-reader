@@ -51,7 +51,7 @@ pub(crate) mod power;
 mod display;
 pub(crate) mod gpio;
 
-mod storage;
+pub(crate) mod storage;
 
 mod system;
 

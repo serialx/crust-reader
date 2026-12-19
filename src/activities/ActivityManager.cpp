@@ -30,7 +30,6 @@
 #include "fontIds.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "network/UsbDriveActivity.h"
-#include "plugins/PluginCatalogActivity.h"
 #include "reader/ReaderActivity.h"
 #include "reader/RustEpubResources.h"
 #include "settings/SettingsActivity.h"
@@ -75,8 +74,6 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
           switch (launch->kind) {
             case XP_APP_DETAILS:
               return createDetails(renderer, input, *launch->value.details);
-            case XP_APP_PLUGINS:
-              return makeUniqueNoThrow<PluginCatalogActivity>(renderer, input, true);
             case XP_APP_FILE_TRANSFER:
               return makeUniqueNoThrow<CrossPointWebServerActivity>(renderer, input,
                                                                     launch->value.transfer_join_network != 0);
@@ -111,9 +108,7 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
         // Adoption reads facts before publication; identity then stays immutable.
         if (!owner.identified) {
           const auto& name = activity->name;
-          if (name == "PluginCatalog")
-            owner.kind = XP_APP_PLUGINS;
-          else if (name == "CrossPointWebServer")
+          if (name == "CrossPointWebServer")
             owner.kind = XP_APP_FILE_TRANSFER;
           else if (name == "Settings")
             owner.kind = XP_APP_SETTINGS;

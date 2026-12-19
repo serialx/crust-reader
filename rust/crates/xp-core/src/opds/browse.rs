@@ -39,12 +39,24 @@ fn push(out: &mut Vec<u8>, bytes: &[u8]) -> Result<(), Error> {
 /// dropped, leading and trailing spaces and dots are trimmed, and an empty
 /// result becomes "book". Decoding stops at a NUL byte.
 pub fn sanitize_filename(name: &[u8], max: usize, out: &mut Vec<u8>) -> Result<(), Error> {
+    sanitize_filename_range(name, name.len(), max, out)
+}
+
+/// sanitizeFilenameRange: sanitize_filename over name[..end]. As native, a
+/// character that starts before end is decoded whole.
+pub fn sanitize_filename_range(
+    name: &[u8],
+    end: usize,
+    max: usize,
+    out: &mut Vec<u8>,
+) -> Result<(), Error> {
     let start = out.len();
-    let mut at = name
+    let end = end.min(name.len());
+    let mut at = name[..end]
         .iter()
         .position(|&c| c != b' ' && c != b'.')
-        .unwrap_or(name.len());
-    while at < name.len() {
+        .unwrap_or(end);
+    while at < end {
         let mut position = at;
         let Some(cp) = utf8::next(name, &mut position) else {
             break;
@@ -74,6 +86,29 @@ pub fn sanitize_filename(name: &[u8], max: usize, out: &mut Vec<u8>) -> Result<(
         push(out, b"book")?;
     }
     Ok(())
+}
+
+/// StringUtils::sanitizeFilenamePreservingExtension: a conventional
+/// extension (2 to 16 bytes with the dot, ASCII letters and digits, not at
+/// the start) is kept as is and the stem gets the rest of the budget.
+pub fn sanitize_filename_preserving_extension(
+    name: &[u8],
+    max: usize,
+    out: &mut Vec<u8>,
+) -> Result<(), Error> {
+    const MAX_EXTENSION: usize = 16;
+    let Some(dot) = name.iter().rposition(|&c| c == b'.') else {
+        return sanitize_filename(name, max, out);
+    };
+    let extension = name.len() - dot;
+    let conventional = dot != 0
+        && (2..=MAX_EXTENSION).contains(&extension)
+        && name[dot + 1..].iter().all(u8::is_ascii_alphanumeric);
+    if !conventional || extension >= max {
+        return sanitize_filename(name, max, out);
+    }
+    sanitize_filename_range(name, dot, max - extension, out)?;
+    push(out, &name[dot..])
 }
 
 /// opdsBookFilename: "<base>.epub" with the base sanitized to 100 bytes.
@@ -577,6 +612,38 @@ mod tests {
         let ok = server_filename(d.as_bytes(), url.as_bytes(), &mut out).unwrap();
         assert_eq!(ok, !out.is_empty());
         std::string::String::from_utf8(out).unwrap()
+    }
+    fn keep(name: &[u8], max: usize) -> std::vec::Vec<u8> {
+        let mut out = vec![];
+        sanitize_filename_preserving_extension(name, max, &mut out).unwrap();
+        out
+    }
+
+    // test/opds_filename/OpdsFilenameTest.cpp PluginFilename cases.
+    #[test]
+    fn plugin_filenames_keep_the_extension() {
+        let name = b"Shadow Divers (Robert Kurson) (z-library.sk, 1lib.sk, z-lib.sk).epub";
+        assert_eq!(keep(name, FILENAME_MAX), name);
+        let long = [&[b'a'; 200][..], b".epub"].concat();
+        assert_eq!(
+            keep(&long, FILENAME_MAX),
+            [&[b'a'; 95][..], b".epub"].concat()
+        );
+        let wide = [&b"\xC3\xA9".repeat(20)[..], b".epub"].concat();
+        assert_eq!(keep(&wide, 20), [&wide[..14], b".epub"].concat());
+    }
+
+    // sanitizeFilenamePreservingExtension falls back to sanitizeFilename.
+    #[test]
+    fn unconventional_extensions_are_sanitized_whole() {
+        assert_eq!(keep(b".epub", FILENAME_MAX), b"epub");
+        assert_eq!(keep(b"a.e", FILENAME_MAX), b"a.e");
+        assert_eq!(keep(b"a.", FILENAME_MAX), b"a");
+        assert_eq!(keep(b"a.e-b", FILENAME_MAX), b"a.e-b");
+        assert_eq!(keep(b"a:b.ep?b", FILENAME_MAX), b"a_b.ep_b");
+        assert_eq!(keep(b"abc.epub", 5), b"abc.e");
+        assert_eq!(keep(b"a:b. .epub", FILENAME_MAX), b"a_b.epub");
+        assert_eq!(keep(b"..epub", FILENAME_MAX), b"book.epub");
     }
 
     #[test]

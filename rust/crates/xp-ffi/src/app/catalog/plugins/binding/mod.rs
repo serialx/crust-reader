@@ -1,14 +1,30 @@
 //! The visit borrows a single physical host. No callbacks into a second
 //! catalog, and no references into the request or response survive a pass.
-use super::{Action, Catalog, Hub, Manifest, Plugins, State, Text, MORE};
+use super::super::super::alloc::vec::Vec;
+#[cfg(test)]
+use super::Hub;
+use super::{Action, Catalog, Manifest, Plugins, State, Text, MORE};
+#[cfg(feature = "app-test")]
 use crate::catalog_list::{json, xml, CAPTURE_BUDGET};
+#[cfg(feature = "app-test")]
 use crate::catalog_policy::plugin::drain::catalog::*;
 use crate::opds::Error;
+#[cfg(not(feature = "app-test"))]
+use crate::plugin::drain::catalog::*;
+#[cfg(not(feature = "app-test"))]
+use xp_core::catalog_list::{json, xml, CAPTURE_BUDGET};
 use xp_ui::catalog::state::Window;
 
+#[cfg(not(feature = "app-test"))]
+mod device;
+#[cfg(not(feature = "app-test"))]
+mod screen;
+#[cfg(not(feature = "app-test"))]
+pub(in crate::app) use screen::create;
 mod install;
 mod picker;
 mod response;
+#[cfg(test)]
 mod tests;
 mod view;
 
@@ -20,6 +36,7 @@ pub trait Reader {
 pub trait Hal: Client + Disk {
     type File: Reader;
     fn open(&mut self, path: &[u8]) -> Option<Self::File>;
+    #[cfg_attr(not(test), allow(dead_code))] // Only the host README read uses it.
     fn largest_block(&self) -> usize;
     fn session(&mut self, reuse: Option<bool>);
     fn remove(&mut self, path: &[u8]) -> bool;
@@ -33,7 +50,11 @@ pub trait Hal: Client + Disk {
         -> Result<(), install::Failure>;
     fn sanitize(&self, name: &[u8]) -> Bytes;
     fn clear_book(&mut self, dest: &[u8]);
-    fn downloaded(&mut self, dest: &[u8], title: &[u8]);
+    // book.downloaded for the open catalog's plugin folder name.
+    fn downloaded(&mut self, plugin: &[u8], dest: &[u8], title: &[u8]);
+    // The event subscription table that delivery reads. It does not alias
+    // the HAL's own state.
+    fn table(&mut self) -> *mut Table;
     fn digest(&self, path: &[u8]) -> [u8; 32];
 }
 
@@ -57,7 +78,8 @@ struct Binding<'a, C> {
     vars: ContextVars<'a>,
     entries: Vec<Entry>,
     return_name: Bytes,
-    table: Table,
+    // downloadFailure: the detail shown with a failed download.
+    detail: Bytes,
     active: Option<usize>,
     doc: Option<Document>,
     rows: Vec<ItemRow>,
@@ -74,7 +96,7 @@ impl<'a, C: Hal> Binding<'a, C> {
             },
             entries: Vec::new(),
             return_name: Bytes::new(),
-            table: empty_table(),
+            detail: Bytes::new(),
             active: None,
             doc: None,
             rows: Vec::new(),
@@ -99,7 +121,7 @@ impl<'a, C: Hal> Binding<'a, C> {
             .map_err(|_| Action::Error)?;
         result?;
         if !self.reparse_response() {
-            return Err(Action::Error);
+            return Err(Action::Parse);
         }
         self.publish_more(state);
         Ok(())
@@ -122,7 +144,8 @@ impl<C: Hal> Catalog for Binding<'_, C> {
         (installed, self.io.hidden())
     }
     fn refresh_subscriptions(&mut self) -> Option<usize> {
-        subscribe(&mut self.entries, &mut self.io, &mut self.table);
+        let table = self.io.table();
+        subscribe(&mut self.entries, &mut self.io, unsafe { &mut *table });
         self.active = None;
         self.doc = None;
         self.rows.clear();
@@ -206,6 +229,11 @@ impl<C: Hal> Catalog for Binding<'_, C> {
     }
     fn hide_prompt_and_save(&mut self) {
         self.io.hide_prompt()
+    }
+    fn invalid(&self) -> bool {
+        self.doc
+            .as_ref()
+            .is_some_and(|d| d.xml && d.item.is_empty())
     }
 }
 

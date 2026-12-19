@@ -3,6 +3,7 @@ use super::*;
 use core::mem;
 
 const REFUSED: i32 = -2;
+/// MAX_README_BYTES: a README is setup notes, not a book.
 pub const README_LIMIT: usize = 16 * 1024;
 
 #[derive(Debug, PartialEq)]
@@ -25,6 +26,10 @@ pub enum Action {
     Fetch(i32),
     Authenticate,
     NoToken,
+    // fetchBrowseResponse: an XML catalog without an item path.
+    Invalid,
+    // parseBrowseResponse failed.
+    Parse,
     Error,
 }
 
@@ -43,10 +48,15 @@ pub trait Catalog {
     fn item_count(&self) -> usize;
     fn item_id(&self, index: usize) -> &[u8];
     fn picker_row(&self, index: usize) -> Option<(u32, bool)>;
+    #[cfg_attr(not(test), allow(dead_code))] // Host model; the device reads the README natively.
     fn readme(&mut self, index: usize, limit: usize) -> Option<(&[u8], Text)>;
     fn credentials(&mut self, previous: Option<i32>) -> Result<(), i32>;
     fn request_to_file(&mut self) -> i32;
     fn hide_prompt_and_save(&mut self);
+    // An XML catalog without an item path (STR_PLUGIN_MANIFEST_INVALID).
+    fn invalid(&self) -> bool {
+        false
+    }
 }
 
 pub struct Manifest {
@@ -116,6 +126,7 @@ impl Plugins {
         Action::CheckWifi
     }
 
+    #[cfg(test)]
     pub fn readme(
         &self,
         host: &mut impl Catalog,
@@ -217,6 +228,9 @@ impl Plugins {
             } else {
                 Action::NoToken
             });
+        }
+        if host.invalid() {
+            return Err(Action::Invalid);
         }
         let mut status = host.request_to_file();
         match host.credentials(Some(status)) {
@@ -321,8 +335,10 @@ impl Plugins {
     }
 }
 
+// The host model of the Hub; the device runs catalog::hub.
 /// The picker pushes Hub without the optional confirmation. Only a cancelled
 /// Wi-Fi selection returns a cancelled child result to the parent.
+#[cfg(test)]
 #[derive(Debug, PartialEq)]
 pub enum HubStep {
     Shared(xp_ui::catalog::network::Command),
@@ -334,6 +350,7 @@ pub enum HubStep {
     Home,
 }
 
+#[cfg(test)]
 pub fn hub_step(state: &mut State, command: xp_ui::catalog::network::Command) -> HubStep {
     use xp_core::i18n::ids::*;
     use xp_ui::catalog::network::{self, Command, Event};
@@ -356,12 +373,15 @@ pub fn hub_step(state: &mut State, command: xp_ui::catalog::network::Command) ->
     }
 }
 
+#[cfg(test)]
 fn hub_error(state: &mut State, message: u16) -> HubStep {
     state.set_mode(ERROR);
     HubStep::Error(message)
 }
 
+#[cfg(test)]
 const FILES: [&str; 4] = ["manifest.json", "device.json", "plugin.js", "README.md"];
+#[cfg(test)]
 pub trait Hub {
     type Failure;
     fn prepare_directories(&mut self) -> Result<bool, Self::Failure>;
@@ -372,6 +392,7 @@ pub trait Hub {
     fn replace(&mut self, file: &str) -> Result<(), Self::Failure>;
 }
 
+#[cfg(test)]
 pub fn install<H: Hub>(io: &mut H) -> Result<(), H::Failure> {
     let existed = io.prepare_directories()?;
     let cleanup = |io: &mut H| {
@@ -400,3 +421,5 @@ pub fn install<H: Hub>(io: &mut H) -> Result<(), H::Failure> {
 }
 
 mod binding;
+#[cfg(not(feature = "app-test"))]
+pub(in crate::app) use binding::create;

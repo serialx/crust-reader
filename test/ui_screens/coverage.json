@@ -36,7 +36,7 @@
     {
       "source": "src/activities/CatalogActivity.cpp",
       "status": "shared-implementation",
-      "reason": "Offline gate plus canned catalog, error, loading and transfer views of the plugin catalog and hub; network transactions are not exercised.",
+      "reason": "Not linked into firmware: the plugin catalog and Hub run on the Rust catalog shell. Kept as the native reference of the host catalog oracles (test/ui_catalog, test/opds_client); the groups are the screens it once drew.",
       "groups": [
         "fixture-plugin-browse",
         "fixture-plugin-xml",
@@ -251,7 +251,7 @@
       "activity": "WifiSelection"
     },
     {
-      "source": "src/activities/plugins/PluginCatalogActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/catalog/plugins/binding/screen.rs",
       "status": "captured",
       "groups": [
         "plugin-readme",
@@ -575,7 +575,7 @@
       "contract": "src/activities/settings/OtaUpdateActivity.cpp:84"
     },
     {
-      "source": "src/activities/settings/PluginHubInstallActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/catalog/hub.rs",
       "status": "offline-gate",
       "groups": [
         "plugins",
@@ -585,12 +585,12 @@
         "fixture-hub-loading"
       ],
       "reason": "Wi-Fi gate captured; remote plugin catalog/download/install states require the hub.",
-      "contract": "src/activities/settings/PluginHubInstallActivity.cpp:39"
+      "contract": "rust/crates/xp-ffi/src/app/catalog/hub.rs:73"
     },
     {
       "source": "src/activities/plugins/PluginPhysical.cpp",
       "status": "shared-implementation",
-      "reason": "Native storage and radio leaves of the Rust Plugin Hub and plugin catalog owners (rust/crates/xp-ffi/src/app/catalog/hub.rs). Fixtures stage the screens; install file operations and the Wi-Fi cancel path need the hub and are not exercised.",
+      "reason": "Native storage, radio and request leaves of the Rust Plugin Hub and plugin catalog owners (rust/crates/xp-ffi/src/app/catalog/hub.rs and catalog/plugins/binding/screen.rs). Fixtures stage the screens; install file operations and the Wi-Fi cancel path need the hub and are not exercised.",
       "groups": [
         "fixture-hub-download",
         "fixture-hub-done",
@@ -837,7 +837,7 @@
     {
       "source": "src/activities/CatalogUiActivity.cpp",
       "status": "shared-implementation",
-      "reason": "Offline gate plus canned catalog, error, loading and transfer views; network transactions are not exercised.",
+      "reason": "Not linked into firmware: the plugin catalog and Hub run on the Rust catalog shell. Kept as the native reference of the host catalog oracles (test/ui_catalog); the groups are the screens it once drew.",
       "groups": [
         "fixture-opds-browse",
         "fixture-opds-empty",

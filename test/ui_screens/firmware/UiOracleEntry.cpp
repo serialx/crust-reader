@@ -10,15 +10,20 @@
 #include "UiOracleFrontlight.h"
 #include "UiOracleKOReader.h"
 #include "activities/ActivityManager.h"
-#include "activities/plugins/PluginCatalogActivity.h"
 #include "activities/settings/HomeButtonSettingsActivity.h"
-#include "activities/settings/PluginHubInstallActivity.h"
 #include "activities/util/DetailsActivity.h"
 
 extern "C" bool xp_app_push_frontlight();
 // rust/crates/xp-ffi/src/app/catalog/opds/oracle.rs: stages one OPDS browser
 // fixture (1 browse, 2 empty, 3 auth, 4 error, 5 loading, 6 download, 7 bytes).
 extern "C" bool xp_opds_oracle_launch(uint8_t fixture);
+// rust/crates/xp-ffi/src/app/catalog/plugins/binding/screen/oracle.rs: stages
+// one plugin catalog fixture (1 browse, 2 XML, 3 lists, 4 empty, 5 error,
+// 6 loading, 7 Wi-Fi, 8 search, 9 download, 10 done, 11 no token, 12 auth).
+extern "C" bool xp_plugin_oracle_launch(uint8_t fixture);
+// rust/crates/xp-ffi/src/app/catalog/hub.rs: stages one Plugin Hub fixture
+// (1 download, 2 done, 3 error, 4 loading).
+extern "C" bool xp_app_oracle_hub(uint8_t fixture);
 
 UiOracleFrontlight uiOracleFrontlight;
 #ifdef CROSSPOINT_UPDATE_UI_ORACLE
@@ -26,7 +31,6 @@ bool uiUpdateOracleEnter(GfxRenderer&, MappedInputManager&, std::string_view);
 #endif
 
 namespace {
-UiOracleCase pluginCase = UiOracleCase::Invalid, hubCase = UiOracleCase::Invalid;
 UiOracleCase wifiCase = UiOracleCase::Invalid;
 constexpr char SELECTOR_PATH[] = "/.crosspoint/ui-oracle-case.txt";
 
@@ -61,112 +65,6 @@ void openDetails(GfxRenderer& renderer, MappedInputManager& input, const UiOracl
 }  // namespace
 
 int32_t uiOracleWifiConnectionStatus(const int32_t actual) { return wifiCase == UiOracleCase::WifiSave ? 3 : actual; }
-
-bool uiOraclePluginEnter(PluginCatalogActivity& activity) {
-  if (pluginCase == UiOracleCase::Invalid) return false;
-  activity.setState(CatalogActivity::State::BROWSING);
-  activity.catalogTitle = "Fixture plugins";
-  activity.statusMessage = "A synthetic plugin with a long title that wraps onto a second line";
-  activity.errorMessage = "The fixture server could not return its catalog. Please try again.";
-  activity.manifest.authReq.url = "https://example.invalid/auth";
-  activity.manifest.pollReq.url = "https://example.invalid/poll";
-  activity.manifest.authType = "device_code";
-  switch (pluginCase) {
-    case UiOracleCase::PluginBrowse:
-    case UiOracleCase::PluginXml:
-      activity.manifest.browseFormat = pluginCase == UiOracleCase::PluginXml ? "xml" : "json";
-      activity.manifest.searchUrl = "https://example.invalid/search";
-      if (pluginCase == UiOracleCase::PluginXml) activity.ui.plugin_flags |= XP_UI_CATALOG_XML;
-      activity.items.reserve(16);
-      for (int i = 0; i < 16; ++i) {
-        PluginCatalogActivity::Item item;
-        item.title = i == 0 ? "A synthetic observatory plugin with a long title to wrap" : "The Observatory";
-        item.author =
-            "A long synthetic description of the observatory and its many shelves, tools and reading rooms. This text "
-            "tests the catalog subtitle wrapping.";
-        item.status = i % 3 == 0 ? "Update" : "Installed";
-        item.isDir = pluginCase == UiOracleCase::PluginXml && i % 3 == 0;
-        activity.items.push_back(std::move(item));
-      }
-      activity.ui.page = 2;
-      activity.ui.plugin_flags |= XP_UI_CATALOG_MORE;
-      break;
-    case UiOracleCase::PluginLists:
-      activity.setState(CatalogActivity::State::LIST_PICKER);
-      activity.manifest.browseLists.reserve(14);
-      for (int i = 0; i < 14; ++i) {
-        PluginCatalogActivity::Manifest::BrowseList list;
-        list.title = i == 0 ? "A long synthetic collection name for the observatory" : "Observatory collection";
-        activity.manifest.browseLists.push_back(std::move(list));
-      }
-      break;
-    case UiOracleCase::PluginEmpty:
-      break;
-    case UiOracleCase::PluginError:
-      activity.setState(CatalogActivity::State::ERROR);
-      break;
-    case UiOracleCase::PluginLoading:
-      activity.setState(CatalogActivity::State::LOADING);
-      break;
-    case UiOracleCase::PluginWifi:
-      activity.setState(CatalogActivity::State::CHECK_WIFI);
-      break;
-    case UiOracleCase::PluginSearch:
-      activity.setState(CatalogActivity::State::SEARCH_INPUT);
-      break;
-    case UiOracleCase::PluginDownload:
-      activity.setState(CatalogActivity::State::DOWNLOADING);
-      activity.downloadProgress = 1572864;
-      activity.downloadTotal = 4194304;
-      break;
-    case UiOracleCase::PluginDone:
-      activity.setState(CatalogActivity::State::DONE);
-      break;
-    case UiOracleCase::PluginNoToken:
-      activity.setState(CatalogActivity::State::NO_TOKEN);
-      break;
-    case UiOracleCase::PluginAuth:
-      activity.setState(CatalogActivity::State::AUTH);
-      activity.authVerifyUrl = "https://example.invalid/activate";
-      activity.authUserCode = "TEST-ABCD";
-      activity.ui.auth_next_poll_ms = millis() + 3600000;
-      break;
-    default:
-      return false;
-  }
-  activity.ui.progress = activity.downloadProgress;
-  activity.ui.total = activity.downloadTotal;
-  activity.requestUpdate();
-  return true;
-}
-
-bool uiOracleHubEnter(PluginHubInstallActivity& activity) {
-  if (hubCase == UiOracleCase::Invalid) return false;
-  activity.statusMessage = "Install Plugin Hub";
-  activity.errorMessage = "Download failed";
-  switch (hubCase) {
-    case UiOracleCase::HubDownload:
-      activity.setState(CatalogActivity::State::DOWNLOADING);
-      activity.downloadProgress = 1572864;
-      activity.downloadTotal = 4194304;
-      break;
-    case UiOracleCase::HubDone:
-      activity.setState(CatalogActivity::State::DONE);
-      break;
-    case UiOracleCase::HubError:
-      activity.setState(CatalogActivity::State::ERROR);
-      break;
-    case UiOracleCase::HubLoading:
-      activity.setState(CatalogActivity::State::LOADING);
-      break;
-    default:
-      return false;
-  }
-  activity.ui.progress = activity.downloadProgress;
-  activity.ui.total = activity.downloadTotal;
-  activity.requestUpdate();
-  return true;
-}
 
 void uiOracleEnter(GfxRenderer& renderer, MappedInputManager& input) {
   if (!Storage.exists(SELECTOR_PATH)) return;
@@ -220,26 +118,25 @@ void uiOracleEnter(GfxRenderer& renderer, MappedInputManager& input) {
     case UiOracleCase::PluginDone:
     case UiOracleCase::PluginNoToken:
     case UiOracleCase::PluginAuth: {
-      pluginCase = selected;
-      auto activity = makeUniqueNoThrow<PluginCatalogActivity>(renderer, input);
-      if (!activity) {
-        LOG_ERR("ORACLE", "OOM: plugin fixture");
-        return;
-      }
-      activityManager.replaceActivity(std::move(activity));
+      constexpr UiOracleCase order[] = {
+          UiOracleCase::PluginBrowse, UiOracleCase::PluginXml,     UiOracleCase::PluginLists,
+          UiOracleCase::PluginEmpty,  UiOracleCase::PluginError,   UiOracleCase::PluginLoading,
+          UiOracleCase::PluginWifi,   UiOracleCase::PluginSearch,  UiOracleCase::PluginDownload,
+          UiOracleCase::PluginDone,   UiOracleCase::PluginNoToken, UiOracleCase::PluginAuth};
+      uint8_t fixture = 0;
+      while (order[fixture] != selected) ++fixture;
+      if (!xp_plugin_oracle_launch(fixture + 1)) LOG_ERR("ORACLE", "OOM: plugin fixture");
       return;
     }
     case UiOracleCase::HubDownload:
     case UiOracleCase::HubDone:
     case UiOracleCase::HubError:
     case UiOracleCase::HubLoading: {
-      hubCase = selected;
-      auto activity = makeUniqueNoThrow<PluginHubInstallActivity>(renderer, input);
-      if (!activity) {
-        LOG_ERR("ORACLE", "OOM: plugin fixture");
-        return;
-      }
-      activityManager.replaceActivity(std::move(activity));
+      const uint8_t fixture = selected == UiOracleCase::HubDownload ? 1
+                              : selected == UiOracleCase::HubDone   ? 2
+                              : selected == UiOracleCase::HubError  ? 3
+                                                                    : 4;
+      if (!xp_app_oracle_hub(fixture)) LOG_ERR("ORACLE", "OOM: plugin fixture");
       return;
     }
     case UiOracleCase::KOReaderSync:

@@ -55,7 +55,20 @@ mod library;
 #[path = "../../../rust/crates/xp-ffi/src/system_items.rs"]
 mod system_items;
 #[path = "../../../rust/crates/xp-ffi/src/json.rs"]
-mod json;
+mod ffi_json;
+mod json {
+    pub(crate) use super::ffi_json::*;
+    #[cfg(test)]
+    pub(crate) use xp_core::json::{number, reader};
+}
+#[cfg(test)]
+use xp_core::xml;
+#[cfg(test)]
+#[path = "../../../rust/crates/xp-core/src/opds/mod.rs"]
+mod opds;
+#[cfg(test)]
+#[path = "../../../rust/crates/xp-core/src/catalog_list/mod.rs"]
+mod catalog_list;
 #[path = "../../../rust/crates/xp-ffi/src/json_value.rs"]
 mod json_value;
 #[path = "../../../rust/crates/xp-ffi/src/saved_json.rs"]

@@ -415,3 +415,18 @@ impl Variables<'_> {
         })
     }
 }
+
+impl Variables<'_> {
+    pub fn sidecar(&self, input: &[u8], digest: &[u8], dest: &[u8]) -> Option<Bytes> {
+        let mut out = Bytes::new();
+        self.stream(b"", input, &[(b"{md5}", digest), (b"{dest}", dest)], |b| {
+            if out.len() == WIRE {
+                return None;
+            }
+            out.try_reserve(1).ok()?;
+            out.push(b);
+            Some(true)
+        })?;
+        Some(out)
+    }
+}

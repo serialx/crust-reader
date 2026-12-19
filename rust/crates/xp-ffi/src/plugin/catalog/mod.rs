@@ -1,6 +1,7 @@
 //! Host preparation for the plugin visit. The application still launches C++.
 use super::*;
-use device_code::{Challenge, Failure, Outcome, Paths};
+pub use device_code::{Challenge, Failure as AuthFailure, Outcome};
+use device_code::{Failure, Paths};
 use xp_core::json::reader::MAX_DEPTH;
 use xp_ui::catalog::state::page_template;
 
@@ -173,3 +174,11 @@ impl Document {
 
 mod credentials;
 pub use credentials::FilesIo;
+
+mod discovery;
+pub use discovery::*;
+
+pub fn answer(body: &[u8], path: &[u8]) -> Option<Bytes> {
+    let value = resolve(Value::parse(body, MAX_DEPTH).ok()?, path);
+    device_code::variant(value).ok()
+}

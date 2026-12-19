@@ -498,7 +498,7 @@ const _: () = {
     assert!(core::mem::size_of::<Binding>() == 8);
     assert!(core::mem::offset_of!(Binding, reader) == 4);
     assert!(core::mem::size_of::<NativeHost>() == 12);
-    assert!(core::mem::size_of::<Wifi>() == 744);
+    assert!(core::mem::size_of::<Wifi>() == 748);
     assert!(core::mem::align_of::<Wifi>() == 4);
 };
 #[cfg(test)]

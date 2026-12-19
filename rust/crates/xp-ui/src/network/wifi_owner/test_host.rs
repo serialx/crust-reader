@@ -88,6 +88,7 @@ pub struct Fixture {
     pub capture: Cell<bool>,
     pub labels: RefCell<Vec<Vec<u8>>>,
     pub now: Cell<u32>,
+    pub layout_reads: Cell<u32>,
 }
 impl Fixture {
     pub fn event(&self, event: &'static str) {
@@ -127,6 +128,7 @@ unsafe impl Host for TestHost {
         text.len() as i32 * 8
     }
     fn line(&self, font: i32) -> i32 {
+        self.0.layout_reads.set(self.0.layout_reads.get() + 1);
         if font == -1 {
             0
         } else {
@@ -351,7 +353,11 @@ static PHYSICAL: Physical = Physical {
     allow_auto: c!(a0: *mut c_void; u8; |_| current().auto.get().into()),
     resource_lock: resource,
     release_resources: c!(a0: *mut c_void; (); |_| current().event("sdk_release")),
-    screen_facts: c!(a0: *mut c_void, a1: *mut wifi_view::Layout; (); |_, out| unsafe { out.write(current().layout.get()) }),
+    screen_facts: c!(a0: *mut c_void, a1: *mut wifi_view::Layout; (); |_, out| {
+        let f = current();
+        f.layout_reads.set(f.layout_reads.get() + 1);
+        unsafe { out.write(f.layout.get()) }
+    }),
     height: c!(a0: *mut c_void, a1: *const c_char, a2: i32, a3: u8, a4: u8, a5: i16; i32; |_, text, _, _, lines, width| {
         let n = unsafe { CStr::from_ptr(text) }.to_bytes().len() as i32 * 8;
         ((n + i32::from(width).max(1) - 1) / i32::from(width).max(1)).min(i32::from(lines).max(1))
@@ -458,6 +464,7 @@ pub fn rig() -> (StableOwner<Wifi<TestHost>>, Rc<Fixture>) {
         capture: Cell::new(false),
         labels: RefCell::new(Vec::new()),
         now: Cell::new(1000),
+        layout_reads: Cell::new(0),
     });
     CURRENT.with(|c| c.set(Rc::as_ptr(&fixture)));
     let owner = StableOwner::from(Wifi::try_new(TestHost(fixture.clone())).unwrap());

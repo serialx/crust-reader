@@ -717,30 +717,41 @@ pub struct Budget {
 }
 pub fn budget(state: &State, l: &Layout, line: i32) -> Result<Budget, Error> {
     let phase = Phase::read(state.phase).ok_or(Error::Invalid)?;
+    if phase == Phase::List && state.count != 0 {
+        return list_budget(state, visible_rows(l, line)?);
+    }
+    Ok(phase_budget(state, phase))
+}
+/// Rows that fit the list body for this layout.
+pub fn visible_rows(l: &Layout, line: i32) -> Result<i32, Error> {
     let b = &l.base;
+    if line <= 0 || line > 1024 || b.list.row_gap < 0 {
+        return Err(Error::Invalid);
+    }
+    let padding = if b.touch != 0 { 8 } else { 4 };
+    let mut height = (line + padding * 2).max(i32::from(b.list.row_height));
+    let mut gap = i32::from(b.list.row_gap);
+    if b.touch != 0 {
+        height = height.max(line + 14).max(56);
+        gap = gap.max(6);
+    }
+    let h = i32::from(body(l)?.h);
+    Ok((h + gap + height + gap - 1) / (height + gap))
+}
+/// Budget of a non-empty list whose layout fits `visible` rows.
+pub fn list_budget(state: &State, visible: i32) -> Result<Budget, Error> {
+    let rows = i32::from(state.count).min(visible.max(1));
+    if rows > 32 {
+        return Err(Error::Capacity);
+    }
+    Ok(Budget {
+        rows: rows as u16,
+        commands: (rows * 3 + 11) as u16,
+    })
+}
+/// Budget of every phase except a non-empty list; it does not depend on layout.
+pub fn phase_budget(state: &State, phase: Phase) -> Budget {
     let commands = match phase {
-        Phase::List if state.count != 0 => {
-            if line <= 0 || line > 1024 || b.list.row_gap < 0 {
-                return Err(Error::Invalid);
-            }
-            let padding = if b.touch != 0 { 8 } else { 4 };
-            let mut height = (line + padding * 2).max(i32::from(b.list.row_height));
-            let mut gap = i32::from(b.list.row_gap);
-            if b.touch != 0 {
-                height = height.max(line + 14).max(56);
-                gap = gap.max(6);
-            }
-            let h = i32::from(body(l)?.h);
-            let visible = (h + gap + height + gap - 1) / (height + gap);
-            let rows = i32::from(state.count).min(visible.max(1));
-            if rows > 32 {
-                return Err(Error::Capacity);
-            }
-            return Ok(Budget {
-                rows: rows as u16,
-                commands: (rows * 3 + 11) as u16,
-            });
-        }
         Phase::List => 8,
         Phase::Save | Phase::Forget => 13,
         Phase::Scanning => 4 + u16::from(state.automatic != 0),
@@ -749,7 +760,7 @@ pub fn budget(state: &State, l: &Layout, line: i32) -> Result<Budget, Error> {
         Phase::Failed => 6,
         Phase::Password | Phase::HiddenSsid => 0,
     };
-    Ok(Budget { rows: 0, commands })
+    Budget { rows: 0, commands }
 }
 
 /// Build once, or repeat the layout with the original held-touch index.

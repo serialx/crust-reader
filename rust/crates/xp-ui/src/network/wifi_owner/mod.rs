@@ -200,6 +200,10 @@ struct Frame<M: Memory> {
     retire_rows: bool,
     needs_capacity: u8,
     language: u8,
+    /// Rows the list body fitted at the last reserving prepare; 0 is unknown.
+    visible: u16,
+    /// Text capacity after the last reserving prepare.
+    text_capacity: u16,
 }
 impl<M: Memory> Frame<M> {
     unsafe fn initialize(out: *mut Self) {
@@ -217,6 +221,8 @@ impl<M: Memory> Frame<M> {
             ptr::addr_of_mut!((*out).retire_rows).write(false);
             ptr::addr_of_mut!((*out).needs_capacity).write(0);
             ptr::addr_of_mut!((*out).language).write(0);
+            ptr::addr_of_mut!((*out).visible).write(0);
+            ptr::addr_of_mut!((*out).text_capacity).write(0);
         }
     }
 }
@@ -481,12 +487,29 @@ impl<H: Host> Wifi<H> {
             }
         }
     }
+    /// Reserve frame storage for `state`. Only growth takes the render lock.
+    /// The render task holds that lock across the panel refresh; a loop pass
+    /// that waits for it sees a button released during the paint as still held
+    /// (the SDK debounce commits the release one pass later) with held_ms
+    /// counting the paint, and the list would repeat.
     #[inline(never)]
     fn prepare(&self, state: &wifi::State) -> Result<(), Error> {
+        if self.prepared(state) {
+            return Ok(());
+        }
         let _render = self.render_guard();
         let _resource = self.resource();
         let (layout, line) = self.layout();
-        let budget = wifi_view::budget(state, &layout, line)?;
+        let phase = Phase::read(state.phase).ok_or(Error::Invalid)?;
+        let visible = if phase == Phase::List && state.count != 0 {
+            Some(wifi_view::visible_rows(&layout, line)?)
+        } else {
+            None
+        };
+        let budget = match visible {
+            Some(visible) => wifi_view::list_budget(state, visible)?,
+            None => wifi_view::phase_budget(state, phase),
+        };
         let frame = self.frame();
         // No rendering callback can run while frame storage is being replaced.
         unsafe {
@@ -516,23 +539,63 @@ impl<H: Host> Wifi<H> {
                     .try_push(VisibleRow::EMPTY)
                     .map_err(|_| Error::Capacity)?;
             }
-            let owned = &*self.owned();
-            let selected = owned
-                .selected
-                .len()
-                .max(if owned.rows.as_slice().len() > 1 {
-                    32
-                } else {
-                    0
-                });
-            let needed = selected.checked_add(17).ok_or(Error::Capacity)?.max(38);
+            let needed = Self::text_need(&*self.owned())?;
             (*frame).text.try_reserve(needed).map_err(|e| {
                 self.allocation_error(e, false);
                 Error::Capacity
             })?;
+            if let Some(visible) = visible {
+                (*frame).visible = visible.clamp(1, i32::from(u16::MAX)) as u16;
+            }
+            (*frame).text_capacity = (*frame).text.capacity().min(usize::from(u16::MAX)) as u16;
             (*frame).needs_capacity = 0;
         }
         Ok(())
+    }
+    /// True when storage already holds `state`'s budget. Reads no layout or
+    /// font: those belong to the render task while it paints. Every length
+    /// change of commands and rows happens under the resource lock; text
+    /// capacity only grows in prepare, which records it.
+    fn prepared(&self, state: &wifi::State) -> bool {
+        let Some(phase) = Phase::read(state.phase) else {
+            return false;
+        };
+        let _resource = self.resource();
+        let frame = self.frame();
+        unsafe {
+            if (*frame).needs_capacity != 0 {
+                return false;
+            }
+            let budget = if phase == Phase::List && state.count != 0 {
+                let visible = (*frame).visible;
+                if visible == 0 {
+                    return false;
+                }
+                match wifi_view::list_budget(state, i32::from(visible)) {
+                    Ok(budget) => budget,
+                    Err(_) => return false,
+                }
+            } else {
+                wifi_view::phase_budget(state, phase)
+            };
+            let Ok(needed) = Self::text_need(&*self.owned()) else {
+                return false;
+            };
+            (*frame).commands.as_slice().len() >= usize::from(budget.commands)
+                && (*frame).rows.as_slice().len() >= usize::from(budget.rows)
+                && usize::from((*frame).text_capacity) >= needed
+        }
+    }
+    fn text_need(owned: &Owned<H::Memory>) -> Result<usize, Error> {
+        let selected = owned
+            .selected
+            .len()
+            .max(if owned.rows.as_slice().len() > 1 {
+                32
+            } else {
+                0
+            });
+        Ok(selected.checked_add(17).ok_or(Error::Capacity)?.max(38))
     }
     fn layout(&self) -> (wifi_view::Layout, i32) {
         let mut layout = self.host.screen_facts();
@@ -718,6 +781,6 @@ const _: () = {
     use super::wifi_resources::Global;
     assert!(core::mem::size_of::<Model>() == 188);
     assert!(core::mem::size_of::<Owned<Global>>() == 148);
-    assert!(core::mem::size_of::<Frame<Global>>() == 396);
+    assert!(core::mem::size_of::<Frame<Global>>() == 400);
     assert!(core::mem::size_of::<VisibleRow>() == 46);
 };

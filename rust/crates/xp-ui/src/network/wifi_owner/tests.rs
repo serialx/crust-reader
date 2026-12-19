@@ -909,7 +909,7 @@ fn tap_moves(tap_ms: u32, paint_ms: u32, serial: bool) -> i32 {
 }
 
 #[test]
-fn list_input_waits_for_the_render_lock_on_every_button_pass() {
+fn plain_list_input_does_not_wait_for_the_render_lock_or_read_layout() {
     let (owner, f) = rig();
     owner.enter();
     scanned(&owner, &f, vec![row(b"a", -40, true), row(b"b", -50, true)]);
@@ -925,46 +925,83 @@ fn list_input_waits_for_the_render_lock_on_every_button_pass() {
             held_ms: 20,
             ..Input::default()
         },
+        Input {
+            released: model::NAV_NEXT,
+            ..Input::default()
+        },
         Input::default(),
     ] {
         f.input.set((input, false));
         let before = f.events.borrow().len();
+        let reads = f.layout_reads.get();
         owner.poll();
         assert!(
-            f.events.borrow()[before..].contains(&"render_lock"),
-            "the loop task takes the blocking render lock from the list input path"
+            !f.events.borrow()[before..].contains(&"render_lock"),
+            "a plain list pass must not wait for a paint"
+        );
+        assert_eq!(
+            f.layout_reads.get(),
+            reads,
+            "layout belongs to the render task"
         );
     }
+    assert_eq!(owner.model(|m| m.state.list.selected), 1);
     drop(owner);
     assert_eq!(live(), 0);
 }
 
 #[test]
-fn short_tap_moves_twice_when_the_list_paint_holds_the_render_lock_past_500_ms() {
-    // Physical tap: the SDK debounce keeps the button "held" on the first pass
-    // after the blocked pass, and held_ms then counts the whole paint.
-    assert_eq!(tap_moves(80, 600, false), 2);
-    assert_eq!(tap_moves(30, 600, false), 2);
-    assert_eq!(tap_moves(150, 520, false), 2);
-    // A shorter paint keeps held_ms under the 500 ms repeat threshold.
-    assert_eq!(tap_moves(80, 300, false), 1);
-    assert_eq!(tap_moves(80, 470, false), 1);
-    // The serial-control tap has no debounce, so the stale held pass never happens.
-    assert_eq!(tap_moves(80, 600, true), 1);
-    assert_eq!(tap_moves(80, 1500, true), 1);
+fn storage_growth_still_takes_render_before_resource() {
+    let (owner, f) = rig();
+    owner.enter();
+    scanned(&owner, &f, vec![row(b"a", -40, true), row(b"b", -50, true)]);
+    assert!(owner.render());
+    key(&f, model::RIGHT, 0);
+    owner.poll();
+    assert_eq!(phase(&owner), Phase::Scanning as u8);
+    assert!(owner.render());
+    let before = f.events.borrow().len();
+    // More rows than the list storage holds: prepare must grow it.
+    scanned(
+        &owner,
+        &f,
+        (0..6u8)
+            .map(|i| row(&[b'a' + i], -40 - i32::from(i), true))
+            .collect(),
+    );
+    let events = f.events.borrow()[before..].to_vec();
+    let render = events.iter().position(|e| *e == "render_lock").unwrap();
+    // The test host panics on Resource -> Render; resource follows render here.
+    assert_eq!(events[render + 1], "resource_lock");
+    assert_eq!(phase(&owner), Phase::List as u8);
+    assert!(owner.render());
+    drop(owner);
+    assert_eq!(live(), 0);
 }
 
 #[test]
-fn short_tap_threshold_is_the_paint_time_not_the_tap_time() {
-    let threshold = |tap| {
-        (300..=800)
-            .step_by(5)
-            .find(|&paint| tap_moves(tap, paint, false) == 2)
-            .unwrap()
-    };
-    // The tap length does not matter; only the render-lock wait does.
-    let first = threshold(30);
-    assert_eq!(threshold(80), first);
-    assert_eq!(threshold(200), first);
-    assert!((480..=500).contains(&first), "threshold {first} ms");
+fn short_tap_during_a_long_paint_moves_one_row() {
+    // Before the fix the loop waited for the paint, the SDK debounce kept the
+    // released button "held" on the next pass with held_ms counting the paint,
+    // and the 500 ms repeat added a second row for any paint over ~490 ms.
+    for (tap, paint) in [(80, 600), (30, 600), (150, 520), (200, 490), (80, 1500)] {
+        assert_eq!(
+            tap_moves(tap, paint, false),
+            1,
+            "tap {tap} ms, paint {paint} ms"
+        );
+    }
+    assert_eq!(tap_moves(80, 300, false), 1);
+    assert_eq!(tap_moves(80, 600, true), 1);
+}
+
+#[test]
+fn a_real_hold_still_repeats_after_500_ms_and_then_every_500_ms() {
+    for paint in [300, 600] {
+        assert_eq!(tap_moves(450, paint, false), 1, "paint {paint} ms");
+        assert_eq!(tap_moves(550, paint, false), 2, "paint {paint} ms");
+        assert_eq!(tap_moves(1000, paint, false), 2, "paint {paint} ms");
+        assert_eq!(tap_moves(1100, paint, false), 3, "paint {paint} ms");
+        assert_eq!(tap_moves(1600, paint, false), 4, "paint {paint} ms");
+    }
 }

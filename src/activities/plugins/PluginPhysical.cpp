@@ -112,12 +112,12 @@ const XpPluginPhysical XP_PLUGIN_PHYSICAL{
     .request =
         [](XpPluginRequestStorage* storage, void* session, XpPluginSpan url, XpPluginSpan method, XpPluginSpan body,
            const XpPluginHeader* headers, size_t count, size_t limit, const char* dest, XpPluginTransport* transport) {
-          auto& r = *new (storage) Request{text(url), text(method), text(body), dest ? dest : "", {}, {}};
-          r.headers.reserve(count);
-          for (size_t i = 0; i < count; ++i) r.headers.emplace_back(text(headers[i].key), text(headers[i].value));
+          auto* const r = new (storage) Request{text(url), text(method), text(body), dest ? dest : "", {}, {}};
+          r->headers.reserve(count);
+          for (size_t i = 0; i < count; ++i) r->headers.emplace_back(text(headers[i].key), text(headers[i].value));
           static const std::function<bool()> none;
-          return pluginhttp::prepareRequest(r.exchange, r.url, r.method, r.body, r.headers, limit,
-                                            dest ? r.dest.c_str() : nullptr, none, {}, *transport,
+          return pluginhttp::prepareRequest(r->exchange, r->url, r->method, r->body, r->headers, limit,
+                                            dest ? r->dest.c_str() : nullptr, none, {}, *transport,
                                             static_cast<freeink::SecureHttpClient*>(session));
         },
     .release =
@@ -127,25 +127,25 @@ const XpPluginPhysical XP_PLUGIN_PHYSICAL{
           r->~Request();
         },
     .readme = [](XpPluginReadmeStorage* storage, const char* path, XpPluginSpan title) -> const void* {
-      auto& r = *new (storage) Readme{text(title), {}, {}, path, {}, 0, {}};
-      r.services = {&r,
-                    [](void* raw) {
-                      auto& c = *static_cast<Readme*>(raw);
-                      return Storage.openFileForRead("PCAT", c.path, c.file);
-                    },
-                    [](void* raw) { return static_cast<Readme*>(raw)->file.isDirectory(); },
-                    [](void* raw) {
-                      auto& c = *static_cast<Readme*>(raw);
-                      c.size = c.file.fileSize();
-                      return c.size;
-                    },
-                    [](void*) { return heap_caps_get_largest_free_block(MALLOC_CAP_8BIT); },
-                    [](void* raw, size_t size) -> int32_t {
-                      auto& c = *static_cast<Readme*>(raw);
-                      c.text.resize(size);
-                      return c.file.read(c.text.data(), size);
-                    }};
-      return &r.services;
+      auto* const r = new (storage) Readme{text(title), {}, {}, path, {}, 0, {}};
+      r->services = {r,
+                     [](void* raw) {
+                       auto& c = *static_cast<Readme*>(raw);
+                       return Storage.openFileForRead("PCAT", c.path, c.file);
+                     },
+                     [](void* raw) { return static_cast<Readme*>(raw)->file.isDirectory(); },
+                     [](void* raw) {
+                       auto& c = *static_cast<Readme*>(raw);
+                       c.size = c.file.fileSize();
+                       return c.size;
+                     },
+                     [](void*) { return heap_caps_get_largest_free_block(MALLOC_CAP_8BIT); },
+                     [](void* raw, size_t size) -> int32_t {
+                       auto& c = *static_cast<Readme*>(raw);
+                       c.text.resize(size);
+                       return c.file.read(c.text.data(), size);
+                     }};
+      return &r->services;
     },
     .readme_done = [](XpPluginReadmeStorage* storage, uint32_t result) -> void* {
       auto& r = *reinterpret_cast<Readme*>(storage);

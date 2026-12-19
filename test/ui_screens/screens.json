@@ -773,6 +773,40 @@
       ]
     },
     {
+      "id": "wifi-hold",
+      "fault": "wifi-scan",
+      "screens": [
+        {
+          "id": "wifi-list",
+          "activity": "WifiSelection",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "mark:scan-started",
+            "wait-log:Wi-Fi bands=",
+            "wait-log:Wi-Fi bands="
+          ]
+        },
+        {
+          "id": "wifi-list-tap",
+          "activity": "WifiSelection",
+          "steps": ["press:down:80"]
+        },
+        {
+          "id": "wifi-list-hold",
+          "activity": "WifiSelection",
+          "steps": ["press:down:1600"]
+        }
+      ]
+    },
+    {
       "id": "wifi",
       "fixture": "empty",
       "rotates": false,

@@ -246,6 +246,7 @@
         "reader-sync",
         "transfer",
         "wifi",
+        "wifi-hold",
         "wifi-populated"
       ],
       "activity": "WifiSelection"
@@ -882,6 +883,7 @@
       "status": "shared-implementation",
       "groups": [
         "wifi",
+        "wifi-hold",
         "wifi-populated"
       ],
       "reason": "Radio/layout/SDK resource leaves for the Rust-owned Wi-Fi scene."

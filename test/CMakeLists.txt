@@ -240,6 +240,12 @@ add_subdirectory(keyboard_oracle)
 
 add_subdirectory(plugin_policy)
 add_subdirectory(plugin_event_budget)
+# Native and Rust plugin credentials on the shipping request path. It builds
+# its own xp-ffi archive with the host-only plugin-credential-oracle feature.
+add_test(NAME plugin_catalog_credentials
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/plugin_catalog/credentials/run.py
+    --build ${CMAKE_CURRENT_BINARY_DIR}/plugin_catalog_credentials --json-include ${XP_TEST_ARDUINOJSON_SRC})
+set_tests_properties(plugin_catalog_credentials PROPERTIES TIMEOUT 1800)
 
 add_subdirectory(hal_policy)
 set_tests_properties(TrustedTimeTimezone RemoteButtonInputIntegration PROPERTIES

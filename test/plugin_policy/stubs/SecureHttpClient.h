@@ -35,6 +35,7 @@ class SecureHttpClient {
     return !cancelled;
   }
   void setTimeout(unsigned n) { oracle::record("timeout %u", n); }
+  void setReuse(bool reuse) { oracle::record("reuse %d", reuse); }
   void setInsecure() { oracle::record("insecure"); }
   void setUserAgent(const std::string& s) { oracle::record("agent %s", s.c_str()); }
   void setBasicAuth(const std::string& u, const std::string& p) { oracle::record("basic %s %s", u.c_str(), p.c_str()); }

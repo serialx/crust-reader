@@ -378,7 +378,7 @@ impl<C: Hal> Binding<'_, C> {
     // and finishing steps stay out of line so those locals are not on the
     // stack during a transfer; the steps run in the same order as before.
     #[inline(never)]
-    fn book(&mut self, row: &json::Row) -> Result<(), Failure> {
+    pub(super) fn book(&mut self, row: &json::Row) -> Result<(), Failure> {
         let (mut file, headers, dest) = self.plan_book(row)?;
         let mut result = self.io.install_file(&file, &dest);
         if let (true, Err(Transfer(4, status))) = (headers, result) {

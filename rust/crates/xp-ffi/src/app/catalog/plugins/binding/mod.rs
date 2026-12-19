@@ -22,6 +22,8 @@ mod screen;
 #[cfg(not(feature = "app-test"))]
 pub(in crate::app) use screen::create;
 mod install;
+#[cfg(all(feature = "plugin-credential-oracle", not(feature = "app-test")))]
+mod oracle;
 mod picker;
 mod response;
 #[cfg(test)]

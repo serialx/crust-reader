@@ -49,6 +49,31 @@ If you switch from CrossPoint, a book with a usable key already on the card
 can still open. Crust can also try an existing device identity. Whether the
 service will accept it has not been verified.
 
+## Running out of memory in the OPDS browser
+
+When the device runs out of memory while you browse, search or download
+from an OPDS catalog, Crust shows "Memory error" and the browser stays
+usable. CrossPoint restarts the device at these points, because its
+allocations abort. Paths, saved sign-in tokens and downloaded files stay
+the same.
+
+This also applies to the sign-in that Crust retries once when a download
+gets "401 Unauthorized". If memory runs out during that sign-in, the
+download ends with "Memory error", not as if the sign-in was refused. A real
+401 still ends as it does in CrossPoint.
+
+The Rust places that showed the message on 19 December 2026, under
+`rust/crates/xp-ffi/src/app/catalog/`:
+
+- `opds.rs` lines 432, 495, 501, 541, 548, 557, 676, 710, 738 and 803;
+- `opds/acquire.rs` lines 97, 110, 121, 125, 151, 188, 195, 263, 285
+  and 293. Line 151 also covers the download sign-in
+  (`opds/requests.rs` lines 206–211);
+- `opds/details.rs` lines 91, 101, 119, 133, 140, 150, 161 and 190.
+
+At `opds/acquire.rs` line 368 and `shell.rs` lines 487 and 512,
+CrossPoint shows the same message.
+
 ## Rust and C++
 
 The rewrite is gradual. The [Rust crates](../rust/crates/) divide the work as follows.

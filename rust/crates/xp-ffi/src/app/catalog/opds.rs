@@ -26,7 +26,6 @@ use xp_ui::catalog::{driver::Action, state::*};
 mod acquire;
 mod details;
 mod native;
-pub(crate) use details::Launch as DetailsLaunch;
 use native::{log, Log, XP_OPDS_BROWSER as IO};
 
 const GO_HOME_MS: u32 = 1000;

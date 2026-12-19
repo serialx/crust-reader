@@ -16,8 +16,9 @@
 #include <cstring>
 #include <memory>
 #include <new>
+#include <string>
 
-#include "activities/util/DetailsActivity.h"
+#include "activities/util/DetailsLaunch.h"
 
 // Injected from CI secrets into official release builds; self-compiled
 // firmware carries the empty default and does everything except LCP.
@@ -34,12 +35,7 @@ constexpr const char* LCP_ENROLL_URL = "https://lcp.freeink.org/enroll";
 using freeink::content::LcpLicense;
 static_assert(sizeof(LcpLicense) <= 48 * sizeof(uintptr_t) && alignof(LcpLicense) <= alignof(uintptr_t));
 
-// The temporary cover the X3 details page may adopt. DetailsActivity keeps a
-// pointer to it, so it outlives the page.
-std::string detailCover;
-
 XpOpdsText text(const std::string& s) { return {reinterpret_cast<const uint8_t*>(s.data()), s.size()}; }
-std::string owned(XpAppText t) { return std::string(reinterpret_cast<const char*>(t.data), t.len); }
 }  // namespace
 
 const XpOpdsBrowser XP_OPDS_BROWSER{
@@ -99,11 +95,7 @@ const XpOpdsBrowser XP_OPDS_BROWSER{
 #else
     nullptr,
 #endif
-    [] {
-      const bool taken = detailCover.empty();
-      std::string().swap(detailCover);
-      return taken;
-    },
+    takeDetailsCover,
     [](uint32_t event, const char* a, const char* b, int32_t n) {
       switch (event) {
         case 0:
@@ -172,29 +164,3 @@ const XpOpdsBrowser XP_OPDS_BROWSER{
       }
     },
 };
-
-std::unique_ptr<Activity> createOpdsDetails(GfxRenderer& renderer, MappedInputManager& input,
-                                            const XpOpdsDetailsLaunch& launch) {
-  DetailsSpec spec;
-  spec.header = owned(launch.header);
-  spec.title = owned(launch.title);
-  spec.author = owned(launch.author);
-  spec.metadata = owned(launch.metadata);
-  spec.showCover = true;
-  spec.coverPath = owned(launch.cover);
-  spec.status = owned(launch.status);
-  spec.copies = owned(launch.copies);
-  spec.holds = owned(launch.holds);
-  spec.descriptionHeading = owned(launch.heading);
-  spec.description = owned(launch.description);
-  spec.descriptionHtml = true;
-  spec.actionLabel = owned(launch.action);
-  std::string cover = spec.coverPath;
-  auto details = makeUniqueNoThrow<DetailsActivity>(renderer, input, std::move(spec));
-  if (!details) return nullptr;
-  detailCover = std::move(cover);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  if (!detailCover.empty()) details->useTemporaryCover(detailCover);
-#endif
-  return details;
-}

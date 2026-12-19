@@ -25,7 +25,6 @@
 #include "RustAppResources.h"
 #include "boot_sleep/SleepActivity.h"
 #include "boot_sleep/SleepFrame.h"
-#include "browser/OpdsBrowserNative.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -35,6 +34,7 @@
 #include "reader/ReaderActivity.h"
 #include "reader/RustEpubResources.h"
 #include "settings/SettingsActivity.h"
+#include "util/DetailsLaunch.h"
 
 static portMUX_TYPE activityManagerSpinlock = portMUX_INITIALIZER_UNLOCKED;
 static portMUX_TYPE appModelSpinlock = portMUX_INITIALIZER_UNLOCKED;
@@ -73,8 +73,8 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
         auto& input = activityManager.mappedInput;
         const auto create = [&]() -> std::unique_ptr<Activity> {
           switch (launch->kind) {
-            case XP_APP_OPDS_DETAILS:
-              return createOpdsDetails(renderer, input, *launch->value.opds_details);
+            case XP_APP_DETAILS:
+              return createDetails(renderer, input, *launch->value.details);
             case XP_APP_PLUGINS:
               return makeUniqueNoThrow<PluginCatalogActivity>(renderer, input, true);
             case XP_APP_FILE_TRANSFER:

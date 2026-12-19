@@ -35,22 +35,6 @@ impl Book {
     }
 }
 
-/// The C view of DetailsSpec. Every field is borrowed for the create call.
-#[repr(C)]
-pub(crate) struct Launch {
-    pub header: abi::Text,
-    pub title: abi::Text,
-    pub author: abi::Text,
-    pub metadata: abi::Text,
-    pub cover: abi::Text,
-    pub status: abi::Text,
-    pub copies: abi::Text,
-    pub holds: abi::Text,
-    pub heading: abi::Text,
-    pub description: abi::Text,
-    pub action: abi::Text,
-}
-
 fn wire(bytes: &[u8]) -> abi::Text {
     abi::Text::from_bytes(bytes)
 }
@@ -208,10 +192,11 @@ impl Opds {
             shell.fail(STR_MEMORY_ERROR, b"");
             return;
         };
-        let launch = Launch {
+        let launch = abi::DetailsLaunch {
             header: wire(header.bytes()),
             title: wire(&entry.title),
             author: wire(&entry.author),
+            source: wire(b""),
             metadata: wire(metadata),
             cover: wire(self.cover.bytes()),
             status: wire(info.status),
@@ -220,10 +205,12 @@ impl Opds {
             heading: wire(tr_bytes(STR_OPDS_ABOUT_BOOK)),
             description: wire(&entry.description),
             action: wire(action),
+            show_cover: 1,
+            description_html: 1,
+            temporary_cover: 1,
         };
         let pushed = app().is_some_and(|app| {
-            let mut value =
-                abi::Launch::new(abi::OPDS_DETAILS, abi::LaunchPayload::OpdsDetails(&launch));
+            let mut value = abi::Launch::new(abi::DETAILS, abi::LaunchPayload::Details(&launch));
             value.from_opds = 0;
             let object = unsafe { (app.legacy.create)(&value) };
             app.adopt(object).is_some_and(|owner| shell.push(owner))

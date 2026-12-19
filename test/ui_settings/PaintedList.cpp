@@ -71,7 +71,9 @@ struct ListBandPresentation {
   bool listWindow(WindowScreen) { return true; }
   void replay(const Receipt&) {}
   bool reproducesOriginal() { return reproduce; }
-  static bool deliver(std::unique_ptr<ListBandPresentation>, PresentationSource::Use, void*, DetachedRows*) {
+  static bool deliver(std::unique_ptr<ListBandPresentation> frame, PresentationSource::Use, void* context,
+                      DetachedRows*) {
+    assert(frame->popupUnderlay == *static_cast<const PopupUnderlay*>(context));
     ++deliveries;
     return true;
   }
@@ -134,7 +136,7 @@ int main() {
   assert(!strcmp(list.footer[0], "four"));
   auto* source = &frame.saved->source;
   assert(source->owner == &list && source->replay == Host::replayRecordedList);
-  auto replay = [&] { return source->replay(&list, nullptr, nullptr, &out, true); };
+  auto replay = [&] { return source->replay(&list, nullptr, &frame.popupUnderlay, &out, true); };
   assert(!replay() && Host::captureDialogUnderlay(source, out));
   reject = true;
   assert(!Host::captureDialogUnderlay(source, out));
@@ -154,6 +156,14 @@ int main() {
   assert(replay() && attempts == 3 && deliveries == 1);
   detach = true;
   assert(replay() && attempts == 4 && deliveries == 1);
+  renderer.active = nullptr;
+  list.section = 0;
+  ListBandPresentation bluetooth(renderer, scene);
+  assert(Host::preparePaintedList(bluetooth, scene, list));
+  assert(bluetooth.popupUnderlay == ListBandPresentation::PopupUnderlay::None);
+  renderer.active = &bluetooth.saved->source;
+  assert(Host::replayRecordedList(&list, nullptr, &bluetooth.popupUnderlay, nullptr, false));
+  assert(deliveries == 2);
   renderer.active = nullptr;
   ListBandPresentation tight(renderer, scene);
   list.capacity = 4;

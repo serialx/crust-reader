@@ -286,6 +286,9 @@ bool describePaintedRow(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
 }
 
 bool freezePaintedRow(void* raw, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
+  // Replay prepares a fresh frame before recording the popup over this list.
+  if (static_cast<const XpPaintedList*>(raw)->section)
+    frame.popupUnderlay = ListBandPresentation::PopupUnderlay::Settings;
   SleepListLeaf leaf;
   return describePaintedRow(raw, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
 }

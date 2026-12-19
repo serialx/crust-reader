@@ -195,6 +195,7 @@ struct Dispatch : RequestHandler {
   }
 };
 void RequestHandler::upload(WebServer& s, const String&, HTTPUpload& u) {
+  if (s.client().p->mode == 'C' && u.status == UPLOAD_FILE_WRITE) s.client().stop();
   s.snapshot();
   s.calls += "U" + std::to_string(u.status) + ":" + std::to_string(u.totalSize) + ":" +
              hex(bytes(u.buf, u.currentSize)) + ":" + hex(u.name) + ":" + hex(u.filename) + ":" + hex(u.type) + ";";
@@ -235,6 +236,7 @@ bool WebServer::_handleRequest() {
   _finalizeResponse();
   return true;
 }
+#ifndef SESSION_ORACLE
 int main() {
   size_t split, quota;
   unsigned pause, ap;
@@ -259,3 +261,4 @@ int main() {
               << server.commands << '\n';
   }
 }
+#endif

@@ -64,6 +64,7 @@ pub(super) fn parse(
     strict: bool,
     handler: &mut impl Handler,
 ) -> Result<()> {
+    let fields = req.route != Route::Application(Application::UploadPost);
     let mut marker = copy(b"\r\n--")?;
     append(&mut marker, boundary, 74)?;
     let mut line = Vec::new();
@@ -143,7 +144,7 @@ pub(super) fn parse(
             };
             field_count += 1;
             // Only the stock parser prepends text fields to the query.
-            if !strict {
+            if fields {
                 field_bytes += name.len() + value.len();
                 if field_bytes > LINE {
                     return Err(Error::Limit);
@@ -160,7 +161,7 @@ pub(super) fn parse(
             }
         }
     }
-    if !strict {
+    if fields {
         req.args.truncate(32);
     }
     Ok(())
@@ -185,6 +186,7 @@ fn stream(
             handler.data(req, Some(part), stage, total, bytes)
         }
     };
+    reader.input.wait_for(Wait::Upload);
     let mut buf = buffer(BLOCK)?;
     emit(Stage::Start, 0, &[]);
     let (mut matched, mut total, mut used) = (0, 0, 0);
@@ -227,7 +229,7 @@ fn stream(
         } else {
             first == Some(b'\r') && reader.byte() == Some(b'\n')
         };
-        if !valid {
+        if !valid || (last && reader.input.checked() && reader.remaining != Some(0)) {
             emit(Stage::Abort, total, &buf[..used]);
             return Err(Error::Invalid);
         }

@@ -83,9 +83,9 @@ impl Recorder<'_> {
         }
         self.calls.push(';');
     }
-    fn respond(&mut self, minor: u8) -> Result<()> {
+    fn respond(commands: &str, out: &mut impl Output, minor: u8) -> Result<()> {
         let mut headers = vec![];
-        let mut plan = self.commands.split_terminator(';');
+        let mut plan = commands.split_terminator(';');
         while let Some(cmd) = plan.next() {
             if let Some(field) = cmd.strip_prefix('H') {
                 let (k, v) = field.split_once(':').unwrap();
@@ -100,8 +100,7 @@ impl Recorder<'_> {
                 .iter()
                 .map(|(k, v)| (k.as_slice(), v.as_slice()))
                 .collect();
-            let mut writer =
-                response::Writer::start(&mut self.out, minor, code, &mime, &fields, len)?;
+            let mut writer = response::Writer::start(out, minor, code, &mime, &fields, len)?;
             for body in plan {
                 writer.content(&unhex(body.strip_prefix('B').unwrap()))?
             }
@@ -141,6 +140,14 @@ impl Handler for Recorder<'_> {
         self.calls.push(';')
     }
     fn handle(&mut self, r: &Request) {
+        self.route(r);
+        if let Err(e) = Self::respond(self.commands, &mut self.out, r.minor) {
+            assert_eq!(e, Error::Stalled)
+        }
+    }
+}
+impl Recorder<'_> {
+    fn route(&mut self, r: &Request) {
         self.snapshot(r);
         if r.redirect(self.ap) {
             self.calls.push_str("redirect;")
@@ -151,12 +158,8 @@ impl Handler for Recorder<'_> {
                 Route::Fallback => self.calls.push_str("F;"),
             }
         }
-        if let Err(e) = self.respond(r.minor) {
-            assert_eq!(e, Error::Stalled)
-        }
     }
 }
-
 extern "C" {
     fn digest(key: *const u8, n: usize, guid: *const u8, len: usize, out: *mut u8);
 }
@@ -195,6 +198,9 @@ impl Events for Callback<'_> {
     }
 }
 
+#[cfg(session)]
+include!("session_driver.rs");
+#[cfg(not(session))]
 fn main() {
     for line in std::io::stdin().lock().lines() {
         let line = line.unwrap();

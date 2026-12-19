@@ -242,3 +242,121 @@ def http(out, web, flags, archive):
         ],
         check=True,
     )
+
+
+def session(out, packages, archive):
+    ws = ROOT / ".pio/libdeps/default/WebSockets/src"
+    network = (
+        packages
+        / "framework-arduinoespressif32/libraries/Network/src/NetworkClient.cpp"
+    )
+    source = network.read_text()
+    # Keep the retry loop and readBytes deadlines from the pinned NetworkClient.
+    timed = (HERE / "Timed.h").read_text()
+    for signature in (
+        "size_t NetworkClient::write(const uint8_t *buf",
+        "size_t NetworkClient::readBytes(char",
+    ):
+        timed += (
+            function(source, signature)
+            .replace("NetworkClient::", "")
+            .replace("select(", "scriptedSelect(")
+            .replace("send(", "scriptedSend(")
+            .replace("!_connected", "!connected()")
+        )
+    constants = "\n".join(
+        re.findall(
+            r"^#define WIFI_CLIENT_(?:MAX_WRITE_RETRY|SELECT_TIMEOUT_US).*",
+            source,
+            re.M,
+        )
+    )
+    (out / "Timed.inc").write_text(
+        constants + "\n#define log_e(...)\n#define log_w(...)\n" + timed
+    )
+    idle = (out / "ws.cpp").read_text().split("int main()")[0]
+    (out / "Idle.inc").write_text(idle)
+    sp.run(
+        [
+            "c++",
+            "-std=c++20",
+            "-O1",
+            "-include",
+            "sys/socket.h",
+            "-DSESSION_ORACLE",
+            "-DESP32",
+            "-DWEBSOCKETS_SERVER_CLIENT_MAX=2",
+            "-DPROGMEM=",
+            "-Wno-c++11-narrowing",
+            "-DXP_SD_FONT_CATALOG",
+            *[
+                "-I" + str(d)
+                for d in (
+                    out,
+                    HERE,
+                    ws,
+                    WEB,
+                    STUBS,
+                    ROOT / "src",
+                    HERE.parent,
+                    ROOT / "rust/crates/xp-ffi/include",
+                )
+            ],
+            ws / "WebSockets.cpp",
+            ws / "WebSocketsServer.cpp",
+            HERE / "Session.cpp",
+            out / "sha.o",
+            out / "digest.o",
+            out / "base64.o",
+            HERE.parent / "cmake/xp_ffi_host.cpp",
+            archive,
+            "-o",
+            out / "native",
+        ],
+        check=True,
+    )
+
+
+def application(out, archive):
+    import sys
+
+    web = ROOT / "test/web_server"
+    host = archive.parents[3]
+    sys.path.insert(0, str(web))
+    from extract import generate
+
+    source = generate(SERVER, (WEB / "CrossPointWebServer.h").read_text())
+    cpp = out / "application.cpp"
+    cpp.write_text(
+        source.replace('#include "Cases.h"', (HERE / "Replay.h").read_text())
+    )
+    sp.run(
+        [
+            "c++",
+            "-std=c++20",
+            "-DXP_SD_FONT_CATALOG",
+            "-DPLUGIN_CATALOG_STATUS_TEST",
+            "-funsigned-char",
+            "-UNDEBUG",
+            "-O1",
+            *[
+                "-I" + str(d)
+                for d in (
+                    web / "stubs",
+                    web,
+                    host / "generated/web",
+                    ROOT,
+                    host / "_deps/arduinojson-src/src",
+                    ROOT / "rust/crates/xp-ffi/include",
+                )
+            ],
+            cpp,
+            ROOT
+            / "freeink-sdk/libs/font/FreeInkFont/third_party/freetype/src/base/md5.c",
+            HERE.parent / "cmake/xp_ffi_host.cpp",
+            archive,
+            "-o",
+            out / "application",
+        ],
+        check=True,
+    )

@@ -1,11 +1,13 @@
 //! Blocking transport for a single loop task. No borrowed span survives its callback.
-//! The TCP adapter owns deadlines and coalescing. Non-streamed bodies observe the
-//! number of bytes available in the final read (Arduino reads the entire batch).
+//! The historical W1 pump below pins Arduino behavior. The session uses
+//! head::parse and consumes only the declared body.
 extern crate alloc;
 use alloc::vec::Vec;
 
+mod head;
 mod multipart;
 pub mod response;
+pub mod session;
 pub mod websocket;
 
 pub const WAIT_MS: u32 = 5000;
@@ -36,13 +38,45 @@ pub enum Error {
     Stalled,
 }
 pub type Result<T> = core::result::Result<T, Error>;
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Wait {
+    Upload,
+    Stream,
+    Raw,
+    Post,
+    Frame,
+}
+
 pub trait Input {
+    // Only the legacy W1 oracle permits incomplete or unmasked frames.
+    fn checked(&self) -> bool {
+        false
+    }
+    fn begin_body(&mut self, _n: usize) {}
+    fn available(&self) -> usize {
+        0
+    }
+    fn wait_for(&mut self, _kind: Wait) {}
+    fn now(&self, fallback: u32) -> u32 {
+        fallback
+    }
+    fn read_into(&mut self, out: &mut [u8]) -> usize {
+        let batch = self.batch();
+        let n = batch.len().min(out.len());
+        out[..n].copy_from_slice(&batch[..n]);
+        self.consume(n);
+        n
+    }
     /// Wait for a nonempty batch, returning empty on disconnect or timeout.
     fn batch(&mut self) -> &[u8];
     fn consume(&mut self, n: usize);
     fn connected(&self) -> bool;
 }
 pub trait Output {
+    fn flush(&mut self) -> Result<()> {
+        Ok(())
+    }
+
     /// A short write must close the socket and return Stalled.
     fn write(&mut self, bytes: &[u8]) -> Result<()>;
 }
@@ -73,13 +107,10 @@ fn buffer(n: usize) -> Result<Vec<u8>> {
 fn read(input: &mut impl Input, out: &mut [u8]) -> usize {
     let mut done = 0;
     while done < out.len() {
-        let batch = input.batch();
-        let n = batch.len().min(out.len() - done);
+        let n = input.read_into(&mut out[done..]);
         if n == 0 {
             break;
         }
-        out[done..done + n].copy_from_slice(&batch[..n]);
-        input.consume(n);
         done += n;
     }
     done
@@ -438,6 +469,7 @@ impl<I: Input> Reader<'_, I> {
 }
 #[inline(never)]
 fn raw(input: &mut impl Input, req: &Request, handler: &mut impl Handler) -> Result<()> {
+    input.wait_for(Wait::Raw);
     let mut buf = buffer(BLOCK)?;
     handler.data(req, None, Stage::Start, 0, &[]);
     let mut total = 0;
@@ -451,6 +483,10 @@ fn raw(input: &mut impl Input, req: &Request, handler: &mut impl Handler) -> Res
         }
         total += size;
         handler.data(req, None, Stage::Write, total, &buf[..size]);
+        if input.checked() && size < n {
+            handler.data(req, None, Stage::Abort, total, &[]);
+            return Err(Error::Timeout);
+        }
     }
     handler.data(req, None, Stage::End, total, &buf[..size]);
     Ok(())

@@ -24,7 +24,8 @@ enum State {
 #[derive(Default)]
 pub struct Client {
     state: State,
-    last: u32,
+    last: Option<u32>,
+    fragmented: bool,
 }
 
 pub trait Events {
@@ -61,22 +62,44 @@ fn accept(hash: [u8; 20]) -> [u8; 28] {
     encoded
 }
 impl Handshake {
-    fn header(&mut self, line: &[u8]) -> Result<()> {
+    fn header(&mut self, line: &[u8], checked: bool) -> Result<()> {
         if let Some(get) = line.strip_prefix(b"GET ") {
+            if checked && (!self.url.is_empty() || get.iter().filter(|&&c| c == b' ').count() != 1)
+            {
+                return Err(Error::Invalid);
+            }
             self.url = copy(split(get, b' ').map_or(get, |(url, _)| url))?;
         } else if let Some((k, v)) = split(line, b':') {
-            let v = v.strip_prefix(b" ").unwrap_or(v);
+            let v = v.trim_ascii();
+            if checked && (k.is_empty() || k.iter().any(|c| c.is_ascii_whitespace())) {
+                return Err(Error::Invalid);
+            }
             if k.eq_ignore_ascii_case(b"Connection") {
-                self.connection |= v.windows(7).any(|s| s.eq_ignore_ascii_case(b"upgrade"))
+                self.connection |= v
+                    .split(|&c| c == b',')
+                    .any(|s| s.trim_ascii().eq_ignore_ascii_case(b"upgrade"))
             } else if k.eq_ignore_ascii_case(b"Upgrade") {
                 self.upgrade |= v.eq_ignore_ascii_case(b"websocket")
             } else if k.eq_ignore_ascii_case(b"Sec-WebSocket-Version") {
+                if checked && (v != b"13" || self.version != 0) {
+                    return Err(Error::Invalid);
+                }
                 self.version = number(v) as u16
             } else if k.eq_ignore_ascii_case(b"Sec-WebSocket-Key") {
-                self.key = copy(v.trim_ascii())?
+                if checked && !self.key.is_empty() {
+                    return Err(Error::Invalid);
+                }
+                self.key = copy(v)?
             } else if k.eq_ignore_ascii_case(b"Sec-WebSocket-Protocol") {
-                self.protocol = !v.is_empty()
+                self.protocol = if checked {
+                    v.split(|&c| c == b',')
+                        .any(|s| s.trim_ascii() == b"arduino")
+                } else {
+                    !v.is_empty()
+                }
             }
+        } else if checked {
+            return Err(Error::Invalid);
         }
         Ok(())
     }
@@ -97,6 +120,7 @@ impl Handshake {
             out.write(b"Sec-WebSocket-Protocol: arduino\r\n")?
         }
         out.write(b"\r\n")?;
+        out.flush()?;
         frame(out, 9, &[])?;
         events.event(Event::Connect, &self.url, out)?;
         Ok(true)
@@ -113,20 +137,35 @@ fn frame(out: &mut impl Output, opcode: u8, data: &[u8]) -> Result<()> {
     } else {
         out.write(&[0x80 | opcode, 126, (n >> 8) as u8, n as u8])?
     }
-    out.write(data)
+    out.write(data)?;
+    out.flush()
 }
 pub fn text(out: &mut impl Output, data: &[u8]) -> Result<()> {
     frame(out, 1, data)
 }
 
+#[inline(never)]
 fn incoming(
+    fragmented: &mut bool,
     input: &mut impl Input,
     out: &mut impl Output,
     events: &mut impl Events,
 ) -> Result<Option<u16>> {
+    input.wait_for(Wait::Frame);
     let mut head = [0; 2];
     if read(input, &mut head) != 2 {
         return Ok(Some(1002));
+    }
+    let op = head[0] & 15;
+    if input.checked()
+        && (head[1] & 128 == 0
+            || head[0] & 0x70 != 0
+            || (op >= 8 && (head[0] & 128 == 0 || head[1] & 127 > 125)))
+    {
+        return Ok(Some(1002));
+    }
+    if !input.connected() {
+        return Ok(None);
     }
     let length = head[1] & 127;
     let n = if length < 126 {
@@ -139,12 +178,20 @@ fn incoming(
         }
         u64::from_be_bytes(bytes)
     };
+    if input.checked()
+        && ((length == 126 && n < 126) || (length == 127 && n <= 65535) || (op == 8 && n == 1))
+    {
+        return Ok(Some(1002));
+    }
     if n > MAX_FRAME as u64 {
         return Ok(Some(1009));
     }
     let mut key = [0; 4];
     if head[1] & 128 != 0 && read(input, &mut key) != 4 {
         return Ok(Some(1002));
+    }
+    if !input.connected() {
+        return Ok(None);
     }
     let Ok(mut data) = buffer(n as usize) else {
         return Ok(Some(1011));
@@ -155,7 +202,16 @@ fn incoming(
     for (i, b) in data.iter_mut().enumerate() {
         *b ^= key[i % 4]
     }
+    if input.checked() && op == 1 && head[0] & 128 != 0 && core::str::from_utf8(&data).is_err() {
+        return Ok(Some(1007));
+    }
     let fin = head[0] & 128 != 0;
+    if input.checked() && op <= 2 {
+        if (op == 0) != *fragmented {
+            return Ok(Some(1002));
+        }
+        *fragmented = !fin;
+    }
     let event = match head[0] & 15 {
         0 => {
             if fin {
@@ -189,19 +245,23 @@ fn incoming(
     events.event(event, &data, out)?;
     Ok(None)
 }
-pub fn admit(slots: &mut [Client; CLIENTS], now: u32) -> Option<usize> {
+pub fn admit(slots: &mut [Client; CLIENTS], _now: u32) -> Option<usize> {
     let index = slots.iter().position(|c| !c.active())?;
     slots[index] = Client {
         state: State::Header(Handshake::default()),
-        last: now,
+        last: None,
+        fragmented: false,
     };
     Some(index)
 }
 impl Client {
+    pub(super) fn first_sight(&self) -> bool {
+        self.last.is_none()
+    }
     pub fn active(&self) -> bool {
         !matches!(self.state, State::Free)
     }
-    fn disconnect(
+    pub(super) fn disconnect(
         &mut self,
         out: &mut impl Output,
         events: &mut impl Events,
@@ -219,6 +279,28 @@ impl Client {
     }
     /// One header line or one complete frame per loop, then the reader idle check.
     pub fn pump(
+        &mut self,
+        now: u32,
+        ready: bool,
+        input: &mut impl Input,
+        out: &mut impl Output,
+        events: &mut impl Events,
+    ) -> Result<()> {
+        self.service(now, ready, input, out, events)?;
+        self.expire(now, out, events)
+    }
+    pub(super) fn expire(
+        &mut self,
+        now: u32,
+        out: &mut impl Output,
+        events: &mut impl Events,
+    ) -> Result<()> {
+        if self.active() && now.wrapping_sub(*self.last.get_or_insert(now)) > IDLE_MS {
+            self.disconnect(out, events, Some(1000))?
+        }
+        Ok(())
+    }
+    pub(super) fn service(
         &mut self,
         now: u32,
         ready: bool,
@@ -251,38 +333,57 @@ impl Client {
             match &mut self.state {
                 State::Free => return Ok(()),
                 State::Header(handshake) => {
+                    input.wait_for(Wait::Stream);
                     let mut line = Vec::new();
                     let mut reader = Reader {
                         input,
                         remaining: None,
                     };
-                    while let Some(c) = reader.byte() {
-                        if c == b'\n' {
-                            break;
+                    if reader.input.checked() {
+                        reader.line(&mut line, true, false)?;
+                    } else {
+                        while let Some(c) = reader.byte() {
+                            if c == b'\n' {
+                                break;
+                            }
+                            append(&mut line, &[c], LINE)?;
                         }
-                        append(&mut line, &[c], LINE)?;
                     }
                     let line = line.trim_ascii();
+                    if reader.input.checked() {
+                        if handshake.url.is_empty()
+                            && !(line.starts_with(b"GET /") && line.ends_with(b" HTTP/1.1"))
+                        {
+                            return Err(Error::Invalid);
+                        }
+                        if line.is_empty()
+                            && (handshake.key.len() != 24
+                                || !handshake.key.ends_with(b"==")
+                                || !handshake.key[..22]
+                                    .iter()
+                                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/')))
+                        {
+                            return Err(Error::Invalid);
+                        }
+                    }
                     if line.is_empty() {
                         if !handshake.reply(out, events)? {
+                            out.flush()?;
                             return self.disconnect(out, events, None);
                         }
                         self.state = State::Open;
-                        self.last = now;
+                        self.last = Some(input.now(now));
                     } else {
-                        handshake.header(line)?
+                        handshake.header(line, reader.input.checked())?
                     }
                 }
                 State::Open => {
-                    if let Some(code) = incoming(input, out, events)? {
+                    if let Some(code) = incoming(&mut self.fragmented, input, out, events)? {
                         return self.disconnect(out, events, Some(code));
                     }
-                    self.last = now;
+                    self.last = Some(input.now(now));
                 }
             }
-        }
-        if now.wrapping_sub(self.last) > IDLE_MS {
-            self.disconnect(out, events, Some(1000))?
         }
         Ok(())
     }

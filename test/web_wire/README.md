@@ -35,3 +35,36 @@ second filesystem transaction or establish radio timing.
 The pending-limit cases explicitly check both outcomes. Arduino dispatches them and the bounded
 prototype closes without dispatch. They are excluded from matching counts. These host limits still
 need a maintainer decision before a firmware switch.
+
+## Session comparison
+
+Run the W1 comparison above first. With the same paths and a completed host build
+(including generated web assets and ArduinoJson), run the following commands.
+
+```sh
+(cd rust && cargo test --locked -p xp-core --test web_session -- --nocapture)
+python3 -B test/web_wire/session.py "$OUT" "$PLATFORMIO_PACKAGES_DIR" \
+    "$HOST/xp-ffi-host-target/$(rustc -vV | sed -n 's/^host: //p')/release/libxp_ffi.a"
+```
+
+[session.py](session.py) replays split reads, write quotas, disconnects and clock
+steps through the native transports and [the session](../../rust/crates/xp-core/tests/web_wire/session.rs).
+It compares application events, status, body, close and timing. Malformed and
+over-limit cases must close without final dispatch. A streamed upload can start
+before a bad delimiter arrives, so the probe also checks abort and file cleanup.
+[Replay.h](Replay.h) runs distinct event transcripts through the existing host
+handlers twice with fresh fake storage. The Cargo test counts allocations and
+fails each allocation in turn without counting the transcript recorder.
+
+The [unlinked probe](c3.rs) uses the concrete [socket adapter](lwip.rs).
+After a default build, measure its frames with the matching Rust toolchain.
+
+```sh
+lib="$PWD/.pio/build/default/rust/riscv32imc-unknown-none-elf/release/deps"
+(cd rust && RUSTC_BOOTSTRAP=1 rustc --crate-name estimate --edition=2021 \
+    --target riscv32imc-unknown-none-elf -Copt-level=z -Cpanic=abort \
+    --emit=obj -Zemit-stack-sizes --crate-type=lib -L dependency="$lib" \
+    --extern core=$(ls "$lib"/libcore-*.rlib) --extern alloc=$(ls "$lib"/liballoc-*.rlib) \
+    ../test/web_wire/c3.rs -o "$OUT/estimate.o")
+llvm-readelf -C --stack-sizes "$OUT/estimate.o"
+```

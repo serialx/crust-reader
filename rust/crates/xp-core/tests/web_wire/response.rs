@@ -99,6 +99,7 @@ impl<'a, W: Output> Writer<'a, W> {
             out.write(b"Accept-Ranges: none\r\nTransfer-Encoding: chunked\r\n")?;
         }
         out.write(b"Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: *\r\nAccess-Control-Allow-Headers: *\r\nConnection: close\r\n\r\n")?;
+        out.flush()?;
         Ok(Self { out, chunked })
     }
     /// Borrow flash or the current file block, never the complete file.

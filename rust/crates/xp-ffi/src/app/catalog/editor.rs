@@ -2,6 +2,7 @@ use super::*;
 use crate::settings::opds::{Codec, File, Store, Vector};
 use xp_core::i18n::ids::*;
 
+#[cfg(test)]
 pub fn reload<R: Copy + Eq, V: Vector, C: Codec, F: File>(
     model: &mut impl row_presenter::Lock<State, Hits, R>,
     store: &mut Store<V, C, F>,
@@ -23,6 +24,7 @@ pub fn reload<R: Copy + Eq, V: Vector, C: Codec, F: File>(
     }
 }
 
+#[cfg(test)]
 pub fn label(vector: &impl Vector, index: usize) -> Option<(&[u8], Option<&[u8]>)> {
     let [name, url, ..] = vector.server(index)?;
     Some(if name.is_empty() {
@@ -63,7 +65,7 @@ pub enum Effect {
     Finish,
 }
 
-const LABELS: [u16; 6] = [
+pub(super) const LABELS: [u16; 6] = [
     STR_SERVER_NAME,
     STR_OPDS_SERVER_URL,
     STR_USERNAME,
@@ -75,23 +77,29 @@ const LABELS: [u16; 6] = [
 #[derive(Default)]
 pub struct Editor {
     fields: [Text; 8],
-    pending: Option<usize>,
+    pending: core::cell::Cell<Option<usize>>,
 }
 
 impl Editor {
+    #[cfg(test)]
     pub fn enter(state: &mut State, vector: &impl Vector) -> Option<Self> {
         let mut editor = Self::default();
+        editor.load(state, vector)?;
+        Some(editor)
+    }
+    pub fn load(&mut self, state: &mut State, vector: &impl Vector) -> Option<()> {
         state.save_error = 0;
-        if let Some(row) = vector.server(state.server_index as usize) {
-            for (dst, text) in editor.fields.iter_mut().zip(row) {
-                dst.assign(text).ok()?
+        let index = state.server_index as usize;
+        if crate::settings::xp_store_index_action(vector.count(), index, false) {
+            for (f, dst) in self.fields.iter_mut().enumerate() {
+                dst.assign(vector.field(index, f)).ok()?
             }
             state.new_server = 0;
         } else {
             state.new_server = 1;
             state.server_index = -1;
         }
-        Some(editor)
+        Some(())
     }
 
     pub fn prefill(&self, index: usize, masked: bool) -> Option<Text> {
@@ -120,8 +128,8 @@ impl Editor {
         Some(out)
     }
 
-    pub fn push(&mut self, app: &super::super::App, index: usize) -> bool {
-        if self.pending.is_some() {
+    pub fn push(&self, app: &super::super::App, index: usize) -> bool {
+        if self.pending.get().is_some() {
             return false;
         }
         let Some(initial) = self.prefill(index, false) else {
@@ -140,12 +148,12 @@ impl Editor {
         if !keyboard::launch(&launch) {
             return false;
         }
-        self.pending = Some(index);
+        self.pending.set(Some(index));
         true
     }
 
-    pub fn failed_push(&mut self) {
-        self.pending = None
+    pub fn failed_push(&self) {
+        self.pending.set(None)
     }
 
     pub fn returned<V: Vector, C: Codec, F: File>(
@@ -178,9 +186,7 @@ impl Editor {
             }
             4 | 5 => {
                 let i = 4 + (index - 4) * 2;
-                let mut parts = text.splitn(2, |&b| b == b':');
-                let name = trim(parts.next().unwrap_or_default());
-                let value = trim(parts.next().unwrap_or_default());
+                let (name, value) = crate::http_transfer::url::header_parts(text);
                 let (Ok(name), Ok(value)) = (Text::copy(name), Text::copy(value)) else {
                     return Effect::Stay;
                 };
@@ -194,7 +200,7 @@ impl Editor {
             return Effect::Stay;
         }
         let existing = (state.new_server == 0).then_some(state.server_index as usize);
-        let saved = store.put(existing, self.fields.each_ref().map(Text::bytes));
+        let saved = store.put_fields(existing, |i| self.fields[i].bytes());
         state.save_error = u8::from(!saved);
         if !saved {
             return Effect::SaveError;
@@ -221,15 +227,4 @@ impl Editor {
             Effect::SaveError
         }
     }
-}
-
-fn trim(mut text: &[u8]) -> &[u8] {
-    use crate::book_io::xp_book_ascii_space;
-    while text.first().is_some_and(|&b| xp_book_ascii_space(b)) {
-        text = &text[1..]
-    }
-    while text.last().is_some_and(|&b| xp_book_ascii_space(b)) {
-        text = &text[..text.len() - 1]
-    }
-    text
 }

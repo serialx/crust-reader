@@ -113,6 +113,9 @@ def main():
     settings_source.write_text(settings)
     sources += [settings_source, ROOT/'test/cmake/xp_ffi_host.cpp', args.archive]
     subprocess.run(['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_FAULT_INJECTION', '-O2', '-include', str(counter), '-DARDUINOJSON_ENABLE_ARDUINO_STRING=0', '-DARDUINOJSON_ENABLE_ARDUINO_STREAM=0', '-DARDUINOJSON_ENABLE_ARDUINO_PRINT=0', *flags, *map(str, sources), str(args.build/'base64.o'), '-o', str(args.build/'oracle')], check=True)
+    visits = subprocess.check_output([str(args.build/'oracle'), 'opds-visits'], input=b'1\n')
+    assert json.loads(visits)['valid']
+    print('OPDS visit storage matched native bytes, order and write failures', flush=True)
     released = subprocess.check_output([str(args.build/'oracle'), 'released-settings'], input=b'1\n')
     assert json.loads(released)['valid']
     faults = subprocess.check_output([str(args.build/'oracle'), 'failed-save'], input=b'1\n')

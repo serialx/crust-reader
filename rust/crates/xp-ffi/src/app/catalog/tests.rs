@@ -58,24 +58,22 @@ impl Codec for Codes {
     fn key(&self) -> [u8; 6] {
         [1, 2, 3, 4, 5, 6]
     }
-    fn begin(&mut self, capacity: usize) -> bool {
-        self.bytes.clear();
-        self.bytes.reserve(capacity);
-        true
-    }
-    fn base64_append(&mut self, s: &[u8]) -> bool {
+    fn encode(&mut self, s: &[u8]) -> Option<&[u8]> {
         if self.fail {
-            return false;
+            return None;
         }
-        self.bytes.extend_from_slice(match s {
+        self.bytes.clear();
+        let key = self.key();
+        let mut block = s.to_vec();
+        unsafe {
+            crate::settings::xp_store_xor(block.as_mut_ptr(), block.len(), key.as_ptr(), key.len())
+        };
+        self.bytes.extend_from_slice(match block.as_slice() {
             b"ugpp" => b"dWdwcA==",
             b"`8a" => b"YDhh",
-            _ => return false,
+            _ => return None,
         });
-        true
-    }
-    fn output(&self) -> &[u8] {
-        &self.bytes
+        Some(&self.bytes)
     }
     fn base64_decode(&mut self, s: &[u8]) -> Option<&mut [u8]> {
         self.bytes = match s {

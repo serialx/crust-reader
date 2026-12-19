@@ -113,6 +113,7 @@ import XP_VIEWER_PHYSICAL # Inline BMP file, bitmap reader, packed pixels, sleep
 import XP_FILES_PHYSICAL # Inline HAL directory handles, native sort, gesture and popup widget state, icon and layout facts, path result delivery. No Rust targets.
 import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
 import XP_LIBRARY_STORAGE # Library inline HAL open and stat, sleep image cache invalidation and diagnostics. No Rust targets.
+import XP_OPDS_STORAGE # Borrow OPDS rows, lock visits and the file, perform SD operations and sample folder and format and log failures. No Rust targets.
 import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffer, mutex and diagnostics. No callback into Rust.
 import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_FRONTLIGHT_PANEL # Borrow live settings fields and static masks, sample capabilities, set warmth, promote refresh and log. No callback into Rust.

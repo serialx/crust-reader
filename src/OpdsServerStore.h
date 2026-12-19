@@ -38,6 +38,7 @@ class OpdsServerStore : public PersistableStore<OpdsServerStore> {
   OpdsServerStore() = default;
 
   friend class PersistableStore<OpdsServerStore>;
+  friend struct OpdsStorage;
 
  public:
   static const char* getFilePath() { return "/.crosspoint/opds.json"; }

@@ -15,22 +15,22 @@ const LIMIT: usize = 8;
 const MAX_PASSWORD: usize = 64;
 type Codec = unsafe extern "C" fn(*mut u8, usize, *mut usize, *const u8, usize) -> i32;
 #[repr(C)]
-struct Storage {
+pub(super) struct Storage {
     lock: unsafe extern "C" fn(bool, bool),
-    init: unsafe extern "C" fn(*mut c_void),
-    destroy: unsafe extern "C" fn(*mut c_void),
+    pub(super) init: unsafe extern "C" fn(*mut c_void),
+    pub(super) destroy: unsafe extern "C" fn(*mut c_void),
     exists: unsafe extern "C" fn() -> bool,
     read: unsafe extern "C" fn(*mut c_void) -> Bytes,
-    mkdir: unsafe extern "C" fn(),
-    append: unsafe extern "C" fn(*mut c_void, *const u8, usize) -> bool,
+    pub(super) mkdir: unsafe extern "C" fn(),
+    pub(super) append: unsafe extern "C" fn(*mut c_void, *const u8, usize) -> bool,
     write: unsafe extern "C" fn(*mut c_void) -> bool,
-    key: unsafe extern "C" fn() -> *const u8,
+    pub(super) key: unsafe extern "C" fn() -> *const u8,
     encode: Codec,
-    decode: Codec,
+    pub(super) decode: Codec,
     log: unsafe extern "C" fn(u32, usize, usize),
 }
 extern "C" {
-    static XP_WIFI_STORAGE: Storage;
+    pub(super) static XP_WIFI_STORAGE: Storage;
 }
 #[derive(Clone, Copy)]
 enum Lock {

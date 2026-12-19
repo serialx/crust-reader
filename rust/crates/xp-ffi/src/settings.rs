@@ -1351,6 +1351,5 @@ pub extern "C" fn xp_store_string_length(
         && len <= remaining as u32
 }
 
-#[cfg(all(test, feature = "app-test"))]
 #[path = "settings/opds.rs"]
 pub(crate) mod opds;

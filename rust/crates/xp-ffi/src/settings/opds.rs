@@ -4,6 +4,7 @@ use super::*;
 use core::mem::MaybeUninit;
 
 pub const PATH: &core::ffi::CStr = c"/.crosspoint/opds.json";
+#[cfg(test)]
 pub type Server<'a> = [&'a [u8]; 8];
 
 // The two loans disallow row replacement while reading a name or copying
@@ -19,6 +20,7 @@ pub trait Vector {
     fn erase(&mut self, index: usize);
     fn diagnostic(&mut self, event: u32, count: usize);
 
+    #[cfg(test)]
     fn server(&self, index: usize) -> Option<Server<'_>> {
         xp_store_index_action(self.count(), index, false)
             .then(|| core::array::from_fn(|i| self.field(index, i)))
@@ -30,32 +32,11 @@ pub trait Vector {
 pub trait Codec {
     fn key(&self) -> [u8; 6];
     fn base64_decode(&mut self, encoded: &[u8]) -> Option<&mut [u8]>;
-    fn begin(&mut self, capacity: usize) -> bool;
-    fn base64_append(&mut self, input: &[u8]) -> bool;
-    fn output(&self) -> &[u8];
+    fn encode(&mut self, plain: &[u8]) -> Option<&[u8]>;
 }
 
 fn transform(data: &mut [u8], key: &[u8; 6]) {
     unsafe { xp_store_xor(data.as_mut_ptr(), data.len(), key.as_ptr(), key.len()) }
-}
-
-fn encode<'a>(codec: &'a mut impl Codec, plain: &[u8]) -> Option<&'a [u8]> {
-    let n = plain.len().div_ceil(3).checked_mul(4)?;
-    if !codec.begin(n) {
-        return None;
-    }
-    let key = codec.key();
-    // As in ObfuscationUtils, align chunks to both key and base64 quanta.
-    let mut scratch = [0; 48];
-    for part in plain.chunks(scratch.len()) {
-        let block = &mut scratch[..part.len()];
-        block.copy_from_slice(part);
-        transform(block, &key);
-        if !codec.base64_append(block) {
-            return None;
-        }
-    }
-    Some(codec.output())
 }
 
 pub trait File {
@@ -135,7 +116,8 @@ impl<V: Vector, C: Codec> Bridge<'_, V, C> {
         if value.is_empty() {
             return span(&[]);
         }
-        encode(this.codec, value)
+        this.codec
+            .encode(value)
             .filter(|s| !s.is_empty())
             .map(span)
             .unwrap_or(Bytes {
@@ -239,7 +221,15 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
         ok
     }
     // Mutation precedes the file lock. A failed write does not undo it.
+    #[cfg(test)]
     pub fn put(&mut self, index: Option<usize>, row: Server<'_>) -> bool {
+        self.put_fields(index, |i| row[i])
+    }
+    pub fn put_fields<'a>(
+        &mut self,
+        index: Option<usize>,
+        field: impl Fn(usize) -> &'a [u8],
+    ) -> bool {
         let i = index.unwrap_or(usize::MAX);
         if !xp_store_index_action(self.vector.count(), i, index.is_none()) {
             return false;
@@ -247,8 +237,8 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
         if index.is_none() {
             self.vector.reset()
         }
-        for (f, text) in row.into_iter().enumerate() {
-            self.vector.set(i, f, text)
+        for f in 0..8 {
+            self.vector.set(i, f, field(f))
         }
         if index.is_none() {
             self.vector.append()
@@ -263,3 +253,7 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
         self.save()
     }
 }
+
+#[cfg(not(test))]
+#[path = "opds_device.rs"]
+pub(crate) mod device;

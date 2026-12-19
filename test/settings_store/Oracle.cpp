@@ -8,6 +8,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
+#include <tuple>
 
 #include "../support/RecentOracle.h"
 #include "../support/StoreWire.h"
@@ -396,6 +397,67 @@ static void checkEditorSave() {
   }
 }
 
+extern "C" bool xp_test_opds_reload();
+extern "C" bool xp_test_opds_put(size_t, const XpStoreBytes*);
+extern "C" bool xp_test_opds_remove(size_t);
+
+// Run the same operations twice against the same vector, device codec and
+// fake SD. Compare each operation, including failed writes, without logging
+// any stored field or file content.
+static void checkOpdsVisits() {
+  using namespace store_test;
+  auto& store = OpdsServerStore::getInstance();
+  const auto path = OpdsServerStore::getFilePath();
+  auto visit = [&](bool rust, bool fail) {
+    using Step = std::tuple<bool, std::vector<std::string>, String, size_t>;
+    std::vector<Step> steps;
+    files.clear();
+    files[path] = R"({"servers":[{"name":"test","url":"test","password":"legacy"}]})";
+    io.clear();
+    failWrite = fail;
+    auto record = [&](bool ok) {
+      steps.emplace_back(ok, io, files[path], store.getCount());
+      io.clear();
+    };
+    auto reload = [&] { record(rust ? xp_test_opds_reload() : store.loadFromFile()); };
+    reload();
+    OpdsServer row;
+    row.name = "row";
+    row.url = "catalog";
+    row.username = "test";
+    row.password.assign(97, 'x');
+    row.customHeaders[0] = {"A", "a:b"};
+    row.customHeaders[1] = {"B", "v"};
+    auto put = [&](size_t index) {
+      const auto b = [](const std::string& s) {
+        return XpStoreBytes{reinterpret_cast<const uint8_t*>(s.data()), s.size()};
+      };
+      const XpStoreBytes fields[]{b(row.name),
+                                  b(row.url),
+                                  b(row.username),
+                                  b(row.password),
+                                  b(row.customHeaders[0].name),
+                                  b(row.customHeaders[0].value),
+                                  b(row.customHeaders[1].name),
+                                  b(row.customHeaders[1].value)};
+      record(rust ? xp_test_opds_put(index, fields)
+                  : (index == SIZE_MAX ? store.addServer(row) : store.updateServer(index, row)));
+    };
+    put(0);
+    put(42);
+    for (unsigned i = 0; i < 8; ++i) put(SIZE_MAX);
+    reload();
+    for (size_t index : {0u, 42u}) record(rust ? xp_test_opds_remove(index) : store.removeServer(index));
+    reload();
+    failWrite = false;
+    return steps;
+  };
+  for (bool fail : {false, true}) {
+    const auto native = visit(false, fail);
+    if (native != visit(true, fail)) throw std::runtime_error("OPDS visit file or operation mismatch");
+  }
+}
+
 int main(int argc, char** argv) {
   if (argc != 2) return 2;
   const std::string kind = argv[1];
@@ -404,7 +466,10 @@ int main(int argc, char** argv) {
     store_test::logs.clear();
     store_test::io.clear();
     JsonDocument result;
-    if (kind == "released-settings") {
+    if (kind == "opds-visits") {
+      checkOpdsVisits();
+      result["valid"] = true;
+    } else if (kind == "released-settings") {
       checkReleasedSettingsStrings();
       checkReleasedFields();
       result["valid"] = true;

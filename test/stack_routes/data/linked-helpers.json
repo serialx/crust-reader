@@ -856,6 +856,10 @@
         "alloc::alloc::alloc_zeroed",
         "__rustc::__rust_alloc_zeroed",
         "<xp_ffi::InternalHeap as core::alloc::global::GlobalAlloc>::alloc"
+      ],
+      [
+        "__rustc::__rust_alloc_zeroed",
+        "<xp_ffi::InternalHeap as core::alloc::global::GlobalAlloc>::alloc"
       ]
     ]
   ],

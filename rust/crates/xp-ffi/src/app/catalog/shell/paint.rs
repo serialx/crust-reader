@@ -538,8 +538,9 @@ unsafe fn optical_drop(font: i32) -> i16 {
 }
 
 // The rest of CatalogUiActivity::render after the build. Drops the visit
-// lock before the buffered refresh; bands keep it through the transfer
-// because their labels borrow the screen's rows.
+// lock before the panel refresh, as the native render releases its
+// ResourceLock before displayBuffer: the loop may change the rows while
+// the panel takes the picture.
 unsafe fn present<S: Screen>(
     s: &Shell<S>,
     bands: Raw,
@@ -558,11 +559,7 @@ unsafe fn present<S: Screen>(
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     if !bands.is_null() {
         f.download_visit = 0;
-        if !freeze::<S>(&view, scene, false) {
-            return false;
-        }
-        drop(visit);
-        return true;
+        return freeze::<S>(&view, scene, Some(visit));
     }
     #[cfg(feature = "band-only")]
     {
@@ -638,8 +635,16 @@ unsafe fn draw_window(scene: &SceneView, paint: &Paint, region: Rect) -> bool {
 }
 
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-unsafe fn freeze<S: Screen>(view: &View, scene: &SceneView, replaying: bool) -> bool {
+// `visit` is the render's visit lock, None for a replay (its caller holds
+// the lock). Bands record every label into their own plans while
+// preparing, so the transfer reads no screen state.
+unsafe fn freeze<S: Screen>(
+    view: &View,
+    scene: &SceneView,
+    visit: Option<super::RenderVisit<'_>>,
+) -> bool {
     use crate::app::scene;
+    let replaying = visit.is_none();
     let s = shell::<S>(view.owner);
     let paint = Paint {
         context: ptr::from_ref(view).cast_mut().cast(),
@@ -700,10 +705,12 @@ unsafe fn freeze<S: Screen>(view: &View, scene: &SceneView, replaying: bool) -> 
     if !replaying {
         publish(s);
     }
+    let refresh = scene.refresh;
+    drop(visit);
     if windowed {
         (physical::XP_CATALOG_WINDOW.window)(labels.window)
     } else {
-        (s.app.resources.refresh)(scene.refresh);
+        (s.app.resources.refresh)(refresh);
     }
     scene::xp_native_simple_band_release(frame);
     true
@@ -760,7 +767,7 @@ unsafe extern "C" fn replay<S: Screen>(
                 bands,
                 language: (s.app.resources.language)(),
             };
-            freeze::<S>(&view, &scene, true)
+            freeze::<S>(&view, &scene, None)
         })
     }
     #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]

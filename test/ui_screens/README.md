@@ -394,6 +394,29 @@ An empty API list can mean an asynchronous paint or no paint; inspect controller
 records and counts. An empty controller list on an X4 grayscale interval does
 not mean no refresh. The full raw evidence is retained for that distinction.
 
+### OPDS transfers on a loopback server
+
+The screen groups stage the browser's states without a network. The
+`opds_download.py` test runs real transfers instead. The emulator joins its
+first open virtual AP; the test serves a synthetic feed, book and cover on
+`127.0.0.1:18832` (`10.0.2.2` in the guest) and replays `opds_download.steps`.
+It counts the panel refreshes while Details opens and from Confirm on Details
+until the transfer has ended. It compares both counts with the step 31 native
+browser (`cf3fec430`), on X3 and X4 in both polarities:
+
+```sh
+python3 test/ui_screens/opds_download.py --build .pio/build/default \
+  --emulator-identity <identity.json> --out <new directory>
+```
+
+The cases are a book, a book with a cover, an LCP license that the server
+refuses (no fulfilment request is made), a book behind a Basic sign-in retry
+with synthetic credentials, a cancelled download and a failed one. Pass
+`--report` to print the counts without comparing them. Take the emulator lock
+and run it alone: the counts depend on when the transfer ends relative to
+the panel. The cancelled download depends on timing most; its progress
+pictures are counted, not compared picture by picture.
+
 ## Special fixtures
 
 All books, dictionary definitions, plugin help, BMP patterns, and settings are

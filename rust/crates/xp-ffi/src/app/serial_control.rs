@@ -59,6 +59,10 @@ pub unsafe extern "C" fn xp_app_control_state(
             *busy |= reader.as_ref().control_busy();
             c"EpubReader"
         }
+        #[cfg(not(feature = "app-test"))]
+        Target::Xtc(_) => c"XtcReader",
+        #[cfg(not(feature = "app-test"))]
+        Target::XtcChapters(_) => c"XtcReaderChapterSelection",
         Target::ReaderChild { child, .. } => match child {
             ChildTarget::Menu(_) => c"EpubReaderMenu",
             ChildTarget::Chapters(_) => c"EpubReaderChapterSelection",

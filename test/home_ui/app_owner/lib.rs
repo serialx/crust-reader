@@ -62,7 +62,7 @@ mod json {
     pub(crate) use xp_core::json::{number, reader};
 }
 #[cfg(test)]
-use xp_core::xml;
+use xp_core::{utf8, xml};
 #[cfg(test)]
 #[path = "../../../rust/crates/xp-core/src/opds/mod.rs"]
 mod opds;

@@ -364,6 +364,7 @@ __attribute__((weak)) void xp_native_page_image_log(void*, const XpPageImage*, c
 }
 
 // Archives without app-test also contain native definition storage and reader sync imports.
+#include <xp_catalog_physical.h>
 #include <xp_epub_session.h>
 #include <xp_sleep_sync.h>
 #include <xp_sync_exchange.h>
@@ -371,6 +372,8 @@ extern "C" __attribute__((weak)) const XpSyncExchange XP_SYNC_EXCHANGE = {};
 extern "C" __attribute__((weak)) const XpSleepSync XP_SLEEP_SYNC = {};
 extern "C" __attribute__((weak)) const XpDefinitionStorage XP_DEFINITION_STORAGE = {};
 extern "C" __attribute__((weak)) const XpHtmlStorage XP_HTML_STORAGE = {};
+extern "C" __attribute__((weak)) const XpCatalogPhysical XP_CATALOG_PHYSICAL = {};
+extern "C" __attribute__((weak)) const XpCatalogWindow XP_CATALOG_WINDOW = {};
 extern "C" {
 __attribute__((weak)) bool xp_bookmark_digest(XpAppText, uint8_t*) { std::abort(); }
 __attribute__((weak)) bool xp_test_web_move(const uint8_t*, size_t, const uint8_t*, size_t) { std::abort(); }
@@ -378,6 +381,10 @@ __attribute__((weak)) bool xp_test_web_move(const uint8_t*, size_t, const uint8_
 extern __attribute__((weak)) const uintptr_t XP_OPDS_STORAGE[21] = {};
 extern __attribute__((weak)) const uintptr_t XP_KO_STORAGE[4] = {};
 extern __attribute__((weak)) const uintptr_t XP_READER_SYNC[32] = {};
+// Hosts never open the OPDS book browser or the catalog shell it runs in.
+extern __attribute__((weak)) const uintptr_t XP_OPDS_BROWSER[23] = {};
+extern __attribute__((weak)) const uintptr_t XP_OPDS_HTTP[6] = {};
+extern __attribute__((weak)) const uintptr_t XP_OPDS_STORES[15] = {};
 __attribute__((weak)) uint32_t xp_reader_sync_request(void*, uint8_t, bool) { std::abort(); }
 __attribute__((weak)) int64_t xp_reader_clock(bool*) { std::abort(); }
 __attribute__((weak)) void xp_reader_history(XpAppText, XpAppText, int64_t, bool, uint32_t, uint16_t, uint16_t) {

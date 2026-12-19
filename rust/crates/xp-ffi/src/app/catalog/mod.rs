@@ -1,6 +1,8 @@
 //! Server visits and the host-only browser and plugin models.
 #[cfg(not(feature = "app-test"))]
 pub(super) mod device;
+#[cfg(not(feature = "app-test"))]
+pub(super) mod shell;
 #[cfg(test)]
 use super::row_presenter;
 use super::{abi, keyboard, resources::Text};

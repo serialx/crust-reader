@@ -21,6 +21,7 @@ dispatch simple.crash_labels _ZN24SimpleScreenPresentation11paintChromeERK11XpUi
 owned Legacy.create xp_font_screen_begin font_runtime # 1607c1cf1 / 88a8aea60: open the scoped font capture.
 owned Legacy.create xp_font_screen_seal font_runtime # 1607c1cf1 / 88a8aea60: pin the collected glyphs for replay.
 owned Legacy.create xp_ui_render ui # SettingsUiActivity still calls SimpleScreenPresentation::paintBuffered, which uses GfxRenderer::drawUiScene.
+owned Legacy.create xp_ui_plan_clear ui_plan # Frame-buffer comparison only. SettingsUiActivity::render calls paintBuffered, drawUiScene and clearScreen. 53d9c4ee6 removed the release pair with native XTC.
 owned xp_native_simple_chrome xp_book_bidi_should_shape textm # Checked native label preparation.
 owned xp_native_simple_chrome xp_font_glyph_miss font_runtime # 1607c1cf1 / 88a8aea60: record a missing glyph.
 owned xp_native_simple_chrome xp_font_lookup font # 1607c1cf1 / 88a8aea60: read a glyph from the selected face.

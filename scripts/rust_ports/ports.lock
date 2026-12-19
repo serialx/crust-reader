@@ -280,7 +280,6 @@ Legacy.create xp_ui_plan_status_with_workspace
 Legacy.create xp_ui_plan_text
 Legacy.create xp_ui_plan_text_cursor
 Legacy.create xp_ui_plan_triangle
-Legacy.create xp_ui_reader_theme_compose
 Legacy.create xp_ui_scene_gate_input
 Legacy.create xp_ui_scene_gate_publish
 Legacy.create xp_ui_scene_gate_reject_until_input

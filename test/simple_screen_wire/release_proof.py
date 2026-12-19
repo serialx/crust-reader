@@ -24,7 +24,13 @@ capture = ('SimpleScreenPresentation::nextComparisonBand()', 'xp_native_simple_n
 shared_paint = ('PreparedScreenText::beginPreparation()', 'PreparedTextLines::emit(', 'PreparedUiLabel::draw(',
                 'PreparedScreenText::widgetMetric(', 'GfxRenderer::glyphBaseline(', 'GfxRenderer::drawPositionedGlyphRun(')
 release_owners = ('SettingsUiActivity::render(RenderLock&&)', 'xp_ffi::app::scene::paint')
+section = '<xp_ffi::app::settings::section::Editor as xp_ffi::app::Session>::render'
+render_section = '<xp_ffi::app::settings::section::Editor>::render_section'
+build_section = '<xp_ffi::app::settings::section::Editor>::build'
 required = {
+    section: render_section,
+    render_section: build_section,
+    build_section: '<xp_ffi::app::settings::painted::Frame>::prepare',
     enter: startup,
     crash: startup,
     owners[0]: 'SimpleScreenPresentation::nextComparisonBand()',
@@ -39,7 +45,7 @@ for image, enabled in [(a.release,False),(a.comparison,True)]:
         m = re.fullmatch(r'([0-9a-f]+) ([0-9a-f]+) [TtWw] (.+)',line)
         if m: found[m[3]] = (int(m[1],16),int(m[2],16))
     print(image, hashlib.sha256(image.read_bytes()).hexdigest(), 'comparison', enabled)
-    for prefix in ('BootActivity::', 'CrashActivity::', 'BandedCrashActivity::', 'GfxRenderer::compareUiBands('):
+    for prefix in ('SettingsActivity::render(', 'BootActivity::', 'CrashActivity::', 'BandedCrashActivity::', 'GfxRenderer::compareUiBands('):
         if any(n.startswith(prefix) for n in found):
             raise ValueError(f"{image}: retired native path {prefix}")
     required[startup] = owners[1] if enabled else 'xp_native_simple_band_prepare'
@@ -48,9 +54,8 @@ for image, enabled in [(a.release,False),(a.comparison,True)]:
         if bool(names) != (enabled or prefix in shared_paint and 'xp_native_home_band_prepare' in found):
             raise ValueError((image, prefix, names))
         print(prefix, len(names))
-    section = 'SettingsActivity::render(RenderLock&&)'
-    required[section] = 'SettingsUiActivity::render(RenderLock&&)'
-    for name in (owners if enabled else release_owners) + (section, enter, crash, startup):
+    paths = (section, render_section, build_section, enter, crash, startup)
+    for name in (owners if enabled else release_owners) + paths:
         start, size = found[name]
         body = subprocess.check_output([a.tool_prefix+'objdump','-dC','--start-address='+hex(start),'--stop-address='+hex(start+size),image],text=True)
         if required[name] not in body:

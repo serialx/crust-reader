@@ -172,6 +172,9 @@ pub struct FeedParser {
 }
 
 impl FeedParser {
+    pub(super) fn take_feed(&mut self) -> Feed {
+        core::mem::take(&mut self.state.feed)
+    }
     pub fn new(
         blocks: Blocks,
         facet_blocks: fn() -> Blocks,

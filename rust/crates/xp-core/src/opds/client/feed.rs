@@ -1,9 +1,8 @@
 use super::super::{atom::Atom, Consumer, Format, Sniffer};
 use super::*;
 
-// Reserve before constructing a backend. Keep the callback context small
-// even when a feed starts during TLS. CL12 must also place the constructors
-// directly in the reserved slot before enabling this on the device.
+// Reserve one backend before sampling the block limit for its entries.
+// Construction still returns by value. Check placement on the final device link.
 enum Parser {
     Atom(Atom),
     Json(json::FeedParser),
@@ -18,10 +17,10 @@ impl Parser {
     }
     #[inline(never)]
     fn into_feed(mut parser: Vec<Self>) -> Feed {
-        // Keep the move out of the TLS/handshake frame.
-        match parser.pop().unwrap() {
-            Self::Atom(parser) => parser.into_feed(),
-            Self::Json(parser) => parser.into_feed(),
+        // Leave the parser in its heap slot while transferring the feed.
+        match &mut parser[0] {
+            Self::Atom(parser) => parser.take_feed(),
+            Self::Json(parser) => parser.take_feed(),
         }
     }
 }
@@ -112,5 +111,57 @@ impl<T: Transport> Client<'_, T> {
             return Ok(Parser::into_feed(stream.parser));
         }
         unreachable!("the third 401 cannot advance")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn streamed_rows_survive_backend_release() {
+        let inputs = [
+            (
+                b"<feed>".as_slice(),
+                br#"<entry><title>Books</title><link type="application/atom+xml" href="/books"/></entry>"#.as_slice(),
+                b"</feed>".as_slice(),
+            ),
+            (
+                br#"{"navigation":["#,
+                br#"{"title":"Books","href":"/books"}"#,
+                b"]}",
+            ),
+        ];
+        for (start, row, end) in inputs {
+            let mut stream = Stream::default();
+            let low = || Blocks {
+                internal: 4096,
+                psram: 0,
+            };
+            assert_eq!(stream.write(start, low, b""), Err(Error::Allocation));
+            assert!(stream.parser.is_empty());
+
+            let mut stream = Stream::default();
+            let mut write = |bytes: &[u8]| stream.write(bytes, || Blocks::HOST, b"").unwrap();
+            write(start);
+            for i in 0..128 {
+                if i > 0 && start.starts_with(b"{") {
+                    write(b",");
+                }
+                write(row);
+            }
+            write(end);
+            let parser = stream.parser[0].consumer();
+            parser.finish().unwrap();
+            let entries = parser.feed().entries.as_ptr();
+            let feed = Parser::into_feed(stream.parser);
+            assert_eq!(feed.entries.as_ptr(), entries);
+            assert_eq!(feed.entries.len(), 62);
+            assert_eq!(feed.omitted, 66);
+            for entry in feed.entries {
+                assert_eq!(feed.arena.get(entry.title), b"Books");
+                assert_eq!(feed.arena.get(entry.href), b"/books");
+            }
+        }
     }
 }

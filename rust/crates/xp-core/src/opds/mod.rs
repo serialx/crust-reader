@@ -248,13 +248,10 @@ impl Feed {
         if capacity < 8 {
             return Err(Error::Allocation);
         }
-        let mut entries = Vec::new();
-        entries.try_reserve_exact(capacity)?;
-        Ok(Self {
-            entries,
-            entry_limit: capacity - 2,
-            ..Self::default()
-        })
+        let mut feed = Self::default();
+        feed.entries.try_reserve_exact(capacity)?;
+        feed.entry_limit = capacity - 2;
+        Ok(feed)
     }
     pub fn push(&mut self, row: &Draft) -> Result<(), Error> {
         if self.entries.len() >= self.entry_limit {

@@ -116,6 +116,9 @@ struct State {
 }
 
 impl Atom {
+    pub(super) fn take_feed(&mut self) -> Feed {
+        core::mem::take(&mut self.state.feed)
+    }
     pub fn new(blocks: fn() -> Blocks) -> Result<Self, Error> {
         Ok(Self {
             xml: Stream::default(),

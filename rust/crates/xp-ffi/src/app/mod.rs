@@ -1351,9 +1351,13 @@ impl Services<Owner> for App {
                 Target::Session(session),
                 result @ (ActivityResult::Keyboard(_)
                 | ActivityResult::Dialog(_)
-                | ActivityResult::Closed
-                | ActivityResult::SyncWifi(_)
-                | ActivityResult::CatalogClosed(_)),
+                | ActivityResult::Closed),
+            ) => unsafe { session.as_ref() }.returned(self, result),
+            // Catalog shell children: the Wi-Fi picker and setResult.
+            #[cfg(not(feature = "app-test"))]
+            (
+                Target::Session(session),
+                result @ (ActivityResult::SyncWifi(_) | ActivityResult::CatalogClosed(_)),
             ) => unsafe { session.as_ref() }.returned(self, result),
             #[cfg(not(feature = "app-test"))]
             (Target::Legacy(parent), ActivityResult::Firmware(path)) => {

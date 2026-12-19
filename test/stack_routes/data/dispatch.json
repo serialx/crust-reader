@@ -143,6 +143,7 @@
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#3}::_FUN(void*)",
       "<xp_ffi::app::catalog::device::Screen as xp_ffi::app::Session>::input",
+      "<xp_ffi::app::catalog::shell::Shell<xp_ffi::app::catalog::opds::Opds> as xp_ffi::app::Session>::input",
       "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::input",
       "<xp_ffi::app::library_list::session::Screen as xp_ffi::app::Session>::input"
     ]
@@ -1852,7 +1853,8 @@
   "xp_ffi::http_transfer::transfer::catalog_chunk": {
     "source": "rust/crates/xp-ffi/src/http_transfer/transfer.rs:578",
     "targets": [
-      "(anonymous namespace)::sink(void*, XpHttpBytes)"
+      "(anonymous namespace)::sink(void*, XpHttpBytes)",
+      "xp_ffi::http_transfer::opds::chunk"
     ]
   },
   "xp_ffi::http_transfer::transfer::catalog_entry": {
@@ -2106,6 +2108,7 @@
     "source": "rust/crates/xp-ffi/src/app/files/device.rs: impl application::Session for Screen",
     "targets": [
       "<xp_ffi::app::catalog::device::Screen as xp_ffi::app::Session>::returned",
+      "<xp_ffi::app::catalog::shell::Shell<xp_ffi::app::catalog::opds::Opds> as xp_ffi::app::Session>::returned",
       "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::returned",
       "XP_FILES_PHYSICAL::{lambda(XpAppLegacy const*, void*, XpAppText, bool)#19}::_FUN(XpAppLegacy const, XpAppLegacy const*, void*, bool)",
       "<xp_ffi::app::library_list::session::Screen as xp_ffi::app::Session>::returned"
@@ -2151,6 +2154,26 @@
     "source": "src/activities/library/LibraryPhysical.cpp: XP_LIBRARY_PHYSICAL.layout",
     "targets": [
       "XP_LIBRARY_PHYSICAL::{lambda(XpUiLibraryLayout*)#8}::_FUN(XpUiLibraryLayout)"
+    ]
+  },
+  "xp_ffi::http_transfer::opds::chunk": {
+    "source": "rust/crates/xp-ffi/src/http_transfer/opds.rs:58",
+    "targets": [
+      "<xp_core::opds::client::Client<xp_ffi::http_transfer::opds::Http>>::capture::{closure#0}",
+      "<xp_core::opds::client::Client<xp_ffi::http_transfer::opds::Http>>::fetch_inner::{closure#0}"
+    ]
+  },
+  "<xp_core::opds::client::Client<xp_ffi::http_transfer::opds::Http>>::fetch_inner::{closure#0}": {
+    "source": "rust/crates/xp-core/src/opds/client/feed.rs:45",
+    "targets": [
+      "<xp_core::opds::atom::Atom as xp_core::opds::Consumer>::write",
+      "<xp_core::opds::json::FeedParser as xp_core::opds::Consumer>::write"
+    ]
+  },
+  "<xp_ffi::app::catalog::opds::Opds as xp_ffi::app::catalog::shell::Screen>::returned": {
+    "source": "rust/crates/xp-ffi/src/app/catalog/opds/acquire.rs:369",
+    "targets": [
+      "XP_OPDS_BROWSER::{lambda(unsigned char const*, unsigned int, unsigned char*)#11}::_FUN(unsigned char const, unsigned int, unsigned char const*)"
     ]
   }
 }

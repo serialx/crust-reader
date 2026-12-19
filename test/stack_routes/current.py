@@ -5,6 +5,7 @@ import re
 from files_rebind import DELIVER, PAINT, SCREEN, additional_routes, rebind_files
 from functools import cache
 from library_rebind import rebind_library
+from opds_browser_rebind import rebind_opds_browser
 from opds_rebind import rebind_opds
 
 from linked import _elf_words, aliases, require
@@ -766,6 +767,21 @@ def qualify(spec, functions, blocks, att, work, proof):
     additional_routes(spec["routes"], one, bind, delivery[-1])
     rebind_library(spec["routes"], one, bind, proof, library_open)
 
+    # ActivityManager.cpp: the launch lambda's inner constructor lambda can
+    # inline into _FUN. Keep the route only where _FUN calls its successor.
+    launch = "ActivityManager::begin(XpAppRuntime const&)::{lambda(XpAppLaunch const*)#1}::"
+    inner = launch + "operator()(XpAppLaunch const*) const::{lambda()#1}::operator()() const"
+    if inner not in functions:
+        for label, route in spec["routes"].items():
+            chain = route["segments"]
+            if inner in chain:
+                i = chain.index(inner)
+                assert chain[i-1] == launch + "_FUN(XpAppLaunch const*)", label
+                require(any(e["name"] == chain[i+1] for e in functions[chain[i-1]]["calls"]),
+                        f"Missing launch call from {chain[i-1]} to {chain[i+1]}")
+                proof.setdefault("inlined launch constructor", {})[label] = chain[i+1]
+                chain.pop(i)
+
     def opds_slot(caller, target, table, index, source):
         entry, = [s for s in symbols if s.endswith(" " + table)]
         slot = int(entry.split()[0], 16) + 4 * index
@@ -773,7 +789,23 @@ def qualify(spec, functions, blocks, att, work, proof):
         bind(caller, target, source)
         proof.setdefault("OPDS storage slots", {})[target] = hex(slot)
 
-    return rebind_opds(spec["routes"], one, bind, proof, opds_slot)
+    opds_input = rebind_opds(spec["routes"], one, bind, proof, opds_slot)
+    rebind_opds_browser(spec["routes"], one, bind, proof, opds_slot, functions, blocks, image)
+
+    # LLVM can inline pop's result closure into the keyboard wrapper. The
+    # wrapper then calls deliver_result itself (app/keyboard.rs with_result).
+    keyboard = "xp_ffi::app::keyboard::with_result::<<xp_ui::app::Application<xp_ffi::app::Owner>>::pop<xp_ffi::app::App>::{closure#0}>"
+    calls = {edge["name"] for edge in functions[keyboard]["calls"]}
+    if POP_RESULT not in calls:
+        require(DELIVER in calls, f"Missing result dispatch from {keyboard} to {DELIVER}")
+        for label, route in spec["routes"].items():
+            chain = route["segments"]
+            for i in range(len(chain) - 2, 0, -1):
+                if chain[i-1:i+1] == [keyboard, POP_RESULT]:
+                    # pop's closure reached the keyboard owner through deliver_result.
+                    chain[i:i+1] = [] if chain[i+1] == DELIVER else [DELIVER]
+                    proof.setdefault("inlined keyboard result closure", []).append(label)
+    return opds_input
 
 
 def rebind_hints(chain, blocks):

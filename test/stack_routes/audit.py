@@ -157,6 +157,21 @@ vector_drops = [
 ]
 
 
+# LLVM function merging keeps one name for identical drop glue. The TOC
+# drop can carry the name of another three-vector drop with the same body.
+toc_drop = "core::ptr::drop_glue::<xp_ffi::app::epub::book_owner::cache::Toc>"
+if toc_drop not in by_name:
+    for name, row in spec["routes"].items():
+        steps = row["segments"]
+        if toc_drop in steps:
+            i = steps.index(toc_drop)
+            caller = steps[i - 1]
+            merged, = {e["name"] for e in by_name[caller]["calls"] if e["name"].startswith("core::ptr::drop_glue::<")}
+            assert linked.outlined_tail(blocks[merged].split("\n", 1)[1]), merged
+            proof.setdefault("merged TOC drop", {})[name] = call_edge(caller, merged)
+            steps[i] = merged
+
+
 if scratch_drop not in by_name:
     for name, row in spec["routes"].items():
         steps = row["segments"]
@@ -769,6 +784,8 @@ for original, checked, patch in (
         for label, row in expected["routes"].items():
             chain = row["segments"]
             original = original_routes[label]["segments"]
+            if label in proof.get("merged TOC drop", {}):
+                chain[chain.index(toc_drop)] = proof["merged TOC drop"][label]["callee"]["name"]
             if any(n.startswith("PluginCatalogActivity::downloadBook(") for n in chain):
                 for i, n in enumerate(chain):
                     for old, new in renames.items():

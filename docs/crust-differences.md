@@ -26,6 +26,19 @@ can make the same picture appear twice. Crust requests one redraw when
 the whole batch is ready. A button press or a power event during loading
 can still cause another refresh.
 
+## Opening the Library
+
+Crust Reader paints the Library list once when you open it. CrossPoint
+2.0.0 can paint the same list twice. You may notice an extra blink or a
+short delay in CrossPoint. If the index needs rebuilding, Crust still
+shows the rebuilding message before the list.
+
+This is an upstream bug. In CrossPoint commit `42d58daaa`,
+`LibraryListActivity.cpp:90` requests a refresh through
+`UiTabListActivity.cpp:25` and `UiListActivity.cpp:32`.
+`LibraryListActivity.cpp:119` requests another. Crust commit `406068d95`
+combines the two requests.
+
 ## LCP-protected books
 
 Crust has no release key to enrol a device for LCP. On a fresh device you

@@ -243,7 +243,7 @@ bool collectSchema(void* storage, XpSectionSchema* out) {
 }
 }  // namespace
 
-extern "C" const XpSectionPhysical XP_SECTION_PHYSICAL{
+const XpSectionPhysical XP_SECTION_PHYSICAL{
     facts,
     openSchema,
     collectSchema,
@@ -274,7 +274,8 @@ extern "C" const XpSectionPhysical XP_SECTION_PHYSICAL{
     [](void* popup, unsigned i) { return static_cast<OptionPopup*>(popup)->optionLabel(i); },
     [] {
 #if FREEINK_DEVICE_EEGO_A4
-      activityManager.renderer.clearScreen();
+      extern GfxRenderer renderer;
+      renderer.clearScreen();
 #endif
     },
     PluginLocations::beginScan,

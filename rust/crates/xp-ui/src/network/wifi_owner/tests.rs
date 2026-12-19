@@ -785,3 +785,186 @@ fn failed_paint_recovery_discards_a_held_confirm_release_but_accepts_the_next_ge
     drop(owner);
     assert_eq!(live(), 0);
 }
+
+// INV-WIFI probe: one physical tap, two list moves.
+//
+// `Sdk` mirrors the button bookkeeping of the pinned SDK InputManager
+// (libs/hardware/InputManager/src/InputManager.cpp, freeink-sdk 91af3399):
+// `update()` lines 643-685 (5 ms debounce, DEBOUNCE_DELAY in InputManager.h:542),
+// `applyStateChange()` lines 472-498 and `getHeldTime()` lines 717-724.
+// `snapshot()` follows src/components/RustInputSnapshot.h for the NavNext bit.
+// `serial` models the serial-control tap (lib/hal/HalGPIO.cpp:148-157), which
+// has no debounce, so its release is visible on the first pass after the hold.
+struct Sdk {
+    serial: bool,
+    current: bool,
+    last: bool,
+    debounce_at: u32,
+    press_start: u32,
+    press_finish: u32,
+    pressed: bool,
+    released: bool,
+}
+impl Sdk {
+    fn new(serial: bool) -> Self {
+        Self {
+            serial,
+            current: false,
+            last: false,
+            debounce_at: 0,
+            press_start: 0,
+            press_finish: 0,
+            pressed: false,
+            released: false,
+        }
+    }
+    fn update(&mut self, now: u32, raw: bool) {
+        self.pressed = false;
+        self.released = false;
+        if raw != self.last {
+            self.debounce_at = now;
+            self.last = raw;
+        }
+        if (self.serial || now - self.debounce_at > 5) && raw != self.current {
+            self.pressed = raw;
+            self.released = !raw;
+            if raw {
+                self.press_start = now;
+            } else {
+                self.press_finish = now;
+            }
+            self.current = raw;
+        }
+    }
+    fn snapshot(&self, now: u32) -> Input {
+        let bit = |b: bool| if b { model::NAV_NEXT } else { 0 };
+        Input {
+            pressed: bit(self.pressed),
+            released: bit(self.released),
+            held: bit(self.current),
+            now_ms: now,
+            held_ms: if self.current {
+                now - self.press_start
+            } else {
+                self.press_finish - self.press_start
+            },
+            ..Input::default()
+        }
+    }
+}
+
+/// Runs the loop task for one physical NavNext tap and returns the rows moved.
+/// A paint requested at time t holds the render mutex until t + paint_ms
+/// (ActivityManager.cpp:236-250 keeps RenderLock across xp_app_render and the
+/// panel refresh). A loop pass whose Wi-Fi poll takes the render lock while the
+/// paint runs waits until the paint ends (prepare(), wifi_owner/mod.rs:485-486,
+/// called from every publish(), effects.rs:528). Each pass then sleeps 10 ms
+/// (driver.rs idle()).
+fn tap_moves(tap_ms: u32, paint_ms: u32, serial: bool) -> i32 {
+    let (owner, f) = rig();
+    owner.enter();
+    scanned(
+        &owner,
+        &f,
+        vec![
+            row(b"a", -40, true),
+            row(b"b", -50, true),
+            row(b"c", -60, true),
+            row(b"d", -70, true),
+        ],
+    );
+    assert!(owner.render());
+    let start = owner.model(|m| m.state.list.selected);
+    let mut sdk = Sdk::new(serial);
+    let mut now = 10_000;
+    let pressed_at = now;
+    let mut paint_end = 0;
+    while now < pressed_at + tap_ms + paint_ms + 200 {
+        f.now.set(now);
+        sdk.update(now, now - pressed_at < tap_ms);
+        f.input.set((sdk.snapshot(now), false));
+        let before = f.events.borrow().len();
+        owner.poll();
+        let events = f.events.borrow()[before..].to_vec();
+        let requested = events.iter().position(|e| *e == "update");
+        if paint_end <= now {
+            if let Some(at) = requested {
+                // The render task starts this paint now.
+                paint_end = now + paint_ms;
+                let locked_after = events[at..].iter().any(|e| *e == "render_lock");
+                if locked_after {
+                    now = paint_end;
+                }
+                assert!(owner.render());
+            }
+        } else if events.iter().any(|e| *e == "render_lock") {
+            now = paint_end;
+        }
+        now += 10;
+    }
+    let end = owner.model(|m| m.state.list.selected);
+    drop(owner);
+    assert_eq!(live(), 0);
+    end - start
+}
+
+#[test]
+fn list_input_waits_for_the_render_lock_on_every_button_pass() {
+    let (owner, f) = rig();
+    owner.enter();
+    scanned(&owner, &f, vec![row(b"a", -40, true), row(b"b", -50, true)]);
+    assert!(owner.render());
+    for input in [
+        Input {
+            pressed: model::NAV_NEXT,
+            held: model::NAV_NEXT,
+            ..Input::default()
+        },
+        Input {
+            held: model::NAV_NEXT,
+            held_ms: 20,
+            ..Input::default()
+        },
+        Input::default(),
+    ] {
+        f.input.set((input, false));
+        let before = f.events.borrow().len();
+        owner.poll();
+        assert!(
+            f.events.borrow()[before..].contains(&"render_lock"),
+            "the loop task takes the blocking render lock from the list input path"
+        );
+    }
+    drop(owner);
+    assert_eq!(live(), 0);
+}
+
+#[test]
+fn short_tap_moves_twice_when_the_list_paint_holds_the_render_lock_past_500_ms() {
+    // Physical tap: the SDK debounce keeps the button "held" on the first pass
+    // after the blocked pass, and held_ms then counts the whole paint.
+    assert_eq!(tap_moves(80, 600, false), 2);
+    assert_eq!(tap_moves(30, 600, false), 2);
+    assert_eq!(tap_moves(150, 520, false), 2);
+    // A shorter paint keeps held_ms under the 500 ms repeat threshold.
+    assert_eq!(tap_moves(80, 300, false), 1);
+    assert_eq!(tap_moves(80, 470, false), 1);
+    // The serial-control tap has no debounce, so the stale held pass never happens.
+    assert_eq!(tap_moves(80, 600, true), 1);
+    assert_eq!(tap_moves(80, 1500, true), 1);
+}
+
+#[test]
+fn short_tap_threshold_is_the_paint_time_not_the_tap_time() {
+    let threshold = |tap| {
+        (300..=800)
+            .step_by(5)
+            .find(|&paint| tap_moves(tap, paint, false) == 2)
+            .unwrap()
+    };
+    // The tap length does not matter; only the render-lock wait does.
+    let first = threshold(30);
+    assert_eq!(threshold(80), first);
+    assert_eq!(threshold(200), first);
+    assert!((480..=500).contains(&first), "threshold {first} ms");
+}

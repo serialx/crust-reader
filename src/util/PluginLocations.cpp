@@ -85,12 +85,11 @@ std::string find(const char* name, bool enabled, bool quarantine) {
 }  // namespace
 void beginScan(void* storage, const char* const* roots, XpPluginLocationOps* ops) {
   static_assert(sizeof(Scan) <= 96 * sizeof(uintptr_t) && alignof(Scan) <= alignof(uintptr_t));
-  auto& scan = *new (storage) Scan(roots);
-  if (roots) {
-    scan.entries.reserve(8);
-    scan.seen.reserve(8);
-    *ops = scan.api();
-  }
+  auto* scan = new (storage) Scan(roots);
+  if (!roots) return;
+  scan->entries.reserve(8);
+  scan->seen.reserve(8);
+  *ops = scan->api();
 }
 
 size_t finishScan(void* storage) {

@@ -153,8 +153,7 @@ XpPluginSubscriber* prepareSubscriptions(void* storage, size_t count, XpPluginSu
   entries.resize(count);
   auto kept = std::move(entries);
   entries.~Entries();
-  auto& refresh = *new (storage) Refresh{std::move(kept)};
-  *ops = subscriptionOps(refresh.context);
+  *ops = subscriptionOps((new (storage) Refresh{std::move(kept)})->context);
   return subscribers;
 }
 

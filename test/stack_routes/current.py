@@ -6,6 +6,7 @@ from files_rebind import DELIVER, PAINT, SCREEN, additional_routes, rebind_files
 from functools import cache
 from library_rebind import rebind_library
 from opds_browser_rebind import rebind_opds_browser
+from opds_browser_routes import add_opds_browser_routes
 from opds_rebind import rebind_opds
 
 from linked import _elf_words, aliases, require
@@ -796,6 +797,7 @@ def qualify(spec, functions, blocks, att, work, proof):
 
     opds_input = rebind_opds(spec["routes"], one, bind, proof, opds_slot)
     rebind_opds_browser(spec["routes"], one, bind, proof, opds_slot, functions, blocks, image)
+    add_opds_browser_routes(spec["routes"], one, bind, proof, functions, image)
 
     # LLVM can inline pop's result closure into the keyboard wrapper. The
     # wrapper then calls deliver_result itself (app/keyboard.rs with_result).

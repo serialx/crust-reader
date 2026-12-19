@@ -201,7 +201,7 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
         # new chain and charge it as growth with the full 800-byte reserve.
         for name in read(PIN.with_name("totals.json"))["routes"]:
             if name.startswith(("files-", "library-create-", "library-popup-", "library-split-", "library-replay-",
-                                "opds-list-", "opds-keyboard-")):
+                                "opds-list-", "opds-keyboard-", "opds-browser-")):
                 base["routes"][name] = 0
                 base["matched"]["paired/" + name] = 0
     assert routes.keys() == base["routes"].keys()

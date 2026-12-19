@@ -1428,6 +1428,7 @@
   "std::_Function_handler<bool (unsigned char const*, unsigned int), httptransfer::(anonymous namespace)::send(void*, char const*, XpHttpBytes, XpHttpAttemptCallbacks const*, XpHttpResponseFacts*)::{lambda(unsigned char const*, unsigned int)#1}>::_M_invoke(std::_Any_data const&, unsigned char const*&&, unsigned int&&)": {
     "source": "src/network/HttpTransfer.cpp:64",
     "targets": [
+      "xp_ffi::http_transfer::opds::receive",
       "xp_ffi::http_transfer::transfer::catalog_chunk",
       "xp_ffi::http_transfer::transfer::chunk"
     ]
@@ -1478,10 +1479,11 @@
   "xp_app_render": {
     "source": "rust/crates/xp-ffi/src/app/sync.rs:37",
     "targets": [
-      "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*, XpAppRenderToken*)#1}::_FUN(void*, XpAppRenderToken*)",
       "<xp_ffi::app::catalog::device::Screen as xp_ffi::app::Session>::render",
+      "<xp_ffi::app::catalog::shell::Shell<xp_ffi::app::catalog::opds::Opds> as xp_ffi::app::Session>::render",
       "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::render",
-      "<xp_ffi::app::library_list::session::Screen as xp_ffi::app::Session>::render"
+      "<xp_ffi::app::library_list::session::Screen as xp_ffi::app::Session>::render",
+      "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*, XpAppRenderToken*)#1}::_FUN(void*, XpAppRenderToken*)"
     ]
   },
   "xp_assets_qr_bitmap": {
@@ -1870,7 +1872,8 @@
       "(anonymous namespace)::progress(void*, unsigned int, unsigned int)",
       "(anonymous namespace)::sink(void*, XpHttpBytes)",
       "httptransfer::(anonymous namespace)::resizeText(XpHttpMutableText*, unsigned int)",
-      "httptransfer::(anonymous namespace)::write(void*, XpHttpBytes)"
+      "httptransfer::(anonymous namespace)::write(void*, XpHttpBytes)",
+      "xp_ffi::app::catalog::shell::transfer::progress::<xp_ffi::app::catalog::opds::Opds>"
     ]
   },
   "xp_ffi::http_transfer::transfer::common_entry": {
@@ -2160,6 +2163,7 @@
     "source": "rust/crates/xp-ffi/src/http_transfer/opds.rs:58",
     "targets": [
       "<xp_core::opds::client::Client<xp_ffi::http_transfer::opds::Http>>::capture::{closure#0}",
+      "<xp_core::opds::client::Client<xp_ffi::http_transfer::opds::Http>>::description::{closure#0}",
       "<xp_core::opds::client::Client<xp_ffi::http_transfer::opds::Http>>::fetch_inner::{closure#0}"
     ]
   },
@@ -2174,6 +2178,12 @@
     "source": "rust/crates/xp-ffi/src/app/catalog/opds/acquire.rs:369",
     "targets": [
       "XP_OPDS_BROWSER::{lambda(unsigned char const*, unsigned int, unsigned char*)#11}::_FUN(unsigned char const, unsigned int, unsigned char const*)"
+    ]
+  },
+  "<xp_ffi::http_transfer::opds::Http as xp_core::opds::client::Transport>::hop": {
+    "source": "rust/crates/xp-ffi/src/http_transfer/opds.rs:456",
+    "targets": [
+      "httptransfer::(anonymous namespace)::send(void*, char const*, XpHttpBytes, XpHttpAttemptCallbacks const*, XpHttpResponseFacts*)"
     ]
   }
 }

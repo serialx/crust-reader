@@ -187,18 +187,19 @@ impl<'a, T: Transport> Client<'a, T> {
     pub fn publication(&mut self, url: &[u8]) -> Result<json::Publication, Error> {
         // The SDK parses even a partial transfer and tests validity alone.
         let (_, doc) = self.capture(url, Resource::Publication)?;
-        let mut parser = json::PublicationParser::new(self.server.primary());
-        parser.write(&doc)?;
-        parser.finish()?;
-        Ok(parser.into_publication())
+        parse_publication(self.server.primary(), &doc)
     }
     pub fn indirect(&mut self, url: &[u8]) -> Result<(Vec<u8>, bool), Error> {
         let (response, doc) = self.capture(url, Resource::Other)?;
         if !response.ok {
             return Err(Error::Invalid);
         }
+        self.resolve_document(url, &doc)
+    }
+    #[inline(never)]
+    fn resolve_document(&self, url: &[u8], doc: &[u8]) -> Result<(Vec<u8>, bool), Error> {
         let mut parser = json::Resolver::default();
-        parser.write(&doc)?;
+        parser.write(doc)?;
         let epub = parser.finish()?;
         Ok((self.http.resolve(url, parser.href())?, epub))
     }
@@ -430,6 +431,16 @@ fn offers_basic(mut s: &[u8]) -> bool {
         }
     }
     false
+}
+
+// The parsers run after the capture returns, out of line, so their state is
+// never on the stack under the HTTP read.
+#[inline(never)]
+fn parse_publication(primary: &[u8], doc: &[u8]) -> Result<json::Publication, Error> {
+    let mut parser = json::PublicationParser::new(primary);
+    parser.write(doc)?;
+    parser.finish()?;
+    Ok(parser.into_publication())
 }
 
 #[cfg(test)]

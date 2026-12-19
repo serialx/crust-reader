@@ -180,16 +180,24 @@ impl FeedParser {
         facet_blocks: fn() -> Blocks,
         language: &[u8],
     ) -> Result<Self, Error> {
+        Ok(Self::with_feed(Feed::new(blocks)?, facet_blocks, language))
+    }
+    /// Infallible, so a caller can construct it straight into its slot.
+    pub(in crate::opds) fn with_feed(
+        feed: Feed,
+        facet_blocks: fn() -> Blocks,
+        language: &[u8],
+    ) -> Self {
         let mut state = Catalog {
-            feed: Feed::new(blocks)?,
+            feed,
             facet_blocks: Some(facet_blocks),
             ..Catalog::default()
         };
         set(&mut state.language, language);
-        Ok(Self {
+        Self {
             sax: Sax::default(),
             state,
-        })
+        }
     }
 }
 

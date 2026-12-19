@@ -120,10 +120,14 @@ impl Atom {
         core::mem::take(&mut self.state.feed)
     }
     pub fn new(blocks: fn() -> Blocks) -> Result<Self, Error> {
-        Ok(Self {
+        Ok(Self::with_feed(Feed::new(blocks())?, blocks))
+    }
+    /// Infallible, so a caller can construct it straight into its slot.
+    pub(super) fn with_feed(feed: Feed, blocks: fn() -> Blocks) -> Self {
+        Self {
             xml: Stream::default(),
             state: State {
-                feed: Feed::new(blocks())?,
+                feed,
                 blocks,
                 text: Vec::new(),
                 group: Vec::new(),
@@ -134,7 +138,7 @@ impl Atom {
                 feed_title: false,
                 paging: Paging::default(),
             },
-        })
+        }
     }
     fn parse(&mut self, input: &[u8], last: bool) -> Result<(), Error> {
         self.xml.run(input, last, |event, value| match event.kind {

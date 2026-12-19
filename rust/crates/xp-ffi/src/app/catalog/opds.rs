@@ -310,7 +310,9 @@ fn copy_field(index: usize, field: u32) -> Option<Text> {
 }
 
 /// App::create(OPDS): recheck the index, then copy the server. The picker's
-/// launch keeps the aborting construction of make_unique.
+/// launch keeps the aborting construction of make_unique. Out of line so the
+/// browser's construction frame is not part of every App::create.
+#[inline(never)]
 pub(in crate::app) fn create(index: u32, aborting: bool) -> Option<Owner> {
     extern "C" {
         fn abort() -> !;
@@ -497,6 +499,7 @@ impl Opds {
     }
 
     /// fetchFeed(currentPath).
+    #[inline(never)]
     fn fetch(&mut self, shell: &Shell<Self>) {
         if self.account.url.is_empty() {
             shell.fail(STR_NO_SERVER_URL, b"");
@@ -510,30 +513,35 @@ impl Opds {
         if self.client().dirty() {
             self.persist_tokens();
         }
-        let mut feed = match result {
-            Ok(feed) => feed,
-            Err(failure) => {
-                let http = &self.client().http;
-                let message = match failure {
-                    Failure::CredentialsMissing => STR_SET_CREDENTIALS_FIRST,
-                    Failure::AuthFailed if http.last_redirected => STR_FEED_REDIRECTED,
-                    Failure::AuthFailed => STR_OPDS_AUTH_FAILED,
-                    Failure::ParseFailed => STR_PARSE_FEED_FAILED,
-                    _ => {
-                        match browse::classify_feed_failure(http.last_status, http.last_redirected)
-                        {
-                            browse::FeedFailure::Unreachable => STR_FEED_UNREACHABLE,
-                            browse::FeedFailure::Unauthorized => STR_FEED_UNAUTHORIZED,
-                            browse::FeedFailure::Redirected => STR_FEED_REDIRECTED,
-                            browse::FeedFailure::ServerError => STR_FEED_SERVER_ERROR,
-                            browse::FeedFailure::Other => STR_FETCH_FEED_FAILED,
-                        }
-                    }
-                };
-                shell.fail(message, b"");
-                return;
-            }
+        match result {
+            Ok(feed) => self.show(shell, feed),
+            Err(failure) => self.fetch_failed(shell, failure),
+        }
+    }
+
+    #[inline(never)]
+    fn fetch_failed(&mut self, shell: &Shell<Self>, failure: Failure) {
+        let http = &self.client().http;
+        let message = match failure {
+            Failure::CredentialsMissing => STR_SET_CREDENTIALS_FIRST,
+            Failure::AuthFailed if http.last_redirected => STR_FEED_REDIRECTED,
+            Failure::AuthFailed => STR_OPDS_AUTH_FAILED,
+            Failure::ParseFailed => STR_PARSE_FEED_FAILED,
+            _ => match browse::classify_feed_failure(http.last_status, http.last_redirected) {
+                browse::FeedFailure::Unreachable => STR_FEED_UNREACHABLE,
+                browse::FeedFailure::Unauthorized => STR_FEED_UNAUTHORIZED,
+                browse::FeedFailure::Redirected => STR_FEED_REDIRECTED,
+                browse::FeedFailure::ServerError => STR_FEED_SERVER_ERROR,
+                browse::FeedFailure::Other => STR_FETCH_FEED_FAILED,
+            },
         };
+        shell.fail(message, b"");
+    }
+
+    /// The rest of fetchFeed after a parsed feed. Out of line so its copies
+    /// do not sit in the frame under the HTTP read.
+    #[inline(never)]
+    fn show(&mut self, shell: &Shell<Self>, mut feed: Feed) {
         // Copy everything the loop keeps before the rows become visible.
         let copy = |s: &[u8]| Text::copy(s).ok();
         let first =
@@ -732,6 +740,7 @@ impl Screen for Opds {
     const UI_KIND: u8 = BROWSER;
 
     /// onEnter.
+    #[inline(never)]
     fn enter(&mut self, shell: &Shell<Self>) {
         ACTIVE.store(ptr::from_ref(shell).cast_mut(), Ordering::Release);
         #[cfg(feature = "ui-oracle")]
@@ -758,6 +767,7 @@ impl Screen for Opds {
         ACTIVE.store(ptr::null_mut(), Ordering::Release);
     }
     /// activateIndex.
+    #[inline(never)]
     fn activate(&mut self, shell: &Shell<Self>, index: i32) {
         let picked = shell.rows(|page, _| {
             let feed = page.feed.as_ref()?;
@@ -780,6 +790,7 @@ impl Screen for Opds {
         }
     }
     /// navigateBack.
+    #[inline(never)]
     fn back(&mut self, shell: &Shell<Self>, held_ms: u32) {
         if self.history.is_empty() || held_ms >= GO_HOME_MS {
             shell.go_home();
@@ -791,6 +802,7 @@ impl Screen for Opds {
         self.start(shell);
     }
     /// catalogEffect: the page links.
+    #[inline(never)]
     fn effect(&mut self, shell: &Shell<Self>, action: Action, value: i32) {
         if action != Action::Page || !(PAGE_FIRST..=PAGE_LAST).contains(&value) {
             return;
@@ -805,6 +817,7 @@ impl Screen for Opds {
         };
         self.navigate(shell, href.bytes());
     }
+    #[inline(never)]
     fn browse(&mut self, shell: &Shell<Self>) {
         self.start(shell);
     }
@@ -813,6 +826,7 @@ impl Screen for Opds {
         let _ = out.assign(self.current.query.bytes());
     }
     /// performSearch.
+    #[inline(never)]
     fn search(&mut self, shell: &Shell<Self>, query: &[u8]) {
         if query.is_empty() {
             shell.set_mode(BROWSING);
@@ -847,9 +861,11 @@ impl Screen for Opds {
         self.set_query(shell, query);
         self.start(shell);
     }
+    #[inline(never)]
     fn download_finished(&mut self, shell: &Shell<Self>, _: bool) {
         self.start(shell);
     }
+    #[inline(never)]
     fn returned(&mut self, shell: &Shell<Self>, result: Returned<'_>) {
         match result {
             Returned::Keyboard(text) => self.passphrase_entered(shell, text),

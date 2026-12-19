@@ -36,13 +36,34 @@ impl Stream {
         // OpdsFeedParser::error is true until the first deciding byte.
         let (format, data) = self.sniffer.select(bytes).ok_or(Error::Invalid)?;
         if self.parser.is_empty() {
-            self.parser.try_reserve_exact(1)?;
-            self.parser.push(match format {
-                Format::Atom => Parser::Atom(Atom::new(blocks)?),
-                Format::Json => Parser::Json(json::FeedParser::new(blocks(), blocks, primary)?),
-            });
+            self.begin(format, blocks, primary)?;
         }
         self.parser[0].consumer().write(data)
+    }
+    // Out of line: the by-value construction must not stay in the sink frame
+    // under every later parse call on the HTTP read stack.
+    #[inline(never)]
+    fn begin(
+        &mut self,
+        format: Format,
+        blocks: fn() -> Blocks,
+        primary: &[u8],
+    ) -> Result<(), Error> {
+        debug_assert!(self.parser.is_empty());
+        self.parser.try_reserve_exact(1)?;
+        // Allocate the feed first, then build the parser in its reserved slot
+        // instead of moving a stack copy into it.
+        let feed = Feed::new(blocks())?;
+        let slot = &mut self.parser.spare_capacity_mut()[0];
+        match format {
+            Format::Atom => slot.write(Parser::Atom(Atom::with_feed(feed, blocks))),
+            Format::Json => slot.write(Parser::Json(json::FeedParser::with_feed(
+                feed, blocks, primary,
+            ))),
+        };
+        // SAFETY: slot 0 of the reserved capacity was initialized above.
+        unsafe { self.parser.set_len(1) };
+        Ok(())
     }
 }
 

@@ -85,6 +85,7 @@ fn info(publication: &Publication) -> Option<Info> {
 
 impl Opds {
     /// openPublicationDetail.
+    #[inline(never)]
     pub(super) fn open_details(&mut self, shell: &Shell<Self>, mut book: Book) {
         let Some(feed_url) = self.feed_url() else {
             shell.fail(STR_MEMORY_ERROR, b"");
@@ -105,14 +106,11 @@ impl Opds {
         self.release(shell);
         shell.release_font_caches();
 
-        let mut publication = None;
-        if have_self {
-            if let Ok(p) = self.client().publication(&doc_url) {
-                if !p.entry.title.is_empty() {
-                    publication = Some(p);
-                }
-            }
-        }
+        let publication = if have_self {
+            self.publication(&doc_url)
+        } else {
+            None
+        };
         let mut publication = match publication {
             Some(p) => p,
             None => match self.fallback(&book, &feed_url) {
@@ -246,6 +244,17 @@ impl Opds {
     }
 
     /// loadDetailCover.
+    /// fetchPublication: a titled document, or None for the list row.
+    /// Out of line so the parser state is gone before the cover download.
+    #[inline(never)]
+    fn publication(&mut self, url: &[u8]) -> Option<Publication> {
+        self.client()
+            .publication(url)
+            .ok()
+            .filter(|p| !p.entry.title.is_empty())
+    }
+
+    #[inline(never)]
     fn load_cover(&mut self, base: &[u8], href: &[u8]) {
         self.remove_cover();
         if href.is_empty() {

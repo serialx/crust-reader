@@ -12,6 +12,7 @@
 #include <xp_ui_boot.h>
 
 #include <algorithm>
+#include <cstddef>
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
@@ -35,6 +36,11 @@ struct StatusLayout {
   int16_t width, height, top, bottom, bar;
   uint8_t mode, title;
 };
+// The Rust XTC page reads this record directly (xtc/page.rs, Layout).
+static_assert(offsetof(StatusLayout, width) == 0 && offsetof(StatusLayout, height) == 2 &&
+              offsetof(StatusLayout, top) == 4 && offsetof(StatusLayout, bottom) == 6 &&
+              offsetof(StatusLayout, bar) == 8 && offsetof(StatusLayout, mode) == 10 &&
+              offsetof(StatusLayout, title) == 11 && sizeof(StatusLayout) == 12);
 
 // Like ProgressFile::Context::file.reset(), the destructor closes the file
 // under the storage lock once. An explicit close before delete locks twice.
@@ -252,6 +258,12 @@ struct ChapterFrame {
   void commit(XpChapterCuts&, const ListBandPresentation::Receipt&, unsigned, unsigned);
 #endif
 };
+
+// Match the Rust chapter frame even when the resident replay code is absent.
+static_assert(offsetof(ChapterFrame, publish) == 2 * sizeof(void*) &&
+              offsetof(ChapterFrame, cacheable) == 3 * sizeof(void*) &&
+              offsetof(ChapterFrame, commands) == 4 * sizeof(void*) &&
+              offsetof(ChapterFrame, hits) == 4 * sizeof(void*) + 78 * sizeof(XpUiCommand));
 
 XpUiPaint ChapterFrame::rustResources() {
   return {this, nullptr, nullptr,

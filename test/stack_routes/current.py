@@ -127,10 +127,14 @@ def qualify(spec, functions, blocks, att, work, proof):
         slots = [int(addr, 16) for addr in re.findall(r"addi\s+\w+,\w+,-?\d+ # (3c\w+) ", blocks[section])
                  if _elf_words(image, int(addr, 16), 1) == [int(functions[drop]["address"], 16)]]
         assert len(slots) == 1
-        assert re.search(r"lw\s+(\w+),0\(\w+\)\n(?:[^\n]*\n){0,4}[^\n]*jalr\s+\1\b", blocks[owner])
+        # LLVM may outline the Session vtable dispatch from Owner::drop.
+        stable = "<xp_ffi::app::stable_owner::StableOwner<dyn xp_ffi::app::Session> as core::ops::drop::Drop>::drop"
+        via = [stable] if f"<{stable}>" in blocks[owner] else []
+        dispatch = stable if via else owner
+        assert re.search(r"lw\s+(\w+),0\(\w+\)\n(?:[^\n]*\n){0,4}[^\n]*jalr\s+\1\b", blocks[dispatch])
         offset = close_popup["index"] * 4
         assert re.search(rf"lw\s+(\w+),{offset}\(\w+\)\n[^\n]*jalr\s+\1\b", blocks[drop])
-        bind(owner, drop, "rust/crates/xp-ffi/src/app/settings/section.rs: Owner::session")
+        bind(dispatch, drop, "rust/crates/xp-ffi/src/app/settings/section.rs: Owner::session", via=owner)
         bind(drop, close_popup["function"], "rust/crates/xp-ffi/src/app/settings/section.rs: Editor::drop")
         att["edges"] = [e for e in att["edges"] if e["callee"] != "SettingsActivity::~SettingsActivity()"]
         proof["section teardown"] = dict(slot=close_popup, vtable=hex(slots[0]))
@@ -140,7 +144,7 @@ def qualify(spec, functions, blocks, att, work, proof):
             if label.startswith("s1-section-destroy"):
                 i = path.index(owner) + 1
                 end = path.index("SettingsActivity::~SettingsActivity()") + 1
-                path[i:end] = [drop, close_popup["function"]]
+                path[i:end] = via + [drop, close_popup["function"]]
                 rebound[label] = path[i:]
                 continue
             if section_factory not in path:
@@ -769,7 +773,7 @@ def qualify(spec, functions, blocks, att, work, proof):
         bind(caller, target, source)
         proof.setdefault("OPDS storage slots", {})[target] = hex(slot)
 
-    rebind_opds(spec["routes"], one, bind, proof, opds_slot)
+    return rebind_opds(spec["routes"], one, bind, proof, opds_slot)
 
 
 def rebind_hints(chain, blocks):

@@ -147,6 +147,7 @@
     "source": "rust/crates/xp-ffi/src/app/sync.rs:37",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#3}::_FUN(void*)",
+      "<xp_ffi::app::catalog::device::Screen as xp_ffi::app::Session>::input",
       "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::input",
       "<xp_ffi::app::library_list::session::Screen as xp_ffi::app::Session>::input"
     ]
@@ -1508,6 +1509,7 @@
     "source": "rust/crates/xp-ffi/src/app/sync.rs:37",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*, XpAppRenderToken*)#1}::_FUN(void*, XpAppRenderToken*)",
+      "<xp_ffi::app::catalog::device::Screen as xp_ffi::app::Session>::render",
       "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::render",
       "<xp_ffi::app::library_list::session::Screen as xp_ffi::app::Session>::render"
     ]
@@ -1805,8 +1807,8 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*)#1}::operator()(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*) const::{lambda(int, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&)#1}::operator()(int, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&) const::{lambda(void*, XpAppText)#1}::_FUN(void*, XpAppText)"
     ]
   },
-  "xp_ffi::app::keyboard::launch": {
-    "source": "rust/crates/xp-ffi/src/app/keyboard.rs:379",
+  "xp_ffi::app::keyboard::launch_from": {
+    "source": "rust/crates/xp-ffi/src/app/keyboard.rs: launch_from",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda(XpAppLaunch const*)#1}::_FUN(XpAppLaunch const*)"
     ]
@@ -1925,6 +1927,19 @@
     "source": "rust/crates/xp-ffi/src/png.rs:30",
     "targets": [
       "xp_ffi::png::render::<xp_ffi::png::Services>::{closure#0}"
+    ]
+  },
+  "<xp_ffi::app::catalog::device::Screen>::edit": {
+    "source": "src/OpdsServerStore.cpp: OpdsStorage.failed",
+    "targets": [
+      "OpdsStorage::make()::{lambda(int, bool)#21}::_FUN(int, bool)"
+    ]
+  },
+  "xp_ffi::settings::save::save": {
+    "source": "src/CrossPointSettings.cpp: XP_SETTINGS_STORAGE.begin and end",
+    "targets": [
+      "XP_SETTINGS_STORAGE::{lambda(void*, XpStoreSink*, XpStorePersistOps*)#1}::_FUN(void*, XpStoreSink*, XpStorePersistOps*)",
+      "XP_SETTINGS_STORAGE::{lambda(void*, bool)#3}::_FUN(XP_SETTINGS_STORAGE, bool)"
     ]
   },
   "xp_ffi::settings::sync::editor::save": {
@@ -2121,6 +2136,7 @@
   "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::deliver_result": {
     "source": "rust/crates/xp-ffi/src/app/files/device.rs: impl application::Session for Screen",
     "targets": [
+      "<xp_ffi::app::catalog::device::Screen as xp_ffi::app::Session>::returned",
       "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::returned",
       "XP_FILES_PHYSICAL::{lambda(XpAppLegacy const*, void*, XpAppText, bool)#19}::_FUN(XpAppLegacy const, XpAppLegacy const*, void*, bool)",
       "<xp_ffi::app::library_list::session::Screen as xp_ffi::app::Session>::returned"

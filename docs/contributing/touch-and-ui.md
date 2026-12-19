@@ -57,19 +57,23 @@ facade retains its static text semaphore and SDK/font drawing bindings. Its raw
 `fui::Frame` has no interactions and only paints one SDK key; it does not own the
 keyboard scene or input geometry.
 
-The ten native constructor sites in these six files still launch through
+Native keyboard callers still launch through
 `Activity::startActivityForResult`. `ActivityManager::pushActivity` adopts the
 facade into the Rust keyboard owner without pushing an extra child.
 [KOReader settings](../../rust/crates/xp-ffi/src/app/ko_settings.rs) calls
 `keyboard::launch` and saves an accepted edit when the child returns.
 
-| Caller | Constructor sites | Use |
+| Caller | Launch sites | Use |
 |---|---|---|
 | [Library session](../../rust/crates/xp-ffi/src/app/library_list/session.rs) | 350 | Search |
 | [CatalogActivity](../../src/activities/CatalogActivity.cpp) | 73 | Online catalog search |
 | [OpdsBookBrowserActivity](../../src/activities/browser/OpdsBookBrowserActivity.cpp) | 618 | LCP passphrase |
-| [OpdsSettingsActivity](../../src/activities/settings/OpdsSettingsActivity.cpp) | 102, 116, 129, 142, 160 | Server settings fields |
-| [OpdsServerListActivity](../../src/activities/settings/OpdsServerListActivity.cpp) | 130 | Download folder |
+| [OPDS server editor](../../rust/crates/xp-ffi/src/app/catalog/editor.rs) | `Editor::push` | Six server fields |
+| [OPDS server list](../../rust/crates/xp-ffi/src/app/catalog/device.rs) | `Screen::activate` | Download folder |
+
+The OPDS visits use `keyboard::launch_from` to preserve the native constructor’s
+allocation behavior. An accepted field writes the server file immediately.
+An accepted download folder writes Settings. Cancellation leaves both unchanged.
 
 [Files](../../rust/crates/xp-ffi/src/app/files/mod.rs) pushes the keyboard from
 `Child::Keyboard`. Its result handler keeps the original path and extension

@@ -95,6 +95,8 @@ bool KOReaderBands::prepare(ListBandPresentation& frame, const XpUiScene& scene,
                             const XpKoLabels& labels) const {
   Bindings bindings{paint, labels};
   using Receipt = ListBandPresentation::Receipt;
+  // The OPDS list provides this much aligned space when the arena is full.
+  static_assert(sizeof(Receipt) <= 16 * sizeof(uintptr_t) && alignof(Receipt) <= alignof(uintptr_t));
   // Preserve the section adapter's receipt threshold (three extra pointers).
   if (settings) frame.popupUnderlay = ListBandPresentation::PopupUnderlay::Settings;
   const size_t slots =

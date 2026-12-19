@@ -18,9 +18,16 @@ def rebind_opds(routes, one, bind, proof, slot):
     status = one("XP_SETTINGS_STORAGE::{lambda(void*, bool)", "::_FUN(")
     slot(editor[-1], failed, "XP_OPDS_STORAGE", 20, "src/OpdsServerStore.cpp: OpdsStorage.failed")
     slot(folder[-1], status, "XP_SETTINGS_STORAGE", 2, "src/CrossPointSettings.cpp: XP_SETTINGS_STORAGE.end")
+    launch = "xp_ffi::app::keyboard::launch"
+    required = launch + "_from"
     seen = []
     for label, route in routes.items():
         chain = route["segments"]
+        if launch in chain:
+            # Existing keyboard callers pass false to the shared native constructor.
+            i = chain.index(launch) + 1
+            bind(required, chain[i], "rust/crates/xp-ffi/src/app/keyboard.rs: launch_from")
+            chain.insert(i, required)
         settings = any("OpdsSettingsActivity::" in name for name in chain)
         if not settings and not any("OpdsServerListActivity::" in name for name in chain):
             continue
@@ -62,3 +69,9 @@ def rebind_opds(routes, one, bind, proof, slot):
     bind(input_path[-2], input_path[-1], SOURCE)
     add("opds-list-delete", input_path + [SCREEN + "activate", SCREEN + "edit", save, "xp_store_rows_save"], "loop")
     add("opds-list-reload", other[:other.index(DELIVER) + 1] + [returned, SCREEN + "reload", "xp_store_rows_load"], "loop")
+    # The server editor uses the same constructor with from_opds set.
+    for label, row in list(routes.items()):
+        if label.startswith("o5a-keyboard-construction-"):
+            chain = row["segments"]
+            add(label.replace("o5a-", "opds-"), input_path + [SCREEN + "activate"]
+                + chain[chain.index(required):], "loop")

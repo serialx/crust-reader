@@ -258,9 +258,12 @@ unsafe extern "C" fn label(raw: Raw, i: u32, sink: abi::TextSink, ctx: Raw) -> u
     };
     sink(ctx, (*raw.cast::<Screen>()).app.resources.translate(id))
 }
-unsafe extern "C" fn choose(_: Raw, i: i32) {
+unsafe extern "C" fn choose(raw: Raw, i: i32) {
     if (0..4).contains(&i) {
-        *(IO.format)() = i as u8;
+        {
+            let _guard = (*raw.cast::<Screen>()).lock();
+            *(IO.format)() = i as u8;
+        }
         save::save();
     }
 }
@@ -369,7 +372,10 @@ impl Session for Screen {
                 if self.popup.is_null() {
                     self.edit(text, false)
                 } else if let Some(text) = text {
-                    editor::folder(text, unsafe { &mut *(IO.folder)() });
+                    {
+                        let _guard = self.lock();
+                        editor::folder(text, unsafe { &mut *(IO.folder)() });
+                    }
                     save::save();
                     app.request(false)
                 }

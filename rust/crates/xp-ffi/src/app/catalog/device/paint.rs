@@ -28,9 +28,10 @@ pub(super) struct Frame {
     next: ListState,
     hits: Hits,
     rows: [DataRow; 11],
-    strings: [Text; 16],
+    strings: [Text; 17],
     title: *const c_char,
-    receipt: [usize; 32],
+    banded: bool,
+    receipt: [usize; 16],
 }
 impl Frame {
     pub(super) unsafe fn init(p: *mut Self) {
@@ -40,7 +41,8 @@ impl Frame {
         (&raw mut (*p).rows).write([DataRow::default(); 11]);
         (&raw mut (*p).strings).write(core::array::from_fn(|_| Text::default()));
         (&raw mut (*p).title).write(ptr::null());
-        (&raw mut (*p).receipt).write([0; 32]);
+        (&raw mut (*p).banded).write(false);
+        (&raw mut (*p).receipt).write([0; 16]);
     }
     #[inline(never)]
     unsafe fn populate(&mut self, owner: &Screen) -> Option<()> {
@@ -94,7 +96,10 @@ impl Frame {
                 self.rows[n + 1].subtitle = if folder.is_empty() {
                     tr(STR_OPDS_SD_ROOT)
                 } else {
-                    folder.as_ptr()
+                    // Settings may change while a popup replays this list.
+                    let saved = &mut self.strings[16];
+                    saved.assign(folder.to_bytes()).ok()?;
+                    saved.wire().data.cast()
                 };
                 self.rows[n + 2].label = tr(STR_OPDS_FILENAME_FORMAT);
                 self.rows[n + 2].subtitle =
@@ -150,13 +155,19 @@ unsafe extern "C" fn publish(raw: Raw, scene: *const SceneView) {
     let frame = &*owner.frame.get();
     // The first FAST refresh shows the error while hit routing stays closed.
     if frame.snapshot.save_error != 0 {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        (owner.app.resources.refresh)((*scene).refresh);
-        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
-        owner
-            .app
-            .resources
-            .popup_draw(owner.app.resources.translate(STR_ERROR_GENERAL_FAILURE));
+        // No row guard spans the first transfer. The installed scene owns
+        // its labels and remains protected by the render token.
+        owner.model.with(|m| m.ready = false);
+        owner.release();
+        if frame.banded {
+            (owner.app.resources.refresh)((*scene).refresh);
+        } else {
+            owner
+                .app
+                .resources
+                .popup_draw(owner.app.resources.translate(STR_ERROR_GENERAL_FAILURE));
+        }
+        core::mem::forget(owner.lock());
     }
     if !owner.model.with(|m| {
         m.ready = driver::publish(&mut m.state, &mut m.gate, &frame.snapshot, &frame.next)
@@ -221,6 +232,7 @@ impl Screen {
     #[inline(never)]
     unsafe fn build(&self, bands: Raw) -> bool {
         let p = self.frame.get();
+        (*p).banded = !bands.is_null();
         (*p).snapshot = self.model.with(|m| m.state);
         if (*p).populate(self).is_none() {
             return false;

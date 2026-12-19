@@ -15,6 +15,66 @@ sys.path.insert(0, str(ROOT / 'test'))
 from rust_host import generated_i18n_directory
 import save
 
+
+
+def device_cases():
+    """LcpDevice.cpp identity saves and lazy loads, with synthetic values."""
+    def h(s):
+        return s.encode().hex()
+
+    priv = 'e5' * 32
+    good = '{"device_id":"dev-1","priv_obf":"AAAA"}'
+    cases = [dict(save=[h(i), h(p)]) for i, p in [('urn:uuid:0001', priv), ('', ''), ('a"b\\', priv[:10]), ('x' * 300, priv)]]
+    for file in [None, '', '{', '[]', 'null', '{}', good, '{"device_id":"only"}', '{"priv_obf":"' + 'A' * 200 + '"}',
+                 '{"device_id":7,"priv_obf":true}', '{"device_id":"dev-2","priv_obf":"!!!"}']:
+        cases.append(dict(load=None if file is None else h(file), prior=[h('old-id'), h(priv)]))
+    return cases
+
+def credential_cases():
+    """Writes of the OPDS browser: persistTokens and the LCP passphrase.
+
+    Keys are tokenKey() values of the test/opds_client servers. Token values
+    are the ones its cases persist, plus limits and JSON escapes. Each case
+    runs from its seed, with and without a failing SD write.
+    """
+    def h(s):
+        return s.encode().hex()
+
+    def tok(key, access='', refresh='', endpoint=''):
+        return [h(key), h(access), h(refresh), h(endpoint)]
+
+    def pas(provider, key):
+        return [h(provider), h(key)]
+
+    user = 'r+ \u00e9'
+    k1 = 'https://a.test/feed\x1f' + user
+    k2 = 'https://a.test/feed\x1f'
+    k3 = 'HTTPS://x@A.TEST:443/feed\x1f' + user
+    k4 = 'http://a.test/feed\x1f' + user
+    rotated = ('new', 'rotated', 'https://a.test/session')
+    kept = ('new', 'refresh +%', 'https://a.test/session')
+    implicit = ('demo+&', '', '')
+    password = ('access', '', '')
+    plain = ('new', 'rotated', 'http://a.test/session')
+    hexkey = 'a1' * 32
+    cases = [
+        dict(seed=[], writes=[tok(k1, *rotated)]),
+        dict(seed=[], writes=[tok(k2, *kept), tok(k2, *kept)]),
+        dict(seed=[tok(k1, 'old', 'refresh +%', 'https://a.test/session')], writes=[tok(k1, *kept), tok(k1, *rotated)]),
+        dict(seed=[tok(k1, 'old', 'r', 'https://a.test/session')], writes=[tok(k1)]),
+        dict(seed=[], writes=[tok(k3)]),
+        dict(seed=[tok(k1, *rotated), tok(k4, *plain)], writes=[tok(k3, *implicit), tok(k4, *password), tok(k1)]),
+        dict(seed=[tok(f'https://s{i}.test/\x1fu', 'a', 'b', 'c') for i in range(8)], writes=[tok(k1, *rotated), tok(k2, *kept)]),
+        dict(seed=[], writes=[tok(k1, 'x' * 2048, 'y' * 4096, 'https://a.test/' + 'z' * 600)]),
+        dict(seed=[], writes=[tok(k1, 'a"b\\c\n\u0001', '\u00ff\u4e2d', '')]),
+        dict(seed=[], writes=[pas('provider.test', hexkey)]),
+        dict(seed=[pas('provider.test', hexkey)], writes=[pas('provider.test', hexkey), pas('provider.test', 'b2' * 32)]),
+        dict(seed=[pas(f'p{i}.test', hexkey) for i in range(8)], writes=[pas('new.test', 'c3' * 32), pas('p3.test', hexkey)]),
+        dict(seed=[], writes=[pas('pr\u00f6vider "\u4e2d"', hexkey), pas('', hexkey)]),
+        dict(seed=[tok(k1, *rotated), pas('provider.test', hexkey)], writes=[tok(k1, *kept), pas('provider.test', 'd4' * 32), tok(k1)]),
+    ]
+    return cases
+
 def corpus():
     cases = {}
     templates = {
@@ -111,8 +171,18 @@ def main():
     settings = (args.source/'src/CrossPointSettings.cpp').read_text().replace('\"SettingsList.h\"', '\"StoreTestSettings.h\"').replace('\"ReaderFontSizes.h\"', '\"StoreTestFontSizes.h\"')
     settings_source = args.build/'CrossPointSettings.cpp'
     settings_source.write_text(settings)
-    sources += [settings_source, ROOT/'test/cmake/xp_ffi_host.cpp', args.archive]
+    # The Rust credential stores (settings/browser.rs) borrow the native
+    # vectors through this table, as on the device.
+    sources += [settings_source, ROOT/'src/OpdsBrowserStores.cpp', ROOT/'test/cmake/xp_ffi_host.cpp', args.archive]
     subprocess.run(['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_FAULT_INJECTION', '-O2', '-include', str(counter), '-DARDUINOJSON_ENABLE_ARDUINO_STRING=0', '-DARDUINOJSON_ENABLE_ARDUINO_STREAM=0', '-DARDUINOJSON_ENABLE_ARDUINO_PRINT=0', *flags, *map(str, sources), str(args.build/'base64.o'), '-o', str(args.build/'oracle')], check=True)
+    lines = ''.join(json.dumps(case) + '\n' for case in credential_cases())
+    results = [json.loads(line) for line in subprocess.check_output([str(args.build/'oracle'), 'opds-credentials'], input=lines, text=True).splitlines()]
+    assert len(results) == lines.count('\n') and all(r['valid'] for r in results)
+    print(f"OPDS token and LCP passphrase files matched native bytes after {sum(r['writes'] for r in results)} writes", flush=True)
+    lines = ''.join(json.dumps(case) + '\n' for case in device_cases())
+    results = [json.loads(line) for line in subprocess.check_output([str(args.build/'oracle'), 'lcp-device'], input=lines, text=True).splitlines()]
+    assert len(results) == lines.count('\n') and all(r['valid'] for r in results)
+    print(f"LCP device identity file matched native bytes and fields in {len(results)} cases", flush=True)
     visits = subprocess.check_output([str(args.build/'oracle'), 'opds-visits'], input=b'1\n')
     assert json.loads(visits)['valid']
     print('OPDS visit storage matched native bytes, order and write failures', flush=True)

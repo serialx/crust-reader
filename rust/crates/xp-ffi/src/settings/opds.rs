@@ -282,7 +282,9 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
     }
 }
 
-#[cfg(not(any(test, feature = "app-test")))]
+// app-test builds compile it for the settings_store credential oracle.
+#[cfg(not(test))]
+#[cfg_attr(feature = "app-test", allow(dead_code))]
 #[path = "browser.rs"]
 pub(crate) mod browser;
 #[cfg(not(test))]

@@ -402,3 +402,78 @@ impl Device {
         }
     }
 }
+
+// The settings_store credential oracle drives the two stores the browser
+// writes, with the real SD, codec and native vector leaves, and compares
+// every file with OPDS_TOKENS.put, LCP_PASSPHRASES.put and LcpDeviceStore.
+#[cfg(feature = "app-test")]
+mod host {
+    use super::*;
+    type Visit = unsafe extern "C" fn(*mut c_void, u32, Bytes);
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_test_opds_tokens_put(values: *const Bytes) -> bool {
+        let f = |i| super::super::slice(*values.add(i));
+        put_tokens(f(0), f(1), f(2), f(3))
+    }
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_test_opds_tokens_get(
+        key: Bytes,
+        ctx: *mut c_void,
+        visit: Visit,
+    ) -> bool {
+        let Some(values) = tokens(super::super::slice(key)) else {
+            return false;
+        };
+        for (i, value) in values.iter().enumerate() {
+            visit(ctx, i as u32, super::super::span(value));
+        }
+        true
+    }
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_test_lcp_passphrase_put(provider: Bytes, hash: Bytes) -> bool {
+        put_passphrase(super::super::slice(provider), super::super::slice(hash))
+    }
+    /// LcpDeviceStore::saveToFile with these fields.
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_test_lcp_device_save(id: Bytes, private: Bytes) -> bool {
+        device(|d| {
+            d.id.clear();
+            d.id.extend_from_slice(super::super::slice(id));
+            d.private.clear();
+            d.private.extend_from_slice(super::super::slice(private));
+            d.save()
+        })
+    }
+    /// LcpDeviceStore::loadFromFile over these prior fields; reports the
+    /// result and both fields after it.
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_test_lcp_device_load(
+        id: Bytes,
+        private: Bytes,
+        ctx: *mut c_void,
+        visit: Visit,
+    ) -> bool {
+        device(|d| {
+            d.id.clear();
+            d.id.extend_from_slice(super::super::slice(id));
+            d.private.clear();
+            d.private.extend_from_slice(super::super::slice(private));
+            let ok = d.load();
+            visit(ctx, 0, super::super::span(&d.id));
+            visit(ctx, 1, super::super::span(&d.private));
+            ok
+        })
+    }
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_test_lcp_passphrase_get(
+        provider: Bytes,
+        ctx: *mut c_void,
+        visit: Visit,
+    ) -> bool {
+        let Some(value) = passphrase(super::super::slice(provider)) else {
+            return false;
+        };
+        visit(ctx, 0, super::super::span(&value));
+        true
+    }
+}

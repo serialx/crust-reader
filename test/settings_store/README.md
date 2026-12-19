@@ -21,6 +21,17 @@ shape. They compile the actual settings migrations and BLE JSON helpers, with bo
 home-button capability values. Full board-specific SettingsList and settings-screen coverage must run in the
 firmware/O2 checks; these synthetic descriptors do not replace them.
 
+The `opds-credentials` and `lcp-device` modes compare the stores the OPDS
+browser writes. `settings/browser.rs` (compiled for app-test) and
+`src/OpdsBrowserStores.cpp` write the token, LCP passphrase and device
+identity files over the native vectors. `OPDS_TOKENS.put`,
+`LCP_PASSPHRASES.put` and `LcpDeviceStore` write them natively. Both start
+from the same seed files. After every write the run compares the files,
+storage calls, result, read-back and in-memory rows, with and without a
+failing SD write. Device loads also cover missing, empty and malformed
+files. `test/opds_client/compare.py --store-oracle` replays the token
+writes of each OPDS client case through the same mode.
+
 The separate `Save.cpp` oracle uses the production base list with synthetic
 button and touch capabilities. It compares settings and KOReader bytes and
 storage calls against `settings-parent.json` from `d2d3e5f7`. To reproduce it,

@@ -458,6 +458,188 @@ static void checkOpdsVisits() {
   }
 }
 
+extern "C" bool xp_test_opds_tokens_put(const XpStoreBytes*);
+extern "C" bool xp_test_opds_tokens_get(XpStoreBytes, void*, void (*)(void*, uint32_t, XpStoreBytes));
+extern "C" bool xp_test_lcp_passphrase_put(XpStoreBytes, XpStoreBytes);
+extern "C" bool xp_test_lcp_passphrase_get(XpStoreBytes, void*, void (*)(void*, uint32_t, XpStoreBytes));
+extern "C" bool xp_test_lcp_device_save(XpStoreBytes, XpStoreBytes);
+extern "C" bool xp_test_lcp_device_load(XpStoreBytes, XpStoreBytes, void*, void (*)(void*, uint32_t, XpStoreBytes));
+
+// The OPDS browser's credential writes: OPDS_TOKENS.put(tokenKey(), tokens)
+// in persistTokens and LCP_PASSPHRASES.put(provider, hex) after an unlock,
+// against settings/browser.rs on the same native vectors, device codec and
+// fake SD. Each input line is one case: hex-encoded seed and case writes.
+// Both sides start from the same files. After every write the two files,
+// the storage calls, the result and the read-back must match byte for byte.
+// Nothing here prints a stored value.
+static std::string unhex(const std::string& h) {
+  std::string out;
+  for (size_t i = 0; i + 1 < h.size(); i += 2) out.push_back(static_cast<char>(std::stoi(h.substr(i, 2), nullptr, 16)));
+  return out;
+}
+static void checkOpdsCredentials(const std::string& line, JsonDocument& result) {
+  using namespace store_test;
+  JsonDocument doc;
+  if (deserializeJson(doc, line)) throw std::runtime_error("bad credential case");
+  auto& tokens = OpdsTokenStore::getInstance();
+  auto& passphrases = LcpPassphraseStore::getInstance();
+  const std::string tokenPath = OpdsTokenStore::getFilePath();
+  const std::string passPath = LcpPassphraseStore::getFilePath();
+  using Op = std::vector<std::string>;
+  const auto ops = [&](const char* key) {
+    std::vector<Op> out;
+    for (JsonArrayConst row : doc[key].as<JsonArrayConst>()) {
+      Op op;
+      for (JsonVariantConst v : row) op.push_back(unhex(v.as<std::string>()));
+      out.push_back(std::move(op));
+    }
+    return out;
+  };
+  const auto seed = ops("seed");
+  const auto writes = ops("writes");
+  const auto b = [](const std::string& s) {
+    return XpStoreBytes{reinterpret_cast<const uint8_t*>(s.data()), s.size()};
+  };
+  const auto apply = [&](const Op& op, bool rust) -> bool {
+    if (op.size() == 4) {
+      if (!rust) return tokens.put(op[0], {op[1], op[2], op[3]});
+      const XpStoreBytes values[] = {b(op[0]), b(op[1]), b(op[2]), b(op[3])};
+      return xp_test_opds_tokens_put(values);
+    }
+    if (!rust) return passphrases.put(op[0], op[1]);
+    return xp_test_lcp_passphrase_put(b(op[0]), b(op[1]));
+  };
+  const auto readBack = [&](const Op& op, bool rust) {
+    std::vector<std::string> out;
+    const auto collect = +[](void* ctx, uint32_t, XpStoreBytes v) {
+      static_cast<std::vector<std::string>*>(ctx)->emplace_back(reinterpret_cast<const char*>(v.data), v.len);
+    };
+    if (op.size() == 4) {
+      if (!rust) {
+        const auto t = tokens.get(op[0]);
+        return std::vector<std::string>{t.accessToken, t.refreshToken, t.refreshUrl};
+      }
+      if (!xp_test_opds_tokens_get(b(op[0]), &out, collect)) out.push_back("<failed>");
+      return out;
+    }
+    if (!rust) return std::vector<std::string>{passphrases.get(op[0])};
+    if (!xp_test_lcp_passphrase_get(b(op[0]), &out, collect)) out.push_back("<failed>");
+    return out;
+  };
+  // A missing file leaves the rows as they were; start each side empty.
+  const auto boot = [&] {
+    JsonDocument empty;
+    deserializeJson(empty, "{}");
+    wire_test::load(tokens, empty.as<JsonVariantConst>());
+    wire_test::load(passphrases, empty.as<JsonVariantConst>());
+    tokens.loadFromFile();
+    passphrases.loadFromFile();
+  };
+  // Seed files written by the native stores, so both sides read the same
+  // documents at boot.
+  files.clear();
+  failWrite = false;
+  boot();
+  for (const auto& op : seed) apply(op, false);
+  const auto seeded = files;
+  using Step =
+      std::tuple<bool, std::vector<std::string>, String, String, std::vector<std::string>, std::string, std::string>;
+  size_t steps = 0;
+  for (bool fail : {false, true}) {
+    std::vector<Step> sides[2];
+    for (bool rust : {false, true}) {
+      files = seeded;
+      failWrite = false;
+      boot();
+      io.clear();
+      failWrite = fail;
+      for (const auto& op : writes) {
+        const bool ok = apply(op, rust);
+        // The in-memory rows as well: a failed write keeps them changed.
+        const auto state = [](const auto& store) { return wire_test::write([&](auto& o) { store.toJson(o); }); };
+        sides[rust].emplace_back(ok, io, files[tokenPath], files[passPath], readBack(op, rust), state(tokens),
+                                 state(passphrases));
+        io.clear();
+      }
+      failWrite = false;
+    }
+    if (sides[0] != sides[1]) throw std::runtime_error("OPDS credential file or operation mismatch");
+    steps += sides[0].size();
+  }
+  result["valid"] = true;
+  result["writes"] = steps;
+}
+
+// LcpDevice.cpp's identity file: LcpDeviceStore::saveToFile and
+// loadFromFile against browser.rs Device::save and Device::load. A case is
+// {"save": [id, private]} or {"load": file or null, "prior": [id, private]},
+// hex encoded. Compares the file, storage calls, result and fields.
+static void checkLcpDevice(const std::string& line, JsonDocument& result) {
+  using namespace store_test;
+  JsonDocument doc;
+  if (deserializeJson(doc, line)) throw std::runtime_error("bad device case");
+  auto& store = lcpdevice::LcpDeviceStore::getInstance();
+  const std::string path = lcpdevice::LcpDeviceStore::getFilePath();
+  const auto b = [](const std::string& s) {
+    return XpStoreBytes{reinterpret_cast<const uint8_t*>(s.data()), s.size()};
+  };
+  const auto collect = +[](void* ctx, uint32_t, XpStoreBytes v) {
+    static_cast<std::vector<std::string>*>(ctx)->emplace_back(reinterpret_cast<const char*>(v.data), v.len);
+  };
+  using Step = std::tuple<bool, std::vector<std::string>, bool, String, std::vector<std::string>>;
+  for (bool fail : {false, true}) {
+    Step sides[2];
+    for (bool rust : {false, true}) {
+      files.clear();
+      io.clear();
+      std::vector<std::string> fields;
+      bool ok;
+      if (doc["save"].is<JsonArrayConst>()) {
+        const auto id = unhex(doc["save"][0].as<std::string>());
+        const auto priv = unhex(doc["save"][1].as<std::string>());
+        failWrite = fail;
+        if (rust) {
+          ok = xp_test_lcp_device_save(b(id), b(priv));
+        } else {
+          store.deviceId = id;
+          store.privHex = priv;
+          ok = store.saveToFile();
+        }
+        // Read the saved document back over other fields.
+        failWrite = false;
+        const std::string other = "prior";
+        if (rust) {
+          std::vector<std::string> back;
+          fields.push_back(xp_test_lcp_device_load(b(other), b(other), &back, collect) ? "1" : "0");
+          fields.insert(fields.end(), back.begin(), back.end());
+        } else {
+          store.deviceId = store.privHex = other;
+          fields.push_back(store.loadFromFile() ? "1" : "0");
+          fields.push_back(store.deviceId);
+          fields.push_back(store.privHex);
+        }
+      } else {
+        if (!doc["load"].isNull()) files[path] = unhex(doc["load"].as<std::string>()).c_str();
+        const auto id = unhex(doc["prior"][0].as<std::string>());
+        const auto priv = unhex(doc["prior"][1].as<std::string>());
+        failRead = fail;
+        if (rust) {
+          ok = xp_test_lcp_device_load(b(id), b(priv), &fields, collect);
+        } else {
+          store.deviceId = id;
+          store.privHex = priv;
+          ok = store.loadFromFile();
+          fields = {store.deviceId, store.privHex};
+        }
+      }
+      failWrite = failRead = false;
+      sides[rust] = {ok, io, files.contains(path), files[path], fields};
+    }
+    if (sides[0] != sides[1]) throw std::runtime_error("LCP device file or operation mismatch");
+  }
+  result["valid"] = true;
+}
+
 int main(int argc, char** argv) {
   if (argc != 2) return 2;
   const std::string kind = argv[1];
@@ -466,7 +648,11 @@ int main(int argc, char** argv) {
     store_test::logs.clear();
     store_test::io.clear();
     JsonDocument result;
-    if (kind == "opds-visits") {
+    if (kind == "opds-credentials") {
+      checkOpdsCredentials(input, result);
+    } else if (kind == "lcp-device") {
+      checkLcpDevice(input, result);
+    } else if (kind == "opds-visits") {
       checkOpdsVisits();
       result["valid"] = true;
     } else if (kind == "released-settings") {

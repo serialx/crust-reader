@@ -230,7 +230,8 @@ impl Screen {
         s.resolve(&state);
         self.commit(s, state);
         self.suppress(true);
-        current().request(true)
+        // Share the pending entry paint, or schedule one after a later rebuild retry.
+        current().request(false)
     }
     fn reset(&self, s: &mut Shelf) {
         let mut state = self.lock().with(|m| m.state);

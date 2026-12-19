@@ -33,6 +33,20 @@ def run_cpp(source, reject=False, extra=()):
 
 
 class FacadeRoutes(unittest.TestCase):
+    def test_library_entry_requests_one_paint(self):
+        app = 'rust/crates/xp-ffi/src/app/'
+        source = (HERE / 'library_entry.rs').read_text()
+        source += extracted(app + 'mod.rs', ['fn request_update()'])
+        source = source.replace('// APP_METHODS', extracted(app + 'mod.rs', [
+            'fn request(&self, immediate:', 'fn flush_update(&self)']))
+        source = source.replace('// SCREEN_METHODS', extracted(app + 'library_list/session.rs', [
+            'fn enter(&self,', 'fn finish(&self,', 'fn suppress(&self,']))
+        with tempfile.TemporaryDirectory() as directory:
+            probe = Path(directory) / 'entry'
+            subprocess.run(['rustc', '--edition=2021', '-', '-o', probe],
+                           input=source, text=True, check=True)
+            subprocess.run([probe], check=True)
+
     def test_library_resource_lifetime(self):
         source = (HERE / 'facade_library.cpp').read_text()
         header = (ROOT / 'test/home_ui/native_library.h').read_text()

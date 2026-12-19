@@ -182,6 +182,10 @@ pub(super) mod paint {
             pub(super) resolve:
                 unsafe extern "C" fn(&View, &Command, *mut *const c_char, *mut *const u8) -> Leaf,
             pub(super) delivered: *mut bool,
+            pub(super) name: *const c_char,
+            pub(super) window: xp_ui::scene::Rect,
+            pub(super) previous: u32,
+            pub(super) windowed: *mut bool,
         }
 
         // The list copies non-flash labels before a repeated row loan leaves RenderLock.
@@ -247,6 +251,10 @@ pub(super) mod paint {
                 } else {
                     core::ptr::null_mut()
                 },
+                name: core::ptr::null(),
+                window: xp_ui::scene::Rect::default(),
+                previous: 0,
+                windowed: core::ptr::null_mut(),
             };
             let frame = scene::xp_native_simple_band_prepare(
                 scene::SimpleScreen::KoReader,

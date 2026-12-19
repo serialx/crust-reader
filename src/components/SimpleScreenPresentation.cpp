@@ -900,7 +900,14 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     }
     auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, *resources);
     if (!owner || !bands.prepare(owner->frame, *scene, *resources, labels)) return nullptr;
-    owner->name = bands.settings ? "KOReaderSettings" : bands.capacity == 32 ? "KOReaderSync" : "KOReaderAuth";
+#if FREEINK_BAND_ONLY
+    if (labels.windowed)
+      *labels.windowed = labels.window.h && owner->frame.progressWindow(labels.window, labels.previous);
+#endif
+    owner->name = labels.name            ? labels.name
+                  : bands.settings       ? "KOReaderSettings"
+                  : bands.capacity == 32 ? "KOReaderSync"
+                                         : "KOReaderAuth";
     return owner.release();
   }
   // The end owner supplies stack storage through release. Other lists allocate their frame.

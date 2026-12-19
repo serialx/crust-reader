@@ -1,11 +1,15 @@
 #include "KOReaderBands.h"
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+#include <FreeInkUIIcon.h>
 #include <I18n.h>
 #include <Memory.h>
 
 #include "SleepListSource.h"
 #include "UITheme.h"
+#include "icons/opdsIcons.h"
+#include "icons/search32.h"
+#include "util/QrUtils.h"
 
 extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
@@ -58,6 +62,30 @@ bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
       leaf.icon = {mask, 24, 24, freeink::ui::BitmapFormat::Mask1};
       return mask != nullptr;
     case XP_KO_LABEL:
+      break;
+    case XP_KO_SEARCH_TITLE:
+      leaf.kind = SleepListLeaf::Kind::Custom;
+      leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
+                       const SleepListLeaf& l) {
+        return frame.screenHeader(c, clip, l.labels[0], nullptr, true, &icon_search_32);
+      };
+      break;
+    case XP_KO_PAGE_ICON: {
+      static constexpr const freeink::Icon* icons[] = {&icon_page_first_32, &icon_page_prev_32, &icon_page_next_32,
+                                                       &icon_page_last_32};
+      const uint32_t index = c.resource - 0x80000010u;
+      if (index >= 4) return false;
+      leaf.kind = SleepListLeaf::Kind::Icon;
+      leaf.icon = freeink::ui::bitmapFromIcon(*icons[index]);
+      return true;
+    }
+    case XP_KO_QR:
+      leaf.kind = SleepListLeaf::Kind::Custom;
+      leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
+                       const SleepListLeaf& l) {
+        return QrUtils::freeze(frame, renderer, reinterpret_cast<const uint8_t*>(l.labels[0]), strlen(l.labels[0]), c,
+                               clip);
+      };
       break;
     case XP_KO_CENTERED:
       leaf.kind = SleepListLeaf::Kind::Custom;

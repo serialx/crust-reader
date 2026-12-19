@@ -5,12 +5,14 @@ table App _ZZ16rustAppResourcesR11GfxRendererR18MappedInputManagerE9resources Xp
 table Legacy _ZZN15ActivityManager5beginERK12XpAppRuntimeE6legacy XpAppLegacy rust/crates/xp-ffi/include/xp_app.h # Legacy activities.
 table WiFi XP_WIFI_PHYSICAL XpWifiPhysical rust/crates/xp-ffi/include/xp_network_owner.h # Wi-Fi owner ports.
 table Modes XP_NETWORK_MODES_PHYSICAL XpNetworkModesPhysical rust/crates/xp-ffi/include/xp_network_owner.h # Network mode ports.
+table CatalogWindow XP_CATALOG_WINDOW XpCatalogWindow rust/crates/xp-ffi/include/xp_catalog_physical.h # Catalog shell download progress window: one renderer.displayWindow slot, no other operation.
 # Physical permission is an exact root/export pair and still requires a lock line.
 physical EPUB.input_raw_contact xp_hal_input_adc # ADC HAL sample.
 physical EPUB.local_calendar xp_hal_clock_read # Clock HAL calendar.
 owned EPUB.render_physical_operation xp_font_scanning font_runtime # The cleanup frame constructs a non-scanning page target through the shared glyph target provider.
 physical EPUB.render_physical_operation xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason xp_display_execute_source # Panel/bus HAL continuation. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
 physical App.refresh xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason xp_display_execute_source # Panel/bus HAL continuation. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
+physical CatalogWindow.window xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason xp_display_execute_source # Panel/bus HAL continuation of renderer.displayWindow for the catalog shell download progress window; the same targets as App.refresh.
 callback Runtime.screenshot_source # Lend the locked presentation rows or framebuffer to one synchronous Rust capture. No retained context.
 callback App.screenshot_file # Lend the HAL file and row scratch to the Rust encoder until return. Close before feedback or removal.
 callback App.screenshot_feedback # Lend the installed frame or stored BW buffer through both synchronous Rust refreshes and restore.

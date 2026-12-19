@@ -381,6 +381,11 @@ pub(super) fn create(object: NonNull<c_void>) -> Option<StableOwner<Wifi>> {
     owner.host().binding.adopted.set(true);
     Some(owner)
 }
+/// CatalogActivity's Wi-Fi picker: SyncWifi(cancelled), no popup handoff.
+#[cfg(not(feature = "app-test"))]
+pub(super) fn catalog_child() -> Option<super::Owner> {
+    reader_child(Child::Auth)
+}
 #[inline(never)]
 pub(super) fn for_reader() -> Option<super::Owner> {
     reader_child(Child::Reader)

@@ -50,7 +50,7 @@ pub(in crate::app) struct Physical {
     destroy: unsafe extern "C" fn(Io),
     options: unsafe extern "C" fn(f32) -> Options,
     filename: unsafe extern "C" fn() -> bool,
-    http: unsafe extern "C" fn() -> *const Leaves,
+    pub(in crate::app) http: unsafe extern "C" fn() -> *const Leaves,
     stop: unsafe extern "C" fn(),
     hash: unsafe extern "C" fn(Io, bool, Span) -> bool,
     clip_open: unsafe extern "C" fn(Io, Io) -> *const Transport,
@@ -73,7 +73,7 @@ pub(in crate::app) struct Physical {
     pub(in crate::app) bands:
         unsafe extern "C" fn(Io, Io, Replay, Io, Use, Io, Io, bool, u16, bool) -> u16,
     pub(in crate::app) source: unsafe extern "C" fn(Io) -> *const c_void,
-    prepare_home: unsafe extern "C" fn() -> bool,
+    pub(in crate::app) prepare_home: unsafe extern "C" fn() -> bool,
 }
 unsafe extern "C" {
     pub(in crate::app) static XP_READER_SYNC: Physical;

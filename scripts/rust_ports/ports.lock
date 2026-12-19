@@ -18,6 +18,14 @@ App.screenshot_feedback xp_font_scanning
 App.screenshot_feedback xp_ui_plan_shape
 App.screenshot_restore xp_display_execute
 App.screenshot_restore xp_display_execute_source
+CatalogWindow.window xp_display_abort
+CatalogWindow.window xp_display_capabilities
+CatalogWindow.window xp_display_drop
+CatalogWindow.window xp_display_execute
+CatalogWindow.window xp_display_execute_source
+CatalogWindow.window xp_display_init_v2
+CatalogWindow.window xp_hal_display_refresh
+CatalogWindow.window xp_hal_wake_reason
 EPUB.display_source xp_display_execute
 EPUB.display_source xp_display_execute_source
 EPUB.end_close xp_app_column_damage

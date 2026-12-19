@@ -1347,7 +1347,8 @@ impl Services<Owner> for App {
                 Target::Session(session),
                 result @ (ActivityResult::Keyboard(_)
                 | ActivityResult::Dialog(_)
-                | ActivityResult::Closed),
+                | ActivityResult::Closed
+                | ActivityResult::SyncWifi(_)),
             ) => unsafe { session.as_ref() }.returned(self, result),
             #[cfg(not(feature = "app-test"))]
             (Target::Legacy(parent), ActivityResult::Firmware(path)) => {

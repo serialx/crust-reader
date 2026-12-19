@@ -29,7 +29,7 @@ const QR: u32 = 0x8000_0017;
 const URL: u32 = 0x8000_0014;
 const MODAL_FOOTER: u32 = 0x8000_001c;
 
-pub(super) fn initial_capacity(kind: u8) -> u16 {
+pub fn initial_capacity(kind: u8) -> u16 {
     match kind {
         HUB => 16,
         BROWSER | PLUGINS => 48,

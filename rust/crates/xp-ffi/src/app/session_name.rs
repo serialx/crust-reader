@@ -9,6 +9,9 @@ pub(super) enum Screen {
     Bluetooth,
     Settings,
     Opds { editor: bool },
+    // The catalog shell kinds: OpdsBookBrowser, PluginCatalog and
+    // PluginHubInstall.
+    Catalog(u8),
 }
 
 impl Screen {
@@ -21,6 +24,9 @@ impl Screen {
             Self::Settings => c"Settings",
             Self::Opds { editor: false } => c"OpdsServerList",
             Self::Opds { editor: true } => c"OpdsSettings",
+            Self::Catalog(xp_ui::catalog::state::BROWSER) => c"OpdsBookBrowser",
+            Self::Catalog(xp_ui::catalog::state::PLUGINS) => c"PluginCatalog",
+            Self::Catalog(_) => c"PluginHubInstall",
         }
     }
 }
@@ -35,6 +41,18 @@ fn state_preserves_native_session_names() {
         (Screen::Settings, "Settings"),
         (Screen::Opds { editor: false }, "OpdsServerList"),
         (Screen::Opds { editor: true }, "OpdsSettings"),
+        (
+            Screen::Catalog(xp_ui::catalog::state::BROWSER),
+            "OpdsBookBrowser",
+        ),
+        (
+            Screen::Catalog(xp_ui::catalog::state::PLUGINS),
+            "PluginCatalog",
+        ),
+        (
+            Screen::Catalog(xp_ui::catalog::state::HUB),
+            "PluginHubInstall",
+        ),
     ] {
         assert_eq!(screen.name().to_bytes(), name.as_bytes());
     }

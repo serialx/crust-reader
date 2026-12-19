@@ -28,9 +28,11 @@ struct RecordedList {
   Receipt receipt;
   const XpUiCommand* commands;
   bool describe;
+  bool valid;
 };
+bool validRecord(const RecordedList& record) { return record.valid; }
+constexpr int renderer = 42;
 struct RustActivityAdapter {
-  int renderer;
   static void replayRecordedList() {}
   static bool captureDialogUnderlay(const PresentationSource*, DetachedRows&);
 };
@@ -89,9 +91,9 @@ bool record(const PresentationSource* source, int kind = XP_UI_FILL) {
 }  // namespace
 
 int main() {
-  RustActivityAdapter owner{42};
+  RustActivityAdapter owner;
   XpUiCommand commands[3]{};
-  RecordedList list{{{&owner, nullptr}, 3}, commands, true};
+  RecordedList list{{{&owner, nullptr}, 3}, commands, true, true};
   auto* source = &list.receipt.source;
   assert(!record(nullptr));
   assert(!record(source));
@@ -101,6 +103,10 @@ int main() {
   assert(captures == 0);
 
   list.describe = true;
+  list.valid = false;
+  assert(!record(source));
+  assert(captures == 0);
+  list.valid = true;
   assert(record(source));
   DetachedRows repeat;
   assert(DialogPresentation::captureParent(false, source, repeat, true));

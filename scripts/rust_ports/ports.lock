@@ -96,7 +96,6 @@ Legacy.create xp_assets_qr_band
 Legacy.create xp_assets_qr_bitmap
 Legacy.create xp_assets_qr_draw
 Legacy.create xp_assets_qr_plan
-Legacy.create xp_ble_status
 Legacy.create xp_book_bidi_should_shape
 Legacy.create xp_book_epub_key
 Legacy.create xp_book_image_decoder
@@ -280,8 +279,6 @@ Legacy.create xp_ui_plan_triangle
 Legacy.create xp_ui_scene_gate_input
 Legacy.create xp_ui_scene_gate_publish
 Legacy.create xp_ui_scene_gate_reject_until_input
-Legacy.create xp_ui_settings_edit
-Legacy.create xp_ui_settings_extra
 Legacy.create xp_ui_settings_hit
 Legacy.create xp_ui_settings_layout_locked
 Legacy.create xp_ui_settings_layout_toggle
@@ -291,13 +288,10 @@ Legacy.create xp_ui_settings_list_publish
 Legacy.create xp_ui_settings_list_select
 Legacy.create xp_ui_settings_list_update
 Legacy.create xp_ui_settings_menu_edit
-Legacy.create xp_ui_settings_quick_resume
 Legacy.create xp_ui_settings_remap_init
 Legacy.create xp_ui_settings_remap_update
-Legacy.create xp_ui_settings_section
 Legacy.create xp_ui_settings_sync_update
 Legacy.create xp_ui_settings_view
-Legacy.create xp_ui_settings_visible
 Legacy.create xp_ui_sleep_plan
 Legacy.create xp_ui_updates_delay
 Legacy.create xp_ui_updates_init

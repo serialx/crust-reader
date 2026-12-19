@@ -13,6 +13,7 @@ import struct
 from widget_selectors import prove as prove_widget_selectors
 import settings_rows
 import settings_theme
+import settings_section
 
 BASE = "fd35edb216f6c273ff389b08f9da49eb13f72794c2e99f7e883424cafae734e4"
 SIMPLE = "xp_ffi::app::scene::simple::try_paint"
@@ -592,6 +593,9 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
         theme_guard = settings_theme.qualify(
             image, physical, result["settings-rows/render/acquire"]["chain"], row_guard["input_prefixes"], log_cost, LIMITS
         )
+    elif "xp_ffi::app::settings::section::create" in frame:
+        render, inputs = settings_section.qualify(image, work, routes, names, linked, record)
+        theme_guard = settings_theme.qualify(image, physical, render, inputs, log_cost, LIMITS)
     historical_headers(image, routes, names, linked, continuation, record, mode)
     if mode == "base":
         for label, row in routes.items():

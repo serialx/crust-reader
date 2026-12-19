@@ -1,0 +1,290 @@
+//! One Settings visit. The loop task owns changes, including popup choices and
+//! child returns. Only navigation crosses tasks under the short model lock.
+//! The published row bank, command tail and presentation share RenderLock.
+mod edits;
+mod paint;
+mod physical;
+mod rows;
+
+use super::{abi, App, NativeHost, NativeMemory, Owner, Transition};
+use crate::app::{
+    self, alloc::vec::Vec, dialog, epub::abi::XpEpubPopupInput, ActivityResult, ModelCell,
+    Services, Session,
+};
+use crate::font_sd::catalog;
+use core::{
+    cell::{Cell, UnsafeCell},
+    ffi::{c_char, c_void, CStr},
+    mem::MaybeUninit,
+    ptr,
+    sync::atomic::{AtomicBool, Ordering},
+};
+use physical::{Facts, XP_SECTION_PHYSICAL as IO};
+use xp_core::i18n::ids::*;
+use xp_ui::{
+    model::Input,
+    settings::{
+        protocol::*,
+        root::{Commands, Host, Section},
+        section::{
+            rows::{Control, Descriptor, Device, Entry, Group},
+            Action, Edits, Field, FontResult, InputResult, Navigation, Row, Visit,
+        },
+        settings_ffi as list,
+    },
+};
+
+struct Editor {
+    app: &'static App,
+    section: Section,
+    group: Group,
+    facts: Facts,
+    visit: UnsafeCell<Visit>,
+    model: ModelCell<Navigation>,
+    bank: UnsafeCell<rows::Bank>,
+    commands: UnsafeCell<Commands<NativeMemory>>,
+    frame: UnsafeCell<paint::Frame>,
+    ready: AtomicBool,
+    popup: *mut c_void,
+    calibration: Cell<bool>,
+    #[cfg(not(feature = "band-only"))]
+    redraw: AtomicBool,
+}
+
+#[inline(never)]
+pub(in crate::app) fn create(app: &'static App, raw: u8, group: Group) -> Option<Owner> {
+    let visit = Visit::new(raw, group)?;
+    unsafe {
+        let popup = (app.epub.popup_open)();
+        if popup.is_null() {
+            return None;
+        }
+        let owner = Owner::session(|p: *mut Editor| {
+            ptr::addr_of_mut!((*p).app).write(app);
+            ptr::addr_of_mut!((*p).section).write(visit.section);
+            ptr::addr_of_mut!((*p).group).write(group);
+            ptr::addr_of_mut!((*p).facts).write(physical::facts());
+            ptr::addr_of_mut!((*p).visit).write(UnsafeCell::new(visit));
+            ModelCell::initialize(ptr::addr_of_mut!((*p).model), app.runtime, |m| {
+                m.write(Navigation::default())
+            });
+            rows::Bank::init(ptr::addr_of_mut!((*p).bank).cast());
+            ptr::addr_of_mut!((*p).commands).write(UnsafeCell::new(Commands::new()));
+            ptr::addr_of_mut!((*p).frame).write_bytes(0, 1);
+            ptr::addr_of_mut!((*p).ready).write(AtomicBool::new(false));
+            ptr::addr_of_mut!((*p).popup).write(popup);
+            ptr::addr_of_mut!((*p).calibration).write(Cell::new(false));
+            #[cfg(not(feature = "band-only"))]
+            ptr::addr_of_mut!((*p).redraw).write(AtomicBool::new(false));
+        });
+        if owner.is_none() {
+            (app.epub.popup_close)(popup);
+        }
+        owner
+    }
+}
+impl Drop for Editor {
+    fn drop(&mut self) {
+        unsafe { (self.app.epub.popup_close)(self.popup) }
+    }
+}
+
+impl Editor {
+    fn host(&self) -> NativeHost {
+        NativeHost { app: self.app }
+    }
+    fn log(&self, msg: &[u8]) {
+        unsafe { (self.app.epub.log)(0, abi::Text::from_bytes(b"ACT"), abi::Text::from_bytes(msg)) }
+    }
+    fn back(&self) {
+        self.app.input.borrow_mut().reset();
+        self.app.navigation.queue(Transition::Pop);
+    }
+    #[inline(never)]
+    fn push(&self, action: Action) -> bool {
+        let child = match action {
+            Action::Group(group) => create(self.app, SECTION_CONTROLS, group),
+            Action::Interval => {
+                let mut d: abi::DialogLaunch = unsafe { core::mem::zeroed() };
+                d.kind = 1;
+                d.name = abi::Text::from_bytes(b"SleepTimeoutInterval");
+                d.interval = abi::DialogInterval {
+                    title: STR_TIME_TO_SLEEP,
+                    format: STR_SLEEP_TIMER_VALUE_FORMAT,
+                    boundary: STR_SLEEP_NEVER,
+                    initial: unsafe { *self.facts.minutes }.into(),
+                    minimum: 1,
+                    maximum: 31,
+                    small_step: 1,
+                    large_step: 5,
+                    edge_buttons: 0,
+                    reader: 0,
+                };
+                dialog::create_launch(
+                    self.app,
+                    &abi::Launch::new(abi::DIALOG, abi::LaunchPayload::Dialog(&d)),
+                )
+            }
+            Action::Child(ACTION_OPDS_BROWSER) => {
+                return app::catalog::device::push_settings(self.app)
+            }
+            Action::Child(ACTION_BLUETOOTH) => return app::ble_settings::push(self.app),
+            Action::Child(ACTION_KOREADER_SYNC) => return app::ko_settings::push(self.app),
+            Action::Child(ACTION_TEXT_SETTINGS) => {
+                app::TextSettings::new(self.app.runtime).map(Owner::TextSettings)
+            }
+            Action::Child(a) => {
+                let launch =
+                    abi::Launch::new(abi::SETTINGS_CHILD, abi::LaunchPayload::SettingsChild(a));
+                self.app.adopt(unsafe { (self.app.legacy.create)(&launch) })
+            }
+            _ => return false,
+        };
+        let Some(child) = child else {
+            return false;
+        };
+        self.app.input.borrow_mut().reset();
+        self.app.navigation.queue(Transition::Push(child));
+        true
+    }
+    #[inline(never)]
+    unsafe fn activate(&self, index: u16) {
+        if !self.model.with(|m| m.accepts(index)) {
+            return;
+        }
+        let bank = &*self.bank.get();
+        if bank.calibration(index) {
+            self.app.input.borrow_mut().reset();
+            self.calibration.set(true);
+            self.message(
+                self.facts.calibration,
+                self.facts.prompt,
+                &[STR_CANCEL, STR_CONFIRM],
+            );
+            return;
+        }
+        let row = bank.live(index, &self.facts);
+        let folder = if matches!(row, Some(Row::Choice(Field::Dictionary, 0, 2))) {
+            Some(CStr::from_ptr(bank.option(index, 1, &self.host())).to_bytes())
+        } else {
+            None
+        };
+        let action = (*self.visit.get()).activate(index, row, &mut edits::Store(self), folder);
+        match action {
+            Action::Picker(selected) => {
+                let n = match row {
+                    // The legacy edit decision uses a byte, but the widget
+                    // receives every discovered name, even on a large card.
+                    Some(Row::Choice(_, _, n)) => n,
+                    _ => 3,
+                };
+                let title = bank.setting(index).map_or(STR_PLUGINS, |s| s.name);
+                self.show(title, 0, n, selected.into(), |i| {
+                    bank.option(index, i, &self.host())
+                });
+            }
+            Action::UiFont => self.font_picker(),
+            Action::RebuildLibrary => self.rebuild_library(),
+            Action::Child(_) | Action::Group(_) | Action::Interval => {
+                if !self.push(action) {
+                    self.failed_push();
+                }
+            }
+            _ => {}
+        }
+        self.app.request(false);
+    }
+    #[inline(never)]
+    fn poll(&self) {
+        let mut out = XpEpubPopupInput {
+            active: 0,
+            changed: 0,
+            consumed: 0,
+        };
+        unsafe { (self.app.epub.popup_input)(self.popup, app::home_action(), &mut out) }
+        if out.consumed != 0 {
+            if out.active == 0 {
+                self.calibration.set(false);
+                unsafe {
+                    (*self.visit.get()).launch_failed();
+                }
+            }
+            if out.changed != 0 {
+                self.app.request(false);
+            }
+            return;
+        }
+        if unsafe { (*self.visit.get()).waiting() } {
+            return;
+        }
+        let mut input = Input::default();
+        unsafe { self.app.epub.input_snapshot(&mut input) };
+        let count = unsafe { (*self.bank.get()).count() };
+        match self.model.with(|m| m.input(input, count)) {
+            InputResult::Idle => {}
+            InputResult::Back => self.back(),
+            InputResult::Repaint => self.app.request(false),
+            InputResult::Activate { index, haptic } => unsafe {
+                if haptic {
+                    (self.app.runtime.touch_feedback)(0);
+                }
+                self.activate(index);
+            },
+        }
+    }
+}
+impl Session for Editor {
+    fn facts(&self) -> abi::LegacyFacts {
+        super::facts()
+    }
+    #[inline(never)]
+    fn enter(&self, _: &App) {
+        self.log(b"Entering activity: Settings");
+        unsafe {
+            if !(*self.commands.get()).reserve(48) {
+                return self.back();
+            }
+            (*self.visit.get()).enter(&mut edits::Store(self));
+            if (*self.bank.get()).count() == 0 {
+                return self.back();
+            }
+        }
+        self.ready.store(true, Ordering::Release);
+        self.app.request(false);
+    }
+    fn input(&self, _: &App, _: Input) {
+        self.poll()
+    }
+    fn render(&self, _: &mut abi::RenderToken) -> bool {
+        self.render_section();
+        true
+    }
+    fn exit(&self) {
+        self.ready.store(false, Ordering::Release);
+        self.forget();
+        unsafe {
+            (*self.commands.get()).clear();
+        }
+        self.log(b"Exiting activity: Settings");
+    }
+    fn take_result(&self) -> ActivityResult {
+        ActivityResult::SectionComplete
+    }
+    fn returned(&self, _: &App, result: ActivityResult) {
+        let minutes = if let ActivityResult::Dialog(Some(dialog::Result::Interval(n))) = result {
+            Some(n as u8)
+        } else {
+            None
+        };
+        unsafe {
+            (*self.visit.get()).returned(minutes, &mut edits::Store(self));
+        }
+        self.app.request(false);
+    }
+    fn failed_push(&self) {
+        unsafe {
+            (*self.visit.get()).launch_failed();
+        }
+        self.app.request(false);
+    }
+}

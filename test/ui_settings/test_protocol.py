@@ -19,7 +19,7 @@ def run(archive, mutate=False):
         native = native.replace('  Language,', '  InsertedAction,\n  Language,')
     section = block((SETTINGS / 'SettingsSection.h').read_text(), r'enum class SettingsSection.*?\};')
     activity = (SETTINGS / 'SettingsActivity.cpp').read_text()
-    assertions = '\n'.join(re.findall(r'static_assert\(.*?\);', activity, re.S))
+    assertions = '\n'.join(re.findall(r'static_assert\(.*?\);', activity.split('uint8_t categoryIdentity')[0], re.S))
     labels = block(activity, r'static constexpr StrId actionLabels\[\] = \{.*?\};')
     label_names = re.findall(r'StrId::(\w+)', labels)
     source = '#include <cassert>\n#include <cstdint>\n#include <vector>\n#include <string>\n#include "xp_ui_settings.h"\n'

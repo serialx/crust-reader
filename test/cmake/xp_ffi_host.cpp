@@ -212,7 +212,9 @@ extern "C" __attribute__((weak)) const HostOptionAccess XP_EPUB_OPTIONS = {
 #include <xp_library_physical.h>
 extern "C" __attribute__((weak)) const XpLibraryPhysical XP_LIBRARY_PHYSICAL = {};
 #include <xp_network_owner.h>
+#include <xp_section.h>
 #include <xp_viewer_physical.h>
+extern "C" __attribute__((weak)) const XpSectionPhysical XP_SECTION_PHYSICAL = {};
 // Non-App host archives link the firmware factory without opening a directory.
 extern "C" __attribute__((weak)) const XpFilesPhysical XP_FILES_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpViewerPhysical XP_VIEWER_PHYSICAL = {};
@@ -263,7 +265,7 @@ extern "C" __attribute__((weak)) const XpWifiPhysical XP_WIFI_PHYSICAL = {
 extern "C" {
 __attribute__((weak)) void xp_settings_shell_metrics(XpUiUtilityFacts*, XpUiSettingsLayout*) { std::abort(); }
 __attribute__((weak)) void xp_settings_shell_paint(const XpUiCommand*, const char*) { std::abort(); }
-__attribute__((weak)) void xp_settings_shell_theme_reload(void) { std::abort(); }
+__attribute__((weak)) void xp_settings_shell_theme_reload(bool) { std::abort(); }
 }
 
 // Isolated core/ABI suites do not instantiate the physical renderer. Real

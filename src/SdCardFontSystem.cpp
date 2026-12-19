@@ -57,17 +57,28 @@ bool SdCardFontSystem::applyUiFont(const GfxRenderer& renderer, const char* name
   uiVector_.store(false, std::memory_order_relaxed);
 #endif
   constexpr int32_t ids[] = {SMALL_FONT_ID, UI_10_FONT_ID, UI_12_FONT_ID};
-  if (xp_sd_bind_ui(renderer.getFontMap().raw(), name, ids)) {
+  const bool ok = xp_sd_bind_ui(renderer.getFontMap().raw(), name, ids);
+  bool vector = false;
 #if CROSSPOINT_VECTOR_FONTS
+  if (ok) {
     const auto family = registry_.findFamily(name);
-    uiVector_.store(family && family->vector, std::memory_order_relaxed);
+    vector = family && family->vector;
+  }
 #endif
+  uiFontBound(name, ok, vector);
+  return ok;
+}
+
+void SdCardFontSystem::uiFontBound(const char* name, bool success, [[maybe_unused]] bool vector) {
+#if CROSSPOINT_VECTOR_FONTS
+  uiVector_.store(success && vector, std::memory_order_relaxed);
+#endif
+  if (success) {
     if (name != uiFamily_) std::snprintf(uiFamily_, sizeof(uiFamily_), "%s", name);
-    return true;
+    return;
   }
   uiFamily_[0] = 0;
   LOG_ERR("SDFS", "UI font '%s' missing or failed to load; using built-in", name);
-  return false;
 }
 
 void SdCardFontSystem::releaseForStorage(const GfxRenderer& renderer) {

@@ -1299,6 +1299,7 @@
   "core::ptr::drop_glue::<xp_ffi::app::Owner>": {
     "source": "rust/crates/xp-ffi/src/app/mod.rs:181",
     "targets": [
+      "core::ptr::drop_glue::<xp_ffi::app::settings::section::Editor>",
       "<xp_ffi::app::epub::children::definition_text::OwnedText>::assign::release",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#1}::_FUN(void*)",
       "readerLookup::drop(XpEpubLookupStorage*)",
@@ -1468,10 +1469,10 @@
       "xp_ffi::app::epub::children::bookmark_actions::choose"
     ]
   },
-  "std::unique_ptr<Activity, std::default_delete<Activity> >::~unique_ptr()": {
-    "source": "src/activities/ActivityManager.cpp:182",
+  "core::ptr::drop_glue::<xp_ffi::app::settings::section::Editor>": {
+    "source": "rust/crates/xp-ffi/src/app/settings/section.rs:87",
     "targets": [
-      "SettingsActivity::~SettingsActivity()"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*)#5}::_FUN(void*)"
     ]
   },
   "vPortTaskWrapper": {
@@ -1843,10 +1844,10 @@
       "XP_NETWORK_MODES_PHYSICAL::{lambda(long, unsigned short)#3}::_FUN(long, unsigned short)"
     ]
   },
-  "xp_ffi::app::settings::create_section": {
-    "source": "rust/crates/xp-ffi/src/app/settings.rs:302",
+  "xp_ffi::app::settings::section::create": {
+    "source": "rust/crates/xp-ffi/src/app/settings/section.rs:58",
     "targets": [
-      "ActivityManager::begin(XpAppRuntime const&)::{lambda(XpAppLaunch const*)#1}::_FUN(XpAppLaunch const*)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda()#7}::_FUN()"
     ]
   },
   "xp_ffi::app::settings::enter": {

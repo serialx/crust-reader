@@ -237,7 +237,7 @@ unsafe extern "C" fn xp_settings_shell_paint(_: *const Command, title: *const co
     let _ = unsafe { CStr::from_ptr(title) };
 }
 #[no_mangle]
-extern "C" fn xp_settings_shell_theme_reload() {
+extern "C" fn xp_settings_shell_theme_reload(_: bool) {
     state(|s| s.reloads += 1);
 }
 fn build_app() -> &'static App {

@@ -580,6 +580,19 @@
       "activity": "Settings"
     },
     {
+      "source": "rust/crates/xp-ffi/src/app/settings/section.rs",
+      "status": "captured",
+      "groups": [
+        "controls",
+        "display",
+        "general",
+        "koreader",
+        "library-settings",
+        "reader-settings"
+      ],
+      "activity": "Settings"
+    },
+    {
       "source": "src/activities/settings/RustSettingsDrawing.cpp",
       "status": "captured",
       "groups": [

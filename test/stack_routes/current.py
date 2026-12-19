@@ -102,6 +102,66 @@ def qualify(spec, functions, blocks, att, work, proof):
         slot = int(line.split()[0], 16) + 8 + offset
         assert _elf_words(image, slot, 1) == [int(functions[target]["address"], 16)]
 
+    # Each section allocates its stable session and its OptionPopup independently.
+    # Keep the six historical route labels and both allocator continuations.
+    section = "xp_ffi::app::settings::section::create"
+    section_factory = "xp_ffi::app::settings::create_section"
+    if section in functions:
+        assert section_factory not in functions
+        assert not any(n.startswith("SettingsActivity::SettingsActivity(") for n in functions)
+        table = json.loads((work / "linked-epub-leaves.json").read_text())
+        popup, = [slot for slot in table["leaves"] if slot["field"] == "popup_open"]
+        offset = popup["index"] * 4
+        site = re.search(rf"lw\s+(\w+),{offset}\(\w+\)\n[^\n]*jalr\s+\1\b", blocks[section])
+        assert site, popup
+        bind(section, popup["function"], "rust/crates/xp-ffi/src/app/settings/section.rs: popup_open")
+        att["edges"] = [edge for edge in att["edges"] if edge["caller"] != section_factory]
+        make = one("std::unique_ptr<OptionPopup,", "makeUniqueNoThrow<OptionPopup>()")
+        assert "<" + make + ">" in blocks[popup["function"]]
+        assert "<heap_caps_malloc>" in blocks[section]
+        # Check the Session drop slot exported by create and the popup_close
+        # call through the same typed resource table as popup_open.
+        owner = "core::ptr::drop_glue::<xp_ffi::app::Owner>"
+        drop = "core::ptr::drop_glue::<xp_ffi::app::settings::section::Editor>"
+        close_popup, = [slot for slot in table["leaves"] if slot["field"] == "popup_close"]
+        slots = [int(addr, 16) for addr in re.findall(r"addi\s+\w+,\w+,-?\d+ # (3c\w+) ", blocks[section])
+                 if _elf_words(image, int(addr, 16), 1) == [int(functions[drop]["address"], 16)]]
+        assert len(slots) == 1
+        assert re.search(r"lw\s+(\w+),0\(\w+\)\n(?:[^\n]*\n){0,4}[^\n]*jalr\s+\1\b", blocks[owner])
+        offset = close_popup["index"] * 4
+        assert re.search(rf"lw\s+(\w+),{offset}\(\w+\)\n[^\n]*jalr\s+\1\b", blocks[drop])
+        bind(owner, drop, "rust/crates/xp-ffi/src/app/settings/section.rs: Owner::session")
+        bind(drop, close_popup["function"], "rust/crates/xp-ffi/src/app/settings/section.rs: Editor::drop")
+        att["edges"] = [e for e in att["edges"] if e["callee"] != "SettingsActivity::~SettingsActivity()"]
+        proof["section teardown"] = dict(slot=close_popup, vtable=hex(slots[0]))
+        rebound = {}
+        for label, row in spec["routes"].items():
+            path = row["segments"]
+            if label.startswith("s1-section-destroy"):
+                i = path.index(owner) + 1
+                end = path.index("SettingsActivity::~SettingsActivity()") + 1
+                path[i:end] = [drop, close_popup["function"]]
+                rebound[label] = path[i:]
+                continue
+            if section_factory not in path:
+                continue
+            i = path.index(section_factory)
+            assert path[i - 1] == "<xp_ffi::app::App>::create"
+            assert "<" + section + ">" in blocks[path[i - 1]]
+            if label.startswith("s1-section-wrapper"):
+                # StableOwner uses the internal heap directly.
+                end = path.index("heap_caps_malloc") if "allocation" in label else len(path)
+                path[i:end] = [section]
+            else:
+                assert label.startswith("s1-section-constructor")
+                end = path.index("operator new(unsigned int)") + 1 if "allocation" in label else len(path)
+                path[i:end] = [section, popup["function"], make]
+                if "allocation" in label:
+                    path.insert(i + 3, "operator new(unsigned int, std::nothrow_t const&)")
+            rebound[label] = path[i:]
+        assert len(rebound) == 8
+        proof["section allocations"] = dict(slot=popup, call=site[0], routes=rebound)
+
     # Reader and sync pass the same document writer to Archive::stream.
     document = "xp_ffi::app::epub::book_owner::package::document"
     old_write = f"<{document}::Context>::call::write"

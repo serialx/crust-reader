@@ -31,6 +31,9 @@ struct Context {
 
 XpDictionaryRegistry services(Context& context);
 
+// Complete a scan performed directly through services().
+void sortByName(std::vector<DictionaryEntry>& entries);
+
 // Scan /dictionaries/*/ and /.dictionaries/*/ for dictionaries. Folders with
 // multiple index stems are ambiguous and skipped. Result is sorted
 // case-insensitively by name.

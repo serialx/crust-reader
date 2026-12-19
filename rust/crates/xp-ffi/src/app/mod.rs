@@ -580,7 +580,14 @@ impl App {
             return settings::create(app()?, unsafe { launch.value.settings_section });
         }
         if launch.kind == abi::SETTINGS_SECTION {
+            #[cfg(feature = "app-test")]
             return settings::create_section(self, launch);
+            #[cfg(not(feature = "app-test"))]
+            return settings::section::create(
+                app()?,
+                unsafe { launch.value.settings_section },
+                xp_ui::settings::section::rows::Group::Root,
+            );
         }
         if matches!(launch.kind, abi::MESSAGE | abi::DIALOG) {
             return dialog::create_launch(self, launch);
@@ -1319,10 +1326,16 @@ impl Services<Owner> for App {
                     .deliver_reader_child(ReaderChildResult::TextClosed)
             },
             #[cfg(not(feature = "app-test"))]
+            (Target::SettingsSection(parent), ActivityResult::TextClosed) => unsafe {
+                (self.legacy.deliver_result)(parent.as_ptr(), core::ptr::null())
+            },
+            #[cfg(not(feature = "app-test"))]
             (
-                Target::SettingsSection(parent),
-                ActivityResult::TextClosed | ActivityResult::Closed,
-            ) => unsafe { (self.legacy.deliver_result)(parent.as_ptr(), core::ptr::null()) },
+                Target::Session(session),
+                result @ (ActivityResult::Legacy(_)
+                | ActivityResult::TextClosed
+                | ActivityResult::SectionComplete),
+            ) => unsafe { session.as_ref() }.returned(self, result),
             (Target::Settings(root), ActivityResult::SectionComplete) => {
                 unsafe { root.as_ref() }.returned()
             }
@@ -1718,12 +1731,6 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
         return abi::EVENT_INVALID;
     };
     let accepted = match event.kind {
-        #[cfg(not(feature = "app-test"))]
-        abi::PUSH_OPDS_SETTINGS => catalog::device::push_settings(app),
-        #[cfg(not(feature = "app-test"))]
-        abi::PUSH_KOREADER_SETTINGS => ko_settings::push(app),
-        #[cfg(not(feature = "app-test"))]
-        abi::PUSH_BLE_SETTINGS => ble_settings::push(app),
         abi::ADOPT_REPLACE | abi::ADOPT_PUSH => {
             let pointer = unsafe {
                 if event.kind == abi::ADOPT_PUSH {
@@ -1741,17 +1748,6 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
             } else {
                 app.navigation.replace(owner, app);
             }
-            true
-        }
-        #[cfg(not(feature = "app-test"))]
-        abi::PUSH_TEXT_SETTINGS => {
-            if !matches!(app.navigation.current(), Some(Target::SettingsSection(_))) {
-                return abi::REJECTED;
-            }
-            let Some(owner) = TextSettings::new(app.runtime) else {
-                return abi::EVENT_OUT_OF_MEMORY;
-            };
-            app.push_text_settings(owner);
             true
         }
         #[cfg(not(feature = "app-test"))]

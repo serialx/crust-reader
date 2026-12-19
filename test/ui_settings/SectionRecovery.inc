@@ -1,4 +1,4 @@
-// Exercise the concrete section's scene builder and the real adapter failure/retry path.
+// Exercise the frozen native section's scene builder and the real adapter failure/retry path.
 #include <semaphore>
 
 #include "activities/settings/SettingsRowsLock.h"

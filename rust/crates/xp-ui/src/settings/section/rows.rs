@@ -2,7 +2,7 @@
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Group {
+pub enum Group {
     Root,
     Power,
     Front,
@@ -11,7 +11,8 @@ pub(super) enum Group {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Control {
+#[repr(u8)]
+pub enum Control {
     Other,
     Power,
     Front,
@@ -35,7 +36,8 @@ impl Control {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Descriptor {
+#[repr(C)]
+pub struct Descriptor {
     pub category: u8,
     pub field: u8,
     pub text: bool,
@@ -44,7 +46,7 @@ pub(super) struct Descriptor {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Entry {
+pub enum Entry {
     Setting(usize),
     Group(Group),
     Action(u8),
@@ -54,15 +56,15 @@ pub(super) enum Entry {
 }
 
 #[derive(Default)]
-pub(super) struct Device {
+pub struct Device {
     pub caps: u8,
     pub touch: bool,
     pub footnotes: bool,
     pub calibrate: bool,
 }
 
-impl<M: Memory> Visit<M> {
-    pub(super) fn project(&self, all: &[Descriptor], device: Device, mut add: impl FnMut(Entry)) {
+impl Visit {
+    pub fn project(&self, all: &[Descriptor], device: &Device, mut add: impl FnMut(Entry)) {
         let section = self.section as u8;
         let visible = |d: &Descriptor| {
             state::section(d.category, d.field) == section

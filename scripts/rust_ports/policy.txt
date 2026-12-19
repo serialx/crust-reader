@@ -118,6 +118,7 @@ import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffe
 import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_FRONTLIGHT_PANEL # Borrow live settings fields and static masks, sample capabilities, set warmth, promote refresh and log. No callback into Rust.
 import XP_KO_STORAGE # Borrow credential fields, apply validated edits, lock and lend the existing file sink until end. No Rust targets.
+import XP_SECTION_PHYSICAL # Borrow settings and schema labels, read dictionary and plugin directories, update UI font bookkeeping, disconnect Wi-Fi and prepare restart. No Rust targets.
 import XP_SETTINGS_STORAGE # Borrow settings fields, lock the store, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_SOURCE_COVER # Lend display band status, HAL files, GIF lock and limit, JPEGDEC, PNG scratch, image I/O and diagnostics. No Rust targets.
 import XP_WIFI_STORAGE # Wi-Fi file buffer, HAL I/O, blocking locks, diagnostics, eFuse MAC and mbedTLS. No callback into Rust.

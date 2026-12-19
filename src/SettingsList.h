@@ -239,12 +239,13 @@ inline uint8_t longPressMenuDisplayValue() {
   return CrossPointSettings::LP_MENU_DISABLED;
 }
 
+inline uint8_t longPressMenuStoredValue(const uint8_t displayValue) {
+  if (displayValue <= CrossPointSettings::LP_MENU_DICTIONARY) return displayValue;
+  return BoardConfig::hasHomeKey() ? displayValue : displayValue + 1;
+}
+
 inline void setLongPressMenuFromDisplayValue(const uint8_t displayValue) {
-  if (displayValue <= CrossPointSettings::LP_MENU_DICTIONARY) {
-    SETTINGS.longPressMenuFunction = displayValue;
-  } else {
-    SETTINGS.longPressMenuFunction = BoardConfig::hasHomeKey() ? displayValue : displayValue + 1;
-  }
+  SETTINGS.longPressMenuFunction = longPressMenuStoredValue(displayValue);
 }
 
 inline SettingInfo buildLongPressMenuSetting() {

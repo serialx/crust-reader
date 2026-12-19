@@ -29,6 +29,8 @@ pub unsafe extern "C" fn xp_app_control_state(
         #[cfg(feature = "app-test")]
         Target::Session(_) => c"Session",
         #[cfg(not(feature = "app-test"))]
+        Target::Session(s) if s.as_ref().facts().kind == super::abi::SETTINGS => c"Settings",
+        #[cfg(not(feature = "app-test"))]
         Target::Session(_) => c"FileBrowser",
         Target::Home(_) => c"Home",
         Target::Settings(_) => c"Settings",

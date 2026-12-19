@@ -55,23 +55,31 @@ def qualify(im, ph, render_chain, input_prefixes, logger_bytes, limits):
             [root + p for p in ds if (p[-1] == "__assert_func") == fatal],
             ph["C_fatal"] - im.frame["__assert_func"] if fatal else 0,
         )
-    apply = im.one("SettingsActivity::applyUiSettingChange(")
+    session = "xp_ffi::app::settings::section::create" in im.frame
+    apply = "xp_settings_shell_theme_reload" if session else im.one("SettingsActivity::applyUiSettingChange(")
     change = im.one("UITheme::changeTheme(") if any(n.startswith("UITheme::changeTheme(") for n in im.blocks) else apply
     setter = im.one("UITheme::setTheme(")
     take = im.one("RenderLock::RenderLock(RenderLock::Mode)")
     give = "RenderLock::~RenderLock()"
     logger = "logPrintf(char const*, char const*, char const*, ...)"
-    prefixes = [
-        [*p[:-1], apply]
-        for p in input_prefixes
-        if apply in im.outgoing(p[-2])
-    ]
-    owners = {p[-2] for p in prefixes}
-    assert len(owners) == 2 and owners == {
-        n
-        for n, b in im.blocks.items()
-        if "<" + apply + ">" in b and apply in im.outgoing(n)
-    }
+    if session:
+        # Toggle and picker confirmation now share Visit::commit. The root
+        # also reloads the current theme on section return, without a change.
+        owners = {im.one("<xp_ui::settings::section::Visit>::commit::")}
+        assert len(input_prefixes) == 2 and {p[-1] for p in input_prefixes} == owners
+        prefixes = [p + [apply] for p in input_prefixes]
+    else:
+        prefixes = [
+            [*p[:-1], apply]
+            for p in input_prefixes
+            if apply in im.outgoing(p[-2])
+        ]
+        owners = {p[-2] for p in prefixes}
+        assert len(owners) == 2 and owners == {
+            n
+            for n, b in im.blocks.items()
+            if "<" + apply + ">" in b and apply in im.outgoing(n)
+        }
     for n in owners:
         link(n, apply)
     if change != apply:
@@ -157,6 +165,9 @@ def qualify(im, ph, render_chain, input_prefixes, logger_bytes, limits):
         im.bytes_at(int(a, 16), 64).split(b"\0")[0].decode()
         for a in re.findall(r"addi\s+a2,a2,-?\d+ # ([a-f0-9]+) <", im.blocks[setter])
     ]
+    # For a page-aligned format, addi a2,a2,0 disassembles as mv a2,a2.
+    for high in re.findall(r"lui\s+a2,0x(3c[0-9a-f]+)\n(?:[^\n]*\n){0,2}[^\n]*mv\s+a2,a2\n", im.blocks[setter]):
+        formats.append(im.bytes_at(int(high, 16) << 12, 64).split(b"\0")[0].decode())
     # UITheme.cpp:51-74. Four LOG_DBG selections and one unconditional
     # allocation error. The release build retains only the latter.
     expected = {"OOM: Lyra theme"}

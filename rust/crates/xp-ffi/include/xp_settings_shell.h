@@ -11,7 +11,7 @@ extern "C" {
 void xp_settings_shell_metrics(XpUiUtilityFacts* facts, XpUiSettingsLayout* layout);
 // Paint the themed header with version text.
 void xp_settings_shell_paint(const XpUiCommand* command, const char* title);
-void xp_settings_shell_theme_reload(void);
+void xp_settings_shell_theme_reload(bool change);
 
 #ifdef __cplusplus
 }

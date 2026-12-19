@@ -1,0 +1,3 @@
+const SettingsUiRow* rowAt(int i) const override {
+    return i >= 0 && static_cast<size_t>(i) < rowItems_.size() ? &rowItems_[i] : nullptr;
+  }

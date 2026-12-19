@@ -29,10 +29,26 @@ def main():
             (work / name).write_text(value + "\n")
 
         write("paint.inc", definition(chrome, "void SimpleScreenPresentation::paintChrome("))
-        write("section.inc", definition(settings, "void SettingsActivity::render(") + "\n" +
-              definition(settings, "void SettingsActivity::applyUiSettingChange("))
-        callback = definition(settings, "[this, valuePtr, sleepScreenChanged, quickResumeTimeoutChanged](int idx)")
-        write("confirm.inc", "optionPopup.onSelectCallback = " + callback + ";")
+        if len(sys.argv) > 1:
+            write("section.inc", definition(settings, "void SettingsActivity::render(") + "\n" +
+                  definition(settings, "void SettingsActivity::applyUiSettingChange("))
+            callback = definition(settings, "[this, valuePtr, sleepScreenChanged, quickResumeTimeoutChanged](int idx)")
+            write("confirm.inc", "optionPopup.onSelectCallback = " + callback + ";")
+        else:
+            # The Rust visit owns confirmation and the entry gate. Exercise the
+            # native writer it calls against the actual queued render loop.
+            shell = source("src/activities/settings/RustSettingsDrawing.cpp")
+            write("section.inc", definition(shell, "void xp_settings_shell_theme_reload(") + """
+void SettingsActivity::render(RenderLock&& lock) {
+  if (entryReady.load()) SettingsUiActivity::render(std::move(lock));
+}
+void SettingsActivity::applyUiSettingChange(uint8_t CrossPointSettings::*) {
+  xp_settings_shell_theme_reload(true);
+}""")
+            write("confirm.inc", """optionPopup.onSelectCallback = [this, valuePtr](int idx) {
+  SETTINGS.*valuePtr = idx;
+  applyUiSettingChange(valuePtr);
+};""")
         write("buttons.inc", definition(source("src/components/OptionPopup.h"), "bool handleButtons(") + definition(source("src/components/OptionPopup.h"), "void confirmSelection("))
         write("lock.inc", definition(manager, "runtime.render_lock = []() -> void*") + ";")
         write("frame.inc", definition(manager, "void ActivityManager::renderTaskLoop("))

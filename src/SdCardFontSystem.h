@@ -52,6 +52,8 @@ class SdCardFontSystem {
   bool recoverUiFont(const GfxRenderer& renderer);
 #endif
   const char* activeUiFontName() const { return uiFamily_; }
+  // Update native bookkeeping under RenderLock after a bind by either owner.
+  void uiFontBound(const char* name, bool success, bool vector);
   void releaseForStorage(const GfxRenderer& renderer);
   void refreshIfDirty() { registry_.refreshIfDirty(); }
 

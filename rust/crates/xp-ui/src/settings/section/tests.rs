@@ -48,6 +48,8 @@ enum Event {
 use Event::*;
 #[derive(Default)]
 struct Store {
+    reset: bool,
+    select: Option<(i32, u16)>,
     timeout: u8,
     screen: bool,
     trace: Vec<Event>,
@@ -55,6 +57,12 @@ struct Store {
     home_resets: usize,
 }
 impl Edits for Store {
+    fn reset_ui(&mut self) {
+        self.reset = true;
+    }
+    fn select(&mut self, i: i32, n: u16) {
+        self.select = Some((i, n));
+    }
     fn reset_home_input(&mut self) {
         self.home_resets += 1;
     }
@@ -104,9 +112,9 @@ impl Edits for Store {
     }
 }
 
-fn visit(section: u8, group: Group) -> (Visit<Heap>, Store) {
+fn visit(section: u8, group: Group) -> (Harness<Heap>, Store) {
     let mut store = Store::default();
-    let v = Visit::enter(section, group, &mut store).unwrap();
+    let v = Harness::enter(section, group, &mut store).unwrap();
     assert_eq!(store.trace, [Timeout(0), Rebuild]);
     store.trace.clear();
     (v, store)
@@ -124,13 +132,16 @@ fn entry_bounds_groups_and_allocation_failure_precede_any_writes() {
         ] {
             let mut store = Store::default();
             let allowed = raw < 6 && (g == Group::Root || raw == SECTION_CONTROLS);
-            assert_eq!(Visit::<Heap>::enter(raw, g, &mut store).is_some(), allowed);
+            assert_eq!(
+                Harness::<Heap>::enter(raw, g, &mut store).is_some(),
+                allowed
+            );
             assert_eq!(store.trace.is_empty(), !allowed);
         }
     }
     FAIL.with(|f| f.set(true));
     let mut store = Store::default();
-    assert!(Visit::<Heap>::enter(0, Group::Root, &mut store).is_none());
+    assert!(Harness::<Heap>::enter(0, Group::Root, &mut store).is_none());
     assert!(store.trace.is_empty());
 }
 
@@ -156,7 +167,7 @@ fn control_groups_share_long_press_and_keep_the_front_tail_order() {
         let mut result = Vec::new();
         visit(SECTION_CONTROLS, group).0.project(
             &all,
-            Device {
+            &Device {
                 caps: if touch { 24 } else { 8 },
                 touch,
                 ..Device::default()
@@ -236,7 +247,7 @@ fn shared_row_filters_insertions_and_capabilities() {
         let mut result = Vec::new();
         visit(id, super::Group::Root).0.project(
             &all,
-            Device {
+            &Device {
                 caps: 1 | 2 | 32,
                 calibrate: true,
                 ..Device::default()
@@ -364,7 +375,7 @@ fn pressed(button: u32) -> Input {
         ..Input::default()
     }
 }
-fn paint(v: &mut Visit<Heap>) -> Result<Publication, Error> {
+fn paint(v: &mut Harness<Heap>) -> Result<Publication, Error> {
     v.render(layout(), 6, &mut services(6), false, |_, _, _| true)
 }
 #[test]
@@ -412,7 +423,7 @@ fn back_stale_view_and_resident_retry() {
     assert_eq!(v.input(released(BACK), 6), InputResult::Back);
 }
 
-fn choose(v: &mut Visit<Heap>, store: &mut Store, row: Row) -> Action {
+fn choose(v: &mut Harness<Heap>, store: &mut Store, row: Row) -> Action {
     v.activate(0, &[row], store, None)
 }
 
@@ -592,6 +603,17 @@ fn font_rollbacks_and_reloads_do_not_write_settings() {
 }
 
 #[test]
+fn large_font_catalog_does_not_wrap_the_choice_to_default() {
+    let (mut v, mut s) = visit(SECTION_DISPLAY, Group::Root);
+    assert_eq!(choose(&mut v, &mut s, Row::UiFont), Action::UiFont);
+    assert_eq!(
+        v.visit.confirm(Some(256), Some(b"family"), &mut s),
+        Action::Changed
+    );
+    assert_eq!(s.trace[0], Font(b"family".to_vec()));
+}
+
+#[test]
 fn rejected_launch_and_child_back_have_distinct_save_policies() {
     for child in ACTION_REMAP_FRONT_BUTTONS..=ACTION_ABOUT {
         if child == ACTION_PLUGINS {
@@ -621,7 +643,7 @@ fn rejected_launch_and_child_back_have_distinct_save_policies() {
 fn language_from_projected_row_keeps_both_saves_before_rebuilding() {
     let (mut v, mut s) = visit(SECTION_GENERAL, Group::Root);
     let mut entries = Vec::new();
-    v.project(&[], Device::default(), |row| entries.push(row));
+    v.project(&[], &Device::default(), |row| entries.push(row));
     let Entry::Action(child) = entries[0] else {
         panic!()
     };
@@ -679,4 +701,127 @@ fn failed_growth_drops_hits_and_retries_the_requested_capacity() {
         Ok(Publication::Current)
     );
     assert!(visit.navigation.hits.is_some());
+}
+
+use crate::{
+    runtime::next_capacity,
+    scene::{Error, Scene},
+    settings::{
+        root::{Commands, Memory},
+        view,
+    },
+};
+
+struct Harness<M: Memory> {
+    visit: Visit,
+    commands: Commands<M>,
+    navigation: Navigation,
+}
+impl<M: Memory> core::ops::Deref for Harness<M> {
+    type Target = Visit;
+    fn deref(&self) -> &Visit {
+        &self.visit
+    }
+}
+impl<M: Memory> core::ops::DerefMut for Harness<M> {
+    fn deref_mut(&mut self) -> &mut Visit {
+        &mut self.visit
+    }
+}
+
+impl<M: Memory> Harness<M> {
+    fn enter(raw: u8, group: Group, store: &mut Store) -> Option<Self> {
+        let mut visit = Visit::new(raw, group)?;
+        let mut commands = Commands::new();
+        if !commands.reserve(48) {
+            return None;
+        }
+        visit.enter(store);
+        Some(Self {
+            visit,
+            commands,
+            navigation: Navigation::default(),
+        })
+    }
+    fn apply(&mut self, s: &mut Store) {
+        if core::mem::take(&mut s.reset) {
+            self.navigation.reset_ui();
+        }
+        if let Some((i, n)) = s.select.take() {
+            self.navigation.select(i, n);
+        }
+    }
+    fn activate(&mut self, i: u16, rows: &[Row], s: &mut Store, folder: Option<&[u8]>) -> Action {
+        if !self.navigation.accepts(i) {
+            return Action::None;
+        }
+        let action = self
+            .visit
+            .activate(i, rows.get(i as usize).copied(), s, folder);
+        self.apply(s);
+        action
+    }
+    fn confirm(&mut self, choice: Option<u8>, folder: Option<&[u8]>, s: &mut Store) -> Action {
+        let action = self.visit.confirm(choice.map(usize::from), folder, s);
+        self.apply(s);
+        action
+    }
+    fn input(&mut self, input: Input, count: u16) -> InputResult {
+        if self.visit.pending.is_some() {
+            return InputResult::Idle;
+        }
+        self.navigation.input(input, count)
+    }
+
+    // Snapshot once, including across capacity retries. Only a successful
+    // paint may replace the hit bank, even when layout itself succeeded.
+    fn render<R: view::Resources>(
+        &mut self,
+        mut layout: view::Layout,
+        count: u16,
+        rows: &mut R,
+        resident: bool,
+        paint: impl FnOnce(&Scene<'_>, &mut R, &mut Navigation) -> bool,
+    ) -> Result<Publication, Error> {
+        layout.kind = SECTION;
+        let nav = &mut self.navigation;
+        let snapshot = nav.state;
+        let mut next = snapshot;
+        let mut hits = hits::Layout::default();
+        let arena = &mut self.commands;
+        let mut capacity = arena.capacity();
+        let prepared = loop {
+            if !arena.reserve(capacity) {
+                break Err(Error::Capacity);
+            }
+            match view::prepare(
+                &snapshot,
+                &layout,
+                rows,
+                count,
+                arena.slice(),
+                &mut next,
+                &mut hits,
+            ) {
+                Err(Error::Capacity) => match next_capacity(capacity, 48, 16, 128) {
+                    Some(n) => capacity = n,
+                    None => break Err(Error::Capacity),
+                },
+                result => break result,
+            }
+        };
+        let prepared = prepared.inspect_err(|_| nav.reject(resident))?;
+        let scene = Scene {
+            commands: &arena.read()[..usize::from(prepared.command_count)],
+            text: &[],
+            interactions: &[],
+            generation: 1,
+            refresh: prepared.refresh,
+        };
+        if !paint(&scene, rows, nav) {
+            nav.reject(resident);
+            return Err(Error::StaleResource);
+        }
+        Ok(nav.publish(&next, snapshot.pending_scroll, hits))
+    }
 }

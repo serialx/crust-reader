@@ -122,6 +122,7 @@ pub union LaunchValue {
     pub keyboard: *const KeyboardLaunch,
     pub opds_server: u32,
     pub settings_section: u8,
+    pub settings_action: u8,
     pub transfer_join_network: u8,
     pub sleep_from_timeout: u8,
 }
@@ -155,6 +156,7 @@ pub enum LaunchPayload {
     Dialog(*const DialogLaunch),
     Keyboard(*const KeyboardLaunch),
     SettingsSection(u8),
+    SettingsChild(u8),
 }
 
 impl Launch {
@@ -174,6 +176,7 @@ impl Launch {
                     | (DIALOG, Dialog(_))
                     | (KEYBOARD, Keyboard(_))
                     | (SETTINGS_SECTION, SettingsSection(0..=5))
+                    | (SETTINGS_CHILD, SettingsChild(1..=17))
                     | (
                         LIBRARY
                             | OPDS_PICKER
@@ -201,6 +204,7 @@ impl Launch {
             Dialog(dialog) => LaunchValue { dialog },
             Keyboard(keyboard) => LaunchValue { keyboard },
             SettingsSection(settings_section) => LaunchValue { settings_section },
+            SettingsChild(settings_action) => LaunchValue { settings_action },
         };
         Self {
             kind,
@@ -821,6 +825,7 @@ pub const DIALOG: u8 = 16;
 pub const KEYBOARD: u8 = 17;
 pub const WIFI: u8 = 18;
 pub const SETTINGS_SECTION: u8 = 19;
+pub const SETTINGS_CHILD: u8 = 20;
 pub const ADOPT_REPLACE: u8 = 0;
 pub const ADOPT_PUSH: u8 = 1;
 pub const POP: u8 = 2;
@@ -837,14 +842,7 @@ pub const INPUT_POLLED: u8 = 12;
 pub const RESET_HOME_INPUT: u8 = 13;
 pub const BOOT_INPUT_STATE: u8 = 14;
 #[cfg(not(feature = "app-test"))]
-pub const PUSH_TEXT_SETTINGS: u8 = 15;
-#[cfg(not(feature = "app-test"))]
 pub const PICK_FIRMWARE: u8 = 16;
-#[cfg(not(feature = "app-test"))]
-pub const PUSH_KOREADER_SETTINGS: u8 = 17;
-#[cfg(not(feature = "app-test"))]
-pub const PUSH_BLE_SETTINGS: u8 = 18;
-pub const PUSH_OPDS_SETTINGS: u8 = 19;
 pub const MEMORY_DEFAULT: u8 = 0;
 #[cfg(not(all(feature = "band-only", target_os = "none")))]
 pub const MEMORY_PSRAM_ONLY: u8 = 1;

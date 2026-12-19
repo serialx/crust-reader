@@ -61,6 +61,12 @@ struct Entry {
 // The physical scan still uses root priority and direct child folders only.
 std::vector<Entry> scanPlugins();
 
+// Existing directory services with caller-owned storage for a Rust-driven scan.
+void beginScan(void*, const char* const*, XpPluginLocationOps*);
+size_t finishScan(void*);
+bool samplePlugin(void*, size_t, bool*, bool*, bool*);
+void keepPlugin(void*, size_t, size_t);
+
 // Raw on-disk probes used only for migration/bootstrap UI. These ignore the
 // global Plugin System switch and installation quarantine so recovery can still
 // detect pre-existing or interrupted plugin directories.

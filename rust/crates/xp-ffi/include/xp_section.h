@@ -1,0 +1,59 @@
+#pragma once
+#include "xp_ffi.h"
+#include "xp_plugin.h"
+
+// The field addresses point into the process-wide settings singleton.
+// Labels and dictionary names remain valid through release of the schema.
+// All sampling and publication is serialized by the section's render lock.
+struct XpSectionDescriptor {
+  uint8_t category, field;
+  bool text;
+  uint8_t control;
+  bool theme;
+};
+struct XpSectionField {
+  uint8_t* value;
+  const uint16_t* labels;
+  uint16_t name;
+  uint8_t kind, count, minimum, maximum, step, codeOffset;
+};
+struct XpSectionSchema {
+  const XpSectionDescriptor* descriptors;
+  const XpSectionField* fields;
+  size_t count, dictionaries;
+  const uint8_t* codes;
+};
+struct XpSectionFacts {
+  uint8_t *screen, *resume, *minutes, *plugins, *promptHidden, *metadata;
+  char *dictionary, *uiFont;
+  const uint16_t* actionLabels;
+  const uint16_t* titles;
+  int32_t fonts[3];
+  uint16_t calibration, prompt, measuring;
+  uint8_t caps;
+  bool touch, footnotes;
+};
+struct XpSectionPhysical {
+  void (*facts)(XpSectionFacts*);
+  void* (*open)(XpDictionaryRegistry*);
+  bool (*collect)(void*, XpSectionSchema*);
+  const char* (*folder)(const void*, size_t);
+  void (*close)(void*);
+  void (*number)(char*, const char*, unsigned);
+  const char* (*activeFont)();
+  void (*fontBound)(const char*, bool, bool);
+  bool (*disconnect)();
+  bool (*prepareRestart)();
+  void (*restart)();
+  bool (*calibrate)();
+  const char* (*option)(void*, unsigned);
+  void (*clear)();
+  void (*scan)(void*, const char* const*, XpPluginLocationOps*);
+  size_t (*finishScan)(void*);
+  bool (*plugin)(void*, size_t, bool*, bool*, bool*);
+  void (*keep)(void*, size_t, size_t);
+  XpPluginSubscriber* (*subscriptions)(void*, size_t, XpPluginSubscriptionOps*);
+  void (*releasePlugins)(void*);
+};
+
+extern "C" const XpSectionPhysical XP_SECTION_PHYSICAL;

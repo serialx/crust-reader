@@ -1,6 +1,10 @@
 #[cfg(not(test))]
 #[path = "../settings/actions.rs"]
 mod actions;
+#[cfg(not(feature = "app-test"))]
+pub(super) mod painted;
+#[cfg(not(feature = "app-test"))]
+pub(super) mod section;
 
 use super::{abi, app, App, Owner, StableOwner, Transition};
 use core::{
@@ -21,8 +25,24 @@ use xp_ui::{
 extern "C" {
     fn xp_settings_shell_metrics(facts: *mut xp_ui::utility::Facts, layout: *mut Layout);
     fn xp_settings_shell_paint(command: *const Command, title: *const core::ffi::c_char);
-    fn xp_settings_shell_theme_reload();
+    fn xp_settings_shell_theme_reload(change: bool);
 }
+// The native receipt holds this descriptor's address until command storage
+// is forgotten. Footer entries are mapped in place on each band preparation.
+#[repr(C)]
+pub(in crate::app) struct PaintedList {
+    pub commands: *mut xp_ui::scene::Command,
+    pub rows: *const xp_ui::settings::settings_ffi::DataRow,
+    pub title: *const core::ffi::c_char,
+    trailing: *const core::ffi::c_char,
+    pub footer: [*const core::ffi::c_char; 4],
+    pub capacity: u16,
+    pub count: u16,
+    pub section: u8,
+}
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(size_of::<PaintedList>() == 40);
+
 pub(super) struct NativeMemory;
 unsafe impl Memory for NativeMemory {
     #[cfg(test)]
@@ -177,7 +197,7 @@ unsafe impl Host for NativeHost {
         self.app.navigation.queue(Transition::Push(owner));
     }
     fn theme_reload(&self) {
-        unsafe { xp_settings_shell_theme_reload() };
+        unsafe { xp_settings_shell_theme_reload(false) };
     }
     #[inline(never)]
     fn log(&self, event: Log) {
@@ -305,6 +325,8 @@ pub(super) fn exit(root: &Settings) {
     root.exit();
 }
 
+// Frozen root tests supply a fake child at the old adoption seam.
+#[cfg(feature = "app-test")]
 #[inline(never)]
 pub(super) fn create_section(app: &App, launch: &abi::Launch) -> Option<Owner> {
     Section::from_byte(unsafe { launch.value.settings_section })?;

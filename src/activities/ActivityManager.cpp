@@ -150,14 +150,8 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
               return makeUniqueNoThrow<FullScreenMessageActivity>(
                   renderer, input, owned(launch->value.message.text),
                   static_cast<EpdFontFamily::Style>(launch->value.message.style));
-            case XP_APP_SETTINGS_SECTION: {
-              static_assert(static_cast<uint8_t>(SettingsSection::End) == 6);
-              if (launch->value.settings_section >= static_cast<uint8_t>(SettingsSection::End)) return nullptr;
-              auto section = makeUniqueNoThrow<SettingsActivity>(
-                  renderer, input, static_cast<SettingsSection>(launch->value.settings_section));
-              if (!section) LOG_ERR("SETTINGS", "OOM: SettingsActivity");
-              return section;
-            }
+            case XP_APP_SETTINGS_CHILD:
+              return createSettingsChild(renderer, input, static_cast<SettingAction>(launch->value.settings_action));
             default:
               return nullptr;
           }
@@ -356,11 +350,6 @@ bool ActivityManager::pushActivity(std::unique_ptr<Activity>&& activity) {
     return false;
   }
   return true;
-}
-bool ActivityManager::pushTextSettings() {
-  if (send({.kind = XP_APP_PUSH_TEXT_SETTINGS})) return true;
-  LOG_ERR("ACT", "Cannot open Text Settings");
-  return false;
 }
 void ActivityManager::popActivity() { send({.kind = XP_APP_POP}); }
 void ActivityManager::goToFileTransfer() { navigate({.kind = XP_APP_FILE_TRANSFER}); }

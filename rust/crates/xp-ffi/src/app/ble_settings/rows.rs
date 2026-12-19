@@ -32,21 +32,7 @@ const NOTES: [u16; 5] = [
     STR_BT_MAPPING_CLEARED,
 ];
 
-// The native receipt holds this descriptor's address until command storage
-// is forgotten. Footer entries are mapped in place on each band preparation.
-#[repr(C)]
-pub(super) struct PaintedList {
-    pub commands: *mut xp_ui::scene::Command,
-    pub rows: *const list::DataRow,
-    pub title: *const c_char,
-    trailing: *const c_char,
-    pub footer: [*const c_char; 4],
-    pub capacity: u16,
-    pub count: u16,
-    section: u8,
-}
-#[cfg(target_pointer_width = "32")]
-const _: () = assert!(size_of::<PaintedList>() == 40);
+use crate::app::settings::PaintedList;
 
 // The scan action precedes up to BleKeyboardHost::kMaxDiscovered peers.
 // Reserve the row descriptors in the owner. Only names grow with discovery.

@@ -13,6 +13,4 @@ pub mod view;
 #[cfg(test)]
 mod subtitle_tests;
 
-// The native floating interval still requires the shared list replay host.
-#[cfg(all(test, not(target_os = "none")))]
-mod section;
+pub mod section;

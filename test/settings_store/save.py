@@ -23,7 +23,7 @@ def check(args, flags, parent=False):
 namespace BoardConfig { inline bool hasTouch() { return hasHomeKey(); } }
 namespace UITheme { inline bool supportsCoverGrid() { return true; } }
 inline struct { bool present() const { return true; } } Frontlight;
-''' + info[info.index('enum class SettingType'):info.index('enum class ControlsGroup')]
+''' + info[info.index('enum class SettingType'):info.index('// Only children')]
         + header[header.index('inline std::vector<StrId> buildLongPressMenuValues'):header.index('// True if this board')])
     sources = [HERE/'Save.cpp']
     for name in ['SettingsList.cpp', 'CrossPointSettings.cpp']:

@@ -71,6 +71,8 @@ struct Var {
 // SD reads); call at boot and whenever plugins may have changed (plugin list
 // opened, web-server session ended).
 void refreshSubscriptions();
+XpPluginSubscriber* prepareSubscriptions(void*, size_t, XpPluginSubscriptionOps*);
+void releaseSubscriptions(void*);
 void refreshSubscriptions(const std::vector<PluginLocations::Entry>& entries);
 
 // True when at least one plugin subscribes to `e` (a few string compares).

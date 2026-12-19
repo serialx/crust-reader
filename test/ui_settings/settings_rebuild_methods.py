@@ -1,4 +1,4 @@
-"""Use the section's production row ownership with a deterministic settings catalog."""
+"""Exercise the frozen native section's row ownership with a deterministic settings catalog."""
 import sys
 from pathlib import Path
 
@@ -9,6 +9,10 @@ from extract import definition
 section = (root / "src/activities/settings/SettingsActivity.cpp").read_text()
 facade = (root / "src/activities/settings/SettingsUiActivity.cpp").read_text()
 header = (root / "src/activities/settings/SettingsActivity.h").read_text()
+if root.resolve() == Path(__file__).resolve().parents[2]:
+    frozen = Path(__file__).parent / "native_oracle"
+    section = (frozen / "SettingsActivity.methods.cpp.txt").read_text()
+    header = (frozen / "SettingsActivity.methods.h.txt").read_text()
 row_at = definition(header, "const SettingsUiRow* rowAt(int i) const override")
 row_at = row_at.replace("rowAt(int i) const override", "SettingsActivity::rowAt(int i) const")
 parts = [row_at, definition(section, "MappedInputManager::Labels SettingsActivity::footerLabels("),

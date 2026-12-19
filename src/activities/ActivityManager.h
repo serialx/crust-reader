@@ -77,7 +77,6 @@ class ActivityManager {
 
   // This will move current activity to stack instead of deleting it
   bool pushActivity(std::unique_ptr<Activity>&& activity);
-  bool pushTextSettings();
 
   // Remove the currentActivity, returning the last one on stack
   // Note: if popActivity() on last activity on the stack, we will goHome()

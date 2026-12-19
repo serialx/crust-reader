@@ -48,7 +48,40 @@
         "test/ui_settings/test_root_oracle.py"
       ],
       "retirement": "Remove when root lifecycle/allocation oracle is retired; production shared base stays live."
+    },
+    {
+      "file": "SettingsActivity.methods.h.txt",
+      "source": "src/activities/settings/SettingsActivity.h",
+      "revision": "def1419eb358b4771cb5315f01704d6852d6abb2",
+      "sha256": "d9275f230fdc297626817bd5734be3e47426f14bcc3e085ddf5952911e2392b1",
+      "bytes": 145,
+      "methods": [
+        "const SettingsUiRow* rowAt(int i) const override"
+      ],
+      "consumers": [
+        "test/ui_settings/settings_rebuild_methods.py"
+      ],
+      "retirement": "Keep the native section regression oracle while SettingsTarget exercises borrowed rows."
+    },
+    {
+      "file": "SettingsActivity.methods.cpp.txt",
+      "source": "src/activities/settings/SettingsActivity.cpp",
+      "revision": "def1419eb358b4771cb5315f01704d6852d6abb2",
+      "sha256": "35d84eb3406fd14d91ddb491534503b79f6279d51a7243b6b55001c16c7bcbf2",
+      "bytes": 7448,
+      "methods": [
+        "MappedInputManager::Labels SettingsActivity::footerLabels(",
+        "void SettingsActivity::rebuildSettings(",
+        "void SettingsActivity::render(",
+        "void SettingsActivity::rebuildRowItems(",
+        "bool SettingsActivity::buildRustScene("
+      ],
+      "consumers": [
+        "test/ui_settings/settings_rebuild_methods.py",
+        "test/ui_runtime/gate_adoption.py"
+      ],
+      "retirement": "Keep the native section regression oracle while SettingsTarget exercises borrowed rows."
     }
   ],
-  "total_bytes": 5903
+  "total_bytes": 13496
 }

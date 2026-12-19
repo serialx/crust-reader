@@ -13,9 +13,9 @@ bool prepareSilentRestartToHome();
 bool prepareSilentRestartToReader();
 void finishSilentRestart();
 
-void silentRestart();            // home screen
-void silentRestartToReader();    // currently-open EPUB (APP_STATE.openEpubPath)
-void silentRestartToSettings();  // settings screen
+void silentRestart();                   // home screen
+void silentRestartToReader();           // currently-open EPUB (APP_STATE.openEpubPath)
+bool prepareSilentRestartToSettings();  // settings screen
 // Reboot into the File Transfer > Join Network flow on a pristine heap, so the
 // WiFi + TLS working set has the contiguous RAM it needs on tight boards. A
 // no-op on touch boards (a soft reset would cycle their externally-powered

@@ -9,6 +9,8 @@
 namespace PluginLocations {
 namespace {
 struct Scan {
+  explicit Scan(const char* const* paths) : roots(paths) {}
+  const char* const* roots;
   std::vector<Entry> entries;
   std::vector<std::string> seen;
   HalFile root, entry;
@@ -20,7 +22,7 @@ struct Scan {
               auto& c = *static_cast<Scan*>(p);
               c.entry = HalFile{};
               c.root = HalFile{};
-              c.root = Storage.open(ROOTS[r]);
+              c.root = Storage.open(c.roots[r]);
               return c.root && c.root.isDirectory();
             },
             [](void* p) {
@@ -47,7 +49,7 @@ struct Scan {
             },
             [](void* p, size_t r) {
               auto& c = *static_cast<Scan*>(p);
-              c.current.dir = std::string(ROOTS[r]) + "/" + c.name;
+              c.current.dir = std::string(c.roots[r]) + "/" + c.name;
             },
             [](void* p, const char* marker) {
               return Storage.exists((static_cast<Scan*>(p)->current.dir + marker).c_str());
@@ -81,8 +83,38 @@ std::string find(const char* name, bool enabled, bool quarantine) {
   return std::move(context.path);
 }
 }  // namespace
+void beginScan(void* storage, const char* const* roots, XpPluginLocationOps* ops) {
+  static_assert(sizeof(Scan) <= 96 * sizeof(uintptr_t) && alignof(Scan) <= alignof(uintptr_t));
+  auto& scan = *new (storage) Scan(roots);
+  if (roots) {
+    scan.entries.reserve(8);
+    scan.seen.reserve(8);
+    *ops = scan.api();
+  }
+}
+
+size_t finishScan(void* storage) {
+  auto& scan = *static_cast<Scan*>(storage);
+  auto entries = std::move(scan.entries);
+  scan.~Scan();
+  return (new (storage) std::vector<Entry>(std::move(entries)))->size();
+}
+
+bool samplePlugin(void* storage, size_t i, bool* js, bool* device, bool* manifest) {
+  const auto& entry = (*static_cast<std::vector<Entry>*>(storage))[i];
+  *js = entry.hasPluginJs;
+  *device = entry.hasDevice;
+  *manifest = entry.hasManifest;
+  return isPluginQuarantined(entry.dir);
+}
+
+void keepPlugin(void* storage, size_t to, size_t from) {
+  auto& entries = *static_cast<std::vector<Entry>*>(storage);
+  entries[to] = std::move(entries[from]);
+}
+
 std::vector<Entry> scanPluginsOnDisk() {
-  Scan scan;
+  Scan scan(ROOTS);
   scan.entries.reserve(8);
   scan.seen.reserve(8);
   const auto ops = scan.api();
@@ -101,7 +133,7 @@ std::vector<Entry> scanPlugins() {
   return plugins;
 }
 bool anyPluginInstalledOnDisk() {
-  Scan scan;
+  Scan scan(ROOTS);
   const auto ops = scan.api();
   return xp_plugin_scan(&ops, true);
 }

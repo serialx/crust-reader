@@ -83,7 +83,9 @@ def add_opds_browser_routes(routes, one, bind, proof, functions, image):
     # Keyboard and details results return through Services::deliver_result.
     other = routes["r2-native-parent-handler-0-tlsf_malloc"]["segments"]
     returned = other[:other.index(DELIVER) + 1] + [SESSION + "returned"]
-    keyboard = returned + [SCREEN + "returned"]
+    keyboard = returned + [SCREEN + "returned", OPDS + "passphrase_entered"]
+    # download_book is inlined into the out-of-line details_returned.
+    details = returned + [SCREEN + "returned", OPDS + "details_returned", OPDS + "run_download"]
     loop = routes["native-filebrowser-admission"]["segments"][:6]
     fetch = [*loop, SESSION + "input", OWNER + "route", OWNER + "apply", SCREEN + "activate", OPDS + "navigate",
              OPDS + "start", OPDS + "fetch"]
@@ -96,10 +98,10 @@ def add_opds_browser_routes(routes, one, bind, proof, functions, image):
     add(PREFIX + "unlock-unwrap", keyboard + [OPDS + "request_unlock"] + unwrap, "loop",
         "LCP content key unwrap after the unlock POST")
 
-    # 2. Book download: details result -> transfer::run -> transfer::send -> engine (Kind::Download).
+    # 2. Book download: details result -> run_download -> transfer::run -> transfer::send -> engine (Kind::Download).
     run = SHELL_TRANSFER + "run::<xp_ffi::app::catalog::opds::Opds>"
     send = SHELL_TRANSFER + "send::<xp_ffi::app::catalog::opds::Opds>"
-    download = keyboard + [run, send]
+    download = details + [run, send]
     tail, sources["download"] = tails(native_download)
     add(PREFIX + "download", download + tail, "loop", "book download through the shell transfer::send")
     # The engine reports progress to Consumer.progress = progress::<S> (shell/transfer.rs:99).
@@ -122,7 +124,7 @@ def add_opds_browser_routes(routes, one, bind, proof, functions, image):
     bind(CHUNK, describe, "rust/crates/xp-ffi/src/http_transfer/opds.rs:58 (c.sink)(bytes), vtable +16")
     tail, sources["search-description"] = tails(rust_catalog)
     tail = tail[:tail.index(CHUNK) + 1]
-    add(PREFIX + "search-description", search + [HTTP + "transfer"] + tail + deepest(describe), "loop",
+    add(PREFIX + "search-description", search + [OPDS + "prepare_search", HTTP + "transfer"] + tail + deepest(describe), "loop",
         "OpenSearch description GET from the search keyboard")
 
     # 4. Implicit login: Opds::fetch -> Client::unauthorized -> Transport::hop.

@@ -67,6 +67,15 @@ fn download_result(code: u32) -> Download {
     }
 }
 
+/// The resolved request and file names of one book download.
+struct Plan {
+    url: Vec<u8>,
+    filename: Text,
+    path: Text,
+    url_text: Text,
+    server_name: bool,
+}
+
 impl Opds {
     /// downloadBook.
     pub(super) fn download_book(&mut self, shell: &Shell<Self>, book: details::Book) {
@@ -74,26 +83,32 @@ impl Opds {
             self.download_lcp(shell, book);
             return;
         }
+        self.run_download(shell, book);
+    }
+
+    /// downloadBook up to the transfer. Returns None after reporting a failure.
+    #[inline(never)]
+    fn plan_download(&mut self, shell: &Shell<Self>, book: &details::Book) -> Option<Plan> {
         shell.begin_download(book.title.bytes());
         let Some(mut url) = self
             .feed_url()
             .and_then(|feed| self.resolve(&feed, book.href.bytes()))
         else {
             shell.fail(STR_MEMORY_ERROR, b"");
-            return;
+            return None;
         };
         if book.indirect {
             match self.client().indirect(&url) {
                 Ok((resolved, _)) => url = resolved,
                 Err(_) => {
                     shell.fail(STR_OPDS_NOT_A_BOOK, b"");
-                    return;
+                    return None;
                 }
             }
         }
-        let Some(mut filename) = self.destination(book.author.bytes(), book.title.bytes()) else {
+        let Some(filename) = self.destination(book.author.bytes(), book.title.bytes()) else {
             shell.fail(STR_MEMORY_ERROR, b"");
-            return;
+            return None;
         };
         let format = browse::FilenameFormat::from_setting(unsafe { *(SERVERS.format)() });
         let server_name = format == browse::FilenameFormat::ServerFilename
@@ -104,39 +119,61 @@ impl Opds {
             filename.bytes()
         }) else {
             shell.fail(STR_MEMORY_ERROR, b"");
-            return;
+            return None;
         };
         let Ok(url_text) = Text::copy(&url) else {
             shell.fail(STR_MEMORY_ERROR, b"");
+            return None;
+        };
+        Some(Plan {
+            url,
+            filename,
+            path,
+            url_text,
+            server_name,
+        })
+    }
+
+    #[inline(never)]
+    fn run_download(&mut self, shell: &Shell<Self>, book: details::Book) {
+        // URL, indirect acquisition and file names are resolved in their
+        // own frame, which returns before the transfer starts.
+        // The book stays allocated until the download ends, as before the split.
+        let Some(mut plan) = self.plan_download(shell, &book) else {
             return;
         };
-        log(Log::Downloading, c(&url_text), c(&path), 0);
+        log(Log::Downloading, c(&plan.url_text), c(&plan.path), 0);
         self.release(shell);
 
         let mut disposition = Text::default();
-        let result = {
-            let Opds {
-                client, account, ..
-            } = self;
-            let client = client.as_mut().expect("client exists after enter");
-            let mut downloads = ShellDownloads {
-                shell,
-                dest: path.bytes(),
-                disposition: server_name.then_some(&mut disposition),
-            };
-            requests::download_book(client, account, &url, &mut downloads)
+        let disposition_out = plan.server_name.then_some(&mut disposition);
+        let Some(code) = self.transfer_book(shell, &plan.url, &plan.path, disposition_out) else {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return;
         };
-        let mut result = match result {
-            Ok(code) => download_result(code),
-            Err(_) => {
-                shell.fail(STR_MEMORY_ERROR, b"");
-                return;
-            }
-        };
+        let result = download_result(code);
+        self.store_download(shell, result, &disposition, &mut plan);
+    }
 
-        if result == Download::Ok && server_name {
+    /// The server file name rename, EPUB check and the final status.
+    #[inline(never)]
+    fn store_download(
+        &self,
+        shell: &Shell<Self>,
+        mut result: Download,
+        disposition: &Text,
+        plan: &mut Plan,
+    ) {
+        let Plan {
+            url,
+            filename,
+            path,
+            server_name,
+            ..
+        } = plan;
+        if result == Download::Ok && *server_name {
             let mut name = Vec::new();
-            match browse::server_filename(disposition.bytes(), &url, &mut name) {
+            match browse::server_filename(disposition.bytes(), url, &mut name) {
                 Ok(true) => {
                     let cut = filename
                         .bytes()
@@ -151,7 +188,7 @@ impl Opds {
                         shell.fail(STR_MEMORY_ERROR, b"");
                         return;
                     }
-                    filename = renamed;
+                    *filename = renamed;
                 }
                 Ok(false) => {}
                 Err(_) => {
@@ -160,17 +197,39 @@ impl Opds {
                 }
             }
             unsafe {
-                if !(IO.replace)(c(&path), c(&filename)) {
-                    log(Log::MoveFailed, c(&filename), ptr::null(), 0);
-                    (IO.remove)(c(&path));
+                if !(IO.replace)(c(path), c(filename)) {
+                    log(Log::MoveFailed, c(filename), ptr::null(), 0);
+                    (IO.remove)(c(path));
                     result = Download::FileError;
                 }
             }
         }
-        if result == Download::Ok && !self.verify(shell, &filename) {
+        if result == Download::Ok && !self.verify(shell, filename) {
             return;
         }
         shell.finish_download(result, b"");
+    }
+
+    /// The book transfer with its one sign-in retry. None means an
+    /// allocation failed.
+    #[inline(always)]
+    fn transfer_book(
+        &mut self,
+        shell: &Shell<Self>,
+        url: &[u8],
+        path: &Text,
+        disposition: Option<&mut Text>,
+    ) -> Option<u32> {
+        let Opds {
+            client, account, ..
+        } = self;
+        let client = client.as_mut().expect("client exists after enter");
+        let mut downloads = ShellDownloads {
+            shell,
+            dest: path.bytes(),
+            disposition,
+        };
+        requests::download_book(client, account, url, &mut downloads).ok()
     }
 
     /// verifyAndRegisterEpub.
@@ -194,6 +253,7 @@ impl Opds {
     }
 
     /// downloadLcpBook.
+    #[inline(never)]
     fn download_lcp(&mut self, shell: &Shell<Self>, book: details::Book) {
         shell.begin_download(book.title.bytes());
         let Some(license_url) = self
@@ -310,6 +370,7 @@ impl Opds {
     }
 
     /// The passphrase keyboard returned.
+    #[inline(never)]
     pub(super) fn passphrase_entered(&mut self, shell: &Shell<Self>, text: Option<&[u8]>) {
         let Some(pass) = text else {
             // Keep the book: without its key the reader shows the DRM message.

@@ -297,6 +297,7 @@ impl Opds {
     }
 
     /// The details page returned.
+    #[inline(never)]
     pub(super) fn details_returned(&mut self, shell: &Shell<Self>, result: ActivityResult) {
         let ActivityResult::Legacy(view) = result else {
             return;

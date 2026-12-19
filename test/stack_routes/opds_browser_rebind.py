@@ -204,11 +204,11 @@ def rebind_opds_browser(routes, one, bind, proof, slot, functions, blocks, image
     proof["retired OPDS browser sink tails"] = retired
 
     # The passphrase keyboard returns through Services::deliver_result to
-    # the shell. Opds::passphrase_entered is inlined into Screen::returned.
+    # the shell. Screen::returned calls the out-of-line Opds::passphrase_entered.
     returned = SESSION + "returned"
     bind(DELIVER, returned, SOURCE)
     other = routes["r2-native-parent-handler-0-tlsf_malloc"]["segments"]
-    base = other[:other.index(DELIVER) + 1] + [returned, SCREEN + "returned"]
+    base = other[:other.index(DELIVER) + 1] + [returned, SCREEN + "returned", OPDS + "passphrase_entered"]
     seen = []
     for label, route in routes.items():
         if not label.startswith("r2-native-parent-handler-6"):

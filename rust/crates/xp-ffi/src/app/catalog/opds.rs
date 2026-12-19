@@ -757,32 +757,12 @@ impl Screen for Opds {
             return;
         }
         shell.begin_loading();
-        if !self.ensure_template() {
-            shell.fail(STR_FETCH_FEED_FAILED, b"");
-            return;
+        // The description GET and URL work return before the feed fetch,
+        // so their frame is not live under the HTTP engine.
+        // The URL stays allocated until the fetch ends, as before the split.
+        if let Some(_url) = self.prepare_search(shell, query) {
+            self.start(shell);
         }
-        let Some(url) = self.search_url(query) else {
-            shell.fail(STR_FETCH_FEED_FAILED, b"");
-            return;
-        };
-        let (Ok(path), Ok(query), Ok(_)) = (
-            Text::copy(&url),
-            Text::copy(query),
-            self.history.try_reserve(1),
-        ) else {
-            shell.fail(STR_MEMORY_ERROR, b"");
-            return;
-        };
-        let previous = core::mem::replace(
-            &mut self.current,
-            Location {
-                path,
-                query: Text::default(),
-            },
-        );
-        self.history.push(previous);
-        self.set_query(shell, query);
-        self.start(shell);
     }
     #[inline(never)]
     fn download_finished(&mut self, shell: &Shell<Self>, _: bool) {
@@ -803,6 +783,37 @@ enum Pick {
 }
 
 impl Opds {
+    /// performSearch up to the fetch: template, URL, history and title.
+    /// Returns the search URL, or None after reporting a failure.
+    #[inline(never)]
+    fn prepare_search(&mut self, shell: &Shell<Self>, query: &[u8]) -> Option<Vec<u8>> {
+        if !self.ensure_template() {
+            shell.fail(STR_FETCH_FEED_FAILED, b"");
+            return None;
+        }
+        let Some(url) = self.search_url(query) else {
+            shell.fail(STR_FETCH_FEED_FAILED, b"");
+            return None;
+        };
+        let (Ok(path), Ok(query), Ok(_)) = (
+            Text::copy(&url),
+            Text::copy(query),
+            self.history.try_reserve(1),
+        ) else {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return None;
+        };
+        let previous = core::mem::replace(
+            &mut self.current,
+            Location {
+                path,
+                query: Text::default(),
+            },
+        );
+        self.history.push(previous);
+        self.set_query(shell, query);
+        Some(url)
+    }
     /// ensureSearchTemplate.
     fn ensure_template(&mut self) -> bool {
         if !self.template.is_empty() {

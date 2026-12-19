@@ -105,25 +105,7 @@ impl Editor {
         let child = match action {
             Action::Group(group) => create(self.app, SECTION_CONTROLS, group),
             Action::Interval => {
-                let mut d: abi::DialogLaunch = unsafe { core::mem::zeroed() };
-                d.kind = 1;
-                d.name = abi::Text::from_bytes(b"SleepTimeoutInterval");
-                d.interval = abi::DialogInterval {
-                    title: STR_TIME_TO_SLEEP,
-                    format: STR_SLEEP_TIMER_VALUE_FORMAT,
-                    boundary: STR_SLEEP_NEVER,
-                    initial: unsafe { *self.facts.minutes }.into(),
-                    minimum: 1,
-                    maximum: 31,
-                    small_step: 1,
-                    large_step: 5,
-                    edge_buttons: 0,
-                    reader: 0,
-                };
-                dialog::create_launch(&abi::Launch::new(
-                    abi::DIALOG,
-                    abi::LaunchPayload::Dialog(&d),
-                ))
+                super::sleep_timeout(unsafe { *self.facts.minutes }, self.facts.edge_buttons)
             }
             Action::Child(ACTION_OPDS_BROWSER) => {
                 return app::catalog::device::push_settings(self.app)

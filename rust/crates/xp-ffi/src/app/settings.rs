@@ -378,3 +378,25 @@ impl App {
         }
     }
 }
+
+pub(super) fn sleep_timeout(minutes: u8, edge_buttons: bool) -> Option<Owner> {
+    let mut d: abi::DialogLaunch = unsafe { core::mem::zeroed() };
+    d.kind = 1;
+    d.name = abi::Text::from_bytes(b"SleepTimeoutInterval");
+    d.interval = abi::DialogInterval {
+        title: STR_TIME_TO_SLEEP,
+        format: STR_SLEEP_TIMER_VALUE_FORMAT,
+        boundary: STR_SLEEP_NEVER,
+        initial: minutes.into(),
+        minimum: 1,
+        maximum: 31,
+        small_step: 1,
+        large_step: 5,
+        edge_buttons: edge_buttons.into(),
+        reader: 0,
+    };
+    super::dialog::create_launch(&abi::Launch::new(
+        abi::DIALOG,
+        abi::LaunchPayload::Dialog(&d),
+    ))
+}

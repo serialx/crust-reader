@@ -43,6 +43,7 @@ pub(super) struct Facts {
     pub caps: u8,
     pub touch: bool,
     pub footnotes: bool,
+    pub edge_buttons: bool,
 }
 
 type Raw = *mut c_void;

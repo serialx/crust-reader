@@ -31,7 +31,7 @@ struct XpSectionFacts {
   int32_t fonts[3];
   uint16_t calibration, prompt, measuring;
   uint8_t caps;
-  bool touch, footnotes;
+  bool touch, footnotes, edgeButtons;
 };
 struct XpSectionPhysical {
   void (*facts)(XpSectionFacts*);

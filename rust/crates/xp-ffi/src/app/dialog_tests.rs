@@ -159,6 +159,45 @@ pub(super) fn build_app() -> &'static App {
     app().unwrap()
 }
 #[test]
+fn sleep_timeout_uses_board_button_orientation() {
+    let _serial = APP_LOCK.lock().unwrap();
+    let app = build_app();
+    app.replace(app.adopt(context()).unwrap());
+    for (edge_buttons, button, expected) in [
+        (true, model::DOWN, 31),
+        (true, model::UP, 25),
+        (false, model::DOWN, 25),
+        (false, model::UP, 31),
+    ] {
+        let capture = RustParent {
+            app,
+            result: RefCell::new(None),
+        };
+        let child = settings::sleep_timeout(30, edge_buttons).unwrap();
+        app.navigation.queue(Transition::Push(child));
+        assert!(app.navigation.drain(&capture));
+        paint_current(app);
+        let Some(Target::Dialog(target)) = app.navigation.current() else {
+            panic!("sleep timeout dialog")
+        };
+        target.input(Input {
+            pressed: button,
+            ..Input::default()
+        });
+        target.input(Input {
+            released: model::CONFIRM,
+            ..Input::default()
+        });
+        assert!(app.navigation.drain(&capture));
+        assert_eq!(
+            capture.result.borrow_mut().take(),
+            Some(Some(dialog::Result::Interval(expected)))
+        );
+    }
+    cleanup();
+}
+
+#[test]
 fn dialog_real_app_install_results_failures_and_drop_once() {
     let _serial = APP_LOCK.lock().unwrap();
     let app = build_app();

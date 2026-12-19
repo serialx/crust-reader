@@ -4,6 +4,7 @@
 #include <GfxRenderer.h>
 #include <HalClock.h>
 #include <HalDisplay.h>
+#include <HalGPIO.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <WiFi.h>
@@ -146,7 +147,8 @@ void facts(XpSectionFacts* out) {
           0,
           capabilities(),
           BoardConfig::hasTouch(),
-          SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::FOOTNOTES};
+          SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::FOOTNOTES,
+          gpio.hasEdgeSideButtons()};
 #if FREEINK_DEVICE_EEGO_A4
   if (BoardConfig::isEegoA4()) {
     out->calibration = static_cast<uint16_t>(StrId::STR_EEGO_A4_CALIBRATE_DISPLAY);

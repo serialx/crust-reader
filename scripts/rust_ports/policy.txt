@@ -119,6 +119,9 @@ import XP_LIBRARY_STORAGE # Library inline HAL open and stat, sleep image cache 
 import XP_OPDS_STORAGE # Borrow OPDS rows, lock visits and the file, perform SD operations and sample folder and format and log failures. No Rust targets.
 import XP_CATALOG_PHYSICAL # Catalog shell: theme layout and tokens, search button and margins, radio and heap facts, transfer storage, progress-window sample, Home gesture, buffered header and page icon paint, clip and QR modules. No Rust targets.
 import XP_CATALOG_WINDOW # Catalog shell download progress window: one renderer.displayWindow slot; its display HAL continuation is bound by the physical XP_CATALOG_WINDOW line. No other callback into Rust.
+import XP_OPDS_BROWSER # OPDS browser leaves: SD operations, library build, LCP license parse and SDK crypto, release key and version strings, the temporary details cover and log lines. No Rust targets.
+import XP_OPDS_HTTP # One caller-owned HTTP client block: init lends the existing synchronous HTTP leaves; auth challenge, response headers, close and the download HalFile. No callback into Rust.
+import XP_OPDS_STORES # Lock and lend OPDS token and passphrase rows, edit them in place, HAL exists/read/write and log lines. No callback into Rust.
 import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffer, mutex and diagnostics. No callback into Rust.
 import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_FRONTLIGHT_PANEL # Borrow live settings fields and static masks, sample capabilities, set warmth, promote refresh and log. No callback into Rust.

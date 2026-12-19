@@ -25,6 +25,7 @@ class SecureHttpClient : public UrlClient {
   void addHeader(const std::string& name, const std::string& value);
   int GET(const DataCallback& sink) { return sendRequest("GET", nullptr, 0, sink); }
   int sendRequest(const char* method, const uint8_t* body, size_t len, const DataCallback& sink);
+  void setReply(const Reply& response) { reply = &response; }
   const Headers& getHeaders() const { return reply->headers; }
   std::string getHeader(const std::string& name) const;
 

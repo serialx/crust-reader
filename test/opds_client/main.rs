@@ -11,12 +11,9 @@ mod book_io {
         c.is_ascii_whitespace()
     }
 }
-use http::{opds::Http, Bytes, Leaves};
+use http::{opds::Http, Bytes};
 use opds::{client::*, Blocks, Error};
-use std::{
-    alloc::{GlobalAlloc, Layout, System},
-    ffi::c_void,
-};
+use std::alloc::{GlobalAlloc, Layout, System};
 use visit::{adapter::Catalog, browser::Client as _, Store};
 
 extern "C" {
@@ -24,8 +21,6 @@ extern "C" {
     fn freeRust(n: usize);
     fn traceNumber(n: u32);
     fn traceField(b: Bytes);
-    fn currentChallenge(p: *mut c_void) -> Bytes;
-    fn headerAt(p: *mut c_void, index: usize, k: *mut Bytes, v: *mut Bytes) -> bool;
     fn tokenWrite();
 }
 struct Meter;
@@ -188,29 +183,12 @@ fn run(input: [&[u8]; 9], http: Http, wolf: bool) -> Result<(), Error> {
     Ok(())
 }
 
-unsafe fn current(p: *mut c_void) -> Bytes {
-    currentChallenge(p)
-}
-// All arguments are call-duration loans. The script owns exactly nine
-// immutable spans, exclusive client storage and the physical leaf table.
+// The script lends nine immutable spans for this call.
 #[no_mangle]
-unsafe extern "C" fn candidate(
-    input: *const [Bytes; 9],
-    leaves: &Leaves,
-    storage: *mut c_void,
-    wolf: bool,
-) -> bool {
-    let http = Http::new(
-        leaves,
-        storage,
-        current,
-        |p, i| {
-            let (mut k, mut v) = (Bytes::EMPTY, Bytes::EMPTY);
-            headerAt(p, i, &mut k, &mut v).then_some((k, v))
-        },
-        || Blocks::HOST,
-        |phase| number(phase as u32),
-    );
+unsafe extern "C" fn candidate(input: *const [Bytes; 9], wolf: bool) -> bool {
+    let Ok(http) = Http::new(|| Blocks::HOST, |phase| number(phase as u32)) else {
+        return false;
+    };
     match run((*input).map(|s| s.slice()), http, wolf) {
         Ok(()) => true,
         Err(Error::Allocation) => false,
@@ -218,10 +196,17 @@ unsafe extern "C" fn candidate(
     }
 }
 
-// Caller supplies five writable size_t slots.
+// Caller supplies five writable size_t slots and rejects the first begin.
 #[no_mangle]
-unsafe extern "C" fn hostSizes(sizes: *mut [usize; 5]) {
+unsafe extern "C" fn hostChecks(sizes: *mut [usize; 5]) {
     use std::mem::size_of;
+    let mut http = Http::new(|| Blocks::HOST, |_| unreachable!()).unwrap();
+    let request =
+        opds::auth::Login::start(b"https://fixture.invalid/", b"", b"", b"fixture").unwrap();
+    assert!(matches!(
+        http.hop(request, opds::auth::TIMEOUT_MS),
+        Err(Error::Invalid)
+    ));
     *sizes = [
         size_of::<Client<Http>>(),
         size_of::<Auth>(),

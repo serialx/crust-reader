@@ -7,9 +7,11 @@
 
 #include <array>
 #include <cassert>
+#include <cstring>
 #include <iostream>
 
 #include "../opds_auth/Script.h"
+#include "Physical.h"
 
 namespace {
 using namespace freeink::opds;
@@ -17,6 +19,7 @@ using Fields = std::array<std::string, 9>;
 using Bytes = XpHttpBytes;
 using Native = XpHttpNativeText;
 bool active;
+bool rejectBegin;
 bool implicit;
 size_t allocations, failAt, writes;
 size_t rustLive;
@@ -106,18 +109,29 @@ void oracle(const Fields& in) {
     auth(client.downloadAuth(target));
 }
 
-bool acquire(void*, Native url) {
+freeink::SecureHttpClient& client(void* storage) {
+  return *std::launder(
+      reinterpret_cast<freeink::SecureHttpClient*>(static_cast<httptransfer::ClientStorage*>(storage)->bytes));
+}
+
+bool acquire(void* storage, Native url) {
   assert(!active);
+  new (static_cast<httptransfer::ClientStorage*>(storage)->bytes) freeink::SecureHttpClient;
   if (reload && checking) {
     if (step == 0) firstGet = rustLive;
     if (step == 1) assert(rustLive == firstGet);  // old arena, rows and links are gone before TLS
   }
   active = true;
+  if (rejectBegin) {
+    rejectBegin = false;
+    return false;
+  }
   record(url.bytes);
   return true;
 }
-void release(void*) {
+void release(void* storage) {
   assert(active);
+  std::destroy_at(&client(storage));
   active = false;
 }
 void configure(void*, const XpHttpSdkConfiguration* c) {
@@ -144,6 +158,7 @@ int32_t send(void* storage, const char* method, Bytes body, const XpHttpAttemptC
   field(method);
   record(body);
   last = &script[step++];
+  client(storage).setReply(*last);
   // Fault model: body delivery began under 200, then the final result
   // changed. Exercise reset after a finalized parser and FetchFailed.
   const bool late = last->status == 1401 || last->status == 1500;
@@ -209,22 +224,61 @@ void freeRust(size_t n) {
   rustLive -= n;
   live -= n;
 }
-Bytes currentChallenge(void* p) { return bytes(*static_cast<httptransfer::ClientStorage*>(p)->challenge); }
-bool headerAt(void*, size_t i, Bytes* name, Bytes* value) {
-  assert(active);
-  if (i >= last->headers.size()) return false;
-  auto& h = last->headers[i];
-  *name = bytes(h.first);
-  *value = bytes(h.second);
-  return true;
+bool candidate(const Bytes*, bool);
+void hostChecks(size_t* sizes);
 }
-bool candidate(const Bytes*, const XpHttpLeaves*, void*, bool);
-void hostSizes(size_t* sizes);
+
+namespace {
+void checkLoans() {
+  alignas(uintptr_t) std::byte block[124 * sizeof(uintptr_t)];
+  const XpHttpLeaves* leaves = nullptr;
+  const auto& api = XP_OPDS_HTTP;
+  assert(!api.init(block, 1, &leaves));
+  assert(!api.init(block + 1, sizeof(block) - 1, &leaves));
+  assert(!leaves);
+  void* handle = api.init(block, sizeof(block), &leaves);
+  assert(handle && leaves == &httptransfer::leaves());
+  auto& storage = *static_cast<httptransfer::ClientStorage*>(handle);
+  assert(!storage.challenge && !storage.disposition);
+  api.challenge(handle, true);
+  *storage.challenge = "sample";
+  assert(api.challenge(handle, false).length == 6 && !storage.challenge);
+  assert(api.challenge(handle, true).length == 0);
+  assert(api.challenge(handle, false).length == 0);
+
+  for (size_t count : {64, 0, 2}) {
+    freeink::Reply reply{};
+    for (size_t i = 0; i < count; ++i) reply.headers.emplace_back("repeat", std::string(48, 'a' + i % 26));
+    new (storage.bytes) freeink::SecureHttpClient;
+    client(handle).setReply(reply);
+    const auto baseline = live;
+    Bytes key{}, value{};
+    for (size_t i = 0; i < count; ++i) {
+      assert(api.at(handle, i, &key, &value));
+      // Mutating the fake after the first lookup must not affect any view.
+      if (i == 0) {
+        for (auto& h : reply.headers) h.second.front() = '!';
+      }
+      assert(key.length == 6 && std::memcmp(key.data, "repeat", 6) == 0);
+      assert(value.length == 48 && value.data[0] == 'a' + i % 26);
+    }
+    assert(!api.at(handle, count, &key, &value));
+    api.close(handle);
+    assert(live == baseline);
+    std::destroy_at(&client(handle));
+  }
+  api.destroy(handle);
 }
+}  // namespace
+
 int main(int argc, char** argv) {
   if (argc == 2 && std::string_view(argv[1]) == "--sizes") {
     size_t sizes[5];
-    hostSizes(sizes);
+    const size_t baseline = live;
+    checkLoans();
+    rejectBegin = true;
+    hostChecks(sizes);
+    assert(!rejectBegin && !active && live == baseline && rustLive == 0);
     std::cout << "SDK client/auth/result " << sizeof(OpdsClient) << " " << sizeof(HttpAuth) << " " << sizeof(HttpResult)
               << "\n";
     std::cout << "Rust client/auth/result/http/login";
@@ -273,13 +327,8 @@ int main(int argc, char** argv) {
       failAt = fault;
       trace.clear();
       peak = baseline;
-      {
-        httptransfer::ClientStorage storage;
-        std::string challengeValue;
-        storage.challenge = &challengeValue;
-        const bool ok = candidate(input.data(), &httptransfer::leaves(), &storage, wolf);
-        assert(ok == (fault == 0));
-      }
+      const bool ok = candidate(input.data(), wolf);
+      assert(ok == (fault == 0));
       assert(!active && live == baseline && rustLive == 0);
       if (fault) assert(!writes && allocations == fault);
     };

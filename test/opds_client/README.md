@@ -13,6 +13,15 @@ socket framing. Basic is recorded as the two arguments to setBasicAuth.
 The SDK's implicit path uses the separate OPDS auth fake. Rust uses one
 physical send and borrows ordered header pairs before release.
 
+The host-only `XP_OPDS_HTTP` table in `Physical.cpp` initializes one block
+allocated by Rust and lends the existing HTTP leaves. Only the client
+fixture supplies that table. Its diagnostics discard all arguments.
+The startup checks reject short and misaligned blocks, verify that a
+failed begin releases its client, reset the challenge, and reuse a block
+for 64, zero and two headers. They mutate the source after the first
+lookup to check that the ordered snapshot owns its bytes. Each response
+must release that snapshot before the next client can be acquired.
+
 Each case compares binary records in memory, including ordered requests,
 chunk cancellation, phases, status, links, rows, auth state, token writes
 and independent download credentials. The synthetic late failures change
@@ -25,5 +34,9 @@ Rust allocations failed individually. The meter counts live requested
 C++ new and Rust allocator bytes, including simultaneous old and new
 storage during growth. It excludes script and trace storage, stack, C
 library malloc outside new, padding, TLS and the real socket/header store.
-The script retains the response headers for both clients. The native SDK
-getHeaders copy must be budgeted separately when switching the firmware.
+The script retains the original headers. The Rust column also includes
+the native snapshot and a 124-word client block (992 bytes on a 64-bit
+host, 496 on C3). The SDK column uses a fake that returns a reference.
+The pinned SDK copies the headers by value in `SecureHttpClient.h` lines
+407–412. Its vector and string allocations can still abort on firmware
+with exceptions disabled. The fault sweep covers Rust allocations only.

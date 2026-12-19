@@ -1,6 +1,7 @@
 //! Typed OPDS requests on the existing HTTP owner. Host preparation only.
 //! The owner of the client storage lends it exclusively for this visit.
-//! The header iterator is a proposed physical leaf, not a shipped import.
+#[path = "opds/physical.rs"]
+mod physical;
 use super::{
     abi::*,
     text::{self, Pool, Text},
@@ -15,15 +16,13 @@ use core::{ffi::c_void, ptr};
 extern crate alloc;
 use alloc::vec::Vec;
 
-pub struct Http<'a> {
+pub struct Http {
     // The browser reads the last catalog answer after a failed login.
     // Direct form posts and implicit hops leave these values alone.
     pub last_status: i32,
     pub last_redirected: bool,
-    leaves: &'a Leaves,
-    storage: *mut c_void,
-    challenge: unsafe fn(*mut c_void) -> Bytes,
-    header: unsafe fn(*mut c_void, usize) -> Option<(Bytes, Bytes)>,
+    leaves: &'static Leaves,
+    storage: physical::Storage,
     blocks: fn() -> Blocks,
     notify: fn(Phase),
 }
@@ -59,31 +58,17 @@ unsafe extern "C" fn chunk(p: *mut c_void, bytes: Bytes) -> bool {
     c.stopped = !(c.sink)(bytes.slice());
     !c.stopped
 }
-impl<'a> Http<'a> {
-    /// # Safety
-    /// The table and every referenced leaf must be live for the visit.
-    /// Storage is an exclusive loan of a native ClientStorage with a
-    /// challenge output. Its challenge bytes survive release. Header
-    /// spans from one hop remain valid until release. No callback may
-    /// retain a request, re-enter this client or unwind.
-    pub unsafe fn new(
-        leaves: &'a Leaves,
-        storage: *mut c_void,
-        challenge: unsafe fn(*mut c_void) -> Bytes,
-        header: unsafe fn(*mut c_void, usize) -> Option<(Bytes, Bytes)>,
-        blocks: fn() -> Blocks,
-        notify: fn(Phase),
-    ) -> Self {
-        Self {
+impl Http {
+    pub fn new(blocks: fn() -> Blocks, notify: fn(Phase)) -> Result<Self, Error> {
+        let (storage, leaves) = physical::Storage::new()?;
+        Ok(Self {
             last_status: 0,
             last_redirected: false,
             leaves,
             storage,
-            challenge,
-            header,
             blocks,
             notify,
-        }
+        })
     }
 
     #[inline(never)]
@@ -145,12 +130,20 @@ impl<'a> Http<'a> {
             last_redirected: &mut self.last_redirected,
             capture_error_body: get.capture_error,
             downgrade_redirects: false,
-            client_storage: self.storage,
+            client_storage: self.storage.raw(),
             file_storage: ptr::null_mut(),
         };
+        if get.capture_error {
+            self.storage.arm();
+        }
         let ok = transfer::xp_http_transfer_retire_n5_n6_c2_c4_b2(&request, self.leaves) == 0;
-        let challenge = if get.capture_error && !context.stopped {
-            copy((self.challenge)(self.storage).slice())?
+        let challenge = if get.capture_error {
+            let answer = self.storage.answer();
+            if context.stopped {
+                Vec::new()
+            } else {
+                copy(answer)?
+            }
         } else {
             Vec::new()
         };
@@ -166,7 +159,7 @@ impl<'a> Http<'a> {
     }
 }
 
-impl Transport for Http<'_> {
+impl Transport for Http {
     fn phase(&mut self, phase: Phase) {
         (self.notify)(phase)
     }
@@ -231,14 +224,8 @@ impl Transport for Http<'_> {
             let slots = text::slots::<3>();
             let pool = Pool::new(&*self.leaves.text, &slots);
             let url = pool.copy(span(request.url()));
-            let opened = (sdk.acquire)(self.storage, url.native());
-            let result = if opened {
-                self.single(request, timeout_ms, sdk, &pool)
-            } else {
-                Err(Error::Invalid)
-            };
-            (sdk.release)(self.storage);
-            result
+            let mut response = physical::Response::acquire(&mut self.storage, sdk, url.native())?;
+            Self::single(&mut response, request, timeout_ms, &pool)
         }
     }
 }
@@ -246,23 +233,24 @@ impl Transport for Http<'_> {
 unsafe extern "C" fn receive(p: *mut c_void, bytes: Bytes, _: *const Facts) -> bool {
     (*p.cast::<Capture>()).append(bytes.slice(), MAX_PAGE)
 }
-impl Http<'_> {
+impl Http {
     // Called exclusively between acquire and release. All borrowed headers
     // expire at release and Login::respond retains only owned fields.
     unsafe fn single<'a>(
-        &self,
+        response: &mut physical::Response,
         request: Login<'a>,
         timeout_ms: u32,
-        sdk: &SdkLeaves,
         pool: &Pool,
     ) -> Result<Next<'a>, Error> {
+        let sdk = response.sdk;
+        let storage = response.storage.raw();
         let mut headers = request.headers();
         // configure appends the build version to this prefix.
         let (_, agent) = headers.next().unwrap();
         let prefix = b"CrossPoint-ESP32-";
         debug_assert!(agent.starts_with(prefix));
         (sdk.configure)(
-            self.storage,
+            storage,
             &Configuration {
                 timeout_ms,
                 insecure: true,
@@ -275,7 +263,7 @@ impl Http<'_> {
         for (name, value) in headers.by_ref() {
             let key = pool.copy(span(name));
             let value = pool.copy(span(value));
-            (sdk.add_header)(self.storage, key.native(), value.native());
+            (sdk.add_header)(storage, key.native(), value.native());
         }
         drop(headers);
         let mut page = Capture::default();
@@ -290,21 +278,14 @@ impl Http<'_> {
             c"POST"
         };
         let status = (sdk.send)(
-            self.storage,
+            storage,
             method.as_ptr(),
             span(request.body()),
             &callbacks,
             &mut Facts::default(),
         );
         let page = page.finish()?;
-        let mut fields = Vec::new();
-        while let Some((name, value)) = (self.header)(self.storage, fields.len()) {
-            if fields.len() == 64 {
-                return Err(Error::Invalid);
-            }
-            fields.try_reserve(1)?;
-            fields.push((name.slice(), value.slice()));
-        }
+        let fields = response.headers()?;
         request.respond(status, &fields, &page)
     }
 }

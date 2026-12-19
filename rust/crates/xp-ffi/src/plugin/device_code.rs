@@ -49,7 +49,7 @@ impl Paths {
 }
 
 // Match pluginhttp::variantToString, including signed integers and -0.
-fn variant(value: Value<'_>) -> Result<Vec<u8>, Failure> {
+pub(super) fn variant(value: Value<'_>) -> Result<Vec<u8>, Failure> {
     let mut bytes = Vec::new();
     if value.kind == Kind::String {
         let mut failed = false;

@@ -49,3 +49,6 @@ pub unsafe extern "C" fn xp_wifi_guard_exit_retire_n7_s1_s2_w3b(
         );
     }
 }
+
+#[cfg(all(test, feature = "app-test"))]
+pub(crate) use abi::RadioLeaves;

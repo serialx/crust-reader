@@ -1,0 +1,345 @@
+//! Decode only the fields used by the catalog, from the same bounded slice
+//! views as the plugin policy. Missing and explicit null differ for requires.
+use super::*;
+
+pub fn text(v: Value, default: &[u8]) -> Option<Bytes> {
+    if v.kind == Kind::String {
+        device_code::variant(v).ok()
+    } else {
+        join(&[default])
+    }
+}
+fn field(v: Value, key: &[u8]) -> Option<Bytes> {
+    text(v.member(key), b"")
+}
+
+fn headers(v: Value) -> Option<Fields> {
+    let mut out = Fields::new();
+    v.unique_members(|k, v| {
+        out.try_reserve(1).map_err(|_| Error::Sink)?;
+        out.push((
+            join(&[c_prefix(&k.decoded()?)]).ok_or(Error::Sink)?,
+            text(v, b"").ok_or(Error::Sink)?,
+        ));
+        Ok(())
+    })
+    .ok()?;
+    Some(out)
+}
+fn spec(v: Value, method: &[u8]) -> Option<Spec> {
+    Some(Spec {
+        url: field(v, b"url")?,
+        method: text(v.member(b"method"), method)?,
+        body: field(v, b"body")?,
+        headers: headers(v.member(b"headers"))?,
+    })
+}
+
+fn csv(value: &[u8]) -> impl Iterator<Item = &[u8]> {
+    value.split(|&c| c == b',').map(|mut s| {
+        while matches!(s.first(), Some(b' ' | b'\t')) {
+            s = &s[1..]
+        }
+        while matches!(s.last(), Some(b' ' | b'\t')) {
+            s = &s[..s.len() - 1]
+        }
+        s
+    })
+}
+impl Identity<'_> {
+    pub fn compatible(&self, family: &[u8], minimum: &[u8], requires: &[u8]) -> bool {
+        let api = || {
+            let start = minimum
+                .iter()
+                .position(|b| !matches!(b, b' ' | 9..=13))
+                .unwrap_or(minimum.len());
+            core::str::from_utf8(&minimum[start..])
+                .ok()?
+                .parse::<i32>()
+                .ok()
+        };
+        (family.is_empty() || csv(family).any(|f| f == self.family))
+            && (minimum.is_empty() || api().is_some_and(|n| (0..=self.api).contains(&n)))
+            && (requires.is_empty()
+                || csv(requires).all(|r| !r.is_empty() && csv(self.capabilities).any(|c| r == c)))
+    }
+    fn supports(&self, v: Value) -> bool {
+        v.bytes.is_empty()
+            || (v.kind == Kind::Array
+                && v.elements().enumerate().all(|(i, c)| {
+                    i < 32
+                        && text(c, b"").is_some_and(|cap| {
+                            !cap.is_empty() && csv(self.capabilities).any(|k| k == cap)
+                        })
+                }))
+    }
+}
+
+pub struct List {
+    pub title: Bytes,
+    pub url: Bytes,
+    pub id: Bytes,
+    pub body: Bytes,
+    pub notice_id: Bytes,
+    pub heading: Bytes,
+    pub message: Bytes,
+    pub confirm: Bytes,
+    pub cancel: Bytes,
+}
+fn lists(array: Value, identity: &Identity, mapping: Option<&[Bytes; 4]>) -> Option<Vec<List>> {
+    let mut out = Vec::new();
+    for row in array.elements() {
+        if mapping.is_some() && out.len() == 64 {
+            break;
+        }
+        let value =
+            |i: usize, k: &[u8]| mapping.map_or_else(|| row.member(k), |m| resolve(row, &m[i]));
+        if !identity.supports(value(3, b"requires")) {
+            continue;
+        }
+        let get = |i, k| {
+            if mapping.is_some() || i == 2 {
+                device_code::variant(value(i, k)).ok()
+            } else {
+                text(value(i, k), b"")
+            }
+        };
+        let title = get(0, b"title")?;
+        let url = get(1, b"url")?;
+        let id = get(2, b"id")?;
+        if title.is_empty() || (mapping.is_some() && url.is_empty() && id.is_empty()) {
+            continue;
+        }
+        let n = row.member(b"notice");
+        let mut notice_id = field(n, b"id")?;
+        if n.member(b"once").kind != Kind::Bool(true)
+            || notice_id.len() > 64
+            || !notice_id
+                .iter()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(b))
+        {
+            notice_id.clear()
+        }
+        out.try_reserve(1).ok()?;
+        out.push(List {
+            title,
+            url,
+            id,
+            body: field(row, b"body")?,
+            notice_id,
+            heading: field(n, b"title")?,
+            message: field(n, b"message")?,
+            confirm: field(n, b"confirm")?,
+            cancel: field(n, b"cancel")?,
+        });
+    }
+    Some(out)
+}
+
+pub struct Document {
+    pub token_file: Bytes,
+    pub token_path: Bytes,
+    pub config_file: Bytes,
+    pub browse: Spec,
+    pub index: Spec,
+    pub search: Spec,
+    pub download: Spec,
+    pub auth: Spec,
+    pub poll: Spec,
+    pub password: bool,
+    pub device_code: bool,
+    pub paths: Paths,
+    pub grant_path: Bytes,
+    pub lists: Vec<List>,
+    pub fixed: usize,
+    pub list_origin: Bytes,
+    pub list_items: Bytes,
+    pub mapping: [Bytes; 4],
+    pub items: Bytes,
+    pub fields: [Bytes; 6],
+    pub compatibility: [Bytes; 3],
+    pub details: [Bytes; 5],
+    pub page_size: usize,
+    pub xml: bool,
+    pub item: Bytes,
+    pub container: Bytes,
+    pub extensions: Vec<Bytes>,
+    pub skip_self: bool,
+    pub resolve_urls: bool,
+    pub url_path: Bytes,
+    pub user: Bytes,
+    pub pass: Bytes,
+    pub dest: Bytes,
+    pub filename: Bytes,
+    pub files: Bytes,
+    pub subdir: Bytes,
+    pub sidecar_path: Bytes,
+    pub sidecar_body: Bytes,
+}
+
+impl Document {
+    pub fn parse(raw: &[u8], dir: &[u8], identity: &Identity) -> Option<Self> {
+        if raw.len() > 8192 {
+            return None;
+        }
+        let doc = Value::parse(raw, MAX_DEPTH).ok()?;
+        let path = |v: Value| {
+            let p = text(v, b"")?;
+            if unsafe { xp_plugin_relative(Span::new(&p)) } {
+                join(&[dir, b"/", &p])
+            } else {
+                Some(p)
+            }
+        };
+        let token = doc.member(b"token");
+        let b = doc.member(b"browse");
+        let browse = spec(b, b"GET")?;
+        if browse.url.is_empty() {
+            return None;
+        }
+        let xml = field(b, b"format")? == b"xml";
+        let f = b.member(b"fields");
+        let compat = b.member(b"compatibility");
+        let l = b.member(b"lists_fields");
+        let fixed = lists(b.member(b"lists"), identity, None)?;
+        let dl = doc.member(b"download");
+        let bundle = dl.member(b"bundle");
+        let sidecar = dl.member(b"sidecar");
+        let dest = path(dl.member(b"dest_dir"))?;
+        if !dest.is_empty() && !allowed(&dest) {
+            return None;
+        }
+        let mut download = spec(dl, b"GET")?;
+        if xml && download.url.is_empty() {
+            download.url = join(&[b"{url}"])?
+        }
+        let mut extensions = Vec::new();
+        for ext in b
+            .member(b"extensions")
+            .elements()
+            .filter(|v| v.kind == Kind::String)
+        {
+            extensions.try_reserve(1).ok()?;
+            extensions.push(text(ext, b"")?);
+        }
+        let author = field(f, b"author")?;
+        let version = field(f, b"version")?;
+        let mapped = |key: &[u8], default: &[u8]| {
+            let s = field(f, key)?;
+            if !version.is_empty() && s.is_empty() {
+                join(&[default])
+            } else {
+                Some(s)
+            }
+        };
+        let description = mapped(b"description", b"description")?;
+        let mut by = field(f, b"detail_author")?;
+        if by.is_empty() {
+            by = join(&[&author])?
+        }
+        if !version.is_empty() && (by.is_empty() || by == description) {
+            by = join(&[b"author"])?
+        }
+        let details = [
+            by,
+            description,
+            mapped(b"repository", b"repository")?,
+            mapped(b"details_url", b"details.url")?,
+            mapped(b"details_format", b"details.format")?,
+        ];
+        let a = doc.member(b"auth");
+        let kind = text(a.member(b"type"), b"device_code")?;
+        let auth = spec(a.member(b"request"), b"POST")?;
+        let poll = spec(a.member(b"poll"), b"POST")?;
+        Some(Self {
+            token_file: path(token.member(b"file"))?,
+            token_path: text(token.member(b"path"), b"token")?,
+            config_file: path(doc.member(b"config").member(b"file"))?,
+            password: kind == b"password" && !auth.url.is_empty(),
+            device_code: kind == b"device_code" && !auth.url.is_empty() && !poll.url.is_empty(),
+            paths: Paths::read(a).ok()?,
+            grant_path: text(a.member(b"token_path"), b"access_token")?,
+            auth,
+            poll,
+            browse,
+            download,
+            index: Spec {
+                url: field(b, b"lists_url")?,
+                method: join(&[b"GET"])?,
+                headers: headers(b.member(b"lists_headers"))?,
+                ..Spec::default()
+            },
+            search: Spec {
+                url: field(b.member(b"search"), b"url")?,
+                body: field(b.member(b"search"), b"body")?,
+                ..Spec::default()
+            },
+            fixed: fixed.len(),
+            lists: fixed,
+            list_origin: Bytes::new(),
+            list_items: text(b.member(b"lists_items"), b"lists")?,
+            mapping: [
+                text(l.member(b"title"), b"title")?,
+                text(l.member(b"url"), b"url")?,
+                text(l.member(b"id"), b"id")?,
+                text(l.member(b"requires"), b"requires")?,
+            ],
+            items: field(b, b"items")?,
+            fields: [
+                text(f.member(b"title"), if xml { b"" } else { b"title" })?,
+                author,
+                field(f, b"id")?,
+                field(f, b"url")?,
+                version,
+                field(bundle, b"base")?,
+            ],
+            compatibility: [
+                field(compat, b"firmware_family")?,
+                field(compat, b"plugin_api_min")?,
+                field(compat, b"requires")?,
+            ],
+            details,
+            page_size: b
+                .member(b"page_size")
+                .integer()
+                .and_then(|v| i32::try_from(v).ok())
+                .unwrap_or(8)
+                .clamp(1, 16) as usize,
+            xml,
+            item: field(b, b"item")?,
+            container: field(b, b"container_element")?,
+            extensions,
+            skip_self: b.member(b"skip_self").kind == Kind::Bool(true),
+            resolve_urls: b.member(b"resolve_urls").kind == Kind::Bool(true),
+            url_path: field(dl, b"url_path")?,
+            user: field(dl, b"username")?,
+            pass: field(dl, b"password")?,
+            dest,
+            filename: text(dl.member(b"filename"), b"{title}.epub")?,
+            files: field(bundle, b"files")?,
+            subdir: text(bundle.member(b"subdir"), b"{id}")?,
+            sidecar_path: field(sidecar, b"path")?,
+            sidecar_body: field(sidecar, b"body")?,
+        })
+    }
+    pub fn update_lists(&mut self, raw: &[u8], url: &[u8], identity: &Identity) -> Option<usize> {
+        if raw.len() > WIRE {
+            return None;
+        }
+        let array = resolve(Value::parse(raw, MAX_DEPTH).ok()?, &self.list_items);
+        if array.elements().next().is_none() {
+            return None;
+        }
+        let rows = lists(array, identity, Some(&self.mapping))?;
+        let prefix = if rows.iter().any(|l| rooted(&l.url)) {
+            origin(url)
+        } else {
+            b""
+        };
+        self.list_origin = join(&[prefix])?;
+        self.lists.truncate(self.fixed);
+        self.lists.try_reserve_exact(rows.len()).ok()?;
+        self.lists.extend(rows);
+        (self.lists.len() > self.fixed).then_some(self.lists.len())
+    }
+}

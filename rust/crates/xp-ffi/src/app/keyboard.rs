@@ -23,7 +23,7 @@ mod paint;
 
 pub(super) use abi::KeyboardLaunch as Launch;
 extern "C" {
-    fn xp_keyboard_launch(activity: *mut c_void, out: *mut Launch);
+    fn xp_keyboard_launch() -> *mut c_void;
     fn xp_keyboard_release_launch(activity: *mut c_void);
     fn xp_keyboard_layouts() -> Layouts;
     fn xp_keyboard_snapshot(
@@ -150,16 +150,20 @@ unsafe impl Memory for NativeMemory {
 
 pub(super) type Keyboard = owner::Keyboard<NativeHost>;
 pub(super) type Result = owner::Result<NativeMemory>;
+struct Pending {
+    title: super::resources::Text,
+    initial: super::resources::Text,
+    maximum: usize,
+    input_type: u8,
+}
 pub(super) struct NativeHost {
     app: &'static App,
     object: NonNull<c_void>,
-    adopted: Cell<bool>,
+    pending: Cell<Option<Pending>>,
 }
 impl Drop for NativeHost {
     fn drop(&mut self) {
-        if self.adopted.get() {
-            unsafe { (self.app.legacy.destroy)(self.object.as_ptr()) };
-        }
+        unsafe { xp_keyboard_release_launch(self.object.as_ptr()) };
     }
 }
 unsafe impl Host for NativeHost {
@@ -432,15 +436,41 @@ mod replay {
     }
 }
 
-pub(super) fn create(app: &'static App, object: NonNull<c_void>) -> Option<StableOwner<Keyboard>> {
-    let keyboard = Keyboard::try_shell(NativeHost {
+#[inline(never)]
+pub(super) fn create(
+    app: &'static App,
+    descriptor: &Launch,
+    from_opds: bool,
+) -> Option<StableOwner<Keyboard>> {
+    use super::resources::Text;
+    let pending = Pending {
+        title: Text::copy(unsafe { descriptor.title.bytes()? }).ok()?,
+        initial: Text::copy(unsafe { descriptor.initial.bytes()? }).ok()?,
+        maximum: descriptor.maximum,
+        input_type: descriptor.input_type,
+    };
+    #[cfg(test)]
+    let pending = {
+        let mut pending = pending;
+        super::keyboard_tests::fixture(descriptor, &mut pending.initial);
+        pending
+    };
+    let object = NonNull::new(unsafe { xp_keyboard_launch() });
+    // OPDS historically aborts if the native keyboard allocation fails.
+    if from_opds && object.is_none() {
+        #[cfg(not(feature = "app-test"))]
+        unsafe {
+            crate::abort()
+        }
+        #[cfg(feature = "app-test")]
+        panic!("OPDS keyboard allocation failed");
+    }
+    Keyboard::try_shell(NativeHost {
         app,
-        object,
-        adopted: Cell::new(false),
-    })?;
-    let keyboard = StableOwner::from(keyboard);
-    keyboard.host().adopted.set(true);
-    Some(keyboard)
+        object: object?,
+        pending: Cell::new(Some(pending)),
+    })
+    .map(StableOwner::from)
 }
 #[inline(never)]
 pub(super) fn launch(descriptor: &Launch) -> bool {
@@ -448,13 +478,7 @@ pub(super) fn launch(descriptor: &Launch) -> bool {
 }
 pub(super) fn launch_from(descriptor: &Launch, from_opds: bool) -> bool {
     let Some(app) = app() else { return false };
-    let mut launch = abi::Launch::new(abi::KEYBOARD, abi::LaunchPayload::Keyboard(descriptor));
-    launch.from_opds = from_opds as u8;
-    let Some(object) = NonNull::new(unsafe { (app.legacy.create)(&launch) }) else {
-        return false;
-    };
-    let Some(keyboard) = create(app, object) else {
-        unsafe { (app.legacy.destroy)(object.as_ptr()) };
+    let Some(keyboard) = create(app, descriptor, from_opds) else {
         return false;
     };
     app.input.borrow_mut().reset();
@@ -464,35 +488,33 @@ pub(super) fn launch_from(descriptor: &Launch, from_opds: bool) -> bool {
 }
 #[inline(never)]
 pub(super) fn enter(keyboard: &Keyboard) -> bool {
-    let host = keyboard.host();
-    unsafe { (host.app.legacy.enter)(host.object.as_ptr()) };
-    let mut launch = core::mem::MaybeUninit::uninit();
-    let initialized = unsafe {
-        xp_keyboard_launch(host.object.as_ptr(), launch.as_mut_ptr());
-        let launch = launch.assume_init();
-        match (launch.title.bytes(), launch.initial.bytes()) {
-            (Some(title), Some(initial)) => {
-                keyboard.initialize(title, initial, launch.maximum, launch.input_type)
-            }
-            _ => {
-                host.error("Cannot allocate keyboard scene", 0);
-                false
-            }
-        }
+    let Some(launch) = keyboard.host().pending.take() else {
+        return false;
     };
-    if initialized {
-        unsafe { xp_keyboard_release_launch(host.object.as_ptr()) };
+    unsafe {
+        super::dialog::xp_dialog_log(c"KeyboardEntry".as_ptr().cast(), 0, 0);
+        keyboard.initialize(
+            launch.title.bytes(),
+            launch.initial.bytes(),
+            launch.maximum,
+            launch.input_type,
+        )
     }
-    initialized
 }
 pub(super) fn exit(keyboard: &Keyboard) {
     keyboard.exit();
-    let host = keyboard.host();
-    unsafe { (host.app.legacy.exit)(host.object.as_ptr()) };
+    unsafe { super::dialog::xp_dialog_log(c"KeyboardEntry".as_ptr().cast(), 1, 0) };
 }
-pub(super) fn facts(keyboard: &Keyboard) -> abi::LegacyFacts {
-    let host = keyboard.host();
-    unsafe { (host.app.legacy.facts)(host.object.as_ptr(), 0, 0) }
+pub(super) fn facts(_: &Keyboard) -> abi::LegacyFacts {
+    abi::LegacyFacts {
+        kind: u8::MAX,
+        reader: 0,
+        remote_input: 0,
+        prevent_sleep: 1,
+        exclusive_storage: 0,
+        skip_delay: 0,
+        input_over_page: 0,
+    }
 }
 #[inline(never)]
 pub(super) fn input(keyboard: &Keyboard, input: Input) -> bool {
@@ -559,18 +581,8 @@ fn deliver_native(app: &App, parent: NonNull<c_void>, result: &mut Option<Result
 }
 
 /// # Safety
-/// Loop-only. The pointer is an unadopted OwnedLegacyActivity containing the
-/// keyboard facade. Acceptance transfers it exactly once; rejection does not.
+/// Loop-only. The descriptor and both spans are readable for this call.
 #[no_mangle]
-pub unsafe extern "C" fn xp_app_keyboard_push(activity: *mut c_void) -> u8 {
-    let (Some(app), Some(object)) = (app(), NonNull::new(activity)) else {
-        return 0;
-    };
-    let Some(keyboard) = create(app, object) else {
-        return 0;
-    };
-    app.input.borrow_mut().reset();
-    app.navigation
-        .queue(Transition::Push(Owner::Keyboard(keyboard)));
-    1
+pub unsafe extern "C" fn xp_app_keyboard_push(descriptor: *const Launch) -> u8 {
+    unsafe { descriptor.as_ref() }.is_some_and(launch) as u8
 }

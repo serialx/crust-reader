@@ -1,44 +1,20 @@
 #include "I18nKeys.h"
 #include "bookmark_session_fixture.h"
 #include <xp_ui_keyboard.h>
-struct BookmarkKeyboard { std::string title, initial; bool locked = false; };
+struct BookmarkKeyboard { bool locked = false; };
 static BookmarkKeyboard* bookmarkKeyboard;
-static unsigned keyboardDestroyed, keyboardReleased;
-static void bindBookmarkKeyboard() {
-  static auto create = legacy.create;
-  legacy.create = [](const XpAppLaunch* launch) -> void* {
-    if (launch->kind != XP_APP_KEYBOARD) return create(launch);
-    const auto& value = *launch->value.keyboard;
-    assert(!bookmarkKeyboard && value.maximum == 128 && value.input_type == 0 && value.title.len);
-    return bookmarkKeyboard = new BookmarkKeyboard{text(value.title), text(value.initial)};
-  };
-  static auto enter = legacy.enter;
-  legacy.enter = [](void* raw) {
-    if (raw != bookmarkKeyboard) return enter(raw);
-    assert(!f().renderDepth && !f().modelDepth);
-  };
-  static auto exit = legacy.exit;
-  legacy.exit = [](void* raw) {
-    if (raw != bookmarkKeyboard) return exit(raw);
-    assert(f().renderDepth == 1 && !f().modelDepth && !bookmarkKeyboard->locked);
-  };
-  static auto destroy = legacy.destroy;
-  legacy.destroy = [](void* raw) {
-    if (raw != bookmarkKeyboard) return destroy(raw);
-    assert(f().renderDepth == 1 && !f().modelDepth && !xp_app_test_current_child(nullptr));
-    delete bookmarkKeyboard; bookmarkKeyboard = nullptr; ++keyboardDestroyed;
-  };
-  static auto facts = legacy.facts;
-  legacy.facts = [](const void* raw, uint8_t a, uint8_t b) -> XpAppLegacyFacts {
-    if (raw != bookmarkKeyboard) return facts(raw, a, b);
-    XpAppLegacyFacts value{}; value.kind = 255; value.prevent_sleep = 1; return value;
-  };
+static unsigned keyboardDestroyed;
+extern "C" void xp_dialog_log(const char* name, uint8_t event, uint32_t) {
+  assert(std::strcmp(name, "KeyboardEntry") == 0 && event < 2);
 }
-extern "C" void xp_keyboard_launch(void* raw, XpAppKeyboardLaunch* out) {
-  assert(raw == bookmarkKeyboard); *out = {wire(bookmarkKeyboard->title), wire(bookmarkKeyboard->initial), 128, 0};
+extern "C" void* xp_keyboard_launch() {
+  assert(!bookmarkKeyboard);
+  return bookmarkKeyboard = new BookmarkKeyboard;
 }
 extern "C" void xp_keyboard_release_launch(void* raw) {
-  assert(raw == bookmarkKeyboard); bookmarkKeyboard->title.clear(); bookmarkKeyboard->initial.clear(); ++keyboardReleased;
+  assert(raw == bookmarkKeyboard && !bookmarkKeyboard->locked);
+  assert(f().renderDepth == 1 && !f().modelDepth && !xp_app_test_current_child(nullptr));
+  delete bookmarkKeyboard; bookmarkKeyboard = nullptr; ++keyboardDestroyed;
 }
 extern "C" XpUiKeyboardLayouts xp_keyboard_layouts() {
   return {nullptr,
@@ -89,7 +65,6 @@ static std::string bookmarkPath() {
   return "/.crosspoint/bookmarks/" + f().path.substr(1, f().path.size() - 6) + ".json";
 }
 static void bindOwnedBookmarks() {
-  bindBookmarkKeyboard();
   static auto logEnabled = leaves.log_enabled;
   leaves.log_enabled = [](uint8_t level) -> uint8_t {
     if (level == 0 && bookmarkReturnLogging) return childDebugEnabled;
@@ -255,12 +230,11 @@ static void renameBookmark(bool cancelled, const std::string& expected, unsigned
   xp_epub_test_bookmark_rows(results.owner, [](void* raw, const XpEpubBookmark* row) -> uint8_t {
     *static_cast<const uint8_t**>(raw) = row->name.data; return 1;
   }, &originalName);
-  const auto destroyed = keyboardDestroyed, released = keyboardReleased, writes = bookmarkWrites;
+  const auto destroyed = keyboardDestroyed, writes = bookmarkWrites;
   bookmarkLong = true; inputChild(0); bookmarkLong = false;
   assert(bookmarkPopup && bookmarkOptions == 3);
   bookmarkChoice = 1; inputChild(0);
   assert(bookmarkKeyboard && xp_app_test_parent_count() == 2 && !xp_app_test_current_child(nullptr));
-  assert(keyboardReleased == released + 1 && bookmarkKeyboard->title.empty() && bookmarkKeyboard->initial.empty());
   const uint8_t* edit = nullptr;
   for (auto [pointer, length] : readerBuffers) {
     if (!beforeBuffers.contains(pointer) && length == expected.size() + 1 && std::memcmp(pointer, expected.c_str(), length) == 0) {

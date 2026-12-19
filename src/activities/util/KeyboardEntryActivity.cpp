@@ -11,40 +11,24 @@
 
 #include "CrossPointSettings.h"
 #include "KeyboardLayoutSet.h"
-#include "activities/OwnedLegacyActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
-KeyboardEntryActivity::KeyboardEntryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string title,
-                                             std::string initialText, const size_t maxLength, InputType inputType)
-    : Activity("KeyboardEntry", renderer, mappedInput),
-      fields{std::move(title), std::move(initialText), maxLength},
-      inputType(static_cast<decltype(this->inputType)>(inputType)) {}
+extern GfxRenderer renderer;
+extern MappedInputManager mappedInputManager;
 
-KeyboardEntryActivity::~KeyboardEntryActivity() {
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  if (released)
-    renderer.forgetPresentation(&history.source);
-  else
-    std::destroy_at(&fields);
-#endif
-  vSemaphoreDelete(textMutex);
-}
 XpAppKeyboardLaunch KeyboardEntryActivity::launch() const {
-  return {{reinterpret_cast<const uint8_t*>(fields.title.data()), fields.title.size()},
-          {reinterpret_cast<const uint8_t*>(fields.initialText.data()), fields.initialText.size()},
-          fields.maxLength,
+  return {{reinterpret_cast<const uint8_t*>(title.data()), title.size()},
+          {reinterpret_cast<const uint8_t*>(initialText.data()), initialText.size()},
+          maxLength,
           static_cast<uint8_t>(inputType)};
 }
-void KeyboardEntryActivity::releaseLaunch() {
+
+KeyboardHardware::~KeyboardHardware() {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  std::destroy_at(&fields);
-  std::construct_at(&history);
-  released = true;
-#else
-  std::string().swap(fields.initialText);
-  std::string().swap(fields.title);
+  renderer.forgetPresentation(&history.source);
 #endif
+  if (textMutex) vSemaphoreDelete(textMutex);
 }
 
 namespace fui = freeink::ui;
@@ -69,7 +53,7 @@ XpUiKeyboardLayouts KeyboardEntryActivity::layouts() {
       }};
 }
 
-XpUiKeyboardViewLayout KeyboardEntryActivity::viewLayout() const {
+XpUiKeyboardViewLayout KeyboardEntryActivity::viewLayout() {
   const auto& m = UITheme::getInstance().getMetrics();
   const auto content = UITheme::getContentArea(renderer);
   XpUiKeyboardViewLayout out{};
@@ -97,7 +81,7 @@ XpUiKeyboardViewLayout KeyboardEntryActivity::viewLayout() const {
     out.field_end = -1;
   }
   out.centered = m.keyboardCenteredText;
-  out.touch = mappedInput.hasTouch();
+  out.touch = mappedInputManager.hasTouch();
   out.x3 = gpio.deviceIsX3();
   out.language = static_cast<uint8_t>(I18N.getLanguage());
   const StrId ids[] = {StrId::STR_OK_BUTTON,
@@ -147,29 +131,22 @@ void KeyboardEntryActivity::paintChrome(GfxRenderer& renderer, const MappedInput
   }
 }
 
-namespace {
-// cppcheck-suppress constParameterPointer // Rust passes a mutable activity for releaseLaunch and textLock.
-KeyboardEntryActivity& keyboard(void* activity) {
-  // pushActivity admits this pointer only for the reserved KeyboardEntryActivity name.
-  return *static_cast<KeyboardEntryActivity*>(nativeActivity(activity));
+void* xp_keyboard_launch() {
+  auto hardware = makeUniqueNoThrow<KeyboardHardware>();
+  return hardware && hardware->ready() ? hardware.release() : nullptr;
 }
-}  // namespace
-void xp_keyboard_launch(void* activity, XpAppKeyboardLaunch* out) { *out = keyboard(activity).launch(); }
-void xp_keyboard_release_launch(void* activity) { keyboard(activity).releaseLaunch(); }
+void xp_keyboard_release_launch(void* hardware) { delete static_cast<KeyboardHardware*>(hardware); }
 XpUiKeyboardLayouts xp_keyboard_layouts() { return KeyboardEntryActivity::layouts(); }
-extern GfxRenderer renderer;
-extern MappedInputManager mappedInputManager;
-void xp_keyboard_snapshot(void* activity, XpUiKeyboardViewLayout* layout, uint16_t* configured, uint8_t* language) {
-  if (layout) *layout = keyboard(activity).viewLayout();
+void xp_keyboard_snapshot(void*, XpUiKeyboardViewLayout* layout, uint16_t* configured, uint8_t* language) {
+  if (layout) *layout = KeyboardEntryActivity::viewLayout();
   if (configured) *configured = SETTINGS.keyboardLayouts;
   if (language) *language = static_cast<uint8_t>(I18N.getLanguage());
 }
-void xp_keyboard_text_lock(void* activity, uint8_t acquire) { keyboard(activity).textLock(acquire != 0); }
-void xp_keyboard_chrome(void* activity, const XpUiCommand* command, XpUiRect clip, XpAppText title,
-                        const XpAppText* labels) {
-  KeyboardEntryActivity::paintChrome(activity ? keyboard(activity).displayRenderer() : renderer,
-                                     activity ? keyboard(activity).keyboardInput() : mappedInputManager, *command, clip,
-                                     title, labels);
+void xp_keyboard_text_lock(void* activity, uint8_t acquire) {
+  static_cast<KeyboardHardware*>(activity)->textLock(acquire != 0);
+}
+void xp_keyboard_chrome(void*, const XpUiCommand* command, XpUiRect clip, XpAppText title, const XpAppText* labels) {
+  KeyboardEntryActivity::paintChrome(renderer, mappedInputManager, *command, clip, title, labels);
 }
 void xp_keyboard_deliver(const XpAppLegacy* legacy, void* parent, XpAppText text, uint8_t cancelled) {
   ActivityResult result;

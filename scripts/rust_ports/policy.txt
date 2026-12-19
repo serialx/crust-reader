@@ -132,14 +132,14 @@ import xp_ble_atomic_load8 # Existing direct native ABI at 5ff7aa05; review its 
 import xp_ble_atomic_store8 # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_ble_atomic_swap8 # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_dialog_deliver # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-import xp_dialog_footer # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-import xp_dialog_log # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
+import xp_dialog_footer # Draw the utility footer from call-scoped labels.
+import xp_dialog_log # Log one activity event with a call-scoped name.
 import xp_display_platform_increment # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_chrome # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_deliver # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-import xp_keyboard_launch # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
+import xp_keyboard_launch # Allocate the physical mutex and bitmap receipt for one Rust keyboard.
 import xp_keyboard_layouts # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-import xp_keyboard_release_launch # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
+import xp_keyboard_release_launch # Forget the bitmap receipt and destroy the keyboard mutex.
 import xp_keyboard_snapshot # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_text_lock # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_native_bidi_acquire # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.

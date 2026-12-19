@@ -86,18 +86,15 @@ extern "C" const XpWifiStorage XP_WIFI_STORAGE{
  .log=&Unexpected<decltype(XpWifiStorage::log)>::call
 };
 
+extern "C" void* xp_keyboard_launch() {
+  ++keyboardLaunches;
+  return nullptr;
+}
 int main() {
   auto legacy = appTestLegacy();
   legacy.facts = @FACTS@;
   legacy.enter = [](void*) {};
   legacy.destroy = [](void* p) { delete static_cast<OwnedLegacyActivity*>(p); };
-  legacy.create = [](const XpAppLaunch* launch) -> void* {
-    assert(launch->kind == XP_APP_KEYBOARD);
-    ++keyboardLaunches;
-    // Reject after observing the real owned keyboard launch descriptor.
-    assert(launch->value.keyboard->maximum == 32);
-    return nullptr;
-  };
   auto resources = appTestResources();
   wifiMetrics(resources);
   resources.paint_scene = [](const XpUiScene* scene, const XpUiPaint* paint) -> uint8_t {

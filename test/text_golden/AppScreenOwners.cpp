@@ -87,7 +87,7 @@ static constexpr StrId modeNames[] = {StrId::STR_JOIN_NETWORK, StrId::STR_CALIBR
 static constexpr StrId modeDetails[] = {StrId::STR_JOIN_DESC, StrId::STR_CALIBRE_DESC, StrId::STR_HOTSPOT_DESC};
 
 }  // namespace
-extern "C" void xp_keyboard_launch(void*, XpAppKeyboardLaunch* out) { *out = {text("Keyboard"), text("Hello"), 32, 0}; }
+extern "C" void* xp_keyboard_launch() { return panel; }
 extern "C" void xp_keyboard_release_launch(void*) {}
 extern "C" void xp_keyboard_text_lock(void*, uint8_t) {}
 extern "C" XpUiKeyboardLayouts xp_keyboard_layouts() { return ProductionKeyboardLayouts::layouts(); }
@@ -271,7 +271,8 @@ int main(int argc, char** argv) {
     if (xp_app_test_pending_kind()) xp_app_test_drain();
   };
   if (screen == Screen::Keyboard) {
-    assert(xp_app_keyboard_push(panel) && xp_app_test_drain());
+    const XpAppKeyboardLaunch launch{text("Keyboard"), text("Hello"), 32, 0};
+    assert(xp_app_keyboard_push(&launch) && xp_app_test_drain());
   } else if (screen != Screen::Message)
     navigate();
   auto render = [&] {

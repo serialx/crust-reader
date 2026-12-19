@@ -413,7 +413,7 @@ def rebind_html(spec, leaves, by_name, att, work, blocks):
         field = "file_" + operation
         slot, = [row for row in leaves if row["field"] == field]
         assert slot["index"] * 4 == offset
-        call = re.search(rf"lw\s+(\w+),{offset}\(\w+\)\n(?:[^\n]*\n)?[^\n]*jalr\s+\1\b", blocks[file + operation])
+        call = re.search(rf"lw\s+(\w+),{offset}\(\w+\)(?: # [^\n]*)?\n(?:[^\n]*\n)?[^\n]*jalr\s+\1\b", blocks[file + operation])
         assert call, field
         changes[field] = dict(target=leaf[field], instructions=call[0])
     for label, row in spec["routes"].items():

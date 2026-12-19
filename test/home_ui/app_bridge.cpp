@@ -128,8 +128,9 @@ auto makeUniqueNoThrow(Args&&... args) {
   return std::unique_ptr<T>(new (std::nothrow) T(std::forward<Args>(args)...));
 }
 // LEGACY_OWNER
-// OWNED_TEXT
-// KEYBOARD_FACTORY
+std::string owned(XpAppText value) {
+  return value.len ? std::string(reinterpret_cast<const char*>(value.data), value.len) : std::string();
+}
 static XpAppLegacy legacy = appTestLegacy();
 static XpAppResources resources = appTestResources();
 static XpAppRuntime runtime = appTestRuntime();

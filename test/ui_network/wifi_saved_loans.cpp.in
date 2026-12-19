@@ -13,10 +13,13 @@ bool keyboardLocked = false;
 extern "C" { volatile uint64_t mbedtls_ct_zero = 0; }
 
 
-extern "C" void xp_keyboard_launch(void*, XpAppKeyboardLaunch* out) {
-  // Synthetic keyboard input; the real owned keyboard returns it on its OK key.
-  static const uint8_t title[] = "SSID";
-  *out = {{title, 4}, bytes(savedName), 32, 0};
+bool insertName = true;
+extern "C" void xp_dialog_log(const char* name, uint8_t event, uint32_t) {
+  assert(std::strcmp(name, "KeyboardEntry") == 0 && event < 2);
+}
+extern "C" void* xp_keyboard_launch() {
+  ++keyboardLaunches;
+  return &keyboardLocked;
 }
 extern "C" void xp_keyboard_release_launch(void*) {}
 extern "C" XpUiKeyboardLayouts xp_keyboard_layouts() {
@@ -25,6 +28,7 @@ extern "C" XpUiKeyboardLayouts xp_keyboard_layouts() {
       return {uint8_t(row == 0), 0, 0, 0};
     },
     [](void*, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t, uint8_t) -> XpUiKeyboardKey {
+      if (insertName) return {"S", savedName.c_str(), nullptr, 83, 0, 2};
       return {"OK", nullptr, nullptr, 13, 1, 2};
     }};
 }
@@ -66,13 +70,6 @@ int main(int argc, char** argv) {
   legacy.facts = @FACTS@;
   legacy.enter = [](void*) {};
   legacy.destroy = [](void* p) { delete static_cast<OwnedLegacyActivity*>(p); };
-  legacy.create = [](const XpAppLaunch* launch) -> void* {
-    assert(launch->kind == XP_APP_KEYBOARD);
-    ++keyboardLaunches;
-    auto activity = std::make_unique<Activity>();
-    activity->name = "KeyboardEntry";
-    return ownLegacy(std::move(activity)).release();
-  };
   auto resources = appTestResources();
   wifiMetrics(resources);
   resources.buffer_allocate = [](uint8_t, size_t n) -> uint8_t* { return static_cast<uint8_t*>(std::calloc(1, n)); };
@@ -106,6 +103,8 @@ int main(int argc, char** argv) {
   tick(); paint();
   tick(0, XP_UI_CONFIRM); paint();
   assert(keyboardLaunches == 1);
+  tick(XP_UI_CONFIRM, XP_UI_CONFIRM);
+  insertName = false;
   tick(XP_UI_CONFIRM, XP_UI_CONFIRM);
   tick();
   assert(keyboardLaunches == 1 && hiddenSaved == 1 && connects == 1);

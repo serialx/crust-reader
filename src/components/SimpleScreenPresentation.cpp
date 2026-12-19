@@ -752,7 +752,7 @@ struct KeyboardReplay {
     return static_cast<KeyboardReplay*>(raw)->pixels.band(first, count);
   }
   static bool capture(void* activity, PresentationSource::Use use, void* context, DetachedRows* out, bool) {
-    auto* keyboard = static_cast<KeyboardEntryActivity*>(nativeActivity(activity));
+    auto* keyboard = static_cast<KeyboardHardware*>(activity);
     auto* saved = keyboard->lastKeyboard();
     auto recipe = makeUniqueNoThrow<KeyboardReplay>();
     if (!saved || !recipe) return false;
@@ -924,7 +924,7 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     case XP_SIMPLE_KEYBOARD:
 #ifndef XP_HOME_BAND_TEST
       if (operands) {
-        if (auto* receipt = static_cast<KeyboardEntryActivity*>(nativeActivity(operands))->lastKeyboard()) {
+        if (auto* receipt = static_cast<KeyboardHardware*>(operands)->lastKeyboard()) {
           *receipt = ListBandPresentation::Receipt{};
           receipt->source = {operands, KeyboardReplay::capture};
           owner->frame.record(*receipt);

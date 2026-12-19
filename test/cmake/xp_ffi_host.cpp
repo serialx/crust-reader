@@ -124,7 +124,7 @@ extern "C" void xp_assets_platform_free(void* data) { heap_caps_free(data); }
 // Suites without keyboard physical services must fail if they enter that route.
 #include <xp_ui_keyboard.h>
 extern "C" {
-__attribute__((weak)) void xp_keyboard_launch(void*, XpAppKeyboardLaunch*) { std::abort(); }
+__attribute__((weak)) void* xp_keyboard_launch() { std::abort(); }
 __attribute__((weak)) void xp_keyboard_release_launch(void*) { std::abort(); }
 __attribute__((weak)) XpUiKeyboardLayouts xp_keyboard_layouts() { std::abort(); }
 __attribute__((weak)) void xp_keyboard_snapshot(void*, XpUiKeyboardViewLayout*, uint16_t*, uint8_t*) { std::abort(); }

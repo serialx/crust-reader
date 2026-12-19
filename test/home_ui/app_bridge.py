@@ -17,8 +17,6 @@ for marker, signature in [('FACTORY', '[](const XpAppLaunch* launch)'),
     source = source.replace('// ' + marker, method(manager, signature))
 ownership = (ROOT / 'src/activities/OwnedLegacyActivity.h').read_text()
 source = source.replace('// LEGACY_OWNER', ownership[ownership.index('struct OwnedLegacyActivity {'):])
-source = source.replace('// OWNED_TEXT', method(manager, 'std::string owned('))
-source = source.replace('// KEYBOARD_FACTORY', method(manager, 'std::unique_ptr<Activity> createKeyboard('))
 # app-test keeps the legacy factory as a path-copy observer. The shipping
 # owner is exercised by the Files session and device comparison.
 source = source.replace('case XP_APP_OPDS:', """case XP_APP_FILES:

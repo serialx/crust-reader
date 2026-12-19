@@ -51,16 +51,14 @@ All under `freeink-sdk/libs/ui/FreeInkUI/include/components/`:
 
 ### Keyboard ownership and launch compatibility
 
-`KeyboardEntryActivity` derives from `Activity` and supplies constructor
-compatibility and physical services to one Rust `StableOwner`. Rust owns editing,
-input, scene storage, publication and the moved text/cancel result. The native
-facade retains its static text semaphore and SDK/font drawing bindings. Its raw
-`fui::Frame` has no interactions and only paints one SDK key; it does not own the
-keyboard scene or input geometry.
+`KeyboardEntryActivity` holds the launch arguments for native callers.
+`Activity::startActivityForResult` lends them to `xp_app_keyboard_push`.
+[Rust](../../rust/crates/xp-ffi/src/app/keyboard.rs) copies the title and initial
+text during the call and releases those copies on entry or if the push is
+discarded. The Rust keyboard owns editing, input, scene storage, publication
+and the result. Its native `KeyboardHardware` holds the text mutex and, on
+X3, the display receipt until the owner drops.
 
-Native keyboard callers still launch through
-`Activity::startActivityForResult`. `ActivityManager::pushActivity` adopts the
-facade into the Rust keyboard owner without pushing an extra child.
 [KOReader settings](../../rust/crates/xp-ffi/src/app/ko_settings.rs) calls
 `keyboard::launch` and saves an accepted edit when the child returns.
 
@@ -80,11 +78,8 @@ An accepted download folder writes Settings. Cancellation leaves both unchanged.
 `Child::Keyboard`. Its result handler keeps the original path and extension
 until the keyboard returns and drops the pending rename on cancellation.
 
-Bookmarks is the first production Rust parent of the keyboard. Its outlined
-rename action passes a borrowed descriptor through `Legacy.create(Keyboard)`,
-then uses the existing Rust keyboard creation and push path. The native create
-call copies title and initial text before returning; it retains no descriptor
-pointer. The outlined result receiver moves the keyboard text block directly
+Bookmarks passes a borrowed rename descriptor to `keyboard::launch`.
+The outlined result receiver moves the keyboard text block directly
 into final bookmark name storage after destruction, publication and unlock.
 See the [Rust UI guide](rust-ui.md) and
 [keyboard witnesses](../../test/keyboard_oracle/README.md).

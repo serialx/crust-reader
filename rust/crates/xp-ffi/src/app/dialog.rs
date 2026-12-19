@@ -21,7 +21,7 @@ pub(super) use super::abi::DialogInterval as Interval;
 pub(super) use super::abi::DialogLaunch as Launch;
 extern "C" {
     fn xp_dialog_footer(clip: Rect, labels: *const abi::Text);
-    fn xp_dialog_log(name: *const u8, event: u8, bytes: u32);
+    pub(super) fn xp_dialog_log(name: *const u8, event: u8, bytes: u32);
     fn xp_dialog_deliver(legacy: *const abi::Legacy, parent: *mut c_void, kind: u8, value: u32);
 }
 pub(super) struct NativeMemory;

@@ -1808,12 +1808,6 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*)#1}::operator()(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*) const::{lambda(int, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&)#1}::operator()(int, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&) const::{lambda(void*, XpAppText)#1}::_FUN(void*, XpAppText)"
     ]
   },
-  "xp_ffi::app::keyboard::launch_from": {
-    "source": "rust/crates/xp-ffi/src/app/keyboard.rs: launch_from",
-    "targets": [
-      "ActivityManager::begin(XpAppRuntime const&)::{lambda(XpAppLaunch const*)#1}::_FUN(XpAppLaunch const*)"
-    ]
-  },
   "xp_ffi::app::network_modes::enter": {
     "source": "rust/crates/xp-ffi/src/app/network_modes.rs:116",
     "targets": [
@@ -1983,6 +1977,12 @@
     "source": "src/activities/util/DialogActivity.cpp:58",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*, void const*)#1}::_FUN(void*, void const*)"
+    ]
+  },
+  "<xp_ffi::app::keyboard::NativeHost as xp_ui::keyboard::owner::Host>::error": {
+    "source": "rust/crates/xp-ffi/src/app/keyboard.rs:332",
+    "targets": [
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"
     ]
   },
   "xp_keyboard_deliver": {

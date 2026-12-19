@@ -1515,9 +1515,94 @@ for name, route in spec["routes"].items():
     proof.setdefault("end view", {})[name] = [instruction_edge(a, b) for a, b in zip(path, path[1:])]
     chain[start:] = path[:-1] + menu[menu.index(end_theme):]
 qualify_current(spec, by_name, blocks, att, work, proof)
+# Dialogs now draw directly from the call-scoped footer labels.
+footer = "DialogActivity::footer(XpUiRect, XpAppText const*) const"
+for label, row in spec["routes"].items():
+    chain = row["segments"]
+    if footer in chain:
+        i = chain.index(footer)
+        assert chain[i - 1] == "xp_dialog_footer"
+        proof.setdefault("direct footer", {})[label] = instruction_edge(chain[i - 1], chain[i + 1])
+        del chain[i]
+# The same bookmark rename reaches the typed keyboard shell. Keep the
+# frozen route IDs and budgets. Follow its fallible allocations, static
+# mutex, error log and cleanup instead of the old string and wrapper calls.
+routes = spec["routes"]
+keyboard = "xp_ffi::app::keyboard::"
+launch = keyboard + "launch"
+create = keyboard + "create"
+hardware = "xp_keyboard_launch"
+make, = [n for n in by_name if n.endswith("makeUniqueNoThrow<KeyboardHardware>()")]
+assert not any(n.startswith("(anonymous namespace)::createKeyboard(") for n in by_name)
+error = "<xp_ffi::app::keyboard::NativeHost as xp_ui::keyboard::owner::Host>::error"
+log, = [slot for slot in leaves if slot["field"] == "log"]
+offset = log["index"] * 4
+load = re.search(rf"lw\s+(\w+),{offset}\(\w+\).*?jalr\s+\1\b", blocks[error], re.S)
+assert load
+att["edges"].append(dict(caller=error, callee=log["function"], kind="keyboard allocation log",
+                         source="rust/crates/xp-ffi/src/app/keyboard.rs:332"))
+proof["keyboard log"] = dict(slot=log, instructions=load[0])
+base = "o5a-keyboard-construction-"
+old = routes[base + "1"]["segments"]
+prefix = old[:old.index(launch)+1] + [create]
+physical = prefix + [hardware, make]
+mutex = physical + ["xQueueCreateMutexStatic"]
+heap = routes["r3-create-owner-allocate"]["segments"]
+heap = heap[heap.index("heap_caps_malloc"):]
+text = "<xp_ffi::app::resources::Text>::"
+copy_path = [text + s for s in ("copy", "assign", "assign_parts")]
+copy_path += ["<alloc::vec::Vec<u8>>::try_reserve_exact", "<alloc::raw_vec::RawVecInner>::try_reserve_exact",
+              "<alloc::raw_vec::RawVecInner>::finish_grow"]
+shell = ["alloc::alloc::alloc_zeroed", "__rustc::__rust_alloc_zeroed",
+         "<xp_ffi::InternalHeap as core::alloc::global::GlobalAlloc>::alloc"]
+release = ["xp_keyboard_release_launch", "KeyboardHardware::~KeyboardHardware()"]
+entry = routes["r2-xp_keyboard_launch-entry"]["segments"][:-1]
+assert entry[-1] == keyboard + "enter"
+# The old get_new_handler lock and throwing string constructor are gone.
+# Charge text locking at entry and the real release branches on refusal.
+replacement = {
+    3: prefix + copy_path + heap,
+    10: prefix + shell + heap,
+    19: prefix + release + ["vQueueDelete"],
+    20: entry + ["<xp_ui::keyboard::owner::Guard<xp_ffi::app::keyboard::NativeHost>>::new",
+                 "xp_keyboard_text_lock", "xQueueSemaphoreTake", "pvTaskIncrementMutexHeldCount"],
+    21: prefix + release + ["OwnedPresentation::release()"],
+    22: prefix + [hardware, "KeyboardHardware::~KeyboardHardware()", "vQueueDelete"],
+    23: prefix + [hardware, "KeyboardHardware::~KeyboardHardware()", "OwnedPresentation::release()"],
+    24: prefix + [hardware, "operator delete(void*, unsigned int)"],
+    25: prefix + ["xp_keyboard_release_launch", "operator delete(void*, unsigned int)"],
+}
+for label, row in routes.items():
+    chain = row["segments"]
+    if label.startswith(base):
+        index = int(label[len(base):].split("-")[0])
+        if index == 0:
+            i = next(i for i,n in enumerate(chain) if n.startswith("logPrintf("))
+            chain[:i] = prefix + [error, log["function"]]
+        elif index in (1, 2):
+            chain[:chain.index("operator new(unsigned int, std::nothrow_t const&)")] = physical
+        elif index in replacement:
+            chain[:] = replacement[index]
+        else:
+            chain[:chain.index("xQueueCreateMutex")+1] = mutex
+            if index == 7:
+                chain[chain.index("xQueueGenericCreate")] = "xQueueGenericCreateStatic"
+    elif label == "r2-xp_keyboard_launch-entry":
+        chain[:] = prefix + [hardware]
+    elif label == "r2-xp_keyboard_release_launch-entry":
+        chain[:] = prefix + ["xp_keyboard_release_launch"]
+    elif "KeyboardEntryActivity::viewLayout() const" in chain:
+        chain[chain.index("KeyboardEntryActivity::viewLayout() const")] = "KeyboardEntryActivity::viewLayout()"
+# GCC can inline the only remaining string construction into result delivery.
+copy = routes["r2-native-result-string-copy"]["segments"]
+if "::_M_construct" in copy[-1] and "<operator new(unsigned int)>" in blocks["xp_keyboard_deliver"]:
+    assert copy[-2] == "xp_keyboard_deliver"
+    assert "<memcpy>" in blocks[copy[-2]]
+    proof["keyboard result copy"] = instruction_edge(copy[-2], "operator new(unsigned int)")
+    copy[-1] = "operator new(unsigned int)"
 # GCC may fold the reduced factory switch into the legacy table thunk.
 for label, row in spec["routes"].items():
-    if not label.startswith(("o5a-keyboard-construction-", "s1-section-")):
+    if not label.startswith("s1-section-"):
         continue
     chain = row["segments"]
     for i, step in enumerate(chain):

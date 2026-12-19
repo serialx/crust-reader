@@ -56,23 +56,15 @@ pub(super) fn allocate_shell(layout: AllocLayout) -> *mut u8 {
 }
 use core::ptr;
 struct Context {
-    initial: Vec<u8>,
-    title: Vec<u8>,
     keyboard: bool,
     wifi: bool,
-    maximum: usize,
-    input_type: u8,
     entered: bool,
     text_locked: Cell<bool>,
 }
-fn context(initial: &[u8], keyboard: bool) -> *mut c_void {
+fn context(keyboard: bool) -> *mut c_void {
     Box::into_raw(Box::new(Context {
-        initial: initial.to_vec(),
-        title: b"Title".to_vec(),
         keyboard,
         wifi: false,
-        maximum: 0,
-        input_type: 0,
         entered: false,
         text_locked: Cell::new(false),
     }))
@@ -100,10 +92,7 @@ unsafe extern "C" fn destroy(p: *mut c_void) {
 }
 unsafe extern "C" fn enter(p: *mut c_void) {
     state(|s| assert!(!s.locked));
-    if unsafe { ctx(p).keyboard } {
-        unsafe { ctx(p).entered = true };
-        state(|s| s.entered += 1);
-    }
+    assert!(!unsafe { ctx(p).keyboard });
 }
 unsafe extern "C" fn exit(_: *mut c_void) {
     state(|s| assert!(s.locked));
@@ -116,29 +105,31 @@ unsafe extern "C" fn no(_: *mut c_void) -> u8 {
 unsafe extern "C" fn no_turn(_: *mut c_void, _: u8, _: u8) -> u8 {
     0
 }
-unsafe extern "C" fn create(launch: *const abi::Launch) -> *mut c_void {
-    let launch = unsafe { &*launch };
-    assert_eq!(launch.kind, abi::KEYBOARD);
-    if state(|s| core::mem::take(&mut s.factory_fail)) {
-        return ptr::null_mut();
+unsafe extern "C" fn create(_: *const abi::Launch) -> *mut c_void {
+    panic!("legacy keyboard creation")
+}
+fn descriptor(initial: &[u8]) -> keyboard::Launch {
+    keyboard::Launch {
+        title: abi::Text::from_bytes(b"Title"),
+        initial: abi::Text::from_bytes(initial),
+        maximum: 0,
+        input_type: 0,
     }
-    let launch = unsafe { &*launch.value.keyboard };
-    let object = context(unsafe { launch.initial.bytes() }.unwrap(), true);
-    let owned = unsafe { ctx(object) };
-    owned.title = unsafe { launch.title.bytes() }.unwrap().to_vec();
-    owned.maximum = launch.maximum;
-    owned.input_type = launch.input_type;
+}
+pub(super) fn fixture(launch: &keyboard::Launch, initial: &mut resources::Text) {
     if matches!(
         app().and_then(|app| app.navigation.current()),
         Some(Target::Wifi(_))
     ) {
         state(|s| {
-            s.wifi_descriptors
-                .push((owned.title.clone(), launch.maximum, launch.input_type));
-            owned.initial = s.wifi_initial.clone();
+            s.wifi_descriptors.push((
+                unsafe { launch.title.bytes() }.unwrap().to_vec(),
+                launch.maximum,
+                launch.input_type,
+            ));
+            initial.assign(&s.wifi_initial).unwrap();
         });
     }
-    object
 }
 unsafe extern "C" fn old_render(_: *mut c_void, _: *mut abi::RenderToken) {
     panic!("legacy render")
@@ -309,24 +300,16 @@ pub(super) unsafe extern "C" fn log(level: u8, origin: abi::Text, t: abi::Text) 
 }
 unsafe extern "C" fn feedback(_: u8) {}
 #[no_mangle]
-unsafe extern "C" fn xp_keyboard_launch(p: *mut c_void, out: *mut keyboard::Launch) {
-    let c = unsafe { ctx(p) };
-    unsafe {
-        out.write(keyboard::Launch {
-            title: abi::Text::from_bytes(&c.title),
-            initial: abi::Text::from_bytes(&c.initial),
-            maximum: c.maximum,
-            input_type: c.input_type,
-        });
+unsafe extern "C" fn xp_keyboard_launch() -> *mut c_void {
+    if state(|s| core::mem::take(&mut s.factory_fail)) {
+        return ptr::null_mut();
     }
+    context(true)
 }
 #[no_mangle]
 unsafe extern "C" fn xp_keyboard_release_launch(p: *mut c_void) {
-    unsafe {
-        ctx(p).initial.clear();
-        ctx(p).title.clear();
-    }
     state(|s| s.releases += 1);
+    unsafe { destroy(p) };
 }
 unsafe extern "C" fn row(_: *mut c_void, _: u8, _: u8, _: u8, _: u8, r: u8) -> Row {
     Row {
@@ -418,6 +401,10 @@ unsafe extern "C" fn xp_keyboard_text_lock(p: *mut c_void, acquire: u8) {
     let c = unsafe { ctx(p) };
     if acquire != 0 {
         state(|s| assert!(!s.model));
+        if !c.entered {
+            c.entered = true;
+            state(|s| s.entered += 1);
+        }
         assert!(!c.text_locked.replace(true));
     } else {
         assert!(c.text_locked.replace(false));
@@ -598,7 +585,7 @@ fn keyboard_real_app_install_return_cancel_failure_and_drop_once() {
     // Pin every production error, including byte-count boundaries, before narrowing formatting.
     {
         use xp_ui::keyboard::owner::Host;
-        let keyboard = keyboard::create(app, NonNull::new(context(b"", true)).unwrap()).unwrap();
+        let keyboard = keyboard::create(app, &descriptor(b""), false).unwrap();
         for (message, expected) in [
             (
                 "Cannot build scene in %s",
@@ -639,15 +626,22 @@ fn keyboard_real_app_install_return_cancel_failure_and_drop_once() {
             }
         }
     }
-    let parent = context(b"", false);
+    let parent = context(false);
     app.replace(app.adopt(parent).unwrap());
     for initial in [b"".as_slice(), b"maximum text"] {
         for cancel in [false, true] {
-            let child = context(initial, true);
+            let child = descriptor(initial);
             state(|s| s.expected = initial.to_vec());
-            assert_eq!(unsafe { keyboard::xp_app_keyboard_push(child) }, 1);
+            assert_eq!(unsafe { keyboard::xp_app_keyboard_push(&child) }, 1);
             assert!(app.navigation.drain(app));
-            assert_eq!(unsafe { facts(child, 0, 0) }.prevent_sleep, 1);
+            let Some(Target::Keyboard(active)) = app.navigation.current() else {
+                panic!("expected keyboard")
+            };
+            state(|s| s.shell_fail = true);
+            assert!(!keyboard::launch(&descriptor(b"rejected second keyboard")));
+            assert!(matches!(app.navigation.current(), Some(Target::Keyboard(p)) if p == active));
+            assert_eq!(app.navigation.parent_count(), 1);
+            assert_eq!(app.target_facts().unwrap().prevent_sleep, 1);
             state(|s| {
                 s.edit_pointer = s
                     .live
@@ -674,7 +668,7 @@ fn keyboard_real_app_install_return_cancel_failure_and_drop_once() {
             );
         }
     }
-    // The factory borrows its descriptor only during create; entry uses owned launch storage.
+    // The caller can discard both spans before the queued keyboard enters.
     for length in [0, 5, 128] {
         for cancel in [false, true] {
             let mut title = b"Rename".to_vec();
@@ -724,7 +718,7 @@ fn keyboard_real_app_install_return_cancel_failure_and_drop_once() {
     for n in 0..5 {
         state(|s| s.expected = b"retry-text".to_vec());
         assert_eq!(
-            unsafe { keyboard::xp_app_keyboard_push(context(b"retry-text", true)) },
+            unsafe { keyboard::xp_app_keyboard_push(&descriptor(b"retry-text")) },
             1
         );
         assert!(app.navigation.drain(app));
@@ -767,7 +761,7 @@ fn keyboard_real_app_install_return_cancel_failure_and_drop_once() {
             result: RefCell::new(None),
         };
         assert_eq!(
-            unsafe { keyboard::xp_app_keyboard_push(context(b"semantic", true)) },
+            unsafe { keyboard::xp_app_keyboard_push(&descriptor(b"semantic")) },
             1
         );
         assert!(app.navigation.drain(&capture));
@@ -800,7 +794,7 @@ fn keyboard_real_app_install_return_cancel_failure_and_drop_once() {
     for n in 0..2 {
         state(|s| s.fail_after = Some(n));
         assert_eq!(
-            unsafe { keyboard::xp_app_keyboard_push(context(b"failure", true)) },
+            unsafe { keyboard::xp_app_keyboard_push(&descriptor(b"failure")) },
             1
         );
         assert!(app.navigation.drain(app));
@@ -810,22 +804,25 @@ fn keyboard_real_app_install_return_cancel_failure_and_drop_once() {
             assert!(s.cancelled);
         });
     }
-    // Rejected shell adoption leaves its native facade with the manager.
-    let rejected = context(b"rejected", true);
+    // A refused shell releases the mutex once before returning to the caller.
+    let before = state(|s| s.releases);
     state(|s| s.shell_fail = true);
-    assert_eq!(unsafe { keyboard::xp_app_keyboard_push(rejected) }, 0);
-    unsafe { destroy(rejected) };
+    assert_eq!(
+        unsafe { keyboard::xp_app_keyboard_push(&descriptor(b"rejected")) },
+        0
+    );
+    assert_eq!(state(|s| s.releases), before + 1);
     // Replacing a pending keyboard frees it without enter or an extra child.
     let before = state(|s| s.destroyed);
     assert_eq!(
-        unsafe { keyboard::xp_app_keyboard_push(context(b"pending", true)) },
+        unsafe { keyboard::xp_app_keyboard_push(&descriptor(b"pending")) },
         1
     );
     app.navigation
-        .queue(Transition::Push(app.adopt(context(b"", false)).unwrap()));
+        .queue(Transition::Push(app.adopt(context(false)).unwrap()));
     assert_eq!(state(|s| s.destroyed), before + 1);
     assert!(app.navigation.drain(app));
-    app.replace(app.adopt(context(b"", false)).unwrap());
+    app.replace(app.adopt(context(false)).unwrap());
     assert!(app.navigation.drain(app));
     assert_eq!(state(|s| s.parent_drops), 2);
     super::dialog_tests::drop_app();
@@ -890,13 +887,13 @@ impl Services<Owner> for RustParent<'_> {
 }
 
 pub(super) fn wifi_context() -> NonNull<c_void> {
-    let p = context(b"", false);
+    let p = context(false);
     unsafe { ctx(p).wifi = true };
     NonNull::new(p).unwrap()
 }
 pub(super) fn wifi_parent(app: &App) {
     app.navigation
-        .replace(app.adopt(context(b"", false)).unwrap(), app);
+        .replace(app.adopt(context(false)).unwrap(), app);
 }
 pub(super) fn wifi_locked() -> bool {
     state(|s| s.locked)

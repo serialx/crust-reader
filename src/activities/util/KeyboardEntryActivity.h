@@ -11,18 +11,32 @@
 
 enum class InputType { Text, Password, Url };
 
-// Constructor compatibility and physical services; the App owns the Rust keyboard.
-class KeyboardEntryActivity : public Activity {
+// A call-scoped descriptor for native parents. The App copies the spans during push.
+class KeyboardEntryActivity {
  public:
-  explicit KeyboardEntryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                 std::string title = "Enter Text", std::string initialText = "",
-                                 const size_t maxLength = 0, InputType inputType = InputType::Text);
-  ~KeyboardEntryActivity() override;
-  bool preventAutoSleep() override { return true; }
+  explicit KeyboardEntryActivity(GfxRenderer&, MappedInputManager&, std::string title = "Enter Text",
+                                 std::string initialText = "", size_t maxLength = 0,
+                                 InputType inputType = InputType::Text)
+      : title(std::move(title)), initialText(std::move(initialText)), maxLength(maxLength), inputType(inputType) {}
   XpAppKeyboardLaunch launch() const;
-  void releaseLaunch();
+  static XpUiKeyboardLayouts layouts();
+  static XpUiKeyboardViewLayout viewLayout();
+  static void paintChrome(GfxRenderer&, const MappedInputManager&, const XpUiCommand&, XpUiRect clip, XpAppText title,
+                          const XpAppText* labels);
+
+ private:
+  std::string title, initialText;
+  size_t maxLength;
+  InputType inputType;
+};
+
+// Owned by the Rust keyboard for its entire lifetime, including pending pushes.
+class KeyboardHardware {
+ public:
+  ~KeyboardHardware();
+  bool ready() const { return textMutex != nullptr; }
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  ListBandPresentation::Receipt* lastKeyboard() { return released ? &history : nullptr; }
+  ListBandPresentation::Receipt* lastKeyboard() { return &history; }
 #endif
   void textLock(bool acquire) {
     if (acquire)
@@ -30,30 +44,10 @@ class KeyboardEntryActivity : public Activity {
     else
       xSemaphoreGive(textMutex);
   }
-  static XpUiKeyboardLayouts layouts();
-  XpUiKeyboardViewLayout viewLayout() const;
-  static void paintChrome(GfxRenderer&, const MappedInputManager&, const XpUiCommand&, XpUiRect clip, XpAppText title,
-                          const XpAppText* labels);
-  GfxRenderer& displayRenderer() { return renderer; }
-  MappedInputManager& keyboardInput() { return mappedInput; }
 
  private:
-  struct LaunchValues {
-    std::string title, initialText;
-    size_t maxLength;
-  };
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  // The editable owner has already copied both launch strings before a frame can publish.
-  union {
-    LaunchValues fields;
-    ListBandPresentation::Receipt history;
-  };
-  static_assert(sizeof(ListBandPresentation::Receipt) <= sizeof(LaunchValues));
-  uint8_t inputType;
-  bool released = false;
-#else
-  LaunchValues fields;
-  InputType inputType;
+  ListBandPresentation::Receipt history{};
 #endif
   StaticSemaphore_t textMutexStorage{};
   SemaphoreHandle_t textMutex = xSemaphoreCreateMutexStatic(&textMutexStorage);

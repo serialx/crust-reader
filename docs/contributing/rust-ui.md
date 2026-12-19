@@ -624,8 +624,8 @@ text handles with pointers to flash or visit storage. Replaying the Hub prompt
 builds its commands over this detached base and checks the recorded count.
 
 For the OPDS browser, plugins and Hub, `xp_ui::catalog::network` selects the
-next child, retry, transfer or exit action. The checked native Wi-Fi and
-keyboard facades enter the existing Rust app owners. The parent consumes
+next child, retry, transfer or exit action. The native Wi-Fi facade and the borrowed
+keyboard descriptor enter the existing Rust app owners. The parent consumes
 their results after the child closes. Transfer callbacks sample mapped input
 once, route released touches through the same adapter and publish progress
 under the model lock. The native host releases font caches under the render

@@ -37,16 +37,16 @@ typedef struct {
 extern const XpKeyboardAssets XP_KEYBOARD_ASSETS;
 uint16_t xp_ui_keyboard_enabled(uint16_t configured, uint8_t language);
 
-// Launch storage is borrowed until release_launch, never retained by a callback.
+// Both spans are borrowed for the duration of push.
 struct XpAppKeyboardLaunch {
   XpAppText title, initial;
   size_t maximum;
   uint8_t input_type;
 };
-// On acceptance the existing OwnedLegacyActivity transfers to the Rust owner.
-uint8_t xp_app_keyboard_push(void* activity);
-void xp_keyboard_launch(void* activity, XpAppKeyboardLaunch* out);
-void xp_keyboard_release_launch(void* activity);
+uint8_t xp_app_keyboard_push(const XpAppKeyboardLaunch* launch);
+// One physical context per Rust shell. Null means mutex or allocation failure.
+void* xp_keyboard_launch(void);
+void xp_keyboard_release_launch(void* hardware);
 XpUiKeyboardLayouts xp_keyboard_layouts(void);
 // Optional outputs sample current theme/settings at each use.
 void xp_keyboard_snapshot(void* activity, XpUiKeyboardViewLayout* layout, uint16_t* configured, uint8_t* language);

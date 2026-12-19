@@ -2,6 +2,7 @@
 
 #include "ActivityManager.h"
 #include "util/DialogActivity.h"
+#include "util/KeyboardEntryActivity.h"
 
 Activity::Activity(std::string name, GfxRenderer& renderer, MappedInputManager& mappedInput)
     : name(std::move(name)), renderer(renderer), mappedInput(mappedInput) {}
@@ -44,6 +45,14 @@ void Activity::startActivityForResult(std::unique_ptr<DialogActivity> dialog, Ac
   const bool accepted = xp_app_dialog_push(&launch) == XP_DIALOG_ACCEPTED;
   dialog.reset();
   if (!accepted) cancelRejectedDialog(*this, this->resultHandler);
+}
+
+void Activity::startActivityForResult(std::unique_ptr<KeyboardEntryActivity> keyboard,
+                                      ActivityResultHandler resultHandler) {
+  this->resultHandler = std::move(resultHandler);
+  if (!keyboard) return;
+  const auto launch = keyboard->launch();
+  xp_app_keyboard_push(&launch);
 }
 
 void Activity::setResult(ActivityResult&& result) { this->result = std::move(result); }

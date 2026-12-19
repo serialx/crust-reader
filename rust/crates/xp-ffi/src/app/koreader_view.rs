@@ -82,7 +82,7 @@ pub(super) mod paint {
         let mut labels = [TerminatedText::from_cstr(c""); 4];
         labels[0] = resources.translate_terminated(STR_BACK);
         match kind {
-            1 => {
+            1 | 4 => {
                 labels[1] = resources.translate_terminated(STR_SELECT);
                 labels[2] = resources.translate_terminated(STR_DIR_UP);
                 labels[3] = resources.translate_terminated(STR_DIR_DOWN);

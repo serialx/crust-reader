@@ -521,7 +521,7 @@
       "activity": "LanguageSelect"
     },
     {
-      "source": "src/activities/settings/OpdsServerListActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/catalog/device.rs",
       "status": "captured",
       "groups": [
         "opds"
@@ -529,7 +529,7 @@
       "activity": "OpdsServerList"
     },
     {
-      "source": "src/activities/settings/OpdsSettingsActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/catalog/editor.rs",
       "status": "captured",
       "groups": [
         "opds"

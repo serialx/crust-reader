@@ -5,6 +5,7 @@ import re
 from files_rebind import DELIVER, PAINT, SCREEN, additional_routes, rebind_files
 from functools import cache
 from library_rebind import rebind_library
+from opds_rebind import rebind_opds
 
 from linked import _elf_words, aliases, require
 
@@ -700,6 +701,15 @@ def qualify(spec, functions, blocks, att, work, proof):
         rebind_hints(chain, blocks)
     additional_routes(spec["routes"], one, bind, delivery[-1])
     rebind_library(spec["routes"], one, bind, proof, library_open)
+
+    def opds_slot(caller, target, table, index, source):
+        entry, = [s for s in symbols if s.endswith(" " + table)]
+        slot = int(entry.split()[0], 16) + 4 * index
+        assert _elf_words(image, slot, 1) == [int(functions[target]["address"], 16)]
+        bind(caller, target, source)
+        proof.setdefault("OPDS storage slots", {})[target] = hex(slot)
+
+    rebind_opds(spec["routes"], one, bind, proof, opds_slot)
 
 
 def rebind_hints(chain, blocks):

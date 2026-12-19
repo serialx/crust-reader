@@ -552,6 +552,10 @@ impl App {
             return startup::create(launch.kind);
         }
         #[cfg(not(feature = "app-test"))]
+        if launch.kind == abi::OPDS_PICKER {
+            return catalog::device::create(true, None);
+        }
+        #[cfg(not(feature = "app-test"))]
         if launch.kind == abi::LIBRARY {
             return library_list::session::create();
         }
@@ -1315,9 +1319,10 @@ impl Services<Owner> for App {
                     .deliver_reader_child(ReaderChildResult::TextClosed)
             },
             #[cfg(not(feature = "app-test"))]
-            (Target::SettingsSection(parent), ActivityResult::TextClosed) => unsafe {
-                (self.legacy.deliver_result)(parent.as_ptr(), core::ptr::null())
-            },
+            (
+                Target::SettingsSection(parent),
+                ActivityResult::TextClosed | ActivityResult::Closed,
+            ) => unsafe { (self.legacy.deliver_result)(parent.as_ptr(), core::ptr::null()) },
             (Target::Settings(root), ActivityResult::SectionComplete) => {
                 unsafe { root.as_ref() }.returned()
             }
@@ -1713,6 +1718,8 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
         return abi::EVENT_INVALID;
     };
     let accepted = match event.kind {
+        #[cfg(not(feature = "app-test"))]
+        abi::PUSH_OPDS_SETTINGS => catalog::device::push_settings(app),
         #[cfg(not(feature = "app-test"))]
         abi::PUSH_KOREADER_SETTINGS => ko_settings::push(app),
         #[cfg(not(feature = "app-test"))]
@@ -2142,5 +2149,5 @@ mod viewer;
 #[cfg(feature = "serial-control")]
 mod serial_control;
 
-#[cfg(all(test, feature = "app-test"))]
+#[cfg(any(test, not(feature = "app-test")))]
 mod catalog;

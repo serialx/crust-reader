@@ -25,6 +25,14 @@ def source(path):
     return (ROOT / path).read_text()
 
 
+def server_oracle():
+    # Keep the old constructor, cancellation and panel-order witnesses against
+    # the same Rust selection logic. app_owner and app_bridge test the new host.
+    if os.environ.get('CATALOG_SOURCE_REVISION'):
+        return source('src/activities/settings/OpdsServerListActivity.cpp')
+    return source('test/ui_catalog/native_servers.inc')
+
+
 class Review(unittest.TestCase):
     def compile_run(self, code, *, browser_oom=False):
         with tempfile.TemporaryDirectory() as directory:
@@ -75,7 +83,7 @@ class Review(unittest.TestCase):
                          .replace('// SNAPSHOT_CODE', snapshot))
 
     def test_server_selection_and_editor_return(self):
-        server = source('src/activities/settings/OpdsServerListActivity.cpp')
+        server = server_oracle()
         fixture = (ROOT / 'test/ui_catalog/server_selection.inc').read_text()
         names = ['onEnter', 'activateIndex', 'handleSelection']
         if '::reloadServers(' in server:
@@ -85,7 +93,7 @@ class Review(unittest.TestCase):
 
     def test_server_reload_cannot_publish_old_row_hits(self):
         ui = source('src/activities/CatalogUiActivity.cpp')
-        server = source('src/activities/settings/OpdsServerListActivity.cpp')
+        server = server_oracle()
         fixture = (ROOT / 'test/ui_catalog/publication_fixture.inc').read_text().split('struct PluginCatalogActivity:')[0]
         build = method(ui, '::buildCatalogScene(')
         snapshot = build[build.index('  {\n    ModelLock lock'):build.index('  prepareRows();')]

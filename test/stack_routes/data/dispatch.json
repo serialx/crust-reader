@@ -1128,12 +1128,6 @@
     "targets": [
       "std::_Function_handler<void (ActivityResult const&), CatalogActivity::launchSearch()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), OpdsBookBrowserActivity::promptLcpPassphrase(bool)::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
-      "std::_Function_handler<void (ActivityResult const&), OpdsServerListActivity::handleSelection()::{lambda(ActivityResult const&)#2}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
-      "std::_Function_handler<void (ActivityResult const&), OpdsSettingsActivity::handleSelection()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
-      "std::_Function_handler<void (ActivityResult const&), OpdsSettingsActivity::handleSelection()::{lambda(ActivityResult const&)#2}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
-      "std::_Function_handler<void (ActivityResult const&), OpdsSettingsActivity::handleSelection()::{lambda(ActivityResult const&)#3}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
-      "std::_Function_handler<void (ActivityResult const&), OpdsSettingsActivity::handleSelection()::{lambda(ActivityResult const&)#4}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
-      "std::_Function_handler<void (ActivityResult const&), OpdsSettingsActivity::handleSelection()::{lambda(ActivityResult const&)#5}>::_M_invoke(std::_Any_data const&, ActivityResult const&)",
       "std::_Function_handler<void (ActivityResult const&), SdFirmwareUpdateActivity::launchPicker()::{lambda(ActivityResult const&)#1}>::_M_invoke(std::_Any_data const&, ActivityResult const&)"
     ]
   },

@@ -151,8 +151,6 @@ Legacy.create xp_hal_power_battery
 Legacy.create xp_hal_read_string
 Legacy.create xp_hal_secret
 Legacy.create xp_hal_wake_reason
-Legacy.create xp_http_header_format_retire_c1_s2
-Legacy.create xp_http_header_parse_retire_c1_s2
 Legacy.create xp_http_transfer_retire_n5_n6_c2_c4_b2
 Legacy.create xp_i18n_get
 Legacy.create xp_i18n_language_from_code
@@ -234,7 +232,6 @@ Legacy.create xp_store_load
 Legacy.create xp_store_mutate
 Legacy.create xp_store_output
 Legacy.create xp_store_output_finish
-Legacy.create xp_store_rows_load
 Legacy.create xp_store_rows_save
 Legacy.create xp_store_state_save
 Legacy.create xp_store_xor

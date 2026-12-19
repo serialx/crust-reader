@@ -444,8 +444,12 @@ pub(super) fn create(app: &'static App, object: NonNull<c_void>) -> Option<Stabl
 }
 #[inline(never)]
 pub(super) fn launch(descriptor: &Launch) -> bool {
+    launch_from(descriptor, false)
+}
+pub(super) fn launch_from(descriptor: &Launch, from_opds: bool) -> bool {
     let Some(app) = app() else { return false };
-    let launch = abi::Launch::new(abi::KEYBOARD, abi::LaunchPayload::Keyboard(descriptor));
+    let mut launch = abi::Launch::new(abi::KEYBOARD, abi::LaunchPayload::Keyboard(descriptor));
+    launch.from_opds = from_opds as u8;
     let Some(object) = NonNull::new(unsafe { (app.legacy.create)(&launch) }) else {
         return false;
     };

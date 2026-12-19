@@ -28,6 +28,8 @@ source = source.replace('case XP_APP_OPDS:', """case XP_APP_FILES:
               return makeUniqueNoThrow<BmpViewerActivity>(renderer, input, owned(launch->value.bitmap_path));
             case XP_APP_LIBRARY:
               return makeUniqueNoThrow<LibraryListActivity>(renderer, input);
+            case XP_APP_OPDS_PICKER:
+              return makeUniqueNoThrow<OpdsServerListActivity>(renderer, input, true);
             case XP_APP_OPDS:""", 1)
 source = source.replace('// FILE_CONSTRUCTOR', method((ROOT/'test/home_ui/native_files.inc').read_text(), 'FileBrowserActivity::FileBrowserActivity('))
 keyboard = (ROOT/'src/activities/util/KeyboardEntryActivity.cpp').read_text()
@@ -117,6 +119,8 @@ with tempfile.TemporaryDirectory() as tmp:
     else:
         subprocess.run([str(out/'bridge'), 'files-launch'], check=True)
         subprocess.run([str(out/'bridge'), 'opds-selection'], check=True)
+        denied = subprocess.run([str(out/'bridge'), 'opds-selection', 'fail-picker'], capture_output=True)
+        assert denied.returncode == -signal.SIGABRT, denied.returncode
         cases=0
         for grid in [0,1]:
             for books in [0,1]:

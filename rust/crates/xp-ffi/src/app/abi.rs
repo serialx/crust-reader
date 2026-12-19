@@ -130,6 +130,7 @@ pub union LaunchValue {
 #[derive(Clone, Copy)]
 pub struct Launch {
     pub kind: LaunchKind,
+    pub from_opds: u8,
     pub value: LaunchValue,
 }
 
@@ -201,7 +202,11 @@ impl Launch {
             Keyboard(keyboard) => LaunchValue { keyboard },
             SettingsSection(settings_section) => LaunchValue { settings_section },
         };
-        Self { kind, value }
+        Self {
+            kind,
+            from_opds: 0,
+            value,
+        }
     }
 }
 
@@ -839,6 +844,7 @@ pub const PICK_FIRMWARE: u8 = 16;
 pub const PUSH_KOREADER_SETTINGS: u8 = 17;
 #[cfg(not(feature = "app-test"))]
 pub const PUSH_BLE_SETTINGS: u8 = 18;
+pub const PUSH_OPDS_SETTINGS: u8 = 19;
 pub const MEMORY_DEFAULT: u8 = 0;
 #[cfg(not(all(feature = "band-only", target_os = "none")))]
 pub const MEMORY_PSRAM_ONLY: u8 = 1;

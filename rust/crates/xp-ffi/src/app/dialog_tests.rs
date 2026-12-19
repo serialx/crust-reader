@@ -181,6 +181,7 @@ fn dialog_real_app_install_results_failures_and_drop_once() {
     let app = build_app();
     let launch = abi::Launch {
         kind: abi::MESSAGE,
+        from_opds: 0,
         value: abi::LaunchValue {
             message: abi::MessageLaunch {
                 text: abi::Text::from_bytes(b"message"),

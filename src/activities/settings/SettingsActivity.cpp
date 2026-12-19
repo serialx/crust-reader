@@ -24,7 +24,6 @@
 #include "KeyboardLayoutsActivity.h"
 #include "LanguageSelectActivity.h"
 #include "MappedInputManager.h"
-#include "OpdsServerListActivity.h"
 #include "OtaUpdateActivity.h"
 #include "SdCardFontSystem.h"
 #include "SdFirmwareUpdateActivity.h"
@@ -462,9 +461,11 @@ void SettingsActivity::toggleSelectedSetting() {
         if (xp_app_event(&event) == XP_APP_ACCEPTED) this->resultHandler = resultHandler;
         break;
       }
-      case SettingAction::OPDSBrowser:
-        startActivityForResult(std::make_unique<OpdsServerListActivity>(renderer, mappedInput), resultHandler);
+      case SettingAction::OPDSBrowser: {
+        const XpAppEvent event{.kind = XP_APP_PUSH_OPDS_SETTINGS};
+        if (xp_app_event(&event) == XP_APP_ACCEPTED) this->resultHandler = resultHandler;
         break;
+      }
       case SettingAction::Network: {
         auto activity = makeUniqueNoThrow<WifiSelectionActivity>(renderer, mappedInput, false);
         if (!activity) {

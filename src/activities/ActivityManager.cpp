@@ -34,7 +34,6 @@
 #include "plugins/PluginCatalogActivity.h"
 #include "reader/ReaderActivity.h"
 #include "reader/RustEpubResources.h"
-#include "settings/OpdsServerListActivity.h"
 #include "settings/SettingsActivity.h"
 #include "util/ConfirmationActivity.h"
 #include "util/FullScreenMessageActivity.h"
@@ -121,15 +120,18 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
         if (launch->kind == XP_APP_DIALOG) return createDialog(renderer, input, launch->value.dialog);
         const auto create = [&]() -> std::unique_ptr<Activity> {
           switch (launch->kind) {
-            case XP_APP_KEYBOARD:
-              return createKeyboard(renderer, input, launch->value.keyboard);
+            case XP_APP_KEYBOARD: {
+              auto keyboard = createKeyboard(renderer, input, launch->value.keyboard);
+              if (!keyboard && launch->from_opds) std::abort();
+              return keyboard;
+            }
             case XP_APP_OPDS: {
               const auto& servers = OPDS_STORE.getServers();
               if (launch->value.opds_server >= servers.size()) return nullptr;
+              if (launch->from_opds)
+                return std::make_unique<OpdsBookBrowserActivity>(renderer, input, servers[launch->value.opds_server]);
               return makeUniqueNoThrow<OpdsBookBrowserActivity>(renderer, input, servers[launch->value.opds_server]);
             }
-            case XP_APP_OPDS_PICKER:
-              return makeUniqueNoThrow<OpdsServerListActivity>(renderer, input, true);
             case XP_APP_PLUGINS:
               return makeUniqueNoThrow<PluginCatalogActivity>(renderer, input, true);
             case XP_APP_FILE_TRANSFER:

@@ -432,7 +432,7 @@ void filesLaunchCase() {
   assert(next && destroyed == 1 && static_cast<FileBrowserActivity*>(nativeActivity(next))->basepath == path);
 }
 
-void opdsSelectionCase() {
+void opdsSelectionCase(bool failPicker) {
   OPDS_STORE.servers = {17, 42, 73};
   init();
   XpAppEvent e{.kind = XP_APP_NAVIGATE};
@@ -444,6 +444,7 @@ void opdsSelectionCase() {
 
   OPDS_STORE.servers.pop_back();  // The last index is stale when the launch arrives.
   e.value.navigate.kind = XP_APP_OPDS;
+  e.value.navigate.from_opds = 1;
   for (uint32_t index : {2u, UINT32_MAX}) {
     e.value.navigate.value.opds_server = index;
     assert(xp_app_event(&e) == XP_APP_REJECTED);
@@ -452,11 +453,13 @@ void opdsSelectionCase() {
   }
 
   e.value.navigate.value.opds_server = 1;
+  e.value.navigate.from_opds = 0;
   failOpdsBrowser = true;
   assert(xp_app_event(&e) == XP_APP_REJECTED);
   xp_app_loop();
   assert(xp_app_test_current_legacy() == picker && created == XP_APP_OPDS_PICKER && destroyed == 0);
-  failOpdsBrowser = false;
+  e.value.navigate.from_opds = 1;
+  denyNative = failPicker;
   event(e);
   assert(created == XP_APP_OPDS && flag == 42 && destroyed == 0);
   xp_app_loop();
@@ -640,7 +643,7 @@ int main(int argc, char** argv) {
   else if (argc > 1 && std::string(argv[1]) == "files-launch")
     filesLaunchCase();
   else if (argc > 1 && std::string(argv[1]) == "opds-selection")
-    opdsSelectionCase();
+    opdsSelectionCase(argc > 2);
   else if (argc > 1 && std::string(argv[1]) == "screenshot")
     screenshotCase();
   else

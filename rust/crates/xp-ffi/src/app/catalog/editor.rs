@@ -145,7 +145,7 @@ impl Editor {
             },
             input_type: if index == 1 { 2 } else { 0 },
         };
-        if !keyboard::launch(&launch) {
+        if !keyboard::launch_from(&launch, true) {
             return false;
         }
         self.pending.set(Some(index));

@@ -1,24 +1,35 @@
-//! Catalog visits for the App owner harness. The three launches still use
-//! the native activities. Keep their physical resources out of the model.
-use super::{abi, keyboard, resources::Text, row_presenter};
+//! Server visits and the host-only browser and plugin models.
+#[cfg(not(feature = "app-test"))]
+pub(super) mod device;
+#[cfg(test)]
+use super::row_presenter;
+use super::{abi, keyboard, resources::Text};
 use xp_ui::catalog::{driver, hits::Hits, state::*};
 
+#[cfg(test)]
 mod browser;
+#[cfg(test)]
 mod details;
 mod editor;
+#[cfg(test)]
 mod plugins;
+#[cfg(test)]
 mod scene;
+#[cfg(test)]
 mod tests;
 
+#[cfg(test)]
 type Model<R> = row_presenter::Model<State, Hits, R>;
 
 // The child carries no native result pointer. OPDS retains the publication
 // while plugins retain their list. Only OPDS owns a temporary cover.
+#[cfg(test)]
 #[derive(Debug, PartialEq)]
 enum Details<T> {
     Publication(T),
     Plugin(usize),
 }
+#[cfg(test)]
 #[derive(Debug, PartialEq)]
 enum Return<T> {
     Reload,
@@ -26,6 +37,7 @@ enum Return<T> {
     Download(usize),
     Stay,
 }
+#[cfg(test)]
 impl<T> Details<T> {
     fn returned(self, cancelled: bool, count: usize, cleanup: impl FnOnce()) -> Return<T> {
         match self {

@@ -168,25 +168,6 @@ bool CatalogUiActivity::describe(void* p, const XpUiCommand& c, SleepListLeaf& l
       leaf.labels[1] = self.presented.footer.btn2;
       leaf.labels[2] = self.presented.footer.btn3;
       leaf.labels[3] = self.presented.footer.btn4;
-      if (saved.save_error) {
-        leaf.kind = SleepListLeaf::Kind::Custom;
-        leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
-                         const SleepListLeaf& l) {
-          struct Footer {
-            GfxRenderer& renderer;
-            const SleepListLeaf& leaf;
-          } footer{renderer, l};
-          return frame.stamp(
-              [](void* raw, const XpGlyphTarget*, const XpUiCommand*, XpUiRect) {
-                auto& f = *static_cast<Footer*>(raw);
-                const auto& s = f.leaf.labels;
-                GUI.drawButtonHints(f.renderer, s[0], s[1], s[2], s[3]);
-                const char* label = tr(STR_ERROR_GENERAL_FAILURE);
-                BaseTheme::paintPopup(f.renderer, label, BaseTheme::popupBounds(f.renderer, label));
-              },
-              &footer, c, clip);
-        };
-      }
       return true;
     }
     case 0x80000010:

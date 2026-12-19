@@ -107,6 +107,7 @@ typedef struct XpDialogLaunch XpDialogLaunch;
 typedef struct XpAppKeyboardLaunch XpAppKeyboardLaunch;
 typedef struct {
   XpAppLaunchKind kind;
+  uint8_t from_opds;  // OPDS picker and editor retain their aborting native construction.
   union {
     XpAppText file_path;
     XpAppText bitmap_path;
@@ -150,7 +151,8 @@ enum {
   XP_APP_PUSH_TEXT_SETTINGS,
   XP_APP_PICK_FIRMWARE,
   XP_APP_PUSH_KOREADER_SETTINGS,
-  XP_APP_PUSH_BLE_SETTINGS
+  XP_APP_PUSH_BLE_SETTINGS,
+  XP_APP_PUSH_OPDS_SETTINGS
 };
 typedef struct {
   XpAppEventKind kind;

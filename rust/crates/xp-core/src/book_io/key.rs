@@ -26,12 +26,6 @@ pub struct Services {
     pub replace: unsafe extern "C" fn(*mut c_void) -> bool,
 }
 
-unsafe fn wrap_key(services: &Services, kek: &mut [u8; 32]) -> bool {
-    derive_key(services, kek, |out| {
-        (services.secret)(services.context, out)
-    })
-}
-
 unsafe fn derive_key(
     services: &Services,
     kek: &mut [u8; 32],
@@ -56,11 +50,25 @@ unsafe fn derive_key(
 /// Services and their context remain valid throughout this call. Callbacks do not
 /// retain pointers or reenter, and observe the fixed record/crypto buffer bounds.
 pub unsafe fn write(key: &[u8], expires: i64, services: &Services) -> i32 {
+    write_with_secret(key, expires, services, |out| {
+        (services.secret)(services.context, out)
+    })
+}
+
+/// Write with a directly called secret service, sharing the record and crypto sequence.
+/// # Safety
+/// The storage and callback contracts of `write` apply to `secret` as well.
+pub unsafe fn write_with_secret(
+    key: &[u8],
+    expires: i64,
+    services: &Services,
+    secret: impl FnOnce(*mut u8) -> bool,
+) -> i32 {
     if !matches!(key.len(), 16 | 32) {
         return 1;
     }
     let mut kek = [0u8; 32];
-    if !wrap_key(services, &mut kek) {
+    if !derive_key(services, &mut kek, secret) {
         return 1;
     }
     let mut file = [0u8; MAX_RECORD];

@@ -2,6 +2,7 @@
 //! limits, including when truncation cuts a multibyte character.
 extern crate alloc;
 pub mod atom;
+pub mod browse;
 pub mod search;
 pub(crate) mod stream;
 use alloc::vec::Vec;
@@ -142,11 +143,14 @@ impl Arena {
         if bytes.len() > PAGE {
             return Err(Error::Invalid);
         }
-        self.reserve(bytes.len())?;
+        // Each field keeps a trailing NUL outside its span, so the device
+        // can lend row text to the renderer as C strings.
+        self.reserve(bytes.len() + 1)?;
         let page = u16::try_from(self.pages.len() - 1).map_err(|_| Error::Allocation)?;
         let block = &mut self.pages[page as usize];
         let start = block.len() as u16;
         block.extend_from_slice(bytes);
+        block.push(0);
         Ok(Span {
             page,
             start,
@@ -159,6 +163,15 @@ impl Arena {
             .get(span.page as usize)
             .and_then(|page| page.get(start..start + span.len as usize))
             .unwrap_or_default()
+    }
+    /// The field as a NUL-terminated string, or null when it is empty.
+    pub fn c_str(&self, span: Span) -> *const core::ffi::c_char {
+        let bytes = self.get(span);
+        if bytes.is_empty() {
+            core::ptr::null()
+        } else {
+            bytes.as_ptr().cast()
+        }
     }
     pub fn entry(&mut self, row: &Draft) -> Result<Entry, Error> {
         fn clip(bytes: &[u8], cap: usize) -> &[u8] {
@@ -181,7 +194,8 @@ impl Arena {
             + detail.len()
             + self_href.len()
             + description.len()
-            + cover_href.len();
+            + cover_href.len()
+            + 9;
         if size > PAGE / 2 {
             self.reserve(size)?;
         }

@@ -7,21 +7,30 @@
 
 #include <cassert>
 #include <iostream>
+#include <new>
 #include <string_view>
 
 // Count requested live bytes during a single call. Script and recording
 // storage are prepared before measurement and never grow during the call.
 static size_t live, peak;
-struct alignas(std::max_align_t) Size {
+// On Apple arm64 max_align_t is smaller than the default new alignment.
+struct alignas(__STDCPP_DEFAULT_NEW_ALIGNMENT__) Size {
   size_t bytes;
 };
-void* operator new(size_t n) {
+// The SDK uses nothrow new for parsers. Both forms need the same prefix
+// even when a sanitizer supplies its own nothrow overload.
+void* operator new(size_t n, const std::nothrow_t&) noexcept {
+  if (n > SIZE_MAX - sizeof(Size)) return nullptr;
   auto* block = static_cast<Size*>(malloc(sizeof(Size) + n));
-  if (!block) throw std::bad_alloc();
+  if (!block) return nullptr;
   block->bytes = n;
   live += n;
   peak = std::max(peak, live);
   return block + 1;
+}
+void* operator new(size_t n) {
+  if (auto* p = ::operator new(n, std::nothrow)) return p;
+  throw std::bad_alloc();
 }
 void operator delete(void* p) noexcept {
   if (!p) return;
@@ -30,6 +39,7 @@ void operator delete(void* p) noexcept {
   free(block);
 }
 void operator delete(void* p, size_t) noexcept { operator delete(p); }
+void operator delete(void* p, const std::nothrow_t&) noexcept { operator delete(p); }
 
 namespace {
 std::vector<freeink::Reply> script;

@@ -559,6 +559,17 @@
       "contract": "src/activities/settings/PluginHubInstallActivity.cpp:39"
     },
     {
+      "source": "src/activities/plugins/PluginPhysical.cpp",
+      "status": "shared-implementation",
+      "reason": "Native storage and radio leaves of the Rust Plugin Hub and plugin catalog owners (rust/crates/xp-ffi/src/app/catalog/hub.rs). Fixtures stage the screens; install file operations and the Wi-Fi cancel path need the hub and are not exercised.",
+      "groups": [
+        "fixture-hub-download",
+        "fixture-hub-done",
+        "fixture-hub-error",
+        "fixture-hub-loading"
+      ]
+    },
+    {
       "source": "src/activities/settings/SdFirmwareUpdateActivity.cpp",
       "status": "captured",
       "groups": [
@@ -806,6 +817,24 @@
         "fixture-opds-download",
         "fixture-opds-bytes",
         "fixture-opds-auth"
+      ]
+    },
+    {
+      "source": "src/activities/CatalogPhysical.cpp",
+      "status": "shared-implementation",
+      "reason": "Native leaves of the Rust catalog shell (rust/crates/xp-ffi/src/app/catalog/shell.rs): layout and theme facts, radio and heap facts, transfer storage, buffered header, page icon and QR paint, and the download window. The OPDS browser and the plugin catalog and Hub link them when they run on the shell; network transactions are not exercised.",
+      "groups": [
+        "fixture-opds-browse",
+        "fixture-opds-empty",
+        "fixture-opds-error",
+        "fixture-opds-loading",
+        "fixture-opds-download",
+        "fixture-opds-bytes",
+        "fixture-opds-auth",
+        "fixture-hub-download",
+        "fixture-hub-done",
+        "fixture-hub-error",
+        "fixture-hub-loading"
       ]
     },
     {

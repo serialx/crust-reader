@@ -74,6 +74,9 @@ if compare:
 board_flags = env.BoardConfig().get("build.extra_flags", [])
 board_defines = env.ParseFlags(board_flags).get("CPPDEFINES", []) + defines
 has_psram = any((d[0] if isinstance(d, (tuple, list)) else d) == "BOARD_HAS_PSRAM" for d in board_defines)
+if any((d[0] if isinstance(d, (tuple, list)) else d) == "CROSSPOINT_UI_ORACLE" for d in defines):
+    # Test-only fixture staging for Rust screens; never in a shipped environment.
+    features.append("ui-oracle")
 if any((d[0] if isinstance(d, (tuple, list)) else d) == "ENABLE_SERIAL_CONTROL" for d in board_defines):
     features.append("serial-control")
 if has_psram:

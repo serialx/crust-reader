@@ -44,6 +44,8 @@ package-trace = ["xp-core/package-trace"]
 chapter-trace = ["xp-layout/chapter-trace"]
 chapter-test = ["xp-layout/chapter-test"]
 section-test = []
+# Test-only UI oracle staging; scripts/build_rust.py adds it when CROSSPOINT_UI_ORACLE is defined.
+ui-oracle = []
 
 [[test]]
 name = "sleep_art"

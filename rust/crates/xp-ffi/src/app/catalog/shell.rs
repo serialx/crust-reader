@@ -33,6 +33,8 @@ use xp_ui::{
     settings::root::Commands,
 };
 
+#[cfg(feature = "ui-oracle")]
+pub(in crate::app) mod oracle;
 mod paint;
 mod physical;
 mod transfer;

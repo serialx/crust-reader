@@ -95,6 +95,19 @@ keep a full framebuffer in external RAM.
 - **Text Settings.** The X3 preview now prepares the sample in display order.
   This restores missing preview text in Arabic, Persian, Hebrew and Kazakh.
 
+## Plugin catalog when memory runs out
+
+CrossPoint restarts the device when it runs out of memory while it copies
+the texts of a plugin screen. Crust shows the memory error message instead,
+and the plugin catalog stays usable. This happens in two places:
+
+- when the plugin list, a list of feeds, a page of results or a sign-in
+  code is copied for display;
+- when the author, source and version lines of an item's details are
+  prepared.
+
+Back and Retry work as they do on the other catalog error messages.
+
 ## Measurements during development
 
 These comparisons used different builds. They do not predict the speed

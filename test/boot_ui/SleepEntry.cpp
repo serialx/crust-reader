@@ -129,7 +129,7 @@ struct GfxRenderer {
 struct ListBandPresentation {
   struct Receipt {};
 };
-struct KeyboardEntryActivity {
+struct KeyboardHardware {
   ListBandPresentation::Receipt receipt;
   auto* lastKeyboard() { return has("no-receipt") ? nullptr : &receipt; }
 };
@@ -170,7 +170,7 @@ bool xp_keyboard_image_rows(const void* image, void* raw) {
   return true;
 }
 bool captureKeyboard(DetachedRows& rows) {
-  KeyboardEntryActivity keyboard;
+  KeyboardHardware keyboard;
   renderer.orientation = GfxRenderer::Original;
   const bool ok = KeyboardReplay::capture(&keyboard, nullptr, nullptr, &rows, true);
   renderer.orientation = GfxRenderer::Portrait;

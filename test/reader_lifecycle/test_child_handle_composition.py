@@ -68,7 +68,6 @@ void* operator new(size_t bytes, const std::nothrow_t&) noexcept {
         ('BASE_CAPABILITY', 'Activity.h', 'virtual ReaderActivity* readerControls()'),
         ('BASE_DIALOG', 'Activity.h', 'virtual DialogActivity* dialog()'),
         ('READER_CAPABILITY', 'reader/ReaderActivity.h', 'ReaderActivity* readerControls()'),
-        ('INTERVAL_IDENTITY', 'util/IntervalSelectionActivity.h', 'bool isReaderActivity()'),
     ]:
         actual = block(native_text(ROOT / 'src/activities' / path), signature)
         physical = replace_once(physical, '// ACTUAL_' + marker, actual)
@@ -148,8 +147,7 @@ struct SavedProgressPosition { std::string xpath; float percentage; };
 '''
     additions += block(native, 'std::string owned(XpAppText value)') + '\n'
     additions += block(manager, 'bool ActivityManager::pushActivity(') + '\n'
-    additions += block((ROOT / 'src/activities/Activity.cpp').read_text(), '__attribute__((noinline)) void cancelRejectedDialog(') + '\n'
-    additions += block((ROOT / 'src/activities/Activity.cpp').read_text(), 'void Activity::startActivityForResult(') + '\n'
+    additions += block((ROOT / 'src/activities/Activity.cpp').read_text(), 'void Activity::startActivityForResult(std::unique_ptr<Activity>') + '\n'
     additions += block(manager, 'void screenshot(const ScreenshotInfo& info') + '\n'
     for name in ('facts', 'enter', 'loop', 'exit', 'destroy', 'render', 'prepare_sleep',
                  'deliver_result', 'with_result', 'reader_turn', 'home_gesture', 'forced_refresh', 'screenshot_info'):
@@ -243,7 +241,7 @@ def main():
         out.mkdir(exist_ok=True, parents=True)
         inputs = {NATIVE, OWNER, MANAGER, ROOT/'lib/Memory/Memory.h', ROOT/'src/activities/Activity.cpp',
                   ROOT/'src/activities/Activity.h', oracle_path('src/activities/reader/ReaderActivity.h'),
-                  oracle_path('src/activities/reader/XtcReaderActivity.h'), ROOT/'src/activities/util/IntervalSelectionActivity.h',
+                  oracle_path('src/activities/reader/XtcReaderActivity.h'),
                   *HERE.glob('*.py'), *HERE.glob('*.inc'), *HERE.glob('*.h'), *HERE.glob('*.cpp')}
         inputs.update(facade_inputs(ROOT))
         inputs.update(ROOT/'src/activities'/directory/(name+'.h') for name,directory,_ in CHILDREN.values())

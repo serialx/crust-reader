@@ -50,7 +50,9 @@ struct ReaderActivity : RustActivityAdapter {
 struct IntervalSelectionActivity : UtilityActivity {
   using UtilityActivity::UtilityActivity;
   XpDialogInterval spec{.reader = 1};
-  // ACTUAL_INTERVAL_IDENTITY
+  // Keep the pre-port reader identity for the invalid native controls cast mutant.
+  // Real intervals now report this flag through dialog::Target::facts.
+  bool isReaderActivity() const override { return spec.reader; }
 };
 // ACTUAL_XTC_BASE
 // CHILD_TYPES

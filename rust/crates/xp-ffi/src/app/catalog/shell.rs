@@ -268,6 +268,8 @@ pub(in crate::app) struct Shell<S: Screen> {
     last_redirected: Cell<bool>,
     child: Cell<Child>,
     in_input: Cell<bool>,
+    // setResult: Some(cancelled) once a screen set it.
+    result: Cell<Option<bool>>,
 }
 
 /// Visit lock guard. Loop-side guards nest; the render task never nests.
@@ -336,6 +338,7 @@ impl<S: Screen> Shell<S> {
                 (&raw mut (*p).last_redirected).write(Cell::new(false));
                 (&raw mut (*p).child).write(Cell::new(Child::None));
                 (&raw mut (*p).in_input).write(Cell::new(false));
+                (&raw mut (*p).result).write(Cell::new(None));
             })
         }
     }
@@ -392,6 +395,17 @@ impl<S: Screen> Shell<S> {
     /// requestUpdate(immediate).
     pub(in crate::app) fn request(&self, immediate: bool) {
         self.app.request(immediate)
+    }
+    /// requestUpdateAndWait: paint now and block until the frame is shown.
+    /// Never call it while holding the visit lock.
+    pub(in crate::app) fn request_and_wait(&self) {
+        unsafe { (self.app.epub.child_selection_physical.wait_paint)() }
+    }
+    /// setResult with only isCancelled set; the parent receives
+    /// `ActivityResult::CatalogClosed(cancelled)` in `Screen::returned`. Without it
+    /// the parent receives `ActivityResult::Closed`.
+    pub(in crate::app) fn set_result(&self, cancelled: bool) {
+        self.result.set(Some(cancelled))
     }
     fn texts(&self) -> &mut Texts {
         unsafe { &mut *self.texts.get() }
@@ -1065,7 +1079,10 @@ impl<S: Screen> Session for Shell<S> {
         }
     }
     fn take_result(&self) -> ActivityResult {
-        ActivityResult::Closed
+        match self.result.take() {
+            Some(cancelled) => ActivityResult::CatalogClosed(cancelled),
+            None => ActivityResult::Closed,
+        }
     }
     fn returned(&self, app: &App, result: ActivityResult) {
         let child = self.child.replace(Child::None);

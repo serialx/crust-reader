@@ -20,7 +20,8 @@ pub(crate) struct Physical {
     #[cfg(feature = "app-test")]
     pub(super) directional_hints: unsafe extern "C" fn(*const abi::Text),
     pub(super) dictionary_popup_layout: unsafe extern "C" fn(*mut xp_ui::dictionary::popup::Layout),
-    pub(in crate::app::epub) wait_paint: unsafe extern "C" fn(),
+    // activityManager.requestUpdateAndWait; also the catalog shell.
+    pub(in crate::app) wait_paint: unsafe extern "C" fn(),
 }
 const _: () = {
     assert!(

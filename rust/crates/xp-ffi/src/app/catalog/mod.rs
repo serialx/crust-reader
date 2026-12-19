@@ -3,6 +3,12 @@
 pub(super) mod device;
 #[cfg(not(feature = "app-test"))]
 #[allow(dead_code)] // Used by the plugin catalog in the next commit.
+pub(super) mod hub;
+#[cfg(not(feature = "app-test"))]
+#[allow(dead_code)] // Used by the plugin catalog in the next commit.
+pub(super) mod plugin_physical;
+#[cfg(not(feature = "app-test"))]
+#[allow(dead_code)] // Used by the plugin catalog in the next commit.
 pub(super) mod shell;
 #[cfg(test)]
 use super::row_presenter;

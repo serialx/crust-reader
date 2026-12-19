@@ -165,6 +165,10 @@ enum ActivityResult {
     Closed,
     #[cfg(not(feature = "app-test"))]
     SyncWifi(bool),
+    /// A catalog shell child closed after setResult(isCancelled).
+    #[cfg(not(feature = "app-test"))]
+    #[allow(dead_code)] // Read by the plugin catalog in part 2.
+    CatalogClosed(bool),
     #[cfg(not(feature = "app-test"))]
     TextClosed,
     #[cfg(not(feature = "app-test"))]
@@ -1348,7 +1352,8 @@ impl Services<Owner> for App {
                 result @ (ActivityResult::Keyboard(_)
                 | ActivityResult::Dialog(_)
                 | ActivityResult::Closed
-                | ActivityResult::SyncWifi(_)),
+                | ActivityResult::SyncWifi(_)
+                | ActivityResult::CatalogClosed(_)),
             ) => unsafe { session.as_ref() }.returned(self, result),
             #[cfg(not(feature = "app-test"))]
             (Target::Legacy(parent), ActivityResult::Firmware(path)) => {

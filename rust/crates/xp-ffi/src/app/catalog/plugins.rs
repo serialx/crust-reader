@@ -16,6 +16,8 @@ pub enum Action {
     InstallHub,
     Catalog(usize),
     Readme(usize),
+    Details(usize),
+    Download(usize),
     List(usize),
     Lists,
     Start,
@@ -32,7 +34,8 @@ pub enum Action {
 pub trait Catalog {
     fn remove_response(&mut self);
     fn discover(&mut self) -> (bool, bool);
-    fn refresh_subscriptions(&mut self);
+    // Return the remembered folder's position in the newly sorted picker.
+    fn refresh_subscriptions(&mut self) -> Option<usize>;
     fn open_session(&mut self, reuse: bool);
     fn release_session(&mut self);
     fn load_manifest(&mut self, index: usize) -> Option<Manifest>;
@@ -40,7 +43,7 @@ pub trait Catalog {
     fn item_count(&self) -> usize;
     fn item_id(&self, index: usize) -> &[u8];
     fn picker_row(&self, index: usize) -> Option<(u32, bool)>;
-    fn readme(&mut self, index: usize, limit: usize) -> Option<Text>;
+    fn readme(&mut self, index: usize, limit: usize) -> Option<(&[u8], Text)>;
     fn credentials(&mut self, previous: Option<i32>) -> Result<(), i32>;
     fn request_to_file(&mut self) -> i32;
     fn hide_prompt_and_save(&mut self);
@@ -65,10 +68,10 @@ pub struct Plugins {
 }
 
 impl Plugins {
-    pub fn picker(&mut self, state: &mut State, host: &mut impl Catalog, restore: Option<usize>) {
+    pub fn picker(&mut self, state: &mut State, host: &mut impl Catalog) {
         host.remove_response();
         let (installed, hidden) = host.discover();
-        host.refresh_subscriptions();
+        let restore = host.refresh_subscriptions();
         *self = Self {
             prompt: !installed && !hidden,
             ..Self::default()
@@ -117,11 +120,11 @@ impl Plugins {
         &self,
         host: &mut impl Catalog,
         index: usize,
-        push_definition: impl FnOnce(Text) -> bool,
+        push_definition: impl FnOnce(&[u8], Text) -> bool,
     ) -> bool {
         host.readme(index, README_LIMIT)
-            .filter(|t| !t.is_empty() && t.bytes().len() <= README_LIMIT)
-            .is_some_and(push_definition)
+            .filter(|(_, t)| !t.is_empty() && t.bytes().len() <= README_LIMIT)
+            .is_some_and(|(title, text)| push_definition(title, text))
     }
     pub fn hub_option(&self, host: &mut impl Catalog, value: i32) -> Action {
         match value {
@@ -316,6 +319,46 @@ impl Plugins {
         host.release_session();
         host.remove_response();
     }
+}
+
+/// The picker pushes Hub without the optional confirmation. Only a cancelled
+/// Wi-Fi selection returns a cancelled child result to the parent.
+#[derive(Debug, PartialEq)]
+pub enum HubStep {
+    Shared(xp_ui::catalog::network::Command),
+    PaintBeforeInstall,
+    Redraw,
+    Error(u16),
+    Finish,
+    DisconnectAndCancel,
+    Home,
+}
+
+pub fn hub_step(state: &mut State, command: xp_ui::catalog::network::Command) -> HubStep {
+    use xp_core::i18n::ids::*;
+    use xp_ui::catalog::network::{self, Command, Event};
+    match command {
+        Command::Browse | Command::Retry => {
+            network::next(Some(state), Event::BeginDownload);
+            HubStep::PaintBeforeInstall
+        }
+        Command::WifiCancelled => HubStep::DisconnectAndCancel,
+        Command::Home => HubStep::Home,
+        Command::Cancelled => HubStep::Finish,
+        Command::Complete => {
+            state.set_mode(DONE);
+            HubStep::Redraw
+        }
+        Command::MemoryError => hub_error(state, STR_MEMORY_ERROR),
+        Command::RequestTooLarge => hub_error(state, STR_FETCH_FEED_FAILED),
+        Command::DownloadFailed => hub_error(state, STR_DOWNLOAD_FAILED),
+        other => HubStep::Shared(other),
+    }
+}
+
+fn hub_error(state: &mut State, message: u16) -> HubStep {
+    state.set_mode(ERROR);
+    HubStep::Error(message)
 }
 
 const FILES: [&str; 4] = ["manifest.json", "device.json", "plugin.js", "README.md"];

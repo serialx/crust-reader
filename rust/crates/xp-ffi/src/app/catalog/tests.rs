@@ -500,6 +500,7 @@ fn publication_is_owned_until_return_and_cover_removed_once() {
 
 #[derive(Default)]
 struct Plugin {
+    restore: Option<usize>,
     calls: Vec<String>,
     responses: std::collections::VecDeque<i32>,
     refused: bool,
@@ -514,9 +515,10 @@ impl plugins::Catalog for Plugin {
         self.calls.push("discover".into());
         (false, false)
     }
-    fn refresh_subscriptions(&mut self) {
+    fn refresh_subscriptions(&mut self) -> Option<usize> {
         assert_eq!(crate::plugin::catalog_fixture::subscriptions(), 0b10001);
-        self.calls.push("subscriptions".into())
+        self.calls.push("subscriptions".into());
+        self.restore
     }
     fn open_session(&mut self, reuse: bool) {
         assert!(!self.open);
@@ -550,9 +552,9 @@ impl plugins::Catalog for Plugin {
     fn picker_row(&self, i: usize) -> Option<(u32, bool)> {
         [(1, true), (2, true), (0, false)].get(i).copied()
     }
-    fn readme(&mut self, _: usize, limit: usize) -> Option<Text> {
+    fn readme(&mut self, _: usize, limit: usize) -> Option<(&[u8], Text)> {
         assert_eq!(limit, 16384);
-        Some(text("instructions"))
+        Some((b"Setup", text("instructions")))
     }
     fn credentials(&mut self, previous: Option<i32>) -> Result<(), i32> {
         self.calls.push(format!("auth {previous:?}"));
@@ -578,9 +580,12 @@ impl plugins::Catalog for Plugin {
 fn plugin_session_picker_list_search_xml_details_and_return() {
     use plugins::Action::*;
     let mut p = plugins::Plugins::default();
-    let mut host = Plugin::default();
+    let mut host = Plugin {
+        restore: Some(1),
+        ..Default::default()
+    };
     let mut s = State::new(PLUGINS, -1, 0);
-    p.picker(&mut s, &mut host, Some(1));
+    p.picker(&mut s, &mut host);
     assert_eq!(
         host.calls,
         ["remove", "discover", "subscriptions", "release"]
@@ -592,8 +597,9 @@ fn plugin_session_picker_list_search_xml_details_and_return() {
     assert_eq!(p.pick(&host, 1), Catalog(0));
     assert_eq!(p.pick(&host, 2), Readme(1));
     assert_eq!(p.pick(&host, 3), Stay);
-    assert!(p.readme(&mut host, 1, |t| t.bytes() == b"instructions"));
-    assert!(!p.readme(&mut host, 1, |_| false));
+    assert!(p.readme(&mut host, 1, |title, t| title == b"Setup"
+        && t.bytes() == b"instructions"));
+    assert!(!p.readme(&mut host, 1, |_, _| false));
     assert_eq!(p.hub_option(&mut host, 0), InstallHub);
     assert_eq!(p.hub_return(&mut s, true, true), Picker);
     assert_eq!(s.ignore_back, 1);
@@ -997,7 +1003,7 @@ fn plugin_download_reuses_response_and_reselects_only_unique_ids() {
     let mut p = plugins::Plugins::default();
     let mut host = Plugin::default();
     let mut s = State::new(PLUGINS, -1, 0);
-    p.picker(&mut s, &mut host, None);
+    p.picker(&mut s, &mut host);
     host.calls.clear();
     assert_eq!(p.enter(&mut s, &mut host, 0), CheckWifi);
     assert_eq!(p.enter(&mut s, &mut host, 0), Stay);

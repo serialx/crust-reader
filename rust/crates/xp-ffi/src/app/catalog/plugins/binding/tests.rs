@@ -8,9 +8,13 @@ use std::{
 };
 use xp_ui::catalog::state::{BROWSING, DOWNLOADING, PLUGINS};
 
+mod visit;
+
 type Trace = Rc<RefCell<Vec<usize>>>;
 struct File {
     raw: Bytes,
+    directory: bool,
+    short: bool,
     cursor: usize,
     fail: Option<usize>,
     trace: Trace,
@@ -21,12 +25,18 @@ impl Drop for File {
     }
 }
 impl Reader for File {
+    fn file_size(&self) -> Option<usize> {
+        (!self.directory).then_some(self.raw.len())
+    }
     fn read(&mut self, buf: &mut [u8]) -> isize {
         self.trace.borrow_mut().push(buf.len());
         if Some(self.cursor) == self.fail {
             return -1;
         }
-        let n = buf.len().min(self.raw.len() - self.cursor);
+        let n = buf
+            .len()
+            .min(self.raw.len() - self.cursor)
+            .saturating_sub(usize::from(self.short));
         buf[..n].copy_from_slice(&self.raw[self.cursor..self.cursor + n]);
         self.cursor += n;
         n as isize
@@ -45,6 +55,8 @@ struct Card {
     replies: VecDeque<Reply>,
     requests: usize,
     trace: Trace,
+    largest: Option<usize>,
+    short: bool,
     fail: Option<usize>,
     closed: bool,
     session: Option<bool>,
@@ -122,16 +134,22 @@ impl Client for Card {
 impl Hal for Card {
     type File = File;
     fn open(&mut self, p: &[u8]) -> Option<File> {
-        assert!(p == RESPONSE);
+        assert!(p == RESPONSE || p.ends_with(b"/README.md"));
+        let raw = self.fs.get(p)?;
         let mut trace = self.trace.borrow_mut();
         assert!(trace.is_empty() || trace.last() == Some(&1));
         trace.push(0);
         Some(File {
-            raw: self.fs.get(p)?.clone(),
+            raw: raw.clone(),
+            directory: raw == b"d",
+            short: self.short,
             cursor: 0,
             fail: self.fail,
             trace: self.trace.clone(),
         })
+    }
+    fn largest_block(&self) -> usize {
+        self.largest.unwrap_or(usize::MAX)
     }
     fn session(&mut self, reuse: Option<bool>) {
         assert!(reuse.is_none() || self.session.is_none());
@@ -220,7 +238,7 @@ fn setup(raw: &[u8]) -> (Binding<'static, Card>, Plugins, State) {
     let mut binding = Binding::new(io, identity());
     let mut visit = Plugins::default();
     let mut state = State::new(PLUGINS, -1, 0);
-    visit.picker(&mut state, &mut binding, None);
+    visit.picker(&mut state, &mut binding);
     assert_eq!(visit.pick(&binding, 1), Action::Catalog(0));
     assert_eq!(visit.enter(&mut state, &mut binding, 0), Action::CheckWifi);
     (binding, visit, state)
@@ -259,7 +277,8 @@ fn picker_claims_names_before_filtering_and_refreshes_real_subscribers() {
     let mut host = Binding::new(io, identity());
     let mut visit = Plugins::default();
     let mut s = State::new(PLUGINS, -1, 0);
-    visit.picker(&mut s, &mut host, Some(1));
+    host.return_name = b"a".to_vec();
+    visit.picker(&mut s, &mut host);
     assert_eq!(s.list.selected, 1);
     assert_eq!(host.entries.len(), 3);
     assert_eq!(host.entries[0].name, b"pluginhub");
@@ -267,9 +286,10 @@ fn picker_claims_names_before_filtering_and_refreshes_real_subscribers() {
     assert_eq!(host.entries[1].title, b"Beta");
     assert_eq!(host.entries[1].events, 1);
     assert_eq!(visit.pick(&host, 1), Action::Readme(1));
-    assert!(visit.readme(&mut host, 1, |t| t.bytes() == b"read"));
+    assert!(visit.readme(&mut host, 1, |title, t| title == b"Beta"
+        && t.bytes() == b"read"));
     host.io.put(b"/plugins/a/README.md", &[b'a'; 16385]);
-    assert!(!visit.readme(&mut host, 1, |_| true));
+    assert!(!visit.readme(&mut host, 1, |_, _| true));
 }
 
 #[test]
@@ -283,6 +303,14 @@ fn updates_then_details_reopen_each_pass_and_keep_bundle_arrays() {
     assert!(host.more && host.rows.len() == 2);
     assert_eq!(host.item_id(0), b"b");
     assert_eq!(host.rows[0].status, Badge::Update);
+    s.set_mode(BROWSING);
+    let first = host.row(&visit, &s, 0).unwrap();
+    assert_eq!(first.label, view::Label::Literal(b"b"));
+    assert_eq!(
+        first.value,
+        Some(view::Label::Key(xp_core::i18n::ids::STR_UPDATE_AVAILABLE))
+    );
+    assert_eq!(host.activate(&mut visit, &mut s, 0), Action::Details(0));
     assert_eq!(host.rows[0].row.files[0], b"f");
     assert_eq!(
         host.io
@@ -305,8 +333,8 @@ fn updates_then_details_reopen_each_pass_and_keep_bundle_arrays() {
     assert_eq!(*host.io.trace.borrow(), [0, 1024, 1024, 1].repeat(5));
     host.io.reply(404, b"");
     assert_eq!(host.details(0).unwrap().description, b"local");
-    s.page = 2;
-    host.vars.nav.page = 2;
+    assert_eq!(host.activate(&mut visit, &mut s, 2), Action::Fetch(2));
+    host.vars.nav.page = s.page;
     assert!(host.reparse_response());
     assert_eq!(host.rows[0].row.fields[0], b"c");
     assert!(!host.more);
@@ -342,11 +370,18 @@ fn xml_history_directory_sort_and_short_read() {
     h.fetch(&mut v, &mut s).unwrap();
     assert_eq!(*h.io.trace.borrow(), [0, 2048, 2048, 1]);
     assert!(h.rows[0].directory && h.rows[1].row.fields[0] == b"a");
-    assert_eq!(
-        v.directory(&s, Text::copy(&h.rows[0].row.fields[3]).unwrap()),
-        Action::Fetch(1)
-    );
     s.set_mode(BROWSING);
+    assert_eq!(h.count(&v, &s), 3);
+    assert_eq!(
+        h.row(&v, &s, 0).unwrap().value,
+        Some(view::Label::Literal(b">"))
+    );
+    assert_eq!(
+        h.footer(&v, &s).unwrap()[1],
+        Some(xp_core::i18n::ids::STR_OPEN)
+    );
+    assert_eq!(h.activate(&mut v, &mut s, 1), Action::Download(1));
+    assert_eq!(h.activate(&mut v, &mut s, 0), Action::Fetch(1));
     h.io.reply(207, body);
     h.fetch(&mut v, &mut s).unwrap();
     assert_eq!(v.back(&mut s, false), Action::Fetch(1));
@@ -470,8 +505,9 @@ fn index_retry_notice_marker_failures_and_uninstall() {
         assert_eq!(h.notice(1).unwrap().is_none(), deny == 0);
         assert_eq!(state.current_list, 1);
         h.io.deny = [0, 0];
-        assert!(h.uninstall(0));
-        visit.picker(&mut state, &mut h, None);
+        visit.picker(&mut state, &mut h);
+        let removal = h.removal(&visit, &state, 1).unwrap();
+        h.finish_removal(&mut visit, &mut state, removal, false);
         assert!(h.entries.is_empty() && h.io.closed);
     }
 }

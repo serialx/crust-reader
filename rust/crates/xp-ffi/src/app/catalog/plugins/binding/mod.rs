@@ -7,16 +7,20 @@ use crate::opds::Error;
 use xp_ui::catalog::state::Window;
 
 mod install;
+mod picker;
 mod response;
 mod tests;
+mod view;
 
 pub trait Reader {
     // The handle closes on drop, under the same HAL lock as each read.
+    fn file_size(&self) -> Option<usize>;
     fn read(&mut self, buffer: &mut [u8]) -> isize;
 }
 pub trait Hal: Client + Disk {
     type File: Reader;
     fn open(&mut self, path: &[u8]) -> Option<Self::File>;
+    fn largest_block(&self) -> usize;
     fn session(&mut self, reuse: Option<bool>);
     fn remove(&mut self, path: &[u8]) -> bool;
     fn mkdir(&mut self, path: &[u8]) -> bool;
@@ -52,6 +56,7 @@ struct Binding<'a, C> {
     io: C,
     vars: ContextVars<'a>,
     entries: Vec<Entry>,
+    return_name: Bytes,
     table: Table,
     active: Option<usize>,
     doc: Option<Document>,
@@ -68,6 +73,7 @@ impl<'a, C: Hal> Binding<'a, C> {
                 credentials: Credentials::default(),
             },
             entries: Vec::new(),
+            return_name: Bytes::new(),
             table: empty_table(),
             active: None,
             doc: None,
@@ -115,7 +121,7 @@ impl<C: Hal> Catalog for Binding<'_, C> {
             .is_some_and(|p| self.io.exists(&p));
         (installed, self.io.hidden())
     }
-    fn refresh_subscriptions(&mut self) {
+    fn refresh_subscriptions(&mut self) -> Option<usize> {
         subscribe(&mut self.entries, &mut self.io, &mut self.table);
         self.active = None;
         self.doc = None;
@@ -126,6 +132,7 @@ impl<C: Hal> Catalog for Binding<'_, C> {
             ..Default::default()
         };
         self.vars.credentials = Credentials::default();
+        self.entries.iter().position(|e| e.name == self.return_name)
     }
     fn open_session(&mut self, reuse: bool) {
         self.io.session(Some(reuse))
@@ -138,6 +145,9 @@ impl<C: Hal> Catalog for Binding<'_, C> {
         if !e.device {
             return None;
         }
+        // Back from a failed manifest load also restores this catalog.
+        self.return_name = join(&[&e.name])?;
+        self.active = Some(index);
         let raw = self.io.read(&join(&[&e.dir, b"/device.json"])?, 8192)?;
         let doc = Document::parse(&raw, &e.dir, &self.vars.identity)?;
         let manifest = Manifest {
@@ -146,7 +156,6 @@ impl<C: Hal> Catalog for Binding<'_, C> {
             xml: doc.xml,
             device_code: doc.device_code,
         };
-        self.active = Some(index);
         self.doc = Some(doc);
         Some(manifest)
     }
@@ -169,13 +178,20 @@ impl<C: Hal> Catalog for Binding<'_, C> {
     fn picker_row(&self, index: usize) -> Option<(u32, bool)> {
         self.entries.get(index).map(|e| (e.kind, e.readme))
     }
-    fn readme(&mut self, index: usize, limit: usize) -> Option<Text> {
+    fn readme(&mut self, index: usize, limit: usize) -> Option<(&[u8], Text)> {
         let e = self.entries.get(index)?;
         if !e.readme {
             return None;
         }
-        let raw = self.io.read(&join(&[&e.dir, b"/README.md"])?, limit)?;
-        Text::copy(&raw).ok()
+        let mut file = self.io.open(&join(&[&e.dir, b"/README.md"])?)?;
+        // Match xp_hal_read_string. A directory has no readable file size.
+        let size = file.file_size()?;
+        if size == 0 || size > limit || self.io.largest_block() < size.checked_add(512)? {
+            return None;
+        }
+        let mut complete = false;
+        let text = Text::read(size, |out| complete = file.read(out) == size as isize).ok()?;
+        complete.then_some((&e.title, text))
     }
     fn credentials(&mut self, previous: Option<i32>) -> Result<(), i32> {
         self.doc
@@ -260,22 +276,6 @@ impl<C: Hal> Binding<'_, C> {
             }
             self.io.write(&path, b"1")
         })
-    }
-    // Caller re-enters the picker after a confirmed removal, including failure.
-    fn uninstall(&mut self, index: usize) -> bool {
-        let Some(entry) = self.entries.get(index) else {
-            return false;
-        };
-        if !safe_plugin(&entry.name, &entry.dir) {
-            return false;
-        }
-        if self.io.exists(&entry.dir) && !self.io.rmdir(&entry.dir, true) {
-            return false;
-        }
-        if let Some(dir) = self.marker_dir(&entry.dir).filter(|p| self.io.exists(p)) {
-            self.io.rmdir(&dir, true);
-        }
-        true
     }
 }
 

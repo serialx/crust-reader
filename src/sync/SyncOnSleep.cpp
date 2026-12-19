@@ -110,7 +110,7 @@ const XpSleepSync XP_SLEEP_SYNC{
 bool syncEngine::syncOnSleep(XpSleepUpload& upload) {
   if (!mapped) return false;
   static_assert(sizeof(Upload) <= sizeof(upload.storage) && alignof(Upload) <= alignof(XpSleepUpload));
-  new (upload.storage) Upload;
+  new (&upload.storage) Upload;
   mapped.reset();
   return true;
 }

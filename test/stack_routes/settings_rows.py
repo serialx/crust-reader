@@ -194,6 +194,30 @@ def bind_delivery(im, caller, deliver):
     im.proof[caller, deliver] = evidence
 
 
+def handler_initializer(im, owner, handler):
+    # At a 4 KiB boundary objdump prints addi rd,rd,0 as an unlabelled mv.
+    # Verify the complete address and the register in both instruction words.
+    address = int(im.blocks[handler].split()[0], 16)
+    if address & 0xfff:
+        return im.initializer(owner, handler)
+    pairs = []
+    lines = im.blocks[owner].splitlines()
+    for first, second in zip(lines, lines[1:]):
+        high = re.fullmatch(r"(\w+):\s+([0-9a-f]{8})\s+lui\s+(\w+),0x([0-9a-f]+)", first)
+        if not high or int(high[4], 16) << 12 != address:
+            continue
+        low = re.fullmatch(rf"(\w+):\s+([0-9a-f]{{8}})\s+mv\s+{high[3]},{high[3]}", second)
+        if not low or int(low[1], 16) != int(high[1], 16) + 4:
+            continue
+        rd = (int(high[2], 16) >> 7) & 31
+        lui = address | (rd << 7) | 0x37
+        addi = (rd << 15) | (rd << 7) | 0x13
+        if rd and int(high[2], 16) == lui and int(low[2], 16) == addi:
+            pairs.append([first, second])
+    assert len(pairs) == 1, (owner, handler, pairs)
+    return pairs[0]
+
+
 def input_prefixes(im, routes, linked):
     def prefixes_to(symbol):
         prefixes = set()
@@ -254,7 +278,7 @@ def input_prefixes(im, routes, linked):
         selected, = [n for n in im.frame if picker + "::{lambda" in n and "::_M_invoke(" in n and REBUILD in im.outgoing(n)]
         handlers.append(selected)
     for handler in handlers:
-        binding = im.initializer(picker if picker in handler and picker in im.frame else owner, handler)
+        binding = handler_initializer(im, picker if picker in handler and picker in im.frame else owner, handler)
         parents = [popup_prefix] if "void (int)" in handler else delivery
         for parent in parents:
             im.indirect(parent[-1], handler, "a5" if parent[-1] == invoke else "s0", binding)

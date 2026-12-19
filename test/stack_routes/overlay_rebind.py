@@ -760,6 +760,35 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
                 steps.insert(steps.index(pred) + 1, middle)
 
 
+DIALOG_CREATE = "xp_ffi::app::dialog::create"
+DIALOG_OWNER = "<xp_ffi::app::dialog::NativeMemory as xp_ui::utility::owner::storage::Memory>::owner"
+
+
+def dialog_lifetimes(routes, blocks, proof, call_edge):
+    # Memory::owner can survive as the alignment-setting tail to alloc_zeroed.
+    if f"<{DIALOG_OWNER}>" in blocks[DIALOG_CREATE]:
+        path = [DIALOG_CREATE, DIALOG_OWNER, "__rustc::__rust_alloc_zeroed",
+                "<xp_ffi::InternalHeap as core::alloc::global::GlobalAlloc>::alloc", "heap_caps_malloc"]
+        proof["dialog owner allocation"] = [call_edge(a, b) for a, b in zip(path, path[1:])]
+        for name in ("r3-create-owner-allocate", "r3-native-library-DeleteBookByPath-owner",
+                     "r3-native-library-RemoveRecentBook-owner"):
+            steps = routes[name]["segments"]
+            i = steps.index(DIALOG_CREATE) + 1
+            linked.require(steps[i] == path[-1], f"{name}: expected dialog owner allocation")
+            steps[i:i] = path[1:-1]
+
+    # Other result consumers can still call pop's closure when with_result
+    # inlines it. Inspect this caller and require its direct exit instruction.
+    steps = routes["r3-exit-release"]["segments"]
+    i, = [i for i, step in enumerate(steps) if step.startswith("<xp_ffi::app::dialog::Target>::with_result::")]
+    caller, pop, exit_current = steps[i:i+3]
+    linked.require(pop.endswith("::pop::<xp_ffi::app::App>::{closure#0}") and
+                   exit_current.endswith("::exit_current::<xp_ffi::app::App>"), "unexpected dialog exit path")
+    if f"<{pop}>" not in blocks[caller]:
+        proof["inlined dialog pop"] = call_edge(caller, exit_current)
+        del steps[i+1]
+
+
 def rebind_dialog(spec, by_name, blocks, att, attestations, proof, instruction_edge):
     message = "<xp_ffi::app::dialog::NativeHost as xp_ui::utility::owner::Host>::paint::<xp_ui::utility::owner::message::Empty>"
     if message not in by_name:

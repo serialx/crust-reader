@@ -13,7 +13,7 @@ import hashlib
 
 from current import qualify as qualify_current
 import linked
-from overlay_rebind import rebind_overlays, rebind_dialog
+from overlay_rebind import dialog_lifetimes, rebind_overlays, rebind_dialog
 from simple_screens import qualify as qualify_simple_screens
 from dictionary_rebind import rebind, rebind_clip, rebind_html, rebind_lookup, rebind_plain, rebind_selection
 from gray_routes import qualify as qualify_gray_routes
@@ -1413,6 +1413,7 @@ if slot_drop not in by_name:
             ])
             steps[i] = section_close
 rebind_dialog(spec, by_name, blocks, att, attestations, proof, instruction_edge)
+dialog_lifetimes(spec["routes"], blocks, proof, call_edge)
 if "xp_store_output_finish" in by_name:
     proof["file operations"] = file_operations(spec, instruction_edge)
     writer, = [n for n in by_name if n.startswith("PersistableStoreBase::writeDocToFile(")]

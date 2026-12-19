@@ -21,6 +21,22 @@ SITES = {"1000": "TextClosed", "1004": "TextClosed", "1006": "Legacy", "100a": "
 
 
 class Delivery(unittest.TestCase):
+    def test_aligned_handler_requires_exact_load(self):
+        high = "1000: 420e89b7 lui s3,0x420e8"
+        low = "1004: 00098993 mv s3,s3"
+
+        def bind(lines):
+            image = SimpleNamespace(blocks={"owner": lines, "callback": "420e8000 <callback>:"})
+            return rows.handler_initializer(image, "owner", "callback")
+
+        pair = high + "\n" + low
+        self.assertEqual(bind(pair), [high, low])
+        for bad in ("420e89b7", "00098993", "1004", "s3,s3", "0x420e8"):
+            with self.subTest(bad=bad), self.assertRaises(AssertionError):
+                bind(pair.replace(bad, bad[:-1] + "1"))
+        with self.assertRaises(AssertionError):
+            bind(pair + "\n" + pair)
+
     def bind(self, block, sites=SITES, target=0x1234, restored="s0"):
         image = SimpleNamespace(
             objects={TABLE: (0x4000, 56)}, address={0x1234: "deliver", 0x4321: "different"},

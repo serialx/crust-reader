@@ -6,7 +6,7 @@ from pathlib import Path
 
 import linked
 from current import CHILD_RESULT, DELIVER, POP_RESULT, bind_reader_record, result_path
-from overlay_rebind import inline_binding
+from overlay_rebind import DIALOG_CREATE, DIALOG_OWNER, dialog_lifetimes, inline_binding
 from budgets import check, KEYBOARD, OVERRUN
 
 
@@ -93,6 +93,32 @@ class Routes(unittest.TestCase):
         calls.pop()
         bind_reader_record(chain, 1, functions)
         self.assertEqual(chain, [caller, decode])
+
+    def test_dialog_lifetimes_follow_this_callers_edges(self):
+        caller = "<xp_ffi::app::dialog::Target>::with_result::<closure>"
+        exit_current = "<Application>::exit_current::<xp_ffi::app::App>"
+        labels = ("r3-create-owner-allocate", "r3-native-library-DeleteBookByPath-owner",
+                  "r3-native-library-RemoveRecentBook-owner")
+        path = [DIALOG_CREATE, DIALOG_OWNER, "__rustc::__rust_alloc_zeroed",
+                "<xp_ffi::InternalHeap as core::alloc::global::GlobalAlloc>::alloc", "heap_caps_malloc"]
+        edges = set(zip(path, path[1:])) | {(caller, exit_current)}
+
+        def bind(blocks, available):
+            routes = {name: dict(segments=[DIALOG_CREATE, "heap_caps_malloc"]) for name in labels}
+            routes["r3-exit-release"] = dict(segments=[caller, POP_RESULT, exit_current])
+            dialog_lifetimes(routes, blocks, {}, lambda a, b: self.assertIn((a, b), available))
+            return routes
+
+        old = bind({DIALOG_CREATE: "<alloc::alloc::alloc_zeroed>", caller: f"<{POP_RESULT}>"}, set())
+        self.assertIn(POP_RESULT, old["r3-exit-release"]["segments"])
+        blocks = {DIALOG_CREATE: f"<{DIALOG_OWNER}>", caller: f"<{exit_current}>"}
+        routes = bind(blocks, edges)
+        for label in labels:
+            self.assertEqual(routes[label]["segments"], path)
+        self.assertEqual(routes["r3-exit-release"]["segments"], [caller, exit_current])
+        for missing in edges:
+            with self.subTest(missing=missing), self.assertRaises(AssertionError):
+                bind(blocks, edges - {missing})
 
     def test_result_dispatch_standalone(self):
         functions = {

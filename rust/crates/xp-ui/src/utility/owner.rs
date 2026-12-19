@@ -123,6 +123,10 @@ pub struct Dialog<H: Host, S: Spec> {
     storage: UnsafeCell<Storage<H::Memory>>,
 }
 impl<H: Host> Dialog<H, Confirmation<H::Memory>> {
+    /// Adopt labels prepared before the parent starts waiting for a result.
+    pub fn from_confirmation(host: H, labels: Confirmation<H::Memory>) -> Option<Box<Self>> {
+        Self::create(host, || Some(labels))
+    }
     pub fn confirmation(
         host: H,
         heading: &[u8],

@@ -52,7 +52,7 @@ pub struct Confirmation<M: Memory> {
 }
 impl<M: Memory> sealed::Sealed for Confirmation<M> {}
 impl<M: Memory> Confirmation<M> {
-    pub(super) fn copy(heading: &[u8], body: &[u8], cancel: &[u8], confirm: &[u8]) -> Option<Self> {
+    pub fn copy(heading: &[u8], body: &[u8], cancel: &[u8], confirm: &[u8]) -> Option<Self> {
         Some(Self {
             texts: [
                 Text::copy(heading)?,

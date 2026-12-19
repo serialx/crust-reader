@@ -65,19 +65,14 @@ impl Child<'_> {
                     body: abi::Text::from_bytes(subject),
                     ..unsafe { mem::zeroed() }
                 };
-                let launch = abi::Launch::new(abi::DIALOG, abi::LaunchPayload::Dialog(&descriptor));
-                let Some(object) = core::ptr::NonNull::new(unsafe { (app.legacy.create)(&launch) })
-                else {
-                    return false;
-                };
-                // Activity::startActivityForResult refreshes on rejected adoption
-                // only, after the unadopted wrapper has been destroyed.
-                if unsafe { dialog::xp_app_dialog_push(object.as_ptr()) } == 0 {
-                    unsafe { (app.legacy.destroy)(object.as_ptr()) };
-                    app.request(false);
-                    return false;
+                match unsafe { dialog::xp_app_dialog_push(&descriptor) } {
+                    dialog::Push::Pending => true,
+                    dialog::Push::Unavailable => false,
+                    dialog::Push::Rejected => {
+                        app.request(false);
+                        false
+                    }
                 }
-                true
             }
         }
     }

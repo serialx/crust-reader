@@ -30,6 +30,7 @@ class Activity {
  public:
   explicit Activity(std::string name, GfxRenderer& renderer, MappedInputManager& mappedInput);
   virtual ~Activity();
+  // Keep the remaining native vtable slots stable while legacy activities share the ABI.
   virtual DialogActivity* dialog() { return nullptr; }
   virtual void onEnter();
   virtual void onExit();
@@ -63,6 +64,8 @@ class Activity {
   // Start a new activity without destroying the current one
   // Note: requestUpdate() will be invoked automatically once resultHandler finishes
   void startActivityForResult(std::unique_ptr<Activity>&& activity, ActivityResultHandler resultHandler);
+
+  void startActivityForResult(std::unique_ptr<DialogActivity> dialog, ActivityResultHandler resultHandler);
 
   // Set the result to be passed back to the previous activity when this activity finishes
   void setResult(ActivityResult&& result);

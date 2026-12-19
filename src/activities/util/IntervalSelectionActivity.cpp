@@ -1,13 +1,12 @@
 #include "IntervalSelectionActivity.h"
 
 #include <HalGPIO.h>
-IntervalSelectionActivity::IntervalSelectionActivity(GfxRenderer& renderer, MappedInputManager& input,
-                                                     const char* activityName, const StrId titleId,
-                                                     const int initialValue, const int minValue, const int maxValue,
-                                                     const int smallStep, const int largeStep,
+IntervalSelectionActivity::IntervalSelectionActivity(GfxRenderer&, MappedInputManager&, const char* activityName,
+                                                     const StrId titleId, const int initialValue, const int minValue,
+                                                     const int maxValue, const int smallStep, const int largeStep,
                                                      const StrId valueFormatId, const bool readerActivity,
                                                      const StrId maxBoundaryLabelId)
-    : DialogActivity(activityName, renderer, input),
+    : name(activityName),
       spec{static_cast<uint16_t>(titleId),
            static_cast<uint16_t>(valueFormatId),
            static_cast<uint16_t>(maxBoundaryLabelId),

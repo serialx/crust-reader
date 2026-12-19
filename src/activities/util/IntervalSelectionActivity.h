@@ -3,6 +3,7 @@
 
 #include "DialogActivity.h"
 class IntervalSelectionActivity final : public DialogActivity {
+  std::string name;
   XpDialogInterval spec;
 
  public:
@@ -11,5 +12,4 @@ class IntervalSelectionActivity final : public DialogActivity {
                                      StrId valueFormatId = StrId::STR_NONE_OPT, bool readerActivity = false,
                                      StrId maxBoundaryLabelId = StrId::STR_NONE_OPT);
   XpDialogLaunch launch() const override;
-  bool isReaderActivity() const override { return spec.reader; }
 };

@@ -263,10 +263,8 @@ impl Screen {
             style: delete as u8,
             ..unsafe { mem::zeroed() }
         };
-        let launch = abi::Launch::new(abi::DIALOG, abi::LaunchPayload::Dialog(&descriptor));
-        let a = current();
-        if let Some(object) = NonNull::new(unsafe { (a.legacy.create)(&launch) }) {
-            if unsafe { dialog::xp_app_dialog_push(object.as_ptr()) } != 0 {
+        match unsafe { dialog::xp_app_dialog_push(&descriptor) } {
+            dialog::Push::Pending => {
                 self.pending.set(Some(if delete {
                     Pending::Delete(book.path)
                 } else {
@@ -274,8 +272,8 @@ impl Screen {
                 }));
                 return;
             }
-            unsafe { (a.legacy.destroy)(object.as_ptr()) };
-            a.request(false);
+            dialog::Push::Rejected => current().request(false),
+            dialog::Push::Unavailable => {}
         }
         if reopen {
             self.open(s, false);

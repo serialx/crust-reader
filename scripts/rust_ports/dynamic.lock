@@ -79,7 +79,6 @@ _ZTV14BootUiActivity 2
 _ZTV14BootUiActivity 26
 _ZTV14BootUiActivity 3
 _ZTV14BootUiActivity 31
-_ZTV14DialogActivity 10
 _ZTV14ImageDimsProbe 4
 _ZTV14ImageDimsProbe 5
 _ZTV14OpdsFeedParser 2
@@ -284,9 +283,6 @@ _ZTV19RustActivityAdapter 2
 _ZTV19RustActivityAdapter 3
 _ZTV19RustActivityAdapter 8
 _ZTV19RustActivityAdapter 9
-_ZTV20ConfirmationActivity 10
-_ZTV20ConfirmationActivity 2
-_ZTV20ConfirmationActivity 3
 _ZTV20FontDownloadActivity 10
 _ZTV20FontDownloadActivity 12
 _ZTV20FontDownloadActivity 13
@@ -479,9 +475,6 @@ _ZTV24SdFirmwareUpdateActivity 8
 _ZTV24SdFirmwareUpdateActivity 9
 _ZTV25GifToFramebufferConverter 4
 _ZTV25GifToFramebufferConverter 5
-_ZTV25IntervalSelectionActivity 10
-_ZTV25IntervalSelectionActivity 2
-_ZTV25IntervalSelectionActivity 3
 _ZTV25PngToFramebufferConverter 4
 _ZTV25PngToFramebufferConverter 5
 _ZTV25StatusBarSettingsActivity 10
@@ -580,9 +573,6 @@ _ZTVN12_GLOBAL__N_117JoinNetworkOriginE@src/components/MenuPresentation.cpp.o 5
 _ZTVN12_GLOBAL__N_117PopupPresentationE@src/components/PopupPresentation.cpp.o 2
 _ZTVN12_GLOBAL__N_117PopupPresentationE@src/components/PopupPresentation.cpp.o 3
 _ZTVN12_GLOBAL__N_117PopupPresentationE@src/components/PopupPresentation.cpp.o 4
-_ZTVN12_GLOBAL__N_118DeleteConfirmationE@src/activities/ActivityManager.cpp.o 10
-_ZTVN12_GLOBAL__N_118DeleteConfirmationE@src/activities/ActivityManager.cpp.o 2
-_ZTVN12_GLOBAL__N_118DeleteConfirmationE@src/activities/ActivityManager.cpp.o 3
 _ZTVN12_GLOBAL__N_120ParagraphTextCounterE@KOReaderSync/ChapterXPathResolver.cpp.o 2
 _ZTVN12_GLOBAL__N_120ParagraphTextCounterE@KOReaderSync/ChapterXPathResolver.cpp.o 3
 _ZTVN12_GLOBAL__N_120ParagraphTextCounterE@KOReaderSync/ChapterXPathResolver.cpp.o 4

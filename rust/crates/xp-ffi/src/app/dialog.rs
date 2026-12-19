@@ -20,10 +20,8 @@ use xp_ui::{
 pub(super) use super::abi::DialogInterval as Interval;
 pub(super) use super::abi::DialogLaunch as Launch;
 extern "C" {
-    fn xp_dialog_launch(object: *mut c_void, out: *mut Launch);
-    fn xp_dialog_release_launch(object: *mut c_void);
-    fn xp_dialog_footer(object: *mut c_void, clip: Rect, labels: *const abi::Text);
-    fn xp_dialog_log(object: *mut c_void, event: u8, bytes: u32);
+    fn xp_dialog_footer(clip: Rect, labels: *const abi::Text);
+    fn xp_dialog_log(name: *const u8, event: u8, bytes: u32);
     fn xp_dialog_deliver(legacy: *const abi::Legacy, parent: *mut c_void, kind: u8, value: u32);
 }
 pub(super) struct NativeMemory;
@@ -45,20 +43,25 @@ unsafe impl Memory for NativeMemory {
         unsafe { (app().expect("dialog App").resources.buffer_release)(0, pointer) };
     }
 }
+enum Kind {
+    Confirmation { delete: bool },
+    Interval(super::resources::Text),
+    Message { font: i32 },
+}
+
 pub(super) struct NativeHost {
     app: &'static App,
-    object: *mut c_void,
-    adopted: Cell<bool>,
+    kind: Kind,
     painted_selection: Cell<u8>,
-    message_font: i32,
 }
+
+#[cfg(test)]
 impl Drop for NativeHost {
     fn drop(&mut self) {
-        if self.adopted.get() {
-            unsafe { (self.app.legacy.destroy)(self.object) };
-        }
+        super::dialog_tests::host_dropped();
     }
 }
+
 fn native_text(value: &CStr) -> abi::Text {
     abi::Text::from_terminated(value.to_bytes_with_nul())
 }
@@ -194,7 +197,14 @@ unsafe impl Host for NativeHost {
             ) -> *const c_void;
         }
         unsafe {
-            xp_native_dialog_begin(layout, self.object, retiring_selection.unwrap_or(u8::MAX))
+            xp_native_dialog_begin(
+                layout,
+                core::ptr::null_mut(),
+                match self.kind {
+                    Kind::Confirmation { delete: true } => retiring_selection.unwrap_or(u8::MAX),
+                    _ => u8::MAX,
+                },
+            )
         }
     }
     #[cfg(all(
@@ -254,7 +264,7 @@ unsafe impl Host for NativeHost {
             Label::Translation(id) => unsafe { self.app.resources.translate(id) },
             Label::Literal(text) => native_text(text),
         });
-        unsafe { xp_dialog_footer(self.object, clip, labels.as_ptr()) };
+        unsafe { xp_dialog_footer(clip, labels.as_ptr()) };
     }
     fn refresh(&self, refresh: Refresh) {
         unsafe { (self.app.resources.refresh)(refresh as u8) };
@@ -278,7 +288,12 @@ unsafe impl Host for NativeHost {
             Log::Paint => (4, 0),
             Log::MessageBuild => (5, 0),
         };
-        unsafe { xp_dialog_log(self.object, event, bytes) };
+        let name = match &self.kind {
+            Kind::Confirmation { .. } => c"Confirmation".as_ptr().cast(),
+            Kind::Interval(name) => name.wire().data,
+            Kind::Message { .. } => c"FullScreenMessage".as_ptr().cast(),
+        };
+        unsafe { xp_dialog_log(name, event, bytes) };
     }
 }
 type Confirmation = owner::Dialog<NativeHost, owner::Confirmation<NativeMemory>>;
@@ -317,29 +332,18 @@ impl Owned {
 }
 impl Target {
     // App owns the target and excludes destruction throughout each dispatch.
-    fn host(&self) -> &NativeHost {
-        unsafe {
-            match self {
-                Self::Confirmation(o) => o.as_ref().host(),
-                Self::Interval(o) => o.as_ref().host(),
-                Self::Message(o) => o.as_ref().host(),
-            }
-        }
-    }
     pub(super) fn facts(&self) -> abi::LegacyFacts {
-        let h = self.host();
-        if h.object.is_null() {
-            return abi::LegacyFacts {
-                kind: u8::MAX,
-                reader: 0,
-                remote_input: 0,
-                prevent_sleep: 0,
-                exclusive_storage: 0,
-                skip_delay: 0,
-                input_over_page: 0,
-            };
+        abi::LegacyFacts {
+            kind: u8::MAX,
+            reader: u8::from(
+                matches!(self, Self::Interval(o) if unsafe { o.as_ref().is_reader() }),
+            ),
+            remote_input: 0,
+            prevent_sleep: 0,
+            exclusive_storage: 0,
+            skip_delay: 0,
+            input_over_page: 0,
         }
-        unsafe { (h.app.legacy.facts)(h.object, 0, 0) }
     }
     #[inline(never)]
     pub(super) fn enter(&self) {
@@ -352,7 +356,9 @@ impl Target {
                     o.as_ref().enter();
                 }
                 Self::Message(o) => {
-                    o.as_ref().enter(o.as_ref().host().message_font);
+                    if let Kind::Message { font } = o.as_ref().host().kind {
+                        o.as_ref().enter(font);
+                    }
                 }
             }
         }
@@ -415,44 +421,55 @@ impl Target {
     }
 }
 #[inline(never)]
-pub(super) fn create(object: NonNull<c_void>) -> Option<Owned> {
-    let app = app()?;
-    let mut launch = core::mem::MaybeUninit::uninit();
-    unsafe { xp_dialog_launch(object.as_ptr(), launch.as_mut_ptr()) };
-    let launch = unsafe { launch.assume_init() };
-    let host = NativeHost {
+fn create(launch: &Launch) -> core::result::Result<Owned, Push> {
+    let app = app().ok_or(Push::Unavailable)?;
+    let host = |kind| NativeHost {
         app,
-        object: object.as_ptr(),
-        adopted: Cell::new(false),
+        kind,
         painted_selection: Cell::new(u8::MAX),
-        message_font: launch.message_font,
     };
-    let owner = match launch.kind {
-        0 => Owned::Confirmation(StableOwner::from(Confirmation::confirmation(
-            host,
-            unsafe { launch.heading.bytes() }?,
-            unsafe { launch.body.bytes() }?,
-            unsafe { launch.cancel.bytes() }?,
-            unsafe { launch.confirm.bytes() }?,
-        )?)),
+    // Each span is borrowed only while the caller holds the launch descriptor.
+    let bytes = |text: abi::Text| unsafe { text.bytes() }.ok_or(Push::Unavailable);
+    Ok(match launch.kind {
+        0 => {
+            let labels = owner::Confirmation::copy(
+                bytes(launch.heading)?,
+                bytes(launch.body)?,
+                bytes(launch.cancel)?,
+                bytes(launch.confirm)?,
+            )
+            .ok_or(Push::Unavailable)?;
+            let host = host(Kind::Confirmation {
+                delete: launch.style == 1,
+            });
+            Owned::Confirmation(StableOwner::from(
+                Confirmation::from_confirmation(host, labels).ok_or(Push::Rejected)?,
+            ))
+        }
         1 => {
+            let name =
+                super::resources::Text::copy(bytes(launch.name)?).map_err(|_| Push::Unavailable)?;
+            let host = host(Kind::Interval(name));
             let v = launch.interval;
             use xp_core::i18n::ids::STR_NONE_OPT;
-            Owned::Interval(StableOwner::from(IntervalOwner::interval(
-                host,
-                owner::Interval {
-                    title: v.title,
-                    format: (v.format != STR_NONE_OPT).then_some(v.format),
-                    boundary: (v.boundary != STR_NONE_OPT).then_some(v.boundary),
-                    initial: v.initial,
-                    minimum: v.minimum,
-                    maximum: v.maximum,
-                    small_step: v.small_step,
-                    large_step: v.large_step,
-                    edge_buttons: v.edge_buttons != 0,
-                    reader: v.reader != 0,
-                },
-            )?))
+            Owned::Interval(StableOwner::from(
+                IntervalOwner::interval(
+                    host,
+                    owner::Interval {
+                        title: v.title,
+                        format: (v.format != STR_NONE_OPT).then_some(v.format),
+                        boundary: (v.boundary != STR_NONE_OPT).then_some(v.boundary),
+                        initial: v.initial,
+                        minimum: v.minimum,
+                        maximum: v.maximum,
+                        small_step: v.small_step,
+                        large_step: v.large_step,
+                        edge_buttons: v.edge_buttons != 0,
+                        reader: v.reader != 0,
+                    },
+                )
+                .ok_or(Push::Rejected)?,
+            ))
         }
         2 => {
             let refresh = match launch.refresh {
@@ -460,50 +477,41 @@ pub(super) fn create(object: NonNull<c_void>) -> Option<Owned> {
                 1 => Refresh::Fast,
                 2 => Refresh::Half,
                 3 => Refresh::Full,
-                _ => return None,
+                _ => return Err(Push::Unavailable),
             };
-            Owned::Message(StableOwner::from(Message::try_new(
-                host,
-                unsafe { launch.body.bytes() }?,
-                launch.style,
-                refresh,
-            )?))
+            Owned::Message(StableOwner::from(
+                Message::try_new(
+                    host(Kind::Message {
+                        font: launch.message_font,
+                    }),
+                    bytes(launch.body)?,
+                    launch.style,
+                    refresh,
+                )
+                .ok_or(Push::Rejected)?,
+            ))
         }
-        _ => return None,
-    };
-    owner.target().host().adopted.set(true);
-    unsafe { xp_dialog_release_launch(object.as_ptr()) };
-    Some(owner)
+        _ => return Err(Push::Unavailable),
+    })
 }
+
 #[inline(never)]
-pub(super) fn create_launch(app: &App, launch: &abi::Launch) -> Option<Owner> {
-    if launch.kind == abi::MESSAGE {
-        // Navigation lends the descriptor and text until this call returns.
-        let message = unsafe { launch.value.message.as_ref() }?;
-        let host = NativeHost {
-            app: super::app()?,
-            object: core::ptr::null_mut(),
-            adopted: Cell::new(false),
-            painted_selection: Cell::new(u8::MAX),
-            message_font: message.font,
-        };
-        return Some(Owner::Dialog(Owned::Message(StableOwner::from(
-            Message::try_new(
-                host,
-                unsafe { message.text.bytes() }?,
-                message.style,
-                Refresh::Fast,
-            )?,
-        ))));
-    }
-    let object = NonNull::new(unsafe { (app.legacy.create)(launch) })?;
-    match create(object) {
-        Some(owner) => Some(Owner::Dialog(owner)),
-        None => {
-            unsafe { (app.legacy.destroy)(object.as_ptr()) };
-            None
-        }
-    }
+pub(super) fn create_launch(launch: &abi::Launch) -> Option<Owner> {
+    // Navigation lends the active union member through this call.
+    let dialog = if launch.kind == abi::MESSAGE {
+        let m = unsafe { launch.value.message.as_ref() }?;
+        create(&Launch {
+            kind: 2,
+            message_font: m.font,
+            body: m.text,
+            style: m.style,
+            refresh: Refresh::Fast as u8,
+            ..unsafe { core::mem::zeroed() }
+        })
+    } else {
+        create(unsafe { launch.value.dialog.as_ref() }?)
+    };
+    dialog.ok().map(Owner::Dialog)
 }
 #[inline(never)]
 pub(super) fn deliver(app: &App, parent: super::Target, result: Option<Result>) {
@@ -517,20 +525,29 @@ pub(super) fn deliver(app: &App, parent: super::Target, result: Option<Result>) 
         unsafe { xp_dialog_deliver(app.legacy, parent.as_ptr(), kind, value) };
     }
 }
+// A missing launch leaves the parent untouched. Refused adoption runs its cancellation path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Push {
+    Rejected,
+    Pending,
+    Unavailable,
+}
+
 /// # Safety
-/// Loop-only, unadopted native dialog wrapper. Acceptance transfers it once;
-/// rejection leaves ownership with the caller.
+/// Loop only. The descriptor and all of its spans must remain readable until return.
 #[no_mangle]
-pub unsafe extern "C" fn xp_app_dialog_push(object: *mut c_void) -> u8 {
-    let (Some(app), Some(object)) = (app(), NonNull::new(object)) else {
-        return 0;
+pub unsafe extern "C" fn xp_app_dialog_push(launch: *const Launch) -> Push {
+    let (Some(app), Some(launch)) = (app(), unsafe { launch.as_ref() }) else {
+        return Push::Unavailable;
     };
-    let Some(owner) = create(object) else {
-        return 0;
+    let owner = match create(launch) {
+        Ok(owner) => owner,
+        Err(reason) => return reason,
     };
     app.input.borrow_mut().reset();
     app.navigation.queue(Transition::Push(Owner::Dialog(owner)));
-    1
+    Push::Pending
 }
 
 /// # Safety

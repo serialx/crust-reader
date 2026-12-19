@@ -1515,6 +1515,16 @@ for name, route in spec["routes"].items():
     proof.setdefault("end view", {})[name] = [instruction_edge(a, b) for a, b in zip(path, path[1:])]
     chain[start:] = path[:-1] + menu[menu.index(end_theme):]
 qualify_current(spec, by_name, blocks, att, work, proof)
+# GCC may fold the reduced factory switch into the legacy table thunk.
+for label, row in spec["routes"].items():
+    if not label.startswith(("o5a-keyboard-construction-", "s1-section-")):
+        continue
+    chain = row["segments"]
+    for i, step in enumerate(chain):
+        if "lambda(XpAppLaunch const*)#1}::operator()" in step and step not in by_name:
+            proof.setdefault("inlined factory", {})[label] = instruction_edge(chain[i-1], chain[i+1])
+            del chain[i]
+            break
 # XTC's page result can make LLVM fold deliver_result into the pop closure.
 # Require the closure's direct instruction to each destination before folding.
 delivery = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::deliver_result"

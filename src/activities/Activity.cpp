@@ -1,6 +1,7 @@
 #include "Activity.h"
 
 #include "ActivityManager.h"
+#include "util/DialogActivity.h"
 
 Activity::Activity(std::string name, GfxRenderer& renderer, MappedInputManager& mappedInput)
     : name(std::move(name)), renderer(renderer), mappedInput(mappedInput) {}
@@ -32,10 +33,17 @@ __attribute__((noinline)) void cancelRejectedDialog(Activity& parent, ActivityRe
 }  // namespace
 
 void Activity::startActivityForResult(std::unique_ptr<Activity>&& activity, ActivityResultHandler resultHandler) {
-  const bool isDialog = activity && activity->dialog();
   this->resultHandler = std::move(resultHandler);
-  const bool accepted = activityManager.pushActivity(std::move(activity));
-  if (isDialog && !accepted) cancelRejectedDialog(*this, this->resultHandler);
+  activityManager.pushActivity(std::move(activity));
+}
+
+void Activity::startActivityForResult(std::unique_ptr<DialogActivity> dialog, ActivityResultHandler resultHandler) {
+  this->resultHandler = std::move(resultHandler);
+  if (!dialog) return;
+  const auto launch = dialog->launch();
+  const bool accepted = xp_app_dialog_push(&launch) == XP_DIALOG_ACCEPTED;
+  dialog.reset();
+  if (!accepted) cancelRejectedDialog(*this, this->resultHandler);
 }
 
 void Activity::setResult(ActivityResult&& result) { this->result = std::move(result); }

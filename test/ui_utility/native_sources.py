@@ -59,52 +59,43 @@ def method(path, signature):
         end += 1
     return source[start:end]
 projection = method('src/activities/util/DialogActivity.cpp', 'void xp_dialog_deliver(')
-push = method('src/activities/ActivityManager.cpp', 'bool ActivityManager::pushActivity(')
+push = method('src/activities/Activity.cpp', 'void Activity::startActivityForResult(std::unique_ptr<DialogActivity>')
 source = r'''#include <cassert>
 #include <memory>
 #include <string>
 #include <xp_dialog.h>
 #include "ActivityResult.h"
-int destroyed=0, pushed=0, legacySent=0, delivered=0;
+int destroyed=0, pushed=0, delivered=0, cancelled=0;
 bool accept=true;
-void* transferred=nullptr;
-class DialogActivity;
-struct Activity {
+struct DialogActivity {
   std::string name;
-  Activity(std::string n):name(n){}
-  virtual ~Activity(){++destroyed;}
-  // BASE_HOOK
+  explicit DialogActivity(const char* n):name(n){}
+  ~DialogActivity(){++destroyed;}
+  XpDialogLaunch launch() const { return {.kind=XP_DIALOG_INTERVAL,.name={reinterpret_cast<const uint8_t*>(name.data()),name.size()}}; }
 };
-struct DialogActivity:Activity {
-  using Activity::Activity;
-  // DIALOG_HOOK
+struct Activity {
+  ActivityResultHandler resultHandler;
+  void startActivityForResult(std::unique_ptr<DialogActivity>,ActivityResultHandler);
 };
-struct OwnedLegacyActivity { std::unique_ptr<Activity> activity; };
-std::unique_ptr<OwnedLegacyActivity> ownLegacy(std::unique_ptr<Activity> a) {
-  return a?std::make_unique<OwnedLegacyActivity>(std::move(a)):nullptr;
+void cancelRejectedDialog(Activity&, ActivityResultHandler&){assert(destroyed==pushed);++cancelled;}
+extern "C" uint8_t xp_app_dialog_push(const XpDialogLaunch* p){
+  assert(p->name.len && destroyed==pushed);++pushed;
+  return accept?XP_DIALOG_ACCEPTED:XP_DIALOG_REJECTED;
 }
-bool send(const XpAppEvent&){++legacySent;return false;}
-extern "C" uint8_t xp_app_keyboard_push(void*){assert(false);return 0;}
-extern "C" uint8_t xp_app_dialog_push(void* p){++pushed;if(accept)transferred=p;return accept;}
-struct ActivityManager {bool pushActivity(std::unique_ptr<Activity>&&);};
 // PUSH
 extern "C" {
 // PROJECTION
 }
 int main(){
- ActivityManager m;
+ Activity m;
  for(const char* name:{"SleepTimeoutInterval","custom interval","KeyboardEntry"}) {
   for(bool success:{false,true}) {
-   accept=success;int old=destroyed, calls=pushed;
-   m.pushActivity(std::make_unique<DialogActivity>(name));
-   assert(pushed==calls+1 && legacySent==0);
-   assert(destroyed==old+!success);
-   if(success){delete static_cast<OwnedLegacyActivity*>(transferred);transferred=nullptr;}
-   assert(destroyed==old+1);
+   accept=success;int old=destroyed, calls=pushed, previous=cancelled;
+   m.startActivityForResult(std::make_unique<DialogActivity>(name),nullptr);
+   assert(pushed==calls+1 && destroyed==old+1 && cancelled==previous+!success);
   }
  }
- m.pushActivity(std::make_unique<Activity>("ordinary"));assert(legacySent==1);
- int calls=pushed;m.pushActivity(nullptr);assert(pushed==calls);
+ int calls=pushed;m.startActivityForResult(nullptr,nullptr);assert(pushed==calls);
  XpAppLegacy services{};
  services.deliver_result=[](void* p,const void* raw){
   const auto& r=*static_cast<const ActivityResult*>(raw);
@@ -118,8 +109,6 @@ int main(){
  assert(delivered==4);
 }
 '''
-source = source.replace('// BASE_HOOK', method('src/activities/Activity.h', 'virtual DialogActivity* dialog()'))
-source = source.replace('// DIALOG_HOOK', method('src/activities/util/DialogActivity.h', 'DialogActivity* dialog()'))
 source = source.replace('// PUSH', push).replace('// PROJECTION', projection)
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp)
@@ -128,4 +117,4 @@ with tempfile.TemporaryDirectory() as tmp:
                     '-I'+str(ROOT/'rust/crates/xp-ffi/include'), str(path/'native.cpp'),
                     '-o', str(path/'native')], check=True)
     subprocess.run([str(path/'native')], check=True)
-print('native dialog interception: one transfer, rejected destruction, arbitrary names; four scalar result projections')
+print('native dialog interception: one borrowed launch, destruction before rejection, arbitrary names; four scalar result projections')

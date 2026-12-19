@@ -21,14 +21,7 @@ mod cover;
 #[cfg(not(feature = "app-test"))]
 pub(super) mod device;
 
-// The factory can fail before the parent starts waiting. Once constructed,
-// a refusal to adopt the child instead runs the cancellation continuation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Confirmation {
-    Unavailable,
-    Rejected,
-    Pending,
-}
+use dialog::Push as Confirmation;
 
 fn confirm(app: &App, path: &[u8], created: impl FnOnce()) -> Confirmation {
     use xp_core::i18n::ids::STR_SET_SLEEP_COVER_CONFIRM;
@@ -42,17 +35,11 @@ fn confirm(app: &App, path: &[u8], created: impl FnOnce()) -> Confirmation {
         // XP_DIALOG_CONFIRMATION, default labels, no interval.
         ..unsafe { core::mem::zeroed() }
     };
-    let launch = abi::Launch::new(abi::DIALOG, abi::LaunchPayload::Dialog(&descriptor));
-    let object = unsafe { (app.legacy.create)(&launch) };
-    if object.is_null() {
-        return Confirmation::Unavailable;
+    let status = unsafe { dialog::xp_app_dialog_push(&descriptor) };
+    if status != Confirmation::Unavailable {
+        created();
     }
-    created();
-    if unsafe { dialog::xp_app_dialog_push(object) } == 0 {
-        unsafe { (app.legacy.destroy)(object) };
-        return Confirmation::Rejected;
-    }
-    Confirmation::Pending
+    status
 }
 
 #[derive(Default)]

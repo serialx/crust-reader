@@ -3,20 +3,9 @@
 
 #include "activities/Activity.h"
 
-// Native constructor and physical services; all dialog state belongs to Rust.
-class DialogActivity : public Activity {
- protected:
-  DialogActivity(const char* name, GfxRenderer& renderer, MappedInputManager& input)
-      : Activity(name, renderer, input) {}
-
+// Native parents own the launch strings until the synchronous Rust push returns.
+class DialogActivity {
  public:
-  enum class Log : uint8_t { Enter, Exit, Arena, Build, Paint, MessageBuild };
-  DialogActivity* dialog() final { return this; }
+  virtual ~DialogActivity() = default;
   virtual XpDialogLaunch launch() const = 0;
-  virtual void releaseLaunch() {}
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  virtual bool handsOffDeleteConfirmation() const { return false; }
-#endif
-  void footer(XpUiRect, const XpAppText*) const;
-  const char* activityName() const { return name.c_str(); }
 };

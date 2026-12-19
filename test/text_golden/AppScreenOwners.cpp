@@ -132,7 +132,7 @@ extern "C" void xp_settings_shell_metrics(XpUiUtilityFacts* facts, XpUiSettingsL
   facts->metrics.spacing = l->spacing;
 }
 extern "C" void xp_settings_shell_paint(const XpUiCommand* c, const char* title) { header(c, title, "1.2.3"); }
-extern "C" void xp_dialog_launch(void*, XpDialogLaunch* out) {
+static void dialogLaunch(XpDialogLaunch* out) {
   *out = {};
   out->kind = screen == Screen::Message    ? XP_DIALOG_MESSAGE
               : screen == Screen::Interval ? XP_DIALOG_INTERVAL
@@ -146,8 +146,7 @@ extern "C" void xp_dialog_launch(void*, XpDialogLaunch* out) {
   out->cancel = text("Back");
   out->confirm = text("Yes");
 }
-extern "C" void xp_dialog_release_launch(void*) {}
-extern "C" void xp_dialog_log(void*, uint8_t, uint32_t) {}
+extern "C" void xp_dialog_log(const char*, uint8_t, uint32_t) {}
 static void themeSnapshot(XpAppTheme*, XpUiUtilityFacts* facts) {
   *facts = {};
   facts->width = bounds().w;
@@ -159,7 +158,7 @@ static void themeSnapshot(XpAppTheme*, XpUiUtilityFacts* facts) {
   l.popup_padding = 12;
   l.popup_side_margin = 20;
 }
-extern "C" void xp_dialog_footer(void*, XpUiRect clip, const XpAppText* l) {
+extern "C" void xp_dialog_footer(XpUiRect clip, const XpAppText* l) {
   paintOwnerBaseHints(*gfx, chars(l[0]), chars(l[1]), chars(l[2]), chars(l[3]), &clip);
 }
 extern "C" const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL{
@@ -257,6 +256,11 @@ int main(int argc, char** argv) {
                                 : screen == Screen::Message                                      ? XP_APP_MESSAGE
                                 : (screen == Screen::Confirmation || screen == Screen::Interval) ? XP_APP_DIALOG
                                                                                                  : XP_APP_SETTINGS;
+    XpDialogLaunch dialog{};
+    if (event.value.navigate.kind == XP_APP_DIALOG) {
+      dialogLaunch(&dialog);
+      event.value.navigate.value.dialog = &dialog;
+    }
     const XpAppMessageLaunch message{text("Continue?"), 0, UI_10_FONT_ID};
     if (screen == Screen::Message) event.value.navigate.value.message = &message;
     if (screen == Screen::Network) {

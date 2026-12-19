@@ -141,10 +141,8 @@ __attribute__((weak)) void xp_keyboard_deliver(const XpAppLegacy*, void*, XpAppT
 
 #include <xp_dialog.h>
 extern "C" {
-__attribute__((weak)) void xp_dialog_launch(void*, XpDialogLaunch*) { std::abort(); }
-__attribute__((weak)) void xp_dialog_release_launch(void*) { std::abort(); }
-__attribute__((weak)) void xp_dialog_footer(void*, XpUiRect, const XpAppText*) { std::abort(); }
-__attribute__((weak)) void xp_dialog_log(void*, uint8_t, uint32_t) { std::abort(); }
+__attribute__((weak)) void xp_dialog_footer(XpUiRect, const XpAppText*) { std::abort(); }
+__attribute__((weak)) void xp_dialog_log(const char*, uint8_t, uint32_t) { std::abort(); }
 __attribute__((weak)) void xp_dialog_deliver(const XpAppLegacy*, void*, uint8_t, uint32_t) { std::abort(); }
 }
 

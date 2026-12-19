@@ -790,16 +790,13 @@ extern "C" const void* xp_native_dialog_begin(void* layout, void* object, uint8_
     const auto& dialog = *static_cast<const DialogPresentation*>(layout);
     const auto* parent = dialog.parent;
     if (selection <= 1 && !parent) {
-      auto* activity = nativeActivity(object)->dialog();
-      if (activity->handsOffDeleteConfirmation()) {
-        const char* body = dialog.label(dialog.owner, nullptr, 2);
-        if (body) {
-          const size_t length = strlen(body) + 1;
-          if (auto copy = makeUniqueNoThrow<char[]>(length)) {
-            memcpy(copy.get(), body, length);
-            NavigationList::handoff(
-                renderer, new (std::nothrow) DeleteConfirmationOrigin(dialog.receipt, selection, std::move(copy)));
-          }
+      const char* body = dialog.label(dialog.owner, nullptr, 2);
+      if (body) {
+        const size_t length = strlen(body) + 1;
+        if (auto copy = makeUniqueNoThrow<char[]>(length)) {
+          memcpy(copy.get(), body, length);
+          NavigationList::handoff(
+              renderer, new (std::nothrow) DeleteConfirmationOrigin(dialog.receipt, selection, std::move(copy)));
         }
       }
     }

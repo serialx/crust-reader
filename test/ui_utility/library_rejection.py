@@ -54,12 +54,12 @@ struct Activity {
   explicit Activity(std::string n):name(std::move(n)){}
   virtual ~Activity()=default;
   virtual DialogActivity* dialog(){return nullptr;}
-  void startActivityForResult(std::unique_ptr<Activity>&&,ActivityResultHandler);
+  void startActivityForResult(std::unique_ptr<DialogActivity>,ActivityResultHandler);
   void requestUpdate(bool=false){assert(!locked && !modelLocked);++updates;}
 };
 struct DialogActivity:Activity {
   using Activity::Activity;
-  DialogActivity* dialog()override{return this;}
+  virtual XpDialogLaunch launch() const=0;
 };
 enum StrId { STR_REMOVE_FROM_RECENTS, STR_DELETE_ITEM_CONFIRM, STR_LIBRARY_REBUILDING };
 const char* tr(StrId){return "Confirmation heading";}
@@ -67,6 +67,10 @@ struct ConfirmationActivity:DialogActivity {
   std::string heading,body;
   ConfirmationActivity(GfxRenderer&,MappedInputManager&,const char* h,std::string b)
       :DialogActivity("Confirmation"),heading(h),body(std::move(b)){}
+  XpDialogLaunch launch() const override {
+    auto loan=[](const std::string& s){return XpAppText{reinterpret_cast<const uint8_t*>(s.data()),s.size()};};
+    return {.kind=XP_DIALOG_CONFIRMATION,.heading=loan(heading),.body=loan(body)};
+  }
   ~ConfirmationActivity(){assert(!locked && !modelLocked);++children;}
 };
 using DeleteConfirmation = ConfirmationActivity;
@@ -124,12 +128,6 @@ struct RenderLock {
   ~RenderLock(){assert(locked);locked=false;}
 };
 // LIBRARY
-XpAppText loan(const std::string& s){return {reinterpret_cast<const uint8_t*>(s.data()),s.size()};}
-extern "C" void xp_dialog_launch(void* p,XpDialogLaunch* out){
-  auto* child=static_cast<ConfirmationActivity*>(nativeActivity(p));
-  *out={.kind=XP_DIALOG_CONFIRMATION,.name=loan(child->name),.heading=loan(child->heading),.body=loan(child->body)};
-}
-extern "C" void xp_dialog_release_launch(void*){assert(false && "rejected child cannot be adopted");}
 int main(){
   static auto legacy=appTestLegacy();
   static auto resources=appTestResources();
@@ -156,7 +154,7 @@ int main(){
     xp_test_fail_allocation_after(failure);
     if(recent)library->promptRemoveRecentBook("/book.epub","A public book");
     else library->promptDeleteBookByPath("/book.epub","A public book");
-    assert(children==before+1 && wrappers==oldWrappers+1);
+    assert(children==before+1 && wrappers==oldWrappers);
     assert(library->index.isOpen() && !library->resultHandler);
     assert(swallowed==children && locks==children && updates==oldUpdates+1);
     assert(xp_test_allocation_attempts()==failure+1);
@@ -181,7 +179,7 @@ source = source.replace('// OWNER', owner[owner.index('struct OwnedLegacyActivit
 source = source.replace('// DECLARATION', push[:push.index('{')].replace('ActivityManager::', '') + ';')
 source = source.replace('// PUSH', push)
 source = source.replace('// START', method('src/activities/Activity.cpp', '__attribute__((noinline)) void cancelRejectedDialog(')
-                        + '\n' + method('src/activities/Activity.cpp', 'void Activity::startActivityForResult('))
+                        + '\n' + method('src/activities/Activity.cpp', 'void Activity::startActivityForResult(std::unique_ptr<DialogActivity>'))
 source = source.replace('// LIBRARY', '\n'.join(method('test/home_ui/native_library.inc', 'void LibraryListActivity::'+n+'(')
                                                for n in ['promptRemoveRecentBook', 'promptDeleteBookByPath', 'promptDeleteBook']))
 with tempfile.TemporaryDirectory() as tmp:

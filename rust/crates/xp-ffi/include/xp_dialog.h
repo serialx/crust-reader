@@ -11,7 +11,7 @@ typedef struct {
   int32_t initial, minimum, maximum, small_step, large_step;
   uint8_t edge_buttons, reader;
 } XpDialogInterval;
-// Call-scoped descriptor. Strings remain native-owned until release_launch.
+// The caller lends every span until the synchronous push returns.
 struct XpDialogLaunch {
   uint8_t kind, style, refresh;
   int32_t message_font;
@@ -19,16 +19,14 @@ struct XpDialogLaunch {
   XpDialogInterval interval;
 };
 // Retires with the last native caller that pushes a dialog.
-uint8_t xp_app_dialog_push(void* activity);
+enum { XP_DIALOG_REJECTED, XP_DIALOG_ACCEPTED, XP_DIALOG_UNAVAILABLE };
+uint8_t xp_app_dialog_push(const XpDialogLaunch* launch);
 // Replay borrows the four terminated labels and fills the caller's scene buffer synchronously.
 uint8_t xp_app_confirmation_view(uint8_t selection, const XpUiUtilityFacts*, const char* const labels[4],
                                  const XpUiBuffer*, XpUiScene*);
-// Retire when Rust dialog creation no longer constructs the native facade.
-void xp_dialog_launch(void* activity, XpDialogLaunch* out);
-void xp_dialog_release_launch(void* activity);
 // Physical leaves retire with Phase 18 native UI drawing.
-void xp_dialog_footer(void* activity, XpUiRect clip, const XpAppText* labels);
-void xp_dialog_log(void* activity, uint8_t event, uint32_t bytes);
+void xp_dialog_footer(XpUiRect clip, const XpAppText* labels);
+void xp_dialog_log(const char* name, uint8_t event, uint32_t bytes);
 // Scalar compatibility projection; retires with the last native result receiver.
 void xp_dialog_deliver(const XpAppLegacy* legacy, void* parent, uint8_t kind, uint32_t value);
 #ifdef __cplusplus

@@ -19,8 +19,8 @@ struct State {
     logs: Vec<u8>,
     live: BTreeMap<usize, (*mut u8, usize)>,
     fail_after: Option<usize>,
-    shell_fail: bool,
     factory_fail: bool,
+    shell_fail: bool,
     input: Input,
     delivered: Vec<(u8, u32)>,
     paint_fail: bool,
@@ -31,33 +31,16 @@ std::thread_local! { static STATE: RefCell<State> = RefCell::new(State::default(
 fn state<R>(f: impl FnOnce(&mut State) -> R) -> R {
     STATE.with(|s| f(&mut s.borrow_mut()))
 }
-struct Context {
-    text: Vec<u8>,
-    kind: u8,
-}
 fn context() -> *mut c_void {
-    Box::into_raw(Box::new(Context {
-        text: b"message".to_vec(),
-        kind: 2,
-    }))
-    .cast()
+    Box::into_raw(Box::new(0u8)).cast()
 }
-unsafe extern "C" fn create(launch: *const abi::Launch) -> *mut c_void {
-    if state(|s| core::mem::take(&mut s.factory_fail)) {
-        return ptr::null_mut();
-    }
-    let object = context();
-    let launch = unsafe { &*launch };
-    if launch.kind == abi::DIALOG {
-        let descriptor = unsafe { &*launch.value.dialog };
-        let target = unsafe { &mut *object.cast::<Context>() };
-        target.kind = descriptor.kind;
-        target.text = unsafe { descriptor.body.bytes() }.unwrap().to_vec();
-    }
-    object
+unsafe extern "C" fn create(_: *const abi::Launch) -> *mut c_void {
+    panic!("legacy factory")
 }
 unsafe extern "C" fn destroy(p: *mut c_void) {
-    unsafe { drop(Box::from_raw(p.cast::<Context>())) };
+    unsafe { drop(Box::from_raw(p.cast::<u8>())) };
+}
+pub(super) fn host_dropped() {
     state(|s| s.destroyed += 1);
 }
 unsafe extern "C" fn ignored(_: *mut c_void) {}
@@ -195,7 +178,7 @@ fn dialog_real_app_install_results_failures_and_drop_once() {
         "MESSAGE must install the Rust owner directly"
     );
     drop(owner);
-    assert_eq!(state(|s| s.destroyed), 0);
+    assert_eq!(state(|s| s.destroyed), 1);
     state(|s| s.shell_fail = true);
     assert!(app.create(&launch).is_none());
     state(|s| s.fail_after = Some(0));
@@ -210,12 +193,12 @@ fn dialog_real_app_install_results_failures_and_drop_once() {
     for kind in 0..=1 {
         for cancel in [false, true] {
             for _ in 0..3 {
-                let child = context();
-                unsafe {
-                    (*child.cast::<Context>()).kind = kind;
-                }
+                let child = descriptor(kind);
                 let before = state(|s| s.destroyed);
-                assert_eq!(unsafe { dialog::xp_app_dialog_push(child) }, 1);
+                assert_eq!(
+                    unsafe { dialog::xp_app_dialog_push(&child) },
+                    dialog::Push::Pending
+                );
                 assert!(app.navigation.drain(app));
                 assert!(matches!(app.navigation.current(), Some(Target::Dialog(_))));
                 let arena = if kind == 0 { 464 } else { 816 };
@@ -241,11 +224,11 @@ fn dialog_real_app_install_results_failures_and_drop_once() {
     }
     // Held input across a failed first paint cannot activate an unpublished scene.
     for kind in 0..=1 {
-        let child = context();
-        unsafe {
-            (*child.cast::<Context>()).kind = kind;
-        }
-        assert_eq!(unsafe { dialog::xp_app_dialog_push(child) }, 1);
+        let child = descriptor(kind);
+        assert_eq!(
+            unsafe { dialog::xp_app_dialog_push(&child) },
+            dialog::Push::Pending
+        );
         assert!(app.navigation.drain(app));
         state(|s| s.paint_fail = true);
         paint_current(app);
@@ -272,11 +255,11 @@ fn dialog_real_app_install_results_failures_and_drop_once() {
     }
     // Arena replacement allocates before release, including failed reentry.
     for kind in 0..=1 {
-        let child = context();
-        unsafe {
-            (*child.cast::<Context>()).kind = kind;
-        }
-        assert_eq!(unsafe { dialog::xp_app_dialog_push(child) }, 1);
+        let child = descriptor(kind);
+        assert_eq!(
+            unsafe { dialog::xp_app_dialog_push(&child) },
+            dialog::Push::Pending
+        );
         assert!(app.navigation.drain(app));
         let Some(Target::Dialog(target)) = app.navigation.current() else {
             panic!("dialog")
@@ -302,11 +285,11 @@ fn dialog_real_app_install_results_failures_and_drop_once() {
                 app,
                 result: RefCell::new(None),
             };
-            let child = context();
-            unsafe {
-                (*child.cast::<Context>()).kind = kind;
-            }
-            assert_eq!(unsafe { dialog::xp_app_dialog_push(child) }, 1);
+            let child = descriptor(kind);
+            assert_eq!(
+                unsafe { dialog::xp_app_dialog_push(&child) },
+                dialog::Push::Pending
+            );
             assert!(app.navigation.drain(&capture));
             paint_current(app);
             let Some(Target::Dialog(target)) = app.navigation.current() else {
@@ -365,14 +348,14 @@ fn dialog_real_app_install_results_failures_and_drop_once() {
         });
     };
     for kind in 0..=2 {
-        let child = context();
-        unsafe {
-            (*child.cast::<Context>()).kind = kind;
-        }
+        let child = descriptor(kind);
         state(|s| s.shell_fail = true);
-        assert_eq!(unsafe { dialog::xp_app_dialog_push(child) }, 0);
+        assert_ne!(
+            unsafe { dialog::xp_app_dialog_push(&child) },
+            dialog::Push::Pending
+        );
         rejected();
-        unsafe { destroy(child) };
+
         for n in 0..if kind == 0 {
             4
         } else if kind == 2 {
@@ -380,23 +363,25 @@ fn dialog_real_app_install_results_failures_and_drop_once() {
         } else {
             0
         } {
-            let child = context();
-            unsafe {
-                (*child.cast::<Context>()).kind = kind;
-            }
+            let child = descriptor(kind);
             state(|s| s.fail_after = Some(n));
-            assert_eq!(unsafe { dialog::xp_app_dialog_push(child) }, 0);
+            assert_ne!(
+                unsafe { dialog::xp_app_dialog_push(&child) },
+                dialog::Push::Pending
+            );
             rejected();
             state(|s| {
                 s.fail_after = None;
                 assert!(s.live.is_empty());
             });
-            unsafe { destroy(child) };
         }
     }
-    let child = context();
+    let child = descriptor(2);
     let before = state(|s| s.destroyed);
-    assert_eq!(unsafe { dialog::xp_app_dialog_push(child) }, 1);
+    assert_eq!(
+        unsafe { dialog::xp_app_dialog_push(&child) },
+        dialog::Push::Pending
+    );
     app.navigation
         .queue(Transition::Push(app.adopt(context()).unwrap()));
     assert_eq!(state(|s| s.destroyed), before + 1);
@@ -411,6 +396,9 @@ pub(super) fn allocate_shell(layout: AllocLayout) -> *mut u8 {
     unsafe { std::alloc::alloc_zeroed(layout) }
 }
 unsafe extern "C" fn allocate(_: u8, bytes: usize) -> *mut u8 {
+    if state(|s| core::mem::take(&mut s.factory_fail)) {
+        return ptr::null_mut();
+    }
     if state(|s| match &mut s.fail_after {
         Some(0) => true,
         Some(n) => {
@@ -485,39 +473,31 @@ unsafe extern "C" fn paint(scene: *const SceneView, p: *const Paint) -> u8 {
     state(|s| s.paints += 1);
     1
 }
-#[no_mangle]
-unsafe extern "C" fn xp_dialog_launch(p: *mut c_void, out: *mut dialog::Launch) {
-    let c = unsafe { &*p.cast::<Context>() };
+fn descriptor(kind: u8) -> dialog::Launch {
     let none = xp_core::i18n::ids::STR_NONE_OPT;
-    unsafe {
-        out.write(dialog::Launch {
-            kind: c.kind,
-            style: 0,
-            refresh: 1,
-            message_font: 1,
-            name: abi::Text::from_terminated(b"custom interval\0"),
-            heading: abi::Text::from_bytes(b"title"),
-            body: abi::Text::from_bytes(&c.text),
-            cancel: abi::Text::from_bytes(b"cancel"),
-            confirm: abi::Text::from_bytes(b"confirm"),
-            interval: dialog::Interval {
-                title: 0,
-                format: none,
-                boundary: none,
-                initial: 5,
-                minimum: 1,
-                maximum: 10,
-                small_step: 1,
-                large_step: 3,
-                edge_buttons: 1,
-                reader: 0,
-            },
-        })
-    };
-}
-#[no_mangle]
-unsafe extern "C" fn xp_dialog_release_launch(p: *mut c_void) {
-    unsafe { (&mut *p.cast::<Context>()).text.clear() };
+    dialog::Launch {
+        kind,
+        style: 0,
+        refresh: 1,
+        message_font: 1,
+        name: abi::Text::from_terminated(b"custom interval\0"),
+        heading: abi::Text::from_bytes(b"title"),
+        body: abi::Text::from_bytes(b"message"),
+        cancel: abi::Text::from_bytes(b"cancel"),
+        confirm: abi::Text::from_bytes(b"confirm"),
+        interval: dialog::Interval {
+            title: 0,
+            format: none,
+            boundary: none,
+            initial: 5,
+            minimum: 1,
+            maximum: 10,
+            small_step: 1,
+            large_step: 3,
+            edge_buttons: 1,
+            reader: 0,
+        },
+    }
 }
 unsafe extern "C" fn body_height(_: i32) -> i32 {
     20
@@ -550,13 +530,13 @@ unsafe extern "C" fn width(text: abi::Text, _: i32, _: u8) -> i32 {
     text.len as i32 * 8
 }
 #[no_mangle]
-unsafe extern "C" fn xp_dialog_footer(_: *mut c_void, _: Rect, labels: *const abi::Text) {
+unsafe extern "C" fn xp_dialog_footer(_: Rect, labels: *const abi::Text) {
     for t in unsafe { core::slice::from_raw_parts(labels, 4) } {
         assert_eq!(unsafe { *t.data.add(t.len) }, 0);
     }
 }
 #[no_mangle]
-unsafe extern "C" fn xp_dialog_log(_: *mut c_void, event: u8, _: u32) {
+unsafe extern "C" fn xp_dialog_log(_: *const u8, event: u8, _: u32) {
     state(|s| s.logs.push(event));
 }
 #[no_mangle]

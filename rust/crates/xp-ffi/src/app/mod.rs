@@ -590,7 +590,7 @@ impl App {
             );
         }
         if matches!(launch.kind, abi::MESSAGE | abi::DIALOG) {
-            return dialog::create_launch(self, launch);
+            return dialog::create_launch(launch);
         }
         if launch.kind == abi::READER {
             let reader = unsafe { launch.value.reader };

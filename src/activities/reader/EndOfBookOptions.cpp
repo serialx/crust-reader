@@ -119,13 +119,12 @@ void EndOfBookOptions::finishInput(const XpUiReaderEndInput& loan, XpUiReaderEnd
   if (result.open_row >= 0) path = fullPath(result.open_row);
 }
 
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 const char* EndOfBookOptions::text(uint32_t handle) const {
   if (handle == XP_UI_READER_TITLE) return tr(STR_END_OF_BOOK);
   if (handle == XP_UI_READER_SUBTITLE) return tr(STR_EOB_CONTINUE_WITH);
   if (handle > 0 && handle <= rowCount) {
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
     if (reopenedLabels) return handle == rowCount ? tr(STR_EOB_HOME) : reopenedLabels[handle - 1].get();
-#endif
     return rowLabels[handle - 1].c_str();
   }
   return nullptr;
@@ -147,6 +146,7 @@ XpUiReaderRows EndOfBookOptions::resources() {
       MAX_ROWS,
       1};
 }
+#endif
 
 void EndOfBookOptions::view(uint8_t phase, XpEpubEndView& frame, const MappedInputManager& input) {
   static_assert(std::extent_v<decltype(frame.labels)> == MAX_ROWS);

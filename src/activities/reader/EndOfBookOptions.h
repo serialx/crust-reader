@@ -72,9 +72,9 @@ class EndOfBookOptions {
 #endif
   uint32_t suppressed = 0, lastHeld = 0;
   const MappedInputManager* renderingInput = nullptr;
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   const char* text(uint32_t handle) const;
   XpUiReaderRows resources();
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   class Navigation;
   bool prependClear(XpUiScene&);
   static bool freezeResource(void*, ListBandPresentation&, const XpUiCommand&, XpUiRect);

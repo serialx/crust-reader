@@ -18,5 +18,5 @@ class DialogActivity : public Activity {
   virtual bool handsOffDeleteConfirmation() const { return false; }
 #endif
   void footer(XpUiRect, const XpAppText*) const;
-  void log(Log event, uint32_t bytes) const;
+  const char* activityName() const { return name.c_str(); }
 };

@@ -179,15 +179,15 @@ pub(super) fn build_app() -> &'static App {
 fn dialog_real_app_install_results_failures_and_drop_once() {
     let _serial = APP_LOCK.lock().unwrap();
     let app = build_app();
+    let message = abi::MessageLaunch {
+        text: abi::Text::from_bytes(b"message"),
+        style: 0,
+        font: 1,
+    };
     let launch = abi::Launch {
         kind: abi::MESSAGE,
         from_opds: 0,
-        value: abi::LaunchValue {
-            message: abi::MessageLaunch {
-                text: abi::Text::from_bytes(b"message"),
-                style: 0,
-            },
-        },
+        value: abi::LaunchValue { message: &message },
     };
     let owner = app.create(&launch).unwrap();
     assert!(
@@ -195,7 +195,15 @@ fn dialog_real_app_install_results_failures_and_drop_once() {
         "MESSAGE must install the Rust owner directly"
     );
     drop(owner);
-    assert_eq!(state(|s| s.destroyed), 1);
+    assert_eq!(state(|s| s.destroyed), 0);
+    state(|s| s.shell_fail = true);
+    assert!(app.create(&launch).is_none());
+    state(|s| s.fail_after = Some(0));
+    assert!(app.create(&launch).is_none());
+    state(|s| {
+        s.fail_after = None;
+        assert!(s.live.is_empty());
+    });
 
     let parent = context();
     app.replace(app.adopt(parent).unwrap());

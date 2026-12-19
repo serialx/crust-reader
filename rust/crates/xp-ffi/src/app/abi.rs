@@ -74,6 +74,7 @@ pub struct ReaderLaunch {
 pub struct MessageLaunch {
     pub text: Text,
     pub style: u8,
+    pub font: i32,
 }
 
 #[repr(C)]
@@ -117,7 +118,7 @@ pub union LaunchValue {
     pub file_path: Text,
     pub bitmap_path: Text,
     pub reader: ReaderLaunch,
-    pub message: MessageLaunch,
+    pub message: *const MessageLaunch,
     pub dialog: *const DialogLaunch,
     pub keyboard: *const KeyboardLaunch,
     pub opds_server: u32,

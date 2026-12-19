@@ -15,7 +15,7 @@ move. General button remapping stays in `MappedInputManager`; Rust owns Home tim
 deferred actions, global navigation and loop dispatch.
 
 The scene interface is `rust/crates/xp-ffi/include/xp_ui.h:8` (ABI version 2).
-`FullScreenMessageActivity` is the synchronous entry-only example;
+The [full-screen message](../../rust/crates/xp-ffi/src/app/dialog.rs) copies the text on launch and paints synchronously on entry.
 The [XTC chapter picker](../../rust/crates/xp-ffi/src/app/epub/xtc/chapters.rs) owns a stateful list.
 `SettingsUiActivity`, `UpdateUiActivity` and `CatalogUiActivity` share bindings
 within their families. Network screens other than mode

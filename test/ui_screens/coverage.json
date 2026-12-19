@@ -702,7 +702,7 @@
       "contract": "test/ui_screens/firmware/UiOracleFrontlight.h"
     },
     {
-      "source": "src/activities/util/FullScreenMessageActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/dialog.rs",
       "status": "captured",
       "groups": [
         "sd-error"

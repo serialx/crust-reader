@@ -257,6 +257,8 @@ int main(int argc, char** argv) {
                                 : screen == Screen::Message                                      ? XP_APP_MESSAGE
                                 : (screen == Screen::Confirmation || screen == Screen::Interval) ? XP_APP_DIALOG
                                                                                                  : XP_APP_SETTINGS;
+    const XpAppMessageLaunch message{text("Continue?"), 0, UI_10_FONT_ID};
+    if (screen == Screen::Message) event.value.navigate.value.message = &message;
     if (screen == Screen::Network) {
       event.kind = XP_APP_ADOPT_REPLACE;
       event.value.adopt_replace = panel;

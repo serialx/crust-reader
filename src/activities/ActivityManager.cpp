@@ -29,6 +29,7 @@
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
+#include "fontIds.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "network/UsbDriveActivity.h"
 #include "plugins/PluginCatalogActivity.h"
@@ -36,7 +37,6 @@
 #include "reader/RustEpubResources.h"
 #include "settings/SettingsActivity.h"
 #include "util/ConfirmationActivity.h"
-#include "util/FullScreenMessageActivity.h"
 #include "util/IntervalSelectionActivity.h"
 #include "util/KeyboardEntryActivity.h"
 
@@ -146,10 +146,6 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
 #endif
             case XP_APP_SLEEP:
               return makeUniqueNoThrow<SleepActivity>(renderer, input, launch->value.sleep_from_timeout != 0);
-            case XP_APP_MESSAGE:
-              return makeUniqueNoThrow<FullScreenMessageActivity>(
-                  renderer, input, owned(launch->value.message.text),
-                  static_cast<EpdFontFamily::Style>(launch->value.message.style));
             case XP_APP_SETTINGS_CHILD:
               return createSettingsChild(renderer, input, static_cast<SettingAction>(launch->value.settings_action));
             default:
@@ -389,7 +385,8 @@ void ActivityManager::goToSleep(bool fromTimeout) {
 void ActivityManager::goToBoot() { navigate({.kind = XP_APP_BOOT}); }
 void ActivityManager::goToFullScreenMessage(std::string message, EpdFontFamily::Style style) {
   XpAppLaunch launch{.kind = XP_APP_MESSAGE};
-  launch.value.message = {text(message), static_cast<uint8_t>(style)};
+  const XpAppMessageLaunch data{text(message), static_cast<uint8_t>(style), UI_10_FONT_ID};
+  launch.value.message = &data;
   navigate(launch);
 }
 void ActivityManager::goToCrashReport() { navigate({.kind = XP_APP_CRASH}); }

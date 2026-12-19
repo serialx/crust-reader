@@ -103,6 +103,7 @@ typedef struct {
 typedef struct {
   XpAppText text;
   uint8_t style;
+  int32_t font;
 } XpAppMessageLaunch;
 typedef struct XpDialogLaunch XpDialogLaunch;
 typedef struct XpAppKeyboardLaunch XpAppKeyboardLaunch;
@@ -113,7 +114,7 @@ typedef struct {
     XpAppText file_path;
     XpAppText bitmap_path;
     XpAppReaderLaunch reader;
-    XpAppMessageLaunch message;
+    const XpAppMessageLaunch* message;  // Borrowed through xp_app_event.
     const XpDialogLaunch* dialog;
     const XpAppKeyboardLaunch* keyboard;
     uint32_t opds_server;

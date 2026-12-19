@@ -47,7 +47,7 @@ unsafe impl Memory for NativeMemory {
 }
 pub(super) struct NativeHost {
     app: &'static App,
-    object: NonNull<c_void>,
+    object: *mut c_void,
     adopted: Cell<bool>,
     painted_selection: Cell<u8>,
     message_font: i32,
@@ -55,7 +55,7 @@ pub(super) struct NativeHost {
 impl Drop for NativeHost {
     fn drop(&mut self) {
         if self.adopted.get() {
-            unsafe { (self.app.legacy.destroy)(self.object.as_ptr()) };
+            unsafe { (self.app.legacy.destroy)(self.object) };
         }
     }
 }
@@ -194,11 +194,7 @@ unsafe impl Host for NativeHost {
             ) -> *const c_void;
         }
         unsafe {
-            xp_native_dialog_begin(
-                layout,
-                self.object.as_ptr(),
-                retiring_selection.unwrap_or(u8::MAX),
-            )
+            xp_native_dialog_begin(layout, self.object, retiring_selection.unwrap_or(u8::MAX))
         }
     }
     #[cfg(all(
@@ -258,7 +254,7 @@ unsafe impl Host for NativeHost {
             Label::Translation(id) => unsafe { self.app.resources.translate(id) },
             Label::Literal(text) => native_text(text),
         });
-        unsafe { xp_dialog_footer(self.object.as_ptr(), clip, labels.as_ptr()) };
+        unsafe { xp_dialog_footer(self.object, clip, labels.as_ptr()) };
     }
     fn refresh(&self, refresh: Refresh) {
         unsafe { (self.app.resources.refresh)(refresh as u8) };
@@ -282,7 +278,7 @@ unsafe impl Host for NativeHost {
             Log::Paint => (4, 0),
             Log::MessageBuild => (5, 0),
         };
-        unsafe { xp_dialog_log(self.object.as_ptr(), event, bytes) };
+        unsafe { xp_dialog_log(self.object, event, bytes) };
     }
 }
 type Confirmation = owner::Dialog<NativeHost, owner::Confirmation<NativeMemory>>;
@@ -332,7 +328,18 @@ impl Target {
     }
     pub(super) fn facts(&self) -> abi::LegacyFacts {
         let h = self.host();
-        unsafe { (h.app.legacy.facts)(h.object.as_ptr(), 0, 0) }
+        if h.object.is_null() {
+            return abi::LegacyFacts {
+                kind: u8::MAX,
+                reader: 0,
+                remote_input: 0,
+                prevent_sleep: 0,
+                exclusive_storage: 0,
+                skip_delay: 0,
+                input_over_page: 0,
+            };
+        }
+        unsafe { (h.app.legacy.facts)(h.object, 0, 0) }
     }
     #[inline(never)]
     pub(super) fn enter(&self) {
@@ -415,7 +422,7 @@ pub(super) fn create(object: NonNull<c_void>) -> Option<Owned> {
     let launch = unsafe { launch.assume_init() };
     let host = NativeHost {
         app,
-        object,
+        object: object.as_ptr(),
         adopted: Cell::new(false),
         painted_selection: Cell::new(u8::MAX),
         message_font: launch.message_font,
@@ -470,6 +477,25 @@ pub(super) fn create(object: NonNull<c_void>) -> Option<Owned> {
 }
 #[inline(never)]
 pub(super) fn create_launch(app: &App, launch: &abi::Launch) -> Option<Owner> {
+    if launch.kind == abi::MESSAGE {
+        // Navigation lends the descriptor and text until this call returns.
+        let message = unsafe { launch.value.message.as_ref() }?;
+        let host = NativeHost {
+            app: super::app()?,
+            object: core::ptr::null_mut(),
+            adopted: Cell::new(false),
+            painted_selection: Cell::new(u8::MAX),
+            message_font: message.font,
+        };
+        return Some(Owner::Dialog(Owned::Message(StableOwner::from(
+            Message::try_new(
+                host,
+                unsafe { message.text.bytes() }?,
+                message.style,
+                Refresh::Fast,
+            )?,
+        ))));
+    }
     let object = NonNull::new(unsafe { (app.legacy.create)(launch) })?;
     match create(object) {
         Some(owner) => Some(Owner::Dialog(owner)),

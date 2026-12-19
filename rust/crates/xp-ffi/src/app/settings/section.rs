@@ -120,10 +120,10 @@ impl Editor {
                     edge_buttons: 0,
                     reader: 0,
                 };
-                dialog::create_launch(
-                    self.app,
-                    &abi::Launch::new(abi::DIALOG, abi::LaunchPayload::Dialog(&d)),
-                )
+                dialog::create_launch(&abi::Launch::new(
+                    abi::DIALOG,
+                    abi::LaunchPayload::Dialog(&d),
+                ))
             }
             Action::Child(ACTION_OPDS_BROWSER) => {
                 return app::catalog::device::push_settings(self.app)

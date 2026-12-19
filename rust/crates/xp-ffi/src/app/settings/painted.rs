@@ -191,8 +191,7 @@ unsafe extern "C" fn draw(
             false,
         ),
         view::FOOTER => {
-            let labels = bank
-                .list
+            let labels = list
                 .footer
                 .map(|p| abi::TerminatedText::from_cstr(CStr::from_ptr(p)));
             host.app.resources.draw_footer(&labels);

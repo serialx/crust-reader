@@ -4,7 +4,10 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstring>
 #include <iostream>
+#include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -20,41 +23,74 @@ void event(const char* name) { std::cout << name << ' '; }
 XpUiSleepPlan before, after;
 bool entering;
 
-struct DetachedRows {
-  static constexpr int bandHeight = 2;
-  bool forSleep = false, allowChangedSource = false, live = false;
-  void reset() {
-    if (live) event("release");
-    live = false;
+namespace residentpanel {
+constexpr int bandRows = 2;
+}
+#include "rows.inc"
+
+struct Pixels {
+  uint8_t values[3] = {12, 51, 3};
+  ~Pixels() { event("release-pixels"); }
+};
+struct Saved {
+  bool quick;
+  int opens = 0;
+  std::optional<Pixels> pixels;
+  ~Saved() {
+    pixels.reset();
+    event("release");
   }
-  ~DetachedRows() { reset(); }
-  bool prepare() {
-    if (!live) return false;
+  static bool prepare(void* raw) {
+    auto& saved = *static_cast<Saved*>(raw);
+    if (saved.pixels) return true;
     event("prepare");
-    if (has("prepare")) reset();
-    return live;
-  }
-  bool releasePixels() {
-    if (!live || has("fixed")) return false;
-    event("release-pixels");
+    ++saved.opens;
+    if ((!saved.quick && has("xtc-changed")) || has("prepare") || (saved.opens == 2 && has("second"))) return false;
+    saved.pixels.emplace();
     return true;
   }
-  void swap(DetachedRows& other) { std::swap(live, other.live); }
 };
+void paint(DetachedRows& rows) {
+  const auto* first = rows.band(0, 2);
+  assert(first[0] == 12 && first[1] == 51);
+  assert(*rows.band(2, 1) == 3);
+  event("bands");
+}
 void replaySleepUnderlay() {}
 void replacement() {}
+bool captureKeyboard(DetachedRows& rows);
+void adoptPixels(DetachedRows& rows) {
+  static constexpr DetachedRows::Operations ops{
+      [](void* p, int first, int) -> const uint8_t* { return static_cast<Pixels*>(p)->values + first; },
+      [](void* p) { delete static_cast<Pixels*>(p); }};
+  rows.adopt(new Pixels, ops);
+}
 struct Source {
   DetachedRows* owner = nullptr;
   void (*replay)() = nullptr;
   bool captureDetachedRows(DetachedRows& rows, bool repeat) const {
     assert(rows.forSleep);
     event(rows.allowChangedSource ? "quick" : repeat ? "repeat" : "once");
-    rows.live = !has("capture") && !(entering && has("recapture"));
-    return rows.live;
+    if (has("capture") || (entering && has("recapture"))) return false;
+    if (has("keyboard")) return captureKeyboard(rows);
+    if (has("fixed")) {
+      adoptPixels(rows);
+      return true;
+    }
+    static constexpr DetachedRows::Operations ops{
+        [](void* p, int first, int) -> const uint8_t* { return static_cast<Saved*>(p)->pixels->values + first; },
+        [](void* p) { delete static_cast<Saved*>(p); }, Saved::prepare,
+        [](void* p) { static_cast<Saved*>(p)->pixels.reset(); }};
+    auto saved = std::make_unique<Saved>();
+    saved->quick = rows.allowChangedSource;
+    rows.adopt(saved.release(), ops);
+    return true;
   }
 };
 struct RenderLock {
   enum class Mode { Try };
+  static bool heldByCaller() { return !entering; }
+  RenderLock() { abort(); }
   explicit RenderLock(Mode) { event("try"); }
   bool ownsLock() const { return !has("busy"); }
   ~RenderLock() {
@@ -89,6 +125,57 @@ struct GfxRenderer {
   void displayBuffer(int refresh) { event(refresh ? "clean" : "fast"); }
   void displayGrayscaleBase(int) { event("gray"); }
 };
+// The shipping keyboard recipe owns the image and the detached physical rows.
+struct ListBandPresentation {
+  struct Receipt {};
+};
+struct KeyboardEntryActivity {
+  ListBandPresentation::Receipt receipt;
+  auto* lastKeyboard() { return has("no-receipt") ? nullptr : &receipt; }
+};
+void* nativeActivity(void* p) { return p; }
+struct PresentationRows {
+  void* owner;
+  bool (*paint)(void*, uint8_t*, int, int);
+};
+struct PresentationSource {
+  using Use = void (*)(void*, PresentationRows&);
+};
+template <class T>
+auto makeUniqueNoThrow() {
+  return has("recipe-oom") ? nullptr : std::make_unique<T>();
+}
+struct Image {
+  mutable int opens = 0;
+  ~Image() { event("release"); }
+};
+void* xp_keyboard_last_image(void*) { return has("image-oom") ? nullptr : new Image; }
+void xp_keyboard_release_image(void* image) { delete static_cast<Image*>(image); }
+bool xp_keyboard_image_rows(const void*, void*);
+struct {
+  GfxRenderer::Orientation orientation;
+  auto getOrientation() const { return orientation; }
+  void setOrientation(GfxRenderer::Orientation value) { orientation = value; }
+} renderer;
+namespace residentpanel {
+int stride();
+}
+#include "keyboard.inc"
+bool xp_keyboard_image_rows(const void* image, void* raw) {
+  assert(renderer.orientation == GfxRenderer::Original);
+  event("prepare");
+  const int attempt = ++static_cast<const Image*>(image)->opens;
+  if (has("prepare") || (attempt == 2 && has("second"))) return false;
+  adoptPixels(static_cast<KeyboardReplay*>(raw)->pixels);
+  return true;
+}
+bool captureKeyboard(DetachedRows& rows) {
+  KeyboardEntryActivity keyboard;
+  renderer.orientation = GfxRenderer::Original;
+  const bool ok = KeyboardReplay::capture(&keyboard, nullptr, nullptr, &rows, true);
+  renderer.orientation = GfxRenderer::Portrait;
+  return ok;
+}
 struct SleepStandby {
   bool parked = false;
   ~SleepStandby() {
@@ -99,7 +186,8 @@ struct SleepBackground {
   DetachedRows& rows;
   bool invert;
   void present(GfxRenderer&) const {
-    event(rows.live ? "page" : "white");
+    if (rows) paint(rows);
+    event(rows ? "page" : "white");
     event(invert ? "inverse-message" : "message");
   }
 };
@@ -153,7 +241,18 @@ struct {
   void drawPopup(GfxRenderer&, int) { event("popup"); }
 } GUI;
 void drawSleepPopupPreservingFrame(GfxRenderer&) { event("preserve"); }
-void endReaderSleepPage() { event("end-page"); }
+struct ReaderPageRegistry {
+  struct Page {
+    ~Page() { event("end-page"); }
+  };
+  bool sleeping = false;
+  std::unique_ptr<Page> sleep;
+  static ReaderPageRegistry* current() {
+    static ReaderPageRegistry registry;
+    return &registry;
+  }
+};
+#include "release.inc"
 void releaseSleepFontCaches(GfxRenderer&) { event("fonts"); }
 constexpr int STR_ENTERING_SLEEP = 1, STR_SLEEPING = 2, SLEEP_FRAME_FILE = 3, kSleepClean = 1;
 int tr(int id) { return id; }
@@ -205,6 +304,7 @@ struct SleepActivity : Activity {
   bool paintBootView(XpUiBootView view, XpUiRefresh refresh, ViewData data) {
     if (view == XP_UI_BOOT_MOON) {
       assert(refresh == XP_UI_NONE && (data.underlay != nullptr) == display.usesBandPath());
+      if (data.underlay) paint(*data.underlay);
       event("moon");
       return !has("moon") && (!data.underlay || saveMoon(*data.underlay));
     }
@@ -231,7 +331,11 @@ struct SleepActivity : Activity {
     return true;
   }
   void renderTransparentCustomSleepScreen(DetachedRows* rows) {
-    event(rows && rows->live ? "overlay-page" : "overlay");
+    event(rows && *rows ? "overlay-page" : "overlay");
+    if (rows && *rows && !has("art")) {
+      if (!rows->prepare()) return renderDefaultSleepScreen();
+      paint(*rows);
+    }
     if (has("art")) renderDefaultSleepScreen();
   }
   void prepareForSleep();
@@ -264,12 +368,18 @@ int main() {
     {
       SleepActivity activity;
       entering = false;
+      auto& registry = *ReaderPageRegistry::current();
+      registry.sleeping = true;
+      if (!has("no-page")) registry.sleep = std::make_unique<ReaderPageRegistry::Page>();
       if (!has("bootstrap")) activity.prepareForSleep();
+      if (display.usesBandPath() && !has("bootstrap")) assert(!registry.sleeping && !registry.sleep);
       entering = true;
       if (has("replace")) activity.renderer.source.owner = nullptr;
       if (has("replay")) activity.renderer.source.replay = replacement;
       activity.onEnter();
     }
+    if (has("keyboard") && !has("buffered")) assert(renderer.orientation == GfxRenderer::Portrait);
+    ReaderPageRegistry::current()->sleep.reset();
     std::cout << '\n';
   }
 }

@@ -23,12 +23,9 @@ impl Inputs {
     }
 }
 
-pub trait Rows: Default {
-    fn prepare(&mut self) -> bool;
-    fn reset(&mut self);
-    /// On success move the repeatable recipe into background without its pixels.
-    fn release_pixels_into(&mut self, background: &mut Self);
-}
+#[path = "sleep_rows.rs"]
+mod rows;
+pub use rows::{Capture, Recipe, Rows, Source};
 
 /// The displayed source stays installed through the save and cleanup.
 /// Save streams the same logical bands and closes the file on every path.
@@ -40,7 +37,9 @@ pub trait Host {
     type Moon<'a>: Moon
     where
         Self: 'a;
-    type Rows: Rows;
+    type Recipe: Recipe;
+    /// A single retained reference, released by Drop under the render guard.
+    type ReaderPage;
     type Guard;
     type Orientation;
     /// Owns the reserved screen until the last transfer, including partial reservations.
@@ -49,13 +48,15 @@ pub trait Host {
     fn banded(&self) -> bool;
     /// Sample the current inputs to boot::sleep_plan at each call.
     fn inputs(&self) -> Inputs;
-    fn capture(&self, rows: &mut Self::Rows, quick: bool, repeat: bool) -> bool;
-    fn publish(&self, rows: &Self::Rows);
-    fn end_reader_page(&self);
+    /// Capture only sleep operands. A refused capture retains no partial recipe.
+    fn capture_for_sleep(&self, capture: Capture) -> Option<Rows<Self::Recipe>>;
+    fn publish(&self, rows: &Rows<Self::Recipe>);
+    /// Clear the registry's sleeping flag and transfer its retained reference.
+    fn take_reader_page(&self) -> Option<Self::ReaderPage>;
     fn try_lock(&self) -> Option<Self::Guard>;
-    /// Both the owner and replay function must still match the published source.
-    fn still_displayed(&self, rows: &Self::Rows) -> bool;
-    fn unpublish(&self, rows: &Self::Rows);
+    fn displayed(&self) -> Option<Source>;
+    fn published_source(&self, rows: &Rows<Self::Recipe>) -> Source;
+    fn unpublish(&self, rows: &Rows<Self::Recipe>);
 
     fn normalize(&self);
     fn invert_frame(&self);
@@ -67,11 +68,11 @@ pub trait Host {
     fn refresh_vcom_if_usb(&self);
     fn reserve(&self, standby: &mut Self::Standby, dark: bool) -> bool;
     fn show_reserved(&self, standby: &mut Self::Standby);
-    fn message(&self, rows: &Self::Rows, invert: bool);
+    fn message(&self, rows: &mut Rows<Self::Recipe>, invert: bool);
     fn buffered_popup(&self, preserve: bool);
     fn release_fonts(&self);
 
-    fn moon<'a>(&'a self, rows: &'a Self::Rows) -> Option<Self::Moon<'a>>;
+    fn moon<'a>(&'a self, rows: &'a mut Rows<Self::Recipe>) -> Option<Self::Moon<'a>>;
     fn frame_exists(&self) -> bool;
     fn remove_frame(&self);
     fn buffered_moon(&self);
@@ -79,8 +80,8 @@ pub trait Host {
     fn buffered_default(&self, dark: bool);
     fn custom(&self) -> bool;
     /// An admitted cover owns its overlay attempt, including plain-cover retry.
-    fn cover(&self, overlay: bool, background: Option<&mut Self::Rows>) -> Cover;
-    fn overlay(&self, background: Option<&mut Self::Rows>, invert: bool) -> bool;
+    fn cover(&self, overlay: bool, background: Option<&mut Rows<Self::Recipe>>) -> Cover;
+    fn overlay(&self, background: Option<&mut Rows<Self::Recipe>>, invert: bool) -> bool;
 }
 
 pub enum Cover {
@@ -91,7 +92,7 @@ pub enum Cover {
 
 /// Called by freeze_sleep_background under the application render guard.
 /// The incoming owner keeps previous at a stable address until enter.
-pub fn freeze<H: Host>(host: &H, previous: &mut H::Rows) {
+pub fn freeze<H: Host>(host: &H, previous: &mut Rows<H::Recipe>) {
     if !host.banded() {
         return;
     }
@@ -99,20 +100,20 @@ pub fn freeze<H: Host>(host: &H, previous: &mut H::Rows) {
     if capture(host, previous, &plan) {
         host.publish(previous);
     }
-    host.end_reader_page();
+    drop(host.take_reader_page());
 }
 
-fn capture<H: Host>(host: &H, rows: &mut H::Rows, plan: &SleepPlan) -> bool {
-    host.capture(
-        rows,
-        plan.route == SleepRoute::Quick as u8,
-        plan.preserve_frame != 0,
-    )
+fn capture<H: Host>(host: &H, rows: &mut Rows<H::Recipe>, plan: &SleepPlan) -> bool {
+    let Some(captured) = host.capture_for_sleep(Capture::from_plan(plan)) else {
+        return false;
+    };
+    *rows = captured;
+    !matches!(rows, Rows::Empty)
 }
 
-fn recheck<H: Host>(host: &H, previous: &mut H::Rows, plan: &SleepPlan) {
+fn recheck<H: Host>(host: &H, previous: &mut Rows<H::Recipe>, plan: &SleepPlan) {
     let guard = host.try_lock();
-    let frozen = guard.is_some() && host.still_displayed(previous);
+    let frozen = guard.is_some() && host.displayed() == Some(host.published_source(previous));
     host.unpublish(previous);
     if !frozen {
         previous.reset();
@@ -123,7 +124,7 @@ fn recheck<H: Host>(host: &H, previous: &mut H::Rows, plan: &SleepPlan) {
 }
 
 /// Called after publication and unlock. Bootstrap can enter without a prior freeze.
-pub fn enter<H: Host>(host: &H, previous: &mut H::Rows) {
+pub fn enter<H: Host>(host: &H, previous: &mut Rows<H::Recipe>) {
     let plan = host.inputs().plan();
     if !host.banded() {
         return buffered(host, &plan);
@@ -137,7 +138,7 @@ pub fn enter<H: Host>(host: &H, previous: &mut H::Rows) {
     }
 
     let mut standby = H::Standby::default();
-    let mut background = H::Rows::default();
+    let mut background = Rows::default();
     let orientation = host.orientation();
     if host.was_reading() {
         host.portrait();
@@ -166,7 +167,7 @@ pub fn enter<H: Host>(host: &H, previous: &mut H::Rows) {
     }
 }
 
-fn show_moon<H: Host>(host: &H, previous: &H::Rows) -> bool {
+fn show_moon<H: Host>(host: &H, previous: &mut Rows<H::Recipe>) -> bool {
     let Some(mut moon) = host.moon(previous) else {
         return false;
     };
@@ -177,7 +178,7 @@ fn show_moon<H: Host>(host: &H, previous: &H::Rows) -> bool {
     true
 }
 
-fn quick<H: Host>(host: &H, previous: &mut H::Rows) {
+fn quick<H: Host>(host: &H, previous: &mut Rows<H::Recipe>) {
     let shown = previous.prepare() && show_moon(host, previous);
     previous.reset();
     if shown {
@@ -228,7 +229,7 @@ fn finish_message(host: &impl Host) {
 fn paint_needs_default<H: Host>(
     host: &H,
     plan: &SleepPlan,
-    mut background: Option<&mut H::Rows>,
+    mut background: Option<&mut Rows<H::Recipe>>,
 ) -> bool {
     let mut route = plan.route;
     if route == SleepRoute::Cover as u8 {

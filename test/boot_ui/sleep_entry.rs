@@ -12,7 +12,7 @@ use xp_ui::boot::{sleep_plan, SleepPlan, SleepRoute};
 mod files;
 #[path = "../../rust/crates/xp-ui/src/boot/sleep.rs"]
 mod sleep;
-use sleep::{Cover, Host, Inputs, Rows};
+use sleep::{Capture, Cover, Host, Inputs, Recipe, Rows, Source};
 
 thread_local! {
     static TRACE: RefCell<String> = const { RefCell::new(String::new()) };
@@ -24,39 +24,62 @@ fn event(name: &str) {
     });
 }
 
-#[derive(Default)]
-struct Page {
-    live: bool,
-    failed: bool,
-    fixed: bool,
-}
-impl Rows for Page {
-    fn prepare(&mut self) -> bool {
-        if self.live {
-            event("prepare");
-            if self.failed {
-                self.reset();
-            }
-        }
-        self.live
-    }
-    fn reset(&mut self) {
-        if self.live {
-            event("release");
-            self.live = false;
-        }
-    }
-    fn release_pixels_into(&mut self, background: &mut Self) {
-        if self.live && !self.fixed {
-            event("release-pixels");
-            std::mem::swap(self, background);
-        }
-    }
-}
-impl Drop for Page {
+type Page = Rows<Saved>;
+
+struct ReaderPage;
+impl Drop for ReaderPage {
     fn drop(&mut self) {
-        self.reset();
+        event("end-page");
     }
+}
+
+struct Pixels([u8; 3]);
+impl Drop for Pixels {
+    fn drop(&mut self) {
+        event("release-pixels");
+    }
+}
+
+struct Saved {
+    capture: Capture,
+    changed: bool,
+    fail: bool,
+    second_failure: bool,
+    opens: usize,
+    status: [u8; 3],
+}
+
+impl Drop for Saved {
+    fn drop(&mut self) {
+        event("release");
+    }
+}
+
+impl Recipe for Saved {
+    type Pixels = Pixels;
+
+    fn rebuild(&mut self) -> Option<Pixels> {
+        event("prepare");
+        self.opens += 1;
+        let actual = if self.changed { 2 } else { 1 };
+        if !self.capture.accepts_generation(1, actual)
+            || self.fail
+            || (self.second_failure && self.opens == 2)
+        {
+            return None;
+        }
+        Some(Pixels(self.status))
+    }
+
+    fn band(pixels: &mut Pixels, first: i32, count: i32) -> Option<&[u8]> {
+        pixels.0.get(first as usize..(first + count) as usize)
+    }
+}
+
+fn paint(rows: &mut Page) {
+    assert_eq!(rows.band(0, 2).unwrap(), [12, 51]);
+    assert_eq!(rows.band(2, 1).unwrap(), [3]);
+    event("bands");
 }
 
 struct Guard;
@@ -79,7 +102,8 @@ struct Fake<'a> {
     flags: &'a str,
     inputs: Inputs,
     entering: bool,
-    published: Cell<bool>,
+    published: Cell<Option<Source>>,
+    page: Cell<Option<ReaderPage>>,
 }
 impl Fake<'_> {
     fn has(&self, name: &str) -> bool {
@@ -164,7 +188,8 @@ impl Host for Fake<'_> {
         = Frame<'a>
     where
         Self: 'a;
-    type Rows = Page;
+    type Recipe = Saved;
+    type ReaderPage = ReaderPage;
     type Guard = Guard;
     type Orientation = ();
     type Standby = Standby;
@@ -176,39 +201,74 @@ impl Host for Fake<'_> {
         event("plan");
         self.inputs
     }
-    fn capture(&self, rows: &mut Page, quick: bool, repeat: bool) -> bool {
+    fn capture_for_sleep(&self, capture: Capture) -> Option<Page> {
         if self.has("missing") {
-            return false;
+            return None;
         }
-        event(if quick {
-            "quick"
-        } else if repeat {
-            "repeat"
-        } else {
-            "once"
+        event(match capture {
+            Capture::Quick => "quick",
+            Capture::Repeat => "repeat",
+            Capture::Once => "once",
         });
-        rows.live = !(self.has("capture") || self.entering && self.has("recapture"));
-        rows.fixed = self.has("fixed");
-        rows.failed = self.has("prepare");
-        rows.live
+        if self.has("capture") || self.entering && self.has("recapture") {
+            return None;
+        }
+        let status = [12, 51, 3]; // Clock, battery and orientation at capture.
+        if self.has("fixed") {
+            return Some(Page::Fixed(Pixels(status)));
+        }
+        if self.has("keyboard")
+            && (self.has("no-receipt") || self.has("recipe-oom") || self.has("image-oom"))
+        {
+            return None;
+        }
+        let recipe = Saved {
+            capture,
+            changed: self.has("xtc-changed"),
+            fail: self.has("prepare"),
+            second_failure: self.has("second"),
+            opens: 0,
+            status,
+        };
+        if self.has("keyboard") {
+            return Page::keyboard(recipe);
+        }
+        Some(Page::Repeatable {
+            recipe,
+            pixels: None,
+        })
     }
     fn publish(&self, rows: &Page) {
-        assert!(rows.live);
-        self.published.set(true);
+        assert!(!matches!(rows, Page::Empty));
+        self.published.set(Some(self.published_source(rows)));
         event("publish");
     }
-    fn end_reader_page(&self) {
-        event("end-page");
+    fn take_reader_page(&self) -> Option<ReaderPage> {
+        self.page.take()
     }
     fn try_lock(&self) -> Option<Guard> {
         event("try");
         (!self.has("busy")).then(|| Guard)
     }
-    fn still_displayed(&self, _: &Page) -> bool {
-        self.published.get() && !self.has("replace") && !self.has("replay")
+    fn displayed(&self) -> Option<Source> {
+        assert!(!self.has("busy"));
+        let mut current = self.published.get()?;
+        if self.has("replace") {
+            current.owner = std::ptr::null();
+        }
+        if self.has("replay") {
+            current.replay = std::ptr::null();
+        }
+        Some(current)
+    }
+    fn published_source(&self, rows: &Page) -> Source {
+        Source {
+            owner: std::ptr::from_ref(rows).cast(),
+            replay: paint as *const (),
+        }
     }
     fn unpublish(&self, _: &Page) {
-        self.published.set(false);
+        self.published.set(None);
         event("unpublish");
     }
     fn normalize(&self) {
@@ -246,8 +306,13 @@ impl Host for Fake<'_> {
         event("install");
         event("clean");
     }
-    fn message(&self, rows: &Page, invert: bool) {
-        event(if rows.live { "page" } else { "white" });
+    fn message(&self, rows: &mut Page, invert: bool) {
+        if matches!(rows, Page::Empty) {
+            event("white");
+        } else {
+            paint(rows);
+            event("page");
+        }
         event(if invert { "inverse-message" } else { "message" });
     }
     fn buffered_popup(&self, preserve: bool) {
@@ -256,8 +321,8 @@ impl Host for Fake<'_> {
     fn release_fonts(&self) {
         event("fonts");
     }
-    fn moon<'a>(&'a self, rows: &'a Page) -> Option<Frame<'a>> {
-        assert!(rows.live);
+    fn moon<'a>(&'a self, rows: &'a mut Page) -> Option<Frame<'a>> {
+        paint(rows);
         event("moon");
         (!self.has("moon")).then(|| Frame(self))
     }
@@ -314,11 +379,17 @@ impl Host for Fake<'_> {
     }
     fn overlay(&self, background: Option<&mut Page>, invert: bool) -> bool {
         assert_eq!(invert, self.inputs.inverted);
-        event(if background.is_some_and(|p| p.live) {
-            "overlay-page"
+        if let Some(rows) = background.filter(|r| !matches!(r, Page::Empty)) {
+            event("overlay-page");
+            if !self.has("art") {
+                if !rows.prepare() {
+                    return false;
+                }
+                paint(rows);
+            }
         } else {
-            "overlay"
-        });
+            event("overlay");
+        }
         !self.has("art")
     }
 }
@@ -365,6 +436,29 @@ fn native(input: &str) -> String {
         &moon[moon.find("HalFile file;").unwrap()..moon.find("\n}").unwrap()],
     )
     .unwrap();
+    let rows = fs::read_to_string(root.join("lib/GfxRenderer/PresentationSource.h")).unwrap();
+    fs::write(
+        dir.0.join("rows.inc"),
+        &rows[rows.find("struct DetachedRows {").unwrap()
+            ..rows.find("struct PresentationSource {").unwrap()],
+    )
+    .unwrap();
+    let reader =
+        fs::read_to_string(root.join("src/activities/reader/RustEpubResources.cpp")).unwrap();
+    let release = &reader[reader.find("void endReaderSleepPage() {").unwrap()..];
+    fs::write(
+        dir.0.join("release.inc"),
+        &release[..release.find("\n}").unwrap() + 2],
+    )
+    .unwrap();
+    let simple =
+        fs::read_to_string(root.join("src/components/SimpleScreenPresentation.cpp")).unwrap();
+    let keyboard = &simple[simple.find("struct KeyboardReplay {").unwrap()..];
+    fs::write(
+        dir.0.join("keyboard.inc"),
+        &keyboard[..keyboard.find("\n};").unwrap() + 3],
+    )
+    .unwrap();
     let exe = dir.0.join("native");
     assert!(Command::new("c++")
         .arg("-std=c++20")
@@ -397,7 +491,8 @@ fn run(flags: &str, before: Inputs, after: Inputs) -> String {
         flags,
         inputs: before,
         entering: false,
-        published: Cell::new(false),
+        published: Cell::new(None),
+        page: Cell::new((!flags.contains(",no-page,")).then(|| ReaderPage)),
     };
     {
         let mut previous = Page::default();
@@ -409,6 +504,10 @@ fn run(flags: &str, before: Inputs, after: Inputs) -> String {
         host.inputs = after;
         sleep::enter(&host, &mut previous);
     }
+    if host.banded() && !host.has("bootstrap") {
+        assert!(host.page.take().is_none());
+    }
+    drop(host);
     TRACE.take()
 }
 
@@ -441,6 +540,22 @@ fn native_sleep_order_and_failures() {
         "replace,recapture",
         "prepare",
         "fixed",
+        "xtc-changed",
+        "xtc-changed,replace",
+        "second",
+        "cover,second",
+        "keyboard",
+        "keyboard,prepare",
+        "keyboard,recipe-oom",
+        "keyboard,no-receipt",
+        "keyboard,image-oom",
+        "no-page",
+        "no-page,capture",
+        "keyboard,second",
+        "keyboard,replace,recapture",
+        "keyboard,busy",
+        "busy,missing",
+        "capture,busy",
         "reserve",
         "blank",
         "cover",

@@ -282,35 +282,7 @@ impl Opds {
         let Ok(path) = Text::copy(tmp) else {
             return;
         };
-        let client = self.client();
-        let auth: Auth<'static> = unsafe { core::mem::transmute(client.download_auth(&url)) };
-        let bearer;
-        let mut headers: Vec<(&[u8], &[u8])> = Vec::new();
-        if headers.try_reserve_exact(auth.headers.len() + 1).is_err() {
-            return;
-        }
-        headers.extend_from_slice(auth.headers);
-        if !auth.bearer.is_empty() {
-            let mut value = Vec::new();
-            if value.try_reserve_exact(7 + auth.bearer.len()).is_err() {
-                return;
-            }
-            value.extend_from_slice(b"Bearer ");
-            value.extend_from_slice(auth.bearer);
-            bearer = value;
-            headers.push((b"Authorization", &bearer));
-        }
-        let (user, pass) = (auth.username, auth.password);
-        // Fields are borrowed from the client, which the transfer borrows too.
-        let request = unsafe {
-            Auth {
-                username: &*ptr::from_ref(user),
-                password: &*ptr::from_ref(pass),
-                bearer: b"",
-                headers: &*ptr::from_ref(&headers[..]),
-            }
-        };
-        let result = client.http.download(&url, request, path.bytes());
+        let result = http_opds::download_cover(self.client(), &url, path.bytes());
         let code = match result {
             Ok(0) => {
                 self.cover = path;

@@ -7,7 +7,7 @@ use super::shell::{
     Download, Footer, Keyboard, Label, Returned, Row, Rows, Screen, Shell, Transfer,
 };
 use crate::app::{abi, app, resources::Text, ActivityResult, Owner};
-use crate::http_transfer::opds::Http;
+use crate::http_transfer::opds::{self as http_opds, Downloads, Http};
 use crate::opds::{
     browse,
     client::{Auth, Client, Failure, Phase, Server, Tokens},
@@ -263,6 +263,21 @@ impl Rows for Page {
     }
 }
 
+/// persistTokens: write the client's tokens under the server key.
+fn save_tokens(account: &Account, client: &Client<'static, Http>) -> bool {
+    let tokens = &client.tokens;
+    let ok = stores::put_tokens(
+        &account.key,
+        &tokens.access,
+        &tokens.refresh,
+        &tokens.endpoint,
+    );
+    if !ok {
+        log(Log::TokensFailed, c(&account.url), ptr::null(), 0);
+    }
+    ok
+}
+
 /// One feed location in the navigation history.
 #[derive(Default)]
 struct Location {
@@ -437,21 +452,8 @@ impl Opds {
 
     /// persistTokens.
     fn persist_tokens(&mut self) -> bool {
-        let tokens = &self
-            .client
-            .as_ref()
-            .expect("client exists after enter")
-            .tokens;
-        let ok = stores::put_tokens(
-            &self.account.key,
-            &tokens.access,
-            &tokens.refresh,
-            &tokens.endpoint,
-        );
-        if !ok {
-            log(Log::TokensFailed, c(&self.account.url), ptr::null(), 0);
-        }
-        ok
+        let client = self.client.as_ref().expect("client exists after enter");
+        save_tokens(&self.account, client)
     }
 
     /// releaseEntries.

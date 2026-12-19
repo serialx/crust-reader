@@ -27,7 +27,14 @@ chunk cancellation, phases, status, links, rows, auth state, token writes
 and independent download credentials. The synthetic late failures change
 the final status after delivering a 200 body to exercise parser reset.
 Credential scope cases deliberately include cross-host and plain HTTP
-password posts required for parity. Never print traces or input payloads.
+password posts required for parity.
+The book, cover and license cases run the browser transfers of the
+Rust OPDS owner (`download_book`, `download_cover` and `fetch_license`
+in `http_transfer/opds.rs`) against the native browser code they
+replace, copied from `OpdsBookBrowserActivity.cpp` at f02a9e88d. They
+cover the one 401 retry and the cases without a retry: foreign
+origin, plain HTTP, redirected answer and a status other than 401.
+File leaves record their operations instead of writing files. Never print traces or input payloads.
 
 Each JSON row gives SDK peak bytes, Rust peak bytes and the number of
 Rust allocations failed individually. The meter counts live requested

@@ -1,3 +1,4 @@
+#include <FetchOrigin.h>
 #include <HttpText.h>
 #include <OpdsClient.h>
 #include <network/HttpDownloader.h>
@@ -54,9 +55,65 @@ void oracle(const Fields& in) {
     assert(client.fetchFeed(url, first) == OpdsClient::FetchStatus::Ok);
     assert(!first.takeEntries().empty());
   }
+  const bool book = kind == "book";
   if (kind == "download") {
     auth(client.downloadAuth(url));
     number(client.authenticateDownload(url));
+  } else if (book) {
+    // OpdsBookBrowserActivity::downloadBook at f02a9e88d:466-497. The
+    // device sends the file through CatalogActivity::downloadFile, which
+    // adds only the heap gate, progress and the cancel flag.
+    const bool cancelDownload = false;
+    HttpDownloader::DownloadError result;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+      {
+        const freeink::opds::HttpAuth dlAuth = client.downloadAuth(url);
+        std::vector<HttpDownloader::Header> headers = dlAuth.headers;
+        if (!dlAuth.bearer.empty()) headers.push_back({"Authorization", "Bearer " + dlAuth.bearer});
+        result = HttpDownloader::downloadToFile(url, "/book.epub", nullptr, nullptr, dlAuth.username, dlAuth.password,
+                                                headers);
+      }
+      if (attempt != 0 || result != HttpDownloader::UNAUTHORIZED || HttpDownloader::lastStatus() != 401 ||
+          HttpDownloader::lastAnswerRedirected() ||
+          freeink::fetchOrigin(url) !=
+              freeink::fetchOrigin(root.empty() ? std::string() : UrlUtils::buildUrl(root, {})) ||
+          cancelDownload)
+        break;
+      const bool authenticated = client.authenticateDownload(url);
+      if (!authenticated) break;
+    }
+    number(result);
+    number(HttpDownloader::lastStatus());
+    number(HttpDownloader::lastAnswerRedirected());
+  } else if (kind == "cover") {
+    // loadDetailCover at f02a9e88d:885-890.
+    const freeink::opds::HttpAuth auth = client.downloadAuth(url);
+    std::vector<HttpDownloader::Header> headers = auth.headers;
+    if (!auth.bearer.empty()) headers.push_back({"Authorization", "Bearer " + auth.bearer});
+    number(HttpDownloader::downloadToFile(url, "/cover.jpg", nullptr, nullptr, auth.username, auth.password, headers));
+  } else if (kind == "license") {
+    // downloadLcpBook at f02a9e88d:528-546.
+    std::string licenseText;
+    int status = 0;
+    HttpDownloader::FetchOptions options;
+    const freeink::opds::HttpAuth auth = client.downloadAuth(url);
+    options.username = auth.username;
+    options.password = auth.password;
+    options.bearer = auth.bearer;
+    options.headers = auth.headers;
+    options.statusOut = &status;
+    constexpr size_t MAX_LICENSE_BYTES = 256 * 1024;
+    const bool ok = HttpDownloader::fetchUrl(
+        url,
+        [&licenseText](const uint8_t* data, size_t len) {
+          if (licenseText.size() + len > MAX_LICENSE_BYTES) return false;
+          licenseText.append(reinterpret_cast<const char*>(data), len);
+          return true;
+        },
+        options);
+    number(ok);
+    number(status);
+    field(licenseText);
   } else if (kind == "description") {
     std::string value;
     number(client.fetchSearchTemplate(url, value));
@@ -94,8 +151,12 @@ void oracle(const Fields& in) {
       }
     }
   }
-  number(HttpDownloader::lastStatus());
-  number(HttpDownloader::lastAnswerRedirected());
+  // A book transfer reports its own status above; the catalog client keeps
+  // a separate one in Rust.
+  if (!book) {
+    number(HttpDownloader::lastStatus());
+    number(HttpDownloader::lastAnswerRedirected());
+  }
   number(client.useBasicAuth());
   number(client.credentialsMissing());
   number(client.tokensDirty());
@@ -200,11 +261,29 @@ const XpHttpLeaves& leaves() {
                                        },
                                        [](int32_t) { return 0; }};
   static const XpHttpDiagnosticsRetireZ1 log{[](XpHttpDiagnostic, Bytes, Bytes, size_t, size_t) {}};
-  // The common transfer borrows this table even for a form. No file
-  // operation belongs to a client handshake.
-  static const XpHttpFileLeaves files{[](void*, Native) -> bool { abort(); },
-                                      [](void*, XpHttpBytes) -> size_t { abort(); }, [](void*, bool) { abort(); },
-                                      [](Native) -> bool { abort(); }, [](Native, Native) -> bool { abort(); }};
+  // Book, cover and license cases write files; record each operation.
+  static const XpHttpFileLeaves files{[](void*, Native path) -> bool {
+                                        field("open");
+                                        record(path.bytes);
+                                        return true;
+                                      },
+                                      [](void*, XpHttpBytes b) -> size_t {
+                                        field("write");
+                                        record(b);
+                                        return b.length;
+                                      },
+                                      [](void*, bool release) { field(release ? "release" : "close"); },
+                                      [](Native path) -> bool {
+                                        field("remove");
+                                        record(path.bytes);
+                                        return true;
+                                      },
+                                      [](Native from, Native to) -> bool {
+                                        field("replace");
+                                        record(from.bytes);
+                                        record(to.bytes);
+                                        return true;
+                                      }};
   static const XpHttpLeaves table{&sdk, &files, &radio, &textLeaves, &log};
   return table;
 }

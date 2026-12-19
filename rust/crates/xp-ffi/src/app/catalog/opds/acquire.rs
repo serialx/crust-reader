@@ -54,17 +54,51 @@ enum Unlock {
     Failed,
 }
 
-fn auth_headers<'a>(auth: &Auth<'a>, bearer: &'a mut Vec<u8>) -> Option<Vec<(&'a [u8], &'a [u8])>> {
-    let mut headers = Vec::new();
-    headers.try_reserve_exact(auth.headers.len() + 1).ok()?;
-    headers.extend_from_slice(auth.headers);
-    if !auth.bearer.is_empty() {
-        bearer.try_reserve_exact(7 + auth.bearer.len()).ok()?;
-        bearer.extend_from_slice(b"Bearer ");
-        bearer.extend_from_slice(auth.bearer);
-        headers.push((b"Authorization", &bearer[..]));
+/// The shell's result for a DownloadError number.
+fn download_result(code: u32) -> Download {
+    match code {
+        0 => Download::Ok,
+        1 => Download::HttpError,
+        2 => Download::FileError,
+        3 => Download::Aborted,
+        4 => Download::Unauthorized,
+        _ => Download::RequestTooLarge,
     }
-    Some(headers)
+}
+
+/// CatalogActivity::downloadFile for the shared download loop.
+struct ShellDownloads<'a> {
+    shell: &'a Shell<Opds>,
+    dest: &'a [u8],
+    disposition: Option<&'a mut Text>,
+}
+impl Downloads for ShellDownloads<'_> {
+    fn download(
+        &mut self,
+        url: &[u8],
+        user: &[u8],
+        password: &[u8],
+        headers: &[(&[u8], &[u8])],
+    ) -> u32 {
+        self.shell.download(Transfer {
+            url,
+            dest: self.dest,
+            user,
+            password,
+            headers,
+            post: None,
+            disposition: self.disposition.as_deref_mut(),
+        }) as u32
+    }
+    fn last_status(&self) -> i32 {
+        self.shell.last_status()
+    }
+    fn last_redirected(&self) -> bool {
+        self.shell.last_redirected()
+    }
+    fn cancelled(&self) -> bool {
+        self.shell.cancel_requested()
+    }
 }
 
 impl Opds {
@@ -114,55 +148,40 @@ impl Opds {
         self.release(shell);
 
         let mut disposition = Text::default();
-        let mut result;
-        let mut attempt = 0;
-        loop {
-            {
-                let client = self.client.as_ref().expect("client exists after enter");
-                let auth = client.download_auth(&url);
-                let mut bearer = Vec::new();
-                let Some(headers) = auth_headers(&auth, &mut bearer) else {
-                    shell.fail(STR_MEMORY_ERROR, b"");
-                    return;
-                };
-                result = shell.download(Transfer {
-                    url: &url,
-                    dest: path.bytes(),
-                    user: auth.username,
-                    password: auth.password,
-                    headers: &headers,
-                    post: None,
-                    disposition: server_name.then_some(&mut disposition),
-                });
+        let result = {
+            let Opds {
+                client, account, ..
+            } = self;
+            let client = client.as_mut().expect("client exists after enter");
+            let mut downloads = ShellDownloads {
+                shell,
+                dest: path.bytes(),
+                disposition: server_name.then_some(&mut disposition),
+            };
+            http_opds::download_book(
+                client,
+                &url,
+                &account.normalized,
+                &mut downloads,
+                |client, d| {
+                    let mut title = Text::default();
+                    d.shell.status(&mut title);
+                    let authenticated = matches!(client.authenticate_download(&url), Ok(true));
+                    d.shell.set_status(title.bytes());
+                    if client.dirty() {
+                        save_tokens(account, client);
+                    }
+                    authenticated
+                },
+            )
+        };
+        let mut result = match result {
+            Ok(code) => download_result(code),
+            Err(_) => {
+                shell.fail(STR_MEMORY_ERROR, b"");
+                return;
             }
-            use crate::opds::client::Transport;
-            let normalized: &[u8] = unsafe { &*ptr::from_ref(&self.account.normalized[..]) };
-            let same = self.client().http.same_origin(&url, normalized);
-            if attempt != 0
-                || result != Download::Unauthorized
-                || shell.last_status() != 401
-                || shell.last_redirected()
-                || !same
-                || shell.cancel_requested()
-            {
-                break;
-            }
-            attempt += 1;
-            let mut title = Text::default();
-            shell.status(&mut title);
-            let authenticated = matches!(self.client().authenticate_download(&url), Ok(true));
-            shell.set_status(title.bytes());
-            if self.client().dirty() {
-                self.persist_tokens();
-            }
-            if shell.cancel_requested() {
-                result = Download::Aborted;
-                break;
-            }
-            if !authenticated {
-                break;
-            }
-        }
+        };
 
         if result == Download::Ok && server_name {
             let mut name = Vec::new();
@@ -234,38 +253,8 @@ impl Opds {
             return;
         };
         let mut text = Vec::new();
-        let response = {
-            let client = self.client.as_mut().expect("client exists after enter");
-            // The auth fields borrow the server strings and tokens, which the
-            // transfer leaves alone.
-            let auth: Auth<'static> =
-                unsafe { core::mem::transmute(client.download_auth(&license_url)) };
-            let auth = Auth {
-                username: unsafe { &*ptr::from_ref(auth.username) },
-                password: unsafe { &*ptr::from_ref(auth.password) },
-                bearer: unsafe { &*ptr::from_ref(auth.bearer) },
-                headers: unsafe { &*ptr::from_ref(auth.headers) },
-            };
-            use crate::opds::client::{Get, Transport};
-            client.http.get(
-                Get {
-                    url: &license_url,
-                    auth,
-                    accept: b"",
-                    language: b"",
-                    capture_error: false,
-                },
-                |bytes| {
-                    if text.len() + bytes.len() > MAX_LICENSE_BYTES
-                        || text.try_reserve(bytes.len()).is_err()
-                    {
-                        return false;
-                    }
-                    text.extend_from_slice(bytes);
-                    true
-                },
-            )
-        };
+        let response =
+            http_opds::fetch_license(self.client(), &license_url, MAX_LICENSE_BYTES, &mut text);
         let (ok, status) = match response {
             Ok(r) => (r.ok, r.status),
             Err(_) => (false, 0),

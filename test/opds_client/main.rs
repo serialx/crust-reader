@@ -11,7 +11,10 @@ mod book_io {
         c.is_ascii_whitespace()
     }
 }
-use http::{opds::Http, Bytes};
+use http::{
+    opds::{self as http_opds, Downloads, Http},
+    Bytes,
+};
 use opds::{client::*, Blocks, Error};
 use std::alloc::{GlobalAlloc, Layout, System};
 use visit::{adapter::Catalog, browser::Client as _, Store};
@@ -59,6 +62,44 @@ fn auth(a: Auth) {
     }
     field(b"")
 }
+/// CatalogActivity::downloadFile stand-in: a second HTTP owner, as the
+/// device sends books outside the catalog client.
+struct Files {
+    http: Http,
+    failed: bool,
+}
+impl Downloads for Files {
+    fn download(
+        &mut self,
+        url: &[u8],
+        user: &[u8],
+        password: &[u8],
+        headers: &[(&[u8], &[u8])],
+    ) -> u32 {
+        let auth = Auth {
+            username: user,
+            password,
+            bearer: b"",
+            headers,
+        };
+        self.http
+            .download(url, auth, b"/book.epub")
+            .unwrap_or_else(|_| {
+                self.failed = true;
+                2
+            })
+    }
+    fn last_status(&self) -> i32 {
+        self.http.last_status
+    }
+    fn last_redirected(&self) -> bool {
+        self.http.last_redirected
+    }
+    fn cancelled(&self) -> bool {
+        false
+    }
+}
+
 fn run(input: [&[u8]; 9], http: Http, wolf: bool) -> Result<(), Error> {
     let [kind, url, username, password, language, access, refresh, endpoint, root] = input;
     let server = Server {
@@ -87,7 +128,54 @@ fn run(input: [&[u8]; 9], http: Http, wolf: bool) -> Result<(), Error> {
             .as_ref()
             .is_some_and(|rows| !rows.entries.is_empty()));
     }
+    let book = kind == b"book";
     match kind {
+        b"book" => {
+            let mut files = Files {
+                http: Http::new(|| Blocks::HOST, |_| unreachable!())?,
+                failed: false,
+            };
+            let mut origin = Vec::new();
+            if !root.is_empty() {
+                origin = catalog.client.http.resolve(root, b"")?;
+            }
+            let mut oom = false;
+            let result = http_opds::download_book(
+                &mut catalog.client,
+                url,
+                &origin,
+                &mut files,
+                |client, _| match client.authenticate_download(url) {
+                    Ok(ok) => ok,
+                    Err(Failure::Allocation) => {
+                        oom = true;
+                        false
+                    }
+                    Err(_) => false,
+                },
+            )?;
+            if files.failed || oom {
+                return Err(Error::Allocation);
+            }
+            number(result);
+            number(files.http.last_status as u32);
+            number(files.http.last_redirected as u32);
+        }
+        b"cover" => {
+            number(http_opds::download_cover(
+                &mut catalog.client,
+                url,
+                b"/cover.jpg",
+            )?);
+        }
+        b"license" => {
+            let mut text = Vec::new();
+            let response =
+                http_opds::fetch_license(&mut catalog.client, url, 256 * 1024, &mut text)?;
+            number(response.ok as u32);
+            number(response.status as u32);
+            field(&text);
+        }
         b"download" => {
             auth(catalog.client.download_auth(url));
             let ok = catalog
@@ -162,8 +250,10 @@ fn run(input: [&[u8]; 9], http: Http, wolf: bool) -> Result<(), Error> {
             Err(Failure::FetchFailed) => number(4),
         },
     }
-    number(catalog.client.http.last_status as u32);
-    number(catalog.client.http.last_redirected as u32);
+    if !book {
+        number(catalog.client.http.last_status as u32);
+        number(catalog.client.http.last_redirected as u32);
+    }
     number(catalog.client.basic() as u32);
     number(catalog.client.missing() as u32);
     number(catalog.tokens_dirty() as u32);

@@ -202,6 +202,136 @@ impl Http {
     }
 }
 
+/// HttpDownloader::DownloadError numbers the browser compares.
+pub const DOWNLOAD_ABORTED: u32 = 3;
+pub const DOWNLOAD_UNAUTHORIZED: u32 = 4;
+
+/// The download credentials of the native browser for a book or cover:
+/// the download auth headers plus a separate "Authorization: Bearer"
+/// header; the bearer field itself stays empty.
+pub fn download_headers<'a>(
+    auth: &Auth<'a>,
+    bearer: &'a mut Vec<u8>,
+) -> Result<Vec<Header<'a>>, Error> {
+    let mut headers = Vec::new();
+    headers.try_reserve_exact(auth.headers.len() + 1)?;
+    headers.extend_from_slice(auth.headers);
+    if !auth.bearer.is_empty() {
+        bearer.try_reserve_exact(7 + auth.bearer.len())?;
+        bearer.extend_from_slice(b"Bearer ");
+        bearer.extend_from_slice(auth.bearer);
+        headers.push((b"Authorization", &bearer[..]));
+    }
+    Ok(headers)
+}
+
+/// The file transfer the browser runs for a book (CatalogActivity::
+/// downloadFile on the device) and the state it reads afterwards.
+pub trait Downloads {
+    /// Returns the HttpDownloader::DownloadError number.
+    fn download(&mut self, url: &[u8], user: &[u8], password: &[u8], headers: &[Header]) -> u32;
+    fn last_status(&self) -> i32;
+    fn last_redirected(&self) -> bool;
+    fn cancelled(&self) -> bool;
+}
+
+/// downloadBook's two attempts. A second one follows only a direct 401
+/// from the catalog's own origin, after `authenticate` ran
+/// authenticate_download (the caller keeps its status line and saves
+/// changed tokens around it).
+pub fn download_book<'s, D: Downloads>(
+    client: &mut Client<'s, Http>,
+    url: &[u8],
+    origin: &[u8],
+    downloads: &mut D,
+    mut authenticate: impl FnMut(&mut Client<'s, Http>, &mut D) -> bool,
+) -> Result<u32, Error> {
+    let mut attempt = 0;
+    loop {
+        let result = {
+            let auth = client.download_auth(url);
+            let mut bearer = Vec::new();
+            let headers = download_headers(&auth, &mut bearer)?;
+            downloads.download(url, auth.username, auth.password, &headers)
+        };
+        if attempt != 0
+            || result != DOWNLOAD_UNAUTHORIZED
+            || downloads.last_status() != 401
+            || downloads.last_redirected()
+            || !client.http.same_origin(url, origin)
+            || downloads.cancelled()
+        {
+            return Ok(result);
+        }
+        attempt += 1;
+        let authenticated = authenticate(client, downloads);
+        if downloads.cancelled() {
+            return Ok(DOWNLOAD_ABORTED);
+        }
+        if !authenticated {
+            return Ok(result);
+        }
+    }
+}
+
+/// loadDetailCover's transfer: HttpDownloader::downloadToFile with the
+/// download credentials. Returns the DownloadError number.
+pub fn download_cover(
+    client: &mut Client<'_, Http>,
+    url: &[u8],
+    path: &[u8],
+) -> Result<u32, Error> {
+    // The auth borrows the server strings and tokens, which a transfer
+    // leaves alone; only the HTTP owner is used mutably.
+    let http: *mut Http = &mut client.http;
+    let auth = client.download_auth(url);
+    let mut bearer = Vec::new();
+    let headers = download_headers(&auth, &mut bearer)?;
+    let request = Auth {
+        username: auth.username,
+        password: auth.password,
+        bearer: b"",
+        headers: &headers,
+    };
+    unsafe { (*http).download(url, request, path) }
+}
+
+/// The LCP license GET: the catalog's download credentials with the bearer
+/// sent by the transfer itself, at most `limit` bytes kept.
+pub fn fetch_license(
+    client: &mut Client<'_, Http>,
+    url: &[u8],
+    limit: usize,
+    text: &mut Vec<u8>,
+) -> Result<Response, Error> {
+    let http: *mut Http = &mut client.http;
+    let auth = client.download_auth(url);
+    let request = Get {
+        url,
+        auth,
+        accept: b"",
+        language: b"",
+        capture_error: false,
+    };
+    let mut oom = false;
+    let sink = |bytes: &[u8]| {
+        if text.len() + bytes.len() > limit {
+            return false;
+        }
+        if text.try_reserve(bytes.len()).is_err() {
+            oom = true;
+            return false;
+        }
+        text.extend_from_slice(bytes);
+        true
+    };
+    let response = unsafe { (*http).get(request, sink) }?;
+    if oom {
+        return Err(Error::Allocation);
+    }
+    Ok(response)
+}
+
 impl Transport for Http {
     fn phase(&mut self, phase: Phase) {
         (self.notify)(phase)

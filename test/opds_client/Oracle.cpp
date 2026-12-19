@@ -11,7 +11,7 @@
 #include <iostream>
 
 #include "../opds_auth/Script.h"
-#include "Physical.h"
+#include "network/OpdsHttpPhysical.h"
 
 namespace {
 using namespace freeink::opds;

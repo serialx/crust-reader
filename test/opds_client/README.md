@@ -13,9 +13,9 @@ socket framing. Basic is recorded as the two arguments to setBasicAuth.
 The SDK's implicit path uses the separate OPDS auth fake. Rust uses one
 physical send and borrows ordered header pairs before release.
 
-The host-only `XP_OPDS_HTTP` table in `Physical.cpp` initializes one block
-allocated by Rust and lends the existing HTTP leaves. Only the client
-fixture supplies that table. Its diagnostics discard all arguments.
+The `XP_OPDS_HTTP` table in `src/network/OpdsHttpPhysical.cpp` initializes one block
+allocated by Rust and lends the existing HTTP leaves. The firmware and
+this fixture compile the same file. Its diagnostics discard all arguments.
 The startup checks reject short and misaligned blocks, verify that a
 failed begin releases its client, reset the challenge, and reuse a block
 for 64, zero and two headers. They mutate the source after the first

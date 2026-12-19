@@ -19,7 +19,7 @@ for mode in wolf plain; do
     -I"$net/SecureNet/test/host/stubs" -I"$net/Opds/test/host/stubs" \
     -I../../src -I../../lib/HttpHeader -I../../rust/crates/xp-ffi/include -I../tls_wire/host -I../chapter_html_slim_parser/stubs \
     -include "$net/Opds/test/host/stubs/Arduino.h" \
-    Oracle.cpp Physical.cpp "$net"/Opds/src/*.cpp "$net/JsonSax/src/StreamingJsonParser.cpp" \
+    Oracle.cpp ../../src/network/OpdsHttpPhysical.cpp "$net"/Opds/src/*.cpp "$net/JsonSax/src/StreamingJsonParser.cpp" \
     ../../src/network/HttpDownloader.cpp ../../src/network/OpdsHttpTransport.cpp ../../src/util/UrlUtils.cpp \
     ../../lib/HttpHeader/HttpText.cpp "$out/libcandidate.a" -lexpat -o "$out/$mode"
 done

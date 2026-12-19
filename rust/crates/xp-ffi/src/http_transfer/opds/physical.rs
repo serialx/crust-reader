@@ -1,5 +1,6 @@
-//! Host-only OPDS loan of one native HTTP client and its response storage.
+//! OPDS loan of one native HTTP client and its response storage.
 use super::{Bytes, Error, Header, Leaves, NativeText, SdkLeaves, Vec};
+extern crate alloc;
 use alloc::alloc::{alloc, dealloc};
 use core::{alloc::Layout, ffi::c_void, ptr::NonNull};
 

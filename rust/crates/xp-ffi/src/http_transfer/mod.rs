@@ -1,4 +1,9 @@
 pub(crate) mod abi;
+// The OPDS browser borrows one native HTTP client for its visit. The host
+// parity oracle includes this file and compiles the same module.
+#[cfg(not(any(test, feature = "app-test")))]
+#[path = "opds.rs"]
+pub(crate) mod opds;
 pub(crate) mod text;
 mod transfer;
 pub(crate) use transfer::xp_http_transfer_retire_n5_n6_c2_c4_b2;

@@ -1,6 +1,6 @@
-#include "Physical.h"
+#include "OpdsHttpPhysical.h"
 
-#include <network/HttpTransfer.h>
+#include "network/HttpTransfer.h"
 
 #include <memory>
 #include <new>

@@ -1,4 +1,4 @@
-//! Typed OPDS requests on the existing HTTP owner. Host preparation only.
+//! Typed OPDS requests on the existing HTTP owner.
 //! The owner of the client storage lends it exclusively for this visit.
 #[path = "opds/physical.rs"]
 mod physical;

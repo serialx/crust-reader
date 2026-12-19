@@ -28,6 +28,9 @@ mod gif;
 mod glyph;
 mod hal;
 mod http_transfer;
+// The OPDS client shares the firmware HTTP owner's module path with its host oracle.
+#[cfg(not(any(test, feature = "app-test")))]
+pub(crate) use xp_core::opds;
 mod hyphen;
 mod i18n;
 mod image;

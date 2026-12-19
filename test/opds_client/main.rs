@@ -1,7 +1,7 @@
 //! One process, no networking. C++ owns the script, meter and both traces.
 #![allow(dead_code, unused_imports)]
 extern crate alloc;
-pub use xp_core::{json, xml};
+pub use xp_core::{json, utf8, xml};
 mod http;
 #[path = "../../rust/crates/xp-core/src/opds/mod.rs"]
 mod opds;

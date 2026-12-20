@@ -107,8 +107,8 @@ impl Hal for Tap {
     fn rmdir(&mut self, path: &[u8], recursive: bool) -> bool {
         self.0.rmdir(path, recursive)
     }
-    fn replace(&mut self, staged: &[u8], dest: &[u8]) -> bool {
-        self.0.replace(staged, dest)
+    fn replace_all(&mut self, staged: &[Bytes]) -> Result<(), usize> {
+        self.0.replace_all(staged)
     }
     fn hide_prompt(&mut self) {
         self.0.hide_prompt()

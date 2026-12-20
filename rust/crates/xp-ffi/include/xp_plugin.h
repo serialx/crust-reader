@@ -254,7 +254,11 @@ bool xp_plugin_sidecar_document(uint8_t* data, size_t len);
 // Only input preparation borrows the HAL read operation. A null result means
 // failure. Successful bytes remain in buffer until files->release.
 typedef XpPluginSpan (*XpPluginReadToken)(const void* file, void* buffer);
-bool xp_plugin_save_token(const XpPluginFiles*, void* buffer, const void* file, XpPluginSpan path, XpPluginSpan value);
+// Saved; Failed for a refused path, a document over 2048 bytes or a failed
+// write; NoMemory when the token document cannot be allocated (nothing is written).
+typedef enum { XP_PLUGIN_TOKEN_SAVED, XP_PLUGIN_TOKEN_FAILED, XP_PLUGIN_TOKEN_NO_MEMORY } XpPluginTokenSave;
+XpPluginTokenSave xp_plugin_save_token(const XpPluginFiles*, void* buffer, const void* file, XpPluginSpan path,
+                                       XpPluginSpan value);
 typedef struct {
   void* ctx;
   void (*text)(void*, uint32_t field, XpPluginSpan value, bool relative);

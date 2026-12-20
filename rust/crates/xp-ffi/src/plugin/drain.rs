@@ -329,34 +329,52 @@ pub unsafe extern "C" fn xp_plugin_catalog_credentials(
     password: bool,
     previous: *const i32,
 ) -> bool {
+    catalog_credentials(input, auth, password, previous) == Ok(true)
+}
+
+/// xp_plugin_catalog_credentials for the Rust catalog; Err when the new
+/// token document could not be allocated after a successful grant. The
+/// token is then neither written nor adopted.
+///
+/// # Safety
+/// As xp_plugin_catalog_credentials.
+pub(crate) unsafe fn catalog_credentials(
+    input: &Inputs,
+    auth: &CatalogAuth,
+    password: bool,
+    previous: *const i32,
+) -> Result<bool, ()> {
     if previous.is_null() {
         auth.config(input);
         (auth.clear)(auth.ctx, true);
         if load_token(input, auth.read) {
-            return true;
+            return Ok(true);
         }
     } else if !matches!(*previous, 401 | 403) {
-        return false;
+        return Ok(false);
     }
     if !password {
-        return false;
+        return Ok(false);
     }
     // A missed initial token still reloads config before expanding the grant.
     auth.config(input);
     let files = &*input.files;
-    if !auth.mint(files)
-        || !xp_plugin_save_token(
-            files,
-            input.buffer,
-            input.token_file,
-            input.token_path,
-            (files.view)(auth.minted),
-        )
-    {
-        return false;
+    if !auth.mint(files) {
+        return Ok(false);
+    }
+    match xp_plugin_save_token(
+        files,
+        input.buffer,
+        input.token_file,
+        input.token_path,
+        (files.view)(auth.minted),
+    ) {
+        TokenSave::Saved => {}
+        TokenSave::Failed => return Ok(false),
+        TokenSave::Memory => return Err(()),
     }
     (auth.adopt)(auth.ctx);
-    true
+    Ok(true)
 }
 
 #[cfg(all(test, feature = "app-test"))]

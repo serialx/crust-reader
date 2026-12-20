@@ -67,7 +67,10 @@ impl Screen for Hub {
                 return;
             }
         }
-        shell.set_status_id(STR_CHECKING_WIFI);
+        if !shell.set_status_id(STR_CHECKING_WIFI) {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return;
+        }
         shell.set_mode(CHECK_WIFI);
         shell.request(false);
         shell.check_wifi(false);
@@ -82,7 +85,10 @@ impl Screen for Hub {
         }
     }
     fn browse(&mut self, shell: &Shell<Self>) {
-        shell.begin_download(shell.translate(STR_INSTALL_PLUGIN_HUB).to_bytes());
+        if !shell.begin_download(shell.translate(STR_INSTALL_PLUGIN_HUB).to_bytes()) {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return;
+        }
         shell.request_and_wait();
         let result = install(shell);
         shell.finish_download(result, b"");

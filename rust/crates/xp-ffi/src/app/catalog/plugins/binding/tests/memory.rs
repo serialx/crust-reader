@@ -15,7 +15,7 @@ use crate::app::home_test_allocator::{arm, disarm};
 use std::process::Command;
 
 const KEY: &str = "XP_PLUGIN_MEMORY_FAULT";
-const FLOWS: [&str; 3] = ["browse", "sign-in", "download"];
+const FLOWS: [&str; 5] = ["browse", "sign-in", "download", "password", "bundle"];
 const MEMORY: &str = "memory";
 
 fn card(flow: &str) -> Binding<'static, Card> {
@@ -24,6 +24,11 @@ fn card(flow: &str) -> Binding<'static, Card> {
         "browse" => br#"{"token":{"file":"token"},"auth":{"type":"password","request":{"url":"grant"}},"browse":{"url":"feed/{token}","items":"rows","fields":{"id":"id"}}}"#,
         // credentials.rs:155: the token save after a device sign-in.
         "sign-in" => br#"{"browse":{"url":"feed","lists":[{"title":"fixed"}]},"token":{"file":"token","path":"saved.key"},"auth":{"request":{"url":"begin"},"poll":{"url":"poll"}}}"#,
+        // OOM2, drain.rs: the token document of a password sign-in.
+        "password" => br#"{"token":{"file":"token"},"auth":{"type":"password","request":{"url":"grant"}},"browse":{"url":"feed/{token}","items":"rows","fields":{"id":"id"}}}"#,
+        // OOM2, install.rs finish_bundle: the staged moves, then the event
+        // table, whose escaped names and meta key are decoded copies.
+        "bundle" => br#"{"events":{"reader\u002eopen":{"require_meta":"k\u0065y"}},"browse":{"url":"feed","items":"rows","fields":{"id":"id"}},"download":{"dest_dir":"/apps","bundle":{"base":"base","files":"files"}}}"#,
         // install.rs: the destination checks, the transfer and the sidecar.
         _ => br#"{"browse":{"url":"feed","items":"rows","fields":{"id":"id"}},"download":{"url":"https://example.invalid/{id}","filename":"{title}.epub","dest_dir":"/Books","sidecar":{"path":"{dest}.meta.json","body":"{id}"}}}"#,
     };
@@ -46,6 +51,32 @@ fn card(flow: &str) -> Binding<'static, Card> {
         "sign-in" => {
             io.reply(200, br#"{"user_code":"a","device_code":"b"}"#);
             io.reply(200, br#"{"access_token":"new"}"#);
+        }
+        "password" => {
+            io.put(b"/plugins/a/token", br#"{"token":"t0"}"#);
+            io.replies.push_back(Reply {
+                status: 401,
+                data: Vec::new(),
+                check: |r, _, _| r.url == b"feed/t0",
+            });
+            io.replies.push_back(Reply {
+                status: 200,
+                data: br#"{"access_token":"new"}"#.to_vec(),
+                check: |r, _, _| r.url == b"grant",
+            });
+            io.replies.push_back(Reply {
+                status: 200,
+                data: br#"{"rows":[{"title":"A","id":"a1"}]}"#.to_vec(),
+                // Only a saved and adopted token is sent.
+                check: |r, _, _| r.url == b"feed/new",
+            });
+        }
+        "bundle" => {
+            io.put(b"/apps", b"d");
+            io.reply(
+                200,
+                br#"{"rows":[{"title":"A","id":"p1","base":"https://example.invalid/b","files":["x.js","y.js"]}]}"#,
+            );
         }
         _ => io.reply(200, br#"{"rows":[{"title":"A","id":"a1"}]}"#),
     }
@@ -119,11 +150,56 @@ fn flow(name: &str, h: &mut Binding<'static, Card>) -> String {
             if let Err(shown) = fetch(h, &mut v, &mut s) {
                 return shown;
             }
+            // The result text is test bookkeeping; its copies are not counted.
+            let _quiet = quiet();
             let ids = (0..h.item_count())
                 .map(|i| h.item_id(i))
                 .collect::<Vec<_>>()
                 .concat();
-            other(format_args!("rows {}", String::from_utf8_lossy(&ids)))
+            format!("rows {}", String::from_utf8_lossy(&ids))
+        }
+        "password" => {
+            if start != Action::Fetch(1) {
+                return settle(h, start);
+            }
+            if let Err(shown) = fetch(h, &mut v, &mut s) {
+                return shown;
+            }
+            let _quiet = quiet();
+            let ids = (0..h.item_count())
+                .map(|i| h.item_id(i))
+                .collect::<Vec<_>>()
+                .concat();
+            let saved = h.io.fs.get(&b"/plugins/a/token"[..]).map(Vec::as_slice)
+                == Some(&br#"{"token":"new"}"#[..]);
+            format!("rows {} saved={saved}", String::from_utf8_lossy(&ids))
+        }
+        "bundle" => {
+            if start != Action::Fetch(1) {
+                return settle(h, start);
+            }
+            if let Err(shown) = fetch(h, &mut v, &mut s) {
+                return shown;
+            }
+            s.set_mode(xp_ui::catalog::state::DOWNLOADING);
+            let result = h.download_row(&v, &mut s, 0);
+            let shown = if h.take_memory() {
+                memory()
+            } else {
+                let events = h.entries.iter().map(|e| e.events).sum::<u8>();
+                other(format_args!("{result:?} events={events}"))
+            };
+            // Both files are moved, or neither (no partial bundle).
+            let _quiet = quiet();
+            let moved = [&b"/apps/p1/x.js"[..], b"/apps/p1/y.js"]
+                .iter()
+                .filter(|k| h.io.fs.contains_key(**k))
+                .count();
+            if moved == 1 {
+                shown + " partial"
+            } else {
+                shown
+            }
         }
         "sign-in" => {
             if start != Action::Authenticate {
@@ -225,6 +301,8 @@ fn sweep() {
         "rows a1b2",
         "List(0) saved=true",
         "Ok(()) book=true sidecar=true",
+        "rows a1 saved=true",
+        "Ok(()) events=1",
     ];
     let mut failures = Vec::new();
     for (name, expected) in FLOWS.into_iter().zip(expected) {

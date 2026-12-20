@@ -178,7 +178,7 @@ impl Document {
         };
         let mut buf = Bytes::new();
         let saved = unsafe {
-            save_token(
+            xp_plugin_save_token(
                 &files::<C>(),
                 addr_of_mut!(buf).cast(),
                 core::ptr::from_ref(&file).cast(),
@@ -186,10 +186,10 @@ impl Document {
                 Span::new(value),
             )
         };
-        saved.unwrap_or_else(|()| {
+        if saved == TokenSave::Memory {
             io.memory();
-            false
-        })
+        }
+        saved == TokenSave::Saved
     }
 
     pub fn authorize<C: Client + FilesIo>(
@@ -253,15 +253,21 @@ impl Document {
             release: finish::<C>,
             adopt: adopt::<C>,
         };
-        if unsafe {
-            xp_plugin_catalog_credentials(
+        let result = unsafe {
+            catalog_credentials(
                 &input,
                 &auth,
                 self.password,
                 previous.as_ref().map_or(null(), core::ptr::from_ref),
             )
-        } {
+        };
+        if result == Ok(true) {
             Ok(())
+        } else if result.is_err() {
+            // A new token whose document could not be allocated: the grant
+            // succeeded, but nothing was saved (STR_MEMORY_ERROR).
+            unsafe { (*io).memory() };
+            Err(previous.unwrap_or(-1))
         } else if g.refused {
             Err(REFUSED)
         } else {

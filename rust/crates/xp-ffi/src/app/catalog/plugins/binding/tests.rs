@@ -269,17 +269,23 @@ impl Hal for Card {
         }
         self.fs.remove(p).is_some()
     }
-    fn replace(&mut self, s: &[u8], p: &[u8]) -> bool {
-        if !self.path(s) || !self.path(p) {
-            return false;
+    fn replace_all(&mut self, staged: &[Bytes]) -> Result<(), usize> {
+        // Device::replace_all: two path copies before the first move.
+        let Some(longest) = staged.iter().map(Vec::len).max() else {
+            return Ok(());
+        };
+        if !device_copy(&self.memory, longest + 1) || !device_copy(&self.memory, longest + 1) {
+            return Err(0);
         }
         let _quiet = quiet();
-        if !self.call('s') {
-            return false;
+        for (i, s) in staged.iter().enumerate() {
+            if !self.call('s') {
+                return Err(i);
+            }
+            let v = self.fs.remove(s).unwrap();
+            self.fs.insert(s[..s.len() - 4].to_vec(), v);
         }
-        let v = self.fs.remove(s).unwrap();
-        self.fs.insert(p.to_vec(), v);
-        true
+        Ok(())
     }
     fn hide_prompt(&mut self) {
         self.hidden = true

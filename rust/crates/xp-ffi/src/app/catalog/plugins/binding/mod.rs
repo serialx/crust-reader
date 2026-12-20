@@ -45,7 +45,10 @@ pub trait Hal: Client + Disk {
     fn mkdir(&mut self, path: &[u8]) -> bool;
     fn directory(&mut self, path: &[u8]) -> bool;
     fn rmdir(&mut self, path: &[u8], recursive: bool) -> bool;
-    fn replace(&mut self, staged: &[u8], dest: &[u8]) -> bool;
+    // Replace each `<dest>.new` in order. Every path copy is reserved before
+    // the first move: running out of memory notes it and moves nothing.
+    // Err gives the index of the first file that was not moved.
+    fn replace_all(&mut self, staged: &[Bytes]) -> Result<(), usize>;
     fn hide_prompt(&mut self);
     fn hidden(&self) -> bool;
     fn install_file(&mut self, request: &RequestBytes, dest: &[u8])

@@ -580,6 +580,13 @@ impl Catalog {
         shell.fail(STR_MEMORY_ERROR, b"");
         false
     }
+    /// A status line that could not be copied: STR_MEMORY_ERROR.
+    fn copied(shell: &Shell<Self>, copied: bool) -> bool {
+        if !copied {
+            shell.fail(STR_MEMORY_ERROR, b"");
+        }
+        copied
+    }
     fn merge(shell: &Shell<Self>, draft: &Draft) {
         shell.rows(|_, state| draft.merge(state));
     }
@@ -630,8 +637,9 @@ impl Catalog {
                 shell.check_wifi(false);
             }
             Action::Fetch(page) => {
-                shell.begin_loading();
-                self.fetch_page(shell, page);
+                if Self::copied(shell, shell.begin_loading()) {
+                    self.fetch_page(shell, page);
+                }
             }
             Action::Authenticate => self.begin_auth(shell),
             Action::NoToken => {
@@ -648,7 +656,9 @@ impl Catalog {
     /// enterCatalog.
     #[inline(never)]
     fn enter_catalog(&mut self, shell: &Shell<Self>, index: usize) {
-        shell.set_status_id(STR_CHECKING_WIFI);
+        if !Self::copied(shell, shell.set_status_id(STR_CHECKING_WIFI)) {
+            return;
+        }
         let mut draft = Draft::new(shell);
         let action = self.visit.enter(&mut draft.state, &mut self.host, index);
         shell.close_routing(false);
@@ -928,7 +938,10 @@ impl Catalog {
         };
         // Own only the selected item's metadata while TLS needs the heap.
         let mut empty = Group::default();
-        shell.begin_download(&item.row.fields[0]);
+        // As a memory error after the transfer, no finishDownload follows.
+        if !Self::copied(shell, shell.begin_download(&item.row.fields[0])) {
+            return false;
+        }
         shell.close_routing(false);
         shell.rows(|view, _| core::mem::swap(&mut view.items, &mut empty));
         drop(empty);
@@ -969,7 +982,9 @@ impl Catalog {
     /// beginAuth.
     #[inline(never)]
     fn begin_auth(&mut self, shell: &Shell<Self>) {
-        shell.begin_loading();
+        if !Self::copied(shell, shell.begin_loading()) {
+            return;
+        }
         let mut draft = Draft::new(shell);
         match self.host.begin_login(&mut draft.state, || shell.now()) {
             Ok(challenge) => {
@@ -1148,8 +1163,7 @@ impl Screen for Catalog {
             self.begin_auth(shell);
         } else if self.visit.index_pending || self.visit.wants_lists(&state) {
             self.start(shell);
-        } else {
-            shell.begin_loading();
+        } else if Self::copied(shell, shell.begin_loading()) {
             self.fetch_page(shell, state.page);
         }
     }

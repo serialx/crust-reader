@@ -370,6 +370,20 @@ pub unsafe extern "C" fn xp_plugin_subscriptions(
     table: *mut [Subscriber; MAX_EVENT_PLUGINS],
     ops: *const Subscriptions,
 ) {
+    subscriptions(table, ops);
+}
+
+/// xp_plugin_subscriptions; false when an event name or `require_meta` key
+/// could not be decoded for lack of memory. That event is left out, as in
+/// xp_plugin_subscriptions.
+///
+/// # Safety
+/// As xp_plugin_subscriptions.
+pub(crate) unsafe fn subscriptions(
+    table: *mut [Subscriber; MAX_EVENT_PLUGINS],
+    ops: *const Subscriptions,
+) -> bool {
+    let mut memory = false;
     let s = &*ops;
     let table = &mut *table;
     table.fill(EMPTY_SUB);
@@ -395,8 +409,14 @@ pub unsafe extern "C" fn xp_plugin_subscriptions(
             let events = View::new(doc.member(b"events"));
             let (mut cursor, mut key, mut item) = (0, events, events);
             while crate::json_slice::xp_json_slice_pair(events, &mut cursor, &mut key, &mut item) {
-                let Ok(name) = key.value().decoded() else {
-                    continue;
+                // Value::decoded fails with Sink only when its copy cannot
+                // be allocated (json_value.rs).
+                let name = match key.value().decoded() {
+                    Ok(name) => name,
+                    Err(e) => {
+                        memory |= e == Error::Sink;
+                        continue;
+                    }
                 };
                 let name = Span::new(c_prefix(&name));
                 let e = xp_plugin_event(name);
@@ -410,8 +430,12 @@ pub unsafe extern "C" fn xp_plugin_subscriptions(
                     s.diagnostic(SubscriptionDiagnostic::InvalidMeta, i, 0, name);
                     continue;
                 }
-                let Ok(meta) = text_or(meta, b"") else {
-                    continue;
+                let meta = match text_or(meta, b"") {
+                    Ok(meta) => meta,
+                    Err(e) => {
+                        memory |= e == Error::Sink;
+                        continue;
+                    }
                 };
                 let meta = c_prefix(&meta);
                 let bit = xp_plugin_event_mask(e as u32);
@@ -445,6 +469,7 @@ pub unsafe extern "C" fn xp_plugin_subscriptions(
             Span::new(&[]),
         );
     }
+    !memory
 }
 /// # Safety
 /// table points to eight readable subscribers.
@@ -803,6 +828,17 @@ unsafe fn load_token(input: &Inputs, read: ReadToken) -> bool {
     ok
 }
 
+/// The result of xp_plugin_save_token (XpPluginTokenSave).
+#[repr(u32)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TokenSave {
+    Saved,
+    // A refused path, a token document over 2048 bytes or a failed write.
+    Failed,
+    // The token document could not be allocated. Nothing was written.
+    Memory,
+}
+
 /// # Safety
 /// The file and spans outlive the call. Scratch storage is exclusive and
 /// write copies the completed document before returning.
@@ -813,23 +849,9 @@ pub unsafe extern "C" fn xp_plugin_save_token(
     file: *const c_void,
     path: Span,
     value: Span,
-) -> bool {
-    save_token(f, buffer, file, path, value) == Ok(true)
-}
-
-/// xp_plugin_save_token; Err when the token document cannot be allocated.
-///
-/// # Safety
-/// As xp_plugin_save_token.
-pub(crate) unsafe fn save_token(
-    f: &Files,
-    buffer: *mut c_void,
-    file: *const c_void,
-    path: Span,
-    value: Span,
-) -> Result<bool, ()> {
+) -> TokenSave {
     if !f.allowed(buffer, file, true) {
-        return Ok(false);
+        return TokenSave::Failed;
     }
     let mut bytes = Vec::new();
     let mut memory = false;
@@ -842,9 +864,17 @@ pub(crate) unsafe fn save_token(
         Ok(())
     };
     if token_bytes(path.bytes(), value.bytes(), &mut emit).is_err() {
-        return if memory { Err(()) } else { Ok(false) };
+        return if memory {
+            TokenSave::Memory
+        } else {
+            TokenSave::Failed
+        };
     }
-    Ok((f.write)(file, Span::new(&bytes)) == bytes.len())
+    if (f.write)(file, Span::new(&bytes)) == bytes.len() {
+        TokenSave::Saved
+    } else {
+        TokenSave::Failed
+    }
 }
 
 fn token_bytes(

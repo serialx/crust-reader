@@ -266,11 +266,33 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
             }
         })
     }
-    fn replace(&mut self, staged: &[u8], dest: &[u8]) -> bool {
-        match (self.c(staged), self.c(dest)) {
-            (Some(from), Some(to)) => unsafe { (PHYSICAL.replace)(p(&from), p(&to)) },
-            _ => false,
+    fn replace_all(&mut self, staged: &[Bytes]) -> Result<(), usize> {
+        let Some(longest) = staged.iter().map(Vec::len).max() else {
+            return Ok(());
+        };
+        // `c` of each path, into two copies reserved before the first move.
+        let (mut from, mut to) = (Bytes::new(), Bytes::new());
+        if from.try_reserve_exact(longest + 1).is_err()
+            || to.try_reserve_exact(longest + 1).is_err()
+        {
+            self.memory.set(true);
+            return Err(0);
         }
+        for (i, path) in staged.iter().enumerate() {
+            let dest = &path[..path.len() - 4];
+            if path.contains(&0) {
+                return Err(i);
+            }
+            for (out, text) in [(&mut from, &path[..]), (&mut to, dest)] {
+                out.clear();
+                out.extend_from_slice(text);
+                out.push(0);
+            }
+            if !unsafe { (PHYSICAL.replace)(p(&from), p(&to)) } {
+                return Err(i);
+            }
+        }
+        Ok(())
     }
     /// SETTINGS.pluginHubPromptHidden = 1; SETTINGS.saveToFile().
     fn hide_prompt(&mut self) {

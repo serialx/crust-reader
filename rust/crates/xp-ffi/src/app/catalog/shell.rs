@@ -425,24 +425,28 @@ impl<S: Screen> Shell<S> {
         }
         self.request(false)
     }
-    /// beginLoading: LOADING with STR_LOADING, immediate redraw.
-    pub(in crate::app) fn begin_loading(&self) {
-        {
+    /// beginLoading: LOADING with STR_LOADING, immediate redraw. False when
+    /// the status text could not be copied (the plugin catalog then shows
+    /// STR_MEMORY_ERROR; OPDS keeps the previous status line).
+    pub(in crate::app) fn begin_loading(&self) -> bool {
+        let copied = {
             let _visit = self.visit();
             self.model.with(|m| m.state.set_mode(LOADING));
-            let _ = self
-                .texts()
+            self.texts()
                 .status
-                .assign(self.translate(STR_LOADING).to_bytes());
-        }
-        self.request(true)
+                .assign(self.translate(STR_LOADING).to_bytes())
+                .is_ok()
+        };
+        self.request(true);
+        copied
     }
     /// Status line text (STATUS handle). Safe while the loop is blocked.
-    pub(in crate::app) fn set_status(&self, text: &[u8]) {
+    /// False when the text could not be copied.
+    pub(in crate::app) fn set_status(&self, text: &[u8]) -> bool {
         let _visit = self.visit();
-        let _ = self.texts().status.assign(text);
+        self.texts().status.assign(text).is_ok()
     }
-    pub(in crate::app) fn set_status_id(&self, id: u16) {
+    pub(in crate::app) fn set_status_id(&self, id: u16) -> bool {
         self.set_status(self.translate(id).to_bytes())
     }
     /// Copy of the status line, to restore it after a sign-in.
@@ -545,16 +549,17 @@ impl<S: Screen> Shell<S> {
             }
         }
     }
-    /// beginDownload(title).
-    pub(in crate::app) fn begin_download(&self, title: &[u8]) {
+    /// beginDownload(title). False when the title could not be copied.
+    pub(in crate::app) fn begin_download(&self, title: &[u8]) -> bool {
         let _visit = self.visit();
         let command = self.transition(Event::BeginDownload);
-        let _ = self.texts().status.assign(title);
+        let copied = self.texts().status.assign(title).is_ok();
         unsafe { *self.cancel.get() = false };
         self.home_after_cancel.set(false);
         if command == Command::Redraw {
             self.request(true)
         }
+        copied
     }
     /// downloadFile, with the heap floors and the progress and cancel pump.
     pub(in crate::app) fn download(&self, transfer: Transfer<'_>) -> Download {

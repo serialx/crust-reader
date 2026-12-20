@@ -272,7 +272,8 @@ impl<C: Disk> Manifests<'_, C> {
     unsafe extern "C" fn release(p: Context) {
         (*p.cast::<Self>()).raw = Bytes::new()
     }
-    fn refresh(&mut self, table: &mut Table) {
+    /// False when a subscription could not be decoded for lack of memory.
+    fn refresh(&mut self, table: &mut Table) -> bool {
         let ops = Subscriptions {
             ctx: core::ptr::from_mut(self).cast(),
             count: Self::count,
@@ -283,16 +284,21 @@ impl<C: Disk> Manifests<'_, C> {
             release: Self::release,
             diagnostic: None,
         };
-        unsafe { xp_plugin_subscriptions(table, &ops) }
+        unsafe { subscriptions(table, &ops) }
     }
 }
+/// The event table for these entries; a file or event that could not be
+/// read or decoded for lack of memory is noted (`FilesIo::memory`).
 pub fn subscribe(entries: &mut [Entry], io: &mut impl Disk, table: &mut Table) {
-    Manifests {
+    let decoded = Manifests {
         entries,
-        io,
+        io: &mut *io,
         raw: Bytes::new(),
     }
     .refresh(table);
+    if !decoded {
+        io.memory();
+    }
     for e in entries.iter_mut() {
         e.events = unsafe { xp_plugin_mask(table, Span::new(&e.name)) }
     }

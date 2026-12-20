@@ -73,9 +73,8 @@ impl<C: Hal> Hub for Binding<'_, C> {
     fn replace(&mut self, file: &str) -> Result<(), Failure> {
         let s = staged(file);
         self.io
-            .replace(&s, &s[..s.len() - 4])
-            .then_some(())
-            .ok_or(File)
+            .replace_all(core::slice::from_ref(&s))
+            .map_err(|_| File)
     }
 }
 
@@ -326,14 +325,12 @@ impl<C: Hal> Binding<'_, C> {
     /// Commit the staged files, emit book_downloaded and rescan subscriptions.
     #[inline(never)]
     fn finish_bundle(&mut self, row: &json::Row, done: &[Bytes]) -> Result<(), Failure> {
-        for (i, path) in done.iter().enumerate() {
-            if !self.io.replace(path, &path[..path.len() - 4]) {
-                // Native replacement commits each file independently.
-                for rest in &done[i..] {
-                    self.io.remove(rest);
-                }
-                return Err(File);
+        if let Err(i) = self.io.replace_all(done) {
+            // Native replacement commits each file independently.
+            for rest in &done[i..] {
+                self.io.remove(rest);
             }
+            return Err(File);
         }
         if let Some(first) = done.first() {
             self.io

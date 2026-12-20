@@ -234,7 +234,7 @@ bool saveTextFile(const char* path, const char* text) {
 
 bool saveTokenToFile(const std::string& file, const std::string& path, const std::string& value) {
   std::string buffer;
-  return xp_plugin_save_token(&files, &buffer, &file, span(path), span(value));
+  return xp_plugin_save_token(&files, &buffer, &file, span(path), span(value)) == XP_PLUGIN_TOKEN_SAVED;
 }
 
 namespace {

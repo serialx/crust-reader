@@ -135,7 +135,7 @@ inline SettingInfo buildFontFamilySetting(const char* noto, const ReaderFontCata
 inline SettingInfo buildFontSizeSetting(const ReaderFontCatalog* registry
 #ifdef XP_SD_FONT_CATALOG
                                         ,
-                                        const XpSdChoices* choices = nullptr
+                                        const XpSdChoices* choices
 #endif
 ) {
   // Captured by copy: getSettingsList() returns by value and the lambdas outlive
@@ -393,7 +393,7 @@ void forEachSetting(const char* noto, const char* none, const ReaderFontCatalog*
                     const std::vector<DictionaryEntry>* dictionaries, Wants wants, Visit visit
 #ifdef XP_SD_FONT_CATALOG
                     ,
-                    const XpSdChoices* choices = nullptr
+                    const XpSdChoices* choices
 #endif
 ) {
   bool dictionaryPending = dictionaries && !dictionaries->empty();
@@ -442,13 +442,14 @@ void forEachSetting(const char* noto, const char* none, const ReaderFontCatalog*
 }
 
 // UI callers own the list for runtime filtering and font/dictionary options.
-inline std::vector<SettingInfo> getSettingsList(const ReaderFontCatalog* registry = nullptr,
-                                                const std::vector<DictionaryEntry>* dictionaries = nullptr
 #ifdef XP_SD_FONT_CATALOG
-                                                ,
-                                                const XpSdChoices* choices = nullptr
+inline std::vector<SettingInfo> getSettingsList(const ReaderFontCatalog* registry,
+                                                const std::vector<DictionaryEntry>* dictionaries,
+                                                const XpSdChoices* choices) {
+#else
+inline std::vector<SettingInfo> getSettingsList(const ReaderFontCatalog* registry = nullptr,
+                                                const std::vector<DictionaryEntry>* dictionaries = nullptr) {
 #endif
-) {
   std::vector<SettingInfo> v;
   // Room for every base entry and the dictionary, so the list never reallocates.
   v.reserve(countBaseSettings() + (dictionaries && !dictionaries->empty() ? 1 : 0));

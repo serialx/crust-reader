@@ -3,6 +3,7 @@ use super::{c_bytes, component, Output, Request, Services, Span};
 use crate::json::Value;
 use core::ffi::{c_char, c_void, CStr};
 use xp_core::json::reader::{Error, Kind};
+use xp_core::web_wire::{self as wire, response};
 
 #[repr(C)]
 pub struct Rpc {
@@ -21,24 +22,31 @@ pub struct Relay {
     request: *const Rpc,
     prepare: unsafe extern "C" fn(*mut c_void, Span, Span, Span),
     suspend: unsafe extern "C" fn(*mut c_void, bool),
-    request_tls: unsafe extern "C" fn(
-        *mut c_void,
-        usize,
-        *const Relay,
-        unsafe extern "C" fn(*const Relay, *mut c_void, i32) -> bool,
-    ) -> bool,
-    header_count: unsafe extern "C" fn(*mut c_void) -> usize,
-    header: unsafe extern "C" fn(*mut c_void, usize) -> Header,
+    request_tls: unsafe extern "C" fn(*mut c_void, *mut RelaySink, Push) -> bool,
+    header: unsafe extern "C" fn(*const c_void, usize) -> Header,
     request_header: unsafe extern "C" fn(*mut c_void, Header),
-    respond: unsafe extern "C" fn(
-        *mut c_void,
-        i32,
-        *const c_char,
-        *const c_char,
-        u16,
-        *const c_char,
-        Span,
-    ),
+    write: unsafe extern "C" fn(*mut c_void, Span) -> bool,
+}
+
+#[repr(C)]
+struct RelayHead {
+    status: i32,
+    length: i32,
+    headers: *const c_void,
+    count: usize,
+    minor: u8,
+}
+type Push = unsafe extern "C" fn(*mut RelaySink, *const RelayHead, Span) -> bool;
+enum Phase {
+    Waiting,
+    Rejected,
+    Body { chunked: bool, remaining: usize },
+    Failed,
+}
+struct RelaySink {
+    ctx: *mut c_void,
+    relay: *const Relay,
+    phase: Phase,
 }
 pub(super) struct RpcRequest<'a> {
     pub(super) r: Request<'a>,
@@ -144,51 +152,118 @@ pub unsafe extern "C" fn xp_web_relay(ctx: *mut c_void, services: *const Relay) 
         (rpc.release)(ctx, true);
         (s.suspend)(ctx, true);
     }
-    if !unsafe { (s.request_tls)(ctx, 64 * 1024, s, relay_start) } {
-        r.send(
+    let mut sink = RelaySink {
+        ctx,
+        relay: s,
+        phase: Phase::Waiting,
+    };
+    let complete = unsafe { (s.request_tls)(ctx, &mut sink, relay_push) };
+    match sink.phase {
+        Phase::Waiting | Phase::Rejected => r.send(
             502,
-            c"{\"error\":\"relay failed; large bodies need /api/fetch\"}",
-        );
+            cr#"{"error":"relay failed; large bodies need /api/fetch"}"#,
+        ),
+        Phase::Body { chunked: true, .. } if complete => {
+            let _ = response::block(&mut sink, true, &[]);
+        }
+        _ => {}
     }
     unsafe {
         (s.suspend)(ctx, false);
     }
 }
 
-// Called synchronously while the transport lends its header list.
-unsafe extern "C" fn relay_start(services: *const Relay, ctx: *mut c_void, status: i32) -> bool {
-    let s = unsafe { &*services };
-    let mut headers = super::Text::new(b"[");
-    let count = unsafe { (s.header_count)(ctx) };
-    for index in 0..count {
-        headers = headers.and_then(|mut out| {
-            let h = unsafe { (s.header)(ctx, index) };
-            out.append(if index == 0 { b"[" } else { b",[" })?;
-            out.quoted(unsafe { h.name.bytes() })?;
-            out.append(b",")?;
-            out.quoted(unsafe { h.value.bytes() })?;
-            out.append(b"]")?;
-            Ok(out)
-        });
+impl wire::Output for RelaySink {
+    fn write(&mut self, bytes: &[u8]) -> wire::Result<()> {
+        if unsafe { ((*self.relay).write)(self.ctx, Span::new(bytes)) } {
+            Ok(())
+        } else {
+            self.phase = Phase::Failed;
+            Err(wire::Error::Stalled)
+        }
     }
-    let Ok(mut headers) = headers else {
-        return false;
-    };
-    if headers.append(b"]").is_err() {
-        return false;
+}
+
+// Build only the head before its single socket write. This keeps OOM before
+// the first byte recoverable and never accumulates the upstream body.
+struct HeadBuffer(super::Text);
+impl wire::Output for HeadBuffer {
+    fn write(&mut self, bytes: &[u8]) -> wire::Result<()> {
+        self.0.append(bytes).map_err(|_| wire::Error::Limit)
     }
-    unsafe {
-        (s.respond)(
-            ctx,
-            status,
-            c"X-Relay-Status".as_ptr(),
-            c"X-Relay-Headers".as_ptr(),
+}
+
+const BODY_LIMIT: usize = 64 * 1024;
+impl RelaySink {
+    fn start(&mut self, head: &RelayHead) -> super::Result<()> {
+        use wire::Output;
+        let length = usize::try_from(head.length).ok();
+        if length.is_some_and(|n| n > BODY_LIMIT) || head.status < 0 {
+            return Err(());
+        }
+        let mut headers = super::Text::new(b"[")?;
+        for index in 0..head.count {
+            let h = unsafe { ((*self.relay).header)(head.headers, index) };
+            headers.append(if index == 0 { b"[" } else { b",[" })?;
+            headers.quoted(unsafe { h.name.bytes() })?;
+            headers.append(b",")?;
+            headers.quoted(unsafe { h.value.bytes() })?;
+            headers.append(b"]")?;
+        }
+        headers.append(b"]")?;
+        let mut status = [0; 10];
+        let mut pos = status.len();
+        let mut value = head.status as u32;
+        loop {
+            pos -= 1;
+            status[pos] = b'0' + (value % 10) as u8;
+            value /= 10;
+            if value == 0 {
+                break;
+            }
+        }
+        let mut out = HeadBuffer(super::Text::new(b"")?);
+        response::Writer::start(
+            &mut out,
+            head.minor,
             200,
-            c"application/octet-stream".as_ptr(),
-            Span::new(headers.bytes()),
-        );
+            b"application/octet-stream",
+            &[
+                (b"X-Relay-Status", &status[pos..]),
+                (b"X-Relay-Headers", headers.bytes()),
+            ],
+            length,
+        )
+        .map_err(|_| ())?;
+        self.write(out.0.bytes()).map_err(|_| ())?;
+        self.phase = Phase::Body {
+            chunked: head.minor != 0 && length.is_none(),
+            remaining: BODY_LIMIT,
+        };
+        Ok(())
     }
-    true
+}
+
+// SAFETY: request_tls lends the stack sink exclusively for this call.
+// The header list and body spans expire before control returns to TLS.
+#[inline(never)]
+unsafe extern "C" fn relay_push(sink: *mut RelaySink, head: *const RelayHead, data: Span) -> bool {
+    let sink = unsafe { &mut *sink };
+    match (&mut sink.phase, unsafe { head.as_ref() }) {
+        (Phase::Waiting, Some(head)) if data.len == 0 => {
+            sink.phase = Phase::Rejected;
+            sink.start(head).is_ok()
+        }
+        (Phase::Body { chunked, remaining }, None) if data.len <= *remaining => {
+            *remaining -= data.len;
+            let chunked = *chunked;
+            data.len == 0 || response::block(sink, chunked, unsafe { data.bytes() }).is_ok()
+        }
+        _ => {
+            sink.phase = Phase::Failed;
+            false
+        }
+    }
 }
 
 #[repr(u32)]

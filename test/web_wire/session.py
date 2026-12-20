@@ -249,6 +249,30 @@ def check(group, row, native, actual):
     return "match"
 
 
+def check_relay(out):
+    # A short client write in block two and an abort after block one
+    # must stop the upstream push and omit the chunk terminator.
+    native, rust = [], []
+    for chunked in (0, 1):
+        for size, quota, abort in (
+            (0, 100000, 0),
+            (19, 100000, 0),
+            (16387, 100000, 0),
+            (16387, 5000, 0),
+            (16387, 100000, 4096),
+        ):
+            native.append(f"{2 + chunked} {size} {quota} {abort} 00\n")
+            rust.append(f"L{chunked} {size} {quota} {abort or 100000}\n")
+    def run(name, cases):
+        return sp.check_output([out / name], input="".join(cases).encode()).splitlines()
+    expected = run("http", native)
+    actual = run("application", rust)
+    assert len(expected) == len(actual) == 10
+    for case, before, after in zip(native, expected, actual):
+        assert before and before == after, (case, before[:640], after[:640])
+    print("Relay: 10 parent wire replies matched")
+
+
 if __name__ == "__main__":
     from build import application
 
@@ -256,6 +280,7 @@ if __name__ == "__main__":
     build(out, packages, archive)
     session(out, packages, archive)
     application(out, archive)
+    check_relay(out)
     rust = ROOT / "rust"
     target = out.resolve() / "cargo"
     sp.run(

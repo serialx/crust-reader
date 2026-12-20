@@ -444,17 +444,25 @@ typedef struct {
   void (*send)(void*, uint16_t, const char*);
   void (*release)(void*, bool arguments);
 } XpWebRpc;
+// The first call lends the header list with an empty body. Later calls
+// lend one body block and pass a null head. No loan survives the call.
+typedef struct {
+  int32_t status;
+  int32_t length;
+  const void* headers;
+  size_t count;
+  uint8_t minor;
+} XpRelayHead;
+typedef struct XpRelaySink XpRelaySink;
+typedef bool (*XpRelayPush)(XpRelaySink*, const XpRelayHead*, XpWebText);
 typedef struct XpWebRelay {
   const XpWebRpc* request;
   void (*prepare)(void*, XpWebText url, XpWebText method, XpWebText body);
   void (*suspend)(void*, bool);
-  bool (*request_tls)(void*, size_t limit, const struct XpWebRelay*,
-                      bool (*start)(const struct XpWebRelay*, void*, int32_t));
-  size_t (*header_count)(void*);
-  XpWebHeader (*header)(void*, size_t);
+  bool (*request_tls)(void*, XpRelaySink*, XpRelayPush);
+  XpWebHeader (*header)(const void* headers, size_t);
   void (*request_header)(void*, XpWebHeader);
-  void (*respond)(void*, int32_t upstream_status, const char* status_header, const char* headers_header,
-                  uint16_t status, const char* content_type, XpWebText headers);
+  bool (*write)(void*, XpWebText bytes);
 } XpWebRelay;
 // Four C++ owned checked byte buffers live only for this request. allocate
 // replaces a slot; clear releases all buffers, primitive results and password.

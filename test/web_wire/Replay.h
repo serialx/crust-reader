@@ -106,6 +106,15 @@ int main() {
       app.setUploadCancelCheck([] { return host::cancelled; });
       app.registerRoutes();
       host::trace.clear();
+      if (line[0] == 'L') {
+        std::istringstream input(line.substr(1));
+        auto& server = *app.server;
+        input >> pluginhttp::chunked >> pluginhttp::responseSize >> server.relayQuota >> server.abortAfter;
+        server.args["plain"] = R"({"plugin":"p","url":"https://example.test"})";
+        app.handleRelay();
+        std::cout << host::hex(reinterpret_cast<const uint8_t*>(server.wire.data()), server.wire.size()) << '\n';
+        continue;
+      }
       replay::events(app, line.substr(1));
     }
     for (const auto& op : host::trace)

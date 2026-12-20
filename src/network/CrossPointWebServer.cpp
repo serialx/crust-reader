@@ -78,6 +78,12 @@ class CrossPointHttpServer final : public WebServer {
     return false;
   }
 
+  uint8_t minor() const { return _currentVersion; }
+  bool relayWrite(XpWebText bytes) {
+    return _currentClientWrite(reinterpret_cast<const char*>(bytes.data), bytes.len) == bytes.len &&
+           _currentClient.connected();
+  }
+
   void pump() {
     // The framework leaves the previous Host in place if the next request omits it.
     _hostHeader = "";
@@ -1567,8 +1573,6 @@ struct WebRelayBridge : WebRpcBridge {
   CrossPointWebServer& mutableOwner;
   std::string url, method, body;
   pluginhttp::Headers headers;
-  const pluginhttp::Headers* responseHeaders = nullptr;
-  long length = -1;
   static WebRelayBridge& relay(void* ctx) { return static_cast<WebRelayBridge&>(self(ctx)); }
   static const XpWebRelay services;
 };
@@ -1591,59 +1595,38 @@ const XpWebRelay WebRelayBridge::services = {
           }
         },
     .request_tls =
-        [](void* ctx, size_t limit, const XpWebRelay* policy, bool (*start)(const XpWebRelay*, void*, int32_t)) {
+        [](void* ctx, XpRelaySink* sink, XpRelayPush push) {
           auto& b = relay(ctx);
-          auto& server = *b.owner.server;
-          size_t sent = 0;
-          bool complete = false;
+          auto& server = static_cast<CrossPointHttpServer&>(*b.owner.server);
+          bool complete = false, started = false;
           LOG_DBG("WEB", "Relay TLS start: heap %u, max block %u", (unsigned)ESP.getFreeHeap(),
                   (unsigned)ESP.getMaxAllocHeap());
-          const int status = pluginhttp::requestStream(
+          pluginhttp::requestStream(
               nullptr, b.url, b.method, b.body, b.headers,
               [&](int code, const pluginhttp::Headers& headers, long length) {
-                if (length > static_cast<long>(limit)) return false;
-                b.length = length;
-                b.responseHeaders = &headers;
-                const bool accepted = start(policy, ctx, code);
-                b.responseHeaders = nullptr;
-                return accepted;
+                const XpRelayHead head{code, static_cast<int32_t>(length), &headers, headers.size(), server.minor()};
+                started = push(sink, &head, {nullptr, 0});
+                return started;
               },
-              [&](const uint8_t* data, size_t len) {
-                if (len > limit - sent) return false;
-                server.sendContent(reinterpret_cast<const char*>(data), len);
-                sent += len;
-                return server.client().connected() != 0;
-              },
-              complete,
+              [&](const uint8_t* data, size_t len) { return push(sink, nullptr, {data, len}); }, complete,
               [] {
                 resetTaskWatchdogIfSubscribed();
                 return false;
               });
-          if (status < 0) return false;
-          // A response already started. Never mark a truncated body complete.
-          if (!complete)
-            server.client().stop();
-          else if (b.length < 0)
-            server.sendContent("");
-          return true;
+          if (started && !complete) server.client().stop();
+          return complete;
         },
-    .header_count = [](void* ctx) -> size_t { return relay(ctx).responseHeaders->size(); },
-    .header = [](void* ctx, size_t index) -> XpWebHeader {
-      const auto& h = (*relay(ctx).responseHeaders)[index];
+    .header = [](const void* headers, size_t index) -> XpWebHeader {
+      const auto& h = (*static_cast<const pluginhttp::Headers*>(headers))[index];
       return {span(h.first), span(h.second)};
     },
     .request_header =
         [](void* ctx, XpWebHeader header) {
           relay(ctx).headers.emplace_back(WebConfigBridge::copy(header.name), WebConfigBridge::copy(header.value));
         },
-    .respond =
-        [](void* ctx, int32_t upstreamStatus, const char* statusHeader, const char* headersHeader, uint16_t status,
-           const char* contentType, XpWebText headers) {
-          auto& b = relay(ctx);
-          b.owner.server->sendHeader(statusHeader, String(upstreamStatus));
-          b.owner.server->sendHeader(headersHeader, string(headers));
-          b.owner.server->setContentLength(b.length < 0 ? CONTENT_LENGTH_UNKNOWN : static_cast<size_t>(b.length));
-          b.owner.server->send(status, contentType, "");
+    .write =
+        [](void* ctx, XpWebText bytes) {
+          return static_cast<CrossPointHttpServer&>(*relay(ctx).owner.server).relayWrite(bytes);
         },
 };
 

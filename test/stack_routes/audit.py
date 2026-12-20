@@ -537,7 +537,7 @@ proof["clippings"] = {}
 proof["web_routes"] = {}
 registration = "CrossPointWebServer::registerRoutes()"
 dispatch = "std::function<void ()>::operator()() const"
-uris = {"handleMove": "/move", "handleRename": "/rename", "handleDelete": "/delete"}
+uris = {"handleRelay": "/api/relay", "handleMove": "/move", "handleRename": "/rename", "handleDelete": "/delete"}
 web_proofs = {}
 bound_http = set()
 
@@ -619,7 +619,7 @@ def post_binding(callee):
                if name.startswith(route_find + "::{lambda") and "::_FUN(" in name}
 
     def read_path(pointer):
-        return b"".join(x.to_bytes(4, "little") for x in linked._elf_words(data, pointer, 2))
+        return b"".join(x.to_bytes(4, "little") for x in linked._elf_words(data, pointer, (len(uri) + 4) // 4))
 
     entry, native = linked.post_action(words, uri, read_path, targets)
     if callee in by_name:
@@ -1706,6 +1706,8 @@ if options.baseline_without_gray_plan:
     assert "xp_ffi::page_render::gray::prepare" not in by_name
 else:
     qualify_gray_routes(work, routes, by_name, blocks, call_edge)
+    import web_relay
+    web_relay.qualify(work, routes, by_name, blocks, call_edge, post_binding)
 print(side, len(routes), "routes,", len(edges), "edges,", len(leaves), "leaf slots")
 
 

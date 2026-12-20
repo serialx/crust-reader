@@ -49,7 +49,13 @@ fn reason(code: u16) -> &'static [u8] {
 }
 fn print(out: &mut impl Output, mut value: usize, base: usize) -> Result<()> {
     let mut buf = [0; 20];
-    let mut i = buf.len();
+    // Match the server's single size-line write per block.
+    let mut i = if base == 16 {
+        buf[18..].copy_from_slice(b"\r\n");
+        18
+    } else {
+        buf.len()
+    };
     loop {
         i -= 1;
         buf[i] = b"0123456789abcdef"[value % base];
@@ -104,14 +110,8 @@ impl<'a, W: Output> Writer<'a, W> {
     }
     /// Borrow flash or the current file block, never the complete file.
     pub fn content(&mut self, data: &[u8]) -> Result<()> {
-        if !self.chunked {
-            return self.out.write(data);
-        }
-        print(self.out, data.len(), 16)?;
-        self.out.write(b"\r\n")?;
-        self.out.write(data)?;
-        self.out.write(b"\r\n")?;
-        self.chunked = !data.is_empty();
+        block(self.out, self.chunked, data)?;
+        self.chunked &= !data.is_empty();
         Ok(())
     }
     pub fn finish(mut self) -> Result<()> {
@@ -120,4 +120,17 @@ impl<'a, W: Output> Writer<'a, W> {
         }
         Ok(())
     }
+}
+
+/// A synchronous producer can lend each body block separately. An empty
+/// block is the terminator and must only be sent on successful completion.
+pub fn block(out: &mut impl Output, chunked: bool, data: &[u8]) -> Result<()> {
+    if !chunked {
+        return out.write(data);
+    }
+    print(out, data.len(), 16)?;
+    if !data.is_empty() {
+        out.write(data)?;
+    }
+    out.write(b"\r\n")
 }

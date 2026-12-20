@@ -411,7 +411,47 @@ class WebServer {
   explicit WebServer(uint16_t = 80) {}
   virtual ~WebServer() = default;
   NetworkClient _currentClient;
-  virtual size_t _currentClientWrite(const char*, size_t n) { return n; }
+  uint8_t _currentVersion = 1;
+  size_t relayQuota = SIZE_MAX, abortAfter = SIZE_MAX;
+  std::string wire, pending;
+  bool chunked = false;
+  // Preserve the historical endpoint trace while also collecting exact wire bytes.
+  virtual size_t _currentClientWrite(const char* p, size_t n) {
+    if (!host::connected) return 0;
+    if (wire.size() >= abortAfter && pending.empty()) {
+      host::connected = false;
+      return 0;
+    }
+    size_t accepted = std::min(relayQuota, n);
+    relayQuota -= accepted;
+    const bool head = wire.empty();
+    wire.append(p, accepted);
+    if (accepted != n) return accepted;
+    if (head) {
+      if (host::beforeResponse) host::beforeResponse();
+      auto value = [&](std::string key) {
+        auto begin = wire.find(key + ": ") + key.size() + 2;
+        return wire.substr(begin, wire.find("\r\n", begin) - begin);
+      };
+      for (auto key : {"X-Relay-Status", "X-Relay-Headers"})
+        host::trace.emplace_back(std::string("header:") + key + ":" + value(key));
+      chunked = wire.find("Transfer-Encoding: chunked") != std::string::npos;
+      host::trace.push_back("length:" + (chunked ? std::string("chunked") : value("Content-Length")));
+      host::trace.push_back("response:200:" + value("Content-Type") + ":");
+    } else if (!chunked) {
+      host::trace.push_back("chunk:" + std::string(p, n));
+    } else {
+      pending.append(p, n);
+      auto end = pending.find("\r\n");
+      if (end == std::string::npos) return n;
+      auto count = std::stoul(pending.substr(0, end), nullptr, 16);
+      if (pending.size() == end + count + 4) {
+        host::trace.push_back("chunk:" + pending.substr(end + 2, count));
+        pending.clear();
+      }
+    }
+    return n;
+  }
   virtual size_t _currentClientWrite_P(PGM_P, size_t n) { return n; }
   std::vector<std::unique_ptr<RequestHandler>> handlers;
   void addHandler(RequestHandler* p) {

@@ -246,6 +246,25 @@ int main() {
     oracle::files["/book.epub"] = {'a', 'b', 'c'};
     oracle::dirs = {"/", "/folder"};
     Pipe socket{unhex(wire), {}, split, 0, quota, true, pause};
+    if (ap == 2 || ap == 3) {
+      // Parent relay at 9e11effd7, using the pinned WebServer writer.
+      WebServer old;
+      old._currentClient = NetworkClient(&socket);
+      old._currentVersion = 1;
+      old.sendHeader("X-Relay-Status", "201");
+      old.sendHeader("X-Relay-Headers", R"([["X-Test","a"],["X-Test","b"]])");
+      old.setContentLength(ap == 3 ? CONTENT_LENGTH_UNKNOWN : split);
+      old.send(200, "application/octet-stream", "");
+      const std::string body(split, 'r');
+      for (size_t i = 0; i < split; i += 4096) {
+        if (pause && i == pause) socket.open = false;
+        old.sendContent(body.data() + i, std::min<size_t>(4096, split - i));
+        if (!old.client().connected()) break;
+      }
+      if (old.client().connected() && ap == 3) old.sendContent("");
+      std::cout << hex(socket.output) << '\n';
+      continue;
+    }
     Listener::pending.push_back(&socket);
     Dispatch dispatch;
     WebServer server;

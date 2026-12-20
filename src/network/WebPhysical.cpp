@@ -54,7 +54,6 @@ struct Schema {
   DictionaryRegistry::Context registry;
   std::vector<DictionaryEntry> dictionaries;
   std::vector<SettingInfo> settings;
-  std::string scratch;
 };
 Schema& config(void* p) { return *static_cast<Schema*>(p); }
 struct Tls {
@@ -675,7 +674,7 @@ int32_t xp_web_decode(XpWebText text, uint8_t* out, size_t capacity) {
   return freeink::content::base64Decode(reinterpret_cast<const char*>(text.data), text.len, out, capacity);
 }
 void xp_web_setting(void* ctx, size_t index, bool readValue, XpWebSetting* out, uint16_t* labels) {
-  auto& b = config(ctx);
+  const auto& b = config(ctx);
   const auto& s = b.settings[index];
   *out = {};
   out->key = view(s.key);
@@ -702,10 +701,10 @@ void xp_web_setting(void* ctx, size_t index, bool readValue, XpWebSetting* out, 
       break;
   }
   if (s.type == SettingType::ENUM) {
-    const auto labels = s.enumLabels();
-    out->options = s.enumStringValues.empty() ? labels.size() : s.enumStringValues.size();
-    out->off_on = s.enumStringValues.empty() && labels.size() == 2 && labels[0] == StrId::STR_STATE_OFF &&
-                  labels[1] == StrId::STR_STATE_ON;
+    const auto enumLabels = s.enumLabels();
+    out->options = s.enumStringValues.empty() ? enumLabels.size() : s.enumStringValues.size();
+    out->off_on = s.enumStringValues.empty() && enumLabels.size() == 2 && enumLabels[0] == StrId::STR_STATE_OFF &&
+                  enumLabels[1] == StrId::STR_STATE_ON;
   }
   out->min = s.valueRange.min;
   out->max = s.valueRange.max;
@@ -756,7 +755,7 @@ XpWebHeader xp_web_relay_header(const void* headers, size_t index) {
   return {span(h.first), span(h.second)};
 }
 bool xp_web_relay_stream(void* ctx, uint8_t minor, XpRelaySink* sink, XpRelayPush push) {
-  auto& b = tls(ctx);
+  const auto& b = tls(ctx);
 
   bool complete = false, started = false;
   LOG_DBG("WEB", "Relay TLS start: heap %u, max block %u", (unsigned)ESP.getFreeHeap(),

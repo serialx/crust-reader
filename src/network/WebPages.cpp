@@ -3,6 +3,11 @@
 
 #include <string>
 
+// ESP32 pgmspace.h defines this marker as empty. Standalone analysis omits the Arduino headers.
+#ifndef PROGMEM
+#define PROGMEM
+#endif
+
 #include "html/FilesPageHtml.generated.h"
 #include "html/FontsPageHtml.generated.h"
 #include "html/HomePageHtml.generated.h"

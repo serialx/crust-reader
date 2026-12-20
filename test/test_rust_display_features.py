@@ -55,6 +55,11 @@ class DisplayFeaturesTest(unittest.TestCase):
         self.assertIn("reader-strips", self.select("FREEINK_DEVICE_X3", extra=["XP_STRIP_RENDER"]))
         self.assertNotIn("reader-strips", self.select("FREEINK_DEVICE_X3", extra=[("XP_STRIP_RENDER", 0)]))
 
+    def test_usb_owner_tracks_msc_capability(self):
+        for enabled in (0, 1):
+            features = self.select("FREEINK_DEVICE_METALIO_EINK4", extra=[("FREEINK_CAP_USB_MSC", enabled)])
+            self.assertEqual("usb-msc" in features, bool(enabled))
+
     def test_c3(self):
         self.assertEqual(self.select("FREEINK_DEVICE_X3", "FREEINK_DEVICE_X4"), [
             "display-ssd1677", "display-uc8179", "display-uc8253",

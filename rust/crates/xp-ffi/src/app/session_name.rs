@@ -6,6 +6,8 @@ pub(super) enum Screen {
     Update(&'static CStr),
     Details,
     Transfer,
+    #[cfg(feature = "usb-msc")]
+    Usb,
     Calibre,
     Files,
     Library,
@@ -16,7 +18,9 @@ pub(super) enum Screen {
     Menu(xp_ui::settings::menu::Menu),
     ButtonRemap,
     KeyboardLayouts,
-    Opds { editor: bool },
+    Opds {
+        editor: bool,
+    },
     // The catalog shell kinds: OpdsBookBrowser, PluginCatalog and
     // PluginHubInstall.
     Catalog(u8),
@@ -28,6 +32,8 @@ impl Screen {
             Self::Update(name) => name,
             Self::Details => c"Details",
             Self::Transfer => c"CrossPointWebServer",
+            #[cfg(feature = "usb-msc")]
+            Self::Usb => c"UsbDrive",
             Self::Calibre => c"CalibreConnect",
             Self::Files => c"FileBrowser",
             Self::Library => c"Library",

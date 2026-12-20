@@ -28,7 +28,6 @@
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
-#include "network/UsbDriveActivity.h"
 #include "reader/ReaderActivity.h"
 #include "reader/RustEpubResources.h"
 #include "settings/SettingsActivity.h"
@@ -70,13 +69,6 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
         auto& input = activityManager.mappedInput;
         const auto create = [&]() -> std::unique_ptr<Activity> {
           switch (launch->kind) {
-            case XP_APP_USB_DRIVE:
-#if FREEINK_CAP_USB_MSC
-              return makeUniqueNoThrow<UsbDriveActivity>(renderer, input);
-#else
-              LOG_ERR("ACT", "USB Drive requested in a build without USB Drive capability");
-              return nullptr;
-#endif
             case XP_APP_SLEEP:
               return makeUniqueNoThrow<SleepActivity>(renderer, input, launch->value.sleep_from_timeout != 0);
             case XP_APP_SETTINGS_CHILD:
@@ -265,7 +257,6 @@ void ActivityManager::goToJoinNetwork() {
   launch.value.transfer_join_network = 1;
   navigate(launch);
 }
-void ActivityManager::goToUsbDrive() { navigate({.kind = XP_APP_USB_DRIVE}); }
 void ActivityManager::goToSettings(SettingsSection section) {
   XpAppLaunch launch{.kind = XP_APP_SETTINGS};
   launch.value.settings_section = static_cast<uint8_t>(section);

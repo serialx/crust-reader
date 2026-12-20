@@ -198,9 +198,9 @@
       ]
     },
     {
-      "source": "src/activities/network/UsbDriveActivity.cpp",
+      "source": "src/activities/network/UsbPhysical.cpp",
       "status": "unsupported-profile",
-      "reason": "X3/X4 ESP32-C3 profiles compile FREEINK_CAP_USB_MSC=0; network/NetworkModeSelectionActivity.cpp:17."
+      "reason": "X3/X4 ESP32-C3 profiles compile FREEINK_CAP_USB_MSC=0; network/NetworkModeSelectionActivity.cpp:26."
     },
     {
       "source": "src/activities/network/WifiSelectionActivity.cpp",

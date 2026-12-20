@@ -1,8 +1,9 @@
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+xp_reader_archive(usb "app-test,sd-font-catalog,usb-msc")
 add_test(NAME ui_network_cpp_oracle COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_oracle.py)
 
 add_test(NAME ui_network_usb_effects COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/test_usb_effects.py ${XP_FFI_HOST_ARCHIVE})
+  ${CMAKE_CURRENT_SOURCE_DIR}/test_usb_effects.py ${XP_READER_ARCHIVE_usb})
 add_executable(NetworkUsbGeometry UsbGeometry.cpp
   ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
 target_include_directories(NetworkUsbGeometry PRIVATE
@@ -11,7 +12,7 @@ target_compile_definitions(NetworkUsbGeometry PRIVATE FREEINK_UI_COMPONENT_STYLE
 target_compile_options(NetworkUsbGeometry PRIVATE -UNDEBUG)
 target_link_libraries(NetworkUsbGeometry PRIVATE xp_ffi_host)
 add_test(NAME ui_network_usb_geometry COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/test_usb_geometry.py $<TARGET_FILE:NetworkUsbGeometry>)
+  ${CMAKE_CURRENT_SOURCE_DIR}/test_usb_geometry.py $<TARGET_FILE:NetworkUsbGeometry> ${XP_READER_ARCHIVE_usb})
 
 get_target_property(NETWORK_RENDER_SOURCES UiSceneTarget SOURCES)
 list(REMOVE_ITEM NETWORK_RENDER_SOURCES UiSceneTarget.cpp)
@@ -45,9 +46,9 @@ target_link_libraries(NetworkModesTarget PRIVATE simple_compare_host ScreenBandC
 add_test(NAME ui_network_modes_pixels COMMAND NetworkModesTarget)
 
 add_test(NAME ui_network_usb_input COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/test_usb_input.py ${XP_FFI_HOST_ARCHIVE})
+  ${CMAKE_CURRENT_SOURCE_DIR}/test_usb_input.py ${XP_READER_ARCHIVE_usb})
 add_test(NAME ui_network_usb_manager COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/test_usb_manager.py ${XP_FFI_HOST_ARCHIVE})
+  ${CMAKE_CURRENT_SOURCE_DIR}/test_usb_manager.py ${XP_READER_ARCHIVE_usb} ${XP_FFI_HOST_ARCHIVE})
 
 add_test(NAME ui_network_abi COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_abi.py)
 
@@ -186,7 +187,7 @@ foreach(WIFI_PANEL X3 X4)
 endforeach()
 add_test(NAME ui_network_shared_gate COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/test_shared_gate.py ${XP_FFI_HOST_ARCHIVE}
-  wifi-failure calibre-failure web-failure wifi-stale calibre-stale web-stale usb-stale)
+  wifi-failure calibre-failure web-failure wifi-stale calibre-stale web-stale)
 add_test(NAME ui_network_wait_gate COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/test_wifi_wait_gate.py ${XP_FFI_HOST_ARCHIVE})
 

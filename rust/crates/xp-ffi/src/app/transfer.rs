@@ -397,9 +397,13 @@ impl web::Effects for Run<'_> {
                     }
                     app.navigate(abi::Launch::new(abi::OPDS_PICKER, abi::LaunchPayload::None));
                 }
-                UsbActivity => {
-                    if xp_web_usb_supported() {
-                        app.navigate(abi::Launch::new(abi::USB_DRIVE, abi::LaunchPayload::None));
+                UsbActivity =>
+                {
+                    #[cfg(feature = "usb-msc")]
+                    if let Some(owner) = super::usb::create() {
+                        app.replace(owner);
+                    } else {
+                        self.owner.failure();
                     }
                 }
                 LogWifiResult => xp_web_activity_log(c"Wi-Fi result".as_ptr(), value),

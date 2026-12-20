@@ -81,20 +81,14 @@ struct CrossPointWebServerActivity:Base {
  void render(RenderLock&&)override;
  // WEB_CURRENT
 };
-struct UsbDriveActivity:Base {
- using Base::Base;XpUiUsbState model{},renderingState{};
- // USB_CURRENT
-};
 '''
 
-families = ["WifiSelectionActivity", "CalibreConnectActivity", "CrossPointWebServerActivity",
-            "UsbDriveActivity"]
-for family, tag in zip(families, ["WIFI", "CALIBRE", "WEB", "USB"]):
+families = ["WifiSelectionActivity", "CalibreConnectActivity", "CrossPointWebServerActivity"]
+for family, tag in zip(families, ["WIFI", "CALIBRE", "WEB"]):
     current = method(family, "rustSceneCurrent")
     code = code.replace("// " + tag + "_CURRENT", "bool rustSceneCurrent()const override;" if current else "")
     code += current + "\n"
-    if family in families[:3]:
-        code += method(family, "render") + "\n"
+    code += method(family, "render") + "\n"
     if family == families[0]:
         code += method(family, "rustSceneFailed").replace("{", "{++failures;", 1) + "\n"
         code += method(family, "rustPublished") + "\n"
@@ -132,7 +126,6 @@ int main(int argc,char**argv){
  }
  if(which=="calibre-stale"){CalibreConnectActivity a("calibre",r,i);stale(a,i,[&](bool old){a.model.phase=old;});}
  if(which=="web-stale"){CrossPointWebServerActivity a("web",r,i);stale(a,i,[&](bool old){a.model.phase=old;});}
- if(which=="usb-stale"){UsbDriveActivity a("usb",r,i);stale(a,i,[&](bool old){a.model.preparing=old;});}
  puts(argv[1]);
 }
 '''

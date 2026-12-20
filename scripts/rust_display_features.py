@@ -23,6 +23,7 @@ def display_features(defines, compiler, header):
         source += ["#if " + macro, "display-" + feature, "#endif"]
     source += ["#if FREEINK_DEVICE_X4", "ssd1677-resident", "#endif"]
     source += ["#if FREEINK_BAND_ONLY", "band-only", "#endif"]
+    source += ["#if FREEINK_CAP_USB_MSC", "usb-msc", "#endif"]
     command = [str(compiler), "-E", "-P", "-x", "c++", "-include", str(header), "-"]
     command += ["-D" + key + "=" + value for key, value in values.items()]
     result = subprocess.run(command, input="\n".join(source) + "\n", text=True,

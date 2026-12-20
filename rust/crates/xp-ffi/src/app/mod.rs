@@ -29,6 +29,8 @@ mod cover_cache;
 mod dialog;
 mod driver;
 mod epub;
+#[cfg(feature = "usb-msc")]
+mod usb;
 #[cfg(feature = "display-uc8253")]
 pub(crate) use epub::status_paint::prepared::recorded as status_preview;
 #[cfg(not(feature = "app-test"))]
@@ -562,6 +564,10 @@ impl App {
     }
 
     fn create(&self, launch: &abi::Launch) -> Option<Owner> {
+        #[cfg(feature = "usb-msc")]
+        if launch.kind == abi::USB_DRIVE {
+            return usb::create();
+        }
         #[cfg(all(feature = "sd-font-catalog", not(any(feature = "app-test", test))))]
         if launch.kind == abi::FILE_TRANSFER {
             return transfer::create(false, unsafe { launch.value.transfer_join_network != 0 });
@@ -696,7 +702,6 @@ impl App {
                 | abi::OPDS_PICKER
                 | abi::PLUGINS
                 | abi::FILE_TRANSFER
-                | abi::USB_DRIVE
                 | abi::BITMAP
                 | abi::SLEEP
                 | abi::MESSAGE
@@ -868,6 +873,15 @@ impl App {
             if facts.is_some_and(|f| f.exclusive_storage != 0) {
                 if let Target::Legacy(target) | Target::SettingsSection(target) = target {
                     unsafe { (self.legacy.r#loop)(target.as_ptr()) };
+                }
+                #[cfg(feature = "usb-msc")]
+                if let Target::Session(session) = target {
+                    // During exclusive storage, Home is a cancel edge, never navigation.
+                    let mut input = frame.input;
+                    if frame.home_gesture != 0 {
+                        input.pressed |= xp_ui::model::BACK;
+                    }
+                    unsafe { session.as_ref() }.input(self, input);
                 }
                 self.flush_update();
                 return;

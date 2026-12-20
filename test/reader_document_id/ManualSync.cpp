@@ -119,7 +119,6 @@ const XpProgressClient progress{
 const XpSyncExchange XP_SYNC_EXCHANGE{.progress = &progress, .http = &extensions};
 
 void manualSyncCases(XpEpubLeaves& leaves, XpAppRuntime& runtime, XpAppResources& resources) {
-  static XpAppLegacy legacy{};
   leaves.clipping_physical = nullptr;
   leaves.log_enabled = [](uint8_t) -> uint8_t { return 0; };
   leaves.has_sync_credentials = []() -> uint8_t { return 0; };
@@ -144,7 +143,7 @@ void manualSyncCases(XpEpubLeaves& leaves, XpAppRuntime& runtime, XpAppResources
   resources.language = []() -> uint8_t { return 0; };
   installSyncSettings(leaves, runtime);
   runtime.wifi_active = []() -> uint8_t { return 1; };
-  const XpAppPlatform platform{&legacy, &resources, &runtime, &leaves};
+  const XpAppPlatform platform{&resources, &runtime, &leaves};
   XpAppCompatibility compatibility{};
   assert(xp_app_init(&platform, &compatibility) == XP_APP_OK);
   syncSettingsCases();

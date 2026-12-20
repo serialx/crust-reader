@@ -69,7 +69,7 @@ The Rust places that showed the message on 19 December 2026, under
 - `opds/acquire.rs` lines 97, 110, 121, 125, 151, 188, 195, 263, 285
   and 293. Line 151 also covers the download sign-in
   (`opds/requests.rs` lines 206–211);
-- `opds/details.rs` lines 91, 101, 119, 133, 140, 150, 161 and 190.
+- `opds/details.rs` lines 85, 95, 113, 127, 134, 144, 155 and 184.
 
 At `opds/acquire.rs` line 368 and `shell.rs` lines 487 and 512,
 CrossPoint shows the same message.
@@ -150,7 +150,7 @@ The Rust places, under `rust/crates/xp-ffi/src/`:
   (`plugin/catalog/template.rs` line 9) or in the device HAL
   (`app/catalog/plugins/binding/device.rs` line 98);
 - `app/catalog/plugins/binding/screen.rs` shows the message in `show`
-  (line 573), `run` (lines 601 and 644) and `auth_failed` (line 992), and
+  (line 573), `run` (lines 601 and 644) and `auth_failed` (line 988), and
   for the README path at line 791.
 
 Four cases remain; see [Known gaps](#known-gaps).

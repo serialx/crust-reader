@@ -41,7 +41,6 @@ owned App.book_open xp_book_epub_key book # Formats the native path hash in call
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
 physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.
-deferred Legacy.create R7 # The remaining native Settings child factory can still open Wi-Fi.
 deferred xp_settings_shell_theme_reload R5 # Deferred text settings shell.
 
 # Stored-pointer contracts. Function patterns are full matches; vtable targets name methods, never whole tables.

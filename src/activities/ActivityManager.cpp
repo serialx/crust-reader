@@ -62,17 +62,7 @@ ActivityManager::~ActivityManager() { assert(false); }
 
 void ActivityManager::begin(const XpAppRuntime& leaves) {
   static const XpAppLegacy legacy{
-      .create = [](const XpAppLaunch* launch) -> void* {
-        auto& renderer = activityManager.renderer;
-        auto& input = activityManager.mappedInput;
-        const auto create = [&]() -> std::unique_ptr<Activity> {
-          switch (launch->kind) {
-            default:
-              return nullptr;
-          }
-        };
-        return ownLegacy(create()).release();
-      },
+      .create = [](const XpAppLaunch*) -> void* { return nullptr; },
       .destroy = [](void* activity) { delete static_cast<OwnedLegacyActivity*>(activity); },
       .enter = [](void* activity) { nativeActivity(activity)->onEnter(); },
       .loop = [](void* activity) { nativeActivity(activity)->loop(); },

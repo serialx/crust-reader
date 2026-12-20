@@ -1,7 +1,3 @@
-Legacy.create xp_font_screen_begin
-Legacy.create xp_font_screen_seal
-Legacy.create xp_ui_plan_clear
-Legacy.create xp_ui_render
 xp_native_simple_chrome xp_book_bidi_should_shape
 xp_native_simple_chrome xp_font_glyph_miss
 xp_native_simple_chrome xp_font_lookup

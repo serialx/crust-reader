@@ -161,8 +161,12 @@ unsafe fn send<S: Screen>(shell: &Shell<S>, t: &mut Transfer<'_>, post: bool) ->
         }
     }
     (PHYSICAL.transfer_destroy)(storage.as_mut_ptr().cast());
-    drop((body, kind, user, password, dest, url));
-    drop(context);
+    // Keep release order without a six-text tuple on the transfer stack.
+    // dest, url and context then drop in reverse declaration order.
+    drop(body);
+    drop(kind);
+    drop(user);
+    drop(password);
     result
 }
 

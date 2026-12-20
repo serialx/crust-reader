@@ -175,8 +175,8 @@ open entries as follows:
 | --- | ---: | ---: | ---: |
 | 32 | 1,000 | 735 | 204 |
 | 33 | 931 | 454 | 119 |
-| 34 candidate | 888 | 334 | 77 |
-| Parent of this unit | 829 | 326 | 0 |
+| 34 | 888 | 334 | 77 |
+| 35 candidate | 829 | 326 | 0 |
 
 Two roots and the physical leaves cover 169 of the 829 pairs.
 `Runtime.sleep_enter` has 14 pairs (`ports.lock:101-114`),

@@ -61,7 +61,7 @@ Top-level activity groups:
 - `src/activities/home/`: home and library navigation
 - `rust/crates/xp-ffi/src/app/epub/`: EPUB/TXT/Markdown session policy
 - `rust/crates/xp-ffi/src/app/epub/children/`: Rust Menu, Chapters, Percent, QR and Toolbar owners
-- `src/activities/reader/`: XTC drawing services, retained native children and physical reader services. See the [ownership map](rust-ui.md#reader-child-ownership)
+- `src/activities/reader/`: XTC drawing and physical reader services. Rust owns the reader children. See the [ownership map](rust-ui.md#reader-child-ownership)
 - `src/activities/settings/`: settings menus and configuration
 - `src/activities/network/`: Wi-Fi selection, AP/STA mode, file transfer server
 - `src/activities/boot_sleep/`: boot and sleep transitions

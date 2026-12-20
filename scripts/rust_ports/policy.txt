@@ -201,7 +201,7 @@ callback EPUB.event_codec # Rust events::emit borrows native event line storage 
 callback EPUB.event_append # Rust events::append obtains native HalFile operations over the codec-owned line; Rust calls its append owner directly; destruction ends all event/subscriber borrows.
 
 # THEME-CHROME: provisional R8b exception, owner UI-SCENE CP3 (all-screens theme migration).
-# Three themes remain native for home/settings/keyboard/dialogs; a reader-only port would duplicate their composition.
+# Four themes remain native for home/settings/keyboard/dialogs; a reader-only port would duplicate their composition.
 
 import freeink_x3_reverse_band # C2 2d962be9, SDK X3BandTransfer borrows the bus and rows through return, copies for asynchronous use, and drains on zero length.
 import freeink_x3_abandon_band # C2 2d962be9, SDK X3BandTransfer isolates the panel and aborts on loss of the admitted font view. No callback or retained argument.

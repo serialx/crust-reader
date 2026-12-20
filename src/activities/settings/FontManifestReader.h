@@ -13,7 +13,7 @@ class FontManifestReader {
  public:
   explicit FontManifestReader(HalFile& file)
       : file_(file), input_{this, read, file.size()}, cache_(makeUniqueNoThrow<uint8_t[]>(WINDOW)) {}
-  XpJsonInput source() const { return input_; }
+  const XpJsonInput& source() const { return input_; }
 
  private:
   // Nearby field queries revisit the same bytes. Keep one SD sector's worth

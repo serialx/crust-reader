@@ -263,8 +263,8 @@ void UpdateCanvas::layout(XpUiUpdateLayout& layout, uint32_t percentage) {
   layout.popup_border = m.popupFrameThickness;
 }
 [[gnu::noinline]] void UpdateCanvas::hints(uint8_t kind) const {
-  const auto labels = hintLabels(kind);
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  const auto hints = hintLabels(kind);
+  GUI.drawButtonHints(renderer, hints.btn1, hints.btn2, hints.btn3, hints.btn4);
 }
 
 MappedInputManager::Labels UpdateCanvas::hintLabels(uint8_t kind) const {
@@ -618,14 +618,14 @@ XpUiUpdateFeedback* xp_update_layout(UpdateCanvas* c, const XpUiUpdateState* sta
   return &c->next;
 }
 void xp_update_unlend(UpdateCanvas* c) { c->releaseText(); }
-const char* xp_update_label(UpdateCanvas* c, uint32_t h) { return c->text(h); }
-uint8_t xp_update_row(UpdateCanvas* c, uint16_t i, XpUiSettingsRow* out) { return c->row(i, *out); }
+const char* xp_update_label(const UpdateCanvas* c, uint32_t h) { return c->text(h); }
+uint8_t xp_update_row(const UpdateCanvas* c, uint16_t i, XpUiSettingsRow* out) { return c->row(i, *out); }
 bool xp_update_reserve(UpdateCanvas* c, uint16_t n, XpUiBuffer* out) {
   if (!c->reserve(n)) return false;
   *out = {c->commands.get(), nullptr, c->capacity, 0};
   return true;
 }
-XpUiRect xp_update_region(UpdateCanvas* c) { return c->region; }
+XpUiRect xp_update_region(const UpdateCanvas* c) { return c->region; }
 #if !FREEINK_BAND_ONLY
 static bool drawProgressWindow(XpUiScene scene, const XpUiPaint& paint, XpUiRect region) {
   if (!region.h) return renderer.drawUiScene(scene, &paint);

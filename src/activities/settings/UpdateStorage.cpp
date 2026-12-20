@@ -14,7 +14,7 @@ void xp_update_restart() { ESP.restart(); }
 void xp_update_error(UpdateCanvas* c, const char* msg, const char* detail) {
   c->errorMessage_.assign(msg).append(detail);
 }
-void xp_update_counts(UpdateCanvas* c, uint8_t phase, int* rows, int* families) {
+void xp_update_counts(const UpdateCanvas* c, uint8_t phase, int* rows, int* families) {
   *families = c->familyCount();
   *rows = phase == UpdateCanvas::GROUP_LIST    ? c->groupListItemCount()
           : phase == UpdateCanvas::FAMILY_LIST ? c->listItemCount()
@@ -110,7 +110,10 @@ bool xp_update_allocate(UpdateCanvas* c, uint32_t bytes, uint32_t files, uint32_
   c->scriptGroupLabels_.resize(groups);
   c->families_.resize(families);
   c->filteredIndices_.reserve(families);
-  *loan = {c->stringArena_.get(), c->files_.get(), c->scriptGroupLabels_.data(), c->families_.data()};
+  loan->strings = c->stringArena_.get();
+  loan->files = c->files_.get();
+  loan->groups = c->scriptGroupLabels_.data();
+  loan->families = c->families_.data();
   return true;
 }
 void xp_update_rows(UpdateCanvas* c) {
@@ -124,9 +127,9 @@ void xp_update_filter(UpdateCanvas* c, int group) {
   c->buildFilteredIndices(group);
   c->rowsDirty_ = true;
 }
-int xp_update_index(UpdateCanvas* c, int row) { return c->familyIndexFromList(row); }
-bool xp_update_all_missing(UpdateCanvas* c, int row) { return c->isDownloadAllRow(row); }
-bool xp_update_all_newer(UpdateCanvas* c, int row) { return c->isUpdateAllRow(row); }
+int xp_update_index(const UpdateCanvas* c, int row) { return c->familyIndexFromList(row); }
+bool xp_update_all_missing(const UpdateCanvas* c, int row) { return c->isDownloadAllRow(row); }
+bool xp_update_all_newer(const UpdateCanvas* c, int row) { return c->isUpdateAllRow(row); }
 int xp_update_visible(UpdateCanvas* c, size_t i) {
   return i < c->filteredIndices_.size() ? c->filteredIndices_[i] : -1;
 }

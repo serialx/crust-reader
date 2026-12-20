@@ -13,13 +13,12 @@ a = p.parse_args()
 startup = 'xp_ffi::app::startup::present'
 enter = '<xp_ffi::app::startup::Startup>::enter'
 crash = '<xp_ffi::app::startup::Startup>::render'
-owners = ('SimpleScreenPresentation::paintBuffered()', 'xp_ffi::app::scene::simple::try_paint')
+owners = ('xp_native_simple_next_band', 'xp_ffi::app::scene::simple::try_paint')
 capture = ('SimpleScreenPresentation::nextComparisonBand()', 'xp_native_simple_next_band',
            'SimpleScreenPresentation::beginComparison()', 'PreparedScreenText::beginPreparation()',
            'PreparedTextLines::emit(', 'PreparedUiLabel::draw(', 'PreparedScreenText::widgetMetric(',
            'GfxRenderer::glyphBaseline(', 'GfxRenderer::drawPositionedGlyphRun(',
-           'SimpleScreenPresentation::paintBuffered()', 'xp_native_simple_screen',
-           'xp_native_simple_chrome', 'xp_native_simple_release', 'xp_ffi::app::scene::simple::try_paint')
+           'xp_native_simple_screen', 'xp_native_simple_chrome', 'xp_native_simple_release', owners[1])
 # These painters are also used by the production X3 Home and list band source.
 shared_paint = ('PreparedScreenText::beginPreparation()', 'PreparedTextLines::emit(', 'PreparedUiLabel::draw(',
                 'PreparedScreenText::widgetMetric(', 'GfxRenderer::glyphBaseline(', 'GfxRenderer::drawPositionedGlyphRun(')
@@ -45,7 +44,8 @@ for image, enabled in [(a.release,False),(a.comparison,True)]:
         m = re.fullmatch(r'([0-9a-f]+) ([0-9a-f]+) [TtWw] (.+)',line)
         if m: found[m[3]] = (int(m[1],16),int(m[2],16))
     print(image, hashlib.sha256(image.read_bytes()).hexdigest(), 'comparison', enabled)
-    for prefix in ('SettingsUiActivity::', 'SettingsActivity::render(', 'BootActivity::', 'CrashActivity::', 'BandedCrashActivity::', 'GfxRenderer::compareUiBands('):
+    for prefix in ('SimpleScreenPresentation::paintBuffered()', 'SettingsUiActivity::', 'SettingsActivity::render(',
+                   'BootActivity::', 'CrashActivity::', 'BandedCrashActivity::', 'GfxRenderer::compareUiBands('):
         if any(n.startswith(prefix) for n in found):
             raise ValueError(f"{image}: retired native path {prefix}")
     required[startup] = owners[1] if enabled else 'xp_native_simple_band_prepare'
@@ -60,4 +60,6 @@ for image, enabled in [(a.release,False),(a.comparison,True)]:
         body = subprocess.check_output([a.tool_prefix+'objdump','-dC','--start-address='+hex(start),'--stop-address='+hex(start+size),image],text=True)
         if required[name] not in body:
             raise ValueError(f"{name}: missing linked call to {required[name]}")
+        if name == owners[0] and 'SimpleScreenPresentation::beginComparison()' not in body:
+            raise ValueError(f"{name}: missing linked call to beginComparison")
         print(body)

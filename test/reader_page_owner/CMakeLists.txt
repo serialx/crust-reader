@@ -16,7 +16,7 @@ add_test(NAME ImageScaleFormatting COMMAND ${Python3_EXECUTABLE}
 # Keep the actual child declarations and owned members; replace only their
 # scheduling/UI dependencies for construction/destruction fault coverage.
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/physical/activities)
-configure_file(${REPO_ROOT}/src/activities/OwnedLegacyActivity.h
+configure_file(${REPO_ROOT}/test/ui_runtime/native_oracle/OwnedLegacyActivity.h.txt
   ${CMAKE_CURRENT_BINARY_DIR}/physical/activities/OwnedLegacyActivity.h COPYONLY)
 configure_file(transfer_stubs/activities/Activity.h
   ${CMAKE_CURRENT_BINARY_DIR}/physical/activities/Activity.h COPYONLY)

@@ -62,7 +62,57 @@
       "sha256": "9501edb9963d2d09779c67ecf51cc483edf9411e301a99cc12b0038b59320222",
       "consumer": "test/reader_children/prepare_percent_drawing.py via percent_drawing.cpp.in",
       "retirement": "remove when the native/owned theme sampling differential retires"
+    },
+    {
+      "file": "Activity.cpp.txt",
+      "source": "src/activities/Activity.cpp",
+      "revision": "5265b36ced7259c7f939086a1a02050977173876",
+      "scope": "startActivityForResult for the injected child",
+      "bytes": 220,
+      "sha256": "075bd6f217f96278766104b53e10c6ce3f12a5576de983122983a77aaad7db9b",
+      "consumer": "test/reader_lifecycle/test_child_handle_composition.py",
+      "retirement": "remove with the app-test native injection fixtures"
+    },
+    {
+      "file": "ActivityManager.cpp.txt",
+      "source": "src/activities/ActivityManager.cpp",
+      "revision": "5265b36ced7259c7f939086a1a02050977173876",
+      "scope": "screenshot, lifecycle, result and push excerpts without the factory",
+      "bytes": 4181,
+      "sha256": "b61bd475722cfaf14101e234e2db56cfedae65c137d6863fbf1318a501f18677",
+      "consumer": "test/ui_runtime/app_snapshot.py",
+      "retirement": "remove with the app-test native injection fixtures"
+    },
+    {
+      "file": "DialogActivity.cpp.txt",
+      "source": "src/activities/util/DialogActivity.cpp",
+      "revision": "5265b36ced7259c7f939086a1a02050977173876",
+      "scope": "xp_dialog_deliver",
+      "bytes": 514,
+      "sha256": "732556cfd341d39c4a531b6d33057b31ded3e823dc5d2d6173f2bdcc3134971b",
+      "consumer": "test/ui_utility/native_sources.py",
+      "retirement": "remove with the app-test native injection fixtures"
+    },
+    {
+      "file": "KeyboardEntryActivity.cpp.txt",
+      "source": "src/activities/util/KeyboardEntryActivity.cpp",
+      "revision": "5265b36ced7259c7f939086a1a02050977173876",
+      "scope": "xp_keyboard_deliver",
+      "bytes": 370,
+      "sha256": "72e4834b08809fec9244bf9f21f6f759bfb3370371b20ad7d10976e1690c333f",
+      "consumer": "test/home_ui/app_bridge.py",
+      "retirement": "remove with the app-test native injection fixtures"
+    },
+    {
+      "file": "OwnedLegacyActivity.h.txt",
+      "source": "src/activities/OwnedLegacyActivity.h",
+      "revision": "5265b36ced7259c7f939086a1a02050977173876",
+      "scope": "complete file",
+      "bytes": 1161,
+      "sha256": "cd93abe46916b6670e4d1b307c726329ec4e44b0b61481449630f59f71d38a8a",
+      "consumer": "test/reader_page_owner/prepare_selection_oracle.py",
+      "retirement": "remove with the app-test native injection fixtures"
     }
   ],
-  "total_bytes": 11987
+  "total_bytes": 18433
 }

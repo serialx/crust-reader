@@ -3,7 +3,7 @@ from legacy_page_native import source as legacy_page_source
 """Join shipping child factories and legacy callbacks through the real Rust App.
 
 UI, Page and SDK objects are physical fakes; Book and Section ownership is real. Ownership, factory return values,
-legacy facts/lifecycle/results and App navigation are production implementations.
+legacy callbacks are frozen fixtures. App navigation uses the live Rust implementation.
 """
 import argparse
 import hashlib
@@ -29,8 +29,8 @@ sys.path.insert(0, str(ROOT / 'test'))
 from rust_host import rust_link_flags
 
 NATIVE = ROOT / 'src/activities/reader/RustEpubResources.cpp'
-OWNER = ROOT / 'src/activities/OwnedLegacyActivity.h'
-MANAGER = ROOT / 'src/activities/ActivityManager.cpp'
+OWNER = ROOT / 'test/ui_runtime/native_oracle/OwnedLegacyActivity.h.txt'
+MANAGER = ROOT / 'test/ui_runtime/native_oracle/ActivityManager.cpp.txt'
 CHILDREN = {
     'menu': ('EpubReaderMenuActivity', 'reader', 'menu'),
     'chapter': ('EpubReaderChapterSelectionActivity', 'reader', 'chapter'),
@@ -146,7 +146,7 @@ struct SavedProgressPosition { std::string xpath; float percentage; };
 '''
     additions += block(native, 'std::string owned(XpAppText value)') + '\n'
     additions += block(manager, 'bool ActivityManager::pushActivity(') + '\n'
-    additions += block((ROOT / 'src/activities/Activity.cpp').read_text(), 'void Activity::startActivityForResult(std::unique_ptr<Activity>') + '\n'
+    additions += block((ROOT / 'test/ui_runtime/native_oracle/Activity.cpp.txt').read_text(), 'void Activity::startActivityForResult(std::unique_ptr<Activity>') + '\n'
     additions += block(manager, 'void screenshot(const ScreenshotInfo& info') + '\n'
     for name in ('facts', 'enter', 'loop', 'exit', 'destroy', 'render',
                  'deliver_result', 'with_result', 'reader_turn', 'home_gesture', 'forced_refresh', 'screenshot_info'):
@@ -237,7 +237,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='child-handle-composition-') as tmp:
         out = args.evidence_dir or Path(tmp)
         out.mkdir(exist_ok=True, parents=True)
-        inputs = {NATIVE, OWNER, MANAGER, ROOT/'lib/Memory/Memory.h', ROOT/'src/activities/Activity.cpp',
+        inputs = {NATIVE, OWNER, MANAGER, ROOT/'lib/Memory/Memory.h', ROOT/'test/ui_runtime/native_oracle/Activity.cpp.txt',
                   ROOT/'src/activities/Activity.h', oracle_path('src/activities/reader/ReaderActivity.h'),
                   oracle_path('src/activities/reader/XtcReaderActivity.h'),
                   *HERE.glob('*.py'), *HERE.glob('*.inc'), *HERE.glob('*.h'), *HERE.glob('*.cpp')}

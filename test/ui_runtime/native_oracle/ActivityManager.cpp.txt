@@ -1,0 +1,86 @@
+void screenshot(const ScreenshotInfo& info, XpAppScreenshotSink sink, void* context) {
+  XpAppScreenshot view{.reader_type = static_cast<uint8_t>(info.readerType)};
+  static_assert(sizeof(view.title) == sizeof(info.title));
+  memcpy(view.title, info.title, sizeof(view.title));
+  view.spine = info.spineIndex;
+  view.current_page = info.currentPage;
+  view.total_pages = info.totalPages;
+  view.progress_percent = info.progressPercent;
+  view.end_progress_percent = info.endProgressPercent;
+  sink(context, &view);
+}
+
+      .destroy = [](void* activity) { delete static_cast<OwnedLegacyActivity*>(activity); },
+      .enter = [](void* activity) { nativeActivity(activity)->onEnter(); },
+      .loop = [](void* activity) { nativeActivity(activity)->loop(); },
+      .exit = [](void* activity) { nativeActivity(activity)->onExit(); },
+      .render =
+          [](void* activity, XpAppRenderToken* token) {
+            nativeActivity(activity)->render(std::move(*static_cast<RenderLock*>(token->lock)));
+          },
+      .facts = [](const void* object, uint8_t delay, uint8_t input) -> XpAppLegacyFacts {
+        auto& owner = *const_cast<OwnedLegacyActivity*>(static_cast<const OwnedLegacyActivity*>(object));
+        auto* activity = owner.activity.get();
+        // Adoption reads facts before publication; identity then stays immutable.
+        if (!owner.identified) {
+          const auto& name = activity->name;
+          if (name == "Settings") owner.kind = XP_APP_SETTINGS;
+          owner.reader = activity->isReaderActivity();
+
+          owner.identified = true;
+        }
+        auto* reader = input ? activity->readerControls() : nullptr;
+        return {owner.kind,
+                static_cast<uint8_t>(owner.reader),
+                static_cast<uint8_t>(activity->acceptsRemoteInput()),
+                static_cast<uint8_t>(activity->preventAutoSleep()),
+                static_cast<uint8_t>(activity->requiresExclusiveStorageLoop()),
+                static_cast<uint8_t>(delay && activity->skipLoopDelay()),
+                static_cast<uint8_t>(reader && reader->inputOverPage())};
+      },
+      .with_result =
+          [](void* activity, XpAppResultSink sink, void* context) {
+            static_assert(std::is_nothrow_move_constructible_v<ActivityResult>);
+            // The continuation destroys the child before delivering this stack-owned result.
+            auto result = std::move(nativeActivity(activity)->result);
+            const auto view = activityResultView(result);
+            sink(context, &view);
+          },
+      .deliver_result =
+          [](void* parent, const void* result) {
+            auto* activity = nativeActivity(parent);
+            auto handler = std::move(activity->resultHandler);
+            activity->resultHandler = nullptr;
+            if (handler) {
+              if (result) {
+                handler(*static_cast<const ActivityResult*>(result));
+              } else {
+                handler(ActivityResult{});
+              }
+            }
+          },
+      .home_gesture = [](void* activity) -> uint8_t { return nativeActivity(activity)->handleHomeGesture(); },
+      .forced_refresh = [](void* activity) -> uint8_t { return nativeActivity(activity)->handleForcedRefresh(); },
+      .reader_turn = [](void* activity, uint8_t forward, uint8_t chapter) -> uint8_t {
+        if (activityManager.mappedInput.hasRemoteClick()) return 0;
+        auto* reader = nativeActivity(activity)->readerControls();
+        if (!reader) return 0;
+        return chapter ? reader->skipPages(forward ? 1 : -1) : reader->pageTurn(forward != 0);
+      },
+      .screenshot_info =
+          [](const void* activity, XpAppScreenshotSink sink, void* context) {
+            screenshot(nativeActivity(activity)->getScreenshotInfo(), sink, context);
+          },
+  };
+
+bool ActivityManager::pushActivity(std::unique_ptr<Activity>&& activity) {
+  auto owner = ownLegacy(std::move(activity));
+  if (!owner) return false;
+  XpAppEvent event{.kind = XP_APP_ADOPT_PUSH};
+  event.value.adopt_push = owner.release();
+  if (!send(event)) {
+    delete static_cast<OwnedLegacyActivity*>(event.value.adopt_push);
+    return false;
+  }
+  return true;
+}

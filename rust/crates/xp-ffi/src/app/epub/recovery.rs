@@ -6,7 +6,9 @@ use super::{
     state::{ChildIntent, LoadFailure, PopupIntent},
     EpubSession, ResourceAccess,
 };
-use core::{ffi::c_void, ptr::NonNull};
+use core::ffi::c_void;
+#[cfg(feature = "app-test")]
+use core::ptr::NonNull;
 use xp_core::i18n::ids;
 use xp_ui::app::Transition;
 
@@ -35,15 +37,15 @@ impl EpubSession {
         app.navigation.queue(Transition::Pop);
     }
 
+    #[cfg(feature = "app-test")]
     pub(super) fn push_child(&self, child: NonNull<c_void>, intent: ChildIntent) {
         self.set_child_intent(intent);
-        #[cfg(feature = "app-test")]
         if let Some(hooks) = self.navigation_hooks {
             unsafe { (hooks.push)(hooks.context, child.as_ptr()) };
             return;
         }
         let app = super::super::app().expect("application initialized");
-        let owner = app.adopt(child.as_ptr()).expect("non-null child");
+        let owner = app.adopt_fixture(child.as_ptr()).expect("non-null child");
         app.input.borrow_mut().reset();
         app.navigation.queue(Transition::Push(owner));
     }
@@ -55,7 +57,7 @@ impl EpubSession {
             return;
         }
         let app = super::super::app().expect("application initialized");
-        let owner = app.adopt(child.as_ptr()).expect("non-null child");
+        let owner = app.adopt_fixture(child.as_ptr()).expect("non-null child");
         app.replace(owner);
     }
 

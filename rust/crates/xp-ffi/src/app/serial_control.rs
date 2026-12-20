@@ -1,18 +1,13 @@
 //! Read-only diagnostics for the loop task. Reader position uses the existing
 //! screenshot visitor under the same render lock.
 use super::{app, dialog, ChildTarget, Target, TransitionKind};
-use core::ffi::{c_char, c_void};
+use core::ffi::c_char;
 
 /// # Safety
-/// The loop holds the render lock, provides two disjoint writable outputs and
-/// uses the returned legacy object only until it releases that lock. Names
-/// returned directly are static. Null with no object means no current target.
+/// The loop holds the render lock and supplies a writable busy flag.
+/// Names are static. Null means no current target.
 #[no_mangle]
-pub unsafe extern "C" fn xp_app_control_state(
-    legacy: *mut *const c_void,
-    busy: *mut bool,
-) -> *const c_char {
-    *legacy = core::ptr::null();
+pub unsafe extern "C" fn xp_app_control_state(busy: *mut bool) -> *const c_char {
     *busy = true;
     let Some(app) = app() else {
         return core::ptr::null();
@@ -22,10 +17,10 @@ pub unsafe extern "C" fn xp_app_control_state(
     };
     *busy = app.requested() || app.navigation.pending_kind() != TransitionKind::None;
     let name = match target {
-        Target::Legacy(object) | Target::SettingsSection(object) => {
-            *legacy = object.as_ptr();
-            return core::ptr::null();
-        }
+        #[cfg(any(feature = "app-test", test))]
+        Target::Legacy(_) | Target::SettingsSection(_) => return core::ptr::null(),
+        #[cfg(not(feature = "app-test"))]
+        Target::Sleep(_) => c"Sleep",
         #[cfg(feature = "app-test")]
         Target::Session(_) => c"Session",
         #[cfg(not(feature = "app-test"))]

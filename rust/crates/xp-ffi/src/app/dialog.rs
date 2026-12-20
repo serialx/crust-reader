@@ -22,6 +22,7 @@ pub(super) use super::abi::DialogLaunch as Launch;
 extern "C" {
     fn xp_dialog_footer(clip: Rect, labels: *const abi::Text);
     pub(super) fn xp_dialog_log(name: *const u8, event: u8, bytes: u32);
+    #[cfg(any(feature = "app-test", test))]
     fn xp_dialog_deliver(legacy: *const abi::Legacy, parent: *mut c_void, kind: u8, value: u32);
 }
 pub(super) struct NativeMemory;
@@ -513,6 +514,7 @@ pub(super) fn create_launch(launch: &abi::Launch) -> Option<Owner> {
     };
     dialog.ok().map(Owner::Dialog)
 }
+#[cfg(any(feature = "app-test", test))]
 #[inline(never)]
 pub(super) fn deliver(app: &App, parent: super::Target, result: Option<Result>) {
     if let super::Target::Legacy(parent) | super::Target::SettingsSection(parent) = parent {

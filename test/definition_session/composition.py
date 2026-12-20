@@ -8,7 +8,7 @@ from test_app_results import block
 p=argparse.ArgumentParser();p.add_argument('--evidence',type=Path,required=True);p.add_argument('--archive');a=p.parse_args();a.evidence.mkdir(parents=True,exist_ok=True)
 sys.path.insert(0, str(ROOT / 'test/reader_children'))
 from oracle_sources import native_text as reader_text
-manager=(ROOT/'src/activities/ActivityManager.cpp').read_text()
+manager=(ROOT/'test/ui_runtime/native_oracle/ActivityManager.cpp.txt').read_text()
 bridge=block(manager,'[](void* activity, XpAppResultSink sink, void* context)').replace('auto result =','ResultLifetime lifetime;\n            auto result =')
 s=Path(__file__).with_name('composition.cpp.in').read_text().replace('// GENERIC_BRIDGE',bridge)
 s=s.replace('// CLIP_CANCEL',block(reader_text('src/activities/reader/ClipSelectionActivity.cpp'),'void ClipSelectionActivity::cancel()'))

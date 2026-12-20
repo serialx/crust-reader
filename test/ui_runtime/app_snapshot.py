@@ -7,9 +7,9 @@ ROOT = Path(__file__).resolve().parents[2]
 source = (ROOT / "src/main.cpp").read_text()
 start = source.index("void mappedSnapshot(")
 body = source[start:source.index("\n}", start) + 2]
-manager = (ROOT / "src/activities/ActivityManager.cpp").read_text()
+manager = (ROOT / "test/ui_runtime/native_oracle/ActivityManager.cpp.txt").read_text()
 facts = manager.split(".facts = ", 1)[1].split(",\n      .with_result", 1)[0]
-ownership = (ROOT / 'src/activities/OwnedLegacyActivity.h').read_text()
+ownership = (ROOT / 'test/ui_runtime/native_oracle/OwnedLegacyActivity.h.txt').read_text()
 helpers = ownership[ownership.index('struct OwnedLegacyActivity {'):]
 settings = source.split('.loop_settings =', 1)[1].split(',\n      .display_geometry', 1)[0]
 harness = r'''

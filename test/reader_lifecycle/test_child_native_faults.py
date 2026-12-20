@@ -20,7 +20,7 @@ from rust_host import rust_link_flags
 
 NATIVE = ROOT / 'src/activities/reader/RustEpubResources.cpp'
 MEMORY = ROOT / 'lib/Memory/Memory.h'
-LEGACY_OWNER = ROOT / 'src/activities/OwnedLegacyActivity.h'
+LEGACY_OWNER = ROOT / 'test/ui_runtime/native_oracle/OwnedLegacyActivity.h.txt'
 ALLOCATOR = r'''
 #include <new>
 #include <cstddef>

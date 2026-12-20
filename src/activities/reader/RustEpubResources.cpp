@@ -70,7 +70,6 @@
 #include "RustReaderLookup.h"
 #include "SilentRestart.h"
 #include "activities/ActivityManager.h"
-#include "activities/OwnedLegacyActivity.h"
 #include "activities/RenderLock.h"
 #include "activities/settings/TextSettingsBands.h"
 #include "components/HeaderBackTapTarget.h"

@@ -28,7 +28,9 @@ uint8_t xp_app_confirmation_view(uint8_t selection, const XpUiUtilityFacts*, con
 void xp_dialog_footer(XpUiRect clip, const XpAppText* labels);
 void xp_dialog_log(const char* name, uint8_t event, uint32_t bytes);
 // Scalar compatibility projection; retires with the last native result receiver.
+#ifdef XP_APP_TEST
 void xp_dialog_deliver(const XpAppLegacy* legacy, void* parent, uint8_t kind, uint32_t value);
+#endif
 #ifdef __cplusplus
 }
 #endif

@@ -40,6 +40,7 @@ extern "C" {
         title: abi::Text,
         labels: *const abi::Text,
     );
+    #[cfg(any(feature = "app-test", test))]
     fn xp_keyboard_deliver(
         legacy: *const abi::Legacy,
         parent: *mut c_void,
@@ -547,7 +548,7 @@ pub(super) unsafe fn with_result(
     consume(super::ActivityResult::Keyboard(result));
 }
 #[inline(never)]
-pub(super) fn deliver(app: &App, parent: super::Target, mut result: Option<Result>) {
+pub(super) fn deliver(_app: &App, parent: super::Target, mut result: Option<Result>) {
     match parent {
         super::Target::ReaderChild { .. } => deliver_bookmarks(parent, &mut result),
         #[cfg(not(feature = "app-test"))]
@@ -555,8 +556,9 @@ pub(super) fn deliver(app: &App, parent: super::Target, mut result: Option<Resul
             unsafe { owner.as_ref() }.returned(result.as_ref().and_then(Result::text))
         }
         super::Target::Wifi(wifi) => super::wifi::keyboard_returned(wifi, &mut result),
+        #[cfg(any(feature = "app-test", test))]
         super::Target::Legacy(parent) | super::Target::SettingsSection(parent) => {
-            deliver_native(app, parent, &mut result)
+            deliver_native(_app, parent, &mut result)
         }
         _ => {}
     }
@@ -567,6 +569,7 @@ fn deliver_bookmarks(parent: super::Target, result: &mut Option<Result>) {
         unsafe { child.keyboard_returned(parent.as_ref(), result.take()) };
     }
 }
+#[cfg(any(feature = "app-test", test))]
 #[inline(never)]
 fn deliver_native(app: &App, parent: NonNull<c_void>, result: &mut Option<Result>) {
     let text = result.as_ref().and_then(Result::text);

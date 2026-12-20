@@ -69,6 +69,57 @@ def result_path(functions):
     return path
 
 
+def typed_results(routes, functions, proof):
+    """Rebind frozen native pops after other ports have identified their Rust consumers."""
+    assert not any("::with_result::receive::" in n or "lambda(XpAppLaunch const*)" in n
+                   or n in ("xp_keyboard_deliver", "xp_dialog_deliver") for n in functions)
+    menu = routes["owned-menu-result-percent-allocation"]["segments"]
+    result = menu.index(POP_RESULT)
+    assert menu[result - 1].startswith("xp_ffi::app::receive_child_result::")
+    assert menu[result + 1] == CHILD_RESULT and menu[result + 2].endswith("::menu_result")
+    pop = POP_RESULT.removesuffix("::{closure#0}")
+    changes = {}
+    for label, row in routes.items():
+        chain = row["segments"]
+        if label.startswith("r2-native-result-"):
+            # Keyboard text is moved to the Rust recipient. Follow the actual
+            # projection and delivery, and the Files rename's checked path copy.
+            assert "xp_keyboard_deliver" in chain
+            if label == "r2-native-result-string-copy":
+                copy = routes["r2-native-parent-handler-0-tlsf_malloc"]["segments"]
+                replacement = copy[:copy.index("heap_caps_malloc") + 1]
+            else:
+                bookmark = routes["o5a-complete-keyboard-result-1871"]["segments"]
+                last = {"r2-native-result-projection": "::deliver_bookmarks",
+                        "r2-native-result-delivery": "::keyboard_returned"}[label]
+                replacement = bookmark[:next(i for i, n in enumerate(bookmark) if n.endswith(last)) + 1]
+            changes[label] = chain[:]
+            chain[:] = replacement
+            continue
+        if not any("::with_result::receive::" in n for n in chain):
+            continue
+        i = chain.index(POP_RESULT)
+        assert "XpAppResultView" in chain[i - 2] and "::with_result::receive::" in chain[i - 1]
+        changes[label] = chain[:]
+        if label.startswith("s1-section-"):
+            # A Session returns SectionComplete directly from pop.
+            chain[i - 2:i] = [pop]
+        elif label.startswith("d1-transfer-"):
+            # The clip selection uses receive_child_result and the same guarded
+            # exit and drop as the other reader children. No native tail remains.
+            if label in ("d1-transfer-child-exit", "d1-transfer-child-drop"):
+                assert chain[-1].startswith("ActivityManager::begin(")
+                chain.pop()
+            else:
+                assert label == "d1-transfer-nonselection-noop" and chain[-1] == POP_RESULT
+            chain[i - 2:i] = [menu[result - 1]]
+        else:
+            assert chain[i + 1].endswith("::child_result") and chain[i + 2] == menu[result + 2]
+            chain[i - 2:i + 2] = menu[result - 1:result + 2]
+    assert len(changes) == 124, changes.keys()
+    proof["retired native result paths"] = changes
+
+
 def qualify(spec, functions, blocks, att, work, proof):
     delivery = result_path(functions)
     proof["result dispatch"] = delivery
@@ -791,25 +842,6 @@ def qualify(spec, functions, blocks, att, work, proof):
         rebind_hints(chain, blocks)
     additional_routes(spec["routes"], one, bind, delivery[-1])
     rebind_library(spec["routes"], one, bind, proof, library_open)
-
-    # ActivityManager.cpp: the launch lambda's inner constructor lambda can
-    # inline into _FUN. Keep the route only where _FUN calls its successor.
-    launch = "ActivityManager::begin(XpAppRuntime const&)::{lambda(XpAppLaunch const*)#1}::"
-    inner = launch + "operator()(XpAppLaunch const*) const::{lambda()#1}::operator()() const"
-    if inner not in functions:
-        for label, route in spec["routes"].items():
-            chain = route["segments"]
-            if inner in chain:
-                i = chain.index(inner)
-                assert chain[i-1] == launch + "_FUN(XpAppLaunch const*)", label
-                if chain[i+1] not in functions:
-                    # Retired native targets (createKeyboard) are rebound later in audit.py.
-                    proof.setdefault("launch constructor left for later rebinding", []).append(label)
-                    continue
-                require(any(e["name"] == chain[i+1] for e in functions[chain[i-1]]["calls"]),
-                        f"Missing launch call from {chain[i-1]} to {chain[i+1]}")
-                proof.setdefault("inlined launch constructor", {})[label] = chain[i+1]
-                chain.pop(i)
 
     def opds_slot(caller, target, table, index, source):
         entry, = [s for s in symbols if s.endswith(" " + table)]

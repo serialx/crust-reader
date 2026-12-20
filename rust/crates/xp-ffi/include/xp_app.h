@@ -134,9 +134,11 @@ typedef struct {
 } XpAppBootInput;
 typedef uint8_t XpAppEventKind;
 enum {
+#ifdef XP_APP_TEST
   XP_APP_ADOPT_REPLACE,
   XP_APP_ADOPT_PUSH,
-  XP_APP_POP,
+#endif
+  XP_APP_POP = 2,
   XP_APP_HOME_REQUESTED,
   XP_APP_NAVIGATE,
   XP_APP_RENDER_REQUESTED,
@@ -154,8 +156,10 @@ enum {
 typedef struct {
   XpAppEventKind kind;
   union {
+#ifdef XP_APP_TEST
     void* adopt_replace;
     void* adopt_push;
+#endif
     XpAppHomeRequest home;
     XpAppLaunch navigate;
     uint8_t render_immediate;
@@ -284,6 +288,7 @@ typedef struct {
 typedef struct {
   void* lock;
 } XpAppRenderToken;
+#ifdef XP_APP_TEST
 typedef struct {
   void* (*create)(const XpAppLaunch* launch);
   void (*destroy)(void* activity);
@@ -299,6 +304,7 @@ typedef struct {
   uint8_t (*reader_turn)(void* activity, uint8_t forward, uint8_t chapter);
   void (*screenshot_info)(const void* activity, XpAppScreenshotSink sink, void* context);
 } XpAppLegacy;
+#endif
 
 // Manager compatibility retires with the last native screen; mapping stays native.
 typedef struct {
@@ -526,7 +532,9 @@ typedef struct {
 } XpAppRuntime;
 struct XpEpubLeaves;
 typedef struct {
+#ifdef XP_APP_TEST
   const XpAppLegacy* legacy;
+#endif
   const XpAppResources* resources;
   const XpAppRuntime* runtime;
   const struct XpEpubLeaves* epub;
@@ -551,7 +559,9 @@ static_assert(sizeof(XpAppText) == 2 * sizeof(void*));
 static_assert(offsetof(XpAppText, len) == sizeof(void*));
 static_assert(sizeof(XpAppPoint) == 8);
 static_assert(sizeof(XpAppBook) == 8 * sizeof(void*));
+#ifdef XP_APP_TEST
 static_assert(sizeof(XpAppLegacy) == 13 * sizeof(void*));
+#endif
 static_assert(sizeof(XpAppCompatibility) == 3 * sizeof(void*));
 #ifdef XP_APP_TEST
 static_assert(sizeof(XpAppResources) == 39 * sizeof(void*));
@@ -566,7 +576,6 @@ static_assert(sizeof(XpHalPowerContext) == sizeof(void*) + sizeof(XpHalPowerServ
 static_assert(sizeof(XpHalTiltContext) == sizeof(void*) + sizeof(XpHalTiltServices));
 static_assert(sizeof(XpAppRuntime) == 34 * sizeof(void*));
 static_assert(offsetof(XpAppRuntime, render_owned_by_current_task_retire_p18) == 33 * sizeof(void*));
-static_assert(sizeof(XpAppPlatform) == 4 * sizeof(void*));
 static_assert(offsetof(XpAppEvent, kind) == 0);
 static_assert(sizeof(XpAppSettings) == 28);
 static_assert(sizeof(XpAppDisplayGeometry) == 16);
@@ -613,6 +622,11 @@ XP_APP_RESULT_ASSERT(offsetof(XpAppResultView, kind) == sizeof(void*) + sizeof(X
                      "XpAppResultView.kind");
 XP_APP_RESULT_ASSERT(offsetof(XpAppResultView, cancelled) == 1 + sizeof(void*) + sizeof(XpAppResultPayload),
                      "XpAppResultView.cancelled");
+#ifdef XP_APP_TEST
 XP_APP_RESULT_ASSERT(sizeof(XpAppPlatform) == 4 * sizeof(void*), "XpAppPlatform size");
 XP_APP_RESULT_ASSERT(offsetof(XpAppPlatform, epub) == 3 * sizeof(void*), "XpAppPlatform.epub");
+#else
+XP_APP_RESULT_ASSERT(sizeof(XpAppPlatform) == 3 * sizeof(void*), "XpAppPlatform size");
+XP_APP_RESULT_ASSERT(offsetof(XpAppPlatform, epub) == 2 * sizeof(void*), "XpAppPlatform.epub");
+#endif
 #undef XP_APP_RESULT_ASSERT

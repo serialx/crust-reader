@@ -341,7 +341,9 @@ fn settings_real_app_all_sections_pending_return_and_teardown() {
             assert!(state(|s| s.sections.is_empty()));
         }
         // Replace drives exit under RenderLock, releases the arena and drops the stable owner.
-        let other = app.adopt(Box::into_raw(Box::new(0u8)).cast()).unwrap();
+        let other = app
+            .adopt_fixture(Box::into_raw(Box::new(0u8)).cast())
+            .unwrap();
         app.replace(other);
         app.navigation.drain(app);
         assert_eq!(state(|s| s.reloads), 1);
@@ -394,7 +396,10 @@ fn settings_real_app_failed_child_retains_selected_and_owner_failure_is_atomic()
     app.navigation.queue(Transition::Pop);
     app.navigation.drain(app);
     state(|s| s.returning = false);
-    app.replace(app.adopt(Box::into_raw(Box::new(0u8)).cast()).unwrap());
+    app.replace(
+        app.adopt_fixture(Box::into_raw(Box::new(0u8)).cast())
+            .unwrap(),
+    );
     app.navigation.drain(app);
     dialog_tests::drop_app();
     assert!(state(|s| s.live.is_empty()));

@@ -1,4 +1,4 @@
-"""Home input and pop delivery through production Rust and native bridge callbacks."""
+"""Home input and pop delivery through production Rust and frozen native callbacks."""
 from pathlib import Path
 import hashlib
 import json
@@ -9,40 +9,46 @@ import tempfile
 from input_oracle import method
 
 ROOT = Path(__file__).resolve().parents[2]
-manager = (ROOT / 'src/activities/ActivityManager.cpp').read_text()
+manager = (ROOT / 'test/ui_runtime/native_oracle/ActivityManager.cpp.txt').read_text()
 source = (Path(__file__).with_suffix('.cpp')).read_text()
-for marker, signature in [('FACTORY', '[](const XpAppLaunch* launch)'),
-                          ('WITH_RESULT', '[](void* activity, XpAppResultSink sink'),
+for marker, signature in [('WITH_RESULT', '[](void* activity, XpAppResultSink sink'),
                           ('DELIVERY', '[](void* parent, const void* result)')]:
     source = source.replace('// ' + marker, method(manager, signature))
-ownership = (ROOT / 'src/activities/OwnedLegacyActivity.h').read_text()
+ownership = (ROOT / 'test/ui_runtime/native_oracle/OwnedLegacyActivity.h.txt').read_text()
 source = source.replace('// LEGACY_OWNER', ownership[ownership.index('struct OwnedLegacyActivity {'):])
 # app-test keeps the legacy factory as a path-copy observer. The shipping
 # owner is exercised by the Files session and device comparison.
-factory_switch = 'switch (launch->kind) {'
-assert source.count(factory_switch) == 1, 'expected one legacy factory switch'
-source = source.replace(factory_switch, factory_switch + """
-            case XP_APP_OPDS: {
-              const auto& servers = OPDS_STORE.getServers();
-              if (launch->value.opds_server >= servers.size()) return nullptr;
-              if (launch->from_opds)
-                return std::make_unique<OpdsBookBrowserActivity>(renderer, input, servers[launch->value.opds_server]);
-              return makeUniqueNoThrow<OpdsBookBrowserActivity>(renderer, input, servers[launch->value.opds_server]);
-            }
-            case XP_APP_FILE_TRANSFER:
-              return makeUniqueNoThrow<CrossPointWebServerActivity>(renderer, input, launch->value.transfer_join_network != 0);
-            case XP_APP_FILES:
-              return makeUniqueNoThrow<FileBrowserActivity>(renderer, input, owned(launch->value.file_path));
-            case XP_APP_BITMAP:
-              return makeUniqueNoThrow<BmpViewerActivity>(renderer, input, owned(launch->value.bitmap_path));
-            case XP_APP_LIBRARY:
-              return makeUniqueNoThrow<LibraryListActivity>(renderer, input);
-            case XP_APP_OPDS_PICKER:
-              return makeUniqueNoThrow<OpdsServerListActivity>(renderer, input, true);
-            case XP_APP_PLUGINS:
-              return makeUniqueNoThrow<PluginCatalogActivity>(renderer, input, true);""", 1)
+source = source.replace('// FACTORY', """[](const XpAppLaunch* launch) -> void* {
+  auto& renderer = activityManager.renderer;
+  auto& input = activityManager.mappedInput;
+  const auto create = [&]() -> std::unique_ptr<Activity> {
+    switch (launch->kind) {
+      case XP_APP_OPDS: {
+        const auto& servers = OPDS_STORE.getServers();
+        if (launch->value.opds_server >= servers.size()) return nullptr;
+        if (launch->from_opds)
+          return std::make_unique<OpdsBookBrowserActivity>(renderer, input, servers[launch->value.opds_server]);
+        return makeUniqueNoThrow<OpdsBookBrowserActivity>(renderer, input, servers[launch->value.opds_server]);
+      }
+      case XP_APP_FILE_TRANSFER:
+        return makeUniqueNoThrow<CrossPointWebServerActivity>(renderer, input, launch->value.transfer_join_network != 0);
+      case XP_APP_FILES:
+        return makeUniqueNoThrow<FileBrowserActivity>(renderer, input, owned(launch->value.file_path));
+      case XP_APP_BITMAP:
+        return makeUniqueNoThrow<BmpViewerActivity>(renderer, input, owned(launch->value.bitmap_path));
+      case XP_APP_LIBRARY:
+        return makeUniqueNoThrow<LibraryListActivity>(renderer, input);
+      case XP_APP_OPDS_PICKER:
+        return makeUniqueNoThrow<OpdsServerListActivity>(renderer, input, true);
+      case XP_APP_PLUGINS:
+        return makeUniqueNoThrow<PluginCatalogActivity>(renderer, input, true);
+      default: return nullptr;
+    }
+  };
+  return ownLegacy(create()).release();
+}""")
 source = source.replace('// FILE_CONSTRUCTOR', method((ROOT/'test/home_ui/native_files.inc').read_text(), 'FileBrowserActivity::FileBrowserActivity('))
-keyboard = (ROOT/'src/activities/util/KeyboardEntryActivity.cpp').read_text()
+keyboard = (ROOT/'test/ui_runtime/native_oracle/KeyboardEntryActivity.cpp.txt').read_text()
 projection = method(keyboard, 'void xp_keyboard_deliver(')
 check = r"""
 static void keyboardProjectionWitness(bool fail) {

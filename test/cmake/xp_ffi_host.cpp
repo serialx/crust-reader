@@ -136,14 +136,18 @@ __attribute__((weak)) void* xp_test_keyboard_plan() { return nullptr; }
 __attribute__((weak)) void xp_keyboard_chrome(void*, const XpUiCommand*, XpUiRect, XpAppText, const XpAppText*) {
   std::abort();
 }
+#ifdef XP_APP_TEST
 __attribute__((weak)) void xp_keyboard_deliver(const XpAppLegacy*, void*, XpAppText, uint8_t) { std::abort(); }
+#endif
 }
 
 #include <xp_dialog.h>
 extern "C" {
 __attribute__((weak)) void xp_dialog_footer(XpUiRect, const XpAppText*) { std::abort(); }
 __attribute__((weak)) void xp_dialog_log(const char*, uint8_t, uint32_t) { std::abort(); }
+#ifdef XP_APP_TEST
 __attribute__((weak)) void xp_dialog_deliver(const XpAppLegacy*, void*, uint8_t, uint32_t) { std::abort(); }
+#endif
 }
 
 // Shipping archives use the SDK surface only on a live catalog visit.

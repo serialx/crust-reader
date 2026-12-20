@@ -58,7 +58,7 @@ def method(path, signature):
         depth += (source[end] == '{') - (source[end] == '}')
         end += 1
     return source[start:end]
-projection = method('src/activities/util/DialogActivity.cpp', 'void xp_dialog_deliver(')
+projection = method('test/ui_runtime/native_oracle/DialogActivity.cpp.txt', 'void xp_dialog_deliver(')
 push = method('test/ui_utility/native_oracle/DialogPush.cpp.txt', 'void Activity::startActivityForResult(std::unique_ptr<DialogActivity>')
 source = r'''#include <cassert>
 #include <memory>
@@ -113,7 +113,7 @@ source = source.replace('// PUSH', push).replace('// PROJECTION', projection)
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp)
     (path / 'native.cpp').write_text(source)
-    subprocess.run(['c++', '-std=c++20', '-UNDEBUG', '-I'+str(ROOT/'src/activities'),
+    subprocess.run(['c++', '-std=c++20', '-DXP_APP_TEST', '-I'+str(ROOT/'test/sdfont_legacy/abi'), '-UNDEBUG', '-I'+str(ROOT/'src/activities'),
                     '-I'+str(ROOT/'rust/crates/xp-ffi/include'), str(path/'native.cpp'),
                     '-o', str(path/'native')], check=True)
     subprocess.run([str(path/'native')], check=True)

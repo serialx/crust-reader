@@ -11,7 +11,7 @@ parser.add_argument('--evidence', type=Path, required=True)
 args = parser.parse_args()
 out = args.evidence.resolve(); out.mkdir(parents=True, exist_ok=True)
 abi = (ROOT/'rust/crates/xp-ffi/src/app/abi.rs').read_text()
-wire = abi[abi.index('pub type DefinitionTextRelease ='):abi.index('#[repr(C)]\n#[derive(Clone, Copy)]\npub struct Legacy {')]
+wire = abi[abi.index('pub type DefinitionTextRelease ='):abi.index('\n}', abi.index('pub struct DefinitionOwnedText {')) + 2]
 checks = r'''
 const _: () = {
     let p = core::mem::size_of::<usize>();
@@ -26,7 +26,7 @@ const _: () = {
 cpp = r'''
 #include "legacy_wire.h"
 constexpr auto p = sizeof(void*);
-static_assert(sizeof(XpAppLegacy) == 13*p);
+static_assert(sizeof(XpAppPlatform) == 3*p);
 static_assert(sizeof(XpDefinitionOwnedText) == 2*p+8);
 static_assert(offsetof(XpDefinitionOwnedText, data) == 0);
 static_assert(offsetof(XpDefinitionOwnedText, len) == p);

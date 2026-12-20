@@ -237,7 +237,9 @@ pub type EventKind = u8;
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub union EventValue {
+    #[cfg(any(feature = "app-test", test))]
     pub adopt_replace: *mut core::ffi::c_void,
+    #[cfg(any(feature = "app-test", test))]
     pub adopt_push: *mut core::ffi::c_void,
     pub home: HomeRequest,
     pub navigate: Launch,
@@ -345,6 +347,7 @@ pub struct XpAppResultView {
     pub cancelled: u8,
 }
 
+#[cfg(any(feature = "app-test", test))]
 pub type ResultSink = unsafe extern "C" fn(*mut core::ffi::c_void, *const XpAppResultView);
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -416,6 +419,7 @@ pub struct DefinitionOwnedText {
     pub capacity: u32,
     pub release: Option<DefinitionTextRelease>,
 }
+#[cfg(any(feature = "app-test", test))]
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Legacy {
@@ -789,6 +793,7 @@ const _: () = {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Platform {
+    #[cfg(any(feature = "app-test", test))]
     pub legacy: *const Legacy,
     pub resources: *const Resources,
     pub runtime: *const Runtime,
@@ -822,7 +827,9 @@ pub const DIALOG: u8 = 16;
 pub const KEYBOARD: u8 = 17;
 pub const WIFI: u8 = 18;
 pub const SETTINGS_SECTION: u8 = 19;
+#[cfg(any(feature = "app-test", test))]
 pub const ADOPT_REPLACE: u8 = 0;
+#[cfg(any(feature = "app-test", test))]
 pub const ADOPT_PUSH: u8 = 1;
 pub const POP: u8 = 2;
 pub const HOME_REQUESTED: u8 = 3;

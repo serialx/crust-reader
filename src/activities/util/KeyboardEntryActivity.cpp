@@ -12,7 +12,6 @@
 #include "CrossPointSettings.h"
 #include "KeyboardLayoutSet.h"
 #include "MappedInputManager.h"
-#include "activities/ActivityResult.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
@@ -142,13 +141,4 @@ void xp_keyboard_text_lock(void* activity, uint8_t acquire) {
 }
 void xp_keyboard_chrome(void*, const XpUiCommand* command, XpUiRect clip, XpAppText title, const XpAppText* labels) {
   KeyboardEntryActivity::paintChrome(renderer, mappedInputManager, *command, clip, title, labels);
-}
-void xp_keyboard_deliver(const XpAppLegacy* legacy, void* parent, XpAppText text, uint8_t cancelled) {
-  ActivityResult result;
-  result.isCancelled = cancelled != 0;
-  if (!cancelled) {
-    result.data =
-        KeyboardResult{text.len ? std::string(reinterpret_cast<const char*>(text.data), text.len) : std::string()};
-  }
-  legacy->deliver_result(parent, &result);
 }

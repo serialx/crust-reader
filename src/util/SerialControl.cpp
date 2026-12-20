@@ -16,29 +16,20 @@
 
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
-#include "activities/OwnedLegacyActivity.h"
 #include "activities/RenderLock.h"
 
 extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
 
-// The loop borrows the legacy owner under the render lock. Rust returns static
-// names for its own targets, and the existing visitor supplies reader position.
-extern "C" const char* xp_app_control_state(const void** legacy, bool* busy);
+extern "C" const char* xp_app_control_state(bool* busy);
 
 void ActivityManager::getControlState(ControlState& state) const {
   state.requested = controlRequested.load();
   state.completed = controlCompleted.load();
   RenderLock lock(RenderLock::Mode::Try);
   if (!lock.ownsLock()) return;
-  const void* legacy = nullptr;
   bool busy = true;
-  const char* name = xp_app_control_state(&legacy, &busy);
-  if (legacy) {
-    const auto* activity = nativeActivity(legacy);
-    name = activity->name.c_str();
-    busy |= activity->requiresExclusiveStorageLoop();
-  }
+  const char* name = xp_app_control_state(&busy);
   if (!name) return;
   snprintf(state.activity, sizeof(state.activity), "%s", name);
   state.orientation = static_cast<uint8_t>(renderer.getOrientation());

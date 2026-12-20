@@ -49,7 +49,6 @@ pub(in crate::app) struct Physical {
     icon: unsafe extern "C" fn(*const u8, *mut i16) -> u8,
     #[cfg(not(feature = "band-only"))]
     masks: [*const u8; 5],
-    deliver: unsafe extern "C" fn(*const abi::Legacy, *mut c_void, abi::Text, bool),
 }
 extern "C" {
     pub(in crate::app) static XP_FILES_PHYSICAL: Physical;
@@ -58,11 +57,6 @@ extern "C" {
 fn app() -> &'static App {
     // The App owns every Screen and outlives all presentation loans.
     application::app().unwrap_or_else(|| unsafe { crate::abort() })
-}
-
-pub(in crate::app) fn deliver(app: &App, parent: NonNull<c_void>, path: Option<Text>) {
-    let text = path.as_ref().map_or(abi::Text::from_bytes(b""), Text::wire);
-    unsafe { (XP_FILES_PHYSICAL.deliver)(app.legacy, parent.as_ptr(), text, path.is_none()) };
 }
 
 type Visit = Session<u32>;

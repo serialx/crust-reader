@@ -508,7 +508,7 @@ fn mode_real_app_adoption_failure_keeps_wrapper_and_pending_replace_drops_once()
     assert_eq!(unsafe { xp_app_event(&event) }, abi::REJECTED);
     state(|s| assert_eq!(s.destroyed, 0));
     unsafe { drop(Box::from_raw(p.cast::<Context>())) };
-    let accepted = app.adopt(context(true)).unwrap();
+    let accepted = app.adopt_fixture(context(true)).unwrap();
     assert!(matches!(accepted, Owner::NetworkModes(_)));
     app.navigation.queue(Transition::Push(accepted));
     let guard = app.render_lock();

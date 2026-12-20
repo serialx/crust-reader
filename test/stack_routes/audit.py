@@ -1486,23 +1486,8 @@ for label, row in list(routes.items()):
         key = label.replace("o5a-", "opds-")
         assert key not in routes
         routes[key] = dict(task="loop", segments=path.copy(), notes="OPDS " + key)
-# GCC can inline the only remaining string construction into result delivery.
-copy = routes["r2-native-result-string-copy"]["segments"]
-if "::_M_construct" in copy[-1] and "<operator new(unsigned int)>" in blocks["xp_keyboard_deliver"]:
-    assert copy[-2] == "xp_keyboard_deliver"
-    assert "<memcpy>" in blocks[copy[-2]]
-    proof["keyboard result copy"] = instruction_edge(copy[-2], "operator new(unsigned int)")
-    copy[-1] = "operator new(unsigned int)"
-# GCC may fold the reduced factory switch into the legacy table thunk.
-for label, row in spec["routes"].items():
-    if not label.startswith("s1-section-"):
-        continue
-    chain = row["segments"]
-    for i, step in enumerate(chain):
-        if "lambda(XpAppLaunch const*)#1}::operator()" in step and step not in by_name:
-            proof.setdefault("inlined factory", {})[label] = instruction_edge(chain[i-1], chain[i+1])
-            del chain[i]
-            break
+from current import typed_results
+typed_results(routes, by_name, proof)
 # XTC's page result can make LLVM fold deliver_result into the pop closure.
 # Require the closure's direct instruction to each destination before folding.
 delivery = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::deliver_result"

@@ -44,8 +44,8 @@ def make_source(root, here):
     trace = 'events.push_back({name, generation, id, renderDepth, modelDepth});'
     assert base.count(trace) == 1
     base = base.replace(trace, trace + '\n    std::fprintf(stderr, "physical %s generation=%u id=%u render=%d model=%d\\n", name.c_str(), generation, id, renderDepth, modelDepth);')
-    manager = (root / 'src/activities/ActivityManager.cpp').read_text()
-    owner = (root / 'src/activities/OwnedLegacyActivity.h').read_text()
+    manager = (root / 'test/ui_runtime/native_oracle/ActivityManager.cpp.txt').read_text()
+    owner = (root / 'test/ui_runtime/native_oracle/OwnedLegacyActivity.h.txt').read_text()
     extension = (here / 'app_results_main.inc').read_text()
     substitutions = {
         '// OWNED_NATIVE_DECLARATION': block(owner, 'struct OwnedLegacyActivity') + ';',
@@ -88,8 +88,8 @@ def main():
                root / 'test/reader_lifecycle/app_owned_epub.cpp',
                root / 'test/reader_lifecycle/physical_defaults.h',
                root / 'test/reader_lifecycle/scene_physical_bindings.inc',
-               root / 'src/activities/ActivityManager.cpp',
-               root / 'src/activities/OwnedLegacyActivity.h',
+               root / 'test/ui_runtime/native_oracle/ActivityManager.cpp.txt',
+               root / 'test/ui_runtime/native_oracle/OwnedLegacyActivity.h.txt',
                root / 'src/activities/ActivityResult.h',
                root / 'src/activities/ActivityResultView.h',
                args.archive.resolve()]

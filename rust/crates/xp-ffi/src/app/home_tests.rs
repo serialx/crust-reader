@@ -294,7 +294,7 @@ fn home_queued_replace_drain_and_reopen() {
     assert!(app.navigation.drain(app));
     fixture.render_input();
     assert_eq!(state(|s| s.logs.clone()), [0, 1, 0]);
-    app.replace(app.adopt(child()).unwrap());
+    app.replace(app.adopt_fixture(child()).unwrap());
     assert!(app.navigation.drain(app));
     assert!(matches!(app.navigation.current(), Some(Target::Legacy(_))));
     app.replace(app.new_home(0, false).unwrap());
@@ -315,7 +315,7 @@ fn home_retained_target_parent_growth_pop_and_nested_replace() {
     };
     for _ in 0..24 {
         app.navigation
-            .queue(Transition::Push(app.adopt(child()).unwrap()));
+            .queue(Transition::Push(app.adopt_fixture(child()).unwrap()));
         assert!(app.navigation.drain(app));
     }
     assert_eq!(app.navigation.parent_count(), 24);
@@ -332,7 +332,7 @@ fn home_retained_target_parent_growth_pop_and_nested_replace() {
     assert_eq!(state(|s| s.delivered), 23);
     for _ in 0..3 {
         app.navigation
-            .queue(Transition::Push(app.adopt(child()).unwrap()));
+            .queue(Transition::Push(app.adopt_fixture(child()).unwrap()));
         assert!(app.navigation.drain(app));
     }
     app.replace(app.new_home(0, false).unwrap());
@@ -400,7 +400,7 @@ fn home_parent_reserve_failure_retry_and_counted_teardown() {
     fixture.render_input();
     for _ in 0..24 {
         app.navigation
-            .queue(Transition::Push(app.adopt(child()).unwrap()));
+            .queue(Transition::Push(app.adopt_fixture(child()).unwrap()));
         assert!(app.navigation.drain(app));
     }
     assert_eq!(app.navigation.parent_count(), 24);
@@ -426,7 +426,7 @@ fn home_result_callback_completes_before_table_teardown() {
     let fixture = Fixture::new();
     let probe = super::home_test_allocator::Probe::new(Layout::new::<home::Home>());
     let app = app().unwrap();
-    app.replace(app.adopt(child()).unwrap());
+    app.replace(app.adopt_fixture(child()).unwrap());
     app.navigation
         .queue(Transition::Push(app.new_home(0, false).unwrap()));
     assert!(app.navigation.drain(app));

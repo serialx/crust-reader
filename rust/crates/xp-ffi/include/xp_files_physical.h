@@ -33,7 +33,6 @@ struct XpFilesPhysical {
 #if !FREEINK_BAND_ONLY
   const uint8_t* masks[5];
 #endif
-  void (*deliver)(const XpAppLegacy*, void*, XpAppText, bool);
 };
 
 extern "C" const XpFilesPhysical XP_FILES_PHYSICAL;

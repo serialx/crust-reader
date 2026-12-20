@@ -607,7 +607,7 @@ fn keyboard_real_app_install_return_cancel_failure_and_drop_once() {
         }
     }
     let parent = context(false);
-    app.replace(app.adopt(parent).unwrap());
+    app.replace(app.adopt_fixture(parent).unwrap());
     for initial in [b"".as_slice(), b"maximum text"] {
         for cancel in [false, true] {
             let child = descriptor(initial);
@@ -799,10 +799,10 @@ fn keyboard_real_app_install_return_cancel_failure_and_drop_once() {
         1
     );
     app.navigation
-        .queue(Transition::Push(app.adopt(context(false)).unwrap()));
+        .queue(Transition::Push(app.adopt_fixture(context(false)).unwrap()));
     assert_eq!(state(|s| s.destroyed), before + 1);
     assert!(app.navigation.drain(app));
-    app.replace(app.adopt(context(false)).unwrap());
+    app.replace(app.adopt_fixture(context(false)).unwrap());
     assert!(app.navigation.drain(app));
     assert_eq!(state(|s| s.parent_drops), 2);
     super::dialog_tests::drop_app();
@@ -868,7 +868,7 @@ impl Services<Owner> for RustParent<'_> {
 
 pub(super) fn wifi_parent(app: &App) {
     app.navigation
-        .replace(app.adopt(context(false)).unwrap(), app);
+        .replace(app.adopt_fixture(context(false)).unwrap(), app);
 }
 pub(super) fn wifi_locked() -> bool {
     state(|s| s.locked)

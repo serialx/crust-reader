@@ -1,7 +1,7 @@
 //! The app owns the sheet and retains its parent until the queued pop.
 use super::{
-    abi, dialog, dialog::Fonts, resources::Buffer, stable_owner, App, ModelCell, Owner,
-    StableOwner, Target, Transition,
+    abi, dialog::Fonts, resources::Buffer, stable_owner, App, ModelCell, Owner, StableOwner,
+    Target, Transition,
 };
 use core::{
     mem::{size_of, MaybeUninit},
@@ -123,7 +123,7 @@ pub(super) fn finish(app: &App) {
 }
 
 #[inline(never)]
-pub(super) fn deliver(app: &App, parent: Target, cancelled: bool) {
+pub(super) fn deliver(parent: Target, cancelled: bool) {
     if let Target::Epub(epub) = parent {
         let result = abi::XpAppResultView {
             original: ptr::null(),
@@ -132,17 +132,6 @@ pub(super) fn deliver(app: &App, parent: Target, cancelled: bool) {
             value: abi::XpAppResultPayload { unsigned_value: 0 },
         };
         unsafe { epub.as_ref().child_result(Some(&result)) };
-    } else {
-        // Native parents use the existing empty/cancelled result projection.
-        dialog::deliver(
-            app,
-            parent,
-            Some(if cancelled {
-                dialog::Result::Cancelled
-            } else {
-                dialog::Result::MessageDismissed
-            }),
-        );
     }
 }
 

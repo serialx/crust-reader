@@ -325,7 +325,7 @@ impl super::Session for Editor {
         true
     }
     fn take_result(&self) -> super::ActivityResult {
-        super::ActivityResult::Legacy(ptr::null())
+        super::ActivityResult::Dismissed
     }
     fn returned(&self, _: &App, _: super::ActivityResult) {}
     fn failed_push(&self) {}

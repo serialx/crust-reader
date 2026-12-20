@@ -10,7 +10,6 @@
 #include <atomic>
 #endif
 #include <cassert>
-#include <memory>
 #include <string>
 
 #include "GfxRenderer.h"
@@ -55,10 +54,6 @@ class ActivityManager {
   void begin(const XpAppRuntime& runtime);
   void loop();
 
-  // Will replace currentActivity and drop all activities on stack
-  void replaceActivity(std::unique_ptr<Activity>&& newActivity);
-
-  // goTo... functions are convenient wrapper for replaceActivity()
   void goToFileTransfer();
   void goToJoinNetwork();  // File Transfer straight into Join Network (post heap-defrag reboot)
   // openSection jumps straight into one group (End = the section list).
@@ -73,9 +68,6 @@ class ActivityManager {
   void goToFullScreenMessage(const std::string& message, EpdFontFamily::Style style = EpdFontFamily::REGULAR);
   void goToCrashReport();
   void goHome(HomeMenuItem initialMenuItem = HomeMenuItem::NONE, bool cleanInitialRefresh = false);
-
-  // This will move current activity to stack instead of deleting it
-  bool pushActivity(std::unique_ptr<Activity>&& activity);
 
   // Remove the currentActivity, returning the last one on stack
   // Note: if popActivity() on last activity on the stack, we will goHome()

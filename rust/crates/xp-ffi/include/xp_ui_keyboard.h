@@ -57,7 +57,9 @@ void xp_keyboard_text_lock(void* activity, uint8_t acquire);
 void xp_keyboard_chrome(void* activity, const XpUiCommand* command, XpUiRect clip, XpAppText title,
                         const XpAppText* labels);
 // Called only after child destruction, parent publication and render unlock.
+#ifdef XP_APP_TEST
 void xp_keyboard_deliver(const XpAppLegacy* legacy, void* parent, XpAppText text, uint8_t cancelled);
+#endif
 
 #ifdef __cplusplus
 }

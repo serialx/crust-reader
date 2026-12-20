@@ -161,7 +161,7 @@ pub(super) fn build_app() -> &'static App {
 fn sleep_timeout_uses_board_button_orientation() {
     let _serial = APP_LOCK.lock().unwrap();
     let app = build_app();
-    app.replace(app.adopt(context()).unwrap());
+    app.replace(app.adopt_fixture(context()).unwrap());
     for (edge_buttons, button, expected) in [
         (true, model::DOWN, 31),
         (true, model::UP, 25),
@@ -227,7 +227,7 @@ fn dialog_real_app_install_results_failures_and_drop_once() {
     });
 
     let parent = context();
-    app.replace(app.adopt(parent).unwrap());
+    app.replace(app.adopt_fixture(parent).unwrap());
     for kind in 0..=1 {
         for cancel in [false, true] {
             for _ in 0..3 {
@@ -421,7 +421,7 @@ fn dialog_real_app_install_results_failures_and_drop_once() {
         dialog::Push::Pending
     );
     app.navigation
-        .queue(Transition::Push(app.adopt(context()).unwrap()));
+        .queue(Transition::Push(app.adopt_fixture(context()).unwrap()));
     assert_eq!(state(|s| s.destroyed), before + 1);
     assert!(app.navigation.drain(app));
     cleanup();

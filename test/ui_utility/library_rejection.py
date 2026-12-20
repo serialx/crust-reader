@@ -19,7 +19,7 @@ def method(path, signature):
     return text[start:end]
 
 
-manager = 'src/activities/ActivityManager.cpp'
+manager = 'test/ui_runtime/native_oracle/ActivityManager.cpp.txt'
 text = (ROOT / manager).read_text()
 signature = re.search(r'(?:void|bool) ActivityManager::pushActivity\(', text).group()
 push = method(manager, signature)
@@ -173,7 +173,7 @@ int main(){
 }
 '''
 # Keep the actual wrapper implementation, including its allocation and destructor.
-owner = (ROOT / 'src/activities/OwnedLegacyActivity.h').read_text()
+owner = (ROOT / 'test/ui_runtime/native_oracle/OwnedLegacyActivity.h.txt').read_text()
 source = source.replace('template<class T,class... A>', 'struct OwnedLegacyActivity;\ntemplate<class T,class... A>')
 source = source.replace('// OWNER', owner[owner.index('struct OwnedLegacyActivity {'):])
 source = source.replace('// DECLARATION', push[:push.index('{')].replace('ActivityManager::', '') + ';')

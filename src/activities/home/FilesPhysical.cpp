@@ -3,7 +3,6 @@
 #include <xp_files_physical.h>
 
 #include "CrossPointSettings.h"
-#include "activities/ActivityResult.h"
 #include "components/OptionPopup.h"
 #include "fontIds.h"
 #include "util/BookCacheUtils.h"
@@ -77,10 +76,4 @@ const XpFilesPhysical XP_FILES_PHYSICAL{
 #if !FREEINK_BAND_ONLY
     {icon_folder_24_bits, icon_file_text_24_bits, icon_image_24_bits, icon_book_24_bits, icon_file_24_bits},
 #endif
-    [](const XpAppLegacy* legacy, void* parent, XpAppText path, bool cancelled) {
-      ActivityResult result;
-      result.isCancelled = cancelled;
-      if (!cancelled)
-        result.data.emplace<FilePathResult>().path.assign(reinterpret_cast<const char*>(path.data), path.len);
-      legacy->deliver_result(parent, &result);
-    }};
+};

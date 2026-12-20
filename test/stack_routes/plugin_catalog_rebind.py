@@ -83,10 +83,7 @@ def rebind_plugin_catalog(routes, one, bind, proof, functions, work):
     bind(CHUNK, PROGRESS, "rust/crates/xp-ffi/src/app/catalog/shell/transfer.rs Consumer.progress")
     bind(DELIVER, SESSION + "returned", SOURCE)
     bind(PROGRESS, POLL, "rust/crates/xp-ffi/src/app/catalog/shell.rs Shell::progress app.runtime.input_poll")
-    # The legacy loop lambda calls activity->loop(). UtilityActivity
-    # inherits RustActivityAdapter::loop. The update routes get their
-    # Session prefix after the retired CatalogUiActivity step drops out.
-    bind(LEGACY_LOOP, ADAPTER_LOOP, "src/activities/ActivityManager.cpp:184 activity->loop()")
+    # Update routes receive their Rust Session prefix after catalog rebinding.
 
     files, readme, loops, retired = {}, {}, [], {}
     for label, route in routes.items():

@@ -146,8 +146,8 @@ def method(text, signature):
         end += 1
     return text[start:end]
 remote_turn = method(manager_source, "bool ActivityManager::remoteTurn(")
-reader_turn = method(manager_source, "[](void* activity, uint8_t forward, uint8_t chapter)")
-ownership = (ROOT / 'src/activities/OwnedLegacyActivity.h').read_text()
+reader_turn = method((ROOT / "test/ui_runtime/native_oracle/ActivityManager.cpp.txt").read_text(), "[](void* activity, uint8_t forward, uint8_t chapter)")
+ownership = (ROOT / 'test/ui_runtime/native_oracle/OwnedLegacyActivity.h.txt').read_text()
 owner_helpers = method(ownership, 'struct OwnedLegacyActivity {') + ';\n'
 owner_helpers += method(ownership, 'inline Activity* nativeActivity(')
 harness = harness.replace("int main() {", r"""

@@ -27,7 +27,7 @@ execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/prepar
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   ${CMAKE_CURRENT_SOURCE_DIR}/native_oracle/UtilityActivity.cpp.txt
   ${CMAKE_CURRENT_SOURCE_DIR}/native_oracle/IntervalSelectionActivity.cpp.txt
-  ${REPO_ROOT}/src/activities/ActivityManager.cpp
+  ${REPO_ROOT}/test/ui_runtime/native_oracle/ActivityManager.cpp.txt
   ${REPO_ROOT}/src/MappedInputManager.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/parents.cpp ${CMAKE_CURRENT_SOURCE_DIR}/prepare_parents.py)
 add_executable(UiUtilityParents ${UTILITY_PARENT_COPY}/parents.cpp ${UTILITY_PARENT_COPY}/RustActivityAdapter.cpp)

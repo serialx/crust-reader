@@ -1,0 +1,9 @@
+void xp_keyboard_deliver(const XpAppLegacy* legacy, void* parent, XpAppText text, uint8_t cancelled) {
+  ActivityResult result;
+  result.isCancelled = cancelled != 0;
+  if (!cancelled) {
+    result.data =
+        KeyboardResult{text.len ? std::string(reinterpret_cast<const char*>(text.data), text.len) : std::string()};
+  }
+  legacy->deliver_result(parent, &result);
+}

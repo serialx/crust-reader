@@ -2,7 +2,6 @@
 table EPUB _ZZ17rustEpubResourcesR11GfxRendererR18MappedInputManagerE6leaves XpEpubLeaves rust/crates/xp-ffi/include/xp_epub_session.h # Reader session ports.
 table App _ZZ16rustAppResourcesR11GfxRendererR18MappedInputManagerE9resources XpAppResources rust/crates/xp-ffi/include/xp_app.h # Shared application ports.
 # App.popup_facts is a one-way native theme/state read; no font query, painting or Rust callback.
-table Legacy _ZZN15ActivityManager5beginERK12XpAppRuntimeE6legacy XpAppLegacy rust/crates/xp-ffi/include/xp_app.h # Legacy activities.
 table WiFi XP_WIFI_PHYSICAL XpWifiPhysical rust/crates/xp-ffi/include/xp_network_owner.h # Wi-Fi owner ports.
 table Modes XP_NETWORK_MODES_PHYSICAL XpNetworkModesPhysical rust/crates/xp-ffi/include/xp_network_owner.h # Network mode ports.
 table CatalogWindow XP_CATALOG_WINDOW XpCatalogWindow rust/crates/xp-ffi/include/xp_catalog_physical.h # Catalog shell download progress window: one renderer.displayWindow slot, no other operation.
@@ -34,8 +33,6 @@ callback EPUB.child_definition_payload_lookup # Supplies a query callback during
 callback EPUB.child_definition_payload_plain # Supplies text callbacks during native payload construction.
 callback EPUB.storage_read_file # Delivers file bytes to the bookmark/text sink.
 callback App.thumbnail_path # Returns the derived thumbnail path through a text sink.
-callback Legacy.with_result # The synchronous continuation destroys the child and delivers the stack-owned result.
-callback Legacy.screenshot_info # Copies native screenshot metadata through the supplied sink.
 callback EPUB.clipping_physical # Nested callback struct; not inferred from pointer-to-struct type.
 owned App.book_open xp_book_epub_key book # Formats the native path hash in caller storage without callbacks or allocation.
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
@@ -45,13 +42,13 @@ deferred xp_settings_shell_theme_reload R5 # Deferred text settings shell.
 
 # Stored-pointer contracts. Function patterns are full matches; vtable targets name methods, never whole tables.
 table Runtime _ZZN12_GLOBAL__N_110appRuntimeEvE7runtime XpAppRuntime rust/crates/xp-ffi/include/xp_app.h # App loop runtime; seven zero-initialized slots patched by ActivityManager::begin.
-patch Runtime.render_lock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE_4_FUNEv # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-patch Runtime.render_try_lock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE0_4_FUNEv # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-patch Runtime.render_owned_by_current_task_retire_p18 _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE1_4_FUNEv # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-patch Runtime.model_lock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE2_4_FUNEv # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-patch Runtime.model_unlock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE3_4_FUNEv # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-patch Runtime.notify_render _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE4_4_FUNEv # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-patch Runtime.render_unlock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlPvE5_4_FUNES3_ # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
+patch Runtime.render_lock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE_4_FUNEv # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
+patch Runtime.render_try_lock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE0_4_FUNEv # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
+patch Runtime.render_owned_by_current_task_retire_p18 _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE1_4_FUNEv # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
+patch Runtime.model_lock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE2_4_FUNEv # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
+patch Runtime.model_unlock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE3_4_FUNEv # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
+patch Runtime.notify_render _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE4_4_FUNEv # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
+patch Runtime.render_unlock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlPvE_4_FUNES3_ # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
 dispatch theme.battery (?:_ZNK9BaseTheme15drawBatteryLeftERK11GfxRenderer4Rectb) _ZTV(?:9BaseTheme|9LyraTheme|16Lyra3CoversTheme|16RoundedRaffTheme) .*15fillBatteryIcon.* # UITheme::setTheme stores one of these four concrete themes; select only the invoked virtual method.
 dispatch panel.selectDriver (?:_ZN7freeink14FreeInkDisplay12selectDriverEv) _ZTVN7freeink15RustPanelDriverE (?:.*17setBackgroundHint.*) # FreeInkDisplay.cpp calls these named _driver methods; default X3 selectDriver installs RustPanelDriver.
 dispatch panel.begin (?:_ZN7freeink14FreeInkDisplay5beginEv) _ZTVN7freeink15RustPanelDriverE (?:.*5begin.*|.*12busyPolarity.*|.*4coCs.*|.*8geometry.*|.*5spiHz.*|.*7spiMiso.*|.*15usesExternalBus.*) # FreeInkDisplay.cpp calls these named _driver methods; default X3 selectDriver installs RustPanelDriver.
@@ -109,7 +106,7 @@ import XP_NETWORK_MODES_PHYSICAL # Layout, visible translation keys and masks an
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
 import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
 import XP_VIEWER_PHYSICAL # Inline BMP file, bitmap reader, packed pixels, sleep-image file writes, mode and gesture facts. No Rust targets.
-import XP_FILES_PHYSICAL # Inline HAL directory handles, native sort, gesture and popup widget state, icon and layout facts, path result delivery. No Rust targets.
+import XP_FILES_PHYSICAL # Inline HAL directory handles, native sort, gesture and popup widget state, icon and layout facts. No Rust targets.
 import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
 import XP_LIBRARY_STORAGE # Library inline HAL open and stat, sleep image cache invalidation and diagnostics. No Rust targets.
 import XP_OPDS_STORAGE # Borrow OPDS rows, lock visits and the file, perform SD operations and sample folder and format and log failures. No Rust targets.
@@ -136,12 +133,10 @@ import xp_ble_atomic_cas8 # Existing direct native ABI at 5ff7aa05; review its h
 import xp_ble_atomic_load8 # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_ble_atomic_store8 # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_ble_atomic_swap8 # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-import xp_dialog_deliver # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_dialog_footer # Draw the utility footer from call-scoped labels.
 import xp_dialog_log # Log one activity event with a call-scoped name.
 import xp_display_platform_increment # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_chrome # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-import xp_keyboard_deliver # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_launch # Allocate the physical mutex and bitmap receipt for one Rust keyboard.
 import xp_keyboard_layouts # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_keyboard_release_launch # Forget the bitmap receipt and destroy the keyboard mutex.
@@ -184,8 +179,6 @@ deferred Runtime.sleep_enter RUNTIME-SLEEP # Explicit R-RUNTIME decision: sleep/
 physical EPUB.render_physical_query xp_display_capabilities # Stored RustPanelDriver virtual method; panel capability/operation continuation.
 physical EPUB.render_restore_bw xp_display_execute xp_display_execute_source # Stored RustPanelDriver virtual method; panel capability/operation continuation. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
 physical EPUB.protection_stream xp_inflate_init xp_inflate_state_align xp_inflate_state_size xp_inflate_step # Reader readPrepared calls SDK ZIP/miniz byte-stream decompression through MinizCompat directly; legacy decryptToSink is not called.
-callback xp_dialog_deliver # Borrows XpAppLegacy to deliver a dialog result synchronously; retained parent stays owned by the app.
-callback xp_keyboard_deliver # Borrows XpAppLegacy to deliver a keyboard result synchronously; no callback retention.
 callback EPUB.input_sources # Returns native-only mapped input probes; Rust supplies a synchronous XpEpubInputQuery with its current Home action and consumes any returned tilt state directly; no pointer is retained.
 callback EPUB.build_allocator # Returns process-lifetime physical allocation/free/log callbacks; no reclaim or Rust callback on firmware.
 callback EPUB.display_source # C2 2d962be9, RustPanelDriver borrows the render task descriptor, painter and scratch until synchronous detach. No paint runs in the SPI2 ISR.

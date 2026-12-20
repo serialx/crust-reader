@@ -323,7 +323,6 @@ uint8_t xp_native_simple_next_band(void* context, bool prepareText) {
 #include "images/Logo120.h"
 #endif
 #include "SleepListSource.h"
-#include "activities/OwnedLegacyActivity.h"
 #include "activities/RustActivityAdapter.h"
 #include "activities/reader/RustReaderDrawing.h"
 #include "activities/util/KeyboardEntryActivity.h"

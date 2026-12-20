@@ -347,7 +347,7 @@ pub(super) fn exit(root: &Settings) {
 #[inline(never)]
 pub(super) fn create_section(app: &App, launch: &abi::Launch) -> Option<Owner> {
     Section::from_byte(unsafe { launch.value.settings_section })?;
-    let mut owner = app.adopt(unsafe { (app.legacy.create)(launch) })?;
+    let mut owner = app.adopt_fixture(unsafe { (app.legacy.create)(launch) })?;
     if let Owner::Legacy { section, .. } = &mut owner {
         *section = true;
     }

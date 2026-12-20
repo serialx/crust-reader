@@ -1,4 +1,4 @@
-"""Check shared and split Settings result dispatch against linked source sites."""
+"""Check the historical native dispatch matcher on synthetic source sites."""
 
 import struct
 from types import SimpleNamespace
@@ -45,14 +45,16 @@ class Delivery(unittest.TestCase):
                     f"2000 <OUTLINED_FUNCTION_1>:\n2000: 4000 lw {restored},0(sp)\n2002: 8282 jr t0"},
             proof={}, addr2line="tool-addr2line", elf="firmware.elf",
         )
-        lines = {arm: line for line, arm in rows.delivery_lines().items()}
+        lines = {"TextClosed": 1396, "Legacy": 1477}  # Frozen 3b84426ea sites.
 
         def locate(args, text):
             self.assertEqual(args[:3], ["tool-addr2line", "-e", image.elf])
             return "\n".join(f"./crates/xp-ffi/src/app/mod.rs:{lines.get(sites.get(pc), 0)}"
                              for pc in args[3:])
 
-        with patch.object(rows.subprocess, "check_output", locate):
+        with patch.object(rows.subprocess, "check_output", locate), patch.object(
+            rows, "delivery_lines", return_value={v: k for k, v in lines.items()}
+        ):
             rows.bind_delivery(image, "caller", "deliver")
         return "\n".join(image.proof["caller", "deliver"])
 

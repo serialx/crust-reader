@@ -102,24 +102,9 @@ def rebind(work, spec, functions, blocks, att):
         if n.startswith("<xp_ffi::app::clippings::Store<")
         and n.endswith(">::delete_for_path")
     ]
-    # Direct mode and Wi-Fi results leave only Legacy (#0) and SettingsSection (#1).
-    # Verify the latter in pop before rebinding the original section routes.
-    (receiver,) = [
-        name
-        for name in functions
-        if "::with_result::receive::" in name and name.endswith("{closure#1}>")
-    ]
-    retired = receiver.removesuffix("{closure#1}>") + "{closure#3}>"
-    pop = "<xp_ui::app::Application<xp_ffi::app::Owner>>::pop::<xp_ffi::app::App>"
-    assert f"<{receiver}>" in blocks[pop]
-    for entry in att["edges"]:
-        if entry["callee"] == retired:
-            entry["callee"] = receiver
     web = modes = 0
     for label, row in spec["routes"].items():
         chain = row["segments"]
-        if retired in chain:
-            chain[chain.index(retired)] = receiver
         if "WebServer::handleClient()" in chain:
             web += 1
             is_dav = label.startswith("webdav-")
@@ -179,7 +164,6 @@ def rebind(work, spec, functions, blocks, att):
             ]
             if label.startswith("mode-allocation-1040"):
                 path += [
-                    "alloc::alloc::alloc_zeroed",
                     "__rustc::__rust_alloc_zeroed",
                     "<xp_ffi::InternalHeap as core::alloc::global::GlobalAlloc>::alloc",
                 ]

@@ -38,9 +38,9 @@ effects='\n'.join(method(p,sig) for p,sig in [
  ('src/MappedInputManager.cpp','void MappedInputManager::suppressNextRelease('),
  ('src/MappedInputManager.cpp','bool MappedInputManager::consumeSuppressedRelease(')])
 s=s.replace('// PRODUCTION_EFFECTS',effects)
-delivery=method('src/activities/ActivityManager.cpp', '[](void* parent, const void* result)')
-owner = method('src/activities/OwnedLegacyActivity.h', 'struct OwnedLegacyActivity {') + ';\n'
-unwrap = method('src/activities/OwnedLegacyActivity.h', 'inline Activity* nativeActivity(')
+delivery=method('test/ui_runtime/native_oracle/ActivityManager.cpp.txt', '[](void* parent, const void* result)')
+owner = method('test/ui_runtime/native_oracle/OwnedLegacyActivity.h.txt', 'struct OwnedLegacyActivity {') + ';\n'
+unwrap = method('test/ui_runtime/native_oracle/OwnedLegacyActivity.h.txt', 'inline Activity* nativeActivity(')
 s=s.replace('// RESULT_BRIDGE', owner + unwrap)
 s=s.replace('// PRODUCTION_DELIVERY', 'auto callback = ' + delivery + ';\n  OwnedLegacyActivity owner{std::unique_ptr<Activity>(currentActivity)};\n  callback(&owner, &pendingResult);\n  owner.activity.release();')
 (out/'parents.cpp').write_text(s)

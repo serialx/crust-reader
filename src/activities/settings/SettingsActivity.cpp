@@ -21,7 +21,6 @@
 #include "SdCardFontSystem.h"
 #include "SettingsList.h"
 #include "SilentRestart.h"
-#include "activities/util/IntervalSelectionActivity.h"
 #include "components/OptionPopup.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"

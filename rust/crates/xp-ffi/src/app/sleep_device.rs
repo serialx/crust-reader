@@ -371,7 +371,7 @@ impl Host for Device<'_> {
         let (screen, panel) = self.picture();
         #[cfg(feature = "display-uc8253")]
         if self.banded() {
-            return bands::artwork(self, None, screen, &panel).wallpaper();
+            return bands::artwork(self, None).draw(screen, &panel).wallpaper();
         }
         #[cfg(not(all(feature = "band-only", target_os = "none")))]
         return buffered::wallpaper(self, screen, &panel);
@@ -387,7 +387,9 @@ impl Host for Device<'_> {
         #[cfg(feature = "display-uc8253")]
         if self.banded() {
             return result(
-                bands::artwork(self, background, screen, &panel).draw_cover(path, overlay),
+                bands::artwork(self, background)
+                    .draw(screen, &panel)
+                    .draw_cover(path, overlay),
             );
         }
         #[cfg(not(all(feature = "band-only", target_os = "none")))]
@@ -399,7 +401,9 @@ impl Host for Device<'_> {
         let (screen, panel) = self.picture();
         #[cfg(feature = "display-uc8253")]
         if self.banded() {
-            return bands::artwork(self, background, screen, &panel).page_overlay(invert);
+            return bands::artwork(self, background)
+                .draw(screen, &panel)
+                .page_overlay(invert);
         }
         #[cfg(not(all(feature = "band-only", target_os = "none")))]
         return buffered::overlay(self, screen, &panel);

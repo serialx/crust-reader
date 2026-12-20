@@ -908,11 +908,11 @@ impl Wallpaper for Card {
     fn complete(&self, _: &Source) -> bool {
         self.scenario != "short"
     }
-    fn paths(&self, _: &mut (), _: Screen, original: bool, native: bool) -> Option<()> {
+    fn paths(&self, _: &mut (), _: Screen, original: bool, native: bool) -> Paint<()> {
         assert_eq!(original, self.original);
         assert!(!native);
         self.event("key");
-        (self.scenario != "no-key").then_some(())
+        (self.scenario != "no-key").then_some(()).ok_or(Refused)
     }
     fn exists(&self, _: &()) -> bool {
         self.event("exists");

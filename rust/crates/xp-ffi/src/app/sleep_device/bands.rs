@@ -533,7 +533,7 @@ unsafe extern "C" fn image_plane(raw: Raw, dest: *mut u8, y: u16, n: u16, plane:
         1
     }
 }
-struct Output<'a, 'b> {
+pub(super) struct Output<'a, 'b> {
     device: &'a Device<'b>,
     previous: Option<&'a mut Previous>,
     installed: Option<Installed<Image>>,
@@ -623,11 +623,15 @@ impl art::Bands for Output<'_, '_> {
         self.pass = 0;
     }
 }
+pub(super) struct Artwork<'a, 'b> {
+    card: card::Card<'a>,
+    out: Output<'a, 'b>,
+    scratch: Scratch,
+}
+
 pub(super) fn artwork<'a, 'b>(
     device: &'a Device<'b>,
     previous: Option<&'a mut Previous>,
-    screen: art::Screen,
-    panel: &'a art::Panel,
 ) -> Artwork<'a, 'b> {
     Artwork {
         scratch: Scratch,
@@ -638,34 +642,20 @@ pub(super) fn artwork<'a, 'b>(
             installed: None,
             pass: 0,
         },
-        screen,
-        panel,
     }
 }
-pub(super) struct Artwork<'a, 'b> {
-    card: card::Card<'a>,
-    out: Output<'a, 'b>,
-    scratch: Scratch,
-    screen: art::Screen,
-    panel: &'a art::Panel,
-}
 impl<'a, 'b> Artwork<'a, 'b> {
-    fn draw(&mut self) -> art::Artwork<'_, card::Card<'a>, Scratch, Output<'a, 'b>> {
+    pub(super) fn draw<'s>(
+        &'s mut self,
+        screen: art::Screen,
+        panel: &'s art::Panel,
+    ) -> art::Artwork<'s, card::Card<'a>, Scratch, Output<'a, 'b>> {
         art::Artwork {
             card: &self.card,
             scratch: &mut self.scratch,
             out: &mut self.out,
-            panel: self.panel,
-            screen: self.screen,
+            panel,
+            screen,
         }
-    }
-    pub(super) fn wallpaper(&mut self) -> bool {
-        self.draw().wallpaper()
-    }
-    pub(super) fn draw_cover(&mut self, path: &CStr, overlay: bool) -> art::Cover {
-        self.draw().draw_cover(path, overlay)
-    }
-    pub(super) fn page_overlay(&mut self, invert: bool) -> bool {
-        self.draw().page_overlay(invert)
     }
 }

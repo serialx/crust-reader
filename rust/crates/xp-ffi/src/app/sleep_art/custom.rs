@@ -30,7 +30,7 @@ pub trait Wallpaper {
         screen: Screen,
         original: bool,
         native: bool,
-    ) -> Option<Self::Paths>;
+    ) -> Paint<Self::Paths>;
     fn exists(&self, paths: &Self::Paths) -> bool;
     fn create(&self, paths: &Self::Paths) -> Option<Self::Output>;
     fn convert(
@@ -67,24 +67,25 @@ pub fn custom<W: Wallpaper>(
         native
     };
     let original = screen.original(supported);
-    if let Some(paths) = io.paths(file, screen, original, native) {
-        if !io.exists(&paths) {
-            let ok = io.create(&paths).is_some_and(|mut out| {
+    // Borrow both path buffers in the original result across conversion and cache reads.
+    if let Ok(ref paths) = io.paths(file, screen, original, native) {
+        if !io.exists(paths) {
+            let ok = io.create(paths).is_some_and(|mut out| {
                 let converted = io.convert(file, &mut out, screen.crop, original);
                 io.close(out) && converted
             });
-            if !ok || !io.rename(&paths) {
-                io.remove_temp(&paths);
+            if !ok || !io.rename(paths) {
+                io.remove_temp(paths);
             }
         }
-        if let Some(mut cached) = io.cached(&paths) {
+        if let Some(mut cached) = io.cached(paths) {
             if let Ok((image, _, _)) = io.parse(&mut cached, Source::Cache) {
                 if io.complete(&image) {
-                    return io.paint(image, Source::Cache, Some(&paths));
+                    return io.paint(image, Source::Cache, Some(paths));
                 }
             }
             drop(cached);
-            io.remove_invalid(&paths);
+            io.remove_invalid(paths);
         }
     }
     let source = Source::Original {

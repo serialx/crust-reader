@@ -122,7 +122,7 @@ fn validate<H: Files>(
 // Keep a deferred last image on failure, including a directory that changed
 // since the count pass. Only a different image commits the tentative cycle.
 #[inline(never)]
-fn select<H: Files>(host: &H, kind: Kind, paths: [&'static CStr; 2]) -> Option<Vec<u8>> {
+fn select<H: Files>(host: &H, kind: Kind, paths: &[&'static CStr; 2]) -> Option<Vec<u8>> {
     let mut name = host.scratch(256)?;
     let mut dirs = paths.map(|path| Directory { path, count: 0 });
     let mut total = 0u16;
@@ -203,13 +203,13 @@ pub fn paint(host: &impl Files, kind: Kind, mut draw: impl FnMut(&CStr) -> bool)
             if draw(c"/sleep.bmp") {
                 return true;
             }
-            [c"/.sleep", c"/sleep"]
+            &[c"/.sleep", c"/sleep"]
         }
         Kind::Overlay => {
             if draw(c"/sleep-overlay.bmp") || draw(c"/sleep-overlay.png") {
                 return true;
             }
-            [c"/.sleep-overlay", c"/sleep-overlay"]
+            &[c"/.sleep-overlay", c"/sleep-overlay"]
         }
     };
     let Some(selected) = select(host, kind, paths) else {

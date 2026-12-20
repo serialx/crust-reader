@@ -121,10 +121,13 @@ pub fn composite<B: Bitmap, S: Scratch>(
     paint: impl FnOnce(&mut Frame, &mut S) -> Paint,
 ) -> Paint {
     let gray = !matches!(art, Overlay::Regular { gray: false });
+    // Borrow each frame in its result slot to keep a second copy off the sleep stack.
     match background {
         Background::Page { invert } => {
-            let mut frame = Frame::overlay(screen)?;
-            paint(&mut frame, scratch)?;
+            let Ok(ref mut frame) = Frame::overlay(screen) else {
+                return Err(Refused);
+            };
+            paint(frame, scratch)?;
             frame.show(panel, gray, invert, out)
         }
         Background::Cover { original, reopen } => {
@@ -139,7 +142,7 @@ pub fn composite<B: Bitmap, S: Scratch>(
             };
             let supported = panel.direct || panel.absolute;
             let gray = gray || (original.gray && screen.original(supported));
-            let frame = Frame::cover(
+            let Ok(ref frame) = Frame::cover(
                 screen,
                 original,
                 supported,
@@ -151,7 +154,9 @@ pub fn composite<B: Bitmap, S: Scratch>(
                     None
                 },
                 paint,
-            )?;
+            ) else {
+                return Err(Refused);
+            };
             frame.show(panel, gray, false, out)
         }
     }

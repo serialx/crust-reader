@@ -93,7 +93,7 @@ where
         screen: Screen,
         original: bool,
         native: bool,
-    ) -> Option<Paths> {
+    ) -> Paint<Paths> {
         file.release_probe();
         let card = self.card;
         Paths::make(
@@ -105,7 +105,6 @@ where
             card.gray_tag(),
             |bytes| card.hash(bytes),
         )
-        .ok()
     }
     fn exists(&self, p: &Paths) -> bool {
         self.card.exists(p.final_name())
@@ -144,7 +143,7 @@ fn wallpaper<C: Storage>(
     mut draw: impl FnMut(&CStr, &mut C::File, Source) -> Paint,
 ) -> bool {
     files::paint(card, Kind::Standard, |path| {
-        let Some(mut file) = card.open(path) else {
+        let Some(ref mut file) = card.open(path) else {
             return false;
         };
         custom(
@@ -153,7 +152,7 @@ fn wallpaper<C: Storage>(
                 card,
                 draw: &mut draw,
             },
-            &mut file,
+            file,
             screen,
             panel.direct || panel.absolute,
         )
@@ -194,18 +193,19 @@ impl<C: Storage, S: Scratch, D: Bands> Artwork<'_, C, S, D> {
     /// Call after book_owner::sleep::lookup returns and its codec loan closes.
     #[inline(never)]
     pub fn draw_cover(&mut self, path: &CStr, overlay: bool) -> Cover {
-        let file = open(self.card, path, Source::Ready).ok();
+        // Keep the file open through both attempts. Only the header goes to the painter.
+        let file = open(self.card, path, Source::Ready);
         band_cover(
             self,
-            file,
+            file.as_ref().ok().map(Bitmap::header),
             overlay,
             |a| a.out.reset_background(),
-            |a, f| {
-                a.overlay(Some((path, f.header())), false)
+            |a, h| {
+                a.overlay(Some(&(path, *h)), false)
                     .then_some(())
                     .ok_or(Refused)
             },
-            |a, f, pass| a.plain(path, f.header(), Source::Ready, pass),
+            |a, h, pass| a.plain(path, *h, Source::Ready, pass),
         )
     }
 
@@ -214,19 +214,19 @@ impl<C: Storage, S: Scratch, D: Bands> Artwork<'_, C, S, D> {
     }
 
     #[inline(never)]
-    fn overlay(&mut self, cover: Option<(&CStr, Header)>, invert: bool) -> bool {
+    fn overlay(&mut self, cover: Option<&(&CStr, Header)>, invert: bool) -> bool {
         files::paint(self.card, Kind::Overlay, |path| {
             self.layer(path, cover, invert).is_ok()
         })
     }
 
     #[inline(never)]
-    fn layer(&mut self, path: &CStr, cover: Option<(&CStr, Header)>, invert: bool) -> Paint {
+    fn layer(&mut self, path: &CStr, cover: Option<&(&CStr, Header)>, invert: bool) -> Paint {
         let card = self.card;
         let screen = self.screen;
         let background = match cover {
             None => Background::Page { invert },
-            Some((name, original)) => Background::Cover {
+            Some(&(name, original)) => Background::Cover {
                 original,
                 reopen: move || open(card, name, Source::Ready),
             },

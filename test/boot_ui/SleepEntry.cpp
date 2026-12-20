@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstring>
 #include <iostream>
 #include <memory>
@@ -14,6 +15,7 @@
 
 #define FREEINK_DRIVER_UC8253_X3 1
 #define CONFIG_IDF_TARGET_ESP32C3 1
+#define LOG_INF(...)
 #define LOG_ERR(...) abort()
 
 namespace {
@@ -24,7 +26,7 @@ XpUiSleepPlan before, after;
 bool entering;
 
 namespace residentpanel {
-constexpr int bandRows = 2;
+constexpr int bandRows = 80;
 }
 #include "rows.inc"
 
@@ -45,7 +47,8 @@ struct Saved {
     if (saved.pixels) return true;
     event("prepare");
     ++saved.opens;
-    if ((!saved.quick && has("xtc-changed")) || has("prepare") || (saved.opens == 2 && has("second"))) return false;
+    if ((!saved.quick && has("xtc") && has("xtc-changed")) || has("prepare") || (saved.opens == 2 && has("second")))
+      return false;
     saved.pixels.emplace();
     return true;
   }
@@ -73,7 +76,7 @@ struct Source {
     event(rows.allowChangedSource ? "quick" : repeat ? "repeat" : "once");
     if (has("capture") || (entering && has("recapture"))) return false;
     if (has("keyboard")) return captureKeyboard(rows);
-    if (has("fixed")) {
+    if (has("fixed") || (has("epub") && !repeat)) {
       adoptPixels(rows);
       return true;
     }
@@ -83,6 +86,7 @@ struct Source {
         [](void* p) { static_cast<Saved*>(p)->pixels.reset(); }};
     auto saved = std::make_unique<Saved>();
     saved->quick = rows.allowChangedSource;
+    if ((has("home") || has("list") || has("epub")) && !Saved::prepare(saved.get())) return false;
     rows.adopt(saved.release(), ops);
     return true;
   }
@@ -106,7 +110,7 @@ struct {
   void swapIdleResidentSource(bool& parked) {
     assert(parked);
     parked = false;
-    event("install");
+    event("swap");
   }
   void refreshVcom() { event("vcom"); }
 } display;
@@ -122,8 +126,16 @@ struct GfxRenderer {
   Orientation getOrientation() const { return Original; }
   void setOrientation(Orientation o) { event(o == Portrait ? "portrait" : "restore"); }
   void invertScreen() { event("invert"); }
-  void displayBuffer(int refresh) { event(refresh ? "clean" : "fast"); }
-  void displayGrayscaleBase(int) { event("gray"); }
+  void getOrientedViewableTRBL(int* top, int* right, int* bottom, int* left) const {
+    *top = *right = 0;
+    *bottom = has("landscape") ? 5 : 1;
+    *left = 2;
+  }
+  void displayBuffer(int refresh) {
+    if (refresh == 1 && has("x3")) event("hal-4-1");
+    event(refresh == 2 ? "hal-5-0" : refresh ? "hal-5-1" : "hal-5-2");
+  }
+  void displayGrayscaleBase(int) { event("hal-8-2"); }
 };
 // The shipping keyboard recipe owns the image and the detached physical rows.
 struct ListBandPresentation {
@@ -179,16 +191,29 @@ bool captureKeyboard(DetachedRows& rows) {
 struct SleepStandby {
   bool parked = false;
   ~SleepStandby() {
-    if (parked) event("discard");
+    if (parked) event("swap");
   }
 };
+namespace BoardConfig {
+struct Profile {
+  int cornerRadius, bottomCornerRadius;
+};
+Profile ACTIVE;
+}  // namespace BoardConfig
+#include "position.inc"
 struct SleepBackground {
   DetachedRows& rows;
   bool invert;
-  void present(GfxRenderer&) const {
+#include "copy.inc"
+  void present(GfxRenderer& renderer) const {
+    if (has("message-oom")) return;
+    uint8_t dest[3] = {255, 255, 255};
+    if (rows) copy(dest, rows.band(0, 3), 3);
+    std::cout << "background-" << unsigned(dest[0]) << " ";
     if (rows) paint(rows);
     event(rows ? "page" : "white");
     event(invert ? "inverse-message" : "message");
+    renderer.displayBuffer(0);
   }
 };
 struct {
@@ -205,13 +230,13 @@ struct {
   bool deviceIsX3() const { return has("x3"); }
 } gpio;
 namespace residentpanel {
-int height() { return 3; }
-int stride() { return 1; }
+int height() { return has("x3") ? 528 : 480; }
+int stride() { return has("x3") ? 99 : 100; }
 }  // namespace residentpanel
 struct HalFile {
   bool isOpen() const { return !has("open"); }
-  size_t write(const uint8_t*, size_t bytes) {
-    event(bytes == 2 ? "full" : "tail");
+  size_t write(const uint8_t* data, size_t bytes) {
+    std::cout << "write-" << bytes << "-" << unsigned(data[0]) << " ";
     return has("short") ? 0 : bytes;
   }
   bool close() {
@@ -221,7 +246,8 @@ struct HalFile {
 };
 struct Frame {
   const uint8_t* logicalBand(int y, int) {
-    static const uint8_t band[2]{};
+    static uint8_t band[8000];
+    memset(band, y ? 22 : 33, sizeof(band));
     return y && has("band") ? nullptr : band;
   }
   ~Frame() { event("uninstall"); }
@@ -254,7 +280,8 @@ struct ReaderPageRegistry {
 };
 #include "release.inc"
 void releaseSleepFontCaches(GfxRenderer&) { event("fonts"); }
-constexpr int STR_ENTERING_SLEEP = 1, STR_SLEEPING = 2, SLEEP_FRAME_FILE = 3, kSleepClean = 1;
+constexpr int STR_ENTERING_SLEEP = 1, STR_SLEEPING = 2, SLEEP_FRAME_FILE = 3;
+#define kSleepClean (has("metalio") ? 2 : 1)
 int tr(int id) { return id; }
 struct HalDisplay {
   static constexpr int FAST_REFRESH = 0;
@@ -264,6 +291,7 @@ struct Activity {
 };
 bool saveMoon(DetachedRows& underlay) {
   Frame frame;
+  GfxRenderer renderer;
 #include "save.inc"
 }
 // One directory candidate. The full directory and state traces live in reader_store_parity.
@@ -305,11 +333,16 @@ struct SleepActivity : Activity {
     if (view == XP_UI_BOOT_MOON) {
       assert(refresh == XP_UI_NONE && (data.underlay != nullptr) == display.usesBandPath());
       if (data.underlay) paint(*data.underlay);
-      event("moon");
+      const int height = has("landscape") ? residentpanel::height() : 8 * residentpanel::stride();
+      XpUiRect r{0, static_cast<int16_t>(height - 48), 48, 48};
+      BoardConfig::ACTIVE = {0, has("rounded") ? 19 : 0};
+      positionMoon(renderer, r);
+      std::cout << "moon-" << r.x << "-" << r.y << " ";
       return !has("moon") && (!data.underlay || saveMoon(*data.underlay));
     }
     if (view == XP_UI_BOOT_BLANK) {
       event(refresh == XP_UI_HALF ? "half-blank" : "blank");
+      if (!has("blank") && refresh == XP_UI_HALF) renderer.displayBuffer(1);
       return !has("blank");
     }
     assert(view == XP_UI_BOOT_SLEEP && data.subtitle == STR_SLEEPING);
@@ -371,7 +404,14 @@ int main() {
       auto& registry = *ReaderPageRegistry::current();
       registry.sleeping = true;
       if (!has("no-page")) registry.sleep = std::make_unique<ReaderPageRegistry::Page>();
-      if (!has("bootstrap")) activity.prepareForSleep();
+      if (!has("bootstrap")) {
+        event("guard");
+        activity.prepareForSleep();
+        auto* rows = activity.renderer.source.owner;
+        if (has("during-exit") && rows && rows->prepare()) paint(*rows);
+        event("exit");
+        event("unlock");
+      }
       if (display.usesBandPath() && !has("bootstrap")) assert(!registry.sleeping && !registry.sleep);
       entering = true;
       if (has("replace")) activity.renderer.source.owner = nullptr;

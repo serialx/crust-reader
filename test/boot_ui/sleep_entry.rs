@@ -6,13 +6,20 @@ use std::{
     path::PathBuf,
     process::{Command, Stdio},
 };
-use xp_ui::boot::{sleep_plan, SleepPlan, SleepRoute};
+use xp_ui::boot::{sleep, sleep_plan, SleepPlan};
 
+#[allow(dead_code, unexpected_cfgs)]
+#[path = "../../rust/crates/xp-ffi/src/app/sleep.rs"]
+mod entry;
 #[path = "../../rust/crates/xp-ui/src/boot/sleep_files.rs"]
 mod files;
-#[path = "../../rust/crates/xp-ui/src/boot/sleep.rs"]
-mod sleep;
+#[path = "../../rust/crates/xp-ffi/src/hal/display.rs"]
+mod hal;
 use sleep::{Capture, Cover, Host, Inputs, Recipe, Rows, Source};
+use xp_ui::{
+    boot::view,
+    scene::{Command as Draw, Kind, Rect},
+};
 
 thread_local! {
     static TRACE: RefCell<String> = const { RefCell::new(String::new()) };
@@ -88,15 +95,13 @@ impl Drop for Guard {
         event("unlock");
     }
 }
-#[derive(Default)]
-struct Standby(bool);
-impl Drop for Standby {
+struct Park;
+impl Drop for Park {
     fn drop(&mut self) {
-        if self.0 {
-            event("discard");
-        }
+        event("swap");
     }
 }
+type Standby = entry::Standby<(), Park>;
 
 struct Fake<'a> {
     flags: &'a str,
@@ -106,24 +111,66 @@ struct Fake<'a> {
     page: Cell<Option<ReaderPage>>,
 }
 impl Fake<'_> {
+    fn layout(&self) -> view::Layout {
+        let panel = self.panel();
+        let (w, h) = ((panel.stride * 8) as i16, panel.height as i16);
+        let (w, h) = if self.has("landscape") {
+            (w, h)
+        } else {
+            (h, w)
+        };
+        view::Layout {
+            screen: Rect { x: 0, y: 0, w, h },
+            line_height: 12,
+            ..Default::default()
+        }
+    }
+    fn moon_position(&self) {
+        let mut commands = [Draw::default()];
+        let view = entry::Boot::Moon {
+            bottom: if self.has("landscape") { 5 } else { 1 },
+            left: 2,
+            radius: if self.has("rounded") { 19 } else { 0 },
+        };
+        let rect = view
+            .build(self.layout(), &mut commands, |_, _, _| unreachable!())
+            .unwrap()
+            .commands[0]
+            .rect;
+        event(&format!("moon-{}-{}", rect.x, rect.y));
+    }
     fn has(&self, name: &str) -> bool {
         self.flags.split(',').any(|s| s == name)
     }
 }
 struct Frame<'a>(&'a Fake<'a>);
-impl sleep::Moon for Frame<'_> {
-    fn save(&mut self) -> bool {
-        event("open");
-        if self.0.has("open") {
-            return false;
+struct File {
+    short: bool,
+    close: bool,
+}
+impl sleep::FrameFile for File {
+    fn write(&mut self, bytes: &[u8]) -> usize {
+        event(&format!("write-{}-{}", bytes.len(), bytes[0]));
+        if self.short {
+            0
+        } else {
+            bytes.len()
         }
-        event("full");
-        let complete = !self.0.has("short") && !self.0.has("band");
-        if complete {
-            event("tail");
-        }
+    }
+    fn close(self) -> bool {
         event("close");
-        complete && !self.0.has("close")
+        self.close
+    }
+}
+impl sleep::Moon for Frame<'_> {
+    fn logical_band(&mut self, first: usize, count: usize) -> Option<&[u8]> {
+        if first != 0 && self.0.has("band") {
+            return None;
+        }
+        static FULL: [u8; 8000] = [33; 8000];
+        static TAIL: [u8; 8000] = [22; 8000];
+        let bytes = if first == 0 { &FULL } else { &TAIL };
+        bytes.get(..self.0.panel().stride * count)
     }
 }
 impl Drop for Frame<'_> {
@@ -188,7 +235,60 @@ impl Host for Fake<'_> {
         = Frame<'a>
     where
         Self: 'a;
+    type File = File;
+    type Installed<'a>
+        = ()
+    where
+        Self: 'a;
     type Recipe = Saved;
+    fn transfer(&self, kind: sleep::Transfer) {
+        use sleep::Transfer::*;
+        unsafe extern "C" fn dispatch(
+            _: *mut std::ffi::c_void,
+            op: hal::Op,
+            value: u32,
+            off: bool,
+            gray: u32,
+        ) -> u32 {
+            assert!(!off && gray == 0);
+            event(&format!("hal-{}-{value}", op as u32));
+            1
+        }
+        let (op, refresh) = match kind {
+            Fast => (5, 2),
+            GrayBaseFast => (8, 2),
+            Half => (5, 1),
+            Full => (5, 0),
+        };
+        assert!(unsafe {
+            hal::xp_hal_display_refresh(
+                std::ptr::null_mut(),
+                dispatch,
+                self.panel().x3,
+                op,
+                refresh,
+                false,
+                0,
+            )
+        });
+    }
+    fn panel(&self) -> sleep::Panel {
+        let x3 = self.has("x3");
+        sleep::Panel {
+            stride: if x3 { 99 } else { 100 },
+            height: if x3 { 528 } else { 480 },
+            band_rows: 80,
+            x3,
+            metalio: self.has("metalio"),
+        }
+    }
+    fn open_frame(&self) -> Option<File> {
+        event("open");
+        (!self.has("open")).then(|| File {
+            short: self.has("short"),
+            close: !self.has("close"),
+        })
+    }
     type ReaderPage = ReaderPage;
     type Guard = Guard;
     type Orientation = ();
@@ -214,7 +314,7 @@ impl Host for Fake<'_> {
             return None;
         }
         let status = [12, 51, 3]; // Clock, battery and orientation at capture.
-        if self.has("fixed") {
+        if self.has("fixed") || self.has("epub") && capture != Capture::Repeat {
             return Some(Page::Fixed(Pixels(status)));
         }
         if self.has("keyboard")
@@ -224,14 +324,14 @@ impl Host for Fake<'_> {
         }
         let recipe = Saved {
             capture,
-            changed: self.has("xtc-changed"),
+            changed: self.has("xtc-changed") && self.has("xtc"),
             fail: self.has("prepare"),
             second_failure: self.has("second"),
             opens: 0,
             status,
         };
-        if self.has("keyboard") {
-            return Page::keyboard(recipe);
+        if self.has("keyboard") || self.has("list") || self.has("home") || self.has("epub") {
+            return Page::prepared(recipe);
         }
         Some(Page::Repeatable {
             recipe,
@@ -297,16 +397,29 @@ impl Host for Fake<'_> {
     }
     fn reserve(&self, standby: &mut Standby, dark: bool) -> bool {
         event(if dark { "dark" } else { "light" });
-        standby.0 = !self.has("reserve");
-        standby.0
+        standby.reserve(
+            self.layout(),
+            dark,
+            |_, _, _| 48,
+            |commands, invert| {
+                assert_eq!(invert, dark);
+                assert_eq!(commands.len(), 4);
+                assert_eq!(commands[1].resource, view::LOGO);
+                assert_eq!(commands[3].resource, view::SUBTITLE);
+                (!self.has("reserve")).then(|| ((), Park))
+            },
+        )
     }
-    fn show_reserved(&self, standby: &mut Standby) {
-        assert!(standby.0);
-        standby.0 = false;
-        event("install");
-        event("clean");
+    fn swap_reserved(&self, standby: &mut Standby) {
+        standby.swap();
     }
-    fn message(&self, rows: &mut Page, invert: bool) {
+    fn message<'a>(&'a self, rows: &'a mut Page, invert: bool) -> Option<()> {
+        if self.has("message-oom") {
+            return None;
+        }
+        let mut dest = [0; 3];
+        assert!(rows.message_band(0, 3, &mut dest, invert));
+        event(&format!("background-{}", dest[0]));
         if matches!(rows, Page::Empty) {
             event("white");
         } else {
@@ -314,6 +427,7 @@ impl Host for Fake<'_> {
             event("page");
         }
         event(if invert { "inverse-message" } else { "message" });
+        Some(())
     }
     fn buffered_popup(&self, preserve: bool) {
         event(if preserve { "preserve" } else { "popup" });
@@ -323,7 +437,7 @@ impl Host for Fake<'_> {
     }
     fn moon<'a>(&'a self, rows: &'a mut Page) -> Option<Frame<'a>> {
         paint(rows);
-        event("moon");
+        self.moon_position();
         (!self.has("moon")).then(|| Frame(self))
     }
     fn frame_exists(&self) -> bool {
@@ -333,30 +447,22 @@ impl Host for Fake<'_> {
     fn remove_frame(&self) {
         event("remove");
     }
-    fn buffered_moon(&self) {
-        event("moon");
-        if !self.has("moon") {
-            event(if self.has("x3") { "gray" } else { "fast" });
-        }
+    fn buffered_moon(&self) -> bool {
+        self.moon_position();
+        !self.has("moon")
     }
-    fn blank(&self) -> bool {
+    fn blank(&self) -> Option<()> {
+        let mut commands = [Draw::default()];
+        let scene = entry::Boot::Blank
+            .build(self.layout(), &mut commands, |_, _, _| unreachable!())
+            .unwrap();
+        assert_eq!(scene.commands[0].kind, Kind::Clear as u8);
         event(if self.banded() { "half-blank" } else { "blank" });
-        if self.has("blank") {
-            return false;
-        }
-        if !self.banded() {
-            event("clean");
-        }
-        true
+        (!self.has("blank")).then_some(())
     }
-    fn buffered_default(&self, dark: bool) {
+    fn buffered_default(&self) -> bool {
         event("default");
-        if !self.has("default") {
-            if dark {
-                event("invert");
-            }
-            event("clean");
-        }
+        !self.has("default")
     }
     fn custom(&self) -> bool {
         files::paint(self, files::Kind::Standard, |path| {
@@ -430,10 +536,19 @@ fn native(input: &str) -> String {
     .unwrap();
     let boot =
         fs::read_to_string(root.join("src/activities/boot_sleep/BootUiActivity.cpp")).unwrap();
+    let position = &boot[boot.find("static void positionMoon(").unwrap()
+        ..boot.find("bool BootUiActivity::paintBootViewInto").unwrap()];
+    fs::write(dir.0.join("position.inc"), position).unwrap();
+    let copy = &source[source.find("  void copy(uint8_t* dest").unwrap()..];
+    fs::write(
+        dir.0.join("copy.inc"),
+        &copy[..copy.find("  bool present(").unwrap()],
+    )
+    .unwrap();
     let moon = &boot[boot.find("bool BootUiActivity::presentMoonScene(").unwrap()..];
     fs::write(
         dir.0.join("save.inc"),
-        &moon[moon.find("HalFile file;").unwrap()..moon.find("\n}").unwrap()],
+        &moon[moon.find("renderer.displayGrayscaleBase(").unwrap()..moon.find("\n}").unwrap()],
     )
     .unwrap();
     let rows = fs::read_to_string(root.join("lib/GfxRenderer/PresentationSource.h")).unwrap();
@@ -495,14 +610,20 @@ fn run(flags: &str, before: Inputs, after: Inputs) -> String {
         page: Cell::new((!flags.contains(",no-page,")).then(|| ReaderPage)),
     };
     {
-        let mut previous = Page::default();
+        let mut previous = entry::Entry::new();
         if !host.has("bootstrap") {
-            sleep::freeze(&host, &mut previous);
+            event("guard");
+            previous.freeze(&host);
+            if host.has("during-exit") && host.published.get().is_some() {
+                previous.replay(paint);
+            }
+            event("exit");
+            event("unlock");
         }
         event("enter");
         host.entering = true;
         host.inputs = after;
-        sleep::enter(&host, &mut previous);
+        previous.enter(&host);
     }
     if host.banded() && !host.has("bootstrap") {
         assert!(host.page.take().is_none());
@@ -540,8 +661,8 @@ fn native_sleep_order_and_failures() {
         "replace,recapture",
         "prepare",
         "fixed",
-        "xtc-changed",
-        "xtc-changed,replace",
+        "xtc,xtc-changed",
+        "xtc,xtc-changed,replace",
         "second",
         "cover,second",
         "keyboard",
@@ -556,7 +677,13 @@ fn native_sleep_order_and_failures() {
         "keyboard,busy",
         "busy,missing",
         "capture,busy",
+        "during-exit",
+        "during-exit,prepare",
+        "during-exit,replace",
+        "rounded",
         "reserve",
+        "message-oom",
+        "buffered,metalio",
         "blank",
         "cover",
         "art",
@@ -573,7 +700,7 @@ fn native_sleep_order_and_failures() {
         "bootstrap",
         "replace,changed",
         "buffered",
-        "buffered,usb,x3",
+        "buffered,usb",
         "buffered,moon",
         "buffered,blank",
         "buffered,cover,art",
@@ -594,8 +721,52 @@ fn native_sleep_order_and_failures() {
                         reader,
                         inverted,
                     };
-                    for fault in faults {
-                        let flags = format!(",{fault},{},", if reader { "reader" } else { "home" });
+                    for (fault, source, panel, orientation) in faults
+                        .iter()
+                        .flat_map(|&f| {
+                            ["x3", "x4"]
+                                .into_iter()
+                                .map(move |p| (f, "", p, "portrait"))
+                        })
+                        .chain(
+                            (if reader {
+                                ["epub", "xtc", "txt"]
+                            } else {
+                                ["home", "list", "keyboard"]
+                            })
+                            .into_iter()
+                            .flat_map(|source| {
+                                ["x3", "x4"].into_iter().flat_map(move |panel| {
+                                    ["portrait", "landscape"].into_iter().flat_map(
+                                        move |orientation| {
+                                            [
+                                                "",
+                                                "replace",
+                                                "prepare",
+                                                "open",
+                                                "short",
+                                                "close",
+                                                "band",
+                                                "cover",
+                                                "art",
+                                                "reserve",
+                                                "during-exit",
+                                                "xtc-changed",
+                                                "usb",
+                                                "second",
+                                            ]
+                                            .into_iter()
+                                            .map(move |f| (f, source, panel, orientation))
+                                        },
+                                    )
+                                })
+                            }),
+                        )
+                    {
+                        let flags = format!(
+                            ",{fault},{source},{panel},{orientation},{},",
+                            if reader { "reader" } else { "other" }
+                        );
                         let before = if fault == "replace,changed" {
                             Inputs {
                                 mode: 6,
@@ -623,4 +794,153 @@ fn native_sleep_order_and_failures() {
         assert_eq!(actual, reference, "{case}");
     }
     println!("{} paired sleep traces", traces.len());
+}
+
+#[test]
+fn owned_lists_detach_labels_validate_resources_and_replay_popups() {
+    let mut original = [Draw::default(); 5];
+    for (index, kind) in [
+        Kind::Clear,
+        Kind::TextHandle,
+        Kind::Bitmap,
+        Kind::Page,
+        Kind::TextHandle,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        original[index].kind = kind as u8;
+        original[index].resource = (index * 10) as u32;
+    }
+    let mut labels = [String::from("header"), String::from("title")];
+    let list = entry::List::capture(&original, 5, 19, |c| {
+        Some(labels[(c.resource / 10 % 2) as usize].clone())
+    })
+    .unwrap();
+    labels[1].clear();
+    assert_eq!(list.receipt, 19);
+    assert_eq!(list.leaves[0], "title");
+    assert_eq!(
+        list.commands.iter().map(|c| c.resource).collect::<Vec<_>>(),
+        [0, 1, 2, 3, 4]
+    );
+    assert!(entry::List::capture(&original, 6, (), |_| Some(())).is_none());
+    assert!(entry::List::capture(&original, 5, (), |c| (c.resource != 30).then_some(())).is_none());
+    original[1].kind = Kind::HintText as u8;
+    assert!(entry::List::capture(&original, 5, (), |_| Some(())).is_none());
+    let mut out = [0; 3];
+    assert!(entry::list_band(
+        [1, 2, 3],
+        &mut out,
+        Some(&[5, 9, 1]),
+        true,
+        |p, bytes| {
+            bytes[0] = bytes[0] * 2 + p;
+            true
+        }
+    ));
+    assert_eq!(out, [!51, !9, !1]);
+    assert!(!entry::list_band(
+        [1, 2, 3],
+        &mut out,
+        None,
+        false,
+        |p, _| {
+            assert_ne!(p, 3);
+            p != 2
+        }
+    ));
+}
+
+#[test]
+fn epub_shared_reopen_or_first_paint_only() {
+    struct Frozen;
+    impl Drop for Frozen {
+        fn drop(&mut self) {
+            event("drop-page");
+        }
+    }
+    impl entry::Page for Frozen {
+        fn height(&self) -> usize {
+            528
+        }
+        fn stride(&self) -> usize {
+            99
+        }
+        fn paint(&self, b: &mut [u8], y: u16, n: u16) {
+            assert_eq!(b.len(), 99 * usize::from(n));
+            b.fill((y / 80) as u8);
+        }
+    }
+    struct Saved(bool);
+    impl entry::SavedPage for Saved {
+        type Page = Frozen;
+        fn reopen(&self) -> Option<Frozen> {
+            event("reopen");
+            self.0.then_some(()).map(|_| Frozen)
+        }
+    }
+    for (repeat, shared, save, read, expected) in [
+        (false, false, true, true, "drop-page "),
+        (true, true, true, true, "drop-page "),
+        (true, false, false, true, "save drop-page "),
+        (true, false, true, false, "save drop-page reopen "),
+        (true, false, true, true, "save drop-page reopen drop-page "),
+    ] {
+        let mut rows = entry::Epub::capture(Frozen, repeat, shared, || {
+            event("save");
+            save.then_some(Saved(read))
+        })
+        .unwrap();
+        assert!(rows.band(480, 49).is_none());
+        assert!(rows.band(-1, 1).is_none());
+        assert!(rows.band(0, 81).is_none());
+        assert_eq!(rows.band(480, 48).unwrap(), [6; 4752]);
+        let mut next = Rows::Empty;
+        rows.release_pixels_into(&mut next);
+        rows.reset();
+        let restored = next.prepare();
+        assert_eq!(restored, repeat && (shared || save && read));
+        if restored {
+            assert_eq!(next.band(480, 48).unwrap(), [6; 4752]);
+        }
+        drop(next);
+        assert_eq!(TRACE.take(), expected);
+    }
+}
+
+#[test]
+fn recording_restores_orientation_on_refusal() {
+    use std::rc::Rc;
+    struct Device(Rc<Cell<u8>>);
+    impl entry::Recorder<Vec<u8>> for Device {
+        type Pixels = Pixels;
+        fn orientation(&self) -> u8 {
+            self.0.get()
+        }
+        fn set_orientation(&self, o: u8) {
+            self.0.set(o);
+        }
+        fn record(&mut self, saved: &mut Vec<u8>) -> Option<Pixels> {
+            assert_eq!(self.orientation(), 3);
+            saved.pop().map(|x| Pixels([x; 3]))
+        }
+        fn band(p: &mut Pixels, y: i32, n: i32) -> Option<&[u8]> {
+            Saved::band(p, y, n)
+        }
+        fn release_underlay(&mut self, _: &mut Vec<u8>) {
+            event("underlay");
+        }
+    }
+    let orientation = Rc::new(Cell::new(3));
+    let capture = entry::Recorded::capture(vec![9], Device(orientation.clone()));
+    orientation.set(1);
+    let mut rows = Rows::prepared(capture).unwrap();
+    assert_eq!(rows.band(0, 3), Some([9u8; 3].as_slice()));
+    assert_eq!(orientation.get(), 1);
+    let mut next = Rows::Empty;
+    rows.release_pixels_into(&mut next);
+    assert!(!next.prepare());
+    assert_eq!(orientation.get(), 1);
+    assert_eq!(TRACE.take(), "release-pixels underlay ");
 }

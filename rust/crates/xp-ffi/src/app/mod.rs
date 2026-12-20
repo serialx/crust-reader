@@ -2239,3 +2239,6 @@ fn network_log(app: &App, message: &[u8]) {
         )
     }
 }
+
+#[allow(dead_code)]
+mod sleep;

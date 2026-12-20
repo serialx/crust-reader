@@ -37,6 +37,11 @@ pub trait Recipe {
 
     /// Reopen with the original orientation and frozen status, before transfer.
     fn rebuild(&mut self) -> Option<Self::Pixels>;
+    /// Shared reader images keep their frozen page but release the strip.
+    /// Other recipes discard all physical data before opening artwork.
+    fn release_pixels(&mut self, pixels: Self::Pixels) {
+        drop(pixels);
+    }
     /// No allocation or storage reads during transfer.
     fn band(pixels: &mut Self::Pixels, first: i32, count: i32) -> Option<&[u8]>;
 }
@@ -58,8 +63,8 @@ impl<R: Recipe> Default for Rows<R> {
 }
 
 impl<R: Recipe> Rows<R> {
-    /// The keyboard must reproduce its receipt while the original owner is live.
-    pub fn keyboard(mut recipe: R) -> Option<Self> {
+    /// Lists and keyboards must reproduce their receipt while the original owner is live.
+    pub fn prepared(mut recipe: R) -> Option<Self> {
         let pixels = recipe.rebuild()?;
         Some(Self::Repeatable {
             pixels: Some(pixels),
@@ -94,13 +99,35 @@ impl<R: Recipe> Rows<R> {
         R::band(pixels, first, count)
     }
 
+    /// The popup inverts only a present background. An unavailable source
+    /// always produces white, including while leaving inverted mode.
+    pub fn message_band(&mut self, first: i32, count: i32, dest: &mut [u8], invert: bool) -> bool {
+        if matches!(self, Self::Empty) {
+            dest.fill(0xff);
+            return true;
+        }
+        let Some(source) = self.band(first, count).filter(|s| s.len() == dest.len()) else {
+            return false;
+        };
+        if invert {
+            for (to, from) in dest.iter_mut().zip(source) {
+                *to = !*from;
+            }
+        } else {
+            dest.copy_from_slice(source);
+        }
+        true
+    }
+
     pub fn reset(&mut self) {
         *self = Self::Empty;
     }
 
     pub fn release_pixels_into(&mut self, background: &mut Self) {
-        if let Self::Repeatable { pixels, .. } = self {
-            *pixels = None;
+        if let Self::Repeatable { pixels, recipe } = self {
+            if let Some(old) = pixels.take() {
+                recipe.release_pixels(old);
+            }
             core::mem::swap(self, background);
         }
     }

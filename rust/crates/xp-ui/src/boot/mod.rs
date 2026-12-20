@@ -586,3 +586,5 @@ pub fn xtc_overlay(
         reserved: [0; 3],
     }
 }
+
+pub mod sleep;

@@ -1007,6 +1007,73 @@ mod replay {
             drop(Box::from_raw(page));
         }
     }
+
+    // Keep private page types and the reference count inside their owner.
+    // These Rust-only loans never cross the legacy replay table.
+    #[allow(dead_code)]
+    mod sleep {
+        use super::*;
+        use crate::app::{
+            epub::band_geometry::BandGeometry,
+            sleep::{Page, Reader, SavedPage as Reopen},
+        };
+        use core::ptr::NonNull;
+
+        pub(in crate::app) struct Held(NonNull<FrozenPage>);
+        impl Drop for Held {
+            fn drop(&mut self) {
+                unsafe { xp_epub_release_page(self.0.as_ptr()) };
+            }
+        }
+        impl Page for Held {
+            fn stride(&self) -> usize {
+                BandGeometry::current().stride
+            }
+            fn height(&self) -> usize {
+                BandGeometry::current().height
+            }
+            fn paint(&self, bytes: &mut [u8], first: u16, count: u16) {
+                assert_eq!(bytes.len(), self.stride() * usize::from(count));
+                assert!(usize::from(first) + usize::from(count) <= self.height());
+                // Like EpubPageRows::band, a broken frozen-page promise is fatal.
+                assert!(unsafe { self.0.as_ref().paint(bytes.as_mut_ptr(), first, count) });
+            }
+        }
+
+        pub(in crate::app) struct Operands(Box<SavedPage>, u8);
+        impl Reopen for Operands {
+            type Page = Held;
+            fn reopen(&self) -> Option<Held> {
+                unsafe {
+                    let current = crate::page_render::gray::snapshot()?.glyphs.orientation;
+                    (self.0.leaves.render_orientation)(self.1);
+                    let result = xp_epub_page_reopen(&self.0);
+                    (self.0.leaves.render_orientation)(current);
+                    NonNull::new(result).map(Held)
+                }
+            }
+        }
+
+        impl Reader for EpubSession {
+            type Saved = Operands;
+            unsafe fn adopt_retained_page(page: NonNull<core::ffi::c_void>) -> Held {
+                Held(page.cast())
+            }
+            unsafe fn freeze_page_for_sleep(&self, lost_partial: &mut bool) -> Option<Held> {
+                NonNull::new(unsafe { xp_epub_freeze_page(self, lost_partial) }).map(Held)
+            }
+            unsafe fn save_page_for_sleep(&self) -> Option<Operands> {
+                unsafe {
+                    let saved = NonNull::new(xp_epub_page_operands(self))?;
+                    let saved = Box::from_raw(saved.as_ptr());
+                    Some(Operands(
+                        saved,
+                        crate::page_render::gray::snapshot()?.glyphs.orientation,
+                    ))
+                }
+            }
+        }
+    }
 }
 
 #[cfg(all(

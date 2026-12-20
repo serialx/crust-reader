@@ -104,6 +104,22 @@ def qualify(spec, functions, blocks, att, work, proof):
         bind(caller, target, f"rust/crates/xp-ffi/src/app/network_modes.rs:{line}")
         proof.setdefault("network mode slots", {})[target] = hex(slot)
 
+    # Network mode entry and exit log directly through App.epub.log.
+    # The frozen routes still name Activity's virtual lifecycle callbacks.
+    for label, route in spec["routes"].items():
+        if not label.startswith(("mode-enter-log-", "mode-exit-log-")):
+            continue
+        action = label.split("-")[1]
+        caller = "xp_ffi::app::network_modes::" + action
+        chain = route["segments"]
+        i = chain.index(caller) + 1
+        assert chain[i].startswith("ActivityManager::begin(")
+        assert chain[i + 1] == "Activity::on" + action.title() + "()"
+        log = one("rustEpubResources(", "::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN")
+        mode_slot(caller, log, "rustEpubResources(GfxRenderer&, MappedInputManager&)::leaves",
+                  296 // 4, 209 if action == "enter" else 217)
+        chain[i:i + 2] = [log]
+
     def vtable(owner, offset, target):
         line, = [s for s in symbols if s.endswith(" vtable for " + owner)]
         slot = int(line.split()[0], 16) + 8 + offset

@@ -171,7 +171,9 @@ def qualify(im, ph, render_chain, input_prefixes, logger_bytes, limits):
     # UITheme.cpp:51-74. Four LOG_DBG selections and one unconditional
     # allocation error. The release build retains only the latter.
     expected = {"OOM: Lyra theme"}
-    if "Activity::onEnter()" in im.blocks:
+    # src/main.cpp logs this independent LOG_DBG on every sleep entry.
+    # Activity::onEnter is no longer linked when all launches are Rust-owned.
+    if b"Entering deep sleep\n\0" in im.blob:
         expected.update("Using " + name + " theme" for name in ("Classic", "Lyra", "RoundedRaff", "Lyra 3 Covers"))
     assert sorted(t.strip() for t in formats) == sorted(expected), formats
     evidence["logger formats"] = formats

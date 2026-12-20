@@ -1704,19 +1704,19 @@
     ]
   },
   "xp_ffi::app::network_modes::enter": {
-    "source": "rust/crates/xp-ffi/src/app/network_modes.rs:116",
+    "source": "rust/crates/xp-ffi/src/app/network_modes.rs:209",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
-      "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#2}::_FUN(void*)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"
     ]
   },
   "xp_ffi::app::network_modes::exit": {
-    "source": "rust/crates/xp-ffi/src/app/network_modes.rs:119",
+    "source": "rust/crates/xp-ffi/src/app/network_modes.rs:217",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
-      "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#4}::_FUN(void*)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"
     ]
   },
   "xp_ffi::app::network_modes::input": {

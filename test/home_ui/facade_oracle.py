@@ -88,7 +88,7 @@ class FacadeRoutes(unittest.TestCase):
         basis = (HERE / 'file_actions.cpp').read_text()
         basis += '\nnamespace FsHelpers {\n' + extracted('lib/FsHelpers/FsHelpers.cpp', [
             'std::string extractFolderPath(', 'bool isSafePathComponent(']) + '}\n'
-        basis += extracted('src/util/BookCacheUtils.cpp', ['bool removeBookFile('])
+        basis += extracted('src/util/BookCacheUtils.cpp', ['static bool removeFileAndCache(', 'bool removeBookFile('])
         source = source.replace('// FILE_ACTIONS', limit + '\n' + basis)
         source += extracted(browser, [
             'std::string getFileExtension(const std::string& filename) {',

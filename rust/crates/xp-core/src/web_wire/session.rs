@@ -23,6 +23,10 @@ pub trait Sockets: Clock {
     type Handle: Copy;
     type Peer: Default;
     fn readable(&self, socket: Self::Handle) -> Io<bool>;
+    /// Serialized SD-to-socket copy on platforms with a native stream.
+    fn copy_file(&self, _socket: Self::Handle, _path: &core::ffi::CStr) -> bool {
+        false
+    }
     fn shutdown(&self, socket: Self::Handle) -> Io<()>;
     fn listen(&self, port: u16) -> Io<Self::Handle>;
     fn accept(&self, listener: Self::Handle, no_delay: bool) -> Io<Self::Handle>;
@@ -226,6 +230,9 @@ pub struct Http<'a, S: Sockets> {
 impl<S: Sockets> Http<'_, S> {
     pub fn connected(&self) -> bool {
         !self.tx.failed && self.tx.io.connected(self.tx.socket)
+    }
+    pub fn copy_file(&mut self, path: &core::ffi::CStr) -> bool {
+        self.flush().is_ok() && self.tx.io.copy_file(self.tx.socket, path)
     }
     pub fn suspend(&mut self, app: &mut impl Service) -> Result<()> {
         self.flush()?;

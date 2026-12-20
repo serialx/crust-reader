@@ -21,6 +21,7 @@ extern "C" {
     fn hal_web_udp(port: u16) -> i32;
     fn hal_web_receive_from(fd: i32, data: *mut u8, n: usize, peer: *mut Peer) -> i32;
     fn hal_web_send_to(fd: i32, data: *const u8, n: usize, peer: *const Peer) -> i32;
+    fn hal_web_copy_file(fd: i32, path: *const core::ffi::c_char) -> bool;
     fn hal_web_shutdown(fd: i32) -> i32;
     fn hal_web_close(fd: i32) -> i32;
 }
@@ -72,6 +73,9 @@ impl<C: Clock> Sockets for Network<C> {
     }
     fn send(&self, f: i32, b: &[u8]) -> Io<usize> {
         Ok(result(unsafe { hal_web_send(f, b.as_ptr(), b.len(), 0) })? as usize)
+    }
+    fn copy_file(&self, f: i32, path: &core::ffi::CStr) -> bool {
+        unsafe { hal_web_copy_file(f, path.as_ptr()) }
     }
     fn shutdown(&self, f: i32) -> Io<()> {
         result(unsafe { hal_web_shutdown(f) }).map(|_| ())

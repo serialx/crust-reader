@@ -6,6 +6,7 @@
 #include <Logging.h>
 #include <Xtc.h>
 #include <strings.h>
+#include <xp_web_storage.h>
 
 #include <cstring>
 
@@ -66,12 +67,20 @@ void sleepImageChanged(const char* path) {
   }
 }
 
-bool removeBookFile(const std::string& path) {
+static bool removeFileAndCache(const std::string& path) {
   const std::string cachePath = getBookCachePath(path);
   if (!Storage.remove(path.c_str())) return false;
   sleepImageChanged(path.c_str());
   if (!cachePath.empty() && Storage.exists(cachePath.c_str()) && !Storage.removeDir(cachePath.c_str())) {
     LOG_ERR("BookCache", "Failed to clear cache after deleting book: %s", cachePath.c_str());
   }
-  return ClippingStoreFacade::deleteForFilePath(path, "epub");
+  return true;
+}
+
+void xp_web_clear_cache(const char* path) { clearBookCache(path); }
+void xp_web_sleep_image_changed(const char* path) { sleepImageChanged(path); }
+bool xp_web_remove_file_and_cache(const char* path) { return removeFileAndCache(path); }
+
+bool removeBookFile(const std::string& path) {
+  return removeFileAndCache(path) && ClippingStoreFacade::deleteForFilePath(path, "epub");
 }

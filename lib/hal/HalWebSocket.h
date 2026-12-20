@@ -23,6 +23,7 @@ int hal_web_send(int fd, const uint8_t* data, size_t size, uint32_t timeoutMs);
 int hal_web_udp(uint16_t port);
 int hal_web_receive_from(int fd, uint8_t* data, size_t size, HalWebPeer* peer);
 int hal_web_send_to(int fd, const uint8_t* data, size_t size, const HalWebPeer* peer);
+bool hal_web_copy_file(int fd, const char* path);
 int hal_web_shutdown(int fd);
 int hal_web_close(int fd);
 }

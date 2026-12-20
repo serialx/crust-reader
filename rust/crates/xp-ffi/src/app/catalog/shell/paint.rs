@@ -241,8 +241,10 @@ mod bands {
         pub(super) header: *const c_void,
     }
 
-    // CatalogUiActivity::render freeze. Labels stay valid while the visit
-    // lock is held, through the panel transfer.
+    // CatalogUiActivity::render freeze. The bands resolve every label while
+    // they prepare, under the render's visit lock, and copy it into their
+    // plans. freeze drops the lock before the panel refresh, which reads no
+    // label (d5cff6ce4); a replay's caller keeps its own lock.
     pub(super) unsafe extern "C" fn resolve<S: Screen>(
         view: &View,
         c: &Command,

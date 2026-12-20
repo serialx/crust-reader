@@ -42,7 +42,7 @@ fn filename(name: &[u8]) -> &[u8] {
     CStr::from_bytes_until_nul(name).map_or(&[], CStr::to_bytes)
 }
 
-fn png(name: &[u8]) -> bool {
+pub fn png(name: &[u8]) -> bool {
     name.last_chunk::<4>()
         .is_some_and(|ext| ext.eq_ignore_ascii_case(b".png"))
 }
@@ -121,6 +121,7 @@ fn validate<H: Files>(
 
 // Keep a deferred last image on failure, including a directory that changed
 // since the count pass. Only a different image commits the tentative cycle.
+#[inline(never)]
 fn select<H: Files>(host: &H, kind: Kind, paths: [&'static CStr; 2]) -> Option<Vec<u8>> {
     let mut name = host.scratch(256)?;
     let mut dirs = paths.map(|path| Directory { path, count: 0 });

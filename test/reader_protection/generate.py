@@ -65,6 +65,11 @@ def generate(out):
         directory.mkdir(exist_ok=True)
         (directory/'book.bin').write_bytes(content)
     (out/'truncated.epub').write_bytes((out/'protected.epub').read_bytes()[:-22])
+    # A TXT with an empty cover href still reuses an existing sleep BMP.
+    text_cache = out / 'sleep.txt.cache'
+    text_cache.mkdir(exist_ok=True)
+    (text_cache / 'book.bin').write_bytes(cache)
+    (out / 'sleep.txt').write_bytes(b'T' * len(CHAPTER))
     (out/'sample.txt').write_bytes(b'A plain text book still takes the protection probe.\n')
     (out/'chapter.xhtml').write_bytes(CHAPTER)
 

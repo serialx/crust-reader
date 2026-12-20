@@ -148,6 +148,35 @@ fn native(input: &str) -> String {
     let dir = std::env::temp_dir().join(format!("sleep-pixels-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     fs::write(dir.join("painters.inc"), methods).unwrap();
+    let mut functions = String::new();
+    for name in [
+        "HalDisplay::GrayscaleMode sleepGrayscaleMode(",
+        "bool useOriginalCoverThresholds(",
+        "SleepActivity::BmpProbe SleepActivity::renderScreenReadyBmp(",
+        "SleepActivity::BmpProbe SleepActivity::renderBmpFile(",
+        "bool SleepActivity::renderCustomSleepBmp(",
+        "bool SleepActivity::renderSleepOverlayPath(",
+        "void SleepActivity::renderTransparentCustomSleepScreen(",
+        "bool SleepActivity::renderBookCoverFile(",
+    ] {
+        let body = &sleep[sleep.find(name).unwrap()..];
+        functions.push_str(&body[..body.find("\n}").unwrap() + 2]);
+        functions.push('\n');
+    }
+    let start = sleep
+        .find("constexpr char TRANSPARENT_SLEEP_ROOT_BMP")
+        .unwrap();
+    functions.insert_str(
+        0,
+        &sleep[start
+            ..sleep
+                .find("constexpr size_t MAX_SLEEP_FILE_NAME_LEN")
+                .unwrap()],
+    );
+    fs::write(dir.join("transactions.inc"), functions).unwrap();
+    assert!(Command::new("python3").arg("-B").arg("-c")
+        .arg("from fixtures import bitmap; from pathlib import Path; import sys; bitmap(Path(sys.argv[1]), overlay=True)")
+        .arg(dir.join("overlay.bmp")).current_dir(root.join("test/ui_screens")).status().unwrap().success());
     fs::write(dir.join("cases"), input).unwrap();
     let overlay = source("boot_sleep/SleepOverlayPixels.cpp");
     let mut planes = String::new();
@@ -165,6 +194,10 @@ fn native(input: &str) -> String {
         .arg("-std=c++20")
         .arg("-I")
         .arg(&dir)
+        .arg("-I")
+        .arg(root.join("lib/Memory"))
+        .arg("-I")
+        .arg(root.join("src/activities/boot_sleep"))
         .arg(root.join("test/boot_ui/SleepArt.cpp"))
         .arg("-o")
         .arg(&exe)
@@ -172,12 +205,17 @@ fn native(input: &str) -> String {
         .unwrap()
         .success());
     let result = Command::new(exe)
+        .current_dir(&dir)
         .stdin(Stdio::from(fs::File::open(dir.join("cases")).unwrap()))
         .output()
         .unwrap();
     assert!(result.status.success());
+    let result = String::from_utf8(result.stdout).unwrap();
+    let mut lines = result.split_inclusive('\n');
+    let hash = lines.next().unwrap().trim().parse().unwrap();
+    transactions::compare(&mut lines, fs::read(dir.join("overlay.bmp")).unwrap(), hash);
     fs::remove_dir_all(dir).unwrap();
-    String::from_utf8(result.stdout).unwrap()
+    lines.collect()
 }
 
 fn header(width: i32, height: i32, bpp: u16, top_down: bool) -> Header {
@@ -774,14 +812,15 @@ fn admitted_cover_cannot_reuse_page() {
             for failed in [false, true] {
                 let trace = RefCell::new(String::new());
                 let result = band_cover(
+                    &mut (),
                     admitted.then_some(()),
                     overlay,
-                    || trace.borrow_mut().push('R'),
-                    |_| {
+                    |_| trace.borrow_mut().push('R'),
+                    |_, _| {
                         trace.borrow_mut().push('O');
                         Err(Refused)
                     },
-                    |_, pass| {
+                    |_, _, pass| {
                         if pass == BitmapPass::Standalone {
                             trace.borrow_mut().push('B');
                         }
@@ -860,7 +899,7 @@ impl Wallpaper for Card {
     type Image<'a> = Source;
     fn parse<'a>(&self, _: &'a mut (), source: Source) -> Paint<(Source, Header, bool)>
     where
-        Self: 'a,
+        Self::File: 'a,
     {
         match source {
             Source::Ready => self.event("probe"),
@@ -878,7 +917,7 @@ impl Wallpaper for Card {
     fn complete(&self, _: &Source) -> bool {
         self.scenario != "short"
     }
-    fn paths(&self, _: &(), _: Screen, original: bool, native: bool) -> Option<()> {
+    fn paths(&self, _: &mut (), _: Screen, original: bool, native: bool) -> Option<()> {
         assert_eq!(original, self.original);
         assert!(!native);
         self.event("key");
@@ -920,7 +959,7 @@ impl Wallpaper for Card {
     fn remove_invalid(&self, _: &()) {
         self.event("remove");
     }
-    fn paint(&self, bitmap: Source, source: Source, paths: Option<&()>) -> Paint {
+    fn paint(&mut self, bitmap: Source, source: Source, paths: Option<&()>) -> Paint {
         assert_eq!(bitmap, source);
         assert_eq!(source == Source::Cache, paths.is_some());
         self.event("paint");
@@ -969,13 +1008,13 @@ fn custom_cache_transaction() {
                     "probe key exists create convert close rename unlink open retry paint ",
                 ),
             ] {
-                let card = Card {
+                let mut card = Card {
                     trace: RefCell::default(),
                     scenario,
                     original: supported && filter == Filter::None,
                 };
                 assert_eq!(
-                    custom(&card, &mut (), screen, supported).is_err(),
+                    custom(&mut card, &mut (), screen, supported).is_err(),
                     matches!(scenario, "invalid" | "refuse")
                 );
                 assert_eq!(card.trace.into_inner(), expected);
@@ -1163,3 +1202,6 @@ fn alpha_plane_bits() {
         assert_eq!(actual.as_slice(), bits.as_bytes());
     }
 }
+
+#[path = "sleep_transactions.rs"]
+mod transactions;

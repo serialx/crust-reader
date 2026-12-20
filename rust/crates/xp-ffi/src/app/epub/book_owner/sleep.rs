@@ -2,10 +2,11 @@
 use super::{app_abi, load, Text, XpEpubLeaves};
 use crate::app::{epub::session_book, home_books};
 use core::{ffi::c_void, ptr::NonNull};
+pub(in crate::app) use load::SleepCover;
 use xp_core::book::cache_key;
 
 #[derive(Clone, Copy)]
-enum Failure {
+pub(in crate::app) enum Failure {
     Unavailable,
     Load,
     Conversion,
@@ -14,17 +15,17 @@ enum Failure {
 /// # Safety
 /// The loan must own the exclusive source-cover context for the already resolved
 /// paths. Its destructor closes the context without looking the identity up again.
-unsafe trait Codec {
+pub(in crate::app) unsafe trait Codec {
     fn object(&mut self) -> NonNull<c_void>;
 }
 
 #[inline(never)]
-fn lookup<C: Codec>(
+pub(in crate::app) fn lookup<C: Codec>(
     resources: &'static app_abi::Resources,
     leaves: &'static XpEpubLeaves,
     now: unsafe extern "C" fn() -> u32,
     path: &Text,
-    mut cover: load::SleepCover,
+    mut cover: SleepCover,
     gray_tag: &[u8],
     open: impl FnOnce(&Text, &Text) -> Option<C>,
 ) -> Result<Text, Failure> {
@@ -38,7 +39,7 @@ fn lookup<C: Codec>(
                 .assign_parts(&[b"/.crosspoint", cache_key::key(hash, true, &mut key)])
                 .map_err(|_| Failure::Load)?;
             let mut book = home_books::Xtc::open(resources, path.bytes()).ok_or(Failure::Load)?;
-            if !book.sleep_cover(&cache) {
+            if !home_books::generate_sleep_cover(&mut book, &cache) {
                 return Err(Failure::Conversion);
             }
             output
@@ -86,5 +87,6 @@ fn lookup<C: Codec>(
     Ok(output)
 }
 
+#[cfg(feature = "chapter-test")]
 #[path = "../test_support/sleep_lookup.rs"]
 mod oracle;

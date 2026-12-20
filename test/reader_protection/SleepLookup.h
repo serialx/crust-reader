@@ -106,7 +106,9 @@ void reflowable(const std::string& source, const std::string& expected) {
       order.insert(order.end(), {legacy + "/sections", "remove"});
       if (state != Cache::RemoveFailed) order.push_back("rename");
     }
-    order.insert(order.end(), {"loan", "metadata", "release", "paint"});
+    order.insert(order.end(), {"loan", "metadata"});
+    if (source.ends_with(".txt")) order.push_back(cache + "/html/0.html");
+    order.insert(order.end(), {"release", "paint"});
     cachedCover = true;
     for (bool cropped : {false, true})
       for (bool original : {false, true}) {
@@ -120,9 +122,11 @@ void reflowable(const std::string& source, const std::string& expected) {
     order.pop_back();
     assert(events == order && bytes == expected && sleepAttempts == 1);
   }
-  run(false, source, 0, 0, 0, 1800002000);
-  protection_test::liveBook = nullptr;
-  assert(lookup(source, crop) == Result::LoadFailed && !sleepAttempts && events.back() == "release");
+  if (!source.ends_with(".txt")) {
+    run(false, source, 0, 0, 0, 1800002000);
+    protection_test::liveBook = nullptr;
+    assert(lookup(source, crop) == Result::LoadFailed && !sleepAttempts && events.back() == "release");
+  }
   leaves = saved;
   resources.path_exists = exists;
 }

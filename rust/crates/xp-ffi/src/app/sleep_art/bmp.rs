@@ -84,6 +84,8 @@ impl Placed {
         self.width != h.width || self.height != h.height || self.cropped
     }
 
+    // Keep the 256-byte column map off the file open and panel transfer routes.
+    #[inline(never)]
     pub fn read<S: Scratch>(
         &self,
         source: &mut impl Bitmap,

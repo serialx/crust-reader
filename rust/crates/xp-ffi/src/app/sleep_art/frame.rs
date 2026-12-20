@@ -1,7 +1,13 @@
 use super::{bmp::Placed, Bitmap, Filter, Header, Paint, Refused, Scratch, Screen, Vec};
-use crate::{image, png};
-use core::{ffi::c_void, ops::Range, ptr};
-use xp_core::image::{frame::Target, Config};
+#[cfg(feature = "display-uc8253")]
+use crate::image;
+use crate::png;
+use core::ops::Range;
+#[cfg(feature = "display-uc8253")]
+use core::{ffi::c_void, ptr};
+#[cfg(feature = "display-uc8253")]
+use xp_core::image::frame::Target;
+use xp_core::image::Config;
 
 /// A cover owns packed levels. An overlay owns sparse blocks with a separate
 /// coverage bit so an explicitly white pixel can erase the previous page.
@@ -269,6 +275,7 @@ impl Frame {
     /// # Safety
     /// The physical target lends valid, exclusive bytes for this band. It must
     /// not overlap the background or the packed source.
+    #[cfg(feature = "display-uc8253")]
     pub unsafe fn paint(
         &self,
         mut t: Target,
@@ -386,6 +393,7 @@ impl Png {
     /// # Safety
     /// The caller lends open PNG services through this decode, including the
     /// original progress/yield callback. Neither callback may reenter the frame.
+    #[cfg(feature = "display-uc8253")]
     pub unsafe fn decode<S: Scratch>(
         &self,
         io: &png::Services,
@@ -415,7 +423,7 @@ impl Png {
         let coverage = (frame.mask != 0).then_some(mask::<S> as unsafe extern "C" fn(_, _) -> _);
         let mut loan = Loan { frame, scratch };
         let ok = unsafe {
-            png::xp_png_overlay(
+            png::overlay::xp_png_overlay(
                 io,
                 &self.config,
                 ptr::from_mut(&mut loan).cast(),

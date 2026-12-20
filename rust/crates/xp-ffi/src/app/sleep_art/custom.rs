@@ -15,18 +15,18 @@ pub trait Wallpaper {
     type File;
     type Image<'a>
     where
-        Self: 'a;
+        Self::File: 'a;
     fn parse<'a>(
         &self,
         file: &'a mut Self::File,
         source: Source,
     ) -> Paint<(Self::Image<'a>, Header, bool)>
     where
-        Self: 'a;
+        Self::File: 'a;
     fn complete(&self, bitmap: &Self::Image<'_>) -> bool;
     fn paths(
         &self,
-        file: &Self::File,
+        file: &mut Self::File,
         screen: Screen,
         original: bool,
         native: bool,
@@ -45,10 +45,20 @@ pub trait Wallpaper {
     fn remove_temp(&self, paths: &Self::Paths);
     fn cached(&self, paths: &Self::Paths) -> Option<Self::File>;
     fn remove_invalid(&self, paths: &Self::Paths);
-    fn paint(&self, bitmap: Self::Image<'_>, source: Source, paths: Option<&Self::Paths>) -> Paint;
+    fn paint(
+        &mut self,
+        bitmap: Self::Image<'_>,
+        source: Source,
+        paths: Option<&Self::Paths>,
+    ) -> Paint;
 }
 
-pub fn custom<W: Wallpaper>(io: &W, file: &mut W::File, screen: Screen, supported: bool) -> Paint {
+pub fn custom<W: Wallpaper>(
+    io: &mut W,
+    file: &mut W::File,
+    screen: Screen,
+    supported: bool,
+) -> Paint {
     let native = {
         let (image, h, native) = io.parse(file, Source::Ready)?;
         if native && (h.width, h.height) == (screen.width, screen.height) {

@@ -326,6 +326,7 @@ impl Drop for ProtectionLoan {
     }
 }
 
-// The native sleep factory still supplies an Epub, not a resolved codec loan.
-#[cfg(all(feature = "chapter-test", not(feature = "app-test")))]
-mod sleep;
+// The native sleep factory stays live until the presentation cutover.
+#[cfg(not(feature = "app-test"))]
+#[allow(dead_code)]
+pub(in crate::app) mod sleep;

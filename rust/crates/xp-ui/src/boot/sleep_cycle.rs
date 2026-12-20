@@ -108,6 +108,7 @@ impl Cycle {
         }
     }
 
+    #[inline(never)]
     pub fn next(&mut self, files: NonZeroU16, random: &mut impl FnMut(u32) -> u32) -> u16 {
         let files = files.get();
         let total = u32::from(files);

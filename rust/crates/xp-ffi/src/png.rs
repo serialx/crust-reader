@@ -224,7 +224,7 @@ fn decode_rows(
 }
 
 #[cfg(feature = "display-uc8253")]
-mod overlay {
+pub(crate) mod overlay {
     use super::*;
 
     type Row = unsafe extern "C" fn(*mut c_void, i32) -> *mut u8;
@@ -367,6 +367,3 @@ pub unsafe extern "C" fn xp_png_sleep_header(header: *const u8, len: usize) -> b
     let bytes = slice::from_raw_parts(header, 29);
     png::sleep_header(bytes)
 }
-
-#[cfg(all(test, feature = "display-uc8253"))]
-pub(crate) use overlay::xp_png_overlay;

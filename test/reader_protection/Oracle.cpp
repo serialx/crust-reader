@@ -416,6 +416,7 @@ int main(int argc, char** argv) {
     assert(run(true, root + name, 0, 1, 0, 1800002000, true).opened);
     sleep_lookup::reflowable(root + name, expected);
   }
+  sleep_lookup::reflowable(root + "/sleep.txt", "");
   sleep_lookup::xtc(root + "/synthetic.xtc");
   for (size_t largest : {size_t(100000), size_t(65535)})
     for (const char* name : {"protected.epub", "plain.epub", "unsupported.epub", "bad-xml.epub", "truncated.epub",

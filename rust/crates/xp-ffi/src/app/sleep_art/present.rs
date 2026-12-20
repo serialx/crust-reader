@@ -26,25 +26,26 @@ pub enum Cover {
 
 /// Entry retains the previous page until the cover header was accepted.
 /// Failure after that point must never retry an overlay against the page.
-pub fn band_cover<B>(
+pub fn band_cover<T, B>(
+    target: &mut T,
     candidate: Option<B>,
     overlay: bool,
-    reset: impl FnOnce(),
-    compose: impl FnOnce(&B) -> Paint,
-    plain: impl FnOnce(&B, BitmapPass) -> Paint,
+    reset: impl FnOnce(&mut T),
+    compose: impl FnOnce(&mut T, &B) -> Paint,
+    plain: impl FnOnce(&mut T, &B, BitmapPass) -> Paint,
 ) -> Cover {
     let Some(book) = candidate else {
         return Cover::Unavailable;
     };
     if !overlay {
-        return if plain(&book, BitmapPass::Standalone).is_ok() {
+        return if plain(target, &book, BitmapPass::Standalone).is_ok() {
             Cover::Shown
         } else {
             Cover::Unavailable
         };
     }
-    reset();
-    if compose(&book).is_ok() || plain(&book, BitmapPass::OverlayFallback).is_ok() {
+    reset(target);
+    if compose(target, &book).is_ok() || plain(target, &book, BitmapPass::OverlayFallback).is_ok() {
         Cover::Shown
     } else {
         Cover::Default

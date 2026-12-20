@@ -56,3 +56,10 @@ fn zeroed(scratch: &mut impl Scratch, len: usize) -> Paint<Vec<u8>> {
     data.resize(len, 0);
     Ok(data)
 }
+
+mod cache;
+pub use cache::Paths;
+mod artwork;
+#[path = "../../../../xp-ui/src/boot/sleep_files.rs"]
+pub mod files;
+pub use artwork::*;

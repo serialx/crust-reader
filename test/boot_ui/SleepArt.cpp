@@ -66,8 +66,12 @@ auto makeUniqueNoThrow(size_t n) {
 #include "SleepPlanes.h"
 #include "painters.inc"
 
+// Uses the extracted alpha reader from painters.inc.
+#include "SleepTransactions.h"
+
 void pixel(void*, int x, int y, uint8_t level) { std::cout << "p" << x << "," << y << "," << int(level); }
 int main() {
+  transactions::run();
   planes();
   Bitmap b{};
   GfxRenderer screen{};

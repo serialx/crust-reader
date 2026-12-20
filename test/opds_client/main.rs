@@ -9,6 +9,10 @@ mod opds;
 // The shipping browser steps (opds/requests.rs) on the firmware module tree.
 #[path = "shipping.rs"]
 pub mod app;
+// The shared transfer module also declares the OTA receiver.
+mod ota {
+    pub type Sink = unsafe extern "C" fn(*mut core::ffi::c_void, *const u8, usize) -> bool;
+}
 mod settings {
     pub mod opds {
         // settings/browser.rs put_tokens is compared byte for byte with

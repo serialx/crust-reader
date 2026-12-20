@@ -2,6 +2,18 @@
 // stand-ins only for leaves that carry no credential decision: text
 // storage, the shell's status line, the radio pump and the store write.
 // requests.rs, shell/transfer.rs and shell/physical.rs compile unchanged.
+// Font updates share transfer.rs but must never run during an OPDS request.
+mod updates {
+    pub(super) struct Screen {
+        pub(super) cancel: core::cell::Cell<bool>,
+    }
+    impl Screen {
+        pub(super) unsafe fn pump(&self, _: u32, _: u32) {
+            unreachable!("font update progress in OPDS fixture")
+        }
+    }
+}
+
 pub mod resources {
     use std::alloc::{GlobalAlloc, Layout, System};
     // app::resources::Text in System memory, outside the meter: the old

@@ -6,6 +6,8 @@
 #include <HalStorage.h>
 #include <Memory.h>
 
+#include <cstddef>
+
 #include "CrossPointState.h"
 
 extern "C" HalFile* xp_native_sleep_directory(const char* path) {
@@ -18,7 +20,7 @@ extern "C" HalFile* xp_native_sleep_next(HalFile* dir) {
   return entry && *entry ? entry.release() : nullptr;
 }
 
-extern "C" bool xp_native_sleep_is_directory(HalFile* file) { return file->isDirectory(); }
+extern "C" bool xp_native_sleep_is_directory(const HalFile* file) { return file->isDirectory(); }
 
 extern "C" void xp_native_sleep_name(HalFile* file, char* dest, size_t capacity) { file->getName(dest, capacity); }
 
@@ -43,6 +45,12 @@ struct SleepBitmapHeader {
   size_t rowBytes;
   bool gray;
 };
+// Rust reads this record as #[repr(C)] sleep_art::bmp::Header.
+static_assert(offsetof(SleepBitmapHeader, width) == 0 && offsetof(SleepBitmapHeader, height) == 4 &&
+              offsetof(SleepBitmapHeader, bpp) == 8 && offsetof(SleepBitmapHeader, topDown) == 10 &&
+              offsetof(SleepBitmapHeader, rowBytes) == (sizeof(size_t) == 4 ? 12 : 16) &&
+              offsetof(SleepBitmapHeader, gray) == offsetof(SleepBitmapHeader, rowBytes) + sizeof(size_t) &&
+              sizeof(SleepBitmapHeader) == (sizeof(size_t) == 4 ? 20 : 32));
 
 extern "C" Bitmap* xp_native_sleep_bitmap(HalFile* file, bool dither, bool thresholds, SleepBitmapHeader* header,
                                           bool* native) {
@@ -59,9 +67,9 @@ extern "C" Bitmap* xp_native_sleep_bitmap(HalFile* file, bool dither, bool thres
 }
 
 extern "C" void xp_native_sleep_bitmap_drop(Bitmap* bitmap) { delete bitmap; }
-extern "C" bool xp_native_sleep_complete(Bitmap* bitmap) { return bitmap->hasCompletePixelData(); }
-extern "C" bool xp_native_sleep_seek_row(Bitmap* bitmap, int row) { return bitmap->seekUnditheredRow(row); }
-extern "C" bool xp_native_sleep_read_row(Bitmap* bitmap, uint8_t* dest, uint8_t* scratch) {
+extern "C" bool xp_native_sleep_complete(const Bitmap* bitmap) { return bitmap->hasCompletePixelData(); }
+extern "C" bool xp_native_sleep_seek_row(const Bitmap* bitmap, int row) { return bitmap->seekUnditheredRow(row); }
+extern "C" bool xp_native_sleep_read_row(const Bitmap* bitmap, uint8_t* dest, uint8_t* scratch) {
   return bitmap->readNextRow(dest, scratch) == BmpReaderError::Ok;
 }
 extern "C" bool xp_native_sleep_convert(HalFile* in, HalFile* out, bool crop, bool original) {

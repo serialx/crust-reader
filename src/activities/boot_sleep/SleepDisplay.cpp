@@ -5,6 +5,8 @@
 #include <HalGPIO.h>
 #include <I18n.h>
 
+#include <cstddef>
+
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "components/UITheme.h"
@@ -17,6 +19,15 @@ struct SleepFacts {
   bool direct, ssd, ultra, metalio;
   int16_t width, height;
 };
+// Rust reads this record as #[repr(C)] sleep_device::Facts.
+static_assert(offsetof(SleepFacts, mode) == 0 && offsetof(SleepFacts, quickAfterTimeout) == 1 &&
+              offsetof(SleepFacts, reader) == 2 && offsetof(SleepFacts, crop) == 3 &&
+              offsetof(SleepFacts, filter) == 4 && offsetof(SleepFacts, orientation) == 5 &&
+              offsetof(SleepFacts, readerOrientation) == 6 && offsetof(SleepFacts, direct) == 7 &&
+              offsetof(SleepFacts, ssd) == 8 && offsetof(SleepFacts, ultra) == 9 &&
+              offsetof(SleepFacts, metalio) == 10 && offsetof(SleepFacts, width) == 12 &&
+              offsetof(SleepFacts, height) == 14 && sizeof(SleepFacts) == 16);
+
 extern "C" void xp_native_sleep_facts(SleepFacts* out) {
   *out = {SETTINGS.sleepScreen,
           SETTINGS.quickResumeSleepScreen,

@@ -63,6 +63,12 @@ impl FilesIo for Tap {
     fn write(&mut self, path: &[u8], data: &[u8]) -> bool {
         self.0.write(path, data)
     }
+    fn memory(&self) {
+        self.0.memory()
+    }
+    fn out_of_memory(&self) -> bool {
+        self.0.out_of_memory()
+    }
 }
 impl Disk for Tap {
     type Directory = device::Directory;
@@ -109,6 +115,9 @@ impl Hal for Tap {
     }
     fn hidden(&self) -> bool {
         self.0.hidden()
+    }
+    fn reset_memory(&mut self) {
+        self.0.reset_memory()
     }
     fn install_file(
         &mut self,

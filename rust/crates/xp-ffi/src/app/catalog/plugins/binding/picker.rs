@@ -25,8 +25,10 @@ impl<C: Hal> Binding<'_, C> {
             .get(index + 1)
             .or_else(|| self.entries.get(index.checked_sub(1)?));
         Some(Removal {
-            directory: join(&[&entry.dir])?,
-            next: join(&[neighbor.map_or(&[][..], |e| e.name.as_slice())])?,
+            directory: self.vars.join(&[&entry.dir])?,
+            next: self
+                .vars
+                .join(&[neighbor.map_or(&[][..], |e| e.name.as_slice())])?,
         })
     }
 

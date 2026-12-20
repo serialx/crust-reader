@@ -15,6 +15,8 @@ struct Ledger {
     frees: usize,
     live: [*mut u8; 32],
     overflow: bool,
+    // While nonzero, allocations are neither counted nor denied.
+    paused: usize,
 }
 impl Ledger {
     const EMPTY: Self = Self {
@@ -27,6 +29,7 @@ impl Ledger {
         frees: 0,
         live: [ptr::null_mut(); 32],
         overflow: false,
+        paused: 0,
     };
 }
 std::thread_local! { static LEDGER: Cell<Ledger> = const { Cell::new(Ledger::EMPTY) }; }
@@ -40,6 +43,9 @@ fn update(f: impl FnOnce(&mut Ledger)) {
 pub(super) fn denied(layout: Layout) -> bool {
     let mut denied = false;
     update(|l| {
+        if l.paused > 0 {
+            return;
+        }
         if l.watched == Some(layout) {
             l.attempts += 1;
         }
@@ -119,5 +125,37 @@ impl Drop for Probe {
                 "watched allocation leaked"
             );
         });
+    }
+}
+
+/// Fault injection over every allocation of this thread: let `skip` pass,
+/// then deny one. `disarm` returns the allocations still to skip and
+/// whether the denial happened.
+pub(super) fn arm(skip: usize) {
+    update(|l| {
+        l.skip = skip;
+        l.deny = 1;
+        l.failures = 0;
+    });
+}
+pub(super) fn disarm() -> (usize, bool) {
+    let mut out = (0, false);
+    update(|l| {
+        out = (l.skip, l.failures != 0);
+        l.skip = 0;
+        l.deny = 0;
+        l.failures = 0;
+    });
+    out
+}
+/// Neither count nor deny the allocations of a test double while it lives.
+pub(super) struct Quiet;
+pub(super) fn quiet() -> Quiet {
+    update(|l| l.paused += 1);
+    Quiet
+}
+impl Drop for Quiet {
+    fn drop(&mut self) {
+        update(|l| l.paused -= 1);
     }
 }

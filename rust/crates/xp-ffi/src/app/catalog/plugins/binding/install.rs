@@ -53,8 +53,10 @@ impl<C: Hal> Hub for Binding<'_, C> {
         self.io.remove(&staged(file));
     }
     fn download(&mut self, file: &str) -> Result<(), Failure> {
-        let url =
-            join(&[b"https://pluginhub.crosspointreader.com/", file.as_bytes()]).ok_or(File)?;
+        let url = self
+            .vars
+            .join(&[b"https://pluginhub.crosspointreader.com/", file.as_bytes()])
+            .ok_or(File)?;
         self.io.install_file(&get(url), &staged(file))
     }
     fn remove_directory(&mut self) {
@@ -82,20 +84,21 @@ fn dest(doc: &Document, vars: &ContextVars) -> Result<Bytes, Failure> {
         if key != b"dest_dir" || value.is_empty() {
             continue;
         }
-        let mut path =
-            join(&[if value.starts_with(b"/") { b"" } else { b"/" }, value]).ok_or(File)?;
+        let mut path = vars
+            .join(&[if value.starts_with(b"/") { b"" } else { b"/" }, value])
+            .ok_or(File)?;
         while path.last() == Some(&b'/') {
             path.pop();
         }
-        if path.is_empty() || allowed(&path) {
+        if path.is_empty() || vars.allowed(&path) {
             return Ok(path);
         }
     }
-    join(&[&doc.dest]).ok_or(File)
+    vars.join(&[&doc.dest]).ok_or(File)
 }
 
 /// httpStatusDetail.
-fn status_detail(status: i32) -> Bytes {
+fn status_detail(vars: &ContextVars, status: i32) -> Bytes {
     let mut digits = [0u8; 12];
     let mut n = status.unsigned_abs();
     let mut at = digits.len();
@@ -108,12 +111,13 @@ fn status_detail(status: i32) -> Bytes {
         }
     }
     let sign: &[u8] = if status < 0 { b"-" } else { b"" };
-    join(&[b"HTTP ", sign, &digits[at..]]).unwrap_or_default()
+    vars.join(&[b"HTTP ", sign, &digits[at..]])
+        .unwrap_or_default()
 }
 /// httpFailureDetail: the status, plus the reason a JSON answer gives in
 /// "error" or "message", cut to 120 bytes on a UTF-8 boundary.
-fn failure_detail(status: i32, body: &[u8]) -> Bytes {
-    let mut detail = status_detail(status);
+fn failure_detail(vars: &ContextVars, status: i32, body: &[u8]) -> Bytes {
+    let mut detail = status_detail(vars, status);
     let Ok(doc) = crate::json::Value::parse(body, reader::MAX_DEPTH) else {
         return detail;
     };
@@ -127,9 +131,8 @@ fn failure_detail(status: i32, body: &[u8]) -> Bytes {
     let mut reason = Bytes::new();
     if field
         .text(|part| {
-            reason
-                .try_reserve(part.len())
-                .map_err(|_| reader::Error::Sink)?;
+            vars.reserve(reason.try_reserve(part.len()))
+                .ok_or(reader::Error::Sink)?;
             reason.extend_from_slice(part);
             Ok(())
         })
@@ -144,7 +147,7 @@ fn failure_detail(status: i32, body: &[u8]) -> Bytes {
             len -= 1;
         }
     }
-    if len > 0 && detail.try_reserve(2 + len).is_ok() {
+    if len > 0 && vars.reserve(detail.try_reserve(2 + len)).is_some() {
         detail.extend_from_slice(b": ");
         detail.extend_from_slice(&reason[..len]);
     }
@@ -155,13 +158,13 @@ fn item(r: &json::Row) -> Item<'_> {
     let [title, author, id, url, ..] = &r.fields;
     [id, title, author, url]
 }
-fn escape(raw: &[u8]) -> Result<Bytes, Failure> {
+fn escape(vars: &ContextVars, raw: &[u8]) -> Result<Bytes, Failure> {
     let mut out = Bytes::new();
     let n = cost(raw);
     if n > WIRE {
         return Err(TooLarge);
     }
-    out.try_reserve_exact(n).map_err(|_| File)?;
+    vars.reserve(out.try_reserve_exact(n)).ok_or(File)?;
     for &c in raw {
         if (33..127).contains(&c) {
             out.push(c)
@@ -217,7 +220,7 @@ impl<C: Hal> Binding<'_, C> {
     fn plugin(&self) -> Bytes {
         self.active
             .and_then(|i| self.entries.get(i))
-            .and_then(|e| join(&[&e.name]))
+            .and_then(|e| self.vars.join(&[&e.name]))
             .unwrap_or_default()
     }
 
@@ -225,7 +228,7 @@ impl<C: Hal> Binding<'_, C> {
     fn note(&mut self, failure: Failure) {
         if let Transfer(_, status) = failure {
             if status > 0 && !(200..300).contains(&status) {
-                self.detail = status_detail(status);
+                self.detail = status_detail(&self.vars, status);
             }
         }
     }
@@ -257,7 +260,7 @@ impl<C: Hal> Binding<'_, C> {
             None
         };
         let dir = installed
-            .or_else(|| join(&[&root, b"/", &sub]))
+            .or_else(|| self.vars.join(&[&root, b"/", &sub]))
             .ok_or(File)?;
         if self.io.exists(&dir) {
             if !self.io.directory(&dir) {
@@ -280,22 +283,28 @@ impl<C: Hal> Binding<'_, C> {
         };
         let mut done = Vec::new();
         let mut stage = |this: &mut Self| {
-            done.try_reserve_exact(row.files.len()).map_err(|_| File)?;
+            this.vars
+                .reserve(done.try_reserve_exact(row.files.len()))
+                .ok_or(File)?;
             for name in &row.files {
                 let rel = &name[name.iter().take_while(|&&c| c == b'/').count()..];
                 if cost(base) + sep.len() + cost(rel) > WIRE {
                     return Err(TooLarge);
                 }
-                let path = join(&[&dir, b"/", rel]).ok_or(File)?;
-                if rel.is_empty() || !allowed(&path) {
+                let path = this.vars.join(&[&dir, b"/", rel]).ok_or(File)?;
+                if rel.is_empty() || !this.vars.allowed(&path) {
                     return Err(File);
                 }
                 let parent = &path[..path.iter().rposition(|&v| v == b'/').ok_or(File)?];
                 if !this.io.exists(parent) {
                     this.io.mkdir(parent);
                 }
-                let url = escape(&join(&[base, sep, rel]).ok_or(File)?)?;
-                let staged = join(&[&path, b".new"]).ok_or(File)?;
+                let url = escape(&this.vars, &this.vars.join(&[base, sep, rel]).ok_or(File)?)?;
+                let staged = this.vars.join(&[&path, b".new"]).ok_or(File)?;
+                // No transfer after a step ran out of memory.
+                if this.out_of_memory() {
+                    return Err(File);
+                }
                 if let Err(e) = this.io.install_file(&get(url), &staged) {
                     this.note(e);
                     return Err(e);
@@ -367,7 +376,7 @@ impl<C: Hal> Binding<'_, C> {
                 }
             }
             if status > 0 {
-                self.detail = failure_detail(status, &body);
+                self.detail = failure_detail(&self.vars, status, &body);
             }
             return Err(Http(status));
         }
@@ -417,11 +426,16 @@ impl<C: Hal> Binding<'_, C> {
         if name.is_empty() || name.contains(&b'/') {
             return Err(File);
         }
-        let dest = join(&[&dir, b"/", &name]).ok_or(File)?;
-        if !allowed(&dest) {
+        let dest = self.vars.join(&[&dir, b"/", &name]).ok_or(File)?;
+        if !self.vars.allowed(&dest) {
             return Err(File);
         }
-        file.spec.url = escape(&file.spec.url)?;
+        file.spec.url = escape(&self.vars, &file.spec.url)?;
+        // A destination check that ran out of memory must not send the book
+        // elsewhere.
+        if self.out_of_memory() {
+            return Err(File);
+        }
         Ok((file, headers && doc.password, dest))
     }
 
@@ -469,7 +483,7 @@ impl<C: Hal> Binding<'_, C> {
             let vars = doc.variables(&self.vars, Some(item(row)));
             if let Some(path) = vars
                 .sidecar(&doc.sidecar_path, &hash, dest)
-                .filter(|p| allowed(p))
+                .filter(|p| self.vars.allowed(p))
             {
                 if let Some(body) = vars.sidecar(&doc.sidecar_body, &hash, dest) {
                     self.io.write(&path, &body);

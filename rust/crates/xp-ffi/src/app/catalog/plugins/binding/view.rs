@@ -191,7 +191,7 @@ impl<C: Hal> Binding<'_, C> {
                 };
                 if entry.directory {
                     let Ok(path) = Text::copy(&entry.row.fields[3]) else {
-                        return Action::Error;
+                        return Action::Memory;
                     };
                     visit.directory(s, path)
                 } else if self.has_details() {

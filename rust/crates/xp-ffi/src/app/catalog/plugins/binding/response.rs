@@ -97,11 +97,21 @@ fn xml_list(
 
 fn installed(io: &mut impl Hal, id: &[u8]) -> Option<Bytes> {
     let dir = find(io, id)?;
-    let raw = io.read(&join(&[&dir, b"/manifest.json"])?, 8192)?;
+    let Some(path) = join(&[&dir, b"/manifest.json"]) else {
+        io.memory();
+        return None;
+    };
+    let raw = io.read(&path, 8192)?;
     Some(
         Value::parse(&raw, MAX_DEPTH)
             .ok()
-            .and_then(|v| text(v.member(b"version"), b""))
+            .and_then(|v| match decoded(v.member(b"version"), b"") {
+                Err(true) => {
+                    io.memory();
+                    None
+                }
+                version => version.ok(),
+            })
             .unwrap_or_default(),
     )
 }
@@ -319,6 +329,12 @@ impl<C: Hal> Binding<'_, C> {
                 }
             },
         );
+        let memory = |pass: &Result<(), Error>| {
+            if *pass == Err(Error::Allocation) {
+                self.vars.memory.set(true)
+            }
+        };
+        memory(&first);
         details.found = first.is_ok() && metadata;
         if page.is_empty() {
             return Some(details);
@@ -336,12 +352,13 @@ impl<C: Hal> Binding<'_, C> {
                 }
             },
         );
+        memory(&second);
         details.found |= second.is_ok() && source.is_some();
         if let Some((path, format)) = source.filter(|(p, _)| !p.is_empty()) {
             let url = doc.details_url(&self.vars, [id, title, author, url], &path)?;
             let req = Spec {
                 url,
-                method: join(&[b"GET"])?,
+                method: self.vars.join(&[b"GET"])?,
                 ..Default::default()
             };
             let (status, body) = self.io.request(&req, 24576, None);

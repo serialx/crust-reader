@@ -1,13 +1,15 @@
 use super::*;
+use crate::app::home_test_allocator::quiet;
 use install::Failure;
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{BTreeMap, VecDeque},
     fmt::Write,
     rc::Rc,
 };
 use xp_ui::catalog::state::{BROWSING, DOWNLOADING, PLUGINS};
 
+mod memory;
 mod visit;
 
 type Trace = Rc<RefCell<Vec<usize>>>;
@@ -66,8 +68,40 @@ struct Card {
     reads: Vec<Bytes>,
     events: usize,
     table: Option<Box<Table>>,
+    // FilesIo::memory, as Device keeps it.
+    memory: Cell<bool>,
+    // A missing reply is a failed exchange instead of a test failure.
+    lenient: bool,
+}
+/// The allocation a device HAL step makes for its argument (device.rs `c`,
+/// the read buffer, the header list); a failure is noted as Device does.
+fn device_copy(memory: &Cell<bool>, n: usize) -> bool {
+    let mut copy = Vec::<u8>::new();
+    let ok = copy.try_reserve_exact(n).is_ok();
+    if !ok {
+        memory.set(true)
+    }
+    ok
+}
+/// openNextFile names, each copied as Directory::next does.
+struct Names {
+    names: std::vec::IntoIter<(Bytes, bool)>,
+    memory: *const Cell<bool>,
+}
+impl Iterator for Names {
+    type Item = (Bytes, bool);
+    fn next(&mut self) -> Option<(Bytes, bool)> {
+        let item = {
+            let _quiet = quiet();
+            self.names.next()?
+        };
+        device_copy(unsafe { &*self.memory }, item.0.len()).then_some(item)
+    }
 }
 impl Card {
+    fn path(&self, p: &[u8]) -> bool {
+        device_copy(&self.memory, p.len() + 1)
+    }
     fn call(&mut self, op: char) -> bool {
         self.ops.push(op);
         !self.deny.contains(&self.ops.len())
@@ -85,40 +119,71 @@ impl Card {
 }
 impl FilesIo for Card {
     fn read(&mut self, p: &[u8], n: usize) -> Option<Bytes> {
-        self.reads.push(p.to_vec());
-        self.fs.get(p).filter(|s| s.len() <= n).cloned()
+        if !self.path(p) {
+            return None;
+        }
+        let raw = {
+            let _quiet = quiet();
+            self.reads.push(p.to_vec());
+            self.fs.get(p).filter(|s| s.len() <= n).cloned()?
+        };
+        device_copy(&self.memory, raw.len()).then_some(raw)
     }
     fn write(&mut self, p: &[u8], value: &[u8]) -> bool {
+        if !self.path(p) {
+            return false;
+        }
+        let _quiet = quiet();
         if !self.call('w') {
             return false;
         }
         self.put(p, if value == b"installing" { b"i" } else { value });
         true
     }
+    fn memory(&self) {
+        self.memory.set(true)
+    }
+    fn out_of_memory(&self) -> bool {
+        self.memory.get()
+    }
 }
 impl Disk for Card {
-    type Directory = std::vec::IntoIter<(Bytes, bool)>;
+    type Directory = Names;
     fn open_dir(&mut self, p: &[u8]) -> Option<Self::Directory> {
+        if !self.path(p) {
+            return None;
+        }
+        let _quiet = quiet();
         let root = join(&[p, b"/"])?;
-        Some(
-            self.fs
-                .iter()
-                .filter_map(|(key, v)| {
-                    let name = key.strip_prefix(&root[..])?;
-                    (!name.contains(&b'/')).then(|| (name.to_vec(), v == b"d"))
-                })
-                .collect::<Vec<_>>()
-                .into_iter(),
-        )
+        let names = self
+            .fs
+            .iter()
+            .filter_map(|(key, v)| {
+                let name = key.strip_prefix(&root[..])?;
+                (!name.contains(&b'/')).then(|| (name.to_vec(), v == b"d"))
+            })
+            .collect::<Vec<_>>()
+            .into_iter();
+        Some(Names {
+            names,
+            memory: &self.memory,
+        })
     }
     fn exists(&mut self, p: &[u8]) -> bool {
-        self.fs.contains_key(p)
+        self.path(p) && self.fs.contains_key(p)
     }
 }
 impl Client for Card {
     fn request(&mut self, r: &Spec, n: usize, file: Option<&[u8]>) -> (i32, Bytes) {
+        if file.is_some_and(|p| !self.path(p)) || !device_copy(&self.memory, r.headers.len()) {
+            return (-1, vec![]);
+        }
+        let quiet = quiet();
         self.requests += 1;
-        let reply = self.replies.pop_front().expect("unexpected exchange");
+        let Some(reply) = self.replies.pop_front() else {
+            assert!(self.lenient, "unexpected exchange");
+            return (-1, vec![]);
+        };
         assert!((reply.check)(r, n, file));
         if reply.data.len() > n {
             return (-1, vec![]);
@@ -128,6 +193,11 @@ impl Client for Card {
             self.put(p, &reply.data);
             (reply.status, vec![])
         } else {
+            drop(quiet);
+            // transport::run copies the body out before the release.
+            if !device_copy(&self.memory, reply.data.len()) {
+                return (-1, vec![]);
+            }
             (reply.status, reply.data)
         }
     }
@@ -135,6 +205,10 @@ impl Client for Card {
 impl Hal for Card {
     type File = File;
     fn open(&mut self, p: &[u8]) -> Option<File> {
+        if !self.path(p) {
+            return None;
+        }
+        let _quiet = quiet();
         assert!(p == RESPONSE || p.ends_with(b"/README.md"));
         let raw = self.fs.get(p)?;
         let mut trace = self.trace.borrow_mut();
@@ -158,9 +232,17 @@ impl Hal for Card {
         self.closed = reuse.is_none()
     }
     fn remove(&mut self, p: &[u8]) -> bool {
+        if !self.path(p) {
+            return false;
+        }
+        let _quiet = quiet();
         self.call('x') && self.fs.remove(p).is_some()
     }
     fn mkdir(&mut self, p: &[u8]) -> bool {
+        if !self.path(p) {
+            return false;
+        }
+        let _quiet = quiet();
         if !self.call('m') {
             return false;
         }
@@ -168,9 +250,13 @@ impl Hal for Card {
         true
     }
     fn directory(&mut self, p: &[u8]) -> bool {
-        self.fs.get(p).is_some_and(|v| v == b"d")
+        self.path(p) && self.fs.get(p).is_some_and(|v| v == b"d")
     }
     fn rmdir(&mut self, p: &[u8], recursive: bool) -> bool {
+        if !self.path(p) {
+            return false;
+        }
+        let _quiet = quiet();
         if !self.call('r') {
             return false;
         }
@@ -184,6 +270,10 @@ impl Hal for Card {
         self.fs.remove(p).is_some()
     }
     fn replace(&mut self, s: &[u8], p: &[u8]) -> bool {
+        if !self.path(s) || !self.path(p) {
+            return false;
+        }
+        let _quiet = quiet();
         if !self.call('s') {
             return false;
         }
@@ -198,6 +288,10 @@ impl Hal for Card {
         self.hidden
     }
     fn install_file(&mut self, r: &RequestBytes, p: &[u8]) -> Result<(), Failure> {
+        if !device_copy(&self.memory, r.spec.headers.len()) {
+            return Err(Failure::File);
+        }
+        let _quiet = quiet();
         assert!(self.session.is_none() && r.spec.method == b"GET");
         self.files += 1;
         if !self.call('g') {
@@ -213,18 +307,30 @@ impl Hal for Card {
             code => Err(Failure::Transfer(1, code)),
         }
     }
-    fn downloaded(&mut self, _: &[u8], _: &[u8], _: &[u8]) {
-        self.events += 1
+    fn downloaded(&mut self, plugin: &[u8], dest: &[u8], title: &[u8]) {
+        if [plugin, dest, title].iter().all(|v| self.path(v)) {
+            self.events += 1
+        }
     }
     fn table(&mut self) -> *mut Table {
+        let _quiet = quiet();
         &mut **self.table.get_or_insert_with(|| Box::new(empty_table()))
     }
-    fn clear_book(&mut self, _: &[u8]) {}
+    fn clear_book(&mut self, dest: &[u8]) {
+        self.path(dest);
+    }
     fn sanitize(&self, name: &[u8]) -> Bytes {
+        if !device_copy(&self.memory, name.len()) {
+            return Bytes::new();
+        }
+        let _quiet = quiet();
         name.to_vec()
     }
     fn digest(&self, _: &[u8]) -> [u8; 32] {
         [b'a'; 32]
+    }
+    fn reset_memory(&mut self) {
+        self.memory.set(false)
     }
 }
 
@@ -450,7 +556,7 @@ fn hub_and_bundle_match_native_fault_matrix() {
                     let result = if hub == 1 {
                         super::super::install(&mut h)
                     } else {
-                        h.doc=Document::parse(br#"{"browse":{"url":"a"},"download":{"dest_dir":"/.crosspoint/plugins"}}"#,b"",&identity());
+                        h.doc=Document::parse(br#"{"browse":{"url":"a"},"download":{"dest_dir":"/.crosspoint/plugins"}}"#,b"",&h.vars);
                         h.bundle(&row)
                     };
                     let status = match result {

@@ -13,10 +13,11 @@ pub(super) fn context() -> ContextVars<'static> {
             ..Default::default()
         },
         credentials: Credentials::default(),
+        memory: Default::default(),
     }
 }
 pub(super) fn parse(raw: &[u8]) -> Document {
-    Document::parse(raw, b"/plugins/example", &context().identity).unwrap()
+    Document::parse(raw, b"/plugins/example", &context()).unwrap()
 }
 
 #[test]
@@ -40,7 +41,7 @@ fn manifest_and_dynamic_index() {
     assert_eq!(doc.index.headers[0].1, b"index");
     let raw=br#"{"data":[{"t":"invalid"},{"t":42,"n":{"id":5},"url":"/catalog","notice":{"once":true,"id":"bad/"}}]}"#;
     assert_eq!(
-        doc.update_lists(raw, b"https://example.invalid:8888/x", &ctx.identity),
+        doc.update_lists(raw, b"https://example.invalid:8888/x", &ctx),
         Some(2)
     );
     ctx.nav.list = Some(1);
@@ -51,15 +52,12 @@ fn manifest_and_dynamic_index() {
         r#"{{"data":[{}]}}"#,
         vec![r#"{"t":"a","url":"b"}"#; 65].join(",")
     );
-    assert_eq!(
-        doc.update_lists(data.as_bytes(), b"", &ctx.identity),
-        Some(65)
-    );
-    assert!(Document::parse(&[b' '; 8193], b"", &ctx.identity).is_none());
+    assert_eq!(doc.update_lists(data.as_bytes(), b"", &ctx), Some(65));
+    assert!(Document::parse(&[b' '; 8193], b"", &ctx).is_none());
     assert!(Document::parse(
         br#"{"browse":{"url":"a"},"download":{"dest_dir":"../d"}}"#,
         b"/plugins/p",
-        &ctx.identity
+        &ctx
     )
     .is_none());
 }

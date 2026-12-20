@@ -31,18 +31,23 @@ pub fn join(parts: &[&[u8]]) -> Option<Bytes> {
     Some(out)
 }
 
-pub fn allowed(path: &[u8]) -> bool {
+/// The plugin path check; None when its scratch cannot be allocated.
+fn allowed(path: &[u8]) -> Option<bool> {
     if !unsafe { xp_plugin_path_candidate(path.as_ptr(), path.len()) } {
-        return false;
+        return Some(false);
     }
     let path = c_prefix(path);
     let mut scratch = Bytes::new();
-    if scratch.try_reserve_exact(path.len() + 1).is_err() {
-        return false;
-    }
+    scratch.try_reserve_exact(path.len() + 1).ok()?;
     scratch.resize(path.len() + 1, 0);
     // The FAT check borrows separate, fully initialized scratch.
-    !unsafe { xp_sensitive_path(path.as_ptr(), path.len(), scratch.as_mut_ptr()) }
+    Some(!unsafe { xp_sensitive_path(path.as_ptr(), path.len(), scratch.as_mut_ptr()) })
+}
+impl ContextVars<'_> {
+    /// The plugin path check; a path refused for lack of memory is noted.
+    pub fn allowed(&self, path: &[u8]) -> bool {
+        self.reserve(allowed(path).ok_or(())).unwrap_or(false)
+    }
 }
 
 pub fn origin(url: &[u8]) -> &[u8] {
@@ -106,8 +111,7 @@ impl Document {
         if !(200..300).contains(&status) || body.len() > WIRE {
             return Err(status);
         }
-        self.update_lists(&body, &request.url, &vars.identity)
-            .ok_or(status)
+        self.update_lists(&body, &request.url, vars).ok_or(status)
     }
 
     pub fn browse(&self, vars: &mut ContextVars, io: &mut impl Client) -> i32 {

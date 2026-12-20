@@ -568,10 +568,10 @@ impl Catalog {
         true
     }
 
-    /// Publish; without memory for the copies, keep the state change and
-    /// fail with STR_MEMORY_ERROR.
+    /// Publish; when the step ran out of memory or there is no memory for
+    /// the copies, keep the state change and fail with STR_MEMORY_ERROR.
     fn show(&mut self, shell: &Shell<Self>, draft: Option<&Draft>, what: u8) -> bool {
-        if self.publish(shell, draft, what) {
+        if !self.host.take_memory() && self.publish(shell, draft, what) {
             return true;
         }
         if let Some(draft) = draft {
@@ -596,9 +596,10 @@ impl Catalog {
         }
     }
 
-    /// Run one model action.
+    /// Run one model action; the memory error when the step that chose it
+    /// ran out of memory.
     fn run(&mut self, shell: &Shell<Self>, action: Action) {
-        match action {
+        match self.host.settle(action) {
             Action::Stay => {}
             Action::Refresh => shell.request(false),
             Action::Home => shell.go_home(),
@@ -640,6 +641,7 @@ impl Catalog {
             Action::Invalid => shell.fail(STR_PLUGIN_MANIFEST_INVALID, b""),
             Action::Parse => shell.fail(STR_PARSE_FEED_FAILED, b""),
             Action::Error => shell.fail(STR_FETCH_FEED_FAILED, b""),
+            Action::Memory => shell.fail(STR_MEMORY_ERROR, b""),
         }
     }
 
@@ -706,7 +708,7 @@ impl Catalog {
     #[inline(never)]
     fn open_list(&mut self, shell: &Shell<Self>, index: usize) {
         match self.host.notice(index) {
-            Err(_) => shell.fail(STR_FETCH_FEED_FAILED, b""),
+            Err(action) => self.run(shell, action),
             Ok(None) => {
                 shell.rows(|_, state| state.current_list = index as i32);
                 self.start(shell);
@@ -752,6 +754,8 @@ impl Catalog {
     fn uninstall(&mut self, shell: &Shell<Self>, row: i32) {
         let state = shell.state(|s| *s);
         let Some(removal) = self.host.removal(&self.visit, &state, row) else {
+            // Stay, or the memory error when the copies failed.
+            self.run(shell, Action::Stay);
             return;
         };
         let index = row as usize - usize::from(self.visit.prompt);
@@ -779,11 +783,12 @@ impl Catalog {
 
     /// The README as a plain paged text view (xp_app_definition_open_native).
     #[inline(never)]
-    fn readme(&mut self, _shell: &Shell<Self>, index: usize) {
+    fn readme(&mut self, shell: &Shell<Self>, index: usize) {
         let Some(entry) = self.host.entries.get(index) else {
             return;
         };
         let Some(path) = join(&[&entry.dir, b"/README.md\0"]) else {
+            shell.fail(STR_MEMORY_ERROR, b"");
             return;
         };
         if path[..path.len() - 1].contains(&0) {
@@ -828,8 +833,11 @@ impl Catalog {
         if index >= self.host.rows.len() {
             return;
         }
-        let Some(found) = self.host.details(index) else {
-            shell.fail(STR_FETCH_FEED_FAILED, b"");
+        // A lookup that ran out of memory shows the memory error, not
+        // partial details.
+        let found = self.host.details(index);
+        let Some(found) = found.filter(|_| !self.host.out_of_memory()) else {
+            self.run(shell, Action::Error);
             return;
         };
         let app = shell.app();
@@ -973,14 +981,16 @@ impl Catalog {
             }
             Err(failure) => {
                 Self::merge(shell, &draft);
-                Self::auth_failed(shell, failure);
+                self.auth_failed(shell, failure);
             }
         }
     }
-    fn auth_failed(shell: &Shell<Self>, failure: AuthFailure) {
+    fn auth_failed(&mut self, shell: &Shell<Self>, failure: AuthFailure) {
         let message = match failure {
+            _ if self.host.take_memory() => STR_MEMORY_ERROR,
+            AuthFailure::Allocation => STR_MEMORY_ERROR,
             AuthFailure::Refused => STR_FETCH_FEED_FAILED,
-            _ => STR_PLUGIN_AUTH_FAILED,
+            AuthFailure::Authentication => STR_PLUGIN_AUTH_FAILED,
         };
         shell.fail(message, b"")
     }
@@ -999,7 +1009,11 @@ impl Catalog {
                 });
         self.challenge = Some(challenge);
         match result {
-            Ok(Action::Stay) => Self::merge(shell, &draft),
+            Ok(Action::Stay) => {
+                Self::merge(shell, &draft);
+                // Keep polling, or the memory error when the poll ran out.
+                self.run(shell, Action::Stay)
+            }
             Ok(action) => {
                 if self.show(shell, Some(&draft), LISTS) {
                     self.run(shell, action)
@@ -1007,7 +1021,7 @@ impl Catalog {
             }
             Err(failure) => {
                 Self::merge(shell, &draft);
-                Self::auth_failed(shell, failure)
+                self.auth_failed(shell, failure)
             }
         }
     }

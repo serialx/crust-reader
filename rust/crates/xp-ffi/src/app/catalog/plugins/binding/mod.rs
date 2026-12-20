@@ -58,6 +58,8 @@ pub trait Hal: Client + Disk {
     // the HAL's own state.
     fn table(&mut self) -> *mut Table;
     fn digest(&self, path: &[u8]) -> [u8; 32];
+    // Clear the FilesIo::memory note.
+    fn reset_memory(&mut self);
 }
 
 #[derive(Default)]
@@ -95,6 +97,7 @@ impl<'a, C: Hal> Binding<'a, C> {
                 identity,
                 nav: Navigation::default(),
                 credentials: Credentials::default(),
+                memory: Default::default(),
             },
             entries: Vec::new(),
             return_name: Bytes::new(),
@@ -106,6 +109,27 @@ impl<'a, C: Hal> Binding<'a, C> {
         }
     }
 
+    /// An allocation failed since the last `take_memory`.
+    fn out_of_memory(&self) -> bool {
+        self.vars.memory.get() || self.io.out_of_memory()
+    }
+    /// Read and clear the allocation-failure note of the last steps.
+    fn take_memory(&mut self) -> bool {
+        let memory = self.out_of_memory();
+        self.vars.memory.set(false);
+        self.io.reset_memory();
+        memory
+    }
+    /// The action to show: the memory error when a step ran out of memory,
+    /// whatever result that step fell back to.
+    fn settle(&mut self, action: Action) -> Action {
+        if self.take_memory() {
+            Action::Memory
+        } else {
+            action
+        }
+    }
+
     fn index(&mut self) -> Result<usize, i32> {
         self.doc.as_mut().ok_or(-1)?.index(&self.vars, &mut self.io)
     }
@@ -114,13 +138,13 @@ impl<'a, C: Hal> Binding<'a, C> {
         let nav = &mut self.vars.nav;
         nav.page = state.page;
         nav.list = usize::try_from(state.current_list).ok();
-        nav.query = join(&[visit.query.bytes()]).ok_or(Action::Error)?;
-        nav.xml_path = join(&[visit.xml_path.bytes()]).ok_or(Action::Error)?;
+        nav.query = join(&[visit.query.bytes()]).ok_or(Action::Memory)?;
+        nav.xml_path = join(&[visit.xml_path.bytes()]).ok_or(Action::Memory)?;
         let result = visit.fetch(self);
         visit
             .xml_path
             .assign(&self.vars.nav.xml_path)
-            .map_err(|_| Action::Error)?;
+            .map_err(|_| Action::Memory)?;
         result?;
         if !self.reparse_response() {
             return Err(Action::Parse);
@@ -141,7 +165,7 @@ impl<C: Hal> Catalog for Binding<'_, C> {
         self.entries = scan(&mut self.io);
         describe(&mut self.entries, &mut self.io);
         let installed = find(&mut self.io, b"pluginhub")
-            .and_then(|dir| join(&[&dir, b"/device.json"]))
+            .and_then(|dir| self.vars.join(&[&dir, b"/device.json"]))
             .is_some_and(|p| self.io.exists(&p));
         (installed, self.io.hidden())
     }
@@ -171,10 +195,12 @@ impl<C: Hal> Catalog for Binding<'_, C> {
             return None;
         }
         // Back from a failed manifest load also restores this catalog.
-        self.return_name = join(&[&e.name])?;
+        self.return_name = self.vars.join(&[&e.name])?;
         self.active = Some(index);
-        let raw = self.io.read(&join(&[&e.dir, b"/device.json"])?, 8192)?;
-        let doc = Document::parse(&raw, &e.dir, &self.vars.identity)?;
+        let raw = self
+            .io
+            .read(&self.vars.join(&[&e.dir, b"/device.json"])?, 8192)?;
+        let doc = Document::parse(&raw, &e.dir, &self.vars)?;
         let manifest = Manifest {
             lists: doc.lists.len(),
             dynamic: !doc.index.url.is_empty(),
@@ -191,7 +217,12 @@ impl<C: Hal> Catalog for Binding<'_, C> {
                 self.more = more;
                 true
             }
-            Err(_) => false,
+            Err(error) => {
+                if error == Error::Allocation {
+                    self.vars.memory.set(true)
+                }
+                false
+            }
         }
     }
     fn item_count(&self) -> usize {
@@ -208,7 +239,7 @@ impl<C: Hal> Catalog for Binding<'_, C> {
         if !e.readme {
             return None;
         }
-        let mut file = self.io.open(&join(&[&e.dir, b"/README.md"])?)?;
+        let mut file = self.io.open(&self.vars.join(&[&e.dir, b"/README.md"])?)?;
         // Match xp_hal_read_string. A directory has no readable file size.
         let size = file.file_size()?;
         if size == 0 || size > limit || self.io.largest_block() < size.checked_add(512)? {
@@ -247,14 +278,15 @@ struct Notice {
 }
 impl<C: Hal> Binding<'_, C> {
     fn marker_dir(&self, dir: &[u8]) -> Option<Bytes> {
-        join(&[b"/.crosspoint/notice_", &self.io.digest(dir)])
+        self.vars
+            .join(&[b"/.crosspoint/notice_", &self.io.digest(dir)])
     }
     fn notice_marker(&self, id: &[u8]) -> Option<(Bytes, Bytes)> {
         if id.is_empty() {
             return None;
         }
         let dir = self.marker_dir(&self.entries.get(self.active?)?.dir)?;
-        let path = join(&[&dir, b"/", &self.io.digest(id), b".ok"])?;
+        let path = self.vars.join(&[&dir, b"/", &self.io.digest(id), b".ok"])?;
         Some((dir, path))
     }
     fn notice(&mut self, index: usize) -> Result<Option<Notice>, Action> {

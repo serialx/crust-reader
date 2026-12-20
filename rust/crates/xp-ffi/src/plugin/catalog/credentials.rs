@@ -8,6 +8,13 @@ use core::ptr::{addr_of_mut, null};
 pub trait FilesIo {
     fn read(&mut self, path: &[u8], limit: usize) -> Option<Bytes>;
     fn write(&mut self, path: &[u8], data: &[u8]) -> bool;
+    /// Note an allocation failure of a file step (ContextVars::memory for
+    /// the HAL); the step still returns its failure value.
+    fn memory(&self) {}
+    /// `memory` was called since the binding last took the note.
+    fn out_of_memory(&self) -> bool {
+        false
+    }
 }
 
 // First field has the same address as File, so Files::view can read both
@@ -100,8 +107,17 @@ unsafe extern "C" fn field(p: Context, key: bool) -> Context {
     core::ptr::from_mut(if key { k } else { v }).cast()
 }
 
-unsafe extern "C" fn prepare<C: Client>(p: Context, _: Context, out: *mut Transport) -> bool {
+unsafe extern "C" fn prepare<C: Client + FilesIo>(
+    p: Context,
+    _: Context,
+    out: *mut Transport,
+) -> bool {
     let g = &mut *p.cast::<Grant<'_, '_, C>>();
+    // No grant request after a step ran out of memory (a token read that
+    // failed is not a missing token); the screen shows the memory error.
+    if (*g.io).out_of_memory() || (*g.vars).memory.get() {
+        return false;
+    }
     g.request = g.doc.expand(&*g.vars, &g.doc.auth, None, None);
     if g.request.is_none() {
         g.refused = true;
@@ -153,6 +169,7 @@ unsafe extern "C" fn set(_: i32) -> i32 {
 impl Document {
     pub fn save<C: FilesIo>(&self, io: &mut C, value: &[u8]) -> bool {
         let Some(name) = join(&[&self.token_file]) else {
+            io.memory();
             return false;
         };
         let file = File {
@@ -160,15 +177,19 @@ impl Document {
             io: io as *mut C,
         };
         let mut buf = Bytes::new();
-        unsafe {
-            xp_plugin_save_token(
+        let saved = unsafe {
+            save_token(
                 &files::<C>(),
                 addr_of_mut!(buf).cast(),
                 core::ptr::from_ref(&file).cast(),
                 Span::new(&self.token_path),
                 Span::new(value),
             )
-        }
+        };
+        saved.unwrap_or_else(|()| {
+            io.memory();
+            false
+        })
     }
 
     pub fn authorize<C: Client + FilesIo>(
@@ -180,7 +201,7 @@ impl Document {
         let io = io as *mut C;
         let path = |s: &[u8]| {
             Ok::<_, i32>(File {
-                name: join(&[s]).ok_or(-1)?,
+                name: vars.join(&[s]).ok_or(-1)?,
                 io,
             })
         };

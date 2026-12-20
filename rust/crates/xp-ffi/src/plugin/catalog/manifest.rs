@@ -2,36 +2,54 @@
 //! views as the plugin policy. Missing and explicit null differ for requires.
 use super::*;
 
-pub fn text(v: Value, default: &[u8]) -> Option<Bytes> {
+/// A string member, or `default` for another kind. Err(true) when it
+/// cannot be allocated.
+pub fn decoded(v: Value, default: &[u8]) -> Result<Bytes, bool> {
     if v.kind == Kind::String {
-        device_code::variant(v).ok()
+        device_code::variant(v).map_err(|f| f == Failure::Allocation)
     } else {
-        join(&[default])
+        join(&[default]).ok_or(true)
     }
 }
-fn field(v: Value, key: &[u8]) -> Option<Bytes> {
-    text(v.member(key), b"")
+impl ContextVars<'_> {
+    /// `decoded`, noting an allocation failure.
+    fn text(&self, v: Value, default: &[u8]) -> Option<Bytes> {
+        decoded(v, default)
+            .map_err(|memory| self.memory.set(self.memory.get() | memory))
+            .ok()
+    }
+    fn field(&self, v: Value, key: &[u8]) -> Option<Bytes> {
+        self.text(v.member(key), b"")
+    }
+    /// A device-code decode, noting an allocation failure.
+    fn device<T>(&self, r: Result<T, Failure>) -> Option<T> {
+        r.map_err(|f| {
+            self.memory
+                .set(self.memory.get() | (f == Failure::Allocation))
+        })
+        .ok()
+    }
 }
 
-fn headers(v: Value) -> Option<Fields> {
+fn headers(c: &ContextVars, v: Value) -> Option<Fields> {
     let mut out = Fields::new();
     v.unique_members(|k, v| {
-        out.try_reserve(1).map_err(|_| Error::Sink)?;
+        c.reserve(out.try_reserve(1)).ok_or(Error::Sink)?;
         out.push((
-            join(&[c_prefix(&k.decoded()?)]).ok_or(Error::Sink)?,
-            text(v, b"").ok_or(Error::Sink)?,
+            c.join(&[c_prefix(&k.decoded()?)]).ok_or(Error::Sink)?,
+            c.text(v, b"").ok_or(Error::Sink)?,
         ));
         Ok(())
     })
     .ok()?;
     Some(out)
 }
-fn spec(v: Value, method: &[u8]) -> Option<Spec> {
+fn spec(c: &ContextVars, v: Value, method: &[u8]) -> Option<Spec> {
     Some(Spec {
-        url: field(v, b"url")?,
-        method: text(v.member(b"method"), method)?,
-        body: field(v, b"body")?,
-        headers: headers(v.member(b"headers"))?,
+        url: c.field(v, b"url")?,
+        method: c.text(v.member(b"method"), method)?,
+        body: c.field(v, b"body")?,
+        headers: headers(c, v.member(b"headers"))?,
     })
 }
 
@@ -63,13 +81,15 @@ impl Identity<'_> {
             && (requires.is_empty()
                 || csv(requires).all(|r| !r.is_empty() && csv(self.capabilities).any(|c| r == c)))
     }
+}
+impl ContextVars<'_> {
     fn supports(&self, v: Value) -> bool {
         v.bytes.is_empty()
             || (v.kind == Kind::Array
                 && v.elements().enumerate().all(|(i, c)| {
                     i < 32
-                        && text(c, b"").is_some_and(|cap| {
-                            !cap.is_empty() && csv(self.capabilities).any(|k| k == cap)
+                        && self.text(c, b"").is_some_and(|cap| {
+                            !cap.is_empty() && csv(self.identity.capabilities).any(|k| k == cap)
                         })
                 }))
     }
@@ -86,7 +106,7 @@ pub struct List {
     pub confirm: Bytes,
     pub cancel: Bytes,
 }
-fn lists(array: Value, identity: &Identity, mapping: Option<&[Bytes; 4]>) -> Option<Vec<List>> {
+fn lists(c: &ContextVars, array: Value, mapping: Option<&[Bytes; 4]>) -> Option<Vec<List>> {
     let mut out = Vec::new();
     for row in array.elements() {
         if mapping.is_some() && out.len() == 64 {
@@ -94,14 +114,14 @@ fn lists(array: Value, identity: &Identity, mapping: Option<&[Bytes; 4]>) -> Opt
         }
         let value =
             |i: usize, k: &[u8]| mapping.map_or_else(|| row.member(k), |m| resolve(row, &m[i]));
-        if !identity.supports(value(3, b"requires")) {
+        if !c.supports(value(3, b"requires")) {
             continue;
         }
         let get = |i, k| {
             if mapping.is_some() || i == 2 {
-                device_code::variant(value(i, k)).ok()
+                c.device(device_code::variant(value(i, k)))
             } else {
-                text(value(i, k), b"")
+                c.text(value(i, k), b"")
             }
         };
         let title = get(0, b"title")?;
@@ -111,7 +131,7 @@ fn lists(array: Value, identity: &Identity, mapping: Option<&[Bytes; 4]>) -> Opt
             continue;
         }
         let n = row.member(b"notice");
-        let mut notice_id = field(n, b"id")?;
+        let mut notice_id = c.field(n, b"id")?;
         if n.member(b"once").kind != Kind::Bool(true)
             || notice_id.len() > 64
             || !notice_id
@@ -120,17 +140,17 @@ fn lists(array: Value, identity: &Identity, mapping: Option<&[Bytes; 4]>) -> Opt
         {
             notice_id.clear()
         }
-        out.try_reserve(1).ok()?;
+        c.reserve(out.try_reserve(1))?;
         out.push(List {
             title,
             url,
             id,
-            body: field(row, b"body")?,
+            body: c.field(row, b"body")?,
             notice_id,
-            heading: field(n, b"title")?,
-            message: field(n, b"message")?,
-            confirm: field(n, b"confirm")?,
-            cancel: field(n, b"cancel")?,
+            heading: c.field(n, b"title")?,
+            message: c.field(n, b"message")?,
+            confirm: c.field(n, b"confirm")?,
+            cancel: c.field(n, b"cancel")?,
         });
     }
     Some(out)
@@ -178,40 +198,40 @@ pub struct Document {
 }
 
 impl Document {
-    pub fn parse(raw: &[u8], dir: &[u8], identity: &Identity) -> Option<Self> {
+    pub fn parse(raw: &[u8], dir: &[u8], c: &ContextVars) -> Option<Self> {
         if raw.len() > 8192 {
             return None;
         }
         let doc = Value::parse(raw, MAX_DEPTH).ok()?;
         let path = |v: Value| {
-            let p = text(v, b"")?;
+            let p = c.text(v, b"")?;
             if unsafe { xp_plugin_relative(Span::new(&p)) } {
-                join(&[dir, b"/", &p])
+                c.join(&[dir, b"/", &p])
             } else {
                 Some(p)
             }
         };
         let token = doc.member(b"token");
         let b = doc.member(b"browse");
-        let browse = spec(b, b"GET")?;
+        let browse = spec(c, b, b"GET")?;
         if browse.url.is_empty() {
             return None;
         }
-        let xml = field(b, b"format")? == b"xml";
+        let xml = c.field(b, b"format")? == b"xml";
         let f = b.member(b"fields");
         let compat = b.member(b"compatibility");
         let l = b.member(b"lists_fields");
-        let fixed = lists(b.member(b"lists"), identity, None)?;
+        let fixed = lists(c, b.member(b"lists"), None)?;
         let dl = doc.member(b"download");
         let bundle = dl.member(b"bundle");
         let sidecar = dl.member(b"sidecar");
         let dest = path(dl.member(b"dest_dir"))?;
-        if !dest.is_empty() && !allowed(&dest) {
+        if !dest.is_empty() && !c.allowed(&dest) {
             return None;
         }
-        let mut download = spec(dl, b"GET")?;
+        let mut download = spec(c, dl, b"GET")?;
         if xml && download.url.is_empty() {
-            download.url = join(&[b"{url}"])?
+            download.url = c.join(&[b"{url}"])?
         }
         let mut extensions = Vec::new();
         for ext in b
@@ -219,26 +239,26 @@ impl Document {
             .elements()
             .filter(|v| v.kind == Kind::String)
         {
-            extensions.try_reserve(1).ok()?;
-            extensions.push(text(ext, b"")?);
+            c.reserve(extensions.try_reserve(1))?;
+            extensions.push(c.text(ext, b"")?);
         }
-        let author = field(f, b"author")?;
-        let version = field(f, b"version")?;
+        let author = c.field(f, b"author")?;
+        let version = c.field(f, b"version")?;
         let mapped = |key: &[u8], default: &[u8]| {
-            let s = field(f, key)?;
+            let s = c.field(f, key)?;
             if !version.is_empty() && s.is_empty() {
-                join(&[default])
+                c.join(&[default])
             } else {
                 Some(s)
             }
         };
         let description = mapped(b"description", b"description")?;
-        let mut by = field(f, b"detail_author")?;
+        let mut by = c.field(f, b"detail_author")?;
         if by.is_empty() {
-            by = join(&[&author])?
+            by = c.join(&[&author])?
         }
         if !version.is_empty() && (by.is_empty() || by == description) {
-            by = join(&[b"author"])?
+            by = c.join(&[b"author"])?
         }
         let details = [
             by,
@@ -248,55 +268,55 @@ impl Document {
             mapped(b"details_format", b"details.format")?,
         ];
         let a = doc.member(b"auth");
-        let kind = text(a.member(b"type"), b"device_code")?;
-        let auth = spec(a.member(b"request"), b"POST")?;
-        let poll = spec(a.member(b"poll"), b"POST")?;
+        let kind = c.text(a.member(b"type"), b"device_code")?;
+        let auth = spec(c, a.member(b"request"), b"POST")?;
+        let poll = spec(c, a.member(b"poll"), b"POST")?;
         Some(Self {
             token_file: path(token.member(b"file"))?,
-            token_path: text(token.member(b"path"), b"token")?,
+            token_path: c.text(token.member(b"path"), b"token")?,
             config_file: path(doc.member(b"config").member(b"file"))?,
             password: kind == b"password" && !auth.url.is_empty(),
             device_code: kind == b"device_code" && !auth.url.is_empty() && !poll.url.is_empty(),
-            paths: Paths::read(a).ok()?,
-            grant_path: text(a.member(b"token_path"), b"access_token")?,
+            paths: c.device(Paths::read(a))?,
+            grant_path: c.text(a.member(b"token_path"), b"access_token")?,
             auth,
             poll,
             browse,
             download,
             index: Spec {
-                url: field(b, b"lists_url")?,
-                method: join(&[b"GET"])?,
-                headers: headers(b.member(b"lists_headers"))?,
+                url: c.field(b, b"lists_url")?,
+                method: c.join(&[b"GET"])?,
+                headers: headers(c, b.member(b"lists_headers"))?,
                 ..Spec::default()
             },
             search: Spec {
-                url: field(b.member(b"search"), b"url")?,
-                body: field(b.member(b"search"), b"body")?,
+                url: c.field(b.member(b"search"), b"url")?,
+                body: c.field(b.member(b"search"), b"body")?,
                 ..Spec::default()
             },
             fixed: fixed.len(),
             lists: fixed,
             list_origin: Bytes::new(),
-            list_items: text(b.member(b"lists_items"), b"lists")?,
+            list_items: c.text(b.member(b"lists_items"), b"lists")?,
             mapping: [
-                text(l.member(b"title"), b"title")?,
-                text(l.member(b"url"), b"url")?,
-                text(l.member(b"id"), b"id")?,
-                text(l.member(b"requires"), b"requires")?,
+                c.text(l.member(b"title"), b"title")?,
+                c.text(l.member(b"url"), b"url")?,
+                c.text(l.member(b"id"), b"id")?,
+                c.text(l.member(b"requires"), b"requires")?,
             ],
-            items: field(b, b"items")?,
+            items: c.field(b, b"items")?,
             fields: [
-                text(f.member(b"title"), if xml { b"" } else { b"title" })?,
+                c.text(f.member(b"title"), if xml { b"" } else { b"title" })?,
                 author,
-                field(f, b"id")?,
-                field(f, b"url")?,
+                c.field(f, b"id")?,
+                c.field(f, b"url")?,
                 version,
-                field(bundle, b"base")?,
+                c.field(bundle, b"base")?,
             ],
             compatibility: [
-                field(compat, b"firmware_family")?,
-                field(compat, b"plugin_api_min")?,
-                field(compat, b"requires")?,
+                c.field(compat, b"firmware_family")?,
+                c.field(compat, b"plugin_api_min")?,
+                c.field(compat, b"requires")?,
             ],
             details,
             page_size: b
@@ -306,23 +326,23 @@ impl Document {
                 .unwrap_or(8)
                 .clamp(1, 16) as usize,
             xml,
-            item: field(b, b"item")?,
-            container: field(b, b"container_element")?,
+            item: c.field(b, b"item")?,
+            container: c.field(b, b"container_element")?,
             extensions,
             skip_self: b.member(b"skip_self").kind == Kind::Bool(true),
             resolve_urls: b.member(b"resolve_urls").kind == Kind::Bool(true),
-            url_path: field(dl, b"url_path")?,
-            user: field(dl, b"username")?,
-            pass: field(dl, b"password")?,
+            url_path: c.field(dl, b"url_path")?,
+            user: c.field(dl, b"username")?,
+            pass: c.field(dl, b"password")?,
             dest,
-            filename: text(dl.member(b"filename"), b"{title}.epub")?,
-            files: field(bundle, b"files")?,
-            subdir: text(bundle.member(b"subdir"), b"{id}")?,
-            sidecar_path: field(sidecar, b"path")?,
-            sidecar_body: field(sidecar, b"body")?,
+            filename: c.text(dl.member(b"filename"), b"{title}.epub")?,
+            files: c.field(bundle, b"files")?,
+            subdir: c.text(bundle.member(b"subdir"), b"{id}")?,
+            sidecar_path: c.field(sidecar, b"path")?,
+            sidecar_body: c.field(sidecar, b"body")?,
         })
     }
-    pub fn update_lists(&mut self, raw: &[u8], url: &[u8], identity: &Identity) -> Option<usize> {
+    pub fn update_lists(&mut self, raw: &[u8], url: &[u8], c: &ContextVars) -> Option<usize> {
         if raw.len() > WIRE {
             return None;
         }
@@ -330,15 +350,15 @@ impl Document {
         if array.elements().next().is_none() {
             return None;
         }
-        let rows = lists(array, identity, Some(&self.mapping))?;
+        let rows = lists(c, array, Some(&self.mapping))?;
         let prefix = if rows.iter().any(|l| rooted(&l.url)) {
             origin(url)
         } else {
             b""
         };
-        self.list_origin = join(&[prefix])?;
+        self.list_origin = c.join(&[prefix])?;
         self.lists.truncate(self.fixed);
-        self.lists.try_reserve_exact(rows.len()).ok()?;
+        c.reserve(self.lists.try_reserve_exact(rows.len()))?;
         self.lists.extend(rows);
         (self.lists.len() > self.fixed).then_some(self.lists.len())
     }

@@ -814,22 +814,37 @@ pub unsafe extern "C" fn xp_plugin_save_token(
     path: Span,
     value: Span,
 ) -> bool {
+    save_token(f, buffer, file, path, value) == Ok(true)
+}
+
+/// xp_plugin_save_token; Err when the token document cannot be allocated.
+///
+/// # Safety
+/// As xp_plugin_save_token.
+pub(crate) unsafe fn save_token(
+    f: &Files,
+    buffer: *mut c_void,
+    file: *const c_void,
+    path: Span,
+    value: Span,
+) -> Result<bool, ()> {
     if !f.allowed(buffer, file, true) {
-        return false;
+        return Ok(false);
     }
     let mut bytes = Vec::new();
+    let mut memory = false;
     let mut emit = |part: &[u8]| {
         if part.len() > 2048 - bytes.len() {
             return Err(());
         }
-        bytes.try_reserve(part.len()).map_err(|_| ())?;
+        bytes.try_reserve(part.len()).map_err(|_| memory = true)?;
         bytes.extend_from_slice(part);
         Ok(())
     };
     if token_bytes(path.bytes(), value.bytes(), &mut emit).is_err() {
-        return false;
+        return if memory { Err(()) } else { Ok(false) };
     }
-    (f.write)(file, Span::new(&bytes)) == bytes.len()
+    Ok((f.write)(file, Span::new(&bytes)) == bytes.len())
 }
 
 fn token_bytes(

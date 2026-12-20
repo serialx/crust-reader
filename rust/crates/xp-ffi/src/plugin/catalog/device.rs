@@ -12,6 +12,7 @@ struct Capture {
     send: SendRequest,
     close: unsafe extern "C" fn(Context, *const Response),
     body: Bytes,
+    memory: bool,
 }
 
 unsafe extern "C" fn send(
@@ -26,6 +27,7 @@ unsafe extern "C" fn send(
     if sent && !r.failed && r.status >= 0 && r.complete {
         let body = r.body.bytes();
         if c.body.try_reserve_exact(body.len()).is_err() {
+            c.memory = true;
             r.failed = true;
         } else {
             c.body.extend_from_slice(body);
@@ -39,15 +41,17 @@ unsafe extern "C" fn close(p: Context, failure: *const Response) {
 }
 
 /// Run a prepared transport. The caller releases its storage afterwards.
+/// The flag is set when the body copy could not be allocated.
 ///
 /// # Safety
 /// The transport and its storage stay valid through this call.
-pub unsafe fn run(transport: &Transport) -> (i32, Bytes) {
+pub unsafe fn run(transport: &Transport) -> (i32, Bytes, bool) {
     let mut capture = Capture {
         ctx: transport.ctx,
         send: transport.send,
         close: transport.close,
         body: Bytes::new(),
+        memory: false,
     };
     let status = xp_plugin_exchange(
         &*transport.leaves,
@@ -57,7 +61,7 @@ pub unsafe fn run(transport: &Transport) -> (i32, Bytes) {
         Span::new(&[]),
         core::ptr::null_mut(),
     );
-    (status, capture.body)
+    (status, capture.body, capture.memory)
 }
 
 /// A span over bytes that outlive the native call.

@@ -4,6 +4,22 @@ pub struct ContextVars<'a> {
     pub identity: Identity<'a>,
     pub nav: Navigation,
     pub credentials: Credentials,
+    // An allocation failed in this step. The catalog screen then shows the
+    // memory error, never the result the failed step fell back to.
+    pub memory: core::cell::Cell<bool>,
+}
+impl ContextVars<'_> {
+    /// `r`, noting an allocation failure.
+    pub fn reserve<T, E>(&self, r: Result<T, E>) -> Option<T> {
+        if r.is_err() {
+            self.memory.set(true)
+        }
+        r.ok()
+    }
+    /// `join`, noting an allocation failure.
+    pub fn join(&self, parts: &[&[u8]]) -> Option<Bytes> {
+        self.reserve(join(parts).ok_or(()))
+    }
 }
 pub type Item<'a> = [&'a [u8]; 4]; // id, title, author, URL
 pub struct Variables<'a> {
@@ -105,13 +121,13 @@ impl Document {
                 if b"/?#".contains(&byte) && authority {
                     return Some(false);
                 }
-                base.try_reserve(1).ok()?;
+                ctx.reserve(base.try_reserve(1))?;
                 base.push(byte);
                 authority |= base.ends_with(b"://");
                 Some(true)
             })?;
         let prefix = origin(&base);
-        (cost(prefix) + cost(&path) <= WIRE).then(|| join(&[prefix, &path]))?
+        (cost(prefix) + cost(&path) <= WIRE).then(|| ctx.join(&[prefix, &path]))?
     }
     pub fn file(
         &self,
@@ -136,7 +152,7 @@ impl Document {
             source.is_some(),
             Some((&self.user, &self.pass)),
         )?;
-        file.spec.method = join(&[b"GET"])?;
+        file.spec.method = ctx.join(&[b"GET"])?;
         Some((file, headers))
     }
 }
@@ -206,7 +222,8 @@ impl Variables<'_> {
         {
             return None;
         }
-        rules.try_reserve_exact(22 + c.config.len()).ok()?;
+        self.ctx
+            .reserve(rules.try_reserve_exact(22 + c.config.len()))?;
         rules.push(Rule {
             key: Cow::Borrowed(b"{token}"),
             value: &c.token,
@@ -214,7 +231,7 @@ impl Variables<'_> {
         });
         for (k, v) in &c.config {
             rules.push(Rule {
-                key: Cow::Owned(join(&[b"{cfg.", k, b"}"])?),
+                key: Cow::Owned(self.ctx.join(&[b"{cfg.", k, b"}"])?),
                 value: v,
                 encode: false,
             })
@@ -258,7 +275,7 @@ impl Variables<'_> {
             })
         }
         let mut stack = Vec::new();
-        stack.try_reserve_exact(2 + rules.len()).ok()?;
+        self.ctx.reserve(stack.try_reserve_exact(2 + rules.len()))?;
         for bytes in [input, prefix] {
             stack.push(Output {
                 stage: 0,
@@ -269,7 +286,7 @@ impl Variables<'_> {
         }
         // Keep the keys stable while a pending prefix borrows one.
         let mut matched = Vec::new();
-        matched.try_reserve_exact(rules.len()).ok()?;
+        self.ctx.reserve(matched.try_reserve_exact(rules.len()))?;
         matched.resize(rules.len(), 0usize);
         loop {
             let (stage, next) = match stack.last() {
@@ -350,7 +367,7 @@ impl Variables<'_> {
             if poll.is_some() { &binding } else { &[] },
             |b| {
                 left = left.checked_sub(if url { cost(&[b]) } else { 1 })?;
-                out.try_reserve(1).ok()?;
+                self.ctx.reserve(out.try_reserve(1))?;
                 out.push(b);
                 Some(true)
             },
@@ -388,18 +405,19 @@ impl Variables<'_> {
             }
         }
         let mut headers = Fields::new();
-        headers.try_reserve_exact(spec.headers.len()).ok()?;
+        self.ctx
+            .reserve(headers.try_reserve_exact(spec.headers.len()))?;
         for (key, value) in &spec.headers {
             left = left.checked_sub(key.len())?;
             let value = self.expand(b"", value, false, left, None)?;
             left -= value.len();
-            headers.push((join(&[key])?, value));
+            headers.push((self.ctx.join(&[key])?, value));
         }
         let url = if literal {
             if cost(prefix) + cost(url) > left {
                 return None;
             }
-            join(&[prefix, url])?
+            self.ctx.join(&[prefix, url])?
         } else {
             self.expand(prefix, url, true, left, poll)?
         };
@@ -407,7 +425,7 @@ impl Variables<'_> {
         Some(RequestBytes {
             spec: Spec {
                 url,
-                method: join(&[&spec.method])?,
+                method: self.ctx.join(&[&spec.method])?,
                 body,
                 headers,
             },
@@ -423,7 +441,7 @@ impl Variables<'_> {
             if out.len() == WIRE {
                 return None;
             }
-            out.try_reserve(1).ok()?;
+            self.ctx.reserve(out.try_reserve(1))?;
             out.push(b);
             Some(true)
         })?;

@@ -31,6 +31,8 @@ pub enum Action {
     // parseBrowseResponse failed.
     Parse,
     Error,
+    // A step ran out of memory (STR_MEMORY_ERROR); native aborted there.
+    Memory,
 }
 
 // L8 owns subscription parsing and token/config loading, grant and adoption.
@@ -256,7 +258,7 @@ impl Plugins {
             return Action::Refresh;
         }
         if self.query.assign(query).is_err() {
-            return Action::Error;
+            return Action::Memory;
         }
         state.current_list = -1;
         state.select(0, true);
@@ -264,7 +266,7 @@ impl Plugins {
     }
     pub fn directory(&mut self, state: &State, path: Text) -> Action {
         if self.history.try_reserve(1).is_err() {
-            return Action::Error;
+            return Action::Memory;
         }
         self.history.push(mem::replace(&mut self.xml_path, path));
         Action::Fetch(state.page)

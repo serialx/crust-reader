@@ -8,6 +8,7 @@ use crate::app::catalog::shell::{Download, Shell, Transfer};
 use crate::app::epub::events::{self, Ports};
 use crate::plugin::{drain::catalog::device as transport, Event, Var};
 use core::{
+    cell::Cell,
     ffi::{c_char, c_void, CStr},
     mem::MaybeUninit,
     ptr,
@@ -19,18 +20,19 @@ extern "C" {
 }
 const MALLOC_CAP_8BIT: u32 = 1 << 2;
 
-fn c(path: &[u8]) -> Option<Bytes> {
+/// The path with a NUL; Err(true) when the copy cannot be allocated.
+fn c(path: &[u8]) -> Result<Bytes, bool> {
     if path.contains(&0) {
-        return None;
+        return Err(false);
     }
     let mut out = Bytes::new();
-    out.try_reserve_exact(path.len() + 1).ok()?;
+    out.try_reserve_exact(path.len() + 1).map_err(|_| true)?;
     out.extend_from_slice(path);
     out.push(0);
-    Some(out)
+    Ok(out)
 }
 /// std::string::c_str of a value with an inner NUL ends there.
-fn c_lossy(text: &[u8]) -> Option<Bytes> {
+fn c_lossy(text: &[u8]) -> Result<Bytes, bool> {
     c(&text[..text.iter().position(|&b| b == 0).unwrap_or(text.len())])
 }
 fn p(path: &Bytes) -> *const c_char {
@@ -45,9 +47,8 @@ impl Drop for File {
     }
 }
 impl File {
-    fn open(path: &[u8], read: bool) -> Option<Self> {
-        let path = c(path)?;
-        let handle = unsafe { (PHYSICAL.open)(p(&path), read) };
+    fn open(path: &Bytes, read: bool) -> Option<Self> {
+        let handle = unsafe { (PHYSICAL.open)(p(path), read) };
         (!handle.is_null()).then_some(Self(handle))
     }
     fn directory(&self) -> bool {
@@ -63,8 +64,8 @@ impl Reader for File {
     }
 }
 
-/// openNextFile over one plugin root.
-pub(in crate::app) struct Directory(File);
+/// openNextFile over one plugin root, with the device's memory note.
+pub(in crate::app) struct Directory(File, *const Cell<bool>);
 impl Iterator for Directory {
     type Item = (Bytes, bool);
     fn next(&mut self) -> Option<(Bytes, bool)> {
@@ -81,23 +82,44 @@ impl Iterator for Directory {
             return None;
         }
         let len = name.iter().position(|&b| b == 0).unwrap_or(name.len());
-        Some((join(&[&name[..len]])?, directory))
+        let Some(name) = join(&[&name[..len]]) else {
+            // The device outlives every scan of its roots.
+            unsafe { (*self.1).set(true) };
+            return None;
+        };
+        Some((name, directory))
     }
 }
 
 pub(in crate::app) struct Device<S: crate::app::catalog::shell::Screen> {
     pub shell: *const Shell<S>,
     session: *mut c_void,
+    // An allocation failed since the binding last took this note.
+    memory: Cell<bool>,
 }
 impl<S: crate::app::catalog::shell::Screen> Device<S> {
     pub fn new(shell: *const Shell<S>) -> Self {
         Self {
             shell,
             session: ptr::null_mut(),
+            memory: Cell::new(false),
         }
     }
     fn shell(&self) -> &Shell<S> {
         unsafe { &*self.shell }
+    }
+    /// `c(path)`, noting an allocation failure.
+    fn c(&self, path: &[u8]) -> Option<Bytes> {
+        self.note(c(path))
+    }
+    fn note(&self, path: Result<Bytes, bool>) -> Option<Bytes> {
+        if path == Err(true) {
+            self.memory.set(true)
+        }
+        path.ok()
+    }
+    fn open_file(&self, path: &[u8], read: bool) -> Option<File> {
+        File::open(&self.c(path)?, read)
     }
 }
 impl<S: crate::app::catalog::shell::Screen> Drop for Device<S> {
@@ -110,7 +132,7 @@ impl<S: crate::app::catalog::shell::Screen> FilesIo for Device<S> {
     /// Storage.readBoundedFile / readFileToString: same open, cap and heap
     /// reserve.
     fn read(&mut self, path: &[u8], limit: usize) -> Option<Bytes> {
-        let mut file = File::open(path, true)?;
+        let mut file = self.open_file(path, true)?;
         let size = file.file_size()?;
         if size == 0 || size > limit {
             return None;
@@ -119,12 +141,22 @@ impl<S: crate::app::catalog::shell::Screen> FilesIo for Device<S> {
             return None;
         }
         let mut out = Bytes::new();
-        out.try_reserve_exact(size).ok()?;
+        if out.try_reserve_exact(size).is_err() {
+            self.memory.set(true);
+            return None;
+        }
         out.resize(size, 0);
         (file.read(&mut out) == size as isize).then_some(out)
     }
     fn write(&mut self, path: &[u8], data: &[u8]) -> bool {
-        c(path).is_some_and(|path| unsafe { (PHYSICAL.write)(p(&path), data.as_ptr(), data.len()) })
+        self.c(path)
+            .is_some_and(|path| unsafe { (PHYSICAL.write)(p(&path), data.as_ptr(), data.len()) })
+    }
+    fn memory(&self) {
+        self.memory.set(true)
+    }
+    fn out_of_memory(&self) -> bool {
+        self.memory.get()
     }
 }
 
@@ -135,24 +167,26 @@ impl<S: crate::app::catalog::shell::Screen> Disk for Device<S> {
         if !unsafe { (PHYSICAL.plugins_enabled)() } {
             return None;
         }
-        let root = File::open(path, false)?;
-        root.directory().then_some(Directory(root))
+        let root = self.open_file(path, false)?;
+        root.directory().then_some(Directory(root, &self.memory))
     }
     fn exists(&mut self, path: &[u8]) -> bool {
-        c(path).is_some_and(|path| unsafe { (PHYSICAL.exists)(p(&path)) })
+        self.c(path)
+            .is_some_and(|path| unsafe { (PHYSICAL.exists)(p(&path)) })
     }
 }
 
 impl<S: crate::app::catalog::shell::Screen> Client for Device<S> {
     /// pluginhttp::request / requestToFile on the catalog session.
     fn request(&mut self, request: &Spec, limit: usize, file: Option<&[u8]>) -> (i32, Bytes) {
-        let dest = match file.map(c) {
+        let dest = match file.map(|f| self.c(f)) {
             Some(None) => return (-1, Bytes::new()),
             Some(Some(dest)) => Some(dest),
             None => None,
         };
         let mut headers = Vec::new();
         if headers.try_reserve_exact(request.headers.len()).is_err() {
+            self.memory.set(true);
             return (-1, Bytes::new());
         }
         headers.extend(request.headers.iter().map(|(k, v)| Header {
@@ -176,9 +210,12 @@ impl<S: crate::app::catalog::shell::Screen> Client for Device<S> {
             ) {
                 return (-1, Bytes::new());
             }
-            let result = transport::run(ops.assume_init_ref());
+            let (status, body, memory) = transport::run(ops.assume_init_ref());
             (PHYSICAL.release)(storage.as_mut_ptr());
-            result
+            if memory {
+                self.memory.set(true)
+            }
+            (status, body)
         }
     }
 }
@@ -186,7 +223,7 @@ impl<S: crate::app::catalog::shell::Screen> Client for Device<S> {
 impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
     type File = File;
     fn open(&mut self, path: &[u8]) -> Option<File> {
-        File::open(path, true)
+        self.open_file(path, true)
     }
     fn largest_block(&self) -> usize {
         unsafe { heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) }
@@ -209,17 +246,19 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
         }
     }
     fn remove(&mut self, path: &[u8]) -> bool {
-        c(path).is_some_and(|path| unsafe { (PHYSICAL.remove)(p(&path)) })
+        self.c(path)
+            .is_some_and(|path| unsafe { (PHYSICAL.remove)(p(&path)) })
     }
     fn mkdir(&mut self, path: &[u8]) -> bool {
-        c(path).is_some_and(|path| unsafe { (PHYSICAL.mkdir)(p(&path)) })
+        self.c(path)
+            .is_some_and(|path| unsafe { (PHYSICAL.mkdir)(p(&path)) })
     }
     /// Storage.open(path) && isDirectory().
     fn directory(&mut self, path: &[u8]) -> bool {
-        File::open(path, false).is_some_and(|f| f.directory())
+        self.open_file(path, false).is_some_and(|f| f.directory())
     }
     fn rmdir(&mut self, path: &[u8], recursive: bool) -> bool {
-        c(path).is_some_and(|path| unsafe {
+        self.c(path).is_some_and(|path| unsafe {
             if recursive {
                 (PHYSICAL.remove_dir)(p(&path))
             } else {
@@ -228,7 +267,7 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
         })
     }
     fn replace(&mut self, staged: &[u8], dest: &[u8]) -> bool {
-        match (c(staged), c(dest)) {
+        match (self.c(staged), self.c(dest)) {
             (Some(from), Some(to)) => unsafe { (PHYSICAL.replace)(p(&from), p(&to)) },
             _ => false,
         }
@@ -248,9 +287,13 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
         dest: &[u8],
     ) -> Result<(), install::Failure> {
         let mut headers = Vec::new();
-        headers
+        if headers
             .try_reserve_exact(request.spec.headers.len())
-            .map_err(|_| install::Failure::File)?;
+            .is_err()
+        {
+            self.memory.set(true);
+            return Err(install::Failure::File);
+        }
         headers.extend(
             request
                 .spec
@@ -286,12 +329,17 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
         let mut out = Bytes::new();
         match browse::sanitize_filename_preserving_extension(name, browse::FILENAME_MAX, &mut out) {
             Ok(()) => out,
-            Err(_) => Bytes::new(),
+            Err(error) => {
+                if error == crate::opds::Error::Allocation {
+                    self.memory.set(true)
+                }
+                Bytes::new()
+            }
         }
     }
     /// clearBookCache, then markLibraryIndexDirty for a library book file.
     fn clear_book(&mut self, dest: &[u8]) {
-        let Some(path) = c_lossy(dest) else {
+        let Some(path) = self.note(c_lossy(dest)) else {
             return;
         };
         let path = &path[..path.len() - 1];
@@ -301,14 +349,18 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
             if cache.is_empty() {
                 return;
             }
-            if let Some(dir) = c(cache) {
+            if let Some(dir) = self.c(cache) {
                 if unsafe { (PHYSICAL.exists)(p(&dir)) && !(PHYSICAL.remove_dir)(p(&dir)) } {
-                    if let Some(line) = join(&[b"Failed to clear cache: ", cache]) {
+                    if let Some(line) =
+                        self.note(join(&[b"Failed to clear cache: ", cache]).ok_or(true))
+                    {
                         shell.log(1, b"BookCache", &line);
                     }
                 }
             }
-            if let Some(line) = join(&[b"Done checking metadata cache for: ", path]) {
+            if let Some(line) =
+                self.note(join(&[b"Done checking metadata cache for: ", path]).ok_or(true))
+            {
                 shell.log(0, b"BookCache", &line);
             }
         }
@@ -318,9 +370,11 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
     }
     /// pluginevents::emit(BookDownloaded, {path, title, plugin}).
     fn downloaded(&mut self, plugin: &[u8], dest: &[u8], title: &[u8]) {
-        let (Some(plugin), Some(dest), Some(title)) =
-            (c_lossy(plugin), c_lossy(dest), c_lossy(title))
-        else {
+        let (Some(plugin), Some(dest), Some(title)) = (
+            self.note(c_lossy(plugin)),
+            self.note(c_lossy(dest)),
+            self.note(c_lossy(title)),
+        ) else {
             return;
         };
         let var = |key: &'static CStr, value: &Bytes| Var {
@@ -352,6 +406,9 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
     fn table(&mut self) -> *mut Table {
         // The table itself is mutable; pluginevents only lends a const view.
         unsafe { (PHYSICAL.subscribers)().cast_mut().cast() }
+    }
+    fn reset_memory(&mut self) {
+        self.memory.set(false)
     }
 }
 

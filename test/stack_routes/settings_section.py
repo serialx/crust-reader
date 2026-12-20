@@ -11,6 +11,19 @@ VIEW = "xp_ui::settings::settings_ffi::view"
 WRAP = "<xp_ffi::app::abi::Resources>::wrapped_height"
 
 
+PAINTED_HEIGHT = "xp_ffi::app::settings::painted::height"
+KO_HEIGHT = "xp_ffi::app::ko_settings::paint::height"
+
+
+def height_callback(blocks, rows):
+    # LLVM can coalesce the two NativeHost adapters. Require the actual
+    # initializer in this layout and charge the frame it selects.
+    callback, = [n for n in blocks if n.startswith("xp_ffi::app::") and n.endswith("::height")
+                 and f"<{n}>" in blocks[rows]]
+    assert callback in (PAINTED_HEIGHT, KO_HEIGHT), callback
+    return callback
+
+
 def qualify(im, work, routes, names, linked, record):
     def read(file):
         return json.loads((work / file).read_text())
@@ -41,9 +54,7 @@ def qualify(im, work, routes, names, linked, record):
     if rows != prepare:
         prefix.append(im.edge(prepare, rows))
     prefix += [im.edge(rows, VIEW)] + layout[layout.index(VIEW) + 1:layout.index(height) + 1]
-    # LLVM may fold this NativeHost thunk into KOReader Settings.
-    callback, = [n for n in im.frame if n.startswith("xp_ffi::app::") and n.endswith("::height")
-                 and f"<{n}>" in im.blocks[rows]]
+    callback = height_callback(im.blocks, rows)
     im.indirect(height, callback, r"\w+", im.initializer(rows, callback))
     host = im.one("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::height")
     # The machine outliner can also move the callback's argument set-up into
@@ -134,9 +145,9 @@ def rebind(chain, label, one, bind, blocks, capture):
         if name == "build":
             return
         height = one("<xp_ui::settings::settings_ffi::Services as xp_ui::settings::view::Resources>::height")
-        thunk, = [n for n in blocks if n.startswith("xp_ffi::app::") and n.endswith("::height")
-                  and f"<{n}>" in blocks[ROWS]]
-        bind(height, thunk, "rust/crates/xp-ffi/src/app/settings/painted.rs: Services.height")
+        thunk = height_callback(blocks, ROWS)
+        bind(height, thunk, "rust/crates/xp-ffi/src/app/settings/painted.rs:102, Services.height",
+             logical_target=PAINTED_HEIGHT)
         host = one("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::height")
         via = [] if f"<{host}>" in blocks[thunk] else [
             n for n in blocks if n.startswith("OUTLINED_FUNCTION_") and f"<{n}>" in blocks[thunk]

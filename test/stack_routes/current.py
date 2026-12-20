@@ -79,7 +79,7 @@ def qualify(spec, functions, blocks, att, work, proof):
         return name
 
     @cache
-    def bind(a, b, source, *, via=None):
+    def bind(a, b, source, *, via=None, logical_target=None):
         if a.startswith("void freeink::ui::button<0u>(") and a not in blocks:
             att["edges"].append(dict(caller=a, callee=b, source=source, kind="typed callback"))
             return
@@ -88,6 +88,8 @@ def qualify(spec, functions, blocks, att, work, proof):
         edge = dict(caller=a, callee=b, source=source, kind="typed callback", mechanism=sites)
         if via and via != a:
             edge["via"] = via
+        if logical_target and logical_target != b:
+            edge["logical_target"] = logical_target
         att["edges"].append(edge)
 
     image = (work / "firmware.elf").read_bytes()

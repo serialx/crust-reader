@@ -1,59 +1,32 @@
-# Activity & ActivityManager Migration Guide
+# Activity & ActivityManager Guide
 
-This document explains the refactoring from the original per-activity render task model to the centralized `ActivityManager` introduced in [PR #1016](https://github.com/crosspoint-reader/crosspoint-reader/pull/1016). It covers the architectural differences, what changed for activity authors, and the FreeRTOS task and locking model that underpins the system.
+Screens are Rust owners. The Rust application in `rust/crates/xp-ffi/src/app`
+owns the current screen, retained parents, pending transition and result
+delivery. `xp-ui::app::Application` holds the one activity stack
+(`rust/crates/xp-ui/src/app/mod.rs:71-82`). Native `ActivityManager` is a
+compatibility facade: it forwards navigation, state queries and render requests
+into the Rust owner and keeps the physical render task, `RenderLock` and
+completion notification (`src/activities/ActivityManager.h:25-101`).
 
-## Overview of Changes
+| Aspect | Current owner |
+|--------|---------------|
+| Render task | One task created in `ActivityManager::begin` (`src/activities/ActivityManager.cpp:72-98`) |
+| Render mutex | One `renderingMutex` in `ActivityManager`; use `RenderLock` |
+| Screen stack | `xp-ui::app::Application` current and retained parents (`rust/crates/xp-ui/src/app/mod.rs:71-82`) |
+| Current screen | A Rust owner value chosen by `App::create` (`rust/crates/xp-ffi/src/app/mod.rs:584`) |
+| Navigation | Rust `Transition` queue drained by `Application::drain` (`rust/crates/xp-ui/src/app/mod.rs:18-45,262`) |
+| Child results | Typed `ActivityResult` with `with_result` and `deliver_result` (`rust/crates/xp-ffi/src/app/mod.rs:167-195,1308,1410`) |
+| Render request | `ActivityManager::requestUpdate` sends an event; `App::request` notifies or defers (`src/activities/ActivityManager.cpp:227-231`, `rust/crates/xp-ffi/src/app/mod.rs:532-547`) |
 
-| Aspect | Old Model | New Model |
-|--------|-----------|-----------|
-| Render task | One per activity (8KB stack each) | Single shared task in `ActivityManager` |
-| Render mutex | Per-activity `renderingMutex` | Single global mutex in `ActivityManager` |
-| `RenderLock` | Inner class of `Activity` | Standalone class, acquires global mutex |
-| Subactivities | `ActivityWithSubactivity` base class | Activity stack owned by `xp-ui::app::Application`; `ActivityManager` forwards navigation |
-| Navigation | Free functions in `main.cpp` | `activityManager.goHome()`, `goToReader()`, etc. |
-| Subactivity results | Callback lambdas stored in parent | `startActivityForResult()` / `setResult()` / `finish()` |
-| `requestUpdate()` | Notifies activity's own render task | Delegates to `ActivityManager` (immediate or deferred) |
+## Application owner and native facade
 
-## Architecture
-
-### Old Model: Per-Activity Render Tasks
-
-Each activity created its own FreeRTOS render task on entry and destroyed it on exit:
-
-```text
-┌─────────────────────────────────────────────────────────┐
-│ Main Task (Arduino loop)                                │
-│  ┌───────────────────────────────────────────────────┐  │
-│  │ currentActivity->loop()                           │  │
-│  │   ├── handle input                                │  │
-│  │   ├── update state (under RenderLock)             │  │
-│  │   └── requestUpdate()  ──notify──►  Render Task   │  │
-│  │                                      (per-activity)│  │
-│  │                                      8KB stack     │  │
-│  │                                      owns mutex    │  │
-│  └───────────────────────────────────────────────────┘  │
-│                                                         │
-│ ActivityWithSubactivity:                                │
-│  ┌──────────────┐     ┌──────────────┐                  │
-│  │ Parent        │────►│ SubActivity   │                 │
-│  │ (has render   │     │ (has own      │                 │
-│  │  task)        │     │  render task) │                 │
-│  └──────────────┘     └──────────────┘                  │
-└─────────────────────────────────────────────────────────┘
-```
-
-Problems with this approach:
-
-- **8KB per render task**: Each activity allocated an 8KB FreeRTOS stack for its render task, even though only one renders at a time
-- **Dangerous deletion patterns**: `exitActivity()` + `enterNewActivity()` in callbacks led to `delete this` situations where the caller was destroyed while its code was still on the stack
-- **Subactivity coupling**: Parents stored callbacks to child results, creating tight coupling and lifetime hazards
-
-### Application owner and native facade
-
-`xp-ui::app::Application` owns the current activity, retained parents and pending
-transition. `ActivityManager` forwards native navigation through `xp_app.h` and
-retains the render task, RenderLock and completion notification. See
-[Application ownership](contributing/rust-ui.md#application-ownership).
+`xp-ui::app::Application` owns the current owner, retained parents and pending
+transition. `ActivityManager::begin` builds the shipping platform from
+`rustAppResources`, the runtime callbacks and `rustEpubResources`, then calls
+`xp_app_init` (`src/activities/ActivityManager.cpp:72-75`). `ActivityManager::loop`
+calls `xp_app_loop` (`src/activities/ActivityManager.cpp:124-135`), and the
+render task calls `xp_app_render` under `RenderLock`
+(`src/activities/ActivityManager.cpp:102-122`).
 
 The EPUB session owns one Rust `ReaderBook` and `ReaderSection`. The Section
 owns its incremental Chapter build. Chapters, Bookmarks and Toolbar read TOC
@@ -61,43 +34,119 @@ rows directly from the Rust book under resource access. Bookmark and progress
 mapping also use that owner. The Rust-owned image extractor borrows the stable
 ReaderBook allocation. Exit detaches the extractor, drops Section and destroys
 the ReaderBook. Normal host sessions use the same ownership path. Only explicit
-native comparison fixtures register a facade and check its close lifetime. Native
-Home, Library, Sleep and sync objects retain their ordinary Epub ownership. See
+native comparison fixtures register a facade and check its close lifetime. See
 [Reader book ownership](contributing/rust.md#reader-book-ownership).
 
 ```text
-Main task -> xp_app_loop -> Rust Application
-                            current: Rust Home, EPUB session, reader child or owned legacy activity
-                            parents: retained owners
-                            pending: Push / Pop / Replace / Sleep
-                            render request -> shared native render task
+Main task -> ActivityManager::loop -> xp_app_loop -> Rust driver
+                                     current: one Rust owner
+                                     parents: retained owners
+                                     pending: Push / Pop / Replace / Sleep
+                                     render request -> shared native render task
+                                                  -> xp_app_render -> current owner
 ```
 
 The driver and EPUB reader use the [loop sampling contract](contributing/rust-ui.md#loop-sampling).
 The native input-source table address is stable; its query context is built per
-call. Gesture results remain consumable within a frame; activity code must not
+call. Gesture results remain consumable within a frame; screen code must not
 cache those results across consumers.
 
-## Migration Checklist
+## Launching a screen
+
+`App::create` maps a launch kind to a typed Rust owner and returns `None` when
+the owner allocation fails (`rust/crates/xp-ffi/src/app/mod.rs:584`). A native
+caller reaches that path through an `ActivityManager` method such as
+`goToReader`, `goToSettings` or `goHome`, which sends `xp_app_event`
+(`src/activities/ActivityManager.cpp:136-181`). The application handles the
+event and either queues a replacement or calls `App::navigate`
+(`rust/crates/xp-ffi/src/app/mod.rs:1871-1901`). `App::navigate` creates the
+next owner, returns `false` on failure, and otherwise replaces the current
+screen (`rust/crates/xp-ffi/src/app/mod.rs:762-787`).
+
+There is no native activity factory and no native adoption callback in the
+shipping platform. `XpAppPlatform` contains only the resource, runtime and EPUB
+leaves (`rust/crates/xp-ffi/include/xp_app.h:534-541`). The legacy fixture
+table is compiled only under `XP_APP_TEST`
+(`rust/crates/xp-ffi/include/xp_app.h:291-307`). All screen state, input policy
+and result types belong to the Rust owner.
+
+## Starting a child from a Rust owner
+
+A Rust owner constructs the typed child owner first. For a launch ID it calls
+`App::create` and returns on `None` before resetting input or changing
+navigation. It then resets input and queues `Transition::Push(owner)` on the
+application (`rust/crates/xp-ffi/src/app/settings.rs:205-214`). The loop drain
+retains the parent and installs the child under RenderLock
+(`rust/crates/xp-ui/src/app/mod.rs:236-258`).
+
+On pop, `Application::pop` takes the result under the render guard, exits and
+drops the child, restores and publishes the parent, releases the guard, then
+delivers the result to the parent
+(`rust/crates/xp-ui/src/app/mod.rs:183-215`). The FFI layer implements
+`with_result` and `deliver_result` with typed `ActivityResult` variants
+(`rust/crates/xp-ffi/src/app/mod.rs:1308,1410`). A result-free dismissal is
+`ActivityResult::Dismissed`, separate from cancellation and from typed child
+data (`rust/crates/xp-ffi/src/app/mod.rs:167-195`).
+
+The continuation holds no navigation borrow across a native callback. Handlers
+may enqueue another pop or replacement. Result storage stays alive until
+delivery returns; a handler must copy borrowed text it keeps. The generic
+[`Application::pop`](../rust/crates/xp-ui/src/app/mod.rs#L183-L215) requests a
+parent render if no transition was queued.
+
+For Definition, `with_result` copies the cancelled flag into an owned
+`ReaderChildResult::DefinitionClosed` result before the child is destroyed
+(`rust/crates/xp-ffi/src/app/definition.rs:123-133`). Selection processing
+releases temporary Pages and checks history depth and heap capacity before it
+copies the text (`rust/crates/xp-ffi/src/app/epub/children/definition_navigation.rs:93-139`).
+See [Definition ownership](contributing/rust-ui.md#reader-child-ownership) for
+the resource and result lifetimes.
+
+## RustActivityAdapter and native presentation helpers
+
+`RustActivityAdapter` is the remaining C++ `Activity` adapter for host
+fixtures. It supplies the model lock, scene-gate publication, input sampling
+and loop/render path for those fixtures (`src/activities/RustActivityAdapter.h:14`,
+`src/activities/RustActivityAdapter.cpp:88,100,130`). No shipping screen derives
+from it. Its static band helpers serve the native presentation code on the X3
+band path: `replayFrame` (`src/activities/RustActivityAdapter.cpp:257`),
+`preparePaintedList` (`src/activities/RustActivityAdapter.cpp:362`) and
+`captureDialogUnderlay` (`src/activities/RustActivityAdapter.cpp:389`).
+
+Native presentation helpers are resource and band adapters under Rust owners.
+They do not own navigation or screen state. `ListBandPresentation`
+(`src/components/ListBandPresentation.h:80`) records and replays list bands.
+`SimpleScreenPresentation` (`src/components/SimpleScreenPresentation.h:19`)
+paints native chrome and resources. Sleep leaves live in `SleepDisplay.cpp`,
+`SleepFiles.cpp` and `SleepRows.cpp` (`src/activities/boot_sleep/SleepRows.cpp:7`).
+Physical leaf tables live in `src/activities/RustAppResources.cpp:186`,
+`src/activities/reader/RustEpubResources.cpp:1527`, `src/activities/settings/RustSettingsDrawing.cpp:9`,
+`src/activities/settings/SettingsActivity.cpp:256`, `src/activities/plugins/PluginPhysical.cpp:53`, `src/activities/home/FilesPhysical.cpp:16`,
+`src/activities/library/LibraryPhysical.cpp:237`, `src/activities/CatalogPhysical.cpp:144`,
+`src/activities/network/WifiSelectionPhysical.cpp:107`, `src/activities/network/UsbPhysical.cpp:45` and `src/activities/reader/XtcPhysical.cpp:445`.
+
+## Scene admission and list preparation
 
 Reader-list owners share admission and list preparation through
 `xp_ui::runtime::SceneGate`, `next_capacity` and
-`reader_chrome::runtime::ListRequest`. Native activities reach the gate and
-capacity policy through `xp_ui.h`; Rust owners call the typed functions directly.
-Keep the four-byte gate in the owner and command/hit buffers in its render
-storage. A failed scene suppresses activation until recovery and held-input
-release; a stale successful scene requests repaint. Custom cancellation remains
-the screen's responsibility.
+`reader_chrome::runtime::ListRequest`. `RustActivityAdapter` calls the checked
+`xp_ui_scene_gate_*` bridge (`src/activities/RustActivityAdapter.cpp:134,156,159,185`);
+Rust owners call the typed functions directly. Keep the four-byte gate in the
+owner and command/hit buffers in its render storage. A failed scene suppresses
+activation until recovery and held-input release; a stale successful scene
+requests repaint. Custom cancellation remains the screen's responsibility.
 
 Gate mutation requires the caller's model lock; the gate provides no
 synchronization. After any render, resource or text lock wait following
 admission, check the gate again before acting: rendering may have rejected the
 scene during the wait.
 
-Rust-owned screens call `app::scene::paint`; native-origin screens enter the
-same Rust renderer through `GfxRenderer::drawUiScene` and `xp_ui_render`. The
-current target and clear/text services are synchronous loans; resource callbacks
-retain their own context. This does not transfer publication to the renderer.
+Rust-owned screens call `app::scene::paint`; native presentation helpers enter
+the same Rust renderer through `GfxRenderer::drawUiScene` and `xp_ui_render`
+(`lib/GfxRenderer/RustUiRenderer.cpp:122`,
+`src/components/SimpleScreenPresentation.cpp:130`). The current target and
+clear/text services are synchronous loans; resource callbacks retain their own
+context. This does not transfer publication to the renderer.
 
 List preparation does not paint or publish. Grow storage using the screen's
 existing capacity sequence, releasing the old buffer before allocation and
@@ -107,249 +156,107 @@ under the model lock and perform the caller's refresh. Do not move scene scratch
 into shared application dispatch or standardize refresh order across families.
 This storage and preparation protocol is for reader lists. Keyboard allocates
 replacement buffers before releasing old ones; keyboard and utility dialogs do
-not use `ListRequest`.
-See [Shared scene and list policy](contributing/rust-ui.md#shared-scene-and-list-policy)
+not use `ListRequest`. See [Shared scene and list policy](contributing/rust-ui.md#shared-scene-and-list-policy)
 for the native and owned callers, theme sampling and retained native consumers.
-In Phase 18, retire `xp_ui_scene_gate_*`, `xp_ui_command_next_capacity` and
-`xp_ui_reader_theme_compose` only after their last actual native callers retire.
-Keep the common commands/sampler file while FileBrowser, Library, TextSettings
-or EndOfBookOptions uses it, even after native Bookmarks and Clippings retire.
 
-### 1. Change Base Class
+Keep `xp_ui_scene_gate_*`, `xp_ui_command_next_capacity` and
+`xp_ui_reader_theme_compose` while a native helper still calls them. Keep the
+common commands/sampler file while a screen or native helper uses it.
 
-If your activity extended `ActivityWithSubactivity`, change it to extend `Activity`:
+## Technical details
 
-```cpp
-// BEFORE
-class MyActivity final : public ActivityWithSubactivity {
-  MyActivity(GfxRenderer& r, MappedInputManager& m, std::function<void()> goBack)
-      : ActivityWithSubactivity("MyActivity", r, m), goBack(goBack) {}
-};
+### FreeRTOS task model
 
-// AFTER
-class MyActivity final : public Activity {
-  MyActivity(GfxRenderer& r, MappedInputManager& m)
-      : Activity("MyActivity", r, m) {}
-};
-```
-
-Note that navigation callbacks like `goBack` are no longer stored — use `finish()` or `activityManager.goHome()` instead.
-
-### 2. Replace Navigation Functions
-
-The free functions `exitActivity()` / `enterNewActivity()` in `main.cpp` are gone. Use `ActivityManager` methods:
-
-```cpp
-// BEFORE (in main.cpp or via stored callbacks)
-exitActivity();
-enterNewActivity(new SettingsActivity(renderer, mappedInput, onGoHome));
-
-// AFTER (from any Activity method)
-activityManager.goToSettings();
-// or for arbitrary navigation:
-activityManager.replaceActivity(std::make_unique<MyActivity>(renderer, mappedInput));
-```
-
-`replaceActivity()` destroys the current activity and clears the stack. Use it for top-level navigation (home, reader, settings, etc.).
-
-### 3. Replace Subactivity Pattern
-
-The `enterNewActivity()` / `exitActivity()` subactivity pattern is replaced by a stack with typed results:
-
-```cpp
-// BEFORE
-void MyActivity::launchWifi() {
-  enterNewActivity(new WifiSelectionActivity(renderer, mappedInput,
-      [this](bool connected) { onWifiDone(connected); }));
-}
-// Child calls: onComplete(true); // triggers callback, which may call exitActivity()
-
-// AFTER
-void MyActivity::launchWifi() {
-  startActivityForResult(
-      std::make_unique<WifiSelectionActivity>(renderer, mappedInput),
-      [this](const ActivityResult& result) {
-        if (result.isCancelled) return;
-        auto& wifi = std::get<WifiResult>(result.data);
-        onWifiDone(wifi.connected);
-      });
-}
-// Child calls:
-//   setResult(WifiResult{.connected = true, .ssid = ssid});
-//   finish();
-```
-
-Key differences:
-
-- **`startActivityForResult()`** pushes the current activity onto the stack and launches the child
-- **`setResult()`** stores a typed result on the child activity
-- **`finish()`** signals the manager to pop the child, call the result handler, and resume the parent
-- The parent is never deleted during this process — it's safely stored on the stack
-
-### 4. Update `render()` Signature
-
-The `RenderLock` type changed from `Activity::RenderLock` (inner class) to standalone `RenderLock`:
-
-```cpp
-// BEFORE
-void render(Activity::RenderLock&&) override;
-
-// AFTER
-void render(RenderLock&&) override;
-```
-
-Include `RenderLock.h` if not transitively included via `Activity.h`.
-
-### 5. Update `onEnter()` / `onExit()`
-
-Activities no longer create or destroy render tasks:
-
-```cpp
-// BEFORE
-void MyActivity::onEnter() {
-  Activity::onEnter();       // created render task + logged
-  // ... allocate resources
-  requestUpdate();
-}
-void MyActivity::onExit() {
-  // ... free resources
-  Activity::onExit();        // acquired RenderLock, deleted render task
-}
-
-// AFTER
-void MyActivity::onEnter() {
-  Activity::onEnter();       // just logs
-  // ... allocate resources
-  requestUpdate();
-}
-void MyActivity::onExit() {
-  // ... free resources
-  Activity::onExit();        // just logs
-}
-```
-
-The render task lifecycle is handled entirely by `ActivityManager::begin()`.
-
-### 6. Update `requestUpdate()` Calls
-
-The signature changed to accept an `immediate` flag:
-
-```cpp
-// BEFORE
-void requestUpdate();  // always immediate notification to per-activity render task
-
-// AFTER
-void requestUpdate(bool immediate = false);
-// immediate=false (default): deferred until end of current loop iteration
-// immediate=true: sends notification to render task right away
-```
-
-**When to use `immediate`**: Almost never. Deferred updates are batched — if `loop()` triggers multiple state changes that each call `requestUpdate()`, only one render happens. Use `immediate` only when you need the render to start before the current function returns (e.g., before a blocking network call).
-
-**`requestUpdateAndWait()`**: Blocks the calling task until the render completes. Use sparingly — it's designed for cases where you need the screen to reflect new state before proceeding (e.g., showing "Checking for update..." before calling a network API).
-
-### 7. Remove Stored Navigation Callbacks
-
-Old activities often stored `std::function` callbacks for navigation:
-
-```cpp
-// BEFORE
-class SettingsActivity : public ActivityWithSubactivity {
-  const std::function<void()> goBack;   // stored callback
-  const std::function<void()> goHome;   // stored callback
-public:
-  SettingsActivity(GfxRenderer& r, MappedInputManager& m,
-                   std::function<void()> goBack, std::function<void()> goHome)
-      : ActivityWithSubactivity("Settings", r, m), goBack(goBack), goHome(goHome) {}
-};
-
-// AFTER
-class SettingsActivity : public Activity {
-public:
-  SettingsActivity(GfxRenderer& r, MappedInputManager& m)
-      : Activity("Settings", r, m) {}
-  // Use finish() to go back, activityManager.goHome() to go home
-};
-```
-
-This removes `std::function` overhead (~2-4KB per unique signature) and eliminates lifetime risks from captured `this` pointers.
-
-## Technical Details
-
-### FreeRTOS Task Model
-
-The firmware runs on an ESP32-C3, a single-core RISC-V microcontroller. FreeRTOS provides cooperative and preemptive multitasking on this single core — only one task executes at any moment, and the scheduler switches between tasks at yield points (blocking calls, `vTaskDelay`, `taskYIELD`) or when a tick interrupt promotes a higher-priority task.
+The firmware runs on an ESP32-C3, a single-core RISC-V microcontroller. FreeRTOS
+provides cooperative and preemptive multitasking on this single core: only one
+task executes at any moment, and the scheduler switches between tasks at yield
+points (blocking calls, `vTaskDelay`, `taskYIELD`) or when a tick interrupt
+promotes a higher-priority task.
 
 There are two tasks relevant to the activity system:
 
 ```text
 ┌──────────────────────┐     ┌──────────────────────────┐
 │ Main Task            │     │ Render Task              │
-│ (Arduino loop)       │     │ (ActivityManager-owned)   │
+│ (Arduino loop)       │     │ (ActivityManager-owned)  │
 │ Priority: 1          │     │ Priority: 1              │
 │                      │     │                          │
 │ Runs:                │     │ Runs:                    │
 │ - gpio.update()      │     │ - ulTaskNotifyTake()     │
-│ - activity->loop()   │     │   (blocks until notified)│
+│ - xp_app_loop()      │     │   (blocks until notified)│
 │ - pending actions    │     │ - RenderLock (mutex)     │
-│ - sleep/power mgmt   │     │ - activity->render()     │
-│ - requestUpdate →────┼─────┼─► xTaskNotify()          │
+│ - sleep/power mgmt   │     │ - xp_app_render()        │
+│ - requestUpdate ─────┼─────┼─► xTaskNotify()          │
 │   (end of loop)      │     │                          │
 └──────────────────────┘     └──────────────────────────┘
 ```
 
-Session entry and book load run through the loop task's transition drain;
-render callbacks and clipping sync have render-task call chains. Measure their
-stack minima separately: the entry/load frame is not a render-frame cost.
-Rust Section builds can progress over later loop ticks under resource access.
-The ReaderBook and physical services must remain valid until the build or its
-cancellation finishes; no mutable owner borrow survives a physical callback.
+`ActivityManager::renderTaskLoop` waits for a notification, acquires
+`RenderLock` and a power lock, applies the inversion setting, calls
+`xp_app_render`, and wakes a waiting caller
+(`src/activities/ActivityManager.cpp:102-122`). `ActivityManager::loop` runs the
+Rust loop (`src/activities/ActivityManager.cpp:124-135`). Session entry and book
+load run through the loop task's transition drain; render callbacks and
+clipping sync have render-task call chains. Measure their stack minima
+separately: the entry/load frame is not a render-frame cost. Rust Section builds
+can progress over later loop ticks under resource access. The ReaderBook and
+physical services must remain valid until the build or its cancellation
+finishes; no mutable owner borrow survives a physical callback.
 
-Both tasks run at priority 1. Since the ESP32-C3 is single-core, they alternate execution: the main task runs `loop()`, then at the end of the loop iteration, notifies the render task if an update was requested. The render task wakes, acquires the mutex, calls `render()`, releases the mutex, and blocks again.
+Both tasks run at priority 1. Since the ESP32-C3 is single-core, they alternate
+execution: the main task runs `loop()`, then at the end of the loop iteration
+notifies the render task if an update was requested. The render task wakes,
+acquires the mutex, calls `xp_app_render`, releases the mutex, and blocks again.
 
-Do not use `xTaskCreate` inside activities. If you have a use case that seems to require a background task, open a discussion to propose a lifecycle-aware `Worker` abstraction first.
+Do not use `xTaskCreate` inside screens. If you have a use case that seems to
+require a background task, open a discussion to propose a lifecycle-aware
+`Worker` abstraction first.
 
-### The Render Mutex and RenderLock
+### The render mutex and RenderLock
 
-A single FreeRTOS mutex (`renderingMutex`) protects shared state between `loop()` and `render()`. Since these run on different tasks, any state read by `render()` and written by `loop()` must be guarded.
+A single FreeRTOS mutex (`renderingMutex`) protects shared state between the
+loop task and the render task. Any state read by render and written by loop must
+be guarded.
 
-`RenderLock` is an RAII wrapper:
+`RenderLock` is an RAII wrapper (`src/activities/RenderLock.h`):
 
 ```cpp
-// Standalone class (not tied to any specific activity)
 class RenderLock {
   bool isLocked = false;
 public:
-  explicit RenderLock();           // acquires activityManager.renderingMutex
-  explicit RenderLock(Activity&);  // same — Activity& param kept for compatibility
-  ~RenderLock();                   // releases mutex if still held
-  void unlock();                   // early release
+  enum class Mode { Blocking, Try };
+  explicit RenderLock(Mode mode = Mode::Blocking);
+  explicit RenderLock(Activity&);  // same global mutex
+  ~RenderLock();
+  bool ownsLock() const;
+  void unlock();
+  static bool peek();
+  static bool heldByCaller();
 };
 ```
 
 **Usage patterns:**
 
 ```cpp
-// In loop(): protect state mutations that render() reads
-void MyActivity::loop() {
-  if (somethingChanged) {
-    RenderLock lock;
-    state = newState;        // safe — render() can't run while lock is held
-  }
-  requestUpdate();           // trigger render after lock is released
+// Protect state mutations that render reads.
+void updateState() {
+  RenderLock lock;
+  state = newState;
 }
+requestUpdate();  // trigger render after the lock is released
 
-// In render(): lock is passed in, held for duration of render
-void MyActivity::render(RenderLock&&) {
-  // Lock is held — safe to read shared state
+// The render task passes RenderLock; it is held for the whole render.
+void render(RenderLock&&) {
   renderer.clearScreen();
   renderer.drawText(..., stateString, ...);
   renderer.displayBuffer();
-  // Lock released when RenderLock destructor runs
+  // The RenderLock destructor releases the mutex.
 }
 ```
 
-**Critical rule**: Never call `requestUpdateAndWait()` while holding a `RenderLock`. The render task needs the mutex to call `render()`, so holding it while waiting for the render to complete is a deadlock:
+**Critical rule**: Never call `requestUpdateAndWait()` while holding a
+`RenderLock`. The render task needs the mutex to call `xp_app_render`, so
+holding it while waiting for the render to complete is a deadlock:
 
 ```text
 Main Task                    Render Task
@@ -365,14 +272,19 @@ requestUpdateAndWait();
                                 waits for mutex
 ```
 
+`ActivityManager::requestUpdate` sends `XP_APP_RENDER_REQUESTED`
+(`src/activities/ActivityManager.cpp:227-231`). The Rust application defers a
+non-immediate request until the loop drains, or calls `notify_render` at once
+for an immediate request (`rust/crates/xp-ffi/src/app/mod.rs:532-547`).
+
 ### requestUpdate() vs requestUpdateAndWait()
 
 ```text
 requestUpdate(false)          requestUpdate(true)
 ─────────────────             ─────────────────
-Sets flag only.               Notifies render task
+Sets the deferred flag.       Notifies render task
 Render happens after          immediately.
-loop() returns and            Render may start
+the loop pass and             Render may start
 ActivityManager checks        before the calling
 the flag.                     function returns.
                               (Does NOT wait for
@@ -388,7 +300,9 @@ notification on the
 caller's task handle.
 ```
 
-`requestUpdateAndWait()` flow in detail:
+`requestUpdateAndWait()` uses `waitingTaskHandle`, notifies the render task and
+waits for the render task to notify the caller
+(`src/activities/ActivityManager.cpp:232-260`):
 
 ```text
 Calling Task                 Render Task
@@ -400,7 +314,7 @@ requestUpdateAndWait()
   ├─ xTaskNotify(renderTask)  → wakes render task
   └─ ulTaskNotifyTake() ─┐
      (blocked)           │    RenderLock lock;
-                         │    activity->render();
+                         │    xp_app_render();
                          │    // render complete
                          │    taskENTER_CRITICAL
                          │    waiter = waitingTaskHandle
@@ -413,80 +327,79 @@ requestUpdateAndWait()
   └─ return
 ```
 
-### Activity lifecycle through ActivityManager
+### Screen lifecycle through the application
 
-Native `replaceActivity`, `pushActivity` and `popActivity` forward events to the
-Rust application. The outer loop drains queued transitions. Replacement exits and
-drops current and retained owners under RenderLock, publishes the new current
-owner, then unlocks before calling `onEnter()`.
+Native `ActivityManager::popActivity` sends `XP_APP_POP`
+(`src/activities/ActivityManager.cpp:136`). The application resets input and
+queues `Transition::Pop` (`rust/crates/xp-ffi/src/app/mod.rs:1871-1874`). The
+loop drain applies queued transitions, and replacement exits and drops the
+current owner and retained parents under RenderLock before publishing the next
+owner (`rust/crates/xp-ui/src/app/mod.rs:236-258,262-290`).
 
 For push/pop navigation:
 
 ```text
-Parent: startActivityForResult(child, handler)
-  -> store handler in parent; enqueue Push in Rust (child not entered yet)
-  -> Parent::loop() returns; the loop drain in the same xp_app_loop pass applies Push:
-  -> Rust retains parent and installs child under RenderLock
-  -> unlock; Child::onEnter()
+Parent Rust owner: construct typed child -> queue Transition::Push(child)
+  -> Parent::loop() returns; the loop drain applies Push:
+  -> Rust retains parent in RenderLock and installs child
+  -> unlock; child enter
 
-Child: setResult(value); finish()
-  -> enqueue Pop in Rust (nothing destroyed yet)
-  -> Child::loop() returns; the loop drain in the same xp_app_loop pass applies Pop:
+Child Rust owner: return typed result or dismiss -> queue Transition::Pop
+  -> the loop drain applies Pop:
   -> acquire RenderLock
-  -> native bridge moves child result into a temporary stack slot
-  -> synchronous Rust continuation exits and destroys child
+  -> with_result takes the result before destruction
+  -> exit and drop child
   -> Rust restores and publishes parent
   -> unlock
-  -> generic pop delivery: deliver borrowed result to parent
-  -> discard result slot; the drain continues with any newly queued transition
+  -> deliver_result to parent
+  -> request update if no transition was queued
 ```
 
 A loop pass that returns before its drain (suppressed release, exclusive storage,
-a Home gesture, the frontlight panel) defers the queued transition to a later pass.
-The drain is the last navigation step of `App::activity_loop` (`rust/crates/xp-ffi/src/app/mod.rs:654`)
-and `Application::drain` applies the transition there (`rust/crates/xp-ui/src/app/mod.rs:235`).
+a Home gesture, the frontlight panel) defers the queued transition to a later
+pass. The drain is the last navigation step of `App::activity_loop`
+(`rust/crates/xp-ffi/src/app/mod.rs:824-832`) and `Application::drain` applies
+the transition there (`rust/crates/xp-ui/src/app/mod.rs:262-290`).
 
-The continuation holds no navigation borrow across a native callback. Handlers
-may enqueue another pop or replacement. Generic native-result handlers must copy
-borrowed text they retain. The generic
-[`Application::pop`](../rust/crates/xp-ui/src/app/mod.rs#L177-L202)
-requests a parent render if no transition was queued.
+### Common pitfalls
 
-For Definition, Rust [filters for `RESULT_CLIPPING`](../rust/crates/xp-ffi/src/app/definition.rs#L69-L82),
-then [selection processing](../rust/crates/xp-ffi/src/app/epub/children/definition_navigation.rs#L90-L142)
-releases temporary Pages and checks cancellation, history depth and heap capacity.
-If those checks pass, it copies the text once into the pending owned block without
-reacquiring RenderLock. The native `ActivityResult` stays alive until delivery
-returns. See [Definition ownership](contributing/rust-ui.md#reader-child-ownership)
-for the resource and result lifetimes.
+**Calling `finish()` and continuing to access `this`**: `Activity::finish` calls
+`activityManager.popActivity()` (`src/activities/Activity.cpp:24`), which sends
+`XP_APP_POP` (`src/activities/ActivityManager.cpp:136`). The application queues
+`Transition::Pop` (`rust/crates/xp-ffi/src/app/mod.rs:1871-1874`) and destroys
+the owner only when `Application::pop` runs (`rust/crates/xp-ui/src/app/mod.rs:183-215`).
+This applies to the remaining C++ adapter and host fixtures. A Rust owner ends
+its visit by queuing a pop; it does not destroy itself during the call.
 
-### Common Pitfalls
+**Modifying shared state without `RenderLock`**: If render reads a variable and
+the loop writes it, the write must be under a `RenderLock`. Without it, render
+could see a half-written value.
 
-**Calling `finish()` and continuing to access `this`**: `finish()` calls `activityManager.popActivity()`, which only queues `Transition::Pop` in the Rust application (`rust/crates/xp-ffi/src/app/mod.rs:767`); it does not destroy the activity. The activity is destroyed when the loop drains that pop, after the current `loop()` call returns (`Application::pop`, `rust/crates/xp-ui/src/app/mod.rs:187`). It's safe to access member variables after `finish()` within the same function, but don't rely on the activity surviving past the current `loop()` call.
+**Creating background tasks that outlive a screen**: Any FreeRTOS task created
+for a screen must be deleted before the owner is destroyed. `ActivityManager`
+does not track or clean up background tasks.
 
-**Modifying shared state without `RenderLock`**: If `render()` reads a variable and `loop()` writes it, the write must be under a `RenderLock`. Without it, `render()` could see a half-written value (e.g., a partially updated string or struct).
-
-**Creating background tasks that outlive the activity**: Any FreeRTOS task created in `onEnter()` must be deleted in `onExit()` before the activity is destroyed. The `ActivityManager` does not track or clean up background tasks.
-
-**Holding `RenderLock` across blocking calls**: The render task is blocked on the mutex while you hold the lock. Keep critical sections short — acquire, mutate state, release, then do blocking work.
+**Holding `RenderLock` across blocking calls**: The render task is blocked on the
+mutex while you hold the lock. Keep critical sections short: acquire, mutate
+state, release, then do blocking work.
 
 ```cpp
-// WRONG — blocks render for the entire network call
-void MyActivity::doNetworkStuff() {
+// WRONG: blocks render for the entire network call
+void doNetworkStuff() {
   RenderLock lock;
   state = LOADING;
-  auto result = http.get(url);  // blocks for seconds with lock held
+  auto result = http.get(url);
   state = DONE;
 }
 
-// CORRECT — release lock before blocking
-void MyActivity::doNetworkStuff() {
+// CORRECT: release the lock before blocking
+void doNetworkStuff() {
   {
     RenderLock lock;
     state = LOADING;
   }
-  requestUpdate(true);           // render "Loading..." immediately, before we block
-  auto result = http.get(url);   // lock is not held
+  requestUpdate(true);
+  auto result = http.get(url);
   {
     RenderLock lock;
     state = DONE;

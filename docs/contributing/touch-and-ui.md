@@ -9,12 +9,12 @@ New screens use the [Rust UI runtime](rust-ui.md). Rust owns state, layout and i
 | Your screen is... | Use | In-tree reference |
 |---|---|---|
 | A Settings section | Rust session with the painted list host | [Section](../../rust/crates/xp-ffi/src/app/settings/section.rs) |
-| A native Settings child | `SettingsUiActivity` | [`LanguageSelectActivity`](../../src/activities/settings/LanguageSelectActivity.cpp) |
+| A Settings child or section | Rust section visit | [`section.rs`](../../rust/crates/xp-ffi/src/app/settings/section.rs) |
 | Books and the firmware picker | Rust session and row presenter | [Files](../../rust/crates/xp-ffi/src/app/files/device.rs) |
 | A library list | Rust session with the shared row presenter | [`Library session`](../../rust/crates/xp-ffi/src/app/library_list/session.rs) |
 | Wi-Fi selection | Rust `StableOwner` | [`wifi_owner`](../../rust/crates/xp-ui/src/network/wifi_owner/mod.rs), [`app/wifi`](../../rust/crates/xp-ffi/src/app/wifi.rs) |
 | A download or update screen | Rust update session with `UpdateCanvas` | [Update flow](../../rust/crates/xp-ffi/src/app/updates/flow.rs) |
-| A modal picker inside an existing C++ facade | `OptionPopup` | [`StatusBarSettingsActivity`](../../src/activities/settings/StatusBarSettingsActivity.cpp) |
+| A modal picker in a native resource owner | `OptionPopup` | [`OptionPopup.h`](../../src/components/OptionPopup.h) |
 | A separate Yes/No dialog | `dialog::xp_app_dialog_push` | [Update confirmation](../../rust/crates/xp-ffi/src/app/updates/mod.rs) |
 
 Layout and input must use the same published geometry. The Rust runtime guide describes the model lock, resource lifetime, scene rejection and publication contracts.

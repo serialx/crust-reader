@@ -80,7 +80,7 @@ The Rust places that showed the message on 19 December 2026, under
   (`opds/requests.rs` lines 206–211);
 - `opds/details.rs` lines 85, 95, 113, 127, 134, 144, 155 and 184.
 
-At `opds/acquire.rs` line 368 and `shell.rs` lines 487 and 512,
+At `opds/acquire.rs` line 368 and `shell.rs` lines 491 and 516,
 CrossPoint shows the same message.
 
 ## Rust and C++

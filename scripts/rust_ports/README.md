@@ -110,9 +110,9 @@ still exist.
 
 Additional imports, dispatch edges and exact destination owners live in
 `fbf-compare.policy`. Do not repeat release entries in that file.
-A release root such as `Legacy.create` can have a deferred owner for an old
-pair. Every additional pair needs a separate exact contract, even after
-regenerating the comparison lock.
+A release root such as `Runtime.sleep_enter` can have a deferred owner for a
+named exception. Every additional pair needs a separate exact contract, even
+after regenerating the comparison lock.
 
 In comparison mode, `--write-lock` emits the additional rows for
 `fbf-compare.lock` and `--write-dynamic-lock` emits only the additional
@@ -130,7 +130,8 @@ Legitimate update reasons and reviewer checks:
   exception. Changing an owner does not permit a new pair.
   THEME-CHROME provisionally retains reader-menu and error-screen drawing through
   shared native text, text measurement, headers and footers. These still re-enter
-  Rust fonts; UI-SCENE CP3 owns one all-screens migration of the three themes.
+  Rust fonts; UI-SCENE CP3 owns one all-screens migration of the four theme
+  classes.
 - A port, function or field was renamed/reordered: map every old/new identity
   and compare behavior. Moving data or inserting an unrelated symbol must not
   change either lock. Do not normalize distinct symbols together.
@@ -163,3 +164,189 @@ in the default link. New unmatched weak fallbacks and application weak exports
 remain visible. Native LTO sections and other object formats/architectures fail;
 x4pro/Xtensa is not determined. No catch-all indirect-call edges enter this gate.
 The linked-image audit and manual runtime review are required for final R8b.
+
+## Native remainder
+
+The default-X3 lock has 829 pairs in `ports.lock` and 326 dynamic slots in
+`dynamic.lock`. `Legacy.create` has no entries. Recent confirmed steps retired
+open entries as follows:
+
+| Step | Pairs | Dynamic slots | `Legacy.create` pairs |
+| --- | ---: | ---: | ---: |
+| 32 | 1,000 | 735 | 204 |
+| 33 | 931 | 454 | 119 |
+| 34 candidate | 888 | 334 | 77 |
+| Parent of this unit | 829 | 326 | 0 |
+
+Two roots and the physical leaves cover 169 of the 829 pairs.
+`Runtime.sleep_enter` has 14 pairs (`ports.lock:101-114`),
+`xp_settings_shell_theme_reload` has 41 pairs (`ports.lock:784-824`), and the
+36 `physical` policy lines cover 116 pairs. Two physical pairs are already
+inside the two roots, so the distinct total is `14 + 41 + 114 = 169`. The other
+660 pairs are exact owned or deferred contracts outside these groups. The
+subsections below list what stays native on purpose, why it stays, and what
+must be true before a later unit ports it.
+
+### Sleep power sequence (`Runtime.sleep_enter`, 14 pairs)
+
+`Runtime.sleep_enter` is the only native part of sleep entry. Rust runs the
+phases in `rust/crates/xp-ffi/src/app/driver.rs:96-121` and the upload phase in
+`rust/crates/xp-ffi/src/app/exchange.rs:445-461`. The native function is
+`enterDeepSleep` in `src/main.cpp:472-555`, exposed as `sleep_enter` at
+`src/main.cpp:809`. Policy lines are `deferred Runtime.sleep_enter RUNTIME-SLEEP`
+(`policy.txt:178`), the two exact page owners (`policy.txt:378,380`) and the
+resident-source physical line (`policy.txt:209`). Targets are
+`ports.lock:101-114`.
+
+The phase order is part of the behaviour:
+
+- Begin constructs `SleepEntry` with `HalPowerManager::Lock`
+  (`src/main.cpp:465-470,474-488`), reads whether a reader is active
+  (`src/main.cpp:476`), notes the trusted time (`src/main.cpp:480`), stops
+  Bluetooth (`src/main.cpp:484`), begins the reader sleep page
+  (`src/main.cpp:486`, implemented at
+  `src/activities/reader/RustEpubResources.cpp:1245-1254`) and builds the
+  `SleepNetwork` attempt (`src/main.cpp:487`).
+- Join calls `SleepNetwork::join` (`src/main.cpp:490-491`, `src/main.cpp:377-405`),
+  which drives the Rust network policy through `xp_sleep_network_join`
+  (`src/main.cpp:404`). BeforeSync calls `activityManager.goToSleep`
+  (`src/main.cpp:505`), ends the reader sleep page (`src/main.cpp:506`,
+  `src/activities/reader/RustEpubResources.cpp:1265-1276`), saves or removes the
+  Quick Resume frame (`src/main.cpp:508-518`) and optionally joins for sync
+  (`src/main.cpp:520`, `src/main.cpp:408-421`).
+- Finish tears down Wi-Fi (`src/main.cpp:535-538`), puts tilt to sleep
+  (`src/main.cpp:546`), puts the display to sleep (`src/main.cpp:547`), prepares
+  storage for deep sleep (`src/main.cpp:548`) and calls `startDeepSleep`
+  (`src/main.cpp:552`). `std::destroy_at(&entry)` releases the power lock and
+  network after wake preparation (`src/main.cpp:553`).
+
+This sequence must keep the native order. It cannot be tested without a real
+deep sleep. Before porting it, an owner would need a hardware pass on X3 and X4
+in normal and inverted modes with manual and timeout sleep, USB connected and
+disconnected, wake position, Quick Resume and network sync; checks that the
+power lock covers the same period, BLE stops before Wi-Fi use, the reader page
+reference is held across sleep and released once, and tilt, display and storage
+deep-sleep calls stay in the same order; plus host tests for each phase return
+value and failure path and an emulator comparison of screen, panel bytes and
+stored files. None of these exists as a deterministic substitute for real deep
+sleep.
+
+### Themes (`xp_settings_shell_theme_reload`, 41 pairs)
+
+Theme reload stays native. Rust calls `xp_settings_shell_theme_reload` when a
+settings visit opens (`rust/crates/xp-ffi/src/app/settings.rs:216-218`) and when
+the theme edit changes
+(`rust/crates/xp-ffi/src/app/settings/section/edits.rs:77-81`). The C++ entry
+is `src/activities/settings/RustSettingsDrawing.cpp:35-41`, which calls
+`UITheme::changeTheme` or `UITheme::reload` (`src/components/UITheme.cpp:29-40`).
+`UITheme::setTheme` installs one of four concrete classes: `BaseTheme`,
+`LyraTheme`, `Lyra3CoversTheme` and `RoundedRaffTheme`
+(`src/components/UITheme.cpp:46-80`). Policy lines are the `THEME-CHROME`
+provisional exception (`policy.txt:203-204`), the deferred R5 line
+(`policy.txt:41`), the import (`policy.txt:175`), the resident-source physical
+line (`policy.txt:210`) and exact owners such as
+`policy.txt:303,527-530,538,924,947-948`.
+
+Each of the four vtables reaches all 41 pairs through eight hot slots, indexes
+5 to 12 (`dynamic.lock:47-54,55-62,100-107,108-115`). The eight methods are
+`fillBatteryIcon`, `drawButtonHints`, `drawSideButtonHints`, `drawHeader`,
+`drawSubHeader`, `drawPopup`, `fillPopupProgress` and `drawTextField`
+(`src/components/themes/BaseTheme.cpp:96,226,270,527,543,668,681,1012`,
+`src/components/themes/lyra/LyraTheme.cpp:42,74,109,46`,
+`src/components/themes/roundedraff/RoundedRaffTheme.cpp:32,50`). These slots are
+vtable references during theme installation; they do not mean every theme
+change redraws every control.
+
+A port would have to move all four theme classes and their shared text, header,
+footer and popup drawing to Rust, not one screen at a time. Before removing the
+41 pairs or the 32 hot slots, tests would need to cover every screen family,
+theme change during render, popup progress and transition replay, text-field
+cursor, battery icon, header and footer layout, built-in, SD and vector fonts,
+both polarities and panel refresh kinds and counts. Hardware checks on X3 and X4
+would then compare the panel output and refresh order. A reader-only port would
+duplicate the composition still used by Home, Settings, keyboard and dialogs
+(`policy.txt:203-204`).
+
+### Shared nested replay (`xp_native_sleep_capture`, 3 pairs)
+
+The sleep screen keeps three native nested replay operations:
+`xp_ui_plan_replay` for lists (`rust/crates/xp-ffi/src/ui_plan.rs:820`),
+`xp_epub_frozen_rows` for reader pages
+(`rust/crates/xp-ffi/src/app/epub/render.rs:973`) and `xp_keyboard_image_rows`
+for the keyboard (`rust/crates/xp-ffi/src/app/keyboard.rs:395`). The sleep
+capture transfer is `src/activities/boot_sleep/SleepRows.cpp:7-15`. The three
+pairs are `ports.lock:651-653`; their policy lines are
+`policy.txt:1231-1233`, with callback and import at `policy.txt:1192,1199` and
+dispatch at `policy.txt:362,389,452`.
+
+These operations are shared outside sleep: list bands replay through
+`src/components/ListBandPresentation.cpp:354,356,560,562`, reader pages and
+toolbar overlays through
+`src/activities/reader/RustEpubResources.cpp:589,684,1008,1176,1314-1315`, and
+keyboard images through `src/components/SimpleScreenPresentation.cpp:749`. The
+toolbar, dialogs and keyboard use them on their ordinary screens too.
+
+Decision: documented, not ported. The SL3 estimate is three separately testable
+changes touching roughly six to ten source files plus bindings and tests. Risk
+is highest for list and page lifetimes and medium to high for keyboard rebuilds.
+The combined gain on this gate is at most three sleep pairs. Before porting, a
+change would have to preserve the local parent in `DialogPresentation`
+(`src/components/SimpleScreenPresentation.cpp:624-632`), list plan recording,
+scratch ownership and partial-band geometry across lists, settings and
+confirmation dialogs; retained EPUB page and status rows and page lifetime
+across toolbar and nested reader menu and percentage dialogs; and keyboard
+composition over lists, deferred pixel release and rebuilding on input screens
+outside sleep. Tests would need to recheck every named non-sleep consumer,
+including screenshots and popup teardown, the four sleep replay probes, a fresh
+linked audit and an X3 and X4 emulator comparison with heap numbers. Hardware
+checks would repeat the sleep and wake matrix.
+
+### Physical leaves (`physical`, 36 lines, 116 pairs)
+
+Physical policy lines name display, HAL, storage and codec operations that the
+native SDK still implements. The counts below are re-counted from `ports.lock`
+on this parent:
+
+| `policy.txt` lines | Physical roots retained | Pairs |
+| --- | --- | ---: |
+| 12-15, 367, 563, 586 | `EPUB.render_physical_operation`, `App.refresh`, `CatalogWindow.window`, `XP_CATALOG_WINDOW`, `xp_native_popup_band`, `xp_native_restore_navigation`, `xp_native_home_restore_cover_underlay` | 56 |
+| 19, 22, 180, 208, 286-287, 312, 328, 343, 394-395, 430, 905 | `App.screenshot_feedback`, `App.screenshot_restore`, `EPUB.render_restore_bw`, `EPUB.display_source`, `xp_native_home_band_release`, `xp_native_home_band_prepare`, `xp_native_home_band_replay`, `xp_native_simple_band_prepare`, `xp_native_simple_band_release`, `xp_native_toolbar_prepare`, `xp_native_toolbar_release`, `xp_native_keyboard_rows`, `Runtime.display_poll` | 26 |
+| 179 | `EPUB.render_physical_query` | 1 |
+| 9-10, 23-24, 39, 897 | `EPUB.input_raw_contact`, `EPUB.local_calendar`, `WiFi.clock_sync`, `XP_WIFI_PHYSICAL`, `EPUB.status_facts`, `xp_reader_clock` | 9 |
+| 25, 181, 195 | `EPUB.protection_index`, `EPUB.protection_stream`, `xp_native_page_jpeg` | 9 |
+| 1238-1241 | `xp_native_sleep_facts`, `xp_native_sleep_gray_base`, `xp_native_sleep_normalize`, `xp_native_sleep_vcom` | 13 |
+| 209-210 | `Runtime.sleep_enter` and `xp_settings_shell_theme_reload`, already counted above | 2 |
+| Total | | 116 |
+
+These are not a refactoring order. A port removes a physical line only when the
+actual native operation is replaced. Before porting a group:
+
+- Display, band, popup, restore and screenshot leaves need a real controller and
+  bus implementation behind the Rust display driver. Tests must compare panel
+  commands, bytes, order, refresh kinds and counts, grayscale and inverted modes
+  on X3 and X4 hardware; emulator comparisons also need matching panel traces
+  and heap numbers.
+- HAL leaves (clock, battery, input ADC, trusted time) need the device HAL
+  implemented in Rust or in a new board layer, with host tests for the current
+  SDK adapters and device checks for RTC, battery, ADC and tilt readings.
+- Storage and codec leaves (protected-book index and stream, miniz byte stream,
+  JPEGDEC row callback) need the real byte stream or decoder replaced. Keep the
+  protected-book error behavior and cache bytes, pass the protection,
+  image-golden, malformed-input and allocation-failure tests, and check JPEG
+  output on hardware when JPEGDEC is replaced by a Rust decoder or another HAL.
+- Sleep display leaves (`policy.txt:1238-1241`) need the sleep gray base,
+  normalization and VCOM refresh moved into the display HAL, followed by the
+  physical sleep and wake checks on both panels, including USB VCOM and inverted
+  modes.
+
+Physical annotations do not prove execution and do not block traversal. Do not
+move a physical operation behind a generic Rust callback or a new table to lower
+the count.
+
+### Later move away from Arduino and ESP-IDF
+
+A later move to `esp-hal` (not planned now) would replace the display, HAL,
+storage, radio and codec leaves anyway. Porting them into a new Rust layer
+before that would duplicate work. Such a move would need new board HAL traits
+and drivers, builds for every board profile, and physical hardware checks for
+panel, SD, RTC, battery, radio and USB before any policy line is removed.

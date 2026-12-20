@@ -20,12 +20,61 @@ Rust also owns the loaded-font registry, including family/style slots and fallba
 IDs. Rust also owns SD faces, per-style storage and the loaded-manager list.
 Rust also owns SD discovery, family/size selection, variants and UI fallbacks.
 C++ retains physical file I/O, TTF file and face resources, platform callbacks,
-JPEGDEC integration, page storage and views, and
-legacy screen resources. The Rust application owns loop/navigation policy, Home
-and the EPUB session; native ActivityManager forwards into that owner and retains
-the physical render task and lock. See the
-[Rust UI ownership guide](rust-ui.md) and the
-[chapter pipeline](chapter-pipeline.md) for page ownership and lifetime.
+JPEGDEC integration, and the native presentation helpers that prepare bands,
+resource tables and replay receipts. Screens are Rust owners: the Rust
+application owns loop and navigation policy, the activity stack, Home, the EPUB
+session and every other screen. Native `ActivityManager` only forwards
+navigation, facts and render requests into that owner and keeps the physical
+render task, RenderLock and completion notification. See [Screen ownership and
+launch](#screen-ownership-and-launch), the [Rust UI ownership guide](rust-ui.md)
+and the [chapter pipeline](chapter-pipeline.md) for page ownership and lifetime.
+
+## Screen ownership and launch
+
+Screens are Rust owners in `rust/crates/xp-ffi/src/app`. `App::create` maps a
+launch kind to a typed owner and returns `None` when its allocation fails
+(`rust/crates/xp-ffi/src/app/mod.rs:584`). `App::navigate` creates the next
+owner and replaces the current screen (`rust/crates/xp-ffi/src/app/mod.rs:762`).
+A native caller reaches the same path through `ActivityManager` methods that
+send `xp_app_event` (`src/activities/ActivityManager.cpp:136-161`). The
+shipping `XpAppPlatform` has only the resource, runtime and EPUB leaves
+(`rust/crates/xp-ffi/include/xp_app.h:534-541`); there is no native activity
+factory or adoption callback. The legacy fixture table is compiled only under
+`XP_APP_TEST` (`rust/crates/xp-ffi/include/xp_app.h:291-307`).
+
+A Rust owner starts a child by constructing the typed child owner first. For a
+launch ID it calls `App::create` and returns on `None` before resetting input or
+changing navigation. It then resets input and queues `Transition::Push(owner)`
+on the application (`rust/crates/xp-ffi/src/app/settings.rs:205-214`). The
+loop drain retains the parent and installs the child under RenderLock
+(`rust/crates/xp-ui/src/app/mod.rs:236-258`). On pop, the application takes the
+result under the render guard, exits and drops the child, restores and
+publishes the parent, releases the guard, then calls `deliver_result` with a
+typed `ActivityResult` (`rust/crates/xp-ui/src/app/mod.rs:183-215`,
+`rust/crates/xp-ffi/src/app/mod.rs:1308,1410`). A result-free dismissal is the
+`ActivityResult::Dismissed` variant, separate from cancellation and from typed
+child data (`rust/crates/xp-ffi/src/app/mod.rs:167-195`).
+
+`RustActivityAdapter` is the remaining C++ `Activity` adapter for host
+fixtures. It supplies the model lock, scene-gate publication, input sampling
+and loop/render path for those fixtures (`src/activities/RustActivityAdapter.h:14`,
+`src/activities/RustActivityAdapter.cpp:88,100,130`). No shipping screen derives
+from it. Its static band helpers still serve the native presentation code on
+the X3 band path: `replayFrame` (`src/activities/RustActivityAdapter.cpp:257`),
+`preparePaintedList` (`src/activities/RustActivityAdapter.cpp:362`) and
+`captureDialogUnderlay` (`src/activities/RustActivityAdapter.cpp:389`).
+
+Native presentation helpers are resource and band adapters under Rust owners.
+They do not own navigation or screen state. Examples are
+`ListBandPresentation` (`src/components/ListBandPresentation.h:80`), which
+records and replays list bands; `SimpleScreenPresentation`
+(`src/components/SimpleScreenPresentation.h:19`), which paints native chrome
+and resources; the sleep leaves in `SleepDisplay.cpp`, `SleepFiles.cpp` and
+`SleepRows.cpp` (`src/activities/boot_sleep/SleepRows.cpp:7`); and the physical
+leaf tables in `src/activities/RustAppResources.cpp:186`, `src/activities/reader/RustEpubResources.cpp:1527`,
+`src/activities/settings/RustSettingsDrawing.cpp:9`, `src/activities/settings/SettingsActivity.cpp:256`, `src/activities/plugins/PluginPhysical.cpp:53`,
+`src/activities/home/FilesPhysical.cpp:16`, `src/activities/library/LibraryPhysical.cpp:237`, `src/activities/CatalogPhysical.cpp:144`,
+`src/activities/network/WifiSelectionPhysical.cpp:107`, `src/activities/network/UsbPhysical.cpp:45` and `src/activities/reader/XtcPhysical.cpp:445`.
 
 ## Toolchain and offline setup
 
@@ -1366,7 +1415,10 @@ dispatch, so that allocation can no longer report an unsupported format. The
 build-time probe also selects formats and calls the shared dimension decoders in Rust.
 When both stream probes fail, the fallback extracts once in 4,096-byte chunks, then
 tries the cached dimension probe up to three times with 50 ms between failures.
-Native converters and their factory remain for non-reader callers.
+Native image converters and `ImageDecoderFactory::getDecoder` remain for native
+cover and parser adapters (`lib/Epub/Epub/converters/ImageDecoderFactory.cpp:18`,
+`src/activities/util/DetailsSurface.cpp:59,176`,
+`lib/Epub/Epub/parsers/ChapterPlatform.cpp:271`).
 QR bitmap callers own the output storage and must supply a non-null
 pointer with the capacity returned by the plan call.
 
@@ -1408,7 +1460,9 @@ build that does not execute PlatformIO's post script bypasses this hook. Other
 boards are not covered.
 
 Roots are the Rust archive's undefined symbols defined by native objects and
-all slots in six tables: EPUB, App, Legacy, Wi-Fi, network modes and Runtime.
+all slots in six shipped tables: EPUB, App, Wi-Fi, network modes, CatalogWindow
+and Runtime. The legacy fixture table exists only under `app-test`
+(`rust/crates/xp-ffi/include/xp_app.h:291-307`).
 `XpAppRuntime` has 27 static relocations and seven explicitly declared patches;
 the size, header field count, relocations and patches must agree. Native
 function/data-section relocations form a reference graph. Rust is only an archive
@@ -1544,8 +1598,10 @@ On a missing token or a 401/403 with a password grant it reloads the
 config, borrows the catalog's template expansion and TLS session, and uses
 the same bounded exchange as replay. It releases the response and request
 before saving. The catalog adopts a new token and retries only if the save
-succeeds. The native activity still owns the picker, device-code flow and
-download UI. During subscription refresh Rust reads the event names,
+succeeds. The Rust plugin catalog owner runs the picker, device-code flow and
+download UI (`rust/crates/xp-ffi/src/app/catalog/plugins/binding/screen.rs:596`);
+`src/activities/plugins/PluginPhysical.cpp:53` supplies only the native storage, settings, event and
+transport leaves. During subscription refresh Rust reads the event names,
 connect flags and metadata requirements from each borrowed manifest.
 
 For buffered and file requests, `xp_plugin_exchange` disables Wi-Fi power
@@ -1593,8 +1649,11 @@ caches only the native input-source table address. Its Rust service adapters
 create a short-lived query context, call the native mapping/gesture primitives,
 and consume pending tilt events directly in Rust, only when reader policy asks
 for them. No frame, Home result, or tilt result is cached. The native query must
-not retain that context or drain navigation. Existing native screens retain
-their compatibility queries; they still call the shared Rust Home/tilt policy.
+not retain that context or drain navigation. The C++ `RustActivityAdapter`
+input sampling uses the no-Home snapshot overload
+(`src/activities/RustActivityAdapter.cpp:98`), while Rust reader and XTC owners
+pass the current Home action explicitly. Both call the shared Rust Home/tilt
+policy.
 
 Runtime replaces `input_mapped_snapshot` with `input_mapped_query` and
 `input_shared_power_mode` with `input_poll`, without changing its slot count.
@@ -1733,7 +1792,9 @@ text run, rounded geometry and framebuffer surface. `App.popup_facts` reads the
 current theme constants and screen dimensions without measuring or painting.
 The existing FAST refresh service submits each popup/progress update, including
 an empty progress rectangle. Library rebuild and thumbnail callers share this
-path. Native-origin screens retain their existing BaseTheme painter.
+path. Native presentation helpers still call the active theme painter
+(`src/components/SimpleScreenPresentation.cpp:100-104`,
+`src/components/themes/BaseTheme.cpp:226`).
 
 Protected-open retry prepares the native restart first. Sleep cancellation
 skips the popup and reset; otherwise Rust paints before native delay/reset.

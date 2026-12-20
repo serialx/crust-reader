@@ -1,6 +1,8 @@
 use super::*;
 pub const BAD_UPLOAD: &[u8] =
     b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+pub const LENGTH_REQUIRED: &[u8] =
+    b"HTTP/1.1 411 Length Required\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
 
 fn reason(code: u16) -> &'static [u8] {
     match code {

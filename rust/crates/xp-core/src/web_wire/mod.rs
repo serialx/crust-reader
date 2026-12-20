@@ -34,6 +34,7 @@ pub enum Error {
     Invalid,
     Timeout,
     BadUpload,
+    LengthRequired,
     Stalled,
 }
 pub type Result<T> = core::result::Result<T, Error>;

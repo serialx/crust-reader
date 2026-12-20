@@ -130,6 +130,10 @@ fn bounds_reject_before_final_dispatch() {
         response::BAD_UPLOAD,
         b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
     );
+    assert_eq!(
+        response::LENGTH_REQUIRED,
+        b"HTTP/1.1 411 Length Required\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+    );
 }
 
 #[test]

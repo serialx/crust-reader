@@ -39,6 +39,15 @@ This is an upstream bug. In CrossPoint commit `42d58daaa`,
 `LibraryListActivity.cpp:119` requests another. Crust commit `d77451780`
 combines the two requests.
 
+## Chunked request bodies
+
+CrossPoint accepts an HTTP request with `Transfer-Encoding: chunked` as an
+empty body. A WebDAV `PUT`, for example `echo x | curl -T -`, then answers
+`201` and creates an empty file. Crust refuses the request with
+`411 Length Required` and creates no file. Chunked request bodies are not
+supported; send a `Content-Length` header instead. A request that has both
+`Transfer-Encoding` and `Content-Length` is refused the same way.
+
 ## LCP-protected books
 
 Crust has no release key to enrol a device for LCP. On a fresh device you

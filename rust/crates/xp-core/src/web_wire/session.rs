@@ -455,6 +455,9 @@ impl<S: Sockets> Session<S> {
         let result = match req {
             Ok(req) => app.dispatch(req, out.session.ap, &mut out),
             Err(Error::BadUpload) if io.connected(socket) => out.write(response::BAD_UPLOAD),
+            Err(Error::LengthRequired) if io.connected(socket) => {
+                out.write(response::LENGTH_REQUIRED)
+            }
             Err(e) => Err(e),
         }
         .and_then(|_| out.flush());

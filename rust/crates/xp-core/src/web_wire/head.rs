@@ -118,7 +118,7 @@ fn read_head(reader: &mut Reader<'_, impl Input>) -> Result<Head> {
         let key = header.name.as_bytes();
         let value = header.value.trim_ascii();
         if key.eq_ignore_ascii_case(b"Transfer-Encoding") {
-            return Err(Error::Invalid);
+            return Err(Error::LengthRequired);
         }
         if key.eq_ignore_ascii_case(b"Content-Length") {
             if length.is_some() {

@@ -161,7 +161,11 @@ def check(group, row, native, actual):
         "upload-abort",
         "oversize",
     ) or (group == "malformed" and not data.startswith(b"POST /not-found")):
-        assert not hb or response(hb)[0] == 400
+        if group == "chunked-request":
+            head, body = bytes.fromhex(hb).split(b"\r\n\r\n", 1)
+            assert head.startswith(b"HTTP/1.1 411 Length Required\r\n") and not body
+        else:
+            assert not hb or response(hb)[0] == 400
         assert not any(s.startswith(("A", "D", "F", "redirect")) for s in b.split(";"))
         if "U0:" in b:
             assert "U3:" in b and "U2:" not in b

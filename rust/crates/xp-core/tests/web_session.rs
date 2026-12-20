@@ -71,6 +71,13 @@ unsafe impl GlobalAlloc for Meter {
 #[global_allocator]
 static METER: Meter = Meter;
 
+#[derive(Clone, Copy)]
+struct Capture([u8; 96]);
+impl Default for Capture {
+    fn default() -> Self {
+        Self([0; 96])
+    }
+}
 #[derive(Default)]
 struct Net<'a> {
     clock: Cell<u32>,
@@ -84,6 +91,8 @@ struct Net<'a> {
     unblock: u32,
     log: Cell<u64>,
     sent: Cell<usize>,
+    response: Cell<Capture>,
+    response_len: Cell<usize>,
 }
 impl<'a> Net<'a> {
     fn buf(&self, f: i32) -> &Cell<&'a [u8]> {
@@ -169,6 +178,14 @@ impl Sockets for Net<'_> {
         if self.stall {
             Err(Fault::Again)
         } else {
+            let mut out = self.response.get();
+            let used = self.response_len.get();
+            let n = b.len().min(out.0.len() - used);
+            if n != 0 {
+                out.0[used..used + n].copy_from_slice(&b[..n]);
+                self.response.set(out);
+                self.response_len.set(used + n);
+            }
             self.sent.set(self.sent.get() + b.len());
             Ok(b.len())
         }
@@ -353,6 +370,40 @@ fn bounded_requests() {
     assert_eq!(execute(&io).failed, 1);
     assert_eq!(io.now(), 10030);
 }
+
+#[test]
+fn chunked_bodies_are_refused_with_411() {
+    for request in [
+        b"POST /api/settings HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n"
+            .as_slice(),
+        b"PUT /book.epub HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n"
+            .as_slice(),
+        b"PUT /book.epub HTTP/1.1\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n"
+            .as_slice(),
+        b"POST /api/settings HTTP/1.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\n3\r\nabc\r\n0\r\n\r\n"
+            .as_slice(),
+    ] {
+        let io = Net {
+            http: Cell::new(request),
+            ..Default::default()
+        };
+        let a = execute(&io);
+        assert_eq!((a.dispatch, a.parts), (0, 0));
+        assert_eq!(
+            &io.response.get().0[..io.response_len.get()],
+            response::LENGTH_REQUIRED
+        );
+    }
+    let normal = b"PUT /book.epub HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc";
+    let io = Net {
+        http: Cell::new(normal),
+        ..Default::default()
+    };
+    let a = execute(&io);
+    assert_eq!((a.dispatch, a.parts), (1, 0x123));
+    assert!(io.response.get().0[..io.response_len.get()].starts_with(b"HTTP/1.1 200 OK\r\n"));
+}
+
 #[test]
 fn rollback_suspend_restart_and_stop() {
     let io = Net::default();

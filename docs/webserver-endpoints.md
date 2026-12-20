@@ -537,6 +537,10 @@ Notes:
 
 - `PUT` writes to a temporary `.davtmp` file first, then renames it into place.
 - Protected paths are rejected.
+- Requests with `Transfer-Encoding` are refused with `411 Length Required`
+  before any file is created. Chunked request bodies are not supported; send a
+  `Content-Length` header instead. A request with both `Transfer-Encoding` and
+  `Content-Length` is refused the same way.
 - `LOCK` and `UNLOCK` are accepted for client compatibility only. The server
   does not implement full WebDAV Class 2 locking semantics such as persistent
   locks or lock discovery.

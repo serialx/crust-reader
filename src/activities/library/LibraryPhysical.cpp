@@ -119,7 +119,7 @@ inline __attribute__((always_inline)) void LibraryHeader::drawHeader(fui::Rect b
                                                                      bool publish) {
   const auto& header = headerScratch.props;
   const auto device = textTarget.deviceContext();
-  const fui::InputSnapshot input{};
+  static constexpr fui::InputSnapshot input{};
   std::destroy_at(&headerScratch.controls);
   auto& controls = *std::construct_at(&headerScratch.controls);
   fui::Frame<24> surface(target, device, input, controls);

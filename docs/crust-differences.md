@@ -144,16 +144,33 @@ at all these points. Saved tokens are read, written and sent as before.
 After a step has run out of memory, Crust does not start a password sign-in
 or a download in the same action.
 
+Four more cases now show "Memory error". A password
+sign-in whose new token cannot be put into the token file text used to end
+as "Not signed in"; nothing is written and the new token is not used. A
+plugin whose event subscriptions cannot be decoded used to lose its events
+silently; its events stay off until the plugin list is opened again. A
+status line ("Checking Wi-Fi", "Loading" or the download title) that cannot
+be copied used to stay unchanged; the step does not start. A bundle
+download now reserves the memory for all of its final moves before the
+first one, so running out of memory there moves no file. Before, the files
+moved first kept their new version. A storage failure in the middle of the
+moves still leaves the files moved before it, as in CrossPoint.
+
 The Rust places, under `rust/crates/xp-ffi/src/`:
 
 - each step notes a failed allocation in `ContextVars::memory`
   (`plugin/catalog/template.rs` line 9) or in the device HAL
   (`app/catalog/plugins/binding/device.rs` line 98);
 - `app/catalog/plugins/binding/screen.rs` shows the message in `show`
-  (line 573), `run` (lines 601 and 644) and `auth_failed` (line 988), and
-  for the README path at line 791.
+  (line 573), `copied` (line 584), `run` (lines 608 and 652) and
+  `auth_failed` (line 1003), and for the README path at line 801;
+- `xp_plugin_save_token` (`plugin.rs`) returns `XpPluginTokenSave`, which
+  tells a saved token, a storage failure and an allocation failure apart.
+  The C++ `pluginhttp::saveTokenToFile` still returns true only for a
+  saved token.
 
-Four cases remain; see [Known gaps](#known-gaps).
+The OPDS browser shares the status line code and keeps its earlier
+behaviour; see [Known gaps](#known-gaps).
 
 ## Measurements during development
 
@@ -202,11 +219,7 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   including in inverted mode.
 - Sleep, wake, rotation and battery behaviour still need hardware checks
   after the update to the CrossPoint 2.1.0 code. Other boards are previews.
-- Plugin catalog when memory runs out: a password sign-in whose new token
-  cannot be written into the token file text still ends as "Not signed in"
-  (the code is shared with the C++ plugin HTTP path). A bundle download that
-  runs out of memory while its files are moved into place shows "Memory
-  error", but the files moved before keep their new version. The event
-  subscriptions of a plugin whose `device.json` cannot be read stay off
-  until the plugin list is opened again. The catalog status line stays empty
-  when its text cannot be copied.
+- OPDS browser when memory runs out: when the "Loading" or download status
+  text cannot be copied, the previous status line stays on the screen and
+  the step goes on (the status line code is shared with the plugin catalog,
+  which shows "Memory error" there).

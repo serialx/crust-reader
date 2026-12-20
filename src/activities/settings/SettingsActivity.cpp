@@ -16,19 +16,15 @@
 #include <cstdio>
 #include <cstring>
 
-#include "AboutActivity.h"
 #include "ClearCacheActivity.h"
 #include "CrossPointSettings.h"
 #include "FontDownloadActivity.h"
-#include "HomeButtonSettingsActivity.h"
-#include "LanguageSelectActivity.h"
 #include "MappedInputManager.h"
 #include "OtaUpdateActivity.h"
 #include "SdCardFontSystem.h"
 #include "SdFirmwareUpdateActivity.h"
 #include "SettingsList.h"
 #include "SilentRestart.h"
-#include "StatusBarSettingsActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/util/IntervalSelectionActivity.h"
 #include "components/OptionPopup.h"
@@ -249,6 +245,20 @@ bool collectSchema(void* storage, XpSectionSchema* out) {
 }
 }  // namespace
 
+void xp_settings_menu_fields(XpMenuFields* out) {
+  static_assert(static_cast<unsigned>(HomeButtonAction::Count) == 13);
+  *out = {{&SETTINGS.homeButtonTapAction, &SETTINGS.homeButtonDoubleTapAction, &SETTINGS.homeButtonLongPressAction},
+          {&SETTINGS.statusBarChapterPageCount, &SETTINGS.statusBarBookProgressPercentage,
+           &SETTINGS.statusBarProgressBar, &SETTINGS.statusBarProgressBarThickness, &SETTINGS.statusBarTitle,
+           &SETTINGS.statusBarBattery, &SETTINGS.xtcStatusBarMode, &SETTINGS.statusBarClock},
+          &SETTINGS.language,
+          SORTED_LANGUAGE_INDICES,
+          static_cast<uint8_t>(std::size(SORTED_LANGUAGE_INDICES)),
+          static_cast<uint8_t>(I18N.getLanguage())};
+}
+
+void xp_settings_apply_language(uint8_t value) { I18N.applySelectedLanguage(static_cast<Language>(value)); }
+
 const XpSectionPhysical XP_SECTION_PHYSICAL{
     facts,
     openSchema,
@@ -293,22 +303,14 @@ const XpSectionPhysical XP_SECTION_PHYSICAL{
 
 std::unique_ptr<Activity> createSettingsChild(GfxRenderer& renderer, MappedInputManager& input, SettingAction action) {
   switch (action) {
-    case SettingAction::CustomiseStatusBar:
-      return makeUniqueNoThrow<StatusBarSettingsActivity>(renderer, input);
     case SettingAction::ClearCache:
       return makeUniqueNoThrow<ClearCacheActivity>(renderer, input);
     case SettingAction::CheckForUpdates:
       return makeUniqueNoThrow<OtaUpdateActivity>(renderer, input);
     case SettingAction::SdFirmwareUpdate:
       return makeUniqueNoThrow<SdFirmwareUpdateActivity>(renderer, input);
-    case SettingAction::Language:
-      return makeUniqueNoThrow<LanguageSelectActivity>(renderer, input);
     case SettingAction::DownloadFonts:
       return makeUniqueNoThrow<FontDownloadActivity>(renderer, input);
-    case SettingAction::HomeButton:
-      return makeUniqueNoThrow<HomeButtonSettingsActivity>(renderer, input);
-    case SettingAction::About:
-      return makeUniqueNoThrow<AboutActivity>(renderer, input);
     case SettingAction::Network: {
       auto child = makeUniqueNoThrow<WifiSelectionActivity>(renderer, input, false);
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3

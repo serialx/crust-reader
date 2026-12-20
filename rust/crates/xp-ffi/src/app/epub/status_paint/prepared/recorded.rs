@@ -351,8 +351,74 @@ unsafe extern "C" fn xp_ui_plan_status(
 ) -> *mut Recorded {
     record(plan, f, v, target, 0)
 }
-#[no_mangle]
-unsafe extern "C" fn xp_ui_plan_status_with_workspace(
+// The native list host supplies the display geometry while preparing the
+// caption. The sample is the prefix of the live Rust owner. Only that prefix
+// is copied into a detached replay, never the plan's temporary binding.
+#[repr(C)]
+#[derive(Default)]
+struct Sample {
+    facts: Facts,
+    layout_percent: u16,
+    caption_x: i16,
+    caption_y: i16,
+}
+#[repr(C)]
+#[derive(Default)]
+pub(crate) struct Preview {
+    sample: Sample,
+    pending: *mut Recorded,
+}
+#[repr(C)]
+pub(crate) struct Draw {
+    capture: *mut Preview,
+    frozen: *const Sample,
+    title: *const core::ffi::c_char,
+}
+impl Preview {
+    pub(crate) unsafe fn commit(&mut self) {
+        let pending = core::mem::take(&mut self.pending);
+        if let Some(status) = pending.as_mut() {
+            status.bind(&self.sample.facts, self.sample.layout_percent);
+        }
+    }
+}
+
+impl Draw {
+    #[inline(never)]
+    pub(crate) unsafe fn record(&mut self, plan: &mut Plan) -> bool {
+        let title = Text::from_terminated(
+            core::ffi::CStr::from_ptr(core::mem::take(&mut self.title)).to_bytes_with_nul(),
+        );
+        let mut target = core::mem::MaybeUninit::uninit();
+        if crate::page_render::direct::xp_native_render_target(target.as_mut_ptr()) != 0 {
+            let t = target.assume_init_mut();
+            t.glyphs.scanning = crate::font_runtime::scanning(t.fonts);
+        }
+        let target = target.assume_init_ref();
+        // Keep the original list budget for live capture and detached replay.
+        let workspace = size_of::<Facts>() + 20;
+        if let Some(saved) = self.frozen.as_ref() {
+            let p = preview(plan, &saved.facts, title, target, workspace);
+            let Some(status) = p.as_mut() else {
+                return false;
+            };
+            status.bind(&saved.facts, saved.layout_percent);
+        } else {
+            let capture = &mut *self.capture;
+            capture.pending = preview(plan, &capture.sample.facts, title, target, workspace + 8);
+            if capture.pending.is_null() {
+                self.capture = core::ptr::null_mut();
+                return false;
+            }
+        }
+        true
+    }
+    pub(crate) fn requested(&self) -> bool {
+        !self.title.is_null()
+    }
+}
+
+unsafe fn preview(
     plan: &mut Plan,
     facts: &Facts,
     title: Text,
@@ -405,12 +471,4 @@ unsafe fn record(
             ptr::null_mut()
         }
     }
-}
-#[no_mangle]
-unsafe extern "C" fn xp_ui_plan_status_commit(
-    status: &mut Recorded,
-    f: &Facts,
-    layout_percent: u16,
-) {
-    status.bind(f, layout_percent);
 }

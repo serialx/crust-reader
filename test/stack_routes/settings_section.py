@@ -6,6 +6,7 @@ import struct
 
 EDITOR = "<xp_ffi::app::settings::section::Editor"
 CLOCK = "<xp_ffi::app::settings::section::clock::Clock"
+ROWS = "<xp_ffi::app::settings::painted::Frame>::layout_rows"
 VIEW = "xp_ui::settings::settings_ffi::view"
 WRAP = "<xp_ffi::app::abi::Resources>::wrapped_height"
 
@@ -36,11 +37,14 @@ def qualify(im, work, routes, names, linked, record):
     # owned menu. The Services::height pointer is installed for this call only.
     layout = names(routes["native-settingsui-measure-sd-open"])
     height = im.one("<xp_ui::settings::settings_ffi::Services as xp_ui::settings::view::Resources>::height")
-    prefix += [im.edge(prepare, VIEW)] + layout[layout.index(VIEW) + 1:layout.index(height) + 1]
+    rows = ROWS if ROWS in im.frame else prepare
+    if rows != prepare:
+        prefix.append(im.edge(prepare, rows))
+    prefix += [im.edge(rows, VIEW)] + layout[layout.index(VIEW) + 1:layout.index(height) + 1]
     # LLVM may fold this NativeHost thunk into KOReader Settings.
     callback, = [n for n in im.frame if n.startswith("xp_ffi::app::") and n.endswith("::height")
-                 and f"<{n}>" in im.blocks[prepare]]
-    im.indirect(height, callback, r"\w+", im.initializer(prepare, callback))
+                 and f"<{n}>" in im.blocks[rows]]
+    im.indirect(height, callback, r"\w+", im.initializer(rows, callback))
     host = im.one("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::height")
     # The machine outliner can also move the callback's argument set-up into
     # an OUTLINED_FUNCTION that tail-jumps to the same NativeHost thunk.
@@ -90,3 +94,63 @@ def qualify(im, work, routes, names, linked, record):
     for name, path in (("immediate", immediate), ("popup", chosen)):
         record("settings-section/rebuild-" + name, "loop", path + linked(commit, rebuild, reserve)[1:])
     return prefix, [immediate, chosen]
+
+def rebind(chain, label, one, bind, blocks, capture):
+    """Follow the former menu paths through the shared section session.
+
+    qualify verifies the two Session slots and the height thunk in this ELF.
+    The remaining recording suffix is shared with the other ListBand users.
+    """
+    name = label.removeprefix("native-settingsui-")
+    session = EDITOR + " as xp_ffi::app::Session>::"
+    editor = EDITOR + ">::"
+    nav = "<xp_ui::settings::section::Navigation>::"
+    request = "xp_ffi::app::request_update"
+    source = "rust/crates/xp-ffi/src/app/settings/section.rs: Editor Session"
+    if name in ("admission", "failed-back", "retry-request"):
+        root = "<xp_ffi::app::App>::activity_loop"
+        bind(root, session + "input", source)
+        tail = {"admission": nav + "input", "failed-back": editor + "back", "retry-request": request}
+        chain[chain.index(root)+1:] = [session + "input", editor + "poll", tail[name]]
+        return
+    first = chain.index("xp_app_render") + 1
+    bind("xp_app_render", session + "render", source)
+    render = [session + "render", editor + "render_section"]
+    build = render + [editor + "build"]
+    prepare = "<xp_ffi::app::settings::painted::Frame>::prepare"
+    frame = build + [prepare]
+    if name == "reject":
+        chain[first:] = render + [nav + "reject"]
+    elif name in ("publish", "current-revision"):
+        # Navigation::publish performs both the revision check and publication.
+        chain[first:] = build + [editor + "publish", nav + "publish"]
+    elif name == "stale-repaint":
+        chain[first:] = build + [editor + "publish", request]
+    elif name == "allocation":
+        layout = "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::layout"
+        chain[first:chain.index("UITheme::getStatusBarHeight()")] = frame + [layout, "xp_settings_shell_metrics"]
+    elif name == "build" or name.startswith("measure-sd-"):
+        chain[first:chain.index("xp_ui::settings::view::prepare")] = frame + [ROWS, VIEW]
+        if name == "build":
+            return
+        height = one("<xp_ui::settings::settings_ffi::Services as xp_ui::settings::view::Resources>::height")
+        thunk, = [n for n in blocks if n.startswith("xp_ffi::app::") and n.endswith("::height")
+                  and f"<{n}>" in blocks[ROWS]]
+        bind(height, thunk, "rust/crates/xp-ffi/src/app/settings/painted.rs: Services.height")
+        host = one("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::height")
+        via = [] if f"<{host}>" in blocks[thunk] else [
+            n for n in blocks if n.startswith("OUTLINED_FUNCTION_") and f"<{n}>" in blocks[thunk]
+            and f"<{host}>" in blocks[n]]
+        fit = "<xp_ffi::app::text_fit::Fit>::"
+        chain[chain.index(height)+1:chain.index("xp_native_width")] = [
+            thunk, *via, host, WRAP, fit + "next_line", fit + "fits", fit + "measure",
+            "<xp_ffi::app::abi::Resources>::text_width"]
+    else:
+        painted = one("RustActivityAdapter::preparePaintedList(")
+        freeze = one("(anonymous namespace)::freezePaintedRow(")
+        assert f"<{freeze}>" in blocks[painted]
+        bind(capture[-3], freeze, "src/activities/RustActivityAdapter.cpp: preparePaintedList")
+        path = frame + [capture[0], one("prepareSettingsBands("), painted] + capture[2:-2] + [freeze]
+        if name != "header":
+            path.append(one("freezeListLeaf("))
+        return first, path

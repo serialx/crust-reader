@@ -76,3 +76,20 @@ struct XpSectionPhysical {
 };
 
 extern "C" const XpSectionPhysical XP_SECTION_PHYSICAL;
+
+struct XpMenuFields {
+  uint8_t* gestures[3];
+  uint8_t* status[8];
+  uint8_t* storedLanguage;
+  const uint8_t* languages;
+  uint8_t count, current;
+};
+struct XpAboutHardware {
+  const char *title, *device, *version, *display, *panel, *touch;
+  char chip[32], flash[16], resolution[16], mac[18], uid[12];
+  bool frontlight, rtc, tilt;
+};
+extern "C" void xp_settings_menu_fields(XpMenuFields* out);
+extern "C" void xp_settings_apply_language(uint8_t value);
+extern "C" void xp_settings_hardware(XpAboutHardware* out);
+extern "C" bool xp_settings_sd_usage(uint64_t* total, uint64_t* used);

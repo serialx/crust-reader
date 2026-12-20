@@ -26,7 +26,7 @@ def run(archive, mutate=False):
     source += native + section + assertions
     source += 'enum class StrId {' + ','.join(label_names) + '};\n' + labels
     for file, namespace in [('StatusBarSettingsActivity.cpp', 'status_menu')]:
-        text = (SETTINGS / file).read_text()
+        text = (ROOT / "test/ui_settings/native_oracle" / (file + ".txt")).read_text()
         source += '\nnamespace ' + namespace + '{\n' + block(text, r'enum MenuItem \{.*?\};')
         source += '\n'.join(re.findall(r'static_assert\(static_cast<int>\(ITEM_.*?\);', text, re.S)) + '\n}\n'
     # Expected action/label pairs and order frozen from bcdfb338 rebuildSettings.

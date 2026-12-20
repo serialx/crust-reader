@@ -34,10 +34,18 @@ enum class BitmapFormat { Mask1 };
 struct {
   const uint8_t* settings32[6];
 } XP_READER_ICONS;
+struct StatusPreviewSample {
+  int padding{};
+};
+struct ListBandPresentation;
 struct SleepListLeaf {
-  enum class Kind { Text, Header, Footer, Icon } kind = Kind::Text;
+  enum class Kind { Text, Header, Footer, Icon, Bytes } kind = Kind::Text;
   const char* labels[4]{};
   bool back{};
+  struct {
+    size_t size;
+  } bytes;
+  bool (*custom)(GfxRenderer&, ListBandPresentation&, const XpUiCommand&, XpUiRect, const SleepListLeaf&);
   struct {
     const uint8_t* data;
     int width, height;
@@ -68,8 +76,22 @@ struct ListBandPresentation {
     return true;
   }
   bool install() { return !reject; }
-  bool listWindow(WindowScreen) { return true; }
-  void replay(const Receipt&) {}
+  bool listed{};
+  bool listWindow(WindowScreen) {
+    listed = true;
+    return true;
+  }
+  bool screenHeader(const XpUiCommand&, XpUiRect, const char* title, const char*, bool back) { return title && back; }
+  bool frozen{};
+  XpUiPreviewDraw preview{};
+  void sampleStatus() { assert(preview.capture->padding == 40); }
+  void replay(const Receipt&) { frozen = true; }
+  const ListBandPresentation* savedHeader() const { return frozen ? this : nullptr; }
+  bool statusPreview(const XpUiCommand&, XpUiRect, int padding, StatusPreviewSample* sample) {
+    preview.capture = sample;
+    sample->padding = padding;
+    return true;
+  }
   bool reproducesOriginal() { return reproduce; }
   static bool deliver(std::unique_ptr<ListBandPresentation> frame, PresentationSource::Use, void* context,
                       DetachedRows*) {
@@ -82,7 +104,13 @@ template <class T>
 std::unique_ptr<T> makeUniqueNoThrow(GfxRenderer& r, const XpUiScene& s) {
   return exhaust ? nullptr : std::make_unique<T>(r, s);
 }
-bool freezeListLeaf(GfxRenderer&, ListBandPresentation&, const XpUiCommand&, XpUiRect, const SleepListLeaf& leaf) {
+bool freezeStatusPreview(GfxRenderer&, ListBandPresentation&, const XpUiCommand&, XpUiRect, const SleepListLeaf& leaf) {
+  return leaf.bytes.size == sizeof(StatusPreviewSample) &&
+         reinterpret_cast<const StatusPreviewSample*>(leaf.labels[0])->padding == 40;
+}
+bool freezeListLeaf(GfxRenderer& r, ListBandPresentation& f, const XpUiCommand& c, XpUiRect clip,
+                    const SleepListLeaf& leaf) {
+  if (leaf.kind == SleepListLeaf::Kind::Bytes) return leaf.custom(r, f, c, clip, leaf);
   return leaf.kind == SleepListLeaf::Kind::Icon || leaf.labels[0];
 }
 bool captureSleepList(GfxRenderer&, const XpUiCommand*, unsigned, const ListBandPresentation::Receipt&, void*,
@@ -183,6 +211,22 @@ int main() {
   }
   commands[2].resource = 97;
   list.remap_captions = nullptr;
+  StatusPreviewSample sample;
+  list.preview = &sample;
+  commands[2].resource = 0x80000003u;
+  // Fill the status scene up to the reserved tail. It must still publish
+  // the sample for popup replay, without enabling list-window updates.
+  list.capacity = scene.command_count + slots;
+  ListBandPresentation status(renderer, scene);
+  assert(Host::preparePaintedList(status, scene, list));
+  assert(status.saved && !status.listed && sample.padding == 40 && list.preview_installed);
+  status.replay(*status.saved);
+  sample.padding = 0;
+  assert(!freezePaintedRow(&list, status, commands[2], {}));
+  sample.padding = 40;
+  assert(freezePaintedRow(&list, status, commands[2], {}));
+  commands[2].resource = 97;
+  list.preview = nullptr;
   ListBandPresentation tight(renderer, scene);
   list.capacity = 4;
   assert(Host::preparePaintedList(tight, scene, list) && !tight.saved);

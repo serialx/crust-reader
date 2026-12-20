@@ -5,6 +5,7 @@
 #include <xp_ui_reader_chrome.h>
 #include <xp_ui_settings.h>
 
+#include "components/StatusPreviewSample.h"
 #include "components/UITheme.h"
 #include "reader/ReaderChromeListActivity.h"
 
@@ -291,6 +292,13 @@ bool describePaintedRow(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
     std::copy_n(list.footer, 4, leaf.labels);
     return true;
   }
+  if (list.preview && c.resource == 0x80000003u) {
+    leaf.kind = SleepListLeaf::Kind::Bytes;
+    leaf.labels[0] = reinterpret_cast<const char*>(list.preview);
+    leaf.bytes.size = sizeof(*list.preview);
+    leaf.custom = freezeStatusPreview;
+    return true;
+  }
   if (list.remap_captions && c.resource >= 0x80000004u && c.resource <= 0x80000007u)
     return describeRemapCaption(c, list.remap_captions[c.resource - 0x80000004u], leaf);
   const auto index = (c.resource - 1u) / 4;
@@ -317,8 +325,16 @@ bool describePaintedRow(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
 
 bool freezePaintedRow(void* raw, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
   // Replay prepares a fresh frame before recording the popup over this list.
-  if (static_cast<const XpPaintedList*>(raw)->section)
-    frame.popupUnderlay = ListBandPresentation::PopupUnderlay::Settings;
+  const auto& list = *static_cast<const XpPaintedList*>(raw);
+  // The title enters the font loader. Bypass the detached leaf scratch on
+  // this deep path. Replay uses the same frame-owned header sample.
+  if (c.resource == 0x80000001u) {
+    if (list.section) frame.popupUnderlay = ListBandPresentation::PopupUnderlay::Settings;
+    return list.title && frame.screenHeader(c, clip, list.title, list.trailing, true);
+  }
+  if (list.preview && !frame.savedHeader() && c.resource == 0x80000003u)
+    return frame.statusPreview(c, clip, 40, list.preview);
+  if (list.section) frame.popupUnderlay = ListBandPresentation::PopupUnderlay::Settings;
   SleepListLeaf leaf;
   return describePaintedRow(raw, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
 }
@@ -343,7 +359,8 @@ bool RustActivityAdapter::replayList(const XpUiBuffer& buffer, const ListBandPre
 }
 
 bool RustActivityAdapter::preparePaintedList(ListBandPresentation& frame, const XpUiScene& scene, XpPaintedList& list) {
-  static_assert(sizeof(XpPaintedList) == 44);
+  static_assert(sizeof(XpPaintedList) == 48);
+  static_assert(slots == 2);  // settings/painted.rs reserves the preview receipt.
   if (!list.commands || scene.commands != list.commands || !scene.command_count ||
       scene.command_count > list.capacity || scene.text_len || !list.title || (list.count && !list.rows))
     return false;
@@ -362,8 +379,10 @@ bool RustActivityAdapter::preparePaintedList(ListBandPresentation& frame, const 
     frame.record(saved->receipt);
   }
   if (list.section) frame.popupUnderlay = ListBandPresentation::PopupUnderlay::Settings;
-  return frame.prepare(paintedResources(&list), freezePaintedRow, record) && frame.install() &&
-         (!record || frame.listWindow(WindowScreen::PopupUnderlay));
+  if (!frame.prepare(paintedResources(&list), freezePaintedRow, record) || !frame.install()) return false;
+  list.preview_installed = frame.preview.capture != nullptr;
+  if (list.preview_installed) frame.sampleStatus();
+  return list.preview || !record || frame.listWindow(WindowScreen::PopupUnderlay);
 }
 
 bool RustActivityAdapter::captureDialogUnderlay(const PresentationSource* source, DetachedRows& out) {

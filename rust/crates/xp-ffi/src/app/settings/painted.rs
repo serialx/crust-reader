@@ -30,6 +30,8 @@ pub(in crate::app) struct Frame {
 struct Loan {
     app: &'static App,
     list: *const PaintedList,
+    #[cfg(not(feature = "band-only"))]
+    layout: *const view::Layout,
 }
 type Io = *mut c_void;
 unsafe fn host(raw: Io) -> NativeHost {
@@ -72,7 +74,64 @@ impl Prepared {
     }
 }
 
+// The status list must keep its replay receipt even when its rows fill
+// the entire 32-command scene. The C3 host checks the tail size at build time.
+pub(super) fn receipt_slots(kind: u8) -> u16 {
+    if cfg!(feature = "display-uc8253") && kind == xp_ui::settings::protocol::STATUS_BAR {
+        2
+    } else {
+        0
+    }
+}
+
 impl Frame {
+    // The transient service table and buffer are used only during layout.
+    #[inline(never)]
+    unsafe fn layout_rows(
+        &mut self,
+        raw: Io,
+        n: u16,
+        arena: &mut Commands<NativeMemory>,
+        scene: &mut SceneView,
+    ) -> bool {
+        let frame = self;
+        let services = list::Services {
+            context: raw,
+            row: Some(row),
+            width: Some(width),
+            height: Some(height),
+            line: Some(line),
+            count: n,
+            reserved: 0,
+        };
+
+        loop {
+            let capacity = arena.capacity();
+            if !arena.reserve(capacity) {
+                return false;
+            }
+            let buf = Buffer {
+                commands: arena.pointer(),
+                hits: ptr::null_mut(),
+                command_capacity: capacity - receipt_slots(frame.layout.kind),
+                hit_capacity: 0,
+            };
+            match list::view(
+                &frame.snapshot,
+                &frame.layout,
+                &services,
+                &buf,
+                &mut frame.next,
+                scene,
+                &mut frame.hits,
+            ) {
+                1 => return true,
+                2 if arena.reserve(capacity + 16) => {}
+                _ => return false,
+            }
+        }
+    }
+
     #[inline(never)]
     pub unsafe fn prepare(
         &mut self,
@@ -100,43 +159,16 @@ impl Frame {
         host.layout(&mut frame.layout);
         frame.layout.kind = kind;
         frame.layout.flags |= list.remap_error;
-        let loan = Loan { app, list };
-        let raw = ptr::from_ref(&loan).cast_mut().cast();
-        let services = list::Services {
-            context: raw,
-            row: Some(row),
-            width: Some(width),
-            height: Some(height),
-            line: Some(line),
-            count: n,
-            reserved: 0,
+        let loan = Loan {
+            app,
+            list,
+            #[cfg(not(feature = "band-only"))]
+            layout: &frame.layout,
         };
-
+        let raw = ptr::from_ref(&loan).cast_mut().cast();
         let mut scene: SceneView = core::mem::zeroed();
-        loop {
-            let capacity = arena.capacity();
-            if !arena.reserve(capacity) {
-                return None;
-            }
-            let buf = Buffer {
-                commands: arena.pointer(),
-                hits: ptr::null_mut(),
-                command_capacity: capacity,
-                hit_capacity: 0,
-            };
-            match list::view(
-                &frame.snapshot,
-                &frame.layout,
-                &services,
-                &buf,
-                &mut frame.next,
-                &mut scene,
-                &mut frame.hits,
-            ) {
-                1 => break,
-                2 if arena.reserve(capacity + 16) => {}
-                _ => return None,
-            }
+        if !frame.layout_rows(raw, n, arena, &mut scene) {
+            return None;
         }
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         let native = {
@@ -154,6 +186,14 @@ impl Frame {
         };
         #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
         let native = ptr::null_mut::<c_void>();
+        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        // A truncated list or a second font pass may have discarded the
+        // original plan. Only bind the sample from an installed preview.
+        if !native.is_null() && list.preview_installed != 0 {
+            if let Some(preview) = list.preview.as_mut() {
+                preview.commit();
+            }
+        }
         if native.is_null() {
             #[cfg(feature = "band-only")]
             return None;
@@ -203,6 +243,7 @@ unsafe extern "C" fn draw(
         0x8000_0004..=0x8000_0007 if !list.remap_captions.is_null() => {
             caption(host, &*list.remap_captions, c, clip);
         }
+        view::PREVIEW => preview(host.app, &*(*raw.cast::<Loan>()).layout, clip),
         view::FOOTER if !list.remap_captions.is_null() => {
             let labels = list
                 .footer
@@ -301,4 +342,28 @@ unsafe fn caption(
             ..Default::default()
         });
     }
+}
+
+#[cfg(not(feature = "band-only"))]
+#[inline(never)]
+unsafe fn preview(app: &App, l: &view::Layout, clip: xp_ui::scene::Rect) {
+    use crate::app::epub::{abi::StatusPhase, status_paint};
+    let mut facts = xp_ui::reader::status::Facts::default();
+    (app.epub.status_facts)(&mut facts, StatusPhase::Live);
+    facts.screen_height -= i32::from(l.hints_height);
+    let r = app.resources;
+    let title = match facts.title_mode {
+        0 => r.translate(STR_EXAMPLE_BOOK),
+        1 => r.translate(STR_EXAMPLE_CHAPTER),
+        _ => abi::Text::from_bytes(b""),
+    };
+    status_paint::preview(facts, title);
+    let caption = r.translate(STR_PREVIEW);
+    let mut cmd = xp_ui::scene::Command {
+        font: l.help_font,
+        ..Default::default()
+    };
+    cmd.rect.x = ((i32::from(l.list.screen.w) - r.text_width(caption, l.help_font, 0)) / 2) as i16;
+    cmd.rect.y = l.list.screen.h - l.preview_height - l.hints_height - 40;
+    r.draw_text(&cmd, clip, caption);
 }

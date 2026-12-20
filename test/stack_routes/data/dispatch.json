@@ -140,6 +140,7 @@
   "<xp_ffi::app::App>::activity_loop": {
     "source": "rust/crates/xp-ffi/src/app/sync.rs:37",
     "targets": [
+      "<xp_ffi::app::settings::section::Editor as xp_ffi::app::Session>::input",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#3}::_FUN(void*)",
       "<xp_ffi::app::catalog::device::Screen as xp_ffi::app::Session>::input",
       "<xp_ffi::app::catalog::shell::Shell<xp_ffi::app::catalog::opds::Opds> as xp_ffi::app::Session>::input",
@@ -1040,6 +1041,7 @@
   "<xp_ui::settings::settings_ffi::Services as xp_ui::settings::view::Resources>::height": {
     "source": "rust/crates/xp-ui/src/settings/settings_ffi.rs:108",
     "targets": [
+      "xp_ffi::app::settings::painted::height",
       "SettingsUiActivity::resources()::{lambda(void*, char const*, long, unsigned char, unsigned char, short)#1}::_FUN(void*, char const*, long, unsigned char, unsigned char, short)",
       "UpdateUiActivity::resources()::{lambda(void*, char const*, long, unsigned char, unsigned char, short)#1}::_FUN(void*, char const*, long, unsigned char, unsigned char, short)"
     ]
@@ -1174,6 +1176,7 @@
   "ListBandPresentation::recordList(bool (*)(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect), void*)::{lambda(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)#1}::_FUN(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)": {
     "source": "src/components/ListBandPresentation.cpp:489",
     "targets": [
+      "(anonymous namespace)::freezePaintedRow(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "(anonymous namespace)::SimpleBands::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "SettingsUiActivity::render(RenderLock&&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "textsettings::(anonymous namespace)::Capture::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
@@ -1465,6 +1468,7 @@
   "xp_app_render": {
     "source": "rust/crates/xp-ffi/src/app/sync.rs:37",
     "targets": [
+      "<xp_ffi::app::settings::section::Editor as xp_ffi::app::Session>::render",
       "<xp_ffi::app::catalog::device::Screen as xp_ffi::app::Session>::render",
       "<xp_ffi::app::catalog::shell::Shell<xp_ffi::app::catalog::opds::Opds> as xp_ffi::app::Session>::render",
       "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::render",

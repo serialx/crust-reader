@@ -64,7 +64,7 @@ publication = "\n".join(definition(adapter, sig) for sig in (
     "void RustActivityAdapter::rejectRustScene("))
 owner += "\n" + publication + "\n" + "\n".join(definition(adapter, sig) for sig in (
     "bool RustActivityAdapter::paintRustScene(", "void RustActivityAdapter::render("))
-owner += "\n" + definition((activities / "settings/SettingsUiActivity.cpp").read_text(),
+owner += "\n" + definition((root / "test/ui_settings/native_oracle/SettingsUiActivity.cpp.txt").read_text(),
                            "void SettingsUiActivity::render(")
 output.with_name("simple_owners.inc").write_text(owner)
 output.with_name("splash_owner.inc").write_text(publication + "\n")

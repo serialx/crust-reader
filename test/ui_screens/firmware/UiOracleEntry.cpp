@@ -10,9 +10,9 @@
 #include "UiOracleFrontlight.h"
 #include "UiOracleKOReader.h"
 #include "activities/ActivityManager.h"
-#include "activities/settings/HomeButtonSettingsActivity.h"
 #include "activities/util/DetailsActivity.h"
 
+extern "C" bool xp_app_oracle_home_button();
 extern "C" bool xp_app_push_frontlight();
 // rust/crates/xp-ffi/src/app/catalog/opds/oracle.rs: stages one OPDS browser
 // fixture (1 browse, 2 empty, 3 auth, 4 error, 5 loading, 6 download, 7 bytes).
@@ -144,15 +144,9 @@ void uiOracleEnter(GfxRenderer& renderer, MappedInputManager& input) {
       UiOracleKOReader::enter(renderer, input, std::string_view(selector, size));
       return;
     // Settings-family fixtures bypass only the parent capability gate.
-    case UiOracleCase::SettingsHomeButton: {
-      auto activity = makeUniqueNoThrow<HomeButtonSettingsActivity>(renderer, input);
-      if (!activity) {
-        LOG_ERR("ORACLE", "OOM: Home button settings");
-        return;
-      }
-      activityManager.replaceActivity(std::move(activity));
+    case UiOracleCase::SettingsHomeButton:
+      if (!xp_app_oracle_home_button()) LOG_ERR("ORACLE", "OOM: Home button settings");
       return;
-    }
     case UiOracleCase::Invalid:
       LOG_ERR("ORACLE", "Rejected unknown selector");
       return;

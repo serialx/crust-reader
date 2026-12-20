@@ -106,7 +106,54 @@
         "test/ui_runtime/rejection_bypasses.py"
       ],
       "retirement": "Remove when the native wizard release and scene rejection oracles retire."
+    },
+    {
+      "file": "SettingsUiActivity.cpp.txt",
+      "source": "src/activities/settings/SettingsUiActivity.cpp",
+      "revision": "04015a00df4eef209cb9eac86e7dcc6af201fb34",
+      "sha256": "50390f0d9d52c8a10fb183781515c9db171ef5469fc8e41f504d9e3ee333133c",
+      "bytes": 18479,
+      "consumers": [
+        "test/ui_runtime/stale_publication.py",
+        "test/ui_runtime/gate_adoption.py",
+        "test/ui_settings/settings_rebuild_methods.py",
+        "test/text_golden/clock_methods.py"
+      ],
+      "retirement": "Retire with the native Settings comparison harness."
+    },
+    {
+      "file": "SettingsUiActivity.h.txt",
+      "source": "src/activities/settings/SettingsUiActivity.h",
+      "revision": "04015a00df4eef209cb9eac86e7dcc6af201fb34",
+      "sha256": "8983b48333be5c45ab222d49e3bd81ff17078e92368a4028c68c88a724e7fe8e",
+      "bytes": 3733,
+      "consumers": [
+        "test/ui_runtime/stale_publication.py"
+      ],
+      "retirement": "Retire with the native Settings comparison harness."
+    },
+    {
+      "file": "LanguageSelectActivity.cpp.txt",
+      "source": "src/activities/settings/LanguageSelectActivity.cpp",
+      "revision": "04015a00df4eef209cb9eac86e7dcc6af201fb34",
+      "sha256": "606cb4e2909708d8c3a0b5127ba33b15806ab7f9ed04966a90e5c43875adc8a0",
+      "bytes": 2405,
+      "consumers": [
+        "test/ui_runtime/rejection_interleaving.py"
+      ],
+      "retirement": "Retire with the native Settings comparison harness."
+    },
+    {
+      "file": "StatusBarSettingsActivity.cpp.txt",
+      "source": "src/activities/settings/StatusBarSettingsActivity.cpp",
+      "revision": "04015a00df4eef209cb9eac86e7dcc6af201fb34",
+      "sha256": "6f608d0392e8512d96d4561498aea7a31b9433b36c73bc43a927ca7b2455963d",
+      "bytes": 7798,
+      "consumers": [
+        "test/ui_settings/test_protocol.py"
+      ],
+      "retirement": "Retire with the native Settings comparison harness."
     }
   ],
-  "total_bytes": 18348
+  "total_bytes": 50763
 }

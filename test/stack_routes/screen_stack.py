@@ -538,8 +538,9 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
         best.cache_clear()
     if mode != "base":
         assert "registerLogRenderTask()" in image.outgoing("ActivityManager::renderTaskLoop()")
-    shared_callback = image.one("SettingsUiActivity::rustResources()::{lambda(void*, XpGlyphTarget")
-    image.raster_resource(shared_callback, image.initializer("SettingsUiActivity::rustResources()", shared_callback))
+    if NATIVE in frame:
+        shared_callback = image.one("SettingsUiActivity::rustResources()::{lambda(void*, XpGlyphTarget")
+        image.raster_resource(shared_callback, image.initializer("SettingsUiActivity::rustResources()", shared_callback))
     if mode == "release":
         for n in (
             SIMPLE,
@@ -551,15 +552,18 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
             P + "paintBuffered()",
         ):
             assert n not in frame, ("release capture reachable", n)
-        band_render = image.one("RustActivityAdapter::renderBandList(")
-        image.edge(NATIVE, band_render)
-        if ADAPTER in image.outgoing(NATIVE) and frame[NATIVE]:
-            # On the combined X3 image the controller check returns its frame before either renderer.
+        if NATIVE in frame:
             band_render = image.one("RustActivityAdapter::renderBandList(")
-            for target in (ADAPTER, band_render):
-                image.edge(NATIVE, target)
-                image.prove_restored(NATIVE, target)
-                assert (NATIVE, target) in image.restored
+            image.edge(NATIVE, band_render)
+            if ADAPTER in image.outgoing(NATIVE) and frame[NATIVE]:
+                # On the combined X3 image the controller check returns its frame before either renderer.
+                band_render = image.one("RustActivityAdapter::renderBandList(")
+                for target in (ADAPTER, band_render):
+                    image.edge(NATIVE, target)
+                    image.prove_restored(NATIVE, target)
+                    assert (NATIVE, target) in image.restored
+        else:
+            image.edge("<xp_ffi::app::settings::painted::Frame>::prepare", "xp_native_simple_band_prepare")
     elif mode == "compare":
         target_bindings = bind_prepared(image, indirect, widget_targets, replay_skips)
         best.cache_clear()
@@ -693,13 +697,13 @@ def resident_headers(im, routes, names, linked, continuation, record):
     settings = names(routes["native-settingsui-header"])
     plan = settings.index("xp_ui_plan_scene")
     callback = settings[plan+1]
-    header = settings[plan+3]
+    header = next(n for n in settings[plan+2:] if n.startswith("ListBandPresentation::screenHeader("))
     assert header.startswith("ListBandPresentation::screenHeader(")
-    band = next(n for n in settings if n.startswith("RustActivityAdapter::tryBandList("))
-    prepare = settings[settings.index(band)+1]
+    prepare = next(n for n in settings if n.startswith("ListBandPresentation::prepare("))
     assert prepare.startswith("ListBandPresentation::prepare(")
     crash = "CrashActivity::render(RenderLock&&)"
     if crash in im.frame:
+        band = next(n for n in settings if n.startswith("RustActivityAdapter::tryBandList("))
         source = settings.index(NATIVE)
         view = "BootUiActivity::paintBootView(XpUiBootView, XpUiRefresh, BootUiActivity::ViewData const&, unsigned short)"
         into = boot_view_into(im)
@@ -736,7 +740,7 @@ def resident_headers(im, routes, names, linked, continuation, record):
     engine = "<xp_core::textm::native::Engine>::width"
     linked(text, truncate, width, "xp_native_width", engine)
     first_width = [width, "xp_native_width"] + font[font.index(engine):]
-    for screen, path in (("crash", crash_path), ("settings", settings[:plan+4])):
+    for screen, path in (("crash", crash_path), ("settings", settings[:settings.index(header)+1])):
         root = path + [stamp] + widget
         continuation("resident/" + screen + "/header", "render", root[:-1], sdk)
         record("resident/" + screen + "/title-SD", "render", root + [text, truncate] + first_width)
@@ -745,7 +749,7 @@ def resident_headers(im, routes, names, linked, continuation, record):
 def historical_headers(im, routes, names, linked, continuation, record, mode):
     legacy = im.one("BaseTheme::drawHeader(")
     selected = names(routes["native-settingsui-header"])
-    if NATIVE in selected and ADAPTER not in selected:
+    if "xp_ui_plan_scene" in selected and ADAPTER not in selected:
         return resident_headers(im, routes, names, linked, continuation, record)
     i = selected.index(ADAPTER)
     render_prefix = selected[:i]

@@ -2,6 +2,7 @@
 
 import json
 import re
+import settings_section
 from files_rebind import DELIVER, PAINT, SCREEN, additional_routes, rebind_files
 from functools import cache
 from library_rebind import rebind_library
@@ -954,6 +955,12 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
             proof.setdefault("replaced selection prewarm", {})[label] = chain[i:]
             chain[i:] = prepare
         return
+    if label.startswith("native-settingsui-") and "SettingsUiActivity::loop()" not in blocks:
+        rebound = settings_section.rebind(chain, label, one, bind, blocks, capture)
+        if rebound is not None:
+            i, path = rebound
+            rebind_chrome(chain, label, one, bind, blocks, stamp, hints, i, path, "Settings")
+        return
     if adapter not in chain and update not in chain:
         return
     if adapter in chain:
@@ -1009,6 +1016,10 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
     path = prefix + prepare + capture[3:-2] + [freeze]
     if owner == "FileBrowserActivity":
         path.append(one("freezeListLeaf("))
+    rebind_chrome(chain, label, one, bind, blocks, stamp, hints, i, path, owner, source)
+
+
+def rebind_chrome(chain, label, one, bind, blocks, stamp, hints, i, path, owner, source=None):
     if hints in chain:
         if owner != "UpdateUiActivity":
             footer = one("ListBandPresentation::footer(")

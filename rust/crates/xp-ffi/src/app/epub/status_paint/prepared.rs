@@ -320,4 +320,4 @@ pub unsafe extern "C" fn xp_app_test_committed_status(
 }
 
 mod preview;
-mod recorded;
+pub(crate) mod recorded;

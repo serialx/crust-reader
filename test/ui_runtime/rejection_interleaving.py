@@ -95,7 +95,7 @@ class LanguageSelectActivity:public SettingsUiActivity {
  void loop() override{if(!consumeRejectedInput())activateIndex(1);}
 };
 '''
-code += method('src/activities/settings/LanguageSelectActivity.cpp', 'void LanguageSelectActivity::activateIndex(')
+code += method('test/ui_settings/native_oracle/LanguageSelectActivity.cpp.txt', 'void LanguageSelectActivity::activateIndex(')
 code += method('src/activities/reader/DictionaryUiBindings.cpp', 'XpUiInput dictionaryUiInput(', frozen=SOURCE == ROOT)
 code += r'''
 class ClipSelectionActivity:public SettingsUiActivity {

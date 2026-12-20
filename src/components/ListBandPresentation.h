@@ -169,18 +169,10 @@ class ListBandPresentation {
   uint8_t* redrawRasterStrip() const { return strip(); }
   bool presentMessage(const char* message);
 #endif
-  class StatusLayer {
-   public:
-    virtual ~StatusLayer() = default;
-    virtual void commit() = 0;
-
-   private:
-    friend class ListBandPresentation;
-    std::unique_ptr<StatusLayer> next;
-  };
-  void status(std::unique_ptr<StatusLayer> layer);
+  XpUiPreviewDraw preview{};
 #ifndef XP_HOME_BAND_TEST
-  bool statusPreview(const XpUiCommand&, XpUiRect, int captionPadding, StatusPreviewSample* capture = nullptr);
+  bool statusPreview(const XpUiCommand&, XpUiRect, int captionPadding, StatusPreviewSample* capture);
+  void sampleStatus();
 #endif
   bool screenHeader(const XpUiCommand&, XpUiRect, const char* title, const char* trailing, bool back,
                     const freeink::Icon* actionIcon = nullptr, const HeaderSample* frozen = nullptr);
@@ -208,8 +200,12 @@ class ListBandPresentation {
   uint8_t* borrowedStrip = nullptr;
   uint8_t* strip() const { return borrowedStrip ? borrowedStrip : scratch.get(); }
   uint16_t completedRows = 0;
+#ifndef XP_HOME_BAND_TEST
+  bool publishPopup = true;
+  bool popupsDeferred = false;
+#endif
   unsigned calls = 0;
-  std::unique_ptr<StatusLayer> statusLayers;
+
   std::optional<HeaderSample> sampledHeader;
   uint32_t fontGeneration = 0;
   bool complete = false, installed = false;
@@ -223,17 +219,15 @@ class ListBandPresentation {
   Release releaseRaster = nullptr;
   Receipt* recording = nullptr;
   const Receipt* original = nullptr;
-  bool publishPopup = true;
-  bool popupsDeferred = false;
 #endif
   uint16_t underlayPlanBytes = 0;
   uint8_t planCapacity = 0;
+  bool hasActionUnderlay = false;
   struct DropPlan {
     void operator()(XpUiPlan* plan) const { xp_ui_plan_drop(plan); }
   };
   using OwnedPlan = std::unique_ptr<XpUiPlan, DropPlan>;
   OwnedPlan listPlan;
-  bool hasActionUnderlay = false;
   bool recordList(Freeze freeze, void* owner);
   std::unique_ptr<OwnedPlan[]> popupPlans;
   unsigned popupCount = 0;

@@ -55,6 +55,40 @@ impl Editor {
             self.model.with(|m| m.reject(cfg!(feature = "band-only")));
         }
     }
+    // Keep the field and choice scratch off the deeper list recording stack.
+    #[inline(never)]
+    unsafe fn sample_rows(
+        &self,
+        bank: &rows::Bank,
+        paint: &mut rows::Paint,
+        frame: &mut Frame,
+    ) -> (u8, u16) {
+        frame.snapshot = self.model.with(|m| m.state);
+        if let Some(menu) = self.menu {
+            self.sample_menu(menu, paint);
+            (
+                menu as u8,
+                if menu == Menu::Status {
+                    STR_TOGGLE
+                } else {
+                    STR_SELECT
+                },
+            )
+        } else {
+            bank.sample(paint, &self.host(), &self.facts, self.section, self.group);
+            (SECTION, bank.select_label(frame.snapshot.selected))
+        }
+    }
+    #[inline(never)]
+    fn publish(&self, frame: &Frame) {
+        let current = self.model.with(|m| {
+            m.publish(&frame.next, frame.snapshot.pending_scroll, frame.hits)
+                == Publication::Current
+        });
+        if !current {
+            self.app.request(false)
+        }
+    }
     #[inline(never)]
     unsafe fn build(&self, refresh: bool) -> bool {
         let bank = &*self.bank.get();
@@ -63,11 +97,8 @@ impl Editor {
             return false;
         }
         let frame = &mut *self.frame.get();
-        frame.snapshot = self.model.with(|m| m.state);
         let paint = &mut *bank.paint.get();
-        bank.sample(paint, &self.host(), &self.facts, self.section, self.group);
-        let select = bank.select_label(frame.snapshot.selected);
-        let kind = SECTION;
+        let (kind, select) = self.sample_rows(bank, paint, frame);
         let Some(prepared) = frame.prepare(
             self.app,
             &mut paint.list,
@@ -77,13 +108,7 @@ impl Editor {
         ) else {
             return false;
         };
-        let current = self.model.with(|m| {
-            m.publish(&frame.next, frame.snapshot.pending_scroll, frame.hits)
-                == Publication::Current
-        });
-        if !current {
-            self.app.request(false)
-        }
+        self.publish(frame);
         prepared.finish(self.app, refresh);
         true
     }

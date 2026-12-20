@@ -186,7 +186,7 @@ extern "C" void xp_app_column_damage(void* history, uint8_t screen, const XpUiPl
                                      XpDisplayHomeWindow* window);
 
 uint32_t ListBandPresentation::homePlanSignature() const {
-  if (!listPlan || (original && statusLayers) || !BoardConfig::usesUc8279dBandPath()) return 0;
+  if (!listPlan || (original && preview.capture) || !BoardConfig::usesUc8279dBandPath()) return 0;
   return xp_ui_plan_signature(listPlan.get(), 2166136261u ^ static_cast<uint32_t>(invert));
 }
 

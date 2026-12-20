@@ -88,10 +88,18 @@ typedef struct {
   uint16_t command_count, text_len, interaction_count;
   uint8_t refresh, reserved;
 } XpUiScene;
+// A preview command lends either a live destination or a previously captured
+// sample. The recorder consumes the title during that same resource call.
+typedef struct {
+  struct StatusPreviewSample* capture;
+  const struct StatusPreviewSample* frozen;
+  const char* title;
+} XpUiPreviewDraw;
 typedef struct {
   void* context;
   bool (*valid)(void*, uint32_t, uint32_t);
   bool (*resource)(void*, XpUiPlan*, const XpUiCommand*, XpUiRect, const uint8_t*, size_t);
+  XpUiPreviewDraw* preview;
 } XpUiRecorder;
 bool xp_ui_plan_scene(XpUiPlan*, const XpUiScene*, uint8_t orientation, XpGlyphClip clip, const XpUiRecorder*,
                       bool* truncated);

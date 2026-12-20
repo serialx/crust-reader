@@ -26,6 +26,8 @@ mod cover_cache;
 mod dialog;
 mod driver;
 mod epub;
+#[cfg(feature = "display-uc8253")]
+pub(crate) use epub::status_paint::prepared::recorded as status_preview;
 #[cfg(not(feature = "app-test"))]
 use epub::xtc;
 #[cfg(feature = "app-test")]
@@ -601,6 +603,7 @@ impl App {
                 app()?,
                 unsafe { launch.value.settings_section },
                 xp_ui::settings::section::rows::Group::Root,
+                None,
             );
         }
         if matches!(launch.kind, abi::MESSAGE | abi::DIALOG) {

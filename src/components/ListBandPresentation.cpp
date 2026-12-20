@@ -54,12 +54,6 @@ ListBandPresentation::~ListBandPresentation() {
 #endif
 }
 
-void ListBandPresentation::status(std::unique_ptr<StatusLayer> layer) {
-  auto* tail = &statusLayers;
-  while (*tail) tail = &(*tail)->next;
-  *tail = std::move(layer);
-}
-
 #ifndef XP_HOME_BAND_TEST
 bool ListBandPresentation::nativePage(std::span<const uint8_t> data, int font, int x, int y, XpUiRect clip) {
   return xp_ui_plan_page_source(recordingList(), data.data(), data.size(), font, x, y, clip,
@@ -367,7 +361,7 @@ struct ListBandPresentation::Frozen {
 };
 
 bool ListBandPresentation::releaseDetachedRows(DetachedRows& out) {
-  if (!complete || statusLayers || !listPlan || !scratch) return false;
+  if (!complete || preview.capture || !listPlan || !scratch) return false;
   auto frozen = makeUniqueNoThrow<Frozen>();
   if (!frozen) return false;
 #ifndef XP_HOME_BAND_TEST
@@ -488,7 +482,8 @@ bool ListBandPresentation::recordList(Freeze freeze, void* owner) {
         auto& c = *static_cast<Resources*>(raw);
         if (command->kind == XP_UI_TEXT) return c.frame.text(*command, clip, reinterpret_cast<const char*>(text));
         return c.freeze(c.owner, c.frame, *command, clip);
-      }};
+      },
+      &preview};
   for (unsigned pass = 0; pass < 2; ++pass) {
     listPlan.reset(xp_ui_plan_create(target.width, target.height, 24 * 1024 - used));
     if (!listPlan || !(pass ? xp_font_screen_pin_resident(fonts) : xp_font_screen_scan_pixels(fonts))) return false;
@@ -519,7 +514,7 @@ bool ListBandPresentation::recordList(Freeze freeze, void* owner) {
       if (admission == XP_FONT_SCREEN_FAILED) return false;
       // Only an independent reader face (such as the text preview) needs another capture.
       if (admission == XP_FONT_SCREEN_RELOADED) {
-        statusLayers.reset();
+        preview = {};
         listPlan.reset();
         continue;
       }
@@ -574,10 +569,14 @@ bool ListBandPresentation::paintRows(uint8_t* dest, int first, int rows) {
 uint32_t ListBandPresentation::feed(void* ctx, uint8_t* dest, uint16_t first, uint16_t rows) {
   auto& self = *static_cast<ListBandPresentation*>(ctx);
   const bool firstBand = self.calls == 0;
+#ifndef XP_HOME_BAND_TEST
+  if (firstBand && self.preview.capture && self.recording)
+    self.recording->operationDigest = self.operationSignature(self.recording->pixelDigest);
+#endif
   // Replay the validated first band when it contains a committed status layer.
   if (dest != self.strip() || !rows || rows > bandRows || first + rows > residentpanel::height() ||
       (firstBand && (first != residentpanel::first() || rows != residentpanel::firstRows())) ||
-      ((!firstBand || self.statusLayers) && !self.paintRows(dest, first, rows))) {
+      ((!firstBand || self.preview.capture) && !self.paintRows(dest, first, rows))) {
 #if FREEINK_BAND_ONLY && !defined(XP_HOME_BAND_TEST)
     // Let the X4 owner close the transaction and retry a failed window.
     if (display.supportsProgressWindow()) return XP_DISPLAY_INVALID;
@@ -904,7 +903,7 @@ PresentationSource* ListBandPresentation::publishRecord() {
 
 bool ListBandPresentation::reproducesOriginal() {
   if (!original) return false;
-  return !statusLayers && checkPixels(original->pixelDigest);
+  return !preview.capture && checkPixels(original->pixelDigest);
 }
 
 bool ListBandPresentation::operationSignature(uint32_t& value) const {
@@ -959,11 +958,11 @@ bool ListBandPresentation::install(bool replacePendingBaseline) {
     installed = false;
     return false;
   }
-  for (auto* layer = statusLayers.get(); layer; layer = layer->next.get()) layer->commit();
 #ifndef XP_HOME_BAND_TEST
   if (recording) {
     if (sampledHeader) recording->status = *sampledHeader;
-    recording->operationDigest = operationSignature(recording->pixelDigest);
+    // Rust binds the sampled digits after install and before refresh.
+    if (!preview.capture) recording->operationDigest = operationSignature(recording->pixelDigest);
   }
 #endif
   return true;

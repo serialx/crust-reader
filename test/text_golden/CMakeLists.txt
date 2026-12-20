@@ -92,7 +92,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAK
   DEPENDS clock_methods.py ${REPO_ROOT}/src/activities/RustHeader.cpp ${REPO_ROOT}/src/components/ScreenHeaderBands.cpp ${REPO_ROOT}/src/components/themes/lyra/LyraTheme.cpp
           ${REPO_ROOT}/src/components/themes/roundedraff/RoundedRaffTheme.cpp ${REPO_ROOT}/test/keyboard_oracle/layout_instrument.py
           ${REPO_ROOT}/src/activities/util/KeyboardEntryActivity.cpp ${REPO_ROOT}/src/activities/util/KeyboardLayoutSet.h ${REPO_ROOT}/src/activities/RustActivityAdapter.cpp
-          ${REPO_ROOT}/src/activities/settings/SettingsUiActivity.cpp ${REPO_ROOT}/src/components/SimpleScreenPresentation.h
+          ${REPO_ROOT}/test/ui_settings/native_oracle/SettingsUiActivity.cpp.txt ${REPO_ROOT}/src/components/SimpleScreenPresentation.h
           ${REPO_ROOT}/src/components/SimpleScreenPresentation.cpp ${CMAKE_CURRENT_SOURCE_DIR}/sync_row.inc
           ${REPO_ROOT}/src/components/themes/BaseTheme.cpp VERBATIM)
 add_executable(ClockRolloverPixels ClockRolloverPixels.cpp ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc

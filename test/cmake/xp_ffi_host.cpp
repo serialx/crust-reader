@@ -211,6 +211,10 @@ extern "C" __attribute__((weak)) const HostOptionAccess XP_EPUB_OPTIONS = {
 extern "C" __attribute__((weak)) const XpLibraryPhysical XP_LIBRARY_PHYSICAL = {};
 #include <xp_network_owner.h>
 #include <xp_section.h>
+__attribute__((weak)) void xp_settings_menu_fields(XpMenuFields*) { std::abort(); }
+__attribute__((weak)) void xp_settings_apply_language(uint8_t) { std::abort(); }
+__attribute__((weak)) void xp_settings_hardware(XpAboutHardware*) { std::abort(); }
+__attribute__((weak)) bool xp_settings_sd_usage(uint64_t*, uint64_t*) { std::abort(); }
 #include <xp_viewer_physical.h>
 __attribute__((weak)) void xp_settings_clock_fields(XpClockFields*) { std::abort(); }
 __attribute__((weak)) void xp_settings_clock_apply() { std::abort(); }

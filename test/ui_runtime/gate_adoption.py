@@ -10,6 +10,8 @@ SOURCE = Path(os.environ.get('XP_REJECTION_SOURCE_ROOT', ROOT))
 section_recovery = sys.argv[2:] == ['section']
 
 def adapter(path):
+    if 'SettingsUiActivity' in path and SOURCE == ROOT:
+        return ROOT / 'test/ui_settings/native_oracle' / (Path(path).name + '.txt')
     if path == 'src/activities/settings/SettingsActivity.cpp' and SOURCE == ROOT:
         return ROOT / 'test/ui_settings/native_oracle/SettingsActivity.methods.cpp.txt'
     if 'KOReaderUiActivity' in path and SOURCE == ROOT:

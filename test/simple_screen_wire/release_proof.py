@@ -23,7 +23,7 @@ capture = ('SimpleScreenPresentation::nextComparisonBand()', 'xp_native_simple_n
 # These painters are also used by the production X3 Home and list band source.
 shared_paint = ('PreparedScreenText::beginPreparation()', 'PreparedTextLines::emit(', 'PreparedUiLabel::draw(',
                 'PreparedScreenText::widgetMetric(', 'GfxRenderer::glyphBaseline(', 'GfxRenderer::drawPositionedGlyphRun(')
-release_owners = ('SettingsUiActivity::render(RenderLock&&)', 'xp_ffi::app::scene::paint')
+release_owners = ('<xp_ffi::app::settings::painted::Frame>::prepare', 'xp_ffi::app::scene::paint')
 section = '<xp_ffi::app::settings::section::Editor as xp_ffi::app::Session>::render'
 render_section = '<xp_ffi::app::settings::section::Editor>::render_section'
 build_section = '<xp_ffi::app::settings::section::Editor>::build'
@@ -35,7 +35,7 @@ required = {
     crash: startup,
     owners[0]: 'SimpleScreenPresentation::nextComparisonBand()',
     owners[1]: 'xp_native_simple_next_band',
-    release_owners[0]: 'RustActivityAdapter::renderBandList(',
+    release_owners[0]: 'xp_native_simple_band_prepare',
     release_owners[1]: 'xp_ui::ffi::render',
 }
 for image, enabled in [(a.release,False),(a.comparison,True)]:
@@ -45,7 +45,7 @@ for image, enabled in [(a.release,False),(a.comparison,True)]:
         m = re.fullmatch(r'([0-9a-f]+) ([0-9a-f]+) [TtWw] (.+)',line)
         if m: found[m[3]] = (int(m[1],16),int(m[2],16))
     print(image, hashlib.sha256(image.read_bytes()).hexdigest(), 'comparison', enabled)
-    for prefix in ('SettingsActivity::render(', 'BootActivity::', 'CrashActivity::', 'BandedCrashActivity::', 'GfxRenderer::compareUiBands('):
+    for prefix in ('SettingsUiActivity::', 'SettingsActivity::render(', 'BootActivity::', 'CrashActivity::', 'BandedCrashActivity::', 'GfxRenderer::compareUiBands('):
         if any(n.startswith(prefix) for n in found):
             raise ValueError(f"{image}: retired native path {prefix}")
     required[startup] = owners[1] if enabled else 'xp_native_simple_band_prepare'

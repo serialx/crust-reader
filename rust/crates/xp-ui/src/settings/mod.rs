@@ -4,6 +4,7 @@ pub mod ble;
 pub mod buttons;
 pub mod clock;
 pub mod hits;
+pub mod menu;
 pub mod protocol;
 pub mod root;
 pub mod settings_ffi;

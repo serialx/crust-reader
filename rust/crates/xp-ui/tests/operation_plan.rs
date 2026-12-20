@@ -2,6 +2,17 @@
 #[path = "../../xp-ffi/src/app/stable_owner.rs"]
 mod stable_owner;
 mod app {
+    pub(crate) mod status_preview {
+        pub(crate) enum Draw {}
+        impl Draw {
+            pub(crate) fn requested(&self) -> bool {
+                match *self {}
+            }
+            pub(crate) fn record(&mut self, _: &mut crate::ui_plan::Plan) -> bool {
+                match *self {}
+            }
+        }
+    }
     pub(crate) use super::stable_owner;
 }
 #[path = "../../xp-ffi/src/placement.rs"]
@@ -509,6 +520,7 @@ fn scene_scopes_bindings_and_rejection() {
     ];
     let mut calls = 0u32;
     let callbacks = Recorder {
+        preview: core::ptr::null_mut(),
         context: ptr::addr_of_mut!(calls).cast(),
         valid: Some(valid),
         resource: Some(resource),
@@ -774,6 +786,7 @@ fn only_standalone_lists_can_keep_a_prefix_at_capacity() {
         ..Command::default()
     };
     let callbacks = Recorder {
+        preview: core::ptr::null_mut(),
         context: ptr::null_mut(),
         valid: None,
         resource: None,

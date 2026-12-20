@@ -10,6 +10,8 @@ SOURCE = Path(os.environ.get('XP_REJECTION_SOURCE_ROOT', ROOT))
 
 
 def adapter(path):
+    if 'SettingsUiActivity' in path and SOURCE == ROOT:
+        return ROOT / 'test/ui_settings/native_oracle' / (Path(path).name + '.txt')
     if 'KOReaderUiActivity' in path and SOURCE == ROOT:
         return ROOT / 'test/reader_children/native_oracle' / (path + '.txt')
     return SOURCE / path

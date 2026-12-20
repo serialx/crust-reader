@@ -446,7 +446,13 @@
       "activity": "XtcReaderChapterSelection"
     },
     {
-      "source": "src/activities/settings/AboutActivity.cpp",
+      "source": "src/activities/settings/AboutHardware.cpp",
+      "status": "shared-implementation",
+      "groups": ["general"],
+      "reason": "Samples chip, board, display and storage facts for About."
+    },
+    {
+      "source": "rust/crates/xp-ffi/src/app/settings/section/about.rs",
       "status": "captured",
       "groups": [
         "general"
@@ -510,15 +516,6 @@
       "reason": "Excluded by the base source filter in platformio.ini. The current reader is implemented in FontManifestReader.h."
     },
     {
-      "source": "src/activities/settings/HomeButtonSettingsActivity.cpp",
-      "status": "captured",
-      "reason": "Test-only direct entry bypasses the parent Home-key capability gate; physical Home gestures still need hardware.",
-      "groups": [
-        "fixture-settings-home-button"
-      ],
-      "activity": "HomeButtonSettings"
-    },
-    {
       "source": "rust/crates/xp-ffi/src/app/epub/manual_sync/auth.rs",
       "status": "offline-gate",
       "groups": [
@@ -534,14 +531,6 @@
         "koreader"
       ],
       "activity": "KOReaderSettings"
-    },
-    {
-      "source": "src/activities/settings/LanguageSelectActivity.cpp",
-      "status": "captured",
-      "groups": [
-        "general"
-      ],
-      "activity": "LanguageSelect"
     },
     {
       "source": "rust/crates/xp-ffi/src/app/catalog/device.rs",
@@ -633,14 +622,6 @@
         "general"
       ],
       "activity": "SettingsList"
-    },
-    {
-      "source": "src/activities/settings/StatusBarSettingsActivity.cpp",
-      "status": "captured",
-      "groups": [
-        "status-cache"
-      ],
-      "activity": "StatusBarSettings"
     },
     {
       "source": "src/activities/settings/TextSettingsStorage.cpp",
@@ -788,23 +769,6 @@
         "toolbar"
       ],
       "reason": "Existing Rust reader-list adapter; inventory entry restored after the U2a port."
-    },
-    {
-      "source": "src/activities/settings/SettingsUiActivity.cpp",
-      "status": "shared-implementation",
-      "groups": [
-        "bluetooth",
-        "clock",
-        "controls",
-        "display",
-        "fixture-settings-home-button",
-        "general",
-        "koreader",
-        "library-settings",
-        "reader-settings",
-        "status-cache"
-      ],
-      "reason": "Shared settings-family Rust scene binding and ABI layout checks."
     },
     {
       "source": "src/activities/settings/SettingsUiAbi.cpp",
@@ -970,6 +934,16 @@
       "source": "src/activities/reader/RustReaderDocument.cpp",
       "status": "shared-implementation",
       "reason": "Native HAL storage and ROM MD5 leaf for the Rust book owner's document ID; no separate activity entry."
+    },
+    {
+      "source": "rust/crates/xp-ffi/src/app/settings/section/menu.rs",
+      "status": "captured",
+      "groups": [
+        "fixture-settings-home-button",
+        "status-cache",
+        "general"
+      ],
+      "reason": "HomeButtonSettings, StatusBarSettings and LanguageSelect share the section list and popup. Direct entry bypasses the Home key capability check. Physical gestures need hardware."
     }
   ],
   "additional_limits": [

@@ -274,3 +274,32 @@ pub unsafe extern "C" fn xp_app_test_reader_status(
 
 #[cfg(feature = "display-uc8253")]
 pub(crate) mod prepared;
+
+// The Settings preview ends above the button hints and does not extend its
+// progress bar into the reader's lower bezel.
+#[cfg(not(any(feature = "app-test", feature = "band-only")))]
+#[inline(never)]
+pub(in crate::app) unsafe fn preview(mut facts: Facts, title: Text) {
+    let mut target = MaybeUninit::uninit();
+    let has_cache = xp_native_render_target(target.as_mut_ptr()) != 0;
+    let mut target = target.assume_init();
+    if target.glyphs.buffer.is_null() || !target.glyphs.valid() {
+        return;
+    }
+    if let Some(r) = xp_ui::settings::view::preview_bar(&facts) {
+        shapes(&target.glyphs, |s| {
+            s.fill(r.x.into(), r.y.into(), r.w.into(), r.h.into(), true)
+        });
+    }
+    facts.bar_mode = 2;
+    let sample = XpEpubStatus {
+        title,
+        book_progress: 75.,
+        page: 8,
+        pages: 32,
+        y_offset: 0,
+        bookmarked: 0,
+        building: 0,
+    };
+    paint_target(&facts, &sample, &mut target, has_cache);
+}

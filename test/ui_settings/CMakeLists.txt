@@ -17,7 +17,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/settings_rebuild_methods.i
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/settings_rebuild_methods.py ${REPO_ROOT}
     ${CMAKE_CURRENT_BINARY_DIR}/settings_rebuild_methods.inc
   DEPENDS settings_rebuild_methods.py native_oracle/SettingsActivity.methods.h.txt native_oracle/SettingsActivity.methods.cpp.txt
-    ${REPO_ROOT}/src/activities/settings/SettingsUiActivity.cpp VERBATIM)
+    ${REPO_ROOT}/test/ui_settings/native_oracle/SettingsUiActivity.cpp.txt VERBATIM)
 include(../cmake/golden_fonts.cmake)
 add_executable(SettingsTarget SettingsTarget.cpp RowsDuringPaint.cpp ${CMAKE_CURRENT_BINARY_DIR}/settings_rebuild_methods.inc
   ${SETTINGS_RENDER_SOURCES})

@@ -34,9 +34,10 @@ typedef struct XpPaintedList {
   const XpUiSettingsRow* rows;
   const char *title, *trailing, *footer[4];
   uint16_t capacity, count;
-  uint8_t section, remap_error;
+  uint8_t section, remap_error, preview_installed;
   // Four immutable captions. When present the footer is already in physical order.
   const char* const* remap_captions;
+  struct StatusPreviewSample* preview;
 } XpPaintedList;
 typedef struct {
   void* context;

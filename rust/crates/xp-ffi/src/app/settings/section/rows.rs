@@ -6,6 +6,8 @@ use physical::{FieldRef, Loan, Schema};
 
 pub(super) struct Bank {
     entries: Vec<Entry>,
+    fixed_count: u16,
+    pub about: Vec<about::About>,
     owner: Option<(Loan, Schema)>,
     // The loop may still inspect the projection while rendering. Only the
     // render task borrows these mutable copies until the next locked rebuild.
@@ -14,23 +16,44 @@ pub(super) struct Bank {
 
 pub(super) struct Paint {
     pub list: PaintedList,
-    rows: Vec<list::DataRow>,
+    #[cfg(feature = "display-uc8253")]
+    pub preview: Vec<app::status_preview::Preview>,
+    pub rows: Vec<list::DataRow>,
     number: [c_char; 32],
     ui_font: [c_char; 128],
 }
 
 impl Bank {
     pub unsafe fn init(p: *mut Self) {
+        ptr::addr_of_mut!((*p).fixed_count).write(0);
+        ptr::addr_of_mut!((*p).about).write(Vec::new());
         ptr::addr_of_mut!((*p).entries).write(Vec::new());
         ptr::addr_of_mut!((*p).owner).write(None);
         let p = ptr::addr_of_mut!((*p).paint).cast::<Paint>();
         ptr::addr_of_mut!((*p).list).write_bytes(0, 1);
+        #[cfg(feature = "display-uc8253")]
+        ptr::addr_of_mut!((*p).preview).write(Vec::new());
         ptr::addr_of_mut!((*p).rows).write(Vec::new());
         ptr::addr_of_mut!((*p).number).write_bytes(0, 1);
         ptr::addr_of_mut!((*p).ui_font).write_bytes(0, 1);
     }
     pub fn count(&self) -> u16 {
-        self.entries.len() as u16
+        self.fixed_count.max(self.entries.len() as u16)
+    }
+    pub fn fixed(&mut self, count: usize) -> Option<&mut [list::DataRow]> {
+        let paint = self.paint.get_mut();
+        paint.rows.try_reserve_exact(count).ok()?;
+        paint.rows.resize(
+            count,
+            list::DataRow {
+                enabled: 1,
+                ..Default::default()
+            },
+        );
+        self.fixed_count = count as u16;
+        paint.list.count = self.fixed_count;
+        paint.list.rows = paint.rows.as_ptr();
+        Some(&mut paint.rows)
     }
 
     pub fn clear(&mut self) {

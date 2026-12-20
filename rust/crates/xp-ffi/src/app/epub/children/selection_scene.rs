@@ -84,6 +84,7 @@ unsafe fn record(
         context: core::ptr::from_mut(&mut context).cast(),
         valid: Some(valid),
         resource: Some(resource),
+        preview: core::ptr::null_mut(),
     };
     xp_ui_plan_scene(
         plan,

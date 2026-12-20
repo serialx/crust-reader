@@ -246,6 +246,9 @@ impl Editor {
     }
     #[inline(never)]
     unsafe fn choose(&self, i: i32) {
+        if let Some(menu) = self.menu {
+            return self.choose_menu(menu, i);
+        }
         if self.calibration.replace(false) {
             if i == 1 {
                 let _guard = self.app.render_lock();

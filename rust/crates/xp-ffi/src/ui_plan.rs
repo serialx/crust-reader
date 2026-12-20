@@ -1539,6 +1539,7 @@ pub struct Recorder {
             usize,
         ) -> bool,
     >,
+    pub(crate) preview: *mut crate::app::status_preview::Draw,
 }
 struct RecordScene<'a> {
     plan: *mut Plan,
@@ -1579,6 +1580,13 @@ impl xp_ui::draw::Sink for RecordScene<'_> {
                     )
                 }),
             };
+            // A status caption and its reader preview are one admission unit.
+            let ok = ok
+                && self
+                    .callbacks
+                    .preview
+                    .as_mut()
+                    .is_none_or(|draw| !draw.requested() || draw.record(&mut *self.plan));
             if !ok {
                 (*self.plan).refuse();
             } else if !(*self.plan).failed {

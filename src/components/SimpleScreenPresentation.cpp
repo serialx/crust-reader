@@ -857,6 +857,16 @@ void* prepareXtcError(const XpUiScene& scene, const XpUiPaint& paint, ListBandPr
 }
 #endif
 
+#ifndef XP_HOME_BAND_TEST
+// Drop the dispatcher's other screen temporaries before recording a list.
+static __attribute__((noinline)) void* prepareSettingsBands(const XpUiScene& scene, XpPaintedList& list) {
+  auto owner = makeUniqueNoThrow<SimpleBands>(renderer, scene, XpUiPaint{});
+  if (!owner || !RustActivityAdapter::preparePaintedList(owner->frame, scene, list)) return nullptr;
+  owner->name = list.preview ? "StatusBarSettings" : list.section ? "Settings" : "BleSettings";
+  return owner.release();
+}
+#endif
+
 void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, size_t length, const XpUiScene* scene,
                                     const XpUiPaint* resources, void* operands) {
 #ifndef XP_HOME_BAND_TEST
@@ -883,10 +893,7 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
   if (screen == XP_SIMPLE_PAINTED_LIST) {
     if (!operands || length != sizeof(XpPaintedList)) return nullptr;
     auto& list = *static_cast<XpPaintedList*>(operands);
-    auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, XpUiPaint{});
-    if (!owner || !RustActivityAdapter::preparePaintedList(owner->frame, *scene, list)) return nullptr;
-    owner->name = list.section ? "Settings" : "BleSettings";
-    return owner.release();
+    return prepareSettingsBands(*scene, list);
   }
   if (screen == XP_SIMPLE_SPLASH || screen == XP_SIMPLE_CRASH) return prepareStartupBands(*scene, *resources, operands);
   if (screen == XP_SIMPLE_WIFI) return prepareWifiBands(*scene, *resources, title);

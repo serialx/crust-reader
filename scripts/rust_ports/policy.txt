@@ -173,6 +173,10 @@ import xp_native_sd_free # Existing direct native ABI at 5ff7aa05; review its he
 import xp_native_sd_handle_destroy # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_native_sd_handle_init # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_native_sd_path_exists # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
+import xp_settings_menu_fields # Borrow the settings fields and immutable compiled language order. No callbacks.
+import xp_settings_apply_language # Publish the validated language byte under the render lock.
+import xp_settings_hardware # Live board, chip, display, RTC, sensor and MAC identity.
+import xp_settings_sd_usage # Read total bytes then walk FAT for used space. No callbacks.
 import xp_settings_clock_fields # Settings field addresses, immutable zone table and current index. No callbacks.
 import xp_settings_clock_apply # Apply the same timezone rule as boot to the HAL clock. No Rust targets.
 import xp_settings_shell_paint # Draw the themed header with version text. Command and title are borrowed for the call.

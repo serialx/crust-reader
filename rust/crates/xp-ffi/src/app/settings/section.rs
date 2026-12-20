@@ -1,9 +1,11 @@
 //! One Settings visit. The loop task owns changes, including popup choices and
 //! child returns. Only navigation crosses tasks under the short model lock.
 //! The published row bank, command tail and presentation share RenderLock.
+mod about;
 mod buttons;
 mod clock;
 mod edits;
+mod menu;
 mod paint;
 mod physical;
 mod rows;
@@ -26,6 +28,7 @@ use xp_core::i18n::ids::*;
 use xp_ui::{
     model::Input,
     settings::{
+        menu::Menu,
         protocol::*,
         root::{Commands, Host, Section},
         section::{
@@ -39,6 +42,7 @@ use xp_ui::{
 struct Editor {
     app: &'static App,
     section: Section,
+    menu: Option<Menu>,
     group: Group,
     facts: Facts,
     visit: UnsafeCell<Visit>,
@@ -54,7 +58,12 @@ struct Editor {
 }
 
 #[inline(never)]
-pub(in crate::app) fn create(app: &'static App, raw: u8, group: Group) -> Option<Owner> {
+pub(in crate::app) fn create(
+    app: &'static App,
+    raw: u8,
+    group: Group,
+    menu: Option<Menu>,
+) -> Option<Owner> {
     let visit = Visit::new(raw, group)?;
     unsafe {
         let popup = (app.epub.popup_open)();
@@ -63,6 +72,7 @@ pub(in crate::app) fn create(app: &'static App, raw: u8, group: Group) -> Option
         }
         let owner = Owner::session(|p: *mut Editor| {
             ptr::addr_of_mut!((*p).app).write(app);
+            ptr::addr_of_mut!((*p).menu).write(menu);
             ptr::addr_of_mut!((*p).section).write(visit.section);
             ptr::addr_of_mut!((*p).group).write(group);
             ptr::addr_of_mut!((*p).facts).write(physical::facts());
@@ -102,6 +112,9 @@ impl Editor {
         self.app.input.borrow_mut().reset();
         self.app.navigation.queue(Transition::Pop);
     }
+    fn child(&self, menu: Menu) -> Option<Owner> {
+        create(self.app, self.section as u8, Group::Root, Some(menu))
+    }
     #[inline(never)]
     fn push(&self, action: Action) -> bool {
         use xp_ui::settings::buttons::Choice;
@@ -121,7 +134,11 @@ impl Editor {
                     Choice::layouts(unsafe { *fields.layouts }, fields.language),
                 )
             }
-            Action::Group(group) => create(self.app, SECTION_CONTROLS, group),
+            Action::Group(group) => create(self.app, SECTION_CONTROLS, group, None),
+            Action::Child(ACTION_HOME_BUTTON) => self.child(Menu::Home),
+            Action::Child(ACTION_CUSTOMISE_STATUS_BAR) => self.child(Menu::Status),
+            Action::Child(ACTION_LANGUAGE) => self.child(Menu::Language),
+            Action::Child(ACTION_ABOUT) => self.child(Menu::About),
             Action::Interval => {
                 super::sleep_timeout(unsafe { *self.facts.minutes }, self.facts.edge_buttons)
             }
@@ -154,6 +171,9 @@ impl Editor {
     unsafe fn activate(&self, index: u16) {
         if !self.model.with(|m| m.accepts(index)) {
             return;
+        }
+        if let Some(menu) = self.menu {
+            return self.activate_menu(menu, index.into());
         }
         let bank = &*self.bank.get();
         if bank.calibration(index) {
@@ -238,16 +258,35 @@ impl Editor {
 }
 impl Session for Editor {
     fn facts(&self) -> abi::LegacyFacts {
-        super::facts()
+        if self.menu.is_some() {
+            abi::LegacyFacts {
+                kind: u8::MAX,
+                ..unsafe { core::mem::zeroed() }
+            }
+        } else {
+            super::facts()
+        }
     }
     #[inline(never)]
     fn enter(&self, _: &App) {
-        self.log(b"Entering activity: Settings");
+        self.log(
+            self.menu
+                .map_or(b"Entering activity: Settings" as &[u8], |m| m.log(true)),
+        );
         unsafe {
-            if !(*self.commands.get()).reserve(48) {
+            let commands = self.menu.map_or(48, |menu| {
+                menu.commands() + super::painted::receipt_slots(menu as u8)
+            });
+            if !(*self.commands.get()).reserve(commands) {
                 return self.back();
             }
-            (*self.visit.get()).enter(&mut edits::Store(self));
+            if let Some(menu) = self.menu {
+                if !self.enter_menu(menu) {
+                    return self.back();
+                }
+            } else {
+                (*self.visit.get()).enter(&mut edits::Store(self));
+            }
             if (*self.bank.get()).count() == 0 {
                 return self.back();
             }
@@ -268,10 +307,17 @@ impl Session for Editor {
         unsafe {
             (*self.commands.get()).clear();
         }
-        self.log(b"Exiting activity: Settings");
+        self.log(
+            self.menu
+                .map_or(b"Exiting activity: Settings" as &[u8], |m| m.log(false)),
+        );
     }
     fn take_result(&self) -> ActivityResult {
-        ActivityResult::SectionComplete
+        if self.menu.is_some() {
+            ActivityResult::Closed
+        } else {
+            ActivityResult::SectionComplete
+        }
     }
     fn returned(&self, _: &App, result: ActivityResult) {
         let minutes = if let ActivityResult::Dialog(Some(dialog::Result::Interval(n))) = result {
@@ -295,6 +341,7 @@ impl Session for Editor {
 #[cfg(all(feature = "serial-control", not(feature = "app-test")))]
 impl crate::app::ControlScreen for Editor {
     fn control_screen(&self) -> crate::app::session_name::Screen {
-        crate::app::session_name::Screen::Settings
+        use crate::app::session_name::Screen;
+        self.menu.map_or(Screen::Settings, Screen::Menu)
     }
 }

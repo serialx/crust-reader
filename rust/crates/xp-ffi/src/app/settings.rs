@@ -50,10 +50,15 @@ pub(in crate::app) struct PaintedList {
     pub count: u16,
     pub section: u8,
     remap_error: u8,
+    preview_installed: u8,
     remap_captions: *const RemapCaptions,
+    #[cfg(feature = "display-uc8253")]
+    pub(super) preview: *mut super::status_preview::Preview,
+    #[cfg(not(feature = "display-uc8253"))]
+    preview: *mut c_void,
 }
 #[cfg(target_pointer_width = "32")]
-const _: () = assert!(size_of::<PaintedList>() == 44);
+const _: () = assert!(size_of::<PaintedList>() == 48);
 
 pub(super) struct NativeMemory;
 unsafe impl Memory for NativeMemory {

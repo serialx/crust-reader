@@ -13,9 +13,9 @@ New screens use the [Rust UI runtime](rust-ui.md). Rust owns state, layout and i
 | Books and the firmware picker | Rust session and row presenter | [Files](../../rust/crates/xp-ffi/src/app/files/device.rs) |
 | A library list | Rust session with the shared row presenter | [`Library session`](../../rust/crates/xp-ffi/src/app/library_list/session.rs) |
 | Wi-Fi selection | Rust `StableOwner` | [`wifi_owner`](../../rust/crates/xp-ui/src/network/wifi_owner/mod.rs), [`app/wifi`](../../rust/crates/xp-ffi/src/app/wifi.rs) |
-| A download or update screen | `UpdateUiActivity` | [`OtaUpdateActivity`](../../src/activities/settings/OtaUpdateActivity.cpp) |
+| A download or update screen | Rust update session with `UpdateCanvas` | [Update flow](../../rust/crates/xp-ffi/src/app/updates/flow.rs) |
 | A modal picker inside an existing C++ facade | `OptionPopup` | [`StatusBarSettingsActivity`](../../src/activities/settings/StatusBarSettingsActivity.cpp) |
-| A separate Yes/No activity | `ConfirmationActivity` | [`FontDownloadActivity`](../../src/activities/settings/FontDownloadActivity.cpp) |
+| A separate Yes/No dialog | `dialog::xp_app_dialog_push` | [Update confirmation](../../rust/crates/xp-ffi/src/app/updates/mod.rs) |
 
 Layout and input must use the same published geometry. The Rust runtime guide describes the model lock, resource lifetime, scene rejection and publication contracts.
 

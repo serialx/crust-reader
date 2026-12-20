@@ -2,7 +2,7 @@
 
 Crust runs on touch devices (Seeed Sticky, M5Stack Paper Mono and Xteink X4 Pro) alongside the button-only Xteink X3/X4. Every screen must work with both input styles.
 
-New screens use the [Rust UI runtime](rust-ui.md). Rust owns state, layout and input policy; the Rust application owns navigation. Legacy `RustActivityAdapter` facades retain resource bindings and publication for their screens. Home, Files, the keyboard, Wi-Fi selection, the EPUB session and its Menu, Chapters, Percent, QR, Bookmarks, Clippings, clipping selection, dictionary lookup/Definition and Footnote children have direct Rust owners; the session also owns Toolbar. Use the existing family host when it fits the screen. Rust-owned screens paint through the direct Rust scene entry; native-origin screens enter the same renderer through `xp_ui_render`. FreeInkUI still supplies shared resource painters and supports remaining C++ surfaces.
+New screens use the [Rust UI runtime](rust-ui.md). Screens are Rust owners: Rust owns state, layout, input policy and navigation. Native presentation helpers retain resource bindings, band replay and publication for the screens they serve; `RustActivityAdapter` remains only as the host-fixture adapter (`src/activities/RustActivityAdapter.h:12-14`, [activity manager guide](../activity-manager.md#rustactivityadapter-and-native-presentation-helpers)). Home, Files, the keyboard, Wi-Fi selection, network mode selection, Settings, updates, the catalog shell and USB, the EPUB session and its Menu, Chapters, Percent, QR, Bookmarks, Clippings, clipping selection, dictionary lookup/Definition and Footnote children are Rust owners; the session also owns Toolbar. Use the existing Rust family host when it fits the screen. Rust-owned screens paint through the direct Rust scene entry (`app::scene::paint`); native presentation helpers enter the same renderer through `xp_ui_render` (`lib/GfxRenderer/RustUiRenderer.cpp:116-122`). FreeInkUI still supplies shared resource painters and supporting C++ components (`src/components/OptionPopup.h:338`).
 
 ## Picking the right host
 
@@ -25,7 +25,7 @@ The following describes the remaining C++ hosts. For new screens, use the Rust h
 
 `UiAppHost` ([src/components/UiAppHost.h](../../src/components/UiAppHost.h)) owns what every FUI screen shares: the font-bound render target, the `FreeInkApp`, and the `uiReady` handshake that lets the loop task route touch snapshots against the interaction table the render task rebuilds. Never re-implement that handshake; it is a cross-task protocol and lives in exactly one place.
 
-The C++ list base classes (`UiListActivity`, `UiTabListActivity`) have been deleted; remaining native lists and tabbed lists use `RustActivityAdapter` with the shared Rust list scenes. See [the Rust UI guide](rust-ui.md).
+The C++ list base classes (`UiListActivity`, `UiTabListActivity`) are gone, and no native list or tabbed-list screen remains. Shipping lists are Rust owners using the shared Rust list scenes; `RustActivityAdapter` is the host-fixture adapter. See [the Rust UI guide](rust-ui.md#shared-scene-and-list-policy).
 
 ### Rules that apply to every FUI screen
 
@@ -51,13 +51,19 @@ All under `freeink-sdk/libs/ui/FreeInkUI/include/components/`:
 
 ### Keyboard ownership and launch compatibility
 
-`KeyboardEntryActivity` holds the launch arguments for native callers.
-`Activity::startActivityForResult` lends them to `xp_app_keyboard_push`.
-[Rust](../../rust/crates/xp-ffi/src/app/keyboard.rs) copies the title and initial
-text during the call and releases those copies on entry or if the push is
-discarded. The Rust keyboard owns editing, input, scene storage, publication
-and the result. Its native `KeyboardHardware` holds the text mutex and, on
-X3, the display receipt until the owner drops.
+`KeyboardEntryActivity` is a C++ namespace that supplies keyboard layouts, view
+layout and chrome (`src/activities/util/KeyboardEntryActivity.h:15-20`). Rust
+owners launch the keyboard through `keyboard::launch` and `keyboard::launch_from`
+with an `XpAppKeyboardLaunch` descriptor
+(`rust/crates/xp-ffi/src/app/keyboard.rs:477-488`); `keyboard::create` copies the
+title and initial text, calls `xp_keyboard_launch` and pushes the Rust owner
+(`rust/crates/xp-ffi/src/app/keyboard.rs:440-489`). Rust owners are the only
+shipping launch callers; `xp_app_keyboard_push` remains only as a host-test entry
+(`rust/crates/xp-ffi/src/app/keyboard.rs:589`,
+`rust/crates/xp-ffi/src/app/keyboard_tests.rs:615`). The Rust keyboard owns
+editing, input, scene storage, publication and the result. Its native
+`KeyboardHardware` (`src/activities/util/KeyboardEntryActivity.h:23-41`) holds the
+text mutex and, on X3, the display receipt until the owner drops.
 
 [KOReader settings](../../rust/crates/xp-ffi/src/app/ko_settings.rs) calls
 `keyboard::launch` and saves an accepted edit when the child returns.
@@ -88,21 +94,21 @@ See the [Rust UI guide](rust-ui.md) and
 
 ## Global gestures: do not reimplement these
 
-Three gestures are handled once, for every screen. Activities must not add their own edge-swipe handling:
+Three gestures are handled once, for every screen. Screens and native leaves must not add their own edge-swipe handling:
 
 | Gesture | Trigger | Where it is handled |
 |---|---|---|
-| Back | Right-swipe starting in the left 25% of the screen | Folded into `Button::Back`, so the existing `wasPressed(Button::Back)` in your activity already fires |
-| Home | Up-swipe starting in the bottom 14% | Rust app dispatch through `ActivityManager::loop()`; returns to Home (activities can override via `handleHomeGesture()`) |
-| Menu | Down-swipe starting in the top 14% | Activities that have a menu check `wasMenuGesture()` themselves (the reader does this) |
+| Back | Right-swipe starting in the left 25% of the screen | Folded into `Button::Back` (`src/MappedInputManager.cpp:319-338,388`), so existing Back handling already fires |
+| Home | Up-swipe starting in the bottom 14% | Rust app dispatch through `ActivityManager::loop()` returns to Home (`rust/crates/xp-ffi/src/app/mod.rs:914-976`) |
+| Menu | Down-swipe starting in the top 14% | Screens with a menu ask the shared input query, which maps it with `wasMenuGesture()` (`src/activities/reader/ReaderUtils.h:161-162`); the reader does this |
 
-Because the back gesture arrives as `Button::Back`, most button-era activities gain back-swipe support with zero changes.
+Because the back gesture arrives as `Button::Back`, existing Back handling gains back-swipe support with no screen change.
 
 ---
 
 ## Legacy bridge helpers (do not use in new code)
 
-`MappedInputManager` still exposes raw touch accessors. The shared input adapters consume them internally (via `touchSnapshotFrom` in [`UiAppHelpers.h`](../../src/components/UiAppHelpers.h)); activities should not.
+`MappedInputManager` still exposes raw touch accessors. The shared input adapters consume them internally (via `touchSnapshotFrom` in [`UiAppHelpers.h`](../../src/components/UiAppHelpers.h)); screens and native leaves should not call them directly.
 
 | Helper | Status |
 |---|---|
@@ -149,5 +155,5 @@ before experimenting with a profile.
 
 Check the profile's flash mode, device flags, board dependencies and
 logging options. The shared C3 build enables both device profiles
-(`platformio.ini:333`). Button tests exercise common actions. Check
+(`platformio.ini:346-347`). Button tests exercise common actions. Check
 touch zones and gestures on a touch device when scheduled.

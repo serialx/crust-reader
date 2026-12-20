@@ -4,23 +4,35 @@ The Rust application in `xp-ffi/src/app` owns the main-loop policy, current acti
 retained parents, pending transition, Home gestures and screen, and EPUB session. `ActivityManager`
 forwards native callers through `xp_app.h`; it retains the physical render task,
 RenderLock and completion notification. There is one activity stack, owned by
-`xp-ui::app::Application`. Its entries are Rust Home, Wi-Fi selection, EPUB and XTC sessions, reader children and owned legacy native activities. A legacy pointer transfers only when the Rust event accepts it.
+`xp-ui::app::Application`. Its entries are the Rust screen owners in
+`rust/crates/xp-ffi/src/app/mod.rs:242-280`: Home, Files, Library, Settings and
+section visits, the keyboard, Wi-Fi and network mode selection, the frontlight
+panel, KOReader settings and manual sync, updates, the catalog shell and USB,
+EPUB and XTC sessions, reader children, Definition, sleep, startup and dialogs.
+The fixture-only `Legacy` owner is compiled only under `app-test` and `test`
+(`rust/crates/xp-ffi/src/app/mod.rs:270-276`).
 
 `xp_app_init`, `xp_app_loop`, `xp_app_render` and `xp_app_event` are the application
-boundary. Typed legacy, resource and runtime tables supply existing services;
-`xp_epub_session.h` supplies the physical leaves for the EPUB session. All four
-service tables, including the complete EPUB table, are required by `xp_app_init`.
-Legacy activities retain their individual models and resources until their owners
-move. General button remapping stays in `MappedInputManager`; Rust owns Home timing,
-deferred actions, global navigation and loop dispatch.
+boundary. The shipping `XpAppPlatform` has three tables: `resources`, `runtime` and
+`epub` (`rust/crates/xp-ffi/include/xp_app.h:534-541`); `xp_app_init` rejects a null
+table (`rust/crates/xp-ffi/src/app/mod.rs:1696-1702`). `xp_epub_session.h` supplies
+the physical leaves for the EPUB session. The `legacy` fixture table is compiled
+only under `XP_APP_TEST` (`rust/crates/xp-ffi/include/xp_app.h:291-307`). Native code supplies resource and
+presentation leaves; screen state and navigation stay in Rust. General button
+remapping stays in `MappedInputManager`; Rust owns Home timing, deferred actions,
+global navigation and loop dispatch.
 
 The scene interface is `rust/crates/xp-ffi/include/xp_ui.h:8` (ABI version 2).
 The [full-screen message](../../rust/crates/xp-ffi/src/app/dialog.rs) copies the text on launch and paints synchronously on entry.
 The [XTC chapter picker](../../rust/crates/xp-ffi/src/app/epub/xtc/chapters.rs) owns a stateful list.
 The [catalog shell](../../rust/crates/xp-ffi/src/app/catalog/shell.rs) handles OPDS, plugins and Hub.
-`SettingsUiActivity` and `UpdateUiActivity` share bindings within their families. Network screens other than mode
-and Wi-Fi selection use `RustActivityAdapter` with their Rust models and native
-resource bindings.
+Settings sections use the Rust section visit
+(`rust/crates/xp-ffi/src/app/settings/section.rs`); update screens use the Rust
+update session with the native `UpdateCanvas`
+(`rust/crates/xp-ffi/src/app/updates/mod.rs:74-110`,
+`src/activities/settings/UpdateCanvas.h`). Network mode selection and Wi-Fi
+selection are Rust owners described below; OPDS, plugins and Hub use the Rust
+catalog shell (`rust/crates/xp-ffi/src/app/catalog/shell.rs:1-6`).
 Home calls its Rust model and view directly and has no native activity class.
 
 The [Library session](../../rust/crates/xp-ffi/src/app/library_list/session.rs)
@@ -38,7 +50,10 @@ and static icon masks from `NetworkModeSelectionActivity`. Its four callbacks
 in `xp_network_owner.h` supply layout, rows and diagnostics. Rust maps the
 selected translation key to the child or action. The native row source still
 describes the saved rows for sleep replay.
-The shared settings-list exports remain for `SettingsUiActivity` callers.
+The shared `xp_ui_settings_list_*`, `xp_ui_settings_hit` and
+`xp_ui_settings_view` exports (`rust/crates/xp-ffi/include/xp_ui_settings.h:153-162`)
+have no shipping native caller; only host fixtures such as
+`test/ui_settings/SettingsTarget.cpp:54-59` call them.
 
 `xp-ui::settings::actions` decides how a Settings menu handles activation,
 confirmation and child return. The native list lends the current field or
@@ -58,9 +73,11 @@ disables auto-connect and keeps the displayed view for the restart popup
 after either result. Loan recovery needs the view on connection and sync
 needs it on cancellation. The popup rebuilds the saved rows and labels
 without starting the radio.
-Rust sequences sync entry and the plugin-only outbox pass. The native
-sync activity retains its result handler, run guards and exit restart.
-Rust paints
+Rust sequences sync entry and the plugin-only outbox pass. `ManualSync` in
+`rust/crates/xp-ffi/src/app/epub/manual_sync.rs` owns the visit, result handling,
+run guards and exit restart
+(`rust/crates/xp-ffi/src/app/epub/manual_sync.rs:285-306,331-362`); `ReaderSync.cpp`
+lends the native service adapters. Rust paints
 selector labels through the App text painter. Buffered headers reserve space for the count in Rust.
 Band headers keep the shared sampled header. The selector draws the MAC line
 and uses the Rust button hints on both paths.
@@ -103,13 +120,14 @@ result delivery. Destruction of any Pages transferred to the child precedes
 parent delivery.
 
 Rust reader children return an owned `ReaderChildResult` through
-`ActivityResult::Child`. The EPUB parent's typed receiver consumes it through
-its pending child intent; a selected chapter anchor moves into navigation state.
-Retained native children normally use callback-local storage and lend a typed
-view through `ActivityResult::Legacy`. That storage lives until delivery returns;
-a handler must copy borrowed text if it retains it beyond that call. Definition
-selection uses the owned-block route described below instead. Native parents keep
-their native forwarding path. Handlers enqueue transitions; the outer driver
+`ActivityResult::Child` (`rust/crates/xp-ffi/src/app/mod.rs:167-195`). The EPUB
+parent's typed receiver consumes it through its pending child intent; a selected
+chapter anchor moves into navigation state (`rust/crates/xp-ffi/src/app/epub/child_result.rs:25-49`).
+All shipping children are Rust owners. `ActivityResult::Legacy` and the `Legacy`
+target exist only under `app-test` and `test`
+(`rust/crates/xp-ffi/src/app/mod.rs:152-153,175-176`). Result
+storage stays alive until delivery returns; a handler must copy borrowed text if
+it keeps it beyond that call. Handlers enqueue transitions; the outer driver
 drains them after the result producer returns, so a callback cannot destroy the
 storage it is still reading. Entry also runs after unlocking.
 
@@ -243,15 +261,20 @@ note repaint and skips the status fetch.
 | Text Settings | Settings and the reader push the same [Rust owner](../../rust/crates/xp-ffi/src/app/epub/children/text.rs). | [Native storage](../../src/activities/settings/TextSettingsStorage.cpp) holds the live popup and preview. The [band presenter](../../src/activities/settings/TextSettingsBands.cpp) borrows the owner's commands and labels for replay. |
 | Reader clipping and word selection | [Clip](../../rust/crates/xp-ffi/src/app/epub/children/clip.rs) takes the pending reader Pages, handles input and returns owned text and source ranges | Native leaves supply layout, touch, dictionary storage and popup services |
 | Reader sync | [ManualSync](../../rust/crates/xp-ffi/src/app/epub/manual_sync.rs) owns the sync visit and Wi-Fi result. | [ReaderSync.cpp](../../src/activities/reader/ReaderSync.cpp) lends the native service adapters. |
-| Definition selection | The native child borrows the definition pages. | [RustEpubResources.cpp](../../src/activities/reader/RustEpubResources.cpp) retains its factory and services. |
+| Definition selection | [`definition_selection.rs`](../../rust/crates/xp-ffi/src/app/epub/children/definition_selection.rs) packs up to three plain-selection Pages; the Rust [`Clip`](../../rust/crates/xp-ffi/src/app/epub/children/clip.rs) child owns input, borrowed Definition Pages and results | [`DefinitionPayload.h`](../../src/activities/reader/DefinitionPayload.h) retains the Definition text and Pages; [`RustEpubResources.cpp`](../../src/activities/reader/RustEpubResources.cpp) supplies the typed leaves, layout and popup services |
 
 Definition is a Rust activity owner. `DefinitionOwner` holds one fallible
 `StableOwner<DefinitionSession>` allocation, so native pointers into its payload
 storage stay valid when the activity stack moves. `DefinitionOwner::drop` destroys
-its native payload before `StableOwner` frees the allocation. The owner never passes
-through `Legacy.destroy`. Details and PluginCatalog enter through
-`xp_app_definition_open_native`; dictionary lookup and the Rust clipping list
-construct the owner through typed Rust entry paths.
+its native payload before `StableOwner` frees the allocation
+(`rust/crates/xp-ffi/src/app/epub/children/definition_owned.rs:206-216`). The
+application exits and drops the owner under RenderLock like every other Rust owner
+(`rust/crates/xp-ui/src/app/mod.rs:183-215`). Details and PluginCatalog enter
+through `xp_app_definition_open_native`
+(`rust/crates/xp-ffi/src/app/definition.rs:138-158`); dictionary lookup
+(`rust/crates/xp-ffi/src/app/epub/children/lookup.rs:74-78`) and the Rust clipping
+list (`rust/crates/xp-ffi/src/app/epub/children/launch.rs:246-266`) construct the
+owner through typed Rust entry paths.
 
 `DefinitionSession` owns the current and pending query blocks, the 16-entry
 history, selection position and published model. `DefinitionPayload` contains
@@ -276,8 +299,10 @@ cover lookup/plain/native construction, destruction, default-heap admission,
 text release, payload release/find/commit, selection view/release, layout and header/body
 drawing. Rust computes the body rectangle from layout facts. The layout query
 also returns the last header-back hit; rendering uses `(-1, -1)` for no query.
-The native viewer, its query variants and the three temporary Definition-only
-Legacy leaves have been retired.
+Definition has no native activity class. `DefinitionSession` uses the 14 typed
+callbacks in `DefinitionPhysical`
+(`rust/crates/xp-ffi/src/app/epub/children/definition_physical.rs:46-84,90`) and the
+payload storage in [`DefinitionPayload.h`](../../src/activities/reader/DefinitionPayload.h).
 
 Lookup and recursive Definition navigation call the Rust dictionary engine
 directly. The four native lookup leaves lend the selected folder, dictionary,
@@ -400,7 +425,7 @@ after successful painting. A short model critical section protects snapshots,
 updates and publication. Layout, font services, painting and synchronous panel
 refresh run outside that section. RenderLock still protects activity lifetime
 and the drawing surface. Input never takes it. A failed build or paint rejects activation, clears pending gestures and leaves
-the previous frame displayed. Back remains available for adapter screens; Home preserves its existing suppressed-Back behavior. A successful publication
+the previous frame displayed. Back remains available for the host-fixture adapter; Home preserves its existing suppressed-Back behavior. A successful publication
 restores routing after held-over input has been released. Rejection arms suppression
 for all buttons and touch. The first loop keeps only held inputs suppressed through
 their release. A fresh gesture arriving between failure and that first loop may be
@@ -423,9 +448,12 @@ render lock; a frozen overlay parent requires separate retained storage.
 
 ### Shared scene and list policy
 
-`xp_ui::runtime::SceneGate` stores four bytes in each participating owner. Native
-`RustActivityAdapter` calls the checked `xp_ui_scene_gate_*` bridge; owned Menu and
-Chapters call the typed methods. Rejection suppresses activation, including when
+`xp_ui::runtime::SceneGate` stores four bytes in each participating owner
+(`rust/crates/xp-ui/src/runtime.rs:18-22`). The host-fixture `RustActivityAdapter`
+calls the checked `xp_ui_scene_gate_*` bridge
+(`src/activities/RustActivityAdapter.cpp:134,156,159,185`); shipping Rust owners,
+including Menu and Chapters, call the typed methods directly
+(`rust/crates/xp-ui/src/runtime.rs:40-93`). Rejection suppresses activation, including when
 painting recovers before the next input frame. Current publication clears failure
 but keeps held controls suppressed through release. Stale publication requests
 another paint without marking a successful frame as failed. Callers retain their
@@ -434,9 +462,9 @@ own Back and custom cancellation behavior, model locks and resource lifetimes.
 Mutate the gate under the caller's model lock; the gate does not synchronize
 access itself. If an action waits for a render, resource or text lock after
 admission, recheck admission after that wait, before acting. A render may reject
-the scene during the wait. Native callers use `rustSceneRejected()`; owned
-Chapters evaluates `ListPublication::input` under its model lock after resource
-access, so its gate sees any intervening rejection.
+the scene during the wait. The host-fixture adapter uses `rustSceneRejected()`;
+owned Chapters evaluates `ListPublication::input` under its model lock after
+resource access, so its gate sees any intervening rejection.
 
 [Books and the firmware picker](../../rust/crates/xp-ffi/src/app/files/device.rs)
 share the App session owner and `app/row_presenter.rs`. Hold the
@@ -445,7 +473,10 @@ and release its lock before measurement or paint. The renderer borrows only
 the visible rows. It stages a receipt for the source, generation, commands,
 cuts and resolved labels. Only the matching publication enables hits. A stale
 result schedules another paint. A closed visit cannot publish. Home and reader returns
-use the Files launch. The SD update activity sends `XP_APP_PICK_FIRMWARE`.
+use the Files launch. The SD update session pushes the Files picker directly
+(`rust/crates/xp-ffi/src/app/updates/mod.rs:194-195`); no shipping caller sends
+`XP_APP_PICK_FIRMWARE`, and the host fixture uses it
+(`test/ui_updates/native_oracle/SdFirmwareUpdateActivity.cpp.txt:26`).
 Rust delivers the selected path or cancellation after popping the picker.
 [FilesPhysical.cpp](../../src/activities/home/FilesPhysical.cpp) supplies the
 directory handles, sort order, popup widget, labels and icon resources.
@@ -490,11 +521,14 @@ The [Rust button-hint painter](../../rust/crates/xp-ffi/src/app/hints.rs) maps
 App and EPUB labels to physical keys, rotates the QR clip and paints the active
 theme in portrait. Both immediate and prepared labels fit within the box width
 minus eight pixels. They center within its width minus one pixel and use the
-font ascender plus two pixels for line spacing. Native screens still use their
-theme's button painter.
+font ascender plus two pixels for line spacing. Native presentation helpers still
+use their theme's button painter
+(`src/components/SimpleScreenPresentation.cpp:100-104`).
 Menu, Chapters, Clippings and Bookmarks use the typed `RowSlot` codec;
 the native Bookmarks row-resource codec is removed. Physical refresh timing and resource-release order stay at each
-caller, including UpdateUi's release-text-before-publication sequence.
+caller, including the update session's release-text-before-publication sequence
+(`rust/crates/xp-ffi/src/app/updates/paint.rs:117-125`,
+`src/activities/settings/UpdateCanvas.cpp:620`).
 
 On non-touch screens, nonempty Bookmarks and Clippings lists reserve a help
 line. The Rust list painter uses the App theme snapshot for the fixed tiny
@@ -507,7 +541,8 @@ Native callers still use these bridges.
 `xp_ui_scene_gate_*`, `xp_ui_command_next_capacity` and
 `xp_ui_reader_theme_compose` retire only when their last actual native callers
 retire. Rust owners already call the typed functions directly. Keep the common
-theme sampler for native screens including EndOfBookOptions. Retiring
+theme sampler for native presentation helpers including EndOfBookOptions
+(`src/activities/reader/EndOfBookOptions.cpp:47`). Retiring
 native Bookmarks alone does not remove those consumers. Keep reader/XTC
 exports and physical drawing services for as long as their callers remain.
 
@@ -666,10 +701,10 @@ directly; the Rust-owned image extractor borrows it for lazy extraction. Native
 facade composition remains only in explicit comparison fixtures; normal host
 sessions share the shipping ownership path. Rust's `page_owner` owns reader
 Pages and Page metadata. C++ retains the preview byte array, dictionary Pages, borrowed
-Page facades for retained native consumers, the remaining native child
-screens and physical leaves, including file implementations, stores and
-font/display services. Rust owns Menu, Chapters, Percent, QR, Toolbar, Footnote
-Lookup and reader clipping, plus the native-backed Definition entry; native
+Page facades for retained native consumers and physical leaves, including file
+implementations, stores and font/display services. Rust owns Menu, Chapters,
+Percent, QR, Toolbar, Footnote Lookup and reader clipping, plus the native-backed
+Definition entry; native
 drawing leaves supply their theme metrics, font preparation and painting. Rust
 owns the inline render frame, prewarm storage, plane/scratch buffers
 and optional strip storage, including source/plan loans and cleanup. Physical
@@ -715,9 +750,9 @@ Borrowed text is consumed synchronously at its leaf or result boundary. Rust-own
 Chapters and Toolbar read TOC rows under resource access and copy labels into
 their bounded owner-held windows. Drawing borrows those windows for the current
 paint; it does not retain the book's borrowed row source. Retained native
-consumers may still borrow the current chapter title or facade row data. Native
-children can outlive a launch call, so their retained values must be owned.
-Their returned text follows the callback-local lifetime described above.
+consumers may still borrow the current chapter title or facade row data; any
+text they keep beyond the call must be owned. The result lifetime above requires
+the same copy-before-retain rule.
 
 The scene input rule above does not redefine reader resource-lock scopes. The
 [reader lifecycle oracle](../../test/reader_lifecycle/README.md) distinguishes

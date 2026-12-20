@@ -1,6 +1,7 @@
 mod abi;
 pub mod actions;
 pub mod ble;
+pub mod buttons;
 pub mod hits;
 pub mod protocol;
 pub mod root;

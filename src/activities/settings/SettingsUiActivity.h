@@ -48,9 +48,7 @@ class SettingsUiActivity : public RustActivityAdapter {
   virtual void drawFooter();
   virtual MappedInputManager::Labels footerLabels() const;
   virtual void drawPreview() {}
-  virtual uint8_t screenFlags() const { return 0; }
   virtual bool smallLabelsOnTouch() const { return false; }
-  virtual const char* specialText(uint32_t) const { return nullptr; }
   virtual bool handleCustomInput() { return false; }
   virtual void onRowLongPress(int) {}
   virtual void onBackButton();

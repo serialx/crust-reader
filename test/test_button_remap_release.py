@@ -1,18 +1,51 @@
-"""Compile the production remapping loop with input/storage stubs."""
+"""Test live front-edge sampling and the frozen wizard with input/storage stubs."""
 
 from pathlib import Path
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-source = (ROOT / "src/activities/settings/ButtonRemapActivity.cpp").read_text()
+source = (ROOT / "test/ui_settings/native_oracle/ButtonRemapActivity.cpp.txt").read_text()
 from rust_host import rust_link_flags
 
 loop = source[source.index("void ButtonRemapActivity::loop()"):source.index("const char* ButtonRemapActivity::roleName")]
+mapped = (ROOT / "src/MappedInputManager.cpp").read_text()
+start = mapped.index("std::array<uint8_t, 4> MappedInputManager::frontButtonsInPhysicalOrder()")
+sampling = mapped[start:mapped.index("\n}", mapped.index("int MappedInputManager::getPressedFrontButton()", start)) + 2]
 harness = r"""
 #include <xp_ui_settings.h>
 #include <cassert>
 #include <initializer_list>
+#include <array>
+namespace physical {
+struct BoardConfig {
+  static inline bool onePage;
+  static bool isOnePage() { return onePage; }
+};
+struct HalGPIO {
+  enum { BTN_BACK, BTN_CONFIRM, BTN_LEFT, BTN_RIGHT };
+  unsigned edges;
+  bool wasPressed(unsigned i) const { return edges & (1u << i); }
+};
+struct MappedInputManager {
+  HalGPIO gpio;
+  static std::array<uint8_t, 4> frontButtonsInPhysicalOrder();
+  int getPressedFrontButton() const;
+};
+""" + sampling + r"""
+void check() {
+  for (bool onePage : {false, true}) {
+    BoardConfig::onePage = onePage;
+    const std::array<uint8_t, 4> normal{0, 1, 2, 3}, one{0, 2, 3, 1};
+    assert(MappedInputManager::frontButtonsInPhysicalOrder() == (onePage ? one : normal));
+    for (unsigned edges = 0; edges < 16; ++edges) {
+      MappedInputManager input{{edges}};
+      assert(input.getPressedFrontButton() == (edges ? __builtin_ctz(edges) : -1));
+    }
+  }
+}
+}
+
 constexpr unsigned long kErrorDisplayMs = 1500;
 unsigned long now = 2000;
 unsigned long millis() { return now; }
@@ -54,6 +87,7 @@ void expectMapping(int back, int confirm, int left, int right) {
   assert(SETTINGS.frontButtonRight == right);
 }
 int main() {
+  physical::check();
   using Button = MappedInputManager::Button;
   for (const auto side : {Button::Up, Button::Down}) {
     SETTINGS = Settings{};

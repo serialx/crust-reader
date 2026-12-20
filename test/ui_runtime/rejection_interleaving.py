@@ -73,8 +73,8 @@ class EpubReaderFootnoteSelectActivity:public SettingsUiActivity {
  void applyRustEffect(const XpUiEffect&) override;
 };
 '''
-code += method('src/activities/settings/ButtonRemapActivity.cpp', 'void ButtonRemapActivity::loop()')
-code += method('src/activities/settings/ButtonRemapActivity.h', '  void cancelRejectedInput(').replace(
+code += method('test/ui_settings/native_oracle/ButtonRemapActivity.cpp.txt', 'void ButtonRemapActivity::loop()')
+code += method('test/ui_settings/native_oracle/ButtonRemapActivity.h.txt', '  void cancelRejectedInput(').replace(
     '  void cancelRejectedInput(', 'void ButtonRemapActivity::cancelRejectedInput(').replace(' override', '')
 for signature in ['XpUiEffect EpubReaderFootnoteSelectActivity::updateRust(',
                   'void EpubReaderFootnoteSelectActivity::applyRustEffect(']:

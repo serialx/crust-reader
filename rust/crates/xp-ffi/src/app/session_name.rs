@@ -8,6 +8,8 @@ pub(super) enum Screen {
     Image,
     Bluetooth,
     Settings,
+    ButtonRemap,
+    KeyboardLayouts,
     Opds { editor: bool },
     // The catalog shell kinds: OpdsBookBrowser, PluginCatalog and
     // PluginHubInstall.
@@ -22,6 +24,8 @@ impl Screen {
             Self::Image => c"BmpViewer",
             Self::Bluetooth => c"BleSettings",
             Self::Settings => c"Settings",
+            Self::ButtonRemap => c"ButtonRemap",
+            Self::KeyboardLayouts => c"KeyboardLayouts",
             Self::Opds { editor: false } => c"OpdsServerList",
             Self::Opds { editor: true } => c"OpdsSettings",
             Self::Catalog(xp_ui::catalog::state::BROWSER) => c"OpdsBookBrowser",
@@ -39,6 +43,8 @@ fn state_preserves_native_session_names() {
         (Screen::Image, "BmpViewer"),
         (Screen::Bluetooth, "BleSettings"),
         (Screen::Settings, "Settings"),
+        (Screen::ButtonRemap, "ButtonRemap"),
+        (Screen::KeyboardLayouts, "KeyboardLayouts"),
         (Screen::Opds { editor: false }, "OpdsServerList"),
         (Screen::Opds { editor: true }, "OpdsSettings"),
         (

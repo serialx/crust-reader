@@ -27,6 +27,16 @@ extern "C" {
     fn xp_settings_shell_paint(command: *const Command, title: *const core::ffi::c_char);
     fn xp_settings_shell_theme_reload(change: bool);
 }
+// Band replay borrows the four labels at offset zero. Only the buffered
+// renderer needs the theme and font metrics after scene construction.
+#[repr(C)]
+struct RemapCaptions {
+    labels: [*const core::ffi::c_char; 4],
+    fonts: [i32; 3],
+    theme: u8,
+    padding: i16,
+}
+
 // The native receipt holds this descriptor's address until command storage
 // is forgotten. Footer entries are mapped in place on each band preparation.
 #[repr(C)]
@@ -39,9 +49,11 @@ pub(in crate::app) struct PaintedList {
     pub capacity: u16,
     pub count: u16,
     pub section: u8,
+    remap_error: u8,
+    remap_captions: *const RemapCaptions,
 }
 #[cfg(target_pointer_width = "32")]
-const _: () = assert!(size_of::<PaintedList>() == 40);
+const _: () = assert!(size_of::<PaintedList>() == 44);
 
 pub(super) struct NativeMemory;
 unsafe impl Memory for NativeMemory {

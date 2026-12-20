@@ -502,6 +502,7 @@ pub struct MappedSnapshot {
     pub suppressed_release: u8,
     pub cpu_hold: u8,
     pub shared_confirm_release: u8,
+    pub front_pressed: i8,
 }
 
 #[repr(C)]

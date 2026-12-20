@@ -1,6 +1,7 @@
 //! One Settings visit. The loop task owns changes, including popup choices and
 //! child returns. Only navigation crosses tasks under the short model lock.
 //! The published row bank, command tail and presentation share RenderLock.
+mod buttons;
 mod edits;
 mod paint;
 mod physical;
@@ -102,7 +103,23 @@ impl Editor {
     }
     #[inline(never)]
     fn push(&self, action: Action) -> bool {
+        use xp_ui::settings::buttons::Choice;
         let child = match action {
+            Action::Child(ACTION_REMAP_FRONT_BUTTONS) => buttons::create(
+                self.app,
+                physical::buttons(),
+                self.facts.fonts,
+                Choice::Remap(Default::default()),
+            ),
+            Action::Child(ACTION_KEYBOARD_LAYOUTS) => {
+                let fields = physical::buttons();
+                buttons::create(
+                    self.app,
+                    fields,
+                    self.facts.fonts,
+                    Choice::layouts(unsafe { *fields.layouts }, fields.language),
+                )
+            }
             Action::Group(group) => create(self.app, SECTION_CONTROLS, group),
             Action::Interval => {
                 super::sleep_timeout(unsafe { *self.facts.minutes }, self.facts.edge_buttons)

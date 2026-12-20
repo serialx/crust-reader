@@ -104,6 +104,10 @@ struct RustActivityAdapter {
                   PresentationSource::Use, void*, DetachedRows*);
   XpUiPaint rustResources() { std::abort(); }
 };
+bool describeRemapCaption(const XpUiCommand&, const char* text, SleepListLeaf& leaf) {
+  leaf.labels[0] = text;
+  return text != nullptr;
+}
 #include "methods.inc"
 
 int main() {
@@ -165,6 +169,20 @@ int main() {
   assert(Host::replayRecordedList(&list, nullptr, &bluetooth.popupUnderlay, nullptr, false));
   assert(deliveries == 2);
   renderer.active = nullptr;
+  const char* captions[] = {"prompt", "duplicate", "reset", "cancel"};
+  list.remap_captions = captions;
+  list.footer[0] = "physical";
+  commands[2].resource = 0x80000004u;
+  ListBandPresentation remap(renderer, scene);
+  assert(Host::preparePaintedList(remap, scene, list));
+  assert(!strcmp(list.footer[0], "physical"));
+  SleepListLeaf leaf;
+  for (unsigned i = 0; i < 4; i++) {
+    commands[2].resource = 0x80000004u + i;
+    assert(describePaintedRow(&list, commands[2], leaf) && leaf.labels[0] == captions[i]);
+  }
+  commands[2].resource = 97;
+  list.remap_captions = nullptr;
   ListBandPresentation tight(renderer, scene);
   list.capacity = 4;
   assert(Host::preparePaintedList(tight, scene, list) && !tight.saved);

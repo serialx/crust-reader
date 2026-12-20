@@ -17,13 +17,11 @@
 #include <cstring>
 
 #include "AboutActivity.h"
-#include "ButtonRemapActivity.h"
 #include "ClearCacheActivity.h"
 #include "ClockSettingsActivity.h"
 #include "CrossPointSettings.h"
 #include "FontDownloadActivity.h"
 #include "HomeButtonSettingsActivity.h"
-#include "KeyboardLayoutsActivity.h"
 #include "LanguageSelectActivity.h"
 #include "MappedInputManager.h"
 #include "OtaUpdateActivity.h"
@@ -131,24 +129,31 @@ void facts(XpSectionFacts* out) {
   static_assert(CrossPointSettings::MIN_SLEEP_TIMEOUT_MINUTES == 1 &&
                 CrossPointSettings::MAX_SLEEP_TIMEOUT_MINUTES == 31);
   static_assert(CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME == 6);
-  *out = {&SETTINGS.sleepScreen,
-          &SETTINGS.quickResumeSleepScreen,
-          &SETTINGS.sleepTimeoutMinutes,
-          &SETTINGS.pluginsEnabled,
-          &SETTINGS.pluginHubPromptHidden,
-          &SETTINGS.libraryUseMetadata,
-          SETTINGS.dictionaryName,
-          SETTINGS.uiFontFamilyName,
-          reinterpret_cast<const uint16_t*>(actionLabels),
-          reinterpret_cast<const uint16_t*>(SETTINGS_SECTION_TITLES),
-          {SMALL_FONT_ID, UI_10_FONT_ID, UI_12_FONT_ID},
-          0,
-          0,
-          0,
-          capabilities(),
-          BoardConfig::hasTouch(),
-          SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::FOOTNOTES,
-          gpio.hasEdgeSideButtons()};
+  *out = {
+      &SETTINGS.sleepScreen,
+      &SETTINGS.quickResumeSleepScreen,
+      &SETTINGS.sleepTimeoutMinutes,
+      &SETTINGS.pluginsEnabled,
+      &SETTINGS.pluginHubPromptHidden,
+      &SETTINGS.libraryUseMetadata,
+      SETTINGS.dictionaryName,
+      SETTINGS.uiFontFamilyName,
+      reinterpret_cast<const uint16_t*>(actionLabels),
+      reinterpret_cast<const uint16_t*>(SETTINGS_SECTION_TITLES),
+      {SMALL_FONT_ID, UI_10_FONT_ID, UI_12_FONT_ID},
+      0,
+      0,
+      0,
+      capabilities(),
+      BoardConfig::hasTouch(),
+      SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::FOOTNOTES,
+      gpio.hasEdgeSideButtons(),
+      {{&SETTINGS.frontButtonBack, &SETTINGS.frontButtonConfirm, &SETTINGS.frontButtonLeft, &SETTINGS.frontButtonRight},
+       &SETTINGS.keyboardLayouts,
+       MappedInputManager::frontButtonsInPhysicalOrder(),
+       static_cast<uint8_t>(I18N.getLanguage()),
+       GUI.homeThemeKind(),
+       static_cast<int16_t>(UITheme::getInstance().getMetrics().contentSidePadding)}};
 #if FREEINK_DEVICE_EEGO_A4
   if (BoardConfig::isEegoA4()) {
     out->calibration = static_cast<uint16_t>(StrId::STR_EEGO_A4_CALIBRATE_DISPLAY);
@@ -289,8 +294,6 @@ const XpSectionPhysical XP_SECTION_PHYSICAL{
 
 std::unique_ptr<Activity> createSettingsChild(GfxRenderer& renderer, MappedInputManager& input, SettingAction action) {
   switch (action) {
-    case SettingAction::RemapFrontButtons:
-      return makeUniqueNoThrow<ButtonRemapActivity>(renderer, input);
     case SettingAction::CustomiseStatusBar:
       return makeUniqueNoThrow<StatusBarSettingsActivity>(renderer, input);
     case SettingAction::ClockSettings:
@@ -305,8 +308,6 @@ std::unique_ptr<Activity> createSettingsChild(GfxRenderer& renderer, MappedInput
       return makeUniqueNoThrow<LanguageSelectActivity>(renderer, input);
     case SettingAction::DownloadFonts:
       return makeUniqueNoThrow<FontDownloadActivity>(renderer, input);
-    case SettingAction::KeyboardLayouts:
-      return makeUniqueNoThrow<KeyboardLayoutsActivity>(renderer, input);
     case SettingAction::HomeButton:
       return makeUniqueNoThrow<HomeButtonSettingsActivity>(renderer, input);
     case SettingAction::About:

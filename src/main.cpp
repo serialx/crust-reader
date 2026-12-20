@@ -623,6 +623,7 @@ void mappedSnapshot(uint8_t physical, uint8_t fullButtons, uint8_t consumeReleas
         !CrossPointSettings::hasPowerDoubleClick() && gpio.wasReleased(HalGPIO::BTN_CONFIRM);
   }
   if (physical) {
+    if (fullButtons) snapshot->front_pressed = mappedInputManager.getPressedFrontButton();
     if (!fullButtons && mappedInputManager.wasReleased(MappedInputManager::Button::Power, home))
       input.released |= XP_UI_POWER;
     snapshot->any_pressed = gpio.wasAnyPressed();

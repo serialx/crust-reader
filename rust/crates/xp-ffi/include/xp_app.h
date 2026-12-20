@@ -327,6 +327,7 @@ typedef struct {
   uint8_t has_switch, switch_on, usb_changed;
   uint8_t home_gesture, light_panel_gesture, status_bar_tap;
   uint8_t suppressed_release, cpu_hold, shared_confirm_release;
+  int8_t front_pressed;  // Physical + full query only. -1 if no debounced edge.
 } XpAppMappedSnapshot;
 typedef struct {
   uint32_t power_duration, sleep_minutes, idle_power_saving;

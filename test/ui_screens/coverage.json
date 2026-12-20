@@ -462,12 +462,13 @@
       "activity": "BleSettings"
     },
     {
-      "source": "src/activities/settings/ButtonRemapActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/settings/section/buttons.rs",
       "status": "captured",
       "groups": [
-        "controls"
+        "controls",
+        "general"
       ],
-      "activity": "ButtonRemap"
+      "reason": "Settings launches the remap wizard from Controls and keyboard layout selection from General."
     },
     {
       "source": "src/activities/settings/ClearCacheActivity.cpp",
@@ -533,14 +534,6 @@
         "koreader"
       ],
       "activity": "KOReaderSettings"
-    },
-    {
-      "source": "src/activities/settings/KeyboardLayoutsActivity.cpp",
-      "status": "captured",
-      "groups": [
-        "general"
-      ],
-      "activity": "KeyboardLayouts"
     },
     {
       "source": "src/activities/settings/LanguageSelectActivity.cpp",
@@ -773,11 +766,6 @@
         "wifi-populated"
       ],
       "activity": "KeyboardEntry"
-    },
-    {
-      "source": "src/activities/util/KeyboardLayoutSet.cpp",
-      "status": "shared-implementation",
-      "reason": "No separate activity entry; exercised through its concrete callers."
     },
     {
       "source": "src/activities/util/UtilityActivity.cpp",

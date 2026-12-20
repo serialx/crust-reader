@@ -1,4 +1,4 @@
-//! The two Settings list owners share the same synchronous view builder.
+//! The Settings list owners share the same synchronous view builder.
 //! Only the stable PaintedList and command tail survive a prepare. The layout
 //! callbacks borrow the frame for this call and are never used for replay.
 #[cfg(not(feature = "band-only"))]
@@ -86,10 +86,13 @@ impl Frame {
         let n = list.count;
         let host = NativeHost { app };
         // The band host maps hints in place, so restore logical order every time.
-        list.footer =
-            [STR_BACK, select, STR_DIR_UP, STR_DIR_DOWN].map(|id| host.translate(id).as_ptr());
+        if list.remap_captions.is_null() {
+            list.footer =
+                [STR_BACK, select, STR_DIR_UP, STR_DIR_DOWN].map(|id| host.translate(id).as_ptr());
+        }
         host.layout(&mut frame.layout);
         frame.layout.kind = kind;
+        frame.layout.flags |= list.remap_error;
         let loan = Loan { app, list };
         let raw = ptr::from_ref(&loan).cast_mut().cast();
         let services = list::Services {
@@ -190,6 +193,15 @@ unsafe extern "C" fn draw(
             abi::Text::from_terminated(CStr::from_ptr(list.title).to_bytes_with_nul()),
             false,
         ),
+        0x8000_0004..=0x8000_0007 if !list.remap_captions.is_null() => {
+            caption(host, &*list.remap_captions, c, clip);
+        }
+        view::FOOTER if !list.remap_captions.is_null() => {
+            let labels = list
+                .footer
+                .map(|p| abi::Text::from_terminated(CStr::from_ptr(p).to_bytes_with_nul()));
+            crate::app::hints::paint_ordered(host.app.resources, &labels, None, true);
+        }
         view::FOOTER => {
             let labels = list
                 .footer
@@ -212,5 +224,74 @@ unsafe extern "C" fn draw(
                 host.text(c, clip, CStr::from_ptr(text))
             }
         }
+    }
+}
+
+#[cfg(not(feature = "band-only"))]
+#[inline(never)]
+unsafe fn caption(
+    host: NativeHost,
+    captions: &super::RemapCaptions,
+    c: &xp_ui::scene::Command,
+    clip: xp_ui::scene::Rect,
+) {
+    use crate::app::text_fit::{fit_label, Fit, Measure};
+    use xp_ui::scene::{Command, Kind, Rect};
+    let services = host.app.resources;
+    let i = (c.resource - 0x8000_0004) as usize;
+    let source = CStr::from_ptr(captions.labels[i]).to_bytes();
+    let prompt = i == 0;
+    let lyra = prompt && matches!(captions.theme, 1 | 2);
+    let [small, ui10, ui12] = captions.fonts;
+    let font = if lyra {
+        ui10
+    } else if prompt {
+        ui12
+    } else {
+        small
+    };
+    let r = c.rect;
+    let pad = captions.padding;
+    let width = i32::from(r.w - 2 * pad);
+    let fit = Fit {
+        services: Measure::Resources(services),
+        font,
+        bold: false,
+        width,
+    };
+    let mut line = [0; xp_ui::settings::buttons::CAPTION_BYTES];
+    if source.len() + 4 > line.len() {
+        return;
+    }
+    let len = fit_label(source, &mut line, width, |bytes| fit.measure(bytes));
+    let text = abi::Text::from_terminated(&line[..=len]);
+    let x = if prompt {
+        r.x + pad
+    } else {
+        ((i32::from(r.w) - services.text_width(text, font, 0)) / 2) as i16
+    };
+    let cmd = Command {
+        font,
+        rect: Rect {
+            x,
+            y: r.y + if lyra { 6 } else { 0 },
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    services.draw_text(&cmd, clip, text);
+    if lyra {
+        scene::shape(&Command {
+            kind: Kind::Line as u8,
+            rect: Rect {
+                x: r.x,
+                y: r.y + r.h - 1,
+                w: r.w - 1,
+                h: 0,
+            },
+            width: 1,
+            corners: 15,
+            ..Default::default()
+        });
     }
 }

@@ -30,11 +30,27 @@ extern "C" {
 #[cfg(not(feature = "app-test"))]
 #[inline(never)]
 pub(super) unsafe fn paint(services: &abi::Resources, labels: &[abi::Text], clip: Option<Rect>) {
+    paint_ordered(services, labels, clip, false)
+}
+
+#[cfg(not(feature = "app-test"))]
+#[inline(never)]
+pub(super) unsafe fn paint_ordered(
+    services: &abi::Resources,
+    labels: &[abi::Text],
+    clip: Option<Rect>,
+    physical: bool,
+) {
     let mut target = core::mem::MaybeUninit::uninit();
     let cache = crate::page_render::direct::xp_native_render_target(target.as_mut_ptr()) != 0;
     let target = target.assume_init_mut();
     let mut facts = core::mem::MaybeUninit::uninit();
     (XP_BUTTON_HINTS.sample)(target.native, facts.as_mut_ptr());
+    if physical {
+        let f = facts.assume_init_mut();
+        f.roles = f.buttons;
+        f.follow = 0;
+    }
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     let plan = (super::text_paint::XP_APP_TEXT_FACTS.plan)(target.native);
     #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]

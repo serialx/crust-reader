@@ -93,23 +93,15 @@ pub struct Key<'a> {
     pub kind: u8,
     pub units: u8,
 }
+// Persisted bit order, shared by keyboard entry and layout selection.
+pub const LAYOUT_CODES: [&[u8]; 10] = [
+    b"EN", b"FR", b"DE", b"ES", b"RU", b"UK", b"BE", b"KK", b"HE", b"AR",
+];
 fn language_layout(language: u8) -> u8 {
-    // Persisted layout order; language IDs come from the generated table.
-    [
-        b"EN".as_slice(),
-        b"FR",
-        b"DE",
-        b"ES",
-        b"RU",
-        b"UK",
-        b"BE",
-        b"KK",
-        b"HE",
-        b"AR",
-    ]
-    .iter()
-    .position(|code| xp_core::i18n::language_from_code(code) == language)
-    .unwrap_or(0) as u8
+    LAYOUT_CODES
+        .iter()
+        .position(|code| xp_core::i18n::language_from_code(code) == language)
+        .unwrap_or(0) as u8
 }
 pub fn enabled(configured: u16, language: u8) -> u16 {
     let configured = configured & 1023;

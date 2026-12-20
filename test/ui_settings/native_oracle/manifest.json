@@ -81,7 +81,32 @@
         "test/ui_runtime/gate_adoption.py"
       ],
       "retirement": "Keep the native section regression oracle while SettingsTarget exercises borrowed rows."
+    },
+    {
+      "file": "ButtonRemapActivity.cpp.txt",
+      "source": "src/activities/settings/ButtonRemapActivity.cpp",
+      "revision": "9e11effd7d85070343f173452acdf05afbaf3cbc",
+      "sha256": "2dbeeb4af2310faef0899a79df9d7d31de3e36fc526fb2e56f307cd53a2c00b6",
+      "bytes": 3846,
+      "consumers": [
+        "test/ui_runtime/rejection_interleaving.py",
+        "test/ui_runtime/rejection_bypasses.py",
+        "test/test_button_remap_release.py"
+      ],
+      "retirement": "Remove when the native wizard release and scene rejection oracles retire."
+    },
+    {
+      "file": "ButtonRemapActivity.h.txt",
+      "source": "src/activities/settings/ButtonRemapActivity.h",
+      "revision": "9e11effd7d85070343f173452acdf05afbaf3cbc",
+      "sha256": "9c3a1c497d721ae00c30204958da991d81551731199ec8f315da1c0fbcc8676a",
+      "bytes": 1006,
+      "consumers": [
+        "test/ui_runtime/rejection_interleaving.py",
+        "test/ui_runtime/rejection_bypasses.py"
+      ],
+      "retirement": "Remove when the native wizard release and scene rejection oracles retire."
     }
   ],
-  "total_bytes": 13496
+  "total_bytes": 18348
 }

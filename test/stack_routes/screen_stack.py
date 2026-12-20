@@ -1242,11 +1242,11 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
         im.edge(wrapper, NATIVE)
         im.prove_restored(wrapper, NATIVE)
         assert (wrapper, NATIVE) in im.restored, ("charge the retained Settings wrapper", wrapper)
-    assert {"ButtonRemapActivity", "ClockSettingsActivity"} <= set(tables)
+    assert {"ClockSyncActivity", "ClockSettingsActivity"} <= set(tables)
     im.indirect(entry, NATIVE, r"\w+", [im.slot(t, 28)[1] for t in sorted(tables)])
     prefix += [NATIVE]
     for offset, title in ((96, "resources"), (124, "row"), (132, "title"), (136, "trailing")):
-        targets = ("ButtonRemapActivity", "ClockSyncActivity") if offset == 124 else settings_tables
+        targets = ("ClockSyncActivity",) if offset == 124 else settings_tables
         for table in targets:
             fn = im.virtual(settings_capture, offset, table)
             continuation("settings/admission/" + title + "/" + table, "render", prefix + settings_step, fn)

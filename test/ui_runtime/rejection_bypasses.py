@@ -44,8 +44,8 @@ class ButtonRemapActivity:public SettingsUiActivity {
  void cancelRejectedInput(const XpUiInput&) override;
 };
 '''
-code+=method('src/activities/settings/ButtonRemapActivity.cpp','void ButtonRemapActivity::loop()')
-inline=method('src/activities/settings/ButtonRemapActivity.h','  void cancelRejectedInput(')
+code+=method('test/ui_settings/native_oracle/ButtonRemapActivity.cpp.txt','void ButtonRemapActivity::loop()')
+inline=method('test/ui_settings/native_oracle/ButtonRemapActivity.h.txt','  void cancelRejectedInput(')
 code+=inline.replace('  void cancelRejectedInput(', 'void ButtonRemapActivity::cancelRejectedInput(').replace(' override','')
 code+=r'''
 int main(){

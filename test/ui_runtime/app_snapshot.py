@@ -48,6 +48,8 @@ struct MappedInputManager {
   enum class SwipeDir { None, Up, Down, Left, Right };
   bool isPowerHeld() { return true; }
   bool injected = false;
+  int frontReads = 0, front = -1;
+  int getPressedFrontButton() { ++frontReads; return front; }
   void update(bool defer) {
     assert(!defer);
     ++updates;
@@ -209,6 +211,15 @@ int main() {
   assert(home.input.touch_x == 17 && home.input.touch_y == 23 && home.input.touch_flags == 7);
   assert(!home.power_physical && !home.power_released && !home.power_held && !home.home_key_tapped);
   assert(home.home_gesture && home.light_panel_gesture && home.status_bar_tap && home.cpu_hold);
+  assert(mappedInputManager.frontReads == 0);
+  // Remap observes the already debounced edge without polling or consuming a release.
+  for (int edge = -1; edge < 4; ++edge) {
+    mappedInputManager.front = edge;
+    XpAppMappedSnapshot remap;
+    mappedSnapshot(1, 1, 0, 1, &remap);
+    assert(remap.front_pressed == edge && remap.input.held == home.input.held);
+  }
+  assert(mappedInputManager.frontReads == 5 && updates == 1 && releases == 2);
 }
 '''
 with tempfile.TemporaryDirectory(prefix="app-snapshot-") as temporary:

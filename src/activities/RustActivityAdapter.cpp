@@ -5,6 +5,7 @@
 #include <xp_ui_reader_chrome.h>
 #include <xp_ui_settings.h>
 
+#include "components/UITheme.h"
 #include "reader/ReaderChromeListActivity.h"
 
 extern GfxRenderer renderer;
@@ -226,6 +227,33 @@ void RustActivityAdapter::cancelRejectedInput(const XpUiInput& input) {
 }
 
 namespace {
+bool describeRemapCaption(const XpUiCommand& command, const char* text, SleepListLeaf& leaf) {
+  leaf.kind = SleepListLeaf::Kind::Custom;
+  leaf.labels[0] = text;
+  leaf.iconId = command.resource;
+  leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
+                   const SleepListLeaf& leaf) {
+    struct Caption {
+      GfxRenderer& renderer;
+      const SleepListLeaf& leaf;
+    } caption{renderer, leaf};
+    return frame.stamp(
+        [](void* raw, const XpGlyphTarget*, const XpUiCommand* cmd, XpUiRect) {
+          auto& data = *static_cast<Caption*>(raw);
+          const auto r = cmd->rect;
+          const Rect bounds{r.x, r.y, r.w, r.h};
+          if (data.leaf.iconId == 0x80000004u)
+            GUI.drawSubHeader(data.renderer, bounds, data.leaf.labels[0]);
+          else
+            GUI.drawHelpText(data.renderer, bounds, data.leaf.labels[0]);
+        },
+        &caption, c, clip);
+  };
+  return text != nullptr;
+}
+}  // namespace
+
+namespace {
 bool replayFrame(GfxRenderer& renderer, const XpUiBuffer& buffer, const ListBandPresentation::Receipt& receipt,
                  const XpUiPaint& paint, ListBandPresentation::Freeze freeze, PresentationSource::Use use,
                  void* context, DetachedRows* serial) {
@@ -263,6 +291,8 @@ bool describePaintedRow(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
     std::copy_n(list.footer, 4, leaf.labels);
     return true;
   }
+  if (list.remap_captions && c.resource >= 0x80000004u && c.resource <= 0x80000007u)
+    return describeRemapCaption(c, list.remap_captions[c.resource - 0x80000004u], leaf);
   const auto index = (c.resource - 1u) / 4;
   if (index >= list.count) return false;
   const auto& row = list.rows[index];
@@ -313,16 +343,18 @@ bool RustActivityAdapter::replayList(const XpUiBuffer& buffer, const ListBandPre
 }
 
 bool RustActivityAdapter::preparePaintedList(ListBandPresentation& frame, const XpUiScene& scene, XpPaintedList& list) {
-  static_assert(sizeof(XpPaintedList) == 40);
+  static_assert(sizeof(XpPaintedList) == 44);
   if (!list.commands || scene.commands != list.commands || !scene.command_count ||
       scene.command_count > list.capacity || scene.text_len || !list.title || (list.count && !list.rows))
     return false;
-  auto* hints = list.footer;
-  const auto mapped = mappedInputManager.mapLabels(hints[0], hints[1], hints[2], hints[3]);
-  list.footer[0] = mapped.btn1;
-  list.footer[1] = mapped.btn2;
-  list.footer[2] = mapped.btn3;
-  list.footer[3] = mapped.btn4;
+  if (!list.remap_captions) {
+    auto* hints = list.footer;
+    const auto mapped = mappedInputManager.mapLabels(hints[0], hints[1], hints[2], hints[3]);
+    list.footer[0] = mapped.btn1;
+    list.footer[1] = mapped.btn2;
+    list.footer[2] = mapped.btn3;
+    list.footer[3] = mapped.btn4;
+  }
   const bool record = scene.command_count + slots <= list.capacity;
   if (record) {
     auto* saved = ::new (list.commands + list.capacity - slots) RecordedList{

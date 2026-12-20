@@ -34,6 +34,4 @@ inline constexpr uint16_t bitAt(const uint8_t i) { return static_cast<uint16_t>(
 // least one of these layouts to remain enabled.
 inline constexpr uint16_t LATIN_BITS = bitAt(0) | bitAt(1) | bitAt(2) | bitAt(3);
 
-uint16_t enabled();
-
 }  // namespace keyboard_layouts

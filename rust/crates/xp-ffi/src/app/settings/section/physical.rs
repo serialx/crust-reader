@@ -25,6 +25,17 @@ pub(super) struct Schema {
     pub codes: *const u8,
 }
 #[repr(C)]
+#[derive(Clone, Copy)]
+pub(super) struct Buttons {
+    pub front: [*mut u8; 4],
+    pub layouts: *mut u16,
+    pub order: [u8; 4],
+    pub language: u8,
+    pub theme: u8,
+    pub padding: i16,
+}
+
+#[repr(C)]
 pub(super) struct Facts {
     pub screen: *mut u8,
     pub resume: *mut u8,
@@ -46,10 +57,16 @@ pub(super) struct Facts {
     pub edge_buttons: bool,
 }
 
+#[repr(C)]
+struct Snapshot {
+    section: Facts,
+    buttons: Buttons,
+}
+
 type Raw = *mut c_void;
 #[repr(C)]
 pub(super) struct Physical {
-    facts: unsafe extern "C" fn(*mut Facts),
+    facts: unsafe extern "C" fn(*mut Snapshot),
     open: unsafe extern "C" fn(*mut registry::Registry) -> Raw,
     collect: unsafe extern "C" fn(Raw, *mut Schema) -> bool,
     pub folder: unsafe extern "C" fn(Raw, usize) -> *const c_char,
@@ -76,6 +93,16 @@ extern "C" {
 }
 
 pub(super) fn facts() -> Facts {
+    sample().section
+}
+
+pub(super) fn buttons() -> Buttons {
+    // A previous language child may have changed the derived layout.
+    sample().buttons
+}
+
+#[inline(never)]
+fn sample() -> Snapshot {
     let mut facts = MaybeUninit::uninit();
     unsafe {
         (XP_SECTION_PHYSICAL.facts)(facts.as_mut_ptr());

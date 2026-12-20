@@ -1,4 +1,6 @@
 #pragma once
+#include <array>
+
 #include "xp_ffi.h"
 #include "xp_plugin.h"
 
@@ -32,6 +34,13 @@ struct XpSectionFacts {
   uint16_t calibration, prompt, measuring;
   uint8_t caps;
   bool touch, footnotes, edgeButtons;
+  struct {
+    uint8_t* front[4];
+    uint16_t* layouts;
+    std::array<uint8_t, 4> order;
+    uint8_t language, theme;
+    int16_t padding;
+  } buttons;
 };
 struct XpSectionPhysical {
   void (*facts)(XpSectionFacts*);

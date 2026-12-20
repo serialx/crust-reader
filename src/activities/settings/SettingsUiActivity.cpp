@@ -110,32 +110,6 @@ bool SettingsUiActivity::describeSleepRow(void* owner, const XpUiCommand& comman
       leaf.bytes.size = sizeof(self.preview.sample);
       leaf.custom = freezeStatusPreview;
       return true;
-    case 0x80000004u:
-    case 0x80000005u:
-    case 0x80000006u:
-    case 0x80000007u:
-      leaf.kind = SleepListLeaf::Kind::Custom;
-      leaf.labels[0] = self.specialText(command.resource);
-      leaf.iconId = command.resource;
-      leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
-                       const SleepListLeaf& leaf) {
-        struct Caption {
-          GfxRenderer& renderer;
-          const SleepListLeaf& leaf;
-        } caption{renderer, leaf};
-        return frame.stamp(
-            [](void* raw, const XpGlyphTarget*, const XpUiCommand* cmd, XpUiRect) {
-              auto& data = *static_cast<Caption*>(raw);
-              const auto r = cmd->rect;
-              const Rect bounds{r.x, r.y, r.w, r.h};
-              if (data.leaf.iconId == 0x80000004u)
-                GUI.drawSubHeader(data.renderer, bounds, data.leaf.labels[0]);
-              else
-                GUI.drawHelpText(data.renderer, bounds, data.leaf.labels[0]);
-            },
-            &caption, c, clip);
-      };
-      return true;
   }
   if (command.kind == XP_UI_BITMAP) {
     const auto* row = self.rowAt((command.resource - 1) / 4);
@@ -379,9 +353,9 @@ void SettingsUiActivity::render(RenderLock&& lock) {
       }
     } rows{rustResources(), renderer, {}, {}};
     auto bindings = rows.source;
-    // Remap and clock sync synthesize each lookup in a reusable row. Keep their four
+    // Clock sync synthesizes each lookup in a reusable row. Keep its four
     // label/value pairs with the scene so validation and repaint never touch that scratch.
-    if (kind == XP_UI_SETTINGS_REMAP || kind == XP_UI_SETTINGS_SYNC) {
+    if (kind == XP_UI_SETTINGS_SYNC) {
       for (int i = 0; i < 4; ++i) {
         const auto* row = rowAt(i);
         rows.labels[i] = row->label;
@@ -435,11 +409,6 @@ void SettingsUiActivity::render(RenderLock&& lock) {
           return frame.footer(command, clip, self.footerLabels());
         case 0x80000003u:
           return frame.statusPreview(command, clip, StatusBarSettingsActivity::previewCaptionPadding);
-        case 0x80000004u:
-        case 0x80000005u:
-        case 0x80000006u:
-        case 0x80000007u:
-          return frame.stamp(self.rustResources().resource, owner, command, clip);
         default:
           if (command.kind == XP_UI_BITMAP) {
             return frame.stamp(self.rustResources().resource, owner, command, clip);
@@ -497,7 +466,7 @@ bool SettingsUiActivity::buildRustScene(XpUiScene& scene) {
   layout.tab_height = m.tabBarHeight;
   layout.preview_height = UITheme::getInstance().getStatusBarHeight();
   layout.side_padding = m.contentSidePadding;
-  layout.flags = screenFlags() | (smallLabelsOnTouch() ? XP_UI_SETTINGS_SMALL_LABELS_ON_TOUCH : 0);
+  layout.flags = smallLabelsOnTouch() ? XP_UI_SETTINGS_SMALL_LABELS_ON_TOUCH : 0;
   layout.kind = kind;
   layout.touch = mappedInput.hasTouch();
   const auto services = resources();
@@ -516,7 +485,7 @@ XpUiPaint SettingsUiActivity::rustResources() {
   return {this, nullptr, nullptr,
           [](void* p, uint32_t handle, uint32_t generation) -> uint8_t {
             if (generation != 1) return false;
-            if (handle >= 0x80000001u && handle <= 0x80000007u) return true;
+            if (handle >= 0x80000001u && handle <= 0x80000003u) return true;
             const auto& self = *static_cast<SettingsUiActivity*>(p);
             if (handle > 0 && handle < 0x80000000u && (handle - 1) % 4 == 3) {
               const auto* row = self.rowAt((handle - 1) / 4);
@@ -536,14 +505,6 @@ XpUiPaint SettingsUiActivity::rustResources() {
                 return;
               case 0x80000003u:
                 self.drawPreview();
-                return;
-              case 0x80000004u:
-                GUI.drawSubHeader(self.renderer, Rect{r.x, r.y, r.w, r.h}, self.specialText(command->resource));
-                return;
-              case 0x80000005u:
-              case 0x80000006u:
-              case 0x80000007u:
-                GUI.drawHelpText(self.renderer, Rect{r.x, r.y, r.w, r.h}, self.specialText(command->resource));
                 return;
             }
             if (command->kind == XP_UI_BITMAP) {

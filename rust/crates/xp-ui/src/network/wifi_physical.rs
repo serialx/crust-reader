@@ -70,11 +70,8 @@ pub enum Diagnostic {
 }
 #[repr(C)]
 pub struct Physical {
-    pub allow_auto: unsafe extern "C" fn(*mut c_void) -> u8,
     pub resource_lock: unsafe extern "C" fn(*mut c_void, u8),
-    pub release_resources: unsafe extern "C" fn(*mut c_void),
     pub screen_facts: unsafe extern "C" fn(*mut c_void, *mut wifi_view::Layout),
-    pub height: unsafe extern "C" fn(*mut c_void, *const c_char, i32, u8, u8, i16) -> i32,
     pub read_mac: unsafe extern "C" fn(*mut u8) -> i32,
     pub station_mode: unsafe extern "C" fn(),
     pub disconnect: unsafe extern "C" fn(),
@@ -94,10 +91,9 @@ pub struct Physical {
     pub clock_mark_and_save: unsafe extern "C" fn(),
     pub trusted_time_start: unsafe extern "C" fn(),
     pub diagnostic: unsafe extern "C" fn(Diagnostic, Bytes, u32),
-    pub prepare_result_retire_zc1: unsafe extern "C" fn(*mut c_void, u8, Bytes, Bytes),
 }
 const _: () = {
-    assert!(core::mem::size_of::<Physical>() == 25 * core::mem::size_of::<usize>());
+    assert!(core::mem::size_of::<Physical>() == 21 * core::mem::size_of::<usize>());
     #[cfg(target_pointer_width = "32")]
     {
         assert!(core::mem::size_of::<PaintData>() == 20);

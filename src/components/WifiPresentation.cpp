@@ -4,11 +4,10 @@
 #include <Memory.h>
 #include <xp_network_owner.h>
 
+#include "MappedInputManager.h"
 #include "NavigationList.h"
 #include "UITheme.h"
 #include "WifiPresentation.h"
-#include "activities/OwnedLegacyActivity.h"
-#include "activities/network/WifiSelectionActivity.h"
 
 extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
@@ -81,7 +80,7 @@ bool freezeWifi(void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUi
 
 extern "C" void* xp_wifi_take_origin(void*, uint16_t);
 extern "C" void xp_wifi_release_origin(void*);
-extern "C" void* xp_wifi_rebuild_origin(void*, const XpWifiPresentedText*, void*, XpUiCommand*, uint16_t*);
+extern "C" void* xp_wifi_rebuild_origin(void*, const XpWifiPresentedText*, XpUiCommand*, uint16_t*);
 extern "C" void xp_wifi_release_restored(void*);
 
 class WifiOrigin final : public NavigationList {
@@ -95,11 +94,10 @@ class WifiOrigin final : public NavigationList {
 
  private:
   bool rebuild(DetachedRows& rows) override {
-    OwnedLegacyActivity activity(makeUniqueNoThrow<WifiSelectionActivity>(renderer, mappedInputManager, false));
     auto commands = makeUniqueNoThrow<XpUiCommand[]>(receipt.commands);
-    if (!activity.activity || !commands) return false;
+    if (!commands) return false;
     uint16_t used = receipt.commands;
-    void* viewOwner = xp_wifi_rebuild_origin(view, &text, &activity, commands.get(), &used);
+    void* viewOwner = xp_wifi_rebuild_origin(view, &text, commands.get(), &used);
     if (!viewOwner) return false;
     Labels labels{viewOwner, text};
     const XpUiPaint bindings{&labels, nullptr, nullptr,
@@ -112,9 +110,7 @@ class WifiOrigin final : public NavigationList {
 };
 }  // namespace
 
-extern "C" void xp_native_wifi_handoff(void* object, void* slot) {
-  // Direct Rust children have already checked their return policy.
-  if (object && !static_cast<WifiSelectionActivity*>(nativeActivity(object))->needsPopupHandoff()) return;
+extern "C" void xp_native_wifi_handoff(void* slot) {
   const auto* source = renderer.presentationSource();
   if (!source || source != slot || source->replay != WifiPresentation::replay) return;
   const auto& shown = *static_cast<const WifiPresentation*>(slot);

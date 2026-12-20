@@ -188,6 +188,3 @@ struct SettingInfo {
     return s;
   }
 };
-
-// Only children with a native lifetime reach the legacy factory.
-std::unique_ptr<Activity> createSettingsChild(GfxRenderer& renderer, MappedInputManager& input, SettingAction action);

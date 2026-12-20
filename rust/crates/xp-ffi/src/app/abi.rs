@@ -123,7 +123,6 @@ pub union LaunchValue {
     pub keyboard: *const KeyboardLaunch,
     pub opds_server: u32,
     pub settings_section: u8,
-    pub settings_action: u8,
     pub transfer_join_network: u8,
     pub sleep_from_timeout: u8,
 }
@@ -157,7 +156,6 @@ pub enum LaunchPayload {
     Dialog(*const DialogLaunch),
     Keyboard(*const KeyboardLaunch),
     SettingsSection(u8),
-    SettingsChild(u8),
 }
 
 impl Launch {
@@ -177,7 +175,6 @@ impl Launch {
                     | (DIALOG, Dialog(_))
                     | (KEYBOARD, Keyboard(_))
                     | (SETTINGS_SECTION, SettingsSection(0..=5))
-                    | (SETTINGS_CHILD, SettingsChild(1..=17))
                     | (
                         LIBRARY
                             | OPDS_PICKER
@@ -205,7 +202,6 @@ impl Launch {
             Dialog(dialog) => LaunchValue { dialog },
             Keyboard(keyboard) => LaunchValue { keyboard },
             SettingsSection(settings_section) => LaunchValue { settings_section },
-            SettingsChild(settings_action) => LaunchValue { settings_action },
         };
         Self {
             kind,
@@ -827,7 +823,6 @@ pub const DIALOG: u8 = 16;
 pub const KEYBOARD: u8 = 17;
 pub const WIFI: u8 = 18;
 pub const SETTINGS_SECTION: u8 = 19;
-pub const SETTINGS_CHILD: u8 = 20;
 pub const ADOPT_REPLACE: u8 = 0;
 pub const ADOPT_PUSH: u8 = 1;
 pub const POP: u8 = 2;

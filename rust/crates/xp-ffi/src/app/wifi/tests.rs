@@ -10,12 +10,6 @@ use xp_ui::{
     },
     scene::Rect,
 };
-#[derive(Clone, Debug, PartialEq)]
-struct ResultValue {
-    connected: bool,
-    ssid: Vec<u8>,
-    ip: Vec<u8>,
-}
 struct State {
     fail_mutex: bool,
     fail_owner: bool,
@@ -27,8 +21,6 @@ struct State {
     events: Vec<&'static str>,
     received: usize,
     connects: Vec<(Vec<u8>, Vec<u8>)>,
-    result: Option<ResultValue>,
-    delivered: Vec<ResultValue>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -43,8 +35,6 @@ impl Default for State {
             events: Vec::new(),
             received: 0,
             connects: Vec::new(),
-            result: None,
-            delivered: Vec::new(),
         }
     }
 }
@@ -86,9 +76,6 @@ pub(crate) unsafe extern "C" fn long_point(kind: u8, x: *mut i32, y: *mut i32) -
         0
     }
 }
-pub(crate) fn native_dropped() {
-    event("native_drop");
-}
 pub(super) fn received(target: NonNull<Wifi>, text: Option<&[u8]>) {
     kb::wifi_received(text);
     let app = app().unwrap();
@@ -97,42 +84,11 @@ pub(super) fn received(target: NonNull<Wifi>, text: Option<&[u8]>) {
     state(|s| s.received += 1);
     event("keyboard_deliver");
 }
-pub(crate) fn with_result(_: *mut c_void, sink: abi::ResultSink, context: *mut c_void) {
-    assert!(kb::wifi_locked());
-    let value = state(|s| s.result.clone()).unwrap();
-    let view = abi::XpAppResultView {
-        original: (&value as *const ResultValue).cast(),
-        value: abi::XpAppResultPayload {
-            wifi: abi::XpAppWifiResult {
-                ssid: abi::Text::from_bytes(&value.ssid),
-                ip: abi::Text::from_bytes(&value.ip),
-                connected: value.connected.into(),
-            },
-        },
-        kind: 1,
-        cancelled: (!value.connected).into(),
-    };
-    unsafe { sink(context, &view) };
-}
-pub(crate) fn legacy_deliver(parent: *mut c_void, result: *const c_void) {
-    assert!(!kb::wifi_locked());
-    assert!(
-        matches!(app().unwrap().navigation.current(),Some(Target::Legacy(p))if p.as_ptr()==parent)
-    );
-    state(|s| {
-        s.delivered
-            .push(unsafe { &*result.cast::<ResultValue>() }.clone())
-    });
-    event("result_deliver");
-}
 macro_rules! c{($($name:ident:$ty:ty),*;$ret:ty;$body:expr)=>{{unsafe extern "C" fn callback($($name:$ty),*)->$ret{let body:fn($($ty),*)->$ret=$body;body($($name),*)}callback}};}
 #[no_mangle]
 static XP_WIFI_PHYSICAL: Physical = Physical {
-    allow_auto: c!(a:*mut c_void;u8;|o|unsafe { (*o.cast::<Binding>()).reader.into() }),
     resource_lock: c!(a:*mut c_void,b:u8;();|_,take|state(|s|{if take!=0{assert!(!s.resource);s.resource=true;}else{assert!(s.resource);s.resource=false;}})),
-    release_resources: c!(a:*mut c_void;();|_|event("sdk_release")),
     screen_facts: c!(a:*mut c_void,b:*mut wifi_view::Layout;();|_,out|{let mut l=wifi_view::Layout::default();let r=Rect{x:0,y:0,w:480,h:800};l.base.safe=r;l.base.list.screen=r;l.base.list.area=r;l.base.list.row_height=40;l.base.header_height=40;l.base.tab_height=24;l.base.spacing=8;unsafe{out.write(l)};}),
-    height: c!(a:*mut c_void,b:*const core::ffi::c_char,c:i32,d:u8,e:u8,f:i16;i32;|_,_,_,_,_,_|20),
     read_mac: c!(a:*mut u8;i32;|out|{unsafe{ptr::write_bytes(out,0,6)};0}),
     station_mode: c!(;();||event("station")),
     disconnect: c!(;();||event("disconnect")),
@@ -152,7 +108,6 @@ static XP_WIFI_PHYSICAL: Physical = Physical {
     clock_mark_and_save: c!(;();||()),
     trusted_time_start: c!(;();||()),
     diagnostic: c!(a:Diagnostic,b:Bytes,c:u32;();|_,_,_|()),
-    prepare_result_retire_zc1: c!(a:*mut c_void,b:u8,c:Bytes,d:Bytes;();|_,connected,ssid,ip|state(|s|s.result=Some(ResultValue{connected:connected!=0,ssid:unsafe{ssid.as_slice()}.to_vec(),ip:unsafe{ip.as_slice()}.to_vec()}))),
 };
 #[no_mangle]
 static XP_WIFI_MUTEX: Mutex = Mutex {
@@ -205,10 +160,8 @@ fn loan_wifi_failed_allocations_and_rejected_push_release_once_without_radio() {
             "mutex_drop",
             "mutex_create",
             "stack_failure",
-            "sdk_release",
             "mutex_drop",
             "mutex_create",
-            "sdk_release",
             "mutex_drop"
         ]
     );
@@ -244,7 +197,6 @@ fn loan_wifi_cancel_during_scan_drops_after_the_last_radio_call() {
             "input",
             "delete",
             "delete",
-            "sdk_release",
             "mutex_drop"
         ]
     );
@@ -263,16 +215,13 @@ fn loan_wifi_delivers_only_cancel_status_and_drops_the_mutex_before_return() {
         };
         let target = wifi.pointer();
         assert_eq!(facts(target).prevent_sleep, 1);
-        unsafe { target.as_ref() }
-            .host()
-            .prepare_result(connected.into(), b"fixture", b"");
+        unsafe { target.as_ref() }.host().prepare_result(connected);
         app.with_result(Target::Wifi(target), |value| {
             drop(owner);
             assert_eq!(state(|s| s.events.last().copied()), Some("mutex_drop"));
             assert!(matches!(value, super::super::ActivityResult::LoanWifi(cancelled) if cancelled != connected));
         });
     }
-    assert!(state(|s| s.result.is_none() && s.delivered.is_empty()));
     super::super::dialog_tests::drop_app();
 }
 
@@ -287,9 +236,7 @@ fn sync_wifi_projects_only_the_cancel_bit_after_a_direct_push() {
         let Some(Target::Wifi(target)) = app.navigation.current() else {
             panic!("missing sync Wi-Fi child")
         };
-        unsafe { target.as_ref() }
-            .host()
-            .prepare_result(connected.into(), b"fixture", b"");
+        unsafe { target.as_ref() }.host().prepare_result(connected);
         app.with_result(Target::Wifi(target), |value| {
             use super::super::{dialog::Result, ActivityResult};
             assert!(matches!(
@@ -298,7 +245,6 @@ fn sync_wifi_projects_only_the_cancel_bit_after_a_direct_push() {
                     | (true, ActivityResult::Dialog(Some(Result::MessageDismissed)))
             ));
         });
-        assert!(state(|s| s.result.is_none()));
         super::super::dialog_tests::drop_app();
         assert_eq!(state(|s| s.events.last().copied()), Some("mutex_drop"));
     }
@@ -311,10 +257,56 @@ fn native_host_keeps_three_pointer_sized_words() {
         3 * core::mem::size_of::<usize>()
     );
 }
+struct Parent {
+    connected: bool,
+}
+impl super::super::Session for Parent {
+    fn facts(&self) -> abi::LegacyFacts {
+        abi::LegacyFacts {
+            kind: abi::SETTINGS,
+            reader: 0,
+            remote_input: 0,
+            prevent_sleep: 0,
+            exclusive_storage: 0,
+            skip_delay: 0,
+            input_over_page: 0,
+        }
+    }
+    fn enter(&self, _: &App) {}
+    fn exit(&self) {}
+    fn input(&self, _: &App, _: Input) {
+        unreachable!()
+    }
+    fn render(&self, _: &mut abi::RenderToken) -> bool {
+        unreachable!()
+    }
+    fn take_result(&self) -> super::super::ActivityResult {
+        unreachable!()
+    }
+    fn failed_push(&self) {
+        unreachable!()
+    }
+    fn returned(&self, _: &App, result: super::super::ActivityResult) {
+        use super::super::{dialog::Result, ActivityResult};
+        assert!(!kb::wifi_locked());
+        assert_eq!(state(|s| s.events.last().copied()), Some("mutex_drop"));
+        assert!(matches!(
+            (self.connected, result),
+            (false, ActivityResult::Dialog(Some(Result::Cancelled)))
+                | (true, ActivityResult::Dialog(Some(Result::MessageDismissed)))
+        ));
+        event("returned");
+    }
+}
+
+fn settings_parent(app: &App, connected: bool) {
+    let parent = unsafe { Owner::session(|p: *mut Parent| p.write(Parent { connected })) }.unwrap();
+    app.navigation.replace(parent, app);
+}
 fn install(app: &'static App) -> NonNull<Wifi> {
-    let owner = app.adopt(kb::wifi_context().as_ptr()).unwrap();
+    let owner = settings_child().unwrap();
     let Owner::Wifi(wifi) = &owner else {
-        panic!("native Wi-Fi wrapper was not adopted by Rust");
+        panic!("missing Settings picker");
     };
     let p = wifi.pointer();
     app.navigation.queue(Transition::Push(owner));
@@ -329,7 +321,7 @@ fn tick(app: &App, input: Input) {
 fn real_owned_keyboard_returns_after_destroy_publish_unlock_then_wifi_connects_and_saves() {
     let _serial = super::super::dialog_tests::APP_LOCK.lock().unwrap();
     let app = kb::wifi_app();
-    kb::wifi_parent(app);
+    settings_parent(app, true);
     let target = install(app);
     assert_eq!(facts(target).prevent_sleep, 1);
     state(|s| s.scan = 0);
@@ -400,36 +392,26 @@ fn real_owned_keyboard_returns_after_destroy_publish_unlock_then_wifi_connects_a
             ..Input::default()
         },
     );
-    assert!(matches!(app.navigation.current(), Some(Target::Legacy(_))));
-    assert_eq!(
-        state(|s| s.delivered.clone()),
-        vec![ResultValue {
-            connected: true,
-            ssid: b"manual-hidden".to_vec(),
-            ip: b"192.0.2.1".to_vec()
-        }]
-    );
+    assert!(matches!(app.navigation.current(), Some(Target::Session(_))));
     let events = state(|s| s.events.clone());
-    assert!(
-        events.iter().position(|e| *e == "sdk_release")
-            < events.iter().position(|e| *e == "native_drop")
-    );
-    assert!(
-        events.iter().position(|e| *e == "native_drop")
-            < events.iter().position(|e| *e == "result_deliver")
-    );
+    assert!(events.contains(&"save"));
+    assert_eq!(events.last(), Some(&"returned"));
     super::super::dialog_tests::drop_app();
 }
 #[test]
-fn allocation_rejection_keeps_the_native_owner_and_keyboard_launch_failure_cancels_safely() {
+fn settings_allocation_failure_keeps_parent_and_keyboard_failure_cancels_safely() {
     let _serial = super::super::dialog_tests::APP_LOCK.lock().unwrap();
     let app = kb::wifi_app();
-    kb::wifi_parent(app);
-    let native = kb::wifi_context();
+    settings_parent(app, false);
+    state(|s| s.fail_mutex = true);
+    assert!(settings_child().is_none());
     state(|s| s.fail_owner = true);
-    assert!(app.adopt(native.as_ptr()).is_none());
-    assert!(!state(|s| s.events.contains(&"native_drop")));
-    kb::wifi_destroy(native);
+    assert!(settings_child().is_none());
+    assert!(matches!(app.navigation.current(), Some(Target::Session(_))));
+    assert_eq!(
+        state(|s| s.events.clone()),
+        vec!["mutex_create", "mutex_create", "mutex_drop"]
+    );
     let target = install(app);
     state(|s| s.scan = 0);
     tick(app, Input::default());
@@ -453,19 +435,15 @@ fn allocation_rejection_keeps_the_native_owner_and_keyboard_launch_failure_cance
             ..Input::default()
         },
     );
-    assert_eq!(state(|s| s.delivered.clone()).len(), 1);
-    assert!(!state(|s| s.delivered[0].connected));
+    assert!(matches!(app.navigation.current(), Some(Target::Session(_))));
+    assert_eq!(state(|s| s.events.last().copied()), Some("returned"));
     super::super::dialog_tests::drop_app();
 }
 #[test]
 fn long_touch_is_classified_before_raw_snapshot_and_uses_the_recorded_point() {
     let _serial = super::super::dialog_tests::APP_LOCK.lock().unwrap();
     let app = kb::wifi_app();
-    let native = kb::wifi_context();
-    let host = NativeHost {
-        app,
-        binding: Binding::legacy(native),
-    };
+    let host = NativeHost::new(Child::Settings).unwrap();
     state(|s| {
         s.input = Input {
             touch_flags: xp_ui::model::TOUCH_HELD,
@@ -477,8 +455,10 @@ fn long_touch_is_classified_before_raw_snapshot_and_uses_the_recorded_point() {
     assert!(long);
     assert_eq!(input.touch_flags, TOUCH_RELEASED);
     assert_eq!((input.touch_x, input.touch_y), (123, 234));
-    assert_eq!(state(|s| s.events.clone()), vec!["long", "input"]);
-    kb::wifi_destroy(native);
+    assert_eq!(
+        state(|s| s.events.clone()),
+        vec!["mutex_create", "long", "input"]
+    );
     drop(host);
     super::super::dialog_tests::drop_app();
     unsafe {
@@ -493,46 +473,49 @@ fn negative_destroyed_app_wifi_target() {
     let app = kb::wifi_app();
     kb::wifi_parent(app);
     let target = install(app);
-    state(|s| {
-        s.result = Some(ResultValue {
-            connected: false,
-            ssid: Vec::new(),
-            ip: Vec::new(),
-        })
-    });
     app.navigation.queue(Transition::Pop);
     app.navigation.drain(app);
     unsafe { target.as_ref() }.host().facts();
 }
 #[test]
-#[ignore = "strict-Miri negative control: native result loan after continuation"]
-fn negative_expired_native_wifi_result() {
-    unsafe extern "C" fn retain(context: *mut c_void, view: *const abi::XpAppResultView) {
-        unsafe {
-            context
-                .cast::<*const ResultValue>()
-                .write((*view).original.cast())
-        };
-    }
+fn restart_and_popup_handoff_follow_the_completed_result() {
     let _serial = super::super::dialog_tests::APP_LOCK.lock().unwrap();
-    let app = kb::wifi_app();
-    state(|s| {
-        s.result = Some(ResultValue {
-            connected: true,
-            ssid: b"borrowed".to_vec(),
-            ip: Vec::new(),
-        })
-    });
-    let mut saved: *const ResultValue = ptr::null();
-    {
-        let _guard = app.render_lock();
-        with_result(
-            ptr::null_mut(),
-            retain,
-            (&mut saved as *mut *const ResultValue).cast(),
-        );
+    let _app = kb::wifi_app();
+    for (child, cancel, connect) in [
+        (Child::Settings, true, true),
+        (Child::Sync, true, false),
+        (Child::Calibre, true, false),
+        (Child::Reader, false, true),
+        (Child::Transfer, false, false),
+        (Child::Auth, false, false),
+    ] {
+        let owner = direct_child(child).unwrap();
+        let Owner::Wifi(wifi) = &owner else {
+            unreachable!()
+        };
+        let target = wifi.pointer();
+        let host = unsafe { target.as_ref() }.host();
+        assert_eq!(host.allow_auto(), child != Child::Settings);
+        if child == Child::Settings {
+            assert!(!host.handoff());
+        }
+        for connected in [false, true] {
+            host.prepare_result(connected);
+            assert_eq!(host.handoff(), if connected { connect } else { cancel });
+            let cancelled = match result_source(target) {
+                ResultSource::Reader { cancelled } => {
+                    assert!(child == Child::Reader);
+                    cancelled
+                }
+                ResultSource::Sync { cancelled } => {
+                    assert!(child != Child::Reader);
+                    cancelled
+                }
+            };
+            assert_ne!(cancelled, connected);
+        }
     }
-    core::hint::black_box(unsafe { &*saved }.ssid.as_slice());
+    super::super::dialog_tests::drop_app();
 }
 
 impl wifi_owner::Credentials for NativeHost {

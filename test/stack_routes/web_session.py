@@ -102,14 +102,14 @@ def rebind(work, spec, functions, blocks, att):
         if n.startswith("<xp_ffi::app::clippings::Store<")
         and n.endswith(">::delete_for_path")
     ]
-    # Returning a selected mode directly removes one legacy continuation.
-    # Verify its surviving sibling in pop and keep its pop closure below.
+    # Direct mode and Wi-Fi results leave only Legacy (#0) and SettingsSection (#1).
+    # Verify the latter in pop before rebinding the original section routes.
     (receiver,) = [
         name
         for name in functions
-        if "::with_result::receive::" in name and name.endswith("{closure#2}>")
+        if "::with_result::receive::" in name and name.endswith("{closure#1}>")
     ]
-    retired = receiver.removesuffix("{closure#2}>") + "{closure#3}>"
+    retired = receiver.removesuffix("{closure#1}>") + "{closure#3}>"
     pop = "<xp_ui::app::Application<xp_ffi::app::Owner>>::pop::<xp_ffi::app::App>"
     assert f"<{receiver}>" in blocks[pop]
     for entry in att["edges"]:

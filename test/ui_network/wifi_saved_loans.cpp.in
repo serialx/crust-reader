@@ -67,9 +67,7 @@ int main(int argc, char** argv) {
   serializeJson(seed, serialized);
   store_test::files[wifi_store::path] = serialized;
   auto legacy = appTestLegacy();
-  legacy.facts = @FACTS@;
-  legacy.enter = [](void*) {};
-  legacy.destroy = [](void* p) { delete static_cast<OwnedLegacyActivity*>(p); };
+  legacy.facts = [](const void*, uint8_t, uint8_t) { return XpAppLegacyFacts{.kind = UINT8_MAX}; };
   auto resources = appTestResources();
   wifiMetrics(resources);
   resources.buffer_allocate = [](uint8_t, size_t n) -> uint8_t* { return static_cast<uint8_t*>(std::calloc(1, n)); };
@@ -85,14 +83,13 @@ int main(int argc, char** argv) {
   runtime.model_unlock = [] { assert(modelLocked); modelLocked = false; };
   runtime.input_mapped_snapshot = [](uint8_t, uint8_t, uint8_t, XpAppMappedSnapshot* out) { *out = {}; out->input = input; };
   auto epub = unexpectedEpubLeaves();
+  epub.log = [](uint8_t, XpAppText, XpAppText) {};
   epub.input_snapshot = [](XpUiInput* out) { *out = input; };
   epub.input_screen_point = [](uint8_t, int32_t*, int32_t*) -> uint8_t { return false; };
   const XpAppPlatform platform{&legacy, &resources, &runtime, &epub};
   XpAppCompatibility compatibility{};
   assert(xp_app_init(&platform, &compatibility) == XP_APP_OK);
-  XpAppEvent event{.kind = XP_APP_ADOPT_REPLACE};
-  event.value.adopt_replace = ownLegacy(std::make_unique<Activity>()).release();
-  assert(xp_app_event(&event) == XP_APP_ACCEPTED);
+  assert(xp_app_test_install_wifi(true));
   assert(scans == 1 && xp_wifi_store_count() == 1);
   auto tick = [](uint32_t pressed = 0, uint32_t released = 0) {
     input = {}; input.pressed = pressed; input.released = released;
@@ -117,10 +114,13 @@ int main(int argc, char** argv) {
   JsonDocument persisted;
   assert(!deserializeJson(persisted, store_test::files[wifi_store::path]));
   assert(persisted["credentials"].as<JsonArrayConst>().size() == 0);
-  auto replacement = std::make_unique<Activity>(); replacement->name = "Unknown";
-  event.value.adopt_replace = ownLegacy(std::move(replacement)).release();
+  // A distinct opaque fixture forces the App to tear down the direct owner.
+  static uint8_t replacement;
+  XpAppEvent event{.kind = XP_APP_ADOPT_REPLACE};
+  event.value.adopt_replace = &replacement;
   assert(xp_app_event(&event) == XP_APP_ACCEPTED);
   xp_app_test_drain();
-  assert(!resourceLocked);
+  assert(xp_app_test_current_legacy() == &replacement);
+  assert(!resourceLocked && mutexDrops == 1);
   std::puts("PASS real saved-store load -> Rust snapshot -> owned keyboard/list/forget -> persisted removal");
 }

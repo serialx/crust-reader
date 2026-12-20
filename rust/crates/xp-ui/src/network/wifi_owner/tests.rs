@@ -161,9 +161,8 @@ fn scan_dedup_ranking_ties_and_hidden_last_survive_a_stable_owner_move() {
     drop(owner);
     assert_eq!(live(), 0);
     let events = f.events.borrow();
-    let sdk = events.iter().position(|e| *e == "sdk_release").unwrap();
     assert_eq!(events.last(), Some(&"native_drop"));
-    assert_eq!(events[sdk + 1], "free");
+    assert_eq!(events[events.len() - 2], "free");
 }
 #[test]
 fn equal_rank_rows_keep_first_scan_order_after_a_stronger_duplicate() {
@@ -1004,4 +1003,47 @@ fn a_real_hold_still_repeats_after_500_ms_and_then_every_500_ms() {
         assert_eq!(tap_moves(1100, paint, false), 3, "paint {paint} ms");
         assert_eq!(tap_moves(1600, paint, false), 4, "paint {paint} ms");
     }
+}
+
+#[test]
+fn saved_rows_rebuild_after_teardown_and_survive_a_failed_rebuild() {
+    let (owner, f) = rig();
+    owner.enter();
+    scanned(
+        &owner,
+        &f,
+        vec![row(b"alpha", -50, false), row(b"zeta", -60, false)],
+    );
+    let (used, _, _) = owner.build().unwrap();
+    let text = owner.snapshot_text().unwrap();
+    let mut commands = unsafe { (*owner.frame()).commands.as_slice()[..used].to_vec() };
+    let original = commands.clone();
+    let saved = owner.take_saved_view(used).unwrap();
+    owner.exit();
+    drop(owner);
+    let retained = live();
+    assert!(retained > 0);
+    let rebuild = || Wifi::try_new(TestHost(f.clone())).unwrap();
+    fail_after(0);
+    assert_eq!(
+        rebuild().rebuild_saved_view(&saved, &text, &mut commands),
+        None
+    );
+    assert_eq!(live(), retained);
+    commands.fill(Command::default());
+    let restored = rebuild();
+    assert_eq!(
+        restored.rebuild_saved_view(&saved, &text, &mut commands),
+        Some(used)
+    );
+    assert_eq!(commands, original);
+    for (id, name) in [(1, c"alpha"), (5, c"zeta")] {
+        let command = commands.iter().find(|c| c.resource == id).unwrap();
+        let data = restored.labels(command, Some(&text)).unwrap();
+        assert_eq!(unsafe { CStr::from_ptr(data.labels[0]) }, name);
+    }
+    drop(restored);
+    assert_eq!(live(), retained);
+    drop(saved);
+    assert_eq!(live(), 0);
 }

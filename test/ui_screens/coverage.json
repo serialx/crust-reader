@@ -203,7 +203,7 @@
       "reason": "X3/X4 ESP32-C3 profiles compile FREEINK_CAP_USB_MSC=0; network/NetworkModeSelectionActivity.cpp:26."
     },
     {
-      "source": "src/activities/network/WifiSelectionActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/wifi.rs",
       "status": "captured",
       "groups": [
         "calibre",

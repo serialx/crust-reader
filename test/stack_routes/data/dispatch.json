@@ -1109,7 +1109,7 @@
     "source": "src/activities/ActivityManager.cpp:233",
     "targets": [
       "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::with_result::receive::<<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::with_result<<xp_ui::app::Application<xp_ffi::app::Owner>>::pop<xp_ffi::app::App>::{closure#0}>::{closure#0}>",
-      "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::with_result::receive::<<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::with_result<<xp_ui::app::Application<xp_ffi::app::Owner>>::pop<xp_ffi::app::App>::{closure#0}>::{closure#2}>"
+      "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::with_result::receive::<<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::with_result<<xp_ui::app::Application<xp_ffi::app::Owner>>::pop<xp_ffi::app::App>::{closure#0}>::{closure#1}>"
     ]
   },
   "ActivityManager::renderTaskTrampoline(void*)": {

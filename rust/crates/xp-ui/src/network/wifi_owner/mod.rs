@@ -1,4 +1,4 @@
-//! Wi-Fi visit ownership; radio stays physical, native results retain ZC1 compatibility.
+//! Rust owns the Wi-Fi visit and its result. The radio stays on the device side.
 extern crate alloc;
 mod effects;
 mod origin;
@@ -69,19 +69,9 @@ pub unsafe trait Host {
     }
     fn width(&self, text: &[u8], font: i32, bold: u8) -> i32;
     fn line(&self, font: i32) -> i32;
-    fn height(&self, text: &core::ffi::CStr, font: i32, bold: u8, lines: u8, width: i16) -> i32 {
-        unsafe { (self.physical().height)(self.object(), text.as_ptr(), font, bold, lines, width) }
-    }
-    fn prepare_result(&self, connected: u8, ssid: &[u8], ip: &[u8]) {
-        unsafe {
-            (self.physical().prepare_result_retire_zc1)(
-                self.object(),
-                connected,
-                Bytes::from_slice(ssid),
-                Bytes::from_slice(ip),
-            )
-        };
-    }
+    fn allow_auto(&self) -> bool;
+    fn height(&self, text: &core::ffi::CStr, font: i32, bold: u8, lines: u8, width: i16) -> i32;
+    fn prepare_result(&self, connected: bool);
     fn model_lock(&self);
     fn model_unlock(&self);
     fn render_lock(&self) -> *mut c_void;
@@ -309,7 +299,7 @@ impl<H: Host> Wifi<H> {
     }
     pub fn enter(&self) {
         self.host.enter();
-        let auto = unsafe { (self.physical().allow_auto)(self.object()) };
+        let auto = self.host.allow_auto().into();
         self.model(|m| {
             m.state.allow_auto = auto;
             m.ready = false;
@@ -759,14 +749,12 @@ impl<H: Host> Wifi<H> {
 }
 impl<H: Host> Drop for Wifi<H> {
     fn drop(&mut self) {
-        // App excluded all targets. End text/row loans, then SDK, then commands;
-        // the host destroys the native wrapper after this body returns.
+        // End row and text loans before commands and the host mutex.
         unsafe {
             let frame = self.frame();
             ptr::drop_in_place(ptr::addr_of_mut!((*frame).rows));
             ptr::drop_in_place(ptr::addr_of_mut!((*frame).text));
             ManuallyDrop::drop(&mut *self.owned.get());
-            (self.physical().release_resources)(self.object());
             ptr::drop_in_place(ptr::addr_of_mut!((*frame).commands));
         }
     }

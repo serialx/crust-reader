@@ -160,11 +160,7 @@ impl Editor {
             Action::Child(ACTION_TEXT_SETTINGS) => {
                 app::TextSettings::new(self.app.runtime).map(Owner::TextSettings)
             }
-            Action::Child(a) => {
-                let launch =
-                    abi::Launch::new(abi::SETTINGS_CHILD, abi::LaunchPayload::SettingsChild(a));
-                self.app.adopt(unsafe { (self.app.legacy.create)(&launch) })
-            }
+            Action::Child(ACTION_NETWORK) => app::wifi::settings_child(),
             _ => return false,
         };
         let Some(child) = child else {

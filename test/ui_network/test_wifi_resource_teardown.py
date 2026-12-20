@@ -1,64 +1,46 @@
-"""Check physical-target cleanup both after owner release and failed adoption."""
-from pathlib import Path
+"""Exercise the production Wi-Fi mutex lifetime, including failed creation."""
 import os
-import re
+from pathlib import Path
 import subprocess
 import tempfile
 
-root=Path(__file__).resolve().parents[2]
-source=(root/'src/activities/network/WifiSelectionActivity.cpp').read_text()
-header=(root/'src/activities/network/WifiSelectionActivity.h').read_text()
-def body(signature):
-    start=source.index(signature)
-    opening=source.index('{',start)
-    end=opening+1
-    depth=1
-    while depth:
-        depth+=(source[end]=='{')-(source[end]=='}')
-        end+=1
-    return source[opening:end]
-resources=re.findall(r'union\s*\{\s*([^;{}]+)\s+(\w+);\s*\};',header)
-assert len(resources)==1,resources
-names=[name for _,name in resources]
-release=body('void WifiSelectionActivity::releaseResources()')
-assert re.findall(r'\b(\w+)\.~\w+\(\);',release)==list(reversed(names))
-fields=[]
-initializers=[]
-for original,name in resources:
-    kind=('GfxRendererTarget' if name=='textTarget' else 'vector' if 'vector<' in original else 'optional' if 'optional<' in original else 'basic_string')
-    fields.append('union { '+kind+' '+name+'; };')
-    initializers.append(name+'("'+name+'")')
-program=r'''
+root = Path(__file__).resolve().parents[2]
+source = (root / 'src/activities/network/WifiSelectionPhysical.cpp').read_text()
+mutex = source[source.index('namespace {'):source.index('struct WifiPhysical')]
+program = r'''
 #include <cassert>
-#include <string>
-#include <vector>
-std::vector<std::string> events;
-struct Probe { const char* tag; explicit Probe(const char* s):tag(s){} ~Probe(){events.emplace_back(tag);} };
-struct GfxRendererTarget:Probe{using Probe::Probe;};
-struct vector:Probe{using Probe::Probe;};
-struct basic_string:Probe{using Probe::Probe;};
-struct optional:Probe{using Probe::Probe;};
-struct Activity{~Activity(){events.emplace_back("Activity");}};
-struct WifiSelectionActivity:Activity {
- FIELDS
- bool resourcesLive=true;
- WifiSelectionActivity():INITIALIZERS{}
- ~WifiSelectionActivity() DESTRUCTOR
- void releaseResources() RELEASE
+#include <memory>
+struct StaticSemaphore_t {
+  static inline int live;
+  StaticSemaphore_t() { ++live; }
+  ~StaticSemaphore_t() { --live; }
 };
-int main(){
- const std::vector<std::string> expected=EXPECTED;
- {WifiSelectionActivity activity;}
- assert(events==expected);
- events.clear();
- {WifiSelectionActivity activity;activity.releaseResources();activity.releaseResources();}
- assert(events==expected);
+using SemaphoreHandle_t = StaticSemaphore_t*;
+SemaphoreHandle_t xSemaphoreCreateMutexStatic(StaticSemaphore_t* storage) { return storage; }
+struct XpWifiMutex { void* (*create)(); void (*destroy)(void*); };
+bool fail;
+template<class T> std::unique_ptr<T> makeUniqueNoThrow() {
+  return fail ? nullptr : std::make_unique<T>();
 }
-'''.replace('FIELDS','\n'.join(fields)).replace('INITIALIZERS',','.join(initializers)).replace('DESTRUCTOR',body('WifiSelectionActivity::~WifiSelectionActivity()')).replace('RELEASE',release).replace('EXPECTED','{'+','.join('"'+name+'"' for name in list(reversed(names))+['Activity'])+'}')
+''' + mutex + r'''
+int main() {
+  fail = true;
+  assert(!XP_WIFI_MUTEX.create() && !StaticSemaphore_t::live);
+  fail = false;
+  auto* first = static_cast<WifiMutex*>(XP_WIFI_MUTEX.create());
+  auto* second = static_cast<WifiMutex*>(XP_WIFI_MUTEX.create());
+  assert(first->handle == &first->storage && second->handle == &second->storage);
+  assert(first != second && StaticSemaphore_t::live == 2);
+  XP_WIFI_MUTEX.destroy(first);
+  assert(StaticSemaphore_t::live == 1);
+  XP_WIFI_MUTEX.destroy(second);
+  assert(!StaticSemaphore_t::live);
+}
+'''
 with tempfile.TemporaryDirectory(prefix='wifi-teardown-') as temporary:
-    path=Path(temporary)
-    (path/'test.cpp').write_text(program)
-    binary=path/'test'
-    subprocess.run([os.environ.get('CXX','c++'),'-std=c++20','-Wall','-Wextra','-Werror',str(path/'test.cpp'),'-o',str(binary)],check=True)
-    subprocess.run([str(binary)],check=True)
-print('Production Wi-Fi physical target teardown and idempotent release PASS')
+    path = Path(temporary)
+    (path / 'test.cpp').write_text(program)
+    binary = path / 'test'
+    subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-Wall', '-Wextra', '-Werror',
+                    str(path / 'test.cpp'), '-o', str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)

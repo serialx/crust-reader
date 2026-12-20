@@ -21,7 +21,6 @@
 #include "SdCardFontSystem.h"
 #include "SettingsList.h"
 #include "SilentRestart.h"
-#include "activities/network/WifiSelectionActivity.h"
 #include "activities/util/IntervalSelectionActivity.h"
 #include "components/OptionPopup.h"
 #include "components/UITheme.h"
@@ -296,17 +295,3 @@ const XpSectionPhysical XP_SECTION_PHYSICAL{
     PluginLocations::keepPlugin,
     pluginevents::prepareSubscriptions,
     pluginevents::releaseSubscriptions};
-
-std::unique_ptr<Activity> createSettingsChild(GfxRenderer& renderer, MappedInputManager& input, SettingAction action) {
-  switch (action) {
-    case SettingAction::Network: {
-      auto child = makeUniqueNoThrow<WifiSelectionActivity>(renderer, input, false);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-      if (child) child->setRestartHandoff();
-#endif
-      return child;
-    }
-    default:
-      return nullptr;
-  }
-}

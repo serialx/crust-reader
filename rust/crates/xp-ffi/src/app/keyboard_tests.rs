@@ -39,7 +39,6 @@ struct State {
     delivered: usize,
     cancelled: bool,
     paint_failure: bool,
-    wifi_mode: bool,
     wifi_initial: Vec<u8>,
     wifi_descriptors: Vec<(Vec<u8>, usize, u8)>,
     errors: Vec<(u8, Vec<u8>, Vec<u8>)>,
@@ -57,14 +56,12 @@ pub(super) fn allocate_shell(layout: AllocLayout) -> *mut u8 {
 use core::ptr;
 struct Context {
     keyboard: bool,
-    wifi: bool,
     entered: bool,
     text_locked: Cell<bool>,
 }
 fn context(keyboard: bool) -> *mut c_void {
     Box::into_raw(Box::new(Context {
         keyboard,
-        wifi: false,
         entered: false,
         text_locked: Cell::new(false),
     }))
@@ -84,9 +81,6 @@ unsafe extern "C" fn destroy(p: *mut c_void) {
             s.destroyed += 1;
         });
     } else {
-        if c.wifi {
-            super::wifi::tests::native_dropped();
-        }
         state(|s| s.parent_drops += 1);
     }
 }
@@ -134,33 +128,21 @@ pub(super) fn fixture(launch: &keyboard::Launch, initial: &mut resources::Text) 
 unsafe extern "C" fn old_render(_: *mut c_void, _: *mut abi::RenderToken) {
     panic!("legacy render")
 }
-unsafe extern "C" fn old_result(object: *mut c_void, sink: abi::ResultSink, context: *mut c_void) {
-    if unsafe { ctx(object).wifi } {
-        super::wifi::tests::with_result(object, sink, context);
-    } else {
-        panic!("legacy result");
-    }
+unsafe extern "C" fn old_result(_: *mut c_void, _: abi::ResultSink, _: *mut c_void) {
+    panic!("legacy result");
 }
-unsafe extern "C" fn delivery(parent: *mut c_void, result: *const c_void) {
-    if state(|s| s.wifi_mode) {
-        super::wifi::tests::legacy_deliver(parent, result);
-    } else {
-        panic!("native projection stub");
-    }
+unsafe extern "C" fn delivery(_: *mut c_void, _: *const c_void) {
+    panic!("native projection stub");
 }
 unsafe extern "C" fn shot(_: *const c_void, _: abi::ScreenshotSink, _: *mut c_void) {
     panic!("shot")
 }
 unsafe extern "C" fn facts(p: *const c_void, _: u8, _: u8) -> abi::LegacyFacts {
     abi::LegacyFacts {
-        kind: if unsafe { ctx(p.cast_mut()).wifi } {
-            abi::WIFI
-        } else {
-            255
-        },
+        kind: 255,
         reader: 0,
         remote_input: 0,
-        prevent_sleep: u8::from(unsafe { ctx(p.cast_mut()).keyboard || ctx(p.cast_mut()).wifi }),
+        prevent_sleep: u8::from(unsafe { ctx(p.cast_mut()).keyboard }),
         exclusive_storage: 0,
         skip_delay: 0,
         input_over_page: 0,
@@ -539,7 +521,6 @@ fn build_app_kind(wifi: bool) -> &'static App {
     runtime.touch_feedback = feedback;
     let mut epub = leaves::leaves();
     if wifi {
-        state(|s| s.wifi_mode = true);
         resources.header_draw = wifi_header;
         resources.footer_draw = wifi_footer;
         runtime.diagnostic = super::wifi::tests::diagnostic;
@@ -886,11 +867,6 @@ impl Services<Owner> for RustParent<'_> {
     }
 }
 
-pub(super) fn wifi_context() -> NonNull<c_void> {
-    let p = context(false);
-    unsafe { ctx(p).wifi = true };
-    NonNull::new(p).unwrap()
-}
 pub(super) fn wifi_parent(app: &App) {
     app.navigation
         .replace(app.adopt(context(false)).unwrap(), app);
@@ -918,9 +894,6 @@ pub(super) fn wifi_fail_keyboard(shell: bool) {
 }
 pub(super) fn wifi_descriptor() -> Vec<(Vec<u8>, usize, u8)> {
     state(|s| s.wifi_descriptors.clone())
-}
-pub(super) fn wifi_destroy(object: NonNull<c_void>) {
-    unsafe { destroy(object.as_ptr()) };
 }
 pub(super) fn wifi_received(text: Option<&[u8]>) {
     state(|s| {

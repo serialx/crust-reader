@@ -647,7 +647,6 @@ owned xp_native_join_network_handoff xp_native_width textm # Resolve glyphs for 
 owned xp_native_join_network_handoff xp_sd_font_prewarm font_sd # Prepare fonts for the saved selector.
 
 import xp_native_wifi_handoff # Transfer the displayed Wi-Fi operands before Settings restarts. No callbacks are passed.
-owned xp_native_wifi_handoff xp_app_event app # The temporary native row adapter references Activity's event vtable. Rebuilding only calls its layout and resource methods.
 owned xp_native_wifi_handoff xp_book_bidi_should_shape textm # Shape translated selector labels during reconstruction.
 owned xp_native_wifi_handoff xp_display_execute display # The shared presenter references display transport. Only the popup consumer installs the reconstructed rows.
 owned xp_native_wifi_handoff xp_display_execute_source display # The shared presenter references source transport. Only the popup consumer installs the reconstructed rows.

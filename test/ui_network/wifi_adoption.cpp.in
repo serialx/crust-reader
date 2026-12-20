@@ -12,22 +12,12 @@
 extern "C" void xp_app_test_activity_loop();
 extern "C" uint8_t xp_app_test_drain();
 
-struct ReaderActivity { bool inputOverPage() const { return false; } };
-struct Activity {
-  std::string name = "WifiSelection";
-  bool isReaderActivity() const { return false; }
-  ReaderActivity* readerControls() { return nullptr; }
-  bool acceptsRemoteInput() const { return false; }
-  bool preventAutoSleep() const { return true; }
-  bool requiresExclusiveStorageLoop() const { return false; }
-  bool skipLoopDelay() const { return false; }
-};
-template <typename T, typename... A>
-std::unique_ptr<T> makeUniqueNoThrow(A&&... args) {
-  return std::make_unique<T>(std::forward<A>(args)...);
-}
-#define LOG_ERR(...) ((void)0)
-@OWNERSHIP@
+extern "C" bool xp_app_test_install_wifi(bool autoConnect);
+bool failMutex = false;
+unsigned mutexDrops = 0;
+extern "C" const XpWifiMutex XP_WIFI_MUTEX{
+    []() -> void* { return failMutex ? nullptr : std::malloc(1); },
+    [](void* mutex) { ++mutexDrops; std::free(mutex); }};
 
 unsigned scans = 0, paints = 0, keyboardLaunches = 0, loads = 0;
 bool renderLocked = false, modelLocked = false, resourceLocked = false;
@@ -41,7 +31,6 @@ template <typename R, typename... A> struct Unexpected<R (*)(A...)> {
 extern "C" const XpWifiPhysical XP_WIFI_PHYSICAL = [] {
   XpWifiPhysical value{};
 @DEFAULTS@
-  value.allow_auto = [](void*) -> uint8_t { return false; };
   value.resource_lock = [](void*, uint8_t acquire) {
     assert(resourceLocked != bool(acquire));
     resourceLocked = acquire;
@@ -56,14 +45,12 @@ extern "C" const XpWifiPhysical XP_WIFI_PHYSICAL = [] {
     out->base.tab_height = 24;
     out->base.spacing = 8;
   };
-  value.height = [](void*, const char*, int32_t, uint8_t, uint8_t, int16_t) -> int32_t { return 20; };
   value.read_mac = [](uint8_t out[6]) -> int32_t { std::memset(out, 0, 6); return 0; };
   value.station_mode = [] {};
   value.disconnect = [] {};
   value.scan_begin = [] { ++scans; scanResult = -1; };
   value.scan_complete = []() -> int32_t { return scanResult; };
   value.scan_delete = [] { scanResult = -2; };
-  value.release_resources = [](void*) {};
   return value;
 }();
 
@@ -92,9 +79,6 @@ extern "C" void* xp_keyboard_launch() {
 }
 int main() {
   auto legacy = appTestLegacy();
-  legacy.facts = @FACTS@;
-  legacy.enter = [](void*) {};
-  legacy.destroy = [](void* p) { delete static_cast<OwnedLegacyActivity*>(p); };
   auto resources = appTestResources();
   wifiMetrics(resources);
   resources.paint_scene = [](const XpUiScene* scene, const XpUiPaint* paint) -> uint8_t {
@@ -108,16 +92,17 @@ int main() {
   runtime.model_lock = [] { assert(!modelLocked); modelLocked = true; };
   runtime.model_unlock = [] { assert(modelLocked); modelLocked = false; };
   auto epub = unexpectedEpubLeaves();
+  epub.log = [](uint8_t, XpAppText, XpAppText) {};
   epub.input_snapshot = [](XpUiInput* out) { *out = input; };
   epub.input_screen_point = [](uint8_t, int32_t*, int32_t*) -> uint8_t { return false; };
   const XpAppPlatform platform{&legacy, &resources, &runtime, &epub};
   XpAppCompatibility compatibility{};
   assert(xp_app_init(&platform, &compatibility) == XP_APP_OK);
-  auto native = ownLegacy(std::make_unique<Activity>());
-  XpAppEvent event{.kind = XP_APP_ADOPT_REPLACE};
-  event.value.adopt_replace = native.release();
-  assert(xp_app_event(&event) == XP_APP_ACCEPTED);
-  assert(scans == 1 && "Wi-Fi adoption must issue the initial scan");
+  failMutex = true;
+  assert(!xp_app_test_install_wifi(false) && scans == 0 && loads == 0);
+  failMutex = false;
+  assert(xp_app_test_install_wifi(false));
+  assert(scans == 1 && "Settings Wi-Fi must issue the initial scan");
   assert(loads == 1);
   scanResult = 0;
   xp_app_test_activity_loop();
@@ -127,5 +112,5 @@ int main() {
   input.released = XP_UI_CONFIRM;
   xp_app_test_activity_loop();
   assert(keyboardLaunches == 1 && "Confirm on the hidden row must launch the SSID keyboard");
-  std::puts("PASS real native identity -> Rust entry/scan/list publication -> Confirm keyboard launch");
+  std::puts("PASS direct Settings Wi-Fi -> Rust entry/scan/list publication -> Confirm keyboard launch");
 }

@@ -49,12 +49,9 @@ bool xp_wifi_presented_labels(void* owner, const XpUiCommand*, const XpWifiPrese
 void xp_wifi_replay_text(const XpUiCommand*, XpUiRect, const XpWifiPaintData*);
 void xp_native_wifi_forget(const void* slot);
 typedef struct {
-  uint8_t (*allow_auto)(void*);
   void (*resource_lock)(void*, uint8_t acquire);
-  void (*release_resources)(void*);
   // Raw theme, device and language values. Rust resolves touch rows and preview height.
   void (*screen_facts)(void*, XpUiWifiLayout*);
-  int32_t (*height)(void*, const char*, int32_t font, uint8_t bold, uint8_t lines, int16_t width);
   int32_t (*read_mac)(uint8_t out[6]);
   void (*station_mode)(void);
   void (*disconnect)(void);
@@ -74,20 +71,8 @@ typedef struct {
   void (*clock_mark_and_save)(void);
   void (*trusted_time_start)(void);
   void (*diagnostic)(XpWifiDiagnostic, XpAppText text, uint32_t bytes);
-  // Native result transport remains until ZC1 retires its ten parent callers.
-  void (*prepare_result_retire_zc1)(void*, uint8_t connected, XpAppText ssid, XpAppText ip);
 } XpWifiPhysical;
 extern const XpWifiPhysical XP_WIFI_PHYSICAL;
-
-// Synchronous loan from the Rust host. Native code reads the resource kind
-// and handle only. Rust owns adoption and the reader's result.
-typedef struct {
-  void* object;
-  bool reader;
-  bool adopted;
-  bool connected;
-  bool sync;
-} XpWifiBinding;
 
 typedef struct {
   void* (*create)(void);

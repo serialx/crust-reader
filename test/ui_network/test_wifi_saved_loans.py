@@ -16,20 +16,15 @@ p.add_argument('--archive', required=True)
 p.add_argument('--arduinojson', type=Path, required=True)
 p.add_argument('--mbedtls', type=Path, required=True)
 a = p.parse_args()
-manager = (ROOT / 'src/activities/ActivityManager.cpp').read_text()
-facts = manager.split('.facts = ', 1)[1].split(',\n      .with_result', 1)[0]
-ownership = (ROOT / 'src/activities/OwnedLegacyActivity.h').read_text()
-ownership = ownership[ownership.index('struct OwnedLegacyActivity {'):]
 header = (ROOT / 'rust/crates/xp-ffi/include/xp_network_owner.h').read_text()
 physical = header.split('} XpWifiPresentedText;', 1)[1].split('} XpWifiPhysical;', 1)[0]
 fields = re.findall(r'\(\*(\w+)\)', physical)
-assert len(fields) == 25
+assert len(fields) == 21
 addon = Path(__file__).with_name('wifi_saved_loans.cpp.in').read_text()
 prelude, main = addon.split('// MAIN\n')
 source = Path(__file__).with_name('wifi_adoption.cpp.in').read_text().split('#include <xp_wifi_store.h>', 1)[0]
 source = source.replace('extern "C" const XpWifiPhysical', prelude + '\nextern "C" const XpWifiPhysical')
 assignments = r'''
-  value.allow_auto = [](void*) -> uint8_t { return true; };
   value.connect = [](const char* ssid, const char* password, uint8_t usePassword) {
     assert(savedName == ssid && usePassword && savedPassword == password); ++connects;
   };
@@ -37,8 +32,6 @@ assignments = r'''
   value.diagnostic = [](XpWifiDiagnostic event, XpAppText, uint32_t) { hiddenSaved += event == XP_WIFI_LOG_HIDDEN_SAVED; };
 '''
 source = source.replace('  return value;\n}();', assignments + '\n  return value;\n}();') + main
-source = source.replace('@OWNERSHIP@', ownership).replace('@FACTS@', facts)
-source = source.replace('#define LOG_ERR(...) ((void)0)', '#include <Logging.h>')
 source = source.replace('@DEFAULTS@', '\n'.join(
     f'  value.{name} = &Unexpected<decltype(value.{name})>::call;' for name in fields))
 with tempfile.TemporaryDirectory(prefix='wifi-saved-native-') as tmp:

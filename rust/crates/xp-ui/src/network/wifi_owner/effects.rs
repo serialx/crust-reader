@@ -480,10 +480,7 @@ impl<'a, H: Host> Call<'a, H> {
             Complete => {
                 {
                     let _guard = o.resource();
-                    let r = unsafe { &*o.owned() };
-                    let n = r.ip.iter().position(|b| *b == 0).unwrap_or(15);
-                    o.host
-                        .prepare_result(value as u8, r.selected.as_bytes(), &r.ip[..n]);
+                    o.host.prepare_result(value != 0);
                 }
                 o.host.complete();
             }

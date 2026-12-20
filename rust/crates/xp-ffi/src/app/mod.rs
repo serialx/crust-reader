@@ -551,9 +551,6 @@ impl App {
         if facts.kind == abi::NETWORK_MODE {
             return network_modes::create(object).map(Owner::NetworkModes);
         }
-        if facts.kind == abi::WIFI {
-            return wifi::create(object).map(Owner::Wifi);
-        }
         let reader = facts.reader != 0;
         Some(Owner::Legacy {
             object,
@@ -1319,9 +1316,6 @@ impl Services<Owner> for App {
                 });
             }
             Target::Wifi(wifi) => match wifi::result_source(wifi) {
-                wifi::ResultSource::Legacy(object) => invoke(self, object, |result| {
-                    consume(ActivityResult::Legacy(result))
-                }),
                 #[cfg(not(feature = "app-test"))]
                 wifi::ResultSource::Sync { cancelled } => {
                     #[cfg(all(feature = "sd-font-catalog", not(any(feature = "app-test", test))))]
@@ -1619,12 +1613,6 @@ unsafe extern "C" fn screenshot_info(sink: abi::ScreenshotSink, context: *mut c_
                     )
                 };
                 return;
-            }
-            Some(Target::Wifi(wifi)) => {
-                if let wifi::ResultSource::Legacy(object) = wifi::result_source(wifi) {
-                    unsafe { (app.legacy.screenshot_info)(object.as_ptr(), sink, context) };
-                    return;
-                }
             }
             #[cfg(not(feature = "app-test"))]
             Some(Target::Xtc(s)) => {

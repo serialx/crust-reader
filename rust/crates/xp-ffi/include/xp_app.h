@@ -94,7 +94,6 @@ enum {
   XP_APP_KEYBOARD,
   XP_APP_WIFI,
   XP_APP_SETTINGS_SECTION,
-  XP_APP_SETTINGS_CHILD,
 };
 typedef struct {
   XpAppText path;
@@ -119,7 +118,6 @@ typedef struct {
     const XpAppKeyboardLaunch* keyboard;
     uint32_t opds_server;
     uint8_t settings_section;
-    uint8_t settings_action;
     uint8_t transfer_join_network;
     uint8_t sleep_from_timeout;
   } value;

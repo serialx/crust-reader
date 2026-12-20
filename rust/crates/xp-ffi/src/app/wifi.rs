@@ -32,42 +32,46 @@ enum Child {
     Auth,
     Transfer,
     Calibre,
-}
-#[repr(C)]
-struct Binding {
-    object: NonNull<c_void>,
-    reader: bool,
-    adopted: Cell<bool>,
-    connected: Cell<bool>,
-    child: Child,
-}
-impl Binding {
-    fn legacy(object: NonNull<c_void>) -> Self {
-        Self {
-            object,
-            reader: false,
-            adopted: Cell::new(false),
-            connected: Cell::new(false),
-            child: Child::Reader,
-        }
-    }
+    Settings,
 }
 pub(super) type Wifi = wifi_owner::Wifi<NativeHost>;
-#[repr(C)]
 pub(super) struct NativeHost {
     app: &'static App,
-    binding: Binding,
+    mutex: NonNull<c_void>,
+    child: Child,
+    connected: Cell<Option<bool>>,
 }
 impl Drop for NativeHost {
     fn drop(&mut self) {
-        if self.binding.reader {
-            unsafe { (XP_WIFI_MUTEX.destroy)(self.binding.object.as_ptr()) };
-        } else if self.binding.adopted.get() {
-            unsafe { (self.app.legacy.destroy)(self.binding.object.as_ptr()) };
-        }
+        unsafe { (XP_WIFI_MUTEX.destroy)(self.mutex.as_ptr()) };
     }
 }
 impl NativeHost {
+    fn new(child: Child) -> Option<Self> {
+        Some(Self {
+            app: app()?,
+            mutex: NonNull::new(unsafe { (XP_WIFI_MUTEX.create)() })?,
+            child,
+            connected: Cell::new(None),
+        })
+    }
+    #[cfg(any(
+        test,
+        all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "simple-band-compare")
+        )
+    ))]
+    fn handoff(&self) -> bool {
+        match self.child {
+            // Settings restarts after either result, but not when replaced mid-visit.
+            Child::Settings => self.connected.get().is_some(),
+            Child::Reader => self.connected.get() == Some(true),
+            Child::Sync | Child::Calibre => self.connected.get() != Some(true),
+            Child::Auth | Child::Transfer => false,
+        }
+    }
     fn log_activity(&self, message: &[u8]) {
         unsafe {
             (self.app.epub.log)(
@@ -78,20 +82,15 @@ impl NativeHost {
         };
     }
     fn facts(&self) -> abi::LegacyFacts {
-        if self.binding.reader {
-            return abi::LegacyFacts {
-                kind: abi::WIFI,
-                prevent_sleep: 1,
-                reader: 0,
-                remote_input: 0,
-                exclusive_storage: 0,
-                skip_delay: 0,
-                input_over_page: 0,
-            };
+        abi::LegacyFacts {
+            kind: abi::WIFI,
+            prevent_sleep: 1,
+            reader: 0,
+            remote_input: 0,
+            exclusive_storage: 0,
+            skip_delay: 0,
+            input_over_page: 0,
         }
-        let facts = unsafe { (self.app.legacy.facts)(self.binding.object.as_ptr(), 0, 0) };
-        debug_assert_eq!(facts.kind, abi::WIFI);
-        facts
     }
 }
 unsafe impl Host for NativeHost {
@@ -116,38 +115,24 @@ unsafe impl Host for NativeHost {
         unsafe { &XP_WIFI_PHYSICAL }
     }
     fn object(&self) -> *mut c_void {
-        // Physical calls borrow this stable binding synchronously and read
-        // only object and reader. No leaf may retain or mutate the binding.
-        core::ptr::from_ref(&self.binding).cast_mut().cast()
+        self.mutex.as_ptr()
+    }
+    fn allow_auto(&self) -> bool {
+        self.child != Child::Settings
     }
     fn height(&self, text: &CStr, font: i32, bold: u8, lines: u8, width: i16) -> i32 {
-        if self.binding.reader {
-            return i32::from(unsafe {
-                self.app.resources.wrapped_height(
-                    abi::Text::from_bytes(text.to_bytes()),
-                    font,
-                    width,
-                    bold,
-                    lines,
-                )
-            });
-        }
-        unsafe { (self.physical().height)(self.object(), text.as_ptr(), font, bold, lines, width) }
-    }
-    fn prepare_result(&self, connected: u8, ssid: &[u8], ip: &[u8]) {
-        if self.binding.reader {
-            self.binding.connected.set(connected != 0);
-            return;
-        }
-        use xp_ui::network::wifi_physical::Bytes;
-        unsafe {
-            (self.physical().prepare_result_retire_zc1)(
-                self.object(),
-                connected,
-                Bytes::from_slice(ssid),
-                Bytes::from_slice(ip),
+        i32::from(unsafe {
+            self.app.resources.wrapped_height(
+                abi::Text::from_bytes(text.to_bytes()),
+                font,
+                width,
+                bold,
+                lines,
             )
-        };
+        })
+    }
+    fn prepare_result(&self, connected: bool) {
+        self.connected.set(Some(connected));
     }
     unsafe fn paint_label(
         &self,
@@ -180,18 +165,10 @@ unsafe impl Host for NativeHost {
         unsafe { (self.app.runtime.render_unlock)(token) };
     }
     fn enter(&self) {
-        if self.binding.reader {
-            self.log_activity(b"Entering activity: WifiSelection");
-            return;
-        }
-        unsafe { (self.app.legacy.enter)(self.binding.object.as_ptr()) };
+        self.log_activity(b"Entering activity: WifiSelection");
     }
     fn exit(&self) {
-        if self.binding.reader {
-            self.log_activity(b"Exiting activity: WifiSelection");
-            return;
-        }
-        unsafe { (self.app.legacy.exit)(self.binding.object.as_ptr()) };
+        self.log_activity(b"Exiting activity: WifiSelection");
     }
     fn now(&self) -> u32 {
         unsafe { (self.app.runtime.now_ms)() }
@@ -318,17 +295,11 @@ mod present {
     unsafe extern "C" fn xp_wifi_rebuild_origin(
         origin: &Origin,
         text: &PresentedText,
-        object: NonNull<c_void>,
         commands: *mut Command,
         count: &mut u16,
     ) -> *mut Wifi {
-        let Some(app) = app() else {
-            return core::ptr::null_mut();
-        };
-        let Some(view) = Wifi::try_new(NativeHost {
-            app,
-            binding: Binding::legacy(object),
-        }) else {
+        // The temporary owner never enters Wi-Fi. It lends labels until freeze returns.
+        let Some(view) = new_picker(Child::Settings) else {
             return core::ptr::null_mut();
         };
         let commands = unsafe { core::slice::from_raw_parts_mut(commands, usize::from(*count)) };
@@ -373,29 +344,34 @@ mod present {
         false
     }
 }
-#[inline(never)]
-pub(super) fn create(object: NonNull<c_void>) -> Option<StableOwner<Wifi>> {
-    let owner = Wifi::try_new(NativeHost {
-        app: app()?,
-        binding: Binding::legacy(object),
-    })?;
-    let owner = StableOwner::from(owner);
-    owner.host().binding.adopted.set(true);
-    Some(owner)
+pub(super) fn settings_child() -> Option<super::Owner> {
+    direct_child(Child::Settings)
 }
+
+#[cfg(feature = "app-test")]
+#[no_mangle]
+extern "C" fn xp_app_test_install_wifi(auto: bool) -> bool {
+    let Some(app) = app() else { return false };
+    let Some(owner) = (if auto { for_reader() } else { settings_child() }) else {
+        return false;
+    };
+    app.navigation.replace(owner, app);
+    true
+}
+
 /// CatalogActivity's Wi-Fi picker: SyncWifi(cancelled), no popup handoff.
 #[cfg(not(feature = "app-test"))]
 pub(super) fn catalog_child() -> Option<super::Owner> {
-    reader_child(Child::Auth)
+    direct_child(Child::Auth)
 }
 #[inline(never)]
 pub(super) fn for_reader() -> Option<super::Owner> {
-    reader_child(Child::Reader)
+    direct_child(Child::Reader)
 }
 
 #[cfg(not(feature = "app-test"))]
 pub(super) fn sync_child() -> Option<super::Owner> {
-    reader_child(Child::Sync)
+    direct_child(Child::Sync)
 }
 
 pub(crate) fn push_sync_wifi() {
@@ -407,7 +383,7 @@ pub(in crate::app) fn push_auth_wifi() {
 }
 fn push_wifi(child: Child) {
     let Some(app) = app() else { return };
-    let Some(owner) = reader_child(child) else {
+    let Some(owner) = direct_child(child) else {
         return;
     };
     app.input.borrow_mut().reset();
@@ -415,26 +391,19 @@ fn push_wifi(child: Child) {
 }
 
 #[inline(never)]
-fn reader_child(child: Child) -> Option<super::Owner> {
-    let app = app()?;
-    let object = NonNull::new(unsafe { (XP_WIFI_MUTEX.create)() })?;
-    // try_new drops the host (and its private mutex) even on allocation failure.
-    let owner = Wifi::try_new(NativeHost {
-        app,
-        binding: Binding {
-            object,
-            reader: true,
-            child,
-            adopted: Cell::new(false),
-            connected: Cell::new(false),
-        },
-    })?;
+fn new_picker(child: Child) -> Option<super::alloc::boxed::Box<Wifi>> {
+    // try_new drops the host and its mutex even on allocation failure.
+    Wifi::try_new(NativeHost::new(child)?)
+}
+
+fn direct_child(child: Child) -> Option<super::Owner> {
+    let owner = new_picker(child)?;
     Some(super::Owner::Wifi(StableOwner::from(owner)))
 }
 
 #[cfg(all(feature = "sd-font-catalog", not(any(feature = "app-test", test))))]
 pub(super) fn transfer(calibre: bool) -> Option<super::Owner> {
-    reader_child(if calibre {
+    direct_child(if calibre {
         Child::Calibre
     } else {
         Child::Transfer
@@ -442,20 +411,17 @@ pub(super) fn transfer(calibre: bool) -> Option<super::Owner> {
 }
 
 pub(super) enum ResultSource {
-    Legacy(NonNull<c_void>),
     Reader { cancelled: bool },
     Sync { cancelled: bool },
 }
 #[inline(never)]
 pub(super) fn result_source(target: NonNull<Wifi>) -> ResultSource {
-    let binding = &unsafe { target.as_ref() }.host().binding;
-    let cancelled = !binding.connected.get();
-    if binding.child != Child::Reader {
-        ResultSource::Sync { cancelled }
-    } else if binding.reader {
+    let host = unsafe { target.as_ref() }.host();
+    let cancelled = host.connected.get() != Some(true);
+    if host.child == Child::Reader {
         ResultSource::Reader { cancelled }
     } else {
-        ResultSource::Legacy(binding.object)
+        ResultSource::Sync { cancelled }
     }
 }
 #[inline(never)]
@@ -476,22 +442,10 @@ pub(super) fn exit(target: NonNull<Wifi>) {
     ))]
     {
         extern "C" {
-            fn xp_native_wifi_handoff(object: *mut c_void, slot: *mut c_void);
+            fn xp_native_wifi_handoff(slot: *mut c_void);
         }
-        // Loan recovery resumes a popup on connection. Sync needs the
-        // picker as a replay source only on cancellation (PopupAfter::Cancel).
-        let object =
-            match result_source(target) {
-                ResultSource::Legacy(object) => Some(object.as_ptr()),
-                ResultSource::Reader { cancelled: false }
-                | ResultSource::Sync { cancelled: true } => Some(core::ptr::null_mut()),
-                ResultSource::Reader { cancelled: true }
-                | ResultSource::Sync { cancelled: false } => None,
-            };
-        if let Some(object) =
-            object.filter(|_| !matches!(wifi.host().binding.child, Child::Auth | Child::Transfer))
-        {
-            unsafe { xp_native_wifi_handoff(object, wifi.presentation_storage()) };
+        if wifi.host().handoff() {
+            unsafe { xp_native_wifi_handoff(wifi.presentation_storage()) };
         }
     }
     wifi.exit();
@@ -513,8 +467,6 @@ pub(super) fn keyboard_returned(target: NonNull<Wifi>, result: &mut Option<keybo
 }
 #[cfg(target_pointer_width = "32")]
 const _: () = {
-    assert!(core::mem::size_of::<Binding>() == 8);
-    assert!(core::mem::offset_of!(Binding, reader) == 4);
     assert!(core::mem::size_of::<NativeHost>() == 12);
     assert!(core::mem::size_of::<Wifi>() == 748);
     assert!(core::mem::align_of::<Wifi>() == 4);
@@ -526,7 +478,7 @@ pub(super) mod tests;
 pub(super) fn transfer_result(target: NonNull<Wifi>, consume: impl FnOnce(super::ActivityResult)) {
     let wifi = unsafe { target.as_ref() };
     let mut network = super::transfer::Network::default();
-    if matches!(wifi.host().binding.child, Child::Transfer | Child::Calibre) {
+    if matches!(wifi.host().child, Child::Transfer | Child::Calibre) {
         wifi.connection(&mut network.ssid, &mut network.ip);
         consume(super::ActivityResult::TransferWifi(NonNull::from(
             &mut network,

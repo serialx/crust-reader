@@ -194,9 +194,13 @@ unsafe fn flow(services: &abi::Resources, c: &Command, clip: Rect, data: &PaintD
     let mut line = *c;
     line.max_lines = 1;
     line.align = 0;
-    for (i, rect) in lines[..count].iter().enumerate() {
-        line.rect = *rect;
-        services.draw_text(&line, clip, label_text(data.labels[i + 1]));
+    if count > 0 {
+        line.rect = lines[0];
+        services.draw_text(&line, clip, label_text(data.labels[1]));
+    }
+    if count > 1 {
+        line.rect = lines[1];
+        services.draw_text(&line, clip, label_text(data.labels[2]));
     }
 }
 

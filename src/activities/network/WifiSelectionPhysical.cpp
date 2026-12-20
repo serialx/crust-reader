@@ -1,15 +1,15 @@
 #include <HalClock.h>
 #include <I18n.h>
+#include <Memory.h>
 #include <TrustedTime.h>
 #include <WiFi.h>
 #include <esp_mac.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include <xp_network_owner.h>
 
-#include <string_view>
-
 #include "CrossPointSettings.h"
-#include "WifiSelectionActivity.h"
-#include "activities/OwnedLegacyActivity.h"
+#include "MappedInputManager.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
 
@@ -29,47 +29,17 @@ const XpWifiMutex XP_WIFI_MUTEX = {
 };
 
 struct WifiPhysical {
-  static const XpWifiBinding& binding(const void* o) { return *static_cast<const XpWifiBinding*>(o); }
-  static WifiSelectionActivity& legacy(const void* o) {
-    return *static_cast<WifiSelectionActivity*>(nativeActivity(binding(o).object));
-  }
-  struct Screen {
-    GfxRenderer& renderer;
-    MappedInputManager& mappedInput;
-  };
-  static Screen get(const void* o) {
-    if (binding(o).reader) return {renderer, mappedInputManager};
-    auto& activity = legacy(o);
-    return {activity.renderer, activity.mappedInput};
-  }
-  static std::string_view view(XpAppText s) {
-    return s.len ? std::string_view(reinterpret_cast<const char*>(s.data), s.len) : std::string_view();
-  }
   static void screenFacts(void*, XpUiWifiLayout*);
   static void diagnostic(XpWifiDiagnostic, XpAppText, uint32_t);
   static constexpr XpWifiPhysical table() {
-    return {[](void* o) -> uint8_t { return binding(o).reader || legacy(o).allowAutoConnect; },
-            [](void* o, uint8_t acquire) {
-              auto mutex =
-                  binding(o).reader ? static_cast<WifiMutex*>(binding(o).object)->handle : legacy(o).resourceMutex;
+    return {[](void* o, uint8_t acquire) {
+              auto mutex = static_cast<WifiMutex*>(o)->handle;
               if (acquire)
                 xSemaphoreTake(mutex, portMAX_DELAY);
               else
                 xSemaphoreGive(mutex);
             },
-            [](void* o) {
-              if (!binding(o).reader) legacy(o).releaseResources();
-            },
             screenFacts,
-            [](void* o, const char* text, int32_t font, uint8_t bold, uint8_t lines, int16_t width) -> int32_t {
-              auto& target = legacy(o).textTarget;
-              target.setFont(3, font);
-              freeink::ui::TextStyle style;
-              style.font = 3;
-              style.bold = bold;
-              style.maxLines = lines;
-              return freeink::ui::measureWrappedText(target, text, style, width).height;
-            },
             [](uint8_t out[6]) -> int32_t {
               const auto result = esp_read_mac(out, ESP_MAC_WIFI_STA);
               if (result != ESP_OK) LOG_ERR("WIFI", "Failed to read station MAC (err=%d)", static_cast<int>(result));
@@ -131,39 +101,26 @@ struct WifiPhysical {
             []() -> uint8_t { return halClock.syncFromNTP(); },
             [] { SETTINGS.clockHasBeenSynced = 1; },
             [] { trustedtime::startSync(); },
-            diagnostic,
-            [](void* o, uint8_t connected, XpAppText ssid, XpAppText ip) {
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-              auto& activity = legacy(o);
-              using After = WifiSelectionActivity::PopupAfter;
-              activity.returningToPopup = activity.popupAfter == After::AnyResult ||
-                                          activity.popupAfter == (connected ? After::Connect : After::Cancel);
-#endif
-              ActivityResult result;
-              result.isCancelled = !connected;
-              if (connected) result.data = WifiResult{true, std::string(view(ssid)), std::string(view(ip))};
-              legacy(o).setResult(std::move(result));
-            }};
+            diagnostic};
   }
 };
 const XpWifiPhysical XP_WIFI_PHYSICAL = WifiPhysical::table();
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
 static_assert(sizeof(XpWifiPaintData) == 20);
-static_assert(sizeof(XpWifiPhysical) == 100);
+static_assert(sizeof(XpWifiPhysical) == 84);
 #endif
 
-void WifiPhysical::screenFacts(void* object, XpUiWifiLayout* out) {
-  const auto self = get(object);
+void WifiPhysical::screenFacts(void*, XpUiWifiLayout* out) {
   const auto& m = UITheme::getInstance().getMetrics();
   const auto fonts = uiScaleSpec();
   freeink::ui::DeviceContext device;
-  device.width = self.renderer.getScreenWidth();
-  device.height = self.renderer.getScreenHeight();
+  device.width = renderer.getScreenWidth();
+  device.height = renderer.getScreenHeight();
   int top, right, bottom, left;
-  self.renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
   device.safeArea = {static_cast<int16_t>(top), static_cast<int16_t>(right), static_cast<int16_t>(bottom),
                      static_cast<int16_t>(left)};
-  const auto safe = UITheme::getInstance().getScreenSafeArea(self.renderer, true, false);
+  const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   XpUiWifiLayout layout{};
   auto& b = layout.base;
   b.list.screen = {0, 0, device.width, device.height};
@@ -187,7 +144,7 @@ void WifiPhysical::screenFacts(void* object, XpUiWifiLayout* out) {
   b.tab_height = m.tabBarHeight;
   b.spacing = m.verticalSpacing;
   b.side_padding = m.contentSidePadding;
-  b.touch = self.mappedInput.hasTouch();
+  b.touch = mappedInputManager.hasTouch();
   b.fixed_font = UI_10_FONT_ID;
   b.help_font = SMALL_FONT_ID;
   layout.legacy_body_font = UI_12_FONT_ID;

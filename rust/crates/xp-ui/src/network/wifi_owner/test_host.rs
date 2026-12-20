@@ -166,6 +166,18 @@ unsafe impl Host for TestHost {
             }
         }
     }
+    fn allow_auto(&self) -> bool {
+        self.0.auto.get()
+    }
+    fn height(&self, text: &CStr, _: i32, _: u8, lines: u8, width: i16) -> i32 {
+        let n = text.to_bytes().len() as i32 * 8;
+        ((n + i32::from(width).max(1) - 1) / i32::from(width).max(1)).min(i32::from(lines).max(1))
+            * 20
+    }
+    fn prepare_result(&self, connected: bool) {
+        self.0.event("result");
+        self.0.data.borrow_mut().results.push(connected);
+    }
     fn physical(&self) -> &Physical {
         &PHYSICAL
     }
@@ -350,18 +362,11 @@ macro_rules! c {
     }};
 }
 static PHYSICAL: Physical = Physical {
-    allow_auto: c!(a0: *mut c_void; u8; |_| current().auto.get().into()),
     resource_lock: resource,
-    release_resources: c!(a0: *mut c_void; (); |_| current().event("sdk_release")),
     screen_facts: c!(a0: *mut c_void, a1: *mut wifi_view::Layout; (); |_, out| {
         let f = current();
         f.layout_reads.set(f.layout_reads.get() + 1);
         unsafe { out.write(f.layout.get()) }
-    }),
-    height: c!(a0: *mut c_void, a1: *const c_char, a2: i32, a3: u8, a4: u8, a5: i16; i32; |_, text, _, _, lines, width| {
-        let n = unsafe { CStr::from_ptr(text) }.to_bytes().len() as i32 * 8;
-        ((n + i32::from(width).max(1) - 1) / i32::from(width).max(1)).min(i32::from(lines).max(1))
-            * 20
     }),
     read_mac: c!(a0: *mut u8; i32; |out| {
         unsafe { ptr::copy_nonoverlapping([0, 1, 2, 3, 4, 255].as_ptr(), out, 6) };
@@ -419,10 +424,6 @@ static PHYSICAL: Physical = Physical {
             Diagnostic::InvalidScene => "invalid_scene",
             _ => "diagnostic",
         })
-    }),
-    prepare_result_retire_zc1: c!(a0: *mut c_void, a1: u8, a2: Bytes, a3: Bytes; (); |_, connected, _, _| {
-        current().event("result");
-        current().data.borrow_mut().results.push(connected != 0);
     }),
 };
 use core::ffi::{c_char, CStr};

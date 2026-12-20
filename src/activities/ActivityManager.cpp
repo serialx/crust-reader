@@ -30,7 +30,6 @@
 #include "fontIds.h"
 #include "reader/ReaderActivity.h"
 #include "reader/RustEpubResources.h"
-#include "settings/SettingsActivity.h"
 
 static portMUX_TYPE activityManagerSpinlock = portMUX_INITIALIZER_UNLOCKED;
 static portMUX_TYPE appModelSpinlock = portMUX_INITIALIZER_UNLOCKED;
@@ -71,8 +70,6 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
           switch (launch->kind) {
             case XP_APP_SLEEP:
               return makeUniqueNoThrow<SleepActivity>(renderer, input, launch->value.sleep_from_timeout != 0);
-            case XP_APP_SETTINGS_CHILD:
-              return createSettingsChild(renderer, input, static_cast<SettingAction>(launch->value.settings_action));
             default:
               return nullptr;
           }
@@ -93,10 +90,7 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
         // Adoption reads facts before publication; identity then stays immutable.
         if (!owner.identified) {
           const auto& name = activity->name;
-          if (name == "Settings")
-            owner.kind = XP_APP_SETTINGS;
-          else if (name == "WifiSelection")
-            owner.kind = XP_APP_WIFI;
+          if (name == "Settings") owner.kind = XP_APP_SETTINGS;
           owner.reader = activity->isReaderActivity();
 
           owner.identified = true;

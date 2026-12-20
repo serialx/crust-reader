@@ -74,6 +74,18 @@
       "consumers": [
         "native_sources.py"
       ]
+    },
+    {
+      "file": "DialogPush.cpp.txt",
+      "source": "src/activities/Activity.cpp",
+      "revision": "2d9188062e152b65347f0e6807e3d9317bbe887f",
+      "lines": "25-33,41-48",
+      "bytes": 750,
+      "sha256": "02be917efabab8b227b53a34aa6d9a6e99ddb0ee8dd370805d0f2200d08cb536",
+      "consumers": [
+        "native_sources.py",
+        "library_rejection.py"
+      ]
     }
   ],
   "deletion": "Delete any input when its named parity/source-contract consumer is retired."

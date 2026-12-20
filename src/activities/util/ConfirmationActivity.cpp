@@ -1,24 +1,11 @@
 #include "ConfirmationActivity.h"
-ConfirmationActivity::ConfirmationActivity(GfxRenderer&, MappedInputManager&, const std::string& heading,
-                                           const std::string& body, const std::string& cancelLabel,
-                                           const std::string& confirmLabel)
-    : heading(heading), body(body), cancelLabel(cancelLabel), confirmLabel(confirmLabel) {}
-XpDialogLaunch ConfirmationActivity::launch() const {
-  const auto text = [](const std::string& s) {
-    return XpAppText{reinterpret_cast<const uint8_t*>(s.data()), s.size()};
-  };
-  XpDialogLaunch out{};
-  out.kind = XP_DIALOG_CONFIRMATION;
-  out.heading = text(heading);
-  out.body = text(body);
-  out.cancel = text(cancelLabel);
-  out.confirm = text(confirmLabel);
-  return out;
-}
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include <I18n.h>
 #include <Memory.h>
+#include <xp_dialog.h>
+
+#include <cstring>
 
 #include "activities/reader/RustReaderDrawing.h"
 #include "components/ListBandPresentation.h"

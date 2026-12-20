@@ -42,9 +42,9 @@ assert 'void render(RenderLock&&) override {}' in texts['FullScreenMessageActivi
 assert ': RustActivityAdapter("FullScreenMessage"' in texts['FullScreenMessageActivity.h']
 cmake = (HERE / 'CMakeLists.txt').read_text()
 assert not re.search(r'(?:include_directories|add_executable|add_library)[^)]*native_oracle', cmake, re.S)
-print(f"8 native contracts, {sum(row['bytes'] for row in manifest['inputs'])} frozen bytes")
+print(f"{len(manifest['inputs'])} native contracts, {sum(row['bytes'] for row in manifest['inputs'])} frozen bytes")
 
-# Execute the exact native interception and scalar projection bodies. Unrelated
+# Execute the frozen native interception and the current scalar projection. Unrelated
 # hardware and constructors are replaced by counted objects, never screen policy.
 import subprocess
 import tempfile
@@ -59,7 +59,7 @@ def method(path, signature):
         end += 1
     return source[start:end]
 projection = method('src/activities/util/DialogActivity.cpp', 'void xp_dialog_deliver(')
-push = method('src/activities/Activity.cpp', 'void Activity::startActivityForResult(std::unique_ptr<DialogActivity>')
+push = method('test/ui_utility/native_oracle/DialogPush.cpp.txt', 'void Activity::startActivityForResult(std::unique_ptr<DialogActivity>')
 source = r'''#include <cassert>
 #include <memory>
 #include <string>

@@ -11,18 +11,13 @@
 
 #include "CrossPointSettings.h"
 #include "KeyboardLayoutSet.h"
+#include "MappedInputManager.h"
+#include "activities/ActivityResult.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
 extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
-
-XpAppKeyboardLaunch KeyboardEntryActivity::launch() const {
-  return {{reinterpret_cast<const uint8_t*>(title.data()), title.size()},
-          {reinterpret_cast<const uint8_t*>(initialText.data()), initialText.size()},
-          maxLength,
-          static_cast<uint8_t>(inputType)};
-}
 
 KeyboardHardware::~KeyboardHardware() {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3

@@ -1,0 +1,18 @@
+__attribute__((noinline)) void cancelRejectedDialog(Activity& parent, ActivityResultHandler& slot) {
+  // Rejection has destroyed the child; the published parent remains current.
+  auto rejected = std::move(slot);
+  slot = nullptr;
+  ActivityResult cancelled;
+  cancelled.isCancelled = true;
+  if (rejected) rejected(cancelled);
+  parent.requestUpdate();
+}
+
+void Activity::startActivityForResult(std::unique_ptr<DialogActivity> dialog, ActivityResultHandler resultHandler) {
+  this->resultHandler = std::move(resultHandler);
+  if (!dialog) return;
+  const auto launch = dialog->launch();
+  const bool accepted = xp_app_dialog_push(&launch) == XP_DIALOG_ACCEPTED;
+  dialog.reset();
+  if (!accepted) cancelRejectedDialog(*this, this->resultHandler);
+}

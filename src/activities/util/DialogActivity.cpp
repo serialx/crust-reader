@@ -1,5 +1,7 @@
-#include "DialogActivity.h"
+#include <Logging.h>
+#include <xp_dialog.h>
 
+#include "activities/ActivityResult.h"
 #include "activities/reader/RustReaderDrawing.h"
 
 extern GfxRenderer renderer;

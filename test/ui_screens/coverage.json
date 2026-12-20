@@ -696,7 +696,7 @@
       "reason": "SD error paint only. The early return at src/main.cpp:1021 skips power suppression. The emulator stops before loop handles the held power key."
     },
     {
-      "source": "src/activities/util/IntervalSelectionActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/settings.rs",
       "status": "captured",
       "groups": [
         "display"

@@ -178,8 +178,7 @@ source = source.replace('template<class T,class... A>', 'struct OwnedLegacyActiv
 source = source.replace('// OWNER', owner[owner.index('struct OwnedLegacyActivity {'):])
 source = source.replace('// DECLARATION', push[:push.index('{')].replace('ActivityManager::', '') + ';')
 source = source.replace('// PUSH', push)
-source = source.replace('// START', method('src/activities/Activity.cpp', '__attribute__((noinline)) void cancelRejectedDialog(')
-                        + '\n' + method('src/activities/Activity.cpp', 'void Activity::startActivityForResult(std::unique_ptr<DialogActivity>'))
+source = source.replace('// START', (ROOT / 'test/ui_utility/native_oracle/DialogPush.cpp.txt').read_text())
 source = source.replace('// LIBRARY', '\n'.join(method('test/home_ui/native_library.inc', 'void LibraryListActivity::'+n+'(')
                                                for n in ['promptRemoveRecentBook', 'promptDeleteBookByPath', 'promptDeleteBook']))
 with tempfile.TemporaryDirectory() as tmp:

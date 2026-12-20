@@ -124,15 +124,17 @@ extern "C" void* xp_native_details_pages(void* raw) {
   return &pages;
 }
 extern "C" void xp_native_details_first(void* raw) { static_cast<Surface*>(raw)->pages.resize(1); }
-extern "C" void xp_native_details_forget(void* raw) {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+extern "C" void xp_native_details_forget(void* raw) {
   auto& receipt = static_cast<Surface*>(raw)->detailReceipt;
   if (receipt) {
     renderer.forgetPresentation(&receipt->source);
     receipt.reset();
   }
-#endif
 }
+#else
+extern "C" void xp_native_details_forget(void*) {}
+#endif
 #if !FREEINK_BAND_ONLY
 extern "C" bool xp_native_details_buffered(void* raw, const XpUiScene* scene, const char* const* labels) {
   auto& s = *static_cast<Surface*>(raw);

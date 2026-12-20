@@ -125,6 +125,8 @@ bool captureSuspendedList(GfxRenderer&, const XpUiCommand* commands, const ListB
   return !reject && describe(r.source.owner, commands[2], leaf) && !strcmp(leaf.labels[0], "last");
 }
 struct RustActivityAdapter {
+  static bool replayFrame(GfxRenderer&, const XpUiBuffer&, const ListBandPresentation::Receipt&, const XpUiPaint&,
+                          ListBandPresentation::Freeze, PresentationSource::Use, void*, DetachedRows*);
   static bool preparePaintedList(ListBandPresentation&, const XpUiScene&, XpPaintedList&);
   static bool replayRecordedList(void*, PresentationSource::Use, void*, DetachedRows*, bool);
   static bool captureDialogUnderlay(const PresentationSource*, DetachedRows&);

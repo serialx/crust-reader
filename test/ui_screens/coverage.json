@@ -127,11 +127,6 @@
       "reason": "Native SD, LCP, settings and log leaves of the Rust OPDS browser; network transactions are not exercised."
     },
     {
-      "source": "src/activities/util/DetailsLaunch.cpp",
-      "status": "shared-implementation",
-      "reason": "Creates the native details page for Rust catalogs after an online response; no offline capture reaches it. The details fixtures build DetailsActivity directly."
-    },
-    {
       "source": "src/activities/boot_sleep/StartupResources.cpp",
       "status": "shared-implementation",
       "groups": [
@@ -696,14 +691,14 @@
       "activity": "Confirmation"
     },
     {
-      "source": "src/activities/util/DetailsActivity.cpp",
+      "source": "src/activities/util/DetailsSurface.cpp",
       "status": "fixture-entry",
       "groups": [
         "fixture-details-plain",
         "fixture-details-html",
         "fixture-details-cover"
       ],
-      "reason": "Local ui_oracle fixture supplies public DetailsSpec; captures plain/HTML description, placeholder/PNG cover, More, confirm and cancel. Online acquisition and real service responses remain untested.",
+      "reason": "Local ui_oracle fixture supplies public catalog data; captures plain/HTML description, placeholder/PNG cover, More, confirm and cancel. Online acquisition and real service responses remain untested.",
       "contract": "test/ui_screens/firmware/UiOracleEntry.cpp"
     },
     {
@@ -747,19 +742,6 @@
         "wifi-populated"
       ],
       "activity": "KeyboardEntry"
-    },
-    {
-      "source": "src/activities/util/UtilityActivity.cpp",
-      "status": "shared-implementation",
-      "groups": [
-        "files",
-        "image",
-        "library-actions",
-        "plugin-readme",
-        "display",
-        "qr"
-      ],
-      "reason": "Rust utility scene storage, publication and platform resource bindings; exercised through concrete dialogs."
     },
     {
       "source": "src/activities/reader/ReaderChromeListActivity.cpp",

@@ -77,30 +77,6 @@ pub struct MessageLaunch {
     pub font: i32,
 }
 
-/// The C view of DetailsSpec for the one native details page (XP_APP_DETAILS).
-/// Every text is borrowed for the create call; an empty text stays empty.
-/// With `temporary_cover` set the factory keeps `cover` as the page's
-/// temporary cover (the OPDS browser deletes it after the page returns);
-/// without it the factory leaves that cover alone.
-#[repr(C)]
-pub struct DetailsLaunch {
-    pub header: Text,
-    pub title: Text,
-    pub author: Text,
-    pub source: Text,
-    pub metadata: Text,
-    pub cover: Text,
-    pub status: Text,
-    pub copies: Text,
-    pub holds: Text,
-    pub heading: Text,
-    pub description: Text,
-    pub action: Text,
-    pub show_cover: u8,
-    pub description_html: u8,
-    pub temporary_cover: u8,
-}
-
 #[repr(C)]
 pub struct KeyboardLaunch {
     pub title: Text,
@@ -146,7 +122,6 @@ pub union LaunchValue {
     pub dialog: *const DialogLaunch,
     pub keyboard: *const KeyboardLaunch,
     pub opds_server: u32,
-    pub details: *const DetailsLaunch,
     pub settings_section: u8,
     pub settings_action: u8,
     pub transfer_join_network: u8,
@@ -183,7 +158,6 @@ pub enum LaunchPayload {
     Keyboard(*const KeyboardLaunch),
     SettingsSection(u8),
     SettingsChild(u8),
-    Details(*const DetailsLaunch),
 }
 
 impl Launch {
@@ -204,7 +178,6 @@ impl Launch {
                     | (KEYBOARD, Keyboard(_))
                     | (SETTINGS_SECTION, SettingsSection(0..=5))
                     | (SETTINGS_CHILD, SettingsChild(1..=17))
-                    | (DETAILS, Details(_))
                     | (
                         LIBRARY
                             | OPDS_PICKER
@@ -233,7 +206,6 @@ impl Launch {
             Keyboard(keyboard) => LaunchValue { keyboard },
             SettingsSection(settings_section) => LaunchValue { settings_section },
             SettingsChild(settings_action) => LaunchValue { settings_action },
-            Details(details) => LaunchValue { details },
         };
         Self {
             kind,
@@ -839,8 +811,6 @@ pub const FILES: u8 = 0;
 pub const LIBRARY: u8 = 1;
 pub const OPDS: u8 = 2;
 pub const OPDS_PICKER: u8 = 3;
-/// The native details page opened by the Rust catalogs (CL12c, tag 24).
-pub const DETAILS: u8 = 24;
 pub const PLUGINS: u8 = 4;
 pub const FILE_TRANSFER: u8 = 5;
 pub const USB_DRIVE: u8 = 6;

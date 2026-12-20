@@ -180,8 +180,20 @@ uint8_t DefinitionPayload::constructPlain(XpDefinitionPayloadStorage* storage, X
 uint8_t DefinitionPayload::constructNative(XpDefinitionPayloadStorage* storage, XpDefinitionNativeTransfer* transfer,
                                            uint8_t* html) {
   auto* payload = ::new (storage) DefinitionPayload;
-  payload->slots[0].headword = *transfer->title;
+  if (transfer->kind != XpDefinitionNativeTransfer::TextKind::Bytes) payload->slots[0].headword = *transfer->title;
   switch (transfer->kind) {
+    case XpDefinitionNativeTransfer::TextKind::Bytes: {
+      const auto* labels = transfer->labels;
+      payload->slots[0].headword.assign(reinterpret_cast<const char*>(labels[0].data), labels[0].len);
+      auto& body = payload->slots[0].text.emplace<DictionaryBuffer>();
+      if (!body.reserve(labels[1].len)) {
+        LOG_ERR("DETAILS", "OOM: description (%zu bytes)", labels[1].len + 1);
+        std::destroy_at(payload);
+        return 0;
+      }
+      if (labels[1].len) body.append(reinterpret_cast<const char*>(labels[1].data), labels[1].len);
+      break;
+    }
     case XpDefinitionNativeTransfer::TextKind::Copy:
       payload->slots[0].text = *transfer->text.copy;
       break;

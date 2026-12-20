@@ -22,6 +22,7 @@ struct Child<V> {
     accepted: Cell<bool>,
 }
 
+#[cfg(test)]
 pub fn push<V: View + 'static>(app: &App, view: V) -> bool {
     let Some(owner) = (unsafe {
         Owner::session(|out: *mut Child<V>| {
@@ -60,6 +61,9 @@ impl<V: View> Session for Child<V> {
     }
     fn input(&self, app: &App, input: Input) {
         let effect = self.view.update(input);
+        if effect.invalidate != 0 {
+            app.request(false);
+        }
         if effect.kind == EffectKind::Activate as u8 && effect.value == 2 {
             self.view.description();
             return;
@@ -67,9 +71,8 @@ impl<V: View> Session for Child<V> {
         let accepted = effect.kind == EffectKind::Activate as u8;
         if accepted || effect.kind == EffectKind::Cancel as u8 {
             self.accepted.set(accepted);
+            app.input.borrow_mut().reset();
             app.navigation.queue(Transition::Pop);
-        } else if effect.invalidate != 0 {
-            app.request(false);
         }
     }
     fn render(&self, token: &mut abi::RenderToken) -> bool {
@@ -87,4 +90,16 @@ impl<V: View> Session for Child<V> {
     }
     fn returned(&self, _: &App, _: ActivityResult) {}
     fn failed_push(&self) {}
+}
+
+#[cfg(not(feature = "app-test"))]
+mod page;
+#[cfg(not(feature = "app-test"))]
+pub(super) use page::{create, Spec};
+
+#[cfg(all(feature = "serial-control", not(feature = "app-test")))]
+impl<V> crate::app::ControlScreen for Child<V> {
+    fn control_screen(&self) -> crate::app::session_name::Screen {
+        crate::app::session_name::Screen::Details
+    }
 }

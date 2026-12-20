@@ -146,6 +146,16 @@ __attribute__((weak)) void xp_dialog_log(const char*, uint8_t, uint32_t) { std::
 __attribute__((weak)) void xp_dialog_deliver(const XpAppLegacy*, void*, uint8_t, uint32_t) { std::abort(); }
 }
 
+// Shipping archives use the SDK surface only on a live catalog visit.
+extern "C" {
+__attribute__((weak)) void* xp_native_details_surface(XpAppText, bool) { std::abort(); }
+__attribute__((weak)) void xp_native_details_drop(void*) { std::abort(); }
+__attribute__((weak)) void* xp_native_details_pages(void*) { std::abort(); }
+__attribute__((weak)) void xp_native_details_first(void*) { std::abort(); }
+__attribute__((weak)) void xp_native_details_forget(void*) { std::abort(); }
+__attribute__((weak)) bool xp_native_details_buffered(void*, const XpUiScene*, const char* const*) { std::abort(); }
+}
+
 // Default-heap Definition blocks have a separate host observation/failure seam.
 extern "C" __attribute__((weak)) void* xp_test_definition_malloc(size_t bytes) { return std::malloc(bytes); }
 extern "C" __attribute__((weak)) void xp_test_definition_free(void* data) { std::free(data); }

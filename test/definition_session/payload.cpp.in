@@ -265,6 +265,23 @@ int main() {
   std::destroy_at(&plain);
   assert(!DefinitionPayload::constructPlain(
       &storage, {}, 8, [](void*, uint8_t*, uint32_t) -> uint8_t { return 0; }, nullptr));
+  // Details keeps its source alive after More closes. The child must own a
+  // complete copy, including bytes beyond the first preview page.
+  for (bool styled : {false, true}) {
+    std::string title = "Fixture title", text(16384, 'x');
+    const XpAppText spans[] = {{reinterpret_cast<const uint8_t*>(title.data()), title.size()},
+                               {reinterpret_cast<const uint8_t*>(text.data()), text.size()}};
+    XpDefinitionNativeTransfer transfer{};
+    transfer.labels = spans;
+    transfer.kind = XpDefinitionNativeTransfer::TextKind::Bytes;
+    transfer.html = styled;
+    uint8_t html = 0;
+    assert(DefinitionPayload::constructNative(&storage, &transfer, &html));
+    auto& p = DefinitionPayload::get(&storage);
+    title[0] = text[0] = 'z';
+    assert(html == styled && p.slots[0].headword == "Fixture title" && p.slots[0].textView() == std::string(16384, 'x'));
+    std::destroy_at(&p);
+  }
   for (bool move : {false, true}) {
     std::string text = source, title = "title";
     const auto* original = text.data();

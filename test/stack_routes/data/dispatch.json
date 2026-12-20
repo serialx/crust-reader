@@ -142,6 +142,7 @@
     "targets": [
       "<xp_ffi::app::settings::section::Editor as xp_ffi::app::Session>::input",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#3}::_FUN(void*)",
+      "<xp_ffi::app::catalog::details::Child<xp_ffi::app::catalog::details::page::Page> as xp_ffi::app::Session>::input",
       "<xp_ffi::app::catalog::device::Screen as xp_ffi::app::Session>::input",
       "<xp_ffi::app::catalog::shell::Shell<xp_ffi::app::catalog::opds::Opds> as xp_ffi::app::Session>::input",
       "<xp_ffi::app::catalog::shell::Shell<xp_ffi::app::catalog::plugins::binding::screen::Catalog> as xp_ffi::app::Session>::input",
@@ -1220,8 +1221,7 @@
   "RustActivityAdapter::loop()": {
     "source": "src/activities/RustActivityAdapter.cpp:83",
     "targets": [
-      "UpdateUiActivity::applyRustEffect(XpUiEffect const&)",
-      "UtilityActivity::applyRustEffect(XpUiEffect const&)"
+      "UpdateUiActivity::applyRustEffect(XpUiEffect const&)"
     ]
   },
   "RustActivityAdapter::publishRustScene(XpUiScene const&)": {
@@ -1258,12 +1258,6 @@
       "FontDownloadActivity::releaseText()",
       "UpdateUiActivity::buildRustScene(XpUiScene&)",
       "UpdateUiActivity::releaseText()"
-    ]
-  },
-  "UtilityActivity::applyRustEffect(XpUiEffect const&)": {
-    "source": "src/activities/util/UtilityActivity.cpp:249",
-    "targets": [
-      "DetailsActivity::applyUtilityEffect(XpUiUtilityEffect const&)"
     ]
   },
   "XP_HTML_STORAGE::{lambda(void*, unsigned char const*, unsigned int)#2}::_FUN(XP_HTML_STORAGE, unsigned char const, unsigned int)": {

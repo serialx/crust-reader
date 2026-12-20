@@ -16,7 +16,7 @@ mod child_result;
 pub(super) mod children;
 mod clipping;
 #[cfg(not(feature = "app-test"))]
-mod details;
+pub(in crate::app) mod details;
 #[cfg(any(not(feature = "app-test"), feature = "chapter-test"))]
 pub(in crate::app) mod events;
 mod fonts;

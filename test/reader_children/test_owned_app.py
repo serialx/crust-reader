@@ -49,7 +49,7 @@ def main():
                 ("lib/GfxRenderer/GfxRenderer.cpp", "HalDisplay::RefreshMode GfxRenderer::applyPromotedRefresh("),
                 ("src/activities/Activity.cpp", "void Activity::finish("),
                 ("src/activities/ActivityManager.cpp", "void ActivityManager::popActivity("),
-                ("src/activities/util/UtilityActivity.cpp", "void UtilityActivity::applyUtilityEffect("),
+                ("test/ui_utility/native_oracle/UtilityActivity.cpp.txt", "void UtilityActivity::applyUtilityEffect("),
                 ("src/activities/util/FrontlightPanelActivity.cpp", "void promotePanelRefresh("),
             )
         ))

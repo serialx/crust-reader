@@ -1,4 +1,7 @@
 #include "SimpleScreenPresentation.h"
+#if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
+#include "activities/util/DetailsSurface.h"
+#endif
 
 #include <Logging.h>
 #include <Memory.h>
@@ -885,6 +888,16 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
        ((screen != XP_SIMPLE_DIALOG && screen != XP_SIMPLE_PERCENT) || !operands)))
     return nullptr;
 #ifndef XP_HOME_BAND_TEST
+#ifndef XP_APP_TEST
+  if (screen == XP_SIMPLE_DETAILS) {
+    if (!operands || !value || length != sizeof(DetailsFrame)) return nullptr;
+    auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, XpUiPaint{});
+    if (!owner || !prepareDetailsBands(operands, *static_cast<const DetailsFrame*>(value), owner->frame, *scene))
+      return nullptr;
+    owner->name = "Details";
+    return owner.release();
+  }
+#endif
   if (screen == XP_SIMPLE_TEXT_SETTINGS) {
     if (!operands || !value || length != sizeof(textsettings::Frame)) return nullptr;
     return textsettings::present(*static_cast<const textsettings::Frame*>(value), *scene, *resources) ? operands

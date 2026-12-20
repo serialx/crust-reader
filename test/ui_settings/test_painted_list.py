@@ -8,7 +8,7 @@ import tempfile
 def main(root):
     here = Path(__file__).resolve().parent
     code = (root / 'src/activities/RustActivityAdapter.cpp').read_text()
-    prepare = code[code.index('namespace {\nbool replayFrame'):code.index('void RustActivityAdapter::renderRowList')]
+    prepare = code[code.index('bool RustActivityAdapter::replayFrame'):code.index('void RustActivityAdapter::renderRowList')]
     replay = code[code.index('bool RustActivityAdapter::replayRecordedList'):
                   code.index('void RustActivityAdapter::renderBandList')]
     # Native 64-bit pointers change both the receipt alignment and the operand size.

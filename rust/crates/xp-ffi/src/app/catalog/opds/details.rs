@@ -1,6 +1,4 @@
-//! The publication details page (openPublicationDetail). The page itself
-//! stays the native DetailsActivity, created through the legacy launch with
-//! a spec built here.
+//! Publication metadata and acquisition target retained by the OPDS browser.
 use super::*;
 use crate::opds::{json::Publication, Arena};
 
@@ -33,10 +31,6 @@ impl Book {
             lcp: entry.lcp_license,
         })
     }
-}
-
-fn wire(bytes: &[u8]) -> abi::Text {
-    abi::Text::from_bytes(bytes)
 }
 
 /// fillDetailInfo: the availability lines and the metadata line.
@@ -190,28 +184,25 @@ impl Opds {
             shell.fail(STR_MEMORY_ERROR, b"");
             return;
         };
-        let launch = abi::DetailsLaunch {
-            header: wire(header.bytes()),
-            title: wire(&entry.title),
-            author: wire(&entry.author),
-            source: wire(b""),
-            metadata: wire(metadata),
-            cover: wire(self.cover.bytes()),
-            status: wire(info.status),
-            copies: wire(&info.copies),
-            holds: wire(&info.holds),
-            heading: wire(tr_bytes(STR_OPDS_ABOUT_BOOK)),
-            description: wire(&entry.description),
-            action: wire(action),
-            show_cover: 1,
-            description_html: 1,
-            temporary_cover: 1,
+        let launch = crate::app::catalog::details::Spec {
+            header: header.bytes(),
+            title: &entry.title,
+            author: &entry.author,
+            source: b"",
+            metadata,
+            cover: self.cover.bytes(),
+            status: info.status,
+            copies: &info.copies,
+            holds: &info.holds,
+            heading: tr_bytes(STR_OPDS_ABOUT_BOOK),
+            description: &entry.description,
+            action,
+            show_cover: true,
+            html: true,
+            temporary: true,
         };
         let pushed = app().is_some_and(|app| {
-            let mut value = abi::Launch::new(abi::DETAILS, abi::LaunchPayload::Details(&launch));
-            value.from_opds = 0;
-            let object = unsafe { (app.legacy.create)(&value) };
-            app.adopt(object).is_some_and(|owner| shell.push(owner))
+            crate::app::catalog::details::create(app, launch).is_some_and(|owner| shell.push(owner))
         });
         if !pushed {
             log(Log::DetailsMemory, ptr::null(), ptr::null(), 0);
@@ -299,7 +290,7 @@ impl Opds {
     /// The details page returned.
     #[inline(never)]
     pub(super) fn details_returned(&mut self, shell: &Shell<Self>, result: ActivityResult) {
-        let ActivityResult::Legacy(view) = result else {
+        let Some(cancelled) = crate::app::catalog::details::cancelled(result) else {
             return;
         };
         let Some(book) = self.book.take() else {
@@ -309,7 +300,6 @@ impl Opds {
             self.cover.clear();
         }
         self.remove_cover();
-        let cancelled = unsafe { view.as_ref() }.is_none_or(|v| v.cancelled != 0);
         if cancelled {
             self.start(shell);
         } else {

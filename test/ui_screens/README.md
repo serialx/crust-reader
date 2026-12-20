@@ -116,7 +116,7 @@ every combination of settings. In particular:
   Pairing, mapping/learning, connected peers, and their errors need a BLE peer.
 - X3/X4 do not expose USB mass storage, Home-button settings, or a detected
   frontlight panel. A test-only facade now supplies Frontlight pixels, and
-  synthetic `DetailsSpec` values supply Details pixels without a service.
+  synthetic Rust catalog values supply Details pixels without a service.
   Neither fixture qualifies the missing hardware or network behavior.
   X4 does not expose the RTC settings entry.
 - Dictionary lookup/index busy paints are traversed but are not separate settled

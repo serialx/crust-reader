@@ -802,6 +802,21 @@ def qualify(spec, functions, blocks, att, work, proof):
     add_opds_browser_routes(spec["routes"], one, bind, proof, functions, image)
     rebind_plugin_catalog(spec["routes"], one, bind, proof, functions, work)
 
+    # More is a Session input now. Page::description is inlined into
+    # Child::input, which calls the same Definition payload entry directly.
+    details = ("<xp_ffi::app::catalog::details::Child<xp_ffi::app::catalog::details::page::Page>"
+               " as xp_ffi::app::Session>::input")
+    if details in functions:
+        loop = "<xp_ffi::app::App>::activity_loop"
+        bind(loop, details, "rust/crates/xp-ffi/src/app/catalog/details.rs Child::input")
+        for suffix in ("owner-alloc", "payload", "queue"):
+            label = "d1-entry-details-" + suffix
+            chain = spec["routes"][label]["segments"]
+            i, j = chain.index(loop) + 1, chain.index("xp_app_definition_open_native")
+            assert chain[j - 1] == "DetailsActivity::applyUtilityEffect(XpUiUtilityEffect const&)"
+            proof.setdefault("Details session input", {})[label] = chain[i:j]
+            chain[i:j] = [details]
+
     # LLVM can inline pop's result closure into the keyboard wrapper. The
     # wrapper then calls deliver_result itself (app/keyboard.rs with_result).
     keyboard = "xp_ffi::app::keyboard::with_result::<<xp_ui::app::Application<xp_ffi::app::Owner>>::pop<xp_ffi::app::App>::{closure#0}>"

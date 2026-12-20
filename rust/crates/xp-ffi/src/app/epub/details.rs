@@ -4,10 +4,14 @@ use crate::{app, font_registry::Owner};
 use core::{ffi::c_void, slice};
 use xp_ui::scene::Rect;
 
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+pub(in crate::app) unsafe fn preview_font(app: &app::App) -> i32 {
+    app.epub.settings(app.resources.font_owner, true).font
+}
+
 /// # Safety
 /// The activity lends exclusive string bytes and an empty HtmlPages under the render lock.
-#[no_mangle]
-pub unsafe extern "C" fn xp_details_layout(
+pub(in crate::app) unsafe fn layout(
     data: *mut u8,
     length: &mut usize,
     width: u16,

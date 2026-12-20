@@ -18,6 +18,8 @@ def method(path, signature):
         path = "test/home_ui/native_library.inc"
     if path == "src/activities/util/BmpViewerActivity.cpp":
         path = "test/ui_runtime/native_viewer.inc"
+    if path == "src/activities/util/UtilityActivity.cpp":
+        path = "test/ui_utility/native_oracle/UtilityActivity.cpp.txt"
     file = SOURCE / path
     source = (native_text(path) if "ReaderChromeListActivity::" in signature
               else file.read_text() if file.is_file() else native_text(path))

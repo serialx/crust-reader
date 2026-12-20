@@ -1045,7 +1045,7 @@ A snapshot requested without font resolution leaves its font ID zero. The shippi
 render-spec path uses the same Rust resolver before reading compression and the
 remaining raw native fields. Settings serialization stays native.
 Native font-ID consumers remain in `CrossPointSettings::readerRenderSpec`,
-`DefinitionPayload`, `DictHtmlPages`, `DetailsActivity`
+`DefinitionPayload`, `DictHtmlPages`
 and `TextSettingsPreview`; their retained paths still use `getReaderFontId`.
 
 Reader paragraph allocation uses a static Rust allocator table. It borrows the
@@ -1165,8 +1165,8 @@ finish and end. Shipping Rust calls these cache operations directly; host physic
 leaves use `XpEpubFontScan` with `xp_font_frame_begin/finish/end`. Native physical
 leaves perform drawing/display operations. The buffered selector ends its font frame in Rust.
 The retained host oracles still use the native `PrewarmScope`. For Details band recording,
-Rust checks the page fonts and scans into a disposable row. The native guard
-ends that font frame when the recording or detached replay releases it.
+Rust checks the page fonts and scans into a disposable row. Rust ends the font frame
+after releasing the installed bands. A native guard does the same for detached replay.
 The [Text Settings owner](../../rust/crates/xp-ffi/src/app/epub/children/text.rs)
 keeps a native preview arena and popup for one visit. See the
 [render-resource checks](../../test/reader_render_resources/README.md) for

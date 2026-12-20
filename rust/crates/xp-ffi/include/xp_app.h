@@ -95,7 +95,6 @@ enum {
   XP_APP_WIFI,
   XP_APP_SETTINGS_SECTION,
   XP_APP_SETTINGS_CHILD,
-  XP_APP_DETAILS = 24  // native details page opened by the Rust catalogs
 };
 typedef struct {
   XpAppText path;
@@ -108,11 +107,6 @@ typedef struct {
 } XpAppMessageLaunch;
 typedef struct XpDialogLaunch XpDialogLaunch;
 typedef struct XpAppKeyboardLaunch XpAppKeyboardLaunch;
-// Mirrors abi::DetailsLaunch: the native DetailsActivity opened from Rust.
-typedef struct {
-  XpAppText header, title, author, source, metadata, cover, status, copies, holds, heading, description, action;
-  uint8_t show_cover, description_html, temporary_cover;
-} XpAppDetailsLaunch;
 typedef struct {
   XpAppLaunchKind kind;
   uint8_t from_opds;  // OPDS picker and editor retain their aborting native construction.
@@ -124,7 +118,6 @@ typedef struct {
     const XpDialogLaunch* dialog;
     const XpAppKeyboardLaunch* keyboard;
     uint32_t opds_server;
-    const XpAppDetailsLaunch* details;
     uint8_t settings_section;
     uint8_t settings_action;
     uint8_t transfer_join_network;

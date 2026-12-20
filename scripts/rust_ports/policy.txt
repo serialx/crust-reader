@@ -353,7 +353,7 @@ owned xp_native_simple_band_prepare xp_hal_power_battery power # Capture the vis
 owned xp_native_simple_band_prepare xp_i18n_get i18n # Resolve the frozen screen title before transfer.
 owned xp_native_simple_band_prepare xp_assets_qr_plan qr # Size the compact QR module array before admission.
 owned xp_native_simple_band_prepare xp_assets_qr_bitmap qr # Encode the frozen payload into owned module bits before pinning.
-owned Legacy.create xp_details_paint page_render # Check the borrowed preview page and scan it for band recording or paint both buffered passes.
+owned xp_native_simple_band_prepare xp_details_paint page_render # Check the borrowed preview page and scan it for band recording or paint both buffered passes.
 
 owned xp_native_definition_band_battery xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
 owned xp_native_definition_band_prepare xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
@@ -891,7 +891,7 @@ owned xp_native_toolbar_prepare xp_epub_toolbar_visit_title RUNTIME-READER # Bor
 owned xp_native_toolbar_prepare xp_ui_plan_clear ui_plan # Record a plane clear in toolbar scene order.
 owned xp_native_toolbar_prepare xp_epub_toolbar_image_state RUNTIME-READER # Match committed illustration placeholders before detached toolbar replay.
 owned xp_native_reader_source xp_epub_toolbar_image_state RUNTIME-READER # Match committed illustration placeholders before detached toolbar replay.
-owned Legacy.create xp_ui_plan_page_source ui_plan # Creating an OPDS activity references its vtable. Only a later Details render freezes the HTML page.
+owned xp_native_simple_band_prepare xp_ui_plan_page_source ui_plan # Record the first HTML page into the Details display plan.
 import freeink_x3_reverse_columns # X3 transfer copies the requested columns of each borrowed native row before return.
 # Recorded presentations hand their immutable drawing operands to the visit-owned column history.
 owned EPUB.end_close xp_app_column_damage app # Resolve the damage window while holding the render lock.
@@ -1012,3 +1012,27 @@ owned Legacy.create xp_ui_network_calibre_progress ui # Compute the Calibre bar 
 owned xp_native_simple_band_prepare xp_wifi_replay_text ui # Paint borrowed Wi-Fi labels during synchronous band preparation.
 owned xp_native_wifi_handoff xp_wifi_replay_text ui # Replay borrowed selector labels before releasing the saved view.
 import XP_XTC_PHYSICAL # XTC progress read and file release, source identity, display geometry and mapped chapter hints. No Rust targets in the default build.
+
+# Catalog Details owns the scene and input in Rust. SDK storage stays under the render lock.
+import xp_native_details_surface # Construct the SDK cover path and empty HtmlPages. The page owns the result.
+import xp_native_details_pages # Clear and borrow the preview page storage for synchronous layout.
+import xp_native_details_first # Release all but the first styled preview page.
+import xp_native_details_forget # Withdraw the X3 receipt before rebuilding or exiting.
+import xp_native_details_drop # Release the SDK resources, moving a loaned cover to detached sleep rows.
+# Details uses the same decoder factory for a live cover and its detached sleep image.
+# The decoder vtables include dimension checks even though the preview has a fixed crop.
+owned xp_native_simple_band_prepare xp_book_image_decoder book # Select the decoder for the cover path.
+owned xp_native_simple_band_prepare xp_book_image_dimensions book # Validate dimensions in the decoder vtable.
+owned xp_native_simple_band_prepare xp_book_image_yield book # Yield while decoding the cover.
+owned xp_native_simple_band_prepare xp_book_jpeg book # Decode the borrowed JPEG cover.
+owned xp_native_simple_band_prepare xp_gif_frame gif # Decode the GIF cover into the crop.
+owned xp_native_simple_band_prepare xp_gif_inspect gif # Read the GIF header before rendering.
+owned xp_native_simple_band_prepare xp_image_cache_begin image # Start the cover cache write.
+owned xp_native_simple_band_prepare xp_image_destroy image # Drop the decoder workspace.
+owned xp_native_simple_band_prepare xp_image_finish image # Finish the scaled cover.
+owned xp_native_simple_band_prepare xp_image_init image # Initialize the cover converter.
+owned xp_native_simple_band_prepare xp_image_prepare image # Prepare the converter for the crop.
+owned xp_native_simple_band_prepare xp_image_row image # Process each decoded cover row.
+owned xp_native_simple_band_prepare xp_png_dimensions image # Read PNG dimensions through the decoder vtable.
+owned xp_native_simple_band_prepare xp_png_render image # Decode the PNG cover.
+owned xp_native_simple_band_prepare xp_font_frame_end font_runtime # Release the detached preview scan after sleep replay.

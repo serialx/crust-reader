@@ -12,8 +12,11 @@
 #include "util/DictionaryBuffer.h"
 class GfxRenderer;
 struct XpDefinitionNativeTransfer {
-  enum class TextKind : uint8_t { Copy, Move };
-  const std::string* title;
+  enum class TextKind : uint8_t { Copy, Move, Bytes };
+  union {
+    const std::string* title;
+    const XpAppText* labels;
+  };
   union Text {
     const std::string* copy;
     std::string* move;

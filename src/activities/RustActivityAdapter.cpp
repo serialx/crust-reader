@@ -254,10 +254,10 @@ bool describeRemapCaption(const XpUiCommand& command, const char* text, SleepLis
 }
 }  // namespace
 
-namespace {
-bool replayFrame(GfxRenderer& renderer, const XpUiBuffer& buffer, const ListBandPresentation::Receipt& receipt,
-                 const XpUiPaint& paint, ListBandPresentation::Freeze freeze, PresentationSource::Use use,
-                 void* context, DetachedRows* serial) {
+bool RustActivityAdapter::replayFrame(GfxRenderer& renderer, const XpUiBuffer& buffer,
+                                      const ListBandPresentation::Receipt& receipt, const XpUiPaint& paint,
+                                      ListBandPresentation::Freeze freeze, PresentationSource::Use use, void* context,
+                                      DetachedRows* serial) {
   if (renderer.presentationSource() != &receipt.source || !receipt.commands ||
       receipt.commands > buffer.command_capacity)
     return false;
@@ -269,6 +269,7 @@ bool replayFrame(GfxRenderer& renderer, const XpUiBuffer& buffer, const ListBand
   return ListBandPresentation::deliver(std::move(frame), use, context, serial);
 }
 
+namespace {
 struct RecordedList {
   ListBandPresentation::Receipt receipt;
   ListBandPresentation::Freeze freeze;

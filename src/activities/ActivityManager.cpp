@@ -33,7 +33,6 @@
 #include "reader/ReaderActivity.h"
 #include "reader/RustEpubResources.h"
 #include "settings/SettingsActivity.h"
-#include "util/DetailsLaunch.h"
 
 static portMUX_TYPE activityManagerSpinlock = portMUX_INITIALIZER_UNLOCKED;
 static portMUX_TYPE appModelSpinlock = portMUX_INITIALIZER_UNLOCKED;
@@ -72,8 +71,6 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
         auto& input = activityManager.mappedInput;
         const auto create = [&]() -> std::unique_ptr<Activity> {
           switch (launch->kind) {
-            case XP_APP_DETAILS:
-              return createDetails(renderer, input, *launch->value.details);
             case XP_APP_FILE_TRANSFER:
               return makeUniqueNoThrow<CrossPointWebServerActivity>(renderer, input,
                                                                     launch->value.transfer_join_network != 0);

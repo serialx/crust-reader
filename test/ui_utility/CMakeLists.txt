@@ -25,7 +25,7 @@ set(UTILITY_PARENT_COPY ${CMAKE_CURRENT_BINARY_DIR}/parents)
 execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/prepare_parents.py ${UTILITY_PARENT_COPY}
   COMMAND_ERROR_IS_FATAL ANY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  ${REPO_ROOT}/src/activities/util/UtilityActivity.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/native_oracle/UtilityActivity.cpp.txt
   ${REPO_ROOT}/src/activities/util/IntervalSelectionActivity.cpp
   ${REPO_ROOT}/src/activities/ActivityManager.cpp
   ${REPO_ROOT}/src/MappedInputManager.cpp

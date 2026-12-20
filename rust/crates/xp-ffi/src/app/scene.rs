@@ -75,6 +75,8 @@ pub(super) enum SimpleScreen {
     XtcError,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     XtcChapters,
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    Details,
 }
 
 #[cfg(all(

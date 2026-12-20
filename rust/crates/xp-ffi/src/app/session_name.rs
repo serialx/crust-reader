@@ -3,6 +3,7 @@
 use core::ffi::CStr;
 
 pub(super) enum Screen {
+    Details,
     Files,
     Library,
     Image,
@@ -21,6 +22,7 @@ pub(super) enum Screen {
 impl Screen {
     pub(super) fn name(self) -> &'static CStr {
         match self {
+            Self::Details => c"Details",
             Self::Files => c"FileBrowser",
             Self::Library => c"Library",
             Self::Image => c"BmpViewer",
@@ -47,6 +49,7 @@ impl Screen {
 #[test]
 fn state_preserves_native_session_names() {
     for (screen, name) in [
+        (Screen::Details, "Details"),
         (Screen::Files, "FileBrowser"),
         (Screen::Library, "Library"),
         (Screen::Image, "BmpViewer"),

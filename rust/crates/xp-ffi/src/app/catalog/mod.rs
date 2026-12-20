@@ -16,7 +16,7 @@ use xp_ui::catalog::{driver, hits::Hits, state::*};
 
 #[cfg(test)]
 mod browser;
-#[cfg(test)]
+#[cfg(any(test, not(feature = "app-test")))]
 mod details;
 mod editor;
 #[cfg(any(test, not(feature = "app-test")))]

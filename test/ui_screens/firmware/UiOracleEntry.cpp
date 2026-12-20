@@ -10,7 +10,7 @@
 #include "UiOracleFrontlight.h"
 #include "UiOracleKOReader.h"
 #include "activities/ActivityManager.h"
-#include "activities/util/DetailsActivity.h"
+extern "C" bool xp_details_oracle_launch(bool html, bool cover);
 
 extern "C" bool xp_app_oracle_home_button();
 extern "C" bool xp_app_push_frontlight();
@@ -34,34 +34,6 @@ namespace {
 UiOracleCase wifiCase = UiOracleCase::Invalid;
 constexpr char SELECTOR_PATH[] = "/.crosspoint/ui-oracle-case.txt";
 
-void openDetails(GfxRenderer& renderer, MappedInputManager& input, const UiOracleCase selected) {
-  // Static storage keeps DetailsSpec's string objects off the small loop stack.
-  static DetailsSpec spec;
-  spec.header = "Fixture catalog";
-  spec.title = "The Observatory";
-  spec.author = "Synthetic Author";
-  spec.source = "Local fixture";
-  spec.metadata = "Edition 1 | English";
-  spec.status = "Available";
-  spec.copies = "2 copies";
-  spec.holds = "No holds";
-  spec.descriptionHeading = "Description";
-  spec.descriptionHtml = selected == UiOracleCase::DetailsHtml;
-  spec.description = spec.descriptionHtml
-                         ? "<h2>A clear night</h2><p>A <b>synthetic</b> description with <i>styled text</i>.</p>"
-                           "<p>Explore the observatory and its library.</p>"
-                         : "A synthetic description of an observatory and its library. "
-                           "Every title and author in this fixture is public test data.";
-  spec.showCover = selected != UiOracleCase::DetailsPlain;
-  spec.coverPath = selected == UiOracleCase::DetailsCover ? "/OracleCover.png" : "";
-  spec.actionLabel = "Read fixture";
-  auto activity = makeUniqueNoThrow<DetailsActivity>(renderer, input, std::move(spec));
-  if (!activity) {
-    LOG_ERR("ORACLE", "OOM: Details activity (%u bytes)", static_cast<unsigned>(sizeof(DetailsActivity)));
-    return;
-  }
-  activityManager.replaceActivity(std::move(activity));
-}
 }  // namespace
 
 int32_t uiOracleWifiConnectionStatus(const int32_t actual) { return wifiCase == UiOracleCase::WifiSave ? 3 : actual; }
@@ -153,7 +125,8 @@ void uiOracleEnter(GfxRenderer& renderer, MappedInputManager& input) {
     case UiOracleCase::DetailsPlain:
     case UiOracleCase::DetailsHtml:
     case UiOracleCase::DetailsCover:
-      openDetails(renderer, input, selected);
+      if (!xp_details_oracle_launch(selected == UiOracleCase::DetailsHtml, selected == UiOracleCase::DetailsCover))
+        LOG_ERR("ORACLE", "OOM: Details activity");
       return;
     case UiOracleCase::FrontlightMono:
     case UiOracleCase::FrontlightWarm: {

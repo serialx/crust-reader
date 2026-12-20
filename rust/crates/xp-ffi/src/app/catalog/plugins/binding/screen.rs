@@ -871,30 +871,26 @@ impl Catalog {
             .active
             .and_then(|i| self.host.entries.get(i))
             .map_or(tr_bytes(app, STR_PLUGINS), |e| e.title.as_slice());
-        let wire = abi::Text::from_bytes;
-        let launch = abi::DetailsLaunch {
-            header: wire(header),
-            title: wire(title),
-            author: wire(&author),
-            source: wire(&source),
-            metadata: wire(&metadata),
-            cover: wire(b""),
-            status: wire(b""),
-            copies: wire(b""),
-            holds: wire(b""),
-            heading: wire(b""),
-            description: wire(&found.description),
-            action: wire(tr_bytes(app, action)),
-            show_cover: 0,
-            description_html: u8::from(found.html),
-            temporary_cover: 0,
+        let launch = crate::app::catalog::details::Spec {
+            header,
+            title,
+            author: &author,
+            source: &source,
+            metadata: &metadata,
+            cover: b"",
+            status: b"",
+            copies: b"",
+            holds: b"",
+            heading: b"",
+            description: &found.description,
+            action: tr_bytes(app, action),
+            show_cover: false,
+            html: found.html,
+            temporary: false,
         };
         let count = self.host.rows.len();
         let pushed = self.visit.details(index, count, || {
-            let mut value = abi::Launch::new(abi::DETAILS, abi::LaunchPayload::Details(&launch));
-            value.from_opds = 0;
-            let object = unsafe { (app.legacy.create)(&value) };
-            app.adopt(object).is_some_and(|owner| shell.push(owner))
+            crate::app::catalog::details::create(app, launch).is_some_and(|owner| shell.push(owner))
         });
         if pushed {
             self.pending = Pending::Details;
@@ -1201,12 +1197,7 @@ impl Screen for Catalog {
                 }
             }
             Pending::Details => {
-                let cancelled = match result {
-                    ActivityResult::Legacy(view) => {
-                        unsafe { view.as_ref() }.is_none_or(|v| v.cancelled != 0)
-                    }
-                    _ => true,
-                };
+                let cancelled = !confirmed;
                 let count = self.host.rows.len();
                 if let Return::Download(i) = self.visit.returned(cancelled, count) {
                     self.download(shell, i)

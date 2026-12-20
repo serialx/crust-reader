@@ -18,7 +18,7 @@
 #include <new>
 #include <string>
 
-#include "activities/util/DetailsLaunch.h"
+#include "activities/util/DetailsSurface.h"
 
 // Injected from CI secrets into official release builds; self-compiled
 // firmware carries the empty default and does everything except LCP.

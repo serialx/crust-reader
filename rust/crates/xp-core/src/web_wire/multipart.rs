@@ -158,8 +158,9 @@ fn stream(
         );
     let mut emit = |stage, total, bytes: &[u8]| {
         if deliver {
-            handler.data(req, Some(part), stage, total, bytes)
+            handler.data(req, Some(part), stage, total, bytes);
         }
+        deliver && handler.cancelled()
     };
     reader.input.wait_for(Wait::Upload);
     let mut buf = buffer(BLOCK)?;
@@ -184,7 +185,10 @@ fn stream(
             .chain((b != b'\r').then_some(b))
         {
             if used == BLOCK {
-                emit(Stage::Write, total, &buf);
+                if emit(Stage::Write, total, &buf) {
+                    emit(Stage::Abort, total, &buf);
+                    return Err(Error::Stalled);
+                }
                 total += used;
                 used = 0
             }
@@ -206,12 +210,19 @@ fn stream(
         emit(Stage::Abort, total, &buf[..used]);
         return Err(Error::Invalid);
     }
-    emit(Stage::Write, total, &buf[..used]);
+    let cancelled = emit(Stage::Write, total, &buf[..used]);
     total += used;
-    emit(Stage::End, total, &buf[..used]);
-    if !reader.input.connected() {
-        emit(Stage::Abort, total, &buf[..used]);
-        return Err(Error::Timeout);
+    if deliver {
+        handler.ending(!cancelled && reader.input.connected());
+        handler.data(req, Some(part), Stage::End, total, &buf[..used]);
+        if cancelled || !reader.input.connected() {
+            handler.data(req, Some(part), Stage::Abort, total, &buf[..used]);
+            return Err(if cancelled {
+                Error::Stalled
+            } else {
+                Error::Timeout
+            });
+        }
     }
     Ok(last)
 }

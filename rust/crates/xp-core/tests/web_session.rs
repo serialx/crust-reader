@@ -199,8 +199,17 @@ struct Probe {
     events: u64,
     active: bool,
     aborted: bool,
+    cancel_write: bool,
 }
 impl Handler for Probe {
+    fn ending(&mut self, connected: bool) {
+        if self.cancel_write {
+            assert!(!connected);
+        }
+    }
+    fn cancelled(&self) -> bool {
+        self.cancel_write && self.parts & 15 == 2
+    }
     fn data(&mut self, _: &Request, _: Option<&Part<'_>>, s: Stage, _: usize, _: &[u8]) {
         self.parts = self.parts << 4 | (s as u32 + 1)
     }
@@ -616,5 +625,80 @@ fn release_request_and_stage_inside_dispatch() {
         assert_eq!(io.log.get(), expected);
         session.stop(&io, &mut app);
         assert_eq!(io.live.get(), 0);
+    }
+}
+
+#[test]
+fn handler_replies_are_single_and_streamed() {
+    #[derive(Default)]
+    struct Wire(Vec<u8>, bool);
+    impl Output for Wire {
+        fn write(&mut self, bytes: &[u8]) -> Result<()> {
+            if self.1 {
+                return Err(Error::Stalled);
+            }
+            self.0.extend_from_slice(bytes);
+            Ok(())
+        }
+    }
+    for minor in 0..=1 {
+        for known in [true, false] {
+            let mut reply = response::Reply::default();
+            let mut out = Wire::default();
+            reply.header(b"ETag", &Vec::from(b"tag"));
+            reply.length(if known { 5 } else { usize::MAX });
+            reply.send(&mut out, minor, 200, b"text/plain", b"");
+            assert!(out.0.ends_with(b"\r\n\r\n"));
+            assert!(out.0.windows(11).any(|s| s == b"ETag: tag\r\n"));
+            let head = out.0.len();
+            reply.content(&mut out, b"ab").unwrap();
+            reply.send(&mut out, minor, 500, b"text/plain", b"duplicate");
+            reply.content(&mut out, b"c\0d").unwrap();
+            reply.content(&mut out, b"").unwrap();
+            reply.finish(&mut out).unwrap();
+            let expected: &[u8] = if known || minor == 0 {
+                b"abc\0d"
+            } else {
+                b"2\r\nab\r\n3\r\nc\0d\r\n0\r\n\r\n"
+            };
+            assert_eq!(&out.0[head..], expected);
+        }
+    }
+    let mut reply = response::Reply::default();
+    let mut out = Wire::default();
+    reply.length(usize::MAX);
+    reply.send(&mut out, 1, 200, b"text/plain", b"");
+    let n = out.0.len();
+    out.1 = true;
+    assert_eq!(reply.content(&mut out, b"a"), Err(Error::Stalled));
+    out.1 = false;
+    assert_eq!(reply.finish(&mut out), Err(Error::Stalled));
+    assert_eq!(out.0.len(), n);
+}
+
+#[test]
+fn cancel_on_the_last_write_never_commits_a_partial_upload() {
+    for path in ["/upload", "/api/fonts/upload"] {
+        for data in ["", &"x".repeat(3000)] {
+            let body = format!("{}--\r\n", FILE.replace("x", data));
+            let input = post(path, MIME, &body);
+            let io = Net {
+                http: Cell::new(input.as_bytes()),
+                ..Default::default()
+            };
+            let mut session = Session::default();
+            let mut app = Probe {
+                cancel_write: true,
+                ..Default::default()
+            };
+            session.start(&io, false).unwrap();
+            session.pump(&io, &mut app);
+            assert_eq!(
+                (app.parts, app.dispatch, io.sent.get()),
+                (if data.is_empty() { 0x1234 } else { 0x124 }, 0, 0)
+            );
+            session.stop(&io, &mut app);
+            assert_eq!(io.live.get(), 0);
+        }
     }
 }

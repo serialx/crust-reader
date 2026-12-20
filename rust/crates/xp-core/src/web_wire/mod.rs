@@ -386,6 +386,13 @@ pub struct Part<'a> {
     pub mime: &'a [u8],
 }
 pub trait Handler {
+    /// True only after the endpoint polled cancellation during a write.
+    /// A final write still delivers END with the disconnected flag before
+    /// ABORT, matching the patched server's order at the delimiter.
+    fn ending(&mut self, _connected: bool) {}
+    fn cancelled(&self) -> bool {
+        false
+    }
     fn data(
         &mut self,
         request: &Request,

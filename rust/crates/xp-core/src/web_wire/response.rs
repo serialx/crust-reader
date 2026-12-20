@@ -134,3 +134,122 @@ pub fn block(out: &mut impl Output, chunked: bool, data: &[u8]) -> Result<()> {
     }
     out.write(b"\r\n")
 }
+
+/// Response state for the synchronous application handlers. Only extra
+/// headers survive a setter. Body slices are consumed before the call returns.
+#[derive(Default)]
+pub struct Reply {
+    fields: Vec<(Vec<u8>, Vec<u8>)>,
+    length: Option<usize>,
+    state: State,
+}
+
+#[derive(Default)]
+enum State {
+    #[default]
+    Head,
+    Streaming {
+        chunked: bool,
+    },
+    Complete,
+    Failed(Error),
+}
+
+impl Reply {
+    pub fn length(&mut self, n: usize) {
+        self.length = Some(n);
+    }
+
+    pub fn header(&mut self, name: &[u8], value: &[u8]) {
+        if !matches!(self.state, State::Head) {
+            return;
+        }
+        let result = (|| {
+            self.fields.try_reserve(1).map_err(|_| Error::Limit)?;
+            let pair = (copy(name)?, copy(value)?);
+            if name == b"Location" {
+                self.fields.insert(0, pair);
+            } else {
+                self.fields.push(pair);
+            }
+            Ok(())
+        })();
+        if let Err(e) = result {
+            self.state = State::Failed(e);
+        }
+    }
+
+    pub fn send(
+        &mut self,
+        out: &mut impl Output,
+        minor: u8,
+        status: u16,
+        mime: &[u8],
+        body: &[u8],
+    ) {
+        let fields = core::mem::take(&mut self.fields);
+        // At most three extra fields for OPTIONS. Gzipped HTML also sends
+        // the plugin cookie, Content-Encoding, ETag and Cache-Control.
+        let mut borrowed = [(b"".as_slice(), b"".as_slice()); 4];
+        if fields.len() > borrowed.len() && matches!(self.state, State::Head) {
+            self.state = State::Failed(Error::Limit);
+        }
+        if matches!(self.state, State::Failed(Error::Limit)) {
+            drop(fields);
+            self.state = State::Complete;
+            let message = b"Out of memory";
+            if let Err(e) = Writer::start(out, minor, 503, b"text/plain", &[], Some(message.len()))
+                .and_then(|mut w| w.content(message))
+            {
+                self.state = State::Failed(e);
+            }
+            return;
+        }
+        if !matches!(self.state, State::Head) {
+            return;
+        }
+        for (dst, (k, v)) in borrowed.iter_mut().zip(&fields) {
+            *dst = (k, v);
+        }
+        let length = self
+            .length
+            .or(Some(body.len()))
+            .filter(|&n| n != usize::MAX);
+        let result = Writer::start(out, minor, status, mime, &borrowed[..fields.len()], length)
+            .and_then(|mut w| {
+                if body.is_empty() {
+                    Ok(())
+                } else {
+                    w.content(body)
+                }
+            });
+        self.state = match result {
+            Err(e) => State::Failed(e),
+            Ok(()) if self.length.is_some() => State::Streaming {
+                chunked: minor != 0 && length.is_none(),
+            },
+            Ok(()) => State::Complete,
+        };
+    }
+
+    pub fn content(&mut self, out: &mut impl Output, bytes: &[u8]) -> Result<()> {
+        let State::Streaming { chunked } = self.state else {
+            return Err(Error::Stalled);
+        };
+        let result = block(out, chunked, bytes).and_then(|_| out.flush());
+        if let Err(error) = result {
+            self.state = State::Failed(error);
+        } else if bytes.is_empty() {
+            self.state = State::Complete;
+        }
+        result
+    }
+
+    pub fn finish(mut self, out: &mut impl Output) -> Result<()> {
+        match self.state {
+            State::Streaming { chunked: true } => self.content(out, b""),
+            State::Failed(error) => Err(error),
+            _ => out.flush(),
+        }
+    }
+}

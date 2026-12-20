@@ -1,6 +1,6 @@
-//! Unlinked C3 adapter for lib/hal/HalWebSocket.h. No socket operation
+//! Socket adapter for lib/hal/HalWebSocket.h. No socket operation
 //! retains a pointer or calls the application. All timeouts here are zero.
-use super::wire::session::{Clock, Fault, Io, Sockets};
+use xp_core::web_wire::session::{Clock, Fault, Io, Sockets};
 
 #[derive(Default)]
 #[repr(C)]

@@ -1,11 +1,11 @@
 //! Unlinked frame probe. External calls stand in for the activity and clock.
 #![no_std]
 #![allow(dead_code)]
+#[path = "../../rust/crates/xp-ffi/src/web/lwip.rs"]
 mod lwip;
-#[path = "../../rust/crates/xp-core/tests/web_wire/mod.rs"]
-mod wire;
 use core::hint::black_box;
 use wire::{session::*, websocket::*, *};
+use xp_core::web_wire as wire;
 
 pub struct Activity;
 pub struct Timer;
@@ -33,9 +33,6 @@ impl Handler for Activity {
         unsafe {
             observe(b);
         }
-    }
-    fn handle(&mut self, r: &Request) {
-        black_box(r);
     }
 }
 impl Events for Activity {

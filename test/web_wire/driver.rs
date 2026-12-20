@@ -1,5 +1,8 @@
 //! The host oracle supplies the same response operations to both writers.
 //! Compare request and upload events separately, including the complete argument view.
+#[cfg(session)]
+use xp_core::web_wire as wire;
+#[cfg(not(session))]
 #[path = "../../rust/crates/xp-core/tests/web_wire/mod.rs"]
 mod wire;
 use std::{fmt::Write, io::BufRead};
@@ -139,6 +142,7 @@ impl Handler for Recorder<'_> {
         }
         self.calls.push(';')
     }
+    #[cfg(not(session))]
     fn handle(&mut self, r: &Request) {
         self.route(r);
         if let Err(e) = Self::respond(self.commands, &mut self.out, r.minor) {

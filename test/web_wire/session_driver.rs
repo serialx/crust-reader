@@ -156,9 +156,6 @@ impl Handler for App<'_> {
             }
         }
     }
-    fn handle(&mut self, _: &Request) {
-        unreachable!()
-    }
 }
 impl Events for App<'_> {
     fn digest(&self, key: &[u8], guid: &[u8]) -> [u8; 20] {

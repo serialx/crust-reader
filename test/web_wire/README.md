@@ -1,6 +1,8 @@
 # Host transport comparison
 
-The protocol core lives in [the xp-core test tree](../../rust/crates/xp-core/tests/web_wire/mod.rs).
+The [production transport](../../rust/crates/xp-core/src/web_wire/mod.rs) uses
+`httparse` and `embedded-websocket`. The [historical W1 parser](../../rust/crates/xp-core/tests/web_wire/mod.rs)
+stays in the test tree for comparison.
 Cargo exercises its invariants with the ordinary xp-core tests. The differential run additionally needs the
 pinned PlatformIO packages, a completed default build for WebSockets and generated assets, and the
 CMake target xp_ffi_host_build for the DAV and page owners.
@@ -48,7 +50,7 @@ python3 -B test/web_wire/session.py "$OUT" "$PLATFORMIO_PACKAGES_DIR" \
 ```
 
 [session.py](session.py) replays split reads, write quotas, disconnects and clock
-steps through the native transports and [the session](../../rust/crates/xp-core/tests/web_wire/session.rs).
+steps through the native transports and [the session](../../rust/crates/xp-core/src/web_wire/session.rs).
 It compares application events, status, body, close and timing. Malformed and
 over-limit cases must close without final dispatch. A streamed upload can start
 before a bad delimiter arrives, so the probe also checks abort and file cleanup.
@@ -56,7 +58,7 @@ before a bad delimiter arrives, so the probe also checks abort and file cleanup.
 handlers twice with fresh fake storage. The Cargo test counts allocations and
 fails each allocation in turn without counting the transcript recorder.
 
-The [unlinked probe](c3.rs) uses the concrete [socket adapter](lwip.rs).
+The [unlinked probe](c3.rs) uses the concrete [socket adapter](../../rust/crates/xp-ffi/src/web/lwip.rs).
 After a default build, measure its frames with the matching Rust toolchain.
 
 ```sh
@@ -65,6 +67,7 @@ lib="$PWD/.pio/build/default/rust/riscv32imc-unknown-none-elf/release/deps"
     --target riscv32imc-unknown-none-elf -Copt-level=z -Cpanic=abort \
     --emit=obj -Zemit-stack-sizes --crate-type=lib -L dependency="$lib" \
     --extern core=$(ls "$lib"/libcore-*.rlib) --extern alloc=$(ls "$lib"/liballoc-*.rlib) \
+    --extern xp_core=$(ls -t "$lib"/libxp_core-*.rlib | head -1) \
     ../test/web_wire/c3.rs -o "$OUT/estimate.o")
 llvm-readelf -C --stack-sizes "$OUT/estimate.o"
 ```

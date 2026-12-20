@@ -1,12 +1,11 @@
 //! Zero-allocation socket and handler probes for session ownership and peaks.
 #![allow(dead_code)]
-#[path = "web_wire/mod.rs"]
-mod wire;
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     cell::Cell,
 };
 use wire::{session::*, websocket::*, *};
+use xp_core::web_wire as wire;
 
 #[derive(Clone, Copy, Default, Debug)]
 struct Counts {
@@ -203,6 +202,8 @@ impl Handler for Probe {
     fn data(&mut self, _: &Request, _: Option<&Part<'_>>, s: Stage, _: usize, _: &[u8]) {
         self.parts = self.parts << 4 | (s as u32 + 1)
     }
+}
+impl Probe {
     fn handle(&mut self, r: &Request) {
         self.dispatch += 1;
         self.plain = r.arg(b"plain").map_or(0, <[u8]>::len)
@@ -401,10 +402,7 @@ fn measure(http: &[u8], ws: &[u8], session: bool, fail: usize) -> Counts {
     } else {
         let mut a = Probe::default();
         if !http.is_empty() {
-            assert_eq!(
-                pump(&mut Source(http), &mut a, 0, true),
-                Disposition::Close(Ok(()))
-            )
+            parse(&mut Source(http), &mut a).unwrap();
         }
         let mut clients = Default::default();
         admit(&mut clients, 0);
@@ -507,5 +505,72 @@ fn rejected_inputs_release_all_storage() {
         // Either a failed handshake, or a connected client with no payload event.
         assert!(matches!(a.events, 1 | 0x21));
         println!("rejected calls {}, peak {}", s.calls, s.peak);
+    }
+}
+
+#[test]
+fn body_boundary_is_independent_of_tcp_splits() {
+    // The next request must survive the first parse byte-for-byte, even
+    // when an entire pipeline is available in a single receive.
+    struct Split<'a> {
+        bytes: &'a [u8],
+        first: usize,
+    }
+    impl Input for Split<'_> {
+        fn batch(&mut self) -> &[u8] {
+            if self.first == 0 {
+                self.bytes
+            } else {
+                &self.bytes[..self.first]
+            }
+        }
+        fn consume(&mut self, n: usize) {
+            self.bytes = &self.bytes[n..];
+            self.first = self.first.saturating_sub(n);
+        }
+        fn connected(&self) -> bool {
+            true
+        }
+    }
+    let next = "GET / HTTP/1.1\r\n\r\n";
+    for (mime, body, parts) in [
+        ("application/json", r#"{"value":"a+b"}"#.to_owned(), 0),
+        (
+            "application/x-www-form-urlencoded",
+            "name=a%20b&name=c".to_owned(),
+            0,
+        ),
+        (MIME, format!("{FILE}--\r\n"), 0x123),
+    ] {
+        let message = format!("{}{next}", post("/upload?path=%2FBooks", mime, &body));
+        for first in 0..=message.len() {
+            let mut input = Split {
+                bytes: message.as_bytes(),
+                first,
+            };
+            let mut app = Probe::default();
+            let req = parse(&mut input, &mut app).unwrap();
+            assert_eq!(req.arg(b"path"), Some(b"/Books".as_slice()));
+            if mime == "application/json" {
+                assert_eq!(req.arg(b"plain"), Some(body.as_bytes()));
+            } else if parts == 0 {
+                assert_eq!(req.arg(b"name"), Some(b"a b".as_slice()));
+            }
+            assert_eq!(app.parts, parts);
+            assert_eq!(input.bytes, next.as_bytes());
+        }
+    }
+}
+
+#[test]
+fn abort_only_the_unfinished_part() {
+    for path in ["/upload", "/api/plugin-fs", "/api/fonts/upload"] {
+        let body = format!("{FILE}\r\n{}-!", &FILE[5..]);
+        let input = post(path, MIME, &body);
+        let app = execute(&Net {
+            http: Cell::new(input.as_bytes()),
+            ..Default::default()
+        });
+        assert_eq!((app.dispatch, app.parts), (0, 0x12314));
     }
 }

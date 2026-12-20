@@ -21,6 +21,7 @@ pub mod section;
 pub mod text;
 pub mod textm;
 pub mod utf8;
+pub mod web_wire;
 pub mod xml;
 pub mod xtc;
 pub mod zip;

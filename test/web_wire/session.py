@@ -4,7 +4,7 @@ from collections import Counter
 from pathlib import Path
 import subprocess as sp
 import sys
-from build import HERE, build, session
+from build import ROOT, HERE, build, session
 from run import http_cases, ws_cases, post, request, upload, frame
 
 MAX = 2**32 - 1
@@ -252,13 +252,24 @@ def check(group, row, native, actual):
 if __name__ == "__main__":
     from build import application
 
-    out, packages, archive = map(Path, sys.argv[1:])
+    out, packages, archive = (Path(p).resolve() for p in sys.argv[1:])
     build(out, packages, archive)
     session(out, packages, archive)
     application(out, archive)
+    rust = ROOT / "rust"
+    target = out.resolve() / "cargo"
+    sp.run(
+        ["cargo", "build", "--locked", "-p", "xp-core", "--target-dir", target],
+        cwd=rust,
+        check=True,
+    )
     sp.run(
         [
             "rustc",
+            "-L",
+            f"dependency={target}/debug/deps",
+            "--extern",
+            f"xp_core={target}/debug/libxp_core.rlib",
             "--edition=2021",
             "--cfg",
             "session",
@@ -270,6 +281,7 @@ if __name__ == "__main__":
             "-C",
             f"link-arg={out}/sha.o",
         ],
+        cwd=rust,
         check=True,
     )
     run(out)

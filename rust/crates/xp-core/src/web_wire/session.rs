@@ -102,9 +102,6 @@ impl<'a, S: Sockets> Rx<'a, S> {
     }
 }
 impl<S: Sockets> Input for Rx<'_, S> {
-    fn checked(&self) -> bool {
-        true
-    }
     fn available(&self) -> usize {
         self.io.available(self.socket).unwrap_or(0)
     }

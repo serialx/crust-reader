@@ -57,20 +57,27 @@ fn boundary(value: &[u8]) -> Result<Vec<u8>> {
 fn read_head(reader: &mut Reader<'_, impl Input>) -> Result<Head> {
     let mut line = Vec::new();
     reader.input.wait_for(Wait::Stream);
-    reader.line(&mut line, true, false)?;
-    let (method, rest) = split(&line, b' ').ok_or(Error::Invalid)?;
-    let (target, version) = split(rest, b' ').ok_or(Error::Invalid)?;
+    reader.line(&mut line, false)?;
+    // Parse each line separately. Even 64 long uncollected headers cost
+    // one reusable line and one httparse slot.
+    append(&mut line, b"\r\n\r\n", LINE + 4)?;
+    let mut request = httparse::Request::new(&mut []);
+    if !request
+        .parse(&line)
+        .map_err(|_| Error::Invalid)?
+        .is_complete()
+    {
+        return Err(Error::Invalid);
+    }
+    let method = request.method.ok_or(Error::Invalid)?.as_bytes();
+    let target = request.path.ok_or(Error::Invalid)?.as_bytes();
+    let minor = request.version.ok_or(Error::Invalid)?;
     if !target.starts_with(b"/") && !(target == b"*" && method == b"OPTIONS")
         || target.iter().any(|b| b.is_ascii_control() || *b == b'#')
     {
         return Err(Error::Invalid);
     }
     escapes(target)?;
-    let minor = match version {
-        b"HTTP/1.0" => 0,
-        b"HTTP/1.1" => 1,
-        _ => return Err(Error::Invalid),
-    };
     let (path, query) = split(target, b'?').unwrap_or((target, b""));
     let accepts_body = matches!(method, b"POST" | b"PUT" | b"DELETE" | b"PATCH");
     let mut req = Request {
@@ -89,7 +96,7 @@ fn read_head(reader: &mut Reader<'_, impl Input>) -> Result<Head> {
     reader.input.wait_for(Wait::Stream);
     // Count even discarded headers, so many short fields cannot starve the loop.
     for _ in 0..=64 {
-        reader.line(&mut line, true, false)?;
+        reader.line(&mut line, false)?;
         if line.is_empty() {
             if accepts_body {
                 req.length = length.unwrap_or(0)
@@ -101,16 +108,15 @@ fn read_head(reader: &mut Reader<'_, impl Input>) -> Result<Head> {
                 form,
             });
         }
-        let (key, value) = split(&line, b':').ok_or(Error::Invalid)?;
-        if key.is_empty()
-            || !key
-                .iter()
-                .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(b))
-            || value.iter().any(|&c| c.is_ascii_control() && c != b'\t')
-        {
+        append(&mut line, b"\r\n\r\n", LINE + 4)?;
+        let mut fields = [httparse::EMPTY_HEADER];
+        let httparse::Status::Complete((_, [header])) =
+            httparse::parse_headers(&line, &mut fields).map_err(|_| Error::Invalid)?
+        else {
             return Err(Error::Invalid);
-        }
-        let value = value.trim_ascii();
+        };
+        let key = header.name.as_bytes();
+        let value = header.value.trim_ascii();
         if key.eq_ignore_ascii_case(b"Transfer-Encoding") {
             return Err(Error::Invalid);
         }
@@ -146,7 +152,7 @@ fn read_head(reader: &mut Reader<'_, impl Input>) -> Result<Head> {
 }
 
 #[inline(never)]
-pub(super) fn parse(input: &mut impl Input, handler: &mut impl Handler) -> Result<Request> {
+pub fn parse(input: &mut impl Input, handler: &mut impl Handler) -> Result<Request> {
     let mut reader = Reader {
         input,
         remaining: None,
@@ -166,7 +172,7 @@ pub(super) fn parse(input: &mut impl Input, handler: &mut impl Handler) -> Resul
         )?;
         drop(query);
         reader.remaining = Some(n);
-        multipart::parse(&mut reader, &mut req, &marker, true, handler)?;
+        multipart::parse(&mut reader, &mut req, &marker, handler)?;
         if reader.remaining != Some(0) {
             return Err(Error::Invalid);
         }

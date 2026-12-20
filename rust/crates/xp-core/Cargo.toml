@@ -19,6 +19,8 @@ strip-spike = []
 reader-strips = ["strip-spike"]
 
 [dependencies]
+httparse = { version = "=1.10.1", default-features = false }
+embedded-websocket = { version = "=0.9.5", default-features = false }
 hifijson = { path = "../../vendor/hifijson-0.5.1", version = "=0.5.1", default-features = false }
 embedded-graphics-core.workspace = true
 miniz_oxide = { path = "src/inflate/miniz" }

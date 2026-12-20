@@ -1,13 +1,11 @@
 //! Blocking transport for a single loop task. No borrowed span survives its callback.
-//! The historical W1 pump below pins Arduino behavior. The session uses
-//! head::parse and consumes only the declared body.
+//! Historical W1 transport oracle.
 extern crate alloc;
 use alloc::vec::Vec;
 
-mod head;
 mod multipart;
+#[path = "../../src/web_wire/response.rs"]
 pub mod response;
-pub mod session;
 pub mod websocket;
 
 pub const WAIT_MS: u32 = 5000;

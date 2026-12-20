@@ -15,7 +15,7 @@ The fixture-only `Legacy` owner is compiled only under `app-test` and `test`
 `xp_app_init`, `xp_app_loop`, `xp_app_render` and `xp_app_event` are the application
 boundary. The shipping `XpAppPlatform` has three tables: `resources`, `runtime` and
 `epub` (`rust/crates/xp-ffi/include/xp_app.h:534-541`); `xp_app_init` rejects a null
-table (`rust/crates/xp-ffi/src/app/mod.rs:1696-1702`). `xp_epub_session.h` supplies
+table (`rust/crates/xp-ffi/src/app/mod.rs:1698-1704`). `xp_epub_session.h` supplies
 the physical leaves for the EPUB session. The `legacy` fixture table is compiled
 only under `XP_APP_TEST` (`rust/crates/xp-ffi/include/xp_app.h:291-307`). Native code supplies resource and
 presentation leaves; screen state and navigation stay in Rust. General button

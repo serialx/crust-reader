@@ -51,7 +51,7 @@ loop drain retains the parent and installs the child under RenderLock
 result under the render guard, exits and drops the child, restores and
 publishes the parent, releases the guard, then calls `deliver_result` with a
 typed `ActivityResult` (`rust/crates/xp-ui/src/app/mod.rs:183-215`,
-`rust/crates/xp-ffi/src/app/mod.rs:1308,1410`). A result-free dismissal is the
+`rust/crates/xp-ffi/src/app/mod.rs:1308,1412`). A result-free dismissal is the
 `ActivityResult::Dismissed` variant, separate from cancellation and from typed
 child data (`rust/crates/xp-ffi/src/app/mod.rs:167-195`).
 

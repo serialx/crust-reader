@@ -121,6 +121,12 @@ extern "C" void* xp_assets_platform_realloc(void* data, size_t bytes, uint32_t c
 }
 extern "C" void xp_assets_platform_free(void* data) { heap_caps_free(data); }
 
+// Some standalone tests link the app-test archive without including its fixture ABI.
+// The weak abort stubs below only need an opaque pointer to that table.
+#ifndef XP_APP_TEST
+struct XpAppLegacy;
+#endif
+
 // Suites without keyboard physical services must fail if they enter that route.
 #include <xp_ui_keyboard.h>
 extern "C" {
@@ -136,18 +142,14 @@ __attribute__((weak)) void* xp_test_keyboard_plan() { return nullptr; }
 __attribute__((weak)) void xp_keyboard_chrome(void*, const XpUiCommand*, XpUiRect, XpAppText, const XpAppText*) {
   std::abort();
 }
-#ifdef XP_APP_TEST
 __attribute__((weak)) void xp_keyboard_deliver(const XpAppLegacy*, void*, XpAppText, uint8_t) { std::abort(); }
-#endif
 }
 
 #include <xp_dialog.h>
 extern "C" {
 __attribute__((weak)) void xp_dialog_footer(XpUiRect, const XpAppText*) { std::abort(); }
 __attribute__((weak)) void xp_dialog_log(const char*, uint8_t, uint32_t) { std::abort(); }
-#ifdef XP_APP_TEST
 __attribute__((weak)) void xp_dialog_deliver(const XpAppLegacy*, void*, uint8_t, uint32_t) { std::abort(); }
-#endif
 }
 
 // Shipping archives use the SDK surface only on a live catalog visit.

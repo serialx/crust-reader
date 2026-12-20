@@ -52,7 +52,7 @@ def generate(source, header):
     pieces = ['#include "Host.h"', '#include "MD5Builder.h"', '#include "xp_ffi.h"']
     # Run both registered handlers against the same transport and card.
     for name in ("WebDAVHandler.h", "WebDAVHandler.cpp"):
-        dav = (ROOT / "src/network" / name).read_text()
+        dav = (ROOT / "test/web_wire/legacy/src/network" / name).read_text()
         pieces.append(re.sub(r"^#(?:pragma|include).*\n", "", dav, flags=re.MULTILINE))
     pieces.extend(['#include "Endpoints.h"', header])
     if "xp_web_files" in source:
@@ -120,8 +120,8 @@ def main():
     parser.add_argument("--arduinojson", type=pathlib.Path, required=True)
     parser.add_argument("--html-root", type=pathlib.Path, required=True,
                         help="root of the generated web asset headers (build tree)")
-    parser.add_argument("--source", type=pathlib.Path, default=ROOT / "src/network/CrossPointWebServer.cpp")
-    parser.add_argument("--header", type=pathlib.Path, default=ROOT / "src/network/CrossPointWebServer.h")
+    parser.add_argument("--source", type=pathlib.Path, default=ROOT / "test/web_wire/legacy/src/network/CrossPointWebServer.cpp")
+    parser.add_argument("--header", type=pathlib.Path, default=ROOT / "test/web_wire/legacy/src/network/CrossPointWebServer.h")
     parser.add_argument("--record", action="store_true")
     parser.add_argument("--mutation-check", action="store_true")
     parser.add_argument("--sanitize", action="store_true")

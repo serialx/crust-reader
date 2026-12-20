@@ -59,8 +59,8 @@ add_custom_command(OUTPUT ${CALIBRE_TARGET}
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/prepare_calibre_target.py ${CALIBRE_TARGET}
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/CalibreTarget.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/prepare_calibre_target.py ${CMAKE_CURRENT_SOURCE_DIR}/calibre_render_original.inc
-    ${REPO_ROOT}/src/activities/network/CalibreConnectActivity.cpp
-    ${REPO_ROOT}/src/activities/network/NetworkUiBinding.h ${REPO_ROOT}/src/activities/network/NetworkUiBinding.cpp)
+    ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/CalibreConnectActivity.cpp
+    ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/NetworkUiBinding.h ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/NetworkUiBinding.cpp)
 add_executable(NetworkCalibreTarget ${CALIBRE_TARGET} ${NETWORK_RENDER_SOURCES})
 target_include_directories(NetworkCalibreTarget PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${REPO_ROOT}/test/text_golden $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
 target_compile_definitions(NetworkCalibreTarget PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_DEFINITIONS>)
@@ -79,8 +79,8 @@ add_custom_command(OUTPUT ${WEB_TARGET}
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/prepare_web_target.py ${WEB_TARGET}
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/WebTarget.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/prepare_web_target.py ${CMAKE_CURRENT_SOURCE_DIR}/web_render_original.inc
-    ${REPO_ROOT}/src/util/QrUtils.cpp ${REPO_ROOT}/src/activities/network/CrossPointWebServerActivity.cpp
-    ${REPO_ROOT}/src/activities/network/NetworkUiBinding.h ${REPO_ROOT}/src/activities/network/NetworkUiBinding.cpp)
+    ${REPO_ROOT}/src/util/QrUtils.cpp ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/CrossPointWebServerActivity.cpp
+    ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/NetworkUiBinding.h ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/NetworkUiBinding.cpp)
 add_executable(NetworkWebTarget ${WEB_TARGET} ${NETWORK_RENDER_SOURCES}
   ${REPO_ROOT}/lib/QRCode/src/qrcode.c)
 # QRCode 0.0.1 defines bool itself and predates the C23 keywords.
@@ -125,7 +125,7 @@ add_custom_command(OUTPUT ${WIFI_FACADE_TARGET}
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/prepare_wifi_facade_target.py ${WIFI_FACADE_TARGET}
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/WifiTarget.cpp ${CMAKE_CURRENT_SOURCE_DIR}/wifi_facade_support.inc ${WIFI_PARENT_ORACLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/prepare_wifi_facade_target.py ${CMAKE_CURRENT_SOURCE_DIR}/prepare.py ${CMAKE_CURRENT_SOURCE_DIR}/wifi_render_original.inc
-    ${REPO_ROOT}/src/activities/network/NetworkUiBinding.h ${REPO_ROOT}/src/activities/network/NetworkUiBinding.cpp)
+    ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/NetworkUiBinding.h ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/NetworkUiBinding.cpp)
 add_executable(NetworkWifiFacadeTarget ${WIFI_FACADE_TARGET} ${NETWORK_RENDER_SOURCES})
 target_include_directories(NetworkWifiFacadeTarget PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${REPO_ROOT}/test/text_golden $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
 target_compile_definitions(NetworkWifiFacadeTarget PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_DEFINITIONS> TEST_DISPLAY_CALLBACK=1)
@@ -140,7 +140,7 @@ add_custom_command(OUTPUT ${WIFI_FLOW_TARGET}
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/WifiTarget.cpp ${CMAKE_CURRENT_SOURCE_DIR}/wifi_facade_support.inc ${WIFI_PARENT_ORACLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/wifi_flow.inc ${CMAKE_CURRENT_SOURCE_DIR}/prepare_wifi_facade_target.py ${CMAKE_CURRENT_SOURCE_DIR}/prepare.py
     ${CMAKE_CURRENT_SOURCE_DIR}/wifi_render_original.inc
-    ${REPO_ROOT}/src/activities/network/NetworkUiBinding.h ${REPO_ROOT}/src/activities/network/NetworkUiBinding.cpp)
+    ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/NetworkUiBinding.h ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/NetworkUiBinding.cpp)
 add_executable(NetworkWifiFlowTarget ${WIFI_FLOW_TARGET} ${NETWORK_RENDER_SOURCES})
 target_include_directories(NetworkWifiFlowTarget PRIVATE $<TARGET_PROPERTY:NetworkWifiFacadeTarget,INCLUDE_DIRECTORIES>)
 target_compile_definitions(NetworkWifiFlowTarget PRIVATE $<TARGET_PROPERTY:NetworkWifiFacadeTarget,COMPILE_DEFINITIONS>)
@@ -170,7 +170,7 @@ add_custom_command(OUTPUT ${WIFI_LEGACY_TARGET}
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/WifiTarget.cpp ${CMAKE_CURRENT_SOURCE_DIR}/wifi_facade_support.inc
     ${CMAKE_CURRENT_SOURCE_DIR}/prepare_wifi_facade_target.py ${CMAKE_CURRENT_SOURCE_DIR}/prepare.py ${CMAKE_CURRENT_SOURCE_DIR}/wifi_render_original.inc
     ${CMAKE_CURRENT_SOURCE_DIR}/wifi_theme_original.inc ${WIFI_PARENT_ORACLE}
-    ${REPO_ROOT}/src/activities/network/NetworkUiBinding.h ${REPO_ROOT}/src/activities/network/NetworkUiBinding.cpp)
+    ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/NetworkUiBinding.h ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/NetworkUiBinding.cpp)
 foreach(WIFI_PANEL X3 X4)
   set(WIFI_LEGACY NetworkWifi${WIFI_PANEL}LegacyTarget)
   add_executable(${WIFI_LEGACY} ${WIFI_LEGACY_TARGET} ${NETWORK_RENDER_SOURCES})

@@ -1,13 +1,15 @@
 """Build the pinned, local transport sources against scripted TCP and storage."""
 
 from pathlib import Path
+from zipfile import ZipFile
+import hashlib
 import re
 import subprocess as sp
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 STUBS = HERE.parent / "web_jobs/stubs"
-WEB = ROOT / "src/network"
+WEB = HERE / "legacy/src/network"
 SERVER = (WEB / "CrossPointWebServer.cpp").read_text()
 ROUTES = re.findall(
     r'\{"(.*?)", HTTP_(\w+), .*?(?:s\.(\w+)\(|WebFileBridge::page\(s, (\w+)\))', SERVER
@@ -30,8 +32,15 @@ def function(src, signature):
 
 def build(out, packages, archive):
     out.mkdir(parents=True, exist_ok=True)
-    ws = ROOT / ".pio/libdeps/default/WebSockets/src"
-    web = packages / "framework-arduinoespressif32/libraries/WebServer/src"
+    ws = out / "transport/src"
+    archive_path = HERE / "legacy/transport.zip"
+    assert (
+        hashlib.sha256(archive_path.read_bytes()).hexdigest()
+        == "fe330007ccb94141978e5be8951103f8e8d4f303c5ac9369c94d96d1524aa127"
+    )
+    with ZipFile(archive_path) as fixture:
+        fixture.extractall(out / "transport")
+    web = out / "transport/http"
     flags = ["c++", "-std=c++20", "-O1", "-I" + str(out), "-I" + str(HERE)]
     stub = (HERE.parent / "web_server/stubs/WString.h").read_text()
     (out / "WString.h").write_text(
@@ -109,20 +118,11 @@ extern "C" void esp_sha(int,const unsigned char*,size_t,unsigned char*);
         ],
         check=True,
     )
-    http(out, web, flags, archive)
+    http(out, web, flags, archive, packages)
 
 
-def http(out, web, flags, archive):
-    parser = sp.check_output(
-        [
-            "patch",
-            "-s",
-            "-o",
-            "-",
-            web / "Parsing.cpp",
-            ROOT / "scripts/webserver-parser.patch",
-        ]
-    ).decode()
+def http(out, web, flags, archive, packages):
+    parser = (web / "Parsing.cpp").read_text()
     server = (web / "WebServer.cpp").read_text()
     includes = [
         line for line in SERVER.splitlines() if line.startswith('#include "html/')
@@ -169,8 +169,7 @@ def http(out, web, flags, archive):
     )
     header = next(
         (
-            web.parents[3]
-            / "framework-arduinoespressif32-libs/esp32c3/include/http_parser"
+            packages / "framework-arduinoespressif32-libs/esp32c3/include/http_parser"
         ).rglob("http_parser.h")
     )
     names = re.findall(
@@ -228,6 +227,8 @@ def http(out, web, flags, archive):
                 "-I" + str(d)
                 for d in (
                     WEB,
+                    WEB.parent,
+                    ROOT / "src/network",
                     STUBS,
                     ROOT / "src",
                     HERE.parent,
@@ -245,7 +246,7 @@ def http(out, web, flags, archive):
 
 
 def session(out, packages, archive):
-    ws = ROOT / ".pio/libdeps/default/WebSockets/src"
+    ws = out / "transport/src"
     network = (
         packages
         / "framework-arduinoespressif32/libraries/Network/src/NetworkClient.cpp"
@@ -296,6 +297,8 @@ def session(out, packages, archive):
                     HERE,
                     ws,
                     WEB,
+                    WEB.parent,
+                    ROOT / "src/network",
                     STUBS,
                     ROOT / "src",
                     HERE.parent,

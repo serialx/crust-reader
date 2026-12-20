@@ -173,6 +173,10 @@ enum ActivityResult {
     /// A catalog shell child closed after setResult(isCancelled).
     #[cfg(not(feature = "app-test"))]
     CatalogClosed(bool),
+    #[cfg(not(any(feature = "app-test", test)))]
+    NetworkMode(u8),
+    #[cfg(all(feature = "sd-font-catalog", not(any(feature = "app-test", test))))]
+    TransferWifi(NonNull<transfer::Network>),
     #[cfg(not(feature = "app-test"))]
     TextClosed,
     #[cfg(not(feature = "app-test"))]
@@ -539,6 +543,7 @@ impl App {
     fn adopt(&self, object: *mut c_void) -> Option<Owner> {
         let object = NonNull::new(object)?;
         let facts = self.legacy_facts(object);
+        #[cfg(any(feature = "app-test", test))]
         if facts.kind == abi::NETWORK_MODE {
             return network_modes::create(object).map(Owner::NetworkModes);
         }
@@ -555,6 +560,10 @@ impl App {
     }
 
     fn create(&self, launch: &abi::Launch) -> Option<Owner> {
+        #[cfg(all(feature = "sd-font-catalog", not(any(feature = "app-test", test))))]
+        if launch.kind == abi::FILE_TRANSFER {
+            return transfer::create(false, unsafe { launch.value.transfer_join_network != 0 });
+        }
         #[cfg(not(feature = "app-test"))]
         if matches!(launch.kind, abi::BOOT | abi::CRASH) {
             return startup::create(launch.kind);
@@ -1282,6 +1291,11 @@ impl Services<Owner> for App {
                 consume(result);
             }
             Target::Dialog(dialog) => dialog.with_result(consume),
+            #[cfg(not(any(feature = "app-test", test)))]
+            Target::NetworkModes(modes) => {
+                consume(ActivityResult::NetworkMode(network_modes::result(modes)))
+            }
+            #[cfg(any(feature = "app-test", test))]
             Target::NetworkModes(modes) => {
                 let object = network_modes::object(modes);
                 invoke(self, object, |result| {
@@ -1294,6 +1308,10 @@ impl Services<Owner> for App {
                 }),
                 #[cfg(not(feature = "app-test"))]
                 wifi::ResultSource::Sync { cancelled } => {
+                    #[cfg(all(feature = "sd-font-catalog", not(any(feature = "app-test", test))))]
+                    if !cancelled {
+                        return wifi::transfer_result(wifi, consume);
+                    }
                     consume(ActivityResult::SyncWifi(cancelled))
                 }
                 #[cfg(feature = "app-test")]
@@ -1369,6 +1387,14 @@ impl Services<Owner> for App {
                 | ActivityResult::Dialog(_)
                 | ActivityResult::Closed),
             ) => unsafe { session.as_ref() }.returned(self, result),
+            #[cfg(not(any(feature = "app-test", test)))]
+            (Target::Session(session), result @ ActivityResult::NetworkMode(_)) => {
+                unsafe { session.as_ref() }.returned(self, result)
+            }
+            #[cfg(all(feature = "sd-font-catalog", not(any(feature = "app-test", test))))]
+            (Target::Session(session), result @ ActivityResult::TransferWifi(_)) => {
+                unsafe { session.as_ref() }.returned(self, result)
+            }
             // Catalog shell children: the Wi-Fi picker and setResult.
             #[cfg(not(feature = "app-test"))]
             (
@@ -1566,6 +1592,7 @@ unsafe extern "C" fn screenshot_info(sink: abi::ScreenshotSink, context: *mut c_
                 unsafe { (app.legacy.screenshot_info)(target.as_ptr(), sink, context) };
                 return;
             }
+            #[cfg(any(feature = "app-test", test))]
             Some(Target::NetworkModes(modes)) => {
                 unsafe {
                     (app.legacy.screenshot_info)(
@@ -2193,3 +2220,17 @@ pub(crate) mod web_services;
 pub(crate) mod web_services;
 #[cfg(feature = "web-session-test")]
 pub(crate) use web_services as web_key;
+
+#[cfg(all(feature = "sd-font-catalog", not(any(feature = "app-test", test))))]
+mod transfer;
+
+#[cfg(not(any(feature = "app-test", test)))]
+fn network_log(app: &App, message: &[u8]) {
+    unsafe {
+        (app.epub.log)(
+            0,
+            abi::Text::from_bytes(b"ACT"),
+            abi::Text::from_bytes(message),
+        )
+    }
+}

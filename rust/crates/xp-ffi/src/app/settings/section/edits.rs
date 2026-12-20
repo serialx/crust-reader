@@ -153,15 +153,7 @@ impl Editor {
     }
 
     unsafe fn bind_font(&self, name: *const c_char) -> bool {
-        let owner = self.app.resources.font_owner.get().cast();
-        let ok = catalog::xp_sd_bind_ui(owner, name, &self.facts.fonts);
-        let vector = cfg!(feature = "vector-fonts")
-            && ok
-            && catalog::catalog(owner)
-                .find(CStr::from_ptr(name))
-                .is_some_and(|f| f.vector);
-        (IO.font_bound)(name, ok, vector);
-        ok
+        bind_ui(self.app, &self.facts, name)
     }
 
     #[inline(never)]
@@ -271,4 +263,16 @@ impl Editor {
         let name = CStr::from_ptr((IO.option)(self.popup, i as u32));
         (*self.visit.get()).confirm(Some(i as usize), Some(name.to_bytes()), &mut Store(self));
     }
+}
+
+pub(super) unsafe fn bind_ui(app: &App, facts: &Facts, name: *const c_char) -> bool {
+    let owner = app.resources.font_owner.get().cast();
+    let ok = catalog::xp_sd_bind_ui(owner, name, &facts.fonts);
+    let vector = cfg!(feature = "vector-fonts")
+        && ok
+        && catalog::catalog(owner)
+            .find(CStr::from_ptr(name))
+            .is_some_and(|f| f.vector);
+    (IO.font_bound)(name, ok, vector);
+    ok
 }

@@ -43,7 +43,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(callbacks ${CMAKE_CURRENT_BINARY_DIR}/Leaves.inc ${CMAKE_CURRENT_BINARY_DIR}/Fetch.inc ${CMAKE_CURRENT_BINARY_DIR}/Clip.inc)
 add_custom_command(OUTPUT ${callbacks}
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/extract.py ${callbacks}
-  DEPENDS extract.py ${root}/src/clippings/ClippingSync.cpp ${root}/src/network/CrossPointWebServer.cpp)
+  DEPENDS extract.py ${root}/src/clippings/ClippingSync.cpp ${root}/test/web_wire/legacy/src/network/CrossPointWebServer.cpp)
 add_executable(probe Probe.cpp Crypto.cpp ${callbacks}
   ${root}/lib/Epub/BookKey.cpp ${root}/lib/HttpHeader/HttpText.cpp
   ${root}/src/network/HttpDownloader.cpp ${root}/src/network/HttpTransfer.cpp

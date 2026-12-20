@@ -25,7 +25,7 @@ source = args.build / "fetch_retry.cpp"
 aliases = ("freeink", "String", "IPAddress", "millis", "delay", "WiFiClient", "Client", "base64")
 prefix = "".join(f"#define {name} sdk_{name}\n" for name in aliases)
 suffix = "".join(f"#undef {name}\n" for name in aliases)
-server = ROOT / "src/network/CrossPointWebServer.cpp"
+server = ROOT / "test/web_wire/legacy/src/network/CrossPointWebServer.cpp"
 transport = server.read_text()
 for name in ("SecureHttpClient", "FetchOptions", "FetchSink", "fetchResumable"):
     transport = transport.replace(f"freeink::{name}", f"sdk_freeink::{name}")

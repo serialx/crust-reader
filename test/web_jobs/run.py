@@ -28,9 +28,9 @@ sdk = ROOT / 'freeink-sdk/libs/network/SecureNet/include/ResumableFetch.h'
 (a.build / 'ResumableFetch.h').write_bytes(sdk.read_bytes())
 sources = [HERE / 'oracle.cpp'] + [a.source / 'src/network' / (s + '.cpp') for s in ('FirmwareBoardTag', 'FirmwareFlasher', 'HttpDownloader')]
 if a.dav or a.dav_allocation:
-    sources = [HERE / ('dav_allocation.cpp' if a.dav_allocation else 'dav.cpp'), a.source / 'src/network/WebDAVHandler.cpp']
+    sources = [HERE / ('dav_allocation.cpp' if a.dav_allocation else 'dav.cpp'), a.source / 'test/web_wire/legacy/src/network/WebDAVHandler.cpp']
 if a.system_policy:
-    sources = [HERE / 'system_item_policy.cpp', a.source / 'src/network/WebDAVHandler.cpp']
+    sources = [HERE / 'system_item_policy.cpp', a.source / 'test/web_wire/legacy/src/network/WebDAVHandler.cpp']
 if a.lcp:
     # The firmware enrols through the Rust OPDS browser since CL12c; the retired
     # native glue stays here as the frozen reference for older trees too.
@@ -40,7 +40,7 @@ if a.lcp:
     sources = [HERE/'lcp.cpp', device, ROOT/'freeink-sdk/libs/network/JsonSax/src/StreamingJsonParser.cpp']
 if not (a.dav or a.dav_allocation or a.system_policy or a.lcp):
     sources += [a.source/'src/network/HttpTransfer.cpp', a.source/'lib/HttpHeader/HttpText.cpp']
-cmd = ['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-O2', '-DCROSSPOINT_VERSION="oracle"', '-I'+str(HERE/'stubs'), '-I'+str(a.build), '-I'+str(a.source/'src'), '-I'+str(ROOT/'rust/crates/xp-ffi/include')]
+cmd = ['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-O2', '-DCROSSPOINT_VERSION="oracle"', '-I'+str(HERE/'stubs'), '-I'+str(a.build), '-I'+str(a.source/'src'), '-I'+str(ROOT/'test/web_wire/legacy/src'), '-I'+str(ROOT/'rust/crates/xp-ffi/include')]
 if not (a.source / 'rust/crates/xp-ffi/include/xp_firmware_update.h').exists():
     cmd.append('-DORACLE_NATIVE_UPDATE_DRIVER')
 # Original exports expose the complete switch instead of borrowing boot leaves.

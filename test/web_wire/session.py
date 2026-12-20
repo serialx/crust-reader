@@ -286,7 +286,17 @@ if __name__ == "__main__":
     rust = ROOT / "rust"
     target = out.resolve() / "cargo"
     sp.run(
-        ["cargo", "build", "--locked", "-p", "xp-core", "--target-dir", target],
+        [
+            "cargo",
+            "build",
+            "--locked",
+            "-p",
+            "xp-core",
+            "--features",
+            "web-wire",
+            "--target-dir",
+            target,
+        ],
         cwd=rust,
         check=True,
     )

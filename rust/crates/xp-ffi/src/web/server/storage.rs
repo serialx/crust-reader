@@ -80,12 +80,18 @@ impl Drop for Files {
     }
 }
 
-pub(super) unsafe fn book(op: u32, path: *const c_char, target: *const c_char) -> bool {
+pub(super) unsafe fn book(
+    c: &mut Context,
+    op: u32,
+    path: *const c_char,
+    target: *const c_char,
+) -> bool {
     // The cache name must be resolved while the book is still present.
     match op {
         0 | 1 => {
             let bytes = CStr::from_ptr(path).to_bytes();
             let Some(cache) = crate::app::web_services::cache(bytes) else {
+                c.app.http_oom = true;
                 return false;
             };
             if op == 1 {

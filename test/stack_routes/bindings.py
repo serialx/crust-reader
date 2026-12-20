@@ -59,12 +59,6 @@ def data_for(a, b):
             kind="direct", sites=[c["pc"] if isinstance(c, dict) else c.split(":")[0] for c in linked]
         )
         return proof
-    if a.startswith("FunctionRequestHandler::handle(") and "registerRoutes()" in b:
-        web = json.loads((root / "rebind-proof.json").read_text())["web_routes"]
-        binding = next(row["registration"] for row in web.values() if row["new"] == b)
-        return dict(
-            kind="indirect", caller=a, frame=arow["frame"], target_set=proof["target_set"], dispatch=binding
-        )
     lines = body(a)
 
     def pc(i):
@@ -259,15 +253,6 @@ for binding in bindings:
             # The plugin catalog download moved to the Rust shell; no native catalog is linked.
             continue
         target, = [b for a,b in edges if a == caller and "CatalogActivity::downloadFile(" in b]
-    if caller.startswith("FunctionRequestHandler::handle(") and "registerRoutes()" in target:
-        web = json.loads((root / "rebind-proof.json").read_text())["web_routes"]
-        uri = binding["mechanism"].split()[1]
-        native, = {row["native"] for row in web.values() if row["uri"] == uri}
-        caller, = {a for a,b in edges if b == native and "RouteHandler::handle(" in a}
-        record = next(row for row in web.values() if row["uri"] == uri)
-        assert record["entry"][2] == int(funcs[native]["address"],16)
-        proof.append(dict(caller=caller, kind="POST table", dispatch=record))
-        continue
     if caller == "<xp_ffi::app::epub::book_owner::Protection>::stream" and (caller, target) not in edges:
         caller = "xp_ffi::app::epub::book_owner::protection::stream"
     if caller.endswith("::definition_owned::DefinitionOwner>") and (caller, target) not in edges:

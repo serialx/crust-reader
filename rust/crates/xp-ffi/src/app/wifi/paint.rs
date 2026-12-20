@@ -125,7 +125,7 @@ unsafe fn subheader(
 
 // Saved Wi-Fi rebuilds LyraTheme::drawSubHeader. Its operation signature
 // includes the line opcode and inclusive deltas, even for a single row.
-fn underline(r: Rect) -> Command {
+pub(in crate::app) fn underline(r: Rect) -> Command {
     Command {
         kind: xp_ui::scene::Kind::Line as u8,
         rect: Rect {

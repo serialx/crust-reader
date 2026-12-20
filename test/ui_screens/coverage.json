@@ -187,16 +187,16 @@
       "activity": "Library"
     },
     {
-      "source": "src/activities/network/CalibreConnectActivity.cpp",
+      "source": "rust/crates/xp-ui/src/network/calibre.rs",
       "status": "offline-gate",
       "groups": [
         "calibre"
       ],
       "reason": "Wi-Fi gate captured; discovery, pairing, transfer, and server errors require a reachable Calibre server.",
-      "contract": "src/activities/network/CalibreConnectActivity.cpp:37"
+      "contract": "rust/crates/xp-ui/src/network/calibre.rs:115"
     },
     {
-      "source": "src/activities/network/CrossPointWebServerActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/transfer.rs",
       "status": "captured",
       "groups": [
         "hotspot"
@@ -212,14 +212,12 @@
       "activity": "NetworkModeSelection"
     },
     {
-      "source": "src/activities/network/NetworkUiBinding.cpp",
+      "source": "rust/crates/xp-ffi/src/app/transfer/paint.rs",
       "status": "shared-implementation",
-      "reason": "Native header, footer and text painting for Rust network scenes.",
+      "reason": "Header, footer, progress and QR painting for File Transfer and Calibre.",
       "groups": [
         "calibre",
-        "hotspot",
-        "wifi",
-        "wifi-populated"
+        "hotspot"
       ]
     },
     {

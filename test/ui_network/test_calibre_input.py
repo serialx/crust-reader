@@ -4,11 +4,11 @@ import shutil, subprocess, sys, tempfile, re
 import prepare
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parents[1]
-header=(ROOT/'src/activities/network/CalibreConnectActivity.h').read_text()
+header=(ROOT/'test/web_wire/legacy/src/activities/network/CalibreConnectActivity.h').read_text()
 header='\n'.join(line for line in header.splitlines() if not line.startswith(('#include', '#pragma once')))
 header=header.replace('class CalibreConnectActivity final','struct CalibreConnectActivity final')
 source=(HERE/'calibre_input.cpp').read_text().replace('// PRODUCTION_CLASS',header)
-production=(ROOT/'src/activities/network/CalibreConnectActivity.cpp').read_text()
+production=(ROOT/'test/web_wire/legacy/src/activities/network/CalibreConnectActivity.cpp').read_text()
 methods=['onEnter','onExit','onWifiSelectionComplete','loop','run','render','publish','rustSceneCurrent','upload']
 source=source.replace('// PRODUCTION_METHODS','\n'.join(prepare.extract(production,'CalibreConnectActivity',m) for m in methods))
 with tempfile.TemporaryDirectory() as directory:

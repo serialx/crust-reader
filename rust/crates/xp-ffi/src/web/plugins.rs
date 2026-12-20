@@ -247,7 +247,7 @@ impl PluginRequest<'_> {
                 s.status = 0;
                 s.error = core::ptr::null();
                 let path = self.r().arg_or(b"path\0", b"")?;
-                self.t.set(Field::PluginPath, c_bytes(path.bytes()));
+                self.t.store(Field::PluginPath, c_bytes(path.bytes()))?;
                 if self.r().flags() & 32 == 0 {
                     self.fail(s, 403, c"plugin system disabled");
                     return Ok(());
@@ -265,7 +265,7 @@ impl PluginRequest<'_> {
                 }
                 let mut tmp = Text::new(path)?;
                 tmp.append(b".tmp")?;
-                self.t.set(Field::PluginTmp, tmp.bytes());
+                self.t.store(Field::PluginTmp, tmp.bytes())?;
                 self.r().fs(Io::Remove, 0, &tmp);
                 if self.r().fs(Io::Create, 0, &tmp) == 0 {
                     self.fail(s, 500, c"cannot write");

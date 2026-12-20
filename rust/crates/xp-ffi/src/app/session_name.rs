@@ -4,6 +4,8 @@ use core::ffi::CStr;
 
 pub(super) enum Screen {
     Details,
+    Transfer,
+    Calibre,
     Files,
     Library,
     Image,
@@ -23,6 +25,8 @@ impl Screen {
     pub(super) fn name(self) -> &'static CStr {
         match self {
             Self::Details => c"Details",
+            Self::Transfer => c"CrossPointWebServer",
+            Self::Calibre => c"CalibreConnect",
             Self::Files => c"FileBrowser",
             Self::Library => c"Library",
             Self::Image => c"BmpViewer",
@@ -50,6 +54,8 @@ impl Screen {
 fn state_preserves_native_session_names() {
     for (screen, name) in [
         (Screen::Details, "Details"),
+        (Screen::Transfer, "CrossPointWebServer"),
+        (Screen::Calibre, "CalibreConnect"),
         (Screen::Files, "FileBrowser"),
         (Screen::Library, "Library"),
         (Screen::Image, "BmpViewer"),

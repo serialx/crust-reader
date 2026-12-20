@@ -30,7 +30,9 @@ unsafe extern "C" fn set(p: *mut c_void, index: u32, span: Span) {
         return;
     }
     if v.try_reserve_exact(span.len + 1).is_err() {
-        c.failed = true;
+        if c.usage != Use::Ws {
+            c.app.http_oom = true;
+        }
         return;
     }
     v.extend_from_slice(span.bytes());
@@ -65,19 +67,21 @@ unsafe extern "C" fn send_ws(p: *mut c_void, client: u8, bytes: Span) -> bool {
     if c.app.client != client || c.failed {
         return true;
     }
-    c.failed = ws::text(&mut c.channel, bytes.bytes()).is_err();
+    let message = if c.ws_oom {
+        b"ERROR:Out of memory".as_slice()
+    } else {
+        bytes.bytes()
+    };
+    c.failed = ws::text(&mut c.channel, message).is_err();
     c.failed
 }
 unsafe extern "C" fn memory_ws(p: *mut c_void, client: u8) -> bool {
-    let mut message = Text::new(b"ERROR:");
-    if let Ok(out) = &mut message {
-        let _ = out.append(CStr::from_ptr(xp_web_memory_error()).to_bytes());
-    }
-    send_ws(
-        p,
-        client,
-        Span::new(message.as_ref().map_or(b"ERROR:", Text::bytes)),
-    )
+    let mut message = [0u8; 160];
+    let text = CStr::from_ptr(xp_web_memory_error()).to_bytes();
+    let n = text.len().min(message.len() - 6);
+    message[..6].copy_from_slice(b"ERROR:");
+    message[6..6 + n].copy_from_slice(&text[..n]);
+    send_ws(p, client, Span::new(&message[..6 + n]))
 }
 pub(super) const TRANSFERS: Transfers = Transfers {
     files: &FILES,

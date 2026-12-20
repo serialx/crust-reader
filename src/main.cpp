@@ -238,19 +238,17 @@ void silentRestartToReader() { silentRestartTo(SILENT_REBOOT_TARGET_READER, "rea
 
 bool prepareSilentRestartToSettings() { return prepareSilentRestartTo(SILENT_REBOOT_TARGET_SETTINGS, "settings"); }
 
-void silentRestartToJoinNetwork() {
-  if (deepSleepInProgress) return;
+extern "C" bool xp_prepare_join_network() {
+  if (deepSleepInProgress) return false;
 #if FREEINK_CAP_TOUCH
   // A software reset would cycle touch/frontlight rails; those boards proceed
   // into Join Network without the fresh-heap reboot (return, don't stop WiFi —
   // this runs on the way *in*, unlike the exit-time silentRestart()).
-  if (BoardConfig::hasTouch()) return;
+  if (BoardConfig::hasTouch()) return false;
 #endif
   armSilentReboot(SILENT_REBOOT_TARGET_JOIN_NETWORK);
   LOG_DBG("MAIN", "Silent restart (target=join-network)");
-  GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
-  delay(50);
-  ESP.restart();
+  return true;
 }
 
 void restartToHomeAfterStorageHandoff() {

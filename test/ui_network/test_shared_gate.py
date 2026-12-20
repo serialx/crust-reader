@@ -11,7 +11,7 @@ SOURCE = Path(os.environ.get("XP_REJECTION_SOURCE_ROOT", ROOT))
 
 
 def method(family, name):
-    path = SOURCE / "src/activities/network" / (family + ".cpp")
+    path = (SOURCE / "test/web_wire/legacy" if family in ("CalibreConnectActivity","CrossPointWebServerActivity") else SOURCE) / "src/activities/network" / (family + ".cpp")
     source = prepare_wifi_parent.source(SOURCE) if family == "WifiSelectionActivity" else path.read_text()
     marker = family + "::" + name + "("
     if marker not in source:

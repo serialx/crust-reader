@@ -4,11 +4,12 @@
 #include <xp_network_owner.h>
 #include <xp_ui_network.h>
 
-#include "activities/Activity.h"
+class MappedInputManager;
+class GfxRenderer;
 
 struct SleepListLeaf;
 enum class NetworkMode { JOIN_NETWORK, CONNECT_CALIBRE, CREATE_HOTSPOT, USB_DRIVE, OPDS_BROWSER };
-class NetworkModeSelectionActivity final : public Activity {
+class NetworkModeSelectionActivity final {
  public:
   explicit NetworkModeSelectionActivity(GfxRenderer&, MappedInputManager&);
 #if FREEINK_CAP_USB_MSC
@@ -21,12 +22,12 @@ class NetworkModeSelectionActivity final : public Activity {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   bool describeSleepRow(const XpUiCommand&, SleepListLeaf&) const;
 #endif
-  void prepareResult(bool cancelled, uint8_t mode);
 
  private:
   uint8_t rows[MAX_ITEM_COUNT]{};
   uint8_t rowCount = 0;
-  freeink::ui::GfxRendererTarget textTarget;
+  MappedInputManager& mappedInput;
+  GfxRenderer& renderer;
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   const char* text(uint32_t) const;
 #endif

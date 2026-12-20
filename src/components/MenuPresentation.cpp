@@ -7,7 +7,6 @@
 
 #include "NavigationList.h"
 #include "SleepListSource.h"
-#include "activities/OwnedLegacyActivity.h"
 #include "activities/network/NetworkModeSelectionActivity.h"
 #include "fontIds.h"
 
@@ -157,7 +156,7 @@ bool freezeNetworkModeRow(void* rows, ListBandPresentation& frame, const XpUiCom
 void* recordNetworkModes(ListBandPresentation& frame, const XpUiScene& scene, void* operands) {
   const auto& storage = *static_cast<NetworkCommandTail*>(operands);
   if (auto* menu = MenuPresentation::record(frame, scene, storage.spare, storage.count)) {
-    menu->rows.network = static_cast<NetworkModeSelectionActivity*>(nativeActivity(storage.object));
+    menu->rows.network = static_cast<NetworkModeSelectionActivity*>(storage.object);
     return &menu->rows;
   }
   return nullptr;

@@ -78,6 +78,7 @@ cpp.write_text(source + (HERE / 'unit1.cpp').read_text())
 binary = args.build / 'unit1'
 cmd = ['c++', '-std=c++20', '-O0', '-g', '-UNDEBUG', '-DXP_FFI_HOST_FAULT_INJECTION',
        '-DXP_SD_FONT_CATALOG',
+       '-Wl,-dead_strip' if sys.platform == 'darwin' else '-Wl,--gc-sections',
        '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
        *[f'-I{ROOT / x}' for x in ('lib/Memory', 'test/reader_lifecycle',
          'test/chapter_html_slim_parser/stubs', 'rust/crates/xp-ffi/include', 'test/reader_harden', 'src')],

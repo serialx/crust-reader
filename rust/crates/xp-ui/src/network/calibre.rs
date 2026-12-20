@@ -70,7 +70,12 @@ pub struct Services {
     pub publish: Option<unsafe extern "C" fn(*mut c_void, *const State, u32)>,
     pub upload: Option<unsafe extern "C" fn(*mut c_void, *mut Upload)>,
 }
-impl Services {
+pub trait Effects {
+    fn call(&mut self, operation: Call, value: u32) -> u32;
+    fn publish(&mut self, state: &State, changes: u32);
+    fn upload(&mut self) -> Upload;
+}
+impl Effects for Services {
     fn call(&mut self, operation: Call, value: u32) -> u32 {
         self.call
             .map_or(0, |f| unsafe { f(self.context, operation as u32, value) })
@@ -89,11 +94,11 @@ impl Services {
     }
 }
 impl State {
-    fn paint(&self, leaves: &mut Services) {
+    fn paint(&self, leaves: &mut impl Effects) {
         leaves.publish(self, 0);
         leaves.call(Call::Paint, 0);
     }
-    fn start(&mut self, leaves: &mut Services) {
+    fn start(&mut self, leaves: &mut impl Effects) {
         self.phase = Phase::Starting as u8;
         self.paint(leaves);
         leaves.call(Call::MdnsEnd, 0);
@@ -107,7 +112,7 @@ impl State {
         } as u8;
         self.paint(leaves);
     }
-    pub fn run(&mut self, leaves: &mut Services, event: u8, input: Input, value: bool) {
+    pub fn run(&mut self, leaves: &mut impl Effects, event: u8, input: Input, value: bool) {
         if self.phase > Phase::Error as u8 {
             return;
         }
@@ -152,7 +157,7 @@ impl State {
         self.last_repaint = self.last_handle;
         true
     }
-    fn tick(&mut self, leaves: &mut Services, input: Input) {
+    fn tick(&mut self, leaves: &mut impl Effects, input: Input) {
         self.exit_requested |= u8::from(input.pressed & BACK != 0);
         if leaves.call(Call::ServerRunning, 0) != 0 {
             let gap = leaves.call(Call::Now, 0).wrapping_sub(self.last_handle);

@@ -24,7 +24,9 @@ sources=[args.build/'Oracle.cpp',args.build/'ContentProtection.cpp',ROOT/'lib/Ep
 crypto=shlex.split(subprocess.check_output(['pkg-config','--cflags','--libs','openssl'],text=True))
 flags=['-O1','-g','-UNDEBUG','-DXP_SD_FONT_CATALOG','-DCONTENT_EXTERNAL_MINIZ=1','-DXP_FFI_HOST_CSS_FAULT_INJECTION=1','-fsanitize=address,undefined','-fno-sanitize-recover=all',*[f'-I{x}' for x in includes]]
 subprocess.run(['cc',*flags,'-c',str(ROOT/'lib/miniz/src/miniz_impl.c'),'-o',str(args.build/'miniz.o')],check=True)
-subprocess.run(['c++','-std=c++20',*flags,*[str(x) for x in sources],str(args.build/'miniz.o'),str(archive),*crypto,'-o',str(args.build/'oracle')],check=True)
+# Only the reader is linked. The device-only networking leaves remain in other sections.
+prune = '-Wl,-dead_strip' if sys.platform == 'darwin' else '-Wl,--gc-sections'
+subprocess.run(['c++',prune,'-std=c++20',*flags,*[str(x) for x in sources],str(args.build/'miniz.o'),str(archive),*crypto,'-o',str(args.build/'oracle')],check=True)
 identities={str(path):hashlib.sha256(path.read_bytes()).hexdigest() for path in [*sources,archive,ROOT/'rust/crates/xp-ffi/src/app/epub/book_owner/protection.rs']}
 (args.build/'source-identities.json').write_text(json.dumps(identities,indent=2)+'\n')
 generate(args.build/'fixtures')

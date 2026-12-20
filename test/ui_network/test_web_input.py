@@ -4,11 +4,11 @@ import shutil, subprocess, sys, tempfile, re
 import prepare
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parents[1]
-header=(ROOT/'src/activities/network/CrossPointWebServerActivity.h').read_text()
+header=(ROOT/'test/web_wire/legacy/src/activities/network/CrossPointWebServerActivity.h').read_text()
 header='\n'.join(line for line in header.splitlines() if not line.startswith(('#include', '#pragma once')))
 header=header.replace('class CrossPointWebServerActivity final','struct CrossPointWebServerActivity final')
 source=(HERE/'web_input.cpp').read_text().replace('// PRODUCTION_CLASS',header)
-production=(ROOT/'src/activities/network/CrossPointWebServerActivity.cpp').read_text()
+production=(ROOT/'test/web_wire/legacy/src/activities/network/CrossPointWebServerActivity.cpp').read_text()
 methods=['onEnter','onExit','loop','run','render','rustSceneCurrent']
 source=source.replace('// PRODUCTION_METHODS','\n'.join(prepare.extract(production,'CrossPointWebServerActivity',m) for m in methods))
 with tempfile.TemporaryDirectory() as directory:

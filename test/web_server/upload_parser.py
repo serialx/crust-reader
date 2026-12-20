@@ -4,9 +4,10 @@ import hashlib, json, os, subprocess, sys, tempfile
 root=Path(__file__).resolve().parents[2]
 framework=Path(sys.argv[1]).resolve()
 handler=Path(sys.argv[2]).resolve()
-source=framework/'libraries/WebServer/src/Parsing.cpp'
-assert hashlib.sha256(source.read_bytes()).hexdigest()=='522a46a1b8bed19b5482b65eb96bb87fe068c937c4516d17111179b2e8b88adc'
-s=subprocess.check_output(['patch','-s','-o','-',str(source),str(root/'scripts/webserver-parser.patch')]).decode()
+from zipfile import ZipFile
+with ZipFile(root/'test/web_wire/legacy/transport.zip') as archive:
+    s=archive.read('http/Parsing.cpp').decode()
+    responses=archive.read('http/WebServer.cpp').decode()
 def method(sig, source=s):
     begin=source.index(sig)
     return source[begin:source.index('\n}',begin)+2]
@@ -194,12 +195,12 @@ int main(int argc, char**) {
         signatures = ('void WebServer::_parseArguments(', 'String WebServer::urlDecode(', 'bool WebServer::_parseRequest(',
                       'bool WebServer::_parseForm(', 'void WebServer::_uploadWriteByte(', 'bool WebServer::_parseFormUploadAborted(')
         definitions = [method(sig, parser) for sig in signatures]
-        lookup = (source.parent / 'WebServer.cpp').read_text()
+        lookup = responses
         definitions.extend(method(sig, lookup) for sig in ('String WebServer::arg(const String', 'bool WebServer::hasArg(const String'))
         unit = work / (name + '.cpp')
         unit.write_text(pre + '\n' + '\n'.join(definitions) + '\n' + post)
         subprocess.run(['c++', '-std=c++20', '-Wno-vla-cxx-extension', '-O1', '-fsanitize=address,undefined',
-                        '-I' + str(work), '-I' + str(root/'src/network'), str(unit), '-o', str(work/name)], check=True)
+                        '-I' + str(work), '-I' + str(root/'test/web_wire/legacy/src/network'), str(unit), '-o', str(work/name)], check=True)
 
     compile_parser('oracle', s)
     compile_parser('stock', source.read_text())

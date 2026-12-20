@@ -534,108 +534,6 @@ for name, row in spec["routes"].items():
         )
         steps[i] = new_stream
 proof["clippings"] = {}
-proof["web_routes"] = {}
-registration = "CrossPointWebServer::registerRoutes()"
-dispatch = "std::function<void ()>::operator()() const"
-uris = {"handleRelay": "/api/relay", "handleMove": "/move", "handleRename": "/rename", "handleDelete": "/delete"}
-web_proofs = {}
-bound_http = set()
-
-
-def registered_call(caller, native, callee):
-    if native in web_proofs:
-        return web_proofs[native]
-    uri = uris[callee.split("::")[-1].split("(")[0]]
-    lines = blocks[registration].splitlines()
-    (i,) = [i for i, line in enumerate(lines) if f"<{native}>" in line]
-    window = lines[i - 9 : i + 8]
-    assert any("sw\ta5,100(s0)" in line for line in window)
-    assert any("li\ta2,3" in line for line in window)
-    (j,) = [
-        j
-        for j in range(i + 1, i + 13)
-        if "<WebServer::on(Uri const&, http_method, std::function<void ()>)>" in lines[j]
-    ]
-    uri_load = lines[i - 9 : i]
-    annotated = [m[1] for line in uri_load if (m := re.search(r"# ([0-9a-f]+) <_flash_rodata_start", line))]
-    if annotated:
-        (address,) = annotated
-        addr = int(address, 16)
-    else:
-        # With a zero low immediate, objdump prints mv without a rodata annotation.
-        (high,) = [m[1] for line in uri_load if (m := re.search(r"\blui\s+a1,0x([0-9a-f]+)", line))]
-        assert any(line.endswith("mv\ta1,a1") for line in uri_load)
-        addr = int(high, 16) << 12
-        address = f"{addr:x}"
-    raw = subprocess.check_output(
-        [
-            tool,
-            "-s",
-            f"--start-address={addr:#x}",
-            f"--stop-address={addr + len(uri) + 1:#x}",
-            str(candidate),
-        ],
-        text=True,
-    )
-    data = b"".join(
-        bytes.fromhex("".join(line.split()[1 : 1 + (len(uri) + 3) // 4]))
-        for line in raw.splitlines()
-        if line.strip().startswith(address)
-    )
-    assert data.startswith(uri.encode() + b"\0"), (data, uri, raw)
-    assert "addi\ta0,s1,24" in blocks[caller] and f"<{dispatch}>" in blocks[caller]
-    assert "lw\ta5,12(a0)" in blocks[dispatch] and "jr\ta5" in blocks[dispatch]
-    value = dict(
-        uri=uri,
-        uri_data=raw,
-        registration_frame=by_name[registration]["frame"],
-        registration=lines[i - 9 : j + 1],
-        dispatch_frame=by_name[caller]["frame"],
-        dispatch=blocks[caller],
-        nonempty_function_tail=blocks[dispatch],
-        branch_frame=0,
-        target_set=[native],
-    )
-    web_proofs[native] = value
-    return value
-
-
-route_handler = "CrossPointWebServer::RouteHandler::handle(WebServer&, http_method, String const&)"
-route_find = "CrossPointWebServer::RouteHandler::find(http_method, String const&)"
-
-
-@cache
-def post_binding(callee):
-    uri = uris[callee.split("::")[-1].split("(")[0]]
-    assert f"<{route_find}>" in blocks[route_handler]
-    assert re.search(r"lw\s+a5,8\(a0\).*?jalr\s+a5", blocks[route_handler], re.S)
-    table = route_find + "::ROUTES"
-    symbols = (work / "symbols.txt").read_text()
-    line, = [line for line in symbols.splitlines() if line.endswith(" " + table)]
-    address, size = [int(v, 16) for v in line.split()[:2]]
-    data = candidate.read_bytes()
-    words = linked._elf_words(data, address, size // 4)
-    targets = {int(row["address"], 16): name for name, row in by_name.items()
-               if name.startswith(route_find + "::{lambda") and "::_FUN(" in name}
-
-    def read_path(pointer):
-        return b"".join(x.to_bytes(4, "little") for x in linked._elf_words(data, pointer, (len(uri) + 4) // 4))
-
-    entry, native = linked.post_action(words, uri, read_path, targets)
-    if callee in by_name:
-        assert f"<{callee}>" in blocks[native]
-    return dict(uri=uri, entry=entry, native=native, tail=blocks[native], dispatch=blocks[route_handler])
-
-
-def rebind_post(label, chain):
-    i, = [j for j, step in enumerate(chain) if "registerRoutes()::{lambda()" in step]
-    assert chain[i - 1] == "FunctionRequestHandler::handle(WebServer&, http_method, String const&)"
-    binding = post_binding(chain[i + 1])
-    proof["web_routes"][label] = binding
-    # LTO can inline the action into its unique URI-bound thunk.
-    end = i + 1 if chain[i+1] in by_name else i + 2
-    chain[i - 1:end] = [route_handler, binding["native"]]
-
 
 for name, row in spec["routes"].items():
     steps = row["segments"]
@@ -658,50 +556,6 @@ for name, row in spec["routes"].items():
             }
             proof["clippings"][name] = [call_edge(caller, via), call_edge(via, callee)]
             steps.insert(i + 1, via)
-            break
-        if "registerRoutes()::{lambda()" in caller and callee.startswith("CrossPointWebServer::handle"):
-            target = " <" + callee + ">"
-            if route_handler in blocks:
-                rebind_post(name, steps)
-                break
-            if target in blocks[caller]:
-                break
-            (native,) = [
-                n
-                for n, b in blocks.items()
-                if "registerRoutes()::{lambda()" in n and "::_M_invoke" in n and target in b
-            ]
-            proof["web_routes"][name] = dict(
-                old=caller,
-                new=native,
-                instruction=blocks[native],
-                prior=steps[i - 1],
-                frame=by_name[native]["frame"],
-                callee=by_name[callee]["frame"],
-                registration=registered_call(steps[i - 1], native, callee),
-            )
-            if native not in bound_http:
-                prior = steps[i - 1]
-                att["edges"] = [
-                    row for row in att["edges"] if (row["caller"], row["callee"]) != (prior, native)
-                ]
-                mechanism = (
-                    "POST "
-                    + web_proofs[native]["uri"]
-                    + " selects its own FunctionRequestHandler. Its nonempty std::function starts at "
-                    "object offset 24 and tail-dispatches its sole invoker at offset 12 before the original handler."
-                )
-                att["edges"].append(
-                    dict(
-                        caller=prior,
-                        callee=native,
-                        kind="source-selected WebServer route",
-                        source="CrossPointWebServer::registerRoutes handler registration",
-                        mechanism=mechanism,
-                    )
-                )
-                bound_http.add(native)
-            steps[i] = native
             break
 
 
@@ -837,8 +691,12 @@ for original, checked, patch in (
                 assert chain[i + 1] == second["callee"]["name"]
                 chain.insert(i + 1, second["caller"])
             rebind_sd_prewarm(label, chain)
-            if route_handler in blocks and label in proof["web_routes"]:
-                rebind_post(label, chain)
+            # The archived patch only renumbered these retired C++ lambdas.
+            # Restore the fixture identity until the Rust routes replace them below.
+            for i, step in enumerate(chain):
+                if "registerRoutes()::{lambda()" in step:
+                    assert "registerRoutes()::{lambda()" in original[i]
+                    chain[i] = original[i]
             rebind_dimensions(label, chain)
             if inflate in by_name and inflate in original and inflate not in chain:
                 i = original.index(inflate)
@@ -881,9 +739,8 @@ for original, checked, patch in (
             stream_edge = next(r for r in actual["edges"] if r["caller"] == new_stream and
                             r["callee"] == stream_leaf["function"] and r["kind"] == "current typed callback")
             actual["edges"].remove(stream_edge)
-        if route_handler in blocks:
-            for table in (expected, actual):
-                table["edges"] = [e for e in table["edges"] if "registerRoutes()::{lambda()" not in e["callee"]]
+        for table in (expected, actual):
+            table["edges"] = [e for e in table["edges"] if "registerRoutes()::{lambda()" not in e["callee"]]
         if native_catalog:
             progress, = [n for n in by_name if n.startswith("std::_Function_handler<void (unsigned int, unsigned int), CatalogActivity::downloadFile(") and "#2}>::_M_invoke" in n]
             extra, = [e for e in actual["edges"] if e["callee"] == progress and e["caller"].startswith("(anonymous namespace)::progress(")]
@@ -909,16 +766,6 @@ for row in spec["routes"].values():
         assert chain[i - 1:i + 2] == [ota_path[0], ota_old, ota_path[-1]]
         chain[i:i + 1] = ota_path[1:-1]
 
-for label, binding in proof["web_routes"].items():
-    if route_handler not in blocks:
-        break
-    chain = spec["routes"][label]["segments"]
-    i = chain.index(route_handler)
-    for caller, callee in zip(chain[i-1:i+1], chain[i:i+2]):
-        if not any(e["caller"] == caller and e["callee"] == callee for e in att["edges"]):
-            att["edges"].append(dict(caller=caller, callee=callee, kind="source-selected WebServer route",
-                                    source="src/network/CrossPointWebServer.cpp RouteHandler",
-                                    mechanism="RequestHandler process calls handle, which calls the matched POST action at offset 8."))
 for label in proof.get("inlined image dimensions", {}):
     chain = spec["routes"][label]["segments"]
     png = "xp_core::png::info::<xp_ffi::png::Input>"
@@ -1441,6 +1288,8 @@ proof["plain definitions"] = rebind_plain(spec, by_name, att, instruction_edge, 
 proof["selection pages"] = rebind_selection(spec, by_name, instruction_edge)
 proof["styled definitions"] = rebind_html(spec, leaves, by_name, att, work, blocks)
 proof["selection child"] = rebind_clip(spec, leaves, by_name, att, work)
+import web_session
+proof["web"] = web_session.rebind(work, spec, by_name, blocks, att)
 rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction_edge, options)
 slot_drop = "<xp_ffi::app::epub::section_owner::SectionSlot as core::ops::drop::Drop>::drop"
 section_close = "<xp_ffi::app::epub::section_owner::owner::ReaderSection>::close"
@@ -1706,8 +1555,7 @@ if options.baseline_without_gray_plan:
     assert "xp_ffi::page_render::gray::prepare" not in by_name
 else:
     qualify_gray_routes(work, routes, by_name, blocks, call_edge)
-    import web_relay
-    web_relay.qualify(work, routes, by_name, blocks, call_edge, post_binding)
+    web_session.qualify(work, routes, by_name, blocks, call_edge)
 print(side, len(routes), "routes,", len(edges), "edges,", len(leaves), "leaf slots")
 
 

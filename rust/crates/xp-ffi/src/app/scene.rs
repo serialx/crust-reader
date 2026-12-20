@@ -77,6 +77,7 @@ pub(super) enum SimpleScreen {
     XtcChapters,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     Details,
+    Transfer = 18,
 }
 
 #[cfg(all(

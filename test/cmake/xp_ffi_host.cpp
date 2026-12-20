@@ -243,8 +243,7 @@ extern "C" __attribute__((weak)) const XpStateStorage XP_STATE_STORAGE = {};
 extern "C" __attribute__((weak)) const XpWifiStorage XP_WIFI_STORAGE = {};
 extern "C" __attribute__((weak)) const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL = {
     [](void*, XpUiSettingsLayout*) { std::abort(); }, [](void*) -> XpNetworkModeRows { std::abort(); },
-    [](int32_t, uint16_t) { std::abort(); }, [](uint8_t) { std::abort(); },
-    [](void*, uint8_t, uint8_t) { std::abort(); }};
+    [](int32_t, uint16_t) { std::abort(); }, [](uint8_t) { std::abort(); }};
 
 // Wi-Fi App fixtures provide their own table; unrelated suites must not enter it.
 extern "C" __attribute__((weak)) const XpWifiMutex XP_WIFI_MUTEX = {};

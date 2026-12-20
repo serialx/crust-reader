@@ -156,6 +156,14 @@ enum State {
 }
 
 impl Reply {
+    /// A resource failure may precede the final action of a multipart request.
+    /// Never replace a response once the first header has been written.
+    pub fn memory_error(&mut self) {
+        if matches!(self.state, State::Head) {
+            self.state = State::Failed(Error::Limit);
+        }
+    }
+
     pub fn length(&mut self, n: usize) {
         self.length = Some(n);
     }

@@ -490,14 +490,14 @@ impl FontRequest<'_> {
             self.event(Event::BadName, name.bytes(), b"", 0, false);
             return Ok(());
         }
-        self.transfer.set(
+        self.transfer.store(
             Field::FontFamily,
             family
                 .bytes()
                 .split(|&byte| byte == 0)
                 .next()
                 .unwrap_or(&[]),
-        );
+        )?;
         if !self.install(Install::EnsureDir, family.ptr(), core::ptr::null(), &mut []) {
             self.event(Event::DirFailed, b"", b"", 0, false);
             return Ok(());
@@ -514,7 +514,7 @@ impl FontRequest<'_> {
             .position(|&b| b == 0)
             .unwrap_or(path.len().saturating_sub(1));
         self.transfer
-            .set(Field::FontPath, path.get(..end).unwrap_or(&[]));
+            .store(Field::FontPath, path.get(..end).unwrap_or(&[]))?;
         if self.r().io(
             Io::Create,
             0,

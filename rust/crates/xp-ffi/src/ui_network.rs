@@ -110,10 +110,10 @@ pub unsafe extern "C" fn xp_ui_network_web_view(
 #[repr(C)]
 #[derive(Default)]
 pub struct Progress {
-    outline: xp_ui::scene::Rect,
-    fill: xp_ui::scene::Rect,
-    label_y: i16,
-    label: [u8; 5],
+    pub(crate) outline: xp_ui::scene::Rect,
+    pub(crate) fill: xp_ui::scene::Rect,
+    pub(crate) label_y: i16,
+    pub(crate) label: [u8; 5],
 }
 
 #[no_mangle]

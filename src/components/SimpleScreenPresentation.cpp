@@ -971,6 +971,13 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
       owner->title = tr(STR_SETTINGS_TITLE);
       owner->trailing = CROSSPOINT_VERSION;
       break;
+#if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
+    case XP_SIMPLE_TRANSFER: {
+      extern bool recordTransfer(ListBandPresentation&, const XpUiScene&, void*, const char*&);
+      if (!operands || !recordTransfer(owner->frame, *scene, operands, owner->name)) return nullptr;
+      return owner.release();
+    }
+#endif
     case XP_SIMPLE_NETWORK_MODES:
       owner->name = "Network modes";
 #ifndef XP_HOME_BAND_TEST

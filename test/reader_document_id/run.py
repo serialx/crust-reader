@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compare shipping reader sampling to the retained native KOReader implementation."""
-import argparse, io, os, pathlib, subprocess, sys, zipfile
+import argparse, io, os, pathlib, re, subprocess, sys, zipfile
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 p = argparse.ArgumentParser()
@@ -24,5 +24,34 @@ with zipfile.ZipFile(book, 'w') as z:
 (a.build / 'BookData.inc').write_text(','.join(map(str, book.getvalue())))
 sources = [HERE / 'Oracle.cpp', HERE / 'ManualSync.cpp', HERE / 'SyncSettings.cpp', ROOT / 'src/activities/reader/RustReaderDocument.cpp', ROOT / 'lib/KOReaderSync/KOReaderDocumentId.cpp', ROOT / 'test/cmake/xp_ffi_host.cpp']
 crypto = [] if sys.platform == 'darwin' else ['-lcrypto']
+# ManualSync initializes the app, including the network modes. None of
+# these device calls can be reached by a document or manual sync test.
+traps = a.build / 'TransferTraps.cpp'
+headers = ['rust/crates/xp-ffi/include/xp_web_physical.h',
+           'rust/crates/xp-ffi/include/xp_web_storage.h',
+           'lib/hal/HalWebSocket.h']
+with traps.open('w') as out:
+    print('#include <cstdlib>\n#include <xp_ui_network.h>', file=out)
+    for header in headers:
+        print(f'#include "{ROOT / header}"', file=out)
+    print('extern "C" {', file=out)
+    for header in headers:
+        declarations = (ROOT / header).read_text()
+        for signature in re.findall(r'^[\w *]+(?:xp|hal)_web_\w+\([^;]*\);', declarations, re.M):
+            print(signature[:-1], '{ std::abort(); }', file=out)
+    print("""
+    struct Page { XpWebText bytes, etag; const char* mime; };
+    extern const Page XP_WEB_PAGES[12] = {};
+    void* xp_mode_rows_create() { std::abort(); }
+    void xp_mode_rows_destroy(void*) { std::abort(); }
+    bool xp_prepare_join_network() { std::abort(); }
+    uint8_t xp_transfer_layout(XpUiCalibreLayout*) { std::abort(); }
+    void xp_transfer_forget(uint64_t*) { std::abort(); }
+    """, file=out)
+    radio = (ROOT / 'src/network/TransferRadio.cpp').read_text()
+    for signature in re.findall(r'^[\w *]+xp_web_\w+\([^)]*\) \{', radio, re.M):
+        print(signature, 'std::abort(); }', file=out)
+    print('}', file=out)
+sources.append(traps)
 subprocess.run(['c++', '-std=c++20', '-O1', '-g', '-UNDEBUG', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_CSS_FAULT_INJECTION=1', '-Wno-deprecated-declarations', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', *[f'-I{x}' for x in includes], *map(str, sources), str(archive), *crypto, '-o', str(a.build / 'oracle')], check=True)
 subprocess.run([str(a.build / 'oracle')], check=True)

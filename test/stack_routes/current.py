@@ -392,7 +392,7 @@ def qualify(spec, functions, blocks, att, work, proof):
                            int(edge["target"], 16) == int(functions[run]["address"], 16)
                            for edge in functions[load]["calls"]):
                     chain.insert(i, document + "::parse")
-        # The mode table lost its third slot. Follow the surviving callbacks
+        # The mode table lost its paint and result slots. Follow the remaining callbacks
         # and charge the shared header, footer, mask and App text paths.
         for i, name in enumerate(chain):
             if not name.startswith("XP_NETWORK_MODES_PHYSICAL::"):
@@ -402,7 +402,7 @@ def qualify(spec, functions, blocks, att, work, proof):
                 if ordinal > 3:
                     chain[i] = name.replace(f"#{ordinal}", f"#{ordinal - 1}")
                     mode_slot(chain[i-1], chain[i], "XP_NETWORK_MODES_PHYSICAL", ordinal - 2,
-                              {4: 326, 5: 329, 6: 316}[ordinal])
+                              {4: 382, 5: 385}[ordinal])
             else:
                 assert name not in functions and chain[i+1].startswith("NetworkModeSelectionActivity::paint(")
                 target = chain[i+2]

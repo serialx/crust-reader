@@ -4,7 +4,7 @@ import argparse
 from collections import Counter
 from pathlib import Path
 import subprocess as sp
-from build import build, HERE, ROUTES, WEB
+from build import build, HERE, ROUTES, ROOT
 import re
 
 
@@ -104,7 +104,8 @@ def http_cases():
             False,
         )
     tag = re.search(
-        rb'ETag = "\\"(.*?)\\""', (WEB / "html/HomePageHtml.generated.h").read_bytes()
+        rb'ETag = "\\"(.*?)\\""',
+        (ROOT / "src/network/html/HomePageHtml.generated.h").read_bytes(),
     )[1]
     yield "conditional", request(b"GET /", b'If-None-Match: "' + tag + b'"\r\n'), False
     yield (

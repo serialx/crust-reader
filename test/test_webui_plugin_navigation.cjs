@@ -156,10 +156,11 @@ async function runPluginsPage(plugins) {
 }
 
 test('plugin list handler preserves the 64 KiB manifest read limit', () => {
-  const source = fs.readFileSync(path.join(root, 'src/network/CrossPointWebServer.cpp'), 'utf8');
-  const handler = source.split('const XpWebPlugins WebPluginBridge::services')[1].split('.decode =')[0];
-  assert.match(handler, /ends_with\("\/manifest\.json"\) \? 64 \* 1024 : 8192/);
-  assert.match(handler, /Storage\.readFileToString\("WEB", path, maxBytes, b\.scratch\)/);
+  const source = fs.readFileSync(path.join(root, 'rust/crates/xp-ffi/src/web/server/device.rs'), 'utf8');
+  const handler = source.split('fn manifest(')[1].split('fn store(')[0];
+  assert.match(handler, /ends_with\(b"\/manifest\.json"\)\s*\{\s*65536\s*\} else \{\s*8192/);
+  const sdk = fs.readFileSync(path.join(root, 'src/network/WebPhysical.cpp'), 'utf8');
+  assert.match(sdk, /Storage\.readBoundedFile\("WEB", path, limit, scratch\)/);
 });
 
 test('Plugins page dropdown navigates to every discovered plugin card', async () => {

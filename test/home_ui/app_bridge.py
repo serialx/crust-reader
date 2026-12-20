@@ -26,6 +26,8 @@ source = source.replace('case XP_APP_FILE_TRANSFER:', """case XP_APP_OPDS: {
                 return std::make_unique<OpdsBookBrowserActivity>(renderer, input, servers[launch->value.opds_server]);
               return makeUniqueNoThrow<OpdsBookBrowserActivity>(renderer, input, servers[launch->value.opds_server]);
             }
+            case XP_APP_FILE_TRANSFER:
+              return makeUniqueNoThrow<CrossPointWebServerActivity>(renderer, input, launch->value.transfer_join_network != 0);
             case XP_APP_FILES:
               return makeUniqueNoThrow<FileBrowserActivity>(renderer, input, owned(launch->value.file_path));
             case XP_APP_BITMAP:

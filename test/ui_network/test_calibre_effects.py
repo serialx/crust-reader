@@ -26,7 +26,7 @@ for method in prepare.METHODS['CalibreConnectActivity']:
  s=s.replace(prepare.extract(s,'CalibreConnectActivity',method),'') if method!='startWebServer' else s
 # Remove the original out-of-line start after retaining the fixture entry above.
 s=s.replace(prepare.extract(s,'CalibreConnectActivity','startWebServer'),'')
-code=(repo/'src/activities/network/CalibreConnectActivity.cpp').read_text()
+code=(repo/'test/web_wire/legacy/src/activities/network/CalibreConnectActivity.cpp').read_text()
 methods='\n'.join(prepare.extract(code,'CalibreConnectActivity',m)for m in ['onEnter','onExit','loop','onWifiSelectionComplete','run','service','publish','upload'])
 s=s.replace('static void start(',methods+'\nstatic void start(')
 s='#include <optional>\n#include "xp_ui_network.h"\n'+s

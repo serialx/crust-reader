@@ -345,3 +345,16 @@ impl crate::app::ControlScreen for Editor {
         self.menu.map_or(Screen::Settings, Screen::Menu)
     }
 }
+
+pub(in crate::app) unsafe fn refresh_plugins() {
+    physical::subscriptions(*physical::facts().plugins != 0);
+}
+pub(in crate::app) unsafe fn restore_ui_font(app: &App) {
+    let facts = physical::facts();
+    catalog::xp_sd_catalog_dirty(
+        app.resources.font_owner.get().cast(),
+        1,
+        cfg!(feature = "vector-fonts"),
+    );
+    edits::bind_ui(app, &facts, facts.ui_font);
+}

@@ -22,7 +22,7 @@ cls='''struct CrossPointWebServerActivity:Activity {
 s=s[:a]+cls+s[b:]
 for method in prepare.METHODS['CrossPointWebServerActivity']:
  s=s.replace(prepare.extract(s,'CrossPointWebServerActivity',method),'')
-code=(repo/'src/activities/network/CrossPointWebServerActivity.cpp').read_text()
+code=(repo/'test/web_wire/legacy/src/activities/network/CrossPointWebServerActivity.cpp').read_text()
 a=code.index('struct CrossPointWebServerActivity::CallContext');b=code.index('\n};',a)+3
 methods=re.search(r'constexpr uint8_t CALIBRE_RESULT = 5;',code).group()+'\n'+code[a:b]+'\n'+'\n'.join(prepare.extract(code,'CrossPointWebServerActivity',m) for m in ['onEnter','onExit','loop','onNetworkModeSelected','onWifiSelectionComplete','run','service'])
 s=s.replace('static void start(',methods+'\nstatic void start(')

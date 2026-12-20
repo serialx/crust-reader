@@ -143,25 +143,25 @@
     "mechanism": "The header sampler makes the same DefinitionPhysical layout call. Charge the sampler and native layout frames."
   },
   {
-    "caller": "FunctionRequestHandler::handle(WebServer&, http_method, String const&)",
-    "callee": "std::_Function_handler<void (), CrossPointWebServer::registerRoutes()::{lambda()#16}>::_M_invoke(std::_Any_data const&)",
-    "kind": "source-selected WebServer route",
-    "source": "CrossPointWebServer::registerRoutes handler registration",
-    "mechanism": "POST /move selects its own FunctionRequestHandler. Its nonempty std::function starts at object offset 24 and tail-dispatches its sole invoker at offset 12 before the original handler."
+    "caller": "<xp_ffi::web::server::Context>::route",
+    "callee": "xp_web_files",
+    "kind": "direct",
+    "source": "rust/crates/xp-ffi/src/web/server/routes.rs",
+    "mechanism": "Matched HTTP action calls the corresponding file operation."
   },
   {
-    "caller": "FunctionRequestHandler::handle(WebServer&, http_method, String const&)",
-    "callee": "std::_Function_handler<void (), CrossPointWebServer::registerRoutes()::{lambda()#15}>::_M_invoke(std::_Any_data const&)",
-    "kind": "source-selected WebServer route",
-    "source": "CrossPointWebServer::registerRoutes handler registration",
-    "mechanism": "POST /rename selects its own FunctionRequestHandler. Its nonempty std::function starts at object offset 24 and tail-dispatches its sole invoker at offset 12 before the original handler."
+    "caller": "xp_web_files",
+    "callee": "<xp_ffi::web::Request>::move_file",
+    "kind": "direct",
+    "source": "rust/crates/xp-ffi/src/web/server/routes.rs",
+    "mechanism": "Matched HTTP action calls the corresponding file operation."
   },
   {
-    "caller": "FunctionRequestHandler::handle(WebServer&, http_method, String const&)",
-    "callee": "std::_Function_handler<void (), CrossPointWebServer::registerRoutes()::{lambda()#17}>::_M_invoke(std::_Any_data const&)",
-    "kind": "source-selected WebServer route",
-    "source": "CrossPointWebServer::registerRoutes handler registration",
-    "mechanism": "POST /delete selects its own FunctionRequestHandler. Its nonempty std::function starts at object offset 24 and tail-dispatches its sole invoker at offset 12 before the original handler."
+    "caller": "xp_web_files",
+    "callee": "<xp_ffi::web::Request>::delete_item",
+    "kind": "direct",
+    "source": "rust/crates/xp-ffi/src/web/server/routes.rs",
+    "mechanism": "Matched HTTP action calls the corresponding file operation."
   },
   {
     "caller": "<xp_ffi::app::epub::book_owner::Protection>::stream",

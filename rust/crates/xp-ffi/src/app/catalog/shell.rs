@@ -35,7 +35,7 @@ use xp_ui::{
 
 #[cfg(feature = "ui-oracle")]
 pub(in crate::app) mod oracle;
-mod paint;
+pub(in crate::app) mod paint;
 mod physical;
 mod transfer;
 use physical::XP_CATALOG_PHYSICAL as PHYSICAL;

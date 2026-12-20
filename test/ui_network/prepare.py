@@ -41,11 +41,11 @@ def generate(root=ROOT, frozen_usb=False, frozen_calibre=False, frozen_web=False
     parts = []
     for cls, methods in METHODS.items():
         source = ((HERE/'original.inc').read_text() if (frozen_wifi and cls == 'WifiSelectionActivity') or (frozen_usb and cls == 'UsbDriveActivity') or (frozen_calibre and cls == 'CalibreConnectActivity') or (frozen_web and cls == 'CrossPointWebServerActivity')
-                  else (root/'src/activities/network'/f'{cls}.cpp').read_text())
+                  else ((root/'test/web_wire/legacy' if cls in ('CalibreConnectActivity','CrossPointWebServerActivity') else root)/'src/activities/network'/f'{cls}.cpp').read_text())
         parts += [extract(source, cls, m) for m in methods]
     source = (HERE/'effects.cpp').read_text()
     source = source.replace('// PRODUCTION_METHODS', '\n\n'.join(parts))
-    original = ((HERE/'original_helpers.inc').read_text() if frozen_web else (root/'src/activities/network/CrossPointWebServerActivity.cpp').read_text())
+    original = ((HERE/'original_helpers.inc').read_text() if frozen_web else (root/'test/web_wire/legacy/src/activities/network/CrossPointWebServerActivity.cpp').read_text())
     return source.replace('// PRODUCTION_HELPERS', '\n\n'.join(helper(original, name) for name in ['stopDnsServer', 'restartMdns', 'barsForRssi']))
 if __name__ == '__main__':
     Path(sys.argv[1]).write_text(generate(Path(sys.argv[2]) if len(sys.argv)>2 else ROOT))

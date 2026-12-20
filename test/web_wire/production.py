@@ -5,7 +5,10 @@ import subprocess as sp
 import os
 import re
 import sys
-from build import HERE, ROOT, WEB, SERVER
+from build import HERE, ROOT
+
+WEB = ROOT / "src/network"
+SERVER = (WEB / "WebPages.cpp").read_text()
 
 
 def span(s, first, last):
@@ -57,7 +60,7 @@ def build(out, archive):
             "static_assert(sizeof(std::mutex)",
         )
     )
-    source.append(span(SERVER, "struct WebPageBytes", "namespace {"))
+    source.append(SERVER[SERVER.index("struct WebPageBytes") :])
     (out / "Fixtures.inc").write_text("\n".join(source))
     sdk = (WEB / "WebPhysical.cpp").read_text()
     body = span(sdk, "namespace {", "struct PluginScanStorage").replace(

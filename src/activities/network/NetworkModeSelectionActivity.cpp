@@ -1,12 +1,14 @@
 #include "NetworkModeSelectionActivity.h"
 
+#include <GfxRenderer.h>
 #include <I18n.h>
+#include <Memory.h>
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "OpdsServerStore.h"
-#include "activities/OwnedLegacyActivity.h"
 #include "components/SleepListSource.h"
+#include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 namespace {
 struct ModeRow {
@@ -28,7 +30,7 @@ constexpr ModeRow MODE_ROWS[] = {
 static_assert(sizeof(MODE_ROWS) / sizeof(MODE_ROWS[0]) == NetworkModeSelectionActivity::MAX_ITEM_COUNT);
 }  // namespace
 NetworkModeSelectionActivity::NetworkModeSelectionActivity(GfxRenderer& renderer, MappedInputManager& input)
-    : Activity("NetworkModeSelection", renderer, input), textTarget(makeUiTarget(renderer)) {
+    : mappedInput(input), renderer(renderer) {
   const bool opdsOnHome = !SETTINGS.pluginsEnabled && OPDS_STORE.hasServers();
   for (uint8_t i = 0; i < MAX_ITEM_COUNT; ++i) {
     if (opdsOnHome && MODE_ROWS[i].mode == NetworkMode::OPDS_BROWSER) continue;
@@ -50,7 +52,13 @@ XpNetworkModeRows NetworkModeSelectionActivity::visibleRows() const {
 void NetworkModeSelectionActivity::physicalLayout(XpUiSettingsLayout& layout) {
   const auto& m = UITheme::getInstance().getMetrics();
   const auto fonts = uiScaleSpec();
-  const auto device = textTarget.deviceContext();
+  freeink::ui::DeviceContext device;
+  device.width = renderer.getScreenWidth();
+  device.height = renderer.getScreenHeight();
+  int top, right, bottom, left;
+  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+  device.safeArea = {static_cast<int16_t>(top), static_cast<int16_t>(right), static_cast<int16_t>(bottom),
+                     static_cast<int16_t>(left)};
   const auto safe = device.safeRect();
   layout = {};
   layout.list.screen = {0, 0, device.width, device.height};
@@ -100,24 +108,17 @@ bool NetworkModeSelectionActivity::describeSleepRow(const XpUiCommand& command, 
 }
 #endif
 
-void NetworkModeSelectionActivity::prepareResult(bool cancelled, uint8_t mode) {
-  if (cancelled) {
-    ActivityResult result;
-    result.isCancelled = true;
-    setResult(std::move(result));
-  } else {
-    setResult(NetworkModeResult{MODE_ROWS[rows[mode]].mode});
-  }
+extern GfxRenderer renderer;
+extern MappedInputManager mappedInputManager;
+extern "C" void* xp_mode_rows_create() {
+  return makeUniqueNoThrow<NetworkModeSelectionActivity>(renderer, mappedInputManager).release();
 }
-
-namespace {
-NetworkModeSelectionActivity& modes(const void* object) {
-  return *static_cast<NetworkModeSelectionActivity*>(nativeActivity(object));
-}
-}  // namespace
+extern "C" void xp_mode_rows_destroy(void* rows) { delete static_cast<NetworkModeSelectionActivity*>(rows); }
 const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL = {
-    [](void* object, XpUiSettingsLayout* out) { modes(object).physicalLayout(*out); },
-    [](void* object) { return modes(object).visibleRows(); },
+    [](void* object, XpUiSettingsLayout* out) {
+      static_cast<NetworkModeSelectionActivity*>(object)->physicalLayout(*out);
+    },
+    [](void* object) { return static_cast<NetworkModeSelectionActivity*>(object)->visibleRows(); },
     [](int32_t delta, uint16_t count) {
       LOG_DBG("LIST", "%s swipe delta=%d count=%d", "NetworkModeSelection", static_cast<int>(delta), count);
     },
@@ -126,8 +127,7 @@ const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL = {
         LOG_ERR("RUI", "Invalid scene in %s", "NetworkModeSelection");
       else
         LOG_ERR("RUI", "Cannot build scene in %s", "NetworkModeSelection");
-    },
-    [](void* object, uint8_t cancelled, uint8_t mode) { modes(object).prepareResult(cancelled != 0, mode); }};
+    }};
 
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
 static_assert(sizeof(NetworkModeSelectionActivity) <= 224);

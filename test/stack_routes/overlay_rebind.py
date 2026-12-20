@@ -152,20 +152,6 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             text=True,
         )
         assert install in inlining and drain in inlining, inlining
-        old = next(
-            x
-            for x in att["edges"]
-            if x["caller"] == install
-            and x["callee"] == "CrossPointWebServerActivity::run(unsigned char, unsigned char)"
-        )
-        att["edges"].append(
-            dict(
-                old,
-                caller=drain,
-                mechanism=old["mechanism"] + " DWARF places install in drain at the entry call below.",
-            )
-        )
-        attestations.write_text(json.dumps(att, indent=2) + "\n")
         proof["inlined_install"] = {
             "dwarf": inlining,
             "physical_frame": by_name[drain]["frame"],
@@ -183,13 +169,10 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             successor = steps[i + 1]
             e = proof["inlined_install"]["edges"]
             middle = []
-            if successor == old["callee"]:
-                e[successor] = dict(old, entry_instruction=instruction_edge(drain, enter))
-            else:
-                if successor not in graph[drain]:
-                    middle = linked.helper_path(drain, successor, graph, frames)
-                chain = [drain, *middle, successor]
-                e[successor] = [instruction_edge(a, b) for a, b in zip(chain, chain[1:])]
+            if successor not in graph[drain]:
+                middle = linked.helper_path(drain, successor, graph, frames)
+            chain = [drain, *middle, successor]
+            e[successor] = [instruction_edge(a, b) for a, b in zip(chain, chain[1:])]
             proof["inlined_install"]["routes"].append(name)
             steps[i:i+1] = middle
     old_decoder = (

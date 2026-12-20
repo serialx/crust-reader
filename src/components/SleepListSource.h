@@ -33,6 +33,9 @@ struct SleepListLeaf {
     struct {
       uint32_t received, total;
     } progress;
+    struct {
+      int16_t fill, y;
+    } transfer;
   };
   SleepListLeaf() {}
   bool needsPreparation() const { return kind == Kind::Prepared || kind == Kind::PreparedBytes; }

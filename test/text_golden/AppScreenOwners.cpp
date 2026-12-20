@@ -177,7 +177,6 @@ extern "C" const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL{
     },
     [](int32_t, uint16_t) {},
     [](uint8_t) {},
-    [](void*, uint8_t, uint8_t) {},
 };
 
 GfxRenderer renderer(display);

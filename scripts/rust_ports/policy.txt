@@ -108,7 +108,7 @@ rustfill XpEpubBookBorrow.cumulative (?:_ZNK4Epub26getCumulativeSpineItemSizeEi)
 rustfill XpEpubBookBorrow.spine_for_size (?:_ZNK4Epub20getSpineIndexForSizeEj) rust/crates/xp-ffi/include/xp_epub_session.h # Sync and host facades borrow the Rust query only while their ReaderBook is live.
 rustfill XpEpubBookBorrow.stream (?:_ZNK4Epub24readItemContentsToStreamERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEER5PrintjbPb|_ZZNK4Epub24readItemContentsToStreamERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEER5PrintjbPbENUlPvPKhjE_4_FUNESB_SD_j) rust/crates/xp-ffi/include/xp_epub_session.h # Sync and host facades borrow the Rust query only while their ReaderBook is live.
 rustfill XpEpubBookBorrow.item_size (?:_ZNK4Epub11getItemSizeERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEPj) rust/crates/xp-ffi/include/xp_epub_session.h # Sync and host facades borrow the Rust query only while their ReaderBook is live.
-import XP_NETWORK_MODES_PHYSICAL # Layout, visible translation keys and masks, diagnostics and native result projection. No callback into Rust.
+import XP_NETWORK_MODES_PHYSICAL # Layout, visible translation keys and masks and diagnostics. No callback into Rust.
 # Buffered builds only: XP_HEADER_SERVICES lends theme geometry, HAL state and device callbacks, converts local time and records the back hit.
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
 import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
@@ -623,7 +623,6 @@ owned Legacy.create xp_ui_updates_keeps_frame ui # The update model preserves th
 # The shared mask walker reaches this painter only for QR modules owned by a File Transfer sleep operation.
 
 import xp_native_join_network_handoff # Freeze the completed transfer selector viewport under the render lock before its visit is destroyed.
-owned xp_native_join_network_handoff xp_app_event app # The temporary native row adapter references Activity's event vtable. Rebuilding only calls its layout and resource methods.
 owned xp_native_join_network_handoff xp_book_bidi_should_shape textm # Shape translated selector labels during reconstruction.
 owned xp_native_join_network_handoff xp_display_execute display # The shared presenter references display transport. Only the popup consumer installs the reconstructed rows.
 owned xp_native_join_network_handoff xp_display_execute_source display # The shared presenter references source transport. Only the popup consumer installs the reconstructed rows.
@@ -1007,8 +1006,6 @@ owned xp_native_toolbar_prepare xp_native_title_width textm # Measure a synchron
 owned xp_native_wifi_handoff xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_home_band_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_home_band_prepare xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-owned Legacy.create xp_assets_qr_band qr # Draw the web server's borrowed modules into the current target.
-owned Legacy.create xp_ui_network_calibre_progress ui # Compute the Calibre bar and label from the current transfer sample.
 owned xp_native_simple_band_prepare xp_wifi_replay_text ui # Paint borrowed Wi-Fi labels during synchronous band preparation.
 owned xp_native_wifi_handoff xp_wifi_replay_text ui # Replay borrowed selector labels before releasing the saved view.
 import XP_XTC_PHYSICAL # XTC progress read and file release, source identity, display geometry and mapped chapter hints. No Rust targets in the default build.
@@ -1156,3 +1153,22 @@ callback xp_web_schema_new # Writes a native dictionary scan descriptor. No Rust
 callback xp_web_scan_begin # Writes a native plugin scan descriptor. No Rust function is passed in.
 callback xp_web_relay_stream # Existing XpRelayPush loan. The status and headers are valid only during the first call. No retained sink.
 callback xp_web_fetch_run # Existing XpWebFetchSink loan for this synchronous resumable download. No retained client or context.
+import xp_mode_rows_create # Physical transfer resource. No re-entry.
+import xp_mode_rows_destroy # Physical transfer resource. No re-entry.
+import xp_prepare_join_network # Physical transfer resource. No re-entry.
+import xp_web_sta # Physical transfer resource. No re-entry.
+import xp_web_ap # Physical transfer resource. No re-entry.
+import xp_web_off # Physical transfer resource. No re-entry.
+import xp_web_ap_begin # Physical transfer resource. No re-entry.
+import xp_web_ap_end # Physical transfer resource. No re-entry.
+import xp_web_ssid # Physical transfer resource. No re-entry.
+import xp_web_mdns_end # Physical transfer resource. No re-entry.
+import xp_web_mdns_start # Physical transfer resource. No re-entry.
+import xp_web_dns_start # Physical transfer resource. No re-entry.
+import xp_web_dns_next # Physical transfer resource. No re-entry.
+import xp_web_dns_stop # Physical transfer resource. No re-entry.
+import xp_web_usb_supported # Physical transfer resource. No re-entry.
+import xp_web_font_released # Physical transfer resource. No re-entry.
+import xp_web_activity_log # Physical transfer resource. No re-entry.
+import xp_transfer_layout # Physical screen geometry and theme metrics.
+import xp_transfer_forget # Clear the panel replay source before command storage is reused.

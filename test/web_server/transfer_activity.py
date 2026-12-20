@@ -24,7 +24,7 @@ def generate_activity():
     leaves = leaves.replace("void applyUiFont(GfxRenderer&, const char*) {}",
                             'void applyUiFont(GfxRenderer&, const char*) { record("font-bind"); }')
 
-    path = ROOT / "src/activities/network/CrossPointWebServerActivity.cpp"
+    path = ROOT / "test/web_wire/legacy/src/activities/network/CrossPointWebServerActivity.cpp"
     source = path.read_text()
     # Use the actual DNS helpers, cancel callback, child continuations and
     # server reset. The render adapter is covered by ui_network_web_input.

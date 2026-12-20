@@ -15,7 +15,7 @@ use xp_ui::{
     },
     scene::Refresh,
 };
-mod paint;
+pub(super) mod paint;
 extern "C" {
     pub(super) static XP_WIFI_PHYSICAL: Physical;
     static XP_WIFI_MUTEX: Mutex;
@@ -30,6 +30,8 @@ enum Child {
     Reader,
     Sync,
     Auth,
+    Transfer,
+    Calibre,
 }
 #[repr(C)]
 struct Binding {
@@ -430,6 +432,15 @@ fn reader_child(child: Child) -> Option<super::Owner> {
     Some(super::Owner::Wifi(StableOwner::from(owner)))
 }
 
+#[cfg(all(feature = "sd-font-catalog", not(any(feature = "app-test", test))))]
+pub(super) fn transfer(calibre: bool) -> Option<super::Owner> {
+    reader_child(if calibre {
+        Child::Calibre
+    } else {
+        Child::Transfer
+    })
+}
+
 pub(super) enum ResultSource {
     Legacy(NonNull<c_void>),
     Reader { cancelled: bool },
@@ -477,7 +488,9 @@ pub(super) fn exit(target: NonNull<Wifi>) {
                 ResultSource::Reader { cancelled: true }
                 | ResultSource::Sync { cancelled: false } => None,
             };
-        if let Some(object) = object.filter(|_| wifi.host().binding.child != Child::Auth) {
+        if let Some(object) =
+            object.filter(|_| !matches!(wifi.host().binding.child, Child::Auth | Child::Transfer))
+        {
             unsafe { xp_native_wifi_handoff(object, wifi.presentation_storage()) };
         }
     }
@@ -508,3 +521,17 @@ const _: () = {
 };
 #[cfg(test)]
 pub(super) mod tests;
+
+#[cfg(all(feature = "sd-font-catalog", not(any(feature = "app-test", test))))]
+pub(super) fn transfer_result(target: NonNull<Wifi>, consume: impl FnOnce(super::ActivityResult)) {
+    let wifi = unsafe { target.as_ref() };
+    let mut network = super::transfer::Network::default();
+    if matches!(wifi.host().binding.child, Child::Transfer | Child::Calibre) {
+        wifi.connection(&mut network.ssid, &mut network.ip);
+        consume(super::ActivityResult::TransferWifi(NonNull::from(
+            &mut network,
+        )));
+    } else {
+        consume(super::ActivityResult::SyncWifi(false));
+    }
+}

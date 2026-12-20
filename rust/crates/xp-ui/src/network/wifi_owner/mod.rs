@@ -253,6 +253,16 @@ impl<H: Host> Wifi<H> {
             Some(Box::from_raw(out))
         }
     }
+    /// Copy the picker result while its selected network and IP are still owned.
+    pub fn connection(&self, ssid: &mut [u8; 33], ip: &mut [u8; 16]) {
+        let _guard = self.resource();
+        let r = unsafe { &*self.owned() };
+        let bytes = r.selected.as_bytes();
+        let n = bytes.len().min(32);
+        ssid[..n].copy_from_slice(&bytes[..n]);
+        ssid[n] = 0;
+        *ip = r.ip;
+    }
     pub fn host(&self) -> &H {
         &self.host
     }

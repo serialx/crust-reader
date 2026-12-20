@@ -35,11 +35,11 @@ The `scripts/` directory contains CrossPoint's changes to those dependencies.
 | Material | License and notices |
 | --- | --- |
 | wolfSSL and wolfCrypt | GPL-2.0-or-later. CrossPoint selects GPLv3 for the combined firmware. |
-| Arduino-ESP32 and WebSockets | LGPL-2.1-or-later, with separate terms for some framework files. |
+| Arduino-ESP32 | LGPL-2.1-or-later, with separate terms for some framework files. |
 | NimBLE-Arduino and JPEGDEC | Apache-2.0 and the applicable upstream notices. |
 | SdFat, QRCode, Expat, and miniz | MIT and the original copyright notices. QRCode is vendored at `lib/QRCode`. The Expat error strings and miniz ABI headers retain their upstream notices in source comments. |
 | Code ported from ArduinoJson 7.4.2 | MIT notice at `rust/crates/xp-core/src/json/ARDUINOJSON-LICENSE.txt`. |
-| Rust application dependencies | Original notices in `rust/vendor`, `rust/crates/xp-core/src/inflate/miniz`, and `licenses/rust/adler2-2.0.1`. |
+| Rust application dependencies | Original notices in `rust/vendor`, `rust/crates/xp-core/src/inflate/miniz`, and `licenses/rust`. |
 | Rust `core`, `alloc`, and `compiler_builtins` | Toolchain notices in `licenses/rust/sysroot`. |
 | FreeInk SDK | MIT, with separate licenses for third-party code and assets. |
 | FreeType | FreeType License in `freeink-sdk/libs/font/FreeInkFont/third_party/freetype/FTL.TXT`. |
@@ -55,7 +55,7 @@ The release file includes the notices from the installed dependency versions.
 Keep original notices when you update or copy third-party code.
 If you change third-party code, identify the changes under its license terms.
 
-The adler2 notices come from the crates.io adler2 2.0.1 archive pinned in
+The web transport and adler2 notices come from the crates.io archives pinned in
 `rust/Cargo.lock`. The Rust runtime notices come from the Rust 1.99.1 source
 at `rust-lang/rust@58cf8f9c35b355199727627d07ae34a4e2846d67` and the ESP
 toolchain 1.97.0.0 source at `esp-rs/rust@8ea53bcd7257011cbf96f6398551bdc650b04334`.

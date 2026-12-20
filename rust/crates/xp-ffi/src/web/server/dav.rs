@@ -167,10 +167,10 @@ unsafe extern "C" fn operation(
                 0,
             )
         }
-        Op::Changed => return storage::book(if a != 0 { 3 } else { 2 }, path, path) as usize,
+        Op::Changed => return storage::book(c, if a != 0 { 3 } else { 2 }, path, path) as usize,
         Op::OpenWrite => return storage::create_dav(c.app.files.at(slot), path) as usize,
-        Op::RemoveBook => return storage::book(1, path, ptr::null()) as usize,
-        Op::ClearCache => return storage::book(0, path, ptr::null()) as usize,
+        Op::RemoveBook => return storage::book(c, 1, path, ptr::null()) as usize,
+        Op::ClearCache => return storage::book(c, 0, path, ptr::null()) as usize,
         Op::Stream => {
             return match &mut c.channel {
                 Channel::Http { client, .. } => client.copy_file(CStr::from_ptr(path)) as usize,

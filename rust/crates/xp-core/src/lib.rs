@@ -21,6 +21,7 @@ pub mod section;
 pub mod text;
 pub mod textm;
 pub mod utf8;
+#[cfg(feature = "web-wire")]
 pub mod web_wire;
 pub mod xml;
 pub mod xtc;

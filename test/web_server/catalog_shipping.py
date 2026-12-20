@@ -12,8 +12,8 @@ parser.add_argument('--archive', type=Path, required=True)
 parser.add_argument('--transfer-activity', action='store_true')
 args = parser.parse_args()
 args.build.mkdir(parents=True, exist_ok=True)
-source = generate((ROOT / 'src/network/CrossPointWebServer.cpp').read_text(),
-                  (ROOT / 'src/network/CrossPointWebServer.h').read_text())
+source = generate((ROOT / 'test/web_wire/legacy/src/network/CrossPointWebServer.cpp').read_text(),
+                  (ROOT / 'test/web_wire/legacy/src/network/CrossPointWebServer.h').read_text())
 assert source.count('#include "Cases.h"') == 1
 if args.transfer_activity:
     from transfer_activity import generate_activity

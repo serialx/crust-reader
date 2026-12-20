@@ -195,7 +195,11 @@ formats, see `docs/file-formats.md`.
 
 ## Networking architecture
 
-Network file transfer is controlled by `src/activities/network/CrossPointWebServerActivity.h` and served by `src/network/CrossPointWebServer.h`.
+File Transfer and Calibre use separate activity owners in
+`rust/crates/xp-ffi/src/app/transfer.rs`. Both run the server in
+`rust/crates/xp-ffi/src/web/server`. Its HTTP and WebSocket transport in
+`rust/crates/xp-core/src/web_wire` works through a socket trait. The adapter in
+`rust/crates/xp-ffi/src/web/lwip.rs` binds it to the device sockets.
 
 Modes:
 

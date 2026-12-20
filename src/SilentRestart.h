@@ -20,7 +20,7 @@ bool prepareSilentRestartToSettings();  // settings screen
 // WiFi + TLS working set has the contiguous RAM it needs on tight boards. A
 // no-op on touch boards (a soft reset would cycle their externally-powered
 // rails); the caller then proceeds without a reboot.
-void silentRestartToJoinNetwork();
+extern "C" bool xp_prepare_join_network();
 
 // Reboots immediately after an activity releases exclusive raw storage. The
 // RTC target ensures setup() lands on Home instead of resuming a reader.

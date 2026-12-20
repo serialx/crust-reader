@@ -191,7 +191,31 @@ pub(crate) struct Server {
     app: Handlers,
 }
 impl Server {
-    #[cfg_attr(target_os = "none", unsafe(export_name = "crust_session_begin"))]
+    pub(crate) fn cancelled(&self) -> bool {
+        self.app.cancel_latch == Some(1)
+    }
+    pub(crate) fn progress(&self, current: &[u8]) -> xp_ui::network::calibre::Upload {
+        let ws = &self.app.ws;
+        xp_ui::network::calibre::Upload {
+            received: ws.received as u32,
+            total: ws.total as u32,
+            completed_at: ws.completed_at,
+            in_progress: ws.active.into(),
+            filename_changed: (self.upload_name(false) != current).into(),
+            reserved: [0; 2],
+        }
+    }
+    pub(crate) fn upload_name(&self, completed: bool) -> &[u8] {
+        let field = if completed {
+            Field::WsCompleteName
+        } else {
+            Field::WsName
+        };
+        self.app.text[field as usize]
+            .strip_suffix(&[0])
+            .unwrap_or_default()
+    }
+
     pub(crate) fn begin(transfer: bool) -> Result<Box<Self>> {
         let mode = unsafe { xp_web_radio_mode() };
         let Some(ap) = lifecycle::network(mode as usize, || unsafe { xp_web_station_connected() })
@@ -235,7 +259,6 @@ impl Server {
             })
         }
     }
-    #[cfg_attr(target_os = "none", unsafe(export_name = "crust_session_pump"))]
     pub(crate) fn pump(&mut self) {
         if !self.session.running() {
             return;
@@ -244,13 +267,13 @@ impl Server {
             log(Log::Active);
             lifecycle::debug_at(self.io.now());
         }
+        self.app.http_oom = false;
         self.app.failed_part = false;
         self.app.upload.success = false;
         self.app.connected = true;
         self.app.cancelled = false;
         self.session.pump(&self.io, &mut self.app)
     }
-    #[cfg_attr(target_os = "none", unsafe(export_name = "crust_session_stop"))]
     pub(crate) fn stop(&mut self) {
         if !self.session.running() {
             log(Log::AlreadyStopped);

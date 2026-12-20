@@ -148,8 +148,8 @@ int main() {
   // Reusing the same owner storage must not preserve the previous identity.
   alignas(OwnedLegacyActivity) unsigned char storage[sizeof(OwnedLegacyActivity)];
   auto* reused = new (storage) OwnedLegacyActivity(std::make_unique<Activity>());
-  reused->activity->name = "CrossPointWebServer";
-  assert(legacyFacts(reused, 0, 0).kind == XP_APP_FILE_TRANSFER);
+  reused->activity->name = "WifiSelection";
+  assert(legacyFacts(reused, 0, 0).kind == XP_APP_WIFI);
   reused->~OwnedLegacyActivity();
   reused = new (storage) OwnedLegacyActivity(std::make_unique<ReaderActivity>());
   assert(legacyFacts(reused, 0, 0).reader && legacyFacts(reused, 0, 0).kind == UINT8_MAX);

@@ -47,6 +47,7 @@ struct Handlers {
     text: [Vec<u8>; 11],
     upload: Upload,
     failed_part: bool,
+    http_oom: bool,
     font: fonts::Upload,
     plugin: plugins::Upload,
     ws: WsUpload,
@@ -66,6 +67,7 @@ impl Handlers {
             text: Default::default(),
             upload: Default::default(),
             failed_part: false,
+            http_oom: false,
             font: Default::default(),
             plugin: Default::default(),
             ws: WsUpload {
@@ -128,6 +130,7 @@ struct Context<'a> {
     physical: *mut c_void,
     power: Option<crate::http_transfer::abi::GuardToken>,
     failed: bool,
+    ws_oom: bool,
 }
 impl<'a> Context<'a> {
     fn new(app: &'a mut Handlers, channel: Channel<'a>, usage: Use) -> Self {
@@ -148,6 +151,7 @@ impl<'a> Context<'a> {
             physical: ptr::null_mut(),
             power: None,
             failed: false,
+            ws_oom: false,
         }
     }
     fn request(&self) -> Option<&wire::Request> {
@@ -166,6 +170,9 @@ impl<'a> Context<'a> {
             }
     }
     fn send(&mut self, status: u16, mime: &[u8], body: &[u8]) {
+        if self.app.http_oom {
+            self.reply.memory_error();
+        }
         self.reply
             .send(&mut self.channel, self.minor, status, mime, body);
     }
@@ -251,9 +258,14 @@ unsafe extern "C" fn io(
     context(p).file(op, index as usize, path, data, len)
 }
 unsafe extern "C" fn buffer(p: *mut c_void, allocate: bool) -> *mut u8 {
-    let buffer = &mut context(p).app.buffer;
+    let app = &mut context(p).app;
+    let buffer = &mut app.buffer;
     *buffer = Vec::new();
-    if !allocate || buffer.try_reserve_exact(BUFFER_CAPACITY).is_err() {
+    if !allocate {
+        return ptr::null_mut();
+    }
+    if buffer.try_reserve_exact(BUFFER_CAPACITY).is_err() {
+        app.http_oom = true;
         return ptr::null_mut();
     }
     buffer.resize(BUFFER_CAPACITY, 0);
@@ -281,18 +293,23 @@ unsafe extern "C" fn flags(p: *mut c_void) -> u32 {
         | (u32::from(xp_web_plugins_enabled()) << 5)
 }
 unsafe extern "C" fn book(
-    _: *mut c_void,
+    p: *mut c_void,
     op: u32,
     path: *const c_char,
     target: *const c_char,
 ) -> bool {
-    storage::book(op, path, target)
+    storage::book(context(p), op, path, target)
 }
 unsafe extern "C" fn sensitive(p: *mut c_void, path: *const c_char) -> bool {
     let bytes = CStr::from_ptr(path).to_bytes();
     let mut scratch = Vec::new();
     if scratch.try_reserve_exact(bytes.len() + 1).is_err() {
-        context(p).failed = true;
+        let c = context(p);
+        if c.usage != Use::Ws {
+            c.app.http_oom = true;
+        } else {
+            c.ws_oom = true;
+        }
         return true;
     }
     scratch.resize(bytes.len() + 1, 0);

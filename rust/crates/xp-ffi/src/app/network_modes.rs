@@ -104,9 +104,14 @@ struct Physical {
     rows: unsafe extern "C" fn(*mut c_void) -> ModeRows,
     scroll_diagnostic: unsafe extern "C" fn(i32, u16),
     scene_diagnostic: unsafe extern "C" fn(u8),
+    #[cfg(test)]
     prepare_result_retire_n8: unsafe extern "C" fn(*mut c_void, u8, u8),
 }
 extern "C" {
+    #[cfg(not(any(feature = "app-test", test)))]
+    fn xp_mode_rows_create() -> *mut c_void;
+    #[cfg(not(any(feature = "app-test", test)))]
+    fn xp_mode_rows_destroy(rows: *mut c_void);
     static XP_NETWORK_MODES_PHYSICAL: Physical;
 }
 
@@ -127,7 +132,10 @@ pub(super) type Modes = modes_owner::Modes<NativeHost>;
 pub(super) struct NativeHost {
     app: &'static App,
     object: NonNull<c_void>,
+    #[cfg(any(feature = "app-test", test))]
     adopted: Cell<bool>,
+    #[cfg(not(any(feature = "app-test", test)))]
+    result: Cell<u8>,
     #[cfg(all(
         feature = "display-uc8253",
         target_os = "none",
@@ -137,17 +145,36 @@ pub(super) struct NativeHost {
 }
 impl Drop for NativeHost {
     fn drop(&mut self) {
+        #[cfg(not(any(feature = "app-test", test)))]
+        unsafe {
+            xp_mode_rows_destroy(self.object.as_ptr())
+        };
+        #[cfg(any(feature = "app-test", test))]
         if self.adopted.get() {
             unsafe { (self.app.legacy.destroy)(self.object.as_ptr()) };
         }
     }
 }
 impl NativeHost {
+    #[cfg(any(feature = "app-test", test))]
     pub(super) fn object(&self) -> NonNull<c_void> {
         self.object
     }
     fn facts(&self) -> abi::LegacyFacts {
-        unsafe { (self.app.legacy.facts)(self.object.as_ptr(), 0, 0) }
+        #[cfg(not(any(feature = "app-test", test)))]
+        return abi::LegacyFacts {
+            kind: abi::NETWORK_MODE,
+            reader: 0,
+            remote_input: 0,
+            prevent_sleep: 0,
+            exclusive_storage: 0,
+            skip_delay: 0,
+            input_over_page: 0,
+        };
+        #[cfg(any(feature = "app-test", test))]
+        unsafe {
+            (self.app.legacy.facts)(self.object.as_ptr(), 0, 0)
+        }
     }
     fn rows(&self) -> ModeRows {
         unsafe { (XP_NETWORK_MODES_PHYSICAL.rows)(self.object.as_ptr()) }
@@ -178,10 +205,20 @@ unsafe impl Host for NativeHost {
         unsafe { (self.app.runtime.model_unlock)() };
     }
     fn enter(&self) {
-        unsafe { (self.app.legacy.enter)(self.object.as_ptr()) };
+        #[cfg(not(any(feature = "app-test", test)))]
+        super::network_log(self.app, b"Entering activity: NetworkModeSelection");
+        #[cfg(any(feature = "app-test", test))]
+        unsafe {
+            (self.app.legacy.enter)(self.object.as_ptr())
+        };
     }
     fn exit(&self) {
-        unsafe { (self.app.legacy.exit)(self.object.as_ptr()) };
+        #[cfg(not(any(feature = "app-test", test)))]
+        super::network_log(self.app, b"Exiting activity: NetworkModeSelection");
+        #[cfg(any(feature = "app-test", test))]
+        unsafe {
+            (self.app.legacy.exit)(self.object.as_ptr())
+        };
     }
     fn count(&self) -> u16 {
         self.rows().count
@@ -312,6 +349,25 @@ unsafe impl Host for NativeHost {
         ))]
         // Back can restart Home when the Wi-Fi child has activated the radio.
         self.handoff_on_exit.set(cancelled || mode == 0);
+        #[cfg(not(any(feature = "app-test", test)))]
+        {
+            use xp_core::i18n::ids::*;
+            // The OPDS row can be hidden and USB depends on board capability.
+            let selected = if cancelled {
+                255
+            } else {
+                match self.rows().keys.get(mode as usize).map(|row| row[0]) {
+                    Some(STR_JOIN_NETWORK) => 0,
+                    Some(STR_CALIBRE_WIRELESS) => 1,
+                    Some(STR_CREATE_HOTSPOT) => 2,
+                    Some(STR_USB_DRIVE) => 3,
+                    Some(STR_OPDS_BROWSER) => 4,
+                    _ => 255,
+                }
+            };
+            self.result.set(selected);
+        }
+        #[cfg(test)]
         unsafe {
             (XP_NETWORK_MODES_PHYSICAL.prepare_result_retire_n8)(
                 self.object.as_ptr(),
@@ -330,6 +386,28 @@ unsafe impl Host for NativeHost {
     }
 }
 
+#[cfg(not(any(feature = "app-test", test)))]
+#[inline(never)]
+pub(super) fn select() -> Option<super::Owner> {
+    let host = NativeHost {
+        app: app()?,
+        object: NonNull::new(unsafe { xp_mode_rows_create() })?,
+        result: Cell::new(255),
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "simple-band-compare")
+        ))]
+        handoff_on_exit: Cell::new(false),
+    };
+    Modes::try_new(host).map(|m| super::Owner::NetworkModes(StableOwner::from(m)))
+}
+#[cfg(not(any(feature = "app-test", test)))]
+pub(super) fn result(target: NonNull<Modes>) -> u8 {
+    unsafe { target.as_ref() }.host().result.get()
+}
+
+#[cfg(any(feature = "app-test", test))]
 #[inline(never)]
 pub(super) fn create(object: NonNull<c_void>) -> Option<StableOwner<Modes>> {
     let owner = Modes::try_new(NativeHost {
@@ -353,7 +431,7 @@ const _: () = {
     assert!(core::mem::size_of::<NativeHost>() == 12);
     assert!(core::mem::size_of::<Modes>() == 1040);
     assert!(core::mem::align_of::<Modes>() == 4);
-    assert!(core::mem::size_of::<Physical>() == 20);
+    assert!(core::mem::size_of::<Physical>() == if cfg!(test) { 20 } else { 16 });
 };
 
 // Outlined dispatch keeps this screen's scratch out of shared App frames.
@@ -361,6 +439,7 @@ const _: () = {
 pub(super) fn facts(target: NonNull<Modes>) -> abi::LegacyFacts {
     unsafe { target.as_ref() }.host().facts()
 }
+#[cfg(any(feature = "app-test", test))]
 #[inline(never)]
 pub(super) fn object(target: NonNull<Modes>) -> NonNull<c_void> {
     unsafe { target.as_ref() }.host().object()

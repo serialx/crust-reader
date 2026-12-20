@@ -4,7 +4,7 @@ The [production transport](../../rust/crates/xp-core/src/web_wire/mod.rs) uses
 `httparse` and `embedded-websocket`. The [historical W1 parser](../../rust/crates/xp-core/tests/web_wire/mod.rs)
 stays in the test tree for comparison.
 Cargo exercises its invariants with the ordinary xp-core tests. The differential run additionally needs the
-pinned PlatformIO packages, a completed default build for WebSockets and generated assets, and the
+pinned PlatformIO packages, the [frozen server sources](legacy/README.md) and generated assets, and the
 CMake target xp_ffi_host_build for the DAV and page owners.
 
 From the checkout root, set HOST to the configured test build directory, OUT to a private scratch directory
@@ -12,7 +12,7 @@ and PLATFORMIO_PACKAGES_DIR to the packages used by that build. Use the matching
 
 ```sh
 (cd rust && cargo test --locked -p xp-core --test web_wire)
-cmake --build "$HOST" --target xp_ffi_host_build --parallel 2
+cmake --build "$HOST" --target xp_ffi_host_build xp_test_web_assets --parallel 2
 python3 -B test/web_wire/run.py "$OUT" "$PLATFORMIO_PACKAGES_DIR" \
     "$HOST/xp-ffi-host-target/$(rustc -vV | sed -n 's/^host: //p')/release/libxp_ffi.a"
 ```
@@ -35,8 +35,7 @@ delimiters and termination. This tests the transport independently of the handle
 second filesystem transaction or establish radio timing.
 
 The pending-limit cases explicitly check both outcomes. Arduino dispatches them and the bounded
-prototype closes without dispatch. They are excluded from matching counts. These host limits still
-need a maintainer decision before a firmware switch.
+session closes without dispatch. They are excluded from matching counts.
 
 ## Session comparison
 
@@ -57,6 +56,14 @@ before a bad delimiter arrives, so the probe also checks abort and file cleanup.
 [Replay.h](Replay.h) runs distinct event transcripts through the existing host
 handlers twice with fresh fake storage. The Cargo test counts allocations and
 fails each allocation in turn without counting the transcript recorder.
+
+Both runners also invoke [production.py](production.py). It exercises the production
+route handlers with the device leaves supplied by [Production.cpp](Production.cpp)
+and [resources.rs](resources.rs). The comparison checks reply status, decoded
+bodies, headers, WebSocket events and file effects against the frozen dispatcher.
+It checks short writes and verifies cleanup after a broken upload or disconnect.
+The session runner compares the typed relay with the original block framing for
+empty, single and multiple blocks, a failed write and a disconnected client.
 
 The [unlinked probe](c3.rs) uses the concrete [socket adapter](../../rust/crates/xp-ffi/src/web/lwip.rs).
 After a default build, measure its frames with the matching Rust toolchain.

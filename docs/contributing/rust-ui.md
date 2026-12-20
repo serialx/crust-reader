@@ -34,9 +34,10 @@ The renderer checks the rebuilt rows against the saved receipt.
 Network mode selection is a Rust `StableOwner` in `app/network_modes`.
 `xp-ui::network::modes_owner` owns its list, input, scene publication and result
 decision. Rust measures and paints the visible rows using translation keys
-and static icon masks from `NetworkModeSelectionActivity`. Its five callbacks
-in `xp_network_owner.h` supply layout, rows, diagnostics and result delivery.
-The native activity still describes rows for sleep replay.
+and static icon masks from `NetworkModeSelectionActivity`. Its four callbacks
+in `xp_network_owner.h` supply layout, rows and diagnostics. Rust maps the
+selected translation key to the child or action. The native row source still
+describes the saved rows for sleep replay.
 The shared settings-list exports remain for `SettingsUiActivity` callers.
 
 `xp-ui::settings::actions` decides how a Settings menu handles activation,

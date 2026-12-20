@@ -6,7 +6,7 @@ import subprocess
 root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
 parser.add_argument('--build', type=Path, required=True)
-parser.add_argument('--source', type=Path, default=root / 'src/network/CrossPointWebServer.cpp')
+parser.add_argument('--source', type=Path, default=root / 'test/web_wire/legacy/src/network/CrossPointWebServer.cpp')
 args = parser.parse_args()
 args.build.mkdir(parents=True, exist_ok=True)
 source = args.source.read_text()

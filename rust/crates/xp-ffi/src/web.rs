@@ -904,6 +904,12 @@ impl Transfer<'_> {
             (self.t.set)(self.r.ctx, field as u32, Span::new(value));
         }
     }
+    // The descriptor is shared with the frozen host oracles. Its setter
+    // returns void, so verify the copy before using a path or opening a file.
+    fn store(&self, field: Field, value: &[u8]) -> Result<()> {
+        self.set(field, value);
+        (self.get(field) == value).then_some(()).ok_or(())
+    }
     fn time(&self) -> u32 {
         unsafe { (self.t.time)(self.r.ctx) }
     }
@@ -1297,7 +1303,7 @@ impl Transfer<'_> {
                     return Ok(());
                 };
                 let name = rest.get(..first).ok_or(())?;
-                self.set(Field::WsName, name);
+                self.store(Field::WsName, name)?;
                 if !safe(name) {
                     self.diagnostic(TransferEvent::WsUnsafe, name, b"", 0, 0, 0);
                     self.ws_send(state, client, b"ERROR:Invalid file name");
@@ -1319,7 +1325,7 @@ impl Transfer<'_> {
                 }
                 state.total = total;
                 let path = Text::new(tail.get(second + 1..).ok_or(())?)?.normalized()?;
-                self.set(Field::WsPath, path.bytes());
+                self.store(Field::WsPath, path.bytes())?;
                 state.received = 0;
                 state.last_progress = 0;
                 state.started_at = self.time();
@@ -1354,7 +1360,7 @@ impl Transfer<'_> {
                 self.r.watchdog();
                 if state.total == 0 {
                     self.r.file(Io::Close, 0);
-                    self.set(Field::WsCompleteName, name);
+                    self.store(Field::WsCompleteName, name)?;
                     state.complete_size = 0;
                     state.completed_at = self.time();
                     self.diagnostic(TransferEvent::WsEmpty, path.bytes(), b"", 0, 0, 0);
@@ -1410,7 +1416,7 @@ impl Transfer<'_> {
                     self.r.file(Io::Close, 0);
                     state.active = false;
                     state.client = 255;
-                    self.set(Field::WsCompleteName, self.get(Field::WsName));
+                    self.store(Field::WsCompleteName, self.get(Field::WsName))?;
                     state.complete_size = state.total;
                     state.completed_at = self.time();
                     self.diagnostic(

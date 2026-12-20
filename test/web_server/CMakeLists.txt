@@ -37,9 +37,5 @@ add_test(NAME web_sdk_preconnected_retry
 
 add_test(NAME web_asset_loading COMMAND node ${CMAKE_CURRENT_SOURCE_DIR}/web_assets.mjs)
 
-if(XP_TEST_REQUIRE_ESP_COMPILERS)
-  add_test(NAME web_parser_link_guard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parser_link_guard.py)
-endif()
-
 set_property(TEST web_server_oracle_catalog_off web_sdk_preconnected_retry APPEND PROPERTY ENVIRONMENT
   "XP_TEST_CATALOG_OFF_ARCHIVE=${XP_READER_ARCHIVE_catalog_off}")

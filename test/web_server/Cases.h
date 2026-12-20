@@ -1,7 +1,7 @@
 #pragma once
 
 #include "PumpCases.h"
-#include "src/network/UploadIngress.h"
+#include "test/web_wire/legacy/src/network/UploadIngress.h"
 
 #ifdef XP_FFI_HOST_FAULT_INJECTION
 extern "C" void xp_test_fail_allocation_after(size_t);

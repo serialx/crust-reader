@@ -160,7 +160,12 @@ unsafe extern "C" fn draw<S: Screen>(
                 icon(c.rect, (h - handle::PAGE_FIRST) as u8)
             }
         }
-        handle::QR => qr(s, target, c.rect, text::<S>(raw, handle::QR_URL)),
+        handle::QR => qr(
+            s.app.resources,
+            target,
+            c.rect,
+            text::<S>(raw, handle::QR_URL),
+        ),
         h => {
             let value = text::<S>(raw, h);
             if !value.is_null() {
@@ -174,8 +179,8 @@ unsafe extern "C" fn draw<S: Screen>(
 // PluginCatalogActivity::paintCatalogResource: QrUtils::drawQrCode.
 #[cfg(not(feature = "band-only"))]
 #[inline(never)]
-unsafe fn qr<S: Screen>(
-    s: &Shell<S>,
+pub(in crate::app) unsafe fn qr(
+    services: &'static abi::Resources,
     target: *const xp_core::glyph::GlyphTarget,
     rect: Rect,
     url: *const c_char,
@@ -188,7 +193,7 @@ unsafe fn qr<S: Screen>(
     let text = CStr::from_ptr(url).to_bytes();
     let (_, version, bytes) = assets::qr_plan(text);
     let (payload, _, _) = assets::qr_bitmap_plan(text);
-    let bitmap = Buffer::allocate(s.app.resources, abi::MEMORY_DEFAULT, bytes);
+    let bitmap = Buffer::allocate(services, abi::MEMORY_DEFAULT, bytes);
     let bits = bitmap.as_ref().map_or(ptr::null_mut(), Buffer::as_ptr);
     if !(PHYSICAL.qr)(payload.as_ptr(), payload.len(), version, bits, bytes) {
         return;

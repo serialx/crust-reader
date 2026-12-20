@@ -12,7 +12,7 @@ bench = false
 [dependencies]
 xp-ui = { path = "../xp-ui" }
 embedded-graphics-core = { workspace = true, optional = true }
-xp-core = { path = "../xp-core" }
+xp-core = { path = "../xp-core", features = ["web-wire"] }
 xp-layout = { path = "../xp-layout" }
 
 xp-display = { path = "../xp-display", optional = true, default-features = false }

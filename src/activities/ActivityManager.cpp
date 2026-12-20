@@ -28,7 +28,6 @@
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
-#include "network/CrossPointWebServerActivity.h"
 #include "network/UsbDriveActivity.h"
 #include "reader/ReaderActivity.h"
 #include "reader/RustEpubResources.h"
@@ -71,9 +70,6 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
         auto& input = activityManager.mappedInput;
         const auto create = [&]() -> std::unique_ptr<Activity> {
           switch (launch->kind) {
-            case XP_APP_FILE_TRANSFER:
-              return makeUniqueNoThrow<CrossPointWebServerActivity>(renderer, input,
-                                                                    launch->value.transfer_join_network != 0);
             case XP_APP_USB_DRIVE:
 #if FREEINK_CAP_USB_MSC
               return makeUniqueNoThrow<UsbDriveActivity>(renderer, input);
@@ -105,12 +101,8 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
         // Adoption reads facts before publication; identity then stays immutable.
         if (!owner.identified) {
           const auto& name = activity->name;
-          if (name == "CrossPointWebServer")
-            owner.kind = XP_APP_FILE_TRANSFER;
-          else if (name == "Settings")
+          if (name == "Settings")
             owner.kind = XP_APP_SETTINGS;
-          else if (name == "NetworkModeSelection")
-            owner.kind = XP_APP_NETWORK_MODE;
           else if (name == "WifiSelection")
             owner.kind = XP_APP_WIFI;
           owner.reader = activity->isReaderActivity();

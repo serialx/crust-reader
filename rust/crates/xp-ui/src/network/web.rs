@@ -88,7 +88,11 @@ pub struct Services {
     pub call: Option<unsafe extern "C" fn(*mut c_void, u32, u32) -> u32>,
     pub publish: Option<unsafe extern "C" fn(*mut c_void, *const State)>,
 }
-impl Services {
+pub trait Effects {
+    fn call(&mut self, operation: Call, value: u32) -> u32;
+    fn publish(&mut self, state: &State);
+}
+impl Effects for Services {
     fn call(&mut self, op: Call, value: u32) -> u32 {
         self.call
             .map_or(0, |f| unsafe { f(self.context, op as u32, value) })
@@ -106,11 +110,11 @@ pub fn cancel(latch: &mut u8, input: Input, home: bool) -> bool {
     *latch != 0
 }
 impl State {
-    fn paint(&self, c: &mut Services) {
+    fn paint(&self, c: &mut impl Effects) {
         c.publish(self);
         c.call(Call::Paint, 0);
     }
-    pub fn run(&mut self, c: &mut Services, event: u8, value: u8) {
+    pub fn run(&mut self, c: &mut impl Effects, event: u8, value: u8) {
         if self.phase > Phase::Stopping as u8 {
             return;
         }
@@ -180,7 +184,7 @@ impl State {
         }
         c.publish(self);
     }
-    fn mode_selected(&mut self, c: &mut Services, mode: u8) {
+    fn mode_selected(&mut self, c: &mut impl Effects, mode: u8) {
         if mode == 0 && self.start_in_join == 0 {
             c.call(Call::RestartJoin, 0);
         }
@@ -213,7 +217,7 @@ impl State {
             }
         }
     }
-    pub fn start_ap(&mut self, c: &mut Services) {
+    pub fn start_ap(&mut self, c: &mut impl Effects) {
         c.call(Call::ApStartLog, 0);
         c.call(Call::WifiAp, 0);
         c.call(Call::Delay, 100);
@@ -229,7 +233,7 @@ impl State {
         c.call(Call::ApReadyLog, 0);
         self.start(c);
     }
-    pub fn start(&mut self, c: &mut Services) {
+    pub fn start(&mut self, c: &mut impl Effects) {
         c.call(Call::ServerBegin, 0);
         if c.call(Call::ServerRunning, 0) != 0 {
             self.phase = Phase::Running as u8;
@@ -251,7 +255,7 @@ impl State {
             c.call(Call::Home, 0);
         }
     }
-    fn tick(&mut self, c: &mut Services) {
+    fn tick(&mut self, c: &mut impl Effects) {
         if self.phase != Phase::Running as u8 {
             return;
         }

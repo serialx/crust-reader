@@ -5,7 +5,7 @@ from pathlib import Path
 
 src = Path(__file__).resolve().parents[2] / "src"
 clip = (src / "clippings/ClippingSync.cpp").read_text()
-web = (src / "network/CrossPointWebServer.cpp").read_text()
+web = (src.parent / "test/web_wire/legacy/src/network/CrossPointWebServer.cpp").read_text()
 
 
 def between(text, start, end):

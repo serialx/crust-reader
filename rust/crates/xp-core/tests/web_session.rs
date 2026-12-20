@@ -5,7 +5,8 @@ use std::{
     cell::Cell,
 };
 use wire::{session::*, websocket::*, *};
-use xp_core::web_wire as wire;
+#[path = "../src/web_wire/mod.rs"]
+mod wire;
 
 #[derive(Clone, Copy, Default, Debug)]
 struct Counts {
@@ -652,6 +653,7 @@ fn handler_replies_are_single_and_streamed() {
             assert!(out.0.windows(11).any(|s| s == b"ETag: tag\r\n"));
             let head = out.0.len();
             reply.content(&mut out, b"ab").unwrap();
+            reply.memory_error(); // A late failure must not send another head.
             reply.send(&mut out, minor, 500, b"text/plain", b"duplicate");
             reply.content(&mut out, b"c\0d").unwrap();
             reply.content(&mut out, b"").unwrap();
@@ -664,6 +666,16 @@ fn handler_replies_are_single_and_streamed() {
             assert_eq!(&out.0[head..], expected);
         }
     }
+    let mut reply = response::Reply::default();
+    let mut out = Wire::default();
+    reply.header(b"Content-Encoding", b"gzip");
+    reply.memory_error();
+    reply.send(&mut out, 1, 200, b"application/json", b"{}");
+    reply.finish(&mut out).unwrap();
+    assert!(out.0.starts_with(b"HTTP/1.1 503 "));
+    assert!(out.0.ends_with(b"Out of memory"));
+    assert!(!out.0.windows(4).any(|bytes| bytes == b"gzip"));
+
     let mut reply = response::Reply::default();
     let mut out = Wire::default();
     reply.length(usize::MAX);

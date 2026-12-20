@@ -167,7 +167,7 @@ unsafe extern "C" fn find(p: *mut c_void, name: *const c_char) -> Span {
         let dir = CStr::from_ptr(root).to_bytes();
         path.clear();
         if path.try_reserve_exact(dir.len() + name.len() + 16).is_err() {
-            c.failed = true;
+            c.app.http_oom = true;
             return EMPTY;
         }
         path.extend_from_slice(dir);

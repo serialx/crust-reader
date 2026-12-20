@@ -43,7 +43,8 @@ pub trait Sockets: Clock {
 }
 
 pub trait Service: Handler + Events {
-    fn dispatch(&mut self, req: Request, ap: bool, out: &mut impl Output) -> Result<()>;
+    fn dispatch<S: Sockets>(&mut self, req: Request, ap: bool, out: &mut Http<'_, S>)
+        -> Result<()>;
     fn select_client(&mut self, id: usize);
     fn active(&self) -> bool;
     fn file_open(&self) -> bool;
@@ -146,12 +147,12 @@ impl<S: Sockets> Input for Rx<'_, S> {
 struct Tx<'a, S: Sockets> {
     io: &'a S,
     socket: S::Handle,
-    buf: &'a mut [u8],
+    buf: &'a mut Vec<u8>,
     used: usize,
     failed: bool,
 }
 impl<'a, S: Sockets> Tx<'a, S> {
-    fn new(io: &'a S, socket: S::Handle, buf: &'a mut [u8]) -> Self {
+    fn new(io: &'a S, socket: S::Handle, buf: &'a mut Vec<u8>) -> Self {
         Self {
             io,
             socket,
@@ -212,6 +213,36 @@ impl<S: Sockets> Output for Tx<'_, S> {
         self.buf[self.used..self.used + b.len()].copy_from_slice(b);
         self.used += b.len();
         Ok(())
+    }
+}
+
+/// During dispatch the HTTP writer owns the staging block separately from
+/// the listeners. A TLS request can release that block and continue sending
+/// directly while the other services are suspended.
+pub struct Http<'a, S: Sockets> {
+    tx: Tx<'a, S>,
+    session: &'a mut Session<S>,
+}
+impl<S: Sockets> Http<'_, S> {
+    pub fn connected(&self) -> bool {
+        !self.tx.failed && self.tx.io.connected(self.tx.socket)
+    }
+    pub fn suspend(&mut self, app: &mut impl Service) -> Result<()> {
+        self.flush()?;
+        *self.tx.buf = Vec::new();
+        self.session.suspend(self.tx.io, app);
+        Ok(())
+    }
+    pub fn resume(&mut self) -> Io<()> {
+        self.session.resume(self.tx.io)
+    }
+}
+impl<S: Sockets> Output for Http<'_, S> {
+    fn flush(&mut self) -> Result<()> {
+        self.tx.flush()
+    }
+    fn write(&mut self, b: &[u8]) -> Result<()> {
+        self.tx.write(b)
     }
 }
 
@@ -381,19 +412,26 @@ impl<S: Sockets> Session<S> {
     fn request(&mut self, io: &S, socket: S::Handle, app: &mut impl Service) -> Result<()> {
         stage(&mut self.scratch)?;
         let req = head::parse(&mut Rx::new(io, socket, &mut self.scratch), app);
-        let mut tx = Tx::new(io, socket, &mut self.scratch);
-        match req {
-            Ok(req) => app.dispatch(req, self.ap, &mut tx)?,
-            Err(Error::BadUpload) if io.connected(socket) => tx.write(response::BAD_UPLOAD)?,
-            Err(e) => return Err(e),
+        let mut scratch = core::mem::take(&mut self.scratch);
+        let mut out = Http {
+            tx: Tx::new(io, socket, &mut scratch),
+            session: self,
+        };
+        let result = match req {
+            Ok(req) => app.dispatch(req, out.session.ap, &mut out),
+            Err(Error::BadUpload) if io.connected(socket) => out.write(response::BAD_UPLOAD),
+            Err(e) => Err(e),
         }
-        tx.flush()
+        .and_then(|_| out.flush());
+        self.scratch = scratch;
+        result
     }
     fn release_lost(&mut self, io: &S, app: &mut impl Service) {
         for i in 0..CLIENTS {
             if let Some(socket) = self.clients[i].filter(|&socket| !io.connected(socket)) {
                 app.select_client(i);
-                let _ = self.slots[i].disconnect(&mut Tx::new(io, socket, &mut []), app, None);
+                let _ =
+                    self.slots[i].disconnect(&mut Tx::new(io, socket, &mut Vec::new()), app, None);
                 close(io, &mut self.clients[i]);
             }
         }
@@ -434,7 +472,7 @@ impl<S: Sockets> Session<S> {
             };
             if let Err(e) = result {
                 if slot.active() {
-                    let _ = slot.disconnect(&mut Tx::new(io, socket, &mut []), app, None);
+                    let _ = slot.disconnect(&mut Tx::new(io, socket, &mut Vec::new()), app, None);
                 }
                 app.failure(e)
             }

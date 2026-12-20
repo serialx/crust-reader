@@ -177,7 +177,7 @@ impl Service for App<'_> {
     fn select_client(&mut self, id: usize) {
         self.id = id
     }
-    fn dispatch(&mut self, r: Request, ap: bool, out: &mut impl Output) -> Result<()> {
+    fn dispatch<S: Sockets>(&mut self, r: Request, ap: bool, out: &mut Http<'_, S>) -> Result<()> {
         self.http.ap = ap;
         self.http.route(&r);
         Recorder::respond(self.http.commands, out, r.minor)

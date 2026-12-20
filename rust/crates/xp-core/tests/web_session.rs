@@ -82,6 +82,7 @@ struct Net<'a> {
     paused: Cell<usize>,
     unblock: u32,
     log: Cell<u64>,
+    sent: Cell<usize>,
 }
 impl<'a> Net<'a> {
     fn buf(&self, f: i32) -> &Cell<&'a [u8]> {
@@ -167,6 +168,7 @@ impl Sockets for Net<'_> {
         if self.stall {
             Err(Fault::Again)
         } else {
+            self.sent.set(self.sent.get() + b.len());
             Ok(b.len())
         }
     }
@@ -219,8 +221,18 @@ impl Events for Probe {
     }
 }
 impl Service for Probe {
-    fn dispatch(&mut self, r: Request, _: bool, out: &mut impl Output) -> Result<()> {
+    fn dispatch<S: Sockets>(&mut self, r: Request, _: bool, out: &mut Http<'_, S>) -> Result<()> {
         self.handle(&r);
+        if r.route == Route::Application(Application::Relay) {
+            drop(r);
+            out.write(b"header")?;
+            out.suspend(self)?;
+            assert!(out.connected());
+            COUNT.with(|c| assert_eq!(c.get().unwrap().live, 0));
+            let resumed = out.resume();
+            out.write(b"data")?;
+            return resumed.map_err(|_| Error::Limit);
+        }
         response::Writer::start(out, r.minor, 200, b"text/plain", &[], Some(0))?.finish()
     }
     fn select_client(&mut self, id: usize) {
@@ -572,5 +584,37 @@ fn abort_only_the_unfinished_part() {
             ..Default::default()
         });
         assert_eq!((app.dispatch, app.parts), (0, 0x12314));
+    }
+}
+
+#[test]
+fn release_request_and_stage_inside_dispatch() {
+    let input = post("/api/relay", "application/json", "{}");
+    for (active, failed, expected) in [
+        (false, false, 0x2340bc348),
+        (false, true, 0x2340bc48),
+        (true, false, 0x2340c48),
+    ] {
+        let io = Net {
+            http: Cell::new(input.as_bytes()),
+            ..Default::default()
+        };
+        let mut session = Session::default();
+        let mut app = Probe {
+            active,
+            ..Default::default()
+        };
+        session.start(&io, false).unwrap();
+        if failed {
+            io.fail_port.set(81)
+        }
+        COUNT.with(|c| c.set(Some(Counts::default())));
+        session.pump(&io, &mut app);
+        assert_eq!(COUNT.with(|c| c.take()).unwrap().live, 0);
+        assert_eq!(io.sent.get(), 10);
+        assert_eq!(app.failed, usize::from(failed));
+        assert_eq!(io.log.get(), expected);
+        session.stop(&io, &mut app);
+        assert_eq!(io.live.get(), 0);
     }
 }

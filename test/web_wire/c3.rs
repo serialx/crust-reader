@@ -50,7 +50,7 @@ impl Events for Activity {
 }
 impl Service for Activity {
     #[inline(never)]
-    fn dispatch(&mut self, r: Request, ap: bool, out: &mut impl Output) -> Result<()> {
+    fn dispatch<S: Sockets>(&mut self, r: Request, ap: bool, out: &mut Http<'_, S>) -> Result<()> {
         black_box((&r, r.redirect(ap)));
         let mut w = response::Writer::start(
             out,

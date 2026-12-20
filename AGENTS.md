@@ -114,9 +114,11 @@ task directly without a coordinator, run both tiers against the task
 parent. Nobody else will run the batch tier.
 
 Rust tests and host tests may run while a PlatformIO build runs or waits.
-Run the emulator comparison alone: its captures depend on timing, and a
-loaded machine produces false differences. A check that cannot run on
-your machine (for example, no emulator) is reported as not run.
+Up to two fixed-input emulator comparisons may run at once. Run real
+loopback transfers alone. Follow the [slot rules](.agents/rules/testing-debugging.md#emulator-comparison)
+and repeat an unexpected difference once alone before attributing it to
+a commit. A check that cannot run on your machine (for example, no
+emulator) is reported as not run.
 It is never reported as passed, and it is not replaced by reasoning.
 For firmware changes follow
 [hand back a change](.agents/skills/firmware-handoff/SKILL.md).

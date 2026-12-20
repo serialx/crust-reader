@@ -172,8 +172,12 @@ in both captures below.
 python3 test/ui_screens/setup_emulator.py --out EMULATOR_DIR
 ```
 
-Run each comparison while no other heavy job runs on the machine. A full
-run takes about half an hour with four sessions.
+Run at most two fixed-input comparisons at once. On a shared host, take
+an exclusive `flock` on either `/tmp/crust/emulator.slot1` or
+`/tmp/crust/emulator.slot2` for the comparison. Leave both files in place.
+For real loopback transfers, lock slot 1 then slot 2 and run alone,
+without a build. Host scheduling can still change when packets arrive.
+A full run takes about half an hour with four sessions.
 
 For a unit, select the groups for all affected screens from
 [`coverage.json`](../../test/ui_screens/coverage.json) and add the groups
@@ -205,8 +209,9 @@ named in the hand-back.
 
 A change that should not alter any screen must give identical pictures and
 identical refresh sequences. When a case differs, do not replace the first
-result. Repeat that case on a quiet machine with three parent captures and
-one candidate capture, as described under
+result. Repeat the case once alone before attributing the difference to a
+commit. For that repeat use three parent captures and one candidate
+capture, as described under
 [comparisons and checks](#comparisons-and-checks). Report the first result,
 the repeats, and whether the parent varies against itself. For a change that alters a screen on purpose,
 list each differing state and show that nothing else differs.

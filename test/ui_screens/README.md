@@ -399,7 +399,8 @@ not mean no refresh. The full raw evidence is retained for that distinction.
 The screen groups stage the browser's states without a network. The
 `opds_download.py` test runs real transfers instead. The emulator joins its
 first open virtual AP; the test serves a synthetic feed, book and cover on
-`127.0.0.1:18832` (`10.0.2.2` in the guest) and replays `opds_download.steps`.
+a free port on `127.0.0.1` (`10.0.2.2` in the guest) and replays
+`opds_download.steps`.
 It counts the panel refreshes while Details opens and from Confirm on Details
 until the transfer has ended. It compares both counts with the step 31 native
 browser (`cf3fec430`), on X3 and X4 in both polarities:
@@ -412,10 +413,17 @@ python3 test/ui_screens/opds_download.py --build .pio/build/default \
 The cases are a book, a book with a cover, an LCP license that the server
 refuses (no fulfilment request is made), a book behind a Basic sign-in retry
 with synthetic credentials, a cancelled download and a failed one. Pass
-`--report` to print the counts without comparing them. Take the emulator lock
-and run it alone: the counts depend on when the transfer ends relative to
-the panel. The cancelled download depends on timing most; its progress
-pictures are counted, not compared picture by picture.
+`--report` to print the counts without comparing them. The script waits for
+guest logs before taking pictures. The server waits for the first download
+paint before replying to the book request. Otherwise a fast transfer can
+finish before that paint ends and lose the progress refresh.
+The fixture uses a second QMP socket.
+After a successful download it pauses the guest while writing the feed
+reply so the progress paint cannot finish during that write. For
+cancellation it reads the guest clock and sends enough data for two
+progress paints, then small chunks while Back is pressed and released.
+Run alone with [both emulator slots](../../.agents/rules/testing-debugging.md#emulator-comparison).
+The guest clock cannot control when the host delivers a packet.
 
 ## Special fixtures
 

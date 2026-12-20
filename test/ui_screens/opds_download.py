@@ -8,16 +8,19 @@ case counts the refreshes while Details opens (cover fetch) and from that
 Confirm until the transfer has ended, and compares them with the step 31
 native browser (cf3fec430). For a book that is the download picture, one
 progress picture and the reloaded list. No device, account or public
-network is used; the credentials are synthetic. Run alone, under the
-emulator lock.
+network is used. The credentials are synthetic. Run alone with both
+emulator slots.
 """
 import argparse
 import io
 import json
-import subprocess
+import socket
 import sys
+import tempfile
 import threading
+import time
 import zipfile
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -26,12 +29,12 @@ sys.path.insert(0, str(HERE))
 import capture  # noqa: E402
 import fault  # noqa: E402
 
-PORT = 18832
 BOOK = '/Oracle.epub'
 LICENSE = '/Oracle.lcpl'
 COVER = '/cover.png'
 EPUB_TYPE = 'application/epub+zip'
 LCP_TYPE = 'application/vnd.readium.lcp.license.v1.0+json'
+SUCCESSFUL_DOWNLOADS = ('book', 'cover', 'sign-in')
 # Refreshes of cf3fec430 on X3 and X4 in both polarities: (Details opening,
 # Confirm to the end of the transfer).
 CASES = {
@@ -69,7 +72,6 @@ def png(width=60, height=90):
 
 
 CONFIG = {
-    'opds.json': {'servers': [{'name': 'Local Books', 'url': f'http://10.0.2.2:{PORT}/opds'}]},
     # A synced clock: no NTP request during the run.
     'settings.json': {'language': 'EN', 'fontFamily': 1, 'fontSize': 16, 'sdFontFamilyName': '',
                       'sleepTimeoutMinutes': 30, 'frontButtonFollowOrientation': 0, 'textAntiAliasing': 1,
@@ -100,7 +102,65 @@ def book():
     return out.getvalue()
 
 
-def serve(case, calls, epub):
+def send_cancel_body(writer, body, now):
+    """Give the transfer pump two progress paints and time to sample Back."""
+    # State::progress redraws at the first read, then after 5 percentage
+    # points or 5 s. Allow 800 guest ms for the first panel refresh. Cross
+    # 5% once, then keep the callback polling through the 1 s Back hold.
+    at = 0
+    for size, gap_ms in [(1024, 800), (7168, 100)] + [(64, 100)] * 30:
+        try:
+            writer.write(body[at:at + size])
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        at += size
+        deadline = now() + gap_ms * 1_000_000
+        while now() < deadline:
+            time.sleep(0.001)  # Limit polling only. Do not catch up with a burst.
+    raise RuntimeError('Guest did not close the cancelled download')
+
+
+@contextmanager
+def guest_monitor(monitor):
+    """Use a separate QMP connection so the CLI keeps its own event stream."""
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(5)
+        sock.connect(str(monitor))
+        with sock.makefile('rb') as events:
+            def query(command, **arguments):
+                sock.sendall(json.dumps(dict(execute=command, arguments=arguments)).encode() + b'\n')
+                while True:
+                    result = json.loads(events.readline())
+                    if 'error' in result:
+                        raise RuntimeError(f"QMP {command}: {result['error']}")
+                    if 'event' not in result:
+                        return result['return']
+
+            if 'QMP' not in json.loads(events.readline()):
+                raise RuntimeError('Missing QMP greeting')
+            query('qmp_capabilities')
+            yield query
+
+
+def wait_for_download_paint(log):
+    """A fast GET can beat the initial paint and merge progress with reload."""
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if b'mark:download-painted' in log.read_bytes():
+            return
+        time.sleep(0.005)
+    raise RuntimeError('Missing download paint before the book reply')
+
+
+def serve(case, calls, epub, monitor, log):
+    class Server(HTTPServer):
+        # BaseServer otherwise only prints handler exceptions on its thread.
+        error = None
+
+        def handle_error(self, request, client_address):
+            if self.error is None:
+                self.error = sys.exc_info()[1]
+
     class Handler(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
 
@@ -113,24 +173,35 @@ def serve(case, calls, epub):
             self.send_header('Content-Length', str(len(body)))
             self.end_headers()
             if case == 'cancel' and self.path == BOOK:
-                # About four seconds, so Back lands during the transfer.
-                import time
-                try:
-                    for at in range(0, len(body), 1024):
-                        self.wfile.write(body[at:at + 1024])
-                        self.wfile.flush()
-                        time.sleep(0.03)
-                except (BrokenPipeError, ConnectionResetError):
-                    pass  # the cancel closed the connection
+                with guest_monitor(monitor) as query:
+                    def now():
+                        return query('qom-get', path='/objects/eink-clock', property='ns')
+
+                    send_cancel_body(self.wfile, body, now)
             else:
                 self.wfile.write(body)
 
         def do_GET(self):
             calls.append(self.path)
+            if self.path == '/opds' and len(calls) > 1 and case in SUCCESSFUL_DOWNLOADS:
+                # The successful download reloads the list while its progress
+                # paint is still in flight. Don't let server work use up that
+                # window. Confirm has been released and the CLI is waiting
+                # for logs, so it cannot be timing a button hold here.
+                with guest_monitor(monitor) as query:
+                    if not query('query-status')['running']:
+                        raise RuntimeError('Guest stopped before the feed reload')
+                    query('stop')
+                    try:
+                        return self.reply(200, feed(case), 'application/atom+xml')
+                    finally:
+                        query('cont')
             if self.path == '/opds':
                 return self.reply(200, feed(case), 'application/atom+xml')
             if self.path == COVER and case == 'cover':
                 return self.reply(200, png(), 'image/png')
+            if self.path == BOOK and calls.count(BOOK) == 1:
+                wait_for_download_paint(log)
             if self.path == BOOK and case == 'failed':
                 return self.reply(500)
             if self.path == BOOK and case == 'sign-in' and calls.count(BOOK) < 3:
@@ -146,17 +217,21 @@ def serve(case, calls, epub):
         def log_message(self, *args):
             pass
 
-    server = HTTPServer(('127.0.0.1', PORT), Handler)
+    server = Server(('127.0.0.1', 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
 
 def steps(case):
     script = (HERE / 'opds_download.steps').read_text().splitlines()
+    reload = script.index('wait-log:wolfSSL GET: .*/opds')
+    if case != 'license':
+        script[reload:reload] = ['wait-log:OpdsBookBrowser bands=', 'mark:download-painted']
+        reload += 2
     if case == 'cancel':
-        confirm = script.index('mark:before-downloaded') + 2
-        assert script[confirm] == 'press:confirm'
-        script[confirm + 1:confirm + 1] = ['wait:2', 'press:back:3000']
+        script[reload:reload] = ['wait-log:OpdsBookBrowser bands='] * 2 + ['press:back:1000']
+    elif case in ('failed', 'license'):
+        script[reload] = 'wait-log:' + ('Download failed:' if case == 'failed' else 'LCP license fetch failed')
     return '\n'.join(script) + '\n'
 
 
@@ -180,24 +255,32 @@ def run(build, identity, out, machine, dark, case, gdb):
     for name, value in CONFIG.items():
         if name == 'settings.json':
             value = dict(value, screenInverted=dark)
-        if name == 'opds.json' and case == 'sign-in':
-            value = {'servers': [dict(value['servers'][0], username='reader', password='fixture')]}
         capture.save(config / name, value)
     (out / 'steps.txt').write_text(steps(case))
     cmd = [identity['cli'], 'run', str(build), '--machine', machine, '--qemu', str(Path(identity['qemu']).parent),
            '--sleep', 'off', '--rtc', '2026-01-01T09:00:00', '--input-quiet', '200', '--timeout', '90',
            '--ready-timeout', '60', '--out', str(out / 'run'), '--script', str(out / 'steps.txt'),
            '--wifi']
-    for path in sorted(config.iterdir()):
-        cmd += ['--put', f'{path}=/.crosspoint']
     calls, epub = [], book()
-    server = serve(case, calls, epub)
-    try:
-        with (out / 'run.log').open('w') as log, (out / 'stderr.log').open('w') as err:
-            code = fault.run_with_breakpoint(cmd, build, out, log, err, gdb, 'wifi-scan')
-    finally:
-        server.shutdown()
-        server.server_close()
+    with tempfile.TemporaryDirectory(prefix='opds-') as tmp:
+        monitor = Path(tmp) / 'clock.sock'
+        if case == 'cancel' or case in SUCCESSFUL_DOWNLOADS:
+            cmd += ['--qemu-arg=-qmp', f'--qemu-arg=unix:{monitor},server=on,wait=off']
+        server = serve(case, calls, epub, monitor, out / 'run.log')
+        try:
+            entry = dict(name='Local Books', url=f'http://10.0.2.2:{server.server_port}/opds')
+            if case == 'sign-in':
+                entry.update(username='reader', password='fixture')
+            capture.save(config / 'opds.json', dict(servers=[entry]))
+            for path in sorted(config.iterdir()):
+                cmd += ['--put', f'{path}=/.crosspoint']
+            with (out / 'run.log').open('w') as log, (out / 'stderr.log').open('w') as err:
+                code = fault.run_with_breakpoint(cmd, build, out, log, err, gdb, 'wifi-scan')
+        finally:
+            server.shutdown()
+            server.server_close()
+    if server.error:
+        raise RuntimeError(f'{machine} {case}: fixture server failed, see {out}') from server.error
     if code:
         raise RuntimeError(f'{machine}: emulator exit {code}, see {out}')
     if calls != CALLS[case]:
@@ -205,7 +288,7 @@ def run(build, identity, out, machine, dark, case, gdb):
     console = (out / 'run' / 'console.jsonl').read_text()
     if 'Starting NTP' in console:
         raise RuntimeError(f'{machine} {case}: an NTP request ran, see {out}')
-    if case in ('book', 'cover', 'sign-in') and f'Downloaded {len(epub)} bytes' not in console:
+    if case in SUCCESSFUL_DOWNLOADS and f'Downloaded {len(epub)} bytes' not in console:
         raise RuntimeError(f'{machine} {case}: the book was not downloaded, see {out}')
     if case == 'cancel' and 'Downloaded' in console:
         raise RuntimeError(f'{machine} {case}: Back did not cancel the transfer, see {out}')

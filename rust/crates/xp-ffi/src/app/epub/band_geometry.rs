@@ -1,12 +1,12 @@
 //! Native geometry is fixed after board detection and remains valid for detached consumers.
-pub(super) struct BandGeometry {
-    pub(super) width: usize,
-    pub(super) height: usize,
-    pub(super) stride: usize,
+pub(in crate::app) struct BandGeometry {
+    pub(in crate::app) width: usize,
+    pub(in crate::app) height: usize,
+    pub(in crate::app) stride: usize,
 }
 
 impl BandGeometry {
-    pub(super) fn current() -> Self {
+    pub(in crate::app) fn current() -> Self {
         #[cfg(feature = "ssd1677-resident")]
         let x4 = unsafe {
             extern "C" {
@@ -30,7 +30,7 @@ impl BandGeometry {
             }
         }
     }
-    pub(super) fn first(&self) -> usize {
+    pub(in crate::app) fn first(&self) -> usize {
         #[cfg(feature = "ssd1677-resident")]
         let reverse_x4 = unsafe {
             extern "C" {
@@ -46,7 +46,7 @@ impl BandGeometry {
             (self.height - 1) / 80 * 80
         }
     }
-    pub(super) fn first_rows(&self) -> usize {
+    pub(in crate::app) fn first_rows(&self) -> usize {
         (self.height - self.first()).min(80)
     }
 }

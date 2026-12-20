@@ -312,7 +312,7 @@ void imageCase() {
   check();
   XpPageTarget target{};
   renderer.pageTarget(target, false);
-  assert(ViewerImagePresentation::paintLogical(&image, target.glyphs));
+  assert(image.paintViewer(target.glyphs, 0, xp_viewer_packed_rows));
   auto before = display.pixels;
   bool body = false, edge = false;
   for (size_t i = 0; i < before.size(); ++i) {
@@ -326,7 +326,7 @@ void imageCase() {
   rebind();
   sdGuard::forbidReads(true);
   display.pixels.fill(0);
-  assert(ViewerImagePresentation::paintLogical(&image, target.glyphs));
+  assert(image.paintViewer(target.glyphs, 0, xp_viewer_packed_rows));
   assert(before == display.pixels);
   sdGuard::forbidReads(false);
 }

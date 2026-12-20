@@ -335,7 +335,6 @@ fn setup() -> &'static App {
         facts,
         with_result: result,
         deliver_result: deliver,
-        prepare_sleep: ignored,
         home_gesture: no,
         forced_refresh: no,
         reader_turn: no_turn,

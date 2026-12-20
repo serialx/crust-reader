@@ -152,7 +152,6 @@ fn fixture() -> app::App {
         facts,
         with_result: result,
         deliver_result: unused_delivery,
-        prepare_sleep: native_event,
         home_gesture: no_action,
         forced_refresh: no_action,
         reader_turn: no_turn,

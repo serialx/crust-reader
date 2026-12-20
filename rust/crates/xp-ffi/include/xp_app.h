@@ -294,7 +294,6 @@ typedef struct {
   XpAppLegacyFacts (*facts)(const void* activity, uint8_t delay, uint8_t input);
   void (*with_result)(void* activity, XpAppResultSink sink, void* context);
   void (*deliver_result)(void* parent, const void* result);
-  void (*prepare_sleep)(void* activity);
   uint8_t (*home_gesture)(void* activity);
   uint8_t (*forced_refresh)(void* activity);
   uint8_t (*reader_turn)(void* activity, uint8_t forward, uint8_t chapter);
@@ -544,8 +543,6 @@ typedef struct XpSleepCover {
   bool original;
   bool generated;
 } XpSleepCover;
-// Borrows the owned Epub and both paths until return. A loaded book can lack a cover.
-bool xp_app_sleep_book_load(XpAppText path, XpAppText cache, void* epub, XpSleepCover* cover);
 XpAppEventResult xp_app_event(const XpAppEvent* event);
 
 #ifdef __cplusplus
@@ -554,7 +551,7 @@ static_assert(sizeof(XpAppText) == 2 * sizeof(void*));
 static_assert(offsetof(XpAppText, len) == sizeof(void*));
 static_assert(sizeof(XpAppPoint) == 8);
 static_assert(sizeof(XpAppBook) == 8 * sizeof(void*));
-static_assert(sizeof(XpAppLegacy) == 14 * sizeof(void*));
+static_assert(sizeof(XpAppLegacy) == 13 * sizeof(void*));
 static_assert(sizeof(XpAppCompatibility) == 3 * sizeof(void*));
 #ifdef XP_APP_TEST
 static_assert(sizeof(XpAppResources) == 39 * sizeof(void*));

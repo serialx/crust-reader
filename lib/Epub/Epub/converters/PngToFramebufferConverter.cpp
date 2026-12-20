@@ -7,6 +7,8 @@
 #include <PngDiagnostics.h>
 #include <xp_ffi.h>
 
+#include <new>
+
 #include "ImagePipeline.h"
 
 namespace {
@@ -110,6 +112,19 @@ bool PngToFramebufferConverter::getDimensionsStatic(const std::string& imagePath
 }
 
 namespace {
+XpPngServices pngServices(Context& context) {
+  return {&context, read, target, write, progress, static_cast<uint32_t>(context.input.size()), diagnostic};
+}
+
+struct OverlayInput {
+  RenderConfig config{};
+  Context context;
+  OverlayInput(GfxRenderer& renderer, HalFile& file) : context{std::move(file), {}, renderer, config, "", millis()} {
+    config.maxWidth = renderer.getScreenWidth();
+    config.maxHeight = renderer.getScreenHeight();
+  }
+};
+
 template <typename Decode>
 bool decode(const std::string& imagePath, GfxRenderer& renderer, const RenderConfig& config, Decode run) {
   LOG_DBG("PNG", "Decoding PNG: %s", imagePath.c_str());
@@ -130,8 +145,7 @@ bool decode(const std::string& imagePath, GfxRenderer& renderer, const RenderCon
                               config.useDithering,
                               config.preserveAlpha,
                               0};
-  XpPngServices services{&context,  read, target, write, progress, static_cast<uint32_t>(context.input.size()),
-                         diagnostic};
+  auto services = pngServices(context);
   return run(services, options);
 }
 
@@ -144,13 +158,17 @@ bool PngToFramebufferConverter::decodeToFramebuffer(const std::string& path, Gfx
   });
 }
 
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-bool PngToFramebufferConverter::decodeOverlay(const std::string& path, GfxRenderer& renderer,
-                                              const RenderConfig& config, void* owner, uint8_t* (*row)(void*, int32_t),
-                                              uint8_t* (*coverage)(void*, int32_t)) {
-  return decode(path, renderer, config, [&](XpPngServices& io, const XpImageConfig& options) {
-    io.target = nullptr;
-    return xp_png_overlay(&io, &options, owner, row, coverage);
-  });
+// The same decoder services are borrowed for one sleep probe or one pass.
+// The input remains open until the Rust file owner releases this loan.
+void* PngToFramebufferConverter::lendOverlay(GfxRenderer& renderer, HalFile* file, XpPngServices* out) {
+  if (file->size() > UINT32_MAX) return nullptr;
+  auto* input = new (std::nothrow) OverlayInput(renderer, *file);
+  if (input) *out = pngServices(input->context);
+  return input;
 }
-#endif
+
+extern "C" void xp_native_sleep_png_drop(void* raw, HalFile* file) {
+  auto* input = static_cast<OverlayInput*>(raw);
+  *file = std::move(input->context.input);
+  delete input;
+}

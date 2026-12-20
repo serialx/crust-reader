@@ -16,7 +16,6 @@ struct Activity {
   virtual void loop();
   virtual void render(RenderLock&&);
   virtual void onExit();
-  virtual void prepareForSleep();
   virtual void requestUpdate(bool = false) { assert(false && "unexpected rejected dialog in reader fixture"); }
   virtual bool isReaderActivity() const { return false; }
   // ACTUAL_BASE_CAPABILITY

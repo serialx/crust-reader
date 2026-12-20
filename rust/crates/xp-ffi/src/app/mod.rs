@@ -141,6 +141,8 @@ enum Target {
     ManualSync(NonNull<epub::manual_sync::ManualSync>),
     #[cfg(not(feature = "app-test"))]
     Startup(NonNull<startup::Startup>),
+    #[cfg(not(feature = "app-test"))]
+    Sleep(NonNull<sleep_device::Screen>),
     Dialog(dialog::Target),
     Epub(NonNull<epub::EpubSession>),
     #[cfg(not(feature = "app-test"))]
@@ -249,6 +251,8 @@ enum Owner {
     ManualSync(StableOwner<epub::manual_sync::ManualSync>),
     #[cfg(not(feature = "app-test"))]
     Startup(StableOwner<startup::Startup>),
+    #[cfg(not(feature = "app-test"))]
+    Sleep(StableOwner<sleep_device::Screen>),
     Dialog(dialog::Owned),
     Epub(StableOwner<epub::EpubSession>),
     #[cfg(not(feature = "app-test"))]
@@ -292,6 +296,8 @@ impl Activity for Owner {
             Self::ManualSync(s) => Target::ManualSync(s.pointer()),
             #[cfg(not(feature = "app-test"))]
             Self::Startup(s) => Target::Startup(s.pointer()),
+            #[cfg(not(feature = "app-test"))]
+            Self::Sleep(s) => Target::Sleep(s.pointer()),
             Self::Dialog(dialog) => Target::Dialog(dialog.target()),
             Self::Legacy {
                 object, section, ..
@@ -346,7 +352,7 @@ impl Drop for Owner {
             #[cfg(not(feature = "app-test"))]
             Self::KoSettings(_) | Self::ManualSync(_) => {}
             #[cfg(not(feature = "app-test"))]
-            Self::TextSettings(_) | Self::Startup(_) => {}
+            Self::TextSettings(_) | Self::Startup(_) | Self::Sleep(_) => {}
             Self::Home(_)
             | Self::Keyboard(_)
             | Self::NetworkModes(_)
@@ -492,7 +498,7 @@ impl App {
             #[cfg(not(feature = "app-test"))]
             Target::ManualSync(s) => Some(unsafe { s.as_ref() }.facts()),
             #[cfg(not(feature = "app-test"))]
-            Target::Startup(_) => Some(startup::facts()),
+            Target::Startup(_) | Target::Sleep(_) => Some(startup::facts()),
             Target::Dialog(dialog) => Some(dialog.facts()),
             Target::NetworkModes(modes) => Some(network_modes::facts(modes)),
             Target::Wifi(wifi) => Some(wifi::facts(wifi)),
@@ -568,6 +574,10 @@ impl App {
         #[cfg(all(feature = "sd-font-catalog", not(any(feature = "app-test", test))))]
         if launch.kind == abi::FILE_TRANSFER {
             return transfer::create(false, unsafe { launch.value.transfer_join_network != 0 });
+        }
+        #[cfg(not(feature = "app-test"))]
+        if launch.kind == abi::SLEEP {
+            return sleep_device::create(unsafe { launch.value.sleep_from_timeout } != 0);
         }
         #[cfg(not(feature = "app-test"))]
         if matches!(launch.kind, abi::BOOT | abi::CRASH) {
@@ -857,7 +867,7 @@ impl App {
                 #[cfg(not(feature = "app-test"))]
                 Target::ManualSync(s) => Some(unsafe { s.as_ref() }.facts()),
                 #[cfg(not(feature = "app-test"))]
-                Target::Startup(_) => Some(startup::facts()),
+                Target::Startup(_) | Target::Sleep(_) => Some(startup::facts()),
                 Target::Dialog(dialog) => Some(dialog.facts()),
                 Target::NetworkModes(modes) => Some(network_modes::facts(modes)),
                 Target::Wifi(wifi) => Some(wifi::facts(wifi)),
@@ -902,7 +912,7 @@ impl App {
                         return;
                     }
                     #[cfg(not(feature = "app-test"))]
-                    Target::TextSettings(_) | Target::Startup(_) => {
+                    Target::TextSettings(_) | Target::Startup(_) | Target::Sleep(_) => {
                         self.go_home(0, false);
                         return;
                     }
@@ -979,6 +989,8 @@ impl App {
                 Target::ManualSync(s) => unsafe { s.as_ref() }.input(frame.input),
                 #[cfg(not(feature = "app-test"))]
                 Target::Startup(s) => unsafe { s.as_ref() }.input(self),
+                #[cfg(not(feature = "app-test"))]
+                Target::Sleep(_) => {}
                 Target::Session(session) => unsafe { session.as_ref() }.input(self, frame.input),
                 Target::Dialog(dialog) => dialog.input(frame.input),
                 Target::NetworkModes(modes) => network_modes::input(modes, frame.input),
@@ -1179,6 +1191,8 @@ impl Services<Owner> for App {
             Target::ManualSync(s) => unsafe { s.as_ref() }.enter(),
             #[cfg(not(feature = "app-test"))]
             Target::Startup(s) => unsafe { s.as_ref() }.enter(self),
+            #[cfg(not(feature = "app-test"))]
+            Target::Sleep(s) => unsafe { s.as_ref() }.enter(self),
             Target::Session(session) => unsafe { session.as_ref() }.enter(self),
             Target::Dialog(dialog) => dialog.enter(),
             Target::NetworkModes(modes) => network_modes::enter(modes),
@@ -1239,6 +1253,8 @@ impl Services<Owner> for App {
             Target::ManualSync(s) => unsafe { s.as_ref() }.exit(),
             #[cfg(not(feature = "app-test"))]
             Target::Startup(s) => unsafe { s.as_ref() }.exit(),
+            #[cfg(not(feature = "app-test"))]
+            Target::Sleep(_) => sleep_device::exit(),
             Target::Session(session) => unsafe { session.as_ref() }.exit(),
             Target::Dialog(dialog) => dialog.exit(),
             Target::NetworkModes(modes) => network_modes::exit(modes),
@@ -1297,7 +1313,9 @@ impl Services<Owner> for App {
                 consume(ActivityResult::Legacy(core::ptr::null()))
             }
             #[cfg(not(feature = "app-test"))]
-            Target::Startup(_) => consume(ActivityResult::Legacy(core::ptr::null())),
+            Target::Startup(_) | Target::Sleep(_) => {
+                consume(ActivityResult::Legacy(core::ptr::null()))
+            }
             Target::Session(session) => {
                 // End the borrow before the continuation destroys the session.
                 let result = unsafe { session.as_ref() }.take_result();
@@ -1495,8 +1513,9 @@ impl Services<Owner> for App {
     }
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     fn freeze_sleep_background(&self, incoming: Target) {
-        if let Target::Legacy(sleep) = incoming {
-            unsafe { (self.legacy.prepare_sleep)(sleep.as_ptr()) };
+        #[cfg(not(feature = "app-test"))]
+        if let Target::Sleep(sleep) = incoming {
+            unsafe { sleep.as_ref() }.freeze(self);
         }
     }
 
@@ -1507,15 +1526,13 @@ impl Services<Owner> for App {
             #[cfg(not(feature = "app-test"))]
             Target::XtcChapters(_) => {}
             Target::Epub(epub) => unsafe { epub.as_ref() }.prepare_sleep(),
-            Target::Legacy(target) | Target::SettingsSection(target) => unsafe {
-                (self.legacy.prepare_sleep)(target.as_ptr())
-            },
+            Target::Legacy(_) | Target::SettingsSection(_) => {}
             #[cfg(not(feature = "app-test"))]
             Target::Panel(_) => {}
             #[cfg(not(feature = "app-test"))]
             Target::KoSettings(_) | Target::ManualSync(_) => {}
             #[cfg(not(feature = "app-test"))]
-            Target::TextSettings(_) | Target::Startup(_) => {}
+            Target::TextSettings(_) | Target::Startup(_) | Target::Sleep(_) => {}
             Target::Session(_) => {}
             Target::Home(home) => unsafe { home.as_ref() }.release_masks(),
             Target::NetworkModes(_)
@@ -1754,6 +1771,8 @@ pub unsafe extern "C" fn xp_app_render(token: *mut abi::RenderToken) {
         }
         #[cfg(not(feature = "app-test"))]
         Some(Target::Startup(s)) => unsafe { s.as_ref() }.render(app),
+        #[cfg(not(feature = "app-test"))]
+        Some(Target::Sleep(_)) => true,
         Some(Target::Session(session)) => unsafe { session.as_ref() }.render(token),
         Some(Target::Dialog(dialog)) => dialog.render(),
         Some(Target::NetworkModes(modes)) => network_modes::render(modes),
@@ -1870,7 +1889,9 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                 #[cfg(not(feature = "app-test"))]
                 Target::KoSettings(_) | Target::ManualSync(_) => return abi::REJECTED,
                 #[cfg(not(feature = "app-test"))]
-                Target::TextSettings(_) | Target::Startup(_) => return abi::REJECTED,
+                Target::TextSettings(_) | Target::Startup(_) | Target::Sleep(_) => {
+                    return abi::REJECTED
+                }
                 Target::Session(session) => unsafe { session.as_ref() }.facts(),
                 Target::DefinitionClip(p) => unsafe { ChildTarget::Clip(p).facts() },
                 Target::Definition(_) => definition::facts(),
@@ -1907,7 +1928,7 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                     #[cfg(not(feature = "app-test"))]
                     Target::KoSettings(_) | Target::ManualSync(_) => false,
                     #[cfg(not(feature = "app-test"))]
-                    Target::TextSettings(_) | Target::Startup(_) => false,
+                    Target::TextSettings(_) | Target::Startup(_) | Target::Sleep(_) => false,
                     Target::Session(_) => false,
                     Target::Legacy(_)
                     | Target::DefinitionClip(_)
@@ -1957,7 +1978,7 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                         #[cfg(not(feature = "app-test"))]
                         Target::KoSettings(_) | Target::ManualSync(_) => false,
                         #[cfg(not(feature = "app-test"))]
-                        Target::TextSettings(_) | Target::Startup(_) => false,
+                        Target::TextSettings(_) | Target::Startup(_) | Target::Sleep(_) => false,
                         Target::Session(_) => false,
                         Target::Home(_)
                         | Target::NetworkModes(_)
@@ -2242,3 +2263,8 @@ fn network_log(app: &App, message: &[u8]) {
 
 #[allow(dead_code)]
 mod sleep;
+
+#[cfg(not(feature = "app-test"))]
+mod sleep_art;
+#[cfg(not(feature = "app-test"))]
+mod sleep_device;

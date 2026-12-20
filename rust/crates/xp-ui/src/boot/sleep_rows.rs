@@ -35,6 +35,10 @@ pub struct Source {
 pub trait Recipe {
     type Pixels;
 
+    /// Native detached images can be lazy even on their first use.
+    fn prepare_existing(_pixels: &mut Self::Pixels) -> bool {
+        true
+    }
     /// Reopen with the original orientation and frozen status, before transfer.
     fn rebuild(&mut self) -> Option<Self::Pixels>;
     /// Shared reader images keep their frozen page but release the strip.
@@ -75,10 +79,17 @@ impl<R: Recipe> Rows<R> {
     pub fn prepare(&mut self) -> bool {
         match self {
             Self::Empty => false,
-            Self::Fixed(_)
+            Self::Fixed(pixels)
             | Self::Repeatable {
-                pixels: Some(_), ..
-            } => true,
+                pixels: Some(pixels),
+                ..
+            } => {
+                let ready = R::prepare_existing(pixels);
+                if !ready {
+                    self.reset();
+                }
+                ready
+            }
             Self::Repeatable { recipe, pixels } => {
                 *pixels = recipe.rebuild();
                 if pixels.is_none() {

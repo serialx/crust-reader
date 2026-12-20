@@ -62,6 +62,7 @@ def policy(path, result=None, *, features=(), comparison=False):
                 "patch",
                 "dispatch",
                 "rustfill",
+                "rustslot",
                 *({"release-only", "release-slot"} if comparison else ()),
                 *OWNERS,
             }
@@ -438,6 +439,12 @@ def dynamic_inventory(native, exports, config=None, headers=None):
                 )
                 slots.add((identity, field))
     if config:
+        # These slots are populated in Rust inside individual, stack-bound
+        # source descriptors. There is no native data relocation to decode.
+        for slot, targets in config["rustslot"].items():
+            if "." not in slot or len(targets) != 1 or targets[0] not in exports:
+                raise ValueError(f"rustslot {slot}: expected one exact Rust export, got {targets}")
+            slots.add((slot, targets[0]))
         for slot, (_, header) in config["rustfill"].items():
             struct, field = slot.split(".", 1)
             if field not in dict(fields(headers[header], struct)):

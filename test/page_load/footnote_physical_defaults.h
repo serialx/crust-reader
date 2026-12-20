@@ -172,7 +172,7 @@ inline XpEpubLeaves unexpectedEpubLeaves() {
 
 inline XpAppLegacy unexpectedAppLegacy() {
   XpAppLegacy value{};
-  static_assert(sizeof(XpAppLegacy) == 14 * sizeof(void (*)()));
+  static_assert(sizeof(XpAppLegacy) == 13 * sizeof(void (*)()));
   value.create = &AppFixtureUnexpected<decltype(value.create), 1000>::call;
   value.destroy = &AppFixtureUnexpected<decltype(value.destroy), 1001>::call;
   value.enter = &AppFixtureUnexpected<decltype(value.enter), 1002>::call;
@@ -182,7 +182,6 @@ inline XpAppLegacy unexpectedAppLegacy() {
   value.facts = &AppFixtureUnexpected<decltype(value.facts), 1006>::call;
   value.with_result = &AppFixtureUnexpected<decltype(value.with_result), 1007>::call;
   value.deliver_result = &AppFixtureUnexpected<decltype(value.deliver_result), 1008>::call;
-  value.prepare_sleep = &AppFixtureUnexpected<decltype(value.prepare_sleep), 1009>::call;
   value.home_gesture = &AppFixtureUnexpected<decltype(value.home_gesture), 1010>::call;
   value.forced_refresh = &AppFixtureUnexpected<decltype(value.forced_refresh), 1011>::call;
   value.reader_turn = &AppFixtureUnexpected<decltype(value.reader_turn), 1012>::call;

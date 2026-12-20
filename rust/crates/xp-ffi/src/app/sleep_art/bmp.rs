@@ -3,7 +3,8 @@ use core::ops::Range;
 
 // The decoder remains with the file. A placed read uses one contiguous
 // allocation for the packed result and the decoder's input row.
-#[derive(Clone, Copy)]
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
 pub struct Header {
     pub width: i32,
     pub height: i32,

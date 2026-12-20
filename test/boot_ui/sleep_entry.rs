@@ -512,8 +512,7 @@ fn native(input: &str) -> String {
     let path = std::env::temp_dir().join(format!("sleep-entry-{}", std::process::id()));
     fs::create_dir(&path).unwrap();
     let dir = Scratch(path);
-    let source =
-        fs::read_to_string(root.join("src/activities/boot_sleep/SleepActivity.cpp")).unwrap();
+    let source = fs::read_to_string(root.join("test/boot_ui/parent/SleepActivity.inc")).unwrap();
     let section = |start: &str, end: &str| {
         let first = source.find(start).unwrap();
         &source[first..first + source[first..].find(end).unwrap()]
@@ -534,8 +533,7 @@ fn native(input: &str) -> String {
         format!("#if 1\nnamespace {{\n{entry}{default}{last}"),
     )
     .unwrap();
-    let boot =
-        fs::read_to_string(root.join("src/activities/boot_sleep/BootUiActivity.cpp")).unwrap();
+    let boot = fs::read_to_string(root.join("test/boot_ui/parent/BootUiActivity.inc")).unwrap();
     let position = &boot[boot.find("static void positionMoon(").unwrap()
         ..boot.find("bool BootUiActivity::paintBootViewInto").unwrap()];
     fs::write(dir.0.join("position.inc"), position).unwrap();

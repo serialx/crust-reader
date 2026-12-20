@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-source = (ROOT / 'src/activities/boot_sleep/SleepActivity.cpp').read_text()
+source = (ROOT / 'test/boot_ui/parent/SleepActivity.inc').read_text()
 
 
 def definition(signature):

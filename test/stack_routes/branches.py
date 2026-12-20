@@ -53,8 +53,10 @@ def ptr(symbol, offset):
 
 
 sleep = ptr("(anonymous namespace)::appRuntime()::runtime", 0x64)
-legacy = ptr("ActivityManager::begin(XpAppRuntime const&)::legacy", 8)
-on = ptr("vtable for SleepActivity", 20)
+rust_sleep = "xp_sleep_replay" in f
+if not rust_sleep:
+    legacy = ptr("ActivityManager::begin(XpAppRuntime const&)::legacy", 8)
+    on = ptr("vtable for SleepActivity", 20)
 enter = match("Services<xp_ffi::app::Owner>>::enter")
 
 
@@ -68,8 +70,9 @@ driver = "xp_ffi::app::driver::sleep"
 if driver not in f:
     driver = "xp_app_loop"
 binding(driver, sleep, "Runtime.sleep_enter +0x64")
-binding(enter, legacy, "legacy enter +8")
-binding(legacy, on, "Sleep vtable +12 after address point")
+if not rust_sleep:
+    binding(enter, legacy, "legacy enter +8")
+    binding(legacy, on, "Sleep vtable +12 after address point")
 entry = [
     "loopTask(void*)",
     "loop()",
@@ -83,9 +86,8 @@ entry = [
     match(">>::drain::<xp_ffi::app::App>"),
     *([match(">>::install::<xp_ffi::app::App>")] if any(">>::install::<xp_ffi::app::App>" in name for name in f) else []),
     enter,
-    legacy,
-    on,
-    match("SleepActivity::renderSleepRoute(unsigned char"),
+    *([match("<xp_ffi::app::sleep_device::Screen>::enter")] if rust_sleep else [
+        legacy, on, match("SleepActivity::renderSleepRoute(unsigned char")]),
 ]
 # Qualified dispatch prefixes use each caller's nominal frame. A tail call that has already
 # restored SP consumes no frame; use its DWARF CFA at that instruction.
@@ -107,7 +109,7 @@ def indirect_proof(a, b):
         if pc not in allpcs and not re.search(r"\bjr\s+a[0-7]\s*$", line):
             continue
         reg = line.split()[-1]
-        window = lines[max(0, i - 10) : i]
+        window = lines[max(0, i - (64 if rust_sleep and (a, b) in site_filter else 10)) : i]
         if (a, b) in site_filter and not site_filter[a, b](reg, window):
             continue
         if a == "xp_store_load" and pc != sorted(allpcs)[0]:
@@ -116,9 +118,9 @@ def indirect_proof(a, b):
             100
             if a == driver
             else 8
-            if a == enter
+            if not rust_sleep and a == enter
             else 12
-            if a == legacy
+            if not rust_sleep and a == legacy
             else 12
             if b == "HalFile::write(unsigned char const*, unsigned int)"
             else 8
@@ -201,6 +203,72 @@ def paths(a, b, via=()):
 
 def connect(chain, end, via=()):
     return chain + paths(chain[-1], end, via)
+
+
+get = match("PersistableStoreBase::readDocFromFile(")
+ops = match("::DocumentIo::ops()::{lambda")
+binding("xp_store_document", ops, "DocumentIo::ops single persist callback for op 0..5")
+bootstrap = match("PersistableStore<CrossPointState>::loadFromFile()::{lambda(void*)#1}")
+binding(
+    "xp_store_load",
+    bootstrap,
+    "setup instantiates PersistableStore<CrossPointState>::loadFromFile load callback",
+)
+boot = ["loopTask(void*)", "setup()", "xp_store_load", bootstrap]
+for label, r in [
+    ("exists", "HalStorage::exists(char const*)"),
+    ("read", "HalStorage::readFile(char const*)"),
+]:
+    report("boot/shuffle state " + label, boot + [get, "xp_store_document", ops, r])
+report("boot/decode state fields", boot + [match("CrossPointState::fromJson("), "xp_store_state_load"])
+rootnum = match("<xp_ffi::settings::JsonOps>::root_num")
+rootput = match("<xp_ffi::settings::JsonOps>::root_put")
+if "xp_store_input" in f:
+    jsonget = match("xp_ffi::settings::wire::get_number")
+    jsonput = match("xp_ffi::settings::wire::put")
+    parse = match("xp_store_input")
+    serialize = match("xp_store_output_finish")
+    binding(rootnum, jsonget, "xp_store_input installs wire::get_number in JsonOps.number")
+    binding(rootput, jsonput, "xp_store_output installs wire::put in JsonOps.put")
+else:
+    jsonget = match(
+        "store_bridge::JsonInput::ops()::{lambda(void*, XpStoreJsonPath const*, unsigned long, unsigned long long)#1}"
+    )
+    jsonput = match(
+        "store_bridge::Json::ops()::{lambda(void*, XpStoreJsonPath const*, unsigned long, unsigned long long, XpStoreBytes)"
+    )
+    binding(rootnum, jsonget, "root_num -> JsonInput::ops.query for U32 / prior scalar fields")
+    binding(rootput, jsonput, "root_put -> Json::ops.put for numbers")
+    parse = next(n for n in g[ops] if "::parseVariant<" in n)
+    serialize = next(n for n in g[ops] if "::JsonSerializer<" in n)
+load = boot + [match("CrossPointState::fromJson("), "xp_store_state_load"]
+report("boot/JSON scalar or missing field", load + [rootnum, jsonget])
+report("boot/parse state document", boot + [get, "xp_store_document", ops, parse])
+log = "logPrintf(char const*, char const*, char const*, ...)"
+save = match("xp_ffi::settings::save::save_sleep_state")
+pre = entry[: entry.index(sleep)] + [save]
+sf = pre + ["xp_store_state_save"]
+report("pre-dispatch/state fields", sf)
+report("pre-dispatch/JSON scalar write", sf + [rootput, jsonput])
+report("pre-dispatch/serialize flat state document", pre + [serialize])
+state_end = ptr("XP_STATE_STORAGE", 4)
+binding(save, state_end, "XP_STATE_STORAGE.end logs a failed save before unlocking")
+site_filter[save, state_end] = lambda reg, lines: any(
+    re.search(r"\blw\s+" + reg + r",.*<XP_STATE_STORAGE\+0x4>", line) for line in lines
+)
+report("pre-dispatch/state write failure log", pre + [state_end, log])
+state_io = match("PersistableStoreBase::beginReaderSave(char const*, void*, XpStoreSink*, XpStorePersistOps*) const::{lambda")
+binding(save, state_io, "XP_STATE_STORAGE.begin installs beginReaderSave file operations")
+site_filter[save, state_io] = lambda reg, lines: any(
+    re.search(r"\bli\s+a1,[35]$", line) for line in lines[-3:]
+)
+store = pre + [state_io]
+for op in ["HalStorage::mkdir(char const*, bool)", "HalStorage::writeFile(char const*, String const&)"]:
+    report("pre-dispatch/state save " + op, store + [op])
+if rust_sleep:
+    from rust_sleep import measure
+    measure(work, f, g, body, indirect, phys, entry, binding, site_filter, ptr, report, rows, ev, out)
+    sys.exit(0)
 
 
 native = lambda name: match("SleepActivity::" + name + "(")
@@ -286,65 +354,6 @@ decode_step = "xp_ffi::png::decode_rows" if "xp_ffi::png::decode_rows" in f else
 png_refill = match("<xp_core::png::Decoder>::refill::<xp_ffi::png::Services>")
 png_byte = match("<xp_core::png::Decoder>::byte::<xp_ffi::png::Services>")
 png_stream = [decode_step, png_refill, png_byte, png_input, png_thunk, png_file_read]
-ops = match("::DocumentIo::ops()::{lambda")
-binding("xp_store_document", ops, "DocumentIo::ops single persist callback for op 0..5")
-bootstrap = match("PersistableStore<CrossPointState>::loadFromFile()::{lambda(void*)#1}")
-binding(
-    "xp_store_load",
-    bootstrap,
-    "setup instantiates PersistableStore<CrossPointState>::loadFromFile load callback",
-)
-boot = ["loopTask(void*)", "setup()", "xp_store_load", bootstrap]
-for label, r in [
-    ("exists", "HalStorage::exists(char const*)"),
-    ("read", "HalStorage::readFile(char const*)"),
-]:
-    report("boot/shuffle state " + label, boot + [get, "xp_store_document", ops, r])
-report("boot/decode state fields", boot + [match("CrossPointState::fromJson("), "xp_store_state_load"])
-rootnum = match("<xp_ffi::settings::JsonOps>::root_num")
-rootput = match("<xp_ffi::settings::JsonOps>::root_put")
-if "xp_store_input" in f:
-    jsonget = match("xp_ffi::settings::wire::get_number")
-    jsonput = match("xp_ffi::settings::wire::put")
-    parse = match("xp_store_input")
-    serialize = match("xp_store_output_finish")
-    binding(rootnum, jsonget, "xp_store_input installs wire::get_number in JsonOps.number")
-    binding(rootput, jsonput, "xp_store_output installs wire::put in JsonOps.put")
-else:
-    jsonget = match(
-        "store_bridge::JsonInput::ops()::{lambda(void*, XpStoreJsonPath const*, unsigned long, unsigned long long)#1}"
-    )
-    jsonput = match(
-        "store_bridge::Json::ops()::{lambda(void*, XpStoreJsonPath const*, unsigned long, unsigned long long, XpStoreBytes)"
-    )
-    binding(rootnum, jsonget, "root_num -> JsonInput::ops.query for U32 / prior scalar fields")
-    binding(rootput, jsonput, "root_put -> Json::ops.put for numbers")
-    parse = next(n for n in g[ops] if "::parseVariant<" in n)
-    serialize = next(n for n in g[ops] if "::JsonSerializer<" in n)
-load = boot + [match("CrossPointState::fromJson("), "xp_store_state_load"]
-report("boot/JSON scalar or missing field", load + [rootnum, jsonget])
-report("boot/parse state document", boot + [get, "xp_store_document", ops, parse])
-log = "logPrintf(char const*, char const*, char const*, ...)"
-save = match("xp_ffi::settings::save::save_sleep_state")
-pre = entry[: entry.index(sleep)] + [save]
-sf = pre + ["xp_store_state_save"]
-report("pre-dispatch/state fields", sf)
-report("pre-dispatch/JSON scalar write", sf + [rootput, jsonput])
-report("pre-dispatch/serialize flat state document", pre + [serialize])
-state_end = ptr("XP_STATE_STORAGE", 4)
-binding(save, state_end, "XP_STATE_STORAGE.end logs a failed save before unlocking")
-site_filter[save, state_end] = lambda reg, lines: any(
-    re.search(r"\blw\s+" + reg + r",.*<XP_STATE_STORAGE\+0x4>", line) for line in lines
-)
-report("pre-dispatch/state write failure log", pre + [state_end, log])
-state_io = match("PersistableStoreBase::beginReaderSave(char const*, void*, XpStoreSink*, XpStorePersistOps*) const::{lambda")
-binding(save, state_io, "XP_STATE_STORAGE.begin installs beginReaderSave file operations")
-site_filter[save, state_io] = lambda reg, lines: any(
-    re.search(r"\bli\s+a1,[35]$", line) for line in lines[-3:]
-)
-store = pre + [state_io]
-for op in ["HalStorage::mkdir(char const*, bool)", "HalStorage::writeFile(char const*, String const&)"]:
-    report("pre-dispatch/state save " + op, store + [op])
 for tag, chain in [("cover", book)]:
     lookup = [n for n in [clone, maybe("(anonymous namespace)::findBookCover(")] if n]
     for s in ["Xtc::load()", "Xtc::generateCoverBmp() const"]:

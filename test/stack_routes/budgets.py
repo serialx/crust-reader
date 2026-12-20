@@ -38,6 +38,10 @@ def check(name, before, after, ceiling):
 
 
 def sleep_reference(sleep, baseline):
+    if "slots" in sleep:
+        from rust_sleep import references
+        references(sleep, baseline, SLEEP)
+        return baseline
     candidate = sleep["rows"]
     removed = set(sleep.get("compiled_out", {}))
     if removed:

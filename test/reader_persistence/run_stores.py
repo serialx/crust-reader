@@ -21,9 +21,9 @@ source = (ROOT/'src/activities/reader/RustEpubResources.cpp').read_text()
 start = re.search(r'\.store_document\s*=\s*', source).end()
 end = source.index(',\n#endif', start)
 (a.build/'store_document.inc').write_text('const auto document = ' + source[start:end] + ';\n')
-# Compile the shipping selector and both path policies with the scripted HAL.
+# Compile the frozen parent selector and both path policies with the scripted HAL.
 # The admitted-cover retry belongs to the cover painter.
-activity = (ROOT/'src/activities/boot_sleep/SleepActivity.cpp').read_text()
+activity = (ROOT/'test/boot_ui/parent/SleepActivity.inc').read_text()
 helpers = (ROOT/'lib/FsHelpers/FsHelpers.cpp').read_text()
 def section(start, end):
     offset = activity.index(start)

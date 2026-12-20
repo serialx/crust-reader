@@ -115,7 +115,7 @@ fn bgra(w: i32, h: i32, alpha: u8) -> Vec<u8> {
 fn native(input: &str) -> String {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let source = |name: &str| fs::read_to_string(root.join("src/activities").join(name)).unwrap();
-    let sleep = source("boot_sleep/SleepActivity.cpp");
+    let sleep = fs::read_to_string(root.join("test/boot_ui/parent/SleepActivity.inc")).unwrap();
     let viewer = source("util/ViewerImagePresentation.cpp");
     let header = source("util/ViewerImagePresentation.h");
     let mut methods = String::new();
@@ -139,7 +139,7 @@ fn native(input: &str) -> String {
         (
             &viewer,
             "PlacedSleepBitmap::PlacedSleepBitmap",
-            "bool PlacedSleepBitmap::readOverlay",
+            "bool ViewerImagePresentation::readPlacedBitmap",
         ),
     ] {
         let body = &text[text.find(start).unwrap()..];
@@ -178,16 +178,7 @@ fn native(input: &str) -> String {
         .arg("from fixtures import bitmap; from pathlib import Path; import sys; bitmap(Path(sys.argv[1]), overlay=True)")
         .arg(dir.join("overlay.bmp")).current_dir(root.join("test/ui_screens")).status().unwrap().success());
     fs::write(dir.join("cases"), input).unwrap();
-    let overlay = source("boot_sleep/SleepOverlayPixels.cpp");
-    let mut planes = String::new();
-    for (source, name) in [
-        (&viewer, "bool ViewerImagePresentation::showSleep("),
-        (&overlay, "bool SleepOverlayPixels::show("),
-    ] {
-        let body = &source[source.find(name).unwrap()..];
-        planes.push_str(&body[..body.find("\n}").unwrap() + 2]);
-        planes.push('\n');
-    }
+    let planes = fs::read_to_string(root.join("test/boot_ui/parent/Planes.inc")).unwrap();
     fs::write(dir.join("planes.inc"), planes).unwrap();
     let exe = dir.join("native");
     assert!(Command::new("c++")

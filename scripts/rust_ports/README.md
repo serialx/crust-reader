@@ -31,6 +31,7 @@ matches against exact mangled symbols, not demangled guesses.
 | callback | none | Key is the root; explain parameter direction, retention and lifetime. |
 | dispatch | caller-pattern target-pattern [method-pattern] | Bind a native caller to a stored function, or only matching method slots of a named vtable. |
 | rustfill | caller-pattern header | Key is Struct.field; bind native callers to this Rust-filled function slot. |
+| rustslot | exact Rust export | Check a Rust-populated source slot against the compiled archive. Lock both its binding name and target. |
 | physical | exact Rust targets | Bind permission to specific root/target pairs, which must also exist in ports.lock. |
 | owned | exact Rust target, owner | Assign one root/target pair to the module responsible for the operation. |
 | inherited/deferred | owner | Assign nonphysical pairs from that root to a plan task. |

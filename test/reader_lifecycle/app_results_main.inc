@@ -179,9 +179,6 @@ void bindResultsLifecycle() {
     delete static_cast<OwnedLegacyActivity*>(raw);
     if (raw == results.returning) { assert(results.inResult); results.destroyed = true; }
   };
-  legacy.prepare_sleep = [](void* raw) {
-    physical("child-prepare-sleep", 0); assert(results.children.count(raw));
-  };
   legacy.render = [](void* raw, XpAppRenderToken* token) {
     physical("sleep-render", 1); assert(token && token->lock);
     auto& sleep = f().handle(raw, Kind::Legacy); assert(sleep.activityKind == XP_APP_SLEEP);

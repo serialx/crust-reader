@@ -63,6 +63,11 @@ struct DetachedRows {
     operations = &ops;
   }
   explicit operator bool() const { return operations != nullptr; }
+  // Transfer the captured loan to the Rust sleep owner without copying its strip.
+  void take(void*& out, const Operations*& ops) {
+    out = std::exchange(owner, nullptr);
+    ops = std::exchange(operations, nullptr);
+  }
   // Capture input for Quick Resume, whose saved image follows the current file.
   bool allowChangedSource = false;
   // Operation input. A sleep loan may own compact redraw operands until power-down.

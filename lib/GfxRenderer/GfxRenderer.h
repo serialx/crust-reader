@@ -282,8 +282,8 @@ class GfxRenderer {
     publishPresentation(&directSource);
   }
   // The sleep transition lends its detached rows only through activity teardown.
-  void endSleepUnderlay(const DetachedRows& rows) const {
-    if (directSource.owner == &rows) directSource.owner = nullptr;
+  void endSleepUnderlay(const void* owner) const {
+    if (directSource.owner == owner) directSource.owner = nullptr;
   }
   void forgetDirectPresentation(const void* owner) const {
     if (directSource.owner == owner) forgetPresentation(&directSource);

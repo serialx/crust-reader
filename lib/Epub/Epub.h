@@ -91,6 +91,9 @@ class Epub {
                                    const std::string& identitySourcePath, bool* identityRead = nullptr);
   static std::string findCachePath(const std::string& path, const std::string& cacheDir, bool* identified = nullptr);
   explicit Epub(std::string filepath, const std::string& cacheDir);
+  // The Rust loader has already resolved the identity and migrated any legacy directory.
+  struct ResolvedCache {};
+  Epub(ResolvedCache, const char* path, const char* cache) : filepath(path), cachePath(cache) {}
   // The Rust owner outlives this facade and every shared native borrower.
   // Temporary query/render subset: docs/contributing/rust.md#reader-book-ownership.
   // Load/cache mutation, getPath/getTitle/getAuthor/getProtectionError, cover/thumbnail

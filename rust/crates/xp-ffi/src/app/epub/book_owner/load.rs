@@ -218,33 +218,6 @@ pub(in crate::app) struct SleepCover {
     pub generated: bool,
 }
 
-/// # Safety
-/// Both paths and the exclusively borrowed native Epub and output must remain
-/// valid through conversion. The paths must belong to that book.
-#[cfg(not(feature = "app-test"))]
-#[no_mangle]
-pub unsafe extern "C" fn xp_app_sleep_book_load(
-    path: app_abi::Text,
-    cache: app_abi::Text,
-    epub: *mut c_void,
-    output: &mut SleepCover,
-) -> bool {
-    let Some(app) = crate::app::app() else {
-        return false;
-    };
-    unsafe {
-        sleep_book_load(
-            app.resources,
-            app.epub,
-            app.runtime.now_ms,
-            path,
-            cache,
-            epub,
-            output,
-        )
-    }
-}
-
 #[cfg(not(feature = "app-test"))]
 pub(super) unsafe fn sleep_book_load(
     resources: &'static app_abi::Resources,

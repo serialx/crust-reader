@@ -26,7 +26,7 @@ const _: () = {
 cpp = r'''
 #include "legacy_wire.h"
 constexpr auto p = sizeof(void*);
-static_assert(sizeof(XpAppLegacy) == 14*p);
+static_assert(sizeof(XpAppLegacy) == 13*p);
 static_assert(sizeof(XpDefinitionOwnedText) == 2*p+8);
 static_assert(offsetof(XpDefinitionOwnedText, data) == 0);
 static_assert(offsetof(XpDefinitionOwnedText, len) == p);

@@ -1254,6 +1254,15 @@ void beginReaderSleepPage() {
     registry->rememberSleepPage(update->page.get());
 }
 
+// The application already holds the render lock. Transfer the registry's
+// single retained reference to the incoming Rust owner for immediate release.
+extern "C" XpFrozenEpubPage* xp_native_sleep_take_page() {
+  auto* registry = ReaderPageRegistry::current();
+  if (!registry) return nullptr;
+  registry->sleeping = false;
+  return registry->sleep.release();
+}
+
 void endReaderSleepPage() {
   if (!display.usesBandPath()) return;
   auto release = [] {

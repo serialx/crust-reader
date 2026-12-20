@@ -1,8 +1,6 @@
 #include "ViewerImagePresentation.h"
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-#include <Epub/converters/PngToFramebufferConverter.h>
-#include <HalStorage.h>
 #include <I18n.h>
 #include <PreparedScreenText.h>
 #include <esp_rom_crc.h>
@@ -203,15 +201,6 @@ bool PlacedSleepBitmap::read(Bitmap& bitmap, bool includeWhite, void* context, P
   return true;
 }
 
-bool PlacedSleepBitmap::readOverlay(const char* path, const Bitmap& original, void* context, Pixel pixel) const {
-  HalFile file;
-  if (!Storage.openFileForRead("SLP", path, file)) return false;
-  Bitmap bitmap(file);
-  return bitmap.parseHeaders() == BmpReaderError::Ok && bitmap.getWidth() == original.getWidth() &&
-         bitmap.getHeight() == original.getHeight() && bitmap.getBpp() == original.getBpp() &&
-         read(bitmap, false, context, pixel);
-}
-
 bool ViewerImagePresentation::readPlacedBitmap(Bitmap& bitmap, const PlacedSleepBitmap& place) {
   for (int i = 0; i < height; ++i) memset(row(i), packing == Packing::ScaledGray ? 0 : 0xff, stride);
   // Later white samples overwrite gray ink. The inverted viewer accumulates monochrome ink.
@@ -226,36 +215,6 @@ bool ViewerImagePresentation::readPlacedBitmap(Bitmap& bitmap, const PlacedSleep
   return complete;
 }
 
-bool ViewerImagePresentation::readCoverRows(Bitmap& bitmap, const PlacedSleepBitmap& place, int first, int end) {
-  if (first == end) return true;
-  if (!allocateRows(first, end) || bitmap.getRowBytes() <= 0 || bitmap.getRowBytes() > CHUNK) return false;
-  const int coverHeight = bitmap.getHeight();
-  if (place.width != width || bitmap.getWidth() != width || place.height != coverHeight) {
-    for (int y = first; y < end; ++y) memset(row(y), 0xff, stride);
-    return place.read(
-        bitmap, true, this,
-        [](void* ctx, int x, int y, uint8_t level) {
-          static_cast<ViewerImagePresentation*>(ctx)->setPackedPixel(x, y, level);
-        },
-        nullptr, first, end);
-  }
-  for (int y = first; y < end; ++y) {
-    if (y < place.y || y >= place.y + coverHeight) memset(row(y), 0xff, stride);
-  }
-  first = std::max(first, place.y);
-  end = std::min(end, place.y + coverHeight);
-  if (first >= end) return true;
-  const int fileRow = bitmap.isTopDown() ? first - place.y : coverHeight - (end - place.y);
-  if (!bitmap.seekUnditheredRow(fileRow)) return false;
-  auto scratch = makeUniqueNoThrow<uint8_t[]>(bitmap.getRowBytes());
-  if (!scratch) return false;
-  for (int n = 0; n < end - first; ++n) {
-    const int y = bitmap.isTopDown() ? first + n : end - 1 - n;
-    if (bitmap.readNextRow(row(y), scratch.get()) != BmpReaderError::Ok) return false;
-  }
-  return true;
-}
-
 void ViewerImagePresentation::flattenCover(const bool invert, const int first, const int end) {
   for (int y = first; y < end; ++y) {
     auto* dest = row(y);
@@ -265,15 +224,6 @@ void ViewerImagePresentation::flattenCover(const bool invert, const int first, c
       dest[i] = (white * 3) ^ (invert ? 0xff : 0);
     }
   }
-}
-
-bool ViewerImagePresentation::overlayPng(const std::string& path, const RenderConfig& config) {
-  if (width != renderer.getScreenWidth() || height != renderer.getScreenHeight()) return false;
-  return PngToFramebufferConverter::decodeOverlay(path, renderer, config, this, [](void* ctx, int32_t y) {
-    auto& self = *static_cast<ViewerImagePresentation*>(ctx);
-    if (y < 0 || y >= self.height || !self.pixels[y / self.rowsPerChunk]) return static_cast<uint8_t*>(nullptr);
-    return self.row(y);
-  });
 }
 
 void ViewerImagePresentation::setPackedPixel(int column, int line, uint8_t level) {
@@ -390,11 +340,6 @@ void ViewerImagePresentation::paintImage(const XpGlyphTarget& target, uint8_t pa
   }
 }
 
-bool ViewerImagePresentation::paint(void* raw, const XpGlyphTarget& target, uint8_t pass) {
-  const auto& self = *static_cast<ViewerImagePresentation*>(raw);
-  return self.paintViewer(target, pass, xp_viewer_packed_rows);
-}
-
 bool ViewerImagePresentation::paintViewer(const XpGlyphTarget& target, uint8_t pass, ViewerRows rows) const {
   const auto& self = *this;
   paintImage(target, pass, rows);
@@ -405,34 +350,6 @@ bool ViewerImagePresentation::paintViewer(const XpGlyphTarget& target, uint8_t p
   } else if (self.invertPixels) {
     for (size_t i = 0; i < target.bufferLen; ++i) target.buffer[i] = ~target.buffer[i];
   }
-  return true;
-}
-
-bool ViewerImagePresentation::showSleep(const bool invert) {
-  const auto mode =
-      BoardConfig::usesSsd1677BandPath() ? HalDisplay::GrayscaleMode::Absolute : HalDisplay::GrayscaleMode::Direct;
-  const bool relative = gray && !absolute && BoardConfig::usesUltraChipX4BandPath() && !display.isInverted();
-  if (!complete || (gray && !relative && !renderer.grayscaleCapabilities(mode).supported())) return false;
-  invertPixels = invert;
-  ResidentImageFrame frame(renderer, paint, this);
-  // Non-Quick sleep has no frame-file writer after this update.
-  if (gray && !relative) frame.setPass(1);
-  if (!frame.install()) return false;
-  if (gray) {
-    if (relative) {
-      renderer.displayGrayscaleBase(HalDisplay::HALF_REFRESH);
-      frame.setPass(1);
-    } else if (!renderer.displayGrayscaleBase(mode)) {
-      return false;
-    }
-    renderer.copyGrayscaleLsbBuffers();
-    frame.setPass(2);
-    renderer.copyGrayscaleMsbBuffers();
-    renderer.displayGrayBuffer();
-  } else {
-    renderer.displayBuffer(HalDisplay::HALF_REFRESH);
-  }
-  LOG_INF("SLP", "Sleep bitmap bands=%u gray=%u", frame.bands(), gray);
   return true;
 }
 

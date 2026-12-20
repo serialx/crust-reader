@@ -19,7 +19,6 @@ inline XpAppLegacy appTestLegacy() {
       .facts = [](const void* activity, uint8_t delay, uint8_t input) -> XpAppLegacyFacts { return {}; },
       .with_result = [](void* activity, XpAppResultSink sink, void* context) { sink(context, nullptr); },
       .deliver_result = [](void* parent, const void* result) -> void {},
-      .prepare_sleep = [](void* activity) -> void {},
       .home_gesture = [](void* activity) -> uint8_t { return {}; },
       .forced_refresh = [](void* activity) -> uint8_t { return {}; },
       .reader_turn = [](void* activity, uint8_t forward, uint8_t chapter) -> uint8_t { return {}; },

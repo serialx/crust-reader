@@ -4,7 +4,7 @@
   "scope": "Finite offline state families declared in screens.json; not an exhaustive product of settings, content, languages, and injected failures.",
   "sources": [
     {
-      "source": "src/activities/boot_sleep/BootUiActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/sleep_device/bands.rs",
       "status": "shared-implementation",
       "groups": [
         "sleep-0",
@@ -43,7 +43,7 @@
       "reason": "The startup owner paints Boot on entry and Crash on the render task."
     },
     {
-      "source": "src/activities/boot_sleep/SleepOverlayPixels.cpp",
+      "source": "rust/crates/xp-ffi/src/app/sleep_art/artwork.rs",
       "status": "shared-implementation",
       "groups": [
         "sleep-7",
@@ -52,7 +52,7 @@
       "reason": "Paints transparent sleep artwork over the displayed page or cover."
     },
     {
-      "source": "src/activities/boot_sleep/SleepActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/sleep_device.rs",
       "status": "captured",
       "groups": [
         "sleep-0",

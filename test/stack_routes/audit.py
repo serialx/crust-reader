@@ -1515,6 +1515,23 @@ if delivery not in by_name:
             assert caller.endswith("::pop::<xp_ffi::app::App>::{closure#0}")
             proof.setdefault("inlined result delivery", {})[target] = instruction_edge(caller, target)
             del chain[i]
+# Retiring Legacy.prepare_sleep renumbers the render unlock thunk. Locate
+# the exact callback that gives the mutex, then qualify all incoming edges.
+old_unlock = "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#8}::_FUN(void*)"
+if old_unlock not in by_name:
+    unlock, = [n for n in by_name if n.startswith("ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#")
+               and n.endswith("::_FUN(void*)") and "<xQueueGenericSend>" in blocks[n]]
+    proof["render unlock"] = instruction_edge(unlock, "xQueueGenericSend")
+    for route in spec["routes"].values():
+        chain = route["segments"]
+        if old_unlock in chain:
+            chain[chain.index(old_unlock)] = unlock
+    for edge in att["edges"]:
+        for side_name in ("caller", "callee"):
+            if edge[side_name] == old_unlock:
+                if side_name == "callee":
+                    edge["logical_target"] = old_unlock
+                edge[side_name] = unlock
 import lto
 lto.qualify(spec, by_name, blocks, att, work, proof, options.tool_prefix)
 wifi = json.loads((DATA / "wifi.json").read_text())["prefixes"]

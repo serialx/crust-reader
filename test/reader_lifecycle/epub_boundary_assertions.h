@@ -373,10 +373,10 @@ static_assert(alignof(XpEpubLeaves) == alignof(void (*)()));
 static_assert(sizeof(XpAppResultView::kind) == 1);
 static_assert(sizeof(XpAppResultView::cancelled) == 1);
 
-// Definition selection uses the generic result path; Legacy has 14 callbacks.
-static_assert(sizeof(XpAppLegacy) == 14 * sizeof(void*));
-static_assert(offsetof(XpAppLegacy, reader_turn) == 12 * sizeof(void*));
-static_assert(offsetof(XpAppLegacy, screenshot_info) == 13 * sizeof(void*));
+// Definition selection uses the generic result path; Legacy has 13 callbacks.
+static_assert(sizeof(XpAppLegacy) == 13 * sizeof(void*));
+static_assert(offsetof(XpAppLegacy, reader_turn) == 11 * sizeof(void*));
+static_assert(offsetof(XpAppLegacy, screenshot_info) == 12 * sizeof(void*));
 static_assert(sizeof(XpAppPlatform) == 4 * sizeof(void*));
 static_assert(offsetof(XpAppPlatform, epub) == 3 * sizeof(void*));
 static_assert(sizeof(XpUiReaderRenderServices) == 3 * sizeof(void*));

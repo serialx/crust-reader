@@ -124,7 +124,6 @@ fn app_fixture() -> app::App {
         facts: no_facts,
         with_result: result,
         deliver_result: delivered,
-        prepare_sleep: native_event,
         home_gesture: no_action,
         forced_refresh: no_action,
         reader_turn: no_turn,

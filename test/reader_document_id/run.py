@@ -51,11 +51,11 @@ with traps.open('w') as out:
     radio = (ROOT / 'src/network/TransferRadio.cpp').read_text()
     for signature in re.findall(r'^[\w *]+xp_web_\w+\([^)]*\) \{', radio, re.M):
         print(signature, 'std::abort(); }', file=out)
-    # The same Settings session links the update screens. Trap any attempt
+    # The shipping App also links the update and sleep screens. Trap any attempt
     # to touch their device resources, including the flash partition.
     app = ROOT / 'rust/crates/xp-ffi/src/app'
     names = {name for path in app.rglob('*.rs')
-             for name in re.findall(r'\bfn (xp_update_\w+)\(', path.read_text())}
+             for name in re.findall(r'\bfn (xp_(?:update|native_sleep)_\w+)\(', path.read_text())}
     for name in sorted(names):
         print(f'void {name}() {{ std::abort(); }}', file=out)
     print('}', file=out)

@@ -102,7 +102,7 @@ parts = [definition(decoder, "struct ResidentPixelOutput {") + ";",
          definition(viewer, "static void drawImageHints(").replace("mappedInputManager", "mappedInput"),
          viewer[viewer.index("namespace {"):viewer.index("bool ViewerImagePresentation::readBitmap")].replace(
              "renderer.grayscaleCapabilities(HalDisplay::GrayscaleMode::Absolute).supported()", "false"),
-         viewer[viewer.index("bool ViewerImagePresentation::captureHints"):viewer.index("bool ViewerImagePresentation::showSleep")],
+         viewer[viewer.index("bool ViewerImagePresentation::captureHints"):viewer.index("uint32_t ViewerImagePresentation::imageGeneration")],
          publication[publication.index("struct DictionaryRows;"):publication.index('extern "C"')],
          band[band.index("struct DefinitionBand {"):band.rindex("#endif")]]
 write(out / "owners.inc", "\n".join(parts))

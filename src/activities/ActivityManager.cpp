@@ -23,7 +23,6 @@
 #include "HapticFeedback.h"
 #include "OwnedLegacyActivity.h"
 #include "RustAppResources.h"
-#include "boot_sleep/SleepActivity.h"
 #include "boot_sleep/SleepFrame.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
@@ -68,8 +67,6 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
         auto& input = activityManager.mappedInput;
         const auto create = [&]() -> std::unique_ptr<Activity> {
           switch (launch->kind) {
-            case XP_APP_SLEEP:
-              return makeUniqueNoThrow<SleepActivity>(renderer, input, launch->value.sleep_from_timeout != 0);
             default:
               return nullptr;
           }
@@ -125,7 +122,6 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
               }
             }
           },
-      .prepare_sleep = [](void* activity) { nativeActivity(activity)->prepareForSleep(); },
       .home_gesture = [](void* activity) -> uint8_t { return nativeActivity(activity)->handleHomeGesture(); },
       .forced_refresh = [](void* activity) -> uint8_t { return nativeActivity(activity)->handleForcedRefresh(); },
       .reader_turn = [](void* activity, uint8_t forward, uint8_t chapter) -> uint8_t {

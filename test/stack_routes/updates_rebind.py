@@ -58,7 +58,18 @@ def screen(chain, label, routes, one, bind, blocks):
     elif label.endswith(("publish", "current-revision")):
         chain[:] = draw + ["xp_ui::updates::ffi::publish"]
     elif label.endswith("reject"):
-        chain[:] = draw + ["<xp_ffi::app::updates::model::Model>::reject"]
+        reject = "<xp_ffi::app::updates::model::Model>::reject"
+        if reject in blocks:
+            chain[:] = draw + [reject]
+        else:
+            # LLVM can fold Model::reject into Screen::draw. Witness both
+            # the cleared ready flag and the reset pending effect between
+            # unlend and unlock. Their stack is charged in the draw frame.
+            import re
+            failure = blocks[draw[-1]].rsplit("<xp_update_unlend>", 1)[1].split("<xp_update_unlock>", 1)[0]
+            assert re.search(r"\bsb\s+zero,164\((\w+)\)", failure)
+            assert re.search(r"\bsw\s+zero,328\((\w+)\)", failure)
+            chain[:] = draw
     elif label.endswith("stale-repaint"):
         chain[:] = draw + ["xp_ffi::app::request_update"]
     else:

@@ -429,7 +429,6 @@ pub struct Legacy {
     pub with_result:
         unsafe extern "C" fn(*mut core::ffi::c_void, ResultSink, *mut core::ffi::c_void),
     pub deliver_result: unsafe extern "C" fn(*mut core::ffi::c_void, *const core::ffi::c_void),
-    pub prepare_sleep: unsafe extern "C" fn(*mut core::ffi::c_void),
     pub home_gesture: unsafe extern "C" fn(*mut core::ffi::c_void) -> u8,
     pub forced_refresh: unsafe extern "C" fn(*mut core::ffi::c_void) -> u8,
     pub reader_turn: unsafe extern "C" fn(*mut core::ffi::c_void, u8, u8) -> u8,

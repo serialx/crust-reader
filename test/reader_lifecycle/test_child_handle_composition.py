@@ -125,7 +125,6 @@ void Activity::onEnter() { physical("child-enter", 0); assert(!entered); entered
 void Activity::loop() { physical("child-loop", 0); assert(entered); }
 void Activity::render(RenderLock&&) { physical("child-render", 1); assert(entered); }
 void Activity::onExit() { physical("child-exit", 1); assert(entered); }
-void Activity::prepareForSleep() { physical("child-prepare-sleep", 0); }
 void borrowedUse(const char*);
 '''
     additions += '\n'.join(classes + retained_constructors) + r'''
@@ -149,7 +148,7 @@ struct SavedProgressPosition { std::string xpath; float percentage; };
     additions += block(manager, 'bool ActivityManager::pushActivity(') + '\n'
     additions += block((ROOT / 'src/activities/Activity.cpp').read_text(), 'void Activity::startActivityForResult(std::unique_ptr<Activity>') + '\n'
     additions += block(manager, 'void screenshot(const ScreenshotInfo& info') + '\n'
-    for name in ('facts', 'enter', 'loop', 'exit', 'destroy', 'render', 'prepare_sleep',
+    for name in ('facts', 'enter', 'loop', 'exit', 'destroy', 'render',
                  'deliver_result', 'with_result', 'reader_turn', 'home_gesture', 'forced_refresh', 'screenshot_info'):
         additions += f'static const auto production_{name} = +{native_leaf(manager, name)};\n'
     source = source.replace('void* child(const char* kind,', additions + '\nvoid* child(const char* kind,', 1)
@@ -162,7 +161,6 @@ struct SavedProgressPosition { std::string xpath; float percentage; };
     source = replace_once(source, 'physical("child-enter", 0); auto* a = nativeActivity(raw); assert(!a->entered); a->entered = true;', 'production_enter(raw);')
     source = replace_once(source, 'physical("child-exit", 1); assert(nativeActivity(raw)->entered);', 'production_exit(raw);')
     source = replace_once(source, '    delete static_cast<OwnedLegacyActivity*>(raw);', '    production_destroy(raw);')
-    source = replace_once(source, 'physical("child-prepare-sleep", 0); assert(results.children.count(raw));', 'assert(results.children.count(raw)); production_prepare_sleep(raw);')
     source = replace_once(source, '    physical("sleep-render", 1); assert(token && token->lock);', '''
     if (results.children.count(raw)) { production_render(raw, token); return; }
     physical("sleep-render", 1); assert(token && token->lock);''')

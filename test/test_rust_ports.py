@@ -100,6 +100,15 @@ class PortTests(unittest.TestCase):
         differences, summary = ports.compare(paths, self.lock, self.config)
         return errors + differences, summary
 
+    def test_rust_slot_requires_the_named_target(self):
+        native = ports.objects(self.native.splitlines())
+        self.config["rustslot"]["Scene.paint"] = ["xp_bidi_reorder"]
+        slots, _ = ports.dynamic_inventory(native, self.rust[0], self.config, self.headers)
+        self.assertIn(("Scene.paint", "xp_bidi_reorder"), slots)
+        self.config["rustslot"]["Scene.paint"] = ["xp_.*"]
+        with self.assertRaisesRegex(ValueError, "one exact Rust export"):
+            ports.dynamic_inventory(native, self.rust[0], self.config, self.headers)
+
     def test_physical_allowed(self):
         errors, summary = self.run_check()
         self.assertEqual(errors, [])

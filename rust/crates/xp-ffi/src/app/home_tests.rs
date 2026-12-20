@@ -200,7 +200,6 @@ impl Fixture {
             facts,
             with_result: result,
             deliver_result: delivery,
-            prepare_sleep: ignored,
             home_gesture: no,
             forced_refresh: no,
             reader_turn: no_turn,

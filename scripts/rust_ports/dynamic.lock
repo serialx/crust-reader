@@ -1,3 +1,9 @@
+Sleep.PresentationRows.paint xp_sleep_paint
+Sleep.PresentationSource.replay xp_sleep_replay
+SleepImage.DisplayPlaneSource.paint_plane xp_sleep_image_plane
+SleepImage.DisplaySource.paint xp_sleep_image_feed
+SleepMoon.DisplaySource.paint xp_sleep_moon_feed
+SleepScene.DisplaySource.paint xp_sleep_scene_feed
 XP_CATALOG_WINDOW window
 XP_WIFI_PHYSICAL clock_sync
 XpAppCompatibility activity_facts
@@ -30,18 +36,6 @@ _ZTV13PackageParser 2
 _ZTV13PackageParser 3
 _ZTV13PackageParser 4
 _ZTV13PackageParser 5
-_ZTV13SleepActivity 10
-_ZTV13SleepActivity 2
-_ZTV13SleepActivity 26
-_ZTV13SleepActivity 3
-_ZTV13SleepActivity 31
-_ZTV13SleepActivity 5
-_ZTV13SleepActivity 7
-_ZTV14BootUiActivity 10
-_ZTV14BootUiActivity 2
-_ZTV14BootUiActivity 26
-_ZTV14BootUiActivity 3
-_ZTV14BootUiActivity 31
 _ZTV14ImageDimsProbe 4
 _ZTV14ImageDimsProbe 5
 _ZTV14OpdsFeedParser 2
@@ -311,7 +305,6 @@ _ZZN12_GLOBAL__N_117PopupPresentation4rowsEPFvPvR16PresentationRowsES1_P12Detach
 _ZZN12_GLOBAL__N_117PopupPresentation4rowsEPFvPvR16PresentationRowsES1_P12DetachedRowsbE5twice@src/components/PopupPresentation.cpp.o 3
 _ZZN12_GLOBAL__N_117PopupPresentation4rowsEPFvPvR16PresentationRowsES1_P12DetachedRowsbE5twice@src/components/PopupPresentation.cpp.o 5
 _ZZN15ActivityManager5beginERK12XpAppRuntimeE6legacy@src/activities/ActivityManager.cpp.o create
-_ZZN15ActivityManager5beginERK12XpAppRuntimeE6legacy@src/activities/ActivityManager.cpp.o prepare_sleep
 _ZZN20ListBandPresentation19releaseDetachedRowsER12DetachedRowsE3ops@src/components/ListBandPresentation.cpp.o 0
 _ZZN20ListBandPresentation19releaseDetachedRowsER12DetachedRowsE3ops@src/components/ListBandPresentation.cpp.o 1
 _ZZN20ListBandPresentation19releaseDetachedRowsER12DetachedRowsE8prepared@src/components/ListBandPresentation.cpp.o 0

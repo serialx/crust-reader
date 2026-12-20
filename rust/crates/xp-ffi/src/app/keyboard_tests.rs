@@ -483,7 +483,6 @@ fn build_app_kind(wifi: bool) -> &'static App {
         facts,
         with_result: old_result,
         deliver_result: delivery,
-        prepare_sleep: ignored,
         home_gesture: no,
         forced_refresh: no,
         reader_turn: no_turn,

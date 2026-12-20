@@ -41,7 +41,7 @@ owned App.book_open xp_book_epub_key book # Formats the native path hash in call
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
 physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.
-deferred Legacy.create R7 # Deferred legacy activity factory including XTC/TOC; static closure spans all activities.
+deferred Legacy.create R7 # The remaining native Settings child factory can still open Wi-Fi.
 deferred xp_settings_shell_theme_reload R5 # Deferred text settings shell.
 
 # Stored-pointer contracts. Function patterns are full matches; vtable targets name methods, never whole tables.
@@ -52,10 +52,7 @@ patch Runtime.render_owned_by_current_task_retire_p18 _ZZN15ActivityManager5begi
 patch Runtime.model_lock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE2_4_FUNEv # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
 patch Runtime.model_unlock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE3_4_FUNEv # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
 patch Runtime.notify_render _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE4_4_FUNEv # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-patch Runtime.render_unlock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlPvE6_4_FUNES3_ # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-owned Legacy.create xp_app_sleep_book_load RUNTIME-SLEEP # Sleep lends the native Epub for cache paths during Rust conversion. Remove this synchronous entry when L20 owns sleep composition.
-owned Legacy.prepare_sleep xp_ui_sleep_plan RUNTIME-SLEEP # Read the existing sleep plan to identify a repeated underlay before the reader exits.
-dispatch sleep.background root:Legacy.prepare_sleep _ZTV13SleepActivity .*15prepareForSleepEv # Sleep transition freezes the still-current activity under its render guard before releasing that owner.
+patch Runtime.render_unlock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlPvE5_4_FUNES3_ # ActivityManager.cpp:248-270 overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
 dispatch theme.battery (?:_ZNK9BaseTheme15drawBatteryLeftERK11GfxRenderer4Rectb) _ZTV(?:9BaseTheme|9LyraTheme|16Lyra3CoversTheme|16RoundedRaffTheme) .*15fillBatteryIcon.* # UITheme::setTheme stores one of these four concrete themes; select only the invoked virtual method.
 dispatch panel.selectDriver (?:_ZN7freeink14FreeInkDisplay12selectDriverEv) _ZTVN7freeink15RustPanelDriverE (?:.*17setBackgroundHint.*) # FreeInkDisplay.cpp calls these named _driver methods; default X3 selectDriver installs RustPanelDriver.
 dispatch panel.begin (?:_ZN7freeink14FreeInkDisplay5beginEv) _ZTVN7freeink15RustPanelDriverE (?:.*5begin.*|.*12busyPolarity.*|.*4coCs.*|.*8geometry.*|.*5spiHz.*|.*7spiMiso.*|.*15usesExternalBus.*) # FreeInkDisplay.cpp calls these named _driver methods; default X3 selectDriver installs RustPanelDriver.
@@ -217,10 +214,8 @@ callback EPUB.event_append # Rust events::append obtains native HalFile operatio
 import freeink_x3_reverse_band # C2 2d962be9, SDK X3BandTransfer borrows the bus and rows through return, copies for asynchronous use, and drains on zero length.
 import freeink_x3_abandon_band # C2 2d962be9, SDK X3BandTransfer isolates the panel and aborts on loss of the admitted font view. No callback or retained argument.
 physical EPUB.display_source xp_display_execute xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
-physical Legacy.create xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical Runtime.sleep_enter xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical xp_settings_shell_theme_reload xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
-owned Legacy.create xp_viewer_packed_rows VIEWER-IMAGE # The synchronous viewer source paints its owned packed rows with the existing image writer.
 
 # Definition result presentation. These direct functions do not receive callback parameters.
 import xp_native_dictionary_record_begin # Bind the caller's plan in caller-owned scope storage during synchronous decoration preparation.
@@ -292,13 +287,6 @@ callback xp_native_home_band_prepare # The render task keeps the resource callba
 import xp_native_home_band_release # Home detaches the synchronous panel source before dropping its prepared resource owners.
 import xp_native_home_thumbnail_rows # The native Bitmap owns BMP row conversion and lends one packed row at a time.
 callback xp_native_home_thumbnail_rows # Home consumes each borrowed decoded BMP row synchronously during preparation.
-owned Legacy.create xp_font_files_begin ui_plan # FileBrowser lends the render lock through scene measurement and binding.
-owned Legacy.create xp_font_files_cancel ui_plan # Release Files metric records on an early return before binding.
-owned Legacy.create xp_font_screen_page_pixels font_runtime # Stage the primary preview font before capturing its paragraph.
-owned Legacy.create xp_font_screen_pin_resident font_runtime # File and library resource capture consults resident SD glyphs only.
-owned Legacy.create xp_font_screen_scan_pixels font_runtime # Collect SD glyphs without storage inside the widget.
-owned Legacy.create xp_font_screen_load_pixels font_runtime # Stage missing glyph pixels after widget paint returns.
-owned Legacy.create xp_font_screen_end font_runtime # Release the file or library capture before panel installation or fallback.
 owned xp_native_home_band_prepare xp_font_screen_pin_resident font_runtime # Freeze Home text with physical SD misses disabled.
 owned xp_native_home_band_prepare xp_font_screen_scan_pixels font_runtime # Collect SD glyphs without storage inside the widget.
 owned xp_native_home_band_prepare xp_font_screen_load_pixels font_runtime # Stage missing glyph pixels after widget paint returns.
@@ -319,7 +307,6 @@ owned xp_native_home_band_prepare xp_native_draw_pixels textm # Draw prepared la
 owned xp_native_home_band_prepare xp_native_resolve textm # Resolve a label font.
 owned xp_native_home_band_prepare xp_native_width textm # Measure the label.
 owned xp_native_home_band_prepare xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
-owned Legacy.create xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_home_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 
@@ -380,8 +367,7 @@ owned xp_native_home_band_replay xp_book_bidi_should_shape textm # The checked l
 import xp_native_home_band_forget # Clear the Home source before its command arena changes or its visit ends.
 import xp_native_home_band_replay # Validate the committed Home resources against the uploaded rows before reuse.
 callback xp_native_home_band_replay # The render lock holds the visit for synchronous replay. Detached captures own their scene and masks before returning.
-owned Legacy.create xp_png_overlay RUNTIME-SLEEP # The sleep activity decodes visible PNG samples into the selected cover before uploading its gray planes.
-dispatch lists.detached.band root:Runtime.console_service|Legacy.create _ZN20ListBandPresentation6Frozen4bandEPvii # Detached scenes supply logical rows to the serial payload and Quick Resume.
+dispatch lists.detached.band root:Runtime.console_service|xp_native_sleep_capture _ZN20ListBandPresentation6Frozen4bandEPvii # Detached scenes supply logical rows to the serial payload and Quick Resume.
 owned Runtime.console_service xp_hal_power_lock power # A host-requested serial screenshot keeps the normal CPU clock while it redraws the source.
 owned Runtime.console_service xp_hal_power_unlock power # The scoped lock is released when the screenshot call returns.
 import xp_native_popup_band # Synchronous UC8253 update. The message is a translated C string and the bounds are borrowed through return.
@@ -398,8 +384,6 @@ owned xp_native_reader_source xp_epub_retain_page RUNTIME-READER # A consumer re
 owned xp_native_simple_band_prepare xp_epub_toolbar_image_state RUNTIME-READER # The reader owns the shared page-preparation helper; percent intervals omit the optional identity output.
 owned xp_native_simple_band_prepare xp_epub_retain_page RUNTIME-READER # The interval menu can share its reader underlay.
 owned Runtime.sleep_enter xp_epub_retain_page RUNTIME-SLEEP # Sleep borrows the page used by a pending toolbar before plugin delivery.
-owned Legacy.prepare_sleep xp_epub_release_page RUNTIME-SLEEP # Drop the entry reference after the sleep activity captures its background.
-owned Legacy.create xp_epub_release_page RUNTIME-SLEEP # A prepared sleep activity takes over the page from sleep entry.
 owned xp_native_toolbar_release xp_epub_release_page RUNTIME-READER # A completed synchronous toolbar releases its page.
 owned Runtime.sleep_enter xp_epub_release_page RUNTIME-SLEEP # Release the entry reference once the sleep consumer has its rows.
 import xp_native_reader_source # A completed UC8253 page publishes its live session under the render lock and forgets it on exit.
@@ -410,9 +394,8 @@ owned xp_native_reader_source xp_epub_page_operands_release RUNTIME-READER # Rel
 owned xp_native_reader_source xp_epub_freeze_page RUNTIME-READER # Prepare the logical page from its section and last committed status sample.
 owned xp_native_reader_source xp_epub_frozen_rows RUNTIME-READER # Paint a strip from the owned placement and status data.
 owned xp_native_reader_source xp_epub_release_page RUNTIME-READER # Release the operations and source operands after replay.
-dispatch epub.detached.band root:Runtime.console_service|Legacy.create _ZN12_GLOBAL__N_112EpubPageRows4bandEPvii # Frozen text and footer rows feed the serial payload or the sleep presentation.
+dispatch epub.detached.band root:Runtime.console_service|xp_native_sleep_capture _ZN12_GLOBAL__N_112EpubPageRows4bandEPvii # Frozen text and footer rows feed the serial payload or the sleep presentation.
 owned Runtime.console_service xp_epub_frozen_rows RUNTIME-SHOT # A frozen reader page supplies immutable rows after the render lock is released.
-owned Legacy.create xp_epub_frozen_rows RUNTIME-SLEEP # The entering-sleep and Quick Resume views compose with the detached reader page.
 import xp_native_toolbar_prepare # Freeze the page and toolbar scene before installing the UC8253 source.
 callback xp_native_toolbar_prepare # Toolbar bindings last through geometry and glyph capture. The source owns all operands used in the upload.
 import xp_native_toolbar_release # Detach the menu source after the stock FAST operation.
@@ -471,12 +454,10 @@ owned xp_native_keyboard_rows xp_hal_clock_read clock # Capture the visible head
 owned xp_native_keyboard_rows xp_hal_power_battery power # Capture the visible header battery value.
 owned xp_native_keyboard_rows xp_assets_qr_plan qr # Size the compact QR module array before admission.
 owned xp_native_keyboard_rows xp_assets_qr_bitmap qr # Encode the frozen payload into owned module bits before pinning.
-owned Legacy.create xp_sleep_overlay_rows RUNTIME-SLEEP # Paint covered sleep artwork into the reconstructed monochrome underlay.
 owned xp_native_simple_band_prepare xp_keyboard_last_image ui # The keyboard owns its detached editable text and reconstructs its command arena during capture.
 owned xp_native_simple_band_prepare xp_keyboard_image_rows ui # The keyboard owns its detached editable text and reconstructs its command arena during capture.
 owned xp_native_simple_band_prepare xp_keyboard_release_image ui # The keyboard owns its detached editable text and reconstructs its command arena during capture.
-dispatch keyboard.detached.prepare root:Legacy.create _ZN12_GLOBAL__N_114KeyboardReplay7prepareEPv # Rebuild the keyboard after the outgoing activity has been destroyed.
-owned Legacy.create xp_keyboard_image_rows RUNTIME-SLEEP # Rebuild the detached keyboard for the second transparent-sleep update.
+dispatch keyboard.detached.prepare root:xp_native_sleep_capture _ZN12_GLOBAL__N_114KeyboardReplay7prepareEPv # Rebuild the keyboard after the outgoing activity has been destroyed.
 owned xp_native_toolbar_prepare xp_i18n_get i18n # Prepare localized option-dialog text through the shared UI painter.
 owned xp_native_home_band_replay xp_app_home_sleep_operand home # Transfer the prior Home model's visible logical operands before teardown.
 owned xp_native_reader_source xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
@@ -702,9 +683,6 @@ owned xp_native_reader_source xp_ui_render ui # Paint the two logical popup boxe
 
 import xp_native_uc8179_resident_bands ssd1677-resident # UC8179 reads physical rows in reverse.
 import xp_native_x4_resident_bands ssd1677-resident # HAL reads only the detected board and controller to select native row geometry.
-owned Legacy.create xp_store_input json # Validate the saved document in the shared persistence adapter.
-owned Legacy.create xp_store_output json # Initialize the store writer with the native append sink.
-owned Legacy.create xp_store_output_finish json # Close the JSON root and verify the output before saving.
 owned App.icon_draw xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
 owned App.icon_draw xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned App.polygon_draw xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
@@ -934,7 +912,6 @@ import XP_SLEEP_SYNC # Stage native progress records, read settings and the boun
 import xp_reader_sleep_enabled # Read the sleep sync opt-in and credential presence before the reader exits. No callbacks.
 physical Runtime.display_poll xp_display_execute xp_display_execute_source # Controller idle finishes outstanding panel transfers through the locked driver.
 owned EPUB.end_close xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
-owned Legacy.create xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned xp_native_definition_band_prepare xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_native_dialog_begin xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned xp_native_home_band_prepare xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
@@ -1211,3 +1188,62 @@ import xp_update_url # Update display or service resource. No Rust re-entry.
 import xp_update_validation # Update display or service resource. No Rust re-entry.
 import xp_update_visible # Update display or service resource. No Rust re-entry.
 import xp_update_write # Bind the existing synchronous flash progress slot until end_flash.
+
+# Sleep presentation. Rust installs these exact functions into existing typed source slots.
+rustslot Sleep.PresentationSource.replay xp_sleep_replay # The render lock protects the previous rows through activity exits.
+rustslot Sleep.PresentationRows.paint xp_sleep_paint # The teardown visitor borrows logical rows synchronously.
+rustslot SleepScene.DisplaySource.paint xp_sleep_scene_feed # Replay the pinned commands and optional popup underlay.
+rustslot SleepMoon.DisplaySource.paint xp_sleep_moon_feed # Paint the last page and bezel-adjusted moon.
+rustslot SleepImage.DisplaySource.paint xp_sleep_image_feed # Supply the current resident image band.
+rustslot SleepImage.DisplayPlaneSource.paint_plane xp_sleep_image_plane # Supply the requested gray plane from resident bytes.
+callback xp_native_sleep_publish # Retain only xp_sleep_replay with the stable incoming owner until the guarded recheck.
+callback xp_native_sleep_capture # Transfer the existing DetachedRows operations loan, including nested underlays, to the Rust sleep owner.
+callback xp_native_sleep_png # Lend the existing PNG decoder services for one probe or decode, until png_drop.
+import xp_native_sleep_abandon # Abort a rejected resident transfer through the existing display HAL.
+import xp_native_sleep_bezel # Read the oriented visible insets and active corner radius.
+import xp_native_sleep_bitmap # Parse an open HAL bitmap with the requested thresholds and report its header.
+import xp_native_sleep_bitmap_drop # Release bitmap row windows before closing the file.
+import xp_native_sleep_byte # Read one byte with EOF preserved.
+import xp_native_sleep_capture # Freeze the current source under the existing render guard. Transfer ownership once.
+import xp_native_sleep_codec # Open the source-cover codec on the already resolved book and cache paths.
+import xp_native_sleep_codec_drop # Close the temporary book codec before opening the cover image.
+import xp_native_sleep_complete # Check the cached bitmap has all advertised rows.
+import xp_native_sleep_convert # Use the original BMP converter on two borrowed files.
+import xp_native_sleep_cycle # Borrow the selected cycle words in APP_STATE for synchronous history updates.
+import xp_native_sleep_directory # Open a directory with Storage.open.
+import xp_native_sleep_displayed # Read the source identity under the render guard after exit.
+import xp_native_sleep_facts # Sample live settings, orientation, dimensions and controller capabilities.
+import xp_native_sleep_gray_base # Start the selected direct or absolute gray pass.
+import xp_native_sleep_gray_tag # Borrow the panel levels tag for the existing cache key.
+import xp_native_sleep_is_directory # Read the open entry kind.
+import xp_native_sleep_log # Keep the native activity enter and exit diagnostics.
+import xp_native_sleep_logo # Borrow the resident logo bitmap.
+import xp_native_sleep_modified # Read the HAL modification time for the wallpaper key.
+import xp_native_sleep_moon # Borrow the resident moon bitmap.
+import xp_native_sleep_name # Copy the current directory entry name into a bounded buffer.
+import xp_native_sleep_next # Open the next directory entry with an independent file lifetime.
+import xp_native_sleep_normalize # Set display inversion off.
+import xp_native_sleep_orientation # Set the renderer orientation without translating a reader setting.
+import xp_native_sleep_png # Borrow the PNG converter read, target and yield functions through one decode.
+import xp_native_sleep_png_drop # Return the borrowed PNG file before closing it.
+import xp_native_sleep_product # Borrow the build-time product title.
+import xp_native_sleep_publish # Install the Rust sleep owner and its typed replay under the render guard.
+import xp_native_sleep_random # Use the Arduino exclusive upper bound for the sleep cycle.
+import xp_native_sleep_read_row # Read the next packed row using the HAL bitmap decoder.
+import xp_native_sleep_seek_row # Reposition an undithered cover decoder.
+import xp_native_sleep_skip # Advance by the overlay header padding.
+import xp_native_sleep_swap # Park or restore the idle resident transfer without submitting it.
+import xp_native_sleep_take_page # Transfer the single retained reader page under the render guard.
+import xp_native_sleep_unpublish # Clear only the direct presentation loan belonging to this entry.
+import xp_native_sleep_vcom # Refresh VCOM on USB after the popup.
+owned xp_native_sleep_capture xp_ui_plan_replay RUNTIME-SLEEP # native nested replay, kept, follow-up unit
+owned xp_native_sleep_capture xp_epub_frozen_rows RUNTIME-SLEEP # native nested replay, kept, follow-up unit
+owned xp_native_sleep_capture xp_keyboard_image_rows RUNTIME-SLEEP # native nested replay, kept, follow-up unit
+owned xp_native_sleep_codec_drop xp_css_destroy RUNTIME-SLEEP # Release the retained codec's style parser.
+owned xp_native_sleep_codec_drop xp_pkg_cache_destroy RUNTIME-SLEEP # Release the borrowed book's cache owner at the end of cover extraction.
+owned xp_native_sleep_codec_drop xp_store_buffer_flush RUNTIME-SLEEP # Native cache destruction can flush a buffered stream.
+owned xp_native_sleep_png xp_book_image_yield book # Cooperatively yield within the PNG decoder.
+physical xp_native_sleep_facts xp_display_capabilities # Query the panel driver for direct grayscale support.
+physical xp_native_sleep_gray_base xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_execute_source xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason # Start the panel grayscale base pass.
+physical xp_native_sleep_normalize xp_display_execute xp_display_execute_source # Restore normal panel polarity.
+physical xp_native_sleep_vcom xp_display_execute xp_display_execute_source # USB-connected panel VCOM refresh.

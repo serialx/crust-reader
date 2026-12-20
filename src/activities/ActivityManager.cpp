@@ -294,7 +294,7 @@ void ActivityManager::goToSleep(bool fromTimeout) {
 #endif
 }
 void ActivityManager::goToBoot() { navigate({.kind = XP_APP_BOOT}); }
-void ActivityManager::goToFullScreenMessage(std::string message, EpdFontFamily::Style style) {
+void ActivityManager::goToFullScreenMessage(const std::string& message, EpdFontFamily::Style style) {
   XpAppLaunch launch{.kind = XP_APP_MESSAGE};
   const XpAppMessageLaunch data{text(message), static_cast<uint8_t>(style), UI_10_FONT_ID};
   launch.value.message = &data;

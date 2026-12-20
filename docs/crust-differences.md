@@ -133,6 +133,28 @@ and the plugin catalog stays usable. This happens in two places:
 
 Back and Retry work as they do on the other catalog error messages.
 
+Since 20 December 2026 the plugin catalog also shows "Memory error" where
+running out of memory used to look like another result. Before, a failed
+allocation could show "Not signed in" (the saved token could not be read),
+"Sign-in failed" (the new token could not be saved), "Plugin manifest
+invalid", a feed, parse or download error, or a plugin, row, README or
+detail line that was simply missing. A book could also be saved in the root
+folder when its folder could not be checked. CrossPoint restarts the device
+at all these points. Saved tokens are read, written and sent as before.
+After a step has run out of memory, Crust does not start a password sign-in
+or a download in the same action.
+
+The Rust places, under `rust/crates/xp-ffi/src/`:
+
+- each step notes a failed allocation in `ContextVars::memory`
+  (`plugin/catalog/template.rs` line 9) or in the device HAL
+  (`app/catalog/plugins/binding/device.rs` line 98);
+- `app/catalog/plugins/binding/screen.rs` shows the message in `show`
+  (line 573), `run` (lines 601 and 644) and `auth_failed` (line 992), and
+  for the README path at line 791.
+
+Four cases remain; see [Known gaps](#known-gaps).
+
 ## Measurements during development
 
 These comparisons used different builds. They do not predict the speed
@@ -180,3 +202,11 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   including in inverted mode.
 - Sleep, wake, rotation and battery behaviour still need hardware checks
   after the update to the CrossPoint 2.1.0 code. Other boards are previews.
+- Plugin catalog when memory runs out: a password sign-in whose new token
+  cannot be written into the token file text still ends as "Not signed in"
+  (the code is shared with the C++ plugin HTTP path). A bundle download that
+  runs out of memory while its files are moved into place shows "Memory
+  error", but the files moved before keep their new version. The event
+  subscriptions of a plugin whose `device.json` cannot be read stay off
+  until the plugin list is opened again. The catalog status line stays empty
+  when its text cannot be copied.

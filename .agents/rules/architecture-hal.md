@@ -9,7 +9,7 @@ overrides belong in ignored `platformio.local.ini`.
 
 ### Build Environment
 
-Use C++20 without exceptions (`platformio.ini:57`, `platformio.ini:126`). Avoid RTTI. Use `LOG_INF`, `LOG_DBG`, or
+Use C++20 without exceptions (`platformio.ini:56`, `platformio.ini:125`). Avoid RTTI. Use `LOG_INF`, `LOG_DBG`, or
 `LOG_ERR` from `Logging.h`, not raw Serial output.
 
 Inspect the selected environment and inheritance in `platformio.ini`.
@@ -18,7 +18,7 @@ USB-MSC profiles use the prebuilt Arduino/TinyUSB graph instead of the
 
 ### Critical Build Flags
 
-Start at `platformio.ini:47` and trace inheritance for the selected profile.
+Start at `platformio.ini:49` and trace inheritance for the selected profile.
 Preserve the contracts behind:
 `EINK_DISPLAY_SINGLE_BUFFER_MODE`, `ARDUINO_USB_MODE`,
 `ARDUINO_USB_CDC_ON_BOOT`, `USE_UTF8_LONG_NAMES`, and `DESTRUCTOR_CLOSES_FILE`.
@@ -41,7 +41,7 @@ Expose a new SDK capability through the relevant HAL with its mutex, logging,
 and error contract.
 
 Use `HalFile` instead of raw SdFat/Arduino handles. Keep file I/O and close under `storageMutex`
-(`lib/hal/HalStorage.cpp:46`, `lib/hal/HalStorage.cpp:222`). Bypassing it races `SdSpiCard::m_spiActive` and can end an
+(`lib/hal/HalStorage.cpp:46`, `lib/hal/HalStorage.cpp:236`). Bypassing it races `SdSpiCard::m_spiActive` and can end an
 SPI transaction against another task's lock, causing FreeRTOS
 `xTaskPriorityDisinherit` assertions. No direct `SdFat`, `SdSpiCard`,
 `FsBaseFile`, `FsFile`, or `SDCardManager` calls outside the HAL.
@@ -59,7 +59,7 @@ Member handles close at the intended release point, such as `onExit()`.
 ### Framebuffer ownership
 
 C3 uses [bands and replay](display.md). The following applies only where
-a framebuffer exists (`lib/GfxRenderer/GfxRenderer.h:681` and `lib/GfxRenderer/GfxRenderer.h:727`).
+a framebuffer exists (`lib/GfxRenderer/GfxRenderer.h:685` and `lib/GfxRenderer/GfxRenderer.h:731`).
 For temporary grayscale
 overlays, pair successful `storeBwBuffer()` with `restoreBwBuffer()` or discard
 when the underlying page changed. Backups are chunked; do not add a second
@@ -74,7 +74,7 @@ release it before restoration, and redraw afterward.
 ### Storage modes
 
 See `lib/hal/HalStorage.h:30`. USB Drive gives the host exclusive raw SD ownership. Stop filesystem users and
-pending navigation; follow `UsbDriveActivity` and `ActivityManager::loop()`.
+pending navigation; follow `rust/crates/xp-ffi/src/app/usb.rs` and `ActivityManager::loop()`.
 Exit through the required restart instead of re-enabling filesystem access early.
 
 ### Service and plugin contracts
@@ -100,7 +100,7 @@ Preserve the allocation sequence for each screen. For fixed inline storage, test
 exhaustively and report overflow.
 See `rust/crates/xp-ffi/src/app/epub/children/commands.rs:16`,
 `rust/crates/xp-ffi/src/app/epub/children/commands.rs:53`,
-`src/activities/home/FileBrowserActivity.cpp:899`,
+`rust/crates/xp-ffi/src/app/row_presenter.rs:238`,
 `src/activities/reader/ReaderChromeListActivity.cpp:29`.
 
 Allocate an owner once, fallibly and in place. When a raw target must survive moves,
@@ -110,27 +110,27 @@ See `rust/crates/xp-ffi/src/app/stable_owner.rs:8`,
 `rust/crates/xp-ffi/src/app/stable_owner.rs:40`.
 
 Read settings from the existing snapshot at each use. Do not add a Rust settings cache.
-See `rust/crates/xp-ffi/src/app/epub/settings.rs:110`.
+See `rust/crates/xp-ffi/src/app/epub/settings.rs:119`.
 
 In a completed port Rust owns policy, data and file formats. Keep C++ callbacks for
 hardware, SDK or third-party services and document any new return from Rust through C++ to
 Rust with its necessity, owner, frequency, ABI, stack, heap, flash cost and removal
 condition.
-See `scripts/check_rust_ports.py:756`.
+See `scripts/check_rust_ports.py:804`.
 
 Allow port lock additions for renamed or split roots with existing targets, justified
 physical or one-way calls, or conservative references proved unreachable from that root.
 Name the method and reason in policy and treat slot renumbering as a rename.
-See `scripts/check_rust_ports.py:756`.
+See `scripts/check_rust_ports.py:804`.
 
 For a required upstream crossing prefer the existing data owner, then name each
 unavoidable crossing and upstream commit in policy before regenerating both locks. Trace
 sleep-entry, fatal Wi-Fi and rendering crossings in the stack audit.
-See `scripts/rust_ports/policy.txt:1`, `scripts/check_rust_ports.py:758`.
+See `scripts/rust_ports/policy.txt:1`, `scripts/check_rust_ports.py:806`.
 
 Preserve the synchronous order of inherited return calls across the language boundary and
 track their removal conditions. Count unused callable slots as ABI growth.
-See `scripts/check_rust_ports.py:756`.
+See `scripts/check_rust_ports.py:804`.
 
 Preserve the reader list starting counts of 48, 32, 4 or 24 commands depending on the
 owner. Commands occupy 32 bytes. Growable lists add 16 up to 128 commands. Files starts at
@@ -141,6 +141,6 @@ See `rust/crates/xp-ffi/src/app/epub/children/owned.rs:214`,
 `rust/crates/xp-ffi/src/app/epub/children/owned.rs:418`,
 `rust/crates/xp-ffi/src/app/epub/children/owned.rs:469`,
 `rust/crates/xp-ffi/src/app/epub/children/commands.rs:53`,
-`rust/crates/xp-ui/src/scene.rs:107`, `src/activities/home/FileBrowserActivity.cpp:890`,
-`src/activities/home/FileBrowserActivity.cpp:899`,
+`rust/crates/xp-ui/src/scene.rs:107`, `rust/crates/xp-ffi/src/app/files/presentation.rs:654`,
+`rust/crates/xp-ffi/src/app/row_presenter.rs:238`,
 `src/activities/reader/ReaderChromeListActivity.cpp:29`.

@@ -74,7 +74,7 @@ See `test/stack_routes/linked.py:165`.
 
 Rebind compiler-transformed edges from the linked instructions, recording call site,
 frames, targets and totals. For indirect calls charge the deepest reachable target.
-See `test/stack_routes/linked.py:687`.
+See `test/stack_routes/linked.py:688`.
 
 Cap dictionary forward and recovery metric routes at 7,008 and 7,072 bytes respectively.
 See `test/stack_routes/report.py:60`, `test/stack_routes/report.py:61`.
@@ -84,7 +84,7 @@ The growth margin exemption applies only to these keyboard routes. Keep all belo
 `rust-keyboard-sdk-key-measure-sd-open` (6,448), `rust-keyboard-sdk-key-truncate-sd-read`
 (6,000) and `rust-keyboard-sdk-key-measure-sd-read` (5,872).
 See `test/stack_routes/budgets.py:8`, `test/stack_routes/report.py:126`,
-`src/activities/ActivityManager.cpp:302`.
+`src/activities/ActivityManager.cpp:89`.
 
 Allow at most 8,384 bytes on the inherited fatal sleep-cover bitmap failure log under
 either recorded name. Keep the ordinary loop ceiling everywhere else in the audited loop
@@ -95,15 +95,15 @@ Use the linked X3 audit’s ceilings of 8,192 bytes for loop and 6,656 bytes for
 stricter family limits and its named exceptions. Report complete route changes and require
 at least 800 bytes of margin on growth except for the listed keyboard paths.
 See `test/stack_routes/report.py:44`, `test/stack_routes/budgets.py:36`,
-`test/stack_routes/screen_stack.py:599`, `test/stack_routes/report.py:60`.
+`test/stack_routes/screen_stack.py:634`, `test/stack_routes/report.py:60`.
 
 Include both returning and fatal continuations, distinguishing caught exceptions from
 termination. Prove a removed continuation is absent from the linked image and qualify new
 rejection and band paths separately.
-See `test/stack_routes/report.py:50`, `test/stack_routes/linked.py:687`.
+See `test/stack_routes/report.py:50`, `test/stack_routes/linked.py:688`.
 
 Keep at least 2,048 bytes of physical reserve on the 16,384-byte X3 loop stack and 1,536
 bytes on the 8,192-byte render stack. The ordinary route limits still apply.
 See `test/stack_routes/README.md:52`,
 `freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp:13`,
-`src/activities/ActivityManager.cpp:302`.
+`src/activities/ActivityManager.cpp:89`.

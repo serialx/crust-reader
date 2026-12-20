@@ -357,8 +357,14 @@ void releaseExchange(void* storage) { static_cast<BufferedExchange*>(storage)->~
 int requestStream(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
                   const std::string& body, const Headers& headers, const StreamStart& onStart, const StreamData& onData,
                   bool& complete, const std::function<bool()>& shouldAbort) {
-  complete = false;
   WifiPowerSaveGuard psGuard;
+  return requestStreamAwake(session, url, method, body, headers, onStart, onData, complete, shouldAbort);
+}
+int requestStreamAwake(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
+                       const std::string& body, const Headers& headers, const StreamStart& onStart,
+                       const StreamData& onData, bool& complete, const std::function<bool()>& shouldAbort) {
+  complete = false;
+  // The synchronous caller holds the radio guard across this request.
   freeink::SecureHttpClient tmp;
   freeink::SecureHttpClient* httpPtr = openClient(session, tmp, url, headers, shouldAbort);
   if (!httpPtr) return -1;

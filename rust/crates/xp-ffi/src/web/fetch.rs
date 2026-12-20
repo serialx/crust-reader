@@ -20,13 +20,13 @@ pub struct Sink {
 }
 #[repr(C)]
 pub struct Fetch {
-    request: *const Rpc,
-    prepare: unsafe extern "C" fn(*mut c_void, u32, Span),
-    request_header: unsafe extern "C" fn(*mut c_void, Header),
-    path: unsafe extern "C" fn(*mut c_void, u32) -> Span,
-    directory: unsafe extern "C" fn(*mut c_void, Span),
-    suspend: unsafe extern "C" fn(*mut c_void, bool),
-    run: unsafe extern "C" fn(
+    pub(super) request: *const Rpc,
+    pub(super) prepare: unsafe extern "C" fn(*mut c_void, u32, Span),
+    pub(super) request_header: unsafe extern "C" fn(*mut c_void, Header),
+    pub(super) path: unsafe extern "C" fn(*mut c_void, u32) -> Span,
+    pub(super) directory: unsafe extern "C" fn(*mut c_void, Span),
+    pub(super) suspend: unsafe extern "C" fn(*mut c_void, bool),
+    pub(super) run: unsafe extern "C" fn(
         *mut c_void,
         usize,
         *const c_char,
@@ -34,9 +34,10 @@ pub struct Fetch {
         *mut c_void,
         *const Sink,
     ) -> Result,
-    configure: unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_char, u32, bool),
-    time: unsafe extern "C" fn(*mut c_void) -> u32,
-    diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, usize, u32, *const c_char, bool)>,
+    pub(super) configure: unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_char, u32, bool),
+    pub(super) time: unsafe extern "C" fn(*mut c_void) -> u32,
+    pub(super) diagnostic:
+        Option<unsafe extern "C" fn(*mut c_void, u32, usize, u32, *const c_char, bool)>,
 }
 #[repr(u32)]
 enum Diagnostic {
@@ -66,7 +67,7 @@ impl Transfer<'_> {
         unsafe {
             (self.files.io)(
                 self.ctx,
-                op as u32,
+                op,
                 0,
                 self.path(path).data.cast(),
                 core::ptr::null_mut(),
@@ -133,7 +134,7 @@ unsafe extern "C" fn write(ctx: *mut c_void, bytes: Span) -> bool {
     let wrote = unsafe {
         (t.files.io)(
             t.ctx,
-            Io::Write as u32,
+            Io::Write,
             0,
             core::ptr::null(),
             bytes.data.cast_mut(),
@@ -409,7 +410,7 @@ pub unsafe extern "C" fn xp_web_fetch(ctx: *mut c_void, services: *const Fetch) 
             let replaced = unsafe {
                 (files.io)(
                     ctx,
-                    Io::Replace as u32,
+                    Io::Replace,
                     0,
                     t.path(2).data.cast(),
                     t.path(1).data.cast_mut(),

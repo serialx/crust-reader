@@ -5,14 +5,15 @@ use super::{
 use core::ffi::{c_char, c_void};
 
 #[repr(C)]
-struct Entry {
-    name: Span,
-    dir: Span,
-    js: bool,
-    manifest: bool,
-    device: bool,
+pub(super) struct Entry {
+    pub(super) name: Span,
+    pub(super) dir: Span,
+    pub(super) js: bool,
+    pub(super) manifest: bool,
+    pub(super) device: bool,
 }
 #[repr(C)]
+#[derive(Default)]
 pub struct Upload {
     bytes: usize,
     error: *const c_char,
@@ -21,16 +22,16 @@ pub struct Upload {
 }
 #[repr(C)]
 pub struct Plugins {
-    transfers: *const Transfers,
-    scan: unsafe extern "C" fn(*mut c_void) -> usize,
-    entry: unsafe extern "C" fn(*mut c_void, usize, *mut Entry),
-    find: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
-    read: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
-    decode: unsafe extern "C" fn(Span, *mut u8, usize) -> i32,
-    store: unsafe extern "C" fn(*const c_char, *const u8, usize, i64) -> bool,
-    page: Asset,
-    diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span),
-    file_tag: unsafe extern "C" fn(*mut c_void, *mut c_char) -> i32,
+    pub(super) transfers: *const Transfers,
+    pub(super) scan: unsafe extern "C" fn(*mut c_void) -> usize,
+    pub(super) entry: unsafe extern "C" fn(*mut c_void, usize, *mut Entry),
+    pub(super) find: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
+    pub(super) read: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
+    pub(super) decode: unsafe extern "C" fn(Span, *mut u8, usize) -> i32,
+    pub(super) store: unsafe extern "C" fn(*const c_char, *const u8, usize, i64) -> bool,
+    pub(super) page: Asset,
+    pub(super) diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span),
+    pub(super) file_tag: unsafe extern "C" fn(*mut c_void, *mut c_char) -> i32,
 }
 const EMPTY: Span = Span {
     data: core::ptr::null(),

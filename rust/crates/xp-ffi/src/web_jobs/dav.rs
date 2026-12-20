@@ -1,28 +1,29 @@
 use core::{ffi::c_void, slice};
 #[repr(C)]
+#[derive(Default)]
 pub struct State {
     pub ok: bool,
     pub existed: bool,
 }
 #[repr(C)]
 pub struct Services {
-    ctx: *mut c_void,
-    operation: unsafe extern "C" fn(*mut c_void, u32, usize, usize, *const u8) -> usize,
-    response: unsafe extern "C" fn(*mut c_void, u32, *const u8, *const u8),
-    content: unsafe extern "C" fn(*mut c_void, u32, *const u8, usize),
-    header: unsafe extern "C" fn(*mut c_void, *const u8, *const u8),
-    diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, usize, usize)>,
-    path: *mut u8,
-    path_len: usize,
-    destination: *mut u8,
-    destination_len: usize,
-    temp: *const u8,
-    depth: u32,
-    overwrite: bool,
-    body: bool,
+    pub(crate) ctx: *mut c_void,
+    pub(crate) operation: unsafe extern "C" fn(*mut c_void, Op, usize, usize, *const u8) -> usize,
+    pub(crate) response: unsafe extern "C" fn(*mut c_void, u32, *const u8, *const u8),
+    pub(crate) content: unsafe extern "C" fn(*mut c_void, u32, *const u8, usize),
+    pub(crate) header: unsafe extern "C" fn(*mut c_void, *const u8, *const u8),
+    pub(crate) diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, usize, usize)>,
+    pub(crate) path: *mut u8,
+    pub(crate) path_len: usize,
+    pub(crate) destination: *mut u8,
+    pub(crate) destination_len: usize,
+    pub(crate) temp: *const u8,
+    pub(crate) depth: u32,
+    pub(crate) overwrite: bool,
+    pub(crate) body: bool,
 }
 #[repr(u32)]
-enum Op {
+pub(crate) enum Op {
     Exists,
     Open,
     Close,
@@ -53,7 +54,7 @@ const XML: &[u8] = b"application/xml; charset=\"utf-8\"\0";
 const EMPTY: &[u8] = b"\0";
 impl Services {
     unsafe fn op(&self, op: Op, a: usize, b: usize, p: *const u8) -> usize {
-        (self.operation)(self.ctx, op as u32, a, b, p)
+        (self.operation)(self.ctx, op, a, b, p)
     }
     unsafe fn file(&self, op: Op, slot: usize) -> usize {
         self.op(op, slot, 0, core::ptr::null())

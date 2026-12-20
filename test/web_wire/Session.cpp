@@ -121,7 +121,7 @@ int main() {
       if (p.open) (i ? Listener::webSockets : Listener::pending).push_back(&p);
     }
     std::string trace;
-    for (int step = 0; step < (count ? 12 : 3); step++) {
+    for (int step = 0; step < (action == 'P' ? 40 : count ? 12 : 3); step++) {
       if (!split && step == 1) now = 5000;
       if (!split && step == 2) now = 5001;
       if (step == 10) {

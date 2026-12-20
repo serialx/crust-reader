@@ -15,6 +15,7 @@ struct Family {
     files: usize,
 }
 #[repr(C)]
+#[derive(Default)]
 pub struct Upload {
     bytes: usize,
     buffer_pos: usize,
@@ -25,26 +26,27 @@ pub struct Upload {
 }
 #[cfg(feature = "sd-font-catalog")]
 #[repr(C)]
-struct InstallRequest {
-    family: *const c_char,
-    filename: *const c_char,
-    root: *const c_char,
+pub(super) struct InstallRequest {
+    pub(super) family: *const c_char,
+    pub(super) filename: *const c_char,
+    pub(super) root: *const c_char,
 }
 #[repr(C)]
 pub struct Fonts {
-    transfers: *const Transfers,
+    pub(super) transfers: *const Transfers,
     #[cfg(feature = "sd-font-catalog")]
-    registry: unsafe extern "C" fn(*mut c_void, *mut bool) -> *const crate::font_registry::Owner,
+    pub(super) registry:
+        unsafe extern "C" fn(*mut c_void, *mut bool) -> *const crate::font_registry::Owner,
     #[cfg(not(feature = "sd-font-catalog"))]
-    registry: unsafe extern "C" fn(*mut c_void, u32) -> usize,
+    pub(super) registry: unsafe extern "C" fn(*mut c_void, u32) -> usize,
     #[cfg(not(feature = "sd-font-catalog"))]
-    family: unsafe extern "C" fn(*mut c_void, usize, *mut Family),
+    pub(super) family: unsafe extern "C" fn(*mut c_void, usize, *mut Family),
     #[cfg(not(feature = "sd-font-catalog"))]
-    file: unsafe extern "C" fn(*mut c_void, usize, usize) -> Span,
+    pub(super) file: unsafe extern "C" fn(*mut c_void, usize, usize) -> Span,
     #[cfg(feature = "sd-font-catalog")]
-    install: unsafe extern "C" fn(*mut c_void, u32, *const InstallRequest) -> bool,
+    pub(super) install: unsafe extern "C" fn(*mut c_void, u32, *const InstallRequest) -> bool,
     #[cfg(not(feature = "sd-font-catalog"))]
-    install: unsafe extern "C" fn(
+    pub(super) install: unsafe extern "C" fn(
         *mut c_void,
         u32,
         *const c_char,
@@ -52,8 +54,8 @@ pub struct Fonts {
         *mut u8,
         usize,
     ) -> bool,
-    page: Asset,
-    diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span, usize, bool),
+    pub(super) page: Asset,
+    pub(super) diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span, usize, bool),
 }
 #[repr(u32)]
 #[derive(Clone, Copy)]

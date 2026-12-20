@@ -22,11 +22,11 @@ pub enum Number {
 }
 #[repr(C)]
 pub struct Services {
-    read: unsafe extern "C" fn(*mut c_void, Text, bool) -> Span,
-    number: unsafe extern "C" fn(*mut c_void, Number) -> i32,
-    hash: unsafe extern "C" fn(*mut c_void, Span, *mut u8) -> bool,
-    serial: unsafe extern "C" fn(*mut c_void, *mut u8) -> bool,
-    send: unsafe extern "C" fn(*mut c_void, u16, Span),
+    pub(super) read: unsafe extern "C" fn(*mut c_void, Text, bool) -> Span,
+    pub(super) number: unsafe extern "C" fn(*mut c_void, Number) -> i32,
+    pub(super) hash: unsafe extern "C" fn(*mut c_void, Span, *mut u8) -> bool,
+    pub(super) serial: unsafe extern "C" fn(*mut c_void, *mut u8) -> bool,
+    pub(super) send: unsafe extern "C" fn(*mut c_void, u16, Span),
 }
 struct Status<'a> {
     ctx: *mut c_void,

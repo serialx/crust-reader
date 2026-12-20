@@ -10,22 +10,22 @@ const EMPTY: Span = Span {
     len: 0,
 };
 #[repr(C)]
-struct Setting {
-    key: Span,
-    name: Span,
-    category: Span,
-    text: Span,
-    kind: u32,
-    options: u32,
-    value: i32,
-    min: i32,
-    max: i32,
-    step: i32,
-    hidden: bool,
-    has_value: bool,
-    obfuscated: bool,
-    off_on: bool,
-    string_capacity: usize,
+pub(super) struct Setting {
+    pub(super) key: Span,
+    pub(super) name: Span,
+    pub(super) category: Span,
+    pub(super) text: Span,
+    pub(super) kind: u32,
+    pub(super) options: u32,
+    pub(super) value: i32,
+    pub(super) min: i32,
+    pub(super) max: i32,
+    pub(super) step: i32,
+    pub(super) hidden: bool,
+    pub(super) has_value: bool,
+    pub(super) obfuscated: bool,
+    pub(super) off_on: bool,
+    pub(super) string_capacity: usize,
 }
 impl Setting {
     const EMPTY: Self = Self {
@@ -48,18 +48,18 @@ impl Setting {
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct Header {
-    name: Span,
-    value: Span,
+pub(super) struct Header {
+    pub(super) name: Span,
+    pub(super) value: Span,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct Opds {
-    name: Span,
-    url: Span,
-    username: Span,
-    password: Span,
-    headers: [Header; 2],
+pub(super) struct Opds {
+    pub(super) name: Span,
+    pub(super) url: Span,
+    pub(super) username: Span,
+    pub(super) password: Span,
+    pub(super) headers: [Header; 2],
 }
 impl Opds {
     const EMPTY: Self = Self {
@@ -81,33 +81,33 @@ pub(crate) enum FontChoicesStage {
 }
 #[repr(C)]
 pub struct Config {
-    files: *const Services,
+    pub(super) files: *const Services,
     #[cfg(feature = "sd-font-catalog")]
-    count: unsafe extern "C" fn(
+    pub(super) count: unsafe extern "C" fn(
         *mut c_void,
         u32,
         FontChoicesStage,
         *mut crate::font_sd::catalog::ChoiceView,
     ) -> usize,
     #[cfg(not(feature = "sd-font-catalog"))]
-    count: unsafe extern "C" fn(*mut c_void, u32) -> usize,
-    setting: unsafe extern "C" fn(*mut c_void, usize, bool, *mut Setting),
-    option: unsafe extern "C" fn(*mut c_void, usize, usize) -> Span,
-    set_setting: unsafe extern "C" fn(*mut c_void, usize, i32, Span),
-    save_settings: unsafe extern "C" fn(*mut c_void),
-    opds: unsafe extern "C" fn(*mut c_void, usize, *mut Opds) -> bool,
-    put_opds: unsafe extern "C" fn(*mut c_void, i32, *const Opds) -> bool,
-    remove_opds: unsafe extern "C" fn(*mut c_void, usize),
-    page: Asset,
-    diagnostic: unsafe extern "C" fn(*mut c_void, u32, usize, Span),
+    pub(super) count: unsafe extern "C" fn(*mut c_void, u32) -> usize,
+    pub(super) setting: unsafe extern "C" fn(*mut c_void, usize, bool, *mut Setting),
+    pub(super) option: unsafe extern "C" fn(*mut c_void, usize, usize) -> Span,
+    pub(super) set_setting: unsafe extern "C" fn(*mut c_void, usize, i32, Span),
+    pub(super) save_settings: unsafe extern "C" fn(*mut c_void),
+    pub(super) opds: unsafe extern "C" fn(*mut c_void, usize, *mut Opds) -> bool,
+    pub(super) put_opds: unsafe extern "C" fn(*mut c_void, i32, *const Opds) -> bool,
+    pub(super) remove_opds: unsafe extern "C" fn(*mut c_void, usize),
+    pub(super) page: Asset,
+    pub(super) diagnostic: unsafe extern "C" fn(*mut c_void, u32, usize, Span),
 }
 #[repr(C)]
 pub struct Asset {
-    request_header: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
-    send_asset: unsafe extern "C" fn(*mut c_void, Span, *const c_char),
-    asset: Span,
-    etag: Span,
-    content_type: *const c_char,
+    pub(super) request_header: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
+    pub(super) send_asset: unsafe extern "C" fn(*mut c_void, Span, *const c_char),
+    pub(super) asset: Span,
+    pub(super) etag: Span,
+    pub(super) content_type: *const c_char,
 }
 impl Request<'_> {
     pub(super) fn page(&self, page: &Asset) {

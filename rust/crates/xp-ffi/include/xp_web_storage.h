@@ -28,9 +28,9 @@ size_t xp_web_sd_write(XpSdFileSlot*, const uint8_t* data, size_t size);
 size_t xp_web_sd_available(XpSdFileSlot*);
 void xp_web_sd_flush(XpSdFileSlot*);
 bool xp_web_sd_close(XpSdFileSlot*);
-void xp_web_clear_cache(const char* path);
+void xp_web_clear_cache(const char* path, const char* cache, bool deleted);
 void xp_web_sleep_image_changed(const char* path);
-bool xp_web_remove_file_and_cache(const char* path);
+
 #ifdef __cplusplus
 }
 #endif

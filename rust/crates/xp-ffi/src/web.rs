@@ -10,10 +10,24 @@ mod jobs;
 mod json_output;
 #[path = "web/lifecycle.rs"]
 mod lifecycle;
+#[cfg(all(
+    feature = "sd-font-catalog",
+    any(not(feature = "app-test"), feature = "web-session-test"),
+    not(test)
+))]
+#[path = "web/lwip.rs"]
+mod lwip;
 #[path = "web/plugins.rs"]
 mod plugins;
 #[path = "web/rpc.rs"]
 mod rpc;
+#[cfg(all(
+    feature = "sd-font-catalog",
+    any(not(feature = "app-test"), feature = "web-session-test"),
+    not(test)
+))]
+#[path = "web/server/mod.rs"]
+pub(crate) mod server;
 #[path = "web/status.rs"]
 mod status;
 extern crate alloc;
@@ -53,7 +67,7 @@ pub struct Services {
     header: unsafe extern "C" fn(*mut c_void, *const c_char, Span),
     chunk: unsafe extern "C" fn(*mut c_void, Span),
     length: unsafe extern "C" fn(*mut c_void, usize),
-    io: unsafe extern "C" fn(*mut c_void, u32, u32, *const c_char, *mut u8, usize) -> usize,
+    io: unsafe extern "C" fn(*mut c_void, Io, u32, *const c_char, *mut u8, usize) -> usize,
     sensitive: unsafe extern "C" fn(*mut c_void, *const c_char) -> bool,
     book: unsafe extern "C" fn(*mut c_void, u32, *const c_char, *const c_char) -> bool,
     buffer: unsafe extern "C" fn(*mut c_void, bool) -> *mut u8,
@@ -214,7 +228,7 @@ impl Request<'_> {
         }
     }
     fn io(&self, op: Io, slot: u32, path: *const c_char, data: *mut u8, len: usize) -> usize {
-        unsafe { (self.services.io)(self.ctx, op as u32, slot, path, data, len) }
+        unsafe { (self.services.io)(self.ctx, op, slot, path, data, len) }
     }
     #[inline(never)]
     fn file(&self, op: Io, slot: u32) -> usize {
@@ -797,6 +811,7 @@ pub unsafe extern "C" fn xp_web_files(ctx: *mut c_void, services: *const Service
 }
 
 #[repr(C)]
+#[derive(Default)]
 pub struct Upload {
     size: usize,
     buffer_pos: usize,
@@ -808,6 +823,7 @@ pub struct Upload {
     success: bool,
 }
 #[repr(C)]
+#[derive(Default)]
 pub struct WsUpload {
     total: usize,
     received: usize,

@@ -11,7 +11,22 @@ pub enum Fault {
 }
 pub type Io<T> = core::result::Result<T, Fault>;
 
+/// Diagnostics at the original resource acquisition and release boundaries.
+#[derive(Clone, Copy)]
+pub enum Phase {
+    StartWs,
+    WsStarted,
+    Discovery(bool),
+    WsStopping,
+    WsStopped,
+    HttpStopped,
+    Suspended,
+    RestartFailed,
+    Resumed,
+}
+
 pub trait Clock {
+    fn phase(&self, _phase: Phase) {}
     fn now(&self) -> u32;
     fn delay(&self, ms: u32);
     fn yield_task(&self);
@@ -302,6 +317,7 @@ impl<S: Sockets> Session<S> {
             return Ok(());
         }
         let http = io.listen(80)?;
+        io.phase(Phase::StartWs);
         let ws = match io.listen(81) {
             Ok(socket) => socket,
             Err(e) => {
@@ -312,7 +328,9 @@ impl<S: Sockets> Session<S> {
         self.http = Some(http);
         self.ap = ap;
         self.ws = Some(ws);
+        io.phase(Phase::WsStarted);
         self.udp = io.udp(8134).ok();
+        io.phase(Phase::Discovery(self.udp.is_some()));
         Ok(())
     }
     fn close_ws(&mut self, io: &S, app: &mut impl Service) {
@@ -333,11 +351,16 @@ impl<S: Sockets> Session<S> {
         if app.active() && app.file_open() {
             app.abort()
         }
-        self.close_ws(io, app);
+        if self.ws.is_some() {
+            io.phase(Phase::WsStopping);
+            self.close_ws(io, app);
+            io.phase(Phase::WsStopped);
+        }
         close(io, &mut self.udp);
         self.restart_udp = false;
         io.delay(20);
         io.close(listener);
+        io.phase(Phase::HttpStopped);
         io.delay(10);
         if let Some((socket, _)) = self.waiting.take() {
             io.close(socket)
@@ -351,6 +374,7 @@ impl<S: Sockets> Session<S> {
         self.restart_udp |= self.udp.is_some();
         close(io, &mut self.udp);
         self.scratch = Vec::new();
+        io.phase(Phase::Suspended);
     }
     pub fn resume(&mut self, io: &S) -> Io<()> {
         if !self.running() {
@@ -361,9 +385,13 @@ impl<S: Sockets> Session<S> {
         } else {
             Ok(())
         };
+        if ws.is_err() {
+            io.phase(Phase::RestartFailed);
+        }
         if core::mem::take(&mut self.restart_udp) {
             self.udp = io.udp(8134).ok()
         }
+        io.phase(Phase::Resumed);
         ws
     }
     #[inline(never)]

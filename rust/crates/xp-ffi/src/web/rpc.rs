@@ -8,7 +8,7 @@ use xp_core::web_wire::{self as wire, response};
 #[repr(C)]
 pub struct Rpc {
     pub(super) files: *const Services,
-    send: unsafe extern "C" fn(*mut c_void, u16, *const c_char),
+    pub(super) send: unsafe extern "C" fn(*mut c_void, u16, *const c_char),
     pub(super) release: unsafe extern "C" fn(*mut c_void, bool),
 }
 #[repr(C)]
@@ -19,31 +19,31 @@ pub(super) struct Header {
 }
 #[repr(C)]
 pub struct Relay {
-    request: *const Rpc,
-    prepare: unsafe extern "C" fn(*mut c_void, Span, Span, Span),
-    suspend: unsafe extern "C" fn(*mut c_void, bool),
-    request_tls: unsafe extern "C" fn(*mut c_void, *mut RelaySink, Push) -> bool,
-    header: unsafe extern "C" fn(*const c_void, usize) -> Header,
-    request_header: unsafe extern "C" fn(*mut c_void, Header),
-    write: unsafe extern "C" fn(*mut c_void, Span) -> bool,
+    pub(super) request: *const Rpc,
+    pub(super) prepare: unsafe extern "C" fn(*mut c_void, Span, Span, Span),
+    pub(super) suspend: unsafe extern "C" fn(*mut c_void, bool),
+    pub(super) request_tls: unsafe extern "C" fn(*mut c_void, *mut RelaySink, Push) -> bool,
+    pub(super) header: unsafe extern "C" fn(*const c_void, usize) -> Header,
+    pub(super) request_header: unsafe extern "C" fn(*mut c_void, Header),
+    pub(super) write: unsafe extern "C" fn(*mut c_void, Span) -> bool,
 }
 
 #[repr(C)]
-struct RelayHead {
+pub(super) struct RelayHead {
     status: i32,
     length: i32,
     headers: *const c_void,
     count: usize,
     minor: u8,
 }
-type Push = unsafe extern "C" fn(*mut RelaySink, *const RelayHead, Span) -> bool;
+pub(super) type Push = unsafe extern "C" fn(*mut RelaySink, *const RelayHead, Span) -> bool;
 enum Phase {
     Waiting,
     Rejected,
     Body { chunked: bool, remaining: usize },
     Failed,
 }
-struct RelaySink {
+pub(super) struct RelaySink {
     ctx: *mut c_void,
     relay: *const Relay,
     phase: Phase,
@@ -282,17 +282,18 @@ enum Op {
 }
 #[repr(C)]
 pub struct Crypto {
-    request: *const Rpc,
-    initialize: unsafe extern "C" fn(*mut c_void),
-    allocate: unsafe extern "C" fn(*mut c_void, u32, usize) -> *mut u8,
-    decode: unsafe extern "C" fn(Span, *mut u8, usize) -> i32,
-    call: unsafe extern "C" fn(*mut c_void, u32, Span, Span, Span, *mut u8, usize) -> isize,
-    output: unsafe extern "C" fn(*mut c_void, u32) -> Span,
-    last_error: unsafe extern "C" fn(*mut c_void) -> Span,
-    password: unsafe extern "C" fn(*mut c_void, Span),
-    encode: unsafe extern "C" fn(*mut c_void, Span, *mut Span) -> bool,
-    clear: unsafe extern "C" fn(*mut c_void),
-    oom: unsafe extern "C" fn(*mut c_void, *const c_char),
+    pub(super) request: *const Rpc,
+    pub(super) initialize: unsafe extern "C" fn(*mut c_void),
+    pub(super) allocate: unsafe extern "C" fn(*mut c_void, u32, usize) -> *mut u8,
+    pub(super) decode: unsafe extern "C" fn(Span, *mut u8, usize) -> i32,
+    pub(super) call:
+        unsafe extern "C" fn(*mut c_void, u32, Span, Span, Span, *mut u8, usize) -> isize,
+    pub(super) output: unsafe extern "C" fn(*mut c_void, u32) -> Span,
+    pub(super) last_error: unsafe extern "C" fn(*mut c_void) -> Span,
+    pub(super) password: unsafe extern "C" fn(*mut c_void, Span),
+    pub(super) encode: unsafe extern "C" fn(*mut c_void, Span, *mut Span) -> bool,
+    pub(super) clear: unsafe extern "C" fn(*mut c_void),
+    pub(super) oom: unsafe extern "C" fn(*mut c_void, *const c_char),
 }
 const EMPTY: Span = Span {
     data: b"".as_ptr(),

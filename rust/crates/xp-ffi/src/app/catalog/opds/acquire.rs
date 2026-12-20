@@ -538,60 +538,8 @@ fn mark_library_dirty() {
 
 // ---- Book key (bookkey::write) ------------------------------------------
 
-#[repr(u8)]
-enum KeyOperation {
-    Begin = 0,
-    End = 1,
-    BorrowSecret = 2,
-    ReleaseSecret = 3,
-}
-#[repr(C)]
-struct Secret {
-    state: *mut crate::hal::secret::Secret,
-    services: crate::hal::secret::Services,
-}
 fn write_key(path: &Text, key: &[u8], expires: i64) -> bool {
-    let Some(app) = app() else {
-        return false;
-    };
-    let leaves = app.epub;
-    let mut storage = [0usize; 24];
-    let platform = storage.as_mut_ptr().cast();
-    let mut services = MaybeUninit::<xp_core::book_io::key::Services>::uninit();
-    let result = unsafe {
-        (leaves.key_platform)(
-            platform,
-            KeyOperation::Begin as u8,
-            path.wire(),
-            services.as_mut_ptr().cast(),
-        );
-        let services = services.assume_init();
-        let result = xp_core::book_io::key::write_with_secret(key, expires, &services, |out| {
-            let mut secret = MaybeUninit::<Secret>::uninit();
-            (leaves.key_platform)(
-                platform,
-                KeyOperation::BorrowSecret as u8,
-                path.wire(),
-                secret.as_mut_ptr().cast(),
-            );
-            let secret = secret.assume_init();
-            let ok = crate::hal::secret::xp_hal_secret(secret.state, &secret.services, out);
-            (leaves.key_platform)(
-                platform,
-                KeyOperation::ReleaseSecret as u8,
-                path.wire(),
-                ptr::null_mut(),
-            );
-            ok
-        });
-        (leaves.key_platform)(
-            platform,
-            KeyOperation::End as u8,
-            abi::Text::from_bytes(b""),
-            ptr::null_mut(),
-        );
-        result
-    };
+    let result = crate::app::web_key::write(path.wire(), key, expires);
     if result == 2 {
         log(Log::WrapFailed, ptr::null(), ptr::null(), 0);
     }

@@ -47,10 +47,10 @@ const _: () = assert!(core::mem::align_of::<Queue>() == 4);
 
 #[repr(C)]
 pub struct JobServices {
-    files: *const Services,
-    time: unsafe extern "C" fn(*mut c_void) -> u32,
-    send: unsafe extern "C" fn(*mut c_void, u16, *const c_char),
-    diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, u32, Span, Span)>,
+    pub(super) files: *const Services,
+    pub(super) time: unsafe extern "C" fn(*mut c_void) -> u32,
+    pub(super) send: unsafe extern "C" fn(*mut c_void, u16, *const c_char),
+    pub(super) diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, u32, Span, Span)>,
 }
 #[repr(u32)]
 enum Event {

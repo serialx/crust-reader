@@ -35,6 +35,10 @@ fn result(n: i32) -> Io<i32> {
 }
 pub struct Network<C>(pub C);
 impl<C: Clock> Clock for Network<C> {
+    fn phase(&self, phase: xp_core::web_wire::session::Phase) {
+        self.0.phase(phase)
+    }
+
     fn now(&self) -> u32 {
         self.0.now()
     }

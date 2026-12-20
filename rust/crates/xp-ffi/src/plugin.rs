@@ -65,7 +65,7 @@ pub struct Text {
     replace: unsafe extern "C" fn(*mut c_void, usize, usize, Span),
 }
 #[repr(transparent)]
-pub struct Roots([*const c_char; 3]);
+pub struct Roots(pub(crate) [*const c_char; 3]);
 // Every entry points to an immutable static C string.
 unsafe impl Sync for Roots {}
 #[no_mangle]

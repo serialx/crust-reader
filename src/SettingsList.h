@@ -24,38 +24,33 @@
 #include "util/SlideSwitch.h"
 
 #ifdef XP_SD_FONT_CATALOG
-inline std::vector<std::string> copyFontFamilyNames(const ReaderFontCatalog* registry, const XpSdChoices* choices) {
+inline std::vector<std::string> copyFontFamilyNames(const XpSdChoices* choices) {
   std::vector<std::string> names;
-  const size_t count = choices ? choices->count : (registry ? registry->getFamilyCount() : 0);
+  const size_t count = choices->count;
   names.reserve(count);
   for (size_t i = 0; i < count; ++i) {
-    if (choices) {
-      const auto* record =
-          reinterpret_cast<const XpSdName*>(static_cast<const uint8_t*>(choices->names) + i * choices->stride);
-      const char* text =
-          record->capacity == 15 ? reinterpret_cast<const char*>(record->text.inline_bytes) : record->text.heap;
-      names.emplace_back(text, record->length);
-    } else {
-      const auto family = registry->family(i);
-      names.emplace_back(family->name, family->length);
-    }
+    const auto* record =
+        reinterpret_cast<const XpSdName*>(static_cast<const uint8_t*>(choices->names) + i * choices->stride);
+    const char* text =
+        record->capacity == 15 ? reinterpret_cast<const char*>(record->text.inline_bytes) : record->text.heap;
+    names.emplace_back(text, record->length);
   }
   return names;
 }
 #endif
 
 // Native UI owns labels and captured copies; Rust supplies ordered choices.
-inline SettingInfo buildFontFamilySetting(const ReaderFontCatalog* registry
+inline SettingInfo buildFontFamilySetting(const char* noto, const ReaderFontCatalog* registry
 #ifdef XP_SD_FONT_CATALOG
                                           ,
-                                          const XpSdChoices* choices = nullptr
+                                          const XpSdChoices* choices
 #endif
 ) {
   // Built-in font labels (StrId)
   std::vector<StrId> enumValues = {StrId::STR_NOTO_SANS};
   // Runtime string labels for SD card fonts
 #ifdef XP_SD_FONT_CATALOG
-  std::vector<std::string> enumStringValues = copyFontFamilyNames(registry, choices);
+  std::vector<std::string> enumStringValues = copyFontFamilyNames(choices);
 #else
   std::vector<std::string> enumStringValues;
   if (registry) {
@@ -76,7 +71,7 @@ inline SettingInfo buildFontFamilySetting(const ReaderFontCatalog* registry
   // with all options when SD fonts are present.
   std::vector<std::string> allStringValues;
   if (sdFontCount > 0) {
-    allStringValues.push_back(I18N.get(StrId::STR_NOTO_SANS));
+    allStringValues.push_back(noto);
     allStringValues.insert(allStringValues.end(), enumStringValues.begin(), enumStringValues.end());
   }
 
@@ -91,7 +86,7 @@ inline SettingInfo buildFontFamilySetting(const ReaderFontCatalog* registry
 
   // Capture registry families by copy for the lambdas
 #ifdef XP_SD_FONT_CATALOG
-  std::vector<std::string> sdFamilyNames = copyFontFamilyNames(registry, choices);
+  std::vector<std::string> sdFamilyNames = copyFontFamilyNames(choices);
 #else
   std::vector<std::string> sdFamilyNames;
   if (registry) {
@@ -147,9 +142,10 @@ inline SettingInfo buildFontSizeSetting(const ReaderFontCatalog* registry
   // this call, so they must not reference the registry.
   const std::vector<uint8_t> sizes =
 #ifdef XP_SD_FONT_CATALOG
-      choices ? readerFontPointSizes(*choices) :
+      readerFontPointSizes(*choices);
+#else
+      readerFontPointSizes(registry, SETTINGS.sdFontFamilyName);
 #endif
-              readerFontPointSizes(registry, SETTINGS.sdFontFamilyName);
 
   // Keep "pt" untranslated, as in the Rust Text Settings size labels.
   std::vector<std::string> labels;
@@ -183,7 +179,7 @@ inline SettingInfo buildFontSizeSetting(const ReaderFontCatalog* registry
 // name persists in SETTINGS.dictionaryName (saved/loaded manually in
 // CrossPointSettings::toJson/fromJson — the generic loop skips dynamic entries).
 inline constexpr char DICTIONARY_SETTING_KEY[] = "dictionaryName";
-inline SettingInfo buildDictionarySetting(const std::vector<DictionaryEntry>& dictionaries) {
+inline SettingInfo buildDictionarySetting(const std::vector<DictionaryEntry>& dictionaries, const char* none) {
   // Every listed folder name must fit the settings field whole: a name stored
   // cut short no longer names a folder, so its dictionary is never found.
   static_assert(sizeof(CrossPointSettings::dictionaryName) >= DictionaryRegistry::MAX_NAME_BYTES,
@@ -198,7 +194,7 @@ inline SettingInfo buildDictionarySetting(const std::vector<DictionaryEntry>& di
   s.key = DICTIONARY_SETTING_KEY;  // web settings API; persisted by name, not by the generic loop
   s.type = SettingType::ENUM;
   s.enumStringValues.reserve(folderNames.size() + 1);
-  s.enumStringValues.push_back(I18N.get(StrId::STR_NONE_OPT));
+  s.enumStringValues.push_back(none);
   s.enumStringValues.insert(s.enumStringValues.end(), folderNames.begin(), folderNames.end());
   s.category = StrId::STR_CAT_READER;
 
@@ -336,6 +332,7 @@ using SettingVisitor = void (*)(void* context, SettingInfo& info);
 // the callback; move from the descriptor to retain ownership. Its board conditions
 // must be fixed before settings load, or load and save would see different keys.
 void forEachBaseSetting(SettingVisitor visit, void* context);
+void forEachWebSetting(SettingVisitor visit, void* context);
 // Same order without the web-only KOReader accessors, which have no settings field.
 void forEachStoredSetting(SettingVisitor visit, void* context);
 
@@ -391,9 +388,9 @@ inline bool isHiddenOnDevice(const SettingInfo& s) {
 // wants(key) rejects are skipped before their options are built; wants gets
 // nullptr for entries without a key (actions). The visited entry is valid only
 // during the callback; move from it to keep it.
-template <typename Wants, typename Visit>
-void forEachSetting(const ReaderFontCatalog* registry, const std::vector<DictionaryEntry>* dictionaries, Wants wants,
-                    Visit visit
+template <bool native, typename Wants, typename Visit>
+void forEachSetting(const char* noto, const char* none, const ReaderFontCatalog* registry,
+                    const std::vector<DictionaryEntry>* dictionaries, Wants wants, Visit visit
 #ifdef XP_SD_FONT_CATALOG
                     ,
                     const XpSdChoices* choices = nullptr
@@ -403,7 +400,7 @@ void forEachSetting(const ReaderFontCatalog* registry, const std::vector<Diction
   const auto visitDictionary = [&] {
     dictionaryPending = false;
     if (!wants(DICTIONARY_SETTING_KEY)) return;
-    SettingInfo s = buildDictionarySetting(*dictionaries);
+    SettingInfo s = buildDictionarySetting(*dictionaries, none);
     visit(s);
   };
   auto each = [&](SettingInfo& s) {
@@ -416,10 +413,12 @@ void forEachSetting(const ReaderFontCatalog* registry, const std::vector<Diction
     if (!wants(s.key)) return;
     if (s.nameId == StrId::STR_FONT_FAMILY && (
 #ifdef XP_SD_FONT_CATALOG
-                                                  choices ? choices->count > 0 :
+                                                  choices->count > 0
+#else
+                                                  registry && registry->getFamilyCount() > 0
 #endif
-                                                          registry && registry->getFamilyCount() > 0)) {
-      s = buildFontFamilySetting(registry
+                                                  )) {
+      s = buildFontFamilySetting(noto, registry
 #ifdef XP_SD_FONT_CATALOG
                                  ,
                                  choices
@@ -435,7 +434,10 @@ void forEachSetting(const ReaderFontCatalog* registry, const std::vector<Diction
     }
     visit(s);
   };
-  forEachBaseSetting(each);
+  if constexpr (native)
+    forEachBaseSetting(each);
+  else
+    forEachWebSetting([](void* p, SettingInfo& s) { (*static_cast<decltype(each)*>(p))(s); }, &each);
   if (dictionaryPending) visitDictionary();
 }
 
@@ -450,8 +452,9 @@ inline std::vector<SettingInfo> getSettingsList(const ReaderFontCatalog* registr
   std::vector<SettingInfo> v;
   // Room for every base entry and the dictionary, so the list never reallocates.
   v.reserve(countBaseSettings() + (dictionaries && !dictionaries->empty() ? 1 : 0));
-  forEachSetting(
-      registry, dictionaries, [](const char*) { return true; }, [&v](SettingInfo& s) { v.push_back(std::move(s)); }
+  forEachSetting<true>(
+      I18N.get(StrId::STR_NOTO_SANS), I18N.get(StrId::STR_NONE_OPT), registry, dictionaries,
+      [](const char*) { return true; }, [&v](SettingInfo& s) { v.push_back(std::move(s)); }
 #ifdef XP_SD_FONT_CATALOG
       ,
       choices

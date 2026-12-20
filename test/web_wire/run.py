@@ -357,3 +357,11 @@ if __name__ == "__main__":
     ]
     compare(a.out, "H", cases)
     compare(a.out, "W", ws_cases())
+
+    from build import session, application
+    import production
+
+    session(a.out, a.packages, a.archive)
+    application(a.out, a.archive)
+    production.build(a.out, a.archive)
+    production.check(a.out)

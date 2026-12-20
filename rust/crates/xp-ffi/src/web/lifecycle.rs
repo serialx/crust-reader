@@ -83,6 +83,17 @@ struct Session<'a> {
 }
 // Matches the original function-static clock across server stop/start and instances.
 static LAST_DEBUG: AtomicU32 = AtomicU32::new(0);
+pub(super) fn network(mode: usize, station: impl FnOnce() -> bool) -> Option<bool> {
+    let sta = mode & 1 != 0 && station();
+    let ap = mode & 2 != 0;
+    (sta || ap).then_some(ap)
+}
+pub(super) fn debug_due(now: u32) -> bool {
+    now.wrapping_sub(LAST_DEBUG.load(Ordering::Relaxed)) > 10000
+}
+pub(super) fn debug_at(now: u32) {
+    LAST_DEBUG.store(now, Ordering::Relaxed)
+}
 impl Session<'_> {
     fn op(&self, op: Op) -> usize {
         unsafe { (self.services.operation)(self.ctx, op) }
@@ -112,14 +123,12 @@ impl Session<'_> {
             return;
         }
         let mode = self.op(Op::NetworkMode);
-        let sta = mode & 1 != 0 && self.op(Op::StaConnected) != 0;
-        let ap = mode & 2 != 0;
-        if !sta && !ap {
+        let Some(ap) = network(mode, || self.op(Op::StaConnected) != 0) else {
             unsafe {
                 (self.services.diagnostic)(self.ctx, Log::NoNetwork, mode as u32);
             }
             return;
-        }
+        };
         unsafe {
             (*self.state).ap_mode = ap;
         }
@@ -210,9 +219,9 @@ impl Session<'_> {
             return;
         }
         let now = self.op(Op::Clock) as u32;
-        if now.wrapping_sub(LAST_DEBUG.load(Ordering::Relaxed)) > 10000 {
+        if debug_due(now) {
             self.log(Log::Active);
-            LAST_DEBUG.store(self.op(Op::Clock) as u32, Ordering::Relaxed);
+            debug_at(self.op(Op::Clock) as u32);
         }
         self.op(Op::HttpPump);
         if self.op(Op::WsPresent) != 0 {

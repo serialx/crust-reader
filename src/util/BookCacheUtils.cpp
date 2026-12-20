@@ -77,9 +77,19 @@ static bool removeFileAndCache(const std::string& path) {
   return true;
 }
 
-void xp_web_clear_cache(const char* path) { clearBookCache(path); }
+void xp_web_clear_cache(const char* path, const char* cache, bool deleted) {
+  if (Storage.exists(cache) && !Storage.removeDir(cache)) {
+    if (deleted) {
+      LOG_ERR("BookCache", "Failed to clear cache after deleting book: %s", cache);
+    } else {
+      LOG_ERR("BookCache", "Failed to clear cache: %s", cache);
+    }
+  }
+  if (!deleted) {
+    LOG_DBG("BookCache", "Done checking metadata cache for: %s", path);
+  }
+}
 void xp_web_sleep_image_changed(const char* path) { sleepImageChanged(path); }
-bool xp_web_remove_file_and_cache(const char* path) { return removeFileAndCache(path); }
 
 bool removeBookFile(const std::string& path) {
   return removeFileAndCache(path) && ClippingStoreFacade::deleteForFilePath(path, "epub");

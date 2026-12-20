@@ -263,8 +263,10 @@ def check_relay(out):
         ):
             native.append(f"{2 + chunked} {size} {quota} {abort} 00\n")
             rust.append(f"L{chunked} {size} {quota} {abort or 100000}\n")
+
     def run(name, cases):
         return sp.check_output([out / name], input="".join(cases).encode()).splitlines()
+
     expected = run("http", native)
     actual = run("application", rust)
     assert len(expected) == len(actual) == 10
@@ -310,3 +312,8 @@ if __name__ == "__main__":
         check=True,
     )
     run(out)
+
+    import production
+
+    production.build(out, archive)
+    production.check(out)

@@ -4,6 +4,8 @@ pub(crate) mod abi;
 #[allow(dead_code, unused_imports)]
 mod bookmark_sync;
 mod bookmarks;
+#[cfg(not(feature = "app-test"))]
+pub(crate) mod web_key;
 // App-owned clipping storage shared by reader and retiring native callers.
 pub(crate) mod ble_ports;
 #[cfg(all(not(test), any(not(feature = "app-test"), feature = "chapter-test")))]
@@ -13,6 +15,7 @@ mod clippings;
 #[path = "clippings/facade.rs"]
 mod clippings_facade;
 pub(crate) use clippings_facade::move_web_book;
+
 #[allow(dead_code)]
 #[path = "clippings/native.rs"]
 mod clippings_native;
@@ -2181,3 +2184,12 @@ trait ControlScreen {
 }
 #[cfg(any(not(feature = "serial-control"), feature = "app-test"))]
 impl<T> ControlScreen for T {}
+
+#[cfg(all(feature = "sd-font-catalog", not(feature = "app-test"), not(test)))]
+pub(crate) mod web_services;
+
+#[cfg(feature = "web-session-test")]
+#[path = "../../../../../test/web_wire/resources.rs"]
+pub(crate) mod web_services;
+#[cfg(feature = "web-session-test")]
+pub(crate) use web_services as web_key;

@@ -114,7 +114,7 @@ fn split(s: &[u8], c: u8) -> Option<(&[u8], &[u8])> {
     let i = s.iter().position(|&b| b == c)?;
     Some((&s[..i], &s[i + 1..]))
 }
-fn decode(s: &[u8]) -> Result<Vec<u8>> {
+pub fn decode(s: &[u8]) -> Result<Vec<u8>> {
     let mut out = copy(s)?;
     let mut pos = 0;
     let mut i = 0;

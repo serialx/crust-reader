@@ -114,5 +114,9 @@ using StreamData = std::function<bool(const uint8_t* data, size_t len)>;
 int requestStream(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
                   const std::string& body, const Headers& headers, const StreamStart& onStart, const StreamData& onData,
                   bool& complete, const std::function<bool()>& shouldAbort = nullptr);
+// The calling Rust session already holds the radio guard.
+int requestStreamAwake(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
+                       const std::string& body, const Headers& headers, const StreamStart& onStart,
+                       const StreamData& onData, bool& complete, const std::function<bool()>& shouldAbort = nullptr);
 
 }  // namespace pluginhttp

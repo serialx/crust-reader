@@ -22,7 +22,7 @@ pub(super) fn fat_segment(segment: &[u8]) -> (&[u8], bool) {
     }
     (&segment[first..last], segment.get(first) == Some(&b'.'))
 }
-fn sensitive(path: &[u8], scratch: &mut [u8]) -> bool {
+pub(crate) fn sensitive(path: &[u8], scratch: &mut [u8]) -> bool {
     let mut written = 0;
     let mut depth = 0usize;
     for segment in path.split(|&b| b == b'/') {

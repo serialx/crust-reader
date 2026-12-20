@@ -1036,3 +1036,123 @@ owned xp_native_simple_band_prepare xp_image_row image # Process each decoded co
 owned xp_native_simple_band_prepare xp_png_dimensions image # Read PNG dimensions through the decoder vtable.
 owned xp_native_simple_band_prepare xp_png_render image # Decode the PNG cover.
 owned xp_native_simple_band_prepare xp_font_frame_end font_runtime # Release the detached preview scan after sleep replay.
+
+# W3 inbound server. All buffer loans end on return.
+import XP_WEB_PAGES # Immutable compressed asset spans and tags. No functions.
+import hal_web_accept # lwIP socket operation. No Rust callback.
+import hal_web_available # lwIP socket operation. No Rust callback.
+import hal_web_close # lwIP socket operation. No Rust callback.
+import hal_web_connected # lwIP socket operation. No Rust callback.
+import hal_web_copy_file # lwIP socket operation. No Rust callback.
+import hal_web_listen # lwIP socket operation. No Rust callback.
+import hal_web_no_delay # lwIP socket operation. No Rust callback.
+import hal_web_readable # lwIP socket operation. No Rust callback.
+import hal_web_receive # lwIP socket operation. No Rust callback.
+import hal_web_receive_from # lwIP socket operation. No Rust callback.
+import hal_web_send # lwIP socket operation. No Rust callback.
+import hal_web_send_to # lwIP socket operation. No Rust callback.
+import hal_web_shutdown # lwIP socket operation. No Rust callback.
+import hal_web_udp # lwIP socket operation. No Rust callback.
+import xp_web_api # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_board # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_capabilities # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_choices # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_clear_cache # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_config_log # Native diagnostic only.
+import xp_web_cpfont_valid # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_crypto_buffer # Existing synchronous SDK crypto operation or buffer loan.
+import xp_web_crypto_call # Existing synchronous SDK crypto operation or buffer loan.
+import xp_web_crypto_clear # Existing synchronous SDK crypto operation or buffer loan.
+import xp_web_crypto_delete # Existing synchronous SDK crypto operation or buffer loan.
+import xp_web_crypto_encode # Existing synchronous SDK crypto operation or buffer loan.
+import xp_web_crypto_error # Existing synchronous SDK crypto operation or buffer loan.
+import xp_web_crypto_init # Existing synchronous SDK crypto operation or buffer loan.
+import xp_web_crypto_new # Existing synchronous SDK crypto operation or buffer loan.
+import xp_web_crypto_oom # Existing synchronous SDK crypto operation or buffer loan.
+import xp_web_crypto_output # Existing synchronous SDK crypto operation or buffer loan.
+import xp_web_crypto_password # Existing synchronous SDK crypto operation or buffer loan.
+import xp_web_decode # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_delay # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_family # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_family_create # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_family_remove # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_family_valid # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_fetch_configure # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_fetch_directory # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_fetch_log # Native diagnostic only.
+import xp_web_fetch_path # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_fetch_prepare # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_fetch_run # Existing synchronous outbound TLS operation. See callback loan below.
+import xp_web_file_digest # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_file_log # Native diagnostic only.
+import xp_web_font_log # Native diagnostic only.
+import xp_web_font_registry # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_heap # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_hostname # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_ip # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_life_log # Server lifecycle and heap diagnostics only.
+import xp_web_job_log # Native diagnostic only.
+import xp_web_manifest # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_option # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_plugin_log # Native diagnostic only.
+import xp_web_plugins_delete # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_plugins_enabled # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_plugins_new # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_radio_mode # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_relay_header # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_relay_prepare # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_relay_stream # Existing synchronous outbound TLS operation. See callback loan below.
+import xp_web_rssi # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_sample_back # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_scan_begin # Native output storage for the existing scan operations.
+import xp_web_scan_finish # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_scan_keep # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_scan_sample # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_schema_collect # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_schema_delete # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_schema_new # Native output storage for the existing scan operations.
+import xp_web_sd_append # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_available # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_close # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_create # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_directory # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_ensure # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_exclusive # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_exists # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_flush # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_is_dir # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_mkdir # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_name # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_next # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_open # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_opened # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_read_open # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_remove # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_replace # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_rmdir # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_size # Physical storage operation on a pinned HAL file or path.
+import xp_web_sd_write # Physical storage operation on a pinned HAL file or path.
+import xp_web_serial # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_set_setting # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_setting # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_sha1 # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_sha256 # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_show_hidden # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_sleep_image_changed # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_station_connected # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_ticks # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_tls_delete # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_tls_header # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_tls_new # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_transfer_log # Native diagnostic only.
+import xp_web_transport_error # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_vector_valid # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_vectors # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_version # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_watchdog # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_wifi_awake # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_yield # Loop-task hardware or SDK operation. No re-entry.
+callback xp_web_schema_new # Writes a native dictionary scan descriptor. No Rust function is passed in.
+callback xp_web_scan_begin # Writes a native plugin scan descriptor. No Rust function is passed in.
+callback xp_web_relay_stream # Existing XpRelayPush loan. The status and headers are valid only during the first call. No retained sink.
+callback xp_web_fetch_run # Existing XpWebFetchSink loan for this synchronous resumable download. No retained client or context.

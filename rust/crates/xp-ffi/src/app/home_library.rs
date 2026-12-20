@@ -138,6 +138,10 @@ pub(super) fn build(setup: abi::LibraryRebuild, metadata: bool, stats: &mut Stat
     })
 }
 
+pub(super) fn mark_dirty(setup: abi::LibraryRebuild) {
+    with_services(setup, |api, dirty, _| builder::dirty(api, dirty, 1));
+}
+
 pub(super) fn dirty(setup: abi::LibraryRebuild) -> bool {
     with_services(setup, |api, dirty, _| builder::dirty(api, dirty, 0))
 }

@@ -389,7 +389,7 @@ struct PluginCatalogActivity {
 };
 """
 
-catalog = (ROOT / "src/activities/CatalogActivity.cpp").read_text()
+catalog = (ROOT / "test/plugin_catalog/native/activities/CatalogActivity.cpp").read_text()
 start = catalog.index("void CatalogActivity::finishDownload(")
 requests += "\n" + catalog[start:catalog.index("\n}", start) + 2]
 

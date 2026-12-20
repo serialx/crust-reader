@@ -80,7 +80,8 @@ struct FontDownloadActivity:RustActivityAdapter {
 };
 '''
 code+=method('src/activities/settings/FontDownloadActivity.cpp','FontDownloadActivity::enterGroup(')
-for name,path in [('CatalogUiActivity','src/activities/CatalogUiActivity.cpp'),('UpdateUiActivity','src/activities/settings/UpdateUiActivity.cpp')]:
+catalog='test/plugin_catalog/native/activities/CatalogUiActivity.cpp' if SOURCE==ROOT else 'src/activities/CatalogUiActivity.cpp'
+for name,path in [('CatalogUiActivity',catalog),('UpdateUiActivity','src/activities/settings/UpdateUiActivity.cpp')]:
  names=['render','loop','rustSceneFailed','rustPublished','cancelRejectedInput','updateRust','applyRustEffect','rustInterest']
  if name=='CatalogUiActivity':
   names.remove('rustPublished');names.remove('rustSceneFailed')

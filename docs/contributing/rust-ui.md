@@ -17,8 +17,8 @@ deferred actions, global navigation and loop dispatch.
 The scene interface is `rust/crates/xp-ffi/include/xp_ui.h:8` (ABI version 2).
 The [full-screen message](../../rust/crates/xp-ffi/src/app/dialog.rs) copies the text on launch and paints synchronously on entry.
 The [XTC chapter picker](../../rust/crates/xp-ffi/src/app/epub/xtc/chapters.rs) owns a stateful list.
-`SettingsUiActivity`, `UpdateUiActivity` and `CatalogUiActivity` share bindings
-within their families. Network screens other than mode
+The [catalog shell](../../rust/crates/xp-ffi/src/app/catalog/shell.rs) handles OPDS, plugins and Hub.
+`SettingsUiActivity` and `UpdateUiActivity` share bindings within their families. Network screens other than mode
 and Wi-Fi selection use `RustActivityAdapter` with their Rust models and native
 resource bindings.
 Home calls its Rust model and view directly and has no native activity class.

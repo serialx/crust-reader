@@ -1,4 +1,4 @@
-"""Exercise production arena failure paths with a busy panel."""
+"""Exercise frozen native arena failure paths with a busy panel."""
 import pathlib
 import subprocess
 import tempfile
@@ -18,7 +18,7 @@ def method(source, name):
 
 class Adapter(unittest.TestCase):
     def test_growth_failure_can_retry_without_overlap(self):
-        source = (ROOT/'src/activities/CatalogUiActivity.cpp').read_text()
+        source = (ROOT/'test/plugin_catalog/native/activities/CatalogUiActivity.cpp').read_text()
         reserve = method(source, '::reserveCommands(')
         build = method(source, '::buildCatalogScene(')
         # The entry guards are the production retry path; later layout is mocked.
@@ -56,7 +56,7 @@ int main(){
         self.compile_run(fixture)
 
     def test_resource_lifetime_and_panel_independence(self):
-        source = (ROOT/'src/activities/CatalogUiActivity.cpp').read_text()
+        source = (ROOT/'test/plugin_catalog/native/activities/CatalogUiActivity.cpp').read_text()
         render = method(source, '::render(')
         fixture = r"""
 #include <cassert>

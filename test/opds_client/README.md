@@ -7,7 +7,10 @@ use synthetic replies. No socket, account, device or SD card is needed.
 The SDK path uses OpdsClient, OpdsHttpTransport and HttpDownloader with
 the native browser steps copied from `OpdsBookBrowserActivity.cpp` at
 f02a9e88d: onEnter's set-up, fetchFeed with persistTokens, and
-downloadBook's loop through `CatalogActivity::downloadFile`. The Rust path
+downloadBook's loop through `CatalogActivity::downloadFile`. The loop in
+`Oracle.cpp` stays pinned to that revision. The later [native catalog
+reference](../plugin_catalog/native/activities/CatalogActivity.cpp) is used
+by the UI tests. The Rust path
 compiles the shipping browser steps unchanged:
 `app/catalog/opds/requests.rs` (the server copy and token key, the client
 set-up of `Opds::connect`, `fetch` with the token write, and

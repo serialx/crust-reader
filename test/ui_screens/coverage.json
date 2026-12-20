@@ -34,29 +34,6 @@
       "reason": "No separate activity entry; exercised through its concrete callers."
     },
     {
-      "source": "src/activities/CatalogActivity.cpp",
-      "status": "shared-implementation",
-      "reason": "Not linked into firmware: the plugin catalog and Hub run on the Rust catalog shell. Kept as the native reference of the host catalog oracles (test/ui_catalog, test/opds_client); the groups are the screens it once drew.",
-      "groups": [
-        "fixture-plugin-browse",
-        "fixture-plugin-xml",
-        "fixture-plugin-lists",
-        "fixture-plugin-empty",
-        "fixture-plugin-error",
-        "fixture-plugin-loading",
-        "fixture-plugin-wifi",
-        "fixture-plugin-search",
-        "fixture-plugin-download",
-        "fixture-plugin-done",
-        "fixture-plugin-no-token",
-        "fixture-plugin-auth",
-        "fixture-hub-download",
-        "fixture-hub-done",
-        "fixture-hub-error",
-        "fixture-hub-loading"
-      ]
-    },
-    {
       "source": "rust/crates/xp-ffi/src/app/startup.rs",
       "status": "captured",
       "groups": [
@@ -768,24 +745,22 @@
       "reason": "Shared settings-family Rust scene binding and ABI layout checks."
     },
     {
-      "source": "src/activities/CatalogUiActivity.cpp",
-      "status": "shared-implementation",
-      "reason": "Not linked into firmware: the plugin catalog and Hub run on the Rust catalog shell. Kept as the native reference of the host catalog oracles (test/ui_catalog); the groups are the screens it once drew.",
-      "groups": [
-        "fixture-opds-browse",
-        "fixture-opds-empty",
-        "fixture-opds-error",
-        "fixture-opds-loading",
-        "fixture-opds-download",
-        "fixture-opds-bytes",
-        "fixture-opds-auth"
-      ]
-    },
-    {
       "source": "src/activities/CatalogPhysical.cpp",
       "status": "shared-implementation",
       "reason": "Native leaves of the Rust catalog shell (rust/crates/xp-ffi/src/app/catalog/shell.rs): layout and theme facts, radio and heap facts, transfer storage, buffered header, page icon and QR paint, and the download window. The OPDS browser and the plugin catalog and Hub link them when they run on the shell; network transactions are not exercised.",
       "groups": [
+        "fixture-plugin-browse",
+        "fixture-plugin-xml",
+        "fixture-plugin-lists",
+        "fixture-plugin-empty",
+        "fixture-plugin-error",
+        "fixture-plugin-loading",
+        "fixture-plugin-wifi",
+        "fixture-plugin-search",
+        "fixture-plugin-download",
+        "fixture-plugin-done",
+        "fixture-plugin-no-token",
+        "fixture-plugin-auth",
         "fixture-opds-browse",
         "fixture-opds-empty",
         "fixture-opds-error",

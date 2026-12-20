@@ -19,3 +19,6 @@ void I18n::setLanguage(Language lang) {
 const char* I18n::getLanguageName(Language lang) const { return xp_i18n_language_name(static_cast<uint8_t>(lang)); }
 
 Language I18n::languageFromCode(const char* code) { return static_cast<Language>(xp_i18n_language_from_code(code)); }
+
+// Keep the retired catalog label in stripped builds so later string IDs stay stable.
+static_assert(static_cast<uint16_t>(StrId::STR_NO_SERVERS) + 1 == static_cast<uint16_t>(StrId::STR_DELETE_SERVER));

@@ -1,4 +1,4 @@
-"""Production catalog callbacks, linked to the real Rust state machine.
+"""Frozen native catalog callbacks, linked to the real Rust state machine.
 
 CATALOG_SOURCE_REVISION replays the C++ callbacks from a Git revision so the
 regressions can also be demonstrated against the pre-fix firmware.
@@ -23,6 +23,11 @@ def source(path):
     if revision:
         return subprocess.check_output(['git', 'show', f'{revision}:{path}'], cwd=ROOT, text=True)
     return (ROOT / path).read_text()
+
+
+def catalog_source(name):
+    folder = 'src/activities' if os.environ.get('CATALOG_SOURCE_REVISION') else 'test/plugin_catalog/native/activities'
+    return source(f'{folder}/{name}.cpp')
 
 
 def server_oracle():
@@ -54,7 +59,7 @@ class Review(unittest.TestCase):
         self.compile_run((ROOT / 'test/ui_catalog/presentation.inc').read_text())
 
     def test_network_children_and_transfers(self):
-        catalog = source('src/activities/CatalogActivity.cpp')
+        catalog = catalog_source('CatalogActivity')
         names = ['onExit', 'checkAndConnectWifi', 'transition', 'launchWifiSelection',
                  'wifiSelectionCancelled', 'launchSearch', 'catalogEffect', 'beginDownload',
                  'onDownloadProgress', 'downloadFile', 'finishDownload']
@@ -65,7 +70,7 @@ class Review(unittest.TestCase):
         self.compile_run(fixture.replace('// NETWORK_METHODS', '\n'.join(callbacks)))
 
     def test_popup_open_orders_publication_without_waiting_for_panel(self):
-        ui = source('src/activities/CatalogUiActivity.cpp')
+        ui = catalog_source('CatalogUiActivity')
         plugin = source('test/plugin_catalog/native/PluginCatalogActivity.cpp')
         render = '\n'.join(method(ui, '::' + name + '(') for name in
                            ['render', 'updateRust', 'publishCatalogScene', 'closeRouting'])
@@ -90,7 +95,7 @@ class Review(unittest.TestCase):
         self.compile_run(fixture.replace('// SERVER_METHODS', methods), browser_oom=True)
 
     def test_server_reload_cannot_publish_old_row_hits(self):
-        ui = source('src/activities/CatalogUiActivity.cpp')
+        ui = catalog_source('CatalogUiActivity')
         server = server_oracle()
         fixture = (ROOT / 'test/ui_catalog/publication_fixture.inc').read_text().split('struct PluginCatalogActivity:')[0]
         build = method(ui, '::buildCatalogScene(')
@@ -129,7 +134,7 @@ int main(){
         self.compile_run(fixture)
 
     def test_sdk_long_press_routes_only_published_rows(self):
-        cpp = source('src/activities/CatalogUiActivity.cpp')
+        cpp = catalog_source('CatalogUiActivity')
         callbacks = '\n'.join(method(cpp, '::' + name + '(') for name in
                               ['updateRust', 'applyRustEffect', 'publishCatalogScene'])
         self.compile_run(r"""
@@ -191,7 +196,7 @@ int main(){
     def test_sdk_contacts_retain_original_owner(self):
         sdk = (ROOT / 'freeink-sdk/libs/hardware/InputManager/src/InputManager.cpp').read_text()
         mapped = source('src/MappedInputManager.cpp')
-        ui = source('src/activities/CatalogUiActivity.cpp')
+        ui = catalog_source('CatalogUiActivity')
         snapshot = method(source('src/components/UiAppHelpers.h'), 'inline freeink::ui::InputSnapshot touchSnapshotFrom(')
         sdk_methods = '\n'.join(method(sdk, '::' + name + '(') for name in
                                 ['serviceTouch', 'wasTouchTap', 'wasTouchLongPress', 'suppressTouchContact',

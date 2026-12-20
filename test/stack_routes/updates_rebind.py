@@ -1,0 +1,130 @@
+"""Follow the four update screens from their Session dispatch to the original leaves."""
+from plugin_catalog_rebind import ENGINE, TRANSFER, POLL, NATIVE_PROGRESS, progress_tail
+
+SESSION = "<xp_ffi::app::updates::Screen as xp_ffi::app::Session>::"
+OWNER = "<xp_ffi::app::updates::Screen>::"
+PAINT = "xp_ffi::app::updates::paint::"
+SOURCE = "rust/crates/xp-ffi/src/app/updates/mod.rs: impl Session for Screen"
+LOOP = "<xp_ffi::app::App>::activity_loop"
+
+
+def entry(chain, bind):
+    bind(LOOP, SESSION + "input", SOURCE)
+    return chain[:chain.index(LOOP)+1] + [SESSION + "input", OWNER + "dispatch"]
+
+
+def screen(chain, label, routes, one, bind, blocks):
+    if label.startswith("o4b-definition-render-deep-"):
+        # The conservative resource target of the shared raster now belongs to the canvas.
+        for i, n in enumerate(chain):
+            if n.startswith("UpdateUiActivity::rustResources("):
+                chain[i] = n.replace("UpdateUiActivity", "UpdateCanvas")
+                bind(chain[i-1], chain[i], "UpdateCanvas.cpp: rustResources")
+        return False
+    if not label.startswith("native-update"):
+        return False
+    if LOOP in chain:
+        path = entry(chain, bind)
+        if label.endswith("retry-request"):
+            path.append("xp_ffi::app::request_update")
+        elif label.endswith("failed-back"):
+            path.append("<xp_ui::updates::state::State>::input")
+        chain[:] = path
+        return True
+    bind("xp_app_render", SESSION + "render", SOURCE)
+    draw = chain[:chain.index("xp_app_render")+1] + [SESSION + "render", OWNER + "draw"]
+    build = draw + [OWNER + "build"]
+    if "xp_ui_updates_view" in chain:
+        chain[:] = build + ["xp_ui::updates::ffi::build"] + chain[chain.index("xp_ui_updates_view")+1:]
+        if "xp_native_width" in chain:
+            height = PAINT + "height"
+            host = one("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::height")
+            via = [k for k in blocks if k.startswith("OUTLINED_FUNCTION_") and
+                   f"<{k}>" in blocks[height] and f"<{host}>" in blocks[k]]
+            j = next(i for i,n in enumerate(chain) if n.startswith("UpdateUiActivity::resources("))
+            bind(chain[j-1], height, "updates/paint.rs: Services.rows.height")
+            suffix = routes["owned-menu-measure-sd-open"]["segments"]
+            chain[j:chain.index("xp_native_width")] = [height, *via, host] + suffix[
+                suffix.index("<xp_ffi::app::abi::Resources>::wrapped_height"):suffix.index("xp_native_width")]
+    elif label.endswith("allocation"):
+        chain[:] = build + ["xp_update_layout", one("UpdateCanvas::layout(")] + chain[chain.index("snprintf"):]
+    elif label.endswith("release-text"):
+        i = next(i for i,n in enumerate(chain) if "::releaseText(" in n)
+        chain[:] = draw + ["xp_update_unlend", "UpdateCanvas::releaseText()"] + chain[i+1:]
+    elif label.endswith("refresh"):
+        refresh = one("rustAppResources(", "::{lambda(unsigned char)#1}::_FUN")
+        bind(draw[-1], refresh, "updates/paint.rs: app.resources.refresh")
+        chain[:] = draw + [refresh, chain[-1]]
+    elif label.endswith(("publish", "current-revision")):
+        chain[:] = draw + ["xp_ui::updates::ffi::publish"]
+    elif label.endswith("reject"):
+        chain[:] = draw + ["<xp_ffi::app::updates::model::Model>::reject"]
+    elif label.endswith("stale-repaint"):
+        chain[:] = draw + ["xp_ffi::app::request_update"]
+    else:
+        assert "xp_ui_render" in chain, label
+        return False
+    return True
+
+
+def http(routes, bind, proof):
+    source = "rust/crates/xp-ffi/src/app/catalog/shell/transfer.rs: update_get"
+    recorded = {}
+    for label, row in routes.items():
+        chain = row["segments"]
+        if not label.startswith("http-") or not any(n.startswith("UpdateUiActivity::") for n in chain):
+            continue
+        recorded[label] = chain[:]
+        path = entry(chain, bind) + [OWNER + "action"]
+        if "xp_ota_install" in chain:
+            path.extend([OWNER + "install", OWNER + "install_job", "xp_ota_install", TRANSFER + "ota_fetch"])
+            bind("xp_ota_install", path[-1], "updates/jobs.rs: job.api.fetch")
+        else:
+            assert any(n.startswith("FontDownloadActivity::") for n in chain)
+            path.extend([OWNER + "download", TRANSFER + "font_get"])
+        tail = chain[chain.index(ENGINE):]
+        for i, name in enumerate(tail):
+            if name == NATIVE_PROGRESS:
+                progress = TRANSFER + "font_get::progress"
+                bind(tail[i-1], progress, source)
+                bind(progress, POLL, "updates/fonts.rs: Screen::pump")
+                rest = tail[i+2:]
+                via = [POLL, *rest[1:]] if rest[1:2] == ["MappedInputManager::pollRaw() const"] else progress_tail(rest)
+                tail[i:] = [progress, *via]
+                break
+            if name.startswith("(anonymous namespace)::sink("):
+                # OTA consumes image bytes directly, with no std::function wrapper.
+                receive = TRANSFER + "ota_fetch::receive"
+                bind(tail[i-1], receive, source)
+                bind(receive, "xp_ffi::ota::image_chunk", "ota.rs: xp_ota_install")
+                tail[i:] = [receive, "xp_ffi::ota::image_chunk"]
+                break
+            if name.startswith("(anonymous namespace)::headerAt("):
+                bind(tail[i-1], TRANSFER + "no_headers", source)
+                tail[i:] = [TRANSFER + "no_headers"]
+                break
+        chain[:] = path + [TRANSFER + "update_get", *tail]
+    assert len(recorded) == 114, len(recorded)
+    proof["updates replaced HTTP paths"] = recorded
+
+    # These two HttpDownloader shims had previously remained linked for
+    # updates. OPDS has no progress slot, and the catalog header adapters
+    # each read their own Rust storage (the two shell thunks can fold).
+    for label, row in routes.items():
+        chain = row["segments"]
+        if not label.startswith("http-"):
+            continue
+        for i, name in enumerate(chain):
+            if name == NATIVE_PROGRESS:
+                assert chain[-1] == name and any("load_cover" in n for n in chain)
+                chain.pop()
+                break
+            if name.startswith("(anonymous namespace)::headerAt("):
+                if any("http_transfer::opds::Http" in n for n in chain):
+                    target = "xp_ffi::http_transfer::opds::header_at"
+                else:
+                    assert any("install_file" in n for n in chain)
+                    target = TRANSFER + "header_at::<xp_ffi::app::catalog::hub::Hub>"
+                bind(chain[i-1], target, "http_transfer/opds.rs and catalog/shell/transfer.rs: header_at")
+                chain[i:] = [target]
+                break

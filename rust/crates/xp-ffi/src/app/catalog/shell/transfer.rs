@@ -165,3 +165,114 @@ unsafe fn send<S: Screen>(shell: &Shell<S>, t: &mut Transfer<'_>, post: bool) ->
     drop(context);
     result
 }
+
+// Same file GET as HttpDownloader. Manifest redirects must stay on TLS.
+// The caller owns the cancel flag and progress receiver through transfer.
+#[inline(never)]
+pub(in crate::app) unsafe fn font_get(
+    screen: &crate::app::updates::Screen,
+    url: &[u8],
+    dest: &[u8],
+    asset: bool,
+) -> u32 {
+    unsafe extern "C" fn progress(p: *mut c_void, n: usize, total: usize) {
+        (&*p.cast::<crate::app::updates::Screen>()).pump(n as u32, total as u32)
+    }
+    let consumer = Consumer {
+        context: ptr::from_ref(screen).cast_mut().cast(),
+        header_count: 0,
+        header_at: no_headers,
+        sink: None,
+        progress: asset.then_some(progress),
+    };
+    update_get(
+        &consumer,
+        url,
+        dest,
+        Kind::Download,
+        if asset {
+            screen.cancel.as_ptr()
+        } else {
+            ptr::null()
+        },
+        asset,
+    )
+}
+
+pub(in crate::app) unsafe extern "C" fn ota_fetch(
+    owner: *mut c_void,
+    release: bool,
+    sink: crate::ota::Sink,
+    ctx: *mut c_void,
+) -> bool {
+    extern "C" {
+        fn xp_update_ota_url(p: *mut c_void, release: bool) -> *const core::ffi::c_char;
+    }
+    struct Receiver(crate::ota::Sink, *mut c_void);
+    unsafe extern "C" fn receive(p: *mut c_void, b: Bytes) -> bool {
+        let r = &*p.cast::<Receiver>();
+        (r.0)(r.1, b.data, b.length)
+    }
+    let url = core::ffi::CStr::from_ptr(xp_update_ota_url(owner, release));
+    let mut r = Receiver(sink, ctx);
+    let consumer = Consumer {
+        context: ptr::from_mut(&mut r).cast(),
+        header_count: 0,
+        header_at: no_headers,
+        sink: Some(receive),
+        progress: None,
+    };
+    update_get(
+        &consumer,
+        url.to_bytes(),
+        b"",
+        Kind::Fetch,
+        ptr::null(),
+        false,
+    ) == 0
+}
+unsafe extern "C" fn no_headers(_: *mut c_void, _: usize, _: *mut NativeText, _: *mut NativeText) {}
+
+#[inline(never)]
+unsafe fn update_get(
+    consumer: &Consumer,
+    url: &[u8],
+    dest: &[u8],
+    kind: Kind,
+    cancel_flag: *const bool,
+    downgrade_redirects: bool,
+) -> u32 {
+    let leaves = &*(XP_READER_SYNC.http)();
+    let slots = text::slots::<4>();
+    let pool = Pool::new(&*leaves.text, &slots);
+    let url = pool.copy(Bytes::from_slice(url));
+    let dest = pool.copy(Bytes::from_slice(dest));
+    let user = pool.empty();
+    let password = pool.empty();
+    let mut storage = MaybeUninit::<Storage>::uninit();
+    let mut lent = physical::Transfer {
+        client: ptr::null_mut(),
+        file: ptr::null_mut(),
+    };
+    (PHYSICAL.transfer_init)(storage.as_mut_ptr().cast(), &mut lent, 0);
+    let mut status = 0;
+    let mut redirected = false;
+    let request = Request {
+        kind,
+        url: url.native(),
+        destination: dest.native(),
+        username: user.native(),
+        password: password.native(),
+        consumer,
+        cancel_flag,
+        last_status: &mut status,
+        last_redirected: &mut redirected,
+        downgrade_redirects,
+        client_storage: lent.client,
+        file_storage: lent.file,
+        ..core::mem::zeroed()
+    };
+    let result = transfer(&request, leaves);
+    (PHYSICAL.transfer_destroy)(storage.as_mut_ptr().cast());
+    result
+}

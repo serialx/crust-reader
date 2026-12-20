@@ -90,6 +90,8 @@ mod sync;
 #[cfg(test)]
 mod test_resources;
 mod text_fit;
+#[cfg(not(feature = "app-test"))]
+mod updates;
 // The full host archive has the font catalog for pixel comparisons. The Home owner
 // fixture includes this module with stub fonts and intercepts commands at text_draw.
 #[cfg(all(not(test), any(not(feature = "app-test"), feature = "sd-font-catalog")))]
@@ -1370,7 +1372,8 @@ impl Services<Owner> for App {
             #[cfg(not(feature = "app-test"))]
             (
                 Target::Session(session),
-                result @ (ActivityResult::Legacy(_)
+                result @ (ActivityResult::Firmware(_)
+                | ActivityResult::Legacy(_)
                 | ActivityResult::TextClosed
                 | ActivityResult::SectionComplete),
             ) => unsafe { session.as_ref() }.returned(self, result),

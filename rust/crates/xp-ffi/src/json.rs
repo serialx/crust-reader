@@ -6,15 +6,15 @@ use xp_core::json::reader::{self, Error, Kind, Read, StringPolicy, Visitor};
 pub struct Source {
     ctx: *mut c_void,
     read: unsafe extern "C" fn(*mut c_void, usize, *mut u8, usize) -> bool,
-    size: usize,
+    pub(crate) size: usize,
 }
 
 #[derive(Clone, Copy, Default)]
 #[repr(C)]
 pub struct Span {
-    begin: usize,
-    end: usize,
-    kind: u32,
+    pub(crate) begin: usize,
+    pub(crate) end: usize,
+    pub(crate) kind: u32,
 }
 
 impl Span {

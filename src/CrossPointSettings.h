@@ -452,6 +452,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // the only set a built-in family ships — otherwise the settings UI would keep
   // offering a size nothing renders at. Both fields are persisted in one write.
   void clearSdFontFamily();
+  void resetSdFontFamily();  // Caller saves settings after the mutation.
 
   // Resolved status-bar composition. Consumers read the spec; only settings
   // editors read the raw fields.

@@ -1,4 +1,4 @@
-"""Compare current service bindings + real Rust policy with the frozen C++ effects."""
+"""Compare frozen service bindings + real Rust policy with the frozen C++ effects."""
 from pathlib import Path
 import argparse
 import difflib
@@ -11,9 +11,15 @@ ROOT = HERE.parents[1]
 NAMES = ['OtaUpdate', 'SdFirmwareUpdate', 'ClearCache', 'FontDownload']
 EXCLUDE = {'fetchAndParseManifest', 'parseManifest', 'checkInstalledFamilies', 'internString', 'computeFileCrc32', 'rebuildRowItems', 'rebuildGroupRowItems', 'rebuildFamilyRowItems', 'prepareRows', 'row'}
 
+def read(source, name):
+    if source == ROOT / "src/activities/settings":
+        return (HERE / "native_oracle" / (name + ".txt")).read_text()
+    return (source / name).read_text()
+
+
 def input_host(source, extra=""):
     from test_failure_bridge import method
-    bridge = (source/'UpdateUiActivity.cpp').read_text()
+    bridge = read(source, 'UpdateUiActivity.cpp')
     host = (HERE/'candidate_host.inc').read_text()
     host = host.replace('struct UpdateUiActivity:Activity {', '''
     namespace haptic_feedback { void touchAction(bool) {} }
@@ -37,7 +43,7 @@ def filtered(data):
 def run(source, library, extra_cases=None, expected=None, host=None):
     headers, methods = [], []
     for name in NAMES:
-        h = (source / f'{name}Activity.h').read_text()
+        h = read(source, f'{name}Activity.h')
         if name == 'FontDownload':
             a, b = h.index('// JSON schema'), h.index('class FontDownloadActivity')
             h = h[:a] + '#define FONT_MANIFEST_URL "manifest"\n' + h[b:]
@@ -45,7 +51,7 @@ def run(source, library, extra_cases=None, expected=None, host=None):
         # Class-default private fields are also inspected by the fixtures.
         h = h.replace('public UpdateUiActivity {', 'public UpdateUiActivity {\n public:')
         headers.append(h)
-        cpp = (source / f'{name}Activity.cpp').read_text()
+        cpp = read(source, f'{name}Activity.cpp')
         starts = list(re.finditer(r'^(?:[\w:<>&*]+(?:\s+[\w:<>&*]+)*\s+)?'+name+r'Activity::[\w~]+\(', cpp, re.M))
         for i, match in enumerate(starts):
             text = cpp[match.start():starts[i+1].start() if i+1<len(starts) else len(cpp)]
@@ -72,6 +78,14 @@ def run(source, library, extra_cases=None, expected=None, host=None):
     cases=cases.replace('a.model.file_index,','size_t(a.model.file_index),')
     text=(HERE/'effects.cpp').read_text().replace('// LABELS',defines).replace('// ORIGINAL',((HERE/'candidate_host.inc').read_text() if host is None else host)+'\n'+bodies).replace('// CASES',cases)
     text=text.replace('__DATE__','"Oct 29 2026"').replace('__TIME__','"00:00:00"')
+    if 'SCRIPTED_IMAGE' in cases:
+        text = text.replace('struct OtaUpdater {', (HERE/'scripted.inc').read_text()+'\nstruct OtaUpdater {')
+        for service, key, value, end in [('ota','ota.install','p','otaInstall'),('firmware','firmware.flash %s revalidate','n','flash')]:
+            at = text.index(';', text.index('record("'+key))+1
+            text = text[:at]+'ScriptedImage image('+str(service=='firmware').lower()+');'+text[at:]
+            text = text.replace('record("'+service+'.progress', 'image.advance('+value+'); record("'+service+'.progress')
+            at = text.index('return ',text.index('panelBusy = false;',at))
+            text = text[:at]+'image.finish(!cfg.'+end+');'+text[at:]
     with tempfile.TemporaryDirectory() as directory:
         cpp,exe=Path(directory)/'candidate.cpp',Path(directory)/'candidate'
         cpp.write_text(text)

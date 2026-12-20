@@ -1,13 +1,9 @@
 #include "OtaUpdater.h"
 
-// clang-format off
-// HttpDownloader must precede ESP headers (Arduino/SdFat and lwip macros).
-#include "HttpDownloader.h"
 #include <Logging.h>
 #include <Memory.h>
 #include <ReleaseJsonParser.h>
 #include <esp_ota_ops.h>
-// clang-format on
 
 #include "FirmwareBoardTag.h"
 #include "FirmwareFlasher.h"
@@ -71,15 +67,6 @@ size_t operation(void* opaque, XpOtaOperation op, const uint8_t* bytes, size_t l
   }
   return 0;
 }
-// cppcheck-suppress constParameterCallback // XpOtaServices requires a mutable void context.
-bool fetch(void* opaque, bool release, XpOtaSink sink, void* ctx) {
-  const auto& c = *static_cast<const Context*>(opaque);
-  const std::function<bool(const uint8_t*, size_t)> callback = [=](const uint8_t* data, size_t len) {
-    return sink(ctx, data, len);
-  };
-  if (release) return HttpDownloader::fetchUrl(latestReleaseUrl, callback);
-  return HttpDownloader::fetchUrl(c.url, callback);
-}
 // Events 0..6 are release discovery; 7..15 are installation milestones/failures.
 void diagnostic(void*, uint32_t event, size_t a, size_t b, const char* text) {
   switch (event) {
@@ -134,10 +121,12 @@ void diagnostic(void*, uint32_t event, size_t a, size_t b, const char* text) {
       break;
   }
 }
+// Rust supplies the existing fetch slot once the native context is ready.
+// No transfer or progress notification can run before the job starts.
 XpOtaServices services(Context& c) {
   return {&c,
           operation,
-          fetch,
+          nullptr,
           diagnostic,
           reinterpret_cast<const uint8_t*>(board_tag::TAG),
           20 + board_tag::boardNameLen() + 1,
@@ -147,6 +136,10 @@ Context& constructContext(void* storage, std::string& latest, std::string& url) 
   return *new (storage) Context{latest, url, nullptr};
 }
 }  // namespace
+
+extern "C" const char* xp_update_ota_url(const void* opaque, bool release) {
+  return release ? latestReleaseUrl : static_cast<const Context*>(opaque)->url.c_str();
+}
 
 void OtaUpdater::prepareCheck(void* storage, XpReleaseCheck* job) {
   LOG_DBG("OTA", "Checking for update (current: %s)", CROSSPOINT_VERSION);

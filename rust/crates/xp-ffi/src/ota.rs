@@ -33,12 +33,12 @@ pub enum Op {
     Chip,
     Progress,
 }
-type Sink = unsafe extern "C" fn(*mut c_void, *const u8, usize) -> bool;
+pub(crate) type Sink = unsafe extern "C" fn(*mut c_void, *const u8, usize) -> bool;
 #[repr(C)]
 pub struct Services {
     ctx: *mut c_void,
     operation: unsafe extern "C" fn(*mut c_void, Op, *const u8, usize) -> usize,
-    fetch: unsafe extern "C" fn(*mut c_void, bool, Sink, *mut c_void) -> bool,
+    pub(crate) fetch: Option<unsafe extern "C" fn(*mut c_void, bool, Sink, *mut c_void) -> bool>,
     diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, usize, usize, *const c_char)>,
     board_tag: *const u8,
     board_tag_len: usize,
@@ -130,7 +130,7 @@ pub unsafe extern "C" fn xp_ota_check(
         asset: [0; 48],
         named: false,
     };
-    if !(s.fetch)(
+    if !(s.fetch.unwrap())(
         s.ctx,
         true,
         release_chunk,
@@ -241,7 +241,7 @@ pub unsafe extern "C" fn xp_ota_install(state: *mut State, services: *const Serv
         flash_ok: true,
         last_percent: -1,
     };
-    let fetched = (s.fetch)(s.ctx, false, image_chunk, ptr::addr_of_mut!(run).cast());
+    let fetched = (s.fetch.unwrap())(s.ctx, false, image_chunk, ptr::addr_of_mut!(run).cast());
     if run.wrong_chip || run.scanner.mismatch {
         s.diag(11, 0, 0, ptr::null());
         s.call(Op::Abort);

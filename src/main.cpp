@@ -63,7 +63,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/boot_sleep/SleepFrame.h"
 #include "activities/reader/ReaderSleepPage.h"
-#include "activities/settings/SdFirmwareUpdateActivity.h"
+extern "C" void xp_app_sd_recovery();
 #include "components/HeaderBackTapTarget.h"
 #include "components/ResidentImageFrame.h"
 #include "components/UITheme.h"
@@ -1147,8 +1147,7 @@ void setup() {
                                  BoardConfig::ACTIVE.input.back != BoardConfig::PIN_UNASSIGNED;
   if (recoveryFirmwareMode) {
     // Skip normal home/reader routing: jump straight into the SD firmware picker.
-    activityManager.replaceActivity(
-        std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInputManager, /*recoveryMode=*/true));
+    xp_app_sd_recovery();
   } else if (rebootedFromPanic) {
     // If we rebooted from a panic, go to crash report screen to show the panic info
     activityManager.goToCrashReport();

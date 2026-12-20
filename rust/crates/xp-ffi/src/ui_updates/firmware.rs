@@ -6,25 +6,25 @@ use core::{
 use xp_ui::updates::state::{Event, Firmware, State};
 
 #[repr(C)]
-struct ReleaseCheck {
-    api: ota::Services,
-    state: *mut ota::State,
-    current: *const c_char,
+pub(crate) struct ReleaseCheck {
+    pub(crate) api: ota::Services,
+    pub(crate) state: *mut ota::State,
+    pub(crate) current: *const c_char,
 }
 #[repr(C)]
-struct ReleaseInstall {
-    api: ota::Services,
-    state: *mut ota::State,
+pub(crate) struct ReleaseInstall {
+    pub(crate) api: ota::Services,
+    pub(crate) state: *mut ota::State,
 }
 #[repr(C)]
-struct ImageValidation {
-    api: flash::Services,
-    limit: usize,
+pub(crate) struct ImageValidation {
+    pub(crate) api: flash::Services,
+    pub(crate) limit: usize,
 }
 #[repr(C)]
-struct ImageWrite {
-    api: flash::Services,
-    boot: ota::BootServices,
+pub(crate) struct ImageWrite {
+    pub(crate) api: flash::Services,
+    pub(crate) boot: ota::BootServices,
 }
 type Prepare<T> = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut T);
 #[repr(C)]

@@ -16,13 +16,9 @@
 #include <cstdio>
 #include <cstring>
 
-#include "ClearCacheActivity.h"
 #include "CrossPointSettings.h"
-#include "FontDownloadActivity.h"
 #include "MappedInputManager.h"
-#include "OtaUpdateActivity.h"
 #include "SdCardFontSystem.h"
-#include "SdFirmwareUpdateActivity.h"
 #include "SettingsList.h"
 #include "SilentRestart.h"
 #include "activities/network/WifiSelectionActivity.h"
@@ -303,14 +299,6 @@ const XpSectionPhysical XP_SECTION_PHYSICAL{
 
 std::unique_ptr<Activity> createSettingsChild(GfxRenderer& renderer, MappedInputManager& input, SettingAction action) {
   switch (action) {
-    case SettingAction::ClearCache:
-      return makeUniqueNoThrow<ClearCacheActivity>(renderer, input);
-    case SettingAction::CheckForUpdates:
-      return makeUniqueNoThrow<OtaUpdateActivity>(renderer, input);
-    case SettingAction::SdFirmwareUpdate:
-      return makeUniqueNoThrow<SdFirmwareUpdateActivity>(renderer, input);
-    case SettingAction::DownloadFonts:
-      return makeUniqueNoThrow<FontDownloadActivity>(renderer, input);
     case SettingAction::Network: {
       auto child = makeUniqueNoThrow<WifiSelectionActivity>(renderer, input, false);
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3

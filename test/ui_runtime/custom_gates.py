@@ -7,6 +7,8 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[2]
 SOURCE=Path(os.environ.get('XP_REJECTION_SOURCE_ROOT',ROOT))
 def method(path,name):
+ if SOURCE == ROOT and ('FontDownloadActivity' in path or 'UpdateUiActivity' in path):
+  path='test/ui_updates/native_oracle/'+Path(path).name+'.txt'
  s=(SOURCE/path).read_text();start=s.index(name);start=s.rfind('\n',0,start)+1
  end=s.index('{',start)+1;depth=1
  while depth:depth+=(s[end]=='{')-(s[end]=='}');end+=1

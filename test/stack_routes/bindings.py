@@ -246,12 +246,12 @@ bindings = json.loads((Path(__file__).parent / "data/sync-bindings.json").read_t
 proof = []
 for binding in bindings:
     caller, target = binding["caller"], binding["callee"]
-    if caller.startswith("(anonymous namespace)::progress(") and caller not in funcs:
-        caller, = [a for a in funcs if a.startswith(caller + " [clone .lto_priv.")]
     if caller.startswith("(anonymous namespace)::progress(") and "CatalogActivity::downloadFile(" in target:
         if not any(name.startswith("CatalogActivity::") for name in funcs):
             # The plugin catalog download moved to the Rust shell; no native catalog is linked.
             continue
+        if caller not in funcs:
+            caller, = [a for a in funcs if a.startswith(caller + " [clone .lto_priv.")]
         target, = [b for a,b in edges if a == caller and "CatalogActivity::downloadFile(" in b]
     if caller == "<xp_ffi::app::epub::book_owner::Protection>::stream" and (caller, target) not in edges:
         caller = "xp_ffi::app::epub::book_owner::protection::stream"

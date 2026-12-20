@@ -1,5 +1,6 @@
 """The private family wire layout must match on C++ and Rust; mutations fail closed."""
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -20,6 +21,15 @@ def compile_header(change=None):
 
 
 class Abi(unittest.TestCase):
+    def test_canvas_label_loan(self):
+        ids = re.findall(r'\bSTR_\w+', (INCLUDE.parent / 'src/app/updates/labels.rs').read_text())
+        canvas = HERE.parents[1] / 'src/activities/settings/UpdateCanvas'
+        self.assertIn(f'const char* labels[{len(ids)}]', canvas.with_suffix('.h').read_text())
+        uses = re.findall(r'labels\[(\d+) /\* (STR_\w+) \*/\]', canvas.with_suffix('.cpp').read_text())
+        self.assertEqual(set(ids), {name for _, name in uses})
+        for index, name in uses:
+            self.assertEqual(ids[int(index)], name)
+
     def test_c_header(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory)

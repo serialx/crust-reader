@@ -470,7 +470,7 @@
       "reason": "Settings launches the remap wizard from Controls and keyboard layout selection from General."
     },
     {
-      "source": "src/activities/settings/ClearCacheActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/updates/jobs.rs",
       "status": "captured",
       "groups": [
         "status-cache"
@@ -495,13 +495,13 @@
       "contract": "rust/crates/xp-ffi/src/app/settings/section/clock/sync.rs:10"
     },
     {
-      "source": "src/activities/settings/FontDownloadActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/updates/fonts.rs",
       "status": "offline-gate",
       "groups": [
         "font-download"
       ],
       "reason": "Wi-Fi gate captured; font catalog, downloads, and service errors require network access.",
-      "contract": "src/activities/settings/FontDownloadActivity.cpp:76"
+      "contract": "rust/crates/xp-ffi/src/app/updates/fonts.rs:76"
     },
     {
       "source": "src/activities/settings/FontManifestReader.cpp",
@@ -542,13 +542,13 @@
       "activity": "OpdsSettings"
     },
     {
-      "source": "src/activities/settings/OtaUpdateActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/updates/mod.rs",
       "status": "offline-gate",
       "groups": [
         "ota"
       ],
       "reason": "Wi-Fi gate captured; update check/download/install states require a release service and valid firmware.",
-      "contract": "src/activities/settings/OtaUpdateActivity.cpp:84"
+      "contract": "rust/crates/xp-ffi/src/app/updates/mod.rs:84"
     },
     {
       "source": "rust/crates/xp-ffi/src/app/catalog/hub.rs",
@@ -575,7 +575,7 @@
       ]
     },
     {
-      "source": "src/activities/settings/SdFirmwareUpdateActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/updates/flow.rs",
       "status": "captured",
       "groups": [
         "firmware-error"
@@ -800,7 +800,13 @@
       ]
     },
     {
-      "source": "src/activities/settings/UpdateUiActivity.cpp",
+      "source": "src/activities/settings/UpdateStorage.cpp",
+      "status": "shared-implementation",
+      "reason": "Physical file, flash and release resources for the Rust update screens.",
+      "groups": ["ota", "firmware-error", "status-cache", "font-download"]
+    },
+    {
+      "source": "src/activities/settings/UpdateCanvas.cpp",
       "status": "shared-implementation",
       "reason": "Shared update-family Rust scenes with synthetic service states.",
       "groups": [

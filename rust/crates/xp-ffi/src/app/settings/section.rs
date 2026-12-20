@@ -117,8 +117,15 @@ impl Editor {
     }
     #[inline(never)]
     fn push(&self, action: Action) -> bool {
+        use app::updates::{create as update, Launch};
         use xp_ui::settings::buttons::Choice;
         let child = match action {
+            Action::Child(ACTION_CLEAR_CACHE) => update(self.app, Launch::Cache),
+            Action::Child(ACTION_CHECK_FOR_UPDATES) => update(self.app, Launch::Ota),
+            Action::Child(ACTION_SD_FIRMWARE_UPDATE) => {
+                update(self.app, Launch::Sd { recovery: false })
+            }
+            Action::Child(ACTION_DOWNLOAD_FONTS) => update(self.app, Launch::Fonts),
             Action::Child(ACTION_REMAP_FRONT_BUTTONS) => buttons::create(
                 self.app,
                 physical::buttons(),
@@ -357,4 +364,8 @@ pub(in crate::app) unsafe fn restore_ui_font(app: &App) {
         cfg!(feature = "vector-fonts"),
     );
     edits::bind_ui(app, &facts, facts.ui_font);
+}
+
+pub(in crate::app) fn disconnect_update() -> bool {
+    unsafe { (IO.disconnect)() }
 }

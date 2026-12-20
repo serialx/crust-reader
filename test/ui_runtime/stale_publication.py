@@ -14,6 +14,8 @@ def adapter(path):
         return ROOT / 'test/ui_settings/native_oracle' / (Path(path).name + '.txt')
     if 'KOReaderUiActivity' in path and SOURCE == ROOT:
         return ROOT / 'test/reader_children/native_oracle' / (path + '.txt')
+    if 'UpdateUiActivity' in path and SOURCE == ROOT:
+        return ROOT / 'test/ui_updates/native_oracle' / (Path(path).name + '.txt')
     return SOURCE / path
 
 

@@ -3,6 +3,7 @@
 import json
 import re
 import settings_section
+import updates_rebind
 from files_rebind import DELIVER, PAINT, SCREEN, additional_routes, rebind_files
 from functools import cache
 from library_rebind import rebind_library
@@ -556,7 +557,7 @@ def qualify(spec, functions, blocks, att, work, proof):
             elif n == old_font:
                 chain[i] = "xp_font_lookup"
             elif n.startswith(("freeink::SecureHttpClient::sendRequestOnce(", "freeink::SecureHttpClient::writeRequest(",
-                               "HttpDownloader::downloadToFile(", "SettingsActivity::SettingsActivity(")):
+                               "SettingsActivity::SettingsActivity(")):
                 chain[i] = one(n.split("(")[0] + "(")
             elif n.endswith("::connectionMatches() const") or n in ("SDCardManager::ready() const",
                     "xp_ffi::app::bookmarks::persistence::path", engine + "allocate",
@@ -768,6 +769,8 @@ def qualify(spec, functions, blocks, att, work, proof):
             continue
         if any("FileBrowserActivity" in n for n in chain) and rebind_files(chain, label, one, bind, proof, delivery):
             continue
+        if updates_rebind.screen(chain, label, spec["routes"], one, bind, blocks):
+            continue
         rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof)
         rebind_hints(chain, blocks)
     additional_routes(spec["routes"], one, bind, delivery[-1])
@@ -803,6 +806,8 @@ def qualify(spec, functions, blocks, att, work, proof):
     rebind_opds_browser(spec["routes"], one, bind, proof, opds_slot, functions, blocks, image)
     add_opds_browser_routes(spec["routes"], one, bind, proof, functions, image)
     rebind_plugin_catalog(spec["routes"], one, bind, proof, functions, work)
+
+    updates_rebind.http(spec["routes"], bind, proof)
 
     # More is a Session input now. Page::description is inlined into
     # Child::input, which calls the same Definition payload entry directly.
@@ -1006,8 +1011,10 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
         prepare = ["xp_native_simple_band_prepare", one("textsettings::present("),
                    one("textsettings::Bands::prepare(")]
     elif owner == "UpdateUiActivity":
-        prefix = [one(owner+"::prepareUpdateBands(")]
-        freeze = one(owner+"::freeze(")
+        i = chain.index("xp_app_render") + 1
+        prefix = [updates_rebind.SESSION + "render", updates_rebind.OWNER + "draw",
+                  "xp_native_simple_band_prepare", one("prepareUpdateBands("), one("UpdateCanvas::prepareBands(")]
+        freeze = one("UpdateCanvas::freeze(")
         prepare = capture[2:3]
     else:
         if owner == "SettingsUiActivity":
@@ -1047,6 +1054,8 @@ def rebind_chrome(chain, label, one, bind, blocks, stamp, hints, i, path, owner,
             chain[i:chain.index(hints)] = path
         else:
             j = next(j for j,n in enumerate(chain) if n.startswith("UpdateUiActivity::rustResources("))
+            chain[j:j+2] = [n.replace("UpdateUiActivity::", "UpdateCanvas::") for n in chain[j:j+2]]
+            bind(chain[j+1], hints, "src/activities/settings/UpdateCanvas.cpp: hints")
             bind(stamp, chain[j], source)
             chain[i:j] = path + [stamp]
     elif any(n.startswith("GfxRenderer::drawUiText(") for n in chain):

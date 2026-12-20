@@ -257,10 +257,13 @@ float CrossPointSettings::getReaderLineCompression() const {
 int CrossPointSettings::getRefreshFrequency() const { return xp_setting_refresh(refreshFrequency); }
 
 void CrossPointSettings::clearSdFontFamily() {
+  resetSdFontFamily();
+  saveToFile();
+}
+void CrossPointSettings::resetSdFontFamily() {
   sdFontFamilyName[0] = '\0';
   fontPointSize =
       snapToNearestPointSize(BUILTIN_READER_POINT_SIZES, std::size(BUILTIN_READER_POINT_SIZES), fontPointSize);
-  saveToFile();
 }
 
 int CrossPointSettings::getReaderFontId() const { return getReaderFontId(fontPointSize); }

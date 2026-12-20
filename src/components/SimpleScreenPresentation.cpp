@@ -832,6 +832,7 @@ struct XtcChapterBands : SimpleBands {
   unsigned bank = 0;
 };
 constexpr uint32_t xtcChapterLoan = UINT32_MAX - 1;
+constexpr uint32_t updateLoan = UINT32_MAX - 2;
 }  // namespace
 
 // Keep chapter-only storage out of the shared keyboard and list stack.
@@ -877,6 +878,15 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
 #endif
   const auto* title = static_cast<const char*>(value);
 #if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
+  if (screen == XP_SIMPLE_UPDATE) {
+    extern bool prepareUpdateBands(void*, ListBandPresentation&, const XpUiScene&);
+    if (!operands || !scene || !scene->command_count) return nullptr;
+    auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, XpUiPaint{});
+    if (!owner || !prepareUpdateBands(operands, owner->frame, *scene)) return nullptr;
+    owner->headerId = updateLoan;
+    owner->resources.context = operands;
+    return owner.release();
+  }
   if (screen == XP_SIMPLE_XTC_ERROR) {
     extern void* xtcError(const char*, void*);
     return xtcError(title, operands);
@@ -1061,6 +1071,12 @@ void xp_native_simple_band_release(void* ptr) {
   auto* owner = static_cast<SimpleBands*>(ptr);
 #ifndef XP_HOME_BAND_TEST
 #ifndef XP_APP_TEST
+  if (owner->headerId == updateLoan) {
+    extern void commitUpdateBands(void*, unsigned);
+    commitUpdateBands(owner->resources.context, owner->frame.bands());
+    delete owner;
+    return;
+  }
   if (owner->headerId == xtcChapterLoan) {
     extern void commitXtcChapters(XpChapterCuts&, const ListBandPresentation::Receipt&, unsigned, unsigned);
     auto* chapters = static_cast<XtcChapterBands*>(owner);

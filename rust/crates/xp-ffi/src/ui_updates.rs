@@ -1,4 +1,4 @@
-mod firmware;
+pub(crate) mod firmware;
 
 use xp_ui::updates::{
     ffi,

@@ -2,6 +2,8 @@
 from pathlib import Path
 import argparse
 import difflib
+import subprocess
+import tempfile
 
 from candidate_effects import HERE, ROOT, input_host, run
 
@@ -37,6 +39,7 @@ host = input_host(args.source, r"""
 """)
 helpers = (HERE / "effects_cases.inc").read_text().split("int main(){")[0]
 cases = helpers.replace("static void seed(", "[[maybe_unused]] static void seed(") + r"""
+// SCRIPTED_IMAGE
 int main() {
   GfxRenderer renderer;
   MappedInputManager input;
@@ -135,7 +138,27 @@ expected = {
     "sd-install": write + ["render.wait", "frame 40000005 100 100 1 0 0", "delay 1500", "restart.normal"],
     "sd-failure": write + ["render.request 0", "frame 40000004 100 100 1 0 0", "finish"],
 }
-events = [line for line in actual.splitlines() if not line.startswith(("DBG ", "INF ", "ERR "))]
+events = [line for line in actual.splitlines() if not line.startswith(("DBG ", "INF ", "ERR ", "SIM "))]
 wanted = [line for name, steps in expected.items() for line in [f"CASE {name}", *steps]]
 if events != wanted:
     raise SystemExit("\n".join(difflib.unified_diff(wanted, events, "expected", "actual", lineterm="")))
+
+# Drive the production Rust owner with the same scripted leaves. Keep fake
+# transport and partition operations in this comparison, including failures.
+deps = args.library.resolve().parent / "deps"
+with tempfile.TemporaryDirectory() as tmp:
+    def harness(name, dependency):
+        exe = Path(tmp) / name
+        lib = max(deps.glob(f"lib{dependency}-*.rlib"), key=lambda p: p.stat().st_mtime)
+        subprocess.run([
+            "rustc", "--edition=2021", "-C", "panic=abort", "-C", "lto=fat", "-C", "opt-level=1",
+            "-L", f"dependency={deps}", "--extern", f"{dependency}={lib}",
+            HERE / (name + ".rs"), "-o", exe,
+        ], check=True)
+        return subprocess.check_output([exe], text=True).splitlines()
+
+    owner = harness("owner_flow", "xp_ui")
+    harness("manifest_owner", "xp_core")
+parent = [line for line in actual.splitlines() if line and not line.startswith(("DBG ", "INF ", "ERR "))]
+if parent != owner:
+    raise SystemExit("\n".join(difflib.unified_diff(parent, owner, "parent", "owner", lineterm="")))

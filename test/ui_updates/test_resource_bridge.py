@@ -1,11 +1,13 @@
-"""Run the production row rebuild and bridge with deterministic task interleaving."""
+"""Run the frozen native row rebuild and bridge with deterministic task interleaving."""
 from pathlib import Path
 import argparse,re,subprocess,tempfile
 from test_failure_bridge import method
 ROOT=Path(__file__).resolve().parents[2];HERE=Path(__file__).resolve().parent
 p=argparse.ArgumentParser();p.add_argument('library');p.add_argument('--revision');args=p.parse_args()
 def read(path):
- return subprocess.check_output(['git','show',args.revision+':'+path],cwd=ROOT,text=True) if args.revision else (ROOT/path).read_text()
+ return subprocess.check_output(['git','show',args.revision+':'+path],cwd=ROOT,text=True) if args.revision else (
+  ROOT/path if 'RustActivityAdapter' in path else HERE/'native_oracle'/(Path(path).name+'.txt')
+ ).read_text()
 font=read('src/activities/settings/FontDownloadActivity.cpp');bridge=read('src/activities/settings/UpdateUiActivity.cpp');adapter=read('src/activities/RustActivityAdapter.cpp')
 names=['rebuildRowItems','rebuildGroupRowItems','rebuildFamilyRowItems','showDownloadAllRow','showUpdateAllRow','specialRowCount','isDownloadAllRow','isUpdateAllRow','listItemCount','familyIndexFromList','groupMemberCount','buildFilteredIndices','enterGroup','totalDownloadSize','totalUpdateSize','formatSize','prepareRows','row','prepareText','fontConfirmLabel']
 if not args.revision:names+=['releaseText','setFamilyStatus']

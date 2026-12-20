@@ -125,7 +125,8 @@ void FontInstaller::buildFontPath(const char* family, const char* filename, char
   snprintf(outBuf, outBufSize, "%s/%s/%s", root, family, filename);
 }
 
-FontInstaller::Error FontInstaller::deleteFamily(const char* familyName) {
+FontInstaller::Error FontInstaller::deleteFamily(const char* familyName, bool& changed) {
+  changed = false;
   if (!isValidFamilyName(familyName)) {
     return Error::INVALID_FAMILY_NAME;
   }
@@ -154,7 +155,8 @@ FontInstaller::Error FontInstaller::deleteFamily(const char* familyName) {
 
   // If this was the active font, clear the setting
   if (strcmp(SETTINGS.sdFontFamilyName, familyName) == 0) {
-    SETTINGS.clearSdFontFamily();
+    SETTINGS.resetSdFontFamily();
+    changed = true;
     LOG_DBG("FONT", "Cleared active SD font (deleted family: %s)", familyName);
   }
 

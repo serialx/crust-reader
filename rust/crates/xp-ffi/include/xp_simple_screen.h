@@ -46,6 +46,7 @@ enum {
   XP_SIMPLE_XTC_CHAPTERS,
   XP_SIMPLE_DETAILS,
   XP_SIMPLE_TRANSFER,
+  XP_SIMPLE_UPDATE,
 };
 
 typedef struct {

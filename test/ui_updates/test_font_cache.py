@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'test/reader_lifecycle'))
 from extract import definition
 
-source = (ROOT / 'src/activities/settings/FontDownloadActivity.cpp').read_text()
+source = (ROOT / 'test/ui_updates/native_oracle/FontDownloadActivity.cpp.txt').read_text()
 callbacks = []
 for name in ('fetchAndParseManifest', 'downloadFamily'):
     body = definition(source, 'FontDownloadActivity::' + name + '(')

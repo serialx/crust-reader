@@ -1,4 +1,4 @@
-"""Interleave real update input/publication/effect methods with service leaves."""
+"""Interleave parent update input/publication/effect methods with service leaves."""
 from pathlib import Path
 import argparse
 from candidate_effects import run, input_host, HERE, ROOT

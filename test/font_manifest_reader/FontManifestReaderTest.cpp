@@ -13,19 +13,25 @@ TEST(FontManifestReader, RevisitsOnlyRootFamiliesAcrossBufferBoundaries) {
   HalFile file;
   ASSERT_TRUE(file.open(path.c_str(), "rb"));
   FontManifestReader reader(file);
-  ASSERT_TRUE(reader.good());
-  const auto families = reader.field(reader.root, "families");
+  auto input = reader.source();
+  XpJsonSpan root{}, families{};
+  ASSERT_TRUE(xp_json_document(&input, 10, &root));
+  ASSERT_TRUE(xp_json_member(&input, root, reinterpret_cast<const uint8_t*>("families"), 8, &families));
   for (int pass = 0; pass < 2; ++pass) {
     size_t cursor = 0;
     XpJsonSpan family{};
     for (const char* name : {"A,]", "B"}) {
-      ASSERT_TRUE(reader.next(families, cursor, family));
+      ASSERT_TRUE(xp_json_element(&input, families, &cursor, &family));
       char actual[8]{};
-      EXPECT_EQ(reader.string(reader.field(family, "name"), actual, sizeof(actual)), strlen(name));
+      XpJsonSpan field{};
+      size_t size = 0;
+      ASSERT_TRUE(xp_json_member(&input, family, reinterpret_cast<const uint8_t*>("name"), 4, &field));
+      ASSERT_TRUE(xp_json_cstring(&input, field, reinterpret_cast<uint8_t*>(actual), sizeof(actual), &size));
+      EXPECT_EQ(size, strlen(name));
       EXPECT_STREQ(name, actual);
     }
-    EXPECT_FALSE(reader.next(families, cursor, family));
-    EXPECT_TRUE(reader.good());
+    ASSERT_TRUE(xp_json_element(&input, families, &cursor, &family));
+    EXPECT_EQ(family.kind, XP_JSON_MISSING);
   }
 }
 
@@ -36,5 +42,7 @@ TEST(FontManifestReader, RejectsTruncatedArrayAfterValidFamily) {
   HalFile file;
   ASSERT_TRUE(file.open(path.c_str(), "rb"));
   FontManifestReader reader(file);
-  EXPECT_FALSE(reader.good());
+  auto input = reader.source();
+  XpJsonSpan root{};
+  EXPECT_FALSE(xp_json_document(&input, 10, &root));
 }

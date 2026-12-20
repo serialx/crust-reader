@@ -37,7 +37,7 @@ use xp_ui::{
 pub(in crate::app) mod oracle;
 pub(in crate::app) mod paint;
 mod physical;
-mod transfer;
+pub(in crate::app) mod transfer;
 use physical::XP_CATALOG_PHYSICAL as PHYSICAL;
 
 /// Shared text handles. A screen may answer any of them from `Rows::text`
@@ -1124,3 +1124,13 @@ impl<S: Screen> Session for Shell<S> {
 
 #[allow(unused_imports)]
 use {driver::Feedback as _, Published as _, BACK as _};
+
+pub(in crate::app) unsafe fn update_window(region: xp_ui::scene::Rect) {
+    (physical::XP_CATALOG_WINDOW.window)(region)
+}
+pub(in crate::app) fn font_heap() -> bool {
+    unsafe { (PHYSICAL.heap)(0) >= 40000 && (PHYSICAL.heap)(1) >= 20000 }
+}
+pub(in crate::app) fn transfer_home() -> bool {
+    unsafe { (PHYSICAL.home_gesture)(super::super::home_action()) != 0 }
+}

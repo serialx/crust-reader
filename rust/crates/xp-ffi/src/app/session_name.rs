@@ -3,6 +3,7 @@
 use core::ffi::CStr;
 
 pub(super) enum Screen {
+    Update(&'static CStr),
     Details,
     Transfer,
     Calibre,
@@ -24,6 +25,7 @@ pub(super) enum Screen {
 impl Screen {
     pub(super) fn name(self) -> &'static CStr {
         match self {
+            Self::Update(name) => name,
             Self::Details => c"Details",
             Self::Transfer => c"CrossPointWebServer",
             Self::Calibre => c"CalibreConnect",

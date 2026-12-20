@@ -9,7 +9,16 @@
 #ifdef ORACLE_NATIVE_UPDATE_DRIVER
 using ReleaseFixture = OtaUpdater;
 #else
+#include "HttpDownloader.h"
 #include "xp_ui_updates.h"
+
+// The owner now supplies the fetch slot after preparing each native job.
+// Use only the scripted transport here, with the production release and asset URLs.
+extern "C" const char* xp_update_ota_url(const void*, bool);
+static bool fetch(void* owner, bool release, XpOtaSink sink, void* context) {
+  return HttpDownloader::fetchUrl(xp_update_ota_url(owner, release),
+                                  [=](const uint8_t* data, size_t length) { return sink(context, data, length); });
+}
 
 // Drive the same scripted transport through the UI owner. Some engine tests
 // deliberately present a confirmation for an older or unchecked release.
@@ -33,6 +42,7 @@ struct ReleaseFixture : OtaUpdater {
                                auto& self = *static_cast<ReleaseFixture*>(owner);
                                if (self.locked) std::abort();
                                self.prepareCheck(storage, job);
+                               job->api.fetch = fetch;
                              },
                          .destroy = destroy};
     xp_ui_updates_result(&model, XP_UI_UPDATE_WIFI_RESULT, 1, 0, &binding);
@@ -52,6 +62,7 @@ struct ReleaseFixture : OtaUpdater {
                                auto& self = *static_cast<ReleaseFixture*>(owner);
                                if (self.locked) std::abort();
                                self.prepareInstall(storage, job, self.progress, self.context);
+                               job->api.fetch = fetch;
                              },
                          .destroy = destroy};
     xp_ui_updates_result(&model, XP_UI_UPDATE_INSTALL_BEGIN, 0, 0, &binding);

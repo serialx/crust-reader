@@ -138,14 +138,9 @@ def additional_routes(routes, one, bind, dispatcher):
     nav = [one("(anonymous namespace)::ReaderListNavigation::rebuild("),
            "xp_app_reader_list_navigation_rows", PAINT + "replay"]
     add("files-replay-sd-open", nav + measure[measure.index("xp_ffi::app::files::presentation::build"):])
-    deliver = one("XP_FILES_PHYSICAL::{lambda(XpAppLegacy const*")
-    legacy = one("ActivityManager::begin(", "::{lambda(void*, void const*)#1}::_FUN")
-    handler = one("std::_Function_handler<void (ActivityResult const&), SdFirmwareUpdateActivity::launchPicker()::{lambda",
-                  "::_M_invoke")
-    bind(dispatcher, deliver, "rust/crates/xp-ffi/src/app/files/device.rs: deliver", via=DELIVER)
-    bind(deliver, legacy, "src/activities/home/FilesPhysical.cpp: legacy->deliver_result")
-    bind(legacy, handler, "src/activities/settings/SdFirmwareUpdateActivity.cpp: launchPicker")
+    returned = "<xp_ffi::app::updates::Screen as xp_ffi::app::Session>::returned"
+    bind(dispatcher, returned, "rust/crates/xp-ffi/src/app/updates/mod.rs: Session::returned", via=DELIVER)
     dialog = routes["filebrowser-delete-xp_clippings_p17_p18_delete_for_path"]["segments"]
     add("files-picker-result", dialog[:dialog.index(dispatcher)+1] + [
-        deliver, legacy, handler, one("SdFirmwareUpdateActivity::onPickerResult("),
-        one("SdFirmwareUpdateActivity::validateFirmware(")], "loop")
+        returned, "<xp_ffi::app::updates::Screen>::picked",
+        "<xp_ffi::app::updates::Screen>::validate", "xp_ffi::web_jobs::flash::validate"], "loop")

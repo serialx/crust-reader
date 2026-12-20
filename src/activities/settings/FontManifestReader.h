@@ -12,36 +12,8 @@
 class FontManifestReader {
  public:
   explicit FontManifestReader(HalFile& file)
-      : file_(file), input_{this, read, file.size()}, cache_(makeUniqueNoThrow<uint8_t[]>(WINDOW)) {
-    good_ = xp_json_document(&input_, 10, &root);
-  }
-  FontManifestReader(const FontManifestReader&) = delete;
-  FontManifestReader& operator=(const FontManifestReader&) = delete;
-
-  XpJsonSpan root{};
-  bool good() const { return good_; }
-  XpJsonSpan field(const XpJsonSpan& object, const char* key) {
-    XpJsonSpan value{};
-    good_ = good_ && xp_json_member(&input_, object, reinterpret_cast<const uint8_t*>(key), std::strlen(key), &value);
-    return value;
-  }
-  bool next(const XpJsonSpan& array, size_t& cursor, XpJsonSpan& element) {
-    good_ = good_ && xp_json_element(&input_, array, &cursor, &element);
-    return good_ && element.kind != XP_JSON_MISSING;
-  }
-  bool number(const XpJsonSpan& value, uint32_t& out) const { return xp_json_u32(&input_, value, &out); }
-  size_t string(const XpJsonSpan& value, char* dst = nullptr, size_t cap = 0) {
-    size_t size = 0;
-    good_ = good_ && xp_json_cstring(&input_, value, reinterpret_cast<uint8_t*>(dst), cap, &size);
-    return size;
-  }
-  bool equalsTag(const XpJsonSpan& left, size_t tagStart) {
-    // The validated tag decoder stops at its closing quote.
-    const XpJsonSpan right{tagStart, input_.size, XP_JSON_STRING};
-    bool result = false;
-    good_ = good_ && xp_json_text_equal(&input_, left, right, &result);
-    return result;
-  }
+      : file_(file), input_{this, read, file.size()}, cache_(makeUniqueNoThrow<uint8_t[]>(WINDOW)) {}
+  XpJsonInput source() const { return input_; }
 
  private:
   // Nearby field queries revisit the same bytes. Keep one SD sector's worth
@@ -69,5 +41,4 @@ class FontManifestReader {
   size_t end_ = 0;
   XpJsonInput input_;
   std::unique_ptr<uint8_t[]> cache_;
-  bool good_ = false;
 };

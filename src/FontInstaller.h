@@ -55,7 +55,7 @@ class FontInstaller {
 
   /// Delete a family directory and all .cpfont files in it.
   /// If the deleted family is the active reader font, clears the setting.
-  static Error deleteFamily(const char* familyName);
+  static Error deleteFamily(const char* familyName, bool& changed);
 
   /// Check whether a family name already exists in the registry.
   bool isFamilyInstalled(const char* familyName) const;

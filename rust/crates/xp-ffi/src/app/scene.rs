@@ -78,6 +78,7 @@ pub(super) enum SimpleScreen {
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     Details,
     Transfer = 18,
+    Update = 19,
 }
 
 #[cfg(all(

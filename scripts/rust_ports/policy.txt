@@ -618,7 +618,6 @@ import xp_native_wifi_forget # Clear the UC8253 Wi-Fi source before Rust reuses 
 owned xp_native_simple_band_prepare xp_wifi_capture_text ui # The Wi-Fi owner snapshots its presented SSID, address, result count and translated error.
 owned xp_native_simple_band_prepare xp_wifi_presented_commands ui # Borrow the Wi-Fi visit's existing scene under the render lock, including after command storage grows.
 owned xp_native_simple_band_prepare xp_wifi_presented_labels ui # Resolve the last displayed Wi-Fi labels while the owner is live. Sleep copies strings before teardown.
-owned Legacy.create xp_ui_updates_keeps_frame ui # The update model preserves the completed X3 presentation when the progress bucket has not changed.
 
 # The shared mask walker reaches this painter only for QR modules owned by a File Transfer sleep operation.
 
@@ -704,13 +703,6 @@ owned xp_native_reader_source xp_ui_render ui # Paint the two logical popup boxe
 
 import xp_native_uc8179_resident_bands ssd1677-resident # UC8179 reads physical rows in reverse.
 import xp_native_x4_resident_bands ssd1677-resident # HAL reads only the detected board and controller to select native row geometry.
-owned Legacy.create xp_json_document json # The font settings activity validates the ab03492a downloaded manifest before applying it.
-owned Legacy.create xp_json_member json # The ab03492a font manifest projection selects the last matching field from its file view.
-owned Legacy.create xp_json_element json # Font settings iterates ab03492a manifest arrays without retaining their JSON tree.
-owned Legacy.create xp_json_cstring json # The ab03492a font catalog copies decoded display bytes into its final arena.
-owned Legacy.create xp_json_text_equal json # Font settings compares ab03492a script tags without allocating temporary strings.
-owned Legacy.create xp_json_u32 json # Font settings checks ab03492a version, size and CRC integer fields.
-owned Legacy.create xp_store_ble_write json # Emit the bounded BLE settings fields inside the settings root.
 owned Legacy.create xp_store_input json # Validate the saved document in the shared persistence adapter.
 owned Legacy.create xp_store_output json # Initialize the store writer with the native append sink.
 owned Legacy.create xp_store_output_finish json # Close the JSON root and verify the output before saving.
@@ -894,7 +886,6 @@ owned xp_native_simple_band_prepare xp_ui_plan_page_source ui_plan # Record the 
 import freeink_x3_reverse_columns # X3 transfer copies the requested columns of each borrowed native row before return.
 # Recorded presentations hand their immutable drawing operands to the visit-owned column history.
 owned EPUB.end_close xp_app_column_damage app # Resolve the damage window while holding the render lock.
-owned Legacy.create xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_dialog_begin xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_home_band_prepare xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_home_band_replay xp_app_column_damage app # Resolve the damage window while holding the render lock.
@@ -911,7 +902,6 @@ import xp_native_shape_drop # Destroy that result before returning the visual ru
 owned xp_native_shape xp_book_utf8_next textm # 472021cb uses the existing UTF-8 decoder for Indic syllables.
 owned xp_native_shape xp_utf8_encode textm # 472021cb encodes visual-order characters and position tokens.
 import xp_native_shape_scope # 472021cb scopes the last SD shaping face to incremental chapter or frame work. No callbacks.
-owned Legacy.create xp_sd_release_for_storage font_registry # 5c4e609c disconnects reader and UI file owners before font download or deletion under RenderLock.
 
 
 import xp_vocabulary_enabled # Reads the current setting on the loop task without callbacks or retention.
@@ -996,7 +986,6 @@ owned xp_native_reader_source xp_font_screen_page_pixels font_runtime # Include 
 owned xp_native_restore_navigation xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_keyboard_rows xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_keyboard_rows xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-owned Legacy.create xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_home_band_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_home_band_replay xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_join_network_handoff xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
@@ -1172,3 +1161,54 @@ import xp_web_font_released # Physical transfer resource. No re-entry.
 import xp_web_activity_log # Physical transfer resource. No re-entry.
 import xp_transfer_layout # Physical screen geometry and theme metrics.
 import xp_transfer_forget # Clear the panel replay source before command storage is reused.
+import xp_update_active # Update display or service resource. No Rust re-entry.
+import xp_update_all_missing # Update display or service resource. No Rust re-entry.
+import xp_update_all_newer # Update display or service resource. No Rust re-entry.
+import xp_update_allocate # Update display or service resource. No Rust re-entry.
+import xp_update_bands # Update display or service resource. No Rust re-entry.
+import xp_update_cache_close # Update display or service resource. No Rust re-entry.
+import xp_update_cache_next # Update display or service resource. No Rust re-entry.
+import xp_update_cache_open # Update display or service resource. No Rust re-entry.
+import xp_update_cache_remove # Update display or service resource. No Rust re-entry.
+import xp_update_canvas # Update display or service resource. No Rust re-entry.
+import xp_update_check # Update display or service resource. No Rust re-entry.
+import xp_update_clear_rows # Update display or service resource. No Rust re-entry.
+import xp_update_close_manifest # Update display or service resource. No Rust re-entry.
+import xp_update_counts # Update display or service resource. No Rust re-entry.
+import xp_update_crc # Update display or service resource. No Rust re-entry.
+import xp_update_delete # Update display or service resource. No Rust re-entry.
+import xp_update_detach # Update display or service resource. No Rust re-entry.
+import xp_update_directory # Update display or service resource. No Rust re-entry.
+import xp_update_end_flash # Update display or service resource. No Rust re-entry.
+import xp_update_end_ota # Update display or service resource. No Rust re-entry.
+import xp_update_end_probe # Update display or service resource. No Rust re-entry.
+import xp_update_error # Update display or service resource. No Rust re-entry.
+import xp_update_filename # Update display or service resource. No Rust re-entry.
+import xp_update_filter # Update display or service resource. No Rust re-entry.
+import xp_update_index # Update display or service resource. No Rust re-entry.
+import xp_update_install # Bind the existing OTA progress slot until end_ota.
+import xp_update_label # Update display or service resource. No Rust re-entry.
+import xp_update_layout # Update display or service resource. No Rust re-entry.
+import xp_update_lock # Update display or service resource. No Rust re-entry.
+import xp_update_magic # Update display or service resource. No Rust re-entry.
+import xp_update_matches # Update display or service resource. No Rust re-entry.
+import xp_update_newer # Update display or service resource. No Rust re-entry.
+import xp_update_open_manifest # Lend the SD read window to Rust until close_manifest.
+import xp_update_ota_url # Update display or service resource. No Rust re-entry.
+import xp_update_partition # Update display or service resource. No Rust re-entry.
+import xp_update_probe # Update display or service resource. No Rust re-entry.
+import xp_update_region # Update display or service resource. No Rust re-entry.
+import xp_update_release # Update display or service resource. No Rust re-entry.
+import xp_update_reserve # Update display or service resource. No Rust re-entry.
+import xp_update_restart # Update display or service resource. No Rust re-entry.
+import xp_update_row # Update display or service resource. No Rust re-entry.
+import xp_update_rows # Update display or service resource. No Rust re-entry.
+import xp_update_sizes # Update display or service resource. No Rust re-entry.
+import xp_update_station # Update display or service resource. No Rust re-entry.
+import xp_update_status # Update display or service resource. No Rust re-entry.
+import xp_update_unlend # Update display or service resource. No Rust re-entry.
+import xp_update_unlock # Update display or service resource. No Rust re-entry.
+import xp_update_url # Update display or service resource. No Rust re-entry.
+import xp_update_validation # Update display or service resource. No Rust re-entry.
+import xp_update_visible # Update display or service resource. No Rust re-entry.
+import xp_update_write # Bind the existing synchronous flash progress slot until end_flash.

@@ -8,12 +8,14 @@ case counts the refreshes while Details opens (cover fetch) and from that
 Confirm until the transfer has ended, and compares them with the step 31
 native browser (cf3fec430). For a book that is the download picture, one
 progress picture and the reloaded list. No device, account or public
-network is used. The credentials are synthetic. Run alone with both
-emulator slots.
+network is used. The credentials are synthetic. Use eink-qemu 0.10.1 or
+later. Run all cases alone with both emulator slots and no build.
 """
 import argparse
 import io
 import json
+import os
+import re
 import socket
 import sys
 import tempfile
@@ -183,25 +185,10 @@ def serve(case, calls, epub, monitor, log):
 
         def do_GET(self):
             calls.append(self.path)
-            if self.path == '/opds' and len(calls) > 1 and case in SUCCESSFUL_DOWNLOADS:
-                # The successful download reloads the list while its progress
-                # paint is still in flight. Don't let server work use up that
-                # window. Confirm has been released and the CLI is waiting
-                # for logs, so it cannot be timing a button hold here.
-                with guest_monitor(monitor) as query:
-                    if not query('query-status')['running']:
-                        raise RuntimeError('Guest stopped before the feed reload')
-                    query('stop')
-                    try:
-                        return self.reply(200, feed(case), 'application/atom+xml')
-                    finally:
-                        query('cont')
             if self.path == '/opds':
                 return self.reply(200, feed(case), 'application/atom+xml')
             if self.path == COVER and case == 'cover':
                 return self.reply(200, png(), 'image/png')
-            if self.path == BOOK and calls.count(BOOK) == 1:
-                wait_for_download_paint(log)
             if self.path == BOOK and case == 'failed':
                 return self.reply(500)
             if self.path == BOOK and case == 'sign-in' and calls.count(BOOK) < 3:
@@ -209,6 +196,7 @@ def serve(case, calls, epub, monitor, log):
                 # retry gets the book.
                 return self.reply(401, headers=[('WWW-Authenticate', 'Basic realm="fixture"')])
             if self.path == BOOK and case == 'cancel':
+                wait_for_download_paint(log)
                 return self.reply(200, epub + bytes(128 * 1024), EPUB_TYPE)
             if self.path == BOOK:
                 return self.reply(200, epub, EPUB_TYPE)
@@ -225,11 +213,9 @@ def serve(case, calls, epub, monitor, log):
 def steps(case):
     script = (HERE / 'opds_download.steps').read_text().splitlines()
     reload = script.index('wait-log:wolfSSL GET: .*/opds')
-    if case != 'license':
-        script[reload:reload] = ['wait-log:OpdsBookBrowser bands=', 'mark:download-painted']
-        reload += 2
     if case == 'cancel':
-        script[reload:reload] = ['wait-log:OpdsBookBrowser bands='] * 2 + ['press:back:1000']
+        paint = 'wait-log:OpdsBookBrowser bands='
+        script[reload:reload] = [paint, 'mark:download-painted', paint, paint, 'press:back:1000']
     elif case in ('failed', 'license'):
         script[reload] = 'wait-log:' + ('Download failed:' if case == 'failed' else 'LCP license fetch failed')
     return '\n'.join(script) + '\n'
@@ -246,9 +232,22 @@ CALLS = {
 }
 
 
+def network_env(case, port):
+    env = os.environ.copy()
+    if case == 'cancel':
+        # Streaming needs guest progress and QMP while the response is open.
+        env.pop('X4NET', None)
+    else:
+        env['X4NET'] = f'-nic user,model=esp32_wifi,guestfwd=tcp:10.0.2.2:{port}-guest-http'
+    return env
+
+
 def run(build, identity, out, machine, dark, case, gdb):
     """Returns the refreshes while Details opens and from its Confirm to
     the end of the transfer."""
+    version = identity.get('release_version', '')
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version) or tuple(map(int, version.split('.'))) < (0, 10, 1):
+        raise ValueError(f'OPDS requires eink-qemu 0.10.1 or later for guest-http, got {version or "unknown"}')
     out.mkdir(parents=True, exist_ok=False)
     config = out / 'config'
     config.mkdir()
@@ -264,7 +263,7 @@ def run(build, identity, out, machine, dark, case, gdb):
     calls, epub = [], book()
     with tempfile.TemporaryDirectory(prefix='opds-') as tmp:
         monitor = Path(tmp) / 'clock.sock'
-        if case == 'cancel' or case in SUCCESSFUL_DOWNLOADS:
+        if case == 'cancel':
             cmd += ['--qemu-arg=-qmp', f'--qemu-arg=unix:{monitor},server=on,wait=off']
         server = serve(case, calls, epub, monitor, out / 'run.log')
         try:
@@ -275,7 +274,8 @@ def run(build, identity, out, machine, dark, case, gdb):
             for path in sorted(config.iterdir()):
                 cmd += ['--put', f'{path}=/.crosspoint']
             with (out / 'run.log').open('w') as log, (out / 'stderr.log').open('w') as err:
-                code = fault.run_with_breakpoint(cmd, build, out, log, err, gdb, 'wifi-scan')
+                code = fault.run_with_breakpoint(cmd, build, out, log, err, gdb, 'wifi-scan',
+                                                 env=network_env(case, server.server_port))
         finally:
             server.shutdown()
             server.server_close()

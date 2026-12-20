@@ -134,7 +134,9 @@ service, capability, timing or fault fixture for later work.
 Use Python 3.9+ and Pillow for comparison. Setup and capture use the Python
 standard library. Install the latest release of eink-qemu on Apple silicon
 macOS or on ARM64 or x86-64 glibc Linux. On Intel macOS, pass
-`--version 0.9.3`, the last release with Intel macOS archives.
+`--version 0.9.3`, the last release with Intel macOS archives. The
+[OPDS transfer test](#opds-transfers-on-a-loopback-server) requires
+0.10.1 or later and cannot use that release.
 Run this from the repository root with a fresh output directory:
 
 ```sh
@@ -410,20 +412,32 @@ python3 test/ui_screens/opds_download.py --build .pio/build/default \
   --emulator-identity <identity.json> --out <new directory>
 ```
 
-The cases are a book, a book with a cover, an LCP license that the server
-refuses (no fulfilment request is made), a book behind a Basic sign-in retry
-with synthetic credentials, a cancelled download and a failed one. Pass
-`--report` to print the counts without comparing them. The script waits for
-guest logs before taking pictures. The server waits for the first download
-paint before replying to the book request. Otherwise a fast transfer can
-finish before that paint ends and lose the progress refresh.
-The fixture uses a second QMP socket.
-After a successful download it pauses the guest while writing the feed
-reply so the progress paint cannot finish during that write. For
-cancellation it reads the guest clock and sends enough data for two
-progress paints, then small chunks while Back is pressed and released.
-Run alone with [both emulator slots](../../.agents/rules/testing-debugging.md#emulator-comparison).
-The guest clock cannot control when the host delivers a packet.
+Use eink-qemu 0.10.1 or later. Run **every case alone** with
+[both emulator slots](../../.agents/rules/testing-debugging.md#emulator-comparison)
+and no build. Even with guest-time HTTP delivery, the browser can miss
+the loading refresh before Details opens under load. Keep both count
+checks. Pass `--report` only to inspect counts without comparing them.
+The script waits for guest logs before taking pictures.
+
+For `--cases book cover license sign-in failed`, the CLI child receives
+`X4NET=-nic user,model=esp32_wifi,guestfwd=tcp:10.0.2.2:PORT-guest-http`
+with the fixture's port. The license case refuses an LCP license without
+making a fulfilment request. Sign-in retries a Basic challenge with
+synthetic credentials.
+
+Keep `--wifi` and fixed-shift icount. The emulator
+delivers each response one guest millisecond after the request. A slow
+fixture costs host time and can block QMP. Serve one bodyless HTTP request
+at a time, send a small complete response with Content-Length and close
+the connection. Do not wait for guest progress in the handler. TLS,
+streaming and simultaneous requests are outside this mode.
+
+`--cases cancel` uses ordinary NAT. The server waits for the first download
+paint, reads the guest clock over a second QMP socket and sends enough
+data for two progress paints, then small chunks while Back is held.
+Packet arrival still depends on the host. Run external plugin and Hub
+transfers alone too. Incoming web clients and NTP clock sync do not use
+the guest's outgoing HTTP connection.
 
 ## Special fixtures
 

@@ -34,7 +34,7 @@ detach
 quit'''
 
 
-def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault):
+def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault, *, env=None):
     with tempfile.TemporaryDirectory(prefix='ui-oracle-gdb-') as temporary:
         socket = Path(temporary) / 'qemu.sock'
         cmd += ['--qemu-arg=-gdb', '--qemu-arg=unix:' + str(socket) + ',server=on,wait=off']
@@ -94,7 +94,7 @@ file {build / 'firmware.elf'}
 {before_attach}target remote {socket}
 {commands}
 ''')
-        with subprocess.Popen(cmd, stdout=stdout, stderr=stderr) as process:
+        with subprocess.Popen(cmd, stdout=stdout, stderr=stderr, env=env) as process:
             try:
                 deadline = time.monotonic() + 30
                 while not socket.exists():

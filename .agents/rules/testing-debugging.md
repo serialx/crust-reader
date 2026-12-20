@@ -175,8 +175,21 @@ python3 test/ui_screens/setup_emulator.py --out EMULATOR_DIR
 Run at most two fixed-input comparisons at once. On a shared host, take
 an exclusive `flock` on either `/tmp/crust/emulator.slot1` or
 `/tmp/crust/emulator.slot2` for the comparison. Leave both files in place.
-For real loopback transfers, lock slot 1 then slot 2 and run alone,
-without a build. Host scheduling can still change when packets arrive.
+
+For **all real loopback transfers**, lock slot 1 then slot 2 and run alone
+without a build. The [OPDS transfer test](../../test/ui_screens/README.md#opds-transfers-on-a-loopback-server)
+requires eink-qemu 0.10.1 or later. Its `book`, `cover`, `license`, `sign-in`
+and `failed` cases use `guest-http` to deliver each response one guest
+millisecond after its request. This fixes HTTP timing only. Under load
+the browser can still miss the loading refresh before Details opens,
+even when no request occurs during that transition. Keep both count
+checks and repeat any difference alone.
+
+OPDS `cancel` streams data while polling the guest clock over QMP and
+must use ordinary NAT. Host scheduling can affect packet arrival there
+and in external plugin and Hub fixtures using ordinary NAT. Incoming
+web clients and NTP clock sync are outside guest HTTP forwarding.
+
 A full run takes about half an hour with four sessions.
 
 For a unit, select the groups for all affected screens from

@@ -104,6 +104,65 @@
       "reason": "Native SD, LCP, settings and log leaves of the Rust OPDS browser; network transactions are not exercised."
     },
     {
+      "source": "src/activities/boot_sleep/SleepDisplay.cpp",
+      "status": "shared-implementation",
+      "groups": [
+        "sleep-0",
+        "sleep-1",
+        "sleep-2",
+        "sleep-3",
+        "sleep-4",
+        "sleep-5",
+        "sleep-6",
+        "sleep-7",
+        "sleep-8",
+        "sleep-cover-3",
+        "sleep-cover-4",
+        "sleep-cover-8",
+        "sleep-custom-image",
+        "sleep-overlay-image"
+      ],
+      "reason": "Supplies display capabilities, orientation, bezel and panel services for sleep."
+    },
+    {
+      "source": "src/activities/boot_sleep/SleepFiles.cpp",
+      "status": "shared-implementation",
+      "groups": [
+        "sleep-2",
+        "sleep-3",
+        "sleep-4",
+        "sleep-7",
+        "sleep-8",
+        "sleep-cover-3",
+        "sleep-cover-4",
+        "sleep-cover-8",
+        "sleep-custom-image",
+        "sleep-overlay-image"
+      ],
+      "reason": "Opens custom artwork and lends bitmap and cover decoders to the sleep owner."
+    },
+    {
+      "source": "src/activities/boot_sleep/SleepRows.cpp",
+      "status": "shared-implementation",
+      "groups": [
+        "sleep-0",
+        "sleep-1",
+        "sleep-2",
+        "sleep-3",
+        "sleep-4",
+        "sleep-5",
+        "sleep-6",
+        "sleep-7",
+        "sleep-8",
+        "sleep-cover-3",
+        "sleep-cover-4",
+        "sleep-cover-8",
+        "sleep-custom-image",
+        "sleep-overlay-image"
+      ],
+      "reason": "Captures and publishes the displayed rows under the render guard on banded panels."
+    },
+    {
       "source": "src/activities/boot_sleep/StartupResources.cpp",
       "status": "shared-implementation",
       "groups": [

@@ -45,6 +45,7 @@ def selections():
     # Keep these stack frames within the linked X3 route limits.
     for path, declaration in (
         ("xp-ffi/src/app/mod.rs", "fn enter(&self, target: Target) {"),
+        ("xp-ffi/src/app/mod.rs", "fn deliver_result(&self, parent: Target, result: ActivityResult) {"),
         ("xp-ui/src/app/mod.rs", "pub fn drain(&self, services: &impl Services<A>) -> bool {"),
         ("xp-layout/src/chapter/assembly/table.rs", "fn layout_row<S: Sink<Payload = B>>("),
         ("xp-ffi/src/font.rs", 'pub unsafe extern "C" fn xp_font_metrics('),

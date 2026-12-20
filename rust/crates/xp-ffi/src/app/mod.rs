@@ -1406,7 +1406,9 @@ impl Services<Owner> for App {
         }
     }
     // Keep dispatch out of each child result continuation, including Library.
+    // Speed optimization keeps the parent/result tuple off the shared OPDS search stack.
     #[inline(never)]
+    #[optimize(speed)]
     fn deliver_result(&self, parent: Target, result: ActivityResult) {
         match (parent, result) {
             #[cfg(not(feature = "app-test"))]

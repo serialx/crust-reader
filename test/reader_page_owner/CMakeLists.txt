@@ -16,8 +16,6 @@ add_test(NAME ImageScaleFormatting COMMAND ${Python3_EXECUTABLE}
 # Keep the actual child declarations and owned members; replace only their
 # scheduling/UI dependencies for construction/destruction fault coverage.
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/physical/activities)
-configure_file(${REPO_ROOT}/test/ui_runtime/native_oracle/OwnedLegacyActivity.h.txt
-  ${CMAKE_CURRENT_BINARY_DIR}/physical/activities/OwnedLegacyActivity.h COPYONLY)
 configure_file(transfer_stubs/activities/Activity.h
   ${CMAKE_CURRENT_BINARY_DIR}/physical/activities/Activity.h COPYONLY)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ClipConstructors.cpp
@@ -36,6 +34,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/prepare_selection_oracle.py
   ${CMAKE_CURRENT_BINARY_DIR} COMMAND_ERROR_IS_FATAL ANY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS prepare_selection_oracle.py
+  ${REPO_ROOT}/test/ui_runtime/native_oracle/OwnedLegacyActivity.h.txt
   ${REPO_ROOT}/test/reader_children/native_oracle/manifest.json)
 add_executable(ReaderPageTransfer PageTransfer.cpp ${READER_PAGE_SOURCES}
   ${CMAKE_CURRENT_BINARY_DIR}/ClipConstructors.cpp ${CMAKE_CURRENT_BINARY_DIR}/PageFrame.cpp)

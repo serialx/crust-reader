@@ -1489,6 +1489,11 @@ impl Services<Owner> for App {
             #[cfg(any(feature = "app-test", test))]
             (
                 Target::Legacy(parent) | Target::SettingsSection(parent),
+                ActivityResult::Dismissed,
+            ) => unsafe { (self.legacy.deliver_result)(parent.as_ptr(), core::ptr::null()) },
+            #[cfg(any(feature = "app-test", test))]
+            (
+                Target::Legacy(parent) | Target::SettingsSection(parent),
                 ActivityResult::Legacy(result),
             ) => {
                 let original =

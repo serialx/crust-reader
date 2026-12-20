@@ -15,6 +15,19 @@ pub struct Write {
     label: *const u8,
 }
 
+// A manual sync still runs when the automatic Wi-Fi hook set the flag.
+pub(super) fn sync_clock(connected: bool) -> Effect {
+    let clock = unsafe { &wifi::XP_WIFI_PHYSICAL };
+    actions::sync(
+        connected,
+        || unsafe { (clock.clock_sync)() != 0 },
+        || {
+            unsafe { (clock.clock_mark_and_save)() };
+            save();
+        },
+    )
+}
+
 /// # Safety
 /// A non-null write lends an exclusive settings field of the stated size.
 /// Its optional dictionary label is disjoint and NUL-terminated. The field
@@ -28,19 +41,7 @@ pub unsafe extern "C" fn xp_ui_settings_menu_edit(
     write: *const Write,
 ) -> Effect {
     match event {
-        SYNC => {
-            // Same physical clock operations as the automatic Wi-Fi hook.
-            // A manual sync runs even if a previous connection set the flag.
-            let clock = unsafe { &wifi::XP_WIFI_PHYSICAL };
-            actions::sync(
-                value != 0,
-                || unsafe { (clock.clock_sync)() != 0 },
-                || {
-                    unsafe { (clock.clock_mark_and_save)() };
-                    save();
-                },
-            )
-        }
+        SYNC => sync_clock(value != 0),
         actions::REBUILD_LIBRARY => {
             let ok = library_list::xp_library_rebuild(&mut Default::default(), value != 0);
             Effect {

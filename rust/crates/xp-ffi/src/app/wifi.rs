@@ -391,6 +391,11 @@ pub(super) fn for_reader() -> Option<super::Owner> {
     reader_child(Child::Reader)
 }
 
+#[cfg(not(feature = "app-test"))]
+pub(super) fn sync_child() -> Option<super::Owner> {
+    reader_child(Child::Sync)
+}
+
 pub(crate) fn push_sync_wifi() {
     push_wifi(Child::Sync)
 }

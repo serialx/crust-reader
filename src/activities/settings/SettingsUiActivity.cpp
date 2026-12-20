@@ -126,7 +126,7 @@ bool SettingsUiActivity::describeSleepRow(void* owner, const XpUiCommand& comman
 #endif
 
 void SettingsUiActivity::onEnter() {
-  if (initializeUi() && kind != XP_UI_SETTINGS_SYNC) requestUpdate();
+  if (initializeUi()) requestUpdate();
 }
 
 bool SettingsUiActivity::initializeUi() {
@@ -134,30 +134,9 @@ bool SettingsUiActivity::initializeUi() {
   publication.ready = false;
   xp_ui_settings_list_init(&state, 0);
   // Small fixed menus reserve their row/chrome budget; measured overflow grows below.
-  uint16_t initialCommands = 48;
-  switch (kind) {
-    case XP_UI_SETTINGS_SYNC:
-      initialCommands = 8;
-      break;
-    case XP_UI_SETTINGS_HOME_BUTTON:
-      initialCommands = 16;
-      break;
-    case XP_UI_SETTINGS_REMAP:
-    case XP_UI_SETTINGS_CLOCK:
-      initialCommands = 24;
-      break;
-    case XP_UI_SETTINGS_ROOT:
-    case XP_UI_SETTINGS_STATUS_BAR:
-      initialCommands = 32;
-      break;
-    case XP_UI_SETTINGS_SECTION:
-    case XP_UI_SETTINGS_ABOUT:
-    case XP_UI_SETTINGS_BLE:
-    case XP_UI_SETTINGS_LAYOUTS:
-    case XP_UI_SETTINGS_LANGUAGE:
-    case XP_UI_SETTINGS_TIMEZONE:
-      break;
-  }
+  const uint16_t initialCommands = kind == XP_UI_SETTINGS_HOME_BUTTON  ? 16
+                                   : kind == XP_UI_SETTINGS_STATUS_BAR ? 32
+                                                                       : 48;
   if (!reserveCommands(initialCommands)) {
     onBackButton();
     return false;
@@ -339,46 +318,8 @@ void SettingsUiActivity::render(RenderLock&& lock) {
   // Release capture scratch before entering the ordinary header on fallback.
   const auto compare = [&]() __attribute__((noinline)) {
     if (!display.usesBandPath()) return Result::Unavailable;
-    struct TextRows {
-      XpUiPaint source;
-      GfxRenderer& renderer;
-      const char* labels[4];
-      const char* values[4];
-
-      const char* text(uint32_t id) const {
-        const auto slot = (id - 1) % 4;
-        if (slot == 0) return labels[(id - 1) / 4];
-        if (slot == 2) return values[(id - 1) / 4];
-        return nullptr;
-      }
-    } rows{rustResources(), renderer, {}, {}};
-    auto bindings = rows.source;
-    // Clock sync synthesizes each lookup in a reusable row. Keep its four
-    // label/value pairs with the scene so validation and repaint never touch that scratch.
-    if (kind == XP_UI_SETTINGS_SYNC) {
-      for (int i = 0; i < 4; ++i) {
-        const auto* row = rowAt(i);
-        rows.labels[i] = row->label;
-        rows.values[i] = row->value;
-      }
-      bindings.context = &rows;
-      bindings.resource_valid = [](void* p, uint32_t id, uint32_t gen) -> uint8_t {
-        const auto& r = *static_cast<TextRows*>(p);
-        if (id > 0 && id <= 16) return gen == 1 && r.text(id);
-        return r.source.resource_valid(r.source.context, id, gen);
-      };
-      bindings.resource = [](void* p, const XpGlyphTarget* target, const XpUiCommand* c, XpUiRect clip) {
-        const auto& r = *static_cast<TextRows*>(p);
-        if (c->resource > 0 && c->resource <= 16) {
-          r.renderer.drawUiText(*c, clip, r.text(c->resource));
-        } else {
-          r.source.resource(r.source.context, target, c, clip);
-        }
-      };
-    }
-
     SimpleScreenPresentation frame(
-        renderer, scene, bindings, 0x80000001u, 0x80000002u,
+        renderer, scene, rustResources(), 0x80000001u, 0x80000002u,
         {this, [](const void* owner) { return static_cast<const SettingsUiActivity*>(owner)->footerLabels(); }});
     if (!frame.prepareHeader(headerTitle(), headerTrailing(), true)) return Result::Unavailable;
     return frame.paintBuffered() ? Result::Painted : Result::Rejected;

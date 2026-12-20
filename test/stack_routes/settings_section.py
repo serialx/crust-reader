@@ -1,9 +1,11 @@
 """Resolve the Settings session, its borrowed list and its two theme writer paths."""
 
 import json
+import re
 import struct
 
 EDITOR = "<xp_ffi::app::settings::section::Editor"
+CLOCK = "<xp_ffi::app::settings::section::clock::Clock"
 VIEW = "xp_ui::settings::settings_ffi::view"
 WRAP = "<xp_ffi::app::abi::Resources>::wrapped_height"
 
@@ -14,13 +16,13 @@ def qualify(im, work, routes, names, linked, record):
 
     # current.qualify has already checked the drop slot and its create-site load.
     table = int(read("rebind-proof.json")["section teardown"]["vtable"], 16)
-    words = struct.unpack("<12I", im.bytes_at(table, 48))
 
-    def dispatch(path, method):
-        name = EDITOR + " as xp_ffi::app::Session>::" + method
+    def dispatch(path, method, owner=EDITOR, address=table):
+        words = struct.unpack("<12I", im.bytes_at(address, 48))
+        name = owner + " as xp_ffi::app::Session>::" + method
         offset, = [4 * i for i, word in enumerate(words) if im.address.get(word) == name]
         binding = im.lines(path[-1], rf"lw\s+\w+,{offset}\(\w+\)")
-        binding.append(f"Settings Session {table:#x} + {offset} = {name}")
+        binding.append(f"Settings Session {address:#x} + {offset} = {name}")
         im.indirect(path[-1], name, r"\w+", binding)
         return path + [name]
 
@@ -47,9 +49,21 @@ def qualify(im, work, routes, names, linked, record):
     via = [] if host in im.outgoing(callback) else hops
     assert len(via) <= 1, via
     prefix += linked(callback, *via, host, WRAP)
+    # Bind the Clock session from its own construction site. All three
+    # children share the painted-list measurement and preparation tails.
+    create = "xp_ffi::app::settings::section::clock::create"
+    addresses = re.findall(r"addi\s+\w+,\w+,-?\d+ # (3c\w+) ", im.blocks[create])
+    clock_table, = [int(a, 16) for a in addresses if any(
+        im.address.get(word) == CLOCK + " as xp_ffi::app::Session>::render"
+        for word in struct.unpack("<12I", im.bytes_at(int(a, 16), 48)))]
+    clock = dispatch(render[:render.index("xp_app_render") + 1], "render", CLOCK, clock_table)
+    clock += linked(clock[-1], CLOCK + ">::draw", CLOCK + ">::build", prepare)[1:]
+    record("settings-clock/prepare", "render", clock + [im.edge(prepare, "xp_native_simple_band_prepare")])
+    clock += prefix[prefix.index(prepare) + 1:]
     for suffix in ("open", "read", "error", "error--guarded-emit"):
         path = names(routes["owned-menu-measure-sd-" + suffix])
         record("settings-section/measure-sd-" + suffix, "render", prefix + path[path.index(WRAP) + 1:])
+        record("settings-clock/measure-sd-" + suffix, "render", clock + path[path.index(WRAP) + 1:])
 
     # The widget invokes the choice synchronously from touch or handleButtons.
     popup = names(routes["o5a-popup-choice-callback"])

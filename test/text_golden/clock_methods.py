@@ -9,7 +9,6 @@ from extract import definition
 theme = (root / "src/components/themes/BaseTheme.cpp").read_text()
 services = (root / "src/activities/RustHeader.cpp").read_text()
 output.with_name("header_services.inc").write_text(services[services.index("const XpHeaderServices XP_HEADER_SERVICES"):services.rindex("#endif")])
-clock = (root / "src/activities/settings/ClockSettingsActivity.cpp").read_text()
 parts = [definition(theme, "bool BaseTheme::buttonHintsHidden(").replace("BaseTheme::", "")]
 for signature in ("int headerBandTopShift(", "int BaseTheme::headerStatusInset(", "void BaseTheme::applyHeaderStatus(",
                   "freeink::ui::Rect BaseTheme::headerBand(", "static inline freeink::ui::Rect configureHeader(", "freeink::ui::Rect BaseTheme::prepareHeader("):
@@ -31,8 +30,6 @@ for folder, theme_type in (("lyra", "LyraTheme"), ("roundedraff", "RoundedRaffTh
         theme_footers.append(body.replace(") const {", ") {"))
 output.with_name("theme_footers.inc").write_text("\n\n".join(theme_footers) + "\n")
 output.write_text("\n\n".join(parts) + "\n")
-output.with_name("sync_row.inc").write_text(definition(clock, "void ClockSettingsActivity::prepareRows(") + "\n")
-
 # Preserve the production presentation type and methods; the host supplies its board theme and sensors.
 components = root / "src/components"
 header = (components / "SimpleScreenPresentation.h").read_text()

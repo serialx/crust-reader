@@ -212,6 +212,8 @@ extern "C" __attribute__((weak)) const XpLibraryPhysical XP_LIBRARY_PHYSICAL = {
 #include <xp_network_owner.h>
 #include <xp_section.h>
 #include <xp_viewer_physical.h>
+__attribute__((weak)) void xp_settings_clock_fields(XpClockFields*) { std::abort(); }
+__attribute__((weak)) void xp_settings_clock_apply() { std::abort(); }
 extern "C" __attribute__((weak)) const XpSectionPhysical XP_SECTION_PHYSICAL = {};
 // Non-App host archives link the firmware factory without opening a directory.
 extern "C" __attribute__((weak)) const XpFilesPhysical XP_FILES_PHYSICAL = {};

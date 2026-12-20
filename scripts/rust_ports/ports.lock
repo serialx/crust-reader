@@ -248,7 +248,6 @@ Legacy.create xp_ui_settings_list_publish
 Legacy.create xp_ui_settings_list_select
 Legacy.create xp_ui_settings_list_update
 Legacy.create xp_ui_settings_menu_edit
-Legacy.create xp_ui_settings_sync_update
 Legacy.create xp_ui_settings_view
 Legacy.create xp_ui_sleep_plan
 Legacy.create xp_ui_updates_delay

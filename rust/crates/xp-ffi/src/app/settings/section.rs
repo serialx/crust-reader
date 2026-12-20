@@ -2,6 +2,7 @@
 //! child returns. Only navigation crosses tasks under the short model lock.
 //! The published row bank, command tail and presentation share RenderLock.
 mod buttons;
+mod clock;
 mod edits;
 mod paint;
 mod physical;
@@ -126,6 +127,9 @@ impl Editor {
             }
             Action::Child(ACTION_OPDS_BROWSER) => {
                 return app::catalog::device::push_settings(self.app)
+            }
+            Action::Child(ACTION_CLOCK_SETTINGS) => {
+                clock::create(self.app, xp_ui::settings::clock::Screen::Menu)
             }
             Action::Child(ACTION_BLUETOOTH) => return app::ble_settings::push(self.app),
             Action::Child(ACTION_KOREADER_SYNC) => return app::ko_settings::push(self.app),

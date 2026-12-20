@@ -18,7 +18,6 @@
 
 #include "AboutActivity.h"
 #include "ClearCacheActivity.h"
-#include "ClockSettingsActivity.h"
 #include "CrossPointSettings.h"
 #include "FontDownloadActivity.h"
 #include "HomeButtonSettingsActivity.h"
@@ -296,8 +295,6 @@ std::unique_ptr<Activity> createSettingsChild(GfxRenderer& renderer, MappedInput
   switch (action) {
     case SettingAction::CustomiseStatusBar:
       return makeUniqueNoThrow<StatusBarSettingsActivity>(renderer, input);
-    case SettingAction::ClockSettings:
-      return makeUniqueNoThrow<ClockSettingsActivity>(renderer, input);
     case SettingAction::ClearCache:
       return makeUniqueNoThrow<ClearCacheActivity>(renderer, input);
     case SettingAction::CheckForUpdates:

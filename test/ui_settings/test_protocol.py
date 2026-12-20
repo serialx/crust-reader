@@ -25,7 +25,7 @@ def run(archive, mutate=False):
     source = '#include <cassert>\n#include <cstdint>\n#include <vector>\n#include <string>\n#include "xp_ui_settings.h"\n'
     source += native + section + assertions
     source += 'enum class StrId {' + ','.join(label_names) + '};\n' + labels
-    for file, namespace in [('ClockSettingsActivity.cpp', 'clock_menu'), ('StatusBarSettingsActivity.cpp', 'status_menu')]:
+    for file, namespace in [('StatusBarSettingsActivity.cpp', 'status_menu')]:
         text = (SETTINGS / file).read_text()
         source += '\nnamespace ' + namespace + '{\n' + block(text, r'enum MenuItem \{.*?\};')
         source += '\n'.join(re.findall(r'static_assert\(static_cast<int>\(ITEM_.*?\);', text, re.S)) + '\n}\n'

@@ -1,6 +1,7 @@
 #include "Timezones.h"
 
 #include <HalClock.h>
+#include <xp_section.h>
 
 #include <cstdio>
 #include <cstring>
@@ -150,20 +151,6 @@ uint8_t activeIndex() {
   return UTC_INDEX;
 }
 
-void formatOffset(const uint8_t index, char* buf, const size_t bufSize) {
-  if (index >= TABLE_COUNT) {
-    snprintf(buf, bufSize, "UTC");
-    return;
-  }
-  const int q = TABLE[index].stdOffsetQ;
-  if (q == 0) {
-    snprintf(buf, bufSize, "UTC");
-    return;
-  }
-  const int absQ = q < 0 ? -q : q;
-  snprintf(buf, bufSize, "UTC%c%d:%02d", q < 0 ? '-' : '+', absQ / 4, (absQ % 4) * 15);
-}
-
 void applyToClock() {
   const TimezoneInfo& tz = TABLE[activeIndex()];
   if (SETTINGS.clockDst == CrossPointSettings::CLOCK_DST_AUTO) {
@@ -180,3 +167,16 @@ void applyToClock() {
 }
 
 }  // namespace timezones
+
+void xp_settings_clock_fields(XpClockFields* out) {
+  *out = {timezones::table(),
+          &SETTINGS.clockTimezone,
+          &SETTINGS.clockDst,
+          &SETTINGS.clockFormat,
+          &SETTINGS.clockShowInHeader,
+          &SETTINGS.clockHasBeenSynced,
+          static_cast<uint8_t>(timezones::count()),
+          timezones::activeIndex()};
+}
+
+void xp_settings_clock_apply() { timezones::applyToClock(); }

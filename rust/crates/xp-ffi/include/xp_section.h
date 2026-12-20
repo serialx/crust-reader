@@ -42,6 +42,16 @@ struct XpSectionFacts {
     int16_t padding;
   } buttons;
 };
+struct TimezoneInfo;
+struct XpClockFields {
+  const TimezoneInfo* zones;
+  uint8_t *timezone, *dst, *format, *header;
+  const uint8_t* synced;
+  uint8_t count, active;
+};
+extern "C" void xp_settings_clock_fields(XpClockFields* out);
+extern "C" void xp_settings_clock_apply();
+
 struct XpSectionPhysical {
   void (*facts)(XpSectionFacts*);
   void* (*open)(XpDictionaryRegistry*);

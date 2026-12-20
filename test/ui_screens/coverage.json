@@ -479,7 +479,7 @@
       "activity": "ClearCache"
     },
     {
-      "source": "src/activities/settings/ClockSettingsActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/settings/section/clock.rs",
       "status": "captured",
       "groups": [
         "clock"
@@ -487,13 +487,13 @@
       "activity": "ClockSettings"
     },
     {
-      "source": "src/activities/settings/ClockSyncActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/settings/section/clock/sync.rs",
       "status": "offline-gate",
       "groups": [
         "clock"
       ],
       "reason": "X3 Wi-Fi gate captured; NTP success/failure states require connection; X4 has no RTC settings entry.",
-      "contract": "src/activities/settings/ClockSyncActivity.cpp:44"
+      "contract": "rust/crates/xp-ffi/src/app/settings/section/clock/sync.rs:10"
     },
     {
       "source": "src/activities/settings/FontDownloadActivity.cpp",
@@ -666,7 +666,7 @@
       "reason": "No separate activity entry; exercised through its concrete callers."
     },
     {
-      "source": "src/activities/settings/TimezonePickerActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/settings/section/clock/paint.rs",
       "status": "captured",
       "groups": [
         "clock"

@@ -86,7 +86,14 @@ impl Frame {
         let n = list.count;
         let host = NativeHost { app };
         // The band host maps hints in place, so restore logical order every time.
-        if list.remap_captions.is_null() {
+        if kind == xp_ui::settings::protocol::SYNC {
+            list.footer = [
+                host.translate(STR_BACK).as_ptr(),
+                c"".as_ptr(),
+                c"".as_ptr(),
+                c"".as_ptr(),
+            ];
+        } else if list.remap_captions.is_null() {
             list.footer =
                 [STR_BACK, select, STR_DIR_UP, STR_DIR_DOWN].map(|id| host.translate(id).as_ptr());
         }

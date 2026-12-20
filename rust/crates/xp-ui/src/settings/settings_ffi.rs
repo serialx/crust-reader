@@ -307,27 +307,6 @@ pub unsafe fn remap_update(
     }
 }
 
-/// # Safety
-/// Non-null pointers must be aligned and live for the call; mutable descriptors
-/// must be exclusively borrowed and disjoint from the other arguments.
-pub unsafe fn sync_update(state: u8, input: *const Input) -> Effect {
-    let Some(i) = (unsafe { input.as_ref() }) else {
-        return Effect::default();
-    };
-    let kind = if state == 0 {
-        4
-    } else if i.pressed & crate::model::BACK != 0
-        || i.touch_flags & crate::model::TOUCH_RELEASED != 0 && i.touch_x >= 0 && i.touch_y >= 0
-    {
-        1
-    } else {
-        0
-    };
-    Effect {
-        kind,
-        ..Effect::default()
-    }
-}
 pub fn section(category: u8, field: u8) -> u8 {
     super::state::section(category, field)
 }

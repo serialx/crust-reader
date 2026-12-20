@@ -1102,7 +1102,6 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
     im.indirect(valid_sink, VALID, "a3", im.initializer(SIMPLE, VALID))
     app_paint = "xp_ffi::app::text_paint::paint"
     text_draw = "xp_ffi::app::scene::text"
-    text_leaf = one("GfxRenderer::drawUiText(")
     im.edge(text_draw, app_paint)
     im.initializer(rust_render, text_draw)
     im.raster_resource(RESOURCE, im.initializer(SIMPLE, RESOURCE))
@@ -1242,12 +1241,13 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
         im.edge(wrapper, NATIVE)
         im.prove_restored(wrapper, NATIVE)
         assert (wrapper, NATIVE) in im.restored, ("charge the retained Settings wrapper", wrapper)
-    assert {"ClockSyncActivity", "ClockSettingsActivity"} <= set(tables)
+    assert {"AboutActivity", "LanguageSelectActivity"} <= set(tables)
+    assert not {"ClockSettingsActivity", "ClockSyncActivity", "TimezonePickerActivity",
+                "ButtonRemapActivity", "KeyboardLayoutsActivity"} & set(im.tables)
     im.indirect(entry, NATIVE, r"\w+", [im.slot(t, 28)[1] for t in sorted(tables)])
     prefix += [NATIVE]
-    for offset, title in ((96, "resources"), (124, "row"), (132, "title"), (136, "trailing")):
-        targets = ("ClockSyncActivity",) if offset == 124 else settings_tables
-        for table in targets:
+    for offset, title in ((96, "resources"), (132, "title"), (136, "trailing")):
+        for table in settings_tables:
             fn = im.virtual(settings_capture, offset, table)
             continuation("settings/admission/" + title + "/" + table, "render", prefix + settings_step, fn)
     for label, r in routes.items():
@@ -1261,11 +1261,7 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
                 im.indirect(NATIVE, after[0], "a5", [im.slot(t, 80)[1] for t in tables])
                 record("settings-direct/" + label, "render", prefix + after, label)
     native_source = one("SettingsUiActivity::rustResources()::{lambda(void*, XpGlyphTarget")
-    local_source = one(settings_capture + "::{lambda(void*, XpGlyphTarget")
-    im.indirect(stage, local_source, "a6", im.initializer(settings_capture, local_source))
-    im.indirect(local_source, native_source, "a6", im.initializer("SettingsUiActivity::rustResources()", native_source))
     im.indirect(stage, native_source, "a6", im.initializer("SettingsUiActivity::rustResources()", native_source))
-    im.edge(local_source, text_leaf)
     for edge in (
         (settings_capture, buf),
         (NATIVE, PAINT),
@@ -1290,7 +1286,6 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
         im.prove_restored(RASTER, stage)
         qualify_chrome("settings/" + mode, route + [stage])
         continuation("settings/" + mode + "/preview", "render", route + [stage], one("PreparedStatusPreview::paint("))
-        continuation("settings/" + mode + "/remap-sync-text", "render", route + [stage, local_source], text_leaf)
         for label, r in routes.items():
             chain = names(r)
             if (
@@ -1302,12 +1297,6 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
                     "settings/" + mode + "/ordinary/" + label,
                     "render",
                     route + [stage] + chain[chain.index(native_source) :],
-                    label,
-                )
-                record(
-                    "settings/" + mode + "/" + label,
-                    "render",
-                    route + [stage, local_source] + chain[chain.index(native_source) :],
                     label,
                 )
     for n in (one(P + "prepareHeader("), one(P + "~SimpleScreenPresentation("), buf):
@@ -1355,23 +1344,14 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
     im.indirect(crash_source, legacy, r"\w+", [fact])
 
     valid_stage = one(P + "valid(")
-    local_valid = one(settings_capture + "::{lambda(void*, unsigned long")
     native_valid = one("SettingsUiActivity::rustResources()::{lambda(void*, unsigned long")
     im.indirect(valid_sink, valid_stage, "a3", im.initializer(buf, valid_stage))
-    im.indirect(valid_stage, local_valid, r"\w+", im.initializer(settings_capture, local_valid))
-    im.indirect(local_valid, native_valid, r"\w+", im.initializer("SettingsUiActivity::rustResources()", native_valid))
     im.indirect(valid_stage, native_valid, r"\w+", im.initializer("SettingsUiActivity::rustResources()", native_valid))
     for mode, wrapper in (("buffered", [buf]), ("band", band_wrapper)):
         continuation(
             "settings/" + mode + "/ordinary-validate",
             "render",
             prefix + settings_step + wrapper + cpp_render[:-1] + valid_path + [valid_stage],
-            native_valid,
-        )
-        continuation(
-            "settings/" + mode + "/validate",
-            "render",
-            prefix + settings_step + wrapper + cpp_render[:-1] + valid_path + [valid_stage, local_valid],
             native_valid,
         )
     # Cold splash is entered synchronously from setup on the Arduino loop task.

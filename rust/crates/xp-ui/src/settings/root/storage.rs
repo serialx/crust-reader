@@ -94,6 +94,23 @@ mod tests {
         }
     }
     #[test]
+    fn clock_entry_refusal_leaves_no_commands_to_publish() {
+        use crate::settings::clock::Screen;
+        for (screen, count) in [
+            (Screen::Menu, 24),
+            (Screen::Timezone, 48),
+            (Screen::Sync, 8),
+        ] {
+            TRACE.with(|t| t.borrow_mut().clear());
+            let mut storage = Commands::<Heap>::new();
+            FAIL.with(|f| f.set(true));
+            assert!(!storage.reserve(screen.commands()));
+            assert!(!storage.present());
+            storage.clear();
+            TRACE.with(|t| assert_eq!(*t.borrow(), [(true, count * 32)]));
+        }
+    }
+    #[test]
     fn every_growth_failure_releases_first_and_retries_the_remembered_count() {
         for failure in [32, 48, 64, 80, 96, 112, 128] {
             TRACE.with(|t| t.borrow_mut().clear());

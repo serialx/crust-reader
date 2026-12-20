@@ -167,7 +167,6 @@ typedef struct {
 } XpUiSettingsRemap;
 void xp_ui_settings_remap_init(XpUiSettingsRemap*);
 XpUiEffect xp_ui_settings_remap_update(XpUiSettingsRemap*, const XpUiInput*, int32_t raw_front);
-XpUiEffect xp_ui_settings_sync_update(uint8_t state, const XpUiInput*);
 uint8_t xp_ui_settings_layout_locked(const XpUiSettingsLayouts*, uint8_t index);
 void xp_ui_settings_layout_toggle(XpUiSettingsLayouts*, uint8_t index);
 #ifdef __cplusplus

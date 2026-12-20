@@ -27,9 +27,6 @@ size_t count();
 // UTC. 255 in the setting means "never chosen".
 uint8_t activeIndex();
 
-// Format an entry's standard offset as "UTC+HH:MM" / "UTC-H:MM" / "UTC".
-void formatOffset(uint8_t index, char* buf, size_t bufSize);
-
 // Push the active zone's TZ rule into HalClock. Call once at boot after
 // settings load, and again whenever clockTimezone changes.
 void applyToClock();

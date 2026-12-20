@@ -30,7 +30,6 @@ export!(xp_ui_settings_layout_locked(s:*const LayoutSelection,i:u8)->u8=layout_l
 export!(xp_ui_settings_layout_toggle(s:*mut LayoutSelection,i:u8)->()=layout_toggle);
 export!(xp_ui_settings_remap_init(s:*mut Remap)->()=remap_init);
 export!(xp_ui_settings_remap_update(s:*mut Remap,i:*const Input,f:i32)->Effect=remap_update);
-export!(xp_ui_settings_sync_update(s:u8,i:*const Input)->Effect=sync_update);
 #[no_mangle]
 #[inline(never)]
 pub extern "C" fn xp_ui_settings_section(c: u8, f: u8) -> u8 {

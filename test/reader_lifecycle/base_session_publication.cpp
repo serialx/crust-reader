@@ -468,6 +468,7 @@ static void blockedPaint(void* context, void* frame) {
   xp_epub_test_publication_frame_complete(frame);
   xp_epub_test_publication_frame_mark(frame);
   assert(xp_epub_test_publication_accepts(f.owner));
+  assert(!f.observe().rendered && "remember must wait for frame publication");
   ++f.paints;
 }
 struct NextPaint {

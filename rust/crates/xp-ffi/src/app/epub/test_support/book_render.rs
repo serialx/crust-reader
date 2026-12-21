@@ -261,7 +261,7 @@ pub unsafe extern "C" fn xp_epub_test_book_observe(raw: *mut c_void, out: *mut B
             top: s.link_margins.1,
             last_render: s.last_render_ms,
             font_since: s.font_notice.map_or(0, |n| n.since),
-            rendered: i32::from(s.base.rendered),
+            rendered: i32::from(s.accepts_remote_input),
             spine_progress: s.deferred.spine_progress,
         },
     });

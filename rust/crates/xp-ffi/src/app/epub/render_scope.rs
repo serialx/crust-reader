@@ -139,7 +139,9 @@ impl EpubSession {
         }
         let frame = self.frame(access);
         self.model(|state| {
-            state.base.rendered = true;
+            // Input can start at first paint. Only Publication::drop exposes
+            // the frame to remember_book, after any progress save returns.
+            state.accepts_remote_input = true;
             unsafe { (*frame.as_ptr()).base.rendered = true };
         });
     }
@@ -153,7 +155,7 @@ impl EpubSession {
     }
 
     pub(super) fn accepts_remote_input(&self) -> bool {
-        self.model(|state| state.base.rendered)
+        self.model(|state| state.accepts_remote_input)
     }
 
     pub(super) fn note_page_turn(&self, forward: bool, succeeded: bool) {

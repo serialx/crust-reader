@@ -165,6 +165,7 @@ pub(super) struct PageRecovery {
 #[derive(Default)]
 pub(super) struct State {
     pub(super) ready: bool,
+    pub(super) accepts_remote_input: bool,
     pub(super) base: BasePublication,
     pub(super) current: Position,
     pub(super) next_page: i32,

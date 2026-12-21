@@ -90,6 +90,7 @@ pub unsafe extern "C" fn xp_epub_test_base_create_legacy_book(
     state.base.refresh_counter = seed.counter;
     state.base.refresh_requests = if seed.forced != 0 { REFRESH_MANUAL } else { 0 };
     state.base.rendered = seed.rendered != 0;
+    state.accepts_remote_input = state.base.rendered;
     state.base.remembered = seed.remembered != 0;
     state.base.end_ready = seed.end_ready != 0;
     let guarded = owner.guarded.get_mut();

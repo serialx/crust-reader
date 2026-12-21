@@ -93,6 +93,7 @@ struct State {
     pages: xp_ui::xtc::Pages,
     end: Option<NonNull<c_void>>,
     ready: bool,
+    accepts_remote_input: bool,
 }
 pub(in crate::app) struct Session {
     path: Text,
@@ -381,7 +382,7 @@ impl Session {
         wire::LegacyFacts {
             kind: 255,
             reader: 1,
-            remote_input: self.state.with(|s| s.base.page_rendered),
+            remote_input: self.state.with(|s| u8::from(s.accepts_remote_input)),
             prevent_sleep: 0,
             exclusive_storage: 0,
             skip_delay: 0,
@@ -609,12 +610,13 @@ impl Session {
         true
     }
     fn mark(&self, frame: &mut Model) {
-        // The loop can remember a displayed page before its progress file closes.
         frame.page_rendered = 1;
         self.publish_first_paint();
     }
     fn publish_first_paint(&self) {
-        self.state.with(|s| s.base.page_rendered = 1);
+        // Enable input now. Model::publish releases remember only after
+        // render_page has finished saving progress.
+        self.state.with(|s| s.accepts_remote_input = true);
     }
     #[inline(never)]
     fn render_end(&self, app: &App, frame: &mut Model) {

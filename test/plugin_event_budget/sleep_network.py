@@ -10,6 +10,9 @@ root = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(root / 'test'))
 from rust_host import rust_link_flags
+from theme_oracle import popup_parent
+sys.path.insert(0, str(root / 'test/reader_lifecycle'))
+from test_popup_resource import definition
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--parent', type=Path)
@@ -50,6 +53,9 @@ def trace(path, source, quiet):
 with tempfile.TemporaryDirectory() as tmp:
     for options in ([], ['-DQUIET']):
         actual = trace(Path(tmp), main, options)
+        anchor = 'const auto popup = +[]'
+        frozen = main.replace(definition(main, anchor), definition(popup_parent(), anchor))
+        assert actual == trace(Path(tmp), frozen, options), 'sleep popup events changed'
         if args.parent:
             expected = trace(Path(tmp), args.parent.read_text(), options)
             assert expected == actual, 'sleep network call sequence changed'

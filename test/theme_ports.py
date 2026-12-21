@@ -84,7 +84,8 @@ def main():
     import check_rust_ports as ports
 
     # Observe the real gate without changing its CLI, policy or verdict.
-    with patch.object(ports, "analyse", wraps=ports.analyse) as analyse:
+    with patch.object(ports, "analyse", wraps=ports.analyse) as analyse, \
+            patch.object(ports, "compare", wraps=ports.compare) as compare:
         if ports.main() or not analyse.called:
             return 1
     native, rust, config, _ = analyse.call_args.args
@@ -100,6 +101,8 @@ def main():
         if root == RELOAD
     }
     rows, other = theme_matrix(native, rust[0] | set(config["rustfill"]), slots, expected)
+    from popup_ports import probe
+    probe(ports, theme_matrix, analyse.call_args.args, compare.call_args.args, slots, expected, "--fbf-compare" in sys.argv)
     for (name, index), endpoints in rows.items():
         print(name, index, *sorted(endpoints))
     print("outside", *sorted(other))

@@ -31,3 +31,11 @@ def declarations():
         parts.extend(line for line in theme(name).splitlines()
                      if not line.startswith(('#include "components/themes/', '#pragma once')))
     return "\n".join(parts)
+
+
+def popup_parent():
+    """Popup fragments from 3fd05906c, separate from the original theme snapshot."""
+    data = (HERE / "popup.txt").read_bytes()
+    if hashlib.sha256(data).hexdigest() != "64a427e81f8a74f1680720ff5b11e5a0330d37c82470b358dc938f3ad9f269e9":
+        raise ValueError("Changed popup reference")
+    return data.decode()

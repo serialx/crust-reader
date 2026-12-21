@@ -8,6 +8,14 @@ static const char FIRST[] = "first";
 static const char SECOND[] = "second";
 static bool esp_ptr_in_drom(const void* p) { return p == FIRST || p == SECOND; }
 struct Display {
+  bool setResidentTextSource(Frame::Source* source, bool = false) {
+    events += source ? 'I' : 'D';
+    if (!source) return true;
+    assert(source->scratch && source->bytes == residentpanel::bandBytes());
+    static_cast<Frame*>(source->owner)->completedRows = transferredRows;
+    return installOk;
+  }
+  bool usesBandPath() const { return true; }
   bool isInverted() const { return false; }
 } display;
 struct ResidentImageFrame {
@@ -24,9 +32,15 @@ struct ResidentImageFrame {
   }
 };
 
+#define XP_HOME_BAND_TEST
+#include "white.inc"
+#undef XP_HOME_BAND_TEST
 #include "replay.inc"
 
-static void refresh(const GfxRenderer&) { ++refreshes; }
+static void refresh(const GfxRenderer&) {
+  events += 'F';
+  ++refreshes;
+}
 
 static std::string recorded(const char* text, int width, int16_t value) {
   Frame frame;
@@ -52,6 +66,11 @@ static void toolbarRetry() {
   assert(toolbar.record({}, {}, &labels, &dialog, 3, 24576));
   assert(scans == 1 && pins == 1 && loads == 1 && ends == 1);
   assert(firstPass == before && toolbar.plan->calls.str() == after);
+  allocations = 0;
+  denied = 2;
+  assert(!toolbar.record({}, {}, &labels, &dialog, 3, 24576));
+  assert(!toolbar.plan && allocations == 2 && loads == 2 && pins == 1);
+  denied = 0;
   widthOnReload = nullptr;
   admission = XP_FONT_SCREEN_BOUND;
 }
@@ -61,6 +80,7 @@ struct ReaderPage {
   unsigned saves = 0;
   static bool remember(void* p, const ReaderActionLabels& next) {
     auto& page = *static_cast<ReaderPage*>(p);
+    events += 'S';
     ++page.saves;
     page.labels = next;
     return true;
@@ -99,10 +119,14 @@ static void actionReplay() {
   ReaderPage pending;
   pending.labels = {{FIRST}, {70, ReaderActionLabels::noProgress}};
   transferredRows = residentpanel::height() - 1;
+  events.clear();
   assert(pending.submit({SECOND, box, 0, refresh}));
+  assert(events.ends_with(transferredRows == residentpanel::height() ? "BIFSUD" : "BIFD"));
   assert(!pending.labels.messages[1] && !pending.saves && !publications && refreshes == 1);
   transferredRows = residentpanel::height();
+  events.clear();
   assert(pending.submit({SECOND, box, 0, refresh}));
+  assert(events.ends_with(transferredRows == residentpanel::height() ? "BIFSUD" : "BIFD"));
   assert(pending.labels.messages[1] == SECOND && pending.labels.progress[1] == ReaderActionLabels::noProgress);
   assert(pending.saves == 1 && publications == 1 && refreshes == 2);
 
@@ -192,7 +216,50 @@ static void transientReplay() {
   assert(refreshes == 1 && publications == 1 && target.displayedSource() == &updated);
 }
 
+struct RenderLock {
+  static inline bool held;
+  static bool heldByCaller() {
+    events += 'L';
+    renderer.measured = 177;
+    return held;
+  }
+};
+static void refreshPopup(const GfxRenderer& r) { refresh(r); }
+static bool drawSourcePopup(const GfxRenderer&, const PopupRequest&, const PresentationSource* = nullptr) {
+  assert(false);
+}
+static bool presentTransientPopup(GfxRenderer&, const PopupRequest&) { assert(false); }
+#include "entry.inc"
+
+static void whiteChecks() {
+  const auto owner = "O" + std::to_string(sizeof(Frame));
+  const auto strip = "A" + std::to_string(residentpanel::bandBytes());
+  const auto slot = "A" + std::to_string(sizeof(Frame::OwnedPlan));
+  const auto plan = "P" + std::to_string(24576 - planArrayOverhead - sizeof(Frame::OwnedPlan));
+  const auto prefix = "W113HL" + owner + strip + slot + plan;
+  for (int fail = 0; fail <= 6; ++fail) {
+    events.clear();
+    allocations = refreshes = publications = 0;
+    denied = fail <= 4 ? fail : 0;
+    installOk = fail != 5;
+    renderer.measured = 113;
+    RenderLock::held = fail != 6;
+    XpUiRect box{};
+    assert(xp_native_popup_band(reinterpret_cast<const uint8_t*>(FIRST), &box, 0, true, nullptr));
+    assert(box.w == 113 + 2 * GUI.metrics.popupMarginX);
+    assert(!publications && refreshes == (fail == 0));
+    const std::string expected[] = {
+        prefix + "W177HBIFD", "W113HL" + owner, "W113HL" + owner + strip, "W113HL" + owner + strip + slot, prefix,
+        prefix + "W177HBI",   "W113HL"};
+    assert(events == expected[fail]);
+    std::cerr << events << '\n';
+    denied = 0;
+    installOk = true;
+  }
+}
+
 static void replayChecks() {
+  whiteChecks();
   toolbarRetry();
   actionReplay();
   transientReplay();

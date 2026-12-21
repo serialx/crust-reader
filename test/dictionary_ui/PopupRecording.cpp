@@ -25,6 +25,13 @@ static int transferredRows = residentpanel::height();
 static int* widthOnReload;
 static std::string painted;
 
+static std::string events;
+static int denied, allocations;
+static bool allocate(char kind, size_t bytes) {
+  events += kind + std::to_string(bytes);
+  return ++allocations != denied;
+}
+
 struct XpUiPlan {
   std::ostringstream calls;
   bool ready = true;
@@ -36,7 +43,7 @@ static unsigned scans, pins, ends, loads;
 static std::string firstPass;
 XpUiPlan* xp_ui_plan_create(uint16_t, uint16_t, size_t budget) {
   assert(budget <= 24576);
-  return budget >= sizeof(XpUiPlan) ? new XpUiPlan : nullptr;
+  return allocate('P', budget) && budget >= sizeof(XpUiPlan) ? new XpUiPlan : nullptr;
 }
 size_t xp_ui_plan_bytes(const XpUiPlan*) { return sizeof(XpUiPlan); }
 bool xp_ui_plan_ready(const XpUiPlan* p) { return p && p->ready; }
@@ -81,10 +88,17 @@ struct GfxRenderer {
   const PresentationSource* presentationSource() const { return displayed; }
   void publishPresentation(const PresentationSource* next) {
     displayed = next;
+    events += 'U';
     ++publications;
   }
-  void publishPresentation(void*, PresentationSource::Replay) { ++publications; }
-  void displayBuffer() { ++refreshes; }
+  void publishPresentation(void*, PresentationSource::Replay) {
+    events += 'U';
+    ++publications;
+  }
+  void displayBuffer() const {
+    events += 'F';
+    ++refreshes;
+  }
   struct Cache {
     void releaseSdFontCaches() {}
   };
@@ -113,9 +127,13 @@ struct GfxRenderer {
   int getScreenWidth() const { return w; }
   int getScreenHeight() const { return h; }
   int getTextWidth(int, const char* text, EpdFontFamily::Style) const {
+    events += "W" + std::to_string(measured);
     return !strcmp(text, "second") ? measured / 2 : measured;
   }
-  int getLineHeight(int) const { return line; }
+  int getLineHeight(int) const {
+    events += 'H';
+    return line;
+  }
   std::array<int, 4> getClipRect() const { return {}; }
   void setClipRect(int, int, int, int) {}
   void fillRect(int x, int y, int width, int height, bool black) const {
@@ -152,6 +170,7 @@ const char* tr(int id) {
   return "failure";
 }
 struct OptionPopup {
+  void publishGeometry() const { assert(false); }
   void paintFrozen(GfxRenderer&, int) const { assert(false); }
   void paintFrozenDialog(GfxRenderer& renderer, int selection) const {
     renderer.plan->calls << " dialog " << selection;
@@ -162,6 +181,11 @@ struct SavedOptionDialog {
 };
 template <class T, class... Args>
 auto makeUniqueNoThrow(Args&&... args) {
+  if constexpr (std::is_array_v<T>) {
+    if (!allocate('A', sizeof(std::remove_extent_t<T>) * (args * ...))) return std::unique_ptr<T>{};
+  } else if (!allocate('O', sizeof(T))) {
+    return std::unique_ptr<T>{};
+  }
   return std::make_unique<T>(std::forward<Args>(args)...);
 }
 
@@ -180,13 +204,33 @@ struct ListBandPresentation {
   std::unique_ptr<uint8_t[]> scratch;
   bool complete = true;
   int completedRows = 0;
-  bool install(bool = false) {
-    completedRows = transferredRows;
-    return installOk;
-  }
+  ~ListBandPresentation();
+  bool installed = false, wireInverted = false;
+  static constexpr int bandRows = residentpanel::bandRows;
+  static uint32_t feed(void*, uint8_t*, uint16_t, uint16_t) { assert(false); }
+  struct Source {
+    size_t size;
+    void* owner;
+    uint8_t* scratch;
+    uint32_t bytes;
+    int rows, width;
+    decltype(&feed) read;
+  };
+  struct {
+    Source source;
+    struct {
+      int previous;
+    } window;
+  } homeSource{};
+  enum class WindowScreen { Popup };
+  bool listWindow(WindowScreen) { assert(false); }
+  bool install(bool = false);
+  bool prepareWhite();
+  static bool showWhitePopup(GfxRenderer&, const PopupRequest&);
+  bool submitPopup(const PopupRequest&);
   bool prepareRaster(bool (*)(void*, const XpGlyphTarget&), void*, Release, uint8_t* = nullptr) {
     scratch = makeUniqueNoThrow<uint8_t[]>(residentpanel::bandBytes());
-    return true;
+    return scratch != nullptr;
   }
   uint8_t* redrawRasterStrip() const { return scratch.get(); }
   const uint8_t* preparedBand(int first, int count) {
@@ -200,9 +244,15 @@ struct ListBandPresentation {
   unsigned popupCount = 0, planCapacity = 0, checkedPopups = UINT_MAX;
   size_t underlayPlanBytes = 0;
   struct Receipt {
-    Popup popups[2]{};
-    uint32_t popupOrOutsideDigest = 0;
-  } receipt, *original = &receipt;
+    mutable Popup popups[2]{};
+    bool listWindows = false;
+    PresentationSource source{};
+    uint32_t pixelDigest = 0;
+    mutable uint32_t popupOrOutsideDigest = 0;
+  } receipt;
+  const Receipt* original = &receipt;
+  void record(Receipt&) {}
+#include "replay_receipt.inc"
   bool publishPopup = false, popupsDeferred = true;
   bool checkPixels(uint32_t) { assert(false); }
   void includeHeaderMetrics() {}
@@ -225,8 +275,9 @@ struct ListBandPresentation {
   bool stamp(Paint, void*, const XpUiCommand&, XpUiRect, Release = nullptr);
   bool recordList(Freeze, void*);
   bool text(const XpUiCommand&, XpUiRect, const char*) { assert(false); }
-  uint8_t* strip() { return nullptr; }
+  uint8_t* strip() { return scratch.get(); }
   bool paintRows(uint8_t*, int, int) {
+    events += 'B';
     painted.clear();
     for (unsigned i = 0; i < popupCount; ++i) painted += popupPlans[i]->calls.str();
     return true;

@@ -1,0 +1,135 @@
+extern "C" void xp_native_book_index_complete() {
+  if (!display.usesBandPath()) return;
+  const auto clear = [] {
+    if (auto* popup = PopupPresentation::current(renderer)) popup->clearWorkingCanvas();
+  };
+  if (RenderLock::heldByCaller()) return clear();
+  RenderLock lock;
+  clear();
+}
+
+extern "C" bool xp_native_restore_navigation() {
+  if (!display.usesBandPath()) return false;
+  const auto restore = [] {
+    const auto* origin = renderer.navigationOrigin();
+    if (!origin) {
+      origin = renderer.presentationSource();
+      if (!origin || origin->replay != BootSplashPresentation::replay) return false;
+    }
+    return restorePopupUnderlay(renderer, origin);
+  };
+  if (RenderLock::heldByCaller()) return restore();
+  RenderLock lock;
+  return restore();
+}
+
+bool ListBandPresentation::prepareWhite() {
+  return prepareRaster(
+      [](void*, const XpGlyphTarget& band) {
+        memset(band.buffer, 255, band.bufferLen);
+        return true;
+      },
+      nullptr, nullptr);
+}
+
+bool ListBandPresentation::showWhitePopup(GfxRenderer& renderer, const PopupRequest& request) {
+  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, XpUiScene{});
+  if (!frame || !frame->prepareWhite()) return false;
+  Receipt white{};
+  frame->replay(white, false);
+  return frame->submitPopup(request);
+}
+
+bool ListBandPresentation::submitPopup(const PopupRequest& request) {
+  unsigned index = popupCount;
+  if (popupsDeferred) {
+    while (index < 2 && original->popups[index].kind != Popup::Kind::Empty) ++index;
+  }
+  const unsigned previousCount = index;
+  Popup next{};
+  if (request.options) {
+    if (index && original->popups[index - 1].kind == Popup::Kind::Options &&
+        original->popups[index - 1].options == request.options)
+      --index;
+    next.kind = Popup::Kind::Options;
+    next.options = request.options;
+    next.value = static_cast<int16_t>(request.progress);
+  } else if (request.message) {
+    next.kind = Popup::Kind::Message;
+    next.message = request.message;
+  } else {
+    if (!index || request.progress <= INT16_MIN || request.progress > INT16_MAX) return false;
+    next = original->popups[--index];
+    if (next.kind != Popup::Kind::Message || request.progress < next.value) return false;
+    // Measuring a progress label outside the metrics scope can invalidate the captured font generation.
+    UiPlanMetrics measuring(renderer.isSdCardFont(UI_12_FONT_ID) ? renderer.getFontMap().raw() : nullptr);
+    const auto bounds = BaseTheme::popupBounds(renderer, next.message);
+    if (bounds.x != request.bounds.x || bounds.y != request.bounds.y || bounds.width != request.bounds.width ||
+        bounds.height != request.bounds.height)
+      return false;
+    next.value = static_cast<int16_t>(request.progress);
+  }
+  if (index >= 2) return false;
+  if (popupsDeferred) {
+    // Replacing the only popup leaves the verified list frame below. Otherwise check the restored stack.
+    if (index == 0) {
+      popupsDeferred = false;
+    } else if (!restorePopups()) {
+      return false;
+    }
+  }
+  if (!capturePopup(next, index)) return false;
+  popupCount = index + 1;
+  if (!paintRows(scratch.get(), residentpanel::first(), residentpanel::firstRows())) return false;
+  Receipt commit{};
+  record(commit);
+  if (!install() || (original->listWindows && !listWindow(WindowScreen::Popup))) return false;
+  if (index == previousCount) homeSource.window.previous = 0;
+  if (request.options) request.options->publishGeometry();
+  request.refresh(renderer);
+  if (completedRows == residentpanel::height() && complete && (request.options || esp_ptr_in_drom(next.message))) {
+    original->popups[index] = next;
+    original->popupOrOutsideDigest = commit.pixelDigest;
+    if (publishPopup) renderer.publishPresentation(&original->source);
+  }
+  LOG_INF("FBF", "%s popup bands=%u", request.options ? "Option" : "Action", calls);
+  return true;
+}
+
+bool ListBandPresentation::install(bool replacePendingBaseline) {
+  if (!complete || display.isInverted() != wireInverted ||
+      fontTableGeneration.load(std::memory_order_acquire) != fontGeneration)
+    return false;
+  auto& source = homeSource.source;
+  source = {sizeof(source),
+            this,
+            strip(),
+            static_cast<uint32_t>(residentpanel::bandBytes()),
+            bandRows,
+            static_cast<uint16_t>(residentpanel::width()),
+            feed};
+  installed = display.setResidentTextSource(&source, replacePendingBaseline);
+  if (!installed) return false;
+  if (fontTableGeneration.load(std::memory_order_acquire) != fontGeneration) {
+    display.setResidentTextSource(nullptr);
+    installed = false;
+    return false;
+  }
+#ifndef XP_HOME_BAND_TEST
+  if (recording) {
+    if (sampledHeader) recording->status = *sampledHeader;
+    // Rust binds the sampled digits after install and before refresh.
+    if (!preview.capture) recording->operationDigest = operationSignature(recording->pixelDigest);
+  }
+#endif
+  return true;
+}
+
+ListBandPresentation::~ListBandPresentation() {
+  if (installed) display.setResidentTextSource(nullptr);
+#ifndef XP_HOME_BAND_TEST
+  if (releaseRaster) releaseRaster(rasterOwner);
+#endif
+}
+
+const auto popup = +[] { GUI.drawPopup(renderer, tr(STR_LOADING_POPUP)); }

@@ -9,12 +9,17 @@ root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "test/reader_lifecycle"))
 from test_popup_resource import definition
 sys.path.insert(0, str(root / "test"))
-from theme_oracle import theme
+from theme_oracle import popup_parent, theme
 
 code = r"""
 #include <cassert>
 #include <cstdint>
 #include <initializer_list>
+#include <iostream>
+#include <string>
+std::string events;
+bool owned, hasOrigin, splash, installed;
+void event(char c) { assert(owned); events += c; }
 
 struct Rect { int x, y, width, height; };
 struct XpUiRect { int16_t x, y, w, h; };
@@ -26,7 +31,9 @@ bool held, admitted, prepared, band;
 int transfers, transient, whiteCalls, borrows;
 void refreshPopup(const GfxRenderer&) { ++transfers; }
 bool esp_ptr_in_drom(const void*) { return true; }
+struct BootSplashPresentation { static void replay() {} };
 struct PresentationSource {
+  void (*replay)() = nullptr;
   void withPresentationRows(void (*use)(void*,PresentationRows&), void* ctx) const {
     ++borrows;
     if (!prepared) return;
@@ -39,6 +46,7 @@ struct PresentationSource {
   }
 } source;
 struct GfxRenderer {
+  const PresentationSource* navigationOrigin() const { event('N'); return hasOrigin ? &source : nullptr; }
   void displayBuffer() const { assert(false); }
   const PresentationSource* presentationSource() const { return &source; }
   const PresentationSource* displayedSource() const { return nullptr; }
@@ -48,17 +56,46 @@ struct BaseTheme { static Rect popupBounds(const GfxRenderer&,const char*) { ret
 struct ListBandPresentation {
   static bool showWhitePopup(const GfxRenderer&,const PopupRequest&) { ++whiteCalls; return false; }
 };
+struct PopupPresentation {
+  static PopupPresentation* current(GfxRenderer&) { static PopupPresentation popup; event('C'); return &popup; }
+  void clearWorkingCanvas() { event('W'); }
+};
 struct RenderLock {
+  bool acquired = false;
+  RenderLock() { assert(!owned); owned = acquired = true; event('L'); }
+  ~RenderLock() { if (acquired) { event('U'); owned = false; } }
   enum class Mode { Try };
-  RenderLock(Mode) {}
+  RenderLock(Mode) { assert(!held); }
   static bool heldByCaller() { return held; }
   bool ownsLock() const { return false; }
 };
 struct Display { bool usesBandPath() const { return band; } } display;
-bool restorePopupUnderlay(GfxRenderer&, const PresentationSource*) { assert(false); return false; }
+bool restorePopupUnderlay(GfxRenderer&, const PresentationSource* origin) {
+  assert(origin == &source);
+  event('I');
+  if (installed) { event('F'); event('P'); }
+  return installed;
+}
 bool presentTransientPopup(GfxRenderer&,const PopupRequest&) { ++transient; return false; }
 @POPUP@
 int main() {
+  for (bool b : {false,true}) for (bool h : {false,true})
+  for (bool origin : {false,true}) for (bool boot : {false,true}) for (bool ok : {false,true}) {
+    band=b; owned=held=h; hasOrigin=origin; splash=boot; installed=ok;
+    source.replay = splash ? BootSplashPresentation::replay : nullptr;
+    const auto locked = [=](std::string body) -> std::string {
+      if (!b) return {};
+      return h ? body : "L" + body + "U";
+    };
+    events.clear();
+    xp_native_book_index_complete();
+    assert(events==locked("CW") && owned==h);
+    std::cout << events << '\n';
+    events.clear();
+    assert(xp_native_restore_navigation()==(b && (origin || boot) && ok));
+    assert(events==locked(!origin && !boot ? "N" : ok ? "NIFP" : "NI") && owned==h);
+    std::cout << events << '\n';
+  }
   for (bool b : {false,true}) for (bool h : {false,true})
   for (bool p : {false,true}) for (bool a : {false,true}) {
     band=b; held=h; prepared=p; admitted=a;
@@ -83,19 +120,19 @@ int main() {
 """
 
 
-def exercise(source):
+def exercise(source, guards):
     methods = definition(source, "bool drawSourcePopup(") + "\n" + definition(
         source, 'extern "C" bool xp_native_popup_band(')
+    for signature in ('extern "C" void xp_native_book_index_complete(', 'extern "C" bool xp_native_restore_navigation('):
+        methods += "\n" + definition(guards, signature)
     with tempfile.TemporaryDirectory() as scratch:
         executable = Path(scratch) / "popup"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-x", "c++", "-", "-o", executable],
                        text=True, input=code.replace("@POPUP@", methods), check=True)
-        subprocess.run([executable], check=True)
+        return subprocess.check_output([executable])
 
 
-exercise(theme("BaseTheme.cpp"))
-live = root / "src/components/themes/BaseTheme.cpp"
-if live.exists():
-    source = live.read_text()
-    if "bool drawSourcePopup(" in source and "bool xp_native_popup_band(" in source:
-        exercise(source)
+expected = exercise(theme("BaseTheme.cpp"), popup_parent())
+components = root / "src/components"
+actual = exercise((components / "themes/BaseTheme.cpp").read_text(), (components / "PopupPresentation.cpp").read_text())
+assert actual == expected

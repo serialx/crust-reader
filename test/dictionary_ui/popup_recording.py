@@ -10,6 +10,8 @@ ROOT = HERE.parents[1]
 COMPONENTS = ROOT / "src/components"
 sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
 from test_popup_resource import definition
+sys.path.insert(0, str(ROOT / "test"))
+from theme_oracle import popup_parent, theme
 
 
 def generate(work):
@@ -17,6 +19,7 @@ def generate(work):
     source = (COMPONENTS / "ListBandPresentation.cpp").read_text()
     theme = (COMPONENTS / "themes/BaseTheme.cpp").read_text()
     ko = (COMPONENTS / "KOReaderBands.cpp").read_text()
+    (work / "replay_receipt.inc").write_text(definition(header, "void replay(const Receipt&"))
     (work / "popup.inc").write_text(definition(header, "struct Popup {") + ";\n" +
                                     definition(header, "bool capturePopup("))
     (work / "ko.inc").write_text(definition(ko, "if (c.font == 4)"))
@@ -60,15 +63,32 @@ def main():
         work = Path(temp)
         generate(work)
         replay_methods(work)
-        native, check = work / "native", work / "check"
-        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-I", work, "-I", ROOT / "src",
-                        "-I", ROOT / "lib/GfxRenderer", "-DFREEINK_DEVICE_X3=1",
-                        "-I", ROOT / "rust/crates/xp-ffi/include", HERE / "PopupRecording.cpp",
-                        "-o", native], check=True)
+
+        def run(source, base):
+            (work / "entry.inc").write_text(definition(base, 'extern "C" bool xp_native_popup_band('))
+            signatures = ["bool ListBandPresentation::" + method + "(" for method in
+                          ("prepareWhite", "showWhitePopup", "submitPopup", "install")]
+            signatures.append("ListBandPresentation::~ListBandPresentation(")
+            (work / "white.inc").write_text("\n".join(definition(source, sig) for sig in signatures))
+            native = work / "native"
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-I", work, "-I", ROOT / "src",
+                            "-I", ROOT / "lib/GfxRenderer", "-DFREEINK_DEVICE_X3=1",
+                            "-I", ROOT / "rust/crates/xp-ffi/include", HERE / "PopupRecording.cpp",
+                            "-o", native], check=True)
+            result = subprocess.run([native], capture_output=True, timeout=10)
+            if result.returncode:
+                sys.stderr.buffer.write(result.stderr)
+                result.check_returncode()
+            return result.stdout, result.stderr
+
+        expected = run(popup_parent(), theme("BaseTheme.cpp"))
+        actual = run((COMPONENTS / "ListBandPresentation.cpp").read_text(),
+                     (COMPONENTS / "themes/BaseTheme.cpp").read_text())
+        assert actual == expected, "popup recording or white submission changed"
+        check = work / "check"
         subprocess.run(["rustc", "--edition=2021", HERE / "popup_recording.rs", "-L", target / "deps",
                         "--extern", f"xp_ui={target / 'libxp_ui.rlib'}", "-o", check], check=True)
-        trace = subprocess.check_output([native], timeout=10)
-        subprocess.run([check], input=trace, check=True, timeout=10)
+        subprocess.run([check], input=actual[0], check=True, timeout=10)
 
 
 if __name__ == "__main__":

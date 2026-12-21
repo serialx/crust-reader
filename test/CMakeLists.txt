@@ -312,6 +312,7 @@ add_test(NAME progress_window COMMAND progress_window)
 add_test(NAME replay_ownership_wire COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h3/check.py)
 add_test(NAME replay_ownership_options COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h7/check.py)
 add_test(NAME replay_ownership_bands COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h6/check.py)
+add_test(NAME replay_ownership_sleep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h9/check.py)
 add_test(NAME replay_ownership_chrome COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h10/compare.py)
 
 xp_test_lanes()

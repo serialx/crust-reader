@@ -302,7 +302,6 @@ class BaseTheme {
   static void paintPopup(const GfxRenderer& renderer, const char* message, const Rect& bounds);
   static Rect paintPopupProgress(const GfxRenderer& renderer, const Rect& bounds, int progress);
   virtual Rect drawPopup(const GfxRenderer& renderer, const char* message) const;
-  virtual void fillPopupProgress(const GfxRenderer& renderer, const Rect& layout, const int progress) const;
   static void drawStatusBar(GfxRenderer& renderer, const float bookProgress, const int currentPage, const int pageCount,
                             std::string title, const int paddingBottom = 0, const int textYOffset = 0,
                             const bool fillMargin = true, const bool isPageBookmarked = false,

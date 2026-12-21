@@ -183,6 +183,15 @@ int main(int argc, char** argv) {
       xp_app_test_popup(&facts, message, &actual, value, 1);
       compare(native.display.pixels, rust.display.pixels, "clipped progress", test);
     }
+    GUI.metrics.popupProgressBarHeight = 0;
+    readFacts(&facts);
+    for (int value : {-1, 0, 1, 99, 100, 101}) {
+      const auto unchanged = native.display.pixels;
+      painter.fillPopupProgress(native.renderer, bounds, value);
+      xp_app_test_popup(&facts, message, &actual, value, 1);
+      assert(native.display.pixels == unchanged);
+      compare(unchanged, rust.display.pixels, "zero height progress", test);
+    }
   }
   std::cout << "popup cases=" << test << " exact comparisons=" << comparisons << "\n";
 }

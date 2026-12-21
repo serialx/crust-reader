@@ -25,6 +25,9 @@ def trace(source):
         for name in HEADERS:
             path = "components/themes/" + name
             header = source(path).replace("class BaseTheme {", "class BaseTheme : public ThemeAllocation {")
+            if source is parent and name == "BaseTheme.h":
+                # The frozen vtable still needs its retired progress slot.
+                header = re.sub(r"(virtual void fillPopupProgress\(.*\) const);", r"\1 {}", header)
             headers[Path(name).stem] = header
             (work / path).parent.mkdir(parents=True, exist_ok=True)
             (work / path).write_text(header)

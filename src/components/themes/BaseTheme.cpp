@@ -663,6 +663,12 @@ extern "C" bool xp_native_popup_band(const uint8_t* message, XpUiRect* bounds, i
              static_cast<int16_t>(box.height)};
   return true;
 }
+
+#ifdef XP_APP_TEST
+void submitTestPopupProgress(const GfxRenderer& renderer, const Rect& bounds, int progress) {
+  drawSourcePopup(renderer, {nullptr, bounds, progress, refreshPopup});
+}
+#endif
 #endif
 
 Rect BaseTheme::drawPopup(const GfxRenderer& renderer, const char* message) const {
@@ -676,17 +682,6 @@ Rect BaseTheme::drawPopup(const GfxRenderer& renderer, const char* message) cons
   paintPopup(renderer, message, bounds);
   renderer.displayBuffer();
   return bounds;
-}
-
-void BaseTheme::fillPopupProgress(const GfxRenderer& renderer, const Rect& layout, const int progress) const {
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  if (display.usesBandPath()) {
-    drawSourcePopup(renderer, {nullptr, layout, progress, refreshPopup});
-    return;
-  }
-#endif
-  const auto bar = paintPopupProgress(renderer, layout, progress);
-  if (bar.width > 0 && bar.height > 0) renderer.displayWindow(bar.x, bar.y, bar.width, bar.height);
 }
 
 Rect BaseTheme::paintPopupProgress(const GfxRenderer& renderer, const Rect& layout, const int progress) {

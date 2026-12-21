@@ -26,7 +26,7 @@ unsafe fn translate(&self,_:u16)->Text{Text{data:b"Loading".as_ptr(),len:7}}
 unsafe fn target()->(u32,bool){event("target");(42,true)}
 unsafe fn paint(f:&Facts,text:&[u8],target:&mut u32,cache:bool)->Rect{
  assert_eq!(f.marker,99);assert_eq!(*target,42);assert!(cache);assert_eq!(text,b"Loading");event("paint");Rect{x:1,y:2,w:3,h:4}}
-unsafe fn progress(f:&Facts,r:Rect,p:i32,target:&u32){assert_eq!(f.marker,99);assert_eq!(*target,42);assert_eq!(p,140);assert_eq!(r.w,0);event("progress");}
+unsafe fn progress(f:&Facts,r:Rect,p:i32,target:&u32){assert_eq!(f.marker,99);assert_eq!(*target,42);assert!([-1,0,1,99,100,101,140].contains(&p));assert_eq!(r.w,0);event("progress");}
 unsafe extern "C" fn facts(out:*mut Facts){event("facts");out.write(Facts{marker:99});}
 unsafe extern "C" fn refresh(mode:u8){assert_eq!(mode,1);event("refresh");}
 unsafe extern "C" fn restart(finish:u8)->u8{event(if finish==0{"prepare"}else{"finish"});u8::from(!CANCEL.with(Cell::get))}
@@ -40,7 +40,10 @@ fn main(){unsafe{
  let s=Session{leaves:Leaves{restart_reader:restart},resources:Resources{popup_facts:facts,refresh}};
  assert_eq!(s.resources.popup_draw(s.resources.translate(7)),Rect{x:1,y:2,w:3,h:4});
  assert_eq!(take(),["facts","target","paint","refresh"]);
- s.resources.popup_progress(Rect::default(),140);assert_eq!(take(),["facts","target","progress","refresh"]);
+ for value in [-1,0,1,99,100,101,140] {
+   s.resources.popup_progress(Rect::default(),value);
+   assert_eq!(take(),["facts","target","progress","refresh"]);
+ }
  s.restart();assert_eq!(take(),["prepare","facts","target","paint","refresh","finish"]);
  CANCEL.with(|v|v.set(true));s.restart();assert_eq!(take(),["prepare"]);
 }}

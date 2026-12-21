@@ -247,6 +247,8 @@ add_test(NAME ReaderPopupPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SO
   $<TARGET_FILE:ReaderPopupPixels>)
 add_test(NAME ReaderPopupStripOriginRejection COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/popup_strip_rejection.py $<TARGET_FILE:ReaderPopupPixels>)
+add_test(NAME ReaderPopupProgress COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/popup_progress.py
+  ${REPO_ROOT})
 add_test(NAME ReaderPopupDispatch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/popup_dispatch.py
   ${REPO_ROOT})
 

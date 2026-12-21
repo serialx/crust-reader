@@ -57,7 +57,6 @@ void BaseTheme::drawHeader(const GfxRenderer&, Rect, const char*, const char*, b
 void BaseTheme::drawSubHeader(const GfxRenderer&, Rect, const char*, const char*) const {}
 void LyraTheme::drawSubHeader(const GfxRenderer&, Rect, const char*, const char*) const {}
 Rect BaseTheme::drawPopup(const GfxRenderer&, const char*) const { return Rect{}; }
-void BaseTheme::fillPopupProgress(const GfxRenderer&, const Rect&, int) const {}
 void BaseTheme::drawTextField(const GfxRenderer&, Rect, int, bool, int, int) const {}
 void RoundedRaffTheme::drawTextField(const GfxRenderer&, Rect, int, bool, int, int) const {}
 

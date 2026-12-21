@@ -163,6 +163,20 @@ class ContractTests(unittest.TestCase):
         shutil.rmtree(self.source)
         validate_recording(target, self.run, self.contract)
 
+    def test_observation_script_preserves_the_portable_steps(self):
+        from themes import instrument
+
+        self.contract['theme'] = 1
+        self.run['theme_probe'] = {'stored': '0x10', 'metrics': '0x20'}
+        observed = self.case / 'observed.txt'
+        self.run['command'] += ['--script', str(observed)]
+        steps = list(instrument(self.contract['steps'], self.run['theme_probe']))
+        observed.write_text('\n'.join(steps) + '\n')
+        validate_recording(self.case, self.run, self.contract)
+        observed.write_text(observed.read_text().replace('/1bx 0x10', '/1bx 0x11'))
+        with self.assertRaisesRegex(ValueError, 'Observation script changed'):
+            validate_recording(self.case, self.run, self.contract)
+
     def test_changed_pacing_rejected(self):
         path = self.case / 'run/run.jsonl'
         start = json.loads(path.read_text())
@@ -199,6 +213,23 @@ class SelectionTests(unittest.TestCase):
         self.assertTrue(compare(self.a, self.b, self.selection)['passed'])
         with self.assertRaisesRegex(ValueError, 'Screen sets differ'):
             compare(self.a, self.b)
+
+    def test_selected_theme_requires_observations_and_all_variants(self):
+        run = self.meta['runs'][0]
+        run['name'] += '-t0'
+        run['contract'] = {'theme': 0}
+        selected = dict(self.selection, themes=[0])
+        for screen in run['screens']:
+            screen.update(theme={'stored': 0, 'installed': 0}, theme_trace=[])
+        for path in [self.a, self.b]:
+            save(path / 'manifest.json', self.meta)
+        self.assertTrue(compare(self.a, self.b, selected)['passed'])
+        with self.assertRaisesRegex(ValueError, 'Incomplete selected'):
+            compare(self.a, self.b, dict(selected, themes=[0, 1]))
+        del self.screen['theme_trace']
+        save(self.b / 'manifest.json', self.meta)
+        with self.assertRaisesRegex(ValueError, 'Missing theme observation'):
+            compare(self.a, self.b, selected)
 
     def test_missing_selected_case(self):
         self.meta['runs'] = []

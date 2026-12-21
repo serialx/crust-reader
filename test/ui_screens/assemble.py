@@ -10,11 +10,11 @@ from capture import HERE, save, sha, summarize
 from contracts import case_directory, declared_cases, expected_contract, validate_recording
 
 
-def assemble(sources, out, allow_partial=False):
+def assemble(sources, out, allow_partial=False, themes=None):
     if out.exists():
         raise ValueError(f'Output already exists: {out}')
     suite = json.loads((HERE / 'screens.json').read_text())
-    expected = declared_cases(suite)
+    expected = declared_cases(suite, {'themes': themes} if themes else None)
     chosen, recordings, replaced = {}, [], []
     common = ['schema', 'executable_identity', 'artifacts', 'rtc', 'sleep', 'turbo', 'ghosting', 'input_quiet_ms',
               'xtc_fixture_sha256']
@@ -64,13 +64,13 @@ def assemble(sources, out, allow_partial=False):
         for screen in run['screens']:
             if sha(root / screen['image']) != screen['png_sha256']:
                 raise ValueError(f'Image changed: {name}/{screen["id"]}')
-        screens = summarize(case / 'run', group, machine)
+        screens = summarize(case / 'run', group, machine, run.get('theme_probe'))
         old_ids = [s['id'] for s in run['screens']]
         if sorted(old_ids) != sorted(s['id'] for s in screens):
             raise ValueError(f'Incomplete recorded screen set: {name}')
         for old, screen in zip(run['screens'], screens):
             for key in ['id', 'png_sha256', 'pixels_sha256', 'size', 'refresh_requests',
-                        'controller_refreshes', 'panel_refreshes', 'startup']:
+                        'controller_refreshes', 'panel_refreshes', 'startup', 'theme', 'theme_trace']:
                 if old.get(key) != screen.get(key):
                     raise ValueError(f'Recorded extraction changed: {name}/{key}')
             if screen['activity_observed'] != screen['activity_expected']:
@@ -84,7 +84,7 @@ def assemble(sources, out, allow_partial=False):
         runs.append(run)
     meta = {key: reference[key] for key in common}
     meta.update(font_files=reference.get('font_files', {}), emulator=reference['emulator'], status='passed', suite_sha256=sha(HERE / 'screens.json'), build=reference['build'], runs=runs,
-                harness_sha256={name: sha(HERE / name) for name in ['capture.py', 'contracts.py', 'fixtures.py', 'fault.py', 'screens.json']},
+                harness_sha256={name: sha(HERE / name) for name in ['capture.py', 'contracts.py', 'fixtures.py', 'fault.py', 'themes.py', 'screens.json']},
                 recording_sources=recordings, replaced_cases=replaced, extraction_tool_sha256=sha(__file__),
                 host_seconds=round(max(r['end_epoch'] for r in recordings) - min(r['start_epoch'] for r in recordings), 3),
                 timing_basis='elapsed recording interval including retries; derived from source manifest completion times',
@@ -99,8 +99,9 @@ def main():
     parser.add_argument('sources', nargs='+', type=Path, help='Later sources replace duplicate case IDs explicitly')
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--allow-partial', action='store_true', help='Allow failed source manifests; selected cases must pass')
+    parser.add_argument('--themes', nargs='+', type=int, choices=range(5))
     args = parser.parse_args()
-    meta = assemble([p.resolve() for p in args.sources], args.out.resolve(), args.allow_partial)
+    meta = assemble([p.resolve() for p in args.sources], args.out.resolve(), args.allow_partial, args.themes)
     print(f"Validated {len(meta['runs'])} cases and {sum(len(r['screens']) for r in meta['runs'])} screenshots")
 
 

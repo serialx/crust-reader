@@ -9,6 +9,8 @@ import subprocess
 import time
 from pathlib import Path
 
+import themes
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -124,7 +126,7 @@ def refresh_rows(console):
     return rows
 
 
-def summarize(run, group, machine):
+def summarize(run, group, machine, probe=None):
     rows = records(run / 'run.jsonl')
     console = records(run / 'console.jsonl')
     refresh_console = refresh_rows(console)
@@ -203,6 +205,8 @@ def summarize(run, group, machine):
                 startup_modes.append(match[1].lower() + ' ' + match[2])
     first['startup'] = {'refresh_requests': startup_requests, 'controller_refreshes': startup_modes,
                         'panel_refreshes': after['panel_refreshes']}
+    if probe:
+        themes.observe(rows, probe, group, result, refresh_console)
     return result
 
 
@@ -214,15 +218,19 @@ def main():
     p.add_argument('--machines', nargs='+', choices=['x3', 'x4'], default=['x3', 'x4'])
     p.add_argument('--orientations', nargs='+', type=int, choices=range(4), default=list(range(4)))
     p.add_argument('--dark', nargs='+', type=int, choices=[0, 1], default=[0, 1])
+    p.add_argument('--themes', nargs='+', type=int, choices=range(5))
     p.add_argument('--groups', nargs='+')
     p.add_argument('--font-dir', type=Path, help='optional font families copied to each isolated card')
     p.add_argument('--gdb', type=Path, default=Path.home() / '.platformio/packages/tool-riscv32-esp-elf-gdb/bin/riscv32-esp-elf-gdb')
     args = p.parse_args()
     from contracts import executable_identity, expected_contract, validate_recording
     suite = json.loads((HERE / 'screens.json').read_text())
-    groups = [g for g in suite['groups'] if not args.groups or g['id'] in args.groups]
-    if args.groups and set(args.groups) - {g['id'] for g in groups}:
+    groups = [g for g in themes.variants(suite, args.themes) if not args.groups or g['id'] in args.groups]
+    if args.groups and set(args.groups) - {g['id'] for g in suite['groups']}:
         p.error('Unknown group')
+    if not groups:
+        p.error('Selection contains no declared cases')
+    probe = None
     identity = json.loads(args.emulator_identity.read_text())
     for key in ['cli', 'qemu']:
         if sha(identity[key]) != identity[key + '_sha256']:
@@ -233,7 +241,7 @@ def main():
     out.mkdir(parents=True, exist_ok=False)
     meta = {'schema': 2, 'status': 'running', 'suite_sha256': sha(HERE / 'screens.json'),
             'harness_sha256': {name: sha(HERE / name) for name in
-                               ['capture.py', 'contracts.py', 'fixtures.py', 'fault.py', 'screens.json']},
+                               ['capture.py', 'contracts.py', 'fixtures.py', 'fault.py', 'themes.py', 'screens.json']},
             'xtc_fixture_sha256': sha(HERE.parent / 'xtc_diff/generate.py'),
             'emulator': identity, 'executable_identity': executable_identity(identity), 'artifacts': artifacts,
             'build': str(build), 'rtc': '2026-01-01T09:00:00', 'sleep': 'off', 'turbo': False,
@@ -251,7 +259,7 @@ def main():
                             continue
                         if machine not in group.get('machines', ['x3', 'x4']):
                             continue
-                        name = f'{machine}-o{orientation}-d{dark}-{group["id"]}'
+                        name = themes.case_name(group, machine, orientation, dark)
                         case = out / name
                         case.mkdir()
                         config = case / 'config'
@@ -270,6 +278,13 @@ def main():
                             assets.append((fonts, '/'))
                         script = case / 'steps.txt'
                         script.write_text('\n'.join(steps_for(group, machine)) + '\n')
+                        observe = themes.initial(group) is not None
+                        if observe:
+                            if probe is None:
+                                probe = themes.resolve(build, args.gdb)
+                            steps = themes.instrument(steps_for(group, machine), probe)
+                            script = case / 'observed.txt'
+                            script.write_text('\n'.join(steps) + '\n')
                         input_quiet = group.get('input_quiet_ms', meta['input_quiet_ms'])
                         cmd = [identity['cli'], 'run', str(build), '--machine', machine, '--qemu', str(Path(identity['qemu']).parent),
                                '--sleep', 'off', '--rtc', meta['rtc'], '--input-quiet',
@@ -286,9 +301,10 @@ def main():
                         print(name, flush=True)
                         tick = time.monotonic()
                         with (case / 'stdout.jsonl').open('w') as stdout, (case / 'stderr.log').open('w') as stderr:
-                            if group.get('fault'):
+                            grid = group.get('theme') == 4
+                            if group.get('fault') or grid:
                                 from fault import run_with_breakpoint
-                                code = run_with_breakpoint(cmd, build, case, stdout, stderr, args.gdb, group['fault'])
+                                code = run_with_breakpoint(cmd, build, case, stdout, stderr, args.gdb, group.get('fault'), grid=grid)
                             else:
                                 code = subprocess.run(cmd, stdout=stdout, stderr=stderr).returncode
                         entry = {'name': name, 'machine': machine, 'orientation': orientation, 'dark': dark,
@@ -297,13 +313,15 @@ def main():
                         meta['runs'].append(entry)
                         if code:
                             raise RuntimeError(f'{name} failed: see {case}')
-                        entry['screens'] = summarize(case / 'run', group, machine)
+                        if observe:
+                            entry['theme_probe'] = probe
+                        entry['screens'] = summarize(case / 'run', group, machine, entry.get('theme_probe'))
                         entry['input_idle_timeouts'] = [r for r in records(case / 'run/run.jsonl')
                                                         if r.get('input_quiet_reached') is False]
                         entry['input_sha256'] = {str(path.relative_to(case)): sha(path)
                                                  for folder in [config, case / 'assets']
                                                  for path in sorted(folder.rglob('*')) if path.is_file()}
-                        entry['script_sha256'] = sha(script)
+                        entry['script_sha256'] = sha(case / 'steps.txt')
                         entry['contract'] = expected_contract(suite, group, machine, orientation, dark, meta['font_files'])
                         validate_recording(case, entry, entry['contract'])
                         for screen in entry['screens']:

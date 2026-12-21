@@ -54,10 +54,9 @@ boards and polarities. These are a separate generation from the original
 
 ## Coverage
 
-The current suite has 192 groups and 356 named states. All four orientations
-run for 29 groups. Clock runs only on X3 because the X4 profile lacks the RTC
-settings entry. The 766 board and polarity cases expand to 1,114 runs and
-2,072 screenshots when counted by orientation.
+The current suite has 194 groups. Clock runs only on X3 because X4 lacks
+the RTC settings entry. The default matrix has 890 board and polarity cases,
+expanding to 1,298 runs and 2,672 screenshots with orientation variants.
 Historical counts below describe archived generations.
 
 `screens.json` declares each group, settings, fixture, ordered button sequence,
@@ -359,6 +358,41 @@ changed RGB pixel, refresh-order changes, and refresh-count changes. It emits th
 changed-pixel count and bounding box. There are no masks or tolerated pixels.
 Firmware artifact hashes may differ so the same harness can check a candidate
 port. Host duration and measured busy duration are reported, not equality gates.
+
+### Theme checks on X3 and X4
+
+The default run adds 180 cases across the families in
+[coverage.json](coverage.json). The extra cases use the same public fixtures,
+steps, board restrictions, polarities and orientations as their source groups.
+Use the same selection on both captures and on comparison. For example,
+append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
+commands. The explicit `--themes` option replaces the default sample and
+expands each selected group. Without a group filter it requests 5,590 runs.
+`matrix.py` and `assemble.py` also accept `--themes`. Use `--gdb PATH` on
+capture or matrix for a Python-enabled RISC-V GDB.
+
+Each `-tN` case stages `uiTheme=N`. After each shot, the runner uses the
+ELF and QEMU monitor to read the current byte and identify the installed
+style by the address of `UITheme::currentMetrics`. The raw addresses in
+`observed.txt` are build-specific. The recording contract checks the script
+against the probe and the portable steps in `steps.txt`. Rebind the probe
+when replacing the C++ theme storage. The comparison includes the order of
+theme installations and display requests, including window coordinates and
+the display power-off flag.
+
+A saved 4 loads as 1 on C3 because the enum has four entries
+(`src/SettingsList.h:322–327`, `rust/crates/xp-ffi/src/settings.rs:812–819`).
+The ordinary `home-theme-4` checks that path. To exercise the fallback in
+`src/components/UITheme.cpp:46–47`, each `-t4` case restores 4 in guest RAM at
+boot reload and requires stored 4 with Lyra metrics. SD failure occurs before
+settings load and runs once per board and polarity. USB and PSRAM Grid need
+separate profiles and remain pending.
+
+`theme-picker` starts with each selectable style 0–3, cancels a moved
+selection, confirms the same choice, changes to the next style, opens and
+dismisses the popup to check replay, then changes again and moves immediately.
+The runner checks the number of installs per step, compares the restored
+picture, and checks the settings root and Home on exit.
 
 ## Refresh evidence
 

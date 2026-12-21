@@ -53,6 +53,20 @@ class OracleTests(unittest.TestCase):
         self.write_manifest(self.new, refresh_requests=['fast', 'half'])
         self.assertFalse(compare(self.old, self.new)['passed'])
 
+    def test_theme_trace_differs_with_identical_final_pixels_and_counts(self):
+        trace = ['[UI] Using Lyra theme', '[EPD] displayWindow 10,20 30x40']
+        self.write_manifest(self.old, theme_trace=trace)
+        for changed in [trace[::-1], trace[:1], trace[:1] + ['[EPD] displayWindow 11,20 30x40']]:
+            self.write_manifest(self.new, theme_trace=changed)
+            result = compare(self.old, self.new)
+            self.assertEqual(result['equal_pixels'], 1)
+            self.assertTrue(result['results'][0]['panel_count_equal'])
+            self.assertFalse(result['passed'])
+            self.assertEqual(result['equal_refresh'], 0)
+        self.write_manifest(self.new, theme_trace=trace, theme={'installed': 0, 'stored': 1})
+        with self.assertRaisesRegex(ValueError, 'Theme observation mismatch'):
+            compare(self.old, self.new)
+
     def test_virtual_wifi_row_swap_fails_comparison(self):
         from PIL import ImageDraw
 

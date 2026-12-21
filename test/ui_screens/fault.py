@@ -10,8 +10,9 @@ from pathlib import Path
 # virtual APs' nominal values at the first scan read, before the application
 # sees any rows. Keep the driver order so the firmware must still sort them.
 WIFI_SCAN = '''hbreak WiFiScanClass::_getScanInfoByIndex
+set $scan_bp = $bpnum
 continue
-if $_hit_bpnum != 1
+if $_hit_bpnum != $scan_bp
     quit 1
 end
 set $aps = (wifi_ap_record_t *) WiFiScanClass::_scanResult
@@ -34,7 +35,7 @@ detach
 quit'''
 
 
-def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault, *, env=None):
+def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault, *, env=None, grid=False):
     with tempfile.TemporaryDirectory(prefix='ui-oracle-gdb-') as temporary:
         socket = Path(temporary) / 'qemu.sock'
         cmd += ['--qemu-arg=-gdb', '--qemu-arg=unix:' + str(socket) + ',server=on,wait=off']
@@ -72,20 +73,44 @@ end
             commands = WIFI_SCAN
         elif fault == 'panic-reset':
             script = case / 'reset-cause.gdb'
-            commands = '''hbreak HalSystem::isRebootFromPanic()
+            # The panic decision precedes settings load. With grid injection
+            # leave the guest stopped after returning, then run to reload.
+            finish = '' if grid else 'detach\nquit'
+            commands = f'''hbreak HalSystem::isRebootFromPanic()
 ignore 1 1
 commands
 silent
 set $a0 = 1
 set $pc = $ra
 disable 1
-detach
-quit
+{finish}
 end
 continue'''
+        elif fault is None and grid:
+            script = case / 'grid.gdb'
+            commands = 'detach'
         else:
             raise ValueError(f'Unknown emulator breakpoint: {fault}')
-        if fault != 'wifi-scan':
+        if grid:
+            # A C3 discards a saved 4 during load. Restore it only in guest RAM,
+            # just before boot reload, so setTheme itself must handle fallback.
+            inject = """hbreak *_ZN7UITheme6reloadEv
+set $reload_bp = $bpnum
+continue
+if $_hit_bpnum != $reload_bp
+    quit 1
+end
+set variable ((CrossPointSettings*)&_ZZN16PersistableStoreI18CrossPointSettingsE11getInstanceEvE8instance)->uiTheme = 4
+delete breakpoints
+"""
+            if before_attach:
+                # Reattach for the scan only after the CLI has timed its presses.
+                before_attach = f'target remote {socket}\n' + inject + 'detach\n' + before_attach
+            elif fault == 'panic-reset':
+                commands += '\n' + inject + 'detach'
+            else:
+                commands = inject + commands
+        if grid or fault != 'wifi-scan':
             cmd.append('--qemu-arg=-S')
         script.write_text(f'''set pagination off
 set confirm off

@@ -30,6 +30,8 @@ def read_capture(root, selected=None):
         for screen in run['screens']:
             if screen.get('activity_observed') != screen.get('activity_expected'):
                 raise ValueError(f'Unexpected activity: {run["name"]}/{screen["id"]}')
+            if 'theme' in run.get('contract', {}) and ('theme' not in screen or 'theme_trace' not in screen):
+                raise ValueError(f'Missing theme observation: {run["name"]}/{screen["id"]}')
             key = run['name'] + '/' + screen['id']
             if key in screens:
                 raise ValueError(f'Duplicate screen: {key}')
@@ -94,8 +96,11 @@ def compare(old, new, selection=None):
             if box is not None:
                 raw = diff.tobytes()
                 count = sum(raw[i:i + 3] != b'\0\0\0' for i in range(0, len(raw), 3))
+        if left.get('theme') != right.get('theme'):
+            raise ValueError(f'Theme observation mismatch: {key}')
         refresh_equal = (left['refresh_requests'] == right['refresh_requests'] and
-                         left.get('controller_refreshes') == right.get('controller_refreshes'))
+                         left.get('controller_refreshes') == right.get('controller_refreshes') and
+                         left.get('theme_trace') == right.get('theme_trace'))
         results.append({'screen': key, 'pixels_equal': pixels_equal, 'different_pixels': count,
                         'bbox': box, 'refresh_equal': refresh_equal,
                         'old_refresh': left['refresh_requests'], 'new_refresh': right['refresh_requests'],
@@ -117,9 +122,10 @@ def main():
     p.add_argument('--machines', nargs='+', choices=['x3', 'x4'])
     p.add_argument('--orientations', nargs='+', type=int, choices=range(4))
     p.add_argument('--dark', nargs='+', type=int, choices=[0, 1])
+    p.add_argument('--themes', nargs='+', type=int, choices=range(5))
     p.add_argument('--groups', nargs='+')
     args = p.parse_args()
-    selection = {k: getattr(args, k) for k in ['machines', 'orientations', 'dark', 'groups']
+    selection = {k: getattr(args, k) for k in ['machines', 'orientations', 'dark', 'themes', 'groups']
                  if getattr(args, k) is not None}
     result = compare(args.baseline, args.candidate, selection or None)
     if args.json:

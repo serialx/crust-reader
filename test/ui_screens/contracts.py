@@ -5,6 +5,7 @@ from pathlib import Path, PurePosixPath
 
 from capture import HERE, records, sha, steps_for
 from fixtures import prepare
+import themes
 
 
 def executable_identity(identity):
@@ -15,7 +16,7 @@ def executable_identity(identity):
 def declared_cases(suite, selection=None):
     selection = selection or {}
     choices = {'machines': ['x3', 'x4'], 'orientations': list(range(4)), 'dark': [0, 1],
-               'groups': [g['id'] for g in suite['groups']]}
+               'themes': list(range(5)), 'groups': [g['id'] for g in suite['groups']]}
     for key, values in selection.items():
         if key not in choices or not values or not set(values).issubset(choices[key]):
             raise ValueError(f'Invalid selection: {key}={values}')
@@ -24,12 +25,12 @@ def declared_cases(suite, selection=None):
     for machine in choices['machines']:
         for orientation in choices['orientations']:
             for dark in choices['dark']:
-                for group in suite['groups']:
+                for group in themes.variants(suite, selection.get('themes')):
                     if group['id'] not in choices['groups'] or machine not in group.get('machines', ['x3', 'x4']):
                         continue
                     if orientation and not group.get('rotates'):
                         continue
-                    result[f'{machine}-o{orientation}-d{dark}-{group["id"]}'] = (group, machine, orientation, dark)
+                    result[themes.case_name(group, machine, orientation, dark)] = (group, machine, orientation, dark)
     if not result:
         raise ValueError('Selection contains no declared cases')
     return result
@@ -71,6 +72,8 @@ def expected_contract(suite, group, machine, orientation, dark, font_files=None)
                 'screens': [{'id': s['id'], 'activity': s['activity']} for s in group['screens']
                             if machine in s.get('machines', ['x3', 'x4'])]}
 
+    if themes.initial(group) is not None:
+        contract['theme'] = themes.initial(group)
 
     for name, digest in sorted((font_files or {}).items()):
         path = PurePosixPath(name)
@@ -95,6 +98,11 @@ def validate_recording(case, run, expected, legacy=False):
         raise ValueError(f'Input pacing changed: {run["name"]}')
     # Historical absolute paths are provenance; map their case-relative suffixes.
     original_case = Path(cmd[cmd.index('--out') + 1]).parent
+    if 'theme' in expected:
+        observed = '\n'.join(themes.instrument(expected['steps'], run['theme_probe'])) + '\n'
+        if (Path(cmd[cmd.index('--script') + 1]) != original_case / 'observed.txt'
+                or (case / 'observed.txt').read_text() != observed):
+            raise ValueError(f'Observation script changed: {run["name"]}')
     puts = []
     for i, arg in enumerate(cmd):
         if arg == '--put':

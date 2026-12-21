@@ -1,5 +1,14 @@
 {
   "schema": 1,
+  "theme_matrix": {
+    "files": [0, 1, 2, 3, 4],
+    "reader": [0, 1, 2, 3, 4],
+    "fixture-opds-browse": [0, 1, 2, 3, 4],
+    "broken-book": [0, 1, 2, 3, 4],
+    "sleep-overlay-image": [0, 1, 2, 3, 4],
+    "theme-picker": [1, 2, 3],
+    "home-theme-4": [4]
+  },
   "settings": {
     "language": "EN",
     "fontFamily": 1,
@@ -4852,6 +4861,115 @@
             "press:down",
             "press:confirm"
           ]
+        }
+      ]
+    },
+    {
+      "id": "theme-picker",
+      "fixture": "empty",
+      "settings": {
+        "uiTheme": 0
+      },
+      "theme": 0,
+      "screens": [
+        {
+          "id": "cold",
+          "activity": "Home",
+          "steps": [],
+          "reloads": 1
+        },
+        {
+          "id": "picker",
+          "activity": "Settings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm"
+          ],
+          "reloads": 0
+        },
+        {
+          "id": "cancel",
+          "activity": "Settings",
+          "steps": [
+            "press:down",
+            "press:back"
+          ],
+          "reloads": 0
+        },
+        {
+          "id": "same",
+          "replay_of": "cancel",
+          "activity": "Settings",
+          "steps": [
+            "press:confirm",
+            "press:confirm"
+          ],
+          "reloads": 1
+        },
+        {
+          "id": "confirm",
+          "activity": "Settings",
+          "steps": [
+            "press:confirm",
+            "press:down",
+            "press:confirm"
+          ],
+          "reloads": 1,
+          "next_theme": true
+        },
+        {
+          "id": "reopen",
+          "activity": "Settings",
+          "steps": [
+            "press:confirm"
+          ],
+          "reloads": 0
+        },
+        {
+          "id": "replay",
+          "activity": "Settings",
+          "steps": [
+            "press:back"
+          ],
+          "reloads": 0,
+          "replay_of": "confirm"
+        },
+        {
+          "id": "navigate",
+          "activity": "Settings",
+          "steps": [
+            "press:confirm",
+            "press:down",
+            "press:confirm",
+            "press:down"
+          ],
+          "reloads": 1,
+          "next_theme": true
+        },
+        {
+          "id": "root",
+          "activity": "SettingsList",
+          "steps": [
+            "press:back"
+          ],
+          "reloads": 0
+        },
+        {
+          "id": "exit",
+          "activity": "Home",
+          "steps": [
+            "press:back"
+          ],
+          "reloads": 1
         }
       ]
     }

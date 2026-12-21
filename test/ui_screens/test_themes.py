@@ -1,0 +1,89 @@
+"""Regression tests for the C3 theme matrix and its emulator evidence."""
+import json
+import unittest
+
+from capture import HERE
+from contracts import declared_cases
+from themes import instrument, observe
+
+
+class ThemeTests(unittest.TestCase):
+    def setUp(self):
+        self.suite = json.loads((HERE / 'screens.json').read_text())
+        self.probe = {'stored': '0x10', 'metrics': '0x20', 'styles': {'0x40': 0, '0x44': 1}}
+
+    def test_every_family_both_boards_and_polarities(self):
+        sample = json.loads((HERE / 'coverage.json').read_text())['theme_coverage']['sample']
+        self.assertEqual(set(sample), {'Home', 'Reader', 'Settings', 'Keys', 'Network', 'Errors', 'Sleep'})
+        self.assertEqual({g for groups in sample.values() for g in groups}, set(self.suite['theme_matrix']))
+        cases = declared_cases(self.suite)
+        for family, groups in sample.items():
+            for m in ['x3', 'x4']:
+                for d in [0, 1]:
+                    values = {g['theme'] for g, machine, _, dark in cases.values()
+                              if machine == m and dark == d and g['id'] in groups and 'theme' in g}
+                    self.assertEqual(values, set(range(4 if family == 'Settings' else 5)), (family, m, d))
+
+    def test_every_group_can_be_selected(self):
+        cases = declared_cases(self.suite, {'themes': list(range(5))})
+        for g in self.suite['groups']:
+            values = {case.get('theme') for case, *_ in cases.values() if case['id'] == g['id']}
+            if g['id'] == 'sd-error':
+                self.assertEqual(values, {None})
+            else:
+                self.assertEqual(values, set(range(4 if g['id'] == 'theme-picker' else 5)), g['id'])
+        for g, machine, orientation, _ in cases.values():
+            if 'theme' in g:
+                self.assertEqual(g['settings']['uiTheme'], g['theme'])
+            if g['id'] == 'clock':
+                self.assertEqual(machine, 'x3')
+            if not g.get('rotates'):
+                self.assertEqual(orientation, 0)
+        with self.assertRaisesRegex(ValueError, 'Invalid selection'):
+            declared_cases(self.suite, {'themes': [5]})
+        with self.assertRaisesRegex(ValueError, 'no declared cases'):
+            declared_cases(self.suite, {'themes': [4], 'groups': ['theme-picker']})
+
+    def test_each_shot_has_two_observations(self):
+        self.assertEqual(list(instrument(['ready', 'shot:home', 'mark:end'], self.probe)),
+                         ['ready', 'shot:home', 'hmp:xp /1bx 0x10', 'hmp:xp /1wx 0x20', 'mark:end'])
+
+    def shot(self, name, t, raw, metrics, pixels='original'):
+        return [{'step': 'shot', 'name': name, 't': t, 'pixels_sha256': pixels},
+                {'step': 'hmp', 'output': f'10: {raw:#x}'},
+                {'step': 'hmp', 'output': f'20: {metrics:#x}'}]
+
+    def test_cold_load_and_grid_fallback_are_distinct(self):
+        for group, raw in [({'id': 'home-theme-4', 'settings': {'uiTheme': 4}}, 1), ({'theme': 4}, 4)]:
+            group['screens'] = [{'id': 'home'}]
+            screens = [{'id': 'home'}]
+            observe(self.shot('home', 1, raw, 0x44), self.probe, group, screens, [])
+            self.assertEqual(screens[0]['theme'], {'stored': raw, 'installed': 1})
+            for byte, pointer in [(raw, 0x40), (raw, 0x88), (5 - raw, 0x44)]:
+                with self.assertRaisesRegex(ValueError, 'stored/style'):
+                    observe(self.shot('home', 1, byte, pointer), self.probe, group, screens, [])
+
+    def test_wrong_probe_address(self):
+        rows = self.shot('home', 1, 4, 0x44)
+        rows[1]['output'] = '11: 0x04'
+        with self.assertRaisesRegex(ValueError, 'invalid theme probe'):
+            observe(rows, self.probe, {'theme': 4, 'screens': [{'id': 'home'}]}, [{'id': 'home'}], [])
+
+    def test_picker_rejects_missed_press_install_and_replay_faults(self):
+        group = {'theme': 0, 'screens': [
+            {'id': 'confirm', 'steps': ['press:confirm'], 'next_theme': True, 'reloads': 1},
+            {'id': 'replay', 'steps': ['press:back'], 'reloads': 0, 'replay_of': 'confirm'}]}
+        screens = [{'id': s['id'], 'refresh_requests': ['fast']} for s in group['screens']]
+        rows = self.shot('confirm', 2, 1, 0x44) + self.shot('replay', 4, 1, 0x44)
+        install = {'t': 1, 'line': '[UI] Using Lyra theme'}
+        refresh = {'t': 2, 'line': '[EPD] displayBuffer mode=2 off=0'}
+        observe(rows, self.probe, group, screens, [install, refresh])
+        self.assertEqual(screens[0]['theme_trace'], [install['line'], refresh['line']])
+        for events in [[], [install, install], [install, dict(install, t=3)]]:
+            with self.assertRaisesRegex(ValueError, 'installations'):
+                observe(rows, self.probe, group, screens, events)
+        with self.assertRaisesRegex(ValueError, 'replay pixels'):
+            observe(rows[:3] + self.shot('replay', 4, 1, 0x44, 'changed'), self.probe, group, screens, [install])
+        screens[1]['refresh_requests'].clear()
+        with self.assertRaisesRegex(ValueError, 'one refresh'):
+            observe(rows, self.probe, group, screens, [install])

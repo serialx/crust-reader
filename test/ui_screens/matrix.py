@@ -17,6 +17,8 @@ def main():
     p.add_argument('--emulator-identity', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--jobs', type=int, choices=range(1, 5), default=4)
+    p.add_argument('--themes', nargs='+', type=int, choices=range(5))
+    p.add_argument('--gdb', type=Path)
     args = p.parse_args()
 
     def require_build():
@@ -36,6 +38,10 @@ def main():
         command = [sys.executable, str(HERE / 'capture.py'), '--build', str(args.build.resolve()),
                    '--emulator-identity', str(args.emulator_identity.resolve()), '--out', str(out / name),
                    '--machines', machine, '--dark', str(dark)]
+        if args.themes:
+            command.extend(['--themes', *map(str, args.themes)])
+        if args.gdb:
+            command.extend(['--gdb', str(args.gdb)])
         with (out / (name + '.log')).open('w') as log:
             code = subprocess.run(command, stdout=log, stderr=log).returncode
         require_build()

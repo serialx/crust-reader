@@ -627,7 +627,8 @@
         "general",
         "koreader",
         "library-settings",
-        "reader-settings"
+        "reader-settings",
+        "theme-picker"
       ],
       "activity": "Settings"
     },
@@ -640,7 +641,8 @@
         "general",
         "koreader",
         "library-settings",
-        "reader-settings"
+        "reader-settings",
+        "theme-picker"
       ],
       "activity": "Settings"
     },
@@ -648,7 +650,8 @@
       "source": "src/activities/settings/RustSettingsDrawing.cpp",
       "status": "captured",
       "groups": [
-        "general"
+        "general",
+        "theme-picker"
       ],
       "activity": "SettingsList"
     },
@@ -964,6 +967,33 @@
         "general"
       ],
       "reason": "HomeButtonSettings, StatusBarSettings and LanguageSelect share the section list and popup. Direct entry bypasses the Home key capability check. Physical gestures need hardware."
+    },
+    {
+      "source": "rust/crates/xp-ffi/src/app/settings/section/edits.rs",
+      "status": "shared-implementation",
+      "groups": [
+        "display",
+        "theme-picker"
+      ],
+      "reason": "Installs the confirmed theme after rebuilding rows."
+    },
+    {
+      "source": "rust/crates/xp-ui/src/settings/section.rs",
+      "status": "shared-implementation",
+      "groups": [
+        "display",
+        "theme-picker"
+      ],
+      "reason": "Applies accepted picker choices and resets navigation."
+    },
+    {
+      "source": "rust/crates/xp-ui/src/settings/root.rs",
+      "status": "shared-implementation",
+      "groups": [
+        "display",
+        "theme-picker"
+      ],
+      "reason": "Reloads the theme on the first exit from Settings."
     }
   ],
   "additional_limits": [
@@ -974,5 +1004,42 @@
     "OOM, corrupted cache, failing writes, update success, intermediate loading paints, every popup selection, and every touch/remapping path are not exhaustively injected. Reader and sleep images cover representative grayscale paths.",
     "Nonreader screens are portrait; EPUB and its children use all four orientations. XTC explicitly forces portrait. Sleep ignores inversion by design; both requested polarities are retained.",
     "Details and Frontlight fixture-entry groups require the local instrumented ui_oracle build. They prove activity pixels and refresh policy with synthetic data/capabilities, not network or hardware behavior. fixture-unknown and fixture-oversized prove rejected selectors preserve Home. See FIXTURE-GAPS.md for remaining state families and proposed seams."
-  ]
+  ],
+  "theme_coverage": {
+    "selection": "Use --themes 0 1 2 3 4 on capture and compare for the affected groups. Omitting --themes keeps the original cases plus the sample in screens.json.",
+    "sample": {
+      "Home": [
+        "theme-picker",
+        "home-theme-4"
+      ],
+      "Settings": [
+        "theme-picker"
+      ],
+      "Reader": [
+        "reader"
+      ],
+      "Network": [
+        "fixture-opds-browse"
+      ],
+      "Errors": [
+        "broken-book"
+      ],
+      "Keys": [
+        "files",
+        "fixture-opds-browse"
+      ],
+      "Sleep": [
+        "sleep-overlay-image"
+      ]
+    },
+    "pending": [
+      "USB mass storage",
+      "Buffered headers",
+      "PSRAM Cover Grid Home and five-entry picker"
+    ],
+    "exceptions": [
+      "SD failure precedes settings load.",
+      "On C3, home-theme-4 loads 1 from a saved 4. The t4 variants restore 4 at boot reload and check for Lyra metrics. The C3 picker has entries 0 through 3."
+    ]
+  }
 }

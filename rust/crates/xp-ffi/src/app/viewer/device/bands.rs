@@ -101,7 +101,6 @@ struct Popup {
 }
 extern "C" {
     fn xp_native_reader_source(owner: Raw, operation: u8) -> bool;
-    fn xp_native_restore_navigation() -> bool;
     fn xp_native_dialog_begin(
         layout: *mut xp_ui::utility::Layout,
         object: Raw,
@@ -580,9 +579,9 @@ impl Screen {
                         messages: [tr(STR_LOADING_POPUP).data, ptr::null()],
                         progress: [if bitmap { 50 } else { 20 }, 255],
                     });
-                    if v.displayed < 0 {
-                        xp_native_restore_navigation();
-                    }
+                }
+                if v.displayed < 0 {
+                    application::popup::restore_navigation();
                 }
             }
         }

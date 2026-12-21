@@ -97,7 +97,7 @@ impl EpubSession {
             .unwrap_or_default();
         #[cfg(target_os = "none")]
         if !_has_page {
-            unsafe { super::lifetime::xp_native_restore_navigation() };
+            crate::app::popup::restore_navigation();
         } else if let Some(previous) = _previous {
             let history = self.page_resources(_access);
             if let Some(mut receipt) = history.receipt() {

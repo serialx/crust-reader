@@ -23,6 +23,54 @@ const _: () = assert!(core::mem::size_of::<Facts>() == 40);
 #[cfg(all(
     feature = "display-uc8253",
     target_os = "none",
+    not(feature = "app-test")
+))]
+extern "C" {
+    fn xp_native_book_index_complete();
+    fn xp_native_restore_navigation() -> bool;
+}
+
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(super) fn book_index_complete() {
+    use super::epub::display::{Physical, Query};
+    use xp_ui::app::Services;
+
+    let Some(app) = super::app().filter(|app| app.epub.query(Query::UsesBandPath) != 0) else {
+        return;
+    };
+    // The caller may already hold the non-recursive render mutex.
+    let _guard = unsafe {
+        ((app.runtime.render_owned_by_current_task_retire_p18)() == 0).then(|| app.render_lock())
+    };
+    unsafe { xp_native_book_index_complete() };
+}
+
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(super) fn restore_navigation() -> bool {
+    use super::epub::display::{Physical, Query};
+    use xp_ui::app::Services;
+
+    let Some(app) = super::app().filter(|app| app.epub.query(Query::UsesBandPath) != 0) else {
+        return false;
+    };
+    // Keep the origin lookup, install and publication under the same guard.
+    let _guard = unsafe {
+        ((app.runtime.render_owned_by_current_task_retire_p18)() == 0).then(|| app.render_lock())
+    };
+    unsafe { xp_native_restore_navigation() }
+}
+
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
     not(any(test, feature = "app-test"))
 ))]
 extern "C" {

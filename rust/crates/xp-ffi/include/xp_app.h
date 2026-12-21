@@ -40,6 +40,7 @@ void xp_app_home_navigation_drop(void* navigation);
 uint8_t xp_app_home_navigation_replay(const void* navigation, void* replay);
 void xp_native_home_band_forget(const void* home);
 void xp_native_home_band_release(void*);
+// Both operations require the band path and the current task's render lock.
 void xp_native_book_index_complete(void);
 bool xp_native_restore_navigation(void);
 // message is a terminated translation, or null to update the supplied progress bounds.

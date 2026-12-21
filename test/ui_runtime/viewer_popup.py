@@ -1,4 +1,4 @@
-"""Only the viewer observes admission failures from the popup band."""
+"""Compare viewer admission and device recovery guards with the frozen native path."""
 from pathlib import Path
 import os
 import subprocess
@@ -16,9 +16,10 @@ code = r"""
 #include <cstdint>
 #include <initializer_list>
 #include <iostream>
+#include <optional>
 #include <string>
 std::string events;
-bool owned, hasOrigin, splash, installed, other, overlay;
+bool owned, hasOrigin, splash, installed, other, overlay, hasSource, initialized;
 extern "C" bool failed_retry();
 extern "C" void trace(uint8_t c) { events += c; }
 void event(char c) { assert(owned); events += c; }
@@ -50,7 +51,7 @@ struct PresentationSource {
 struct GfxRenderer {
   const PresentationSource* navigationOrigin() const { event('N'); return hasOrigin ? &source : nullptr; }
   void displayBuffer() const { assert(false); }
-  const PresentationSource* presentationSource() const { return &source; }
+  const PresentationSource* presentationSource() const { return hasSource ? &source : nullptr; }
   const PresentationSource* displayedSource() const { return nullptr; }
 } renderer;
 struct OwnedPresentation { static bool from(const PresentationSource*) { return false; } };
@@ -64,7 +65,12 @@ struct PopupPresentation {
 };
 struct RenderLock {
   bool acquired = false;
-  RenderLock() { assert(!owned); if (other) { trace('B'); other = false; } owned = acquired = true; event('L'); }
+  RenderLock() {
+    assert(!owned);
+    if (other) { trace('B'); other = false; }
+    owned = acquired = true;
+    event('L');
+  }
   ~RenderLock() { if (acquired) { event('U'); owned = false; } }
   enum class Mode { Try };
   RenderLock(Mode) { assert(!held); }
@@ -72,6 +78,14 @@ struct RenderLock {
   bool ownsLock() const { return false; }
 };
 struct Display { bool usesBandPath() const { trace('Q'); return band; } } display;
+extern "C" bool app_initialized() { return initialized; }
+extern "C" uint32_t uses_band() { return display.usesBandPath(); }
+extern "C" uint8_t caller_held() { return RenderLock::heldByCaller(); }
+std::optional<RenderLock> guard;
+extern "C" void acquire() { guard.emplace(); }
+extern "C" void release() { guard.reset(); }
+extern "C" void index_complete();
+extern "C" bool restore_navigation();
 bool restorePopupUnderlay(GfxRenderer&, const PresentationSource* origin) {
   assert(origin == &source);
   event('I');
@@ -81,32 +95,41 @@ bool restorePopupUnderlay(GfxRenderer&, const PresentationSource* origin) {
 bool presentTransientPopup(GfxRenderer&,const PopupRequest&) { ++transient; return false; }
 @POPUP@
 int main() {
-  for (bool b : {false,true}) for (int owner : {0,1,2})
-  for (bool origin : {false,true}) for (bool boot : {false,true}) for (bool ok : {false,true}) {
-    const bool h = owner == 1;
-    band=b; owned=held=h; hasOrigin=origin; splash=boot; installed=ok;
+#ifdef CANDIDATE
+  index_complete();
+  assert(!restore_navigation() && events.empty());
+#endif
+  initialized = true;
+  enum class Owner { Free, Caller, Other };
+  enum class Background { None, Page, Splash };
+  for (bool b : {false,true}) for (auto owner : {Owner::Free, Owner::Caller, Owner::Other})
+  for (bool origin : {false,true}) for (auto background : {Background::None, Background::Page, Background::Splash})
+  for (bool ok : {false,true}) {
+    const bool h = owner == Owner::Caller;
+    hasSource = background != Background::None;
+    band=b; owned=held=h; hasOrigin=origin; splash=background == Background::Splash; installed=ok;
     source.replay = splash ? BootSplashPresentation::replay : nullptr;
     const auto locked = [=](std::string body) -> std::string {
       if (!b) return "Q";
       if (h) return "QH" + body;
-      return (owner == 2 ? "QHBL" : "QHL") + body + "U";
+      return (owner == Owner::Other ? "QHBL" : "QHL") + body + "U";
     };
     for (bool present : {false,true}) {
       events.clear();
-      other = owner == 2;
+      other = owner == Owner::Other;
       overlay = present;
-      xp_native_book_index_complete();
+      index_complete();
       assert(events==locked(present ? "CW" : "C") && owned==h);
       std::cout << events << '\n';
     }
     events.clear();
-    other = owner == 2;
-    assert(xp_native_restore_navigation()==(b && (origin || boot) && ok));
-    const auto restore = locked(!origin && !boot ? "N" : ok ? "NIFP" : "NI");
+    other = owner == Owner::Other;
+    assert(restore_navigation()==(b && (origin || splash) && ok));
+    const auto restore = locked(!origin && !splash ? "N" : ok ? "NIFP" : "NI");
     assert(events==restore && owned==h);
     std::cout << events << '\n';
     events.clear();
-    other = owner == 2;
+    other = owner == Owner::Other;
     assert(!failed_retry());
     assert(events=="AFR"+restore+"X" && owned==h);
     std::cout << events << '\n';
@@ -135,7 +158,7 @@ int main() {
 """
 
 
-def exercise(source, guards):
+def exercise(source, guards, *, candidate=False):
     methods = definition(source, "bool drawSourcePopup(") + "\n" + definition(
         source, 'extern "C" bool xp_native_popup_band(')
     for signature in ('extern "C" void xp_native_book_index_complete(', 'extern "C" bool xp_native_restore_navigation('):
@@ -146,17 +169,24 @@ def exercise(source, guards):
         app = root / "rust/crates/xp-ffi/src/app"
         retry = definition((app / "epub/lifetime.rs").read_text(), "pub(super) fn entry_load_book(")
         (work / "entry.rs").write_text("impl Session {" + retry.replace('target_os = "none"', 'all()') + "}")
+        if candidate:
+            popup = (app / "popup.rs").read_text()
+            (work / "popup.rs").write_text("\n".join(definition(popup, "pub(super) fn " + name + "(")
+                                                      for name in ("book_index_complete", "restore_navigation")))
         fixture = Path(__file__).with_name("popup_guards.rs").read_text()
         (work / "guards.rs").write_text(fixture)
         obj = work / "guards.o"
         subprocess.run(["rustc", "--edition=2021", "--cfg", 'feature="display-uc8253"', "-O",
-                        "--crate-type=lib", "--emit=obj", work / "guards.rs", "-o", obj], check=True)
-        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", obj, "-x", "c++", "-", "-o", executable],
+                        *(["--cfg", "candidate"] if candidate else []), "--crate-type=lib", "--emit=obj",
+                        "-Cpanic=abort", work / "guards.rs", "-o", obj], check=True)
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20",
+                        *(["-DCANDIDATE"] if candidate else []), obj, "-x", "c++", "-", "-o", executable],
                        text=True, input=code.replace("@POPUP@", methods), check=True)
         return subprocess.check_output([executable])
 
 
 expected = exercise(theme("BaseTheme.cpp"), popup_parent())
 components = root / "src/components"
-actual = exercise((components / "themes/BaseTheme.cpp").read_text(), (components / "PopupPresentation.cpp").read_text())
+actual = exercise((components / "themes/BaseTheme.cpp").read_text(), (components / "PopupPresentation.cpp").read_text(),
+                  candidate=True)
 assert actual == expected

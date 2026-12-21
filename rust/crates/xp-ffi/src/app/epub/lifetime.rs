@@ -7,16 +7,6 @@ use super::{
 };
 use core::{ffi::c_void, ptr::NonNull};
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
-extern "C" {
-    fn xp_native_book_index_complete();
-    pub(super) fn xp_native_restore_navigation() -> bool;
-}
-
 struct LoadedBook {
     handle: Option<NonNull<c_void>>,
 }
@@ -47,7 +37,7 @@ impl EpubSession {
             unsafe { self.leaves.font_release(self.resources.font_owner) };
             let loaded = self.load_book(&access, false, true);
             if !loaded && self.waiting_for_index_memory() {
-                unsafe { xp_native_restore_navigation() };
+                crate::app::popup::restore_navigation();
             }
             loaded
         } else {
@@ -222,7 +212,7 @@ impl EpubSession {
             not(feature = "app-test")
         ))]
         if uncached || indexing {
-            unsafe { xp_native_book_index_complete() };
+            crate::app::popup::book_index_complete();
         }
         let mut loaded = LoadedBook { handle: Some(book) };
         if !unsafe { super::session_book::bind_images(book, self.leaves) } {

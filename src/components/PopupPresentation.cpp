@@ -12,7 +12,6 @@
 
 #include "BootSplashPresentation.h"
 #include "ResidentImageFrame.h"
-#include "activities/RenderLock.h"
 
 namespace {
 using Frame = ListBandPresentation;
@@ -224,13 +223,7 @@ bool presentTransientPopup(GfxRenderer& renderer, const PopupRequest& request) {
 extern GfxRenderer renderer;
 
 extern "C" void xp_native_book_index_complete() {
-  if (!display.usesBandPath()) return;
-  const auto clear = [] {
-    if (auto* popup = PopupPresentation::current(renderer)) popup->clearWorkingCanvas();
-  };
-  if (RenderLock::heldByCaller()) return clear();
-  RenderLock lock;
-  clear();
+  if (auto* popup = PopupPresentation::current(renderer)) popup->clearWorkingCanvas();
 }
 
 bool restorePopupUnderlay(GfxRenderer& renderer, const PresentationSource* origin) {
@@ -263,17 +256,11 @@ bool restorePopupUnderlay(GfxRenderer& renderer, const PresentationSource* origi
 }
 
 extern "C" bool xp_native_restore_navigation() {
-  if (!display.usesBandPath()) return false;
-  const auto restore = [] {
-    const auto* origin = renderer.navigationOrigin();
-    if (!origin) {
-      origin = renderer.presentationSource();
-      if (!origin || origin->replay != BootSplashPresentation::replay) return false;
-    }
-    return restorePopupUnderlay(renderer, origin);
-  };
-  if (RenderLock::heldByCaller()) return restore();
-  RenderLock lock;
-  return restore();
+  const auto* origin = renderer.navigationOrigin();
+  if (!origin) {
+    origin = renderer.presentationSource();
+    if (!origin || origin->replay != BootSplashPresentation::replay) return false;
+  }
+  return restorePopupUnderlay(renderer, origin);
 }
 #endif

@@ -59,7 +59,7 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
   };
   // True only for this task's guard, which the synchronous facade caller retains.
   // The facade keeps its operation lease and releases only a guard it acquired.
-  // Remove this query after the last P18 facade consumer retires.
+  // Loading cleanup and popup recovery also need this query after the P18 facade retires.
   runtime.render_owned_by_current_task_retire_p18 = []() -> uint8_t {
     return xSemaphoreGetMutexHolder(activityManager.renderingMutex) == xTaskGetCurrentTaskHandle();
   };

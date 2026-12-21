@@ -77,9 +77,9 @@ Regressions:
 - **The firmware image is larger**: the 2.1.0-crust.2 X3/X4 release image is
   5,726,368 bytes against 5,446,960 bytes for CrossPoint 2.1.0. It uses 87.4%
   of the application slot against 83.1%.
-- **A small PNG (`128 × 96`) does not open**: CrossPoint 2.1.0 shows the
-  image, but the Crust image viewer shows "Cannot open file" in
-  2.1.0-crust.1 and 2.1.0-crust.2. A fix is in work.
+- **The image viewer could not open PNG and JPEG files**: in
+  2.1.0-crust.1 and 2.1.0-crust.2, it showed "Cannot open file" for PNG
+  and JPEG files. BMP files opened. This is fixed in 2.1.0-crust.3.
 
 ## Devices
 

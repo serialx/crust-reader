@@ -259,7 +259,8 @@ ranges or a median gap below 10 ms.
 
 † CrossPoint painted the 128 × 96 image. Crust painted "Cannot open file"
 with an IMG cache write error at row 96. The separate BMP opened in the
-viewer on both sides.
+viewer on both sides. The failure was a defect in the viewer, fixed in
+`c4970816a`; the Crust time in that row is the time to the error screen.
 
 | Measurement (B) | CrossPoint 2.1.0 | Crust 2.1.0-crust.2 | Difference (B) | Difference (%) | Result |
 |---|---:|---:|---:|---:|---|
@@ -329,7 +330,9 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
 
 ## Known gaps
 
-- A small PNG (`128 × 96`) that CrossPoint 2.1.0 opens shows "Cannot open file" in the Crust image viewer in 2.1.0-crust.1 and 2.1.0-crust.2. A fix is in work.
+- The image viewer could not open PNG and JPEG files in 2.1.0-crust.1 and
+  2.1.0-crust.2. It showed "Cannot open file" for PNG and JPEG files while
+  BMP files opened. This is fixed in 2.1.0-crust.3.
 - On screens with more than 512 distinct visible glyphs, the built-in UI
   font can supply the excess. A tall UI font can push the second image hint
   off the screen, as in CrossPoint.

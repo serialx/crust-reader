@@ -17,7 +17,7 @@ with the reason.
 | Tier | Who and when | Checks |
 | --- | --- | --- |
 | Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 and X4 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. |
-| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus full static analysis (`pio check`), every board profile in the CI matrix, the full X3 and X4 emulator matrix in both polarities and paired heap measurements. |
+| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, the full X3 and X4 emulator matrix in both polarities and paired heap measurements. |
 
 For batch checks the parent below is the previous confirmed step. If a
 difference appears, bisect the step to find the unit and hold or repair
@@ -58,17 +58,27 @@ macOS add `-DXP_TEST_NM=` with the path of the Rust toolchain's `llvm-nm`
 to the `cmake` command: the system `nm` cannot read the Rust objects, and
 `reader_lifecycle_abi` then fails on any revision.
 
-At the batch tier run full static analysis as the next PlatformIO command
-after the `default` build of the same revision.
+At the batch tier run full static analysis in a clean checkout of the same
+revision. Like the [CI job](../../.github/workflows/ci.yml#L39), reserve a
+package cache for checks only. Use physical paths (on macOS, `/private/tmp`
+for `/tmp`) so PlatformIO can recognize and skip package headers.
 
 ```sh
+PLATFORMIO_PACKAGES_DIR="$HOME/.platformio/cppcheck-packages" \
+PLATFORMIO_BUILD_DIR="$(pwd -P)/.pio/check" PLATFORMIO_RUN_JOBS=4 \
 pio check --fail-on-defect low --fail-on-defect medium --fail-on-defect high
 ```
 
-Its result depends on the state of the shared framework packages. If it
-reports findings in files you did not change, repeat it on the parent in
-the same state before you call them inherited or new. Outside CI's Linux
-image the command can fail on the unchanged code as well. The gate is then
+With a framework cached by `pio run`, the check can skip C3 code because
+`check_skip_packages` hides the framework's `sdkconfig.h`. The separate
+cache lets the check generate `.pio/check/default/config/sdkconfig.h`
+and use CI's include paths. Adding a C3 define by hand keeps the wrong
+include paths.
+
+If the check reports findings in files you did not change, repeat it on
+the parent with the same command before you call them inherited or new.
+Outside CI's Linux image the command can fail on the unchanged code as
+well. The gate is then
 that the sorted findings of parent and candidate are identical and none is
 in a changed file; report the counts.
 

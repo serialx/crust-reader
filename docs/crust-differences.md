@@ -192,6 +192,111 @@ behaviour; see [Known gaps](#known-gaps).
 These comparisons used different builds. They do not predict the speed
 or size of a future release.
 
+### X3 and X4 image size, 2026-12-21
+
+The Crust 2.1.0-crust.2 X3/X4 release image (`crust-2.1.0-crust.2-x3-x4.bin`)
+was **5,726,368 bytes**. The Crust 2.1.0-crust.1 release image was
+**5,805,728 bytes**. The CrossPoint 2.1.0 release image was **5,446,960 bytes**.
+The application slot is 6,553,600 bytes (`partitions.csv`). The images use
+87.4% of the slot for Crust 2.1.0-crust.2, 88.6% for Crust 2.1.0-crust.1
+and 83.1% for CrossPoint 2.1.0.
+
+### X3 memory and speed, 2026-12-21
+
+These numbers come from one Xteink X3 with a UC8253 panel, the default UI
+font and English. CrossPoint 2.1.0 (`67cd59b8e`) is compared with Crust
+2.1.0-crust.2 (`b25332463`). Both sides were instrumented development
+builds, so the times do not predict release performance.
+
+Time is device-side: each row starts at the accepted input (an 80 ms
+logical press) and ends at the last panel refresh for the destination,
+including grayscale passes. Host timing, screenshots and post-refresh
+cleanup are not added. Each cell gives the median (minimum–maximum) across
+boots. Boot, Home and Settings memory, entering Settings, moving down and
+opening Display use five rounds per side; all other rows use three. A
+negative timing difference favours Crust. "Within noise" means overlapping
+ranges or a median gap below 10 ms.
+
+| Measurement (ms) | CrossPoint 2.1.0 | Crust 2.1.0-crust.2 | Difference (ms) | Difference (%) | Result |
+|---|---:|---:|---:|---:|---|
+| Boot to first Home paint | 4,450 (4,449–4,451) | 4,498 (4,498–4,502) | 48 | +1.1% | slower |
+| Home → Settings | 543 (542–604) | 534 (534–535) | -9 | -1.7% | within noise |
+| Settings down to Display | 529 (529–530) | 468 (468–469) | -61 | -11.5% | faster |
+| Open Display | 562 (562–563) | 562 (561–562) | 0 | +0.0% | within noise |
+| Settings → Home | 549 (549–550) | 546 (546–547) | -3 | -0.5% | within noise |
+| Open Connectivity | 541 (541–542) | 536 (534–537) | -5 | -0.9% | within noise |
+| Open OPDS servers | 545 (544–545) | 553 (553–557) | 8 | +1.5% | within noise |
+| Open Add Server | 545 (545–545) | 551 (550–551) | 6 | +1.1% | within noise |
+| Open name keyboard | 556 (555–556) | 587 (587–587) | 31 | +5.6% | slower |
+| Move one key right | 472 (472–473) | 477 (477–477) | 5 | +1.1% | within noise |
+| Home → Library | 638 (638–641) | 710 (707–710) | 72 | +11.3% | slower |
+| Library tabs → list | 498 (495–498) | 504 (500–504) | 6 | +1.2% | within noise |
+| Library down one row | 495 (493–496) | 497 (497–497) | 2 | +0.4% | within noise |
+| Home → Files | 638 (636–640) | 712 (711–713) | 74 | +11.6% | slower |
+| Files down one row | 509 (508–509) | 507 (507–507) | -2 | -0.4% | within noise |
+| Open a test folder | 555 (555–561) | 569 (569–570) | 14 | +2.5% | slower |
+| Folder down one row | 467 (467–468) | 452 (451–453) | -15 | -3.2% | faster |
+| Open a BMP image | 4,013 (4,013–4,013) | 4,224 (4,215–4,224) | 211 | +5.3% | slower |
+| Attempt a 128 × 96 PNG † | 1,417 (1,416–1,417) | 3,300 (3,300–3,301) | — | — | different outcome |
+| Open XTC at page 3 | 2,483 (2,483–2,484) | 2,364 (2,363–2,370) | -119 | -4.8% | faster |
+| XTC 3 → 2 | 573 (573–573) | 476 (476–476) | -97 | -16.9% | faster |
+| XTC 2 → 3 | 575 (575–575) | 477 (475–477) | -98 | -17.0% | faster |
+| Open EPUB warm | 3,393 (3,391–3,394) | 3,278 (3,278–3,279) | -115 | -3.4% | faster |
+| Delete book cache → Home | 2,224 (2,214–2,224) | 2,303 (2,292–2,316) | 79 | +3.6% | slower |
+| Open EPUB cold | 4,486 (4,482–4,494) | 4,537 (4,534–4,542) | 51 | +1.1% | slower |
+| Cold layout through render | 3,805 (3,799–3,807) | 3,789 (3,786–3,793) | -16 | -0.4% | faster |
+| EPUB forward, six-turn median | 1,047.5 (1,046.5–1,047.5) | 942.5 (942.5–943) | -105 | -10.0% | faster |
+| EPUB 13 → 12 | 1,113 (1,111–1,114) | 961 (958–962) | -152 | -13.7% | faster |
+| Open reader menu | 562 (561–563) | 568 (568–568) | 6 | +1.1% | within noise |
+| Open orientation picker | 527 (527–527) | 575 (574–576) | 48 | +9.1% | slower |
+| Move to Landscape CW | 443 (443–443) | 466 (465–467) | 23 | +5.2% | slower |
+| Open chapter list | 545 (542–545) | 545 (544–546) | 0 | +0.0% | within noise |
+| Chapter 1 → 2 | 2,010 (2,007–2,019) | 1,977 (1,975–1,989) | -33 | -1.6% | faster |
+| Chapter 2 → 1 | 3,296 (3,294–3,299) | 3,177 (3,177–3,178) | -119 | -3.6% | faster |
+| Reader Back → Home | 659 (658–663) | 594 (593–594) | -65 | -9.9% | faster |
+| Wi-Fi scanning paint | 682 (682–682) | 686 (685–687) | 4 | +0.6% | within noise |
+| Wi-Fi first list paint | 3,091 (3,087–3,095) | 3,101 (3,093–3,104) | 10 | +0.3% | within noise |
+
+† CrossPoint painted the 128 × 96 image. Crust painted "Cannot open file"
+with an IMG cache write error at row 96. The separate BMP opened in the
+viewer on both sides.
+
+| Measurement (B) | CrossPoint 2.1.0 | Crust 2.1.0-crust.2 | Difference (B) | Difference (%) | Result |
+|---|---:|---:|---:|---:|---|
+| Home free | 120,288 (120,288–120,288) | 195,136 (195,136–195,136) | 74,848 | +62.2% | more |
+| Home minimum | 119,796 (119,796–119,796) | 174,156 (174,156–174,156) | 54,360 | +45.4% | more |
+| Home largest block | 98,292 (98,292–98,292) | 114,676 (114,676–114,676) | 16,384 | +16.7% | more |
+| Settings free | 135,600 (135,600–135,600) | 195,560 (195,560–195,560) | 59,960 | +44.2% | more |
+| Settings minimum | 116,888 (116,888–116,888) | 174,156 (174,156–174,156) | 57,268 | +49.0% | more |
+| Settings largest block | 114,676 (114,676–114,676) | 114,676 (114,676–114,676) | 0 | +0.0% | within noise |
+| Reader free | 124,636 (124,636–124,636) | 183,576 (183,576–183,576) | 58,940 | +47.3% | more |
+| Reader minimum | 56,436 (56,436–56,436) | 90,408 (90,408–90,408) | 33,972 | +60.2% | more |
+| Reader largest block | 102,388 (102,388–102,388) | 114,676 (114,676–114,676) | 12,288 | +12.0% | more |
+
+### Change from 2.1.0-crust.1 to 2.1.0-crust.2
+
+The 21 December run also compared Crust 2.1.0-crust.1 with Crust
+2.1.0-crust.2 on the same route with three alternating pairs. The table
+lists the rows marked faster, slower or more, plus the forward EPUB turn
+and boot. Differences are .2 minus .1, as a percentage of .1.
+
+| Measurement | Crust 2.1.0-crust.1 | Crust 2.1.0-crust.2 | Difference | Difference (%) | Result |
+|---|---:|---:|---:|---:|---|
+| Boot to first Home paint (ms) | 4,496 (4,494–4,501) | 4,501 (4,498–4,501) | 5 | +0.1% | within noise |
+| Open name keyboard (ms) | 625 (625–627) | 587 (587–588) | -38 | -6.1% | faster |
+| Move one key right (ms) | 514 (513–515) | 477 (477–478) | -37 | -7.2% | faster |
+| Home → Files (ms) | 728 (727–729) | 713 (712–713) | -15 | -2.1% | faster |
+| Open a BMP image (ms) | 4,213 (4,213–4,213) | 4,225 (4,224–4,226) | 12 | +0.3% | slower |
+| XTC 3 → 2 (ms) | 465 (465–466) | 476 (476–493) | 11 | +2.4% | slower |
+| XTC 2 → 3 (ms) | 465 (465–466) | 477 (477–477) | 12 | +2.6% | slower |
+| EPUB forward, six-turn median (ms) | 940.5 (939–941.5) | 942.5 (942–943) | 2 | +0.2% | within noise |
+| Home free (B) | 190,036 (190,036–190,036) | 195,136 (195,136–195,136) | 5,100 | +2.7% | more |
+| Home minimum (B) | 169,056 (169,056–169,056) | 174,156 (174,156–174,156) | 5,100 | +3.0% | more |
+| Settings free (B) | 190,468 (190,468–190,468) | 195,560 (195,560–195,560) | 5,092 | +2.7% | more |
+| Settings minimum (B) | 169,056 (169,056–169,056) | 174,156 (174,156–174,156) | 5,100 | +3.0% | more |
+| Reader free (B) | 178,380 (178,336–178,380) | 183,584 (183,576–183,608) | 5,204 | +2.9% | more |
+| Reader minimum (B) | 88,972 (85,240–88,972) | 90,416 (90,408–91,140) | 1,444 | +1.6% | more |
+
 ### X3 and X4 image size, 2026-12-15
 
 The shared Crust release build made locally at `8cdc1d72` was **5,800,512 bytes**.
@@ -224,6 +329,7 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
 
 ## Known gaps
 
+- A small PNG (`128 × 96`) that CrossPoint 2.1.0 opens shows "Cannot open file" in the Crust image viewer in 2.1.0-crust.1 and 2.1.0-crust.2. A fix is in work.
 - On screens with more than 512 distinct visible glyphs, the built-in UI
   font can supply the excess. A tall UI font can push the second image hint
   off the screen, as in CrossPoint.

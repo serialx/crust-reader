@@ -47,26 +47,39 @@ See the [list of differences](docs/crust-differences.md) for details, measuremen
 
 ## Measurements so far
 
-Measured on one Xteink X3 against CrossPoint (medians of three rounds,
-times include the panel refresh). Details and the full tables are in the
+Measured on one Xteink X3 against CrossPoint 2.1.0 with instrumented development
+builds, medians of three to five interleaved rounds, times include the panel
+refresh; details and full tables are in the
 [list of differences](docs/crust-differences.md#measurements-during-development).
 
 Highlights:
 
-- **About 50% more free memory** from drawing without a framebuffer:
-  free heap at Home is 180,652 bytes against 117,392 (+63 KB).
-- **Page turns are about 10% faster** (antialiased text, 1,076 ms → 973 ms).
-- **Most reader screens are faster or the same**: the reader toolbar opens in
-  326 ms against 687 ms, a chapter change takes 1,184 ms against 1,283 ms.
-- **With a UI font from the SD card, most screens are faster**: 11 of 15
-  measured actions, for example Settings opens in 678 ms against 1,230 ms.
+- **More free memory**: free heap at Home is 195,136 bytes against 120,288
+  (+74,848 bytes); in the reader it is 183,576 bytes against 124,636
+  (+58,940 bytes).
+- **EPUB forward page turns are about 10% faster**: 942.5 ms against
+  1,047.5 ms (105 ms faster); the return turn 13 → 12 takes 961 ms against
+  1,113 ms.
+- **XTC page turns are about 17% faster**: 477 ms against 575 ms
+  (98 ms faster).
+- **A list action is faster**: moving down to Display in Settings takes
+  468 ms against 529 ms (61 ms faster).
+- **Some opens are faster**: a warm EPUB opens in 3,278 ms against 3,393 ms
+  (115 ms faster), and XTC at page 3 opens in 2,364 ms against 2,483 ms
+  (119 ms faster).
 
 Regressions:
 
-- **List screens such as Settings are slower**: moving down in a list picker
-  takes 631 ms against 530 ms (19% slower).
-- **The firmware image is 6.5% larger** (+354 KB against CrossPoint 2.1.0).
-  It uses 5.4 points more of the application slot (88.5% against 83.1%).
+- **Home to Files is slower**: 712 ms against 638 ms (74 ms slower, 11.6%).
+- **Home to Library is slower**: 710 ms against 638 ms (72 ms slower, 11.3%).
+- **Opening the keyboard is slower**: 587 ms against 556 ms (31 ms slower, 5.6%).
+- **Opening a BMP is slower**: 4,224 ms against 4,013 ms (211 ms slower, 5.3%).
+- **The firmware image is larger**: the 2.1.0-crust.2 X3/X4 release image is
+  5,726,368 bytes against 5,446,960 bytes for CrossPoint 2.1.0. It uses 87.4%
+  of the application slot against 83.1%.
+- **A small PNG (`128 × 96`) does not open**: CrossPoint 2.1.0 shows the
+  image, but the Crust image viewer shows "Cannot open file" in
+  2.1.0-crust.1 and 2.1.0-crust.2. A fix is in work.
 
 ## Devices
 

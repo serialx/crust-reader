@@ -78,11 +78,8 @@ int16_t xp_usb_height(void*, uint32_t handle, int32_t, int16_t width, uint8_t bo
 void xp_usb_draw(void*, const XpGlyphTarget*, const XpUiCommand* command, XpUiRect clip) {
   const auto previous = renderer.getClipRect();
   renderer.setClipRect(clip.x, clip.y, clip.w, clip.h);
-  const auto& r = command->rect;
   if (command->kind == XP_UI_TEXT_HANDLE) {
     renderer.drawUiText(*command, clip, usbText(command->resource));
-  } else if (command->resource == XP_UI_NETWORK_HEADER) {
-    GUI.drawHeader(renderer, Rect{r.x, r.y, r.w, r.h}, tr(STR_USB_DRIVE));
   } else if (command->resource == XP_UI_NETWORK_FOOTER) {
     const auto labels = mappedInputManager.mapLabels(tr(STR_BACK), "", "", "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);

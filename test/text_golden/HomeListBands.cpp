@@ -331,6 +331,70 @@ void wifiSubheaders(Fixture& f, const ThemeMetrics& theme) {
   }
 }
 
+void directHeaders(Fixture& f, const XpHeaderServices& services, const ThemeMetrics& theme) {
+  auto& renderer = f.renderer;
+  const auto width = static_cast<int16_t>(renderer.getScreenWidth());
+  const auto height = static_cast<int16_t>(renderer.getScreenHeight());
+  XpUiNetworkLayout layout{};
+  layout.screen = layout.safe = {0, 0, width, height};
+  layout.top_padding = theme.topPadding;
+  layout.header_height = theme.headerHeight;
+  XpUiUsbState state{};
+  state.preparing = 1;
+  XpUiNetworkTextServices texts{nullptr,
+                                [](void*, uint32_t, int32_t, int16_t, uint8_t, uint8_t) -> int16_t { return 24; }};
+  XpUiCommand commands[6]{};
+  XpUiBuffer buffer{commands, nullptr, 6, 0};
+  XpUiScene scene{};
+  assert(xp_ui_network_usb_view(&state, &layout, &texts, &buffer, &scene));
+  assert(scene.command_count >= 2 && commands[0].kind == XP_UI_CLEAR && commands[1].resource == XP_UI_NETWORK_HEADER);
+  const auto usb = commands[1].rect;
+  assert(usb.x == 0 && usb.y == theme.topPadding && usb.w == width && usb.h == theme.headerHeight);
+
+  struct Case {
+    XpUiRect rect;
+    const char* caption;
+    const char* count;
+    bool list;
+  };
+  // Text Settings uses the list bounds even when its command has a different rectangle.
+  const Case cases[] = {{usb, "USB Drive", nullptr, false},
+                        {usb, "כונן USB", nullptr, false},
+                        {{2, 3, 164, 42}, "Text Settings", nullptr, true},
+                        {{0, 8, 201, 86}, "Rename a file with a long keyboard caption", nullptr, false},
+                        {{0, 8, 201, 86}, "A long title beside a counter", "12/34", false}};
+  for (const auto& [r, caption, count, list] : cases) {
+    const Rect bounds = list ? UITheme::getInstance().getHeaderRect(renderer, true, false) : Rect{r.x, r.y, r.w, r.h};
+    for (bool clipped : {false, true}) {
+      renderer.setClipRect(clipped ? 17 : 0, 0, clipped ? 127 : width, clipped ? 56 : height);
+      for (bool inverted : {false, true}) {
+        display.inverted = inverted;
+        for (bool touch : {true, false}) {
+          gpio.touch = touch;
+          halClock.reset();
+          display.pixels.fill(0x69);
+          legacyDrawHeader(renderer, bounds, caption, count, true);
+          const auto expected = display.pixels;
+          const int x = HeaderBackTapTarget::x, y = HeaderBackTapTarget::y;
+          halClock.reset();
+          display.pixels.fill(0x69);
+          HeaderBackTapTarget::set(0, 0, 1, 1);
+          xp_app_test_header(&services, r, {reinterpret_cast<const uint8_t*>(caption), strlen(caption)},
+                             {reinterpret_cast<const uint8_t*>(count), count ? strlen(count) : 0}, true, list);
+          assert(display.pixels == expected);
+          assert(HeaderBackTapTarget::w == (touch ? 48 : 0));
+          assert(HeaderBackTapTarget::containsUnpadded(x, y) == touch);
+          assert(HeaderBackTapTarget::containsUnpadded(x + 47, y + 47) == touch);
+          assert(!HeaderBackTapTarget::containsUnpadded(x + 48, y));
+          assert(HeaderBackTapTarget::contains(x - 12, y) == touch);
+          assert(!HeaderBackTapTarget::contains(x - 13, y));
+        }
+      }
+    }
+  }
+  renderer.setClipRect(0, 0, width, height);
+}
+
 void bufferedHeaders(Fixture& f, bool wifi = false) {
   halClock.fixedMinute = -1;
   headerRenderer = &f.renderer;
@@ -345,6 +409,7 @@ void bufferedHeaders(Fixture& f, bool wifi = false) {
   for (const auto* theme :
        {&BaseMetrics::values, &LyraMetrics::values, &Lyra3CoversMetrics::values, &RoundedRaffMetrics::values}) {
     setHeaderTheme(*theme);
+    directHeaders(f, services, *theme);
     if (wifi) wifiSubheaders(f, *theme);
     struct Case {
       const char* right;

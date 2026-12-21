@@ -1025,6 +1025,13 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
             proof.setdefault("replaced selection prewarm", {})[label] = chain[i:]
             chain[i:] = prepare
         return
+    if label == "rust-keyboardentry-header":
+        # SimpleBands freezes resource 1 before the keyboard draws its keys.
+        # Keep the token suffix and follow the same capture prefix as the key routes.
+        i = chain.index("xp_ffi::app::scene::paint")
+        assert "xp_keyboard_chrome" in chain[i:] and one("BaseTheme::drawHeader(") in chain[i:]
+        rebind_chrome(chain, label, one, bind, blocks, stamp, hints, i, capture[:-1], "Keyboard")
+        return
     if label.startswith("native-settingsui-") and "SettingsUiActivity::loop()" not in blocks:
         rebound = settings_section.rebind(chain, label, one, bind, blocks, capture)
         if rebound is not None:

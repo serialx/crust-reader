@@ -175,6 +175,32 @@ impl Drive {
                 ))
             .into()
         }
+        // The USB scene has no clip scopes. Its header inherits the current renderer clip.
+        unsafe extern "C" fn draw(
+            context: *mut c_void,
+            target: *const xp_core::glyph::GlyphTarget,
+            command: *const Command,
+            clip: Rect,
+        ) {
+            if (*command).resource != view::HEADER {
+                return xp_usb_draw(context, target, command, clip);
+            }
+            let Some(app) = app() else { return };
+            let resources = app.resources;
+            let title = resources.translate(xp_core::i18n::ids::STR_USB_DRIVE);
+            #[cfg(not(feature = "app-test"))]
+            super::header::reader((*command).rect, title, false);
+            #[cfg(feature = "app-test")]
+            (resources.header_draw)(
+                (*command).rect,
+                title,
+                abi::Text {
+                    data: ptr::null(),
+                    len: 0,
+                },
+                1,
+            );
+        }
         let mut layout = view::Layout::default();
         // Only the render task uses this arena. No leaf retains a borrowed command.
         let commands = unsafe {
@@ -193,7 +219,7 @@ impl Drive {
             clear: None,
             text: None,
             resource_valid: Some(valid),
-            resource: Some(xp_usb_draw),
+            resource: Some(draw),
         };
         unsafe {
             scene::present(

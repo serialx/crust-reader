@@ -155,9 +155,7 @@ void storage(GfxRenderer& renderer, MappedInputManager& input, uint8_t operation
     {
       auto& draw = *static_cast<Buffered*>(data);
       const auto& c = *draw.command;
-      if (c.resource == XP_UI_READER_HEADER) {
-        GUI.drawHeader(renderer, UITheme::getInstance().getHeaderRect(renderer, true, false), tr(STR_TEXT_SETTINGS));
-      } else if (c.resource == XP_UI_READER_FOOTER) {
+      if (c.resource == XP_UI_READER_FOOTER) {
         const auto labels = input.mapLabels(tr(STR_BACK), draw.label, tr(STR_DIR_UP), tr(STR_DIR_DOWN));
         GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
       } else if (c.resource == XP_UI_TEXT_PREVIEW) {

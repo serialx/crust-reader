@@ -1137,9 +1137,8 @@
     ]
   },
   "KeyboardEntryActivity::paintChrome(GfxRenderer&, MappedInputManager const&, XpUiCommand const&, XpUiRect, XpAppText, XpAppText const*)": {
-    "source": "src/activities/util/KeyboardEntryActivity.cpp:193",
+    "source": "src/activities/util/KeyboardEntryActivity.cpp:113",
     "targets": [
-      "BaseTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const",
       "RoundedRaffTheme::drawButtonHints(GfxRenderer&, char const*, char const*, char const*, char const*) const"
     ]
   },

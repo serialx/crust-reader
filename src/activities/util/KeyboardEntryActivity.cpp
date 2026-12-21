@@ -105,14 +105,8 @@ const XpKeyboardAssets XP_KEYBOARD_ASSETS{
     [] { return fui::lucideDeleteIcon28().data; }, [] { return fui::lucideGlobeIcon24().data; }};
 
 void KeyboardEntryActivity::paintChrome(GfxRenderer& renderer, const MappedInputManager& mappedInput,
-                                        const XpUiCommand& command, XpUiRect clip, XpAppText text,
-                                        const XpAppText* hints) {
+                                        const XpUiCommand& command, XpUiRect clip, XpAppText, const XpAppText* hints) {
   switch (command.resource) {
-    case 1: {
-      const auto r = command.rect;
-      GUI.drawHeader(renderer, Rect{r.x, r.y, r.w, r.h}, reinterpret_cast<const char*>(text.data));
-      break;
-    }
     case 2: {
       const auto label = [hints](size_t i) { return reinterpret_cast<const char*>(hints[i].data); };
       const auto labels = mappedInput.mapLabels(label(0), label(1), label(2), label(3));

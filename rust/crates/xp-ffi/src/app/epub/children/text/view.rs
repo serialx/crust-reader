@@ -364,6 +364,10 @@ unsafe extern "C" fn draw(
         padding: i16,
         gap: i16,
     }
+    if (*command).resource == HEADER {
+        let title = app().resources.translate(ids::STR_TEXT_SETTINGS);
+        return app::header::reader((*command).rect, title, true);
+    }
     let owner = &*raw.cast::<Owner>();
     let f = &*owner.frame.get();
     let label = if (*command).resource == PREVIEW {

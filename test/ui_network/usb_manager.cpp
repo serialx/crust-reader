@@ -1,3 +1,4 @@
+#include <xp_ffi.h>
 #include <xp_ui_network.h>
 
 #include <atomic>
@@ -7,6 +8,7 @@
 #include <future>
 #include <mutex>
 #include <string>
+#include <string_view>
 
 #include "../reader_lifecycle/physical_defaults.h"
 #include "app_leaves.h"
@@ -28,6 +30,7 @@ struct {
 uint32_t testNow = 0;
 int restarts = 0, releases = 0, restores = 0;
 bool buildOkay = true, acceptScene = true;
+unsigned headers = 0;
 std::atomic<bool> refreshing = false, finishRefresh = true;
 std::mutex model, panel;
 XpUiUsbState expected{};
@@ -81,6 +84,12 @@ uint8_t checkScene(const XpUiScene* scene, const XpUiPaint* resources) {
   assert(!memcmp(scene->commands, commands, scene->command_count * sizeof(*commands)));
   for (unsigned i = 1; i < scene->command_count; ++i)
     assert(resources->resource_valid(nullptr, commands[i].resource, commands[i].generation));
+  if (acceptScene) {
+    assert(commands[1].resource == XP_UI_NETWORK_HEADER);
+    const auto before = headers;
+    resources->resource(resources->context, nullptr, scene->commands + 1, layout.screen);
+    assert(headers == before + 1);
+  }
   return acceptScene;
 }
 class ActivityManager {
@@ -116,6 +125,16 @@ class ActivityManager {
     runtime.model_unlock = [] { model.unlock(); };
     runtime.frontlight_present = []() -> uint8_t { return 1; };
     resources.paint_scene = checkScene;
+    resources.translate = [](uint16_t id) -> XpAppText {
+      const auto* label = xp_i18n_get(0, id);
+      return {reinterpret_cast<const uint8_t*>(label), strlen(label)};
+    };
+    resources.header_draw = [](XpUiRect r, XpAppText title, XpAppText subtitle, uint8_t kind) {
+      assert(r.x == 0 && r.y == 12 && r.w == 528 && r.h == 36);
+      assert(kind == 1 && !subtitle.data);
+      assert(std::string_view(reinterpret_cast<const char*>(title.data), title.len) == "USB Drive");
+      ++headers;
+    };
     resources.refresh = [](uint8_t kind) {
       assert(kind == XP_UI_FAST);
       refreshing = true;

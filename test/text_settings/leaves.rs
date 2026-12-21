@@ -98,7 +98,19 @@ impl Drawing {
         Ok(())
     }
 }
-unsafe fn paint_frame(_: &abi::Resources, _: &SceneView, _: &Paint) -> u8 {
+unsafe fn draw_header(rect: xp_ui::scene::Rect, title: abi::Text, list: bool) {
+    assert!(list);
+    assert_eq!((rect.x, rect.y, rect.w, rect.h), (0, 4, 528, 40));
+    assert_eq!(
+        core::slice::from_raw_parts(title.data, title.len),
+        b"Text Settings"
+    );
+}
+unsafe fn paint_frame(_: &abi::Resources, view: &SceneView, paint: &Paint) -> u8 {
+    assert!(view.command_count >= 2);
+    let header = &*view.commands.add(1);
+    assert_eq!(header.resource, xp_ui::reader_chrome::list::HEADER);
+    (paint.resource.unwrap())(paint.context, ptr::null(), header, header.rect);
     on_paint();
     1
 }

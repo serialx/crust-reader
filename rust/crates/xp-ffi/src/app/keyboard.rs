@@ -59,6 +59,11 @@ unsafe fn chrome(
 ) {
     use xp_core::i18n::ids::{STR_BACK, STR_DIR_LEFT, STR_DIR_RIGHT, STR_SELECT};
     let title = abi::Text::from_terminated(title);
+    // The band owner captures the header before drawing the keys.
+    #[cfg(not(any(test, feature = "app-test", feature = "band-only")))]
+    if command.resource == 1 {
+        return unsafe { super::header::reader(command.rect, title, false) };
+    }
     if command.resource != 2 {
         return unsafe { xp_keyboard_chrome(activity, command, clip, title, core::ptr::null()) };
     }

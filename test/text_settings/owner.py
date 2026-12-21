@@ -51,6 +51,7 @@ def build(out, mutation=''):
             source = source.replace('use crate::app::{epub::option_popup::text_settings, scene};', '')
             source = source.replace('feature = "vector-fonts"', 'feature = "app-test"')
             source = source.replace('scene::paint(', 'paint_frame(')
+            source = source.replace('app::header::reader(', 'draw_header(')
             if mutation == '--without-retry':
                 source = source.replace('!(*f).commands.recover(services)', '(*f).commands.as_slice().is_empty()')
         else:

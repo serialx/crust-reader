@@ -409,6 +409,9 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
                 instruction_edge(steps[-1], metric + fn) for fn in ("measure", "line")
             ]
         for edge in list(att["edges"]):
+            if edge["caller"].startswith("KeyboardEntryActivity::paintChrome(") and edge["callee"] == base:
+                att["edges"].remove(edge)
+                continue
             changed = {k: keyboard_painter(edge[k]) for k in ("caller", "callee")}
             if not any(changed[k] != edge[k] for k in changed):
                 continue

@@ -53,7 +53,7 @@ class GfxRenderer {
   mutable OwnedPresentation* navigationOrigin_ = nullptr;
   mutable Source directSource{};
 #include "renderer.inc"
-  enum Orientation { Portrait, Landscape };
+  enum Orientation { Portrait, Landscape, Inverted, Clockwise };
   int angle = Portrait;
   int getOrientation() const { return angle; }
   void setOrientation(int value) { angle = value; }
@@ -371,8 +371,9 @@ static void identity(bool rust) {
   assert(borrowPendingToolbar(first, settle, &page) && !page.references);
 }
 
-static void navigation() {
-  boot(true);
+static void navigation(bool rust) {
+  boot(rust);
+  renderer.angle = expectedAngle = GfxRenderer::Clockwise;
   bool gone = false, popupGone = false;
   auto origin = makeUniqueNoThrow<Origin>(gone);
   auto popup = makeUniqueNoThrow<Origin>(popupGone);
@@ -383,6 +384,11 @@ static void navigation() {
   popup.release()->release();
   renderer.handoffPresentation(origin.release());
   assert(renderer.presentationSource() == saved && renderer.navigationOrigin() == saved);
+  events.clear();
+  refused = true;
+  assert(!recover() && events == "lock origin logo install unlock ");
+  assert(!popupGone && !gone && renderer.navigationOrigin() == saved && renderer.angle == expectedAngle);
+  refused = false;
   events.clear();
   assert(recover() && popupGone && !gone && events == "lock origin logo install refresh unlock ");
   publish(&renderer, nullptr);
@@ -471,9 +477,11 @@ int main() {
     identity(rust);
     splashCases(rust, GfxRenderer::Portrait);
     splashCases(rust, GfxRenderer::Landscape);
+    splashCases(rust, GfxRenderer::Inverted);
+    splashCases(rust, GfxRenderer::Clockwise);
+    navigation(rust);
   }
   handoffs();
-  navigation();
   nativeUnderlay(false);
   nativeUnderlay(true);
 }

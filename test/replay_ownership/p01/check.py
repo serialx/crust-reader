@@ -22,8 +22,16 @@ def extract(work, root=ROOT):
     restore = definition(popup, 'extern "C" bool xp_native_restore_navigation()')
     # Keep the legacy guard as a control. The coexistence version also accepts
     # the Rust pair supplied by its caller, only in the renderer's direct slot.
-    mixed = replace_once(restore, "xp_native_restore_navigation()", "restoreMixed(PresentationSource::Replay splash)")
-    mixed = replace_once(mixed, "const auto restore = []", "const auto restore = [splash]")
+    mixed = replace_once(restore, "xp_native_restore_navigation()", "restoreRoot(PresentationSource::Replay splash)")
+    # Q3 moved the render guard to Rust. Its device branch is exercised by viewer_popup.py.
+    mixed += """
+extern "C" bool restoreMixed(PresentationSource::Replay splash) {
+  if (!display.usesBandPath()) return false;
+  if (RenderLock::heldByCaller()) return restoreRoot(splash);
+  RenderLock lock;
+  return restoreRoot(splash);
+}
+"""
     mixed = replace_once(mixed, "!origin || origin->replay != BootSplashPresentation::replay",
                          "!matchesSplash(origin, splash)")
     reader = root / "src/activities/reader"

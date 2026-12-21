@@ -165,15 +165,20 @@ unsafe impl Host for NativeHost {
         storage: *mut [Command; 2],
     ) -> Option<Self::Painted<'a>> {
         unsafe {
-            super::scene::present_with_owner(
+            let mut binding = super::startup::replay::Binding::message(storage);
+            let painted = super::scene::present_with_owner(
                 self.app.resources,
                 super::scene::SimpleScreen::Message,
                 core::ptr::null(),
                 scene,
                 &dialog_paint(resources),
                 scene.refresh,
-                storage.cast(),
-            )
+                core::ptr::from_mut(&mut binding).cast(),
+            )?;
+            if painted.uses_bands() {
+                binding.remember(scene);
+            }
+            Some(painted)
         }
     }
     #[cfg(all(

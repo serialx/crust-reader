@@ -316,6 +316,7 @@ add_test(NAME replay_ownership_bands COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRE
 add_test(NAME replay_ownership_sleep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h9/check.py)
 add_test(NAME replay_ownership_chrome COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h10/compare.py)
 add_test(NAME replay_ownership_publish COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p01/check.py)
+add_test(NAME replay_ownership_simple COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p03/check.py)
 
 xp_test_lanes()
 get_property(suite_dirs DIRECTORY PROPERTY SUBDIRECTORIES)

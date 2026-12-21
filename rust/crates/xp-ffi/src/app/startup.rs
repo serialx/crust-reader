@@ -1,4 +1,5 @@
 //! Splash paints synchronously on entry. The crash report belongs to the render task.
+extern crate alloc;
 use super::{
     abi,
     resources::Text,
@@ -42,7 +43,7 @@ pub(super) fn version() -> &'static CStr {
     unsafe { CStr::from_ptr(XP_STARTUP.version.cast()) }
 }
 
-// Native replay borrows only the receipt and the boot-lifetime panic label.
+// Replay borrows only the receipt and the boot-lifetime panic label.
 // The render lock serializes replacement, replay and exit.
 pub(super) enum Startup {
     Splash,
@@ -124,18 +125,7 @@ impl Startup {
     pub(super) fn render(&self, app: &App) -> bool {
         if let Self::Crash(slot) = self {
             // Keep the 19 commands and wrapped labels out of the header's stack.
-            let Some(mut report) = (unsafe {
-                stable_owner::allocate::<Report>(|p| {
-                    // Construct each Vec in place. An array temporary would keep
-                    // 180 extra bytes live through the SD font lookup in the header.
-                    let lines = ptr::addr_of_mut!((*p).lines).cast::<Text>();
-                    for i in 0..REPORT_LINES {
-                        lines.add(i).write(Text::default());
-                    }
-                    ptr::addr_of_mut!((*p).labels).write(Labels::default());
-                    ptr::addr_of_mut!((*p).commands).write_bytes(0, 1);
-                })
-            }) else {
+            let Some(mut report) = Report::allocate() else {
                 unsafe { (XP_STARTUP.failed)() }
             };
             if !report.draw(app, slot.get().cast()) {
@@ -173,7 +163,23 @@ struct Report {
 }
 
 impl Report {
-    fn draw(&mut self, app: &App, slot: *mut c_void) -> bool {
+    #[inline(always)]
+    fn allocate() -> Option<alloc::boxed::Box<Self>> {
+        unsafe {
+            stable_owner::allocate::<Report>(|p| {
+                // Construct each Vec in place. An array temporary would keep
+                // 180 extra bytes live through the SD font lookup in the header.
+                let lines = ptr::addr_of_mut!((*p).lines).cast::<Text>();
+                for i in 0..REPORT_LINES {
+                    lines.add(i).write(Text::default());
+                }
+                ptr::addr_of_mut!((*p).labels).write(Labels::default());
+                ptr::addr_of_mut!((*p).commands).write_bytes(0, 1);
+            })
+        }
+    }
+
+    fn prepare(&mut self, app: &App, reason: *const u8) -> Option<view::Layout> {
         let mut l = layout(app, view::CRASH);
         let fit = Fit {
             services: Measure::Resources(app.resources),
@@ -183,27 +189,34 @@ impl Report {
         };
         let description =
             unsafe { app.resources.translate(STR_CRASH_DESCRIPTION).bytes() }.unwrap_or_default();
-        // The HAL lends the captured RTC message until reset. Translations are static.
-        let mut reason = unsafe { (XP_STARTUP.panic)() };
-        if unsafe { *reason } == 0 {
-            reason = unsafe { app.resources.translate(STR_CRASH_NO_REASON).data };
-        }
         self.labels.panic = reason;
         self.labels.text[0] = unsafe { app.resources.translate(STR_CRASH_REASON).data };
         let Ok(count) = fit.wrap(description, &mut self.lines[..10]) else {
-            return false;
+            return None;
         };
         l.description_lines = count as u8;
         let Ok(count) = fit.wrap(
             unsafe { CStr::from_ptr(reason.cast()) }.to_bytes(),
             &mut self.lines[10..],
         ) else {
-            return false;
+            return None;
         };
         l.panic_lines = count as u8;
         for (label, line) in self.labels.text[1..].iter_mut().zip(&self.lines) {
             *label = line.wire().data;
         }
+        Some(l)
+    }
+
+    fn draw(&mut self, app: &App, slot: *mut c_void) -> bool {
+        // The HAL lends the captured RTC message until reset. Translations are static.
+        let mut reason = unsafe { (XP_STARTUP.panic)() };
+        if unsafe { *reason } == 0 {
+            reason = unsafe { app.resources.translate(STR_CRASH_NO_REASON).data };
+        }
+        let Some(l) = self.prepare(app, reason) else {
+            return false;
+        };
         present(
             app,
             SimpleScreen::Crash,
@@ -248,13 +261,19 @@ fn present(
         unsafe { splash::boot(app, &scene, labels) };
         return;
     }
-    let paint = Paint {
-        context: ptr::from_ref(labels).cast_mut().cast(),
-        clear: None,
-        text: None,
-        resource_valid: Some(valid),
-        resource: Some(resource),
-    };
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(any(feature = "app-test", feature = "simple-band-compare"))
+    ))]
+    let mut binding = replay::Binding::crash(slot);
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(any(feature = "app-test", feature = "simple-band-compare"))
+    ))]
+    let slot = ptr::from_mut(&mut binding).cast();
+    let paint = labels.paint();
     // Preparation and both uploads are synchronous. No scene pointer survives drop.
     unsafe {
         let painted = scene::present_with_owner(
@@ -345,3 +364,22 @@ fn build<'a>(
     not(feature = "app-test")
 ))]
 pub(super) mod splash;
+
+impl Labels {
+    fn paint(&self) -> Paint {
+        Paint {
+            context: ptr::from_ref(self).cast_mut().cast(),
+            clear: None,
+            text: None,
+            resource_valid: Some(valid),
+            resource: Some(resource),
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(super) mod replay;

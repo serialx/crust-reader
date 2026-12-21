@@ -55,11 +55,7 @@ pub(super) enum SimpleScreen {
     Qr,
     Percent,
     ReaderList,
-    #[cfg(all(
-        feature = "display-uc8253",
-        target_os = "none",
-        not(feature = "simple-band-compare")
-    ))]
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     Message,
     Splash = 9,
     Crash,
@@ -478,7 +474,7 @@ mod simple;
 ))]
 pub(super) mod list;
 
-fn wire(scene: &xp_ui::scene::Scene<'_>) -> SceneView {
+pub(super) fn wire(scene: &xp_ui::scene::Scene<'_>) -> SceneView {
     SceneView {
         commands: scene.commands.as_ptr(),
         text: scene.text.as_ptr(),

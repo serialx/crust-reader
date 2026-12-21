@@ -113,6 +113,11 @@ EXTRA = {
     ),
     "display.rs": (r"^.*(?:self\.paint\.ok_or|callback\(self.ctx, self.scratch|\.paint_plane$|uc8179::execute_source).*",),
     "display/uc8179.rs": (r"^.*(?:source\.(?:paint|ctx)|render\(ctx|paint\(ctx).*",),
+    "app/startup/replay.rs": (
+        r"^.*replay: xp_(?:crash|message)_replay,|fn xp_(?:crash|message)_replay\(",
+        r"scene::xp_native_simple_band_prepare\(|Binding::(?:message|crash)\(.*?\)\.deliver\(",
+    ),
+    "SimpleScreenPresentation.cpp": (r"rows(?:->|\.)prepare\(|captureSleepList\(",),
     "app/startup/splash.rs": (r"xp_native_splash_publish\(|list::deliver\(|fn xp_splash_replay\(",),
     "app/scene/list.rs": (
         r"xp_native_splash_adopt\(|let mut rows = Rows \{|visit\(|fn xp_(?:list_\w+|detached_paint)\(",
@@ -162,7 +167,7 @@ def sources(root):
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
-                             r"xp_sleep_replay|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"xp_(?:sleep|crash|message)_replay|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"self\.display_source|class BaseTheme", code):
                 continue
             rows = list(records(path, code))
@@ -245,6 +250,8 @@ def probes():
     rows = FFI / "app/sleep_device/rows.rs"
     bands = FFI / "app/sleep_device/bands.rs"
     faults = (
+        ("wrong crash replay", FFI / "app/startup/replay.rs", "replay: xp_crash_replay,", "replay: other,"),
+        ("wrong message replay", FFI / "app/startup/replay.rs", "replay: xp_message_replay,", "replay: other,"),
         ("wrong splash feed", FFI / "app/scene/list.rs", "paint: Some(xp_list_feed)", "paint: None"),
         ("wrong splash replay", FFI / "app/startup/splash.rs", "xp_native_splash_publish(xp_splash_replay)",
          "xp_native_splash_publish(other)"),

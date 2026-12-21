@@ -303,9 +303,12 @@ owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # The check
 
 import xp_native_menu_forget # Drop the menu source before its command arena is reused or freed.
 import XP_STARTUP # Static branding, geometry, RTC panic reason, logs, render wait and receipt release. No Rust targets.
-owned xp_native_simple_band_prepare xp_ui_boot_view ui # Temporary until L21. Native failed-open replay (PopupPresentation.cpp:271) and crash screenshot reconstruction.
+owned xp_native_simple_band_prepare xp_ui_boot_view ui # XTC errors still build the boot error scene in xtcError.
+rustslot Crash.PresentationSource.replay xp_crash_replay # Rebuild the saved panic report under the render lock until startup forgets its slot.
+rustslot Message.PresentationSource.replay xp_message_replay # Rebuild the borrowed full-screen label until exit. Repeat capture owns a copy.
+import xp_native_simple_current # Compare the crash slot with the locked renderer source before rebuilding the report.
 import xp_native_simple_band_prepare # Freeze the full-screen presentation before publication on the UC8253.
-callback xp_native_simple_band_prepare # Viewer hint capture and row replay borrow the locked frame until detach. Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation. The XTC chapter frame lends labels through receipt teardown and publishes hits synchronously.
+callback xp_native_simple_band_prepare # Crash and message retain their Rust replay in the activity slot. Delivery borrows the visitor and rebuilt scene synchronously. Viewer hint capture and row replay borrow the locked frame until detach. Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation. The XTC chapter frame lends labels through receipt teardown and publishes hits synchronously.
 import xp_native_simple_band_release # Detach the source after the synchronous refresh.
 owned xp_native_simple_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 physical xp_native_simple_band_prepare xp_display_execute xp_display_execute_source # Bind or detach the existing UC8253 source.

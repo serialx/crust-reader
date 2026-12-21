@@ -229,17 +229,20 @@ planes.source = {sizeof(planes), this, sharedStrip ? sharedStrip : scratch.get()
 display.setResidentTextSource(&planes.source, replacePendingBaseline)
 self.paint(self.context, band, plane)
 [src/components/SimpleScreenPresentation.cpp]
-ListBandPresentation::deliver(std::move(frame), use, context, rows)
-owner->next.receipt.source = {slot, CrashRecord::replay}
+ListBandPresentation::deliver(std::move(frame), visit, context, out)
+rows->prepare(slot->receipt, scene, paint, StartupLabels::freeze, false)
+owner->next.receipt.source = {slot, binding.replay}
 owner->next.receipt.source = {resources.context, WifiPresentation::replay}
-ListBandPresentation::deliver(std::move(frame), use, context, detached)
-message->receipt.source = {message, replay}
+captureSleepList( renderer, scene.commands, 2, receipt, text, [](void* p, const XpUiCommand&, SleepListLeaf& leaf) { leaf.labels[0] = static_cast<const char*>(p); return true; }, *rows.out)
+rows.prepare( receipt, scene, paint, [](void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) { return frame.text(c, clip, static_cast<const char*>(p)); }, true)
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { return frame.stamp( [](void* raw, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) { const auto& leaf = *static_cast<const SleepListLeaf*>(raw); XpAppText labels[4]{}; for (unsigned i = 0; i < 4; ++i) { if (leaf.labels[i]) labels[i] = {reinterpret_cast<const uint8_t*>(leaf.labels[i]), strlen(leaf.labels[i])}; } drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels); }, const_cast<SleepListLeaf*>(&leaf), c, clip); }
+captureSleepList(renderer, dialog.commands, dialog.receipt.commands, dialog.receipt, p, describe, result, base ? &base : nullptr)
 PresentationSource::deliver(result, use, context, detached)
 dialog->receipt.source = {dialog, replay}
 ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &rows)
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& footer) { return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) { const auto* back = static_cast<const char*>(p); const XpAppText labels[] = {{reinterpret_cast<const uint8_t*>(back), strlen(back)}, {}, {}, {}}; drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels); }, const_cast<char*>(footer.labels[0]), c, clip); }
 leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& qr) { return QrUtils::freezeForReplay(frame, renderer, reinterpret_cast<const uint8_t*>(qr.labels[0]), qr.bytes.size, c, clip); }
+captureSleepList(renderer, self.commands, self.receipt.commands, self.receipt, p, describe, scene)
 PresentationSource::deliver(scene, use, context, detached)
 item->receipt.source = {item, replay}
 pixels.band(first, count)
@@ -249,6 +252,7 @@ PresentationRows rows{recipe.get(), [](void* p, uint8_t* dest, int first, int co
 use(context, rows)
 NavigationList::handoff( renderer, new (std::nothrow) DeleteConfirmationOrigin(dialog.receipt, selection, std::move(copy)))
 receipt->source = {operands, KeyboardReplay::capture}
+receipt->source = {binding.slot, binding.replay}
 publishPresentation(&startup->slot->receipt.source)
 publishPresentation(&wifi->slot->receipt.source)
 [src/components/SleepListSource.cpp]
@@ -511,6 +515,14 @@ rows::publish(self.screen.entry.get().cast())
 rows::displayed()
 rows::identity(self.screen.entry.get().cast())
 rows::unpublish(self.screen.entry.get().cast())
+[rust/crates/xp-ffi/src/app/startup/replay.rs]
+replay: xp_crash_replay,
+replay: xp_message_replay,
+scene::xp_native_simple_band_prepare( screen, ptr::null(), 0, &scene::wire(scene), paint, ptr::from_mut(&mut self).cast(), )
+fn xp_crash_replay( slot: Raw, visit: Use, context: Raw, out: Raw, _repeat: bool, )
+Binding::crash(slot).deliver( SimpleScreen::Crash, &scene, &report.labels.paint(), Delivery { visit, context, out, repeat: false, delivered: false, }, )
+fn xp_message_replay( slot: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
+Binding::message(slot.cast()).deliver( SimpleScreen::Message, &scene, &paint, Delivery { visit, context, out, repeat: repeat && !out.is_null(), delivered: false, }, )
 [rust/crates/xp-ffi/src/app/startup/splash.rs]
 xp_native_splash_publish(replay: list::Replay)
 xp_native_splash_publish(xp_splash_replay)

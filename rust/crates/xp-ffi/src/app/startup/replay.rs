@@ -1,0 +1,209 @@
+//! A simple screen lends its rebuilt scene to the same list recorder as the
+//! initial upload. Only the list service touches the native receipt prefix.
+use super::*;
+use scene::list::{Replay, Use};
+use xp_ui::scene::{Kind, Scene};
+
+type Raw = *mut c_void;
+type Receipt = [MaybeUninit<u32>; 13];
+
+#[repr(C)]
+struct Crash {
+    receipt: Receipt,
+    panic: *const u8,
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+struct Label {
+    text: *const u8,
+    x: i16,
+    y: i16,
+    style: u8,
+}
+
+#[repr(C)]
+struct Message {
+    receipt: Receipt,
+    label: Label,
+}
+
+#[repr(C)]
+pub(in crate::app) struct Binding {
+    slot: Raw,
+    replay: Replay,
+    delivery: *mut Delivery,
+}
+
+#[repr(C)]
+struct Delivery {
+    visit: Use,
+    context: Raw,
+    out: Raw,
+    repeat: bool,
+    delivered: bool,
+}
+
+const _: () = {
+    assert!(size_of::<Crash>() == 56 && size_of::<Message>() == size_of::<[Command; 2]>());
+    assert!(align_of::<Message>() == align_of::<Command>() && align_of::<Crash>() == 4);
+    assert!(size_of::<Binding>() == 12 && size_of::<Delivery>() == 16);
+};
+
+extern "C" {
+    fn xp_native_simple_current(slot: Raw) -> bool;
+}
+
+impl Binding {
+    pub(super) fn crash(slot: Raw) -> Self {
+        Self {
+            slot,
+            replay: xp_crash_replay,
+            delivery: ptr::null_mut(),
+        }
+    }
+
+    pub(in crate::app) fn message(slot: *mut [Command; 2]) -> Self {
+        Self {
+            slot: slot.cast(),
+            replay: xp_message_replay,
+            delivery: ptr::null_mut(),
+        }
+    }
+
+    // Called only after admission validates the two commands. The activity
+    // owns the terminated text until forget_message, including during sleep capture.
+    pub(in crate::app) unsafe fn remember(&self, scene: &Scene<'_>) {
+        let c = scene.commands[1];
+        ptr::addr_of_mut!((*self.slot.cast::<Message>()).label).write(Label {
+            text: scene.text.as_ptr().add(c.text_start.into()),
+            x: c.rect.x,
+            y: c.rect.y,
+            style: c.style,
+        });
+    }
+
+    unsafe fn deliver(
+        mut self,
+        screen: SimpleScreen,
+        scene: &Scene<'_>,
+        paint: &Paint,
+        mut rows: Delivery,
+    ) -> bool {
+        self.delivery = &mut rows;
+        // The delivery form never installs or returns an upload. The visitor
+        // and the scene expire here, even when copying repeat operands fails.
+        scene::xp_native_simple_band_prepare(
+            screen,
+            ptr::null(),
+            0,
+            &scene::wire(scene),
+            paint,
+            ptr::from_mut(&mut self).cast(),
+        );
+        rows.delivered
+    }
+}
+
+// The renderer holds the render lock and pins the activity through the visit.
+// Read only the saved operands before reentry: popup submission can mutate the receipt.
+#[no_mangle]
+unsafe extern "C" fn xp_crash_replay(
+    slot: Raw,
+    visit: Use,
+    context: Raw,
+    out: Raw,
+    _repeat: bool,
+) -> bool {
+    if slot.is_null() || visit.is_some() != out.is_null() || !xp_native_simple_current(slot) {
+        return false;
+    }
+    let Some(app) = crate::app::app() else {
+        return false;
+    };
+    let reason = (*slot.cast::<Crash>()).panic;
+    let Some(mut report) = Report::allocate() else {
+        return false;
+    };
+    let Some(layout) = report.prepare(app, reason) else {
+        return false;
+    };
+    let Some(scene) = build(app, layout, &mut report.commands, &report.labels) else {
+        return false;
+    };
+    Binding::crash(slot).deliver(
+        SimpleScreen::Crash,
+        &scene,
+        &report.labels.paint(),
+        Delivery {
+            visit,
+            context,
+            out,
+            repeat: false,
+            delivered: false,
+        },
+    )
+}
+
+#[no_mangle]
+unsafe extern "C" fn xp_message_replay(
+    slot: Raw,
+    visit: Use,
+    context: Raw,
+    out: Raw,
+    repeat: bool,
+) -> bool {
+    if slot.is_null() || visit.is_some() != out.is_null() {
+        return false;
+    }
+    let label = (*slot.cast::<Message>()).label;
+    let mut layout = view::Layout::default();
+    (XP_STARTUP.layout)(&mut layout);
+    let commands = [
+        Command {
+            kind: Kind::Clear as u8,
+            rect: layout.screen,
+            paint: 1,
+            ..Command::default()
+        },
+        Command {
+            kind: Kind::TextHandle as u8,
+            resource: 1,
+            generation: 1,
+            font: layout.title_font,
+            style: label.style,
+            rect: xp_ui::scene::Rect {
+                x: label.x,
+                y: label.y,
+                ..Default::default()
+            },
+            ..Command::default()
+        },
+    ];
+    let scene = Scene {
+        commands: &commands,
+        text: &[],
+        interactions: &[],
+        generation: 1,
+        refresh: Refresh::None,
+    };
+    let paint = Paint {
+        context: label.text.cast_mut().cast(),
+        clear: None,
+        text: None,
+        resource_valid: None,
+        resource: None,
+    };
+    Binding::message(slot.cast()).deliver(
+        SimpleScreen::Message,
+        &scene,
+        &paint,
+        Delivery {
+            visit,
+            context,
+            out,
+            repeat: repeat && !out.is_null(),
+            delivered: false,
+        },
+    )
+}

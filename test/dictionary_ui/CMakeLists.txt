@@ -10,3 +10,5 @@ add_test(NAME dictionary_ui_selection_pixels COMMAND ${Python3_EXECUTABLE} ${CMA
   --binary ${dictionary_target}/debug/examples/dictionary_paint)
 add_test(NAME popup_recording COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/popup_recording.py
   ${dictionary_target}/debug)
+add_test(NAME replay_row_trace COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/replay_ownership/h2/trace.py
+  ${dictionary_target}/debug)

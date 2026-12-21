@@ -1,0 +1,16 @@
+plan 0 F 190 57 147 57 0 0 F 192 59 143 53 0 1 T 207 72 first 1 1 F 207 102 79 4 0 0
+plan 1 F 219 57 90 57 0 0 F 221 59 86 53 0 1 T 236 72 second 1 1 F 236 102 22 4 0 0
+plan 2 F 219 57 90 57 0 0 F 221 59 86 53 0 1 T 236 72 second 1 1 F 236 102 42 4 0 0
+live owner array array plan W113 height array plan W113 height page(7,1) layer0 layer1 W113 height W113 height plan W113 height page(480,48) layer0 layer2 install refused saved=40
+live owner array array plan W113 height array plan W113 height page(7,1) layer0 layer1 W113 height W113 height plan W113 height page(480,48) layer0 layer2 install refresh handled detach saved=40
+live owner array array plan W113 height array plan W113 height page(7,1) layer0 layer1 W113 height W113 height plan W113 height page(480,48) layer0 layer2 install refresh remember handled detach saved=40
+live owner array array plan W113 height array plan W113 height page(7,1) layer0 layer1 W113 height W113 height plan W113 height page(480,48) layer0 layer2 install refresh remember publish handled detach saved=75
+exit owner capture prepare owner array array plan W113 height array plan W113 height
+message page(480,48) layer0 layer2 discard
+plan 3 F 158 57 211 57 0 0 F 160 59 207 53 0 1 T 175 72 first 1 1 F 175 102 123 4 0 0
+plan 4 F 203 57 122 57 0 0 F 205 59 118 53 0 1 T 220 72 second 1 1 F 220 102 66 4 0 0
+repeat prepare owner array array plan W177 height array plan W177 height page(480,48) layer3 layer4 page(400,80) layer3 layer4 page(400,80) layer3 layer4 page(0,1) layer3 layer4 free
+live owner array array plan W113 height array plan W113 height page(7,1) layer0 layer1 W113 height W113 height plan W113 height page(480,48) layer0 layer2 install refresh remember publish handled detach saved=75
+exit owner capture prepare owner array array plan W113 height array plan W113 height
+message page(480,48) layer0 layer2 discard
+repeat prepare owner array array plan W177 height free

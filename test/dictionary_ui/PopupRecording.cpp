@@ -1,0 +1,302 @@
+// Observe the native renderer calls before clipping and rasterization. Each capture owns its trace.
+#include <xp_font_registry.h>
+#include <xp_ui.h>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <bit>
+#include <cassert>
+#include <climits>
+#include <iostream>
+#include <memory>
+#include <sstream>
+
+#include "components/themes/lyra/Lyra3CoversTheme.h"
+#include "components/themes/roundedraff/RoundedRaffTheme.h"
+
+#define LOG_ERR(...) ((void)0)
+constexpr int UI_12_FONT_ID = 12;
+namespace residentpanel {
+int width() { return 792; }
+int height() { return 528; }
+int first() { return 0; }
+int firstRows() { return 8; }
+}  // namespace residentpanel
+
+struct XpUiPlan {
+  std::ostringstream calls;
+  bool ready = true;
+};
+static std::atomic<uint32_t> fontTableGeneration{1};
+static XpScreenPixels admission = XP_FONT_SCREEN_BOUND;
+static bool invalidate, reject, loadedNull;
+static unsigned scans, pins, ends, loads;
+static std::string firstPass;
+XpUiPlan* xp_ui_plan_create(uint16_t, uint16_t, size_t budget) {
+  assert(budget <= 24576);
+  return budget >= sizeof(XpUiPlan) ? new XpUiPlan : nullptr;
+}
+size_t xp_ui_plan_bytes(const XpUiPlan*) { return sizeof(XpUiPlan); }
+bool xp_ui_plan_ready(const XpUiPlan* p) { return p && p->ready; }
+bool xp_font_files_begin(const XpLoadedFonts*) { return true; }
+void xp_font_files_cancel(const XpLoadedFonts*) {}
+bool xp_font_screen_scan_pixels(const XpLoadedFonts*) {
+  ++scans;
+  return true;
+}
+bool xp_font_screen_pin_resident(const XpLoadedFonts*) {
+  ++pins;
+  return true;
+}
+bool xp_font_screen_end(const XpLoadedFonts*) {
+  ++ends;
+  return true;
+}
+XpScreenPixels xp_font_screen_load_pixels(const XpLoadedFonts*, uint8_t mode, XpUiPlan* plan) {
+  ++loads;
+  assert(mode == XP_PIXELS_KERNING);
+  loadedNull = !plan;
+  if (!plan) return XP_FONT_SCREEN_FAILED;
+  firstPass = plan->calls.str();
+  if (admission == XP_FONT_SCREEN_RELOADED) ++fontTableGeneration;
+  return admission;
+}
+
+enum class Color { Black, White };
+namespace EpdFontFamily {
+enum Style { REGULAR, BOLD };
+}
+struct GfxRenderer {
+  bool sd = false;
+  int w = 528, h = 792, measured = 113, line = 23;
+  XpUiPlan* plan = nullptr;
+  struct RecordScope {
+    GfxRenderer& renderer;
+    RecordScope(GfxRenderer& r, XpUiPlan& p) : renderer(r) {
+      assert(!r.plan);
+      r.plan = &p;
+    }
+    ~RecordScope() { renderer.plan = nullptr; }
+  };
+  const GfxRenderer& getFontMap() const { return *this; }
+  const XpLoadedFonts* raw() const {
+    static XpLoadedFonts fonts{};
+    return &fonts;
+  }
+  bool isSdCardFont(int) const { return sd; }
+  int getScreenWidth() const { return w; }
+  int getScreenHeight() const { return h; }
+  int getTextWidth(int, const char*, EpdFontFamily::Style) const { return measured; }
+  int getLineHeight(int) const { return line; }
+  std::array<int, 4> getClipRect() const { return {}; }
+  void setClipRect(int, int, int, int) {}
+  void fillRect(int x, int y, int width, int height, bool black) const {
+    fillRoundedRect(x, y, width, height, 0, black ? Color::Black : Color::White);
+  }
+  void fillRoundedRect(int x, int y, int width, int height, int radius, Color ink) const {
+    plan->calls << " F " << x << ' ' << y << ' ' << width << ' ' << height << ' ' << radius << ' ' << int(ink);
+  }
+  void drawRect(int x, int y, int width, int height, int stroke, bool black) const {
+    plan->calls << " S " << x << ' ' << y << ' ' << width << ' ' << height << ' ' << stroke << ' ' << !black;
+  }
+  void drawText(int font, int x, int y, const char* label, bool black, EpdFontFamily::Style style) const {
+    assert(font == UI_12_FONT_ID);
+    plan->calls << " T " << x << ' ' << y << ' ' << label << ' ' << style << ' ' << black;
+    if (invalidate) ++fontTableGeneration;
+    if (reject) plan->ready = false;
+  }
+};
+struct UITheme {
+  ThemeMetrics metrics = BaseMetrics::values;
+  static UITheme& getInstance() {
+    static UITheme theme;
+    return theme;
+  }
+  const ThemeMetrics& getMetrics() const { return metrics; }
+  void drawButtonHints(GfxRenderer& renderer, const char*, const char*, const char*, const char*) const {
+    renderer.plan->calls << " hints";
+  }
+};
+#define GUI UITheme::getInstance()
+constexpr int STR_ERROR_GENERAL_FAILURE = 1;
+const char* tr(int id) {
+  assert(id == STR_ERROR_GENERAL_FAILURE);
+  return "failure";
+}
+struct OptionPopup {
+  void paintFrozen(GfxRenderer&, int) const { assert(false); }
+  void paintFrozenDialog(GfxRenderer&, int) const { assert(false); }
+};
+struct SavedOptionDialog {
+  void paint(GfxRenderer&, int, bool = true) const { assert(false); }
+};
+template <class T>
+auto makeUniqueNoThrow(size_t n) {
+  return std::make_unique<T>(n);
+}
+
+struct ListBandPresentation {
+#include "popup.inc"
+  using Paint = void (*)(void*, const XpGlyphTarget*, const XpUiCommand*, XpUiRect);
+  using Freeze = bool (*)(void*, ListBandPresentation&, const XpUiCommand&, XpUiRect);
+  using Release = void (*)(void*);
+  using OwnedPlan = std::unique_ptr<XpUiPlan>;
+  enum class PopupUnderlay { Standard, Bookmarks, Settings };
+  PopupUnderlay popupUnderlay = PopupUnderlay::Standard;
+  GfxRenderer renderer;
+  uint32_t fontGeneration = fontTableGeneration.load();
+  OwnedPlan listPlan;
+  std::unique_ptr<OwnedPlan[]> popupPlans;
+  unsigned popupCount = 0, planCapacity = 0, checkedPopups = UINT_MAX;
+  size_t underlayPlanBytes = 0;
+  struct Receipt {
+    Popup popups[2]{};
+    uint32_t popupOrOutsideDigest = 0;
+  } receipt, *original = &receipt;
+  bool publishPopup = false, popupsDeferred = true;
+  bool checkPixels(uint32_t) { assert(false); }
+  void includeHeaderMetrics() {}
+  size_t planBytes() const;
+  bool reservePopupPlans(unsigned);
+  bool recordPopups(const Popup*, unsigned, unsigned);
+  bool restorePopups();
+
+  // recordList drives the KOReader error footer through its actual scan and retry loop.
+  XpUiCommand command{};
+  XpUiScene scene{&command};
+  XpUiPaint resources{};
+  XpUiPreviewDraw preview{};
+  XpGlyphTarget target{};
+  XpUiCommand* homeTitle = nullptr;
+  struct Cuts {
+    unsigned generation;
+    void invalidate() { assert(false); }
+  } *chapterCuts = nullptr, *rowCuts = nullptr;
+  bool stamp(Paint, void*, const XpUiCommand&, XpUiRect, Release = nullptr);
+  bool recordList(Freeze, void*);
+  bool text(const XpUiCommand&, XpUiRect, const char*) { assert(false); }
+  uint8_t* strip() { return nullptr; }
+  bool paintRows(uint8_t*, int, int) { return true; }
+};
+#include "methods.inc"
+
+using Frame = ListBandPresentation;
+using Popup = Frame::Popup;
+struct SleepListLeaf {
+  enum class Kind { Footer, Custom } kind = Kind::Footer;
+  const char* labels[4]{};
+  bool (*custom)(GfxRenderer&, Frame&, const XpUiCommand&, XpUiRect, const SleepListLeaf&) = nullptr;
+};
+static bool footer(void*, Frame& frame, const XpUiCommand& c, XpUiRect clip) {
+  SleepListLeaf leaf;
+#include "ko.inc"
+  assert(leaf.kind == SleepListLeaf::Kind::Custom && leaf.custom);
+  return leaf.custom(frame.renderer, frame, c, clip, leaf);
+}
+bool xp_ui_plan_scene(XpUiPlan* plan, const XpUiScene* scene, uint8_t, XpGlyphClip, const XpUiRecorder* recorder,
+                      bool*) {
+  return recorder->resource(recorder->context, plan, scene->commands, {}, nullptr, 0);
+}
+static Popup message(const char* label, int16_t value = INT16_MIN) {
+  Popup p{};
+  p.kind = Popup::Kind::Message;
+  p.message = label;
+  p.value = value;
+  return p;
+}
+
+static void admissionChecks() {
+  Frame f;
+  f.receipt.popups[0] = message("first");
+
+  f.underlayPlanBytes = 24576;
+  assert(!f.restorePopups() && !f.popupPlans && !f.popupCount);
+  f.underlayPlanBytes = 0;
+  reject = true;
+  assert(!f.restorePopups() && !f.popupPlans[0] && !f.popupCount);
+  reject = false;
+  loadedNull = false;
+  invalidate = true;
+  assert(!f.restorePopups() && !f.popupPlans[0] && !f.popupCount && pins == ends);
+  invalidate = false;
+  f.renderer.sd = true;
+  assert(!f.restorePopups() && loadedNull && !f.popupCount);
+  f.fontGeneration = fontTableGeneration.load();
+  admission = XP_FONT_SCREEN_RELOADED;
+  assert(!f.restorePopups() && !loadedNull && !f.popupCount && !f.popupPlans[0]);
+  f.fontGeneration = fontTableGeneration.load();
+  admission = XP_FONT_SCREEN_BOUND;
+  assert(f.restorePopups() && f.popupCount == 1);
+  f.checkedPopups = 1;
+  f.receipt.popups[1] = message("second", 50);
+  auto* first = f.popupPlans[0].get();
+  auto before = first->calls.str();
+  assert(before.find(" first ") != std::string::npos);
+  admission = XP_FONT_SCREEN_FAILED;
+  assert(!f.restorePopups() && f.popupCount == 1 && !f.popupPlans[1]);
+  admission = XP_FONT_SCREEN_DEGRADED;
+  assert(f.restorePopups() && f.popupCount == 2 && f.checkedPopups == 1);
+  assert(f.popupPlans[0].get() == first && first->calls.str() == before);
+  assert(f.popupPlans[1]->calls.str().find(" second ") != std::string::npos && f.planBytes() <= 24576);
+
+  Frame ko;
+  ko.command.font = 4;
+  scans = loads = pins = ends = 0;
+  admission = XP_FONT_SCREEN_RELOADED;
+  assert(ko.recordList(footer, nullptr));
+  assert(scans == 1 && loads == 1 && pins == 1 && ends == 1);
+  assert(ko.fontGeneration == fontTableGeneration && ko.listPlan->calls.str() == firstPass);
+  admission = XP_FONT_SCREEN_BOUND;
+  loadedNull = false;
+  invalidate = true;
+  assert(!ko.recordList(footer, nullptr) && loadedNull);
+  invalidate = false;
+  reject = true;
+  assert(!ko.recordList(footer, nullptr));
+  reject = false;
+}
+
+static void trace(Frame& frame, int16_t value) {
+  auto& r = frame.renderer;
+  const auto& m = GUI.metrics;
+  std::cout << r.w << ' ' << r.h << ' ' << r.measured << ' ' << r.line << ' '
+            << std::bit_cast<uint32_t>(m.popupTopOffsetRatio) << ' ' << m.popupMarginX << ' ' << m.popupMarginY << ' '
+            << m.popupFrameThickness << ' ' << m.popupCornerRadius << ' ' << m.popupTextBaselineOffsetY << ' '
+            << m.popupTextBold << ' ' << m.popupTextInverted << ' ' << m.popupProgressBarHeight << ' '
+            << m.popupProgressClampPercent << ' ' << m.popupProgressDrawOutline << ' ' << m.popupProgressOutlineInverted
+            << ' ' << m.popupProgressFillInverted << ' ' << value;
+  const auto label = message("loading", value);
+  assert(frame.capturePopup(label, 0));
+  std::cout << " message" << frame.popupPlans[0]->calls.str();
+  if (value != INT16_MIN) {
+    const auto bounds = BaseTheme::popupBounds(r, label.message);
+    Popup bar{};
+    bar.kind = Popup::Kind::Progress;
+    bar.progressBounds = &bounds;
+    bar.value = value;
+    assert(frame.capturePopup(bar, 0));
+    std::cout << " progress" << frame.popupPlans[0]->calls.str();
+  } else {
+    frame.command.font = 4;
+    assert(frame.recordList(footer, nullptr));
+    std::cout << " ko" << frame.listPlan->calls.str();
+  }
+  std::cout << '\n';
+}
+int main() {
+  admissionChecks();
+  for (const auto& metrics :
+       {BaseMetrics::values, LyraMetrics::values, Lyra3CoversMetrics::values, RoundedRaffMetrics::values}) {
+    GUI.metrics = metrics;
+    for (auto [w, h] : {std::pair{528, 792}, {792, 528}, {480, 800}, {800, 480}}) {
+      for (int width : {0, 1, 113, 1201}) {
+        Frame frame;
+        frame.renderer.w = w;
+        frame.renderer.h = h;
+        frame.renderer.measured = width;
+        for (int value : {int(INT16_MIN), -1, 0, 1, 99, 100, 101}) trace(frame, value);
+      }
+    }
+  }
+}

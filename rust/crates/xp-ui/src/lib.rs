@@ -18,6 +18,7 @@ pub mod list;
 pub mod xtc;
 
 pub mod dictionary;
+pub mod header;
 pub mod home;
 pub mod keyboard;
 pub mod keyboard_view;

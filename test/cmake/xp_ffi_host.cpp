@@ -279,7 +279,6 @@ const XpWifiPhysical XP_WIFI_PHYSICAL = {[](void*, uint8_t) { std::abort(); },
 #include <xp_settings_shell.h>
 extern "C" {
 __attribute__((weak)) void xp_settings_shell_metrics(XpUiUtilityFacts*, XpUiSettingsLayout*) { std::abort(); }
-__attribute__((weak)) void xp_settings_shell_paint(const XpUiCommand*, const char*) { std::abort(); }
 __attribute__((weak)) void xp_settings_shell_theme_reload(bool) { std::abort(); }
 }
 

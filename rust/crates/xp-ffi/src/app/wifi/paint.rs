@@ -43,7 +43,7 @@ unsafe fn chrome(host: &NativeHost, c: &Command, clip: Rect, data: &PaintData) {
         ),
         // SimpleBands::freeze intercepts the main header on band-only boards.
         #[cfg(not(any(test, feature = "app-test", feature = "band-only")))]
-        DrawKind::Header => crate::app::header::wifi(
+        DrawKind::Header => crate::app::header::with_right_label(
             c.rect,
             label_text(data.labels[0]),
             label_text(data.labels[1]),

@@ -524,15 +524,6 @@
     ]
   ],
   [
-    "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint::paint::<xp_ui::settings::root::rows::Rows<xp_ffi::app::settings::NativeHost>>",
-    "xp_settings_shell_paint",
-    [
-      [
-        "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::chrome"
-      ]
-    ]
-  ],
-  [
     "<xp_ffi::font_runtime::Compat as xp_core::font::runtime::SdFontCacheCompat>::clear",
     "xp_native_sd_free",
     [

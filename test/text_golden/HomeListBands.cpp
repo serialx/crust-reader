@@ -346,16 +346,22 @@ void bufferedHeaders(Fixture& f, bool wifi = false) {
        {&BaseMetrics::values, &LyraMetrics::values, &Lyra3CoversMetrics::values, &RoundedRaffMetrics::values}) {
     setHeaderTheme(*theme);
     if (wifi) wifiSubheaders(f, *theme);
-    for (int mode = wifi ? 3 : 0; mode < (wifi ? 5 : 3); ++mode) {
-      const char* count = mode == 3 ? "17" : mode == 4 ? "" : nullptr;
+    struct Case {
+      const char* right;
+      int16_t height;
+      bool back, list;
+    };
+    constexpr Case cases[] = {{nullptr, 42, false, false}, {nullptr, 86, true, false},
+                              {nullptr, 86, true, true},   {"17", 86, true, false},
+                              {"", 86, true, false},       {"2.1.0-crust.3", 86, true, false},
+                              {"2/3", 42, true, false}};
+    for (const auto& [count, height, back, list] : cases) {
+      if ((count != nullptr) != wifi) continue;
       const XpAppText trailing{reinterpret_cast<const uint8_t*>(count), count ? strlen(count) : 0};
-      const bool list = mode == 2;
-      const bool back = mode != 0;
-      const XpUiRect bounds{3, 4, 231, static_cast<int16_t>(mode == 0 ? 42 : 86)};
+      const XpUiRect bounds{3, 4, 231, height};
       const Rect expectedRect = list ? UITheme::getInstance().getHeaderRect(f.renderer, true, false)
                                      : Rect{bounds.x, bounds.y, bounds.w, bounds.h};
       for (const char* title : titles) {
-        if (count && !title) continue;
         // Give Rust a bounded span with a visible sentinel beyond its end.
         std::string span = title ? title : "";
         span += '!';
@@ -368,7 +374,14 @@ void bufferedHeaders(Fixture& f, bool wifi = false) {
           SETTINGS.clockShowInHeader = mask & 8;
           SETTINGS.clockFormat = mask & 1;
           SETTINGS.hideBatteryPercentage = (mask & 4) ? Hide::SHOW : Hide::HIDE_ALWAYS;
-          halClock.reset();
+          const auto resetClock = [&] {
+            halClock.reset();
+            if (count) {
+              const XpHalCalendar midnight{2026, 1, 2, 0, 0, 0};
+              halClock.state = {xp_hal_clock_epoch(&midnight) - (mask & 2 ? 0 : 1), 1000, true, true};
+            }
+          };
+          resetClock();
           display.pixels.fill(0x69);
           if (wifi) {
             const auto spec = uiScaleSpec();
@@ -383,7 +396,7 @@ void bufferedHeaders(Fixture& f, bool wifi = false) {
           }
           const auto expected = display.pixels;
           const auto hit = std::array{HeaderBackTapTarget::x, HeaderBackTapTarget::y, HeaderBackTapTarget::w};
-          halClock.reset();
+          resetClock();
           powerManager.samples = gpio.samples = 0;
           display.pixels.fill(0x69);
           HeaderBackTapTarget::set(0, 0, 1, 1);
@@ -396,7 +409,7 @@ void bufferedHeaders(Fixture& f, bool wifi = false) {
           if (display.pixels != expected) {
             const auto offset =
                 std::mismatch(expected.begin(), expected.end(), display.pixels.begin()).first - expected.begin();
-            fprintf(stderr, "header mode %d mask %u title %s byte %td expected %u actual %u\n", mode, mask,
+            fprintf(stderr, "header height %d mask %u title %s byte %td expected %u actual %u\n", height, mask,
                     title ? title : "(none)", offset, expected[offset], display.pixels[offset]);
             abort();
           }
@@ -1260,6 +1273,17 @@ int main(int argc, char** argv) {
   wifi.renderer.insertFont(SMALL_FONT_ID, EpdFontFamily(&small));
   wifi.renderer.insertFont(UI_10_FONT_ID, EpdFontFamily(&regular, &bold));
   wifi.renderer.insertFont(UI_12_FONT_ID, EpdFontFamily(&large, &largeBold));
+  // A regular face without H or a replacement must leave the button at zero optical drop.
+  Fixture missing;
+  missing.renderer.begin();
+  auto empty = ubuntu_12_regular;
+  empty.intervalCount = 0;
+  EpdFont noCapital(&empty);
+  EpdGlyph decoded;
+  assert(!noCapital.getGlyph('H', decoded));
+  missing.renderer.insertFont(SMALL_FONT_ID, EpdFontFamily(&small));
+  missing.renderer.insertFont(UI_12_FONT_ID, EpdFontFamily(&noCapital, &largeBold));
+  bufferedHeaders(missing, true);
   for (int orientation = 0; orientation < 4; ++orientation) {
     wifi.renderer.setOrientation(static_cast<GfxRenderer::Orientation>(orientation));
     wifi.renderer.setClipRect(0, 0, wifi.renderer.getScreenWidth(), wifi.renderer.getScreenHeight());

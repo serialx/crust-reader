@@ -1152,10 +1152,6 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
         if "message::Empty" not in owner:
             im.edge(paint_callback, app_paint)
             source_roots.append(([], app_paint))
-        if "settings::NativeHost" in owner:
-            shell = "xp_settings_shell_paint"
-            im.edge(paint_callback, shell)
-            source_roots.append(([], shell))
         if "keyboard::NativeHost" in owner:
             im.edge(paint_callback, "xp_keyboard_draw_key")
         im.edge(owner, SIMPLE)

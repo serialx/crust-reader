@@ -27,11 +27,6 @@ void xp_settings_shell_metrics(XpUiUtilityFacts* facts, XpUiSettingsLayout* layo
   layout->side_padding = m.contentSidePadding;
 }
 
-void xp_settings_shell_paint(const XpUiCommand* command, const char* title) {
-  const auto r = command->rect;
-  GUI.drawHeader(activityManager.renderer, Rect{r.x, r.y, r.w, r.h}, title, CROSSPOINT_VERSION);
-}
-
 void xp_settings_shell_theme_reload(bool change) {
   if (change) {
     UITheme::getInstance().changeTheme(static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme));

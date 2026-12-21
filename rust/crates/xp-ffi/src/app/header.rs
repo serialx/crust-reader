@@ -1,4 +1,4 @@
-//! Buffered Home, Wi-Fi and reader headers. Band presentations intercept the resource
+//! Buffered Home, Settings, Wi-Fi and reader headers. Band presentations intercept the resource
 //! before painting and keep their own HeaderSample for both uploads and replay.
 use super::abi;
 use crate::{
@@ -10,6 +10,7 @@ use crate::{
 use core::{ffi::c_void, mem::MaybeUninit, ptr, slice};
 use xp_core::glyph::Surface;
 use xp_ui::{
+    header::{CompactInk, Metrics, CATALOG_TITLE_BYTES},
     network::wifi_resources::{text, SmallZ},
     scene::{Command, Rect},
 };
@@ -59,12 +60,12 @@ pub(super) unsafe fn reader(rect: Rect, title: abi::Text, list: bool) {
 }
 
 #[cfg(not(feature = "app-test"))]
-pub(super) unsafe fn wifi(rect: Rect, title: abi::Text, count: abi::Text) {
+pub(super) unsafe fn with_right_label(rect: Rect, title: abi::Text, right: abi::Text) {
     compose(
         &XP_HEADER_SERVICES,
         rect,
         Some(title),
-        Some(count),
+        Some(right),
         true,
         false,
     );
@@ -76,7 +77,7 @@ unsafe extern "C" fn xp_app_test_header(
     s: &Services,
     rect: Rect,
     title: abi::Text,
-    count: abi::Text,
+    right: abi::Text,
     back: bool,
     list: bool,
 ) {
@@ -84,7 +85,7 @@ unsafe extern "C" fn xp_app_test_header(
         s,
         rect,
         (!title.data.is_null()).then_some(title),
-        (!count.data.is_null()).then_some(count),
+        (!right.data.is_null()).then_some(right),
         back,
         list,
     );
@@ -153,8 +154,8 @@ unsafe fn ink(run: &Run<'_>, font: i32, bold: u8, value: &[u8]) -> (i16, i16) {
 // The catalog bound is checked for every language. Keep this scratch off
 // the Home and reader paths, whose titles can be arbitrarily long.
 #[inline(never)]
-unsafe fn wifi_title(run: &Run<'_>, f: &Facts, r: Rect, value: &[u8]) {
-    let mut line = [0; 80];
+unsafe fn catalog_title(run: &Run<'_>, f: &Facts, r: Rect, value: &[u8]) {
+    let mut line = [0; CATALOG_TITLE_BYTES];
     if r.w <= 0 || value.len() + 4 > line.len() {
         return;
     }
@@ -245,7 +246,7 @@ unsafe fn compose(
     s: &Services,
     mut r: Rect,
     label: Option<abi::Text>,
-    count: Option<abi::Text>,
+    right_label: Option<abi::Text>,
     back: bool,
     list: bool,
 ) {
@@ -277,25 +278,21 @@ unsafe fn compose(
     } else {
         &[]
     };
-    // BaseTheme::headerBand bleeds the background through both bezel insets.
-    // The SDK reserves the battery only when the title shares its 20px strip.
-    let shift = 10 - f.top;
-    let y = r.y + f.offset + shift;
-    let h = r.y + r.h - y;
-    let left = r.x + f.left;
-    let right = r.x + r.w - f.right;
-    let edge = 22 + (f.corner - f.left.min(f.right)).max(0);
+    let band = Metrics {
+        left: f.left,
+        right: f.right,
+        corner: f.corner,
+        offset: f.offset,
+        top: f.top,
+        height: f.height,
+        content_strip: f.content_strip,
+        padding: f.padding,
+        align: f.align,
+    }
+    .band(r, drop);
+    let Rect { y, h, .. } = band.rect;
     let button = back && label.is_some() && !f.back.is_null();
-    let hit = if button {
-        Rect {
-            x: left + 4,
-            y: y + f.content_strip + (f.height - f.content_strip - 48) / 2 + drop - shift,
-            w: 48,
-            h: 48,
-        }
-    } else {
-        Rect::default()
-    };
+    let hit = if button { band.back() } else { Rect::default() };
     (s.hit)(hit);
     let g = &target.glyphs;
     if g.buffer.is_null() || !g.valid() {
@@ -329,7 +326,7 @@ unsafe fn compose(
     let battery_width = 18 + if f.show_percent { 4 + width } else { 0 };
     let clock_width = run.width(f.label_font, clock);
     let (clock_top, clock_height) = ink(&run, f.label_font, 0, clock);
-    let clock_y = y + (20 - clock_height) / 2;
+    let clock_y = band.clock_top(clock_height);
     if let Some(label) = label {
         let value = label
             .bytes()
@@ -337,59 +334,31 @@ unsafe fn compose(
             .split(|b| *b == 0)
             .next()
             .unwrap();
-        let short = r.h < f.height;
         let line = run.height(f.title_font) as i16;
-        let mut offset = if short {
-            0
-        } else {
-            f.content_strip / 2 + (f.offset - shift) / 2
-        };
-        let compact = short && f.align == 0;
-        if compact && !clock.is_empty() {
-            let (top, height) = ink(&run, f.title_font, 1, value);
-            let desired = (clock_y + clock_height + 12).min(y + h - height - 6);
-            offset = (desired - y - (h - line) / 2 - top).max(0);
-        }
-        let pad = if compact { edge } else { f.padding };
-        let x = left
-            + if button && f.align != 1 {
-                pad.max(50)
-            } else {
-                pad
-            };
-        let reserve = if (h - line) / 2 + offset < 20 {
-            battery_width + 8
-        } else {
-            0
-        };
-        let mut bounds = Rect {
-            x,
-            y: y + offset,
-            w: right - pad - x - reserve,
-            h,
-        };
-        if let Some(count) = count {
-            let count = count.bytes().unwrap_or_default();
-            let width = run.width(f.label_font, count) as i16;
-            // FreeInkUI bottom-aligns the count with the title line and reserves
-            // the gap even for an empty label. Centered titles lose both sides.
-            run.draw(
-                f.label_font,
-                (bounds.x + bounds.w - width).into(),
-                i32::from(bounds.y + (h - line) / 2 + line) - run.height(f.label_font),
-                count,
-            );
-            bounds.w -= width + 6;
-            if f.align == 1 {
-                bounds.x += width + 6;
-                bounds.w -= width + 6;
+        let compact = (band.compact && !clock.is_empty()).then(|| {
+            let (title_top, title_height) = ink(&run, f.title_font, 1, value);
+            CompactInk {
+                clock_height,
+                title_top,
+                title_height,
             }
-            wifi_title(&run, &f, bounds, value);
+        });
+        let mut bounds = band.title(line, battery_width, button, compact);
+        if let Some(right) = right_label {
+            let right = right.bytes().unwrap_or_default();
+            let label = band.right_label(
+                &mut bounds,
+                line,
+                run.width(f.label_font, right) as i16,
+                run.height(f.label_font) as i16,
+            );
+            run.draw(f.label_font, label.x.into(), label.y.into(), right);
+            catalog_title(&run, &f, bounds, value);
         } else {
             title(&run, &f, bounds, value);
         }
     }
-    let x = right - edge;
+    let x = band.rect.x + band.rect.w - band.edge;
     battery(
         &mut surface(),
         (x - 18).into(),
@@ -409,7 +378,7 @@ unsafe fn compose(
     if clock_width > 0 {
         run.draw(
             f.label_font,
-            (left + edge).into(),
+            (band.rect.x + band.edge).into(),
             (clock_y - clock_top).into(),
             clock,
         )

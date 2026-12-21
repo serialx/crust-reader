@@ -131,7 +131,6 @@ extern "C" void xp_settings_shell_metrics(XpUiUtilityFacts* facts, XpUiSettingsL
   facts->metrics.header_height = l->header_height;
   facts->metrics.spacing = l->spacing;
 }
-extern "C" void xp_settings_shell_paint(const XpUiCommand* c, const char* title) { header(c, title, "1.2.3"); }
 static void dialogLaunch(XpDialogLaunch* out) {
   *out = {};
   out->kind = screen == Screen::Message    ? XP_DIALOG_MESSAGE
@@ -237,6 +236,12 @@ int main(int argc, char** argv) {
     checkAppPublicationBeforeRefresh();
     checkOwnerRestored();
     gfx->displayBuffer(HalDisplay::FAST_REFRESH);
+  };
+  resources.header_draw = [](XpUiRect rect, XpAppText title, XpAppText version, uint8_t kind) {
+    assert(screen == Screen::Settings && kind == 1 && std::string_view(chars(version)) == "1.2.3");
+    XpUiCommand command{};
+    command.rect = rect;
+    header(&command, chars(title), chars(version));
   };
   resources.footer_draw = [](const XpAppText* l) {
     paintOwnerBaseHints(*gfx, chars(l[0]), chars(l[1]), chars(l[2]), chars(l[3]));

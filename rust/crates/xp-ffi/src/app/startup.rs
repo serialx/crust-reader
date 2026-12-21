@@ -36,6 +36,12 @@ extern "C" {
     static XP_STARTUP: Leaves;
 }
 
+#[cfg(not(feature = "band-only"))]
+pub(super) fn version() -> &'static CStr {
+    // StartupResources supplies the terminated CROSSPOINT_VERSION literal.
+    unsafe { CStr::from_ptr(XP_STARTUP.version.cast()) }
+}
+
 // Native replay borrows only the receipt and the boot-lifetime panic label.
 // The render lock serializes replacement, replay and exit.
 pub(super) enum Startup {

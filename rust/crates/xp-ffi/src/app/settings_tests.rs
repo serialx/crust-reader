@@ -1,5 +1,5 @@
 use super::*;
-use core::{alloc::Layout, ffi::CStr, ptr};
+use core::{alloc::Layout, ptr};
 use std::{collections::BTreeMap, vec::Vec};
 use xp_ui::{
     ffi::{Paint, SceneView},
@@ -231,10 +231,10 @@ pub(super) fn icon(icon: u8, command: &Command) {
         s.icons.push((icon, command.paint));
     });
 }
-#[no_mangle]
-unsafe extern "C" fn xp_settings_shell_paint(_: *const Command, title: *const core::ffi::c_char) {
-    assert!(!title.is_null());
-    let _ = unsafe { CStr::from_ptr(title) };
+unsafe extern "C" fn header(_: Rect, title: abi::Text, version: abi::Text, back: u8) {
+    assert!(!title.data.is_null());
+    assert_eq!(unsafe { version.bytes() }, Some(&b"1.2.3"[..]));
+    assert_eq!(back, 1);
 }
 #[no_mangle]
 extern "C" fn xp_settings_shell_theme_reload(_: bool) {
@@ -265,6 +265,7 @@ fn build_app() -> &'static App {
     resources.translate = translate;
     resources.text_width = width;
     resources.line_height = line;
+    resources.header_draw = header;
     resources.footer_draw = footer;
     let mut runtime = test_resources::runtime();
     runtime.render_lock = lock;

@@ -24,7 +24,6 @@ use xp_ui::{
 };
 extern "C" {
     fn xp_settings_shell_metrics(facts: *mut xp_ui::utility::Facts, layout: *mut Layout);
-    fn xp_settings_shell_paint(command: *const Command, title: *const core::ffi::c_char);
     fn xp_settings_shell_theme_reload(change: bool);
 }
 // Band replay borrows the four labels at offset zero. Only the buffered
@@ -170,9 +169,22 @@ unsafe impl Host for NativeHost {
     fn text(&self, command: &Command, clip: Rect, value: &CStr) {
         unsafe { self.app.resources.draw_text(command, clip, text(value)) };
     }
-    fn chrome(&self, command: &Command, clip: Rect, title: &CStr, icon: u8) {
+    fn chrome(&self, command: &Command, clip: Rect, _title: &CStr, icon: u8) {
         if icon == 0 {
-            unsafe { xp_settings_shell_paint(command, title.as_ptr()) };
+            // SimpleBands and the comparison presentation intercept the header on C3.
+            #[cfg(not(any(test, feature = "app-test", feature = "band-only")))]
+            unsafe {
+                super::header::with_right_label(
+                    command.rect,
+                    text(_title),
+                    text(super::startup::version()),
+                )
+            };
+            // The frozen screen fixture uses the same version for band and buffered draws.
+            #[cfg(any(test, feature = "app-test"))]
+            unsafe {
+                (self.app.resources.header_draw)(command.rect, text(_title), text(c"1.2.3"), 1)
+            };
         } else {
             // The render lock covers the active plan or writable target.
             #[cfg(not(test))]

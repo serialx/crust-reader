@@ -338,12 +338,12 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             return "OptionPopup::handleInput(MappedInputManager const&, std::function<void ()> const&, HomeButtonAction)"
         return step
 
-    # On the resident build Home, lists and QR freeze their header before the
+    # On the resident build Home, Settings, lists and QR freeze their header before the
     # raster callback. Its old buffered branch ends here. Prepared header paths
     # and the remaining native theme callers are audited independently.
     retired = ("rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText)#",
                "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpUiRect, XpAppText, unsigned char)#",
-               "drawReaderHeader(")
+               "drawReaderHeader(", "xp_settings_shell_paint")
     assert not any(name.startswith(retired) for name in by_name)
     att["edges"] = [edge for edge in att["edges"]
                     if not any(edge[key].startswith(retired) for key in ("caller", "callee"))]
@@ -351,7 +351,11 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
         steps = row["segments"]
         for i, name in enumerate(steps):
             if name.startswith(retired):
-                assert steps[i-1].endswith(">::paint") and "lambda" in name
+                if name == "xp_settings_shell_paint":
+                    assert label.startswith("s1-render-header")
+                    assert "settings::NativeHost as xp_ui::settings::root::Host>::paint::paint" in steps[i-1]
+                else:
+                    assert steps[i-1].endswith(">::paint") and "lambda" in name
                 proof.setdefault("retired buffered headers", {})[label] = steps[i:]
                 del steps[i:]
                 break

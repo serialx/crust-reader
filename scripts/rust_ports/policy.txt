@@ -170,7 +170,6 @@ import xp_settings_hardware # Live board, chip, display, RTC, sensor and MAC ide
 import xp_settings_sd_usage # Read total bytes then walk FAT for used space. No callbacks.
 import xp_settings_clock_fields # Settings field addresses, immutable zone table and current index. No callbacks.
 import xp_settings_clock_apply # Apply the same timezone rule as boot to the HAL clock. No Rust targets.
-import xp_settings_shell_paint # Draw the themed header with version text. Command and title are borrowed for the call.
 import xp_settings_shell_metrics # Sample oriented geometry, fonts, input and theme metrics into two borrowed outputs. No retained pointers or callbacks.
 import xp_settings_shell_theme_reload # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 # SleepNetwork::join uses xp_wifi_store_load in place of the generic file, rows and codec relay.

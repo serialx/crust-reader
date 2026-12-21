@@ -47,10 +47,13 @@ sources = [HERE / "driver.cpp", a.build / "native.cpp", ROOT / "src/activities/p
                                                           "StringUtils")),
            ROOT / "lib/Utf8/Utf8.cpp",
            ROOT / "test/plugin_policy/HttpGuardLeaves.cpp", ROOT / "test/cmake/xp_ffi_host.cpp"]
+# Unused functions in the shipping objects reference leaves outside this test.
+prune = "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections"
 objects = []
 for source in sources:
     obj = a.build / (source.stem + ".o")
     subprocess.run(["c++", "-std=c++20", "-DXP_SD_FONT_CATALOG", "-DCROSSPOINT_VERSION=\"1.0.0\"", "-O1", "-g",
+                    "-ffunction-sections", "-fdata-sections",
                     "-include", str(HERE / "stubs/HalStorage.h"), *(f"-I{d}" for d in include),
                     "-c", str(source), "-o", str(obj)], check=True)
     objects.append(obj)
@@ -58,5 +61,5 @@ md5 = a.build / "md5.o"
 subprocess.run(["c++", "-x", "c++", "-c", str(ROOT / "freeink-sdk/libs/font/FreeInkFont/third_party/freetype/src/base/md5.c"),
                 "-o", str(md5)], check=True)
 binary = a.build / "credentials"
-subprocess.run(["c++", *map(str, objects), str(md5), str(archive), "-Wl,-dead_strip", "-o", str(binary)], check=True)
+subprocess.run(["c++", *map(str, objects), str(md5), str(archive), prune, "-o", str(binary)], check=True)
 sys.exit(subprocess.run([str(binary)]).returncode)

@@ -23,8 +23,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", choices=["riscv32imc-unknown-none-elf", "riscv32imac-unknown-none-elf"])
     args = parser.parse_args()
+    # Cargo build checks dependencies for both the host and the firmware target
+    # before compiling. A target-only fetch misses host matches such as cpufeatures.
     for root in (library([]), WORKSPACE):
         subprocess.run(
-            ["cargo", "fetch", "--locked", "--target", args.target, "--manifest-path", root / "Cargo.toml"],
+            ["cargo", "fetch", "--locked", "--target", args.target, "--target", "host-tuple",
+             "--manifest-path", root / "Cargo.toml"],
             cwd=WORKSPACE, check=True, env={**os.environ, "RUSTC_BOOTSTRAP": "1"},
         )

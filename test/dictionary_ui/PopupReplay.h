@@ -214,6 +214,14 @@ static void transientReplay() {
   assert(restorePopupUnderlay(target, &updated));
   assert(painted == recorded(FIRST, 177, INT16_MIN) + recorded(SECOND, 177, 75));
   assert(refreshes == 1 && publications == 1 && target.displayedSource() == &updated);
+
+  // Index completion affects the next message, leaving the saved layers intact until then.
+  updated.clearWorkingCanvas();
+  assert(updated.count == 2 && refreshes == 1 && publications == 1);
+  PopupPresentation next(target, nullptr);
+  assert(next.show({SECOND, narrow, 0, refresh}));
+  assert(next.whiteUnderlay && next.count == 1 && next.messages[0].message == SECOND);
+  assert(target.displayedSource() == &next && refreshes == 2 && publications == 2);
 }
 
 struct RenderLock {

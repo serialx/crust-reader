@@ -858,7 +858,6 @@ owned xp_native_dialog_begin xp_app_column_damage app # Resolve the damage windo
 owned xp_native_home_band_prepare xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_home_band_replay xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_join_network_handoff xp_app_column_damage app # Resolve the damage window while holding the render lock.
-owned xp_native_popup_band xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_restore_navigation xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_simple_band_prepare xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_toolbar_prepare xp_app_column_damage app # Resolve the damage window while holding the render lock.

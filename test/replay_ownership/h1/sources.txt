@@ -388,9 +388,9 @@ xp_native_dictionary_publish(frame.storage(), owner.cast(), replay, None, false)
 (XP_READER_SYNC.bands)( bands, raw, replay, ptr::null_mut(), take, context, rows, repeat, (*owner.commands.get()).capacity(), false, )
 [rust/crates/xp-ffi/src/app/epub/option_popup/white.rs]
 struct Operations { band: unsafe extern "C" fn(&mut Dialog, i32, i32) -> *const u8, release: unsafe extern "C" fn(*mut Dialog), prepare: Option<unsafe extern "C" fn(&mut Dialog) -> bool>, release_pixels: Option<unsafe extern "C" fn(&mut Dialog)>, scratch: Option<unsafe extern "C" fn(&mut Dialog) -> *mut u8>, bytes: unsafe extern "C" fn(&Dialog) -> usize, all_prepared: bool, }
-DisplaySource { struct_size: core::mem::size_of::<DisplaySource>() as u32, scratch: frame.strip.as_ptr(), capacity: (80 * g.stride) as u32, rows: 80, width: g.width as u16, ctx: ptr::from_mut(&mut *frame).cast(), paint: Some(feed), }
-leaves.source(&mut source)
-(access.white.commit)(live, selection, frame.target.orientation, replay)
+(access.white.commit)(live, selection, frame.0.target.orientation, replay)
+DisplaySource { struct_size: core::mem::size_of::<DisplaySource>() as u32, scratch: self.strip.as_ptr(), capacity: (80 * g.stride) as u32, rows: 80, width: g.width as u16, ctx: ptr::from_mut(self).cast(), paint: Some(feed), }
+leaves.source(source)
 leaves.source(ptr::null_mut())
 static ONCE: Operations = Operations { band, release, prepare: None, release_pixels: None, scratch: None, bytes, all_prepared: false, }
 static REPEAT: Operations = Operations { prepare: Some(prepare), release_pixels: Some(retire), ..ONCE }
@@ -445,13 +445,13 @@ xp_native_home_band_replay(replay, &scene, &resources(&mut bindings))
 (XP_READER_SYNC.bands)( bands, self.raw(), replay, self.raw(), None, ptr::null_mut(), ptr::null_mut(), false, arena.capacity(), true, )
 (XP_READER_SYNC.bands)( bands, raw, replay, ptr::null_mut(), take, context, rows, repeat, arena.capacity(), true, )
 [rust/crates/xp-ffi/src/app/library_list/session.rs]
-xp_native_popup_band( title.data, &mut Default::default(), -1, false, ptr::null(), )
-xp_native_popup_band( ptr::null(), &mut Default::default(), -1, false, ptr::null(), )
+xp_native_popup_band( title.data, &mut Default::default(), -1, #[cfg(not(feature = "band-only"))] false, ptr::null(), )
+xp_native_popup_band( ptr::null(), &mut Default::default(), -1, #[cfg(not(feature = "band-only"))] false, ptr::null(), )
 [rust/crates/xp-ffi/src/app/popup.rs]
-xp_native_popup_band( message: *const u8, rect: *mut Rect, percent: i32, white: bool, viewer: *const core::ffi::c_void, )
+xp_native_popup_band( message: *const u8, rect: *mut Rect, percent: i32, #[cfg(not(feature = "band-only"))] white: bool, viewer: *const core::ffi::c_void, )
 xp_native_popup_band(text.data, &mut Rect::default(), 0, true, ptr::null())
-xp_native_popup_band(text.data, &mut rect, 0, false, ptr::null())
-xp_native_popup_band(ptr::null(), &mut bounds, percent, false, ptr::null())
+xp_native_popup_band( text.data, &mut rect, 0, #[cfg(not(feature = "band-only"))] false, ptr::null(), )
+xp_native_popup_band( ptr::null(), &mut bounds, percent, #[cfg(not(feature = "band-only"))] false, ptr::null(), )
 [rust/crates/xp-ffi/src/app/sleep_device/bands.rs]
 (app::app().unwrap().epub.display_source)(ptr::null_mut());
 DisplayPlaneSource { source: DisplaySource { struct_size: if plane.is_some() { size_of::<DisplayPlaneSource>() } else { size_of::<DisplaySource>() } as u32, ctx: ptr::null_mut(), scratch, capacity: capacity as u32, rows: 80, width: g.width as u16, paint: Some(feed), }, paint_plane: plane, }
@@ -501,7 +501,7 @@ bare: Self::bare
 xp_native_reader_source(raw(&mut ActionLoan { record: p, loan }), 7)
 xp_native_reader_source(ptr::null_mut(), 9)
 Source { owner: raw(self), replay: Self::replay, }
-xp_native_popup_band( message, bounds, percent, false, ptr::from_ref(&source).cast(), )
+xp_native_popup_band( message, bounds, percent, #[cfg(not(feature = "band-only"))] false, ptr::from_ref(&source).cast(), )
 (*r).source.owner = r.cast();
 xp_native_reader_source(r.cast(), 6)
 xp_native_reader_source(self.record.get().cast(), 8)

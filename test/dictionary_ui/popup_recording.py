@@ -1,5 +1,6 @@
 """Compare the live native recording calls with the Rust layout on identical measurements."""
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -57,6 +58,41 @@ def replay_methods(work):
     (work / "replay.inc").write_text("\n".join(parts))
 
 
+def check_notice(work, target, expected):
+    # Compile the live band-only paths with the same measured inputs and
+    # admission outcomes as the native fixture. Leave the mixed path above.
+    app = ROOT / "rust/crates/xp-ffi/src/app"
+    popup = (app / "popup.rs").read_text()
+    white = (app / "epub/option_popup/white.rs").read_text()
+    (work / "popup_notice.inc").write_text("\n".join(definition(popup, sig) for sig in (
+        "pub(super) unsafe fn white_popup(", "pub(super) unsafe fn measure_notice(")))
+    methods = [definition(white, sig) for sig in (
+        "struct Recorded {", "struct Frame {", "unsafe fn record_notice(",
+        "pub(in crate::app) unsafe fn notice(", 'unsafe extern "C" fn feed(',
+        "unsafe fn refresh(", "fn detach(")]
+    methods.extend(["impl Frame {", *[definition(white, "unsafe fn " + name + "(")
+                                      for name in ("target", "paint", "install")], "}"])
+    constants = re.findall(r"^const (?:OVERHEAD|BUDGET|NOTICE_BYTES):.*", white, re.M)
+    (work / "white_notice.inc").write_text("\n".join(constants + methods))
+    binary = work / "notice"
+    (work / "notice.rs").write_bytes((HERE / "white_notice.rs").read_bytes())
+    subprocess.run(["rustc", "--edition=2021", "--cfg", 'feature="band-only"', work / "notice.rs",
+                    "-L", target / "deps", "--extern", f"xp_ui={target / 'libxp_ui.rlib'}", "-o", binary], check=True)
+    # The X3 path must abandon the transfer without returning to refresh.
+    assert subprocess.run([binary, "abort"], timeout=10).returncode == 42
+    # First recording for each theme. Geometries use the same 528 x 792 view.
+    rows = expected[0].decode().splitlines()[::112]
+    facts = "".join(" ".join(row.split()[4:12]) + "\n" for row in rows)
+    actual = subprocess.check_output([binary], input=facts, text=True, timeout=10)
+    # Host allocation sizes differ from the C3 fixture. The X3 fatal abort X
+    # belongs to the native test, the live differential uses the X4 refusal.
+    reference = re.sub(r"O\d+|A7920|A\d+|P\d+|X", lambda m: (
+        "S" if m[0].startswith("A") and m[0] != "A7920" else m[0][:1].replace("X", "")), expected[1].decode())
+    for i, (live, frozen) in enumerate(zip(actual.splitlines(), reference.splitlines(), strict=True)):
+        assert live == frozen, (i, live, frozen)
+    print(f"{len(actual.splitlines())} white notice traces matched")
+
+
 def main():
     target = Path(sys.argv[1])
     with TemporaryDirectory() as temp:
@@ -87,6 +123,7 @@ def main():
         actual = run((COMPONENTS / "ListBandPresentation.cpp").read_text(),
                      (COMPONENTS / "themes/BaseTheme.cpp").read_text())
         assert actual == expected, "popup recording or white submission changed"
+        check_notice(work, target, expected)
         check = work / "check"
         subprocess.run(["rustc", "--edition=2021", HERE / "popup_recording.rs", "-L", target / "deps",
                         "--extern", f"xp_ui={target / 'libxp_ui.rlib'}", "-o", check], check=True)

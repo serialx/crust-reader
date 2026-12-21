@@ -140,7 +140,9 @@ class ListBandPresentation {
   void homeWindow(void* history);
 
   bool prepareWhite();
+#if !FREEINK_BAND_ONLY
   static bool showWhitePopup(GfxRenderer&, const PopupRequest&);
+#endif
   bool prepareOverlay(Raster underlay, void* owner, XpUiPaint bindings, Release release = nullptr);
   void record(Receipt& value, RowCuts* cuts = nullptr) {
     recording = &value;

@@ -459,6 +459,7 @@ impl<'a> Underlay<'a> {
                     message,
                     bounds,
                     percent,
+                    #[cfg(not(feature = "band-only"))]
                     false,
                     ptr::from_ref(&source).cast(),
                 )

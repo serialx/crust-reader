@@ -78,7 +78,7 @@ extern "C" {
         message: *const u8,
         rect: *mut Rect,
         percent: i32,
-        white: bool,
+        #[cfg(not(feature = "band-only"))] white: bool,
         viewer: *const core::ffi::c_void,
     ) -> bool;
 }
@@ -89,7 +89,63 @@ extern "C" {
     not(any(test, feature = "app-test"))
 ))]
 pub(super) unsafe fn white_popup(text: Text) -> bool {
-    xp_native_popup_band(text.data, &mut Rect::default(), 0, true, ptr::null())
+    #[cfg(not(feature = "band-only"))]
+    return xp_native_popup_band(text.data, &mut Rect::default(), 0, true, ptr::null());
+
+    #[cfg(feature = "band-only")]
+    {
+        // Clippings already holds the render lifetime lock. A refused notice
+        // leaves the previous picture in place until the list is ready.
+        if let Some(app) = super::app() {
+            let text = text.bytes().unwrap_or_default();
+            measure_notice(app.resources, text, None);
+            if (app.runtime.render_owned_by_current_task_retire_p18)() != 0 {
+                let _ = super::epub::option_popup::white::notice(app, text);
+            }
+        }
+        true
+    }
+}
+
+#[cfg(all(
+    feature = "display-uc8253",
+    feature = "band-only",
+    target_os = "none",
+    not(any(test, feature = "app-test"))
+))]
+#[inline(never)]
+pub(super) unsafe fn measure_notice(
+    resources: &Resources,
+    text: &[u8],
+    plan: Option<&mut crate::ui_plan::Plan>,
+) {
+    let mut facts = Facts::default();
+    (resources.popup_facts)(&mut facts);
+    let layout = &facts.layout;
+    let (target, cache) = target();
+    let run = Run::new(&target, cache);
+    let width = run.width_styled(layout.font, text, layout.bold);
+    let height = run.height(layout.font);
+    let Some(plan) = plan else { return };
+    let bounds = layout.bounds(width, height);
+    for layer in layout.body(bounds) {
+        crate::ui_plan::xp_ui_plan_shape(
+            plan,
+            &layer.command(),
+            target.glyphs.clip,
+            target.glyphs.orientation,
+        );
+    }
+    let (x, y) = layout.text_origin(bounds);
+    run.paint_styled(
+        layout.font,
+        x,
+        y,
+        text,
+        layout.bold,
+        layout.inverted != 0,
+        ptr::from_mut(plan).cast(),
+    );
 }
 
 impl Resources {
@@ -103,7 +159,14 @@ impl Resources {
             #[cfg(all(feature = "display-uc8253", target_os = "none"))]
             {
                 let mut rect = Rect::default();
-                if xp_native_popup_band(text.data, &mut rect, 0, false, ptr::null()) {
+                if xp_native_popup_band(
+                    text.data,
+                    &mut rect,
+                    0,
+                    #[cfg(not(feature = "band-only"))]
+                    false,
+                    ptr::null(),
+                ) {
                     return rect;
                 }
             }
@@ -125,7 +188,14 @@ impl Resources {
             #[cfg(all(feature = "display-uc8253", target_os = "none"))]
             {
                 let mut bounds = rect;
-                if xp_native_popup_band(ptr::null(), &mut bounds, percent, false, ptr::null()) {
+                if xp_native_popup_band(
+                    ptr::null(),
+                    &mut bounds,
+                    percent,
+                    #[cfg(not(feature = "band-only"))]
+                    false,
+                    ptr::null(),
+                ) {
                     return;
                 }
             }

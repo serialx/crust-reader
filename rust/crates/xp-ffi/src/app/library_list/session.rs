@@ -183,6 +183,7 @@ impl Screen {
                 title.data,
                 &mut Default::default(),
                 -1,
+                #[cfg(not(feature = "band-only"))]
                 false,
                 ptr::null(),
             )
@@ -212,6 +213,7 @@ impl Screen {
                         ptr::null(),
                         &mut Default::default(),
                         -1,
+                        #[cfg(not(feature = "band-only"))]
                         false,
                         ptr::null(),
                     );

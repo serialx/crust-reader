@@ -44,7 +44,11 @@ void xp_native_home_band_release(void*);
 void xp_native_book_index_complete(void);
 bool xp_native_restore_navigation(void);
 // message is a terminated translation, or null to update the supplied progress bounds.
-bool xp_native_popup_band(const uint8_t* message, XpUiRect* bounds, int32_t percent, bool white, const void* viewer);
+bool xp_native_popup_band(const uint8_t* message, XpUiRect* bounds, int32_t percent,
+#if !FREEINK_BAND_ONLY
+                          bool white,
+#endif
+                          const void* viewer);
 
 // Theme/state snapshot only; no font queries or painting.
 typedef struct {

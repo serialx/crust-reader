@@ -639,6 +639,7 @@ bool ListBandPresentation::prepareWhite() {
       nullptr, nullptr);
 }
 
+#if !FREEINK_BAND_ONLY
 bool ListBandPresentation::showWhitePopup(GfxRenderer& renderer, const PopupRequest& request) {
   auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, XpUiScene{});
   if (!frame || !frame->prepareWhite()) return false;
@@ -646,6 +647,7 @@ bool ListBandPresentation::showWhitePopup(GfxRenderer& renderer, const PopupRequ
   frame->replay(white, false);
   return frame->submitPopup(request);
 }
+#endif
 
 #endif
 namespace {

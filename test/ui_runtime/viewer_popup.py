@@ -140,14 +140,22 @@ int main() {
     XpUiRect box{};
     const uint8_t message[] = "loading";
     transfers=transient=whiteCalls=borrows=0;
+#if FREEINK_BAND_ONLY
+    assert(xp_native_popup_band(message,&box,0,nullptr)==b);
+#else
     assert(xp_native_popup_band(message,&box,0,false,nullptr)==b);
     assert(xp_native_popup_band(message,&box,0,true,nullptr)==b);
     assert(whiteCalls==int(b && h));
+#endif
     assert(transient==int(b && h && !(p && a)));
     assert(transfers==int(b && h && p && a));
     transfers=transient=whiteCalls=borrows=0;
     for (int step : {0,20,50}) {
+#if FREEINK_BAND_ONLY
+      assert(xp_native_popup_band(step ? nullptr : message,&box,step,&source)==(b && h && p && a));
+#else
       assert(xp_native_popup_band(step ? nullptr : message,&box,step,false,&source)==(b && h && p && a));
+#endif
       if (b) assert(box.x==1 && box.y==2 && box.w==3 && box.h==4);
     }
     assert(!transient && !whiteCalls);
@@ -158,7 +166,7 @@ int main() {
 """
 
 
-def exercise(source, guards, *, candidate=False):
+def exercise(source, guards, *, candidate=False, bands=False):
     methods = definition(source, "bool drawSourcePopup(") + "\n" + definition(
         source, 'extern "C" bool xp_native_popup_band(')
     for signature in ('extern "C" void xp_native_book_index_complete(', 'extern "C" bool xp_native_restore_navigation('):
@@ -180,7 +188,7 @@ def exercise(source, guards, *, candidate=False):
                         *(["--cfg", "candidate"] if candidate else []), "--crate-type=lib", "--emit=obj",
                         "-Cpanic=abort", work / "guards.rs", "-o", obj], check=True)
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20",
-                        *(["-DCANDIDATE"] if candidate else []), obj, "-x", "c++", "-", "-o", executable],
+                        *(["-DCANDIDATE"] if candidate else []), f"-DFREEINK_BAND_ONLY={int(bands)}", obj, "-x", "c++", "-", "-o", executable],
                        text=True, input=code.replace("@POPUP@", methods), check=True)
         return subprocess.check_output([executable])
 
@@ -190,3 +198,5 @@ components = root / "src/components"
 actual = exercise((components / "themes/BaseTheme.cpp").read_text(), (components / "PopupPresentation.cpp").read_text(),
                   candidate=True)
 assert actual == expected
+assert exercise((components / "themes/BaseTheme.cpp").read_text(), (components / "PopupPresentation.cpp").read_text(),
+                candidate=True, bands=True) == expected

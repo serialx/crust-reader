@@ -13,7 +13,8 @@ use crate::{
         stable_owner::allocate,
     },
     display_source::DisplaySource,
-    font_runtime::screen::PixelCheck,
+    font_runtime::screen::{self, PixelCheck, ScreenPixels},
+    page_render::direct::Target,
     ui_plan::{
         files, xp_ui_plan_bytes, xp_ui_plan_create, xp_ui_plan_ready, xp_ui_plan_replay, Plan,
     },
@@ -115,11 +116,144 @@ struct Recorded {
 }
 
 struct Frame {
-    recorded: Box<Recorded>,
+    // The dialog owns a boxed recording. A notice borrows its default-heap
+    // slot only through synchronous detach.
+    recorded: NonNull<Recorded>,
     strip: Buffer,
     target: GlyphTarget,
     inverted: bool,
-    first: bool,
+    calls: u16,
+}
+
+struct DialogFrame(Frame);
+
+impl Drop for DialogFrame {
+    fn drop(&mut self) {
+        // Only Frame::new constructs this owner, using Box::into_raw.
+        unsafe { drop(Box::from_raw(self.0.recorded.as_ptr())) }
+    }
+}
+
+// NothrowAllocation.cpp uses malloc for both the native frame and the
+// one-element array. Keep those requests, including the array count word.
+const NOTICE_BYTES: usize = 248;
+const _: () = {
+    assert!(core::mem::size_of::<Frame>() <= NOTICE_BYTES);
+    assert!(core::mem::align_of::<Frame>() == 4);
+    assert!(core::mem::size_of::<Recorded>() == OVERHEAD - 8);
+    assert!(core::mem::align_of::<Recorded>() == 4);
+};
+
+#[inline(never)]
+unsafe fn record_notice(app: &crate::app::App, text: &[u8], mut captured: u32) -> Option<Recorded> {
+    let g = BandGeometry::current();
+    let raw = xp_ui_plan_create(g.width as u16, g.height as u16, BUDGET);
+    let plan = NonNull::new(raw).map(|p| Box::from_raw(p.as_ptr()));
+    let fonts = app
+        .resources
+        .font_owner
+        .get()
+        .cast::<crate::font_registry::Owner>();
+    let generation = &*(*fonts).registry.generation;
+    if crate::font_sd::control(fonts)
+        .face(XP_EPUB_OPTIONS.rows.ui_font)
+        .is_some()
+    {
+        // The native metrics scope starts even when the plan allocation failed.
+        if !files::xp_font_files_begin(fonts) {
+            return None;
+        }
+        let Some(mut plan) = plan else {
+            files::xp_font_files_cancel(fonts);
+            return None;
+        };
+        let scanned = generation.load(Ordering::Acquire);
+        crate::app::popup::measure_notice(app.resources, text, Some(&mut plan));
+        let stable = scanned == captured && scanned == generation.load(Ordering::Acquire);
+        let pixels = if stable {
+            ptr::from_mut(&mut *plan).cast()
+        } else {
+            ptr::null_mut()
+        };
+        const KERNING: u8 = 1;
+        let admission = screen::xp_font_screen_load_pixels(fonts, KERNING, pixels);
+        match admission {
+            ScreenPixels::Bound => (),
+            ScreenPixels::Degraded => (app.epub.log)(
+                1,
+                Text::from_bytes(b"FBF"),
+                Text::from_bytes(b"Popup used built-in glyphs for unavailable SD characters"),
+            ),
+            _ => {
+                files::xp_font_files_cancel(fonts);
+                return None;
+            }
+        }
+        captured = generation.load(Ordering::Acquire);
+        let ready = xp_ui_plan_ready(&plan);
+        files::xp_font_files_cancel(fonts);
+        ready.then_some(Recorded {
+            plan,
+            generation: captured,
+        })
+    } else {
+        let mut plan = plan?;
+        let pin = PixelCheck::begin(fonts)?;
+        let scanned = generation.load(Ordering::Acquire);
+        crate::app::popup::measure_notice(app.resources, text, Some(&mut plan));
+        pin.finish()?;
+        (scanned == generation.load(Ordering::Acquire) && xp_ui_plan_ready(&plan)).then_some(
+            Recorded {
+                plan,
+                generation: captured,
+            },
+        )
+    }
+}
+
+#[inline(never)]
+pub(in crate::app) unsafe fn notice(app: &crate::app::App, text: &[u8]) -> Option<()> {
+    let owner = Buffer::allocate(app.resources, abi::MEMORY_DEFAULT, NOTICE_BYTES)?;
+    let page = Frame::target()?;
+    let generation = (*(*page.fonts).registry.generation).load(Ordering::Acquire);
+    let strip = Buffer::allocate(
+        app.resources,
+        abi::MEMORY_DEFAULT,
+        BandGeometry::current().stride * 80,
+    )?;
+    let slot = Buffer::allocate(
+        app.resources,
+        abi::MEMORY_DEFAULT,
+        core::mem::size_of::<Recorded>(),
+    )?;
+    let recorded = record_notice(app, text, generation)?;
+    // Both buffers are word-aligned malloc blocks. Initialize only after
+    // admission and keep them stable until the display releases the feed.
+    let entry = slot.as_ptr().cast::<Recorded>();
+    entry.write(recorded);
+    let frame = owner.as_ptr().cast::<Frame>();
+    frame.write(Frame {
+        recorded: NonNull::new_unchecked(entry),
+        strip,
+        target: page.glyphs,
+        inverted: page.inverted != 0,
+        calls: 0,
+    });
+    let mut source = MaybeUninit::uninit();
+    if (*frame).install(app, &mut source) == Some(true) {
+        refresh(app);
+        super::super::book_owner::log::message(
+            app.epub,
+            2,
+            b"FBF",
+            format_args!("Action popup bands={}", (*frame).calls),
+        );
+        detach(app);
+    }
+    ptr::drop_in_place(entry);
+    drop(slot);
+    ptr::drop_in_place(frame);
+    Some(())
 }
 
 // Reserve each owner before its dependencies, so a refused allocation
@@ -129,14 +263,11 @@ unsafe fn reserve<T>() -> Option<Box<MaybeUninit<T>>> {
 }
 
 impl Frame {
-    #[inline(never)]
-    unsafe fn new(source: &Source) -> Option<Box<Self>> {
-        let app = crate::app::app()?;
-        let frame = reserve()?;
+    unsafe fn target() -> Option<Target> {
         let mut page = MaybeUninit::uninit();
         crate::page_render::direct::xp_native_render_target(page.as_mut_ptr());
         let page = page.assume_init();
-        let t = page.glyphs;
+        let t = &page.glyphs;
         let g = BandGeometry::current();
         if t.width != g.width as i32
             || t.height != g.height as i32
@@ -147,6 +278,15 @@ impl Frame {
         {
             return None;
         }
+        Some(page)
+    }
+
+    #[inline(never)]
+    unsafe fn new(source: &Source) -> Option<Box<DialogFrame>> {
+        let app = crate::app::app()?;
+        let frame = reserve()?;
+        let page = Self::target()?;
+        let g = BandGeometry::current();
         let mut generation = (*(*page.fonts).registry.generation).load(Ordering::Acquire);
         let strip = Buffer::allocate(app.resources, abi::MEMORY_DEFAULT, g.stride * 80)?;
         let slot = reserve()?;
@@ -157,13 +297,13 @@ impl Frame {
         let recorded = Box::write(slot, Recorded { plan, generation });
         Some(Box::write(
             frame,
-            Self {
-                recorded,
+            DialogFrame(Self {
+                recorded: NonNull::new_unchecked(Box::into_raw(recorded)),
                 strip,
-                target: t,
+                target: page.glyphs,
                 inverted: page.inverted != 0,
-                first: true,
-            },
+                calls: 0,
+            }),
         ))
     }
 
@@ -178,16 +318,15 @@ impl Frame {
         t.rows = rows;
         t.strip = 1;
         ptr::write_bytes(t.buffer, 255, t.buffer_len as usize);
-        xp_ui_plan_replay(&self.recorded.plan, t)
+        xp_ui_plan_replay(&self.recorded.as_ref().plan, t)
     }
 }
 
 unsafe extern "C" fn feed(raw: Raw, dest: *mut u8, first: u16, rows: u16) -> u32 {
     let f = &mut *raw.cast::<Frame>();
     let valid = dest == f.strip.as_ptr()
-        && if f.first {
+        && if f.calls == 0 {
             let g = BandGeometry::current();
-            f.first = false;
             usize::from(first) == g.first() && usize::from(rows) == g.first_rows()
         } else {
             f.paint(first.into(), rows.into())
@@ -198,6 +337,7 @@ unsafe extern "C" fn feed(raw: Raw, dest: *mut u8, first: u16, rows: u16) -> u32
         }
         super::super::render_resources::renderer::source_lost();
     }
+    f.calls = f.calls.saturating_add(1);
     if f.inverted {
         for b in core::slice::from_raw_parts_mut(dest, f.target.buffer_len as usize) {
             *b = !*b;
@@ -209,7 +349,6 @@ unsafe extern "C" fn feed(raw: Raw, dest: *mut u8, first: u16, rows: u16) -> u32
 #[inline(never)]
 pub(super) unsafe fn present(live: Raw) -> Option<()> {
     let app = crate::app::app()?;
-    let leaves = app.epub;
     let access = &XP_EPUB_OPTIONS.rows;
     let selection = (access.selection)(live);
     let mut frame = Frame::new(&Source {
@@ -217,42 +356,70 @@ pub(super) unsafe fn present(live: Raw) -> Option<()> {
         saved: ptr::null(),
         selection,
     })?;
-    let g = BandGeometry::current();
-    let fonts = app
-        .resources
-        .font_owner
-        .get()
-        .cast::<crate::font_registry::Owner>();
-    let generation = &*(*fonts).registry.generation;
-    if !frame.paint(g.first() as i32, g.first_rows() as i32)
-        || frame.inverted != (leaves.query(Query::Inverted) != 0)
-        || frame.recorded.generation != generation.load(Ordering::Acquire)
-    {
-        return None;
-    }
-    let mut source = DisplaySource {
-        struct_size: core::mem::size_of::<DisplaySource>() as u32,
-        scratch: frame.strip.as_ptr(),
-        capacity: (80 * g.stride) as u32,
-        rows: 80,
-        width: g.width as u16,
-        ctx: ptr::from_mut(&mut *frame).cast(),
-        paint: Some(feed),
-    };
-    if !leaves.source(&mut source) {
-        return None;
-    }
-    if frame.recorded.generation == generation.load(Ordering::Acquire) {
+    let mut source = MaybeUninit::uninit();
+    if frame.0.install(app, &mut source)? {
         (XP_EPUB_OPTIONS.publish)(live);
-        (app.resources.refresh)(xp_ui::scene::Refresh::Fast as u8);
-        (access.white.commit)(live, selection, frame.target.orientation, replay);
+        refresh(app);
+        (access.white.commit)(live, selection, frame.0.target.orientation, replay);
+        detach(app);
     }
-    leaves.source(ptr::null_mut());
     Some(())
 }
 
+impl Frame {
+    // The caller keeps the descriptor and frame in place through detach.
+    // A post-install generation change consumes the request without a draw.
+    unsafe fn install(
+        &mut self,
+        app: &crate::app::App,
+        source: &mut MaybeUninit<DisplaySource>,
+    ) -> Option<bool> {
+        let leaves = app.epub;
+        let g = BandGeometry::current();
+        let fonts = app
+            .resources
+            .font_owner
+            .get()
+            .cast::<crate::font_registry::Owner>();
+        let generation = &*(*fonts).registry.generation;
+        let captured = self.recorded.as_ref().generation;
+        if !self.paint(g.first() as i32, g.first_rows() as i32)
+            || self.inverted != (leaves.query(Query::Inverted) != 0)
+            || captured != generation.load(Ordering::Acquire)
+        {
+            return None;
+        }
+        let source = source.write(DisplaySource {
+            struct_size: core::mem::size_of::<DisplaySource>() as u32,
+            scratch: self.strip.as_ptr(),
+            capacity: (80 * g.stride) as u32,
+            rows: 80,
+            width: g.width as u16,
+            ctx: ptr::from_mut(self).cast(),
+            paint: Some(feed),
+        });
+        if !leaves.source(source) {
+            return None;
+        }
+        if captured != generation.load(Ordering::Acquire) {
+            detach(app);
+            return Some(false);
+        }
+        Some(true)
+    }
+}
+
+unsafe fn refresh(app: &crate::app::App) {
+    (app.resources.refresh)(xp_ui::scene::Refresh::Fast as u8);
+}
+
+fn detach(app: &crate::app::App) {
+    let leaves = app.epub;
+    leaves.source(ptr::null_mut());
+}
+
 struct Dialog {
-    frame: Option<Box<Frame>>,
+    frame: Option<Box<DialogFrame>>,
     saved: Raw,
     selection: i32,
     orientation: u8,
@@ -260,8 +427,8 @@ struct Dialog {
 
 unsafe extern "C" fn band(dialog: &mut Dialog, first: i32, count: i32) -> *const u8 {
     if let Some(f) = dialog.frame.as_mut() {
-        if f.paint(first, count) {
-            return f.strip.as_ptr();
+        if f.0.paint(first, count) {
+            return f.0.strip.as_ptr();
         }
     }
     ptr::null()
@@ -274,16 +441,15 @@ unsafe extern "C" fn release(raw: *mut Dialog) {
     }
 }
 unsafe extern "C" fn bytes(dialog: &Dialog) -> usize {
-    dialog
-        .frame
-        .as_ref()
-        .map_or(0, |f| xp_ui_plan_bytes(&f.recorded.plan) + OVERHEAD)
+    dialog.frame.as_ref().map_or(0, |f| {
+        xp_ui_plan_bytes(&f.0.recorded.as_ref().plan) + OVERHEAD
+    })
 }
 unsafe extern "C" fn retire(dialog: &mut Dialog) {
     dialog.frame = None;
 }
 
-unsafe fn oriented(orientation: u8, source: &Source) -> Option<Box<Frame>> {
+unsafe fn oriented(orientation: u8, source: &Source) -> Option<Box<DialogFrame>> {
     let leaves = crate::app::app()?.epub;
     let mut page = MaybeUninit::uninit();
     crate::page_render::direct::xp_native_render_target(page.as_mut_ptr());

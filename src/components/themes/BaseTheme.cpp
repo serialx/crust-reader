@@ -636,7 +636,10 @@ bool drawSourcePopup(const GfxRenderer& renderer, const PopupRequest& request,
 }  // namespace
 
 extern GfxRenderer renderer;
-extern "C" bool xp_native_popup_band(const uint8_t* message, XpUiRect* bounds, int32_t percent, bool white,
+extern "C" bool xp_native_popup_band(const uint8_t* message, XpUiRect* bounds, int32_t percent,
+#if !FREEINK_BAND_ONLY
+                                     bool white,
+#endif
                                      const void* viewer) {
   if (!display.usesBandPath()) return false;
   const char* text = reinterpret_cast<const char*>(message);
@@ -653,9 +656,11 @@ extern "C" bool xp_native_popup_band(const uint8_t* message, XpUiRect* bounds, i
       presentTransientPopup(renderer, {text, box, 0, [](const GfxRenderer& r) { r.displayBuffer(); }});
     else
       restorePopupUnderlay(renderer, renderer.presentationSource());
+#if !FREEINK_BAND_ONLY
   } else if (white) {
     // A refused transient leaves the last complete screen visible until the list draws.
     if (RenderLock::heldByCaller()) ListBandPresentation::showWhitePopup(renderer, request);
+#endif
   } else {
     drawSourcePopup(renderer, request);
   }

@@ -165,6 +165,7 @@ add_test(NAME plugin_browse_list_index
 add_subdirectory(protected_paths)
 
 add_test(NAME rust_ports COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_rust_ports.py)
+add_test(NAME replay_ownership_h1 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h1/inventory.py)
 add_test(NAME release_license COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_release_license.py)
 add_test(NAME rust_speed COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/scripts/rust_speed.py --check)
 add_test(NAME simple_screen_wire_gate COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/simple_screen_wire/test_verify.py)

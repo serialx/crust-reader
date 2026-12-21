@@ -1,0 +1,520 @@
+[src/activities/RustActivityAdapter.cpp]
+{{this, replay}, {}, 0, scene.command_count}
+publishPresentation(&receipt->source)
+leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { struct Caption { GfxRenderer& renderer; const SleepListLeaf& leaf; } caption{renderer, leaf}; return frame.stamp( [](void* raw, const XpGlyphTarget*, const XpUiCommand* cmd, XpUiRect) { auto& data = *static_cast<Caption*>(raw); const auto r = cmd->rect; const Rect bounds{r.x, r.y, r.w, r.h}; if (data.leaf.iconId == 0x80000004u) GUI.drawSubHeader(data.renderer, bounds, data.leaf.labels[0]); else GUI.drawHelpText(data.renderer, bounds, data.leaf.labels[0]); }, &caption, c, clip); }
+ListBandPresentation::deliver(std::move(frame), use, context, serial)
+leaf.custom = freezeStatusPreview;
+{{&list, replayRecordedList}, {}, 0, scene.command_count}
+if (!source || !source->owner || source->replay != replayRecordedList) return false;
+if (!raw || !source || source->owner != raw || source->replay != replayRecordedList) return false;
+replay = replayRecordedList;
+[src/activities/boot_sleep/SleepRows.cpp]
+source->captureDetachedRows(rows, repeat)
+rows.take(*owner, *ops)
+publishPresentation(owner, replay)
+renderer.endSleepUnderlay(owner)
+[src/activities/library/LibraryPhysical.cpp]
+leaf.custom = librarySleepHeader;
+leaf.custom = librarySleepMark;
+[src/activities/reader/DictionaryPresentation.cpp]
+PresentationSource optionSource{this, lendOptions}
+PresentationRows request{owner, nullptr, submit}
+use(context, request)
+self.capture(self.owner, &self.sample, repeat, &firstPage)
+DetachedRows::Operations once{ [](void* p, int y, int rows) { return xp_dictionary_rows_band(static_cast<DictionaryRows*>(p), y, rows); }, [](void* p) { xp_dictionary_rows_drop(static_cast<DictionaryRows*>(p)); }}
+DetachedRows::Operations twice{ once.band, once.release, [](void* p) { return xp_dictionary_rows_prepare(static_cast<DictionaryRows*>(p), nullptr); }, [](void* p) { xp_dictionary_rows_release_pixels(static_cast<DictionaryRows*>(p)); }}
+captured.adopt(page, repeat ? twice : once)
+PresentationSource::deliver(captured, use, context, detached)
+ReaderActionPresentation::replay(renderer, {p, replay}, capturePage, static_cast<Publication*>(p)->labels, remember, use, context, detached, repeat)
+request.refresh(renderer)
+publishPresentation(page, replay)
+Publication{owner, capture, sample ? *sample : DictionarySample{}, {}}
+publishPresentation(publication, inlineActions ? Publication::replay : Publication::capturePage)
+[src/activities/reader/EndOfBookOptions.cpp]
+NavigationList::handoff(renderer, new (std::nothrow) Navigation(*this, *receipt))
+[src/activities/reader/ReaderSync.cpp]
+PresentationSource source{owner, replay}
+KOReaderBands{source, capacity, settings, settings ? nullptr : unused}
+if (!live || live->owner != owner || live->replay != source.replay) return 0;
+KOReaderBands{ source, capacity, settings, nullptr, receipt, use, context, static_cast<DetachedRows*>(rows), repeat}
+[src/activities/reader/RustEpubResources.cpp]
+source->withPresentationRows( [](void* context, PresentationRows& rows) { ResidentImageFrame frame( *static_cast<GfxRenderer*>(context), [](void* p, const XpGlyphTarget& target, uint8_t) { return static_cast<PresentationRows*>(p)->paintRows(target.buffer, target.originY, target.rows); }, &rows); if (frame.prepare(false, rows.redrawScratch) && frame.installPrepared()) display.cleanupGrayscaleBuffers(nullptr); }, &renderer)
+display.setFrameSource(source)
+display.setResidentTextSource(source)
+ReaderActionPresentation::replay(renderer, {owner, replay}, replayPage, labels, remember, use, context, detached, repeat)
+DetachedRows::Operations ops{band, [](void* p) { delete static_cast<EpubPageRows*>(p); }}
+DetachedRows::Operations sharedOps{ band, ops.release, prepareStrip, [](void* p) { static_cast<EpubPageRows*>(p)->strip.reset(); }}
+detached->adopt(rows.release(), sharedOps)
+DetachedRows::Operations repeated{ [](void* p, int first, int count) { return band(static_cast<Repeated*>(p)->pixels.get(), first, count); }, [](void* p) { delete static_cast<Repeated*>(p); }, Repeated::prepare, [](void* p) { static_cast<Repeated*>(p)->pixels.reset(); }}
+detached->adopt(saved.release(), repeated)
+detached->adopt(rows.release(), ops)
+PresentationRows rows{page.get(), [](void* p, uint8_t* dst, int first, int count) { return xp_epub_frozen_rows(static_cast<XpFrozenEpubPage*>(p), dst, first, count); }}
+use(context, rows)
+item->receipt.source = {item, replay}
+leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& icon) { auto copy = c; copy.resource = XP_UI_READER_TOOL_CONTENTS + icon.iconId; return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand* icon, XpUiRect clip) { drawReaderToolbarIcon(*static_cast<GfxRenderer*>(p), icon->resource, icon->rect, clip); }, &renderer, copy, clip); }
+PresentationSource::deliver(scene, use, context, detached)
+item->source = {item, replay}
+self.page.band(first, rows)
+page.prepare()
+DetachedRows::Operations ops{ Detached::band, [](void* p) { delete static_cast<Detached*>(p); }, [](void* p) { return static_cast<Detached*>(p)->page.prepare(); }, [](void* p) { static_cast<Detached*>(p)->page.releasePixels(); }, nullptr, [](void* p) { return xp_ui_plan_bytes(static_cast<Detached*>(p)->overlay.plan.get()); }, true}
+DetachedRows::Operations once{ops.band, ops.release, nullptr, nullptr, nullptr, ops.planBytes, true}
+page.canReleasePixels()
+result.adopt(out.release(), canRepeat ? ops : once)
+PresentationSource::deliver(result, use, context, detached)
+ReaderActionPresentation::replay(renderer, {owner, replay}, source.bare, source.actions, remember, use, context, detached, repeat)
+publishPresentation(owner, EpubPageRows::replay)
+source->replay != ToolbarReceipt::replay ||
+frame(renderer, image.paint, image.context)
+image.transfer(image.context, &frame, [](void* p, uint8_t pass) { auto& source = *static_cast<ResidentImageFrame*>(p); if (pass == UINT8_MAX) source.repaintFirstBand(); else source.setPass(pass); })
+publishPresentation(owner, XtcSource::replay)
+frame->prepareRaster(raster.paint, raster.context, nullptr)
+PresentationRows rows{frame.get(), [](void* p, uint8_t* dst, int first, int count) { return static_cast<ListBandPresentation*>(p)->paintRows(dst, first, count); }, [](void*, const PopupRequest&) { return false; }}
+raster.use(raster.data, rows)
+rows.out->adopt(rows.context, *rows.operations)
+return source && source->owner == owner && source->replay == EpubPageRows::replay;
+return static_cast<ListBandPresentation*>(p)->paintRows(band.buffer, band.originY, band.rows);
+DeferredBaseline{release}
+if (update->presentation->replay == ToolbarReceipt::replay)
+PresentationRows rows{update, [](void* owner, uint8_t* out, int first, int count) { return static_cast<ToolbarUpdate*>(owner)->paintRows(out, first, count); }}
+use(context, rows)
+publishPresentation(published)
+publishPresentation(previous)
+source->withPresentationRows( [](void* p, PresentationRows& rows) { auto& update = *static_cast<Update*>(p); update.drawn = rows.popup && rows.popup(rows.owner, update.request); }, &update)
+rows.adopt(owner, *ops)
+PresentationSource::deliver(rows, use, context, out)
+publishPresentation(popup, replay)
+XP_EPUB_OPTIONS{ ReaderOptionAccess::start, ReaderOptionAccess::open, ReaderOptionAccess::hit, ReaderOptionAccess::finish, #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 [] { return renderer.presentationSource(); }, ReaderOptionAccess::pending, ReaderOptionAccess::borrow, [](const OptionPopup* p) -> int32_t { return p->currentSelection(); }, ReaderOptionAccess::request, UI_12_FONT_ID, #if FREEINK_UC8253_RESIDENT_ONLY ReaderOptionAccess::remember, ReaderOptionAccess::read, [](const OptionPopup* p) { return SavedOptionDialog::capture(*p).release(); }, [](SavedOptionDialog* p) { delete p; }, ReaderOptionAccess::lend, #endif #endif }
+.display_source = physicalDisplaySource,
+[src/activities/reader/XtcPhysical.cpp]
+ListBandPresentation::deliver(std::move(frame), use, owner, detached)
+if (current && current->owner == this && current->replay == replay)
+committed.source = {this, replay}
+publishPresentation(&receipt->source)
+leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { struct Hint { GfxRenderer& renderer; const char* label; } hint{renderer, leaf.labels[0]}; return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip) { const auto& hint = *static_cast<Hint*>(p); const auto old = hint.renderer.getClipRect(); hint.renderer.setClipRect(clip.x, clip.y, clip.w, clip.h); BaseTheme::drawHintLabel(hint.renderer, c->font, hint.label, c->rect.x, c->rect.w, c->rect.y, c->rect.h); hint.renderer.setClipRect(old[0], old[1], old[2], old[3]); }, &hint, c, clip); }
+ListBandPresentation::deliver(std::move(frame), use, data, detached)
+[src/activities/settings/TextSettingsBands.cpp]
+ListBandPresentation::deliver(std::move(frame), use, context, rows)
+{{f.receipt, Replay::deliver}, {}, 0, scene.command_count}
+publishPresentation(&saved->receipt.source)
+[src/activities/settings/UpdateCanvas.cpp]
+leaf.custom = [](GfxRenderer&, ListBandPresentation&, const XpUiCommand&, XpUiRect, const SleepListLeaf&) { return true; }
+receipt.source = {this, replay}
+publishPresentation(&completed.receipt.source)
+[src/activities/util/DetailsSurface.cpp]
+DetachedRows::Operations Surface::CoverLoan::ops{ [](void* p, int y, int count) { return static_cast<CoverLoan*>(p)->rows.band(y, count); }, [](void* p) { delete static_cast<CoverLoan*>(p); }, [](void* p) { return static_cast<CoverLoan*>(p)->rows.prepare(); }, [](void* p) { static_cast<CoverLoan*>(p)->rows.releasePixels(); }}
+leaf.prepared = {[](GfxRenderer& renderer, const XpUiCommand& c, const SleepListLeaf& leaf) -> void* { auto cover = makeUniqueNoThrow<DetailsCover>(); if (!cover || !cover->prepare(renderer, leaf.labels[0], c.rect)) return nullptr; return cover.release(); }, [](void* cover) { delete static_cast<DetailsCover*>(cover); }, nullptr, 0, 0}
+leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { if (!*leaf.labels[0]) { return frame.stamp( [](void* raw, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect) { GUI.drawCoverPlaceholder(*static_cast<GfxRenderer*>(raw), Rect{c->rect.x, c->rect.y, c->rect.w, c->rect.h}); }, &renderer, c, clip); } auto* cover = static_cast<DetailsCover*>(leaf.prepared.owner); if (!cover) return false; return cover->record(frame.recordingList()); }
+leaf.prepared = {[](GfxRenderer& renderer, const XpUiCommand& c, const SleepListLeaf& leaf) -> void* { auto fonts = makeUniqueNoThrow<PageFonts>(); if (!fonts || !renderer.getFontCacheManager() || !xp_details_paint(reinterpret_cast<const uint8_t*>(leaf.labels[0]), leaf.prepared.size, c.rect, c.font, &fonts->owner)) return nullptr; return fonts.release(); }, [](void* fonts) { delete static_cast<PageFonts*>(fonts); }, nullptr, body.size(), self.pages[0]->visibleTextOffset}
+leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { return frame.nativePage({reinterpret_cast<const uint8_t*>(leaf.labels[0]), leaf.prepared.size}, c.font, c.rect.x, c.rect.y, clip); }
+rows->adopt(loan.release(), CoverLoan::ops)
+PresentationSource::deliver(frozen, use, context, rows)
+receipt.source = {this, replay}
+[src/activities/util/ViewerBands.cpp]
+PresentationRows rows{&page, Frozen::paint}
+loan.use(loan.context, rows)
+DetachedRows::Operations ops{ [](void* raw, int first, int count) -> const uint8_t* { auto& rows = *static_cast<Frozen*>(raw); return Frozen::paint(raw, rows.scratch.get(), first, count) ? rows.scratch.get() : nullptr; }, [](void* p) { delete static_cast<Frozen*>(p); }}
+loan.detached->adopt(saved.release(), ops)
+Frame::deliver(std::move(frame), loan.use, loan.context, loan.detached)
+Frame::deliver(std::move(frame), d.loan.use, d.loan.context, d.loan.detached)
+publishPresentation(root.owner, root.replay)
+ReaderActionPresentation::replay( renderer, s.root, s.bare, s.actions, [](void* owner, const ReaderActionLabels& value) { static_cast<Source*>(owner)->actions = value; return true; }, loan.use, loan.context, loan.detached, loan.repeat)
+PresentationSource white{nullptr, ResidentImageFrame::replayWhite}
+publishPresentation(&white)
+[src/components/BootSplashPresentation.cpp]
+ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &rows)
+PresentationSource::deliver(rows, use, context, detached)
+[src/components/KOReaderBands.cpp]
+leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& l) { return frame.screenHeader(c, clip, l.labels[0], nullptr, true, l.back ? &icon_search_32 : nullptr, reinterpret_cast<const HeaderSample*>(l.labels[2])); }
+leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& l) { struct Footer { GfxRenderer& renderer; const SleepListLeaf& leaf; } footer{renderer, l}; return frame.stamp( [](void* raw, const XpGlyphTarget*, const XpUiCommand*, XpUiRect) { auto& f = *static_cast<Footer*>(raw); const auto& s = f.leaf.labels; GUI.drawButtonHints(f.renderer, s[0], s[1], s[2], s[3]); const char* label = tr(STR_ERROR_GENERAL_FAILURE); BaseTheme::paintPopup(f.renderer, label, BaseTheme::popupBounds(f.renderer, label)); }, &footer, c, clip); }
+leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& l) { return frame.screenHeader(c, clip, l.labels[0], nullptr, true, &icon_search_32); }
+leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& l) { return QrUtils::freeze(frame, renderer, reinterpret_cast<const uint8_t*>(l.labels[0]), strlen(l.labels[0]), c, clip); }
+leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { auto placed = c; placed.rect.x += (c.rect.w - renderer.getTextWidth(c.font, leaf.labels[0], static_cast<EpdFontFamily::Style>(c.style))) / 2; return frame.text(placed, clip, leaf.labels[0]); }
+ListBandPresentation::deliver(std::move(copy), use, context, rows)
+Receipt{source, header, 0, scene.command_count}
+[src/components/ListBandChrome.cpp]
+leaf.custom = freezeHomeArt;
+if (!source || source->owner != owner || source->replay != replayHome) return false;
+xp_app_home_band_replay(owner, home.receipt.commands, &replay, serial != nullptr)
+ListBandPresentation::deliver(std::move(frame), replay.use, replay.context, replay.serial)
+xp_app_home_navigation_replay(navigation, &replay)
+if (source && source->owner == owner && source->replay == replayHome)
+NavigationList::handoff(renderer, new (std::nothrow) HomeNavigation(*reinterpret_cast<const HomeReceipt*>(source), widths))
+if (!source || source->owner != owner || source->replay != replayHome) return;
+{{owner, replayHome}, {}, 0, scene->command_count}
+[src/components/ListBandPresentation.cpp]
+display.setResidentTextSource(nullptr)
+frame.underlay->band(first, rows)
+DetachedRows::Operations ops{Frozen::band, [](void* p) { delete static_cast<Frozen*>(p); }, nullptr, nullptr, [](void* p) { return static_cast<Frozen*>(p)->scratch.get(); }, #ifndef XP_HOME_BAND_TEST [](void* p) -> size_t { return static_cast<Frozen*>(p)->planBytes; } #endif }
+auto prepared = [] { auto value = ops; value.allBandsPrepared = true; return value; }
+out.adopt(frozen.release(), guaranteed ? prepared : ops)
+ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation> frame, PresentationSource::Use use, void* context, DetachedRows* serial)
+PresentationRows rows{frame.get(), [](void* owner, uint8_t* dst, int first, int count) { auto& frame = *static_cast<ListBandPresentation*>(owner); #ifndef XP_HOME_BAND_TEST if (frame.popupsDeferred && !frame.restorePopups()) return false; #endif return frame.paintRows(dst, first, count); }}
+rows.popup = [](void* owner, const PopupRequest& request) { auto& frame = *static_cast<ListBandPresentation*>(owner); return frame.original && frame.submitPopup(request); }
+use(context, rows)
+page.planBytes()
+display.deferResidentBaseline(baseline)
+request.refresh(renderer)
+publishPresentation(&original->source)
+publishPresentation(&recording->source)
+source = {sizeof(source), this, strip(), static_cast<uint32_t>(residentpanel::bandBytes()), bandRows, static_cast<uint16_t>(residentpanel::width()), feed}
+display.setResidentTextSource(&source, replacePendingBaseline)
+display.setResidentTextSource(nullptr)
+[src/components/MenuPresentation.cpp]
+leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& header) { return frame.screenHeader(c, clip, header.labels[0], header.labels[1], true); }
+ListBandPresentation::deliver(std::move(frame), use, context, detached)
+menu->receipt.source = {menu, replay}
+if (!source || source->replay != MenuPresentation::replay) return;
+NavigationList::handoff(renderer, new (std::nothrow) JoinNetworkOrigin(renderer, menu.receipt, *state))
+[src/components/NavigationList.cpp]
+this->receipt.source = {}
+NavigationList::handoff(GfxRenderer& renderer, NavigationList* next)
+handoffPresentation(next)
+ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &rows)
+rebuild(frozen)
+PresentationSource::deliver(frozen, use, context, detached)
+[src/components/OptionPopup.cpp]
+page.prepare()
+page.planBytes()
+DetachedRows::Operations once{ [](void* p, int y, int n) { return static_cast<DialogRows*>(p)->frame->preparedBand(y, n); }, [](void* p) { delete static_cast<DialogRows*>(p); }, nullptr, nullptr, nullptr, [](void* p) -> size_t { const auto& frame = static_cast<DialogRows*>(p)->frame; return frame ? frame->planBytes() : 0; }}
+DetachedRows::Operations twice{once.band, once.release, [](void* p) { return static_cast<DialogRows*>(p)->prepare(nullptr); }, [](void* p) { auto& self = *static_cast<DialogRows*>(p); self.frame.reset(); self.page.releasePixels(); }, nullptr, once.planBytes}
+page.adopt(dialog.release(), repeat ? twice : once)
+source->withPresentationRows( [](void* p, PresentationRows& rows) { auto& update = *static_cast<Update*>(p); update.drawn = rows.popup && rows.popup(rows.owner, update.request); }, &update)
+[src/components/PopupPresentation.cpp]
+parentRows.prepare()
+parentRows.planBytes()
+parentRows.redrawScratch()
+page.band(band.originY, band.rows)
+root()->captureDetachedRows(snap->parentRows, repeat)
+DetachedRows::Operations once{ Snapshot::band, [](void* p) { delete static_cast<Snapshot*>(p); }, nullptr, nullptr, [](void* p) { return static_cast<Snapshot*>(p)->frame->redrawRasterStrip(); }, [](void* p) -> size_t { const auto& frame = static_cast<Snapshot*>(p)->frame; return frame ? frame->planBytes() : 0; }}
+DetachedRows::Operations twice{Snapshot::band, once.release, Snapshot::prepare, [](void* p) { auto& s = *static_cast<Snapshot*>(p); s.frame.reset(); s.parentRows.releasePixels(); }, once.redrawScratch, once.planBytes}
+parentRows.canReleasePixels()
+frozen.adopt(snap.release(), reusable ? twice : once)
+PresentationSource::deliver(frozen, use, context, out)
+request.refresh(renderer)
+publishPresentation(this)
+origin->withPresentationRows( [](void* raw, PresentationRows& rows) { auto& recovery = *static_cast<Recovery*>(raw); auto& renderer = recovery.renderer; ResidentImageFrame frame( renderer, [](void* p, const XpGlyphTarget& band, uint8_t) { return static_cast<PresentationRows*>(p)->paintRows(band.buffer, band.originY, band.rows); }, &rows); if (!frame.install(display.isInverted())) return; renderer.displayBuffer(); renderer.publishPresentation(recovery.origin); recovery.restored = true; }, &recovery)
+if (!origin || origin->replay != BootSplashPresentation::replay) return false;
+[src/components/ReaderActionPresentation.cpp]
+return static_cast<PresentationRows*>(p)->paintRows(t.buffer, t.originY, t.rows);
+if (!frame->paintRows(frame->scratch.get(), residentpanel::first(), residentpanel::firstRows()) ||
+request.refresh(renderer)
+publishPresentation(root.owner, root.replay)
+PresentationRows view{&self, [](void* ctx, uint8_t* dst, int first, int n) { auto& a = *static_cast<Active*>(ctx); return a.frame ? a.frame->paintRows(dst, first, n) : a.page->paintRows(dst, first, n); }, [](void* ctx, const PopupRequest& req) { return static_cast<Active*>(ctx)->popup(req); }}
+self.use(self.context, view)
+page.prepare()
+page.planBytes()
+ReaderActionPresentation::replay(GfxRenderer& renderer, PresentationSource root, PresentationSource::Replay paintPage, ReaderActionLabels labels, Remember remember, PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat)
+paintPage(root.owner, Active::visit, &current, nullptr, false)
+paintPage(root.owner, nullptr, nullptr, detached, repeat)
+paintPage(root.owner, nullptr, nullptr, &item->page, repeat)
+DetachedRows::Operations once{Detached::band, [](void* p) { delete static_cast<Detached*>(p); }, nullptr, nullptr, nullptr, [](void* p) -> size_t { const auto& frame = static_cast<Detached*>(p)->frame; return frame ? frame->planBytes() : 0; }}
+DetachedRows::Operations twice{Detached::band, once.release, Detached::pixels, [](void* p) { auto& self = *static_cast<Detached*>(p); self.frame.reset(); self.page.releasePixels(); }, nullptr, once.planBytes}
+page.canReleasePixels()
+detached->adopt(item.release(), canRepeat ? twice : once)
+[src/components/ReaderListPresentation.cpp]
+leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& header) { return frame.screenHeader(headerCommand(c, header.iconId), clip, header.labels[0], nullptr, true); }
+leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& help) { return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect) { GUI.drawHelpText(renderer, Rect(c->rect.x, c->rect.y, c->rect.w, c->rect.h), static_cast<const char*>(p)); }, const_cast<char*>(help.labels[0]), c, clip); }
+ListBandPresentation::deliver(std::move(frame), request.use, request.context, request.detached)
+NavigationList::handoff(renderer, next)
+record->receipt.source = {record, replay}
+[src/components/ResidentImageFrame.cpp]
+DetachedRows::Operations ops{ [](void* raw, int, int) -> const uint8_t* { return static_cast<WhitePage*>(raw)->band.get(); }, [](void* raw) { delete static_cast<WhitePage*>(raw); }, WhitePage::prepare, [](void* raw) { static_cast<WhitePage*>(raw)->band.reset(); }}
+detached->adopt(page.release(), ops)
+PresentationRows rows{nullptr, [](void*, uint8_t* dst, int, int count) { memset(dst, 255, residentpanel::stride() * count); return true; }}
+use(context, rows)
+display.setResidentTextSource(nullptr)
+paint(context, band, pass)
+planes.paint_plane = feedPlane;
+planes.source = {sizeof(planes), this, sharedStrip ? sharedStrip : scratch.get(), static_cast<uint32_t>(residentpanel::stride() * ROWS), ROWS, static_cast<uint16_t>(residentpanel::width()), feed}
+display.setResidentTextSource(&planes.source, replacePendingBaseline)
+self.paint(self.context, band, plane)
+[src/components/SimpleScreenPresentation.cpp]
+ListBandPresentation::deliver(std::move(frame), use, context, rows)
+owner->next.receipt.source = {slot, CrashRecord::replay}
+owner->next.receipt.source = {&renderer, BootSplashPresentation::replay}
+owner->next.receipt.source = {resources.context, WifiPresentation::replay}
+ListBandPresentation::deliver(std::move(frame), use, context, detached)
+message->receipt.source = {message, replay}
+leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { return frame.stamp( [](void* raw, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) { const auto& leaf = *static_cast<const SleepListLeaf*>(raw); XpAppText labels[4]{}; for (unsigned i = 0; i < 4; ++i) { if (leaf.labels[i]) labels[i] = {reinterpret_cast<const uint8_t*>(leaf.labels[i]), strlen(leaf.labels[i])}; } drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels); }, const_cast<SleepListLeaf*>(&leaf), c, clip); }
+PresentationSource::deliver(result, use, context, detached)
+dialog->receipt.source = {dialog, replay}
+ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &rows)
+leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& footer) { return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) { const auto* back = static_cast<const char*>(p); const XpAppText labels[] = {{reinterpret_cast<const uint8_t*>(back), strlen(back)}, {}, {}, {}}; drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels); }, const_cast<char*>(footer.labels[0]), c, clip); }
+leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& qr) { return QrUtils::freezeForReplay(frame, renderer, reinterpret_cast<const uint8_t*>(qr.labels[0]), qr.bytes.size, c, clip); }
+PresentationSource::deliver(scene, use, context, detached)
+item->receipt.source = {item, replay}
+pixels.band(first, count)
+DetachedRows::Operations ops{band, [](void* p) { delete static_cast<KeyboardReplay*>(p); }, prepare, [](void* p) { static_cast<KeyboardReplay*>(p)->pixels.reset(); }}
+out->adopt(recipe.release(), ops)
+PresentationRows rows{recipe.get(), [](void* p, uint8_t* dest, int first, int count) { memcpy(dest, band(p, first, count), count * residentpanel::stride()); return true; }}
+use(context, rows)
+NavigationList::handoff( renderer, new (std::nothrow) DeleteConfirmationOrigin(dialog.receipt, selection, std::move(copy)))
+receipt->source = {operands, KeyboardReplay::capture}
+publishPresentation(&startup->slot->receipt.source)
+publishPresentation(source.owner, source.replay)
+publishPresentation(&wifi->slot->receipt.source)
+[src/components/SleepListSource.cpp]
+receipt.source = {}
+underlay.prepare()
+leaf.prepared.release(leaf.prepared.owner)
+leaf.prepared.acquire(renderer, command, leaf)
+ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &pixels)
+leaf.custom(renderer, frame, c, clip, leaf)
+DetachedRows::Operations ops{ [](void* raw, int y, int rows) { return static_cast<SleepList*>(raw)->pixels.band(y, rows); }, [](void* raw) { delete static_cast<SleepList*>(raw); }, SleepList::prepare, [](void* raw) { auto& list = *static_cast<SleepList*>(raw); list.pixels.reset(); if (list.underlay) list.underlay.releasePixels(); }, [](void* raw) { return static_cast<SleepList*>(raw)->pixels.redrawScratch(); }, [](void* raw) { return static_cast<SleepList*>(raw)->pixels.planBytes(); }}
+DetachedRows::Operations once{ops.band, ops.release, nullptr, nullptr, ops.redrawScratch, ops.planBytes}
+underlay.canReleasePixels()
+out.adopt(list.release(), repeat ? ops : once)
+[src/components/TransferPresentation.cpp]
+leaf.custom = stamp;
+leaf.custom = stamp;
+leaf.custom = stamp;
+leaf.custom = qr;
+ListBandPresentation::deliver(std::move(frame), use, context, rows)
+saved.receipt.source = {&saved, replay}
+[src/components/WifiPresentation.cpp]
+leaf.custom = stampWifi;
+if (!source || source != slot || source->replay != WifiPresentation::replay) return;
+NavigationList::handoff(renderer, origin)
+if (!source || source->owner != owner || source->replay != replay) return false;
+ListBandPresentation::deliver(std::move(frame), use, context, rows)
+[src/components/themes/BaseTheme.cpp]
+source->withPresentationRows( [](void* raw, PresentationRows& rows) { auto& update = *static_cast<Submission*>(raw); update.drawn = rows.popup && rows.popup(rows.owner, update.request); }, &update)
+[src/components/themes/BaseTheme.h]
+virtual ~BaseTheme()
+virtual uint8_t homeThemeKind()
+virtual void fillBatteryIcon(const GfxRenderer& renderer, Rect rect, uint16_t percentage)
+virtual void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3, const char* btn4)
+virtual void drawSideButtonHints(const GfxRenderer& renderer, const char* topBtn, const char* bottomBtn)
+virtual void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle = nullptr, bool backButton = true)
+virtual void drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel = nullptr)
+virtual Rect drawPopup(const GfxRenderer& renderer, const char* message)
+virtual bool showsFileIcons()
+virtual uint8_t batteryFillStyle()
+[src/main.cpp]
+publishPresentation(nullptr)
+source->captureDetachedRows(rows)
+[src/util/ScreenshotBands.cpp]
+if (!self.rows->paintRows(band.buffer, band.originY, band.rows)) return false;
+publishPresentation(source.presentation)
+if (!file.rows->paintRows(strip, cw ? firstFile : height - firstFile - count, count)) return nullptr;
+if (!file.rows->paintRows(strip, first, rows)) return nullptr;
+[src/util/ScreenshotUtil.cpp]
+source.presentation->withPresentationRows( [](void* raw, PresentationRows& rows) { auto& v = *static_cast<Visit*>(raw); v.source.rows = &rows; const XpScreenshotPixels pixels{&v.source, nullptr, static_cast<uint16_t>(residentpanel::width()), static_cast<uint16_t>(residentpanel::height()), static_cast<uint8_t>(v.source.renderer.getOrientation())}; v.complete = v.capture(v.context, &pixels); v.source.rows = nullptr; }, &visit)
+[src/util/SerialScreenshot.h]
+rows.prepare()
+rows.band(y, std::min(rows.bandHeight, residentpanel::height() - y))
+rows.band(y, count)
+[lib/GfxRenderer/GfxRenderer.cpp]
+publishPresentation(nullptr)
+publishPresentation(nullptr)
+publishPresentation(nullptr)
+publishPresentation(nullptr)
+publishPresentation(nullptr)
+publishPresentation(nullptr)
+publishPresentation(nullptr)
+[lib/GfxRenderer/GfxRenderer.h]
+lastSource = nullptr;
+navigationOrigin_ = nullptr;
+PresentationSource directSource{}
+publishPresentation(const PresentationSource* source)
+navigationOrigin_ = nullptr;
+lastSource = source;
+publishPresentation(void* owner, PresentationSource::Replay replay)
+directSource = {owner, replay}
+publishPresentation(&directSource)
+directSource.owner = nullptr;
+handoffPresentation(OwnedPresentation* next)
+publishPresentation(next)
+navigationOrigin_ = next;
+publishPresentation(nullptr)
+[lib/GfxRenderer/PresentationSource.h]
+void* owner;
+bool (*paint)(void*, uint8_t*, int, int);
+bool (*popup)(void*, const PopupRequest&) = nullptr;
+paint(owner, dest, first, rows)
+struct Operations { const uint8_t* (*band)(void*, int first, int count); void (*release)(void*); bool (*prepare)(void*) = nullptr; void (*releasePixels)(void*) = nullptr; uint8_t* (*redrawScratch)(void*) = nullptr; #if FREEINK_DEVICE_X3 size_t (*planBytes)(void*) = nullptr; #endif bool allBandsPrepared = false; }
+std::swap(owner, other.owner);
+std::swap(operations, other.operations);
+owner = frame;
+operations = &ops;
+out = std::exchange(owner, nullptr);
+ops = std::exchange(operations, nullptr);
+operations->prepare(owner)
+operations->redrawScratch(owner)
+operations->planBytes(owner)
+operations->releasePixels(owner)
+operations->band(owner, first, count)
+operations->release(owner)
+void* owner;
+Replay replay;
+PresentationRows source{&rows, [](void* p, uint8_t* out, int first, int count) { const auto* data = static_cast<const DetachedRows*>(p)->band(first, count); if (!data) return false; if (out != data) memcpy(out, data, count * residentpanel::stride()); return true; }}
+rows.redrawScratch()
+use(context, source)
+replay(owner, nullptr, nullptr, &out, repeat)
+replay(owner, use, context, nullptr, false)
+return source && source->replay == visit ? static_cast<OwnedPresentation*>(source->owner) : nullptr;
+PresentationSource{this, visit}
+PresentationSource{this, visit}
+self->rows(use, context, detached, repeat)
+[rust/crates/xp-ffi/src/app/catalog/device/paint.rs]
+(XP_READER_SYNC.bands)( bands, self.raw(), replay, (&raw mut (*self.frame.get()).receipt).cast(), None, ptr::null_mut(), ptr::null_mut(), false, (*self.commands.get()).capacity(), false, )
+(XP_READER_SYNC.bands)( bands, raw, replay, ptr::null_mut(), take, context, rows, repeat, arena.capacity(), false, )
+[rust/crates/xp-ffi/src/app/catalog/shell/paint.rs]
+(XP_READER_SYNC.bands)( bands, s.raw(), replay::<S>, (&raw mut (*s.frame.get()).receipt).cast(), None, ptr::null_mut(), ptr::null_mut(), false, (*s.commands.get()).capacity(), false, )
+(XP_READER_SYNC.bands)( bands, raw, replay::<S>, ptr::null_mut(), take, context, rows, repeat, arena.capacity(), false, )
+[rust/crates/xp-ffi/src/app/epub/base.rs]
+xp_native_reader_source( self as *const Self as *mut core::ffi::c_void, 0, )
+[rust/crates/xp-ffi/src/app/epub/children/definition_owned.rs]
+xp_native_reader_source( ptr::addr_of_mut!((*self.frame.get()).commands).cast(), 0, )
+[rust/crates/xp-ffi/src/app/epub/children/dictionary_redraw.rs]
+xp_native_dictionary_publish( storage: *mut c_void, owner: *const c_void, capture: Capture, sample: Option<&Sample>, inline_actions: bool, )
+xp_native_dictionary_publish(storage, owner, capture, Some(sample), false)
+xp_native_dictionary_publish( ptr::addr_of_mut!((*frame).commands).cast(), ptr::from_ref(drawing.owner).cast(), capture_lookup, Some(&sample), true, )
+xp_native_dictionary_publish( ptr::addr_of_mut!((*owner.frame.get()).commands).cast(), ptr::from_ref(owner).cast(), capture_footnote, None, false, )
+[rust/crates/xp-ffi/src/app/epub/children/lookup_bands.rs]
+DisplaySource { struct_size: core::mem::size_of::<DisplaySource>() as u32, ctx: ptr::from_mut(frame).cast(), scratch: scratch.as_ptr(), capacity: (panel_geometry.stride * ROWS) as u32, rows: ROWS as u16, width: panel_geometry.width as u16, paint: Some(Frame::feed), }
+leaves.source(&mut source)
+leaves.source(ptr::null_mut())
+[rust/crates/xp-ffi/src/app/epub/children/selection_owned.rs]
+xp_native_reader_source( ptr::addr_of_mut!((*self.frame.get()).commands).cast(), 0, )
+xp_native_reader_source( ptr::addr_of_mut!((*self.frame.get()).commands).cast(), 0, )
+[rust/crates/xp-ffi/src/app/epub/children/selection_redraw.rs]
+DisplaySource { struct_size: core::mem::size_of::<DisplaySource>() as u32, ctx: ptr::from_mut(&mut wire).cast(), scratch, capacity: (panel_geometry.stride * ROWS) as u32, rows: ROWS as u16, width: panel_geometry.width as u16, paint: Some(feed), }
+leaves.source(&mut source)
+leaves.source(ptr::null_mut())
+xp_native_dictionary_publish(frame.storage(), owner.cast(), replay, None, false)
+[rust/crates/xp-ffi/src/app/epub/manual_sync/paint.rs]
+(XP_READER_SYNC.bands)( bands, self.raw(), replay, self.hits.get().cast(), None, ptr::null_mut(), ptr::null_mut(), false, if self.screen == Screen::Progress { 32 } else { 6 }, false, )
+(XP_READER_SYNC.bands)( bands, raw, replay, ptr::null_mut(), take, context, rows, repeat, (*owner.commands.get()).capacity(), false, )
+[rust/crates/xp-ffi/src/app/epub/option_popup/white.rs]
+struct Operations { band: unsafe extern "C" fn(&mut Dialog, i32, i32) -> *const u8, release: unsafe extern "C" fn(*mut Dialog), prepare: Option<unsafe extern "C" fn(&mut Dialog) -> bool>, release_pixels: Option<unsafe extern "C" fn(&mut Dialog)>, scratch: Option<unsafe extern "C" fn(&mut Dialog) -> *mut u8>, bytes: unsafe extern "C" fn(&Dialog) -> usize, all_prepared: bool, }
+DisplaySource { struct_size: core::mem::size_of::<DisplaySource>() as u32, scratch: frame.strip.as_ptr(), capacity: (80 * g.stride) as u32, rows: 80, width: g.width as u16, ctx: ptr::from_mut(&mut *frame).cast(), paint: Some(feed), }
+leaves.source(&mut source)
+(access.white.commit)(live, selection, frame.target.orientation, replay)
+leaves.source(ptr::null_mut())
+static ONCE: Operations = Operations { band, release, prepare: None, release_pixels: None, scratch: None, bytes, all_prepared: false, }
+static REPEAT: Operations = Operations { prepare: Some(prepare), release_pixels: Some(retire), ..ONCE }
+(access.deliver)( Box::into_raw(dialog).cast(), if repeat { &REPEAT } else { &ONCE }, visit, context, out, )
+[rust/crates/xp-ffi/src/app/epub/option_popup.rs]
+(rows.source)()
+(rows.submit)(slot, popup, (rows.selection)(popup), refresh)
+(XP_EPUB_OPTIONS.rows.source)()
+(rows.submit)(slot, popup, (rows.selection)(popup), refresh)
+[rust/crates/xp-ffi/src/app/epub/render.rs]
+xp_native_reader_source(core::ptr::from_ref(self).cast_mut().cast(), 1)
+xp_native_reader_source(reader, 3)
+xp_native_reader_source(reader, 3)
+xp_native_reader_source(self as *const Self as *mut core::ffi::c_void, 1)
+xp_native_reader_source(owner: *mut core::ffi::c_void, operation: u8)
+[rust/crates/xp-ffi/src/app/epub/render_physical.rs]
+(self.display_source)(ptr::null_mut())
+(self.display_source)(source)
+[rust/crates/xp-ffi/src/app/epub/render_resources/bands.rs]
+physical.source(ptr::null_mut())
+DisplayPlaneSource { source: DisplaySource { struct_size: core::mem::size_of::<DisplayPlaneSource>() as u32, ctx: ptr::from_ref(self).cast_mut().cast(), scratch, capacity: (panel_geometry.stride * ROWS) as u32, rows: ROWS as u16, width: panel_geometry.width as u16, paint: Some(paint::<P, C>), }, paint_plane: Some(paint_plane::<P, C>), }
+physical.source(source.cast())
+physical.source(ptr::null_mut())
+[rust/crates/xp-ffi/src/app/epub/render_resources/renderer.rs]
+DisplaySource { struct_size: core::mem::size_of::<crate::display_source::DisplaySource>( ) as u32, ctx: (self.replay as *const Replay<'_, P, C>).cast_mut().cast(), scratch: owner.strips.scratch.pointer(), capacity: scratch_bytes, rows: 80, width: physical.query(physical::Query::Width) as u16, paint: Some(paint::<P, C>), }
+physical.source(source)
+[rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs]
+xp_native_toolbar_prepare( owner: *const c_void, page: *mut c_void, view: *const SceneView, paint: *const Paint, popup: *mut c_void, labels: *const ActionLabels, deferred: bool, staged_bytes: usize, history: *mut c_void, )
+xp_native_toolbar_release(frame: *mut c_void, previous: *const c_void)
+xp_native_reader_source(ptr::from_mut(&mut candidate).cast(), 4)
+xp_native_reader_source(ptr::from_mut(&mut query).cast(), 5)
+xp_native_toolbar_prepare( ptr::from_ref(self).cast(), page.0.as_ptr().cast(), view, paint, popup.map_or(ptr::null_mut(), |p| p.as_ptr()), labels.as_ref().map_or(ptr::null(), ptr::from_ref), deferred, previous .as_ref() .map_or(0, |(_, frame)| frame.staged_bytes()), ptr::from_mut(damage).cast(), )
+xp_native_toolbar_release(frame, query.receipt)
+[rust/crates/xp-ffi/src/app/epub/xtc/page.rs]
+xp_native_reader_source(self.displayed.get().cast(), 14)
+[rust/crates/xp-ffi/src/app/epub/xtc/resident.rs]
+bare: replay
+source(displayed.cast(), 11)
+let mut image = Image { context: ptr::from_mut(&mut raster).cast(), paint, transfer, }
+source(ptr::from_mut(&mut image).cast(), 10)
+let mut live = Live { raster: &raster, draw: Raster::paint, use_rows, context, }
+source(ptr::from_mut(&mut live).cast(), 12)
+struct Operations { band: unsafe extern "C" fn(&mut Detached, i32, i32) -> *const u8, release: unsafe extern "C" fn(*mut Detached), prepare: unsafe extern "C" fn(&mut Detached) -> bool, release_pixels: unsafe extern "C" fn(&mut Detached), scratch: usize, bytes: usize, all_prepared: bool, }
+static OPS: Operations = Operations { band: Detached::band, release: Detached::release, prepare: Detached::prepare, release_pixels: Detached::release_pixels, scratch: 0, bytes: 0, all_prepared: false, }
+let mut adopt = Adopt { out, owner: Box::into_raw(owner), ops: &OPS, }
+source(ptr::from_mut(&mut adopt).cast(), 13)
+[rust/crates/xp-ffi/src/app/home/bands.rs]
+xp_native_home_band_replay( replay: *mut c_void, scene: *const SceneView, resources: *const Paint, )
+xp_native_home_band_replay(replay, &scene, &resources(&mut bindings))
+[rust/crates/xp-ffi/src/app/ko_settings/paint.rs]
+(XP_READER_SYNC.bands)( bands, self.raw(), replay, self.raw(), None, ptr::null_mut(), ptr::null_mut(), false, (*self.commands.get()).capacity(), true, )
+(XP_READER_SYNC.bands)( bands, self.raw(), replay, self.raw(), None, ptr::null_mut(), ptr::null_mut(), false, arena.capacity(), true, )
+(XP_READER_SYNC.bands)( bands, raw, replay, ptr::null_mut(), take, context, rows, repeat, arena.capacity(), true, )
+[rust/crates/xp-ffi/src/app/library_list/session.rs]
+xp_native_popup_band( title.data, &mut Default::default(), -1, false, ptr::null(), )
+xp_native_popup_band( ptr::null(), &mut Default::default(), -1, false, ptr::null(), )
+[rust/crates/xp-ffi/src/app/popup.rs]
+xp_native_popup_band( message: *const u8, rect: *mut Rect, percent: i32, white: bool, viewer: *const core::ffi::c_void, )
+xp_native_popup_band(text.data, &mut Rect::default(), 0, true, ptr::null())
+xp_native_popup_band(text.data, &mut rect, 0, false, ptr::null())
+xp_native_popup_band(ptr::null(), &mut bounds, percent, false, ptr::null())
+[rust/crates/xp-ffi/src/app/sleep_device/bands.rs]
+(app::app().unwrap().epub.display_source)(ptr::null_mut());
+DisplayPlaneSource { source: DisplaySource { struct_size: if plane.is_some() { size_of::<DisplayPlaneSource>() } else { size_of::<DisplaySource>() } as u32, ctx: ptr::null_mut(), scratch, capacity: capacity as u32, rows: 80, width: g.width as u16, paint: Some(feed), }, paint_plane: plane, }
+(*frame).source.source.ctx = frame.cast();
+if (app.epub.display_source)(ptr::addr_of_mut!((*frame).source.source)) == 0
+#[export_name = "xp_sleep_scene_feed"] unsafe extern "C" fn scene_feed
+#[export_name = "xp_sleep_moon_feed"] unsafe extern "C" fn moon_feed
+Frame::new( d.app, page.glyphs, content, ptr::null_mut(), d.app.epub.query(Query::Inverted) != 0, moon_feed, None, )
+Frame::new(d.app, page.glyphs, content, shared, wire, scene_feed, None)
+#[export_name = "xp_sleep_image_feed"] unsafe extern "C" fn image_feed
+#[export_name = "xp_sleep_image_plane"] unsafe extern "C" fn image_plane
+Frame::new( self.device.app, page.glyphs, content, ptr::null_mut(), false, image_feed, Some(image_plane), )
+[rust/crates/xp-ffi/src/app/sleep_device/rows.rs]
+struct Presentation { owner: Raw, paint: unsafe extern "C" fn(Raw, *mut u8, i32, i32) -> bool, popup: Option<unsafe extern "C" fn(Raw, Raw) -> bool>, scratch: *mut u8, }
+struct Operations { band: unsafe extern "C" fn(Raw, i32, i32) -> *const u8, release: unsafe extern "C" fn(Raw), prepare: Option<unsafe extern "C" fn(Raw) -> bool>, release_pixels: Option<unsafe extern "C" fn(Raw)>, scratch: Option<unsafe extern "C" fn(Raw) -> *mut u8>, }
+struct Displayed { owner: Raw, replay: Replay, }
+xp_native_sleep_capture( quick: bool, repeat: bool, owner: *mut Raw, ops: *mut *const Operations, )
+xp_native_sleep_publish(owner: Raw, replay: Replay)
+xp_native_sleep_displayed()
+xp_native_sleep_unpublish(owner: Raw)
+unsafe { (self.ops.release)(self.owner) }
+p.ops.prepare.is_none_or(|f| unsafe { f(p.owner) })
+unsafe { (p.ops.release_pixels.unwrap())(p.owner) }
+let src = (p.ops.band)(p.owner, first, count);
+xp_native_sleep_capture( kind == Capture::Quick, kind == Capture::Repeat, &mut owner, &mut ops, )
+.ops .scratch .map_or(ptr::null_mut(), |f| unsafe { f(p.owner) })
+#[export_name = "xp_sleep_paint"] unsafe extern "C" fn paint
+#[export_name = "xp_sleep_replay"] unsafe extern "C" fn replay
+let mut source = Presentation { owner: ptr::from_mut(rows).cast(), paint, popup: None, scratch: scratch(rows), }
+visit(context, &mut source)
+xp_native_sleep_publish(entry, replay)
+xp_native_sleep_unpublish(entry)
+replay: replay as *const (),
+xp_native_sleep_displayed()
+replay: source.replay as *const (),
+[rust/crates/xp-ffi/src/app/sleep_device.rs]
+rows::capture(kind)
+rows::publish(self.screen.entry.get().cast())
+rows::displayed()
+rows::identity(self.screen.entry.get().cast())
+rows::unpublish(self.screen.entry.get().cast())
+[rust/crates/xp-ffi/src/app/viewer/device/bands.rs]
+Source { owner: Raw, replay: ReplayFn, }
+xp_native_reader_source(owner: Raw, operation: u8)
+Source { owner: ptr::null_mut(), replay: Self::replay, }
+bare: Self::bare
+xp_native_reader_source(raw(&mut ActionLoan { record: p, loan }), 7)
+xp_native_reader_source(ptr::null_mut(), 9)
+Source { owner: raw(self), replay: Self::replay, }
+xp_native_popup_band( message, bounds, percent, false, ptr::from_ref(&source).cast(), )
+(*r).source.owner = r.cast();
+xp_native_reader_source(r.cast(), 6)
+xp_native_reader_source(self.record.get().cast(), 8)
+[rust/crates/xp-ffi/src/display/source.rs]
+DisplaySource { pub struct_size: u32, pub ctx: *mut c_void, pub scratch: *mut u8, pub capacity: u32, pub rows: u16, pub width: u16, pub paint: Option<unsafe extern "C" fn(*mut c_void, *mut u8, u16, u16) -> u32>, }
+DisplayPlaneSource { pub source: DisplaySource, pub paint_plane: Option<PaintPlane>, }
+[rust/crates/xp-ffi/src/display/uc8179.rs]
+let paint = source.paint.ok_or(INVALID)?;
+let ctx = source.ctx;
+(Some(p), Some(render)) => render(ctx, dest.as_mut_ptr(), y, rows, p),
+(None, _) | (Some(0), None) => paint(ctx, dest.as_mut_ptr(), y, rows),
+[rust/crates/xp-ffi/src/display.rs]
+let callback = self.paint.ok_or(INVALID)?;
+let status = unsafe { callback(self.ctx, self.scratch, y, rows) };
+(*source.cast::<crate::display_source::DisplayPlaneSource>()).paint_plane
+uc8179::execute_source(storage, &mut bus, request, source, paint_plane)

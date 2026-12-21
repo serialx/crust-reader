@@ -1,0 +1,272 @@
+"""Check replay writers and invocations against the H1 parent.
+
+Run with no arguments in the host lane. Pass the arguments of check_rust_ports.py
+to also check method identities in the matching objects (including --fbf-compare).
+The source snapshot records binding expressions. Runtime reach and lifetime
+need separate tests. Review the diff for each migration before updating a fixture.
+"""
+
+import difflib
+import hashlib
+import re
+import sys
+from tempfile import TemporaryDirectory
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import check_rust_ports as ports
+
+FFI = Path("rust/crates/xp-ffi/src")
+
+
+def fingerprint(rows):
+    return hashlib.sha256("".join(" ".join(r) + "\n" for r in sorted(rows)).encode()).hexdigest()
+
+
+def locks(root):
+    directory = root / "scripts/rust_ports"
+    policy = ports.policy(directory / "policy.txt", features={"ssd1677-resident"})
+
+    def ownership(label):
+        rows = [(*pair, *owner) for pair, owner in policy["owned"].items()]
+        return f"{label} owners {len(rows)} {fingerprint(rows)}"
+
+    yield ownership("release")
+    excluded = ports.comparison_policy(directory / "fbf-compare.policy", policy, set())
+    yield ownership("comparison")
+
+    def read(name):
+        rows = [tuple(line.split()) for line in (directory / name).read_text().splitlines()]
+        if len(rows) != len(set(rows)):
+            raise ValueError(f"duplicate binding in {name}")
+        return set(rows)
+
+    pairs, slots = read("ports.lock"), read("dynamic.lock")
+    comparison = ports.comparison_lock(pairs, read("fbf-compare.lock"), excluded)
+    extra = read("fbf-compare.dynamic.lock")
+    if extra & slots:
+        raise ValueError("duplicate comparison slot")
+    shared = ports.comparison_dynamic_lock(slots, set(), set(policy["release-slot"]))
+    for label, rows in (("release", pairs), ("comparison", comparison),
+                        ("slots", slots), ("comparison slots", shared | extra)):
+        yield f"{label} {len(rows)} {fingerprint(rows)}"
+    for key, (symbol,) in sorted(policy["rustslot"].items()):
+        if (key, symbol) not in slots:
+            raise ValueError(f"{key}: expected {symbol} in the dynamic lock")
+        yield f"{key} {symbol}"
+    for key in sorted(policy["callback"]):
+        if re.search(r"sleep_(capture|publish)|screenshot|display_source|band|keyboard_rows|"
+                     r"popup_show|reader_source|dictionary_publish|toolbar", key):
+            yield f"callback {key}"
+    for key, targets in sorted(policy["dispatch"].items()):
+        if ".detached." in key:
+            yield " ".join((key, *targets))
+
+
+# Capture whole initializers and calls, including inline lambdas, in source
+# order. Keep duplicates so removing one writer cannot hide behind another.
+NATIVE = (
+    r"DetachedRows::Operations [\w:]+\s*\{|auto prepared = \[\] \{",
+    r"leaf\.(?:custom|prepared) = (?:\[\][^{]+\{|\{|\w+;)|leaf\.(?:custom|prepared\.(?:acquire|release))\(",
+    r"(?:rows|page|parentRows|underlay|pixels)\.(?:prepare|redrawScratch|planBytes|canReleasePixels)\(",
+    r"PresentationRows \w+\s*\{|rows\.popup = \[\].*?\{",
+    r"PresentationSource(?: \w+)?\{|(?:\w+\.|\w+->)*source = \{|directSource = \{",
+    r"\{(?=\{(?:owner, replayHome|&list, replayRecordedList|this, replay|f.receipt, Replay::deliver))",
+    r"^.*(?:\.replay|->replay|source\.owner|source->owner)\s*=(?!=).*",
+    r"\b(?:publishPresentation|handoffPresentation|NavigationList::handoff|paintPage|(?:\w+\.)?use)\(",
+    r"(?:root\(\)|[\w.]+)(?:->|\.)(?:withPresentationRows|captureDetachedRows|adopt|popup|band|releasePixels)\(",
+    r"\b(?:ReaderActionPresentation::replay|PresentationSource::deliver|request\.refresh)\(",
+    r"(?:ListBandPresentation|Frame)::deliver\(|xp_app_home_(?:navigation|band)_replay\(",
+    r"display\.(?:setResidentTextSource|setFrameSource|deferResidentBaseline)\(",
+    r"^.*(?:->replay [!=]=|\.paint_plane =|replay = replayRecordedList|->paintRows\(|\.display_source =)[^{\n]*",
+)
+RUST = (
+    r"(?<!for )Display(?:Plane)?Source \{|(?:static \w+: Operations = |struct )Operations \{",
+    r"^.*\.(?:paint_plane|replay|source\.paint|source\.owner)\s*=(?!=).*",
+    r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar_prepare|toolbar_release)\(",
+    r"(?:leaves|physical)\.source\(|\(self\.display_source\)\(",
+    r"\(XP_READER_SYNC\.bands\)\(|xp_native_dictionary_publish\(",
+    r"\(access\.(?:white\.commit|deliver)\)\(",
+    r'#\[export_name = "xp_sleep_[^"]+"\]\s*unsafe extern "C" fn \w+',
+)
+EXTRA = {
+    "PresentationSource.h": (
+        r"void\* owner;|Replay replay;|bool \(\*(?:paint|popup)\)[^;]+;",
+        r"struct Operations \{|operations->\w+\(|(?:replay|paint)\((?=owner)|self->rows\(",
+        r"^.*(?:owner = frame|operations = &ops|std::exchange|std::swap).*",
+    ),
+    "GfxRenderer.h": (r"(?:lastSource|navigationOrigin_|directSource\.owner) = [^;]+;",),
+    "BaseTheme.h": (r"virtual [^{;\n]+?\(",),
+    "NavigationList.cpp": (r"rebuild\(",),
+    "SleepRows.cpp": (r"rows\.take\(|renderer\.endSleepUnderlay\(",),
+    "ResidentImageFrame.cpp": (r"(?:paint\((?=context)|self\.paint\()",),
+    "KOReaderBands.cpp": (r"Receipt\{source, header, 0, scene.command_count\}",),
+    "ReaderSync.cpp": (r"KOReaderBands\{",),
+    "DictionaryPresentation.cpp": (r"Publication\{(?=owner)|self\.capture\(",),
+    "RustEpubResources.cpp": (
+        r"XP_EPUB_OPTIONS\{|DeferredBaseline\{|image\.transfer\(",
+        r"frame\((?=renderer, image\.paint)|frame->prepareRaster\((?=raster\.paint)",
+    ),
+    "display.rs": (r"^.*(?:self\.paint\.ok_or|callback\(self.ctx, self.scratch|\.paint_plane$|uc8179::execute_source).*",),
+    "display/uc8179.rs": (r"^.*(?:source\.(?:paint|ctx)|render\(ctx|paint\(ctx).*",),
+    "app/sleep_device.rs": (r"rows::(?:capture|publish|unpublish|displayed|identity)\(",),
+    "app/epub/option_popup.rs": (r"\((?:XP_EPUB_OPTIONS\.)?rows\.(?:source|submit)\)\(",),
+    "app/viewer/device/bands.rs": (r"\bSource \{|bare: Self::bare",),
+    "app/epub/xtc/resident.rs": (r"bare: replay|let mut \w+ = (?:Image|Live|Adopt) \{|\bsource\(",),
+    "app/sleep_device/bands.rs": (r"Frame::new\(|^.*(?:source\.source\.ctx =|epub\.display_source\))[^{\n]*",),
+    "app/sleep_device/rows.rs": (
+        r"struct (?:Displayed|Presentation) \{|\.ops\s*\.scratch\s*\.map_or\(",
+        r"let mut source = Presentation \{|visit\(|xp_native_sleep_(?:publish|capture|displayed|unpublish)\(",
+        r"^.*(?:ops\.(?:release\b|release_pixels\.unwrap|prepare|band)|replay: .* as \*const).*",
+    ),
+}
+
+
+def records(path, code):
+    rust = path.suffix == ".rs"
+    key = path.relative_to(FFI).as_posix() if rust else path.name
+    patterns = EXTRA.get(key, ()) + (RUST if rust else NATIVE)
+    code = re.sub(r"//[^\n]*", "", code)
+    end = 0
+    for match in re.finditer("|".join(patterns), code, re.MULTILINE):
+        if match.start() < end:  # already captured inside an initializer
+            continue
+        end = match.end()
+        opening = code[end - 1]
+        if opening in "{(":
+            closing = "}" if opening == "{" else ")"
+            depth = 1
+            while depth and end < len(code):
+                depth += (code[end] == opening) - (code[end] == closing)
+                end += 1
+            if depth:
+                raise ValueError(f"{path}: unclosed {match[0]}")
+        yield " ".join(code[match.start():end].split())
+
+
+def sources(root):
+    for directory in ("src", "lib/GfxRenderer", FFI):
+        for file in sorted((root / directory).rglob("*")):
+            if file.suffix not in (".rs", ".cpp", ".h") or ".generated." in file.name:
+                continue
+            path = file.relative_to(root)
+            code = file.read_text()
+            if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
+                             r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar|dictionary_publish)|"
+                             r"xp_sleep_replay|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"self\.display_source|class BaseTheme", code):
+                continue
+            rows = list(records(path, code))
+            if rows:
+                yield f"[{path.as_posix()}]"
+                yield from rows
+
+
+def check(name, rows):
+    actual = list(rows)
+    expected = (HERE / name).read_text().splitlines()
+    if expected != actual:
+        diff = difflib.unified_diff(expected, actual, name, "current", lineterm="", n=1)
+        raise ValueError("\n".join(diff))
+
+
+def destinations(native, slots):
+    """A hot key alone cannot distinguish a shifted method or swapped operations."""
+    _, _, symbols, tables, _, local = native
+    # Include every numeric application-local key plus the shared theme and
+    # end-of-book vtables. Fields named by the ABI are checked by the gate.
+    wanted = {(table, index) for table, index in slots if index.isdigit()
+              and ("@src/" in table or "Theme" in table or "EndOfBookOptions10Navigation" in table)}
+    names = {name for name, _ in wanted}
+    result = {}
+    for key, (node, start, size) in symbols.items():
+        obj, name = key
+        if key in local:
+            name += "@" + obj
+        if name not in names:
+            continue
+        for offset, target, kind in tables[node]:
+            index = str((offset - start) // 4)
+            if not start <= offset < start + size or (name, index) not in wanted:
+                continue
+            if kind != "R_RISCV_32" or (offset - start) % 4:
+                raise ValueError(f"{name} {index}: invalid relocation")
+            if isinstance(target, tuple):
+                target = target[1].removeprefix(".text.")
+            result.setdefault((name, index), set()).add(target)
+    if missing := wanted - result.keys():
+        raise ValueError(f"missing relocations: {sorted(missing)}")
+    for (name, index), targets in sorted(result.items()):
+        if len(targets) != 1:
+            raise ValueError(f"conflicting destinations for {name} {index}")
+        yield f"{name} {index} {next(iter(targets))}"
+
+
+def compiled():
+    from unittest.mock import patch
+
+    if "--report" in sys.argv:
+        raise ValueError("the inventory requires a passing port gate")
+    with patch.object(ports, "dynamic_inventory", wraps=ports.dynamic_inventory) as inventory, \
+            patch.object(ports, "compare_dynamic", wraps=ports.compare_dynamic) as compare:
+        if ports.main() or not compare.called:
+            raise ValueError("port gate failed")
+    native = inventory.call_args.args[0]
+    slots = compare.call_args.args[0]
+    actual = list(destinations(native, slots))
+    check("targets.txt", actual)
+
+    # Swap two hot relocations. Both keys and the set of reachable methods
+    # survive. The frozen ordinal-to-method map must still reject the copy.
+    graph, definitions, symbols, tables, functions, local = native
+    altered = tables.copy()
+    for (_, name), (node, start, size) in symbols.items():
+        if name == "_ZTV9BaseTheme" and size:
+            subheader, popup = start + 4 * 9, start + 4 * 10
+            offsets = {subheader: popup, popup: subheader}
+            altered[node] = [(offsets.get(o, o), target, kind) for o, target, kind in tables[node]]
+    copy = (graph, definitions, symbols, altered, functions, local)
+    if list(destinations(copy, slots)) == actual:
+        raise ValueError("accepted swapped BaseTheme slots 9 and 10")
+    print("Rejected swapped BaseTheme slots 9 and 10")
+
+
+def probes():
+    """Exercise the same comparison on isolated copies of the parent inputs."""
+    rows = FFI / "app/sleep_device/rows.rs"
+    bands = FFI / "app/sleep_device/bands.rs"
+    faults = (
+        ("wrong export", bands, '"xp_sleep_moon_feed"', '"xp_sleep_scene_feed"'),
+        ("wrong store", bands, "wire, scene_feed, None", "wire, moon_feed, None"),
+        ("wrong owner", rows, "xp_native_sleep_publish(entry, replay)",
+         "xp_native_sleep_publish(ptr::null_mut(), replay)"),
+        ("stale ordinal", Path("src/components/themes/BaseTheme.h"), "virtual Rect drawPopup",
+         "virtual bool newMethod() const; virtual Rect drawPopup"),
+        ("missing callback", rows, "visit(context, &mut source);", ""),
+        ("missing native call", Path("lib/GfxRenderer/PresentationSource.h"),
+         "operations->release(owner);", ""),
+    )
+    with TemporaryDirectory() as tmp:
+        for label, path, old, new in faults:
+            code = (ROOT / path).read_text()
+            if code.count(old) != 1:
+                raise ValueError(f"{label}: rebind fault at {path}")
+            copy = Path(tmp) / path.name
+            copy.write_text(code.replace(old, new))
+            if list(records(path, copy.read_text())) == list(records(path, code)):
+                raise ValueError(f"accepted {label} at {path}")
+            print(f"Rejected {label} at {path}")
+
+
+if __name__ == "__main__":
+    try:
+        check("bindings.txt", locks(ROOT))
+        check("sources.txt", sources(ROOT))
+        probes()
+        if sys.argv[1:]:
+            compiled()
+        print("Replay ownership inventory matches")
+    except ValueError as error:
+        sys.exit(str(error))

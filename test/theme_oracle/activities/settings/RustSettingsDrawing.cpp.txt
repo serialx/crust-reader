@@ -1,0 +1,7 @@
+void xp_settings_shell_theme_reload(bool change) {
+  if (change) {
+    UITheme::getInstance().changeTheme(static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme));
+  } else {
+    UITheme::getInstance().reload();
+  }
+}

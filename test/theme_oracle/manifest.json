@@ -1,0 +1,80 @@
+{
+  "revision": "b253324635808f435b86e27f46cd681b7d7222ca",
+  "sources": {
+    "components/themes/BaseTheme.h": {
+      "sha256": "5cba05da54202619065e4a0736381afe2460acbf8ccc3cca895eb96d4c4416c3"
+    },
+    "components/themes/BaseTheme.cpp": {
+      "sha256": "4430202368f65b6addaddfa61ed237e75ab72d84a1089f4ed3f88e2845c254d6"
+    },
+    "components/themes/lyra/LyraTheme.h": {
+      "sha256": "bd6e28157365946c4d76a78376412d525796abe6a1d2ec52001ec80aa6b56415"
+    },
+    "components/themes/lyra/LyraTheme.cpp": {
+      "sha256": "eda5286b5dacee2754909a9ca4ec92eb6c6a2d8930c33342383e40ec67a7008b"
+    },
+    "components/themes/lyra/Lyra3CoversTheme.h": {
+      "sha256": "14ca6dc63c89b4f3c547d1120cd37322d6252ba8f038330dafeb9f749e4845f0"
+    },
+    "components/themes/roundedraff/RoundedRaffTheme.h": {
+      "sha256": "a48e0b2b31a197955b6e14a92bfcd68b92869373d86cb502e1105cb92df0194f"
+    },
+    "components/themes/roundedraff/RoundedRaffTheme.cpp": {
+      "sha256": "9c21e5a7f18f28bfd8586878cfe99ed9547353981521a2a9c0ede66b820b055c"
+    },
+    "components/UITheme.h": {
+      "sha256": "6494b1069e5cfa63f01da6880324571ded2ca684403954119fefff34bfd9b28c"
+    },
+    "components/PreparedHeader.h": {
+      "sha256": "4d41c43dc3b6b3982ad59ac706df08258ef4dadf4d0f1b7a42eff254b286bc7c"
+    },
+    "components/PreparedHeader.cpp": {
+      "sha256": "37fae096efdf79fe1bdd5e1fedb6c725b8466ff371ed0b3d85397a78bd59bd74"
+    },
+    "components/PreparedStatusPreview.h": {
+      "sha256": "f742e992bd37a17c88d2542ca96643b6dce38fc8ff7098fe2a94be2b559e4af4"
+    },
+    "components/UITheme.cpp": {
+      "sha256": "35eeb37e57f3296412a1814c3b675d46974e817ecc95ffb216b672b4b9275892",
+      "definitions": [
+        "UITheme::UITheme(",
+        "void UITheme::reload(",
+        "void UITheme::changeTheme(",
+        "bool UITheme::supportsCoverGrid(",
+        "bool UITheme::hasCoverGridHome(",
+        "void UITheme::setTheme(",
+        "const ThemeMetrics& UITheme::getMetrics(",
+        "int UITheme::getStatusBarHeight()",
+        "int UITheme::getProgressBarHeight()",
+        "int UITheme::getReaderStatusBarHeight()",
+        "int UITheme::getStatusBarOffsetY("
+      ]
+    },
+    "components/SimpleScreenPresentation.cpp": {
+      "sha256": "141462182fa7ccc238b86dc89c7b3951ac1ec208a1f35d19054c5f8103dd7588",
+      "definitions": [
+        "void SimpleScreenPresentation::paintChrome("
+      ]
+    },
+    "activities/ActivityManager.cpp": {
+      "sha256": "aeeb4e019a63d15e178918056fd326300e8e3d1fc5b699372953cd447c138f51",
+      "definitions": [
+        "runtime.render_lock = []() -> void*",
+        "void ActivityManager::renderTaskLoop("
+      ]
+    },
+    "activities/settings/RustSettingsDrawing.cpp": {
+      "sha256": "5002a81bc095fa3800fca5baea29dfb6fbd0bddb67f95518040fb11bbbd2a0fb",
+      "definitions": [
+        "void xp_settings_shell_theme_reload("
+      ]
+    },
+    "components/OptionPopup.h": {
+      "sha256": "e1bd647779eebeaebfb13a9b07be1b9c821e73633d4a0af72978374a61c9637a",
+      "definitions": [
+        "bool handleButtons(",
+        "void confirmSelection("
+      ]
+    }
+  }
+}

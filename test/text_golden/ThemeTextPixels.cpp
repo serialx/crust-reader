@@ -9,14 +9,12 @@
 #include <cassert>
 #include <cstdio>
 
+#include "ParentHeader.h"
 #include "ScreenHeap.h"
 #include "TextProfile.h"
 #include "components/HeaderBackTapTarget.h"
-#include "components/PreparedHeader.h"
 #include "components/UIScale.h"
 #include "components/icons/headerIcons.h"
-#include "components/themes/lyra/Lyra3CoversTheme.h"
-#include "components/themes/roundedraff/RoundedRaffTheme.h"
 
 namespace fui = freeink::ui;
 void textGoldenGlyph(const EpdFontFamily&, uint32_t, int, int, EpdFontFamily::Style) {}
@@ -37,7 +35,7 @@ void testWrappedHeader(const fui::DrawTarget& target) {
   assert(size.width > 0 && size.height > target.lineHeight(style.font));
 }
 
-static void compareProfile(TextProfile profile, bool measureResidentHeader = false) {
+static uint64_t compareProfile(TextProfile profile, bool measureResidentHeader = false) {
   HalDisplay panel;
   panel.profileWidth = profile.width;
   panel.profileHeight = profile.height;
@@ -58,6 +56,8 @@ static void compareProfile(TextProfile profile, bool measureResidentHeader = fal
   cache.setFontDecompressor(&decompressor);
   renderer.setFontCacheManager(&cache);
 
+  // FNV-1a over the 40 parent frames also detects errors shared by full paint and replay.
+  uint64_t fingerprint = 14695981039346656037ULL;
   // Cover Grid uses Lyra for these screens, including its non-PSRAM fallback.
   for (auto* metrics : {&BaseMetrics::values, &RoundedRaffMetrics::values, &LyraMetrics::values,
                         &Lyra3CoversMetrics::values, &LyraMetrics::values}) {
@@ -123,6 +123,7 @@ static void compareProfile(TextProfile profile, bool measureResidentHeader = fal
         panel.pixels.fill(0x99);
         paint();
         const auto reference = panel.pixels;
+        for (auto byte : reference) fingerprint = (fingerprint ^ byte) * 1099511628211ULL;
         PreparedScreenText runs(renderer);
         runs.beginPreparation();
         paint();
@@ -138,6 +139,7 @@ static void compareProfile(TextProfile profile, bool measureResidentHeader = fal
   }
   std::printf("%s %dx%d: 40 full-frame comparisons, each repainted twice\n", profile.name, profile.width,
               profile.height);
+  return fingerprint;
 }
 extern "C" void* heap_caps_aligned_alloc(size_t, size_t, uint32_t);
 
@@ -187,5 +189,16 @@ int main(int argc, char** argv) {
     std::printf("%p\n", p);
     return 0;
   }
-  visitTextProfiles([](TextProfile profile) { compareProfile(profile); });
+  // Captured at b25332463 in visitTextProfiles order.
+  static constexpr uint64_t expected[] = {0x5ccae73010910da5ULL, 0x5ccae73010910da5ULL, 0x763523dd60d47485ULL,
+                                          0xfa6af63b087ec775ULL, 0xfa6af63b087ec775ULL, 0x763523dd60d47485ULL,
+                                          0xfa6af63b087ec775ULL, 0xfa6af63b087ec775ULL, 0xb7ff9979b90c8b61ULL,
+                                          0xfa6af63b087ec775ULL};
+  static size_t index = 0;
+  visitTextProfiles([](TextProfile profile) {
+    const auto fingerprint = compareProfile(profile);
+    assert(index < std::size(expected) && fingerprint == expected[index]);
+    ++index;
+  });
+  assert(index == std::size(expected));
 }

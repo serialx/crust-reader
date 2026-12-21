@@ -11,6 +11,8 @@ from extract import definition
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "test/reader_children"))
 from oracle_sources import native_text
+sys.path.insert(0, str(ROOT / "test"))
+from theme_oracle import declarations, parent, theme
 sys.path.insert(0, str(ROOT / "scripts"))
 from gen_i18n import generate_keys_header, load_translations
 
@@ -53,19 +55,19 @@ definitions = [
     "XpUiUtilityLayout sampleLayout(GfxRenderer& renderer, const MappedInputManager& mappedInput) {\n"
     + sample + "}",
 ]
-base = read("src/components/themes/BaseTheme.cpp")
+base = theme("BaseTheme.cpp")
 definitions.append("constexpr int HEADER_STATUS_TOP = 10, HEADER_STATUS_HEIGHT = 20, HEADER_STATUS_EDGE_INSET = 22;")
 for signature in ("bool BaseTheme::buttonHintsHidden(", "int headerBandTopShift(", "void BaseTheme::drawHintLabel(", "int BaseTheme::headerStatusInset(",
                   "void BaseTheme::applyHeaderStatus(", "freeink::ui::Rect BaseTheme::headerBand(",
                   "static inline freeink::ui::Rect configureHeader("):
     definitions.append(definition(base, signature).replace("BaseTheme::", ""))
 for path, owner, method, renamed in (
-    ("src/components/themes/BaseTheme.cpp", "BaseTheme", "drawHeader", "nativeHeader"),
-    ("src/components/themes/BaseTheme.cpp", "BaseTheme", "drawButtonHints", "nativeBaseHints"),
-    ("src/components/themes/lyra/LyraTheme.cpp", "LyraTheme", "drawButtonHints", "nativeLyraHints"),
-    ("src/components/themes/roundedraff/RoundedRaffTheme.cpp", "RoundedRaffTheme", "drawButtonHints", "nativeRoundedHints"),
+    ("components/themes/BaseTheme.cpp", "BaseTheme", "drawHeader", "nativeHeader"),
+    ("components/themes/BaseTheme.cpp", "BaseTheme", "drawButtonHints", "nativeBaseHints"),
+    ("components/themes/lyra/LyraTheme.cpp", "LyraTheme", "drawButtonHints", "nativeLyraHints"),
+    ("components/themes/roundedraff/RoundedRaffTheme.cpp", "RoundedRaffTheme", "drawButtonHints", "nativeRoundedHints"),
 ):
-    body = definition(read(path), "void " + owner + "::" + method + "(")
+    body = definition(parent(path), "void " + owner + "::" + method + "(")
     body = body.replace(owner + "::" + method, renamed)
     definitions.append(re.sub(r"\)\s+const\s*\{", ") {", body, count=1))
 definitions.append("""
@@ -121,4 +123,5 @@ output = Path(sys.argv[1])
 # The host Rust archive uses all keys; the ignored firmware header may be stripped.
 languages, names, tags, keys, *_ = load_translations(str(ROOT / "lib/I18n/translations"))
 generate_keys_header(languages, names, tags, keys, str(output.with_name("percent_i18n_keys.h")))
+template = template.replace("@THEME_HEADERS@", declarations())
 output.write_text(template.replace("@DRAWING@", "\n".join(definitions)))

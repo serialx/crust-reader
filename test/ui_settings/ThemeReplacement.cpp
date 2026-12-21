@@ -17,6 +17,7 @@ namespace {
 std::mutex renderMutex;
 std::binary_semaphore writerQueued{0}, releaseWriter{0}, nextFrameYielded{0};
 thread_local bool holdWriter = false;
+thread_local bool renderLocked = false;
 struct RenderLock {
   std::unique_lock<std::mutex> guard;
   RenderLock() : guard(renderMutex, std::defer_lock) {
@@ -25,7 +26,9 @@ struct RenderLock {
       releaseWriter.acquire();
     }
     guard.lock();
+    renderLocked = true;
   }
+  ~RenderLock();
 };
 struct CrossPointSettings {
   enum UI_THEME { CLASSIC, LYRA, THREE, ROUNDED };
@@ -71,12 +74,17 @@ struct UITheme {
       std::fputs("theme invalidation during footer borrow (before destruction)\n", stderr);
       std::_Exit(42);
     }
+    assert(renderLocked && changingTheme.load());
     current = std::make_unique<Theme>(value);
   }
   void reload() { setTheme(static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme)); }
   void changeTheme(CrossPointSettings::UI_THEME);
 #include "pending.inc"
 };
+RenderLock::~RenderLock() {
+  if (holdWriter) assert(!UITheme::getInstance().changingTheme.load());
+  renderLocked = false;
+}
 #include "request.inc"
 #define GUI (*UITheme::getInstance().current)
 struct PreparedHeader {
@@ -206,6 +214,7 @@ void render(int expected, bool edit) {
       // The confirmed popup closed before the writer waited for this frame.
       // A late Confirm must neither reapply the choice nor enqueue a repaint.
       assert(UITheme::getInstance().themeChangePending());
+      assert(!section.optionPopup.active.load());
       assert(!section.optionPopup.handleButtons(false, false, true, false, [] { std::abort(); }));
       assert(SETTINGS.uiTheme == 1 && GUI.kind == expected);
     }

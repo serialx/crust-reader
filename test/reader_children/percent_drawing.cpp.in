@@ -24,9 +24,7 @@
 
 #include "Trace.h"
 #include "components/UIScale.h"
-#include "components/themes/BaseTheme.h"
-#include "components/themes/lyra/LyraTheme.h"
-#include "components/themes/roundedraff/RoundedRaffTheme.h"
+@THEME_HEADERS@
 
 namespace fui = freeink::ui;
 void textGoldenGlyph(const EpdFontFamily&, uint32_t, int, int, EpdFontFamily::Style) {}

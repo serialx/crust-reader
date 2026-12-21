@@ -1,13 +1,15 @@
-"""Extract production popup painters, metrics, and facts without copying policy."""
+"""Compare the parent popup painters and metrics with the live facts reader and Rust painter."""
 from pathlib import Path
 import re
 import sys
 
 root, out = map(Path, sys.argv[1:])
+sys.path.insert(0, str(root / "test"))
+from theme_oracle import theme as parent_theme
 sys.path.insert(0, str(root / 'test/reader_lifecycle'))
 from test_popup_resource import definition, native_leaf
-source = (root / 'src/components/themes/BaseTheme.cpp').read_text()
-header = (root / 'src/components/themes/BaseTheme.h').read_text()
+source = parent_theme("BaseTheme.cpp")
+header = parent_theme("BaseTheme.h")
 fields = re.findall(r'^  (?:int|float|bool) (popup\w+);', header, re.M)
 parts = ['struct ThemeMetrics {']
 for field in fields:
@@ -15,7 +17,7 @@ for field in fields:
 parts.append('};')
 for name, file in [('base', 'BaseTheme.h'), ('lyra', 'lyra/LyraTheme.h'),
                    ('rounded', 'roundedraff/RoundedRaffTheme.h')]:
-    s = (root / 'src/components/themes' / file).read_text()
+    s = parent_theme(file)
     values = [re.search(r'\.' + f + r'\s*=\s*([^,]+),', s).group(1) for f in fields]
     parts.append('static const ThemeMetrics '+name+'Metrics{'+','.join(values)+'};')
 parts += ['struct Rect {int x,y,width,height;};',

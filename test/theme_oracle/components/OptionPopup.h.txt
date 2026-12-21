@@ -1,0 +1,34 @@
+bool handleButtons(const bool previous, const bool next, const bool confirm, const bool back,
+                     const std::function<void()>& requestUpdate) {
+    if (!active.load()) return false;
+    const int count = static_cast<int>(ownedStrings.size());
+    if (previous) {
+      selectedIndex.store((selectedIndex.load() - 1 + count) % count);
+      pendingScroll = 0;
+      followSelection = true;
+      requestUpdate();
+      return true;
+    } else if (next) {
+      selectedIndex.store((selectedIndex.load() + 1) % count);
+      pendingScroll = 0;
+      followSelection = true;
+      requestUpdate();
+      return true;
+    } else if (confirm) {
+      confirmSelection();
+      requestUpdate();
+      return true;
+    } else if (back) {
+      active.store(false);
+      requestUpdate();
+      return true;
+    }
+    return true;
+  }
+
+void confirmSelection() {
+    active = false;
+    // A selection can open another popup, for example to display an error.
+    auto callback = std::move(onSelectCallback);
+    if (callback) callback(selectedIndex.load());
+  }

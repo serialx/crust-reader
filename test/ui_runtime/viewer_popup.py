@@ -7,15 +7,9 @@ import tempfile
 
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "test/reader_lifecycle"))
-from test_popup_resource import closing_brace
-
-theme = (root / "src/components/themes/BaseTheme.cpp").read_text()
-
-
-def definition(signature):
-    start = theme.index(signature)
-    return theme[start:closing_brace(theme, theme.index("{", start)) + 1]
-
+from test_popup_resource import definition
+sys.path.insert(0, str(root / "test"))
+from theme_oracle import theme
 
 code = r"""
 #include <cassert>
@@ -63,7 +57,7 @@ struct RenderLock {
 struct Display { bool usesBandPath() const { return band; } } display;
 bool restorePopupUnderlay(GfxRenderer&, const PresentationSource*) { assert(false); return false; }
 bool presentTransientPopup(GfxRenderer&,const PopupRequest&) { ++transient; return false; }
-""" + definition("bool drawSourcePopup(") + "\n" + definition('extern "C" bool xp_native_popup_band(') + r"""
+@POPUP@
 int main() {
   for (bool b : {false,true}) for (bool h : {false,true})
   for (bool p : {false,true}) for (bool a : {false,true}) {
@@ -88,8 +82,20 @@ int main() {
 }
 """
 
-with tempfile.TemporaryDirectory() as scratch:
-    executable = Path(scratch) / "popup"
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-x", "c++", "-", "-o", executable],
-                   text=True, input=code, check=True)
-    subprocess.run([executable], check=True)
+
+def exercise(source):
+    methods = definition(source, "bool drawSourcePopup(") + "\n" + definition(
+        source, 'extern "C" bool xp_native_popup_band(')
+    with tempfile.TemporaryDirectory() as scratch:
+        executable = Path(scratch) / "popup"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-x", "c++", "-", "-o", executable],
+                       text=True, input=code.replace("@POPUP@", methods), check=True)
+        subprocess.run([executable], check=True)
+
+
+exercise(theme("BaseTheme.cpp"))
+live = root / "src/components/themes/BaseTheme.cpp"
+if live.exists():
+    source = live.read_text()
+    if "bool drawSourcePopup(" in source and "bool xp_native_popup_band(" in source:
+        exercise(source)

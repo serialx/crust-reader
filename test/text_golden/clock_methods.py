@@ -3,10 +3,12 @@ from pathlib import Path
 import sys
 
 root, output = map(Path, sys.argv[1:])
+sys.path.insert(0, str(root / "test"))
+from theme_oracle import theme as parent_theme
 sys.path.insert(0, str(root / "test/reader_lifecycle"))
 from extract import definition
 
-theme = (root / "src/components/themes/BaseTheme.cpp").read_text()
+theme = parent_theme("BaseTheme.cpp")
 services = (root / "src/activities/RustHeader.cpp").read_text()
 output.with_name("header_services.inc").write_text(services[services.index("const XpHeaderServices XP_HEADER_SERVICES"):services.rindex("#endif")])
 parts = [definition(theme, "bool BaseTheme::buttonHintsHidden(").replace("BaseTheme::", "")]
@@ -21,7 +23,7 @@ for method in ("drawHelpText", "drawSubHeader"):
 theme_footers = [definition(theme, "Rect BaseTheme::popupBounds("),
                  definition(theme, "void BaseTheme::paintPopup(")]
 for folder, theme_type in (("lyra", "LyraTheme"), ("roundedraff", "RoundedRaffTheme")):
-    source = (root / "src/components/themes" / folder / (theme_type + ".cpp")).read_text()
+    source = parent_theme(f"{folder}/{theme_type}.cpp")
     signatures = ["void " + theme_type + "::drawButtonHints("]
     if theme_type == "LyraTheme":
         signatures.append("void LyraTheme::drawSubHeader(")

@@ -66,6 +66,7 @@ add_test(NAME reader_chapter_native_parity
 if(NOT TARGET TextGolden)
   add_subdirectory(${REPO_ROOT}/test/text_golden ${CMAKE_BINARY_DIR}/text_golden)
 endif()
+include(../theme_oracle/inputs.cmake)
 set(READER_PERCENT_DRAWING ${CMAKE_CURRENT_BINARY_DIR}/percent_drawing.cpp)
 file(GLOB READER_DRAWING_TRANSLATIONS CONFIGURE_DEPENDS ${REPO_ROOT}/lib/I18n/translations/*.yaml)
 add_custom_command(OUTPUT ${READER_PERCENT_DRAWING} ${CMAKE_CURRENT_BINARY_DIR}/percent_i18n_keys.h
@@ -80,9 +81,7 @@ add_custom_command(OUTPUT ${READER_PERCENT_DRAWING} ${CMAKE_CURRENT_BINARY_DIR}/
     ${REPO_ROOT}/src/activities/reader/ReaderChromeListActivity.cpp
     ${REPO_ROOT}/test/ui_runtime/native_oracle/ReaderThemeSampling.txt
     ${REPO_ROOT}/test/ui_runtime/native_oracle/manifest.json
-    ${REPO_ROOT}/src/components/themes/BaseTheme.cpp
-    ${REPO_ROOT}/src/components/themes/lyra/LyraTheme.cpp
-    ${REPO_ROOT}/src/components/themes/roundedraff/RoundedRaffTheme.cpp
+    ${THEME_ORACLE_INPUTS}
   VERBATIM)
 get_target_property(READER_DRAWING_SOURCES TextGolden SOURCES)
 list(FILTER READER_DRAWING_SOURCES EXCLUDE REGEX "TextGolden.cpp$")
@@ -137,9 +136,7 @@ add_custom_command(OUTPUT ${READER_CLIPPING_DRAWING}
     ../ui_utility/native_oracle/UtilityActivity.cpp.txt ../ui_utility/native_oracle/manifest.json
     ${REPO_ROOT}/src/components/UiAppHelpers.h ${REPO_ROOT}/src/components/UiSliderDialog.h
     ${REPO_ROOT}/src/components/UIThemeTokens.h ${READER_DRAWING_TRANSLATIONS}
-    ${REPO_ROOT}/src/components/themes/BaseTheme.cpp
-    ${REPO_ROOT}/src/components/themes/lyra/LyraTheme.cpp
-    ${REPO_ROOT}/src/components/themes/roundedraff/RoundedRaffTheme.cpp
+    ${THEME_ORACLE_INPUTS}
   VERBATIM)
 add_executable(ReaderClippingDrawing ${READER_CLIPPING_DRAWING} ${READER_DRAWING_SOURCES}
   ${CMAKE_BINARY_DIR}/text_golden/instrumented/RustUiRenderer.cpp
@@ -173,9 +170,7 @@ add_custom_command(OUTPUT ${READER_BOOKMARK_DRAWING}
     ../ui_utility/native_oracle/UtilityActivity.cpp.txt ../ui_utility/native_oracle/manifest.json
     ${REPO_ROOT}/src/components/UiAppHelpers.h ${REPO_ROOT}/src/components/UiSliderDialog.h
     ${REPO_ROOT}/src/components/UIThemeTokens.h ${READER_DRAWING_TRANSLATIONS}
-    ${REPO_ROOT}/src/components/themes/BaseTheme.cpp
-    ${REPO_ROOT}/src/components/themes/lyra/LyraTheme.cpp
-    ${REPO_ROOT}/src/components/themes/roundedraff/RoundedRaffTheme.cpp
+    ${THEME_ORACLE_INPUTS}
   VERBATIM)
 add_executable(ReaderBookmarkDrawing ${READER_BOOKMARK_DRAWING} ${READER_DRAWING_SOURCES}
   ${CMAKE_BINARY_DIR}/text_golden/instrumented/RustUiRenderer.cpp

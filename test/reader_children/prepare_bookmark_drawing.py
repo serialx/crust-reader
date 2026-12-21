@@ -10,6 +10,8 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / 'reader_lifecycle'))
 from oracle_sources import native_text
+sys.path.insert(0, str(ROOT / "test"))
+from theme_oracle import theme
 from extract import definition
 
 output = Path(sys.argv[1])
@@ -36,7 +38,7 @@ entry = (ROOT/'test/bookmark_bytes/native_oracle'/record['snapshot']).read_bytes
 assert len(entry) == record['bytes'] and hashlib.sha256(entry).hexdigest() == record['sha256']
 setup = '\n'.join([
     definition(native_text('src/components/UiAppHelpers.h'), 'inline freeink::ui::BitmapRef listIconFor('),
-    definition(native_text('src/components/themes/BaseTheme.cpp'), 'void BaseTheme::drawHelpText(').replace('BaseTheme::', 'Gui::'),
+    definition(theme('BaseTheme.cpp'), 'void BaseTheme::drawHelpText(').replace('BaseTheme::', 'Gui::'),
     definition(entry.decode(), 'struct BookmarkEntry {') + ';',
     definition(header, 'struct ReaderChromeRow {') + ';',
     definition(header, 'class ReaderChromeCommands {') + ';',

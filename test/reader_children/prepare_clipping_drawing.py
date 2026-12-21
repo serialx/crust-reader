@@ -9,6 +9,8 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / 'reader_lifecycle'))
 from oracle_sources import native_text
+sys.path.insert(0, str(ROOT / "test"))
+from theme_oracle import theme
 from extract import definition
 
 output = Path(sys.argv[1])
@@ -35,7 +37,7 @@ clipping = native_text('src/activities/reader/EpubReaderClippingListActivity.cpp
 leaves = (ROOT / 'src/activities/reader/RustEpubResources.cpp').read_text()
 definitions = [
     definition(native_text('src/components/UiAppHelpers.h'), 'inline freeink::ui::BitmapRef listIconFor('),
-    definition(native_text('src/components/themes/BaseTheme.cpp'), 'void BaseTheme::drawHelpText(').replace('BaseTheme::', 'Gui::'),
+    definition(theme('BaseTheme.cpp'), 'void BaseTheme::drawHelpText(').replace('BaseTheme::', 'Gui::'),
     definition(header, 'struct ReaderChromeRow {') + ';',
     definition(header, 'class ReaderChromeCommands {') + ';',
     definition(shared, 'bool ReaderChromeCommands::reserve('),

@@ -10,6 +10,7 @@ endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(FONT_SDK ${REPO_ROOT}/freeink-sdk/libs/font/FreeInkFont)
 file(GLOB FT_SOURCES ${FONT_SDK}/src/freetype/*.c)
+include(../theme_oracle/inputs.cmake)
 set(INSTRUMENTED ${CMAKE_CURRENT_BINARY_DIR}/instrumented)
 # Components include the core by relative path, so keep the SDK header tree together.
 set(UI_HEADERS ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/include)
@@ -19,9 +20,10 @@ list(REMOVE_ITEM ui_headers FreeInkUICore.h)
 foreach(header IN LISTS ui_headers)
   configure_file(${UI_HEADERS}/${header} ${OBSERVED_UI}/${header} COPYONLY)
 endforeach()
-add_custom_command(OUTPUT ${OBSERVED_UI}/FreeInkUICore.h ${INSTRUMENTED}/PreparedHeader.cpp ${INSTRUMENTED}/EpdFont.cpp ${INSTRUMENTED}/PreparedScreenText.cpp ${INSTRUMENTED}/GfxRenderer.cpp ${INSTRUMENTED}/GfxRenderer.h ${INSTRUMENTED}/RustUiRenderer.cpp
+add_custom_command(OUTPUT ${INSTRUMENTED}/ParentHeader.h ${INSTRUMENTED}/ParentHeader.cpp
+  ${OBSERVED_UI}/FreeInkUICore.h ${INSTRUMENTED}/PreparedHeader.cpp ${INSTRUMENTED}/EpdFont.cpp ${INSTRUMENTED}/PreparedScreenText.cpp ${INSTRUMENTED}/GfxRenderer.cpp ${INSTRUMENTED}/GfxRenderer.h ${INSTRUMENTED}/RustUiRenderer.cpp
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/instrument.py ${REPO_ROOT} ${INSTRUMENTED}
-  DEPENDS instrument.py ${UI_HEADERS}/FreeInkUICore.h ${REPO_ROOT}/src/components/PreparedHeader.cpp ${REPO_ROOT}/lib/EpdFont/EpdFont.cpp ${REPO_ROOT}/lib/GfxRenderer/PreparedScreenText.cpp ${REPO_ROOT}/lib/GfxRenderer/RustUiRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.h
+  DEPENDS instrument.py ${UI_HEADERS}/FreeInkUICore.h ${THEME_ORACLE_INPUTS} ${REPO_ROOT}/lib/EpdFont/EpdFont.cpp ${REPO_ROOT}/lib/GfxRenderer/PreparedScreenText.cpp ${REPO_ROOT}/lib/GfxRenderer/RustUiRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.cpp ${REPO_ROOT}/lib/GfxRenderer/GfxRenderer.h
   VERBATIM)
 include(../cmake/golden_fonts.cmake)
 add_executable(TextGolden TextGolden.cpp ${INSTRUMENTED}/GfxRenderer.cpp
@@ -89,14 +91,13 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAK
   ${CMAKE_CURRENT_BINARY_DIR}/presentation_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/simple_owners.inc ${CMAKE_CURRENT_BINARY_DIR}/app_keyboard.inc ${CMAKE_CURRENT_BINARY_DIR}/splash_owner.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/clock_methods.py ${REPO_ROOT}
           ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
-  DEPENDS clock_methods.py ${REPO_ROOT}/src/activities/RustHeader.cpp ${REPO_ROOT}/src/components/ScreenHeaderBands.cpp ${REPO_ROOT}/src/components/themes/lyra/LyraTheme.cpp
-          ${REPO_ROOT}/src/components/themes/roundedraff/RoundedRaffTheme.cpp ${REPO_ROOT}/test/keyboard_oracle/layout_instrument.py
+  DEPENDS clock_methods.py ${REPO_ROOT}/src/activities/RustHeader.cpp ${REPO_ROOT}/src/components/ScreenHeaderBands.cpp
+          ${THEME_ORACLE_INPUTS} ${REPO_ROOT}/test/keyboard_oracle/layout_instrument.py
           ${REPO_ROOT}/src/activities/util/KeyboardEntryActivity.cpp ${REPO_ROOT}/src/activities/util/KeyboardLayoutSet.h ${REPO_ROOT}/src/activities/RustActivityAdapter.cpp
           ${REPO_ROOT}/test/ui_settings/native_oracle/SettingsUiActivity.cpp.txt ${REPO_ROOT}/src/components/SimpleScreenPresentation.h
-          ${REPO_ROOT}/src/components/SimpleScreenPresentation.cpp ${CMAKE_CURRENT_SOURCE_DIR}/sync_row.inc
-          ${REPO_ROOT}/src/components/themes/BaseTheme.cpp VERBATIM)
+          ${REPO_ROOT}/src/components/SimpleScreenPresentation.cpp ${CMAKE_CURRENT_SOURCE_DIR}/sync_row.inc VERBATIM)
 add_executable(ClockRolloverPixels ClockRolloverPixels.cpp ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
-  ${REPO_ROOT}/src/components/PreparedHeader.cpp ${TEXT_GOLDEN_SOURCES}
+  ${INSTRUMENTED}/ParentHeader.cpp ${TEXT_GOLDEN_SOURCES}
   ${INSTRUMENTED}/RustUiRenderer.cpp ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
 target_sources(ClockRolloverPixels PRIVATE ${PREPARED_TEXT_SOURCES})
 target_include_directories(ClockRolloverPixels PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${REPO_ROOT}/freeink-sdk/libs/assets/Icons/include
@@ -210,9 +211,7 @@ add_test(NAME LibraryHeaderPixels COMMAND ${Python3_EXECUTABLE} ${LIBRARY_HEADER
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/status_spec.inc ${CMAKE_CURRENT_BINARY_DIR}/status_native.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/status_methods.py ${REPO_ROOT} ${CMAKE_CURRENT_BINARY_DIR}
   DEPENDS status_methods.py ${REPO_ROOT}/test/reader_lifecycle/test_popup_resource.py
-    ${REPO_ROOT}/src/components/PreparedStatusPreview.h
-    ${REPO_ROOT}/src/CrossPointSettings.h ${REPO_ROOT}/src/components/themes/BaseTheme.cpp
-    ${REPO_ROOT}/src/components/themes/lyra/LyraTheme.cpp ${REPO_ROOT}/src/components/UITheme.cpp
+    ${THEME_ORACLE_INPUTS} ${REPO_ROOT}/src/CrossPointSettings.h
     ${REPO_ROOT}/src/activities/reader/RustEpubResources.cpp ${REPO_ROOT}/src/components/StatusLayout.h VERBATIM)
 add_executable(ReaderStatusPixels StatusPixels.cpp ${TEXT_GOLDEN_SOURCES}
   ${CMAKE_CURRENT_BINARY_DIR}/status_spec.inc ${CMAKE_CURRENT_BINARY_DIR}/status_native.inc)
@@ -229,13 +228,12 @@ add_test(NAME ReaderStatusPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_S
 add_test(NAME ReaderStatusDispatch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/status_dispatch.py
   ${REPO_ROOT})
 
-# Same production native painter as oracle, including theme metric extraction.
+# Parent native painter and metrics, current facts reader.
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/popup_native.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/popup_methods.py ${REPO_ROOT}
     ${CMAKE_CURRENT_BINARY_DIR}/popup_native.inc
   DEPENDS popup_methods.py ${REPO_ROOT}/test/reader_lifecycle/test_popup_resource.py
-    ${REPO_ROOT}/src/components/themes/BaseTheme.cpp ${REPO_ROOT}/src/components/themes/BaseTheme.h
-    ${REPO_ROOT}/src/components/themes/lyra/LyraTheme.h ${REPO_ROOT}/src/components/themes/roundedraff/RoundedRaffTheme.h
+    ${THEME_ORACLE_INPUTS}
     ${REPO_ROOT}/src/activities/RustAppResources.cpp VERBATIM)
 add_executable(ReaderPopupPixels PopupPixels.cpp ${TEXT_GOLDEN_SOURCES} ${CMAKE_CURRENT_BINARY_DIR}/popup_native.inc)
 target_include_directories(ReaderPopupPixels BEFORE PRIVATE status_stubs ${CMAKE_CURRENT_BINARY_DIR})

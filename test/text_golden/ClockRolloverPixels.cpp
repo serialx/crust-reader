@@ -6,8 +6,8 @@
 #include <xp_hal.h>
 
 #include "BandComparison.h"
+#include "ParentHeader.h"
 #include "components/HeaderBackTapTarget.h"
-#include "components/PreparedHeader.h"
 #include "components/UIScale.h"
 #include "components/icons/headerIcons.h"
 

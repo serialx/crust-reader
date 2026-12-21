@@ -3,6 +3,8 @@ import pathlib
 import sys
 
 root, out = map(pathlib.Path, sys.argv[1:])
+sys.path.insert(0, str(root / "test"))
+from theme_oracle import declarations, parent
 out.mkdir(parents=True, exist_ok=True)
 source = (root / 'lib/GfxRenderer/GfxRenderer.cpp').read_text()
 source = source.replace('#include "../Memory/Memory.h"', '#include <Memory.h>')
@@ -20,8 +22,13 @@ sdk = out / 'freeink-ui'
 sdk.mkdir(exist_ok=True)
 (sdk / 'FreeInkUICore.h').write_text(compare + '#include "ScreenHeap.h"\n#endif\n' + core)
 
-# ThemeTextPixels can exercise wrapped measurement on the production header's frame.
-header_paint = (root / 'src/components/PreparedHeader.cpp').read_text()
+# Keep the parent types local to the two standalone header fixtures.
+header = parent("components/PreparedHeader.h").replace('#include "themes/BaseTheme.h"', declarations())
+(out / 'ParentHeader.h').write_text(header)
+header_paint = parent("components/PreparedHeader.cpp")
+header_paint = header_paint.replace('#include "PreparedHeader.h"', '#include "ParentHeader.h"')
+header_paint = header_paint.replace('#include "UIScale.h"', '#include "components/UIScale.h"')
+(out / 'ParentHeader.cpp').write_text(header_paint)
 anchor = '  fui::header(frame, band, props);'
 assert header_paint.count(anchor) == 1
 header_paint = header_paint.replace(anchor, '  testWrappedHeader(frame.target());\n' + anchor)

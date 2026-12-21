@@ -1,0 +1,28 @@
+runtime.render_lock = []() -> void* {
+    const auto mutex = activityManager.renderingMutex;
+    const bool locked = xSemaphoreTake(mutex, portMAX_DELAY) == pdTRUE;
+    assert(locked && "Blocking render lock acquisition failed");
+    return mutex;
+  }
+
+void ActivityManager::renderTaskLoop() {
+  registerLogRenderTask();
+  while (true) {
+    const auto requests = ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    while (UITheme::getInstance().themeChangePending()) vTaskDelay(1);
+    {
+      RenderLock lock;
+      HalPowerManager::Lock powerLock;
+      display.setInverted(SETTINGS.screenInverted != 0);
+      XpAppRenderToken token{&lock};
+      renderRequested(&token, requests);
+      TaskHandle_t waiter = nullptr;
+      taskENTER_CRITICAL(&activityManagerSpinlock);
+      waiter = waitingTaskHandle;
+      waitingTaskHandle = nullptr;
+      taskEXIT_CRITICAL(&activityManagerSpinlock);
+      if (waiter) xTaskNotify(waiter, 1, eIncrement);
+    }
+    drainLogs();
+  }
+}

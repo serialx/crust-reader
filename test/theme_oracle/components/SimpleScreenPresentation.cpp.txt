@@ -1,0 +1,45 @@
+void SimpleScreenPresentation::paintChrome(const XpUiCommand& command, XpUiRect clip) {
+  if (command.resource == headerId) {
+    if (!header) return;
+    if (!headerCaptured) {
+      if (buffered) return;
+      if (!headerTitle && GUI.homeThemeKind() == 3) {
+        header.reset();
+        return;
+      }
+      const auto r = command.rect;
+      header->capture(renderer, Rect{r.x, r.y, r.w, r.h}, headerTitle, headerSubtitle, headerBackButton);
+      headerCaptured = true;
+    }
+    header->paint(renderer);
+    return;
+  }
+  if (command.resource == footerId) {
+    if (!footerTheme && buffered) return;
+    const auto previous = renderer.getClipRect();
+    if (portraitFooterClip) {
+      const int w = renderer.getScreenWidth(), h = renderer.getScreenHeight();
+      switch (renderer.getOrientation()) {
+        case GfxRenderer::Portrait:
+          break;
+        case GfxRenderer::LandscapeClockwise:
+          clip = {clip.y, static_cast<int16_t>(w - clip.x - clip.w), clip.h, clip.w};
+          break;
+        case GfxRenderer::PortraitInverted:
+          clip = {static_cast<int16_t>(w - clip.x - clip.w), static_cast<int16_t>(h - clip.y - clip.h), clip.w, clip.h};
+          break;
+        case GfxRenderer::LandscapeCounterClockwise:
+          clip = {static_cast<int16_t>(h - clip.y - clip.h), clip.x, clip.h, clip.w};
+          break;
+      }
+      renderer.setClipRect(clip.x, clip.y, clip.w, clip.h);
+    }
+    if (!footerTheme) {
+      hints = footer.labels(footer.owner);
+      footerTheme = &GUI;
+    }
+    footerTheme->drawButtonHints(renderer, hints.btn1, hints.btn2, hints.btn3, hints.btn4);
+    if (portraitFooterClip) renderer.setClipRect(previous[0], previous[1], previous[2], previous[3]);
+    return;
+  }
+}

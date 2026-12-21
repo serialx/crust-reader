@@ -244,12 +244,17 @@ int main() {
         compareBands(scene, expected, orientation);
         compareChromeBands(renderer, display, scene, paint, 1, 2, "Keyboard");
       }
+  enum class Cursor { Insert, Middle, Start, End };
+  constexpr std::array standard{Cursor::Insert, Cursor::Middle};
+  constexpr std::array endpoints{Cursor::Start, Cursor::End};
+  // Force wrapping even with masked glyphs in landscape. Keep the last line visible.
+  constexpr int narrowSize = 24;
   unsigned cases = 0;
   for (int orientation = 0; orientation < 4; ++orientation)
     for (int centered = 0; centered < 2; ++centered)
       for (int mode = 0; mode < 3; ++mode)
-        for (int size : {0, 64, 1024, 3000, 5000, -1, -2, -3})
-          for (int cursor : {0, 1}) {
+        for (int size : {0, 64, 1024, 3000, 5000, -1, -2, -3, narrowSize})
+          for (Cursor cursor : size == narrowSize ? endpoints : standard) {
             renderer.setOrientation(static_cast<GfxRenderer::Orientation>(orientation));
             renderer.setClipRect(0, 0, renderer.getScreenWidth(), renderer.getScreenHeight());
             XpUiKeyboardViewLayout l{};
@@ -262,7 +267,7 @@ int main() {
             l.key_height = 56;
             l.hints_height = 40;
             l.key_spacing = 6;
-            l.text_percent = 80;
+            l.text_percent = size == narrowSize ? 25 : 80;
             l.field_normal = 2;
             l.field_cursor = 3;
             l.field_end = -1;
@@ -281,8 +286,10 @@ int main() {
             }
             if (size == -2) old.text = "שלום אבג 12 abc";
             if (size == -3) old.text = "مرحبا بالعالم 12 abc";
-            old.cursorMode = cursor;
-            old.cursorPos = cursor ? old.text.size() / 2 : old.text.size();
+            old.cursorMode = cursor != Cursor::Insert;
+            old.cursorPos = old.text.size();
+            if (cursor == Cursor::Middle) old.cursorPos /= 2;
+            if (cursor == Cursor::Start) old.cursorPos = 0;
             while (old.cursorPos > 0 && old.cursorPos < old.text.size() &&
                    (uint8_t(old.text[old.cursorPos]) & 0xc0) == 0x80)
               --old.cursorPos;
@@ -292,7 +299,7 @@ int main() {
             auto& arena = *owner.arena;
             xp_ui_keyboard_init(&arena.snapshot, old.text.size(), 0, mode, 1, 0);
             arena.snapshot.cursor = old.cursorPos;
-            arena.snapshot.cursor_mode = cursor;
+            arena.snapshot.cursor_mode = old.cursorMode;
             arena.raw.grow(old.text.size() + 1);
             arena.display.grow(old.text.size() + 1);
             memcpy(arena.raw.data.get(), old.text.c_str(), old.text.size() + 1);
@@ -319,11 +326,11 @@ int main() {
             assert(renderer.drawUiScene(scene, &paint));
             if (display.pixels != expected) {
               printf("field mismatch orientation=%d centered=%d mode=%d size=%d cursor=%d longest=%u\n", orientation,
-                     centered, mode, size, cursor, longest);
+                     centered, mode, size, static_cast<int>(cursor), longest);
               fflush(stdout);
               return 1;
             }
-            if (size == 3000 || size == 5000 || size < 0) {
+            if (size == 3000 || size == 5000 || size < 0 || size == narrowSize) {
               compareBands(scene, expected, orientation);
             }
             ++cases;

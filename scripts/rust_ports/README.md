@@ -167,7 +167,7 @@ The linked-image audit and manual runtime review are required for final R8b.
 
 ## Native remainder
 
-The default-X3 lock has 829 pairs in `ports.lock` and 326 dynamic slots in
+The default-X3 lock has 829 pairs in `ports.lock` and 322 dynamic slots in
 `dynamic.lock`. `Legacy.create` has no entries. Recent confirmed steps retired
 open entries as follows:
 
@@ -247,19 +247,19 @@ provisional exception (`policy.txt:203-204`), the deferred R5 line
 line (`policy.txt:210`) and exact owners such as
 `policy.txt:303,527-530,538,924,947-948`.
 
-Each of the four vtables reaches all 41 pairs through eight hot slots, indexes
-5 to 12 (`dynamic.lock:47-54,55-62,100-107,108-115`). The eight methods are
+Each of the four vtables reaches all 41 pairs through seven hot slots, indexes
+5 to 11 (`dynamic.lock:47-53,54-60,98-104,105-111`). The seven methods are
 `fillBatteryIcon`, `drawButtonHints`, `drawSideButtonHints`, `drawHeader`,
-`drawSubHeader`, `drawPopup`, `fillPopupProgress` and `drawTextField`
-(`src/components/themes/BaseTheme.cpp:96,226,270,527,543,668,681,1012`,
+`drawSubHeader`, `drawPopup` and `fillPopupProgress`
+(`src/components/themes/BaseTheme.cpp:96,226,270,527,543,668,681`,
 `src/components/themes/lyra/LyraTheme.cpp:42,74,109,46`,
-`src/components/themes/roundedraff/RoundedRaffTheme.cpp:32,50`). These slots are
+`src/components/themes/roundedraff/RoundedRaffTheme.cpp:32`). These slots are
 vtable references during theme installation; they do not mean every theme
 change redraws every control.
 
 A port would have to move all four theme classes and their shared text, header,
 footer and popup drawing to Rust, not one screen at a time. Before removing the
-41 pairs or the 32 hot slots, tests would need to cover every screen family,
+41 pairs or the 28 hot slots, tests would need to cover every screen family,
 theme change during render, popup progress and transition replay, text-field
 cursor, battery icon, header and footer layout, built-in, SD and vector fonts,
 both polarities and panel refresh kinds and counts. Hardware checks on X3 and X4

@@ -93,8 +93,6 @@ class RoundedRaffTheme : public BaseTheme {
  public:
   uint8_t homeThemeKind() const override { return 3; }
 
-  void drawTextField(const GfxRenderer& renderer, Rect rect, int textWidth, bool cursorMode = false,
-                     int contentStartX = 0, int contentWidth = 0) const override;
   void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
                        const char* btn4) const override;
 };

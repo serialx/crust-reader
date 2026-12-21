@@ -29,24 +29,6 @@ constexpr int kGuideFontId = SMALL_FONT_ID;  // Closest available to requested 6
 
 }  // namespace
 
-void RoundedRaffTheme::drawTextField(const GfxRenderer& renderer, Rect rect, const int textWidth, bool cursorMode,
-                                     int contentStartX, int contentWidth) const {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
-  const int lineY = rect.y + rect.height + lineHeight + metrics.verticalSpacing;
-  const int thickness = cursorMode ? 3 : 2;
-
-  if (contentWidth > 0) {
-    renderer.drawLine(rect.x + contentStartX, lineY, rect.x + contentStartX + contentWidth - 1, lineY, thickness, true);
-    return;
-  }
-
-  constexpr int hPadding = 8;
-  const int lineW = textWidth + hPadding * 2;
-  const int lineStart = rect.x + (rect.width - lineW) / 2;
-  renderer.drawLine(lineStart, lineY, lineStart + lineW - 1, lineY, thickness, true);
-}
-
 void RoundedRaffTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
                                        const char* btn4) const {
   if (buttonHintsHidden()) {

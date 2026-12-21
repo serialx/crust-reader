@@ -10,6 +10,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from theme_ports import RELOAD, THEMES, last_slots, theme_matrix
+
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
     "ports", ROOT / "scripts/check_rust_ports.py"
@@ -459,6 +461,91 @@ class PortTests(unittest.TestCase):
         self.assertTrue(
             any("new xp_native_bidi_acquire -> xp_bidi_reorder" in e for e in errors)
         )
+
+    def theme_graph(self):
+        # Two slots share an endpoint, one only via policy dispatch. Reload
+        # also reaches a third endpoint without touching the vtable.
+        native = ports.objects(self.native.splitlines())
+        graph, definitions, symbols, tables, _, _ = native
+        root = ("theme.o", ".text.reload")
+        table = ("theme.o", ".rodata.theme")
+        name = THEMES[0]
+        definitions[RELOAD].add(root)
+        definitions[name].add(table)
+        graph[root] = {name, "xp_bidi_workspace_size"}
+        symbols[("theme.o", name)] = (table, 8, 28)
+        tables[table] = [
+            (28, "xp_keyboard_metrics", "R_RISCV_32"),
+            (32, "xp_native_bidi_acquire", "R_RISCV_32"),
+        ]
+        graph[table] = {target for _, target, _ in tables[table]}
+        self.config["dispatch"]["stored"] = ["xp_native_bidi_acquire", "bidi_wrapper"]
+        self.config["dispatch"]["panel"] = ["xp_native_bidi_acquire", "panel"]
+        _, _, errors = ports.analyse(native, self.rust, self.config, self.headers)
+        self.assertEqual(errors, [])
+        return native, self.rust[0], {(name, 5), (name, 6)}, {
+            "xp_bidi_reorder", "xp_panel", "xp_bidi_workspace_size"
+        }
+
+    def test_theme_slots_keep_overlapping_paths_and_direct_reload(self):
+        rows, other = theme_matrix(*self.theme_graph())
+        self.assertEqual(rows, {
+            (THEMES[0], 5): {"xp_bidi_reorder"},
+            (THEMES[0], 6): {"xp_bidi_reorder", "xp_panel"},
+        })
+        self.assertEqual(other, {"xp_bidi_workspace_size"})
+        self.assertEqual(last_slots(rows, other), {
+            "xp_bidi_reorder": 5, "xp_panel": 6, "xp_bidi_workspace_size": "outside"
+        })
+
+    def test_direct_path_prevents_retiring_shared_endpoint(self):
+        native, exports, slots, expected = self.theme_graph()
+        graph, definitions, *_ = native
+        for node in definitions[RELOAD]:
+            graph[node].add("xp_keyboard_metrics")
+        rows, other = theme_matrix(native, exports, slots, expected)
+        self.assertEqual(last_slots(rows, other)["xp_bidi_reorder"], "outside")
+
+    def test_missing_theme_slot_fails_even_when_union_is_unchanged(self):
+        native, exports, slots, expected = self.theme_graph()
+        graph, _, _, tables, _, _ = native
+        table = ("theme.o", ".rodata.theme")
+        _, target, _ = tables[table].pop(0)
+        graph[table].remove(target)
+        with self.assertRaisesRegex(ValueError, "missing theme slots.*BaseTheme.*5"):
+            theme_matrix(native, exports, slots, expected)
+
+    def test_theme_union_rejects_extra_endpoint(self):
+        native, exports, slots, expected = self.theme_graph()
+        graph, definitions, *_ = native
+        for node in definitions["bidi_wrapper"]:
+            graph[node].add("xp_bidi_workspace_align")
+        with self.assertRaisesRegex(ValueError, "extra .*xp_bidi_workspace_align"):
+            theme_matrix(native, exports, slots, expected)
+
+    def test_theme_union_rejects_missing_direct_path(self):
+        native, exports, slots, expected = self.theme_graph()
+        graph, definitions, *_ = native
+        for node in definitions[RELOAD]:
+            graph[node].remove("xp_bidi_workspace_size")
+        with self.assertRaisesRegex(ValueError, "missing .*xp_bidi_workspace_size"):
+            theme_matrix(native, exports, slots, expected)
+
+    def test_detached_theme_table_cannot_supply_missing_paths(self):
+        native, exports, slots, expected = self.theme_graph()
+        graph, definitions, *_ = native
+        for node in definitions[RELOAD]:
+            graph[node].remove(THEMES[0])
+        with self.assertRaisesRegex(ValueError, "unreachable theme table"):
+            theme_matrix(native, exports, slots, expected)
+
+    def test_cold_theme_slot_fails_even_when_union_is_unchanged(self):
+        native, exports, slots, expected = self.theme_graph()
+        graph, definitions, *_ = native
+        for node in definitions["xp_keyboard_metrics"]:
+            graph[node].clear()
+        with self.assertRaisesRegex(ValueError, "cold theme slot.*BaseTheme.*5"):
+            theme_matrix(native, exports, slots, expected)
 
     def test_dispatch_selects_one_table_slot(self):
         self.config["dispatch"]["virtual"] = [

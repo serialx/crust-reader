@@ -309,6 +309,7 @@ add_test(NAME ImageOps COMMAND ${CMAKE_COMMAND} -E env "CXX=${CMAKE_CXX_COMPILER
 add_executable(progress_window progress_window/ProgressWindowTest.cpp)
 add_test(NAME progress_window COMMAND progress_window)
 add_test(NAME replay_ownership_wire COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h3/check.py)
+add_test(NAME replay_ownership_options COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h7/check.py)
 
 xp_test_lanes()
 get_property(suite_dirs DIRECTORY PROPERTY SUBDIRECTORIES)

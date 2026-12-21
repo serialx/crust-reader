@@ -37,8 +37,10 @@ std::unique_ptr<ListBandPresentation> prepareConfirmationFrame(GfxRenderer& rend
     return g == 1 && (h == 1001 || static_cast<Contents*>(p)->text(h));
   };
   auto freeze = [](void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
-    auto& self = *static_cast<Contents*>(p);
-    if (c.resource != 1001) return frame.text(c, clip, self.text(c.resource));
+    if (c.resource != 1001) {
+      const auto& self = *static_cast<Contents*>(p);
+      return frame.text(c, clip, self.text(c.resource));
+    }
     return frame.stamp(
         [](void* p, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) {
           auto& self = *static_cast<Contents*>(p);

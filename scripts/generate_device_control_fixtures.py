@@ -145,16 +145,20 @@ def make_xtc(path):
     path.write_bytes(header + chapters + b"".join(entries) + b"".join(pages))
 
 
+def pattern_pixels():
+    return bytes(
+        0 if (x < 24 and y < 24) or (y > 40 and x // 16 % 2 == 0) else 255
+        for y in range(96)
+        for x in range(128)
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     root = parser.parse_args().output
     root.mkdir(parents=True, exist_ok=True)
-    pixels = bytes(
-        0 if (x < 24 and y < 24) or (y > 40 and x // 16 % 2 == 0) else 255
-        for y in range(96)
-        for x in range(128)
-    )
+    pixels = pattern_pixels()
     picture = png(128, 96, pixels)
     (root / "pattern.png").write_bytes(picture)
     body = b"".join(

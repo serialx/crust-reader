@@ -86,6 +86,20 @@ def steps_for(group, machine):
     return steps
 
 
+def check_viewer_png(path):
+    from io import BytesIO
+    from PIL import Image
+    from fixtures import viewer_pattern
+
+    # The error page also reports BmpViewer. Check the centered, unscaled pixels in either polarity.
+    with Image.open(path) as panel, Image.open(BytesIO(viewer_pattern())) as pattern:
+        x, y = (panel.width - pattern.width) // 2, (panel.height - pattern.height) // 2
+        body = panel.crop((x, y, x + pattern.width, y + pattern.height)).convert('L')
+        inverted = panel.getpixel((0, 0)) < 128
+        if body.point(lambda v: 255 if (v >= 128) != inverted else 0).tobytes() != pattern.tobytes():
+            raise RuntimeError(f'{path}: expected centered pattern.png')
+
+
 def check_bookmark_save(console):
     # The first page opens the book. Count only paints between the save and the next menu.
     pages = None
@@ -142,6 +156,8 @@ def summarize(run, group, machine, probe=None):
             continue
         sid = screen['id']
         before, shot, after = (by_name[k] for k in ('before-' + sid, sid, 'after-' + sid))
+        if sid == 'png-viewer':
+            check_viewer_png(run / shot['file'])
         if screen['activity'] == 'Sleep' and not any(
                 before['t'] <= r['t'] <= shot['t'] and 'Entering deep sleep' in r['line'] for r in console):
             raise RuntimeError(f'{run}/{sid}: sleep completion missing before capture')

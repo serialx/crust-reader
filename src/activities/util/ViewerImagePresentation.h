@@ -52,7 +52,7 @@ class ViewerImagePresentation {
   bool absolute;
   Packing packing;
   bool invertPixels = false;
-  int written = 0, headerBytes = 0;
+  int pixelBytes = 0, headerBytes = 0;
   std::unique_ptr<uint8_t[]> pixels[CHUNKS];
   std::unique_ptr<uint8_t[]> hints[3];
   bool rasterHints(ViewerRows rows, uint8_t flags, bool monoOnly);

@@ -12,6 +12,7 @@
 #include <xp_hal.h>
 
 #include <cassert>
+#include <fstream>
 #include <map>
 #include <set>
 #include <span>
@@ -294,6 +295,42 @@ void dictionaryCase(bool result) {
   xp_dictionary_rows_drop(rows);
 }
 
+// Exercise the actual decoder and resident sink together. A successful PNG decode
+// alone does not guarantee that the optional packed output was accepted.
+bool viewerPng(const char* path) {
+  std::ifstream file(path, std::ios::binary);
+  struct Context {
+    Bytes png;
+    ResidentPixelOutput* out;
+  } context{Bytes(std::istreambuf_iterator<char>(file), {}), nullptr};
+  auto read = [](void* raw, uint32_t offset, uint8_t* dest, size_t len) -> size_t {
+    const auto& data = static_cast<Context*>(raw)->png;
+    if (offset >= data.size()) return 0;
+    len = std::min(len, data.size() - offset);
+    memcpy(dest, data.data() + offset, len);
+    return len;
+  };
+  uint32_t w, h;
+  assert(xp_png_dimensions(&context, read, context.png.size(), &w, &h));
+  const float scale = std::min({528.f / w, 792.f / h, 1.f});
+  const int width = w * scale, height = h * scale;
+  ViewerImagePresentation image(renderer, 0, 0, width, height, false, ViewerImagePresentation::Packing::Monochrome);
+  assert(image.allocate());
+  context.out = &image.output;
+  XpPngServices io{};
+  io.context = &context;
+  io.size = context.png.size();
+  io.read = read;
+  io.write = [](void* raw, uint32_t op, const uint8_t* bytes, size_t len) {
+    auto& out = *static_cast<Context*>(raw)->out;
+    return out.io(out.context, op, bytes, len);
+  };
+  io.target = [](void*, XpImageTarget*) {};
+  io.progress = [](void*) {};
+  const XpImageConfig config{0, 0, width, height, 528, 792, 0, 0, 1, 1, 0, 0};
+  return xp_png_render(&io, &config, true) && image.complete;
+}
+
 void imageCase() {
   using Packing = ViewerImagePresentation::Packing;
   ViewerImagePresentation image(renderer, 12, 12, 16, 16, warm, warm ? Packing::TwoBit : Packing::Monochrome);
@@ -302,9 +339,10 @@ void imageCase() {
   const uint8_t dimension[] = {16, 0};
   assert(out.io(out.context, 0, nullptr, 0));
   for (int i = 0; i < 2; ++i) assert(out.io(out.context, 1, dimension, 2));
+  Bytes pixels;
   for (int y = 0; y < 16; ++y) {
-    const uint8_t bytes[] = {0x1b, 0xe4, 0x1b, static_cast<uint8_t>(y)};
-    assert(out.io(out.context, 1, bytes, 4));
+    pixels.insert(pixels.end(), {0x1b, 0xe4, 0x1b, static_cast<uint8_t>(y)});
+    assert(out.io(out.context, 1, pixels.data() + y * 4, 4));
   }
   assert(out.io(out.context, 2, nullptr, 0));
   assert(image.captureHints(xp_viewer_packed_rows, 7));
@@ -328,6 +366,18 @@ void imageCase() {
   display.pixels.fill(0);
   assert(image.paintViewer(target.glyphs, 0, xp_viewer_packed_rows));
   assert(before == display.pixels);
+
+  // Repack the same rows, splitting a monochrome byte between calls.
+  assert(out.io(out.context, 0, nullptr, 0));
+  for (int i = 0; i < 2; ++i) assert(out.io(out.context, 1, dimension, 2));
+  assert(out.io(out.context, 1, pixels.data(), 13));
+  assert(!out.io(out.context, 2, nullptr, 0));
+  assert(!out.io(out.context, 1, pixels.data(), pixels.size()));
+  assert(out.io(out.context, 1, pixels.data() + 13, pixels.size() - 13));
+  assert(out.io(out.context, 2, nullptr, 0));
+  display.pixels.fill(0);
+  assert(image.paintViewer(target.glyphs, 0, xp_viewer_packed_rows));
+  assert(before == display.pixels);
   sdGuard::forbidReads(false);
 }
 }  // namespace
@@ -335,6 +385,11 @@ void imageCase() {
 int main(int argc, char** argv) {
   assert(argc == 3);
   const std::string_view owner = argv[1];
+  if (owner == "ViewerPng") {
+    renderer.begin();
+    renderer.setOrientation(GfxRenderer::Portrait);
+    return viewerPng(argv[2]) ? 0 : 1;
+  }
   const bool image = owner == "Image" || owner == "ImageTall";
   const bool reader = owner == "DefinitionReader" || owner == "LookupReader";
   assert(image || owner == "Lookup" || owner == "Definition" || reader);

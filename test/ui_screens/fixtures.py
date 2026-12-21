@@ -67,6 +67,14 @@ def cover_png(path):
                      + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
 
+def viewer_pattern():
+    script = Path(__file__).resolve().parents[2] / 'scripts/generate_device_control_fixtures.py'
+    spec = importlib.util.spec_from_file_location('device_fixtures', script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.png(128, 96, module.pattern_pixels())
+
+
 def prepare(case, kind):
     root = case / 'assets'
     root.mkdir()
@@ -140,6 +148,9 @@ def prepare(case, kind):
             epub(root / 'ZZNext.epub')
             assets.append((root / 'ZZNext.epub', '/'))
         return assets
+    if kind == 'image-png':
+        bitmap(root / 'pattern.bmp')
+        (root / 'pattern.png').write_bytes(viewer_pattern())
     if kind in ('image', 'image-siblings', 'sleep-custom'):
         if kind == 'sleep-custom':
             bitmap(root / 'sleep.bmp')

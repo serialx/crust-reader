@@ -81,31 +81,41 @@ uint8_t* ViewerImagePresentation::row(int index) const {
 
 bool ViewerImagePresentation::writeStream(void* raw, uint32_t op, const uint8_t* bytes, size_t len) {
   auto& self = *static_cast<ViewerImagePresentation*>(raw);
+  const int rowBytes = (self.width + 3) / 4;
   switch (op) {
     case 0:  // Open
-      self.written = self.headerBytes = 0;
+      self.pixelBytes = self.headerBytes = 0;
       self.complete = false;
       return true;
-    case 1:  // The decoder writes two little-endian dimensions, then one packed row at a time.
+    case 1:  // The decoder writes two little-endian dimensions, then packed 2-bit pixels.
       if (self.headerBytes < 4) {
         const int dim = self.headerBytes == 0 ? self.width : self.height;
         if (len != 2 || bytes[0] != (dim & 255) || bytes[1] != (dim >> 8)) return false;
         self.headerBytes += 2;
-      } else {
-        if (self.written >= self.height || len != static_cast<size_t>((self.width + 3) / 4)) return false;
-        auto* dest = self.row(self.written++);
+        return true;
+      }
+      if (len > static_cast<size_t>(rowBytes * self.height - self.pixelBytes)) return false;
+      // Staged writes can span rows or split one. Destination rows can live in separate chunks.
+      while (len) {
+        const int offset = self.pixelBytes % rowBytes;
+        const int count = std::min(rowBytes - offset, static_cast<int>(len));
+        auto* dest = self.row(self.pixelBytes / rowBytes);
         if (self.packing == Packing::Monochrome) {
-          memset(dest, 0, self.stride);
-          for (int x = 0; x < self.width; ++x) {
-            if (((bytes[x / 4] >> (6 - (x % 4) * 2)) & 3) == 3) dest[x / 8] |= 0x80 >> (x % 8);
+          if (offset == 0) memset(dest, 0, self.stride);
+          const int end = std::min(self.width, (offset + count) * 4);
+          for (int x = offset * 4; x < end; ++x) {
+            if (((bytes[x / 4 - offset] >> (6 - (x % 4) * 2)) & 3) == 3) dest[x / 8] |= 0x80 >> (x % 8);
           }
         } else {
-          memcpy(dest, bytes, len);
+          memcpy(dest + offset, bytes, count);
         }
+        self.pixelBytes += count;
+        bytes += count;
+        len -= count;
       }
       return true;
     case 2:
-      self.complete = self.headerBytes == 4 && self.written == self.height;
+      self.complete = self.headerBytes == 4 && self.pixelBytes == rowBytes * self.height;
       return self.complete;
     default:
       self.complete = false;

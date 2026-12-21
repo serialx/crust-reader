@@ -691,20 +691,21 @@
       "status": "shared-implementation",
       "groups": [
         "image",
-        "image-navigation"
+        "image-navigation",
+        "image-png"
       ],
       "reason": "Freezes the image rows and button hints used by the standalone viewer."
     },
     {
       "source": "src/activities/util/ViewerPhysical.cpp",
       "status": "shared-implementation",
-      "groups": ["image", "image-navigation"],
+      "groups": ["image", "image-navigation", "image-png"],
       "reason": "Supplies bitmap input, packed pixels and cover output."
     },
     {
       "source": "src/activities/util/ViewerBands.cpp",
       "status": "shared-implementation",
-      "groups": ["image", "image-navigation"],
+      "groups": ["image", "image-navigation", "image-png"],
       "reason": "Binds the viewer's hint masks and replay source."
     },
     {
@@ -712,7 +713,8 @@
       "status": "captured",
       "groups": [
         "image",
-        "image-navigation"
+        "image-navigation",
+        "image-png"
       ],
       "activity": "BmpViewer"
     },

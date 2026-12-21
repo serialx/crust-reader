@@ -27,3 +27,5 @@ foreach(producer Image ImageTall Lookup LookupReader Definition DefinitionReader
   add_test(NAME SdGlyph${producer}Retained COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/retained/strict.py $<TARGET_FILE:RetainedGlyphs> ${producer})
 endforeach()
+add_test(NAME ViewerPng COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/retained/viewer_png.py $<TARGET_FILE:RetainedGlyphs>)

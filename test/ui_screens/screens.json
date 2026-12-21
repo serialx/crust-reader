@@ -1167,6 +1167,23 @@
       ]
     },
     {
+      "id": "image-png",
+      "fixture": "image-png",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "png-viewer",
+          "activity": "BmpViewer",
+          "steps": [
+            "press:confirm",
+            "press:down",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
       "id": "image",
       "fixture": "image",
       "rotates": false,

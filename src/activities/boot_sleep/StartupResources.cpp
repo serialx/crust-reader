@@ -55,3 +55,32 @@ extern "C" const StartupLeaves XP_STARTUP{
       abort();
     },
 };
+
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+#include "images/Logo120.h"
+
+using Ops = DetachedRows::Operations;
+static_assert(sizeof(PresentationSource) == 8 && alignof(PresentationSource) == 4 &&
+              offsetof(PresentationSource, owner) == 0 && offsetof(PresentationSource, replay) == 4);
+static_assert(sizeof(PresentationRows) == 16 && alignof(PresentationRows) == 4 &&
+              offsetof(PresentationRows, owner) == 0 && offsetof(PresentationRows, paint) == 4 &&
+              offsetof(PresentationRows, popup) == 8 && offsetof(PresentationRows, redrawScratch) == 12);
+static_assert(sizeof(Ops) == 28 && alignof(Ops) == 4 && offsetof(Ops, band) == 0 && offsetof(Ops, release) == 4 &&
+              offsetof(Ops, prepare) == 8 && offsetof(Ops, releasePixels) == 12 && offsetof(Ops, redrawScratch) == 16 &&
+              offsetof(Ops, planBytes) == 20 && offsetof(Ops, allBandsPrepared) == 24);
+static_assert(sizeof(XpDisplaySource) == 24 && alignof(XpDisplaySource) == 4 &&
+              offsetof(XpDisplaySource, struct_size) == 0 && offsetof(XpDisplaySource, ctx) == 4 &&
+              offsetof(XpDisplaySource, scratch) == 8 && offsetof(XpDisplaySource, capacity) == 12 &&
+              offsetof(XpDisplaySource, rows) == 16 && offsetof(XpDisplaySource, width) == 18 &&
+              offsetof(XpDisplaySource, paint) == 20);
+
+extern "C" const uint8_t* xp_native_splash_logo() { return Logo120; }
+
+extern "C" void xp_native_splash_publish(PresentationSource::Replay replay) {
+  renderer.publishPresentation(&renderer, replay);
+}
+
+extern "C" void xp_native_splash_adopt(DetachedRows* out, void* owner, const DetachedRows::Operations* operations) {
+  out->adopt(owner, *operations);
+}
+#endif

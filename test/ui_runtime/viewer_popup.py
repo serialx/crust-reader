@@ -34,7 +34,9 @@ bool held, admitted, prepared, band;
 int transfers, transient, whiteCalls, borrows;
 void refreshPopup(const GfxRenderer&) { ++transfers; }
 bool esp_ptr_in_drom(const void*) { return true; }
-struct BootSplashPresentation { static void replay() {} };
+extern "C" void expectedSplash() {}
+using XpSplashReplay = void (*)();
+struct BootSplashPresentation { static constexpr auto replay = expectedSplash; };
 struct PresentationSource {
   void (*replay)() = nullptr;
   void withPresentationRows(void (*use)(void*,PresentationRows&), void* ctx) const {
@@ -50,6 +52,9 @@ struct PresentationSource {
 } source;
 struct GfxRenderer {
   const PresentationSource* navigationOrigin() const { event('N'); return hasOrigin ? &source : nullptr; }
+  bool isDirectPresentation(const PresentationSource* origin, XpSplashReplay expected) const {
+    return origin && origin->replay == expected;
+  }
   void displayBuffer() const { assert(false); }
   const PresentationSource* presentationSource() const { return hasSource ? &source : nullptr; }
   const PresentationSource* displayedSource() const { return nullptr; }

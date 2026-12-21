@@ -67,10 +67,20 @@ mod app {
     }
 
     #[cfg(candidate)]
+    mod startup {
+        pub mod splash {
+            extern "C" {
+                #[link_name = "expectedSplash"]
+                pub fn xp_splash_replay();
+            }
+        }
+    }
+
+    #[cfg(candidate)]
     pub(super) mod popup {
         extern "C" {
             fn xp_native_book_index_complete();
-            fn xp_native_restore_navigation() -> bool;
+            fn xp_native_restore_navigation(expected: unsafe extern "C" fn()) -> bool;
         }
         include!("popup.rs");
     }

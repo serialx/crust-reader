@@ -19,21 +19,8 @@ def extract(work, root=ROOT):
     (work / "renderer.inc").write_text(gfx[start:gfx.index("#endif", start)])
     simple = (components / "SimpleScreenPresentation.cpp").read_text()
     popup = (components / "PopupPresentation.cpp").read_text()
-    restore = definition(popup, 'extern "C" bool xp_native_restore_navigation()')
-    # Keep the legacy guard as a control. The coexistence version also accepts
-    # the Rust pair supplied by its caller, only in the renderer's direct slot.
-    mixed = replace_once(restore, "xp_native_restore_navigation()", "restoreRoot(PresentationSource::Replay splash)")
-    # Q3 moved the render guard to Rust. Its device branch is exercised by viewer_popup.py.
-    mixed += """
-extern "C" bool restoreMixed(PresentationSource::Replay splash) {
-  if (!display.usesBandPath()) return false;
-  if (RenderLock::heldByCaller()) return restoreRoot(splash);
-  RenderLock lock;
-  return restoreRoot(splash);
-}
-"""
-    mixed = replace_once(mixed, "!origin || origin->replay != BootSplashPresentation::replay",
-                         "!matchesSplash(origin, splash)")
+    restore = definition(popup, 'extern "C" bool xp_native_restore_navigation(')
+    startup = (root / "src/activities/boot_sleep/StartupResources.cpp").read_text()
     reader = root / "src/activities/reader"
     home = definition((components / "ListBandChrome.cpp").read_text(), "bool replayHome(void* owner,")
     end = (reader / "EndOfBookOptions.cpp").read_text()
@@ -42,14 +29,13 @@ extern "C" bool restoreMixed(PresentationSource::Replay splash) {
     destructor = definition(end, "EndOfBookOptions::~EndOfBookOptions()")
     destructor = replace_once(destructor, "new (std::nothrow) Navigation(*this, *receipt)", "next()")
     (work / "native.inc").write_text("\n".join([
-        definition((components / "BootSplashPresentation.cpp").read_text(), "bool BootSplashPresentation::replay("),
-        definition(popup, "bool restorePopupUnderlay("), restore, mixed,
+        definition(startup, 'extern "C" void xp_native_splash_publish('),
+        definition(popup, "bool restorePopupUnderlay("), restore,
         definition((components / "MenuPresentation.cpp").read_text(), 'extern "C" void xp_native_menu_forget('),
         definition((reader / "RustEpubResources.cpp").read_text(),
                    "bool borrowPendingToolbar(const PresentationSource& source,"),
         home, destructor,
         "void finish(SimpleBands* owner) {",
-        definition(simple, "if (owner->headerId == XP_UI_BOOT_HEADER)"),
         definition(simple, "if (owner->headerId == XP_UI_WIFI_HEADER)"), "}"]))
 
 

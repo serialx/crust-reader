@@ -34,6 +34,7 @@ def locks(root):
         return f"{label} owners {len(rows)} {fingerprint(rows)}"
 
     yield ownership("release")
+    callbacks = set(policy["callback"])
     excluded = ports.comparison_policy(directory / "fbf-compare.policy", policy, set())
     yield ownership("comparison")
 
@@ -56,8 +57,8 @@ def locks(root):
         if (key, symbol) not in slots:
             raise ValueError(f"{key}: expected {symbol} in the dynamic lock")
         yield f"{key} {symbol}"
-    for key in sorted(policy["callback"]):
-        if re.search(r"sleep_(capture|publish)|screenshot|display_source|band|keyboard_rows|"
+    for key in sorted(callbacks | set(policy["callback"])):
+        if re.search(r"splash_|restore_navigation|sleep_(capture|publish)|screenshot|display_source|band|keyboard_rows|"
                      r"popup_show|reader_source|dictionary_publish|toolbar", key):
             yield f"callback {key}"
     for key, targets in sorted(policy["dispatch"].items()):
@@ -98,6 +99,7 @@ EXTRA = {
         r"^.*(?:owner = frame|operations = &ops|std::exchange|std::swap).*",
     ),
     "GfxRenderer.h": (r"(?:lastSource|navigationOrigin_|directSource\.owner) = [^;]+;",),
+    "PopupPresentation.cpp": (r"renderer\.isDirectPresentation\(",),
     "BaseTheme.h": (r"virtual [^{;\n]+?\(",),
     "NavigationList.cpp": (r"rebuild\(",),
     "SleepRows.cpp": (r"rows\.take\(|renderer\.endSleepUnderlay\(",),
@@ -111,6 +113,11 @@ EXTRA = {
     ),
     "display.rs": (r"^.*(?:self\.paint\.ok_or|callback\(self.ctx, self.scratch|\.paint_plane$|uc8179::execute_source).*",),
     "display/uc8179.rs": (r"^.*(?:source\.(?:paint|ctx)|render\(ctx|paint\(ctx).*",),
+    "app/startup/splash.rs": (r"xp_native_splash_publish\(|list::deliver\(|fn xp_splash_replay\(",),
+    "app/scene/list.rs": (
+        r"xp_native_splash_adopt\(|let mut rows = Rows \{|visit\(|fn xp_(?:list_\w+|detached_paint)\(",
+    ),
+    "app/popup.rs": (r"xp_native_restore_navigation\(",),
     "app/sleep_device.rs": (r"rows::(?:capture|publish|unpublish|displayed|identity)\(",),
     "app/epub/option_popup.rs": (r"\((?:XP_EPUB_OPTIONS\.)?rows\.(?:source|submit)\)\(",),
     "app/viewer/device/bands.rs": (r"\bSource \{|bare: Self::bare",),
@@ -154,7 +161,7 @@ def sources(root):
             path = file.relative_to(root)
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
-                             r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar|dictionary_publish)|"
+                             r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
                              r"xp_sleep_replay|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"self\.display_source|class BaseTheme", code):
                 continue
@@ -238,6 +245,9 @@ def probes():
     rows = FFI / "app/sleep_device/rows.rs"
     bands = FFI / "app/sleep_device/bands.rs"
     faults = (
+        ("wrong splash feed", FFI / "app/scene/list.rs", "paint: Some(xp_list_feed)", "paint: None"),
+        ("wrong splash replay", FFI / "app/startup/splash.rs", "xp_native_splash_publish(xp_splash_replay)",
+         "xp_native_splash_publish(other)"),
         ("wrong export", bands, '"xp_sleep_moon_feed"', '"xp_sleep_scene_feed"'),
         ("wrong store", bands, "wire, scene_feed, None", "wire, moon_feed, None"),
         ("wrong owner", rows, "xp_native_sleep_publish(entry, replay)",

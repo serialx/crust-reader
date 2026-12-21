@@ -310,9 +310,9 @@ uint8_t xp_native_simple_next_band(void* context, bool prepareText) {
 #include "ListBandPresentation.h"
 #include "MenuPresentation.h"
 #ifndef XP_HOME_BAND_TEST
+#include <xp_ui_boot.h>
 #include <xp_ui_settings.h>
 
-#include "BootSplashPresentation.h"
 #include "KOReaderBands.h"
 #include "NavigationList.h"
 #include "WifiPresentation.h"
@@ -320,7 +320,6 @@ uint8_t xp_native_simple_next_band(void* context, bool prepareText) {
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/ViewerBands.h"
 #include "fontIds.h"
-#include "images/Logo120.h"
 #endif
 #include "SleepListSource.h"
 #include "activities/RustActivityAdapter.h"
@@ -377,7 +376,6 @@ struct StartupLabels {
   const char* panic;
   const char* text[16];
   const char* lookup(uint32_t h) const {
-    if (h >= XP_UI_BOOT_VERSION && h <= XP_UI_BOOT_SUBTITLE) return text[h - XP_UI_BOOT_VERSION];
     if (h == XP_UI_BOOT_REASON) return text[0];
     if (h >= XP_UI_BOOT_DESCRIPTION && h < XP_UI_BOOT_DESCRIPTION + 10) return text[1 + h - XP_UI_BOOT_DESCRIPTION];
     if (h >= XP_UI_BOOT_PANIC && h < XP_UI_BOOT_PANIC + 5) return text[11 + h - XP_UI_BOOT_PANIC];
@@ -391,13 +389,6 @@ struct StartupLabels {
         return frame.screenHeader(c, clip, tr(STR_CRASH_TITLE), nullptr, false);
       case XP_UI_BOOT_HINTS:
         return frame.footer(c, clip, mappedInputManager.mapLabels(tr(STR_BACK), "", "", ""));
-      case XP_UI_BOOT_LOGO:
-        return frame.stamp(
-            [](void*, const XpGlyphTarget*, const XpUiCommand* command, XpUiRect) {
-              const auto r = command->rect;
-              renderer.drawImage(Logo120, r.x, r.y, r.w, r.h);
-            },
-            nullptr, c, clip);
       default:
         return frame.text(c, clip, labels.lookup(c.resource));
     }
@@ -463,16 +454,12 @@ struct StartupBands : SimpleBands {
   auto owner = makeUniqueNoThrow<StartupBands>(renderer, scene, paint);
   if (!owner) return nullptr;
   owner->headerId = XP_UI_BOOT_HEADER;
-  if (slot) {
-    owner->slot = static_cast<CrashRecord*>(slot);
-    owner->next.panic = static_cast<const StartupLabels*>(paint.context)->panic;
-    owner->next.receipt.source = {slot, CrashRecord::replay};
-    owner->next.receipt.commands = scene.command_count;
-    owner->frame.record(owner->next.receipt);
-  } else {
-    owner->next.receipt.source = {&renderer, BootSplashPresentation::replay};
-  }
-  if (!owner->frame.prepare(paint, StartupLabels::freeze, slot != nullptr) || !owner->frame.install()) return nullptr;
+  owner->slot = static_cast<CrashRecord*>(slot);
+  owner->next.panic = static_cast<const StartupLabels*>(paint.context)->panic;
+  owner->next.receipt.source = {slot, CrashRecord::replay};
+  owner->next.receipt.commands = scene.command_count;
+  owner->frame.record(owner->next.receipt);
+  if (!owner->frame.prepare(paint, StartupLabels::freeze, true) || !owner->frame.install()) return nullptr;
   return owner.release();
 }
 
@@ -917,7 +904,8 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     auto& list = *static_cast<XpPaintedList*>(operands);
     return prepareSettingsBands(*scene, list);
   }
-  if (screen == XP_SIMPLE_SPLASH || screen == XP_SIMPLE_CRASH) return prepareStartupBands(*scene, *resources, operands);
+  if (screen == XP_SIMPLE_SPLASH) return nullptr;
+  if (screen == XP_SIMPLE_CRASH) return operands ? prepareStartupBands(*scene, *resources, operands) : nullptr;
   if (screen == XP_SIMPLE_WIFI) return prepareWifiBands(*scene, *resources, title);
   if (screen == XP_SIMPLE_KOREADER) {
     const auto& labels = *static_cast<const XpKoLabels*>(value);
@@ -1092,14 +1080,10 @@ void xp_native_simple_band_release(void* ptr) {
   }
   if (owner->headerId == XP_UI_BOOT_HEADER) {
     auto* startup = static_cast<StartupBands*>(owner);
-    const auto source = startup->next.receipt.source;
-    if (startup->slot) {
-      new (startup->slot) CrashRecord(startup->next);
-      renderer.publishPresentation(&startup->slot->receipt.source);
-    }
-    LOG_INF("FBF", "%s bands=%u", startup->slot ? "Crash" : "Boot", startup->frame.bands());
+    new (startup->slot) CrashRecord(startup->next);
+    renderer.publishPresentation(&startup->slot->receipt.source);
+    LOG_INF("FBF", "Crash bands=%u", startup->frame.bands());
     delete startup;
-    if (source.owner == &renderer) renderer.publishPresentation(source.owner, source.replay);
     return;
   }
   if (owner->headerId == XP_UI_WIFI_HEADER) {

@@ -27,7 +27,7 @@ const _: () = assert!(core::mem::size_of::<Facts>() == 40);
 ))]
 extern "C" {
     fn xp_native_book_index_complete();
-    fn xp_native_restore_navigation() -> bool;
+    fn xp_native_restore_navigation(expected: super::scene::list::Replay) -> bool;
 }
 
 #[cfg(all(
@@ -65,7 +65,7 @@ pub(super) fn restore_navigation() -> bool {
     let _guard = unsafe {
         ((app.runtime.render_owned_by_current_task_retire_p18)() == 0).then(|| app.render_lock())
     };
-    unsafe { xp_native_restore_navigation() }
+    unsafe { xp_native_restore_navigation(super::startup::splash::xp_splash_replay) }
 }
 
 #[cfg(all(

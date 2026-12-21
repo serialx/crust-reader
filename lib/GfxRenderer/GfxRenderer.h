@@ -263,6 +263,9 @@ class GfxRenderer {
     if (auto* overlay = OwnedPresentation::from(lastSource)) return overlay->root();
     return displayedSource();
   }
+  bool isDirectPresentation(const PresentationSource* source, PresentationSource::Replay expected) const {
+    return source == &directSource && source->owner == this && source->replay == expected && expected;
+  }
   const PresentationSource* displayedSource() const { return lastSource; }
   // A working-canvas clear can precede a failed first reader page.
   const PresentationSource* navigationOrigin() const { return navigationOrigin_; }

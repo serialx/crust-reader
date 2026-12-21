@@ -273,17 +273,7 @@ pub(super) unsafe fn present_with_owner<'a>(
     _refresh: xp_ui::scene::Refresh,
     _keyboard: *mut core::ffi::c_void,
 ) -> Option<Painted<'a>> {
-    let view = SceneView {
-        commands: scene.commands.as_ptr(),
-        text: scene.text.as_ptr(),
-        interactions: scene.interactions.as_ptr(),
-        generation: scene.generation,
-        command_count: scene.commands.len() as u16,
-        text_len: scene.text.len() as u16,
-        interaction_count: scene.interactions.len() as u16,
-        refresh: scene.refresh as u8,
-        reserved: 0,
-    };
+    let view = wire(scene);
     #[cfg(all(
         feature = "display-uc8253",
         target_os = "none",
@@ -480,3 +470,24 @@ pub unsafe extern "C" fn xp_app_test_simple_screen(
     )
 ))]
 mod simple;
+
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(super) mod list;
+
+fn wire(scene: &xp_ui::scene::Scene<'_>) -> SceneView {
+    SceneView {
+        commands: scene.commands.as_ptr(),
+        text: scene.text.as_ptr(),
+        interactions: scene.interactions.as_ptr(),
+        generation: scene.generation,
+        command_count: scene.commands.len() as u16,
+        text_len: scene.text.len() as u16,
+        interaction_count: scene.interactions.len() as u16,
+        refresh: scene.refresh as u8,
+        reserved: 0,
+    }
+}

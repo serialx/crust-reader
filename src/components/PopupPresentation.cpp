@@ -6,11 +6,11 @@
 #include <FontCacheManager.h>
 #include <Memory.h>
 #include <esp_memory_utils.h>
+#include <xp_app.h>
 
 #include <algorithm>
 #include <cstring>
 
-#include "BootSplashPresentation.h"
 #include "ResidentImageFrame.h"
 
 namespace {
@@ -255,11 +255,11 @@ bool restorePopupUnderlay(GfxRenderer& renderer, const PresentationSource* origi
   return recovery.restored;
 }
 
-extern "C" bool xp_native_restore_navigation() {
+extern "C" bool xp_native_restore_navigation(XpSplashReplay expectedSplash) {
   const auto* origin = renderer.navigationOrigin();
   if (!origin) {
     origin = renderer.presentationSource();
-    if (!origin || origin->replay != BootSplashPresentation::replay) return false;
+    if (!renderer.isDirectPresentation(origin, expectedSplash)) return false;
   }
   return restorePopupUnderlay(renderer, origin);
 }

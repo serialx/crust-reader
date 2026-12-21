@@ -10,6 +10,7 @@
 #include "../h4/Layout.h"
 
 using Source = PresentationSource;
+using XpSplashReplay = Source::Replay;
 using Ops = DetachedRows::Operations;
 using Strip = std::array<uint8_t, residentpanel::bandRows * residentpanel::maxStride>;
 extern "C" {
@@ -64,7 +65,7 @@ class GfxRenderer {
 } renderer;
 
 extern "C" {
-void publish_direct(GfxRenderer* gfx, void* owner, Source::Replay replay) { gfx->publishPresentation(owner, replay); }
+
 void publish_receipt(GfxRenderer* gfx, const Source* receipt) { gfx->publishPresentation(receipt); }
 const Source* borrow_root(GfxRenderer* gfx) { return gfx->presentationSource(); }
 bool allow_frame() { return !noFrame; }
@@ -105,11 +106,6 @@ struct BootSplashPresentation {
     return true;
   }
 };
-
-bool matchesSplash(const Source* origin, Source::Replay splash) {
-  return origin == &renderer.directSource && origin->owner == &renderer &&
-         (origin->replay == BootSplashPresentation::replay || origin->replay == splash);
-}
 
 struct ResidentImageFrame {
   GfxRenderer& gfx;
@@ -190,6 +186,23 @@ struct EndOfBookOptions {
   ~EndOfBookOptions();
 };
 #include "native.inc"
+#include "parent.inc"
+
+extern "C" void publish_direct(GfxRenderer* gfx, void* owner, Source::Replay replay) {
+  assert(gfx == &renderer && owner == gfx && startupGone);
+  xp_native_splash_publish(replay);
+}
+
+// Q3's guard runs separately in viewer_popup.py. Exercise the real direct
+// slot check for both the frozen parent and the new replay identity.
+extern "C" bool restoreMixed(Source::Replay splash) {
+  if (!display.usesBandPath()) return false;
+  auto expected =
+      renderer.directSource.replay == BootSplashPresentation::replay ? BootSplashPresentation::replay : splash;
+  if (RenderLock::heldByCaller()) return xp_native_restore_navigation(expected);
+  RenderLock lock;
+  return xp_native_restore_navigation(expected);
+}
 
 static void boot(bool rust) {
   publish(&renderer, nullptr);
@@ -202,7 +215,7 @@ static void boot(bool rust) {
     startup.reset();
     start(&renderer);
   } else {
-    finish(startup.release());
+    finishBoot(startup.release());
   }
   assert(startupGone && renderer.displayedSource() == &renderer.directSource);
   assert(renderer.directSource.owner == &renderer);
@@ -275,7 +288,8 @@ static void splashCases(bool rust, int angle) {
   assert(gone && renderer.displayedSource() == source && drops == 4);
   events.clear();
   held = true;
-  assert((rust ? recover() : xp_native_restore_navigation()) && events == "logo install refresh ");
+  assert(!xp_native_restore_navigation(nullptr));
+  assert(recover() && events == "logo install refresh ");
   held = false;
   display.bands = false;
   events.clear();

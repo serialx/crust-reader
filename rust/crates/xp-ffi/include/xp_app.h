@@ -42,7 +42,18 @@ void xp_native_home_band_forget(const void* home);
 void xp_native_home_band_release(void*);
 // Both operations require the band path and the current task's render lock.
 void xp_native_book_index_complete(void);
-bool xp_native_restore_navigation(void);
+struct PresentationRows;
+struct DetachedRows;
+#ifdef __cplusplus
+typedef void (*XpSplashUse)(void*, PresentationRows&);
+#else
+typedef void (*XpSplashUse)(void*, struct PresentationRows*);
+#endif
+typedef bool (*XpSplashReplay)(void*, XpSplashUse, void*, struct DetachedRows*, bool);
+// Comparison only. The guarded source supplies the callable and its owner.
+bool xp_native_restore_navigation(XpSplashReplay expectedSplash);
+void xp_native_splash_publish(XpSplashReplay replay);
+const uint8_t* xp_native_splash_logo(void);
 // message is a terminated translation, or null to update the supplied progress bounds.
 bool xp_native_popup_band(const uint8_t* message, XpUiRect* bounds, int32_t percent,
 #if !FREEINK_BAND_ONLY

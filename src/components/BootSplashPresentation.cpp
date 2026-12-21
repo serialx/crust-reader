@@ -2,13 +2,6 @@
 
 #include "fontIds.h"
 #include "images/Logo120.h"
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-#include <Branding.h>
-#include <I18n.h>
-#include <Memory.h>
-
-#include "ListBandPresentation.h"
-#endif
 
 // XpUiBootMetrics::width takes a mutable context pointer.
 // cppcheck-suppress constParameterCallback
@@ -49,32 +42,3 @@ XpUiPaint BootSplashPresentation::resources() {
             }
           }};
 }
-
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-bool BootSplashPresentation::prepareRows(GfxRenderer& renderer, DetachedRows& rows) {
-  BootSplashPresentation splash(renderer, CROSSPOINT_VERSION, CRUST_PRODUCT_NAME, tr(STR_BOOTING));
-  XpUiScene scene{};
-  if (!splash.prepare(scene)) return false;
-  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
-  if (!frame) return false;
-  const auto freeze = [](void* raw, ListBandPresentation& target, const XpUiCommand& command, XpUiRect clip) {
-    auto& splash = *static_cast<BootSplashPresentation*>(raw);
-    if (command.resource == XP_UI_BOOT_LOGO) return target.stamp(splash.resources().resource, raw, command, clip);
-    return target.text(command, clip, splash.labels[command.resource - XP_UI_BOOT_VERSION]);
-  };
-  return frame->prepare(splash.resources(), freeze, true) &&
-         ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &rows);
-}
-
-bool BootSplashPresentation::replay(void* owner, PresentationSource::Use use, void* context, DetachedRows* detached,
-                                    bool) {
-  auto& renderer = *static_cast<GfxRenderer*>(owner);
-  DetachedRows rows;
-  const auto orientation = renderer.getOrientation();
-  renderer.setOrientation(GfxRenderer::Portrait);
-  const bool ready = prepareRows(renderer, rows);
-  renderer.setOrientation(orientation);
-  if (ready) PresentationSource::deliver(rows, use, context, detached);
-  return ready;
-}
-#endif

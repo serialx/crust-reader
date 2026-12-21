@@ -10,9 +10,9 @@ ROOTS = dict(zip("CSDIHJPRNATWG", (
 )))
 ROOTS.update(U="xp_native_home_restore_cover_underlay", Z="XP_PLUGIN_OUTBOX")
 SITES = {
-    "CDIHJPRNATWG": ("_ZN20ListBandPresentation12recordPopups", "_ZN9BaseTheme11popupBounds",
+    "CDIHJPRATWG": ("_ZN20ListBandPresentation12recordPopups", "_ZN9BaseTheme11popupBounds",
                      "_ZN9BaseTheme10paintPopup", "_ZN9BaseTheme18paintPopupProgress"),
-    "CDHJNATW": ("_ZN20ListBandPresentation7deliver", "_ZN20ListBandPresentation13restorePopups",
+    "CDHJATW": ("_ZN20ListBandPresentation7deliver", "_ZN20ListBandPresentation13restorePopups",
                  "_ZN20ListBandPresentation11submitPopup"),
     "A": ("_ZZZN12_GLOBAL__N_18describeEPvRK11XpUiCommandR13SleepListLeaf",),
     "RT": ("_ZN12_GLOBAL__N_111ToolbarPlan6record", "_ZN12_GLOBAL__N_114ToolbarReceipt6replay"),

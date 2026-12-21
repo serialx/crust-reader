@@ -80,12 +80,7 @@ impl Startup {
         match self {
             Self::Splash => {
                 let mut commands = [Command::default(); 5];
-                let mut labels = Labels::default();
-                unsafe {
-                    labels.text[0] = XP_STARTUP.version;
-                    labels.text[1] = XP_STARTUP.product;
-                    labels.text[2] = app.resources.translate(STR_BOOTING).data;
-                }
+                let labels = splash_labels(app);
                 present(
                     app,
                     SimpleScreen::Splash,
@@ -241,19 +236,18 @@ fn present(
     labels: &Labels,
     slot: *mut c_void,
 ) {
-    let Ok(mut arena) = Arena::new(commands, &mut [], &mut []) else {
+    let Some(scene) = build(app, l, commands, labels) else {
         return;
     };
-    if view::view(&mut arena, &l, &mut |h, f, s| unsafe {
-        app.resources.text_width(text(labels, h), f, s)
-    })
-    .is_err()
-    {
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(any(feature = "simple-band-compare", feature = "app-test"))
+    ))]
+    if matches!(screen, SimpleScreen::Splash) {
+        unsafe { splash::boot(app, &scene, labels) };
         return;
     }
-    let Ok(scene) = arena.finish(Refresh::Fast, 1) else {
-        return;
-    };
     let paint = Paint {
         context: ptr::from_ref(labels).cast_mut().cast(),
         clear: None,
@@ -320,3 +314,34 @@ unsafe extern "C" fn resource(
         }
     }
 }
+
+fn splash_labels(app: &App) -> Labels {
+    let mut labels = Labels::default();
+    unsafe {
+        labels.text[0] = XP_STARTUP.version;
+        labels.text[1] = XP_STARTUP.product;
+        labels.text[2] = app.resources.translate(STR_BOOTING).data;
+    }
+    labels
+}
+
+fn build<'a>(
+    app: &App,
+    l: view::Layout,
+    commands: &'a mut [Command],
+    labels: &Labels,
+) -> Option<xp_ui::scene::Scene<'a>> {
+    let mut arena = Arena::new(commands, &mut [], &mut []).ok()?;
+    view::view(&mut arena, &l, &mut |h, f, s| unsafe {
+        app.resources.text_width(text(labels, h), f, s)
+    })
+    .ok()?;
+    arena.finish(Refresh::Fast, 1).ok()
+}
+
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(super) mod splash;

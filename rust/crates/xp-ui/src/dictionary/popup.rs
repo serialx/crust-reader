@@ -85,48 +85,23 @@ pub fn view(
     if width < 0 || height <= 0 || !layout.top_ratio.is_finite() {
         return Err(Error::Invalid);
     }
-    let w = width + i32::from(layout.margin_x) * 2;
-    let h = height + i32::from(layout.margin_y) * 2;
-    let x = (i32::from(layout.screen.w) - w) / 2;
-    let y = (f32::from(layout.screen.h) * layout.top_ratio) as i32;
-    let frame = i32::from(layout.frame);
-    let rounded = layout.radius > 0;
-    for (x, y, w, h, radius, paint) in [
-        (
-            x - frame,
-            y - frame,
-            w + 2 * frame,
-            h + 2 * frame,
-            if rounded {
-                layout.radius + layout.frame
-            } else {
-                0
-            },
-            u8::from(rounded),
-        ),
-        (x, y, w, h, layout.radius, u8::from(!rounded)),
-    ] {
-        let rect = Rect {
-            x: i16::try_from(x).map_err(|_| Error::Invalid)?,
-            y: i16::try_from(y).map_err(|_| Error::Invalid)?,
-            w: i16::try_from(w).map_err(|_| Error::Invalid)?,
-            h: i16::try_from(h).map_err(|_| Error::Invalid)?,
-        };
-        arena.push(Command {
-            kind: Kind::Fill as u8,
-            rect,
-            radius: radius as u8,
-            paint,
-            ..Command::default()
-        })?;
+    let bounds = layout.bounds(width, height);
+    for layer in layout.body(bounds) {
+        let Bounds { x, y, w, h } = layer.bounds;
+        i16::try_from(x).map_err(|_| Error::Invalid)?;
+        i16::try_from(y).map_err(|_| Error::Invalid)?;
+        i16::try_from(w).map_err(|_| Error::Invalid)?;
+        i16::try_from(h).map_err(|_| Error::Invalid)?;
+        arena.push(layer.command())?;
     }
+    let (x, y) = layout.text_origin(bounds);
     arena.push(Command {
         kind: Kind::TextHandle as u8,
         resource: MESSAGE,
         generation: 1,
         rect: Rect {
-            x: (x + (w - width) / 2) as i16,
-            y: (y + i32::from(layout.margin_y) + i32::from(layout.text_y)) as i16,
+            x: x as i16,
+            y: y as i16,
             w: width as i16,
             h: height as i16,
         },
@@ -135,4 +110,109 @@ pub fn view(
         paint: u8::from(layout.inverted == 0),
         ..Command::default()
     })
+}
+
+/// Keep measured coordinates wide until the scene checks them or the raster narrows them.
+#[derive(Clone, Copy)]
+pub struct Bounds {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+}
+
+impl Bounds {
+    pub fn as_rect(self) -> Rect {
+        Rect {
+            x: self.x as i16,
+            y: self.y as i16,
+            w: self.w as i16,
+            h: self.h as i16,
+        }
+    }
+}
+
+pub struct Layer {
+    bounds: Bounds,
+    radius: i16,
+    paint: u8,
+}
+
+impl Layer {
+    pub fn command(self) -> Command {
+        Command {
+            kind: Kind::Fill as u8,
+            rect: self.bounds.as_rect(),
+            radius: self.radius as u8,
+            paint: self.paint,
+            ..Command::default()
+        }
+    }
+}
+
+impl Layout {
+    #[inline]
+    pub fn bounds(&self, text_width: i32, text_height: i32) -> Bounds {
+        let w = text_width + i32::from(self.margin_x) * 2;
+        let h = text_height + i32::from(self.margin_y) * 2;
+        Bounds {
+            x: (i32::from(self.screen.w) - w) / 2,
+            y: (f32::from(self.screen.h) * self.top_ratio) as i32,
+            w,
+            h,
+        }
+    }
+
+    #[inline]
+    pub fn body(&self, bounds: Bounds) -> [Layer; 2] {
+        let frame = i32::from(self.frame);
+        let rounded = self.radius > 0;
+        [
+            Layer {
+                bounds: Bounds {
+                    x: bounds.x - frame,
+                    y: bounds.y - frame,
+                    w: bounds.w + 2 * frame,
+                    h: bounds.h + 2 * frame,
+                },
+                radius: if rounded { self.radius + self.frame } else { 0 },
+                paint: u8::from(rounded),
+            },
+            Layer {
+                bounds,
+                radius: self.radius,
+                paint: u8::from(!rounded),
+            },
+        ]
+    }
+
+    pub fn text_origin(&self, bounds: Bounds) -> (i32, i32) {
+        (
+            bounds.x + i32::from(self.margin_x),
+            bounds.y + i32::from(self.margin_y) + i32::from(self.text_y),
+        )
+    }
+
+    #[inline]
+    pub fn progress(
+        &self,
+        r: Rect,
+        height: i16,
+        percent: i32,
+        clamp: bool,
+    ) -> Option<(Bounds, i32)> {
+        let h = i32::from(height);
+        let w = i32::from(r.w) - i32::from(self.margin_x) * 2;
+        if w <= 0 || h <= 0 {
+            return None;
+        }
+        let x = i32::from(r.x) + (i32::from(r.w) - w) / 2;
+        let y = i32::from(r.y) + i32::from(r.h) - i32::from(self.margin_y) / 2 - h / 2 - 1;
+        let percent = if clamp {
+            percent.clamp(0, 100)
+        } else {
+            percent
+        };
+        Some((Bounds { x, y, w, h }, w.wrapping_mul(percent) / 100))
+    }
 }

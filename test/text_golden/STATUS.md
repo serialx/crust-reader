@@ -61,11 +61,13 @@ verifies status painting, page rendering, progress saving and a usable scene.
 ## Loading popup comparisons
 
 `ReaderPopupPixels` compares the actual Rust loading/progress painter with the
-native BaseTheme methods. `popup_methods.py` extracts the production methods,
-three metric sets and facts reader; Lyra3Covers uses its inherited Lyra metrics.
+frozen BaseTheme methods. `popup_methods.py` extracts the parent methods and
+three metric sets alongside the live facts reader. Lyra3Covers inherits Lyra metrics.
 The matrix covers four orientations, both polarities, scan/prewarm, seven message
-cases, seven progress values and collapsed progress widths. It compares exact
-framebuffers and returned popup bounds, using built-in and public SD fonts;
+cases, nine progress values and collapsed progress widths. Separate clipped
+cases force fractional placement and reset the backing pixels for each progress
+value with and without a clamped, outlined bar. It compares exact
+framebuffers and returned popup bounds, using built-in and public SD fonts.
 `status_pixels.py --korean-font PATH` adds Korean fallback. The shared status
 pixel test remains a regression for the style-capable text run.
 

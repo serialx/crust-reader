@@ -127,7 +127,7 @@ int main(int argc, char** argv) {
                 if (text == messages.back()) assert(barWidth > native.renderer.getScreenWidth());
                 checkProgressBands(native, rust, painter, facts, message, expected, actual);
               }
-              for (int value : {-20, 0, 1, 50, 99, 100, 140}) {
+              for (int value : {-20, -1, 0, 1, 50, 99, 100, 101, 140}) {
                 painter.fillPopupProgress(native.renderer, expected, value);
                 xp_app_test_popup(&facts, message, &actual, value, 1);
                 compare(native.display.pixels, rust.display.pixels, "progress", test);
@@ -151,5 +151,38 @@ int main(int argc, char** argv) {
             } else
               exercise();
           }
+  // Force a fractional top that rounds up but must truncate. Cut through the left
+  // edge of the body and bar while leaving the right end visible for 101%.
+  for (const auto& metrics : {baseMetrics, roundedMetrics}) {
+    GUI.metrics = metrics;
+    native.orient(0);
+    rust.orient(0);
+    GUI.metrics.popupTopOffsetRatio = 37.75f / native.renderer.getScreenHeight();
+    const std::string text = "Loading a book";
+    const auto bounds = BaseTheme::popupBounds(native.renderer, text.c_str());
+    assert(bounds.y == 37 && bounds.width - 2 * metrics.popupMarginX >= 100);
+    for (auto* side : {&native, &rust}) {
+      const int left = bounds.x + metrics.popupMarginX + 3;
+      side->renderer.setClipRect(left, 0, side->renderer.getScreenWidth() - left, side->renderer.getScreenHeight());
+      side->display.pixels.fill(0x69);
+    }
+    target = &rust.renderer;
+    XpAppPopupFacts facts{};
+    readFacts(&facts);
+    XpAppText message{reinterpret_cast<const uint8_t*>(text.data()), text.size()};
+    XpUiRect actual{};
+    BaseTheme::paintPopup(native.renderer, text.c_str(), bounds);
+    xp_app_test_popup(&facts, message, &actual, 0, 0);
+    assert(bounds.x == actual.x && bounds.y == actual.y && bounds.width == actual.w && bounds.height == actual.h);
+    compare(native.display.pixels, rust.display.pixels, "fractional clipped popup", ++test);
+    for (int value : {-1, 0, 1, 99, 100, 101}) {
+      // Start each sample on contrasting pixels so previous fills cannot hide an outline or a short fill.
+      native.display.pixels.fill(metrics.popupProgressFillInverted ? 0xff : 0);
+      rust.display.pixels = native.display.pixels;
+      BaseTheme::paintPopupProgress(native.renderer, bounds, value);
+      xp_app_test_popup(&facts, message, &actual, value, 1);
+      compare(native.display.pixels, rust.display.pixels, "clipped progress", test);
+    }
+  }
   std::cout << "popup cases=" << test << " exact comparisons=" << comparisons << "\n";
 }

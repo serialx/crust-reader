@@ -231,6 +231,8 @@ impl Host for Device<'_> {
         #[cfg(not(feature = "display-uc8253"))]
         false
     }
+    // Keep the sleep entry frame at its audited size.
+    #[inline(never)]
     fn inputs(&self) -> sleep::Inputs {
         let f = facts();
         sleep::Inputs {

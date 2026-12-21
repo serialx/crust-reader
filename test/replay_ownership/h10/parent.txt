@@ -1,0 +1,77 @@
+@style 0
+header 21% 0 09:45
+untitled [BUT]
+header 21% 0 09:45
+header 21% 0 09:45
+read [BUT]
+@style 1
+header 21% 0 09:45
+untitled [BUT]
+header 21% 0 09:45
+header 21% 0 09:45
+read [BUT]
+@style 2
+header 21% 0 09:45
+untitled [BUT]
+header 21% 0 09:45
+header 21% 0 09:45
+read [BUT]
+@style 3
+untitled []
+header 73% 1 09:45
+header 73% 1 09:45
+read [BUT]
+@frozen
+header 35% 0 10:01
+header 86% 1 10:02
+header 35% 0 10:01
+read []
+@title
+한글… 6 [M]
+한글… 6 []
+한… 3 [M]
+한글… 6 [M]
+한… 3 [M]
+한글T… 7 [M]
+other… 0 [M]
+한글Title 0 [M]
+@preview 0 0 0 0 0
+hints Next/Prev/Back/OK
+caption STR_PREVIEW 231 694
+installed 1 1 [CLSIBUT]
+caption STR_PREVIEW 231 694
+saved STR_EXAMPLE_BOOK 760 73 1 73 1:02 PM 0 1
+replay [C]
+@preview 0 1 1 0 0
+hints Prev/Next/Back/OK
+caption STR_PREVIEW 231 694
+installed 1 1 [CLSIBU]
+caption STR_PREVIEW 231 694
+saved STR_EXAMPLE_CHAPTER 760 73 1 0 - 0 0
+replay [C]
+@preview 1 1 2 0 0
+hints Back/OK/Prev/Next
+caption STR_PREVIEW 231 694
+installed 1 1 [CLSIT]
+caption STR_PREVIEW 231 694
+saved  760 0 0 0 1:02 PM 0 0
+replay [C]
+@preview 1 1 2 0 1
+hints Back/OK/Prev/Next
+caption STR_PREVIEW 231 694
+installed 1 1 [CLSIT]
+caption STR_PREVIEW 231 694
+saved  760 0 0 0 1:02 PM 1 1
+replay [C]
+@preview 0 1 0 3 0
+hints Prev/Next/Back/OK
+caption STR_PREVIEW 231 694
+installed 0 0 [C]
+@preview 0 1 0 1 0
+hints Prev/Next/Back/OK
+caption STR_PREVIEW 231 694
+installed 0 0 [CLS]
+@preview 0 1 0 2 0
+hints Prev/Next/Back/OK
+caption STR_PREVIEW 231 694
+installed 0 0 [CLSI]

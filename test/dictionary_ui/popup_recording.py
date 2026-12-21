@@ -63,6 +63,8 @@ def main():
         work = Path(temp)
         generate(work)
         replay_methods(work)
+        listing = (COMPONENTS / "ListBandPresentation.cpp").read_text()
+        (work / "feed.inc").write_text(definition(listing, "uint32_t ListBandPresentation::feed("))
 
         def run(source, base):
             (work / "entry.inc").write_text(definition(base, 'extern "C" bool xp_native_popup_band('))
@@ -72,7 +74,7 @@ def main():
             (work / "white.inc").write_text("\n".join(definition(source, sig) for sig in signatures))
             native = work / "native"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-I", work, "-I", ROOT / "src",
-                            "-I", ROOT / "lib/GfxRenderer", "-DFREEINK_DEVICE_X3=1",
+                            "-I", ROOT / "lib/GfxRenderer", "-DFREEINK_DEVICE_X3=1", "-DWHITE_FEED_TEST",
                             "-I", ROOT / "rust/crates/xp-ffi/include", HERE / "PopupRecording.cpp",
                             "-o", native], check=True)
             result = subprocess.run([native], capture_output=True, timeout=10)

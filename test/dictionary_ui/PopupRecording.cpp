@@ -25,6 +25,8 @@ static int transferredRows = residentpanel::height();
 static int* widthOnReload;
 static std::string painted;
 
+enum class WhiteFault { None, Strip, Inversion, Generation, Transfer, Metrics, Pin, End };
+static WhiteFault whiteFault;
 static std::string events;
 static int denied, allocations;
 static bool allocate(char kind, size_t bytes) {
@@ -47,7 +49,7 @@ XpUiPlan* xp_ui_plan_create(uint16_t, uint16_t, size_t budget) {
 }
 size_t xp_ui_plan_bytes(const XpUiPlan*) { return sizeof(XpUiPlan); }
 bool xp_ui_plan_ready(const XpUiPlan* p) { return p && p->ready; }
-bool xp_font_files_begin(const XpLoadedFonts*) { return true; }
+bool xp_font_files_begin(const XpLoadedFonts*) { return whiteFault != WhiteFault::Metrics; }
 void xp_font_files_cancel(const XpLoadedFonts*) {}
 bool xp_font_screen_scan_pixels(const XpLoadedFonts*) {
   ++scans;
@@ -55,11 +57,11 @@ bool xp_font_screen_scan_pixels(const XpLoadedFonts*) {
 }
 bool xp_font_screen_pin_resident(const XpLoadedFonts*) {
   ++pins;
-  return true;
+  return whiteFault != WhiteFault::Pin;
 }
 bool xp_font_screen_end(const XpLoadedFonts*) {
   ++ends;
-  return true;
+  return whiteFault != WhiteFault::End;
 }
 XpScreenPixels xp_font_screen_load_pixels(const XpLoadedFonts*, uint8_t mode, XpUiPlan* plan) {
   ++loads;
@@ -207,7 +209,12 @@ struct ListBandPresentation {
   ~ListBandPresentation();
   bool installed = false, wireInverted = false;
   static constexpr int bandRows = residentpanel::bandRows;
+#ifdef WHITE_FEED_TEST
+  static uint32_t feed(void*, uint8_t*, uint16_t, uint16_t);
+#else
   static uint32_t feed(void*, uint8_t*, uint16_t, uint16_t) { assert(false); }
+#endif
+  unsigned calls = 0;
   struct Source {
     size_t size;
     void* owner;
@@ -245,13 +252,15 @@ struct ListBandPresentation {
   size_t underlayPlanBytes = 0;
   struct Receipt {
     mutable Popup popups[2]{};
-    bool listWindows = false;
+    bool listWindows = false, operationDigest = false;
     PresentationSource source{};
     uint32_t pixelDigest = 0;
     mutable uint32_t popupOrOutsideDigest = 0;
   } receipt;
   const Receipt* original = &receipt;
-  void record(Receipt&) {}
+  Receipt* recording = nullptr;
+  bool operationSignature(uint32_t&) { return false; }
+  void record(Receipt& value) { recording = &value; }
 #include "replay_receipt.inc"
   bool publishPopup = false, popupsDeferred = true;
   bool checkPixels(uint32_t) { assert(false); }
@@ -280,7 +289,7 @@ struct ListBandPresentation {
     events += 'B';
     painted.clear();
     for (unsigned i = 0; i < popupCount; ++i) painted += popupPlans[i]->calls.str();
-    return true;
+    return whiteFault != WhiteFault::Strip;
   }
 };
 #include "methods.inc"

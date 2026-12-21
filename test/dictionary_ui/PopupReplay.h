@@ -8,15 +8,22 @@ static const char FIRST[] = "first";
 static const char SECOND[] = "second";
 static bool esp_ptr_in_drom(const void* p) { return p == FIRST || p == SECOND; }
 struct Display {
+  Frame::Source* active = nullptr;
+  bool window = false;
+  bool supportsProgressWindow() const { return window; }
+  void abandonResidentText() { events += 'X'; }
+
   bool setResidentTextSource(Frame::Source* source, bool = false) {
     events += source ? 'I' : 'D';
+    active = installOk ? source : nullptr;
     if (!source) return true;
+    if (whiteFault == WhiteFault::Generation) ++fontTableGeneration;
     assert(source->scratch && source->bytes == residentpanel::bandBytes());
     static_cast<Frame*>(source->owner)->completedRows = transferredRows;
     return installOk;
   }
   bool usesBandPath() const { return true; }
-  bool isInverted() const { return false; }
+  bool isInverted() const { return whiteFault == WhiteFault::Inversion; }
 } display;
 struct ResidentImageFrame {
   GfxRenderer& target;
@@ -36,6 +43,10 @@ struct ResidentImageFrame {
 #include "white.inc"
 #undef XP_HOME_BAND_TEST
 #include "replay.inc"
+static uint32_t digest(uint32_t value, uint8_t*, size_t) { return value; }
+#define FREEINK_BAND_ONLY 1
+#include "feed.inc"
+#undef FREEINK_BAND_ONLY
 
 static void refresh(const GfxRenderer&) {
   events += 'F';
@@ -229,10 +240,25 @@ struct RenderLock {
   static bool heldByCaller() {
     events += 'L';
     renderer.measured = 177;
+    renderer.line = 31;
     return held;
   }
 };
-static void refreshPopup(const GfxRenderer& r) { refresh(r); }
+static void refreshPopup(const GfxRenderer& r) {
+  refresh(r);
+  auto* source = display.active;
+  assert(source && source->width == residentpanel::width() && source->rows == 80);
+  if (whiteFault == WhiteFault::Transfer) {
+    display.window = true;
+    for (auto [first, rows] : {std::pair{0, 0}, {480, 49}, {320, 81}, {400, 80}}) {
+      assert(source->read(source->owner, source->scratch, first, rows) == XP_DISPLAY_INVALID);
+    }
+    display.window = false;
+    assert(source->read(source->owner, nullptr, 480, 48) == XP_DISPLAY_INVALID);
+    return;
+  }
+  assert(source->read(source->owner, source->scratch, 480, 48) == 0);
+}
 static bool drawSourcePopup(const GfxRenderer&, const PopupRequest&, const PresentationSource* = nullptr) {
   assert(false);
 }
@@ -251,10 +277,11 @@ static void whiteChecks() {
     denied = fail <= 4 ? fail : 0;
     installOk = fail != 5;
     renderer.measured = 113;
+    renderer.line = 23;
     RenderLock::held = fail != 6;
     XpUiRect box{};
     assert(xp_native_popup_band(reinterpret_cast<const uint8_t*>(FIRST), &box, 0, true, nullptr));
-    assert(box.w == 113 + 2 * GUI.metrics.popupMarginX);
+    assert(box.w == 113 + 2 * GUI.metrics.popupMarginX && box.h == 23 + 2 * GUI.metrics.popupMarginY);
     assert(!publications && refreshes == (fail == 0));
     const std::string expected[] = {
         prefix + "W177HBIFD", "W113HL" + owner, "W113HL" + owner + strip, "W113HL" + owner + strip + slot, prefix,
@@ -264,6 +291,49 @@ static void whiteChecks() {
     denied = 0;
     installOk = true;
   }
+  RenderLock::held = true;
+  auto attempt = [&](WhiteFault fault, const std::string& suffix, bool sd = false) {
+    whiteFault = fault;
+    renderer.sd = sd;
+    renderer.measured = 113;
+    renderer.line = 23;
+    events.clear();
+    painted.clear();
+    refreshes = publications = 0;
+    XpUiRect box{};
+    assert(xp_native_popup_band(reinterpret_cast<const uint8_t*>(FIRST), &box, 0, true, nullptr));
+    assert(events == prefix + suffix);
+    assert(!display.active && !publications && refreshes == (suffix.find('F') != std::string::npos));
+    std::cerr << events << painted << '\n';
+    whiteFault = WhiteFault::None;
+    renderer.sd = false;
+  };
+  attempt(WhiteFault::Strip, "W177HB");
+  attempt(WhiteFault::Inversion, "W177HB");
+  attempt(WhiteFault::Generation, "W177HBID");
+  attempt(WhiteFault::Transfer, "W177HBIFXD");
+  attempt(WhiteFault::Pin, "");
+  attempt(WhiteFault::End, "W177H");
+  attempt(WhiteFault::Metrics, "", true);
+  invalidate = true;
+  loadedNull = false;
+  attempt(WhiteFault::None, "W177H", true);
+  assert(loadedNull);
+  attempt(WhiteFault::None, "W177H");
+  invalidate = false;
+  reject = true;
+  attempt(WhiteFault::None, "W177H");
+  reject = false;
+  for (auto result : {XP_FONT_SCREEN_FAILED, XP_FONT_SCREEN_RELOADED, XP_FONT_SCREEN_DEGRADED, XP_FONT_SCREEN_BOUND}) {
+    admission = result;
+    loads = 0;
+    attempt(WhiteFault::None,
+            result == XP_FONT_SCREEN_BOUND || result == XP_FONT_SCREEN_DEGRADED ? "W177HBIFD" : "W177H", true);
+    assert(loads == 1 && !loadedNull);
+  }
+  attempt(WhiteFault::None, "W177HBIFD");
+  attempt(WhiteFault::None, "W177HBIFD");
+  renderer.line = 23;
 }
 
 static void replayChecks() {

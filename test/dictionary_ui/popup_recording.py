@@ -27,8 +27,31 @@ def generate(work):
     parts.append(source[start:source.index(";", start) + 1])
     parts.append(definition(source, "size_t ListBandPresentation::planBytes("))
     parts.extend(definition(source, "bool ListBandPresentation::" + method + "(") for method in (
-        "stamp", "recordList", "reservePopupPlans", "recordPopups", "restorePopups"))
+        "stamp", "recordList", "reservePopupPlans", "recordPopups", "restorePopups", "prepareMessages"))
     (work / "methods.inc").write_text("\n".join(parts))
+
+
+def replay_methods(work):
+    labels = (COMPONENTS / "ReaderActionPresentation.h").read_text()
+    action = (COMPONENTS / "ReaderActionPresentation.cpp").read_text()
+    popup = (COMPONENTS / "PopupPresentation.cpp").read_text()
+    epub = (ROOT / "src/activities/reader/RustEpubResources.cpp").read_text()
+    # Expose the snapshot and saved operands for assertions. Keep the production methods intact.
+    overlay = definition(popup, "class PopupPresentation final").replace(
+        "class PopupPresentation final", "struct PopupPresentation final")
+    parts = [
+        definition(labels, "struct ReaderActionLabels {") + ";",
+        definition(labels, "struct ReaderActionPresentation {") + ";",
+        definition(action, "Frame::Popup message("),
+        definition(action, "bool ReaderActionPresentation::prepare("),
+        definition(action, "struct ReaderActionPresentation::Active {") + ";",
+        definition(action, "struct ReaderActionPresentation::Detached {") + ";",
+        definition(action, "bool ReaderActionPresentation::replay("),
+        definition(epub, "struct ToolbarPlan {") + ";",
+        overlay + ";",
+        definition(popup, "bool restorePopupUnderlay("),
+    ]
+    (work / "replay.inc").write_text("\n".join(parts))
 
 
 def main():
@@ -36,8 +59,10 @@ def main():
     with TemporaryDirectory() as temp:
         work = Path(temp)
         generate(work)
+        replay_methods(work)
         native, check = work / "native", work / "check"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-I", work, "-I", ROOT / "src",
+                        "-I", ROOT / "lib/GfxRenderer", "-DFREEINK_DEVICE_X3=1",
                         "-I", ROOT / "rust/crates/xp-ffi/include", HERE / "PopupRecording.cpp",
                         "-o", native], check=True)
         subprocess.run(["rustc", "--edition=2021", HERE / "popup_recording.rs", "-L", target / "deps",

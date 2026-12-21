@@ -1,4 +1,5 @@
 // Observe the native renderer calls before clipping and rasterization. Each capture owns its trace.
+#include <PresentationSource.h>
 #include <xp_font_registry.h>
 #include <xp_ui.h>
 
@@ -17,12 +18,12 @@
 
 #define LOG_ERR(...) ((void)0)
 constexpr int UI_12_FONT_ID = 12;
-namespace residentpanel {
-int width() { return 792; }
-int height() { return 528; }
-int first() { return 0; }
-int firstRows() { return 8; }
-}  // namespace residentpanel
+#define LOG_INF(...) ((void)0)
+static unsigned refreshes, publications;
+static bool installOk = true;
+static int transferredRows = residentpanel::height();
+static int* widthOnReload;
+static std::string painted;
 
 struct XpUiPlan {
   std::ostringstream calls;
@@ -55,11 +56,14 @@ bool xp_font_screen_end(const XpLoadedFonts*) {
 }
 XpScreenPixels xp_font_screen_load_pixels(const XpLoadedFonts*, uint8_t mode, XpUiPlan* plan) {
   ++loads;
-  assert(mode == XP_PIXELS_KERNING);
+  assert(mode == (widthOnReload ? XP_PIXELS_ONLY : XP_PIXELS_KERNING));
   loadedNull = !plan;
   if (!plan) return XP_FONT_SCREEN_FAILED;
   firstPass = plan->calls.str();
-  if (admission == XP_FONT_SCREEN_RELOADED) ++fontTableGeneration;
+  if (admission == XP_FONT_SCREEN_RELOADED) {
+    ++fontTableGeneration;
+    if (widthOnReload) *widthOnReload = 177;
+  }
   return admission;
 }
 
@@ -68,12 +72,33 @@ namespace EpdFontFamily {
 enum Style { REGULAR, BOLD };
 }
 struct GfxRenderer {
+  enum class Orientation { Portrait, Landscape };
+  Orientation orientation = Orientation::Portrait;
+  Orientation getOrientation() const { return orientation; }
+  void setOrientation(Orientation value) { orientation = value; }
+  const PresentationSource* displayed = nullptr;
+  const PresentationSource* displayedSource() const { return displayed; }
+  const PresentationSource* presentationSource() const { return displayed; }
+  void publishPresentation(const PresentationSource* next) {
+    displayed = next;
+    ++publications;
+  }
+  void publishPresentation(void*, PresentationSource::Replay) { ++publications; }
+  void displayBuffer() { ++refreshes; }
+  struct Cache {
+    void releaseSdFontCaches() {}
+  };
+  Cache* getFontCacheManager() { return nullptr; }
+  bool drawUiScene(const XpUiScene&) {
+    plan->calls << " toolbar";
+    return true;
+  }
   bool sd = false;
   int w = 528, h = 792, measured = 113, line = 23;
   XpUiPlan* plan = nullptr;
   struct RecordScope {
     GfxRenderer& renderer;
-    RecordScope(GfxRenderer& r, XpUiPlan& p) : renderer(r) {
+    RecordScope(GfxRenderer& r, XpUiPlan& p, const XpUiRecorder* = nullptr) : renderer(r) {
       assert(!r.plan);
       r.plan = &p;
     }
@@ -87,7 +112,9 @@ struct GfxRenderer {
   bool isSdCardFont(int) const { return sd; }
   int getScreenWidth() const { return w; }
   int getScreenHeight() const { return h; }
-  int getTextWidth(int, const char*, EpdFontFamily::Style) const { return measured; }
+  int getTextWidth(int, const char* text, EpdFontFamily::Style) const {
+    return !strcmp(text, "second") ? measured / 2 : measured;
+  }
   int getLineHeight(int) const { return line; }
   std::array<int, 4> getClipRect() const { return {}; }
   void setClipRect(int, int, int, int) {}
@@ -126,14 +153,16 @@ const char* tr(int id) {
 }
 struct OptionPopup {
   void paintFrozen(GfxRenderer&, int) const { assert(false); }
-  void paintFrozenDialog(GfxRenderer&, int) const { assert(false); }
+  void paintFrozenDialog(GfxRenderer& renderer, int selection) const {
+    renderer.plan->calls << " dialog " << selection;
+  }
 };
 struct SavedOptionDialog {
   void paint(GfxRenderer&, int, bool = true) const { assert(false); }
 };
-template <class T>
-auto makeUniqueNoThrow(size_t n) {
-  return std::make_unique<T>(n);
+template <class T, class... Args>
+auto makeUniqueNoThrow(Args&&... args) {
+  return std::make_unique<T>(std::forward<Args>(args)...);
 }
 
 struct ListBandPresentation {
@@ -144,7 +173,27 @@ struct ListBandPresentation {
   using OwnedPlan = std::unique_ptr<XpUiPlan>;
   enum class PopupUnderlay { Standard, Bookmarks, Settings };
   PopupUnderlay popupUnderlay = PopupUnderlay::Standard;
-  GfxRenderer renderer;
+  GfxRenderer local;
+  GfxRenderer& renderer;
+  ListBandPresentation() : renderer(local) {}
+  ListBandPresentation(GfxRenderer& r, XpUiScene) : renderer(r) {}
+  std::unique_ptr<uint8_t[]> scratch;
+  bool complete = true;
+  int completedRows = 0;
+  bool install(bool = false) {
+    completedRows = transferredRows;
+    return installOk;
+  }
+  bool prepareRaster(bool (*)(void*, const XpGlyphTarget&), void*, Release, uint8_t* = nullptr) {
+    scratch = makeUniqueNoThrow<uint8_t[]>(residentpanel::bandBytes());
+    return true;
+  }
+  uint8_t* redrawRasterStrip() const { return scratch.get(); }
+  const uint8_t* preparedBand(int first, int count) {
+    return paintRows(scratch.get(), first, count) ? scratch.get() : nullptr;
+  }
+  bool prepareMessages(const Popup*, unsigned);
+  void accountUnderlay(size_t bytes) { underlayPlanBytes = bytes; }
   uint32_t fontGeneration = fontTableGeneration.load();
   OwnedPlan listPlan;
   std::unique_ptr<OwnedPlan[]> popupPlans;
@@ -177,7 +226,11 @@ struct ListBandPresentation {
   bool recordList(Freeze, void*);
   bool text(const XpUiCommand&, XpUiRect, const char*) { assert(false); }
   uint8_t* strip() { return nullptr; }
-  bool paintRows(uint8_t*, int, int) { return true; }
+  bool paintRows(uint8_t*, int, int) {
+    painted.clear();
+    for (unsigned i = 0; i < popupCount; ++i) painted += popupPlans[i]->calls.str();
+    return true;
+  }
 };
 #include "methods.inc"
 
@@ -284,11 +337,14 @@ static void trace(Frame& frame, int16_t value) {
   }
   std::cout << '\n';
 }
+#include "PopupReplay.h"
+
 int main() {
   admissionChecks();
   for (const auto& metrics :
        {BaseMetrics::values, LyraMetrics::values, Lyra3CoversMetrics::values, RoundedRaffMetrics::values}) {
     GUI.metrics = metrics;
+    replayChecks();
     for (auto [w, h] : {std::pair{528, 792}, {792, 528}, {480, 800}, {800, 480}}) {
       for (int width : {0, 1, 113, 1201}) {
         Frame frame;

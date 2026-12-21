@@ -309,6 +309,67 @@ fn password_result_connect_save_and_connected_effect_order_match_native() {
     assert_eq!(live(), 0);
 }
 #[test]
+fn cancelling_forget_keeps_the_selected_row_and_does_not_connect_on_release() {
+    let (owner, f) = rig();
+    for ssid in [b"a", b"b"] {
+        f.data
+            .borrow_mut()
+            .credentials
+            .push((ssid.to_vec(), Vec::new()));
+    }
+    owner.enter();
+    scanned(
+        &owner,
+        &f,
+        vec![row(b"a", -30, false), row(b"b", -50, false)],
+    );
+    assert!(owner.render());
+    key(&f, model::NAV_NEXT, 0);
+    owner.poll();
+    let rows = names(&owner);
+    for cancel in [model::CONFIRM, model::BACK, 0] {
+        assert!(owner.render());
+        key(&f, model::LEFT, 0);
+        owner.poll();
+        assert_eq!(phase(&owner), Phase::Forget as u8);
+        assert!(owner.render());
+        f.events.borrow_mut().clear();
+        if cancel == 0 {
+            owner.run(
+                2,
+                2,
+                Some(Input {
+                    action: 3,
+                    value: 0,
+                    touch_flags: model::TOUCH_RELEASED,
+                    ..Input::default()
+                }),
+            );
+        } else {
+            key(&f, cancel, 0);
+            owner.poll();
+            key(&f, 0, cancel);
+            owner.poll();
+        }
+        assert_eq!(phase(&owner), Phase::List as u8);
+        assert_eq!(owner.model(|m| m.state.list.selected), 1);
+        assert_eq!(names(&owner), rows);
+        assert_eq!(f.data.borrow().credentials.len(), 2);
+        let events = f.events.borrow();
+        assert!(!events.contains(&"scan_begin"));
+        assert_eq!(events.iter().filter(|e| **e == "update").count(), 1);
+    }
+    key(&f, model::LEFT, 0);
+    owner.poll();
+    key(&f, model::RIGHT, 0);
+    owner.poll();
+    key(&f, model::CONFIRM, 0);
+    owner.poll();
+    assert_eq!(phase(&owner), Phase::Scanning as u8);
+    assert_eq!(f.data.borrow().credentials.len(), 1);
+}
+
+#[test]
 fn forget_preserves_status_until_rebuild_and_uses_render_resource_transaction() {
     let (owner, f) = rig();
     f.data

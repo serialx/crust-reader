@@ -265,6 +265,21 @@ impl State {
         u.flags = 1;
         u
     }
+    fn cancel_forget(&mut self, button: Option<u32>) -> Update {
+        // A failed saved connection also opens this prompt. Keep its retry scan.
+        if self.used_saved != 0 || self.count == 0 {
+            return Update::op(Operation::Scan);
+        }
+        self.phase = Phase::List as u8;
+        if let Some(key) = button {
+            // The list connects on release. Consume the Confirm that chose Cancel.
+            self.manual_list = u8::from(key == model::CONFIRM);
+            Update::default().paint()
+        } else {
+            // Routed touch already requests a paint after haptic feedback.
+            Update::default()
+        }
+    }
     fn prompt(&mut self, input: Input, forget: bool) -> Update {
         let selection = if forget {
             &mut self.forget_selection
@@ -282,23 +297,24 @@ impl State {
                 return Update::default().paint();
             }
         } else if input.pressed & model::CONFIRM != 0 {
-            return Update::op(if forget {
-                if *selection == 1 {
-                    Operation::RemoveScan
+            if forget {
+                return if *selection == 1 {
+                    Update::op(Operation::RemoveScan)
                 } else {
-                    Operation::Scan
-                }
-            } else if *selection == 0 {
+                    self.cancel_forget(Some(model::CONFIRM))
+                };
+            }
+            return Update::op(if *selection == 0 {
                 Operation::SaveComplete
             } else {
                 Operation::Complete
             });
         } else if input.pressed & model::BACK != 0 {
-            return Update::op(if forget {
-                Operation::Scan
+            return if forget {
+                self.cancel_forget(Some(model::BACK))
             } else {
-                Operation::Complete
-            });
+                Update::op(Operation::Complete)
+            };
         }
         Update::default()
     }
@@ -350,11 +366,11 @@ impl State {
                         })
                     } else {
                         self.forget_selection = selected;
-                        Update::op(if selected == 1 {
-                            Operation::RemoveScan
+                        if selected == 1 {
+                            Update::op(Operation::RemoveScan)
                         } else {
-                            Operation::Scan
-                        })
+                            self.cancel_forget(None)
+                        }
                     };
                     update.flags |= 2;
                     update
@@ -472,6 +488,7 @@ impl State {
         u
     }
     fn forget_selected(&mut self) -> Update {
+        self.used_saved = 0;
         self.phase = Phase::Forget as u8;
         self.forget_selection = 0;
         Update::op(Operation::ForgetSelected).paint()

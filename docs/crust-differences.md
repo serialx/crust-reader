@@ -18,6 +18,12 @@ so that an update keeps you on Crust and matches your device.
 
 Sync, Plugin Hub and font downloads still use CrossPoint's services.
 
+## Cancelling Forget Network
+
+When you open “Forget Network?” from the Wi-Fi list and cancel, Crust
+returns to the same row without scanning again. CrossPoint 2.1.0 scans
+again on cancel. Both scan again when you confirm removal.
+
 ## Book covers on Home
 
 On a cold start with several missing thumbnails, you may see one fewer

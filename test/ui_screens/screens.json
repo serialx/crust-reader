@@ -782,6 +782,49 @@
       ]
     },
     {
+      "id": "wifi-forget-cancel",
+      "fault": "wifi-scan",
+      "config_files": {
+        "wifi.json": {
+          "credentials": [
+            {"ssid": "PICSimLabWifi", "password_len": 0, "password_crc32": 0},
+            {"ssid": "Espressif", "password_len": 0, "password_crc32": 0}
+          ]
+        }
+      },
+      "screens": [
+        {
+          "id": "wifi-saved-row",
+          "activity": "WifiSelection",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "mark:scan-started",
+            "wait-log:Wi-Fi bands=",
+            "wait-log:Wi-Fi bands=",
+            "press:down"
+          ]
+        },
+        {
+          "id": "wifi-forget-prompt",
+          "activity": "WifiSelection",
+          "steps": ["press:left"]
+        },
+        {
+          "id": "wifi-forget-cancelled",
+          "activity": "WifiSelection",
+          "steps": ["press:confirm", "wait:5"]
+        }
+      ]
+    },
+    {
       "id": "wifi-hold",
       "fault": "wifi-scan",
       "screens": [

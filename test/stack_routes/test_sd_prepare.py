@@ -7,6 +7,29 @@ from overlay_rebind import sd_callbacks
 
 
 class SdProof(unittest.TestCase):
+    def test_outlined_free_initializer(self):
+        clear = "xp_ffi::font_sd::clear"
+        helper = "<xp_core::sdfont::pool::Cache>::clear_overflow"
+        init = "addi a1,a1,4 # 123 <xp_native_sd_free>\nsw a1,60(sp)"
+
+        def resolve(call):
+            blocks = {
+                clear: f"{call}\naddi a1,sp,40\njal 100 <{helper}>",
+                helper: "lw a2,20(s4)\njalr a2",
+                "OUTLINED_FUNCTION_193": init,
+                "other": init,
+            }
+            return sd_free_helper("sd-pool-0-free", blocks)
+
+        target = "4233fa74 <OUTLINED_FUNCTION_193>"
+        for op in ("jal t0,", "jalr t0,-12(t0) # ", "jalr t0,8(t0) # ", "jalr t0,t0 # "):
+            with self.subTest(op=op):
+                self.assertEqual(resolve(op + target), helper)
+        for call in ("jalr t0,8(t1) # " + target, "jalr ra,8(t0) # " + target,
+                     "jalr t0,8(t0) # 4233fa74 <other>"):
+            with self.subTest(call=call), self.assertRaises(AssertionError):
+                resolve(call)
+
     def test_fetch_site_and_inline_chain(self):
         methods = ["File>::open", "File>::read_sequential::<xp_core::font::raw::Glyph>", "Services>::log"]
         trace = "".join(

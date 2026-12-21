@@ -7,6 +7,8 @@ Charge fallback from the caller after the failed operation has returned.
 import json
 import re
 
+from graph_inventory import png_read_thunk
+
 
 def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, report, rows, edges, out):
     def one(part):
@@ -62,8 +64,7 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
     read = one("(anonymous namespace)::readFile(void*, unsigned long, unsigned char*, unsigned int)")
     name = "(anonymous namespace)::read(void*, unsigned long, unsigned char*, unsigned int)"
     thunk = "PNG Context input callback from PngToFramebufferConverter.cpp"
-    block, = [s for s in re.split(r"(?=[0-9a-f]{8} <\(anonymous namespace\)::read\(void\*)", body[name])
-              if re.search(r"\bj\s+\w+ <" + re.escape(read) + ">", s)]
+    block = png_read_thunk(body[name], read)
     record, = [r for line in (work / "resolved-calls.jsonl").open()
                if (r := json.loads(line))["address"] == block.split()[0]]
     assert record["name"] == name and record["frame"] == 0

@@ -21,8 +21,14 @@ def aligned_callback_tables(block, callee, stack_args):
         assert int(high[2], 16) == int(high[3], 16)
         assert int(lines[i + 1].split(":")[0], 16) == int(high[1], 16) + 4
         args = lines[i + 2:call]
-        if all(re.search(rf"\baddi\s+a{n},sp,\d+$", arg) for n, arg in zip(stack_args, args)) and re.search(
-            r"\bjal\s+[0-9a-f]+ <" + re.escape(callee) + r">$", lines[call]
+        if not all(re.search(rf"\baddi\s+a{n},sp,\d+$", arg) for n, arg in zip(stack_args, args)):
+            continue
+        # A long direct call adds one auipc before the annotated jalr.
+        target = r"[0-9a-f]+ <" + re.escape(callee) + r">$"
+        if re.search(r"\bjal\s+" + target, lines[call]) or (
+            call + 1 < len(lines)
+            and re.search(r"\bauipc\s+ra,0x[0-9a-f]+$", lines[call])
+            and re.search(r"\bjalr\s+(?:-?\d+\(ra\)|ra) # " + target, lines[call + 1])
         ):
             yield int(high[2], 16) << 12
 

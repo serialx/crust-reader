@@ -18,6 +18,11 @@ class NativeProof(unittest.TestCase):
 422893f8: 2085 jal 42289458 <{callee}>"""
         annotated = block.replace("00068693 mv a3,a3", "02868693 addi a3,a3,40 # 3c552028 <table>")
         self.assertEqual(overlay_rebind.overlay_callback_address(block, callee), 0x3C552000)
+        far = block.replace("2085 jal 42289458", "00100097 auipc ra,0x100\n422893fc: ffc080e7 jalr -4(ra) # 423893f4")
+        self.assertEqual(overlay_rebind.overlay_callback_address(far, callee), 0x3C552000)
+        for old, new in (("auipc ra", "auipc t1"), ("-4(ra)", "-4(t1)"), ("jalr", "jr"), (callee, "other")):
+            with self.subTest(old=old), self.assertRaises(AssertionError):
+                overlay_rebind.overlay_callback_address(far.replace(old, new), callee)
         self.assertEqual(overlay_rebind.overlay_callback_address(annotated, callee), 0x3C552028)
         for old, new in (("3c5526b7", "3c5516b7"), ("00068693", "00168693"), ("3f2:", "3f4:"),
                          ("a2,sp", "a3,sp"), ("jal ", "j "), (callee, "other")):

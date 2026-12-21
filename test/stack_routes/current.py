@@ -12,7 +12,7 @@ from opds_browser_routes import add_opds_browser_routes
 from opds_rebind import rebind_opds
 from plugin_catalog_rebind import rebind_plugin_catalog
 
-from linked import _elf_words, aliases, require
+from linked import OUTLINED_LINK, _elf_words, aliases, require
 
 
 def sd_free_helper(label, blocks):
@@ -27,7 +27,7 @@ def sd_free_helper(label, blocks):
     clear = blocks["xp_ffi::font_sd::clear"]
     assert f"<{helper}>" in clear
     # Services starts at sp+40. LLVM may outline its initializer.
-    init = [clear] + [blocks[n] for n in re.findall(r"jal\s+t0,\w+ <(OUTLINED_FUNCTION_\d+)>", clear)]
+    init = [clear] + [blocks[n] for n in OUTLINED_LINK.findall(clear)]
     assert re.search(r"addi\s+\w+,sp,40\b", clear)
     assert any(re.search(r"addi\s+(\w+),\1,-?\d+ # \w+ <xp_native_sd_free>\n"
                          r"(?:[^\n]*\n){0,6}[^\n]*sw\s+\1,60\(sp\)", body) for body in init)

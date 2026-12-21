@@ -477,6 +477,13 @@ def aliases(directory, frames):
             for pc in pcs if pc in addresses and name not in names}
 
 
+# Match objdump's named calls, including jalr t0,t0 for a zero displacement.
+# outlined_call separately proves the address of a linked return through t0.
+OUTLINED_LINK = re.compile(
+    r"\b(?:jal\s+t0,|jalr\s+t0,(?:-?\d+\(t0\)|t0) # )[0-9a-f]+ <(OUTLINED_FUNCTION_\d+)>$", re.M
+)
+
+
 def outlined_call(body, address):
     """Prove the outlined return through t0 has a matching link at the caller."""
     if re.search(r"\bjal\s+t0," + address + r" <", body):

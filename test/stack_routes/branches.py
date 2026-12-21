@@ -7,7 +7,7 @@ import struct
 import sys
 from pathlib import Path
 
-from graph_inventory import graph
+from graph_inventory import graph, png_read_thunk
 
 work, physical, out = map(Path, sys.argv[1:])
 f, g, indirect, body = graph(work)
@@ -314,10 +314,7 @@ put = match("PersistableStoreBase::writeDocToFile(")
 png_file_read = match("(anonymous namespace)::readFile(void*, unsigned long, unsigned char*, unsigned int)")
 png_read_name = "(anonymous namespace)::read(void*, unsigned long, unsigned char*, unsigned int)"
 png_thunk = "PNG Context input callback from PngToFramebufferConverter.cpp"
-png_bodies = re.split(r"(?=[0-9a-f]{8} <\(anonymous namespace\)::read\(void\*)", body[png_read_name])
-(png_thunk_body,) = [
-    item for item in png_bodies if re.search(r"\bj\s+\w+ <" + re.escape(png_file_read) + ">", item)
-]
+png_thunk_body = png_read_thunk(body[png_read_name], png_file_read)
 png_thunk_address = png_thunk_body.split()[0]
 (png_thunk_symbol,) = [
     r

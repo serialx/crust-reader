@@ -5,12 +5,25 @@ import unittest
 from pathlib import Path
 
 import linked
+from graph_inventory import png_read_thunk
 from current import CHILD_RESULT, DELIVER, POP_RESULT, bind_reader_record, result_path
 from overlay_rebind import DIALOG_CREATE, DIALOG_OWNER, dialog_lifetimes, inline_binding
 from budgets import check, KEYBOARD, OVERRUN
 
 
 class Routes(unittest.TestCase):
+    def test_png_thunk_requires_unique_tail_to_read_file(self):
+        header = "10000000 <(anonymous namespace)::read(void*)>:\n"
+        other = header + "j 10000010 <other>\n"
+        for op in ("j ", "jr -16(t1) # "):
+            thunk = header + op + "10000020 <readFile>\n"
+            self.assertEqual(png_read_thunk(other + thunk, "readFile"), thunk)
+            with self.assertRaises(ValueError):
+                png_read_thunk(thunk + thunk, "readFile")
+        for op in ("jal ", "jalr -16(ra) # ", "jr -16(a5) # "):
+            with self.subTest(op=op), self.assertRaises(ValueError):
+                png_read_thunk(header + op + "10000020 <readFile>", "readFile")
+
     def measure(self, frame=32, target="10000020 <leaf>", instruction="j", body="OUTLINED_FUNCTION_9", tail=None, call=None):
         with tempfile.TemporaryDirectory() as path:
             root = Path(path)

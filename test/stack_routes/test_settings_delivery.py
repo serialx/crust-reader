@@ -86,6 +86,15 @@ class Delivery(unittest.TestCase):
             self.assertIn(token, proof)
         self.assertNotIn("100c:", proof)
 
+    def test_outlined_epilogue(self):
+        for op in ("jal t0,", "jalr t0,-8(t0) # "):
+            block = SPLIT.replace("jalr t0,8(t0) # ", op)
+            self.assertIn(op + "2000 <OUTLINED_FUNCTION_1>", self.bind(block))
+            with self.assertRaises(AssertionError):
+                self.bind(block, restored="a5")
+        with self.assertRaises(AssertionError):
+            self.bind(SPLIT.replace("8(t0)", "8(t1)"))
+
     def test_reject_missing_load_or_jump_and_wrong_register(self):
         for site in SITES:
             with self.subTest(site=site), self.assertRaises(AssertionError):

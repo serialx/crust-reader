@@ -5,6 +5,8 @@ import struct
 import subprocess
 from pathlib import Path
 
+from linked import OUTLINED_LINK
+
 SECTION = "SettingsActivity"
 SCENE = SECTION + "::buildRustScene(XpUiScene&)"
 REBUILD = SECTION + "::rebuildSettings()"
@@ -205,7 +207,7 @@ def bind_delivery(im, caller, deliver):
         for line in instructions[i+1:j]:
             assert not writes.search(line), (caller, line)
             if branch.search(line):
-                helper = re.search(r"\bjalr\s+t0,.*<(OUTLINED_FUNCTION_\d+)>$", line)
+                helper = OUTLINED_LINK.search(line)
                 assert helper, (caller, line)
                 body = im.blocks[helper[1]].splitlines()[1:]
                 assert re.search(r"\bjr\s+t0$", body[-1]), helper[1]

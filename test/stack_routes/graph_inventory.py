@@ -3,6 +3,14 @@ import json
 import re
 
 
+def png_read_thunk(blocks, read_file):
+    """Select the one private read thunk that tail-calls the PNG reader."""
+    bodies = re.split(r"(?=[0-9a-f]{8} <\(anonymous namespace\)::read\(void\*)", blocks)
+    tail = re.compile(r"\b(?:j\s+|jr\s+(?:-?\d+\(t1\)|t1) # )[0-9a-f]+ <" + re.escape(read_file) + r">$", re.M)
+    block, = [body for body in bodies if tail.search(body)]
+    return block
+
+
 def graph(d):
     rows = [json.loads(l) for l in (d / "resolved-calls.jsonl").read_text().splitlines()]
     F = {}

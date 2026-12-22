@@ -447,7 +447,7 @@ python3 test/ui_screens/opds_download.py --build .pio/build/default \
 ```
 
 Use eink-qemu 0.10.1 or later. Run **every case alone** with
-[both emulator slots](../../.agents/rules/testing-debugging.md#emulator-comparison)
+[all three emulator slots](../../.agents/rules/testing-debugging.md#emulator-comparison)
 and no build. Even with guest-time HTTP delivery, the browser can miss
 the loading refresh before Details opens under load. Keep both count
 checks. Pass `--report` only to inspect counts without comparing them.

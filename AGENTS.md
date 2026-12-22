@@ -114,7 +114,7 @@ task directly without a coordinator, run both tiers against the task
 parent. Nobody else will run the batch tier.
 
 Rust tests and host tests may run while a PlatformIO build runs or waits.
-Up to two fixed-input emulator comparisons may run at once. Run real
+Up to three fixed-input emulator comparisons may run at once. Run real
 loopback transfers alone. Follow the [slot rules](.agents/rules/testing-debugging.md#emulator-comparison)
 and repeat an unexpected difference once alone before attributing it to
 a commit. A check that cannot run on your machine (for example, no

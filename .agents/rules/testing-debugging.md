@@ -182,11 +182,13 @@ in both captures below.
 python3 test/ui_screens/setup_emulator.py --out EMULATOR_DIR
 ```
 
-Run at most two fixed-input comparisons at once. On a shared host, take
-an exclusive `flock` on either `/tmp/crust/emulator.slot1` or
-`/tmp/crust/emulator.slot2` for the comparison. Leave both files in place.
+Run at most three fixed-input comparisons at once. On a shared host, take
+an exclusive `flock` on any of `/tmp/crust/emulator.slot1`,
+`/tmp/crust/emulator.slot2` or `/tmp/crust/emulator.slot3` for the
+comparison. Leave all three files in place. Heap readings of network groups
+are taken from a run alone.
 
-For **all real loopback transfers**, lock slot 1 then slot 2 and run alone
+For **all real loopback transfers**, lock slots 1, 2 and 3 and run alone
 without a build. The [OPDS transfer test](../../test/ui_screens/README.md#opds-transfers-on-a-loopback-server)
 requires eink-qemu 0.10.1 or later. Its `book`, `cover`, `license`, `sign-in`
 and `failed` cases use `guest-http` to deliver each response one guest

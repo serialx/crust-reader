@@ -23,6 +23,10 @@ UI = Path("test/ui_screens")
 BUILD = Path(".pio/build")
 
 
+def default_slots():
+    return [Path(f"/tmp/crust/emulator.slot{number}") for number in (1, 2, 3)]
+
+
 def revision(ref):
     return subprocess.check_output(
         ["git", "rev-parse", "--verify", "--end-of-options", ref + "^{commit}"],
@@ -371,8 +375,7 @@ def main():
     if not args.store and {"publish", "compare", "heap"}.intersection(names):
         parser.error("supply --store for publication or comparison")
     if not args.slots:
-        args.slots = ([Path("/tmp/crust/emulator.lock.3")] if args.groups else
-                      [Path("/tmp/crust/emulator.lock"), Path("/tmp/crust/emulator.lock.2")])
+        args.slots = default_slots()
     if args.jobs < 1:
         parser.error("jobs must be positive")
     if args.store:

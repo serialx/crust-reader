@@ -147,9 +147,9 @@ A file lock protects each core during use. Other profiles get separate
 under `--board-dir` (default `OUT/boards`). Use one build root per checkout.
 Manual builds do not participate in these locks.
 
-Capture uses a private read-only snapshot. A full run takes the first free
-directory among `/tmp/crust/emulator.lock` and `/tmp/crust/emulator.lock.2`.
-A group selection uses `/tmp/crust/emulator.lock.3`. Override the pool with
-`--slots PATH [PATH ...]` and the owner text with `--owner UNIT`. The driver
-retries every minute, releases its slot when capture finishes and never
+Capture uses a private read-only snapshot. Both a full run and a group
+selection take the first free lock directory among `/tmp/crust/emulator.slot1`,
+`/tmp/crust/emulator.slot2` and `/tmp/crust/emulator.slot3`. Override the pool
+with `--slots PATH [PATH ...]` and the owner text with `--owner UNIT`. The
+driver retries every minute, releases its slot when capture finishes and never
 removes another run's lock. Schedule other heavy work outside the capture.

@@ -156,6 +156,23 @@ class GateTests(unittest.TestCase):
         self.assertFalse(free.exists())
         self.assertEqual((busy / "owner").read_text(), "someone else")
 
+    def test_default_slots_match_the_shared_three_slot_pool(self):
+        self.assertEqual(gate.default_slots(),
+                         [Path(f"/tmp/crust/emulator.slot{n}") for n in (1, 2, 3)])
+
+    def test_all_three_slots_held_waits_and_leaves_them_untouched(self):
+        slots = [self.root / f"slot{n}" for n in (1, 2, 3)]
+        for n, path in enumerate(slots, 1):
+            path.mkdir()
+            (path / "owner").write_text(f"someone else {n}")
+        with patch.object(gate.time, "sleep", side_effect=RuntimeError("all slots busy")) as delay:
+            with self.assertRaisesRegex(RuntimeError, "all slots busy"):
+                with gate.slot(slots, "my task"):
+                    self.fail("acquired a held slot")
+        delay.assert_called_once_with(60)
+        for n, path in enumerate(slots, 1):
+            self.assertEqual((path / "owner").read_text(), f"someone else {n}")
+
     def test_analysis_isolates_packages_and_build_from_default(self):
         path = self.fake_path()
         pio = path / "pio"

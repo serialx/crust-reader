@@ -148,8 +148,10 @@ under `--board-dir` (default `OUT/boards`). Use one build root per checkout.
 Manual builds do not participate in these locks.
 
 Capture uses a private read-only snapshot. Both a full run and a group
-selection take the first free lock directory among `/tmp/crust/emulator.slot1`,
-`/tmp/crust/emulator.slot2` and `/tmp/crust/emulator.slot3`. Override the pool
-with `--slots PATH [PATH ...]` and the owner text with `--owner UNIT`. The
-driver retries every minute, releases its slot when capture finishes and never
-removes another run's lock. Schedule other heavy work outside the capture.
+selection take the first free lock file among `/tmp/crust/emulator.slot1`,
+`/tmp/crust/emulator.slot2` and `/tmp/crust/emulator.slot3`, using the same
+files and exclusive non-blocking `flock` as the manual emulator runs. Override
+the pool with `--slots PATH [PATH ...]`. The driver creates a missing file,
+leaves every lock file in place, retries every minute while all slots are held,
+releases its lock when capture finishes and never removes another run's lock.
+Schedule other heavy work outside the capture.

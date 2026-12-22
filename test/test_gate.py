@@ -44,6 +44,46 @@ class GateTests(unittest.TestCase):
         (path / "git").symlink_to(shutil.which("git"))
         return path
 
+    def hold_slots(self, *paths):
+        script = (
+            "import fcntl, sys\n"
+            "locks = [open(path, 'a') for path in sys.argv[1:]]\n"
+            "for lock in locks: fcntl.flock(lock, fcntl.LOCK_EX)\n"
+            "print('locked', flush=True)\n"
+            "sys.stdin.readline()\n"
+        )
+        process = subprocess.Popen(
+            [sys.executable, "-B", "-c", script, *map(str, paths)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+        def release():
+            if process.poll() is None:
+                process.stdin.write("\n")
+                process.stdin.flush()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+            for stream in (process.stdin, process.stdout, process.stderr):
+                stream.close()
+
+        self.addCleanup(release)
+        line = process.stdout.readline().strip()
+        if line != "locked":
+            self.fail(f"slot holder failed: {process.stderr.read()}")
+        return process
+
+    def slot_free(self, path):
+        script = (
+            "import fcntl, sys\n"
+            "lock = open(sys.argv[1], 'a')\n"
+            "fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+        )
+        result = subprocess.run([sys.executable, "-B", "-c", script, str(path)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        return result.returncode == 0
+
     def test_failed_stage_preserves_output_and_status(self):
         path = self.fake_path()
         cargo = path / "cargo"
@@ -129,7 +169,8 @@ class GateTests(unittest.TestCase):
                          str((self.root / "core/packages").resolve()))
         self.assertEqual(stages["capture"]["result"], "failed")
         self.assertIn("Unknown group", (self.out / "capture.log").read_text())
-        self.assertFalse(slot.exists())
+        self.assertTrue(slot.is_file())
+        self.assertTrue(self.slot_free(slot))
         snapshot = self.out / "capture-build"
         self.assertEqual(snapshot.stat().st_mode & 0o222, 0)
         snapshot.chmod(0o755)
@@ -147,31 +188,55 @@ class GateTests(unittest.TestCase):
 
     def test_busy_slot_is_untouched_and_own_slot_released_on_error(self):
         busy, free = self.root / "busy", self.root / "free"
-        busy.mkdir()
-        (busy / "owner").write_text("someone else")
+        self.hold_slots(busy)
         with self.assertRaises(KeyboardInterrupt):
             with gate.slot([busy, free], "my task"):
-                self.assertEqual((free / "owner").read_text(), "my task\n")
+                self.assertTrue(free.is_file())
+                self.assertFalse(self.slot_free(free))
                 raise KeyboardInterrupt
-        self.assertFalse(free.exists())
-        self.assertEqual((busy / "owner").read_text(), "someone else")
+        self.assertTrue(free.is_file())
+        self.assertFalse(self.slot_free(busy))
+        self.assertTrue(self.slot_free(free))
 
     def test_default_slots_match_the_shared_three_slot_pool(self):
         self.assertEqual(gate.default_slots(),
                          [Path(f"/tmp/crust/emulator.slot{n}") for n in (1, 2, 3)])
 
+    def test_slot_held_by_flock_from_another_process_is_skipped(self):
+        held, free = self.root / "held", self.root / "free"
+        self.hold_slots(held)
+        with gate.slot([held, free]):
+            self.assertTrue(free.is_file())
+            self.assertEqual(free.stat().st_size, 0)
+            self.assertFalse(self.slot_free(free))
+            self.assertFalse(self.slot_free(held))
+        self.assertTrue(free.is_file())
+        self.assertTrue(self.slot_free(free))
+
+    def test_existing_unlocked_zero_byte_file_is_taken(self):
+        path = self.root / "slot"
+        path.write_bytes(b"")
+        with patch.object(gate.time, "sleep", side_effect=RuntimeError("unexpected wait")) as delay:
+            with gate.slot([path]):
+                self.assertEqual(path.stat().st_size, 0)
+                self.assertFalse(self.slot_free(path))
+        delay.assert_not_called()
+        self.assertTrue(path.is_file())
+        self.assertEqual(path.stat().st_size, 0)
+        self.assertTrue(self.slot_free(path))
+
     def test_all_three_slots_held_waits_and_leaves_them_untouched(self):
         slots = [self.root / f"slot{n}" for n in (1, 2, 3)]
-        for n, path in enumerate(slots, 1):
-            path.mkdir()
-            (path / "owner").write_text(f"someone else {n}")
+        self.hold_slots(*slots)
         with patch.object(gate.time, "sleep", side_effect=RuntimeError("all slots busy")) as delay:
             with self.assertRaisesRegex(RuntimeError, "all slots busy"):
-                with gate.slot(slots, "my task"):
+                with gate.slot(slots):
                     self.fail("acquired a held slot")
         delay.assert_called_once_with(60)
-        for n, path in enumerate(slots, 1):
-            self.assertEqual((path / "owner").read_text(), f"someone else {n}")
+        for path in slots:
+            self.assertTrue(path.is_file())
+            self.assertEqual(path.stat().st_size, 0)
+            self.assertFalse(self.slot_free(path))
 
     def test_analysis_isolates_packages_and_build_from_default(self):
         path = self.fake_path()

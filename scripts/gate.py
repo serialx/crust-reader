@@ -42,22 +42,22 @@ def exclusive(path):
 
 
 @contextlib.contextmanager
-def slot(paths, owner):
+def slot(paths, owner=None):
+    del owner  # Kept for callers of the old directory-lock API.
     for path in paths:
         path.parent.mkdir(parents=True, exist_ok=True)
     while True:
         for path in paths:
-            try:
-                path.mkdir()
-            except FileExistsError:
-                continue
-            try:
-                (path / "owner").write_text(owner + "\n")
-                yield
-            finally:
-                (path / "owner").unlink(missing_ok=True)
-                path.rmdir()
-            return
+            with path.open("a") as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    continue
+                try:
+                    yield
+                finally:
+                    fcntl.flock(lock, fcntl.LOCK_UN)
+                return
         time.sleep(60)
 
 
@@ -316,7 +316,7 @@ class Gate:
             script, extra = "capture.py", ["--groups", *self.args.groups]
         else:
             script, extra = "matrix.py", ["--jobs", min(4, self.args.jobs)]
-        with slot(self.args.slots, self.args.owner):
+        with slot(self.args.slots):
             self.command(sys.executable, UI / script, "--build", build, "--emulator-identity",
                          self.args.identity, "--out", self.out / "before", *extra, log="capture.log")
 
@@ -362,8 +362,7 @@ def main():
     parser.add_argument("--publish", type=Path, help="publish a qualified HEAD run instead of running checks")
     parser.add_argument("--source", type=Path, help="earlier run supplying a snapshot or capture")
     parser.add_argument("--identity", type=Path, help="emulator-identity.json")
-    parser.add_argument("--slots", type=Path, nargs="+", help="alternative lock directories")
-    parser.add_argument("--owner", default=Path.cwd().name)
+    parser.add_argument("--slots", type=Path, nargs="+", help="alternative slot lock files")
     args = parser.parse_args()
     names = [name for name in STAGES if name in args.stages]
     if args.publish:

@@ -359,6 +359,19 @@ changed-pixel count and bounding box. There are no masks or tolerated pixels.
 Firmware artifact hashes may differ so the same harness can check a candidate
 port. Host duration and measured busy duration are reported, not equality gates.
 
+Follow the [network heap comparison rules](../../.agents/rules/testing-debugging.md#network-heap-comparisons).
+Pixels, refresh kinds and counts, and wire bytes are always strict. Take heap
+marks for groups that use the network (Wi-Fi, catalog, transfer, update,
+sync) from runs with no other emulator running, three per build, and accept
+a mark when the candidate range overlaps the parent range; if unclear,
+extend to six parent and three candidate runs. Stop and report when the
+extended ranges stay disjoint, the candidate is lower by more than 256 bytes,
+the largest free block changes while the builds are otherwise stable, or any
+heap difference appears outside the network groups. Ignore an X4 logged
+panel duration difference of 1-2 ms with identical bytes; it is a known
+emulator measurement artefact because the BUSY deadline floors to whole
+milliseconds.
+
 ### Theme checks on X3 and X4
 
 The default run adds 180 cases across the families in

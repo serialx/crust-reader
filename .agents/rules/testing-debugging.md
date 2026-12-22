@@ -241,6 +241,21 @@ capture, as described under
 the repeats, and whether the parent varies against itself. For a change that alters a screen on purpose,
 list each differing state and show that nothing else differs.
 
+#### Network heap comparisons
+
+Pixels, refresh kinds and counts, and wire bytes are always strict. For
+groups that use the network (Wi-Fi, catalog, transfer, update and sync),
+take heap marks from runs with no other emulator running, three runs per
+build. Accept a mark when the candidate range overlaps the parent range. If
+that is unclear, extend to six parent runs and three candidate runs. Stop and
+report to the coordinator when the ranges are still disjoint after the
+extension, when the candidate is lower by more than 256 bytes, when the
+largest free block changes while the builds are otherwise stable, or when
+any heap difference appears outside the network groups. An X4 logged panel
+duration that differs by 1-2 ms with identical bytes is a known emulator
+measurement artefact (the BUSY deadline floors to whole milliseconds) and is
+not a difference.
+
 ### Panel uploads
 
 For a change to what a panel receives, neither the emulator pictures nor

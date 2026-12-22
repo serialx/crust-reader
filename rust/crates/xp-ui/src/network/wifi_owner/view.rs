@@ -50,6 +50,7 @@ pub(super) fn count(out: &mut [u8; 64], language: u8, value: u16) -> Result<(), 
     put(out, &mut offset, &digits[start..])?;
     put(out, &mut offset, &format[split + 3..])
 }
+#[inline(never)]
 pub(super) fn mac(out: &mut [u8; 64], language: u8, mac: &[u8; 6], success: bool) {
     let mut offset = 0;
     let _ = put(out, &mut offset, bytes(language, ids::STR_MAC_ADDRESS));

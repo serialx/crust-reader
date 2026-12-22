@@ -92,6 +92,48 @@ class ReplayBudgets(unittest.TestCase):
             self.assertFalse(replay_alias(label, dict(row, total=row["total"] + 16)))
 
 
+class JoinedReplayBudgets(unittest.TestCase):
+    # Linked X3 maxima, 23 Dec 2026. Keep both callers of each shared
+    # export in the inventory while faulting the smaller pre-sleep route.
+    cases = (
+        ("loop", budgets.WIFI_POLL, "xp_menu_replay", "", 9024),
+        ("loop", budgets.WIFI_POLL, "xp_recorded_list_replay", "", 8752),
+        ("loop", budgets.WIFI_POLL, "xp_update_replay", "", 8864),
+        ("loop", budgets.PRE_SLEEP, "xp_keyboard_prepare", "", 8032),
+        ("loop", budgets.PRE_SLEEP, "xp_keyboard_replay", "", 8032),
+        ("loop", budgets.PRE_SLEEP, "xp_menu_replay", "/pre-sleep", 8032),
+        ("loop", budgets.PRE_SLEEP, "xp_recorded_list_replay", "/pre-sleep", 7760),
+        ("loop", budgets.PRE_SLEEP, "xp_update_replay", "/pre-sleep", 7872),
+        ("render", budgets.SETTINGS_OPTION, "xp_recorded_list_replay", "", 5984),
+    )
+
+    def setUp(self):
+        self.rows = [dict(task=task, prefix=list(path), targets={target: dict(total=peak)})
+                     for task, path, target, _, peak in self.cases]
+
+    def test_exact_ceilings_and_one_more_frame(self):
+        used, failures = replay_budgets(self.rows, replay.LIMITS)
+        self.assertEqual(failures, [])
+        self.assertEqual(len(used), len(self.cases))
+        for row, (task, _, target, suffix, peak) in zip(self.rows, self.cases):
+            name = task + "/" + target + suffix
+            with self.subTest(name=name):
+                self.assertEqual(used[name], dict(total=peak, ceiling=peak))
+                fault = dict(row, targets={target: dict(total=peak + 16)})
+                self.assertEqual(replay_budgets(self.rows + [fault], replay.LIMITS)[1],
+                                 [("replay/" + name, peak + 16, peak)])
+
+    def test_new_caller_or_target_keeps_ordinary_limit(self):
+        for task, path, target, _, _ in self.cases:
+            limit = 7392 if task == "loop" else 5856
+            changed = [*path[:-1], "other", path[-1]]
+            for prefix, export in ((changed, target), (list(path), "xp_new_replay")):
+                with self.subTest(task=task, target=export, prefix=prefix):
+                    fault = dict(task=task, prefix=prefix, targets={export: dict(total=limit + 16)})
+                    self.assertEqual(replay_budgets(self.rows + [fault], replay.LIMITS)[1],
+                                     [("replay/" + task + "/" + export, limit + 16, limit)])
+
+
 class ReplayRoutes(unittest.TestCase):
     def measure(self, extra, added=True):
         # A new policy line alone adds a second live target. Both the

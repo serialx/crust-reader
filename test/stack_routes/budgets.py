@@ -33,7 +33,71 @@ TOAST = {
     "xp_crash_replay": 7808,          # Release 3: 7680 B.
 }
 
-# Permanent render ceilings on the 10 KiB stack (22 Dec 2026).
+# Joined replay, 23 Dec 2026. Match the ordered symbols, since both toasts
+# reach the same capture PC and other callers can share the same receipt.
+LOOP_START = (
+    "vPortTaskWrapper",
+    "loopTask(void*)",
+    "loop()",
+    "ActivityManager::loop()",
+    "xp_app_loop",
+)
+TOAST_CAPTURE = (
+    "xp_plugin_drain_all",
+    "xp_ffi::plugin::drain::drain_file",
+    "xp_ffi::plugin::drain::replay",
+    "pluginevents::(anonymous namespace)::Delivery::operation(void*, unsigned long, unsigned long long)",
+    "BaseTheme::drawPopup(GfxRenderer const&, char const*) const",
+    "(anonymous namespace)::drawSourcePopup(GfxRenderer const&, PopupRequest const&, PresentationSource const*) [clone .constprop.0]",
+    "(anonymous namespace)::drawSourcePopup(GfxRenderer const&, PopupRequest const&, PresentationSource const*)::{lambda()#1}::operator()() const",
+    "presentTransientPopup(GfxRenderer&, PopupRequest const&)",
+    "(anonymous namespace)::PopupPresentation::capture(bool, bool, bool, bool, bool)",
+)
+WIFI_POLL = LOOP_START + (
+    "<xp_ffi::app::App>::activity_loop",
+    "xp_ffi::app::wifi::poll",
+    "<xp_ui::network::wifi_owner::Wifi<xp_ffi::app::wifi::NativeHost>>::run",
+    "<xp_ui::network::wifi::State>::apply::<xp_ui::network::wifi_owner::effects::Call<xp_ffi::app::wifi::NativeHost>>",
+    "<xp_ui::network::wifi_owner::effects::Call<xp_ffi::app::wifi::NativeHost> as xp_ui::network::wifi::EffectHost>::call",
+    "<xp_ui::network::wifi_owner::effects::Call<xp_ffi::app::wifi::NativeHost>>::perform",
+    "<xp_ui::network::wifi_owner::effects::Call<xp_ffi::app::wifi::NativeHost>>::connected",
+    owners.AFTER_JOIN,
+) + TOAST_CAPTURE
+PRE_SLEEP = LOOP_START + ("xp_ffi::app::driver::sleep_events", owners.BEFORE_SLEEP) + TOAST_CAPTURE
+SETTINGS_OPTION = (
+    "vPortTaskWrapper",
+    "ActivityManager::renderTaskTrampoline(void*)",
+    "ActivityManager::renderTaskLoop()",
+    "xp_app_render",
+    "<xp_ffi::app::settings::section::Editor as xp_ffi::app::Session>::render",
+    owners.SECTION,
+    owners.TEXT_POPUP,
+    "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))",
+)
+
+# The shorter pre-sleep paths have separate ceilings even where the
+# Wi-Fi poll sets the maximum for the same export.
+WIFI_TOAST = {
+    "xp_menu_replay": 9024,           # 7360 B free.
+    "xp_recorded_list_replay": 8752,  # 7632 B free.
+    "xp_update_replay": 8864,         # 7520 B free.
+}
+SLEEP_TOAST = {
+    "xp_keyboard_prepare": 8032,      # 8352 B free, same stack as replay.
+    "xp_keyboard_replay": 8032,       # 8352 B free.
+    "xp_menu_replay": 8032,           # 8352 B free.
+    "xp_recorded_list_replay": 7760,  # 8624 B free.
+    "xp_update_replay": 7872,         # 8512 B free.
+}
+
+
+def sleep_route(target):
+    return target + "/pre-sleep" if target in WIFI_TOAST else target
+
+
+LOOP = {**TOAST, **WIFI_TOAST, **{sleep_route(key): value for key, value in SLEEP_TOAST.items()}}
+
+# Permanent render ceilings on the 10 KiB stack.
 # The direct section start has a shorter prefix than book_initial_section.
 RENDER_STACK = 10240
 RENDER_LIMIT = RENDER_STACK - 1536
@@ -43,6 +107,7 @@ RENDER = {
     "xp_splash_replay": 7264,         # 2976 B free.
     STARTUP: 6000,                    # 4240 B free.
     "xp_text_settings_replay": 6352,  # 3888 B free.
+    "xp_recorded_list_replay": 5984,  # 4256 B free.
 }
 ALIASES = {
     "xp_splash_replay": "section-open-render-prefix",
@@ -55,9 +120,15 @@ def replay_route(row, target):
     path = row["prefix"]
     capture = path[-1].startswith("(anonymous namespace)::PopupPresentation::capture(")
     if row["task"] == "loop":
+        if target in WIFI_TOAST and tuple(path) == WIFI_POLL:
+            return target
+        if target in SLEEP_TOAST and tuple(path) == PRE_SLEEP:
+            return sleep_route(target)
         if target in TOAST and capture and owners.BEFORE_SLEEP in path and "xp_ffi::plugin::drain::replay" in path:
             return target
     elif row["task"] == "render":
+        if target == "xp_recorded_list_replay" and tuple(path) == SETTINGS_OPTION:
+            return target
         if target == "xp_splash_replay" and owners.EPUB + "book_popup" in path:
             popup = capture or path[-1].startswith("(anonymous namespace)::drawSourcePopup(")
             if popup and owners.EPUB + "book_initial_section" in path:
@@ -95,7 +166,7 @@ def replay_budgets(routes, limits):
         name = task + "/" + (route or target)
         limit = limits[task] - RESERVE
         if route:
-            limit = (TOAST if task == "loop" else RENDER)[route]
+            limit = (LOOP if task == "loop" else RENDER)[route]
             used[name] = dict(total=total, ceiling=limit)
         if task == "render":
             limit = min(limit, RENDER_LIMIT)

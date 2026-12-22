@@ -107,6 +107,7 @@ bytes on the 10,240-byte render stack. The physical render limit is 8,704 bytes.
 Keep the ordinary render growth limit at 5,856 bytes. Only the named replay paths
 in [the audit](../../test/stack_routes/README.md#replay-ceilings) may exceed
 that growth limit for new replay work.
+On loop, only the named replay paths in that table may exceed 7,392 bytes for new replay work.
 See `test/stack_routes/README.md:52`,
 `freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp:13`,
 `src/activities/ActivityManager.cpp:89`.

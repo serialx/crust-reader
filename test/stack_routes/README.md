@@ -200,7 +200,7 @@ also requires 2,048 B free on the 16,384 B loop stack and 1,536 B free
 on the 10,240 B render stack, limiting physical use to 8,704 B.
 The last column below is physical stack minus the named ceiling. All values are bytes.
 
-| Task and route | Release 3 | Ceiling, 22 Dec 2026 | Physical margin |
+| Task and route | Release 3 | Ceiling | Physical margin |
 | --- | ---: | ---: | ---: |
 | Loop, pre-sleep toast over QR | 7,776 | 8,064 | 8,320 |
 | Loop, pre-sleep toast over Text Settings | 7,712 | 8,032 | 8,352 |
@@ -208,9 +208,23 @@ The last column below is physical stack minus the named ceiling. All values are 
 | Render, section popup over boot splash | 7,344 | 7,264 | 2,976 |
 | Render, direct section start over boot splash | — | 6,000 | 4,240 |
 | Render, Text Settings option popup | 6,064 | 6,352 | 3,888 |
+| Loop, Wi-Fi poll toast over Menu | — | 9,024 | 7,360 |
+| Loop, Wi-Fi poll toast over Recorded List | — | 8,752 | 7,632 |
+| Loop, Wi-Fi poll toast over Update | — | 8,864 | 7,520 |
+| Loop, pre-sleep toast over Keyboard (prepare and replay) | — | 8,032 | 8,352 |
+| Loop, pre-sleep toast over Menu | — | 8,032 | 8,352 |
+| Loop, pre-sleep toast over Recorded List | — | 7,760 | 8,624 |
+| Loop, pre-sleep toast over Update | — | 7,872 | 8,512 |
+| Render, Text Settings option submission from a recorded Settings list | — | 5,984 | 4,256 |
 
-The three loop ceilings and the render ceilings are permanent no-growth
-exceptions in [budgets.py](budgets.py). The larger render stack accommodates
+All ceilings are permanent no-growth exceptions in [budgets.py](budgets.py).
+The last eight rows were approved on 23 Dec 2026. They match the full
+ordered prefix and the target. For Menu, Recorded List and Update on loop,
+the plain target name in `replay_ceilings` identifies the Wi-Fi poll toast.
+The shorter toast route uses the suffix `/pre-sleep`. Both keyboard labels
+identify the same stack. Only routes present in the image appear in the report.
+
+The larger render stack accommodates
 the file-backed glyph lookup during splash recording. The section popup
 through `book_initial_section` and the direct `ReaderSection::start`
 capture have separate bounds so the longer path cannot hide growth in

@@ -3,7 +3,7 @@
 
 #include <cstdint>
 namespace BoardConfig {
-enum class Board { XteinkX3, Sticky };
+enum class Board { XteinkX3, Sticky, XteinkX4Pro };
 inline constexpr struct {
   uint16_t displayWidth, displayHeight;
   uint32_t displaySpiHz;

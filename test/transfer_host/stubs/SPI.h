@@ -8,6 +8,7 @@ struct SPISettings {
 };
 struct Peripheral {
   void begin(int, int, int, int) {}
+  void end() {}
   void beginTransaction(SPISettings) {}
   void endTransaction() {}
   uint8_t transfer(uint8_t value);

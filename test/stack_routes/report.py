@@ -5,7 +5,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from budgets import KEYBOARD, SLEEP, check, replay_alias, replay_budgets, sleep_reference
+from budgets import KEYBOARD, RENDER_STACK, SLEEP, check, replay_alias, replay_budgets, sleep_reference
 from json_routes import baseline_kind
 import replay
 from screen_stack import BASE as SCREEN_BASE
@@ -160,6 +160,7 @@ for name, row in sorted(continuations["maxima"].items()):
     value = row["total"]
     changes["replay/" + name] = [0, value]
     replay_totals[name] = dict(total=value, margin=ceiling - value, pc=row["pc"],
+                               physical_free=(RENDER_STACK if row["task"] == "render" else 16384) - value,
                                margin_8192=8192 - value, above_7092=value > 7092)
     if name in used:
         print(f"{name:36} {value:5} / {used[name]['ceiling']:5} B (named ceiling)")

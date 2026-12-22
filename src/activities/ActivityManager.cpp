@@ -86,7 +86,7 @@ void ActivityManager::begin(const XpAppRuntime& leaves) {
   // canary on an 8KB stack. Vector-font boards all have PSRAM-class RAM.
   constexpr uint32_t renderTaskStackBytes = 16384;
 #else
-  constexpr uint32_t renderTaskStackBytes = 8192;
+  constexpr uint32_t renderTaskStackBytes = 10240;
 #endif
   xTaskCreatePinnedToCore(&renderTaskTrampoline, "ActivityManagerRender",
                           renderTaskStackBytes,  // Stack size

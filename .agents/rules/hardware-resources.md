@@ -103,7 +103,10 @@ rejection and band paths separately.
 See `test/stack_routes/report.py:50`, `test/stack_routes/linked.py:688`.
 
 Keep at least 2,048 bytes of physical reserve on the 16,384-byte X3 loop stack and 1,536
-bytes on the 8,192-byte render stack. The ordinary route limits still apply.
+bytes on the 10,240-byte render stack. The physical render limit is 8,704 bytes.
+Keep the ordinary render growth limit at 5,856 bytes. Only the named replay paths
+in [the audit](../../test/stack_routes/README.md#replay-ceilings) may exceed
+that growth limit for new replay work.
 See `test/stack_routes/README.md:52`,
 `freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp:13`,
 `src/activities/ActivityManager.cpp:89`.

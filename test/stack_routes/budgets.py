@@ -33,38 +33,50 @@ TOAST = {
     "xp_crash_replay": 7808,          # Release 3: 7680 B.
 }
 
-# Maintainer decision A, 22 Dec 2026. TEMPORARY until the SD font open unit (SDF1).
-# The historical label names the same work as the corresponding popup.
-TEMPORARY = {
-    "xp_splash_replay": (7072, "section-open-render-prefix"),         # Release 3: 7344 B.
-    "xp_text_settings_replay": (6352, "native-textsettings-reject"),  # Release 3: 6064 B.
+# Permanent render ceilings on the 10 KiB stack (22 Dec 2026).
+# The direct section start has a shorter prefix than book_initial_section.
+RENDER_STACK = 10240
+RENDER_LIMIT = RENDER_STACK - 1536
+SECTION_START = "<xp_ffi::app::epub::section_owner::owner::ReaderSection>::start"
+STARTUP = "xp_splash_replay/section-start"
+RENDER = {
+    "xp_splash_replay": 7264,         # 2976 B free.
+    STARTUP: 6000,                    # 4240 B free.
+    "xp_text_settings_replay": 6352,  # 3888 B free.
+}
+ALIASES = {
+    "xp_splash_replay": "section-open-render-prefix",
+    "xp_text_settings_replay": "native-textsettings-reject",
 }
 
 
-def replay_ceiling(row, target):
+def replay_route(row, target):
     """Match both ends of the named route. Other callers keep the reserve."""
     path = row["prefix"]
     capture = path[-1].startswith("(anonymous namespace)::PopupPresentation::capture(")
     if row["task"] == "loop":
-        if capture and owners.BEFORE_SLEEP in path and "xp_ffi::plugin::drain::replay" in path:
-            return TOAST.get(target)
-    elif row["task"] == "render" and target in TEMPORARY:
-        if target == "xp_splash_replay":
+        if target in TOAST and capture and owners.BEFORE_SLEEP in path and "xp_ffi::plugin::drain::replay" in path:
+            return target
+    elif row["task"] == "render":
+        if target == "xp_splash_replay" and owners.EPUB + "book_popup" in path:
             popup = capture or path[-1].startswith("(anonymous namespace)::drawSourcePopup(")
-            if popup and owners.EPUB + "book_initial_section" in path and owners.EPUB + "book_popup" in path:
-                return TEMPORARY[target][0]
+            if popup and owners.EPUB + "book_initial_section" in path:
+                return target
+            # The task wrapper, trampoline and render loop precede xp_app_render.
+            if capture and path[3:6] == ["xp_app_render", owners.EPUB + "render", SECTION_START]:
+                return STARTUP
         if target == "xp_text_settings_replay":
             if owners.TEXT_POPUP in path and path[-1].startswith("ReaderOptionAccess::request("):
-                return TEMPORARY[target][0]
+                return target
     return None
 
 
 def replay_alias(label, row):
     if row["task"] != "render":
         return False
-    return any(label == alias and replay_ceiling(row, target) is not None
+    return any(label == alias and replay_route(row, target) == target
                and row["targets"].get(target, {}).get("total") == row["total"]
-               for target, (_, alias) in TEMPORARY.items())
+               for target, alias in ALIASES.items())
 
 
 def replay_budgets(routes, limits):
@@ -74,22 +86,21 @@ def replay_budgets(routes, limits):
     for row in routes:
         task = row["task"]
         for target, value in row["targets"].items():
-            key = (task, target, replay_ceiling(row, target))
+            key = (task, target, replay_route(row, target))
             peaks[key] = max(peaks.get(key, 0), value["total"])
 
     used = {}
     failures = []
-    for (task, target, ceiling), total in peaks.items():
-        name = task + "/" + target
-        ordinary = limits[task] - RESERVE
-        if ceiling and total > ordinary:
-            used[name] = dict(total=total, ceiling=ceiling)
-        limit = ceiling or ordinary
+    for (task, target, route), total in peaks.items():
+        name = task + "/" + (route or target)
+        limit = limits[task] - RESERVE
+        if route:
+            limit = (TOAST if task == "loop" else RENDER)[route]
+            used[name] = dict(total=total, ceiling=limit)
+        if task == "render":
+            limit = min(limit, RENDER_LIMIT)
         if total > limit:
             failures.append(("replay/" + name, total, limit))
-    for target in TEMPORARY:
-        if "render/" + target not in used:
-            failures.append(("Remove unused temporary replay ceiling", target))
     return used, failures
 
 

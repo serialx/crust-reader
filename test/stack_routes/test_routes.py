@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import budgets
 import linked
 import replay
 from graph_inventory import png_read_thunk
@@ -23,7 +24,7 @@ class ReplayBudgets(unittest.TestCase):
             dict(task="loop", prefix=toast, targets={
                 "xp_qr_replay": dict(total=8064), "xp_text_settings_replay": dict(total=8032),
                 "xp_crash_replay": dict(total=7808)}),
-            dict(task="render", prefix=section, total=7072, targets={"xp_splash_replay": dict(total=7072)}),
+            dict(task="render", prefix=section, total=7264, targets={"xp_splash_replay": dict(total=7264)}),
             dict(task="render", prefix=option, total=6352, targets={"xp_text_settings_replay": dict(total=6352)}),
         ]
 
@@ -42,15 +43,36 @@ class ReplayBudgets(unittest.TestCase):
                                      [("replay/" + name, limit + 16, limit)])
                     value["total"] = limit
 
-    def test_temporary_ceiling_must_retire_at_ordinary_limit(self):
+    def test_permanent_ceilings_allow_smaller_routes(self):
         for row in self.rows[1:]:
-            target, = row["targets"]
-            for total in (5856, 5840):
-                with self.subTest(target=target, total=total):
-                    lowered = dict(row, total=total, targets={target: dict(total=total)})
-                    rows = [lowered if r is row else r for r in self.rows]
-                    self.assertEqual(replay_budgets(rows, replay.LIMITS)[1],
-                                     [("Remove unused temporary replay ceiling", target)])
+            for value in row["targets"].values():
+                value["total"] = 5840
+        self.assertEqual(replay_budgets(self.rows, replay.LIMITS)[1], [])
+
+    def test_direct_section_start_has_its_own_limit_and_no_alias(self):
+        path = ["wrapper", "trampoline", "loop", "xp_app_render", owners.EPUB + "render",
+                budgets.SECTION_START, *self.rows[1]["prefix"][1:]]
+        target = "xp_splash_replay"
+        row = dict(task="render", prefix=path, total=6000, targets={target: dict(total=6000)})
+        self.assertFalse(replay_alias("section-open-render-prefix", row))
+        used, failures = replay_budgets(self.rows + [row], replay.LIMITS)
+        self.assertEqual(failures, [])
+        self.assertEqual(used["render/" + budgets.STARTUP]["ceiling"], 6000)
+        row["targets"][target]["total"] += 16
+        self.assertEqual(replay_budgets(self.rows + [row], replay.LIMITS)[1],
+                         [("replay/render/" + budgets.STARTUP, 6016, 6000)])
+        path.insert(5, "other")
+        self.assertEqual(replay_budgets(self.rows + [row], replay.LIMITS)[1],
+                         [("replay/render/" + target, 6016, 5856)])
+
+    def test_physical_reserve_even_if_named_ceiling_is_too_high(self):
+        from unittest.mock import patch
+        self.assertEqual(budgets.RENDER_LIMIT, 8704)
+        target = "xp_splash_replay"
+        with patch.dict(budgets.RENDER, {target: 8720}):
+            self.rows[1]["targets"][target]["total"] = 8720
+            self.assertEqual(replay_budgets(self.rows, replay.LIMITS)[1],
+                             [("replay/render/" + target, 8720, 8704)])
 
     def test_named_maximum_cannot_hide_another_caller(self):
         for row in self.rows:

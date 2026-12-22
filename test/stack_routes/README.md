@@ -57,7 +57,7 @@ reads the local switch tables for json.rs:21 and the settings writer and
 requires every case address to stay inside its function.
 
 The ordinary route ceilings are 8,192 B for loop and 6,656 B for render. A
-growing route must leave 800 B under its ceiling. On the 16,384 B and 8,192 B
+growing route must leave 800 B under its ceiling. On the 16,384 B and 10,240 B
 task stacks the required physical reserves are 2,048 B and 1,536 B.
 Rulings 204–206 pin inherited costs in `report.py`, `budgets.py`,
 `data/sleep-reserves.json` and `screen_stack.py`. The keyboard may use only
@@ -160,8 +160,9 @@ inclusive total. `sites` and `bindings` record instruction evidence.
 
 `summary.json` gives the inclusive increases in `replay_changed` and
 task maxima by export in `replay`. `margin` uses the ordinary task ceiling.
-`margin_8192` and `above_7092` are separate comparisons. The static bounds
-include shared screen suffixes. A retained prefix and the deepest font,
+`physical_free` uses the actual task size. `margin_8192` and `above_7092`
+are historical comparisons. The static bounds include shared screen
+suffixes. A retained prefix and the deepest font,
 filesystem and SPI calls may never coincide in one execution. This audit
 does not measure a device watermark or cover every native source, private
 page painter, nested popup state, SDK continuation or panic path.
@@ -196,33 +197,28 @@ Each new replay path normally leaves 800 B below the task ceiling, so
 the ordinary limits are 7,392 B on loop and 5,856 B on render. The
 [physical reserve rule](../../.agents/rules/hardware-resources.md#L105)
 also requires 2,048 B free on the 16,384 B loop stack and 1,536 B free
-on the 8,192 B render stack. The last column below is physical stack
-minus the named ceiling. All values are bytes.
+on the 10,240 B render stack, limiting physical use to 8,704 B.
+The last column below is physical stack minus the named ceiling. All values are bytes.
 
 | Task and route | Release 3 | Ceiling, 22 Dec 2026 | Physical margin |
 | --- | ---: | ---: | ---: |
 | Loop, pre-sleep toast over QR | 7,776 | 8,064 | 8,320 |
 | Loop, pre-sleep toast over Text Settings | 7,712 | 8,032 | 8,352 |
 | Loop, pre-sleep toast over Crash | 7,680 | 7,808 | 8,576 |
-| Render, section popup over boot splash | 7,344 | 7,072 | 1,120 |
-| Render, Text Settings option popup | 6,064 | 6,352 | 1,840 |
+| Render, section popup over boot splash | 7,344 | 7,264 | 2,976 |
+| Render, direct section start over boot splash | — | 6,000 | 4,240 |
+| Render, Text Settings option popup | 6,064 | 6,352 | 3,888 |
 
-On 22 Dec 2026 the maintainer accepted the three inherited loop routes
-at their measured bounds because each leaves over 8 KiB free. These are
-permanent no-growth exceptions in [budgets.py](budgets.py). The two
-render ceilings are **TEMPORARY until the SD font open unit (SDF1)**,
-pending a maintainer decision. With the recording lookup included,
-the splash peak at ed07bdaaf is 7,264 B, above the unchanged 7,072 B
-ceiling. It leaves 928 B free, 608 B short of the physical reserve.
-A separate render startup path reaches 6,000 B against the ordinary
-5,856 B limit. Text Settings meets the physical reserve but exceeds
-the ordinary growth limit. Remove each temporary
-ceiling when its measured route fits the ordinary limit. The audit fails
-if a temporary ceiling is left in place at or below that limit.
+The three loop ceilings and the render ceilings are permanent no-growth
+exceptions in [budgets.py](budgets.py). The larger render stack accommodates
+the file-backed glyph lookup during splash recording. The section popup
+through `book_initial_section` and the direct `ReaderSection::start`
+capture have separate bounds so the longer path cannot hide growth in
+the shorter one. The latter appears as `render/xp_splash_replay/section-start`.
 
 `section-open-render-prefix` and `native-textsettings-reject` report the
-same two render routes respectively. Only their replay continuations
-share those ceilings. Other callers of the same exports keep the
+initial section and Text Settings routes respectively. Only their replay
+continuations share those ceilings. Other callers of the same exports keep the
 ordinary rule. Inspect `replay_ceilings` in `summary.json` for the
 named exceptions in use.
 

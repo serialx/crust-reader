@@ -5,10 +5,108 @@ import unittest
 from pathlib import Path
 
 import linked
+import replay
 from graph_inventory import png_read_thunk
 from current import CHILD_RESULT, DELIVER, POP_RESULT, bind_reader_record, result_path
 from overlay_rebind import DIALOG_CREATE, DIALOG_OWNER, dialog_lifetimes, inline_binding
 from budgets import check, KEYBOARD, OVERRUN
+
+
+class ReplayRoutes(unittest.TestCase):
+    def measure(self, extra, added=True):
+        # A new policy line alone adds a second live target. Both the
+        # caller and visitor stay live across the nested paint callback.
+        frames = dict(loop=128, render=64, site=32, old=96, new=128,
+                      visit=160, paint=64, deeper=extra, other=256)
+        policy = ["rustslot First.PresentationSource.replay old # original",
+                  "rustslot Rows.PresentationRows.paint paint"]
+        if added:
+            policy.append("rustslot Future.PresentationSource.replay new")
+        slots = replay.bindings(policy, frames)
+        sites = replay.inventory(slots, {
+            "site": [("123", ["PresentationSource::withPresentationRows()"], [])],
+            "visit": [("456", ["PresentationRows::paintRows()"], [])]})
+        rows = {t: dict(task=t, chain=[t, "site"], total=frames[t]+32) for t in ("loop", "render")}
+        paths = replay.prefixes(rows, {}, {"site"})
+        size = replay.costs(frames, set())
+
+        def behind(slot, visitor, repeat):
+            root = slots[replay.REPLAY][slot]
+            children = {"new": [visitor, "other"], visitor: sites[visitor][0]["targets"], "paint": ["deeper"]}
+            return replay.continuations(root, lambda n: children.get(n, []), lambda n: None, size, {root, "paint"})
+
+        result = replay.measure(paths, sites, slots, {"site": "visit"}, {}, behind, size)
+        return result, replay.matched_totals(rows, result["routes"])
+
+    def test_new_slot_includes_nested_visitor_and_trips_reserve(self):
+        _, old = self.measure(512, added=False)
+        self.assertEqual(old["render"]["total"], 192)
+        result, live = self.measure(512)
+        self.assertEqual(live["render"]["total"], 960)
+        self.assertEqual(live["loop"]["total"], 1024)
+        self.assertEqual(result["maxima"]["render/paint"]["total"], 960)
+        self.assertEqual(result["maxima"]["loop/old"]["total"], 256)
+        check("replay/render/new", 0, live["render"]["total"], replay.LIMITS["render"])
+        result, fault = self.measure(5504)
+        self.assertEqual(fault["render"]["total"], 5952)
+        self.assertEqual(result["maxima"]["render/new"]["total"], 5952)
+        with self.assertRaises(ValueError):
+            check("replay/render/new", 0, fault["render"]["total"], replay.LIMITS["render"])
+
+    def test_missing_target_and_unclassified_slot_fail_closed(self):
+        with self.assertRaisesRegex(linked.ConfigError, "Unlinked rustslot"):
+            replay.bindings(["rustslot New.PresentationSource.replay gone"], {})
+        with self.assertRaisesRegex(linked.ConfigError, "Unknown replay slot"):
+            replay.bindings(["rustslot New.Frame.unknown paint"], {"paint": 0})
+        with self.assertRaisesRegex(linked.ConfigError, "No targets"):
+            replay.inventory({}, {"site": [("123", ["PresentationSource::captureDetachedRows()"], [])]})
+        with self.assertRaisesRegex(linked.ConfigError, "Missing linked dispatch"):
+            replay.inventory({replay.PAINT: {"Rows.PresentationRows.paint": "paint"}}, {})
+        with self.assertRaisesRegex(linked.ConfigError, "No task prefix"):
+            replay.prefixes({}, {}, {"site"})
+
+    def test_overlay_and_sleep_recheck_keep_the_full_prefix(self):
+        rows = {"sleep": dict(task="loop", chain=["loop", "capture"], total=80)}
+        paths = replay.prefixes(rows, {"capture": {"site"}}, {"site"})
+        sites = {"site": [dict(pc="123", kind=replay.REPLAY, mode="capture")]}
+        frames = dict(loop=64, capture=16, site=32, popup=48, parent=64, target=128)
+        slots = {replay.REPLAY: {"New.PresentationSource.replay": "target"}}
+
+        def behind(slot, visitor, repeat):
+            self.assertIsNone(visitor)
+            return {"target": (("target",), 0)}
+
+        result = replay.measure(paths, sites, slots, {}, {"site": ("popup", "parent")}, behind,
+                                replay.costs(frames, set()))
+        self.assertEqual([r["total"] for r in result["routes"]], [240, 352])
+        self.assertEqual(replay.matched_totals(rows, result["routes"])["sleep"]["total"], 352)
+
+    def test_all_selected_depths_include_a_shared_replay_site(self):
+        rows = {"direct": dict(task="loop", chain=["loopTask(void*)", "site", "old"], total=240),
+                "nested": dict(task="loop", chain=["loopTask(void*)", "parent", "site"], total=384)}
+        paths = replay.prefixes(rows, {}, {"site"})
+        self.assertEqual(set(paths["site"]), {
+            ("loop", ("vPortTaskWrapper", "loopTask(void*)", "site")),
+            ("loop", ("vPortTaskWrapper", "loopTask(void*)", "parent", "site")),
+        })
+        results = [dict(prefix=p, dispatch_depth=len(p), total=len(p)*128) for _, p in paths["site"]]
+        matched = replay.matched_totals(rows, results)
+        self.assertEqual(matched["direct"]["total"], 384)
+        self.assertEqual(matched["nested"]["total"], 512)
+
+    def test_tail_charge_requires_proof_and_keeps_the_earlier_peak(self):
+        frames = {"root": 96, "large": 512, "leaf": 32}
+        path = tuple(frames)
+        self.assertEqual(replay.costs(frames, set())(path), 640)
+        self.assertEqual(replay.costs(frames, {("large", "leaf")})(path), 608)
+
+    def test_selected_site_does_not_hide_another_linked_caller(self):
+        rows = {"selected": dict(task="render", chain=["render", "site"]),
+                "other": dict(task="loop", chain=["loop", "parent"])}
+        graph = {"parent": {"new_caller"}, "new_caller": {"site"}}
+        paths = replay.prefixes(rows, graph, {"site"})
+        self.assertIn(("loop", ("loop", "parent", "new_caller", "site")), paths["site"])
+        self.assertIn(("render", ("render", "site")), paths["site"])
 
 
 class Routes(unittest.TestCase):

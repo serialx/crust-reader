@@ -20,7 +20,7 @@ sleep continuations in `summary.json`, and 5,399 routes in
 ELF hash and route deltas with the integrated reference in `data/totals.json`.
 Only the qualification inputs in this directory and the firmware sources are needed.
 
-The simple-screen comparison reads `data/simple-screen-base.json.gz` from this checkout. It contains the original route, sleep and matched-callback totals derived from the base ELF with SHA-256 `fd35edb216f6c273ff389b08f9da49eb13f72794c2e99f7e883424cafae734e4`. The runner checks the uncompressed input digest before comparing the live, linked candidate routes. A complete verdict for these screens is in `simple-screen-stack.json` beside the integrated `summary.json`. The `failures` array is empty on success. Inspect `inherited_excess` for unchanged routes already above their ceiling.
+The simple-screen comparison reads `data/simple-screen-base.json.gz` from this checkout. It contains the original route, sleep and matched-callback totals derived from the base ELF with SHA-256 `fd35edb216f6c273ff389b08f9da49eb13f72794c2e99f7e883424cafae734e4`. The runner checks the uncompressed input digest before comparing the live, linked candidate routes. Read both `simple-screen-stack.json` and the integrated `summary.json`. The latter includes stored replay continuations. Both `failures` arrays must be empty for success. Inspect `inherited_excess` for unchanged routes already above their ceiling.
 
 For a comparison-enabled ELF, use the same entry point with its path and a new output directory. Run `python3 test/stack_routes/test_screen_edges.py --audit build/compare-stack-audit` on that output to check eleven deliberate omissions. Run `python3 test/stack_routes/test_screen_reference.py` to check that a changed reference allowance is rejected.
 
@@ -116,3 +116,54 @@ Run `python3 -m unittest discover -s test/stack_routes -p 'test_*.py'` for
 the host tests, including the Settings height callback checks in
 `test_settings_height.py` and the synthetic native dispatch checks in
 `test_settings_delivery.py`.
+
+## Stored replay and paint
+
+The same audit command runs [replay.py](replay.py) on the candidate. Each
+`rustslot` in the [port policy](../../scripts/rust_ports/policy.txt) must
+resolve to a linked frame. The audit groups exports by operation and uses
+the inlined function at each indirect call or register tail to identify
+its operation. Adding another owner of an existing operation extends the
+target set. An unknown operation, missing symbol, empty target set or
+unbound replay caller stops qualification. A new kind of dispatch or
+visitor needs its own source and instruction evidence.
+
+The two calls in [PresentationSource.h](../../lib/GfxRenderer/PresentationSource.h#L125)
+have these linked callers on the ordinary X3 at 087f76485.
+
+| Caller | Task | Work while the replay frame is live |
+| --- | --- | --- |
+| [Popup capture](../../src/components/PopupPresentation.cpp#L84) | Loop and render | Freeze the retained parent for a transient popup |
+| [Popup submission](../../src/components/themes/BaseTheme.cpp#L624) | Loop and render | Submit through the live list visitor |
+| [Popup restore](../../src/components/PopupPresentation.cpp#L238) | Loop and render | Paint the first strip and feed the resident upload |
+| [Reader option](../../src/activities/reader/RustEpubResources.cpp#L1414) | Render | Submit through the live list visitor |
+| [Gray cleanup](../../src/activities/reader/RustEpubResources.cpp#L200) | Render | Repaint the source and clean up the resident baseline |
+| [Screenshot](../../src/util/ScreenshotUtil.cpp#L54) | Loop and render | Visit the source for file rows and feedback |
+| [Serial screenshot](../../src/main.cpp#L668) | Loop | Detach under the lock, then stream after unlocking |
+| [Sleep](../../src/activities/boot_sleep/SleepRows.cpp#L12) | Loop | Freeze before exit or recapture on the entry recheck |
+
+For a live visit, the caller, replay, visitor and any nested row painter
+can all be on stack together. Detached capture returns before the later
+read or release. A displayed popup can capture its parent one level
+deeper. The renderer unwraps the parent for ordinary presentation access
+([GfxRenderer.h](../../lib/GfxRenderer/GfxRenderer.h#L262)).
+
+Read `replay-stack.json` to trace a total. Each `routes` entry identifies
+the task, dispatch PC, prefix and deepest continuation through each
+target. Append `tails[target.tail].chain` to the prefix, charge the
+`frames` along that chain, drop a caller only at a `restored` edge and
+include the tail's `extra` charge. The route total is the largest
+alternative. `matched` retains the original screen measurement and its
+inclusive total. `sites` and `bindings` record instruction evidence.
+`plane_only` records the linked gray plane callback separately because
+[X3 does not dispatch that slot](../../rust/crates/xp-ffi/src/display.rs#L640).
+
+`summary.json` gives the inclusive increases in `replay_changed` and
+task maxima by export in `replay`. Each maximum is checked as a new
+branch with the existing 800 B reserve. `margin` uses the task ceiling.
+`margin_8192` and `above_7092` are separate comparisons. No extra allowance
+applies to replay. These bounds combine compatible callback signatures
+with task prefixes, including alternatives that may never coincide in
+one UI state. They cover the selected linked paths and shared screen
+suffixes. They do not establish a device high-water mark or bound every
+SDK, panic or arbitrary indirect call.

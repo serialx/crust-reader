@@ -7,6 +7,8 @@ from pathlib import Path
 
 from budgets import KEYBOARD, SLEEP, check, sleep_reference
 from json_routes import baseline_kind
+import replay
+from screen_stack import BASE as SCREEN_BASE
 
 out = Path(sys.argv[1])
 here = Path(__file__).resolve().parent
@@ -37,6 +39,18 @@ def gate(name, before, after, ceiling):
 
 
 assert routes.keys() == baseline["routes"].keys()
+if identity == SCREEN_BASE:
+    # The pinned historical reference predates the stored Rust callbacks.
+    continuations = dict(maxima={}, routes=[], matched={})
+else:
+    continuations = read(out / "replay-stack.json")
+    assert continuations["elf"] == identity
+matched = continuations["matched"]
+for name, row in routes.items():
+    match = matched.get("inherited/" + name)
+    if match:
+        row["total"] = max(row["total"], match["total"])
+
 for name, route in routes.items():
     before = KEYBOARD.get(name, baseline["routes"][name])
     task = route["task"]
@@ -51,7 +65,8 @@ sleep_reference(sleep, baseline["sleep"])
 for name, rows in sleep["rows"].items():
     for kind, row in rows.items():
         reference_kind = baseline_kind(rows, baseline["sleep"][name], kind)
-        gate(name + "/" + kind, SLEEP.get(name + "/" + kind, baseline["sleep"][name][reference_kind]), row["total"], 8192)
+        actual = max(row["total"], matched.get(f"sleep/{name}/{kind}", row)["total"])
+        gate(name + "/" + kind, SLEEP.get(name + "/" + kind, baseline["sleep"][name][reference_kind]), actual, 8192)
 
 protected = {}
 for name, key, ceiling in [
@@ -127,6 +142,17 @@ for name, (value, ceiling) in protected.items():
     if value > allowed:
         failures.append((name, value, allowed))
     print(f"{name:36} {value:5} / {allowed:5} B")
+# Every new branch uses the ordinary reserve. The maximum for each task
+# and callback dominates every constituent path under the same ceiling.
+replay_totals = {}
+for name, row in sorted(continuations["maxima"].items()):
+    ceiling = replay.LIMITS[row["task"]]
+    value = row["total"]
+    gate("replay/" + name, 0, value, ceiling)
+    replay_totals[name] = dict(total=value, margin=ceiling - value, pc=row["pc"],
+                               margin_8192=8192 - value, above_7092=value > 7092)
+    print(f"{name:36} {value:5} / {ceiling:5} B")
+
 summary = dict(
     elf=identity,
     reference=baseline["elf"],
@@ -135,10 +161,13 @@ summary = dict(
     changes=changes,
     failures=failures,
     protected=protected,
+    replay=replay_totals,
+    replay_routes=len(continuations["routes"]),
+    replay_changed={k: m["total"] for k, m in matched.items() if m["total"] > m["before"]},
 )
 (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 print(
     f"{summary['routes']} routes, {summary['continuations']} sleep continuations, {len(changes)} changed totals"
 )
 if failures:
-    raise SystemExit(f"Stack budget failures: {failures}")
+    raise SystemExit(f"{len(failures)} stack budget failures (see summary.json). First five: {failures[:5]}")

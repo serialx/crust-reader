@@ -13,6 +13,8 @@ import hashlib
 
 from current import qualify as qualify_current
 import linked
+import replay
+from screen_stack import BASE as SCREEN_BASE
 from overlay_rebind import dialog_lifetimes, rebind_overlays, rebind_dialog
 from simple_screens import qualify as qualify_simple_screens
 from dictionary_rebind import rebind, rebind_clip, rebind_html, rebind_lookup, rebind_plain, rebind_selection
@@ -1569,9 +1571,17 @@ run("branches.py", work, out / "sleep/RESULT.json", out / "sleep-continuations.j
 run("metadata.py", out)
 screen = None
 if options.screen_mode:
+    (out / "simple-screen-stack.json").unlink(missing_ok=True)
     screen = subprocess.run([sys.executable, HERE / "screen_stack.py", "--audit", out,
         *(["--base-audit", options.unit_base_audit] if options.unit_base_audit else []),
         "--tool-prefix", options.tool_prefix, "--mode", options.screen_mode, "--output", out / "simple-screen-stack.json"])
-run("report.py", out)
-if screen:
-    screen.check_returncode()
+    if not (out / "simple-screen-stack.json").exists():
+        screen.check_returncode()
+    replay.qualify(out, options.tool_prefix)
+elif inspection["elf_sha256"] != SCREEN_BASE:
+    args.error("cannot qualify stored replay without the linked screen routes")
+report = subprocess.run([sys.executable, HERE / "report.py", out])
+if screen and screen.returncode:
+    raise SystemExit(screen.returncode)
+if report.returncode:
+    raise SystemExit(report.returncode)

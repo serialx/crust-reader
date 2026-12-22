@@ -318,6 +318,7 @@ add_test(NAME replay_ownership_sleep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRE
 add_test(NAME replay_ownership_chrome COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h10/compare.py)
 add_test(NAME replay_ownership_publish COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p01/check.py)
 add_test(NAME replay_ownership_simple COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p03/check.py)
+add_test(NAME replay_ownership_details COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p13/check.py)
 add_test(NAME replay_ownership_update COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p12/check.py)
 add_test(NAME replay_ownership_keyboard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p10/check.py)
 

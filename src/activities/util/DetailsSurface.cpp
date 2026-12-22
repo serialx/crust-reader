@@ -37,8 +37,7 @@ struct Surface {
   std::optional<ListBandPresentation::Receipt> detailReceipt;
   XpUiCommand* commands = nullptr;
   static bool describe(void*, const XpUiCommand&, SleepListLeaf&);
-  static bool replay(void*, PresentationSource::Use, void*, DetachedRows*, bool);
-  bool prepare(ListBandPresentation&, const XpUiScene&, const DetailsFrame&);
+  bool prepare(ListBandPresentation&, const XpUiScene&, const DetailsFrame&, PresentationSource::Replay);
 #endif
 };
 
@@ -194,23 +193,11 @@ struct DetailsCover {
   }
 };
 struct Surface::CoverLoan {
-  DetachedRows rows;
+  DetailsCoverRows rows{nullptr, nullptr, this};
   Surface* surface = nullptr;
   std::string pathToRemove;
-
-  ~CoverLoan() {
-    if (surface) surface->coverLoan = nullptr;
-    if (!pathToRemove.empty() && Storage.exists(pathToRemove.c_str())) Storage.remove(pathToRemove.c_str());
-  }
-
-  static const DetachedRows::Operations ops;
 };
-
-const DetachedRows::Operations Surface::CoverLoan::ops{
-    [](void* p, int y, int count) { return static_cast<CoverLoan*>(p)->rows.band(y, count); },
-    [](void* p) { delete static_cast<CoverLoan*>(p); },
-    [](void* p) { return static_cast<CoverLoan*>(p)->rows.prepare(); },
-    [](void* p) { static_cast<CoverLoan*>(p)->rows.releasePixels(); }};
+static_assert(sizeof(DetailsCoverRows) == sizeof(DetachedRows));
 
 bool Surface::describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
   auto& self = *static_cast<Surface*>(raw);
@@ -285,25 +272,48 @@ bool Surface::describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
   }
 }
 
-bool Surface::replay(void* owner, PresentationSource::Use use, void* context, DetachedRows* rows, bool repeat) {
+}  // namespace
+
+extern "C" bool xp_native_details_loan(void* raw, XpUiScene* scene, bool* temporary, bool* prepared) {
+  auto& s = *static_cast<Surface*>(raw);
+  if (!s.detailReceipt || renderer.presentationSource() != &s.detailReceipt->source || !s.commands) return false;
+  scene->commands = s.commands;
+  scene->command_count = s.detailReceipt->commands;
+  *temporary = s.temporary;
+  *prepared = !s.cover.empty() || !s.pages.empty();
+  return true;
+}
+
+extern "C" void xp_native_details_unlink(void* raw) {
+  auto& loan = *static_cast<Surface::CoverLoan*>(raw);
+  if (loan.surface) loan.surface->coverLoan = nullptr;
+  std::string path;
+  path.swap(loan.pathToRemove);
+  if (!path.empty() && Storage.exists(path.c_str())) Storage.remove(path.c_str());
+}
+
+extern "C" void xp_native_details_release(void* raw) { delete static_cast<Surface::CoverLoan*>(raw); }
+
+bool deliverDetailsBands(void* owner, const DetailsCopy& copy, PresentationSource::Use use, void* context,
+                         DetachedRows* rows, bool repeat) {
   auto& self = *static_cast<Surface*>(owner);
-  if (!self.detailReceipt) return false;
   const auto& receipt = *self.detailReceipt;
-  if (renderer.presentationSource() != &receipt.source || !self.commands) return false;
   auto* commands = self.commands;
-  if (repeat && rows) {
-    if (!self.temporary) return captureSleepList(renderer, commands, 23, receipt, owner, describe, *rows);
+  if (copy.cover) {
     if (self.coverLoan) return false;
-    auto loan = makeUniqueNoThrow<CoverLoan>();
-    if (!loan || !captureSleepList(renderer, commands, 23, receipt, owner, describe, loan->rows)) return false;
+    auto loan = makeUniqueNoThrow<Surface::CoverLoan>();
+    DetachedRows frozen;
+    if (!loan || !captureSleepList(renderer, commands, 23, receipt, owner, Surface::describe, frozen)) return false;
+    frozen.take(loan->rows.owner, loan->rows.operations);
     loan->surface = &self;
-    self.coverLoan = loan.get();
-    rows->adopt(loan.release(), CoverLoan::ops);
+    self.coverLoan = loan.release();
+    *copy.cover = &self.coverLoan->rows;
     return true;
   }
-  if (!self.cover.empty() || !self.pages.empty()) {
+  if (repeat) return captureSleepList(renderer, commands, 23, receipt, owner, Surface::describe, *rows);
+  if (copy.frozen) {
     DetachedRows frozen;
-    if (!captureSleepList(renderer, commands, 23, receipt, owner, describe, frozen)) return false;
+    if (!captureSleepList(renderer, commands, 23, receipt, owner, Surface::describe, frozen)) return false;
     PresentationSource::deliver(frozen, use, context, rows);
     return true;
   }
@@ -311,12 +321,14 @@ bool Surface::replay(void* owner, PresentationSource::Use use, void* context, De
       renderer, {commands, nullptr, 23, 0}, receipt, self.resources(),
       [](void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
         SleepListLeaf leaf;
-        return describe(p, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
+        return Surface::describe(p, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
       },
       use, context, rows);
 }
 
-bool Surface::prepare(ListBandPresentation& frame, const XpUiScene& scene, const DetailsFrame& args) {
+namespace {
+bool Surface::prepare(ListBandPresentation& frame, const XpUiScene& scene, const DetailsFrame& args,
+                      PresentationSource::Replay replay) {
   commands = const_cast<XpUiCommand*>(scene.commands);
   auto& receipt = detailReceipt.emplace();
   receipt.source = {this, replay};
@@ -363,10 +375,11 @@ bool Surface::prepare(ListBandPresentation& frame, const XpUiScene& scene, const
   return frame.freezeResources(freeze, &capture) && frame.install();
 }
 }  // namespace
-bool prepareDetailsBands(void* raw, const DetailsFrame& args, ListBandPresentation& frame, const XpUiScene& scene) {
+bool prepareDetailsBands(void* raw, const DetailsFrame& args, ListBandPresentation& frame, const XpUiScene& scene,
+                         PresentationSource::Replay replay) {
   auto& s = *static_cast<Surface*>(raw);
   memcpy(s.labels, args.labels, sizeof(s.labels));
-  return s.prepare(frame, scene, args);
+  return s.prepare(frame, scene, args, replay);
 }
 #endif
 extern "C" void xp_native_details_drop(void* raw) {

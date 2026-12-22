@@ -6,5 +6,19 @@ struct DetailsFrame {
   const XpLoadedFonts** fonts;
   int32_t font;
 };
-bool prepareDetailsBands(void*, const DetailsFrame&, ListBandPresentation&, const XpUiScene&);
+#if FREEINK_DEVICE_X3
+#include <PresentationSource.h>
+struct DetailsCoverRows {
+  void* owner;
+  const DetachedRows::Operations* operations;
+  void* storage;
+};
+struct DetailsCopy {
+  DetailsCoverRows** cover;
+  bool frozen;
+};
+bool prepareDetailsBands(void*, const DetailsFrame&, ListBandPresentation&, const XpUiScene&,
+                         PresentationSource::Replay);
+bool deliverDetailsBands(void*, const DetailsCopy&, PresentationSource::Use, void*, DetachedRows*, bool);
+#endif
 bool takeDetailsCover();

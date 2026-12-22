@@ -126,6 +126,12 @@ EXTRA = {
     ),
     "app/wifi.rs": (r"xp_native_wifi_handoff\(",),
     "WifiPresentation.cpp": (r"captureNetworkSleepList\(",),
+    "app/catalog/details/page/replay.rs": (
+        r"replay: xp_details_replay,|fn xp_details_\w+\(|xp_native_details_\w+\(",
+        r"scene::xp_native_simple_band_prepare\(|list::xp_native_splash_adopt\(",
+        r"\(ops\.release\)\(|\(\(\*cover\.operations\)\.band\)\(|(?:release|prepare)\(cover\.owner\)",
+    ),
+    "DetailsSurface.cpp": (r"frozen\.take\(|captureSleepList\(|self\.coverLoan = loan\.release\(\)",),
     "app/updates/replay.rs": (
         r"^.*replay: xp_update_replay,|fn xp_update_replay\(",
         r"scene::xp_native_simple_band_prepare\(|xp_update_loan\(",
@@ -161,7 +167,7 @@ EXTRA = {
         r"scene::xp_native_simple_band_prepare\(|Binding::(?:message|crash|qr_binding)\(.*?\)\.deliver\(",
     ),
     "SimpleScreenPresentation.cpp": (
-        r"recordMenu\(|deliverMenu\(|deliverWifi\(|xp_wifi_capture_text\(|recordTransfer\(|deliverTransfer\(",
+        r"recordMenu\(|deliverMenu\(|deliverWifi\(|xp_wifi_capture_text\(|recordTransfer\(|deliverTransfer\(|deliverDetailsBands\(|prepareDetailsBands\(",
         r"rows\.take\(|freezeKeyboard\(",
         r"rows(?:->|\.)prepare\(|captureSleepList\(|RustActivityAdapter::(?:prepare|deliver)PaintedList\(",
     ),
@@ -214,7 +220,7 @@ def sources(root):
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
-                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer)_replay|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details)_replay|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
                 continue
             rows = list(records(path, code))
@@ -309,6 +315,8 @@ def probes():
         ("wrong crash replay", FFI / "app/startup/replay.rs", "replay: xp_crash_replay,", "replay: other,"),
         ("wrong Text Settings replay", FFI / "app/epub/children/text/view/replay.rs",
          "replay: xp_text_settings_replay,", "replay: other,"),
+        ("wrong Details replay", FFI / "app/catalog/details/page/replay.rs", "replay: xp_details_replay,", "replay: other,"),
+        ("missing cover prepare", FFI / "app/catalog/details/page/replay.rs", "prepare: Some(xp_details_prepare)", "prepare: None"),
         ("wrong update replay", FFI / "app/updates/replay.rs", "replay: xp_update_replay,", "replay: other,"),
         ("wrong keyboard replay", FFI / "app/keyboard/replay.rs", "replay: xp_keyboard_replay,", "replay: other,"),
         ("missing keyboard prepare", FFI / "app/keyboard/replay.rs", "prepare: Some(xp_keyboard_prepare)", "prepare: None"),

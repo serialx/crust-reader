@@ -99,12 +99,15 @@ ListBandPresentation::deliver(std::move(frame), visit, context, rows)
 receipt.source = {this, replay}
 publishPresentation(&completed.receipt.source)
 [src/activities/util/DetailsSurface.cpp]
-DetachedRows::Operations Surface::CoverLoan::ops{ [](void* p, int y, int count) { return static_cast<CoverLoan*>(p)->rows.band(y, count); }, [](void* p) { delete static_cast<CoverLoan*>(p); }, [](void* p) { return static_cast<CoverLoan*>(p)->rows.prepare(); }, [](void* p) { static_cast<CoverLoan*>(p)->rows.releasePixels(); }}
 leaf.prepared = {[](GfxRenderer& renderer, const XpUiCommand& c, const SleepListLeaf& leaf) -> void* { auto cover = makeUniqueNoThrow<DetailsCover>(); if (!cover || !cover->prepare(renderer, leaf.labels[0], c.rect)) return nullptr; return cover.release(); }, [](void* cover) { delete static_cast<DetailsCover*>(cover); }, nullptr, 0, 0}
 leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { if (!*leaf.labels[0]) { return frame.stamp( [](void* raw, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect) { GUI.drawCoverPlaceholder(*static_cast<GfxRenderer*>(raw), Rect{c->rect.x, c->rect.y, c->rect.w, c->rect.h}); }, &renderer, c, clip); } auto* cover = static_cast<DetailsCover*>(leaf.prepared.owner); if (!cover) return false; return cover->record(frame.recordingList()); }
 leaf.prepared = {[](GfxRenderer& renderer, const XpUiCommand& c, const SleepListLeaf& leaf) -> void* { auto fonts = makeUniqueNoThrow<PageFonts>(); if (!fonts || !renderer.getFontCacheManager() || !xp_details_paint(reinterpret_cast<const uint8_t*>(leaf.labels[0]), leaf.prepared.size, c.rect, c.font, &fonts->owner)) return nullptr; return fonts.release(); }, [](void* fonts) { delete static_cast<PageFonts*>(fonts); }, nullptr, body.size(), self.pages[0]->visibleTextOffset}
 leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { return frame.nativePage({reinterpret_cast<const uint8_t*>(leaf.labels[0]), leaf.prepared.size}, c.font, c.rect.x, c.rect.y, clip); }
-rows->adopt(loan.release(), CoverLoan::ops)
+captureSleepList(renderer, commands, 23, receipt, owner, Surface::describe, frozen)
+frozen.take(loan->rows.owner, loan->rows.operations)
+self.coverLoan = loan.release()
+captureSleepList(renderer, commands, 23, receipt, owner, Surface::describe, *rows)
+captureSleepList(renderer, commands, 23, receipt, owner, Surface::describe, frozen)
 PresentationSource::deliver(frozen, use, context, rows)
 receipt.source = {this, replay}
 [src/activities/util/ViewerBands.cpp]
@@ -249,6 +252,8 @@ RustActivityAdapter::deliverPaintedList(scene, list, rows->visit, rows->context,
 RustActivityAdapter::preparePaintedList(owner->frame, scene, list, binding.replay)
 deliverTransfer(void*, const XpUiScene&, const void*, PresentationSource::Use, void*, DetachedRows*, bool)
 deliverTransfer(binding->slot, *scene, resources->context, rows->visit, rows->context, rows->out, rows->repeat)
+deliverDetailsBands(binding->slot, *static_cast<const DetailsCopy*>(value), rows->visit, rows->context, rows->out, rows->repeat)
+prepareDetailsBands(binding->slot, *static_cast<const DetailsFrame*>(value), owner->frame, *scene, binding->replay)
 deliverMenu(binding.slot, *scene, resources->context, rows->visit, rows->context, rows->out, rows->repeat)
 deliverWifi(binding.slot, *scene, rows.visit, rows.context, rows.out, rows.repeat)
 freezeKeyboard(*owner, binding)
@@ -367,6 +372,27 @@ return source && source->replay == visit ? static_cast<OwnedPresentation*>(sourc
 PresentationSource{this, visit}
 PresentationSource{this, visit}
 self->rows(use, context, detached, repeat)
+[rust/crates/xp-ffi/src/app/catalog/details/page/replay.rs]
+xp_native_details_loan( surface: Raw, scene: *mut ffi::SceneView, temporary: *mut bool, prepared: *mut bool, )
+xp_native_details_unlink(storage: Raw)
+xp_native_details_release(storage: Raw)
+replay: xp_details_replay,
+scene::xp_native_simple_band_prepare( scene::SimpleScreen::Details, ptr::from_ref(args).cast(), size_of::<T>(), scene, ptr::null(), ptr::from_mut(&mut binding).cast(), )
+fn xp_details_replay( surface: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
+xp_native_details_loan(surface, &mut scene, &mut temporary, &mut frozen)
+list::xp_native_splash_adopt(out, cover.cast(), &COVER)
+static COVER: Operations = Operations { band: xp_details_band, release: xp_details_release, prepare: Some(xp_details_prepare), release_pixels: Some(xp_details_release_pixels), scratch: None, bytes: None, all_prepared: false, }
+fn xp_details_band(raw: Raw, first: i32, count: i32)
+((*cover.operations).band)(cover.owner, first, count)
+fn xp_details_release_pixels(raw: Raw)
+release(cover.owner)
+fn xp_details_prepare(raw: Raw)
+prepare(cover.owner)
+(ops.release)(cover.owner)
+fn xp_details_release(raw: Raw)
+xp_native_details_unlink(storage)
+(ops.release)(owner)
+xp_native_details_release(storage)
 [rust/crates/xp-ffi/src/app/catalog/device/paint.rs]
 (XP_READER_SYNC.source)(self.raw())
 (XP_READER_SYNC.forget)(self.raw())

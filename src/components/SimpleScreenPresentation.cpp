@@ -830,9 +830,18 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
 #ifndef XP_HOME_BAND_TEST
 #ifndef XP_APP_TEST
   if (screen == XP_SIMPLE_DETAILS) {
-    if (!operands || !value || length != sizeof(DetailsFrame)) return nullptr;
+    const auto* binding = static_cast<const SimpleBinding*>(operands);
+    if (!binding || !binding->slot || !binding->replay || !value) return nullptr;
+    if (auto* rows = binding->delivery) {
+      if (length == sizeof(DetailsCopy))
+        rows->delivered = deliverDetailsBands(binding->slot, *static_cast<const DetailsCopy*>(value), rows->visit,
+                                              rows->context, rows->out, rows->repeat);
+      return nullptr;
+    }
+    if (length != sizeof(DetailsFrame)) return nullptr;
     auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, XpUiPaint{});
-    if (!owner || !prepareDetailsBands(operands, *static_cast<const DetailsFrame*>(value), owner->frame, *scene))
+    if (!owner || !prepareDetailsBands(binding->slot, *static_cast<const DetailsFrame*>(value), owner->frame, *scene,
+                                       binding->replay))
       return nullptr;
     owner->name = "Details";
     return owner.release();

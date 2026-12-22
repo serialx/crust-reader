@@ -320,7 +320,7 @@ import xp_native_simple_current # Check the crash, QR, Transfer or Text Settings
 rustslot RecordedList.PresentationSource.replay xp_recorded_list_replay # Settings and Bluetooth lend the command tail until reuse. Repeat copy failure retries with frozen rows.
 import xp_native_recorded_source # Borrow the current source prefix under the render lock before reading the recorded list.
 import xp_native_simple_band_prepare # Freeze the full-screen presentation before publication on the UC8253.
-callback xp_native_simple_band_prepare # Crash, message, recorded lists, menus, transfer, update, keyboard, KOReader, catalogs and QR retain their Rust replay in the activity slot. Delivery borrows the visitor and rebuilt scene synchronously. Viewer hint capture and row replay borrow the locked frame until detach. Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation. The XTC chapter frame lends labels through receipt teardown and publishes hits synchronously.
+callback xp_native_simple_band_prepare # Crash, message, recorded lists, menus, transfer, update, keyboard, KOReader, catalogs, Details and QR retain their Rust replay in the activity slot. Delivery borrows the visitor and rebuilt scene synchronously. Viewer hint capture and row replay borrow the locked frame until detach. Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation. The XTC chapter frame lends labels through receipt teardown and publishes hits synchronously.
 import xp_native_simple_band_release # Detach the source after the synchronous refresh.
 owned xp_native_simple_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 physical xp_native_simple_band_prepare xp_display_execute xp_display_execute_source # Bind or detach the existing UC8253 source.
@@ -932,6 +932,14 @@ owned xp_native_wifi_handoff xp_wifi_replay_text ui # Replay borrowed selector l
 import XP_XTC_PHYSICAL # XTC progress read and file release, source identity, display geometry and mapped chapter hints. No Rust targets in the default build.
 
 # Catalog Details owns the scene and input in Rust. SDK storage stays under the render lock.
+rustslot Details.PresentationSource.replay xp_details_replay # The surface lends the current receipt until forget under the render lock.
+rustslot Details.DetachedRows.band xp_details_band # Borrow one logical strip from the captured cover list until the next operation.
+rustslot Details.DetachedRows.prepare xp_details_prepare # Rebuild the copied list while the temporary file is pinned.
+rustslot Details.DetachedRows.releasePixels xp_details_release_pixels # Keep the temporary file and recipe for a repeated sleep preparation.
+rustslot Details.DetachedRows.release xp_details_release # Return the file loan, release the list and free the loan storage once.
+import xp_native_details_loan # Borrow only the current Details commands and resource facts under the render lock.
+import xp_native_details_unlink # Return the temporary file to its live owner or remove the transferred file before list release.
+import xp_native_details_release # Free the native path storage after the detached list has been released.
 import xp_native_details_surface # Construct the SDK cover path and empty HtmlPages. The page owns the result.
 import xp_native_details_pages # Clear and borrow the preview page storage for synchronous layout.
 import xp_native_details_first # Release all but the first styled preview page.

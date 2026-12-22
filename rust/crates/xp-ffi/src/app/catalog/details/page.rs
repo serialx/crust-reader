@@ -20,6 +20,9 @@ use xp_ui::{
     utility::{self as ui, Feedback, State},
 };
 
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+mod replay;
+
 const COMMANDS: u16 = 23;
 const HITS: u16 = 2;
 
@@ -402,14 +405,7 @@ impl Page {
                     0
                 },
             };
-            let frame = scene::xp_native_simple_band_prepare(
-                scene::SimpleScreen::Details,
-                (&raw const args).cast(),
-                size_of::<Bands>(),
-                &scene,
-                ptr::null(),
-                surface,
-            );
+            let frame = replay::prepare(surface, &args, &scene, ptr::null_mut());
             if !frame.is_null() {
                 publish();
                 scene::xp_native_simple_band_release(frame);

@@ -281,6 +281,8 @@ enum Owner {
 
 impl Activity for Owner {
     type Target = Target;
+    // Keep the audited Application::drain frame within 96 bytes when reading the target.
+    #[inline]
     fn target(&self) -> Target {
         match self {
             Self::Session(session) => Target::Session(session.pointer()),

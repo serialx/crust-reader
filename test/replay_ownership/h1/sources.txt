@@ -245,16 +245,14 @@ leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c
 leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& qr) { return QrUtils::freezeForReplay(frame, renderer, reinterpret_cast<const uint8_t*>(qr.labels[0]), qr.bytes.size, c, clip); }
 captureSleepList(renderer, scene.commands, scene.command_count, receipt, labels, describeQr, pixels)
 PresentationSource::deliver(pixels, rows.visit, rows.context, rows.out)
-pixels.band(first, count)
-DetachedRows::Operations ops{band, [](void* p) { delete static_cast<KeyboardReplay*>(p); }, prepare, [](void* p) { static_cast<KeyboardReplay*>(p)->pixels.reset(); }}
-out->adopt(recipe.release(), ops)
-PresentationRows rows{recipe.get(), [](void* p, uint8_t* dest, int first, int count) { memcpy(dest, band(p, first, count), count * residentpanel::stride()); return true; }}
-use(context, rows)
+freezeKeyboard(SimpleBands& owner, const KeyboardBinding& binding)
+rows.take(binding.pixels->owner, binding.pixels->operations)
 NavigationList::handoff( renderer, new (std::nothrow) DeleteConfirmationOrigin(dialog.receipt, selection, std::move(copy)))
 RustActivityAdapter::deliverPaintedList(scene, list, rows->visit, rows->context, rows->out, rows->repeat)
 RustActivityAdapter::preparePaintedList(owner->frame, scene, list, binding.replay)
 deliverMenu(binding.slot, *scene, resources->context, rows->visit, rows->context, rows->out, rows->repeat)
-receipt->source = {operands, KeyboardReplay::capture}
+freezeKeyboard(*owner, binding)
+receipt->source = {receipt, binding.replay}
 recordMenu(owner->frame, *scene, binding.slot, binding.replay)
 recordMenu(owner->frame, *scene, binding.slot, binding.replay)
 receipt->source = {binding.slot, binding.replay}
@@ -463,6 +461,23 @@ source(ptr::from_mut(&mut adopt).cast(), 13)
 [rust/crates/xp-ffi/src/app/home/bands.rs]
 xp_native_home_band_replay( replay: *mut c_void, scene: *const SceneView, resources: *const Paint, )
 xp_native_home_band_replay(replay, &scene, &resources(&mut bindings))
+[rust/crates/xp-ffi/src/app/keyboard/replay.rs]
+replay: xp_keyboard_replay,
+(ops.release)(self.owner)
+static KEYBOARD: Operations = Operations { band: xp_keyboard_band, release: xp_keyboard_release, prepare: Some(xp_keyboard_prepare), release_pixels: Some(xp_keyboard_release_pixels), scratch: None, bytes: None, all_prepared: false, }
+fn xp_keyboard_replay( slot: Raw, visit: Use, context: Raw, out: Raw, _repeat: bool, )
+let mut rows = Rows { owner: raw, paint: xp_keyboard_paint, popup: None, scratch: ptr::null_mut(), }
+visit(context, &mut rows)
+list::xp_native_splash_adopt(out, Box::into_raw(recipe).cast(), &KEYBOARD)
+fn xp_keyboard_band(raw: Raw, first: i32, count: i32)
+(ops.band)(recipe.pixels.owner, first, count)
+fn xp_keyboard_paint(raw: Raw, dest: *mut u8, first: i32, count: i32)
+fn xp_keyboard_release(raw: Raw)
+fn xp_keyboard_release_pixels(raw: Raw)
+fn xp_keyboard_prepare(raw: Raw)
+scene::xp_native_simple_band_prepare( scene::SimpleScreen::Keyboard, title.as_ptr(), 0, &scene::wire(scene), &paint, ptr::from_mut(binding).cast(), )
+[rust/crates/xp-ffi/src/app/keyboard.rs]
+replay::Binding::new(owner)
 [rust/crates/xp-ffi/src/app/ko_settings/paint.rs]
 (XP_READER_SYNC.bands)( bands, self.raw(), replay, self.raw(), None, ptr::null_mut(), ptr::null_mut(), false, (*self.commands.get()).capacity(), true, )
 (XP_READER_SYNC.bands)( bands, self.raw(), replay, self.raw(), None, ptr::null_mut(), ptr::null_mut(), false, arena.capacity(), true, )
@@ -478,8 +493,8 @@ xp_native_popup_band(text.data, &mut Rect::default(), 0, true, ptr::null())
 xp_native_popup_band( text.data, &mut rect, 0, #[cfg(not(feature = "band-only"))] false, ptr::null(), )
 xp_native_popup_band( ptr::null(), &mut bounds, percent, #[cfg(not(feature = "band-only"))] false, ptr::null(), )
 [rust/crates/xp-ffi/src/app/scene/list.rs]
-struct Operations { band: unsafe extern "C" fn(Raw, i32, i32) -> *const u8, release: unsafe extern "C" fn(Raw), prepare: Option<unsafe extern "C" fn(Raw) -> bool>, release_pixels: Option<unsafe extern "C" fn(Raw)>, scratch: unsafe extern "C" fn(Raw) -> *mut u8, bytes: unsafe extern "C" fn(Raw) -> usize, all_prepared: bool, }
-xp_native_splash_adopt(out: Raw, frame: Raw, operations: *const Operations)
+struct Operations { pub(in crate::app) band: unsafe extern "C" fn(Raw, i32, i32) -> *const u8, pub(in crate::app) release: unsafe extern "C" fn(Raw), pub(in crate::app) prepare: Option<unsafe extern "C" fn(Raw) -> bool>, pub(in crate::app) release_pixels: Option<unsafe extern "C" fn(Raw)>, pub(in crate::app) scratch: Option<unsafe extern "C" fn(Raw) -> *mut u8>, pub(in crate::app) bytes: Option<unsafe extern "C" fn(Raw) -> usize>, pub(in crate::app) all_prepared: bool, }
+xp_native_splash_adopt( out: Raw, frame: Raw, operations: *const Operations, )
 fn xp_list_feed(raw: Raw, dest: *mut u8, y: u16, n: u16)
 DisplaySource { struct_size: size_of::<DisplaySource>() as u32, scratch: f.frozen.strip.as_ptr(), capacity: f.frozen.strip.len() as u32, rows: ROWS, width: f.frozen.target.width as u16, ctx: ptr::from_mut(f).cast(), paint: Some(xp_list_feed), }
 leaves.source(&mut source)
@@ -489,7 +504,7 @@ fn xp_list_frozen_release(raw: Raw)
 fn xp_list_frozen_scratch(raw: Raw)
 fn xp_list_frozen_bytes(raw: Raw)
 fn xp_detached_paint(raw: Raw, out: *mut u8, first: i32, count: i32)
-static BASIC: Operations = Operations { band: xp_list_frozen_band, release: xp_list_frozen_release, prepare: None, release_pixels: None, scratch: xp_list_frozen_scratch, bytes: xp_list_frozen_bytes, all_prepared: false, }
+static BASIC: Operations = Operations { band: xp_list_frozen_band, release: xp_list_frozen_release, prepare: None, release_pixels: None, scratch: Some(xp_list_frozen_scratch), bytes: Some(xp_list_frozen_bytes), all_prepared: false, }
 static PREPARED: Operations = Operations { all_prepared: true, ..BASIC }
 let mut rows = Rows { owner: ptr::from_mut(&mut *frozen).cast(), paint: xp_detached_paint, popup: None, scratch, }
 visit(context, &mut rows)

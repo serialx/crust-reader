@@ -137,7 +137,7 @@ struct GfxRenderer {
   }
   void displayGrayscaleBase(int) { event("hal-8-2"); }
 };
-// The shipping keyboard recipe owns the image and the detached physical rows.
+// The frozen parent keyboard recipe owns the image and the detached physical rows.
 struct ListBandPresentation {
   struct Receipt {};
 };

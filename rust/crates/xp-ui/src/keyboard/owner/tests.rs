@@ -782,3 +782,45 @@ fn painter_rejects_stale_generation_and_out_of_range_without_prevalidation() {
         assert_eq!(facts.physical.get(), 1);
     });
 }
+
+#[test]
+fn last_image_keeps_the_displayed_text_through_edits_exit_and_rebuild_failure() {
+    let (keyboard, facts) = owner(b"shown", 0);
+    assert!(keyboard.last_image().is_none());
+    assert!(keyboard.render());
+    keyboard.input(select(), None);
+    keyboard.with_text(|_, bytes| assert_ne!(bytes, b"shown"));
+    for index in 0..2 {
+        FAIL_AT.with(|n| n.set(index));
+        assert!(keyboard.last_image().is_none());
+        FAIL_AT.with(|n| n.set(usize::MAX));
+    }
+    OWNER_FAIL.with(|fail| fail.set(true));
+    assert!(keyboard.last_image().is_none());
+    let image = keyboard.last_image().unwrap();
+    assert!(keyboard.render());
+    keyboard.exit();
+    drop(keyboard);
+
+    let painter = Platform(facts);
+    let rebuild = || {
+        painter.with_layouts(|layouts| {
+            painter.with_metrics(|metrics| {
+                image.rebuild(layouts, metrics, &painter, |scene, title, resources| {
+                    assert_eq!(title, b"Enter Text\0");
+                    assert_eq!(image.text.as_slice(), b"shown\0");
+                    scene
+                        .validate(|id, generation| resources.valid(id, generation))
+                        .unwrap();
+                    (scene.commands.len(), scene.text.to_vec())
+                })
+            })
+        })
+    };
+    let expected = rebuild().unwrap();
+    OWNER_FAIL.with(|fail| fail.set(true));
+    assert!(rebuild().is_none());
+    FAIL.with(|fail| fail.set(true));
+    assert!(rebuild().is_none());
+    assert_eq!(rebuild().unwrap(), expected);
+}

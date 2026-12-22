@@ -313,7 +313,7 @@ import xp_native_simple_current # Check the crash, QR or Text Settings slot agai
 rustslot RecordedList.PresentationSource.replay xp_recorded_list_replay # Settings and Bluetooth lend the command tail until reuse. Repeat copy failure retries with frozen rows.
 import xp_native_recorded_source # Borrow the current source prefix under the render lock before reading the recorded list.
 import xp_native_simple_band_prepare # Freeze the full-screen presentation before publication on the UC8253.
-callback xp_native_simple_band_prepare # Crash, message, recorded lists, menus, update and QR retain their Rust replay in the activity slot. Delivery borrows the visitor and rebuilt scene synchronously. Viewer hint capture and row replay borrow the locked frame until detach. Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation. The XTC chapter frame lends labels through receipt teardown and publishes hits synchronously.
+callback xp_native_simple_band_prepare # Crash, message, recorded lists, menus, update, keyboard and QR retain their Rust replay in the activity slot. Delivery borrows the visitor and rebuilt scene synchronously. Viewer hint capture and row replay borrow the locked frame until detach. Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation. The XTC chapter frame lends labels through receipt teardown and publishes hits synchronously.
 import xp_native_simple_band_release # Detach the source after the synchronous refresh.
 owned xp_native_simple_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 physical xp_native_simple_band_prepare xp_display_execute xp_display_execute_source # Bind or detach the existing UC8253 source.
@@ -431,32 +431,12 @@ owned xp_native_toolbar_prepare xp_hal_clock_read clock # Capture the visible he
 owned xp_native_toolbar_prepare xp_hal_power_battery power # Capture the visible header battery value.
 
 import xp_native_dialog_begin # With no layout, rebuild the viewer confirmation from its selected row and filename. Otherwise retire the completed dialog receipt before Rust overwrites its utility layout. The parent is borrowed while suspended.
-import xp_native_keyboard_rows # Bind the detached keyboard scene during sleep preparation.
-callback xp_native_keyboard_rows # Borrow the synchronous resource table to freeze each key before transfer.
-owned xp_native_keyboard_rows xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-physical xp_native_keyboard_rows xp_display_execute xp_display_execute_source # Bind or detach the existing UC8253 source.
-owned xp_native_keyboard_rows xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.
-owned xp_native_keyboard_rows xp_font_lookup font # Read the glyph from the active font.
-owned xp_native_keyboard_rows xp_font_record_text font_runtime # Observe the text through the renderer font cache.
-owned xp_native_keyboard_rows xp_font_registry_provider font_registry # Borrow the current scaled native provider.
-owned xp_native_keyboard_rows xp_font_registry_query font_registry # Resolve font metrics.
-owned xp_native_keyboard_rows xp_font_registry_source font_registry # Bind the glyph source.
-owned xp_native_keyboard_rows xp_font_scanning font_runtime # Validate the current glyph target.
-owned xp_native_keyboard_rows xp_font_screen_end font_runtime # Require complete SD pixels before admitting the screen scene.
-owned xp_native_keyboard_rows xp_font_screen_pin_resident font_runtime # Freeze screen text with physical SD misses disabled.
-owned xp_native_keyboard_rows xp_native_draw_pixels textm # Draw prepared label pixels.
-owned xp_native_keyboard_rows xp_native_resolve textm # Resolve a label font.
-owned xp_native_keyboard_rows xp_native_width textm # Measure the label.
-owned xp_native_keyboard_rows xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
-owned xp_native_keyboard_rows xp_hal_clock_format clock # Format the visible header clock.
-owned xp_native_keyboard_rows xp_hal_clock_read clock # Capture the visible header clock.
-owned xp_native_keyboard_rows xp_hal_power_battery power # Capture the visible header battery value.
-owned xp_native_keyboard_rows xp_assets_qr_plan qr # Size the compact QR module array before admission.
-owned xp_native_keyboard_rows xp_assets_qr_bitmap qr # Encode the frozen payload into owned module bits before pinning.
-owned xp_native_simple_band_prepare xp_keyboard_last_image ui # The keyboard owns its detached editable text and reconstructs its command arena during capture.
-owned xp_native_simple_band_prepare xp_keyboard_image_rows ui # The keyboard owns its detached editable text and reconstructs its command arena during capture.
-owned xp_native_simple_band_prepare xp_keyboard_release_image ui # The keyboard owns its detached editable text and reconstructs its command arena during capture.
-dispatch keyboard.detached.prepare root:xp_native_sleep_capture _ZN12_GLOBAL__N_114KeyboardReplay7prepareEPv # Rebuild the keyboard after the outgoing activity has been destroyed.
+rustslot Keyboard.DetachedRows.band xp_keyboard_band # Return one logical band of the verified frozen keyboard until pixel release.
+rustslot Keyboard.DetachedRows.prepare xp_keyboard_prepare # Rebuild the detached list from the immutable image after pixel release.
+rustslot Keyboard.DetachedRows.release xp_keyboard_release # Consume the detached recipe, remaining pixels and saved image once.
+rustslot Keyboard.DetachedRows.releasePixels xp_keyboard_release_pixels # Drop the list and strip while retaining the image for repeat capture.
+rustslot Keyboard.PresentationRows.paint xp_keyboard_paint # Copy a verified band into the synchronous visitor's destination.
+rustslot Keyboard.PresentationSource.replay xp_keyboard_replay # The render lock pins the keyboard receipt through capture of its last image.
 owned xp_native_toolbar_prepare xp_i18n_get i18n # Prepare localized option-dialog text through the shared UI painter.
 owned xp_native_home_band_replay xp_app_home_sleep_operand home # Transfer the prior Home model's visible logical operands before teardown.
 owned xp_native_reader_source xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
@@ -479,8 +459,6 @@ owned xp_native_reader_source xp_native_width textm # Measure the label.
 owned xp_native_reader_source xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
 owned xp_native_home_band_replay xp_font_screen_scan_pixels font_runtime # Find SD glyphs before the overlay or header paints.
 owned xp_native_home_band_replay xp_font_screen_load_pixels font_runtime # Load missing glyphs after the preflight returns.
-owned xp_native_keyboard_rows xp_font_screen_scan_pixels font_runtime # Find SD glyphs before the overlay or header paints.
-owned xp_native_keyboard_rows xp_font_screen_load_pixels font_runtime # Load missing glyphs after the preflight returns.
 owned xp_native_toolbar_prepare xp_font_screen_scan_pixels font_runtime # Find SD glyphs before the overlay or header paints.
 owned xp_native_toolbar_prepare xp_font_screen_load_pixels font_runtime # Load missing glyphs after the preflight returns.
 owned xp_native_simple_band_prepare xp_epub_freeze_page RUNTIME-READER # Rebuild the page restored under the reader percent interval.
@@ -751,12 +729,6 @@ owned xp_native_join_network_handoff xp_ui_plan_replay ui_plan # The presentatio
 owned xp_native_join_network_handoff xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned xp_native_join_network_handoff xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
 owned xp_native_join_network_handoff xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
-owned xp_native_keyboard_rows xp_ui_plan_bytes ui_plan # The presenter charges nested plan metadata to the composite.
-owned xp_native_keyboard_rows xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.
-owned xp_native_keyboard_rows xp_ui_plan_replay ui_plan # The presentation paints its immutable records into the supplied strip.
-owned xp_native_keyboard_rows xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
-owned xp_native_keyboard_rows xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
-owned xp_native_keyboard_rows xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
 owned xp_native_popup_band xp_ui_plan_bytes ui_plan # The presenter charges nested plan metadata to the composite.
 owned xp_native_popup_band xp_ui_plan_create ui_plan # The presenter creates its fallible operation before installation.
 owned xp_native_popup_band xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.
@@ -821,11 +793,6 @@ owned xp_native_home_band_replay xp_ui_plan_scene ui_plan # The presenter record
 owned xp_native_home_band_replay xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_join_network_handoff xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_join_network_handoff xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
-owned xp_native_keyboard_rows xp_ui_plan_create ui_plan # The presenter creates its update-local operation plan.
-owned xp_native_keyboard_rows xp_ui_plan_image ui_plan # The SDK icon records its source coverage in painter order.
-owned xp_native_keyboard_rows xp_ui_plan_ready ui_plan # The resource owner checks admission before installation.
-owned xp_native_keyboard_rows xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
-owned xp_native_keyboard_rows xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_popup_band xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_reader_source xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_simple_band_prepare xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
@@ -907,8 +874,6 @@ owned xp_native_home_band_replay xp_font_screen_page_pixels font_runtime # Heade
 owned xp_native_home_band_replay xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned xp_native_join_network_handoff xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_native_join_network_handoff xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
-owned xp_native_keyboard_rows xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
-owned xp_native_keyboard_rows xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned xp_native_simple_band_prepare xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_native_simple_band_prepare xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned xp_native_toolbar_prepare xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
@@ -943,12 +908,9 @@ owned xp_native_dialog_begin xp_font_screen_page_pixels font_runtime # Include h
 owned xp_native_dictionary_publish xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_popup_band xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_reader_source xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
-owned xp_native_keyboard_rows xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
-owned xp_native_keyboard_rows xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_home_band_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_home_band_replay xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_join_network_handoff xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
-owned xp_native_keyboard_rows xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_simple_band_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_toolbar_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_wifi_handoff xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
@@ -1223,7 +1185,6 @@ import xp_native_sleep_unpublish # Clear only the direct presentation loan belon
 import xp_native_sleep_vcom # Refresh VCOM on USB after the popup.
 owned xp_native_sleep_capture xp_ui_plan_replay RUNTIME-SLEEP # native nested replay, kept, follow-up unit
 owned xp_native_sleep_capture xp_epub_frozen_rows RUNTIME-SLEEP # native nested replay, kept, follow-up unit
-owned xp_native_sleep_capture xp_keyboard_image_rows RUNTIME-SLEEP # native nested replay, kept, follow-up unit
 owned xp_native_sleep_codec_drop xp_css_destroy RUNTIME-SLEEP # Release the retained codec's style parser.
 owned xp_native_sleep_codec_drop xp_pkg_cache_destroy RUNTIME-SLEEP # Release the borrowed book's cache owner at the end of cover extraction.
 owned xp_native_sleep_codec_drop xp_store_buffer_flush RUNTIME-SLEEP # Native cache destruction can flush a buffered stream.

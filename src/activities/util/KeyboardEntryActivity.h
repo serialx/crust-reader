@@ -25,7 +25,11 @@ class KeyboardHardware {
   ~KeyboardHardware();
   bool ready() const { return textMutex != nullptr; }
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  ListBandPresentation::Receipt* lastKeyboard() { return &history; }
+  ListBandPresentation::Receipt* lastKeyboard() {
+    // Rust checks the receipt address against the active hardware before copying it.
+    static_assert(offsetof(KeyboardHardware, history) == 0);
+    return &history;
+  }
 #endif
   void textLock(bool acquire) {
     if (acquire)

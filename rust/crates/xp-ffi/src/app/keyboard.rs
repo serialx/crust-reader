@@ -252,6 +252,19 @@ unsafe impl Host for NativeHost {
                 resource: Some(paint::<R>),
             }
         }
+        let owner = self.object.as_ptr();
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "app-test")
+        ))]
+        let mut binding = replay::Binding::new(owner);
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "app-test")
+        ))]
+        let owner = ptr::from_mut(&mut binding).cast();
         unsafe {
             super::scene::present_with_owner(
                 self.app.resources,
@@ -260,7 +273,7 @@ unsafe impl Host for NativeHost {
                 scene,
                 &bindings(resources),
                 scene.refresh,
-                self.object.as_ptr(),
+                owner,
             )
         }
     }
@@ -349,98 +362,7 @@ unsafe impl Host for NativeHost {
     target_os = "none",
     not(feature = "app-test")
 ))]
-mod replay {
-    extern crate alloc;
-    use super::*;
-    use alloc::boxed::Box;
-    use xp_ui::{
-        ffi::SceneView,
-        keyboard::owner::{KeyPainter, KeyboardImage},
-    };
-
-    struct Painter(&'static abi::Resources);
-    impl KeyPainter for Painter {
-        fn draw_chrome(&self, c: &Command, clip: Rect, title: &[u8]) {
-            unsafe { chrome(self.0, ptr::null_mut(), c, clip, title) };
-        }
-        fn draw_key(&self, c: &Command, key: &PaintKey, layout: u8, symbols: bool, abc: bool) {
-            unsafe { paint::key(self.0, c, key, layout, symbols, abc) };
-        }
-        fn draw_text(&self, c: &Command, clip: Rect, text: &[u8]) {
-            unsafe { self.0.draw_text(c, clip, abi::Text::from_terminated(text)) };
-        }
-    }
-    #[no_mangle]
-    unsafe extern "C" fn xp_keyboard_last_image(activity: *mut c_void) -> *mut c_void {
-        let Some(super::super::Target::Keyboard(k)) = app().and_then(|a| a.navigation.current())
-        else {
-            return ptr::null_mut();
-        };
-        let keyboard = k.as_ref();
-        if keyboard.host().object.as_ptr() != activity {
-            return ptr::null_mut();
-        }
-        keyboard
-            .last_image()
-            .map_or(ptr::null_mut(), |b| Box::into_raw(b).cast())
-    }
-    #[no_mangle]
-    unsafe extern "C" fn xp_keyboard_release_image(image: *mut c_void) {
-        drop(Box::from_raw(image.cast::<KeyboardImage<NativeMemory>>()));
-    }
-    extern "C" {
-        fn xp_native_keyboard_rows(
-            out: *mut c_void,
-            title: *const u8,
-            scene: &SceneView,
-            paint: &Paint,
-        ) -> bool;
-    }
-    #[no_mangle]
-    unsafe extern "C" fn xp_keyboard_image_rows(image: *const c_void, out: *mut c_void) -> bool {
-        let Some(app) = app() else { return false };
-        let image = &*image.cast::<KeyboardImage<NativeMemory>>();
-        unsafe extern "C" fn valid(ctx: *mut c_void, id: u32, generation: u32) -> u8 {
-            u8::from((*ctx.cast::<&mut dyn Resources>()).valid(id, generation))
-        }
-        unsafe extern "C" fn draw(
-            ctx: *mut c_void,
-            _: *const GlyphTarget,
-            c: *const Command,
-            r: Rect,
-        ) {
-            (*ctx.cast::<&mut dyn Resources>()).paint(&*c, r);
-        }
-        image
-            .rebuild(
-                &xp_keyboard_layouts(),
-                &metrics(app.resources),
-                &Painter(app.resources),
-                |scene, title, mut bindings| {
-                    let paint = Paint {
-                        context: ptr::from_mut(&mut bindings).cast(),
-                        clear: None,
-                        text: None,
-                        resource_valid: Some(valid),
-                        resource: Some(draw),
-                    };
-                    let view = SceneView {
-                        commands: scene.commands.as_ptr(),
-                        text: scene.text.as_ptr(),
-                        interactions: ptr::null(),
-                        generation: 1,
-                        command_count: scene.commands.len() as u16,
-                        text_len: scene.text.len() as u16,
-                        interaction_count: 0,
-                        refresh: scene.refresh as u8,
-                        reserved: 0,
-                    };
-                    xp_native_keyboard_rows(out, title.as_ptr(), &view, &paint)
-                },
-            )
-            .unwrap_or(false)
-    }
-}
+mod replay;
 
 #[inline(never)]
 pub(super) fn create(

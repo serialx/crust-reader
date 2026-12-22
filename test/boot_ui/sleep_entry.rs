@@ -564,12 +564,9 @@ fn native(input: &str) -> String {
         &release[..release.find("\n}").unwrap() + 2],
     )
     .unwrap();
-    let simple =
-        fs::read_to_string(root.join("src/components/SimpleScreenPresentation.cpp")).unwrap();
-    let keyboard = &simple[simple.find("struct KeyboardReplay {").unwrap()..];
-    fs::write(
+    fs::copy(
+        root.join("test/boot_ui/parent/KeyboardReplay.inc"),
         dir.0.join("keyboard.inc"),
-        &keyboard[..keyboard.find("\n};").unwrap() + 3],
     )
     .unwrap();
     let exe = dir.0.join("native");

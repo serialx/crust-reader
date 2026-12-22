@@ -28,6 +28,48 @@ extern "C" void xp_test_keyboard_key(const XpAppResources*, const XpUiCommand*, 
 extern "C" void xp_app_test_text_paint(const XpAppResources*, const XpUiCommand*, XpUiRect, XpAppText);
 static GfxRenderer* target;
 static XpAppResources services;
+static XpUiPlan* keyboardPlan;
+extern "C" void* xp_test_keyboard_plan() { return keyboardPlan; }
+
+// Fill a real plan up to the last fitting key. A further icon must refuse
+// the plan, never silently lose the mask or draw into the current target.
+static void checkIconLimit(GfxRenderer& renderer, HalDisplay& display) {
+  XpPageTarget page{};
+  renderer.pageTarget(page);
+  const auto& target = page.glyphs;
+  constexpr size_t budget = 24576;
+  for (uint8_t kind : {1, 4, 7}) {
+    XpUiKeyboardPaintKey icon{};
+    icon.kind = kind;
+    XpUiCommand key{};
+    key.rect = {33, 47, 43, 56};
+    key.paint = kind == 4;
+    const auto paint = [&] { xp_test_keyboard_key(&services, &key, &icon, 0, false, false); };
+    display.pixels.fill(0x5a);
+    paint();
+    const auto expected = display.pixels;
+    display.pixels.fill(0x5a);
+    assert(display.pixels != expected);
+    keyboardPlan = xp_ui_plan_create(target.width, target.height, budget);
+    assert(keyboardPlan);
+    size_t count = 0;
+    do {
+      paint();
+      assert(++count < budget);
+    } while (xp_ui_plan_ready(keyboardPlan));
+    assert(count > 1 && !xp_ui_plan_replay(keyboardPlan, &target));
+    xp_ui_plan_drop(keyboardPlan);
+    keyboardPlan = xp_ui_plan_create(target.width, target.height, budget);
+    assert(keyboardPlan);
+    for (size_t i = 1; i < count; ++i) paint();
+    assert(xp_ui_plan_bytes(keyboardPlan) <= budget && xp_ui_plan_ready(keyboardPlan));
+    assert(std::all_of(display.pixels.begin(), display.pixels.end(), [](uint8_t b) { return b == 0x5a; }));
+    assert(xp_ui_plan_replay(keyboardPlan, &target));
+    assert(display.pixels == expected);
+    xp_ui_plan_drop(keyboardPlan);
+    keyboardPlan = nullptr;
+  }
+}
 void setOwnerTestRenderer(GfxRenderer&);
 static XpAppText translated(uint16_t id) {
   const char* text = id == uint16_t(StrId::STR_OK_BUTTON)      ? "OK"
@@ -133,6 +175,7 @@ int main() {
   for (int orientation = 0; orientation < 4; ++orientation) {
     renderer.setOrientation(static_cast<GfxRenderer::Orientation>(orientation));
     renderer.setClipRect(0, 0, renderer.getScreenWidth(), renderer.getScreenHeight());
+    checkIconLimit(renderer, display);
     for (uint8_t layout = 0; layout < keyboard_layouts::COUNT; ++layout)
       for (uint8_t layer = 0; layer < (layout == 0 ? 7 : 4); ++layer) {
         auto& state = owner.arena->snapshot;
@@ -243,6 +286,10 @@ int main() {
         const auto expected = display.pixels;
         compareBands(scene, expected, orientation);
         compareChromeBands(renderer, display, scene, paint, 1, 2, "Keyboard");
+        if (layout == 0 && mode == 0) {
+          const char* remapped[] = {"Select", "« Back", "Right", "Left"};
+          compareChromeBands(renderer, display, scene, paint, 1, 2, "Keyboard", false, -1, nullptr, remapped);
+        }
       }
   enum class Cursor { Insert, Middle, Start, End };
   constexpr std::array standard{Cursor::Insert, Cursor::Middle};

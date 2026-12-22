@@ -44,7 +44,10 @@ struct MappedInputManager {
   struct Labels {
     const char *btn1, *btn2, *btn3, *btn4;
   };
-  Labels mapLabels(const char* a, const char* b, const char* c, const char* d) const { return {a, b, c, d}; }
+  bool swapPairs = false;
+  Labels mapLabels(const char* a, const char* b, const char* c, const char* d) const {
+    return swapPairs ? Labels{b, a, d, c} : Labels{a, b, c, d};
+  }
 };
 struct BaseTheme {
   int homeThemeKind() const { return 0; }
@@ -121,7 +124,9 @@ void compareChromeBands(GfxRenderer& renderer, HalDisplay& display, const XpUiSc
       assert(renderer.drawUiScene(scene, &old));
       const auto expected = display.pixels;
       display.pixels.fill(0x5a);
+      mappedInputManager.swapPairs = keyboard && footerLabels;
       runOwner(renderer, display, scene, old, header, footer, title, hints, crash, kind, rows, expected);
+      mappedInputManager.swapPairs = false;
       if (crash || kind > XP_UI_SETTINGS_ROOT) {
         recordOwnerReference(crash ? "Crash" : title, renderer.getOrientation(), inverted, expected);
       }

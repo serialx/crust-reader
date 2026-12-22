@@ -36,24 +36,28 @@ pub(in crate::app) type Replay = unsafe extern "C" fn(Raw, Use, Raw, Raw, bool) 
 
 #[repr(C)]
 pub(in crate::app) struct Rows {
-    owner: Raw,
-    paint: unsafe extern "C" fn(Raw, *mut u8, i32, i32) -> bool,
-    popup: Option<unsafe extern "C" fn(Raw, *const c_void) -> bool>,
-    scratch: *mut u8,
+    pub(in crate::app) owner: Raw,
+    pub(in crate::app) paint: unsafe extern "C" fn(Raw, *mut u8, i32, i32) -> bool,
+    pub(in crate::app) popup: Option<unsafe extern "C" fn(Raw, *const c_void) -> bool>,
+    pub(in crate::app) scratch: *mut u8,
 }
 #[repr(C)]
-struct Operations {
-    band: unsafe extern "C" fn(Raw, i32, i32) -> *const u8,
-    release: unsafe extern "C" fn(Raw),
-    prepare: Option<unsafe extern "C" fn(Raw) -> bool>,
-    release_pixels: Option<unsafe extern "C" fn(Raw)>,
-    scratch: unsafe extern "C" fn(Raw) -> *mut u8,
-    bytes: unsafe extern "C" fn(Raw) -> usize,
-    all_prepared: bool,
+pub(in crate::app) struct Operations {
+    pub(in crate::app) band: unsafe extern "C" fn(Raw, i32, i32) -> *const u8,
+    pub(in crate::app) release: unsafe extern "C" fn(Raw),
+    pub(in crate::app) prepare: Option<unsafe extern "C" fn(Raw) -> bool>,
+    pub(in crate::app) release_pixels: Option<unsafe extern "C" fn(Raw)>,
+    pub(in crate::app) scratch: Option<unsafe extern "C" fn(Raw) -> *mut u8>,
+    pub(in crate::app) bytes: Option<unsafe extern "C" fn(Raw) -> usize>,
+    pub(in crate::app) all_prepared: bool,
 }
 
 extern "C" {
-    fn xp_native_splash_adopt(out: Raw, frame: Raw, operations: *const Operations);
+    pub(in crate::app) fn xp_native_splash_adopt(
+        out: Raw,
+        frame: Raw,
+        operations: *const Operations,
+    );
     fn freeink_x3_abandon_band();
 }
 
@@ -439,8 +443,8 @@ static BASIC: Operations = Operations {
     release: xp_list_frozen_release,
     prepare: None,
     release_pixels: None,
-    scratch: xp_list_frozen_scratch,
-    bytes: xp_list_frozen_bytes,
+    scratch: Some(xp_list_frozen_scratch),
+    bytes: Some(xp_list_frozen_bytes),
     all_prepared: false,
 };
 static PREPARED: Operations = Operations {

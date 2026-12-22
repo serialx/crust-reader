@@ -327,9 +327,6 @@ uint8_t xp_native_simple_next_band(void* context, bool prepareText) {
 #include "activities/util/KeyboardEntryActivity.h"
 
 bool captureRestoredPercentPage(const void* reader, DetachedRows& rows, bool repeat);
-extern "C" void* xp_keyboard_last_image(void*);
-extern "C" bool xp_keyboard_image_rows(const void*, void*);
-extern "C" void xp_keyboard_release_image(void*);
 
 namespace {
 struct SimpleBands {
@@ -670,48 +667,29 @@ void deliverQr(const SimpleBinding& binding, const XpUiScene& scene, void* label
   rows.delivered = true;
 }
 
-struct KeyboardReplay {
-  ListBandPresentation::Receipt original{};
-  std::unique_ptr<void, decltype(&xp_keyboard_release_image)> image{nullptr, xp_keyboard_release_image};
-  DetachedRows pixels;
-  GfxRenderer::Orientation orientation;
-
-  static bool prepare(void* raw) {
-    auto& self = *static_cast<KeyboardReplay*>(raw);
-    if (self.pixels) return true;
-    const auto saved = renderer.getOrientation();
-    renderer.setOrientation(self.orientation);
-    const bool ok = xp_keyboard_image_rows(self.image.get(), &self);
-    renderer.setOrientation(saved);
-    return ok;
-  }
-  static const uint8_t* band(void* raw, int first, int count) {
-    return static_cast<KeyboardReplay*>(raw)->pixels.band(first, count);
-  }
-  static bool capture(void* activity, PresentationSource::Use use, void* context, DetachedRows* out, bool) {
-    auto* keyboard = static_cast<KeyboardHardware*>(activity);
-    auto* saved = keyboard->lastKeyboard();
-    auto recipe = makeUniqueNoThrow<KeyboardReplay>();
-    if (!saved || !recipe) return false;
-    recipe->original = *saved;
-    recipe->orientation = renderer.getOrientation();
-    recipe->image.reset(xp_keyboard_last_image(activity));
-    if (!recipe->image || !prepare(recipe.get())) return false;
-    if (out) {
-      static constexpr DetachedRows::Operations ops{band, [](void* p) { delete static_cast<KeyboardReplay*>(p); },
-                                                    prepare,
-                                                    [](void* p) { static_cast<KeyboardReplay*>(p)->pixels.reset(); }};
-      out->adopt(recipe.release(), ops);
-    } else {
-      PresentationRows rows{recipe.get(), [](void* p, uint8_t* dest, int first, int count) {
-                              memcpy(dest, band(p, first, count), count * residentpanel::stride());
-                              return true;
-                            }};
-      use(context, rows);
-    }
-    return true;
-  }
+// The activity owns the upload slot. For a rebuild Rust lends a byte copy
+// of that receipt and takes only the verified list's detached pixels.
+struct KeyboardPixels {
+  void* owner;
+  const DetachedRows::Operations* operations;
 };
+struct KeyboardBinding {
+  void* slot;
+  PresentationSource::Replay replay;
+  KeyboardPixels* pixels;
+};
+static_assert(sizeof(KeyboardBinding) == 12 && sizeof(KeyboardPixels) == 8);
+static_assert(std::is_trivially_copyable_v<ListBandPresentation::Receipt>);
+
+// Keep the receipt copy off other screens' preparation stacks.
+[[gnu::noinline]] void freezeKeyboard(SimpleBands& owner, const KeyboardBinding& binding) {
+  ListBandPresentation::Receipt original;
+  memcpy(&original, binding.slot, sizeof(original));
+  owner.frame.replay(original, false);
+  DetachedRows rows;
+  if (owner.prepare(XP_SIMPLE_KEYBOARD) && owner.frame.reproducesOriginal() && owner.frame.releaseDetachedRows(rows))
+    rows.take(binding.pixels->owner, binding.pixels->operations);
+}
 #endif
 }  // namespace
 
@@ -741,18 +719,6 @@ extern "C" const void* xp_native_dialog_begin(void* layout, void* object, uint8_
     return static_cast<const PresentationSource*>(parent);
   }
   return source;
-}
-
-extern "C" bool xp_native_keyboard_rows(void* raw, const char* title, const XpUiScene* scene,
-                                        const XpUiPaint* resources) {
-  auto& replay = *static_cast<KeyboardReplay*>(raw);
-  auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, *resources);
-  if (!owner) return false;
-  owner->headerId = 1;
-  owner->title = title;
-  owner->frame.replay(replay.original, false);
-  return owner->prepare(XP_SIMPLE_KEYBOARD) && owner->frame.reproducesOriginal() &&
-         owner->frame.releaseDetachedRows(replay.pixels);
 }
 
 #endif
@@ -930,18 +896,23 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
   network.measureSpace(UI_10_FONT_ID);
   switch (screen) {
     case XP_SIMPLE_KEYBOARD:
-#ifndef XP_HOME_BAND_TEST
-      if (operands) {
-        if (auto* receipt = static_cast<KeyboardHardware*>(operands)->lastKeyboard()) {
-          *receipt = ListBandPresentation::Receipt{};
-          receipt->source = {operands, KeyboardReplay::capture};
-          owner->frame.record(*receipt);
-        }
-      }
-#endif
       owner->name = "Keyboard";
       owner->headerId = 1;
       owner->title = title;
+#ifndef XP_HOME_BAND_TEST
+      if (operands) {
+        const auto& binding = *static_cast<KeyboardBinding*>(operands);
+        if (!binding.slot || !binding.replay) return nullptr;
+        if (binding.pixels) {
+          freezeKeyboard(*owner, binding);
+          return nullptr;
+        }
+        auto* receipt = static_cast<KeyboardHardware*>(binding.slot)->lastKeyboard();
+        *receipt = ListBandPresentation::Receipt{};
+        receipt->source = {receipt, binding.replay};
+        owner->frame.record(*receipt);
+      }
+#endif
       break;
     case XP_SIMPLE_SETTINGS_ROOT:
 #ifndef XP_HOME_BAND_TEST

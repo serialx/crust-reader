@@ -136,12 +136,18 @@ EXTRA = {
         r"xp_native_join_network_handoff\(",
     ),
     "MenuPresentation.cpp": (r"captureSleepList\(",),
+    "app/keyboard.rs": (r"replay::Binding::new\(",),
+    "app/keyboard/replay.rs": (
+        r"fn xp_keyboard_\w+\(|replay: xp_keyboard_replay,|let mut rows = Rows \{|visit\(",
+        r"list::xp_native_splash_adopt\(|scene::xp_native_simple_band_prepare\(|\(ops\.(?:band|release)\)\(",
+    ),
     "app/startup/replay.rs": (
         r"^.*replay: xp_(?:crash|message|qr)_replay,|fn xp_(?:crash|message|qr)_replay\(",
         r"scene::xp_native_simple_band_prepare\(|Binding::(?:message|crash|qr_binding)\(.*?\)\.deliver\(",
     ),
     "SimpleScreenPresentation.cpp": (
         r"recordMenu\(|deliverMenu\(",
+        r"rows\.take\(|freezeKeyboard\(",
         r"rows(?:->|\.)prepare\(|captureSleepList\(|RustActivityAdapter::(?:prepare|deliver)PaintedList\(",
     ),
     "app/startup/splash.rs": (r"xp_native_splash_publish\(|list::deliver\(|fn xp_splash_replay\(",),
@@ -193,7 +199,7 @@ def sources(root):
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
-                             r"xp_(?:sleep|crash|message|qr|text_settings|recorded_list|menu|update)_replay|recorded::(?:parent|prepare)|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"xp_(?:sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard)_replay|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"self\.display_source|class BaseTheme", code):
                 continue
             rows = list(records(path, code))
@@ -283,6 +289,8 @@ def probes():
         ("wrong Text Settings replay", FFI / "app/epub/children/text/view/replay.rs",
          "replay: xp_text_settings_replay,", "replay: other,"),
         ("wrong update replay", FFI / "app/updates/replay.rs", "replay: xp_update_replay,", "replay: other,"),
+        ("wrong keyboard replay", FFI / "app/keyboard/replay.rs", "replay: xp_keyboard_replay,", "replay: other,"),
+        ("missing keyboard prepare", FFI / "app/keyboard/replay.rs", "prepare: Some(xp_keyboard_prepare)", "prepare: None"),
         ("wrong QR replay", FFI / "app/startup/replay.rs", "replay: xp_qr_replay,", "replay: other,"),
         ("wrong message replay", FFI / "app/startup/replay.rs", "replay: xp_message_replay,", "replay: other,"),
         ("wrong splash feed", FFI / "app/scene/list.rs", "paint: Some(xp_list_feed)", "paint: None"),

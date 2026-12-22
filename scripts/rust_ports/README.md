@@ -233,11 +233,12 @@ sleep.
 
 ### Themes (`xp_settings_shell_theme_reload`, 41 pairs)
 
-Theme reload stays native. Rust calls `xp_settings_shell_theme_reload` when a
-settings visit opens (`rust/crates/xp-ffi/src/app/settings.rs:216-218`) and when
-the theme edit changes
+Theme reload stays native. Rust calls `xp_settings_shell_theme_reload` on the
+first exit from each Settings visit
+(`rust/crates/xp-ui/src/settings/root.rs:169-174,372-382`,
+`rust/crates/xp-ffi/src/app/settings.rs:228-229`) and when the theme changes
 (`rust/crates/xp-ffi/src/app/settings/section/edits.rs:77-81`). The C++ entry
-is `src/activities/settings/RustSettingsDrawing.cpp:35-41`, which calls
+is `src/activities/settings/RustSettingsDrawing.cpp:30-36`, which calls
 `UITheme::changeTheme` or `UITheme::reload` (`src/components/UITheme.cpp:29-40`).
 `UITheme::setTheme` installs one of four concrete classes: `BaseTheme`,
 `LyraTheme`, `Lyra3CoversTheme` and `RoundedRaffTheme`

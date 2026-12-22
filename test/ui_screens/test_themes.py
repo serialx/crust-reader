@@ -63,6 +63,20 @@ class ThemeTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'stored/style'):
                     observe(self.shot('home', 1, byte, pointer), self.probe, group, screens, [])
 
+    def test_transfer_restart_drops_only_the_injected_theme(self):
+        group = next(g for g in self.suite['groups'] if g['id'] == 'transfer')
+        screens = [{'id': s['id']} for s in group['screens']]
+        menu = self.shot('transfer-mode', 1, 4, 0x44)
+        wifi = self.shot('transfer-wifi', 2, 1, 0x44)
+        observe(menu + wifi, self.probe, dict(group, theme=4), screens, [])
+        for rows in [self.shot('transfer-mode', 1, 1, 0x44) + wifi,
+                     menu + self.shot('transfer-wifi', 2, 4, 0x44),
+                     menu + self.shot('transfer-wifi', 2, 1, 0x40)]:
+            with self.assertRaisesRegex(ValueError, 'stored/style'):
+                observe(rows, self.probe, dict(group, theme=4), screens, [])
+        rows = self.shot('transfer-mode', 1, 0, 0x40) + self.shot('transfer-wifi', 2, 0, 0x40)
+        observe(rows, self.probe, dict(group, theme=0), screens, [])
+
     def test_wrong_probe_address(self):
         rows = self.shot('home', 1, 4, 0x44)
         rows[1]['output'] = '11: 0x04'

@@ -12,9 +12,8 @@ sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
 from test_popup_resource import definition, replace_once
 
 
-def build(work):
+def fixture(work):
     source = ROOT / "src/components"
-    simple = (source / "SimpleScreenPresentation.cpp").read_text()
     listing = (source / "ListBandPresentation.h").read_text()
     header = (source / "SleepListSource.h").read_text()
     body = (source / "SleepListSource.cpp").read_text()
@@ -51,11 +50,18 @@ def build(work):
     fixture = replace_once(fixture, "assert(b == ROM);\n    note(b);", "assert((!b || b == ROM) && back);")
     fixture = replace_once(fixture, "assert(n == 3 && !data[1] && !data[n]);",
                            "assert(modules == 21 && n == 56 && data[0] == 3 && data[n-1] == 9);")
+    return fixture
+
+
+def build(work):
+    fixture_text = fixture(work)
+    source = ROOT / "src/components"
+    simple = (source / "SimpleScreenPresentation.cpp").read_text()
     qr = (source.parent / "util/QrUtils.cpp").read_text()
     (work / "qr.inc").write_text("\n".join(
         definition(qr, "bool QrUtils::" + name + "(").replace("bool QrUtils::", "bool ")
         for name in ("makeModules", "freeze", "freezeForReplay")))
-    (work / "fixture.inc").write_text(fixture)
+    (work / "fixture.inc").write_text(fixture_text)
     menu = (source / "MenuPresentation.cpp").read_text()
     # Title cache keys are RV32 translation pointers.
     menu = replace_once(menu, "reinterpret_cast<uintptr_t>(tr(STR_SETTINGS_TITLE))",

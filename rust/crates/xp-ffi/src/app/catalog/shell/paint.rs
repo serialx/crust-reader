@@ -295,18 +295,45 @@ mod bands {
 
 unsafe extern "C" fn published(_: Raw, _: *const SceneView) {}
 
+// KOReaderBands::prepare places the 52-byte RV32 receipt in the last two
+// commands or in the frame's unused hit storage. The owner check alone
+// cannot distinguish another source published by the same activity.
+fn progress_receipt(
+    source: *const c_void,
+    fallback: *const c_void,
+    commands: *const Command,
+    capacity: u16,
+) -> *const c_void {
+    if source == fallback
+        || (!commands.is_null()
+            && capacity >= 2
+            && source == commands.wrapping_add(usize::from(capacity - 2)).cast())
+    {
+        source
+    } else {
+        ptr::null()
+    }
+}
+
 /// Session::render.
 pub(super) fn render<S: Screen>(s: &Shell<S>) -> bool {
     unsafe {
         let raw = s.raw();
-        {
-            let f = &mut *s.frame.get();
-            f.window = (PHYSICAL.progress)(raw, &mut f.previous) != 0;
-        }
+        let source = (XP_READER_SYNC.source)(raw);
+        let arena = &*s.commands.get();
+        let receipt = progress_receipt(
+            source,
+            ptr::addr_of!((*s.frame.get()).receipt).cast(),
+            arena.pointer(),
+            arena.capacity(),
+        );
+        let mut previous = 0;
+        (*s.frame.get()).window = (PHYSICAL.progress)(receipt, &mut previous) != 0;
+        (*s.frame.get()).previous = previous;
         let visit = s.render_visit();
         // renderCatalogPopup reads the presented receipt before
         // forgetListPresentation.
-        (*s.frame.get()).presented = (XP_READER_SYNC.source)(raw);
+        (*s.frame.get()).presented = source;
         (XP_READER_SYNC.forget)(raw);
         let mut slot = MaybeUninit::<[usize; 10]>::uninit();
         let bands = slot.as_mut_ptr().cast();

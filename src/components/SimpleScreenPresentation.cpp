@@ -823,12 +823,18 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
   const auto* title = static_cast<const char*>(value);
 #if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
   if (screen == XP_SIMPLE_UPDATE) {
-    extern bool prepareUpdateBands(void*, ListBandPresentation&, const XpUiScene&);
-    if (!operands || !scene || !scene->command_count) return nullptr;
+    extern bool prepareUpdateBands(void*, ListBandPresentation&, const XpUiScene&, PresentationSource::Replay);
+    extern bool deliverUpdateBands(void*, const XpUiScene&, PresentationSource::Use, void*, DetachedRows*, bool);
+    const auto* binding = static_cast<const SimpleBinding*>(operands);
+    if (!binding || !binding->slot || !binding->replay || !scene || !scene->command_count) return nullptr;
+    if (auto* rows = binding->delivery) {
+      rows->delivered = deliverUpdateBands(binding->slot, *scene, rows->visit, rows->context, rows->out, rows->repeat);
+      return nullptr;
+    }
     auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, XpUiPaint{});
-    if (!owner || !prepareUpdateBands(operands, owner->frame, *scene)) return nullptr;
+    if (!owner || !prepareUpdateBands(binding->slot, owner->frame, *scene, binding->replay)) return nullptr;
     owner->headerId = updateLoan;
-    owner->resources.context = operands;
+    owner->resources.context = binding->slot;
     return owner.release();
   }
   if (screen == XP_SIMPLE_XTC_ERROR) {

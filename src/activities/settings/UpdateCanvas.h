@@ -72,12 +72,11 @@ struct UpdateCanvas {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   static bool freeze(void*, ListBandPresentation&, const XpUiCommand&, XpUiRect);
   static bool describe(void*, const XpUiCommand&, SleepListLeaf&);
-  static bool replay(void*, PresentationSource::Use, void*, DetachedRows*, bool);
 
   ListBandPresentation::Receipt receipt{};
   MappedInputManager::Labels footer{};
   uint32_t previous = 0;
-  bool prepareBands(ListBandPresentation&, const XpUiScene&);
+  bool prepareBands(ListBandPresentation&, const XpUiScene&, PresentationSource::Replay);
   void commit();
 #endif
   void forget();

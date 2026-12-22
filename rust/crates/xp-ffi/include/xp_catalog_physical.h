@@ -39,8 +39,8 @@ typedef struct {
   XpHttpBytes (*transfer_disposition)(const void* storage);
   void (*transfer_destroy)(void* storage);
   // Band-only builds: display.supportsProgressWindow(), and the previous
-  // progress signature of this owner's live receipt. Zero elsewhere.
-  uint8_t (*progress)(const void* owner, uint32_t* previous);
+  // progress signature of the checked receipt, or zero for a null slot.
+  uint8_t (*progress)(const void* receipt, uint32_t* previous);
   // MappedInputManager::wasHomeGesture with the Rust owner's Home action.
   uint8_t (*home_gesture)(uint8_t home);
   // Buffered paint only. Header with the optional search icon.

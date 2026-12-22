@@ -99,6 +99,8 @@ f.publish(paint.context, f.font, scene.command_count)
 publishPresentation(&saved->source)
 [src/activities/settings/UpdateCanvas.cpp]
 leaf.custom = [](GfxRenderer&, ListBandPresentation&, const XpUiCommand&, XpUiRect, const SleepListLeaf&) { return true; }
+captureSleepList(canvas.renderer, scene.commands, scene.command_count, receipt, raw, UpdateCanvas::describe, *rows)
+ListBandPresentation::deliver(std::move(frame), visit, context, rows)
 receipt.source = {this, replay}
 publishPresentation(&completed.receipt.source)
 [src/activities/util/DetailsSurface.cpp]
@@ -367,6 +369,9 @@ self->rows(use, context, detached, repeat)
 (XP_READER_SYNC.bands)( bands, self.raw(), replay, (&raw mut (*self.frame.get()).receipt).cast(), None, ptr::null_mut(), ptr::null_mut(), false, (*self.commands.get()).capacity(), false, )
 (XP_READER_SYNC.bands)( bands, raw, replay, ptr::null_mut(), take, context, rows, repeat, arena.capacity(), false, )
 [rust/crates/xp-ffi/src/app/catalog/shell/paint.rs]
+progress_receipt( source: *const c_void, fallback: *const c_void, commands: *const Command, capacity: u16, )
+progress_receipt( source, ptr::addr_of!((*s.frame.get()).receipt).cast(), arena.pointer(), arena.capacity(), )
+(PHYSICAL.progress)(receipt, &mut previous)
 (XP_READER_SYNC.bands)( bands, s.raw(), replay::<S>, (&raw mut (*s.frame.get()).receipt).cast(), None, ptr::null_mut(), ptr::null_mut(), false, (*s.commands.get()).capacity(), false, )
 (XP_READER_SYNC.bands)( bands, raw, replay::<S>, ptr::null_mut(), take, context, rows, repeat, arena.capacity(), false, )
 [rust/crates/xp-ffi/src/app/dialog.rs]
@@ -564,6 +569,12 @@ xp_native_splash_publish(replay: list::Replay)
 xp_native_splash_publish(xp_splash_replay)
 fn xp_splash_replay( owner: *mut c_void, visit: list::Use, context: *mut c_void, out: *mut c_void, _repeat: bool, )
 list::deliver(frozen, visit, context, out, true)
+[rust/crates/xp-ffi/src/app/updates/replay.rs]
+xp_update_loan(canvas: Raw, commands: *mut *const Command, fonts: *mut bool)
+replay: xp_update_replay,
+scene::xp_native_simple_band_prepare( SimpleScreen::Update, ptr::null(), 0, view, ptr::null(), ptr::from_mut(&mut binding).cast(), )
+fn xp_update_replay( canvas: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
+xp_update_loan(canvas, &mut view.commands, &mut fonts)
 [rust/crates/xp-ffi/src/app/viewer/device/bands.rs]
 Source { owner: Raw, replay: ReplayFn, }
 xp_native_reader_source(owner: Raw, operation: u8)

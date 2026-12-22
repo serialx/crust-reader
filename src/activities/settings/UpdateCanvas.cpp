@@ -64,28 +64,39 @@ bool UpdateCanvas::describe(void* p, const XpUiCommand& c, SleepListLeaf& leaf) 
   }
 }
 
-bool UpdateCanvas::replay(void* p, PresentationSource::Use use, void* context, DetachedRows* rows, bool repeat) {
-  auto& self = *static_cast<UpdateCanvas*>(p);
-  auto& receipt = self.completed.receipt;
-  ResourceLock lock(self);
-  const bool fonts = self.painting.kind == XP_UI_UPDATE_FONTS;
-  if (fonts) self.prepareText();
-  const XpUiBuffer buffer{self.commands.get(), nullptr, self.capacity, 0};
-  const bool ready =
-      repeat && rows ? captureSleepList(self.renderer, self.commands.get(), self.capacity, receipt, p, describe, *rows)
-                     : RustActivityAdapter::replayFrame(
-                           self.renderer, buffer, receipt, self.rustResources(),
-                           [](void* owner, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
-                             auto& self = *static_cast<UpdateCanvas*>(owner);
-                             SleepListLeaf leaf;
-                             return describe(owner, c, leaf) && freezeListLeaf(self.renderer, frame, c, clip, leaf);
-                           },
-                           use, context, rows);
-  if (fonts) self.releaseText();
-  return ready;
+// Only borrow completed commands while this exact receipt is still the root.
+extern "C" uint16_t xp_update_loan(UpdateCanvas* canvas, const XpUiCommand** commands, bool* fonts) {
+  const auto* source = canvas->renderer.presentationSource();
+  if (!source || source != &canvas->completed.receipt.source || source->owner != canvas) return 0;
+  const auto count = canvas->completed.receipt.commands;
+  if (!count || count > canvas->capacity || !canvas->commands) return 0;
+  *commands = canvas->commands.get();
+  *fonts = canvas->painting.kind == XP_UI_UPDATE_FONTS;
+  if (*fonts) canvas->prepareText();
+  return count;
 }
 
-bool UpdateCanvas::prepareBands(ListBandPresentation& frame, const XpUiScene& scene) {
+bool deliverUpdateBands(void* raw, const XpUiScene& scene, PresentationSource::Use visit, void* context,
+                        DetachedRows* rows, bool repeat) {
+  auto& canvas = *static_cast<UpdateCanvas*>(raw);
+  const auto& receipt = canvas.completed.receipt;
+  if (repeat)
+    return captureSleepList(canvas.renderer, scene.commands, scene.command_count, receipt, raw, UpdateCanvas::describe,
+                            *rows);
+  auto frame = makeUniqueNoThrow<ListBandPresentation>(canvas.renderer, scene);
+  if (!frame) return false;
+  frame->replay(receipt);
+  const auto freeze = [](void* owner, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
+    auto& self = *static_cast<UpdateCanvas*>(owner);
+    SleepListLeaf leaf;
+    return UpdateCanvas::describe(owner, c, leaf) && freezeListLeaf(self.renderer, frame, c, clip, leaf);
+  };
+  return frame->prepare(canvas.rustResources(), freeze, true) && frame->reproducesOriginal() &&
+         ListBandPresentation::deliver(std::move(frame), visit, context, rows);
+}
+
+bool UpdateCanvas::prepareBands(ListBandPresentation& frame, const XpUiScene& scene,
+                                PresentationSource::Replay replay) {
   receipt = ListBandPresentation::Receipt{};
   footer = {};
   receipt.source = {this, replay};
@@ -99,8 +110,7 @@ bool UpdateCanvas::prepareBands(ListBandPresentation& frame, const XpUiScene& sc
 #if FREEINK_BAND_ONLY
   if (display.supportsProgressWindow() && painting.kind != XP_UI_UPDATE_CACHE) {
     region = progressRegion(scene);
-    const bool repeat = painting.kind == XP_UI_UPDATE_FONTS ? painting.processed > 0 : painting.last_percent <= 100;
-    if (!region.h || !frame.progressWindow(region, previous) || !repeat) region = {};
+    if (!region.h || !frame.progressWindow(region, previous)) region = {};
   }
 #endif
   for (unsigned i = 0; i < scene.command_count; ++i) {
@@ -218,7 +228,9 @@ const char* UpdateCanvas::text(uint32_t handle) const {
 
 void UpdateCanvas::layout(XpUiUpdateLayout& layout, uint32_t percentage) {
 #if FREEINK_BAND_ONLY
-  previous = ListBandPresentation::previousProgress(renderer, completed.receipt);
+  previous = renderer.displayedSource() == &completed.receipt.source
+                 ? ListBandPresentation::previousProgress(renderer, completed.receipt)
+                 : 0;
 #endif
   forget();
   region = {};
@@ -580,8 +592,9 @@ void UpdateCanvas::setFamilyStatus(ManifestFamily& family, bool installed, bool 
 void UpdateCanvas::releaseText() { std::string().swap(statusText); }
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-bool prepareUpdateBands(void* raw, ListBandPresentation& frame, const XpUiScene& scene) {
-  return static_cast<UpdateCanvas*>(raw)->prepareBands(frame, scene);
+bool prepareUpdateBands(void* raw, ListBandPresentation& frame, const XpUiScene& scene,
+                        PresentationSource::Replay replay) {
+  return static_cast<UpdateCanvas*>(raw)->prepareBands(frame, scene, replay);
 }
 void commitUpdateBands(void* raw, unsigned bands) {
   auto& canvas = *static_cast<UpdateCanvas*>(raw);

@@ -5,6 +5,14 @@ use xp_ui::{
     settings::settings_ffi as rows,
     updates::{ffi, view, Layout, Services},
 };
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+#[path = "replay.rs"]
+mod replay;
+
 extern "C" {
     fn xp_update_bands() -> bool;
     fn xp_update_layout(
@@ -87,20 +95,21 @@ impl Screen {
             self.model.with(|m| m.reject(bands));
             return;
         };
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "app-test")
+        ))]
         let native = if bands {
-            super::super::scene::xp_native_simple_band_prepare(
-                super::super::scene::SimpleScreen::Update,
-                ptr::null(),
-                0,
-                &scene,
-                &mem::zeroed(),
-                self.canvas,
-            )
+            replay::prepare(self.canvas, &scene, ptr::null_mut())
         } else {
             ptr::null_mut()
         };
-        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+        #[cfg(not(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "app-test")
+        )))]
         let native: Raw = ptr::null_mut();
         let status = if !native.is_null() {
             1
@@ -127,7 +136,7 @@ impl Screen {
         }
         drop(guard);
         let region = xp_update_region(self.canvas);
-        if scene.refresh == 1 && region.h != 0 {
+        if scene.refresh == 1 && region.h != 0 && (!bands || repeat_progress(&old)) {
             super::super::catalog::shell::update_window(region)
         } else if scene.refresh != 0 {
             (self.app.resources.refresh)(scene.refresh)
@@ -136,5 +145,15 @@ impl Screen {
         if !native.is_null() {
             super::super::scene::xp_native_simple_band_release(native)
         }
+    }
+}
+
+// Seed the outside checksum even on a first paint, but only reuse a matching
+// window on subsequent progress updates.
+fn repeat_progress(state: &State) -> bool {
+    match state.kind {
+        FONTS => state.processed > 0,
+        OTA | SD => state.last_percent <= 100,
+        _ => false,
     }
 }

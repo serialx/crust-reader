@@ -118,6 +118,12 @@ EXTRA = {
         r"^.*replay: xp_text_settings_replay,|fn xp_text_settings_replay\(",
         r"scene::xp_native_simple_band_prepare\(|xp_native_simple_current\(slot\)|prepare\((?=\s*owner,)",
     ),
+    "app/updates/replay.rs": (
+        r"^.*replay: xp_update_replay,|fn xp_update_replay\(",
+        r"scene::xp_native_simple_band_prepare\(|xp_update_loan\(",
+    ),
+    "app/catalog/shell/paint.rs": (r"progress_receipt\(|\(PHYSICAL.progress\)\(",),
+    "UpdateCanvas.cpp": (r"captureSleepList\(",),
     "app/epub/children/qr.rs": (r"Binding::qr\(", r"scene::try_bands_with_owner\("),
     "app/settings/painted.rs": (r"recorded::prepare\(",),
     "app/settings/painted/recorded.rs": (
@@ -187,7 +193,7 @@ def sources(root):
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
-                             r"xp_(?:sleep|crash|message|qr|text_settings|recorded_list|menu)_replay|recorded::(?:parent|prepare)|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"xp_(?:sleep|crash|message|qr|text_settings|recorded_list|menu|update)_replay|recorded::(?:parent|prepare)|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"self\.display_source|class BaseTheme", code):
                 continue
             rows = list(records(path, code))
@@ -276,6 +282,7 @@ def probes():
         ("wrong crash replay", FFI / "app/startup/replay.rs", "replay: xp_crash_replay,", "replay: other,"),
         ("wrong Text Settings replay", FFI / "app/epub/children/text/view/replay.rs",
          "replay: xp_text_settings_replay,", "replay: other,"),
+        ("wrong update replay", FFI / "app/updates/replay.rs", "replay: xp_update_replay,", "replay: other,"),
         ("wrong QR replay", FFI / "app/startup/replay.rs", "replay: xp_qr_replay,", "replay: other,"),
         ("wrong message replay", FFI / "app/startup/replay.rs", "replay: xp_message_replay,", "replay: other,"),
         ("wrong splash feed", FFI / "app/scene/list.rs", "paint: Some(xp_list_feed)", "paint: None"),

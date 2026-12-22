@@ -32,11 +32,6 @@ Publication{owner, capture, sample ? *sample : DictionarySample{}, {}}
 publishPresentation(publication, inlineActions ? Publication::replay : Publication::capturePage)
 [src/activities/reader/EndOfBookOptions.cpp]
 NavigationList::handoff(renderer, new (std::nothrow) Navigation(*this, *receipt))
-[src/activities/reader/ReaderSync.cpp]
-PresentationSource source{owner, replay}
-KOReaderBands{source, capacity, settings, settings ? nullptr : unused}
-if (!live || live->owner != owner || live->replay != source.replay) return 0;
-KOReaderBands{ source, capacity, settings, nullptr, receipt, use, context, static_cast<DetachedRows*>(rows), repeat}
 [src/activities/reader/RustEpubResources.cpp]
 source->withPresentationRows( [](void* context, PresentationRows& rows) { ResidentImageFrame frame( *static_cast<GfxRenderer*>(context), [](void* p, const XpGlyphTarget& target, uint8_t) { return static_cast<PresentationRows*>(p)->paintRows(target.buffer, target.originY, target.rows); }, &rows); if (frame.prepare(false, rows.redrawScratch) && frame.installPrepared()) display.cleanupGrayscaleBuffers(nullptr); }, &renderer)
 display.setFrameSource(source)
@@ -373,14 +368,43 @@ PresentationSource{this, visit}
 PresentationSource{this, visit}
 self->rows(use, context, detached, repeat)
 [rust/crates/xp-ffi/src/app/catalog/device/paint.rs]
-(XP_READER_SYNC.bands)( bands, self.raw(), replay, (&raw mut (*self.frame.get()).receipt).cast(), None, ptr::null_mut(), ptr::null_mut(), false, (*self.commands.get()).capacity(), false, )
-(XP_READER_SYNC.bands)( bands, raw, replay, ptr::null_mut(), take, context, rows, repeat, arena.capacity(), false, )
+(XP_READER_SYNC.source)(self.raw())
+(XP_READER_SYNC.forget)(self.raw())
+(XP_READER_SYNC.bands)()
+Bands::new( self.raw(), xp_catalog_replay, (*self.commands.get()).capacity(), (&raw mut (*self.frame.get()).receipt).cast(), false, )
+Bands::record(bands, &scene, arena.capacity())
+Bands::save_error(bands, (*self.frame.get()).snapshot.save_error != 0)
+fn xp_catalog_replay( raw: Raw, take: Use, context: Raw, rows: Raw, repeat: bool, )
+(XP_READER_SYNC.source)(raw)
+Bands::matches(live, raw, xp_catalog_replay)
+Bands::new( raw, xp_catalog_replay, arena.capacity(), ptr::null_mut(), false, )
+binding.borrow(live, take, context, rows, repeat)
+[rust/crates/xp-ffi/src/app/catalog/device.rs]
+(XP_READER_SYNC.forget)(self.raw())
+[rust/crates/xp-ffi/src/app/catalog/hub.rs]
+fn xp_hub_replay( owner: *mut core::ffi::c_void, visit: crate::app::koreader_view::replay::Use, context: *mut core::ffi::c_void, rows: *mut core::ffi::c_void, repeat: bool, )
+const REPLAY: crate::app::koreader_view::replay::Replay = xp_hub_replay;
+[rust/crates/xp-ffi/src/app/catalog/opds.rs]
+fn xp_opds_replay( owner: *mut core::ffi::c_void, visit: crate::app::koreader_view::replay::Use, context: *mut core::ffi::c_void, rows: *mut core::ffi::c_void, repeat: bool, )
+const REPLAY: crate::app::koreader_view::replay::Replay = xp_opds_replay;
+[rust/crates/xp-ffi/src/app/catalog/plugins/binding/screen.rs]
+fn xp_plugin_catalog_replay( owner: *mut core::ffi::c_void, visit: crate::app::koreader_view::replay::Use, context: *mut core::ffi::c_void, rows: *mut core::ffi::c_void, repeat: bool, )
+const REPLAY: crate::app::koreader_view::replay::Replay = xp_plugin_catalog_replay;
 [rust/crates/xp-ffi/src/app/catalog/shell/paint.rs]
 progress_receipt( source: *const c_void, fallback: *const c_void, commands: *const Command, capacity: u16, )
+(XP_READER_SYNC.source)(raw)
 progress_receipt( source, ptr::addr_of!((*s.frame.get()).receipt).cast(), arena.pointer(), arena.capacity(), )
 (PHYSICAL.progress)(receipt, &mut previous)
-(XP_READER_SYNC.bands)( bands, s.raw(), replay::<S>, (&raw mut (*s.frame.get()).receipt).cast(), None, ptr::null_mut(), ptr::null_mut(), false, (*s.commands.get()).capacity(), false, )
-(XP_READER_SYNC.bands)( bands, raw, replay::<S>, ptr::null_mut(), take, context, rows, repeat, arena.capacity(), false, )
+(XP_READER_SYNC.forget)(raw)
+(XP_READER_SYNC.bands)()
+Bands::new( s.raw(), S::REPLAY, (*s.commands.get()).capacity(), (&raw mut (*s.frame.get()).receipt).cast(), false, )
+Bands::record(bands, &scene, (*s.commands.get()).capacity())
+scene::xp_native_simple_band_prepare( scene::SimpleScreen::KoReader, ptr::from_ref(&labels).cast(), core::mem::size_of::<bands::Labels>(), scene, &paint, view.bands, )
+(XP_READER_SYNC.source)(raw)
+Bands::matches(live, raw, S::REPLAY)
+Bands::new(raw, S::REPLAY, arena.capacity(), ptr::null_mut(), false)
+binding.borrow(live, take, context, rows, repeat)
+(XP_READER_SYNC.forget)(s.raw())
 [rust/crates/xp-ffi/src/app/dialog.rs]
 super::settings::painted::recorded::parent(parent)
 [rust/crates/xp-ffi/src/app/epub/base.rs]
@@ -414,8 +438,16 @@ fn xp_text_settings_replay( slot: Raw, visit: Use, context: Raw, rows: Raw, _rep
 xp_native_simple_current(slot)
 prepare( owner, (*saved).font, &view, &owner.paint(), &Delivery { visit, context, rows, }, )
 [rust/crates/xp-ffi/src/app/epub/manual_sync/paint.rs]
-(XP_READER_SYNC.bands)( bands, self.raw(), replay, self.hits.get().cast(), None, ptr::null_mut(), ptr::null_mut(), false, if self.screen == Screen::Progress { 32 } else { 6 }, false, )
-(XP_READER_SYNC.bands)( bands, raw, replay, ptr::null_mut(), take, context, rows, repeat, (*owner.commands.get()).capacity(), false, )
+(XP_READER_SYNC.forget)(self.raw())
+(XP_READER_SYNC.bands)()
+Bands::new( self.raw(), xp_manual_sync_replay, (*self.commands.get()).capacity(), self.hits.get().cast(), false, )
+fn xp_manual_sync_replay( raw: Io, take: Use, context: Io, rows: Io, repeat: bool, )
+(XP_READER_SYNC.source)(raw)
+Bands::matches(live, raw, xp_manual_sync_replay)
+Bands::new( raw, xp_manual_sync_replay, arena.capacity(), ptr::null_mut(), false, )
+binding.borrow(live, take, context, rows, repeat)
+[rust/crates/xp-ffi/src/app/epub/manual_sync.rs]
+(XP_READER_SYNC.forget)(self.raw())
 [rust/crates/xp-ffi/src/app/epub/option_popup/white.rs]
 struct Operations { band: unsafe extern "C" fn(&mut Dialog, i32, i32) -> *const u8, release: unsafe extern "C" fn(*mut Dialog), prepare: Option<unsafe extern "C" fn(&mut Dialog) -> bool>, release_pixels: Option<unsafe extern "C" fn(&mut Dialog)>, scratch: Option<unsafe extern "C" fn(&mut Dialog) -> *mut u8>, bytes: unsafe extern "C" fn(&Dialog) -> usize, all_prepared: bool, }
 (access.white.commit)(live, selection, frame.0.target.orientation, replay)
@@ -488,9 +520,25 @@ scene::xp_native_simple_band_prepare( scene::SimpleScreen::Keyboard, title.as_pt
 [rust/crates/xp-ffi/src/app/keyboard.rs]
 replay::Binding::new(owner)
 [rust/crates/xp-ffi/src/app/ko_settings/paint.rs]
-(XP_READER_SYNC.bands)( bands, self.raw(), replay, self.raw(), None, ptr::null_mut(), ptr::null_mut(), false, (*self.commands.get()).capacity(), true, )
-(XP_READER_SYNC.bands)( bands, self.raw(), replay, self.raw(), None, ptr::null_mut(), ptr::null_mut(), false, arena.capacity(), true, )
-(XP_READER_SYNC.bands)( bands, raw, replay, ptr::null_mut(), take, context, rows, repeat, arena.capacity(), true, )
+(XP_READER_SYNC.source)(self.raw())
+(XP_READER_SYNC.forget)(self.raw())
+(XP_READER_SYNC.bands)()
+Bands::new( self.raw(), xp_ko_settings_replay, (*self.commands.get()).capacity(), ptr::null_mut(), true, )
+Bands::record(bands, &scene, arena.capacity())
+fn xp_ko_settings_replay( raw: Io, take: Use, context: Io, rows: Io, repeat: bool, )
+(XP_READER_SYNC.source)(raw)
+Bands::matches(live, raw, xp_ko_settings_replay)
+Bands::new( raw, xp_ko_settings_replay, arena.capacity(), ptr::null_mut(), true, )
+binding.borrow(live, take, context, rows, repeat)
+[rust/crates/xp-ffi/src/app/koreader_view/replay.rs]
+source: Source { owner, replay: Some(replay), }
+bands.slot = ptr::null_mut();
+bands.slot = scene.commands.cast_mut().add(start.into()).cast();
+bands.slot = ptr::null_mut();
+ptr::fn_addr_eq(f, replay)
+[rust/crates/xp-ffi/src/app/koreader_view.rs]
+Bands::record(view.bands, scene, (*buffer).command_capacity)
+scene::xp_native_simple_band_prepare( scene::SimpleScreen::KoReader, core::ptr::from_ref(&labels).cast(), core::mem::size_of::<bands::Labels>(), scene, &paint, view.bands, )
 [rust/crates/xp-ffi/src/app/library_list/session.rs]
 xp_native_popup_band( title.data, &mut Default::default(), -1, #[cfg(not(feature = "band-only"))] false, ptr::null(), )
 xp_native_popup_band( ptr::null(), &mut Default::default(), -1, #[cfg(not(feature = "band-only"))] false, ptr::null(), )

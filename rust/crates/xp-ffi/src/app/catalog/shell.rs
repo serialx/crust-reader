@@ -125,6 +125,7 @@ pub(in crate::app) enum Returned<'a> {
 
 /// Loop-side behaviour of one catalog kind.
 pub(in crate::app) trait Screen: Sized + 'static {
+    const REPLAY: crate::app::koreader_view::replay::Replay;
     type Rows: Rows;
     /// Activity name for the "Entering activity: NAME" log lines.
     const NAME: &'static [u8];

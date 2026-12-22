@@ -53,7 +53,19 @@ pub(in crate::app) fn create() -> Option<super::super::Owner> {
     Shell::create(Hub, HubRows { app: app()? })
 }
 
+#[no_mangle]
+unsafe extern "C" fn xp_hub_replay(
+    owner: *mut core::ffi::c_void,
+    visit: crate::app::koreader_view::replay::Use,
+    context: *mut core::ffi::c_void,
+    rows: *mut core::ffi::c_void,
+    repeat: bool,
+) -> bool {
+    crate::app::catalog::shell::paint::replay::<Hub>(owner, visit, context, rows, repeat)
+}
+
 impl Screen for Hub {
+    const REPLAY: crate::app::koreader_view::replay::Replay = xp_hub_replay;
     type Rows = HubRows;
     const NAME: &'static [u8] = b"PluginHubInstall";
     // Not in the native kind table: OwnedLegacyActivity's UINT8_MAX.

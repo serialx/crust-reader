@@ -6,6 +6,7 @@
 use super::{handle, physical, Rows, Screen, Shell, PHYSICAL};
 #[cfg(not(feature = "band-only"))]
 use crate::app::abi;
+use crate::app::koreader_view::replay::Bands;
 use crate::app::{
     epub::manual_sync::{
         paint::{metrics, Use},
@@ -295,7 +296,7 @@ mod bands {
 
 unsafe extern "C" fn published(_: Raw, _: *const SceneView) {}
 
-// KOReaderBands::prepare places the 52-byte RV32 receipt in the last two
+// Bands::record places the 52-byte RV32 receipt in the last two
 // commands or in the frame's unused hit storage. The owner check alone
 // cannot distinguish another source published by the same activity.
 fn progress_receipt(
@@ -335,9 +336,15 @@ pub(super) fn render<S: Screen>(s: &Shell<S>) -> bool {
         // forgetListPresentation.
         (*s.frame.get()).presented = source;
         (XP_READER_SYNC.forget)(raw);
-        let mut slot = MaybeUninit::<[usize; 10]>::uninit();
-        let bands = slot.as_mut_ptr().cast();
-        let active = begin::<S>(s, bands);
+        let active = (XP_READER_SYNC.bands)() && (*s.commands.get()).capacity() != 0;
+        let mut binding = Bands::new(
+            s.raw(),
+            S::REPLAY,
+            (*s.commands.get()).capacity(),
+            (&raw mut (*s.frame.get()).receipt).cast(),
+            false,
+        );
+        let bands = binding.raw();
         let mut scene: SceneView = core::mem::zeroed();
         // A popup that grows the arena keeps the old one, which holds the
         // presented receipt, until the frame is frozen.
@@ -348,6 +355,7 @@ pub(super) fn render<S: Screen>(s: &Shell<S>) -> bool {
                 s.log_scene(b"Cannot build scene in ");
                 return false;
             }
+            Bands::record(bands, &scene, (*s.commands.get()).capacity());
             present::<S>(s, bands, &scene, visit)
         });
         drop(kept);
@@ -383,21 +391,6 @@ fn publish<S: Screen>(s: &Shell<S>) {
     if !ready {
         s.app.request(false)
     }
-}
-
-unsafe fn begin<S: Screen>(s: &Shell<S>, bands: Raw) -> bool {
-    (XP_READER_SYNC.bands)(
-        bands,
-        s.raw(),
-        replay::<S>,
-        (&raw mut (*s.frame.get()).receipt).cast(),
-        None,
-        ptr::null_mut(),
-        ptr::null_mut(),
-        false,
-        (*s.commands.get()).capacity(),
-        false,
-    ) != 0
 }
 
 // buildCatalogScene. The caller holds the visit lock.
@@ -444,7 +437,7 @@ unsafe fn build<S: Screen>(
         reserved: 0,
     };
     if popup && !bands.is_null() {
-        return modal::<S>(s, bands, &layout, &services, scene, kept);
+        return modal::<S>(s, &layout, &services, scene, kept);
     }
     let arena = s.commands.get();
     loop {
@@ -474,11 +467,7 @@ unsafe fn build<S: Screen>(
                 }
                 return true;
             }
-            2 if s.reserve(capacity + 16) => {
-                if !bands.is_null() {
-                    begin::<S>(s, bands);
-                }
-            }
+            2 if s.reserve(capacity + 16) => {}
             _ => return false,
         }
     }
@@ -489,7 +478,6 @@ unsafe fn build<S: Screen>(
 #[inline(never)]
 unsafe fn modal<S: Screen>(
     s: &Shell<S>,
-    bands: Raw,
     layout: &Layout,
     services: &Services,
     scene: &mut SceneView,
@@ -497,7 +485,7 @@ unsafe fn modal<S: Screen>(
 ) -> bool {
     // The hub prompt emits the footer, card, title and three buttons.
     const MODAL: u16 = 24;
-    // KOReaderBands::prepare keeps the receipt (at most 16 pointers) after
+    // Bands::record keeps the receipt (at most 16 pointers) after
     // the commands; the modal must not overwrite the presented one.
     const RECEIPT: u16 =
         (core::mem::size_of::<[usize; 16]>()).div_ceil(core::mem::size_of::<Command>()) as u16;
@@ -517,7 +505,6 @@ unsafe fn modal<S: Screen>(
         core::mem::swap(arena, &mut grown);
         *kept = grown;
         s.capacity.set(arena.capacity());
-        begin::<S>(s, bands);
     }
     let buffer = Buffer {
         commands: arena.pointer().add(base.into()),
@@ -758,32 +745,24 @@ unsafe extern "C" fn valid_view<S: Screen>(raw: Raw, h: u32, generation: u32) ->
 
 // CatalogUiActivity::replay: rebuilds labels from the painted snapshot. A
 // screen whose rows changed since then fails the reproduction check.
-unsafe extern "C" fn replay<S: Screen>(
+pub(in crate::app) unsafe fn replay<S: Screen>(
     raw: Raw,
     take: Use,
     context: Raw,
     rows: Raw,
     repeat: bool,
 ) -> bool {
-    let s = shell::<S>(raw);
-    let mut slot = MaybeUninit::<[usize; 10]>::uninit();
-    let bands = slot.as_mut_ptr().cast();
-    let arena = &*s.commands.get();
-    let count = (XP_READER_SYNC.bands)(
-        bands,
-        raw,
-        replay::<S>,
-        ptr::null_mut(),
-        take,
-        context,
-        rows,
-        repeat,
-        arena.capacity(),
-        false,
-    );
-    if count == 0 {
+    let live = (XP_READER_SYNC.source)(raw);
+    if !Bands::matches(live, raw, S::REPLAY) {
         return false;
     }
+    let s = shell::<S>(raw);
+    let arena = &*s.commands.get();
+    let mut binding = Bands::new(raw, S::REPLAY, arena.capacity(), ptr::null_mut(), false);
+    let Some(count) = binding.borrow(live, take, context, rows, repeat) else {
+        return false;
+    };
+    let bands = binding.raw();
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     {
         let _visit = s.render_visit();

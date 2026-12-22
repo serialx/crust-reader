@@ -10,7 +10,8 @@ struct KOReaderBands {
   PresentationSource source;
   uint16_t capacity;
   bool settings;
-  void* unusedHits;
+  bool saveError;
+  void* slot;
   const ListBandPresentation::Receipt* original = nullptr;
   PresentationSource::Use use = nullptr;
   void* context = nullptr;
@@ -20,4 +21,8 @@ struct KOReaderBands {
   bool deliver(const XpUiScene&, const XpUiPaint&, const XpKoLabels&) const;
   bool prepare(ListBandPresentation&, const XpUiScene&, const XpUiPaint&, const XpKoLabels&) const;
 };
+static_assert(sizeof(KOReaderBands) == 36 && offsetof(KOReaderBands, slot) == 12 &&
+              offsetof(KOReaderBands, repeat) == 32);
+static_assert(sizeof(ListBandPresentation::Receipt) == 52 && alignof(ListBandPresentation::Receipt) == 4 &&
+              offsetof(ListBandPresentation::Receipt, commands) == 28);
 #endif

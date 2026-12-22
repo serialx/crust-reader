@@ -1,6 +1,7 @@
 //! Catalog layout uses the shared settings list painter. Snapshot all row
 //! text before installing a replay source, including the masked header lines.
 use super::*;
+use crate::app::koreader_view::replay::Bands;
 use crate::app::{
     epub::{
         manual_sync::paint::{metrics, Use},
@@ -194,9 +195,15 @@ impl Screen {
             }
             let guard = self.lock();
             (XP_READER_SYNC.forget)(self.raw());
-            let mut slot = MaybeUninit::<[usize; 10]>::uninit();
-            let bands = slot.as_mut_ptr().cast();
-            let active = self.begin(bands);
+            let active = (XP_READER_SYNC.bands)() && (*self.commands.get()).capacity() != 0;
+            let mut binding = Bands::new(
+                self.raw(),
+                xp_catalog_replay,
+                (*self.commands.get()).capacity(),
+                (&raw mut (*self.frame.get()).receipt).cast(),
+                false,
+            );
+            let bands = binding.raw();
             if !metrics(self.app, active, || {
                 self.build(if active { bands } else { ptr::null_mut() })
             }) {
@@ -214,20 +221,6 @@ impl Screen {
             core::mem::forget(guard);
             true
         }
-    }
-    unsafe fn begin(&self, bands: Raw) -> bool {
-        (XP_READER_SYNC.bands)(
-            bands,
-            self.raw(),
-            replay,
-            (&raw mut (*self.frame.get()).receipt).cast(),
-            None,
-            ptr::null_mut(),
-            ptr::null_mut(),
-            false,
-            (*self.commands.get()).capacity(),
-            false,
-        ) != 0
     }
     #[inline(never)]
     unsafe fn build(&self, bands: Raw) -> bool {
@@ -291,11 +284,7 @@ impl Screen {
                 &mut (*p).hits,
             ) {
                 1 => break,
-                2 if arena.reserve(capacity + 16) => {
-                    if !bands.is_null() {
-                        self.begin(bands);
-                    }
-                }
+                2 if arena.reserve(capacity + 16) => {}
                 _ => return false,
             }
         }
@@ -314,9 +303,11 @@ impl Screen {
                 _ => {}
             }
         }
+        Bands::record(bands, &scene, arena.capacity());
         self.present(bands, &scene, false)
     }
     unsafe fn present(&self, bands: Raw, scene: &SceneView, replaying: bool) -> bool {
+        Bands::save_error(bands, (*self.frame.get()).snapshot.save_error != 0);
         let view = View {
             owner: self.raw(),
             text,
@@ -328,26 +319,31 @@ impl Screen {
         koreader_view::paint::present(&view, scene, replaying)
     }
 }
-unsafe extern "C" fn replay(raw: Raw, take: Use, context: Raw, rows: Raw, repeat: bool) -> bool {
-    let owner = &*raw.cast::<Screen>();
-    let mut slot = MaybeUninit::<[usize; 10]>::uninit();
-    let bands = slot.as_mut_ptr().cast();
-    let arena = &*owner.commands.get();
-    let count = (XP_READER_SYNC.bands)(
-        bands,
-        raw,
-        replay,
-        ptr::null_mut(),
-        take,
-        context,
-        rows,
-        repeat,
-        arena.capacity(),
-        false,
-    );
-    if count == 0 {
+#[no_mangle]
+unsafe extern "C" fn xp_catalog_replay(
+    raw: Raw,
+    take: Use,
+    context: Raw,
+    rows: Raw,
+    repeat: bool,
+) -> bool {
+    let live = (XP_READER_SYNC.source)(raw);
+    if !Bands::matches(live, raw, xp_catalog_replay) {
         return false;
     }
+    let owner = &*raw.cast::<Screen>();
+    let arena = &*owner.commands.get();
+    let mut binding = Bands::new(
+        raw,
+        xp_catalog_replay,
+        arena.capacity(),
+        ptr::null_mut(),
+        false,
+    );
+    let Some(count) = binding.borrow(live, take, context, rows, repeat) else {
+        return false;
+    };
+    let bands = binding.raw();
     metrics(owner.app, !(repeat && !rows.is_null()), || {
         let mut scene: SceneView = core::mem::zeroed();
         scene.commands = arena.pointer();

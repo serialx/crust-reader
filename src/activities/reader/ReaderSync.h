@@ -9,8 +9,6 @@ class GfxRenderer;
 class MappedInputManager;
 void sampleKoLayout(GfxRenderer&, MappedInputManager&, XpKoLayout&, int body, bool sync);
 
-struct PresentationRows;
-struct DetachedRows;
 // Private reader adapter. The Rust activity owns Records from create through
 // destroy. Read lends spans until adopt/release. Only the replay receipt can
 // retain the activity pointer, and forget removes it under the render lock.
@@ -19,8 +17,6 @@ struct Records;
 struct Labels {
   char fallback[32], remote[64], local[64], device[80];
 };
-using Use = void (*)(void*, PresentationRows&);
-using Replay = bool (*)(void*, Use, void*, DetachedRows*, bool);
 struct Physical {
   Records* (*create)(XpSyncSpan);
   void (*destroy)(Records*);
@@ -46,7 +42,7 @@ struct Physical {
   void (*format)(Labels&, const Records&, const char* const*, const XpSyncPosition&, const XpSyncPosition&, float);
   const uint8_t* icons[2];
   void (*forget)(void*);
-  uint16_t (*bands)(void*, void*, Replay, void*, Use, void*, void*, bool, uint16_t, bool);
+  bool (*bands)();
   const void* (*source)(void*);
   bool (*prepareHome)();
 };

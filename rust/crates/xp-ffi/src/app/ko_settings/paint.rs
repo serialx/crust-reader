@@ -9,10 +9,8 @@ use super::super::{
     koreader_view::{self, View},
 };
 use super::*;
-use core::{
-    ffi::{c_char, CStr},
-    mem::MaybeUninit,
-};
+use crate::app::koreader_view::replay::Bands;
+use core::ffi::{c_char, CStr};
 use xp_ui::{
     ffi::{Buffer, SceneView},
     runtime::Publication,
@@ -195,20 +193,15 @@ impl Editor {
                 return;
             }
             (XP_READER_SYNC.forget)(self.raw());
-            let mut slot = MaybeUninit::<[usize; 10]>::uninit();
-            let bands = slot.as_mut_ptr().cast();
-            let active = (XP_READER_SYNC.bands)(
-                bands,
+            let active = (XP_READER_SYNC.bands)() && (*self.commands.get()).capacity() != 0;
+            let mut binding = Bands::new(
                 self.raw(),
-                replay,
-                self.raw(),
-                None,
-                ptr::null_mut(),
-                ptr::null_mut(),
-                false,
+                xp_ko_settings_replay,
                 (*self.commands.get()).capacity(),
+                ptr::null_mut(),
                 true,
-            ) != 0;
+            );
+            let bands = binding.raw();
             if !metrics(self.app, active, || {
                 self.build(if active { bands } else { ptr::null_mut() })
             }) {
@@ -271,22 +264,7 @@ impl Editor {
                 &mut (*frame).hits,
             ) {
                 1 => break,
-                2 if arena.reserve(capacity + 16) => {
-                    if !bands.is_null() {
-                        (XP_READER_SYNC.bands)(
-                            bands,
-                            self.raw(),
-                            replay,
-                            self.raw(),
-                            None,
-                            ptr::null_mut(),
-                            ptr::null_mut(),
-                            false,
-                            arena.capacity(),
-                            true,
-                        );
-                    }
-                }
+                2 if arena.reserve(capacity + 16) => {}
                 _ => return false,
             }
         }
@@ -305,6 +283,7 @@ impl Editor {
                 _ => {}
             }
         }
+        Bands::record(bands, &scene, arena.capacity());
         self.present(bands, &scene, false)
     }
     unsafe fn present(&self, bands: Io, scene: &SceneView, replaying: bool) -> bool {
@@ -319,26 +298,31 @@ impl Editor {
         koreader_view::paint::present(&view, scene, replaying)
     }
 }
-unsafe extern "C" fn replay(raw: Io, take: Use, context: Io, rows: Io, repeat: bool) -> bool {
-    let owner = &*raw.cast::<Editor>();
-    let mut slot = MaybeUninit::<[usize; 10]>::uninit();
-    let bands = slot.as_mut_ptr().cast();
-    let arena = &*owner.commands.get();
-    let count = (XP_READER_SYNC.bands)(
-        bands,
-        raw,
-        replay,
-        ptr::null_mut(),
-        take,
-        context,
-        rows,
-        repeat,
-        arena.capacity(),
-        true,
-    );
-    if count == 0 {
+#[no_mangle]
+unsafe extern "C" fn xp_ko_settings_replay(
+    raw: Io,
+    take: Use,
+    context: Io,
+    rows: Io,
+    repeat: bool,
+) -> bool {
+    let live = (XP_READER_SYNC.source)(raw);
+    if !Bands::matches(live, raw, xp_ko_settings_replay) {
         return false;
     }
+    let owner = &*raw.cast::<Editor>();
+    let arena = &*owner.commands.get();
+    let mut binding = Bands::new(
+        raw,
+        xp_ko_settings_replay,
+        arena.capacity(),
+        ptr::null_mut(),
+        true,
+    );
+    let Some(count) = binding.borrow(live, take, context, rows, repeat) else {
+        return false;
+    };
+    let bands = binding.raw();
     metrics(owner.app, !(repeat && !rows.is_null()), || {
         let mut scene: SceneView = core::mem::zeroed();
         scene.commands = arena.pointer();

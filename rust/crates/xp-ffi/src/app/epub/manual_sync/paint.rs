@@ -1,11 +1,11 @@
 use super::*;
+use crate::app::koreader_view::replay::Bands;
+pub(in crate::app) use crate::app::koreader_view::replay::Use;
 use crate::app::koreader_view::{xp_ui_koreader_view, View};
 use xp_ui::{
     ffi::{Buffer, SceneView},
     runtime::Publication,
 };
-pub(in crate::app) type Use = Option<unsafe extern "C" fn(Io, Io)>;
-pub(super) type Replay = unsafe extern "C" fn(Io, Use, Io, Io, bool) -> bool;
 
 #[repr(C)]
 pub(super) struct Labels {
@@ -99,24 +99,15 @@ impl ManualSync {
     }
     #[inline(never)]
     unsafe fn draw(&self, band_path: &mut bool) -> bool {
-        let mut slot = MaybeUninit::<[usize; 10]>::uninit();
-        let bands = slot.as_mut_ptr().cast();
-        let active = (XP_READER_SYNC.bands)(
-            bands,
+        let active = (XP_READER_SYNC.bands)();
+        let mut binding = Bands::new(
             self.raw(),
-            replay,
+            xp_manual_sync_replay,
+            (*self.commands.get()).capacity(),
             self.hits.get().cast(),
-            None,
-            ptr::null_mut(),
-            ptr::null_mut(),
             false,
-            if self.screen == Screen::Progress {
-                32
-            } else {
-                6
-            },
-            false,
-        ) != 0;
+        );
+        let bands = binding.raw();
         *band_path = active;
         metrics(self.app, active, || {
             let (state, status, next, book) =
@@ -299,25 +290,31 @@ pub(in crate::app) unsafe fn metrics(
     }
 }
 // The installed receipt belongs to this stable owner, and forget precedes destruction.
-unsafe extern "C" fn replay(raw: Io, take: Use, context: Io, rows: Io, repeat: bool) -> bool {
-    let owner = &*raw.cast::<ManualSync>();
-    let mut slot = MaybeUninit::<[usize; 10]>::uninit();
-    let bands = slot.as_mut_ptr().cast();
-    let count = (XP_READER_SYNC.bands)(
-        bands,
-        raw,
-        replay,
-        ptr::null_mut(),
-        take,
-        context,
-        rows,
-        repeat,
-        (*owner.commands.get()).capacity(),
-        false,
-    );
-    if count == 0 {
+#[no_mangle]
+unsafe extern "C" fn xp_manual_sync_replay(
+    raw: Io,
+    take: Use,
+    context: Io,
+    rows: Io,
+    repeat: bool,
+) -> bool {
+    let live = (XP_READER_SYNC.source)(raw);
+    if !Bands::matches(live, raw, xp_manual_sync_replay) {
         return false;
     }
+    let owner = &*raw.cast::<ManualSync>();
+    let arena = &*owner.commands.get();
+    let mut binding = Bands::new(
+        raw,
+        xp_manual_sync_replay,
+        arena.capacity(),
+        ptr::null_mut(),
+        false,
+    );
+    let Some(count) = binding.borrow(live, take, context, rows, repeat) else {
+        return false;
+    };
+    let bands = binding.raw();
     let paint = &mut *owner.paint.get();
     let chapter;
     if paint.phase == Phase::Result as u8 {

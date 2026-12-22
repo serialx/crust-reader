@@ -88,7 +88,9 @@ RUST = (
     r"^.*\.(?:paint_plane|replay|source\.paint|source\.owner)\s*=(?!=).*",
     r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar_prepare|toolbar_release)\(",
     r"(?:leaves|physical)\.source\(|\(self\.display_source\)\(",
-    r"\(XP_READER_SYNC\.bands\)\(|xp_native_dictionary_publish\(",
+    r"\(XP_READER_SYNC\.(?:bands|source|forget)\)\(|xp_native_dictionary_publish\(",
+    r"Bands::(?:new|record|save_error|matches)\(|binding\.borrow\(|fn xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub)_replay\(",
+    r"const REPLAY: crate::app::koreader_view::replay::Replay = \w+;",
     r"\(access\.(?:white\.commit|deliver)\)\(",
     r'#\[export_name = "xp_sleep_[^"]+"\]\s*unsafe extern "C" fn \w+',
 )
@@ -105,7 +107,7 @@ EXTRA = {
     "SleepRows.cpp": (r"rows\.take\(|renderer\.endSleepUnderlay\(",),
     "ResidentImageFrame.cpp": (r"(?:paint\((?=context)|self\.paint\()",),
     "KOReaderBands.cpp": (r"Receipt\{source, header, 0, scene.command_count\}",),
-    "ReaderSync.cpp": (r"KOReaderBands\{",),
+    "app/koreader_view/replay.rs": (r"source: Source \{|ptr::fn_addr_eq\(|bands\.slot = [^;]+;",),
     "DictionaryPresentation.cpp": (r"Publication\{(?=owner)|self\.capture\(",),
     "RustEpubResources.cpp": (
         r"XP_EPUB_OPTIONS\{|DeferredBaseline\{|image\.transfer\(",
@@ -128,7 +130,8 @@ EXTRA = {
         r"^.*replay: xp_update_replay,|fn xp_update_replay\(",
         r"scene::xp_native_simple_band_prepare\(|xp_update_loan\(",
     ),
-    "app/catalog/shell/paint.rs": (r"progress_receipt\(|\(PHYSICAL.progress\)\(",),
+    "app/koreader_view.rs": (r"scene::xp_native_simple_band_prepare\(",),
+    "app/catalog/shell/paint.rs": (r"scene::xp_native_simple_band_prepare\(", r"progress_receipt\(|\(PHYSICAL.progress\)\(",),
     "UpdateCanvas.cpp": (r"captureSleepList\(",),
     "app/epub/children/qr.rs": (r"Binding::qr\(", r"scene::try_bands_with_owner\("),
     "app/settings/painted.rs": (r"recorded::prepare\(",),
@@ -211,8 +214,8 @@ def sources(root):
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
-                             r"xp_(?:sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer)_replay|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
-                             r"self\.display_source|class BaseTheme", code):
+                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer)_replay|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
                 continue
             rows = list(records(path, code))
             if rows:
@@ -296,6 +299,9 @@ def probes():
     faults = (
         ("wrong Wi-Fi replay", FFI / "app/wifi/replay.rs", "replay.write(xp_wifi_replay)", "replay.write(other)"),
         ("unchecked Wi-Fi relocation", FFI / "app/wifi/replay.rs", "xp_native_simple_current(next)", "true"),
+        ("wrong KO replay", FFI / "app/ko_settings/paint.rs", "                xp_ko_settings_replay,", "                other,"),
+        ("wrong catalog replay", FFI / "app/catalog/opds.rs", "= xp_opds_replay;", "= xp_hub_replay;"),
+        ("wrong KO receipt", FFI / "app/koreader_view/replay.rs", "replay: Some(replay)", "replay: None"),
         ("wrong recorded replay", FFI / "app/settings/painted/recorded.rs",
          "replay: xp_recorded_list_replay,", "replay: other,"),
         ("wrong transfer replay", FFI / "app/transfer/paint/replay.rs", "replay: xp_transfer_replay,", "replay: other,"),

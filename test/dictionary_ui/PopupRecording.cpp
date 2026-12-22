@@ -23,6 +23,7 @@ static unsigned refreshes, publications;
 static bool installOk = true;
 static int transferredRows = residentpanel::height();
 static int* widthOnReload;
+static int* footerWidth;
 static std::string painted;
 
 enum class WhiteFault { None, Strip, Inversion, Generation, Transfer, Metrics, Pin, End };
@@ -72,6 +73,7 @@ XpScreenPixels xp_font_screen_load_pixels(const XpLoadedFonts*, uint8_t mode, Xp
   if (admission == XP_FONT_SCREEN_RELOADED) {
     ++fontTableGeneration;
     if (widthOnReload) *widthOnReload = 177;
+    if (footerWidth) *footerWidth = 177;
   }
   return admission;
 }
@@ -161,7 +163,8 @@ struct UITheme {
     return theme;
   }
   const ThemeMetrics& getMetrics() const { return metrics; }
-  void drawButtonHints(GfxRenderer& renderer, const char*, const char*, const char*, const char*) const {
+  void drawButtonHints(GfxRenderer& renderer, const char* a, const char* b, const char* c, const char* d) const {
+    assert(!strcmp(a, "down") && !strcmp(b, "back") && !strcmp(c, "select") && !strcmp(d, "up"));
     renderer.plan->calls << " hints";
   }
 };
@@ -302,8 +305,26 @@ struct SleepListLeaf {
   bool (*custom)(GfxRenderer&, Frame&, const XpUiCommand&, XpUiRect, const SleepListLeaf&) = nullptr;
 };
 static bool footer(void*, Frame& frame, const XpUiCommand& c, XpUiRect clip) {
-  SleepListLeaf leaf;
+  struct {
+    struct Labels {
+      const char *btn1, *btn2, *btn3, *btn4;
+    };
+    Labels mapLabels(const char* back, const char* select, const char* up, const char* down) {
+      return {down, back, select, up};
+    }
+  } mappedInputManager;
+  struct KOReaderBands {
+    bool saveError;
+  } bands{true};
+  struct View {
+    void* bands;
+  } snapshot{&bands};
+  auto* view = &snapshot;
+  SleepListLeaf leaf{.labels = {"back", "select", "up", "down"}};
+  enum { XP_KO_HINTS };
+  switch (XP_KO_HINTS) {
 #include "ko.inc"
+  }
   assert(leaf.kind == SleepListLeaf::Kind::Custom && leaf.custom);
   return leaf.custom(frame.renderer, frame, c, clip, leaf);
 }
@@ -360,7 +381,14 @@ static void admissionChecks() {
   assert(ko.recordList(footer, nullptr));
   assert(scans == 1 && loads == 1 && pins == 1 && ends == 1);
   assert(ko.fontGeneration == fontTableGeneration && ko.listPlan->calls.str() == firstPass);
+  footerWidth = &ko.renderer.measured;
+  assert(ko.recordList(footer, nullptr));
+  footerWidth = nullptr;
+  assert(firstPass.starts_with(" hints F ") && firstPass.find(" failure ") != std::string::npos);
+  assert(ko.listPlan->calls.str() != firstPass);
+  const auto retried = ko.listPlan->calls.str();
   admission = XP_FONT_SCREEN_BOUND;
+  assert(ko.recordList(footer, nullptr) && ko.listPlan->calls.str() == retried);
   loadedNull = false;
   invalidate = true;
   assert(!ko.recordList(footer, nullptr) && loadedNull);

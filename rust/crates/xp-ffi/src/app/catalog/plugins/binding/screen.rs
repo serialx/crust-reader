@@ -1086,7 +1086,19 @@ fn transport_span(bytes: &[u8]) -> crate::plugin::Span {
     crate::plugin::drain::catalog::device::span(bytes)
 }
 
+#[no_mangle]
+unsafe extern "C" fn xp_plugin_catalog_replay(
+    owner: *mut core::ffi::c_void,
+    visit: crate::app::koreader_view::replay::Use,
+    context: *mut core::ffi::c_void,
+    rows: *mut core::ffi::c_void,
+    repeat: bool,
+) -> bool {
+    crate::app::catalog::shell::paint::replay::<Catalog>(owner, visit, context, rows, repeat)
+}
+
 impl Screen for Catalog {
+    const REPLAY: crate::app::koreader_view::replay::Replay = xp_plugin_catalog_replay;
     type Rows = View;
     const NAME: &'static [u8] = b"PluginCatalog";
     const APP_KIND: u8 = abi::PLUGINS;

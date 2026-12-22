@@ -41,7 +41,7 @@ use xp_ui::{
 mod auth;
 pub(in crate::app) mod paint;
 pub(in crate::app) use auth::push;
-use paint::{Labels, Painting, Replay, Use};
+use paint::{Labels, Painting};
 
 type Io = *mut c_void;
 #[repr(C)]
@@ -70,8 +70,7 @@ pub(in crate::app) struct Physical {
     format: unsafe extern "C" fn(*mut Labels, Io, *const *const c_char, &Position, &Position, f32),
     icons: [*const u8; 2],
     pub(in crate::app) forget: unsafe extern "C" fn(Io),
-    pub(in crate::app) bands:
-        unsafe extern "C" fn(Io, Io, Replay, Io, Use, Io, Io, bool, u16, bool) -> u16,
+    pub(in crate::app) bands: unsafe extern "C" fn() -> bool,
     pub(in crate::app) source: unsafe extern "C" fn(Io) -> *const c_void,
     pub(in crate::app) prepare_home: unsafe extern "C" fn() -> bool,
 }

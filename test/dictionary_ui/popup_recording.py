@@ -23,7 +23,7 @@ def generate(work):
     (work / "replay_receipt.inc").write_text(definition(header, "void replay(const Receipt&"))
     (work / "popup.inc").write_text(definition(header, "struct Popup {") + ";\n" +
                                     definition(header, "bool capturePopup("))
-    (work / "ko.inc").write_text(definition(ko, "if (c.font == 4)"))
+    (work / "ko.inc").write_text(definition(ko, "case XP_KO_HINTS:"))
     parts = [definition(header, "class UiPlanMetrics {") + ";"]
     parts.extend(definition(theme, sig) for sig in (
         "Rect BaseTheme::popupBounds(", "void BaseTheme::paintPopup(", "Rect BaseTheme::paintPopupProgress("))

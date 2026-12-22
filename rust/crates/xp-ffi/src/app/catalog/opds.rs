@@ -656,7 +656,19 @@ fn notice(feed: &Feed) -> Notice {
     Notice::Generic
 }
 
+#[no_mangle]
+unsafe extern "C" fn xp_opds_replay(
+    owner: *mut core::ffi::c_void,
+    visit: crate::app::koreader_view::replay::Use,
+    context: *mut core::ffi::c_void,
+    rows: *mut core::ffi::c_void,
+    repeat: bool,
+) -> bool {
+    crate::app::catalog::shell::paint::replay::<Opds>(owner, visit, context, rows, repeat)
+}
+
 impl Screen for Opds {
+    const REPLAY: crate::app::koreader_view::replay::Replay = xp_opds_replay;
     type Rows = Page;
     const NAME: &'static [u8] = b"OpdsBookBrowser";
     const APP_KIND: u8 = abi::OPDS;

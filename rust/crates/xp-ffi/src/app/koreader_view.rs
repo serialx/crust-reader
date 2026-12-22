@@ -6,6 +6,9 @@ use xp_ui::{
     koreader::{abi, Layout, State},
 };
 
+#[cfg(not(feature = "app-test"))]
+pub(in crate::app) mod replay;
+
 #[repr(C)]
 pub(in crate::app) struct View {
     pub(in crate::app) owner: *mut c_void,
@@ -31,6 +34,10 @@ pub(super) unsafe extern "C" fn xp_ui_koreader_view(
     }
     #[cfg(all(not(test), any(not(feature = "app-test"), feature = "sd-font-catalog")))]
     if let (Some(scene), Some(view)) = (scene.as_ref(), view.as_ref()) {
+        #[cfg(not(feature = "app-test"))]
+        if !replay && !view.bands.is_null() {
+            replay::Bands::record(view.bands, scene, (*buffer).command_capacity);
+        }
         return u8::from(paint::present(view, scene, replay));
     }
     0

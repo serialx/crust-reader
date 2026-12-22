@@ -11,7 +11,6 @@
 #include "ReaderUtils.h"
 #include "SilentRestart.h"
 #include "SyncBridge.h"
-#include "components/KOReaderBands.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
@@ -29,8 +28,6 @@ struct readerSync::Records {
 using readerSync::Labels;
 using readerSync::Physical;
 using readerSync::Records;
-using readerSync::Replay;
-using readerSync::Use;
 namespace {
 std::string copy(XpSyncSpan s) { return {reinterpret_cast<const char*>(s.data), s.len}; }
 XpKoRecord record(const KOReaderProgress& value) {
@@ -167,27 +164,14 @@ const Physical XP_READER_SYNC = {
           if (source && source->owner == owner) renderer.forgetPresentation(source);
 #endif
         },
-    .bands = [](void* storage, void* owner, Replay replay, void* unused, Use use, void* context, void* rows,
-                bool repeat, uint16_t capacity, bool settings) -> uint16_t {
+    .bands =
+        [] {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-      static_assert(sizeof(KOReaderBands) <= 10 * sizeof(void*) && alignof(KOReaderBands) <= alignof(void*));
-      if (!display.usesBandPath()) return 0;
-      const PresentationSource source{owner, replay};
-      if (unused) {
-        new (storage) KOReaderBands{source, capacity, settings, settings ? nullptr : unused};
-        return capacity;
-      }
-      const auto* live = renderer.presentationSource();
-      if (!live || live->owner != owner || live->replay != source.replay) return 0;
-      const auto* receipt = reinterpret_cast<const ListBandPresentation::Receipt*>(live);
-      if (receipt->commands > capacity) return 0;
-      new (storage) KOReaderBands{
-          source, capacity, settings, nullptr, receipt, use, context, static_cast<DetachedRows*>(rows), repeat};
-      return receipt->commands;
+          return display.usesBandPath();
 #else
-      return 0;
+          return false;
 #endif
-    },
+        },
     .source = [](void* owner) -> const void* {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
       const auto* source = renderer.presentationSource();

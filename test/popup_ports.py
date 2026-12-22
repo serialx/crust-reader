@@ -14,7 +14,7 @@ SITES = {
                      "_ZN9BaseTheme10paintPopup", "_ZN9BaseTheme18paintPopupProgress"),
     "CDHJATW": ("_ZN20ListBandPresentation7deliver", "_ZN20ListBandPresentation13restorePopups",
                  "_ZN20ListBandPresentation11submitPopup"),
-    "A": ("_ZZZN12_GLOBAL__N_18describeEPvRK11XpUiCommandR13SleepListLeaf",),
+    "A": ("_ZZZN12_GLOBAL__N_110describeKoEPvRK11XpUiCommandR13SleepListLeaf",),
     "RT": ("_ZN12_GLOBAL__N_111ToolbarPlan6record", "_ZN12_GLOBAL__N_114ToolbarReceipt6replay"),
     "IRAT": ("_ZN24ReaderActionPresentation7prepare", "_ZN24ReaderActionPresentation6Active5popup",
              "_ZN24ReaderActionPresentation8Detached6pixels"),

@@ -1,11 +1,14 @@
+Catalog.PresentationSource.replay xp_catalog_replay
 Crash.PresentationSource.replay xp_crash_replay
 Detached.PresentationRows.paint xp_detached_paint
+Hub.PresentationSource.replay xp_hub_replay
 Keyboard.DetachedRows.band xp_keyboard_band
 Keyboard.DetachedRows.prepare xp_keyboard_prepare
 Keyboard.DetachedRows.release xp_keyboard_release
 Keyboard.DetachedRows.releasePixels xp_keyboard_release_pixels
 Keyboard.PresentationRows.paint xp_keyboard_paint
 Keyboard.PresentationSource.replay xp_keyboard_replay
+KoSettings.PresentationSource.replay xp_ko_settings_replay
 List.DisplaySource.paint xp_list_feed
 ListFrozen.Basic.band xp_list_frozen_band
 ListFrozen.Basic.planBytes xp_list_frozen_bytes
@@ -15,8 +18,11 @@ ListFrozen.Prepared.band xp_list_frozen_band
 ListFrozen.Prepared.planBytes xp_list_frozen_bytes
 ListFrozen.Prepared.redrawScratch xp_list_frozen_scratch
 ListFrozen.Prepared.release xp_list_frozen_release
+ManualSync.PresentationSource.replay xp_manual_sync_replay
 Menu.PresentationSource.replay xp_menu_replay
 Message.PresentationSource.replay xp_message_replay
+Opds.PresentationSource.replay xp_opds_replay
+PluginCatalog.PresentationSource.replay xp_plugin_catalog_replay
 Qr.PresentationSource.replay xp_qr_replay
 RecordedList.PresentationSource.replay xp_recorded_list_replay
 Sleep.PresentationRows.paint xp_sleep_paint

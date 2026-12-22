@@ -5,7 +5,7 @@ use scene::list::{Replay, Use};
 use xp_ui::scene::{Kind, Scene};
 
 type Raw = *mut c_void;
-type Receipt = [MaybeUninit<u32>; 13];
+pub(in crate::app) type Receipt = [MaybeUninit<u32>; 13];
 
 #[repr(C)]
 struct Qr {
@@ -68,7 +68,7 @@ const _: () = {
 };
 
 extern "C" {
-    fn xp_native_simple_current(slot: Raw) -> bool;
+    pub(in crate::app) fn xp_native_simple_current(slot: Raw) -> bool;
 }
 
 impl Binding {
@@ -121,7 +121,7 @@ impl Binding {
         });
     }
 
-    unsafe fn deliver(
+    pub(in crate::app) unsafe fn deliver(
         mut self,
         screen: SimpleScreen,
         scene: &Scene<'_>,

@@ -52,10 +52,16 @@ static bool xp_assets_qr_bitmap(const uint8_t* data, size_t n, uint8_t* bits, si
 static_assert(sizeof(ListBandPresentation::Receipt) == 72);
 extern "C" SimpleBinding bind(void*, const char*);
 #include "Menu.h"
+#include "Transfer.h"
 extern "C" void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void*, size_t, const XpUiScene* scene,
                                                const XpUiPaint* paint, void* p) {
   auto& b = *static_cast<SimpleBinding*>(p);
   assert(b.delivery);
+  if (screen == XP_SIMPLE_TRANSFER) {
+    auto& rows = *b.delivery;
+    rows.delivered = deliverTransfer(b.slot, *scene, paint->context, rows.visit, rows.context, rows.out, rows.repeat);
+    return nullptr;
+  }
   if (screen == XP_SIMPLE_SETTINGS_ROOT || screen == XP_SIMPLE_NETWORK_MODES) {
     auto& rows = *b.delivery;
     assert((screen == XP_SIMPLE_NETWORK_MODES) == (static_cast<MenuRows*>(paint->context)->network != nullptr));
@@ -141,6 +147,7 @@ static void checkQr() {
 }
 
 int main() {
+  checkTransfer();
   checkMenu();
   checkQr();
   int calls = 0;

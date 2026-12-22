@@ -141,6 +141,12 @@ EXTRA = {
         r"^.*replay: xp_menu_replay,|fn xp_menu_replay\(|binding\(slot\).deliver\(",
         r"xp_native_join_network_handoff\(",
     ),
+    "app/transfer/paint/replay.rs": (
+        r"^.*replay: xp_transfer_replay,|fn xp_transfer_replay\(|binding\(slot\).deliver\(",
+        r"xp_native_simple_current\(slot\)",
+    ),
+    "app/transfer/paint.rs": (r"replay::record\(|xp_transfer_forget\(",),
+    "TransferPresentation.cpp": (r"captureNetworkSleepList\(",),
     "MenuPresentation.cpp": (r"captureSleepList\(",),
     "app/keyboard.rs": (r"replay::Binding::new\(",),
     "app/keyboard/replay.rs": (
@@ -152,7 +158,7 @@ EXTRA = {
         r"scene::xp_native_simple_band_prepare\(|Binding::(?:message|crash|qr_binding)\(.*?\)\.deliver\(",
     ),
     "SimpleScreenPresentation.cpp": (
-        r"recordMenu\(|deliverMenu\(|deliverWifi\(|xp_wifi_capture_text\(",
+        r"recordMenu\(|deliverMenu\(|deliverWifi\(|xp_wifi_capture_text\(|recordTransfer\(|deliverTransfer\(",
         r"rows\.take\(|freezeKeyboard\(",
         r"rows(?:->|\.)prepare\(|captureSleepList\(|RustActivityAdapter::(?:prepare|deliver)PaintedList\(",
     ),
@@ -205,7 +211,7 @@ def sources(root):
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
-                             r"xp_(?:sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard|wifi)_replay|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"xp_(?:sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer)_replay|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"self\.display_source|class BaseTheme", code):
                 continue
             rows = list(records(path, code))
@@ -292,6 +298,7 @@ def probes():
         ("unchecked Wi-Fi relocation", FFI / "app/wifi/replay.rs", "xp_native_simple_current(next)", "true"),
         ("wrong recorded replay", FFI / "app/settings/painted/recorded.rs",
          "replay: xp_recorded_list_replay,", "replay: other,"),
+        ("wrong transfer replay", FFI / "app/transfer/paint/replay.rs", "replay: xp_transfer_replay,", "replay: other,"),
         ("wrong menu replay", FFI / "app/startup/replay/menu.rs", "replay: xp_menu_replay,", "replay: other,"),
         ("wrong crash replay", FFI / "app/startup/replay.rs", "replay: xp_crash_replay,", "replay: other,"),
         ("wrong Text Settings replay", FFI / "app/epub/children/text/view/replay.rs",

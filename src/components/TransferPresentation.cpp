@@ -42,16 +42,11 @@ struct Labels {
   XpUiCalibreProgress bar;
   bool calibre;
 };
-struct Capture {
-  Labels labels;
-  uint64_t* receipt;
-};
-struct Record {
-  ListBandPresentation::Receipt receipt;
-  Labels labels;
-  const XpUiCommand* commands;
-};
-static_assert(sizeof(Record) <= 256 && alignof(Record) <= alignof(uint64_t));
+static_assert(sizeof(Labels) == 92 && offsetof(Labels, calibre) == 88);
+
+const Labels& labels(void* slot) {
+  return *reinterpret_cast<const Labels*>(static_cast<uint8_t*>(slot) + sizeof(ListBandPresentation::Receipt));
+}
 
 struct Operands {
   const Labels& labels;
@@ -92,7 +87,7 @@ bool stamp(GfxRenderer& gfx, ListBandPresentation& frame, const XpUiCommand& c, 
 bool qr(GfxRenderer& gfx, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) {
   return QrUtils::freeze(frame, gfx, leaf.labels[0], c, clip);
 }
-bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
+bool describeTransfer(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
   const auto& ops = *static_cast<Operands*>(raw);
   const auto& l = ops.labels;
   switch (c.resource) {
@@ -146,9 +141,9 @@ bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
   }
   return true;
 }
-bool freeze(void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
+bool freezeTransfer(void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
   SleepListLeaf leaf;
-  return describe(p, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
+  return describeTransfer(p, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
 }
 bool prepare(ListBandPresentation& frame, Operands& ops) {
   const XpUiPaint bindings{&ops, nullptr, nullptr,
@@ -159,34 +154,33 @@ bool prepare(ListBandPresentation& frame, Operands& ops) {
                                      (handle >= XP_UI_CALIBRE_SUBHEADER && handle <= XP_UI_CALIBRE_COMPLETED_TEXT));
                            },
                            nullptr};
-  return frame.prepare(bindings, freeze, true);
-}
-bool replay(void* p, PresentationSource::Use use, void* context, DetachedRows* rows, bool repeat) {
-  const auto& saved = *static_cast<Record*>(p);
-  if (renderer.presentationSource() != &saved.receipt.source) return false;
-  const XpUiScene scene{saved.commands, nullptr, nullptr, 1, saved.receipt.commands, 0, 0, XP_UI_NONE, 0};
-  std::unique_ptr<uint8_t[]> modules;
-  Operands ops{saved.labels, rows ? &modules : nullptr};
-  if (rows && (repeat || rows->forSleep))
-    return captureNetworkSleepList(renderer, scene, saved.receipt, &ops, describe, *rows);
-  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
-  if (!frame) return false;
-  frame->replay(saved.receipt);
-  return prepare(*frame, ops) && frame->reproducesOriginal() &&
-         ListBandPresentation::deliver(std::move(frame), use, context, rows);
+  return frame.prepare(bindings, freezeTransfer, true);
 }
 }  // namespace
 
-bool recordTransfer(ListBandPresentation& frame, const XpUiScene& scene, void* raw, const char*& name) {
-  const auto& capture = *static_cast<Capture*>(raw);
-  auto& saved = *new (capture.receipt) Record{};
-  saved.labels = capture.labels;
-  saved.commands = scene.commands;
-  saved.receipt.source = {&saved, replay};
-  saved.receipt.commands = scene.command_count;
-  name = saved.labels.calibre ? "CalibreConnect" : "Web server";
-  frame.record(saved.receipt);
-  Operands ops{saved.labels};
+bool deliverTransfer(void* slot, const XpUiScene& scene, const void* raw, PresentationSource::Use use, void* context,
+                     DetachedRows* rows, bool repeat) {
+  const auto& receipt = *static_cast<ListBandPresentation::Receipt*>(slot);
+  if (scene.command_count != receipt.commands || raw != &labels(slot)) return false;
+  std::unique_ptr<uint8_t[]> modules;
+  Operands ops{labels(slot), rows ? &modules : nullptr};
+  if (rows && (repeat || rows->forSleep))
+    return captureNetworkSleepList(renderer, scene, receipt, &ops, describeTransfer, *rows);
+  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
+  if (!frame) return false;
+  frame->replay(receipt);
+  return prepare(*frame, ops) && frame->reproducesOriginal() &&
+         ListBandPresentation::deliver(std::move(frame), use, context, rows);
+}
+
+bool recordTransfer(ListBandPresentation& frame, const XpUiScene& scene, void* slot, PresentationSource::Replay replay,
+                    const char*& name) {
+  auto* receipt = ::new (slot) ListBandPresentation::Receipt{};
+  receipt->source = {slot, replay};
+  receipt->commands = scene.command_count;
+  name = labels(slot).calibre ? "CalibreConnect" : "Web server";
+  frame.record(*receipt);
+  Operands ops{labels(slot)};
   return prepare(frame, ops) && frame.install();
 }
 extern "C" void xp_transfer_forget(uint64_t* slot) {

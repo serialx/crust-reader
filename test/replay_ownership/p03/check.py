@@ -55,6 +55,12 @@ def fixture(work):
 
 def build(work):
     fixture_text = fixture(work)
+    # A subscriber may leave a transient overlay on the displayed root.
+    renderer = (ROOT / "lib/GfxRenderer/GfxRenderer.h").read_text()
+    fixture_text = replace_once(fixture_text, "assert(p == current);", "assert(p == presentationSource());")
+    fixture_text = replace_once(fixture_text, "auto presentationSource() const { return current; }",
+                                "auto displayedSource() const { return current; }\n" +
+                                definition(renderer, "const PresentationSource* presentationSource() const").replace("lastSource", "current"))
     source = ROOT / "src/components"
     simple = (source / "SimpleScreenPresentation.cpp").read_text()
     qr = (source.parent / "util/QrUtils.cpp").read_text()
@@ -62,6 +68,15 @@ def build(work):
         definition(qr, "bool QrUtils::" + name + "(").replace("bool QrUtils::", "bool ")
         for name in ("makeModules", "freeze", "freezeForReplay")))
     (work / "fixture.inc").write_text(fixture_text)
+    transfer = (source / "TransferPresentation.cpp").read_text()
+    # Keep the real QR and text freeze paths. The display double does not rasterize custom stamps.
+    transfer = transfer[transfer.index("namespace {"):transfer.rindex("#endif")]
+    transfer = replace_once(transfer, "static_assert(sizeof(Labels) == 92 && offsetof(Labels, calibre) == 88);", "")
+    transfer = replace_once(transfer, definition(transfer, "bool stamp("),
+                            "bool stamp(GfxRenderer&, ListBandPresentation&, const XpUiCommand&, XpUiRect, "
+                            "const SleepListLeaf&) { abort(); }")
+    sleep = (source.parent / "activities/boot_sleep/SleepRows.cpp").read_text()
+    (work / "transfer.inc").write_text(transfer + definition(sleep, 'extern "C" bool xp_native_sleep_capture('))
     menu = (source / "MenuPresentation.cpp").read_text()
     # Title cache keys are RV32 translation pointers.
     menu = replace_once(menu, "reinterpret_cast<uintptr_t>(tr(STR_SETTINGS_TITLE))",
@@ -85,6 +100,11 @@ def build(work):
     replay = replay[:replay.index("const _: ()")] + replay[replay.index('extern "C" {'):]
     (work / "replay.rs").write_text(replay)
     (work / "menu.rs").write_text((rust / "xp-ffi/src/app/startup/replay/menu.rs").read_text())
+    paint = rust / "xp-ffi/src/app/transfer/paint"
+    (work / "transfer.rs").write_text((paint / "replay.rs").read_text())
+    labels = (paint.with_suffix(".rs")).read_text()
+    labels = labels[labels.index("#[repr(C)]"):labels.index("pub(super) struct Frame")]
+    (work / "labels.rs").write_text(labels)
     (work / "scene.rs").write_text((rust / "xp-ui/src/scene.rs").read_text())
     (work / "app").mkdir()
     (work / "probe.rs").write_text((HERE / "probe.rs").read_text())

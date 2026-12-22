@@ -17,6 +17,9 @@ use xp_ui::{
     scene::{Arena, Command, Refresh},
 };
 
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+mod replay;
+
 unsafe extern "C" {
     fn xp_transfer_layout(out: *mut cv::Layout) -> u8;
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
@@ -199,7 +202,6 @@ fn labels(
 #[repr(C)]
 struct Capture {
     labels: Labels,
-    receipt: *mut u64,
     layout: cv::Layout,
     theme: u8,
 }
@@ -371,10 +373,6 @@ unsafe fn prepare(owner: &Transfer) -> Option<Refresh> {
         forget(owner);
         let frame = &mut *owner.frame.get();
 
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        {
-            cap.receipt = frame.receipt.as_mut_ptr();
-        }
         let layout = &mut cap.layout;
         cap.theme = xp_transfer_layout(layout);
         layout.line10 = r.line_height(layout.font10) as i16;
@@ -435,9 +433,9 @@ unsafe fn prepare(owner: &Transfer) -> Option<Refresh> {
     }
     // Labels now refer only to frame-owned storage or immutable translations.
     // Release the transfer mutex before calling the presenter and panel.
-    let frame = &*owner.frame.get();
+    let commands = &(*owner.frame.get()).commands;
     let scene = xp_ui::scene::Scene {
-        commands: &frame.commands[..used],
+        commands: &commands[..used],
         text: &[],
         interactions: &[],
         generation: 1,
@@ -453,6 +451,16 @@ unsafe fn prepare(owner: &Transfer) -> Option<Refresh> {
         #[cfg(feature = "band-only")]
         resource: None,
     };
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    let mut binding = replay::record(
+        ptr::addr_of_mut!((*owner.frame.get()).receipt),
+        &cap.labels,
+        scene.commands,
+    );
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    let operands = ptr::from_mut(&mut binding).cast();
+    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+    let operands = bindings.context;
     let painted = scene::present_with_owner(
         r,
         scene::SimpleScreen::Transfer,
@@ -460,7 +468,7 @@ unsafe fn prepare(owner: &Transfer) -> Option<Refresh> {
         &scene,
         &bindings,
         refresh,
-        bindings.context,
+        operands,
     )?;
     if refresh == Refresh::Fast {
         (r.refresh)(refresh as u8)

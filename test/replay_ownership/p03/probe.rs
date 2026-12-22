@@ -55,9 +55,10 @@ mod app {
         Qr = 5,
         Message = 8,
         Crash = 10,
+        Transfer = 18,
     }
     mod scene {
-        use super::*;
+        pub(super) use super::*;
         pub mod list {
             use super::*;
             type Raw = *mut c_void;
@@ -120,8 +121,8 @@ mod app {
         },
     };
     #[repr(C)]
-    struct Labels(*const u8);
-    impl Labels {
+    struct StartupLabels(*const u8);
+    impl StartupLabels {
         fn paint(&self) -> Paint {
             extern "C" fn valid(_: *mut c_void, id: u32, g: u32) -> u8 {
                 u8::from(id == 1 && g == 1)
@@ -137,21 +138,26 @@ mod app {
     }
     struct Report {
         commands: [Command; 2],
-        labels: Labels,
+        labels: StartupLabels,
     }
     impl Report {
         fn allocate() -> Option<Self> {
             Some(Self {
                 commands: Default::default(),
-                labels: Labels(ptr::null()),
+                labels: StartupLabels(ptr::null()),
             })
         }
         fn prepare(&mut self, _: &App, reason: *const u8) -> Option<()> {
-            self.labels = Labels(reason);
+            self.labels = StartupLabels(reason);
             Some(())
         }
     }
-    fn build<'a>(_: &App, _: (), commands: &'a mut [Command], _: &Labels) -> Option<Scene<'a>> {
+    fn build<'a>(
+        _: &App,
+        _: (),
+        commands: &'a mut [Command],
+        _: &StartupLabels,
+    ) -> Option<Scene<'a>> {
         commands[0].kind = scene_kind::Clear as u8;
         commands[1].kind = scene_kind::TextHandle as u8;
         commands[1].resource = 1;
@@ -167,6 +173,24 @@ mod app {
     use super::scene::Kind as scene_kind;
     #[path = "../replay.rs"]
     mod replay;
+    use core::ffi::c_char;
+    mod startup {
+        pub(super) use super::replay;
+    }
+    #[repr(C)]
+    struct Progress([u16; 12]);
+    include!("labels.rs");
+    #[path = "../transfer.rs"]
+    mod transfer;
+    #[no_mangle]
+    unsafe extern "C" fn bind_transfer(
+        slot: *mut [u64; 32],
+        labels: *const Labels,
+        commands: *const Command,
+        used: usize,
+    ) -> replay::Binding {
+        transfer::record(slot, &*labels, core::slice::from_raw_parts(commands, used))
+    }
     #[no_mangle]
     unsafe extern "C" fn bind_menu(
         commands: *mut Command,

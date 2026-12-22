@@ -252,11 +252,15 @@ rows.take(binding.pixels->owner, binding.pixels->operations)
 NavigationList::handoff( renderer, new (std::nothrow) DeleteConfirmationOrigin(dialog.receipt, selection, std::move(copy)))
 RustActivityAdapter::deliverPaintedList(scene, list, rows->visit, rows->context, rows->out, rows->repeat)
 RustActivityAdapter::preparePaintedList(owner->frame, scene, list, binding.replay)
+deliverTransfer(void*, const XpUiScene&, const void*, PresentationSource::Use, void*, DetachedRows*, bool)
+deliverTransfer(binding->slot, *scene, resources->context, rows->visit, rows->context, rows->out, rows->repeat)
 deliverMenu(binding.slot, *scene, resources->context, rows->visit, rows->context, rows->out, rows->repeat)
 deliverWifi(binding.slot, *scene, rows.visit, rows.context, rows.out, rows.repeat)
 freezeKeyboard(*owner, binding)
 receipt->source = {receipt, binding.replay}
 recordMenu(owner->frame, *scene, binding.slot, binding.replay)
+recordTransfer(ListBandPresentation&, const XpUiScene&, void*, PresentationSource::Replay, const char*&)
+recordTransfer(owner->frame, *scene, binding.slot, binding.replay, owner->name)
 recordMenu(owner->frame, *scene, binding.slot, binding.replay)
 receipt->source = {binding.slot, binding.replay}
 receipt->source = {binding.slot, binding.replay}
@@ -278,8 +282,9 @@ leaf.custom = stamp;
 leaf.custom = stamp;
 leaf.custom = stamp;
 leaf.custom = qr;
+captureNetworkSleepList(renderer, scene, receipt, &ops, describeTransfer, *rows)
 ListBandPresentation::deliver(std::move(frame), use, context, rows)
-saved.receipt.source = {&saved, replay}
+receipt->source = {slot, replay}
 [src/components/WifiPresentation.cpp]
 leaf.custom = stampWifi;
 if (!source || source != slot || source->replay != expected) return;
@@ -588,6 +593,15 @@ xp_native_splash_publish(replay: list::Replay)
 xp_native_splash_publish(xp_splash_replay)
 fn xp_splash_replay( owner: *mut c_void, visit: list::Use, context: *mut c_void, out: *mut c_void, _repeat: bool, )
 list::deliver(frozen, visit, context, out, true)
+[rust/crates/xp-ffi/src/app/transfer/paint/replay.rs]
+replay: xp_transfer_replay,
+fn xp_transfer_replay( slot: *mut c_void, visit: Use, context: *mut c_void, out: *mut c_void, repeat: bool, )
+xp_native_simple_current(slot)
+binding(slot).deliver( SimpleScreen::Transfer, &scene, &paint, Delivery { visit, context, out, repeat: repeat && !out.is_null(), delivered: false, }, )
+[rust/crates/xp-ffi/src/app/transfer/paint.rs]
+xp_transfer_forget(slot: *mut u64)
+xp_transfer_forget(ptr::addr_of_mut!((*_owner.frame.get()).receipt).cast())
+replay::record( ptr::addr_of_mut!((*owner.frame.get()).receipt), &cap.labels, scene.commands, )
 [rust/crates/xp-ffi/src/app/updates/replay.rs]
 xp_update_loan(canvas: Raw, commands: *mut *const Command, fonts: *mut bool)
 replay: xp_update_replay,

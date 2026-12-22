@@ -15,4 +15,9 @@ if [ "$lane" = default ]; then
 else
   cmake --build "$build" --target all xp_on_demand_binaries --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 fi
+# Some tests abort child processes on purpose. On Linux a 1-byte core limit makes
+# the kernel skip a piped crash handler such as Ubuntu's apport, which is slow.
+if command -v prlimit >/dev/null 2>&1; then
+  prlimit --pid $$ --core=1: || true
+fi
 exec ctest --test-dir "$build" --output-on-failure -j "${CTEST_PARALLEL_LEVEL:-4}" "$@"

@@ -7,5 +7,7 @@
 struct WifiPresentation {
   ListBandPresentation::Receipt receipt;
   XpWifiPresentedText text;
-  static bool replay(void*, PresentationSource::Use, void*, DetachedRows*, bool);
 };
+
+bool deliverWifi(void* slot, const XpUiScene& scene, PresentationSource::Use visit, void* context, DetachedRows* out,
+                 bool repeat);

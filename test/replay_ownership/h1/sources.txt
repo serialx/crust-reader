@@ -233,7 +233,9 @@ self.paint(self.context, band, plane)
 ListBandPresentation::deliver(std::move(frame), visit, context, out)
 rows->prepare(slot->receipt, scene, paint, StartupLabels::freeze, false)
 owner->next.receipt.source = {slot, binding.replay}
-owner->next.receipt.source = {resources.context, WifiPresentation::replay}
+xp_wifi_capture_text(void*, XpWifiPresentedText*, PresentationSource::Replay*)
+xp_wifi_capture_text(resources.context, &owner->next.text, &owner->next.receipt.source.replay)
+owner->next.receipt.source.owner = resources.context;
 captureSleepList( renderer, scene.commands, 2, receipt, text, [](void* p, const XpUiCommand&, SleepListLeaf& leaf) { leaf.labels[0] = static_cast<const char*>(p); return true; }, *rows.out)
 rows.prepare( receipt, scene, paint, [](void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) { return frame.text(c, clip, static_cast<const char*>(p)); }, true)
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { return frame.stamp( [](void* raw, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) { const auto& leaf = *static_cast<const SleepListLeaf*>(raw); XpAppText labels[4]{}; for (unsigned i = 0; i < 4; ++i) { if (leaf.labels[i]) labels[i] = {reinterpret_cast<const uint8_t*>(leaf.labels[i]), strlen(leaf.labels[i])}; } drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels); }, const_cast<SleepListLeaf*>(&leaf), c, clip); }
@@ -251,14 +253,15 @@ NavigationList::handoff( renderer, new (std::nothrow) DeleteConfirmationOrigin(d
 RustActivityAdapter::deliverPaintedList(scene, list, rows->visit, rows->context, rows->out, rows->repeat)
 RustActivityAdapter::preparePaintedList(owner->frame, scene, list, binding.replay)
 deliverMenu(binding.slot, *scene, resources->context, rows->visit, rows->context, rows->out, rows->repeat)
+deliverWifi(binding.slot, *scene, rows.visit, rows.context, rows.out, rows.repeat)
 freezeKeyboard(*owner, binding)
 receipt->source = {receipt, binding.replay}
 recordMenu(owner->frame, *scene, binding.slot, binding.replay)
 recordMenu(owner->frame, *scene, binding.slot, binding.replay)
 receipt->source = {binding.slot, binding.replay}
 receipt->source = {binding.slot, binding.replay}
+publishPresentation(&shown->receipt.source)
 publishPresentation(&startup->slot->receipt.source)
-publishPresentation(&wifi->slot->receipt.source)
 [src/components/SleepListSource.cpp]
 receipt.source = {}
 underlay.prepare()
@@ -279,10 +282,11 @@ ListBandPresentation::deliver(std::move(frame), use, context, rows)
 saved.receipt.source = {&saved, replay}
 [src/components/WifiPresentation.cpp]
 leaf.custom = stampWifi;
-if (!source || source != slot || source->replay != WifiPresentation::replay) return;
+if (!source || source != slot || source->replay != expected) return;
 NavigationList::handoff(renderer, origin)
-if (!source || source->owner != owner || source->replay != replay) return false;
-ListBandPresentation::deliver(std::move(frame), use, context, rows)
+if (!source || source->owner != owner || source->replay != expected) return 0;
+captureNetworkSleepList(renderer, scene, shown.receipt, &labels, describeWifi, *out)
+ListBandPresentation::deliver(std::move(frame), visit, context, out)
 [src/components/themes/BaseTheme.cpp]
 source->withPresentationRows( [](void* raw, PresentationRows& rows) { auto& update = *static_cast<Submission*>(raw); update.drawn = rows.popup && rows.popup(rows.owner, update.request); }, &update)
 [src/components/themes/BaseTheme.h]
@@ -602,6 +606,22 @@ xp_native_popup_band( message, bounds, percent, #[cfg(not(feature = "band-only")
 (*r).source.owner = r.cast();
 xp_native_reader_source(r.cast(), 6)
 xp_native_reader_source(self.record.get().cast(), 8)
+[rust/crates/xp-ffi/src/app/wifi/replay.rs]
+xp_native_wifi_loan(owner: Raw, expected: Replay, slot: *mut Raw)
+scene::xp_native_simple_band_prepare( SimpleScreen::Wifi, count, 0, view, resources, ptr::null_mut(), )
+replay.write(xp_wifi_replay)
+xp_native_wifi_commit(frame: Raw, slot: *mut Raw)
+xp_native_wifi_relocate(slot: Raw, next: Raw)
+xp_native_wifi_commit(frame.as_ptr(), &mut slot)
+xp_native_simple_current(next)
+xp_native_wifi_relocate(slot, next)
+scene::xp_native_simple_band_release(frame.as_ptr())
+fn xp_wifi_replay( owner: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
+xp_native_wifi_loan(owner, xp_wifi_replay, &mut slot)
+scene::xp_native_simple_band_prepare( SimpleScreen::Wifi, ptr::null(), 0, &view, ptr::null(), ptr::from_mut(&mut binding).cast(), )
+[rust/crates/xp-ffi/src/app/wifi.rs]
+xp_native_wifi_handoff(slot: *mut c_void, expected: super::scene::list::Replay)
+xp_native_wifi_handoff(wifi.presentation_storage(), replay::xp_wifi_replay)
 [rust/crates/xp-ffi/src/display/source.rs]
 DisplaySource { pub struct_size: u32, pub ctx: *mut c_void, pub scratch: *mut u8, pub capacity: u32, pub rows: u16, pub width: u16, pub paint: Option<unsafe extern "C" fn(*mut c_void, *mut u8, u16, u16) -> u32>, }
 DisplayPlaneSource { pub source: DisplaySource, pub paint_plane: Option<PaintPlane>, }

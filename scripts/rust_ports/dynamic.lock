@@ -28,6 +28,7 @@ SleepScene.DisplaySource.paint xp_sleep_scene_feed
 Splash.PresentationSource.replay xp_splash_replay
 TextSettings.PresentationSource.replay xp_text_settings_replay
 Update.PresentationSource.replay xp_update_replay
+Wifi.PresentationSource.replay xp_wifi_replay
 XP_CATALOG_WINDOW window
 XP_WIFI_PHYSICAL clock_sync
 XpAppCompatibility activity_facts

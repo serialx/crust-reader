@@ -245,6 +245,29 @@ fn saved_auto_credentials_drop_before_connect_and_back_disconnects_before_result
     assert_eq!(live(), 0);
 }
 #[test]
+fn password_cancel_repaints_the_populated_list_without_scanning_again() {
+    let (owner, f) = rig();
+    owner.enter();
+    scanned(&owner, &f, vec![row(b"protected", -40, true)]);
+    assert!(owner.render());
+    assert!(owner.presented_commands(1).is_some());
+    assert!(owner.presented_commands(u16::MAX).is_none());
+    key(&f, 0, model::CONFIRM);
+    owner.poll();
+    assert_eq!(phase(&owner), Phase::Password as u8);
+    f.events.borrow_mut().clear();
+    owner.keyboard_returned(None);
+    key(&f, 0, 0);
+    owner.poll();
+    assert_eq!(phase(&owner), Phase::List as u8);
+    assert!(owner.render());
+    assert!(!f.events.borrow().contains(&"scan_begin"));
+    assert!(f.data.borrow().connects.is_empty());
+    drop(owner);
+    assert_eq!(live(), 0);
+}
+
+#[test]
 fn password_result_connect_save_and_connected_effect_order_match_native() {
     let (owner, f) = rig();
     owner.enter();

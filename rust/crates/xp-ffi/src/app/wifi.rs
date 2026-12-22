@@ -93,6 +93,20 @@ impl NativeHost {
         }
     }
 }
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+mod replay;
+
+// The scene stays borrowed through refresh and receipt relocation.
+pub(super) struct Painted<'a> {
+    _view: core::marker::PhantomData<&'a SceneView>,
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
+    native: Option<NonNull<c_void>>,
+}
+
 unsafe impl Host for NativeHost {
     fn drain_plugins() {
         #[cfg(not(any(test, feature = "app-test")))]
@@ -219,7 +233,7 @@ unsafe impl Host for NativeHost {
             input_type: 0,
         })
     }
-    type Painted<'a> = super::scene::Painted<'a>;
+    type Painted<'a> = Painted<'a>;
     #[inline(never)]
     unsafe fn paint<'a>(
         &self,
@@ -234,15 +248,25 @@ unsafe impl Host for NativeHost {
             not(feature = "simple-band-compare")
         ))]
         if refresh != Refresh::None {
-            if let Some(bands) =
-                unsafe { super::scene::try_wifi_bands(view, count_text, resources) }
-            {
-                return Some(bands);
+            if let Some(native) = NonNull::new(replay::prepare(view, count_text, resources)) {
+                return Some(Painted {
+                    _view: core::marker::PhantomData,
+                    native: Some(native),
+                });
             }
         }
         let _ = (count_text, refresh);
-        (unsafe { super::scene::paint(self.app.resources, view, resources) } != 0)
-            .then(super::scene::Painted::buffered)
+        (unsafe { super::scene::paint(self.app.resources, view, resources) } != 0).then_some(
+            Painted {
+                _view: core::marker::PhantomData,
+                #[cfg(all(
+                    feature = "display-uc8253",
+                    target_os = "none",
+                    not(feature = "simple-band-compare")
+                ))]
+                native: None,
+            },
+        )
     }
     #[cfg(all(
         feature = "display-uc8253",
@@ -250,7 +274,7 @@ unsafe impl Host for NativeHost {
         not(feature = "simple-band-compare")
     ))]
     fn keeps_visible_rows(p: &Self::Painted<'_>) -> bool {
-        p.uses_bands()
+        p.native.is_some()
     }
     #[cfg(all(
         feature = "display-uc8253",
@@ -315,21 +339,6 @@ mod present {
         unsafe { drop(Box::from_raw(view)) };
     }
 
-    #[no_mangle]
-    unsafe extern "C" fn xp_wifi_capture_text(
-        owner: &Wifi,
-        out: *mut PresentedText,
-    ) -> *mut c_void {
-        if let Some(text) = owner.snapshot_text() {
-            unsafe { out.write(text) };
-            return owner.presentation_storage();
-        }
-        core::ptr::null_mut()
-    }
-    #[no_mangle]
-    extern "C" fn xp_wifi_presented_commands(owner: &Wifi) -> *const Command {
-        owner.presented_commands()
-    }
     #[no_mangle]
     unsafe extern "C" fn xp_wifi_presented_labels(
         owner: &Wifi,
@@ -442,10 +451,10 @@ pub(super) fn exit(target: NonNull<Wifi>) {
     ))]
     {
         extern "C" {
-            fn xp_native_wifi_handoff(slot: *mut c_void);
+            fn xp_native_wifi_handoff(slot: *mut c_void, expected: super::scene::list::Replay);
         }
         if wifi.host().handoff() {
-            unsafe { xp_native_wifi_handoff(wifi.presentation_storage()) };
+            unsafe { xp_native_wifi_handoff(wifi.presentation_storage(), replay::xp_wifi_replay) };
         }
     }
     wifi.exit();

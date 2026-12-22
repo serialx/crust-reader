@@ -44,7 +44,7 @@ bool stampWifi(GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCom
       },
       &widget, c, clip);
 }
-bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
+bool describeWifi(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
   auto& labels = *static_cast<Labels*>(raw);
   XpWifiPaintData data{};
   if (!xp_wifi_presented_labels(labels.owner, &c, &labels.text, &data)) return false;
@@ -75,7 +75,7 @@ bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
 }
 bool freezeWifi(void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
   SleepListLeaf leaf;
-  return describe(p, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
+  return describeWifi(p, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
 }
 
 extern "C" void* xp_wifi_take_origin(void*, uint16_t);
@@ -110,9 +110,9 @@ class WifiOrigin final : public NavigationList {
 };
 }  // namespace
 
-extern "C" void xp_native_wifi_handoff(void* slot) {
+extern "C" void xp_native_wifi_handoff(void* slot, PresentationSource::Replay expected) {
   const auto* source = renderer.presentationSource();
-  if (!source || source != slot || source->replay != WifiPresentation::replay) return;
+  if (!source || source != slot || source->replay != expected) return;
   const auto& shown = *static_cast<const WifiPresentation*>(slot);
   if (void* view = xp_wifi_take_origin(source->owner, shown.receipt.commands)) {
     auto* origin = new (std::nothrow) WifiOrigin(shown, view);
@@ -125,21 +125,26 @@ extern "C" void xp_native_wifi_forget(const void* slot) {
   renderer.forgetPresentation(static_cast<const PresentationSource*>(slot));
 }
 
-bool WifiPresentation::replay(void* owner, PresentationSource::Use use, void* context, DetachedRows* rows,
-                              bool repeat) {
+extern "C" uint16_t xp_native_wifi_loan(void* owner, PresentationSource::Replay expected, void** slot) {
   const auto* source = renderer.presentationSource();
-  if (!source || source->owner != owner || source->replay != replay) return false;
-  const auto& shown = *reinterpret_cast<const WifiPresentation*>(source);
-  const XpUiScene scene{
-      xp_wifi_presented_commands(owner), nullptr, nullptr, 1, shown.receipt.commands, 0, 0, XP_UI_NONE, 0};
-  Labels labels{owner, shown.text};
-  if (repeat && rows) return captureNetworkSleepList(renderer, scene, shown.receipt, &labels, describe, *rows);
+  if (!source || source->owner != owner || source->replay != expected) return 0;
+  const auto* shown = reinterpret_cast<const WifiPresentation*>(source);
+  *slot = const_cast<WifiPresentation*>(shown);
+  return shown->receipt.commands;
+}
+
+bool deliverWifi(void* slot, const XpUiScene& scene, PresentationSource::Use visit, void* context, DetachedRows* out,
+                 bool repeat) {
+  const auto& shown = *static_cast<const WifiPresentation*>(slot);
+  if (shown.receipt.commands != scene.command_count) return false;
+  Labels labels{shown.receipt.source.owner, shown.text};
+  if (repeat) return captureNetworkSleepList(renderer, scene, shown.receipt, &labels, describeWifi, *out);
   auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
   if (!frame) return false;
   frame->replay(shown.receipt);
   const XpUiPaint bindings{&labels, nullptr, nullptr, [](void*, uint32_t, uint32_t gen) -> uint8_t { return gen == 1; },
                            nullptr};
   if (!frame->prepare(bindings, freezeWifi, true) || !frame->reproducesOriginal()) return false;
-  return ListBandPresentation::deliver(std::move(frame), use, context, rows);
+  return ListBandPresentation::deliver(std::move(frame), visit, context, out);
 }
 #endif

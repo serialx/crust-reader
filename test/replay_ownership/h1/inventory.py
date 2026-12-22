@@ -118,6 +118,12 @@ EXTRA = {
         r"^.*replay: xp_text_settings_replay,|fn xp_text_settings_replay\(",
         r"scene::xp_native_simple_band_prepare\(|xp_native_simple_current\(slot\)|prepare\((?=\s*owner,)",
     ),
+    "app/wifi/replay.rs": (
+        r"replay.write\(|fn xp_wifi_replay\(|xp_native_wifi_(?:commit|relocate|loan)\(",
+        r"xp_native_simple_current\(next\)|scene::xp_native_simple_band_(?:prepare|release)\(",
+    ),
+    "app/wifi.rs": (r"xp_native_wifi_handoff\(",),
+    "WifiPresentation.cpp": (r"captureNetworkSleepList\(",),
     "app/updates/replay.rs": (
         r"^.*replay: xp_update_replay,|fn xp_update_replay\(",
         r"scene::xp_native_simple_band_prepare\(|xp_update_loan\(",
@@ -146,7 +152,7 @@ EXTRA = {
         r"scene::xp_native_simple_band_prepare\(|Binding::(?:message|crash|qr_binding)\(.*?\)\.deliver\(",
     ),
     "SimpleScreenPresentation.cpp": (
-        r"recordMenu\(|deliverMenu\(",
+        r"recordMenu\(|deliverMenu\(|deliverWifi\(|xp_wifi_capture_text\(",
         r"rows\.take\(|freezeKeyboard\(",
         r"rows(?:->|\.)prepare\(|captureSleepList\(|RustActivityAdapter::(?:prepare|deliver)PaintedList\(",
     ),
@@ -199,7 +205,7 @@ def sources(root):
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
-                             r"xp_(?:sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard)_replay|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"xp_(?:sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard|wifi)_replay|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"self\.display_source|class BaseTheme", code):
                 continue
             rows = list(records(path, code))
@@ -282,6 +288,8 @@ def probes():
     rows = FFI / "app/sleep_device/rows.rs"
     bands = FFI / "app/sleep_device/bands.rs"
     faults = (
+        ("wrong Wi-Fi replay", FFI / "app/wifi/replay.rs", "replay.write(xp_wifi_replay)", "replay.write(other)"),
+        ("unchecked Wi-Fi relocation", FFI / "app/wifi/replay.rs", "xp_native_simple_current(next)", "true"),
         ("wrong recorded replay", FFI / "app/settings/painted/recorded.rs",
          "replay: xp_recorded_list_replay,", "replay: other,"),
         ("wrong menu replay", FFI / "app/startup/replay/menu.rs", "replay: xp_menu_replay,", "replay: other,"),

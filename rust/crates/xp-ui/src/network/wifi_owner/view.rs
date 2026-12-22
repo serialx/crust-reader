@@ -94,8 +94,9 @@ impl<H: Host> Wifi<H> {
     pub fn presentation_storage(&self) -> *mut c_void {
         unsafe { ptr::addr_of_mut!((*self.frame()).hits).cast() }
     }
-    pub fn presented_commands(&self) -> *const Command {
-        unsafe { (*self.frame()).commands.as_slice().as_ptr() }
+    pub fn presented_commands(&self, count: u16) -> Option<*const Command> {
+        let commands = unsafe { (*self.frame()).commands.as_slice() };
+        (usize::from(count) <= commands.len()).then_some(commands.as_ptr())
     }
     pub fn snapshot_text(&self) -> Option<PresentedText> {
         let f = unsafe { &*self.frame() };

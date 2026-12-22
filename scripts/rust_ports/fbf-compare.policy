@@ -4,8 +4,10 @@ release-only xp_native_splash_publish # Buffered startup publishes no direct ban
 release-only xp_native_join_network_handoff # network_modes.rs:469 skips freezing the departing network list.
 # Files uses reader-list navigation and resident band prepare/release in both modes.
 # XTC keeps both simple band imports for the runtime panel choice in comparison builds.
-release-only xp_native_wifi_forget # wifi.rs:287 skips clearing a resident Wi-Fi source.
-release-only xp_native_wifi_handoff # wifi.rs:489 skips transferring Wi-Fi operands on exit.
+release-only xp_native_wifi_commit # Buffered Wi-Fi has no temporary band receipt.
+release-only xp_native_wifi_relocate # Buffered Wi-Fi has no published band receipt.
+release-only xp_native_wifi_forget # wifi.rs:288 skips clearing a resident Wi-Fi source.
+release-only xp_native_wifi_handoff # wifi.rs:457 skips transferring Wi-Fi operands on exit.
 
 
 # Diagnostic-only X3 contracts.

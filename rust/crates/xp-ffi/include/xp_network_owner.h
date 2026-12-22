@@ -43,8 +43,6 @@ typedef struct {
   uint16_t real_count;
   uint8_t selected[33], ip[16];
 } XpWifiPresentedText;
-void* xp_wifi_capture_text(void* owner, XpWifiPresentedText*);
-const XpUiCommand* xp_wifi_presented_commands(void* owner);
 bool xp_wifi_presented_labels(void* owner, const XpUiCommand*, const XpWifiPresentedText*, XpWifiPaintData*);
 void xp_wifi_replay_text(const XpUiCommand*, XpUiRect, const XpWifiPaintData*);
 void xp_native_wifi_forget(const void* slot);

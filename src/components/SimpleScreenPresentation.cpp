@@ -461,6 +461,8 @@ struct WifiBands : SimpleBands {
   using SimpleBands::SimpleBands;
 };
 
+extern "C" void* xp_wifi_capture_text(void*, XpWifiPresentedText*, PresentationSource::Replay*);
+
 void* prepareWifiBands(const XpUiScene& scene, const XpUiPaint& resources, const char* count) {
   auto owner = makeUniqueNoThrow<WifiBands>(renderer, scene, resources);
   if (!owner) return nullptr;
@@ -468,9 +470,10 @@ void* prepareWifiBands(const XpUiScene& scene, const XpUiPaint& resources, const
   owner->headerId = XP_UI_WIFI_HEADER;
   owner->title = tr(STR_WIFI_NETWORKS);
   owner->trailing = count;
-  owner->slot = static_cast<WifiPresentation*>(xp_wifi_capture_text(resources.context, &owner->next.text));
+  owner->slot = static_cast<WifiPresentation*>(
+      xp_wifi_capture_text(resources.context, &owner->next.text, &owner->next.receipt.source.replay));
   if (owner->slot) {
-    owner->next.receipt.source = {resources.context, WifiPresentation::replay};
+    owner->next.receipt.source.owner = resources.context;
     owner->next.receipt.commands = scene.command_count;
     owner->frame.record(owner->next.receipt);
   }
@@ -856,7 +859,13 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
       return nullptr;
     }
   }
-  if (screen == XP_SIMPLE_WIFI) return prepareWifiBands(*scene, *resources, title);
+  if (screen == XP_SIMPLE_WIFI) {
+    if (!operands) return prepareWifiBands(*scene, *resources, title);
+    const auto& binding = *static_cast<SimpleBinding*>(operands);
+    auto& rows = *binding.delivery;
+    rows.delivered = deliverWifi(binding.slot, *scene, rows.visit, rows.context, rows.out, rows.repeat);
+    return nullptr;
+  }
   if (screen == XP_SIMPLE_KOREADER) {
     const auto& labels = *static_cast<const XpKoLabels*>(value);
     const auto& bands = *static_cast<const KOReaderBands*>(operands);
@@ -1029,6 +1038,20 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
   return owner.release();
 }
 
+#ifndef XP_HOME_BAND_TEST
+extern "C" void* xp_native_wifi_commit(void* frame, void** slot) {
+  auto* wifi = static_cast<WifiBands*>(frame);
+  *slot = wifi->slot;
+  wifi->frame.publishRecord();
+  return &wifi->next;
+}
+
+extern "C" void xp_native_wifi_relocate(void* slot, const void* next) {
+  auto* shown = new (slot) WifiPresentation(*static_cast<const WifiPresentation*>(next));
+  renderer.publishPresentation(&shown->receipt.source);
+}
+#endif
+
 void xp_native_simple_band_release(void* ptr) {
   auto* owner = static_cast<SimpleBands*>(ptr);
 #ifndef XP_HOME_BAND_TEST
@@ -1063,11 +1086,6 @@ void xp_native_simple_band_release(void* ptr) {
   }
   if (owner->headerId == XP_UI_WIFI_HEADER) {
     auto* wifi = static_cast<WifiBands*>(owner);
-    wifi->frame.publishRecord();
-    if (wifi->slot && renderer.presentationSource() == &wifi->next.receipt.source) {
-      new (wifi->slot) WifiPresentation(wifi->next);
-      renderer.publishPresentation(&wifi->slot->receipt.source);
-    }
     LOG_INF("FBF", "Wi-Fi bands=%u", wifi->frame.bands());
     delete wifi;
     return;

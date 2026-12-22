@@ -35,16 +35,27 @@ def extract(work, root=ROOT):
         definition((reader / "RustEpubResources.cpp").read_text(),
                    "bool borrowPendingToolbar(const PresentationSource& source,"),
         home, destructor,
-        "void finish(SimpleBands* owner) {",
+        definition(simple, 'extern "C" void* xp_native_wifi_commit('),
+        definition(simple, 'extern "C" void xp_native_wifi_relocate('),
+        definition(simple, 'extern "C" bool xp_native_simple_current('),
+        definition((components / "WifiPresentation.cpp").read_text(), 'extern "C" uint16_t xp_native_wifi_loan('),
+        'extern "C" void xp_native_simple_band_release(SimpleBands* owner) {',
         definition(simple, "if (owner->headerId == XP_UI_WIFI_HEADER)"), "}"]))
 
 
 def build(work, harness=HERE, root=ROOT):
     extract(work, root)
+    app = root / "rust/crates/xp-ffi/src/app"
+    binding = (app / "startup/replay.rs").read_text()
+    (work / "binding.rs").write_text(binding[binding.index("#[repr(C)]\npub(in crate::app) struct Binding"):
+                                             binding.index("const _: ()")])
+    (work / "app.rs").write_text((harness / "wifi.rs").read_text())
+    (work / "app").mkdir()
+    (work / "app/replay.rs").write_text((app / "wifi/replay.rs").read_text())
     # As in H6, add a child module to access the original private wire fields.
     (work / "loans.rs").write_text((harness.parent / "h4/loans.rs").read_text() +
                                   f'\n#[path = "{harness / "pilot.rs"}"] mod pilot;\n')
-    (work / "probe.rs").write_text('#![allow(dead_code)]\nmod loans;\n'
+    (work / "probe.rs").write_text('#![allow(dead_code)]\nmod loans; mod app;\n'
                                   f'#[path = "{harness.parent / "h6/bands.rs"}"] mod bands;\n')
     features = runpy.run_path(str(harness.parent / "h3/check.py"))["FEATURES"]
     flags = [arg for f in features for arg in ("--cfg", f'feature="{f}"')]

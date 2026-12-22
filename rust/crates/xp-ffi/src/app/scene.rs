@@ -151,34 +151,6 @@ impl Drop for Painted<'_> {
     not(feature = "simple-band-compare")
 ))]
 #[inline(always)]
-// The Wi-Fi owner lends its command buffer directly through the view.
-pub(super) unsafe fn try_wifi_bands<'a>(
-    view: &'a SceneView,
-    count_text: *const u8,
-    resources: &Paint,
-) -> Option<Painted<'a>> {
-    let native = core::ptr::NonNull::new(unsafe {
-        xp_native_simple_band_prepare(
-            SimpleScreen::Wifi,
-            count_text,
-            0,
-            view,
-            resources,
-            core::ptr::null_mut(),
-        )
-    })?;
-    Some(Painted {
-        _scene: core::marker::PhantomData,
-        native: Some(native),
-    })
-}
-
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
-#[inline(always)]
 pub(super) unsafe fn try_bands<'a>(
     _scene: &xp_ui::scene::Scene<'a>,
     screen: SimpleScreen,

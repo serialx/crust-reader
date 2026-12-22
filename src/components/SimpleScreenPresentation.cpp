@@ -615,70 +615,60 @@ class DeleteConfirmationOrigin final : public NavigationList {
     return frame->reproducesOriginal() && ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &rows);
   }
 };
-struct QrPresentation {
-  ListBandPresentation::Receipt receipt;
-  const XpUiCommand* commands;
-  const char* payload;
-  size_t length;
-
-  static bool describe(void* p, const XpUiCommand& command, SleepListLeaf& leaf) {
-    auto& qr = *static_cast<QrPresentation*>(p);
-    switch (command.resource) {
-      case 1000:
-        leaf.kind = SleepListLeaf::Kind::Header;
-        leaf.labels[0] = tr(STR_DISPLAY_QR);
-        leaf.back = true;
-        return true;
-      case 1001:
-        leaf.kind = SleepListLeaf::Kind::Custom;
-        leaf.labels[0] = tr(STR_BACK);
-        leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
-                         const SleepListLeaf& footer) {
-          return frame.stamp(
-              [](void* p, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) {
-                const auto* back = static_cast<const char*>(p);
-                const XpAppText labels[] = {{reinterpret_cast<const uint8_t*>(back), strlen(back)}, {}, {}, {}};
-                drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels);
-              },
-              const_cast<char*>(footer.labels[0]), c, clip);
-        };
-        return true;
-      case 1004:
-        leaf.kind = SleepListLeaf::Kind::Bytes;
-        leaf.labels[0] = qr.payload;
-        leaf.bytes.size = qr.length;
-        leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
-                         const SleepListLeaf& qr) {
-          return QrUtils::freezeForReplay(frame, renderer, reinterpret_cast<const uint8_t*>(qr.labels[0]),
-                                          qr.bytes.size, c, clip);
-        };
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  static bool replay(void* p, PresentationSource::Use use, void* context, DetachedRows* detached, bool) {
-    auto& self = *static_cast<QrPresentation*>(p);
-    DetachedRows scene;
-    if (!captureSleepList(renderer, self.commands, self.receipt.commands, self.receipt, p, describe, scene))
-      return false;
-    PresentationSource::deliver(scene, use, context, detached);
-    return true;
-  }
-
-  static void record(ListBandPresentation& frame, const XpUiScene& scene, const char* data, size_t size, void* layout) {
-    static_assert(sizeof(QrPresentation) <= sizeof(XpUiUtilityLayout));
-    static_assert(alignof(QrPresentation) <= alignof(XpUiUtilityLayout));
-    auto* item = new (layout) QrPresentation{};
-    item->commands = scene.commands;
-    item->payload = data;
-    item->length = size;
-    item->receipt.commands = scene.command_count;
-    item->receipt.source = {item, replay};
-    frame.record(item->receipt);
-  }
+struct QrLabels {
+  const char* title;
+  const char* back;
+  XpAppText payload;
 };
+static_assert(sizeof(QrLabels) == 16 && offsetof(QrLabels, payload) == 8);
+
+bool describeQr(void* p, const XpUiCommand& command, SleepListLeaf& leaf) {
+  auto& qr = *static_cast<QrLabels*>(p);
+  switch (command.resource) {
+    case 1000:
+      leaf.kind = SleepListLeaf::Kind::Header;
+      leaf.labels[0] = qr.title;
+      leaf.back = true;
+      return true;
+    case 1001:
+      leaf.kind = SleepListLeaf::Kind::Custom;
+      leaf.labels[0] = qr.back;
+      leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
+                       const SleepListLeaf& footer) {
+        return frame.stamp(
+            [](void* p, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) {
+              const auto* back = static_cast<const char*>(p);
+              const XpAppText labels[] = {{reinterpret_cast<const uint8_t*>(back), strlen(back)}, {}, {}, {}};
+              drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels);
+            },
+            const_cast<char*>(footer.labels[0]), c, clip);
+      };
+      return true;
+    case 1004:
+      leaf.kind = SleepListLeaf::Kind::Bytes;
+      leaf.labels[0] = reinterpret_cast<const char*>(qr.payload.data);
+      leaf.bytes.size = qr.payload.len;
+      leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
+                       const SleepListLeaf& qr) {
+        return QrUtils::freezeForReplay(frame, renderer, reinterpret_cast<const uint8_t*>(qr.labels[0]), qr.bytes.size,
+                                        c, clip);
+      };
+      return true;
+    default:
+      return false;
+  }
+}
+
+void deliverQr(const SimpleBinding& binding, const XpUiScene& scene, void* labels) {
+  auto& rows = *binding.delivery;
+  auto& receipt = *static_cast<ListBandPresentation::Receipt*>(binding.slot);
+  DetachedRows pixels;
+  if (!labels || scene.command_count != receipt.commands ||
+      !captureSleepList(renderer, scene.commands, scene.command_count, receipt, labels, describeQr, pixels))
+    return;
+  PresentationSource::deliver(pixels, rows.visit, rows.context, rows.out);
+  rows.delivered = true;
+}
 
 struct KeyboardReplay {
   ListBandPresentation::Receipt original{};
@@ -869,11 +859,14 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
   if (screen == XP_SIMPLE_SPLASH) return nullptr;
   if (screen == XP_SIMPLE_CRASH)
     return operands ? prepareStartupBands(*scene, *resources, *static_cast<SimpleBinding*>(operands)) : nullptr;
-  if (screen == XP_SIMPLE_MESSAGE) {
+  if (screen == XP_SIMPLE_MESSAGE || screen == XP_SIMPLE_QR) {
     const auto* binding = static_cast<SimpleBinding*>(operands);
     if (!binding || !binding->slot || !binding->replay) return nullptr;
     if (binding->delivery) {
-      deliverMessage(*binding, *scene, resources->context);
+      if (screen == XP_SIMPLE_QR)
+        deliverQr(*binding, *scene, resources->context);
+      else
+        deliverMessage(*binding, *scene, resources->context);
       return nullptr;
     }
   }
@@ -963,7 +956,13 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
       break;
     case XP_SIMPLE_QR:
 #ifndef XP_HOME_BAND_TEST
-      if (operands) QrPresentation::record(owner->frame, *scene, title, length, operands);
+    {
+      const auto& binding = *static_cast<SimpleBinding*>(operands);
+      auto* receipt = new (binding.slot) ListBandPresentation::Receipt{};
+      receipt->source = {binding.slot, binding.replay};
+      receipt->commands = scene->command_count;
+      owner->frame.record(*receipt);
+    }
 #endif
       owner->name = "QR";
       owner->headerId = 1000;

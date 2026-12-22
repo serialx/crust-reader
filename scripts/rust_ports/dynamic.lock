@@ -10,6 +10,7 @@ ListFrozen.Prepared.planBytes xp_list_frozen_bytes
 ListFrozen.Prepared.redrawScratch xp_list_frozen_scratch
 ListFrozen.Prepared.release xp_list_frozen_release
 Message.PresentationSource.replay xp_message_replay
+Qr.PresentationSource.replay xp_qr_replay
 Sleep.PresentationRows.paint xp_sleep_paint
 Sleep.PresentationSource.replay xp_sleep_replay
 SleepImage.DisplayPlaneSource.paint_plane xp_sleep_image_plane

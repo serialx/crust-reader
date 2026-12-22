@@ -8,6 +8,20 @@ type Raw = *mut c_void;
 type Receipt = [MaybeUninit<u32>; 13];
 
 #[repr(C)]
+struct Qr {
+    receipt: Receipt,
+    commands: *const [Command; 4],
+    payload: abi::Text,
+}
+
+#[repr(C)]
+struct QrLabels {
+    title: *const u8,
+    back: *const u8,
+    payload: abi::Text,
+}
+
+#[repr(C)]
 struct Crash {
     receipt: Receipt,
     panic: *const u8,
@@ -45,6 +59,9 @@ struct Delivery {
 }
 
 const _: () = {
+    assert!(size_of::<Qr>() == 64 && size_of::<QrLabels>() == 16);
+    assert!(size_of::<Qr>() <= size_of::<xp_ui::utility::Layout>());
+    assert!(align_of::<Qr>() <= align_of::<xp_ui::utility::Layout>());
     assert!(size_of::<Crash>() == 56 && size_of::<Message>() == size_of::<[Command; 2]>());
     assert!(align_of::<Message>() == align_of::<Command>() && align_of::<Crash>() == 4);
     assert!(size_of::<Binding>() == 12 && size_of::<Delivery>() == 16);
@@ -55,6 +72,27 @@ extern "C" {
 }
 
 impl Binding {
+    // The activity lends all four commands and the payload until it forgets
+    // the layout. Native placement initializes only the receipt prefix.
+    pub(in crate::app) unsafe fn qr(
+        slot: Raw,
+        commands: &[Command; 4],
+        payload: abi::Text,
+    ) -> Self {
+        let qr = slot.cast::<Qr>();
+        ptr::addr_of_mut!((*qr).commands).write(commands);
+        ptr::addr_of_mut!((*qr).payload).write(payload);
+        Self::qr_binding(slot)
+    }
+
+    fn qr_binding(slot: Raw) -> Self {
+        Self {
+            slot,
+            replay: xp_qr_replay,
+            delivery: ptr::null_mut(),
+        }
+    }
+
     pub(super) fn crash(slot: Raw) -> Self {
         Self {
             slot,
@@ -203,6 +241,68 @@ unsafe extern "C" fn xp_message_replay(
             context,
             out,
             repeat: repeat && !out.is_null(),
+            delivered: false,
+        },
+    )
+}
+
+// Both live and detached reads require the displayed receipt. The sleep list
+// copies the labels and exact payload bytes before visiting or transferring it.
+#[no_mangle]
+unsafe extern "C" fn xp_qr_replay(
+    slot: Raw,
+    visit: Use,
+    context: Raw,
+    out: Raw,
+    _repeat: bool,
+) -> bool {
+    use xp_ui::utility::{FOOTER, HEADER, QR};
+
+    if slot.is_null() || visit.is_some() != out.is_null() || !xp_native_simple_current(slot) {
+        return false;
+    }
+    let qr = slot.cast::<Qr>();
+    let commands = &*(*qr).commands;
+    let payload = (*qr).payload;
+    if commands[0].kind != Kind::Clear as u8
+        || commands[1..]
+            .iter()
+            .zip([HEADER, QR, FOOTER])
+            .any(|(c, id)| c.kind != Kind::Bitmap as u8 || c.resource != id || c.generation != 1)
+    {
+        return false;
+    }
+    let Some(app) = crate::app::app() else {
+        return false;
+    };
+    let mut labels = QrLabels {
+        title: app.resources.translate(STR_DISPLAY_QR).data,
+        back: app.resources.translate(STR_BACK).data,
+        payload,
+    };
+    let scene = Scene {
+        commands,
+        text: &[],
+        interactions: &[],
+        generation: 1,
+        refresh: Refresh::None,
+    };
+    let paint = Paint {
+        context: ptr::from_mut(&mut labels).cast(),
+        clear: None,
+        text: None,
+        resource_valid: None,
+        resource: None,
+    };
+    Binding::qr_binding(slot).deliver(
+        SimpleScreen::Qr,
+        &scene,
+        &paint,
+        Delivery {
+            visit,
+            context,
+            out,
+            repeat: false,
             delivered: false,
         },
     )

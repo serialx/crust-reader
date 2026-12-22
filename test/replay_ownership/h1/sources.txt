@@ -242,9 +242,8 @@ dialog->receipt.source = {dialog, replay}
 ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &rows)
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& footer) { return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) { const auto* back = static_cast<const char*>(p); const XpAppText labels[] = {{reinterpret_cast<const uint8_t*>(back), strlen(back)}, {}, {}, {}}; drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels); }, const_cast<char*>(footer.labels[0]), c, clip); }
 leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& qr) { return QrUtils::freezeForReplay(frame, renderer, reinterpret_cast<const uint8_t*>(qr.labels[0]), qr.bytes.size, c, clip); }
-captureSleepList(renderer, self.commands, self.receipt.commands, self.receipt, p, describe, scene)
-PresentationSource::deliver(scene, use, context, detached)
-item->receipt.source = {item, replay}
+captureSleepList(renderer, scene.commands, scene.command_count, receipt, labels, describeQr, pixels)
+PresentationSource::deliver(pixels, rows.visit, rows.context, rows.out)
 pixels.band(first, count)
 DetachedRows::Operations ops{band, [](void* p) { delete static_cast<KeyboardReplay*>(p); }, prepare, [](void* p) { static_cast<KeyboardReplay*>(p)->pixels.reset(); }}
 out->adopt(recipe.release(), ops)
@@ -252,6 +251,7 @@ PresentationRows rows{recipe.get(), [](void* p, uint8_t* dest, int first, int co
 use(context, rows)
 NavigationList::handoff( renderer, new (std::nothrow) DeleteConfirmationOrigin(dialog.receipt, selection, std::move(copy)))
 receipt->source = {operands, KeyboardReplay::capture}
+receipt->source = {binding.slot, binding.replay}
 receipt->source = {binding.slot, binding.replay}
 publishPresentation(&startup->slot->receipt.source)
 publishPresentation(&wifi->slot->receipt.source)
@@ -378,6 +378,9 @@ xp_native_dictionary_publish( ptr::addr_of_mut!((*owner.frame.get()).commands).c
 DisplaySource { struct_size: core::mem::size_of::<DisplaySource>() as u32, ctx: ptr::from_mut(frame).cast(), scratch: scratch.as_ptr(), capacity: (panel_geometry.stride * ROWS) as u32, rows: ROWS as u16, width: panel_geometry.width as u16, paint: Some(Frame::feed), }
 leaves.source(&mut source)
 leaves.source(ptr::null_mut())
+[rust/crates/xp-ffi/src/app/epub/children/qr.rs]
+Binding::qr( core::ptr::from_mut(layout).cast(), scene.commands.try_into().ok()?, payload, )
+scene::try_bands_with_owner( scene, crate::app::scene::SimpleScreen::Qr, payload.data, payload.len, view, paint, core::ptr::from_mut(&mut binding).cast(), )
 [rust/crates/xp-ffi/src/app/epub/children/selection_owned.rs]
 xp_native_reader_source( ptr::addr_of_mut!((*self.frame.get()).commands).cast(), 0, )
 xp_native_reader_source( ptr::addr_of_mut!((*self.frame.get()).commands).cast(), 0, )
@@ -516,6 +519,7 @@ rows::displayed()
 rows::identity(self.screen.entry.get().cast())
 rows::unpublish(self.screen.entry.get().cast())
 [rust/crates/xp-ffi/src/app/startup/replay.rs]
+replay: xp_qr_replay,
 replay: xp_crash_replay,
 replay: xp_message_replay,
 scene::xp_native_simple_band_prepare( screen, ptr::null(), 0, &scene::wire(scene), paint, ptr::from_mut(&mut self).cast(), )
@@ -523,6 +527,8 @@ fn xp_crash_replay( slot: Raw, visit: Use, context: Raw, out: Raw, _repeat: bool
 Binding::crash(slot).deliver( SimpleScreen::Crash, &scene, &report.labels.paint(), Delivery { visit, context, out, repeat: false, delivered: false, }, )
 fn xp_message_replay( slot: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
 Binding::message(slot.cast()).deliver( SimpleScreen::Message, &scene, &paint, Delivery { visit, context, out, repeat: repeat && !out.is_null(), delivered: false, }, )
+fn xp_qr_replay( slot: Raw, visit: Use, context: Raw, out: Raw, _repeat: bool, )
+Binding::qr_binding(slot).deliver( SimpleScreen::Qr, &scene, &paint, Delivery { visit, context, out, repeat: false, delivered: false, }, )
 [rust/crates/xp-ffi/src/app/startup/splash.rs]
 xp_native_splash_publish(replay: list::Replay)
 xp_native_splash_publish(xp_splash_replay)

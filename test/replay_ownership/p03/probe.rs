@@ -1,14 +1,49 @@
 #![allow(dead_code)]
 extern crate self as xp_ui;
 mod scene;
+mod utility {
+    pub const HEADER: u32 = 1000;
+    pub const FOOTER: u32 = 1001;
+    pub const QR: u32 = 1004;
+}
 mod app {
     use super::scene::{Command, Rect, Refresh, Scene};
     use core::{ffi::c_void, mem::MaybeUninit, ptr};
-    pub fn app() -> Option<()> {
-        Some(())
+    mod abi {
+        #[derive(Clone, Copy)]
+        #[repr(C)]
+        pub struct Text {
+            pub data: *const u8,
+            pub len: usize,
+        }
+    }
+    const STR_DISPLAY_QR: u16 = 1;
+    const STR_BACK: u16 = 2;
+    struct Resources;
+    impl Resources {
+        fn translate(&self, id: u16) -> abi::Text {
+            let label = match id {
+                STR_DISPLAY_QR => c"Title",
+                STR_BACK => c"Back",
+                _ => unreachable!(),
+            };
+            abi::Text {
+                data: label.as_ptr().cast(),
+                len: label.to_bytes().len(),
+            }
+        }
+    }
+    struct App {
+        resources: Resources,
+    }
+    fn app() -> Option<&'static App> {
+        Some(&App {
+            resources: Resources,
+        })
     }
     #[repr(u8)]
     enum SimpleScreen {
+        Qr = 5,
         Message = 8,
         Crash = 10,
     }
@@ -102,12 +137,12 @@ mod app {
                 labels: Labels(ptr::null()),
             })
         }
-        fn prepare(&mut self, _: (), reason: *const u8) -> Option<()> {
+        fn prepare(&mut self, _: &App, reason: *const u8) -> Option<()> {
             self.labels = Labels(reason);
             Some(())
         }
     }
-    fn build<'a>(_: (), _: (), commands: &'a mut [Command], _: &Labels) -> Option<Scene<'a>> {
+    fn build<'a>(_: &App, _: (), commands: &'a mut [Command], _: &Labels) -> Option<Scene<'a>> {
         commands[0].kind = scene_kind::Clear as u8;
         commands[1].kind = scene_kind::TextHandle as u8;
         commands[1].resource = 1;
@@ -123,6 +158,14 @@ mod app {
     use super::scene::Kind as scene_kind;
     #[path = "../replay.rs"]
     mod replay;
+    #[no_mangle]
+    unsafe extern "C" fn bind_qr(
+        slot: *mut c_void,
+        commands: *const [Command; 4],
+        payload: abi::Text,
+    ) -> replay::Binding {
+        replay::Binding::qr(slot, &*commands, payload)
+    }
     #[no_mangle]
     unsafe extern "C" fn bind(slot: *mut c_void, text: *const u8) -> replay::Binding {
         if text.is_null() {

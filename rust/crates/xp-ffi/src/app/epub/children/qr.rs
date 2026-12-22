@@ -217,15 +217,7 @@ impl Qr {
             not(feature = "simple-band-compare")
         ))]
         let bands = unsafe {
-            crate::app::scene::try_bands_with_owner(
-                &scene,
-                crate::app::scene::SimpleScreen::Qr,
-                drawing.payload.data,
-                drawing.payload.len,
-                &view,
-                &paint,
-                core::ptr::from_mut(&mut frame.layout).cast(),
-            )
+            Self::prepare_bands(&mut frame.layout, &scene, drawing.payload, &view, &paint)
         };
         #[cfg(all(
             feature = "display-uc8253",
@@ -254,6 +246,31 @@ impl Qr {
     not(feature = "simple-band-compare")
 ))]
 impl Qr {
+    // End the binding's stack lifetime before a buffered encoder fallback.
+    #[inline(never)]
+    unsafe fn prepare_bands<'a>(
+        layout: &mut utility::Layout,
+        scene: &xp_ui::scene::Scene<'a>,
+        payload: abi::Text,
+        view: &SceneView,
+        paint: &Paint,
+    ) -> Option<crate::app::scene::Painted<'a>> {
+        let mut binding = crate::app::startup::replay::Binding::qr(
+            core::ptr::from_mut(layout).cast(),
+            scene.commands.try_into().ok()?,
+            payload,
+        );
+        crate::app::scene::try_bands_with_owner(
+            scene,
+            crate::app::scene::SimpleScreen::Qr,
+            payload.data,
+            payload.len,
+            view,
+            paint,
+            core::ptr::from_mut(&mut binding).cast(),
+        )
+    }
+
     fn forget_layout(layout: &utility::Layout) {
         // After the commands are built, their layout storage holds the native receipt.
         const {

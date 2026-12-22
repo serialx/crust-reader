@@ -1,4 +1,4 @@
-"""Exercise both stored Rust callbacks and the production sleep copier."""
+"""Exercise the stored Rust callbacks and the production sleep copier."""
 import os
 from pathlib import Path
 import subprocess
@@ -23,11 +23,11 @@ def build(work):
         body[body.index("namespace {"):body.rindex("#endif")])
     (work / "receipt.inc").write_text("\n".join(
         definition(listing, name) + ";" for name in ("struct Popup {", "struct Receipt {")))
-    # Use H9's allocator, renderer and detached pixels with a two-command list.
+    # Use H9's allocator, renderer and detached pixels with simple lists.
     fixture = (H9 / "Reference.cpp").read_text().split("struct Activity {")[0]
     fixture = replace_once(fixture, "int raw() { return 0; }", "void* raw() { return nullptr; }")
     fixture = replace_once(fixture, "explicit UiPlanMetrics(int)", "explicit UiPlanMetrics(void*)")
-    fixture = replace_once(fixture, "scene.command_count == 11", "scene.command_count == 2")
+    fixture = replace_once(fixture, "scene.command_count == 11", "(scene.command_count == 2 || scene.command_count == 4)")
     fixture = replace_once(fixture, "bool standalone)", "bool standalone = true)")
     fixture = replace_once(fixture, "assert(!receipt.source.owner && !receipt.source.replay);",
                            "if (!standalone) assert(!receipt.source.owner);")
@@ -43,11 +43,19 @@ def build(work):
     fixture = replace_once(fixture, "auto presentationSource() const", """
       void publishPresentation(const PresentationSource* p) { current = p; }
       auto presentationSource() const""")
+    fixture = replace_once(fixture, "assert(b == ROM);\n    note(b);", "assert(!b && back);")
+    fixture = replace_once(fixture, "assert(n == 3 && !data[1] && !data[n]);",
+                           "assert(modules == 21 && n == 56 && data[0] == 3 && data[n-1] == 9);")
+    qr = (source.parent / "util/QrUtils.cpp").read_text()
+    (work / "qr.inc").write_text("\n".join(
+        definition(qr, "bool QrUtils::" + name + "(").replace("bool QrUtils::", "bool ")
+        for name in ("makeModules", "freeze", "freezeForReplay")))
     (work / "fixture.inc").write_text(fixture)
     (work / "simple.inc").write_text("\n".join([
         *(definition(simple, "struct " + name + " ") + ";" for name in
-          ("SimpleDelivery", "SimpleBinding", "CrashRecord", "StartupBands")),
+          ("SimpleDelivery", "SimpleBinding", "CrashRecord", "StartupBands", "QrLabels")),
         definition(simple, "void* prepareStartupBands("), definition(simple, "void deliverMessage("),
+        definition(simple, "bool describeQr("), definition(simple, "void deliverQr("),
         definition(simple, 'extern "C" bool xp_native_simple_current('),
         "void finishCrash(SimpleBands* owner) {", definition(simple, "if (owner->headerId == XP_UI_BOOT_HEADER)"), "}"]))
     rust = ROOT / "rust/crates"

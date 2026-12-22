@@ -11,7 +11,14 @@ export PATH="$HOME/.platformio/packages/toolchain-riscv32-esp/bin:$PATH"
 python3 test/stack_routes/audit.py --elf .pio/build/default/firmware.elf --out build/stack-audit
 ```
 
-Use the same command with `--elf .pio/build/gh_release/firmware.elf` and a different output directory for the release build. Use `--tool-prefix /path/to/riscv32-esp-elf-` for a different toolchain installation. The current default image has 3,838 route labels and 618 sleep continuations. Release has 608 continuations. Five scan sites each lose the returning and fatal paths of a debug log (SleepActivity.cpp:539). The audit records those sites in `sleep-continuations.json` under `compiled_out`. The integrated reference ELF is identified in `data/totals.json`. Compare the input ELF hash and route deltas recorded in the new summary. Only the qualification inputs in this directory and the firmware sources are needed.
+Use the same command with `--elf .pio/build/gh_release/firmware.elf` and a different output directory for the release build. Use `--tool-prefix /path/to/riscv32-esp-elf-` for a different toolchain installation.
+
+The X3 `default` audit at `8ffb6d1e0` counted 3,893 selected routes and 1,280
+sleep continuations in `summary.json`, and 5,399 routes in
+`simple-screen-stack.json`. Counts can vary with the linked image. Check
+`routes` and `continuations` in the new summary for each build. Compare its
+ELF hash and route deltas with the integrated reference in `data/totals.json`.
+Only the qualification inputs in this directory and the firmware sources are needed.
 
 The simple-screen comparison reads `data/simple-screen-base.json.gz` from this checkout. It contains the original route, sleep and matched-callback totals derived from the base ELF with SHA-256 `fd35edb216f6c273ff389b08f9da49eb13f72794c2e99f7e883424cafae734e4`. The runner checks the uncompressed input digest before comparing the live, linked candidate routes. A complete verdict for these screens is in `simple-screen-stack.json` beside the integrated `summary.json`. The `failures` array is empty on success. Inspect `inherited_excess` for unchanged routes already above their ceiling.
 
@@ -99,14 +106,13 @@ The unit gate applies the 800 B margin to growing paths. It lists unchanged or
 smaller over-ceiling paths separately under `inherited_excess`. The older
 integrated gate still runs independently.
 
-For an ELF with the Settings section row guard, run
-`python3 test/stack_routes/test_settings_rows.py --audit "$OUT/release"`
-and repeat with `"$OUT/compare"`. The test removes routes and instructions
-from an in-memory copy of each linked audit. In `simple-screen-stack.json`,
-`settings-rows/rebuild/` covers descriptor reserve and growth, string-vector
-assignment, and allocator failure. The string fill and copy bounds include
-allocation even for a nonempty source string. The section currently assigns an
-empty string. The `loop` and `render` row-guard routes include the deepest
-returning scheduler continuation, the fatal assertion bound, and release.
-The report retains the input prefixes, release instructions, call-site
-evidence, fixed frames, and task margins for each ELF.
+For the Rust Settings section, inspect the `settings-section/` routes in
+`simple-screen-stack.json` for preparation, SD font measurement and row
+rebuilds. The audit checks the theme guard separately in `settings_theme_guard`.
+`settings_row_guard` is empty on this path. The omission test in
+`test_settings_rows.py` requires a historical ELF with the native row guard.
+
+Run `python3 -m unittest discover -s test/stack_routes -p 'test_*.py'` for
+the host tests, including the Settings height callback checks in
+`test_settings_height.py` and the synthetic native dispatch checks in
+`test_settings_delivery.py`.

@@ -166,6 +166,30 @@ filesystem and SPI calls may never coincide in one execution. This audit
 does not measure a device watermark or cover every native source, private
 page painter, nested popup state, SDK continuation or panic path.
 
+### Splash text recording
+
+Only the edge from the [splash recorder](../../rust/crates/xp-ffi/src/app/startup/splash.rs#L78)
+to [text drawing](../../rust/crates/xp-ffi/src/app/text_paint.rs#L110)
+gets the zero-line bound. The [boot view](../../rust/crates/xp-ui/src/boot/view.rs#L118)
+centres each label by measuring its width and leaves the line count at
+zero. Both live and detached replay build a fresh portrait scene. A
+saved popup paints its messages separately. The [manifest](splash-text.sha256)
+pins the command construction, forwarding and paint code. Review the
+whole path before updating it. Source drift or a changed recorder
+initializer restores the wrapped terminal alongside the paint paths.
+Missing linked evidence stops qualification.
+
+Inspect `splash_text` in `replay-stack.json` for the alternatives from
+`draw` inclusive and any reason the narrowing was disabled. The
+[plan walk](../../rust/crates/xp-ffi/src/textm.rs#L784) can ask
+[DrawingFace](../../rust/crates/xp-core/src/textm/native.rs#L699)
+for a nonresident glyph. A cold SD face can open during this lookup.
+The [file metrics scope](../../rust/crates/xp-ffi/src/app/scene/list.rs#L258)
+starts after centring, and measurement can fail to populate the cache.
+The audit retains the placement lookup, bitmap, diagnostic and allocation
+alternatives. Other callers of the shared draw function keep their
+original charges.
+
 ### Replay ceilings
 
 Each new replay path normally leaves 800 B below the task ceiling, so
@@ -187,9 +211,12 @@ On 22 Dec 2026 the maintainer accepted the three inherited loop routes
 at their measured bounds because each leaves over 8 KiB free. These are
 permanent no-growth exceptions in [budgets.py](budgets.py). The two
 render ceilings are **TEMPORARY until the SD font open unit (SDF1)**,
-which will move file opens out of the active glyph path. The splash
-bound falls 416 B short of the physical reserve. Text Settings meets
-that reserve but exceeds the ordinary growth limit. Remove each temporary
+pending a maintainer decision. With the recording lookup included,
+the splash peak at ed07bdaaf is 7,264 B, above the unchanged 7,072 B
+ceiling. It leaves 928 B free, 608 B short of the physical reserve.
+A separate render startup path reaches 6,000 B against the ordinary
+5,856 B limit. Text Settings meets the physical reserve but exceeds
+the ordinary growth limit. Remove each temporary
 ceiling when its measured route fits the ordinary limit. The audit fails
 if a temporary ceiling is left in place at or below that limit.
 

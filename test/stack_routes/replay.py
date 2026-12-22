@@ -11,6 +11,7 @@ import sys
 from graph_inventory import graph, reachable
 from linked import ConfigError, digest, require
 import replay_owners as owners
+import splash_text
 
 POLICY = Path(__file__).resolve().parents[2] / "scripts/rust_ports/policy.txt"
 REPLAY = "PresentationSource.replay"
@@ -186,7 +187,7 @@ def costs(frames, restored):
     return size
 
 
-def continuations(root, outgoing, terminal, size, symbols, upload=None):
+def continuations(root, outgoing, terminal, size, symbols, upload=None, edge_tails=None):
     """Keep both the peak and the deepest path through each nested slot."""
     active = []
 
@@ -202,7 +203,12 @@ def continuations(root, outgoing, terminal, size, symbols, upload=None):
                 # read clears popupsDeferred (ListBandPresentation.cpp:414,835).
                 if uploaded and child == "ListBandPresentation::restorePopups()":
                     continue
-                for key, (chain, extra) in visit(child, uploaded or n == upload).items():
+                # Only the exact recorder edge can use a command-specific bound.
+                if edge_tails and (n, child) in edge_tails:
+                    tails = {None: edge_tails[n, child]}
+                else:
+                    tails = visit(child, uploaded or n == upload)
+                for key, (chain, extra) in tails.items():
                     candidate = (n, *chain)
                     if key not in choices or size(candidate) + extra > size(choices[key][0]) + choices[key][1]:
                         choices[key] = candidate, extra
@@ -595,10 +601,20 @@ def qualify(out, prefix, native=False):
         for choices in arms.values():
             require(choices <= direct[prepare], f"Missing replay arm {choices - direct[prepare]}")
         require(simple in direct[startup], "Missing startup delivery")
-        bind("xp_ui_plan_scene", app + "startup::splash::record", "ui_plan.rs:1556")
+        bind("xp_ui_plan_scene", splash_text.RECORD, "ui_plan.rs:1556")
     for callback in freeze.values():
         bind(record, callback, "ListBandPresentation.cpp:")
     terminal = shared_terminals(data, physical, frames, size)
+
+    splash_edges = {}
+    if not native:
+        def descend(n):
+            return continuations(n, direct.__getitem__, terminal, size, set())[None]
+
+        paint_paths = splash_text.paint_paths(direct, blocks, traces, terminal, descend)
+        splash_edges[splash_text.RECORD, splash_text.DRAW], splash_proof = splash_text.choose(paint_paths, size, blocks)
+        proof.append(dict(caller=splash_text.FACE, target=splash_text.GLYPH, source="textm/native.rs:702",
+                          pcs=[pc for pc, _, _ in traces[splash_text.FACE]]))
 
     screenshot = app + "screenshot::"
     visit = screenshot + "visit"
@@ -668,7 +684,7 @@ def qualify(out, prefix, native=False):
                 return {simple}
             if n == "xp_ui_plan_scene":
                 # A replay recorder does not install the EPUB status painter.
-                return {app + "startup::splash::record"} if group == "Splash" and not native else {record}
+                return {splash_text.RECORD} if group == "Splash" and not native else {record}
             if n == record:
                 if group == "Message" and repeat:
                     return {freeze[group], freeze["Qr"]}  # Shared SleepList::freeze for an owned label.
@@ -717,7 +733,9 @@ def qualify(out, prefix, native=False):
                 elif kind != REPLAY:
                     children.update(site["targets"])
             return children
-        return continuations(root, outgoing, lambda n: None if n in resident_edges else terminal(n), size, symbols, feed)
+
+        return continuations(root, outgoing, lambda n: None if n in resident_edges else terminal(n),
+                             size, symbols, feed, splash_edges if root == "xp_splash_replay" else None)
 
     # displayedSource() can point to an owned popup. presentationSource()
     # already unwraps it (GfxRenderer.h:262-269).
@@ -742,6 +760,7 @@ def qualify(out, prefix, native=False):
             report = dict(raw, exclusions_disabled=str(error))
         else:
             report = measured(owners.exclusion)
+        raw["splash_text"] = report["splash_text"] = splash_proof
     maxima = report["maxima"]
     missing = symbols - {key.split("/")[1] for key in maxima} - set(slots.get(PLANE, {}).values())
     require(not missing, f"Unreached rustslots {missing}")

@@ -6,9 +6,11 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 from graph_inventory import graph, reachable
-from linked import require
+from linked import ConfigError, digest, require
+import replay_owners as owners
 
 POLICY = Path(__file__).resolve().parents[2] / "scripts/rust_ports/policy.txt"
 REPLAY = "PresentationSource.replay"
@@ -78,15 +80,17 @@ def classify(function):
     return None
 
 
-def inventory(slots, traces):
+def inventory(slots, traces, native=False):
     sites = defaultdict(list)
     for caller, calls in traces.items():
         for pc, functions, locations in calls:
             hit = classify(functions[0])
             if hit:
                 kind, mode = hit
-                sites[caller].append(dict(pc=pc, kind=kind, mode=mode, source=locations,
-                                          targets=targets(slots, kind)))
+                if native and kind not in (REPLAY, PAINT, FEED):
+                    continue
+                names = [] if native and kind != REPLAY else targets(slots, kind)
+                sites[caller].append(dict(pc=pc, kind=kind, mode=mode, source=locations, targets=names))
     seen = {row["kind"] for group in sites.values() for row in group}
     require(set(slots) - {PLANE} <= seen, f"Missing linked dispatch: {set(slots) - seen}")
     return dict(sites)
@@ -209,8 +213,9 @@ def continuations(root, outgoing, terminal, size, symbols, upload=None):
     return visit(root)
 
 
-def measure(paths, sites, slots, visitors, overlay, behind, size):
+def measure(paths, sites, slots, visitors, overlay, behind, size, exclude=None):
     """Expand all prefixes and retain evidence for each distinct continuation."""
+    excluded = []
     tails = {}
     results = []
     maxima = {}
@@ -224,7 +229,13 @@ def measure(paths, sites, slots, visitors, overlay, behind, size):
                     branches.append((path + overlay[n], None))
                 for chain, use in branches:
                     alternatives = {}
-                    for slot in slots[kind]:
+                    skipped = {}
+                    for slot, root in slots[kind].items():
+                        if exclude and kind == REPLAY:
+                            reason = exclude(chain, site["mode"], root)
+                            if reason:
+                                skipped[root] = reason
+                                continue
                         if kind == FEED:
                             if "xp_ffi::app::scene::list::present" in chain and slot.startswith("Sleep"):
                                 continue
@@ -237,6 +248,10 @@ def measure(paths, sites, slots, visitors, overlay, behind, size):
                             if target not in alternatives or total > alternatives[target]["total"]:
                                 index = tails.setdefault((tail, extra), len(tails))
                                 alternatives[target] = dict(total=total, tail=index)
+                    if skipped:
+                        excluded.append(dict(task=task, prefix=chain, pc=site["pc"], reasons=skipped))
+                        if len(skipped) == len(slots[kind]):
+                            continue
                     require(alternatives, f"No replay continuation for {n}")
                     for target, variant in alternatives.items():
                         key = task + "/" + target
@@ -245,7 +260,7 @@ def measure(paths, sites, slots, visitors, overlay, behind, size):
                     results.append(dict(task=task, prefix=chain, pc=site["pc"], dispatch_depth=len(path),
                                         targets=alternatives,
                                         total=max(v["total"] for v in alternatives.values())))
-    return dict(routes=results, maxima=maxima, tails=[dict(chain=c, extra=e) for c, e in tails])
+    return dict(routes=results, maxima=maxima, excluded=excluded, tails=[dict(chain=c, extra=e) for c, e in tails])
 
 
 def matched_totals(rows, results):
@@ -367,18 +382,52 @@ def longest_direct(direct, size):
     return to
 
 
-def qualify(out, prefix):
+def native_bindings(functions, blocks):
+    """Release 3 stores a two-word source (PresentationSource.h:106-110).
+    Check each receipt initializer against the function address in the disassembly.
+    """
+    anon = "(anonymous namespace)::"
+    names = {
+        "Crash": anon + "CrashRecord::replay",
+        "Message": anon + "MessagePresentation::replay",
+        "Qr": anon + "QrPresentation::replay",
+        "Splash": "BootSplashPresentation::replay",
+        "TextSettings": "textsettings::" + anon + "Replay::deliver",
+    }
+    slots = {}
+    evidence = {}
+    for group, name in names.items():
+        symbol = name + "(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)"
+        require(symbol in functions, f"Missing native replay {symbol}")
+        ref = f'# {functions[symbol]["address"]} <{symbol}>'
+        refs = [(n, line) for n, body in blocks.items() if ref in body
+                for line in body.splitlines() if ref in line and "addi" in line]
+        initializer = {"Crash": anon + "prepareStartupBands(", "Splash": anon + "prepareStartupBands(",
+                       "TextSettings": "textsettings::present("}.get(group, "xp_native_simple_band_prepare")
+        refs = [(n, line) for n, line in refs if n.startswith(initializer)]
+        require(refs, f"No linked receipt for {group}")
+        evidence[group] = refs
+        slots[group + "." + REPLAY] = symbol
+    return {REPLAY: slots}, evidence
+
+
+def qualify(out, prefix, native=False):
     work = out / "stack/candidate/default"
     data = json.loads((out / "simple-screen-stack.json").read_bytes())
     physical = json.loads((out / "sleep/RESULT.json").read_bytes())
     require(data["elf"] == physical["elf_sha256"], "Mixed replay images")
+    require(digest(work / "firmware.elf") == data["elf"], "Stale replay ELF")
     rows = data["routes"]
     functions, direct, _, blocks = graph(work)
     frames = {n: r["frame"] for n, r in functions.items()}
-    slots = bindings(POLICY.read_text().splitlines(), frames)
+    native_refs = {}
+    if native:
+        slots, native_refs = native_bindings(functions, blocks)
+    else:
+        slots = bindings(POLICY.read_text().splitlines(), frames)
     symbols = {name for group in slots.values() for name in group.values()}
     traces = indirect_sites(blocks, work / "firmware.elf", prefix)
-    sites = inventory(slots, traces)
+    sites = inventory(slots, traces, native)
     size = costs(frames, {(r["caller"], r["callee"]) for r in data["restored"]})
     proof = []
 
@@ -450,7 +499,18 @@ def qualify(out, prefix):
         for a, b in zip(check + suffix, (check + suffix)[1:]):
             require(b in direct[a], f"Missing immediate entry {a} -> {b}")
         immediate.append(chain + suffix)
-    paths = prefixes(rows, callers, entries, immediate)
+    paths = prefixes(rows, callers, replay if native else entries, immediate)
+
+    # Text Settings also submits through XP_EPUB_OPTIONS.rows.submit
+    # (RustEpubResources.cpp:1500-1510). It is absent from the old prefixes.
+    option = one("ReaderOptionAccess::request(")
+    text_path = ("vPortTaskWrapper", "ActivityManager::renderTaskTrampoline(void*)",
+                 "ActivityManager::renderTaskLoop()", "xp_app_render", owners.TEXT, owners.TEXT_POPUP)
+    require(any(task_chain(r)[:4] == text_path[:4] for r in rows.values()), "Missing render task prefix")
+    for a, b in zip(text_path[2:], text_path[3:]):
+        require(b in direct[a], f"Missing Text Settings option edge {a} -> {b}")
+    bind(owners.TEXT_POPUP, option, "option_popup/text_settings.rs:21")
+    paths[option].append(("render", (*text_path, option)))
 
     # Join the checked display HAL chain at refresh. The gray base can also fall
     # back to displayBuffer. Retain both X3 controllers and all caller frames.
@@ -458,52 +518,53 @@ def qualify(out, prefix):
     refresh = next(r["chain"] for r in rows.values() if upload in r["chain"])
     start = next(i for i, n in enumerate(refresh) if n.startswith("rustAppResources("))
     refresh = refresh[start:refresh.index(upload)+1]
-    bind(present, refresh[0], "list.rs:378")
-    bind(transfer, refresh[0], "sleep_device.rs:223")
     to = longest_direct(direct, size)
     display = to(upload, feed)[1:]
-    dispatch = refresh[refresh.index("xp_hal_display_refresh")+1]
-    gray = "xp_native_sleep_gray_base"
-    gray_base = one("freeink::FreeInkDisplay::displayGrayscaleBase(freeink::GrayscaleMode")
-    buffer = one("freeink::FreeInkDisplay::displayBuffer(")
-    require(gray_base in direct[dispatch] and buffer in direct[gray_base], "Changed gray base fallback")
-    gray_refresh = [*to(gray, "xp_hal_display_refresh")[1:], dispatch, gray_base, *refresh[refresh.index(buffer):]]
-    gray_driver = one("freeink::RustPanelDriver::beginGrayscale(")
-    bind(gray_base, gray_driver, "FreeInkDisplay.cpp:")
-    require(refresh[-2] in direct[gray_driver], "Changed grayscale driver")
-    gray_direct = [*gray_refresh[:gray_refresh.index(gray_base)+1], gray_driver, *refresh[-2:]]
-    for n in sorted(sources):
-        tail = max((gray_refresh, gray_direct), key=size) if n == gray else refresh
-        for task, path in paths[n]:
-            # startup.rs:78-94,120-133. Only synchronous splash entry
-            # installs the list feed. Crash rendering shares present().
-            if n != present or task == "loop":
-                paths.setdefault(feed, []).append((task, (*path, *tail, *display)))
+    if not native:
+        bind(present, refresh[0], "list.rs:378")
+        bind(transfer, refresh[0], "sleep_device.rs:223")
+        dispatch = refresh[refresh.index("xp_hal_display_refresh")+1]
+        gray = "xp_native_sleep_gray_base"
+        gray_base = one("freeink::FreeInkDisplay::displayGrayscaleBase(freeink::GrayscaleMode")
+        buffer = one("freeink::FreeInkDisplay::displayBuffer(")
+        require(gray_base in direct[dispatch] and buffer in direct[gray_base], "Changed gray base fallback")
+        gray_refresh = [*to(gray, "xp_hal_display_refresh")[1:], dispatch, gray_base, *refresh[refresh.index(buffer):]]
+        gray_driver = one("freeink::RustPanelDriver::beginGrayscale(")
+        bind(gray_base, gray_driver, "FreeInkDisplay.cpp:")
+        require(refresh[-2] in direct[gray_driver], "Changed grayscale driver")
+        gray_direct = [*gray_refresh[:gray_refresh.index(gray_base)+1], gray_driver, *refresh[-2:]]
+        for n in sorted(sources):
+            tail = max((gray_refresh, gray_direct), key=size) if n == gray else refresh
+            for task, path in paths[n]:
+                # startup.rs:78-94,120-133. Only synchronous splash entry
+                # installs the list feed. Crash rendering shares present().
+                if n != present or task == "loop":
+                    paths.setdefault(feed, []).append((task, (*path, *tail, *display)))
 
-    # Follow the already checked upload prefixes as well. A future route
-    # may reach the display without going through either of today's installers.
-    for task, path in prefixes(rows, direct, {upload})[upload]:
-        paths[feed].append((task, path + display))
+        # Follow the already checked upload prefixes as well. A future route
+        # may reach the display without going through either of today's installers.
+        for task, path in prefixes(rows, direct, {upload})[upload]:
+            paths[feed].append((task, path + display))
 
-    # The popup can read the captured parent again during upload. The
-    # capture and preparation frames have returned by the time it does so.
-    show = one("presentTransientPopup(")
-    popup_refresh = one(anon + "refreshPopup(")
-    list_feed = one("ListBandPresentation::feed(")
-    paint_rows = one("ListBandPresentation::paintRows(")
-    underlay = one(snapshot, "::_FUN(void*, XpGlyphTarget const&)")
-    bind(show, popup_refresh, "PopupPresentation.cpp:208")
-    bind(feed, list_feed, "display.rs:")
-    bind(paint_rows, underlay, "ListBandPresentation.cpp:557")
-    require(refresh[1] in direct[popup_refresh] and paint_rows in direct[list_feed], "Popup upload changed")
-    for task, path in paths[capture]:
-        if path[-2] == show:
-            paths.setdefault(underlay, []).append((task, (*path[:-1], popup_refresh, *refresh[1:], *display,
-                                                         list_feed, paint_rows, underlay)))
-    for task, path in paths[snapshot]:
-        scratch = one("DetachedRows::redrawScratch(")
-        require(scratch in direct[snapshot], "Missing popup scratch")
-        paths.setdefault(scratch, []).append((task, (*path, scratch)))
+        # The popup can read the captured parent again during upload. The
+        # capture and preparation frames have returned by the time it does so.
+        show = one("presentTransientPopup(")
+        popup_refresh = one(anon + "refreshPopup(")
+        list_feed = one("ListBandPresentation::feed(")
+        paint_rows = one("ListBandPresentation::paintRows(")
+        underlay = one(snapshot, "::_FUN(void*, XpGlyphTarget const&)")
+        bind(show, popup_refresh, "PopupPresentation.cpp:208")
+        bind(feed, list_feed, "display.rs:")
+        bind(paint_rows, underlay, "ListBandPresentation.cpp:557")
+        require(refresh[1] in direct[popup_refresh] and paint_rows in direct[list_feed], "Popup upload changed")
+        for task, path in paths[capture]:
+            if path[-2] == show:
+                paths.setdefault(underlay, []).append((task, (*path[:-1], popup_refresh, *refresh[1:], *display,
+                                                             list_feed, paint_rows, underlay)))
+        for task, path in paths[snapshot]:
+            scratch = one("DetachedRows::redrawScratch(")
+            require(scratch in direct[snapshot], "Missing popup scratch")
+            paths.setdefault(scratch, []).append((task, (*path, scratch)))
 
     # During a live visit the visitor runs below the replay frame. Its paint
     # callback can be called by either the first strip or the resident upload.
@@ -513,21 +574,28 @@ def qualify(out, prefix):
     freeze = {
         "Crash": one(anon + "StartupLabels::freeze("),
         "TextSettings": one("textsettings::(anonymous namespace)::Capture::freeze("),
-        "Message": one(anon + "deliverMessage(", "XpUiCommand const&, XpUiRect)"),
         "Qr": one(anon + "SleepList::freeze("),
     }
     prepare = "xp_native_simple_band_prepare"
-    simple = one(anon + "SimpleDelivery::prepare(")
-    startup = one(anon + "prepareStartupBands(")
     capture_list = one("captureSleepList(")
-    text = one("textsettings::present(")
-    arms = {"Crash": {startup}, "Message": {simple, capture_list}, "Qr": {capture_list, rows_delivery},
-            "TextSettings": {text}}
-    for choices in arms.values():
-        require(choices <= direct[prepare], f"Missing replay arm {choices - direct[prepare]}")
-    require(simple in direct[startup], "Missing startup delivery")
     bind("xp_ui_plan_scene", record, "ui_plan.rs:1556")
-    bind("xp_ui_plan_scene", app + "startup::splash::record", "ui_plan.rs:1556")
+    if native:
+        end = "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
+        freeze["Message"] = one(anon + "MessagePresentation::replay(", end)
+        freeze["Splash"] = one("BootSplashPresentation::prepareRows(", end)
+        arms = {}
+        startup = None
+    else:
+        freeze["Message"] = one(anon + "deliverMessage(", "XpUiCommand const&, XpUiRect)")
+        simple = one(anon + "SimpleDelivery::prepare(")
+        startup = one(anon + "prepareStartupBands(")
+        text = one("textsettings::present(")
+        arms = {"Crash": {startup}, "Message": {simple, capture_list}, "Qr": {capture_list, rows_delivery},
+                "TextSettings": {text}}
+        for choices in arms.values():
+            require(choices <= direct[prepare], f"Missing replay arm {choices - direct[prepare]}")
+        require(simple in direct[startup], "Missing startup delivery")
+        bind("xp_ui_plan_scene", app + "startup::splash::record", "ui_plan.rs:1556")
     for callback in freeze.values():
         bind(record, callback, "ListBandPresentation.cpp:")
     terminal = shared_terminals(data, physical, frames, size)
@@ -556,9 +624,13 @@ def qualify(out, prefix):
              "TextSettingsBands.cpp:")
     callback(freeze["TextSettings"], one(app + "epub::option_popup::text_settings::preview::record"),
              "TextSettingsBands.cpp:")
-    callback("<xp_ui::boot::view::View>::centered", app + "startup::build::{closure#0}", "view.rs:")
+    if native:
+        callback("<xp_ui::boot::view::View>::centered", one("BootSplashPresentation::textWidth("), "view.rs:")
+    else:
+        callback("<xp_ui::boot::view::View>::centered", app + "startup::build::{closure#0}", "view.rs:")
+    describe_qr = anon + ("QrPresentation::describe(" if native else "describeQr(")
     for name in frames:
-        if name.startswith(anon + "describeQr(") and name.endswith("SleepListLeaf const&)"):
+        if name.startswith(describe_qr) and name.endswith("SleepListLeaf const&)"):
             callback(one("freezeListLeaf("), name, "SleepListSource.cpp:")
     callback(flash, refresh[0], "screenshot.rs:113")
     resident = one("ResidentImageFrame::feed(")
@@ -588,15 +660,15 @@ def qualify(out, prefix):
                 return set()  # sleep_device/rows.rs:139-142 rejects detached capture.
             if n in resident_edges:
                 return {resident_edges[n]}
-            if n == prepare:
+            if not native and n == prepare:
                 if group == "Message" and not repeat:
                     return {simple}  # Repeat capture requires an output, never a visitor.
                 return arms.get(group, direct[n])
-            if n == startup:
+            if not native and n == startup:
                 return {simple}
             if n == "xp_ui_plan_scene":
                 # A replay recorder does not install the EPUB status painter.
-                return {app + "startup::splash::record"} if group == "Splash" else {record}
+                return {app + "startup::splash::record"} if group == "Splash" and not native else {record}
             if n == record:
                 if group == "Message" and repeat:
                     return {freeze[group], freeze["Qr"]}  # Shared SleepList::freeze for an owned label.
@@ -605,7 +677,15 @@ def qualify(out, prefix):
             if group == "Message" and n.startswith("freezeListLeaf("):
                 return {one("ListBandPresentation::text(")}  # SimpleScreenPresentation.cpp:492-495.
             children = direct[n] | handlers[n]
-            if n == list_delivery and visitor and group != "Qr":
+            # Release 3 BootSplashPresentation.cpp:54-66 constructs a fresh
+            # frame without replay(receipt). With no original it cannot
+            # restore popups (ListBandPresentation.h:150,221 and .cpp:401).
+            if native and group == "Splash" and n == list_delivery:
+                children.discard("ListBandPresentation::restorePopups()")
+            if native and n == root and group == "Message" and not repeat:
+                children.discard(capture_list)
+            list_visitor = group != "Qr" and not (native and group == "Splash")
+            if n == list_delivery and visitor and list_visitor:
                 # A live visit defers restore until the visitor asks for pixels.
                 children.discard("ListBandPresentation::restorePopups()")
                 children.discard(one("ListBandPresentation::releaseDetachedRows("))
@@ -618,18 +698,18 @@ def qualify(out, prefix):
                     children.add(one(anon + "Feedback::paint("))
                 else:
                     children.add(one(visitor.split("::{lambda")[0], "::_FUN(void*, XpGlyphTarget const&, unsigned char)"))
-            if visitor and ((n == list_delivery and group != "Qr") or n == rows_delivery or any(
+            if visitor and ((n == list_delivery and list_visitor) or n == rows_delivery or any(
                     funcs[0].startswith((app + "scene::list::deliver", app + "sleep_device::rows::replay::"))
                     for _, funcs, _ in traces[n])):
                 children.add(visitor)
             # A new Rust owner can also call the visitor directly.
-            if visitor and n == root and group not in arms and traces[n]:
+            if not native and visitor and n == root and group not in arms and traces[n]:
                 children.add(visitor)
             for site in sites.get(n, ()):
                 kind = site["kind"]
                 if kind == PAINT and group in ("Message", "TextSettings", "Crash"):
                     children.add(paint)
-                elif kind == PAINT and group == "Qr":
+                elif kind == PAINT and (group == "Qr" or native and group == "Splash"):
                     children.add(one("PresentationSource::deliver(", "::_FUN(void*, unsigned char*, int, int)"))
                 elif kind == PAINT and group in ("Splash", "Sleep"):
                     children.update(name for key, name in slots[PAINT].items()
@@ -644,19 +724,54 @@ def qualify(out, prefix):
     overlay = {n: (owned, popup, capture) for n in replay
                if n.startswith(("xp_native_sleep_capture", "ScreenshotUtil::", "SerialScreenshotState ",
                                 "rustEpubResources("))}
-    report = measure(paths, sites, slots, visitors, overlay, behind, size)
+
+    def measured(exclude=None):
+        return measure(paths, sites, slots, visitors, overlay, behind, size, exclude)
+
+    raw = measured()
+    if native:
+        report = raw
+        report["native_refs"] = native_refs
+    else:
+        try:
+            owners.check_sources()
+            owners.check_message_callers(direct)
+        except (ConfigError, OSError) as error:
+            # Keep diagnostic output and charge every combination on drift.
+            print(f"Replay exclusions disabled: {error}", file=sys.stderr)
+            report = dict(raw, exclusions_disabled=str(error))
+        else:
+            report = measured(owners.exclusion)
     maxima = report["maxima"]
     missing = symbols - {key.split("/")[1] for key in maxima} - set(slots.get(PLANE, {}).values())
     require(not missing, f"Unreached rustslots {missing}")
+    # Filtering can expose a different deepest nested callback. Include
+    # its frames even if the unfiltered winner used a different tail.
+    used = {v for row in raw["routes"] for v in row["prefix"]}
+    used.update(v for result in (raw, report) for tail in result["tails"] for v in tail["chain"])
     report.update(elf=data["elf"], slots=slots, sites=sites, bindings=proof,
                   restored=[[r["caller"], r["callee"]] for r in data["restored"]],
                   matched=matched_totals(rows, report["routes"]),
-                  frames={n: frames[n] for n in sorted({v for row in report["routes"] for v in row["prefix"]}
-                                                     | {v for row in report["tails"] for v in row["chain"]})})
+                  frames={n: frames[n] for n in sorted(used)})
     # display.rs:640-648,694-696. X3 never calls the plane slot. Keep the
     # linked continuation for inspection without inventing a task prefix.
     report["plane_only"] = {}
     for slot, name in slots.get(PLANE, {}).items():
         chain, extra = behind(slot, None)[name]
         report["plane_only"][name] = dict(chain=chain, total=size(chain) + extra)
-    (out / "replay-stack.json").write_text(json.dumps(report, sort_keys=True) + "\n")
+    if not native:
+        comparison = dict(raw, elf=data["elf"], slots=slots, sites=sites,
+                          restored=report["restored"], frames=report["frames"])
+        (out / "replay-unfiltered.json").write_text(json.dumps(comparison, sort_keys=True) + "\n")
+    name = "replay-native.json" if native else "replay-stack.json"
+    (out / name).write_text(json.dumps(report, sort_keys=True) + "\n")
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Compare native release 3 replay using its own completed audit")
+    parser.add_argument("--native-release3", required=True, type=Path, metavar="AUDIT_DIR")
+    parser.add_argument("--tool-prefix", default="riscv32-esp-elf-")
+    args = parser.parse_args()
+    qualify(args.native_release3, args.tool_prefix, native=True)

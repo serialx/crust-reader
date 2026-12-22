@@ -167,3 +167,38 @@ with task prefixes, including alternatives that may never coincide in
 one UI state. They cover the selected linked paths and shared screen
 suffixes. They do not establish a device high-water mark or bound every
 SDK, panic or arbitrary indirect call.
+
+### Which source can still be live?
+
+The normal audit also writes `replay-unfiltered.json` for the cross
+product before owner checks. In `replay-stack.json`, `excluded` lists
+the task, PC, prefix and reason for each removed replay owner. Look up
+the reason in [replay_owners.py](replay_owners.py). The audit removes the
+whole alternative before computing nested callback maxima and matched
+totals. New exports remain charged. The direct Text Settings option
+submission is included even when the selected historical routes miss it.
+
+A push can preserve the previous picture. QR, Text Settings, Crash and
+Message have specific exit and input rules. The reader cannot still be
+showing one of those receipts when it builds the first section. Splash
+can survive entry. A plugin toast during sleep preparation runs before
+exit and can cover QR, Text Settings or Crash. The SD error message
+precedes subscription loading. See the source lines beside each rule.
+The [source manifest](replay-owners.sha256) pins those premises, including
+the absence of additional transitions. If a file changes, check the
+affected proof and update its digest only if it still holds. On a mismatch the source test fails and the audit
+charges the full cross product, recording `exclusions_disabled`. Run the audit from the checkout that built the ELF.
+
+For a historical comparison, first run the **release 3 checkout's own**
+`test/stack_routes/audit.py` on its X3 default ELF, with its generated
+I18n headers available. Then run this checkout's comparison on that output.
+
+```sh
+python3 -B test/stack_routes/replay.py --native-release3 "$RELEASE_AUDIT"
+```
+
+Compare `$RELEASE_AUDIT/replay-native.json` with the current
+`replay-unfiltered.json` by task, caller, mode and screen. The old
+`PresentationSource` stored an ordinary function pointer. `native_refs`
+records its address in each of the five receipt initializers. Neither
+comparison file changes a ceiling or substitutes for the normal gate.

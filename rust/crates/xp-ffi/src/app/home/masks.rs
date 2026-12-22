@@ -233,6 +233,40 @@ mod tests {
     }
 
     #[test]
+    fn three_masks_fit_exactly_and_a_larger_last_cover_falls_back() {
+        let (info, command) = cover(256);
+        for width in [256, 257] {
+            let mut masks = Masks::default();
+            let screen = Rect {
+                w: 257,
+                ..command.rect
+            };
+            masks.prepare(screen, 2, 0);
+            let mut covers = [info; 3];
+            covers[2].width = width;
+            let mut commands = [command; 3];
+            commands[2].rect.w = width as i16;
+            for i in 0..3 {
+                commands[i].resource = Resource::Cover(i as u8).encode();
+                masks.identify(i, Text::copy(b"/thumb").unwrap(), covers[i]);
+            }
+            assert_eq!(masks.reserve(&commands, &mut covers), width > 256);
+            for (i, c) in commands.iter().enumerate() {
+                let bits = vec![i as u8; c.rect.w as usize * 32];
+                masks.save(i, c.rect, screen, c.rect, &bits);
+                if c.rect.w == 256 {
+                    assert_eq!(masks.get(i, c.rect, screen).unwrap().1, bits);
+                    assert_eq!(covers[i].status, 2);
+                } else {
+                    assert!(masks.get(i, c.rect, screen).is_none());
+                    assert_eq!(covers[i].status, 0);
+                }
+            }
+            assert_eq!(masks.pixels.len(), if width == 256 { LIMIT } else { 16384 });
+        }
+    }
+
+    #[test]
     fn oversized_cover_leaves_room_for_small_cover() {
         let (info, big) = cover(512);
         let (small_info, mut small) = cover(8);

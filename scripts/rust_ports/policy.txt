@@ -273,6 +273,9 @@ owned xp_native_definition_band_sample xp_hal_power_battery DICTIONARY-RESULT # 
 import xp_native_definition_band_drop # Drops the temporary header and any owned plain line page.
 
 # X3 Home and list presentation.
+rustslot Home.PresentationSource.replay xp_home_replay # Home lends the current receipt for each visit or capture under the render lock until forget or navigation handoff.
+import xp_native_home_current # Borrow the current root only for the matching Home owner under the render lock.
+callback xp_native_home_current # Compare the Home replay identity synchronously without calling or retaining it.
 import xp_native_home_band_prepare # Home lends the complete scene and bindings through synchronous detach. Native resources are prepared before installing the UC8253 source.
 callback xp_native_home_band_prepare # The render task keeps the resource callbacks and immutable thumbnail owners live until the presentation is released.
 import xp_native_home_band_release # Home detaches the synchronous panel source before dropping its prepared resource owners.
@@ -351,7 +354,6 @@ owned xp_native_simple_band_prepare xp_details_paint page_render # Check the bor
 owned xp_native_definition_band_battery xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
 owned xp_native_definition_band_prepare xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
 owned xp_native_definition_band_title xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
-owned xp_native_home_band_prepare xp_app_home_band_replay home # Bind the completed Home command arena for a later capture.
 owned xp_native_home_band_replay xp_font_screen_pin_resident font_runtime # Freeze Home text with physical SD misses disabled.
 owned xp_native_home_band_replay xp_font_screen_end font_runtime # Require complete SD pixels before admitting the Home scene.
 physical xp_native_home_band_replay xp_display_execute xp_display_execute_source # Releasing a source uses the shared resident-source destructor.
@@ -525,7 +527,6 @@ callback xp_native_home_band_handoff # Home exposes its fallible snapshot synchr
 owned xp_native_home_band_handoff xp_app_home_navigation_take home # Move the outgoing Home book paths out of the retiring owner.
 owned xp_native_home_band_handoff xp_app_home_navigation_drop home # Release the Home navigation inputs at the replacement presentation.
 owned xp_native_home_band_handoff xp_app_home_navigation_replay home # Rebuild the former Home list for a transition popup.
-owned xp_native_home_band_handoff xp_app_home_band_replay home # Freeze the rebuilt commands and their current on-card resources for this update.
 owned xp_native_popup_band xp_font_cache_release font_runtime # Release optional SD glyph caches before retrying a refused list reconstruction.
 owned xp_settings_shell_theme_reload xp_font_cache_release font_runtime # Release optional glyphs when replaying a transition popup during a theme change.
 owned EPUB.end_close xp_book_bidi_should_shape textm # The outgoing end menu supplies its list reconstruction callback for the next presentation.
@@ -573,7 +574,6 @@ physical xp_native_restore_navigation xp_display_abort xp_display_capabilities x
 owned xp_native_restore_navigation xp_font_scanning font_runtime # Check that the physical row target is ready before recovery.
 
 import xp_native_home_restore_cover_underlay # Repaint the committed Home selection after thumbnail generation runs out of memory.
-owned xp_native_home_restore_cover_underlay xp_app_home_band_replay home # Rebuild the Home scene without its thumbnail progress message.
 owned xp_native_home_restore_cover_underlay xp_font_scanning font_runtime # Check the physical row target before sending recovery bands.
 physical xp_native_home_restore_cover_underlay xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_execute_source xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason # Send the restored selection using the stock synchronous Home update.
 import xp_native_reader_list_handoff # Adopt the departing Files, menu or chapter selection only while its completed source is current.

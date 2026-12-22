@@ -38,7 +38,7 @@ pub(super) struct RenderCache {
 pub struct Home {
     identities: UnsafeCell<Vec<Identity>>,
     model: ModelCell<Model>,
-    // Native HomeReceipt lives until the next render, even when every command is used.
+    // The Home receipt lives until the next render, even when every command is used.
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     receipt: UnsafeCell<core::mem::MaybeUninit<[Command; 2]>>,
     render: UnsafeCell<Frame>,
@@ -500,13 +500,12 @@ impl Home {
         };
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         let band = if _redraw_cover {
-            let receipt = self.receipt.get().cast();
             let slot = cut
                 .as_mut()
                 .map_or(core::ptr::null_mut(), core::ptr::from_mut);
-            let Some(band) = (unsafe {
-                bands::prepare(&scene, &resources, self, receipt, &mut frame.history, slot)
-            }) else {
+            let Some(band) =
+                (unsafe { bands::prepare(&scene, &resources, self, &mut frame.history, slot) })
+            else {
                 self.reject();
                 return None;
             };

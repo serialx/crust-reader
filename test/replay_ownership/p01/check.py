@@ -22,10 +22,8 @@ def extract(work, root=ROOT):
     restore = definition(popup, 'extern "C" bool xp_native_restore_navigation(')
     startup = (root / "src/activities/boot_sleep/StartupResources.cpp").read_text()
     reader = root / "src/activities/reader"
-    home = definition((components / "ListBandChrome.cpp").read_text(), "bool replayHome(void* owner,")
+    home = definition((components / "ListBandChrome.cpp").read_text(), 'extern "C" const void* xp_native_home_current(')
     end = (reader / "EndOfBookOptions.cpp").read_text()
-    # Stop at the first typed read. This fixture only supplies a source prefix.
-    home = home[:home.index("  const auto& home =")] + "  return true;\n}"
     destructor = definition(end, "EndOfBookOptions::~EndOfBookOptions()")
     destructor = replace_once(destructor, "new (std::nothrow) Navigation(*this, *receipt)", "next()")
     (work / "native.inc").write_text("\n".join([

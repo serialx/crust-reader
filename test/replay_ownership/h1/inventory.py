@@ -74,12 +74,12 @@ NATIVE = (
     r"(?:rows|page|parentRows|underlay|pixels)\.(?:prepare|redrawScratch|planBytes|canReleasePixels)\(",
     r"PresentationRows \w+\s*\{|rows\.popup = \[\].*?\{",
     r"PresentationSource(?: \w+)?\{|(?:\w+\.|\w+->)*source = \{|directSource = \{",
-    r"\{(?=\{(?:owner, replayHome|&list, replay|this, replay))",
+    r"\{(?=\{(?:owner, replay|&list, replay|this, replay))",
     r"^.*(?:\.replay|->replay|source\.owner|source->owner)\s*=(?!=).*",
     r"\b(?:publishPresentation|handoffPresentation|NavigationList::handoff|paintPage|(?:\w+\.)?use)\(",
     r"(?:root\(\)|[\w.]+)(?:->|\.)(?:withPresentationRows|captureDetachedRows|adopt|popup|band|releasePixels)\(",
     r"\b(?:ReaderActionPresentation::replay|PresentationSource::deliver|request\.refresh)\(",
-    r"(?:ListBandPresentation|Frame)::deliver\(|xp_app_home_(?:navigation|band)_replay\(",
+    r"(?:ListBandPresentation|Frame)::deliver\(|xp_app_home_navigation_replay\(",
     r"display\.(?:setResidentTextSource|setFrameSource|deferResidentBaseline)\(",
     r"^.*(?:->replay [!=]=|\.paint_plane =|replay = replayRecordedList|->paintRows\(|\.display_source =)[^{\n]*",
 )
@@ -156,6 +156,9 @@ EXTRA = {
     ),
     "app/transfer/paint.rs": (r"replay::record\(|xp_transfer_forget\(",),
     "TransferPresentation.cpp": (r"captureNetworkSleepList\(",),
+    "ListBandChrome.cpp": (r"captureSleepList\(|xp_native_home_current\(",),
+    "app/home/bands.rs": (r"fn xp_home_replay\(|xp_native_home_(?:current|band_prepare|restore_cover_underlay)\(",),
+    "app/home/bands/navigation.rs": (r"xp_native_home_band_handoff\(",),
     "MenuPresentation.cpp": (r"captureSleepList\(",),
     "app/keyboard.rs": (r"replay::Binding::new\(",),
     "app/keyboard/replay.rs": (
@@ -219,7 +222,7 @@ def sources(root):
             path = file.relative_to(root)
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
-                             r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
+                             r"xp_native_(?:reader_source|home_band_(?:replay|handoff)|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
                              r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details)_replay|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
                 continue
@@ -311,6 +314,7 @@ def probes():
         ("wrong recorded replay", FFI / "app/settings/painted/recorded.rs",
          "replay: xp_recorded_list_replay,", "replay: other,"),
         ("wrong transfer replay", FFI / "app/transfer/paint/replay.rs", "replay: xp_transfer_replay,", "replay: other,"),
+        ("wrong Home replay", FFI / "app/home/bands.rs", "            xp_home_replay,", "            other,"),
         ("wrong menu replay", FFI / "app/startup/replay/menu.rs", "replay: xp_menu_replay,", "replay: other,"),
         ("wrong crash replay", FFI / "app/startup/replay.rs", "replay: xp_crash_replay,", "replay: other,"),
         ("wrong Text Settings replay", FFI / "app/epub/children/text/view/replay.rs",

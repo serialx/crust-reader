@@ -260,7 +260,7 @@ static bool run() {
     return true;
   }
   if (op == "clear") {
-    xp_native_home_restore_cover_underlay(mode == "wrong" ? nullptr : &renderer);
+    xp_native_home_restore_cover_underlay(mode == "wrong" ? nullptr : &receipt);
     return true;
   }
   if (op == "outside") {

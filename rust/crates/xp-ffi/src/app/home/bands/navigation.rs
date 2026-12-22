@@ -19,13 +19,19 @@ struct Navigation {
 }
 
 extern "C" {
-    fn xp_native_home_band_handoff(owner: *const c_void, widths: *const c_void);
+    fn xp_native_home_band_handoff(slot: *const c_void, widths: *const c_void, signature: u32);
 }
 
 pub(in crate::app::home) fn handoff(home: &Home, widths: &view::Widths) {
     unsafe {
-        xp_native_home_band_handoff(ptr::from_ref(home).cast(), ptr::from_ref(widths).cast())
-    };
+        if let Some(slot) = current(home) {
+            xp_native_home_band_handoff(
+                slot.as_ptr().cast(),
+                ptr::from_ref(widths).cast(),
+                (*slot.as_ptr()).signature,
+            );
+        }
+    }
 }
 
 #[no_mangle]
@@ -80,7 +86,7 @@ unsafe extern "C" fn find(ctx: *mut c_void, raw: *const abi::Book) -> u8 {
 }
 
 impl Navigation {
-    fn replay(&self, replay: *mut c_void) -> Option<u8> {
+    fn replay(&self, delivery: Delivery) -> Option<u8> {
         let home = unsafe {
             stable_owner::allocate(|out| {
                 Home::initialize(out, self.services, self.runtime, || {}, 0, false)
@@ -119,14 +125,24 @@ impl Navigation {
         if !redraw {
             return None;
         }
-        Some(unsafe { xp_app_home_band_replay(&*home, count, replay, true) })
+        Some(unsafe { delivery.replay(&home, count) as u8 })
     }
 }
 
 #[no_mangle]
 unsafe extern "C" fn xp_app_home_navigation_replay(
     nav: *const Navigation,
-    replay: *mut c_void,
+    slot: *const c_void,
+    signature: u32,
+    out: Raw,
 ) -> u8 {
-    unsafe { &*nav }.replay(replay).unwrap_or(0)
+    let delivery = Delivery {
+        slot,
+        signature,
+        visit: None,
+        context: ptr::null_mut(),
+        out,
+        repeat: false,
+    };
+    unsafe { &*nav }.replay(delivery).unwrap_or(0)
 }

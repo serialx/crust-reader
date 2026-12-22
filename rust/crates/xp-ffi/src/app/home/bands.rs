@@ -3,7 +3,10 @@ use super::{
     home_books, view, Bitmap, Command, GlyphTarget, Home, Paint, PaintContext, Rect, Resource,
     SceneView,
 };
-use crate::app::column_damage::History;
+use crate::app::{
+    column_damage::History,
+    scene::list::{Replay, Use},
+};
 use crate::{font_registry::Owner, ui_plan::files};
 use core::{
     ffi::{c_char, c_void},
@@ -20,22 +23,46 @@ struct Leaf {
     labels: [*const c_char; 4],
 }
 
+type Raw = *mut c_void;
+
+// Only the native list service constructs and reads the prefix, including
+// its mutable popup slots. The render lock pins both parts until forget.
+#[repr(C)]
+struct Receipt {
+    list: [core::mem::MaybeUninit<u32>; 13],
+    signature: u32,
+    count: u16,
+}
+
+const _: () = {
+    assert!(size_of::<Receipt>() <= size_of::<[Command; 2]>());
+    assert!(align_of::<Receipt>() <= align_of::<Command>());
+};
+
 extern "C" {
     fn xp_native_home_band_prepare(
         scene: *const SceneView,
         resources: *const Paint,
         owner: *const c_void,
-        receipt: *mut Command,
-        history: *mut c_void,
+        slot: Raw,
+        history: Raw,
         cut: *mut Command,
-    ) -> *mut c_void;
-    fn xp_native_home_restore_cover_underlay(owner: *const c_void);
+        replay: Replay,
+        signature: *mut u32,
+    ) -> Raw;
+    fn xp_native_home_current(owner: *const c_void, expected: Replay) -> *const c_void;
+    fn xp_native_home_restore_cover_underlay(slot: *const c_void);
     fn xp_native_home_band_forget(owner: *const c_void);
     fn xp_native_home_band_replay(
-        replay: *mut c_void,
+        slot: *const c_void,
+        signature: u32,
         scene: *const SceneView,
         resources: *const Paint,
-    ) -> u8;
+        visit: Use,
+        context: Raw,
+        out: Raw,
+        repeat: bool,
+    ) -> bool;
     fn xp_native_home_band_release(owner: *mut c_void);
 }
 
@@ -92,8 +119,20 @@ fn resources(bindings: &mut Bindings) -> Paint {
     }
 }
 
+// Check renderer identity before reading even the Home arena address.
+// Inlining this guard keeps the linked X3 Wi-Fi toast routes at their ceilings.
+#[inline(always)]
+unsafe fn current(owner: *const Home) -> Option<NonNull<Receipt>> {
+    let slot = NonNull::new(xp_native_home_current(owner.cast(), xp_home_replay).cast_mut())?;
+    (slot.as_ptr() == (*owner).receipt.get().cast()).then(|| slot.cast())
+}
+
 pub(super) fn restore_cover_underlay(home: &Home) {
-    unsafe { xp_native_home_restore_cover_underlay(ptr::from_ref(home).cast()) };
+    unsafe {
+        if let Some(slot) = current(home) {
+            xp_native_home_restore_cover_underlay(slot.as_ptr().cast());
+        }
+    }
 }
 
 pub(super) fn forget(home: &Home) {
@@ -104,7 +143,6 @@ pub(super) unsafe fn prepare(
     scene: &SceneView,
     original: &Paint,
     home: &Home,
-    receipt: *mut Command,
     history: &mut History,
     cut: *mut Command,
 ) -> Option<Presentation> {
@@ -112,56 +150,105 @@ pub(super) unsafe fn prepare(
         source: original.context,
         live: true,
     };
+    let slot = home.receipt.get().cast::<Receipt>();
     let native = NonNull::new(unsafe {
         xp_native_home_band_prepare(
             scene,
             &resources(&mut bindings),
             ptr::from_ref(home).cast(),
-            receipt,
+            slot.cast(),
             ptr::from_mut(history).cast(),
             cut,
+            xp_home_replay,
+            ptr::addr_of_mut!((*slot).signature),
         )
     })?;
+    ptr::addr_of_mut!((*slot).count).write(scene.command_count);
     Some(Presentation { native })
 }
 
-/// The render lock holds the Home visit and its last command arena throughout this callback.
 #[no_mangle]
-unsafe extern "C" fn xp_app_home_band_replay(
-    owner: *const Home,
-    count: u16,
-    replay: *mut c_void,
-    detached: bool,
-) -> u8 {
-    let home = unsafe { &*owner };
-    if detached {
-        home.release_masks();
+unsafe extern "C" fn xp_home_replay(
+    owner: Raw,
+    visit: Use,
+    context: Raw,
+    out: Raw,
+    repeat: bool,
+) -> bool {
+    if owner.is_null() || visit.is_some() != out.is_null() {
+        return false;
     }
-    let frame = unsafe { &mut *home.render.get() };
-    if usize::from(count) > frame.commands.len() {
-        return 0;
+    let Some(slot) = current(owner.cast()) else {
+        return false;
+    };
+    let receipt = slot.as_ptr();
+    let delivery = Delivery {
+        slot: receipt.cast(),
+        signature: (*receipt).signature,
+        visit,
+        context,
+        out,
+        repeat,
+    };
+    delivery.replay(&*owner.cast(), (*receipt).count)
+}
+
+struct Delivery {
+    slot: *const c_void,
+    signature: u32,
+    visit: Use,
+    context: Raw,
+    out: Raw,
+    repeat: bool,
+}
+
+impl Delivery {
+    unsafe fn replay(self, home: &Home, count: u16) -> bool {
+        let detached = !self.out.is_null();
+        if detached {
+            home.release_masks();
+        }
+        let frame = unsafe { &mut *home.render.get() };
+        if count == 0 || usize::from(count) > frame.commands.len() {
+            return false;
+        }
+        let scene = SceneView {
+            commands: frame.commands.as_ptr(),
+            text: ptr::null(),
+            interactions: ptr::null(),
+            generation: 1,
+            command_count: count,
+            text_len: 0,
+            interaction_count: 0,
+            refresh: 0,
+            reserved: 0,
+        };
+        let mut context = PaintContext {
+            state: &mut frame.paint,
+            identities: unsafe { &*home.identities.get() },
+            services: home.services,
+        };
+        let mut bindings = Bindings {
+            source: ptr::from_mut(&mut context).cast(),
+            live: !detached,
+        };
+        // A failed sleep copy can still supply one frozen plan. Both attempts
+        // resolve art from the same detached bindings, never the visit cache.
+        let paint = resources(&mut bindings);
+        let deliver = |repeat| {
+            xp_native_home_band_replay(
+                self.slot,
+                self.signature,
+                &scene,
+                &paint,
+                self.visit,
+                self.context,
+                self.out,
+                repeat,
+            )
+        };
+        (detached && self.repeat && deliver(true)) || deliver(false)
     }
-    let scene = SceneView {
-        commands: frame.commands.as_ptr(),
-        text: ptr::null(),
-        interactions: ptr::null(),
-        generation: 1,
-        command_count: count,
-        text_len: 0,
-        interaction_count: 0,
-        refresh: 0,
-        reserved: 0,
-    };
-    let mut context = PaintContext {
-        state: &mut frame.paint,
-        identities: unsafe { &*home.identities.get() },
-        services: home.services,
-    };
-    let mut bindings = Bindings {
-        source: ptr::from_mut(&mut context).cast(),
-        live: !detached,
-    };
-    unsafe { xp_native_home_band_replay(replay, &scene, &resources(&mut bindings)) }
 }
 
 unsafe extern "C" fn valid(ctx: *mut c_void, handle: u32, generation: u32) -> u8 {

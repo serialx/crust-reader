@@ -312,12 +312,11 @@ static bool other(void*, Source::Use, void*, DetachedRows* out, bool) {
 }
 
 static void handoffs() {
-  Source home{&renderer, replayHome};
+  Source home{&renderer, other};
   publish(&renderer, &home);
-  assert(replayHome(&renderer, nullptr, nullptr, nullptr, false));
-  assert(!replayHome(&home, nullptr, nullptr, nullptr, false));
-  home.replay = other;
-  assert(!replayHome(&renderer, nullptr, nullptr, nullptr, false));
+  assert(xp_native_home_current(&renderer, other) == &home);
+  assert(!xp_native_home_current(&home, other));
+  assert(!xp_native_home_current(&renderer, nullptr));
   for (bool current : {false, true}) {
     bool attempted = false;
     {

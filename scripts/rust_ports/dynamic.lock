@@ -6,6 +6,7 @@ Details.DetachedRows.prepare xp_details_prepare
 Details.DetachedRows.release xp_details_release
 Details.DetachedRows.releasePixels xp_details_release_pixels
 Details.PresentationSource.replay xp_details_replay
+Home.PresentationSource.replay xp_home_replay
 Hub.PresentationSource.replay xp_hub_replay
 Keyboard.DetachedRows.band xp_keyboard_band
 Keyboard.DetachedRows.prepare xp_keyboard_prepare

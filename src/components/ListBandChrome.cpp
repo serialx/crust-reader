@@ -31,19 +31,7 @@ extern "C" bool xp_app_home_record_art(void*, const XpHomeSleepArt*, const char*
 
 namespace {
 using Receipt = ListBandPresentation::Receipt;
-// UC8279d checks the uploaded pixels as well as the Home plan.
-struct HomeReceipt {
-  Receipt receipt;
-  uint32_t signature;
-};
-struct HomeReplay {
-  const Receipt& receipt;
-  uint32_t signature;
-  PresentationSource::Use use;
-  void* context;
-  DetachedRows* serial;
-  bool repeat;
-};
+static_assert(sizeof(Receipt) == 52 && alignof(Receipt) <= alignof(XpUiCommand));
 
 bool recordHomeArt(void* ctx, GfxRenderer& gfx, XpUiPlan* plan, const XpHomeSleepArt& art, const char* path,
                    const XpUiCommand& command, XpUiRect clip) {
@@ -111,62 +99,57 @@ bool homeSleepLeaf(void* owner, const XpUiCommand& cmd, SleepListLeaf& leaf) {
       return false;
   }
 }
-
-bool replayHome(void* owner, PresentationSource::Use use, void* context, DetachedRows* serial, bool repeat) {
-  auto* source = renderer.presentationSource();
-  if (!source || source->owner != owner || source->replay != replayHome) return false;
-  const auto& home = *reinterpret_cast<const HomeReceipt*>(source);
-  HomeReplay replay{home.receipt, home.signature, use, context, serial, repeat};
-  return xp_app_home_band_replay(owner, home.receipt.commands, &replay, serial != nullptr) != 0;
-}
 }  // namespace
 
-extern "C" uint8_t xp_native_home_band_replay(void* raw, const XpUiScene* scene, const XpUiPaint* resources) {
-  const auto& replay = *static_cast<HomeReplay*>(raw);
-  if (replay.serial && replay.repeat &&
-      captureSleepList(renderer, scene->commands, scene->command_count, replay.receipt, resources->context,
-                       homeSleepLeaf, *replay.serial))
-    return true;
+extern "C" const void* xp_native_home_current(const void* owner, XpSplashReplay expected) {
+  const auto* source = renderer.presentationSource();
+  return source && source->owner == owner && source->replay == expected ? source : nullptr;
+}
+
+extern "C" bool xp_native_home_band_replay(const void* slot, uint32_t signature, const XpUiScene* scene,
+                                           const XpUiPaint* resources, XpSplashUse use, void* context,
+                                           DetachedRows* serial, bool repeat) {
+  const auto& receipt = *static_cast<const Receipt*>(slot);
+  if (repeat)
+    return captureSleepList(renderer, scene->commands, scene->command_count, receipt, resources->context, homeSleepLeaf,
+                            *serial);
   auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, *scene);
   if (!frame) return false;
-  frame->replay(replay.receipt);
+  frame->replay(receipt);
   UiPlanMetrics metrics(renderer.getFontMap().raw());
   if (!frame->prepare(*resources, freezeHome, true)) return false;
-  const bool samePlan = replay.signature && replay.signature == frame->homePlanSignature();
+  const bool samePlan = signature && signature == frame->homePlanSignature();
   if (!samePlan && !frame->reproducesOriginal()) return false;
-  return ListBandPresentation::deliver(std::move(frame), replay.use, replay.context, replay.serial);
+  return ListBandPresentation::deliver(std::move(frame), use, context, serial);
 }
 
 namespace {
 class HomeNavigation final : public NavigationList {
  public:
-  HomeNavigation(const HomeReceipt& home, const void* widths)
-      : NavigationList(::renderer, home.receipt),
-        navigation(xp_app_home_navigation_take(home.receipt.source.owner, widths)),
-        signature(home.signature) {}
+  HomeNavigation(const Receipt& home, const void* widths, uint32_t signature)
+      : NavigationList(::renderer, home),
+        navigation(xp_app_home_navigation_take(home.source.owner, widths)),
+        signature(signature) {}
   ~HomeNavigation() override { xp_app_home_navigation_drop(navigation); }
 
  private:
   void* navigation;
   const uint32_t signature;
   bool rebuild(DetachedRows& rows) override {
-    HomeReplay replay{receipt, signature, nullptr, nullptr, &rows, false};
-    return navigation && xp_app_home_navigation_replay(navigation, &replay);
+    return navigation && xp_app_home_navigation_replay(navigation, &receipt, signature, &rows);
   }
 };
 }  // namespace
 
-extern "C" void xp_native_home_band_handoff(const void* owner, const void* widths) {
-  const auto* source = renderer.presentationSource();
-  if (source && source->owner == owner && source->replay == replayHome)
-    NavigationList::handoff(renderer,
-                            new (std::nothrow) HomeNavigation(*reinterpret_cast<const HomeReceipt*>(source), widths));
+extern "C" void xp_native_home_band_handoff(const void* slot, const void* widths, uint32_t signature) {
+  const auto& home = *static_cast<const Receipt*>(slot);
+  NavigationList::handoff(renderer, new (std::nothrow) HomeNavigation(home, widths, signature));
 }
 
-extern "C" void xp_native_home_restore_cover_underlay(const void* owner) {
+extern "C" void xp_native_home_restore_cover_underlay(const void* slot) {
   const auto* source = renderer.presentationSource();
-  if (!source || source->owner != owner || source->replay != replayHome) return;
-  const auto& receipt = *reinterpret_cast<const Receipt*>(source);
+  if (!source || source != slot) return;
+  const auto& receipt = *static_cast<const Receipt*>(slot);
   const auto first = receipt.popups[0];
   const auto second = receipt.popups[1];
   receipt.popups[0] = {};
@@ -241,17 +224,17 @@ void ListBandPresentation::homeWindow(void* history) {
 }
 
 extern "C" void* xp_native_home_band_prepare(const XpUiScene* scene, const XpUiPaint* resources, void* owner,
-                                             XpUiCommand* receiptStorage, void* history, XpUiCommand* cut) {
+                                             void* slot, void* history, XpUiCommand* cut, XpSplashReplay replay,
+                                             uint32_t* signature) {
   auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, *scene);
   if (!frame) return nullptr;
-  static_assert(sizeof(HomeReceipt) <= 2 * sizeof(XpUiCommand) && alignof(HomeReceipt) <= alignof(XpUiCommand));
-  auto* home = ::new (receiptStorage) HomeReceipt{{{owner, replayHome}, {}, 0, scene->command_count}, 0};
-  frame->record(home->receipt);
+  auto* receipt = ::new (slot) Receipt{{owner, replay}, {}, 0, scene->command_count};
+  frame->record(*receipt);
   frame->homeTitle = cut;
   if (!frame->prepare(*resources, freezeHome, true) || !frame->install()) return nullptr;
   if (cut) cut->generation = fontTableGeneration.load(std::memory_order_acquire);
   frame->homeTitle = nullptr;
-  home->signature = frame->homePlanSignature();
+  *signature = frame->homePlanSignature();
   frame->homeWindow(history);
   return frame.release();
 }

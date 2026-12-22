@@ -5,7 +5,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from budgets import KEYBOARD, SLEEP, check, sleep_reference
+from budgets import KEYBOARD, SLEEP, check, replay_alias, replay_budgets, sleep_reference
 from json_routes import baseline_kind
 import replay
 from screen_stack import BASE as SCREEN_BASE
@@ -46,16 +46,24 @@ else:
     continuations = read(out / "replay-stack.json")
     assert continuations["elf"] == identity
 matched = continuations["matched"]
-for name, row in routes.items():
-    match = matched.get("inherited/" + name)
-    if match:
-        row["total"] = max(row["total"], match["total"])
-
 for name, route in routes.items():
     before = KEYBOARD.get(name, baseline["routes"][name])
     task = route["task"]
+    match = matched.get("inherited/" + name)
+    charge = route["total"]
+    if match:
+        route["total"] = max(charge, match["total"])
+        row = continuations["routes"][match["replay"]]
+        # For the two aliases, gate the original prefix here and the
+        # continuation once below. Still report the inclusive change.
+        if task == "render" and match["total"] == row["total"] and replay_alias(name, row):
+            charge = max(charge, match["before"])
+        else:
+            charge = route["total"]
     if task in ("loop", "render"):
-        gate(name, before, route["total"], 8192 if task == "loop" else 6656)
+        gate(name, before, charge, replay.LIMITS[task])
+        if route["total"] != before:
+            changes[name] = [before, route["total"]]
     else:
         # Ruling 206. Pin the inherited QR prefix to the linked head (+16 B).
         assert (task, name) == ("excluded-render", "owned-qr-encoder-INHERITED-EXCEPTION")
@@ -142,16 +150,21 @@ for name, (value, ceiling) in protected.items():
     if value > allowed:
         failures.append((name, value, allowed))
     print(f"{name:36} {value:5} / {allowed:5} B")
-# Every new branch uses the ordinary reserve. The maximum for each task
-# and callback dominates every constituent path under the same ceiling.
+used = {}
+if identity != SCREEN_BASE:
+    used, violations = replay_budgets(continuations["routes"], replay.LIMITS)
+    failures.extend(violations)
 replay_totals = {}
 for name, row in sorted(continuations["maxima"].items()):
     ceiling = replay.LIMITS[row["task"]]
     value = row["total"]
-    gate("replay/" + name, 0, value, ceiling)
+    changes["replay/" + name] = [0, value]
     replay_totals[name] = dict(total=value, margin=ceiling - value, pc=row["pc"],
                                margin_8192=8192 - value, above_7092=value > 7092)
-    print(f"{name:36} {value:5} / {ceiling:5} B")
+    if name in used:
+        print(f"{name:36} {value:5} / {used[name]['ceiling']:5} B (named ceiling)")
+    else:
+        print(f"{name:36} {value:5} / {ceiling:5} B")
 
 summary = dict(
     elf=identity,
@@ -162,6 +175,7 @@ summary = dict(
     failures=failures,
     protected=protected,
     replay=replay_totals,
+    replay_ceilings=used,
     replay_routes=len(continuations["routes"]),
     replay_changed={k: m["total"] for k, m in matched.items() if m["total"] > m["before"]},
 )

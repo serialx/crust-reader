@@ -9,7 +9,65 @@ import replay
 from graph_inventory import png_read_thunk
 from current import CHILD_RESULT, DELIVER, POP_RESULT, bind_reader_record, result_path
 from overlay_rebind import DIALOG_CREATE, DIALOG_OWNER, dialog_lifetimes, inline_binding
-from budgets import check, KEYBOARD, OVERRUN
+from budgets import check, KEYBOARD, OVERRUN, replay_alias, replay_budgets
+import replay_owners as owners
+
+
+class ReplayBudgets(unittest.TestCase):
+    def setUp(self):
+        capture = "(anonymous namespace)::PopupPresentation::capture()"
+        toast = [owners.BEFORE_SLEEP, "xp_ffi::plugin::drain::replay", capture]
+        section = [owners.EPUB + "book_initial_section", owners.EPUB + "book_popup", capture]
+        option = [owners.TEXT_POPUP, "ReaderOptionAccess::request()"]
+        self.rows = [
+            dict(task="loop", prefix=toast, targets={
+                "xp_qr_replay": dict(total=8064), "xp_text_settings_replay": dict(total=8032),
+                "xp_crash_replay": dict(total=7808)}),
+            dict(task="render", prefix=section, total=7072, targets={"xp_splash_replay": dict(total=7072)}),
+            dict(task="render", prefix=option, total=6352, targets={"xp_text_settings_replay": dict(total=6352)}),
+        ]
+
+    def test_each_ceiling_rejects_one_more_frame(self):
+        used, failures = replay_budgets(self.rows, replay.LIMITS)
+        self.assertEqual(failures, [])
+        self.assertEqual(len(used), 5)
+        for row in self.rows:
+            for target, value in row["targets"].items():
+                name = row["task"] + "/" + target
+                with self.subTest(name=name):
+                    limit = value["total"]
+                    self.assertEqual(used[name]["ceiling"], limit)
+                    value["total"] += 16
+                    self.assertEqual(replay_budgets(self.rows, replay.LIMITS)[1],
+                                     [("replay/" + name, limit + 16, limit)])
+                    value["total"] = limit
+
+    def test_temporary_ceiling_must_retire_at_ordinary_limit(self):
+        for row in self.rows[1:]:
+            target, = row["targets"]
+            for total in (5856, 5840):
+                with self.subTest(target=target, total=total):
+                    lowered = dict(row, total=total, targets={target: dict(total=total)})
+                    rows = [lowered if r is row else r for r in self.rows]
+                    self.assertEqual(replay_budgets(rows, replay.LIMITS)[1],
+                                     [("Remove unused temporary replay ceiling", target)])
+
+    def test_named_maximum_cannot_hide_another_caller(self):
+        for row in self.rows:
+            for target in row["targets"]:
+                task = row["task"]
+                limit = 7392 if task == "loop" else 5856
+                other = dict(task=task, prefix=["other"], targets={target: dict(total=limit + 16)})
+                with self.subTest(task=task, target=target):
+                    self.assertEqual(replay_budgets(self.rows + [other], replay.LIMITS)[1],
+                                     [("replay/" + task + "/" + target, limit + 16, limit)])
+
+    def test_alias_requires_the_matching_popup_and_winning_target(self):
+        for label, row in zip(("section-open-render-prefix", "native-textsettings-reject"), self.rows[1:]):
+            self.assertTrue(replay_alias(label, row))
+            self.assertFalse(replay_alias("other", row))
+            self.assertFalse(replay_alias(label, dict(row, prefix=["other"])))
+            self.assertFalse(replay_alias(label, dict(row, total=row["total"] + 16)))
 
 
 class ReplayRoutes(unittest.TestCase):

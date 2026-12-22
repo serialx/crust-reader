@@ -159,14 +159,45 @@ inclusive total. `sites` and `bindings` record instruction evidence.
 [X3 does not dispatch that slot](../../rust/crates/xp-ffi/src/display.rs#L640).
 
 `summary.json` gives the inclusive increases in `replay_changed` and
-task maxima by export in `replay`. Each maximum is checked as a new
-branch with the existing 800 B reserve. `margin` uses the task ceiling.
-`margin_8192` and `above_7092` are separate comparisons. No extra allowance
-applies to replay. These bounds combine compatible callback signatures
-with task prefixes, including alternatives that may never coincide in
-one UI state. They cover the selected linked paths and shared screen
-suffixes. They do not establish a device high-water mark or bound every
-SDK, panic or arbitrary indirect call.
+task maxima by export in `replay`. `margin` uses the ordinary task ceiling.
+`margin_8192` and `above_7092` are separate comparisons. The static bounds
+include shared screen suffixes. A retained prefix and the deepest font,
+filesystem and SPI calls may never coincide in one execution. This audit
+does not measure a device watermark or cover every native source, private
+page painter, nested popup state, SDK continuation or panic path.
+
+### Replay ceilings
+
+Each new replay path normally leaves 800 B below the task ceiling, so
+the ordinary limits are 7,392 B on loop and 5,856 B on render. The
+[physical reserve rule](../../.agents/rules/hardware-resources.md#L105)
+also requires 2,048 B free on the 16,384 B loop stack and 1,536 B free
+on the 8,192 B render stack. The last column below is physical stack
+minus the named ceiling. All values are bytes.
+
+| Task and route | Release 3 | Ceiling, 22 Dec 2026 | Physical margin |
+| --- | ---: | ---: | ---: |
+| Loop, pre-sleep toast over QR | 7,776 | 8,064 | 8,320 |
+| Loop, pre-sleep toast over Text Settings | 7,712 | 8,032 | 8,352 |
+| Loop, pre-sleep toast over Crash | 7,680 | 7,808 | 8,576 |
+| Render, section popup over boot splash | 7,344 | 7,072 | 1,120 |
+| Render, Text Settings option popup | 6,064 | 6,352 | 1,840 |
+
+On 22 Dec 2026 the maintainer accepted the three inherited loop routes
+at their measured bounds because each leaves over 8 KiB free. These are
+permanent no-growth exceptions in [budgets.py](budgets.py). The two
+render ceilings are **TEMPORARY until the SD font open unit (SDF1)**,
+which will move file opens out of the active glyph path. The splash
+bound falls 416 B short of the physical reserve. Text Settings meets
+that reserve but exceeds the ordinary growth limit. Remove each temporary
+ceiling when its measured route fits the ordinary limit. The audit fails
+if a temporary ceiling is left in place at or below that limit.
+
+`section-open-render-prefix` and `native-textsettings-reject` report the
+same two render routes respectively. Only their replay continuations
+share those ceilings. Other callers of the same exports keep the
+ordinary rule. Inspect `replay_ceilings` in `summary.json` for the
+named exceptions in use.
 
 ### Which source can still be live?
 

@@ -24,8 +24,8 @@ def check_sources(root=ROOT, manifest=MANIFEST):
     # boot/view.rs:40-77,110-134 emits clear, logo and three centered
     # TextHandles. scene.rs:78-96 defaults max_lines to zero. Neither the
     # wire loan nor draw.rs:131-144 changes anything but the translated rect.
-    # list.rs:147-166 retries the same scene. ui_plan.rs:1568-1580 forwards
-    # the command to splash.rs:78-129, which paints the logo separately.
+    # list.rs:150-169 retries the same scene. ui_plan.rs:1568-1580 forwards
+    # the command to splash.rs:78-137, which paints the logo separately.
     lines = [line.split() for line in manifest.read_text().splitlines()]
     require(all(len(row) == 2 for row in lines) and len({row[1] for row in lines}) == len(lines) == 15,
             "Incomplete splash text dependencies")
@@ -87,7 +87,7 @@ def paint_paths(direct, blocks, traces, terminal, descend):
     # Retain all paint_styled screen suffixes via their maximum, including
     # bitmap diagnostics and inflate. Also follow the plan's actual callbacks
     # and allocations. Width measurement need not leave the glyph resident.
-    # list.rs:258 starts file metrics only after layout. font_registry.rs:
+    # list.rs:262 starts file metrics only after layout. font_registry.rs:
     # 258-284 can open a cold face both during lookup and at placement.
     metric = terminal(METRIC)
     require(metric and "xp_native_sd_file_open" in metric[0], "Review SD metric open suffix")

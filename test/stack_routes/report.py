@@ -154,6 +154,12 @@ used = {}
 if identity != SCREEN_BASE:
     used, violations = replay_budgets(continuations["routes"], replay.LIMITS)
     failures.extend(violations)
+    # A target can fail on multiple prefixes. Identify each in the
+    # replay-stack.json inventory, including smaller failures below its peak.
+    if violations:
+        for index, row in enumerate(continuations["routes"]):
+            for name, total, limit in replay_budgets([row], replay.LIMITS)[1]:
+                print(f"FAIL {name} {total} > {limit} B at replay-stack.json routes[{index}] pc={row['pc']}")
 replay_totals = {}
 for name, row in sorted(continuations["maxima"].items()):
     ceiling = replay.LIMITS[row["task"]]

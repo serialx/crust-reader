@@ -53,6 +53,7 @@ class SplashText(unittest.TestCase):
             for path, old, new in (
                 ("xp-ui/src/boot/view.rs", "font,\n            style,", "font,\n            style, max_lines: 2,"),
                 ("xp-ffi/src/app/startup/splash.rs", "resource: Some(record)", "resource: Some(other)"),
+                ("xp-ffi/src/app/scene/list.rs", "for retry in [false, true]", "for retry in [true]"),
             ):
                 file = root / "rust/crates" / path
                 original = file.read_text()

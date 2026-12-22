@@ -9,9 +9,10 @@ Confirm until the transfer has ended, and compares them with the step 31
 native browser (cf3fec430). For a book that is the download picture, one
 progress picture and the reloaded list. No device, account or public
 network is used. The credentials are synthetic. Use eink-qemu 0.10.1 or
-later. Run all cases alone with both emulator slots and no build.
+later. Run all cases alone with all three emulator slots and no build.
 """
 import argparse
+import errno
 import io
 import json
 import os
@@ -47,6 +48,21 @@ CASES = {
     'cancel': (2, 5),
     'failed': (2, 2),
 }
+# The port is stored in opds.json. Keep it fixed so both sides have equal
+# file sizes and comparable heap readings.
+DEFAULT_PORT = 18080
+PORT_ENV = 'OPDS_PORT'
+
+
+def resolve_port(port=None):
+    raw = port if port is not None else os.environ.get(PORT_ENV, DEFAULT_PORT)
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f'OPDS port must be an integer, got {raw!r}') from None
+    if not 1 <= value <= 65535:
+        raise ValueError(f'OPDS port must be between 1 and 65535, got {value}')
+    return value
 
 
 def feed(case):
@@ -154,7 +170,7 @@ def wait_for_download_paint(log):
     raise RuntimeError('Missing download paint before the book reply')
 
 
-def serve(case, calls, epub, monitor, log):
+def serve(case, calls, epub, monitor, log, port=DEFAULT_PORT):
     class Server(HTTPServer):
         # BaseServer otherwise only prints handler exceptions on its thread.
         error = None
@@ -205,7 +221,14 @@ def serve(case, calls, epub, monitor, log):
         def log_message(self, *args):
             pass
 
-    server = Server(('127.0.0.1', 0), Handler)
+    try:
+        server = Server(('127.0.0.1', port), Handler)
+    except OSError as exc:
+        if exc.errno == errno.EADDRINUSE:
+            raise RuntimeError(
+                f'OPDS fixture port {port} on 127.0.0.1 is busy (address already in use); '
+                f'stop the process using it or choose another port with --port or {PORT_ENV}') from exc
+        raise RuntimeError(f'Cannot bind OPDS fixture server on 127.0.0.1:{port}: {exc}') from exc
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
@@ -242,12 +265,13 @@ def network_env(case, port):
     return env
 
 
-def run(build, identity, out, machine, dark, case, gdb):
+def run(build, identity, out, machine, dark, case, gdb, port=None):
     """Returns the refreshes while Details opens and from its Confirm to
     the end of the transfer."""
     version = identity.get('release_version', '')
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version) or tuple(map(int, version.split('.'))) < (0, 10, 1):
         raise ValueError(f'OPDS requires eink-qemu 0.10.1 or later for guest-http, got {version or "unknown"}')
+    port = resolve_port(port)
     out.mkdir(parents=True, exist_ok=False)
     config = out / 'config'
     config.mkdir()
@@ -265,9 +289,9 @@ def run(build, identity, out, machine, dark, case, gdb):
         monitor = Path(tmp) / 'clock.sock'
         if case == 'cancel':
             cmd += ['--qemu-arg=-qmp', f'--qemu-arg=unix:{monitor},server=on,wait=off']
-        server = serve(case, calls, epub, monitor, out / 'run.log')
+        server = serve(case, calls, epub, monitor, out / 'run.log', port)
         try:
-            entry = dict(name='Local Books', url=f'http://10.0.2.2:{server.server_port}/opds')
+            entry = dict(name='Local Books', url=f'http://10.0.2.2:{port}/opds')
             if case == 'sign-in':
                 entry.update(username='reader', password='fixture')
             capture.save(config / 'opds.json', dict(servers=[entry]))
@@ -275,7 +299,7 @@ def run(build, identity, out, machine, dark, case, gdb):
                 cmd += ['--put', f'{path}=/.crosspoint']
             with (out / 'run.log').open('w') as log, (out / 'stderr.log').open('w') as err:
                 code = fault.run_with_breakpoint(cmd, build, out, log, err, gdb, 'wifi-scan',
-                                                 env=network_env(case, server.server_port))
+                                                 env=network_env(case, port))
         finally:
             server.shutdown()
             server.server_close()
@@ -307,9 +331,16 @@ def main():
     p.add_argument('--dark', nargs='+', type=int, choices=[0, 1], default=[0, 1])
     p.add_argument('--cases', nargs='+', choices=list(CASES), default=list(CASES))
     p.add_argument('--report', action='store_true', help='print the counts without comparing them')
+    p.add_argument('--port', type=int, default=None,
+                   help=f'fixed host port for the fixture server '
+                        f'(default: ${PORT_ENV} or {DEFAULT_PORT})')
     p.add_argument('--gdb', type=Path,
                    default=Path.home() / '.platformio/packages/tool-riscv32-esp-elf-gdb/bin/riscv32-esp-elf-gdb')
     args = p.parse_args()
+    try:
+        port = resolve_port(args.port)
+    except ValueError as exc:
+        p.error(str(exc))
     identity = json.loads(args.emulator_identity.read_text())
     for key in ['cli', 'qemu']:
         if capture.sha(identity[key]) != identity[key + '_sha256']:
@@ -320,7 +351,7 @@ def main():
         for machine in args.machines:
             for dark in args.dark:
                 name = f'{case}-{machine}-d{dark}'
-                counts = run(build, identity, args.out.resolve() / name, machine, dark, case, args.gdb)
+                counts = run(build, identity, args.out.resolve() / name, machine, dark, case, args.gdb, port)
                 print(f'{name}: refreshes while Details opens {counts[0]}, from Confirm {counts[1]}'
                       f' (cf3fec430: {CASES[case][0]}, {CASES[case][1]})', flush=True)
                 failed |= not args.report and counts != CASES[case]

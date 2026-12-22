@@ -435,8 +435,12 @@ not mean no refresh. The full raw evidence is retained for that distinction.
 The screen groups stage the browser's states without a network. The
 `opds_download.py` test runs real transfers instead. The emulator joins its
 first open virtual AP; the test serves a synthetic feed, book and cover on
-a free port on `127.0.0.1` (`10.0.2.2` in the guest) and replays
-`opds_download.steps`.
+fixed port `18080` on `127.0.0.1` (`10.0.2.2` in the guest) and replays
+`opds_download.steps`. The port is stored in `opds.json`, so parent and
+candidate use the same fixed port and have equal file lengths and comparable
+heap readings. Pass `--port PORT` or set `OPDS_PORT` when the default port is
+taken. A busy port fails with a clear error and never falls back to a random
+port.
 It counts the panel refreshes while Details opens and from Confirm on Details
 until the transfer has ended. It compares both counts with the step 31 native
 browser (`cf3fec430`), on X3 and X4 in both polarities:

@@ -1,0 +1,191 @@
+"""Keep the selector's host-only exclusions independent of the build and capture inputs."""
+import json
+import posixpath
+from pathlib import Path
+import re
+import unittest
+
+import select_cases as plan
+
+ROOT = plan.HERE.parents[1]
+COVERAGE = json.loads((plan.HERE / 'coverage.json').read_text())
+
+
+class ReachTests(unittest.TestCase):
+    def test_excluded_inputs_still_get_guards_and_rotation(self):
+        paths = {'AGENTS.md', '.agents/rules/testing-debugging.md', 'docs/crust-differences.md',
+                 'test/stack_routes/linked.py', 'test/replay_ownership/h10/probe.rs',
+                 'test/ui_network/usb_effects.rs', 'scripts/rust_ports/policy.txt',
+                 'scripts/rust_ports/ports.lock', 'scripts/rust_size.py'}
+        self.assertTrue(all(map(plan.host_only, paths)))
+        result = plan.select(paths, [plan.mapped_groups(COVERAGE)], 38)
+        self.assertEqual(result, plan.select(set(), [{}, {}], 38))
+        # A real map always takes precedence over the exclusion list.
+        _, parts = plan.select(paths, [{'AGENTS.md': ['files']}], 38)
+        self.assertIn('x3-o0-d0-files', parts['reachable'])
+
+    def test_shared_and_unknown_inputs(self):
+        mapped = plan.mapped_groups(COVERAGE)
+        for path in ['test/ui_screens/README.md', 'test/ui_screens/firmware/UiOracleEntry.cpp',
+                     'test/ui_updates/UiUpdateOracle.cpp', 'test/ui_updates/oracle_flags.py',
+                     'test/panel_reference/reference.py', 'test/image_golden/corpus.tar.gz',
+                     'test/xtc_diff/generate.py', 'scripts/generate_device_control_fixtures.py',
+                     'src/activities/ActivityManager.cpp', 'lib/GfxRenderer/GfxRenderer.h',
+                     'rust/crates/xp-ffi/src/app/scene/list.rs', 'scripts/rust_display_features.py',
+                     'rust/crates/xp-ui/src/keyboard/owner/tests.rs']:
+            with self.subTest(path=path):
+                self.assertFalse(plan.host_only(path))
+                full, _ = plan.select({path}, [mapped], 38, [path + '=none'])
+                self.assertIn('shared inputs', full)
+        for path in ['test/new_suite/main.rs', 'scripts/new.py', 'rust/Cargo.lock', 'src/new.cpp']:
+            full, _ = plan.select({path}, [mapped], 38)
+            self.assertIn('unknown reach', full)
+
+    def test_modules_are_independent_and_resolve(self):
+        seen = set()
+        for module in COVERAGE['modules']:
+            with self.subTest(module=module['module']):
+                self.assertTrue(module['paths'])
+                self.assertRegex(module['reason'], r':\d+')
+                self.assertNotEqual(bool(module.get('full')), bool(module.get('groups')))
+                for path in module['paths']:
+                    self.assertNotIn(path, seen)
+                    self.assertFalse(plan.host_only(path))
+                    seen.add(path)
+                full, _ = plan.select(set(module['paths']), [plan.mapped_groups(COVERAGE)], 38)
+                if module.get('full'):
+                    self.assertIn('shared inputs', full)
+                else:
+                    self.assertIsNone(full)
+
+    def test_local_module_supplements_old_maps(self):
+        path = 'rust/crates/xp-ffi/src/app/updates/manifest.rs'
+        full, parts = plan.select({path}, [{path: ['bookmarks']}, {}, plan.mapped_groups(COVERAGE)], 38)
+        self.assertIsNone(full)
+        names = set(parts['reachable'] + parts['guard'])
+        for group in ['bookmarks', 'fixture-upd-font-2-theme3', 'update/', 'web/']:
+            self.assertTrue(plan.inventory()[group] <= names)
+        self.assertTrue(parts['slice'])
+
+
+# These are host-only references inside otherwise shared source files.
+# A second reference or a change to its guard needs a fresh review.
+CONDITIONAL = {
+    'rust/crates/xp-ffi/src/app/usb.rs': ('#[cfg(feature = "app-test")]', 'test/ui_network/usb_effects.rs'),
+    'rust/crates/xp-ffi/src/app/mod.rs': ('#[cfg(feature = "web-session-test")]', 'test/web_wire/resources.rs'),
+    'rust/crates/xp-ffi/include/xp_app.h': ('#ifdef XP_APP_TEST', 'test/ui_runtime/scene_paint_oracle.inc'),
+}
+TEST_MODULES = {
+    'tests.rs': ('lib.rs', 'tests'), 'utility/tests.rs': ('utility/mod.rs', 'tests'),
+    'text_settings/tests.rs': ('text_settings/mod.rs', 'tests'), 'boot/tests.rs': ('boot/mod.rs', 'tests'),
+    'updates/abi.rs': ('updates/mod.rs', 'abi'), 'updates/tests.rs': ('updates/mod.rs', 'tests'),
+}
+
+
+def check_includes(path, text):
+    if path in CONDITIONAL:
+        guard, target = CONDITIONAL[path]
+        if text.count(target) != 1 or not re.search(re.escape(guard) + r'\s+[^\n]*' + re.escape(target), text):
+            raise ValueError(f'Review conditional input in {path}')
+        text = text.replace(target, '')
+    # Also inspect file names passed via concat!(env!("CARGO_MANIFEST_DIR"), ...).
+    for match in re.finditer(r'(?:#\s*include|include(?:_str|_bytes)?!|#\[path\s*=)([^;\n]*)', text):
+        for literal in re.findall(r'["<]([^">]+)[">]', match[1]):
+            target = re.sub(r'^(?:/|\.\.?/)+', '', literal)
+            relative = posixpath.normpath(posixpath.join(posixpath.dirname(path), literal))
+            local = '"' in match[1] and (ROOT / relative).is_file()
+            if plan.host_only(target) or (local and plan.host_only(relative)):
+                raise ValueError(f'{path} reads excluded input {target}')
+
+
+def check_reader(path, text):
+    # Match both "test/stack_routes/foo" and root / "test" / "stack_routes" / name.
+    names = plan.HOST_SUITES | {Path(p).name for p in plan.HOST_FILES}
+    for name in names:
+        if re.search(rf"""["'/]{re.escape(name)}["'/]""", text):
+            raise ValueError(f'{path} references excluded input {name}')
+    for script in plan.HOST_FILES:
+        if script.endswith('.py') and re.search(rf'\b(?:import|from) (?:scripts\.)?{Path(script).stem}\b', text):
+            raise ValueError(f'{path} imports {script}')
+    # Error messages point to the guide. Fixture writers create private copies on the test card.
+    for line in text.splitlines():
+        if '.md' not in line or '.md5(' in line or '.write_text(' in line:
+            continue
+        if 'docs/contributing/rust.md' in line and ('fail(' in line or 'raise FileNotFoundError(' in line):
+            continue
+        raise ValueError(f'Review Markdown dependency in {path}: {line}')
+
+
+class BuildInputTests(unittest.TestCase):
+    def test_native_and_rust_includes(self):
+        guarded = set()
+        for path, (owner, module) in TEST_MODULES.items():
+            src = ROOT / 'rust/crates/xp-ui/src'
+            self.assertIn('#[cfg(test)]\nmod ' + module + ';', (src / owner).read_text())
+            guarded.add(src / path)
+        for directory in ['src', 'lib', 'rust/crates', 'test/ui_screens/firmware', 'test/ui_updates/UiUpdateOracle.cpp']:
+            base = ROOT / directory
+            for path in [base] if base.is_file() else base.rglob('*'):
+                if path in guarded or path.suffix not in {'.cpp', '.c', '.cc', '.h', '.hpp', '.inc', '.rs', '.html'}:
+                    continue
+                text = path.read_text(errors='replace')
+                if path.name == 'UiUpdateOracle.cpp' or any(token in text for token in ('test/', '.md', 'scripts/')):
+                    check_includes(path.relative_to(ROOT).as_posix(), text)
+
+    def test_new_dependency_is_rejected(self):
+        for line in ['#include "../test/stack_routes/new.h"', 'include_bytes!("../../docs/new.md")',
+                     '#[path = "../../../test/ui_network/new.rs"]', '<!--#include file="../test/boot_ui/page" -->']:
+            with self.assertRaises(ValueError):
+                check_includes('source', line)
+        with self.assertRaises(ValueError):
+            check_includes('test/ui_updates/UiUpdateOracle.cpp', '#include "scripted.inc"')
+        for line in ['open("test/stack_routes/linked.py")', 'root.join("docs/new.md")',
+                     '(root / "scripts" / "rust_ports" / "policy.txt").read_text()', 'import rust_size']:
+            with self.assertRaises(ValueError):
+                check_reader('build', line)
+        with self.assertRaises(ValueError):
+            check_includes('rust/crates/xp-ffi/src/app/usb.rs', '#[path = "../../../../../test/ui_network/usb_effects.rs"]')
+
+    def test_cargo_targets(self):
+        for manifest in [ROOT / 'rust/Cargo.toml', *(ROOT / 'rust/crates').rglob('Cargo.toml')]:
+            section = ''
+            for line in manifest.read_text().splitlines():
+                if line.startswith('['):
+                    section = line
+                if not line.startswith('#') and section not in ('[[test]]', '[[example]]'):
+                    check_reader(manifest, line)
+
+    def test_build_and_fixture_readers(self):
+        ini = (ROOT / 'platformio.ini').read_text()
+        oracle = (plan.HERE / 'README.md').read_text().split('### Local activity-entry fixtures')[1].split('```')[1]
+        self.assertEqual(set(re.findall(r'test/[\w./-]+', oracle + ini)),
+                         plan.ORACLE_INPUTS | {'test/ui_screens/firmware/UiOracleEntry.cpp',
+                                               'test/ui_screens/firmware/UiOracleOverride.h'})
+        config = ini + oracle
+        for target in plan.ORACLE_INPUTS:
+            config = config.replace(target, '')
+        check_reader('PlatformIO', re.sub(r'(?m)^\s*[;#].*$', '', config))
+        scripts = set(re.findall(r'(?:pre|post):([\w./-]+\.py)', ini + oracle))
+        scripts.update(['scripts/branding.py', 'scripts/rust_display_features.py', 'scripts/rust_sysroot.py',
+                        'scripts/generate_device_control_fixtures.py', 'test/xtc_diff/generate.py',
+                        'lib/EpdFont/scripts/fontconvert_sdcard.py', 'scripts/vendor/rjsmin.py',
+                        'scripts/vendor/rcssmin.py', 'scripts/screenshot_chunks.py'])
+        readers = [ROOT / path for path in scripts]
+        readers.extend(m.with_name('build.rs') for m in (ROOT / 'rust/crates').rglob('Cargo.toml')
+                       if m.with_name('build.rs').exists())
+        for folder in (plan.HERE, ROOT / 'test/panel_reference'):
+            readers.extend(p for p in folder.glob('*.py') if not p.name.startswith('test_') and p.name != 'select_cases.py')
+        for path in readers:
+            self.assertFalse(plan.host_only(path.relative_to(ROOT).as_posix()))
+            text = path.read_text()
+            if path.name == 'check_rust_ports_build.py':
+                self.assertIn('env.Requires(program, check)', text)
+                self.assertIn('env.Depends(\n        check,', text)
+                # These six arguments belong to the checker exclusively.
+                for name in sorted(plan.HOST_FILES, key=len, reverse=True):
+                    if name.startswith('scripts/rust_ports/'):
+                        self.assertEqual(text.count(Path(name).name), 1)
+                        text = text.replace(Path(name).name, '')
+            check_reader(path, text)
+        self.assertNotRegex((ROOT / 'scripts/build_rust.py').read_text() + ini + oracle,
+                            r'app-test|web-session-test|XP_APP_TEST')

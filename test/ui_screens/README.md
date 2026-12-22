@@ -355,6 +355,68 @@ custom sleep, plugin, OPDS search, clock and web fixtures for these.
 They can require separate instrumented images. Inventory new supplements
 before selecting. Report unavailable fixtures and missing probes as gaps.
 
+### Build inputs and exclusions
+
+The planner adds the current [coverage map](coverage.json) to both Git
+maps. Its `modules` entries keep caller evidence for shared and retired
+paths. A trailing `*` selects a group prefix, a trailing `/` selects a
+supplement family and `full` covers every case. The paths are exact, so
+a new module file still needs review. Module references to `app/` are
+relative to `rust/crates/xp-ffi/src/`. A shared input and an unknown path
+are separate reasons for full coverage.
+
+[The host-only list](select_cases.py) suppresses only the unknown-path
+fallback. It cannot subtract mapped groups, guards, rotation or required
+host checks. These rules assume the checked-in build and the
+[documented oracle profile](#local-activity-entry-fixtures). Review any
+additional local scripts, includes and external runner fixtures separately.
+
+- Root, docs, .agents and scripts Markdown files are outside the native
+  source filter and build hooks in [platformio.ini](../../platformio.ini#L11)
+  lines 11, 144–159 and 820–893. [HTML generation](../../scripts/build_html.py#L15)
+  lines 15–18 and 190–198 takes web assets from src. The
+  [translation scan](../../scripts/gen_i18n.py#L284) lines 284–301 takes
+  C, C++, headers and Rust under src, lib and rust/crates. It can read
+  Rust tests even when Cargo excludes them. Compare fixed version text
+  because [git_branch.py](../../scripts/git_branch.py#L50) reads Git metadata.
+- Only the named host suites and individual test files qualify.
+  [The unit-tests target](../../scripts/register_unit_tests_target.py#L18)
+  invokes CMake separately. [build_rust.py](../../scripts/build_rust.py#L43)
+  lines 43–93, 126, 166 and 180 compile the locked xp-ffi library and
+  add its include directory. The [workspace](../../rust/Cargo.toml#L2)
+  and [xp-ffi](../../rust/crates/xp-ffi/Cargo.toml#L12) lines 12–18 select
+  library dependencies. References into test/ in
+  [xp-core](../../rust/crates/xp-core/Cargo.toml#L31),
+  [xp-ui](../../rust/crates/xp-ui/Cargo.toml#L21) and
+  [xp-ffi](../../rust/crates/xp-ffi/Cargo.toml#L54) are example or test
+  targets. The additional includes in [usb.rs](../../rust/crates/xp-ffi/src/app/usb.rs#L334),
+  [mod.rs](../../rust/crates/xp-ffi/src/app/mod.rs#L2281) and
+  [xp_app.h](../../rust/crates/xp-ffi/include/xp_app.h#L439) require host flags.
+  The build scripts read [translation inputs](../../rust/crates/xp-core/build.rs#L6)
+  and [ABI sources](../../rust/crates/xp-ffi/build.rs#L143).
+- The oracle includes UiUpdateOracle.cpp and oracle_flags.py from
+  test/ui_updates. Keep both, all of test/ui_screens and test/panel_reference,
+  the capture driver, and [card fixture inputs](fixtures.py#L71) at lines
+  71, 169 and 176 in scope. This includes the generated device fixtures,
+  image corpus and XTC generator.
+- The named size and comparison tools inspect artifacts independently.
+  [rust_speed.py](../../scripts/rust_speed.py#L83) checks generated attributes
+  separately. Any edits to Rust sources still count. The hook list above
+  excludes those tools. In contrast, build_rust.py lines 44–46 import
+  rust_display_features and rust_sysroot, so a general scripts exemption
+  would be unsafe.
+- The port locks and policy.txt affect which results the gate accepts.
+  [check_rust_ports_build.py](../../scripts/check_rust_ports_build.py#L53)
+  lines 53–77 attach them to the checker and order it before linking.
+  [check_rust_ports.py](../../scripts/check_rust_ports.py#L738) lines
+  738 and 780–805 compare the observed calls and slots with those rules.
+  Keep the port gate. Cargo.lock remains a compiler input.
+
+Run `python3 -m unittest discover -s test/ui_screens -p test_reach.py`
+when adding a build reader or fixture. The tests check declared targets,
+source references, feature guards and known fixture inputs. Review dynamic
+paths by hand and remove any newly consumed path from the exclusions.
+
 ## Capture and compare
 
 Follow [case selection](../../.agents/rules/testing-debugging.md#case-selection)

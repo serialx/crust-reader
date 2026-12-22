@@ -93,15 +93,56 @@ def revision(value):
         raise ValueError(f'bad revision: {value}') from None
 
 
+# See README "Build inputs and exclusions". Only reviewed host suites qualify.
+# New test directories and scripts need classification before they can be skipped.
+HOST_SUITES = set("""boot_ui cmake dictionary_ui font_installer font_manifest_reader home_ui
+keyboard_oracle opds_client ota_policy plugin_catalog plugin_event_budget reader_children
+reader_document_id reader_protection replay_ownership settings_store stack_routes text_golden
+text_settings theme_oracle transfer_host ui_catalog ui_network ui_runtime ui_settings
+ui_updates ui_utility web_wire""".split())
+HOST_FILES = set("""test/CMakeLists.txt test/popup_ports.py test/test_gate.py
+test/test_plugin_browse_list_index.py test/test_rust_display_features.py test/theme_ports.py
+scripts/compare_firmware.py scripts/firmware_size_history.py scripts/rust_size.py
+scripts/rust_speed.py scripts/rust_speed.tsv scripts/rust_ports/ports.lock
+scripts/rust_ports/dynamic.lock scripts/rust_ports/policy.txt scripts/rust_ports/fbf-compare.policy
+scripts/rust_ports/fbf-compare.lock scripts/rust_ports/fbf-compare.dynamic.lock""".split())
+ORACLE_INPUTS = {'test/ui_updates/UiUpdateOracle.cpp', 'test/ui_updates/oracle_flags.py'}
+
+
+def host_only(path):
+    if path in ORACLE_INPUTS:
+        return False
+    if path in HOST_FILES:
+        return True
+    if path.endswith('.md') and ('/' not in path or path.startswith(('docs/', '.agents/', 'scripts/'))):
+        return True
+    parts = path.split('/')
+    return len(parts) >= 3 and parts[0] == 'test' and parts[1] in HOST_SUITES
+
+
+def shared_harness(path):
+    return path in ORACLE_INPUTS or path.startswith((
+        'test/ui_screens/', 'test/panel_reference/', 'test/xtc_diff/', 'test/image_golden/',
+        'scripts/generate_device_control_fixtures.py', 'scripts/gate.py', 'scripts/gate_evidence.py',
+    ))
+
+
+def mapped_groups(data):
+    result = defaultdict(set)
+    for row in data['sources']:
+        result[row['source']].update(row.get('groups', []))
+    for module in data.get('modules', []):
+        for path in module['paths']:
+            result[path].update(['*'] if module.get('full') else module['groups'])
+    return dict(result)
+
+
 def coverage(commit):
     try:
         data = json.loads(git('show', commit + ':test/ui_screens/coverage.json'))
     except (subprocess.CalledProcessError, ValueError):
         return None
-    result = defaultdict(set)
-    for row in data['sources']:
-        result[row['source']].update(row.get('groups', []))
-    return dict(result)
+    return mapped_groups(data)
 
 
 # Known supplement consumers. Review indirect consumers and task-card additions separately.
@@ -145,15 +186,31 @@ def select(changed, maps, step, reviews=(), include=(), full=None):
     if None in maps:
         full = full or 'coverage map unavailable'
     unresolved = []
+    shared = []
     for path in sorted(changed):
         groups = {g for table in maps if table for g in table.get(path, [])}
-        if not groups and path not in reviewed:
+        if '*' in groups or shared_harness(path):
+            shared.append(path)
+            continue
+        if not groups and path not in reviewed and not host_only(path):
             unresolved.append(path)
-        if groups - index.keys():
-            full = full or f'unavailable groups: {sorted(groups - index.keys())}'
-        requested.update(groups)
-    if unresolved and not full:
-        full = 'unknown reach: ' + json.dumps(unresolved)
+        for group in sorted(groups):
+            if group.endswith('*'):
+                matches = {key for key in index if not key.endswith('/') and key.startswith(group[:-1])}
+                if matches:
+                    requested.update(matches)
+                    continue
+            if group not in index:
+                full = full or f'unavailable group: {group}'
+            else:
+                requested.add(group)
+    reasons = []
+    if unresolved:
+        reasons.append('unknown reach: ' + json.dumps(unresolved))
+    if shared:
+        reasons.append('shared inputs: ' + json.dumps(shared))
+    if reasons:
+        full = full or ', '.join(reasons)
     for group in requested.copy():
         if not group.endswith('/'):
             for prefixes, families in DEPENDENCIES.items():
@@ -179,7 +236,9 @@ def main():
         parent, candidate = revision(args.parent), revision(args.candidate)
         paths = git('diff', '--no-renames', '--name-only', '-z', parent, candidate, '--')
         changed = set(paths.split('\0')) - {''}
-        full, parts = select(changed, [coverage(parent), coverage(candidate)], args.step,
+        # The planning checkout can supply new caller evidence for older revisions.
+        local = mapped_groups(json.loads((HERE / 'coverage.json').read_text()))
+        full, parts = select(changed, [coverage(parent), coverage(candidate), local], args.step,
                              args.review, args.include, args.full)
     except (ValueError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))

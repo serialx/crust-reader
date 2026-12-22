@@ -270,14 +270,7 @@ bool RustActivityAdapter::replayFrame(GfxRenderer& renderer, const XpUiBuffer& b
 }
 
 namespace {
-struct RecordedList {
-  ListBandPresentation::Receipt receipt;
-  ListBandPresentation::Freeze freeze;
-  XpUiCommand* commands;
-  DescribeSleepLeaf describe;
-};
-static_assert(alignof(RecordedList) <= alignof(XpUiCommand));
-constexpr auto slots = (sizeof(RecordedList) + sizeof(XpUiCommand) - 1) / sizeof(XpUiCommand);
+constexpr unsigned slots = 2;
 
 bool describePaintedRow(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
   const auto& list = *static_cast<const XpPaintedList*>(raw);
@@ -344,24 +337,15 @@ XpUiPaint paintedResources(void* raw) {
   return {raw, nullptr, nullptr, [](void*, uint32_t id, uint32_t gen) -> uint8_t { return gen == 1 && id; }, nullptr};
 }
 
-// Only preparePaintedList installs this descriptor. All other records belong to native adapters.
-bool validRecord(const RecordedList& record) {
-  if (record.describe != describePaintedRow) return true;
-  const auto& list = *static_cast<const XpPaintedList*>(record.receipt.source.owner);
-  return list.commands == record.commands && record.receipt.commands + slots <= list.capacity &&
-         &record == reinterpret_cast<const RecordedList*>(list.commands + list.capacity - slots);
-}
 }  // namespace
 
-bool RustActivityAdapter::replayList(const XpUiBuffer& buffer, const ListBandPresentation::Receipt& receipt,
-                                     ListBandPresentation::Freeze freeze, PresentationSource::Use use, void* context,
-                                     DetachedRows* serial) {
-  return replayFrame(renderer, buffer, receipt, rustResources(), freeze, use, context, serial);
-}
+extern "C" const PresentationSource* xp_native_recorded_source() { return renderer.presentationSource(); }
 
-bool RustActivityAdapter::preparePaintedList(ListBandPresentation& frame, const XpUiScene& scene, XpPaintedList& list) {
+bool RustActivityAdapter::preparePaintedList(ListBandPresentation& frame, const XpUiScene& scene, XpPaintedList& list,
+                                             PresentationSource::Replay replay) {
   static_assert(sizeof(XpPaintedList) == 48);
-  static_assert(slots == 2);  // settings/painted.rs reserves the preview receipt.
+  using Receipt = ListBandPresentation::Receipt;
+  static_assert(sizeof(Receipt) == 52 && alignof(Receipt) <= alignof(XpUiCommand));
   if (!list.commands || scene.commands != list.commands || !scene.command_count ||
       scene.command_count > list.capacity || scene.text_len || !list.title || (list.count && !list.rows))
     return false;
@@ -375,9 +359,10 @@ bool RustActivityAdapter::preparePaintedList(ListBandPresentation& frame, const 
   }
   const bool record = scene.command_count + slots <= list.capacity;
   if (record) {
-    auto* saved = ::new (list.commands + list.capacity - slots) RecordedList{
-        {{&list, replayRecordedList}, {}, 0, scene.command_count}, freezePaintedRow, list.commands, describePaintedRow};
-    frame.record(saved->receipt);
+    // Rust owns the command loan after the receipt prefix.
+    if (!replay) return false;
+    auto* saved = ::new (list.commands + list.capacity - slots) Receipt{{&list, replay}, {}, 0, scene.command_count};
+    frame.record(*saved);
   }
   if (list.section) frame.popupUnderlay = ListBandPresentation::PopupUnderlay::Settings;
   if (!frame.prepare(paintedResources(&list), freezePaintedRow, record) || !frame.install()) return false;
@@ -387,10 +372,28 @@ bool RustActivityAdapter::preparePaintedList(ListBandPresentation& frame, const 
 }
 
 bool RustActivityAdapter::captureDialogUnderlay(const PresentationSource* source, DetachedRows& out) {
-  if (!source || !source->owner || source->replay != replayRecordedList) return false;
-  const auto& record = *reinterpret_cast<const RecordedList*>(source);
-  return record.describe && validRecord(record) &&
-         captureSuspendedList(::renderer, record.commands, record.receipt, record.describe, out);
+  // Rust admits only recorded parents. The dialog keeps the parent suspended
+  // while the child is current, so this path cannot require the active source.
+  if (!source || !source->owner) return false;
+  const auto& list = *static_cast<const XpPaintedList*>(source->owner);
+  const auto& receipt = *reinterpret_cast<const ListBandPresentation::Receipt*>(source);
+  return list.commands && receipt.commands + slots <= list.capacity &&
+         static_cast<const void*>(source) == list.commands + list.capacity - slots &&
+         captureSuspendedList(::renderer, list.commands, receipt, describePaintedRow, out);
+}
+
+bool RustActivityAdapter::deliverPaintedList(const XpUiScene& scene, XpPaintedList& list, PresentationSource::Use use,
+                                             void* context, DetachedRows* out, bool repeat) {
+  const auto* source = ::renderer.presentationSource();
+  if (!source || source->owner != &list) return false;
+  const auto& receipt = *reinterpret_cast<const ListBandPresentation::Receipt*>(source);
+  if (receipt.commands != scene.command_count) return false;
+  if (repeat)
+    return out &&
+           captureSleepList(::renderer, scene.commands, scene.command_count, receipt, &list, describePaintedRow, *out);
+  const XpUiBuffer arena{list.commands, nullptr, scene.command_count, 0};
+  UiPlanMetrics metrics(::renderer.getFontMap().raw());
+  return replayFrame(::renderer, arena, receipt, paintedResources(&list), freezePaintedRow, use, context, out);
 }
 
 void RustActivityAdapter::renderRowList(ReaderChromeCommands& commands, ListBandPresentation::Receipt& receipt,
@@ -415,54 +418,14 @@ void RustActivityAdapter::renderRowList(ReaderChromeCommands& commands, ListBand
     paintRustScene(scene);
 }
 
-void RustActivityAdapter::forgetListPresentation() {
-  auto* source = renderer.presentationSource();
-  if (source && source->owner == this) renderer.forgetPresentation(source);
-}
-
-bool RustActivityAdapter::replayRecordedList(void* raw, PresentationSource::Use use, void* context,
-                                             DetachedRows* detached, bool repeat) {
-  const auto* source = ::renderer.presentationSource();
-  if (!raw || !source || source->owner != raw || source->replay != replayRecordedList) return false;
-  const auto& record = *reinterpret_cast<const RecordedList*>(source);
-  if (!validRecord(record)) return false;
-  if (repeat && detached && record.describe &&
-      captureSleepList(::renderer, record.commands, record.receipt.commands, record.receipt, raw, record.describe,
-                       *detached))
-    return true;
-  const XpUiBuffer arena{record.commands, nullptr, record.receipt.commands, 0};
-  UiPlanMetrics metrics(::renderer.getFontMap().raw());
-  if (record.describe == describePaintedRow)
-    return replayFrame(::renderer, arena, record.receipt, paintedResources(raw), record.freeze, use, context, detached);
-  auto& owner = *static_cast<RustActivityAdapter*>(raw);
-  return owner.replayList(arena, record.receipt, record.freeze, use, context, detached);
-}
-
 void RustActivityAdapter::renderBandList(ListBandPresentation::Freeze freeze, ListBandPresentation::Receipt* receipt,
-                                         PresentationSource::Replay replay,
-                                         const std::unique_ptr<XpUiCommand[]>* commands, const uint16_t* capacity,
-                                         DescribeSleepLeaf describe) {
-  if (receipt)
-    renderer.forgetPresentation(&receipt->source);
-  else if (commands)
-    forgetListPresentation();
+                                         PresentationSource::Replay replay) {
+  renderer.forgetPresentation(&receipt->source);
   XpUiScene scene{};
   if (!buildRustScene(scene)) {
     rejectRustScene();
     return;
   }
-  if (commands && capacity) {
-    if (scene.commands && !scene.text_len && scene.commands == commands->get() &&
-        scene.command_count + slots <= *capacity) {
-      auto* saved = ::new (commands->get() + *capacity - slots) RecordedList{};
-      saved->commands = commands->get();
-      saved->freeze = freeze;
-      saved->describe = describe;
-      receipt = &saved->receipt;
-      replay = replayRecordedList;
-    }
-  }
-  const auto windows = commands ? WindowScreen::PopupUnderlay : WindowScreen::List;
-  if (!tryBandList(scene, freeze, receipt, replay, windows)) paintRustScene(scene);
+  if (!tryBandList(scene, freeze, receipt, replay, WindowScreen::List)) paintRustScene(scene);
 }
 #endif

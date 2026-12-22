@@ -6,7 +6,8 @@
 namespace {
 enum { XP_UI_CLEAR, XP_UI_FILL };
 struct XpUiCommand {
-  int kind;
+  alignas(void*) int kind;
+  int reserved[7];
 };
 struct XpUiScene {
   const XpUiCommand* commands;
@@ -24,16 +25,17 @@ struct Receipt {
   PresentationSource source;
   unsigned commands;
 };
-struct RecordedList {
-  Receipt receipt;
-  const XpUiCommand* commands;
-  bool describe;
-  bool valid;
+struct ListBandPresentation {
+  using Receipt = ::Receipt;
 };
-bool validRecord(const RecordedList& record) { return record.valid; }
+struct XpPaintedList {
+  const XpUiCommand* commands;
+  unsigned capacity;
+};
+constexpr unsigned slots = 2;
+constexpr bool describePaintedRow = true;
 constexpr int renderer = 42;
 struct RustActivityAdapter {
-  static void replayRecordedList() {}
   static bool captureDialogUnderlay(const PresentationSource*, DetachedRows&);
 };
 
@@ -91,22 +93,17 @@ bool record(const PresentationSource* source, int kind = XP_UI_FILL) {
 }  // namespace
 
 int main() {
-  RustActivityAdapter owner;
-  XpUiCommand commands[3]{};
-  RecordedList list{{{&owner, nullptr}, 3}, commands, true, true};
-  auto* source = &list.receipt.source;
+  XpUiCommand commands[5]{};
+  XpPaintedList list{commands, 5};
+  auto* receipt = new (commands + 3) Receipt{{nullptr, nullptr}, 3};
+  auto* source = &receipt->source;
   assert(!record(nullptr));
   assert(!record(source));
-  source->replay = RustActivityAdapter::replayRecordedList;
-  list.describe = false;
+  source->owner = &list;
+  list.capacity--;
   assert(!record(source));
   assert(captures == 0);
-
-  list.describe = true;
-  list.valid = false;
-  assert(!record(source));
-  assert(captures == 0);
-  list.valid = true;
+  list.capacity++;
   assert(record(source));
   DetachedRows repeat;
   assert(DialogPresentation::captureParent(false, source, repeat, true));

@@ -237,7 +237,12 @@ unsafe impl Host for NativeHost {
         }
         let mut args = super::scene::DialogOperands {
             layout,
-            parent,
+            // Only a floating interval consumes the suspended settings list.
+            parent: if scene.commands.first()?.kind == xp_ui::scene::Kind::Clear as u8 {
+                core::ptr::null()
+            } else {
+                unsafe { super::settings::painted::recorded::parent(parent) }
+            },
             owner: core::ptr::from_ref(owner).cast(),
             label: label::<S>,
         };

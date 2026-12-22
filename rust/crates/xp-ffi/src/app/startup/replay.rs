@@ -44,18 +44,18 @@ struct Message {
 
 #[repr(C)]
 pub(in crate::app) struct Binding {
-    slot: Raw,
-    replay: Replay,
-    delivery: *mut Delivery,
+    pub(in crate::app) slot: Raw,
+    pub(in crate::app) replay: Replay,
+    pub(in crate::app) delivery: *mut Delivery,
 }
 
 #[repr(C)]
-struct Delivery {
-    visit: Use,
-    context: Raw,
-    out: Raw,
-    repeat: bool,
-    delivered: bool,
+pub(in crate::app) struct Delivery {
+    pub(in crate::app) visit: Use,
+    pub(in crate::app) context: Raw,
+    pub(in crate::app) out: Raw,
+    pub(in crate::app) repeat: bool,
+    pub(in crate::app) delivered: bool,
 }
 
 const _: () = {

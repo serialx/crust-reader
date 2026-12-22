@@ -72,26 +72,19 @@ class RustActivityAdapter : public Activity {
   static bool replayFrame(GfxRenderer&, const XpUiBuffer&, const ListBandPresentation::Receipt&, const XpUiPaint&,
                           ListBandPresentation::Freeze, PresentationSource::Use, void*, DetachedRows*);
   static bool captureDialogUnderlay(const PresentationSource*, DetachedRows&);
-  static bool preparePaintedList(ListBandPresentation&, const XpUiScene&, XpPaintedList&);
+  static bool preparePaintedList(ListBandPresentation&, const XpUiScene&, XpPaintedList&, PresentationSource::Replay);
+  static bool deliverPaintedList(const XpUiScene&, XpPaintedList&, PresentationSource::Use, void*, DetachedRows*, bool);
 
  protected:
   void renderRowList(ReaderChromeCommands& commands, ListBandPresentation::Receipt& receipt,
                      ListBandPresentation::Freeze freeze, PresentationSource::Replay replay,
                      bool (*build)(RustActivityAdapter&, XpUiScene&, RowCuts*));
-  void forgetListPresentation();
-  static bool replayRecordedList(void*, PresentationSource::Use, void*, DetachedRows*, bool);
   bool tryBandList(const XpUiScene& scene, ListBandPresentation::Freeze freeze);
-  void renderBandList(ListBandPresentation::Freeze freeze, ListBandPresentation::Receipt* receipt = nullptr,
-                      PresentationSource::Replay replay = nullptr,
-                      const std::unique_ptr<XpUiCommand[]>* commands = nullptr, const uint16_t* capacity = nullptr,
-                      DescribeSleepLeaf describe = nullptr);
+  void renderBandList(ListBandPresentation::Freeze, ListBandPresentation::Receipt*, PresentationSource::Replay);
   using WindowScreen = ListBandPresentation::WindowScreen;
   bool tryBandList(const XpUiScene& scene, ListBandPresentation::Freeze freeze, ListBandPresentation::Receipt* receipt,
                    PresentationSource::Replay replay, WindowScreen screen = WindowScreen::None, RowCuts* cuts = nullptr,
                    XpChapterCuts* chapters = nullptr);
-  bool replayList(const XpUiBuffer& buffer, const ListBandPresentation::Receipt& receipt,
-                  ListBandPresentation::Freeze freeze, PresentationSource::Use use, void* context,
-                  DetachedRows* serial);
 #endif
   void finishPaintedScene(const XpUiScene& scene, bool publish);
   void publishRustScene(const XpUiScene& scene);

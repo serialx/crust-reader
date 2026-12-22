@@ -4,10 +4,7 @@ publishPresentation(&receipt->source)
 leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { struct Caption { GfxRenderer& renderer; const SleepListLeaf& leaf; } caption{renderer, leaf}; return frame.stamp( [](void* raw, const XpGlyphTarget*, const XpUiCommand* cmd, XpUiRect) { auto& data = *static_cast<Caption*>(raw); const auto r = cmd->rect; const Rect bounds{r.x, r.y, r.w, r.h}; if (data.leaf.iconId == 0x80000004u) GUI.drawSubHeader(data.renderer, bounds, data.leaf.labels[0]); else GUI.drawHelpText(data.renderer, bounds, data.leaf.labels[0]); }, &caption, c, clip); }
 ListBandPresentation::deliver(std::move(frame), use, context, serial)
 leaf.custom = freezeStatusPreview;
-{{&list, replayRecordedList}, {}, 0, scene.command_count}
-if (!source || !source->owner || source->replay != replayRecordedList) return false;
-if (!raw || !source || source->owner != raw || source->replay != replayRecordedList) return false;
-replay = replayRecordedList;
+{{&list, replay}, {}, 0, scene.command_count}
 [src/activities/boot_sleep/SleepRows.cpp]
 source->captureDetachedRows(rows, repeat)
 rows.take(*owner, *ops)
@@ -251,6 +248,8 @@ out->adopt(recipe.release(), ops)
 PresentationRows rows{recipe.get(), [](void* p, uint8_t* dest, int first, int count) { memcpy(dest, band(p, first, count), count * residentpanel::stride()); return true; }}
 use(context, rows)
 NavigationList::handoff( renderer, new (std::nothrow) DeleteConfirmationOrigin(dialog.receipt, selection, std::move(copy)))
+RustActivityAdapter::deliverPaintedList(scene, list, rows->visit, rows->context, rows->out, rows->repeat)
+RustActivityAdapter::preparePaintedList(owner->frame, scene, list, binding.replay)
 receipt->source = {operands, KeyboardReplay::capture}
 receipt->source = {binding.slot, binding.replay}
 receipt->source = {binding.slot, binding.replay}
@@ -366,6 +365,8 @@ self->rows(use, context, detached, repeat)
 [rust/crates/xp-ffi/src/app/catalog/shell/paint.rs]
 (XP_READER_SYNC.bands)( bands, s.raw(), replay::<S>, (&raw mut (*s.frame.get()).receipt).cast(), None, ptr::null_mut(), ptr::null_mut(), false, (*s.commands.get()).capacity(), false, )
 (XP_READER_SYNC.bands)( bands, raw, replay::<S>, ptr::null_mut(), take, context, rows, repeat, arena.capacity(), false, )
+[rust/crates/xp-ffi/src/app/dialog.rs]
+super::settings::painted::recorded::parent(parent)
 [rust/crates/xp-ffi/src/app/epub/base.rs]
 xp_native_reader_source( self as *const Self as *mut core::ffi::c_void, 0, )
 [rust/crates/xp-ffi/src/app/epub/children/definition_owned.rs]
@@ -484,6 +485,18 @@ static PREPARED: Operations = Operations { all_prepared: true, ..BASIC }
 let mut rows = Rows { owner: ptr::from_mut(&mut *frozen).cast(), paint: xp_detached_paint, popup: None, scratch, }
 visit(context, &mut rows)
 xp_native_splash_adopt( out, Box::into_raw(frozen).cast(), if guaranteed { &PREPARED } else { &BASIC }, )
+[rust/crates/xp-ffi/src/app/settings/painted/recorded.rs]
+xp_native_recorded_source()
+let mut binding = Binding { slot: list, replay: xp_recorded_list_replay, delivery, }
+scene::xp_native_simple_band_prepare( scene::SimpleScreen::PaintedList, ptr::null(), 0, view, &core::mem::zeroed(), ptr::from_mut(&mut binding).cast(), )
+bands(ptr::from_mut(list).cast(), view, ptr::null_mut())
+ptr::fn_addr_eq((*source).replay?, xp_recorded_list_replay as Replay)
+fn xp_recorded_list_replay( owner: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
+xp_native_recorded_source()
+bands(owner, &view, &mut rows)
+bands(owner, &view, &mut rows)
+[rust/crates/xp-ffi/src/app/settings/painted.rs]
+recorded::prepare(list, &scene)
 [rust/crates/xp-ffi/src/app/sleep_device/bands.rs]
 (app::app().unwrap().epub.display_source)(ptr::null_mut());
 DisplayPlaneSource { source: DisplaySource { struct_size: if plane.is_some() { size_of::<DisplayPlaneSource>() } else { size_of::<DisplaySource>() } as u32, ctx: ptr::null_mut(), scratch, capacity: capacity as u32, rows: 80, width: g.width as u16, paint: Some(feed), }, paint_plane: plane, }

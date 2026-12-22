@@ -797,9 +797,15 @@ void* prepareXtcError(const XpUiScene& scene, const XpUiPaint& paint, ListBandPr
 
 #ifndef XP_HOME_BAND_TEST
 // Drop the dispatcher's other screen temporaries before recording a list.
-static __attribute__((noinline)) void* prepareSettingsBands(const XpUiScene& scene, XpPaintedList& list) {
+static __attribute__((noinline)) void* prepareSettingsBands(const XpUiScene& scene, const SimpleBinding& binding) {
+  auto& list = *static_cast<XpPaintedList*>(binding.slot);
+  if (auto* rows = binding.delivery) {
+    rows->delivered =
+        RustActivityAdapter::deliverPaintedList(scene, list, rows->visit, rows->context, rows->out, rows->repeat);
+    return nullptr;
+  }
   auto owner = makeUniqueNoThrow<SimpleBands>(renderer, scene, XpUiPaint{});
-  if (!owner || !RustActivityAdapter::preparePaintedList(owner->frame, scene, list)) return nullptr;
+  if (!owner || !RustActivityAdapter::preparePaintedList(owner->frame, scene, list, binding.replay)) return nullptr;
   owner->name = list.preview ? "StatusBarSettings" : list.section ? "Settings" : "BleSettings";
   return owner.release();
 }
@@ -852,9 +858,9 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
                                                                                                       : nullptr;
   }
   if (screen == XP_SIMPLE_PAINTED_LIST) {
-    if (!operands || length != sizeof(XpPaintedList)) return nullptr;
-    auto& list = *static_cast<XpPaintedList*>(operands);
-    return prepareSettingsBands(*scene, list);
+    const auto* binding = static_cast<SimpleBinding*>(operands);
+    if (!binding || !binding->slot || !binding->replay) return nullptr;
+    return prepareSettingsBands(*scene, *binding);
   }
   if (screen == XP_SIMPLE_SPLASH) return nullptr;
   if (screen == XP_SIMPLE_CRASH)

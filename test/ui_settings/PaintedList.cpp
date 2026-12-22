@@ -8,7 +8,7 @@
 
 struct DetachedRows {};
 struct PresentationSource {
-  using Use = void (*)();
+  using Use = void (*)(void*, void*);
   using Replay = bool (*)(void*, Use, void*, DetachedRows*, bool);
   void* owner;
   Replay replay;
@@ -127,21 +127,35 @@ bool captureSuspendedList(GfxRenderer&, const XpUiCommand* commands, const ListB
 struct RustActivityAdapter {
   static bool replayFrame(GfxRenderer&, const XpUiBuffer&, const ListBandPresentation::Receipt&, const XpUiPaint&,
                           ListBandPresentation::Freeze, PresentationSource::Use, void*, DetachedRows*);
-  static bool preparePaintedList(ListBandPresentation&, const XpUiScene&, XpPaintedList&);
-  static bool replayRecordedList(void*, PresentationSource::Use, void*, DetachedRows*, bool);
+  static bool preparePaintedList(ListBandPresentation&, const XpUiScene&, XpPaintedList&, PresentationSource::Replay);
+  static bool deliverPaintedList(const XpUiScene&, XpPaintedList&, PresentationSource::Use, void*, DetachedRows*, bool);
   static bool captureDialogUnderlay(const PresentationSource*, DetachedRows&);
-  bool replayList(const XpUiBuffer&, const ListBandPresentation::Receipt&, ListBandPresentation::Freeze,
-                  PresentationSource::Use, void*, DetachedRows*);
-  XpUiPaint rustResources() { std::abort(); }
 };
 bool describeRemapCaption(const XpUiCommand&, const char* text, SleepListLeaf& leaf) {
   leaf.labels[0] = text;
   return text != nullptr;
 }
+#include "binding.inc"
 #include "methods.inc"
+static_assert(sizeof(ListBandPresentation::Receipt) == 32);
+extern "C" bool prepare(XpPaintedList*, const XpUiScene*);
+extern "C" const PresentationSource* parent(const PresentationSource*);
+static ListBandPresentation* painting;
+extern "C" void* xp_native_simple_band_prepare(uint8_t screen, const void*, size_t, const XpUiScene* view, const void*,
+                                               SimpleBinding* binding) {
+  assert(screen == 14);
+  auto& list = *static_cast<XpPaintedList*>(binding->slot);
+  if (auto* rows = binding->delivery) {
+    assert(view->generation == 1 && view->commands == list.commands && !view->text && !view->refresh);
+    rows->delivered =
+        RustActivityAdapter::deliverPaintedList(*view, list, rows->visit, rows->context, rows->out, rows->repeat);
+    return nullptr;
+  }
+  return RustActivityAdapter::preparePaintedList(*painting, *view, list, binding->replay) ? painting : nullptr;
+}
 
 int main() {
-  alignas(RecordedList) XpUiCommand commands[48]{};
+  alignas(8) XpUiCommand commands[48]{};
   XpUiSettingsRow rows[25]{};
   rows[24].label = "last";
   commands[0].kind = XP_UI_CLEAR;
@@ -154,22 +168,26 @@ int main() {
   ListBandPresentation frame(renderer, scene);
   DetachedRows out;
   assert(!Host::captureDialogUnderlay(nullptr, out));
-  assert(!Host::replayRecordedList(&list, nullptr, nullptr, &out, true));
+  assert(!parent(nullptr));
+  auto paint = [&](ListBandPresentation& f, const XpUiScene& view, XpPaintedList& owner) {
+    painting = &f;
+    return prepare(&owner, &view);
+  };
   scene.text_len = 1;
-  assert(!Host::preparePaintedList(frame, scene, list));
+  assert(!paint(frame, scene, list));
   scene.text_len = 0;
   commands[2].resource = 101;
-  assert(!Host::preparePaintedList(frame, scene, list));
+  assert(!paint(frame, scene, list));
   commands[2].resource = 97;
   reject = true;
-  assert(!Host::preparePaintedList(frame, scene, list));
+  assert(!paint(frame, scene, list));
   assert(!renderer.active);
   reject = false;
-  assert(Host::preparePaintedList(frame, scene, list));
+  assert(paint(frame, scene, list));
   assert(frame.popupUnderlay == ListBandPresentation::PopupUnderlay::Settings);
   assert(!strcmp(list.footer[0], "four"));
   auto* source = &frame.saved->source;
-  assert(source->owner == &list && source->replay == Host::replayRecordedList);
+  assert(source->owner == &list && source->replay && parent(source) == source);
   auto replay = [&] { return source->replay(&list, nullptr, &frame.popupUnderlay, &out, true); };
   assert(!replay() && Host::captureDialogUnderlay(source, out));
   reject = true;
@@ -177,8 +195,26 @@ int main() {
   reject = false;
   renderer.active = source;
   assert(!source->replay(rows, nullptr, nullptr, &out, true));
+  const auto visit = [](void*, void*) {};
+  assert(!source->replay(nullptr, visit, nullptr, nullptr, false));
+  assert(!source->replay(&list, nullptr, nullptr, nullptr, false));
+  assert(!source->replay(&list, visit, nullptr, &out, true));
+  PresentationSource wrong{&list, nullptr};
+  renderer.active = &wrong;
+  assert(!replay() && !parent(&wrong));
+  wrong.replay = [](void*, PresentationSource::Use, void*, DetachedRows*, bool) { return false; };
+  assert(!replay() && !parent(&wrong));
+  wrong.replay = source->replay;
+  assert(!replay() && !parent(&wrong));
+  renderer.active = source;
+  list.commands = commands + 1;
+  assert(!replay() && !parent(source));
+  list.commands = commands;
+  frame.saved->commands++;
+  assert(!replay() && attempts == 0);
+  frame.saved->commands--;
   list.capacity--;
-  assert(!replay() && !Host::captureDialogUnderlay(source, out));
+  assert(!replay() && !parent(source) && !Host::captureDialogUnderlay(source, out));
   list.capacity++;
   assert(attempts == 0 && captured == 2);
   exhaust = true;
@@ -191,12 +227,14 @@ int main() {
   detach = true;
   assert(replay() && attempts == 4 && deliveries == 1);
   renderer.active = nullptr;
+  assert(!replay());
   list.section = 0;
   ListBandPresentation bluetooth(renderer, scene);
-  assert(Host::preparePaintedList(bluetooth, scene, list));
+  assert(paint(bluetooth, scene, list));
   assert(bluetooth.popupUnderlay == ListBandPresentation::PopupUnderlay::None);
   renderer.active = &bluetooth.saved->source;
-  assert(Host::replayRecordedList(&list, nullptr, &bluetooth.popupUnderlay, nullptr, false));
+  assert(source == renderer.active);
+  assert(source->replay(&list, visit, &bluetooth.popupUnderlay, nullptr, false));
   assert(deliveries == 2);
   renderer.active = nullptr;
   const char* captions[] = {"prompt", "duplicate", "reset", "cancel"};
@@ -204,7 +242,7 @@ int main() {
   list.footer[0] = "physical";
   commands[2].resource = 0x80000004u;
   ListBandPresentation remap(renderer, scene);
-  assert(Host::preparePaintedList(remap, scene, list));
+  assert(paint(remap, scene, list));
   assert(!strcmp(list.footer[0], "physical"));
   SleepListLeaf leaf;
   for (unsigned i = 0; i < 4; i++) {
@@ -220,7 +258,7 @@ int main() {
   // the sample for popup replay, without enabling list-window updates.
   list.capacity = scene.command_count + slots;
   ListBandPresentation status(renderer, scene);
-  assert(Host::preparePaintedList(status, scene, list));
+  assert(paint(status, scene, list));
   assert(status.saved && !status.listed && sample.padding == 40 && list.preview_installed);
   status.replay(*status.saved);
   sample.padding = 0;
@@ -231,5 +269,5 @@ int main() {
   list.preview = nullptr;
   ListBandPresentation tight(renderer, scene);
   list.capacity = 4;
-  assert(Host::preparePaintedList(tight, scene, list) && !tight.saved);
+  assert(paint(tight, scene, list) && !tight.saved);
 }

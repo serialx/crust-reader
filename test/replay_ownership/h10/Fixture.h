@@ -172,6 +172,11 @@ struct SleepListLeaf {
 enum class WindowScreen { PopupUnderlay };
 enum class Failure { None, Scan, Install, Caption };
 struct ListBandPresentation {
+  struct Receipt {
+    PresentationSource source;
+    int status, digest;
+    uint16_t count;
+  };
   GfxRenderer& renderer;
   using Paint = void (*)(void*, const XpGlyphTarget*, const XpUiCommand*, XpUiRect);
   using Release = void (*)(void*);
@@ -213,21 +218,9 @@ struct ListBandPresentation {
   bool listWindow(WindowScreen) { std::abort(); }
 };
 // Use the no-receipt branch of the adapter. Exercise frozen operands separately.
-constexpr int slots = 2, freezePaintedRow = 0, describePaintedRow = 0, replayRecordedList = 0;
-struct RecordedList {
-  struct {
-    struct {
-      void* owner;
-      int replay;
-    } source;
-    int status, digest;
-    uint16_t count;
-  } receipt;
-  int freeze;
-  XpUiCommand* commands;
-  int describe;
-};
+constexpr int slots = 2, freezePaintedRow = 0;
 XpPaintedList* paintedResources(XpPaintedList* list) { return list; }
 struct RustActivityAdapter {
-  static bool preparePaintedList(ListBandPresentation&, const XpUiScene&, XpPaintedList&);
+  static bool preparePaintedList(ListBandPresentation&, const XpUiScene&, XpPaintedList&,
+                                 PresentationSource::Replay = nullptr);
 };

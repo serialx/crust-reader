@@ -74,7 +74,7 @@ NATIVE = (
     r"(?:rows|page|parentRows|underlay|pixels)\.(?:prepare|redrawScratch|planBytes|canReleasePixels)\(",
     r"PresentationRows \w+\s*\{|rows\.popup = \[\].*?\{",
     r"PresentationSource(?: \w+)?\{|(?:\w+\.|\w+->)*source = \{|directSource = \{",
-    r"\{(?=\{(?:owner, replayHome|&list, replayRecordedList|this, replay))",
+    r"\{(?=\{(?:owner, replayHome|&list, replay|this, replay))",
     r"^.*(?:\.replay|->replay|source\.owner|source->owner)\s*=(?!=).*",
     r"\b(?:publishPresentation|handoffPresentation|NavigationList::handoff|paintPage|(?:\w+\.)?use)\(",
     r"(?:root\(\)|[\w.]+)(?:->|\.)(?:withPresentationRows|captureDetachedRows|adopt|popup|band|releasePixels)\(",
@@ -119,11 +119,19 @@ EXTRA = {
         r"scene::xp_native_simple_band_prepare\(|xp_native_simple_current\(slot\)|prepare\((?=\s*owner,)",
     ),
     "app/epub/children/qr.rs": (r"Binding::qr\(", r"scene::try_bands_with_owner\("),
+    "app/settings/painted.rs": (r"recorded::prepare\(",),
+    "app/settings/painted/recorded.rs": (
+        r"let mut binding = Binding \{|fn xp_recorded_list_replay\(|ptr::fn_addr_eq\(",
+        r"scene::xp_native_simple_band_prepare\(|xp_native_recorded_source\(|bands\((?=owner,|ptr::from_mut\(list\))",
+    ),
+    "app/dialog.rs": (r"super::settings::painted::recorded::parent\(",),
     "app/startup/replay.rs": (
         r"^.*replay: xp_(?:crash|message|qr)_replay,|fn xp_(?:crash|message|qr)_replay\(",
         r"scene::xp_native_simple_band_prepare\(|Binding::(?:message|crash|qr_binding)\(.*?\)\.deliver\(",
     ),
-    "SimpleScreenPresentation.cpp": (r"rows(?:->|\.)prepare\(|captureSleepList\(",),
+    "SimpleScreenPresentation.cpp": (
+        r"rows(?:->|\.)prepare\(|captureSleepList\(|RustActivityAdapter::(?:prepare|deliver)PaintedList\(",
+    ),
     "app/startup/splash.rs": (r"xp_native_splash_publish\(|list::deliver\(|fn xp_splash_replay\(",),
     "app/scene/list.rs": (
         r"xp_native_splash_adopt\(|let mut rows = Rows \{|visit\(|fn xp_(?:list_\w+|detached_paint)\(",
@@ -173,7 +181,7 @@ def sources(root):
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
-                             r"xp_(?:sleep|crash|message|qr|text_settings)_replay|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"xp_(?:sleep|crash|message|qr|text_settings|recorded_list)_replay|recorded::(?:parent|prepare)|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"self\.display_source|class BaseTheme", code):
                 continue
             rows = list(records(path, code))
@@ -256,6 +264,8 @@ def probes():
     rows = FFI / "app/sleep_device/rows.rs"
     bands = FFI / "app/sleep_device/bands.rs"
     faults = (
+        ("wrong recorded replay", FFI / "app/settings/painted/recorded.rs",
+         "replay: xp_recorded_list_replay,", "replay: other,"),
         ("wrong crash replay", FFI / "app/startup/replay.rs", "replay: xp_crash_replay,", "replay: other,"),
         ("wrong Text Settings replay", FFI / "app/epub/children/text/view/replay.rs",
          "replay: xp_text_settings_replay,", "replay: other,"),

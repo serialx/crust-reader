@@ -1,6 +1,8 @@
 //! The Settings list owners share the same synchronous view builder.
 //! Only the stable PaintedList and command tail survive a prepare. The layout
 //! callbacks borrow the frame for this call and are never used for replay.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+pub(in crate::app) mod recorded;
 #[cfg(not(feature = "band-only"))]
 use super::abi;
 use super::{App, NativeHost, NativeMemory, PaintedList};
@@ -175,14 +177,7 @@ impl Frame {
             list.commands = arena.pointer();
             list.capacity = arena.capacity();
 
-            scene::xp_native_simple_band_prepare(
-                scene::SimpleScreen::PaintedList,
-                ptr::null(),
-                size_of::<PaintedList>(),
-                &scene,
-                &core::mem::zeroed(),
-                ptr::from_mut(list).cast(),
-            )
+            recorded::prepare(list, &scene)
         };
         #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
         let native = ptr::null_mut::<c_void>();

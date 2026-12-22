@@ -74,7 +74,7 @@ NATIVE = (
     r"(?:rows|page|parentRows|underlay|pixels)\.(?:prepare|redrawScratch|planBytes|canReleasePixels)\(",
     r"PresentationRows \w+\s*\{|rows\.popup = \[\].*?\{",
     r"PresentationSource(?: \w+)?\{|(?:\w+\.|\w+->)*source = \{|directSource = \{",
-    r"\{(?=\{(?:owner, replayHome|&list, replayRecordedList|this, replay|f.receipt, Replay::deliver))",
+    r"\{(?=\{(?:owner, replayHome|&list, replayRecordedList|this, replay))",
     r"^.*(?:\.replay|->replay|source\.owner|source->owner)\s*=(?!=).*",
     r"\b(?:publishPresentation|handoffPresentation|NavigationList::handoff|paintPage|(?:\w+\.)?use)\(",
     r"(?:root\(\)|[\w.]+)(?:->|\.)(?:withPresentationRows|captureDetachedRows|adopt|popup|band|releasePixels)\(",
@@ -113,6 +113,11 @@ EXTRA = {
     ),
     "display.rs": (r"^.*(?:self\.paint\.ok_or|callback\(self.ctx, self.scratch|\.paint_plane$|uc8179::execute_source).*",),
     "display/uc8179.rs": (r"^.*(?:source\.(?:paint|ctx)|render\(ctx|paint\(ctx).*",),
+    "TextSettingsBands.cpp": (r"Receipt committed\{", r"f\.publish\("),
+    "app/epub/children/text/view/replay.rs": (
+        r"^.*replay: xp_text_settings_replay,|fn xp_text_settings_replay\(",
+        r"scene::xp_native_simple_band_prepare\(|xp_native_simple_current\(slot\)|prepare\((?=\s*owner,)",
+    ),
     "app/epub/children/qr.rs": (r"Binding::qr\(", r"scene::try_bands_with_owner\("),
     "app/startup/replay.rs": (
         r"^.*replay: xp_(?:crash|message|qr)_replay,|fn xp_(?:crash|message|qr)_replay\(",
@@ -168,7 +173,7 @@ def sources(root):
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
-                             r"xp_(?:sleep|crash|message|qr)_replay|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"xp_(?:sleep|crash|message|qr|text_settings)_replay|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"self\.display_source|class BaseTheme", code):
                 continue
             rows = list(records(path, code))
@@ -252,6 +257,8 @@ def probes():
     bands = FFI / "app/sleep_device/bands.rs"
     faults = (
         ("wrong crash replay", FFI / "app/startup/replay.rs", "replay: xp_crash_replay,", "replay: other,"),
+        ("wrong Text Settings replay", FFI / "app/epub/children/text/view/replay.rs",
+         "replay: xp_text_settings_replay,", "replay: other,"),
         ("wrong QR replay", FFI / "app/startup/replay.rs", "replay: xp_qr_replay,", "replay: other,"),
         ("wrong message replay", FFI / "app/startup/replay.rs", "replay: xp_message_replay,", "replay: other,"),
         ("wrong splash feed", FFI / "app/scene/list.rs", "paint: Some(xp_list_feed)", "paint: None"),

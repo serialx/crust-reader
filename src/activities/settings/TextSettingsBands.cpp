@@ -73,8 +73,8 @@ struct Capture {
     LOG_ERR("TXT", "Cannot allocate band frame (%zu bytes)", sizeof(ListBandPresentation));
     return false;
   }
-  UiPlanMetrics metrics(replay ? renderer.getFontMap().raw() : nullptr);
-  if (replay)
+  UiPlanMetrics metrics(delivery ? renderer.getFontMap().raw() : nullptr);
+  if (delivery)
     frame->replay(receipt);
   else
     frame->record(receipt);
@@ -110,44 +110,33 @@ struct Capture {
     }
     if (!frame->freezeResources(Capture::freeze, &capture)) return false;
   }
-  if (!replay) return frame->install();
-  return frame->reproducesOriginal() && ListBandPresentation::deliver(std::move(frame), use, context, rows);
+  if (!delivery) return frame->install();
+  return frame->reproducesOriginal() &&
+         ListBandPresentation::deliver(std::move(frame), delivery->visit, delivery->context, delivery->rows);
 }
-namespace {
-// The owner lends its command storage and labels until replacement or exit.
-// Only the hit map of the unpublished frame can be reused for this receipt.
-struct Replay {
-  ListBandPresentation::Receipt receipt;
-  Frame frame;
-  XpUiPaint paint;
-  const XpUiCommand* commands;
-
-  static bool deliver(void* owner, PresentationSource::Use use, void* context, DetachedRows* rows, bool) {
-    auto& saved = *static_cast<Replay*>(owner);
-    if (renderer.presentationSource() != &saved.receipt.source || !saved.receipt.commands) return false;
-    const auto& f = saved.frame;
-    const XpUiScene scene{saved.commands, nullptr, nullptr, 1, saved.receipt.commands, 0, 0, XP_UI_NONE, 0};
-    Bands bands{renderer,      mappedInputManager,
-                saved.receipt, previewLayout(f.storage),
-                f.caption,     f.label,
-                f.font,        f.padding,
-                f.gap,         true,
-                use,           context,
-                rows};
-    return bands.prepare(scene, saved.paint, f.ops);
-  }
-};
-static_assert(sizeof(Replay) <= sizeof(XpUiReaderHitLayout) && alignof(Replay) <= alignof(XpUiReaderHitLayout));
-}  // namespace
 
 bool present(const Frame& f, const XpUiScene& scene, const XpUiPaint& paint) {
-  ListBandPresentation::Receipt committed{{f.receipt, Replay::deliver}, {}, 0, scene.command_count};
-  Bands bands{renderer, mappedInputManager, committed, previewLayout(f.storage), f.caption, f.label,
-              f.font,   f.padding,          f.gap};
+  using Receipt = ListBandPresentation::Receipt;
+  static_assert(sizeof(Receipt) == 52 && alignof(Receipt) == 4);
+  auto* slot = static_cast<Receipt*>(f.source.owner);
+  Receipt committed{f.source, {}, 0, scene.command_count};
+  if (f.delivery && slot->commands != scene.command_count) return false;
+  Bands bands{renderer,
+              mappedInputManager,
+              f.delivery ? *slot : committed,
+              previewLayout(f.storage),
+              f.caption,
+              f.label,
+              f.font,
+              f.padding,
+              f.gap,
+              f.delivery};
   if (!bands.prepare(scene, paint, f.ops)) return false;
-  f.publish(paint.context);
-  auto* saved = ::new (f.receipt) Replay{committed, f, paint, scene.commands};
-  renderer.publishPresentation(&saved->receipt.source);
+  if (f.delivery) return true;
+  // Publish consumes the scratch hits and writes the Rust operands after the receipt.
+  f.publish(paint.context, f.font, scene.command_count);
+  auto* saved = ::new (slot) Receipt(committed);
+  renderer.publishPresentation(&saved->source);
   LOG_INF("FBF", "TextSettings bands=%u", bands.frame->bands());
   return true;
 }

@@ -96,9 +96,10 @@ publishPresentation(&receipt->source)
 leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { struct Hint { GfxRenderer& renderer; const char* label; } hint{renderer, leaf.labels[0]}; return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip) { const auto& hint = *static_cast<Hint*>(p); const auto old = hint.renderer.getClipRect(); hint.renderer.setClipRect(clip.x, clip.y, clip.w, clip.h); BaseTheme::drawHintLabel(hint.renderer, c->font, hint.label, c->rect.x, c->rect.w, c->rect.y, c->rect.h); hint.renderer.setClipRect(old[0], old[1], old[2], old[3]); }, &hint, c, clip); }
 ListBandPresentation::deliver(std::move(frame), use, data, detached)
 [src/activities/settings/TextSettingsBands.cpp]
-ListBandPresentation::deliver(std::move(frame), use, context, rows)
-{{f.receipt, Replay::deliver}, {}, 0, scene.command_count}
-publishPresentation(&saved->receipt.source)
+ListBandPresentation::deliver(std::move(frame), delivery->visit, delivery->context, delivery->rows)
+Receipt committed{f.source, {}, 0, scene.command_count}
+f.publish(paint.context, f.font, scene.command_count)
+publishPresentation(&saved->source)
 [src/activities/settings/UpdateCanvas.cpp]
 leaf.custom = [](GfxRenderer&, ListBandPresentation&, const XpUiCommand&, XpUiRect, const SleepListLeaf&) { return true; }
 receipt.source = {this, replay}
@@ -389,6 +390,12 @@ DisplaySource { struct_size: core::mem::size_of::<DisplaySource>() as u32, ctx: 
 leaves.source(&mut source)
 leaves.source(ptr::null_mut())
 xp_native_dictionary_publish(frame.storage(), owner.cast(), replay, None, false)
+[rust/crates/xp-ffi/src/app/epub/children/text/view/replay.rs]
+replay: xp_text_settings_replay,
+scene::xp_native_simple_band_prepare( scene::SimpleScreen::TextSettings, ptr::from_ref(&args).cast(), size_of::<Bands>(), view, paint, args.storage, )
+fn xp_text_settings_replay( slot: Raw, visit: Use, context: Raw, rows: Raw, _repeat: bool, )
+xp_native_simple_current(slot)
+prepare( owner, (*saved).font, &view, &owner.paint(), &Delivery { visit, context, rows, }, )
 [rust/crates/xp-ffi/src/app/epub/manual_sync/paint.rs]
 (XP_READER_SYNC.bands)( bands, self.raw(), replay, self.hits.get().cast(), None, ptr::null_mut(), ptr::null_mut(), false, if self.screen == Screen::Progress { 32 } else { 6 }, false, )
 (XP_READER_SYNC.bands)( bands, raw, replay, ptr::null_mut(), take, context, rows, repeat, (*owner.commands.get()).capacity(), false, )

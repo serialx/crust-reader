@@ -15,17 +15,23 @@ struct Buffered {
 
 namespace textsettings {
 PreviewLayout& previewLayout(void* raw);
+struct Delivery {
+  PresentationSource::Use visit;
+  void* context;
+  DetachedRows* rows;
+};
 struct Frame {
   XpUiTextPreviewOps ops;
   void* storage;
-  void* receipt;
+  PresentationSource source;
+  const Delivery* delivery;
   const char* caption;
   const char* (*label)(void*, uint32_t);
-  void (*publish)(void*);
+  void (*publish)(void*, int32_t, uint16_t);
   int32_t font;
   int16_t padding, gap;
 };
-static_assert(sizeof(Frame) == 9 * sizeof(void*));
+static_assert(sizeof(Frame) == 9 * sizeof(void*) + 8 && sizeof(Delivery) == 3 * sizeof(void*));
 bool present(const Frame&, const XpUiScene&, const XpUiPaint&);
 
 // The render task keeps the frame installed until Rust returns from refresh.
@@ -39,10 +45,7 @@ struct Bands {
   const char* (*label)(void*, uint32_t);
   int fontId;
   int16_t padding, gap;
-  bool replay = false;
-  PresentationSource::Use use = nullptr;
-  void* context = nullptr;
-  DetachedRows* rows = nullptr;
+  const Delivery* delivery;
   std::unique_ptr<ListBandPresentation> frame{};
   bool prepare(const XpUiScene&, const XpUiPaint&, const XpUiTextPreviewOps&);
 };

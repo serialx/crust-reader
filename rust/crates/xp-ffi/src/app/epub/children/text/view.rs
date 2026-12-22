@@ -254,8 +254,8 @@ impl Owner {
         painted
     }
 
-    unsafe fn present(&self, view: &SceneView) -> bool {
-        let paint = Paint {
+    fn paint(&self) -> Paint {
+        Paint {
             context: ptr::from_ref(self).cast_mut().cast(),
             clear: None,
             text: None,
@@ -264,61 +264,38 @@ impl Owner {
             resource: None,
             #[cfg(not(feature = "band-only"))]
             resource: Some(draw),
-        };
+        }
+    }
+
+    unsafe fn present(&self, view: &SceneView) -> bool {
+        let paint = self.paint();
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         {
-            use text_settings::preview;
-            #[repr(C)]
-            struct Bands {
-                ops: preview::Ops,
-                storage: *mut c_void,
-                receipt: *mut c_void,
-                caption: *const u8,
-                label: unsafe extern "C" fn(*mut c_void, u32) -> *const u8,
-                publish: unsafe extern "C" fn(*mut c_void),
-                font: i32,
-                padding: i16,
-                gap: i16,
-            }
-            const _: () = assert!(size_of::<Bands>() == 9 * 4);
-            let f = &*self.frame.get();
-            let args = Bands {
-                ops: preview::Ops {
-                    layout: preview::layout,
-                    record: preview::record,
-                },
-                storage: self.native.get().cast(),
-                receipt: self.scratch.get().cast(),
-                caption: f.caption.as_ptr(),
-                label: band_label,
-                publish,
-                font: app().epub.settings(app().resources.font_owner, true).font,
-                padding: f.layout.preview_padding,
-                gap: f.layout.theme.spacing,
-            };
-            if !scene::xp_native_simple_band_prepare(
-                scene::SimpleScreen::TextSettings,
-                ptr::from_ref(&args).cast(),
-                size_of::<Bands>(),
-                view,
-                &paint,
-                args.storage,
-            )
-            .is_null()
-            {
+            let font = app().epub.settings(app().resources.font_owner, true).font;
+            if replay::prepare(self, font, view, &paint, ptr::null()) {
                 return true;
             }
         }
         #[cfg(not(feature = "band-only"))]
         if scene::paint(app().resources, view, &paint) != 0 {
-            publish(paint.context);
+            publish_hits(paint.context);
             return true;
         }
         false
     }
 }
 
-unsafe extern "C" fn publish(raw: *mut c_void) {
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+mod replay;
+
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+unsafe extern "C" fn publish(raw: *mut c_void, font: i32, count: u16) {
+    publish_hits(raw);
+    replay::remember(&*raw.cast::<Owner>(), font, count);
+}
+
+#[inline(always)]
+unsafe fn publish_hits(raw: *mut c_void) {
     let owner = &*raw.cast::<Owner>();
     let f = &*owner.frame.get();
     let current = owner.model.with(|m| {

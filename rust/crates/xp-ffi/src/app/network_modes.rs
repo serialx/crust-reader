@@ -115,18 +115,6 @@ extern "C" {
     static XP_NETWORK_MODES_PHYSICAL: Physical;
 }
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
-#[repr(C)]
-struct NetworkCommandTail {
-    spare: *mut Command,
-    count: usize,
-    object: *mut c_void,
-}
-
 pub(super) type Modes = modes_owner::Modes<NativeHost>;
 #[repr(C)]
 pub(super) struct NativeHost {
@@ -303,17 +291,24 @@ unsafe impl Host for NativeHost {
             target_os = "none",
             not(feature = "simple-band-compare")
         ))]
-        let mut storage = NetworkCommandTail {
-            spare: _spare.as_mut_ptr(),
-            count: _spare.len(),
-            object: self.object.as_ptr(),
+        let mut storage = unsafe {
+            super::startup::replay::menu::record(
+                scene.commands.as_ptr(),
+                scene.commands.len(),
+                _spare.as_mut_ptr(),
+                _spare.len(),
+                self.object.as_ptr(),
+                [core::ptr::null(); 6],
+            )
         };
         #[cfg(all(
             feature = "display-uc8253",
             target_os = "none",
             not(feature = "simple-band-compare")
         ))]
-        let owner = core::ptr::from_mut(&mut storage).cast();
+        let owner = storage.as_mut().map_or(core::ptr::null_mut(), |binding| {
+            core::ptr::from_mut(binding).cast()
+        });
         #[cfg(not(all(
             feature = "display-uc8253",
             target_os = "none",
@@ -458,15 +453,10 @@ pub(super) fn exit(target: NonNull<Modes>) {
     ))]
     {
         if modes.host().handoff_on_exit.get() {
-            extern "C" {
-                fn xp_native_join_network_handoff(
-                    commands: *const Command,
-                    count: usize,
-                    state: *const xp_ui::model::ListState,
-                );
-            }
             let (commands, capacity) = modes.command_range();
-            unsafe { xp_native_join_network_handoff(commands, capacity, &modes.rendered_state()) };
+            unsafe {
+                super::startup::replay::menu::handoff(commands, capacity, &modes.rendered_state())
+            };
         }
         super::scene::forget_command_source(modes.command_range());
     }

@@ -1,6 +1,12 @@
 #![allow(dead_code)]
 extern crate self as xp_ui;
 mod scene;
+mod model {
+    #[repr(C)]
+    pub struct ListState {
+        pub selected: i32,
+    }
+}
 mod utility {
     pub const HEADER: u32 = 1000;
     pub const FOOTER: u32 = 1001;
@@ -42,7 +48,10 @@ mod app {
         })
     }
     #[repr(u8)]
+    #[derive(Clone, Copy)]
     enum SimpleScreen {
+        SettingsRoot = 1,
+        NetworkModes = 2,
         Qr = 5,
         Message = 8,
         Crash = 10,
@@ -158,6 +167,26 @@ mod app {
     use super::scene::Kind as scene_kind;
     #[path = "../replay.rs"]
     mod replay;
+    #[no_mangle]
+    unsafe extern "C" fn bind_menu(
+        commands: *mut Command,
+        used: usize,
+        spare: *mut Command,
+        count: usize,
+        network: *mut c_void,
+        labels: *const [*const core::ffi::c_char; 6],
+        out: *mut replay::Binding,
+    ) -> bool {
+        let Some(b) = replay::menu::record(commands, used, spare, count, network, *labels) else {
+            return false;
+        };
+        out.write(b);
+        true
+    }
+    #[no_mangle]
+    unsafe extern "C" fn handoff(commands: *const Command, count: usize, selected: i32) {
+        replay::menu::handoff(commands, count, &crate::model::ListState { selected });
+    }
     #[no_mangle]
     unsafe extern "C" fn bind_qr(
         slot: *mut c_void,

@@ -26,7 +26,9 @@ def build(work):
     # Use H9's allocator, renderer and detached pixels with simple lists.
     fixture = (H9 / "Reference.cpp").read_text().split("struct Activity {")[0]
     fixture = replace_once(fixture, "int raw() { return 0; }", "void* raw() { return nullptr; }")
-    fixture = replace_once(fixture, "explicit UiPlanMetrics(int)", "explicit UiPlanMetrics(void*)")
+    fixture = replace_once(fixture, "explicit UiPlanMetrics(int) {}", "explicit UiPlanMetrics(void*) {} void measureSpace(int) {}")
+    fixture = replace_once(fixture, "!p.resource_valid(p.context, 11, 1) &&",
+                           "(history->source.owner || !p.resource_valid(p.context, 11, 1)) &&")
     fixture = replace_once(fixture, "scene.command_count == 11", "(scene.command_count == 2 || scene.command_count == 4)")
     fixture = replace_once(fixture, "bool standalone)", "bool standalone = true)")
     fixture = replace_once(fixture, "assert(!receipt.source.owner && !receipt.source.replay);",
@@ -37,13 +39,16 @@ def build(work):
     fixture = replace_once(fixture, "void*, void*, DetachedRows* out", "PresentationSource::Use use, void* ctx, DetachedRows* out")
     fixture = replace_once(fixture, 'note("deliver");', 'if (use) { PresentationRows rows{}; use(ctx, rows); return true; }')
     fixture = replace_once(fixture, '  static XpUiRect inside', '''
+      XpUiCommand* homeTitle = nullptr;
       void record(Receipt& r) { history = &r; }
       bool install() { return true; }
       static XpUiRect inside''')
     fixture = replace_once(fixture, "auto presentationSource() const", """
+      bool isSdCardFont(int) { return scenario != "builtin"; }
+      void forgetPresentation(const PresentationSource* p) { assert(p == current); current = nullptr; }
       void publishPresentation(const PresentationSource* p) { current = p; }
       auto presentationSource() const""")
-    fixture = replace_once(fixture, "assert(b == ROM);\n    note(b);", "assert(!b && back);")
+    fixture = replace_once(fixture, "assert(b == ROM);\n    note(b);", "assert((!b || b == ROM) && back);")
     fixture = replace_once(fixture, "assert(n == 3 && !data[1] && !data[n]);",
                            "assert(modules == 21 && n == 56 && data[0] == 3 && data[n-1] == 9);")
     qr = (source.parent / "util/QrUtils.cpp").read_text()
@@ -51,6 +56,15 @@ def build(work):
         definition(qr, "bool QrUtils::" + name + "(").replace("bool QrUtils::", "bool ")
         for name in ("makeModules", "freeze", "freezeForReplay")))
     (work / "fixture.inc").write_text(fixture)
+    menu = (source / "MenuPresentation.cpp").read_text()
+    # Title cache keys are RV32 translation pointers.
+    menu = replace_once(menu, "reinterpret_cast<uintptr_t>(tr(STR_SETTINGS_TITLE))",
+                        "static_cast<uint32_t>(reinterpret_cast<uintptr_t>(tr(STR_SETTINGS_TITLE)))")
+    (work / "menu.inc").write_text("\n".join([
+        definition(menu, "struct MenuRows {") + ";",
+        definition(menu, "MenuRows* menuRows("), definition(menu, "void* recordMenu("), definition(menu, "bool deliverMenu("),
+        definition(menu, 'extern "C" void xp_native_join_network_handoff('),
+        definition(menu, 'extern "C" void xp_native_menu_forget(')]))
     (work / "simple.inc").write_text("\n".join([
         *(definition(simple, "struct " + name + " ") + ";" for name in
           ("SimpleDelivery", "SimpleBinding", "CrashRecord", "StartupBands", "QrLabels")),
@@ -64,6 +78,7 @@ def build(work):
     replay = replace_once(replay, "[MaybeUninit<u32>; 13]", "[MaybeUninit<u64>; 9]")
     replay = replay[:replay.index("const _: ()")] + replay[replay.index('extern "C" {'):]
     (work / "replay.rs").write_text(replay)
+    (work / "menu.rs").write_text((rust / "xp-ffi/src/app/startup/replay/menu.rs").read_text())
     (work / "scene.rs").write_text((rust / "xp-ui/src/scene.rs").read_text())
     (work / "app").mkdir()
     (work / "probe.rs").write_text((HERE / "probe.rs").read_text())

@@ -9,6 +9,7 @@ ListFrozen.Prepared.band xp_list_frozen_band
 ListFrozen.Prepared.planBytes xp_list_frozen_bytes
 ListFrozen.Prepared.redrawScratch xp_list_frozen_scratch
 ListFrozen.Prepared.release xp_list_frozen_release
+Menu.PresentationSource.replay xp_menu_replay
 Message.PresentationSource.replay xp_message_replay
 Qr.PresentationSource.replay xp_qr_replay
 RecordedList.PresentationSource.replay xp_recorded_list_replay

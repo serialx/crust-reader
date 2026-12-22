@@ -125,11 +125,17 @@ EXTRA = {
         r"scene::xp_native_simple_band_prepare\(|xp_native_recorded_source\(|bands\((?=owner,|ptr::from_mut\(list\))",
     ),
     "app/dialog.rs": (r"super::settings::painted::recorded::parent\(",),
+    "app/startup/replay/menu.rs": (
+        r"^.*replay: xp_menu_replay,|fn xp_menu_replay\(|binding\(slot\).deliver\(",
+        r"xp_native_join_network_handoff\(",
+    ),
+    "MenuPresentation.cpp": (r"captureSleepList\(",),
     "app/startup/replay.rs": (
         r"^.*replay: xp_(?:crash|message|qr)_replay,|fn xp_(?:crash|message|qr)_replay\(",
         r"scene::xp_native_simple_band_prepare\(|Binding::(?:message|crash|qr_binding)\(.*?\)\.deliver\(",
     ),
     "SimpleScreenPresentation.cpp": (
+        r"recordMenu\(|deliverMenu\(",
         r"rows(?:->|\.)prepare\(|captureSleepList\(|RustActivityAdapter::(?:prepare|deliver)PaintedList\(",
     ),
     "app/startup/splash.rs": (r"xp_native_splash_publish\(|list::deliver\(|fn xp_splash_replay\(",),
@@ -181,7 +187,7 @@ def sources(root):
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
-                             r"xp_(?:sleep|crash|message|qr|text_settings|recorded_list)_replay|recorded::(?:parent|prepare)|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"xp_(?:sleep|crash|message|qr|text_settings|recorded_list|menu)_replay|recorded::(?:parent|prepare)|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"self\.display_source|class BaseTheme", code):
                 continue
             rows = list(records(path, code))
@@ -266,6 +272,7 @@ def probes():
     faults = (
         ("wrong recorded replay", FFI / "app/settings/painted/recorded.rs",
          "replay: xp_recorded_list_replay,", "replay: other,"),
+        ("wrong menu replay", FFI / "app/startup/replay/menu.rs", "replay: xp_menu_replay,", "replay: other,"),
         ("wrong crash replay", FFI / "app/startup/replay.rs", "replay: xp_crash_replay,", "replay: other,"),
         ("wrong Text Settings replay", FFI / "app/epub/children/text/view/replay.rs",
          "replay: xp_text_settings_replay,", "replay: other,"),

@@ -305,6 +305,7 @@ import xp_native_menu_forget # Drop the menu source before its command arena is 
 import XP_STARTUP # Static branding, geometry, RTC panic reason, logs, render wait and receipt release. No Rust targets.
 owned xp_native_simple_band_prepare xp_ui_boot_view ui # XTC errors still build the boot error scene in xtcError.
 rustslot Crash.PresentationSource.replay xp_crash_replay # Rebuild the saved panic report under the render lock until startup forgets its slot.
+rustslot Menu.PresentationSource.replay xp_menu_replay # Replay Settings or network rows from the locked command tail until rebuild or exit. Repeat capture copies operands.
 rustslot Message.PresentationSource.replay xp_message_replay # Rebuild the borrowed full-screen label until exit. Repeat capture owns a copy.
 rustslot Qr.PresentationSource.replay xp_qr_replay # Replay the four reader utility commands while displayed. Detached rows own payload bytes.
 rustslot TextSettings.PresentationSource.replay xp_text_settings_replay # Rebuild the displayed list and preview from the locked activity frame.
@@ -312,7 +313,7 @@ import xp_native_simple_current # Check the crash, QR or Text Settings slot agai
 rustslot RecordedList.PresentationSource.replay xp_recorded_list_replay # Settings and Bluetooth lend the command tail until reuse. Repeat copy failure retries with frozen rows.
 import xp_native_recorded_source # Borrow the current source prefix under the render lock before reading the recorded list.
 import xp_native_simple_band_prepare # Freeze the full-screen presentation before publication on the UC8253.
-callback xp_native_simple_band_prepare # Crash, message, recorded lists and QR retain their Rust replay in the activity slot. Delivery borrows the visitor and rebuilt scene synchronously. Viewer hint capture and row replay borrow the locked frame until detach. Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation. The XTC chapter frame lends labels through receipt teardown and publishes hits synchronously.
+callback xp_native_simple_band_prepare # Crash, message, recorded lists, menus and QR retain their Rust replay in the activity slot. Delivery borrows the visitor and rebuilt scene synchronously. Viewer hint capture and row replay borrow the locked frame until detach. Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation. The XTC chapter frame lends labels through receipt teardown and publishes hits synchronously.
 import xp_native_simple_band_release # Detach the source after the synchronous refresh.
 owned xp_native_simple_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 physical xp_native_simple_band_prepare xp_display_execute xp_display_execute_source # Bind or detach the existing UC8253 source.
@@ -600,6 +601,7 @@ owned xp_native_simple_band_prepare xp_wifi_presented_labels ui # Resolve the la
 
 # The shared mask walker reaches this painter only for QR modules owned by a File Transfer sleep operation.
 
+callback xp_native_join_network_handoff # Compare the menu replay identity synchronously without calling or retaining it.
 import xp_native_join_network_handoff # Freeze the completed transfer selector viewport under the render lock before its visit is destroyed.
 owned xp_native_join_network_handoff xp_book_bidi_should_shape textm # Shape translated selector labels during reconstruction.
 owned xp_native_join_network_handoff xp_display_execute display # The shared presenter references display transport. Only the popup consumer installs the reconstructed rows.

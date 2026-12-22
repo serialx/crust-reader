@@ -159,10 +159,11 @@ display.setResidentTextSource(&source, replacePendingBaseline)
 display.setResidentTextSource(nullptr)
 [src/components/MenuPresentation.cpp]
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& header) { return frame.screenHeader(c, clip, header.labels[0], header.labels[1], true); }
-ListBandPresentation::deliver(std::move(frame), use, context, detached)
-menu->receipt.source = {menu, replay}
-if (!source || source->replay != MenuPresentation::replay) return;
-NavigationList::handoff(renderer, new (std::nothrow) JoinNetworkOrigin(renderer, menu.receipt, *state))
+receipt->source = {slot, replay}
+captureSleepList(renderer, scene.commands, scene.command_count, receipt, &rows, MenuRows::describe, *out)
+ListBandPresentation::deliver(std::move(frame), visit, context, out)
+if (!source || source->replay != expected || source->owner != source || !commands) return;
+NavigationList::handoff(renderer, new (std::nothrow) JoinNetworkOrigin(renderer, receipt, *state))
 [src/components/NavigationList.cpp]
 this->receipt.source = {}
 NavigationList::handoff(GfxRenderer& renderer, NavigationList* next)
@@ -250,7 +251,10 @@ use(context, rows)
 NavigationList::handoff( renderer, new (std::nothrow) DeleteConfirmationOrigin(dialog.receipt, selection, std::move(copy)))
 RustActivityAdapter::deliverPaintedList(scene, list, rows->visit, rows->context, rows->out, rows->repeat)
 RustActivityAdapter::preparePaintedList(owner->frame, scene, list, binding.replay)
+deliverMenu(binding.slot, *scene, resources->context, rows->visit, rows->context, rows->out, rows->repeat)
 receipt->source = {operands, KeyboardReplay::capture}
+recordMenu(owner->frame, *scene, binding.slot, binding.replay)
+recordMenu(owner->frame, *scene, binding.slot, binding.replay)
 receipt->source = {binding.slot, binding.replay}
 receipt->source = {binding.slot, binding.replay}
 publishPresentation(&startup->slot->receipt.source)
@@ -538,6 +542,12 @@ rows::publish(self.screen.entry.get().cast())
 rows::displayed()
 rows::identity(self.screen.entry.get().cast())
 rows::unpublish(self.screen.entry.get().cast())
+[rust/crates/xp-ffi/src/app/startup/replay/menu.rs]
+replay: xp_menu_replay,
+xp_native_join_network_handoff( commands: *const Command, count: usize, state: *const xp_ui::model::ListState, expected: Replay, )
+xp_native_join_network_handoff(commands, count, state, xp_menu_replay)
+fn xp_menu_replay( slot: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
+binding(slot).deliver( screen, &scene, &paint, Delivery { visit, context, out, repeat, delivered: false, }, )
 [rust/crates/xp-ffi/src/app/startup/replay.rs]
 replay: xp_qr_replay,
 replay: xp_crash_replay,

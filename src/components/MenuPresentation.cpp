@@ -14,21 +14,10 @@ extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
 
 namespace {
-struct SettingsCommandTail {
-  XpUiCommand* spare;
-  size_t count;
-  const char* labels[6];
-};
-
-struct NetworkCommandTail {
-  XpUiCommand* spare;
-  size_t count;
-  void* object;
-};
-
 struct MenuRows {
   NetworkModeSelectionActivity* network;
   const char* labels[6];
+  XpUiCommand* cut;
 
   static bool describe(void* p, const XpUiCommand& command, SleepListLeaf& leaf) {
     auto& root = *static_cast<MenuRows*>(p);
@@ -76,37 +65,13 @@ struct MenuRows {
   }
 };
 
-struct MenuPresentation {
-  ListBandPresentation::Receipt receipt;
-  const XpUiCommand* commands;
-  MenuRows rows;
-  static bool replay(void* p, PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat) {
-    auto& root = *static_cast<MenuPresentation*>(p);
-    if (detached && repeat &&
-        captureSleepList(renderer, root.commands, root.receipt.commands, root.receipt, &root.rows, MenuRows::describe,
-                         *detached))
-      return true;
-    const XpUiScene scene{root.commands, nullptr, nullptr, 1, root.receipt.commands, 0, 0, XP_UI_NONE, 0};
-    auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
-    if (!frame) return false;
-    UiPlanMetrics metrics(root.rows.network ? renderer.getFontMap().raw() : nullptr);
-    metrics.measureSpace(UI_10_FONT_ID);
-    frame->replay(root.receipt);
-    return frame->prepare(root.rows.bindings(), MenuRows::freeze, true) && frame->reproducesOriginal() &&
-           ListBandPresentation::deliver(std::move(frame), use, context, detached);
-  }
-  static MenuPresentation* record(ListBandPresentation& frame, const XpUiScene& scene, XpUiCommand* spare,
-                                  size_t count) {
-    static_assert(alignof(MenuPresentation) <= alignof(XpUiCommand));
-    if (count * sizeof(XpUiCommand) < sizeof(MenuPresentation)) return nullptr;
-    auto* menu = ::new (spare) MenuPresentation{};
-    menu->commands = scene.commands;
-    menu->receipt.commands = scene.command_count;
-    menu->receipt.source = {menu, replay};
-    frame.record(menu->receipt);
-    return menu;
-  }
-};
+static_assert(sizeof(MenuRows) == 32 && offsetof(MenuRows, cut) == 28);
+static_assert(sizeof(ListBandPresentation::Receipt) == 52 && offsetof(ListBandPresentation::Receipt, source) == 0);
+
+MenuRows* menuRows(void* slot) {
+  return reinterpret_cast<MenuRows*>(static_cast<uint8_t*>(slot) + sizeof(ListBandPresentation::Receipt));
+}
+
 // Rebuild the outgoing selector after its Rust owner and command storage have been released.
 extern "C" uint16_t xp_join_network_commands(XpUiCommand*, const XpUiListState*, const XpUiSettingsLayout*,
                                              const XpNetworkModeRows*);
@@ -129,45 +94,56 @@ class JoinNetworkOrigin final : public NavigationList {
     const auto used = xp_join_network_commands(commands.get(), &state, &layout, &visible);
     if (!used) return false;
     const XpUiScene scene{commands.get(), nullptr, nullptr, 1, used, 0, 0, XP_UI_NONE, 0};
-    MenuRows rows{activity.get(), {}};
+    MenuRows rows{activity.get(), {}, nullptr};
     return freeze(scene, rows.bindings(), MenuRows::freeze, out);
   }
 };
 }  // namespace
 
-void recordSettingsRoot(ListBandPresentation& frame, const XpUiScene& scene, void* operands) {
-  const auto& storage = *static_cast<SettingsCommandTail*>(operands);
-  if (auto* menu = MenuPresentation::record(frame, scene, storage.spare, storage.count)) {
-    std::copy_n(storage.labels, 6, menu->rows.labels);
-    // The translation table is immutable. A language change selects another address.
-    if (storage.count * sizeof(XpUiCommand) >= sizeof(MenuPresentation) + sizeof(XpUiCommand) &&
-        renderer.isSdCardFont(UI_12_FONT_ID)) {
-      auto& cut = storage.spare[storage.count - 1];
-      if (cut.resource != reinterpret_cast<uintptr_t>(tr(STR_SETTINGS_TITLE))) cut = {};
-      frame.homeTitle = &cut;
-    }
+void* recordMenu(ListBandPresentation& frame, const XpUiScene& scene, void* slot, PresentationSource::Replay replay) {
+  auto* receipt = ::new (slot) ListBandPresentation::Receipt{};
+  receipt->source = {slot, replay};
+  receipt->commands = scene.command_count;
+  frame.record(*receipt);
+  auto* rows = menuRows(slot);
+  // A language change selects a different immutable translation address.
+  if (rows->cut && renderer.isSdCardFont(UI_12_FONT_ID)) {
+    if (rows->cut->resource != reinterpret_cast<uintptr_t>(tr(STR_SETTINGS_TITLE))) *rows->cut = {};
+    frame.homeTitle = rows->cut;
   }
+  return rows;
 }
 
 bool freezeNetworkModeRow(void* rows, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
   return MenuRows::freeze(rows, frame, c, clip);
 }
 
-void* recordNetworkModes(ListBandPresentation& frame, const XpUiScene& scene, void* operands) {
-  const auto& storage = *static_cast<NetworkCommandTail*>(operands);
-  if (auto* menu = MenuPresentation::record(frame, scene, storage.spare, storage.count)) {
-    menu->rows.network = static_cast<NetworkModeSelectionActivity*>(storage.object);
-    return &menu->rows;
-  }
-  return nullptr;
+bool deliverMenu(void* slot, const XpUiScene& scene, void* operands, PresentationSource::Use visit, void* context,
+                 DetachedRows* out, bool repeat) {
+  const auto& receipt = *static_cast<ListBandPresentation::Receipt*>(slot);
+  if (scene.command_count != receipt.commands) return false;
+  auto& rows = *static_cast<MenuRows*>(operands);
+  if (repeat)
+    return captureSleepList(renderer, scene.commands, scene.command_count, receipt, &rows, MenuRows::describe, *out);
+  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
+  if (!frame) return false;
+  UiPlanMetrics metrics(rows.network ? renderer.getFontMap().raw() : nullptr);
+  metrics.measureSpace(UI_10_FONT_ID);
+  frame->replay(receipt);
+  return frame->prepare(rows.bindings(), MenuRows::freeze, true) && frame->reproducesOriginal() &&
+         ListBandPresentation::deliver(std::move(frame), visit, context, out);
 }
 
-extern "C" void xp_native_join_network_handoff(const XpUiCommand* commands, size_t count, const XpUiListState* state) {
+extern "C" void xp_native_join_network_handoff(const XpUiCommand* commands, size_t count, const XpUiListState* state,
+                                               PresentationSource::Replay expected) {
   const auto* source = renderer.presentationSource();
-  if (!source || source->replay != MenuPresentation::replay) return;
-  const auto& menu = *static_cast<const MenuPresentation*>(source->owner);
-  if (!menu.rows.network || menu.commands != commands || menu.receipt.commands > count) return;
-  NavigationList::handoff(renderer, new (std::nothrow) JoinNetworkOrigin(renderer, menu.receipt, *state));
+  if (!source || source->replay != expected || source->owner != source || !commands) return;
+  const auto& receipt = *static_cast<const ListBandPresentation::Receipt*>(source->owner);
+  // Only the departing selector's own command tail may supply its origin.
+  if (receipt.commands > count || static_cast<const void*>(commands + receipt.commands) != source ||
+      !menuRows(source->owner)->network)
+    return;
+  NavigationList::handoff(renderer, new (std::nothrow) JoinNetworkOrigin(renderer, receipt, *state));
 }
 
 extern "C" void xp_native_menu_forget(const XpUiCommand* commands, size_t count) {

@@ -876,6 +876,14 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
       return nullptr;
     }
   }
+  if (operands && (screen == XP_SIMPLE_SETTINGS_ROOT || screen == XP_SIMPLE_NETWORK_MODES)) {
+    const auto& binding = *static_cast<SimpleBinding*>(operands);
+    if (auto* rows = binding.delivery) {
+      rows->delivered =
+          deliverMenu(binding.slot, *scene, resources->context, rows->visit, rows->context, rows->out, rows->repeat);
+      return nullptr;
+    }
+  }
   if (screen == XP_SIMPLE_WIFI) return prepareWifiBands(*scene, *resources, title);
   if (screen == XP_SIMPLE_KOREADER) {
     const auto& labels = *static_cast<const XpKoLabels*>(value);
@@ -931,7 +939,10 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
       break;
     case XP_SIMPLE_SETTINGS_ROOT:
 #ifndef XP_HOME_BAND_TEST
-      if (operands) recordSettingsRoot(owner->frame, *scene, operands);
+      if (operands) {
+        const auto& binding = *static_cast<SimpleBinding*>(operands);
+        recordMenu(owner->frame, *scene, binding.slot, binding.replay);
+      }
 #endif
       owner->name = "Settings root";
       owner->headerId = 0x80000001u;
@@ -949,12 +960,12 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
       owner->name = "Network modes";
 #ifndef XP_HOME_BAND_TEST
       if (operands) {
-        if (auto* rows = recordNetworkModes(owner->frame, *scene, operands)) {
-          if (!owner->frame.collect(*resources, true) || !owner->frame.freezeResources(freezeNetworkModeRow, rows) ||
-              !owner->frame.install())
-            return nullptr;
-          return owner.release();
-        }
+        const auto& binding = *static_cast<SimpleBinding*>(operands);
+        auto* rows = recordMenu(owner->frame, *scene, binding.slot, binding.replay);
+        if (!owner->frame.collect(*resources, true) || !owner->frame.freezeResources(freezeNetworkModeRow, rows) ||
+            !owner->frame.install())
+          return nullptr;
+        return owner.release();
       }
 #endif
       owner->headerId = XP_UI_NETWORK_HEADER;

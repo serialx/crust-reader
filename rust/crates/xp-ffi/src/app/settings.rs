@@ -312,19 +312,9 @@ pub(super) fn render(root: &Settings) -> bool {
     target_os = "none",
     not(feature = "simple-band-compare")
 ))]
-#[repr(C)]
-pub(super) struct CommandTail {
-    spare: *mut Command,
-    count: usize,
-    labels: [*const core::ffi::c_char; 6],
-}
-
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
-pub(super) unsafe fn command_tail(view: &xp_ui::ffi::SceneView) -> Option<CommandTail> {
+pub(super) unsafe fn command_tail(
+    view: &xp_ui::ffi::SceneView,
+) -> Option<super::startup::replay::Binding> {
     let super::Target::Settings(root) = super::app()?.signals.with(|state| state.target)? else {
         return None;
     };
@@ -334,11 +324,14 @@ pub(super) unsafe fn command_tail(view: &xp_ui::ffi::SceneView) -> Option<Comman
     if commands.is_null() || commands.cast_const() != view.commands || used > capacity {
         return None;
     }
-    Some(CommandTail {
-        spare: unsafe { commands.add(used) },
-        count: capacity - used,
-        labels: root.label_pointers(),
-    })
+    super::startup::replay::menu::record(
+        commands,
+        used,
+        commands.add(used),
+        capacity - used,
+        core::ptr::null_mut(),
+        root.label_pointers(),
+    )
 }
 
 pub(super) fn exit(root: &Settings) {

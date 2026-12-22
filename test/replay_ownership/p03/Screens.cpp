@@ -19,8 +19,13 @@ struct StartupLabels {
 };
 #define LOG_INF(...)
 constexpr int XP_UI_BOOT_HEADER = 90;
-static int mappedInputManager;
-static void drawReaderUtilityFooter(GfxRenderer&, int, XpUiRect clip, const XpAppText* labels) {
+static struct Mapping {
+  struct Labels {
+    const char *btn1, *btn2, *btn3, *btn4;
+  };
+  Labels mapLabels(const char*, const char*, const char*, const char*) { return {"B", "S", "U", "D"}; }
+} mappedInputManager;
+static void drawReaderUtilityFooter(GfxRenderer&, Mapping&, XpUiRect clip, const XpAppText* labels) {
   assert(clip.x == 2 && labels[0].len == 4 && !labels[1].len);
   note(reinterpret_cast<const char*>(labels[0].data));
 }
@@ -46,10 +51,17 @@ static bool xp_assets_qr_bitmap(const uint8_t* data, size_t n, uint8_t* bits, si
 #include "simple.inc"
 static_assert(sizeof(ListBandPresentation::Receipt) == 72);
 extern "C" SimpleBinding bind(void*, const char*);
+#include "Menu.h"
 extern "C" void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void*, size_t, const XpUiScene* scene,
                                                const XpUiPaint* paint, void* p) {
   auto& b = *static_cast<SimpleBinding*>(p);
   assert(b.delivery);
+  if (screen == XP_SIMPLE_SETTINGS_ROOT || screen == XP_SIMPLE_NETWORK_MODES) {
+    auto& rows = *b.delivery;
+    assert((screen == XP_SIMPLE_NETWORK_MODES) == (static_cast<MenuRows*>(paint->context)->network != nullptr));
+    rows.delivered = deliverMenu(b.slot, *scene, paint->context, rows.visit, rows.context, rows.out, rows.repeat);
+    return nullptr;
+  }
   if (screen == XP_SIMPLE_CRASH) return prepareStartupBands(*scene, *paint, b);
   if (screen == XP_SIMPLE_QR) {
     deliverQr(b, *scene, paint->context);
@@ -129,6 +141,7 @@ static void checkQr() {
 }
 
 int main() {
+  checkMenu();
   checkQr();
   int calls = 0;
   StartupBands* startup;

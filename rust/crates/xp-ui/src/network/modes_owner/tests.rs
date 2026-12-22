@@ -322,6 +322,36 @@ fn stale_render_keeps_input_and_requests_repaint() {
     assert_eq!(completions(&r), vec![Event::Complete(false, 1)]);
 }
 #[test]
+fn late_touch_waits_for_the_queued_replacement() {
+    let (o, r) = owner(3);
+    assert!(o.render());
+    let hit = o.model(|m| m.hits.first_row);
+    let touch = Input {
+        touch_flags: model::TOUCH_RELEASED,
+        touch_x: hit.x + 1,
+        touch_y: hit.y + 1,
+        ..Input::default()
+    };
+    r.during_paint.set(Some(Input {
+        pressed: model::NAV_NEXT,
+        held: model::NAV_NEXT,
+        now_ms: 100,
+        ..Input::default()
+    }));
+    r.during_refresh.set(Some(touch));
+    r.events.borrow_mut().clear();
+    assert!(o.render());
+    assert!(completions(&r).is_empty());
+    assert_eq!(o.rendered_state().selected, 0);
+    assert!(o.model(|m| !m.ready && m.state.selected == 1));
+    assert!(r.events.borrow().contains(&Event::Update));
+    assert!(o.render());
+    assert_eq!(o.rendered_state().selected, 1);
+    o.input(touch);
+    assert_eq!(completions(&r), vec![Event::Complete(false, 0)]);
+}
+
+#[test]
 fn refresh_does_not_hold_model_lock() {
     let (o, r) = owner(3);
     r.during_refresh.set(Some(input(model::CONFIRM)));

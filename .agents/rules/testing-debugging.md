@@ -17,7 +17,7 @@ with the reason.
 | Tier | Who and when | Checks |
 | --- | --- | --- |
 | Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 and X4 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. |
-| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, the full X3 and X4 emulator matrix in both polarities and paired heap measurements. |
+| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, comparison port gate and [step cases](#case-selection) with paired heap. Qualify the full set before release or RC. |
 
 For batch checks the parent below is the previous confirmed step. If a
 difference appears, bisect the step to find the unit and hold or repair
@@ -202,17 +202,74 @@ must use ordinary NAT. Host scheduling can affect packet arrival there
 and in external plugin and Hub fixtures using ordinary NAT. Incoming
 web clients and NTP clock sync are outside guest HTTP forwarding.
 
-A full run takes about half an hour with four sessions.
+#### Case selection
 
-For a unit, select the groups for all affected screens from
-[`coverage.json`](../../test/ui_screens/coverage.json) and add the groups
-named in the task card. The map misses some Rust paths. In the commands
-below, use `capture.py` in place of `matrix.py` and pass the same
-[`--groups` selection](../../test/ui_screens/README.md#capture-and-compare)
-to both captures and to `compare.py`. A focused pass covers only those
-groups. For a batch, run the full matrix as shown.
+Before capture record revisions, step number, changed files, affected callers,
+groups, supplements, axes, expected changes and omissions. Use the union of
+both revisions' [coverage maps](../../test/ui_screens/coverage.json), task
+cards and actual consumers, including Rust, generated inputs and callbacks.
+Map indirect and unmapped paths by hand. Expand an uncertain family fully.
+If its reach is unknown, run the release set. No timing cap overrides coverage.
 
-Compare parent and candidate on X3 and X4, both polarities. Clock is X3-only.
+**Unit.** Cover every affected state and transition, including error, cancel,
+commit, replay, warm entry and return where applicable. Use both boards where
+supported. For an isolated data or action change with a shared implementation,
+use normal portrait and the ordinary fixture theme. Exercise each distinct
+branch. Include both polarities for drawing, gray, inversion, refresh, panel
+or replay. Use all relevant orientations and remaps for input and drawing,
+all affected styles for layout, metrics, fonts and installation. Include
+real transfers for changed service flows and ordered effects for persistence.
+Keep explicit card cases. Report a source line for every reduced dimension.
+
+**Step.** Recompute that union on the stack, including joins. Repeat its
+cases against the previous confirmed step. Always include the fixed
+[guard actions](../../test/ui_screens/guards.json) and the rotating slice.
+Run the [selector](../../test/ui_screens/README.md#planning-a-step) before
+capture. Record caller additions and any reason to run the full set.
+
+- For the timeout actions check the saved minutes after Confirm, starting
+  at 30. Down and Up give 31 and 25 on X3, 25 and 31 on X4. Count both
+  Details and Confirm refreshes on OPDS. Check automatic XTC restart on
+  X4 for DSLEEP and ordered SD operations even when final files match.
+- Include launch and update variants for affected entries, manifest,
+  cache and recovery paths. For service, session, timing, storage or shared
+  transport changes run the full relevant service supplements, including
+  real loopback, installed plugins and simulated clock sync as applicable.
+- Run the entire cold, warm and wake set for changes to sleep, power,
+  restart, storage, persistence or shared lifetimes. Run the full affected
+  matrix for shared rendering, input, allocator, ABI, SDK, build or harness
+  changes. Include expanded themes for changed style consumers.
+- Use the expanded theme set below. For the remaining stock, theme
+  and supplemental cases take the bucket
+  equal to the integration step number modulo 8. The bucket is the integer
+  SHA-256 of the UTF-8 case name without a newline modulo 8. Use a stable
+  suite prefix for supplements. Without a step number run the full set.
+  Record IDs and actual coverage. Identical inputs, probes, builds, traces
+  and assertions may share a capture. A missing required case is not a pass.
+
+Expand themes 0 through 4 for keyboard-layers, bookmarks, files, koreader,
+library-search, opds, wifi, wifi-populated, general, display, controls,
+reader-settings, reader-text, library-settings, bluetooth, clock, status-cache,
+fixture-settings-home-button, theme-picker, home-theme-0 through 4,
+fixture-opds-browse and both fixture-frontlight groups. Use supported
+variants only. Include new families as they are added.
+
+**Before release or RC.** Run the complete stock matrix, expanded theme
+families and all launch, update, sleep, restart, failure and service
+supplements on both supported boards and polarities with paired heap.
+Include every supplement used since the last qualification. Compare with
+the previous qualified release using one harness. Recheck against the
+previous confirmed step to localize any unexpected result. Preserve the
+firmware-identical exception only with proof against the relevant base.
+
+For a difference retain the first pair, repeat alone as below and expand
+the whole implicated family on both boards, polarities and supported
+orientations and styles before clearing it. Apply all existing evidence
+and stop rules. Report unsupported states and outstanding hardware checks.
+
+Use capture.py and compare.py with the same explicit case selections
+on both sides. Include extra cases when the CLI cannot express the exact
+subset. The stock clock group is X3-only.
 Use identical version text and the complete [local activity fixtures](../../test/ui_screens/README.md#local-activity-entry-fixtures)
 including the update source and flags. In each worktree build `default` first,
 then `ui_oracle` as shown in the guide. Both build paths below point to the
@@ -221,8 +278,8 @@ Use the same emulator identity and fresh output directories outside the
 repository. Replace the uppercase arguments with paths.
 
 ```sh
-python3 test/ui_screens/matrix.py --build PARENT_BUILD --emulator-identity EMULATOR_JSON --out BEFORE
-python3 test/ui_screens/matrix.py --build CANDIDATE_BUILD --emulator-identity EMULATOR_JSON --out AFTER
+python3 test/ui_screens/matrix.py --jobs 3 --build PARENT_BUILD --emulator-identity EMULATOR_JSON --out BEFORE
+python3 test/ui_screens/matrix.py --jobs 3 --build CANDIDATE_BUILD --emulator-identity EMULATOR_JSON --out AFTER
 python3 test/ui_screens/compare.py BEFORE AFTER --json RESULT
 ```
 

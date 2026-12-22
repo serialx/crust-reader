@@ -95,16 +95,18 @@ At either tier, skip emulator and heap checks only with the
 tests, the default host test lane, the `default` build with image size and
 static RAM against the parent, the port gate and the stack audit. For a
 change specific to one board family, also build one profile of that family.
-Run a focused emulator comparison against the parent on X3 and X4.
-Include all affected screens and report their heap numbers. Use both
-[the coverage map](test/ui_screens/coverage.json) and the groups in the
-task card. The map misses some Rust paths.
+Run the [focused cases](.agents/rules/testing-debugging.md#case-selection)
+against the parent on X3 and X4 where supported. Combine the task card,
+[coverage map](test/ui_screens/coverage.json) and caller review. Report
+paired heap on every selected case. Record what was deferred and why.
 
 **Batch tier.** The coordinator's preparation and integration workers run
 this tier once per integration step on the stacked commits. Run the unit
 checks plus full static analysis (`pio check`), every board profile in the
-CI matrix, the full X3 and X4 emulator matrix in both polarities and
-paired heap measurements. Compare with the previous confirmed step.
+CI matrix, device_control, the comparison port gate and the
+[step cases](.agents/rules/testing-debugging.md#case-selection) with paired
+heap. Compare with the previous confirmed step. Before each release or RC,
+also require full qualification against the previous qualified release.
 If a difference appears, bisect the step to find the unit and hold or
 repair it. Confirm the step only when the batch tier passes.
 

@@ -37,14 +37,18 @@ run=/tmp/crust/check-1
 
 ## Full candidate run
 
-For the unit tier, [select stages](#select-stages) and the affected groups.
-For the batch tier, use the full run below. Replace `HEAD^` with the
+For unit and step runs follow [case selection](../.agents/rules/testing-debugging.md#case-selection).
+Use [selected stages](#select-stages) for builds and whole groups. Run
+device_control, comparison gates, supplements and finer selections separately.
+For a slice without a published full baseline, use the screen tools directly
+on both builds. Never publish a partial capture as a full baseline.
+The full example below covers the driver stages only. Replace `HEAD^` with the
 previous confirmed step. Without a coordinator, run both tiers against
 the task parent. For [firmware-identical builds](../.agents/rules/testing-debugging.md#firmware-identical-builds),
 select stages according to the proof for your tier.
 
 ```sh
-python3 scripts/gate.py --out "$run" --parent HEAD^ --store "$store" --identity "$identity" -j 3
+python3 scripts/gate.py --out "$run" --parent HEAD^ --store "$store" --identity "$identity" -j 1
 ```
 
 After validating the baseline, the default order is
@@ -95,7 +99,7 @@ To bootstrap without an older baseline, collect the inputs with the following
 command in the parent checkout. Finish qualification before publication.
 
 ```sh
-python3 scripts/gate.py --out "$run" --identity "$identity" -j 3 \
+python3 scripts/gate.py --out "$run" --identity "$identity" -j 1 \
   --stages format rust host default ports analysis stack boards ui_oracle capture
 ```
 

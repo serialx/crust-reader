@@ -1,0 +1,114 @@
+"""Host tests for planning and the three integration regression witnesses."""
+import hashlib
+import json
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+import guard_pair
+import opds_download
+import select_cases as plan
+
+
+class SelectionTests(unittest.TestCase):
+    def setUp(self):
+        self.index = plan.inventory()
+        self.all = set().union(*self.index.values())
+        self.guards = json.loads((plan.HERE / 'guards.json').read_text())
+
+    def test_fixed_actions_and_inventory(self):
+        self.assertEqual(len(self.guards), 40)
+        self.assertTrue(all(self.guards.values()))
+        self.assertTrue(self.guards.keys() <= self.all)
+        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 1)
+        for family, count in [('launch/', 142), ('update/', 312), ('sleep/', 152), ('wake/', 216)]:
+            self.assertEqual(len(self.index[family]), count)
+        for orientation in range(4):
+            self.assertTrue(any(f'-o{orientation}-' in n for n in self.guards))
+        for theme in range(5):
+            self.assertTrue(any(n.endswith(f'-t{theme}') for n in self.guards))
+
+    def test_maps_are_additive_with_callers_and_supplements(self):
+        maps = [{'source': ['files']}, {'source': ['opds']}]
+        full, parts = plan.select({'source', 'other'}, maps, 12, ['other=clock'], ['custom/'])
+        self.assertIsNone(full)
+        reached = set(parts['reachable'])
+        for group in ['files', 'opds', 'opds/', 'clock', 'clock/', 'custom/', 'rename/']:
+            self.assertTrue(self.index[group] - self.guards.keys() <= reached)
+        with self.assertRaises(ValueError):
+            plan.select({'source'}, maps, 12, ['source=typo'])
+
+    def test_review_cannot_remove_mapped_cases(self):
+        full, parts = plan.select({'docs', 'source'}, [{'source': ['files']}, {}], 3,
+                                  ['docs=none', 'source=none'])
+        self.assertIsNone(full)
+        self.assertTrue(self.index['files'] - self.guards.keys() <= set(parts['reachable']))
+
+    def test_unknown_reach_and_release_are_full(self):
+        for maps, reason in [([{}, {}], None), ([None, {}], None), ([{'f': []}, {}], None),
+                             ([{'f': ['obsolete']}, {}], None), ([{'f': ['files']}, {}], 'RC')]:
+            full, parts = plan.select({'f'}, maps, 3, full=reason)
+            self.assertTrue(full)
+            self.assertEqual(set(parts['reachable']) | set(parts['guard']), self.all)
+            self.assertFalse(parts['slice'])
+
+    def test_rotation_exactly_once_in_eight_steps(self):
+        seen = set()
+        for step in range(35, 43):
+            full, parts = plan.select(set(), [{}, {}], step)
+            self.assertIsNone(full)
+            self.assertEqual(parts['guard'], sorted(self.guards))
+            self.assertFalse(parts['reachable'])
+            self.assertFalse(seen.intersection(parts['slice']))
+            expected = sorted(n for n in self.all - self.guards.keys()
+                              if int(hashlib.sha256(n.encode()).hexdigest(), 16) % 8 == step % 8)
+            self.assertEqual(parts['slice'], expected)
+            seen.update(parts['slice'])
+        self.assertEqual(seen, self.all - self.guards.keys())
+
+    def test_cli_failures(self):
+        for rev, step in [('no-such-cut2-revision', '1'), ('HEAD', '-1'), ('HEAD', 'oops')]:
+            result = subprocess.run([sys.executable, '-B', plan.__file__, rev, 'HEAD', step],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(result.stdout)
+            self.assertIn('error:', result.stderr)
+
+    def test_timeout_confirm(self):
+        suite = json.loads((plan.HERE / 'screens.json').read_text())
+        for board, down, up in [('x3', 31, 25), ('x4', 25, 31)]:
+            for key, expected in [('up', up), ('down', down)]:
+                case = f'timeout/{board}-o0-d0-{key}'
+                self.assertIn(case, self.guards)
+                settings, _, steps = guard_pair.steps(case, suite)
+                self.assertEqual(settings['sleepTimeoutMinutes'], 30)
+                self.assertEqual(steps[-7:-3], ['press:' + key, 'wait-quiet:1', 'shot:changed', 'press:confirm'])
+                self.assertEqual(guard_pair.TIMEOUT[board, key], expected)
+
+    def test_opds_extra_confirm_refreshes_fail_even_when_details_match(self):
+        self.assertIn('opds/x3-o0-d0-book', self.guards)
+        args = ['opds_download.py', '--build', '.', '--emulator-identity', str(plan.HERE / 'guards.json'),
+                '--out', '.', '--machines', 'x3', '--dark', '0', '--cases', 'book']
+        identity = dict(cli='cli', qemu='qemu', cli_sha256='hash', qemu_sha256='hash')
+        with patch.object(sys, 'argv', args), patch.object(opds_download.json, 'loads', return_value=identity), \
+                patch.object(opds_download.capture, 'sha', return_value='hash'), \
+                patch.object(opds_download, 'run', side_effect=[(2, 3), (2, 5)]):
+            self.assertEqual(opds_download.main(), 0)
+            self.assertEqual(opds_download.main(), 1)
+
+    def test_wake_order_preserves_sector_and_sequence(self):
+        self.assertIn('wake/x4-o0-d0-auto-xtc', self.guards)
+        # Step 35. Same final files, state written at sector 3914 vs 3722.
+        state = 'sdbus_command @sd-bus CMD24 arg 0x00000f4a\n'
+        progress = 'sdbus_command @sd-bus CMD24 arg 0x00000d8a\n'
+        resets = 'sdbus_command @sd-bus CMD00 arg 0x00000000\n' * 2
+        before = guard_pair.sd_commands(resets + state + progress)
+        self.assertNotEqual(before, guard_pair.sd_commands(resets + progress + state))
+        self.assertNotEqual(before, guard_pair.sd_commands(resets + state.replace('f4a', 'e8a') + progress))
+        with self.assertRaises(ValueError):
+            guard_pair.sd_commands('missing')
+
+
+if __name__ == '__main__':
+    unittest.main()

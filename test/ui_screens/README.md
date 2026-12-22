@@ -287,7 +287,84 @@ the panel is captured. To test sensitivity,
 change one line in an activity's pixel-producing code in a separate scratch
 build and require the corresponding fixture comparison to fail.
 
+## Planning a step
+
+Run [select_cases.py](select_cases.py) in the checkout whose harness will
+capture both sides. It reads committed paths and coverage maps from Git,
+including both sides of renames. It uses the current checkout's suite,
+[guard descriptions](guards.json) and supplement inventory. Keep the plan
+with the harness revision and the caller review.
+
+```sh
+python3 test/ui_screens/select_cases.py PARENT CANDIDATE 39
+python3 test/ui_screens/select_cases.py PARENT CANDIDATE 39 \
+  --review rust/crates/xp-ffi/src/app/keyboard.rs=keyboard-layers,files \
+  --include rename/ --include wifi
+python3 test/ui_screens/select_cases.py BASE_RELEASE CANDIDATE 39 --full RC
+```
+
+Substitute the step number and actual changed paths. A review adds groups
+for one path. For a reviewed path with no emulator consumers, record the
+source reason and use `--review PATH=none`. This cannot remove mapped groups.
+Repeat the option for other paths. Use `--include` for card groups,
+callers and entire supplemental families (trailing slash). Check indirect
+consumers even for mapped paths. For shared changes add every affected
+family or use `--full REASON`. A `full` line gives the reason for
+full coverage. Missing maps, unknown paths and stale groups require it.
+Invalid revisions, steps and review arguments fail.
+
+The three sections are disjoint. Run every ID once with all required
+observations and repeats. Under `full`, reachable contains everything
+outside the guards and the slice is empty. Otherwise the slice rotates
+through the remainder over eight steps. The selector plans coverage.
+Reconcile actual results against the plan before clearing a step.
+
+- For unprefixed IDs use [capture and compare](#capture-and-compare).
+  For example, `x3-o0-d0-transfer-t4` means
+  `--machines x3 --orientations 0 --dark 0 --groups transfer --themes 4`.
+  Without a theme suffix omit `--themes`. Keep additional captures.
+- For the OPDS guards run [the transfer script](#opds-transfers-on-a-loopback-server)
+  on both builds with `--port 18739 --dark 0 --machines x3 --cases book cancel`,
+  then `--port 18739 --dark 0 --machines x4 --cases book`, each in a fresh
+  directory. Keep both count checks enabled.
+- Run the remaining prefixed guards with [guard_pair.py](guard_pair.py).
+  Use each timeout, wake and web ID in turn. Pass the two build directories
+  and a fresh output directory. The web action requires the GDB path.
+  Follow the [emulator rules](../../.agents/rules/testing-debugging.md#emulator-comparison)
+  before starting any capture, including the network repeat rules.
+
+```sh
+python3 test/ui_screens/guard_pair.py wake/x4-o0-d0-auto-xtc PARENT_BUILD CANDIDATE_BUILD \
+  --emulator-identity EMULATOR_JSON --out OUT
+python3 test/ui_screens/guard_pair.py web/x3-transfer-abort-chunk PARENT_BUILD CANDIDATE_BUILD \
+  --emulator-identity EMULATOR_JSON --out WEB_OUT --gdb GDB
+```
+
+The pair runner checks shots, activities, wire and action outcomes.
+Compare both `heap.json` files separately. Wake also compares SD commands
+in order and the progress, recent and state files. Web checks aborted PUT
+cleanup, chunked PUT and POST refusal and file absence. Keep the original
+pair when an exit varies. A successful command alone does not clear heap.
+
+Other prefixed IDs refer to the integration runners. For example,
+`wake/x4-o0-d0-key-epub` selects manual EPUB restart on X4 normal,
+`update/x3-o0-d1-recovery` selects inverted X3 recovery and
+`web/x4-calibre-split5` names a particular split-request workload.
+Use the retained launch, update, sleep, wake, park, return, rename,
+custom sleep, plugin, OPDS search, clock and web fixtures for these.
+They can require separate instrumented images. Inventory new supplements
+before selecting. Report unavailable fixtures and missing probes as gaps.
+
 ## Capture and compare
+
+Follow [case selection](../../.agents/rules/testing-debugging.md#case-selection)
+for focused, step and release runs. Record the case names, exact selectors,
+coverage gaps, repeats and baseline. For a slice run capture.py in both
+trees and compare.py with identical selectors, in separate output directories.
+Group by compatible selectors and check that every planned case appears.
+Explicit themes replace the built-in selection. Some ordinary runs include
+extra theme cases. Keep those results. Supplement the stock oracle with raw
+wire, ordered file effects and paired heap where required.
 
 The `reader-sync` group uses the same synthetic KOReader account as
 `koreader-auth` to expose the Sync menu entry and reach the offline Wi-Fi gate.
@@ -300,10 +377,10 @@ subdirectories must be fresh:
 CAPTURE_DIR=/path/to/captures
 python3 test/ui_screens/matrix.py --build .pio/build/ui_oracle \
   --emulator-identity "$EMULATOR_DIR/emulator-identity.json" \
-  --out "$CAPTURE_DIR/full-a" --jobs 4
+  --out "$CAPTURE_DIR/full-a" --jobs 3
 python3 test/ui_screens/matrix.py --build .pio/build/ui_oracle \
   --emulator-identity "$EMULATOR_DIR/emulator-identity.json" \
-  --out "$CAPTURE_DIR/full-b" --jobs 4
+  --out "$CAPTURE_DIR/full-b" --jobs 3
 python3 test/ui_screens/compare.py "$CAPTURE_DIR/full-a" \
   "$CAPTURE_DIR/full-b" --json "$CAPTURE_DIR/comparison.json"
 python3 -m unittest discover -s test/ui_screens -v

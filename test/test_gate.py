@@ -120,9 +120,13 @@ class GateTests(unittest.TestCase):
         identity = self.root / "identity.json"
         identity.write_text("{}")
         with patch.dict(os.environ, PLATFORMIO_CORE_DIR=str(self.root / "core")):
+            os.environ.pop("PLATFORMIO_PACKAGES_DIR", None)
             result, stages = self.invoke("--stages", "ui_oracle", "capture", "--identity", identity,
                                          "--groups", "no-such-group", "--slots", slot, path=path)
         self.assertEqual(stages["ui_oracle"]["result"], "passed", result.stderr)
+        build_command, = stages["ui_oracle"]["commands"]
+        self.assertEqual(build_command["environment"]["PLATFORMIO_PACKAGES_DIR"],
+                         str((self.root / "core/packages").resolve()))
         self.assertEqual(stages["capture"]["result"], "failed")
         self.assertIn("Unknown group", (self.out / "capture.log").read_text())
         self.assertFalse(slot.exists())
@@ -152,12 +156,13 @@ class GateTests(unittest.TestCase):
         self.assertFalse(free.exists())
         self.assertEqual((busy / "owner").read_text(), "someone else")
 
-    def test_analysis_cannot_clean_the_default_build(self):
+    def test_analysis_isolates_packages_and_build_from_default(self):
         path = self.fake_path()
         pio = path / "pio"
         pio.write_text("#!/bin/sh\nexit 0\n")
         pio.chmod(0o755)
         with patch.dict(os.environ, PLATFORMIO_CORE_DIR=str(self.root / "core")):
+            os.environ.pop("PLATFORMIO_PACKAGES_DIR", None)
             result, stages = self.invoke("--stages", "analysis", path=path)
         self.assertEqual(result.returncode, 0)
         command, = stages["analysis"]["commands"]
@@ -165,6 +170,22 @@ class GateTests(unittest.TestCase):
                                            "--fail-on-defect", "medium", "--fail-on-defect", "high"])
         self.assertEqual(command["environment"]["PLATFORMIO_BUILD_DIR"],
                          str((self.checkout / ".pio/check").resolve()))
+        self.assertEqual(command["environment"]["PLATFORMIO_PACKAGES_DIR"],
+                         str((self.root / "core/cppcheck-packages").resolve()))
+
+    def test_failed_analysis_keeps_explicit_package_cache(self):
+        path = self.fake_path()
+        pio = path / "pio"
+        pio.write_text('#!/bin/sh\necho "$PLATFORMIO_PACKAGES_DIR"\nexit 17\n')
+        pio.chmod(0o755)
+        packages = self.root / "custom-check-packages"
+        with patch.dict(os.environ, PLATFORMIO_CORE_DIR=str(self.root / "core"),
+                        PLATFORMIO_PACKAGES_DIR=str(packages)):
+            result, stages = self.invoke("--stages", "analysis", "stack", path=path)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(stages["analysis"]["exit_status"], 17)
+        self.assertEqual((self.out / "check.log").read_text().strip(), str(packages))
+        self.assertEqual(stages["stack"]["result"], "not_run")
 
     def test_board_classes_and_job_limit(self):
         path = self.fake_path()

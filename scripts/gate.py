@@ -195,10 +195,12 @@ class Gate:
                    "PLATFORMIO_CACHE_DIR": str(core / ".cache")}
         else:
             core = Path(os.getenv("PLATFORMIO_CORE_DIR", Path.home() / ".platformio")).resolve()
-            # check invokes run internally without --disable-auto-clean. It can
-            # remove the linked default ELF before the stack stage.
-            directory = (BUILD.parent / "check" if command[0] == "check" else BUILD).resolve()
-            env = {"PLATFORMIO_PACKAGES_DIR": os.getenv("PLATFORMIO_PACKAGES_DIR", str(core / "packages"))}
+            # Isolate check's automatic cleanup and keep the cached framework's
+            # sdkconfig.h from hiding C3 code during analysis.
+            checking = command[0] == "check"
+            directory = (BUILD.parent / "check" if checking else BUILD).resolve()
+            packages = core / ("cppcheck-packages" if checking else "packages")
+            env = {"PLATFORMIO_PACKAGES_DIR": os.getenv("PLATFORMIO_PACKAGES_DIR", str(packages))}
         env.update(PLATFORMIO_CORE_DIR=str(core), PLATFORMIO_BUILD_DIR=str(directory))
         with exclusive(core / ".crust-gate.lock"):
             self.command("pio", *command, log=log, env=env)

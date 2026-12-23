@@ -1,4 +1,6 @@
 // Drive the shipping XTC page and the same file over the Rust rows through equal scripts.
+#include <cctype>
+
 #include "World.h"
 
 GfxRenderer renderer;
@@ -9,16 +11,31 @@ static bool switched, armed;
 static struct {
   void* data;
   size_t bytes;
+  bool fixed;
 } blocks[64];
 static unsigned held() {
   unsigned count = 0;
   for (const auto& block : blocks) count += block.data != nullptr;
   return count;
 }
+// Both languages must request equal sizes on one host, so the comparison keeps them all. The size
+// of a host object also depends on the compiler: its pointers, its containers, and the cookie
+// before an array. "~" marks such a size, and recorded() leaves it out of the golden trace.
+static void note(const char* what, size_t bytes, bool fixed) { trace << what << (fixed ? "" : "~") << bytes; }
+static std::string recorded(const std::string& text) {
+  std::string out;
+  for (size_t i = 0; i < text.size(); ++i) {
+    out += text[i];
+    if (text[i] != '~') continue;
+    out.replace(out.size() - 1, 1, "object");
+    while (i + 1 < text.size() && std::isdigit(static_cast<unsigned char>(text[i + 1]))) ++i;
+  }
+  return out;
+}
 extern "C" bool p20_armed() { return armed; }
-extern "C" void* p20_allocate(size_t bytes) {
+extern "C" void* p20_allocate(size_t bytes, bool fixed) {
   CHECK(armed);
-  trace << " new " << bytes;
+  note(" new ", bytes, fixed);
   if (fails(counts.deny, script.deny, script.denials)) {
     trace << " denied";
     return nullptr;
@@ -28,7 +45,7 @@ extern "C" void* p20_allocate(size_t bytes) {
   memset(data, 0xa5, bytes);
   for (auto& block : blocks) {
     if (block.data) continue;
-    block = {data, bytes};
+    block = {data, bytes, fixed};
     return data;
   }
   std::abort();
@@ -37,14 +54,18 @@ extern "C" bool p20_free(void* data) {
   for (auto& block : blocks) {
     if (!data || block.data != data) continue;
     block.data = nullptr;
-    trace << " free " << block.bytes;
+    note(" free ", block.bytes, block.fixed);
     std::free(data);
     return true;
   }
   return false;
 }
-void* operator new(size_t bytes, const std::nothrow_t&) noexcept { return p20_allocate(bytes); }
-void* operator new[](size_t bytes, const std::nothrow_t&) noexcept { return p20_allocate(bytes); }
+// The firmware fixes the list frame block and the strip.
+static void* request(size_t bytes) {
+  return p20_allocate(bytes, bytes == sizeof(ListBandPresentation) || bytes == size_t(residentpanel::bandBytes()));
+}
+void* operator new(size_t bytes, const std::nothrow_t&) noexcept { return request(bytes); }
+void* operator new[](size_t bytes, const std::nothrow_t&) noexcept { return request(bytes); }
 void operator delete(void* data) noexcept {
   if (!p20_free(data)) std::free(data);
 }
@@ -451,9 +472,10 @@ static std::string check(const Case& c, int kind) {
     std::fprintf(stderr, "%s on board %d\nC++ %s\nRust%s\n", c.name.c_str(), kind, native.c_str(), rust.c_str());
     std::exit(1);
   }
-  for (unsigned char byte : native) digest_ = (digest_ ^ byte) * 1099511628211u;
+  const auto golden = recorded(native);
+  for (unsigned char byte : golden) digest_ = (digest_ ^ byte) * 1099511628211u;
   ++cases;
-  return native;
+  return golden;
 }
 static Script with(void (*change)(Script&), Script s = {}) {
   change(s);

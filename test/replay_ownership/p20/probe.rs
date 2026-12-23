@@ -15,7 +15,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 pub type Raw = *mut c_void;
 
 extern "C" {
-    fn p20_allocate(bytes: usize) -> *mut u8;
+    fn p20_allocate(bytes: usize, fixed: bool) -> *mut u8;
     fn p20_free(data: *mut u8) -> bool;
     fn p20_armed() -> bool;
     fn p20_note(text: *const c_char, value: i32);
@@ -38,7 +38,9 @@ struct Heap;
 unsafe impl GlobalAlloc for Heap {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         if p20_armed() {
-            p20_allocate(layout.size())
+            // Byte buffers have one size on every host. So has the block of the list frame.
+            let bytes = layout.size();
+            p20_allocate(bytes, layout.align() == 1 || bytes == 512)
         } else {
             System.alloc(layout)
         }
@@ -582,7 +584,7 @@ pub mod physical {
     pub struct Strip(ptr::NonNull<u8>);
     impl Strip {
         pub unsafe fn new(bytes: usize) -> Option<Self> {
-            ptr::NonNull::new(p20_allocate(bytes)).map(Self)
+            ptr::NonNull::new(p20_allocate(bytes, true)).map(Self)
         }
         pub fn as_ptr(&self) -> *mut u8 {
             self.0.as_ptr()

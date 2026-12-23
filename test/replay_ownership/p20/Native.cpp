@@ -1,11 +1,11 @@
-// Drive the shipping XTC page and the same file over the Rust rows through equal scripts.
+// Drive the shipping XTC page through scripts and trace every physical call.
 #include <cctype>
 
 #include "World.h"
 
 GfxRenderer renderer;
 std::atomic<uint32_t> fontTableGeneration{1};
-static bool switched, armed;
+static bool armed;
 
 // Only nothrow allocations and the Rust heap belong to the firmware code under test.
 static struct {
@@ -18,10 +18,37 @@ static unsigned held() {
   for (const auto& block : blocks) count += block.data != nullptr;
   return count;
 }
-// Both languages must request equal sizes on one host, so the comparison keeps them all. The size
-// of a host object also depends on the compiler: its pointers, its containers, and the cookie
+// The size of a host object depends on the compiler: its pointers, its containers, and the cookie
 // before an array. "~" marks such a size, and recorded() leaves it out of the golden trace.
 static void note(const char* what, size_t bytes, bool fixed) { trace << what << (fixed ? "" : "~") << bytes; }
+// Between two requests the order of releases, and a log line among them, changes no heap state.
+// The list service of Rust releases its frame before it hands over the rows; the native list did
+// not. Sort such a run.
+static std::string settled(const std::string& text) {
+  static const std::string error = " error Cannot record list", release = " free ";
+  std::string out;
+  for (size_t i = 0; i < text.size();) {
+    std::vector<std::string> run;
+    bool failed = false;
+    while (true) {
+      if (text.compare(i, error.size(), error) == 0) {
+        failed = true;
+        i += error.size();
+      } else if (text.compare(i, release.size(), release) == 0) {
+        const size_t end = std::min(text.find_first_of(" \n", i + release.size()), text.size());
+        run.push_back(text.substr(i, end - i));
+        i = end;
+      } else {
+        break;
+      }
+    }
+    std::sort(run.begin(), run.end());
+    if (failed) out += error;
+    for (const auto& item : run) out += item;
+    if (i < text.size()) out += text[i++];
+  }
+  return out;
+}
 static std::string recorded(const std::string& text) {
   std::string out;
   for (size_t i = 0; i < text.size(); ++i) {
@@ -30,7 +57,7 @@ static std::string recorded(const std::string& text) {
     out.replace(out.size() - 1, 1, "object");
     while (i + 1 < text.size() && std::isdigit(static_cast<unsigned char>(text[i + 1]))) ++i;
   }
-  return out;
+  return settled(out);
 }
 extern "C" bool p20_armed() { return armed; }
 extern "C" void* p20_allocate(size_t bytes, bool fixed) {
@@ -75,29 +102,22 @@ void operator delete[](void* data, size_t) noexcept { operator delete(data); }
 
 extern "C" bool xp_ui_plan_replay(const XpUiPlan* plan, const XpGlyphTarget* t) {
   const int first = t->originY, end = first + t->rows;
+  // The page of an error starts with a clear command, so it writes every byte. A message does not.
+  if (plan->clear) memset(t->buffer, 255, t->bufferLen);
   for (int y = std::max(20, first); y < std::min(24, end); ++y)
     for (int x = 0; x < t->stride; ++x) t->buffer[(y - first) * t->stride + x] = hash(plan->seed, x + t->orientation);
   return true;
 }
-extern "C" size_t p20_view(const XpUiBootLayout*, const XpUiBootMetrics*, XpUiCommand*, size_t);
-extern "C" uint8_t xp_ui_boot_view(const XpUiBootLayout* layout, const XpUiBootMetrics* metrics,
-                                   const XpUiBuffer* buffer, XpUiScene* out) {
-  const size_t used = p20_view(layout, metrics, buffer->commands, buffer->command_capacity);
-  *out = {buffer->commands, nullptr, nullptr, 1, uint16_t(used), 0, 0, layout->refresh, 0};
-  return used != 0;
-}
-
 #include "components/ReaderActionPresentation.h"
 //
 #include "components/ReaderActionPresentation.cpp"
-#include "components/ResidentImageFrame.cpp"
 #include "list.cpp.inc"
 #include "native.inc"
 
 static void show(const char* what, PresentationRows& rows);
 extern "C" {
 bool xp_xtc_replay(void*, PresentationSource::Use, void*, DetachedRows*, bool);
-void* p20_open(bool switched);
+void* p20_open();
 void* p20_owner(void*);
 int32_t p20_turn(void*, uint32_t index, uint8_t depth, bool half);
 void p20_forget(void*);
@@ -120,6 +140,8 @@ bool p20_title(const char** out) {
 const char* p20_label() { return "Page load error"; }
 uint8_t p20_clock() { return ++clockSamples; }
 bool p20_inverted() { return script.inverted; }
+uint8_t p20_scanning() { return pageGlyphs().scanning; }
+void p20_error(const char* text, size_t bytes) { trace << " error " << std::string(text, bytes); }
 void p20_geometry(size_t* out) {
   out[0] = residentpanel::width();
   out[1] = residentpanel::height();
@@ -140,45 +162,18 @@ bool p20_actions(void* owner, PresentationSource::Replay root, PresentationSourc
                  PresentationSource::Use use, void* context, DetachedRows* out, bool repeat) {
   return ReaderActionPresentation::replay(renderer, {owner, root}, page, *labels, remember, use, context, out, repeat);
 }
-int32_t p20_screen(int16_t* screen, int16_t* line) {
+int32_t p20_screen(int16_t* screen) {
   screen[0] = renderer.getScreenWidth();
   screen[1] = renderer.getScreenHeight();
-  *line = renderer.getLineHeight(UI_12_FONT_ID);
   return UI_12_FONT_ID;
 }
+int32_t p20_line(int32_t font) { return renderer.getLineHeight(font); }
 int32_t p20_width(const char* text, int32_t font, uint8_t style) { return renderer.getTextWidth(font, text, style); }
 void xp_native_splash_adopt(DetachedRows* out, void* owner, const DetachedRows::Operations* operations) {
   out->adopt(owner, *operations);
 }
-// The list service that Rust already owns for the start screens. It records the scene it gets.
-bool p20_list(const XpUiCommand* commands, size_t count, const char* label, PresentationSource::Use use, void* context,
-              DetachedRows* out) {
-  const XpUiScene scene{commands, nullptr, nullptr, 1, uint16_t(count), 0, 0, XP_UI_FAST, 0};
-  const XpUiPaint paint{&label, nullptr, nullptr,
-                        [](void*, uint32_t h, uint32_t g) -> uint8_t { return h == XP_UI_BOOT_ERROR && g == 1; },
-                        nullptr};
-  auto capture = [](void* p, ListBandPresentation& frame, const XpUiCommand& command, XpUiRect clip) {
-    return frame.text(command, clip, *static_cast<const char**>(p));
-  };
-  if (use || out) {
-    auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
-    return frame && frame->prepare(paint, capture, true) &&
-           ListBandPresentation::deliver(std::move(frame), use, context, out);
-  }
-  auto* frame = prepareXtcError(scene, paint, capture);
-  if (!frame) return false;
-  p20_operation(1, 0, false);
-  releaseFrame(frame);
-  return true;
-}
-void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, size_t, const XpUiScene*,
-                                    const XpUiPaint*, void* operands) {
-  CHECK(!switched && screen == XP_SIMPLE_XTC_ERROR);
-  return xtcError(static_cast<const char*>(value), operands);
-}
-void xp_native_simple_band_release(void* frame) {
-  CHECK(!switched);
-  releaseFrame(frame);
+bool p20_text(const XpUiCommand& c, const char* text, size_t bytes, int32_t w, int32_t h, uint32_t* seed) {
+  return drawText(c, std::string(text, bytes), w, h, *seed);
 }
 }
 
@@ -328,7 +323,7 @@ static void describe(void* owner, const PresentationSource* source) {
     trace << "foreign";
   } else {
     CHECK(source->owner == owner && renderer.direct(source));
-    CHECK(source->replay == (switched ? xp_xtc_replay : XtcSource::replay));
+    CHECK(source->replay == xp_xtc_replay);
     trace << "page";
   }
 }
@@ -355,13 +350,12 @@ static void message(int argument) {
   trace << (update.drawn ? " drawn" : " transient");
 }
 
-static std::string run(const Case& c, int kind, bool rust) {
+static std::string run(const Case& c, int kind) {
   trace.str("");
-  switched = rust;
   clockSamples = 0;
   board(kind);
   play({});
-  void* reader = p20_open(rust);
+  void* reader = p20_open();
   void* owner = p20_owner(reader);
   std::unique_ptr<DetachedRows> capture;
   const auto close = [&] {
@@ -467,12 +461,7 @@ static std::string run(const Case& c, int kind, bool rust) {
 static uint64_t digest_ = 14695981039346656037u;
 static unsigned cases;
 static std::string check(const Case& c, int kind) {
-  const auto native = run(c, kind, false), rust = run(c, kind, true);
-  if (native != rust) {
-    std::fprintf(stderr, "%s on board %d\nC++ %s\nRust%s\n", c.name.c_str(), kind, native.c_str(), rust.c_str());
-    std::exit(1);
-  }
-  const auto golden = recorded(native);
+  const auto golden = recorded(run(c, kind));
   for (unsigned char byte : golden) digest_ = (digest_ ^ byte) * 1099511628211u;
   ++cases;
   return golden;

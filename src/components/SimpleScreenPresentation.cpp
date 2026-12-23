@@ -753,12 +753,6 @@ constexpr uint32_t updateLoan = UINT32_MAX - 2;
   owner->headerId = xtcChapterLoan;
   return owner.release();
 }
-
-void* prepareXtcError(const XpUiScene& scene, const XpUiPaint& paint, ListBandPresentation::Freeze capture) {
-  auto owner = makeUniqueNoThrow<SimpleBands>(renderer, scene, XpUiPaint{});
-  if (!owner || !owner->frame.prepare(paint, capture, true) || !owner->frame.install()) return nullptr;
-  return owner.release();
-}
 #endif
 
 #ifndef XP_HOME_BAND_TEST
@@ -816,10 +810,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     owner->headerId = updateLoan;
     owner->resources.context = binding->slot;
     return owner.release();
-  }
-  if (screen == XP_SIMPLE_XTC_ERROR) {
-    extern void* xtcError(const char*, void*);
-    return xtcError(title, operands);
   }
   if (screen == XP_SIMPLE_XTC_CHAPTERS)
     return prepareXtcChapters(*scene, *static_cast<const SimpleBinding*>(operands), resources->context,

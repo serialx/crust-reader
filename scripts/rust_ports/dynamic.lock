@@ -92,6 +92,14 @@ XpEpubBookBorrow spine
 XpEpubBookBorrow spine_for_size
 XpEpubBookBorrow stream
 XpEpubBookBorrow toc
+Xtc.DetachedRows.band xp_xtc_band
+Xtc.DetachedRows.prepare xp_xtc_prepare
+Xtc.DetachedRows.release xp_xtc_release
+Xtc.DetachedRows.releasePixels xp_xtc_release_pixels
+Xtc.DisplayPlaneSource.paint_plane xp_xtc_plane
+Xtc.DisplaySource.paint xp_xtc_feed
+Xtc.PresentationRows.paint xp_xtc_paint
+Xtc.PresentationSource.replay xp_xtc_replay
 XtcChapters.PresentationSource.replay xp_xtc_chapters_replay
 _ZN12_GLOBAL__N_1L9ALLOCATORE@Epub/Epub/Paragraph.cpp.o 3
 _ZN20ChapterPageAssembler5sink_E 0

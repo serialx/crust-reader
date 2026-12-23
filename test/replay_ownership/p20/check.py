@@ -1,9 +1,8 @@
-"""Compare the native owner of the XTC page on the panel with its Rust owner.
+"""Run the XTC page on the panel through scripts and compare the trace with native.golden.
 
-Both sides run the shipping app/epub/xtc/resident.rs. One calls the shipping code of
-RustEpubResources.cpp, ResidentImageFrame.cpp, XtcPhysical.cpp and SimpleScreenPresentation.cpp.
-The other gets the edits of switch.py, which row 20 makes at its activation, and calls rows.rs.
-native.golden keeps the native trace for the time after that.
+The test runs the shipping files app/epub/xtc/resident.rs, rows.rs and physical.rs and
+app/scene/list.rs. The native owner of the page made the golden trace on its last revision,
+74dca9103, where both owners gave equal traces.
 """
 from difflib import unified_diff
 import os
@@ -18,11 +17,8 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
 from test_popup_resource import definition, replace_once
 
-sys.path.insert(0, str(HERE))
-from switch import apply
-
 RUST = ROOT / "rust/crates"
-XTC = RUST / "xp-ffi/src/app/epub/xtc"
+APP = RUST / "xp-ffi/src/app"
 COMPONENTS = ROOT / "src/components"
 READER = ROOT / "src/activities/reader"
 BOARD = """#pragma once
@@ -60,12 +56,10 @@ def extract(work, edits):
                 text = replace_once(text, before, after)
         return text
 
-    app, components = work / "app", work / "components"
-    app.mkdir()
+    components = work / "components"
     components.mkdir()
-    for name in ("ResidentImageFrame", "ReaderActionPresentation"):
-        for suffix in (".h", ".cpp"):
-            (components / (name + suffix)).write_text(source(COMPONENTS / (name + suffix)))
+    for name in ("ReaderActionPresentation.h", "ReaderActionPresentation.cpp"):
+        (components / name).write_text(source(COMPONENTS / name))
     for path in (work / "GfxRenderer.h", work / "Logging.h", components / "ListBandPresentation.h"):
         path.write_text('#pragma once\n#include "World.h"\n')
     (work / "esp_memory_utils.h").write_text("#pragma once\n// Labels that start with R stand for text in RAM.\n"
@@ -84,60 +78,35 @@ def extract(work, edits):
             ("bool", "releaseDetachedRows"), ("bool", "deliver"), ("bool", "prepare"), ("bool", "collect"),
             ("bool", "freezeResources"), ("bool", "paintRows"), ("uint32_t", "feed"), ("bool", "prepareRaster"),
             ("bool", "install"))]))
-    simple = source(COMPONENTS / "SimpleScreenPresentation.cpp")
-    physical = source(READER / "XtcPhysical.cpp")
-    reader = source(READER / "RustEpubResources.cpp")
-    release = definition(simple, "void xp_native_simple_band_release(void* ptr)")
-    tail = release[release.rindex("  owner->frame.publishRecord();"):release.rindex("}")].replace("#endif\n", "")
-    operations = definition(reader, 'extern "C" bool xp_native_reader_source(void* owner, uint8_t operation)')
-    (work / "native.inc").write_text("\n".join([
-        definition(simple, "struct SimpleBands {") + ";",
-        definition(simple, "void* prepareXtcError(const XpUiScene& scene"),
-        "static void releaseFrame(void* ptr) {\n  auto* owner = static_cast<SimpleBands*>(ptr);\n" + tail + "}",
-        definition(physical, "bool drawPageError("),
-        definition(physical, "void* xtcError(const char* text, void* raw)"),
-        definition(reader, "struct XtcSource {") + ";",
-        'extern "C" bool xp_native_reader_source(void* owner, uint8_t operation) {\n'
-        "  CHECK(!switched || operation == 14);\n  switch (operation) {\n" +
-        between(operations, "    case 10: {", "    default:") + "    default:\n      std::abort();\n  }\n}\n"]))
+    operations = definition(source(READER / "RustEpubResources.cpp"),
+                            'extern "C" bool xp_native_reader_source(void* owner, uint8_t operation)')
+    (work / "native.inc").write_text(
+        'extern "C" bool xp_native_reader_source(void* owner, uint8_t operation) {\n  switch (operation) {\n' +
+        between(operations, "    case 14:", "    default:") + "    default:\n      std::abort();\n  }\n}\n")
 
     glyph = (RUST / "xp-core/src/glyph/mod.rs").read_text()
     (work / "glyph.inc").write_text("".join(
         "#[repr(C)]\n" + derive + definition(glyph, f"pub struct {name} {{") + "\n"
         for derive, name in (("#[derive(Clone, Copy)]\n", "Clip"), ("", "GlyphTarget"))))
-    scene = (RUST / "xp-ffi/src/app/scene/list.rs").read_text()
-    (work / "list.inc").write_text("use core::ffi::c_void;\n" + between(scene, "type Raw = *mut c_void;", "    fn freeink_x3").replace("pub(in crate::app)", "pub") + "}\n")
+    listing = source(APP / "scene/list.rs")
+    # The C3 fixes the block sizes. A host block has the 512 B of the list frame in World.h.
+    listing = replace_once(listing, "const _: () = {", '#[cfg(target_pointer_width = "32")]\nconst _: () = {')
+    (work / "list.rs").write_text(replace_once(listing, "Storage<{ 248 -", "Storage<{ 512 -"))
     boot = (RUST / "xp-ui/src/boot/mod.rs").read_text()
     (work / "overlay.inc").write_text("#[repr(C)]\n#[derive(Clone, Copy, Default)]\n" + definition(boot, "pub struct XtcOverlay {"))
     status = (RUST / "xp-ui/src/reader/status.rs").read_text()
     # The one pointer has no part here. Its type has no default.
     (work / "facts.inc").write_text("#[derive(Clone, Copy, Default)]\n" + replace_once(
         definition(status, "pub struct Facts {"), "    pub bookmark: *const u8,\n", ""))
-    scenes = (RUST / "xp-ffi/src/app/scene.rs").read_text()
-    (work / "screen.inc").write_text("#[repr(u8)]\n" + plain(definition(scenes, "pub(super) enum SimpleScreen {")).replace("pub(super)", "pub"))
     kinds = (RUST / "xp-ffi/src/app/epub/render_resources/physical.rs").read_text()
     (work / "kind.inc").write_text("#[repr(u8)]\n#[derive(Clone, Copy)]\n" + plain(definition(kinds, "pub(crate) enum Kind {")))
-    page = source(XTC / "page.rs")
+    page = source(APP / "epub/xtc/page.rs")
     methods = "\n".join(definition(page, f"    {name}(") for name in ("fn rendered", "pub(super) fn forget_page"))
     (work / "page.inc").write_text(definition(page, "fn base(") + "\nimpl Session {\n" + plain(methods) + "\n}\n")
 
-    device = (HERE / "device.rs").read_text().replace("page.inc", str(work / "page.inc"))
-    resident = source(XTC / "resident.rs")
-    # In the firmware xp_ui is a crate.
-    rows = replace_once(source(HERE / "rows.rs"), "use xp_ui::", "use crate::xp_ui::")
-    for name, text, modules in (("shipping", resident, ""), ("switched", apply(resident), "mod rows;\n")):
-        # The sessions live outside app/epub here. The visibility is the only other change.
-        text = replace_once(text, "pub(in crate::app::epub::xtc)", "pub")
-        text = replace_once(text, "    pub(super) fn resident(", "    pub(in crate::app) fn resident(")
-        text = replace_once(text, "\n// Match RustXtcParser", "\n" + modules + "// Match RustXtcParser")
-        (app / name).mkdir()
-        (app / name / "mod.rs").write_text(text)
-        if modules:
-            (app / name / "rows.rs").write_text(rows)
-        (app / (name + ".rs")).write_text(device.replace("RESIDENT", str(app / name / "mod.rs")))
-    (app / "rows.rs").write_text(rows)
-    for name in ("probe.rs", "c3.rs"):
-        (work / name).write_text((HERE / name).read_text().replace("ROOTED", str(app)).replace("ROOT", str(ROOT)))
+    for name in ("probe.rs", "epub.rs"):
+        text = (HERE / name).read_text().replace("page.inc", str(work / "page.inc"))
+        (work / name).write_text(text.replace("WORK", str(work)).replace("ROOT", str(ROOT)))
 
 
 def rustc(*args):
@@ -146,8 +115,6 @@ def rustc(*args):
 
 def run(work, edits=()):
     extract(work, edits)
-    rustc("-Dwarnings", "--target", "riscv32imc-unknown-none-elf", "--crate-type=lib", "--emit=metadata",
-          work / "c3.rs", "-o", work / "libc3.rmeta")
     library = work / "libprobe.a"
     rustc("--crate-type=staticlib", "-Copt-level=1", "-Cpanic=abort", "-Cdebug-assertions=on", work / "probe.rs", "-o", library)
     exe = work / "xtc"
@@ -166,5 +133,5 @@ if __name__ == "__main__":
     expected = (HERE / "native.golden").read_text()
     if output != expected:
         raise SystemExit("".join(unified_diff(expected.splitlines(True), output.splitlines(True), "native.golden",
-                                              "native and Rust")))
+                                              "Rust")))
     print(output.splitlines()[-1])

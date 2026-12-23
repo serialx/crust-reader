@@ -1,4 +1,4 @@
-//! Run the shipping XTC page and the same file over the Rust rows in one scripted world.
+//! Run the shipping XTC page, its rows and the list service in one scripted world.
 #![allow(
     dead_code,
     unused_imports,
@@ -27,10 +27,13 @@ extern "C" {
     fn p20_identity() -> u32;
     fn p20_title(out: &mut app::app_abi::Text) -> bool;
     fn p20_label() -> *const u8;
+    fn p20_error(text: *const u8, bytes: usize);
     fn p20_clock() -> u8;
     fn p20_inverted() -> bool;
+    fn p20_scanning() -> u8;
     fn p20_geometry(out: *mut usize);
     fn p20_target(out: *mut c_void) -> bool;
+    fn p20_page_target(out: *mut c_void);
     fn p20_operation(kind: u8, value: u32, half: bool);
 }
 /// Both languages allocate from the scripted heap. Setup code uses the ordinary one.
@@ -62,36 +65,37 @@ fn mix(seed: u32, value: u32) -> u32 {
     value ^ value >> 15
 }
 
+// The root module stands for both library crates.
+extern crate self as xp_core;
+extern crate self as xp_ui;
 #[path = "ROOT/rust/crates/xp-ui/src/scene.rs"]
 pub mod scene;
-pub mod xp_ui {
-    pub use crate::scene;
-    pub mod boot {
-        #[path = "ROOT/rust/crates/xp-ui/src/boot/view.rs"]
-        pub mod view;
-        include!("overlay.inc");
-    }
-    pub mod reader {
-        pub mod status {
-            include!("facts.inc");
-        }
+pub mod ffi {
+    pub struct SceneView {
+        pub commands: *const crate::scene::Command,
+        pub count: usize,
     }
 }
-pub mod xp_core {
-    pub mod glyph {
-        include!("glyph.inc");
+pub mod boot {
+    #[path = "ROOT/rust/crates/xp-ui/src/boot/view.rs"]
+    pub mod view;
+    include!("overlay.inc");
+}
+pub mod reader {
+    pub mod status {
+        include!("facts.inc");
     }
-    pub mod book_io {
-        pub mod xtc_reader {
-            pub const MEMORY_ERROR: i32 = 8;
-        }
+}
+pub mod glyph {
+    include!("glyph.inc");
+}
+pub mod book_io {
+    pub mod xtc_reader {
+        pub const MEMORY_ERROR: i32 = 8;
     }
 }
 #[path = "ROOT/rust/crates/xp-ffi/src/display/source.rs"]
 pub mod display_source;
-pub mod list {
-    include!("list.inc");
-}
 #[path = "ROOT/rust/crates/xp-ffi/src/app/stable_owner.rs"]
 pub mod stable_owner;
 
@@ -129,6 +133,13 @@ pub mod page_render {
         #[repr(C)]
         pub struct Target {
             pub glyphs: crate::xp_core::glyph::GlyphTarget,
+            pub fonts: *mut crate::font_registry::Owner,
+        }
+        /// The renderer has a font cache, and no scan runs.
+        pub unsafe fn xp_native_render_target(out: *mut Target) -> u8 {
+            crate::p20_page_target(out.cast());
+            (*out).fonts = crate::font_registry::owner();
+            1
         }
     }
     pub mod gray {
@@ -139,7 +150,139 @@ pub mod page_render {
 }
 unsafe fn snapshot() -> Option<page_render::direct::Target> {
     let mut out = core::mem::MaybeUninit::<page_render::direct::Target>::uninit();
+    (*out.as_mut_ptr()).fonts = font_registry::owner();
     p20_target(out.as_mut_ptr().cast()).then(|| out.assume_init())
+}
+/// One font table that never changes.
+pub mod font_registry {
+    use core::sync::atomic::AtomicU32;
+    pub struct Registry {
+        pub generation: *const AtomicU32,
+    }
+    pub struct Owner {
+        pub registry: Registry,
+    }
+    static GENERATION: AtomicU32 = AtomicU32::new(1);
+    struct Shared(Owner);
+    unsafe impl Sync for Shared {}
+    static OWNER: Shared = Shared(Owner {
+        registry: Registry {
+            generation: &GENERATION,
+        },
+    });
+    pub fn owner() -> *mut Owner {
+        core::ptr::addr_of!(OWNER.0).cast_mut()
+    }
+}
+pub mod font_runtime {
+    use crate::font_registry::Owner;
+    pub unsafe fn scanning(_: *mut Owner) -> u8 {
+        crate::p20_scanning()
+    }
+    pub mod screen {
+        use super::Owner;
+        pub enum ScreenPixels {
+            Failed,
+            Resident,
+            Reloaded,
+            Bound,
+            Degraded,
+        }
+        pub unsafe fn xp_font_screen_scan_pixels(_: *mut Owner) -> bool {
+            true
+        }
+        pub unsafe fn xp_font_screen_pin_resident(_: *mut Owner) -> bool {
+            true
+        }
+        pub unsafe fn xp_font_screen_end(_: *mut Owner) -> bool {
+            true
+        }
+        pub unsafe fn xp_font_screen_load_pixels(_: *mut Owner, _: u8, plan: super::super::Raw) -> ScreenPixels {
+            if plan.is_null() {
+                ScreenPixels::Failed
+            } else {
+                ScreenPixels::Resident
+            }
+        }
+    }
+}
+/// The recorded plan of the scripted world: a seed that marks its pixels.
+pub mod ui_plan {
+    use crate::{
+        scene::{Command, Kind, Rect},
+        stable_owner,
+        xp_core::glyph::{Clip, GlyphTarget},
+        xp_ui::ffi::SceneView,
+        Raw,
+    };
+    #[repr(C)]
+    pub struct Plan {
+        pub seed: u32,
+        clear: bool,
+        pub refused: bool,
+    }
+    pub struct Recorder {
+        pub context: Raw,
+        pub valid: Option<unsafe extern "C" fn(Raw, u32, u32) -> bool>,
+        pub resource: Option<
+            unsafe extern "C" fn(Raw, *mut Plan, &Command, Rect, *const u8, usize) -> bool,
+        >,
+        pub preview: Raw,
+    }
+    pub mod files {
+        use crate::font_registry::Owner;
+        pub unsafe fn xp_font_files_begin(_: *mut Owner) -> bool {
+            true
+        }
+        pub unsafe fn xp_font_files_cancel(_: *mut Owner) {}
+    }
+    pub unsafe fn xp_ui_plan_create(_: u16, _: u16, budget: usize) -> *mut Plan {
+        assert!(budget == 24 * 1024);
+        stable_owner::allocate(|p: *mut Plan| {
+            p.write(Plan {
+                seed: 77,
+                clear: true,
+                refused: false,
+            })
+        })
+        .map_or(core::ptr::null_mut(), Box::into_raw)
+    }
+    pub unsafe fn xp_ui_plan_scene(
+        plan: *mut Plan,
+        scene: &SceneView,
+        _: u8,
+        _: Clip,
+        recorder: &Recorder,
+        truncated: Option<&mut bool>,
+    ) -> bool {
+        assert!(truncated.is_some());
+        let commands = core::slice::from_raw_parts(scene.commands, scene.count);
+        commands[1..].iter().all(|c| {
+            assert!(c.kind == Kind::TextHandle as u8);
+            recorder.valid.unwrap()(recorder.context, c.resource, c.generation)
+                && recorder.resource.unwrap()(
+                    recorder.context,
+                    plan,
+                    c,
+                    commands[0].rect,
+                    core::ptr::null(),
+                    0,
+                )
+        })
+    }
+    pub fn xp_ui_plan_ready(plan: &Plan) -> bool {
+        !plan.refused
+    }
+    pub fn xp_ui_plan_bytes(_: &Plan) -> usize {
+        100
+    }
+    pub unsafe fn xp_ui_plan_replay(plan: &Plan, target: &GlyphTarget) -> bool {
+        extern "C" {
+            #[link_name = "xp_ui_plan_replay"]
+            fn native(plan: &Plan, target: &GlyphTarget) -> bool;
+        }
+        native(plan, target)
+    }
 }
 
 /// A page of the book: its heap blocks, and pixels that depend on file, page and plane.
@@ -358,9 +501,34 @@ fn title() -> Option<app::app_abi::Text> {
 
 pub struct XtcPhysical {
     source_identity: unsafe fn(*mut home_books::Owner) -> u32,
+    chapters: unsafe fn(*mut NativeLayout, *mut *const u8),
+}
+/// The parts of the chapter layout that the error page reads.
+pub struct NativeLayout {
+    screen: scene::Rect,
+    title_font: i32,
+}
+extern "C" {
+    fn p20_screen(out: *mut i16) -> i32;
+    fn p20_line(font: i32) -> i32;
+    fn p20_width(text: *const u8, font: i32, style: u8) -> i32;
 }
 static XP_XTC_PHYSICAL: XtcPhysical = XtcPhysical {
     source_identity: |_| unsafe { p20_identity() },
+    chapters: |out, hints| unsafe {
+        assert!(hints.is_null());
+        let mut screen = [0; 2];
+        let title_font = p20_screen(screen.as_mut_ptr());
+        out.write(NativeLayout {
+            screen: scene::Rect {
+                x: 0,
+                y: 0,
+                w: screen[0],
+                h: screen[1],
+            },
+            title_font,
+        })
+    },
 };
 const STR_PAGE_LOAD_ERROR: u16 = 1;
 include!("kind.inc");
@@ -397,6 +565,7 @@ pub mod app {
     }
     pub mod abi {
         pub use super::app_abi::*;
+        pub const MEMORY_DEFAULT: u8 = 0;
         pub enum StatusPhase {
             XtcCommit,
         }
@@ -407,56 +576,92 @@ pub mod app {
             pub page: i32,
         }
     }
-    pub mod log {
+    pub mod resources {
         use super::*;
-        pub fn message(_: &Epub, level: u8, tag: &[u8], text: core::fmt::Arguments) {
-            struct Line([u8; 160], usize);
-            impl Write for Line {
-                fn write_str(&mut self, s: &str) -> core::fmt::Result {
-                    self.0[self.1..][..s.len()].copy_from_slice(s.as_bytes());
-                    self.1 += s.len();
-                    Ok(())
-                }
+        pub struct Buffer(ptr::NonNull<u8>, usize);
+        impl Buffer {
+            pub fn allocate(_: &'static Resources, domain: u8, bytes: usize) -> Option<Self> {
+                assert!(domain == abi::MEMORY_DEFAULT);
+                let data = unsafe { p20_allocate(bytes, true) };
+                Some(Self(ptr::NonNull::new(data)?, bytes))
             }
-            let mut line = Line([0; 160], 0);
-            let _ = write!(line, "{}: {}", core::str::from_utf8(tag).unwrap(), text);
-            note(CStr::from_bytes_until_nul(&line.0).unwrap(), level.into());
+            pub fn as_ptr(&self) -> *mut u8 {
+                self.0.as_ptr()
+            }
+            pub fn len(&self) -> usize {
+                self.1
+            }
+        }
+        impl Drop for Buffer {
+            fn drop(&mut self) {
+                assert!(unsafe { p20_free(self.0.as_ptr()) })
+            }
+        }
+    }
+    pub mod text_paint {
+        use crate::{page_render::direct::Target, scene::Command, ui_plan::Plan, Raw};
+        pub unsafe fn draw(c: &Command, bytes: &[u8], t: &Target, cache: bool, plan: Raw) {
+            extern "C" {
+                fn p20_text(
+                    c: &Command,
+                    text: *const u8,
+                    bytes: usize,
+                    w: i32,
+                    h: i32,
+                    seed: *mut u32,
+                ) -> bool;
+            }
+            assert!(cache);
+            let clip = &t.glyphs.clip;
+            let plan = &mut *plan.cast::<Plan>();
+            let (w, h) = (clip.right - clip.left, clip.bottom - clip.top);
+            plan.refused |= !p20_text(c, bytes.as_ptr(), bytes.len(), w, h, &mut plan.seed);
         }
     }
     pub mod scene {
-        use super::*;
-        include!("screen.inc");
-        extern "C" {
-            pub fn xp_native_simple_band_prepare(
-                screen: SimpleScreen,
-                value: *const u8,
-                length: usize,
-                scene: *const c_void,
-                paint: *const c_void,
-                operands: Raw,
-            ) -> Raw;
-            pub fn xp_native_simple_band_release(frame: Raw);
+        pub fn wire(scene: &crate::scene::Scene) -> crate::xp_ui::ffi::SceneView {
+            crate::xp_ui::ffi::SceneView {
+                commands: scene.commands.as_ptr(),
+                count: scene.commands.len(),
+            }
         }
+        #[path = "WORK/list.rs"]
+        pub mod list;
     }
     pub struct Epub {
         pub status_facts: unsafe fn(&mut xp_ui::reader::status::Facts, abi::StatusPhase),
+        pub log: unsafe fn(u8, abi::Text, abi::Text),
     }
     impl Epub {
-        pub unsafe fn font_release(&self, _: Raw) {
+        pub unsafe fn font_release(&self, _: FontOwner) {
             note(c"fonts", 0)
         }
     }
+    #[derive(Clone, Copy)]
+    pub struct FontOwner;
+    impl FontOwner {
+        pub fn get(self) -> Raw {
+            font_registry::owner().cast()
+        }
+    }
     pub struct Resources {
-        pub font_owner: Raw,
+        pub font_owner: FontOwner,
         pub refresh: unsafe fn(u8),
     }
     impl Resources {
         pub unsafe fn translate(&self, id: u16) -> app_abi::Text {
             assert!(id == STR_PAGE_LOAD_ERROR);
+            let label = p20_label();
             app_abi::Text {
-                data: p20_label(),
-                len: 0,
+                data: label,
+                len: CStr::from_ptr(label.cast()).count_bytes(),
             }
+        }
+        pub unsafe fn text_width(&self, text: app_abi::Text, font: i32, style: u8) -> i32 {
+            p20_width(text.data, font, style)
+        }
+        pub unsafe fn line_height(&self, font: i32) -> i32 {
+            p20_line(font)
         }
     }
     unsafe impl Sync for Resources {}
@@ -466,7 +671,7 @@ pub mod app {
     }
     pub fn app() -> Option<&'static App> {
         static RESOURCES: Resources = Resources {
-            font_owner: ptr::null_mut(),
+            font_owner: FontOwner,
             refresh: |mode| unsafe {
                 assert!(mode == scene_refresh());
                 p20_operation(Kind::Display as u8, 0, false)
@@ -476,6 +681,10 @@ pub mod app {
             epub: &Epub {
                 // The page samples the clock and the battery when the transfer starts.
                 status_facts: |facts, _| unsafe { facts.clock[0] = p20_clock() },
+                log: |level, _, text| unsafe {
+                    assert!(level == 1);
+                    p20_error(text.data, text.len)
+                },
             },
             resources: &RESOURCES,
         };
@@ -485,203 +694,48 @@ pub mod app {
         crate::scene::Refresh::Fast as u8
     }
 
-    #[path = "ROOTED/shipping.rs"]
-    pub mod shipping;
-    #[path = "ROOTED/switched.rs"]
-    pub mod switched;
-}
+    pub mod stable_owner {
+        pub(crate) use crate::stable_owner::allocate;
+    }
+    #[path = "WORK/epub.rs"]
+    pub mod epub;
 
-/// The services that the switch binds to the resource table, the renderer and the list frame.
-pub mod physical {
-    use super::*;
-    pub use crate::{
-        display_source::{DisplayPlaneSource, DisplaySource},
-        page_render::band_geometry::BandGeometry,
-        xp_core::glyph::GlyphTarget,
-    };
-    use list::{Replay, Use};
-    use xp_ui::boot::view::Layout;
-    extern "C" {
-        fn p20_page_target(out: *mut GlyphTarget);
-        fn p20_source(source: *mut DisplaySource) -> bool;
-        fn p20_abandon();
-        fn p20_publish(owner: Raw, replay: Replay);
-        fn p20_actions(
-            owner: Raw,
-            root: Replay,
-            page: Replay,
-            labels: Raw,
-            remember: Raw,
-            visit: Use,
-            context: Raw,
-            out: Raw,
-            repeat: bool,
-        ) -> bool;
-        fn p20_screen(out: *mut i16, line: *mut i16) -> i32;
-        fn p20_width(text: *const u8, font: i32, style: u8) -> i32;
-        fn p20_list(
-            commands: *const scene::Command,
-            count: usize,
-            label: *const u8,
-            visit: Use,
-            context: Raw,
-            out: Raw,
-        ) -> bool;
-    }
-    pub fn geometry() -> BandGeometry {
-        BandGeometry::current()
-    }
-    pub unsafe fn target() -> GlyphTarget {
-        let mut out = core::mem::MaybeUninit::uninit();
-        p20_page_target(out.as_mut_ptr());
-        out.assume_init()
-    }
-    pub unsafe fn inverted() -> bool {
-        p20_inverted()
-    }
-    pub unsafe fn install(source: *mut DisplaySource) -> bool {
-        p20_source(source)
-    }
-    pub unsafe fn detach() {
-        p20_source(ptr::null_mut());
-    }
-    pub unsafe fn abandon() {
-        p20_abandon()
-    }
-    pub unsafe fn refused() {
-        note(c"XTR: Band refusal: source-install", 0)
-    }
-    pub unsafe fn publish(owner: Raw, replay: Replay) {
-        p20_publish(owner, replay)
-    }
-    /// The entry that row 19 must supply. Here it is the shipping action layer.
-    pub unsafe fn actions<L>(
-        root: (Raw, Replay),
-        page: Replay,
-        labels: &L,
-        remember: unsafe extern "C" fn(Raw, &L) -> bool,
-        visit: Use,
-        context: Raw,
-        out: Raw,
-        repeat: bool,
-    ) -> bool {
-        p20_actions(
-            root.0,
-            root.1,
-            page,
-            ptr::from_ref(labels).cast_mut().cast(),
-            remember as Raw,
-            visit,
-            context,
-            out,
-            repeat,
-        )
-    }
-    /// The public first field of DetachedRows. PresentationSource.h checks nothing here yet.
-    pub unsafe fn allows_changed_source(out: Raw) -> bool {
-        *out.cast::<bool>()
-    }
-    pub struct Strip(ptr::NonNull<u8>);
-    impl Strip {
-        pub unsafe fn new(bytes: usize) -> Option<Self> {
-            ptr::NonNull::new(p20_allocate(bytes, true)).map(Self)
+    /// The renderer publishes a root, and the display drops a refused transfer.
+    mod renderer {
+        use super::{scene::list::Replay, Raw};
+        extern "C" {
+            fn p20_publish(owner: Raw, replay: Replay);
+            fn p20_abandon();
         }
-        pub fn as_ptr(&self) -> *mut u8 {
-            self.0.as_ptr()
+        #[no_mangle]
+        unsafe extern "C" fn xp_native_sleep_publish(owner: Raw, replay: Replay) {
+            p20_publish(owner, replay)
         }
-    }
-    impl Drop for Strip {
-        fn drop(&mut self) {
-            assert!(unsafe { p20_free(self.0.as_ptr()) })
+        #[no_mangle]
+        unsafe extern "C" fn freeink_x3_abandon_band() {
+            p20_abandon()
         }
-    }
-    pub unsafe fn label() -> *const u8 {
-        p20_label()
-    }
-    pub unsafe fn error_layout(layout: &mut Layout) {
-        let mut screen = [0; 2];
-        layout.error_font = p20_screen(screen.as_mut_ptr(), &mut layout.line_height);
-        (layout.screen.w, layout.screen.h) = screen.into();
-    }
-    pub unsafe fn text_width(text: *const u8, font: i32, style: u8) -> i32 {
-        p20_width(text, font, style)
-    }
-    pub unsafe fn list_deliver(
-        scene: &scene::Scene<'_>,
-        label: *const u8,
-        visit: Use,
-        context: Raw,
-        out: Raw,
-    ) -> bool {
-        let commands = scene.commands;
-        p20_list(
-            commands.as_ptr(),
-            commands.len(),
-            label,
-            visit,
-            context,
-            out,
-        )
-    }
-    pub unsafe fn list_present(scene: &scene::Scene<'_>, label: *const u8) -> bool {
-        list_deliver(scene, label, None, ptr::null_mut(), ptr::null_mut())
     }
 }
 
-/// The scene builder that the native error page calls.
-#[repr(C)]
-struct Metrics {
-    context: Raw,
-    width: unsafe extern "C" fn(Raw, u32, i32, u8) -> i32,
+type Session = (Box<app::epub::xtc::Session>, Box<app::epub::xtc::Book>);
+#[no_mangle]
+unsafe extern "C" fn p20_open() -> *mut Session {
+    Box::into_raw(Box::new(app::epub::xtc::Session::open(b"/books/a.xtc")))
 }
 #[no_mangle]
-unsafe extern "C" fn p20_view(
-    layout: &xp_ui::boot::view::Layout,
-    metrics: &Metrics,
-    commands: *mut scene::Command,
-    capacity: usize,
-) -> usize {
-    let commands = core::slice::from_raw_parts_mut(commands, capacity);
-    let mut arena = scene::Arena::new(commands, &mut [], &mut []).unwrap();
-    let mut width = |h, f, s| (metrics.width)(metrics.context, h, f, s);
-    if xp_ui::boot::view::view(&mut arena, layout, &mut width).is_err() {
-        return 0;
-    }
-    arena
-        .finish(scene::Refresh::Fast, 1)
-        .map_or(0, |scene| scene.commands.len())
+unsafe extern "C" fn p20_owner(s: &Session) -> Raw {
+    s.0.owner()
 }
-
-macro_rules! sessions {
-    ($($name:ident $module:ident),*) => {
-        enum Session { $($name(Box<app::$module::xtc::Session>, Box<app::$module::xtc::Book>)),* }
-        #[no_mangle]
-        unsafe extern "C" fn p20_open(switched: bool) -> Raw {
-            let mut all = [$({
-                fn open() -> Session {
-                    let (session, book) = app::$module::xtc::Session::open(b"/books/a.xtc");
-                    Session::$name(session, book)
-                }
-                open as fn() -> Session
-            }),*].into_iter();
-            Box::into_raw(Box::new(all.nth(switched.into()).unwrap()())).cast()
-        }
-        #[no_mangle]
-        unsafe extern "C" fn p20_owner(raw: Raw) -> Raw {
-            match &*raw.cast::<Session>() { $(Session::$name(s, _) => s.owner()),* }
-        }
-        #[no_mangle]
-        unsafe extern "C" fn p20_turn(raw: Raw, index: u32, depth: u8, half: bool) -> i32 {
-            match &*raw.cast::<Session>() { $(Session::$name(s, b) => s.turn(b, index, depth, half)),* }
-        }
-        #[no_mangle]
-        unsafe extern "C" fn p20_forget(raw: Raw) {
-            match &*raw.cast::<Session>() { $(Session::$name(s, _) => s.forget()),* }
-        }
-    };
-}
-sessions!(Shipping shipping, Switched switched);
 #[no_mangle]
-unsafe extern "C" fn p20_close(raw: Raw) {
-    drop(Box::from_raw(raw.cast::<Session>()));
+unsafe extern "C" fn p20_turn(s: &Session, index: u32, depth: u8, half: bool) -> i32 {
+    s.0.turn(&s.1, index, depth, half)
+}
+#[no_mangle]
+unsafe extern "C" fn p20_forget(s: &Session) {
+    s.0.forget()
+}
+#[no_mangle]
+unsafe extern "C" fn p20_close(raw: *mut Session) {
+    drop(Box::from_raw(raw));
 }

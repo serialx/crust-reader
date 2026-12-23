@@ -957,23 +957,6 @@ bool captureRestoredPercentPage(const void* reader, DetachedRows& rows, bool rep
   return EpubPageRows::capture(const_cast<void*>(reader), &rows, repeat);
 }
 
-namespace {
-struct XtcSource {
-  ReaderActionLabels actions;
-  PresentationSource::Replay bare;
-
-  static bool replay(void* owner, PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat) {
-    auto& source = *static_cast<XtcSource*>(owner);
-    auto remember = [](void* raw, const ReaderActionLabels& labels) {
-      static_cast<XtcSource*>(raw)->actions = labels;
-      return true;
-    };
-    return ReaderActionPresentation::replay(renderer, {owner, replay}, source.bare, source.actions, remember, use,
-                                            context, detached, repeat);
-  }
-};
-}  // namespace
-
 extern "C" bool xp_native_reader_source(void* owner, uint8_t operation) {
   if (operation >= 6 && operation <= 9) return viewer::source(owner, operation);
   switch (operation) {
@@ -1000,61 +983,6 @@ extern "C" bool xp_native_reader_source(void* owner, uint8_t operation) {
         return false;
       query.receipt = source;
       return true;
-    }
-    case 10: {
-      // Only the synchronous transfer borrows the frame and raster callback.
-      struct Image {
-        void* context;
-        ResidentImageFrame::Paint paint;
-        void (*transfer)(void*, void*, void (*)(void*, uint8_t));
-      };
-      auto& image = *static_cast<Image*>(owner);
-      ResidentImageFrame frame(renderer, image.paint, image.context);
-      if (!frame.install(display.isInverted())) {
-        LOG_DBG("XTR", "Band refusal: source-install");
-        return false;
-      }
-      image.transfer(image.context, &frame, [](void* p, uint8_t pass) {
-        auto& source = *static_cast<ResidentImageFrame*>(p);
-        if (pass == UINT8_MAX)
-          source.repaintFirstBand();
-        else
-          source.setPass(pass);
-      });
-      return true;
-    }
-    case 11:
-      renderer.publishPresentation(owner, XtcSource::replay);
-      return true;
-    case 12: {
-      struct Raster {
-        void* context;
-        bool (*paint)(void*, const XpGlyphTarget&);
-        PresentationSource::Use use;
-        void* data;
-      };
-      auto& raster = *static_cast<Raster*>(owner);
-      auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, XpUiScene{});
-      if (!frame || !frame->prepareRaster(raster.paint, raster.context, nullptr)) return false;
-      // A bare raster has no list receipt. As in deliver(), it can only supply
-      // rows. ReaderActionPresentation handles overlays on the caller's side.
-      PresentationRows rows{frame.get(),
-                            [](void* p, uint8_t* dst, int first, int count) {
-                              return static_cast<ListBandPresentation*>(p)->paintRows(dst, first, count);
-                            },
-                            [](void*, const PopupRequest&) { return false; }};
-      raster.use(raster.data, rows);
-      return true;
-    }
-    case 13: {
-      struct Adopt {
-        DetachedRows* out;
-        void* context;
-        const DetachedRows::Operations* operations;
-      };
-      auto& rows = *static_cast<Adopt*>(owner);
-      rows.out->adopt(rows.context, *rows.operations);
-      return rows.out->allowChangedSource;
     }
     case 14:
       renderer.forgetDirectPresentation(owner);
@@ -1280,6 +1208,11 @@ struct ReaderOptionAccess {
 #if FREEINK_UC8253_RESIDENT_ONLY
   static_assert(sizeof(DetachedRows::Operations) == 7 * sizeof(void*));
   static_assert(offsetof(DetachedRows::Operations, planBytes) == 5 * sizeof(void*));
+  // Rust reads the flag of a native receiver (render/actions.rs, allows_changed_source).
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+  static_assert(sizeof(DetachedRows) == 12 && offsetof(DetachedRows, allowChangedSource) == 0);
+#pragma GCC diagnostic pop
   void (*commit)(OptionPopup*, int32_t, uint8_t, PresentationSource::Replay);
   int32_t (*painted)(const OptionPopup*, uint8_t*);
   SavedOptionDialog* (*save)(const OptionPopup*);

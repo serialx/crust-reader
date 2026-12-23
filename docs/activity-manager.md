@@ -120,10 +120,10 @@ They do not own navigation or screen state. `ListBandPresentation`
 paints native chrome and resources. Sleep leaves live in `SleepDisplay.cpp`,
 `SleepFiles.cpp` and `SleepRows.cpp` (`src/activities/boot_sleep/SleepRows.cpp:7`).
 Physical leaf tables live in `src/activities/RustAppResources.cpp:186`,
-`src/activities/reader/RustEpubResources.cpp:1403`, `src/activities/settings/RustSettingsDrawing.cpp:9`,
+`src/activities/reader/RustEpubResources.cpp:1336`, `src/activities/settings/RustSettingsDrawing.cpp:9`,
 `src/activities/settings/SettingsActivity.cpp:256`, `src/activities/plugins/PluginPhysical.cpp:53`, `src/activities/home/FilesPhysical.cpp:16`,
 `src/activities/library/LibraryPhysical.cpp:237`, `src/activities/CatalogPhysical.cpp:144`,
-`src/activities/network/WifiSelectionPhysical.cpp:107`, `src/activities/network/UsbPhysical.cpp:45` and `src/activities/reader/XtcPhysical.cpp:328`.
+`src/activities/network/WifiSelectionPhysical.cpp:107`, `src/activities/network/UsbPhysical.cpp:45` and `src/activities/reader/XtcPhysical.cpp:296`.
 
 ## Scene admission and list preparation
 

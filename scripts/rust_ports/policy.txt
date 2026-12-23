@@ -306,7 +306,6 @@ owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # The check
 
 import xp_native_menu_forget # Drop the menu source before its command arena is reused or freed.
 import XP_STARTUP # Static branding, geometry, RTC panic reason, logs, render wait and receipt release. No Rust targets.
-owned xp_native_simple_band_prepare xp_ui_boot_view ui # XTC errors still build the boot error scene in xtcError.
 rustslot Crash.PresentationSource.replay xp_crash_replay # Rebuild the saved panic report under the render lock until startup forgets its slot.
 rustslot Transfer.PresentationSource.replay xp_transfer_replay # Transfer lends its locked frame until rebuild or exit. Sleep copies labels and modules before teardown.
 rustslot KoSettings.PresentationSource.replay xp_ko_settings_replay # Borrow the locked settings commands and editor snapshot until forget.
@@ -420,6 +419,14 @@ rustslot ReaderActionRepeat.DetachedRows.release xp_reader_action_release # Drop
 rustslot ReaderActionRepeat.DetachedRows.prepare xp_reader_action_prepare # Record the labels again above the reopened page.
 rustslot ReaderActionRepeat.DetachedRows.releasePixels xp_reader_action_release_pixels # Drop the labels and page pixels. Keep the operands for the next sleep picture.
 rustslot ReaderActionRepeat.DetachedRows.planBytes xp_reader_action_bytes # Report the recorded label bytes to the composite budget.
+rustslot Xtc.PresentationSource.replay xp_xtc_replay # The renderer stores this root for the shown XTC page until the next screen or forget. It borrows the displayed record under the render lock.
+rustslot Xtc.PresentationRows.paint xp_xtc_paint # Paint rows of the reopened page only during the live visitor.
+rustslot Xtc.DetachedRows.band xp_xtc_band # Paint one logical strip of the prepared page after the render lock is released.
+rustslot Xtc.DetachedRows.prepare xp_xtc_prepare # Open the file again and rebuild the status mask and strip.
+rustslot Xtc.DetachedRows.releasePixels xp_xtc_release_pixels # Drop the page, mask and strip. Keep the path and record for the next sleep picture.
+rustslot Xtc.DetachedRows.release xp_xtc_release # Drop the owned operands and pixels once.
+rustslot Xtc.DisplaySource.paint xp_xtc_feed # Feed the page strip only while its transfer runs.
+rustslot Xtc.DisplayPlaneSource.paint_plane xp_xtc_plane # Feed one gray plane only while its transfer runs.
 import xp_native_toolbar_prepare # Freeze the page and toolbar scene before installing the UC8253 source.
 callback xp_native_toolbar_prepare # Toolbar bindings last through geometry and glyph capture. The source owns all operands used in the upload.
 import xp_native_toolbar_release # Detach the menu source after the stock FAST operation.
@@ -1181,7 +1188,7 @@ rustslot ViewerImage.DetachedRows.release xp_viewer_image_release # Free the str
 rustslot ViewerPasses.DisplaySource.paint xp_viewer_feed # Supply the current pass while a viewer transfer is installed.
 rustslot ViewerPasses.DisplayPlaneSource.paint_plane xp_viewer_feed_plane # Supply the named gray plane while a viewer transfer is installed.
 rustslot ViewerUnderlay.PresentationSource.replay xp_viewer_underlay_replay # Local source below one viewer popup.
-callback xp_native_sleep_publish # Retain only xp_sleep_replay with the stable incoming owner until the guarded recheck.
+callback xp_native_sleep_publish # Retain xp_sleep_replay with the stable incoming owner until the guarded recheck, or xp_xtc_replay with the record of the open XTC reader until forget.
 callback xp_native_sleep_capture # Transfer the existing DetachedRows operations loan, including nested underlays, to the Rust sleep owner.
 callback xp_native_sleep_png # Lend the existing PNG decoder services for one probe or decode, until png_drop.
 import xp_native_sleep_abandon # Abort a rejected resident transfer through the existing display HAL.
@@ -1212,7 +1219,7 @@ import xp_native_sleep_orientation # Set the renderer orientation without transl
 import xp_native_sleep_png # Borrow the PNG converter read, target and yield functions through one decode.
 import xp_native_sleep_png_drop # Return the borrowed PNG file before closing it.
 import xp_native_sleep_product # Borrow the build-time product title.
-import xp_native_sleep_publish # Install the Rust sleep owner and its typed replay under the render guard.
+import xp_native_sleep_publish # Install the Rust sleep owner or the XTC page with its typed replay under the render guard.
 import xp_native_sleep_random # Use the Arduino exclusive upper bound for the sleep cycle.
 import xp_native_sleep_read_row # Read the next packed row using the HAL bitmap decoder.
 import xp_native_sleep_seek_row # Reposition an undithered cover decoder.

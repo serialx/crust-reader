@@ -53,16 +53,8 @@ DetachedRows::Operations once{ops.band, ops.release, nullptr, nullptr, nullptr, 
 page.canReleasePixels()
 result.adopt(out.release(), canRepeat ? ops : once)
 PresentationSource::deliver(result, use, context, detached)
-ReaderActionPresentation::replay(renderer, {owner, replay}, source.bare, source.actions, remember, use, context, detached, repeat)
 publishPresentation(root.owner, root.replay)
 source->replay != ToolbarReceipt::replay ||
-frame(renderer, image.paint, image.context)
-image.transfer(image.context, &frame, [](void* p, uint8_t pass) { auto& source = *static_cast<ResidentImageFrame*>(p); if (pass == UINT8_MAX) source.repaintFirstBand(); else source.setPass(pass); })
-publishPresentation(owner, XtcSource::replay)
-frame->prepareRaster(raster.paint, raster.context, nullptr)
-PresentationRows rows{frame.get(), [](void* p, uint8_t* dst, int first, int count) { return static_cast<ListBandPresentation*>(p)->paintRows(dst, first, count); }, [](void*, const PopupRequest&) { return false; }}
-raster.use(raster.data, rows)
-rows.out->adopt(rows.context, *rows.operations)
 return static_cast<ListBandPresentation*>(p)->paintRows(band.buffer, band.originY, band.rows);
 DeferredBaseline{release}
 if (update->presentation->replay == ToolbarReceipt::replay)
@@ -76,7 +68,6 @@ publishPresentation(popup, replay)
 XP_EPUB_OPTIONS{ ReaderOptionAccess::start, ReaderOptionAccess::open, ReaderOptionAccess::hit, ReaderOptionAccess::finish, #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 [] { return renderer.presentationSource(); }, ReaderOptionAccess::pending, ReaderOptionAccess::borrow, [](const OptionPopup* p) -> int32_t { return p->currentSelection(); }, UI_12_FONT_ID, #if FREEINK_UC8253_RESIDENT_ONLY ReaderOptionAccess::remember, ReaderOptionAccess::read, [](const OptionPopup* p) { return SavedOptionDialog::capture(*p).release(); }, [](SavedOptionDialog* p) { delete p; }, #endif #endif }
 .display_source = physicalDisplaySource,
 [src/activities/reader/XtcPhysical.cpp]
-ListBandPresentation::deliver(std::move(frame), use, owner, detached)
 leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { struct Hint { GfxRenderer& renderer; const char* label; } hint{renderer, leaf.labels[0]}; return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip) { const auto& hint = *static_cast<Hint*>(p); const auto old = hint.renderer.getClipRect(); hint.renderer.setClipRect(clip.x, clip.y, clip.w, clip.h); BaseTheme::drawHintLabel(hint.renderer, c->font, hint.label, c->rect.x, c->rect.w, c->rect.y, c->rect.h); hint.renderer.setClipRect(old[0], old[1], old[2], old[3]); }, &hint, c, clip); }
 captureSleepList(renderer, scene.commands, scene.command_count, receipt, labels, ChapterLabels::describe, *detached)
 ListBandPresentation::deliver(std::move(frame), use, data, detached)
@@ -620,17 +611,42 @@ xp_native_simple_current(slot)
 deliver(slot, visit, context, out, false, commands.cast())
 [rust/crates/xp-ffi/src/app/epub/xtc/page.rs]
 xp_native_reader_source(self.displayed.get().cast(), 14)
+[rust/crates/xp-ffi/src/app/epub/xtc/physical.rs]
+xp_native_sleep_publish(owner: Raw, replay: Replay)
+epub.source(source)
+epub.source(ptr::null_mut())
+xp_native_sleep_publish(owner, replay)
+list::replay(app(), scene, &recorder(&label), visit, context, out)
+list::show(app(), scene, &recorder(&label))
 [rust/crates/xp-ffi/src/app/epub/xtc/resident.rs]
-bare: replay
-source(displayed.cast(), 11)
-let mut image = Image { context: ptr::from_mut(&mut raster).cast(), paint, transfer, }
-source(ptr::from_mut(&mut image).cast(), 10)
-let mut live = Live { raster: &raster, draw: Raster::paint, use_rows, context, }
-source(ptr::from_mut(&mut live).cast(), 12)
-struct Operations { band: unsafe extern "C" fn(&mut Detached, i32, i32) -> *const u8, release: unsafe extern "C" fn(*mut Detached), prepare: unsafe extern "C" fn(&mut Detached) -> bool, release_pixels: unsafe extern "C" fn(&mut Detached), scratch: usize, bytes: usize, all_prepared: bool, }
-static OPS: Operations = Operations { band: Detached::band, release: Detached::release, prepare: Detached::prepare, release_pixels: Detached::release_pixels, scratch: 0, bytes: 0, all_prepared: false, }
-let mut adopt = Adopt { out, owner: Box::into_raw(owner), ops: &OPS, }
-source(ptr::from_mut(&mut adopt).cast(), 13)
+rows::publish(displayed)
+rows::error(None, ptr::null_mut(), ptr::null_mut())
+rows::upload(ptr::from_mut(&mut raster).cast(), transfer)
+rows::error(use_rows, context, detached)
+rows::lend(&raster, use_rows, context)
+rows::adopt(out, owner)
+[rust/crates/xp-ffi/src/app/epub/xtc/rows.rs]
+fn paint(&self, out: *mut u8, y: u16, rows: u16, pass: u8)
+DisplayPlaneSource { source: DisplaySource { struct_size: size_of::<DisplayPlaneSource>() as u32, ctx: ptr::from_ref(self).cast_mut().cast(), scratch: self.scratch(), capacity: capacity as u32, rows: ROWS, width: g.width as u16, paint: Some(feed), }, paint_plane: Some(plane), }
+physical::install(ptr::from_mut(source).cast())
+physical::detach()
+fn feed(raw: Raw, out: *mut u8, y: u16, rows: u16)
+fn plane(raw: Raw, out: *mut u8, y: u16, rows: u16, plane: u8)
+physical::publish(page.cast(), replay)
+fn replay(raw: Raw, visit: Use, context: Raw, out: Raw, repeat: bool)
+let source = physical::Source { owner: raw, root: replay, page: super::replay, labels: (*raw.cast::<Displayed>()).labels, remember, }
+physical::actions(&source, visit, context, out, repeat)
+let mut rows = Rows { owner: page.cast(), paint, popup: None, scratch: ptr::null_mut(), }
+visit(context, &mut rows)
+fn paint(raw: Raw, out: *mut u8, first: i32, rows: i32)
+static PAGE: Operations = Operations { band: detached_band, release: detached_release, prepare: Some(detached_prepare), release_pixels: Some(detached_release_pixels), scratch: None, bytes: None, all_prepared: false, }
+xp_native_splash_adopt(out, owner.cast(), &PAGE)
+fn detached_band(raw: Raw, first: i32, rows: i32)
+fn detached_prepare(raw: Raw)
+fn detached_release_pixels(raw: Raw)
+fn detached_release(raw: Raw)
+physical::list_deliver(&scene, label, visit, context, out)
+physical::list_present(&scene, label)
 [rust/crates/xp-ffi/src/app/files/device/paint.rs]
 replay: displayed::REPLAY,
 scene::xp_native_simple_band_prepare( scene::SimpleScreen::ReaderList, ptr::from_ref(&args).cast(), mem::size_of_val(&args), &view, &paint, ptr::null_mut(), )
@@ -702,10 +718,10 @@ xp_native_popup_band( ptr::null(), &mut bounds, percent, #[cfg(not(feature = "ba
 [rust/crates/xp-ffi/src/app/scene/list.rs]
 struct Operations { pub(in crate::app) band: unsafe extern "C" fn(Raw, i32, i32) -> *const u8, pub(in crate::app) release: unsafe extern "C" fn(Raw), pub(in crate::app) prepare: Option<unsafe extern "C" fn(Raw) -> bool>, pub(in crate::app) release_pixels: Option<unsafe extern "C" fn(Raw)>, pub(in crate::app) scratch: Option<unsafe extern "C" fn(Raw) -> *mut u8>, pub(in crate::app) bytes: Option<unsafe extern "C" fn(Raw) -> usize>, pub(in crate::app) all_prepared: bool, }
 xp_native_splash_adopt( out: Raw, frame: Raw, operations: *const Operations, )
-fn xp_list_feed(raw: Raw, dest: *mut u8, y: u16, n: u16)
-DisplaySource { struct_size: size_of::<DisplaySource>() as u32, scratch: f.frozen.strip.as_ptr(), capacity: f.frozen.strip.len() as u32, rows: ROWS, width: f.frozen.target.width as u16, ctx: ptr::from_mut(f).cast(), paint: Some(xp_list_feed), }
+DisplaySource { struct_size: size_of::<DisplaySource>() as u32, scratch: self.frozen.strip.as_ptr(), capacity: self.frozen.strip.len() as u32, rows: ROWS, width: self.frozen.target.width as u16, ctx: ptr::from_mut(self).cast(), paint: Some(xp_list_feed), }
 leaves.source(&mut source)
 leaves.source(ptr::null_mut())
+fn xp_list_feed(raw: Raw, dest: *mut u8, y: u16, n: u16)
 fn xp_list_frozen_band(raw: Raw, first: i32, count: i32)
 fn xp_list_frozen_release(raw: Raw)
 fn xp_list_frozen_scratch(raw: Raw)
@@ -716,6 +732,8 @@ static PREPARED: Operations = Operations { all_prepared: true, ..BASIC }
 let mut rows = Rows { owner: ptr::from_mut(&mut *frozen).cast(), paint: xp_detached_paint, popup: None, scratch, }
 visit(context, &mut rows)
 xp_native_splash_adopt( out, Box::into_raw(frozen).cast(), if guaranteed { &PREPARED } else { &BASIC }, )
+let mut rows = Rows { owner: ptr::from_mut(&mut owner.frame.frozen).cast(), paint: xp_detached_paint, popup: None, scratch: ptr::null_mut(), }
+visit(context, &mut rows)
 [rust/crates/xp-ffi/src/app/settings/painted/recorded.rs]
 xp_native_recorded_source()
 let mut binding = Binding { slot: list, replay: xp_recorded_list_replay, delivery, }

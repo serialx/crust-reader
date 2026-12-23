@@ -90,12 +90,18 @@ const FRAME_BYTES: usize = 248;
 const _: () = {
     assert!(size_of::<Request>() == 20 && size_of::<Root>() == 8);
     assert!(size_of::<DetachedRows>() == 12);
+    assert!(core::mem::offset_of!(DetachedRows, allow_changed_source) == 0);
     assert!(core::mem::offset_of!(DetachedRows, owner) == 4);
     assert!(core::mem::offset_of!(DetachedRows, operations) == 8);
     assert!(size_of::<ActionLabels>() == 12);
     assert!(size_of::<Storage>() == FRAME_BYTES && size_of::<Detached>() == 36);
     assert!(size_of::<Slots<1>>() == 8 && size_of::<Slots<2>>() == 12);
 };
+
+/// `out` is the caller's DetachedRows. The result tells if a later file may replace the page.
+pub(in crate::app::epub) unsafe fn allows_changed_source(out: Raw) -> bool {
+    (*out.cast::<DetachedRows>()).allow_changed_source
+}
 
 impl DetachedRows {
     const EMPTY: Self = Self {
@@ -719,7 +725,7 @@ unsafe fn detach(source: &Source, out: Raw, repeat: bool) -> bool {
     }) else {
         return false;
     };
-    item.page.allow_changed_source = (*out.cast::<DetachedRows>()).allow_changed_source;
+    item.page.allow_changed_source = allows_changed_source(out);
     let page = ptr::from_mut(&mut item.page).cast();
     if !(source.page)(source.owner, None, ptr::null_mut(), page, repeat) || !item.prepare() {
         return false;

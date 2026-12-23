@@ -1,18 +1,19 @@
 //! The display borrows one synchronous raster. Live replay borrows the
 //! published values under RenderLock. A detached replay owns its operands.
 use super::super::super::{
-    band_geometry::BandGeometry, render::xp_native_reader_source as source,
-    render_resources::renderer::bands::xtc_status::*,
+    band_geometry::BandGeometry, render_resources::renderer::bands::xtc_status::*,
 };
 use super::*;
 use crate::{
-    app::scene,
+    app::scene::list::{self, Use},
     page_render::{direct::Target, gray},
     xtc_owner::resident::*,
 };
 use alloc::{boxed::Box, vec::Vec};
 use xp_core::glyph::GlyphTarget;
 use xp_ui::reader::status::Facts;
+mod physical;
+mod rows;
 
 // Match RustXtcParser::loadResidentPage on both first paint and replay.
 // Equal page bytes alone cannot identify a file replaced on the card.
@@ -25,8 +26,6 @@ unsafe fn load(book: &Xtc, index: u32, generation: &mut u32) -> *mut Resident {
 }
 
 type Raw = *mut c_void;
-type Use = Option<unsafe extern "C" fn(Raw, Raw)>;
-type Replay = unsafe extern "C" fn(Raw, Use, Raw, Raw, bool) -> bool;
 
 #[derive(Clone, Copy)]
 struct Overlay {
@@ -46,56 +45,20 @@ struct Page {
 
 #[repr(C)]
 pub(in crate::app::epub::xtc) struct Displayed {
-    labels: [*const u8; 2],
-    progress: [u8; 2],
-    bare: Replay,
+    labels: physical::Labels,
     path: wire::Text,
     page: Page,
 }
 impl Default for Displayed {
     fn default() -> Self {
         Self {
-            labels: [ptr::null(); 2],
-            progress: [255; 2],
-            bare: replay,
+            labels: rows::NONE,
             path: wire::Text::from_bytes(b""),
             page: Page::default(),
         }
     }
 }
 
-#[repr(C)]
-struct Delivery {
-    use_rows: Use,
-    context: Raw,
-    detached: Raw,
-}
-unsafe fn error(app: &App, mut out: Delivery) -> bool {
-    let installed = scene::xp_native_simple_band_prepare(
-        scene::SimpleScreen::XtcError,
-        app.resources.translate(STR_PAGE_LOAD_ERROR).data,
-        0,
-        ptr::null(),
-        ptr::null(),
-        ptr::from_mut(&mut out).cast(),
-    );
-    if installed.is_null() {
-        return false;
-    }
-    if out.use_rows.is_none() && out.detached.is_null() {
-        (app.resources.refresh)(xp_ui::scene::Refresh::Fast as u8);
-        scene::xp_native_simple_band_release(installed);
-    }
-    true
-}
-
-type Pass = unsafe extern "C" fn(Raw, u8);
-#[repr(C)]
-struct Image {
-    context: Raw,
-    paint: unsafe extern "C" fn(Raw, &GlyphTarget, u8) -> bool,
-    transfer: unsafe extern "C" fn(Raw, Raw, Pass),
-}
 struct Paint<'a> {
     session: &'a Session,
     book: &'a Book,
@@ -126,7 +89,7 @@ unsafe extern "C" fn paint(raw: Raw, t: &GlyphTarget, pass: u8) -> bool {
     }
     true
 }
-unsafe extern "C" fn transfer(raw: Raw, frame: Raw, set: Pass) {
+unsafe fn transfer(raw: Raw, frame: &rows::Frame) {
     let app = app::app().unwrap();
     // Short mutation ends before any panel operation reenters paint().
     let p = &mut *raw.cast::<Paint>();
@@ -134,17 +97,17 @@ unsafe extern "C" fn transfer(raw: Raw, frame: Raw, set: Pass) {
         (app.epub.status_facts)(&mut overlay.facts, abi::StatusPhase::XtcCommit);
         xp_xtc_status_commit(status, &overlay.facts);
         p.committed = true;
-        set(frame, 255);
+        frame.repaint();
     }
     let p = &*raw.cast::<Paint>();
     base(app, p.depth == 2, false, p.half);
     if p.depth == 2 {
-        set(frame, 1);
+        frame.pass(1);
         operation(app, Kind::CopyLsb, 0, false);
-        set(frame, 2);
+        frame.pass(2);
         operation(app, Kind::CopyMsb, 0, false);
         operation(app, Kind::GrayDisplay, 0, false);
-        set(frame, 0);
+        frame.pass(0);
         operation(app, Kind::Cleanup, 1, false);
     }
     p.session.rendered(app, p.book, p.depth);
@@ -160,7 +123,7 @@ impl Session {
             page,
             ..Default::default()
         });
-        source(displayed.cast(), 11);
+        rows::publish(displayed);
     }
     pub(super) fn resident(
         &self,
@@ -200,14 +163,7 @@ impl Session {
         if page.is_null() {
             if (*Book::view(&book.parser, false).state).error.get()
                 != xp_core::book_io::xtc_reader::MEMORY_ERROR
-                && error(
-                    app,
-                    Delivery {
-                        use_rows: None,
-                        context: ptr::null_mut(),
-                        detached: ptr::null_mut(),
-                    },
-                )
+                && rows::error(None, ptr::null_mut(), ptr::null_mut())
             {
                 self.publish(Page {
                     error: true,
@@ -242,12 +198,7 @@ impl Session {
             half,
             committed: false,
         };
-        let mut image = Image {
-            context: ptr::from_mut(&mut raster).cast(),
-            paint,
-            transfer,
-        };
-        source(ptr::from_mut(&mut image).cast(), 10).then_some(true)
+        rows::upload(ptr::from_mut(&mut raster).cast(), transfer).then_some(true)
     }
 }
 
@@ -300,25 +251,10 @@ impl Raster {
     }
 }
 
-#[repr(C)]
-struct Live<'a> {
-    raster: &'a Raster,
-    draw: unsafe extern "C" fn(&Raster, &GlyphTarget) -> bool,
-    use_rows: Use,
-    context: Raw,
-}
-
 unsafe extern "C" fn replay(raw: Raw, use_rows: Use, context: Raw, detached: Raw, _: bool) -> bool {
     let d = &*raw.cast::<Displayed>();
     if d.page.error {
-        return error(
-            app::app().unwrap(),
-            Delivery {
-                use_rows,
-                context,
-                detached,
-            },
-        );
+        return rows::error(use_rows, context, detached);
     }
     let Some(target) = gray::snapshot() else {
         return false;
@@ -336,13 +272,7 @@ unsafe extern "C" fn replay(raw: Raw, use_rows: Use, context: Raw, detached: Raw
     {
         return false;
     }
-    let mut live = Live {
-        raster: &raster,
-        draw: Raster::paint,
-        use_rows,
-        context,
-    };
-    source(ptr::from_mut(&mut live).cast(), 12)
+    rows::lend(&raster, use_rows, context)
 }
 
 struct Detached {
@@ -355,23 +285,6 @@ struct Detached {
     changed: bool,
 }
 
-// DetachedRows borrows this static operations table until release.
-#[repr(C)]
-struct Operations {
-    band: unsafe extern "C" fn(&mut Detached, i32, i32) -> *const u8,
-    release: unsafe extern "C" fn(*mut Detached),
-    prepare: unsafe extern "C" fn(&mut Detached) -> bool,
-    release_pixels: unsafe extern "C" fn(&mut Detached),
-    scratch: usize,
-    bytes: usize,
-    all_prepared: bool,
-}
-#[repr(C)]
-struct Adopt {
-    out: Raw,
-    owner: *mut Detached,
-    ops: &'static Operations,
-}
 impl Detached {
     unsafe fn capture(
         out: Raw,
@@ -416,21 +329,8 @@ impl Detached {
                 changed: false,
             })
         })?;
-        static OPS: Operations = Operations {
-            band: Detached::band,
-            release: Detached::release,
-            prepare: Detached::prepare,
-            release_pixels: Detached::release_pixels,
-            scratch: 0,
-            bytes: 0,
-            all_prepared: false,
-        };
-        let mut adopt = Adopt {
-            out,
-            owner: Box::into_raw(owner),
-            ops: &OPS,
-        };
-        (*adopt.owner).changed = source(ptr::from_mut(&mut adopt).cast(), 13);
+        let owner = Box::into_raw(owner);
+        (*owner).changed = rows::adopt(out, owner);
         Some(())
     }
     unsafe extern "C" fn prepare(&mut self) -> bool {

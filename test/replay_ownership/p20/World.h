@@ -197,6 +197,7 @@ extern GfxRenderer renderer;
 // A recorded plan: a digest that marks its pixels. Row 20 does not change the recorder.
 struct XpUiPlan {
   uint32_t seed;
+  bool clear;
 };
 struct OptionPopup;
 struct SavedOptionDialog;
@@ -207,6 +208,13 @@ struct BaseTheme {
   static Rect popupBounds(const GfxRenderer&, const char* text) { return {10, 20, int(strlen(text)) * 8, 40}; }
 };
 extern std::atomic<uint32_t> fontTableGeneration;
+// A double of the text recorder.
+inline bool drawText(const XpUiCommand& c, const std::string& value, int w, int h, uint32_t& seed) {
+  trace << " text " << value << ' ' << c.font << ' ' << c.rect.x << ',' << c.rect.y << ',' << c.rect.w << ','
+        << c.rect.h << " style " << int(c.style) << " align " << int(c.align) << " clip " << w << 'x' << h;
+  seed = hash(seed, c.rect.x);
+  return !fails(counts.list, script.list);
+}
 
 struct ListFields {
   using Paint = void (*)(void*, const XpGlyphTarget*, const XpUiCommand*, XpUiRect);
@@ -259,7 +267,7 @@ struct ListFields {
   unsigned popupCount = 0, checkedPopups = 0;
 };
 // The shipping methods of ListBandPresentation.cpp over the fields they use. The padding gives
-// the frame one size for both languages: rows.rs requests the same block.
+// the frame one size on every host: rows.rs requests the same block.
 class ListBandPresentation : public ListFields {
   uint8_t padding[512 - sizeof(ListFields)];
 
@@ -293,20 +301,17 @@ class ListBandPresentation : public ListFields {
   bool stamp(Paint, void*, const XpUiCommand&, XpUiRect) { std::abort(); }
 
   // Doubles of the recorder.
-  bool record(OwnedPlan& plan, uint32_t seed) {
-    auto next = makeUniqueNoThrow<XpUiPlan>(seed);
+  bool record(OwnedPlan& plan, uint32_t seed, bool clear = false) {
+    auto next = makeUniqueNoThrow<XpUiPlan>(seed, clear);
     if (!next) return false;
     plan.reset(next.release());
     return true;
   }
   bool text(const XpUiCommand& c, XpUiRect clip, const char* value) {
-    trace << " text " << value << ' ' << c.font << ' ' << c.rect.x << ',' << c.rect.y << ',' << c.rect.w << ','
-          << c.rect.h << " style " << int(c.style) << " align " << int(c.align) << " clip " << clip.w << 'x' << clip.h;
-    listPlan->seed = hash(listPlan->seed, c.rect.x);
-    return !fails(counts.list, script.list);
+    return drawText(c, value, clip.w, clip.h, listPlan->seed);
   }
   bool recordList(Freeze freeze, void* owner) {
-    if (!record(listPlan, 77)) return false;
+    if (!record(listPlan, 77, true)) return false;
     fontGeneration = fontTableGeneration.load();
     for (unsigned i = 1; i < scene.command_count; ++i) {
       const auto& c = scene.commands[i];
@@ -314,7 +319,7 @@ class ListBandPresentation : public ListFields {
       if (!resources.resource_valid(resources.context, c.resource, c.generation)) return false;
       if (!freeze(owner, *this, c, scene.commands[0].rect)) return false;
     }
-    return true;
+    return paintRows(strip(), residentpanel::first(), residentpanel::firstRows());
   }
   bool capturePopup(const Popup& popup, unsigned index) {
     CHECK(popup.kind == Popup::Kind::Message && index < 2);

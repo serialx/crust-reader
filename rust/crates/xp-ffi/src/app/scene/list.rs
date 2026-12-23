@@ -89,10 +89,14 @@ struct Storage<const N: usize> {
     reserved: [MaybeUninit<u8>; N],
 }
 type Boot = Storage<{ 388 - size_of::<Frame>() }>;
+type Screen = Storage<{ 328 - size_of::<Frame>() }>;
 type ReplayFrame = Storage<{ 248 - size_of::<Frame>() }>;
 const _: () = {
     assert!(
-        size_of::<Boot>() == 388 && size_of::<ReplayFrame>() == 248 && size_of::<Frozen>() == 76
+        size_of::<Boot>() == 388
+            && size_of::<ReplayFrame>() == 248
+            && size_of::<Frozen>() == 76
+            && size_of::<Screen>() == 328
     );
     assert!(size_of::<Operations>() == 28 && align_of::<Operations>() == 4);
     assert!(offset_of!(Operations, band) == 0 && offset_of!(Operations, release) == 4);
@@ -212,6 +216,8 @@ unsafe fn log_failure(message: &[u8]) {
 }
 
 impl<const N: usize> Storage<N> {
+    // The splash replay runs near its stack bound. Add no frame of its own here.
+    #[inline(always)]
     unsafe fn prepare(
         app: &App,
         scene: &Scene<'_>,
@@ -287,6 +293,54 @@ impl Frame {
         }
         result
     }
+
+    /// Install the feed, refresh and detach it.
+    #[inline(always)]
+    unsafe fn send(&mut self, app: &App, boot: bool) -> Option<()> {
+        let leaves = app.epub;
+        let fonts = app
+            .resources
+            .font_owner
+            .get()
+            .cast::<crate::font_registry::Owner>();
+        let generation = &*(*fonts).registry.generation;
+        let captured = self.generation;
+        let inverted = self.inverted;
+        let stable = || {
+            inverted == (leaves.query(Query::Inverted) != 0)
+                && generation.load(Ordering::Acquire) == captured
+        };
+        if !stable() {
+            return None;
+        }
+        let mut source = DisplaySource {
+            struct_size: size_of::<DisplaySource>() as u32,
+            scratch: self.frozen.strip.as_ptr(),
+            capacity: self.frozen.strip.len() as u32,
+            rows: ROWS,
+            width: self.frozen.target.width as u16,
+            ctx: ptr::from_mut(self).cast(),
+            paint: Some(xp_list_feed),
+        };
+        if !leaves.source(&mut source) {
+            return None;
+        }
+        let valid = stable();
+        if valid {
+            (app.resources.refresh)(Refresh::Fast as u8);
+            if boot {
+                crate::app::epub::book_owner::log::with_tail(
+                    leaves,
+                    2,
+                    b"FBF",
+                    format_args!("Boot bands={}", self.calls),
+                    &[],
+                );
+            }
+        }
+        leaves.source(ptr::null_mut());
+        valid.then_some(())
+    }
 }
 
 impl Frozen {
@@ -347,51 +401,20 @@ pub(in crate::app) unsafe fn present(
     scene: &Scene<'_>,
     recorder: &Recorder,
 ) -> Option<()> {
-    let mut owner = Boot::prepare(app, scene, recorder, false)?;
-    let f = &mut owner.frame;
-    let leaves = app.epub;
-    let fonts = app
-        .resources
-        .font_owner
-        .get()
-        .cast::<crate::font_registry::Owner>();
-    let generation = &*(*fonts).registry.generation;
-    let captured = f.generation;
-    let inverted = f.inverted;
-    let stable = || {
-        inverted == (leaves.query(Query::Inverted) != 0)
-            && generation.load(Ordering::Acquire) == captured
-    };
-    if !stable() {
-        return None;
-    }
-    let mut source = DisplaySource {
-        struct_size: size_of::<DisplaySource>() as u32,
-        scratch: f.frozen.strip.as_ptr(),
-        capacity: f.frozen.strip.len() as u32,
-        rows: ROWS,
-        width: f.frozen.target.width as u16,
-        ctx: ptr::from_mut(f).cast(),
-        paint: Some(xp_list_feed),
-    };
-    if !leaves.source(&mut source) {
-        return None;
-    }
-    let valid = stable();
-    if valid {
-        (app.resources.refresh)(Refresh::Fast as u8);
-        crate::app::epub::book_owner::log::with_tail(
-            leaves,
-            2,
-            b"FBF",
-            format_args!("Boot bands={}", owner.frame.calls),
-            &[],
-        );
-    }
-    leaves.source(ptr::null_mut());
-    valid.then_some(())
+    Boot::prepare(app, scene, recorder, false)?
+        .frame
+        .send(app, true)
 }
 
+/// Show one message page of a reader, also on an inverted panel.
+#[inline(never)]
+pub(in crate::app) unsafe fn show(app: &App, scene: &Scene<'_>, recorder: &Recorder) -> Option<()> {
+    Screen::prepare(app, scene, recorder, true)?
+        .frame
+        .send(app, false)
+}
+
+#[inline(always)]
 pub(in crate::app) unsafe fn freeze(
     app: &App,
     scene: &Scene<'_>,
@@ -475,4 +498,35 @@ pub(in crate::app) unsafe fn deliver(
             if guaranteed { &PREPARED } else { &BASIC },
         );
     }
+}
+
+/// Record a page again and lend it to `visit` or give it to `out`.
+#[inline(never)]
+pub(in crate::app) unsafe fn replay(
+    app: &App,
+    scene: &Scene<'_>,
+    recorder: &Recorder,
+    visit: Use,
+    context: Raw,
+    out: Raw,
+) -> bool {
+    let Some(visit) = visit else {
+        let Some(frozen) = freeze(app, scene, recorder) else {
+            return false;
+        };
+        deliver(frozen, None, context, out, true);
+        return true;
+    };
+    // A visitor needs no second owner, so a low heap must not refuse one.
+    let Some(mut owner) = ReplayFrame::prepare(app, scene, recorder, true) else {
+        return false;
+    };
+    let mut rows = Rows {
+        owner: ptr::from_mut(&mut owner.frame.frozen).cast(),
+        paint: xp_detached_paint,
+        popup: None,
+        scratch: ptr::null_mut(),
+    };
+    visit(context, &mut rows);
+    true
 }

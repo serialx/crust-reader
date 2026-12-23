@@ -16,8 +16,7 @@
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
-#include "components/ReaderActionPresentation.h"
-#include "components/ResidentImageFrame.h"
+#include "components/ListBandPresentation.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "components/themes/BaseTheme.h"
@@ -26,9 +25,6 @@
 #include "components/SleepListSource.h"
 #endif
 
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-void* prepareXtcError(const XpUiScene&, const XpUiPaint&, ListBandPresentation::Freeze);
-#endif
 extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
 namespace {
@@ -157,14 +153,7 @@ bool drawPagePixels(GfxRenderer& renderer, const uint8_t* bytes, uint32_t length
   return xp_ui_boot_view(&layout, &metrics, &buffer, &scene) && renderer.drawUiScene(scene, &paint) && context.painted;
 }
 
-#endif
-bool drawPageError(GfxRenderer& renderer, const char* text
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-                   ,
-                   PresentationSource::Use use = nullptr, void* owner = nullptr, DetachedRows* detached = nullptr,
-                   void** installed = nullptr
-#endif
-) {
+bool drawPageError(GfxRenderer& renderer, const char* text) {
   struct Context {
     GfxRenderer& renderer;
     const char* text;
@@ -193,35 +182,14 @@ bool drawPageError(GfxRenderer& renderer, const char* text
                           c.renderer.drawUiText(*command, clip, c.text);
                         }};
   if (!xp_ui_boot_view(&layout, &metrics, &buffer, &scene)) return false;
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  if (display.usesBandPath()) {
-    auto capture = [](void* p, ListBandPresentation& frame, const XpUiCommand& command, XpUiRect clip) {
-      return frame.text(command, clip, static_cast<Context*>(p)->text);
-    };
-    if (use || detached) {
-      auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
-      return frame && frame->prepare(paint, capture, true) &&
-             ListBandPresentation::deliver(std::move(frame), use, owner, detached);
-    }
-    if (!installed) return false;
-    *installed = prepareXtcError(scene, paint, capture);
-    return *installed != nullptr;
-  }
-#endif
-#if FREEINK_BAND_ONLY
-  return false;
-#else
   if (!renderer.drawUiScene(scene, &paint)) {
     LOG_ERR("RUI", "Cannot build XTC error scene");
     return false;
   }
   renderer.displayBuffer();
   return true;
-
-#endif
 }
 
-#if !FREEINK_BAND_ONLY
 bool buffered(const uint8_t* bytes, uint32_t length, uint16_t width, uint16_t height, uint8_t depth, uint8_t pass,
               const XpEpubStatus* status, const XpUiXtcOverlay* overlay) {
   if (status) {
@@ -365,17 +333,6 @@ void* deliverXtcChapters(const void* slot, const XpUiScene& scene, void* labels,
   delivered = frame->prepare(static_cast<ChapterLabels*>(labels)->paint(), ChapterLabels::freeze, true) &&
               frame->reproducesOriginal() && ListBandPresentation::deliver(std::move(frame), use, data, detached);
   return nullptr;
-}
-void* xtcError(const char* text, void* raw) {
-  struct Delivery {
-    PresentationSource::Use use;
-    void* context;
-    DetachedRows* detached;
-  };
-  const auto& out = *static_cast<Delivery*>(raw);
-  void* installed = nullptr;
-  if (!drawPageError(renderer, text, out.use, out.context, out.detached, &installed)) return nullptr;
-  return installed ? installed : raw;  // Replay returns the caller's delivery token, without a transfer.
 }
 #endif
 #endif

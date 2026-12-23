@@ -722,6 +722,9 @@ little-endian bytes. A deferred turn leaves the refresh counter and file alone.
 [Resident replay](../../rust/crates/xp-ffi/src/app/epub/xtc/resident.rs) remembers
 the displayed page and status sample. A detached consumer owns the path, title
 and ink mask so sleep can redraw after the session closes.
+[The replay rows](../../rust/crates/xp-ffi/src/app/epub/xtc/rows.rs) and
+[their physical half](../../rust/crates/xp-ffi/src/app/epub/xtc/physical.rs)
+supply that page again for a mono or gray refresh.
 EPUB, TXT, Markdown and the
 existing non-image fallback use `EpubSession`. Empty paths open Files, and BMP,
 PNG, JPG and JPEG paths retain their bitmap route. Extension matching remains

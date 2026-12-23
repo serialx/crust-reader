@@ -4,8 +4,8 @@
 //! The display borrows a `Frame` until `upload` returns. A visitor borrows its rows under the
 //! render lock, only for the call. Detached rows own their operands and are released once.
 use super::{
-    list::{xp_native_splash_adopt, Operations, Replay, Rows, Use},
-    physical::{self, DisplayPlaneSource, DisplaySource, GlyphTarget, Strip},
+    list::{xp_native_splash_adopt, Operations, Rows, Use},
+    physical::{self, DisplayPlaneSource, DisplaySource, GlyphTarget, Labels, Strip},
     Detached, Displayed, Raster,
 };
 use core::{
@@ -22,19 +22,11 @@ use xp_ui::{
 type Raw = *mut c_void;
 const ROWS: u16 = 80;
 
-/// The messages committed above the page. Both are flash strings.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub(super) struct Labels {
-    pub(super) messages: [*const u8; 2],
-    pub(super) progress: [u8; 2],
-}
-impl Labels {
-    pub(super) const NONE: Self = Self {
-        messages: [ptr::null(); 2],
-        progress: [u8::MAX; 2],
-    };
-}
+/// A new page has no message. A committed message is a flash string.
+pub(super) const NONE: Labels = Labels {
+    messages: [ptr::null(); 2],
+    progress: [u8::MAX; 2],
+};
 
 fn logical(t: &GlyphTarget) -> bool {
     let g = physical::geometry();
@@ -181,20 +173,16 @@ pub(super) unsafe fn publish(page: *mut Displayed) {
 }
 #[export_name = "xp_xtc_replay"]
 unsafe extern "C" fn replay(raw: Raw, visit: Use, context: Raw, out: Raw, repeat: bool) -> bool {
-    let labels = (*raw.cast::<Displayed>()).labels;
-    let root: (Raw, Replay) = (raw, replay);
-    physical::actions(
-        root,
-        super::replay,
-        &labels,
+    let source = physical::Source {
+        owner: raw,
+        root: replay,
+        page: super::replay,
+        labels: (*raw.cast::<Displayed>()).labels,
         remember,
-        visit,
-        context,
-        out,
-        repeat,
-    )
+    };
+    physical::actions(&source, visit, context, out, repeat)
 }
-unsafe extern "C" fn remember(raw: Raw, labels: &Labels) -> bool {
+unsafe fn remember(raw: Raw, labels: &Labels) -> bool {
     (*raw.cast::<Displayed>()).labels = *labels;
     true
 }

@@ -493,6 +493,42 @@
       "activity": "QrDisplay"
     },
     {
+      "source": "rust/crates/xp-ffi/src/app/epub/xtc/resident.rs",
+      "status": "shared-implementation",
+      "groups": [
+        "xtc",
+        "xtc-gray",
+        "xtc-visits",
+        "xtc-damaged",
+        "xtc-status"
+      ],
+      "reason": "Prepares, shows and reopens the displayed XTC page."
+    },
+    {
+      "source": "rust/crates/xp-ffi/src/app/epub/xtc/rows.rs",
+      "status": "shared-implementation",
+      "groups": [
+        "xtc",
+        "xtc-gray",
+        "xtc-visits",
+        "xtc-damaged",
+        "xtc-status"
+      ],
+      "reason": "Feeds the displayed XTC page to the panel and to a visitor; sleep cases also use it."
+    },
+    {
+      "source": "rust/crates/xp-ffi/src/app/epub/xtc/physical.rs",
+      "status": "shared-implementation",
+      "groups": [
+        "xtc",
+        "xtc-gray",
+        "xtc-visits",
+        "xtc-damaged",
+        "xtc-status"
+      ],
+      "reason": "Renderer, display and list services of rows.rs."
+    },
+    {
       "source": "src/activities/reader/XtcPhysical.cpp",
       "status": "shared-implementation",
       "groups": [
@@ -1176,7 +1212,7 @@
         "src/components/themes/BaseTheme.cpp",
         "src/components/themes/BaseTheme.h"
       ],
-      "reason": "app/scene.rs:5 and scene/list.rs:345-408 paint and freeze frames. Home, Files, Transfer and reader children call the shared header (app/home.rs:867, files/device/paint.rs:663, transfer/paint.rs:308, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:784 dispatches shared band resources.",
+      "reason": "app/scene.rs:5 and scene/list.rs:397-425 paint and freeze frames. Home, Files, Transfer and reader children call the shared header (app/home.rs:867, files/device/paint.rs:663, transfer/paint.rs:308, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:778 dispatches shared band resources.",
       "full": true
     },
     {

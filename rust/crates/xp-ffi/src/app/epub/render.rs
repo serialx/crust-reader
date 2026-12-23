@@ -876,12 +876,16 @@ extern "C" {
 ))]
 mod replay {
     #[cfg(target_os = "none")]
-    use super::pages::xp_epub_page_replay;
+    use super::{actions::Source, pages::xp_epub_page_replay};
     use super::{renderer::FrozenPage, BandStatus, EpubSession};
+    #[cfg(target_os = "none")]
+    use crate::app::scene::list::{Replay, Use};
     use crate::app::{
         abi::Resources,
         epub::{abi::XpEpubLeaves, render_resources::PageReceipt, section_owner::CachedSection},
     };
+    #[cfg(target_os = "none")]
+    use core::ffi::c_void;
 
     pub(super) struct SavedPage {
         section: CachedSection,
@@ -952,27 +956,64 @@ mod replay {
 
     use super::super::render_resources::ActionLabels;
 
-    /// Read or publish the action labels. A committed page also names the
-    /// callback that lends it without them.
+    /// Name the callback that lends a committed page. With `labels`, copy the
+    /// action labels and name the page without them. Without, name the root
+    /// that paints both.
     #[cfg(target_os = "none")]
     #[no_mangle]
+    #[inline(never)]
     unsafe extern "C" fn xp_epub_page_actions(
         owner: &EpubSession,
-        out: &mut ActionLabels,
-        publish: bool,
-    ) -> Option<crate::app::scene::list::Replay> {
+        labels: Option<&mut ActionLabels>,
+    ) -> Option<Replay> {
+        let access = owner.borrowed_resources();
+        let receipt = owner.page_resources(&access).receipt()?;
+        let Some(labels) = labels else {
+            return Some(xp_epub_reader_replay);
+        };
+        labels.messages = receipt.messages;
+        labels.progress = receipt.progress;
+        Some(xp_epub_page_replay)
+    }
+
+    #[cfg(target_os = "none")]
+    #[inline(never)]
+    unsafe fn remember_actions(owner: *mut c_void, labels: &ActionLabels) -> bool {
+        let owner = &*owner.cast::<EpubSession>();
         let access = owner.borrowed_resources();
         let resources = owner.page_resources(&access);
-        let mut receipt = resources.receipt()?;
-        if publish {
-            receipt.messages = out.messages;
-            receipt.progress = out.progress;
-            resources.remember(receipt);
-        } else {
-            out.messages = receipt.messages;
-            out.progress = receipt.progress;
-        }
-        Some(xp_epub_page_replay)
+        let Some(mut receipt) = resources.receipt() else {
+            return false;
+        };
+        receipt.messages = labels.messages;
+        receipt.progress = labels.progress;
+        resources.remember(receipt);
+        true
+    }
+
+    /// The renderer stores this root for the open reader. The caller holds the
+    /// render lock. A reader without a committed page lends nothing.
+    #[cfg(target_os = "none")]
+    #[no_mangle]
+    pub(super) unsafe extern "C" fn xp_epub_reader_replay(
+        owner: *mut c_void,
+        visit: Use,
+        context: *mut c_void,
+        out: *mut c_void,
+        repeat: bool,
+    ) -> bool {
+        let mut labels = ActionLabels::default();
+        let Some(page) = xp_epub_page_actions(&*owner.cast(), Some(&mut labels)) else {
+            return false;
+        };
+        let source = Source {
+            owner,
+            root: xp_epub_reader_replay,
+            page,
+            labels,
+            remember: remember_actions,
+        };
+        super::actions::replay(&source, visit, context, out, repeat)
     }
 
     #[no_mangle]
@@ -1092,6 +1133,13 @@ mod replay {
     not(feature = "app-test")
 ))]
 pub(super) use replay::xp_epub_release_page;
+#[cfg(all(
+    feature = "display-uc8253",
+    not(feature = "reader-strips"),
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(in crate::app::epub) mod actions;
 #[cfg(all(
     feature = "display-uc8253",
     not(feature = "reader-strips"),

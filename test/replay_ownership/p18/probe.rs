@@ -149,8 +149,19 @@ mod app {
             extern "C" {
                 fn xp_native_reader_source(owner: *mut core::ffi::c_void, operation: u8) -> bool;
             }
+            // The root stays out of this test. test/replay_ownership/p19 covers it.
+            mod actions {
+                use core::ffi::c_void;
+                pub(super) unsafe fn publish(
+                    owner: *mut c_void,
+                    _: unsafe extern "C" fn(),
+                ) -> bool {
+                    super::xp_native_reader_source(owner, 1)
+                }
+            }
             mod replay {
                 use super::{EpubSession, FrozenPage};
+                pub(super) unsafe extern "C" fn xp_epub_reader_replay() {}
                 include!("references.rs");
                 pub(super) struct SavedPage {
                     reader: *const EpubSession,

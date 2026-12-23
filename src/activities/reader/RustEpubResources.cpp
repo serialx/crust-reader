@@ -462,7 +462,8 @@ extern GfxRenderer renderer;
 #include "components/ResidentImageFrame.h"
 #include "components/SleepListSource.h"
 extern "C" {
-PresentationSource::Replay xp_epub_page_actions(void* owner, ReaderActionLabels*, bool publish);
+// With labels, name the page below them. Without, name the root that paints both.
+PresentationSource::Replay xp_epub_page_actions(void* owner, ReaderActionLabels*);
 bool xp_epub_toolbar_font_identity(void*, const XpUiScene*, const int32_t*, size_t, uint32_t*);
 bool xp_epub_toolbar_visit_title(void* owner, void* context, bool (*visit)(void*, const char*));
 uint8_t* xp_epub_toolbar_spare(void* drawing, size_t* bytes, const void** labels);
@@ -565,25 +566,18 @@ class OpenReaderPage {
 };
 static_assert(std::is_standard_layout_v<OpenReaderPage> && sizeof(OpenReaderPage) == 2 * sizeof(void*));
 
-// Adapters over the Rust page replay. The action labels move with the reader root.
+// Adapters over the Rust reader replay (app/epub/render/actions.rs).
 struct EpubPageRows {
-  static bool replay(void* owner, PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat) {
-    ReaderActionLabels labels;
-    const auto page = xp_epub_page_actions(owner, &labels, false);
-    if (!page) return false;
-    auto remember = [](void* owner, const ReaderActionLabels& next) {
-      auto value = next;
-      return xp_epub_page_actions(owner, &value, true) != nullptr;
-    };
-    return ReaderActionPresentation::replay(renderer, {owner, replay}, page, labels, remember, use, context, detached,
-                                            repeat);
+  static bool capture(void* owner, DetachedRows* detached, bool repeat) {
+    const auto root = xp_epub_page_actions(owner, nullptr);
+    return root && root(owner, nullptr, nullptr, detached, repeat);
   }
 
   // The direct toolbar checks which illustrations the page painted. It refuses the white page of a lost section.
   static bool preparePage(void* owner, PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat,
                           uint32_t* imageState) {
     ReaderActionLabels labels;
-    const auto page = xp_epub_page_actions(owner, &labels, false);
+    const auto page = xp_epub_page_actions(owner, &labels);
     if (!page || !page(owner, use, context, detached, repeat)) return false;
     const auto* shown = OpenReaderPage::shown(owner);
     if (!shown) return false;
@@ -738,7 +732,7 @@ struct ToolbarPresentation {
     if (self.dialog && xp_epub_toolbar_popup(self.reader) != self.dialog) return false;
     if (use && !detached && borrowPendingToolbar(self.receipt.source, use, context)) return true;
     DetachedRows page, scene;
-    if (!EpubPageRows::replay(self.reader, nullptr, nullptr, &page, repeat)) return false;
+    if (!EpubPageRows::capture(self.reader, &page, repeat)) return false;
     if (!captureSleepList(renderer, self.commands, self.receipt.commands, self.receipt, p, describe, scene, &page,
                           self.dialog, self.selection))
       return false;
@@ -925,7 +919,7 @@ struct ToolbarReceipt {
       return false;
     ReaderActionLabels actions;
     uint32_t imageState;
-    if (!xp_epub_page_actions(reader, &actions, false) ||
+    if (!xp_epub_page_actions(reader, &actions) ||
         !EpubPageRows::preparePage(reader, nullptr, nullptr, &out->page, repeat, &imageState) || !out->page.prepare() ||
         !recordPlan(out->overlay, &actions, 24 * 1024 - sizeof(Detached) - 8, imageState))
       return false;
@@ -960,7 +954,7 @@ static_assert(sizeof(ToolbarReceipt) == 36);
 }  // namespace
 
 bool captureRestoredPercentPage(const void* reader, DetachedRows& rows, bool repeat) {
-  return EpubPageRows::replay(const_cast<void*>(reader), nullptr, nullptr, &rows, repeat);
+  return EpubPageRows::capture(const_cast<void*>(reader), &rows, repeat);
 }
 
 namespace {
@@ -986,9 +980,11 @@ extern "C" bool xp_native_reader_source(void* owner, uint8_t operation) {
     case 0:
       renderer.forgetDirectPresentation(owner);
       return true;
-    case 1:
-      renderer.publishPresentation(owner, EpubPageRows::replay);
+    case 1: {
+      const auto& root = *static_cast<const PresentationSource*>(owner);
+      renderer.publishPresentation(root.owner, root.replay);
       return true;
+    }
     case 4:
       return matchesPendingToolbarPage(*static_cast<const PendingToolbarPage*>(owner));
     case 5: {
@@ -1064,8 +1060,7 @@ extern "C" bool xp_native_reader_source(void* owner, uint8_t operation) {
       renderer.forgetDirectPresentation(owner);
       return true;
     default:
-      const auto* source = renderer.presentationSource();
-      return source && source->owner == owner && source->replay == EpubPageRows::replay;
+      return false;
   }
 }
 

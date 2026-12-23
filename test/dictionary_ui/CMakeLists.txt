@@ -14,3 +14,5 @@ add_test(NAME replay_row_trace COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/r
   ${dictionary_target}/debug)
 add_test(NAME replay_ownership_koreader COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/replay_ownership/p09/check.py
   ${dictionary_target}/debug)
+add_test(NAME replay_ownership_reader_actions COMMAND ${Python3_EXECUTABLE}
+  ${REPO_ROOT}/test/replay_ownership/p19/check.py ${dictionary_target}/debug)

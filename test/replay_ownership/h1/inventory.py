@@ -112,17 +112,22 @@ EXTRA = {
     "RustEpubResources.cpp": (
         r"XP_EPUB_OPTIONS\{|DeferredBaseline\{|image\.transfer\(",
         r"frame\((?=renderer, image\.paint)|frame->prepareRaster\((?=raster\.paint)",
-        r"xp_epub_page_actions\((?=owner, &(?:labels, false|value, true))|!page\(|replayWhite\(",
+        r"xp_epub_page_actions\((?=owner, )|root\((?=owner)|!page\(|replayWhite\(",
         r"registry->sleep\.\w+\(|sleep\.page = [^;]+;",
     ),
-    "app/epub/render.rs": (r"^.*xp_epub_page_replay.*", r"pages::(?:publish|ensure)\("),
+    "app/epub/render.rs": (r"^.*xp_epub_(?:page|reader)_replay.*", r"pages::(?:publish|ensure)\(|actions::replay\("),
     "app/epub/base.rs": (r"pages::close\(",),
+    "app/epub/render/actions.rs": (
+        r"static \w+: Operations = Operations \{|fn xp_reader_action_\w+\(|let mut view = Rows \{|\.visit\)\(",
+        r"\(source\.page\)\(|xp_native_splash_adopt\(|publish\(|paint: Some\(\w+\)|let operations = [^;]+;",
+        r"\(operations\.release\)\(|\(operations\.band\)\(|leaves\.source\(",
+    ),
     "app/epub/toolbar_bands.rs": (r"pages::borrow\(",),
     "app/epub/render_resources/bands.rs": (r"pages::borrow\(",),
     "app/epub/render/pages.rs": (
         r"static \w+: Operations = Operations \{|fn xp_epub_\w+\(|let mut rows = Rows \{|visit\(",
         r"xp_native_(?:splash_adopt|reader_white)\((?!\s*visit: Use)|operations = &\w+;",
-        r"registry\.(?:first|sleep)\.set\(|slot\.write\(",
+        r"registry\.(?:first|sleep)\.set\(|slot\.write\(|actions::publish\(",
     ),
     "display.rs": (r"^.*(?:self\.paint\.ok_or|callback\(self.ctx, self.scratch|\.paint_plane$|uc8179::execute_source).*",),
     "display/uc8179.rs": (r"^.*(?:source\.(?:paint|ctx)|render\(ctx|paint\(ctx).*",),
@@ -256,7 +261,7 @@ def sources(root):
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:reader_source|home_band_(?:replay|handoff)|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
                              r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:REPLAY|retain)|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
-                             r"render::pages|self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
+                             r"render::pages|super::actions::|self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
                 continue
             rows = list(records(path, code))
             if rows:
@@ -377,6 +382,13 @@ def probes():
         ("shared page without release", FFI / "app/epub/render/pages.rs", "operations = &SHARED;", "operations = &ONCE;"),
         ("lost white page", FFI / "app/epub/render/pages.rs",
          "lost && xp_native_reader_white(visit, context, out)", "false"),
+        ("wrong reader root", FFI / "app/epub/render/pages.rs", "super::replay::xp_epub_reader_replay", "other"),
+        ("wrong label paint", FFI / "app/epub/render/actions.rs", "paint: xp_reader_action_paint,", "paint: other,"),
+        ("wrong label feed", FFI / "app/epub/render/actions.rs", "paint: Some(xp_reader_action_feed)", "paint: None"),
+        ("missing label prepare", FFI / "app/epub/render/actions.rs",
+         "prepare: Some(xp_reader_action_prepare)", "prepare: None"),
+        ("labels kept for one read", FFI / "app/epub/render/actions.rs",
+         "if repeated { &REPEATED } else { &ONCE }", "&ONCE"),
         ("missing sleep reference", FFI / "app/epub/render/pages.rs", "registry.sleep.set(self.0.as_ptr());", ""),
         ("wrong splash feed", FFI / "app/scene/list.rs", "paint: Some(xp_list_feed)", "paint: None"),
         ("wrong splash replay", FFI / "app/startup/splash.rs", "xp_native_splash_publish(xp_splash_replay)",

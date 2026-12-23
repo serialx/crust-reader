@@ -408,6 +408,18 @@ rustslot EpubRepeat.DetachedRows.band xp_epub_repeat_band # Paint one logical st
 rustslot EpubRepeat.DetachedRows.release xp_epub_repeat_release # Drop the pixels, then the saved section, position and status once.
 rustslot EpubRepeat.DetachedRows.prepare xp_epub_repeat_prepare # Reopen the saved section after the reader closed.
 rustslot EpubRepeat.DetachedRows.releasePixels xp_epub_repeat_release_pixels # Drop the page and strip. Keep the operands for the next sleep picture.
+rustslot EpubPage.PresentationSource.replay xp_epub_reader_replay # The renderer stores this root for the open reader. It borrows the live reader under the render lock.
+rustslot ReaderAction.PresentationRows.paint xp_reader_action_paint # Paint page rows with the action labels only during the live visitor.
+rustslot ReaderAction.PresentationRows.popup xp_reader_action_popup # Add one label or progress step only during the live visitor.
+rustslot ReaderAction.DisplaySource.paint xp_reader_action_feed # Feed the panel only while the labelled frame is installed.
+rustslot ReaderActionOnce.DetachedRows.band xp_reader_action_band # Paint the page and its labels into the owned strip.
+rustslot ReaderActionOnce.DetachedRows.release xp_reader_action_release # Drop the labels and strip, then the page below them, once.
+rustslot ReaderActionOnce.DetachedRows.planBytes xp_reader_action_bytes # Report the recorded label bytes to the composite budget.
+rustslot ReaderActionRepeat.DetachedRows.band xp_reader_action_band # Paint the captured or rebuilt page and its labels.
+rustslot ReaderActionRepeat.DetachedRows.release xp_reader_action_release # Drop the labels and strip, then the saved page, once.
+rustslot ReaderActionRepeat.DetachedRows.prepare xp_reader_action_prepare # Record the labels again above the reopened page.
+rustslot ReaderActionRepeat.DetachedRows.releasePixels xp_reader_action_release_pixels # Drop the labels and page pixels. Keep the operands for the next sleep picture.
+rustslot ReaderActionRepeat.DetachedRows.planBytes xp_reader_action_bytes # Report the recorded label bytes to the composite budget.
 import xp_native_toolbar_prepare # Freeze the page and toolbar scene before installing the UC8253 source.
 callback xp_native_toolbar_prepare # Toolbar bindings last through geometry and glyph capture. The source owns all operands used in the upload.
 import xp_native_toolbar_release # Detach the menu source after the stock FAST operation.
@@ -450,7 +462,7 @@ owned xp_native_home_band_replay xp_app_home_sleep_operand home # Transfer the p
 owned xp_native_reader_source xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_reader_source xp_display_execute display # Preserve the ordinary refresh on a refused producer.
 owned xp_native_reader_source xp_display_execute_source display # Send the prepared reader and popup with its existing refresh mode.
-owned xp_native_reader_source xp_epub_page_actions RUNTIME-READER # Read or publish the flash message and progress operands of the completed reader update.
+owned xp_native_reader_source xp_epub_page_actions RUNTIME-READER # Read the committed labels and name the Rust callback that lends the page.
 owned xp_native_reader_source xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.
 owned xp_native_reader_source xp_font_lookup font # Read the glyph from the active font.
 owned xp_native_reader_source xp_font_record_text font_runtime # Observe the text through the renderer font cache.

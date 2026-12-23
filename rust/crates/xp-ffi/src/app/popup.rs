@@ -6,6 +6,15 @@ use crate::{
 };
 use core::{mem::MaybeUninit, ptr, slice};
 use xp_core::{glyph::Surface, strip::Strip};
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(any(test, feature = "app-test"))
+))]
+use xp_ui::{
+    dictionary::popup::Bounds,
+    scene::{Command, Kind},
+};
 use xp_ui::{dictionary::popup::Layout, scene::Rect};
 
 #[repr(C)]
@@ -146,6 +155,88 @@ pub(super) unsafe fn measure_notice(
         layout.inverted != 0,
         ptr::from_mut(plan).cast(),
     );
+}
+
+/// Measure one centered label in the current orientation.
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(any(test, feature = "app-test"))
+))]
+#[inline(never)]
+pub(super) unsafe fn label_bounds(facts: &Facts, text: &[u8]) -> Bounds {
+    let resources = super::app().unwrap().resources;
+    let layout = &facts.layout;
+    // The run of a glyph target would add that target to the font walk's stack.
+    let engine = xp_core::textm::native::Engine::new(resources.text_provider());
+    let width = engine.width(layout.font, text, layout.bold, -1);
+    layout.bounds(width, resources.line_height(layout.font))
+}
+
+/// Record one label and its optional progress bar. The caller owns the font scope
+/// and measures the bounds first, so that both font walks do not nest.
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(any(test, feature = "app-test"))
+))]
+#[inline(never)]
+pub(super) unsafe fn record_label(
+    facts: &Facts,
+    bounds: Bounds,
+    text: &[u8],
+    percent: Option<u8>,
+    plan: &mut crate::ui_plan::Plan,
+) {
+    let layout = &facts.layout;
+    let (target, cache) = target();
+    let (clip, orientation) = (target.glyphs.clip, target.glyphs.orientation);
+    let mut shape = |command: &Command| {
+        crate::ui_plan::xp_ui_plan_shape(plan, command, clip, orientation);
+    };
+    for layer in layout.body(bounds) {
+        shape(&layer.command());
+    }
+    let bar = percent.and_then(|percent| {
+        layout.progress(
+            bounds.as_rect(),
+            facts.progress_height,
+            percent.into(),
+            facts.progress_clamp != 0,
+        )
+    });
+    let (x, y) = layout.text_origin(bounds);
+    Run::new(&target, cache).paint_styled(
+        layout.font,
+        x,
+        y,
+        text,
+        layout.bold,
+        layout.inverted != 0,
+        ptr::from_mut(plan).cast(),
+    );
+    let Some((bar, fill)) = bar else { return };
+    let mut shape = |command: &Command| {
+        crate::ui_plan::xp_ui_plan_shape(plan, command, clip, orientation);
+    };
+    let paint = |black: u8| u8::from(black == 0);
+    if facts.progress_outline != 0 {
+        shape(&Command {
+            kind: Kind::Stroke as u8,
+            rect: bar.as_rect(),
+            width: 1,
+            paint: paint(facts.progress_outline_black),
+            ..Command::default()
+        });
+    }
+    if fill > 0 {
+        shape(&Command {
+            kind: Kind::Fill as u8,
+            rect: Bounds { w: fill, ..bar }.as_rect(),
+            paint: paint(facts.progress_fill_black),
+            ..Command::default()
+        });
+    }
 }
 
 impl Resources {

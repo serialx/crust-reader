@@ -28,7 +28,7 @@ use core::{
 extern crate alloc;
 
 type Raw = *mut c_void;
-const ROWS: usize = 80;
+pub(super) const ROWS: usize = 80;
 
 // RustEpubResources.cpp declares the same layout. The pending toolbar still
 // joins `first`, and the sleep bridge still owns `sleep` and `sleeping`.
@@ -133,7 +133,10 @@ unsafe fn forget(reader: &EpubSession, exiting: bool) {
 /// The page on the panel changed. Publish the root that lends it.
 pub(super) unsafe fn publish(reader: &EpubSession) -> bool {
     forget(reader, false);
-    super::xp_native_reader_source(ptr::from_ref(reader).cast_mut().cast(), 1)
+    super::actions::publish(
+        ptr::from_ref(reader).cast_mut().cast(),
+        super::replay::xp_epub_reader_replay,
+    )
 }
 
 pub(in crate::app::epub) unsafe fn close(reader: &EpubSession) {
@@ -224,13 +227,16 @@ impl Drop for OpenPage {
     }
 }
 
-struct Strip(NonNull<u8>);
+pub(super) struct Strip(NonNull<u8>);
 impl Strip {
     fn layout() -> Layout {
         Layout::array::<u8>(BandGeometry::current().stride * ROWS).unwrap()
     }
-    fn new() -> Option<Self> {
+    pub(super) fn new() -> Option<Self> {
         NonNull::new(unsafe { alloc::alloc::alloc(Self::layout()) }).map(Self)
+    }
+    pub(super) fn pixels(&self) -> *mut u8 {
+        self.0.as_ptr()
     }
 }
 impl Drop for Strip {
@@ -262,7 +268,7 @@ impl PageRows {
         self.strip.is_some()
     }
     unsafe fn band(&self, first: i32, count: i32) -> *const u8 {
-        let strip = self.strip.as_ref().unwrap().0.as_ptr();
+        let strip = self.strip.as_ref().unwrap().pixels();
         // The consumer was promised every row of a prepared page.
         assert!(self
             .page

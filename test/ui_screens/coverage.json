@@ -1306,6 +1306,18 @@
       ]
     },
     {
+      "module": "Reader action labels",
+      "paths": [
+        "rust/crates/xp-ffi/src/app/epub/render/actions.rs",
+        "src/components/ReaderActionPresentation.cpp"
+      ],
+      "reason": "app/epub/render.rs:982 replays the EPUB page with its labels. The clipping notice, the section build popup and the failed sync save draw them (epub/book_render.rs:620). The native file still serves the XTC page and the toolbar in RustEpubResources.cpp, DictionaryPresentation.cpp and ViewerBands.cpp.",
+      "groups": [
+        "bookmarks", "clippings", "dictionary", "dictionary-pages", "image", "image-navigation", "image-png",
+        "reader", "reader-sync", "sleep/", "toolbar", "wake/", "xtc", "xtc-gray", "xtc-visits"
+      ]
+    },
+    {
       "module": "Dictionary popup",
       "paths": [
         "rust/crates/xp-ui/src/dictionary/popup.rs"

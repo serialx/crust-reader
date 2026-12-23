@@ -575,6 +575,8 @@ impl<H: Host> Keyboard<H> {
         let _guard = Guard::new(&self.host, Lock::Text);
         unsafe { (*self.edit.get()).result != 0 }
     }
+    // Keep the lock and the copy off the stack of the owner that pops the keyboard.
+    #[inline(never)]
     pub fn take_result(&self) -> Option<Result<H::Memory>> {
         let _guard = Guard::new(&self.host, Lock::Text);
         let edit = unsafe { &mut *self.edit.get() };

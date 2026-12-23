@@ -106,8 +106,8 @@ A unit that changes serial control or comparison code runs
 instead. The task card names the unit checks and no batch check.
 
 **Join.** A join puts several finished units on one branch. It runs the
-builds, formatting, Rust and host tests, the stack audit and both port
-gates. It runs the emulator comparison only for the screen groups that two
+builds, formatting, Rust and host tests, the stack audit and the port
+gate. It runs the emulator comparison only for the screen groups that two
 or more of its units touch, plus anything a conflict resolution changed. It
 does not repeat the cases each unit already ran. Start the batch tier on
 the join commit at once. The accepted cost: a fault from the combination

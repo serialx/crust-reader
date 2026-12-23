@@ -91,7 +91,7 @@ void* pageJpegOpen(const char* filename, int32_t* size) {
     LOG_ERR("JPG", "OOM: JPEG file handle");
     return nullptr;
   }
-  if (!Storage.openFileForRead("JPG", std::string(filename), in->file)) {
+  if (!Storage.openPageJpeg(filename, in->file)) {
     delete in;
     return nullptr;
   }
@@ -488,15 +488,17 @@ extern "C" void xp_native_page_jpeg_log(const XpPageJpeg* state, uint32_t event,
     LOG_DBG("JPG", "JPEG decoding complete - render time: %lu ms", static_cast<unsigned long>(argument));
   } else if (event == XP_PAGE_JPEG_BAD_DIMENSIONS) {
     // Keep messages and limits aligned with ImageToFramebufferDecoder::validateAndStoreDimensions.
-    const auto width = static_cast<long long>(state->width), height = static_cast<long long>(state->height);
+    // The formats stay inside loglite::supports(), see ImageDiagnostics.h.
+    const auto width = static_cast<int>(state->width), height = static_cast<int>(state->height);
     if (argument == 1) {
-      LOG_ERR("IMG", "Invalid %s dimensions: %lldx%lld", "JPEG", width, height);
+      LOG_ERR("IMG", "Invalid %s dimensions: %dx%d", "JPEG", width, height);
     } else if (argument == 2) {
-      LOG_ERR("IMG", "%s dimensions exceed supported limit: %lldx%lld (max %lld per dimension)", "JPEG", width, height,
-              32767LL);
+      LOG_ERR("IMG", "%s dimensions exceed supported limit: %dx%d (max %d per dimension)", "JPEG", width, height,
+              32767);
     } else if (argument == 3) {
-      LOG_ERR("IMG", "%s too large (%lldx%lld = %lld pixels), max supported: %lld pixels", "JPEG", width, height,
-              width * height, 8388608LL);
+      // Both sides are at most 32767 here, so the product fits.
+      LOG_ERR("IMG", "%s too large (%dx%d = %d pixels), max supported: %d pixels", "JPEG", width, height,
+              width * height, 8388608);
     }
   } else {
     logJpegDiagnostic(reinterpret_cast<const char*>(state->path), state->width, state->height, state->error,

@@ -105,8 +105,8 @@ impl<'a> Member<'a> {
     }
 }
 
-struct Output<'a> {
-    member: Option<Member<'a>>,
+struct Output<'m, 'a> {
+    member: Option<&'m mut Member<'a>>,
     image: ResidentImage,
     receipt: MonoReceipt,
     header: usize,
@@ -115,7 +115,7 @@ struct Output<'a> {
     shortage: bool,
 }
 
-impl Output<'_> {
+impl Output<'_, '_> {
     unsafe extern "C" fn read(raw: *mut c_void, offset: u32, dest: *mut u8, len: usize) -> usize {
         let out = &mut *raw.cast::<Self>();
         out.member
@@ -182,7 +182,7 @@ impl Output<'_> {
 fn decode(
     placement: &Placement<'_>,
     dither: bool,
-    member: Option<Member<'_>>,
+    member: Option<&mut Member<'_>>,
     expected: Option<u32>,
 ) -> Result<ResidentImage, LoadError> {
     let mut target =
@@ -264,18 +264,24 @@ fn decode(
     Ok(out.image)
 }
 
+// Each step has its own frame, because a whole image decode runs below it.
+#[inline(never)]
+fn from_book(
+    placement: &Placement<'_>,
+    dither: bool,
+    expected: Option<u32>,
+) -> Result<ResidentImage, LoadError> {
+    let mut member = Member::open(placement.source)?;
+    decode(placement, dither, Some(&mut member), expected)
+}
+
 pub(super) fn recover(
     placement: &Placement<'_>,
     dither: bool,
     expected: Option<u32>,
 ) -> Result<ResidentImage, LoadError> {
     match decode(placement, dither, None, expected) {
-        Err(LoadError::Unavailable) => decode(
-            placement,
-            dither,
-            Some(Member::open(placement.source)?),
-            expected,
-        ),
+        Err(LoadError::Unavailable) => from_book(placement, dither, expected),
         result => result,
     }
 }

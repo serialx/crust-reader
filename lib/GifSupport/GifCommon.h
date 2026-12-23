@@ -150,14 +150,14 @@ struct Source {
         break;
       case XP_GIF_DIAG_FrameDimensions:
         if (!a || !b) {
-          LOG_ERR("IMG", "Invalid %s dimensions: %lldx%lld", "GIF", static_cast<long long>(a),
-                  static_cast<long long>(b));
+          LOG_ERR("IMG", "Invalid %s dimensions: %ux%u", "GIF", static_cast<unsigned>(a), static_cast<unsigned>(b));
         } else if (a > 32767 || b > 32767) {
-          LOG_ERR("IMG", "%s dimensions exceed supported limit: %lldx%lld (max %lld per dimension)", "GIF",
-                  static_cast<long long>(a), static_cast<long long>(b), 32767LL);
+          LOG_ERR("IMG", "%s dimensions exceed supported limit: %ux%u (max %d per dimension)", "GIF",
+                  static_cast<unsigned>(a), static_cast<unsigned>(b), 32767);
         } else {
-          LOG_ERR("IMG", "%s too large (%lldx%lld = %lld pixels), max supported: %lld pixels", "GIF",
-                  static_cast<long long>(a), static_cast<long long>(b), static_cast<long long>(a) * b, 8388608LL);
+          // Both sides are at most 32767 here, so the product fits.
+          LOG_ERR("IMG", "%s too large (%ux%u = %u pixels), max supported: %d pixels", "GIF", static_cast<unsigned>(a),
+                  static_cast<unsigned>(b), static_cast<unsigned>(a * b), 8388608);
         }
         break;
       case XP_GIF_DIAG_FrameEnd:

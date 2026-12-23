@@ -22,3 +22,10 @@ target_include_directories(LoggingIntegrationTest PRIVATE stubs ${REPO_ROOT}/lib
 target_compile_definitions(LoggingIntegrationTest PRIVATE configNUM_CORES=1 ENABLE_SERIAL_LOG)
 target_compile_options(LoggingIntegrationTest PRIVATE -Wall -Wextra -Werror -pedantic)
 add_test(NAME log_lite_integration COMMAND LoggingIntegrationTest)
+add_executable(ImageDiagnosticsTest ImageDiagnosticsTest.cpp ${REPO_ROOT}/lib/Logging/BoundedLog.cpp)
+target_include_directories(ImageDiagnosticsTest PRIVATE image_stubs stubs ${REPO_ROOT}/lib/Logging
+  ${REPO_ROOT}/lib/Epub/Epub/converters ${REPO_ROOT}/lib/PngDiagnostics ${REPO_ROOT}/lib/GifSupport
+  ${REPO_ROOT}/rust/crates/xp-ffi/include)
+target_compile_definitions(ImageDiagnosticsTest PRIVATE ENABLE_SERIAL_LOG LOG_LEVEL=2)
+target_compile_options(ImageDiagnosticsTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME log_lite_image_diagnostics COMMAND ImageDiagnosticsTest)

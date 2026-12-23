@@ -176,6 +176,37 @@ impl ResidentImage {
         Self::load_for_page(placements, layout, dither, true, None)
     }
 
+    // Off the frame of load_for_page(), which stays below a whole decode.
+    #[inline(never)]
+    fn load_or_recover(
+        placement: &Placement<'_>,
+        dither: bool,
+        expected: Option<u32>,
+    ) -> Result<Self, LoadError> {
+        match Self::load_known(placement, dither, expected) {
+            Err(LoadError::Unavailable) => recovery::recover(placement, dither, expected),
+            result => result,
+        }
+    }
+
+    #[inline(never)]
+    fn load_known(
+        placement: &Placement<'_>,
+        dither: bool,
+        expected: Option<u32>,
+    ) -> Result<Self, LoadError> {
+        let mut receipt = MonoReceipt {
+            dither,
+            hash: 2166136261,
+        };
+        let image = Self::load(placement, usize::MAX, Some(&mut receipt))?;
+        if expected.is_none_or(|value| value == receipt.hash) {
+            Ok(image)
+        } else {
+            Err(LoadError::Unavailable)
+        }
+    }
+
     pub(crate) fn load_for_page(
         placements: &[Placement<'_>],
         layout: u32,
@@ -192,22 +223,7 @@ impl ResidentImage {
             if expected.is_none() && !overlay {
                 return Err(LoadError::Unavailable);
             }
-            let mut receipt = MonoReceipt {
-                dither,
-                hash: 2166136261,
-            };
-            let image = match Self::load(placement, usize::MAX, Some(&mut receipt))
-                .and_then(|image| {
-                    if expected.is_none_or(|value| value == receipt.hash) {
-                        Ok(image)
-                    } else {
-                        Err(LoadError::Unavailable)
-                    }
-                })
-                .or_else(|error| match error {
-                    LoadError::Unavailable => recovery::recover(placement, dither, expected),
-                    other => Err(other),
-                }) {
+            let image = match Self::load_or_recover(placement, dither, expected) {
                 Ok(image) => image,
                 Err(LoadError::Allocation) => return Err(LoadError::Allocation),
                 Err(LoadError::Unavailable) if !overlay => return Err(LoadError::Unavailable),

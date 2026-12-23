@@ -97,6 +97,9 @@ class HalStorage {
     file.hasImpl = true;  // HalStorage installs an impl even when the open fails.
     return false;
   }
+  bool openPagePicture(const char* module, const char* path, HalFile& file) {
+    return openFileForRead(module, path, file);
+  }
   bool openFileForWrite(const char*, const std::string&, HalFile& file) {
     file.hasImpl = true;  // HalStorage installs an impl even when the open fails.
     return false;

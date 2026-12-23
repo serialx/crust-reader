@@ -3,14 +3,10 @@
 #include <Logging.h>
 #include <xp_ffi.h>
 
-#include <cstring>
+#include "ImageDiagnosticScale.h"
 
-inline float imageDiagnosticFloat(uint32_t bits) {
-  float value;
-  std::memcpy(&value, &bits, sizeof(value));
-  return value;
-}
-
+// A decoder logs these lines deep on the render stack. Use only formats that loglite::supports() accepts: any other
+// format takes the newlib path, which needs 2 KiB of stack more.
 // Integer event payloads are documented beside XpImageDiagnostic in xp_ffi.h.
 inline void logImageDiagnostic(uint32_t event, uint32_t a, uint32_t b, uint32_t c, uint32_t d, const char* cachePath,
                                const char* path = "", int pngColor = -1, int pngDepth = 0) {
@@ -74,16 +70,20 @@ inline void logImageDiagnostic(uint32_t event, uint32_t a, uint32_t b, uint32_t 
       break;
     case XP_IMAGE_DIAG_PngSummary:
       if (pngColor >= 0) {
-        LOG_DBG("PNG", "PNG %dx%d (visible %dx%d) -> %dx%d (scale %.2f), type: %d, bpp: %d",
+        const ImageDiagnosticScale scale{d};
+        LOG_DBG("PNG", "PNG %dx%d (visible %dx%d) -> %dx%d (scale %s%u.%02u), type: %d, bpp: %d",
                 static_cast<int>(a & 65535), static_cast<int>(a >> 16), static_cast<int>(b & 65535),
-                static_cast<int>(b >> 16), static_cast<int16_t>(c & 65535), static_cast<int16_t>(c >> 16),
-                imageDiagnosticFloat(d), pngColor, pngDepth);
+                static_cast<int>(b >> 16), static_cast<int16_t>(c & 65535), static_cast<int16_t>(c >> 16), scale.sign,
+                scale.whole, scale.cents, pngColor, pngDepth);
       }
       break;
-    case XP_IMAGE_DIAG_JpegSummary:
-      LOG_DBG("JPG", "JPEG %dx%d -> %dx%d (scale %.2f, jpegScale 1/%d, fineScale %.2f)%s", static_cast<int>(a & 32767),
-              static_cast<int>((a >> 15) & 32767), static_cast<int>(b & 32767), static_cast<int>((b >> 16) & 32767),
-              imageDiagnosticFloat(c), 1 << (a >> 30), imageDiagnosticFloat(d), b >> 31 ? " [progressive]" : "");
+    case XP_IMAGE_DIAG_JpegSummary: {
+      const ImageDiagnosticScale scale{c}, fine{d};
+      LOG_DBG("JPG", "JPEG %dx%d -> %dx%d (scale %s%u.%02u, jpegScale 1/%d, fineScale %s%u.%02u)%s",
+              static_cast<int>(a & 32767), static_cast<int>((a >> 15) & 32767), static_cast<int>(b & 32767),
+              static_cast<int>((b >> 16) & 32767), scale.sign, scale.whole, scale.cents, 1 << (a >> 30), fine.sign,
+              fine.whole, fine.cents, b >> 31 ? " [progressive]" : "");
       break;
+    }
   }
 }

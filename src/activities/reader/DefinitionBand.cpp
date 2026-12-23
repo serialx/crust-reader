@@ -13,6 +13,7 @@
 
 #include "CrossPointSettings.h"
 #include "DefinitionPayload.h"
+#include "components/HeaderPaint.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -110,11 +111,8 @@ extern "C" DefinitionBand* xp_native_definition_band_prepare(const XpDefinitionP
 extern "C" void xp_native_definition_band_title(const DefinitionBand* frame) {
   const auto fonts = uiScaleSpec();
   PreparedGfxTarget target(renderer, SMALL_FONT_ID, fonts.bodyFontId, fonts.titleFontId, SMALL_FONT_ID);
-  const auto device = target.deviceContext();
-  static constexpr fui::InputSnapshot input{};
-  fui::InteractionBuffer<1> hits;
-  fui::Frame<1> ui(target.targetForPass(), device, input, hits);
-  fui::header(ui, frame->band, frame->props);
+  // prepareHeader() fills the same properties as for a list header. The band has no hit rects.
+  header_paint::paint(target.targetForPass(), frame->band, frame->props);
 }
 
 extern "C" void xp_native_definition_band_sample(const DefinitionBand* frame, uint16_t* percent, bool* charging,

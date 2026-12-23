@@ -118,7 +118,7 @@ extern "C" size_t xp_native_page_image_file(XpPageImageFile* storage, XpPageImag
       file->~HalFile();
       return 0;
     case XP_IMAGE_FILE_OPEN:
-      return Storage.openFileForRead("IMG", reinterpret_cast<const char*>(path), *file);
+      return Storage.openPagePicture("IMG", reinterpret_cast<const char*>(path), *file);
     case XP_IMAGE_FILE_READ: {
       const int count = file->read(bytes, value);
       return count > 0 ? count : 0;
@@ -147,9 +147,9 @@ extern "C" size_t xp_native_page_image_file(XpPageImageFile* storage, XpPageImag
     case XP_IMAGE_FILE_READ_RAW:
       return static_cast<size_t>(file->read(bytes, value));
     case XP_IMAGE_FILE_OPEN_PNG:
-      return Storage.openFileForRead("PNG", reinterpret_cast<const char*>(path), *file);
+      return Storage.openPagePicture("PNG", reinterpret_cast<const char*>(path), *file);
     case XP_IMAGE_FILE_OPEN_GIF:
-      return Storage.openFileForRead("GIF", reinterpret_cast<const char*>(path), *file);
+      return Storage.openPagePicture("GIF", reinterpret_cast<const char*>(path), *file);
     case XP_IMAGE_FILE_OPEN_CACHE_WRITE:
       return Storage.openFileForWrite("IMG", reinterpret_cast<const char*>(path), *file);
     case XP_IMAGE_FILE_IS_OPEN:
@@ -183,16 +183,17 @@ extern "C" void xp_native_page_image_codec_log(const XpPageImageCodecLog* state,
     }
   } else if (event == XP_IMAGE_CODEC_PROBE_VALIDATION) {
     const char* format = static_cast<Format>(state->format) == Format::Png ? "PNG" : "GIF";
-    const auto width = static_cast<long long>(static_cast<int32_t>(a));
-    const auto height = static_cast<long long>(static_cast<int32_t>(b));
+    const auto width = static_cast<int>(a);
+    const auto height = static_cast<int>(b);
     if (c == 1) {
-      LOG_ERR("IMG", "Invalid %s dimensions: %lldx%lld", format, width, height);
+      LOG_ERR("IMG", "Invalid %s dimensions: %dx%d", format, width, height);
     } else if (c == 2) {
-      LOG_ERR("IMG", "%s dimensions exceed supported limit: %lldx%lld (max %lld per dimension)", format, width, height,
-              32767LL);
+      LOG_ERR("IMG", "%s dimensions exceed supported limit: %dx%d (max %d per dimension)", format, width, height,
+              32767);
     } else if (c == 3) {
-      LOG_ERR("IMG", "%s too large (%lldx%lld = %lld pixels), max supported: %lld pixels", format, width, height,
-              width * height, 8388608LL);
+      // Both sides are at most 32767 here, so the product fits.
+      LOG_ERR("IMG", "%s too large (%dx%d = %d pixels), max supported: %d pixels", format, width, height,
+              width * height, 8388608);
     }
   } else if (event >= XP_IMAGE_DIAG_CacheBand && event <= XP_IMAGE_DIAG_JpegSummary) {
     logImageDiagnostic(event, a, b, c, d, cache, path, state->color, state->depth);

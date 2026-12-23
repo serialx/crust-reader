@@ -93,12 +93,14 @@ def check_font_open(exe):
         trace = subprocess.check_output([exe, 'font', str(variant)], text=True)
         lines = behavioral_trace(trace).splitlines()
         # The line for a failed open comes after the open and inside the storage lock.
-        found = [line for line in lines[lines.index('recursive take'):] if re.match('recursive|sd open|open failure|openFile|font|jpeg', line)]
-        expected = [line for tag, path, name in (('SDCF', '/font', 'font'), ('JPG', '/page.jpg', 'jpeg'))
+        pattern = 'recursive|sd open|open failure|openFile|font|jpeg|png'
+        found = [line for line in lines[lines.index('recursive take'):] if re.match(pattern, line)]
+        expected = [line for tag, path, name in (('SDCF', '/font', 'font'), ('JPG', '/page.jpg', 'jpeg'),
+                                                   ('PNG', '/page.png', 'png'))
                     for line in ('recursive take', f'sd open {path} 0', *[f'open failure {tag} {path}'][:variant],
                                  'recursive give', f'{name} {1 - variant}')]
-        # The two files close at the end of the scope, each in its own lock.
-        expected += ['recursive take', 'recursive give'] * 2
+        # The files close at the end of the scope, each in its own lock.
+        expected += ['recursive take', 'recursive give'] * 3
         if found != expected:
             raise ValueError(f'unexpected font open trace {variant}: {lines}')
 

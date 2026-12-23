@@ -24,6 +24,7 @@
 #include "Trace.h"
 #include "activities/reader/DefinitionBand.h"
 #include "components/HeaderBackTapTarget.h"
+#include "components/HeaderPaint.h"
 #include "components/PreparedHeader.h"
 #include "components/UIScale.h"
 #include "components/icons/headerIcons.h"

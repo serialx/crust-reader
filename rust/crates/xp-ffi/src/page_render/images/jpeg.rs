@@ -41,6 +41,24 @@ struct Jpeg<'b, 'c> {
     elapsed: u32,
 }
 impl Jpeg<'_, '_> {
+    // The new pipeline is returned by value. Keep that copy off the frame of
+    // operation(), which stays below the file open and the whole decode.
+    #[inline(never)]
+    unsafe fn start(&mut self, progressive: bool) -> u32 {
+        let mut callbacks = Decode::callbacks((*self.rows).decode);
+        (*self.rows).drawing = Pipeline::new(
+            self.config,
+            self.native.width,
+            self.native.height,
+            progressive,
+            &mut callbacks,
+        )
+        .map(|pipeline| crate::image::Context {
+            pipeline,
+            callbacks,
+        });
+        u32::from((*self.rows).drawing.is_some())
+    }
     fn native(&mut self, operation: Operation, argument: u32) -> u32 {
         unsafe { xp_native_page_jpeg(&mut self.native, operation, argument) }
     }
@@ -94,21 +112,7 @@ impl Jpeg<'_, '_> {
             }
             4 => this.native.progressive as u32,
             5 => 0,
-            6 => {
-                let mut callbacks = Decode::callbacks((*this.rows).decode);
-                (*this.rows).drawing = Pipeline::new(
-                    this.config,
-                    this.native.width,
-                    this.native.height,
-                    argument != 0,
-                    &mut callbacks,
-                )
-                .map(|pipeline| crate::image::Context {
-                    pipeline,
-                    callbacks,
-                });
-                u32::from((*this.rows).drawing.is_some())
-            }
+            6 => this.start(argument != 0),
             7 => {
                 let drawing = (*this.rows)
                     .drawing

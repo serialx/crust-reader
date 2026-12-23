@@ -52,9 +52,11 @@ CASES = {
 # file sizes and comparable heap readings.
 DEFAULT_PORT = 18080
 PORT_ENV = 'OPDS_PORT'
+SLOT_ENV = 'EMULATOR_SLOT'
 
 
-def resolve_port(port=None):
+def resolve_port(port=None, slot=None):
+    """Use the same one-based slot on both sides of a comparison."""
     raw = port if port is not None else os.environ.get(PORT_ENV, DEFAULT_PORT)
     try:
         value = int(raw)
@@ -62,7 +64,17 @@ def resolve_port(port=None):
         raise ValueError(f'OPDS port must be an integer, got {raw!r}') from None
     if not 1 <= value <= 65535:
         raise ValueError(f'OPDS port must be between 1 and 65535, got {value}')
-    return value
+    slot = slot if slot is not None else os.environ.get(SLOT_ENV, 1)
+    try:
+        number = int(slot)
+    except (TypeError, ValueError):
+        raise ValueError(f'Emulator slot must be an integer, got {slot!r}') from None
+    if number < 1:
+        raise ValueError(f'Emulator slot must be positive, got {number}')
+    result = value + number - 1
+    if result > 65535:
+        raise ValueError(f'OPDS port {result} for slot {number} exceeds 65535')
+    return result
 
 
 def feed(case):
@@ -170,7 +182,12 @@ def wait_for_download_paint(log):
     raise RuntimeError('Missing download paint before the book reply')
 
 
-def serve(case, calls, epub, monitor, log, port=DEFAULT_PORT):
+def serve(case, calls, epub, monitor, log, port=None):
+    if port is None:
+        port = resolve_port()
+    if not 1 <= port <= 65535:
+        raise ValueError(f'Invalid OPDS fixture port {port}')
+
     class Server(HTTPServer):
         # BaseServer otherwise only prints handler exceptions on its thread.
         error = None
@@ -271,7 +288,8 @@ def run(build, identity, out, machine, dark, case, gdb, port=None):
     version = identity.get('release_version', '')
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version) or tuple(map(int, version.split('.'))) < (0, 10, 1):
         raise ValueError(f'OPDS requires eink-qemu 0.10.1 or later for guest-http, got {version or "unknown"}')
-    port = resolve_port(port)
+    if port is None:
+        port = resolve_port()
     out.mkdir(parents=True, exist_ok=False)
     config = out / 'config'
     config.mkdir()
@@ -332,13 +350,15 @@ def main():
     p.add_argument('--cases', nargs='+', choices=list(CASES), default=list(CASES))
     p.add_argument('--report', action='store_true', help='print the counts without comparing them')
     p.add_argument('--port', type=int, default=None,
-                   help=f'fixed host port for the fixture server '
+                   help=f'fixture port for slot 1 '
                         f'(default: ${PORT_ENV} or {DEFAULT_PORT})')
+    p.add_argument('--slot', type=int,
+                   help=f'add the emulator slot number minus one to the port (default: ${SLOT_ENV} or 1)')
     p.add_argument('--gdb', type=Path,
                    default=Path.home() / '.platformio/packages/tool-riscv32-esp-elf-gdb/bin/riscv32-esp-elf-gdb')
     args = p.parse_args()
     try:
-        port = resolve_port(args.port)
+        port = resolve_port(args.port, args.slot)
     except ValueError as exc:
         p.error(str(exc))
     identity = json.loads(args.emulator_identity.read_text())

@@ -324,9 +324,10 @@ Reconcile actual results against the plan before clearing a step.
   `--machines x3 --orientations 0 --dark 0 --groups transfer --themes 4`.
   Without a theme suffix omit `--themes`. Keep additional captures.
 - For the OPDS guards run [the transfer script](#opds-transfers-on-a-loopback-server)
-  on both builds with `--port 18739 --dark 0 --machines x3 --cases book cancel`,
-  then `--port 18739 --dark 0 --machines x4 --cases book`, each in a fresh
-  directory. Keep both count checks enabled.
+  on both builds with the same `--slot N --port 18739`. Run
+  `--dark 0 --machines x3 --cases book cancel`, then
+  `--dark 0 --machines x4 --cases book`, each in a fresh directory.
+  Keep both count checks enabled.
 - Run the remaining prefixed guards with [guard_pair.py](guard_pair.py).
   Use each timeout, wake and web ID in turn. Pass the two build directories
   and a fresh output directory. The web action requires the GDB path.
@@ -591,20 +592,25 @@ not mean no refresh. The full raw evidence is retained for that distinction.
 
 The screen groups stage the browser's states without a network. The
 `opds_download.py` test runs real transfers instead. The emulator joins its
-first open virtual AP; the test serves a synthetic feed, book and cover on
-fixed port `18080` on `127.0.0.1` (`10.0.2.2` in the guest) and replays
-`opds_download.steps`. The port is stored in `opds.json`, so parent and
-candidate use the same fixed port and have equal file lengths and comparable
-heap readings. Pass `--port PORT` or set `OPDS_PORT` when the default port is
-taken. A busy port fails with a clear error and never falls back to a random
-port.
-It counts the panel refreshes while Details opens and from Confirm on Details
+first open virtual AP and replays `opds_download.steps`. The test serves a
+synthetic feed, book and cover on `127.0.0.1` (`10.0.2.2` in the guest).
+
+Pass the number N from the reserved `emulator.slotN` as `--slot N` or set
+`EMULATOR_SLOT`. This selects a port only. Reserve the locks separately.
+The port is the base plus N minus one. The base defaults to 18080 and the
+slot defaults to 1. Set the base with `--port` or `OPDS_PORT`. Command-line
+values take precedence. For example, `--port 18739 --slot 2` uses 18740.
+A busy port stops the run and the error names the port. Use the same base
+and slot on both builds because the port is stored in `opds.json` and its
+length can affect heap readings.
+
+The runner counts the panel refreshes while Details opens and from Confirm on Details
 until the transfer has ended. It compares both counts with the step 31 native
 browser (`cf3fec430`), on X3 and X4 in both polarities:
 
 ```sh
 python3 test/ui_screens/opds_download.py --build .pio/build/default \
-  --emulator-identity <identity.json> --out <new directory>
+  --emulator-identity EMULATOR_JSON --out OUT --slot 1
 ```
 
 Use eink-qemu 0.10.1 or later. Run **every case alone** with

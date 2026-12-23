@@ -1,14 +1,69 @@
 """Host checks for the OPDS transfer script and the guest-paced HTTP body."""
+import errno
 import io
+import json
 import os
+import sys
+import tempfile
 import unittest
 from http.client import HTTPConnection, RemoteDisconnected
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import opds_download as opds
 
 
 class DownloadTests(unittest.TestCase):
+    def test_slot_ports(self):
+        with patch.dict(os.environ, clear=True):
+            self.assertEqual(opds.resolve_port(), 18080)
+            self.assertEqual([opds.resolve_port(slot=i) for i in range(1, 13)], list(range(18080, 18092)))
+            for port, slot in [(0, 2), (65535, 2), (18080, 0), (18080, 'bad')]:
+                with self.subTest(port=port, slot=slot), self.assertRaises(ValueError):
+                    opds.resolve_port(port, slot)
+        with patch.dict(os.environ, OPDS_PORT='18739', EMULATOR_SLOT='3'):
+            self.assertEqual(opds.resolve_port(), 18741)
+            self.assertEqual(opds.resolve_port(19000, 2), 19001)
+
+    def test_busy_slot_names_the_port_without_retry(self):
+        busy = OSError(errno.EADDRINUSE, 'address already in use')
+        with patch.object(opds.HTTPServer, 'server_bind', side_effect=busy) as bind:
+            with self.assertRaisesRegex(RuntimeError, 'port 18740 .*busy'):
+                opds.serve('book', [], b'', None, None, opds.resolve_port(18739, 2))
+            bind.assert_called_once()
+        with self.assertRaises(ValueError):
+            opds.serve('book', [], b'', None, None, 0)
+
+    def test_slot_port_reaches_server_card_and_guest_for_both_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            identity = dict(cli=__file__, qemu=__file__, release_version='0.10.1',
+                            cli_sha256=opds.capture.sha(__file__), qemu_sha256=opds.capture.sha(__file__))
+            opds.capture.save(root / 'identity.json', identity)
+            args = ['opds_download.py', '--build', tmp, '--out', tmp, '--machines', 'x3', '--dark', '0',
+                    '--cases', 'book', '--emulator-identity', str(root / 'identity.json'),
+                    '--port', '18739', '--slot', '2']
+
+            def serve(case, calls, epub, monitor, log, port):
+                self.assertEqual(port, 18740)
+                calls.extend(opds.CALLS[case])
+                return Mock(error=None)
+
+            def emulate(cmd, build, out, *args, env):
+                config = json.loads((out / 'config/opds.json').read_text())
+                self.assertEqual(config['servers'][0]['url'], 'http://10.0.2.2:18740/opds')
+                self.assertIn('10.0.2.2:18740-guest-http', env['X4NET'])
+                (out / 'run').mkdir()
+                (out / 'run/console.jsonl').write_text(f'Downloaded {len(opds.book())} bytes')
+                return 0
+
+            marks = [dict(step='mark', name=name, panel_refreshes=count) for name, count in
+                     [('before-details', 1), ('after-details', 3), ('before-downloaded', 4), ('after-downloaded', 7)]]
+            with patch.object(sys, 'argv', args), patch.object(opds, 'serve', serve), \
+                    patch.object(opds.fault, 'run_with_breakpoint', emulate), \
+                    patch.object(opds.capture, 'records', return_value=marks):
+                self.assertEqual(opds.main(), 0)
+
     def test_cancel_waits_for_download_paint(self):
         log = Mock()
         log.read_bytes.side_effect = [b'mark:before-downloaded', b'mark:download-painted']

@@ -82,7 +82,7 @@ For X3 portrait Home, list, picker, keyboard, menu, toolbar and popup moves send
 80 changed byte columns to the new plane before refresh and to the old plane after BUSY,
 preserving waveform, refresh kind and count. Use full planes on first paint, after sleep,
 wake, power loss, strips, another screen, a wider change or any uncertain baseline.
-See `src/components/ListBandChrome.cpp:200`, `src/components/ListBandChrome.cpp:237`,
+See `src/components/ListBandChrome.cpp:195`, `src/components/ListBandChrome.cpp:232`,
 `rust/crates/xp-display/src/lib.rs:86`, `rust/crates/xp-display/src/tests.rs:413`,
 `rust/crates/xp-display/src/ultrachip/x3.rs:195`.
 
@@ -123,15 +123,15 @@ See `lib/hal/HalDisplay.h:12`, `src/components/ProgressWindow.h:9`,
 Preserve split start and finish on the asynchronous toolbar and picker path. Defer the
 old-plane write to normal completion. A pending toolbar update can hold the prepared
 drawing and frozen page through idle until the display releases the pending baseline.
-See `src/activities/reader/RustEpubResources.cpp:1090`,
-`src/activities/reader/RustEpubResources.cpp:1222`,
-`src/activities/reader/RustEpubResources.cpp:1242`,
+See `rust/crates/xp-ffi/src/app/epub/toolbar_bands/pending.rs:82`,
+`rust/crates/xp-ffi/src/app/epub/toolbar_bands/pending.rs:300`,
+`rust/crates/xp-ffi/src/app/epub/toolbar_bands/pending.rs:496`,
 `src/components/ListBandPresentation.cpp:786`.
 
 Keep column history for a visit as a generation and an optional array of 99 column
 signatures. Reset it when the screen changes.
 See `rust/crates/xp-ffi/src/app/column_damage.rs:6`,
-`rust/crates/xp-ffi/src/app/column_damage.rs:67`.
+`rust/crates/xp-ffi/src/app/column_damage.rs:68`.
 
 On X3 UC8279d preserve the controller’s DU or GC waveform selection and old-plane
 validity. Send CDI before the finishing old-plane write and close the window with
@@ -175,8 +175,8 @@ Overlays, screenshots and sleep borrow loaded immutable page and image resources
 independent paint state. Release at last use, before a committed replacement cover and
 before deep sleep. Only a pending split update may extend the drawing lifetime through
 idle.
-See `rust/crates/xp-ffi/src/app/epub/render/pages.rs:148`,
-`rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:57`,
+See `rust/crates/xp-ffi/src/app/epub/render/pages.rs:146`,
+`rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:121`,
 `rust/crates/xp-ui/src/boot/sleep.rs:261`.
 
 Until page replacement or reader exit, keep one 32-bit fingerprint per displayed
@@ -184,16 +184,16 @@ illustration, inline for a single image and in one array of four bytes per image
 multiple images. Publish only after a completed paint.
 See `rust/crates/xp-ffi/src/app/epub/render_resources/bands.rs:333`,
 `rust/crates/xp-ffi/src/app/epub/render_resources/bands.rs:537`,
-`src/activities/reader/RustEpubResources.cpp:492`,
-`rust/crates/xp-ffi/src/page_render/images/resident/history.rs:19`.
+`rust/crates/xp-ffi/src/app/epub/render/pages.rs:37`,
+`rust/crates/xp-ffi/src/page_render/images/resident/history.rs:21`.
 
 On every C3 band path the open reader may keep a 60-byte registry including a 32-byte
 committed peer label. Clear the label on page replacement. Release the registry on exit.
 Do not retain idle pixels in it.
-See `src/activities/reader/RustEpubResources.cpp:490`,
-`src/activities/reader/RustEpubResources.cpp:516`,
-`rust/crates/xp-ffi/src/app/epub/render.rs:113`,
-`rust/crates/xp-ffi/src/app/epub/render.rs:680`.
+See `rust/crates/xp-ffi/src/app/epub/render/pages.rs:36`,
+`rust/crates/xp-ffi/src/app/epub/render/pages.rs:52`,
+`rust/crates/xp-ffi/src/app/epub/render.rs:114`,
+`rust/crates/xp-ffi/src/app/epub/render.rs:681`.
 
 During one Loading sequence cache only visible file names, flags and navigation inputs,
 falling back to a scan if allocation fails. Keep within the 4,096-byte target and release
@@ -265,8 +265,8 @@ when unavailable. An overlay can use a placeholder for an unavailable image. Ord
 replay rejects that loss. Allocation failure can refuse preparation even for an overlay.
 See `rust/crates/xp-ffi/src/app/epub/render_resources/bands.rs:823`,
 `rust/crates/xp-ffi/src/app/epub/render_resources/bands.rs:861`,
-`rust/crates/xp-ffi/src/page_render/images/resident.rs:185`,
-`rust/crates/xp-ffi/src/page_render/images/resident.rs:372`.
+`rust/crates/xp-ffi/src/page_render/images/resident.rs:216`,
+`rust/crates/xp-ffi/src/page_render/images/resident.rs:388`.
 
 Preserve thumbnail pixels without introducing quarter-scale JPEG thumbnail decoding, keep
 extracted EPUB image files and retain the UC8253 delay of 200 ms after half or full
@@ -286,7 +286,7 @@ If a file changes between updates, rebuild from the current source and record th
 differing transfers. Keep no saved rectangle and compare ordinary replay with unchanged
 inputs.
 See `rust/crates/xp-ffi/src/app/epub/render_resources/bands.rs:861`,
-`rust/crates/xp-ffi/src/page_render/images/resident/history.rs:19`.
+`rust/crates/xp-ffi/src/page_render/images/resident/history.rs:21`.
 
 ## Screenshots and console
 
@@ -303,9 +303,9 @@ See `src/main.cpp:662`, `src/main.cpp:666`.
 Keep the reader toolbar’s last committed descriptor until a replacement commits so a
 refused replacement still yields the visible screenshot. Fit long titles in the existing
 allocation.
-See `src/activities/reader/RustEpubResources.cpp:1200`,
-`src/activities/reader/RustEpubResources.cpp:1238`,
-`rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:276`.
+See `rust/crates/xp-ffi/src/app/epub/toolbar_bands/list.rs:93`,
+`rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:86`,
+`rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:330`.
 
 Text Settings and Details forget the old presentation before rebuilding. A refused build
 can leave the old picture visible without a capture source. A failed band preparation can

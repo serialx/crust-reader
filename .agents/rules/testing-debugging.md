@@ -505,7 +505,7 @@ within the authorized task.
 
 ## Live Debugging Patterns
 
-See `lib/Logging/Logging.h:69`. Use `LOG_DBG` for measurements, `LOG_LEVEL=2` for debug logging, and
+See `lib/Logging/Logging.h:73`. Use `LOG_DBG` for measurements, `LOG_LEVEL=2` for debug logging, and
 `logSerial.flush()` when a crash may lose buffered output. Task stack diagnostics
 use `uxTaskGetStackHighWaterMark()`; heap diagnostics follow `HalMemory`, not
 a combined free-byte reading. The enhanced monitor plots PSRAM separately when

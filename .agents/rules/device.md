@@ -14,7 +14,7 @@ See `rust/crates/xp-ffi/src/app/runtime_ports.rs:13`,
 Keep sleep sync opt-in, allow an existing connection but block a new join below 20% known
 charge, and never log network names. Try up to two networks for 10,000 ms each and allow
 four plugin drain attempts within 15,000 ms without adding an overall deadline.
-See `src/activities/reader/RustEpubResources.cpp:2046`, `src/main.cpp:398`,
+See `src/activities/reader/RustEpubResources.cpp:1564`, `src/main.cpp:398`,
 `src/main.cpp:390`, `rust/crates/xp-ffi/src/settings/sleep_network.rs:132`, `rust/crates/xp-ffi/src/app/driver.rs:186`,
 `rust/crates/xp-ffi/src/plugin/drain.rs:60`.
 

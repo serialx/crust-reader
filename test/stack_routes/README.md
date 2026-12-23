@@ -138,7 +138,7 @@ have these linked callers on the ordinary X3 at 087f76485.
 | [Popup submission](../../src/components/themes/BaseTheme.cpp#L624) | Loop and render | Submit through the live list visitor |
 | [Popup restore](../../src/components/PopupPresentation.cpp#L238) | Loop and render | Paint the first strip and feed the resident upload |
 | [Reader option](../../rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs#L58) | Render | Submit through the live list visitor |
-| [Gray cleanup](../../src/activities/reader/RustEpubResources.cpp#L200) | Render | Repaint the source and clean up the resident baseline |
+| [Gray cleanup](../../src/activities/reader/RustEpubResources.cpp#L216) | Render | Repaint the source and clean up the resident baseline |
 | [Screenshot](../../src/util/ScreenshotUtil.cpp#L54) | Loop and render | Visit the source for file rows and feedback |
 | [Serial screenshot](../../src/main.cpp#L668) | Loop | Detach under the lock, then stream after unlocking |
 | [Sleep](../../src/activities/boot_sleep/SleepRows.cpp#L12) | Loop | Freeze before exit or recapture on the entry recheck |
@@ -147,7 +147,7 @@ For a live visit, the caller, replay, visitor and any nested row painter
 can all be on stack together. Detached capture returns before the later
 read or release. A displayed popup can capture its parent one level
 deeper. The renderer unwraps the parent for ordinary presentation access
-([GfxRenderer.h](../../lib/GfxRenderer/GfxRenderer.h#L262)).
+([GfxRenderer.h](../../lib/GfxRenderer/GfxRenderer.h#L257)).
 
 Read `replay-stack.json` to trace a total. Each `routes` entry identifies
 the task, dispatch PC, prefix and deepest continuation through each
@@ -189,7 +189,7 @@ Inspect `splash_text` in `replay-stack.json` for the alternatives from
 [plan walk](../../rust/crates/xp-ffi/src/textm.rs#L784) can ask
 [DrawingFace](../../rust/crates/xp-core/src/textm/native.rs#L699)
 for a nonresident glyph. A cold SD face can open during this lookup.
-The [file metrics scope](../../rust/crates/xp-ffi/src/app/scene/list.rs#L258)
+The [file metrics scope](../../rust/crates/xp-ffi/src/app/scene/list.rs#L274)
 starts after centring, and measurement can fail to populate the cache.
 The audit retains the placement lookup, bitmap, diagnostic and allocation
 alternatives. Other callers of the shared draw function keep their
@@ -220,7 +220,7 @@ on the 10,240 B render stack, limiting physical render use to 8,704 B.
 
 These are the deepest routes without a name on the X3 `default` image of
 24 Dec 2026, after the option popup, the list header and the title of a
-definition got their own painters
+definition got their own painters and the image viewer got its own replay
 ([OptionDialogPaint.h](../../src/components/OptionDialogPaint.h) and
 [HeaderPaint.h](../../src/components/HeaderPaint.h)):
 
@@ -229,12 +229,13 @@ definition got their own painters
 | Loop, all conditions | Popup of a book that opens, over a lookup notice | 8,080 | 432 |
 | Loop, in memory | The same | 6,592 | 800 |
 | Render, all conditions | Popup of the first section build, over a lookup notice | 7,088 | 272 |
-| Render, in memory | The same | 5,600 | 512 |
+| Render, in memory | Progress popup of the image viewer, over its error screen | 5,680 | 432 |
 
 With all conditions the route ends in the book file: the page below has a
 picture, its pixels and its picture file are gone, and the decoder reads the
-picture from the book again, see [Page pictures](#page-pictures). In memory it
-ends where the page painter creates the pixel file of a picture.
+picture from the book again, see [Page pictures](#page-pictures). In memory the
+loop route ends where the page painter creates the pixel file of a picture. The
+same route on render needs 5,600 B, less than the image viewer.
 Before you add a frame to the text painters,
 the font file open, the popup capture or the plugin toast, plan where the bytes
 come from.

@@ -59,7 +59,7 @@ Member handles close at the intended release point, such as `onExit()`.
 ### Framebuffer ownership
 
 C3 uses [bands and replay](display.md). The following applies only where
-a framebuffer exists (`lib/GfxRenderer/GfxRenderer.h:685` and `lib/GfxRenderer/GfxRenderer.h:731`).
+a framebuffer exists (`lib/GfxRenderer/GfxRenderer.h:679` and `lib/GfxRenderer/GfxRenderer.h:725`).
 For temporary grayscale
 overlays, pair successful `storeBwBuffer()` with `restoreBwBuffer()` or discard
 when the underlying page changed. Backups are chunked; do not add a second

@@ -1,0 +1,384 @@
+// The native mirror, white page and DetachedRows are the shipping text. The panel and the heap limits are doubles.
+#include <Memory.h>
+#include <PresentationSource.h>
+#undef NDEBUG
+#include <cassert>
+#include <cstddef>
+#include <cstdio>
+#include <cstdlib>
+#include <mutex>
+#include <optional>
+#include <thread>
+#include <vector>
+
+struct XpFrozenEpubPage {
+  uint32_t references;
+  uint8_t page, orientation;
+};
+struct Reader {
+  uint8_t page = 7, orientation = 1;
+  bool readable = true, lost = false, operands = true;
+  uint32_t freezes = 0, reopens = 0;
+};
+static_assert(sizeof(Reader) == 16);
+
+class ReaderPageRegistry;
+struct {
+  ReaderPageRegistry* readerPageRegistry = nullptr;
+} renderer;
+struct ResidentImageFrame {
+  static bool replayWhite(void*, PresentationSource::Use, void*, DetachedRows*, bool);
+};
+
+// One section stands for the interrupt mask that Rust and the native toolbar node share on the device.
+std::mutex section;
+extern "C" void test_lock() { section.lock(); }
+extern "C" void test_unlock() { section.unlock(); }
+using portMUX_TYPE = int;
+#define portMUX_INITIALIZER_UNLOCKED 0
+#define portENTER_CRITICAL(m) ((void)(m), test_lock())
+#define portEXIT_CRITICAL(m) ((void)(m), test_unlock())
+
+std::atomic<int> live = 0;
+int limit = -1;
+bool logging = false;
+std::vector<size_t> sizes;
+extern "C" bool test_allocate(size_t bytes) {
+  if (limit == 0) return false;
+  if (limit > 0) --limit;
+  if (logging) sizes.push_back(bytes);
+  ++live;
+  return true;
+}
+extern "C" void test_free(size_t) { --live; }
+extern "C" uint8_t test_file = 1, test_orientation = 0;
+int published = 0, forgotten = 0;
+extern "C" bool xp_native_reader_source(void*, uint8_t operation) {
+  assert(operation < 2);
+  ++(operation ? published : forgotten);
+  return true;
+}
+
+extern "C" {
+void xp_epub_retain_page(const XpFrozenEpubPage*);
+void xp_epub_release_page(XpFrozenEpubPage*);
+bool xp_epub_page_replay(void*, PresentationSource::Use, void*, DetachedRows*, bool);
+bool test_ensure(Reader&);
+bool test_publish(Reader&);
+void test_close(Reader&);
+XpFrozenEpubPage* test_borrow(const Reader*);
+void test_fingerprints(uint32_t layout, uint32_t count);
+}
+#include "native.inc"
+
+ReaderPageRegistry& registry() { return *ReaderPageRegistry::current(); }
+
+void expect(const uint8_t* rows, uint8_t page, int first, int count) {
+  assert(rows);
+  for (int y = 0; y < count; ++y)
+    for (int x = 0; x < 99; ++x) assert(rows[y * 99 + x] == uint8_t(page ^ uint8_t(first + y)));
+}
+void expect(const DetachedRows& rows, uint8_t page) {
+  expect(rows.band(0, 80), page, 0, 80);
+  expect(rows.band(480, 48), page, 480, 48);
+}
+struct Open {
+  Reader reader;
+  Open() { assert(test_ensure(reader) && test_publish(reader)); }
+  void close() { test_close(reader); }
+};
+bool detach(Reader& reader, DetachedRows& rows, bool repeat) {
+  return xp_epub_page_replay(&reader, nullptr, nullptr, &rows, repeat);
+}
+
+void lifetime() {
+  Reader first, second;
+  limit = 0;
+  assert(!test_ensure(first) && !renderer.readerPageRegistry);
+  limit = -1;
+  assert(test_ensure(first) && test_ensure(first) && live == 1 && !test_ensure(second));
+  auto* images = reinterpret_cast<ReaderPageRegistry::Images*>(renderer.readerPageRegistry);
+  assert(images->reader == &first && !images->values && !images->count && !images->layout);
+  for (auto b : images->committedPeer) assert(!b);
+  assert(!registry().first && !registry().sleep.page && !registry().sleeping);
+  // Another reader neither borrows nor closes this one.
+  test_close(second);
+  assert(live == 1 && !test_borrow(&first) && !test_borrow(nullptr));
+  assert(test_publish(first) && published == 1);
+  test_close(first);
+  assert(!live && !renderer.readerPageRegistry && forgotten == 2);
+}
+
+void visit() {
+  Open open;
+  auto& reader = open.reader;
+  struct Seen {
+    Reader& reader;
+    int calls = 0;
+  } seen{reader};
+  auto use = [](void* p, PresentationRows& rows) {
+    auto& seen = *static_cast<Seen*>(p);
+    std::vector<uint8_t> strip(80 * 99);
+    assert(rows.paintRows(strip.data(), 160, 80) && !rows.popup && !rows.redrawScratch);
+    expect(strip.data(), 7, 160, 80);
+    // A nested consumer shares the open page and keeps it longer than the visitor.
+    DetachedRows nested;
+    assert(detach(seen.reader, nested, false) && seen.reader.freezes == 1);
+    expect(nested, 7);
+    auto* page = test_borrow(&seen.reader);
+    assert(page == rows.owner && page->references == 3);
+    xp_epub_release_page(page);
+    ++seen.calls;
+  };
+  assert(xp_epub_page_replay(&reader, use, &seen, nullptr, false) && seen.calls == 1);
+  assert(live == 1 && !registry().first);
+  reader.readable = false;
+  assert(!xp_epub_page_replay(&reader, use, &seen, nullptr, false) && seen.calls == 1);
+  open.close();
+}
+
+void once() {
+  Open open;
+  sizes.clear();
+  logging = true;
+  DetachedRows rows;
+  assert(detach(open.reader, rows, false));
+  logging = false;
+  // Page, owner, then strip.
+  assert(sizes.size() == 3 && sizes[2] == 80 * 99 && live == 4);
+  assert(!rows.canReleasePixels() && !rows.allBandsPrepared() && !rows.redrawScratch() && !rows.planBytes());
+  assert(rows.prepare());
+  open.close();
+  assert(!renderer.readerPageRegistry && live == 3);
+  expect(rows, 7);
+  rows.reset();
+  assert(!live);
+}
+
+void shared() {
+  Open open;
+  auto& reader = open.reader;
+  DetachedRows first, second;
+  assert(detach(reader, first, false) && detach(reader, second, true) && reader.freezes == 1);
+  assert(second.canReleasePixels());
+  auto* page = test_borrow(nullptr);
+  assert(page && page->references == 3);
+  assert(second.releasePixels() && live == 5);
+  limit = 0;
+  assert(!second.prepare() && !second && page->references == 2);
+  limit = -1;
+  assert(detach(reader, second, true) && second.releasePixels() && second.prepare());
+  first.reset();
+  expect(second, 7);
+  // A new page forgets the old one, which stays readable for its last holder.
+  reader.page = 9;
+  assert(test_publish(reader) && !test_borrow(&reader));
+  assert(detach(reader, first, false) && reader.freezes == 2);
+  expect(first, 9);
+  expect(second, 7);
+  second.reset();
+  assert(page->references == 1);
+  xp_epub_release_page(page);
+  open.close();
+  first.reset();
+  assert(!live);
+
+  // Two illustrations need the open book, so the page stays loaded between reads.
+  Open book;
+  uint32_t values[2]{};
+  registry().images.values = values;
+  registry().images.count = 2;
+  assert(detach(book.reader, first, true) && first.releasePixels() && live == 3 && first.prepare());
+  assert(!book.reader.reopens);
+  registry().images.count = 1;
+  registry().images.values = nullptr;
+  first.reset();
+  book.close();
+}
+
+void repeated() {
+  Open open;
+  auto& reader = open.reader;
+  DetachedRows rows;
+  sizes.clear();
+  logging = true;
+  assert(detach(reader, rows, true));
+  logging = false;
+  assert(sizes.size() == 5 && sizes[2] == 80 * 99 && live == 6);
+  open.close();
+  assert(rows.prepare() && !reader.reopens);
+  expect(rows, 7);
+  assert(rows.releasePixels() && live == 2);
+  test_orientation = 0;
+  assert(rows.prepare() && reader.reopens == 1 && test_orientation == 1);
+  expect(rows, 7);
+  // Each failed allocation of a reopen keeps no partial page.
+  for (int n = 0; n < 3; ++n) {
+    DetachedRows retry;
+    Open next;
+    assert(detach(next.reader, retry, true) && retry.releasePixels());
+    limit = n;
+    assert(!retry.prepare() && !retry);
+    limit = -1;
+    next.close();
+    assert(live == 5);
+  }
+  // A changed book refuses the old operands.
+  assert(rows.releasePixels());
+  ++test_file;
+  assert(!rows.prepare() && !rows && !live);
+}
+
+// Several illustrations cost four bytes each. The reader keeps them while it is idle.
+void fingerprints() {
+  test_fingerprints(5, 3);  // Without a reader there is nothing to describe.
+  assert(!live);
+  Open open;
+  auto& images = registry().images;
+  sizes.clear();
+  logging = true;
+  test_fingerprints(5, 3);
+  logging = false;
+  assert(sizes == std::vector<size_t>{12} && live == 2 && images.layout == 5 && images.count == 3);
+  for (uint32_t i = 0; i < 3; ++i) assert(images.values[i] == (5 ^ i));
+  auto* kept = images.values;
+  DetachedRows rows;
+  assert(detach(open.reader, rows, true) && rows.releasePixels());
+  rows.reset();
+  assert(test_publish(open.reader) && images.values == kept && live == 2);
+  test_fingerprints(6, 2);
+  assert(images.count == 2 && images.layout == 6 && live == 2);
+  test_fingerprints(0, 0);
+  assert(!images.values && !images.count && live == 1);
+  open.close();
+}
+
+void failures() {
+  for (bool repeat : {false, true}) {
+    for (int n = 0; n < (repeat ? 5 : 3); ++n) {
+      Open open;
+      DetachedRows rows;
+      limit = n;
+      const bool ok = detach(open.reader, rows, repeat);
+      limit = -1;
+      // Without operands the consumer still gets one read of the page.
+      assert(ok == (n >= 3) && bool(rows) == ok && !(rows && rows.canReleasePixels()));
+      if (ok) expect(rows, 7);
+      rows.reset();
+      assert(live == 1 && !registry().first);
+      open.close();
+    }
+  }
+  Open open;
+  open.reader.operands = false;
+  DetachedRows rows;
+  assert(detach(open.reader, rows, true) && !rows.canReleasePixels() && live == 4);
+  expect(rows, 7);
+  rows.reset();
+  open.reader.readable = false;
+  assert(!detach(open.reader, rows, true) && !rows && live == 1);
+  open.close();
+}
+
+void lostPartial() {
+  Open open;
+  open.reader.lost = true;
+  int calls = 0;
+  auto use = [](void* p, PresentationRows& rows) {
+    std::vector<uint8_t> strip(80 * 99);
+    assert(rows.paintRows(strip.data(), 0, 80));
+    for (auto b : strip) assert(b == 255);
+    ++*static_cast<int*>(p);
+  };
+  assert(xp_epub_page_replay(&open.reader, use, &calls, nullptr, false) && calls == 1);
+  DetachedRows rows;
+  assert(detach(open.reader, rows, true) && rows.prepare() && rows.band(0, 80)[80 * 99 - 1] == 255);
+  // The direct toolbar refuses this page because nothing is shown.
+  assert(!OpenReaderPage::shown(&open.reader));
+  open.close();
+}
+
+void sleep() {
+  Open open;
+  auto& reader = open.reader;
+  DetachedRows rows;
+  registry().sleeping = true;
+  assert(detach(reader, rows, false));
+  auto* page = registry().sleep.page;
+  assert(page && page->references == 2 && OpenReaderPage::shown(&reader) == page);
+  rows.reset();
+  assert(page->references == 1 && detach(reader, rows, true) && reader.freezes == 1 && registry().sleep.page == page);
+  // Publishing a page keeps the page held for sleep, as before.
+  assert(test_publish(reader) && test_borrow(&reader) == page);
+  xp_epub_release_page(page);
+  assert(xp_native_sleep_take_page() == page && !registry().sleeping && !registry().sleep.page);
+  xp_epub_release_page(page);
+  rows.reset();
+  assert(live == 1);
+  // The pending toolbar retains its page before any consumer. Exit drops an untaken reference.
+  assert(detach(reader, rows, false));
+  registry().sleeping = true;
+  registry().rememberSleepPage(registry().first ? test_borrow(&reader) : nullptr);
+  xp_epub_release_page(registry().sleep.page);
+  open.close();
+  assert(live == 3);
+  rows.reset();
+  assert(!live);
+}
+
+void toolbarNode() {
+  Open open;
+  auto& reader = open.reader;
+  DetachedRows before, after;
+  assert(detach(reader, before, false));
+  auto* page = test_borrow(&reader);
+  {
+    // Native and Rust nodes share one list. Drop them out of order.
+    std::optional<OpenReaderPage> node(std::in_place);
+    node->record(&reader, page);
+    reader.page = 8;
+    assert(detach(reader, after, true) && reader.freezes == 1);
+    before.reset();
+    node.reset();
+    expect(after, 7);
+    node.emplace();
+    node->record(&reader, page);
+    after.reset();
+    assert(test_borrow(nullptr) == page);
+    xp_epub_release_page(page);
+    test_publish(reader);
+    assert(!test_borrow(nullptr));
+  }
+  xp_epub_release_page(page);
+  open.close();
+}
+
+// A serial screenshot releases its rows without the render lock while a page turn or an exit forgets them.
+void race() {
+  for (int round = 0; round < 4000; ++round) {
+    Open open;
+    DetachedRows shot, other;
+    assert(detach(open.reader, shot, false) && detach(open.reader, other, true));
+    std::atomic<int> ready = 0;
+    auto start = [&] {
+      ++ready;
+      while (ready < 3) std::this_thread::yield();
+    };
+    std::thread serial([&] { start(); shot.reset(); });
+    std::thread second([&] { start(); other.reset(); });
+    start();
+    if (round & 1) assert(test_publish(open.reader));
+    open.close();
+    serial.join();
+    second.join();
+    assert(!live && !renderer.readerPageRegistry);
+  }
+}
+
+int main() {
+  for (auto test : {lifetime, visit, once, shared, repeated, fingerprints, failures, lostPartial, sleep, toolbarNode, race}) {
+    test();
+    assert(!live && !renderer.readerPageRegistry);
+  }
+  puts("EPUB page replay: 11 groups passed");
+}

@@ -232,10 +232,7 @@ impl EpubSession {
         unsafe {
             use crate::page_render::images::resident::history;
             history::publish(0, history::Fingerprints::Empty);
-            super::render::xp_native_reader_source(
-                self as *const Self as *mut core::ffi::c_void,
-                0,
-            );
+            super::render::pages::close(self);
         }
         self.activity_log(false);
         self.remember_book();

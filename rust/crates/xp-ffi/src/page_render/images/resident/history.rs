@@ -29,23 +29,37 @@ impl Fingerprints {
 
 #[cfg(target_os = "none")]
 #[repr(C)]
-struct ReaderImages {
-    reader: *mut c_void,
-    values: *mut u32,
-    count: u32,
+pub(crate) struct ReaderImages {
+    pub(crate) reader: *mut c_void,
+    pub(crate) values: *mut u32,
+    pub(crate) count: u32,
     layout: u32,
     committed_peer: [u8; 32],
+}
+#[cfg(target_os = "none")]
+impl ReaderImages {
+    pub(crate) fn new(reader: *mut c_void) -> Self {
+        Self {
+            reader,
+            values: ptr::null_mut(),
+            count: 0,
+            layout: 0,
+            committed_peer: [0; 32],
+        }
+    }
 }
 
 #[cfg(target_os = "none")]
 extern "C" {
-    fn xp_native_reader_images() -> *mut ReaderImages;
+    // The renderer stores one pointer to the reader's registry, which starts
+    // with this descriptor. The pointer is null while no resident page is open.
+    pub(crate) fn xp_native_reader_registry() -> *mut *mut ReaderImages;
 }
 
 // The caller holds the render lock and has already admitted this reader's registry.
 #[cfg(target_os = "none")]
 pub(crate) unsafe fn committed_peer() -> Option<*mut [u8; 32]> {
-    let registry = xp_native_reader_images().as_mut()?;
+    let registry = (*xp_native_reader_registry()).as_mut()?;
     Some(&raw mut registry.committed_peer)
 }
 
@@ -64,7 +78,7 @@ pub(crate) fn publish_peer(_peer: Option<[u8; 32]>) {
 pub(crate) fn publish(layout: u32, values: Fingerprints) {
     #[cfg(target_os = "none")]
     unsafe {
-        let Some(record) = xp_native_reader_images().as_mut() else {
+        let Some(record) = (*xp_native_reader_registry()).as_mut() else {
             return;
         };
         if !record.values.is_null() {
@@ -96,7 +110,7 @@ pub(super) fn expected(
     }
     #[cfg(target_os = "none")]
     unsafe {
-        let record = xp_native_reader_images().as_ref()?;
+        let record = (*xp_native_reader_registry()).as_ref()?;
         if count == 1 {
             return crate::app::reader_image_fingerprint(record.reader, layout);
         }

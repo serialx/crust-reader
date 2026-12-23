@@ -112,6 +112,17 @@ EXTRA = {
     "RustEpubResources.cpp": (
         r"XP_EPUB_OPTIONS\{|DeferredBaseline\{|image\.transfer\(",
         r"frame\((?=renderer, image\.paint)|frame->prepareRaster\((?=raster\.paint)",
+        r"xp_epub_page_actions\((?=owner, &(?:labels, false|value, true))|!page\(|replayWhite\(",
+        r"registry->sleep\.\w+\(|sleep\.page = [^;]+;",
+    ),
+    "app/epub/render.rs": (r"^.*xp_epub_page_replay.*", r"pages::(?:publish|ensure)\("),
+    "app/epub/base.rs": (r"pages::close\(",),
+    "app/epub/toolbar_bands.rs": (r"pages::borrow\(",),
+    "app/epub/render_resources/bands.rs": (r"pages::borrow\(",),
+    "app/epub/render/pages.rs": (
+        r"static \w+: Operations = Operations \{|fn xp_epub_\w+\(|let mut rows = Rows \{|visit\(",
+        r"xp_native_(?:splash_adopt|reader_white)\((?!\s*visit: Use)|operations = &\w+;",
+        r"registry\.(?:first|sleep)\.set\(|slot\.write\(",
     ),
     "display.rs": (r"^.*(?:self\.paint\.ok_or|callback\(self.ctx, self.scratch|\.paint_plane$|uc8179::execute_source).*",),
     "display/uc8179.rs": (r"^.*(?:source\.(?:paint|ctx)|render\(ctx|paint\(ctx).*",),
@@ -236,7 +247,7 @@ def sources(root):
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:reader_source|home_band_(?:replay|handoff)|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
                              r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
-                             r"self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
+                             r"render::pages|self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
                 continue
             rows = list(records(path, code))
             if rows:
@@ -346,6 +357,14 @@ def probes():
         ("missing keyboard prepare", FFI / "app/keyboard/replay.rs", "prepare: Some(xp_keyboard_prepare)", "prepare: None"),
         ("wrong QR replay", FFI / "app/startup/replay.rs", "replay: xp_qr_replay,", "replay: other,"),
         ("wrong message replay", FFI / "app/startup/replay.rs", "replay: xp_message_replay,", "replay: other,"),
+        ("wrong EPUB page replay", FFI / "app/epub/render.rs", "Some(xp_epub_page_replay)", "Some(other)"),
+        ("wrong EPUB page paint", FFI / "app/epub/render/pages.rs", "paint: xp_epub_page_paint,", "paint: other,"),
+        ("missing EPUB reopen", FFI / "app/epub/render/pages.rs",
+         "prepare: Some(xp_epub_repeat_prepare)", "prepare: None"),
+        ("shared page without release", FFI / "app/epub/render/pages.rs", "operations = &SHARED;", "operations = &ONCE;"),
+        ("lost white page", FFI / "app/epub/render/pages.rs",
+         "lost && xp_native_reader_white(visit, context, out)", "false"),
+        ("missing sleep reference", FFI / "app/epub/render/pages.rs", "registry.sleep.set(self.0.as_ptr());", ""),
         ("wrong splash feed", FFI / "app/scene/list.rs", "paint: Some(xp_list_feed)", "paint: None"),
         ("wrong splash replay", FFI / "app/startup/splash.rs", "xp_native_splash_publish(xp_splash_replay)",
          "xp_native_splash_publish(other)"),

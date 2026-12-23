@@ -387,25 +387,27 @@ owned xp_native_popup_band xp_font_registry_provider font_runtime # Measure the 
 owned xp_native_popup_band xp_font_registry_query font_runtime # Read the metrics for the UI font.
 owned xp_native_popup_band xp_native_width font_runtime # Use the existing renderer's text width for the popup bounds.
 owned xp_native_home_band_replay xp_i18n_get i18n # The common popup compositor translates option-footer labels when replaying a native list dialog.
-import xp_native_reader_images # Access the current UC8253 reader descriptor under the render lock.
-import xp_native_borrow_reader_page # Look up a live reader operation under the page ownership lock.
-owned xp_native_borrow_reader_page xp_epub_retain_page RUNTIME-READER # Acquire an independent reference before preparing the next toolbar.
-owned xp_native_reader_source xp_epub_retain_page RUNTIME-READER # A consumer reuses the committed page of an overlapping operation.
-owned xp_native_simple_band_prepare xp_epub_toolbar_image_state RUNTIME-READER # The reader owns the shared page-preparation helper; percent intervals omit the optional identity output.
-owned xp_native_simple_band_prepare xp_epub_retain_page RUNTIME-READER # The interval menu can share its reader underlay.
+import xp_native_reader_registry # Address the renderer pointer to the Rust reader registry under the render lock.
+import xp_native_reader_white # Lend white rows when a chapter build lost the partial section of the displayed page.
+callback xp_native_reader_white # The visitor borrows white rows for this call. Detached rows own their white strip.
 owned Runtime.sleep_enter xp_epub_retain_page RUNTIME-SLEEP # Sleep borrows the page used by a pending toolbar before plugin delivery.
 owned xp_native_toolbar_release xp_epub_release_page RUNTIME-READER # A completed synchronous toolbar releases its page.
 owned Runtime.sleep_enter xp_epub_release_page RUNTIME-SLEEP # Release the entry reference once the sleep consumer has its rows.
 import xp_native_reader_source # A completed UC8253 page publishes its live session under the render lock and forgets it on exit.
 callback xp_native_reader_source # Viewer replay borrows the session under the render lock. Only owned rows detach. Native consumers freeze the guarded page while its session is alive. Detached rows own the glyphs and status masks. XTC borrows the raster during transfer and lends its published replay until forget. Detached rows own their path and mask through release.
-owned xp_native_reader_source xp_epub_page_operands RUNTIME-READER # Transfer the cache location and status operands for a second sleep draw.
-owned xp_native_reader_source xp_epub_page_reopen RUNTIME-READER # Prepare a fresh page from the transferred operands after reader teardown.
-owned xp_native_reader_source xp_epub_page_operands_release RUNTIME-READER # Release the transferred operands at the end of the sleep draw.
-owned xp_native_reader_source xp_epub_freeze_page RUNTIME-READER # Prepare the logical page from its section and last committed status sample.
-owned xp_native_reader_source xp_epub_frozen_rows RUNTIME-READER # Paint a strip from the owned placement and status data.
 owned xp_native_reader_source xp_epub_release_page RUNTIME-READER # Release the operations and source operands after replay.
-dispatch epub.detached.band root:Runtime.console_service|xp_native_sleep_capture _ZN12_GLOBAL__N_112EpubPageRows4bandEPvii # Frozen text and footer rows feed the serial payload or the sleep presentation.
-owned Runtime.console_service xp_epub_frozen_rows RUNTIME-SHOT # A frozen reader page supplies immutable rows after the render lock is released.
+rustslot EpubPage.ReaderAction.page xp_epub_page_replay # The committed receipt names the bare page callback. Borrow the live reader under the render lock.
+rustslot EpubPage.PresentationRows.paint xp_epub_page_paint # Paint rows of the pinned page only during the live visitor.
+rustslot EpubOnce.DetachedRows.band xp_epub_rows_band # Paint one logical strip from the owned page after the render lock is released.
+rustslot EpubOnce.DetachedRows.release xp_epub_rows_release # Drop the strip, list node and page reference once.
+rustslot EpubShared.DetachedRows.band xp_epub_rows_band # Paint one logical strip from a page shared with another operation.
+rustslot EpubShared.DetachedRows.release xp_epub_rows_release # Drop the strip, list node and shared page reference once.
+rustslot EpubShared.DetachedRows.prepare xp_epub_rows_prepare # Allocate the strip again. The page itself stays loaded.
+rustslot EpubShared.DetachedRows.releasePixels xp_epub_rows_release_pixels # Drop only the strip between two reads.
+rustslot EpubRepeat.DetachedRows.band xp_epub_repeat_band # Paint one logical strip from the captured or reopened page.
+rustslot EpubRepeat.DetachedRows.release xp_epub_repeat_release # Drop the pixels, then the saved section, position and status once.
+rustslot EpubRepeat.DetachedRows.prepare xp_epub_repeat_prepare # Reopen the saved section after the reader closed.
+rustslot EpubRepeat.DetachedRows.releasePixels xp_epub_repeat_release_pixels # Drop the page and strip. Keep the operands for the next sleep picture.
 import xp_native_toolbar_prepare # Freeze the page and toolbar scene before installing the UC8253 source.
 callback xp_native_toolbar_prepare # Toolbar bindings last through geometry and glyph capture. The source owns all operands used in the upload.
 import xp_native_toolbar_release # Detach the menu source after the stock FAST operation.
@@ -427,12 +429,7 @@ owned xp_native_toolbar_prepare xp_native_resolve textm # Resolve a label font.
 owned xp_native_toolbar_prepare xp_native_width textm # Measure the label.
 owned xp_native_toolbar_prepare xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
 owned xp_native_toolbar_prepare xp_ui_render ui # Rasterize the validated scene geometry and invoke its scoped resource bindings.
-owned xp_native_toolbar_prepare xp_epub_freeze_page RUNTIME-READER # Prepare the logical page from its section and last committed status sample.
 owned xp_native_toolbar_prepare xp_epub_page_actions RUNTIME-READER # Read the committed page labels beneath the toolbar.
-owned xp_native_toolbar_prepare xp_epub_page_operands RUNTIME-READER # Transfer the cache location and status operands for a second sleep draw.
-owned xp_native_toolbar_prepare xp_epub_page_operands_release RUNTIME-READER # Release the transferred operands at the end of the sleep draw.
-owned xp_native_toolbar_prepare xp_epub_page_reopen RUNTIME-READER # Prepare a fresh page from the transferred operands after reader teardown.
-owned xp_native_toolbar_prepare xp_epub_retain_page RUNTIME-READER # Share the pending toolbar's immutable page with a detached consumer.
 owned xp_native_toolbar_prepare xp_epub_release_page RUNTIME-READER # Release the operations and source operands after replay.
 owned xp_native_toolbar_prepare xp_epub_toolbar_popup RUNTIME-READER # Validate the reader-owned option dialog before copying its labels.
 owned xp_native_toolbar_prepare xp_epub_toolbar_spare RUNTIME-READER # Borrow the unused command tail for the committed toolbar description.
@@ -472,13 +469,7 @@ owned xp_native_home_band_replay xp_font_screen_scan_pixels font_runtime # Find 
 owned xp_native_home_band_replay xp_font_screen_load_pixels font_runtime # Load missing glyphs after the preflight returns.
 owned xp_native_toolbar_prepare xp_font_screen_scan_pixels font_runtime # Find SD glyphs before the overlay or header paints.
 owned xp_native_toolbar_prepare xp_font_screen_load_pixels font_runtime # Load missing glyphs after the preflight returns.
-owned xp_native_simple_band_prepare xp_epub_freeze_page RUNTIME-READER # Rebuild the page restored under the reader percent interval.
-owned xp_native_simple_band_prepare xp_epub_frozen_rows RUNTIME-READER # Paint the restored page into each percent interval band.
 owned xp_native_simple_band_prepare xp_epub_page_actions RUNTIME-READER # Recover the labels from the restored reader page.
-owned xp_native_simple_band_prepare xp_epub_page_operands RUNTIME-READER # Detach the percent interval underlay before reader teardown.
-owned xp_native_simple_band_prepare xp_epub_page_operands_release RUNTIME-READER # Release the detached page operands after sleep.
-owned xp_native_simple_band_prepare xp_epub_page_reopen RUNTIME-READER # Reopen the percent interval underlay for the selected sleep art.
-owned xp_native_simple_band_prepare xp_epub_release_page RUNTIME-READER # Release the reader source after the interval refresh.
 
 
 
@@ -1205,7 +1196,6 @@ import xp_native_sleep_take_page # Transfer the single retained reader page unde
 import xp_native_sleep_unpublish # Clear only the direct presentation loan belonging to this entry.
 import xp_native_sleep_vcom # Refresh VCOM on USB after the popup.
 owned xp_native_sleep_capture xp_ui_plan_replay RUNTIME-SLEEP # native nested replay, kept, follow-up unit
-owned xp_native_sleep_capture xp_epub_frozen_rows RUNTIME-SLEEP # native nested replay, kept, follow-up unit
 owned xp_native_sleep_codec_drop xp_css_destroy RUNTIME-SLEEP # Release the retained codec's style parser.
 owned xp_native_sleep_codec_drop xp_pkg_cache_destroy RUNTIME-SLEEP # Release the borrowed book's cache owner at the end of cover extraction.
 owned xp_native_sleep_codec_drop xp_store_buffer_flush RUNTIME-SLEEP # Native cache destruction can flush a buffered stream.

@@ -43,6 +43,7 @@
 #include <WiFi.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -50,6 +51,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "ClippingStore.h"
@@ -459,7 +462,7 @@ extern GfxRenderer renderer;
 #include "components/ResidentImageFrame.h"
 #include "components/SleepListSource.h"
 extern "C" {
-bool xp_epub_page_actions(void* owner, ReaderActionLabels*, bool publish);
+PresentationSource::Replay xp_epub_page_actions(void* owner, ReaderActionLabels*, bool publish);
 bool xp_epub_toolbar_font_identity(void*, const XpUiScene*, const int32_t*, size_t, uint32_t*);
 bool xp_epub_toolbar_visit_title(void* owner, void* context, bool (*visit)(void*, const char*));
 uint8_t* xp_epub_toolbar_spare(void* drawing, size_t* bytes, const void** labels);
@@ -467,14 +470,9 @@ const char* xp_epub_toolbar_text(const void* labels, uint32_t handle);
 const OptionPopup* xp_epub_toolbar_popup(void* owner);
 struct XpFrozenEpubPage;
 uint32_t xp_epub_toolbar_image_state(const XpFrozenEpubPage*);
-XpFrozenEpubPage* xp_epub_freeze_page(void* owner, bool* lostPartial);
 void xp_epub_retain_page(const XpFrozenEpubPage*);
 bool xp_epub_frozen_rows(const XpFrozenEpubPage*, uint8_t* dest, uint16_t first, uint16_t count);
 void xp_epub_release_page(XpFrozenEpubPage*);
-struct XpSavedPage;
-XpSavedPage* xp_epub_page_operands(void* owner);
-XpFrozenEpubPage* xp_epub_page_reopen(const XpSavedPage*);
-void xp_epub_page_operands_release(XpSavedPage*);
 }
 
 namespace {
@@ -486,43 +484,49 @@ using FrozenPageOwner = std::unique_ptr<XpFrozenEpubPage, ReleaseFrozenPage>;
 class OpenReaderPage;
 }  // namespace
 
-// The render lock protects reader lifetime and the illustration receipt. Serial releases its node outside that lock.
+// app/epub/render/pages.rs allocates and frees this registry and replays the page.
+// This mirror serves the pending toolbar (first) and the sleep bridge (sleep, sleeping).
 class ReaderPageRegistry {
  public:
   struct Images {
     void* reader;
-    uint32_t* values = nullptr;
-    uint32_t count = 0;
-    uint32_t layout = 0;
-    uint8_t committedPeer[32]{};
+    uint32_t* values;
+    uint32_t count;
+    uint32_t layout;
+    uint8_t committedPeer[32];
   } images;
-  OpenReaderPage* first = nullptr;
-  FrozenPageOwner sleep;
-  bool sleeping = false;
+  OpenReaderPage* first;
+  struct SleepPage {
+    XpFrozenEpubPage* page;
+    XpFrozenEpubPage* release() { return std::exchange(page, nullptr); }
+    void reset() { FrozenPageOwner{release()}; }
+  } sleep;
+  bool sleeping;
 
-  explicit ReaderPageRegistry(void* reader) : images{reader} {}
   static ReaderPageRegistry*& current() { return renderer.readerPageRegistry; }
-  static bool ensure(void* owner) {
-    if (!current()) current() = new (std::nothrow) ReaderPageRegistry(owner);
-    return current() && current()->images.reader == owner;
-  }
   void rememberSleepPage(XpFrozenEpubPage* page) {
-    if (!sleeping || sleep || !page) return;
+    if (!sleeping || sleep.page || !page) return;
     xp_epub_retain_page(page);
-    sleep.reset(page);
+    sleep.page = page;
   }
 };
 
 #if UINTPTR_MAX == UINT32_MAX
-static_assert(sizeof(ReaderPageRegistry) == 60);
+static_assert(std::is_standard_layout_v<ReaderPageRegistry> && sizeof(ReaderPageRegistry) == 60);
+static_assert(offsetof(ReaderPageRegistry, first) == 48 && offsetof(ReaderPageRegistry, sleep) == 52);
+static_assert(offsetof(ReaderPageRegistry, sleeping) == 56);
 #endif
 
-extern "C" ReaderPageRegistry::Images* xp_native_reader_images() {
-  auto* registry = ReaderPageRegistry::current();
-  return registry ? &registry->images : nullptr;
+extern "C" ReaderPageRegistry** xp_native_reader_registry() { return &ReaderPageRegistry::current(); }
+
+// A chapter build can lose the partial section behind the page on the panel.
+extern "C" bool xp_native_reader_white(PresentationSource::Use use, void* context, DetachedRows* detached) {
+  return ResidentImageFrame::replayWhite(nullptr, use, context, detached, false);
 }
 
 namespace {
+// The toolbar's node in the registry list. Rust and this class both mask interrupts on the
+// single-core C3, because a serial screenshot releases its node outside the render lock.
 class OpenReaderPage {
   static inline portMUX_TYPE mutex = portMUX_INITIALIZER_UNLOCKED;
   OpenReaderPage* next = nullptr;
@@ -552,138 +556,38 @@ class OpenReaderPage {
     portEXIT_CRITICAL(&mutex);
   }
 
-  static XpFrozenEpubPage* borrow(const void* owner) {
-    auto* registry = ReaderPageRegistry::current();
-    if (!registry || (owner && registry->images.reader != owner)) return nullptr;
-    portENTER_CRITICAL(&mutex);
-    auto* result = registry->sleep ? registry->sleep.get() : registry->first ? registry->first->page : nullptr;
-    if (result) xp_epub_retain_page(result);
-    portEXIT_CRITICAL(&mutex);
-    return result;
-  }
-
-  static void forget(const void* owner, bool exiting) {
-    auto* registry = ReaderPageRegistry::current();
-    if (!registry || registry->images.reader != owner) return;
-    portENTER_CRITICAL(&mutex);
-    while (auto* item = registry->first) {
-      registry->first = item->next;
-      item->page = nullptr;
-    }
-    if (exiting) ReaderPageRegistry::current() = nullptr;
-    portEXIT_CRITICAL(&mutex);
-    if (exiting) {
-      assert(!registry->images.values);
-      delete registry;
-    }
+  // The caller's detached rows keep the first node in the list under the render lock.
+  static const XpFrozenEpubPage* shown(const void* owner) {
+    const auto* registry = ReaderPageRegistry::current();
+    if (!registry || registry->images.reader != owner) return nullptr;
+    return registry->sleep.page ? registry->sleep.page : registry->first ? registry->first->page : nullptr;
   }
 };
+static_assert(std::is_standard_layout_v<OpenReaderPage> && sizeof(OpenReaderPage) == 2 * sizeof(void*));
 
+// Adapters over the Rust page replay. The action labels move with the reader root.
 struct EpubPageRows {
-  FrozenPageOwner page;
-  OpenReaderPage open;
-  std::unique_ptr<uint8_t[]> strip;
-
-  static const uint8_t* band(void* ctx, int first, int count) {
-    auto& self = *static_cast<EpubPageRows*>(ctx);
-    if (!xp_epub_frozen_rows(self.page.get(), self.strip.get(), first, count)) abort();
-    return self.strip.get();
-  }
-
-  static bool prepareStrip(void* raw) {
-    auto& strip = static_cast<EpubPageRows*>(raw)->strip;
-    if (!strip) strip = makeUniqueNoThrow<uint8_t[]>(residentpanel::stride() * DetachedRows::bandHeight);
-    return strip != nullptr;
-  }
-
-  struct Repeated {
-    std::unique_ptr<XpSavedPage, decltype(&xp_epub_page_operands_release)> operands{nullptr,
-                                                                                    xp_epub_page_operands_release};
-    std::unique_ptr<EpubPageRows> pixels;
-    GfxRenderer::Orientation orientation;
-
-    static bool prepare(void* p) {
-      auto& saved = *static_cast<Repeated*>(p);
-      if (saved.pixels) return true;
-      auto rows = makeUniqueNoThrow<EpubPageRows>();
-      if (!rows) return false;
-      const auto previous = renderer.getOrientation();
-      renderer.setOrientation(saved.orientation);
-      rows->page.reset(xp_epub_page_reopen(saved.operands.get()));
-      renderer.setOrientation(previous);
-      if (!rows->page) return false;
-      rows->strip = makeUniqueNoThrow<uint8_t[]>(residentpanel::stride() * DetachedRows::bandHeight);
-      if (!rows->strip) return false;
-      saved.pixels = std::move(rows);
-      return true;
-    }
-  };
-
   static bool replay(void* owner, PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat) {
     ReaderActionLabels labels;
-    if (!xp_epub_page_actions(owner, &labels, false)) return false;
+    const auto page = xp_epub_page_actions(owner, &labels, false);
+    if (!page) return false;
     auto remember = [](void* owner, const ReaderActionLabels& next) {
       auto value = next;
-      return xp_epub_page_actions(owner, &value, true);
+      return xp_epub_page_actions(owner, &value, true) != nullptr;
     };
-    return ReaderActionPresentation::replay(renderer, {owner, replay}, replayPage, labels, remember, use, context,
-                                            detached, repeat);
+    return ReaderActionPresentation::replay(renderer, {owner, replay}, page, labels, remember, use, context, detached,
+                                            repeat);
   }
 
-  static bool replayPage(void* owner, PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat) {
-    return preparePage(owner, use, context, detached, repeat, nullptr);
-  }
-
+  // The direct toolbar checks which illustrations the page painted. It refuses the white page of a lost section.
   static bool preparePage(void* owner, PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat,
                           uint32_t* imageState) {
-    FrozenPageOwner page(OpenReaderPage::borrow(owner));
-    const bool shared = page != nullptr;
-    if (!page) {
-      bool lostPartial = false;
-      page.reset(xp_epub_freeze_page(owner, &lostPartial));
-      if (!page) {
-        return !imageState && lostPartial && ResidentImageFrame::replayWhite(nullptr, use, context, detached, repeat);
-      }
-    }
-    if (imageState) *imageState = xp_epub_toolbar_image_state(page.get());
-    auto* registry = ReaderPageRegistry::current();
-    if (registry) registry->rememberSleepPage(page.get());
-    if (detached) {
-      auto rows = makeUniqueNoThrow<EpubPageRows>();
-      if (!rows) return false;
-      rows->page = std::move(page);
-      rows->open.record(owner, rows->page.get());
-      if (!prepareStrip(rows.get())) return false;
-      static constexpr DetachedRows::Operations ops{band, [](void* p) { delete static_cast<EpubPageRows*>(p); }};
-      if (repeat && (shared || (registry && registry->images.count > 1))) {
-        static constexpr DetachedRows::Operations sharedOps{
-            band, ops.release, prepareStrip, [](void* p) { static_cast<EpubPageRows*>(p)->strip.reset(); }};
-        detached->adopt(rows.release(), sharedOps);
-        return true;
-      }
-      if (repeat) {
-        auto saved = makeUniqueNoThrow<Repeated>();
-        if (saved) saved->operands.reset(xp_epub_page_operands(owner));
-        if (saved && saved->operands) {
-          saved->orientation = renderer.getOrientation();
-          saved->pixels = std::move(rows);
-          static constexpr DetachedRows::Operations repeated{
-              [](void* p, int first, int count) { return band(static_cast<Repeated*>(p)->pixels.get(), first, count); },
-              [](void* p) { delete static_cast<Repeated*>(p); }, Repeated::prepare,
-              [](void* p) { static_cast<Repeated*>(p)->pixels.reset(); }};
-          detached->adopt(saved.release(), repeated);
-          return true;
-        }
-      }
-      detached->adopt(rows.release(), ops);
-      return true;
-    }
-    OpenReaderPage open;
-    open.record(owner, page.get());
-    PresentationRows rows{page.get(), [](void* p, uint8_t* dst, int first, int count) {
-                            return xp_epub_frozen_rows(static_cast<XpFrozenEpubPage*>(p), dst, first, count);
-                          }};
-    use(context, rows);
+    ReaderActionLabels labels;
+    const auto page = xp_epub_page_actions(owner, &labels, false);
+    if (!page || !page(owner, use, context, detached, repeat)) return false;
+    const auto* shown = OpenReaderPage::shown(owner);
+    if (!shown) return false;
+    *imageState = xp_epub_toolbar_image_state(shown);
     return true;
   }
 };
@@ -1080,15 +984,11 @@ extern "C" bool xp_native_reader_source(void* owner, uint8_t operation) {
   if (operation >= 6 && operation <= 9) return viewer::source(owner, operation);
   switch (operation) {
     case 0:
-      OpenReaderPage::forget(owner, true);
       renderer.forgetDirectPresentation(owner);
       return true;
     case 1:
-      OpenReaderPage::forget(owner, false);
       renderer.publishPresentation(owner, EpubPageRows::replay);
       return true;
-    case 3:
-      return ReaderPageRegistry::ensure(owner);
     case 4:
       return matchesPendingToolbarPage(*static_cast<const PendingToolbarPage*>(owner));
     case 5: {
@@ -1239,8 +1139,6 @@ bool borrowPendingToolbar(const PresentationSource& source, PresentationSource::
   return true;
 }
 }  // namespace
-
-extern "C" XpFrozenEpubPage* xp_native_borrow_reader_page(const void* owner) { return OpenReaderPage::borrow(owner); }
 
 void beginReaderSleepPage() {
   if (!display.usesBandPath()) return;

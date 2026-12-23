@@ -10,7 +10,6 @@ use core::{ffi::c_void, ptr};
 use xp_ui::ffi::{Paint, SceneView};
 
 extern "C" {
-    fn xp_native_borrow_reader_page(owner: *const c_void) -> *mut c_void;
     fn xp_native_toolbar_prepare(
         owner: *const c_void,
         page: *mut c_void,
@@ -56,9 +55,7 @@ impl Drop for PageLoan {
 
 impl EpubSession {
     unsafe fn borrow_toolbar_page(&self, orientation: Option<u8>) -> Option<PageLoan> {
-        let held = PageLoan(ptr::NonNull::new(
-            xp_native_borrow_reader_page(ptr::from_ref(self).cast()).cast(),
-        )?);
+        let held = PageLoan(super::render::pages::borrow(Some(self))?);
         if let Some(orientation) = orientation {
             let mut candidate = PendingToolbarPage {
                 reader: self,

@@ -818,6 +818,10 @@ pub(in crate::app::epub) struct FrozenBands {
 }
 
 impl FrozenPage {
+    pub(in crate::app::epub) fn orientation(&self) -> u8 {
+        self.orientation
+    }
+
     pub(in crate::app::epub) fn toolbar_image_state(&self) -> u32 {
         let bands = &self.pixels;
         // The page receipt already validates each healthy illustration. Record which positions painted a placeholder.
@@ -1004,12 +1008,7 @@ impl SharedBody {
         }
         #[cfg(all(target_os = "none", not(feature = "app-test")))]
         {
-            extern "C" {
-                fn xp_native_borrow_reader_page(owner: *const c_void) -> *mut c_void;
-            }
-            let owned = Self(core::ptr::NonNull::new(
-                xp_native_borrow_reader_page(ptr::null()).cast(),
-            )?);
+            let owned = Self(crate::app::epub::render::pages::borrow(None)?);
             let page = owned.0.as_ref();
             (page.layout == xp_core::crc32(bytes)
                 && page.font == font

@@ -274,6 +274,13 @@ duplicate the composition still used by Home, Settings, keyboard and dialogs
 
 ### Shared nested replay (`xp_native_sleep_capture`, 3 pairs)
 
+Update after row 18: the EPUB page is no longer one of these operations.
+`rust/crates/xp-ffi/src/app/epub/render/pages.rs` owns its page registry, strip,
+reopen and release tables, so sleep and the serial screenshot call typed Rust
+slots (`EpubOnce`, `EpubShared` and `EpubRepeat` in `policy.txt`). The keyboard
+moved before it (e1b55c465). `xp_native_sleep_capture` keeps one pair,
+`xp_ui_plan_replay`. The rest of this section records the state before both moves.
+
 The sleep screen keeps three native nested replay operations:
 `xp_ui_plan_replay` for lists (`rust/crates/xp-ffi/src/ui_plan.rs:820`),
 `xp_epub_frozen_rows` for reader pages

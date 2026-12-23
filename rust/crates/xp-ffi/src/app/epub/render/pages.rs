@@ -1,0 +1,444 @@
+//! Replay of the last completed EPUB page.
+//!
+//! The render lock protects the reader and this registry. A serial screenshot
+//! releases its page after that lock, so the list of open operations also needs
+//! the short critical section.
+use super::{
+    renderer::FrozenPage,
+    replay::{retain, xp_epub_release_page, SavedPage},
+};
+use crate::{
+    app::{
+        self,
+        epub::{band_geometry::BandGeometry, EpubSession},
+        scene::list::{xp_native_splash_adopt, Operations, Rows, Use},
+        stable_owner,
+    },
+    page_render::images::resident::history,
+};
+use alloc::boxed::Box;
+use core::{
+    alloc::Layout,
+    cell::Cell,
+    ffi::c_void,
+    mem::MaybeUninit,
+    ptr::{self, NonNull},
+};
+
+extern crate alloc;
+
+type Raw = *mut c_void;
+const ROWS: usize = 80;
+
+// RustEpubResources.cpp declares the same layout. The pending toolbar still
+// joins `first`, and the sleep bridge still owns `sleep` and `sleeping`.
+#[repr(C)]
+struct Registry {
+    images: history::ReaderImages,
+    first: Cell<*const OpenPage>,
+    sleep: Cell<*mut FrozenPage>,
+    sleeping: Cell<bool>,
+}
+
+#[repr(C)]
+struct OpenPage {
+    next: Cell<*const OpenPage>,
+    page: Cell<*mut FrozenPage>,
+}
+
+#[cfg(target_pointer_width = "32")]
+const _: () = {
+    assert!(size_of::<Registry>() == 60 && size_of::<OpenPage>() == 8);
+    assert!(core::mem::offset_of!(Registry, first) == 48);
+    assert!(core::mem::offset_of!(Registry, sleep) == 52);
+    assert!(core::mem::offset_of!(Registry, sleeping) == 56);
+    // The same heap blocks as before the move to Rust.
+    assert!(size_of::<PageRows>() == 16 && size_of::<Repeated>() == 16);
+};
+
+extern "C" {
+    fn xp_native_reader_white(visit: Use, context: Raw, out: Raw) -> bool;
+}
+
+struct Critical(&'static app::abi::Runtime);
+impl Critical {
+    fn enter() -> Self {
+        let runtime = app::app().unwrap().runtime;
+        unsafe { (runtime.model_lock)() };
+        Self(runtime)
+    }
+}
+impl Drop for Critical {
+    fn drop(&mut self) {
+        unsafe { (self.0.model_unlock)() };
+    }
+}
+
+fn slot() -> *mut *mut Registry {
+    unsafe { history::xp_native_reader_registry().cast() }
+}
+
+unsafe fn registry<'a>() -> Option<&'a Registry> {
+    (*slot()).as_ref()
+}
+
+/// Admit this reader before its first resident page. False means no memory.
+pub(super) unsafe fn ensure(reader: &EpubSession) -> bool {
+    let slot = slot();
+    if (*slot).is_null() {
+        let Some(new) = stable_owner::allocate(|out: *mut Registry| {
+            out.write(Registry {
+                images: history::ReaderImages::new(ptr::from_ref(reader).cast_mut().cast()),
+                first: Cell::new(ptr::null()),
+                sleep: Cell::new(ptr::null_mut()),
+                sleeping: Cell::new(false),
+            });
+        }) else {
+            return false;
+        };
+        slot.write(Box::into_raw(new));
+    }
+    ptr::eq((**slot).images.reader.cast(), reader)
+}
+
+/// A replaced page keeps its open operations but can no longer be shared.
+/// On exit the registry goes too, with the reference kept for sleep.
+unsafe fn forget(reader: &EpubSession, exiting: bool) {
+    let slot = slot();
+    let Some(registry) = (*slot).as_ref() else {
+        return;
+    };
+    if !ptr::eq(registry.images.reader.cast(), reader) {
+        return;
+    }
+    {
+        let _lock = Critical::enter();
+        while let Some(item) = registry.first.get().as_ref() {
+            registry.first.set(item.next.get());
+            item.page.set(ptr::null_mut());
+        }
+        if exiting {
+            slot.write(ptr::null_mut());
+        }
+    }
+    if exiting {
+        let owned = Box::from_raw(ptr::from_ref(registry).cast_mut());
+        assert!(owned.images.values.is_null());
+        if !owned.sleep.get().is_null() {
+            xp_epub_release_page(owned.sleep.get());
+        }
+    }
+}
+
+/// The page on the panel changed. Publish the root that lends it.
+pub(super) unsafe fn publish(reader: &EpubSession) -> bool {
+    forget(reader, false);
+    super::xp_native_reader_source(ptr::from_ref(reader).cast_mut().cast(), 1)
+}
+
+pub(in crate::app::epub) unsafe fn close(reader: &EpubSession) {
+    forget(reader, true);
+    super::xp_native_reader_source(ptr::from_ref(reader).cast_mut().cast(), 0);
+}
+
+/// Take one reference to a page that another operation already prepared.
+pub(in crate::app::epub) unsafe fn borrow(
+    reader: Option<&EpubSession>,
+) -> Option<NonNull<FrozenPage>> {
+    let registry = registry()?;
+    if reader.is_some_and(|r| !ptr::eq(registry.images.reader.cast(), r)) {
+        return None;
+    }
+    let _lock = Critical::enter();
+    let page = NonNull::new(registry.sleep.get()).or_else(|| {
+        let first = registry.first.get().as_ref()?;
+        NonNull::new(first.page.get())
+    })?;
+    retain(page.as_ref());
+    Some(page)
+}
+
+struct PageRef(NonNull<FrozenPage>);
+impl PageRef {
+    unsafe fn acquire(reader: &EpubSession, shared: &mut bool, lost: &mut bool) -> Option<Self> {
+        if let Some(page) = borrow(Some(reader)) {
+            *shared = true;
+            return Some(Self(page));
+        }
+        let page = reader.freeze_page(&reader.borrowed_resources(), lost)?;
+        Some(Self(NonNull::from(Box::leak(page))))
+    }
+
+    // Sleep entry keeps the first page that any of its consumers prepares.
+    unsafe fn remember_sleep(&self) {
+        if let Some(registry) = registry() {
+            if registry.sleeping.get() && registry.sleep.get().is_null() {
+                retain(self.0.as_ref());
+                registry.sleep.set(self.0.as_ptr());
+            }
+        }
+    }
+}
+impl Drop for PageRef {
+    fn drop(&mut self) {
+        unsafe { xp_epub_release_page(self.0.as_ptr()) };
+    }
+}
+
+impl OpenPage {
+    const fn new() -> Self {
+        Self {
+            next: Cell::new(ptr::null()),
+            page: Cell::new(ptr::null_mut()),
+        }
+    }
+
+    // The node must stay at this address until it drops.
+    unsafe fn record(&self, reader: &EpubSession, page: &PageRef) {
+        let Some(registry) = registry() else {
+            return;
+        };
+        if !ptr::eq(registry.images.reader.cast(), reader) {
+            return;
+        }
+        let _lock = Critical::enter();
+        self.next.set(registry.first.get());
+        registry.first.set(self);
+        self.page.set(page.0.as_ptr());
+    }
+}
+impl Drop for OpenPage {
+    fn drop(&mut self) {
+        let _lock = Critical::enter();
+        // A forgotten node has no page, and its registry may be gone.
+        if self.page.get().is_null() {
+            return;
+        }
+        unsafe {
+            let mut link = &registry().unwrap().first;
+            while !ptr::eq(link.get(), self) {
+                link = &(*link.get()).next;
+            }
+            link.set(self.next.get());
+        }
+    }
+}
+
+struct Strip(NonNull<u8>);
+impl Strip {
+    fn layout() -> Layout {
+        Layout::array::<u8>(BandGeometry::current().stride * ROWS).unwrap()
+    }
+    fn new() -> Option<Self> {
+        NonNull::new(unsafe { alloc::alloc::alloc(Self::layout()) }).map(Self)
+    }
+}
+impl Drop for Strip {
+    fn drop(&mut self) {
+        unsafe { alloc::alloc::dealloc(self.0.as_ptr(), Self::layout()) };
+    }
+}
+
+// Fields drop in this order: pixels, list node, then the page reference.
+struct PageRows {
+    strip: Option<Strip>,
+    open: OpenPage,
+    page: PageRef,
+}
+impl PageRows {
+    unsafe fn new(page: PageRef) -> Option<Box<Self>> {
+        stable_owner::allocate(|out: *mut Self| {
+            out.write(Self {
+                strip: None,
+                open: OpenPage::new(),
+                page,
+            });
+        })
+    }
+    fn prepare(&mut self) -> bool {
+        if self.strip.is_none() {
+            self.strip = Strip::new();
+        }
+        self.strip.is_some()
+    }
+    unsafe fn band(&self, first: i32, count: i32) -> *const u8 {
+        let strip = self.strip.as_ref().unwrap().0.as_ptr();
+        // The consumer was promised every row of a prepared page.
+        assert!(self
+            .page
+            .0
+            .as_ref()
+            .paint(strip, first as u16, count as u16));
+        strip
+    }
+}
+
+/// The section, position and status needed to build the page again after the
+/// reader has closed.
+struct Repeated {
+    pixels: Option<Box<PageRows>>,
+    operands: Box<SavedPage>,
+    orientation: u32,
+    // Keeps the former 16-byte heap block, so fixed heap marks do not move.
+    _reserved: MaybeUninit<u32>,
+}
+impl Repeated {
+    unsafe fn prepare(&mut self) -> bool {
+        if self.pixels.is_none() {
+            self.pixels = Self::reopen(&self.operands, self.orientation as u8);
+        }
+        self.pixels.is_some()
+    }
+    unsafe fn reopen(operands: &SavedPage, orientation: u8) -> Option<Box<PageRows>> {
+        // Take the small block before the page, in the order of the first capture.
+        let storage = stable_owner::allocate(|_: *mut MaybeUninit<PageRows>| {})?;
+        let page = operands.reopen_at(orientation)?;
+        let mut rows = Box::write(
+            storage,
+            PageRows {
+                strip: None,
+                open: OpenPage::new(),
+                page: PageRef(NonNull::from(Box::leak(page))),
+            },
+        );
+        rows.prepare().then_some(rows)
+    }
+}
+
+static ONCE: Operations = Operations {
+    band: xp_epub_rows_band,
+    release: xp_epub_rows_release,
+    prepare: None,
+    release_pixels: None,
+    scratch: None,
+    bytes: None,
+    all_prepared: false,
+};
+// Another consumer holds the page, or its illustrations need the open book.
+// Drop only the strip between two reads.
+static SHARED: Operations = Operations {
+    prepare: Some(xp_epub_rows_prepare),
+    release_pixels: Some(xp_epub_rows_release_pixels),
+    ..ONCE
+};
+static REPEATED: Operations = Operations {
+    band: xp_epub_repeat_band,
+    release: xp_epub_repeat_release,
+    prepare: Some(xp_epub_repeat_prepare),
+    release_pixels: Some(xp_epub_repeat_release_pixels),
+    ..ONCE
+};
+
+/// Lend or detach the page without its action labels. The caller holds the
+/// render lock and a live reader. Detached rows can outlive both.
+#[no_mangle]
+pub(super) unsafe extern "C" fn xp_epub_page_replay(
+    owner: Raw,
+    visit: Use,
+    context: Raw,
+    out: Raw,
+    repeat: bool,
+) -> bool {
+    let reader = &*owner.cast::<EpubSession>();
+    let (mut shared, mut lost) = (false, false);
+    let Some(page) = PageRef::acquire(reader, &mut shared, &mut lost) else {
+        return lost && xp_native_reader_white(visit, context, out);
+    };
+    page.remember_sleep();
+    if !out.is_null() {
+        return detach(reader, page, shared, out, repeat);
+    }
+    let Some(visit) = visit else {
+        return false;
+    };
+    let open = OpenPage::new();
+    open.record(reader, &page);
+    let mut rows = Rows {
+        owner: page.0.as_ptr().cast(),
+        paint: xp_epub_page_paint,
+        popup: None,
+        scratch: ptr::null_mut(),
+    };
+    visit(context, &mut rows);
+    true
+}
+
+#[inline(never)]
+unsafe fn detach(
+    reader: &EpubSession,
+    page: PageRef,
+    shared: bool,
+    out: Raw,
+    repeat: bool,
+) -> bool {
+    let Some(mut rows) = PageRows::new(page) else {
+        return false;
+    };
+    rows.open.record(reader, &rows.page);
+    if !rows.prepare() {
+        return false;
+    }
+    let mut operations = &ONCE;
+    if repeat {
+        if shared || registry().is_some_and(|r| r.images.count > 1) {
+            operations = &SHARED;
+        } else if let Some(storage) = stable_owner::allocate(|_: *mut MaybeUninit<Repeated>| {}) {
+            if let Some(operands) = SavedPage::capture(reader) {
+                let orientation = rows.page.0.as_ref().orientation().into();
+                let saved = Box::write(
+                    storage,
+                    Repeated {
+                        pixels: Some(rows),
+                        operands,
+                        orientation,
+                        _reserved: MaybeUninit::uninit(),
+                    },
+                );
+                xp_native_splash_adopt(out, Box::into_raw(saved).cast(), &REPEATED);
+                return true;
+            }
+        }
+    }
+    xp_native_splash_adopt(out, Box::into_raw(rows).cast(), operations);
+    true
+}
+
+#[no_mangle]
+unsafe extern "C" fn xp_epub_page_paint(page: Raw, out: *mut u8, first: i32, count: i32) -> bool {
+    (*page.cast::<FrozenPage>()).paint(out, first as u16, count as u16)
+}
+
+#[no_mangle]
+unsafe extern "C" fn xp_epub_rows_band(rows: Raw, first: i32, count: i32) -> *const u8 {
+    (*rows.cast::<PageRows>()).band(first, count)
+}
+#[no_mangle]
+unsafe extern "C" fn xp_epub_rows_release(rows: Raw) {
+    drop(Box::from_raw(rows.cast::<PageRows>()));
+}
+#[no_mangle]
+unsafe extern "C" fn xp_epub_rows_prepare(rows: Raw) -> bool {
+    (*rows.cast::<PageRows>()).prepare()
+}
+#[no_mangle]
+unsafe extern "C" fn xp_epub_rows_release_pixels(rows: Raw) {
+    (*rows.cast::<PageRows>()).strip = None;
+}
+
+#[no_mangle]
+unsafe extern "C" fn xp_epub_repeat_band(saved: Raw, first: i32, count: i32) -> *const u8 {
+    let saved = &*saved.cast::<Repeated>();
+    saved.pixels.as_ref().unwrap().band(first, count)
+}
+#[no_mangle]
+unsafe extern "C" fn xp_epub_repeat_release(saved: Raw) {
+    drop(Box::from_raw(saved.cast::<Repeated>()));
+}
+#[no_mangle]
+unsafe extern "C" fn xp_epub_repeat_prepare(saved: Raw) -> bool {
+    (*saved.cast::<Repeated>()).prepare()
+}
+#[no_mangle]
+unsafe extern "C" fn xp_epub_repeat_release_pixels(saved: Raw) {
+    (*saved.cast::<Repeated>()).pixels = None;
+}

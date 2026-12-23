@@ -552,7 +552,7 @@ impl EpubSession {
             return false;
         }
         self.page_resources(access).remember(saved);
-        xp_native_reader_source(core::ptr::from_ref(self).cast_mut().cast(), 1)
+        pages::publish(self)
     }
 
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
@@ -665,10 +665,9 @@ impl EpubSession {
             not(feature = "app-test")
         ))]
         if strip_enabled {
-            let reader = core::ptr::from_ref(self).cast_mut().cast();
-            if !unsafe { xp_native_reader_source(reader, 3) } {
+            if !unsafe { pages::ensure(self) } {
                 context.release_optional_caches();
-                if !unsafe { xp_native_reader_source(reader, 3) } {
+                if !unsafe { pages::ensure(self) } {
                     return false;
                 }
             }
@@ -711,7 +710,7 @@ impl EpubSession {
                 self.page_resources(access).remember(receipt);
                 #[cfg(all(target_os = "none", not(feature = "app-test")))]
                 unsafe {
-                    xp_native_reader_source(self as *const Self as *mut core::ffi::c_void, 1);
+                    pages::publish(self);
                 }
             }
         }
@@ -860,13 +859,15 @@ extern "C" {
     not(feature = "app-test")
 ))]
 mod replay {
+    #[cfg(target_os = "none")]
+    use super::pages::xp_epub_page_replay;
     use super::{renderer::FrozenPage, BandStatus, EpubSession};
     use crate::app::{
         abi::Resources,
         epub::{abi::XpEpubLeaves, render_resources::PageReceipt, section_owner::CachedSection},
     };
 
-    struct SavedPage {
+    pub(super) struct SavedPage {
         section: CachedSection,
         index: u32,
         range: Option<super::super::section_owner::PageRange>,
@@ -876,10 +877,9 @@ mod replay {
         resources: &'static Resources,
     }
 
-    #[no_mangle]
-    unsafe extern "C" fn xp_epub_page_operands(owner: &EpubSession) -> *mut SavedPage {
-        let access = owner.borrowed_resources();
-        let capture = || {
+    impl SavedPage {
+        pub(super) unsafe fn capture(owner: &EpubSession) -> Option<Box<Self>> {
+            let access = owner.borrowed_resources();
             let receipt = owner.page_resources(&access).receipt()?;
             let (pos, range) = owner.committed_location();
             let (spine, index) = (pos.spine, pos.page);
@@ -909,44 +909,45 @@ mod replay {
                     resources: owner.resources,
                 });
             })
-        };
-        capture().map_or(core::ptr::null_mut(), Box::into_raw)
-    }
+        }
 
-    #[no_mangle]
-    unsafe extern "C" fn xp_epub_page_reopen(saved: &SavedPage) -> *mut FrozenPage {
-        let prepare = || {
-            let page = saved
+        unsafe fn reopen(&self) -> Option<Box<FrozenPage>> {
+            let page = self
                 .section
-                .committed_page(saved.index, saved.range, &mut false)?;
+                .committed_page(self.index, self.range, &mut false)?;
             let bytes = page.borrow().arena();
-            let r = saved.receipt;
-            let _scan = r.scan(saved.leaves, saved.resources, bytes)?;
-            FrozenPage::prepare(saved.resources, bytes, r, &saved.status, false)
-        };
-        prepare().map_or(core::ptr::null_mut(), Box::into_raw)
-    }
+            let r = self.receipt;
+            let _scan = r.scan(self.leaves, self.resources, bytes)?;
+            FrozenPage::prepare(self.resources, bytes, r, &self.status, false)
+        }
 
-    #[no_mangle]
-    unsafe extern "C" fn xp_epub_page_operands_release(saved: *mut SavedPage) {
-        drop(Box::from_raw(saved));
+        /// The current screen may already use another orientation.
+        #[inline(never)]
+        pub(super) unsafe fn reopen_at(&self, orientation: u8) -> Option<Box<FrozenPage>> {
+            let current = crate::page_render::gray::snapshot()?.glyphs.orientation;
+            (self.leaves.render_orientation)(orientation);
+            let page = self.reopen();
+            (self.leaves.render_orientation)(current);
+            page
+        }
     }
 
     use super::alloc::boxed::Box;
 
     use super::super::render_resources::ActionLabels;
 
+    /// Read or publish the action labels. A committed page also names the
+    /// callback that lends it without them.
+    #[cfg(target_os = "none")]
     #[no_mangle]
     unsafe extern "C" fn xp_epub_page_actions(
         owner: &EpubSession,
         out: &mut ActionLabels,
         publish: bool,
-    ) -> bool {
+    ) -> Option<crate::app::scene::list::Replay> {
         let access = owner.borrowed_resources();
         let resources = owner.page_resources(&access);
-        let Some(mut receipt) = resources.receipt() else {
-            return false;
-        };
+        let mut receipt = resources.receipt()?;
         if publish {
             receipt.messages = out.messages;
             receipt.progress = out.progress;
@@ -955,18 +956,7 @@ mod replay {
             out.messages = receipt.messages;
             out.progress = receipt.progress;
         }
-        true
-    }
-
-    #[no_mangle]
-    unsafe extern "C" fn xp_epub_freeze_page(
-        owner: &EpubSession,
-        lost_partial: &mut bool,
-    ) -> *mut FrozenPage {
-        let access = owner.borrowed_resources();
-        owner
-            .freeze_page(&access, lost_partial)
-            .map_or(core::ptr::null_mut(), Box::into_raw)
+        Some(xp_epub_page_replay)
     }
 
     #[no_mangle]
@@ -996,9 +986,14 @@ mod replay {
         }
     }
 
+    pub(super) fn retain(page: &FrozenPage) {
+        add_references(page, 1);
+    }
+
+    // The native sleep bridge keeps the page of a pending toolbar.
     #[no_mangle]
     unsafe extern "C" fn xp_epub_retain_page(page: &FrozenPage) {
-        add_references(page, 1);
+        retain(page);
     }
 
     #[no_mangle]
@@ -1020,6 +1015,11 @@ mod replay {
         use core::ptr::NonNull;
 
         pub(in crate::app) struct Held(NonNull<FrozenPage>);
+        impl From<Box<FrozenPage>> for Held {
+            fn from(page: Box<FrozenPage>) -> Self {
+                Self(NonNull::from(Box::leak(page)))
+            }
+        }
         impl Drop for Held {
             fn drop(&mut self) {
                 unsafe { xp_epub_release_page(self.0.as_ptr()) };
@@ -1035,7 +1035,7 @@ mod replay {
             fn paint(&self, bytes: &mut [u8], first: u16, count: u16) {
                 assert_eq!(bytes.len(), self.stride() * usize::from(count));
                 assert!(usize::from(first) + usize::from(count) <= self.height());
-                // Like EpubPageRows::band, a broken frozen-page promise is fatal.
+                // Like PageRows::band, a broken frozen-page promise is fatal.
                 assert!(unsafe { self.0.as_ref().paint(bytes.as_mut_ptr(), first, count) });
             }
         }
@@ -1044,13 +1044,7 @@ mod replay {
         impl Reopen for Operands {
             type Page = Held;
             fn reopen(&self) -> Option<Held> {
-                unsafe {
-                    let current = crate::page_render::gray::snapshot()?.glyphs.orientation;
-                    (self.0.leaves.render_orientation)(self.1);
-                    let result = xp_epub_page_reopen(&self.0);
-                    (self.0.leaves.render_orientation)(current);
-                    NonNull::new(result).map(Held)
-                }
+                unsafe { self.0.reopen_at(self.1) }.map(Held::from)
             }
         }
 
@@ -1060,14 +1054,13 @@ mod replay {
                 Held(page.cast())
             }
             unsafe fn freeze_page_for_sleep(&self, lost_partial: &mut bool) -> Option<Held> {
-                NonNull::new(unsafe { xp_epub_freeze_page(self, lost_partial) }).map(Held)
+                unsafe { self.freeze_page(&self.borrowed_resources(), lost_partial) }
+                    .map(Held::from)
             }
             unsafe fn save_page_for_sleep(&self) -> Option<Operands> {
                 unsafe {
-                    let saved = NonNull::new(xp_epub_page_operands(self))?;
-                    let saved = Box::from_raw(saved.as_ptr());
                     Some(Operands(
-                        saved,
+                        SavedPage::capture(self)?,
                         crate::page_render::gray::snapshot()?.glyphs.orientation,
                     ))
                 }
@@ -1083,3 +1076,10 @@ mod replay {
     not(feature = "app-test")
 ))]
 pub(super) use replay::xp_epub_release_page;
+#[cfg(all(
+    feature = "display-uc8253",
+    not(feature = "reader-strips"),
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(super) mod pages;

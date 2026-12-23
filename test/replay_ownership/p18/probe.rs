@@ -1,0 +1,208 @@
+//! Only the reader model, the page pixels and the allocator are doubles.
+#![allow(dead_code)]
+use std::alloc::{GlobalAlloc, Layout, System};
+
+extern "C" {
+    fn test_allocate(bytes: usize) -> bool;
+    fn test_free(bytes: usize);
+}
+struct Heap;
+unsafe impl GlobalAlloc for Heap {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if !test_allocate(layout.size()) {
+            return std::ptr::null_mut();
+        }
+        let out = System.alloc(layout);
+        // The strip is not cleared. Its painter must write every byte.
+        out.write_bytes(0xa5, layout.size());
+        out
+    }
+    unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
+        test_free(layout.size());
+        System.dealloc(at, layout);
+    }
+}
+#[global_allocator]
+static HEAP: Heap = Heap;
+
+mod page_render {
+    pub mod images {
+        pub mod resident {
+            pub mod history {
+                extern crate alloc;
+                use core::{ffi::c_void, ptr};
+                include!("history.rs");
+
+                #[no_mangle]
+                extern "C" fn test_fingerprints(layout: u32, count: u32) {
+                    let values = match count {
+                        0 => Fingerprints::Empty,
+                        _ => Fingerprints::Several((0..count).map(|i| layout ^ i).collect()),
+                    };
+                    publish(layout, values);
+                }
+            }
+        }
+    }
+}
+
+mod app {
+    pub(crate) mod stable_owner;
+    pub mod abi {
+        pub struct Runtime {
+            pub model_lock: unsafe extern "C" fn(),
+            pub model_unlock: unsafe extern "C" fn(),
+        }
+    }
+    pub struct App {
+        pub runtime: &'static abi::Runtime,
+    }
+    extern "C" {
+        fn test_lock();
+        fn test_unlock();
+    }
+    static RUNTIME: abi::Runtime = abi::Runtime {
+        model_lock: test_lock,
+        model_unlock: test_unlock,
+    };
+    static APP: App = App { runtime: &RUNTIME };
+    pub fn app() -> Option<&'static App> {
+        Some(&APP)
+    }
+    pub mod scene {
+        pub mod list {
+            use core::ffi::c_void;
+            type Raw = *mut c_void;
+            include!("list.rs");
+        }
+    }
+    pub mod epub {
+        use core::cell::Cell;
+        pub mod band_geometry {
+            pub(in crate::app) struct BandGeometry {
+                pub(in crate::app) stride: usize,
+            }
+            impl BandGeometry {
+                pub(in crate::app) fn current() -> Self {
+                    Self { stride: 99 }
+                }
+            }
+        }
+        #[repr(C)]
+        pub struct EpubSession {
+            pub page: Cell<u8>,
+            pub orientation: Cell<u8>,
+            pub readable: Cell<bool>,
+            pub lost: Cell<bool>,
+            pub operands: Cell<bool>,
+            pub freezes: Cell<u32>,
+            pub reopens: Cell<u32>,
+        }
+        impl EpubSession {
+            fn borrowed_resources(&self) {}
+            unsafe fn freeze_page(
+                &self,
+                _: &(),
+                lost: &mut bool,
+            ) -> Option<Box<render::FrozenPage>> {
+                self.freezes.set(self.freezes.get() + 1);
+                *lost = self.lost.get();
+                if *lost || !self.readable.get() {
+                    return None;
+                }
+                render::FrozenPage::new(self.page.get(), self.orientation.get())
+            }
+        }
+        pub mod render {
+            use super::EpubSession;
+            use core::sync::atomic::AtomicU32;
+            mod renderer {
+                pub use super::FrozenPage;
+            }
+            #[repr(C)]
+            pub struct FrozenPage {
+                references: AtomicU32,
+                page: u8,
+                orientation: u8,
+            }
+            impl FrozenPage {
+                pub unsafe fn new(page: u8, orientation: u8) -> Option<Box<Self>> {
+                    crate::app::stable_owner::allocate(|out: *mut Self| {
+                        out.write(Self {
+                            references: AtomicU32::new(1),
+                            page,
+                            orientation,
+                        });
+                    })
+                }
+                pub fn orientation(&self) -> u8 {
+                    self.orientation
+                }
+                pub unsafe fn paint(&self, out: *mut u8, first: u16, rows: u16) -> bool {
+                    for row in 0..usize::from(rows) {
+                        let ink = self.page ^ (first as u8).wrapping_add(row as u8);
+                        out.add(row * 99).write_bytes(ink, 99);
+                    }
+                    self.page != 0
+                }
+            }
+            extern "C" {
+                fn xp_native_reader_source(owner: *mut core::ffi::c_void, operation: u8) -> bool;
+            }
+            mod replay {
+                use super::{EpubSession, FrozenPage};
+                include!("references.rs");
+                pub(super) struct SavedPage {
+                    reader: *const EpubSession,
+                    page: u8,
+                    file: u8,
+                }
+                extern "C" {
+                    static mut test_file: u8;
+                    static mut test_orientation: u8;
+                }
+                impl SavedPage {
+                    pub(super) unsafe fn capture(owner: &EpubSession) -> Option<Box<Self>> {
+                        if !owner.operands.get() {
+                            return None;
+                        }
+                        crate::app::stable_owner::allocate(|out: *mut Self| {
+                            out.write(Self {
+                                reader: owner,
+                                page: owner.page.get(),
+                                file: test_file,
+                            });
+                        })
+                    }
+                    pub(super) unsafe fn reopen_at(&self, turn: u8) -> Option<Box<FrozenPage>> {
+                        // The fixture frees the pixels of the reader but keeps its counters.
+                        (*self.reader).reopens.set((*self.reader).reopens.get() + 1);
+                        test_orientation = turn;
+                        if self.file != test_file {
+                            return None;
+                        }
+                        FrozenPage::new(self.page, turn)
+                    }
+                }
+            }
+            pub(super) mod pages;
+            #[no_mangle]
+            unsafe extern "C" fn test_ensure(reader: &EpubSession) -> bool {
+                pages::ensure(reader)
+            }
+            #[no_mangle]
+            unsafe extern "C" fn test_publish(reader: &EpubSession) -> bool {
+                pages::publish(reader)
+            }
+            #[no_mangle]
+            unsafe extern "C" fn test_close(reader: &EpubSession) {
+                pages::close(reader)
+            }
+            #[no_mangle]
+            unsafe extern "C" fn test_borrow(reader: *const EpubSession) -> *const FrozenPage {
+                pages::borrow(reader.as_ref())
+                    .map_or(core::ptr::null(), |p| p.as_ptr().cast_const())
+            }
+        }
+    }
+}

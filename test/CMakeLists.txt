@@ -295,6 +295,10 @@ add_subdirectory(reader_document_id)
 add_test(NAME PanelReferenceReaders
   COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/panel_reference -p "test_*.py")
 
+# Fails when a firmware change could make a dropped theme case differ from the case that stands for it.
+add_test(NAME ui_theme_repeats
+  COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/ui_screens -p test_theme_repeats.py)
+
 file(GLOB OT_SHAPER_SOURCES ${REPO_ROOT}/lib/OtShaper/*.cpp)
 set(OT_SHAPER_INCLUDE_DIR ${REPO_ROOT}/lib/OtShaper)
 add_subdirectory(ot_shaper)

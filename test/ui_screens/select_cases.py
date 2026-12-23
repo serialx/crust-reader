@@ -8,11 +8,7 @@ import subprocess
 
 from capture import HERE
 from contracts import declared_cases
-
-EXPANDED = """keyboard-layers bookmarks files koreader library-search opds wifi wifi-populated
-general display controls reader-settings reader-text library-settings bluetooth clock status-cache
-fixture-settings-home-button theme-picker home-theme-0 home-theme-1 home-theme-2 home-theme-3
-home-theme-4 fixture-opds-browse fixture-frontlight-mono fixture-frontlight-warm""".split()
+import themes
 
 # Step 37 supplemental runner selectors. Preserve different probes and deliberate repeats.
 FAMILIES = {
@@ -71,7 +67,12 @@ def supplements(groups):
 def inventory():
     suite = json.loads((HERE / 'screens.json').read_text())
     cases = declared_cases(suite)
-    cases.update(declared_cases(suite, dict(groups=EXPANDED, themes=list(range(5)))))
+    # Plan each run once: a theme case that repeats an ordinary case or another theme case is left out.
+    planned = {(g['id'], g.get('theme')) for g in themes.distinct(
+        [*themes.declared(suite), *themes.declared(suite, range(5))])}
+    expanded = declared_cases(suite, dict(groups=themes.EXPANDED, themes=list(range(5))))
+    cases.update({name: case for name, case in expanded.items()
+                  if (case[0]['id'], case[0].get('theme')) in planned})
     cases.update(declared_cases(suite, dict(groups=['transfer'], themes=[4], machines=['x3'],
                                             orientations=[0], dark=[0])))
     by_group = defaultdict(set)

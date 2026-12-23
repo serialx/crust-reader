@@ -10,7 +10,7 @@
   "x4-o0-d1-files-t2": "Check inverted file navigation with the three-cover theme.",
   "x3-o1-d0-reader-popups": "Return from orientation selection to a rotated reader menu.",
   "x4-o2-d1-reader-t3": "Check upside-down reader navigation with rounded metrics.",
-  "x3-o3-d1-reader-t1": "Check the opposite landscape direction and Lyra layout.",
+  "x3-o3-d1-reader": "Check the opposite landscape direction and Lyra layout.",
   "x4-o0-d0-library": "Check Library launch and refresh multiplicity.",
   "x3-o0-d0-status-cache": "Check picker refresh counts and cache confirmation.",
   "x4-o0-d1-firmware-error": "Enter the invalid firmware path from Settings.",

@@ -9,6 +9,11 @@ from unittest.mock import patch
 import guard_pair
 import opds_download
 import select_cases as plan
+import themes
+
+
+# 226 theme cases stage the same card as another planned case; 88 more inject Grid where it acts as Lyra.
+REPEATS = 226 + 88
 
 
 class SelectionTests(unittest.TestCase):
@@ -21,13 +26,16 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(len(self.guards), 40)
         self.assertTrue(all(self.guards.values()))
         self.assertTrue(self.guards.keys() <= self.all)
-        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 1)
+        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 1 - REPEATS)
         for family, count in [('launch/', 142), ('update/', 312), ('sleep/', 152), ('wake/', 216)]:
             self.assertEqual(len(self.index[family]), count)
         for orientation in range(4):
             self.assertTrue(any(f'-o{orientation}-' in n for n in self.guards))
-        for theme in range(5):
+        for theme in (0, 2, 3, 4):
             self.assertTrue(any(n.endswith(f'-t{theme}') for n in self.guards))
+        # The ordinary reader case starts with theme 1 and carries the theme probes.
+        self.assertIn('x3-o3-d1-reader', self.guards)
+        self.assertEqual(themes.initial({'id': 'reader'}), 1)
 
     def test_maps_are_additive_with_callers_and_supplements(self):
         maps = [{'source': ['files']}, {'source': ['opds']}]

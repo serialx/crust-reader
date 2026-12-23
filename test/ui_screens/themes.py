@@ -1,12 +1,59 @@
 """C3 theme variants and read-only QEMU observations of the installed metrics."""
+import json
 import re
 import subprocess
 import tempfile
 from pathlib import Path
 
 
+# CrossPointSettings.h: uiTheme = LYRA. A case without uiTheme starts with it.
+DEFAULT = 1
+# The families that a step expands to every theme.
+EXPANDED = """keyboard-layers bookmarks files koreader library-search opds wifi wifi-populated
+general display controls reader-settings reader-text library-settings bluetooth clock status-cache
+fixture-settings-home-button theme-picker home-theme-0 home-theme-1 home-theme-2 home-theme-3
+home-theme-4 fixture-opds-browse fixture-frontlight-mono fixture-frontlight-warm""".split()
+# Their plain case can stand for a theme case, so it carries the same theme probes.
+OBSERVED = {*EXPANDED, 'broken-book', 'reader', 'sleep-overlay-image'}
+# With Grid (4) injected, these send the same bytes and write the same files as with
+# Lyra on a C3. Every reader of the raw value treats both alike there. The other
+# families show or save the value. test_theme_repeats.py checks the readers.
+GRID_AS_LYRA = {'bookmarks', 'broken-book', 'files', 'fixture-opds-browse', 'fixture-settings-home-button',
+                'keyboard-layers', 'koreader', 'library-search', 'opds', 'reader', 'reader-settings',
+                'reader-text', 'sleep-overlay-image'}
+
+
+def run_key(group):
+    """Everything that the group's run depends on. Only the names of the group and its screens stay out."""
+    settings = {'uiTheme': DEFAULT, **group.get('settings', {})}
+    grid = group.get('theme') == 4
+    if grid and group['id'] in GRID_AS_LYRA:
+        settings['uiTheme'], grid = DEFAULT, False
+    # A screen name starts with its group's name in the home-theme family.
+    screens = [dict(s, id=s['id'].removeprefix(group['id'])) for s in group['screens']]
+    rest = {k: v for k, v in group.items() if k not in ('id', 'theme', 'settings', 'screens')}
+    return json.dumps([settings, grid, screens, rest], sort_keys=True)
+
+
+def distinct(groups):
+    """Drop each theme case whose run repeats another case. Plain cases always stay."""
+    groups = list(groups)
+    first = {}
+    for group in sorted(groups, key=lambda g: 'theme' in g):
+        first.setdefault(run_key(group), group)
+    return [g for g in groups if 'theme' not in g or first[run_key(g)] is g]
+
+
 def variants(suite, themes=None):
-    """The normal matrix has a small cross-family sample. Explicit values expand any group."""
+    """The normal matrix has a small cross-family sample without repeats.
+
+    Explicit values expand any group and keep every requested case.
+    """
+    cases = declared(suite, themes)
+    return distinct(cases) if themes is None else list(cases)
+
+
+def declared(suite, themes=None):
     sample = suite['theme_matrix']
     for group in suite['groups']:
         name = group['id']
@@ -25,9 +72,9 @@ def variants(suite, themes=None):
 def initial(group):
     if 'theme' in group:
         return group['theme']
-    if group['id'].startswith('home-theme-'):
-        value = group['settings']['uiTheme']
-        return 1 if value == 4 else value  # The C3 enum loader rejects 4.
+    if group['id'] in OBSERVED:
+        value = group.get('settings', {}).get('uiTheme', DEFAULT)
+        return DEFAULT if value == 4 else value  # The C3 enum loader rejects 4.
     return None
 
 

@@ -284,8 +284,9 @@ Expand themes 0 through 4 for keyboard-layers, bookmarks, files, koreader,
 library-search, opds, wifi, wifi-populated, general, display, controls,
 reader-settings, reader-text, library-settings, bluetooth, clock, status-cache,
 fixture-settings-home-button, theme-picker, home-theme-0 through 4,
-fixture-opds-browse and both fixture-frontlight groups. Use supported
-variants only. Include new families as they are added.
+fixture-opds-browse and both fixture-frontlight groups. Leave out a case that
+[repeats another planned case](../../test/ui_screens/README.md#theme-cases-that-repeat-another-case).
+Use supported variants only. Include new families as they are added.
 
 **Before release or RC.** Run the complete stock matrix, expanded theme
 families and all launch, update, sleep, restart, failure and service

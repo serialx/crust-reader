@@ -4,7 +4,7 @@ import unittest
 
 from capture import HERE
 from contracts import declared_cases
-from themes import instrument, observe
+from themes import declared, instrument, observe, run_key
 
 
 class ThemeTests(unittest.TestCase):
@@ -20,8 +20,10 @@ class ThemeTests(unittest.TestCase):
         for family, groups in sample.items():
             for m in ['x3', 'x4']:
                 for d in [0, 1]:
-                    values = {g['theme'] for g, machine, _, dark in cases.values()
-                              if machine == m and dark == d and g['id'] in groups and 'theme' in g}
+                    # A dropped repeat is covered by the case that stands for it (test_theme_repeats.py).
+                    ran = {run_key(g) for g, machine, _, dark in cases.values() if machine == m and dark == d}
+                    values = {g['theme'] for g in declared(self.suite)
+                              if g['id'] in groups and 'theme' in g and run_key(g) in ran}
                     self.assertEqual(values, set(range(4 if family == 'Settings' else 5)), (family, m, d))
 
     def test_every_group_can_be_selected(self):

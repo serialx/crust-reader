@@ -55,8 +55,8 @@ boards and polarities. These are a separate generation from the original
 ## Coverage
 
 The current suite has 196 groups. Clock runs only on X3 because X4 lacks
-the RTC settings entry. The default matrix has 898 board and polarity cases,
-expanding to 1,306 runs and 2,688 screenshots with orientation variants.
+the RTC settings entry. The default matrix has 858 board and polarity cases,
+expanding to 1,242 runs and 2,520 screenshots with orientation variants.
 Historical counts below describe archived generations.
 
 `screens.json` declares each group, settings, fixture, ordered button sequence,
@@ -554,8 +554,9 @@ deadline floors to whole milliseconds.
 
 ### Theme checks on X3 and X4
 
-The default run adds 180 cases across the families in
-[coverage.json](coverage.json). The extra cases use the same public fixtures,
+The default run adds 116 cases across the families in
+[coverage.json](coverage.json), without [repeats](#theme-cases-that-repeat-another-case).
+The extra cases use the same public fixtures,
 steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
@@ -580,6 +581,29 @@ The ordinary `home-theme-4` checks that path. To exercise the fallback in
 boot reload and requires stored 4 with Lyra metrics. SD failure occurs before
 settings load and runs once per board and polarity. USB and PSRAM Grid need
 separate profiles and remain pending.
+
+#### Theme cases that repeat another case
+
+A case without `uiTheme` starts with 1 (`src/CrossPointSettings.h:351`), so
+`-t1` stages the same state as the ordinary case. In the `home-theme`
+family each `-tN` case also equals one of the other groups. The default matrix
+and `select_cases.py` leave out such a repeat (`distinct` in
+[themes.py](themes.py)). It compares the settings with the default filled in,
+the fixture, the other files, the steps and the injected fault. The ordinary
+case of these families carries the theme probes of the `-t1` case that it
+replaces, so a focused capture of them also needs `--gdb`.
+
+A `-t4` case is left out only for the families in `GRID_AS_LYRA`. There an
+injected 4 sent the same bytes and wrote the same files as 1 on both step 38
+images. Families that show or save the value keep their `-t4` case, and
+`home-theme-4-t4`, `transfer-t4` and the others that remain still check the
+fallback. An explicit `--themes` runs every requested case, repeats included.
+
+`test_theme_repeats.py` runs in the default host lane. It compares the staged
+card and the steps of each dropped case with the case that stands for it. It also
+lists every source line that reads the stored theme, and fails when one is
+added, removed or changed. Then capture the affected families with
+`--themes 1 4`, compare each `-t4` case with its `-t1` case, and update both lists.
 
 `theme-picker` starts with each selectable style 0–3, cancels a moved
 selection, confirms the same choice, changes to the next style, opens and

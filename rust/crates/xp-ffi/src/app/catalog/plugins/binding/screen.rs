@@ -122,6 +122,7 @@ pub(in crate::app) struct View {
     auth_code: Text,
     // renderedTitle, rebuilt by prepare.
     heading: Text,
+    heading_failed: bool,
 }
 
 fn previous(s: &State) -> bool {
@@ -152,6 +153,7 @@ impl View {
             auth_url: Text::default(),
             auth_code: Text::default(),
             heading: Text::default(),
+            heading_failed: false,
         }
     }
     fn catalog_title(&self) -> &[u8] {
@@ -176,6 +178,10 @@ impl Rows for View {
     }
     /// prepareRows: browsingHeaderLabel in the list modes, else catalogTitle.
     fn prepare(&mut self, s: &State) {
+        if s.mode == ERROR {
+            // The error screen can borrow the catalog title directly.
+            return;
+        }
         let list = matches!(s.mode, BROWSING | LIST_PICKER);
         let mut digits = [0u8; 12];
         let mut at = digits.len();
@@ -209,9 +215,7 @@ impl Rows for View {
                 .map(|r| self.lists.text(r.label));
             heading.assign_parts(&[title.unwrap_or(self.catalog_title()), suffix])
         };
-        if result.is_err() {
-            heading.clear();
-        }
+        self.heading_failed = result.is_err();
         self.heading = heading;
     }
     /// rowAt.
@@ -250,7 +254,17 @@ impl Rows for View {
             heading: ptr::null(),
         })
     }
-    fn title(&self, _: &State) -> *const c_char {
+    fn title(&self, state: &State) -> *const c_char {
+        if state.mode == ERROR {
+            return if self.catalog.is_empty() {
+                tr(self.app, STR_PLUGINS)
+            } else {
+                c_text(&self.catalog)
+            };
+        }
+        if self.heading_failed {
+            return tr(self.app, STR_MEMORY_ERROR);
+        }
         c_text(&self.heading)
     }
     /// catalogText.
@@ -727,10 +741,7 @@ impl Catalog {
                 if self.confirm(shell, &n.heading, &n.message, &n.cancel, &n.confirm) {
                     self.pending = Pending::Notice(index);
                 } else {
-                    shell.log(1, b"PCAT", b"OOM: browse-list notice");
-                    if self.visit.lists == 1 {
-                        self.picker(shell);
-                    }
+                    shell.fail(STR_MEMORY_ERROR, b"");
                 }
             }
         }
@@ -787,7 +798,7 @@ impl Catalog {
         ) {
             self.pending = Pending::Removal(removal);
         } else {
-            shell.log(1, b"PCAT", b"OOM: plugin uninstall confirmation");
+            shell.fail(STR_MEMORY_ERROR, b"");
         }
     }
 
@@ -816,7 +827,9 @@ impl Catalog {
                 crate::hal::storage::xp_hal_read_string(services, super::super::README_LIMIT);
             let transfer = (PHYSICAL.readme_done)(storage.as_mut_ptr(), read);
             if !transfer.is_null() {
-                crate::app::definition::xp_app_definition_open_native(transfer.cast());
+                if crate::app::definition::xp_app_definition_open_native(transfer.cast()) == 0 {
+                    shell.fail(STR_MEMORY_ERROR, b"");
+                }
             }
             (PHYSICAL.release_readme)(storage.as_mut_ptr());
         }
@@ -831,7 +844,7 @@ impl Catalog {
                 true
             }
             _ => {
-                shell.log(1, b"PCAT", b"OOM: Plugin Hub installer");
+                shell.fail(STR_MEMORY_ERROR, b"");
                 false
             }
         }
@@ -913,7 +926,7 @@ impl Catalog {
         if pushed {
             self.pending = Pending::Details;
         } else {
-            shell.log(1, b"PCAT", b"OOM: item details");
+            shell.fail(STR_MEMORY_ERROR, b"");
         }
     }
 
@@ -1197,6 +1210,10 @@ impl Screen for Catalog {
         shell.set_mode(if cancelled { BROWSING } else { DONE });
         shell.request(false);
     }
+    fn failed_push(&mut self) {
+        self.pending = Pending::None;
+        self.visit.details = None;
+    }
     fn returned(&mut self, shell: &Shell<Self>, result: Returned<'_>) {
         let Returned::Other(result) = result else {
             return;
@@ -1237,6 +1254,11 @@ impl Screen for Catalog {
                 }
             }
             Pending::Details => {
+                if matches!(result, ActivityResult::Dialog(None)) {
+                    self.failed_push();
+                    shell.fail(STR_MEMORY_ERROR, b"");
+                    return;
+                }
                 let cancelled = !confirmed;
                 let count = self.host.rows.len();
                 if let Return::Download(i) = self.visit.returned(cancelled, count) {

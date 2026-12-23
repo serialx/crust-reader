@@ -17,8 +17,8 @@ mod updates {
 pub mod resources {
     use std::alloc::{GlobalAlloc, Layout, System};
     // app::resources::Text in System memory, outside the meter: the old
-    // fixture lent the server strings without copies, and a status copy
-    // that fails on device is ignored there.
+    // fixture lent the server strings without copies. The shell meters the
+    // two status copies separately so the retry sweep can deny either.
     pub struct Text {
         ptr: *mut u8,
         len: usize,

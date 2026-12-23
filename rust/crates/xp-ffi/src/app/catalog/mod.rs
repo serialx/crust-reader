@@ -21,6 +21,20 @@ mod details;
 mod editor;
 #[cfg(any(test, not(feature = "app-test")))]
 mod plugins;
+/// An empty error buffer selects the static memory translation. A failed
+/// copy must never leave the previous error visible or try another allocation.
+fn error_text(error: &mut Text, id: u16, message: &[u8], detail: &[u8]) {
+    if id == xp_core::i18n::ids::STR_MEMORY_ERROR
+        || if detail.is_empty() {
+            error.assign(message).is_err()
+        } else {
+            error.assign_parts(&[message, b" (", detail, b")"]).is_err()
+        }
+    {
+        error.clear();
+    }
+}
+
 /// The plugin catalog owner (XP_APP_PLUGINS).
 #[cfg(not(feature = "app-test"))]
 pub(super) use plugins::create as plugin_catalog;

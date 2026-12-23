@@ -365,11 +365,7 @@ unsafe impl Host for NativeHost {
 mod replay;
 
 #[inline(never)]
-pub(super) fn create(
-    app: &'static App,
-    descriptor: &Launch,
-    from_opds: bool,
-) -> Option<StableOwner<Keyboard>> {
+pub(super) fn create(app: &'static App, descriptor: &Launch) -> Option<StableOwner<Keyboard>> {
     use super::resources::Text;
     let pending = Pending {
         title: Text::copy(unsafe { descriptor.title.bytes()? }).ok()?,
@@ -384,15 +380,6 @@ pub(super) fn create(
         pending
     };
     let object = NonNull::new(unsafe { xp_keyboard_launch() });
-    // OPDS historically aborts if the native keyboard allocation fails.
-    if from_opds && object.is_none() {
-        #[cfg(not(feature = "app-test"))]
-        unsafe {
-            crate::abort()
-        }
-        #[cfg(feature = "app-test")]
-        panic!("OPDS keyboard allocation failed");
-    }
     Keyboard::try_shell(NativeHost {
         app,
         object: object?,
@@ -402,11 +389,8 @@ pub(super) fn create(
 }
 #[inline(never)]
 pub(super) fn launch(descriptor: &Launch) -> bool {
-    launch_from(descriptor, false)
-}
-pub(super) fn launch_from(descriptor: &Launch, from_opds: bool) -> bool {
     let Some(app) = app() else { return false };
-    let Some(keyboard) = create(app, descriptor, from_opds) else {
+    let Some(keyboard) = create(app, descriptor) else {
         return false;
     };
     app.input.borrow_mut().reset();

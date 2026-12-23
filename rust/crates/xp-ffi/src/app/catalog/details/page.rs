@@ -200,7 +200,7 @@ pub(in crate::app) fn create(app: &'static App, s: Spec<'_>) -> Option<Owner> {
                 size: (0, 0),
                 description_len: s.description.len(),
             }));
-            (&raw mut (*out).accepted).write(Cell::new(false));
+            (&raw mut (*out).accepted).write(Cell::new(Some(false)));
         })
     }
 }
@@ -262,7 +262,7 @@ impl View for Page {
         }
         effect
     }
-    fn description(&self) {
+    fn description(&self) -> bool {
         // XpDefinitionNativeTransfer::Bytes borrows the title and description
         // through the synchronous payload copy. Render only reads these spans.
         #[repr(C)]
@@ -276,7 +276,7 @@ impl View for Page {
             let labels = &*self.labels.get();
             let body = labels.text(ui::DESCRIPTION);
             if *body.data == 0 {
-                return;
+                return true;
             }
             let spans = [labels.text(ui::TITLE), body];
             let mut transfer = Transfer {
@@ -285,15 +285,7 @@ impl View for Page {
                 kind: 2,
                 html: labels.html,
             };
-            if crate::app::definition::xp_app_definition_open_native((&raw mut transfer).cast())
-                == 0
-            {
-                (self.app.epub.log)(
-                    1,
-                    abi::Text::from_bytes(b"DETAILS"),
-                    abi::Text::from_bytes(b"OOM: description viewer"),
-                );
-            }
+            crate::app::definition::xp_app_definition_open_native((&raw mut transfer).cast()) != 0
         }
     }
     #[inline(never)]

@@ -236,12 +236,8 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
         }
         if let Some(reuse) = reuse {
             self.session = unsafe { (PHYSICAL.session)(reuse) };
-            if self.session.is_null() && !reuse {
-                self.shell().log(
-                    1,
-                    b"PCAT",
-                    b"OOM: browse client; using per-request connections",
-                );
+            if self.session.is_null() {
+                self.memory.set(true);
             }
         }
     }

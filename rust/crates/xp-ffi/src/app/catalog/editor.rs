@@ -62,6 +62,7 @@ pub enum Effect {
     Stay,
     Redraw,
     SaveError,
+    MemoryError,
     Finish,
 }
 
@@ -145,7 +146,7 @@ impl Editor {
             },
             input_type: if index == 1 { 2 } else { 0 },
         };
-        if !keyboard::launch_from(&launch, true) {
+        if !keyboard::launch(&launch) {
             return false;
         }
         self.pending.set(Some(index));
@@ -188,7 +189,7 @@ impl Editor {
                 let i = 4 + (index - 4) * 2;
                 let (name, value) = crate::http_transfer::url::header_parts(text);
                 let (Ok(name), Ok(value)) = (Text::copy(name), Text::copy(value)) else {
-                    return Effect::Stay;
+                    return Effect::MemoryError;
                 };
                 self.fields[i] = name;
                 self.fields[i + 1] = value;
@@ -197,7 +198,7 @@ impl Editor {
             _ => return Effect::Stay,
         };
         if !updated {
-            return Effect::Stay;
+            return Effect::MemoryError;
         }
         let existing = (state.new_server == 0).then_some(state.server_index as usize);
         let saved = store.put_fields(existing, |i| self.fields[i].bytes());

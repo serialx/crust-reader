@@ -226,6 +226,25 @@ fn loan_wifi_delivers_only_cancel_status_and_drops_the_mutex_before_return() {
 }
 
 #[test]
+fn failed_auth_picker_allocation_leaves_the_parent_active() {
+    let _serial = super::super::dialog_tests::APP_LOCK.lock().unwrap();
+    let app = kb::wifi_app();
+    kb::wifi_parent(app);
+    state(|s| s.fail_owner = true);
+    assert!(!push_wifi(Child::Auth));
+    assert_eq!(
+        app.navigation.pending_kind(),
+        crate::app::TransitionKind::None
+    );
+    assert!(matches!(app.navigation.current(), Some(Target::Legacy(_))));
+    assert_eq!(
+        state(|s| s.events.clone()),
+        vec!["mutex_create", "mutex_drop"]
+    );
+    super::super::dialog_tests::drop_app();
+}
+
+#[test]
 fn sync_wifi_projects_only_the_cancel_bit_after_a_direct_push() {
     let _serial = super::super::dialog_tests::APP_LOCK.lock().unwrap();
     for connected in [false, true] {

@@ -477,8 +477,8 @@ fn publication_is_owned_until_return_and_cover_removed_once() {
             assert_eq!(path.unwrap().bytes(), b"cover.png");
             accepted.is_some()
         });
-        assert_eq!(b.client.calls, ["free rows", "free fonts", "publication 2"]);
         if let Some(ok) = accepted {
+            assert_eq!(b.client.calls, ["free rows", "free fonts", "publication 2"]);
             assert_eq!(route, Stay);
             assert_eq!(
                 b.returned(!ok),
@@ -491,7 +491,10 @@ fn publication_is_owned_until_return_and_cover_removed_once() {
             assert_eq!(b.client.calls.last().unwrap(), "cleanup");
             assert_eq!(b.returned(false), Return::Stay);
         } else {
-            assert_eq!(route, Browse)
+            assert_eq!(route, Failed);
+            assert_eq!(m.state.mode, ERROR);
+            assert_eq!(b.client.calls.last().unwrap(), "cleanup");
+            assert_eq!(b.returned(false), Return::Stay);
         }
         b.exit();
         assert_eq!(b.client.calls.iter().filter(|c| *c == "cleanup").count(), 1);
@@ -915,8 +918,10 @@ fn details_description_stays_open_and_only_confirmation_acquires() {
                 .update(&input, None, &utility::Feedback::default())
                 .navigation
         }
-        fn description(&self) {
-            self.0.borrow_mut().push("description")
+        fn description(&self) -> bool {
+            let copied = Text::copy(b"description").is_ok();
+            self.0.borrow_mut().push("description");
+            copied
         }
         fn render(&self, _: &mut abi::RenderToken) -> bool {
             true
@@ -952,20 +957,23 @@ fn details_description_stays_open_and_only_confirmation_acquires() {
         }
         fn returned(&self, _: &App, result: ActivityResult) {
             assert!(!keyboard_tests::wifi_locked());
-            self.0
-                .borrow_mut()
-                .push(if details::cancelled(result).unwrap() {
-                    "cancel"
-                } else {
-                    "accept"
-                });
+            self.0.borrow_mut().push(match details::cancelled(result) {
+                Some(true) => "cancel",
+                Some(false) => "accept",
+                None => "memory",
+            });
         }
     }
     let _serial = dialog_tests::APP_LOCK.lock().unwrap();
     let app = keyboard_tests::build_app();
     let log = Log::default();
     app.replace(unsafe { Owner::session(|p: *mut Parent| p.write(Parent(log.clone()))) }.unwrap());
-    for (key, expected) in [(model::BACK, "cancel"), (model::CONFIRM, "accept")] {
+    use super::super::home_test_allocator::{arm, disarm};
+    for (key, expected) in [
+        (model::BACK, "cancel"),
+        (model::CONFIRM, "accept"),
+        (0, "memory"),
+    ] {
         let mut state = utility::State {
             kind: utility::Screen::Details as u8,
             ..Default::default()
@@ -977,6 +985,9 @@ fn details_description_stays_open_and_only_confirmation_acquires() {
             panic!()
         };
         for released in [model::RIGHT, key] {
+            if key == 0 {
+                arm(0);
+            }
             unsafe { target.as_ref() }.input(
                 app,
                 Input {
@@ -984,6 +995,11 @@ fn details_description_stays_open_and_only_confirmation_acquires() {
                     ..Default::default()
                 },
             );
+            if key == 0 {
+                assert!(disarm().1);
+                assert_eq!(app.navigation.pending_kind(), TransitionKind::Pop);
+                break;
+            }
             if released == model::RIGHT {
                 assert_eq!(app.navigation.pending_kind(), TransitionKind::None)
             }
@@ -1065,4 +1081,105 @@ fn model_lock_does_not_span_sd_tls_or_child_push() {
     b.client.fail = true;
     assert_eq!(b.browse(&mut lock), Err(401));
     assert_eq!(lock.model.state.mode, ERROR);
+}
+
+#[test]
+fn details_owner_denial_releases_the_cover_and_allows_another_visit() {
+    use super::super::home_test_allocator::{arm, disarm};
+    use xp_core::i18n::ids::STR_MEMORY_ERROR;
+    struct Denied;
+    impl details::View for Denied {
+        fn enter(&self) {
+            unreachable!()
+        }
+        fn exit(&self) {
+            unreachable!()
+        }
+        fn description(&self) -> bool {
+            unreachable!()
+        }
+        fn render(&self, _: &mut abi::RenderToken) -> bool {
+            unreachable!()
+        }
+        fn update(&self, _: Input) -> xp_ui::model::Effect {
+            unreachable!()
+        }
+    }
+    let _serial = dialog_tests::APP_LOCK.lock().unwrap();
+    let app = keyboard_tests::build_app();
+    let deny_owner = || {
+        arm(0);
+        let pushed = details::push(app, Denied);
+        assert!(disarm().1);
+        assert!(!pushed);
+        assert_eq!(
+            app.navigation.pending_kind(),
+            crate::app::TransitionKind::None
+        );
+        pushed
+    };
+    let mut b = browser::Browser::new(Client::default(), text("base"));
+    let mut model = Model::<u32>::new(State::new(BROWSER, -1, 0));
+    assert_eq!(
+        b.details(&mut model, 2, |_, _| deny_owner()),
+        browser::Route::Failed
+    );
+    assert_eq!(model.state.mode, ERROR);
+    assert_eq!(b.client.calls.last().unwrap(), "cleanup");
+    assert_eq!(b.returned(false), Return::Stay);
+    assert_eq!(b.details(&mut model, 2, |_, _| true), browser::Route::Stay);
+    assert_eq!(b.returned(true), Return::Reload);
+    let mut plugin = plugins::Plugins::default();
+    assert!(!plugin.details(0, 1, deny_owner));
+    assert_eq!(plugin.returned(false, 1), Return::Stay);
+    assert!(plugin.details(0, 1, || true));
+    assert_eq!(plugin.returned(true, 1), Return::Stay);
+    dialog_tests::drop_app();
+
+    for id in [STR_MEMORY_ERROR, 0] {
+        for detail in [&b""[..], b"extra"] {
+            let mut message = text("old");
+            arm(0);
+            error_text(&mut message, id, b"Memory error", detail);
+            assert_eq!(disarm().1, id != STR_MEMORY_ERROR);
+            assert!(message.is_empty());
+        }
+    }
+}
+
+#[test]
+fn server_editor_does_not_save_partial_fields_on_allocation_failure() {
+    use super::super::home_test_allocator::{arm, disarm};
+    let mut store = servers(b"");
+    let mut state = State::new(EDITOR, -1, 0);
+    let mut editor = Editor::enter(&mut state, &store.vector).unwrap();
+    for (row, skip) in [(0, 0), (4, 0), (4, 1)] {
+        arm(skip);
+        let effect = editor.edit(&mut state, &mut store, row, b"example: value");
+        assert!(disarm().1);
+        assert_eq!(effect, Effect::MemoryError);
+        assert!(editor.prefill(row, false).unwrap().is_empty());
+        assert_eq!(store.vector.count(), 0);
+    }
+}
+
+#[test]
+fn server_editor_rejects_partial_entry_and_keyboard_prefill() {
+    use super::super::home_test_allocator::{arm, disarm};
+    let mut store = servers(br#"{"servers":[{"name":"one","url":"https://fixture"}]}"#);
+    store.reload();
+    for skip in 0..2 {
+        let mut state = State::new(EDITOR, 0, 0);
+        arm(skip);
+        let editor = Editor::enter(&mut state, &store.vector);
+        assert!(disarm().1);
+        assert!(editor.is_none());
+    }
+    let mut state = State::new(EDITOR, 0, 0);
+    let editor = Editor::enter(&mut state, &store.vector).unwrap();
+    arm(0);
+    let initial = editor.prefill(0, false);
+    assert!(disarm().1);
+    assert!(initial.is_none());
+    assert_eq!(editor.prefill(0, false).unwrap().bytes(), b"one");
 }

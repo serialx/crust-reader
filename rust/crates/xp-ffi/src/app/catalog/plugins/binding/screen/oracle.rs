@@ -81,7 +81,21 @@ fn lists() -> Option<Group> {
 
 /// Applies one fixture in `enter`. False for an unknown case, so the
 /// caller continues with a normal visit.
-pub(super) fn stage(_: &mut Catalog, shell: &Shell<Catalog>, case: u8) -> bool {
+pub(super) fn stage(catalog: &mut Catalog, shell: &Shell<Catalog>, case: u8) -> bool {
+    // The emulator selects case 13 at xp_plugin_oracle_launch. Unlike the
+    // paint-only list it needs a real item for Confirm to open Details.
+    if case == 13 {
+        let host = &mut catalog.host;
+        let raw = br#"{"browse":{"url":"fixture","items":"rows","fields":{"version":"version"}}}"#;
+        host.doc = Document::parse(raw, b"", &host.vars);
+        let mut item = ItemRow::default();
+        item.row.fields[0] = STATUS.to_vec();
+        host.rows.push(item);
+        shell.set_mode(BROWSING);
+        catalog.show(shell, None, ITEMS);
+        shell.request(false);
+        return true;
+    }
     let mode = match case {
         BROWSE | XML_CASE | EMPTY => BROWSING,
         LISTS_CASE => LIST_PICKER,

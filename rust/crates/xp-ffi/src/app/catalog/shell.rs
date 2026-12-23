@@ -155,7 +155,11 @@ pub(in crate::app) trait Screen: Sized + 'static {
         self.browse(shell)
     }
     /// Keyboard prefill when search opens.
-    fn search_prefill(&self, _out: &mut Text) {}
+    fn search_prefill(&self, _out: &mut Text) -> bool {
+        true
+    }
+    /// Navigation dropped a queued child before it could enter.
+    fn failed_push(&mut self) {}
     /// performSearch; called for every confirmed search, also when empty.
     fn search(&mut self, _shell: &Shell<Self>, _query: &[u8]) {}
     /// downloadFinished(cancelled) from `Shell::finish_download`.
@@ -416,19 +420,13 @@ impl<S: Screen> Shell<S> {
         {
             let _visit = self.visit();
             self.model.with(|m| m.state.set_mode(ERROR));
-            let message = self.translate(message).to_bytes();
-            let error = &mut self.texts().error;
-            let _ = if detail.is_empty() {
-                error.assign(message)
-            } else {
-                error.assign_parts(&[message, b" (", detail, b")"])
-            };
+            let translated = self.translate(message).to_bytes();
+            super::error_text(&mut self.texts().error, message, translated, detail);
         }
         self.request(false)
     }
     /// beginLoading: LOADING with STR_LOADING, immediate redraw. False when
-    /// the status text could not be copied (the plugin catalog then shows
-    /// STR_MEMORY_ERROR; OPDS keeps the previous status line).
+    /// the status text could not be copied.
     pub(in crate::app) fn begin_loading(&self) -> bool {
         let copied = {
             let _visit = self.visit();
@@ -449,6 +447,10 @@ impl<S: Screen> Shell<S> {
     }
     pub(in crate::app) fn set_status_id(&self, id: u16) -> bool {
         self.set_status(self.translate(id).to_bytes())
+    }
+    /// A failed sign-in status copy must also stop the download retry.
+    pub(in crate::app) fn status_failed(&self) -> bool {
+        self.state(|s| s.mode == ERROR)
     }
     /// Copy of the status line, to restore it after a sign-in.
     pub(in crate::app) fn status(&self, out: &mut Text) -> bool {
@@ -501,7 +503,10 @@ impl<S: Screen> Shell<S> {
     /// launchSearch with Screen::search_prefill.
     pub(in crate::app) fn launch_search(&self) {
         let mut initial = Text::default();
-        self.screen().search_prefill(&mut initial);
+        if !self.screen().search_prefill(&mut initial) {
+            self.fail(STR_MEMORY_ERROR, b"");
+            return;
+        }
         let launched = unsafe {
             let title = self.app.resources.translate(STR_SEARCH);
             let launch = keyboard::Launch {
@@ -510,7 +515,7 @@ impl<S: Screen> Shell<S> {
                 maximum: 0,
                 input_type: 0,
             };
-            keyboard::launch_from(&launch, false)
+            keyboard::launch(&launch)
         };
         if self.transition(Event::KeyboardAllocated(launched)) != Command::Push {
             self.log_error(b"OOM: search keyboard");
@@ -623,15 +628,12 @@ impl<S: Screen> Shell<S> {
         let Ok(initial) = Text::copy(launch.initial) else {
             return false;
         };
-        let pushed = keyboard::launch_from(
-            &keyboard::Launch {
-                title: title.wire(),
-                initial: initial.wire(),
-                maximum: launch.maximum.into(),
-                input_type: u8::from(launch.password).into(),
-            },
-            false,
-        );
+        let pushed = keyboard::launch(&keyboard::Launch {
+            title: title.wire(),
+            initial: initial.wire(),
+            maximum: launch.maximum.into(),
+            input_type: u8::from(launch.password).into(),
+        });
         if pushed {
             self.child.set(Child::Screen);
         }
@@ -645,7 +647,7 @@ impl<S: Screen> Shell<S> {
     /// onGoHome().
     pub(in crate::app) fn go_home(&self) {
         if !self.app.go_home(0, false) {
-            self.log_error(b"OOM: Home activity");
+            self.fail(STR_MEMORY_ERROR, b"");
         }
     }
     pub(in crate::app) fn now(&self) -> u32 {
@@ -905,6 +907,7 @@ impl<S: Screen> Shell<S> {
         let texts = self.texts();
         match h {
             handle::STATUS => texts.status.wire().data.cast(),
+            handle::ERROR if texts.error.is_empty() => self.translate(STR_MEMORY_ERROR).as_ptr(),
             handle::ERROR => texts.error.wire().data.cast(),
             handle::BYTES => {
                 format_bytes(&mut texts.bytes, state.progress);
@@ -1125,6 +1128,8 @@ impl<S: Screen> Session for Shell<S> {
     }
     fn failed_push(&self) {
         self.child.set(Child::None);
+        self.screen().failed_push();
+        self.fail(STR_MEMORY_ERROR, b"");
     }
 }
 

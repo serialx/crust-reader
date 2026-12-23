@@ -108,11 +108,26 @@ impl<S: Screen> Shell<S> {
     // fault sweep which faults land inside that sign-in.
     pub fn status(&self, out: &mut Text) -> bool {
         unsafe { signIn(true) };
-        out.assign(self.status.borrow().bytes()).is_ok()
+        let line = self.status.borrow();
+        Self::copy_status(out, line.bytes())
     }
-    pub fn set_status(&self, text: &[u8]) {
+    pub fn set_status(&self, text: &[u8]) -> bool {
+        let mut line = self.status.borrow_mut();
+        if line.bytes().is_empty() {
+            // Fixture setup, before the retry begins.
+            return line.assign(text).is_ok();
+        }
+        let copied = Self::copy_status(&mut line, text);
         unsafe { signIn(false) };
-        let _ = self.status.borrow_mut().assign(text);
+        copied
+    }
+    fn copy_status(line: &mut Text, text: &[u8]) -> bool {
+        // Text in this fixture uses System. Exercise the fallible device
+        // allocation (including the terminator) under the sweep allocator.
+        Vec::<u8>::new().try_reserve_exact(text.len() + 1).is_ok() && line.assign(text).is_ok()
+    }
+    pub fn status_failed(&self) -> bool {
+        false
     }
     pub fn status_is(&self, text: &[u8]) -> bool {
         self.status.borrow().bytes() == text

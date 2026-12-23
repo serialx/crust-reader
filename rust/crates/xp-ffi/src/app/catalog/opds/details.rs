@@ -1,6 +1,6 @@
 //! Publication metadata and acquisition target retained by the OPDS browser.
 use super::*;
-use crate::opds::{json::Publication, Arena};
+use crate::opds::{json::Publication, Arena, Error};
 
 /// The retained entry: what the details page acquires (detailBook).
 pub(super) struct Book {
@@ -95,13 +95,23 @@ impl Opds {
             shell.fail(STR_MEMORY_ERROR, b"");
             return;
         };
-        shell.begin_loading();
+        if !shell.begin_loading() {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return;
+        }
         // A loading repaint can still be using the SD font caches.
         self.release(shell);
         shell.release_font_caches();
 
         let publication = if have_self {
-            self.publication(&doc_url)
+            match self.publication(&doc_url) {
+                Ok(p) if !p.entry.title.is_empty() => Some(p),
+                Err(Error::Allocation) => {
+                    shell.fail(STR_MEMORY_ERROR, b"");
+                    return;
+                }
+                _ => None,
+            }
         } else {
             None
         };
@@ -149,9 +159,16 @@ impl Opds {
             book.purchase = entry.purchase;
         }
         let cover_base = if have_self { &doc_url } else { &feed_url };
-        self.load_cover(cover_base, &publication.entry.cover_href);
+        if self
+            .load_cover(cover_base, &publication.entry.cover_href)
+            .is_none()
+        {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return;
+        }
 
         let Some(info) = info(&publication) else {
+            self.remove_cover();
             shell.fail(STR_MEMORY_ERROR, b"");
             return;
         };
@@ -181,6 +198,7 @@ impl Opds {
             Text::copy(native::bytes(title)).ok()
         });
         let Some(header) = header else {
+            self.remove_cover();
             shell.fail(STR_MEMORY_ERROR, b"");
             return;
         };
@@ -206,7 +224,8 @@ impl Opds {
         });
         if !pushed {
             log(Log::DetailsMemory, ptr::null(), ptr::null(), 0);
-            self.start(shell);
+            self.remove_cover();
+            shell.fail(STR_MEMORY_ERROR, b"");
             return;
         }
         self.book = Some(book);
@@ -234,26 +253,20 @@ impl Opds {
         Some(p)
     }
 
-    /// loadDetailCover.
-    /// fetchPublication: a titled document, or None for the list row.
+    /// fetchPublication. Only non-memory errors can use the list row.
     /// Out of line so the parser state is gone before the cover download.
     #[inline(never)]
-    fn publication(&mut self, url: &[u8]) -> Option<Publication> {
-        self.client()
-            .publication(url)
-            .ok()
-            .filter(|p| !p.entry.title.is_empty())
+    fn publication(&mut self, url: &[u8]) -> Result<Publication, Error> {
+        self.client().publication(url)
     }
 
     #[inline(never)]
-    fn load_cover(&mut self, base: &[u8], href: &[u8]) {
+    fn load_cover(&mut self, base: &[u8], href: &[u8]) -> Option<()> {
         self.remove_cover();
         if href.is_empty() {
-            return;
+            return Some(());
         }
-        let Some(url) = self.resolve(base, href) else {
-            return;
-        };
+        let url = self.resolve(base, href)?;
         let png = url
             .windows(4)
             .any(|w| w.eq_ignore_ascii_case(b".png") && w[0] == b'.');
@@ -264,16 +277,14 @@ impl Opds {
         };
         if free_heap() < 40_000 {
             log(Log::CoverHeap, ptr::null(), ptr::null(), 0);
-            return;
+            return Some(());
         }
-        let Ok(path) = Text::copy(tmp) else {
-            return;
-        };
+        let path = Text::copy(tmp).ok()?;
         let result = http_opds::download_cover(self.client(), &url, path.bytes());
         let code = match result {
             Ok(0) => {
                 self.cover = path;
-                return;
+                return Some(());
             }
             Ok(code) => code as i32,
             Err(_) => 2,
@@ -285,14 +296,13 @@ impl Opds {
                 (IO.remove)(p);
             }
         }
+        (!matches!(result, Err(Error::Allocation))).then_some(())
     }
 
     /// The details page returned.
     #[inline(never)]
     pub(super) fn details_returned(&mut self, shell: &Shell<Self>, result: ActivityResult) {
-        let Some(cancelled) = crate::app::catalog::details::cancelled(result) else {
-            return;
-        };
+        let cancelled = crate::app::catalog::details::cancelled(result);
         let Some(book) = self.book.take() else {
             return;
         };
@@ -300,10 +310,10 @@ impl Opds {
             self.cover.clear();
         }
         self.remove_cover();
-        if cancelled {
-            self.start(shell);
-        } else {
-            self.download_book(shell, book);
+        match cancelled {
+            Some(true) => self.start(shell),
+            Some(false) => self.download_book(shell, book),
+            None => shell.fail(STR_MEMORY_ERROR, b""),
         }
     }
 }

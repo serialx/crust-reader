@@ -606,10 +606,7 @@ impl App {
         }
         #[cfg(not(feature = "app-test"))]
         if launch.kind == abi::OPDS {
-            return catalog::opds::create(
-                unsafe { launch.value.opds_server },
-                launch.from_opds != 0,
-            );
+            return catalog::opds::create(unsafe { launch.value.opds_server });
         }
         #[cfg(not(feature = "app-test"))]
         if launch.kind == abi::PLUGINS {
@@ -1186,6 +1183,7 @@ impl Services<Owner> for App {
             runtime: self.runtime,
         }
     }
+    #[inline(never)]
     fn before_screen_change(&self, reader: bool) -> bool {
         unsafe { self.runtime.ble_before_screen_change(u8::from(reader)) != 0 }
     }
@@ -1526,6 +1524,10 @@ impl Services<Owner> for App {
     }
     fn stack_allocation_failed(&self) {
         match self.navigation.current() {
+            #[cfg(not(feature = "app-test"))]
+            Some(Target::KoSettings(s)) => unsafe { s.as_ref() }.failed_push(),
+            #[cfg(not(feature = "app-test"))]
+            Some(Target::ManualSync(s)) => unsafe { s.as_ref() }.failed_push(),
             Some(Target::Epub(epub)) => unsafe { epub.as_ref().child_install_failed() },
             Some(Target::ReaderChild {
                 child: child @ ChildTarget::Lookup(_),

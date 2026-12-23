@@ -1424,10 +1424,9 @@ att["edges"].append(dict(caller=error, callee=log["function"], kind="keyboard al
 proof["keyboard log"] = dict(slot=log, instructions=load[0])
 base = "o5a-keyboard-construction-"
 old = routes[base + "1"]["segments"]
-shared = launch + "_from"
 proof["keyboard launch"] = [instruction_edge(a, b) for a, b in
-                            ((launch, shared), (opds_input[-1], shared), (shared, create))]
-prefix = old[:old.index(launch)+1] + [shared, create]
+                            ((opds_input[-1], launch), (launch, create))]
+prefix = old[:old.index(launch)+1] + [create]
 physical = prefix + [hardware, make]
 mutex = physical + ["xQueueCreateMutexStatic"]
 heap = routes["r3-create-owner-allocate"]["segments"]
@@ -1476,7 +1475,7 @@ for label, row in routes.items():
         chain[:] = prefix + ["xp_keyboard_release_launch"]
     elif "KeyboardEntryActivity::viewLayout() const" in chain:
         chain[chain.index("KeyboardEntryActivity::viewLayout() const")] = "KeyboardEntryActivity::viewLayout()"
-# OPDS passes its own allocation policy to the same Rust constructor.
+# OPDS now uses the same fallible keyboard launch as bookmarks.
 # Route 20 is the later mutex acquisition on entry, common to both callers.
 for label, row in list(routes.items()):
     if label.startswith(base):
@@ -1484,7 +1483,7 @@ for label, row in list(routes.items()):
         if label == base + "20":
             assert path == replacement[20]
         else:
-            path = opds_input + path[path.index(shared):]
+            path = opds_input + path[path.index(launch):]
         key = label.replace("o5a-", "opds-")
         assert key not in routes
         routes[key] = dict(task="loop", segments=path.copy(), notes="OPDS " + key)

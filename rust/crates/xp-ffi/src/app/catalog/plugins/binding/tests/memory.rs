@@ -378,3 +378,30 @@ fn single_steps_show_the_memory_error() {
     assert_eq!(h.settle(Action::Stay), Action::Memory);
     assert_eq!(h.settle(Action::Stay), Action::Stay);
 }
+
+#[test]
+fn session_denial_and_details_lookup_do_not_become_empty_results() {
+    for reuse in [true, false] {
+        let mut h = card("browse");
+        arm(0);
+        h.open_session(reuse);
+        assert_eq!(disarm(), (0, true));
+        assert!(h.io.session.is_none());
+        assert_eq!(h.settle(Action::Stay), Action::Memory);
+        assert_eq!(h.settle(Action::Stay), Action::Stay);
+    }
+    let mut host = card("browse");
+    let mut visit = Plugins::default();
+    let mut state = State::new(PLUGINS, -1, 0);
+    assert_eq!(
+        open(&mut host, &mut visit, &mut state).unwrap(),
+        Action::Fetch(1)
+    );
+    fetch(&mut host, &mut visit, &mut state).unwrap();
+    arm(0);
+    let _ = host.details(0);
+    assert_eq!(disarm(), (0, true));
+    assert_eq!(host.settle(Action::Error), Action::Memory);
+    assert!(host.details(0).is_some());
+    assert!(!host.take_memory());
+}

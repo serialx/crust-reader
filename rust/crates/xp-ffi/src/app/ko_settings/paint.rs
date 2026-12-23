@@ -224,9 +224,16 @@ impl Editor {
     #[inline(never)]
     unsafe fn build(&self, bands: Io) -> bool {
         let frame = self.frame.get();
-        (*frame).snapshot = self.model.with(|m| m.state);
+        let memory_row = self.model.with(|m| {
+            (*frame).snapshot = m.state;
+            m.memory_row
+        });
         if !(*frame).rows(self.app) {
             return false;
+        }
+        if let Some(row) = memory_row {
+            (*frame).rows[usize::from(row)].value =
+                host(self.raw()).translate(STR_MEMORY_ERROR).as_ptr();
         }
         let layout = &mut (*frame).layout;
         NativeHost { app: self.app }.layout(layout);

@@ -384,19 +384,20 @@ pub(super) fn sync_child() -> Option<super::Owner> {
 }
 
 pub(crate) fn push_sync_wifi() {
-    push_wifi(Child::Sync)
+    push_wifi(Child::Sync);
 }
 #[cfg(not(feature = "app-test"))]
-pub(in crate::app) fn push_auth_wifi() {
+pub(in crate::app) fn push_auth_wifi() -> bool {
     push_wifi(Child::Auth)
 }
-fn push_wifi(child: Child) {
-    let Some(app) = app() else { return };
+fn push_wifi(child: Child) -> bool {
+    let Some(app) = app() else { return false };
     let Some(owner) = direct_child(child) else {
-        return;
+        return false;
     };
     app.input.borrow_mut().reset();
     app.navigation.queue(Transition::Push(owner));
+    true
 }
 
 #[inline(never)]

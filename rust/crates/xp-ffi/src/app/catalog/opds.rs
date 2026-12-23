@@ -59,16 +59,19 @@ fn free_heap() -> usize {
 }
 
 // The client's status hook has no context. One browser exists at a time;
-// enter publishes it and exit withdraws it before the shell is released.
+// Client setup publishes it and exit withdraws it before the shell is released.
 static ACTIVE: AtomicPtr<Shell<Opds>> = AtomicPtr::new(ptr::null_mut());
 /// onClientStatus.
 fn phase(phase: Phase) {
     let shell = ACTIVE.load(Ordering::Acquire);
     if let Some(shell) = unsafe { shell.as_ref() } {
-        shell.set_status_id(match phase {
+        if !shell.set_status_id(match phase {
             Phase::SigningIn => STR_OPDS_SIGNING_IN,
             Phase::Retrying => STR_LOADING,
-        });
+        }) {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return;
+        }
         shell.request(true);
     }
 }
@@ -281,26 +284,13 @@ fn copy_field(index: usize, field: u32) -> Option<Text> {
     Text::copy(unsafe { crate::settings::opds::slice(bytes) }).ok()
 }
 
-/// App::create(OPDS): recheck the index, then copy the server. The picker's
-/// launch keeps the aborting construction of make_unique. Out of line so the
-/// browser's construction frame is not part of every App::create.
+/// Recheck the index before copying the selected server.
 #[inline(never)]
-pub(in crate::app) fn create(index: u32, aborting: bool) -> Option<Owner> {
-    extern "C" {
-        fn abort() -> !;
-    }
+pub(in crate::app) fn create(index: u32) -> Option<Owner> {
     let index = index as usize;
     if index >= unsafe { (SERVERS.count)() } {
         return None;
     }
-    let owner = build(index);
-    if owner.is_none() && aborting {
-        unsafe { abort() }
-    }
-    owner
-}
-
-fn build(index: usize) -> Option<Owner> {
     let field = |f| copy_field(index, f);
     let account = Account {
         name: field(0)?,
@@ -355,7 +345,7 @@ impl Opds {
 
     /// Configure the client for this server (onEnter). The OPDS HTTP client
     /// block is allocated here; a failure leaves the browser on its error.
-    fn connect(&mut self) -> bool {
+    fn connect(&mut self, shell: &Shell<Self>) -> bool {
         let Some(headers) = self.account.headers() else {
             return false;
         };
@@ -384,7 +374,9 @@ impl Opds {
         else {
             return false;
         };
+        // Publish only a fully configured client, including on Retry.
         self.client = Some(client);
+        ACTIVE.store(ptr::from_ref(shell).cast_mut(), Ordering::Release);
         true
     }
 
@@ -400,25 +392,27 @@ impl Opds {
     fn start(&mut self, shell: &Shell<Self>) {
         self.release(shell);
         shell.close_routing(true);
-        shell.begin_loading();
+        if !shell.begin_loading() {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return;
+        }
         self.fetch(shell);
     }
 
     /// setSearchQuery.
-    fn set_query(&mut self, shell: &Shell<Self>, query: Text) {
-        shell.rows(|page, _| {
-            let quoted = if query.is_empty() {
-                Text::default()
-            } else {
-                let mut t = Text::default();
-                // A failed copy shows no search title, as an empty query does.
-                let _ =
-                    t.assign_parts(&["\u{201c}".as_bytes(), query.bytes(), "\u{201d}".as_bytes()]);
-                t
-            };
-            page.search_title = quoted;
-        });
+    fn set_query(&mut self, shell: &Shell<Self>, query: Text) -> bool {
+        let mut quoted = Text::default();
+        if !query.is_empty()
+            && quoted
+                .assign_parts(&["“".as_bytes(), query.bytes(), "”".as_bytes()])
+                .is_err()
+        {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return false;
+        }
+        shell.rows(|page, _| page.search_title = quoted);
         self.current.query = query;
+        true
     }
 
     /// fetchFeed(currentPath).
@@ -436,7 +430,12 @@ impl Opds {
             client, account, ..
         } = self;
         let client = client.as_mut().expect("client exists after enter");
-        match requests::fetch(client, account, &url) {
+        let result = requests::fetch(client, account, &url);
+        // A status callback can fail during the request.
+        if shell.status_failed() {
+            return;
+        }
+        match result {
             Ok(feed) => self.show(shell, feed),
             Err(failure) => self.fetch_failed(shell, failure),
         }
@@ -446,6 +445,7 @@ impl Opds {
     fn fetch_failed(&mut self, shell: &Shell<Self>, failure: Failure) {
         let http = &self.client().http;
         let message = match failure {
+            Failure::Allocation => STR_MEMORY_ERROR,
             Failure::CredentialsMissing => STR_SET_CREDENTIALS_FIRST,
             Failure::AuthFailed if http.last_redirected => STR_FEED_REDIRECTED,
             Failure::AuthFailed => STR_OPDS_AUTH_FAILED,
@@ -495,7 +495,10 @@ impl Opds {
             shell.fail(STR_MEMORY_ERROR, b"");
             return;
         };
-        let notice = notice(&feed);
+        let Some(notice) = notice(&feed) else {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return;
+        };
         let root = self.history.is_empty();
         if install(&mut feed, root).is_err() {
             shell.fail(STR_MEMORY_ERROR, b"");
@@ -565,8 +568,9 @@ impl Opds {
             },
         );
         self.history.push(previous);
-        self.set_query(shell, query);
-        self.start(shell);
+        if self.set_query(shell, query) {
+            self.start(shell);
+        }
     }
 
     /// downloadDestination.
@@ -635,9 +639,9 @@ fn install(feed: &mut Feed, root: bool) -> Result<(), crate::opds::Error> {
 
 /// OpdsTruncationNotice::text with an 80-byte buffer, computed once from
 /// the entry count before facets and account rows are appended.
-fn notice(feed: &Feed) -> Notice {
+fn notice(feed: &Feed) -> Option<Notice> {
     if !feed.truncated() {
-        return Notice::None;
+        return Some(Notice::None);
     }
     let shown = feed.entries.len();
     let total = feed.truncated_entry_total();
@@ -645,15 +649,11 @@ fn notice(feed: &Feed) -> Notice {
         let mut out = Vec::new();
         let format = tr_bytes(STR_OPDS_FEED_ENTRY_LIMIT_FORMAT);
         let values = [shown as u32 as i64, total as u32 as i64];
-        if let Ok(n) = browse::format_numbers(format, &values, 80, &mut out) {
-            if n < 80 {
-                if let Ok(text) = Text::copy(&out) {
-                    return Notice::Count(text);
-                }
-            }
+        if browse::format_numbers(format, &values, 80, &mut out).ok()? < 80 {
+            return Some(Notice::Count(Text::copy(&out).ok()?));
         }
     }
-    Notice::Generic
+    Some(Notice::Generic)
 }
 
 #[no_mangle]
@@ -677,19 +677,21 @@ impl Screen for Opds {
     /// onEnter.
     #[inline(never)]
     fn enter(&mut self, shell: &Shell<Self>) {
-        ACTIVE.store(ptr::from_ref(shell).cast_mut(), Ordering::Release);
         #[cfg(feature = "ui-oracle")]
         if let Some(case) = shell.staged() {
             if oracle::stage(self, shell, case) {
                 return;
             }
         }
-        if !self.connect() {
+        if !self.connect(shell) {
             shell.fail(STR_MEMORY_ERROR, b"");
             return;
         }
         shell.set_mode(CHECK_WIFI);
-        shell.set_status_id(STR_CHECKING_WIFI);
+        if !shell.set_status_id(STR_CHECKING_WIFI) {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return;
+        }
         shell.check_wifi(false);
     }
     /// onExit.
@@ -733,8 +735,9 @@ impl Screen for Opds {
         }
         let previous = self.history.pop().unwrap_or_default();
         self.current.path = previous.path;
-        self.set_query(shell, previous.query);
-        self.start(shell);
+        if self.set_query(shell, previous.query) {
+            self.start(shell);
+        }
     }
     /// catalogEffect: the page links.
     #[inline(never)]
@@ -754,11 +757,19 @@ impl Screen for Opds {
     }
     #[inline(never)]
     fn browse(&mut self, shell: &Shell<Self>) {
+        if self.client.is_none() && !self.connect(shell) {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return;
+        }
         self.start(shell);
     }
-    fn search_prefill(&self, out: &mut Text) {
-        // A failed copy opens an empty keyboard.
-        let _ = out.assign(self.current.query.bytes());
+    fn failed_push(&mut self) {
+        self.book = None;
+        self.lcp = None;
+        self.remove_cover();
+    }
+    fn search_prefill(&self, out: &mut Text) -> bool {
+        out.assign(self.current.query.bytes()).is_ok()
     }
     /// performSearch.
     #[inline(never)]
@@ -768,7 +779,10 @@ impl Screen for Opds {
             shell.request(false);
             return;
         }
-        shell.begin_loading();
+        if !shell.begin_loading() {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return;
+        }
         // The description GET and URL work return before the feed fetch,
         // so their frame is not live under the HTTP engine.
         // The URL stays allocated until the fetch ends, as before the split.
@@ -799,12 +813,12 @@ impl Opds {
     /// Returns the search URL, or None after reporting a failure.
     #[inline(never)]
     fn prepare_search(&mut self, shell: &Shell<Self>, query: &[u8]) -> Option<Vec<u8>> {
-        if !self.ensure_template() {
-            shell.fail(STR_FETCH_FEED_FAILED, b"");
+        if let Err(message) = self.ensure_template() {
+            shell.fail(message, b"");
             return None;
         }
         let Some(url) = self.search_url(query) else {
-            shell.fail(STR_FETCH_FEED_FAILED, b"");
+            shell.fail(STR_MEMORY_ERROR, b"");
             return None;
         };
         let (Ok(path), Ok(query), Ok(_)) = (
@@ -823,32 +837,28 @@ impl Opds {
             },
         );
         self.history.push(previous);
-        self.set_query(shell, query);
-        Some(url)
+        self.set_query(shell, query).then_some(url)
     }
     /// ensureSearchTemplate.
-    fn ensure_template(&mut self) -> bool {
+    fn ensure_template(&mut self) -> Result<(), u16> {
         if !self.template.is_empty() {
-            return true;
+            return Ok(());
         }
         if self.description.is_empty() {
-            return false;
+            return Err(STR_FETCH_FEED_FAILED);
         }
-        let Some(desc) = self
+        let desc = self
             .feed_url()
             .and_then(|feed| self.resolve(&feed, self.description.bytes()))
-        else {
-            return false;
-        };
-        let Ok(template) = self.client().description(&desc) else {
-            return false;
-        };
-        let (Ok(template), Ok(base)) = (Text::copy(&template), Text::copy(&desc)) else {
-            return false;
-        };
+            .ok_or(STR_MEMORY_ERROR)?;
+        let template = self.client().description(&desc).map_err(|e| match e {
+            crate::opds::Error::Allocation => STR_MEMORY_ERROR,
+            _ => STR_FETCH_FEED_FAILED,
+        })?;
+        let template = Text::copy(&template).map_err(|_| STR_MEMORY_ERROR)?;
+        self.template_base = Text::copy(&desc).map_err(|_| STR_MEMORY_ERROR)?;
         self.template = template;
-        self.template_base = base;
-        true
+        Ok(())
     }
     fn search_url(&self, query: &[u8]) -> Option<Vec<u8>> {
         let encoded = crate::opds::search::percent_encode(query).ok()?;

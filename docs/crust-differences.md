@@ -184,8 +184,28 @@ The Rust places, under `rust/crates/xp-ffi/src/`:
   The C++ `pluginhttp::saveTokenToFile` still returns true only for a
   saved token.
 
-The OPDS browser shares the status line code and keeps its earlier
-behaviour; see [Known gaps](#known-gaps).
+## Opening catalog details when memory runs out
+
+On both OPDS and plugin catalogs, Crust shows "Memory error" if it cannot
+open Details or the full description. Earlier builds reloaded the OPDS
+feed or left the plugin list unchanged. A failed description closes
+Details. No download starts. Back and Retry use the catalog's usual
+error screen. The message uses the built-in translation even if there is
+no space to copy an error message.
+
+The OPDS browser also reports memory failures while loading the feed,
+preparing a search, copying a status or a truncation notice, fetching
+publication data or a cover, and preparing a download or license request.
+A missing or invalid publication can still use the list entry. A missing
+cover can still show the placeholder.
+
+The plugin catalog reports failures to create the browse client, open a
+list notice, confirm removal, open a README or start the Hub installer.
+The OPDS server list and editor show "Memory error" in the heading if
+they cannot launch a child or copy an edit. KOReader settings show the
+message on the affected row if the header, keyboard or account screen
+cannot be created. If the Wi-Fi picker cannot open during sign-in, the
+account screen shows the message instead of waiting.
 
 ## Measurements during development
 
@@ -343,7 +363,3 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   including in inverted mode.
 - Sleep, wake, rotation and battery behaviour still need hardware checks
   after the update to the CrossPoint 2.1.0 code. Other boards are previews.
-- OPDS browser when memory runs out: when the "Loading" or download status
-  text cannot be copied, the previous status line stays on the screen and
-  the step goes on (the status line code is shared with the plugin catalog,
-  which shows "Memory error" there).

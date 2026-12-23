@@ -29,10 +29,16 @@ const FORMATS: [u16; 4] = [
     STR_FMT_SERVER_FILENAME,
 ];
 
+enum Failure {
+    None,
+    Enter,
+    Action,
+}
 struct Publication {
     state: State,
     hits: Hits,
     ready: bool,
+    failure: Failure,
     gate: SceneGate,
 }
 struct Screen {
@@ -72,6 +78,7 @@ pub(in crate::app) fn create(picker: bool, edit: Option<i32>) -> Option<Owner> {
                     ),
                     hits: Hits::default(),
                     ready: false,
+                    failure: Failure::None,
                     gate: SceneGate::default(),
                 },
                 app.runtime,
@@ -85,18 +92,13 @@ pub(in crate::app) fn create(picker: bool, edit: Option<i32>) -> Option<Owner> {
     }
 }
 pub(in crate::app) fn push_settings(app: &App) -> bool {
-    push(app, create(false, None), false);
-    true
+    push(app, create(false, None))
 }
-fn push(app: &App, owner: Option<Owner>, checked: bool) {
-    let Some(owner) = owner else {
-        if !checked {
-            unsafe { crate::abort() }
-        }
-        return;
-    };
+fn push(app: &App, owner: Option<Owner>) -> bool {
+    let Some(owner) = owner else { return false };
     app.input.borrow_mut().reset();
     app.navigation.queue(Transition::Push(owner));
+    true
 }
 impl Drop for Screen {
     fn drop(&mut self) {
@@ -125,7 +127,9 @@ impl Screen {
     }
     fn back(&self) {
         if self.model.with(|m| m.state.picker != 0) {
-            self.app.go_home(3, false);
+            if !self.app.go_home(3, false) {
+                self.failed_push();
+            }
         } else {
             self.app.input.borrow_mut().reset();
             self.app.navigation.queue(Transition::Pop);
@@ -179,6 +183,9 @@ impl Screen {
             self.model.with(|m| m.state = state);
             effect
         };
+        if effect == Effect::MemoryError {
+            return self.failed_push();
+        }
         if effect == Effect::Finish {
             self.back()
         }
@@ -195,6 +202,7 @@ impl Screen {
     fn activate(&self, index: i32) {
         let count = unsafe { (IO.count)() as i32 };
         let (action, value) = self.model.with(|m| {
+            m.failure = Failure::None;
             m.state.select(index, false);
             m.state.selection(SERVER_ACTIVATE, count)
         });
@@ -203,25 +211,25 @@ impl Screen {
                 self.edit(None, true)
             } else {
                 unsafe {
-                    (&*self.editor.get()).push(self.app, index as usize);
+                    if !(&*self.editor.get()).push(self.app, index as usize) {
+                        self.failed_push();
+                    }
                 }
             }
             return;
         }
         match action {
             SelectionAction::Browse => {
-                // One factory call rechecks the index before copying. Only
-                // this picker launch uses the throwing browser constructor.
-                let mut launch =
-                    abi::Launch::new(abi::OPDS, abi::LaunchPayload::Opds(value as u32));
-                launch.from_opds = 1;
-                self.app.navigate(launch);
+                let launch = abi::Launch::new(abi::OPDS, abi::LaunchPayload::Opds(value as u32));
+                if !self.app.navigate(launch) {
+                    self.failed_push();
+                }
             }
-            SelectionAction::Edit | SelectionAction::AddFromPicker => push(
-                self.app,
-                create(false, Some(value)),
-                action == SelectionAction::AddFromPicker,
-            ),
+            SelectionAction::Edit | SelectionAction::AddFromPicker => {
+                if !push(self.app, create(false, Some(value))) {
+                    self.failed_push();
+                }
+            }
             SelectionAction::Folder => unsafe {
                 let launch = keyboard::Launch {
                     title: self.app.resources.translate(STR_OPDS_DOWNLOAD_FOLDER),
@@ -231,7 +239,9 @@ impl Screen {
                     maximum: 63,
                     input_type: 0,
                 };
-                keyboard::launch_from(&launch, true);
+                if !keyboard::launch(&launch) {
+                    self.failed_push();
+                }
             },
             SelectionAction::Format => unsafe {
                 (self.app.epub.popup_show)(
@@ -279,6 +289,7 @@ impl Session for Screen {
         {
             let _guard = self.lock();
             if !unsafe { (*self.commands.get()).reserve(32) } {
+                self.model.with(|m| m.failure = Failure::Enter);
                 drop(_guard);
                 return self.back();
             }
@@ -286,6 +297,7 @@ impl Session for Screen {
                 let mut state = self.model.with(|m| m.state);
                 let editor = unsafe { &mut *self.editor.get() };
                 let Some(()) = with_store(|s| editor.load(&mut state, &s.vector)) else {
+                    self.model.with(|m| m.failure = Failure::Enter);
                     drop(_guard);
                     return self.back();
                 };
@@ -359,10 +371,15 @@ impl Session for Screen {
         self.log(false)
     }
     fn take_result(&self) -> ActivityResult {
-        ActivityResult::Closed
+        if self.model.with(|m| matches!(m.failure, Failure::Enter)) {
+            ActivityResult::Dialog(None)
+        } else {
+            ActivityResult::Closed
+        }
     }
     fn returned(&self, app: &App, result: ActivityResult) {
         match result {
+            ActivityResult::Dialog(None) => self.failed_push(),
             ActivityResult::Closed => {
                 let _guard = self.lock();
                 self.reload(SERVER_EDITOR_RETURN)
@@ -385,6 +402,8 @@ impl Session for Screen {
     }
     fn failed_push(&self) {
         unsafe { (&*self.editor.get()).failed_push() }
+        self.model.with(|m| m.failure = Failure::Action);
+        self.app.request(false);
     }
 }
 

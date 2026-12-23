@@ -56,6 +56,33 @@ disconnect
 quit
 end
 continue'''
+        elif fault in ('opds-details', 'plugin-details', 'opds-control', 'plugin-control'):
+            # Case 13 supplies a real plugin row to the shipping activation
+            # code. Fail one native surface construction, after the Rust
+            # label and command buffers are owned, before the page is queued.
+            script = case / (fault + '.gdb')
+            launch = 'xp_' + fault.split('-')[0] + '_oracle_launch'
+            commands = f'''hbreak *{launch}
+continue
+set language c
+if $pc != (unsigned int)&{launch}
+    quit 1
+end
+'''
+            if fault.startswith('plugin-'):
+                commands += 'set $a0 = 13\n'
+            # Return null in the guest only (RVC li a0,0 and ret). Detach
+            # before the CLI starts pausing the guest for button presses.
+            if fault.endswith('-details'):
+                commands += '''set $surface = (unsigned short *)&xp_native_details_surface
+set $surface[0] = 0x4501
+set $surface[1] = 0x8082
+if $surface[0] != 0x4501 || $surface[1] != 0x8082
+    quit 1
+end
+echo Denied Details surface
+'''
+            commands += 'detach\nquit'
         elif fault == 'wifi-scan':
             # Override the CLI's AP switch only. Keep its isolated hub, without NAT.
             cmd += ['--qemu-arg=-global', '--qemu-arg=esp32_wifi.access-points=on']

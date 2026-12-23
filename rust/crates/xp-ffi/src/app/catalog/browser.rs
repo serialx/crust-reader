@@ -251,8 +251,12 @@ impl<C: Client> Browser<C> {
         self.cleanup();
         self.cover = self.client.load_cover(&book);
         if !push(&book, self.cover.as_ref()) {
-            // On allocation failure the cover stays owned until next load or exit.
-            return Route::Browse;
+            self.cleanup();
+            model.with(|m| {
+                m.state.set_mode(ERROR);
+                m.changed();
+            });
+            return Route::Failed;
         }
         self.details = Some(Details::Publication(book));
         Route::Stay

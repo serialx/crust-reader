@@ -230,6 +230,9 @@ impl Screen {
         if (*p).populate(self).is_none() {
             return false;
         }
+        if self.model.with(|m| matches!(m.failure, Failure::Action)) {
+            (*p).title = host().translate(STR_MEMORY_ERROR).as_ptr();
+        }
         let mut l = Default::default();
         host().layout(&mut l);
         let layout = view::Layout {

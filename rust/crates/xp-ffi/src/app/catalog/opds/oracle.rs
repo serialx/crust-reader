@@ -89,7 +89,7 @@ pub(super) fn stage(screen: &mut Opds, shell: &Shell<Opds>, case: u8) -> bool {
     };
     // Input on a staged row reaches the ordinary handlers, which need a
     // configured client like the native one after setServer.
-    if !screen.connect() {
+    if !screen.connect(shell) {
         return false;
     }
     let Ok(title) = Text::copy(TITLE) else {

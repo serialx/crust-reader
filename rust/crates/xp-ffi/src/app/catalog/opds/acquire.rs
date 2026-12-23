@@ -89,7 +89,10 @@ impl Opds {
     /// downloadBook up to the transfer. Returns None after reporting a failure.
     #[inline(never)]
     fn plan_download(&mut self, shell: &Shell<Self>, book: &details::Book) -> Option<Plan> {
-        shell.begin_download(book.title.bytes());
+        if !shell.begin_download(book.title.bytes()) {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return None;
+        }
         let Some(mut url) = self
             .feed_url()
             .and_then(|feed| self.resolve(&feed, book.href.bytes()))
@@ -100,8 +103,15 @@ impl Opds {
         if book.indirect {
             match self.client().indirect(&url) {
                 Ok((resolved, _)) => url = resolved,
-                Err(_) => {
-                    shell.fail(STR_OPDS_NOT_A_BOOK, b"");
+                Err(e) => {
+                    shell.fail(
+                        if e == crate::opds::Error::Allocation {
+                            STR_MEMORY_ERROR
+                        } else {
+                            STR_OPDS_NOT_A_BOOK
+                        },
+                        b"",
+                    );
                     return None;
                 }
             }
@@ -255,7 +265,10 @@ impl Opds {
     /// downloadLcpBook.
     #[inline(never)]
     fn download_lcp(&mut self, shell: &Shell<Self>, book: details::Book) {
-        shell.begin_download(book.title.bytes());
+        if !shell.begin_download(book.title.bytes()) {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return;
+        }
         let Some(license_url) = self
             .feed_url()
             .and_then(|feed| self.resolve(&feed, book.href.bytes()))
@@ -268,6 +281,10 @@ impl Opds {
             http_opds::fetch_license(self.client(), &license_url, MAX_LICENSE_BYTES, &mut text);
         let (ok, status) = match response {
             Ok(r) => (r.ok, r.status),
+            Err(crate::opds::Error::Allocation) => {
+                shell.fail(STR_MEMORY_ERROR, b"");
+                return;
+            }
             Err(_) => (false, 0),
         };
         if !ok || text.is_empty() {
@@ -344,7 +361,11 @@ impl Opds {
     /// promptLcpPassphrase.
     fn prompt(&mut self, shell: &Shell<Self>, retry: bool) {
         shell.rows(|_, state| state.set_mode(AUTH));
-        shell.set_status_id(STR_LCP_PASSPHRASE);
+        if !shell.set_status_id(STR_LCP_PASSPHRASE) {
+            self.lcp = None;
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return;
+        }
         shell.request(false);
         let hint = self
             .lcp
@@ -365,6 +386,7 @@ impl Opds {
             password: false,
         });
         if !launched {
+            self.lcp = None;
             shell.fail(STR_MEMORY_ERROR, b"");
         }
     }
@@ -402,7 +424,11 @@ impl Opds {
 
     /// requestLcpUnlock.
     fn request_unlock(&mut self, shell: &Shell<Self>, user_key: &[u8]) -> Unlock {
-        shell.set_status_id(STR_LOADING);
+        if !shell.set_status_id(STR_LOADING) {
+            self.lcp = None;
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return Unlock::Failed;
+        }
         shell.request(true);
         let Some(pending) = self.lcp.take() else {
             return Unlock::Failed;
@@ -438,10 +464,15 @@ impl Opds {
         let unlock_url = native::bytes(unsafe { IO.unlock_url });
         for attempt in 0..2 {
             let Some(request) = unlock_request(&id, user_key, &pending.text) else {
-                break;
+                shell.fail(STR_MEMORY_ERROR, b"");
+                return Unlock::Failed;
             };
             let (ok, status, response) = match self.client().http.post(unlock_url, &request) {
                 Ok((r, body)) => (r.ok, r.status, body),
+                Err(crate::opds::Error::Allocation) => {
+                    shell.fail(STR_MEMORY_ERROR, b"");
+                    return Unlock::Failed;
+                }
                 Err(_) => (false, 0, Vec::new()),
             };
             if status == 401 && attempt == 0 {

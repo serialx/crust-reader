@@ -228,8 +228,9 @@ impl Hal for Card {
     }
     fn session(&mut self, reuse: Option<bool>) {
         assert!(reuse.is_none() || self.session.is_none());
-        self.session = reuse;
-        self.closed = reuse.is_none()
+        // The physical session constructor returns null on allocation failure.
+        self.session = reuse.filter(|_| device_copy(&self.memory, 1));
+        self.closed = self.session.is_none()
     }
     fn remove(&mut self, p: &[u8]) -> bool {
         if !self.path(p) {

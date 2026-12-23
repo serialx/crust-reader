@@ -565,7 +565,7 @@ fn keyboard_real_app_install_return_cancel_failure_and_drop_once() {
     // Pin every production error, including byte-count boundaries, before narrowing formatting.
     {
         use xp_ui::keyboard::owner::Host;
-        let keyboard = keyboard::create(app, &descriptor(b""), false).unwrap();
+        let keyboard = keyboard::create(app, &descriptor(b"")).unwrap();
         for (message, expected) in [
             (
                 "Cannot build scene in %s",

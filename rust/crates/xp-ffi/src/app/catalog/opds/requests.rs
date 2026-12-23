@@ -197,15 +197,18 @@ pub(super) fn download_book<S: Screen>(
     let result =
         http_opds::download_book(client, url, &account.normalized, downloads, |client, d| {
             let mut title = Text::default();
-            d.shell.status(&mut title);
+            if !d.shell.status(&mut title) {
+                out_of_memory = true;
+                return false;
+            }
             let signed_in = client.authenticate_download(url);
-            d.shell.set_status(title.bytes());
+            let restored = !d.shell.status_failed() && d.shell.set_status(title.bytes());
             if client.dirty() {
                 save_tokens(account, client);
             }
-            out_of_memory = matches!(signed_in, Err(Failure::Allocation));
+            out_of_memory = !restored || matches!(signed_in, Err(Failure::Allocation));
             // Not signed in: the loop returns without a second transfer.
-            matches!(signed_in, Ok(true))
+            !out_of_memory && matches!(signed_in, Ok(true))
         });
     if out_of_memory {
         return Err(Error::Allocation);

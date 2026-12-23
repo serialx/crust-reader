@@ -60,6 +60,7 @@ struct Model {
     gate: SceneGate,
     ready: bool,
     discard: bool,
+    memory_row: Option<u8>,
 }
 pub(super) struct Editor {
     app: &'static App,
@@ -101,6 +102,7 @@ fn create(app: &'static App) -> Option<super::alloc::boxed::Box<Editor>> {
                     gate: SceneGate::default(),
                     ready: false,
                     discard: false,
+                    memory_row: None,
                 },
                 app.runtime,
             ));
@@ -273,6 +275,7 @@ impl Editor {
         if unsafe { (self.app.epub.popup_active)(self.popup) } != 0 {
             return;
         }
+        self.model.with(|m| m.memory_row = None);
         let field = OPTIONS.get(row.wrapping_sub(6) as usize).copied();
         let effect = ko::edit(row, field.map_or(0, store::number), unsafe {
             (self.app.epub.has_sync_credentials)()
@@ -299,9 +302,25 @@ impl Editor {
                     self.app.request(false)
                 }
             }
-            7 => manual_sync::push(effect.value != 0),
+            7 => {
+                if !manual_sync::push(effect.value != 0) {
+                    self.memory_error(row);
+                }
+            }
             _ => {}
         }
+    }
+    #[inline(never)]
+    pub(super) fn failed_push(&self) {
+        self.editing.set(u8::MAX);
+        let row = self.model.with(|m| m.state.selected);
+        if (0..LABELS.len() as i32).contains(&row) {
+            self.memory_error(row as u8);
+        }
+    }
+    fn memory_error(&self, row: u8) {
+        self.model.with(|m| m.memory_row = Some(row));
+        self.app.request(false);
     }
     #[inline(never)]
     fn keyboard(&self, row: u8) {
@@ -323,7 +342,10 @@ impl Editor {
                         2,
                     )
                 }
-                4 | 5 if header(row, false, &mut line) => {
+                4 | 5 => {
+                    if !header(row, false, &mut line) {
+                        return self.memory_error(row);
+                    }
                     (LABELS[row as usize], line.bytes(), 160, 0)
                 }
                 _ => return,
@@ -336,6 +358,8 @@ impl Editor {
             input_type,
         }) {
             self.editing.set(row)
+        } else {
+            self.memory_error(row)
         }
     }
     #[inline(never)]

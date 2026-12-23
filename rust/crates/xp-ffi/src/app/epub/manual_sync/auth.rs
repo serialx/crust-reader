@@ -23,14 +23,20 @@ fn account(signup: bool, frozen: bool) -> Option<alloc::boxed::Box<ManualSync>> 
     )
 }
 
-pub(in crate::app) fn push(signup: bool) {
-    let Some(owner) = account(signup, false) else {
-        return;
+pub(in crate::app) fn push(signup: bool) -> bool {
+    let Some(mut owner) = account(signup, false) else {
+        return false;
     };
+    // Reserve before Push while the settings row can still report failure.
+    // initialize() reuses these commands when the auth screen enters.
+    if !owner.commands.get_mut().reserve(6) {
+        return false;
+    }
     let app = owner.app;
     app.input.borrow_mut().reset();
     app.navigation
         .queue(Transition::Push(Owner::ManualSync(owner.into())));
+    true
 }
 
 impl ManualSync {
@@ -53,9 +59,18 @@ impl ManualSync {
             self.app.request(false)
         } else if unsafe { (self.app.epub.wifi_connected)() } != 0 {
             self.auth_joined(false)
-        } else {
-            crate::app::wifi::push_auth_wifi()
+        } else if !crate::app::wifi::push_auth_wifi() {
+            self.failed_push();
         }
+    }
+    #[inline(never)]
+    pub(in crate::app) fn failed_push(&self) {
+        let status = self.tr(STR_MEMORY_ERROR);
+        self.model.with(|m| {
+            m.state.publish(Phase::Failed as u8, 0);
+            m.status = status;
+        });
+        self.app.request(false);
     }
     #[inline(never)]
     pub(super) fn auth_joined(&self, cancelled: bool) {

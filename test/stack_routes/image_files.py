@@ -19,8 +19,8 @@ SCALAR = "<xp_ffi::page_render::images::Physical>::scalar"
 SWITCH = "xp_native_page_image_file"
 # FileOp name: native operation and the storage call that takes the path.
 PATHS = {
-    "Open": ("OPEN", "openFileForRead"), "OpenPng": ("OPEN_PNG", "openFileForRead"),
-    "OpenGif": ("OPEN_GIF", "openFileForRead"), "OpenWrite": ("OPEN_WRITE", "openFileForWrite"),
+    "Open": ("OPEN", "openPagePicture"), "OpenPng": ("OPEN_PNG", "openPagePicture"),
+    "OpenGif": ("OPEN_GIF", "openPagePicture"), "OpenWrite": ("OPEN_WRITE", "openFileForWrite"),
     "OpenCacheWrite": ("OPEN_CACHE_WRITE", "openFileForWrite"), "Exists": ("EXISTS", "exists"),
     "Remove": ("REMOVE", "remove"),
 }

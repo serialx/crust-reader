@@ -181,7 +181,7 @@ class ImageFiles(unittest.TestCase):
         fails("Review fall-through", native=self.native.replace("return file->position();", "file->position();"))
 
     def test_only_storage_calls_leave_the_edge(self):
-        storage = {f"HalStorage::{n}(char const*)" for n in ("openFileForRead", "openFileForWrite", "exists", "remove")}
+        storage = {f"HalStorage::{n}(char const*)" for n in ("openPagePicture", "openFileForWrite", "exists", "remove")}
         direct = {image_files.SCALAR: {image_files.SWITCH}, image_files.SWITCH: storage | {"HalFile::seek(unsigned int)"}}
         self.assertEqual(image_files.children(direct), {"HalFile::seek(unsigned int)"})
         with self.assertRaisesRegex(ConfigError, "Review storage calls"):

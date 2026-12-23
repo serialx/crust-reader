@@ -40,7 +40,7 @@ CONDITIONS = json.loads((Path(__file__).parent / "data/bound-conditions.json").r
 
 # A recorded route joined to a stored replay. Its first part keeps the recorded
 # total and the growth check. This one join is above the ordinary limit.
-COMBINED = {"d1-transfer-nonselection-noop": 7856}
+COMBINED = {"d1-transfer-nonselection-noop": 7728}
 
 
 def condition(chain):

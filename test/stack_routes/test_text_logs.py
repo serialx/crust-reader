@@ -64,6 +64,15 @@ class TextLogs(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(self.walk(calls, text=lambda _: line, blocks=blocks).total(DRAW), 100 + cost)
 
+    def test_a_recorded_route_ends_at_a_known_line(self):
+        calls = {DRAW: (100, [logs.LOG])}
+        blocks = {DRAW: "addi a0,a0,1 # 3c000010 <x>", logs.LOG: ""}
+        old = ("x", DRAW, logs.LOG, "_svfprintf_r", "calloc"), 40
+        for line, settled in (("Face %d: %s\n", (("x", DRAW, logs.LOG), 276 - 96)), ("%5.1f ms\n", old)):
+            with self.subTest(line=line):
+                self.assertEqual(self.walk(calls, text=lambda _: line, blocks=blocks).settled(*old), settled)
+        self.assertEqual(self.walk(calls).settled(("x", "y"), 8), (("x", "y"), 8))
+
     def test_a_failed_font_open_stores_its_line(self):
         walk = self.walk({DRAW: (100, [logs.OPEN]), logs.OPEN: (64, [])})
         self.assertEqual(walk.total(DRAW), 100 + 64 + 48 + 180)

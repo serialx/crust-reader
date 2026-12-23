@@ -68,7 +68,7 @@ CAPTURES = {
 NOTICE = {REDRAW + "capture_lookup": BANDS + "present"}
 # The selected routes resolve every callback below these names.
 ENDINGS = (OPTIONS + "white::oriented", "<xp_ffi::page_render::images::resident::ResidentImage>::load_overlay",
-           "void freeink::ui::header<1u>(")
+           "header_paint::paint(")
 
 
 def check_sources(root=Path(__file__).resolve().parents[2]):
@@ -126,9 +126,7 @@ def exclusion(chain, target):
 def endings(data, walk, size):
     """Reuse the deepest recorded continuation of each name in ENDINGS."""
     best = {}
-    # The title calls the SDK header, which the list headers no longer use.
-    title = [data["sdk_header"]] if data.get("sdk_header") else []
-    for row in [*data["routes"].values(), *title]:
+    for row in data["routes"].values():
         for i, n in enumerate(row["chain"]):
             if n.startswith(ENDINGS):
                 best.setdefault(n, set()).add((tuple(row["chain"][i:]), row.get("terminal_extra", 0)))

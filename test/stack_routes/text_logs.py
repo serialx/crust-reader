@@ -316,6 +316,15 @@ class Walk:
         self.formats[caller] |= found
         return self.queued if found and all(map(supported, found)) else self.legacy
 
+    def settled(self, chain, extra):
+        """End a recorded route at its log line when the caller's formats are all known."""
+        if LOG in chain:
+            i = chain.index(LOG)
+            cost = self.log_cost(chain[i - 1])
+            if cost == self.queued:
+                return tuple(chain[:i + 1]), cost - self.frames[LOG]
+        return tuple(chain), extra
+
     @cache
     def physical_tail(self, n):
         if n == OPEN_LINE:

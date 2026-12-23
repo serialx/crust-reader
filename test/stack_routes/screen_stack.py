@@ -32,7 +32,6 @@ PAINT = "RustActivityAdapter::paintRustScene(XpUiScene const&, bool)"
 OBSERVE = "xp_ffi::font_runtime::screen::observe"
 P = "SimpleScreenPresentation::"
 HEADER_PAINTER = "header_paint::"
-SDK_HEADER = "void freeink::ui::header<1u>("
 LIMITS = {"loop": 8192, "render": 6656}
 
 
@@ -476,11 +475,6 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
         and sdk not in image.outgoing(legacy)
     ):
         bind_header(image, legacy, linked, indirect, excluded)
-    # The dictionary title (DefinitionBand.cpp) still calls the SDK header. No
-    # route of this report does, so measure what lies below it separately.
-    title = next((n for n in frame if n.startswith(SDK_HEADER)), None) if sdk.startswith(HEADER_PAINTER) else None
-    if title:
-        bind_header(image, title, linked, indirect, excluded)
     if mode != "base":
         # Both scene owners install Rust callbacks. Prepared labels no longer call drawUiText.
         app_paint = "xp_ffi::app::text_paint::paint"
@@ -653,10 +647,8 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
         if r["total"] > r["base"] and r["margin"] < (0 if k.removeprefix("inherited/") in KEYBOARD else 800)
     ]
     inherited_excess = [k for k, r in result.items() if r["margin"] < 0 and r["total"] <= r["base"]]
-    sdk_header = dict(zip(("chain", "terminal_extra"), best(title))) if title else None
     return dict(
         title_coverage=fallback_title_evidence(image),
-        sdk_header=sdk_header,
         elf=image.digest,
         reference=BASE,
         mode=mode,

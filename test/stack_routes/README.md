@@ -215,23 +215,22 @@ also requires 2,048 B free on the 16,384 B loop stack and 1,536 B free
 on the 10,240 B render stack, limiting physical render use to 8,704 B.
 
 These are the deepest routes without a name on the X3 `default` image of
-24 Dec 2026, after the option popup and the list header got their own painters
+24 Dec 2026, after the option popup, the list header and the title of a
+definition got their own painters
 ([OptionDialogPaint.h](../../src/components/OptionDialogPaint.h) and
 [HeaderPaint.h](../../src/components/HeaderPaint.h)):
 
 | Task and condition | Deepest route | Total | Room |
 | --- | --- | ---: | ---: |
-| Loop, all conditions | Popup of a book that opens, over a definition | 8,208 | 304 |
-| Loop, in memory | The same, over a lookup notice | 7,040 | 352 |
-| Render, all conditions | Popup of the first section build, over a definition | 7,216 | 144 |
-| Render, in memory | The same, over a lookup notice | 6,048 | 64 |
+| Loop, all conditions | Popup of a book that opens, over a lookup notice | 8,080 | 432 |
+| Loop, in memory | The same | 6,592 | 800 |
+| Render, all conditions | Popup of the first section build, over a lookup notice | 7,088 | 272 |
+| Render, in memory | The same | 5,600 | 512 |
 
-With all conditions the route ends in the title of the definition. It opens a
-card font below the SDK's `header<1u>`, which has a frame of 1,424 B
-([DefinitionBand.cpp](../../src/activities/reader/DefinitionBand.cpp)). The list
-headers no longer call it, so `screen_stack.py` measures what lies below it on
-its own (`sdk_header`). In memory the route ends in a log line of the JPEG
-decoder of the page below.
+With all conditions the route ends in the book file: the page below has a
+picture, its pixels and its picture file are gone, and the decoder reads the
+picture from the book again, see [Page pictures](#page-pictures). In memory it
+ends where the page painter creates the pixel file of a picture.
 Before you add a frame to the text painters,
 the font file open, the popup capture or the plugin toast, plan where the bytes
 come from.
@@ -263,7 +262,7 @@ route is compared with its ceiling only.
 | Loop, Editor return over plugin catalog | 7,440 | 6,608 | 9,776 |
 | Render, option popup over catalog screen | 6,272 | 5,840 | 4,400 |
 | Render, option popup over KOReader settings editor | 6,256 | 5,824 | 4,416 |
-| Loop, joined total of `d1-transfer-nonselection-noop` | — | 7,856 | 8,528 |
+| Loop, joined total of `d1-transfer-nonselection-noop` | — | 7,728 | 8,656 |
 
 All ceilings are permanent no-growth exceptions in [budgets.py](budgets.py).
 The joined replay paths approved on 23 Dec 2026 match the full ordered
@@ -516,18 +515,43 @@ refuses a text that needs a font file. Below it the walk leaves out font
 misses and companion fonts. The shaper can still open its font there, so that
 branch stays. Source premises check this rule.
 
-`HalStorage::openPageJpeg` opens a JPEG of a book page the same way.
+`HalStorage::openPageJpeg` and `openPagePicture` open the pictures of a book page
+the same way.
 
 The audit measures each route a second time without font file access and
 without Indic shaping. `replay-resident.json` and `text-paint-resident.json`
 hold these totals. A recorded text ending is cut before the shaper or the font
-file. Files of pictures stay, because this condition is about fonts only.
+file. Files of pictures stay, because this condition is about fonts only. The
+one exception is a picture that must be read from the book again, see below.
 The report checks both measurements against the [ordinary limits](#replay-ceilings).
 
 The replay totals use these endings. For the other recorded routes the audit
 writes `text-paint-stack.json` with the recorded value, the corrected total
 and the chain. The report checks each of them against the ordinary limits, or
 against the named bound if the route has one. A failure here has no ceiling.
+
+### Page pictures
+
+A dictionary page or a lookup notice keeps the pixels of the page below. When
+they are gone, the replay decodes the picture again.
+[resident_decode.py](resident_decode.py) follows each linked and stored call of
+that decoder and reports two chains as `picture_decode`:
+
+| Chain | When | Measured in |
+| --- | --- | --- |
+| `picture_file` | The picture file is on the card | Both measurements |
+| `book_file` | The picture file is gone too, so the decoder opens the book and searches it | All conditions only |
+
+`book_file` is 1,712 B deeper than `picture_file`. In memory it would reach
+7,088 B on render, above the limit of 6,112 B. It is not new: the audit did not
+follow this call before.
+
+[page_scan.py](page_scan.py) removes one call that cannot happen. A page paint
+that only collects glyphs returns before the picture painter does anything, so
+it is not charged with the pixel file or the decoder.
+
+Both files check their source premises. `test_resident_decode.py` changes them
+and expects a failure.
 
 ### Which source can still be live?
 

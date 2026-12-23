@@ -142,24 +142,20 @@ class DictionaryReplay(unittest.TestCase):
         self.assertEqual(out(first, {title, "glyphs"}, "Lookup", None, dictionary.LOOKUP, ()), {"glyphs"})
         self.assertIn(title, out(first, {title}, "Dictionary", None, dictionary.ROOT, ()))
 
-    def test_title_keeps_the_sdk_header(self):
+    def test_title_uses_the_list_header_painter(self):
         class Walk:
             deepen = staticmethod(lambda chain, extra: (chain, extra))
 
-        title, image = "void freeink::ui::header<1u>(x)", dictionary.ENDINGS[1]
+        title, image = "header_paint::paint(x)", dictionary.ENDINGS[1]
         routes = {"dialog": dict(chain=["a", dictionary.ENDINGS[0], "b"]), "page": dict(chain=[image, "decode"]),
-                  "list": dict(chain=["header_paint::paint(x)", "text", "font"])}
-        header = dict(chain=[title, "text", "font"], terminal_extra=32)
-        found = dictionary.endings(dict(routes=routes, sdk_header=header), Walk, len)
+                  "list": dict(chain=["x", title, "text", "font"], terminal_extra=32)}
+        found = dictionary.endings(dict(routes=routes), Walk, len)
         self.assertEqual(found[title], {None: ((title, "text", "font"), 32)})
         self.assertEqual(found[image], {None: ((image, "decode"), 0)})
-        # No list header reaches the SDK header. Its own measurement must not get lost.
-        for data in (dict(routes=routes), dict(routes=routes, sdk_header=None)):
-            with self.assertRaisesRegex(ConfigError, "No selected route reaches void freeink::ui::header"):
-                dictionary.endings(data, Walk, len)
-        # An image whose list headers still call it needs no separate row.
-        old = dict(routes, list=dict(chain=["x", title, "text"], terminal_extra=8))
-        self.assertEqual(dictionary.endings(dict(routes=old), Walk, len)[title], {None: ((title, "text"), 8)})
+        # The SDK header of an older image does not measure the title.
+        routes["list"]["chain"][1] = "void freeink::ui::header<1u>(x)"
+        with self.assertRaisesRegex(ConfigError, "No selected route reaches header_paint::paint"):
+            dictionary.endings(dict(routes=routes), Walk, len)
 
     def test_no_owner_is_excluded(self):
         popup = reader.ANON + "PopupPresentation::capture(...)"

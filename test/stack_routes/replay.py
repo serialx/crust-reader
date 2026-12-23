@@ -12,6 +12,8 @@ from graph_inventory import graph, reachable
 from linked import ConfigError, _elf_words, digest, require
 import dialog_routes
 import replay_dictionary as dictionary
+import page_scan
+import resident_decode
 import replay_owners as owners
 import replay_reader as reader
 from screen_stack import Image
@@ -997,6 +999,17 @@ def qualify(out, prefix, native=False, in_memory=False):
         plain = image_files.children(direct)
         file_edges[image_files.SCALAR, image_files.SWITCH] = continuations(
             image_files.SWITCH, lambda n: plain if n == image_files.SWITCH else direct[n], terminal, size, set())[None]
+    picture = {}
+    if page:
+        file, book = resident_decode.endings(frames, direct, traces, terminal, walk, size, rows, work, continuations)
+        # The decoder reads the book itself only after the picture file was lost. The
+        # in-memory measurement leaves that case out, like a font file.
+        used = file if in_memory else max(file, book, key=lambda pair: size(pair[0]) + pair[1])
+        dictionary_endings[resident_decode.START] = {None: used}
+        picture = {name: dict(chain=chain, total=size(chain) + extra) for name, (chain, extra) in
+                   (("picture_file", file), ("book_file", book))}
+        file_edges |= page_scan.edge(direct, lambda n, outgoing: continuations(
+            n, outgoing, terminal, size, set(), None, dict(file_edges))[None])
     if not native:
         def descend(n):
             return continuations(n, direct.__getitem__, terminal, size, set())[None]
@@ -1631,13 +1644,14 @@ def qualify(out, prefix, native=False, in_memory=False):
         else:
             report = measured(owners.exclusion)
         raw["splash_text"] = report["splash_text"] = splash_proof
+        raw["picture_decode"] = report["picture_decode"] = picture
     if joined:
         report["joined_refs"] = receipts
         dialog_routes.join(report, dialog_rows)
     if in_memory:
         # The full run writes the evidence. This one only needs the totals.
         (out / "replay-resident.json").write_text(json.dumps(dict(elf=data["elf"], routes=report["routes"],
-                                                                 tails=report["tails"],
+                                                                 tails=report["tails"], picture_decode=picture,
                                                                  matched=matched_totals(rows, report["routes"])), sort_keys=True) + "\n")
         return
     maxima = report["maxima"]

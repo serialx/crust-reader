@@ -32,6 +32,7 @@ roots = [
     "HalStorage::openFileForRead(char const*, char const*, HalFile&)",
     "HalStorage::openFontFile(char const*, HalFile&)",
     "HalStorage::openPageJpeg(char const*, HalFile&)",
+    "HalStorage::openPagePicture(char const*, char const*, HalFile&)",
     "HalFile::fileSize64()",
     "HalFile::isOpen() const",
     "HalFile::seek64(unsigned long long)",

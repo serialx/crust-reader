@@ -90,9 +90,9 @@ class ReplayBudgets(unittest.TestCase):
 
     def test_combined_routes_keep_their_named_limits(self):
         """One join has a ceiling. The keyboard and the BMP log keep the limits of rulings 205 and 206."""
-        self.assertEqual(budgets.COMBINED, {"d1-transfer-nonselection-noop": 7856})
+        self.assertEqual(budgets.COMBINED, {"d1-transfer-nonselection-noop": 7728})
         keyboard, overrun = sorted(KEYBOARD)[0], sorted(OVERRUN)[0]
-        for name, task, limit in (("d1-transfer-nonselection-noop", "loop", 7856), (keyboard, "render", 6656),
+        for name, task, limit in (("d1-transfer-nonselection-noop", "loop", 7728), (keyboard, "render", 6656),
                                   (overrun, "loop", 8384), ("d1-transfer-child-exit", "loop", 8512)):
             for total, failed in ((limit, []), (limit + 16, [("combined/" + name, limit + 16, limit)])):
                 with self.subTest(name=name, total=total):

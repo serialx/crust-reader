@@ -394,7 +394,8 @@ case executes on one `ui_oracle` image with a small QEMU plugin
 
 The file keeps the step, revision, image hashes and emulator identity of the
 recording, a digest of each group and the counts. The first set, for step 39,
-had 501 of 1,893 cases and 22 % of the recorded time.
+had 501 of 1,893 cases and 22 % of the recorded time. With the groups that were
+added since then it has 551 of 1,669 and 27 %.
 
 **What is weaker.** The set repeats code, not states. A fault that needs a rare
 combination of theme, orientation, polarity and data, and no other code block,

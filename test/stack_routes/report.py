@@ -5,7 +5,10 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from budgets import KEYBOARD, RENDER_STACK, RESERVE, SLEEP, check, replay_alias, replay_budgets, replay_route, sleep_reference, text_budgets
+from budgets import (
+    ALL, COMBINED, CONDITIONS, IN_MEMORY, KEYBOARD, RENDER_STACK, RESERVE, SLEEP, check, combined_budgets, named_conditions,
+    replay_budgets, replay_route, sleep_reference, text_budgets,
+)
 from json_routes import baseline_kind
 import open_routes
 import replay
@@ -48,6 +51,7 @@ else:
     continuations = read(out / "replay-stack.json")
     assert continuations["elf"] == identity
 matched = continuations["matched"]
+joined = {}
 pinned = open_routes.load() if continuations["routes"] else {}
 for name, route in routes.items():
     before = KEYBOARD.get(name, baseline["routes"][name])
@@ -56,15 +60,12 @@ for name, route in routes.items():
     charge = route["total"]
     if match:
         route["total"] = max(charge, match["total"])
-        row = continuations["routes"][match["replay"]]
-        # For a named alias or a listed open route, gate the original prefix here and the
-        # continuation once below. Still report the inclusive change.
-        same = task == row["task"] and match["total"] == row["total"]
-        if same and (replay_alias(name, row) or open_routes.listed(row, replay.LIMITS, pinned)):
-            charge = max(charge, match["before"])
-        else:
-            charge = route["total"]
+        # Gate the original part here and the joined total once below. Still
+        # report the inclusive change.
+        charge = max(charge, match["before"])
     if task in ("loop", "render"):
+        if match:
+            joined[name] = "inherited/" + name
         gate(name, before, charge, replay.LIMITS[task])
         if route["total"] != before:
             changes[name] = [before, route["total"]]
@@ -77,8 +78,16 @@ sleep_reference(sleep, baseline["sleep"])
 for name, rows in sleep["rows"].items():
     for kind, row in rows.items():
         reference_kind = baseline_kind(rows, baseline["sleep"][name], kind)
-        actual = max(row["total"], matched.get(f"sleep/{name}/{kind}", row)["total"])
-        gate(name + "/" + kind, SLEEP.get(name + "/" + kind, baseline["sleep"][name][reference_kind]), actual, 8192)
+        label = name + "/" + kind
+        before = SLEEP.get(label, baseline["sleep"][name][reference_kind])
+        charge = row["total"]
+        match = matched.get("sleep/" + label)
+        if match:
+            joined[label] = "sleep/" + label
+            charge = max(charge, match["before"])
+        gate(label, before, charge, 8192)
+        if match and match["total"] > charge:
+            changes[label] = [before, match["total"]]
 
 protected = {}
 for name, key, ceiling in [
@@ -154,19 +163,39 @@ for name, (value, ceiling) in protected.items():
     if value > allowed:
         failures.append((name, value, allowed))
     print(f"{name:36} {value:5} / {allowed:5} B")
-used = {}
+used, conditions, combined = {}, {}, {}
 if identity != SCREEN_BASE:
-    used, violations = replay_budgets(continuations["routes"], replay.LIMITS)
-    failures.extend(violations)
-    # A target can fail on multiple prefixes. Identify each in the
-    # replay-stack.json inventory, including smaller failures below its peak.
-    if violations:
-        for index, row in enumerate(continuations["routes"]):
-            for name, total, limit in replay_budgets([row], replay.LIMITS)[1]:
-                print(f"FAIL {name} {total} > {limit} B at replay-stack.json routes[{index}] pc={row['pc']}")
+    memory = read(out / "replay-resident.json")
+    assert memory["elf"] == identity
+    assert memory["matched"].keys() == matched.keys()
+    # A target can fail on multiple prefixes. Identify each in its
+    # inventory, including smaller failures below its peak.
+    for file, data, limits, note in (("replay-resident.json", memory, IN_MEMORY, " (in memory)"),
+                                     ("replay-stack.json", continuations, ALL, "")):
+        rows = data["routes"]
+        used, violations = replay_budgets(rows, limits)
+        failures.extend((name + note, total, limit) for name, total, limit in violations)
+        if violations:
+            for index, row in enumerate(rows):
+                for name, total, limit in replay_budgets([row], limits)[1]:
+                    print(f"FAIL {name} {total} > {limit} B at {file} routes[{index}] pc={row['pc']}")
+        # The join of a recorded route and a stored replay. A listed open
+        # route is counted once, above.
+        joins = {name: data["matched"][key]["replay"] for name, key in joined.items()}
+        for name, total, limit in combined_budgets(joins, rows, limits):
+            if note or not open_routes.listed(rows[joins[name.removeprefix("combined/")]], limits, pinned):
+                failures.append((name + note, total, limit))
+                print(f"FAIL {name} {total} > {limit} B in {file}")
+    conditions = named_conditions(continuations["routes"], continuations["tails"], joins)
+    failures.extend((name + " condition", reached, CONDITIONS.get(name))
+                    for name, reached in conditions.items() if CONDITIONS.get(name) != reached)
+    for name in COMBINED.keys() & joins.keys():
+        key, ceiling = "combined/" + name, COMBINED[name]
+        combined[key] = dict(total=continuations["routes"][joins[name]]["total"], ceiling=ceiling, condition=conditions[key])
+        print(f"{key:36} {combined[key]['total']:5} / {ceiling:5} B (named ceiling)")
 replay_totals = {}
 for name, row in sorted(continuations["maxima"].items()):
-    ceiling = replay.LIMITS[row["task"]]
+    ceiling = ALL[row["task"]]
     value = row["total"]
     changes["replay/" + name] = [0, value]
     replay_totals[name] = dict(total=value, margin=ceiling - value, pc=row["pc"],
@@ -192,15 +221,16 @@ text_paints = {}
 if identity != SCREEN_BASE:
     # The deepest linked ending of each text paint, with no exception list.
     # The four keyboard bounds keep their own limit.
-    deeper = read(out / "text-paint-stack.json")
-    assert deeper["elf"] == identity
     named = {"inherited/" + name: value for name, value in KEYBOARD.items()}
-    text_paints, violations = text_budgets(deeper["routes"], replay.LIMITS, named)
-    failures.extend(violations)
-    for (screen, task), row in sorted(text_paints.items()):
-        if row["over"]:
-            print(f"FAIL text paint {task}/{screen}: {row['over']} of {row['routes']} deeper routes "
-                  f"above {row['limit']} B, maximum {row['total']} B")
+    for file, limits in (("text-paint-resident.json", IN_MEMORY), ("text-paint-stack.json", ALL)):
+        deeper = read(out / file)
+        assert deeper["elf"] == identity
+        text_paints, violations = text_budgets(deeper["routes"], limits, named)
+        failures.extend((f"{name} in {file}", *rest) for name, *rest in violations)
+        for (screen, task), row in sorted(text_paints.items()):
+            if row["over"]:
+                print(f"FAIL text paint {task}/{screen}: {row['over']} of {row['routes']} deeper routes "
+                      f"above {row['limit']} B, maximum {row['total']} B in {file}")
 
 summary = dict(
     elf=identity,
@@ -211,7 +241,7 @@ summary = dict(
     failures=failures,
     protected=protected,
     replay=replay_totals,
-    replay_ceilings=used,
+    replay_ceilings={name: dict(row, condition=conditions[name]) for name, row in used.items()} | combined,
     text_paints={task + "/" + screen: row for (screen, task), row in text_paints.items()},
     replay_routes=len(continuations["routes"]),
     replay_changed={k: m["total"] for k, m in matched.items() if m["total"] > m["before"]},
@@ -220,7 +250,7 @@ summary = dict(
 print(
     f"{summary['routes']} routes, {summary['continuations']} sleep continuations, {len(changes)} changed totals"
 )
-code, lines = open_routes.verdict(failures, continuations["routes"], replay.LIMITS, pinned)
+code, lines = open_routes.verdict(failures, continuations["routes"], ALL, pinned)
 print("\n".join(lines))
 if failures:
     print(f"{len(failures)} stack budget failures (see summary.json). First five: {failures[:5]}")

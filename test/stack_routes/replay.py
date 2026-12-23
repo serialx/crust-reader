@@ -1541,7 +1541,8 @@ def qualify(out, prefix, native=False, in_memory=False):
     if in_memory:
         # The full run writes the evidence. This one only needs the totals.
         (out / "replay-resident.json").write_text(json.dumps(dict(elf=data["elf"], routes=report["routes"],
-                                                                 tails=report["tails"]), sort_keys=True) + "\n")
+                                                                 tails=report["tails"],
+                                                                 matched=matched_totals(rows, report["routes"])), sort_keys=True) + "\n")
         return
     maxima = report["maxima"]
     # Only rows::deliver lends this paint, and only white.rs calls deliver.

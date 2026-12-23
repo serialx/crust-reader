@@ -26,21 +26,45 @@ OVERRUN = {
     for kind in ("draw failure log", "1-bit allocation or read failure log")
 }
 
+# A growing recorded route leaves this much below the task ceiling.
 RESERVE = 800
 
+# The ordinary limits. Each stored replay, corrected text route and combined
+# route is checked under two conditions. The maintainer approved them on
+# 23 Dec 2026 from the corrected audit of text paints.
+IN_MEMORY = dict(loop=7392, render=6112)  # No card font file access and no Indic shaping.
+ALL = dict(loop=8512, render=7360)        # Every condition.
+
+# The condition that each named bound was recorded in.
+CONDITIONS = json.loads((Path(__file__).parent / "data/bound-conditions.json").read_text())
+
+# A recorded route joined to a stored replay. Its first part keeps the recorded
+# total and the growth check. This one join is above the ordinary limit.
+COMBINED = {"d1-transfer-nonselection-noop": 8672}
+
+
+def condition(chain):
+    """Name the condition that the ending of a route needs."""
+    if "xp_native_shape" in chain:
+        return "Indic text"
+    if any(n.startswith(("HalStorage::", "HalFile::", "xp_native_sd_file")) for n in chain):
+        return "card font file opened"
+    return "card font in memory"
+
+
 # Plugin toast after a join in the Wi-Fi picker. The toast now runs after
-# the drain has unwound, but the poll prefix still keeps these above 7392 B.
+# the drain has unwound, but the poll prefix still keeps these above 8512 B.
 # No other loop toast needs a ceiling here. See JOINED for the other joins.
 LOOP = {
-    "xp_menu_replay": 9024,           # 7360 B free.
-    "xp_update_replay": 8864,         # 7520 B free.
-    "xp_transfer_replay": 8928,
-    "xp_catalog_replay": 8992,
-    "xp_hub_replay": 9104,
-    "xp_ko_settings_replay": 8992,
-    "xp_manual_sync_replay": 9040,
-    "xp_opds_replay": 9104,
-    "xp_plugin_catalog_replay": 9120,
+    "xp_menu_replay": 8640,
+    "xp_update_replay": 8528,
+    "xp_transfer_replay": 8560,
+    "xp_catalog_replay": 8672,
+    "xp_hub_replay": 8720,
+    "xp_ko_settings_replay": 8672,
+    "xp_manual_sync_replay": 8720,
+    "xp_opds_replay": 8720,
+    "xp_plugin_catalog_replay": 8736,
 }
 WIFI_TOAST = frozenset(LOOP)
 
@@ -52,10 +76,10 @@ RENDER_LIMIT = RENDER_STACK - 1536
 SECTION_START = "<xp_ffi::app::epub::section_owner::owner::ReaderSection>::begin"
 STARTUP = "xp_splash_replay/section-start"
 RENDER = {
-    "xp_splash_replay": 7264,         # 2976 B free.
-    STARTUP: 6000,                    # 4240 B free.
-    "xp_text_settings_replay": 6352,  # 3888 B free.
-    "xp_recorded_list_replay": 5984,  # 4256 B free.
+    "xp_splash_replay": 5888,
+    STARTUP: 5504,
+    "xp_text_settings_replay": 7632,
+    "xp_recorded_list_replay": 7328,
 }
 ALIASES = {
     "xp_splash_replay": "section-open-render-prefix",
@@ -126,6 +150,26 @@ def replay_alias(label, row):
                for target, alias in ALIASES.items())
 
 
+def combined_limit(name, task, limits):
+    """The limit of a recorded route joined to a stored replay."""
+    if name in KEYBOARD:
+        return 6656
+    if name in OVERRUN:
+        return 8384
+    return COMBINED.get(name, limits[task])
+
+
+def combined_budgets(joined, routes, limits):
+    """Check each joined total once. A named alias is charged by replay_budgets."""
+    failures = []
+    for name, index in joined.items():
+        row = routes[index]
+        limit = combined_limit(name, row["task"], limits)
+        if row["total"] > limit and not replay_alias(name, row):
+            failures.append(("combined/" + name, row["total"], limit))
+    return failures
+
+
 def replay_budgets(routes, limits):
     # A smaller, unrelated path can exceed its ordinary limit even when
     # the export maximum is an approved exception. Check each group.
@@ -140,7 +184,7 @@ def replay_budgets(routes, limits):
     failures = []
     for (task, target, route), total in peaks.items():
         name = task + "/" + (route or target)
-        limit = limits[task] - RESERVE
+        limit = limits[task]
         if route:
             limit = (LOOP if task == "loop" else RENDER)[route]
             used[name] = dict(total=total, ceiling=limit)
@@ -149,6 +193,25 @@ def replay_budgets(routes, limits):
         if total > limit:
             failures.append(("replay/" + name, total, limit))
     return used, failures
+
+
+def named_conditions(routes, tails, joined):
+    """Return the condition at the maximum of each named bound."""
+    best = {}
+
+    def reach(name, value):
+        found = (value["total"], condition(tails[value["tail"]]["chain"]))
+        best[name] = max(best.get(name, (0, "")), found)
+
+    for row in routes:
+        for target, value in row["targets"].items():
+            route = replay_route(row, target)
+            if route:
+                reach(row["task"] + "/" + route, value)
+    for name in COMBINED.keys() & joined.keys():
+        for value in routes[joined[name]]["targets"].values():
+            reach("combined/" + name, value)
+    return {name: reached for name, (_, reached) in best.items()}
 
 
 def check(name, before, after, ceiling):
@@ -208,7 +271,7 @@ def text_budgets(routes, limits, named):
         if task not in limits:
             continue
         bound = named.get(name)
-        limit = bound or limits[task] - RESERVE
+        limit = bound or limits[task]
         key = (text_screen(row["chain"]) + (" [" + name + "]" if bound else ""), task)
         group = groups.setdefault(key, dict(routes=0, over=0, total=0, limit=limit))
         group["routes"] += 1

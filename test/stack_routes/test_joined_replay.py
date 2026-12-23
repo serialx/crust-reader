@@ -119,9 +119,9 @@ class JoinedReplay(unittest.TestCase):
                          "navigation-origin")
         self.assertEqual(owners.exclusion((owners.EPUB + "loan_wifi_result", popup), "capture", target),
                          "epub-loan")
-        row = dict(task="loop", prefix=[owners.AFTER_JOIN, popup], targets={target: dict(total=7408)})
-        self.assertEqual(budgets.replay_budgets([row], replay.LIMITS)[1],
-                         [("replay/loop/" + target, 7408, 7392)])
+        row = dict(task="loop", prefix=[owners.AFTER_JOIN, popup], targets={target: dict(total=8528)})
+        self.assertEqual(budgets.replay_budgets([row], budgets.ALL)[1],
+                         [("replay/loop/" + target, 8528, 8512)])
     def test_transfer_can_be_under_its_own_toast(self):
         target = "xp_transfer_replay"
         for path in [
@@ -304,11 +304,11 @@ class JoinedReplay(unittest.TestCase):
         # The maintainer decides each route. Nothing borrows another budget.
         target = owners.READER_LIST
         self.assertFalse([name for table in (budgets.LOOP, budgets.RENDER) for name in table if target in name])
-        for task, limit in (("loop", 7392), ("render", 5856)):
+        for task, limit in budgets.ALL.items():
             row = dict(task=task, prefix=["any"], targets={target: dict(total=limit)})
-            self.assertEqual(budgets.replay_budgets([row], replay.LIMITS)[1], [])
+            self.assertEqual(budgets.replay_budgets([row], budgets.ALL)[1], [])
             row["targets"][target]["total"] += 16
-            self.assertEqual(budgets.replay_budgets([row], replay.LIMITS)[1],
+            self.assertEqual(budgets.replay_budgets([row], budgets.ALL)[1],
                              [(f"replay/{task}/{target}", limit + 16, limit)])
 
     def test_polygon_rows_never_recurse_in_the_sort(self):
@@ -342,9 +342,9 @@ class JoinedReplay(unittest.TestCase):
         self.assertIsNone(owners.exclusion(path, "visit", target))
         self.assertTrue(owners.exclusion(path, "visit", "xp_text_settings_replay"))
         self.assertTrue(owners.exclusion([owners.TEXT, *path[1:]], "visit", target))
-        row = dict(task="render", prefix=path, targets={target: dict(total=5872)})
-        self.assertEqual(budgets.replay_budgets([row], replay.LIMITS)[1],
-                         [("replay/render/" + target, 5872, 5856)])
+        row = dict(task="render", prefix=path, targets={target: dict(total=7376)})
+        self.assertEqual(budgets.replay_budgets([row], budgets.ALL)[1],
+                         [("replay/render/" + target, 7376, 7360)])
 
     def test_rebuild_is_charged_after_release(self):
         popup = "(anonymous namespace)::PopupPresentation::"

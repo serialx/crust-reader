@@ -56,8 +56,11 @@ the same checks and are saved in `wifi-prefixes.json`. The physical checker
 reads the local switch tables for json.rs:21 and the settings writer and
 requires every case address to stay inside its function.
 
-The ordinary route ceilings are 8,192 B for loop and 6,656 B for render. A
-growing route must leave 800 B under its ceiling. On the 16,384 B and 10,240 B
+The recorded route ceilings are 8,192 B for loop and 6,656 B for render. A
+growing route must leave 800 B under its ceiling. A recorded route that
+reaches a stored replay is checked in two parts: its recorded part against
+these values, and the joined total against the [ordinary limits](#replay-ceilings)
+of both conditions. On the 16,384 B and 10,240 B
 task stacks the required physical reserves are 2,048 B and 1,536 B.
 Rulings 204–206 pin inherited costs in `report.py`, `budgets.py`,
 `data/sleep-reserves.json` and `screen_stack.py`. The keyboard may use only
@@ -162,7 +165,7 @@ inclusive total. `sites` and `bindings` record instruction evidence.
 lends it, and that module's own tables are not registered slots.
 
 `summary.json` gives the inclusive increases in `replay_changed` and
-task maxima by export in `replay`. `margin` uses the ordinary task ceiling.
+task maxima by export in `replay`. `margin` uses the ordinary limit with all conditions.
 `physical_free` uses the actual task size. `margin_8192` and `above_7092`
 are historical comparisons. The static bounds include shared screen
 suffixes. A retained prefix and the deepest font,
@@ -196,30 +199,62 @@ original charges.
 
 ### Replay ceilings
 
-Each new replay path normally leaves 800 B below the task ceiling, so
-the ordinary limits are 7,392 B on loop and 5,856 B on render. The
-[physical reserve rule](../../.agents/rules/hardware-resources.md#L105)
-also requires 2,048 B free on the 16,384 B loop stack and 1,536 B free
-on the 10,240 B render stack, limiting physical use to 8,704 B.
-The last column below is physical stack minus the named ceiling. All values are bytes.
+The audit checks each stored replay, each corrected text route and each
+recorded route joined to a replay twice. The maintainer approved these
+ordinary limits on 23 Dec 2026 from the corrected audit of text paints:
 
-| Task and route | Release 3 | Ceiling | Physical margin |
+| Condition | Loop | Render |
+| --- | ---: | ---: |
+| No card font file access and no Indic shaping | 7,392 | 6,112 |
+| All conditions | 8,512 | 7,360 |
+
+The first condition means that every glyph and table is in memory. The second
+one adds a card font file that a paint opens or fails to open, and Indic
+text. The [physical reserve rule](../../.agents/rules/hardware-resources.md#linked-stack-audit)
+also requires 2,048 B free on the 16,384 B loop stack and 1,536 B free
+on the 10,240 B render stack, limiting physical render use to 8,704 B.
+
+**Little room is left.** These are the deepest routes without a name on the
+X3 `default` image of 23 Dec 2026:
+
+| Task and condition | Deepest route | Total | Room |
+| --- | --- | ---: | ---: |
+| Loop, all conditions | Plugin toast over the Wi-Fi picker with an option popup | 8,512 | 0 |
+| Loop, in memory | The same | 7,280 | 112 |
+| Render, all conditions | Row popup of the reader bookmark list | 7,216 | 144 |
+| Render, in memory | The same | 5,984 | 128 |
+
+One more frame on the loop route fails the audit. Before you add a frame to
+the text painters, the font file open, the popup capture or the plugin toast,
+plan where the bytes come from.
+
+Routes above an ordinary limit have a named ceiling. Each ceiling is the
+measured value of its route on that image. **Before** is the ceiling from
+before the correction, when the audit missed the font file open. The last
+column is physical stack minus the named ceiling. All values are bytes.
+[bound-conditions.json](data/bound-conditions.json) names the condition of that
+value, and the report fails if the condition changes. In both checks a named
+route is compared with its ceiling only. The two splash ceilings are below the
+ordinary limit and still stop growth.
+
+| Task and route | Before | Ceiling | Physical margin |
 | --- | ---: | ---: | ---: |
-| Render, section popup over boot splash | 7,344 | 7,264 | 2,976 |
-| Render, direct section start over boot splash | — | 6,000 | 4,240 |
-| Render, Text Settings option popup | 6,064 | 6,352 | 3,888 |
-| Loop, Wi-Fi poll toast over Menu | — | 9,024 | 7,360 |
-| Loop, Wi-Fi poll toast over Update | — | 8,864 | 7,520 |
-| Render, Text Settings option submission from a recorded Settings list | — | 5,984 | 4,256 |
-| Loop, Wi-Fi poll toast over Transfer | — | 8,928 | 7,456 |
-| Loop, Wi-Fi poll toast over Catalog or KOReader settings | — | 8,992 | 7,392 |
-| Loop, Wi-Fi poll toast over Hub or OPDS | — | 9,104 | 7,280 |
-| Loop, Wi-Fi poll toast over manual sync | — | 9,040 | 7,344 |
-| Loop, Wi-Fi poll toast over plugin catalog | — | 9,120 | 7,264 |
-| Loop, Editor return over Hub or OPDS | — | 7,424 | 8,960 |
-| Loop, Editor return over plugin catalog | — | 7,440 | 8,944 |
-| Render, option popup over catalog screen | — | 6,272 | 3,968 |
-| Render, option popup over KOReader settings editor | — | 6,256 | 3,984 |
+| Render, section popup over boot splash | 7,264 | 5,888 | 4,352 |
+| Render, direct section start over boot splash | 6,000 | 5,504 | 4,736 |
+| Render, Text Settings option popup | 6,352 | 7,632 | 2,608 |
+| Render, Text Settings option submission from a recorded Settings list | 5,984 | 7,328 | 2,912 |
+| Loop, Wi-Fi poll toast over Menu | 9,024 | 8,640 | 7,744 |
+| Loop, Wi-Fi poll toast over Update | 8,864 | 8,528 | 7,856 |
+| Loop, Wi-Fi poll toast over Transfer | 8,928 | 8,560 | 7,824 |
+| Loop, Wi-Fi poll toast over Catalog or KOReader settings | 8,992 | 8,672 | 7,712 |
+| Loop, Wi-Fi poll toast over Hub or OPDS | 9,104 | 8,720 | 7,664 |
+| Loop, Wi-Fi poll toast over manual sync | 9,040 | 8,720 | 7,664 |
+| Loop, Wi-Fi poll toast over plugin catalog | 9,120 | 8,736 | 7,648 |
+| Loop, Editor return over Hub or OPDS | 7,424 | 8,288 | 8,096 |
+| Loop, Editor return over plugin catalog | 7,440 | 8,304 | 8,080 |
+| Render, option popup over catalog screen | 6,272 | 7,536 | 2,704 |
+| Render, option popup over KOReader settings editor | 6,256 | 7,520 | 2,720 |
+| Loop, joined total of `d1-transfer-nonselection-noop` | — | 8,672 | 7,712 |
 
 All ceilings are permanent no-growth exceptions in [budgets.py](budgets.py).
 The joined replay paths approved on 23 Dec 2026 match the full ordered
@@ -229,11 +264,9 @@ The plugin drain returns to `xp_plugin_drain_all` before it draws a toast,
 so its parser, delivery and exchange frames are gone by then
 ([drain.rs](../../rust/crates/xp-ffi/src/plugin/drain.rs#L88)). All toasts
 before sleep, on entry to manual sync, and over the Wi-Fi picker and
-Recorded List are under the ordinary limit and have no ceiling. The toasts
-left in these tables measured at most 7,696 B after that change (23 Dec 2026).
-Their ceilings are unchanged. What keeps them above 7,392 B is the caller
-above the drain: 624 B of Wi-Fi poll, or a Transfer or sync result
-delivered through the activity stack.
+Recorded List are within the ordinary limits and have no ceiling. What makes
+the toasts in these tables deeper is the caller above the drain: 624 B of
+Wi-Fi poll, or a Transfer or sync result delivered through the activity stack.
 
 The table below summarizes the other approved groups. Each entry in
 [replay_paths.py](replay_paths.py) has its own ceiling in bytes. The
@@ -241,16 +274,22 @@ largest value in a row applies only to the path that measured it.
 
 | Task and group | Paths | Ceiling range | Least physical margin |
 | --- | ---: | ---: | ---: |
-| Loop, Transfer return or exit through failure, restart or join toast | 44 | 7,408–8,784 | 7,600 |
-| Loop, manual sync joined | 5 | 8,624–8,768 | 7,616 |
-| Render, Home cover loading through draw, progress or restore | 7 | 6,176–6,672 | 3,568 |
+| Loop, Transfer return or exit through failure, restart or join toast | 44 | 8,288–8,720 | 7,664 |
+| Loop, manual sync joined | 5 | 8,608–8,752 | 7,632 |
+| Render, Home cover loading through draw, progress or restore | 7 | 7,504–7,760 | 2,480 |
 
 The Transfer toast in the first table and the 44 return or exit paths
 give 45 separate Transfer ceilings. The inherited labels
-`d1-transfer-nonselection-noop` (8,704 B) and `d1-transfer-child-exit`
-(7,408 B) share only their exact Transfer continuations. Their original
-prefixes still pass the ordinary gate. Only routes present in the image
+`d1-transfer-nonselection-noop` (8,640 B) and `d1-transfer-child-exit`
+(8,288 B) share only their exact Transfer continuations. Their original
+prefixes still pass the recorded route gate. Only routes present in the image
 appear in the report.
+
+A recorded route can also join another replay than the one with its label. That
+joined total has the ordinary limits. Only `d1-transfer-nonselection-noop` has a
+ceiling for it, because it also reaches the manual sync toast (`child-joined`).
+That ceiling is `COMBINED` in [budgets.py](budgets.py). The keyboard routes and
+the BMP log keep their own limits of 6,656 B and 8,384 B.
 
 The larger render stack accommodates
 the file-backed glyph lookup during splash recording. The section popup
@@ -267,13 +306,13 @@ named exceptions in use.
 ### Open routes
 
 [data/open-routes.json](data/open-routes.json) lists the stored replay routes
-that are above their ordinary limit and wait for a decision by the maintainer.
-Today these are seven render routes of the open EPUB page, 5,952 to 6,160 B:
-six draw a popup from the image probe and one draws the page.
+that are above their ordinary limit with all conditions and wait for a decision
+by the maintainer. Today the list is empty, so any route above a limit fails the
+audit as unexpected.
 The list is not a ceiling. While one of these routes remains, the audit fails
 with exit status 1 and prints one `OPEN:` line. Any other failure prints an
 `UNEXPECTED` line for each problem and exits 2. This covers a new route or
-export above a limit, a listed route that grows by one byte, and every named
+export above a limit, any failure in memory, a listed route that grows by one byte, and every named
 ceiling. A Python error also exits 1, but without the `OPEN:` line, so read the
 last lines of the report and not only the status.
 
@@ -292,7 +331,8 @@ The historical route list has no chain for this screen.
 label, paint, copy and refresh callbacks. `refresh` is the panel upload
 that reads the prepared list again. A missing symbol, call or source line
 stops the audit. `xtc-chapters.json` holds each chain and its `frames`.
-The report prints `xtc-chapters/` rows and applies the ordinary limits.
+The report prints `xtc-chapters/` rows. These routes stay on the limits from
+before the correction, 7,392 B on loop and 5,856 B on render.
 
 Rust owns the displayed receipt, and `xp_xtc_chapters_replay` is a named
 policy slot. The replay table measures it behind every live caller. The
@@ -300,10 +340,11 @@ export, the shared entry and `prepareXtcChapters` give their frames back
 before the jump to the next step. The audit checks that restored stack
 pointer at each jump and charges the frame when one check fails.
 
-These are the values on the X3 `default` image. The first column is the
-native source at `e29949b24`.
+These values and limits are from before the correction of the text paints. The
+first column is the native source at `e29949b24`. The replay row now has the
+ordinary limits for stored replays; see the report for its current value.
 
-| Task and route | Native | Rust | Ordinary limit |
+| Task and route | Native | Rust | Limit |
 | --- | ---: | ---: | ---: |
 | Loop, enter | 6,000 | 6,000 | 7,392 |
 | Loop, input | 5,904 | 5,904 | 7,392 |
@@ -368,7 +409,7 @@ paint. A log line costs 288 B when `BoundedLog.cpp` supports its
 format, and the full legacy cost otherwise. That is the cost of a queued line.
 [LogHeadroom.h](../../lib/Logging/LogHeadroom.h) lets the logger write to the
 serial port only from a shallow call, and the audit checks that such a line
-stays below the ordinary limits. Nested OpenType lookups are
+stays below 7,392 B on loop and 5,856 B on render. Nested OpenType lookups are
 charged once. Each further level of a font adds about 880 B, up to eight.
 Sort functions keep their own frame only.
 
@@ -383,11 +424,11 @@ The audit measures each route a second time without font file access and
 without Indic shaping. `replay-resident.json` and `text-paint-resident.json`
 hold these totals. A recorded text ending is cut before the shaper or the font
 file. Files of pictures stay, because this condition is about fonts only.
-The report does not check this second measurement yet.
+The report checks both measurements against the [ordinary limits](#replay-ceilings).
 
 The replay totals use these endings. For the other recorded routes the audit
 writes `text-paint-stack.json` with the recorded value, the corrected total
-and the chain. The report checks each of them against the ordinary limit, or
+and the chain. The report checks each of them against the ordinary limits, or
 against the named bound if the route has one. A failure here has no ceiling.
 
 ### Which source can still be live?

@@ -143,7 +143,7 @@ class TextLogs(unittest.TestCase):
     def test_budget_keeps_named_and_ordinary_limits_apart(self):
         row = lambda total: dict(task="render", recorded=5000, total=total, chain=["xp_ffi::app::x::render"])
         routes = dict(low=row(5856), high=row(5857), named=row(6577))
-        groups, failures = budgets.text_budgets(routes, dict(render=6656), dict(named=6576))
+        groups, failures = budgets.text_budgets(routes, dict(render=5856), dict(named=6576))
         self.assertEqual(failures, [("text/high", 5000, 5857, 5856), ("text/named", 5000, 6577, 6576)])
         self.assertEqual({k[0]: v["over"] for k, v in groups.items()},
                          {"xp_ffi::app::x::render": 1, "xp_ffi::app::x::render [named]": 1})

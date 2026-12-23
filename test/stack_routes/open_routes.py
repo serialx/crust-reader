@@ -2,7 +2,8 @@
 
 data/open-routes.json lists them. A listed route is not a ceiling: the audit
 still exits 1 while one remains. Any other route above a limit, and a listed
-route that grows by one byte, exits 2 and is named as unexpected.
+route that grows by one byte, exits 2 and is named as unexpected. The list covers
+the measurement with all conditions. A failure in memory is always unexpected.
 
 Usage after an audit: python3 open_routes.py AUDIT_OUT --write
 """
@@ -96,12 +97,11 @@ def verdict(failures, routes, limits, pinned):
 
 
 if __name__ == "__main__":
-    import replay
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("out", type=Path)
     args.add_argument("--write", action="store_true")
     options = args.parse_args()
-    rows = measure(json.loads((options.out / "replay-stack.json").read_text())["routes"], replay.LIMITS)
+    rows = measure(json.loads((options.out / "replay-stack.json").read_text())["routes"], budgets.ALL)
     text = json.dumps(dict(sorted(rows.items())), indent=1, sort_keys=True) + "\n"
     if options.write:
         LIST.write_text(text)

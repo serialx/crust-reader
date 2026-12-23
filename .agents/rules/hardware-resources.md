@@ -77,41 +77,46 @@ frames, targets and totals. For indirect calls charge the deepest reachable targ
 See `test/stack_routes/linked.py:688`.
 
 Cap dictionary forward and recovery metric routes at 7,008 and 7,072 bytes respectively.
-See `test/stack_routes/report.py:60`, `test/stack_routes/report.py:61`.
+See `test/stack_routes/report.py:96`, `test/stack_routes/report.py:97`.
 
 The growth margin exemption applies only to these keyboard routes. Keep all below or at
 6,656 bytes. The references are `rust-keyboard-sdk-key-truncate-sd-open` (6,576),
 `rust-keyboard-sdk-key-measure-sd-open` (6,448), `rust-keyboard-sdk-key-truncate-sd-read`
 (6,000) and `rust-keyboard-sdk-key-measure-sd-read` (5,872).
-See `test/stack_routes/budgets.py:8`, `test/stack_routes/report.py:126`,
+See `test/stack_routes/budgets.py:12`, `test/stack_routes/report.py:162`,
 `src/activities/ActivityManager.cpp:89`.
 
 Allow at most 8,384 bytes on the inherited fatal sleep-cover bitmap failure log under
 either recorded name. Keep the ordinary loop ceiling everywhere else in the audited loop
 set.
-See `test/stack_routes/budgets.py:16`, `test/stack_routes/budgets.py:33`.
+See `test/stack_routes/budgets.py:24`, `test/stack_routes/budgets.py:224`.
 
-Use the linked X3 audit’s ceilings of 8,192 bytes for loop and 6,656 bytes for render, its
-stricter family limits and its named exceptions. Report complete route changes and require
-at least 800 bytes of margin on growth except for the listed keyboard paths.
-See `test/stack_routes/report.py:44`, `test/stack_routes/budgets.py:36`,
-`test/stack_routes/screen_stack.py:634`, `test/stack_routes/report.py:60`.
+For recorded routes use the linked X3 audit’s ceilings of 8,192 bytes for loop and 6,656
+bytes for render, its stricter family limits and its named exceptions. Report complete
+route changes and require at least 800 bytes of margin on growth except for the listed
+keyboard paths.
+See `test/stack_routes/report.py:69`, `test/stack_routes/budgets.py:30`,
+`test/stack_routes/screen_stack.py:634`, `test/stack_routes/report.py:96`.
 
 Include both returning and fatal continuations, distinguishing caught exceptions from
 termination. Prove a removed continuation is absent from the linked image and qualify new
 rejection and band paths separately.
-See `test/stack_routes/report.py:50`, `test/stack_routes/linked.py:688`.
+See `test/stack_routes/report.py:78`, `test/stack_routes/linked.py:688`.
 
 Keep at least 2,048 bytes of physical reserve on the 16,384-byte X3 loop stack and 1,536
 bytes on the 10,240-byte render stack. The physical render limit is 8,704 bytes.
-Keep the ordinary replay growth limits at 7,392 bytes on loop and 5,856 bytes
-on render. Only the [named paths in the audit](../../test/stack_routes/README.md#replay-ceilings)
+Check each stored replay, each corrected text route and each recorded route joined to a
+replay against two ordinary limits. Without card font file access and without Indic
+shaping, allow 7,392 bytes on loop and 6,112 bytes on render. With all conditions, also a
+card font file that a paint opens and Indic text, allow 8,512 bytes on loop and 7,360
+bytes on render. The deepest loop route has 0 bytes of room and the deepest render route
+144 bytes. Only the [named paths in the audit](../../test/stack_routes/README.md#replay-ceilings)
 may exceed them for new replay work. On loop these cover plugin toasts after a
 join in the Wi-Fi picker, Transfer return and exit (including the two inherited
 labels), manual sync join, and the settings editor return popup. A plugin toast
 before sleep has no exception. On render
 these cover section popups over splash, Text Settings and recorded Settings
 list options, catalog and KOReader settings options, and Home cover loading.
-See `test/stack_routes/README.md:52`,
+See `test/stack_routes/README.md:200`, `test/stack_routes/budgets.py:35`,
 `freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp:13`,
 `src/activities/ActivityManager.cpp:89`.

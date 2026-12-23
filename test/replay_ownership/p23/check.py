@@ -54,6 +54,7 @@ enum class DisplayController { UC8253, SSD1677, UC8179 };
 struct Board { int displayWidth, displayHeight; DisplayController displayController; };
 inline Board ACTIVE{792, 528, DisplayController::UC8253};
 inline bool usesX4BandPath() { return ACTIVE.displayController != DisplayController::UC8253; }
+inline bool usesUc8279dBandPath() { return false; }
 }
 """
 FLAGS = ["-std=c++20", "-O2", "-UNDEBUG", "-DFREEINK_DEVICE_X3=1", "-DFREEINK_DEVICE_X4=1", "-DFREEINK_DRIVER_UC8253_X3=1",

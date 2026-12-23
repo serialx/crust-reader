@@ -2,6 +2,7 @@
 
 // One scripted world under the shipping viewer files. It serves the headers they include.
 // Every physical call is traced, so two runs with equal traces did the same work in the same order.
+// p24 compiles it with VIEWER_PASSES: the shipping list frame, another panel reader and its own cases.
 #include <BoardConfig.h>
 #include <Memory.h>
 #include <PresentationSource.h>
@@ -11,6 +12,7 @@
 #include <xp_ui.h>
 
 #include <algorithm>
+#include <array>
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
@@ -50,10 +52,11 @@ struct Script {
   uint32_t orientation = 0;
   uint32_t rewrite = 0;  // files replaced on the card
   bool inverted = false;
+  uint32_t feed = 0;  // row 24: one odd panel request
 };
 inline Script script;
 struct Counts {
-  uint32_t deny, decode, hints, raster, popup, install, frame;
+  uint32_t deny, decode, hints, raster, popup, install, frame, upload, measure;
 };
 inline Counts counts;
 inline bool fails(uint32_t& count, uint32_t at, uint32_t length = 1) {
@@ -66,7 +69,10 @@ inline void play(const Script& next) {
 }
 
 struct Display {
+  enum RefreshMode { FULL_REFRESH, HALF_REFRESH, FAST_REFRESH };
+  struct DeferredBaseline;
   XpDisplaySource* source = nullptr;
+  bool usesBandPath() const { return true; }
   bool isInverted() const { return script.inverted; }
   bool setResidentTextSource(XpDisplaySource* next, bool = false) {
     if (next && fails(counts.install, script.install)) return false;
@@ -76,6 +82,7 @@ struct Display {
   }
   void abandonResidentText() { trace << " abandon"; }
 };
+using HalDisplay = Display;
 inline Display display;
 
 // The publication rules come from GfxRenderer.h.
@@ -86,6 +93,9 @@ class GfxRenderer {
 
  public:
 #include "publication.inc"
+#ifdef VIEWER_PASSES
+#include "Renderer.inc"
+#endif
   bool direct(const PresentationSource* source) const { return source == &directSource; }
   void pageTarget(XpPageTarget& out, bool scanning) const {
     CHECK(!scanning);
@@ -139,12 +149,17 @@ struct ViewerPage {
                        uint32_t(t.clip.top), uint32_t(t.clip.right), uint32_t(t.clip.bottom)})
       seed = hash(seed, v);
     // Each byte depends on its place on the panel, not on its place in the band.
-    for (uint32_t i = 0, at = t.originY * t.stride; i < t.bufferLen; ++i, ++at) t.buffer[i] = seed ^ at ^ at >> 8;
+    auto* out = t.buffer;
+    const uint32_t start = t.originY * t.stride, length = t.bufferLen;
+    for (uint32_t i = 0; i < length; ++i) out[i] = seed ^ (start + i) ^ (start + i) >> 8;
     return true;
   }
   static bool logical(void* raw, const XpGlyphTarget& target) { return raster(raw, target, 0); }
 };
 
+#ifdef VIEWER_PASSES
+#include "Frame.h"
+#else
 // The composed frame belongs to row 24. This double keeps its calls and its ownership.
 class ListBandPresentation {
  public:
@@ -234,6 +249,7 @@ class ListBandPresentation {
   Release release = nullptr;
   const Receipt* receipt = nullptr;
 };
+#endif
 
 struct ReaderActionLabels {
   static constexpr uint8_t noProgress = UINT8_MAX;

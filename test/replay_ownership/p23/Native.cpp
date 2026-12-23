@@ -135,7 +135,19 @@ static void panel(const char* what, Band band) {
       return false;
     }
     const auto end = strip.begin() + rows * residentpanel::stride();
+#ifdef VIEWER_PASSES
+    // Row 24 reads many more panels, so it takes eight bytes in a step.
+    uint64_t wide = sum;
+    for (auto it = strip.begin(); it < end; it += 8) {
+      uint64_t word = 0;
+      memcpy(&word, &*it, std::min<size_t>(8, end - it));
+      wide = (wide ^ word) * 0x9e3779b97f4a7c15u;
+      wide ^= wide >> 32;
+    }
+    sum = wide;
+#else
     for (auto it = strip.begin(); it != end; ++it) sum = sum * 31 + *it;
+#endif
     CHECK(std::all_of(end, strip.end(), [](uint8_t byte) { return byte == 0x5a; }));
     return true;
   };
@@ -194,6 +206,9 @@ uint32_t p23_generation(const ViewerPage* page) { return hash(page->content, pag
 void p23_release(ViewerPage* page) { delete page; }
 bool p23_diagnostic() { return true; }
 
+#ifdef VIEWER_PASSES
+#include "Leaves.h"
+#else
 // Every panel update forgets the displayed source, then reads the installed one.
 void p23_refresh(uint8_t kind, uint8_t mode) {
   trace << " refresh " << int(kind) << ' ' << int(mode);
@@ -243,6 +258,7 @@ void* xp_native_simple_band_prepare(int, const void*, size_t operation, const vo
   CHECK(!switched || operation != 6);
   return viewer::prepare(operands, operation) ? operands : nullptr;
 }
+#endif
 // The switch lets operation 9 publish the address it is given.
 bool xp_native_reader_source(void* owner, uint8_t operation) {
   if (operation == 9) {
@@ -446,7 +462,7 @@ static std::string run(const Case& c, int kind, bool rust) {
   return trace.str();
 }
 
-static uint64_t digest = 14695981039346656037u;
+static uint64_t traceDigest = 14695981039346656037u;
 static unsigned cases;
 static std::string check(const Case& c, int kind) {
   const auto native = run(c, kind, false), rust = run(c, kind, true);
@@ -454,17 +470,53 @@ static std::string check(const Case& c, int kind) {
     std::fprintf(stderr, "%s on board %d\nC++ %s\nRust%s\n", c.name.c_str(), kind, native.c_str(), rust.c_str());
     std::exit(1);
   }
-  for (unsigned char byte : native) digest = (digest ^ byte) * 1099511628211u;
+  for (unsigned char byte : native) traceDigest = (traceDigest ^ byte) * 1099511628211u;
   ++cases;
   return native;
 }
 
-static Script with(void (*change)(Script&)) {
+template <class Change>
+static Script with(Change change) {
   Script s;
   change(s);
   return s;
 }
 
+static uint32_t next() {
+  static uint32_t state = 0x2323;
+  state ^= state << 13;
+  state ^= state >> 17;
+  state ^= state << 5;
+  return state;
+}
+static Script randomScript() {
+  Script s;
+  const auto rare = [](uint32_t usual, uint32_t from, uint32_t range) {
+    return next() % 6 ? usual : from + next() % range;
+  };
+  s.deny = rare(0, 1, 8);
+  s.denials = rare(1, 1, 9);
+  s.decode = rare(0, 1, 5);
+  s.decodes = 1 + next() % 3;
+  s.code = 1 + next() % 2;
+  s.hints = rare(0, 1, 3);
+  s.raster = rare(0, 1, 9);
+  s.popup = rare(0, 1, 5);
+  s.popups = 1 + next() % 2;
+  s.install = rare(0, 1, 3);
+  s.frame = rare(0, 1, 4);
+  s.orientation = rare(0, 1, 3);
+  s.rewrite = rare(0, 1, 2);
+  s.inverted = next() % 5 == 0;
+#ifdef VIEWER_PASSES
+  s.feed = rare(0, 1, 8) + 10 * (next() % 2);
+#endif
+  return s;
+}
+
+#ifdef VIEWER_PASSES
+#include "Cases.h"
+#else
 static std::vector<Case> directed() {
   const auto denied = [](unsigned at) {
     Script s;
@@ -631,35 +683,6 @@ static std::vector<Case> directed() {
   };
 }
 
-static uint32_t next() {
-  static uint32_t state = 0x2323;
-  state ^= state << 13;
-  state ^= state >> 17;
-  state ^= state << 5;
-  return state;
-}
-static Script randomScript() {
-  Script s;
-  const auto rare = [](uint32_t usual, uint32_t from, uint32_t range) {
-    return next() % 6 ? usual : from + next() % range;
-  };
-  s.deny = rare(0, 1, 8);
-  s.denials = rare(1, 1, 9);
-  s.decode = rare(0, 1, 5);
-  s.decodes = 1 + next() % 3;
-  s.code = 1 + next() % 2;
-  s.hints = rare(0, 1, 3);
-  s.raster = rare(0, 1, 9);
-  s.popup = rare(0, 1, 5);
-  s.popups = 1 + next() % 2;
-  s.install = rare(0, 1, 3);
-  s.frame = rare(0, 1, 4);
-  s.orientation = rare(0, 1, 3);
-  s.rewrite = rare(0, 1, 2);
-  s.inverted = next() % 5 == 0;
-  return s;
-}
-
 // The rows alone, as the lost partial page of a book lends them, with and without a message.
 static std::string rows(int kind, bool rust, bool labels, bool live, unsigned bits) {
   trace.str("");
@@ -709,7 +732,7 @@ int main() {
         return 1;
       }
       if (!kind) std::printf("partial page %u:%s\n", bits, native.c_str());
-      for (unsigned char byte : native) digest = (digest ^ byte) * 1099511628211u;
+      for (unsigned char byte : native) traceDigest = (traceDigest ^ byte) * 1099511628211u;
       ++cases;
     }
   // Every single refusal in the paths that replace or read the image.
@@ -737,5 +760,6 @@ int main() {
     }
     check(c, i % 3);
   }
-  std::printf("%u cases, trace %016llx\n", cases, static_cast<unsigned long long>(digest));
+  std::printf("%u cases, trace %016llx\n", cases, static_cast<unsigned long long>(traceDigest));
 }
+#endif

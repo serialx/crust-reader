@@ -15,10 +15,13 @@ use core::{
 type Raw = *mut c_void;
 
 /// One logical band in the default heap.
-struct Strip(NonNull<u8>);
+pub(super) struct Strip(NonNull<u8>);
 impl Strip {
-    unsafe fn new() -> Option<Self> {
+    pub(super) unsafe fn new() -> Option<Self> {
         NonNull::new(physical::allocate(physical::stride() * 80)).map(Self)
+    }
+    pub(super) fn as_ptr(&self) -> *mut u8 {
+        self.0.as_ptr()
     }
 }
 impl Drop for Strip {
@@ -82,7 +85,7 @@ unsafe extern "C" fn white_prepare(raw: Raw) -> bool {
     if page.0.is_none() {
         page.0 = Strip::new();
         if let Some(strip) = &page.0 {
-            ptr::write_bytes(strip.0.as_ptr(), 255, physical::stride() * 80);
+            ptr::write_bytes(strip.as_ptr(), 255, physical::stride() * 80);
         }
     }
     page.0.is_some()
@@ -90,9 +93,7 @@ unsafe extern "C" fn white_prepare(raw: Raw) -> bool {
 #[export_name = "xp_viewer_white_band"]
 unsafe extern "C" fn white_band(raw: Raw, _: i32, _: i32) -> *const u8 {
     let page = &*raw.cast::<White>();
-    page.0
-        .as_ref()
-        .map_or(ptr::null(), |strip| strip.0.as_ptr())
+    page.0.as_ref().map_or(ptr::null(), |strip| strip.as_ptr())
 }
 #[export_name = "xp_viewer_white_release_pixels"]
 unsafe extern "C" fn white_release_pixels(raw: Raw) {
@@ -194,7 +195,7 @@ unsafe extern "C" fn image_paint(raw: Raw, out: *mut u8, first: i32, count: i32)
 unsafe extern "C" fn image_band(raw: Raw, first: i32, count: i32) -> *const u8 {
     let page = &*raw.cast::<Image>();
     match &page.strip {
-        Some(strip) if page.paint(strip.0.as_ptr(), first, count) => strip.0.as_ptr(),
+        Some(strip) if page.paint(strip.as_ptr(), first, count) => strip.as_ptr(),
         _ => ptr::null(),
     }
 }

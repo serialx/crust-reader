@@ -67,6 +67,7 @@ bool test_ensure(Reader&);
 bool test_publish(Reader&);
 void test_close(Reader&);
 XpFrozenEpubPage* test_borrow(const Reader*);
+XpFrozenEpubPage* test_shown(const Reader&);
 void test_fingerprints(uint32_t layout, uint32_t count);
 }
 #include "native.inc"
@@ -294,7 +295,7 @@ void lostPartial() {
   DetachedRows rows;
   assert(detach(open.reader, rows, true) && rows.prepare() && rows.band(0, 80)[80 * 99 - 1] == 255);
   // The direct toolbar refuses this page because nothing is shown.
-  assert(!OpenReaderPage::shown(&open.reader));
+  assert(!test_shown(open.reader));
   open.close();
 }
 
@@ -305,7 +306,7 @@ void sleep() {
   registry().sleeping = true;
   assert(detach(reader, rows, false));
   auto* page = registry().sleep.page;
-  assert(page && page->references == 2 && OpenReaderPage::shown(&reader) == page);
+  assert(page && page->references == 2 && test_shown(reader) == page);
   rows.reset();
   assert(page->references == 1 && detach(reader, rows, true) && reader.freezes == 1 && registry().sleep.page == page);
   // Publishing a page keeps the page held for sleep, as before.

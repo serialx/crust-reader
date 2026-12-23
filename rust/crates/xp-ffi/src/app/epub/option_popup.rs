@@ -297,6 +297,28 @@ struct Rows {
     white: white::Access,
 }
 
+/// The toolbar reads its dialog through the same table under the render lock.
+#[cfg(all(
+    feature = "display-uc8253",
+    not(feature = "reader-strips"),
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(super) mod dialog {
+    use super::{c_void, XP_EPUB_OPTIONS};
+
+    pub(in crate::app::epub) fn ui_font() -> i32 {
+        unsafe { XP_EPUB_OPTIONS.rows.ui_font }
+    }
+    pub(in crate::app::epub) unsafe fn selection(dialog: *mut c_void) -> i32 {
+        (XP_EPUB_OPTIONS.rows.selection)(dialog)
+    }
+    /// Let touch input use the hit table of the dialog that was just recorded.
+    pub(in crate::app::epub) unsafe fn publish(dialog: *mut c_void) {
+        (XP_EPUB_OPTIONS.publish)(dialog);
+    }
+}
+
 #[cfg(not(feature = "app-test"))]
 unsafe fn hints(resources: &Resources) {
     use xp_core::i18n::ids;

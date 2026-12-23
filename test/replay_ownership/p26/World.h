@@ -197,13 +197,13 @@ struct Drawing {
   uint8_t* spare;
   size_t bytes;
 };
-extern "C" inline uint8_t* xp_epub_toolbar_spare(void* drawing, size_t* bytes, const void** labels) {
+extern "C" uint8_t* xp_epub_toolbar_spare(void* drawing, size_t* bytes, const void** labels) {
   auto& d = *static_cast<Drawing*>(drawing);
   *bytes = d.bytes;
   *labels = &d.labels;
   return d.spare;
 }
-extern "C" inline const char* xp_epub_toolbar_text(const void* raw, uint32_t handle) {
+extern "C" const char* xp_epub_toolbar_text(const void* raw, uint32_t handle) {
   const auto& l = *static_cast<const Labels*>(raw);
   switch (handle) {
     case XP_UI_READER_TITLE:
@@ -225,22 +225,22 @@ inline void traceCommand(const XpUiCommand& c) {
   for (auto v : {c.paint, c.radius, c.width, c.style, c.align, c.max_lines, c.corners}) trace << ' ' << int(v);
   trace << ']';
 }
-extern "C" inline void p26_text(const XpUiCommand* c, const char* label) {
+extern "C" void p26_text(const XpUiCommand* c, const char* label) {
   trace << " text " << c->resource % 256 << ' ' << (label ? label : "(null)");
 }
-extern "C" inline void p26_icon(uint32_t icon) { trace << " icon " << std::hex << icon << std::dec; }
-extern "C" inline void p26_scope(bool resources) { trace << (resources ? " <scene" : " <layer"); }
-extern "C" inline void p26_unscope() { trace << " >"; }
-extern "C" inline void p26_dialog(const OptionPopup* dialog, int selection) {
+extern "C" void p26_icon(uint32_t icon) { trace << " icon " << std::hex << icon << std::dec; }
+extern "C" void p26_scope(bool resources) { trace << (resources ? " <scene" : " <layer"); }
+extern "C" void p26_unscope() { trace << " >"; }
+extern "C" void p26_dialog(const OptionPopup* dialog, int selection) {
   trace << " dialog " << dialog - popupAt(0) << ' ' << selection;
 }
-extern "C" inline void p26_message(const char* message) { trace << " message " << message; }
-extern "C" inline void p26_progress(const char* message, uint8_t value) {
+extern "C" void p26_message(const char* message) { trace << " message " << message; }
+extern "C" void p26_progress(const char* message, uint8_t value) {
   trace << " progress " << message << ' ' << int(value);
 }
 
 // Like the plan's scene walk, refuse a handle its owner does not accept.
-extern "C" inline bool p26_scene(XpUiPlan* plan, const XpUiScene* scene, const XpUiRecorder* recorder) {
+extern "C" bool p26_scene(XpUiPlan* plan, const XpUiScene* scene, const XpUiRecorder* recorder) {
   CHECK(scene->refresh == XP_UI_NONE);
   bool ok = true;
   for (unsigned i = 0; ok && i < scene->command_count; ++i) {

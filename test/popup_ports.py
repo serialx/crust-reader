@@ -15,9 +15,8 @@ SITES = {
     "CDHJATW": ("_ZN20ListBandPresentation7deliver", "_ZN20ListBandPresentation13restorePopups",
                  "_ZN20ListBandPresentation11submitPopup"),
     "A": ("_ZZZN12_GLOBAL__N_110describeKoEPvRK11XpUiCommandR13SleepListLeaf",),
-    "RT": ("_ZN12_GLOBAL__N_111ToolbarPlan6record", "_ZN12_GLOBAL__N_114ToolbarReceipt6replay",
-           # The EPUB reader and the dictionary record their labels in Rust. XTC and the viewer still use this.
-           "_ZN24ReaderActionPresentation7prepare"),
+    # The EPUB reader, its direct toolbar and the dictionary record their labels in Rust. XTC and the viewer still use these.
+    "RT": ("_ZN24ReaderActionPresentation7prepare",),
     "R": ("_ZN24ReaderActionPresentation6Active5popup", "_ZN24ReaderActionPresentation8Detached6pixels"),
     "PG": ("_ZN12_GLOBAL__N_115drawSourcePopup", "_Z21presentTransientPopup",
            "_ZN12_GLOBAL__N_117PopupPresentation8Snapshot7prepare"),

@@ -45,7 +45,7 @@ mod qr;
 #[cfg(not(feature = "app-test"))]
 pub(in crate::app) mod text;
 mod toolbar_owner;
-mod toolbar_view;
+pub(super) mod toolbar_view;
 pub(in crate::app::epub) use toolbar_view::ToolbarPaint;
 
 pub(in crate::app) use child_result::ReaderChildResult;

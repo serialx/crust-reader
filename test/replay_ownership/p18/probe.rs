@@ -210,6 +210,10 @@ mod app {
                 pages::close(reader)
             }
             #[no_mangle]
+            unsafe extern "C" fn test_shown(reader: &EpubSession) -> *const FrozenPage {
+                pages::shown(reader).map_or(core::ptr::null(), core::ptr::from_ref)
+            }
+            #[no_mangle]
             unsafe extern "C" fn test_borrow(reader: *const EpubSession) -> *const FrozenPage {
                 pages::borrow(reader.as_ref())
                     .map_or(core::ptr::null(), |p| p.as_ptr().cast_const())

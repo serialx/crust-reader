@@ -12,6 +12,16 @@ from linked import _elf_words, aliases, require
 DATA = Path(__file__).parent / "data"
 
 
+HOME = "unchanged-home-header"
+
+
+def direct_home(steps):
+    """scene.rs:5-16,298-311. Production calls Rust render directly."""
+    i = steps.index("<xp_ffi::app::home::Home>::paint_frame")
+    assert steps[i+2:i+4] == ["xp_ui_render", "xp_ui::ffi::render"]
+    steps[i+1:i+3] = ["xp_ffi::app::scene::paint"]
+
+
 def constant_false(body):
     ops = [line.split(None, 2)[-1].split() for line in body.strip().splitlines()[1:]]
     return ops == [["li", "a0,0"], ["ret"]]
@@ -106,11 +116,8 @@ def qualify(spec, functions, blocks, att, work, proof, prefix):
                     if steps[i-1] != measure:
                         steps.insert(i, measure)
                         break
-        if label == "unchanged-home-header":
-            # scene.rs:5-16,298-311. Production calls Rust render directly.
-            i = steps.index("<xp_ffi::app::home::Home>::paint_frame")
-            assert steps[i+2:i+4] == ["xp_ui_render", "xp_ui::ffi::render"]
-            steps[i+1:i+3] = ["xp_ffi::app::scene::paint"]
+        if label == HOME:
+            direct_home(steps)
         for i in reversed(range(1, len(steps))):
             a, b = steps[i-1:i+1]
             if (a,b) in helpers and (not physical(a) or not physical(b)):

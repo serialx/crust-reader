@@ -23,6 +23,12 @@ HELPERS = {a: tuple(EPUB + b for b in names) for a, names in HELPERS.items()}
 STEPS = ("resolve", "cache_path", "dimensions", "extract", "decoded_size")
 HELPERS[PROBE] = tuple(IMAGE + n for n in (*STEPS, "locate", "extract_missing"))
 HELPERS[IMAGE + "locate"] = HELPERS[IMAGE + "extract_missing"] = tuple(IMAGE + n for n in STEPS)
+# The probe reports a failed image from its extraction step (image.rs).
+LOG = "xp_ffi::app::epub::book_owner::log::"
+HELPERS[IMAGE + "extract_missing"] += (LOG + "message",)
+HELPERS[LOG + "message"] = (LOG + "with_bytes",)
+# The call list has no tail jumps. edge() finds each of these in the disassembly.
+TAILS = {(LOG + "message", LOG + "with_bytes"), (LOG + "with_bytes", LOG + "formatted")}
 HELPERS[BANDS + "FrozenPage>::prepare"] = tuple(
     BANDS + n for n in ("FrozenBands>::drawable", "FrozenBands>::load_images", "FrozenPage>::prepare_body"))
 HELPERS[BANDS + "FrozenPage>::prepare_body"] = tuple(
@@ -59,7 +65,7 @@ EXTRACT = IMAGE + "extract_missing"
 
 def rebind(routes, by_name, edge, proof):
     def linked(a, b):
-        return a in by_name and any(c["name"] == b for c in by_name[a]["calls"])
+        return a in by_name and ((a, b) in TAILS or any(c["name"] == b for c in by_name[a]["calls"]))
 
     def path(a, b, seen=()):
         for helper in HELPERS.get(a, ()):

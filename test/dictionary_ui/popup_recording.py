@@ -39,7 +39,6 @@ def replay_methods(work):
     labels = (COMPONENTS / "ReaderActionPresentation.h").read_text()
     action = (COMPONENTS / "ReaderActionPresentation.cpp").read_text()
     popup = (COMPONENTS / "PopupPresentation.cpp").read_text()
-    epub = (ROOT / "src/activities/reader/RustEpubResources.cpp").read_text()
     # Expose the snapshot and saved operands for assertions. Keep the production methods intact.
     overlay = definition(popup, "class PopupPresentation final").replace(
         "class PopupPresentation final", "struct PopupPresentation final")
@@ -51,7 +50,6 @@ def replay_methods(work):
         definition(action, "struct ReaderActionPresentation::Active {") + ";",
         definition(action, "struct ReaderActionPresentation::Detached {") + ";",
         definition(action, "bool ReaderActionPresentation::replay("),
-        definition(epub, "struct ToolbarPlan {") + ";",
         overlay + ";",
         definition(popup, "bool restorePopupUnderlay("),
     ]

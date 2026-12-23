@@ -1562,6 +1562,11 @@ if old_unlock not in by_name:
                 edge[side_name] = unlock
 import lto
 lto.qualify(spec, by_name, blocks, att, work, proof, options.tool_prefix)
+if "xp_ui_render" not in by_name and not any("[clone .lto_priv." in n for n in by_name):
+    # No linked native screen needs the C entry any more.
+    home = spec["routes"][lto.HOME]["segments"]
+    lto.direct_home(home)
+    proof["direct Home render"] = [instruction_edge(a, b) for a, b in zip(home[3:6], home[4:7])]
 wifi = json.loads((DATA / "wifi.json").read_text())["prefixes"]
 for chain in wifi.values():
     # The optimizer can inline with_shaping while retaining its FnOnce body.

@@ -963,7 +963,7 @@ mod replay {
     #[cfg(target_os = "none")]
     #[no_mangle]
     #[inline(never)]
-    unsafe extern "C" fn xp_epub_page_actions(
+    pub(in crate::app::epub) unsafe extern "C" fn xp_epub_page_actions(
         owner: &EpubSession,
         labels: Option<&mut ActionLabels>,
     ) -> Option<Replay> {
@@ -1133,7 +1133,7 @@ mod replay {
     target_os = "none",
     not(feature = "app-test")
 ))]
-pub(super) use replay::xp_epub_release_page;
+pub(super) use replay::{xp_epub_page_actions, xp_epub_release_page};
 #[cfg(all(
     feature = "display-uc8253",
     not(feature = "reader-strips"),

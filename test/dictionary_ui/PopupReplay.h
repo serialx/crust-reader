@@ -60,32 +60,6 @@ static std::string recorded(const char* text, int width, int16_t value) {
   return frame.popupPlans[0]->calls.str();
 }
 
-static void toolbarRetry() {
-  const ReaderActionLabels labels{{FIRST, SECOND}, {70, 40}};
-  OptionPopup dialog;
-  ToolbarPlan toolbar;
-  const auto expected = [](int width) {
-    return recorded(FIRST, width, 70) + recorded(SECOND, width, 40) + " toolbar dialog 3";
-  };
-  const auto before = expected(113);
-  const auto after = expected(177);
-  assert(before != after);
-  renderer.measured = 113;
-  widthOnReload = &renderer.measured;
-  admission = XP_FONT_SCREEN_RELOADED;
-  scans = pins = loads = ends = 0;
-  assert(toolbar.record({}, {}, &labels, &dialog, 3, 24576));
-  assert(scans == 1 && pins == 1 && loads == 1 && ends == 1);
-  assert(firstPass == before && toolbar.plan->calls.str() == after);
-  allocations = 0;
-  denied = 2;
-  assert(!toolbar.record({}, {}, &labels, &dialog, 3, 24576));
-  assert(!toolbar.plan && allocations == 2 && loads == 2 && pins == 1);
-  denied = 0;
-  widthOnReload = nullptr;
-  admission = XP_FONT_SCREEN_BOUND;
-}
-
 struct ReaderPage {
   ReaderActionLabels labels{{FIRST, SECOND}, {70, 40}};
   unsigned saves = 0;
@@ -338,7 +312,6 @@ static void whiteChecks() {
 
 static void replayChecks() {
   whiteChecks();
-  toolbarRetry();
   actionReplay();
   transientReplay();
 }

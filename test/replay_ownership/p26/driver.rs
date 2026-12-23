@@ -14,7 +14,7 @@ type Raw = *mut c_void;
 extern "C" {
     fn p26_render(scene: *mut *const SceneView, paint: *mut *const Paint);
     fn p26_note(event: *const core::ffi::c_char);
-    fn p26_capture(rust: bool, dialog: Raw) -> bool;
+    fn p26_capture(dialog: Raw) -> bool;
     fn p26_open() -> Raw;
 }
 fn note(event: &core::ffi::CStr) {
@@ -47,10 +47,6 @@ impl Drop for PageLoan {
     }
 }
 struct ResourceAccess<'a>(PhantomData<&'a ()>);
-struct ToolbarReceiptQuery {
-    reader: *const EpubSession,
-    receipt: *const c_void,
-}
 struct Leaves {
     popup_active: unsafe fn(Raw) -> u8,
 }
@@ -112,7 +108,6 @@ impl History {
     }
 }
 struct EpubSession {
-    rust: bool,
     previous: bool,
     pages: Cell<u32>,
     popup: bool,
@@ -158,12 +153,12 @@ impl EpubSession {
     unsafe fn render_overlay_to(
         &self,
         _: &ResourceAccess<'_>,
-        paint: &mut dyn FnMut(*const SceneView, *const Paint) -> bool,
+        paint: &mut dyn FnMut(&SceneView, &Paint) -> bool,
     ) {
         note(c"\n   render");
         let (mut scene, mut bindings) = (ptr::null(), ptr::null());
         p26_render(&mut scene, &mut bindings);
-        paint(scene, bindings);
+        paint(&*scene, &*bindings);
     }
     fn push_overlay_refresh(&self, _: &ResourceAccess<'_>) {
         note(c"refresh");
@@ -172,33 +167,43 @@ impl EpubSession {
         note(c"settle");
     }
 }
-unsafe fn xp_native_toolbar_prepare(
-    owner: *const c_void,
-    page: Raw,
-    _: *const SceneView,
-    _: *const Paint,
+struct Request<'a> {
+    reader: &'a EpubSession,
+    page: *mut FrozenPage,
     popup: Raw,
-    labels: *const ActionLabels,
+    labels: Option<&'a ActionLabels>,
     deferred: bool,
-    staged_bytes: usize,
-    _: Raw,
-) -> Raw {
-    assert!(!deferred && staged_bytes == 0 && labels.is_null());
-    if p26_capture((*owner.cast::<EpubSession>()).rust, popup) {
-        page
-    } else {
-        ptr::null_mut()
+    staged: usize,
+    history: Raw,
+}
+struct Frame(PageLoan);
+impl Frame {
+    unsafe fn prepare(request: &Request<'_>, _: &SceneView, _: &Paint) -> Option<Self> {
+        let Request {
+            reader,
+            deferred,
+            staged,
+            labels,
+            history,
+            ..
+        } = request;
+        assert!(!deferred && *staged == 0 && labels.is_none() && !history.is_null());
+        assert_eq!(reader.popup, !request.popup.is_null());
+        p26_capture(request.popup)
+            .then(|| Self(PageLoan(NonNull::new(request.page).expect("a page to show"))))
+    }
+    // The upload owns the page from here on.
+    unsafe fn release(self, _: *const Previous) -> bool {
+        drop(self.0);
+        COMMIT.load(Ordering::Relaxed)
     }
 }
-// The upload owns the page from here on.
-unsafe fn xp_native_toolbar_release(frame: Raw, _: *const c_void) -> bool {
-    drop(PageLoan(NonNull::new(frame.cast()).unwrap()));
-    COMMIT.load(Ordering::Relaxed)
-}
-mod render {
-    pub unsafe fn xp_native_reader_source(raw: *mut core::ffi::c_void, operation: u8) -> bool {
-        assert_eq!(operation, 5);
-        (*(*raw.cast::<super::ToolbarReceiptQuery>()).reader).previous
+struct Previous;
+unsafe fn previous_receipt(reader: &EpubSession) -> *const Previous {
+    if reader.previous {
+        &Previous
+    } else {
+        ptr::null()
     }
 }
 mod children {
@@ -216,7 +221,6 @@ mod shipping {
 /// Two bits of `pages` and one bit of `stages` script each attempt.
 #[no_mangle]
 unsafe extern "C" fn p26_driver(
-    rust: bool,
     opening: bool,
     page: bool,
     previous: bool,
@@ -227,7 +231,6 @@ unsafe extern "C" fn p26_driver(
 ) {
     COMMIT.store(commit, Ordering::Relaxed);
     let session = EpubSession {
-        rust,
         previous,
         pages: Cell::new(pages),
         popup,

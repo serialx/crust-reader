@@ -1,8 +1,7 @@
-//! Compact receipt for the direct UC8253 toolbar. Host preparation for the reader stage:
-//! nothing in the firmware names this module yet.
+//! Compact receipt for the direct UC8253 toolbar.
 //!
 //! The parent module supplies the target types. `Ptr` and `Replay` are plain 4-byte pointers
-//! on the device. The host supplies 4-byte handles, so both sides use the device layout.
+//! on the device. The host test supplies 4-byte handles, so both sides use the device layout.
 use super::{crc32, handles, scene, Ptr, Replay};
 use core::{
     ffi::{c_void, CStr},
@@ -467,6 +466,10 @@ impl Receipt {
             reopen_title,
         });
         NonNull::new(item)
+    }
+
+    pub fn reader(&self) -> *const c_void {
+        self.reader.get()
     }
 
     /// `live` means a visitor that needs rows now, not a detached copy.

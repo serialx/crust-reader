@@ -23,6 +23,9 @@ pub(crate) enum Query {
     #[cfg(feature = "display-uc8253")]
     UsesBandPath,
     AsyncRefresh = 15,
+    /// The UC8253 records the toolbar and its dialog as one plan above the page.
+    #[cfg(feature = "display-uc8253")]
+    DirectToolbar = 16,
 }
 
 #[repr(u8)]

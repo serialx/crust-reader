@@ -1,85 +1,44 @@
-// Run the shipping C++ receipt and the Rust recipe through the same scripted world.
+// Run the live recipe through a scripted world. native.golden holds the trace of the C++
+// receipt that it replaced, with one digest over the traces and arena bytes of all cases.
 #include "World.h"
 
-struct Rect {
-  const char* message;
+// Mirrors Receipt and Entry of app/epub/toolbar_bands/recipe.rs with 4-byte handles.
+struct SavedCommand {
+  XpUiRect rect;
+  // Text commands keep their label here, other commands their resource.
+  Ptr32<const char> label;
+  int32_t font;
+  uint8_t kind, paint, radius, width, style, align, corners, lines;
 };
-class GfxRenderer {
- public:
-  const XpUiRecorder* recorder = nullptr;
-  XpUiPlan* plan = nullptr;
-  const GfxRenderer& getFontMap() const { return *this; }
-  const XpLoadedFonts* raw() const {
-    static XpLoadedFonts fonts{};
-    return &fonts;
-  }
-  int getOrientation() const {
-    trace << " orientation";
-    return script.orientation;
-  }
-  struct RecordScope {
-    GfxRenderer& renderer;
-    RecordScope(GfxRenderer& r, XpUiPlan& plan, const XpUiRecorder* recorder = nullptr) : renderer(r) {
-      CHECK(!r.plan);
-      r.plan = &plan;
-      r.recorder = recorder;
-      p26_scope(recorder);
-    }
-    ~RecordScope() {
-      renderer.plan = nullptr;
-      p26_unscope();
-    }
-  };
-  bool drawUiScene(const XpUiScene& scene) { return p26_scene(plan, &scene, recorder); }
-  void drawUiText(const XpUiCommand& c, XpUiRect, const char* label) { p26_text(&c, label); }
-};
-static GfxRenderer renderer;
-void OptionPopup::paintFrozenDialog(GfxRenderer&, int selected) const { p26_dialog(this, selected); }
-static void drawReaderToolbarIcon(GfxRenderer&, uint32_t icon, XpUiRect, XpUiRect) { p26_icon(icon); }
-struct BaseTheme {
-  static Rect popupBounds(GfxRenderer&, const char* message) { return {message}; }
-  static void paintPopup(GfxRenderer&, const char* message, const Rect&) { p26_message(message); }
-  static void paintPopupProgress(GfxRenderer&, const Rect& box, int value) { p26_progress(box.message, value); }
-};
-constexpr int UI_12_FONT_ID = 12;
-struct UiScale {
-  int bodyFontId;
-};
-static UiScale uiScaleSpec() { return {14}; }
-#define LOG_ERR(...) (trace << " degraded")
-#define LOG_DBG(...) ((void)0)
-template <class T>
-static std::unique_ptr<T> makeUniqueNoThrow(size_t count = 0) {
-  if constexpr (std::is_array_v<T>) {
-    return allocate("commands", count * sizeof(std::remove_extent_t<T>)) ? std::make_unique<T>(count) : nullptr;
-  } else {
-    // The host size of the layer owner is not the size on the C3.
-    return allocate("layers", 0) ? std::make_unique<T>() : nullptr;
-  }
-}
-
-struct NativeSource {
+struct Receipt {
   Ptr32<void> owner;
   uint32_t replay;
+  Ptr32<void> reader, dialog;
+  Ptr32<const SavedCommand> commands;
+  uint32_t titleCrc, sourceIdentity;
+  int16_t selection;
+  uint16_t count;
+  uint8_t orientation;
+  bool reopenTitle;
 };
+static_assert(sizeof(SavedCommand) == 24 && sizeof(Receipt) == 36);
 constexpr uint32_t replay = 0x7e57;
-extern "C" bool p26_borrow(const NativeSource* source) {
-  CHECK(source->owner == static_cast<const void*>(source) && source->replay == replay);
-  trace << " pending";
-  return script.pending;
-}
-static bool borrowPendingToolbar(const NativeSource& source, PresentationSource::Use, void*) {
-  return p26_borrow(&source);
-}
 
-// The Rust side reaches the same world without a native object.
 extern "C" {
 uint8_t* p26_space() { return space; }
 bool p26_layers() { return allocate("layers", 0); }
 bool p26_commands(size_t bytes) { return allocate("commands", bytes); }
 uint32_t p26_generation() { return fontTableGeneration.load(); }
-uint8_t p26_orientation() { return renderer.getOrientation(); }
-void p26_degraded() { LOG_ERR("FBF"); }
+uint8_t p26_orientation() {
+  trace << " orientation";
+  return script.orientation;
+}
+void p26_degraded() { trace << " degraded"; }
+bool p26_borrow(const Receipt* source) {
+  CHECK(source->owner == static_cast<const void*>(source) && source->replay == replay);
+  trace << " pending";
+  return script.pending;
+}
 int32_t p26_selection(const OptionPopup* dialog) { return dialog->currentSelection(); }
 void p26_panel(uint16_t* width, uint16_t* height) {
   *width = residentpanel::width();
@@ -87,8 +46,11 @@ void p26_panel(uint16_t* width, uint16_t* height) {
 }
 }
 
-#include "native.inc"
-
+struct ReaderActionLabels {
+  static constexpr uint8_t noProgress = UINT8_MAX;
+  const char* messages[2]{};
+  uint8_t progress[2]{noProgress, noProgress};
+};
 static ReaderActionLabels actionLabels() {
   ReaderActionLabels labels;
   static constexpr const char* messages[] = {"Saving", "Syncing"};
@@ -97,18 +59,12 @@ static ReaderActionLabels actionLabels() {
   if (script.actions == 2) labels.progress[1] = 0;
   return labels;
 }
-// Stands in for directRows: only the shared page is prepared between these calls.
+// Stands in for the detached owner: only the shared page is prepared between these calls.
 extern "C" bool p26_page(ReaderActionLabels* actions, uint32_t* image) {
   trace << " page";
   *actions = actionLabels();
   *image = script.image;
   return script.page;
-}
-bool ToolbarReceipt::directRows(PresentationSource::Use, void*, DetachedRows*, bool) {
-  ReaderActionLabels actions;
-  uint32_t image;
-  ToolbarPlan overlay;
-  return p26_page(&actions, &image) && recordPlan(overlay, &actions, script.budget, image);
 }
 extern "C" uint32_t p26_image() {
   trace << " image";
@@ -239,30 +195,19 @@ extern "C" void* p26_rust_prepare(void* reader, const XpUiScene*, Drawing*, cons
                                   const OptionPopup*, size_t budget, size_t staged);
 extern "C" bool p26_rust_replay(void* receipt, bool live, size_t budget);
 
-static void use(void*, PresentationRows&) {}
 struct Run {
-  bool rust;
-  ToolbarReceipt* receipt = nullptr;
+  Receipt* receipt = nullptr;
 
   void capture(bool prepare, const OptionPopup* dialog) {
     const auto labels = actionLabels();
     auto* reader = space + 16;
     auto& [scene, drawing, paint] = toolbar;
-    if (rust) {
-      receipt = static_cast<ToolbarReceipt*>(
-          prepare ? p26_rust_prepare(reader, &scene, &drawing, &labels, dialog, script.budget, script.staged)
-                  : p26_rust_save(reader, &scene, &drawing, &labels, dialog, script.image));
-    } else {
-      receipt = prepare ? prepareReceipt(reader, &scene, &paint, dialog, &labels, script.budget, script.staged)
-                        : ToolbarReceipt::save(reader, scene, paint, &labels, dialog, script.image);
-    }
+    receipt = static_cast<Receipt*>(
+        prepare ? p26_rust_prepare(reader, &scene, &drawing, &labels, dialog, script.budget, script.staged)
+                : p26_rust_save(reader, &scene, &drawing, &labels, dialog, script.image));
   }
 
-  bool replayOnce(bool live) {
-    if (rust) return p26_rust_replay(receipt, live, script.budget);
-    DetachedRows rows;
-    return ToolbarReceipt::replay(receipt, live ? use : nullptr, nullptr, live ? nullptr : &rows, true);
-  }
+  bool replayOnce(bool live) { return p26_rust_replay(receipt, live, script.budget); }
 
   void describe() const {
     trace << (receipt ? " = saved" : " = refused");
@@ -297,11 +242,11 @@ struct Case {
   std::vector<Step> steps;
 };
 
-static std::string play(const Case& c, bool rust, std::string& memory) {
+static std::string play(const Case& c, std::string& memory) {
   trace.str("");
   build(c.shape);
   // The scene must be read before the first handle is rewritten.
-  Run run{rust};
+  Run run;
   fontTableGeneration = 5;
   play(c.save);
   run.capture(c.prepare, c.shape.dialog ? popupAt(0) : nullptr);
@@ -329,16 +274,11 @@ static std::string play(const Case& c, bool rust, std::string& memory) {
 static uint64_t digest = 14695981039346656037u;
 static unsigned count;
 static std::string check(const Case& c) {
-  std::string memory, other;
-  const auto native = play(c, false, memory), rust = play(c, true, other);
-  if (native != rust || memory != other) {
-    std::fprintf(stderr, "%s%s\nC++ %s\nRust%s\n", c.name.c_str(), native == rust ? ": arena bytes differ" : "",
-                 native.c_str(), rust.c_str());
-    std::exit(1);
-  }
-  for (unsigned char byte : native + memory) digest = (digest ^ byte) * 1099511628211u;
+  std::string memory;
+  const auto result = play(c, memory);
+  for (unsigned char byte : result + memory) digest = (digest ^ byte) * 1099511628211u;
   ++count;
-  return native;
+  return result;
 }
 
 static Script with(void (*change)(Script&)) {
@@ -499,8 +439,8 @@ static Script randomScript() {
   return s;
 }
 
-extern "C" void p26_driver(bool rust, bool opening, bool pageLoan, bool previous, uint32_t pages, bool commit,
-                           bool popup, uint32_t stages);
+extern "C" void p26_driver(bool opening, bool pageLoan, bool previous, uint32_t pages, bool commit, bool popup,
+                           uint32_t stages);
 static Script driverScripts[2];
 static unsigned renders;
 static Shape driverShape;
@@ -512,34 +452,27 @@ extern "C" void p26_render(const XpUiScene** scene, const XpUiPaint** paint) {
   *paint = &toolbar.paint;
 }
 extern "C" void p26_note(const char* event) { trace << (*event == '\n' ? "" : " ") << event; }
-extern "C" bool p26_capture(bool rust, const OptionPopup* dialog) {
-  Run run{rust};
+extern "C" bool p26_capture(const OptionPopup* dialog) {
+  Run run;
   run.capture(true, dialog);
   run.describe();
   return run.receipt;
 }
 extern "C" const OptionPopup* p26_open() { return popupAt(0); }
 
-static std::string drive(bool rust, unsigned bits, const Script (&scripts)[2]) {
+static std::string driver(unsigned bits, const Script (&scripts)[2]) {
   trace.str("");
   trace << (bits & 1 ? " open" : " replace");
   renders = 0;
   driverShape = {2, 12, 4096, bool(bits & 16)};
   driverScripts[0] = scripts[0];
   driverScripts[1] = scripts[1];
-  p26_driver(rust, bits & 1, bits & 2, bits & 4, bits >> 5 & 15, bits & 8, bits & 16, bits >> 9 & 3);
+  p26_driver(bits & 1, bits & 2, bits & 4, bits >> 5 & 15, bits & 8, bits & 16, bits >> 9 & 3);
   CHECK(!livePlans);
-  return trace.str();
-}
-static std::string driver(unsigned bits, const Script (&scripts)[2]) {
-  const auto native = drive(false, bits, scripts), rust = drive(true, bits, scripts);
-  if (native != rust) {
-    std::fprintf(stderr, "driver %u\nC++ %s\nRust%s\n", bits, native.c_str(), rust.c_str());
-    std::exit(1);
-  }
-  for (unsigned char byte : native) digest = (digest ^ byte) * 1099511628211u;
+  const auto result = trace.str();
+  for (unsigned char byte : result) digest = (digest ^ byte) * 1099511628211u;
   ++count;
-  return native;
+  return result;
 }
 
 int main() {

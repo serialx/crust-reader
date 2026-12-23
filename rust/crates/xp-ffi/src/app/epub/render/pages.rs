@@ -161,6 +161,18 @@ pub(in crate::app::epub) unsafe fn borrow(
     Some(page)
 }
 
+/// The page that open operations of this reader share. The caller holds one of them.
+pub(in crate::app::epub) unsafe fn shown<'a>(reader: &EpubSession) -> Option<&'a FrozenPage> {
+    let registry = registry()?;
+    if !ptr::eq(registry.images.reader.cast(), reader) {
+        return None;
+    }
+    if let Some(page) = registry.sleep.get().as_ref() {
+        return Some(page);
+    }
+    registry.first.get().as_ref()?.page.get().as_ref()
+}
+
 struct PageRef(NonNull<FrozenPage>);
 impl PageRef {
     unsafe fn acquire(reader: &EpubSession, shared: &mut bool, lost: &mut bool) -> Option<Self> {

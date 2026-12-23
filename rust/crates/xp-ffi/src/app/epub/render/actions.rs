@@ -77,7 +77,7 @@ struct Request {
 
 /// DetachedRows in PresentationSource.h.
 #[repr(C)]
-struct DetachedRows {
+pub(in crate::app::epub) struct DetachedRows {
     allow_changed_source: bool,
     for_sleep: bool,
     owner: Raw,
@@ -104,16 +104,42 @@ pub(in crate::app::epub) unsafe fn allows_changed_source(out: Raw) -> bool {
 }
 
 impl DetachedRows {
-    const EMPTY: Self = Self {
+    pub(in crate::app::epub) const EMPTY: Self = Self {
         allow_changed_source: false,
         for_sleep: false,
         owner: ptr::null_mut(),
         operations: ptr::null(),
     };
+    /// `owner` stays valid until these rows call the release operation.
+    pub(in crate::app::epub) unsafe fn adopt(owner: Raw, operations: &'static Operations) -> Self {
+        Self {
+            owner,
+            operations,
+            ..Self::EMPTY
+        }
+    }
+    /// The caller now owns the frame and its release operation.
+    pub(in crate::app::epub) fn take(self) -> (Raw, *const Operations) {
+        let rows = core::mem::ManuallyDrop::new(self);
+        (rows.owner, rows.operations)
+    }
     unsafe fn operations(&self) -> Option<&'static Operations> {
         self.operations.as_ref()
     }
-    unsafe fn prepare(&mut self) -> bool {
+    pub(in crate::app::epub) unsafe fn band(&self, first: i32, count: i32) -> *const u8 {
+        self.operations()
+            .map_or(ptr::null(), |o| (o.band)(self.owner, first, count))
+    }
+    pub(in crate::app::epub) unsafe fn redraw_scratch(&self) -> *mut u8 {
+        self.operations()
+            .and_then(|o| o.scratch)
+            .map_or(ptr::null_mut(), |f| f(self.owner))
+    }
+    pub(in crate::app::epub) unsafe fn can_release_pixels(&self) -> bool {
+        self.operations()
+            .is_some_and(|o| o.release_pixels.is_some())
+    }
+    pub(in crate::app::epub) unsafe fn prepare(&mut self) -> bool {
         let Some(operations) = self.operations() else {
             return false;
         };
@@ -128,7 +154,7 @@ impl DetachedRows {
             .and_then(|o| o.bytes)
             .map_or(0, |f| f(self.owner))
     }
-    unsafe fn release_pixels(&mut self) {
+    pub(in crate::app::epub) unsafe fn release_pixels(&mut self) {
         if let Some(f) = self.operations().and_then(|o| o.release_pixels) {
             f(self.owner);
         }
@@ -157,10 +183,7 @@ impl Page {
         match *self {
             Self::Live(rows) => ((*rows).paint)((*rows).owner, out, first, count),
             Self::Detached(rows) => {
-                let Some(operations) = (*rows).operations() else {
-                    return false;
-                };
-                let band = (operations.band)((*rows).owner, first, count);
+                let band = (*rows).band(first, count);
                 if band.is_null() {
                     return false;
                 }
@@ -731,11 +754,7 @@ unsafe fn detach(source: &Source, out: Raw, repeat: bool) -> bool {
         return false;
     }
     // A page that owns only frozen pixels cannot be kept across two sleep updates.
-    let repeated = repeat
-        && item
-            .page
-            .operations()
-            .is_some_and(|o| o.release_pixels.is_some());
+    let repeated = repeat && item.page.can_release_pixels();
     let operations = if repeated { &REPEATED } else { &ONCE };
     xp_native_splash_adopt(out, Box::into_raw(item).cast(), operations);
     true

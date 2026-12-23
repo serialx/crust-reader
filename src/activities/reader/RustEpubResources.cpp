@@ -140,6 +140,10 @@ uint32_t physicalRenderQuery(const GfxRenderer& renderer, uint8_t query) {
       break;
     case XP_EPUB_RENDER_INVERTED:
       return display.isInverted();
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+    case XP_EPUB_RENDER_DIRECT_TOOLBAR:
+      return display.getController() == HalDisplay::Controller::UC8253;
+#endif
     case XP_EPUB_RENDER_WIDTH:
       return renderer.getDisplayWidth();
   }
@@ -464,13 +468,10 @@ extern GfxRenderer renderer;
 extern "C" {
 // With labels, name the page below them. Without, name the root that paints both.
 PresentationSource::Replay xp_epub_page_actions(void* owner, ReaderActionLabels*);
-bool xp_epub_toolbar_font_identity(void*, const XpUiScene*, const int32_t*, size_t, uint32_t*);
-bool xp_epub_toolbar_visit_title(void* owner, void* context, bool (*visit)(void*, const char*));
 uint8_t* xp_epub_toolbar_spare(void* drawing, size_t* bytes, const void** labels);
 const char* xp_epub_toolbar_text(const void* labels, uint32_t handle);
 const OptionPopup* xp_epub_toolbar_popup(void* owner);
 struct XpFrozenEpubPage;
-uint32_t xp_epub_toolbar_image_state(const XpFrozenEpubPage*);
 void xp_epub_retain_page(const XpFrozenEpubPage*);
 bool xp_epub_frozen_rows(const XpFrozenEpubPage*, uint8_t* dest, uint16_t first, uint16_t count);
 void xp_epub_release_page(XpFrozenEpubPage*);
@@ -556,13 +557,6 @@ class OpenReaderPage {
     page = held;
     portEXIT_CRITICAL(&mutex);
   }
-
-  // The caller's detached rows keep the first node in the list under the render lock.
-  static const XpFrozenEpubPage* shown(const void* owner) {
-    const auto* registry = ReaderPageRegistry::current();
-    if (!registry || registry->images.reader != owner) return nullptr;
-    return registry->sleep.page ? registry->sleep.page : registry->first ? registry->first->page : nullptr;
-  }
 };
 static_assert(std::is_standard_layout_v<OpenReaderPage> && sizeof(OpenReaderPage) == 2 * sizeof(void*));
 
@@ -571,18 +565,6 @@ struct EpubPageRows {
   static bool capture(void* owner, DetachedRows* detached, bool repeat) {
     const auto root = xp_epub_page_actions(owner, nullptr);
     return root && root(owner, nullptr, nullptr, detached, repeat);
-  }
-
-  // The direct toolbar checks which illustrations the page painted. It refuses the white page of a lost section.
-  static bool preparePage(void* owner, PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat,
-                          uint32_t* imageState) {
-    ReaderActionLabels labels;
-    const auto page = xp_epub_page_actions(owner, &labels);
-    if (!page || !page(owner, use, context, detached, repeat)) return false;
-    const auto* shown = OpenReaderPage::shown(owner);
-    if (!shown) return false;
-    *imageState = xp_epub_toolbar_image_state(shown);
-    return true;
   }
 };
 
@@ -594,59 +576,6 @@ struct PendingToolbarPage {
 bool matchesPendingToolbarPage(const PendingToolbarPage& candidate);
 
 bool borrowPendingToolbar(const PresentationSource&, PresentationSource::Use, void*);
-
-struct ToolbarPlan {
-  struct Drop {
-    void operator()(XpUiPlan* plan) const { xp_ui_plan_drop(plan); }
-  };
-  std::unique_ptr<XpUiPlan, Drop> plan;
-  bool record(const XpUiScene& scene, const XpUiRecorder& resources, const ReaderActionLabels* actions,
-              const OptionPopup* dialog, int selection, size_t available) {
-    const auto* fonts = renderer.getFontMap().raw();
-    UiPlanMetrics metrics(fonts);
-    metrics.measureSpace(UI_12_FONT_ID);
-    for (unsigned attempt = 0; attempt < 2; ++attempt) {
-      plan.reset();
-      plan.reset(xp_ui_plan_create(residentpanel::width(), residentpanel::height(), available));
-      if (!plan) return false;
-      if (!(attempt ? xp_font_screen_pin_resident(fonts) : xp_font_screen_scan_pixels(fonts))) return false;
-      const auto generation = fontTableGeneration.load(std::memory_order_acquire);
-      if (actions && actions->messages[0]) {
-        GfxRenderer::RecordScope record(renderer, *plan);
-        for (unsigned i = 0; i < 2 && actions->messages[i]; ++i) {
-          const auto bounds = BaseTheme::popupBounds(renderer, actions->messages[i]);
-          BaseTheme::paintPopup(renderer, actions->messages[i], bounds);
-          if (actions->progress[i] != ReaderActionLabels::noProgress)
-            BaseTheme::paintPopupProgress(renderer, bounds, actions->progress[i]);
-        }
-      }
-      bool ready;
-      {
-        GfxRenderer::RecordScope record(renderer, *plan, &resources);
-        ready = renderer.drawUiScene(scene);
-      }
-      if (dialog) {
-        GfxRenderer::RecordScope record(renderer, *plan);
-        dialog->paintFrozenDialog(renderer, selection);
-      }
-      if (!attempt) {
-        const bool stable = generation == fontTableGeneration.load(std::memory_order_acquire);
-        const auto pixels = xp_font_screen_load_pixels(fonts, XP_PIXELS_ONLY, ready && stable ? plan.get() : nullptr);
-        if (pixels == XP_FONT_SCREEN_BOUND || pixels == XP_FONT_SCREEN_DEGRADED) {
-          if (pixels == XP_FONT_SCREEN_DEGRADED)
-            LOG_ERR("FBF", "Toolbar used built-in glyphs for unavailable SD characters");
-          return xp_ui_plan_ready(plan.get());
-        }
-        if (pixels == XP_FONT_SCREEN_RELOADED) continue;
-        if (pixels != XP_FONT_SCREEN_RESIDENT) return false;
-      } else if (!xp_font_screen_end(fonts)) {
-        return false;
-      }
-      return ready && xp_ui_plan_ready(plan.get()) && generation == fontTableGeneration.load(std::memory_order_acquire);
-    }
-    return false;
-  }
-};
 
 // The command arena belongs to the open toolbar. It is invalidated before a new draw or teardown.
 struct ToolbarPresentation {
@@ -741,216 +670,6 @@ struct ToolbarPresentation {
   }
 };
 
-// Toolbar scenes have one resource generation and no inline string offsets.
-// Store label pointers in place of handles once the live bindings have unwound.
-struct ToolbarReceipt {
-  struct Command {
-    XpUiRect rect;
-    union {
-      uint32_t resource;
-      const char* label;
-    };
-    int32_t font;
-    uint8_t kind, paint, radius, width, style, align, maxLines, corners;
-
-    XpUiCommand expand(uint32_t index) const {
-      return {rect,     kind == XP_UI_TEXT_HANDLE ? index : resource,
-              1,        font,
-              0,        0,
-              kind,     paint,
-              radius,   width,
-              style,    align,
-              maxLines, corners};
-    }
-  };
-  static_assert(sizeof(Command) == 24);
-  PresentationSource source;
-  void* reader;
-  const OptionPopup* dialog;
-  const Command* commands;
-  uint32_t titleCrc;
-  uint32_t sourceIdentity;
-  int16_t selection;
-  uint16_t count;
-  uint8_t orientation;
-  bool reopenTitle;
-
-  static bool fonts(void* reader, const XpUiScene& scene, const ReaderActionLabels* actions, const OptionPopup* dialog,
-                    uint32_t& identity) {
-    int32_t extra[2];
-    size_t count = 0;
-    if (actions && actions->messages[0]) extra[count++] = UI_12_FONT_ID;
-    if (dialog) extra[count++] = uiScaleSpec().bodyFontId;
-    return xp_epub_toolbar_font_identity(reader, &scene, extra, count, &identity);
-  }
-
-  // The Rust caller lends a writable command arena through this callback. After capture only the hit table is used.
-  static ToolbarReceipt* save(void* reader, const XpUiScene& scene, const XpUiPaint& paint,
-                              const ReaderActionLabels* actions, const OptionPopup* dialog, uint32_t imageState) {
-    uint32_t identity;
-    if (!fonts(reader, scene, actions, dialog, identity)) return nullptr;
-    size_t spareSize;
-    const void* bindings;
-    auto* spare = xp_epub_toolbar_spare(paint.context, &spareSize, &bindings);
-    auto* end = spare + spareSize;
-    auto* base = reinterpret_cast<uint8_t*>(const_cast<XpUiCommand*>(scene.commands));
-    const size_t records = scene.command_count * sizeof(Command);
-    if (static_cast<size_t>(end - base) < records + sizeof(ToolbarReceipt)) return nullptr;
-    auto* entries = reinterpret_cast<Command*>(base);
-    auto* storage = base + records;
-    auto* strings = storage + sizeof(ToolbarReceipt);
-    uint32_t titleCrc = 0;
-    bool reopen = false;
-    Command* chapter = nullptr;
-    Command* progress = nullptr;
-    Command* indicator = nullptr;
-    for (unsigned i = 0; i < scene.command_count; ++i) {
-      const auto c = scene.commands[i];
-      auto* entry = new (entries + i) Command{c.rect,  {c.resource}, c.font,  c.kind,      c.paint,  c.radius,
-                                              c.width, c.style,      c.align, c.max_lines, c.corners};
-      if (c.kind != XP_UI_TEXT_HANDLE) continue;
-      entry->label = xp_epub_toolbar_text(bindings, c.resource);
-      if (!entry->label) return nullptr;
-      if (c.resource == XP_UI_READER_TITLE) chapter = entry;
-      if (c.resource == XP_UI_READER_PROGRESS) progress = entry;
-      if (c.resource == XP_UI_READER_PANEL_PAGE) indicator = entry;
-    }
-    // The row labels and translated panel title belong to the toolbar or flash.
-    // Copy transient strings only after consuming every original command.
-    auto copy = [&](Command& c) {
-      const size_t length = strlen(c.label) + 1;
-      if (length > static_cast<size_t>(end - strings)) return false;
-      memcpy(strings, c.label, length);
-      c.label = reinterpret_cast<const char*>(strings);
-      strings += length;
-      return true;
-    };
-    if ((progress && !copy(*progress)) || (indicator && !copy(*indicator))) return nullptr;
-    if (chapter && !copy(*chapter)) {
-      reopen = true;
-      titleCrc = xp_crc32(reinterpret_cast<const uint8_t*>(chapter->label), strlen(chapter->label));
-      chapter->label = nullptr;
-    }
-    auto* item = new (storage) ToolbarReceipt{};
-    item->source = {item, replay};
-    item->reader = reader;
-    item->commands = entries;
-    item->count = scene.command_count;
-    item->dialog = dialog;
-    item->selection = dialog ? dialog->currentSelection() : 0;
-    item->orientation = renderer.getOrientation();
-    item->sourceIdentity = identity ^ imageState;
-    item->reopenTitle = reopen;
-    item->titleCrc = titleCrc;
-    return item;
-  }
-
-  bool recordPlan(ToolbarPlan& plan, const ReaderActionLabels* actions, size_t budget, uint32_t imageState) {
-    const size_t expandedBytes = count * sizeof(XpUiCommand) + 8;
-    if (expandedBytes >= budget) return false;
-    auto expanded = makeUniqueNoThrow<XpUiCommand[]>(count);
-    if (!expanded) return false;
-    for (unsigned i = 0; i < count; ++i) expanded[i] = commands[i].expand(i + 1);
-    struct Replay {
-      const ToolbarReceipt& receipt;
-      const XpUiCommand* commands;
-      ToolbarPlan& plan;
-      const ReaderActionLabels* actions;
-      size_t budget;
-      const char* title;
-      uint32_t imageState;
-      static bool record(void* ctx, const char* title) {
-        auto& r = *static_cast<Replay*>(ctx);
-        if (r.receipt.reopenTitle &&
-            (!title || xp_crc32(reinterpret_cast<const uint8_t*>(title), strlen(title)) != r.receipt.titleCrc))
-          return false;
-        r.title = title;
-        const XpUiRecorder resources{
-            &r, [](void*, uint32_t, uint32_t generation) { return generation == 1; },
-            [](void* p, XpUiPlan*, const XpUiCommand* c, XpUiRect clip, const uint8_t*, size_t) {
-              auto& r = *static_cast<Replay*>(p);
-              if (c->kind == XP_UI_BITMAP) {
-                if (c->resource < XP_UI_READER_TOOL_CONTENTS || c->resource > XP_UI_READER_TOOL_NEXT) return false;
-                drawReaderToolbarIcon(renderer, c->resource, c->rect, clip);
-                return true;
-              }
-              if (c->kind != XP_UI_TEXT_HANDLE || !c->resource || c->resource > r.receipt.count) return false;
-              const auto* value = r.receipt.commands[c->resource - 1].label;
-              renderer.drawUiText(*c, clip, value ? value : r.title);
-              return true;
-            }};
-        const XpUiScene scene{r.commands, nullptr, nullptr, 1, r.receipt.count, 0, 0, XP_UI_NONE, 0};
-        uint32_t identity;
-        return fonts(r.receipt.reader, scene, r.actions, r.receipt.dialog, identity) &&
-               (identity ^ r.imageState) == r.receipt.sourceIdentity &&
-               r.plan.record(scene, resources, r.actions, r.receipt.dialog, r.receipt.selection, r.budget);
-      }
-    } replay{*this, expanded.get(), plan, actions, budget - expandedBytes, nullptr, imageState};
-    return reopenTitle ? xp_epub_toolbar_visit_title(reader, &replay, Replay::record)
-                       : Replay::record(&replay, nullptr);
-  }
-
-  struct Detached {
-    ToolbarPlan overlay;
-    DetachedRows page;
-    XpGlyphTarget target;
-    static const uint8_t* band(void* owner, int first, int rows) {
-      auto& self = *static_cast<Detached*>(owner);
-      // replayPage gives this operation an exclusive producer strip.
-      auto t = self.target;
-      t.buffer = const_cast<uint8_t*>(self.page.band(first, rows));
-      t.bufferLen = rows * t.stride;
-      t.originY = first;
-      t.rows = rows;
-      t.strip = 1;
-      return t.buffer && xp_ui_plan_replay(self.overlay.plan.get(), &t) ? t.buffer : nullptr;
-    }
-  };
-
-  bool directRows(PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat) {
-    auto out = makeUniqueNoThrow<Detached>();
-    if (!out) return false;
-    XpPageTarget pageTarget{};
-    renderer.pageTarget(pageTarget, false);
-    out->target = pageTarget.glyphs;
-    const auto& t = out->target;
-    if (t.width != residentpanel::width() || t.height != residentpanel::height() ||
-        t.stride != residentpanel::stride() || t.strip || t.scanning || t.plane != GfxRenderer::BW)
-      return false;
-    ReaderActionLabels actions;
-    uint32_t imageState;
-    if (!xp_epub_page_actions(reader, &actions) ||
-        !EpubPageRows::preparePage(reader, nullptr, nullptr, &out->page, repeat, &imageState) || !out->page.prepare() ||
-        !recordPlan(out->overlay, &actions, 24 * 1024 - sizeof(Detached) - 8, imageState))
-      return false;
-    static constexpr DetachedRows::Operations ops{
-        Detached::band,
-        [](void* p) { delete static_cast<Detached*>(p); },
-        [](void* p) { return static_cast<Detached*>(p)->page.prepare(); },
-        [](void* p) { static_cast<Detached*>(p)->page.releasePixels(); },
-        nullptr,
-        [](void* p) { return xp_ui_plan_bytes(static_cast<Detached*>(p)->overlay.plan.get()); },
-        true};
-    static constexpr DetachedRows::Operations once{ops.band, ops.release,   nullptr, nullptr,
-                                                   nullptr,  ops.planBytes, true};
-    DetachedRows result;
-    const bool canRepeat = out->page.canReleasePixels();
-    result.adopt(out.release(), canRepeat ? ops : once);
-    PresentationSource::deliver(result, use, context, detached);
-    return true;
-  }
-
-  static bool replay(void* p, PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat) {
-    auto& receipt = *static_cast<ToolbarReceipt*>(p);
-    if (use && !detached && borrowPendingToolbar(receipt.source, use, context)) return true;
-    if (receipt.orientation != renderer.getOrientation() ||
-        (receipt.dialog && xp_epub_toolbar_popup(receipt.reader) != receipt.dialog))
-      return false;
-    return receipt.directRows(use, context, detached, repeat);
-  }
-};
-
-static_assert(sizeof(ToolbarReceipt) == 36);
 }  // namespace
 
 bool captureRestoredPercentPage(const void* reader, DetachedRows& rows, bool repeat) {
@@ -970,20 +689,6 @@ extern "C" bool xp_native_reader_source(void* owner, uint8_t operation) {
     }
     case 4:
       return matchesPendingToolbarPage(*static_cast<const PendingToolbarPage*>(owner));
-    case 5: {
-      struct ToolbarReceiptQuery {
-        const void* reader;
-        const PresentationSource* receipt;
-      };
-      auto& query = *static_cast<ToolbarReceiptQuery*>(owner);
-      const auto* source = renderer.presentationSource();
-      if (display.getController() != HalDisplay::Controller::UC8253 || !source ||
-          source->replay != ToolbarReceipt::replay ||
-          static_cast<ToolbarReceipt*>(source->owner)->reader != query.reader)
-        return false;
-      query.receipt = source;
-      return true;
-    }
     case 14:
       renderer.forgetDirectPresentation(owner);
       return true;
@@ -1015,12 +720,20 @@ bool prepareToolbarLayers(ListBandPresentation& frame, XpFrozenEpubPage* page, c
   return true;
 }
 
+// Rust records the direct toolbar into `overlay`.
+struct ToolbarLayers {
+  XpFrozenEpubPage* page = nullptr;
+  XpUiPlan* overlay = nullptr;
+  ~ToolbarLayers() { xp_ui_plan_drop(overlay); }
+};
+
 struct ToolbarUpdate : ListBandPresentation, HalDisplay::DeferredBaseline {
   FrozenPageOwner page;
   OpenReaderPage open;
   bool deferred;
   unsigned references = 1;
   const PresentationSource* presentation = nullptr;
+  std::unique_ptr<ToolbarLayers> layers;
   static ToolbarUpdate* pending() {
     auto* baseline = display.pendingResidentBaseline();
     return baseline && baseline->release == release ? static_cast<ToolbarUpdate*>(baseline) : nullptr;
@@ -1044,8 +757,9 @@ bool matchesPendingToolbarPage(const PendingToolbarPage& candidate) {
       update->presentation != renderer.presentationSource())
     return false;
   if (candidate.orientation != renderer.getOrientation()) return false;
-  if (update->presentation->replay == ToolbarReceipt::replay)
-    return static_cast<const ToolbarReceipt*>(update->presentation->owner)->reader == candidate.reader;
+  // app/epub/toolbar_bands/recipe.rs owns the direct receipt. Its reader follows the source.
+  if (display.getController() == HalDisplay::Controller::UC8253)
+    return *reinterpret_cast<void* const*>(update->presentation + 1) == candidate.reader;
   return static_cast<const ToolbarPresentation*>(update->presentation->owner)->reader == candidate.reader;
 }
 
@@ -1096,60 +810,117 @@ void endReaderSleepPage() {
   release();
 }
 
-extern "C" void* xp_native_toolbar_prepare(void* owner, XpFrozenEpubPage* page, const XpUiScene* scene,
-                                           const XpUiPaint* paint, const OptionPopup* popup,
-                                           const ReaderActionLabels* labels, bool deferred, size_t stagedBytes,
-                                           void* history) {
-  const bool direct = display.getController() == HalDisplay::Controller::UC8253;
-  auto frame = makeUniqueNoThrow<ToolbarUpdate>(direct ? XpUiScene{} : *scene, deferred);
-  if (!frame) return nullptr;
-  const XpUiPlan* overlay = nullptr;
-  if (direct) {
-    struct Layers {
-      XpFrozenEpubPage* page;
-      ToolbarPlan overlay;
-    };
-    constexpr size_t planBudget = 24 * 1024 - sizeof(ToolbarUpdate) - sizeof(Layers) - 16;
-    if (stagedBytes >= planBudget) return nullptr;
-    auto layers = makeUniqueNoThrow<Layers>();
-    const XpUiRecorder resources{const_cast<XpUiPaint*>(paint),
-                                 [](void* p, uint32_t handle, uint32_t generation) {
-                                   const auto& paint = *static_cast<XpUiPaint*>(p);
-                                   return paint.resource_valid(paint.context, handle, generation) != 0;
-                                 },
-                                 [](void* p, XpUiPlan*, const XpUiCommand* c, XpUiRect clip, const uint8_t*, size_t) {
-                                   const auto& paint = *static_cast<XpUiPaint*>(p);
-                                   paint.resource(paint.context, nullptr, c, clip);
-                                   return true;
-                                 }};
-    if (!layers || !layers->overlay.record(*scene, resources, labels, popup, popup ? popup->currentSelection() : 0,
-                                           planBudget - stagedBytes))
-      return nullptr;
-    auto* item = ToolbarReceipt::save(owner, *scene, *paint, labels, popup, xp_epub_toolbar_image_state(page));
-    if (!item) return nullptr;
-    layers->page = page;
-    overlay = layers->overlay.plan.get();
-    if (!frame->prepareRaster(
-            [](void* owner, const XpGlyphTarget& band) {
-              auto& layers = *static_cast<Layers*>(owner);
-              return xp_epub_frozen_rows(layers.page, band.buffer, band.originY, band.rows) &&
-                     xp_ui_plan_replay(layers.overlay.plan.get(), &band);
-            },
-            layers.release(), [](void* p) { delete static_cast<Layers*>(p); }) ||
-        !frame->install() || !frame->preparedBand(residentpanel::first(), residentpanel::firstRows()))
-      return nullptr;
-    frame->presentation = &item->source;
-  } else {
-    if (!prepareToolbarLayers(*frame, page, *paint, labels) || (popup && !frame->prepareReaderDialog(*popup)))
-      return nullptr;
-    if (auto* item = ToolbarPresentation::describeScene(owner, *scene, *paint, popup)) frame->record(item->receipt);
-    if (!frame->install()) return nullptr;
+namespace {
+// Wire layouts and operation order mirror app/epub/toolbar_bands.rs.
+enum class ToolbarOp : uint8_t { Dialog, Open, Direct, List, Drop, Borrow };
+struct ToolbarDialog {
+  XpUiPlan* plan;
+  const OptionPopup* popup;
+  int32_t selection;
+};
+struct ToolbarOpen {
+  const XpUiScene* scene;
+  bool deferred;
+  ToolbarUpdate* frame;
+  ToolbarLayers* layers;
+};
+struct ToolbarDirect {
+  ToolbarUpdate* frame;
+  void* owner;
+  XpFrozenEpubPage* page;
+  const PresentationSource* source;
+  void* history;
+  const OptionPopup* popup;
+};
+struct ToolbarList {
+  ToolbarUpdate* frame;
+  void* owner;
+  XpFrozenEpubPage* page;
+  const XpUiScene* scene;
+  const XpUiPaint* paint;
+  const OptionPopup* popup;
+  const ReaderActionLabels* labels;
+  void* history;
+};
+struct ToolbarBorrow {
+  const PresentationSource* source;
+  PresentationSource::Use use;
+  void* context;
+};
+
+[[gnu::noinline]] bool recordToolbarDialog(const ToolbarDialog& r) {
+  GfxRenderer::RecordScope record(renderer, *r.plan);
+  r.popup->paintFrozenDialog(renderer, r.selection);
+  return true;
+}
+
+bool openToolbar(ToolbarOpen& r) {
+  auto frame = makeUniqueNoThrow<ToolbarUpdate>(r.scene ? *r.scene : XpUiScene{}, r.deferred);
+  if (!frame) return false;
+  if (!r.scene) {
+    // The frame owns the layers before Rust records into them.
+    r.layers = makeUniqueNoThrow<ToolbarLayers>().release();
+    if (!r.layers) return false;
+    frame->layers.reset(r.layers);
   }
-  if (!frame->listWindow(ListBandPresentation::WindowScreen::Toolbar, history, overlay)) return nullptr;
+  r.frame = frame.release();
+  return true;
+}
+
+bool finishToolbar(ToolbarUpdate& frame, void* owner, XpFrozenEpubPage* page, const OptionPopup* popup, void* history,
+                   const XpUiPlan* overlay) {
+  if (!frame.listWindow(ListBandPresentation::WindowScreen::Toolbar, history, overlay)) return false;
   if (popup) popup->publishGeometry();
-  frame->page.reset(page);
-  frame->open.record(owner, page);
-  return frame.release();
+  frame.page.reset(page);
+  frame.open.record(owner, page);
+  return true;
+}
+
+[[gnu::noinline]] bool prepareDirectToolbar(const ToolbarDirect& r) {
+  auto& frame = *r.frame;
+  auto* layers = frame.layers.get();
+  if (!frame.prepareRaster(
+          [](void* owner, const XpGlyphTarget& band) {
+            auto& layers = *static_cast<ToolbarLayers*>(owner);
+            return xp_epub_frozen_rows(layers.page, band.buffer, band.originY, band.rows) &&
+                   xp_ui_plan_replay(layers.overlay, &band);
+          },
+          layers, nullptr) ||
+      !frame.install() || !frame.preparedBand(residentpanel::first(), residentpanel::firstRows()))
+    return false;
+  frame.presentation = r.source;
+  return finishToolbar(frame, r.owner, r.page, r.popup, r.history, layers->overlay);
+}
+
+[[gnu::noinline]] bool prepareListToolbar(const ToolbarList& r) {
+  auto& frame = *r.frame;
+  if (!prepareToolbarLayers(frame, r.page, *r.paint, r.labels) || (r.popup && !frame.prepareReaderDialog(*r.popup)))
+    return false;
+  if (auto* item = ToolbarPresentation::describeScene(r.owner, *r.scene, *r.paint, r.popup))
+    frame.record(item->receipt);
+  return frame.install() && finishToolbar(frame, r.owner, r.page, r.popup, r.history, nullptr);
+}
+}  // namespace
+
+extern "C" bool xp_native_toolbar_prepare(ToolbarOp operation, void* request) {
+  switch (operation) {
+    case ToolbarOp::Dialog:
+      return recordToolbarDialog(*static_cast<ToolbarDialog*>(request));
+    case ToolbarOp::Open:
+      return openToolbar(*static_cast<ToolbarOpen*>(request));
+    case ToolbarOp::Direct:
+      return prepareDirectToolbar(*static_cast<ToolbarDirect*>(request));
+    case ToolbarOp::List:
+      return prepareListToolbar(*static_cast<ToolbarList*>(request));
+    case ToolbarOp::Drop:
+      delete static_cast<ToolbarUpdate*>(request);
+      return true;
+    case ToolbarOp::Borrow: {
+      const auto& r = *static_cast<ToolbarBorrow*>(request);
+      return borrowPendingToolbar(*r.source, r.use, r.context);
+    }
+  }
+  return false;
 }
 
 extern "C" bool xp_native_toolbar_release(void* frame, const PresentationSource* previous) {

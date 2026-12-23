@@ -190,6 +190,41 @@ unsafe extern "C" fn xp_epub_toolbar_text(rows: &Rows<'_, '_>, handle: u32) -> *
         .map_or(core::ptr::null(), |text| text.data)
 }
 
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "reader-strips"),
+    not(feature = "app-test")
+))]
+/// What the scene callback may borrow from the toolbar that is being painted.
+#[derive(Clone, Copy)]
+pub(in crate::app::epub) struct Loan<'a>(&'a Drawing<'a, 'a, 'a>);
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "reader-strips"),
+    not(feature = "app-test")
+))]
+impl Loan<'_> {
+    /// # Safety
+    /// `paint` comes from the running `show` and the result does not outlive that callback.
+    pub(in crate::app::epub) unsafe fn new(paint: &Paint) -> Self {
+        Self(&*paint.context.cast())
+    }
+    /// The end of the command arena. The scene starts at its beginning.
+    pub(in crate::app::epub) fn end(&self) -> *mut Command {
+        let (spare, count) = self.0.spare;
+        spare.wrapping_add(count)
+    }
+    /// A terminated label, or null.
+    pub(in crate::app::epub) fn text(&self, handle: u32) -> *const u8 {
+        self.0
+            .rows
+            .text(handle)
+            .map_or(core::ptr::null(), |text| text.data)
+    }
+}
+
 struct Indicator<'a> {
     bytes: &'a mut [u8; 16],
     used: usize,

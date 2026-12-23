@@ -1,4 +1,4 @@
-//! Bind the recipe to the scripted world, and run the shipping attempt loop over either receipt.
+//! Bind the live recipe to the scripted world, and run the live attempt loop over it.
 #[path = "../../../rust/crates/xp-ui/src/scene.rs"]
 #[allow(dead_code)]
 mod scene;
@@ -420,6 +420,8 @@ unsafe extern "C" fn p26_rust_prepare(
 
 #[no_mangle]
 unsafe extern "C" fn p26_rust_replay(receipt: &Receipt, live: bool, budget: usize) -> bool {
+    // The next toolbar asks who owns the receipt on the panel.
+    assert_eq!(receipt.reader(), p26_space().add(16).cast_const().cast());
     match receipt.admit(&mut World, live) {
         Admission::Borrowed => return true,
         Admission::Expired => return false,

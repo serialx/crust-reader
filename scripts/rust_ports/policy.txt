@@ -428,6 +428,16 @@ rustslot Xtc.DetachedRows.releasePixels xp_xtc_release_pixels # Drop the page, m
 rustslot Xtc.DetachedRows.release xp_xtc_release # Drop the owned operands and pixels once.
 rustslot Xtc.DisplaySource.paint xp_xtc_feed # Feed the page strip only while its transfer runs.
 rustslot Xtc.DisplayPlaneSource.paint_plane xp_xtc_plane # Feed one gray plane only while its transfer runs.
+rustslot Toolbar.PresentationSource.replay xp_toolbar_replay # The render lock pins the receipt in the toolbar command arena until the next draw or close.
+rustslot Toolbar.PresentationRows.paint xp_toolbar_paint # Copy one captured band to the synchronous visitor.
+rustslot ToolbarRepeat.DetachedRows.band xp_toolbar_band # Paint the recorded toolbar into the strip that the owned page lends.
+rustslot ToolbarRepeat.DetachedRows.release xp_toolbar_release # Free the page rows, the overlay plan and their owner once.
+rustslot ToolbarRepeat.DetachedRows.prepare xp_toolbar_prepare # Rebuild the owned page. The recorded toolbar needs no reader.
+rustslot ToolbarRepeat.DetachedRows.releasePixels xp_toolbar_release_pixels # Drop the page pixels and keep both recipes for a repeated sleep preparation.
+rustslot ToolbarRepeat.DetachedRows.planBytes xp_toolbar_plan_bytes # Charge the overlay plan to the composite.
+rustslot ToolbarOnce.DetachedRows.band xp_toolbar_band # Read a page that cannot be rebuilt.
+rustslot ToolbarOnce.DetachedRows.release xp_toolbar_release # Free the page rows, the overlay plan and their owner once.
+rustslot ToolbarOnce.DetachedRows.planBytes xp_toolbar_plan_bytes # Charge the overlay plan to the composite.
 import xp_native_toolbar_prepare # Freeze the page and toolbar scene before installing the UC8253 source.
 callback xp_native_toolbar_prepare # Toolbar bindings last through geometry and glyph capture. The source owns all operands used in the upload.
 import xp_native_toolbar_release # Detach the menu source after the stock FAST operation.
@@ -448,7 +458,6 @@ owned xp_native_toolbar_prepare xp_native_draw_pixels textm # Draw prepared labe
 owned xp_native_toolbar_prepare xp_native_resolve textm # Resolve a label font.
 owned xp_native_toolbar_prepare xp_native_width textm # Measure the label.
 owned xp_native_toolbar_prepare xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
-owned xp_native_toolbar_prepare xp_ui_render ui # Rasterize the validated scene geometry and invoke its scoped resource bindings.
 owned xp_native_toolbar_prepare xp_epub_page_actions RUNTIME-READER # Read the committed page labels beneath the toolbar.
 owned xp_native_toolbar_prepare xp_epub_release_page RUNTIME-READER # Release the operations and source operands after replay.
 owned xp_native_toolbar_prepare xp_epub_toolbar_popup RUNTIME-READER # Validate the reader-owned option dialog before copying its labels.
@@ -470,7 +479,6 @@ owned xp_native_home_band_replay xp_app_home_sleep_operand home # Transfer the p
 owned xp_native_reader_source xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_reader_source xp_display_execute display # Preserve the ordinary refresh on a refused producer.
 owned xp_native_reader_source xp_display_execute_source display # Send the prepared reader and popup with its existing refresh mode.
-owned xp_native_reader_source xp_epub_page_actions RUNTIME-READER # Read the committed labels and name the Rust callback that lends the page.
 owned xp_native_reader_source xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.
 owned xp_native_reader_source xp_font_lookup font # Read the glyph from the active font.
 owned xp_native_reader_source xp_font_record_text font_runtime # Observe the text through the renderer font cache.
@@ -677,7 +685,6 @@ owned xp_native_dialog_begin xp_sd_font_prewarm font_sd # Prepare fonts for the 
 owned xp_native_dialog_begin xp_app_confirmation_view app # Rebuild a delete or sleep cover confirmation from its labels and selection during replay.
 
 # Operation-scoped plain popup layout and band painting on UC8253.
-owned xp_native_reader_source xp_ui_render ui # Paint the two logical popup boxes into the borrowed band.
 
 import xp_native_uc8179_resident_bands ssd1677-resident # UC8179 reads physical rows in reverse.
 import xp_native_x4_resident_bands ssd1677-resident # HAL reads only the detected board and controller to select native row geometry.
@@ -811,20 +818,7 @@ owned xp_native_toolbar_prepare xp_ui_plan_scene ui_plan # The presenter records
 owned xp_native_toolbar_prepare xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_wifi_handoff xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_wifi_handoff xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
-owned xp_native_reader_source xp_crc32 RUNTIME-READER # Verify the reopened chapter text against the committed toolbar title.
-owned xp_native_reader_source xp_epub_toolbar_font_identity RUNTIME-READER # Match the registered faces used by the committed toolbar.
-owned xp_native_reader_source xp_epub_toolbar_popup RUNTIME-READER # Check the identity of the reader-owned picker before recording its saved selection.
-owned xp_native_reader_source xp_epub_toolbar_visit_title RUNTIME-READER # Borrow an oversized chapter title for synchronous detached preparation.
 owned xp_native_reader_source xp_font_screen_load_pixels font_runtime # Stage missing toolbar glyphs before installation.
-owned xp_native_reader_source xp_font_screen_scan_pixels font_runtime # Scan the active toolbar text before recording it.
-owned xp_native_reader_source xp_ui_plan_clear ui_plan # Record a plane clear in toolbar scene order.
-owned xp_native_reader_source xp_ui_plan_scene ui_plan # Traverse the toolbar scene into the current operation.
-owned xp_native_toolbar_prepare xp_crc32 RUNTIME-READER # Verify the reopened chapter text against the committed toolbar title.
-owned xp_native_toolbar_prepare xp_epub_toolbar_font_identity RUNTIME-READER # Match the registered faces used by the committed toolbar.
-owned xp_native_toolbar_prepare xp_epub_toolbar_visit_title RUNTIME-READER # Borrow an oversized chapter title for synchronous detached preparation.
-owned xp_native_toolbar_prepare xp_ui_plan_clear ui_plan # Record a plane clear in toolbar scene order.
-owned xp_native_toolbar_prepare xp_epub_toolbar_image_state RUNTIME-READER # Match committed illustration placeholders before detached toolbar replay.
-owned xp_native_reader_source xp_epub_toolbar_image_state RUNTIME-READER # Match committed illustration placeholders before detached toolbar replay.
 owned xp_native_simple_band_prepare xp_ui_plan_page_source ui_plan # Record the first HTML page into the Details display plan.
 import freeink_x3_reverse_columns # X3 transfer copies the requested columns of each borrowed native row before return.
 # Recorded presentations hand their immutable drawing operands to the visit-owned column history.

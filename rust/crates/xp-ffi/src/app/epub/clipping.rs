@@ -413,6 +413,8 @@ impl EpubSession {
         None
     }
 
+    // The point lookup runs after load_page. Keep its temporaries off the page read stack.
+    #[inline(never)]
     pub(super) fn clipping_at_point(
         &self,
         access: &ResourceAccess<'_>,

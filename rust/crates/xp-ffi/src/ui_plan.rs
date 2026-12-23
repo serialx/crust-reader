@@ -1049,6 +1049,8 @@ pub struct Triangle {
     pub(crate) coordinates: [i16; 6],
 }
 
+// Keep viewport setup off the scene recorder frame while replay calls the SDK.
+#[inline(never)]
 fn viewport(plan: &Plan, orientation: u8) -> Rect {
     let (w, h) = if orientation & 1 == 0 {
         (plan.height, plan.width)

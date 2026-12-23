@@ -23,6 +23,8 @@ pub(super) mod device;
 
 use dialog::Push as Confirmation;
 
+// Keep the dialog descriptor off the viewer input frame during sibling redraws.
+#[inline(never)]
 fn confirm(app: &App, path: &[u8], created: impl FnOnce()) -> Confirmation {
     use xp_core::i18n::ids::STR_SET_SLEEP_COVER_CONFIRM;
     let descriptor = dialog::Launch {

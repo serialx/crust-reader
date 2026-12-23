@@ -123,10 +123,10 @@ See `lib/hal/HalDisplay.h:12`, `src/components/ProgressWindow.h:9`,
 Preserve split start and finish on the asynchronous toolbar and picker path. Defer the
 old-plane write to normal completion. A pending toolbar update can hold the prepared
 drawing and frozen page through idle until the display releases the pending baseline.
-See `src/activities/reader/RustEpubResources.cpp:1195`,
-`src/activities/reader/RustEpubResources.cpp:1329`,
-`src/activities/reader/RustEpubResources.cpp:1349`,
-`src/components/ListBandPresentation.cpp:784`.
+See `src/activities/reader/RustEpubResources.cpp:1090`,
+`src/activities/reader/RustEpubResources.cpp:1222`,
+`src/activities/reader/RustEpubResources.cpp:1242`,
+`src/components/ListBandPresentation.cpp:786`.
 
 Keep column history for a visit as a generation and an optional array of 99 column
 signatures. Reset it when the screen changes.
@@ -175,8 +175,8 @@ Overlays, screenshots and sleep borrow loaded immutable page and image resources
 independent paint state. Release at last use, before a committed replacement cover and
 before deep sleep. Only a pending split update may extend the drawing lifetime through
 idle.
-See `src/activities/reader/RustEpubResources.cpp:556`,
-`rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:58`,
+See `rust/crates/xp-ffi/src/app/epub/render/pages.rs:148`,
+`rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:57`,
 `rust/crates/xp-ui/src/boot/sleep.rs:244`.
 
 Until page replacement or reader exit, keep one 32-bit fingerprint per displayed
@@ -191,9 +191,9 @@ On every C3 band path the open reader may keep a 60-byte registry including a 32
 committed peer label. Clear the label on page replacement. Release the registry on exit.
 Do not retain idle pixels in it.
 See `src/activities/reader/RustEpubResources.cpp:490`,
-`src/activities/reader/RustEpubResources.cpp:517`,
-`rust/crates/xp-ffi/src/app/epub/render.rs:112`,
-`rust/crates/xp-ffi/src/app/epub/render.rs:667`.
+`src/activities/reader/RustEpubResources.cpp:516`,
+`rust/crates/xp-ffi/src/app/epub/render.rs:113`,
+`rust/crates/xp-ffi/src/app/epub/render.rs:680`.
 
 During one Loading sequence cache only visible file names, flags and navigation inputs,
 falling back to a scan if allocation fails. Keep within the 4,096-byte target and release
@@ -303,9 +303,9 @@ See `src/main.cpp:662`, `src/main.cpp:666`.
 Keep the reader toolbar’s last committed descriptor until a replacement commits so a
 refused replacement still yields the visible screenshot. Fit long titles in the existing
 allocation.
-See `src/activities/reader/RustEpubResources.cpp:1307`,
-`src/activities/reader/RustEpubResources.cpp:1345`,
-`rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:279`.
+See `src/activities/reader/RustEpubResources.cpp:1200`,
+`src/activities/reader/RustEpubResources.cpp:1238`,
+`rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:276`.
 
 Text Settings and Details forget the old presentation before rebuilding. A refused build
 can leave the old picture visible without a capture source. A failed band preparation can

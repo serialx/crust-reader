@@ -209,13 +209,13 @@ The phase order is part of the behaviour:
   (`src/main.cpp:476`), notes the trusted time (`src/main.cpp:480`), stops
   Bluetooth (`src/main.cpp:484`), begins the reader sleep page
   (`src/main.cpp:486`, implemented at
-  `src/activities/reader/RustEpubResources.cpp:1245-1254`) and builds the
+  `src/activities/reader/RustEpubResources.cpp:1138-1147`) and builds the
   `SleepNetwork` attempt (`src/main.cpp:487`).
 - Join calls `SleepNetwork::join` (`src/main.cpp:490-491`, `src/main.cpp:377-405`),
   which drives the Rust network policy through `xp_sleep_network_join`
   (`src/main.cpp:404`). BeforeSync calls `activityManager.goToSleep`
   (`src/main.cpp:505`), ends the reader sleep page (`src/main.cpp:506`,
-  `src/activities/reader/RustEpubResources.cpp:1265-1276`), saves or removes the
+  `src/activities/reader/RustEpubResources.cpp:1158-1169`), saves or removes the
   Quick Resume frame (`src/main.cpp:508-518`) and optionally joins for sync
   (`src/main.cpp:520`, `src/main.cpp:408-421`).
 - Finish tears down Wi-Fi (`src/main.cpp:535-538`), puts tilt to sleep
@@ -294,7 +294,8 @@ dispatch at `policy.txt:362,389,452`.
 These operations are shared outside sleep: list bands replay through
 `src/components/ListBandPresentation.cpp:354,356,560,562`, reader pages and
 toolbar overlays through
-`src/activities/reader/RustEpubResources.cpp:589,684,1008,1176,1314-1315`, and
+`rust/crates/xp-ffi/src/app/epub/render/pages.rs:270,413` and
+`src/activities/reader/RustEpubResources.cpp:906,1071,1207-1208`, and
 keyboard images through `src/components/SimpleScreenPresentation.cpp:749`. The
 toolbar, dialogs and keyboard use them on their ordinary screens too.
 

@@ -1,6 +1,6 @@
 9430964ad33840d43e10ed036ab742d8c640fe5200d271f4fbb3fece582214f1  rust/crates/xp-ffi/src/app/keyboard/replay.rs
 7ca1cc7b3b892dc95ee0c090adf7035cfcc45ee4b79e7b7339bd66739ac1107c  rust/crates/xp-ffi/src/app/keyboard.rs
-dca01928ab9dc36ae1beab72ae8ef45b03bd70f2da78261d0ef180141ce91242  rust/crates/xp-ffi/src/app/scene/list.rs
+300a10a51f849504b8aeff2ca4ec7cf5983c277314d5a6935a3aba1ce56f43ae  rust/crates/xp-ffi/src/app/scene/list.rs
 a94662add780541fdf62ed369cd9977056d6fb55820bd6b69fc07e56e35f951a  rust/crates/xp-ffi/src/app/settings.rs
 b83ca088dd6f225951148b082d097f5d448320d94129277153b7662e68023357  rust/crates/xp-ffi/src/app/settings/painted.rs
 6e3f5d57fb647544732e0d777e2238aefa408987182b3e2be9f97f6fa6a2ce4d  rust/crates/xp-ffi/src/app/settings/painted/recorded.rs
@@ -14,8 +14,8 @@ a3328ec4a08005c51ad3dfd34befc0e16e0317d2efa02e45feced685470140a8  rust/crates/xp
 1febdc5a420a78c0bfa2c1ba4b3a3d547601045e1ef3b6e6254fa93a5d6e3d19  rust/crates/xp-ffi/src/app/startup/replay/menu.rs
 925fd599dfa881b09301e7392bc5bd3772f11b6117146d85bdf5750e8062f5e8  rust/crates/xp-ffi/src/app/network_modes.rs
 f65edcb2e0ce6f54c76ab7fcc7a61b0de65b32657b6a8a548d4e6779a07b13f9  rust/crates/xp-ffi/src/app/updates/replay.rs
-4e82511e597f95ccd5b82f05cbc0e3d970bc18bbcf5a30c1f2f27acdfeba2393  rust/crates/xp-ffi/src/app/sleep.rs
-de524b20b0304efbbaf6904402d71858c430fb226edc0e7cb6b356537b95d68f  rust/crates/xp-ffi/src/app/sleep_device.rs
+0decf970fdc4657eb3cfc041459842a2343483f0853de5e9994f427ff9fee162  rust/crates/xp-ffi/src/app/sleep.rs
+2e05bac7bdec0d2015bab7dd474535b29625349143d63c71083c92045ff2afaf  rust/crates/xp-ffi/src/app/sleep_device.rs
 02d22ba976c853ecb240f34806265b43c88eaca807ac4a66e0d3045b6bc8396a  rust/crates/xp-ffi/src/app/sleep_device/rows.rs
 0fa1ca9842a2a4a9d7fa2f0dc71a8de3becf67fdf2e19ae810dae61076110999  rust/crates/xp-ui/src/boot/sleep.rs
 ac48fc7e0d34e502a1830d1ab36fd8e7ab19b29e6380ec15fe75283ef8984017  rust/crates/xp-ui/src/boot/sleep_rows.rs
@@ -34,7 +34,7 @@ a1e0c80f59ac49f75fcd48df2f401ebcb1004db34164db9b1396bf63e55c2df3  src/components
 905320403c74d2e50224425d67ebd8589cbab24beccf6649761a43721c0ae5a7  rust/crates/xp-ffi/src/app/epub/manual_sync/paint.rs
 14944c7c7cc2310f3843e089c184721af02bd775725a07033537743f9d86f054  rust/crates/xp-ui/src/keyboard/owner.rs
 af7408e700847e6fce8a0011698a90a8ba1c9d2e26fbf3ed5cf220e2103d5b58  src/activities/network/NetworkModeSelectionActivity.cpp
-47a2262785e68476638bb82a3cdc4b0144ea397d348cda6badd5b5b3f5b7e9b2  src/components/ListBandPresentation.h
+b42dc8badc93dbe4694427c1305b8c40930fee2462dab1f22b2551bb982476b1  src/components/ListBandPresentation.h
 92e0f66104faf366e7e95a93906ec1ff03c6f4ef9948440b7483dd7a80a3df85  rust/crates/xp-ffi/src/app/wifi/replay.rs
 24d54b9353f5b62eb7671409ea5543b1e64009e3048e85e3652a5ec5b405e126  rust/crates/xp-ffi/src/app/wifi/paint.rs
 5d159793f29b6a2b600c5cd2183ac90755fb2758137a9ee1e5fc91d54f3a8ffe  rust/crates/xp-ui/src/network/wifi_owner/mod.rs

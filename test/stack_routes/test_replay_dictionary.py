@@ -133,11 +133,14 @@ class DictionaryReplay(unittest.TestCase):
 
     def test_only_a_later_picture_turns_the_screen(self):
         out = pages().outgoing
-        prepare, first = dictionary.PHYSICAL + "prepare", f"<{dictionary.REDRAW}Rows>::prepare"
+        first = f"<{dictionary.REDRAW}Rows>::prepare"
         turned = dictionary.REDRAW + "prepare_in_original_orientation"
-        for root in (dictionary.ROOT, dictionary.LOOKUP):
-            self.assertEqual(out(prepare, {first, turned}, "Dictionary", None, root, ()), {first})
-        self.assertIn(turned, out(prepare, {first, turned}, "DictionaryPage", None, PAGE["prepare"], ()))
+        # The linker can inline either half of the call.
+        self.assertEqual(dictionary.PREPARE, (dictionary.PHYSICAL + "prepare", dictionary.REDRAW + "rows_prepare"))
+        for prepare in dictionary.PREPARE:
+            for root in (dictionary.ROOT, dictionary.LOOKUP):
+                self.assertEqual(out(prepare, {first, turned}, "Dictionary", None, root, ()), {first})
+            self.assertIn(turned, out(prepare, {first, turned}, "DictionaryPage", None, PAGE["prepare"], ()))
         title = f"<{dictionary.BANDS}definition_bands::Header>::freeze_title"
         self.assertEqual(out(first, {title, "glyphs"}, "Lookup", None, dictionary.LOOKUP, ()), {"glyphs"})
         self.assertIn(title, out(first, {title}, "Dictionary", None, dictionary.ROOT, ()))

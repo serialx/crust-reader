@@ -9,9 +9,14 @@ from linked import ConfigError
 import replay
 import replay_owners as owners
 import replay_reader as reader
+import viewer_page
 import xtc_page as xtc
 
 EPUB = "<xp_ffi::app::epub::EpubSession>::"
+
+
+NATIVE = viewer_page.Native(*("native " + name for name in viewer_page.Native._fields))
+VIEWER = viewer_page.rows(NATIVE)
 
 
 def labels():
@@ -25,7 +30,7 @@ def labels():
     page.xtc = xtc.Routes.__new__(xtc.Routes)
     page.xtc.lend, page.xtc.list, page.xtc.storage = "lend", "list", "storage"
     page.xtc.plan, page.xtc.measure = {"valid", "record"}, "measure"
-    page.published = {"store"}
+    page.native = NATIVE
     return page
 
 
@@ -81,9 +86,10 @@ class ReaderReplay(unittest.TestCase):
                   ((pages, reader.TABLES), (reader.ACTION, reader.LABELS)) for table, row in group.items()]
         words = {0x3c000000 + 64 * i: [address(n) for n in row] + [0] * (7 - len(row))
                  for i, (_, _, row) in enumerate(tables)}
-        blocks = {pages + "publish": mention(reader.ROOT), reader.ROOT: mention(reader.ROOT),
-                  "xp_epub_page_actions": mention("xp_epub_page_replay") + mention(reader.ROOT),
-                  "xp_native_reader_source": "jal <GfxRenderer::publishPresentation>"}
+        popup = f"<{reader.ACTION}Live>::popup"
+        blocks = {pages + "publish": mention(reader.ROOT) + "jal <xp_native_sleep_publish>\n",
+                  reader.ROOT: mention(reader.ROOT), popup: "jal <xp_native_sleep_publish>\n",
+                  "xp_epub_page_actions": mention("xp_epub_page_replay") + mention(reader.ROOT)}
         for (caller, table, _), at in zip(tables, words):
             blocks[caller] = blocks.get(caller, "") + f"lui # {at:x} <{table}>\n"
         with patch.object(reader, "_elf_words", lambda elf, at, count: words[at]):
@@ -100,7 +106,7 @@ class ReaderReplay(unittest.TestCase):
                                 (reader.ACTION + "detach", "Missing EPUB page table label"),
                                 ("xp_epub_page_actions", "Missing EPUB page callback"),
                                 (pages + "publish", "Missing EPUB page root writer"),
-                                ("xp_native_reader_source", "Missing EPUB page root writer")):
+                                (popup, "Missing EPUB page root writer")):
                 with self.subTest(missing=name), self.assertRaisesRegex(ConfigError, error):
                     reader.tables(functions, dict(blocks, **{name: ""}), b"")
             # A new writer must state which owner it publishes.
@@ -146,7 +152,7 @@ class ReaderReplay(unittest.TestCase):
         # The strip reads the visited page or the band of a capture.
         epub, page_xtc, notice = {"xp_epub_page_paint"}, xtc.PAINT, {"xp_dictionary_paint"}
         # A label table alone does not say which page it covers.
-        every = epub | page_xtc | notice
+        every = epub | page_xtc | notice | VIEWER["paint"]
         for visitor, root, rows in (("visitor", reader.ROOT, epub), ("visitor", xtc.ROOT, page_xtc),
                                     ("visitor", reader.NOTICE, notice),
                                     (None, page.paint, every), (None, page.feed, every)):
@@ -154,7 +160,7 @@ class ReaderReplay(unittest.TestCase):
             self.assertEqual(out(page.paint, (), visitor, root, ()), rows)
         epub = {"xp_epub_rows_band", "xp_epub_repeat_band"}
         for root, rows in ((reader.ROOT, epub), (xtc.ROOT, xtc.BAND), (reader.NOTICE, {"xp_dictionary_page_band"}),
-                           (reader.OPERATIONS["band"], epub | xtc.BAND | {"xp_dictionary_page_band"})):
+                           (reader.OPERATIONS["band"], epub | xtc.BAND | {"xp_dictionary_page_band"} | VIEWER["band"])):
             self.assertEqual(out(page.strip, (), None, root, ()), rows)
         # The first EPUB capture owns pixels. A later sleep picture rebuilds them.
         # The first XTC capture opens its file for the labels.
@@ -181,18 +187,6 @@ class ReaderReplay(unittest.TestCase):
         self.assertEqual(out(xtc.PAGE + "replay", {"kept"}, None, page.capture, ()), {"kept"})
         with self.assertRaisesRegex(ConfigError, "Unresolved list raster"):
             out(page.raster, (), "visitor", reader.ROOT, ())
-
-    def test_a_label_update_only_stores_the_root(self):
-        source, publish, store = "xp_native_reader_source", reader.ACTION + "publish", "GfxRenderer::publishPresentation(x)"
-        direct = {"popup": {publish}, publish: {source}, source: {store, "viewer::source(x)"}, "viewer": {source}}
-        blocks = {publish: f"1: x li a1,1\n2: x jalr -1(ra) # 9 <{source}>\n"}
-        self.assertEqual(reader.published(direct, blocks, {"popup"}), {store})
-        self.assertEqual(labels().outgoing(source, direct[source], "visitor", reader.ROOT, ()), {"store"})
-        with self.assertRaisesRegex(ConfigError, "Review the reader source operations"):
-            reader.published(direct, blocks, {"popup", "viewer"})
-        for change in (("a1,1", "a1,7"), ("jalr", "jr"), ("2:", "3: x jalr a5\n2:")):
-            with self.subTest(change), self.assertRaisesRegex(ConfigError, "Changed reader root publication"):
-                reader.published(direct, {publish: blocks[publish].replace(*change)}, {"popup"})
 
     def test_only_a_notice_reaches_the_label_popup(self):
         page = labels()

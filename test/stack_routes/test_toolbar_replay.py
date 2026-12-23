@@ -53,7 +53,8 @@ def linked():
                                     for at, table in (("3c000000", "ONCE"), ("3c000020", "REPEATED")))
     for caller, op in toolbar.REQUESTS.items():
         blocks[caller] += f"1: li\ta0,{op}\n2: jal\t42001000 <{toolbar.PREPARE}>\n"
-    blocks[toolbar.MODULE + "pending::pending"] += f"1: li\ta1,5\n2: jal\t42002000 <{toolbar.SOURCE}>\n"
+    blocks[toolbar.MODULE + "pending::pending"] += f"2: jal\t42002000 <{toolbar.QUERY}>\n"
+    blocks[toolbar.QUERY] = "1: lw\ta0,56(a5)\n2: ret\n"
     at = lambda n: int(functions[n]["address"], 16)
     band, release, prepare, pixels = (at(toolbar.OPERATIONS[k]) for k in ("band", "release", "prepare", "releasePixels"))
     words = {0x3c000000: [band, release, 0, 0, 0, at(toolbar.BYTES), 1],
@@ -114,9 +115,12 @@ class ToolbarReplay(unittest.TestCase):
                 with self.subTest(caller), self.assertRaisesRegex(ConfigError, "Review toolbar requests"):
                     toolbar.evidence(functions, {**blocks, caller: changed}, b"")
             pending = toolbar.MODULE + "pending::pending"
-            changed = blocks[pending].replace("li\ta1,5", "li\ta1,1")
-            with self.assertRaisesRegex(ConfigError, "Review toolbar baseline query"):
-                toolbar.evidence(functions, {**blocks, pending: changed}, b"")
+            # Only this function asks, and the leaf calls nothing.
+            ask = f"2: jal\t42002000 <{toolbar.QUERY}>\n"
+            for change in ({pending: blocks[pending].replace(ask, "")}, {"other": ask},
+                           {toolbar.QUERY: "1: jal\t42003000 <other>\n"}, {toolbar.QUERY: "1: jalr\ta5\n"}):
+                with self.subTest(change), self.assertRaisesRegex(ConfigError, "Review toolbar baseline query"):
+                    toolbar.evidence(functions, {**blocks, **change}, b"")
         call = "2: jal\t10 <entry>\n"
         self.assertEqual(toolbar.requests({"a": "1: li\ta0,3\n" + call, "entry": call}, "entry"), {"a": 3})
         for body in (call, "1: li\ta0,3\n1: mv\ta0,s1\n" + call):
@@ -141,7 +145,6 @@ class ToolbarReplay(unittest.TestCase):
         self.assertEqual(out(toolbar.DIRECT, toolbar.ROWS + "prepare", None), {"xp_epub_prepare"})
         self.assertEqual(out(toolbar.DIRECT, "xp_ui_plan_scene", None), {"valid", "paint"})
         self.assertIsNone(out(toolbar.LIST, "xp_ui_plan_scene", None))
-        self.assertEqual(out(toolbar.DIRECT, toolbar.SOURCE, None), set())
         self.assertEqual(out(toolbar.LIST, toolbar.PREPARE, None), {"copy list"})
         self.assertIsNone(out(toolbar.DIRECT, "other", None))
 

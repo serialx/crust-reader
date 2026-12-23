@@ -1,0 +1,143 @@
+"""Guard the viewer as a stored source: its arms, its rows and the screens beside it."""
+
+import unittest
+from unittest.mock import patch
+
+from linked import ConfigError
+import replay
+import replay_owners as owners
+import replay_reader as reader
+from test_replay_reader import NATIVE, labels
+import viewer_page as page
+import viewer_replay as viewer
+
+TR = viewer.DEVICE + "tr"
+ERROR = page.SCENE + "paint"
+CAPTURE = "(anonymous namespace)::PopupPresentation::capture("
+
+
+def linked():
+    names = (page.ROOT, page.BARE, page.REMEMBER, page.PAINT, page.BAND, page.RELEASE)
+    functions = {n: dict(address=f"{0x42000000 + 16 * i:x}") for i, n in enumerate(names)}
+    mention = lambda n: f'addi # {functions[n]["address"]} <{n}>\n'
+    blocks = {
+        page.SCREEN + "publish": mention(page.ROOT) + f"jal <{page.PUBLISH}>\n",
+        page.ROOT: "".join(map(mention, (page.ROOT, page.BARE, page.REMEMBER))),
+        page.LEND: mention(page.PAINT) + f"addi # 3c000000 <{viewer.DEVICE}rows::IMAGE_ROWS>\n",
+        page.HINTS: f"1:\tli\ta0,0\n2:\tjal\t42 <{page.PREPARE}>\n",
+    }
+    at = lambda n: int(functions[n]["address"], 16)
+    return functions, blocks, [at(page.BAND), at(page.RELEASE), 0, 0, 0, 0, 0]
+
+
+class ViewerPage(unittest.TestCase):
+    def test_missing_swapped_and_new_slots(self):
+        lines = replay.POLICY.read_text().splitlines()
+        slots = replay.bindings(lines, {line.split()[2] for line in lines if line.startswith("rustslot ")})
+        page.check_slots(slots)
+        for group in slots.values():
+            for slot in set(group) & set(page.SLOTS):
+                original = group.pop(slot)
+                with self.assertRaisesRegex(ConfigError, "Review viewer page bindings"):
+                    page.check_slots(slots)
+                group[slot] = "other"
+                with self.assertRaisesRegex(ConfigError, "Review viewer page bindings"):
+                    page.check_slots(slots)
+                group[slot] = original
+        # A second preparation of an image would open the decoder below a sleep picture.
+        slots["prepare"]["ViewerImage.DetachedRows.prepare"] = "xp_viewer_image_prepare"
+        with self.assertRaisesRegex(ConfigError, "Review viewer page bindings"):
+            page.check_slots(slots)
+
+    def test_linked_writers_table_and_request(self):
+        functions, blocks, words = linked()
+        with patch.object(page, "_elf_words", lambda elf, at, count: words):
+            self.assertEqual(set(page.evidence(functions, blocks, b"")),
+                             {page.ROOT, page.BARE, page.REMEMBER, page.PAINT, "IMAGE_ROWS"})
+
+            def fails(text, **change):
+                with self.assertRaisesRegex(ConfigError, text):
+                    page.evidence(functions, {**blocks, **change}, b"")
+
+            for name in (page.ROOT, page.BARE, page.REMEMBER, page.PAINT):
+                ref = f'addi # {functions[name]["address"]} <{name}>\n'
+                fails("Review users of", other=ref)
+                fails("Review users of", **{n: b.replace(ref, "") for n, b in blocks.items()})
+            fails("Changed viewer publication", **{
+                page.SCREEN + "publish": blocks[page.SCREEN + "publish"].replace(page.PUBLISH, "other")})
+            fails("Missing viewer image table", **{page.LEND: blocks[page.LEND].replace("IMAGE_ROWS", "OTHER")})
+            hints = blocks[page.HINTS]
+            for changed in (hints.replace("a0,0", "a0,2"), hints + hints, hints.replace(page.PREPARE, "other")):
+                fails("Changed viewer hint capture", **{page.HINTS: changed})
+            for i in range(7):
+                original, words[i] = words[i], 1
+                fails("Changed viewer image table")
+                words[i] = original
+
+    def test_each_base_keeps_its_own_calls(self):
+        out = lambda n, children, arm, visit=None: page.outgoing(n, set(children), arm, NATIVE, visit, "bridge")
+        root = {reader.BODY, page.DELIVER, TR}
+        self.assertEqual(out(page.ROOT, root, page.FRAME), {page.DELIVER, TR})
+        self.assertEqual(out(page.ROOT, root, page.IMAGE), {reader.BODY})
+        self.assertEqual(out(page.ROOT, root, page.ERROR), {reader.BODY})
+        # A dialog or a white page never decodes. The popup base of viewer_replay.py does.
+        self.assertEqual(out(page.DELIVER, {viewer.LOAD, page.HINTS, "confirmation"}, page.FRAME), {"confirmation"})
+        bare = {ERROR, viewer.LOAD, page.HINTS, page.LEND, "drop"}
+        self.assertEqual(out(page.BARE, bare, page.IMAGE), bare - {ERROR})
+        self.assertEqual(out(page.BARE, bare, page.ERROR), {ERROR, "drop"})
+        for missing in bare - {"drop"}:
+            with self.assertRaisesRegex(ConfigError, "Changed viewer (error|image) page"):
+                out(page.BARE, bare - {missing}, page.IMAGE)
+        requests = {NATIVE.capture, NATIVE.scene, NATIVE.list, "lend"}
+        self.assertEqual(out("bridge", requests, page.IMAGE), {NATIVE.capture})
+        self.assertEqual(out("bridge", requests, page.ERROR), {NATIVE.scene, "lend"})
+        self.assertEqual(out("bridge", requests, page.FRAME), requests)
+        # A visit runs below the image or the frame. A copy adopts rows there.
+        adopt = "xp_native_splash_adopt"
+        self.assertEqual(out(page.LEND, {adopt, "free"}, page.IMAGE, "visit"), {"free", "visit"})
+        self.assertEqual(out(page.LEND, {adopt, "free"}, page.IMAGE), {adopt, "free"})
+        frame = {NATIVE.restore, NATIVE.detach, "kept"}
+        self.assertEqual(out(NATIVE.deliver, frame, page.ERROR, "visit"), {"kept", "visit"})
+        self.assertEqual(out(NATIVE.deliver, frame, page.ERROR), frame)
+
+    def test_labels_cover_each_kind_of_page(self):
+        labelled = labels()
+        out = lambda n, arm, visitor=None: labelled.outgoing(n, set(), visitor, page.ROOT, (), arm)
+        for arm, paint, band, release in ((page.IMAGE, page.PAINT, page.BAND, page.RELEASE),
+                                          (page.ERROR, NATIVE.paint, NATIVE.band, NATIVE.release)):
+            self.assertEqual(out(reader.BODY, arm), {page.BARE})
+            self.assertEqual(out(labelled.paint, arm, "visitor"), {paint})
+            self.assertEqual(out(labelled.strip, arm), {band})
+            self.assertEqual(out(labelled.reset, arm), {release})
+            # Neither page can be prepared a second time.
+            self.assertEqual(out(labelled.strip_ready, arm), set())
+            self.assertEqual(out(labelled.release_pixels, arm), set())
+        self.assertEqual(out(labelled.raster, page.ERROR, "visitor"), set())
+        with self.assertRaisesRegex(ConfigError, "Unresolved list raster"):
+            out(labelled.raster, page.IMAGE, "visitor")
+
+    def test_paint_clears_the_image_before_its_popup(self):
+        self.assertEqual(page.arms(("home", CAPTURE)), page.ARMS)
+        self.assertEqual(page.arms((page.SCREEN + "paint", CAPTURE)), (page.FRAME, page.ERROR))
+        # The source order is the premise. bands.rs is pinned in replay-owners.sha256.
+        body = (viewer.RUST / "crates/xp-ffi/src/app/viewer/device/bands.rs").read_text()
+        body = body[body.index("pub(super) fn paint(&self, v: &mut Visit"):]
+        self.assertLess(body.index("r.base = Base::Uncommitted;"), body.index("popup(&mut out"))
+
+    def test_only_the_viewer_its_dialog_and_sleep_can_cover_it(self):
+        def reason(*chain, mode="capture"):
+            return owners.exclusion(chain, mode, page.ROOT)
+
+        for name in owners.BESIDE_VIEWER:
+            self.assertEqual(reason(name + "x", CAPTURE), "viewer-replaced")
+        self.assertIn("<xp_ffi::app::home::Home>::", owners.BESIDE_VIEWER)
+        self.assertEqual(reason(owners.AFTER_JOIN, CAPTURE), "viewer-replaced")
+        self.assertEqual(reason(viewer.POPUP, CAPTURE), "viewer-private-source")
+        for chain in ((page.SCREEN + "paint", CAPTURE), (owners.BEFORE_SLEEP, CAPTURE), ("unknown", CAPTURE),
+                      ("xp_native_sleep_capture",), ("SerialScreenshotState writeSerialScreenshot(...)",),
+                      ("<xp_ffi::app::frontlight::Panel>::render", CAPTURE)):
+            self.assertIsNone(reason(*chain), chain)
+
+
+if __name__ == "__main__":
+    unittest.main()

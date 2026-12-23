@@ -21,6 +21,8 @@ BANDS = "xp_ffi::app::epub::children::lookup_bands::"
 OWNER = BANDS + "publication::"
 PHYSICAL = BANDS + "publication_physical::"
 REDRAW = BANDS + "redraw::"
+# publication_physical.rs prepare() only calls rows_prepare(). The linker keeps one of the two names.
+PREPARE = (PHYSICAL + "prepare", REDRAW + "rows_prepare")
 OPTIONS = "xp_ffi::app::epub::option_popup::"
 ROOT = "xp_dictionary_replay"
 LOOKUP = "xp_dictionary_lookup_replay"
@@ -214,7 +216,7 @@ class Dictionary:
     @staticmethod
     def check_calls(traces, bound):
         """Reject a stored call in the owners that no line above resolves."""
-        owners = {ROOT, LOOKUP, PAINT, FEED, ROWS, COPY, WRAP, DIALOG_DROP, PHYSICAL + "prepare",
+        owners = {ROOT, LOOKUP, PAINT, FEED, ROWS, COPY, WRAP, DIALOG_DROP, *PREPARE,
                   PHYSICAL + "source", *DETACHED}
         for caller in sorted(owners):
             missing = {pc for pc, _, _ in traces.get(caller, ())} - bound.get(caller, set())
@@ -233,7 +235,7 @@ class Dictionary:
             # publication.rs submit() accepts only the owner of a selection or
             # of a definition (option_popup.rs, selection.rs). A notice is neither.
             return children - {WRAP, DIALOG_DROP} if group == "Lookup" else children
-        if root in (ROOT, LOOKUP) and n == PHYSICAL + "prepare":
+        if root in (ROOT, LOOKUP) and n in PREPARE:
             # rows() passes the first page. Only a later sleep picture refills
             # the font or turns the screen (dictionary_redraw.rs rows_prepare).
             return {f"<{REDRAW}Rows>::prepare"}

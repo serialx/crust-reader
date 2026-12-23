@@ -51,7 +51,7 @@ ROWS = "<xp_ffi::app::epub::render::actions::DetachedRows>::"
 SESSION = "<xp_ffi::app::epub::EpubSession>::"
 PREPARE = "xp_native_toolbar_prepare"
 UPDATE = f"<{MODULE}pending::Update>"
-SOURCE = "xp_native_reader_source"
+QUERY = "xp_native_pending_baseline"
 DROP = f"<{MODULE}pending::Update as core::ops::drop::Drop>::drop"
 BORROW, DELIVER = MODULE + "pending::borrow", LIVE + "deliver"
 CAPTURE = f"<{MODULE}list::Receipt>::capture"
@@ -121,14 +121,14 @@ def evidence(functions, blocks, elf):
         found[table] = words
     found["requests"] = requests(blocks, PREPARE)
     require(found["requests"] == REQUESTS, f"Review toolbar requests: {found['requests']}")
-    # RustEpubResources.cpp: xp_native_reader_source, 5 reads the pending baseline.
-    query = {MODULE + "pending::pending": 5}
-    found["query"] = requests({n: blocks[n] for n in query}, SOURCE, "a1")
-    require(found["query"] == query, f"Review toolbar baseline query: {found['query']}")
+    # RustEpubResources.cpp: this leaf only reads the pending baseline of the display.
+    found["query"] = sorted(n for n, body in blocks.items() if f"<{QUERY}>" in body and n != QUERY)
+    require(found["query"] == [MODULE + "pending::pending"] and not re.search(r"\s(?:jalr?|call|tail)\s", blocks[QUERY]),
+            f"Review toolbar baseline query: {found['query']}")
     return found
 
 
-def requests(blocks, entry, register="a0"):
+def requests(blocks, entry):
     """The constant operation that each caller passes to one native entry."""
     found = {}
     for caller, body in blocks.items():
@@ -136,7 +136,7 @@ def requests(blocks, entry, register="a0"):
         for i, line in enumerate(lines):
             if caller == entry or f"<{entry}>" not in line:
                 continue
-            values = re.findall(rf"\s(?:li\s+{register},(\d+)|\w+\s+{register},.*)$", "\n".join(lines[max(0, i - 8):i]), re.M)
+            values = re.findall(r"\s(?:li\s+a0,(\d+)|\w+\s+a0,.*)$", "\n".join(lines[max(0, i - 8):i]), re.M)
             require(values and values[-1], f"Unknown request to {entry} in {caller}")
             require(found.setdefault(caller, int(values[-1])) == int(values[-1]), f"Two requests to {entry} in {caller}")
     return found
@@ -178,13 +178,13 @@ class Routes:
         opened, rows = f"<{LIVE}Detached>::open", "render/actions.rs:"
         call(opened, "direct.rs:389", {PAGE}, True)
         call(CAPTURE, "list.rs:157", {READER}, True)
-        call(CAPTURE, rows + "164", pages["release"] | {dialogs.own["release"]}, True)
-        call(ROWS + "prepare", rows + "146", pages["prepare"])
-        call(self.reset, rows + "164", pages["release"])
-        call(OPERATIONS["band"], rows + "131", self.page["band"], True)
-        call(OPERATIONS["releasePixels"], rows + "159", self.page["releasePixels"], True)
-        call(PAINT, rows + "131", {OPERATIONS["band"], dialogs.own["band"]})
-        call(DELIVER, rows + "136", {dialogs.own["redrawScratch"]})  # The direct rows have none.
+        call(CAPTURE, rows + "159", pages["release"] | {dialogs.own["release"]}, True)
+        call(ROWS + "prepare", rows + "141", pages["prepare"])
+        call(self.reset, rows + "159", pages["release"])
+        call(OPERATIONS["band"], rows + "126", self.page["band"], True)
+        call(OPERATIONS["releasePixels"], rows + "154", self.page["releasePixels"], True)
+        call(PAINT, rows + "126", {OPERATIONS["band"], dialogs.own["band"]})
+        call(DELIVER, rows + "131", {dialogs.own["redrawScratch"]})  # The direct rows have none.
         for caller, line in ((DELIVER, "direct.rs:497"), (BORROW, "pending.rs:386")):
             call(caller, line, set(visitors))
 
@@ -220,8 +220,6 @@ class Routes:
         if n in (DELIVER, BORROW):
             scratch = {self.dialogs.own["redrawScratch"]} if copied and n == DELIVER else set()
             return children | scratch | ({visitor} if visitor else set())
-        if n == SOURCE:
-            return set()  # Request 5 only reads the pending baseline.
         if n == PREPARE:
             return {self.dialogs.copy}  # The other requests end in edges().
         if n == PAINT:

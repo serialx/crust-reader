@@ -402,9 +402,9 @@ could not charge it. Its native replay was already as deep.
 replay is called:
 
 - The renderer stores the Rust root `xp_epub_reader_replay`. The audit
-  checks each function that names it, the publisher
-  `xp_native_reader_source`, and the pointer to `xp_epub_page_replay` in
-  the committed receipt.
+  checks each function that names it, the call of
+  `xp_native_sleep_publish` beside it, and the pointer to
+  `xp_epub_page_replay` in the committed receipt.
 - It reads the three page tables (`ONCE`, `SHARED`, `REPEATED`) and the
   two label tables from the ELF.
 - It binds every stored call of `epub/render/actions.rs` to a source line.
@@ -419,6 +419,24 @@ replay is called:
 `test_replay_reader.py` changes each one. If a file changes, check the
 proof before you update its digest. The dictionary pages and the image
 viewer have their own modules (`replay_dictionary.py`, `viewer_replay.py`).
+
+### The image viewer below its action labels
+
+The viewer stores `xp_viewer_replay` with the record of its screen.
+[viewer_page.py](viewer_page.py) follows it. The record names one base, and
+the audit measures each base alone:
+
+- `frame`: the delete dialog or a white page. It is a native list frame, as
+  for a popup of the viewer. This arm never decodes an image.
+- `image`: the picture is decoded again and lent below the action labels.
+- `error`: the error page is a native list frame below the action labels.
+
+`Screen::paint` clears an image from the record before its first popup, so a
+popup in that call has no `image` arm. `viewer-replaced` removes the screens
+that only run after the viewer has forgotten its record. The audit checks the
+functions that name the root and its two callbacks, the row table of an
+image and the constant request of the hint capture. A copied label page can
+hold an image or an error page, so the label operations are charged for both.
 
 ### The reader toolbar
 

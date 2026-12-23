@@ -21,6 +21,7 @@ import splash_text
 import image_files
 import text_logs
 import toolbar_replay as toolbar
+import viewer_page
 import viewer_replay as viewer
 import xtc_chapters as xtc
 import xtc_page
@@ -36,7 +37,7 @@ FEED = "DisplaySource.paint"
 PLANE = "DisplayPlaneSource.paint_plane"
 FROZEN = ("band", "release", "redrawScratch", "planBytes")
 OPTIONAL = ("prepare", "releasePixels")
-LIST_DELIVERY = {"Message", "TextSettings", "Crash", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home", "ReaderList", viewer.UNDERLAY, xtc.GROUP} | set(owners.KO)
+LIST_DELIVERY = {"Message", "TextSettings", "Crash", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home", "ReaderList", viewer.UNDERLAY, viewer_page.GROUP, xtc.GROUP} | set(owners.KO)
 LIMITS = {"loop": 8192, "render": 6656}
 
 
@@ -325,7 +326,7 @@ def measure(paths, sites, slots, visitors, overlay, behind, size, exclude=None):
                             if any("sleep_device" in v for v in chain) and slot.startswith("List."):
                                 continue
                             # Only a label update installs this feed. Its frame
-                            # removes it on drop (epub/render/actions.rs:429-463).
+                            # removes it on drop (epub/render/actions.rs:424-458).
                             if slot.startswith("ReaderAction.") and "xp_reader_action_popup" not in chain:
                                 continue
                             # Only a new toolbar installs this feed. The panel keeps it until the
@@ -344,6 +345,8 @@ def measure(paths, sites, slots, visitors, overlay, behind, size, exclude=None):
                         variants = [args]
                         if exclude and owners.pixels_ready(chain, root):
                             variants = [args + (True,)]
+                        elif root == viewer_page.ROOT:
+                            variants = [args + (False, arm) for arm in (viewer_page.arms(chain) if exclude else viewer_page.ARMS)]
                         elif exclude and (rows := owners.reader_rows(chain, root)):
                             # One record holds one kind. Follow each kind alone.
                             variants = [args + (False, row) for row in rows]
@@ -664,6 +667,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         dictionary.check_slots(slots)
         toolbar.check_sources()
         toolbar.check_slots(slots)
+        viewer_page.check_slots(slots)
     # A stored visitor is an argument of its caller's replay, not an owner to
     # dispatch. Its frames count inside the owner's chain, checked below.
     symbols = {name for kind, group in slots.items() if kind != USE for name in group.values()}
@@ -822,10 +826,10 @@ def qualify(out, prefix, native=False, in_memory=False):
     to = longest_direct(direct, size)
     display = to(upload, feed)[1:]
     if not native:
-        bind(present, refresh[0], "list.rs:330" if joined else "list.rs:378")
-        bind(transfer, refresh[0], "sleep_device.rs:223")
+        bind(present, refresh[0], "list.rs:336" if joined else "list.rs:378")
+        bind(transfer, refresh[0], "sleep_device.rs:222")
         if page:
-            bind(xtc_page.SHOW, refresh[0], "list.rs:330")
+            bind(xtc_page.SHOW, refresh[0], "list.rs:336")
             bind(xtc_page.UPLOAD, refresh[0], "xtc/page.rs:84")
         dispatch = refresh[refresh.index("xp_hal_display_refresh")+1]
         gray = "xp_native_sleep_gray_base"
@@ -973,6 +977,10 @@ def qualify(out, prefix, native=False, in_memory=False):
             # The base below a viewer popup is an image or the confirmation dialog.
             arms[viewer.UNDERLAY] = {one("viewer::prepare(")}
             freeze[viewer.UNDERLAY] = one("prepareConfirmationFrame(", viewer.FRAME)
+            if page:
+                scene = "viewer::(anonymous namespace)::composeScene("
+                arms[viewer_page.ERROR] = arms[viewer.UNDERLAY]
+                freeze[viewer_page.ERROR] = one(scene, viewer.FRAME)
         if joined:
             settings = one("prepareSettingsBands(")
             painted = one("RustActivityAdapter::deliverPaintedList(")
@@ -1337,12 +1345,20 @@ def qualify(out, prefix, native=False, in_memory=False):
             viewer_edges[caller].add(target)
         viewer.check(direct, traces, viewer_edges)
         viewer.private(blocks)
+        viewer_bridge, = arms[viewer.UNDERLAY]
         viewer_unused = viewer.packed(direct, viewer_edges)
         edge(viewer.UNDERLAY, paint_rows, one("ViewerPage::logical("), "ListBandPresentation.cpp:557")
         for painter in [n for n in frames if n.startswith("prepareConfirmationFrame(")
                         and n.endswith("::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")]:
             edge(viewer.UNDERLAY, stamp, painter, "ListBandPresentation.cpp:133")
         require(joined_edges[viewer.UNDERLAY][stamp], "Missing confirmation footer painter")
+        if page:
+            # viewer/device/diagnostic.rs lends its two callbacks for one record.
+            scene_valid = one(scene, "::_FUN(void*, unsigned long, unsigned long)")
+            edge(viewer_page.ERROR, "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
+            edge(viewer_page.ERROR, validate, scene_valid, "ListBandPresentation.cpp:479")
+            edge(viewer_page.ERROR, scene_valid, viewer_page.SCENE + "valid", "ViewerBands.cpp:55")
+            edge(viewer_page.ERROR, stamp, viewer_page.SCENE + "resource", "ListBandPresentation.cpp:133")
     callback(visit, file, "screenshot.rs:53")
     callback(visit, feedback, "screenshot.rs:60")
     callback(file, encode, "ScreenshotUtil.cpp:")
@@ -1397,6 +1413,12 @@ def qualify(out, prefix, native=False, in_memory=False):
         # Sleep can invoke both saved recipes. Keep the Details loan and
         # its native copied list separate from the keyboard recorder.
         recorder = "Keyboard" if joined and group == "Sleep" else group
+        arm = None
+        if group == viewer_page.GROUP:
+            arm, rows = rows, None
+            require(arm in viewer_page.ARMS, "Follow one base of the viewer at a time")
+            recorder = arm if arm == viewer_page.ERROR else viewer.UNDERLAY
+        labelled = group in reader.GROUPS or arm in (viewer_page.IMAGE, viewer_page.ERROR)
 
         def outgoing(n, visitor=visitor, copied=False):
             if rows and rows != "reader" and n == root:
@@ -1431,7 +1453,7 @@ def qualify(out, prefix, native=False, in_memory=False):
 
             if n == root and group == "Sleep" and slot in slots[REPLAY] and not visitor:
                 return set()  # sleep_device/rows.rs:139-142 rejects detached capture.
-            if page and group in (*reader.GROUPS, "Lookup") and visitor and n == feed and page.shows_popup(visitor):
+            if page and (labelled or group == "Lookup") and visitor and n == feed and page.shows_popup(visitor):
                 return {page.feed}  # The label update installs its own feed, not a resident image.
             if n in resident_edges:
                 return {resident_edges[n]}
@@ -1473,12 +1495,16 @@ def qualify(out, prefix, native=False, in_memory=False):
             if group == "Message" and n.startswith("freezeListLeaf("):
                 return {one("ListBandPresentation::text(")}  # SimpleScreenPresentation.cpp:491-495.
             children = direct[n] | handlers[n] | joined_edges[recorder][n]
-            if group == viewer.UNDERLAY:
+            if recorder == viewer.UNDERLAY:
                 children -= viewer_unused.get(n, set())
+            if arm:
+                children = viewer_page.outgoing(n, children, arm, page.native, page.visit if visitor else None, viewer_bridge)
+                if n == raster and visitor:
+                    children |= {resident_paint(visitor)}
             if joined and group == xtc.GROUP:
                 children = picker.outgoing(slot, n, children, repeat)
-            if page and group in reader.GROUPS and slot != "EpubPage." + PAINT:
-                return page.outgoing(n, children, visitor, root, sites.get(n, ()))
+            if page and labelled and slot != "EpubPage." + PAINT:
+                return page.outgoing(n, children, visitor, root, sites.get(n, ()), arm)
             if joined and group == "Transfer":
                 # SleepRows.cpp:8-12 sets forSleep even on a single pass.
                 # PopupPresentation.cpp:83-84,94 forwards it to the root.
@@ -1628,7 +1654,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             # visitor only after the copy returns (DetailsSurface.cpp:317).
             nested[copied_prepare] = continuations(
                 copied_prepare, lambda n: outgoing(n, None, True), terminal, size, symbols, feed, file_edges)
-        elif joined and group != "Details" and group not in reader.GROUPS + dictionary.GROUPS + toolbar.GROUPS:
+        elif joined and group != "Details" and not labelled and group not in dictionary.GROUPS + toolbar.GROUPS:
             # A sleep recheck can call the outer cover table. The inner
             # operations use SleepList, independently of the visiting owner.
             nested = {name: behind(key, None, True, ready)
@@ -1643,9 +1669,9 @@ def qualify(out, prefix, native=False, in_memory=False):
             nested.update({slots[kind][f"{name}.DetachedRows.{kind}"]:
                            behind(f"{name}.DetachedRows.{kind}", None, True, held)
                            for name in tables for kind in dictionary.OPERATIONS})
-            if group in reader.GROUPS:
+            if labelled:
                 nested[dictionary.PAINT] = behind("Dictionary." + PAINT, None)
-        if page and group not in reader.GROUPS + dictionary.GROUPS + toolbar.GROUPS:
+        if page and not labelled and group not in dictionary.GROUPS + toolbar.GROUPS:
             # The label table has its own page below. Its reset() must
             # not see the recipes of the visiting owner.
             nested.update({name: behind("ReaderActionRepeat.DetachedRows." + kind, None, True, ready)
@@ -1667,7 +1693,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                              size, symbols if slot else {adapter}, feed, file_edges | tails, nested)
 
     # displayedSource() can point to an owned popup. presentationSource()
-    # already unwraps it (GfxRenderer.h:262-269).
+    # already unwraps it (GfxRenderer.h:257-264).
     overlay = {n: (owned, popup, capture) for n in replay
                if n.startswith(("xp_native_sleep_capture", "ScreenshotUtil::", "SerialScreenshotState ",
                                 "rustEpubResources("))}

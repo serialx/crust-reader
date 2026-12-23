@@ -1,0 +1,126 @@
+"""The image viewer as the stored source, on the linked X3 image.
+
+The renderer keeps xp_viewer_replay with the record of the open viewer
+(app/viewer/device/bands.rs). The record names one base. A dialog or a white
+page is a native list frame, built as for a popup of the viewer (viewer_replay.py).
+An image and an error page go below the shared action labels (replay_reader.py).
+Each base is one arm. A route never mixes them.
+Paths are relative to rust/crates/xp-ffi/src unless qualified.
+"""
+
+from collections import namedtuple
+import re
+
+from linked import _elf_words, require
+import viewer_replay as viewer
+
+GROUP = "Viewer"
+ROOT = "xp_viewer_replay"
+SLOT = GROUP + ".PresentationSource.replay"
+FRAME, IMAGE, ERROR = ARMS = ("frame", "image", "error")
+SCREEN = f"<{viewer.DEVICE}Screen>::"
+RECORD = f"<{viewer.DEVICE}bands::Record>::"
+BARE, REMEMBER = RECORD + "bare", RECORD + "remember"
+DELIVER = f"<{viewer.DEVICE}bands::Underlay>::deliver"
+HINTS = f"<{viewer.DEVICE}bands::Page>::hints"
+PREPARE = viewer.DEVICE + "bands::prepare"
+LEND = viewer.DEVICE + "rows::image"
+SCENE = viewer.DEVICE + "diagnostic::"
+PUBLISH = "xp_native_sleep_publish"
+PAINT, BAND, RELEASE = "xp_viewer_image_paint", "xp_viewer_image_band", "xp_viewer_image_release"
+SLOTS = {
+    SLOT: ROOT,
+    "ViewerImage.PresentationRows.paint": PAINT,
+    "ViewerImage.DetachedRows.band": BAND,
+    "ViewerImage.DetachedRows.release": RELEASE,
+}
+Native = namedtuple("Native", "deliver paint band release bytes detach restore capture scene list")
+
+
+def native(one):
+    """The list frame of an error page, and its operations after a capture."""
+    deliver = "ListBandPresentation::deliver("
+    return Native(
+        deliver=one(deliver), paint=one(deliver, "::_FUN(void*, unsigned char*, int, int)"),
+        band=one("ListBandPresentation::Frozen::band("),
+        release=one("ListBandPresentation::releaseDetachedRows(", "#1}::_FUN(void*)"),
+        bytes=one("ListBandPresentation::releaseDetachedRows(", "#3}::_FUN(void*)"),
+        detach=one("ListBandPresentation::releaseDetachedRows("), restore="ListBandPresentation::restorePopups()",
+        capture=one("ViewerImagePresentation::captureHints("),
+        scene=one("viewer::(anonymous namespace)::composeScene("),
+        list=one("viewer::(anonymous namespace)::compose("))
+
+
+def check_slots(slots):
+    actual = {slot: name for group in slots.values() for slot, name in group.items()
+              if slot.partition(".")[0] in (GROUP, "ViewerImage")}
+    require(actual == SLOTS, f"Review viewer page bindings: {actual}")
+
+
+def evidence(functions, blocks, elf):
+    """The writers of the stored root and of its two callbacks, and the row table of an image."""
+    found = {}
+    for name, users in {ROOT: {SCREEN + "publish", ROOT}, BARE: {ROOT}, REMEMBER: {ROOT}, PAINT: {LEND}}.items():
+        ref = f'# {functions[name]["address"]} <{name}>'
+        actual = {n: [line for line in body.splitlines() if ref in line] for n, body in blocks.items() if ref in body}
+        require(set(actual) == users, f"Review users of {name}: {sorted(actual)}")
+        found[name] = actual
+    require(f"<{PUBLISH}>" in blocks[SCREEN + "publish"], "Changed viewer publication")
+    refs = set(re.findall(r"# (\w+) <" + viewer.DEVICE + "rows::IMAGE_ROWS>", blocks[LEND]))
+    require(len(refs) == 1, "Missing viewer image table")
+    words = _elf_words(elf, int(*refs, 16), 7)
+    expected = [int(functions[n]["address"], 16) for n in (BAND, RELEASE)] + [0] * 4
+    require(words and words[:6] == expected and words[6] & 255 == 0, "Changed viewer image table")
+    found["IMAGE_ROWS"] = words
+    # bands.rs: Page::hints passes the constant Prepare::Capture.
+    call = re.search(r"\bli\s+a0,0\n[^\n]*<" + re.escape(PREPARE) + ">", blocks[HINTS])
+    require(call and blocks[HINTS].count(f"<{PREPARE}>") == 1, "Changed viewer hint capture")
+    return found
+
+
+def rows(names, arm=None):
+    """What the labels can hold: the image, the frame of the error page, or either of a captured page."""
+    kinds = {IMAGE: ({PAINT}, {BAND}, {RELEASE}), ERROR: ({names.paint}, {names.band}, {names.release})}
+    paint, band, release = kinds[arm] if arm else (a | b for a, b in zip(kinds[IMAGE], kinds[ERROR]))
+    # Neither table has a second preparation (viewer/device/rows.rs, ListBandPresentation.cpp).
+    return dict(page={BARE}, paint=paint, first=set(), band=band, prepare=set(), release=release, releasePixels=set())
+
+
+def outgoing(n, children, arm, names, visit, bridge):
+    """Callees of n behind the stored viewer. visit is the label visitor, or None for a copy.
+
+    bridge is viewer::prepare, the native half of every request (src/activities/util/ViewerBands.cpp).
+    """
+    if arm == FRAME:
+        if n == ROOT:
+            return children & {DELIVER, viewer.DEVICE + "tr"}
+        if n == DELIVER:
+            # bands.rs: the root passes only Base::Confirmation or Base::White here.
+            return children - {viewer.LOAD, HINTS}
+        return children
+    if n == ROOT:
+        return children - {DELIVER, viewer.DEVICE + "tr"}
+    if n == BARE:
+        error = {c for c in children if c.startswith(SCENE)}
+        require(len(error) == 1, f"Changed viewer error page: {error}")
+        image = {viewer.LOAD, HINTS, LEND}
+        require(image <= children, "Changed viewer image page")
+        return children - (error if arm == IMAGE else image)
+    if n == bridge:
+        # Each arm composes one thing. evidence() checks the request of the hints.
+        return {names.capture} if arm == IMAGE else children - {names.capture, names.list}
+    if n == LEND and visit:
+        return children - {"xp_native_splash_adopt"} | {visit}
+    if n == names.deliver and visit:
+        # A live visit has no popup of its own (composed.rs: lend without layers).
+        return children - {names.restore, names.detach} | {visit}
+    return children
+
+
+def arms(chain):
+    """The bases that a caller can still find in the record.
+
+    Screen::paint clears an image before its first popup, so no popup inside
+    that call decodes the old image again.
+    """
+    return tuple(arm for arm in ARMS if arm != IMAGE or SCREEN + "paint" not in chain)

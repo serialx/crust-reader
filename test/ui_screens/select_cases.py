@@ -107,7 +107,11 @@ test/test_plugin_browse_list_index.py test/test_rust_display_features.py test/th
 scripts/compare_firmware.py scripts/firmware_size_history.py scripts/gate.py scripts/rust_size.py
 scripts/rust_speed.py scripts/rust_speed.tsv scripts/rust_ports/ports.lock
 scripts/rust_ports/dynamic.lock scripts/rust_ports/policy.txt scripts/rust_ports/fbf-compare.policy
-scripts/rust_ports/fbf-compare.lock scripts/rust_ports/fbf-compare.dynamic.lock""".split())
+scripts/rust_ports/fbf-compare.lock scripts/rust_ports/fbf-compare.dynamic.lock
+scripts/check_cached_build.py scripts/pio_check.py test/no_crash_report.py test/test_build_cost_tools.py
+test/ui_screens/core_set.json test/ui_screens/core_set.py test/ui_screens/network_heap.py
+test/ui_screens/test_core_set.py test/ui_screens/test_network_heap.py""".split())
+# The last five plan cases or judge finished captures. The store is not here: it decides which capture is used.
 ORACLE_INPUTS = {'test/ui_updates/UiUpdateOracle.cpp', 'test/ui_updates/oracle_flags.py'}
 
 
@@ -123,9 +127,12 @@ def host_only(path):
 
 
 def shared_harness(path):
+    if path in HOST_FILES:
+        return False
     return path in ORACLE_INPUTS or path.startswith((
         'test/ui_screens/', 'test/panel_reference/', 'test/xtc_diff/', 'test/image_golden/',
         'scripts/generate_device_control_fixtures.py', 'scripts/gate_evidence.py',
+        'scripts/gate_store.py',
     ))
 
 

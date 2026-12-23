@@ -17,7 +17,11 @@ class ReachTests(unittest.TestCase):
         paths = {'AGENTS.md', '.agents/rules/testing-debugging.md', 'docs/crust-differences.md',
                  'test/stack_routes/linked.py', 'test/replay_ownership/h10/probe.rs',
                  'test/ui_network/usb_effects.rs', 'scripts/rust_ports/policy.txt',
-                 'scripts/rust_ports/ports.lock', 'scripts/rust_size.py', 'scripts/gate.py'}
+                 'scripts/rust_ports/ports.lock', 'scripts/rust_size.py', 'scripts/gate.py',
+                 'scripts/pio_check.py', 'scripts/check_cached_build.py', 'test/no_crash_report.py',
+                 'test/test_build_cost_tools.py', 'test/ui_screens/network_heap.py',
+                 'test/ui_screens/test_network_heap.py', 'test/ui_screens/core_set.py',
+                 'test/ui_screens/core_set.json', 'test/ui_screens/test_core_set.py'}
         self.assertTrue(all(map(plan.host_only, paths)))
         result = plan.select(paths, [plan.mapped_groups(COVERAGE)], 38)
         self.assertEqual(result, plan.select(set(), [{}, {}], 38))
@@ -31,6 +35,9 @@ class ReachTests(unittest.TestCase):
                      'test/ui_updates/UiUpdateOracle.cpp', 'test/ui_updates/oracle_flags.py',
                      'test/panel_reference/reference.py', 'test/image_golden/corpus.tar.gz',
                      'test/xtc_diff/generate.py', 'scripts/generate_device_control_fixtures.py',
+                     'scripts/gate_store.py', 'scripts/gate_evidence.py', 'test/ui_screens/capture.py',
+                     'test/ui_screens/contracts.py', 'test/ui_screens/themes.py', 'test/ui_screens/screens.json',
+                     'test/ui_screens/compare.py', 'test/ui_screens/guard_pair.py', 'test/ui_screens/coverage.c',
                      'src/activities/ActivityManager.cpp', 'lib/GfxRenderer/GfxRenderer.h',
                      'rust/crates/xp-ffi/src/app/scene/list.rs', 'scripts/rust_display_features.py',
                      'rust/crates/xp-ui/src/keyboard/owner/tests.rs',
@@ -41,7 +48,8 @@ class ReachTests(unittest.TestCase):
                 mode, reason, _, _ = plan.select({path}, [mapped], STEP, [path + '=none'])
                 self.assertEqual(mode, 'core')
                 self.assertIn('shared inputs', reason)
-        for path in ['test/new_suite/main.rs', 'scripts/new.py', 'rust/Cargo.lock', 'src/new.cpp']:
+        # The compiler cache runs in each firmware build. It stays with the other build scripts.
+        for path in ['test/new_suite/main.rs', 'scripts/new.py', 'scripts/compiler_cache.py', 'rust/Cargo.lock', 'src/new.cpp']:
             mode, reason, _, _ = plan.select({path}, [mapped], STEP)
             self.assertEqual(mode, 'core')
             self.assertIn('unknown reach', reason)
@@ -183,7 +191,8 @@ class BuildInputTests(unittest.TestCase):
         readers.extend(m.with_name('build.rs') for m in (ROOT / 'rust/crates').rglob('Cargo.toml')
                        if m.with_name('build.rs').exists())
         for folder in (plan.HERE, ROOT / 'test/panel_reference'):
-            readers.extend(p for p in folder.glob('*.py') if not p.name.startswith('test_') and p.name != 'select_cases.py')
+            readers.extend(p for p in folder.glob('*.py') if not p.name.startswith('test_')
+                           and p.name not in ('select_cases.py', 'core_set.py', 'network_heap.py'))
         for path in readers:
             self.assertFalse(plan.host_only(path.relative_to(ROOT).as_posix()))
             text = path.read_text()
@@ -195,6 +204,10 @@ class BuildInputTests(unittest.TestCase):
                     if name.startswith('scripts/rust_ports/'):
                         self.assertEqual(text.count(Path(name).name), 1)
                         text = text.replace(Path(name).name, '')
+            if path.name == 'guard_pair.py':
+                # It judges heap marks that it already read, and may ask for more runs. No case depends on it.
+                self.assertEqual(sorted(re.findall(r'network_heap\.(\w+)', text)), ['is_network', 'judge', 'read', 'report'])
+                text = text.replace('import network_heap\n', '')
             check_reader(path, text)
         self.assertNotRegex((ROOT / 'scripts/build_rust.py').read_text() + ini + oracle,
                             r'app-test|web-session-test|XP_APP_TEST')

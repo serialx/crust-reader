@@ -2,7 +2,7 @@
 
 ccache on PATH is used automatically. CRUST_CCACHE names another binary, or
 switches the cache off with 0. CI installs no ccache, so it compiles normally.
-test/cmake/compiler_cache.cmake follows the same rule for the host tests.
+The host tests follow the same rule in their own compiler_cache.cmake.
 
 ccache looks at the preprocessed source and all flags, so an object comes from
 the cache only when the compiler would write the same bytes. Profiles do not

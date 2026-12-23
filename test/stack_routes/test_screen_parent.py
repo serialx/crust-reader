@@ -97,8 +97,9 @@ def check_linked(report_path, parent_path, audit_path):
         print(f"Rejected {key} at {excess} bytes")
     im = stack.Image(audit_path / "stack/candidate/default")
     assert im.digest == report["elf"]
-    header, key, predicate, select = [im.one(prefix) for prefix in (
-        "PreparedHeader::paint(", "KeyboardEntryActivity::paintKey(",
+    header = stack.prepared_header(im)
+    key, predicate, select = [im.one(prefix) for prefix in (
+        "KeyboardEntryActivity::paintKey(",
         "PreparedScreenText::preparingOrReplaying(", "PreparedScreenText::keyboardTarget(")]
     # Invert the header predicate and the keyboard allocation guard in the linked
     # selectors. Also corrupt the consumer independently of the selector return.

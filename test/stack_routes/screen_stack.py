@@ -31,6 +31,8 @@ DRAW = "GfxRenderer::drawUiScene(XpUiScene const&, XpUiPaint const*) const"
 PAINT = "RustActivityAdapter::paintRustScene(XpUiScene const&, bool)"
 OBSERVE = "xp_ffi::font_runtime::screen::observe"
 P = "SimpleScreenPresentation::"
+HEADER_PAINTER = "header_paint::"
+SDK_HEADER = "void freeink::ui::header<1u>("
 LIMITS = {"loop": 8192, "render": 6656}
 
 
@@ -384,7 +386,7 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
         pixel = "GfxRenderer::drawPixel(int, int, bool) const"
         logger = "logPrintf(char const*, char const*, char const*, ...)"
         fixed |= n.startswith(("PreparedHeader::paint(", "BaseTheme::drawHeader("))
-        ascii_only |= n.startswith("void freeink::ui::batteryIndicator")
+        ascii_only |= n.startswith(("void freeink::ui::batteryIndicator", "header_paint::paintBattery("))
 
         def possible(a, b):
             targets = widget_targets.get(a)
@@ -466,7 +468,7 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
         return list(chain)
 
     legacy = image.one("BaseTheme::drawHeader(")
-    sdk = next((n for n in frame if n.startswith("void freeink::ui::header<1u>")), legacy)
+    sdk = header_painter(image) or legacy
     bind_header(image, sdk, linked, indirect, excluded)
     if (
         sdk != legacy
@@ -474,6 +476,11 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
         and sdk not in image.outgoing(legacy)
     ):
         bind_header(image, legacy, linked, indirect, excluded)
+    # The dictionary title (DefinitionBand.cpp) still calls the SDK header. No
+    # route of this report does, so measure what lies below it separately.
+    title = next((n for n in frame if n.startswith(SDK_HEADER)), None) if sdk.startswith(HEADER_PAINTER) else None
+    if title:
+        bind_header(image, title, linked, indirect, excluded)
     if mode != "base":
         # Both scene owners install Rust callbacks. Prepared labels no longer call drawUiText.
         app_paint = "xp_ffi::app::text_paint::paint"
@@ -646,8 +653,10 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
         if r["total"] > r["base"] and r["margin"] < (0 if k.removeprefix("inherited/") in KEYBOARD else 800)
     ]
     inherited_excess = [k for k, r in result.items() if r["margin"] < 0 and r["total"] <= r["base"]]
+    sdk_header = dict(zip(("chain", "terminal_extra"), best(title))) if title else None
     return dict(
         title_coverage=fallback_title_evidence(image),
+        sdk_header=sdk_header,
         elf=image.digest,
         reference=BASE,
         mode=mode,
@@ -736,15 +745,24 @@ def resident_headers(im, routes, names, linked, continuation, record):
     crash_path = start + settings[settings.index(prepare)+1:plan+2] + [freeze, header]
     stamp = im.one("ListBandPresentation::stamp(")
     paint = im.one(header + "::{lambda(void*, XpGlyphTarget")
-    prepared = [im.one("PreparedHeader::paint(")] if any(n.startswith("PreparedHeader::paint(") for n in im.frame) else []
-    sdk = im.one("void freeink::ui::header<1u>")
+    prepared = [im.one(n) for n in ("PreparedHeader::paint(", "paintRecorded(")
+                if any(f.startswith(n) for f in im.frame)]
+    sdk = header_painter(im)
     im.indirect(stamp, paint, r"\w+", im.initializer(header, paint))
     im.edge(header, stamp)
     widget = linked(paint, *prepared, sdk)
     text = im.one("(anonymous namespace)::HomeHeaderTarget::text(")
     target, slot = im.slot("(anonymous namespace)::HomeHeaderTarget", 44)
     assert target == text
-    im.indirect(sdk, text, r"\w+", [slot])
+    if sdk.startswith(HEADER_PAINTER):
+        # The title goes straight to the target. Name the call that loads this slot.
+        lines = im.blocks[sdk].splitlines()
+        calls = [table_call(lines, i, m[1]) for i, l in enumerate(lines)
+                 if (m := re.search(r"\s(?:jalr|jr)\s+(\w+)$", l))]
+        im.proof[sdk, text] = [slot, *[e for at, evidence in calls if at == 44 for e in evidence]]
+        assert len(im.proof[sdk, text]) > 1, "missing title call"
+    else:
+        im.indirect(sdk, text, r"\w+", [slot])
     # The title uses the file metric scope, as on keyboard labels.
     font = names(routes["rust-keyboard-sdk-key-truncate-sd-open"])
     width = im.one("GfxRenderer::getTextWidth(")
@@ -788,7 +806,7 @@ def historical_headers(im, routes, names, linked, continuation, record, mode):
     inherited = names(routes["rust-keyboard-sdk-key-truncate-sd-open"])
     text = next(n for n in inherited if n.startswith("freeink::ui::GfxRendererTarget::text("))
     width = im.one("GfxRenderer::getTextWidth(")
-    sdk = next((n for n in im.frame if n.startswith("void freeink::ui::header<1u>")), legacy)
+    sdk = header_painter(im) or legacy
     member = next((n for n in im.outgoing(legacy) if n.startswith("paintHeader(")), None)
     prefix = linked(legacy, member, sdk) if member else linked(legacy, sdk) if sdk in im.outgoing(legacy) else [legacy]
     sdk = prefix[-1]
@@ -827,9 +845,61 @@ def historical_headers(im, routes, names, linked, continuation, record, mode):
     record("legacy/settings-first-width-clean-SD", "render", chain + first_measure)
 
 
+def header_painter(im):
+    """HeaderPaint.h paints the header without the SDK frame. Older images call the SDK."""
+    for prefix in (HEADER_PAINTER + "paint(", "void freeink::ui::header<1u>"):
+        found = [n for n in im.frame if n.startswith(prefix)]
+        if found:
+            painter, = found
+            return painter
+    return None
+
+
+def header_widgets(im, painter):
+    """The painter and each of its helpers that calls the DrawTarget table."""
+    found, todo = [], [painter]
+    while todo:
+        n = todo.pop()
+        if n not in found:
+            found.append(n)
+            todo.extend(c for c in im.outgoing(n) if c.startswith((HEADER_PAINTER, "void freeink::ui::")) or
+                        painter.startswith(HEADER_PAINTER) and c.startswith("freeink::ui::drawText("))
+    return found
+
+
+TARGET_SLOTS = range(8, 52, 4)  # DrawTarget calls after the two destructors.
+
+
+def table_call(lines, site, reg):
+    """Follow a call register back to the load from a vtable: moves, spills, then 0(object)."""
+    evidence, i = [], site
+    while True:
+        i = next((j for j in reversed(range(i))
+                  if re.search(r"\s(?!s[bhw]\b|b\w+\b)\w+\s+" + reg + r"(?:,|$)", lines[j])), None)
+        assert i is not None, ("unresolved table call", lines[site])
+        evidence.insert(0, lines[i].strip())
+        move = re.search(r"\smv\s+\w+,(\w+)$", lines[i])
+        load = re.search(r"\slw\s+\w+,(-?\d+)\((\w+)\)$", lines[i])
+        if move:
+            reg = move[1]
+        elif load and load[2] == "sp":
+            spill = r"\ssw\s+(\w+)," + load[1] + r"\(sp\)$"
+            i = next((j for j in reversed(range(i)) if re.search(spill, lines[j])), None)
+            assert i is not None, ("unresolved table spill", lines[site])
+            evidence.insert(0, lines[i].strip())
+            reg = re.search(spill, lines[i])[1]
+        else:
+            assert load and int(load[1]) in TARGET_SLOTS, ("unresolved table call", lines[site], lines[i])
+            table = next((l for l in reversed(lines[:i]) if re.search(r"\slw\s+" + load[2] + ",", l)), "")
+            assert re.search(r",0\(\w+\)$", table), ("no table below the call", lines[site], table)
+            return int(load[1]), [table.strip(), *evidence, lines[site].strip()]
+
+
 def bind_header(im, sdk, linked, indirect, excluded):
     # The prepared header uses the GfxRendererTarget vtable for its frame.
-    sdk_widgets = [sdk, *[n for n in im.outgoing(sdk) if n.startswith("void freeink::ui::")]]
+    own = sdk.startswith(HEADER_PAINTER)
+    sdk_widgets = header_widgets(im, sdk) if own else [
+        sdk, *[n for n in im.outgoing(sdk) if n.startswith("void freeink::ui::")]]
     for widget in sdk_widgets:
         lines = im.blocks[widget].splitlines()
         for i, line in enumerate(lines):
@@ -837,6 +907,12 @@ def bind_header(im, sdk, linked, indirect, excluded):
             if not jump:
                 continue
             reg = jump[1]
+            if own:
+                slot, evidence = table_call(lines, i, reg)
+                target, entry = im.slot(SDK_TARGET, slot)
+                im.proof[widget, target] = [*im.proof.get((widget, target), []), *evidence, entry]
+                indirect[widget].add(target)
+                continue
             load = next(
                 (
                     re.search(r"lw\s+" + reg + r",(\d+)\(\w+\)", x)
@@ -860,14 +936,24 @@ def bind_header(im, sdk, linked, indirect, excluded):
         assert len(im.blocks[touch].strip().splitlines()) == 3
     assert re.findall(r"\t(li|ret)\b", im.blocks[touch]) == ["li", "ret"]
     im.lines(touch, r"li\s+a0,0$")
-    excluded.add((sdk, im.one("void freeink::ui::button<1u>")))
+    if own:
+        # The own painter has no button. bind_header charges all of its helpers.
+        assert not any("::button<" in n for w in sdk_widgets for n in im.outgoing(w)), sdk
+    else:
+        excluded.add((sdk, im.one("void freeink::ui::button<1u>")))
     for prefix in ("measureText", "text", "inkBounds"):
-        assert any("GfxRendererTarget::" + prefix + "(" in n for n in indirect[sdk])
+        assert any("GfxRendererTarget::" + prefix + "(" in n for w in (sdk_widgets if own else [sdk])
+                   for n in indirect[w]), ("missing header call", prefix)
 
 
 ARCHIVED_UNCACHED_ELF = "fb6b90be7035195b4898b867138cde432a1143290c3a2d41f2bee1110f8c7647"
 SDK_TARGET = "freeink::ui::GfxRendererTarget"
 PREPARED_TARGET = "PreparedGfxTarget"
+
+
+def prepared_header(im):
+    """The function that selects the target. Older images select it in PreparedHeader::paint."""
+    return next((n for n in im.frame if n.startswith("paintPrepared(")), None) or im.one("PreparedHeader::paint(")
 
 
 def metric_phase(im, lookup):
@@ -948,14 +1034,14 @@ def metric_guard(im, caller, cache_lookup, native):
 def bind_prepared(im, indirect, widget_targets, replay_skips):
     # Both vtables use DrawTarget's ABI. Resolve the prepared-only continuation
     # separately from the original buffered call, which may still open an SD font.
-    header = im.one("PreparedHeader::paint(")
+    header = prepared_header(im)
     key = im.one("KeyboardEntryActivity::paintKey(")
     selector = im.one("PreparedScreenText::keyboardTarget(")
     header_selector = im.one("PreparedScreenText::preparingOrReplaying(")
     owners = prove_widget_selectors(im, header, key, header_selector, selector, SDK_TARGET, PREPARED_TARGET)
     bindings = {"owners": owners, "phases": {phase: row["table"] for phase, row in owners[header].items()}}
     assert all(row == owners[key][phase]["table"] for phase, row in bindings["phases"].items())
-    for owner, select, widget in ((header, header_selector, "void freeink::ui::header<1u>"),
+    for owner, select, widget in ((header, header_selector, header_painter(im)),
                                   (key, selector, "void freeink::ui::keyboard<0u>")):
         im.edge(owner, select)
         im.edge(owner, im.one(widget))
@@ -985,7 +1071,7 @@ def bind_prepared(im, indirect, widget_targets, replay_skips):
     widgets = set()
     text = im.one("PreparedGfxTarget::text(")
     for name in im.blocks:
-        if name.startswith(("void freeink::ui::header<1u>", "void freeink::ui::keyboard<0u>",
+        if name.startswith((HEADER_PAINTER, "void freeink::ui::header<1u>", "void freeink::ui::keyboard<0u>",
                             "freeink::ui::keyboard<0u>", "void freeink::ui::batteryIndicator<1u>",
                             "freeink::ui::batteryIndicator<1u>", "void freeink::ui::button<0u>",
                             "freeink::ui::drawText(")):
@@ -1037,7 +1123,7 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
     chrome = one(P + "paintChrome(")
     header = one("PreparedHeader::paint(")
     prepared = one("PreparedHeader::capture(")
-    sdk = one("void freeink::ui::header<1u>")
+    sdk = header_painter(im)
     stage = one(P + "paintResource(")
     buf = P + "paintBuffered()"
     band = next((n for n in im.frame if n.startswith(P + "paintBand(")), None)
@@ -1091,7 +1177,7 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
         im.indirect(chrome, fn, "a5", im.initializer(owner, fn))
         indirect[chrome].add(fn)
     linked(chrome, prepared)
-    linked(chrome, header, sdk)
+    linked(chrome, header, *[n for n in [prepared_header(im)] if n != header], sdk)
 
     def qualify_chrome(label, prefix, task="render"):
         for n in sorted({header, prepared, *themes, *indirect[chrome]}):

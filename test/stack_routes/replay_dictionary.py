@@ -126,7 +126,9 @@ def exclusion(chain, target):
 def endings(data, walk, size):
     """Reuse the deepest recorded continuation of each name in ENDINGS."""
     best = {}
-    for row in data["routes"].values():
+    # The title calls the SDK header, which the list headers no longer use.
+    title = [data["sdk_header"]] if data.get("sdk_header") else []
+    for row in [*data["routes"].values(), *title]:
         for i, n in enumerate(row["chain"]):
             if n.startswith(ENDINGS):
                 best.setdefault(n, set()).add((tuple(row["chain"][i:]), row.get("terminal_extra", 0)))

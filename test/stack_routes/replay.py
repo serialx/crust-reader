@@ -16,6 +16,7 @@ import replay_owners as owners
 import replay_reader as reader
 from screen_stack import Image
 import splash_text
+import image_files
 import text_logs
 import viewer_replay as viewer
 import xtc_chapters as xtc
@@ -989,6 +990,12 @@ def qualify(out, prefix, native=False, in_memory=False):
     dictionary_endings = dictionary.endings(data, walk, size) if page else {}
 
     splash_edges = {}
+    file_edges = {}
+    if image_files.SCALAR in direct:
+        image_files.check_sources()
+        plain = image_files.children(direct)
+        file_edges[image_files.SCALAR, image_files.SWITCH] = continuations(
+            image_files.SWITCH, lambda n: plain if n == image_files.SWITCH else direct[n], terminal, size, set())[None]
     if not native:
         def descend(n):
             return continuations(n, direct.__getitem__, terminal, size, set())[None]
@@ -1256,6 +1263,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             viewer_edges[caller].add(target)
         viewer.check(direct, traces, viewer_edges)
         viewer.private(blocks)
+        viewer_unused = viewer.packed(direct, viewer_edges)
         edge(viewer.UNDERLAY, paint_rows, one("ViewerPage::logical("), "ListBandPresentation.cpp:557")
         for painter in [n for n in frames if n.startswith("prepareConfirmationFrame(")
                         and n.endswith("::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")]:
@@ -1383,6 +1391,8 @@ def qualify(out, prefix, native=False, in_memory=False):
             if group == "Message" and n.startswith("freezeListLeaf("):
                 return {one("ListBandPresentation::text(")}  # SimpleScreenPresentation.cpp:491-495.
             children = direct[n] | handlers[n] | joined_edges[recorder][n]
+            if group == viewer.UNDERLAY:
+                children -= viewer_unused.get(n, set())
             if joined and group == xtc.GROUP:
                 children = picker.outgoing(slot, n, children, repeat)
             if page and group in reader.GROUPS and slot != "EpubPage." + PAINT:
@@ -1529,7 +1539,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             # visitor (SleepListSource.cpp:159-163). The adapter calls the
             # visitor only after the copy returns (DetailsSurface.cpp:317).
             nested[copied_prepare] = continuations(
-                copied_prepare, lambda n: outgoing(n, None, True), terminal, size, symbols, feed)
+                copied_prepare, lambda n: outgoing(n, None, True), terminal, size, symbols, feed, file_edges)
         elif joined and group != "Details" and group not in reader.GROUPS + dictionary.GROUPS:
             # A sleep recheck can call the outer cover table. The inner
             # operations use SleepList, independently of the visiting owner.
@@ -1554,7 +1564,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                            for kind, name in reader.OPERATIONS.items()})
             nested.update({name: behind(f"{xtc_page.GROUP}.DetachedRows.{kind}", None, True, ready)
                            for kind, name in xtc_page.OPERATIONS.items()})
-        tails = splash_edges if root == "xp_splash_replay" else None
+        tails = splash_edges if root == "xp_splash_replay" else {}
         if joined and group == dialog_routes.GROUP:
             below, tails = dialogs.parents(behind, root)
             nested.update(below)
@@ -1562,7 +1572,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         message_only = ("ListBandPresentation::submitPopup(", "ListBandPresentation::recordPopups(")
         return continuations(root, outgoing, lambda n: None if n in resident_edges
                              or rows == "end" and n.startswith(message_only) else terminal(n),
-                             size, symbols if slot else {adapter}, feed, tails, nested)
+                             size, symbols if slot else {adapter}, feed, file_edges | tails, nested)
 
     # displayedSource() can point to an owned popup. presentationSource()
     # already unwraps it (GfxRenderer.h:262-269).

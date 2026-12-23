@@ -31,7 +31,10 @@ def read(mem, addr, width):
 
 
 def prove(im, header, key, predicate, keyboard_selector, sdk, prepared):
-    widgets = {im.one("void freeink::ui::header<1u>"), im.one("void freeink::ui::keyboard<0u>")}
+    # HeaderPaint.h takes the target itself. An SDK widget takes its frame.
+    own = header.startswith("paintPrepared(")
+    painter = im.one("header_paint::paint(" if own else "void freeink::ui::header<1u>")
+    widgets = {painter, im.one("void freeink::ui::keyboard<0u>")}
     tables = {im.tables[t][0] + 8: t for t in (sdk, prepared)}
     ctor = im.one("PreparedScreenText::PreparedScreenText(")
     selectors = {predicate, keyboard_selector}
@@ -98,10 +101,10 @@ def prove(im, header, key, predicate, keyboard_selector, sdk, prepared):
                     a0, a1, a2 = (r.get(k) for k in ("a0", "a1", "a2"))
                     value = None
                     if target in widgets:
-                        ptr = read(m, a0, 4)
+                        ptr = a0 if own and target == painter else read(m, a0, 4)
                         vptr = read(m, ptr, 4)
                         assert vptr in tables, (name, line, ptr, vptr)
-                        log += [(line, f"Frame at {a0:#x}, target at {ptr:#x}, vptr {vptr:#x} ({tables[vptr]})")]
+                        log += [(line, f"Widget at {a0:#x}, target at {ptr:#x}, vptr {vptr:#x} ({tables[vptr]})")]
                         yield dict(r, widget_target=tables[vptr]), m, log
                         break
                     if target in selectors or target.startswith(("(anonymous namespace)::Sequence<",
@@ -198,7 +201,7 @@ def prove(im, header, key, predicate, keyboard_selector, sdk, prepared):
         write(memory, ACTIVITY + 28, 4, RENDERER)  # base Activity::renderer reference in the X3 ABI
         (_, memory, lifecycle), = call(ctor, memory, PRESENTATION, RENDERER)
         phases = {}
-        args = (ACTIVITY, RENDERER) if owner == header else (ACTIVITY, ACTIVITY + 512, ACTIVITY + 1024)
+        args = ((RENDERER,) if own else (ACTIVITY, RENDERER)) if owner == header else (ACTIVITY, ACTIVITY + 512, ACTIVITY + 1024)
 
         def paint(case, initial, expected):
             outcomes = call(owner, initial, *args)

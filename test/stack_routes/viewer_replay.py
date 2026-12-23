@@ -4,10 +4,13 @@ The viewer paints, loads and decodes through function pointers. The linked
 graph has no edge for such a call, so a replay below a popup would lose the
 decoder. Bind each pointer to the one function that the source stores in it.
 A viewer or decoder function with an indirect call and no entry here stops
-the audit.
+the audit. A PNG, GIF or pixel step gets only the callbacks that its own
+calls use.
 """
 
 import re
+from functools import cache
+from pathlib import Path
 
 from linked import require
 
@@ -58,22 +61,69 @@ LOADERS = (
     ("JPEGParseInfo(", (ANON + "jpegRead(", ANON + "pageJpegRead(", ANON + "jpegSeek(", ANON + "pageJpegSeek("),
      "jpeg.inl:"),
     ("DecodeJPEG(", (ANON + "readerJpegDraw(",), "jpeg.inl:"),
-    ("xp_png_dimensions", (READ,), "png.rs:"),
-    ("xp_png_render", SERVICES, "png.rs:"),
-    ("xp_ffi::png::decode_rows", (*SERVICES, "xp_ffi::png::render::<xp_ffi::png::Services>::{closure#0}"), "png.rs:"),
-    ("xp_gif_frame", (READ, LOG, DECODE + "progress"), "gif.rs:"),
-    ("xp_gif::header", (READ, LOG, DECODE + "progress"), "gif.rs:"),
-    ("xp_gif::decode", (READ, LOG, DECODE + "progress", "<xp_ffi::gif::Frame as xp_gif::Rows>::row"), "gif.rs:"),
-    ("<xp_gif::Codes>::refill", (READ,), "lib.rs:"),
 )
+# These steps hold the record of decode.rs (render_bitmap, probe_context):
+# png::Services, png::Input, gif::Input or image::Callbacks.
+STEPS = ("xp_png_dimensions", "xp_png_render", "xp_ffi::png::decode_rows", "xp_gif_frame", "xp_gif::header",
+         "xp_gif::decode", "<xp_gif::Codes>::refill")
+# Each method of the record calls one field (xp-ffi/src/png.rs, gif.rs and
+# image.rs). The compiler inlines the method, and the debug line of the call
+# still names it.
+METHOD = re.compile(r"<xp_ffi::(?:png::(?:Services|Input)|gif::Input|image::Callbacks) as "
+                    r"(?:xp_core::(?:png::Source|png::bmp::Output|image::Sink|image::cache::ByteSink)|xp_gif::Read)>::(\w+)")
+FIELDS = {"read": READ, "diagnostic": LOG, "image_diagnostic": LOG, "open": WRITE, "write": WRITE, "close": WRITE,
+          "abort": WRITE, "target": DECODE + "target", "progress": DECODE + "progress", "yield_rows": DECODE + "progress",
+          "poll": DECODE + "progress"}
+# Calls through a trait object have no inlined method. The source line names it.
+TRAIT = re.compile(r"\b(?:self\.input|codes\.input|sink)\.(\w+)\(")
+OBJECTS = {"read": READ, "diagnostic": LOG, "poll": DECODE + "progress",
+           "row": "<xp_ffi::gif::Frame as xp_gif::Rows>::row"}
+ROWS = "xp_ffi::png::render::<xp_ffi::png::Services>::{closure#0}"
+RUST = Path(__file__).resolve().parents[2] / "rust"
 # The generic image and PNG steps hold one Services record of decode.rs. The
 # compiler can inline Pipeline::row into the row closure of xp_ffi::png::render.
 GENERIC = re.compile(r"<?xp_core::(?:png|image)::.*::<xp_ffi::(?:png::Services|image::Callbacks)>$"
                      r"|xp_ffi::png::render::<xp_ffi::png::Services>::\{closure#0\}$")
 CHECKED = re.compile(r"<?xp_core::(?:png|image)::|<?xp_gif|xp_gif|xp_png|<?xp_ffi::(?:png|gif|image)::|xp_book_jpeg"
                      r"|JPEG|DecodeJPEG|<xp_ffi::app::viewer::|ViewerImagePresentation::|ViewerPage::")
+# A viewer load decodes to its Packed page or only probes the size. The
+# Packed output lends its stream, so write returns before the cache file.
+VIEWER = "xp_ffi::page_render::images::viewer"
+UNUSED = {WRITE: (DECODE + "cache_op", "xp_native_page_image_write")}
+OUTPUTS = (
+    ("images.rs", "ViewerOutput::Packed(context, write) => Some(decode::Readback { context, write, read: None, size: 0, }),"),
+    ("images.rs", "decoder.readback = sink.as_ref(); let ok = if matches!(output, ViewerOutput::Probe) {"),
+    ("images/decode.rs", "if let Some(output) = this.readback { let accepted = (output.write)(output.context, operation, "
+                         "bytes, length);"),
+    ("images/decode.rs", "this.written = operation == 2 && accepted; return accepted; } match operation {"),
+)
 # A match compiled to a jump table, not a call.
 TABLES = {JPEG + "operation", READ}
+
+
+@cache
+def source_line(location):
+    path, line = location.split(" ")[0].rsplit(":", 1)
+    return (RUST / path).read_text().splitlines()[int(line) - 1].strip()
+
+
+def step_targets(functions, locations):
+    """The callbacks that one indirect call of a decoder step can reach."""
+    inner, location = functions[0], locations[0]
+    method = METHOD.fullmatch(inner)
+    if method:
+        require(method[1] in FIELDS, f"Unknown decoder callback {inner}")
+        return (FIELDS[method[1]],)
+    if inner.startswith("<&mut dyn for<'a> core::ops::function::FnMut<(xp_core::image::Row<'a>, usize)"):
+        return (ROWS,)
+    if location.endswith(":?"):
+        return SERVICES  # Merged calls keep no line. Charge the whole record.
+    text = source_line(location)
+    if re.fullmatch(r"(?:let .+ = )?match [\w.]+ \{", text):
+        return ()  # A jump table: the line has no call.
+    method = TRAIT.search(text)
+    require(method and method[1] in OBJECTS, f"Unknown decoder callback in {inner} at {location}: {text}")
+    return (OBJECTS[method[1]],)
 
 
 def bindings(names, traces):
@@ -89,9 +139,11 @@ def bindings(names, traces):
     for caller, targets, source in LOADERS:
         for target in targets:
             yield UNDERLAY, one(caller), one(target), source
-    for caller in sorted(n for n in names if GENERIC.match(n) and traces.get(n)):
-        for target in SERVICES:
-            yield UNDERLAY, caller, one(target), ".rs:"
+    for caller in sorted({one(n) for n in STEPS} | {n for n in names if GENERIC.match(n) and traces.get(n)}):
+        require(traces.get(caller), f"Missing decoder calls in {caller}")
+        for _, functions, locations in traces[caller]:
+            for target in step_targets(functions, locations):
+                yield UNDERLAY, caller, one(target), locations[0]
 
 
 def check(direct, traces, edges):
@@ -107,6 +159,27 @@ def check(direct, traces, edges):
         stack.extend(direct.get(n, ()))
         stack.extend(bound)
     require(READ in seen and JPEG + "operation" in seen, "The viewer load does not reach its decoder")
+
+
+def packed(direct, edges, sources=None):
+    """Prove that write never reaches the cache file below a viewer load."""
+    sources = sources or {path: " ".join((RUST / "crates/xp-ffi/src/page_render" / path).read_text().split())
+                          for path, _ in OUTPUTS}
+    for path, text in OUTPUTS:
+        require(sources[path].count(text) == 1, f"Review the viewer output in {path}")
+    seen, stack = set(), [LOAD]
+    while stack:
+        n = stack.pop()
+        if n not in seen:
+            seen.add(n)
+            stack.extend((direct.get(n, set()) | edges.get(n, set())) - set(UNUSED.get(n, ())))
+    # bands.rs (load) passes Packed and device.rs (probe) passes Probe. Both
+    # files are pinned in replay-owners.sha256. Cover has its own caller.
+    users = {n for n in seen if VIEWER in direct.get(n, ())}
+    require(users == {LOAD, DEVICE + "probe"}, f"Review viewer outputs of {sorted(users)}")
+    for caller, targets in UNUSED.items():
+        require(caller in seen and set(targets) <= direct[caller], f"Review the unused calls of {caller}")
+    return {n: set(targets) for n, targets in UNUSED.items()}
 
 
 def private(blocks):

@@ -119,6 +119,29 @@ class GateTests(unittest.TestCase):
         command, = stages["ports"]["commands"]
         self.assertEqual(command["argv"], ["python3", "scripts/check_rust_ports.py", "--ssd1677-resident"])
 
+    def host_run(self, failing):
+        path = self.fake_path()
+        for name in ("python3", "node", "rustc", "cmake"):
+            program = path / name
+            program.write_text('#!/bin/sh\ncase "$*" in *' + failing + '*) echo broken; exit 9;; esac\necho ' +
+                               str(self.root / "rust/lib") + "\n")
+            program.chmod(0o755)
+        (self.root / "rust/bin").mkdir(parents=True)
+        (self.root / "rust/bin/llvm-nm").write_text("")
+        return self.invoke("--stages", "host", path=path)
+
+    def test_host_stage_runs_the_screen_tool_tests(self):
+        _, stages = self.host_run("no-failure")
+        ran = [c["argv"][2:] for c in stages["host"]["commands"] if c["argv"][:2] == ["python3", "-m"]]
+        self.assertIn(["unittest", "discover", "-s", "test/ui_screens", "-p", "test_*.py"], ran)
+        self.assertTrue((self.out / "ui-screens.log").is_file())
+
+    def test_failed_screen_tool_test_fails_the_host_stage(self):
+        result, stages = self.host_run("ui_screens")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((stages["host"]["result"], stages["host"]["exit_status"]), ("failed", 9))
+        self.assertEqual((self.out / "ui-screens.log").read_text(), "broken\n")
+
     def test_missing_program_is_not_run(self):
         result, stages = self.invoke("--stages", "rust", path=self.fake_path())
         self.assertNotEqual(result.returncode, 0)

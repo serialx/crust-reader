@@ -69,7 +69,8 @@ With `--store` the driver first takes the images of the parent from
 [the store](#the-store) and fails if they are missing. After that the
 default order is
 `format rust host default ports analysis stack boards ui_oracle capture compare heap`.
-The host stage includes the Python and Node firmware statistics tests and
+The host stage includes the Python and Node firmware statistics tests, the unit
+tests of the capture tools (`test/ui_screens/test_*.py`, which need Pillow) and
 the default CMake/CTest lane. The port check uses the freshly built objects
 and the same `--ssd1677-resident` option as the
 [default X4 build hook](check_rust_ports_build.py).

@@ -174,6 +174,8 @@ class Gate:
     def host(self):
         self.command("python3", "-m", "unittest", "discover", "-s", "test", "-p", "test_firmware_stats.py")
         self.command("node", "--test", "test/firmware_comment.test.js")
+        # The capture tools and their case lists. CTest runs only test_theme_repeats.py.
+        self.command("python3", "-m", "unittest", "discover", "-s", UI, "-p", "test_*.py", log="ui-screens.log")
         options = []
         if sys.platform == "darwin":
             self.command("rustc", "--print", "target-libdir", cwd="rust", log="libdir.log")

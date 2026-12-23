@@ -102,6 +102,7 @@ bool HalStorage::openFileForRead(const char*, const char* path, HalFile& file) {
   live[&file].open = std::strcmp(path, "missing") != 0;
   return live[&file].open;
 }
+bool HalStorage::openFontFile(const char* path, HalFile& file) { return openFileForRead("SDCF", path, file); }
 HalFile HalStorage::open(const char* path, oflag_t) {
   HalFile handle;
   live[&handle] = {std::strcmp(path, "missing") != 0, std::strcmp(path, "directory") == 0, 0, true};

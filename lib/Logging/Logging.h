@@ -40,6 +40,9 @@ static HardwareSerial& logSerial = Serial;
 #endif
 
 void logPrintf(const char* level, const char* origin, const char* format, ...);
+// Write the line that SDCardManager::openFileForRead prints for a failed open.
+// A deep caller queues it with the other log lines.
+void logReadOpenFailure(const char* origin, const char* path);
 #ifdef ENABLE_SERIAL_LOG
 void registerLogRenderTask();
 void registerLogLoopTask();

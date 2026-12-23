@@ -88,6 +88,17 @@ def check_atomic(exe):
             raise ValueError(f'unexpected atomic save trace {variant}: {lines}')
 
 
+def check_font_open(exe):
+    for variant in range(2):
+        trace = subprocess.check_output([exe, 'font', str(variant)], text=True)
+        lines = behavioral_trace(trace).splitlines()
+        # The line for a failed open comes after the open and inside the storage lock.
+        found = [line for line in lines[lines.index('recursive take'):] if re.match('recursive|sd open|open failure|openFile|font', line)]
+        expected = ['recursive take', 'sd open /font 0', *['open failure SDCF /font'][:variant], 'recursive give', f'font {1 - variant}']
+        if found != expected:
+            raise ValueError(f'unexpected font open trace {variant}: {lines}')
+
+
 def check_handoff(exe):
     for variant in range(4):
         trace = subprocess.check_output([exe, 'handoff', str(variant)], text=True, timeout=10)
@@ -141,6 +152,7 @@ def run(root, archive):
                 raise ValueError('missing USB detect pull-up')
             check_handoff(exe)
             check_atomic(exe)
+            check_font_open(exe)
         return {f'{name}/{v}': subprocess.check_output([exe, name, str(v)], text=True)
                 for name, count in CASES.items() for v in range(count)}
 

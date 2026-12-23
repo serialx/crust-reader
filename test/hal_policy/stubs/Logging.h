@@ -9,6 +9,7 @@ struct OracleSerial {
   }
 };
 inline OracleSerial logSerial;
+inline void logReadOpenFailure(const char* origin, const char* path) { printf("open failure %s %s\n", origin, path); }
 #define LOG_ERR(tag, fmt, ...)  \
   do {                          \
     printf("ERR %s ", tag);     \

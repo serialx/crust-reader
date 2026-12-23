@@ -131,6 +131,29 @@ int main() {
   require(serialBytes == "[42] [INF] [PASS] previous\n[42] [INF] [SDK] next immediate\n",
           "unregistered line overtook FIFO");
   reset();
+  // The text of the SDK line, in order with the lines around it.
+  const std::string opened = "[42] [SDCF] Failed to open file for reading: /.fonts/A/A_18.cpfont\n";
+  for (uintptr_t task : {1, 3}) {
+    currentTask = reinterpret_cast<void*>(task);
+    stackFree = 16000;
+    logReadOpenFailure("SDCF", "/.fonts/A/A_18.cpfont");
+    require(serialBytes == opened, "shallow open failure was deferred or changed");
+    reset();
+    stackFree = 1000;
+    logPrintf("INF", "PASS", "before\n");
+    logReadOpenFailure("SDCF", "/.fonts/A/A_18.cpfont");
+    logPrintf("INF", "PASS", "after\n");
+    require(serialBytes.empty(), "deep open failure ran transport");
+    stackFree = 16000;
+    drainLogs();
+    require(serialBytes == "[42] [INF] [PASS] before\n" + opened + "[42] [INF] [PASS] after\n",
+            "deep open failure lost its order");
+    reset();
+  }
+  serialConnected = false;
+  logReadOpenFailure("SDCF", "/.fonts/A/A_18.cpfont");
+  serialConnected = true;
+  require(serialBytes.empty() && getLastLogs().empty(), "open failure was kept without a connected port");
   currentTask = reinterpret_cast<void*>(2);
   stackFree = 1000;
   logPrintf("DBG", "MAIN", "Entering deep sleep\n");

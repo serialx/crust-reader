@@ -19,7 +19,7 @@ HalFile& file(XpSdFileSlot* slot) { return *std::launder(reinterpret_cast<HalFil
 extern "C" void xp_native_sd_handle_init(XpSdFileSlot* slot) { new (slot) HalFile(); }
 extern "C" void xp_native_sd_handle_destroy(XpSdFileSlot* slot) { file(slot).~HalFile(); }
 extern "C" uint8_t xp_native_sd_file_open(XpSdFileSlot* slot, const char* path, uint32_t* size) {
-  if (!Storage.openFileForRead("SDCF", path, file(slot))) return 0;
+  if (!Storage.openFontFile(path, file(slot))) return 0;
   *size = file(slot).fileSize();
   return 1;
 }

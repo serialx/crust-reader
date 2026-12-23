@@ -41,7 +41,7 @@ bool loadBlob(void* context, ComplexShaper::Blob* out) {
   auto* data = static_cast<uint8_t*>(ComplexShaper::allocate(source.length));
   if (!data) return false;
   HalFile file;
-  if (!Storage.openFileForRead("SDCF", source.path, file) || !file.seek(source.offset) ||
+  if (!Storage.openFontFile(source.path, file) || !file.seek(source.offset) ||
       file.read(data, source.length) != static_cast<int>(source.length)) {
     ComplexShaper::deallocate(data);
     ComplexShaper::noteSourceUnavailable();
@@ -63,7 +63,7 @@ bool shapeBitmap(const Source& source, const char* text, std::string& out) {
     return current->shaper.shape(text, out);
   }
   HalFile file;
-  if (!Storage.openFileForRead("SDCF", source.path, file)) return false;
+  if (!Storage.openFontFile(source.path, file)) return false;
   uint8_t header[32];
   if (file.read(header, sizeof(header)) != sizeof(header) || memcmp(header, "CPFONT\0\0", 8) != 0 || header[8] != 4 ||
       header[9] || header[12] > 4)

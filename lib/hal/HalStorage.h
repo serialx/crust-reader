@@ -70,6 +70,9 @@ class HalStorage {
   // Read/write opens return false and leave a default handle if the handle allocation fails.
   bool openFileForRead(const char* moduleName, const char* path, HalFile& file);
   bool openFileForRead(const char* moduleName, const std::string& path, HalFile& file);
+  // The same open for a card font. A paint can call it deep on its stack, so the
+  // line for a failed open goes to the log queue.
+  bool openFontFile(const char* path, HalFile& file);
   bool openFileForWrite(const char* moduleName, const char* path, HalFile& file);
   bool openFileForWrite(const char* moduleName, const std::string& path, HalFile& file);
   bool openFileForWrite(const char* moduleName, const String& path, HalFile& file);

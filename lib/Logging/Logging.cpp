@@ -169,6 +169,24 @@ __attribute__((noinline)) void immediateLog(const char* level, const char* origi
   if (!legacyFormat(buf, millis(), level, origin, format, args)) return;
   finishLine(buf);
 }
+
+// SDCardManager.cpp openFileForRead uses the same text.
+constexpr char ReadOpenFailure[] = "[%lu] [%s] Failed to open file for reading: %s\n";
+
+#if defined(ENABLE_SERIAL_LOG) && FREEINK_LOG_TRANSPORT != FREEINK_LOG_TRANSPORT_ROM_PRINTF
+bool formatRaw(char (&destination)[MAX_ENTRY_LEN], const char* format, ...) {
+  va_list args;
+  va_start(args, format);
+  const bool written = loglite::format(destination, sizeof(destination), format, args);
+  va_end(args);
+  return written;
+}
+
+__attribute__((noinline)) void immediateReadOpenFailure(const char* origin, const char* path) {
+  char buf[MAX_ENTRY_LEN];
+  if (formatRaw(buf, ReadOpenFailure, millis(), origin, path)) finishLine(buf);
+}
+#endif
 }  // namespace
 
 #ifdef ENABLE_SERIAL_LOG
@@ -207,6 +225,21 @@ void logPrintf(const char* level, const char* origin, const char* format, ...) {
   }
   va_end(args);
   finishLine(capture->line);
+}
+
+void logReadOpenFailure(const char* origin, const char* path) {
+  if (!logSerial) return;
+#if defined(ENABLE_SERIAL_LOG) && FREEINK_LOG_TRANSPORT != FREEINK_LOG_TRANSPORT_ROM_PRINTF
+  auto* capture = currentCapture();
+  if (!capture) {
+    immediateReadOpenFailure(origin, path);
+    return;
+  }
+  if (formatRaw(capture->line, ReadOpenFailure, millis(), origin, path)) finishLine(capture->line);
+#else
+  // Nothing drains a queue in this build, or the SDK line uses another port.
+  logSerial.printf(ReadOpenFailure, millis(), origin, path);
+#endif
 }
 
 #ifdef ENABLE_SERIAL_LOG

@@ -115,6 +115,7 @@ class HomeHeaderTarget final : public RecordingUiTarget {
 }
 #endif
 
+// cppcheck-suppress constParameterPointer // Only the X3 band build passes it on, to paintRecorded.
 void PreparedHeader::paint(const GfxRenderer& renderer, XpUiCommand* cut) const {
 #if XP_UI_PREPARED_TEXT
 #if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3) || defined(XP_HOME_BAND_TEST)

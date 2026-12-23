@@ -78,6 +78,7 @@ inline freeink::ui::Rect batteryBody(freeink::ui::Rect rect, const freeink::ui::
 // Centers the visible ink of a status text between Y and Y + HEIGHT.
 [[gnu::noinline]] inline freeink::ui::Rect statusRect(const freeink::ui::DrawTarget& target, int16_t x, int16_t y,
                                                       int16_t width, int16_t height, const char* text,
+                                                      // cppcheck-suppress passedByValue // As the SDK's text calls.
                                                       freeink::ui::TextStyle style) {
   const int16_t line = target.lineHeight(style.font);
   const freeink::ui::Rect ink = target.inkBounds(style.font, text, style);

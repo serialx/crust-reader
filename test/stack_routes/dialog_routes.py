@@ -115,16 +115,17 @@ class Routes:
             found[name] = words
         return found
 
-    def detached(self, n, kind):
-        """Return the rows that one stored call of a dialog copy can reach."""
+    def detached(self, n, kind, base=None):
+        """Return the rows that one stored call of a list copy can reach. base names its parent's rows."""
+        base = base or self.base
         if n in (self.adapter, self.rows):
             return {self.own[kind]}  # The finished copy.
         if n in (self.own["band"], self.own["redrawScratch"], self.own["planBytes"]):
             return {self.frozen[kind]}  # Its frozen frame.
         if n == self.reset and kind == "release":
-            return {self.frozen[kind]} | self.base[kind]
+            return {self.frozen[kind]} | base[kind]
         if n in (self.prepare, self.underlay, self.use, self.frozen_band, self.own["releasePixels"]):
-            return self.base[kind]  # The parent below the dialog.
+            return base[kind]  # The parent below the dialog.
         if n == self.fresh:
             return set()  # Adopts a fresh output.
         return None
@@ -213,15 +214,15 @@ class Routes:
         return result
 
 
-def join(report, rows):
-    """Add the detached dialog rows to the measured routes and their maxima."""
+def join(report, rows, group="dialog"):
+    """Add the detached rows of one group to the measured routes and their maxima."""
     known = {(tuple(t["chain"]), t["extra"]): i for i, t in enumerate(report["tails"])}
     for row in rows:
         ending = row["tail"], row["extra"]
         if ending not in known:
             known[ending] = len(report["tails"])
             report["tails"].append(dict(chain=row["tail"], extra=row["extra"]))
-        target = "dialog rows: " + row["kind"]
+        target = f"{group} rows: " + row["kind"]
         value = dict(total=row["total"], tail=known[ending])
         report["routes"].append(dict(task=row["task"], prefix=row["prefix"], pc=row["pc"], total=row["total"],
                                      dispatch_depth=len(row["prefix"]), targets={target: value}))

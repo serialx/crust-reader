@@ -109,6 +109,7 @@ struct Fake<'a> {
     entering: bool,
     published: Cell<Option<Source>>,
     page: Cell<Option<ReaderPage>>,
+    reserves: Cell<usize>,
 }
 impl Fake<'_> {
     fn layout(&self) -> view::Layout {
@@ -396,7 +397,14 @@ impl Host for Fake<'_> {
         }
     }
     fn reserve(&self, standby: &mut Standby, dark: bool) -> bool {
-        event(if dark { "dark" } else { "light" });
+        let attempt = self.reserves.replace(self.reserves.get() + 1);
+        event(match (attempt, dark) {
+            (0, true) => "dark",
+            (0, false) => "light",
+            (1, true) => "again-dark",
+            (1, false) => "again-light",
+            _ => panic!("the screen is reserved at most twice"),
+        });
         standby.reserve(
             self.layout(),
             dark,
@@ -406,7 +414,8 @@ impl Host for Fake<'_> {
                 assert_eq!(commands.len(), 4);
                 assert_eq!(commands[1].resource, view::LOGO);
                 assert_eq!(commands[3].resource, view::SUBTITLE);
-                (!self.has("reserve")).then(|| ((), Park))
+                let refused = self.has("reserve") || attempt == 0 && self.has("reserve-once");
+                (!refused).then(|| ((), Park))
             },
         )
     }
@@ -603,6 +612,7 @@ fn run(flags: &str, before: Inputs, after: Inputs) -> String {
         entering: false,
         published: Cell::new(None),
         page: Cell::new((!flags.contains(",no-page,")).then(|| ReaderPage)),
+        reserves: Cell::new(0),
     };
     {
         let mut previous = entry::Entry::new();
@@ -786,9 +796,68 @@ fn native_sleep_order_and_failures() {
     let expected = native(&input);
     assert_eq!(expected.lines().count(), traces.len());
     for ((case, actual), reference) in input.lines().zip(&traces).zip(expected.lines()) {
-        assert_eq!(actual, reference, "{case}");
+        // The native screen has no second attempt. When that fails too, all else is equal.
+        assert_eq!(
+            actual
+                .replace("again-dark ", "")
+                .replace("again-light ", ""),
+            reference,
+            "{case}"
+        );
     }
     println!("{} paired sleep traces", traces.len());
+}
+
+#[test]
+fn a_refused_screen_is_reserved_again_only_when_it_is_needed() {
+    let mut shown = 0;
+    for mode in 0..=8 {
+        for (reader, inverted, timeout, art, panel) in (0..32).map(|bits| {
+            let bit = |n: u8| bits >> n & 1 != 0;
+            (
+                bit(0),
+                bit(1),
+                bit(2),
+                if bit(3) { "cover,art" } else { "" },
+                if bit(4) { "x3" } else { "x4,metalio" },
+            )
+        }) {
+            let inputs = Inputs {
+                mode,
+                timeout,
+                quick_after_timeout: false,
+                reader,
+                inverted,
+            };
+            let trace = |fault: &str| {
+                let source = if reader { "reader,xtc" } else { "other" };
+                run(&format!(",{fault},{art},{panel},{source},"), inputs, inputs)
+            };
+            let (good, once, never) = (trace(""), trace("reserve-once"), trace("reserve"));
+            let clean = if panel == "x3" {
+                "hal-4-1 hal-5-1"
+            } else {
+                "hal-5-0"
+            };
+            let case = format!("{mode} {reader} {inverted} {timeout} {art}: {once}");
+            let dark = inputs.plan().dark_default != 0;
+            // The clean transfer after the swap shows the reserved screen.
+            if good.contains(&format!("swap {clean} ")) {
+                let again = if dark { "again-dark" } else { "again-light" };
+                assert!(once.contains(&format!("{again} swap {clean} ")), "{case}");
+                assert!(once.find("release") < once.find(again), "{case}");
+                assert_eq!(once.replace(&format!("swap {clean} "), ""), never, "{case}");
+                shown += 1;
+            } else {
+                assert!(!once.contains("again"), "{case}");
+                assert_eq!(once, never, "{case}");
+            }
+            // The message needs memory beside the page. It stays away, as before.
+            assert!(!once.contains("message"), "{case}");
+            assert!(!good.contains("again"), "{case}");
+        }
+    }
+    assert!(shown > 100, "{shown}");
 }
 
 #[test]

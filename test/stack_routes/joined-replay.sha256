@@ -17,7 +17,7 @@ f65edcb2e0ce6f54c76ab7fcc7a61b0de65b32657b6a8a548d4e6779a07b13f9  rust/crates/xp
 4e82511e597f95ccd5b82f05cbc0e3d970bc18bbcf5a30c1f2f27acdfeba2393  rust/crates/xp-ffi/src/app/sleep.rs
 de524b20b0304efbbaf6904402d71858c430fb226edc0e7cb6b356537b95d68f  rust/crates/xp-ffi/src/app/sleep_device.rs
 02d22ba976c853ecb240f34806265b43c88eaca807ac4a66e0d3045b6bc8396a  rust/crates/xp-ffi/src/app/sleep_device/rows.rs
-8afefb956b459c9c6cd4ea3928771ff2a180ef8bdd335926284574a8c3898f5e  rust/crates/xp-ui/src/boot/sleep.rs
+0fa1ca9842a2a4a9d7fa2f0dc71a8de3becf67fdf2e19ae810dae61076110999  rust/crates/xp-ui/src/boot/sleep.rs
 ac48fc7e0d34e502a1830d1ab36fd8e7ab19b29e6380ec15fe75283ef8984017  rust/crates/xp-ui/src/boot/sleep_rows.rs
 4b465eb957fdf9fcde123d9e35df6cbdd9a8cf2f0711092db8975ca18cf72edb  src/activities/RustActivityAdapter.cpp
 c784d145a7d0b7e48cd3527b52544174a4846ee0b75ac4e3d6c661b4fed9fa2a  src/activities/settings/UpdateCanvas.cpp

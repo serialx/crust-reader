@@ -207,7 +207,24 @@ pub fn enter<H: Host>(host: &H, previous: &mut Rows<H::Recipe>) {
     if plan.release_fonts != 0 {
         host.release_fonts();
     }
-    if reserved && fallback {
+    if !fallback {
+        return;
+    }
+    if reserved {
+        show_reserved(host, &mut standby);
+    } else {
+        // The first attempt ran beside the outgoing page. The page is gone now, and so is
+        // the background of a picture that failed. The orientation is the same.
+        background.reset();
+        show_default(host, plan.dark_default != 0);
+    }
+}
+
+/// Reserve the plain screen and show it at once.
+#[inline(never)]
+fn show_default<H: Host>(host: &H, dark: bool) {
+    let mut standby = H::Standby::default();
+    if host.reserve(&mut standby, dark) {
         show_reserved(host, &mut standby);
     }
 }
@@ -275,10 +292,7 @@ fn quick<H: Host>(host: &H, previous: &mut Rows<H::Recipe>) {
         host.remove_frame();
     }
     host.normalize();
-    let mut standby = H::Standby::default();
-    if host.reserve(&mut standby, true) {
-        show_reserved(host, &mut standby);
-    }
+    show_default(host, true);
 }
 
 fn buffered(host: &impl Host, plan: &SleepPlan) {

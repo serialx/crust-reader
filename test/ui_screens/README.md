@@ -332,7 +332,9 @@ Reconcile actual results against the plan before clearing a step.
   Use each timeout, wake and web ID in turn. Pass the two build directories
   and a fresh output directory. The web action requires the GDB path.
   Follow the [emulator rules](../../.agents/rules/testing-debugging.md#emulator-comparison)
-  before starting any capture, including the network repeat rules.
+  before starting any capture. The runner takes one pair and repeats a web
+  action when its heap fails the limits. Pass `--release` before a release
+  or RC and `--heap-shift` for an explained constant heap change.
 
 ```sh
 python3 test/ui_screens/guard_pair.py wake/x4-o0-d0-auto-xtc PARENT_BUILD CANDIDATE_BUILD \
@@ -342,10 +344,12 @@ python3 test/ui_screens/guard_pair.py web/x3-transfer-abort-chunk PARENT_BUILD C
 ```
 
 The pair runner checks shots, activities, wire and action outcomes.
-Compare both `heap.json` files separately. Wake also compares SD commands
+It judges both `heap.json` files with `network_heap.py`, writes
+`heap-verdict.json` and exits 1 for a strict difference or a heap difference
+to report. Wake also compares SD commands
 in order and the progress, recent and state files. Web checks aborted PUT
 cleanup, chunked PUT and POST refusal and file absence. Keep the original
-pair when an exit varies. A successful command alone does not clear heap.
+pair when an exit varies.
 
 Other prefixed IDs refer to the integration runners. For example,
 `wake/x4-o0-d0-key-epub` selects manual EPUB restart on X4 normal,
@@ -511,17 +515,40 @@ shard and both sides of a simultaneous pair. Keep the first result. Before
 attributing a difference to a commit, repeat it once more in the ordinary
 parallel schedule and report whether it repeated.
 
-Pixels, refresh kinds and counts, and wire bytes are always strict. Follow
-the [network heap comparison rules](../../.agents/rules/testing-debugging.md#network-heap-comparisons)
-for Wi-Fi, catalog, transfer, update and sync. Compare ranges at each mark
-from three runs per build. Accept overlapping ranges unless a stop
-condition applies. For disjoint ranges or another disputed mark, extend to
-six parent and three candidate runs. Stop and report to the coordinator if those ranges stay disjoint, the candidate is lower
-by more than 256 bytes, the largest free block changes while the builds
-are otherwise stable, or any heap difference appears outside the network
-groups. Ignore an X4 logged panel duration difference of 1-2 ms with
-identical bytes. This is a known emulator measurement artefact because
-the BUSY deadline floors to whole milliseconds.
+Pixels, refresh kinds and counts, and wire bytes are always strict. Judge
+heap marks with [network_heap.py](network_heap.py). It applies the
+[network heap comparison rules](../../.agents/rules/testing-debugging.md#network-heap-comparisons)
+and says which runs to take next. Start with one run per build:
+
+```sh
+python3 test/ui_screens/network_heap.py x3-o0-d0-wifi --parent BEFORE/x3-o0-d0-wifi --candidate AFTER/x3-o0-d0-wifi
+```
+
+The case ID is the one that the selector prints, with its family prefix.
+Each path is a case directory, a `run.jsonl` or a `heap.json`. The runs need
+`heap:` steps. [capture.py](capture.py) does not add them. The exit status is
+
+- 0 to accept,
+- 1 to stop and report,
+- 2 for an input error (a corrupt heap, no marks or different marks),
+- 3 when more runs are needed: pass all runs again with the new ones, first
+  three per build, then six of the parent and three of the candidate.
+
+`--release` asks for three runs per build even when the first pair is equal.
+Use it before a release or RC. `--shift -2048` allows a constant change of
+free and minimum heap that the change explains, for example a larger task
+stack. Report the shift and its reason.
+
+`NETWORK` in the script lists the groups whose heap can vary. The offline
+fixtures `fixture-upd-`, `fixture-kosync-`, `fixture-koauth-`,
+`fixture-opds-`, `fixture-plugin-` and `fixture-hub-` stage their screen
+without starting the radio, so any heap difference in them counts in the
+first pair. A test checks that every group with a Wi-Fi or server screen has
+the network label.
+
+Ignore an X4 logged panel duration difference of 1-2 ms with identical
+bytes. This is a known emulator measurement artefact because the BUSY
+deadline floors to whole milliseconds.
 
 ### Theme checks on X3 and X4
 

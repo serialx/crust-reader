@@ -307,17 +307,28 @@ state and show that nothing else differs.
 
 #### Network heap comparisons
 
-Pixels, refresh kinds and counts, and wire bytes are always strict. For
-network groups (Wi-Fi, catalog, transfer, update and sync), take three
-runs per build. Compare the parent and candidate ranges for each mark and
-metric separately. Free and minimum heap can vary between runs of one build.
+Pixels, refresh kinds and counts, and wire bytes are always strict. The
+rest of this section is about heap marks. Free and minimum heap can vary
+between runs of one build in the network groups (Wi-Fi, catalog, transfer,
+update and sync). [network_heap.py](../../test/ui_screens/network_heap.py)
+holds the list of these groups and applies the limits below. The offline
+fixtures listed there are not network groups.
 
-Accept overlapping ranges unless a stop condition below applies. If the
-ranges are disjoint or a mark is otherwise disputed, extend to six parent
-runs and three candidate runs. Report both ranges. Stop and report to the
-coordinator if the ranges remain disjoint, the candidate is lower by more than 256 bytes, the largest
-free block changes while the builds are otherwise stable, or any heap
-difference appears outside network groups.
+Take one run per build first. Compare the parent and candidate ranges for
+each mark and metric separately. The limits are:
+
+- the ranges overlap (with one run per build: the values are equal);
+- the candidate is not lower by more than 256 bytes;
+- the largest free block does not change.
+
+If every mark passes, stop there. If a mark fails, extend to three runs per
+build. If a mark still fails, extend to six parent runs and three candidate
+runs. This is the whole procedure for a disputed mark. Report the ranges.
+Stop and report to the coordinator if a mark fails after the last step, or
+if any heap difference appears outside the network groups.
+
+Before a release or RC take three runs per build for every network case,
+also when the first pair is equal (`--release`).
 
 An X4 logged panel duration that differs by 1-2 ms with identical bytes
 is a known emulator measurement artefact (the BUSY deadline floors to

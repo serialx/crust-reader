@@ -16,6 +16,7 @@ import time
 import capture
 import fault
 import fixtures
+import network_heap
 
 sys.path.insert(0, str(capture.HERE.parent / 'panel_reference'))
 from reference import wire
@@ -176,6 +177,29 @@ def run(args, build, root, identity):
     return observe(args.case, root, identity['cli'])
 
 
+def compare_pairs(case, take, release=False, shift=0):
+    """Take one pair. Extend only a network case whose heap fails the limits."""
+    readings = dict(parent=[], candidate=[])
+    results = dict(parent=[], candidate=[])
+    network = network_heap.is_network(case)
+    target = (1, 1)
+    while True:
+        for i in range(max(target)):
+            for side, count in zip(('parent', 'candidate'), target):
+                if len(readings[side]) <= i < count:
+                    result, heap = take(side, i + 1)
+                    results[side].append(result)
+                    readings[side].append(heap)
+        heap = network_heap.judge(readings['parent'], readings['candidate'], network, shift, release)
+        if heap['action'] != 'more':
+            break
+        target = heap['next']
+    first = results['parent'][0]
+    differences = {side: sorted({k for result in results[side] for k in first if first[k] != result[k]})
+                   for side in results}
+    return differences, heap
+
+
 def main():
     guards = json.loads((capture.HERE / 'guards.json').read_text())
     p = argparse.ArgumentParser(description=__doc__)
@@ -185,6 +209,8 @@ def main():
     p.add_argument('--emulator-identity', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--gdb', type=Path)
+    p.add_argument('--release', action='store_true', help='take three heap readings per build in network cases')
+    p.add_argument('--heap-shift', type=int, default=0, help='explained constant heap change in bytes')
     args = p.parse_args()
     if args.case.startswith('web/') and not args.gdb:
         p.error('Web capture requires --gdb')
@@ -194,11 +220,17 @@ def main():
             p.error(f'{key} identity mismatch')
     args.out = args.out.resolve()
     args.out.mkdir(parents=True)
-    before = run(args, args.parent.resolve(), args.out / 'parent', identity)
-    after = run(args, args.candidate.resolve(), args.out / 'candidate', identity)
-    differences = [k for k in before if before[k] != after[k]]
-    print('Strict differences', differences, 'Review paired heap.json files in', args.out)
-    return bool(differences)
+    builds = dict(parent=args.parent.resolve(), candidate=args.candidate.resolve())
+
+    def take(side, number):
+        root = args.out / (side if number == 1 else f'{side}-{number}')
+        return run(args, builds[side], root, identity), network_heap.read(root / 'heap.json')
+
+    differences, heap = compare_pairs(args.case, take, args.release, args.heap_shift)
+    capture.save(args.out / 'heap-verdict.json', heap)
+    print('Strict differences', differences['candidate'], 'parent against itself', differences['parent'], 'in', args.out)
+    network_heap.report(args.case, heap)
+    return bool(differences['candidate'] or differences['parent'] or heap['action'] == 'stop')
 
 
 if __name__ == '__main__':

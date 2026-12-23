@@ -15,6 +15,7 @@ import replay_reader as reader
 from screen_stack import Image
 import splash_text
 import text_logs
+import viewer_replay as viewer
 import xtc_chapters as xtc
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,7 +29,7 @@ FEED = "DisplaySource.paint"
 PLANE = "DisplayPlaneSource.paint_plane"
 FROZEN = ("band", "release", "redrawScratch", "planBytes")
 OPTIONAL = ("prepare", "releasePixels")
-LIST_DELIVERY = {"Message", "TextSettings", "Crash", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home", "ReaderList", xtc.GROUP} | set(owners.KO)
+LIST_DELIVERY = {"Message", "TextSettings", "Crash", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home", "ReaderList", viewer.UNDERLAY, xtc.GROUP} | set(owners.KO)
 LIMITS = {"loop": 8192, "render": 6656}
 
 
@@ -895,6 +896,10 @@ def qualify(out, prefix, native=False, in_memory=False):
         text = one("textsettings::present(")
         arms = {"Crash": {startup}, "Message": {simple, capture_list}, "Qr": {capture_list, rows_delivery},
                 "TextSettings": {text}}
+        if viewer.SLOT in slots[REPLAY]:
+            # The base below a viewer popup is an image or the confirmation dialog.
+            arms[viewer.UNDERLAY] = {one("viewer::prepare(")}
+            freeze[viewer.UNDERLAY] = one("prepareConfirmationFrame(", viewer.FRAME)
         if joined:
             settings = one("prepareSettingsBands(")
             painted = one("RustActivityAdapter::deliverPaintedList(")
@@ -1213,6 +1218,18 @@ def qualify(out, prefix, native=False, in_memory=False):
 
         picker.bind(edge, refresh[0])
 
+    if viewer.UNDERLAY in freeze:
+        viewer_edges = defaultdict(set)
+        for group, caller, target, source in viewer.bindings(frames, traces):
+            (joined_edges[group] if group else handlers)[caller].add(bind(caller, target, source))
+            viewer_edges[caller].add(target)
+        viewer.check(direct, traces, viewer_edges)
+        viewer.private(blocks)
+        edge(viewer.UNDERLAY, paint_rows, one("ViewerPage::logical("), "ListBandPresentation.cpp:557")
+        for painter in [n for n in frames if n.startswith("prepareConfirmationFrame(")
+                        and n.endswith("::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")]:
+            edge(viewer.UNDERLAY, stamp, painter, "ListBandPresentation.cpp:133")
+        require(joined_edges[viewer.UNDERLAY][stamp], "Missing confirmation footer painter")
     callback(visit, file, "screenshot.rs:53")
     callback(visit, feedback, "screenshot.rs:60")
     callback(file, encode, "ScreenshotUtil.cpp:")

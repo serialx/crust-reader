@@ -10,6 +10,7 @@ from pathlib import Path
 
 from linked import require
 import replay_reader as reader
+import viewer_replay as viewer
 
 ROOT = Path(__file__).resolve().parents[2]
 EPUB = "<xp_ffi::app::epub::EpubSession>::"
@@ -150,6 +151,8 @@ FOREIGN = {
 def exclusion(chain, mode, target):
     if reason := reader.exclusion(chain, target):
         return reason
+    if reason := viewer.exclusion(chain, target):
+        return reason
     if target in COVER_SLOTS:
         # page/replay.rs:80-102 adopts COVER only for repeat + output.
         # main.cpp:668 uses the false default. PopupPresentation.cpp:94
@@ -181,8 +184,8 @@ def exclusion(chain, mode, target):
         # PluginEvents.cpp:497,548-550 passes a mutable std::string, never
         # DROM. BaseTheme.cpp:615-618 takes the transient branch directly.
         return "ram-toast"
-    if "<xp_ffi::app::viewer::device::bands::Underlay>::popup" in chain:
-        # viewer/device/bands.rs:452-467 passes its own local source.
+    if viewer.POPUP in chain:
+        # viewer/device/bands.rs, Underlay::popup, passes its own local source.
         # BaseTheme.cpp:615-630,649-651 forbids fallback when provided.
         return "viewer-private-source"
     if "xp_native_home_restore_cover_underlay" in chain and target != "xp_home_replay":

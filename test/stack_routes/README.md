@@ -387,6 +387,24 @@ the reader toolbar is another stored root. None has a slot yet, so the
 audit does not measure them (rows 20 and 22 to 24, rows 26 to 29 for the
 toolbar).
 
+### The image viewer
+
+[viewer_replay.py](viewer_replay.py) measures the viewer when its slots are
+in the policy. The viewer paints, opens, packs and decodes an image through
+function pointers. The linked graph has no edge for such a call, so the
+module binds each one to the function that the source stores there. It
+follows a load into the PNG, JPEG and GIF decoders. An indirect call there
+without a binding stops the audit.
+
+- `xp_viewer_underlay_replay` counts only below `Underlay::popup`. That
+  function builds the source on its own stack and is the only linked user
+  of the symbol. The audit checks this on each image.
+- `xp_viewer_white_replay` has no exclusion. The renderer keeps the blank
+  page after the viewer has closed, so each stored call is charged with it.
+
+`test_viewer_replay.py` removes a binding, adds an unknown call and adds a
+second user of the symbol. Each one must fail.
+
 ### Reader steps without a shared frame
 
 A popup of the reader can replay the whole page, so the section start, the

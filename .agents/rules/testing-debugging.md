@@ -182,25 +182,30 @@ in both captures below.
 python3 test/ui_screens/setup_emulator.py --out EMULATOR_DIR
 ```
 
-Run at most three fixed-input comparisons at once. On a shared host, take
-an exclusive `flock` on any of `/tmp/crust/emulator.slot1`,
-`/tmp/crust/emulator.slot2` or `/tmp/crust/emulator.slot3` for the
-comparison. Leave all three files in place. Heap readings of network groups
-are taken from a run alone.
+Run comparisons in parallel first, including real loopback transfers, web,
+live OPDS, plugin, Hub and NTP cases. Share one pool across all jobs on
+the machine. Limit the slot count to two thirds of the performance cores.
+Count each running emulator, so a simultaneous parent and candidate take
+two slots. Use 12 slots on the 18-core MacBook and 8 on the 12-core Mac
+mini. For an 8 vCPU VM the reference range is 5–6 slots (5 under the
+two-thirds cap with eight performance cores). Run one short throughput
+check on each new machine before setting the pool size.
 
-For **all real loopback transfers**, lock slots 1, 2 and 3 and run alone
-without a build. The [OPDS transfer test](../../test/ui_screens/README.md#opds-transfers-on-a-loopback-server)
-requires eink-qemu 0.10.1 or later. Its `book`, `cover`, `license`, `sign-in`
-and `failed` cases use `guest-http` to deliver each response one guest
-millisecond after its request. This fixes HTTP timing only. Under load
-the browser can still miss the loading refresh before Details opens,
-even when no request occurs during that transition. Keep both count
-checks and repeat any difference alone.
+For a pool of N slots, hold an exclusive `flock` per emulator on a free
+file from `/tmp/crust/emulator.slot1` through `/tmp/crust/emulator.slotN`.
+Release it when the emulator exits and leave the file in place. Reserve
+one slot per concurrent matrix shard. For an isolated check, coordinate
+with other jobs so only one emulator runs on the machine at a time.
 
-OPDS `cancel` streams data while polling the guest clock over QMP and
-must use ordinary NAT. Host scheduling can affect packet arrival there
-and in external plugin and Hub fixtures using ordinary NAT. Incoming
-web clients and NTP clock sync are outside guest HTTP forwarding.
+The [OPDS transfer test](../../test/ui_screens/README.md#opds-transfers-on-a-loopback-server)
+requires eink-qemu 0.10.1 or later. Assign a distinct fixed port per slot
+and reuse the same slot and port for both builds in sequence. Keep request
+validation and both refresh count checks. The `book`, `cover`, `license`,
+`sign-in` and `failed` cases use `guest-http` to deliver complete responses
+one guest millisecond after each request. Isolate the decisive `cancel`
+run. Streaming while polling the guest clock over QMP needs ordinary NAT,
+so host scheduling can change when packets arrive. Incoming web clients
+and NTP do not use guest HTTP forwarding.
 
 #### Case selection
 
@@ -262,7 +267,7 @@ the previous qualified release using one harness. Recheck against the
 previous confirmed step to localize any unexpected result. Preserve the
 firmware-identical exception only with proof against the relevant base.
 
-For a difference retain the first pair, repeat alone as below and expand
+For a difference retain the first pair, repeat as described below and expand
 the whole implicated family on both boards, polarities and supported
 orientations and styles before clearing it. Apply all existing evidence
 and stop rules. Report unsupported states and outstanding hardware checks.
@@ -291,27 +296,34 @@ named in the hand-back.
 
 A change that should not alter any screen must give identical pictures and
 identical refresh sequences. When a case differs, do not replace the first
-result. Repeat the case once alone before attributing the difference to a
-commit. For that repeat use three parent captures and one candidate
-capture, as described under
+result. Before attributing a difference to a commit, repeat the case once
+in parallel and once alone with the same inputs. For the isolated check
+use three parent captures and one candidate capture as described under
 [comparisons and checks](#comparisons-and-checks). Report the first result,
-the repeats, and whether the parent varies against itself. For a change that alters a screen on purpose,
-list each differing state and show that nothing else differs.
+whether the difference vanished on each repeat and whether the parent
+varies against itself. For an intentional screen change, list each differing
+state and show that nothing else differs.
 
 #### Network heap comparisons
 
 Pixels, refresh kinds and counts, and wire bytes are always strict. For
-groups that use the network (Wi-Fi, catalog, transfer, update and sync),
-take heap marks from runs with no other emulator running, three runs per
-build. Accept a mark when the candidate range overlaps the parent range. If
-that is unclear, extend to six parent runs and three candidate runs. Stop and
-report to the coordinator when the ranges are still disjoint after the
-extension, when the candidate is lower by more than 256 bytes, when the
-largest free block changes while the builds are otherwise stable, or when
-any heap difference appears outside the network groups. An X4 logged panel
-duration that differs by 1-2 ms with identical bytes is a known emulator
-measurement artefact (the BUSY deadline floors to whole milliseconds) and is
-not a difference.
+network groups (Wi-Fi, catalog, transfer, update and sync), take three
+runs per build in parallel. Compare the parent and candidate ranges for
+each mark and metric separately. Free and minimum heap varied even in
+isolated EMUX1 runs. The largest free block never changed.
+
+Accept overlapping ranges unless a stop condition below applies. If the
+ranges are disjoint or a mark is otherwise disputed, repeat it once in
+parallel. Then compare six parent runs and three candidate runs in
+isolation. Report both ranges and whether the difference vanished on
+each repeat. Stop and report to the coordinator if the isolated ranges
+remain disjoint, the candidate is lower by more than 256 bytes, the largest
+free block changes while the builds are otherwise stable, or any heap
+difference appears outside network groups.
+
+An X4 logged panel duration that differs by 1-2 ms with identical bytes
+is a known emulator measurement artefact (the BUSY deadline floors to
+whole milliseconds) and is not a difference.
 
 ### Panel uploads
 

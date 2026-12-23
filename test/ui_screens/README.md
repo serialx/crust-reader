@@ -325,8 +325,8 @@ Reconcile actual results against the plan before clearing a step.
   Without a theme suffix omit `--themes`. Keep additional captures.
 - For the OPDS guards run [the transfer script](#opds-transfers-on-a-loopback-server)
   on both builds with the same `--slot N --port 18739`. Run
-  `--dark 0 --machines x3 --cases book cancel`, then
-  `--dark 0 --machines x4 --cases book`, each in a fresh directory.
+  `--dark 0 --machines x3 --cases book`, the same options for X4, and
+  `--dark 0 --machines x3 --cases cancel`, each in a fresh directory.
   Keep both count checks enabled.
 - Run the remaining prefixed guards with [guard_pair.py](guard_pair.py).
   Use each timeout, wake and web ID in turn. Pass the two build directories
@@ -504,18 +504,26 @@ changed-pixel count and bounding box. There are no masks or tolerated pixels.
 Firmware artifact hashes may differ so the same harness can check a candidate
 port. Host duration and measured busy duration are reported, not equality gates.
 
-Follow the [network heap comparison rules](../../.agents/rules/testing-debugging.md#network-heap-comparisons).
-Pixels, refresh kinds and counts, and wire bytes are always strict. Take heap
-marks for groups that use the network (Wi-Fi, catalog, transfer, update,
-sync) from runs with no other emulator running, three per build, and accept
-a mark when the candidate range overlaps the parent range; if unclear,
-extend to six parent and three candidate runs. Stop and report when the
-extended ranges stay disjoint, the candidate is lower by more than 256 bytes,
-the largest free block changes while the builds are otherwise stable, or any
-heap difference appears outside the network groups. Ignore an X4 logged
-panel duration difference of 1-2 ms with identical bytes; it is a known
-emulator measurement artefact because the BUSY deadline floors to whole
-milliseconds.
+Run comparisons in parallel first, including real loopback transfers, web
+and live OPDS. Follow the machine's [slot rules](../../.agents/rules/testing-debugging.md#emulator-comparison).
+Reserve one slot per running emulator, including each concurrent matrix
+shard and both sides of a simultaneous pair. Keep the first result. Before
+attributing a difference to a commit, repeat it once in parallel and once
+alone, then report whether it vanished on either repeat.
+
+Pixels, refresh kinds and counts, and wire bytes are always strict. Follow
+the [network heap comparison rules](../../.agents/rules/testing-debugging.md#network-heap-comparisons)
+for Wi-Fi, catalog, transfer, update and sync. Compare ranges at each mark
+from three runs per build in parallel. Free and minimum heap can vary even
+alone. Accept overlapping ranges unless a stop condition applies. For
+disjoint ranges or another disputed mark, repeat once in parallel, then
+compare six parent and three candidate runs in isolation. Stop and report
+to the coordinator if those ranges stay disjoint, the candidate is lower
+by more than 256 bytes, the largest free block changes while the builds
+are otherwise stable, or any heap difference appears outside the network
+groups. Ignore an X4 logged panel duration difference of 1-2 ms with
+identical bytes. This is a known emulator measurement artefact because
+the BUSY deadline floors to whole milliseconds.
 
 ### Theme checks on X3 and X4
 
@@ -610,14 +618,15 @@ browser (`cf3fec430`), on X3 and X4 in both polarities:
 
 ```sh
 python3 test/ui_screens/opds_download.py --build .pio/build/default \
-  --emulator-identity EMULATOR_JSON --out OUT --slot 1
+  --emulator-identity EMULATOR_JSON --out RESPONSES --slot 1 \
+  --cases book cover license sign-in failed
+python3 test/ui_screens/opds_download.py --build .pio/build/default \
+  --emulator-identity EMULATOR_JSON --out CANCEL --slot 1 --cases cancel
 ```
 
-Use eink-qemu 0.10.1 or later. Run **every case alone** with
-[all three emulator slots](../../.agents/rules/testing-debugging.md#emulator-comparison)
-and no build. Even with guest-time HTTP delivery, the browser can miss
-the loading refresh before Details opens under load. Keep both count
-checks. Pass `--report` only to inspect counts without comparing them.
+Use eink-qemu 0.10.1 or later. Run live cases in parallel first under
+the [slot rules](../../.agents/rules/testing-debugging.md#emulator-comparison).
+Keep both count checks. Pass `--report` only to inspect counts without comparing them.
 The script waits for guest logs before taking pictures.
 
 For `--cases book cover license sign-in failed`, the CLI child receives
@@ -636,9 +645,10 @@ streaming and simultaneous requests are outside this mode.
 `--cases cancel` uses ordinary NAT. The server waits for the first download
 paint, reads the guest clock over a second QMP socket and sends enough
 data for two progress paints, then small chunks while Back is held.
-Packet arrival still depends on the host. Run external plugin and Hub
-transfers alone too. Incoming web clients and NTP clock sync do not use
-the guest's outgoing HTTP connection.
+Isolate the decisive cancel run because streaming needs ordinary NAT
+and host scheduling can change packet arrival. Run external plugin and
+Hub transfers, incoming web clients and NTP clock sync in parallel.
+Incoming clients and NTP do not use the guest's outgoing HTTP connection.
 
 ## Special fixtures
 

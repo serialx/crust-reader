@@ -116,11 +116,14 @@ task directly without a coordinator, run both tiers against the task
 parent. Nobody else will run the batch tier.
 
 Rust tests and host tests may run while a PlatformIO build runs or waits.
-Up to three fixed-input emulator comparisons may run at once. Run real
-loopback transfers alone. Follow the [slot rules](.agents/rules/testing-debugging.md#emulator-comparison)
-and repeat an unexpected difference once alone before attributing it to
-a commit. A check that cannot run on your machine (for example, no
-emulator) is reported as not run.
+Run emulator comparisons in parallel first, including real loopback
+transfers, web and live OPDS. Follow the machine's [slot rules](.agents/rules/testing-debugging.md#emulator-comparison)
+for capacity and isolation of OPDS cancel and disputed network heap marks.
+Before attributing a difference to a commit, repeat it once in parallel
+and once alone. Report whether it vanished on each repeat.
+
+Report a check that cannot run on your machine (for example, no emulator)
+as not run.
 It is never reported as passed, and it is not replaced by reasoning.
 For firmware changes follow
 [hand back a change](.agents/skills/firmware-handoff/SKILL.md).

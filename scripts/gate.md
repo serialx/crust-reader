@@ -151,11 +151,13 @@ A file lock protects each core during use. Other profiles get separate
 under `--board-dir` (default `OUT/boards`). Use one build root per checkout.
 Manual builds do not participate in these locks.
 
-Capture uses a private read-only snapshot. Both a full run and a group
-selection take the first free lock file among `/tmp/crust/emulator.slot1`,
-`/tmp/crust/emulator.slot2` and `/tmp/crust/emulator.slot3`, using the same
-files and exclusive non-blocking `flock` as the manual emulator runs. Override
-the pool with `--slots PATH [PATH ...]`. The driver creates a missing file,
-leaves every lock file in place, retries every minute while all slots are held,
-releases its lock when capture finishes and never removes another run's lock.
-Schedule other heavy work outside the capture.
+Capture uses a private read-only snapshot. Follow the machine's
+[emulator slot rules](../.agents/rules/testing-debugging.md#emulator-comparison).
+Pass the pool with `--slots PATH [PATH ...]`. The driver defaults to
+`/tmp/crust/emulator.slot1` through `/tmp/crust/emulator.slot3` and takes
+only one exclusive non-blocking `flock` per capture, even for a full matrix.
+Reserve the extra slots separately for concurrent shards or use `-j 1`.
+The driver creates missing lock files, leaves them in place and retries
+every minute while all slots are held. It releases its lock when capture
+finishes and never removes another run's lock.
+Release any extra reservations after capture.

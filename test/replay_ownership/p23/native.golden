@@ -1,0 +1,317 @@
+image: visitor, one capture, repeat capture
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   capture 0: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 captured held 0 -> direct viewer
+   prepare 0: ready -> direct viewer
+   read 0: bands #55709ac -> direct viewer
+   release 0: kept -> direct viewer
+   read 0: bands #55709ac -> direct viewer
+   drop 0: free 7920 drop-image free 24 free 72 -> direct viewer
+   capture 1: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 captured held 0 -> direct viewer
+   prepare 0: ready -> direct viewer
+   read 0: bands #55709ac -> direct viewer
+   release 0: kept -> direct viewer
+   end: free 7920 drop-image free 24 free 72
+image: rows outlive the viewer
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   capture 1: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 captured held 0 -> direct viewer
+   leave 0: target 0 new 7920 install refresh 1 0 panel #b8cfc300 publish-white detach free 7920 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> white
+   read 0: bands #55709ac -> white
+   prepare 0: ready -> white
+   read 0: bands #55709ac -> white
+   drop 0: free 7920 drop-image free 24 free 72 -> white
+   end:
+image: refused rows
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows refused@320 drop-image free 24 lent -> direct viewer
+   capture 0: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 captured held 0 -> direct viewer
+   read 0: bands refused@480 -> direct viewer
+   read 0: bands #55709ac -> direct viewer
+   end: free 7920 drop-image free 24 free 72
+image: refused allocations
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   live 0: probe new 24 denied refused -> direct viewer
+   capture 0: labels - 255 - 255 probe new 24 denied refused empty 0 -> direct viewer
+   capture 0: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 denied drop-image free 24 refused empty 0 -> direct viewer
+   capture 0: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 denied drop-image free 24 free 72 refused empty 0 -> direct viewer
+   capture 1: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 denied drop-image free 24 free 72 refused empty 0 -> direct viewer
+   capture 0: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 captured held 0 -> direct viewer
+   read 0: bands #55709ac -> direct viewer
+   end: free 7920 drop-image free 24 free 72
+image: a refused capture keeps the held one
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   capture 0: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 captured held 0 -> direct viewer
+   capture 0: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 denied drop-image free 24 free 72 refused held 0 -> direct viewer
+   read 0: bands #55709ac -> direct viewer
+   capture 0: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 free 7920 drop-image free 24 free 72 captured held 0 -> direct viewer
+   read 0: bands #55709ac -> direct viewer
+   end: free 7920 drop-image free 24 free 72
+image: changed file
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   live 0: probe new 24 decode drop-image free 24 refused -> direct viewer
+   capture 0: labels - 255 - 255 probe new 24 decode drop-image free 24 refused empty 0 -> direct viewer
+   capture 2: labels - 255 - 255 probe new 24 decode drop-image free 24 refused empty 0 -> direct viewer
+   capture 3: labels - 255 - 255 probe new 24 decode drop-image free 24 refused empty 0 -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   end:
+image: turned screen
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   live 0: probe new 24 decode drop-image free 24 refused -> direct viewer
+   capture 1: labels - 255 - 255 probe new 24 decode drop-image free 24 refused empty 0 -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   end:
+image: refused hints
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 5 mono drop-image free 24 refused -> direct viewer
+   capture 0: labels - 255 - 255 probe new 24 decode hints 5 mono drop-image free 24 refused empty 0 -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   end:
+image: lost file
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   live 0: probe refused -> direct viewer
+   capture 0: labels - 255 - 255 probe refused empty 0 -> direct viewer
+   live 0: probe new 24 decode drop-image free 24 refused -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   end:
+bitmap: lost and changed file
+   open 1: transient transient open false transient new 24 decode hints 7 target 0 new 7920 install refresh 0 0 panel #cdc05818 detach free 7920 drop-image free 24 close [/b.bmp displayed 1 hints 7 retry -1 0 0 1] -> direct viewer
+   live 0: open true new 24 decode close hints 7 mono target 0 rows #d8f2e978 drop-image free 24 lent -> direct viewer
+   live 0: open true close refused -> direct viewer
+   capture 1: labels - 255 - 255 open true new 24 decode close drop-image free 24 refused empty 0 -> direct viewer
+   capture 1: labels - 255 - 255 open true new 24 decode close hints 7 mono target 0 new 72 new 7920 captured held 0 -> direct viewer
+   read 0: bands #d8f2e978 -> direct viewer
+   end: free 7920 drop-image free 24 free 72
+image: inverted
+   show 0: transient transient probe new 24 decode hints 5 mono target 0 new 7920 install refresh 2 1 panel #79020ae8 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   capture 1: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 captured held 0 -> direct viewer
+   read 0: bands #55709ac -> direct viewer
+   end: free 7920 drop-image free 24 free 72
+image: messages
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   message 0: probe new 24 decode hints 5 mono target 0 action Note 0 action #55709ac drop-image free 24 -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   message 40: probe new 24 decode hints 5 mono target 0 action progress 40 action #55709ac drop-image free 24 -> direct viewer
+   capture 0: labels Note 40 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 captured held 0 -> direct viewer
+   prepare 0: ready -> direct viewer
+   read 0: bands #55709ac -> direct viewer
+   drop 0: free 7920 drop-image free 24 free 72 -> direct viewer
+   capture 1: labels Note 40 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 captured held 0 -> direct viewer
+   prepare 0: ready -> direct viewer
+   release 0: kept -> direct viewer
+   read 0: bands #55709ac -> direct viewer
+   message 0: probe new 24 denied transient -> direct viewer
+   message 0: probe transient -> direct viewer
+   end: free 7920 drop-image free 24 free 72
+blank: visitor, capture, repeat capture
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   leave 0: target 0 new 7920 install refresh 1 0 panel #b8cfc300 publish-white detach free 7920 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> white
+   live 0: rows #f7ec167f lent -> white
+   capture 0: new 8 captured held repeat 0 -> white
+   read 0: bands refused@480 -> white
+   prepare 0: new 7920 ready -> white
+   read 0: bands #f7ec167f -> white
+   prepare 0: ready -> white
+   release 0: free 7920 released -> white
+   read 0: bands refused@480 -> white
+   prepare 0: new 7920 ready -> white
+   read 0: bands #f7ec167f -> white
+   drop 0: free 7920 free 8 -> white
+   capture 1: new 8 captured held repeat 0 -> white
+   drop 0: free 8 -> white
+   end:
+blank: refused allocations
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   leave 0: target 0 new 7920 install refresh 1 0 panel #b8cfc300 publish-white detach free 7920 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> white
+   capture 1: new 8 denied refused empty 0 -> white
+   capture 1: new 8 captured held repeat 0 -> white
+   prepare 0: new 7920 denied free 8 refused empty -> white
+   prepare 0: refused empty -> white
+   capture 1: new 8 captured held repeat 0 -> white
+   prepare 0: new 7920 ready -> white
+   release 0: free 7920 released -> white
+   prepare 0: new 7920 denied free 8 refused empty -> white
+   read 0: -> white
+   end:
+blank: exit refused once and twice
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   leave 0: target 0 new 7920 denied fonts target 0 new 7920 install refresh 1 0 panel #b8cfc300 publish-white detach free 7920 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> white
+   live 0: rows #f7ec167f lent -> white
+   end:
+blank: exit refused twice keeps no viewer
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   leave 0: target 0 new 7920 denied fonts target 0 new 7920 denied [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> none
+   live 0: -> none
+   capture 0: empty 0 -> none
+   end:
+blank: under an overlay and a new screen
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   leave 0: target 0 new 7920 install refresh 1 0 panel #b8cfc300 publish-white detach free 7920 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> white
+   cover 0: -> overlay over white
+   live 0: rows #f7ec167f lent -> overlay over white
+   capture 1: new 8 captured held repeat 0 -> overlay over white
+   prepare 0: new 7920 ready -> overlay over white
+   read 0: bands #f7ec167f -> overlay over white
+   unpublish 0: -> overlay over white
+   unpublish 1: -> overlay over white
+   foreign 0: drop-overlay -> direct foreign
+   live 0: foreign refused -> direct foreign
+   end: free 7920 free 8
+blank: overlay removed
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   leave 0: target 0 new 7920 install refresh 1 0 panel #b8cfc300 publish-white detach free 7920 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> white
+   cover 0: -> overlay over white
+   cover 1: drop-overlay -> white
+   live 0: rows #f7ec167f lent -> white
+   unpublish 1: -> white
+   live 0: rows #f7ec167f lent -> white
+   end:
+blank: navigation handoff
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   cover 2: -> overlay over none origin
+   leave 0: target 0 new 7920 install refresh 1 0 panel #b8cfc300 publish-white drop-overlay detach free 7920 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> white
+   live 0: rows #f7ec167f lent -> white
+   foreign 0: -> direct foreign
+   end:
+image: under an overlay
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   cover 0: -> overlay over direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> overlay over direct viewer
+   capture 1: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 captured held 0 -> overlay over direct viewer
+   read 0: bands #55709ac -> overlay over direct viewer
+   leave 0: target 0 new 7920 install refresh 1 0 drop-overlay panel #b8cfc300 publish-white detach free 7920 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> white
+   live 0: rows #f7ec167f lent -> white
+   end: free 7920 drop-image free 24 free 72
+image: next and back
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   select 1: probe new 24 decode hints 5 mono new 32 frame-image frame-popup Loading 0 drop-image free 24 drop-frame free 32 probe new 24 decode hints 5 mono new 32 frame-image frame-popup progress 20 drop-image free 24 drop-frame free 32 open false probe new 24 decode hints 5 mono new 32 frame-image frame-popup progress 50 drop-image free 24 drop-frame free 32 new 24 decode hints 7 target 0 new 7920 install refresh 0 0 panel #cdc05818 detach free 7920 drop-image free 24 close [/b.bmp displayed 1 hints 7 retry -1 0 0 1] -> direct viewer
+   live 0: open true new 24 decode close hints 7 mono target 0 rows #d8f2e978 drop-image free 24 lent -> direct viewer
+   open 2: transient transient probe new 24 decode hints 7 target 0 new 7920 install refresh 0 0 panel #d7376ae8 detach free 7920 drop-image free 24 [/c.png displayed 2 hints 7 retry -1 0 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 7 mono target 0 rows #73e15b6d drop-image free 24 lent -> direct viewer
+   select 0: probe new 24 decode hints 7 mono new 32 frame-image frame-popup Loading 0 drop-image free 24 drop-frame free 32 probe new 24 decode hints 7 mono new 32 frame-image frame-popup progress 20 drop-image free 24 drop-frame free 32 probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   capture 0: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 captured held 0 -> direct viewer
+   read 0: bands #55709ac -> direct viewer
+   end: free 7920 drop-image free 24 free 72
+rollback: shortage in the next bitmap once and twice
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   select 1: probe new 24 decode hints 5 mono new 32 frame-image frame-popup Loading 0 drop-image free 24 drop-frame free 32 probe new 24 decode hints 5 mono new 32 frame-image frame-popup progress 20 drop-image free 24 drop-frame free 32 open false probe new 24 decode hints 5 mono new 32 frame-image frame-popup progress 50 drop-image free 24 drop-frame free 32 new 24 decode drop-image free 24 fonts rewind new 24 decode hints 7 target 0 new 7920 install refresh 0 0 panel #cdc05818 detach free 7920 drop-image free 24 close [/b.bmp displayed 1 hints 7 retry -1 0 0 1] -> direct viewer
+   live 0: open true new 24 decode close hints 7 mono target 0 rows #d8f2e978 drop-image free 24 lent -> direct viewer
+   select 0: open true new 24 decode close hints 7 mono new 32 frame-image frame-popup Loading 0 drop-image free 24 drop-frame free 32 open true new 24 decode close hints 7 mono new 32 frame-image frame-popup progress 20 drop-image free 24 drop-frame free 32 probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   select 1: probe new 24 decode hints 5 mono new 32 frame-image frame-popup Loading 0 drop-image free 24 drop-frame free 32 probe new 24 decode hints 5 mono new 32 frame-image frame-popup progress 20 drop-image free 24 drop-frame free 32 open false probe new 24 decode hints 5 mono new 32 frame-image frame-popup progress 50 drop-image free 24 drop-frame free 32 new 24 decode drop-image free 24 fonts rewind new 24 decode drop-image free 24 close probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry 1 1 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   capture 0: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 captured held 0 -> direct viewer
+   read 0: bands #55709ac -> direct viewer
+   end: free 7920 drop-image free 24 free 72
+rollback: no memory for the next image
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   select 2: probe new 24 decode hints 5 mono new 32 frame-image frame-popup Loading 0 drop-image free 24 drop-frame free 32 probe new 24 decode hints 5 mono new 32 frame-image frame-popup progress 20 drop-image free 24 drop-frame free 32 probe new 24 denied fonts probe new 24 denied probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry 2 1 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   capture 1: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 captured held 0 -> direct viewer
+   read 0: bands #55709ac -> direct viewer
+   select 2: probe new 24 decode hints 5 mono new 32 frame-image frame-popup Loading 0 drop-image free 24 drop-frame free 32 probe new 24 decode hints 5 mono new 32 frame-image frame-popup progress 20 drop-image free 24 drop-frame free 32 probe new 24 decode hints 7 target 0 new 7920 install refresh 0 0 panel #d7376ae8 detach free 7920 drop-image free 24 [/c.png displayed 2 hints 7 retry -1 0 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 7 mono target 0 rows #73e15b6d drop-image free 24 lent -> direct viewer
+   end: free 7920 drop-image free 24 free 72
+rollback: no memory at all
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   select 2: probe new 24 denied fonts probe new 24 denied [/a.jpg displayed 0 hints 5 retry 2 1 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   capture 0: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 captured held 0 -> direct viewer
+   read 0: bands #55709ac -> direct viewer
+   select 2: probe new 24 decode hints 5 mono new 32 frame-image frame-popup Loading 0 drop-image free 24 drop-frame free 32 probe new 24 decode hints 5 mono new 32 frame-image frame-popup progress 20 drop-image free 24 drop-frame free 32 probe new 24 decode hints 7 target 0 new 7920 install refresh 0 0 panel #d7376ae8 detach free 7920 drop-image free 24 [/c.png displayed 2 hints 7 retry -1 0 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 7 mono target 0 rows #73e15b6d drop-image free 24 lent -> direct viewer
+   end: free 7920 drop-image free 24 free 72
+rollback: popup refused twice
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   select 1: probe new 24 decode hints 5 mono new 32 frame-image frame-popup Loading 0 drop-image free 24 drop-frame free 32 fonts probe new 24 decode hints 5 mono new 32 frame-image frame-popup Loading 0 drop-image free 24 drop-frame free 32 [/a.jpg displayed 0 hints 5 retry 1 1 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   capture 0: labels - 255 - 255 probe new 24 decode hints 5 mono target 0 new 72 new 7920 captured held 0 -> direct viewer
+   read 0: bands #55709ac -> direct viewer
+   end: free 7920 drop-image free 24 free 72
+rollback: file replaced, then refused
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   select 1: probe new 24 decode hints 5 mono new 32 frame-image frame-popup Loading 0 drop-image free 24 drop-frame free 32 probe new 24 decode hints 5 mono new 32 frame-image frame-popup progress 20 drop-image free 24 drop-frame free 32 open false probe new 24 decode hints 5 mono new 32 denied drop-image free 24 fonts probe new 24 denied close probe new 24 denied fonts probe new 24 denied [/a.jpg displayed 0 hints 5 retry 1 1 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   live 0: probe new 24 decode drop-image free 24 refused -> direct viewer
+   capture 1: labels - 255 - 255 probe new 24 decode drop-image free 24 refused empty 0 -> direct viewer
+   end:
+uncommitted: first image refused
+   show 0: transient transient probe new 24 denied fonts probe new 24 denied navigation [/a.jpg displayed -1 hints 0 retry 0 1 0 0] -> none
+   live 0: -> none
+   capture 0: empty 0 -> none
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   end:
+uncommitted: second image refused without restore
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   open 2: transient transient probe new 24 denied fonts probe new 24 denied [/c.png displayed 0 hints 5 retry 2 1 0 0] -> direct viewer
+   live 0: refused -> direct viewer
+   capture 1: refused empty 0 -> direct viewer
+   message 0: transient -> direct viewer
+   end:
+diagnostic: visitor, capture and retry
+   show 0: transient transient probe diagnostic 1 2 new 32 frame-scene frame-install refresh 1 0 drop-frame free 32 [/a.jpg displayed -1 hints 2 retry -1 0 0 0] -> direct viewer
+   live 0: diagnostic 1 2 new 32 frame-scene rows #f7ec167f drop-frame free 32 lent -> direct viewer
+   capture 0: labels - 255 - 255 diagnostic 1 2 new 32 frame-scene captured held 0 -> direct viewer
+   live 0: diagnostic 1 2 new 32 frame-scene drop-frame free 32 refused -> direct viewer
+   retry 0: diagnostic 1 2 new 32 frame-scene action Loading -2147483648 action #f7ec167f drop-frame free 32 diagnostic 1 2 new 32 frame-scene action progress 20 action #f7ec167f drop-frame free 32 probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 retry true [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   leave 0: target 0 new 7920 install refresh 1 0 panel #b8cfc300 publish-white detach free 7920 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> white
+   live 0: rows #f7ec167f lent -> white
+   end: drop-frame free 32
+diagnostic: refused, then retried
+   show 0: transient transient probe diagnostic 1 2 new 32 frame-scene drop-frame free 32 [/a.jpg displayed -1 hints 0 retry -1 0 0 0 failed] -> none
+   live 0: -> none
+   retry 0: diagnostic 1 2 new 32 frame-scene frame-install refresh 1 0 drop-frame free 32 retry true [/a.jpg displayed -1 hints 2 retry -1 0 0 0] -> direct viewer
+   live 0: diagnostic 1 2 new 32 frame-scene rows #f7ec167f drop-frame free 32 lent -> direct viewer
+   end:
+save: white and confirmation
+   show 0: transient transient probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   save 2: new 32 frame-white frame-popup Loading 0 drop-frame free 32 save probe new 24 decode new 32 frame-image frame-popup Done 0 drop-image free 24 drop-frame free 32 probe new 24 decode new 32 frame-image frame-popup Loading 0 drop-image free 24 drop-frame free 32 probe new 24 decode new 32 frame-image frame-popup progress 20 drop-image free 24 drop-frame free 32 probe new 24 decode hints 5 target 0 new 7920 install refresh 2 1 panel #16d5bae8 refresh 4 0 panel #b79b7818 refresh 5 0 panel #7c54dae8 refresh 6 0 refresh 7 0 detach free 7920 drop-image free 24 [/a.jpg displayed 0 hints 5 retry -1 0 0 1] -> direct viewer
+   live 0: probe new 24 decode hints 5 mono target 0 rows #55709ac drop-image free 24 lent -> direct viewer
+   save 1: dialog a.jpg 1 new 32 denied fonts dialog a.jpg 1 new 32 denied [/a.jpg displayed 0 hints 5 retry -1 0 1 1] -> direct viewer
+   live 0: dialog a.jpg 1 new 32 rows #f7ec167f drop-frame free 32 lent -> direct viewer
+   capture 0: dialog a.jpg 1 new 32 captured held 0 -> direct viewer
+   leave 0: target 0 new 7920 install refresh 1 0 panel #b8cfc300 publish-white detach free 7920 [/a.jpg displayed 0 hints 5 retry -1 0 1 1] -> white
+   live 0: rows #f7ec167f lent -> white
+   end: drop-frame free 32
+save: shortage over white
+   open 1: transient transient open false transient new 24 decode hints 7 target 0 new 7920 install refresh 0 0 panel #cdc05818 detach free 7920 drop-image free 24 close [/b.bmp displayed 1 hints 7 retry -1 0 0 1] -> direct viewer
+   save 2: new 32 frame-white frame-popup Loading 0 drop-frame free 32 save target 0 new 7920 install refresh 1 0 panel #b8cfc300 publish-white detach free 7920 [/b.bmp displayed 1 hints 7 retry -1 0 1 1] -> direct viewer
+   live 0: new 32 frame-white rows #f7ec167f drop-frame free 32 lent -> direct viewer
+   capture 0: new 32 frame-white captured held 0 -> direct viewer
+   message 0: new 32 frame-white frame-popup Note 0 drop-frame free 32 -> direct viewer
+   end: drop-frame free 32
+partial page 0: labels - 255 - 255 new 8 lent new 7920 ready bands #f7ec167f free 7920 released new 7920 ready bands #f7ec167f free 7920 released free 8
+partial page 1: labels - 255 - 255 new 8 denied refused empty kept empty kept
+partial page 2: labels - 255 - 255 new 8 lent new 7920 ready bands #f7ec167f free 7920 released new 7920 ready bands #f7ec167f free 7920 released free 8
+partial page 3: labels - 255 - 255 new 8 lent new 7920 ready bands #f7ec167f free 7920 released new 7920 ready bands #f7ec167f free 7920 released free 8
+partial page 4: labels - 255 - 255 new 8 lent new 7920 ready bands #f7ec167f free 7920 released new 7920 ready bands #f7ec167f free 7920 released free 8
+partial page 5: labels - 255 - 255 new 8 denied refused empty kept empty kept
+partial page 6: labels - 255 - 255 new 8 lent new 7920 ready bands #f7ec167f free 7920 released new 7920 ready bands #f7ec167f free 7920 released free 8
+partial page 7: labels - 255 - 255 new 8 lent new 7920 ready bands #f7ec167f free 7920 released new 7920 ready bands #f7ec167f free 7920 released free 8
+partial page 8: labels Loading 255 - 255 new 8 new 7920 lent ready bands #f7ec167f kept ready bands #f7ec167f kept free 7920 free 8
+partial page 9: labels Loading 255 - 255 new 8 denied refused empty kept empty kept
+partial page 10: labels Loading 255 - 255 new 8 new 7920 denied free 8 refused empty kept empty kept
+partial page 11: labels Loading 255 - 255 new 8 new 7920 lent ready bands #f7ec167f kept ready bands #f7ec167f kept free 7920 free 8
+partial page 12: labels Loading 255 - 255 new 8 new 7920 lent ready bands #f7ec167f free 7920 released new 7920 ready bands #f7ec167f free 7920 released free 8
+partial page 13: labels Loading 255 - 255 new 8 denied refused empty kept empty kept
+partial page 14: labels Loading 255 - 255 new 8 new 7920 denied free 8 refused empty kept empty kept
+partial page 15: labels Loading 255 - 255 new 8 new 7920 lent ready bands #f7ec167f free 7920 released new 7920 ready bands #f7ec167f free 7920 released free 8
+partial page 16: rows #f7ec167f lent
+partial page 17: rows #f7ec167f lent
+partial page 18: rows #f7ec167f lent
+partial page 19: rows #f7ec167f lent
+partial page 20: rows #f7ec167f lent
+partial page 21: rows #f7ec167f lent
+partial page 22: rows #f7ec167f lent
+partial page 23: rows #f7ec167f lent
+partial page 24: rows #f7ec167f lent
+partial page 25: rows #f7ec167f lent
+partial page 26: rows #f7ec167f lent
+partial page 27: rows #f7ec167f lent
+partial page 28: rows #f7ec167f lent
+partial page 29: rows #f7ec167f lent
+partial page 30: rows #f7ec167f lent
+partial page 31: rows #f7ec167f lent
+13116 cases, trace a59b2ffc8cb25ee9

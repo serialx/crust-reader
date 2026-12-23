@@ -110,7 +110,7 @@ static bool describePaintedRow(void*, const XpUiCommand& c, SleepListLeaf& leaf)
 struct RustActivityAdapter {
   static bool captureDialogUnderlay(const PresentationSource*, DetachedRows&);
 };
-// Stands in for EpubPageRows::replay: a strip that can be released, or a one-shot page.
+// Stands in for the EPUB page replay: a strip that can be released, or a one-shot page.
 static bool captureRestoredPercentPage(const void* reader, DetachedRows& rows, bool repeat) {
   note("page", repeat);
   if (!reader || scenario == "page-refused" || !permit()) return false;

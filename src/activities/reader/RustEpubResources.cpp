@@ -842,8 +842,13 @@ static void disableSyncSleep() { WiFi.setSleep(false); }
 #endif
 
 const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager& input) {
-  static GfxRenderer* const target = &renderer;
-  static MappedInputManager* const mapped = &input;
+  // One initialized pair needs one guard; the two names are constant references into it.
+  static const struct {
+    GfxRenderer* target;
+    MappedInputManager* mapped;
+  } owners{&renderer, &input};
+  static constexpr GfxRenderer* const& target = owners.target;
+  static constexpr MappedInputManager* const& mapped = owners.mapped;
   static const XpEpubLeaves leaves{
       .render_margins = [](int32_t* margins) { readMargins(*target, margins); },
       .render_geometry =

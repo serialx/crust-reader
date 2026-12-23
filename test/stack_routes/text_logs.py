@@ -149,6 +149,16 @@ SORT = "core::slice::sort::"  # A leaf with its own frame, as in replay.py share
 FORMAT = re.compile(r"%(?:%|[-0]*\d*(?:\.\d+)?(?:l|z)?[duxX]|-?\d*(?:\.(?:\d+|\*))?s|\d*p)")
 
 
+# Logging.cpp finishLine() samples SP. It writes to the serial port only when
+# LogHeadroom.h leaves this much below it. Otherwise it queues the line, and a
+# later line or drainLogs() writes it from a shallower call.
+FINISH = ANON + "finishLine(char const*)"
+WRITERS = (ANON + "drainOwned()", "vTaskDelay")
+HEADROOM = "lib/Logging/LogHeadroom.h"
+STACKS = dict(loop=16384, render=10240)
+ORDINARY = dict(loop=7392, render=5856)
+
+
 def supported(text):
     """BoundedLog.cpp conversion(): every other format uses the legacy logger."""
     return "%" not in FORMAT.sub("", text)
@@ -165,6 +175,7 @@ class Walk:
         self.bound, self.active = {}, []
         self.never = self.premises()
         self.legacy = self.roots[LOG]["returning"]["bytes"]
+        self.queued = self.queued_line()
 
     def premises(self):
         never = set()
@@ -234,14 +245,33 @@ class Walk:
         require(len(levels) == 1, f"Unbounded text recursion: {n}")
         return levels[0] * self.frames[n]
 
+    def queued_line(self):
+        """Measure a line that finishLine() only stores. Check the headroom rule."""
+        text = (self.root / HEADROOM).read_text()
+        values = dict(re.findall(r"constexpr size_t (\w+) = ([\d +]+);", text))
+        require(values.keys() == {"DrainReserve", "RenderReserve", "LoopGate"}, "Review the logger headroom")
+        drain, render, gate = (sum(map(int, values[n].split("+"))) for n in ("DrainReserve", "RenderReserve", "LoopGate"))
+        require("return sp >= base && sp - base >= DrainReserve + reserve;" in text, "Review the logger headroom rule")
+        finish = self.physical[FINISH]
+        require(set(WRITERS) <= set(finish["callees"]), "Review the logger calls after the headroom check")
+        above = self.frames[LOG] + finish["frame"]
+        for task, reserve in (("render", render), ("loop", STACKS["loop"] - gate + 16)):
+            # A written line starts above this depth, so its total stays below the ordinary limit.
+            peak = STACKS[task] - drain - reserve - above + self.logger
+            require(peak <= ORDINARY[task], f"Direct log line on {task} reaches {peak} B")
+        stored = finish["frame"] + max(self.physical_tail(c) for c in finish["callees"] if c not in WRITERS)
+        others = [c for c in self.physical[LOG]["callees"]
+                  if c != FINISH and "::immediateLog(" not in c and "::legacyFormat(" not in c]
+        return self.frames[LOG] + max(stored, *map(self.physical_tail, others))
+
     def log_cost(self, caller):
         """A registered task formats in its static line, unless a format is unknown."""
         if self.text is None:
-            return self.logger
+            return self.queued
         found = {s for address in re.findall(r"# ([0-9a-f]{8}) <", self.blocks[caller])
                  for s in [self.text(int(address, 16))] if s and s.endswith("\n")}
         self.formats[caller] |= found
-        return self.logger if found and all(map(supported, found)) else self.legacy
+        return self.queued if found and all(map(supported, found)) else self.legacy
 
     @cache
     def physical_tail(self, n):

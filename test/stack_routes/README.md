@@ -363,8 +363,11 @@ callback, a changed premise or an unknown recursion stops the audit.
 
 The deepest branch is not one of our log lines. When a font file cannot be
 opened, `SDCardManager::openFileForRead` prints a line to the serial port
-inside the open. A log line costs 1,232 B when `BoundedLog.cpp` supports its
-format, and the full legacy cost otherwise. Nested OpenType lookups are
+inside the open. A log line costs 288 B when `BoundedLog.cpp` supports its
+format, and the full legacy cost otherwise. That is the cost of a queued line.
+[LogHeadroom.h](../../lib/Logging/LogHeadroom.h) lets the logger write to the
+serial port only from a shallow call, and the audit checks that such a line
+stays below the ordinary limits. Nested OpenType lookups are
 charged once. Each further level of a font adds about 880 B, up to eight.
 Sort functions keep their own frame only.
 

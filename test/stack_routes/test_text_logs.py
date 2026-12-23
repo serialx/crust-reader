@@ -17,6 +17,9 @@ class TextLogs(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.write("unbound(self.context, event)")
+        self.headroom = self.root / logs.HEADROOM
+        self.headroom.parent.mkdir(parents=True)
+        self.headroom.write_text((logs.ROOT / logs.HEADROOM).read_text())
         # The premises read the real sources in test_premises_match_the_tree.
         patch = mock.patch.object(logs, "PREMISES", ())
         patch.start()
@@ -34,6 +37,11 @@ class TextLogs(unittest.TestCase):
         direct = {n: set(children) for n, (_, children) in calls.items()}
         direct[logs.LOG] = set()
         roots = {logs.LOG: dict(returning=dict(bytes=2464))}
+        logger = {logs.LOG: (96, [logs.FINISH, "format", logs.ANON + "immediateLog(x)"]), "format": (180, []),
+                  logs.FINISH: (32, ["commit", *logs.WRITERS]), "commit": (80, []),
+                  logs.WRITERS[0]: (1100, []), logs.WRITERS[1]: (500, []), logs.ANON + "immediateLog(x)": (900, [])}
+        physical = [*physical, *(dict(name=n, frame=f, callees=c, shared_capsule=None)
+                                 for n, (f, c) in logger.items())]
         return logs.Walk(functions, direct, blocks or {n: "" for n in functions}, dict(traces),
                          dict(functions=list(physical), roots=roots), 1232, text, self.root)
 
@@ -42,22 +50,32 @@ class TextLogs(unittest.TestCase):
 
     def test_follows_the_deeper_of_two_logs(self):
         walk = self.walk({DRAW: (100, ["small", "large"]), "small": (10, [logs.LOG]), "large": (50, [logs.LOG])})
-        self.assertEqual(walk.tail(DRAW), ((DRAW, "large", logs.LOG), 1232 - 96))
-        self.assertEqual(walk.total(DRAW), 100 + 50 + 1232)
+        self.assertEqual(walk.tail(DRAW), ((DRAW, "large", logs.LOG), 276 - 96))
+        self.assertEqual(walk.total(DRAW), 100 + 50 + 276)
 
     def test_an_unknown_format_uses_the_legacy_logger(self):
         calls = {DRAW: (100, [logs.LOG])}
         blocks = {DRAW: "addi a0,a0,1 # 3c000010 <x>", logs.LOG: ""}
-        for line, cost in (("Face %d: %s\n", 1232), ("%5.1f ms\n", 2464), (None, 2464)):
+        for line, cost in (("Face %d: %s\n", 276), ("%5.1f ms\n", 2464), (None, 2464)):
             with self.subTest(line=line):
                 self.assertEqual(self.walk(calls, text=lambda _: line, blocks=blocks).total(DRAW), 100 + cost)
+
+    def test_a_direct_line_needs_the_headroom_rule(self):
+        calls = {DRAW: (100, [logs.LOG])}
+        text = self.headroom.read_text()
+        for old, new in (("DrainReserve = 4096", "DrainReserve = 2048"), ("sp - base >= ", "sp - base > "),
+                         ("RenderReserve", "Reserve")):
+            with self.subTest(old=old):
+                self.headroom.write_text(text.replace(old, new))
+                with self.assertRaisesRegex(ConfigError, "headroom|Direct log line"):
+                    self.walk(calls)
 
     def test_binds_a_callback_by_its_statement(self):
         calls = {DRAW: (100, []), logs.REGISTRY + "diagnostic": (30, [logs.LOG])}
         with self.assertRaisesRegex(ConfigError, "Unbound text callback"):
             self.walk(calls, self.site(DRAW)).tail(DRAW)
         self.write("diagnostic(self.context, event, a, b)")
-        self.assertEqual(self.walk(calls, self.site(DRAW)).total(DRAW), 130 + 1232)
+        self.assertEqual(self.walk(calls, self.site(DRAW)).total(DRAW), 130 + 276)
         del calls[logs.REGISTRY + "diagnostic"]
         with self.assertRaisesRegex(ConfigError, "Unlinked text callback"):
             self.walk(calls, self.site(DRAW)).tail(DRAW)
@@ -86,7 +104,7 @@ class TextLogs(unittest.TestCase):
     def test_deepen_never_shortens_a_recorded_route(self):
         walk = self.walk({"screen": (10, [DRAW]), DRAW: (100, [logs.LOG])})
         self.assertEqual(walk.deepen(("screen", DRAW), 5000), (("screen", DRAW), 5000))
-        self.assertEqual(walk.deepen(("screen", DRAW), 50), (("screen", DRAW, logs.LOG), 1136))
+        self.assertEqual(walk.deepen(("screen", DRAW), 50), (("screen", DRAW, logs.LOG), 180))
 
     def test_budget_keeps_named_and_ordinary_limits_apart(self):
         row = lambda total: dict(task="render", recorded=5000, total=total, chain=["xp_ffi::app::x::render"])

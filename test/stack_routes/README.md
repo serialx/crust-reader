@@ -361,15 +361,21 @@ the stored callbacks of the text provider, the SD font pool and the shaper.
 Each callback is bound by the source statement at the call. An unknown
 callback, a changed premise or an unknown recursion stops the audit.
 
-The deepest branch is not one of our log lines. When a font file cannot be
-opened, `SDCardManager::openFileForRead` prints a line to the serial port
-inside the open. A log line costs 288 B when `BoundedLog.cpp` supports its
+The deepest branch is a font file open. `HalStorage::openFontFile` opens the
+file without `SDCardManager::openFileForRead`, because that function prints
+its error at once. Our line for a failed open waits in the queue below a deep
+paint. A log line costs 288 B when `BoundedLog.cpp` supports its
 format, and the full legacy cost otherwise. That is the cost of a queued line.
 [LogHeadroom.h](../../lib/Logging/LogHeadroom.h) lets the logger write to the
 serial port only from a shallow call, and the audit checks that such a line
 stays below the ordinary limits. Nested OpenType lookups are
 charged once. Each further level of a font adds about 880 B, up to eight.
 Sort functions keep their own frame only.
+
+A frozen page record (`gray::prepare`) answers glyph requests from memory and
+refuses a text that needs a font file. Below it the walk leaves out font
+misses and companion fonts. The shaper can still open its font there, so that
+branch stays. Source premises check this rule.
 
 The replay totals use these endings. For the other recorded routes the audit
 writes `text-paint-stack.json` with the recorded value, the corrected total

@@ -3,6 +3,7 @@
 import json
 import re
 import settings_section
+import split_frames
 import updates_rebind
 from files_rebind import DELIVER, PAINT, SCREEN, additional_routes, rebind_files
 from functools import cache
@@ -309,7 +310,7 @@ def qualify(spec, functions, blocks, att, work, proof):
                one("ListBandPresentation::freezeResources("), *([record] if record in blocks else []), "xp_ui_plan_scene", callback, freeze, stamp]
     session = "<xp_ffi::app::epub::EpubSession>::"
     engine = "<xp_ui::reader::render::Engine>::"
-    direct = "<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct>>::paint_visual"
+    direct = split_frames.GLYPHS
     glyph = "xp_ffi::font_registry::glyph"
     old_font = "xp_ffi::font::lookup"
     bind("xp_font_lookup", "xp_ffi::font_sd::miss", "rust/crates/xp-ffi/src/font.rs:179, font_sd.rs:469")

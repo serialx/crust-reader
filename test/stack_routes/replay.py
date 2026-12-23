@@ -431,9 +431,15 @@ def shared_terminals(data, physical, frames, size, direct, walk=None):
 
     @cache
     def terminal(n):
+        if walk and n == text_logs.GRAY:
+            # The endings below do not know that this page record is frozen.
+            return walk.tail(n)
         if n in shared:
             endings = [walk.deepen(*pair) for pair in set(shared[n])] if walk else shared[n]
             return max(endings, key=lambda pair: size(pair[0]) + pair[1])
+        if walk and n == "xp_native_shape":
+            # Its caller xp_shape_visual can be inlined. No recorded route names the shaper.
+            return walk.tail(n)
         if n == "HalFile::~HalFile()":
             return (n,), physical["roots"]["HalFile::close()"]["returning"]["bytes"]
         if n.startswith("logPrintf("):

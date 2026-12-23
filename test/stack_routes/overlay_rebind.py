@@ -488,6 +488,7 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
         moved = re.search(r"mv\s+(s\d+),a6\b", active[:2200])
         painter = "<xp_ffi::app::epub::children::owned::Toolbar>::paint"
         indirect_owner = toolbar
+        shown = "xp_ffi::app::epub::children::toolbar_view::show"
         if painter in by_name and f"<{painter}>" in active:
             indirect_owner = painter
             assert moved
@@ -502,6 +503,17 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             call = re.search(r"jalr\s+a3\s*$", after, re.M)
             assert call and not re.search(r"\s\w+\s+a3,|\s(?:jal|jalr)\s+", after[:call.start()])
             dispatched = " ".join([moved[0], forwarded[0], saved[0], loaded[0], call[0]])
+        elif shown in by_name:
+            # toolbar_view.rs paints from its own step. The painter stays in a saved register until then.
+            indirect_owner = shown
+            assert moved
+            passed_on = re.search(r"mv\s+a5," + moved[1] + r"\n[^\n]*<" + re.escape(shown) + ">", active)
+            assert passed_on
+            assert not re.search(r"\s(?!s[whb]\s|b\w+\s)\w+\s+" + moved[1] + ",", active[moved.end():passed_on.start()])
+            body = blocks[shown]
+            call = re.search(r"jalr\s+a5\s*$", body, re.M)
+            assert call and not re.search(r"\s\w+\s+a5,|\s(?:jal|jalr)\s+", body[:call.start()])
+            dispatched = " ".join([moved[0], passed_on[0], call[0]])
         elif moved and moved[1] in ("s6", "s7") and re.search(r"jalr\s+s[45]\s*$", active, re.M):
             dispatched = saved_toolbar_dispatch(active)
         elif moved and re.search(r"jalr\s+a4\s*$", active, re.M):

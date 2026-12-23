@@ -217,9 +217,10 @@ def rebind_dimensions(name, steps):
         return
     i = steps.index(original)
     if steps[i - 1] == split_frames.PROBE and split_frames.DECODED in by_name:
-        proof.setdefault("split frames", {})[name] = [call_edge(steps[i - 1], split_frames.DECODED)]
-        steps.insert(i, split_frames.DECODED)
-        i += 1
+        path = [steps[i - 1], *(n for n in (split_frames.EXTRACT, split_frames.DECODED) if n in by_name)]
+        proof.setdefault("split frames", {})[name] = [call_edge(*step) for step in zip(path, path[1:])]
+        steps[i:i] = path[1:]
+        i += len(path) - 1
     probe = "xp_ffi::page_render::images::decode::probe"
     # The viewer and book probe share the borrowed decoder. When the
     # wrapper inlines, still charge the complete path through that frame.
@@ -259,19 +260,32 @@ def rebind_dimensions(name, steps):
     steps[i] = probe
 
 
+page_target = "xp_ffi::page_render::direct::paint_target"
+
+
+def follow_page_target(chain):
+    """The query of the native target ends before the page paint starts."""
+    query = "xp_ffi::page_render::direct::paint_request_current"
+    if page_target in by_name and query in chain:
+        i = chain.index(query) + 1
+        if i < len(chain) and chain[i] not in (page_target, "xp_native_render_target"):
+            chain.insert(i, page_target)
+
+
 def page_painter(steps, i):
     # The buffered Text Settings preview was the last C3 user of xp_page_paint.
     # Check the live predecessor even before rebinding the frozen route prefix.
     if steps[i] != "xp_page_paint" or steps[i] in by_name:
         return steps[i]
     if steps[i-2].startswith("DefinitionPayload::drawBody("):
-        return "xp_ffi::page_render::direct::paint_request_current"
+        return page_target if page_target in by_name else "xp_ffi::page_render::direct::paint_request_current"
     assert steps[i-2].startswith("ClipSelectionActivity::rustResources(")
     return "xp_ffi::page_render::direct::record"
 
 
 for name, row in spec["routes"].items():
     steps = row["segments"]
+    follow_page_target(steps)
     rebind_sd_prewarm(name, steps)
     rebind_dimensions(name, steps)
     if inflate in steps and inflate not in by_name:
@@ -659,6 +673,7 @@ for original, checked, patch in (
         for label, row in expected["routes"].items():
             chain = row["segments"]
             original = original_routes[label]["segments"]
+            follow_page_target(chain)
             if label in proof.get("merged TOC drop", {}):
                 chain[chain.index(toc_drop)] = proof["merged TOC drop"][label]["callee"]["name"]
             if not native_catalog and any(n.startswith("PluginCatalogActivity::downloadBook(") for n in chain):
@@ -970,6 +985,7 @@ for row in spec["routes"].values():
             definition_body, "<xp_ffi::app::epub::page_view::View>::paint",
             "xp_ffi::page_render::direct::paint_current",
             "xp_ffi::page_render::direct::paint_request_current"]
+        follow_page_target(chain)
     elif "xp_native_draw_pixels" in chain:
         chain[i:chain.index("xp_native_draw_pixels")+1] = [
             definition_body, "xp_ffi::app::text_paint::paint", "xp_ffi::app::text_paint::draw",
@@ -1251,6 +1267,10 @@ for name, row in spec["routes"].items():
     steps[i:end] = dispatch
     proof.setdefault("UC8279d resident source", {})[name] = [
         instruction_edge(a, b) for a, b in zip(dispatch, dispatch[1:])]
+# toolbar_view.rs keeps the scene layout in its own step, off the scene paint.
+toolbar_step = "xp_ffi::app::epub::children::toolbar_view::record"
+if toolbar_step not in by_name:
+    toolbar_step = toolbar + "paint"
 extracted = {
     "xp_display_execute": (
         "xp_ffi::display::uc8279_x3::execute" + bus_type,
@@ -1263,7 +1283,7 @@ extracted = {
         image_decode + "render_into", bitmap_codecs | {"xp_ffi::page_render::images::jpeg::render"}
     ),
     image_decode + "render_into": (image_decode + "render_bitmap", bitmap_codecs),
-    toolbar + "render": (toolbar + "paint", {"xp_ui::list::view_rows", "<xp_ffi::app::epub::children::physical::Physical>::sample_theme"}),
+    toolbar + "render": (toolbar_step, {"xp_ui::list::view_rows", "<xp_ffi::app::epub::children::physical::Physical>::sample_theme"}),
     session + "loop_reader": (session + "loop_prewarm", {"xp_ffi::page_render::direct::paint_current"}),
     session + "draw_clipping_highlights": (session + "visit_highlights", {session + "find_clipping", session + "clipping_row", "<xp_ffi::app::epub::page_view::View>::word_font"}),
 }

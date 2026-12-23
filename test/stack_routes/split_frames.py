@@ -20,7 +20,9 @@ HELPERS = {
                                     "book_initial_position"),
 }
 HELPERS = {a: tuple(EPUB + b for b in names) for a, names in HELPERS.items()}
-HELPERS[PROBE] = tuple(IMAGE + n for n in ("resolve", "cache_path", "dimensions", "extract", "decoded_size"))
+STEPS = ("resolve", "cache_path", "dimensions", "extract", "decoded_size")
+HELPERS[PROBE] = tuple(IMAGE + n for n in (*STEPS, "locate", "extract_missing"))
+HELPERS[IMAGE + "locate"] = HELPERS[IMAGE + "extract_missing"] = tuple(IMAGE + n for n in STEPS)
 HELPERS[BANDS + "FrozenPage>::prepare"] = tuple(
     BANDS + n for n in ("FrozenBands>::drawable", "FrozenBands>::load_images", "FrozenPage>::prepare_body"))
 HELPERS[BANDS + "FrozenPage>::prepare_body"] = tuple(
@@ -35,6 +37,14 @@ SIBLINGS = {
 RENDERER = "::<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct>>"
 PAGE_STEPS = tuple("xp_core::page::render::" + n + RENDERER for n in ("draw_ruby", "decorate", "border"))
 
+# page_render.rs paint_visual() has two steps now. Only the second one paints.
+PAINTER = "<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct>>::paint_"
+VISUAL, GLYPHS = PAINTER + "visual", PAINTER + "glyphs"
+TEXT = "<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct> as xp_core::page::render::Canvas>::text"
+HELPERS[TEXT] = ("xp_core::textm::native::with_font_visual::<(), " + TEXT + "::{closure#0}>::{closure#0}",)
+HELPERS["xp_ffi::font_sd::load_face"] = (
+    "<xp_core::sdfont::parser::ParsedFont>::load::<xp_core::sdfont::io::Reader<xp_ffi::font_sd::Physical>>",)
+
 # HalStorage.cpp openFontFile() opens the card font without the SDK wrapper,
 # because that wrapper prints its line at once.
 FONT_FILE = "xp_native_sd_file_open"
@@ -44,6 +54,7 @@ FONT_OPEN = "HalStorage::openFontFile(char const*, HalFile&)"
 
 # audit.py inserts this step before it resolves the decoder's older name.
 DECODED = IMAGE + "decoded_size"
+EXTRACT = IMAGE + "extract_missing"
 
 
 def rebind(routes, by_name, edge, proof):
@@ -63,6 +74,8 @@ def rebind(routes, by_name, edge, proof):
 
     for label, route in routes.items():
         chain = route["segments"]
+        if VISUAL not in by_name and GLYPHS in by_name:
+            chain[:] = [n.replace(VISUAL, GLYPHS) for n in chain]
         i = 1
         while i < len(chain):
             a, b = chain[i - 1], chain[i]

@@ -63,6 +63,16 @@ class SplitFrames(unittest.TestCase):
         self.assertEqual(self.rebind(recorded, calls=calls), recorded)
         self.assertEqual(self.edges, [])
 
+    def test_page_text_names_its_painting_step(self):
+        glyphs, visual, text = split.GLYPHS, split.VISUAL, split.TEXT
+        closure, = split.HELPERS[text]
+        calls = {text: [closure], closure: [glyphs], glyphs: ["glyph"], "glyph": []}
+        self.assertEqual(self.rebind([text, visual, "glyph"], calls=calls), [text, closure, glyphs, "glyph"])
+        self.edges.clear()
+        calls = {text: [visual], visual: ["glyph"], "glyph": []}
+        self.assertEqual(self.rebind([text, visual, "glyph"], calls=calls), [text, visual, "glyph"])
+        self.assertEqual(self.edges, [])
+
 
 if __name__ == "__main__":
     unittest.main()

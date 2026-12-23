@@ -2116,5 +2116,11 @@
     "targets": [
       "xp_ffi::ota::image_chunk"
     ]
+  },
+  "xp_ffi::app::epub::children::toolbar_view::show": {
+    "source": "rust/crates/xp-ffi/src/app/epub/children/toolbar_view.rs:332",
+    "targets": [
+      "<xp_ffi::app::epub::EpubSession>::render_overlay::{closure#0}"
+    ]
   }
 }

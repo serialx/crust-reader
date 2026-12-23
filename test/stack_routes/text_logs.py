@@ -23,8 +23,27 @@ ANON = "(anonymous namespace)::"
 # as an argument.
 STYLE = "<xp_core::sdfont::pool::Cache>::prewarm_style"
 RESIDENT = "<xp_core::sdfont::pool::Resident>::"
+PLAN = "xp_ffi::page_render::gray::"
 KERNING = ((STYLE, RESIDENT + "build_kern"), (STYLE, RESIDENT + "load_ligatures"))
+# gray::prepare records a page that a scan has prepared. Its provider answers
+# from memory, and its renderer refuses a text that needs more.
+GRAY, SERVICES = PLAN + "prepare", "xp_ffi::page_render::direct::"
+GRAY_PROVIDER = tuple((None, REGISTRY + n) for n in ("glyph", "coverage", "kern", "prewarm", "diagnostic"))
+GRAY_COMPANION = (("xp_ffi::font_registry::companion", "xp_sd_font_variant"),)
+GRAY_RENDERER = ((None, SERVICES + "miss"), (None, RUNTIME + "miss"), (None, SD + "resident"),
+                 (None, "<xp_ffi::font_registry::Owner>::ensure"))
+GRAY_EDGES = GRAY_PROVIDER + GRAY_COMPANION + GRAY_RENDERER
 PREMISES = (
+    ("rust/crates/xp-ffi/src/page_render/gray.rs",
+     r"\|\| t\.scanning != 0\s+{\s+return;.*family,\s+glyph,\s+coverage,\s+kern,\s+prewarm,.*diagnostic: None,"
+     r".*direct::record\((?:\s*[^,]+,){3}\s*super::Recording::Gray\(plan\),", None, GRAY_PROVIDER),
+    ("rust/crates/xp-ffi/src/page_render/gray.rs",
+     r"fn companion\((?:(?!\n}).)*?get\(r\.provider\.context, id, 0\)", None, GRAY_COMPANION),
+    ("rust/crates/xp-ffi/src/page_render.rs",
+     r"Some\(Recording::Gray\(plan\)\) = self\.recording\.as_mut\(\) {\s+plan\.reject_item\(\);\s+return None;\s+}"
+     r"\s+self\.services\s+\.resident\(.*textm::draw::walk_pair\((?:(?!textm::draw::walk_pair).)*?plan\.add\("
+     r"(?:(?!textm::draw::walk_pair).)*?\);\s+return;\s+}\s+textm::draw::walk_pair\("
+     r".*requested != section && !self\.engine\.exists\(requested\) {(?:(?!}).)*return section;", None, GRAY_RENDERER),
     # A paint lends the open run to the text fitter, never the app services.
     ("rust/crates/xp-ffi/src/app/text_paint.rs", r"services: Measure::Run\(&run\)", "Measure::Resources",
      ((None, "<xp_ffi::app::abi::Resources>::text_width"),)),
@@ -78,6 +97,7 @@ BINDINGS = (
     ("sdfont/parser.rs", r"\.free_resident\)\(", FREE),
     ("sdfont/parser.rs", r"\.free_styles\)\(", FREE_STYLES),
     ("sdfont/parser.rs", r"allocator\.styles\)\(", STYLES),
+    ("sdfont/owner.rs", r"\(allocator\.styles\)\(", STYLES),  # Control owns &MEMORY, font_registry.rs.
     ("sdfont/owner.rs", r"\.free_styles\)\(", FREE_STYLES),
     ("sdfont/owner.rs", r"free_owner\(", FREE_STYLES),
     ("sdfont/catalog_storage.rs", r"memory\.styles\)\(", STYLES),
@@ -85,12 +105,14 @@ BINDINGS = (
     ("font/registry.rs", r"self\.get\)\(", ()),  # An array read in sdfont/catalog.rs.
     # The one text provider is font_registry.rs xp_font_registry_provider.
     ("textm/native.rs", r"diagnostic\(self\.context, event", (REGISTRY + "diagnostic",)),
-    ("textm/native.rs", r"provider\.family\)\(", (REGISTRY + "family",)),
-    ("textm/native.rs", r"provider\.companion\?\)\(", (REGISTRY + "companion",)),
-    ("textm/native.rs", r"provider\.prewarm\)\(", (REGISTRY + "prewarm",)),
-    ("textm/native.rs", r"p\.glyph\)\(", (REGISTRY + "glyph",)),
-    ("textm/native.rs", r"p\.coverage\)\(", (REGISTRY + "coverage",)),
-    ("textm/native.rs", r"p\.kern\)\(", (REGISTRY + "kern",)),
+    ("textm/native.rs", r"provider\.family\)\(", (REGISTRY + "family", PLAN + "family")),
+    ("textm/native.rs", r"provider\.companion\?\)\(", (REGISTRY + "companion", PLAN + "companion")),
+    ("textm/native.rs", r"provider\.prewarm\)\(", (REGISTRY + "prewarm", PLAN + "prewarm")),
+    ("textm/native.rs", r"p\.glyph\)\(", (REGISTRY + "glyph", PLAN + "glyph")),
+    ("textm/native.rs", r"p\.coverage\)\(", (REGISTRY + "coverage", PLAN + "coverage")),
+    ("textm/native.rs", r"p\.kern\)\(", (REGISTRY + "kern", PLAN + "kern")),
+    ("page_render/gray.rs", r"\(r\.provider\.family\)\(", (REGISTRY + "family",)),
+    ("page_render/gray.rs", r"get\(r\.provider\.context|r\.provider \.companion", (REGISTRY + "companion",)),
     ("textm/native.rs", r"provider\.bidi_acquire\)\(", (REGISTRY + "acquire_bidi",)),
     ("textm/native.rs", r"provider\.bidi_release\)\(", ()),  # Clears one flag.
     # Glyph callbacks of the three paint contexts.
@@ -185,7 +207,9 @@ class Walk:
             text = (self.root / path).read_text()
             require(re.search(needed, text, re.S) and not (absent and absent in text), f"Review text paint premise: {path}")
             for a, b in edges:
-                require(b in self.frames and (a is None or b in self.direct[a]), f"Missing text paint edge {a} -> {b}")
+                # The optimizer can remove a provider function that no paint reaches.
+                known = b in self.frames and (a is None or b in self.direct[a])
+                require(known or edges in (GRAY_PROVIDER, GRAY_COMPANION), f"Missing text paint edge {a} -> {b}")
             never.update(edges)
         return never
 
@@ -229,11 +253,11 @@ class Walk:
         self.bound[n] = found
         return found
 
-    def children(self, n, kern=False):
+    def children(self, n, kern=False, gray=False):
         out = set(self.direct[n]) - {n}
         for names in self.callbacks(n).values():
             out.update(names or ())
-        never = self.never - set(KERNING) if kern else self.never
+        never = self.never - set(KERNING if kern else ()) - set(() if gray else GRAY_EDGES)
         out = {c for c in out if not {(None, c), (n, c)} & never}
         if n.startswith(NESTED[0]):
             out = {c for c in out if not c.startswith(NESTED[1])}
@@ -293,21 +317,21 @@ class Walk:
         return row["frame"] + max((self.physical_tail(c) for c in row["callees"] if not c.startswith(FATAL)), default=0)
 
     @cache
-    def tail(self, n, kern=False):
+    def tail(self, n, kern=False, gray=False):
         """Return the deepest chain from n, and what it uses beyond its frames."""
         if n in self.physical:
             return (n,), self.physical_tail(n) - self.frames.get(n, 0)
         if n.startswith(SORT):
             return (n,), 0
         require(n not in self.active, f"Recursive text route at {n}: {self.active}")
-        kern = kern or n == SD + "prewarm"
+        kern, gray = kern or n == SD + "prewarm", gray or n == GRAY
         self.active.append(n)
         best = (n,), 0
-        for child in sorted(self.children(n, kern)):
+        for child in sorted(self.children(n, kern, gray)):
             if child == LOG:
                 chain, extra = (LOG,), self.log_cost(n) - self.frames[LOG]
             else:
-                chain, extra = self.tail(child, kern)
+                chain, extra = self.tail(child, kern, gray)
             route = (n, *chain), extra
             if self.cost(*route) > self.cost(*best):
                 best = route
@@ -325,7 +349,7 @@ class Walk:
         best = tuple(chain), extra
         for i, n in enumerate(chain):
             if n.startswith(TEXT) and n in self.frames:
-                tail, more = self.tail(n, SD + "prewarm" in chain[:i])
+                tail, more = self.tail(n, SD + "prewarm" in chain[:i], GRAY in chain[:i])
                 route = (*chain[:i], *tail), more
                 if self.cost(*route) > self.cost(*best):
                     best = route

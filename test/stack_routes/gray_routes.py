@@ -4,6 +4,7 @@ from functools import cache
 from pathlib import Path
 
 from graph_inventory import graph
+from split_frames import GLYPHS
 
 
 def qualify(work, routes, functions, blocks, edge):
@@ -67,7 +68,7 @@ def qualify(work, routes, functions, blocks, edge):
     replay_bytes, replay_path = pure(replay)
     # New successful glyph storage is inlined in the page text emitter or
     # called from it. Its independent bitmap lookup has no physical callbacks.
-    parent = "<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct>>::paint_visual"
+    parent = GLYPHS
     emit, = [n for n in callees[parent] if any(c.endswith("GrayPlan>::add_packed") for c in callees[n])]
     proof["links"].append(edge(parent, emit))
     lookup = "<xp_core::glyph::source::BitmapSource>::resolve_record"

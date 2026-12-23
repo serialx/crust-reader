@@ -99,6 +99,19 @@ class TextLogs(unittest.TestCase):
         # A chain that starts in the prewarm keeps that argument.
         self.assertEqual(walk.deepen((logs.SD + "prewarm", logs.STYLE), 0)[0][-1], kern)
 
+    def test_a_frozen_page_record_has_no_font_miss(self):
+        miss = logs.RUNTIME + "miss"
+        calls = {"screen": (10, [DRAW, logs.GRAY]), logs.GRAY: (8, [DRAW]), DRAW: (100, [miss, "shape"]),
+                 miss: (700, []), "shape": (300, [])}
+        walk = self.walk(calls)
+        walk.never = set(logs.GRAY_EDGES)
+        self.assertEqual(walk.total(DRAW), 800)
+        self.assertEqual(walk.total(logs.GRAY), 408)
+        # The caller still pays for the paint that scans.
+        self.assertEqual(walk.total("screen"), 810)
+        self.assertEqual(walk.deepen((logs.GRAY, DRAW), 0)[0], (logs.GRAY, DRAW, "shape"))
+        self.assertEqual(walk.deepen(("screen", DRAW), 0)[0], ("screen", DRAW, miss))
+
     def test_recursion_needs_a_level_count(self):
         calls = {DRAW: (100, ["loop"]), "loop": (32, ["loop"])}
         with self.assertRaisesRegex(ConfigError, "Unbounded text recursion"):
@@ -140,6 +153,10 @@ class Tree(unittest.TestCase):
             return walk.premises()
 
         self.assertIn(logs.KERNING[0], read())
+        # No other premise removes the edges of a frozen page record.
+        edges = [edge for *_, rows in logs.PREMISES for edge in rows]
+        for edge in logs.GRAY_EDGES:
+            self.assertEqual(edges.count(edge), 1, edge)
         original = Path.read_text
         for path, *_ in logs.PREMISES:
             changed = lambda file, *a, **k: "" if str(file).endswith(path) else original(file, *a, **k)

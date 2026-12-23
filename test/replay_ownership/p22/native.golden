@@ -1,0 +1,437 @@
+screen 0: visitor, one capture, repeat capture
+   publish 0: -> words [- 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 rows #975cace8 drop-page free 7920 free lent -> words [- 0 - 255 - 255]
+   capture 0: capture words 0 '' 00 new prepare-first new 7920 captured held 0 -> words [- 0 - 255 - 255]
+   prepare 0: ready -> words [- 0 - 255 - 255]
+   read 0: bands #975cace8 -> words [- 0 - 255 - 255]
+   release 0: kept -> words [- 0 - 255 - 255]
+   drop 0: drop-page free 7920 free -> words [- 0 - 255 - 255]
+   capture 1: capture words 1 '' 00 new new prepare-first new 7920 captured held repeat 0 -> words [- 0 - 255 - 255]
+   release 0: release-pixels free 7920 released -> words [- 0 - 255 - 255]
+   expire 0: -> words [- 0 - 255 - 255]
+   live 0: capture words 0 '' 00 expired refused -> words [- 0 - 255 - 255]
+   prepare 0: prepare-again new 7920 ready -> words [- 0 - 255 - 255]
+   read 0: prepare-again bands #975cace8 -> words [- 0 - 255 - 255]
+   end: drop-page free 7920 free free
+screen 1: visitor, one capture, repeat capture
+   publish 1: -> definition [- 0 - 255 - 255]
+   live 0: capture definition 0 'Looking up' 731 new prepare-first new 7920 rows #20067ce8 drop-page free 7920 free lent -> definition [- 0 - 255 - 255]
+   capture 0: capture definition 0 'Looking up' 731 new prepare-first new 7920 captured held 0 -> definition [- 0 - 255 - 255]
+   prepare 0: ready -> definition [- 0 - 255 - 255]
+   read 0: bands #20067ce8 -> definition [- 0 - 255 - 255]
+   release 0: kept -> definition [- 0 - 255 - 255]
+   drop 0: drop-page free 7920 free -> definition [- 0 - 255 - 255]
+   capture 1: capture definition 1 'Looking up' 731 new new prepare-first new 7920 captured held repeat 0 -> definition [- 0 - 255 - 255]
+   release 0: release-pixels free 7920 released -> definition [- 0 - 255 - 255]
+   expire 1: -> definition [- 0 - 255 - 255]
+   live 0: capture definition 0 'Looking up' 731 expired refused -> definition [- 0 - 255 - 255]
+   prepare 0: prepare-again new 7920 ready -> definition [- 0 - 255 - 255]
+   read 0: prepare-again bands #20067ce8 -> definition [- 0 - 255 - 255]
+   end: drop-page free 7920 free free
+screen 2: visitor, one capture, repeat capture
+   publish 2: -> lookup [- 0 - 255 - 255]
+   live 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 rows #e0258ce8 drop-page free 7920 free lent -> lookup [- 0 - 255 - 255]
+   capture 0: labels - 255 - 255 capture lookup 0 'Looking up' 731 new prepare-first new 7920 captured held 0 -> lookup [- 0 - 255 - 255]
+   prepare 0: ready -> lookup [- 0 - 255 - 255]
+   read 0: bands #e0258ce8 -> lookup [- 0 - 255 - 255]
+   release 0: kept -> lookup [- 0 - 255 - 255]
+   drop 0: drop-page free 7920 free -> lookup [- 0 - 255 - 255]
+   capture 1: labels - 255 - 255 capture lookup 1 'Looking up' 731 new new prepare-first new 7920 captured held repeat 0 -> lookup [- 0 - 255 - 255]
+   release 0: release-pixels free 7920 released -> lookup [- 0 - 255 - 255]
+   expire 2: -> lookup [- 0 - 255 - 255]
+   live 0: capture lookup 0 'Looking up' 731 expired refused -> lookup [- 0 - 255 - 255]
+   prepare 0: prepare-again new 7920 ready -> lookup [- 0 - 255 - 255]
+   read 0: prepare-again bands #e0258ce8 -> lookup [- 0 - 255 - 255]
+   end: drop-page free 7920 free free
+screen 3: visitor, one capture, repeat capture
+   publish 3: -> hidden [- 0 - 255 - 255]
+   live 0: capture hidden 0 '' 731 new prepare-first new 7920 rows #115b9018 drop-page free 7920 free lent -> hidden [- 0 - 255 - 255]
+   capture 0: labels - 255 - 255 capture hidden 0 '' 731 new prepare-first new 7920 captured held 0 -> hidden [- 0 - 255 - 255]
+   prepare 0: ready -> hidden [- 0 - 255 - 255]
+   read 0: bands #115b9018 -> hidden [- 0 - 255 - 255]
+   release 0: kept -> hidden [- 0 - 255 - 255]
+   drop 0: drop-page free 7920 free -> hidden [- 0 - 255 - 255]
+   capture 1: labels - 255 - 255 capture hidden 1 '' 731 new new prepare-first new 7920 captured held repeat 0 -> hidden [- 0 - 255 - 255]
+   release 0: release-pixels free 7920 released -> hidden [- 0 - 255 - 255]
+   expire 3: -> hidden [- 0 - 255 - 255]
+   live 0: capture hidden 0 '' 731 expired refused -> hidden [- 0 - 255 - 255]
+   prepare 0: prepare-again new 7920 ready -> hidden [- 0 - 255 - 255]
+   read 0: prepare-again bands #115b9018 -> hidden [- 0 - 255 - 255]
+   end: drop-page free 7920 free free
+screen 4: visitor, one capture, repeat capture
+   publish 4: -> footnote [- 0 - 255 - 255]
+   live 0: capture footnote 0 '' 00 new prepare-first new 7920 rows #3e296ce8 drop-page free 7920 free lent -> footnote [- 0 - 255 - 255]
+   capture 0: capture footnote 0 '' 00 new prepare-first new 7920 captured held 0 -> footnote [- 0 - 255 - 255]
+   prepare 0: ready -> footnote [- 0 - 255 - 255]
+   read 0: bands #3e296ce8 -> footnote [- 0 - 255 - 255]
+   release 0: kept -> footnote [- 0 - 255 - 255]
+   drop 0: drop-page free 7920 free -> footnote [- 0 - 255 - 255]
+   capture 1: capture footnote 1 '' 00 new new prepare-first new 7920 captured held repeat 0 -> footnote [- 0 - 255 - 255]
+   release 0: release-pixels free 7920 released -> footnote [- 0 - 255 - 255]
+   expire 4: -> footnote [- 0 - 255 - 255]
+   live 0: capture footnote 0 '' 00 expired refused -> footnote [- 0 - 255 - 255]
+   prepare 0: prepare-again new 7920 ready -> footnote [- 0 - 255 - 255]
+   read 0: prepare-again bands #3e296ce8 -> footnote [- 0 - 255 - 255]
+   end: drop-page free 7920 free free
+screen 5: visitor, one capture, repeat capture
+   publish 5: -> bare [- 0 - 255 - 255]
+   live 0: capture bare 0 'Looking up' 731 new prepare-first new 7920 rows #52567018 drop-page free 7920 free lent -> bare [- 0 - 255 - 255]
+   capture 0: labels - 255 - 255 capture bare 0 'Looking up' 731 new prepare-first new 7920 captured held 0 -> bare [- 0 - 255 - 255]
+   prepare 0: ready -> bare [- 0 - 255 - 255]
+   read 0: bands #52567018 -> bare [- 0 - 255 - 255]
+   release 0: kept -> bare [- 0 - 255 - 255]
+   drop 0: drop-page free 7920 free -> bare [- 0 - 255 - 255]
+   capture 1: labels - 255 - 255 capture bare 1 'Looking up' 731 new prepare-first new 7920 captured held repeat 0 -> bare [- 0 - 255 - 255]
+   release 0: release-pixels free 7920 released -> bare [- 0 - 255 - 255]
+   expire 5: -> bare [- 0 - 255 - 255]
+   live 0: capture bare 0 'Looking up' 731 expired refused -> bare [- 0 - 255 - 255]
+   prepare 0: prepare-again new 7920 ready -> bare [- 0 - 255 - 255]
+   read 0: prepare-again bands #52567018 -> bare [- 0 - 255 - 255]
+   end: drop-page free 7920 free
+dialog over words: visitor, captures, close
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #5c7c665a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   capture 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new captured held 1000 -> words [error 0 - 255 - 255]
+   read 0: bands #5c7c665a -> words [error 0 - 255 - 255]
+   capture 1: capture words 1 '' 00 new new prepare-first new 7920 new prepare-again new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new new new free free 7920 free drop-page free 7920 free free captured held repeat 1000 -> words [error 0 - 255 - 255]
+   release 0: free free 7920 free release-pixels free 7920 released -> words [error 0 - 255 - 255]
+   read 0: prepare-again new 7920 new target 0 new 7920 dialog-saved #a57b4be over 0 hints 0 turned 0 new bands #5c7c665a -> words [error 0 - 255 - 255]
+   retire 0: -> words [error 0 - 255 - 255]
+   forget 0: -> none [error 0 - 255 - 255]
+   end: free free free free 7920 free drop-page free 7920 free free free
+dialog over a definition: the definition forgets it
+   publish 1: -> definition [- 0 - 255 - 255]
+   options 0: capture definition 0 'Looking up' 731 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #90126a6a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> definition [error 0 - 255 - 255]
+   live 0: capture definition 0 'Looking up' 731 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #90126a6a free free 7920 free drop-page free 7920 free free lent -> definition [error 0 - 255 - 255]
+   retire 1: -> definition [error 0 - 255 - 255]
+   live 0: capture definition 0 'Looking up' 731 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #90126a6a free free 7920 free drop-page free 7920 free free lent -> definition [error 0 - 255 - 255]
+   retire 0: -> none [error 0 - 255 - 255]
+   live 0: -> none [error 0 - 255 - 255]
+   end:
+dialog without a definition below
+   publish 0: -> words [- 0 - 255 - 255]
+   options 2: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #5c7c665a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   retire 2: -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   end:
+dialog: the page is captured once and never wrapped twice
+   publish 0: -> words [- 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #eed19ace over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #dcb3959 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 0 - 255 - 255]
+   move 1: -> words [long 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #24bf0885 over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #f82985da detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 7 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #5c7c665a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #24bf0885 over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #f82985da detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 7 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #24bf0885 over 0 hints 0 turned 0 new rows #f82985da free free 7920 free drop-page free 7920 free free lent -> words [long 7 - 255 - 255]
+   end:
+dialog: saved labels survive the widget
+   publish 0: -> words [- 0 - 255 - 255]
+   move 1: -> words [- 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #24bf0885 over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #f82985da detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 7 - 255 - 255]
+   capture 1: capture words 1 '' 00 new new prepare-first new 7920 new prepare-again new target 0 new 7920 dialog-live #24bf0885 over 0 hints 0 turned 0 new new new captured held repeat 1000 -> words [long 7 - 255 - 255]
+   release 0: free free 7920 free release-pixels free 7920 released -> words [long 7 - 255 - 255]
+   edit 1: -> words [long 7 - 255 - 255]
+   move 1: -> words [long 7 - 255 - 255]
+   read 0: prepare-again new 7920 new target 0 new 7920 dialog-saved #24bf0885 over 0 hints 0 turned 0 new bands #f82985da -> words [long 7 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #b42cfe5b over 0 hints 0 turned 0 new rows #dbc2a396 free free 7920 free drop-page free 7920 free free lent -> words [long 7 - 255 - 255]
+   end: free free free free 7920 free drop-page free 7920 free free free
+dialog: a moved highlight is not displayed before its update
+   publish 0: -> words [- 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #eed19ace over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #dcb3959 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 0 - 255 - 255]
+   move 1: -> words [long 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #c2f73e41 over 0 hints 0 turned 0 new rows #37226f7a free free 7920 free drop-page free 7920 free free lent -> words [long 0 - 255 - 255]
+   capture 1: capture words 1 '' 00 new new prepare-first new 7920 new prepare-again new target 0 new 7920 dialog-live #c2f73e41 over 0 hints 0 turned 0 new new new captured held repeat 1000 -> words [long 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #24bf0885 over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #f82985da detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 7 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #24bf0885 over 0 hints 0 turned 0 new rows #f82985da free free 7920 free drop-page free 7920 free free lent -> words [long 7 - 255 - 255]
+   end: free free free free 7920 free drop-page free 7920 free free free
+dialog: hints changed between display and replay
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #5c7c665a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 2 turned 0 new rows #306e12ca free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   capture 1: capture words 1 '' 00 new new prepare-first new 7920 new prepare-again new target 0 new 7920 dialog-live #a57b4be over 0 hints 2 turned 0 new new new captured held repeat 1000 -> words [error 0 - 255 - 255]
+   release 0: free free 7920 free release-pixels free 7920 released -> words [error 0 - 255 - 255]
+   prepare 0: prepare-again new 7920 new target 0 new 7920 dialog-saved #a57b4be over 0 hints 0 turned 0 new ready -> words [error 0 - 255 - 255]
+   read 0: bands #5c7c665a -> words [error 0 - 255 - 255]
+   end: free free free free 7920 free drop-page free 7920 free free free
+dialog: turned screen
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 3 new 7920 dialog-live #a57b4be over 0 hints 0 turned 3 new target 3 new 7920 install geometry error refresh panel #1472e332 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   capture 1: capture words 1 '' 00 new new prepare-first new 7920 new prepare-again new target 3 new 7920 dialog-live #a57b4be over 0 hints 0 turned 3 new new new captured held repeat 1000 -> words [error 0 - 255 - 255]
+   release 0: free free 7920 free release-pixels free 7920 released -> words [error 0 - 255 - 255]
+   read 0: prepare-again new 7920 new target 3 new 7920 dialog-saved #a57b4be over 0 hints 0 turned 3 new bands #1472e332 -> words [error 0 - 255 - 255]
+   end: free free free free 7920 free drop-page free 7920 free free free
+dialog: inverted panel
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #8cb076a6 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   end:
+dialog: owner is another screen
+   options 0: kept -> none
+   publish 2: -> lookup [- 0 - 255 - 255]
+   options 0: kept -> lookup [- 0 - 255 - 255]
+   publish 4: -> footnote [- 0 - 255 - 255]
+   options 0: kept -> footnote [- 0 - 255 - 255]
+   foreign 0: -> foreign [- 0 - 255 - 255]
+   options 0: kept -> foreign [- 0 - 255 - 255]
+   end:
+dialog: only the definition may supply the page
+   publish 0: -> words [- 0 - 255 - 255]
+   options 4: kept -> words [- 0 - 255 - 255]
+   options 6: kept -> words [- 0 - 255 - 255]
+   publish 1: -> definition [- 0 - 255 - 255]
+   options 6: kept -> definition [- 0 - 255 - 255]
+   options 4: capture definition 0 'Looking up' 731 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #90126a6a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> definition [error 0 - 255 - 255]
+   end:
+dialog: not over an overlay
+   publish 0: -> words [- 0 - 255 - 255]
+   cover 0: -> overlay over words [- 0 - 255 - 255]
+   options 0: kept -> overlay over words [- 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 rows #975cace8 drop-page free 7920 free lent -> overlay over words [- 0 - 255 - 255]
+   cover 1: drop-overlay -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #5c7c665a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   cover 0: -> overlay over words [error 0 - 255 - 255]
+   retire 0: -> overlay over words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> overlay over words [error 0 - 255 - 255]
+   end: drop-overlay
+dialog: after a navigation handoff
+   publish 0: -> words [- 0 - 255 - 255]
+   cover 2: -> overlay over none origin [- 0 - 255 - 255]
+   options 0: kept -> overlay over none origin [- 0 - 255 - 255]
+   publish 0: drop-overlay -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #5c7c665a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   end:
+dialog: retired under an overlay
+   publish 1: -> definition [- 0 - 255 - 255]
+   options 0: capture definition 0 'Looking up' 731 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #90126a6a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> definition [error 0 - 255 - 255]
+   cover 0: -> overlay over definition [error 0 - 255 - 255]
+   retire 0: drop-overlay -> none [error 0 - 255 - 255]
+   live 0: -> none [error 0 - 255 - 255]
+   cover 1: -> none [error 0 - 255 - 255]
+   end:
+rollback: expired page, then a good one
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 expired kept -> words [- 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 rows #975cace8 drop-page free 7920 free lent -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #5c7c665a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 expired kept -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   end:
+rollback: page raster
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first drop-page free kept -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #5c7c665a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first drop-page free kept -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   end:
+rollback: changed font generation
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #5c7c665a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #eed19ace over 0 hints 0 turned 0 free 7920 free drop-page free 7920 free free kept -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 free 7920 free drop-page free 7920 free free refused -> words [error 0 - 255 - 255]
+   end:
+rollback: display source
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #5c7c665a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #eed19ace over 0 hints 0 turned 0 new target 0 new 7920 no-install free 7920 free free 7920 free drop-page free 7920 free free kept -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #eed19ace over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #dcb3959 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 0 - 255 - 255]
+   end:
+rollback: messages own the page
+   publish 2: -> lookup [- 0 - 255 - 255]
+   options 8: capture lookup 0 'Looking up' 731 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #7242518a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> lookup [error 0 - 255 - 255]
+   live 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #7242518a free free 7920 free drop-page free 7920 free free lent -> lookup [error 0 - 255 - 255]
+   options 9: capture lookup 0 'Looking up' 731 new prepare-first new 7920 new new target 0 new 7920 dialog-live #eed19ace over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #6b795cc1 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> lookup [long 0 - 255 - 255]
+   publish 2: -> lookup [- 0 - 255 - 255]
+   message 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 action #e0258ce8 refresh drop-page free 7920 free drawn -> lookup [- 0 Note 255 - 255]
+   options 8: kept -> lookup [- 0 Note 255 - 255]
+   live 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 rows #e0258ce8 drop-page free 7920 free lent -> lookup [- 0 Note 255 - 255]
+   end:
+rollback: strip under the recorded dialog
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 free free 7920 free drop-page free 7920 free free kept -> words [- 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 rows #975cace8 drop-page free 7920 free lent -> words [- 0 - 255 - 255]
+   end:
+rollback: renderer draws into a strip
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 free drop-page free 7920 free free kept -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #5c7c665a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 free drop-page free 7920 free free kept -> words [error 0 - 255 - 255]
+   end:
+rollback: no memory at all
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #5c7c665a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new denied kept -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   capture 1: capture words 1 '' 00 new new prepare-first new 7920 new prepare-again new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new new new captured held repeat 1000 -> words [error 0 - 255 - 255]
+   end: free free free free 7920 free drop-page free 7920 free free free
+rollback: closed model
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #5c7c665a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   expire 0: -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 expired kept -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 expired refused -> words [error 0 - 255 - 255]
+   capture 1: capture words 1 '' 00 expired refused empty 0 -> words [error 0 - 255 - 255]
+   end:
+changed page
+   publish 1: -> definition [- 0 - 255 - 255]
+   capture 1: capture definition 1 'Looking up' 731 new new prepare-first new 7920 captured held repeat 0 -> definition [- 0 - 255 - 255]
+   rewrite 1: -> definition [- 0 - 255 - 255]
+   live 0: capture definition 0 'Looking up' 731 new prepare-first new 7920 rows #94a8ace8 drop-page free 7920 free lent -> definition [- 0 - 255 - 255]
+   release 0: release-pixels free 7920 released -> definition [- 0 - 255 - 255]
+   read 0: prepare-again new 7920 bands #20067ce8 -> definition [- 0 - 255 - 255]
+   end: drop-page free 7920 free free
+capture: a refused one keeps the held rows
+   publish 0: -> words [- 0 - 255 - 255]
+   capture 1: capture words 1 '' 00 new new prepare-first new 7920 captured held repeat 0 -> words [- 0 - 255 - 255]
+   capture 1: capture words 1 '' 00 new denied refused held repeat 0 -> words [- 0 - 255 - 255]
+   read 0: prepare-again bands #975cace8 -> words [- 0 - 255 - 255]
+   capture 0: capture words 0 '' 00 expired refused held repeat 0 -> words [- 0 - 255 - 255]
+   read 0: prepare-again bands #975cace8 -> words [- 0 - 255 - 255]
+   capture 0: capture words 0 '' 00 new prepare-first new 7920 drop-page free 7920 free free captured held 0 -> words [- 0 - 255 - 255]
+   end: drop-page free 7920 free
+capture: refused second preparation
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel #5c7c665a detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   capture 1: capture words 1 '' 00 new new prepare-first new 7920 new prepare-again new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new new new captured held repeat 1000 -> words [error 0 - 255 - 255]
+   release 0: free free 7920 free release-pixels free 7920 released -> words [error 0 - 255 - 255]
+   prepare 0: prepare-again new 7920 denied drop-page free free free free free refused empty -> words [error 0 - 255 - 255]
+   prepare 0: refused empty -> words [error 0 - 255 - 255]
+   read 0: -> words [error 0 - 255 - 255]
+   end:
+messages: both, with progress
+   publish 2: -> lookup [- 0 - 255 - 255]
+   message 5: capture lookup 0 'Looking up' 731 new prepare-first new 7920 drop-page free 7920 free transient -> lookup [- 0 - 255 - 255]
+   message 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 action #e0258ce8 refresh drop-page free 7920 free drawn -> lookup [- 0 Note 255 - 255]
+   message 40: capture lookup 0 'Looking up' 731 new prepare-first new 7920 action #e0258ce8 refresh drop-page free 7920 free drawn -> lookup [- 0 Note 40 - 255]
+   message 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 action #e0258ce8 refresh drop-page free 7920 free drawn -> lookup [- 0 Note 40 Note 255]
+   message 60: capture lookup 0 'Looking up' 731 new prepare-first new 7920 action #e0258ce8 refresh drop-page free 7920 free drawn -> lookup [- 0 Note 40 Note 60]
+   message 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 drop-page free 7920 free transient -> lookup [- 0 Note 40 Note 60]
+   live 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 rows #e0258ce8 drop-page free 7920 free lent -> lookup [- 0 Note 40 Note 60]
+   capture 0: labels Note 40 Note 60 capture lookup 0 'Looking up' 731 new prepare-first new 7920 captured held 0 -> lookup [- 0 Note 40 Note 60]
+   read 0: bands #e0258ce8 -> lookup [- 0 Note 40 Note 60]
+   capture 1: labels Note 40 Note 60 capture lookup 1 'Looking up' 731 new new prepare-first new 7920 prepare-again drop-page free 7920 free captured held repeat 0 -> lookup [- 0 Note 40 Note 60]
+   release 0: release-pixels free 7920 released -> lookup [- 0 Note 40 Note 60]
+   expire 2: -> lookup [- 0 Note 40 Note 60]
+   read 0: prepare-again new 7920 bands #e0258ce8 -> lookup [- 0 Note 40 Note 60]
+   end: drop-page free 7920 free free
+messages: refused
+   publish 2: -> lookup [- 0 - 255 - 255]
+   message 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 drop-page free 7920 free transient -> lookup [- 0 - 255 - 255]
+   live 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 rows #e0258ce8 drop-page free 7920 free lent -> lookup [- 0 - 255 - 255]
+   end:
+messages: expired page
+   publish 2: -> lookup [- 0 - 255 - 255]
+   message 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 action #e0258ce8 refresh drop-page free 7920 free drawn -> lookup [- 0 Note 255 - 255]
+   message 0: capture lookup 0 'Looking up' 731 expired transient -> lookup [- 0 Note 255 - 255]
+   live 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 rows #e0258ce8 drop-page free 7920 free lent -> lookup [- 0 Note 255 - 255]
+   capture 1: labels Note 255 - 255 capture lookup 1 'Looking up' 731 expired refused empty 0 -> lookup [- 0 Note 255 - 255]
+   end:
+messages: only the notice takes them
+   publish 0: -> words [- 0 - 255 - 255]
+   message 0: capture words 0 '' 00 new prepare-first new 7920 drop-page free 7920 free transient -> words [- 0 - 255 - 255]
+   publish 1: -> definition [- 0 - 255 - 255]
+   message 0: capture definition 0 'Looking up' 731 new prepare-first new 7920 drop-page free 7920 free transient -> definition [- 0 - 255 - 255]
+   publish 4: -> footnote [- 0 - 255 - 255]
+   message 0: capture footnote 0 '' 00 new prepare-first new 7920 drop-page free 7920 free transient -> footnote [- 0 - 255 - 255]
+   end:
+messages: under an overlay
+   publish 2: -> lookup [- 0 - 255 - 255]
+   cover 0: -> overlay over lookup [- 0 - 255 - 255]
+   message 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 action #e0258ce8 refresh drop-overlay drop-page free 7920 free drawn -> lookup [- 0 Note 255 - 255]
+   live 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 rows #e0258ce8 drop-page free 7920 free lent -> lookup [- 0 Note 255 - 255]
+   end:
+messages: a new notice starts without them
+   publish 2: -> lookup [- 0 - 255 - 255]
+   message 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 action #e0258ce8 refresh drop-page free 7920 free drawn -> lookup [- 0 Note 255 - 255]
+   publish 2: -> lookup [- 0 - 255 - 255]
+   live 0: capture lookup 0 'Looking up' 731 new prepare-first new 7920 rows #e0258ce8 drop-page free 7920 free lent -> lookup [- 0 - 255 - 255]
+   end:
+stale: forgotten storage
+   publish 0: -> words [- 0 - 255 - 255]
+   forget 1: -> words [- 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 rows #975cace8 drop-page free 7920 free lent -> words [- 0 - 255 - 255]
+   forget 0: -> none [- 0 - 255 - 255]
+   live 0: -> none [- 0 - 255 - 255]
+   capture 0: empty 0 -> none [- 0 - 255 - 255]
+   options 0: kept -> none [- 0 - 255 - 255]
+   end:
+interrupted: band request 1
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel abandon refused@480 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #eed19ace over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #dcb3959 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 0 - 255 - 255]
+   end:
+interrupted: band request 2
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel abandon refused@480 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #eed19ace over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #dcb3959 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 0 - 255 - 255]
+   end:
+interrupted: band request 3
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel abandon refused@480 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #eed19ace over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #dcb3959 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 0 - 255 - 255]
+   end:
+interrupted: band request 4
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel abandon refused@480 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #eed19ace over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #dcb3959 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 0 - 255 - 255]
+   end:
+interrupted: band request 5
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel abandon refused@400 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #eed19ace over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #dcb3959 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 0 - 255 - 255]
+   end:
+interrupted: band request 6
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel abandon refused@400 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #eed19ace over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #dcb3959 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 0 - 255 - 255]
+   end:
+interrupted: band request 7
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel abandon refused@400 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #eed19ace over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #dcb3959 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 0 - 255 - 255]
+   end:
+interrupted: band request 8
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel abandon refused@400 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #eed19ace over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #dcb3959 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 0 - 255 - 255]
+   end:
+interrupted: band request 9
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel no-band@37 abandon refused@400 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   options 1: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #eed19ace over 0 hints 0 turned 0 new target 0 new 7920 install geometry long refresh panel #dcb3959 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [long 0 - 255 - 255]
+   end:
+interrupted: page band 1
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 no-band@480 free 7920 free free 7920 free drop-page free 7920 free free kept -> words [- 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 rows #975cace8 drop-page free 7920 free lent -> words [- 0 - 255 - 255]
+   end:
+interrupted: page band 2
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel no-band@400 abandon refused@400 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   end:
+interrupted: page band 3
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel no-band@320 abandon refused@320 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   end:
+interrupted: page band 4
+   publish 0: -> words [- 0 - 255 - 255]
+   options 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new target 0 new 7920 install geometry error refresh panel no-band@240 abandon refused@240 detach free 7920 free free 7920 free drop-page free 7920 free free drawn -> words [error 0 - 255 - 255]
+   live 0: capture words 0 '' 00 new prepare-first new 7920 new new target 0 new 7920 dialog-live #a57b4be over 0 hints 0 turned 0 new rows #5c7c665a free free 7920 free drop-page free 7920 free free lent -> words [error 0 - 255 - 255]
+   end:
+outcomes: drawn 8911, kept 8904, captured 9894, refused 4058, denied 1279, expired 988, lent 5940, abandon 146, no-install 41, no-band 323, dialog-saved 1148, prepare-again 7255
+14796 cases, trace 95a003cd0951a278

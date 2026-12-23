@@ -32,7 +32,7 @@ FAULTS = (
     ("the current orientation is lost", "turn(previous);", ""),
     ("a single read becomes repeatable", "if repeated { &REPEATED } else { &ONCE }", "{ let _ = repeated; &REPEATED }"),
     ("Quick Resume input is dropped",
-     "item.page.allow_changed_source = (*out.cast::<DetachedRows>()).allow_changed_source;", ""),
+     "item.page.allow_changed_source = allows_changed_source(out);", ""),
     ("the page pixels stay allocated", "item.page.release_pixels();", ""),
     ("the panel polarity is ignored", "if frame.inverted {", "if frame.inverted && first > 9999 {"),
     ("a lost source is not abandoned", "freeink_x3_abandon_band();\n        }", "}"),

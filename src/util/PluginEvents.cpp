@@ -360,11 +360,13 @@ struct Delivery {
   const pluginhttp::Headers& config;
   GfxRenderer* renderer;
   DrainBudget* attempts;
+  // The outbox owns these two: a toast outlives the pass that delivered its line.
+  pluginhttp::Headers& meta;
+  std::string& message;
   std::function<bool()> shouldAbort{};
   const DrainManifest::Handler* handler = nullptr;
   char timestamp[16]{};
-  pluginhttp::Headers meta{};
-  std::string metadataFile{}, id{}, pattern{}, value{}, minted{}, message{};
+  std::string metadataFile{}, id{}, pattern{}, value{}, minted{};
   std::optional<RequestScratch> request{};
 
   static void* expand(void* p, uint32_t field, size_t index) {
@@ -437,9 +439,6 @@ struct Delivery {
         c.token = c.minted;
         std::string{}.swap(c.minted);
         break;
-      case XP_PLUGIN_DELIVERY_TOAST:
-        GUI.drawPopup(*c.renderer, c.message.c_str());
-        break;
       case XP_PLUGIN_DELIVERY_FINISH:
         pluginhttp::Headers{}.swap(c.meta);
         std::string{}.swap(c.id);
@@ -488,26 +487,27 @@ struct Delivery {
   }
 };
 
+// Stays on the stack below a toast. Keep scratch for one step or line out of it.
 struct Outbox {
   const Subscriber& sub;
   GfxRenderer* renderer;
   std::string path, raw;
   DrainManifest manifest;
+  // Between file reads buffer holds the expanded toast.
   std::string token, buffer;
-  pluginhttp::Headers config;
+  pluginhttp::Headers config, meta;
   DrainBudget* attempts;
-  std::optional<ManifestOutput> output{};
 };
 
 bool available(void* attempts) { return !attempts || static_cast<DrainBudget*>(attempts)->available(); }
 
 void removeQueue(void* p) { Storage.remove(static_cast<Outbox*>(p)->path.c_str()); }
 
-void file(void* p, const Subscriber* sub, void* display, void* attempts, XpPluginDrainOps* ops) {
+const XpPluginDrainOps* file(void* p, const Subscriber* sub, void* display, void* attempts) {
   static_assert(sizeof(Outbox) <= XP_PLUGIN_OUTBOX_WORDS * sizeof(void*) && alignof(Outbox) <= 8);
-  if (!ops) {
+  if (!sub) {
     static_cast<Outbox*>(p)->~Outbox();
-    return;
+    return nullptr;
   }
   new (p) Outbox(Outbox{*sub,
                         static_cast<GfxRenderer*>(display),
@@ -517,23 +517,38 @@ void file(void* p, const Subscriber* sub, void* display, void* attempts, XpPlugi
                         {},
                         {},
                         {},
+                        {},
                         static_cast<DrainBudget*>(attempts)});
-  *ops = {p, [](void* p) { return available(static_cast<Outbox*>(p)->attempts); }, removeQueue,
-          [](void* p, size_t pos) {
-            const auto& c = *static_cast<const Outbox*>(p);
-            return pluginhttp::saveTextFile(c.path.c_str(), c.raw.c_str() + pos);
-          },
-          [](void* p, uint32_t event, bool stalled) {
-            const auto& subscriber = static_cast<Outbox*>(p)->sub;
-            switch (static_cast<XpPluginDrainDiagnostic>(event)) {
-              case XP_PLUGIN_DRAIN_REWRITE:
-                LOG_ERR("PEVT", "%s: outbox rewrite failed", subscriber.name);
-                break;
-              case XP_PLUGIN_DRAIN_FINISHED:
-                LOG_DBG("PEVT", "%s: drained (stalled=%d)", subscriber.name, stalled);
-                break;
-            }
-          }};
+  static constexpr XpPluginDrainOps ops{[](void* p) { return available(static_cast<Outbox*>(p)->attempts); },
+                                        removeQueue,
+                                        [](void* p, size_t pos) {
+                                          const auto& c = *static_cast<const Outbox*>(p);
+                                          return pluginhttp::saveTextFile(c.path.c_str(), c.raw.c_str() + pos);
+                                        },
+                                        [](void* p, uint32_t event, bool stalled) {
+                                          const auto& subscriber = static_cast<Outbox*>(p)->sub;
+                                          switch (static_cast<XpPluginDrainDiagnostic>(event)) {
+                                            case XP_PLUGIN_DRAIN_REWRITE:
+                                              LOG_ERR("PEVT", "%s: outbox rewrite failed", subscriber.name);
+                                              break;
+                                            case XP_PLUGIN_DRAIN_FINISHED:
+                                              LOG_DBG("PEVT", "%s: drained (stalled=%d)", subscriber.name, stalled);
+                                              break;
+                                          }
+                                        }};
+  return &ops;
+}
+
+// Outlined: its locals would stay below the toast.
+[[gnu::noinline]] void releaseLine(Outbox& c) {
+  pluginhttp::Headers{}.swap(c.meta);
+  std::string{}.swap(c.buffer);
+}
+
+void toast(void* p) {
+  auto& c = *static_cast<Outbox*>(p);
+  GUI.drawPopup(*c.renderer, c.buffer.c_str());
+  releaseLine(c);
 }
 
 void delivery(void* storage, void* p, const XpPluginInputs* inputs, XpPluginDelivery* ops) {
@@ -551,7 +566,7 @@ void delivery(void* storage, void* p, const XpPluginInputs* inputs, XpPluginDeli
     return;
   }
   auto& c = *static_cast<Outbox*>(p);
-  auto* d = new (storage) Delivery(Delivery{c.manifest, c.token, c.config, c.renderer, c.attempts});
+  auto* d = new (storage) Delivery(Delivery{c.manifest, c.token, c.config, c.renderer, c.attempts, c.meta, c.buffer});
   *ops = d->services(*inputs);
 }
 
@@ -582,17 +597,18 @@ constexpr XpPluginOutbox outboxServices() {
               return XpPluginSpan{};
             return span(c.raw);
           },
-          [](void* p, XpPluginManifestOps* ops) {
+          [](void* p, void* storage, XpPluginManifestOps* ops) {
+            static_assert(sizeof(ManifestOutput) <= XP_PLUGIN_MANIFEST_WORDS * sizeof(void*) &&
+                          alignof(ManifestOutput) <= 8);
             auto& c = *static_cast<Outbox*>(p);
             if (!Storage.readBoundedFile("PEVT", std::string(c.sub.dir) + "/device.json", MAX_MANIFEST_SIZE, c.buffer))
               return XpPluginSpan{};
-            *ops = manifestOutput(c.output.emplace(ManifestOutput{c.sub, c.manifest, {}}));
+            *ops = manifestOutput(*new (storage) ManifestOutput{c.sub, c.manifest, {}});
             return span(c.buffer);
           },
-          [](void* p) {
-            auto& c = *static_cast<Outbox*>(p);
-            c.output.reset();
-            std::string{}.swap(c.buffer);
+          [](void* p, void* storage) {
+            static_cast<ManifestOutput*>(storage)->~ManifestOutput();
+            std::string{}.swap(static_cast<Outbox*>(p)->buffer);
           },
           [](void* p) { return static_cast<Outbox*>(p)->manifest.handlers.size(); },
           [](void* p, XpPluginInputs* inputs) {
@@ -615,6 +631,7 @@ constexpr XpPluginOutbox outboxServices() {
               kv.first = (metadata ? "{meta." : "{cfg.") + kv.first + "}";
           },
           delivery,
+          toast,
           transport,
           connectBuffer,
           drainBudget};

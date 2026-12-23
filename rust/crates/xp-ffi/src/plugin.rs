@@ -581,7 +581,6 @@ pub unsafe extern "C" fn xp_plugin_append(ops: *const Ops, line_size: usize) {
 }
 #[repr(C)]
 pub struct Drain {
-    ctx: *mut c_void,
     available: unsafe extern "C" fn(*mut c_void) -> bool,
     remove: unsafe extern "C" fn(*mut c_void),
     rewrite: unsafe extern "C" fn(*mut c_void, usize) -> bool,
@@ -1235,9 +1234,9 @@ impl Subscriptions {
 }
 
 impl Drain {
-    unsafe fn diagnostic(&self, event: u32, stalled: bool) {
+    unsafe fn diagnostic(&self, ctx: *mut c_void, event: u32, stalled: bool) {
         if let Some(callback) = self.diagnostic {
-            callback(self.ctx, event, stalled);
+            callback(ctx, event, stalled);
         }
     }
 }

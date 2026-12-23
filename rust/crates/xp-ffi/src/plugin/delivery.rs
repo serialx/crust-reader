@@ -19,7 +19,6 @@ enum Op {
     Release,
     Rejected,
     AcceptToken,
-    Toast,
     Finish,
 }
 #[repr(u32)]
@@ -32,6 +31,13 @@ enum Install {
     RemoveTemp,
     Commit,
     RestoreError,
+}
+
+/// Toast leaves the expanded message in the outbox for the caller to draw.
+pub(super) enum Outcome {
+    Failed,
+    Done,
+    Toast,
 }
 
 #[repr(C)]
@@ -71,10 +77,10 @@ impl Delivery<'_> {
         drain::exchange(self.delivery.ctx, kind, &*self.inputs.files, self.minted)
     }
 
-    pub(super) unsafe fn deliver(&self, raw: &[u8]) -> bool {
+    pub(super) unsafe fn deliver(&self, raw: &[u8]) -> Outcome {
         // Malformed lines and removed subscriptions must not wedge an outbox.
         let Ok(doc) = legacy::parse(raw, false) else {
-            return true;
+            return Outcome::Done;
         };
         let files = &*self.inputs.files;
         let ctx = self.delivery.ctx;
@@ -82,7 +88,7 @@ impl Delivery<'_> {
         let event = xp_plugin_event(Span::new(c_prefix((files.view)(self.value).bytes())));
         (files.release)(self.value);
         let Some(index) = (0..self.count).find(|&i| (self.event_at)(ctx, i) == event) else {
-            return true;
+            return Outcome::Done;
         };
         let mut download = false;
         let mut toast = false;
@@ -131,10 +137,14 @@ impl Delivery<'_> {
         let delivered = (200..300).contains(&status);
         if delivered && toast {
             line.expand(Template::Message, 0);
-            self.op(Op::Toast);
+            return Outcome::Toast;
         }
         self.op(Op::Finish);
-        delivered
+        if delivered {
+            Outcome::Done
+        } else {
+            Outcome::Failed
+        }
     }
 
     #[inline(never)]

@@ -4,16 +4,18 @@ use super::*;
 use crate::json_slice::{xp_json_slice_count, xp_json_slice_pair, xp_json_slice_text};
 use core::ptr::{null, null_mut};
 
+use delivery::Outcome;
+
 type Context = *mut c_void;
 #[repr(C)]
 struct Outbox {
     subscribers: *const [Subscriber; MAX_EVENT_PLUGINS],
     renderer: Context,
     available: unsafe extern "C" fn(Context) -> bool,
-    file: unsafe extern "C" fn(Context, *const Subscriber, Context, Context, *mut Drain),
+    file: unsafe extern "C" fn(Context, *const Subscriber, Context, Context) -> *const Drain,
     read: unsafe extern "C" fn(Context) -> Span,
-    manifest: unsafe extern "C" fn(Context, *mut Manifest) -> Span,
-    release_manifest: unsafe extern "C" fn(Context),
+    manifest: unsafe extern "C" fn(Context, Context, *mut Manifest) -> Span,
+    release_manifest: unsafe extern "C" fn(Context, Context),
     handlers: unsafe extern "C" fn(Context) -> usize,
     inputs: unsafe extern "C" fn(Context, *mut Inputs),
     read_token: ReadToken,
@@ -21,6 +23,7 @@ struct Outbox {
     field: unsafe extern "C" fn(Context, bool) -> Context,
     prefix: unsafe extern "C" fn(Context, bool),
     delivery: unsafe extern "C" fn(Context, Context, *const Inputs, *mut delivery::Delivery<'_>),
+    toast: unsafe extern "C" fn(Context),
     transport: unsafe extern "C" fn(Context, Context, u32, *mut Transport) -> bool,
     connect: unsafe extern "C" fn(Context, *mut Connect),
     budget: unsafe extern "C" fn(Context, usize, u32),
@@ -82,80 +85,130 @@ pub unsafe extern "C" fn xp_plugin_drain_all(
     }
 }
 
-#[inline(never)]
+// A toast is the deepest call of the loop task. It is drawn from here, between
+// two passes over the queue: after its line and before the next request. Only
+// the outbox itself is live then, not the parser, delivery or exchange frames.
+#[inline(always)]
 unsafe fn drain_file(sub: &Subscriber, renderer: Context, attempts: Context, budget: &mut usize) {
     let ops = &XP_PLUGIN_OUTBOX;
     let mut storage = MaybeUninit::<Storage<OUTBOX_WORDS>>::uninit();
     let ctx = storage.as_mut_ptr().cast();
-    let mut file = MaybeUninit::uninit();
-    (ops.file)(ctx, sub, renderer, attempts, file.as_mut_ptr());
-    let file = file.assume_init_ref();
-    let raw = (ops.read)(ctx);
-    if !raw.data.is_null() && load_manifest(ctx) {
-        if (ops.handlers)(ctx) == 0 {
-            (file.remove)(ctx);
-        } else {
-            replay(file, raw, budget);
+    let file = &*(ops.file)(ctx, sub, renderer, attempts);
+    let raw = open(ctx, file);
+    if !raw.data.is_null() {
+        let mut pos = 0;
+        while replay(ctx, file, raw, &mut pos, budget) {
+            (ops.toast)(ctx);
         }
     }
-    (ops.file)(ctx, null(), null_mut(), null_mut(), null_mut());
+    (ops.file)(ctx, null(), null_mut(), null_mut());
 }
 
+// Null data means there is nothing to replay.
+#[inline(never)]
+unsafe fn open(ctx: Context, file: &Drain) -> Span {
+    let ops = &XP_PLUGIN_OUTBOX;
+    let none = Span {
+        data: null(),
+        len: 0,
+    };
+    let raw = (ops.read)(ctx);
+    if raw.data.is_null() || !load_manifest(ctx) {
+        return none;
+    }
+    if (ops.handlers)(ctx) == 0 {
+        (file.remove)(ctx);
+        return none;
+    }
+    let mut input = MaybeUninit::uninit();
+    (ops.inputs)(ctx, input.as_mut_ptr());
+    let input = input.assume_init_ref();
+    load_token(input, ops.read_token);
+    if (*input.files).allowed(input.buffer, input.config_file, true) {
+        fields(input, ctx, input.config_file, false);
+    }
+    raw
+}
+
+#[inline(never)]
 unsafe fn load_manifest(ctx: Context) -> bool {
     let ops = &XP_PLUGIN_OUTBOX;
+    let mut storage = MaybeUninit::<Storage<MANIFEST_WORDS>>::uninit();
+    let scratch = storage.as_mut_ptr().cast();
     let mut output = MaybeUninit::uninit();
-    let raw = (ops.manifest)(ctx, output.as_mut_ptr());
+    let raw = (ops.manifest)(ctx, scratch, output.as_mut_ptr());
     if raw.data.is_null() {
         return false;
     }
     let parsed = Value::parse(raw.bytes(), xp_core::json::reader::MAX_DEPTH)
         .and_then(|root| manifest(root, output.assume_init_ref()));
-    (ops.release_manifest)(ctx);
+    (ops.release_manifest)(ctx, scratch);
     parsed.is_ok()
 }
 
+// Delivers from pos up to the next toast or the end of the queue. True means a
+// toast is ready and the caller must call again after drawing it.
 #[inline(never)]
-unsafe fn replay(file: &Drain, raw: Span, budget: &mut usize) {
+unsafe fn replay(
+    file_ctx: Context,
+    file: &Drain,
+    raw: Span,
+    pos: &mut usize,
+    budget: &mut usize,
+) -> bool {
     let ops = &XP_PLUGIN_OUTBOX;
     let mut input = MaybeUninit::uninit();
-    (ops.inputs)(file.ctx, input.as_mut_ptr());
-    let input = input.assume_init_ref();
-    load_token(input, ops.read_token);
-    if (*input.files).allowed(input.buffer, input.config_file, true) {
-        fields(input, file.ctx, input.config_file, false);
-    }
+    (ops.inputs)(file_ctx, input.as_mut_ptr());
     let mut storage = MaybeUninit::<Storage<DELIVERY_WORDS>>::uninit();
     let ctx = storage.as_mut_ptr().cast();
     let mut services = MaybeUninit::uninit();
-    (ops.delivery)(ctx, file.ctx, input, services.as_mut_ptr());
-    drain_lines(raw, budget, file, services.assume_init_ref());
+    (ops.delivery)(ctx, file_ctx, input.as_ptr(), services.as_mut_ptr());
+    let toast = drain_lines(file_ctx, file, raw, pos, budget, services.assume_init_ref());
     (ops.delivery)(ctx, null_mut(), null(), null_mut());
+    toast
 }
 
 /// # Safety
-/// raw remains readable while callbacks run, budget is exclusively writable.
-unsafe fn drain_lines(raw: Span, budget: &mut usize, s: &Drain, delivery: &delivery::Delivery) {
+/// raw remains readable while callbacks run, pos and budget are exclusively writable.
+unsafe fn drain_lines(
+    ctx: Context,
+    s: &Drain,
+    raw: Span,
+    pos: &mut usize,
+    budget: &mut usize,
+    delivery: &delivery::Delivery,
+) -> bool {
     let raw = raw.bytes();
-    let mut pos = 0;
     let mut stalled = false;
-    while pos < raw.len() && *budget > 0 {
-        let line = &raw[pos..];
+    while *pos < raw.len() && *budget > 0 {
+        let line = &raw[*pos..];
         let len = line.iter().position(|&b| b == b'\n').unwrap_or(line.len());
+        let mut toast = false;
         if len != 0 {
-            if !(s.available)(s.ctx) || !delivery.deliver(&line[..len]) {
+            let outcome = if (s.available)(ctx) {
+                delivery.deliver(&line[..len])
+            } else {
+                Outcome::Failed
+            };
+            if matches!(outcome, Outcome::Failed) {
                 stalled = true;
                 break;
             }
+            toast = matches!(outcome, Outcome::Toast);
             *budget -= 1;
         }
-        pos = pos.saturating_add(len).saturating_add(1);
+        *pos = pos.saturating_add(len).saturating_add(1);
+        if toast {
+            return true;
+        }
     }
-    if pos >= raw.len() && !stalled {
-        (s.remove)(s.ctx);
-    } else if pos > 0 && !(s.rewrite)(s.ctx, pos) {
-        s.diagnostic(DrainDiagnostic::Rewrite as u32, stalled);
+    if *pos >= raw.len() && !stalled {
+        (s.remove)(ctx);
+    } else if *pos > 0 && !(s.rewrite)(ctx, *pos) {
+        s.diagnostic(ctx, DrainDiagnostic::Rewrite as u32, stalled);
     }
-    s.diagnostic(DrainDiagnostic::Finished as u32, stalled);
+    s.diagnostic(ctx, DrainDiagnostic::Finished as u32, stalled);
+    false
 }
 
 unsafe fn variant(files: &Files, value: View, out: Context) {

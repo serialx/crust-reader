@@ -1587,6 +1587,14 @@ metadata, timestamp, ID and event-variable order. It checks metadata and
 download paths, saves a renewed token and retries once even if the save fails.
 Only the token carries over to the next line from a completed request.
 
+A toast is the deepest call of the loop task. `replay` therefore returns at
+a delivered line with a toast, which ends the delivery and exchange contexts.
+`drain_file` draws the toast with only the outbox on the stack and calls
+`replay` again from the next line. The toast still appears before the next
+request and before the queue file is changed. The expanded message and the
+metadata stay in the outbox until the toast is drawn, so the heap in use at
+that moment did not change with this split.
+
 After a successful download rename, Rust removes the backup, notifies the
 sleep image cache and checks the Library book filter. For books it borrows
 `dirtyServices` to mark the index before showing the toast. A failed install

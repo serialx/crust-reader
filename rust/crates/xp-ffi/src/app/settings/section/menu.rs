@@ -26,6 +26,12 @@ fn fields() -> Fields {
 }
 
 impl Editor {
+    // Out of line so that enter_menu keeps its registers and its stack frame.
+    #[inline(never)]
+    fn select_row(&self, row: usize, count: usize) {
+        self.model.with(|m| m.select(row as i32, count as u16));
+    }
+
     #[inline(never)]
     pub(super) unsafe fn enter_menu(&self, menu: Menu) -> bool {
         let bank = &mut *self.bank.get();
@@ -47,7 +53,7 @@ impl Editor {
                     row.label = xp_core::i18n::language_name(lang);
                     if lang == f.current {
                         row.value = tr(STR_SELECTED);
-                        self.model.with(|m| m.select(i as i32, count as u16));
+                        self.select_row(i, count);
                     }
                 }
             }

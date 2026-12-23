@@ -130,7 +130,6 @@ typedef enum {
 } XpPluginAppendOp;
 void xp_plugin_append(const XpPluginOps*, size_t line_size);
 typedef struct {
-  void* ctx;
   bool (*available)(void*);
   void (*remove)(void*);
   bool (*rewrite)(void*, size_t);
@@ -182,10 +181,11 @@ typedef enum {
   XP_PLUGIN_DELIVERY_RELEASE,
   XP_PLUGIN_DELIVERY_REJECTED,
   XP_PLUGIN_DELIVERY_ACCEPT_TOKEN,
-  XP_PLUGIN_DELIVERY_TOAST,
   XP_PLUGIN_DELIVERY_FINISH
 } XpPluginDeliveryOp;
 // One outbox owns token and configuration. select binds a handler until FINISH.
+// A delivered line with a toast skips FINISH: the outbox keeps its expanded
+// message and metadata until the driver calls toast.
 // HEADERS selects the request (argument 1 for auth), returning its header count.
 // expand copies one template into mutable native scratch. RELEASE drops the
 // request before mint/retry. Pair spans borrow config or per-line metadata.
@@ -324,15 +324,17 @@ bool xp_plugin_catalog_credentials(const XpPluginInputs*, const XpPluginCatalogA
                                    const int32_t* previous);
 typedef enum { XP_PLUGIN_RESPONSE, XP_PLUGIN_DOWNLOAD, XP_PLUGIN_MINT } XpPluginTransfer;
 
-// Pinned stack loans. A null output destroys the corresponding live context.
+// Pinned stack loans. A null output, or a null subscriber for file, destroys the
+// corresponding live context. Only the file loan is live while toast draws.
 typedef struct {
   const XpPluginSubscriber* subscribers;
   void* renderer;
   bool (*available)(void* attempts);
-  void (*file)(void* storage, const XpPluginSubscriber*, void* renderer, void* attempts, XpPluginDrainOps*);
+  const XpPluginDrainOps* (*file)(void* storage, const XpPluginSubscriber*, void* renderer, void* attempts);
   XpPluginSpan (*read)(void*);
-  XpPluginSpan (*manifest)(void*, XpPluginManifestOps*);
-  void (*release_manifest)(void*);
+  // storage holds XP_PLUGIN_MANIFEST_WORDS from a successful read until release.
+  XpPluginSpan (*manifest)(void*, void* storage, XpPluginManifestOps*);
+  void (*release_manifest)(void*, void* storage);
   size_t (*handlers)(void*);
   void (*inputs)(void*, XpPluginInputs*);
   // Successful reads lend exclusive, writable bytes until files->release.
@@ -342,6 +344,8 @@ typedef struct {
   void* (*field)(void* pairs, bool key);
   void (*prefix)(void* pairs, bool metadata);
   void (*delivery)(void* storage, void* file, const XpPluginInputs*, XpPluginDelivery*);
+  // Draws and then releases the message of the last delivered line.
+  void (*toast)(void* file);
   bool (*transport)(void* storage, void* delivery, uint32_t kind, XpPluginTransport*);
   // Separate, synchronous XP_PLUGIN_SLEEP_WORDS loans. Null ops releases the
   // connect buffer. The attempt budget needs no destructor.

@@ -3,6 +3,7 @@
 #include <SecureHttpClient.h>
 #include <gtest/gtest.h>
 
+#include <ostream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -306,6 +307,83 @@ TEST(PluginDrainBudget, MarksLibraryAfterBookInstallBeforeRemovingOutbox) {
   EXPECT_EQ(Storage.files.at("/book.txt"), "previous bytes");
   pluginevents::drain(nullptr, 4, {1, 5000});
   EXPECT_EQ(library::marks, 1u);
+  EXPECT_FALSE(Storage.exists("/plugins/a/events.jsonl"));
+}
+
+// The drain returns to its root to draw. What a person sees must not move:
+// each toast follows its own request and precedes the next one, and its queue
+// is still whole on the card.
+struct Shown {
+  std::string text;
+  size_t sends;
+  std::string a, b;
+  bool operator==(const Shown&) const = default;
+};
+std::ostream& operator<<(std::ostream& out, const Shown& s) {
+  return out << s.text << " after " << s.sends << " a=" << s.a << " b=" << s.b;
+}
+std::vector<Shown> drainShowing(size_t lines, pluginevents::DrainLimits limits = {}) {
+  std::vector<Shown> shown;
+  GfxRenderer renderer;
+  renderer.onPopup = [&] {
+    const auto queue = [](const char* path) { return Storage.exists(path) ? Storage.files.at(path) : "gone"; };
+    shown.push_back({renderer.messages.back(), SecureHttpClient::sends, queue("/plugins/a/events.jsonl"),
+                     queue("/plugins/b/events.jsonl")});
+  };
+  pluginevents::drain(&renderer, lines, limits);
+  return shown;
+}
+const std::string toasting =
+    R"({"events":{"sleep.enter":{"request":{"url":"https://example.test/{event.id}"},"toast":"{event.id} {meta.t}"}}})";
+
+TEST(PluginDrainToast, EachToastPrecedesTheNextRequestAndItsQueueRemoval) {
+  setup({"a", "b"}, toasting, line + second);
+  SecureHttpClient::replies.assign(4, {200, "", 1});
+  EXPECT_EQ(drainShowing(4), (std::vector<Shown>{{"stable-1 {meta.t}", 1, line + second, line + second},
+                                                 {"stable-2 {meta.t}", 2, line + second, line + second},
+                                                 {"stable-1 {meta.t}", 3, "gone", line + second},
+                                                 {"stable-2 {meta.t}", 4, "gone", line + second}}));
+  EXPECT_FALSE(Storage.exists("/plugins/b/events.jsonl"));
+}
+
+TEST(PluginDrainToast, LineLimitAfterAToastStopsBothPluginsAndKeepsTheSuffix) {
+  setup({"a", "b"}, toasting, line + second);
+  SecureHttpClient::replies.assign(1, {200, "", 1});
+  EXPECT_EQ(drainShowing(1), (std::vector<Shown>{{"stable-1 {meta.t}", 1, line + second, line + second}}));
+  EXPECT_EQ(Storage.files.at("/plugins/a/events.jsonl"), second);
+  EXPECT_EQ(Storage.files.at("/plugins/b/events.jsonl"), line + second);
+}
+
+TEST(PluginDrainToast, FailureAfterAToastKeepsTheFailedLine) {
+  setup({"a", "b"}, toasting, line + second);
+  SecureHttpClient::replies = {{200, "", 1}, {500, "", 1}, {500, "", 1}};
+  EXPECT_EQ(drainShowing(4), (std::vector<Shown>{{"stable-1 {meta.t}", 1, line + second, line + second}}));
+  EXPECT_EQ(SecureHttpClient::sends, 3u);
+  EXPECT_EQ(Storage.files.at("/plugins/a/events.jsonl"), second);
+  EXPECT_EQ(Storage.files.at("/plugins/b/events.jsonl"), line + second);
+}
+
+TEST(PluginDrainToast, SleepLimitsAreCheckedAgainAfterAToast) {
+  setup({"a", "b"}, toasting, line + second);
+  SecureHttpClient::replies = {{200, "", 15000, 0, false}, {200, "", 1}};
+  EXPECT_EQ(drainShowing(4, {1, 0}), (std::vector<Shown>{{"stable-1 {meta.t}", 1, line + second, line + second}}));
+  EXPECT_EQ(Storage.files.at("/plugins/a/events.jsonl"), second);
+  EXPECT_EQ(Storage.files.at("/plugins/b/events.jsonl"), line + second);
+}
+
+TEST(PluginDrainToast, RenewedTokenAndMetadataStayWithTheirLines) {
+  const std::string renewing =
+      R"({"token":{"file":"token.json"},"auth":{"type":"password","request":{"url":"https://example.test/auth"}},"events":{"sleep.enter":{"request":{"url":"https://example.test/{token}/{meta.t}"},"toast":"{token} {meta.t}"}}})";
+  const std::string book = R"({"e":"sleep.enter","id":"3","vars":{"path":"/book.txt"}})"
+                           "\n";
+  setup({"a"}, renewing, book + line);
+  Storage.files["/plugins/a/token.json"] = R"({"token":"old"})";
+  Storage.files["/book.txt.meta.json"] = R"({"t":"title"})";
+  SecureHttpClient::replies = {{401, "", 1}, {200, R"({"access_token":"new"})", 1}, {200, "", 1}, {200, "", 1}};
+  EXPECT_EQ(drainShowing(4),
+            (std::vector<Shown>{{"new title", 3, book + line, "gone"}, {"new {meta.t}", 4, book + line, "gone"}}));
+  ASSERT_EQ(SecureHttpClient::sent.size(), 4u);
+  EXPECT_EQ(SecureHttpClient::sent[3].url, "https://example.test/new/{meta.t}");
   EXPECT_FALSE(Storage.exists("/plugins/a/events.jsonl"));
 }
 

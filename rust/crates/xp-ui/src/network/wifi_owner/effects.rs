@@ -68,8 +68,9 @@ impl<'a, H: Host> Call<'a, H> {
     fn drop_credential(&mut self) {
         self.credential = None;
     }
+    /// Whether the join was published and queued plugin events may go out.
     #[inline(never)]
-    fn connected(&mut self) {
+    fn connected(&mut self) -> bool {
         let o = self.owner;
         let p = o.physical();
         let mut ip = [0; 16];
@@ -77,7 +78,7 @@ impl<'a, H: Host> Call<'a, H> {
         {
             let _guard = o.resource();
             if !self.current() {
-                return;
+                return false;
             }
             unsafe { (*o.owned()).ip = ip };
             self.flags |= COMMITTED;
@@ -93,11 +94,11 @@ impl<'a, H: Host> Call<'a, H> {
         {
             let _render = o.render_guard();
             if !self.current() {
-                return;
+                return false;
             }
             H::Store::last(unsafe { (*o.owned()).selected.as_bytes() });
         }
-        H::drain_plugins();
+        true
     }
     #[inline(never)]
     fn perform(&mut self, operation: wifi::Call, value: u32) -> Result<u32, StorageError> {
@@ -462,7 +463,8 @@ impl<'a, H: Host> Call<'a, H> {
                 )
             },
             ConnectionStatus => return Ok(unsafe { (p.connection_status)() } as u32),
-            ConnectedDetails => self.connected(),
+            // Handled in call, outside this frame.
+            ConnectedDetails => {}
             SetError => {
                 let _guard = o.resource();
                 if !self.current() {
@@ -554,6 +556,14 @@ impl<H: Host> Call<'_, H> {
             return 0;
         }
         if !self.current() {
+            return 0;
+        }
+        // The drain can draw a toast, the deepest call of the loop task.
+        // Start it after the frames of connected and perform are gone.
+        if matches!(operation, wifi::Call::ConnectedDetails) {
+            if self.connected() {
+                H::drain_plugins();
+            }
             return 0;
         }
         match self.perform(operation, value) {

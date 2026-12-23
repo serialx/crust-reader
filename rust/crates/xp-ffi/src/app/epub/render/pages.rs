@@ -23,6 +23,7 @@ use core::{
     ffi::c_void,
     mem::MaybeUninit,
     ptr::{self, NonNull},
+    sync::atomic::Ordering,
 };
 
 extern crate alloc;
@@ -30,8 +31,7 @@ extern crate alloc;
 type Raw = *mut c_void;
 pub(in crate::app::epub) const ROWS: usize = 80;
 
-// RustEpubResources.cpp declares the same layout. The sleep bridge there takes
-// `sleep` and ends `sleeping`.
+// `images` comes first: page_render/images/resident/history.rs reads it at the same address.
 #[repr(C)]
 struct Registry {
     images: history::ReaderImages,
@@ -75,18 +75,16 @@ impl Drop for Critical {
     }
 }
 
-fn slot() -> *mut *mut Registry {
-    unsafe { history::xp_native_reader_registry().cast() }
-}
-
 unsafe fn registry<'a>() -> Option<&'a Registry> {
-    (*slot()).as_ref()
+    history::REGISTRY
+        .load(Ordering::Relaxed)
+        .cast::<Registry>()
+        .as_ref()
 }
 
 /// Admit this reader before its first resident page. False means no memory.
 pub(super) unsafe fn ensure(reader: &EpubSession) -> bool {
-    let slot = slot();
-    if (*slot).is_null() {
+    if registry().is_none() {
         let Some(new) = stable_owner::allocate(|out: *mut Registry| {
             out.write(Registry {
                 images: history::ReaderImages::new(ptr::from_ref(reader).cast_mut().cast()),
@@ -97,16 +95,15 @@ pub(super) unsafe fn ensure(reader: &EpubSession) -> bool {
         }) else {
             return false;
         };
-        slot.write(Box::into_raw(new));
+        history::REGISTRY.store(Box::into_raw(new).cast(), Ordering::Relaxed);
     }
-    ptr::eq((**slot).images.reader.cast(), reader)
+    registry().is_some_and(|r| ptr::eq(r.images.reader.cast(), reader))
 }
 
 /// A replaced page keeps its open operations but can no longer be shared.
 /// On exit the registry goes too, with the reference kept for sleep.
 unsafe fn forget(reader: &EpubSession, exiting: bool) {
-    let slot = slot();
-    let Some(registry) = (*slot).as_ref() else {
+    let Some(registry) = registry() else {
         return;
     };
     if !ptr::eq(registry.images.reader.cast(), reader) {
@@ -119,7 +116,7 @@ unsafe fn forget(reader: &EpubSession, exiting: bool) {
             item.page.set(ptr::null_mut());
         }
         if exiting {
-            slot.write(ptr::null_mut());
+            history::REGISTRY.store(ptr::null_mut(), Ordering::Relaxed);
         }
     }
     if exiting {
@@ -210,6 +207,17 @@ unsafe extern "C" fn xp_epub_sleep_begin() {
     registry.sleeping.set(true);
     if let Some(page) = crate::app::epub::toolbar_bands::pending::page() {
         registry.remember_sleep(page);
+    }
+}
+
+/// Give up the page kept for sleep. The caller holds the render lock.
+#[no_mangle]
+pub(in crate::app) unsafe extern "C" fn xp_epub_sleep_end() {
+    if let Some(registry) = registry() {
+        registry.sleeping.set(false);
+        if let Some(page) = NonNull::new(registry.sleep.replace(ptr::null_mut())) {
+            xp_epub_release_page(page.as_ptr());
+        }
     }
 }
 impl Drop for PageRef {

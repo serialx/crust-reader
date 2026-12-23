@@ -23,15 +23,13 @@ source->withPresentationRows( [](void* context, PresentationRows& rows) { Reside
 display.setFrameSource(source)
 display.setResidentTextSource(source)
 replayWhite(nullptr, use, context, detached, false)
-xp_epub_page_actions(owner, nullptr)
-root(owner, nullptr, nullptr, detached, repeat)
 leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& icon) { auto copy = c; copy.resource = XP_UI_READER_TOOL_CONTENTS + icon.iconId; return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand* icon, XpUiRect clip) { drawReaderToolbarIcon(*static_cast<GfxRenderer*>(p), icon->resource, icon->rect, clip); }, &renderer, copy, clip); }
+xp_epub_page_actions(owner, nullptr)
+root(owner, nullptr, nullptr, &rows, repeat)
 publishPresentation(source)
 renderer.forgetDirectPresentation(owner)
 display.pendingResidentBaseline()
 return static_cast<ListBandPresentation*>(p)->paintRows(band.buffer, band.originY, band.rows);
-registry->sleep.release()
-registry->sleep.reset()
 list->source = {r.receipt, r.replay}
 return r.frame->paintRows(r.out, r.first, r.count);
 display.deferResidentBaseline(r.baseline)
@@ -552,14 +550,13 @@ fn xp_reader_action_prepare(raw: Raw)
 fn xp_reader_action_release_pixels(raw: Raw)
 fn xp_reader_action_bytes(raw: Raw)
 [rust/crates/xp-ffi/src/app/epub/render/pages.rs]
-slot.write(Box::into_raw(new))
 registry.first.set(item.next.get())
-slot.write(ptr::null_mut())
 actions::publish( ptr::from_ref(reader).cast_mut().cast(), super::replay::xp_epub_reader_replay, )
 xp_native_source_forget(ptr::from_ref(reader).cast_mut().cast())
 self.sleep.set(page.as_ptr())
 fn xp_epub_sleep_begin()
 pending::page()
+fn xp_epub_sleep_end()
 registry.first.set(self)
 static ONCE: Operations = Operations { band: xp_epub_rows_band, release: xp_epub_rows_release, prepare: None, release_pixels: None, scratch: None, bytes: None, all_prepared: false, }
 static SHARED: Operations = Operations { prepare: Some(xp_epub_rows_prepare), release_pixels: Some(xp_epub_rows_release_pixels), ..ONCE }

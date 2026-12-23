@@ -1,4 +1,4 @@
-// The native mirror, white page and DetachedRows are the shipping text. The panel and the heap limits are doubles.
+// The white page and DetachedRows are the shipping text. The panel and the heap limits are doubles.
 #include <Memory.h>
 #include <PresentationSource.h>
 #undef NDEBUG
@@ -22,10 +22,20 @@ struct Reader {
 };
 static_assert(sizeof(Reader) == 16);
 
-class ReaderPageRegistry;
-struct {
-  ReaderPageRegistry* readerPageRegistry = nullptr;
-} renderer;
+// The layout of Registry in app/epub/render/pages.rs, for the assertions below.
+struct ReaderPageRegistry {
+  struct Images {
+    void* reader;
+    uint32_t* values;
+    uint32_t count;
+    uint32_t layout;
+    uint8_t committedPeer[32];
+  } images;
+  void* first;
+  XpFrozenEpubPage* sleep;
+  bool sleeping;
+  static ReaderPageRegistry* current();
+};
 struct ResidentImageFrame {
   static bool replayWhite(void*, PresentationSource::Use, void*, DetachedRows*, bool);
 };
@@ -64,6 +74,8 @@ extern "C" void xp_native_source_forget(const void* owner) {
 
 extern "C" {
 void xp_epub_sleep_begin();
+void xp_epub_sleep_end();
+ReaderPageRegistry* test_registry();
 void xp_epub_release_page(XpFrozenEpubPage*);
 bool xp_epub_page_replay(void*, PresentationSource::Use, void*, DetachedRows*, bool);
 bool test_ensure(Reader&);
@@ -78,6 +90,7 @@ extern XpFrozenEpubPage* test_pending;
 void test_fingerprints(uint32_t layout, uint32_t count);
 }
 #include "native.inc"
+ReaderPageRegistry* ReaderPageRegistry::current() { return test_registry(); }
 
 ReaderPageRegistry& registry() { return *ReaderPageRegistry::current(); }
 
@@ -105,20 +118,20 @@ bool detach(Reader& reader, DetachedRows& rows, bool repeat) {
 void lifetime() {
   Reader first, second;
   limit = 0;
-  assert(!test_ensure(first) && !renderer.readerPageRegistry);
+  assert(!test_ensure(first) && !ReaderPageRegistry::current());
   limit = -1;
   assert(test_ensure(first) && test_ensure(first) && live == 1 && !test_ensure(second));
-  auto* images = reinterpret_cast<ReaderPageRegistry::Images*>(renderer.readerPageRegistry);
+  auto* images = reinterpret_cast<ReaderPageRegistry::Images*>(ReaderPageRegistry::current());
   assert(images->reader == &first && !images->values && !images->count && !images->layout);
   for (auto b : images->committedPeer) assert(!b);
-  assert(!registry().first && !registry().sleep.page && !registry().sleeping);
+  assert(!registry().first && !registry().sleep && !registry().sleeping);
   // Another reader neither borrows nor closes this one.
   test_close(second);
   assert(live == 1 && !test_borrow(&first) && !test_borrow(nullptr));
   test_publish(first);
   assert(published == 1);
   test_close(first);
-  assert(!live && !renderer.readerPageRegistry && forgotten == 2);
+  assert(!live && !ReaderPageRegistry::current() && forgotten == 2);
 }
 
 void visit() {
@@ -161,7 +174,7 @@ void once() {
   assert(!rows.canReleasePixels() && !rows.allBandsPrepared() && !rows.redrawScratch() && !rows.planBytes());
   assert(rows.prepare());
   open.close();
-  assert(!renderer.readerPageRegistry && live == 3);
+  assert(!ReaderPageRegistry::current() && live == 3);
   expect(rows, 7);
   rows.reset();
   assert(!live);
@@ -318,30 +331,61 @@ void sleep() {
   DetachedRows rows;
   registry().sleeping = true;
   assert(detach(reader, rows, false));
-  auto* page = registry().sleep.page;
+  auto* page = registry().sleep;
   assert(page && page->references == 2 && test_shown(reader) == page);
   rows.reset();
-  assert(page->references == 1 && detach(reader, rows, true) && reader.freezes == 1 && registry().sleep.page == page);
+  assert(page->references == 1 && detach(reader, rows, true) && reader.freezes == 1 && registry().sleep == page);
   // Publishing a page keeps the page held for sleep, as before.
   test_publish(reader);
   assert(test_borrow(&reader) == page);
   xp_epub_release_page(page);
-  assert(xp_native_sleep_take_page() == page && !registry().sleeping && !registry().sleep.page);
-  xp_epub_release_page(page);
+  // The sleep screen gives the page up while the rows still show it. A second end does nothing.
+  assert(page->references == 2);
+  xp_epub_sleep_end();
+  assert(!registry().sleeping && !registry().sleep && page->references == 1);
+  xp_epub_sleep_end();
+  assert(page->references == 1 && test_borrow(&reader) == nullptr);
+  expect(rows, 7);
   rows.reset();
   assert(live == 1);
   // The pending toolbar retains its page before any consumer. Exit drops an untaken reference.
   assert(detach(reader, rows, false));
   test_pending = test_shown(reader);
   xp_epub_sleep_begin();
-  assert(registry().sleeping && registry().sleep.page == test_pending && test_pending->references == 2);
+  assert(registry().sleeping && registry().sleep == test_pending && test_pending->references == 2);
   test_pending = nullptr;
   xp_epub_sleep_begin();
-  assert(registry().sleep.page && registry().sleep.page->references == 2);
+  assert(registry().sleep && registry().sleep->references == 2);
   open.close();
   assert(live == 3);
   rows.reset();
   assert(!live);
+  // The screen closed the reader first. Both ends of the sleep then have nothing to keep.
+  xp_epub_sleep_begin();
+  xp_epub_sleep_end();
+  assert(!live);
+}
+
+// Every illustration of a page that several consumers share outlives all of them but not the reader.
+void sharedImages() {
+  Open open;
+  auto& reader = open.reader;
+  test_fingerprints(11, 3);
+  DetachedRows menu, sleepRows;
+  assert(detach(reader, menu, true));
+  xp_epub_sleep_begin();
+  // Several illustrations need the open book, so no consumer reopens the page itself.
+  assert(detach(reader, sleepRows, true) && reader.freezes == 1);
+  auto* page = test_shown(reader);
+  assert(page->references == 3 && registry().images.count == 3);
+  menu.reset();
+  assert(sleepRows.releasePixels() && sleepRows.prepare() && !reader.reopens);
+  expect(sleepRows, 7);
+  xp_epub_sleep_end();
+  assert(page->references == 1);
+  sleepRows.reset();
+  test_fingerprints(11, 0);
+  open.close();
 }
 
 void toolbarNode() {
@@ -350,6 +394,10 @@ void toolbarNode() {
   DetachedRows before, after;
   assert(detach(reader, before, false));
   auto* page = test_borrow(&reader);
+  // A loan names its reader or takes any open page. Another reader gets nothing.
+  Reader other;
+  assert(!test_borrow(&other) && !test_shown(other) && test_borrow(nullptr) == page);
+  xp_epub_release_page(page);
   {
     // A pending toolbar shares the page of detached rows. Drop them out of order.
     void* node = test_open(reader, page);
@@ -375,6 +423,7 @@ void race() {
   for (int round = 0; round < 4000; ++round) {
     Open open;
     DetachedRows shot, other;
+    if (round & 2) xp_epub_sleep_begin();
     assert(detach(open.reader, shot, false) && detach(open.reader, other, true));
     std::atomic<int> ready = 0;
     auto start = [&] {
@@ -391,18 +440,19 @@ void race() {
     });
     start();
     if (round & 1) test_publish(open.reader);
+    if (round & 4) xp_epub_sleep_end();
     open.close();
     serial.join();
     second.join();
-    assert(!live && !renderer.readerPageRegistry);
+    assert(!live && !ReaderPageRegistry::current());
   }
 }
 
 int main() {
-  for (auto test :
-       {lifetime, visit, once, shared, repeated, fingerprints, failures, lostPartial, sleep, toolbarNode, race}) {
+  for (auto test : {lifetime, visit, once, shared, repeated, fingerprints, failures, lostPartial, sleep, sharedImages,
+                    toolbarNode, race}) {
     test();
-    assert(!live && !renderer.readerPageRegistry);
+    assert(!live && !ReaderPageRegistry::current());
   }
-  puts("EPUB page replay: 11 groups passed");
+  puts("EPUB page replay: 12 groups passed");
 }

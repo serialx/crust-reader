@@ -1,6 +1,6 @@
 //! The incoming activity owns the detached rows. Only the render-locked
 //! transition and synchronous teardown visitors can borrow the entry.
-use super::sleep::{Boot, Entry, Reader, Standby};
+use super::sleep::{Boot, Entry, Standby};
 use crate::app::{
     self,
     epub::display::{Kind, Op, Physical, Query},
@@ -54,7 +54,6 @@ extern "C" {
     fn xp_native_sleep_log(enter: bool);
     fn xp_native_sleep_product() -> *const core::ffi::c_char;
     fn xp_native_sleep_gray_base(direct: bool) -> bool;
-    fn xp_native_sleep_take_page() -> Raw;
 }
 fn facts() -> Facts {
     let mut f = Facts::default();
@@ -252,8 +251,7 @@ impl Host for Device<'_> {
     fn take_reader_page(&self) -> Option<()> {
         #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
         unsafe {
-            let page = NonNull::new(xp_native_sleep_take_page())?;
-            drop(app::epub::EpubSession::adopt_retained_page(page));
+            app::epub::end_sleep_page()
         }
         None
     }

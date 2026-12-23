@@ -387,11 +387,10 @@ owned xp_native_popup_band xp_font_registry_provider font_runtime # Measure the 
 owned xp_native_popup_band xp_font_registry_query font_runtime # Read the metrics for the UI font.
 owned xp_native_popup_band xp_native_width font_runtime # Use the existing renderer's text width for the popup bounds.
 owned xp_native_home_band_replay xp_i18n_get i18n # The common popup compositor translates option-footer labels when replaying a native list dialog.
-import xp_native_reader_registry # Address the renderer pointer to the Rust reader registry under the render lock.
 import xp_native_reader_white # Lend white rows when a chapter build lost the partial section of the displayed page.
 callback xp_native_reader_white # The visitor borrows white rows for this call. Detached rows own their white strip.
 owned Runtime.sleep_enter xp_epub_sleep_begin RUNTIME-SLEEP # Mark sleep entry and keep the page of a pending toolbar before plugin delivery.
-owned Runtime.sleep_enter xp_epub_release_page RUNTIME-SLEEP # Release the entry reference once the sleep consumer has its rows.
+owned Runtime.sleep_enter xp_epub_sleep_end RUNTIME-SLEEP # Give up the page kept for sleep once the sleep picture has its rows.
 import xp_native_pending_baseline # Read which update still owns the settled rows of the panel under the render lock.
 import xp_native_source_forget # Clear the source of a closed reader, page record or dictionary screen under the render lock.
 import xp_native_source_publish # Name a toolbar receipt in its arena, the static blank page, or no source, under the render lock.
@@ -1166,7 +1165,6 @@ import xp_native_sleep_read_row # Read the next packed row using the HAL bitmap 
 import xp_native_sleep_seek_row # Reposition an undithered cover decoder.
 import xp_native_sleep_skip # Advance by the overlay header padding.
 import xp_native_sleep_swap # Park or restore the idle resident transfer without submitting it.
-import xp_native_sleep_take_page # Transfer the single retained reader page under the render guard.
 import xp_native_sleep_unpublish # Clear only the direct presentation loan belonging to this entry.
 import xp_native_sleep_vcom # Refresh VCOM on USB after the popup.
 owned xp_native_sleep_capture xp_ui_plan_replay RUNTIME-SLEEP # native nested replay, kept, follow-up unit

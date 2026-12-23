@@ -1,4 +1,8 @@
-"""Run the shipping EPUB page replay against the native registry mirror and the real detached rows."""
+"""Run the shipping EPUB page replay and its registry against the real detached rows.
+
+With --faults, also check that seeded defects in the shipping files fail.
+"""
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import subprocess
@@ -17,17 +21,36 @@ def between(text, start, end):
     return text[first:text.index(end, first)]
 
 
-def build(work):
+FAULTS = (
+    ("exit keeps the registry", "            history::REGISTRY.store(ptr::null_mut(), Ordering::Relaxed);\n", ""),
+    ("exit leaks the sleep page", "xp_epub_release_page(owned.sleep.get());", ""),
+    ("another reader is admitted", "registry().is_some_and(|r| ptr::eq(r.images.reader.cast(), reader))",
+     "{ let _ = reader; true }"),
+    ("another reader closes the registry", "    if !ptr::eq(registry.images.reader.cast(), reader) {\n        return;\n    }\n    {",
+     "    {"),
+    ("another reader borrows the page", "if reader.is_some_and(|r| !ptr::eq(registry.images.reader.cast(), r)) {",
+     "if reader.is_some_and(|_| false) {"),
+    ("a borrow has no reference", "    retain(page.as_ref());\n    Some(page)", "    Some(page)"),
+    ("the sleep end leaks the page", "            xp_epub_release_page(page.as_ptr());\n        }", "            let _ = page;\n        }"),
+    ("the sleep end keeps its slot", "registry.sleep.replace(ptr::null_mut())", "registry.sleep.get()"),
+    ("sleep goes on after its end", "registry.sleeping.set(false);", ""),
+    ("several images are reopened alone", "if shared || registry().is_some_and(|r| r.images.count > 1) {", "if shared {"),
+    ("a forgotten node stays open", "            item.page.set(ptr::null_mut());\n", ""),
+    ("the renderer keeps a closed reader", "xp_native_source_forget(ptr::from_ref(reader).cast_mut().cast());", ""),
+    ("the shown page is not published", "    forget(reader, false);\n", "    forget(reader, false);\n    if true {\n        return;\n    }\n", ),
+)
+
+
+def build(work, fault=None):
     app = ROOT / "rust/crates/xp-ffi/src/app"
     source = (ROOT / "src/activities/reader/RustEpubResources.cpp").read_text()
     white = (ROOT / "src/components/ResidentImageFrame.cpp").read_text()
     startup = (ROOT / "src/activities/boot_sleep/StartupResources.cpp").read_text()
-    native = between(source, "namespace {\nstruct ReleaseFrozenPage", "namespace {\n// Adapters over the Rust")
+    white_leaf = definition(source, 'extern "C" bool xp_native_reader_white(')
     (work / "native.inc").write_text("\n".join([
         definition(white, "struct WhitePage {") + ";",
         definition(white, "bool ResidentImageFrame::replayWhite("),
-        native,
-        definition(source, 'extern "C" XpFrozenEpubPage* xp_native_sleep_take_page()'),
+        white_leaf,
         definition(startup, 'extern "C" void xp_native_splash_adopt('),
     ]))
 
@@ -48,7 +71,10 @@ def build(work):
     (work / "references.rs").write_text(
         between(render, "    // The C3 target uses the compiler atomic runtime", "    // Keep private page types"))
     (work / "app/epub/render").mkdir(parents=True)
-    (work / "app/epub/render/pages.rs").write_text((app / "epub/render/pages.rs").read_text())
+    pages = (app / "epub/render/pages.rs").read_text()
+    if fault:
+        pages = replace_once(pages, *fault)
+    (work / "app/epub/render/pages.rs").write_text(pages)
     (work / "app/stable_owner.rs").write_text((app / "stable_owner.rs").read_text())
     (work / "probe.rs").write_text((HERE / "probe.rs").read_text())
 
@@ -60,9 +86,19 @@ def build(work):
                     "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "lib/Memory",
                     "-I", ROOT / "rust/crates/xp-ffi/include", "-I", ROOT / "freeink-sdk/libs/ui/FreeInkUI/include",
                     "-I", work, HERE / "Pages.cpp", lib, "-o", exe], check=True)
-    subprocess.run([exe], check=True, timeout=60)
+    return subprocess.run([exe], capture_output=bool(fault), timeout=60)
 
 
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
-        build(Path(directory))
+        build(Path(directory)).check_returncode()
+        if "--faults" in sys.argv[1:]:
+            def reject(index):
+                copy = Path(directory) / str(index)
+                copy.mkdir()
+                return build(copy, FAULTS[index][1:]).returncode
+
+            with ThreadPoolExecutor(4) as pool:
+                for fault, code in zip(FAULTS, pool.map(reject, range(len(FAULTS)))):
+                    assert code, f"accepted: {fault[0]}"
+                    print(f"Rejected: {fault[0]}")

@@ -1,5 +1,7 @@
 //! Identities of the illustrations in the last completed reader page. The render lock owns this descriptor.
 use super::*;
+#[cfg(target_os = "none")]
+use core::sync::atomic::{AtomicPtr, Ordering};
 
 pub(crate) enum Fingerprints {
     Empty,
@@ -49,17 +51,19 @@ impl ReaderImages {
     }
 }
 
+/// The registry of the open reader (app/epub/render/pages.rs), which starts with
+/// this descriptor. Null while no resident page is open. The render lock guards it.
 #[cfg(target_os = "none")]
-extern "C" {
-    // The renderer stores one pointer to the reader's registry, which starts
-    // with this descriptor. The pointer is null while no resident page is open.
-    pub(crate) fn xp_native_reader_registry() -> *mut *mut ReaderImages;
+pub(crate) static REGISTRY: AtomicPtr<ReaderImages> = AtomicPtr::new(ptr::null_mut());
+#[cfg(target_os = "none")]
+fn registry() -> *mut ReaderImages {
+    REGISTRY.load(Ordering::Relaxed)
 }
 
 // The caller holds the render lock and has already admitted this reader's registry.
 #[cfg(target_os = "none")]
 pub(crate) unsafe fn committed_peer() -> Option<*mut [u8; 32]> {
-    let registry = (*xp_native_reader_registry()).as_mut()?;
+    let registry = registry().as_mut()?;
     Some(&raw mut registry.committed_peer)
 }
 
@@ -78,7 +82,7 @@ pub(crate) fn publish_peer(_peer: Option<[u8; 32]>) {
 pub(crate) fn publish(layout: u32, values: Fingerprints) {
     #[cfg(target_os = "none")]
     unsafe {
-        let Some(record) = (*xp_native_reader_registry()).as_mut() else {
+        let Some(record) = registry().as_mut() else {
             return;
         };
         if !record.values.is_null() {
@@ -110,7 +114,7 @@ pub(super) fn expected(
     }
     #[cfg(target_os = "none")]
     unsafe {
-        let record = (*xp_native_reader_registry()).as_ref()?;
+        let record = registry().as_ref()?;
         if count == 1 {
             return crate::app::reader_image_fingerprint(record.reader, layout);
         }

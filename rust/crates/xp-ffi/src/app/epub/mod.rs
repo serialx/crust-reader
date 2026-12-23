@@ -441,6 +441,7 @@ impl EpubSession {
 }
 
 /// The viewer lends its image through the owner of the reader action labels.
+/// The sleep screen gives up the reader page that its consumers shared.
 #[cfg(all(
     feature = "display-uc8253",
     target_os = "none",
@@ -448,7 +449,10 @@ impl EpubSession {
     not(feature = "app-test")
 ))]
 pub(in crate::app) use self::{
-    render::actions::{replay as replay_labels, Source as LabelledSource},
+    render::{
+        actions::{replay as replay_labels, Source as LabelledSource},
+        pages::xp_epub_sleep_end as end_sleep_page,
+    },
     render_resources::ActionLabels,
 };
 #[cfg(all(

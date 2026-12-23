@@ -45,8 +45,6 @@ enum Color : uint8_t { Clear = 0x00, White = 0x01, LightGray = 0x05, DarkGray = 
 #include <PresentationSource.h>
 #endif
 
-class ReaderPageRegistry;
-
 class GfxRenderer {
   friend class PreparedUiLabel;
   friend uint8_t xp_native_sd_font_load(void*, int32_t);
@@ -100,10 +98,7 @@ class GfxRenderer {
   uint16_t panelWidth = HalDisplay::DISPLAY_WIDTH;
   uint16_t panelHeight = HalDisplay::DISPLAY_HEIGHT;
   uint16_t panelWidthBytes = HalDisplay::DISPLAY_WIDTH_BYTES;
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  friend class ReaderPageRegistry;
-  ReaderPageRegistry* readerPageRegistry = nullptr;
-#else
+#if !(FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3)
   uint32_t frameBufferSize = HalDisplay::BUFFER_SIZE;
 #endif
 #if !FREEINK_BAND_ONLY

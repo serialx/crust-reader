@@ -278,6 +278,12 @@ struct ReaderPageRegistry {
     return &registry;
   }
 };
+// pages.rs owns the page. The p18 test covers the shipping function.
+void xp_epub_sleep_end() {
+  auto& registry = *ReaderPageRegistry::current();
+  registry.sleeping = false;
+  registry.sleep.reset();
+}
 #include "release.inc"
 void releaseSleepFontCaches(GfxRenderer&) { event("fonts"); }
 constexpr int STR_ENTERING_SLEEP = 1, STR_SLEEPING = 2, SLEEP_FRAME_FILE = 3;

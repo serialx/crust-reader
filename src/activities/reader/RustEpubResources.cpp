@@ -485,46 +485,9 @@ extern "C" {
 PresentationSource::Replay xp_epub_page_actions(void* owner, ReaderActionLabels*);
 struct XpFrozenEpubPage;
 void xp_epub_sleep_begin();
+void xp_epub_sleep_end();
 bool xp_epub_frozen_rows(const XpFrozenEpubPage*, uint8_t* dest, uint16_t first, uint16_t count);
-void xp_epub_release_page(XpFrozenEpubPage*);
 }
-
-namespace {
-struct ReleaseFrozenPage {
-  void operator()(XpFrozenEpubPage* page) const { xp_epub_release_page(page); }
-};
-using FrozenPageOwner = std::unique_ptr<XpFrozenEpubPage, ReleaseFrozenPage>;
-}  // namespace
-
-// app/epub/render/pages.rs allocates and frees this registry and replays the page.
-// This mirror serves the sleep bridge (sleep, sleeping).
-class ReaderPageRegistry {
- public:
-  struct Images {
-    void* reader;
-    uint32_t* values;
-    uint32_t count;
-    uint32_t layout;
-    uint8_t committedPeer[32];
-  } images;
-  void* first;
-  struct SleepPage {
-    XpFrozenEpubPage* page;
-    XpFrozenEpubPage* release() { return std::exchange(page, nullptr); }
-    void reset() { FrozenPageOwner{release()}; }
-  } sleep;
-  bool sleeping;
-
-  static ReaderPageRegistry*& current() { return renderer.readerPageRegistry; }
-};
-
-#if UINTPTR_MAX == UINT32_MAX
-static_assert(std::is_standard_layout_v<ReaderPageRegistry> && sizeof(ReaderPageRegistry) == 60);
-static_assert(offsetof(ReaderPageRegistry, first) == 48 && offsetof(ReaderPageRegistry, sleep) == 52);
-static_assert(offsetof(ReaderPageRegistry, sleeping) == 56);
-#endif
-
-extern "C" ReaderPageRegistry** xp_native_reader_registry() { return &ReaderPageRegistry::current(); }
 
 // A chapter build can lose the partial section behind the page on the panel.
 extern "C" bool xp_native_reader_white(PresentationSource::Use use, void* context, DetachedRows* detached) {
@@ -532,14 +495,6 @@ extern "C" bool xp_native_reader_white(PresentationSource::Use use, void* contex
 }
 
 namespace {
-// Adapters over the Rust reader replay (app/epub/render/actions.rs).
-struct EpubPageRows {
-  static bool capture(void* owner, DetachedRows* detached, bool repeat) {
-    const auto root = xp_epub_page_actions(owner, nullptr);
-    return root && root(owner, nullptr, nullptr, detached, repeat);
-  }
-};
-
 // app/epub/toolbar_bands/list.rs owns this receipt and lends its labels for the copy below.
 struct ToolbarReceipt {
   ListBandPresentation::Receipt list;
@@ -594,8 +549,11 @@ struct ToolbarCapture {
 static_assert(offsetof(ToolbarReceipt, reader) == 52);
 }  // namespace
 
+// Copy the committed page and its labels below a restored percent dialog.
 bool captureRestoredPercentPage(const void* reader, DetachedRows& rows, bool repeat) {
-  return EpubPageRows::capture(const_cast<void*>(reader), &rows, repeat);
+  auto* owner = const_cast<void*>(reader);
+  const auto root = xp_epub_page_actions(owner, nullptr);
+  return root && root(owner, nullptr, nullptr, &rows, repeat);
 }
 
 // The caller holds the render lock. A toolbar receipt stays in its arena and the blank viewer page is static.
@@ -634,26 +592,11 @@ void beginReaderSleepPage() {
   xp_epub_sleep_begin();
 }
 
-// The application already holds the render lock. Transfer the registry's
-// single retained reference to the incoming Rust owner for immediate release.
-extern "C" XpFrozenEpubPage* xp_native_sleep_take_page() {
-  auto* registry = ReaderPageRegistry::current();
-  if (!registry) return nullptr;
-  registry->sleeping = false;
-  return registry->sleep.release();
-}
-
 void endReaderSleepPage() {
   if (!display.usesBandPath()) return;
-  auto release = [] {
-    if (auto* registry = ReaderPageRegistry::current()) {
-      registry->sleeping = false;
-      registry->sleep.reset();
-    }
-  };
-  if (RenderLock::heldByCaller()) return release();
+  if (RenderLock::heldByCaller()) return xp_epub_sleep_end();
   RenderLock lock;
-  release();
+  xp_epub_sleep_end();
 }
 
 namespace {

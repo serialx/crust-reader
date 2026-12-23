@@ -1093,9 +1093,6 @@ mod replay {
 
         impl Reader for EpubSession {
             type Saved = Operands;
-            unsafe fn adopt_retained_page(page: NonNull<core::ffi::c_void>) -> Held {
-                Held(page.cast())
-            }
             unsafe fn freeze_page_for_sleep(&self, lost_partial: &mut bool) -> Option<Held> {
                 unsafe { self.freeze_page(&self.borrowed_resources(), lost_partial) }
                     .map(Held::from)

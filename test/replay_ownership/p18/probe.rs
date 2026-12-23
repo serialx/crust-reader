@@ -30,9 +30,17 @@ mod page_render {
         pub mod resident {
             pub mod history {
                 extern crate alloc;
-                use core::{ffi::c_void, ptr};
+                use core::{
+                    ffi::c_void,
+                    ptr,
+                    sync::atomic::{AtomicPtr, Ordering},
+                };
                 include!("history.rs");
 
+                #[no_mangle]
+                extern "C" fn test_registry() -> *mut ReaderImages {
+                    registry()
+                }
                 #[no_mangle]
                 extern "C" fn test_fingerprints(layout: u32, count: u32) {
                     let values = match count {

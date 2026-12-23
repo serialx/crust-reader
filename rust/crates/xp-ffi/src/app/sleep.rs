@@ -396,14 +396,8 @@ impl<S: SavedPage> Recipe for Epub<S> {
 }
 
 /// The registry lock and recording of an open page stay with the reader.
-/// The registry can hand us its one retained reference instead of refreezing.
 pub trait Reader {
     type Saved: SavedPage;
-    /// # Safety
-    /// Transfer exactly one retained reference from OpenReaderPage::borrow.
-    unsafe fn adopt_retained_page(
-        page: core::ptr::NonNull<core::ffi::c_void>,
-    ) -> <Self::Saved as SavedPage>::Page;
     /// # Safety
     /// Caller holds the reader render guard for capture and registry updates.
     unsafe fn freeze_page_for_sleep(

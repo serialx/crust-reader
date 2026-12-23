@@ -102,8 +102,8 @@ Runtime.sleep_enter xp_app_event
 Runtime.sleep_enter xp_ble_stop_now
 Runtime.sleep_enter xp_display_execute
 Runtime.sleep_enter xp_display_execute_source
-Runtime.sleep_enter xp_epub_release_page
 Runtime.sleep_enter xp_epub_sleep_begin
+Runtime.sleep_enter xp_epub_sleep_end
 Runtime.sleep_enter xp_hal_power_lock
 Runtime.sleep_enter xp_hal_power_unlock
 Runtime.sleep_enter xp_hal_tilt_sleep

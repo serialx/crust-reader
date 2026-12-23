@@ -13,9 +13,6 @@ struct XpUiScene {
   const XpUiCommand* commands;
   unsigned command_count;
 };
-struct XpUiUtilityLayout {
-  void* buffer[32];
-};
 struct DetachedRows {};
 struct PresentationSource {
   void* owner;
@@ -64,28 +61,20 @@ struct SimpleBands {
   DetachedRows underlay;
   const char* name = nullptr;
 };
-struct DialogFrame {
-  void* layout;
+struct DialogBinding {
+  struct {
+    void* slot;
+    void (*replay)();
+  } source;
   const void* parent;
-  const void* owner;
-  const char* label;
 };
-struct DialogPresentation {
-  Receipt receipt;
-  const XpUiCommand* commands;
-  const void* parent;
-  const void* owner;
-  const char* label;
-  bool reader;
-  static void replay() {}
 #include "dialog.inc"
-};
 
 bool record(const PresentationSource* source, int kind = XP_UI_FILL) {
   SimpleBands bands;
   XpUiCommand first{kind};
-  alignas(DialogPresentation) unsigned char storage[sizeof(XpUiUtilityLayout)];
-  const bool ok = DialogPresentation::record(bands, {&first, 1}, {storage, source, nullptr, nullptr}, false);
+  alignas(Receipt) unsigned char storage[sizeof(Receipt)];
+  const bool ok = recordDialog(bands, {&first, 1}, {{storage, [] {}}, source}, false);
   assert(bands.frame.installed == ok);
   assert(bands.frame.floating == (ok && kind != XP_UI_CLEAR));
   return ok;
@@ -106,10 +95,10 @@ int main() {
   list.capacity++;
   assert(record(source));
   DetachedRows repeat;
-  assert(DialogPresentation::captureParent(false, source, repeat, true));
+  assert(captureDialogParent(false, source, repeat, true));
   available = false;
   assert(!record(source));
-  assert(!DialogPresentation::captureParent(false, source, repeat, true));
+  assert(!captureDialogParent(false, source, repeat, true));
   assert(record(nullptr, XP_UI_CLEAR));
   assert(captures == 4);
 }

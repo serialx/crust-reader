@@ -19,9 +19,8 @@ def main():
         (work / "capture.inc").write_text(
             definition(adapter, "bool RustActivityAdapter::captureDialogUnderlay("))
         (work / "dialog.inc").write_text(
-            definition(chrome, "static bool captureParent(") + "\n" +
-            definition(chrome, "static bool record(SimpleBands& bands, const XpUiScene& scene, "
-                               "const DialogFrame&"))
+            definition(chrome, "static bool captureDialogParent(") + "\n" +
+            definition(chrome, "static bool recordDialog("))
         exe = work / "interval"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-I", work,
                         HERE / "IntervalUnderlay.cpp", "-o", exe], check=True)

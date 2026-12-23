@@ -213,10 +213,13 @@ xp_wifi_capture_text(resources.context, &owner->next.text, &owner->next.receipt.
 owner->next.receipt.source.owner = resources.context;
 captureSleepList( renderer, scene.commands, 2, receipt, text, [](void* p, const XpUiCommand&, SleepListLeaf& leaf) { leaf.labels[0] = static_cast<const char*>(p); return true; }, *rows.out)
 rows.prepare( receipt, scene, paint, [](void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) { return frame.text(c, clip, static_cast<const char*>(p)); }, true)
+dialog.describe(dialog.source.slot, command.resource, s)
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { return frame.stamp( [](void* raw, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) { const auto& leaf = *static_cast<const SleepListLeaf*>(raw); XpAppText labels[4]{}; for (unsigned i = 0; i < 4; ++i) { if (leaf.labels[i]) labels[i] = {reinterpret_cast<const uint8_t*>(leaf.labels[i]), strlen(leaf.labels[i])}; } drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels); }, const_cast<SleepListLeaf*>(&leaf), c, clip); }
-captureSleepList(renderer, dialog.commands, dialog.receipt.commands, dialog.receipt, p, describe, result, base ? &base : nullptr)
-PresentationSource::deliver(result, use, context, detached)
-dialog->receipt.source = {dialog, replay}
+deliverDialog(const XpUiScene& scene, DialogBinding& dialog, bool reader)
+captureSleepList(renderer, scene.commands, scene.command_count, receipt, &dialog, describeDialog, result, base ? &base : nullptr)
+PresentationSource::deliver(result, rows.visit, rows.context, rows.out)
+recordDialog(SimpleBands& bands, const XpUiScene& scene, const DialogBinding& dialog, bool reader)
+receipt->source = {dialog.source.slot, dialog.source.replay}
 ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &rows)
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& footer) { return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) { const auto* back = static_cast<const char*>(p); const XpAppText labels[] = {{reinterpret_cast<const uint8_t*>(back), strlen(back)}, {}, {}, {}}; drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels); }, const_cast<char*>(footer.labels[0]), c, clip); }
 leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& qr) { return QrUtils::freezeForReplay(frame, renderer, reinterpret_cast<const uint8_t*>(qr.labels[0]), qr.bytes.size, c, clip); }
@@ -224,13 +227,16 @@ captureSleepList(renderer, scene.commands, scene.command_count, receipt, labels,
 PresentationSource::deliver(pixels, rows.visit, rows.context, rows.out)
 freezeKeyboard(SimpleBands& owner, const KeyboardBinding& binding)
 rows.take(binding.pixels->owner, binding.pixels->operations)
-NavigationList::handoff( renderer, new (std::nothrow) DeleteConfirmationOrigin(dialog.receipt, selection, std::move(copy)))
+retireDialog(void* layout, const char* body, uint8_t selection)
+NavigationList::handoff( renderer, new (std::nothrow) DeleteConfirmationOrigin( *static_cast<const ListBandPresentation::Receipt*>(layout), selection, std::move(copy)))
+retireDialog(layout, static_cast<const char*>(object), selection)
 deliverXtcChapters(const void*, const XpUiScene&, void*, PresentationSource::Use, void*, DetachedRows*, bool, bool&)
 deliverXtcChapters(binding.slot, scene, labels, rows->visit, rows->context, rows->out, rows->repeat, rows->delivered)
 owner->receipt.source = {binding.slot, binding.replay}
 RustActivityAdapter::deliverPaintedList(scene, list, rows->visit, rows->context, rows->out, rows->repeat)
 RustActivityAdapter::preparePaintedList(owner->frame, scene, list, binding.replay)
 replayReaderList(*scene, operands)
+deliverDialog(*scene, dialog, screen == XP_SIMPLE_PERCENT)
 deliverTransfer(void*, const XpUiScene&, const void*, PresentationSource::Use, void*, DetachedRows*, bool)
 deliverTransfer(binding->slot, *scene, resources->context, rows->visit, rows->context, rows->out, rows->repeat)
 deliverDetailsBands(binding->slot, *static_cast<const DetailsCopy*>(value), rows->visit, rows->context, rows->out, rows->repeat)
@@ -245,6 +251,7 @@ recordTransfer(owner->frame, *scene, binding.slot, binding.replay, owner->name)
 recordMenu(owner->frame, *scene, binding.slot, binding.replay)
 receipt->source = {binding.slot, binding.replay}
 receipt->source = {binding.slot, binding.replay}
+recordDialog(*owner, *scene, *static_cast<const DialogBinding*>(operands), screen == XP_SIMPLE_PERCENT)
 publishPresentation(&shown->receipt.source)
 publishPresentation(&shown->source)
 publishPresentation(&startup->slot->receipt.source)
@@ -414,7 +421,9 @@ Bands::new(raw, S::REPLAY, arena.capacity(), ptr::null_mut(), false)
 binding.borrow(live, take, context, rows, repeat)
 (XP_READER_SYNC.forget)(s.raw())
 [rust/crates/xp-ffi/src/app/dialog.rs]
+dialog::begin::<
 super::settings::painted::recorded::parent(parent)
+dialog::present::<
 [rust/crates/xp-ffi/src/app/epub/base.rs]
 pages::close(self)
 [rust/crates/xp-ffi/src/app/epub/children/definition_owned.rs]
@@ -455,6 +464,9 @@ leaves.source(ptr::null_mut())
 replay: displayed::REPLAY,
 displayed::retain( slot, list::Screen::Menu as u8, false, overlay.command_count, Rows::Percent(owner, parent), )
 displayed::retain( slot, kind as u8, empty, view.command_count, Rows::List(view.commands, rows.replay_labels()), )
+[rust/crates/xp-ffi/src/app/epub/children/percent.rs]
+dialog::Operands { kind: dialog::Owner::Percent, owner: core::ptr::from_ref(self).cast_mut().cast(), parent: core::ptr::from_ref(page).cast_mut().cast(), }
+dialog::present::<
 [rust/crates/xp-ffi/src/app/epub/children/qr.rs]
 Binding::qr( core::ptr::from_mut(layout).cast(), scene.commands.try_into().ok()?, payload, )
 scene::try_bands_with_owner( scene, crate::app::scene::SimpleScreen::Qr, payload.data, payload.len, view, paint, core::ptr::from_mut(&mut binding).cast(), )
@@ -787,6 +799,23 @@ rows::publish(self.screen.entry.get().cast())
 rows::displayed()
 rows::identity(self.screen.entry.get().cast())
 rows::unpublish(self.screen.entry.get().cast())
+[rust/crates/xp-ffi/src/app/startup/replay/dialog.rs]
+replay: S::REPLAY,
+describe: describe::<S>
+replay: S::REPLAY,
+describe: describe::<S>
+S::deliver( (*shown).kind == Owner::Percent, (*shown).commands, (*shown).count, &mut args, )
+S::label(kind, owner, parent, resource)
+S::label(kind, owner, parent, hint)
+S::current(layout)
+S::retire(layout, ptr::null(), selection)
+S::label((*shown).kind, (*shown).owner, ptr::null_mut(), BODY)
+S::retire(layout, body, selection)
+const REPLAY: Replay = xp_dialog_replay;
+scene::xp_native_simple_band_prepare( if percent { SimpleScreen::Percent } else { SimpleScreen::Dialog }, ptr::null(), 0, &view, ptr::null(), ptr::from_mut(args).cast(), )
+xp_native_simple_current(slot)
+xp_native_dialog_begin(slot.cast(), body.cast_mut().cast(), selection)
+fn xp_dialog_replay( slot: Raw, visit: Use, context: Raw, out: Raw, _: bool, )
 [rust/crates/xp-ffi/src/app/startup/replay/menu.rs]
 replay: xp_menu_replay,
 xp_native_join_network_handoff( commands: *const Command, count: usize, state: *const xp_ui::model::ListState, expected: Replay, )

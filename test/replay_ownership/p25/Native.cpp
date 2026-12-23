@@ -1,5 +1,5 @@
-// Run the shipping dialog presentation and the Rust record through the same scripted world.
-// Both use the real list copier and the real capture of a suspended settings list.
+// Run the Rust dialog record and its shipping native services through a scripted world, with the
+// real list copier and the real capture of a suspended settings list.
 #include <xp_simple_screen.h>
 
 #include <cstdio>
@@ -126,14 +126,11 @@ static bool captureRestoredPercentPage(const void* reader, DetachedRows& rows, b
   return true;
 }
 
-// Host pointers make both records larger. device.rs checks the C3 record against the real layout.
+// Host pointers make the record larger. device.rs checks the C3 record against the real layout.
 struct HostLayout {
   void* words[24];
 };
-#define XpUiUtilityLayout HostLayout
 #include "native.inc"
-#undef XpUiUtilityLayout
-#include "Adapter.h"
 
 static std::string labelText;
 static bool labelsMissing;
@@ -150,19 +147,15 @@ extern "C" const char* p25_label(uint8_t kind, const void* owner, const void* pa
 extern "C" {
 void* p25_bands(bool percent, const XpUiCommand* commands, uint16_t count, DialogBinding* args) {
   const XpUiScene scene{commands, nullptr, nullptr, 1, count, 0, 0, XP_UI_NONE, 0};
-  // The delivery arm precedes the shared list dispatch. An install uses the shipping order.
-  if (args->source.delivery) return deliverDialog(scene, *args, percent);
-  return prepareRust(percent ? XP_SIMPLE_PERCENT : XP_SIMPLE_DIALOG, &scene, args);
+  return prepare(percent ? XP_SIMPLE_PERCENT : XP_SIMPLE_DIALOG, &scene, args);
 }
 bool p25_current(const void* slot) { return renderer.presentationSource() == slot; }
-const void* p25_retire(void* slot, const char* body, uint8_t selection) { return retireDialog(slot, body, selection); }
+const void* p25_retire(void* slot, const char* body, uint8_t selection) {
+  return xp_native_dialog_begin(slot, const_cast<char*>(body), selection);
+}
 bool p25_replay(void*, PresentationSource::Use, void*, DetachedRows*, bool);
 void* p25_present(void* layout, const XpUiCommand*, uint16_t count, uint8_t kind, void* owner, const void* parent);
 const void* p25_begin(void* layout, bool erase, int retiring);
-}
-template <uint8_t Kind>
-static const char* nativeLabel(const void* owner, const void* parent, uint32_t handle) {
-  return p25_label(Kind, owner, parent, handle);
 }
 
 struct Case {
@@ -176,7 +169,6 @@ struct Case {
 
 struct Session {
   const Case& test;
-  const bool rust;
   alignas(16) uint8_t layout[sizeof(HostLayout)];
   std::vector<XpUiCommand> commands;
   XpUiCommand listCommands[2 + slots]{};
@@ -199,7 +191,7 @@ struct Session {
   }
   const PresentationSource* current() const { return reinterpret_cast<const PresentationSource*>(layout); }
 
-  Session(const Case& c, bool rust) : test(c), rust(rust) {
+  explicit Session(const Case& c) : test(c) {
     memset(layout, 0xa5, sizeof(layout));
     commands.reserve(16);  // an empty scene still has an address
     for (auto [kind, resource] : c.commands) {
@@ -234,10 +226,7 @@ struct Session {
   }
 
   const void* begin(int retiring) {
-    const auto* source =
-        rust ? p25_begin(layout, test.erase, retiring)
-             // NativeHost::begin_dialog
-             : xp_native_dialog_begin(layout, nullptr, test.erase && retiring >= 0 ? retiring : UINT8_MAX);
+    const auto* source = p25_begin(layout, test.erase, retiring);
     intact = false;
     note("begin", source == listSource ? 1 : source == &other ? 2 : source ? 3 : 0);
     return source;
@@ -255,16 +244,9 @@ struct Session {
     }
     memset(layout, 0x5a, sizeof(layout));
     const XpUiScene scene{commands.data(), nullptr, nullptr, 1, uint16_t(commands.size()), 0, 0, XP_UI_NONE, 0};
-    static constexpr decltype(&nativeLabel<0>) labels[] = {nativeLabel<0>, nativeLabel<1>, nativeLabel<2>};
-    DialogFrame args{layout, parent, &owner, labels[test.kind]};
-    if (!test.operands)
-      frame = static_cast<SimpleBands*>(prepareNative(XP_SIMPLE_DIALOG, &scene, nullptr));
-    else if (rust)
-      frame =
-          static_cast<SimpleBands*>(p25_present(layout, commands.data(), commands.size(), test.kind, &owner, parent));
-    else
-      frame = static_cast<SimpleBands*>(
-          prepareNative(test.kind == 2 ? XP_SIMPLE_PERCENT : XP_SIMPLE_DIALOG, &scene, &args));
+    frame = static_cast<SimpleBands*>(
+        test.operands ? p25_present(layout, commands.data(), commands.size(), test.kind, &owner, parent)
+                      : prepare(XP_SIMPLE_DIALOG, &scene, nullptr));
     note("painted", frame != nullptr);
   }
   void release() {
@@ -396,42 +378,38 @@ struct Session {
   }
 };
 
-static std::string run(const Case& test, bool rust, int step, int allocation, std::vector<int>* counts = nullptr) {
+static std::string run(const Case& test, int step, int allocation, std::vector<int>& counts) {
   trace.clear();
   {
-    Session session(test, rust);
-    auto allocations = session.run(step, allocation);
-    if (counts) *counts = allocations;
+    Session session(test);
+    counts = session.run(step, allocation);
     trace += "\n    end:";
   }
   return trace;
 }
 static unsigned cases;
+// FNV-1a over every trace. native.golden keeps the value of the retired C++ presentation.
+static uint64_t digest = 0xcbf29ce484222325;
 static std::map<std::string, unsigned> outcomes;
-static std::vector<int> compare(const Case& test, int step = -1, int allocation = 0, std::string* out = nullptr) {
-  std::vector<int> counts, other;
-  const auto native = run(test, false, step, allocation, &counts);
-  const auto rust = run(test, true, step, allocation, &other);
-  if (native != rust || counts != other) {
-    fprintf(stderr, "%s, refused allocation %d in step %d\nnative:%s\nRust:%s\n", test.name.c_str(), allocation, step,
-            native.c_str(), rust.c_str());
-    exit(1);
-  }
+static std::vector<int> check(const Case& test, int step = -1, int allocation = 0, std::string* out = nullptr) {
+  std::vector<int> counts;
+  const auto result = run(test, step, allocation, counts);
   ++cases;
+  for (const uint8_t byte : result) digest = (digest ^ byte) * 0x100000001b3;
   // An agreement between two refusals proves little. Count what the generated cases reached.
-  for (const char* result :
+  for (const char* outcome :
        {"painted 0",    "painted 1",  "visited 0",  "visited 1", "captured 0", "captured 1", "repeatable 0",
         "repeatable 1", "prepared 0", "prepared 1", "handoff 0", "handoff 1",  "underlay 0", "icon 28",
         "directions",   "footer 2",   "= dialog",   "= list",    "= other",    "= origin",   "= lost"})
-    for (size_t at = 0; (at = native.find(result, at)) != std::string::npos; ++at) ++outcomes[result];
-  if (out) *out = native;
+    for (size_t at = 0; (at = result.find(outcome, at)) != std::string::npos; ++at) ++outcomes[outcome];
+  if (out) *out = result;
   return counts;
 }
 // Refuse each allocation of each step, then let the remaining steps recover.
 static void sweep(const Case& test) {
-  const auto counts = compare(test);
+  const auto counts = check(test);
   for (unsigned step = 0; step < counts.size(); ++step)
-    for (int n = 1; n <= counts[step]; ++n) compare(test, step, n);
+    for (int n = 1; n <= counts[step]; ++n) check(test, step, n);
 }
 
 using Commands = std::vector<std::pair<int, uint32_t>>;
@@ -491,9 +469,9 @@ int main() {
       {"percent without its reader is refused", "rvx", 2, false, false, percent, "", true, false},
   };
   for (const auto& test : named) {
-    std::string native;
-    compare(test, -1, 0, &native);
-    printf("%s%s\n", test.name.c_str(), native.c_str());
+    std::string shown;
+    check(test, -1, 0, &shown);
+    printf("%s%s\n", test.name.c_str(), shown.c_str());
     sweep(test);
   }
 
@@ -511,7 +489,7 @@ int main() {
 
   // Rust also refuses the calls that the native callback never received.
   {
-    Session session(named[0], true);
+    Session session(named[0]);
     session.step('r');
     DetachedRows out;
     CHECK(session.intact && !p25_replay(nullptr, Session::visit, &session, nullptr, false));
@@ -543,11 +521,11 @@ int main() {
     for (unsigned n = 3 + pick(12); n; --n) test.steps += ops[pick(sizeof(ops) - 1)];
     test.steps += pick(2) ? "x" : "y";
     for (unsigned n = pick(4); n; --n) test.steps += "pbd"[pick(3)];
-    const auto counts = compare(test);
+    const auto counts = check(test);
     const unsigned step = pick(counts.size());
-    if (counts[step]) compare(test, step, 1 + pick(counts[step]));
+    if (counts[step]) check(test, step, 1 + pick(counts[step]));
   }
   printf("reached in all cases:");
   for (const auto& [result, count] : outcomes) printf(" %s: %u,", result.c_str(), count);
-  printf("\n%u cases agree\n", cases);
+  printf("\n%016llx in %u cases\n", static_cast<unsigned long long>(digest), cases);
 }

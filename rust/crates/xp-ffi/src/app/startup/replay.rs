@@ -308,4 +308,5 @@ unsafe extern "C" fn xp_qr_replay(
     )
 }
 
+pub(in crate::app) mod dialog;
 pub(in crate::app) mod menu;

@@ -1,13 +1,13 @@
-//! Bind the recipe to the native world and export the calls the activity would make.
+//! Bind the dialog record to the native world and export the calls the activity would make.
 #[path = "recipe.rs"]
 mod recipe;
 #[path = "../../../rust/crates/xp-ui/src/scene.rs"]
 #[allow(dead_code)]
 mod scene;
 
-use core::ffi::c_void;
+use core::{ffi::c_void, ptr};
 use recipe::*;
-use scene::Command;
+use scene::{Command, Kind};
 
 type Raw = *mut c_void;
 type Use = Option<unsafe extern "C" fn(Raw, Raw)>;

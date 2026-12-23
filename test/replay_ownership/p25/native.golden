@@ -333,4 +333,4 @@ percent without its reader is refused
 viewer confirmation Delete? 1 cover.bmp allocate 1 frame 1
 viewer confirmation Delete? 1 cover.bmp allocate 1
 reached in all cases: = dialog: 160855, = list: 7571, = origin: 6002, = other: 52270, captured 0: 11139, captured 1: 13883, directions: 1591, footer 2: 3343, handoff 0: 63, handoff 1: 2436, icon 28: 1668, painted 0: 12724, painted 1: 48008, prepared 0: 421, prepared 1: 4794, repeatable 0: 9942, repeatable 1: 15080, underlay 0: 53452, visited 0: 7657, visited 1: 9201,
-27317 cases agree
+f67a3694b7d062f6 in 27317 cases

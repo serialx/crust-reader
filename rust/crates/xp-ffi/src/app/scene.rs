@@ -76,20 +76,6 @@ pub(super) enum SimpleScreen {
     Transfer = 18,
     Update = 19,
 }
-
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
-#[repr(C)]
-pub(super) struct DialogOperands {
-    pub layout: *mut xp_ui::utility::Layout,
-    pub parent: *const core::ffi::c_void,
-    pub owner: *const core::ffi::c_void,
-    pub label:
-        unsafe extern "C" fn(*const core::ffi::c_void, *const core::ffi::c_void, u32) -> *const u8,
-}
 pub(super) struct Painted<'a> {
     _scene: core::marker::PhantomData<&'a xp_ui::scene::Scene<'a>>,
     #[cfg(all(

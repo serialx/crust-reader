@@ -90,3 +90,16 @@ mod definition_session_tests;
 
 #[cfg(feature = "app-test")]
 mod definition_test_bridge;
+
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(in crate::app) unsafe fn percent_label(
+    owner: *const core::ffi::c_void,
+    parent: *const core::ffi::c_void,
+    handle: u32,
+) -> *const u8 {
+    owned::Percent::label(owner, parent, handle)
+}

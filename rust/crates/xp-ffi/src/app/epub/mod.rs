@@ -439,3 +439,10 @@ impl EpubSession {
             || !self.anchor_is_empty(&self.borrowed_resources())
     }
 }
+
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(in crate::app) use children::percent_label;

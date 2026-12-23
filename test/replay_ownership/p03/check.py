@@ -100,6 +100,7 @@ def build(work):
     replay = replay[:replay.index("const _: ()")] + replay[replay.index('extern "C" {'):]
     (work / "replay.rs").write_text(replay)
     (work / "menu.rs").write_text((rust / "xp-ffi/src/app/startup/replay/menu.rs").read_text())
+    (work / "dialog.rs").write_text("// p25 runs the dialog record.\n")
     paint = rust / "xp-ffi/src/app/transfer/paint"
     (work / "transfer.rs").write_text((paint / "replay.rs").read_text())
     labels = (paint.with_suffix(".rs")).read_text()

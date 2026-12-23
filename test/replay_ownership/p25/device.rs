@@ -1,11 +1,12 @@
-//! Compile the recipe for the C3. Its layout assertions and the storage check are the test.
+//! Compile the dialog record for the C3. Its layout assertions and the storage check are the test.
 #![no_std]
 #[path = "recipe.rs"]
 pub mod recipe;
 #[path = "../../../rust/crates/xp-ui/src/scene.rs"]
 pub mod scene;
 
-use core::ffi::c_void;
+use core::{ffi::c_void, ptr};
+use scene::{Command, Kind};
 pub type Raw = *mut c_void;
 pub type Use = Option<unsafe extern "C" fn(Raw, Raw)>;
 pub type Replay = unsafe extern "C" fn(Raw, Use, Raw, Raw, bool) -> bool;

@@ -506,97 +506,93 @@ void deliverMessage(const SimpleBinding& binding, const XpUiScene& scene, void* 
       true);
 }
 
-struct DialogFrame {
-  void* layout;
+// Lent by Rust for one call. The slot begins with the native receipt, the rest is private to Rust.
+struct DialogBinding {
+  SimpleBinding source;
   const void* parent;
-  const void* owner;
-  const char* (*label)(const void*, const void*, uint32_t);
+  uint8_t (*describe)(const void* slot, uint32_t resource, const char** labels);
 };
+static_assert(offsetof(DialogBinding, parent) == sizeof(SimpleBinding));
 
-struct DialogPresentation {
-  ListBandPresentation::Receipt receipt;
-  const XpUiCommand* commands;
-  const void* parent;
-  const void* owner;
-  const char* (*label)(const void*, const void*, uint32_t);
+static bool captureDialogParent(bool reader, const void* parent, DetachedRows& rows, bool repeat) {
+  return reader ? captureRestoredPercentPage(parent, rows, repeat)
+                : RustActivityAdapter::captureDialogUnderlay(static_cast<const PresentationSource*>(parent), rows);
+}
 
-  bool reader;
-  static bool captureParent(bool reader, const void* parent, DetachedRows& rows, bool repeat) {
-    return reader ? captureRestoredPercentPage(parent, rows, repeat)
-                  : RustActivityAdapter::captureDialogUnderlay(static_cast<const PresentationSource*>(parent), rows);
-  }
-  static bool describe(void* p, const XpUiCommand& command, SleepListLeaf& leaf) {
-    auto& dialog = *static_cast<DialogPresentation*>(p);
-    if (dialog.reader && command.resource == 41) {
+static bool describeDialog(void* p, const XpUiCommand& command, SleepListLeaf& leaf) {
+  enum Shape : uint8_t { Refused, Text, DeleteIcon, UtilityFooter, ReaderFooter, KeypadFooter };
+  const auto& dialog = *static_cast<const DialogBinding*>(p);
+  auto& s = leaf.labels;
+  MappedInputManager::Labels mapped;
+  switch (dialog.describe(dialog.source.slot, command.resource, s)) {
+    case Text:
+      return true;
+    case DeleteIcon:
       leaf.kind = SleepListLeaf::Kind::Icon;
       leaf.icon = freeink::ui::lucideDeleteIcon28();
       return true;
-    }
-    const bool keypad = dialog.reader && command.resource == 42;
-    if (!keypad && command.resource != 1001) {
-      leaf.labels[0] = dialog.label(dialog.owner, dialog.parent, command.resource);
-      return leaf.labels[0] != nullptr;
-    }
-    leaf.kind = SleepListLeaf::Kind::Custom;
-    for (unsigned i = 0; i < 4; ++i) leaf.labels[i] = dialog.label(dialog.owner, dialog.parent, 1001 + i);
-    if (dialog.reader) {
-      const auto mapped =
-          keypad ? mappedInputManager.mapDirectionalLabels(leaf.labels[0], leaf.labels[1], "<", ">", "^", "v")
-                 : mappedInputManager.mapLabels(leaf.labels[0], leaf.labels[1], leaf.labels[2], leaf.labels[3]);
-      leaf.kind = SleepListLeaf::Kind::Footer;
-      leaf.labels[0] = mapped.btn1;
-      leaf.labels[1] = mapped.btn2;
-      leaf.labels[2] = mapped.btn3;
-      leaf.labels[3] = mapped.btn4;
+    case UtilityFooter:
+      leaf.kind = SleepListLeaf::Kind::Custom;
+      leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
+                       const SleepListLeaf& leaf) {
+        return frame.stamp(
+            [](void* raw, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) {
+              const auto& leaf = *static_cast<const SleepListLeaf*>(raw);
+              XpAppText labels[4]{};
+              for (unsigned i = 0; i < 4; ++i) {
+                if (leaf.labels[i])
+                  labels[i] = {reinterpret_cast<const uint8_t*>(leaf.labels[i]), strlen(leaf.labels[i])};
+              }
+              drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels);
+            },
+            const_cast<SleepListLeaf*>(&leaf), c, clip);
+      };
       return true;
-    }
-    leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
-                     const SleepListLeaf& leaf) {
-      return frame.stamp(
-          [](void* raw, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) {
-            const auto& leaf = *static_cast<const SleepListLeaf*>(raw);
-            XpAppText labels[4]{};
-            for (unsigned i = 0; i < 4; ++i) {
-              if (leaf.labels[i])
-                labels[i] = {reinterpret_cast<const uint8_t*>(leaf.labels[i]), strlen(leaf.labels[i])};
-            }
-            drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels);
-          },
-          const_cast<SleepListLeaf*>(&leaf), c, clip);
-    };
-    return true;
-  }
-  static bool replay(void* p, PresentationSource::Use use, void* context, DetachedRows* detached, bool) {
-    auto& dialog = *static_cast<DialogPresentation*>(p);
-    DetachedRows base, result;
-    if (dialog.parent && !captureParent(dialog.reader, dialog.parent, base, true)) return false;
-    if (!captureSleepList(renderer, dialog.commands, dialog.receipt.commands, dialog.receipt, p, describe, result,
-                          base ? &base : nullptr))
+    case ReaderFooter:
+      mapped = mappedInputManager.mapLabels(s[0], s[1], s[2], s[3]);
+      break;
+    case KeypadFooter:
+      mapped = mappedInputManager.mapDirectionalLabels(s[0], s[1], "<", ">", "^", "v");
+      break;
+    default:
       return false;
-    PresentationSource::deliver(result, use, context, detached);
-    return true;
   }
-  static bool record(SimpleBands& bands, const XpUiScene& scene, const DialogFrame& args, bool reader) {
-    static_assert(sizeof(DialogPresentation) <= sizeof(XpUiUtilityLayout));
-    static_assert(alignof(DialogPresentation) <= alignof(XpUiUtilityLayout));
-    const bool floating = scene.commands[0].kind != XP_UI_CLEAR;
-    if (floating) {
-      if (!args.parent || !captureParent(reader, args.parent, bands.underlay, false)) return false;
-      bands.frame.useDetachedUnderlay(bands.underlay);
-      bands.name = reader ? "Reader percent" : "Floating interval";
-    }
-    auto* dialog = new (args.layout) DialogPresentation{};
-    dialog->reader = reader;
-    dialog->parent = floating ? args.parent : nullptr;
-    dialog->commands = scene.commands;
-    dialog->owner = args.owner;
-    dialog->label = args.label;
-    dialog->receipt.commands = scene.command_count;
-    dialog->receipt.source = {dialog, replay};
-    bands.frame.record(dialog->receipt);
-    return true;
+  leaf.kind = SleepListLeaf::Kind::Footer;
+  s[0] = mapped.btn1;
+  s[1] = mapped.btn2;
+  s[2] = mapped.btn3;
+  s[3] = mapped.btn4;
+  return true;
+}
+
+// The visitor runs while the parent rows are held. The dispatcher leaves by a tail jump, so the compiler
+// must not learn that the result is constant.
+[[gnu::noipa]] static void* deliverDialog(const XpUiScene& scene, DialogBinding& dialog, bool reader) {
+  auto& rows = *dialog.source.delivery;
+  const auto& receipt = *static_cast<const ListBandPresentation::Receipt*>(dialog.source.slot);
+  DetachedRows base, result;
+  if ((dialog.parent && !captureDialogParent(reader, dialog.parent, base, rows.repeat)) ||
+      !captureSleepList(renderer, scene.commands, scene.command_count, receipt, &dialog, describeDialog, result,
+                        base ? &base : nullptr))
+    return nullptr;
+  PresentationSource::deliver(result, rows.visit, rows.context, rows.out);
+  rows.delivered = true;
+  return nullptr;
+}
+
+static bool recordDialog(SimpleBands& bands, const XpUiScene& scene, const DialogBinding& dialog, bool reader) {
+  using Receipt = ListBandPresentation::Receipt;
+  if (scene.commands[0].kind != XP_UI_CLEAR) {
+    if (!dialog.parent || !captureDialogParent(reader, dialog.parent, bands.underlay, false)) return false;
+    bands.frame.useDetachedUnderlay(bands.underlay);
+    bands.name = reader ? "Reader percent" : "Floating interval";
   }
-};
+  auto* receipt = new (dialog.source.slot) Receipt{};
+  receipt->commands = scene.command_count;
+  receipt->source = {dialog.source.slot, dialog.source.replay};
+  bands.frame.record(*receipt);
+  return true;
+}
 
 class DeleteConfirmationOrigin final : public NavigationList {
   const uint8_t selection;
@@ -697,33 +693,31 @@ static_assert(std::is_trivially_copyable_v<ListBandPresentation::Receipt>);
 }  // namespace
 
 #ifndef XP_HOME_BAND_TEST
+// Rust passes a body only when a delete confirmation leaves the screen.
+static const void* retireDialog(void* layout, const char* body, uint8_t selection) {
+  const auto* source = renderer.presentationSource();
+  if (!source || static_cast<const void*>(source) != layout) return source;
+  if (body) {
+    const size_t length = strlen(body) + 1;
+    if (auto copy = makeUniqueNoThrow<char[]>(length)) {
+      memcpy(copy.get(), body, length);
+      NavigationList::handoff(
+          renderer, new (std::nothrow) DeleteConfirmationOrigin(
+                        *static_cast<const ListBandPresentation::Receipt*>(layout), selection, std::move(copy)));
+    }
+  }
+  renderer.forgetPresentation(source);
+  return nullptr;
+}
+
 extern "C" const void* xp_native_dialog_begin(void* layout, void* object, uint8_t selection) {
   // A viewer owns the rebuilt underlay until delivery or installation.
   if (!layout)
     return prepareConfirmationFrame(renderer, mappedInputManager, tr(STR_SET_SLEEP_COVER_CONFIRM),
                                     static_cast<const char*>(object), selection)
         .release();
-  const auto* source = renderer.presentationSource();
-  if (source && static_cast<const void*>(source) == layout) {
-    const auto& dialog = *static_cast<const DialogPresentation*>(layout);
-    const auto* parent = dialog.parent;
-    if (selection <= 1 && !parent) {
-      const char* body = dialog.label(dialog.owner, nullptr, 2);
-      if (body) {
-        const size_t length = strlen(body) + 1;
-        if (auto copy = makeUniqueNoThrow<char[]>(length)) {
-          memcpy(copy.get(), body, length);
-          NavigationList::handoff(
-              renderer, new (std::nothrow) DeleteConfirmationOrigin(dialog.receipt, selection, std::move(copy)));
-        }
-      }
-    }
-    renderer.forgetPresentation(source);
-    return static_cast<const PresentationSource*>(parent);
-  }
-  return source;
+  return retireDialog(layout, static_cast<const char*>(object), selection);
 }
-
 #endif
 
 #if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
@@ -782,6 +776,11 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
   // The Rust record lends its rows here before any live frame is allocated.
   if (screen == XP_SIMPLE_READER_LIST && length == sizeof(XpReaderListDelivery))
     return replayReaderList(*scene, operands);
+  // The frame of this function is gone before a dialog copies its parent.
+  if ((screen == XP_SIMPLE_DIALOG || screen == XP_SIMPLE_PERCENT) && operands) {
+    auto& dialog = *static_cast<DialogBinding*>(operands);
+    if (dialog.source.delivery) return deliverDialog(*scene, dialog, screen == XP_SIMPLE_PERCENT);
+  }
 #endif
   const auto* title = static_cast<const char*>(value);
 #if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
@@ -1030,8 +1029,8 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     case XP_SIMPLE_DIALOG:
       owner->name = "Dialog";
 #ifndef XP_HOME_BAND_TEST
-      if (operands && !DialogPresentation::record(*owner, *scene, *static_cast<const DialogFrame*>(operands),
-                                                  screen == XP_SIMPLE_PERCENT))
+      if (operands &&
+          !recordDialog(*owner, *scene, *static_cast<const DialogBinding*>(operands), screen == XP_SIMPLE_PERCENT))
         return nullptr;
 #endif
       break;

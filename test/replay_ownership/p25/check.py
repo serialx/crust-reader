@@ -1,9 +1,9 @@
-"""Compare the shipping dialog presentation with the Rust record of row 25.
+"""Compare the Rust dialog record with the trace of the C++ presentation it replaced.
 
-The native side is extracted from SimpleScreenPresentation.cpp and RustActivityAdapter.cpp.
-The Rust side is recipe.rs over Adapter.h, the native services it needs after the switch.
-Both copy lists with the shipping SleepListSource.cpp. native.golden keeps the native trace
-for the time after the switch removes that C++ code.
+The record is startup/replay/dialog.rs without its device bindings. Its native services are
+extracted from SimpleScreenPresentation.cpp and RustActivityAdapter.cpp and copy lists with the
+shipping SleepListSource.cpp. native.golden was written by the retired DialogPresentation:
+the traces of the named cases, and one digest over the traces of all cases.
 """
 from difflib import unified_diff
 import os
@@ -18,6 +18,7 @@ sys.path.insert(0, str(HERE.parent))
 from p03.check import H9, definition, fixture, replace_once
 
 SIMPLE = ROOT / "src/components/SimpleScreenPresentation.cpp"
+RECORD = ROOT / "rust/crates/xp-ffi/src/app/startup/replay/dialog.rs"
 
 
 def between(source, start, end):
@@ -61,11 +62,34 @@ def world(work):
     return fake
 
 
-def extract(work):
+def shipping():
+    """The native services of the record, as the firmware compiles them."""
     simple = SIMPLE.read_text()
     adapter = (ROOT / "src/activities/RustActivityAdapter.cpp").read_text()
+    return "\n".join([
+        definition(simple, "struct SimpleBands {") + ";",
+        definition(simple, "struct SimpleDelivery {") + ";", definition(simple, "struct SimpleBinding {") + ";",
+        definition(adapter, "bool RustActivityAdapter::captureDialogUnderlay("),
+        definition(simple, "struct DialogBinding {") + ";",
+        definition(simple, "bool captureDialogParent("), definition(simple, "bool describeDialog("),
+        definition(simple, "void* deliverDialog("), definition(simple, "bool recordDialog("),
+        definition(simple, "class DeleteConfirmationOrigin final") + ";",
+        definition(simple, "const void* retireDialog("),
+        definition(simple, 'extern "C" const void* xp_native_dialog_begin('),
+    ])
+
+
+def recipe():
+    """The record without xp_dialog_replay and its device services."""
+    text = RECORD.read_text()
+    return text[:text.index("pub(in crate::app) struct Device;")].replace("pub(in crate::app) ", "pub ")
+
+
+def extract(work, services):
+    simple = SIMPLE.read_text()
     (work / "fixture.inc").write_text(world(work))
     presenter = definition(simple, "void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value")
+    delivery = between(presenter, "  if ((screen == XP_SIMPLE_DIALOG || screen == XP_SIMPLE_PERCENT) && operands) {", "#endif")
     guard = between(presenter, "  if (!display.usesBandPath()", "#ifndef XP_HOME_BAND_TEST")
     owner = between(presenter, "  auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, *resources);\n  if (!owner) return nullptr;\n",
                     "  // Network descriptions measure")
@@ -73,29 +97,17 @@ def extract(work):
     finish = "  if (!owner->prepare(screen) || !owner->frame.install()) return nullptr;\n"
     if presenter.count(finish) != 1:
         raise ValueError("The shared install moved")
-    record = "DialogPresentation::record(*owner, *scene, *static_cast<const DialogFrame*>(operands),"
-    rust = replace_once(arm, record, "recordDialog(*owner, *scene, *static_cast<const DialogBinding*>(operands),")
-
-    def prepare(name, body):
-        return (f"static void* {name}(XpSimpleScreen screen, const XpUiScene* scene, void* operands) {{\n"
-                "  const XpUiPaint paint{nullptr, nullptr, nullptr, paintedValid, paintedResource};\n"
-                "  const auto* resources = &paint;\n" + guard + owner + "  switch (screen) {\n" + body +
-                "    default:\n      abort();\n  }\n" + finish + "  return owner.release();\n}")
-
     release = definition(simple, "void xp_native_simple_band_release(void* ptr)")
     tail = release[release.rindex("  owner->frame.publishRecord();"):release.rindex("}")]
     (work / "native.inc").write_text("\n".join([
-        definition(simple, "struct SimpleBands {") + ";",
-        definition(simple, "struct SimpleDelivery {") + ";", definition(simple, "struct SimpleBinding {") + ";",
-        definition(adapter, "bool RustActivityAdapter::captureDialogUnderlay("),
-        definition(simple, "struct DialogFrame {") + ";", definition(simple, "struct DialogPresentation {") + ";",
-        definition(simple, "class DeleteConfirmationOrigin final") + ";",
-        definition(simple, 'extern "C" const void* xp_native_dialog_begin('),
+        services,
         """static uint8_t paintedValid(void*, uint32_t handle, uint32_t generation) { return handle && generation == 1; }
 static void paintedResource(void*, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect) { note("paint", c->resource); }
-struct DialogBinding;
-static bool recordDialog(SimpleBands&, const XpUiScene&, const DialogBinding&, bool reader);""",
-        prepare("prepareNative", arm), prepare("prepareRust", rust),
+static void* prepare(XpSimpleScreen screen, const XpUiScene* scene, void* operands) {
+  const XpUiPaint paint{nullptr, nullptr, nullptr, paintedValid, paintedResource};
+  const auto* resources = &paint;""",
+        delivery + guard + owner + "  switch (screen) {\n" + arm + "    default:\n      abort();\n  }\n" +
+        finish + "  return owner.release();\n}",
         "static void releaseFrame(SimpleBands* owner) {\n" + tail.replace("#endif\n", "") + "}\n"]))
     view = (ROOT / "rust/crates/xp-ui/src/utility/view.rs").read_text()
     (work / "layout.rs").write_text(definition(view, "pub struct Layout {").replace("pub struct", "#[repr(C)]\npub struct"))
@@ -105,13 +117,12 @@ def rustc(*args, lints="-Dwarnings"):
     subprocess.run(["rustc", "--edition=2021", lints, *args], check=True, cwd=ROOT / "rust")
 
 
-def run(work, recipe=None, adapter=None, golden=True):
-    extract(work)
+def run(work, record=None, services=None):
+    extract(work, services or shipping())
     # Native.cpp includes its neighbours first, so it must stand next to the generated files.
     for name in ("probe.rs", "device.rs", "Native.cpp"):
         (work / name).write_text((HERE / name).read_text().replace("../../../rust", str(ROOT / "rust")))
-    (work / "recipe.rs").write_text(recipe or (HERE / "recipe.rs").read_text())
-    (work / "Adapter.h").write_text(adapter or (HERE / "Adapter.h").read_text())
+    (work / "recipe.rs").write_text(record or recipe())
     rustc("--target", "riscv32imc-unknown-none-elf", "--crate-type=lib", "--emit=metadata",
           work / "device.rs", "-o", work / "libdevice.rmeta")
     library = work / "libprobe.a"
@@ -124,11 +135,10 @@ def run(work, recipe=None, adapter=None, golden=True):
     result = subprocess.run([exe], capture_output=True, encoding="utf-8", timeout=120)
     if result.returncode:
         raise SystemExit(f"exit {result.returncode}\n{result.stderr}")
-    if golden:
-        expected = (HERE / "native.golden").read_text().splitlines(True)
-        actual = result.stdout.splitlines(True)
-        if expected != actual:
-            raise SystemExit("".join(unified_diff(expected, actual, "native.golden", "native and Rust")))
+    expected = (HERE / "native.golden").read_text().splitlines(True)
+    actual = result.stdout.splitlines(True)
+    if expected != actual:
+        raise SystemExit("".join(unified_diff(expected, actual, "native.golden", "Rust")))
     return result.stdout
 
 

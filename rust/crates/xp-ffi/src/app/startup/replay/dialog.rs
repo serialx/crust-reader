@@ -4,11 +4,8 @@
 //! until Percent forgets its command source. Native code owns only the receipt prefix.
 //! The saved commands, the suspended parent and the label owner are borrowed under the
 //! render lock. Repeated captures copy the commands and labels before they return.
-use super::{
-    scene::{Command, Kind},
-    Delivery, Raw, Receipt, Replay, Use,
-};
-use core::{mem::offset_of, ptr};
+use super::*;
+use core::mem::offset_of;
 
 const BODY: u32 = 2;
 const KEY_DELETE: u32 = 41;
@@ -19,7 +16,7 @@ const FOOTER: u32 = 1001;
 /// record stores no function pointer besides the receipt's replay.
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
-pub enum Owner {
+pub(in crate::app) enum Owner {
     Confirmation,
     Interval,
     Percent,
@@ -27,7 +24,7 @@ pub enum Owner {
 
 /// What the native list service does with the four labels of one resource.
 #[repr(u8)]
-pub enum Leaf {
+pub(in crate::app) enum Leaf {
     Refused,
     Text,
     DeleteIcon,
@@ -39,11 +36,11 @@ pub enum Leaf {
     KeypadFooter,
 }
 
-pub type Describe = unsafe extern "C" fn(Raw, u32, *mut [*const u8; 4]) -> Leaf;
+pub(in crate::app) type Describe = unsafe extern "C" fn(Raw, u32, *mut [*const u8; 4]) -> Leaf;
 
 /// Lent to the native presenter for one synchronous call. It is never stored.
 #[repr(C)]
-pub struct Binding {
+pub(in crate::app) struct Binding {
     pub slot: Raw,
     pub replay: Replay,
     /// Null while installing. The delivery form neither installs nor returns a frame.
@@ -53,7 +50,7 @@ pub struct Binding {
 }
 
 #[repr(C)]
-pub struct Shown {
+pub(in crate::app) struct Shown {
     receipt: Receipt,
     commands: *const Command,
     parent: Raw,
@@ -63,7 +60,7 @@ pub struct Shown {
 }
 
 /// The activity facts for one frame.
-pub struct Operands {
+pub(in crate::app) struct Operands {
     pub kind: Owner,
     pub owner: Raw,
     /// A suspended list for an interval, the open reader for Percent.
@@ -72,7 +69,7 @@ pub struct Operands {
 
 /// Imports that already exist on the device: `xp_native_simple_band_prepare`,
 /// `xp_native_simple_current` and `xp_native_dialog_begin`.
-pub trait Services {
+pub(in crate::app) trait Services {
     const REPLAY: Replay;
     /// Rebuild the saved commands for the consumer in `args.delivery`.
     unsafe fn deliver(percent: bool, commands: *const Command, count: u16, args: &mut Binding);
@@ -89,7 +86,7 @@ pub trait Services {
 /// # Safety
 /// `layout` is exclusive, holds a `Shown` and is not displayed. All operands and the
 /// commands stay valid until the layout is forgotten.
-pub unsafe fn present<S: Services, R>(
+pub(in crate::app) unsafe fn present<S: Services, R>(
     layout: Raw,
     commands: &[Command],
     facts: Operands,
@@ -123,7 +120,12 @@ pub unsafe fn present<S: Services, R>(
 ///
 /// # Safety
 /// The render lock is held and `slot` holds an unforgotten record.
-pub unsafe fn replay<S: Services>(slot: Raw, visit: Use, context: Raw, out: Raw) -> bool {
+pub(in crate::app) unsafe fn replay<S: Services>(
+    slot: Raw,
+    visit: Use,
+    context: Raw,
+    out: Raw,
+) -> bool {
     if slot.is_null() || visit.is_some() != out.is_null() {
         return false;
     }
@@ -190,7 +192,7 @@ unsafe extern "C" fn describe<S: Services>(
 ///
 /// # Safety
 /// The render lock is held. Only this dialog publishes `layout`.
-pub unsafe fn begin<S: Services>(layout: Raw, retiring: Option<u8>) -> Raw {
+pub(in crate::app) unsafe fn begin<S: Services>(layout: Raw, retiring: Option<u8>) -> Raw {
     let selection = retiring.unwrap_or(u8::MAX);
     if !S::current(layout) {
         return S::retire(layout, ptr::null(), selection);
@@ -215,3 +217,70 @@ const _: () = {
 };
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(offset_of!(Shown, receipt) == 0 && offset_of!(Binding, parent) == 24);
+
+pub(in crate::app) struct Device;
+#[cfg(target_pointer_width = "32")]
+const _: () = {
+    assert!(size_of::<Shown>() <= size_of::<xp_ui::utility::Layout>());
+    assert!(align_of::<Shown>() <= align_of::<xp_ui::utility::Layout>());
+};
+impl Services for Device {
+    const REPLAY: Replay = xp_dialog_replay;
+    #[inline(always)]
+    unsafe fn deliver(percent: bool, commands: *const Command, count: u16, args: &mut Binding) {
+        let view = xp_ui::ffi::SceneView {
+            commands,
+            text: ptr::null(),
+            interactions: ptr::null(),
+            generation: 1,
+            command_count: count,
+            text_len: 0,
+            interaction_count: 0,
+            refresh: Refresh::None as u8,
+            reserved: 0,
+        };
+        scene::xp_native_simple_band_prepare(
+            if percent {
+                SimpleScreen::Percent
+            } else {
+                SimpleScreen::Dialog
+            },
+            ptr::null(),
+            0,
+            &view,
+            ptr::null(),
+            ptr::from_mut(args).cast(),
+        );
+    }
+    unsafe fn current(slot: Raw) -> bool {
+        xp_native_simple_current(slot)
+    }
+    unsafe fn retire(slot: Raw, body: *const u8, selection: u8) -> Raw {
+        extern "C" {
+            fn xp_native_dialog_begin(
+                layout: *mut xp_ui::utility::Layout,
+                object: Raw,
+                selection: u8,
+            ) -> *const c_void;
+        }
+        xp_native_dialog_begin(slot.cast(), body.cast_mut().cast(), selection).cast_mut()
+    }
+    unsafe fn label(kind: Owner, owner: Raw, parent: Raw, handle: u32) -> *const u8 {
+        match kind {
+            Owner::Percent => crate::app::epub::percent_label(owner, parent, handle),
+            _ => crate::app::dialog::label(kind == Owner::Interval, owner, handle),
+        }
+    }
+}
+
+// The parent is captured for repeated use whatever the caller asks.
+#[no_mangle]
+unsafe extern "C" fn xp_dialog_replay(
+    slot: Raw,
+    visit: Use,
+    context: Raw,
+    out: Raw,
+    _: bool,
+) -> bool {
+    replay::<Device>(slot, visit, context, out)
+}

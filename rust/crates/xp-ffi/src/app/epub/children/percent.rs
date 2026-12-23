@@ -336,21 +336,28 @@ impl Percent {
             not(feature = "simple-band-compare")
         ))]
         let bands = page.and_then(|page| {
-            let mut args = crate::app::scene::DialogOperands {
-                layout: &raw mut frame.layout,
-                parent: core::ptr::from_ref(page).cast(),
-                owner: core::ptr::from_ref(self).cast(),
-                label: Self::label,
+            use crate::app::startup::replay::dialog;
+            let facts = dialog::Operands {
+                kind: dialog::Owner::Percent,
+                owner: core::ptr::from_ref(self).cast_mut().cast(),
+                parent: core::ptr::from_ref(page).cast_mut().cast(),
             };
             unsafe {
-                crate::app::scene::try_bands_with_owner(
-                    &scene,
-                    crate::app::scene::SimpleScreen::Percent,
-                    core::ptr::null(),
-                    0,
-                    &view,
-                    &paint,
-                    core::ptr::from_mut(&mut args).cast(),
+                dialog::present::<dialog::Device, _>(
+                    (&raw mut frame.layout).cast(),
+                    scene.commands,
+                    facts,
+                    |args| {
+                        crate::app::scene::try_bands_with_owner(
+                            &scene,
+                            crate::app::scene::SimpleScreen::Percent,
+                            core::ptr::null(),
+                            0,
+                            &view,
+                            &paint,
+                            core::ptr::from_mut(args).cast(),
+                        )
+                    },
                 )
             }
         });
@@ -433,12 +440,10 @@ unsafe fn report_overflow(log: unsafe extern "C" fn(u8, abi::Text, abi::Text), c
 #[cfg(all(
     feature = "display-uc8253",
     target_os = "none",
-    not(feature = "reader-strips"),
-    not(feature = "app-test"),
-    not(feature = "simple-band-compare")
+    not(feature = "app-test")
 ))]
 impl Percent {
-    unsafe extern "C" fn label(
+    pub(in crate::app::epub) unsafe fn label(
         owner: *const c_void,
         parent: *const c_void,
         handle: u32,

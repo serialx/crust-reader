@@ -172,7 +172,12 @@ EXTRA = {
         r"let mut binding = Binding \{|fn xp_recorded_list_replay\(|ptr::fn_addr_eq\(",
         r"scene::xp_native_simple_band_prepare\(|xp_native_recorded_source\(|bands\((?=owner,|ptr::from_mut\(list\))",
     ),
-    "app/dialog.rs": (r"super::settings::painted::recorded::parent\(",),
+    "app/dialog.rs": (r"super::settings::painted::recorded::parent\(|dialog::(?:begin|present)::<",),
+    "app/epub/children/percent.rs": (r"dialog::(?:Operands \{|present::<)",),
+    "app/startup/replay/dialog.rs": (
+        r"const REPLAY: Replay = \w+;|^.*replay: S::REPLAY,|describe: \w+::<S>|fn xp_dialog_replay\(",
+        r"S::(?:deliver|current|retire|label)\(|scene::xp_native_simple_band_prepare\(|xp_native_(?:simple_current|dialog_begin)\((?=slot)",
+    ),
     "app/startup/replay/menu.rs": (
         r"^.*replay: xp_menu_replay,|fn xp_menu_replay\(|binding\(slot\).deliver\(",
         r"xp_native_join_network_handoff\(",
@@ -198,6 +203,7 @@ EXTRA = {
     ),
     "SimpleScreenPresentation.cpp": (
         r"deliverXtcChapters\(|recordMenu\(|deliverMenu\(|deliverWifi\(|xp_wifi_capture_text\(|recordTransfer\(|deliverTransfer\(|deliverDetailsBands\(|prepareDetailsBands\(|replayReaderList\(",
+        r"\b(?:deliver|record|retire)Dialog\(|dialog\.describe\(",
         r"rows\.take\(|freezeKeyboard\(",
         r"rows(?:->|\.)prepare\(|captureSleepList\(|RustActivityAdapter::(?:prepare|deliver)PaintedList\(",
     ),
@@ -270,7 +276,7 @@ def sources(root):
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:reader_source|home_band_(?:replay|handoff)|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
-                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:REPLAY|retain)|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:REPLAY|retain)|dialog::present|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"render::pages|super::actions::|self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
                 continue
             rows = list(records(path, code))
@@ -383,6 +389,10 @@ def probes():
         ("wrong update replay", FFI / "app/updates/replay.rs", "replay: xp_update_replay,", "replay: other,"),
         ("wrong keyboard replay", FFI / "app/keyboard/replay.rs", "replay: xp_keyboard_replay,", "replay: other,"),
         ("missing keyboard prepare", FFI / "app/keyboard/replay.rs", "prepare: Some(xp_keyboard_prepare)", "prepare: None"),
+        ("wrong dialog replay", FFI / "app/startup/replay/dialog.rs", "= xp_dialog_replay;", "= xp_qr_replay;"),
+        ("dialog kept after exit", FFI / "app/startup/replay/dialog.rs", "    S::retire(layout, body, selection);\n", ""),
+        ("missing dialog delivery", Path("src/components/SimpleScreenPresentation.cpp"),
+         "return deliverDialog(*scene, dialog, screen == XP_SIMPLE_PERCENT);", "return nullptr;"),
         ("wrong QR replay", FFI / "app/startup/replay.rs", "replay: xp_qr_replay,", "replay: other,"),
         ("wrong message replay", FFI / "app/startup/replay.rs", "replay: xp_message_replay,", "replay: other,"),
         ("wrong EPUB page replay", FFI / "app/epub/render.rs", "Some(xp_epub_page_replay)", "Some(other)"),

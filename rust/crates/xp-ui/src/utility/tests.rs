@@ -444,7 +444,7 @@ fn settings_sleep_interval_requires_the_underlying_list() {
     use crate::scene::{Arena, Command, Kind};
 
     // SettingsActivity::openSleepTimeoutPicker launches a non-reader dialog.
-    // DialogPresentation::record classifies it by the first command.
+    // recordDialog classifies it by the first command.
     for touch in [0, 1] {
         let mut state = State {
             kind: Screen::Interval as u8,

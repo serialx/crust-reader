@@ -316,6 +316,7 @@ rustslot PluginCatalog.PresentationSource.replay xp_plugin_catalog_replay # Borr
 rustslot Hub.PresentationSource.replay xp_hub_replay # Rebuild the installer prompt from the locked Hub shell until forget.
 rustslot Menu.PresentationSource.replay xp_menu_replay # Replay Settings or network rows from the locked command tail until rebuild or exit. Repeat capture copies operands.
 rustslot Message.PresentationSource.replay xp_message_replay # Rebuild the borrowed full-screen label until exit. Repeat capture owns a copy.
+rustslot Dialog.PresentationSource.replay xp_dialog_replay # Replay the locked confirmation, interval or percent layout until begin or forget. The parent and labels are copied.
 rustslot Qr.PresentationSource.replay xp_qr_replay # Replay the four reader utility commands while displayed. Detached rows own payload bytes.
 rustslot XtcChapters.PresentationSource.replay xp_xtc_chapters_replay # Rebuild the picker from its locked commands. The hit bank that input left holds the receipt until redraw or exit.
 rustslot TextSettings.PresentationSource.replay xp_text_settings_replay # Rebuild the displayed list and preview from the locked activity frame.
@@ -324,7 +325,7 @@ rustslot RecordedList.PresentationSource.replay xp_recorded_list_replay # Settin
 rustslot ReaderList.PresentationSource.replay xp_reader_list_replay # The menu, chapter, bookmark, clipping, end and percent children, Files and Library pin their live operands in the frame until forget. Library lends its mutable header scratch for one row loan. Repeat copy failure retries with one frozen plan.
 import xp_native_recorded_source # Borrow the current source prefix under the render lock before reading the recorded list.
 import xp_native_simple_band_prepare # Freeze the full-screen presentation before publication on the UC8253.
-callback xp_native_simple_band_prepare # Crash, message, recorded lists, menus, transfer, update, keyboard, KOReader, catalogs, Details, XTC chapters, QR and the reader lists retain their Rust replay in the activity slot. Delivery borrows the visitor and rebuilt scene synchronously. Viewer hint capture and row replay borrow the locked frame until detach. Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation. The XTC chapter frame lends its labels through receipt teardown.
+callback xp_native_simple_band_prepare # Crash, message, recorded lists, menus, transfer, update, keyboard, KOReader, catalogs, Details, XTC chapters, QR, dialogs and the reader lists retain their Rust replay in the activity slot. Delivery borrows the visitor and rebuilt scene synchronously. Viewer hint capture and row replay borrow the locked frame until detach. Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation. A dialog lends its label callback for one record or delivery. The XTC chapter frame lends its labels through receipt teardown.
 import xp_native_simple_band_release # Detach the source after the synchronous refresh.
 owned xp_native_simple_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 physical xp_native_simple_band_prepare xp_display_execute xp_display_execute_source # Bind or detach the existing UC8253 source.
@@ -457,7 +458,7 @@ owned xp_native_toolbar_prepare xp_hal_clock_format clock # Format the visible h
 owned xp_native_toolbar_prepare xp_hal_clock_read clock # Capture the visible header clock.
 owned xp_native_toolbar_prepare xp_hal_power_battery power # Capture the visible header battery value.
 
-import xp_native_dialog_begin # With no layout, rebuild the viewer confirmation from its selected row and filename. Otherwise retire the completed dialog receipt before Rust overwrites its utility layout. The parent is borrowed while suspended.
+import xp_native_dialog_begin # With no layout, rebuild the viewer confirmation from its selected row and filename. Otherwise retire the completed dialog receipt before Rust overwrites its utility layout. The object is then the body of a delete confirmation, copied into its origin.
 rustslot Keyboard.DetachedRows.band xp_keyboard_band # Return one logical band of the verified frozen keyboard until pixel release.
 rustslot Keyboard.DetachedRows.prepare xp_keyboard_prepare # Rebuild the detached list from the immutable image after pixel release.
 rustslot Keyboard.DetachedRows.release xp_keyboard_release # Consume the detached recipe, remaining pixels and saved image once.

@@ -6,6 +6,7 @@ Details.DetachedRows.prepare xp_details_prepare
 Details.DetachedRows.release xp_details_release
 Details.DetachedRows.releasePixels xp_details_release_pixels
 Details.PresentationSource.replay xp_details_replay
+Dialog.PresentationSource.replay xp_dialog_replay
 EpubOnce.DetachedRows.band xp_epub_rows_band
 EpubOnce.DetachedRows.release xp_epub_rows_release
 EpubPage.PresentationRows.paint xp_epub_page_paint

@@ -195,21 +195,11 @@ unsafe impl Host for NativeHost {
         not(feature = "simple-band-compare")
     ))]
     fn begin_dialog(&self, layout: *mut Layout, retiring_selection: Option<u8>) -> *const c_void {
-        extern "C" {
-            fn xp_native_dialog_begin(
-                layout: *mut Layout,
-                object: *mut c_void,
-                selection: u8,
-            ) -> *const c_void;
-        }
+        let delete = matches!(self.kind, Kind::Confirmation { delete: true });
         unsafe {
-            xp_native_dialog_begin(
-                layout,
-                core::ptr::null_mut(),
-                match self.kind {
-                    Kind::Confirmation { delete: true } => retiring_selection.unwrap_or(u8::MAX),
-                    _ => u8::MAX,
-                },
+            super::startup::replay::dialog::begin::<super::startup::replay::dialog::Device>(
+                layout.cast(),
+                retiring_selection.filter(|_| delete),
             )
         }
     }
@@ -226,35 +216,38 @@ unsafe impl Host for NativeHost {
         layout: *mut Layout,
         parent: *const c_void,
     ) -> Option<Self::Painted<'a>> {
-        unsafe extern "C" fn label<S: owner::Spec>(
-            raw: *const c_void,
-            _: *const c_void,
-            handle: u32,
-        ) -> *const u8 {
-            // Native translations, literals and frame strings stay live under the render lock.
-            let owner = unsafe { &*raw.cast::<owner::Dialog<NativeHost, S>>() };
-            unsafe { owner.with_frame_label(handle, |s| s.as_ptr().cast()) }
-        }
-        let mut args = super::scene::DialogOperands {
-            layout,
-            // Only a floating interval consumes the suspended settings list.
-            parent: if scene.commands.first()?.kind == xp_ui::scene::Kind::Clear as u8 {
-                core::ptr::null()
-            } else {
-                unsafe { super::settings::painted::recorded::parent(parent) }
-            },
-            owner: core::ptr::from_ref(owner).cast(),
-            label: label::<S>,
+        use super::startup::replay::dialog;
+        let kind = match self.kind {
+            Kind::Interval(_) => dialog::Owner::Interval,
+            _ => dialog::Owner::Confirmation,
         };
+        // Only a floating interval consumes the suspended settings list.
+        let parent = if scene.commands.first()?.kind == xp_ui::scene::Kind::Clear as u8 {
+            core::ptr::null()
+        } else {
+            unsafe { super::settings::painted::recorded::parent(parent) }
+        };
+        let paint = dialog_paint(resources);
         let painted = unsafe {
-            super::scene::present_with_owner(
-                self.app.resources,
-                super::scene::SimpleScreen::Dialog,
-                core::ptr::null(),
-                scene,
-                &dialog_paint(resources),
-                scene.refresh,
-                core::ptr::from_mut(&mut args).cast(),
+            dialog::present::<dialog::Device, _>(
+                layout.cast(),
+                scene.commands,
+                dialog::Operands {
+                    kind,
+                    owner: core::ptr::from_ref(owner).cast_mut().cast(),
+                    parent: parent.cast_mut(),
+                },
+                |args| {
+                    super::scene::present_with_owner(
+                        self.app.resources,
+                        super::scene::SimpleScreen::Dialog,
+                        core::ptr::null(),
+                        scene,
+                        &paint,
+                        scene.refresh,
+                        core::ptr::from_mut(args).cast(),
+                    )
+                },
             )
         };
         if painted.is_some() {
@@ -310,6 +303,21 @@ unsafe impl Host for NativeHost {
 type Confirmation = owner::Dialog<NativeHost, owner::Confirmation<NativeMemory>>;
 type IntervalOwner = owner::Dialog<NativeHost, owner::Interval>;
 type Message = owner::Message<NativeHost>;
+
+/// # Safety
+/// The render lock pins the painted owner. `interval` names its type.
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(super) unsafe fn label(interval: bool, owner: *const c_void, handle: u32) -> *const u8 {
+    if interval {
+        (*owner.cast::<IntervalOwner>()).with_frame_label(handle, |s| s.as_ptr().cast())
+    } else {
+        (*owner.cast::<Confirmation>()).with_frame_label(handle, |s| s.as_ptr().cast())
+    }
+}
 pub(super) enum Owned {
     Confirmation(StableOwner<Confirmation>),
     Interval(StableOwner<IntervalOwner>),

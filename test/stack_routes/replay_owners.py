@@ -109,7 +109,7 @@ def check_sources(root=ROOT):
     # crediting any exclusion. Check whole files, including negative premises.
     manifest = Path(__file__).with_name("replay-owners.sha256")
     lines = manifest.read_text().splitlines()
-    require(len(lines) == 54, "Incomplete replay ownership dependencies")
+    require(len(lines) == 58, "Incomplete replay ownership dependencies")
     for line in lines:
         digest, path = line.split()
         require(sha256((root / path).read_bytes()).hexdigest() == digest,

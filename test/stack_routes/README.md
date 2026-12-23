@@ -382,10 +382,11 @@ replay is called:
 [reader-replay.sha256](reader-replay.sha256) pins these premises and
 `test_replay_reader.py` changes each one. If a file changes, check the
 proof before you update its digest. The XTC page, the dictionary and the
-image viewer still use the native adapter `ReaderActionPresentation`, and
-the reader toolbar is another stored root. None has a slot yet, so the
-audit does not measure them (rows 20 and 22 to 24, rows 26 to 29 for the
-toolbar).
+page record of the image viewer (`xp_viewer_replay`) still use the native
+adapter `ReaderActionPresentation`, and the reader toolbar is another
+stored root. None has a slot yet, so the audit does not measure them (rows
+20 and 22, rows 26 to 29 for the toolbar). The rows, the blank page and the
+passes of the viewer have slots.
 
 ### The image viewer
 

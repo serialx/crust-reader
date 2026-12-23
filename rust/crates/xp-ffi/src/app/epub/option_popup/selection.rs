@@ -10,14 +10,8 @@ pub(in crate::app::epub) unsafe fn present(
     _slot: *const c_void,
 ) {
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-    if !_slot.is_null() {
-        unsafe extern "C" fn refresh(_: *const c_void) {
-            (crate::app::app().unwrap().resources.refresh)(Refresh::Fast as u8);
-        }
-        let rows = &XP_EPUB_OPTIONS.rows;
-        if (rows.submit)(_slot, popup, (rows.selection)(popup), refresh) {
-            return;
-        }
+    if !_slot.is_null() && super::rows::submit(_slot, popup) {
+        return;
     }
     // Resident refusal leaves the previous picture intact.
     if !cfg!(feature = "band-only") {

@@ -74,11 +74,8 @@ registry->sleep.release()
 registry->sleep.reset()
 publishPresentation(published)
 publishPresentation(previous)
-source->withPresentationRows( [](void* p, PresentationRows& rows) { auto& update = *static_cast<Update*>(p); update.drawn = rows.popup && rows.popup(rows.owner, update.request); }, &update)
-rows.adopt(owner, *ops)
-PresentationSource::deliver(rows, use, context, out)
 publishPresentation(popup, replay)
-XP_EPUB_OPTIONS{ ReaderOptionAccess::start, ReaderOptionAccess::open, ReaderOptionAccess::hit, ReaderOptionAccess::finish, #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 [] { return renderer.presentationSource(); }, ReaderOptionAccess::pending, ReaderOptionAccess::borrow, [](const OptionPopup* p) -> int32_t { return p->currentSelection(); }, ReaderOptionAccess::request, UI_12_FONT_ID, #if FREEINK_UC8253_RESIDENT_ONLY ReaderOptionAccess::remember, ReaderOptionAccess::read, [](const OptionPopup* p) { return SavedOptionDialog::capture(*p).release(); }, [](SavedOptionDialog* p) { delete p; }, ReaderOptionAccess::lend, #endif #endif }
+XP_EPUB_OPTIONS{ ReaderOptionAccess::start, ReaderOptionAccess::open, ReaderOptionAccess::hit, ReaderOptionAccess::finish, #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 [] { return renderer.presentationSource(); }, ReaderOptionAccess::pending, ReaderOptionAccess::borrow, [](const OptionPopup* p) -> int32_t { return p->currentSelection(); }, UI_12_FONT_ID, #if FREEINK_UC8253_RESIDENT_ONLY ReaderOptionAccess::remember, ReaderOptionAccess::read, [](const OptionPopup* p) { return SavedOptionDialog::capture(*p).release(); }, [](SavedOptionDialog* p) { delete p; }, #endif #endif }
 .display_source = physicalDisplaySource,
 [src/activities/reader/XtcPhysical.cpp]
 ListBandPresentation::deliver(std::move(frame), use, owner, detached)
@@ -174,7 +171,6 @@ page.planBytes()
 DetachedRows::Operations once{ [](void* p, int y, int n) { return static_cast<DialogRows*>(p)->frame->preparedBand(y, n); }, [](void* p) { delete static_cast<DialogRows*>(p); }, nullptr, nullptr, nullptr, [](void* p) -> size_t { const auto& frame = static_cast<DialogRows*>(p)->frame; return frame ? frame->planBytes() : 0; }}
 DetachedRows::Operations twice{once.band, once.release, [](void* p) { return static_cast<DialogRows*>(p)->prepare(nullptr); }, [](void* p) { auto& self = *static_cast<DialogRows*>(p); self.frame.reset(); self.page.releasePixels(); }, nullptr, once.planBytes}
 page.adopt(dialog.release(), repeat ? twice : once)
-source->withPresentationRows( [](void* p, PresentationRows& rows) { auto& update = *static_cast<Update*>(p); update.drawn = rows.popup && rows.popup(rows.owner, update.request); }, &update)
 [src/components/PopupPresentation.cpp]
 parentRows.prepare()
 parentRows.planBytes()
@@ -501,20 +497,33 @@ Bands::new( raw, xp_manual_sync_replay, arena.capacity(), ptr::null_mut(), false
 binding.borrow(live, take, context, rows, repeat)
 [rust/crates/xp-ffi/src/app/epub/manual_sync.rs]
 (XP_READER_SYNC.forget)(self.raw())
+[rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs]
+(source.replay)( source.owner, Some(xp_option_visit), context, core::ptr::null_mut(), false, )
+fn xp_option_visit(context: Raw, rows: *mut list::Rows)
+popup((*rows).owner, core::ptr::from_ref(&update.request).cast())
+fn xp_option_paint(raw: Raw, out: *mut u8, first: i32, count: i32)
+(loan.operations.band)(loan.owner, first, count)
+list::xp_native_splash_adopt(out, owner, operations)
+let mut rows = list::Rows { owner: core::ptr::from_mut(&mut loan).cast(), paint: xp_option_paint, popup: None, scratch: core::ptr::null_mut(), }
+visit(context
+(operations.release)(owner)
+[rust/crates/xp-ffi/src/app/epub/option_popup/selection.rs]
+rows::submit(_slot, popup)
+[rust/crates/xp-ffi/src/app/epub/option_popup/text_settings.rs]
+rows::submit(source, live)
 [rust/crates/xp-ffi/src/app/epub/option_popup/white.rs]
-struct Operations { band: unsafe extern "C" fn(&mut Dialog, i32, i32) -> *const u8, release: unsafe extern "C" fn(*mut Dialog), prepare: Option<unsafe extern "C" fn(&mut Dialog) -> bool>, release_pixels: Option<unsafe extern "C" fn(&mut Dialog)>, scratch: Option<unsafe extern "C" fn(&mut Dialog) -> *mut u8>, bytes: unsafe extern "C" fn(&Dialog) -> usize, all_prepared: bool, }
 (access.white.commit)(live, selection, frame.0.target.orientation, replay)
 DisplaySource { struct_size: core::mem::size_of::<DisplaySource>() as u32, scratch: self.strip.as_ptr(), capacity: (80 * g.stride) as u32, rows: 80, width: g.width as u16, ctx: ptr::from_mut(self).cast(), paint: Some(feed), }
 leaves.source(source)
 leaves.source(ptr::null_mut())
-static ONCE: Operations = Operations { band, release, prepare: None, release_pixels: None, scratch: None, bytes, all_prepared: false, }
+static ONCE: Operations = Operations { band, release, prepare: None, release_pixels: None, scratch: None, bytes: Some(bytes), all_prepared: false, }
 static REPEAT: Operations = Operations { prepare: Some(prepare), release_pixels: Some(retire), ..ONCE }
-(access.deliver)( Box::into_raw(dialog).cast(), if repeat { &REPEAT } else { &ONCE }, visit, context, out, )
+rows::deliver( Box::into_raw(dialog).cast(), if repeat { &REPEAT } else { &ONCE }, visit, context, out, )
 [rust/crates/xp-ffi/src/app/epub/option_popup.rs]
 (rows.source)()
-(rows.submit)(slot, popup, (rows.selection)(popup), refresh)
+rows::submit(slot, popup)
 (XP_EPUB_OPTIONS.rows.source)()
-(rows.submit)(slot, popup, (rows.selection)(popup), refresh)
+rows::submit(slot, popup)
 [rust/crates/xp-ffi/src/app/epub/render/pages.rs]
 slot.write(Box::into_raw(new))
 registry.first.set(item.next.get())

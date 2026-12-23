@@ -173,13 +173,6 @@ class OptionPopup {
     return true;
   }
 
-  bool processOver(GfxRenderer& renderer, const MappedInputManager& input, [[maybe_unused]] const void* owner) const {
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-    if (display.usesBandPath()) return processListRender(renderer, input, owner);
-#endif
-    return processRender(renderer, input);
-  }
-
   bool processRender(GfxRenderer& renderer, const MappedInputManager& input) const {
     if (!active.load()) return false;
 #if FREEINK_UC8253_RESIDENT_ONLY
@@ -194,7 +187,6 @@ class OptionPopup {
   }
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  bool processListRender(GfxRenderer& renderer, const MappedInputManager& input, const void* list) const;
   void paintFrozen(GfxRenderer& renderer, int selection) const;
   bool wrapRows(DetachedRows& rows, int selection, bool repeat) const;
   int currentSelection() const { return selectedIndex.load(); }

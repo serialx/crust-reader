@@ -1277,8 +1277,11 @@ struct ReaderOptionAccess {
   uint32_t (*unprepared)(const OptionPopup*, int32_t*);
   const char* (*label)(const void*, uint32_t);
   int32_t (*selection)(const OptionPopup*);
-  bool (*submit)(const PresentationSource*, const OptionPopup*, int32_t, decltype(PopupRequest::refresh));
   int32_t uiFont;
+  // Rust fills the request and visits the rows itself (option_popup/rows.rs).
+  static_assert(sizeof(PopupRequest) == 20 && offsetof(PopupRequest, options) == 16);
+  static_assert(sizeof(PresentationSource) == 8 && offsetof(PresentationSource, replay) == 4);
+  static_assert(sizeof(Rect) == 16);
 #if FREEINK_UC8253_RESIDENT_ONLY
   static_assert(sizeof(DetachedRows::Operations) == 7 * sizeof(void*));
   static_assert(offsetof(DetachedRows::Operations, planBytes) == 5 * sizeof(void*));
@@ -1286,7 +1289,6 @@ struct ReaderOptionAccess {
   int32_t (*painted)(const OptionPopup*, uint8_t*);
   SavedOptionDialog* (*save)(const OptionPopup*);
   void (*release)(SavedOptionDialog*);
-  void (*deliver)(void*, const DetachedRows::Operations*, PresentationSource::Use, void*, DetachedRows*);
 #endif
 
   static uint32_t pending(const OptionPopup* popup, int32_t* font) {
@@ -1301,29 +1303,7 @@ struct ReaderOptionAccess {
     if (index == 1) return popup.body();
     return popup.optionLabel(index - 2);
   }
-  // The list owns the row loan and the commit-time refresh hook.
-  static bool request(const PresentationSource* source, const OptionPopup* popup, int32_t selected,
-                      decltype(PopupRequest::refresh) refresh) {
-    const Rect bounds{};
-    struct Update {
-      PopupRequest request;
-      bool drawn = false;
-    } update{{nullptr, bounds, selected, refresh, popup}};
-    source->withPresentationRows(
-        [](void* p, PresentationRows& rows) {
-          auto& update = *static_cast<Update*>(p);
-          update.drawn = rows.popup && rows.popup(rows.owner, update.request);
-        },
-        &update);
-    return update.drawn;
-  }
 #if FREEINK_UC8253_RESIDENT_ONLY
-  static void lend(void* owner, const DetachedRows::Operations* ops, PresentationSource::Use use, void* context,
-                   DetachedRows* out) {
-    DetachedRows rows;
-    rows.adopt(owner, *ops);
-    PresentationSource::deliver(rows, use, context, out);
-  }
   static void remember(OptionPopup* popup, int32_t selection, uint8_t orientation, PresentationSource::Replay replay) {
     popup->paintedSelection = selection;
     popup->paintedOrientation = orientation;
@@ -1405,14 +1385,12 @@ extern "C" const ReaderOptionAccess XP_EPUB_OPTIONS{
     ReaderOptionAccess::pending,
     ReaderOptionAccess::borrow,
     [](const OptionPopup* p) -> int32_t { return p->currentSelection(); },
-    ReaderOptionAccess::request,
     UI_12_FONT_ID,
 #if FREEINK_UC8253_RESIDENT_ONLY
     ReaderOptionAccess::remember,
     ReaderOptionAccess::read,
     [](const OptionPopup* p) { return SavedOptionDialog::capture(*p).release(); },
     [](SavedOptionDialog* p) { delete p; },
-    ReaderOptionAccess::lend,
 #endif
 #endif
 };

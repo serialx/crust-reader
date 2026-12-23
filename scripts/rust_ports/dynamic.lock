@@ -40,6 +40,8 @@ ManualSync.PresentationSource.replay xp_manual_sync_replay
 Menu.PresentationSource.replay xp_menu_replay
 Message.PresentationSource.replay xp_message_replay
 Opds.PresentationSource.replay xp_opds_replay
+Options.PresentationRows.paint xp_option_paint
+Options.PresentationSource.use xp_option_visit
 PluginCatalog.PresentationSource.replay xp_plugin_catalog_replay
 Qr.PresentationSource.replay xp_qr_replay
 ReaderList.PresentationSource.replay xp_reader_list_replay

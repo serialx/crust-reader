@@ -122,7 +122,7 @@ loop_prefix = "void ClipSelectionActivity::loop() {" + source.split(
 )[1].split("  XpUiSelectionInput input{};", 1)[0] + "}\n"
 popup_source = (ROOT / "src/components/OptionPopup.h").read_text()
 popup_buttons = "  bool handleButtons(" + popup_source.split("  bool handleButtons(", 1)[1].split(
-    "  bool processOver(", 1
+    "  bool processRender(", 1
 )[0]
 popup_buttons += "  void confirmSelection(" + popup_source.split("  void confirmSelection(", 1)[1].split("  void activate(", 1)[0]
 popup_harness = r"""

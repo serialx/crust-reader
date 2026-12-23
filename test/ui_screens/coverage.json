@@ -1196,6 +1196,7 @@
       "module": "Popups and dialogs",
       "paths": [
         "rust/crates/xp-ffi/src/app/epub/option_popup.rs",
+        "rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs",
         "rust/crates/xp-ffi/src/app/epub/option_popup/white.rs",
         "rust/crates/xp-ffi/src/app/popup.rs",
         "src/activities/util/ConfirmationActivity.h",

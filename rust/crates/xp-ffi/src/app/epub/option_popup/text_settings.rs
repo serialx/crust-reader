@@ -1,6 +1,7 @@
 //! Text Settings also opens outside the reader, without an EpubSession.
 //! Borrow the same live option widget and published row source in either case.
 use super::*;
+#[cfg(not(feature = "band-only"))]
 use xp_ui::scene::Refresh;
 
 pub(in crate::app) unsafe fn popup(services: &Resources, live: *mut c_void, source: *const c_void) {
@@ -15,10 +16,7 @@ pub(in crate::app) unsafe fn popup(services: &Resources, live: *mut c_void, sour
             if count != 0 {
                 prewarm(services, live, font, count);
             }
-            unsafe extern "C" fn refresh(_: *const c_void) {
-                (crate::app::app().unwrap().resources.refresh)(Refresh::Fast as u8);
-            }
-            if (rows.submit)(source, live, (rows.selection)(live), refresh) {
+            if super::rows::submit(source, live) {
                 return;
             }
         }

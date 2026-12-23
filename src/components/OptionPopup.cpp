@@ -129,38 +129,4 @@ void SavedOptionDialog::paint(GfxRenderer& renderer, int selection, bool hints) 
   freeink::ui::InteractionBuffer<1> hits;
   OptionPopup::paintContent<true>(renderer, selection, *this, hits, nullptr);
 }
-
-bool OptionPopup::processListRender(GfxRenderer& renderer, const MappedInputManager& input, const void* list) const {
-  if (!active.load()) return false;
-  const auto* source = renderer.presentationSource();
-  if (source && source->owner == list) {
-    if (!uiReady) {
-      // Prewarm before rebuilding the parent, whose plan borrows resident font pixels.
-      const int font = uiScaleSpec().bodyFontId;
-      if (caption()) renderer.prewarmFallbackText(font, caption(), EpdFontFamily::BOLD);
-      renderer.prewarmFallbackText(
-          font,
-          [](const void* raw, uint32_t index) -> const char* {
-            const auto& popup = *static_cast<const OptionPopup*>(raw);
-            if (index == 0) return popup.subject();
-            if (index == 1) return popup.body();
-            return popup.optionLabel(index - 2);
-          },
-          this, 2 + optionCount());
-    }
-    const Rect bounds{};
-    struct Update {
-      PopupRequest request;
-      bool drawn = false;
-    } update{{nullptr, bounds, selectedIndex.load(), [](const GfxRenderer& target) { target.displayBuffer(); }, this}};
-    source->withPresentationRows(
-        [](void* p, PresentationRows& rows) {
-          auto& update = *static_cast<Update*>(p);
-          update.drawn = rows.popup && rows.popup(rows.owner, update.request);
-        },
-        &update);
-    if (update.drawn) return true;
-  }
-  return processRender(renderer, input);
-}
 #endif

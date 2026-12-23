@@ -10,6 +10,7 @@ use crate::{
             render_resources::physical::{Physical, Query},
         },
         resources::Buffer,
+        scene::list::{Operations, Replay, Use},
         stable_owner::allocate,
     },
     display_source::DisplaySource,
@@ -87,27 +88,12 @@ unsafe fn record(source: &Source, captured: &mut u32, sd: bool) -> Option<Box<Pl
 }
 
 type Raw = *mut c_void;
-type Use = Option<unsafe extern "C" fn(Raw, Raw)>;
-type Replay = unsafe extern "C" fn(Raw, Use, Raw, Raw, bool) -> bool;
 #[repr(C)]
 pub(super) struct Access {
     commit: unsafe extern "C" fn(Raw, i32, u8, Replay),
     painted: unsafe extern "C" fn(Raw, *mut u8) -> i32,
     save: unsafe extern "C" fn(Raw) -> Raw,
     release: unsafe extern "C" fn(Raw),
-    deliver: unsafe extern "C" fn(Raw, &Operations, Use, Raw, Raw),
-}
-
-// DetachedRows::Operations, borrowed for the entire life of the loan.
-#[repr(C)]
-struct Operations {
-    band: unsafe extern "C" fn(&mut Dialog, i32, i32) -> *const u8,
-    release: unsafe extern "C" fn(*mut Dialog),
-    prepare: Option<unsafe extern "C" fn(&mut Dialog) -> bool>,
-    release_pixels: Option<unsafe extern "C" fn(&mut Dialog)>,
-    scratch: Option<unsafe extern "C" fn(&mut Dialog) -> *mut u8>,
-    bytes: unsafe extern "C" fn(&Dialog) -> usize,
-    all_prepared: bool,
 }
 
 struct Recorded {
@@ -425,8 +411,8 @@ struct Dialog {
     orientation: u8,
 }
 
-unsafe extern "C" fn band(dialog: &mut Dialog, first: i32, count: i32) -> *const u8 {
-    if let Some(f) = dialog.frame.as_mut() {
+unsafe extern "C" fn band(raw: Raw, first: i32, count: i32) -> *const u8 {
+    if let Some(f) = (*raw.cast::<Dialog>()).frame.as_mut() {
         if f.0.paint(first, count) {
             return f.0.strip.as_ptr();
         }
@@ -434,19 +420,19 @@ unsafe extern "C" fn band(dialog: &mut Dialog, first: i32, count: i32) -> *const
     ptr::null()
 }
 
-unsafe extern "C" fn release(raw: *mut Dialog) {
-    let dialog = Box::from_raw(raw);
+unsafe extern "C" fn release(raw: Raw) {
+    let dialog = Box::from_raw(raw.cast::<Dialog>());
     if !dialog.saved.is_null() {
         (XP_EPUB_OPTIONS.rows.white.release)(dialog.saved);
     }
 }
-unsafe extern "C" fn bytes(dialog: &Dialog) -> usize {
-    dialog.frame.as_ref().map_or(0, |f| {
+unsafe extern "C" fn bytes(raw: Raw) -> usize {
+    (*raw.cast::<Dialog>()).frame.as_ref().map_or(0, |f| {
         xp_ui_plan_bytes(&f.0.recorded.as_ref().plan) + OVERHEAD
     })
 }
-unsafe extern "C" fn retire(dialog: &mut Dialog) {
-    dialog.frame = None;
+unsafe extern "C" fn retire(raw: Raw) {
+    (*raw.cast::<Dialog>()).frame = None;
 }
 
 unsafe fn oriented(orientation: u8, source: &Source) -> Option<Box<DialogFrame>> {
@@ -459,7 +445,8 @@ unsafe fn oriented(orientation: u8, source: &Source) -> Option<Box<DialogFrame>>
     frame
 }
 
-unsafe extern "C" fn prepare(dialog: &mut Dialog) -> bool {
+unsafe extern "C" fn prepare(raw: Raw) -> bool {
+    let dialog = &mut *raw.cast::<Dialog>();
     if dialog.frame.is_none() {
         dialog.frame = oriented(
             dialog.orientation,
@@ -480,7 +467,7 @@ unsafe extern "C" fn replay(live: Raw, visit: Use, context: Raw, out: Raw, repea
         prepare: None,
         release_pixels: None,
         scratch: None,
-        bytes,
+        bytes: Some(bytes),
         all_prepared: false,
     };
     static REPEAT: Operations = Operations {
@@ -518,7 +505,7 @@ unsafe extern "C" fn replay(live: Raw, visit: Use, context: Raw, out: Raw, repea
             return false;
         }
     }
-    (access.deliver)(
+    super::rows::deliver(
         Box::into_raw(dialog).cast(),
         if repeat { &REPEAT } else { &ONCE },
         visit,

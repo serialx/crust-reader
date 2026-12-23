@@ -91,7 +91,7 @@ RUST = (
     r"\(XP_READER_SYNC\.(?:bands|source|forget)\)\(|xp_native_dictionary_publish\(",
     r"Bands::(?:new|record|save_error|matches)\(|binding\.borrow\(|fn xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub)_replay\(",
     r"const REPLAY: crate::app::koreader_view::replay::Replay = \w+;",
-    r"\(access\.(?:white\.commit|deliver)\)\(",
+    r"\(access\.white\.commit\)\(|\brows::(?:submit|deliver)\(",
     r'#\[export_name = "xp_sleep_[^"]+"\]\s*unsafe extern "C" fn \w+',
 )
 EXTRA = {
@@ -197,7 +197,11 @@ EXTRA = {
     ),
     "app/popup.rs": (r"xp_native_restore_navigation\(",),
     "app/sleep_device.rs": (r"rows::(?:capture|publish|unpublish|displayed|identity)\(",),
-    "app/epub/option_popup.rs": (r"\((?:XP_EPUB_OPTIONS\.)?rows\.(?:source|submit)\)\(",),
+    "app/epub/option_popup.rs": (r"\((?:XP_EPUB_OPTIONS\.)?rows\.source\)\(",),
+    "app/epub/option_popup/rows.rs": (
+        r"fn xp_option_\w+\(|\(source\.replay\)\(|popup\((?=\(\*rows\))|let mut rows = list::Rows \{|visit\(context",
+        r"list::xp_native_splash_adopt\(|\((?:loan\.)?operations\.(?:band|release)\)\(",
+    ),
     "app/viewer/device/bands.rs": (r"\bSource \{|bare: Self::bare",),
     "app/epub/xtc/chapters/replay.rs": (
         r"^.*replay: xp_xtc_chapters_replay,|fn xp_xtc_chapters_replay\(|binding\.delivery = [^;]+;|\bdeliver\((?=slot, )",
@@ -368,6 +372,9 @@ def probes():
         ("wrong splash feed", FFI / "app/scene/list.rs", "paint: Some(xp_list_feed)", "paint: None"),
         ("wrong splash replay", FFI / "app/startup/splash.rs", "xp_native_splash_publish(xp_splash_replay)",
          "xp_native_splash_publish(other)"),
+        ("wrong option visitor", FFI / "app/epub/option_popup/rows.rs", "Some(xp_option_visit)", "None"),
+        ("wrong option paint", FFI / "app/epub/option_popup/rows.rs", "paint: xp_option_paint", "paint: other"),
+        ("unreleased white loan", FFI / "app/epub/option_popup/rows.rs", "(operations.release)(owner);", ""),
         ("wrong export", bands, '"xp_sleep_moon_feed"', '"xp_sleep_scene_feed"'),
         ("wrong store", bands, "wire, scene_feed, None", "wire, moon_feed, None"),
         ("wrong owner", rows, "xp_native_sleep_publish(entry, replay)",

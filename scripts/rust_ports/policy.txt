@@ -555,6 +555,8 @@ rustslot ListFrozen.Prepared.release xp_list_frozen_release # Drop the guarantee
 rustslot ListFrozen.Prepared.redrawScratch xp_list_frozen_scratch # Lend the guaranteed frame strip until read or drop.
 rustslot ListFrozen.Prepared.planBytes xp_list_frozen_bytes # Charge all prepared layers including the parent.
 rustslot Detached.PresentationRows.paint xp_detached_paint # Borrow a frozen frame only during the live visitor.
+rustslot Options.PresentationSource.use xp_option_visit # Borrow the published rows once under the render lock to submit a live option popup.
+rustslot Options.PresentationRows.paint xp_option_paint # Copy a band of the lent white dialog only during its live visitor.
 rustslot Splash.PresentationSource.replay xp_splash_replay # Rebuild the renderer-owned portrait splash under the lock.
 import xp_native_splash_logo # Lend the immutable Logo120 bytes to the portrait plan.
 import xp_native_splash_publish # Publish the direct renderer pair after both uploads and frame release.
@@ -851,7 +853,7 @@ owned xp_vocabulary_append xp_utf8_safe_truncate DICTIONARY-RESULT # Encode the 
 import XP_APP_TEXT_FACTS # Start canvas timing and detach stale presentation, lend ordered label storage and the current plan, and identify flash pixels. No calls into Rust.
 import XP_BUTTON_HINTS # Sample active theme metrics, physical button order, settings and label pass under the render lock. No calls into Rust.
 import XP_CLIP_SELECTION # Resident selection replay, scoped dictionary directory, touch, popup and heap probes. No callback into Rust.
-import XP_EPUB_OPTIONS # Borrow locked labels and touch geometry. List rows loan the refresh hook synchronously. The live widget owns replay until popup_close forgets it. Detached rows own a static operations table and release copied labels on reset.
+import XP_EPUB_OPTIONS # Borrow locked labels, touch geometry and the published source. The live widget owns replay until popup_close forgets it. Copied labels are saved here and released once by the detached dialog.
 import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.
 import XP_READER_SYNC # Borrow settings, radio and clipping transport, native record buffers, layout and masks. The presentation receipt keeps replay only until forget under the render lock. No Rust targets.

@@ -288,12 +288,6 @@ struct Rows {
     unprepared: unsafe extern "C" fn(*mut c_void, *mut i32) -> u32,
     label: unsafe extern "C" fn(*const c_void, u32) -> *const u8,
     selection: unsafe extern "C" fn(*mut c_void) -> i32,
-    submit: unsafe extern "C" fn(
-        *const c_void,
-        *mut c_void,
-        i32,
-        unsafe extern "C" fn(*const c_void),
-    ) -> bool,
     ui_font: i32,
     #[cfg(feature = "band-only")]
     white: white::Access,
@@ -388,10 +382,7 @@ impl EpubSession {
         if count != 0 {
             prewarm(self.resources, popup, font, count);
         }
-        unsafe extern "C" fn refresh(_: *const c_void) {
-            (crate::app::app().unwrap().resources.refresh)(xp_ui::scene::Refresh::Fast as u8);
-        }
-        if !(rows.submit)(slot, popup, (rows.selection)(popup), refresh) {
+        if !rows::submit(slot, popup) {
             self.present_plain_popup(handle);
         }
         true
@@ -418,10 +409,7 @@ pub(in crate::app) unsafe fn file_options(slot: *const c_void, popup: *mut c_voi
     if count != 0 {
         prewarm(crate::app::app().unwrap().resources, popup, font, count);
     }
-    unsafe extern "C" fn refresh(_: *const c_void) {
-        (crate::app::app().unwrap().resources.refresh)(xp_ui::scene::Refresh::Fast as u8);
-    }
-    slot == current_source() && (rows.submit)(slot, popup, (rows.selection)(popup), refresh)
+    slot == current_source() && rows::submit(slot, popup)
 }
 
 // Match the SDK's separate bold caption and regular row batches. Prewarm
@@ -483,6 +471,12 @@ unsafe fn prewarm(resources: &Resources, popup: *mut c_void, font: i32, count: u
     }
 }
 
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+mod rows;
 #[cfg(all(
     feature = "display-uc8253",
     feature = "band-only",

@@ -4,7 +4,7 @@ import json
 import tempfile
 from pathlib import Path, PurePosixPath
 
-from capture import HERE, RTC, pacing, records, sha, steps_for, watches_start
+from capture import HERE, PANELS, RTC, pacing, records, sha, steps_for, watches_start
 from fixtures import prepare
 import themes
 
@@ -76,6 +76,8 @@ def expected_contract(suite, group, machine, orientation, dark, font_files=None)
 
     if themes.initial(group) is not None:
         contract['theme'] = themes.initial(group)
+    if 'panel' in group:
+        contract['panel'] = group['panel']
 
     for name, digest in sorted((font_files or {}).items()):
         path = PurePosixPath(name)
@@ -107,6 +109,9 @@ def validate_recording(case, run, expected, legacy=False):
     if (case / 'steps.txt').read_text() != script or sha(case / 'steps.txt') != run['script_sha256']:
         raise ValueError(f'Navigation changed: {run["name"]}')
     cmd = run['command']
+    extra = PANELS[expected['panel']][1] if 'panel' in expected else []
+    if any(arg not in cmd for arg in extra) or (not extra and '--panel' in cmd):
+        raise ValueError(f'Panel changed: {run["name"]}')
     if cmd[cmd.index('--input-quiet') + 1] != str(expected['input_quiet_ms']):
         raise ValueError(f'Input pacing changed: {run["name"]}')
     # Historical absolute paths are provenance; map their case-relative suffixes.

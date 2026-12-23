@@ -54,9 +54,9 @@ boards and polarities. These are a separate generation from the original
 
 ## Coverage
 
-The current suite has 196 groups. Clock runs only on X3 because X4 lacks
-the RTC settings entry. The default matrix has 858 board and polarity cases,
-expanding to 1,242 runs and 2,520 screenshots with orientation variants.
+The current suite has 220 groups. Clock runs only on X3 because X4 lacks
+the RTC settings entry. The default matrix has 948 board and polarity cases,
+expanding to 1,332 runs and 2,730 screenshots with orientation variants.
 Historical counts below describe archived generations.
 
 `screens.json` declares each group, settings, fixture, ordered button sequence,
@@ -97,6 +97,14 @@ file and library actions, EPUB menus and toolbar panels, chapters, footnotes,
 bookmarks, clippings, dictionary definitions, percent selection, QR display,
 end-of-book actions, XTC pages, image display, five home themes, all nine sleep
 choices, custom and cover sleep images, boot, SD failure, and crash display.
+
+Twenty-four groups close gaps that a coverage study of step 38 found. They cover
+an SD font (reader, dictionary, sleep), a book with tables, the message for a
+protected book, damaged XTC and image files, the XTC status bar, a GIF cover, a
+menu screenshot, removing a book and opening one from Library, and an image as
+sleep cover. The `overlay-*` groups sleep with an overlay image over other
+screens. The `panel-*` groups run on the two other panels of these boards, see
+[Special fixtures](#special-fixtures).
 
 `coverage.json` accounts for every `.cpp` under `src/activities`, including shared
 implementation files and activities whose offline entry displays Wi-Fi selection.
@@ -410,7 +418,9 @@ python3 test/ui_screens/core_set.py derive OUT/records --elf BUILD/firmware.elf 
 - When the case matrix changes, the selector and `test_core_set.py` refuse the
   set. Run only `derive` again with the same records, step and revision. It
   drops retired cases. New and changed groups have no usable record, so all
-  their cases enter the set (`unmeasured`) until the next recording.
+  their cases enter the set (`unmeasured`) until they have a record. To measure
+  only the new cases, run `record --plan` with a file of their names on the image
+  of the same recording, and pass both record folders to `derive`.
 - To share the work between machines, give each one a `--plan` file with a part
   of the case names and pass all record folders to `derive`.
 
@@ -487,13 +497,14 @@ coordinator's machine, and its README has the commands. It needs two more images
 of the same commit: one with a probe that takes the panel log out of sleep, and
 one whose plugin hub, clock server and update server are on the loopback network.
 
-**Derive again.** Record each supplement case with `attach` and give it the case
-ID as its label. Record the capture.py cases of the same commit too. A case that
+**Derive again.** Record each supplement case under its case ID: the kit does this
+with `--records`, for the other runners use `attach` with the ID as label. Record the capture.py cases of the same commit too. A case that
 runs on another image needs the ELF of that image. Name the `ui_oracle` ELF first.
 
 ```sh
+python3 KIT/lanes.py run --repo . --ui UI --sleep SLEEP --loop LOOP --out OUT --records LANES CASE...
 python3 test/ui_screens/core_set.py attach --emulator-identity EMULATOR_JSON --records LANES \
-  --label launch/x3-o0-d0-about -- KIT/lanes.py launch/x3-o0-d0-about ...
+  --label timeout/x3-o0-d0-down -- test/ui_screens/guard_pair.py timeout/x3-o0-d0-down ...
 python3 test/ui_screens/core_set.py derive-lanes RECORDS LANES --elf UI/firmware.elf SLEEP/firmware.elf \
   LOOP/firmware.elf --step 47 --revision COMMIT
 ```
@@ -707,7 +718,7 @@ steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 5,630 runs.
+expands each selected group. Without a group filter it requests 6,080 runs.
 `matrix.py` and `assemble.py` also accept `--themes`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 
@@ -850,6 +861,17 @@ synthetic. EPUB ZIP timestamps are fixed. The XTC fixture reuses
 `test/xtc_diff/generate.py`, whose source hash is recorded. Every case receives a
 fresh card, fixed RTC `2026-01-01T09:00:00`, `--sleep off`, no turbo and no ghosting.
 Only `wifi-populated` enables virtual access points.
+
+A fixture name can have extras after a plus sign: `reader+book:test_tables+overlay`
+stages the reader card, replaces the book with `test/epubs/test_tables.epub` and
+adds a sleep overlay. `extend` in [fixtures.py](fixtures.py) lists the extras. The
+SD font is the public Noto Sans file of `test/text_golden/fonts`. The protected
+book has an encryption record for its first chapter and no license, key or
+protected text.
+
+A group with `panel` runs on another production panel of its one board: `uc8179`
+on X4 or `uc8279d` on X3 (`PANELS` in [capture.py](capture.py)). Its controller
+refreshes come from the trace of the panel model.
 Normal captures wait for serial quiet and a settled panel.
 
 The first screen starts after the Boot exit log and `Going to low-power mode`,

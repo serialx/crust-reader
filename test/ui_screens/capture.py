@@ -15,6 +15,12 @@ HERE = Path(__file__).resolve().parent
 RTC = '2026-01-01T09:00:00'
 LOW_POWER = 'Going to low-power mode'  # HalPowerManager.cpp, after three idle guest seconds.
 FIRST_REPORT = '[MEM] Free'  # The periodic memory report, first at ten guest seconds.
+# The panels of other production runs. A group with `panel` has one board, and its driver logs no
+# controller mode, so the refresh rows come from the panel model.
+PANELS = {
+    'uc8179': ('x4', ['--panel', 'uc8179', '--qemu-arg=-trace', '--qemu-arg=uc8179_refresh']),
+    'uc8279d': ('x3', ['--qemu-arg=-global', '--qemu-arg=uc8279.uc8253=off']),
+}
 
 
 def pacing(boot, input_quiet_ms):
@@ -70,8 +76,9 @@ def watches_start(suite, group, orientation, dark):
     """
     if orientation or dark or group.get('boot'):
         return False
-    first = next(g for g in suite['groups'] if not g.get('boot')
-                 and g.get('fixture', 'empty') == group.get('fixture', 'empty'))
+    # The extras of a fixture ("reader+overlay") do not change the first screen, another panel does.
+    card = lambda g: (g.get('fixture', 'empty').split('+')[0], g.get('panel'))
+    first = next(g for g in suite['groups'] if not g.get('boot') and card(g) == card(group))
     return group['id'] == first['id'] and group.get('theme') == first.get('theme')
 
 
@@ -193,8 +200,10 @@ def summarize(run, group, machine, probe=None):
         check_bookmark_save(console)
     by_name = {r['name']: r for r in rows if r.get('step') in ('mark', 'shot')}
     trace_path = run.parent / 'panel.trace'
-    waveforms = [line[line.index('uc8279_refresh '):] for line in trace_path.read_text().splitlines()
-                 if 'uc8279_refresh ' in line] if trace_path.exists() else []
+    # The start time in host nanoseconds is not part of a refresh.
+    waveforms = [re.sub(r' start_ns=\d+', '', match[0]) for line in trace_path.read_text().splitlines()
+                 if (match := re.search(r'uc8[12]79_refresh .*', line))] if trace_path.exists() else []
+    traced = machine == 'x3' or 'panel' in group
     result = []
     for screen in group['screens']:
         if machine not in screen.get('machines', ['x3', 'x4']):
@@ -227,7 +236,7 @@ def summarize(run, group, machine, probe=None):
             match = re.search(r'\[SSD1677\] (FULL|HALF|FAST) refresh .*?(\(ctrl2=.*)', line)
             if match:
                 controller_modes.append(match[1].lower() + ' ' + match[2])
-        if machine == 'x3' and waveforms:
+        if traced and waveforms:
             controller_modes = waveforms[before['panel_refreshes']:after['panel_refreshes']]
         if machine == 'x4' and screen['activity'] == 'Boot':
             if len(controller_modes) != after['panel_refreshes'] - before['panel_refreshes']:
@@ -237,7 +246,9 @@ def summarize(run, group, machine, probe=None):
                        'png_sha256': sha(run / shot['file']), 'pixels_sha256': shot['pixels_sha256'],
                        'size': shot['size'], 'refresh_requests': refresh,
                        'controller_refreshes': controller_modes,
-                       'refresh_source': 'SDK API logs plus ' + ('UC8279 panel trace' if machine == 'x3' else 'SSD1677 driver logs'),
+                       'refresh_source': 'SDK API logs plus ' + (
+                           f'{group["panel"].upper()} panel trace' if 'panel' in group else
+                           'UC8279 panel trace' if machine == 'x3' else 'SSD1677 driver logs'),
                        'panel_refreshes': after['panel_refreshes'] - before['panel_refreshes'],
                        'panel_refresh_ms': round(after['panel_refresh_ms'] - before['panel_refresh_ms'], 3),
                        'host_seconds': round(after['t'] - before['t'], 3),
@@ -254,7 +265,7 @@ def summarize(run, group, machine, probe=None):
             startup_requests.append('grayscale')
         elif '[EPD] displayWindow' in line:
             startup_requests.append('window')
-    if machine == 'x3':
+    if traced:
         startup_modes = waveforms[:after['panel_refreshes']]
         if len(startup_modes) != after['panel_refreshes']:
             raise RuntimeError(f'{run}: incomplete startup controller trace')
@@ -354,6 +365,11 @@ def main():
                                str(input_quiet),
                                '--timeout', '90', '--out', str(case / 'run'),
                                '--script', str(script), '--qemu-arg=-trace', '--qemu-arg=uc8279_refresh']
+                        if 'panel' in group:
+                            board, extra = PANELS[group['panel']]
+                            if machine != board:
+                                raise ValueError(f'{name}: {group["panel"]} is a panel of {board}')
+                            cmd.extend(extra)
                         cmd.extend(['--qemu-arg=-D', '--qemu-arg=' + str(case / 'panel.trace')])
                         pace = pacing(group.get('boot', False), input_quiet)
                         cmd.extend(['--settle', str(pace['settle_ms']), '--panel-idle', str(pace['panel_idle_ms'])])
@@ -394,7 +410,7 @@ def main():
                             if screen['activity_observed'] != screen['activity_expected']:
                                 raise RuntimeError(f'{name}/{screen["id"]}: expected {screen["activity_expected"]}, '
                                                    f'observed {screen["activity_observed"]}')
-                            if machine == 'x3' and len(screen['controller_refreshes']) != screen['panel_refreshes']:
+                            if (machine == 'x3' or 'panel' in group) and len(screen['controller_refreshes']) != screen['panel_refreshes']:
                                 raise RuntimeError(f'{name}/{screen["id"]}: incomplete controller trace')
                         save(out / 'manifest.json', meta)
         if not meta['runs']:

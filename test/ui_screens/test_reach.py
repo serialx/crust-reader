@@ -208,6 +208,12 @@ class BuildInputTests(unittest.TestCase):
                 # It judges heap marks that it already read, and may ask for more runs. No case depends on it.
                 self.assertEqual(sorted(re.findall(r'network_heap\.(\w+)', text)), ['is_network', 'judge', 'read', 'report'])
                 text = text.replace('import network_heap\n', '')
+            if path.name == 'fixtures.py':
+                for name in ('text_golden/fonts/NotoSans_14.cpfont.gz', 'page_image_pin/fixtures/tiny.gif'):
+                    self.assertEqual(text.count(name), 1)
+                    self.assertTrue(plan.shared_harness('test/' + name))
+                    text = text.replace(name, '')
+                self.assertTrue(plan.shared_harness('test/epubs/test_tables.epub'))
             check_reader(path, text)
         self.assertNotRegex((ROOT / 'scripts/build_rust.py').read_text() + ini + oracle,
                             r'app-test|web-session-test|XP_APP_TEST')

@@ -133,10 +133,12 @@ test/ui_screens/core_set.json test/ui_screens/lane_set.json test/ui_screens/core
 test/ui_screens/test_core_set.py test/ui_screens/test_network_heap.py""".split())
 # The last six plan cases or judge finished captures. The store is not here: it decides which capture is used.
 ORACLE_INPUTS = {'test/ui_updates/UiUpdateOracle.cpp', 'test/ui_updates/oracle_flags.py'}
+# Public test files that fixtures.py stages on the emulator's card.
+FIXTURE_INPUTS = ('test/text_golden/fonts/', 'test/epubs/', 'test/page_image_pin/fixtures/')
 
 
 def host_only(path):
-    if path in ORACLE_INPUTS:
+    if path in ORACLE_INPUTS or path.startswith(FIXTURE_INPUTS):
         return False
     if path in HOST_FILES:
         return True
@@ -149,7 +151,7 @@ def host_only(path):
 def shared_harness(path):
     if path in HOST_FILES:
         return False
-    return path in ORACLE_INPUTS or path.startswith((
+    return path in ORACLE_INPUTS or path.startswith(FIXTURE_INPUTS + (
         'test/ui_screens/', 'test/panel_reference/', 'test/xtc_diff/', 'test/image_golden/',
         'scripts/generate_device_control_fixtures.py', 'scripts/gate_evidence.py',
         'scripts/gate_store.py',

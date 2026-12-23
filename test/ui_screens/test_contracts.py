@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from PIL import Image
 from assemble import assemble
-from capture import HERE, check_awake, save, sha, steps_for, summarize, watches_start
+from capture import HERE, PANELS, check_awake, save, sha, steps_for, summarize, watches_start
 from compare import compare
 from contracts import contract_hash, declared_cases, expected_contract, executable_identity, input_files, validate_recording
 from fixtures import prepare
@@ -61,6 +61,45 @@ class ContractTests(unittest.TestCase):
         start['card']['staged'].append({'host': str(directory), 'card_dir': '/'})
         path.write_text(json.dumps(start) + '\n')
         return font, contract
+
+    def test_fixture_extras(self):
+        def staged(name, kind):
+            case = self.root / name
+            case.mkdir()
+            files = {}
+            for source, target in prepare(case, kind):
+                for path in sorted(source.rglob('*')) if source.is_dir() else [source]:
+                    if path.is_file():
+                        files[f'{target.rstrip("/")}/{path.relative_to(source.parent)}'] = path.read_bytes()
+            return files
+        plain = staged('plain', 'reader')
+        full = staged('full', 'reader+protected+gif-cover+sd-font+overlay')
+        self.assertEqual(full, staged('again', 'reader+protected+gif-cover+sd-font+overlay'))
+        self.assertEqual(set(full) - set(plain), {'/.fonts/NotoSans/NotoSans_14.cpfont', '/sleep-overlay.bmp'})
+        self.assertEqual({n for n in plain if plain[n] != full[n]}, {'/Oracle.epub'})
+        self.assertTrue(full['/.fonts/NotoSans/NotoSans_14.cpfont'].startswith(b'CPFONT'))
+        self.assertEqual(staged('book', 'reader+book:test_tables')['/Oracle.epub'],
+                         (HERE.parent / 'epubs/test_tables.epub').read_bytes())
+        whole = staged('image', 'image')['/Image.bmp']
+        self.assertEqual(staged('cut', 'image+damaged:Image.bmp')['/Image.bmp'], whole[:len(whole) // 3])
+        with self.assertRaisesRegex(ValueError, 'Unknown fixture part'):
+            staged('wrong', 'reader+books')
+
+    def test_panel_is_part_of_the_contract(self):
+        group = dict(self.group, panel='uc8279d')
+        contract = expected_contract(dict(self.suite, groups=[group]), group, 'x3', 0, 0)
+        self.assertNotEqual(contract_hash(contract, 'x3'), contract_hash(self.contract, 'x3'))
+        self.run['contract'] = contract
+        with self.assertRaisesRegex(ValueError, 'Panel changed'):
+            validate_recording(self.case, self.run, contract)
+        self.run['command'] += PANELS['uc8279d'][1]
+        validate_recording(self.case, self.run, contract)
+
+    def test_panel_groups_name_one_supported_board(self):
+        groups = [g for g in self.suite['groups'] if 'panel' in g]
+        self.assertEqual({g['panel'] for g in groups}, set(PANELS))
+        for group in groups:
+            self.assertEqual(group['machines'], [PANELS[group['panel']][0]])
 
     def test_clock_requires_rtc_profile(self):
         cases = declared_cases(self.suite, {'groups': ['clock']})
@@ -222,7 +261,7 @@ class StartTests(unittest.TestCase):
             if group.get('boot'):
                 self.assertFalse(watches_start(self.suite, group, orientation, dark))
                 continue
-            card = group.get('fixture', 'empty'), machine
+            card = group.get('fixture', 'empty').split('+')[0], group.get('panel', ''), machine
             if watches_start(self.suite, group, orientation, dark):
                 self.assertTrue(name.startswith(machine + '-o0-d0-'))
                 self.assertEqual(expected_contract(self.suite, group, machine, 0, 0)['steps'][0], 'ready')

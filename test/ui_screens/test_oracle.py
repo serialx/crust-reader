@@ -135,6 +135,20 @@ class OracleTests(unittest.TestCase):
                     rows = [{'t': 1, 'line': line[:cut] + MEMORY_LOG}, {'t': 2, 'line': line[cut:]}]
                     self.assertEqual(refresh_rows(rows), [{'t': 2, 'line': line}])
 
+    def test_panel_group_reads_the_trace_of_its_panel(self):
+        self.capture_refresh(self.new, [])  # writes the run
+        case = self.new / 'case'
+        group = {'id': 'home', 'panel': 'uc8179', 'screens': [{'id': 'home', 'activity': 'Home'}]}
+        trace = 'uc8179_refresh uc8279_68=0 psr=0x1f pll=0x0f partial=0 frames=5 busy_us=9'
+        (case / 'panel.trace').write_text(f'12@3.4:{trace} start_ns=77\nuc8279_plane_write cmd=0x10\n')
+        screen, = summarize(case / 'run', group, 'x4')
+        self.assertEqual(screen['controller_refreshes'], [trace])
+        self.assertEqual(screen['startup']['controller_refreshes'], [trace])
+        self.assertIn('UC8179 panel trace', screen['refresh_source'])
+        (case / 'panel.trace').write_text('')
+        with self.assertRaisesRegex(RuntimeError, 'incomplete startup'):
+            summarize(case / 'run', group, 'x4')
+
     def test_missing_controller_record_still_differs(self):
         self.capture_refresh(self.old, [FAST_LOG])
         for lines in [[MEMORY_LOG], [MEMORY_LOG, FAST_LOG[3:]], ['[SS' + MEMORY_LOG, FAST_LOG[4:]],

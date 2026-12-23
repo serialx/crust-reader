@@ -47,7 +47,17 @@
       "status": "shared-implementation",
       "groups": [
         "sleep-7",
-        "sleep-8"
+        "sleep-8",
+        "sd-font-sleep",
+        "protected-book-sleep",
+        "xtc-status",
+        "overlay-hub",
+        "overlay-opds",
+        "overlay-plugin",
+        "overlay-kosync",
+        "overlay-lookup",
+        "overlay-footnote",
+        "overlay-end-book"
       ],
       "reason": "Paints transparent sleep artwork over the displayed page or cover."
     },
@@ -68,7 +78,17 @@
         "sleep-cover-4",
         "sleep-cover-8",
         "sleep-custom-image",
-        "sleep-overlay-image"
+        "sleep-overlay-image",
+        "sd-font-sleep",
+        "protected-book-sleep",
+        "xtc-status",
+        "overlay-hub",
+        "overlay-opds",
+        "overlay-plugin",
+        "overlay-kosync",
+        "overlay-lookup",
+        "overlay-footnote",
+        "overlay-end-book"
       ],
       "activity": "Sleep"
     },
@@ -83,7 +103,8 @@
         "fixture-opds-loading",
         "fixture-opds-download",
         "fixture-opds-bytes",
-        "fixture-opds-auth"
+        "fixture-opds-auth",
+        "overlay-opds"
       ],
       "reason": "Offline gate plus canned catalog, error, loading and transfer views; network transactions are not exercised.",
       "contract": "rust/crates/xp-ffi/src/app/catalog/opds.rs:749"
@@ -99,7 +120,8 @@
         "fixture-opds-loading",
         "fixture-opds-download",
         "fixture-opds-bytes",
-        "fixture-opds-auth"
+        "fixture-opds-auth",
+        "overlay-opds"
       ],
       "reason": "Native SD, LCP, settings and log leaves of the Rust OPDS browser; network transactions are not exercised."
     },
@@ -120,7 +142,17 @@
         "sleep-cover-4",
         "sleep-cover-8",
         "sleep-custom-image",
-        "sleep-overlay-image"
+        "sleep-overlay-image",
+        "sd-font-sleep",
+        "protected-book-sleep",
+        "xtc-status",
+        "overlay-hub",
+        "overlay-opds",
+        "overlay-plugin",
+        "overlay-kosync",
+        "overlay-lookup",
+        "overlay-footnote",
+        "overlay-end-book"
       ],
       "reason": "Supplies display capabilities, orientation, bezel and panel services for sleep."
     },
@@ -192,7 +224,8 @@
         "home-theme-2",
         "home-theme-3",
         "home-theme-4",
-        "plugins"
+        "plugins",
+        "gif-cover"
       ],
       "activity": "Home",
       "reason": "Native storage and font leaves used by the Rust Home owner."
@@ -208,7 +241,9 @@
       "groups": [
         "library",
         "library-actions",
-        "library-search"
+        "library-search",
+        "library-remove",
+        "library-open"
       ],
       "activity": "Library"
     },
@@ -218,7 +253,9 @@
       "groups": [
         "library",
         "library-actions",
-        "library-search"
+        "library-search",
+        "library-remove",
+        "library-open"
       ],
       "activity": "Library"
     },
@@ -297,7 +334,8 @@
         "fixture-plugin-download",
         "fixture-plugin-done",
         "fixture-plugin-no-token",
-        "fixture-plugin-auth"
+        "fixture-plugin-auth",
+        "overlay-plugin"
       ],
       "activity": "PluginCatalog"
     },
@@ -307,7 +345,9 @@
       "groups": [
         "clip",
         "dictionary",
-        "dictionary-pages"
+        "dictionary-pages",
+        "sd-font-dictionary",
+        "overlay-lookup"
       ],
       "activity": "ClipSelection"
     },
@@ -317,7 +357,8 @@
       "groups": [
         "dictionary",
         "dictionary-pages",
-        "plugin-readme"
+        "plugin-readme",
+        "sd-font-dictionary"
       ],
       "activity": "DictionaryDefinition"
     },
@@ -337,7 +378,8 @@
       "status": "transient-route",
       "groups": [
         "dictionary",
-        "dictionary-pages"
+        "dictionary-pages",
+        "sd-font-dictionary"
       ],
       "reason": "Lookup/index busy popup is traversed before DictionaryDefinition; the settled screenshot is the definition. Lookup misses and I/O/OOM popups are not captured.",
       "contract": "rust/crates/xp-ffi/src/app/epub/children/lookup_view.rs"
@@ -357,7 +399,16 @@
         "end-book-next",
         "footnotes",
         "reader",
-        "toolbar"
+        "toolbar",
+        "sd-font-reader",
+        "sd-font-sleep",
+        "table-book",
+        "protected-book",
+        "protected-book-sleep",
+        "panel-uc8179-images",
+        "panel-uc8279d-images",
+        "menu-screenshot",
+        "overlay-end-book"
       ],
       "activity": "EpubReader"
     },
@@ -381,7 +432,8 @@
       "source": "rust/crates/xp-ffi/src/app/epub/children/clipping_view.rs",
       "status": "captured",
       "groups": [
-        "clippings"
+        "clippings",
+        "panel-uc8279d-clippings"
       ],
       "activity": "EpubReaderClippings"
     },
@@ -389,7 +441,8 @@
       "source": "rust/crates/xp-ffi/src/app/epub/children/footnote.rs",
       "status": "captured",
       "groups": [
-        "footnotes"
+        "footnotes",
+        "overlay-footnote"
       ],
       "activity": "EpubReaderFootnoteSelect"
     },
@@ -398,7 +451,8 @@
       "status": "captured",
       "groups": [
         "reader",
-        "reader-popups"
+        "reader-popups",
+        "menu-screenshot"
       ],
       "activity": "EpubReaderMenu"
     },
@@ -414,7 +468,8 @@
       "source": "src/activities/reader/ReaderSync.cpp",
       "status": "offline-gate",
       "groups": [
-        "reader-sync"
+        "reader-sync",
+        "overlay-kosync"
       ],
       "reason": "Wi-Fi gate captured; fetch/upload, remote progress confirmation, and service errors require a reachable sync service.",
       "contract": "rust/crates/xp-ffi/src/app/epub/manual_sync.rs"
@@ -424,7 +479,8 @@
       "status": "shared-implementation",
       "groups": [
         "fixture-kosync-result",
-        "fixture-kosync-missing"
+        "fixture-kosync-missing",
+        "overlay-kosync"
       ],
       "reason": "Shared KOReader layout sampler, exercised by the canned sync result and missing-progress fixtures."
     },
@@ -442,7 +498,9 @@
       "groups": [
         "xtc",
         "xtc-gray",
-        "xtc-visits"
+        "xtc-visits",
+        "xtc-damaged",
+        "xtc-status"
       ],
       "reason": "The Rust XTC session borrows physical page and chapter drawing services."
     },
@@ -462,7 +520,9 @@
       "groups": [
         "xtc",
         "xtc-gray",
-        "xtc-visits"
+        "xtc-visits",
+        "xtc-damaged",
+        "xtc-status"
       ],
       "activity": "XtcReader"
     },
@@ -594,7 +654,8 @@
         "fixture-hub-download",
         "fixture-hub-done",
         "fixture-hub-error",
-        "fixture-hub-loading"
+        "fixture-hub-loading",
+        "overlay-hub"
       ],
       "reason": "Wi-Fi gate captured; remote plugin catalog/download/install states require the hub.",
       "contract": "rust/crates/xp-ffi/src/app/catalog/hub.rs:73"
@@ -607,7 +668,8 @@
         "fixture-hub-download",
         "fixture-hub-done",
         "fixture-hub-error",
-        "fixture-hub-loading"
+        "fixture-hub-loading",
+        "overlay-hub"
       ]
     },
     {
@@ -692,20 +754,21 @@
       "groups": [
         "image",
         "image-navigation",
-        "image-png"
+        "image-png",
+        "image-cover"
       ],
       "reason": "Freezes the image rows and button hints used by the standalone viewer."
     },
     {
       "source": "src/activities/util/ViewerPhysical.cpp",
       "status": "shared-implementation",
-      "groups": ["image", "image-navigation", "image-png"],
+      "groups": ["image", "image-navigation", "image-png", "image-cover"],
       "reason": "Supplies bitmap input, packed pixels and cover output."
     },
     {
       "source": "src/activities/util/ViewerBands.cpp",
       "status": "shared-implementation",
-      "groups": ["image", "image-navigation", "image-png"],
+      "groups": ["image", "image-navigation", "image-png", "image-damaged"],
       "reason": "Binds the viewer's hint masks and replay source."
     },
     {
@@ -714,7 +777,8 @@
       "groups": [
         "image",
         "image-navigation",
-        "image-png"
+        "image-png",
+        "image-cover"
       ],
       "activity": "BmpViewer"
     },
@@ -725,7 +789,9 @@
         "files",
         "image",
         "library-actions",
-        "plugin-readme"
+        "plugin-readme",
+        "library-remove",
+        "image-cover"
       ],
       "activity": "Confirmation"
     },
@@ -754,7 +820,9 @@
       "source": "rust/crates/xp-ffi/src/app/dialog.rs",
       "status": "captured",
       "groups": [
-        "sd-error"
+        "sd-error",
+        "library-remove",
+        "image-cover"
       ],
       "activity": "FullScreenMessage",
       "reason": "SD error paint only. The early return at src/main.cpp:1021 skips power suppression. The emulator stops before loop handles the held power key."
@@ -881,7 +949,13 @@
         "reader",
         "toolbar",
         "bookmarks",
-        "dictionary"
+        "dictionary",
+        "sd-font-sleep",
+        "protected-book",
+        "protected-book-sleep",
+        "overlay-lookup",
+        "overlay-footnote",
+        "overlay-end-book"
       ],
       "reason": "Native physical resources and chrome shared by Rust EPUB owners."
     },
@@ -891,7 +965,9 @@
       "groups": [
         "reader",
         "toolbar",
-        "dictionary"
+        "dictionary",
+        "sd-font-reader",
+        "sd-font-dictionary"
       ],
       "reason": "Native drawing resources used by Rust reader scenes."
     },
@@ -931,7 +1007,9 @@
       "groups": [
         "dictionary",
         "dictionary-pages",
-        "plugin-readme"
+        "plugin-readme",
+        "overlay-lookup",
+        "overlay-footnote"
       ],
       "reason": "Publishes completed dictionary screens and lends their rows to screenshots, popups and sleep."
     },
@@ -1002,7 +1080,7 @@
     "Wi-Fi covers empty and virtual scans, hidden network entry, failed connection and Save/Forget prompts. Real access points, successful connections and downstream network responses remain untested.",
     "BLE menu, enable, scan/no peers, and empty paired list are captured. Pairing, remote mapping/learning, disconnect/failure, and persisted peer states need an emulated or physical BLE peer.",
     "Crash is a GDB-forced second isRebootFromPanic return, not a real crash; SD error is an emulated SD-card eject before mount. Neither proves recovery or hardware fault behavior.",
-    "Stock English text and built-in fonts only. Arbitrary translations, installed fonts, books, library sizes, content layout variants, and every setting combination are outside this finite matrix.",
+    "Stock English text, the built-in fonts and one SD font (Noto Sans 14) only. Arbitrary translations, other installed fonts, books, library sizes, content layout variants, and every setting combination are outside this finite matrix.",
     "OOM, corrupted cache, failing writes, update success, intermediate loading paints, every popup selection, and every touch/remapping path are not exhaustively injected. Reader and sleep images cover representative grayscale paths.",
     "Nonreader screens are portrait; EPUB and its children use all four orientations. XTC explicitly forces portrait. Sleep ignores inversion by design; both requested polarities are retained.",
     "Details and Frontlight fixture-entry groups require the local instrumented ui_oracle build. They prove activity pixels and refresh policy with synthetic data/capabilities, not network or hardware behavior. fixture-unknown and fixture-oversized prove rejected selectors preserve Home. See FIXTURE-GAPS.md for remaining state families and proposed seams."
@@ -1175,7 +1253,8 @@
       "groups": [
         "calibre", "fixture-details-*", "fixture-hub-*", "fixture-opds-*", "fixture-plugin-*",
         "fixture-upd-*", "font-download", "hotspot", "launch/", "opds", "opds-offline", "opds/", "ota",
-        "plugin-readme", "plugin/", "plugins", "transfer", "update/", "web/", "wifi"
+        "plugin-readme", "plugin/", "plugins", "transfer", "update/", "web/", "wifi",
+        "overlay-hub", "overlay-opds", "overlay-plugin"
       ]
     },
     {
@@ -1195,7 +1274,8 @@
       "groups": [
         "fixture-details-*", "fixture-hub-*", "fixture-ko*", "fixture-opds-*", "fixture-plugin-*",
         "general", "koreader", "koreader-auth", "launch/", "opds", "opds-offline", "opds/",
-        "plugin-readme", "plugin/", "plugins", "reader-sync", "web/"
+        "plugin-readme", "plugin/", "plugins", "reader-sync", "web/",
+        "overlay-plugin"
       ]
     },
     {
@@ -1208,7 +1288,8 @@
       "groups": [
         "bookmarks", "broken-book", "clip", "clippings", "custom/", "dictionary", "dictionary-pages",
         "end-book", "end-book-next", "footnotes", "launch/", "park/", "percent", "qr", "reader",
-        "reader-*", "sleep-cover-*", "sleep/", "toolbar", "wake/", "warm/"
+        "reader-*", "sleep-cover-*", "sleep/", "toolbar", "wake/", "warm/",
+        "sd-font-reader", "table-book", "panel-uc8179-images", "panel-uc8279d-images", "menu-screenshot"
       ]
     },
     {
@@ -1281,7 +1362,8 @@
       ],
       "reason": "app/mod.rs:1218 enters sleep. sleep_device.rs:7 and sleep_device/card.rs:7 use artwork and book cover lookup. xp-ui/src/boot/sleep_files.rs:7-9 advances the cycle. Include cold, cached, overlay, failure and restart cases.",
       "groups": [
-        "custom/", "sleep-*", "sleep/", "wake/", "warm/"
+        "custom/", "sleep-*", "sleep/", "wake/", "warm/",
+        "overlay-*", "protected-book-sleep", "sd-font-sleep", "xtc-status"
       ]
     },
     {

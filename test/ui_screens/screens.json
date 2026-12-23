@@ -5103,6 +5103,795 @@
           "reloads": 1
         }
       ]
+    },
+    {
+      "id": "sd-font-reader",
+      "fixture": "reader+book:test_kerning_ligature+sd-font",
+      "rotates": false,
+      "settings": {
+        "sdFontFamilyName": "NotoSans",
+        "fontSize": 14
+      },
+      "screens": [
+        {
+          "id": "sd-font-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        },
+        {
+          "id": "sd-font-next",
+          "activity": "EpubReader",
+          "steps": [
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "sd-font-later",
+          "activity": "EpubReader",
+          "steps": [
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2",
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2",
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sd-font-dictionary",
+      "fixture": "reader+sd-font",
+      "rotates": false,
+      "settings": {
+        "sdFontFamilyName": "NotoSans",
+        "fontSize": 14,
+        "dictionaryName": "Oracle"
+      },
+      "screens": [
+        {
+          "id": "sd-font-dictionary",
+          "activity": "ClipSelection",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "sd-font-dictionary-result",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:confirm",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sd-font-sleep",
+      "fixture": "reader+sd-font+overlay",
+      "rotates": false,
+      "settings": {
+        "sdFontFamilyName": "NotoSans",
+        "fontSize": 14,
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "sd-font-sleep-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        },
+        {
+          "id": "sd-font-sleep",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "table-book",
+      "fixture": "reader+book:test_tables",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "table-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        },
+        {
+          "id": "table-page-2",
+          "activity": "EpubReader",
+          "steps": [
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "table-page-3",
+          "activity": "EpubReader",
+          "steps": [
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "table-page-5",
+          "activity": "EpubReader",
+          "steps": [
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2",
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "protected-book",
+      "fixture": "reader+protected",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "protected-message",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait:3",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "protected-message-closed",
+          "activity": "Home",
+          "steps": [
+            "press:back",
+            "wait:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "protected-book-sleep",
+      "fixture": "reader+protected+overlay",
+      "rotates": false,
+      "settings": {
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "protected-sleep-message",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait:3",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "protected-sleep",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "panel-uc8179-images",
+      "fixture": "reader+book:test_mixed_images",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "uc8179-image-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        },
+        {
+          "id": "uc8179-image-page-2",
+          "activity": "EpubReader",
+          "steps": [
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "uc8179-image-page-3",
+          "activity": "EpubReader",
+          "steps": [
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "uc8179-image-page-4",
+          "activity": "EpubReader",
+          "steps": [
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2"
+          ]
+        }
+      ],
+      "machines": [
+        "x4"
+      ],
+      "panel": "uc8179"
+    },
+    {
+      "id": "panel-uc8279d-images",
+      "fixture": "reader+book:test_mixed_images",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "uc8279d-image-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        },
+        {
+          "id": "uc8279d-image-page-2",
+          "activity": "EpubReader",
+          "steps": [
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "uc8279d-image-page-3",
+          "activity": "EpubReader",
+          "steps": [
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "uc8279d-image-page-4",
+          "activity": "EpubReader",
+          "steps": [
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2"
+          ]
+        }
+      ],
+      "machines": [
+        "x3"
+      ],
+      "panel": "uc8279d"
+    },
+    {
+      "id": "panel-uc8279d-clippings",
+      "fixture": "reader",
+      "rotates": false,
+      "settings": {
+        "dictionaryName": "Oracle"
+      },
+      "screens": [
+        {
+          "id": "uc8279d-clipping-save",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Reader action popup bands=",
+            "wait-log:Rendered page in"
+          ]
+        },
+        {
+          "id": "uc8279d-clippings-list",
+          "activity": "EpubReaderClippings",
+          "steps": [
+            "wait:4",
+            "wait-quiet:1",
+            "press:confirm",
+            "press:down",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "uc8279d-clipping-actions",
+          "activity": "EpubReaderClippings",
+          "steps": [
+            "press:confirm:1200"
+          ]
+        }
+      ],
+      "machines": [
+        "x3"
+      ],
+      "panel": "uc8279d"
+    },
+    {
+      "id": "menu-screenshot",
+      "fixture": "reader+book:test_mixed_images",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "screenshot-image-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "screenshot-row",
+          "activity": "EpubReaderMenu",
+          "steps": [
+            "press:confirm",
+            "press:up",
+            "press:up",
+            "press:up",
+            "press:up",
+            "press:up"
+          ]
+        },
+        {
+          "id": "screenshot-saved",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "wait:6",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gif-cover",
+      "fixture": "reader+gif-cover",
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "gif-cover-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        },
+        {
+          "id": "gif-cover-home",
+          "activity": "Home",
+          "steps": [
+            "press:back",
+            "wait:6",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "library-remove",
+      "fixture": "library",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "library-remove-confirmation",
+          "activity": "Confirmation",
+          "steps": [
+            "press:down",
+            "press:confirm",
+            "wait-log:page first=0 title=UI Oracle",
+            "wait-quiet:1",
+            "press:down",
+            "press:confirm:1200",
+            "press:down",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "library-removed",
+          "activity": "Library",
+          "steps": [
+            "press:right",
+            "press:confirm",
+            "wait:3",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xtc-damaged",
+      "fixture": "xtc+damaged:Oracle.xtc",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "xtc-damaged-page",
+          "activity": "XtcReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait:3",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "xtc-damaged-next",
+          "activity": "XtcReader",
+          "steps": [
+            "press:right",
+            "wait:2",
+            "press:right",
+            "wait:3",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "image-damaged",
+      "fixture": "image+damaged:Image.bmp",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "image-damaged",
+          "activity": "BmpViewer",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait:2",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xtc-status",
+      "fixture": "xtc+overlay",
+      "rotates": false,
+      "settings": {
+        "sleepScreen": 7,
+        "xtcStatusBarMode": 1
+      },
+      "screens": [
+        {
+          "id": "xtc-status-page",
+          "activity": "XtcReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Rendered page"
+          ]
+        },
+        {
+          "id": "xtc-status-next",
+          "activity": "XtcReader",
+          "steps": [
+            "press:right",
+            "wait-log:Rendered page"
+          ]
+        },
+        {
+          "id": "xtc-status-sleep",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "overlay-hub",
+      "fixture": "entry-hub-error+overlay",
+      "rotates": false,
+      "settings": {
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "overlay-hub-hub-error",
+          "activity": "PluginHubInstall",
+          "steps": [
+            "expect-log:Entering activity: PluginHubInstall",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "overlay-hub",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "overlay-opds",
+      "fixture": "entry-opds-browse+overlay",
+      "rotates": false,
+      "settings": {
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "overlay-opds-opds-fixture-browse",
+          "activity": "OpdsBookBrowser",
+          "steps": [
+            "expect-log:Entering activity: OpdsBookBrowser",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "overlay-opds",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "overlay-plugin",
+      "fixture": "entry-plugin-browse+overlay",
+      "rotates": false,
+      "settings": {
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "overlay-plugin-plugin-browse",
+          "activity": "PluginCatalog",
+          "steps": [
+            "expect-log:Entering activity: PluginCatalog",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "overlay-plugin",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "overlay-kosync",
+      "fixture": "entry-kosync-result+overlay",
+      "rotates": false,
+      "settings": {
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "overlay-kosync-kosync-result",
+          "activity": "KOReaderSync",
+          "steps": []
+        },
+        {
+          "id": "overlay-kosync",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "overlay-lookup",
+      "fixture": "reader+overlay",
+      "rotates": false,
+      "settings": {
+        "dictionaryName": "Oracle",
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "overlay-lookup-dictionary",
+          "activity": "ClipSelection",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "overlay-lookup",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "overlay-footnote",
+      "fixture": "reader+overlay",
+      "rotates": false,
+      "settings": {
+        "dictionaryName": "Oracle",
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "overlay-footnote-footnote-selector",
+          "activity": "EpubReaderFootnoteSelect",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "overlay-footnote",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "overlay-end-book",
+      "fixture": "reader+overlay",
+      "rotates": false,
+      "settings": {
+        "dictionaryName": "Oracle",
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "overlay-end-book-last-chapter",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:confirm",
+            "press:down",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "overlay-end-book-end-of-book",
+          "activity": "EpubReader",
+          "steps": [
+            "press:right"
+          ]
+        },
+        {
+          "id": "overlay-end-book",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "library-open",
+      "fixture": "library",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "library-open-row",
+          "activity": "Library",
+          "steps": [
+            "press:down",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "library-open-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:down",
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "image-cover",
+      "fixture": "image",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "image-cover-action",
+          "activity": "Confirmation",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-quiet:1",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "image-cover-set",
+          "activity": "BmpViewer",
+          "steps": [
+            "press:right",
+            "press:confirm",
+            "wait:6",
+            "wait-quiet:2"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -1,11 +1,15 @@
 """Small public, synthetic fixtures generated outside the source tree."""
+import gzip
 import importlib.util
 import html
+import shutil
 import struct
 import tarfile
 import zipfile
 import zlib
 from pathlib import Path
+
+TESTS = Path(__file__).resolve().parents[1]
 
 
 def epub(path, title="UI Oracle", chapter="First chapter", *, cover=None):
@@ -75,7 +79,73 @@ def viewer_pattern():
     return module.png(128, 96, module.pattern_pixels())
 
 
+def edit_epub(path, change):
+    """Rewrite a generated book after `change` edited its {name: bytes}."""
+    with zipfile.ZipFile(path) as archive:
+        files = {info.filename: archive.read(info) for info in archive.infolist()}
+    change(files)
+    with zipfile.ZipFile(path, 'w') as archive:
+        for name, value in files.items():
+            info = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_STORED if name == 'mimetype' else zipfile.ZIP_DEFLATED
+            archive.writestr(info, value)
+
+
+def protect(files):
+    """Mark the first chapter as encrypted with an unknown license. No key and no protected text exist."""
+    files['META-INF/rights.xml'] = b'<rights/>'
+    files['META-INF/encryption.xml'] = (
+        b'<?xml version="1.0"?><encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" '
+        b'xmlns:enc="http://www.w3.org/2001/04/xmlenc#"><enc:EncryptedData><enc:EncryptionMethod '
+        b'Algorithm="http://www.w3.org/2001/04/xmlenc#aes128-cbc"/><enc:CipherData>'
+        b'<enc:CipherReference URI="one.xhtml"/></enc:CipherData></enc:EncryptedData></encryption>')
+
+
+def gif_cover(files):
+    files['cover.gif'] = (TESTS / 'page_image_pin/fixtures/tiny.gif').read_bytes()
+    files['book.opf'] = files['book.opf'].replace(
+        b'</metadata>', b'<meta name="cover" content="image"/></metadata>').replace(
+        b'</manifest>', b'<item id="image" properties="cover-image" href="cover.gif" media-type="image/gif"/></manifest>')
+
+
+def extend(root, assets, extra):
+    """One `+extra` of a fixture name: change a staged file or add one."""
+    name, _, value = extra.partition(':')
+    book = root / 'Oracle.epub'
+    if name == 'book':  # a public test book in place of the generated one
+        shutil.copyfile(TESTS / 'epubs' / (value + '.epub'), book)
+    elif name == 'protected':
+        edit_epub(book, protect)
+    elif name == 'gif-cover':
+        edit_epub(book, gif_cover)
+    elif name == 'damaged':  # the end of the file is missing
+        path = root / value
+        data = path.read_bytes()
+        path.write_bytes(data[:len(data) // 3])
+    elif name == 'overlay':
+        bitmap(root / 'sleep-overlay.bmp', overlay=True)
+        return [(root / 'sleep-overlay.bmp', '/')]
+    elif name == 'sd-font':
+        folder = root / 'NotoSans'
+        folder.mkdir()
+        with gzip.open(TESTS / 'text_golden/fonts/NotoSans_14.cpfont.gz') as font:
+            (folder / 'NotoSans_14.cpfont').write_bytes(font.read())
+        return [(folder, '/.fonts')]
+    else:
+        raise ValueError(f'Unknown fixture part: {extra}')
+    return []
+
+
 def prepare(case, kind):
+    """`BASE+EXTRA+...` stages the base fixture and then applies each extra."""
+    kind, *extras = kind.split('+')
+    assets = prepare_base(case, kind)
+    for extra in extras:
+        assets = assets + extend(case / 'assets', assets, extra)
+    return assets
+
+
+def prepare_base(case, kind):
     root = case / 'assets'
     root.mkdir()
     if kind.startswith('entry-'):

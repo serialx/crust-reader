@@ -118,9 +118,11 @@ parent. Nobody else will run the batch tier.
 Rust tests and host tests may run while a PlatformIO build runs or waits.
 Run emulator comparisons in parallel first, including real loopback
 transfers, web and live OPDS. Follow the machine's [slot rules](.agents/rules/testing-debugging.md#emulator-comparison)
-for capacity and isolation of OPDS cancel and disputed network heap marks.
-Before attributing a difference to a commit, repeat it once in parallel
-and once alone. Report whether it vanished on each repeat.
+for capacity. Hold at most four emulator slots on a shared machine and
+never hold one while you wait for another. Before attributing a difference
+to a commit, repeat it once in parallel and once alone. Alone means one
+more run in a single slot, never a lock on all slots. Report whether the
+difference vanished on each repeat.
 
 Report a check that cannot run on your machine (for example, no emulator)
 as not run.

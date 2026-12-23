@@ -9,7 +9,9 @@ Confirm until the transfer has ended, and compares them with the step 31
 native browser (cf3fec430). For a book that is the download picture, one
 progress picture and the reloaded list. No device, account or public
 network is used. The credentials are synthetic. Use eink-qemu 0.10.1 or
-later. Run all cases alone with all three emulator slots and no build.
+later. Hold one emulator slot per run and pass its number with --slot.
+Run the cases in parallel first and the decisive cancel case alone, in a
+single slot.
 """
 import argparse
 import errno

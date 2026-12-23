@@ -184,27 +184,34 @@ python3 test/ui_screens/setup_emulator.py --out EMULATOR_DIR
 
 Run comparisons in parallel first, including real loopback transfers, web,
 live OPDS, plugin, Hub and NTP cases. Share one pool across all jobs on
-the machine. Limit the slot count to two thirds of the performance cores.
-Count each running emulator, so a simultaneous parent and candidate take
-two slots. Use 12 slots on the 18-core MacBook and 8 on the 12-core Mac
-mini. For an 8 vCPU VM the reference range is 5–6 slots (5 under the
-two-thirds cap with eight performance cores). Run one short throughput
-check on each new machine before setting the pool size.
+the machine. Limit the slot count to two thirds of the cores, rounded
+down. That is 12 slots on the 18-core MacBook, 8 on the 12-core Mac mini
+and 5 on an 8 vCPU VM. Count each running emulator, so a simultaneous
+parent and candidate take two slots. Run one short throughput check on
+each new machine before setting the pool size.
 
 For a pool of N slots, hold an exclusive `flock` per emulator on a free
 file from `/tmp/crust/emulator.slot1` through `/tmp/crust/emulator.slotN`.
 Release it when the emulator exits and leave the file in place. Reserve
-one slot per concurrent matrix shard. For an isolated check, coordinate
-with other jobs so only one emulator runs on the machine at a time.
+one slot per concurrent matrix shard.
+
+On a shared machine a worker never holds more than four slots. It never
+holds a slot while it waits for another. To take several slots, try each
+without blocking. If one is busy, release all of them and try again later.
+
+Here and below, a run *alone* is one more run of the case in a single slot
+while you hold no other slot. Emulators of other workers may run at the
+same time. Never lock all slots for it: two workers that do so can wait
+for each other forever.
 
 The [OPDS transfer test](../../test/ui_screens/README.md#opds-transfers-on-a-loopback-server)
 requires eink-qemu 0.10.1 or later. Assign a distinct fixed port per slot
 and reuse the same slot and port for both builds in sequence. Keep request
 validation and both refresh count checks. The `book`, `cover`, `license`,
 `sign-in` and `failed` cases use `guest-http` to deliver complete responses
-one guest millisecond after each request. Isolate the decisive `cancel`
-run. Streaming while polling the guest clock over QMP needs ordinary NAT,
-so host scheduling can change when packets arrive. Incoming web clients
+one guest millisecond after each request. Run the decisive `cancel`
+case alone. Streaming while polling the guest clock over QMP needs
+ordinary NAT, so host scheduling can change when packets arrive. Incoming web clients
 and NTP do not use guest HTTP forwarding.
 
 #### Case selection
@@ -297,7 +304,7 @@ named in the hand-back.
 A change that should not alter any screen must give identical pictures and
 identical refresh sequences. When a case differs, do not replace the first
 result. Before attributing a difference to a commit, repeat the case once
-in parallel and once alone with the same inputs. For the isolated check
+in parallel and once alone with the same inputs. For the repeat alone
 use three parent captures and one candidate capture as described under
 [comparisons and checks](#comparisons-and-checks). Report the first result,
 whether the difference vanished on each repeat and whether the parent

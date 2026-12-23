@@ -153,11 +153,13 @@ Manual builds do not participate in these locks.
 
 Capture uses a private read-only snapshot. Follow the machine's
 [emulator slot rules](../.agents/rules/testing-debugging.md#emulator-comparison).
-Pass the pool with `--slots PATH [PATH ...]`. The driver defaults to
-`/tmp/crust/emulator.slot1` through `/tmp/crust/emulator.slot3` and takes
-only one exclusive non-blocking `flock` per capture, even for a full matrix.
-Reserve the extra slots separately for concurrent shards or use `-j 1`.
+The driver uses the files `/tmp/crust/emulator.slot1` to
+`/tmp/crust/emulator.slotN`. N is two thirds of the machine's cores, rounded
+down and at least one (8 on 12 cores). Use `--slots PATH [PATH ...]` for
+another pool. The driver takes only one exclusive non-blocking `flock` per
+capture, even for a full matrix. Use `-j 1` on a shared machine, so that the
+matrix runs one emulator in that slot. Do not hold extra slots while the
+driver waits for its own.
 The driver creates missing lock files, leaves them in place and retries
 every minute while all slots are held. It releases its lock when capture
 finishes and never removes another run's lock.
-Release any extra reservations after capture.

@@ -509,7 +509,8 @@ and live OPDS. Follow the machine's [slot rules](../../.agents/rules/testing-deb
 Reserve one slot per running emulator, including each concurrent matrix
 shard and both sides of a simultaneous pair. Keep the first result. Before
 attributing a difference to a commit, repeat it once in parallel and once
-alone, then report whether it vanished on either repeat.
+alone, then report whether it vanished on either repeat. Alone means one
+more run in a single slot, never a lock on all slots.
 
 Pixels, refresh kinds and counts, and wire bytes are always strict. Follow
 the [network heap comparison rules](../../.agents/rules/testing-debugging.md#network-heap-comparisons)
@@ -645,9 +646,10 @@ streaming and simultaneous requests are outside this mode.
 `--cases cancel` uses ordinary NAT. The server waits for the first download
 paint, reads the guest clock over a second QMP socket and sends enough
 data for two progress paints, then small chunks while Back is held.
-Isolate the decisive cancel run because streaming needs ordinary NAT
-and host scheduling can change packet arrival. Run external plugin and
-Hub transfers, incoming web clients and NTP clock sync in parallel.
+Run the decisive cancel case alone (in a single slot) because streaming
+needs ordinary NAT and host scheduling can change packet arrival. Run
+external plugin and Hub transfers, incoming web clients and NTP clock sync
+in parallel.
 Incoming clients and NTP do not use the guest's outgoing HTTP connection.
 
 ## Special fixtures

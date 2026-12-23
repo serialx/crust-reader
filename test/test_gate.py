@@ -198,9 +198,11 @@ class GateTests(unittest.TestCase):
         self.assertFalse(self.slot_free(busy))
         self.assertTrue(self.slot_free(free))
 
-    def test_default_slots_match_the_shared_three_slot_pool(self):
-        self.assertEqual(gate.default_slots(),
-                         [Path(f"/tmp/crust/emulator.slot{n}") for n in (1, 2, 3)])
+    def test_default_slots_match_the_machine_pool(self):
+        for cores, count in ((18, 12), (12, 8), (8, 5), (1, 1), (None, 1)):
+            with self.subTest(cores=cores), patch.object(gate.os, "cpu_count", return_value=cores):
+                self.assertEqual(gate.default_slots(),
+                                 [Path(f"/tmp/crust/emulator.slot{n}") for n in range(1, count + 1)])
 
     def test_slot_held_by_flock_from_another_process_is_skipped(self):
         held, free = self.root / "held", self.root / "free"

@@ -24,7 +24,9 @@ BUILD = Path(".pio/build")
 
 
 def default_slots():
-    return [Path(f"/tmp/crust/emulator.slot{number}") for number in (1, 2, 3)]
+    # The machine's shared pool: two thirds of its cores (testing-debugging.md).
+    count = max(1, (os.cpu_count() or 1) * 2 // 3)
+    return [Path(f"/tmp/crust/emulator.slot{number}") for number in range(1, count + 1)]
 
 
 def revision(ref):

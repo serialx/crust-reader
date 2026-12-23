@@ -6,7 +6,7 @@ pub(super) struct Row {
     pub(super) preview: [u8; 260],
     pub(super) preview_length: usize,
 }
-pub(super) struct Window {
+pub(in crate::app) struct Window {
     rows: [Row; ROWS],
     first: i32,
     count: u8,

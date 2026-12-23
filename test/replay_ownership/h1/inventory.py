@@ -131,12 +131,17 @@ EXTRA = {
         r"^.*replay: xp_text_settings_replay,|fn xp_text_settings_replay\(",
         r"scene::xp_native_simple_band_prepare\(|xp_native_simple_current\(slot\)|prepare\((?=\s*owner,)",
     ),
-    "app/epub/children/menu_underlay.rs": (
-        r"^.*REPLAY: Option<Replay> = [^;]+;|fn xp_reader_list_replay\(|(?:list|percent)_rows\((?=slot,)|delivery\((?=slot,)|Some\(label\)|^.*replay: REPLAY,",
-        r"scene::xp_native_simple_band_prepare\(|replay_percent\(|\(\*record\)\.\w+\)\.write\(|Record::complete\(",
+    "app/epub/children/displayed.rs": (
+        r"^.*REPLAY: Option<Replay> = [^;]+;|fn xp_reader_list_replay\(|(?:list|percent)_rows\((?=slot,)|delivery\((?=slot,)|Some\(label\)",
+        r"scene::xp_native_simple_band_prepare\(|replay_percent\(|\(\*record\)\.\w+\)\.write\(|(?:files|library)::replay_label\(|reader_label\((?=labels)",
     ),
-    "app/epub/children/list.rs": (r"menu_underlay::retain\(|^.*replay: super::menu_underlay::REPLAY,",),
-    "app/epub/children/end.rs": (r"menu_underlay::retain\(|^.*replay: super::menu_underlay::REPLAY,",),
+    "app/epub/children/menu_underlay.rs": (
+        r"^.*replay: displayed::REPLAY,|displayed::retain\(|scene::xp_native_simple_band_prepare\(",
+    ),
+    "app/epub/children/list.rs": (r"menu_underlay::retain\(|^.*replay: super::displayed::REPLAY,",),
+    "app/epub/children/end.rs": (r"menu_underlay::retain\(|^.*replay: super::displayed::REPLAY,",),
+    "app/files/device/paint.rs": (r"displayed::retain\(|^.*replay: displayed::REPLAY,|scene::xp_native_simple_band_prepare\(",),
+    "app/library_list/session/paint.rs": (r"displayed::retain\(|^.*replay: displayed::REPLAY,|scene::xp_native_simple_band_prepare\(",),
     "app/wifi/replay.rs": (
         r"replay.write\(|fn xp_wifi_replay\(|xp_native_wifi_(?:commit|relocate|loan)\(",
         r"xp_native_simple_current\(next\)|scene::xp_native_simple_band_(?:prepare|release)\(",
@@ -250,7 +255,7 @@ def sources(root):
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:reader_source|home_band_(?:replay|handoff)|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
-                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:REPLAY|retain)|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"render::pages|self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
                 continue
             rows = list(records(path, code))
@@ -350,10 +355,14 @@ def probes():
         ("wrong crash replay", FFI / "app/startup/replay.rs", "replay: xp_crash_replay,", "replay: other,"),
         ("wrong Text Settings replay", FFI / "app/epub/children/text/view/replay.rs",
          "replay: xp_text_settings_replay,", "replay: other,"),
-        ("wrong reader list replay", FFI / "app/epub/children/menu_underlay.rs",
+        ("wrong reader list replay", FFI / "app/epub/children/displayed.rs",
          "Some(xp_reader_list_replay)", "Some(other)"),
         ("lost percent record", FFI / "app/epub/children/menu_underlay.rs", "Rows::Percent(owner, parent),",
          "Rows::Percent(ptr::null(), parent),"),
+        ("missing Files replay", FFI / "app/files/device/paint.rs", "replay: displayed::REPLAY,", "replay: None,"),
+        ("lost Files flag", FFI / "app/files/device/paint.rs", "args.flags != 0,\n", "false,\n"),
+        ("lost Library header loan", FFI / "app/library_list/session/paint.rs", "&frame.window, frame.header.get())",
+         "&frame.window, ptr::null_mut())"),
         ("wrong Details replay", FFI / "app/catalog/details/page/replay.rs", "replay: xp_details_replay,", "replay: other,"),
         ("missing cover prepare", FFI / "app/catalog/details/page/replay.rs", "prepare: Some(xp_details_prepare)", "prepare: None"),
         ("wrong update replay", FFI / "app/updates/replay.rs", "replay: xp_update_replay,", "replay: other,"),

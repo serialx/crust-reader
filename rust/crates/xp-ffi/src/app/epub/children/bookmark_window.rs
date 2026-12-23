@@ -7,7 +7,7 @@ pub(super) const ROWS: usize = 24;
 pub(super) trait Toc {
     fn subtitle(&mut self, spine: u16, prefix: &[u8], output: &mut Text) -> bool;
 }
-pub(super) struct Window {
+pub(in crate::app) struct Window {
     subtitles: [Text; ROWS],
     first: Option<usize>,
     count: u8,

@@ -1,7 +1,8 @@
 use super::*;
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 use crate::app::epub::children::{
-    list::{BandResources, ReplayLabels},
+    displayed::{self, Rows as Displayed},
+    list::BandResources,
     list_navigation,
 };
 use crate::app::{
@@ -20,7 +21,7 @@ use xp_ui::{
     scene::{Error, Refresh},
 };
 
-pub(super) struct Display {
+pub(in crate::app) struct Display {
     slot: UnsafeCell<[u32; 18]>,
     serial: Cell<u32>,
     visit: Cell<*mut Visit>,
@@ -282,8 +283,8 @@ unsafe extern "C" fn text(p: *mut c_void, h: u32) -> *const u8 {
         .unwrap_or(ptr::null())
 }
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-unsafe extern "C" fn retained(p: *const c_void, _: *const c_void, h: u32, _: u8) -> *const u8 {
-    let d = &*p.cast::<Display>();
+#[inline(never)]
+pub(in crate::app) unsafe fn replay_label(d: &Display, h: u32) -> *const u8 {
     let raw = d.visit.get();
     // The loop may be publishing input. Borrow only render-owned fields.
     let Some(f) = (*raw).completed.as_ref() else {
@@ -336,7 +337,7 @@ impl Target<'_> {
             reserved: 0,
         };
         let args = BandResources {
-            kind: u8::MAX,
+            kind: displayed::FILES,
             // Preserve the physical plan budget for an untruncated path
             // containing thousands of combining marks.
             flags: u8::from(
@@ -346,20 +347,15 @@ impl Target<'_> {
                 },
             ),
             storage: d.slot.get().cast(),
-            labels: ReplayLabels {
-                owner: ptr::from_ref(d).cast(),
-                context: ptr::null(),
-                text: Some(retained),
-            },
             text,
             frozen: ptr::null(),
             observed: ptr::null_mut(),
-            replay: None,
+            replay: displayed::REPLAY,
             delivery,
             overlay_count: 0,
             cuts: ptr::null_mut(),
         };
-        unsafe {
+        let pending = unsafe {
             scene::xp_native_simple_band_prepare(
                 scene::SimpleScreen::ReaderList,
                 ptr::from_ref(&args).cast(),
@@ -368,7 +364,20 @@ impl Target<'_> {
                 &paint,
                 ptr::null_mut(),
             )
+        };
+        // Navigation lends its rows once and publishes no record.
+        if !pending.is_null() && delivery.is_null() {
+            unsafe {
+                displayed::retain(
+                    args.storage,
+                    args.kind,
+                    args.flags != 0,
+                    view.command_count,
+                    Displayed::Files(view.commands, d),
+                )
+            };
         }
+        pending
     }
 }
 impl Surface<u32> for Target<'_> {

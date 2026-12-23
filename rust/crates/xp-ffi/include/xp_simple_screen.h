@@ -62,11 +62,6 @@ typedef void (*XpReaderListVisit)(void*, PresentationRows&);
 #else
 typedef void (*XpReaderListVisit)(void*, struct PresentationRows*);
 #endif
-typedef struct {
-  const void* owner;
-  const void* context;
-  const char* (*text)(const void*, const void*, uint32_t, uint8_t);
-} XpReaderLabels;
 // Update-local scratch. Only cuts in the published chapter handles survive a move.
 typedef struct XpChapterCuts {
   uint32_t generation, first;
@@ -82,7 +77,6 @@ typedef struct {
   uint8_t kind;
   uint8_t flags;
   void* storage;
-  XpReaderLabels labels;  // Files and Library only, with no Rust replay
   bool (*replay)(void*, XpReaderListVisit, void*, struct DetachedRows*, bool);
   void* delivery;
   uint16_t overlay_count;

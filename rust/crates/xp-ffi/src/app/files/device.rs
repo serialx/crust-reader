@@ -15,7 +15,7 @@ pub(in crate::app) fn cache_path(path: &[u8]) -> Option<Text> {
 }
 mod paint;
 pub(in crate::app) use card::Card;
-use paint::Display;
+pub(in crate::app) use paint::Display;
 
 #[repr(C)]
 pub(in crate::app) struct Gesture {
@@ -289,7 +289,7 @@ impl application::Session for Screen {
     }
 }
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-pub(in crate::app) use paint::replay;
+pub(in crate::app) use paint::{replay, replay_label};
 
 #[cfg(all(feature = "serial-control", not(feature = "app-test")))]
 impl crate::app::ControlScreen for Screen {

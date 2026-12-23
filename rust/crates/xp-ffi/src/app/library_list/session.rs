@@ -27,7 +27,7 @@ mod paint;
 mod rows;
 use paint::Frame;
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-pub(in crate::app) use paint::Navigation;
+pub(in crate::app) use paint::{replay_label, HeaderHits, Navigation, Window};
 use rows::{Book, Shelf};
 
 #[repr(C)]

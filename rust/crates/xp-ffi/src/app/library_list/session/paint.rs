@@ -20,14 +20,14 @@ use xp_ui::{
 };
 
 #[repr(C)]
-pub(super) struct HeaderHits {
+pub(in crate::app) struct HeaderHits {
     controls: [Control; 3],
     count: u8,
     // LibraryPhysical constructs the native header only during capture.
     scratch: MaybeUninit<[usize; 516]>,
 }
 #[derive(Default)]
-struct Window {
+pub(in crate::app) struct Window {
     rows: Vec<rows::Entry>,
     first: u16,
     count: usize,
@@ -207,6 +207,8 @@ pub(super) struct Frame {
     paint: MaybeUninit<Paint>,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     bands: MaybeUninit<application::epub::children::list::BandResources<u8>>,
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    binding: MaybeUninit<Binding>,
 }
 impl Frame {
     pub(super) unsafe fn init(p: *mut Self) {
@@ -366,20 +368,21 @@ impl Surface<u32> for Target {
     }
 }
 #[repr(C)]
-struct Binding<'a> {
+struct Binding {
     header: *mut HeaderHits,
-    window: &'a Window,
+    window: *const Window,
 }
 unsafe extern "C" fn valid(_: *mut c_void, _: u32, g: u32) -> u8 {
     (g == 1) as u8
 }
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 unsafe extern "C" fn text(p: *mut c_void, h: u32) -> *const u8 {
-    (*p.cast::<Binding>()).window.text(h)
+    (*(*p.cast::<Binding>()).window).text(h)
 }
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-unsafe extern "C" fn retained(p: *const c_void, _: *const c_void, h: u32, _: u8) -> *const u8 {
-    (*p.cast::<Window>()).text(h)
+#[inline(never)]
+pub(in crate::app) fn replay_label(window: &Window, h: u32) -> *const u8 {
+    window.text(h)
 }
 #[cfg(not(feature = "band-only"))]
 unsafe extern "C" fn draw(
@@ -389,9 +392,10 @@ unsafe extern "C" fn draw(
     clip: xp_ui::scene::Rect,
 ) {
     let b = &*p.cast::<Binding>();
+    let window = &*b.window;
     let h = (*c).resource;
     if h == FOOTER {
-        let f = b.window.feedback;
+        let f = window.feedback;
         let labels = [
             if f.back_home != 0 { STR_HOME } else { STR_BACK },
             match f.confirm {
@@ -409,7 +413,7 @@ unsafe extern "C" fn draw(
         .map(|id| current().resources.translate_terminated(id));
         current().resources.draw_footer(&labels)
     } else {
-        (physical().draw)(c, clip, b.window.text(h), b.header)
+        (physical().draw)(c, clip, window.text(h), b.header)
     }
 }
 impl Target {
@@ -433,14 +437,41 @@ impl Target {
             }
         }
     }
+    // Reads the count and the loan back from the descriptors. Keeping them in prepare
+    // would grow its frame, which is on the header route, the deepest of Library.
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[inline(never)]
+    fn retain(&self, frame: &Frame) -> bool {
+        use application::epub::children::displayed::{self, Rows};
+        if self.pending.is_null() {
+            return false;
+        }
+        // Navigation lends its rows once and publishes no record.
+        if unsafe { frame.bands.assume_init_ref() }.delivery.is_null() {
+            unsafe {
+                displayed::retain(
+                    self.slot,
+                    displayed::LIBRARY,
+                    false,
+                    frame.view.assume_init_ref().command_count,
+                    Rows::Library(frame.commands.as_ptr(), &frame.window, frame.header.get()),
+                )
+            }
+        }
+        true
+    }
     #[inline(never)]
     fn prepare(&mut self, frame: &mut Frame, n: usize, delivery: *mut c_void) -> Result<(), Error> {
-        let mut b = Binding {
+        let binding = Binding {
             header: frame.header.get(),
             window: &frame.window,
         };
+        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        let b = frame.binding.write(binding);
+        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+        let b = &mut { binding };
         let paint = frame.paint.write(Paint {
-            context: ptr::from_mut(&mut b).cast(),
+            context: ptr::from_mut(b).cast(),
             clear: None,
             text: None,
             resource_valid: Some(valid),
@@ -463,20 +494,15 @@ impl Target {
         self.serial = self.serial.wrapping_add(1);
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         {
-            use application::epub::children::list::{BandResources, ReplayLabels};
+            use application::epub::children::{displayed, list::BandResources};
             let args = frame.bands.write(BandResources {
-                kind: 0xfeu8,
+                kind: displayed::LIBRARY,
                 flags: 0,
                 storage: self.slot,
-                labels: ReplayLabels {
-                    owner: ptr::from_ref(&frame.window).cast(),
-                    context: ptr::null(),
-                    text: Some(retained),
-                },
                 text,
                 frozen: ptr::null(),
                 observed: ptr::null_mut(),
-                replay: None,
+                replay: displayed::REPLAY,
                 delivery,
                 overlay_count: 0,
                 cuts: ptr::null_mut(),
@@ -491,7 +517,7 @@ impl Target {
                     ptr::null_mut(),
                 )
             };
-            if !self.pending.is_null() {
+            if self.retain(frame) {
                 return Ok(());
             }
         }

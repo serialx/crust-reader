@@ -16,7 +16,16 @@ def between(text, start, end):
     return text[start:text.index(end, start)]
 
 
-def build(work):
+def slice_record(children, app):
+    """The displayed record without its RV32 layout checks, and the reader labels."""
+    record = (children / "displayed.rs").read_text()
+    record = record[record.index("type Raw = "):]
+    (app / "record.rs").write_text(record[:record.index("const _: ()")] + record[record.index("pub(in crate::app) const REPLAY"):])
+    labels = (children / "menu_underlay.rs").read_text()
+    (app / "labels.rs").write_text(labels[labels.index("/// The labels of a displayed list."):])
+
+
+def build(work, main=HERE / "Lists.cpp", extra=None, compare=False):
     children = ROOT / "rust/crates/xp-ffi/src/app/epub/children"
     source = ROOT / "src/components"
     fake = replace_once(fixture(work), "(scene.command_count == 2 || scene.command_count == 4)", "scene.command_count")
@@ -26,7 +35,11 @@ def build(work):
       XpChapterCuts* chapterCuts = nullptr;
       void record(Receipt& r, void*) { history = &r; }
       bool collect(XpUiPaint, bool) { return scenario != "collect"; }
-      template <class F> bool freezeResources(F, void*) { return true; }
+      template <class F> bool freezeResources(F freeze, void* context) {
+        for (unsigned i = 0; i < scene.command_count; ++i)
+          if (scene.commands[i].kind != XP_UI_CLEAR && !freeze(context, *this, scene.commands[i], {2, 0, 20, 20})) return false;
+        return true;
+      }
       bool install() { return permit(); }
       bool listWindow(WindowScreen) { return true; }
     """)
@@ -39,6 +52,11 @@ def build(work):
                         "!p.resource_valid(p.context, 11, 1)) &&", "")
     fake = replace_once(fake, "bool reproducesOriginal() {",
                         "bool reproducesOriginal() {\n    if (popupUnderlay == PopupUnderlay::Bookmarks) note(\"bookmarks\");")
+    # Row 16 also refuses the allocation after a refused one.
+    fake = replace_once(fake, "return attempts != deny;", "return attempts != deny && !(denyNext && attempts == deny + 1);")
+    fake = replace_once(fake, "static bool permit() {", "static bool denyNext;\nstatic bool permit() {")
+    if extra:
+        fake = extra(work, fake)
     (work / "fixture.inc").write_text(fake)
     native = (source / "ReaderListPresentation.cpp").read_text()
     native = native[native.index("namespace {"):native.rindex("#endif")]
@@ -49,12 +67,8 @@ def build(work):
     (work / "loan.inc").write_text(between(
         simple, "if (screen == XP_SIMPLE_READER_LIST && length == sizeof(XpReaderListDelivery))", "#endif"))
 
-    # The displayed list record, without the menu rebuild in the same file.
-    replay = (children / "menu_underlay.rs").read_text()
-    replay = replay[replay.index("type Raw = "):]
-    replay = replay[:replay.index("const _: ()")] + replay[replay.index("pub(super) const REPLAY"):]
     (work / "app").mkdir()
-    (work / "app/record.rs").write_text(replay)
+    slice_record(children, work / "app")
     screens = (ROOT / "rust/crates/xp-ui/src/reader_chrome/list.rs").read_text()
     (work / "screen.rs").write_text(definition(screens, "#[repr(u8)]\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Screen"))
     screens = (ROOT / "rust/crates/xp-ffi/include/xp_simple_screen.h").read_text()
@@ -63,13 +77,14 @@ def build(work):
     (work / "probe.rs").write_text((HERE / "probe.rs").read_text())
     lib = work / "probe.a"
     subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-Cpanic=abort",
+                    *(["--cfg", 'feature="simple-band-compare"'] if compare else []),
                     work / "probe.rs", "-o", lib], check=True, cwd=ROOT / "rust")
     exe = work / "probe"
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-DFREEINK_DEVICE_X3=1",
                     "-DFREEINK_DRIVER_UC8253_X3=1", "-DCONFIG_IDF_TARGET_ESP32C3=1",
                     "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "rust/crates/xp-ffi/include",
                     "-I", ROOT / "freeink-sdk/libs/ui/FreeInkUI/include",
-                    "-I", work, "-I", H9, HERE / "Lists.cpp", lib, "-o", exe], check=True)
+                    "-I", work, "-I", H9, "-I", HERE, main, lib, "-o", exe], check=True)
     subprocess.run([exe], check=True, timeout=10)
 
 

@@ -37,11 +37,12 @@ class RowCuts {
   static constexpr uint16_t ELLIPSIS = 0x8000;
   // More rows use the ordinary layout. No entry outlives this update.
   Cut rows[12];
-  unsigned count = 0;
   int font = 0;
-  uint8_t style = 0;
-  XpUiRect hiddenRect{}, hiddenClip{};
   uint32_t generation = fontTableGeneration.load(std::memory_order_acquire);
+  XpUiRect hiddenRect{}, hiddenClip{};
+  // Small fields last: the working copy shares a deep frame with the list bindings.
+  uint8_t count = 0;
+  uint8_t style = 0;
   bool valid = true;
   Cut* find(uint32_t handle);
   static bool label(const XpUiCommand& c);

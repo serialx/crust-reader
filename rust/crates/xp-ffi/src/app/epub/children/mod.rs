@@ -17,6 +17,8 @@ mod clipping_activity;
 mod clipping_view;
 mod clipping_window;
 mod commands;
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+pub(in crate::app) mod displayed;
 #[cfg(feature = "app-test")]
 mod host;
 #[cfg(not(feature = "app-test"))]

@@ -1,5 +1,6 @@
 use super::{
     bookmark_window, chapters, clipping_window,
+    displayed::{self, Delivery, Rows},
     launch::menu_progress,
     list::{BandResources, Drawing, HeaderSample, Presentation},
     list_navigation::{install, Navigation},
@@ -9,19 +10,9 @@ use super::{
     percent::Labels,
     physical::Physical,
 };
-use crate::app::{
-    abi,
-    epub::EpubSession,
-    resources::Text,
-    scene::{
-        self,
-        list::{Replay, Use},
-    },
-    startup::replay::Receipt,
-};
+use crate::app::{abi, epub::EpubSession, resources::Text, scene};
 use core::{
     ffi::c_void,
-    mem::{offset_of, size_of},
     ptr::{self, NonNull},
 };
 use xp_core::glyph::GlyphTarget;
@@ -280,7 +271,6 @@ pub(super) fn deliver_navigation(
         kind,
         flags: 0,
         storage: ptr::null_mut(),
-        labels: super::list::ReplayLabels::NONE,
         replay: None,
         delivery,
         overlay_count: 0,
@@ -463,8 +453,7 @@ pub(super) unsafe fn present(
         kind: list::Screen::Menu,
         flags: 0,
         storage: slot,
-        labels: super::list::ReplayLabels::NONE,
-        replay: REPLAY,
+        replay: displayed::REPLAY,
         delivery: delivery.cast(),
         overlay_count: overlay.command_count,
         cuts: ptr::null_mut(),
@@ -483,9 +472,9 @@ pub(super) unsafe fn present(
     };
     if !slot.is_null() {
         unsafe {
-            Record::complete(
+            displayed::retain(
                 slot,
-                list::Screen::Menu,
+                list::Screen::Menu as u8,
                 false,
                 overlay.command_count,
                 Rows::Percent(owner, parent),
@@ -533,16 +522,9 @@ pub(super) unsafe fn replay_percent(
     }
 }
 
-// The displayed reader list. The record overlays the frame's spent theme, or the
-// percent layout, until the child forgets its source. Native code reads only the
-// receipt and the kind. Files and Library keep their own native record. A module
-// of its own would change how the crate is split into code generation units, and
-// that grows the frames of unrelated dialog, font and sleep functions.
-type Raw = *mut c_void;
-
-/// Label owners outlive the source. Each child forgets it before a repaint or drop.
+/// The labels of a displayed list. Each child forgets its source before a repaint or drop.
 #[derive(Clone, Copy)]
-pub(super) enum RowLabels {
+pub(in crate::app) enum RowLabels {
     Menu(*const Menu, *const abi::Resources),
     Chapters(*const chapters::Window, *const abi::Resources, bool),
     Bookmarks(*const bookmark_window::Window, *const EpubSession),
@@ -550,64 +532,7 @@ pub(super) enum RowLabels {
     End(NonNull<c_void>, *const abi::Resources),
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum Rows {
-    List(*const Command, RowLabels),
-    /// The combined commands expire with each update. Rebuild both layers.
-    Percent(*const Percent, *const EpubSession),
-}
-
-#[repr(C)]
-pub(super) struct Record {
-    receipt: Receipt,
-    kind: Screen,
-    empty: bool,
-    /// Every list command, or only the overlay's for percent.
-    count: u16,
-    rows: Rows,
-}
-
-/// One synchronous visit or copy. Matches XpReaderListDelivery. Navigation and
-/// percent lend their labels from the rebuilt screen instead.
-#[repr(C)]
-pub(super) struct Delivery {
-    record: Raw,
-    visit: Use,
-    context: Raw,
-    out: Raw,
-    text: Option<unsafe extern "C" fn(Raw, u32) -> *const u8>,
-    owner: Raw,
-    header: Raw,
-    kind: Screen,
-    empty: bool,
-    overlay: bool,
-    repeat: bool,
-}
-
-const _: () = {
-    assert!(offset_of!(Record, kind) == 52 && size_of::<Record>() <= size_of::<list::Theme>());
-    assert!(size_of::<Record>() <= size_of::<xp_ui::utility::Layout>());
-    assert!(size_of::<Delivery>() == 32 && offset_of!(Delivery, kind) == 28);
-};
-
-pub(super) const REPLAY: Option<Replay> = Some(xp_reader_list_replay);
-
-impl Record {
-    // Preparation has filled the receipt. The renderer publishes it only when the
-    // caller releases the painted frame, so no visitor can see these words early.
-    pub(super) unsafe fn complete(slot: Raw, kind: Screen, empty: bool, count: u16, rows: Rows) {
-        let record = slot.cast::<Self>();
-        ptr::addr_of_mut!((*record).kind).write(kind);
-        ptr::addr_of_mut!((*record).empty).write(empty);
-        ptr::addr_of_mut!((*record).count).write(count);
-        ptr::addr_of_mut!((*record).rows).write(rows);
-    }
-}
-
-unsafe extern "C" fn label(record: Raw, handle: u32) -> *const u8 {
-    let Rows::List(_, labels) = (*record.cast::<Record>()).rows else {
-        return ptr::null();
-    };
+pub(super) unsafe fn reader_label(labels: RowLabels, handle: u32) -> *const u8 {
     match labels {
         RowLabels::Menu(menu, services) => {
             super::menu_view::replay_label(&*menu, &*services, handle)
@@ -625,106 +550,18 @@ unsafe extern "C" fn label(record: Raw, handle: u32) -> *const u8 {
     }
 }
 
-// The render lock pins the child, its commands and labels through the visit.
-#[no_mangle]
-unsafe extern "C" fn xp_reader_list_replay(
-    slot: Raw,
-    visit: Use,
-    context: Raw,
-    out: Raw,
-    repeat: bool,
-) -> bool {
-    if slot.is_null() || visit.is_some() != out.is_null() {
-        return false;
-    }
-    let repeat = repeat && !out.is_null();
-    match (*slot.cast::<Record>()).rows {
-        Rows::List(..) => list_rows(slot, visit, context, out, repeat),
-        Rows::Percent(..) => percent_rows(slot, visit, context, out, repeat),
-    }
-}
-
-// Separate frames keep the menu rebuild off the plain list visit. In both, a
-// refused repeatable copy falls back to one frozen plan.
-#[inline(never)]
-unsafe fn list_rows(slot: Raw, visit: Use, context: Raw, out: Raw, repeat: bool) -> bool {
-    let record = slot.cast::<Record>();
-    let Rows::List(commands, _) = (*record).rows else {
-        return false;
-    };
-    let view = SceneView {
-        commands,
-        text: ptr::null(),
-        interactions: ptr::null(),
-        generation: 1,
-        command_count: (*record).count,
-        text_len: 0,
-        interaction_count: 0,
-        refresh: Refresh::None as u8,
-        reserved: 0,
-    };
-    let mut request = delivery(slot, visit, context, out, repeat);
-    loop {
-        let done = !scene::xp_native_simple_band_prepare(
-            scene::SimpleScreen::ReaderList,
-            ptr::null(),
-            size_of::<Delivery>(),
-            &view,
-            ptr::null(),
-            ptr::from_mut(&mut request).cast(),
-        )
-        .is_null();
-        if done || !core::mem::take(&mut request.repeat) {
-            return done;
-        }
-    }
-}
-
-#[inline]
-unsafe fn delivery(slot: Raw, visit: Use, context: Raw, out: Raw, repeat: bool) -> Delivery {
-    let record = slot.cast::<Record>();
-    Delivery {
-        record: slot,
-        visit,
-        context,
-        out,
-        text: Some(label),
-        owner: slot,
-        header: ptr::null_mut(),
-        kind: (*record).kind,
-        empty: (*record).empty,
-        overlay: false,
-        repeat,
-    }
-}
-
-#[inline(never)]
-unsafe fn percent_rows(slot: Raw, visit: Use, context: Raw, out: Raw, repeat: bool) -> bool {
-    let record = slot.cast::<Record>();
-    let Rows::Percent(owner, parent) = (*record).rows else {
-        return false;
-    };
-    let mut request = delivery(slot, visit, context, out, repeat);
-    loop {
-        let done = replay_percent(&*owner, &*parent, (*record).count, &mut request);
-        if done || !core::mem::take(&mut request.repeat) {
-            return done;
-        }
-    }
-}
-
 // Labels are collected here so that no painter keeps them on its frame.
 #[inline(never)]
 pub(super) unsafe fn retain(
-    slot: Raw,
+    slot: *mut c_void,
     kind: Screen,
     empty: bool,
     view: &SceneView,
     rows: &dyn super::list::Rows,
 ) {
-    Record::complete(
+    displayed::retain(
         slot,
-        kind,
+        kind as u8,
         empty,
         view.command_count,
         Rows::List(view.commands, rows.replay_labels()),

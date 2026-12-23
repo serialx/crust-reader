@@ -11,6 +11,8 @@ import os
 from pathlib import Path
 import platform
 import random
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -21,6 +23,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 UI = ROOT / "test/ui_screens"
 SCHEMA = 1
+ENTRY = re.compile(r"(images|captures)/([0-9a-f]{2})/\2[0-9a-f]{62}")
 ARTIFACTS = ("firmware.bin", "firmware.elf", "partitions.bin", "bootloader.bin")
 
 # A group that opens one of these screens starts the radio, and its heap
@@ -153,21 +156,50 @@ class Store:
             if any(meta["files"][name] != value for name, value in (expected or {}).items()):
                 raise ValueError("files changed while they were stored")
             (entry / "entry.json").write_text(json.dumps(meta, indent=1) + "\n")
-            path.parent.mkdir(parents=True, exist_ok=True)
-            for _ in range(3):
-                try:
-                    entry.rename(path)
-                    return True
-                except OSError:
-                    # rename never replaces a directory with files in it.
-                    if not path.exists():
-                        raise
-                if self.valid(path, key):
-                    return False
-                # A damaged entry, for example from an interrupted deletion.
-                with contextlib.suppress(FileNotFoundError):
-                    path.rename(tmp / f"damaged-{time.monotonic_ns()}")
+            return self.publish(entry, path, key, tmp)
+
+    def publish(self, entry, path, key, tmp):
+        """Move a complete entry to PATH. Return False when a valid one is there."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        for _ in range(3):
+            try:
+                entry.rename(path)
+                return True
+            except OSError:
+                # rename never replaces a directory with files in it.
+                if not path.exists():
+                    raise
+            if self.valid(path, key):
+                return False
+            # A damaged entry, for example from an interrupted deletion.
+            with contextlib.suppress(FileNotFoundError):
+                path.rename(tmp / f"damaged-{time.monotonic_ns()}")
         raise OSError(f"Cannot replace damaged entry: {path}")
+
+    def entries(self):
+        """Yield (name, metadata) of each entry. Skip those deleted meanwhile."""
+        for path in sorted(self.root.glob("*/??/*/entry.json")):
+            name = path.parent.relative_to(self.root).as_posix()
+            if ENTRY.fullmatch(name):
+                with contextlib.suppress(FileNotFoundError, NotADirectoryError):
+                    try:
+                        yield name, json.loads(path.read_bytes())
+                    except ValueError as exc:
+                        print(f"Ignoring store entry {path}: {exc}", file=sys.stderr)
+
+    def adopt(self, entry, name, tmp):
+        """Check an entry of another store and publish it: new, present, differs."""
+        kind, _, digest_name = name.split("/")
+        meta = json.loads((entry / "entry.json").read_bytes())
+        key = meta["key"]
+        if meta["schema"] != SCHEMA or key_digest(key) != digest_name:
+            raise ValueError("entry is for a different key")
+        if inventory(entry / "data") != meta["files"]:
+            raise ValueError("files are missing or changed")
+        path = self.path(kind, key)
+        if self.publish(entry, path, key, tmp):
+            return "new"
+        return "present" if outcome(kind, self.meta(path, key)) == outcome(kind, meta) else "differs"
 
     def prune(self, days):
         limit, removed = time.time() - days * 86400, 0
@@ -265,8 +297,10 @@ def emulator_identity(path):
     for name in ("cli", "qemu", "rom", "wire_plugin", "heap_plugin"):
         if name in identity and digest(Path(identity[name])) != identity[name + "_sha256"]:
             raise ValueError(f"{name} identity mismatch")
-    # Paths do not change a capture. Keep everything else.
-    return {key: value for key, value in identity.items() if key + "_sha256" not in identity}
+    # Paths do not change a capture. No capture loads the wire plugin, and each
+    # machine compiles its own copy. Keep everything else.
+    return {key: value for key, value in identity.items()
+            if key + "_sha256" not in identity and key != "wire_plugin_sha256"}
 
 
 def gdb_identity(path):
@@ -286,6 +320,147 @@ def observed(run):
     return [{key: screen.get(key) for key in
              ("id", "pixels_sha256", "size", "refresh_requests", "controller_refreshes", "panel_refreshes",
               "startup", "theme", "theme_trace", "activity_observed")} for screen in run["screens"]]
+
+
+# Copies between stores.
+
+def outcome(kind, meta):
+    """What must be equal in two entries with one key.
+
+    Host times, paths, log samples and card dates differ between two captures
+    of one image, also on one machine. The recheck ignores them as well.
+    """
+    value = meta["value"]
+    if kind == "images":
+        return value["artifacts"]
+    return dict(header=value["header"], screens=observed(value["run"]))
+
+
+def results(store):
+    found = {}
+    for name, meta in store.entries():
+        try:
+            found[name] = key_digest(outcome(name.split("/")[0], meta))
+        except (KeyError, TypeError) as exc:  # A copy from the other store replaces it.
+            print(f"Ignoring damaged store entry {name}: {exc}", file=sys.stderr)
+    return found
+
+
+def parent_entries(store, commits):
+    """Names of the images of these commits and of all captures of these images."""
+    entries = list(store.entries())
+    images = {name: meta for name, meta in entries
+              if name.startswith("images/") and meta["key"]["commit"] in commits}
+    missing = set(commits) - {meta["key"]["commit"] for meta in images.values()}
+    if missing:
+        raise ValueError(f"No stored image of {', '.join(sorted(missing))}")
+    hashes = [meta["value"]["artifacts"] for meta in images.values()]
+    return sorted([*images, *(name for name, meta in entries
+                              if name.startswith("captures/") and meta["key"]["artifacts"] in hashes)])
+
+
+def pack(store, names, stream):
+    """Write entries as a compressed tar archive. tar keeps the holes of card
+    images, which are 2 GB each. rsync would read and compare them in full."""
+    if not all(ENTRY.fullmatch(name) for name in names):
+        raise ValueError("not a store entry")
+    options = ["--no-xattrs", "--no-mac-metadata"] if sys.platform == "darwin" else ["-S", "--format=posix"]
+    with store.scratch() as tmp:
+        (tmp / "names").write_text("".join(name + "\n" for name in names))
+        return subprocess.run(["tar", *options, "-czf", "-", "-C", str(store.root), "-T", str(tmp / "names")],
+                              stdout=stream).returncode
+
+
+def unpack(store, stream):
+    """Publish the entries of an archive. Return {result: [names]}."""
+    found = {"new": [], "present": [], "differs": [], "damaged": []}
+    with store.scratch() as tmp:
+        (tmp / "in").mkdir()
+        code = subprocess.run(["tar", "-xzf", "-", "-C", str(tmp / "in")], stdin=stream).returncode
+
+        def one(path):
+            name = path.relative_to(tmp / "in").as_posix()
+            try:
+                if not ENTRY.fullmatch(name):
+                    raise ValueError("not a store entry")
+                return store.adopt(path, name, tmp), name
+            except (OSError, ValueError, KeyError) as exc:
+                print(f"Not imported: {name}: {exc}", file=sys.stderr)
+                return "damaged", name
+
+        with ThreadPoolExecutor(4) as pool:
+            for result, name in pool.map(one, sorted((tmp / "in").glob("*/*/*"))):
+                found[result].append(name)
+    if code:
+        found["damaged"].append(f"archive: tar exit {code}")
+    return found
+
+
+# Runs this file on the other machine. Read it from descriptor 0 without a
+# buffer, so that the rest of the input stays for the command.
+REMOTE = ("import os,sys;n=int(sys.argv.pop(1));s=b''\n"
+          "while len(s)<n:\n"
+          " b=os.read(0,n-len(s))\n"
+          " if not b:sys.exit('incomplete program')\n"
+          " s+=b\n"
+          "f='/crust/gate_store.py';sys.argv[0]=f\n"
+          "exec(compile(s,f,'exec'),{'__name__':'__main__','__file__':f})")
+
+
+def peer(place, command, *args):
+    """Return argv and input prefix to run a command on the store at HOST:DIR or DIR."""
+    source = Path(__file__).read_bytes() if ":" in place.split("/")[0] else b""
+    if not source:
+        return [sys.executable, __file__, command, "--store", place, *args], b""
+    host, folder = place.split(":", 1)
+    if host.startswith("-") or not folder.startswith("/"):
+        raise ValueError(f"use HOST:/absolute/path, not {place}")
+    remote = ["python3", "-c", REMOTE, str(len(source)), command, "--store", folder, *args]
+    return ["ssh", "-o", "BatchMode=yes", host,
+            "PATH=/opt/homebrew/bin:$PATH exec " + shlex.join(remote)], source
+
+
+def sync(store, source, dest):
+    """Copy missing entries from SOURCE or to DEST. Never delete or replace one."""
+    argv, prefix = peer(source or dest, "list")
+    theirs = json.loads(subprocess.run(argv, input=prefix, stdout=subprocess.PIPE, check=True).stdout)
+    mine = results(store)
+    have, want = (theirs, mine) if source else (mine, theirs)
+    differs = sorted(name for name in have.keys() & want.keys() if have[name] != want[name])
+    names = sorted(have.keys() - want.keys())
+    found = {"new": [], "present": [], "differs": [], "damaged": []}
+    if names and source:
+        argv, prefix = peer(source, "export", "--entries", "-", "--out", "-")
+        with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
+            process.stdin.write(prefix + json.dumps(names).encode())
+            process.stdin.close()
+            found = unpack(store, process.stdout)
+        if process.returncode:
+            found["damaged"].append(f"export: exit {process.returncode}")
+    elif names:
+        argv, prefix = peer(dest, "import", "--json", "-")
+        with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
+            process.stdin.write(prefix)
+            process.stdin.flush()
+            code = pack(store, names, process.stdin)
+            output = process.communicate()[0]
+        found = json.loads(output)
+        if code:
+            found["damaged"].append(f"export: exit {code}")
+    found["present"] += have.keys() & want.keys() - set(differs)
+    found["differs"] += differs
+    return found
+
+
+def report(found):
+    """Print the result of a copy. A refused entry is a failure."""
+    print(f"{len(found['new'])} entries copied, {len(found['present'])} already there, "
+          f"{len(found['differs'])} refused, {len(found['damaged'])} damaged or incomplete")
+    for name in found["differs"]:
+        print(f"Refused, other content under the same key, both kept: {name}", file=sys.stderr)
+    for name in found["damaged"]:
+        print(f"Not copied: {name}", file=sys.stderr)
+    return 1 if found["differs"] or found["damaged"] else 0
 
 
 class Capture:
@@ -455,6 +630,38 @@ class Capture:
         return names
 
 
+def resolve(commit):
+    return subprocess.check_output(
+        ["git", "rev-parse", "--verify", "--end-of-options", commit + "^{commit}"], text=True).strip()
+
+
+def transfer(args):
+    store = Store(args.store)
+    if args.command == "list":
+        print(json.dumps(results(store)))
+        return 0
+    if args.command == "sync":
+        return report(sync(store, args.source, args.dest))
+    if args.command == "import":
+        with contextlib.nullcontext(sys.stdin) if args.archive == "-" else open(args.archive, "rb") as stream:
+            found = unpack(store, stream)
+        if args.json:
+            print(json.dumps(found))
+            return 0
+        return report(found)
+    names = json.load(sys.stdin) if args.entries else parent_entries(store, [resolve(c) for c in args.commit])
+    if args.out == "-":
+        return pack(store, names, sys.stdout)
+    out = Path(args.out)
+    with out.open("xb") as stream:
+        code = pack(store, names, stream)
+    if code:
+        out.unlink()
+        raise ValueError(f"tar exit {code}")
+    print(f"{len(names)} entries, {out.stat().st_size} bytes: {out}")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -487,12 +694,31 @@ def main():
             command.add_argument("--out", type=Path, required=True)
     prune = commands.add_parser("prune", help="delete entries not used for some days")
     prune.add_argument("--days", type=float, required=True)
+    copy = commands.add_parser("sync", help="copy missing entries between two stores, delete nothing")
+    side = copy.add_mutually_exclusive_group(required=True)
+    side.add_argument("--from", dest="source", metavar="[HOST:]DIR", help="copy from this store")
+    side.add_argument("--to", dest="dest", metavar="[HOST:]DIR", help="copy to this store")
+    export = commands.add_parser("export", help="write the images and captures of a parent to one archive")
+    what = export.add_mutually_exclusive_group(required=True)
+    what.add_argument("--commit", nargs="+")
+    what.add_argument("--entries", choices=["-"], help="entry names as JSON on standard input, used by sync")
+    export.add_argument("--out", required=True, help="new .tar.gz file, or - for standard output")
+    load = commands.add_parser("import", help="add the entries of an archive")
+    load.add_argument("archive", help="file, or - for standard input")
+    load.add_argument("--json", action="store_true", help="print the names of all entries, used by sync")
+    commands.add_parser("list", help="print entry names and result digests as JSON, used by sync")
     for command in commands.choices.values():
         command.add_argument("--store", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "prune":
         print(f"{Store(args.store).prune(args.days)} entries removed")
         return 0
+    if args.command in ("sync", "export", "import", "list"):
+        try:
+            return transfer(args)
+        except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
+            print(f"{args.command} failed: {exc}", file=sys.stderr)
+            return 1
     if args.command == "capture":
         if not 0 <= args.recheck <= 100:
             parser.error("recheck is a percentage")
@@ -506,8 +732,7 @@ def main():
             return Capture(args).run()
         except (ValueError, FileNotFoundError) as exc:
             parser.error(str(exc))
-    commit = subprocess.check_output(
-        ["git", "rev-parse", "--verify", "--end-of-options", args.commit + "^{commit}"], text=True).strip()
+    commit = resolve(args.commit)
     key = image_key(commit, args.profile, os.getenv("CRUST_CHECK_BUILD") == "1")
     store = Store(args.store)
     if args.command == "get-image":

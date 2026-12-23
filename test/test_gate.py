@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -446,6 +447,40 @@ with open(os.environ["CALLS"], "a") as calls:
 """
 
 
+class ReferenceWorktreeTests(unittest.TestCase):
+    def test_checkout_is_locked_until_its_tool_removes_it(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name).resolve()
+        repo, parent, other = root / "repo", root / "parent", root / "other"
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+
+        def run(*args, status=0):
+            result = subprocess.run(args, cwd=repo, env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+            return result.stdout + result.stderr
+
+        tool = (sys.executable, ROOT / "scripts/reference_worktree.py")
+        repo.mkdir()
+        run("git", "init", "-q")
+        run("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "one")
+        run(*tool, "add", parent, "HEAD", "--reason", "unit X parent")
+        self.assertIn("locked reference: unit X parent", run("git", "worktree", "list", "--porcelain"))
+        run("git", "worktree", "remove", "--force", parent, status=128)  # What a cleanup does.
+        (parent / "notes.txt").write_text("not committed")
+        self.assertIn("notes.txt", run(*tool, "remove", parent, status=1))
+        self.assertIn("locked", run("git", "worktree", "list", "--porcelain"))
+        (parent / "notes.txt").unlink()
+        run(*tool, "remove", parent)
+        self.assertFalse(parent.exists())
+        # A worktree of somebody else, with or without a lock, stays.
+        run("git", "worktree", "add", "--detach", other)
+        run(*tool, "remove", other, status=1)
+        run("git", "worktree", "lock", other)
+        run(*tool, "remove", other, status=1)
+        self.assertTrue(other.exists())
+
+
 class StoreTests(unittest.TestCase):
     """The store must miss when any input of a capture differs."""
 
@@ -472,7 +507,7 @@ class StoreTests(unittest.TestCase):
         self.gdb.chmod(0o755)
         self.identity = self.root / "identity.json"
         self.emulator = {}
-        for name in ("cli", "qemu", "rom"):
+        for name in ("cli", "qemu", "rom", "wire_plugin", "heap_plugin"):
             path = self.root / name
             path.write_text(name)
             self.emulator |= {name: str(path), name + "_sha256": gate_store.digest(path), name + "_version": "1"}
@@ -520,7 +555,7 @@ class StoreTests(unittest.TestCase):
         for name in gate_store.ARTIFACTS:
             (self.build / name).write_text("other image")
             misses(name)
-        for name in ("cli", "qemu", "rom"):
+        for name in ("cli", "qemu", "rom", "heap_plugin"):
             Path(self.emulator[name]).write_text("other " + name)
             self.emulator[name + "_sha256"] = gate_store.digest(Path(self.emulator[name]))
             self.write_identity()
@@ -539,6 +574,27 @@ class StoreTests(unittest.TestCase):
             else:
                 path.write_bytes(path.read_bytes() + b"\0")
             misses(name)
+
+    def test_wire_plugin_is_not_part_of_the_key(self):
+        self.run_store("--cases", "x3-o0-d0-display")
+        Path(self.emulator["wire_plugin"]).write_text("compiled on another machine")
+        self.emulator["wire_plugin_sha256"] = gate_store.digest(Path(self.emulator["wire_plugin"]))
+        self.write_identity()
+        self.assertEqual(self.run_store("--cases", "x3-o0-d0-display"), [])
+
+    def test_no_capture_can_load_a_plugin(self):
+        """The key omits the wire plugin only while this holds."""
+        capture = (ROOT / "test/ui_screens/capture.py").read_text()
+        # QEMU loads a plugin only by this option, eink-qemu only with --trace.
+        # The identity names the file, so a user of it must name its key.
+        for name in gate_store.harness_files():
+            if name.endswith((".py", ".json")):
+                text = (ROOT / name).read_text()
+                found = re.findall(r"""wire_plugin|heap_plugin|wire\.so|libheaptrace|['"=]-plugin|--trace\b|trace-start""",
+                                   text)
+                self.assertEqual(found, [], name)
+        # Each file of the identity that capture.py uses, in full.
+        self.assertEqual(set(re.findall(r"identity\[['\"](\w+)['\"]\]", capture)) - {"rom"}, {"cli", "qemu"})
 
     def test_contract_and_case_are_part_of_the_key(self):
         shared = dict(artifacts={}, harness={})
@@ -722,6 +778,180 @@ print(hits)
         os.utime(old / "entry.json", (0, 0))
         self.assertEqual(self.store.prune(1), 1)
         self.assertEqual(list(self.store.root.glob("captures/*/*")), [new])
+
+    def tool(self, *args, status=0, **kwargs):
+        result = subprocess.run([sys.executable, ROOT / "scripts/gate_store.py", *args], cwd=ROOT,
+                                capture_output=True, text=True, **kwargs)
+        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        self.stderr = result.stderr
+        return result.stdout
+
+    def fill(self, store, case, pixels="1", shot="picture", seconds=1):
+        """Store one capture, with a sparse card image."""
+        source = Path(tempfile.mkdtemp(dir=self.root))
+        (source / "shot.png").write_text(shot)
+        with (source / "card.img").open("wb") as stream:
+            stream.write(b"boot")
+            stream.seek(1 << 28)
+            stream.write(b"data")
+            stream.truncate(1 << 31)
+        run = dict(name=case, host_seconds=seconds, screens=[dict(id="s", pixels_sha256=pixels)])
+        key = dict(case=case, artifacts=gate_store.artifacts(self.build))
+        store.put("captures", key, {"case": source}, dict(run=run, header=dict(schema=2)))
+        return key
+
+    def stores(self):
+        return self.store, gate_store.Store(self.root / "other")
+
+    def names(self, store):
+        return sorted(name for name, _ in store.entries())
+
+    def test_sync_copies_missing_entries_both_ways(self):
+        mine, theirs = self.stores()
+        old = self.fill(mine, "a", shot="first")
+        os.utime(mine.path("captures", old) / "entry.json", (1000, 1000))
+        new = self.fill(theirs, "b")
+        self.assertIn("1 entries copied", self.tool("sync", "--store", mine.root, "--to", theirs.root))
+        self.assertIn("1 entries copied, 1 already", self.tool("sync", "--store", mine.root, "--from", theirs.root))
+        self.assertEqual(self.names(mine), self.names(theirs))
+        self.assertEqual(len(self.names(mine)), 2)
+        self.assertIn("0 entries copied, 2 already", self.tool("sync", "--store", mine.root, "--to", theirs.root))
+        # A copy is a full entry: readable, sparse and as old as its source, so that prune still removes it.
+        self.assertEqual(theirs.get("captures", old, self.root / "read")["run"]["name"], "a")
+        self.assertEqual((self.root / "read/case/shot.png").read_text(), "first")
+        self.assertLess((mine.path("captures", new) / "data/case/card.img").stat().st_blocks * 512, 1 << 24)
+        self.tool("sync", "--store", mine.root, "--to", self.root / "third")
+        third = gate_store.Store(self.root / "third")
+        self.assertEqual((third.path("captures", old) / "entry.json").stat().st_mtime,
+                         (mine.path("captures", old) / "entry.json").stat().st_mtime)
+        for store in (mine, theirs, third):
+            self.assertEqual(list(store.root.glob("tmp/*")), [])
+
+    def test_sync_refuses_other_content_under_the_same_key(self):
+        mine, theirs = self.stores()
+        key = self.fill(mine, "a", pixels="1", shot="mine")
+        self.fill(theirs, "a", pixels="2", shot="theirs")
+        self.fill(theirs, "b")
+        for _ in range(2):  # The refusal does not stop the other entries, and stays.
+            self.tool("sync", "--store", mine.root, "--from", theirs.root, status=1)
+            self.assertIn("Refused, other content under the same key", self.stderr)
+            self.assertIn(gate_store.key_digest(key), self.stderr)
+        self.assertEqual(len(self.names(mine)), 2)
+        for store, shot in ((mine, "mine"), (theirs, "theirs")):
+            self.assertEqual((store.path("captures", key) / "data/case/shot.png").read_text(), shot)
+        # An archive is refused in the same way.
+        names = json.dumps([name for name in self.names(theirs) if gate_store.key_digest(key) in name])
+        archive = self.root / "one.tar.gz"
+        self.tool("export", "--store", theirs.root, "--entries", "-", "--out", archive, input=names)
+        self.tool("import", "--store", mine.root, archive, status=1)
+        self.assertIn("Refused", self.stderr)
+        # An image of the same commit that was built elsewhere.
+        image = gate_store.image_key("1" * 40, "ui_oracle", False, self.root)
+        gate_store.put_image(mine, image, self.build)
+        gate_store.put_image(theirs, image, fake_build(self.root / "elsewhere", firmware_bin=b"other"))
+        self.tool("sync", "--store", mine.root, "--from", theirs.root, status=1)
+        self.assertIn("images/", self.stderr)
+
+    def test_second_capture_of_one_case_is_not_a_conflict(self):
+        mine, theirs = self.stores()
+        self.fill(mine, "a", seconds=1)
+        self.fill(theirs, "a", seconds=2)
+        self.assertIn("0 entries copied, 1 already there, 0 refused",
+                      self.tool("sync", "--store", mine.root, "--from", theirs.root))
+
+    def test_incomplete_or_foreign_entries_are_not_imported(self):
+        mine, theirs = self.stores()
+        for case in "abcd":
+            self.fill(theirs, case)
+        first, second, third, last = (theirs.root / name for name in self.names(theirs))
+        (first / "data/case/shot.png").unlink()  # As when prune runs during the copy.
+        (second / "data/case/shot.png").write_text("changed")
+        meta = json.loads((third / "entry.json").read_bytes())
+        (third / "entry.json").write_text(json.dumps(dict(meta, key=dict(meta["key"], case="z"))))
+        self.assertIn("1 entries copied", self.tool("sync", "--store", mine.root, "--from", theirs.root, status=1))
+        self.assertEqual(self.stderr.count("Not imported"), 3)
+        self.assertEqual(self.names(mine), [last.relative_to(theirs.root).as_posix()])
+        # A damaged entry here does not stop the copy of a good one over it.
+        (mine.root / self.names(mine)[0] / "entry.json").write_text("{}")
+        self.assertIn("1 entries copied", self.tool("sync", "--store", mine.root, "--from", theirs.root, status=1))
+        self.assertTrue(json.loads((mine.root / self.names(mine)[0] / "entry.json").read_text()))
+
+    def test_failed_copies_are_reported(self):
+        mine, _ = self.stores()
+        self.fill(mine, "a")
+        (self.root / "bad.tar.gz").write_text("no archive")
+        self.tool("import", "--store", mine.root, self.root / "bad.tar.gz", status=1)
+        self.tool("import", "--store", mine.root, self.root / "none.tar.gz", status=1)
+        self.tool("export", "--store", mine.root, "--entries", "-", "--out", "-", input='["../secret"]', status=1)
+        self.tool("sync", "--store", mine.root, "--from=-oProxyCommand=x:/tmp/store", status=1)
+        self.tool("sync", "--store", mine.root, "--from", "host:relative", status=1)
+        self.assertEqual(len(self.names(mine)), 1)
+
+    def test_sync_over_ssh_runs_this_version_on_the_other_machine(self):
+        mine, theirs = self.stores()
+        self.fill(mine, "a")
+        self.fill(theirs, "b")
+        # ssh gives one string to the login shell of the other machine.
+        (self.root / "bin").mkdir()
+        ssh = self.root / "bin/ssh"
+        ssh.write_text("#!/bin/sh\n[ \"$3\" = other-mac ] || exit 255\n"
+                       f"ln -sf '{sys.executable}' '{self.root}/bin/python3'\nexec sh -c \"${{4#PATH=*:\\$PATH }}\"\n")
+        ssh.chmod(0o755)
+        env = dict(os.environ, PATH=f"{self.root / 'bin'}:{os.environ['PATH']}")
+        for side in ("--from", "--to"):
+            self.assertIn("1 entries copied", self.tool("sync", "--store", mine.root, side,
+                                                        f"other-mac:{theirs.root}", env=env))
+        self.assertEqual(self.names(mine), self.names(theirs))
+        self.tool("sync", "--store", mine.root, "--from", f"offline:{theirs.root}", env=env, status=1)
+
+    def test_export_holds_the_images_and_captures_of_a_parent(self):
+        mine, theirs = self.stores()
+        self.fill(mine, "a")
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        image = gate_store.image_key(head, "ui_oracle", False, self.root)
+        gate_store.put_image(mine, image, self.build)
+        wanted = self.names(mine)
+        self.build = fake_build(self.root / "unrelated", firmware_bin=b"other")
+        self.fill(mine, "a")
+        gate_store.put_image(mine, dict(image, commit="2" * 40), self.build)
+        archive = self.root / "parent.tar.gz"
+        self.assertIn("2 entries", self.tool("export", "--store", mine.root, "--commit", "HEAD", "--out", archive))
+        self.assertIn("2 entries copied", self.tool("import", "--store", theirs.root, archive))
+        self.assertEqual(self.names(theirs), wanted)
+        self.tool("export", "--store", mine.root, "--commit", "HEAD", "--out", archive, status=1)  # It exists.
+        self.tool("export", "--store", theirs.root, "--commit", "HEAD^", "--out", self.root / "x", status=1)
+        self.assertIn("No stored image", self.stderr)
+        self.assertFalse((self.root / "x").exists())
+
+    def test_sync_while_others_write_and_delete(self):
+        mine, theirs = self.stores()
+        for case in "abcdefgh":
+            self.fill(theirs, case)
+        script = """
+import shutil, sys, time
+sys.path.insert(0, sys.argv[1])
+import gate_store
+store = gate_store.Store(sys.argv[2])
+end = time.monotonic() + 3
+while time.monotonic() < end:
+    for path in store.root.glob("captures/??/*"):
+        shutil.rmtree(path, ignore_errors=True)
+        time.sleep(0.05)
+"""
+        deleter = subprocess.Popen([sys.executable, "-c", script, str(ROOT / "scripts"), str(mine.root)])
+        while deleter.poll() is None:
+            # Two copies at once, into a store that loses its entries.
+            copies = [subprocess.Popen([sys.executable, ROOT / "scripts/gate_store.py", "sync", "--store", mine.root,
+                                        "--from", theirs.root], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                       text=True) for _ in range(2)]
+            for copy in copies:
+                stdout, stderr = copy.communicate(timeout=60)
+                self.assertEqual(copy.returncode, 0, stdout + stderr)
+        self.assertEqual(deleter.returncode, 0)
+        self.tool("sync", "--store", mine.root, "--from", theirs.root)
+        self.assertEqual(self.names(mine), self.names(theirs))
+        for name, meta in mine.entries():
+            self.assertTrue(mine.valid(mine.root / name, meta["key"]))
 
 
 if __name__ == "__main__":

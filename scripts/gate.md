@@ -28,6 +28,18 @@ fresh checkout with empty build and SCons caches. Old object paths can
 otherwise coexist with new ones and fail the port gate. A cached Arduino
 object can also retain an old path after a clean build.
 
+Make a separate checkout of a parent or reference with a lock, so that no
+cleanup deletes it while it is in use:
+
+```sh
+python3 scripts/reference_worktree.py add /tmp/crust/unit/parent "$parent" --reason 'unit, parent build'
+python3 scripts/reference_worktree.py remove /tmp/crust/unit/parent
+```
+
+`remove` unlocks and deletes only checkouts made by `add`, and refuses one with
+uncommitted files. Ignored files such as `.pio` are deleted. In a cleanup skip each
+worktree that `git worktree list` shows as `locked`, and never force its removal.
+
 The examples assume the virtual environment is active. Set these paths to your
 local directories. Each output directory must be new and outside the checkout.
 
@@ -92,7 +104,8 @@ warm repeats and returns separately and explain losses.
 
 [gate_store.py](gate_store.py) keeps parent images, their reports and single
 screen captures, so that units with the same parent do not repeat them. Use one
-directory for all workers of a machine, outside the repository.
+directory for all workers of a machine, outside the repository, and
+[copy new entries](#several-machines) between the machines.
 
 Look up the parent image by commit first, then its captures by image hash. One
 commit can give different image bytes: `ui_oracle` builds contain local paths.
@@ -121,6 +134,9 @@ others, stores these and writes the same manifest and directories. Each run has 
 | `get-image --profile P --commit REV --out DIR` | Copy the image and its reports. Exit 1 if there is none. |
 | `capture` | See above. |
 | `prune --days N` | Delete entries that nobody used for N days. |
+| `sync --from [HOST:]DIR`, `sync --to [HOST:]DIR` | Copy missing entries from or to another store. |
+| `export --commit REV ... --out FILE` | Write the images of these commits and all captures of them to one archive. |
+| `import FILE` | Add the entries of an archive. |
 
 The key of an image is its commit, profile, `platformio.local.ini` and host
 type. `default` images must be [check builds](../.agents/rules/testing-debugging.md#build-size-and-stack).
@@ -130,8 +146,11 @@ The key of a capture is:
 
 - the SHA-256 of `firmware.bin`, `firmware.elf`, `partitions.bin` and `bootloader.bin`;
 - the case name and its full contract (settings, fixture bytes, card paths, steps, pacing, fault and screens);
-- the emulator identity. The files it names are hashed again on each use;
-- the GDB program and its version;
+- the emulator identity without its paths and without the hash of the wire
+  plugin. The files it names are hashed again on each use. No capture loads that
+  plugin, and each machine compiles its own copy;
+- the hash and version of the file that `--gdb` names, also when it is a wrapper;
+- the host type, for example `Darwin-arm64`;
 - `capture.py`, all modules it imports and all repository files that this code names, for example `screens.json`.
 
 A changed key part is a miss. An entry appears with one rename, and a reader
@@ -155,6 +174,45 @@ entry, repeat the case with `--fresh`, and find the cause before you delete it.
 
 Card images contain the date of their capture. Do not compare raw files of a
 stored card with those of a new one.
+
+### Several machines
+
+A stored capture is valid on another machine with the same key. Copy both ways
+after each publication and before a large comparison:
+
+```sh
+python3 scripts/gate_store.py sync --store "$store" --from HOST:/tmp/crust/store
+python3 scripts/gate_store.py sync --store "$store" --to HOST:/tmp/crust/store
+```
+
+`HOST` is an `ssh` destination that needs no password and has Python 3.11 or
+newer as `python3` or in `/opt/homebrew/bin`. The command sends its own code, so
+the other machine needs no checkout. A plain directory also works. For a machine
+that starts empty, move one parent as a file:
+
+```sh
+python3 scripts/gate_store.py export --store "$store" --commit "$parent" --out parent.tar.gz
+python3 scripts/gate_store.py import --store "$store" parent.tar.gz
+```
+
+A copy never deletes or replaces an entry. The receiver checks the key and every
+file before the entry appears, so workers can use both stores meanwhile. When
+both stores have a key, the artifact hashes of an image, or the settings, pixels
+and refreshes of a capture must be equal. If not, both entries stay, the command
+names them and exits 1. Find the cause before you delete one. It also exits 1 when
+an entry was damaged or deleted during the copy. The other entries are copied.
+Run it again. `prune` works on one store, and a later copy brings an entry back
+that another store still has. Prune all stores.
+
+Card images are sparse files of 2 GB. The copy uses `tar`, which skips the holes.
+Do not copy a store with plain `rsync` or `scp`.
+
+The keys match only if the machines use the same eink-qemu release and the same
+`--gdb` file, byte for byte. A wrapper must therefore not name a local Python.
+macOS and Linux entries never match, because the host type and the emulator
+programs differ. Share captures of Linux machines among Linux machines.
+
+### Publish
 
 After a qualified run, store its images for the next units:
 

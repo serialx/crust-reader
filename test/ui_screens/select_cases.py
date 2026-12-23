@@ -128,7 +128,7 @@ scripts/compare_firmware.py scripts/firmware_size_history.py scripts/gate.py scr
 scripts/rust_speed.py scripts/rust_speed.tsv scripts/rust_ports/ports.lock
 scripts/rust_ports/dynamic.lock scripts/rust_ports/policy.txt scripts/rust_ports/fbf-compare.policy
 scripts/rust_ports/fbf-compare.lock scripts/rust_ports/fbf-compare.dynamic.lock
-scripts/check_cached_build.py scripts/pio_check.py test/no_crash_report.py test/test_build_cost_tools.py
+scripts/check_cached_build.py scripts/pio_check.py scripts/reference_worktree.py test/no_crash_report.py test/test_build_cost_tools.py
 test/ui_screens/core_set.json test/ui_screens/lane_set.json test/ui_screens/core_set.py test/ui_screens/network_heap.py
 test/ui_screens/test_core_set.py test/ui_screens/test_network_heap.py""".split())
 # The last six plan cases or judge finished captures. The store is not here: it decides which capture is used.

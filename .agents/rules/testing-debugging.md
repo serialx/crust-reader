@@ -217,6 +217,18 @@ python3 test/ui_screens/setup_emulator.py --out EMULATOR_DIR
 
 Take a parent image and parent captures from [the store](../../scripts/gate.md#the-store)
 (`gate_store.py get-image`, `gate.py --store`), and use `--fresh` for repeats.
+Before you capture a parent again, copy the entries that
+[another machine](../../scripts/gate.md#several-machines) already has:
+
+```sh
+python3 scripts/gate_store.py sync --store /tmp/crust/store --from HOST:/tmp/crust/store
+python3 scripts/gate_store.py sync --store /tmp/crust/store --to HOST:/tmp/crust/store
+```
+
+Run both after each publication. For an empty machine of the same host type use
+`gate_store.py export --commit PARENT --out FILE` and `import FILE`. Exit 1 means
+that an entry was refused or incomplete. Report a refused entry and do not
+delete it.
 
 Run comparisons in parallel, including real loopback transfers, web,
 live OPDS, plugin, Hub and NTP cases. Share one pool across all jobs on

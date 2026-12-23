@@ -17,7 +17,12 @@ with the reason.
 | Tier | Who and when | Checks |
 | --- | --- | --- |
 | Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 and X4 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. |
+| Join | The worker that puts several finished units on one branch | Builds, formatting, Rust and host tests, the stack audit, both port gates, and an emulator comparison only of the screen groups that two or more of its units touch, plus anything a conflict resolution changed |
 | Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, comparison port gate and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. |
+
+A join does not repeat the cases each unit already ran. Start the batch
+tier on the join commit at once. The accepted cost: a fault from the
+combination shows at the batch tier and may need a bisect.
 
 For batch checks the parent below is the previous confirmed step. If a
 difference appears, bisect the step to find the unit and hold or repair
@@ -398,6 +403,13 @@ update and sync). [network_heap.py](../../test/ui_screens/network_heap.py)
 holds the list of these groups and applies the limits below. The offline
 fixtures listed there are not network groups.
 
+In the unit tier and in a join, take one run per build, then record and
+report the marks of the network groups. They do not stop or fail the unit.
+Pass `--record` to `network_heap.py` and `guard_pair.py`. The batch tier
+judges these marks by the limits below against the previous confirmed step,
+without `--record`. The accepted cost: a real network heap loss is found one
+step later. Heap outside the network groups keeps its rule at every tier.
+
 Take one run per build first. Compare the parent and candidate ranges for
 each mark and metric separately. The limits are:
 
@@ -417,6 +429,22 @@ also when the first pair is equal (`--release`).
 An X4 logged panel duration that differs by 1-2 ms with identical bytes
 is a known emulator measurement artefact (the BUSY deadline floors to
 whole milliseconds) and is not a difference.
+
+### VM evidence and waits
+
+- A batch tier result from boat VMs is final evidence when the emulator
+  identity, images and case list are the same. Do not repeat it on a Mac.
+  The file hashes in `emulator-identity.json` differ between machines, so
+  compare `release_version` between a VM and a Mac.
+- Wait for the end of a job (process exit, file or notification), not for a
+  fixed time.
+- Lock each reference worktree with `git worktree lock`. A cleanup skips every
+  worktree that `git worktree list` shows as `locked`.
+- Before you delete the worktree or VM of a finished worker, copy its session
+  transcript to the coordinator's notes, to the path named in the card. Never
+  commit it. Claude Code keeps it on the machine where the worker ran, in
+  `~/.claude/projects/<worktree path with each / as ->/<session id>.jsonl`.
+  Copy the directory `<session id>/` next to it too, if there is one.
 
 ### Panel uploads
 

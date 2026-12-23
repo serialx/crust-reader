@@ -4,9 +4,10 @@
 Take one reading per build first. A network case that fails the limits gets
 three readings per build, then six of the parent and three of the candidate.
 Any other case must be equal in the first pair. A release or RC always needs
-three readings per build for a network case (--release). The verification
-rules, "Network heap comparisons", say what the limits mean. Exit status:
-0 accept, 1 stop and report, 2 input error, 3 more readings needed.
+three readings per build for a network case (--release). In the unit tier and
+in a join, --record reports the marks of a network case after the first pair and
+does not fail. The verification rules, "Network heap comparisons", say what the
+limits mean. Exit status: 0 accept or record, 1 stop and report, 2 input error, 3 more readings needed.
 """
 import argparse
 import json
@@ -84,13 +85,15 @@ def failures(parent, candidate, network, shift=0):
     return result
 
 
-def judge(parent, candidate, network, shift=0, release=False):
-    """Return the action (accept, more or stop) with the readings to have next."""
+def judge(parent, candidate, network, shift=0, release=False, record=False):
+    """Return the action (accept, record, more or stop) with the readings to have next."""
     taken = len(parent), len(candidate)
     if taken not in LADDER:
         raise ValueError(f'Expected 1+1, 3+3 or 6+3 readings, got {taken[0]}+{taken[1]}')
     failed = failures(parent, candidate, network, shift)
     result = dict(network=network, readings=list(taken), shift=shift, release=release, failures=failed)
+    if network and failed and record:
+        return dict(result, action='record')
     step = LADDER.index(taken)
     if network and (failed and taken != LADDER[-1] or release and step == 0):
         return dict(result, action='more', next=list(LADDER[step + 1]))
@@ -113,16 +116,18 @@ def main():
     p.add_argument('--candidate', nargs='+', type=Path, required=True)
     p.add_argument('--shift', type=int, default=0,
                    help='explained constant change of free and minimum heap in bytes, for example -2048')
-    p.add_argument('--release', action='store_true', help='require three readings per build')
+    tier = p.add_mutually_exclusive_group()
+    tier.add_argument('--release', action='store_true', help='require three readings per build')
+    tier.add_argument('--record', action='store_true', help='unit tier and join: report a network case, never fail it')
     args = p.parse_args()
     try:
         result = judge([read(path) for path in args.parent], [read(path) for path in args.candidate],
-                       is_network(args.case), args.shift, args.release)
+                       is_network(args.case), args.shift, args.release, args.record)
     except (OSError, ValueError, KeyError) as error:
         print(f'{args.case}: {error}', file=sys.stderr)
         return 2
     report(args.case, result)
-    return dict(accept=0, stop=1, more=3)[result['action']]
+    return dict(accept=0, record=0, stop=1, more=3)[result['action']]
 
 
 if __name__ == '__main__':

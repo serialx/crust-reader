@@ -68,6 +68,17 @@ class NetworkHeapTests(unittest.TestCase):
         self.assertEqual(heap.judge(parent, candidate, True, shift=-2048)['action'], 'accept')
         self.assertEqual(heap.judge(parent, candidate, True)['action'], 'more')
 
+    def test_record_never_stops_a_network_case_and_changes_no_other(self):
+        for readings in (1, 1), (3, 3), (6, 3):
+            result = self.action([150000] * readings[0], [100000] * readings[1], record=True)
+            self.assertEqual(result['action'], 'record')
+            self.assertTrue(result['failures'])
+        self.assertEqual(self.action([150000], [150000], record=True)['action'], 'accept')
+        # The batch tier still extends and then stops on the same loss.
+        self.assertEqual(self.action([150000], [100000])['action'], 'more')
+        self.assertEqual(self.action([150000] * 6, [100000] * 3)['action'], 'stop')
+        self.assertEqual(self.action([150000], [149996], network=False, record=True)['action'], 'stop')
+
     def test_bad_input_never_passes(self):
         with self.assertRaisesRegex(ValueError, '1\\+1'):
             self.action([150000] * 2, [150000])
@@ -124,6 +135,13 @@ class NetworkHeapTests(unittest.TestCase):
                 result = subprocess.run([sys.executable, heap.__file__, case, '--parent', old,
                                          '--candidate', candidate], capture_output=True, text=True)
                 self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+            for case, candidate, status in [('x3-o0-d0-wifi', low, 0), ('x3-o0-d0-wifi', bad, 2),
+                                            ('x3-o0-d0-fixture-upd-ota-1-theme0', low, 1)]:
+                result = subprocess.run([sys.executable, heap.__file__, case, '--parent', old, '--candidate',
+                                         candidate, '--record'], capture_output=True, text=True)
+                self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                if not status:
+                    self.assertIn('list free: parent [9000], candidate [8000]', result.stdout)
 
 
 class PairTests(unittest.TestCase):
@@ -148,6 +166,11 @@ class PairTests(unittest.TestCase):
         self.assertEqual((len(taken), verdict['action']), (6, 'accept'))
         taken, _, verdict = self.pairs('web/x3-calibre-held1', [5000] * 6, [4900] * 3)
         self.assertEqual((len(taken), len(set(taken)), verdict['action']), (9, 9, 'stop'))
+
+    def test_record_takes_one_pair_and_keeps_a_wire_difference(self):
+        taken, differences, verdict = self.pairs('web/x3-calibre-held1', [5000], [4000], record=True,
+                                                 wire=lambda side, n: side)
+        self.assertEqual((len(taken), verdict['action'], differences['candidate']), (2, 'record', ['wire']))
 
     def test_wire_difference_in_a_later_reading_is_kept(self):
         _, differences, verdict = self.pairs(

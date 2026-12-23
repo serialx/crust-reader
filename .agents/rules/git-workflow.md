@@ -28,7 +28,8 @@ public Crust repository (`serialx/crust-reader`).
 - Push only on the maintainer's explicit instruction, after verifying the
   destination and the revision. An instruction to push covers that push
   only.
-- Remove the worktree and branch of a merged unit.
+- Remove the worktree and branch of a merged unit. Copy the transcript first and
+  skip locked worktrees, see [VM evidence and waits](testing-debugging.md#vm-evidence-and-waits).
 
 ## Upstream and releases
 

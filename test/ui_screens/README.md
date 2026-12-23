@@ -351,10 +351,10 @@ N IDs. IDs without such a line belong to `capture.py`.
   and a fresh output directory. The web action requires the GDB path.
   Follow the [emulator rules](../../.agents/rules/testing-debugging.md#emulator-comparison)
   before starting any capture. The runner takes one pair and repeats a web
-  action when its heap fails the limits. Pass `--release` before a release
-  or RC and `--heap-shift` for an explained constant heap change. Pass
-  `--slot N` with the reserved slot, so that parallel web actions use
-  different host ports.
+  action when its heap fails the limits. Pass `--record` in the unit tier
+  and in a join, `--release` before a release or RC and `--heap-shift` for
+  an explained constant heap change. Pass `--slot N` with the reserved slot,
+  so that parallel web actions use different host ports.
 
 ```sh
 python3 test/ui_screens/guard_pair.py wake/x4-o0-d0-auto-xtc PARENT_BUILD CANDIDATE_BUILD \
@@ -689,14 +689,16 @@ The case ID is the one that the selector prints, with its family prefix.
 Each path is a case directory, a `run.jsonl` or a `heap.json`. The runs need
 `heap:` steps. [capture.py](capture.py) does not add them. The exit status is
 
-- 0 to accept,
+- 0 to accept, or to record with `--record`,
 - 1 to stop and report,
 - 2 for an input error (a corrupt heap, no marks or different marks),
 - 3 when more runs are needed: pass all runs again with the new ones, first
   three per build, then six of the parent and three of the candidate.
 
 `--release` asks for three runs per build even when the first pair is equal.
-Use it before a release or RC. `--shift -2048` allows a constant change of
+Use it before a release or RC. `--record` is for the unit tier and a join: it
+reports the marks of a network case after the first pair and exits 0. Any other
+case and an input error still fail. `--shift -2048` allows a constant change of
 free and minimum heap that the change explains, for example a larger task
 stack. Report the shift and its reason.
 

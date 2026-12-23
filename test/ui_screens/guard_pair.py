@@ -178,7 +178,7 @@ def run(args, build, root, identity):
     return observe(args.case, root, identity['cli'])
 
 
-def compare_pairs(case, take, release=False, shift=0):
+def compare_pairs(case, take, release=False, shift=0, record=False):
     """Take one pair. Extend only a network case whose heap fails the limits."""
     readings = dict(parent=[], candidate=[])
     results = dict(parent=[], candidate=[])
@@ -191,7 +191,7 @@ def compare_pairs(case, take, release=False, shift=0):
                     result, heap = take(side, i + 1)
                     results[side].append(result)
                     readings[side].append(heap)
-        heap = network_heap.judge(readings['parent'], readings['candidate'], network, shift, release)
+        heap = network_heap.judge(readings['parent'], readings['candidate'], network, shift, release, record)
         if heap['action'] != 'more':
             break
         target = heap['next']
@@ -211,7 +211,9 @@ def main():
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--gdb', type=Path)
     p.add_argument('--slot', type=int, help='emulator slot number, for a separate web port (default: $EMULATOR_SLOT or 1)')
-    p.add_argument('--release', action='store_true', help='take three heap readings per build in network cases')
+    tier = p.add_mutually_exclusive_group()
+    tier.add_argument('--release', action='store_true', help='take three heap readings per build in network cases')
+    tier.add_argument('--record', action='store_true', help='unit tier and join: report network heap marks, never fail them')
     p.add_argument('--heap-shift', type=int, default=0, help='explained constant heap change in bytes')
     args = p.parse_args()
     try:
@@ -232,7 +234,7 @@ def main():
         root = args.out / (side if number == 1 else f'{side}-{number}')
         return run(args, builds[side], root, identity), network_heap.read(root / 'heap.json')
 
-    differences, heap = compare_pairs(args.case, take, args.release, args.heap_shift)
+    differences, heap = compare_pairs(args.case, take, args.release, args.heap_shift, args.record)
     capture.save(args.out / 'heap-verdict.json', heap)
     print('Strict differences', differences['candidate'], 'parent against itself', differences['parent'], 'in', args.out)
     network_heap.report(args.case, heap)

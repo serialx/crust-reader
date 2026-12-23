@@ -105,6 +105,18 @@ A unit that changes serial control or comparison code runs
 [`cargo check` with that feature set](.agents/rules/testing-debugging.md#feature-checks)
 instead. The task card names the unit checks and no batch check.
 
+**Join.** A join puts several finished units on one branch. It runs the
+builds, formatting, Rust and host tests, the stack audit and both port
+gates. It runs the emulator comparison only for the screen groups that two
+or more of its units touch, plus anything a conflict resolution changed. It
+does not repeat the cases each unit already ran. Start the batch tier on
+the join commit at once. The accepted cost: a fault from the combination
+shows at the batch tier and may need a bisect.
+
+In the unit tier and in a join, [network heap marks](.agents/rules/testing-debugging.md#network-heap-comparisons)
+are recorded and reported but do not stop or fail the unit. The batch tier
+judges them.
+
 **Batch tier.** The coordinator's preparation and integration workers run
 this tier once per integration step on the stacked commits. Run the unit
 checks plus full static analysis (`pio check`), every board profile in the
@@ -133,6 +145,8 @@ for capacity. Hold at most four emulator slots on a shared machine and
 never hold one while you wait for another. Before attributing a difference
 to a commit, repeat it once more in the ordinary parallel schedule. Report
 whether it repeated.
+
+Follow the rules for [VM evidence and waits](.agents/rules/testing-debugging.md#vm-evidence-and-waits).
 
 Report a check that cannot run on your machine (for example, no emulator)
 as not run.

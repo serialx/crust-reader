@@ -16,9 +16,10 @@ FAMILIES = {
     'launch': """about arabic back-calibre back-clock back-koreader-auth back-opds-offline
         back-plugins back-reader-sync back-transfer bt-full fac-nested file-cancel fontlib
         fontlib-delete fontlib-warm gestures invalid lang layout preview prompt remap remap-reset
-        remove russian sections settings-tap timeout transfer-forget transfer-populated
+        remove russian sd-error crash sections settings-tap timeout transfer-forget transfer-populated
         transfer-save transfer-tap uninstall wf-cancel wf-connected wf-warm""",
     'plugin': 'fetch hub login loopremove',
+    'complete': 'login',
     'return': 'image-png jpeg wifi-forget-cancel',
     'rename': 'files-t0 files-t1 files-t2 files-t3 files-t4',
     'park': 'boot recover sd',
@@ -41,6 +42,25 @@ FAMILIES = {
     'opds': 'book cover license sign-in cancel failed search',
     'clock': 'success failure cancel picker',
 }
+
+# What captures each family. capture.py takes only cases without a prefix. The integration runners are
+# outside the repository, see README "Lane cases". An entry for one case wins over its family.
+KIT = 'integration kit, lanes.py'
+RUNNERS = {
+    'opds/': 'opds_download.py',
+    'timeout/': 'guard_pair.py',
+    'web/x3-transfer-abort-chunk': 'guard_pair.py',
+    'wake/x4-o0-d0-auto-xtc': 'guard_pair.py',
+}
+
+
+def runner(name):
+    """The script that captures this case."""
+    if '/' not in name:
+        return 'capture.py'
+    if name.startswith('opds/') and name.endswith('-search'):
+        return KIT
+    return RUNNERS.get(name) or RUNNERS.get(name.split('/')[0] + '/') or KIT
 
 
 def supplements(groups):
@@ -109,9 +129,9 @@ scripts/rust_speed.py scripts/rust_speed.tsv scripts/rust_ports/ports.lock
 scripts/rust_ports/dynamic.lock scripts/rust_ports/policy.txt scripts/rust_ports/fbf-compare.policy
 scripts/rust_ports/fbf-compare.lock scripts/rust_ports/fbf-compare.dynamic.lock
 scripts/check_cached_build.py scripts/pio_check.py test/no_crash_report.py test/test_build_cost_tools.py
-test/ui_screens/core_set.json test/ui_screens/core_set.py test/ui_screens/network_heap.py
+test/ui_screens/core_set.json test/ui_screens/lane_set.json test/ui_screens/core_set.py test/ui_screens/network_heap.py
 test/ui_screens/test_core_set.py test/ui_screens/test_network_heap.py""".split())
-# The last five plan cases or judge finished captures. The store is not here: it decides which capture is used.
+# The last six plan cases or judge finished captures. The store is not here: it decides which capture is used.
 ORACLE_INPUTS = {'test/ui_updates/UiUpdateOracle.cpp', 'test/ui_updates/oracle_flags.py'}
 
 
@@ -165,7 +185,7 @@ DEPENDENCIES = {
     ('fixture-upd-', 'ota', 'firmware-error', 'font-download', 'status-cache'): ['update/'],
     ('clock',): ['clock/'],
     ('opds', 'fixture-opds-'): ['opds/'],
-    ('plugin', 'fixture-plugin-', 'fixture-hub-'): ['plugin/'],
+    ('plugin', 'fixture-plugin-', 'fixture-hub-'): ['plugin/', 'complete/'],
     ('calibre', 'hotspot', 'transfer'): ['web/'],
     ('wifi', 'fixture-wifi-'): ['opds/', 'clock/', 'plugin/', 'web/', 'launch/', 'return/'],
 }
@@ -179,7 +199,7 @@ def select(changed, maps, step, reviews=(), include=(), full=None):
     """Mode, reason, cases, and under 'core' the groups of changed files that run only in part.
 
     'core' replaces 'full' when the reach is shared or unknown. It runs the groups named by a
-    review or an include completely. The mapped groups get only guards, core and slice cases.
+    review or an include completely. The mapped groups get only guards, core, lane and slice cases.
     """
     index = inventory()
     universe = set().union(*index.values())
@@ -234,10 +254,12 @@ def select(changed, maps, step, reviews=(), include=(), full=None):
                         groups.update(families)
     reachable = universe - guards if full else set().union(*(index[g] for g in requested)) - guards
     core = set(core_set.load(index, step)) - guards - reachable if mode == 'core' else set()
-    rotating = {n for n in universe - guards - reachable - core if bucket(n) == step % 8}
-    parts = {'guard': sorted(guards), 'reachable': sorted(reachable), 'core': sorted(core), 'slice': sorted(rotating)}
-    chosen = guards | reachable | core | rotating
-    # The core set has no measured case of a supplement family, so report those too.
+    lanes = set(core_set.load_lanes(index, step)) - guards - reachable if mode == 'core' else set()
+    rotating = {n for n in universe - guards - reachable - core - lanes if bucket(n) == step % 8}
+    parts = {'guard': sorted(guards), 'reachable': sorted(reachable), 'core': sorted(core), 'lane': sorted(lanes),
+             'slice': sorted(rotating)}
+    chosen = set().union(*parts.values())
+    # The lane set has a few cases of each supplement family, so report those too.
     partial = {g: (len(index[g] & chosen), len(index[g]), g in mapped) for g in sorted(index)
                if index[g] - chosen and (g in mapped or g.endswith('/'))} if mode == 'core' else {}
     return mode, full or ', '.join(reasons), parts, partial
@@ -272,8 +294,11 @@ def main():
         print(f'# {"changed file, in part" if mapped else "supplement, in part"}: {group} {some} of {count}')
     for label, names in parts.items():
         print(f'[{label}] {len(names)}')
-        for name in names:
-            print(name)
+        for script in sorted({runner(n) for n in names}):
+            some = [n for n in names if runner(n) == script]
+            if script != 'capture.py':
+                print(f'# runner: {script} for the next {len(some)}')
+            print(*some, sep='\n')
 
 
 if __name__ == '__main__':

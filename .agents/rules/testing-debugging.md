@@ -304,7 +304,8 @@ Use supported variants only. Include new families as they are added.
 **Coverage core set.** When a changed file is shared or its reach is unknown,
 the selector plans a `core` set, for a unit and for a step. The plan has the
 guards, the groups that you name with `--review` or `--include`, the rotating
-slice and the [core set](../../test/ui_screens/README.md#coverage-core-set). In its
+slice, the [core set](../../test/ui_screens/README.md#coverage-core-set) and the
+[lane cases](../../test/ui_screens/README.md#lane-cases). In its
 recording the core set executes each function that any capture.py case executes
 at least three times (or as often as the matrix does), each 16-byte code block
 at least once, and each group at least once on each board.
@@ -312,15 +313,17 @@ at least once, and each group at least once on each board.
 - **This is weaker than the full matrix.** A fault that needs a rare
   combination of state and no new code can pass the step and appear only at
   the release. The supplement families (launch, update, sleep, wake, web and
-  the others) have no measured case in the set. If you do not name them,
-  only their guards and slice run. The rules above for service, session,
+  the others) have only 47 lane cases, which reach each recorded function once.
+  If you do not name a family, only its guards, lane cases and slice run. The
+  selector prints the runner of each case. Do not skip the lane cases. The rules above for service, session,
   timing, sleep, power and storage changes still apply: name those families.
 - **A changed file's own groups run only in part unless you name them.** The
   selector prints each mapped group that runs in part, with its number of
   cases. Name it with `--review` or `--include`, or accept it by name in the
   hand-back. A change with no shared or unknown file keeps all its mapped groups.
-- The selector refuses a set that is more than eight steps old, that does not
-  match the case matrix or that lacks a group on a board. Derive the set again,
+- The selector refuses a core or lane set that is more than eight steps old or
+  that does not match the case matrix, and a core set that lacks a group on a
+  board. Derive the set again,
   or force the full matrix with `--full REASON`. Never edit the set by hand.
 - With each core plan, list the functions with a changed source line that no
   selected case executes (`core_set.py unreached`). “Changed” means a line of

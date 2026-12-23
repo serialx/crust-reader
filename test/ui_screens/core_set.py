@@ -25,6 +25,7 @@ import capture
 
 HERE = capture.HERE
 CORE = HERE / 'core_set.json'
+LANES = HERE / 'lane_set.json'
 PLUGIN = HERE / 'coverage.c'
 # One full turn of the rotating eighth. After it the set must come from a new recording.
 MAX_AGE = 8
@@ -79,14 +80,18 @@ def some(names):
     return ', '.join(names[:6]) + (f' and {len(names) - 6} more' if len(names) > 6 else '')
 
 
+def aged(chosen, step):
+    if step is not None and step < chosen['step']:
+        return [f"derived at step {chosen['step']}, after step {step}"]
+    if step is not None and step - chosen['step'] > MAX_AGE:
+        return [f"derived at step {chosen['step']}, more than {MAX_AGE} steps before step {step}"]
+    return []
+
+
 def problems(core, index, step=None, declared=None):
     """Why this core set cannot be used for a step. Empty when it can."""
     declared = declared or suite()
-    found = []
-    if step is not None and step < core['step']:
-        found.append(f"derived at step {core['step']}, after step {step}")
-    if step is not None and step - core['step'] > MAX_AGE:
-        found.append(f"derived at step {core['step']}, more than {MAX_AGE} steps before step {step}")
+    found = aged(core, step)
     now = matrix(index, declared)
     changed = sorted(g for g in now.keys() | core['groups'].keys() if now.get(g) != core['groups'].get(g))
     if changed:
@@ -106,6 +111,91 @@ def load(index, step):
         raise ValueError('core set refused: ' + '. '.join(found) +
                          '. Derive it again (README, "Coverage core set") or force the full matrix with --full REASON')
     return core['cases']
+
+
+# Cases of the supplement families. They run beside the core set.
+
+def families(index):
+    """Digest of the cases of each supplement family."""
+    return {name: digest(sorted(cases)) for name, cases in sorted(index.items()) if name.endswith('/')}
+
+
+def lane_problems(lanes, index, step=None):
+    """Why this lane set cannot be used for a step. Empty when it can."""
+    found = aged(lanes, step)
+    now = families(index)
+    changed = sorted(f for f in now.keys() | lanes['families'].keys() if now.get(f) != lanes['families'].get(f))
+    if changed:
+        found.append(f'supplement families changed: {some(changed)}')
+    names = set().union(*(cases for g, cases in index.items() if g.endswith('/')))
+    if gone := sorted(set(lanes['cases']) - names):
+        found.append(f'undeclared cases: {some(gone)}')
+    if absent := sorted(f for f in lanes['recorded'] if not any(n.startswith(f) for n in lanes['cases'])):
+        found.append(f'recorded families without a case: {some(absent)}')
+    return found
+
+
+def load_lanes(index, step):
+    lanes = json.loads(LANES.read_text())
+    if found := lane_problems(lanes, index, step):
+        raise ValueError('lane set refused: ' + '. '.join(found) +
+                         '. Derive it again (README, "Lane cases") or force the full matrix with --full REASON')
+    return lanes['cases']
+
+
+def choose_lanes(reached, known):
+    """Greedy cover of the functions that no capture.py case executes. Returns each case with its gain."""
+    left = set().union(*reached.values()) - known
+    picked = {}
+    while left:
+        name = max(sorted(reached), key=lambda n: len(reached[n] & left))
+        picked[name] = len(reached[name] & left)
+        left -= reached[name]
+    return picked
+
+
+def derive_lanes(args):
+    """The runs of one case can use several images, so functions are compared by name."""
+    from select_cases import inventory
+    index = inventory()
+    names = set().union(*(cases for g, cases in index.items() if g.endswith('/')))
+    find, title = {}, {}
+    for elf in args.elf:
+        table = functions(elf)
+        find[capture.sha(elf)] = finder(table)
+        title[capture.sha(elf)] = {address: clean(name) for address, (_, name) in table.items()}
+    ordinary = set(title[capture.sha(args.elf[0])].values())
+    known, reached, runs = set(), defaultdict(set), Counter()
+    for row in read_records(args.records).values():
+        elf = row['image']['firmware.elf']
+        if elf not in find:
+            raise ValueError(f'No --elf for the image of {row["case"]}')
+        code = {title[elf][address] for address in find[elf](marks(row))}
+        case = re.sub(r'\+\d+$', '', row['case'])
+        if '/' not in case:
+            known |= code
+            runs['capture.py'] += 1
+        elif case in names:
+            reached[case] |= code & ordinary
+        else:
+            raise ValueError(f'Undeclared case: {case}')
+    if not known or not reached:
+        raise ValueError('Pass the records of the capture.py matrix and of the supplement cases')
+    recorded = Counter(name.split('/')[0] + '/' for name in reached)
+    if partly := [f for f in sorted(recorded) if index[f] - reached.keys()]:
+        print('Recorded in part:', *partly)
+    picked = choose_lanes(reached, known)
+    for family in recorded:
+        if not any(name.startswith(family) for name in picked):
+            picked[min(name for name in reached if name.startswith(family))] = 0
+    lanes = dict(step=args.step, revision=args.revision, image=image(args.elf[0]),
+                 functions=len(set().union(*reached.values()) - known),
+                 recorded=dict(sorted(recorded.items())), families=families(index), cases=picked)
+    if found := lane_problems(lanes, index, args.step):
+        raise ValueError(f'Derived set is not usable: {found}')
+    capture.save(args.out, lanes)
+    print(f'{len(picked)} of {len(reached)} cases reach {lanes["functions"]} functions that none of '
+          f'{runs["capture.py"]} capture.py cases executes')
 
 
 # Recording
@@ -752,6 +842,12 @@ def main():
     d.add_argument('--step', type=int, required=True)
     d.add_argument('--revision', required=True)
     d.add_argument('--out', type=Path, default=CORE)
+    n = add('derive-lanes', derive_lanes, 'Derive the lane set from the records of supplement cases and of the matrix.')
+    n.add_argument('records', type=Path, nargs='+', help='records of the capture.py matrix and of `attach --label CASE`')
+    n.add_argument('--elf', type=Path, action='append', required=True, help='each recorded image, the ui_oracle image first')
+    n.add_argument('--step', type=int, required=True)
+    n.add_argument('--revision', required=True)
+    n.add_argument('--out', type=Path, default=LANES)
     u = add('unreached', unreached, 'List functions with a changed source line that no recorded case executes.')
     u.add_argument('parent', help='parent commit')
     u.add_argument('candidate', help='commit of the candidate image')

@@ -24,7 +24,7 @@ LADDER = ((1, 1), (3, 3), (6, 3))  # readings of the parent and the candidate
 NETWORK = ('wf-', 'settings-tap', 'prompt', 'wifi', 'fixture-wifi', 'transfer', 'calibre',
            'hotspot', 'ota', 'font-download', 'plugins', 'plugin-', 'opds', 'koreader',
            'reader-sync', 'clock')
-NETWORK_FAMILIES = ('web', 'opds', 'clock', 'plugin')
+NETWORK_FAMILIES = ('web', 'opds', 'clock', 'plugin', 'complete')
 
 
 def is_network(case):

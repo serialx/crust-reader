@@ -321,11 +321,13 @@ accept it by name in the hand-back.
 Invalid revisions, steps and review arguments fail, and so does a core plan
 whose set is old or does not match the matrix.
 
-The four sections are disjoint. Run every ID once with all required
+The five sections are disjoint. Run every ID once with all required
 observations and repeats. Under `full`, reachable contains everything
-outside the guards and the core and slice sections are empty. Otherwise the
+outside the guards and the core, lane and slice sections are empty. Otherwise the
 slice rotates through the remainder over eight steps. The selector plans
 coverage. Reconcile actual results against the plan before clearing a step.
+A line `# runner: SCRIPT for the next N` names the script that captures the next
+N IDs. IDs without such a line belong to `capture.py`.
 
 - For unprefixed IDs use [capture and compare](#capture-and-compare).
   For example, `x3-o0-d0-transfer-t4` means
@@ -361,7 +363,7 @@ in order and the progress, recent and state files. Web checks aborted PUT
 cleanup, chunked PUT and POST refusal and file absence. Keep the original
 pair when an exit varies.
 
-Other prefixed IDs refer to the integration runners. For example,
+Other prefixed IDs refer to the [integration kit](#lane-cases). For example,
 `wake/x4-o0-d0-key-epub` selects manual EPUB restart on X4 normal,
 `update/x3-o0-d1-recovery` selects inverted X3 recovery and
 `web/x4-calibre-split5` names a particular split-request workload.
@@ -390,7 +392,7 @@ had 501 of 1,893 cases and 22 % of the recorded time.
 combination of theme, orientation, polarity and data, and no other code block,
 can pass a step. “Executed” means that QEMU translated the instruction to run
 it. It does not mean that a check looked at the result. The prefixed supplement
-families are not in the recording and so not in the set. Release and RC
+families have their own short list, the [lane cases](#lane-cases). Release and RC
 qualification runs the full matrix.
 
 **Record and derive.** Use the image of the last confirmed step. The recording
@@ -456,6 +458,49 @@ The list has limits.
   the image is not listed either.
 - Only lines in Git count. A change of a build flag, a generated file, a constant
   table or the compiler can change code without a line in this list.
+
+### Lane cases
+
+The prefixed supplement families (launch, update, sleep, wake, web and the
+others) are captured by other runners, so the core set cannot hold them.
+[lane_set.json](lane_set.json) lists the 47 supplement cases that a `core` plan
+runs as its `lane` section. They were chosen from one recording of all
+supplement families on the image of step 38. Together with that step's
+capture.py cases they execute every function that the whole recording executed.
+The file keeps the functions that each case adds and a digest of each family.
+
+**What is weaker.** The list counts functions once, not three times, and no code
+blocks. It does not replace a supplement family that the change affects: name
+that family with `--include`. A family that the recording did not contain has no
+lane case; the selector still prints it as `supplement, in part`.
+
+**Runners.** The selector prints the runner of each case.
+
+| Cases | Runner |
+| --- | --- |
+| `timeout/`, `web/x3-transfer-abort-chunk`, `wake/x4-o0-d0-auto-xtc` | [guard_pair.py](guard_pair.py) |
+| `opds/` without `-search` | [opds_download.py](opds_download.py) |
+| all others | `lanes.py` of the integration kit |
+
+The kit is not in the repository. It is in `/tmp/crust/keep/lane-kit` on the
+coordinator's machine, and its README has the commands. It needs two more images
+of the same commit: one with a probe that takes the panel log out of sleep, and
+one whose plugin hub, clock server and update server are on the loopback network.
+
+**Derive again.** Record each supplement case with `attach` and give it the case
+ID as its label. Record the capture.py cases of the same commit too. A case that
+runs on another image needs the ELF of that image. Name the `ui_oracle` ELF first.
+
+```sh
+python3 test/ui_screens/core_set.py attach --emulator-identity EMULATOR_JSON --records LANES \
+  --label launch/x3-o0-d0-about -- KIT/lanes.py launch/x3-o0-d0-about ...
+python3 test/ui_screens/core_set.py derive-lanes RECORDS LANES --elf UI/firmware.elf SLEEP/firmware.elf \
+  LOOP/firmware.elf --step 47 --revision COMMIT
+```
+
+The selector refuses the list when it is more than eight steps old, when a
+supplement family has other cases than before, or when a listed case is gone.
+`test_core_set.py` checks the same without the age. Never edit the list by hand.
 
 ### Build inputs and exclusions
 

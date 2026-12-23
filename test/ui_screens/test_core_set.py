@@ -93,6 +93,80 @@ class CheckedInSet(unittest.TestCase):
                 core_set.load(self.index, core['step'])
 
 
+class LaneSet(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.lanes = json.loads(core_set.LANES.read_text())
+        cls.index = select_cases.inventory()
+
+    def test_set_matches_the_current_families(self):
+        """Drift test. After a change of a family run `core_set.py derive-lanes` again (README, Lane cases)."""
+        self.assertEqual(core_set.lane_problems(self.lanes, self.index), [])
+        self.assertEqual(sum(self.lanes['cases'].values()), self.lanes['functions'])
+        for family, count in self.lanes['recorded'].items():
+            self.assertLessEqual(count, len(self.index[family]))
+
+    def test_changed_families_and_age_are_refused(self):
+        step = self.lanes['step']
+        self.assertEqual(core_set.lane_problems(self.lanes, self.index, step + core_set.MAX_AGE), [])
+        name = next(iter(self.lanes['cases']))
+        family = name.split('/')[0] + '/'
+        fewer = dict(self.index, **{family: self.index[family] - {name}})
+        rest = {n: g for n, g in self.lanes['cases'].items() if not n.startswith(family)}
+        for text, lanes, index, at in [
+                ('more than 8 steps', self.lanes, self.index, step + core_set.MAX_AGE + 1),
+                ('after step', self.lanes, self.index, step - 1),
+                (f'families changed: {family}', self.lanes, fewer, step),
+                (f'undeclared cases: {name}', self.lanes, fewer, step),
+                ('families changed: new/', self.lanes, dict(self.index, **{'new/': {'new/x3'}}), step),
+                (f'without a case: {family}', dict(self.lanes, cases=rest), self.index, step)]:
+            found = core_set.lane_problems(lanes, index, at)
+            self.assertTrue(any(text in p for p in found), (text, found))
+
+    def test_derive_adds_what_the_matrix_does_not_execute(self):
+        A, B, C = core_set.FLASH, core_set.FLASH + 0x20, core_set.IRAM
+        # The second image has the same functions in another order and one that the first image lacks.
+        tables = {b'ui': {A: (32, 'a'), B: (32, 'b'), C: (32, 'c')}, b'clock': {A: (32, 'c'), B: (32, 'a'), C: (32, 'd')}}
+        index = {'files': {'x3-o0-d0-files'}, 'clock/': {'clock/one', 'clock/two'}, 'web/': {'web/one', 'web/two'}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in tables:
+                (root / name.decode()).mkdir()
+                (root / name.decode() / 'firmware.elf').write_bytes(name)
+                (root / name.decode() / 'firmware.bin').write_bytes(name)
+
+            def write(case, image, *code):
+                (root / (case.replace('/', '+') + '.json')).write_text(json.dumps(dict(
+                    case=case, image=core_set.image(root / image), marks=packed(mask(*code)))))
+            write('x3-o0-d0-files', 'ui', A)
+            write('web/one+0', 'ui', A)
+            write('web/one+1', 'ui', B)
+            write('web/two+0', 'ui', B, C)
+            write('clock/one+0', 'clock', A, C)
+            write('clock/two+0', 'clock', B)
+            args = core_set.argparse.Namespace(records=[root], elf=[root / 'ui/firmware.elf', root / 'clock/firmware.elf'],
+                                               step=40, revision='r', out=root / 'lanes')
+
+            def derive():
+                with patch.object(core_set, 'functions', side_effect=lambda elf: tables[elf.read_bytes()]), \
+                        patch.object(select_cases, 'inventory', return_value=index), redirect_stdout(io.StringIO()):
+                    core_set.derive_lanes(args)
+            # `web/two` reaches both functions. Each recorded family still keeps one case.
+            derive()
+            self.assertEqual(json.loads(args.out.read_text())['cases'], {'web/two': 2, 'clock/one': 0})
+            write('web/two+0', 'ui', B)
+            derive()
+            lanes = json.loads(args.out.read_text())
+            self.assertEqual((lanes['cases'], lanes['functions']), ({'clock/one': 1, 'web/one': 1}, 2))
+            self.assertEqual(lanes['recorded'], {'clock/': 2, 'web/': 2})
+            write('web/three+0', 'ui', B)
+            with self.assertRaisesRegex(ValueError, 'Undeclared case: web/three'):
+                derive()
+            args.elf.pop()
+            with self.assertRaisesRegex(ValueError, 'No --elf for the image of clock/one'):
+                derive()
+
+
 class Derivation(unittest.TestCase):
     # Three functions of 32 bytes. The last is in internal RAM.
     A, B, C = core_set.FLASH, core_set.FLASH + 0x20, core_set.IRAM

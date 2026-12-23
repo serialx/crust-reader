@@ -1,9 +1,11 @@
 """Host tests for planning and the three integration regression witnesses."""
 import hashlib
+import io
 import json
 import subprocess
 import sys
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import patch
 
 import core_set
@@ -28,7 +30,7 @@ class SelectionTests(unittest.TestCase):
         self.assertTrue(all(self.guards.values()))
         self.assertTrue(self.guards.keys() <= self.all)
         self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 1 - REPEATS)
-        for family, count in [('launch/', 142), ('update/', 312), ('sleep/', 152), ('wake/', 216)]:
+        for family, count in [('launch/', 150), ('complete/', 4), ('update/', 312), ('sleep/', 152), ('wake/', 216)]:
             self.assertEqual(len(self.index[family]), count)
         for orientation in range(4):
             self.assertTrue(any(f'-o{orientation}-' in n for n in self.guards))
@@ -57,6 +59,7 @@ class SelectionTests(unittest.TestCase):
 
     def test_unknown_reach_runs_the_core_set(self):
         core = json.loads(core_set.CORE.read_text())
+        lanes = json.loads(core_set.LANES.read_text())['cases']
         step = core['step'] + 1
         for maps, reason in [([{}, {}], 'unknown reach'), ([None, {'f': []}], 'coverage map unavailable'),
                              ([{'f': ['obsolete']}, {}], 'unavailable group: obsolete'),
@@ -67,7 +70,8 @@ class SelectionTests(unittest.TestCase):
                 self.assertIn(reason, why)
                 names = [n for part in parts.values() for n in part]
                 self.assertEqual(len(names), len(set(names)))
-                self.assertTrue(set(core['cases']) | self.guards.keys() <= set(names))
+                self.assertTrue(set(core['cases']) | lanes.keys() | self.guards.keys() <= set(names))
+                self.assertEqual(set(parts['lane']), lanes.keys() - self.guards.keys())
                 self.assertTrue({n for n in self.all if plan.bucket(n) == step % 8} <= set(names))
                 self.assertLess(len(names), len(self.all))
         # Each group of a changed file that runs only in part is reported, with its supplements.
@@ -97,11 +101,15 @@ class SelectionTests(unittest.TestCase):
             mode, why, parts, partial = plan.select({'f'}, maps, 3, full='RC')
             self.assertEqual((mode, why, partial), ('full', 'RC', {}))
             self.assertEqual(set(parts['reachable']) | set(parts['guard']), self.all)
-            self.assertFalse(parts['slice'] or parts['core'])
+            self.assertFalse(parts['slice'] or parts['core'] or parts['lane'])
 
     def test_old_core_set_is_refused_but_full_still_works(self):
         step = json.loads(core_set.CORE.read_text())['step'] + core_set.MAX_AGE + 1
         with self.assertRaisesRegex(ValueError, 'core set refused: derived at step .*--full REASON'):
+            plan.select({'f'}, [{}, {}], step)
+        step = json.loads(core_set.LANES.read_text())['step'] + core_set.MAX_AGE + 1
+        with patch.object(core_set, 'load', return_value=[]), \
+                self.assertRaisesRegex(ValueError, 'lane set refused: derived at step .*--full REASON'):
             plan.select({'f'}, [{}, {}], step)
         self.assertEqual(plan.select({'f'}, [{}, {}], step, full='RC')[0], 'full')
 
@@ -118,6 +126,29 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(parts['slice'], expected)
             seen.update(parts['slice'])
         self.assertEqual(seen, self.all - self.guards.keys())
+
+    def test_plan_names_the_runner_of_each_prefixed_case(self):
+        step = json.loads(core_set.CORE.read_text())['step']
+        out = io.StringIO()
+        with patch.object(sys, 'argv', ['select_cases.py', 'HEAD', 'HEAD', str(step), '--include', 'opds/']), \
+                patch.object(plan, 'git', side_effect=lambda command, *_: 'f\0' if command == 'diff' else '{}'), \
+                patch.object(plan, 'coverage', return_value={}), redirect_stdout(out):
+            plan.main()
+        script, left, seen = None, 0, {}
+        for line in out.getvalue().splitlines():
+            if line.startswith('# runner: '):
+                self.assertEqual(left, 0)
+                script, _, count = line.removeprefix('# runner: ').partition(' for the next ')
+                left = int(count)
+            elif not line.startswith(('#', '[', 'core ')):
+                seen[line] = script if left else 'capture.py'
+                left = max(left - 1, 0)
+        self.assertEqual(seen, {name: plan.runner(name) for name in seen})
+        self.assertTrue(json.loads(core_set.LANES.read_text())['cases'].keys() <= seen.keys())
+        for name, script in [('opds/x3-o0-d0-sign-in', 'opds_download.py'), ('opds/x3-o0-d0-search', plan.KIT),
+                             ('web/x3-transfer-abort-chunk', 'guard_pair.py'), ('wake/x3-o0-d0-vcom0', plan.KIT),
+                             ('x3-o0-d0-files', 'capture.py')]:
+            self.assertEqual(plan.runner(name), script)
 
     def test_cli_failures(self):
         for rev, step in [('no-such-cut2-revision', '1'), ('HEAD', '-1'), ('HEAD', 'oops')]:

@@ -176,7 +176,7 @@ def frame(edit):
         "size_t ListBandPresentation::planBytes(", "uint32_t ListBandPresentation::feed(")]
     parts.insert(5, definition(listing, "struct ListBandPresentation::Frozen {") + ";")
     parts += [definition(listing, f"bool ListBandPresentation::{name}(") for name in METHODS]
-    return "\n".join(parts) + "\n"
+    return replace_once("\n".join(parts), "makeUniqueNoThrow<OwnedPlan[]>(length)", "planSlots<OwnedPlan[]>(length)") + "\n"
 
 
 def extract(work, edits):

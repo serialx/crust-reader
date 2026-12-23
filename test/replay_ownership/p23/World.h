@@ -59,6 +59,8 @@ struct Counts {
   uint32_t deny, decode, hints, raster, popup, install, frame, upload, measure;
 };
 inline Counts counts;
+// The size to record for the next allocation, when the host size depends on the C++ ABI.
+inline size_t recorded = 0;
 inline bool fails(uint32_t& count, uint32_t at, uint32_t length = 1) {
   ++count;
   return at && count >= at && count < at + length;

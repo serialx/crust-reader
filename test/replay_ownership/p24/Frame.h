@@ -65,6 +65,14 @@ Rect BaseTheme::paintPopupProgress(const GfxRenderer& r, const Rect& box, int va
   return box;
 }
 
+// The element count before a new[] block takes 8 bytes on Linux and 16 on Apple arm64.
+// Record the size of the C3: a 4-byte count and 4-byte pointers.
+template <class Plans>
+std::unique_ptr<Plans> planSlots(unsigned length) {
+  recorded = 4 + 4 * length;
+  return makeUniqueNoThrow<Plans>(length);
+}
+
 // The viewer has no option popup, saved dialog, header or chapter cut.
 class OptionPopup {
  public:

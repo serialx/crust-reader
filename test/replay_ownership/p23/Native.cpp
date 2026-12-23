@@ -14,7 +14,9 @@ static unsigned held() {
   return count;
 }
 void* operator new(size_t bytes, const std::nothrow_t&) noexcept {
-  trace << " new " << bytes;
+  const size_t shown = recorded ? recorded : bytes;
+  recorded = 0;
+  trace << " new " << shown;
   if (fails(counts.deny, script.deny, script.denials)) {
     trace << " denied";
     return nullptr;
@@ -24,7 +26,7 @@ void* operator new(size_t bytes, const std::nothrow_t&) noexcept {
   memset(data, 0xa5, bytes);
   for (auto& block : blocks) {
     if (block.data) continue;
-    block = {data, bytes};
+    block = {data, shown};
     return data;
   }
   std::abort();

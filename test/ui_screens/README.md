@@ -856,6 +856,32 @@ Packet arrival depends on the host. Each run has its own port, QMP socket
 and NAT, so several cancel runs can go on at the same time.
 Incoming clients and NTP do not use the guest's outgoing HTTP connection.
 
+### Plugin toasts after a join and before sleep
+
+`plugin_toast.py` installs two synthetic plugins with queued events and
+draws their toasts over the Wi-Fi picker, Transfer, manual sync and every
+kind of screen that can go to sleep. It opens each screen with the steps and
+fixture of a group in `screens.json`. The table `CASES` names the group, the
+activity that must be on top, and how the drain starts.
+
+```sh
+python3 test/ui_screens/plugin_toast.py --build .pio/ui/ui_oracle \
+  --emulator-identity EMULATOR_JSON --out OUT --slot 1 --cases sleep-home
+```
+
+A run fails unless each delivered line caused one refresh before the next
+request left. Compare two builds by `result.json`: `calls`, `shots`,
+`controller`, `triggers`, `transactions` and `wire_sha256` must be equal, and
+`events` must have the same order. Key presses are paced by the host, so
+compare the guest times inside one drain, not from boot. Heap readings follow
+the [network heap rule](../../.agents/rules/testing-debugging.md#network-heap-comparisons).
+
+`--variants failed` rejects one request, `refused` lets the popup fail as if
+memory was short, and `retry` rejects the drain in the picker so that Transfer
+or manual sync delivers the lines. A fixture reply takes one guest millisecond
+and all other traffic is blocked. On X4 the script makes the battery reading
+fail, because the emulated 0% would skip the join before sleep.
+
 ## Special fixtures
 
 All books, dictionary definitions, plugin help, BMP patterns, and settings are

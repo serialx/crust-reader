@@ -35,7 +35,20 @@ detach
 quit'''
 
 
-def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault, *, env=None, grid=False):
+def return_false(functions):
+    """GDB commands that make these guest functions return false: li a0,0 and ret (RVC)."""
+    return ''.join(f'''set $code = (unsigned short *)&{name}
+set $code[0] = 0x4501
+set $code[1] = 0x8082
+if $code[0] != 0x4501 || $code[1] != 0x8082
+    quit 1
+end
+echo Denied {name}\\n
+''' for name in functions)
+
+
+def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault, *, env=None, grid=False, denied=()):
+    """denied names C functions or mangled symbols that return false from this breakpoint on."""
     with tempfile.TemporaryDirectory(prefix='ui-oracle-gdb-') as temporary:
         socket = Path(temporary) / 'qemu.sock'
         cmd += ['--qemu-arg=-gdb', '--qemu-arg=unix:' + str(socket) + ',server=on,wait=off']
@@ -113,11 +126,16 @@ disable 1
 {finish}
 end
 continue'''
+        elif fault is None and denied:
+            script = case / 'denied.gdb'
+            commands = 'hbreak *xp_app_loop\ncontinue\ndetach\nquit'
         elif fault is None and grid:
             script = case / 'grid.gdb'
             commands = 'detach'
         else:
             raise ValueError(f'Unknown emulator breakpoint: {fault}')
+        if denied:
+            commands = ('set language c\n' + return_false(denied) + 'detach').join(commands.rsplit('detach', 1))
         if grid:
             # A C3 discards a saved 4 during load. Restore it only in guest RAM,
             # just before boot reload, so setTheme itself must handle fallback.

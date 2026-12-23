@@ -1,0 +1,102 @@
+"""Host checks for the plugin toast cases and their order check."""
+import copy
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock
+
+import fault
+import plugin_toast as toast
+
+ALPHA, BETA, DOWNLOAD = '/alpha/{event.n}', '/beta/{event.n}', 'displayBuffer mode=2'
+
+
+def result(variant='all', case='sleep-home', activity='Home'):
+    """Three pictures, then one refresh per delivered request."""
+    painted = 0 if variant == 'refused' else 1
+    calls, count, events = [], 3, [[1, 'activity', 'Entering activity: Boot'], [2, 'activity', 'Exiting activity: Boot'],
+                                   [2, 'activity', 'Entering activity: ' + activity]]
+    events += [[None, 'refresh', DOWNLOAD]] * 3
+    for path in toast.expected_calls('sleep', variant, 0):
+        if path.startswith('/beta') and not any('alpha: drained' in e[2] for e in events):
+            events.append([9, 'plugin', 'alpha: drained (stalled=0)'])
+        calls.append([path, count])
+        shown = 0 if variant == 'failed' and path == '/alpha/2' else painted
+        events += [[None, 'refresh', DOWNLOAD]] * shown
+        count += shown
+    events.append([10, 'plugin', 'beta: drained (stalled=0)'])
+    return dict(case=case, variant=variant, machine='x3', calls=calls, events=events)
+
+
+class ToastTests(unittest.TestCase):
+    def check(self, value, activity='Home'):
+        toast.check(value, activity, 'sleep', 0)
+
+    def test_one_toast_per_delivered_line(self):
+        for variant in ('all', 'failed', 'refused'):
+            with self.subTest(variant=variant):
+                self.check(result(variant))
+
+    def test_a_late_or_missing_toast_fails(self):
+        late = result()
+        late['calls'][1][1] -= 1  # The second request left before the first toast.
+        missing = result()
+        missing['events'].pop(-2)
+        double = result('refused')
+        double['events'].insert(-1, [None, 'refresh', DOWNLOAD])
+        for value in (late, missing, double):
+            with self.assertRaisesRegex(RuntimeError, 'refreshes after'):
+                self.check(value)
+
+    def test_wrong_request_or_screen_fails(self):
+        value = result()
+        lost = copy.deepcopy(value)
+        lost['calls'].pop()
+        with self.assertRaisesRegex(RuntimeError, 'requests'):
+            self.check(lost)
+        with self.assertRaisesRegex(RuntimeError, 'ran over'):
+            self.check(value, 'Details')
+
+    def test_queues_and_silent_address(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for silent in (False, True):
+                made = toast.plugins(Path(tmp) / str(silent), 18080, silent)
+                for (folder, _), host, lines in zip(made, ('10.0.2.9' if silent else '10.0.2.2', '10.0.2.2'), (2, 1)):
+                    device = json.loads((folder / 'device.json').read_text())
+                    self.assertEqual(device['events']['sleep.enter']['request']['url'],
+                                     f'http://{host}:18080/{folder.name}/{{event.n}}')
+                    self.assertEqual(len((folder / 'events.jsonl').read_text().splitlines()), lines)
+
+    def test_every_case_names_a_real_group(self):
+        groups = {g['id']: g for g in json.loads((toast.HERE / 'screens.json').read_text())['groups']}
+        for name, (group, count, _, trigger) in toast.CASES.items():
+            with self.subTest(case=name):
+                self.assertLessEqual(count, len(groups[group]['screens']))
+                for machine in ('x3', 'x4'):
+                    lines = toast.steps(groups[group], count, trigger, 'all', machine)
+                    self.assertIn('wait-log:\\[PEVT\\] beta: drained', lines)
+                    self.assertEqual(any(line.startswith('press:power') for line in lines), trigger.endswith('sleep'))
+
+
+class DeniedTests(unittest.TestCase):
+    def test_denied_functions_are_patched_before_the_guest_runs_on(self):
+        for name in (None, 'panic-reset', 'wifi-scan'):
+            with self.subTest(fault=name), tempfile.TemporaryDirectory() as tmp:
+                case, script = Path(tmp), None
+                popen = Mock(side_effect=RuntimeError('stop'))
+                original, fault.subprocess.Popen = fault.subprocess.Popen, popen
+                try:
+                    with self.assertRaisesRegex(RuntimeError, 'stop'):
+                        fault.run_with_breakpoint([], case, case, Mock(), Mock(), 'gdb', name, denied=['first', 'second'])
+                finally:
+                    fault.subprocess.Popen = original
+                script, = case.glob('*.gdb')
+                text = script.read_text()
+                order = [text.index('&first'), text.index('&second'), text.rindex('detach')]
+                self.assertEqual(order, sorted(order))
+                self.assertEqual(text.count('0x8082\n'), 2 + 2)
+
+
+if __name__ == '__main__':
+    unittest.main()

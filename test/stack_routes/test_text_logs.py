@@ -34,15 +34,19 @@ class TextLogs(unittest.TestCase):
         frames = {n: size for n, (size, _) in calls.items()}
         functions = {n: dict(frame=size) for n, size in frames.items()}
         functions[logs.LOG] = dict(frame=96)
+        functions[logs.OPEN_LINE] = dict(frame=48)
         direct = {n: set(children) for n, (_, children) in calls.items()}
-        direct[logs.LOG] = set()
-        roots = {logs.LOG: dict(returning=dict(bytes=2464))}
+        direct[logs.LOG] = direct[logs.OPEN_LINE] = set()
+        roots = {logs.LOG: dict(returning=dict(bytes=2464)), logs.OPEN: dict(returning=dict(bytes=2600))}
         logger = {logs.LOG: (96, [logs.FINISH, "format", logs.ANON + "immediateLog(x)"]), "format": (180, []),
                   logs.FINISH: (32, ["commit", *logs.WRITERS]), "commit": (80, []),
-                  logs.WRITERS[0]: (1100, []), logs.WRITERS[1]: (500, []), logs.ANON + "immediateLog(x)": (900, [])}
+                  logs.WRITERS[0]: (1100, []), logs.WRITERS[1]: (500, []), logs.ANON + "immediateLog(x)": (900, []),
+                  logs.OPEN_LINE: (48, [logs.FINISH, "format", logs.ANON + "immediateReadOpenFailure(x)"]),
+                  logs.ANON + "immediateReadOpenFailure(x)": (900, []), "volume": (150, []),
+                  logs.OPEN: (64, ["volume", logs.OPEN_LINE])}
         physical = [*physical, *(dict(name=n, frame=f, callees=c, shared_capsule=None)
                                  for n, (f, c) in logger.items())]
-        return logs.Walk(functions, direct, blocks or {n: "" for n in functions}, dict(traces),
+        return logs.Walk(functions, direct, blocks or dict.fromkeys(functions, ""), dict(traces),
                          dict(functions=list(physical), roots=roots), 1232, text, self.root)
 
     def site(self, name):
@@ -59,6 +63,10 @@ class TextLogs(unittest.TestCase):
         for line, cost in (("Face %d: %s\n", 276), ("%5.1f ms\n", 2464), (None, 2464)):
             with self.subTest(line=line):
                 self.assertEqual(self.walk(calls, text=lambda _: line, blocks=blocks).total(DRAW), 100 + cost)
+
+    def test_a_failed_font_open_stores_its_line(self):
+        walk = self.walk({DRAW: (100, [logs.OPEN]), logs.OPEN: (64, [])})
+        self.assertEqual(walk.total(DRAW), 100 + 64 + 48 + 180)
 
     def test_a_direct_line_needs_the_headroom_rule(self):
         calls = {DRAW: (100, [logs.LOG])}

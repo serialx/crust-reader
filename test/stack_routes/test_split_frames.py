@@ -50,6 +50,19 @@ class SplitFrames(unittest.TestCase):
         self.assertEqual(self.rebind(["open", start, release], calls=calls), ["open", begin, fail, release])
         self.assertEqual(self.edges, [("open", begin), (begin, fail), (fail, release)])
 
+    def test_font_open_leaves_the_sdk_wrapper(self):
+        recorded = [split.FONT_FILE, *split.WRAPPED, "volume"]
+        calls = {split.FONT_FILE: [split.FONT_OPEN], split.FONT_OPEN: ["volume"], "volume": []}
+        self.assertEqual(self.rebind(recorded, calls=calls), [split.FONT_FILE, split.FONT_OPEN, "volume"])
+        self.assertEqual(self.edges, [(split.FONT_FILE, split.FONT_OPEN), (split.FONT_OPEN, "volume")])
+        self.assertEqual(self.rebind(recorded[:2], calls=calls), [split.FONT_FILE, split.FONT_OPEN])
+        # Other callers of the wrapper keep their route.
+        self.edges.clear()
+        calls = {split.FONT_FILE: [split.WRAPPED[0]], split.WRAPPED[0]: [split.WRAPPED[1]], split.WRAPPED[1]: ["volume"],
+                 "volume": []}
+        self.assertEqual(self.rebind(recorded, calls=calls), recorded)
+        self.assertEqual(self.edges, [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -153,6 +153,8 @@ FORMAT = re.compile(r"%(?:%|[-0]*\d*(?:\.\d+)?(?:l|z)?[duxX]|-?\d*(?:\.(?:\d+|\*
 # LogHeadroom.h leaves this much below it. Otherwise it queues the line, and a
 # later line or drainLogs() writes it from a shallower call.
 FINISH = ANON + "finishLine(char const*)"
+OPEN = "HalStorage::openFontFile(char const*, HalFile&)"
+OPEN_LINE = "logReadOpenFailure(char const*, char const*)"  # The line of a failed font open, with one known format.
 WRITERS = (ANON + "drainOwned()", "vTaskDelay")
 HEADROOM = "lib/Logging/LogHeadroom.h"
 STACKS = dict(loop=16384, render=10240)
@@ -254,15 +256,21 @@ class Walk:
         require("return sp >= base && sp - base >= DrainReserve + reserve;" in text, "Review the logger headroom rule")
         finish = self.physical[FINISH]
         require(set(WRITERS) <= set(finish["callees"]), "Review the logger calls after the headroom check")
-        above = self.frames[LOG] + finish["frame"]
+        above = max(self.frames[LOG], self.frames[OPEN_LINE]) + finish["frame"]
         for task, reserve in (("render", render), ("loop", STACKS["loop"] - gate + 16)):
             # A written line starts above this depth, so its total stays below the ordinary limit.
             peak = STACKS[task] - drain - reserve - above + self.logger
             require(peak <= ORDINARY[task], f"Direct log line on {task} reaches {peak} B")
         stored = finish["frame"] + max(self.physical_tail(c) for c in finish["callees"] if c not in WRITERS)
-        others = [c for c in self.physical[LOG]["callees"]
-                  if c != FINISH and "::immediateLog(" not in c and "::legacyFormat(" not in c]
-        return self.frames[LOG] + max(stored, *map(self.physical_tail, others))
+        # Only a task without its own line uses the immediate functions.
+        skip = "::immediateLog(", "::immediateReadOpenFailure(", "::legacyFormat("
+
+        def cost(n):
+            others = [c for c in self.physical[n]["callees"] if c != FINISH and not any(s in c for s in skip)]
+            return self.frames[n] + max(stored, *map(self.physical_tail, others))
+
+        self.queued_open = cost(OPEN_LINE)
+        return cost(LOG)
 
     def log_cost(self, caller):
         """A registered task formats in its static line, unless a format is unknown."""
@@ -275,7 +283,9 @@ class Walk:
 
     @cache
     def physical_tail(self, n):
-        if n in self.roots:
+        if n == OPEN_LINE:
+            return self.queued_open
+        if n in self.roots and n != OPEN:
             return self.roots[n]["returning"]["bytes"]
         row = self.physical[n]
         if row["shared_capsule"] is not None:

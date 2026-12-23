@@ -35,6 +35,13 @@ SIBLINGS = {
 RENDERER = "::<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct>>"
 PAGE_STEPS = tuple("xp_core::page::render::" + n + RENDERER for n in ("draw_ruby", "decorate", "border"))
 
+# HalStorage.cpp openFontFile() opens the card font without the SDK wrapper,
+# because that wrapper prints its line at once.
+FONT_FILE = "xp_native_sd_file_open"
+WRAPPED = ["HalStorage::openFileForRead(char const*, char const*, HalFile&)",
+           "SDCardManager::openFileForRead(char const*, char const*, FsFile&)"]
+FONT_OPEN = "HalStorage::openFontFile(char const*, HalFile&)"
+
 # audit.py inserts this step before it resolves the decoder's older name.
 DECODED = IMAGE + "decoded_size"
 
@@ -59,6 +66,12 @@ def rebind(routes, by_name, edge, proof):
         i = 1
         while i < len(chain):
             a, b = chain[i - 1], chain[i]
+            if a == FONT_FILE and chain[i:i + 2] == WRAPPED[:len(chain) - i] and linked(a, FONT_OPEN):
+                # A few routes end at the wrapper.
+                chain[i:i + 2] = [FONT_OPEN]
+                proof.setdefault("font open", {})[label] = [edge(*step) for step in zip(chain[i - 1:], chain[i:i + 2])]
+                i += 1
+                continue
             sibling = SIBLINGS.get((a, b))
             if sibling in by_name and not linked(a, b):
                 # Older caller names are resolved, with their own proof, later.

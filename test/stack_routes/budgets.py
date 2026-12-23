@@ -32,8 +32,17 @@ RESERVE = 800
 # The ordinary limits. Each stored replay, corrected text route and combined
 # route is checked under two conditions. The maintainer approved them on
 # 23 Dec 2026 from the corrected audit of text paints.
-IN_MEMORY = dict(loop=7392, render=6112)  # No card font file access and no Indic shaping.
-ALL = dict(loop=8512, render=7360)        # Every condition.
+#
+# In memory leaves out three conditions. ALL charges each of them:
+# 1. a card font file is opened;
+# 2. Indic text is shaped;
+# 3. a page picture is read from the book again, because its pixel cache and
+#    its picture file are both gone (resident_decode.py).
+IN_MEMORY = dict(loop=7392, render=6112)
+ALL = dict(loop=8512, render=7360)
+
+# The function that every read of a picture from the book passes.
+BOOK_PICTURE = "xp_ffi::app::epub::book_owner::queries::image_stream"
 
 # The condition that each named bound was recorded in.
 CONDITIONS = json.loads((Path(__file__).parent / "data/bound-conditions.json").read_text())
@@ -45,6 +54,8 @@ COMBINED = {"d1-transfer-nonselection-noop": 7728}
 
 def condition(chain):
     """Name the condition that the ending of a route needs."""
+    if BOOK_PICTURE in chain:
+        return "picture read from the book again"
     if "xp_native_shape" in chain:
         return "Indic text"
     if any(n.startswith(("HalStorage::", "HalFile::", "xp_native_sd_file")) for n in chain):

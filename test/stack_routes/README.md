@@ -205,12 +205,18 @@ ordinary limits on 23 Dec 2026 from the corrected audit of text paints:
 
 | Condition | Loop | Render |
 | --- | ---: | ---: |
-| No card font file access and no Indic shaping | 7,392 | 6,112 |
+| In memory: none of the three conditions below | 7,392 | 6,112 |
 | All conditions | 8,512 | 7,360 |
 
-The first condition means that every glyph and table is in memory. The second
-one adds a card font file that a paint opens or fails to open, and Indic
-text. The [physical reserve rule](../../.agents/rules/hardware-resources.md#linked-stack-audit)
+In memory, every glyph and table is in memory. The second row adds three
+conditions:
+
+1. **Card font file access.** A paint opens a card font file or fails to open it.
+2. **Indic shaping.** The text needs the shaper.
+3. **A picture read from the book again.** The pixel cache and the picture file
+   of a page picture are both gone, see [Page pictures](#page-pictures).
+
+`condition` in [budgets.py](budgets.py) names the one that a route needs. The [physical reserve rule](../../.agents/rules/hardware-resources.md#linked-stack-audit)
 also requires 2,048 B free on the 16,384 B loop stack and 1,536 B free
 on the 10,240 B render stack, limiting physical render use to 8,704 B.
 
@@ -518,11 +524,9 @@ branch stays. Source premises check this rule.
 `HalStorage::openPageJpeg` and `openPagePicture` open the pictures of a book page
 the same way.
 
-The audit measures each route a second time without font file access and
-without Indic shaping. `replay-resident.json` and `text-paint-resident.json`
+The audit measures each route a second time without the three conditions. `replay-resident.json` and `text-paint-resident.json`
 hold these totals. A recorded text ending is cut before the shaper or the font
-file. Files of pictures stay, because this condition is about fonts only. The
-one exception is a picture that must be read from the book again, see below.
+file. The pixel cache and the picture file of a page stay in this measurement.
 The report checks both measurements against the [ordinary limits](#replay-ceilings).
 
 The replay totals use these endings. For the other recorded routes the audit
@@ -542,9 +546,9 @@ that decoder and reports two chains as `picture_decode`:
 | `picture_file` | The picture file is on the card | Both measurements |
 | `book_file` | The picture file is gone too, so the decoder opens the book and searches it | All conditions only |
 
-`book_file` is 1,712 B deeper than `picture_file`. In memory it would reach
-7,088 B on render, above the limit of 6,112 B. It is not new: the audit did not
-follow this call before.
+`book_file` is the third condition. It is 1,712 B deeper than `picture_file`. In
+memory it would reach 7,088 B on render, above the limit of 6,112 B. It is not
+new: the audit did not follow this call before.
 
 [page_scan.py](page_scan.py) removes one call that cannot happen. A page paint
 that only collects glyphs returns before the picture painter does anything, so

@@ -12,6 +12,7 @@ from current import CHILD_RESULT, DELIVER, POP_RESULT, bind_reader_record, resul
 from overlay_rebind import DIALOG_CREATE, DIALOG_OWNER, dialog_lifetimes, inline_binding
 from budgets import check, KEYBOARD, OVERRUN, replay_alias, replay_budgets
 import replay_owners as owners
+import resident_decode
 from replay_paths import TOAST_CAPTURE
 
 
@@ -116,6 +117,10 @@ class ReplayBudgets(unittest.TestCase):
                          {"render/xp_splash_replay": "card font file opened",
                           "combined/d1-transfer-nonselection-noop": "Indic text"})
         self.assertEqual(budgets.condition(tails[0]["chain"]), "card font in memory")
+        # The third condition wins over the book file that it opens.
+        self.assertEqual(resident_decode.IMAGE_STREAM, budgets.BOOK_PICTURE)
+        self.assertEqual(budgets.condition([budgets.BOOK_PICTURE, "HalStorage::openFileForRead(x)"]),
+                         "picture read from the book again")
 
     def test_named_maximum_cannot_hide_another_caller(self):
         for row in self.rows:

@@ -54,9 +54,9 @@ boards and polarities. These are a separate generation from the original
 
 ## Coverage
 
-The current suite has 194 groups. Clock runs only on X3 because X4 lacks
-the RTC settings entry. The default matrix has 890 board and polarity cases,
-expanding to 1,298 runs and 2,672 screenshots with orientation variants.
+The current suite has 196 groups. Clock runs only on X3 because X4 lacks
+the RTC settings entry. The default matrix has 898 board and polarity cases,
+expanding to 1,306 runs and 2,688 screenshots with orientation variants.
 Historical counts below describe archived generations.
 
 `screens.json` declares each group, settings, fixture, ordered button sequence,
@@ -524,7 +524,7 @@ steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 5,590 runs.
+expands each selected group. Without a group filter it requests 5,630 runs.
 `matrix.py` and `assemble.py` also accept `--themes`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 

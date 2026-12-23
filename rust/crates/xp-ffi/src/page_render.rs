@@ -64,7 +64,7 @@ trait Resources {
 type Observer = unsafe extern "C" fn(*mut c_void, *const textm::draw::Placement, i32, i32);
 // Text of one style is handed to the font scan in batches of this size. The scan
 // adds each codepoint alone, so the size changes only the stack frame.
-const SCAN: usize = 64;
+const SCAN: usize = 32;
 struct Renderer<'a, R: Resources> {
     engine: &'a Engine,
     provider: &'a Provider,
@@ -148,8 +148,16 @@ impl<R: Resources> Renderer<'_, R> {
         }
         !self.slot.is_null()
     }
+    // Every step here can open a font file. Keep the glyph state out of them.
+    // Return the baseline and the small capitals font of a text to paint.
+    #[inline(never)]
     #[optimize(speed)]
-    fn paint_visual(&mut self, t: &Text<'_>, font: i32, visual: &[u8]) {
+    fn prepare_visual(
+        &mut self,
+        t: &Text<'_>,
+        font: i32,
+        visual: &[u8],
+    ) -> Option<(i32, Option<i32>)> {
         let mut baseline = self.ascent(font);
         if font != t.font {
             baseline += (i32::from(self.engine.face(t.font).line_height())
@@ -162,18 +170,38 @@ impl<R: Resources> Renderer<'_, R> {
                 self.record(small, t.style, visual);
             }
             self.record(font, t.style, visual);
-            return;
+            return None;
         }
         unsafe {
             if font != t.font && self.engine.is_sd(font) {
                 #[cfg(feature = "display-uc8253")]
                 if let Some(Recording::Gray(plan)) = self.recording.as_mut() {
                     plan.reject_item();
-                    return;
+                    return None;
                 }
                 self.services
                     .resident(font, t.style, visual.as_ptr(), visual.len());
             }
+        }
+        Some((baseline, small))
+    }
+    #[inline(always)]
+    fn paint_visual(&mut self, t: &Text<'_>, font: i32, visual: &[u8]) {
+        if let Some((baseline, small)) = self.prepare_visual(t, font, visual) {
+            self.paint_glyphs(t, font, visual, baseline, small);
+        }
+    }
+    #[inline(never)]
+    #[optimize(speed)]
+    fn paint_glyphs(
+        &mut self,
+        t: &Text<'_>,
+        font: i32,
+        visual: &[u8],
+        baseline: i32,
+        small: Option<i32>,
+    ) {
+        unsafe {
             let mut companion = small.and_then(|id| {
                 if !self.select(id, t.style) {
                     return None;
@@ -586,7 +614,7 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
 unsafe fn render<R: Resources>(
     arena: *const u8,
     len: usize,
-    provider: *const Provider,
+    engine: &Engine,
     services: *const R,
     paint: *mut GlyphPaint,
     font: i32,
@@ -606,11 +634,9 @@ unsafe fn render<R: Resources>(
         2 => Mode::Placeholders,
         _ => return 1,
     };
-    // Keep one font cache for the traversal, including calls into the SD and image paths.
-    let engine = Engine::new(*provider);
     let mut renderer = Renderer {
-        engine: &engine,
-        provider: &*provider,
+        engine,
+        provider: engine.provider(),
         services: &*services,
         paint,
         slot: ptr::null(),

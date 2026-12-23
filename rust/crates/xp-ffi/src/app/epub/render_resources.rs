@@ -97,18 +97,23 @@ impl<'a> PageFontScan<'a> {
         y: i32,
         temporary_sd: Option<i32>,
     ) -> Option<Self> {
-        let mut scope = Self {
+        // Build the result in the slot of the caller. A copy would lie under the page scan.
+        let mut out = Some(Self {
             leaves,
             scan: FontScan::EMPTY,
             temporary_sd: None,
-        };
+        });
+        let scope = out.as_mut()?;
         if !leaves.font_begin(&mut scope.scan, resources.font_owner) {
             return None;
         }
         scope.temporary_sd = temporary_sd;
         let status = crate::page_render::direct::paint_current(bytes, font, x, y, 0);
         leaves.font_finish(&mut scope.scan);
-        (status == 0).then_some(scope)
+        if status != 0 {
+            return None;
+        }
+        out
     }
 }
 

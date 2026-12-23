@@ -164,7 +164,7 @@ impl Recorded {
         if !title.is_empty() {
             title_layouts(
                 f,
-                layout,
+                &layout,
                 status.alphabet.as_deref(),
                 title_width,
                 bookmark.is_some(),
@@ -180,7 +180,7 @@ impl Recorded {
                         ptr::addr_of!(status.selected),
                         status.choices.len().try_into().ok()?,
                     )?;
-                    if !super::title(&output, f, &candidate, v.title, v.y_offset) {
+                    if !super::title(&output, f, candidate, v.title, v.y_offset) {
                         return None;
                     }
                     output.plan.get_mut().end_group(start)?;

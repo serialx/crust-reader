@@ -120,7 +120,7 @@ class PopupPresentation final : public OwnedPresentation {
     return true;
   }
 
-  bool setMessages(const PopupPresentation* old, const PopupRequest& request) {
+  __attribute__((noinline)) bool setMessages(const PopupPresentation* old, const PopupRequest& request) {
     const bool progress = !request.message;
     bounds = request.bounds;
     // The new centered box completely covers trailing boxes of the same height and smaller width.

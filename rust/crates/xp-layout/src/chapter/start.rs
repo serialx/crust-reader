@@ -28,6 +28,23 @@ fn name<'a>(event: &'a Event<'a>) -> &'a [u8] {
         .and_then(|f| event.data.get(f.range.clone()))
         .unwrap_or(&[])
 }
+// The source without its fragment, and the alternative text.
+#[inline(never)]
+fn image_fields<'a>(event: &'a Event<'a>) -> (&'a [u8], &'a [u8]) {
+    let mut src = b"".as_slice();
+    let mut alt = b"".as_slice();
+    for (key, value) in fields(event) {
+        if key == b"src" || (src.is_empty() && matches!(key, b"href" | b"xlink:href")) {
+            src = value;
+        } else if key == b"alt" {
+            alt = value;
+        }
+    }
+    if let Some(fragment) = src.iter().position(|&b| b == b'#') {
+        src = &src[..fragment];
+    }
+    (src, alt)
+}
 #[derive(Default)]
 struct ImageCss {
     style: assembly::ImageStyle,
@@ -598,18 +615,7 @@ impl State {
             }
             self.call_table_fallback();
         }
-        let mut src = b"".as_slice();
-        let mut alt = b"".as_slice();
-        for (key, value) in fields(event) {
-            if key == b"src" || (src.is_empty() && matches!(key, b"href" | b"xlink:href")) {
-                src = value;
-            } else if key == b"alt" {
-                alt = value;
-            }
-        }
-        if let Some(fragment) = src.iter().position(|&b| b == b'#') {
-            src = &src[..fragment];
-        }
+        let (src, alt) = image_fields(event);
         if self.images == 2 {
             self.skip = self.depth;
             self.depth += 1;

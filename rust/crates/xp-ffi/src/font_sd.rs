@@ -423,21 +423,35 @@ pub(crate) mod metrics {
         Some(glyph)
     }
 }
+// Each answer runs in its own frame. A replay can open the metrics file, and the pool
+// can open the face. Neither open lies under the locals of the other.
 #[optimize(speed)]
 unsafe extern "C" fn miss(context: *mut c_void, cp: u32) -> *const Glyph {
-    let (mut face, style) = FaceOwner::from_context(context);
     #[cfg(any(feature = "display-uc8253", feature = "app-test"))]
-    if face.screen_replay() {
-        if let Some(glyph) = face.resident_overflow(style, cp) {
-            return glyph;
-        }
-        #[cfg(feature = "display-uc8253")]
-        if let Some(g) = metrics::glyph(&mut face, style, cp) {
-            return g;
-        }
-        face.note_screen_miss(style, cp);
-        return ptr::null();
+    if FaceOwner::from_context(context).0.screen_replay() {
+        return replay_miss(context, cp);
     }
+    pool_miss(context, cp)
+}
+#[cfg(any(feature = "display-uc8253", feature = "app-test"))]
+#[inline(never)]
+#[optimize(speed)]
+unsafe extern "C" fn replay_miss(context: *mut c_void, cp: u32) -> *const Glyph {
+    let (mut face, style) = FaceOwner::from_context(context);
+    if let Some(glyph) = face.resident_overflow(style, cp) {
+        return glyph;
+    }
+    #[cfg(feature = "display-uc8253")]
+    if let Some(g) = metrics::glyph(&mut face, style, cp) {
+        return g;
+    }
+    face.note_screen_miss(style, cp);
+    ptr::null()
+}
+#[inline(never)]
+#[optimize(speed)]
+unsafe extern "C" fn pool_miss(context: *mut c_void, cp: u32) -> *const Glyph {
+    let (mut face, style) = FaceOwner::from_context(context);
     with_pool(&mut face, true, |cache| cache.miss(style, cp))
 }
 pub(crate) unsafe fn control<'a>(owner: *const Owner) -> &'a mut Control<'static> {
@@ -466,9 +480,9 @@ pub unsafe extern "C" fn xp_sd_font_chapter(
     result.unwrap_or_else(|| fallback(context, request))
 }
 #[cfg(any(test, feature = "sd-font-catalog"))]
-unsafe fn load_face(owner: *const Owner, path: &CStr) -> Option<FaceOwner<'static>> {
+unsafe fn load_face(owner: *const Owner, face: FaceOwner<'static>) -> Option<FaceOwner<'static>> {
     let mut files = pin!(io::Files::new(Physical));
-    let mut face = FaceOwner::load(path, files.as_mut(), MEMORY, &(*owner).intervals)?;
+    let mut face = face.read(files.as_mut(), MEMORY, &(*owner).intervals)?;
     face.bind((*owner).registry.generation, miss);
     Some(face)
 }
@@ -546,17 +560,7 @@ pub(crate) unsafe fn clear(owner: *const Owner, id: i32, kind: ClearKind) -> boo
             cache.clear_cache();
             return;
         }
-        cache.clear_overflow();
-        cache.clear_advances();
-        for style in 0..4 {
-            let slot = *cache.slots.add(style);
-            if slot == 0 {
-                continue;
-            }
-            let s = &mut *cache.styles.add(usize::from(slot - 1));
-            s.free_mini(&*cache.services);
-            s.free_ligatures(&*cache.services);
-        }
+        cache.clear_face();
     });
     true
 }
@@ -595,9 +599,9 @@ pub unsafe extern "C" fn xp_sd_font_load(
             id,
             mode,
             ptr::addr_of_mut!((*owner).registry),
-            |path| {
+            |face| {
                 let mut files = pin!(io::Files::new(Physical));
-                let mut face = FaceOwner::load(path, files.as_mut(), MEMORY, &(*owner).intervals)?;
+                let mut face = face.read(files.as_mut(), MEMORY, &(*owner).intervals)?;
                 face.bind(generation, miss);
                 Some(face)
             },

@@ -125,16 +125,23 @@ impl<'a> FaceOwner<'a> {
     /// a mutation or drop; unregister the face before dropping its sole owner.
     pub unsafe fn load<P: io::Physical>(
         path: &CStr,
-        mut files: Pin<&mut io::Files<P>>,
+        files: Pin<&mut io::Files<P>>,
         allocator: Allocator,
         shared: &'a IntervalRegistry,
     ) -> Option<Self> {
+        Self::reserve(path, &allocator)?.read(files, allocator, shared)
+    }
+    /// Allocate the face and keep its path. The caller's path buffer can end
+    /// before the file opens.
+    /// # Safety
+    /// The allocator follows load's contract.
+    pub unsafe fn reserve(path: &CStr, allocator: &Allocator) -> Option<Self> {
         let face = NonNull::new((allocator.styles)(OWNER_BYTES).cast::<Face<'a>>())?;
         // Non-zero-valid members are explicitly uninitialized here.
         ptr::write_bytes(face.as_ptr(), 0, 1);
         ptr::addr_of_mut!((*face.as_ptr()).free_owner)
             .write(MaybeUninit::new(allocator.free_styles));
-        let mut owner = Self {
+        let owner = Self {
             face,
             registry: PhantomData,
         };
@@ -147,14 +154,25 @@ impl<'a> FaceOwner<'a> {
             ptr::addr_of_mut!((*face.as_ptr()).path).cast(),
             path_bytes.len(),
         );
-        let mut reader = files.as_mut().reader(path)?;
+        Some(owner)
+    }
+    /// Open and parse the file of a reserved face.
+    /// # Safety
+    /// load's contract applies. The allocator is the one that reserved the face.
+    pub unsafe fn read<P: io::Physical>(
+        mut self,
+        mut files: Pin<&mut io::Files<P>>,
+        allocator: Allocator,
+        shared: &'a IntervalRegistry,
+    ) -> Option<Self> {
+        let mut reader = files.as_mut().reader(self.path())?;
         let size = reader.size;
         let parsed = ParsedFont::load(&mut reader, allocator, shared)?;
-        let data = owner.face.as_mut();
+        let data = self.face.as_mut();
         data.parsed.write(parsed);
         data.file_size = size;
         data.loaded = true;
-        Some(owner)
+        Some(self)
     }
     pub fn parsed(&self) -> &ParsedFont<'a> {
         unsafe { self.face.as_ref().parsed.assume_init_ref() }

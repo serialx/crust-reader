@@ -49,6 +49,32 @@ impl ReaderSection {
         (&self.path, self.resources, self.leaves)
     }
 
+    // The value is copied from this frame. It must not lie under the later cache load.
+    #[inline(never)]
+    unsafe fn initialize(
+        raw: NonNull<Self>,
+        path: Text,
+        spine: i32,
+        book: NonNull<c_void>,
+        resources: &'static abi::Resources,
+        leaves: &'static XpEpubLeaves,
+    ) {
+        unsafe {
+            raw.as_ptr().write(Self {
+                path,
+                spine,
+                book,
+                readable: LoadState::default(),
+                resources,
+                leaves,
+                build: None,
+                complete: false,
+                memory_failure: false,
+                progress: Progress::default(),
+            });
+        }
+    }
+
     // The live ReaderBook supplies its native-hash cache root. No book borrow survives allocation.
     pub(in crate::app::epub) unsafe fn open(
         book: NonNull<c_void>,
@@ -78,18 +104,7 @@ impl ReaderSection {
             Option::is_none,
         )?;
         unsafe {
-            raw.as_ptr().write(Self {
-                path,
-                spine,
-                book,
-                readable: LoadState::default(),
-                resources,
-                leaves,
-                build: None,
-                complete: false,
-                memory_failure: false,
-                progress: Progress::default(),
-            });
+            Self::initialize(raw, path, spine, book, resources, leaves);
             #[cfg(feature = "display-uc8253")]
             if band {
                 core::ptr::addr_of_mut!((*raw.cast::<BandSection>().as_ptr()).scratch)

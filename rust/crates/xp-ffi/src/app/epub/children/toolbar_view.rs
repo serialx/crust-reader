@@ -2,6 +2,7 @@ pub(in crate::app::epub) type ToolbarPaint<'a> =
     dyn FnMut(&xp_ui::ffi::SceneView, &xp_ui::ffi::Paint) -> bool + 'a;
 
 use super::{
+    commands::Commands,
     list as drawing,
     owned::{Toolbar, ToolbarFrame, ToolbarRow},
     physical::Physical,
@@ -14,6 +15,7 @@ use core::{
 use xp_core::glyph::GlyphTarget;
 use xp_ui::{
     ffi::{Paint, SceneView},
+    model::ListState,
     reader_chrome::{hits, list, toolbar},
     scene::{Arena, Command, Error, Rect, Refresh},
 };
@@ -204,6 +206,131 @@ impl Write for Indicator<'_> {
         Ok(())
     }
 }
+
+#[inline(never)]
+fn clear_hits(hits: &mut hits::Layout) {
+    *hits = hits::Layout::new(6, 1);
+}
+
+/// Record the finished scene at the start of `commands`. Return its command count.
+/// The layout locals of this step must not lie under the scene paint.
+#[allow(clippy::too_many_arguments)]
+#[inline(never)]
+fn record(
+    services: &'static abi::Resources,
+    commands: &mut Commands,
+    theme: &list::Theme,
+    rows: &mut Rows<'_, '_>,
+    count: u16,
+    next: &mut ListState,
+    next_hits: &mut hits::Layout,
+) -> Result<usize, Error> {
+    let content = rows.content;
+    let state = *next;
+    let model = toolbar::Model {
+        panel: u8::from(content.panel),
+        dense_rows: u8::from(content.dense),
+        active_tool: content.active_tool,
+        progress_permille: content.progress_permille,
+        chapter_title: if content.chapter.is_some() {
+            list::TITLE
+        } else {
+            0
+        },
+        page_info: if content.page_info.is_some() {
+            list::PROGRESS
+        } else {
+            0
+        },
+        panel_title: if content.panel_title.is_some() {
+            list::HEADER
+        } else {
+            0
+        },
+        ..Default::default()
+    };
+    'capacity: loop {
+        *next = state;
+        for pass in 0..4 {
+            clear_hits(next_hits);
+            let mut arena = Arena::with_hit_sink(commands.as_mut_slice(), next_hits)?;
+            *next = match toolbar::view(&mut arena, *next, model, *theme, rows, count, 16, 1) {
+                Ok(next) => next,
+                Err(Error::Capacity) if commands.grow(services) => continue 'capacity,
+                Err(error) => return Err(error),
+            };
+            if next.follow != 0 && content.panel && pass < 3 {
+                continue;
+            }
+            let command_count = arena.finish(Refresh::None, 1)?.commands.len();
+            let page_rows = if next.drawn > 0 {
+                next.drawn
+            } else {
+                next.visible
+            }
+            .max(1);
+            rows.indicator.fill(0);
+            let mut indicator = Indicator {
+                bytes: rows.indicator,
+                used: 0,
+            };
+            let total = (content.count.max(0) + page_rows - 1) / page_rows;
+            let current = ((next.top + page_rows - 1) / page_rows + 1).min(total);
+            write!(indicator, "{current}/{total}").map_err(|_| Error::Invalid)?;
+            return Ok(command_count);
+        }
+        return Err(Error::Invalid);
+    }
+}
+
+/// Paint the recorded scene from the arena of `commands`.
+#[cfg_attr(not(feature = "app-test"), allow(unused_variables))]
+#[inline(never)]
+unsafe fn show(
+    commands: &mut Commands,
+    command_count: u16,
+    rows: &Rows<'_, '_>,
+    physical: &Physical,
+    paint_scene: &mut ToolbarPaint<'_>,
+) -> bool {
+    let arena = commands.as_mut_slice();
+    let base = arena.as_mut_ptr();
+    let view = SceneView {
+        commands: base.cast_const(),
+        text: core::ptr::null(),
+        interactions: core::ptr::null(),
+        generation: 1,
+        command_count,
+        text_len: 0,
+        interaction_count: 0,
+        refresh: Refresh::None as u8,
+        reserved: 0,
+    };
+    let mut drawing = Drawing {
+        rows,
+        #[cfg(feature = "app-test")]
+        physical,
+        // Native capture can compact the finished scene anywhere in this arena.
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "reader-strips"),
+            not(feature = "app-test")
+        ))]
+        spare: (
+            base.add(command_count.into()),
+            arena.len() - usize::from(command_count),
+        ),
+    };
+    let paint = Paint {
+        context: (&mut drawing as *mut Drawing<'_, '_, '_>).cast(),
+        clear: None,
+        text: None,
+        resource_valid: Some(Drawing::valid),
+        resource: Some(Drawing::paint),
+    };
+    paint_scene(&view, &paint)
+}
 impl Toolbar {
     /// Caller holds the render lifetime lock and the parent's resource guard.
     #[inline(never)]
@@ -243,12 +370,6 @@ impl Toolbar {
         previous_theme: Option<&list::Theme>,
     ) -> Result<u16, Error> {
         let count = u16::try_from(content.count.max(0)).map_err(|_| Error::Invalid)?;
-        let mut state = self.model.with(|model| model.navigation);
-        state.selected = content
-            .selected
-            .clamp(-1, (content.count.max(0) - 1).max(-1));
-        state.active = -1;
-        state.follow = u8::from(previous_theme.is_none() && state.selected >= 0);
         let frame = unsafe { &mut *self.frame.get() };
         let ToolbarFrame {
             commands,
@@ -274,28 +395,6 @@ impl Toolbar {
         if !commands.recover(services) {
             return Err(Error::Capacity);
         }
-        let model = toolbar::Model {
-            panel: u8::from(content.panel),
-            dense_rows: u8::from(content.dense),
-            active_tool: content.active_tool,
-            progress_permille: content.progress_permille,
-            chapter_title: if content.chapter.is_some() {
-                list::TITLE
-            } else {
-                0
-            },
-            page_info: if content.page_info.is_some() {
-                list::PROGRESS
-            } else {
-                0
-            },
-            panel_title: if content.panel_title.is_some() {
-                list::HEADER
-            } else {
-                0
-            },
-            ..Default::default()
-        };
         let mut rows = Rows {
             services,
             content,
@@ -305,97 +404,19 @@ impl Toolbar {
             count: window_count,
             indicator: page_indicator,
         };
-        'capacity: loop {
-            *next = state;
-            for pass in 0..4 {
-                *next_hits = hits::Layout::new(6, 1);
-                let mut arena = Arena::with_hit_sink(commands.as_mut_slice(), next_hits)?;
-                *next = match toolbar::view(
-                    &mut arena, *next, model, *theme, &mut rows, count, 16, 1,
-                ) {
-                    Ok(next) => next,
-                    Err(Error::Capacity) if commands.grow(services) => continue 'capacity,
-                    Err(error) => return Err(error),
-                };
-                if next.follow != 0 && content.panel && pass < 3 {
-                    continue;
-                }
-                let scene = arena.finish(Refresh::None, 1)?;
-                let page_rows = if next.drawn > 0 {
-                    next.drawn
-                } else {
-                    next.visible
-                }
-                .max(1);
-                rows.indicator.fill(0);
-                let mut indicator = Indicator {
-                    bytes: rows.indicator,
-                    used: 0,
-                };
-                let total = (content.count.max(0) + page_rows - 1) / page_rows;
-                let current = ((next.top + page_rows - 1) / page_rows + 1).min(total);
-                write!(indicator, "{current}/{total}").map_err(|_| Error::Invalid)?;
-                let command_count = scene.commands.len();
-                #[cfg(not(all(
-                    feature = "display-uc8253",
-                    target_os = "none",
-                    not(feature = "reader-strips"),
-                    not(feature = "app-test")
-                )))]
-                let command_ptr = scene.commands.as_ptr();
-                #[cfg(all(
-                    feature = "display-uc8253",
-                    target_os = "none",
-                    not(feature = "reader-strips"),
-                    not(feature = "app-test")
-                ))]
-                let (command_ptr, spare) = {
-                    let arena = commands.as_mut_slice();
-                    let base = arena.as_mut_ptr();
-                    // Native capture can compact the finished scene anywhere in this arena.
-                    (
-                        base.cast_const(),
-                        (base.add(command_count), arena.len() - command_count),
-                    )
-                };
-                let view = SceneView {
-                    commands: command_ptr,
-                    text: core::ptr::null(),
-                    interactions: core::ptr::null(),
-                    generation: 1,
-                    command_count: command_count as u16,
-                    text_len: 0,
-                    interaction_count: 0,
-                    refresh: Refresh::None as u8,
-                    reserved: 0,
-                };
-                let mut drawing = Drawing {
-                    rows: &rows,
-                    #[cfg(feature = "app-test")]
-                    physical,
-                    #[cfg(all(
-                        feature = "display-uc8253",
-                        target_os = "none",
-                        not(feature = "reader-strips"),
-                        not(feature = "app-test")
-                    ))]
-                    spare,
-                };
-                let paint = Paint {
-                    context: (&mut drawing as *mut Drawing<'_, '_, '_>).cast(),
-                    clear: None,
-                    text: None,
-                    resource_valid: Some(Drawing::valid),
-                    resource: Some(Drawing::paint),
-                };
-                if !paint_scene(&view, &paint) {
-                    return Err(Error::Invalid);
-                }
-                self.publish(next, *next_hits);
-                return Ok(view.command_count);
-            }
+        *next = self.model.with(|model| model.navigation);
+        next.selected = content
+            .selected
+            .clamp(-1, (content.count.max(0) - 1).max(-1));
+        next.active = -1;
+        next.follow = u8::from(previous_theme.is_none() && next.selected >= 0);
+        let command_count = record(services, commands, theme, &mut rows, count, next, next_hits)?;
+        let command_count = command_count as u16;
+        if !show(commands, command_count, &rows, physical, paint_scene) {
             return Err(Error::Invalid);
         }
+        self.publish(next, next_hits);
+        Ok(command_count)
     }
 }
 

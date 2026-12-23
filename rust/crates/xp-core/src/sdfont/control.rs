@@ -137,8 +137,8 @@ impl<'a> Control<'a> {
         }
     }
     /// # Safety
-    /// No registry/catalog loan survives loader callbacks; loader cannot reenter
-    /// this control or catalog. Registry targets are stable face-owned slots.
+    /// read opens the file of the reserved face. No registry/catalog loan
+    /// survives it; it cannot reenter this control or catalog. Registry targets are stable face-owned slots.
     pub unsafe fn load(
         &mut self,
         family: &Family,
@@ -146,9 +146,9 @@ impl<'a> Control<'a> {
         id: i32,
         mode: Mode,
         registry: *mut Registry,
-        load: impl FnOnce(&CStr) -> Option<FaceOwner<'a>>,
+        read: impl FnOnce(FaceOwner<'a>) -> Option<FaceOwner<'a>>,
     ) -> Result<i32, LoadError> {
-        self.load_borrowed(&family.borrowed(), points, id, mode, registry, load)
+        self.load_borrowed(&family.borrowed(), points, id, mode, registry, read)
     }
     /// # Safety
     /// The family descriptor and strings are borrowed for this call only. The
@@ -160,7 +160,7 @@ impl<'a> Control<'a> {
         id: i32,
         mode: Mode,
         registry: *mut Registry,
-        load: impl FnOnce(&CStr) -> Option<FaceOwner<'a>>,
+        read: impl FnOnce(FaceOwner<'a>) -> Option<FaceOwner<'a>>,
     ) -> Result<i32, LoadError> {
         if mode == Mode::Replace && !self.name.bytes().is_empty() {
             self.unload(registry, None);
@@ -177,19 +177,7 @@ impl<'a> Control<'a> {
                 return Ok(existing);
             }
         }
-        let mut path = [0; 160];
-        if !registry::path(
-            family.root,
-            family.name,
-            file.name,
-            file.size,
-            family.loose,
-            path.as_mut_ptr(),
-            path.len(),
-        ) {
-            return Err(LoadError::Path);
-        }
-        let face = load(CStr::from_ptr(path.as_ptr().cast())).ok_or(LoadError::Face)?;
+        let face = read(self.reserve(family, &file)?).ok_or(LoadError::Face)?;
         let id = if id == 0 {
             registry::font_id(face.parsed().content_hash(), name.to_bytes(), file.size)
         } else {
@@ -229,6 +217,27 @@ impl<'a> Control<'a> {
             self.size = file.size;
         }
         Ok(id)
+    }
+    // Keep the path buffer out of the frames below which the file opens.
+    #[inline(never)]
+    unsafe fn reserve(
+        &self,
+        family: &crate::font::manager::Family,
+        file: &registry::File,
+    ) -> Result<FaceOwner<'a>, LoadError> {
+        let mut path = [0; 160];
+        if !registry::path(
+            family.root,
+            family.name,
+            file.name,
+            file.size,
+            family.loose,
+            path.as_mut_ptr(),
+            path.len(),
+        ) {
+            return Err(LoadError::Path);
+        }
+        FaceOwner::reserve(CStr::from_ptr(path.as_ptr().cast()), self.memory).ok_or(LoadError::Face)
     }
     pub fn mark_ui(&mut self, id: i32) {
         if let Some(font) = self.loaded.values_mut().iter_mut().find(|f| f.id == id) {
@@ -294,9 +303,9 @@ impl<'a> Control<'a> {
         id: i32,
         largest: u32,
         registry: *mut Registry,
-        load: impl FnOnce(&CStr) -> Option<FaceOwner<'a>>,
+        read: impl FnOnce(FaceOwner<'a>) -> Option<FaceOwner<'a>>,
     ) -> Result<bool, LoadError> {
-        self.variant_with(family, points, id, || largest, registry, load)
+        self.variant_with(family, points, id, || largest, registry, read)
     }
     /// # Safety
     /// Same loan contract as variant; heap is queried only for a new variant.
@@ -307,7 +316,7 @@ impl<'a> Control<'a> {
         id: i32,
         largest: impl FnOnce() -> u32,
         registry: *mut Registry,
-        load: impl FnOnce(&CStr) -> Option<FaceOwner<'a>>,
+        read: impl FnOnce(FaceOwner<'a>) -> Option<FaceOwner<'a>>,
     ) -> Result<bool, LoadError> {
         if let Some(v) = self.variants.values_mut().iter_mut().find(|v| v.id == id) {
             self.clock = self.clock.wrapping_add(1);
@@ -335,7 +344,7 @@ impl<'a> Control<'a> {
             let oldest = self.variants.remove(index);
             self.unload(registry, Some(oldest.id));
         }
-        if self.load(family, points, id, Mode::Variant, registry, load)? == 0 {
+        if self.load(family, points, id, Mode::Variant, registry, read)? == 0 {
             return Ok(false);
         }
         self.clock = self.clock.wrapping_add(1);

@@ -801,6 +801,7 @@ pub(crate) unsafe fn record_resolved(owner: *const Owner, font: i32, style: u8, 
         physical(),
     );
 }
+#[inline(never)] // A missing glyph opens its file above this frame.
 pub(crate) unsafe fn bitmap(
     owner: *const Owner,
     font: *const FontData,

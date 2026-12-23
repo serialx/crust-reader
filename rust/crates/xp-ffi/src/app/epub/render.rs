@@ -89,12 +89,13 @@ impl BandStatus {
     pub(super) unsafe fn painter(
         &self,
         target: &mut crate::page_render::direct::Target,
-    ) -> Option<Option<super::status_paint::prepared::Prepared>> {
+        out: &mut Option<super::status_paint::prepared::Prepared>,
+    ) -> bool {
         let Some(mut value) = self.operands.value else {
-            return Some(None);
+            return true;
         };
         value.title = app_abi::Text::from_bytes(self.operands.title.as_bytes());
-        super::status_paint::prepared::Prepared::new(&self.facts, &value, target).map(Some)
+        super::status_paint::prepared::Prepared::fill(out, &self.facts, &value, target)
     }
 }
 struct RenderContext<'a, 'b> {

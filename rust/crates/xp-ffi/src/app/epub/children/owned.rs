@@ -534,10 +534,12 @@ impl Toolbar {
             .with(|model| xp_ui::reader::input::toolbar_scroll(&mut model.navigation, delta, count))
     }
 
-    pub(super) fn publish(&self, painted: &ListState, hits: hits::Layout) {
+    // The copy of the hit layout must not lie under the toolbar paint.
+    #[inline(never)]
+    pub(super) fn publish(&self, painted: &ListState, hits: &hits::Layout) {
         self.model.with(|model| {
             xp_ui::reader::input::toolbar_publish(&mut model.navigation, painted);
-            model.hits = hits;
+            model.hits = *hits;
             model.ready = true;
         });
     }

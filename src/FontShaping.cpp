@@ -35,9 +35,14 @@ struct BlobSource {
 BlobSource* current = nullptr;
 unsigned depth = 0;
 
+// The copied statistics end before the font file opens.
+__attribute__((noinline)) bool fitsHeap(const uint32_t length) {
+  return length <= ComplexShaper::memoryStats().maxHeapSource;
+}
+
 bool loadBlob(void* context, ComplexShaper::Blob* out) {
   auto& source = *static_cast<BlobSource*>(context);
-  if (source.length > ComplexShaper::memoryStats().maxHeapSource) return false;
+  if (!fitsHeap(source.length)) return false;
   auto* data = static_cast<uint8_t*>(ComplexShaper::allocate(source.length));
   if (!data) return false;
   HalFile file;
@@ -57,11 +62,9 @@ uint32_t little32(const uint8_t* bytes) {
   return value;
 }
 
-bool shapeBitmap(const Source& source, const char* text, std::string& out) {
-  std::lock_guard<std::recursive_mutex> lock(ComplexShaper::mutex());
-  if (current && current->style == source.style && strcmp(current->path, source.path) == 0) {
-    return current->shaper.shape(text, out);
-  }
+// Finds the shaping table of a card font and makes it current. The file and
+// its header end before the shaper loads the table.
+__attribute__((noinline)) bool selectSource(const Source& source) {
   HalFile file;
   if (!Storage.openFontFile(source.path, file)) return false;
   uint8_t header[32];
@@ -92,14 +95,23 @@ bool shapeBitmap(const Source& source, const char* text, std::string& out) {
     current->length = length;
     current->shaper.setBlobSource(loadBlob, current, little32(header + 16) | 1u);
     current->shaper.setScale(scale);
-    const bool shaped = current->shaper.shape(text, out);
-    if (!depth) {
-      delete current;
-      current = nullptr;
-    }
-    return shaped;
+    return true;
   }
   return false;
+}
+
+bool shapeBitmap(const Source& source, const char* text, std::string& out) {
+  std::lock_guard<std::recursive_mutex> lock(ComplexShaper::mutex());
+  if (current && current->style == source.style && strcmp(current->path, source.path) == 0) {
+    return current->shaper.shape(text, out);
+  }
+  if (!selectSource(source)) return false;
+  const bool shaped = current->shaper.shape(text, out);
+  if (!depth) {
+    delete current;
+    current = nullptr;
+  }
+  return shaped;
 }
 
 #if CROSSPOINT_VECTOR_FONTS
@@ -144,12 +156,10 @@ uint8_t* loadTable(void* context, uint32_t tag, uint32_t* length) {
   return nullptr;
 }
 #endif
-}  // namespace
 
-// The Rust visual run lends aligned storage and destroys the result after its callback.
-extern "C" const char* xp_native_shape(void* storage, Source* source, const char* bytes, size_t length, size_t* size) {
-  static_assert(sizeof(std::string) <= 8 * sizeof(uintptr_t) && alignof(std::string) <= alignof(uintptr_t));
-  auto& output = *new (storage) std::string();
+// Copy a text and replace its token code points, which have no glyph. Keep
+// this edit out of the frame that opens a font file.
+__attribute__((noinline)) std::string copyText(const char* bytes, const size_t length) {
   std::string text(bytes, length);
   for (size_t i = 0; i < text.size(); ++i) {
     if (static_cast<uint8_t>(text[i]) < 0xf3) continue;
@@ -157,6 +167,17 @@ extern "C" const char* xp_native_shape(void* storage, Source* source, const char
     auto* cursor = begin;
     if (shaping::inTokenPlanes(utf8NextCodepoint(&cursor))) text.replace(i, cursor - begin, "\xef\xbf\xbd");
   }
+  return text;
+}
+
+__attribute__((noinline)) void takeText(std::string& out, std::string& text) { out.swap(text); }
+}  // namespace
+
+// The Rust visual run lends aligned storage and destroys the result after its callback.
+extern "C" const char* xp_native_shape(void* storage, Source* source, const char* bytes, size_t length, size_t* size) {
+  static_assert(sizeof(std::string) <= 8 * sizeof(uintptr_t) && alignof(std::string) <= alignof(uintptr_t));
+  auto& output = *new (storage) std::string();
+  std::string text = copyText(bytes, length);
   bool shaped = false;
   if (indic::containsIndic(text.c_str())) {
     if (source->path) shaped = shapeBitmap(*source, text.c_str(), output);
@@ -170,7 +191,7 @@ extern "C" const char* xp_native_shape(void* storage, Source* source, const char
 #endif
     if (!shaped) shaped = indicReorderForDisplay(text.c_str(), output);
   }
-  if (!shaped) output.swap(text);
+  if (!shaped) takeText(output, text);
   *size = output.size();
   return output.c_str();
 }

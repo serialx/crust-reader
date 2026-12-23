@@ -28,11 +28,13 @@ pub unsafe extern "C" fn xp_ui_plan_page_source(
         };
         target.glyphs.clip = clip;
         target.glyphs.orientation = orientation;
-        let provider = crate::font_registry::xp_font_registry_provider(target.fonts.cast());
+        let engine = xp_core::textm::native::Engine::new(
+            crate::font_registry::xp_font_registry_provider(target.fonts.cast()),
+        );
         direct::record(
             core::slice::from_raw_parts(data, length),
             &target,
-            &provider,
+            &engine,
             Recording::Preview(plan),
             font,
             x,

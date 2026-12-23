@@ -90,10 +90,13 @@ fn registry(generation: &AtomicU32) -> font::loaded::Registry {
         registry.assume_init()
     }
 }
-fn face<'a>(shared: &'a IntervalRegistry, path: &CStr) -> Option<owner::FaceOwner<'a>> {
+fn face<'a>(
+    shared: &'a IntervalRegistry,
+    reserved: owner::FaceOwner<'a>,
+) -> Option<owner::FaceOwner<'a>> {
     let state = runtime_tests::state(0);
     let mut files = std::pin::pin!(io::Files::new(runtime_tests::Physical(&state)));
-    unsafe { owner::FaceOwner::load(path, files.as_mut(), ALLOCATOR, shared) }
+    unsafe { reserved.read(files.as_mut(), ALLOCATOR, shared) }
 }
 
 #[test]
@@ -115,7 +118,7 @@ fn loaded_family_keeps_fresh_update_decisions_and_stable_registry_slots() {
                 0,
                 font::manager::Mode::Replace,
                 &mut registry,
-                |p| face(&shared, p),
+                |f| face(&shared, f),
             )
         }
         .unwrap();
@@ -143,7 +146,7 @@ fn loaded_family_keeps_fresh_update_decisions_and_stable_registry_slots() {
                 900,
                 font::manager::Mode::ExtraSize,
                 &mut registry,
-                |p| face(&shared, p),
+                |f| face(&shared, f),
             )
         }
         .unwrap();
@@ -170,7 +173,7 @@ fn loaded_family_keeps_fresh_update_decisions_and_stable_registry_slots() {
                     900,
                     font::manager::Mode::Variant,
                     &mut registry,
-                    |p| face(&shared, p),
+                    |f| face(&shared, f),
                 )
             },
             Err(control::LoadError::Collision)
@@ -215,7 +218,7 @@ fn variant_heap_floor_ui_reuse_lru_eviction_and_reload() {
                 0,
                 font::manager::Mode::Replace,
                 &mut registry,
-                |p| face(&shared, p),
+                |f| face(&shared, f),
             )
         }
         .unwrap();
@@ -227,7 +230,7 @@ fn variant_heap_floor_ui_reuse_lru_eviction_and_reload() {
                 ui,
                 font::manager::Mode::ExtraSize,
                 &mut registry,
-                |p| face(&shared, p),
+                |f| face(&shared, f),
             )
         }
         .unwrap();
@@ -248,8 +251,8 @@ fn variant_heap_floor_ui_reuse_lru_eviction_and_reload() {
             let id = control::variant_id(reader, points);
             assert_eq!(
                 unsafe {
-                    control.variant(family, points, id, 48 * 1024, &mut registry, |p| {
-                        face(&shared, p)
+                    control.variant(family, points, id, 48 * 1024, &mut registry, |f| {
+                        face(&shared, f)
                     })
                 },
                 Ok(true)
@@ -260,8 +263,8 @@ fn variant_heap_floor_ui_reuse_lru_eviction_and_reload() {
         assert!(registry.contains(reader));
         assert_eq!(
             unsafe {
-                control.variant(family, 18, first, 48 * 1024, &mut registry, |p| {
-                    face(&shared, p)
+                control.variant(family, 18, first, 48 * 1024, &mut registry, |f| {
+                    face(&shared, f)
                 })
             },
             Ok(true)

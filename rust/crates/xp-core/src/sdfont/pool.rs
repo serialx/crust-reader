@@ -424,6 +424,10 @@ impl Resident {
     /// The facade lends valid, exclusively owned cache slots and paired services.
     /// All referenced arrays must remain live for the complete operation.
     pub unsafe fn free_mini(&mut self, io: &Services) {
+        unsafe { self.drop_mini(io) }
+    }
+    #[inline(always)]
+    unsafe fn drop_mini(&mut self, io: &Services) {
         unsafe {
             free(&mut self.mini_intervals, io);
             free(&mut self.mini_glyphs, io);
@@ -446,6 +450,10 @@ impl Resident {
     /// The facade lends valid, exclusively owned cache slots and paired services.
     /// All referenced arrays must remain live for the complete operation.
     pub unsafe fn free_ligatures(&mut self, io: &Services) {
+        unsafe { self.drop_ligatures(io) }
+    }
+    #[inline(always)]
+    unsafe fn drop_ligatures(&mut self, io: &Services) {
         self.stub.ligature_pairs = ptr::null();
         self.stub.ligature_pair_count = 0;
         self.mini.ligature_pairs = ptr::null();
@@ -626,6 +634,10 @@ impl Cache {
     /// The facade lends valid, exclusively owned cache slots and paired services.
     /// All referenced arrays must remain live for the complete operation.
     pub unsafe fn clear_advances(&mut self) {
+        unsafe { self.drop_advances() }
+    }
+    #[inline(always)]
+    unsafe fn drop_advances(&mut self) {
         for i in 0..4 {
             unsafe {
                 free(&mut *self.advances.add(i), self.io());
@@ -637,6 +649,7 @@ impl Cache {
     /// # Safety
     /// The facade lends valid, exclusively owned cache slots and paired services.
     /// All referenced arrays must remain live for the complete operation.
+    #[inline(always)]
     pub unsafe fn clear_overflow(&mut self) {
         for i in 0..unsafe { *self.overflow_count } as usize {
             let e = unsafe { &mut *self.overflow.add(i) };
@@ -646,6 +659,26 @@ impl Cache {
         unsafe {
             *self.overflow_count = 0;
             *self.overflow_next = 0;
+        }
+    }
+    /// Release all storage of a face from one frame. The shared helpers need the services in memory.
+    ///
+    /// # Safety
+    /// The facade lends valid, exclusively owned cache slots and paired services.
+    /// All referenced arrays must remain live for the complete operation.
+    #[inline(always)]
+    pub unsafe fn clear_face(&mut self) {
+        unsafe {
+            self.clear_overflow();
+            self.drop_advances();
+            for style in 0..4 {
+                let slot = *self.slots.add(style);
+                if slot != 0 {
+                    let s = &mut *self.styles.add(usize::from(slot - 1));
+                    s.drop_mini(&*self.services);
+                    s.drop_ligatures(&*self.services);
+                }
+            }
         }
     }
     /// # Safety
@@ -1355,6 +1388,7 @@ impl PrewarmInput<'_> {
             Self::Span(_) => 1,
         }
     }
+    #[inline(always)]
     unsafe fn text(&self, index: u32) -> &[u8] {
         match *self {
             Self::Strings(getter, context, _) => ctext(getter(context, index)),

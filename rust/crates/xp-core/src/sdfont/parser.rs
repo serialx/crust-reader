@@ -65,6 +65,7 @@ impl<'a> ParsedFont<'a> {
     /// Resident and resident table types, respectively. Paired frees accept null
     /// and release exactly once; callbacks neither unwind nor reenter. All loads
     /// and drops sharing this registry are serialized; no table loan spans mutation.
+    #[inline(never)] // The font file opens before this frame.
     pub unsafe fn load<R: Reader>(
         reader: &mut R,
         allocator: Allocator,

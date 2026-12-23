@@ -6,7 +6,11 @@ use super::super::{
     Text,
 };
 use alloc::vec::Vec;
-use core::{cell::Cell, ffi::c_void, ptr::NonNull};
+use core::{
+    cell::{Cell, UnsafeCell},
+    ffi::c_void,
+    ptr::NonNull,
+};
 use xp_core::image::probe::Probe;
 use xp_layout::chapter::assembly::{Error, ImageProbe};
 
@@ -225,6 +229,51 @@ unsafe fn decoded_size(cached: &Text, physical: &Physical, size: &mut (u16, u16)
     false
 }
 
+struct Located {
+    paths: Paths,
+    checked: bool,
+    size: Option<(u16, u16)>,
+}
+
+/// Find the image file and read its dimensions. None means an unsupported format.
+#[inline(never)]
+unsafe fn locate(
+    book: NonNull<c_void>,
+    leaves: &'static XpEpubLeaves,
+    physical: &Physical,
+    base: &Text,
+    image_base: &Text,
+    source: &[u8],
+    counter: &mut i32,
+) -> Result<Option<Located>, Error> {
+    log::with_bytes(
+        leaves,
+        0,
+        b"EHP",
+        &[b"Found image: src=", source],
+        format_args!(""),
+    );
+    let source = resolve(base, source)?;
+    if !unsafe { crate::page_render::images::supported(source.bytes()) } {
+        return Ok(None);
+    }
+    let cache = cache_path(image_base, *counter, &source)?;
+    *counter = counter.wrapping_add(1);
+    let checked = super::retain_on_shortage(leaves);
+    let mut size = unsafe { dimensions(book, &source, checked) }?;
+    if size.is_none() {
+        let _loan = FramebufferLoan::new(physical.lend, physical.restore);
+        size = unsafe { dimensions(book, &source, checked) }?;
+    }
+    Ok(Some(Located {
+        paths: Paths { cache, source },
+        checked,
+        size,
+    }))
+}
+
+// The popup draws the open page below this function. The steps before and
+// after it have their own frames.
 #[allow(clippy::too_many_arguments)] // Borrows disjoint book, path, physical and popup owners.
 pub(super) unsafe fn probe(
     book: NonNull<c_void>,
@@ -236,35 +285,42 @@ pub(super) unsafe fn probe(
     counter: &mut i32,
     shown: &mut bool,
     popup: Option<&dyn Fn()>,
-) -> Result<(ImageProbe<()>, Option<Paths>), Error> {
-    log::with_bytes(
-        leaves,
-        0,
-        b"EHP",
-        &[b"Found image: src=", source],
-        format_args!(""),
-    );
-    let resolved = resolve(base, source)?;
-    if !unsafe { crate::page_render::images::supported(resolved.bytes()) } {
-        return Ok((ImageProbe::Unsupported, None));
-    }
-    let cached = cache_path(image_base, *counter, &resolved)?;
-    *counter = counter.wrapping_add(1);
-    let checked = super::retain_on_shortage(leaves);
-    let mut size = unsafe { dimensions(book, &resolved, checked) }?;
-    if size.is_none() {
-        let _loan = FramebufferLoan::new(physical.lend, physical.restore);
-        size = unsafe { dimensions(book, &resolved, checked) }?;
-    }
-    if size.is_none() {
+    kept: &UnsafeCell<Paths>,
+) -> Result<ImageProbe<()>, Error> {
+    let mut found = unsafe { locate(book, leaves, physical, base, image_base, source, counter) };
+    if let Ok(Some(Located { size: None, .. })) = &found {
         if let Some(popup) = popup.filter(|_| !*shown) {
             *shown = true;
             popup();
         }
-        let extracted = unsafe { extract(book, leaves, physical, &resolved, &cached, checked) }?;
+    }
+    unsafe { extract_missing(book, leaves, physical, &mut found, kept) }
+}
+
+/// Extract an image whose dimensions are still unknown, and report the result.
+/// Keep the paths of a usable image.
+#[inline(never)]
+unsafe fn extract_missing(
+    book: NonNull<c_void>,
+    leaves: &'static XpEpubLeaves,
+    physical: &Physical,
+    found: &mut Result<Option<Located>, Error>,
+    kept: &UnsafeCell<Paths>,
+) -> Result<ImageProbe<()>, Error> {
+    let Some(Located {
+        paths,
+        checked,
+        mut size,
+    }) = core::mem::replace(found, Ok(None))?
+    else {
+        return Ok(ImageProbe::Unsupported);
+    };
+    if size.is_none() {
+        let extracted =
+            unsafe { extract(book, leaves, physical, &paths.source, &paths.cache, checked) }?;
         if extracted {
             let mut decoded = (0, 0);
-            if unsafe { decoded_size(&cached, physical, &mut decoded) } {
+            if unsafe { decoded_size(&paths.cache, physical, &mut decoded) } {
                 size = Some(decoded);
             }
             let (width, height) = decoded;
@@ -276,8 +332,8 @@ pub(super) unsafe fn probe(
                     b"EHP",
                     format_args!("Failed to get image dimensions"),
                 );
-                unsafe { (leaves.path_remove)(cached.wire()) };
-                return Ok((ImageProbe::Failed { width, height }, None));
+                unsafe { (leaves.path_remove)(paths.cache.wire()) };
+                return Ok(ImageProbe::Failed { width, height });
             }
         } else {
             log::message(leaves, 1, b"EHP", format_args!("Failed to extract image"));
@@ -290,17 +346,12 @@ pub(super) unsafe fn probe(
             b"EHP",
             format_args!("Image dimensions: {}x{}", width as i16, height as i16),
         );
-        Ok((
-            ImageProbe::Ready {
-                resource: (),
-                width,
-                height,
-            },
-            Some(Paths {
-                cache: cached,
-                source: resolved,
-            }),
-        ))
+        drop(unsafe { kept.get().replace(paths) });
+        Ok(ImageProbe::Ready {
+            resource: (),
+            width,
+            height,
+        })
     } else {
         log::message(
             leaves,
@@ -308,13 +359,10 @@ pub(super) unsafe fn probe(
             b"EHP",
             format_args!("Failed to get image dimensions"),
         );
-        unsafe { (leaves.path_remove)(cached.wire()) };
-        Ok((
-            ImageProbe::Failed {
-                width: 0,
-                height: 0,
-            },
-            None,
-        ))
+        unsafe { (leaves.path_remove)(paths.cache.wire()) };
+        Ok(ImageProbe::Failed {
+            width: 0,
+            height: 0,
+        })
     }
 }

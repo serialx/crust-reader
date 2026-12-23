@@ -764,6 +764,16 @@ impl OwnedGlyphs {
             Records::Mixed
         };
         prepare(&mut layout, arena, font, left, top);
+        Self::detach(resources, layout, owner, images)
+    }
+    // Copy the recorded glyphs. Keep these values out of the recording's frames.
+    #[inline(never)]
+    unsafe fn detach(
+        resources: &'static abi::Resources,
+        layout: GrayPlan,
+        owner: *const Owner,
+        images: usize,
+    ) -> Option<Self> {
         if !layout.current(owner)
             || !layout.capacity_exceeded()
                 && layout
@@ -907,7 +917,7 @@ pub(crate) unsafe fn prepare(plan: &mut GrayPlan, arena: &[u8], font: i32, x: i3
         provider: &normal,
         missed: Cell::new(false),
     };
-    let provider = Provider {
+    let engine = textm::native::Engine::new(Provider {
         context: ptr::from_ref(&resident).cast_mut().cast(),
         family,
         glyph,
@@ -922,13 +932,13 @@ pub(crate) unsafe fn prepare(plan: &mut GrayPlan, arena: &[u8], font: i32, x: i3
         diagnostic: None,
         companion: Some(companion),
         ..normal
-    };
+    });
     plan.index_mut().captured = (*normal.generation).load(Ordering::Relaxed);
     plan.index().valid.set(true);
     let status = direct::record(
         arena,
         &target,
-        &provider,
+        &engine,
         super::Recording::Gray(plan),
         font,
         x,

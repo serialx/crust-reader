@@ -210,6 +210,7 @@ impl<'parent, 'lock> Source for Native<'parent, 'lock> {
         href.is_some_and(|href| self.read(&href, consume))
     }
 }
+#[inline(never)]
 pub(super) fn input(value: &abi::XpEpubPosition) -> Position {
     Position {
         spine: value.spine,

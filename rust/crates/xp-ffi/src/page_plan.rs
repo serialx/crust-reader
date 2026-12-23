@@ -206,7 +206,7 @@ impl<R: Resources> Renderer<'_, R> {
 pub(super) unsafe fn render_plan<R: Resources>(
     arena: *const u8,
     len: usize,
-    provider: *const Provider,
+    engine: &Engine,
     services: *const R,
     paint: *mut GlyphPaint,
     font: i32,
@@ -223,7 +223,6 @@ pub(super) unsafe fn render_plan<R: Resources>(
     }
     if mode > 2
         || arena.is_null()
-        || provider.is_null()
         || services.is_null()
         || paint.is_null()
         || bounds.is_null()
@@ -265,10 +264,9 @@ pub(super) unsafe fn render_plan<R: Resources>(
         prepare: prepare != 0,
         current: 0,
     };
-    let engine = Engine::new(*provider);
     let mut renderer = Renderer {
-        engine: &engine,
-        provider: &*provider,
+        engine,
+        provider: engine.provider(),
         services: &*services,
         paint,
         slot: ptr::null(),

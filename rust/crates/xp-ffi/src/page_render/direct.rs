@@ -111,6 +111,11 @@ pub(crate) unsafe fn paint_request_current(arena: &[u8], request: &Request) -> u
     if !target.fonts.is_null() {
         target.glyphs.scanning = crate::font_runtime::scanning(target.fonts);
     }
+    paint_target(arena, target, request)
+}
+// The font cache of a page must not lie under the target query of the caller.
+#[inline(never)]
+unsafe fn paint_target(arena: &[u8], target: &Target, request: &Request) -> u32 {
     paint(arena, target, request)
 }
 #[cfg(feature = "paired-gray")]
@@ -241,7 +246,8 @@ pub(crate) unsafe fn paint(arena: &[u8], target: &Target, request: &Request) -> 
     {
         return 1;
     }
-    let provider = fonts::xp_font_registry_provider(target.fonts.cast());
+    // Keep one font cache for the traversal, including calls into the SD and image paths.
+    let engine = Engine::new(fonts::xp_font_registry_provider(target.fonts.cast()));
     let mut paint = GlyphPaint {
         target: ptr::read(&target.glyphs),
         source: core::mem::zeroed(),
@@ -261,7 +267,7 @@ pub(crate) unsafe fn paint(arena: &[u8], target: &Target, request: &Request) -> 
         return page_plan::render_plan(
             arena.as_ptr(),
             arena.len(),
-            &provider,
+            &engine,
             &resources,
             &mut paint,
             request.font,
@@ -277,7 +283,7 @@ pub(crate) unsafe fn paint(arena: &[u8], target: &Target, request: &Request) -> 
     render(
         arena.as_ptr(),
         arena.len(),
-        &provider,
+        &engine,
         &resources,
         &mut paint,
         request.font,
@@ -351,7 +357,7 @@ pub unsafe extern "C" fn xp_page_paint(
 pub(crate) unsafe fn record(
     arena: &[u8],
     target: &Target,
-    provider: &Provider,
+    engine: &Engine,
     plan: Recording<'_>,
     font: i32,
     x: i32,
@@ -374,7 +380,7 @@ pub(crate) unsafe fn record(
     render(
         arena.as_ptr(),
         arena.len(),
-        provider,
+        engine,
         &direct,
         &mut paint,
         font,

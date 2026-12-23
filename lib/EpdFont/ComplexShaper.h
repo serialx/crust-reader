@@ -145,6 +145,10 @@ class ComplexShaper {
   // shape() without the layout memo's record of failures.
   bool shapeRuns(const char* utf8, std::string& out);
   bool appendShapedRun(const char* run, size_t length, const indic::ScriptInfo& script, std::string& out);
+  // The two steps of appendShapedRun() around the face load: reuse a run from
+  // the memo or the cache, or shape it with the loaded face.
+  bool appendKnownRun(const char* run, size_t length, uint32_t hash, std::string& out);
+  bool shapeRun(const char* run, size_t length, uint32_t hash, const indic::ScriptInfo& script, std::string& out);
   void releaseLocked();
 
   BlobLoader blobLoader_ = nullptr;

@@ -358,7 +358,7 @@ unsafe impl ReaderServices for BuildServices {
         popup: &mut bool,
     ) -> assembly::Result<ImageProbe<()>> {
         let show = || self.popup.unwrap().show();
-        let (result, paths) = unsafe {
+        unsafe {
             image::probe(
                 self.book,
                 self.leaves,
@@ -369,13 +369,9 @@ unsafe impl ReaderServices for BuildServices {
                 counter,
                 popup,
                 self.popup.map(|_| &show as &dyn Fn()),
+                &self.images,
             )
-        }?;
-        if let Some(paths) = paths {
-            let previous = unsafe { self.images.get().replace(paths) };
-            drop(previous);
         }
-        Ok(result)
     }
     fn image_paths(&self) -> (&[u8], &[u8]) {
         let paths = unsafe { &*self.images.get() };

@@ -306,7 +306,7 @@ struct Run {
 };
 
 // The run starting at `p`; `end == p` when `p` is not Indic.
-Run scanRun(const unsigned char* p) {
+__attribute__((noinline)) Run scanRun(const unsigned char* p) {
   const indic::ScriptInfo* script = nullptr;
   while (*p) {
     const unsigned char* next = p;
@@ -476,9 +476,8 @@ SharedFace* buildTableFace(const ComplexShaper::TableLoader loader, void* ctx, u
   return shared;
 }
 
-SharedFace* buildBlobFace(const ComplexShaper::BlobLoader loader, void* ctx, const uint32_t key) {
-  ComplexShaper::Blob source;
-  if (!loader(ctx, &source)) return nullptr;
+// Keep the table views out of the frame that the loader runs below.
+__attribute__((noinline)) SharedFace* readBlobFace(const ComplexShaper::Blob& source, const uint32_t key) {
   SharedFace* shared = newFace(key);
   if (shared == nullptr) {
     if (source.release) {
@@ -496,6 +495,11 @@ SharedFace* buildBlobFace(const ComplexShaper::BlobLoader loader, void* ctx, con
   }
   shared->makePlan = &loadCompiledPlan;
   return shared;
+}
+
+SharedFace* buildBlobFace(const ComplexShaper::BlobLoader loader, void* ctx, const uint32_t key) {
+  ComplexShaper::Blob source;
+  return loader(ctx, &source) ? readBlobFace(source, key) : nullptr;
 }
 
 // The face's plan for `script` in the document language, made on first use.
@@ -687,6 +691,13 @@ ComplexShaper::Coverage ComplexShaper::coverage(const indic::ScriptInfo& script)
 bool ComplexShaper::appendShapedRun(const char* run, const size_t length, const indic::ScriptInfo& script,
                                     std::string& out) {
   const uint32_t hash = fnv1a::hash(run, length);
+  if (appendKnownRun(run, length, hash, out)) return true;
+  // The font file opens here, before the large frame of the shaping step.
+  return ensureFaceMakingRoom() && shapeRun(run, length, hash, script, out);
+}
+
+__attribute__((noinline)) bool ComplexShaper::appendKnownRun(const char* run, const size_t length, const uint32_t hash,
+                                                             std::string& out) {
   if (const CacheSlot* hit = memoFind(this, scale26_6_, hash, run, length)) {
     out.append(reinterpret_cast<const char*>(gMemoArena + hit->offset + hit->inLength), hit->outLength);
     gReusedRuns++;
@@ -698,8 +709,11 @@ bool ComplexShaper::appendShapedRun(const char* run, const size_t length, const 
     memoStore(this, scale26_6_, hash, run, length, out.data() + out.size() - hit->outLength, hit->outLength);
     return true;
   }
+  return false;
+}
 
-  if (!ensureFaceMakingRoom()) return false;
+__attribute__((noinline)) bool ComplexShaper::shapeRun(const char* run, const size_t length, const uint32_t hash,
+                                                       const indic::ScriptInfo& script, std::string& out) {
   const ot::Plan* plan = planFor(face_, script);
   if (plan == nullptr) return false;
   if (gBuffer == nullptr) {

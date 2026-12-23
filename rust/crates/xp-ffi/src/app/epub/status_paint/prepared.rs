@@ -73,77 +73,95 @@ fn space(layout: &Layout, facts: &Facts, title_width: i32) -> TitleSpace {
     }
 }
 
+fn unique(widths: &mut Vec<i32>, width: i32) -> Option<()> {
+    if !widths.contains(&width) {
+        widths.try_reserve(1).ok()?;
+        widths.push(width);
+    }
+    Some(())
+}
+
+// These steps end before a title is painted. Their locals must not lie under that paint.
+#[inline(never)]
+fn percent_widths(alphabet: &Alphabet, widths: &mut Vec<i32>) -> Option<()> {
+    for n in 0..=100 {
+        let s = status::progress_text(0, 0, n as f32, false, true);
+        unique(widths, alphabet.width(s.as_z()))?;
+    }
+    Some(())
+}
+
+#[inline(never)]
+unsafe fn time_widths(alphabet: &Alphabet, twelve: bool, widths: &mut Vec<i32>) -> Option<()> {
+    for hour in 0..24 {
+        for minute in 0..60 {
+            let mut s = [0; 9];
+            crate::hal::clock::xp_hal_clock_format(s.as_mut_ptr(), s.len(), twelve, hour, minute);
+            unique(widths, alphabet.width(&s))?;
+        }
+    }
+    Some(())
+}
+
+unsafe fn clear(target: &GlyphTarget) {
+    target.buffer.write_bytes(255, target.buffer_len as usize);
+}
+
+#[inline(never)]
+unsafe fn measure_title(run: &Run, font: i32, text: &[u8]) -> Option<i32> {
+    // The native measure consumes NUL-terminated text.
+    let mut whole: SmallZ = SmallZ::new();
+    whole.try_reserve(text.len()).ok()?;
+    whole.write_joined(&[text]).ok()?;
+    Some(run.width(font, whole.as_z()))
+}
+
 unsafe fn title_layouts(
     f: &Facts,
-    initial: Layout,
+    initial: &Layout,
     alphabet: Option<&Alphabet>,
     width: i32,
     bookmark: bool,
-    mut record: impl FnMut(Layout, TitleSpace, usize) -> Option<()>,
+    mut record: impl FnMut(&Layout, TitleSpace, usize) -> Option<()>,
 ) -> Option<()> {
     let percent = f.show_battery != 0 && f.show_battery_percent != 0;
     let clock = f.clock_available != 0 && f.clock_mode != 0;
     // Short titles have exactly the same centered pixels for every possible sample.
-    let mut widest = initial;
+    let mut layout = *initial;
     if f.show_battery != 0 {
         let bw = if percent { alphabet?.max_width(4) } else { 0 };
-        widest.battery(f.battery_width, bw, percent);
+        layout.battery(f.battery_width, bw, percent);
     }
     if clock {
-        widest.clock(
+        layout.clock(
             alphabet?.max_width(if f.clock_12h != 0 { 8 } else { 5 }),
             f.clock_mode,
         );
     }
     if bookmark {
-        widest.bookmark();
+        layout.bookmark();
     }
     let screen = f.screen_width - 2 * f.horizontal_margin - f.margin_left - f.margin_right;
-    if width <= screen - 2 * (widest.left_width.max(widest.right_width) + 30) {
-        return record(widest, space(&widest, f, width), 0);
+    if width <= screen - 2 * (layout.left_width.max(layout.right_width) + 30) {
+        return record(&layout, space(&layout, f, width), 0);
     }
 
     let mut battery_widths = Vec::new();
     let mut clock_widths = Vec::new();
-    fn unique(widths: &mut Vec<i32>, width: i32) -> Option<()> {
-        if !widths.contains(&width) {
-            widths.try_reserve(1).ok()?;
-            widths.push(width);
-        }
-        Some(())
-    }
     if percent {
-        for n in 0..=100 {
-            let s = status::progress_text(0, 0, n as f32, false, true);
-            unique(&mut battery_widths, alphabet?.width(s.as_z()))?;
-        }
+        percent_widths(alphabet?, &mut battery_widths)?;
     } else {
         unique(&mut battery_widths, 0)?;
     }
     unique(&mut clock_widths, -1)?; // Includes a first RTC read that fails.
     if clock {
-        let twelve = f.clock_12h != 0;
-        {
-            for hour in 0..24 {
-                for minute in 0..60 {
-                    let mut s = [0; 9];
-                    crate::hal::clock::xp_hal_clock_format(
-                        s.as_mut_ptr(),
-                        s.len(),
-                        twelve,
-                        hour,
-                        minute,
-                    );
-                    unique(&mut clock_widths, alphabet?.width(&s))?;
-                }
-            }
-        }
+        time_widths(alphabet?, f.clock_12h != 0, &mut clock_widths)?;
     }
     let workspace =
         (battery_widths.capacity() + clock_widths.capacity()) * core::mem::size_of::<i32>() + 16;
     for bw in battery_widths {
         for &cw in &clock_widths {
-            let mut layout = initial;
+            layout = *initial;
             if f.show_battery != 0 {
                 layout.battery(f.battery_width, bw, percent);
             }
@@ -154,7 +172,7 @@ unsafe fn title_layouts(
                 layout.bookmark();
             }
             let key = space(&layout, f, width);
-            record(layout, key, workspace)?;
+            record(&layout, key, workspace)?;
         }
     }
     Some(())
@@ -171,23 +189,49 @@ pub(crate) struct Prepared {
 }
 
 impl Prepared {
-    #[inline(never)]
+    #[inline(always)]
     pub(crate) unsafe fn new(f: &Facts, v: &XpEpubStatus, target: &mut Target) -> Option<Self> {
-        let t = &target.glyphs;
-        let reset = || t.buffer.write_bytes(255, t.buffer_len as usize);
+        let mut out = None;
+        if !Self::fill(&mut out, f, v, target) {
+            out = None;
+        }
+        out
+    }
+
+    /// Prepare the footer in the caller's empty slot. After a failure the slot has no use.
+    #[inline(never)]
+    pub(crate) unsafe fn fill(
+        out: &mut Option<Self>,
+        f: &Facts,
+        v: &XpEpubStatus,
+        target: &mut Target,
+    ) -> bool {
         let run = Run::new(target, true);
+        Self::without_titles(out, &run, f, v).is_some()
+            && out
+                .as_mut()
+                .is_some_and(|status| status.add_titles(&run, f, v).is_some())
+    }
+
+    #[inline(never)]
+    unsafe fn without_titles(
+        out: &mut Option<Self>,
+        run: &Run,
+        f: &Facts,
+        v: &XpEpubStatus,
+    ) -> Option<()> {
         let mut layout = Layout::new(f);
-        reset();
-        progress(&run, f, v, &mut layout);
-        let progress = Ink::take(t)?;
+        clear(&run.target.glyphs);
+        progress(run, f, v, &mut layout);
+        let progress = Ink::take(&run.target.glyphs)?;
         let percent = f.show_battery != 0 && f.show_battery_percent != 0;
         let clock = f.clock_available != 0 && f.clock_mode != 0;
         let alphabet = if percent || clock {
-            Some(Alphabet::prepare(target, f.font)?)
+            Some(Alphabet::prepare(run.target, f.font)?)
         } else {
             None
         };
-        let mut out = Self {
+        *out = Some(Self {
             progress,
             layout,
             alphabet,
@@ -199,38 +243,38 @@ impl Prepared {
             title_width: 0,
             titles: Vec::new(),
             bookmark: f.text_lane() && v.bookmarked != 0,
-        };
+        });
+        Some(())
+    }
+
+    #[inline(never)]
+    unsafe fn add_titles(&mut self, run: &Run, f: &Facts, v: &XpEpubStatus) -> Option<()> {
         let text = v.title.bytes().unwrap_or_default();
         let len = text.iter().position(|&b| b == 0).unwrap_or(text.len());
         if len == 0 {
-            return Some(out);
+            return Some(());
         }
-        // The native measure consumes NUL-terminated text.
-        let mut whole: SmallZ = SmallZ::new();
-        whole.try_reserve(len).ok()?;
-        whole.write_joined(&[&text[..len]]).ok()?;
-        out.title_width = run.width(f.font, whole.as_z());
-
+        self.title_width = measure_title(run, f.font, &text[..len])?;
+        let titles = &mut self.titles;
         title_layouts(
             f,
-            out.layout,
-            out.alphabet.as_deref(),
-            out.title_width,
-            out.bookmark,
+            &self.layout,
+            self.alphabet.as_deref(),
+            self.title_width,
+            self.bookmark,
             |layout, key, _| {
-                if out.titles.iter().any(|(k, _)| *k == key) {
+                if titles.iter().any(|(k, _)| *k == key) {
                     return Some(());
                 }
-                reset();
-                if !title(&run, f, &layout, v.title, v.y_offset) {
+                clear(&run.target.glyphs);
+                if !title(run, f, layout, v.title, v.y_offset) {
                     return None;
                 }
-                out.titles.try_reserve(1).ok()?;
-                out.titles.push((key, Ink::take(t)?));
+                titles.try_reserve(1).ok()?;
+                titles.push((key, Ink::take(&run.target.glyphs)?));
                 Some(())
             },
-        )?;
-        Some(out)
+        )
     }
 
     pub(crate) fn has_title_ink(&self) -> bool {

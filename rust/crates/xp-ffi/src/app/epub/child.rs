@@ -68,6 +68,34 @@ impl EpubSession {
         self.select_range(x, y, mode, None);
     }
 
+    #[inline(never)]
+    fn selection_capture(&self) -> Option<SelectionCapture> {
+        let access = self.lock_resources();
+        if self.model(|state| state.scene_gate.failed) {
+            drop(access);
+            self.request_update();
+            return None;
+        }
+        if self.section(&access).is_none() || self.book(&access).is_none() {
+            return None;
+        }
+        let capture = self.model(|state| {
+            let section = state.facts.section?;
+            (state.current.page >= 0 && state.current.page < i32::from(section.pages)).then_some(
+                SelectionCapture {
+                    spine: state.current.spine as u16,
+                    page: state.current.page,
+                    count: section.pages,
+                    signature: 0,
+                },
+            )
+        })?;
+        if cfg!(feature = "reader-strips") {
+            self.release_idle_strips(&access);
+        }
+        Some(capture)
+    }
+
     fn select_range(&self, x: i32, y: i32, mode: u8, restore: Option<[u16; 2]>) {
         #[cfg(feature = "app-test")]
         if let Some(hooks) = self.menu_hooks {
@@ -77,32 +105,8 @@ impl EpubSession {
         if mode > SELECTION_DEFINITION {
             return;
         }
-        let capture = {
-            let access = self.lock_resources();
-            if self.model(|state| state.scene_gate.failed) {
-                drop(access);
-                self.request_update();
-                return;
-            }
-            if self.section(&access).is_none() || self.book(&access).is_none() {
-                return;
-            }
-            let Some(capture) = self.model(|state| {
-                let section = state.facts.section?;
-                (state.current.page >= 0 && state.current.page < i32::from(section.pages))
-                    .then_some(SelectionCapture {
-                        spine: state.current.spine as u16,
-                        page: state.current.page,
-                        count: section.pages,
-                        signature: 0,
-                    })
-            }) else {
-                return;
-            };
-            if cfg!(feature = "reader-strips") {
-                self.release_idle_strips(&access);
-            }
-            capture
+        let Some(capture) = self.selection_capture() else {
+            return;
         };
         let Some(book) = self.loop_book() else {
             return;

@@ -63,6 +63,7 @@ impl Cuts {
     fn same(&self, c: &xp_ui::scene::Command) -> bool {
         self.font == c.font && self.style == c.style && self.width == c.rect.w
     }
+    #[inline(never)]
     fn read(&mut self, commands: &mut [xp_ui::scene::Command], window: &Window) {
         self.reset(window);
         let Some(clear) = commands.first_mut() else {
@@ -89,6 +90,7 @@ impl Cuts {
             }
         }
     }
+    #[inline(never)]
     fn save(&self, commands: &mut [xp_ui::scene::Command], count: u16) {
         if self.generation == 0 || count == 0 {
             return;

@@ -235,17 +235,11 @@ fn render_line(element: Element<'_>) -> Result<Line<'_>> {
     })
 }
 
-// Resolve packed-array boundaries once per line, outside the word loop.
+// One frame holds this line below every glyph of a page. Keep the packed bytes
+// and find the arrays again for each word.
 struct RenderLine<'a> {
     line: Line<'a>,
-    offsets: &'a [u8],
-    display_offsets: &'a [u8],
-    display: &'a [u8],
-    positions: &'a [u8],
-    styles: &'a [u8],
-    boundaries: &'a [u8],
-    suffixes: &'a [u8],
-    text: &'a [u8],
+    packed: &'a [u8],
     slots: &'a [u8],
     fonts: Option<[i32; 3]>,
     font: i32,
@@ -266,33 +260,13 @@ impl<'a> RenderLine<'a> {
     #[inline(always)]
     #[optimize(speed)]
     fn new(line: Line<'a>, section: i32) -> Result<Self> {
-        let n = usize::from(line.count);
         let packed = line.packed_data()?;
         let style = line.style_data()?;
         let raw_font = i32::from_le_bytes(style[24..28].try_into().unwrap());
         let fonts = line.fonts()?;
-        let display_at = n * (12 + if line.focus { 2 } else { 0 });
-        let styles_at = display_at + if line.display_bytes == 0 { 0 } else { 2 * n };
-        let text_at = styles_at + n * if line.focus { 2 } else { 1 };
-        let end = text_at + usize::from(line.text_bytes);
         Ok(Self {
             line,
-            offsets: &packed[n * 8..n * 10],
-            positions: &packed[n * 10..n * 12],
-            styles: &packed[styles_at..styles_at + n],
-            boundaries: if line.focus {
-                &packed[styles_at + n..text_at]
-            } else {
-                &[]
-            },
-            suffixes: if line.focus {
-                &packed[n * 12..n * 14]
-            } else {
-                &[]
-            },
-            text: &packed[text_at..end],
-            display_offsets: &packed[display_at..styles_at],
-            display: &packed[end..],
+            packed,
             slots: if fonts.is_some() {
                 &line.font_data()?[12..]
             } else {
@@ -304,29 +278,41 @@ impl<'a> RenderLine<'a> {
             rtl: style[21] != 0,
         })
     }
+    #[inline(never)]
     #[optimize(speed)]
     fn word(&self, i: u16) -> Result<RenderWord<'a>> {
         let i = usize::from(i);
-        let start = usize::from(read16(self.offsets, i));
-        let end = if i + 1 < usize::from(self.line.count) {
-            usize::from(read16(self.offsets, i + 1))
+        let n = usize::from(self.line.count);
+        let focus = self.line.focus;
+        let display_at = n * (12 + if focus { 2 } else { 0 });
+        let styles_at = display_at
+            + if self.line.display_bytes == 0 {
+                0
+            } else {
+                2 * n
+            };
+        let text_at = styles_at + n * if focus { 2 } else { 1 };
+        let (arrays, text) = self.packed.split_at(text_at);
+        let (text, displays) = text.split_at(usize::from(self.line.text_bytes));
+        let offsets = &arrays[n * 8..n * 10];
+        let start = usize::from(read16(offsets, i));
+        let end = if i + 1 < n {
+            usize::from(read16(offsets, i + 1))
         } else {
-            self.text.len()
+            text.len()
         };
-        let text = self
-            .text
+        let text = text
             .get(start..end.saturating_sub(1))
             .ok_or(super::Error::Invalid)?;
-        let display_offset = if self.display_offsets.is_empty() {
+        let display_offset = if self.line.display_bytes == 0 {
             u16::MAX
         } else {
-            read16(self.display_offsets, i)
+            read16(&arrays[display_at..], i)
         };
         let display = if display_offset == u16::MAX {
             None
         } else {
-            let tail = self
-                .display
+            let tail = displays
                 .get(usize::from(display_offset)..)
                 .ok_or(super::Error::Invalid)?;
             Some(&tail[..super::c_len(tail)])
@@ -341,16 +327,16 @@ impl<'a> RenderLine<'a> {
         Ok(RenderWord {
             display,
             text,
-            x: read16(self.positions, i) as i16,
-            style: (self.styles[i] & 127) | (slot & 128),
+            x: read16(&arrays[n * 10..], i) as i16,
+            style: (arrays[styles_at + i] & 127) | (slot & 128),
             font,
-            focus_boundary: if display_offset == u16::MAX {
-                self.boundaries.get(i).copied().unwrap_or(0)
+            focus_boundary: if focus && display_offset == u16::MAX {
+                arrays[styles_at + n + i]
             } else {
                 0
             },
-            focus_suffix: if self.line.focus {
-                read16(self.suffixes, i)
+            focus_suffix: if focus {
+                read16(&arrays[n * 12..], i)
             } else {
                 0
             },
@@ -411,50 +397,16 @@ pub fn line(line: Line<'_>, c: &mut impl Canvas, section: i32, x: i32, y: i32) -
         if let Some(display) = word.display {
             c.displayed(&t, display);
         } else if word.focus_boundary != 0 {
-            let n = usize::from(word.focus_boundary)
-                .min(word.text.len())
-                .min(39);
-            let rtl = bidi::starts_with_rtl(word.text, 5);
-            let split = i32::from(word.focus_suffix);
-            c.text(&Text {
-                bytes: &word.text[..n],
-                x: if rtl { t.x + split } else { t.x },
-                style: word.style | 1,
-                ..t
-            });
-            c.text(&Text {
-                bytes: &word.text[n..],
-                x: if rtl { t.x } else { t.x + split },
-                ..t
-            });
+            focus_text(&t, word.focus_boundary, word.focus_suffix, c);
         } else {
             c.text(&t);
         }
         let ruby = line.ruby(i)?;
         if !ruby.is_empty() && word.style & 64 == 0 {
             if c.scanning() {
-                c.text(&Text {
-                    font,
-                    bytes: ruby,
-                    x: 0,
-                    y: 0,
-                    style: SUP,
-                    tracking: 0,
-                    direction: -1,
-                });
+                scan_ruby(font, ruby, c);
             } else {
-                draw_ruby(
-                    &data,
-                    i,
-                    c,
-                    Text {
-                        font,
-                        bytes: ruby,
-                        y: word_y - ascender,
-                        style: SUP,
-                        ..t
-                    },
-                )?;
+                draw_ruby(&data, i, c, &t, font, ruby, word_y - ascender)?;
             }
         }
         if c.scanning() {
@@ -473,6 +425,36 @@ pub fn line(line: Line<'_>, c: &mut impl Canvas, section: i32, x: i32, y: i32) -
     }
     c.end_line();
     Ok(())
+}
+// These steps hold more text records. Keep them out of the word loop's frame.
+#[inline(never)]
+fn focus_text(t: &Text<'_>, boundary: u8, suffix: u16, c: &mut impl Canvas) {
+    let n = usize::from(boundary).min(t.bytes.len()).min(39);
+    let rtl = bidi::starts_with_rtl(t.bytes, 5);
+    let split = i32::from(suffix);
+    c.text(&Text {
+        bytes: &t.bytes[..n],
+        x: if rtl { t.x + split } else { t.x },
+        style: t.style | 1,
+        ..*t
+    });
+    c.text(&Text {
+        bytes: &t.bytes[n..],
+        x: if rtl { t.x } else { t.x + split },
+        ..*t
+    });
+}
+#[inline(never)]
+fn scan_ruby(font: i32, bytes: &[u8], c: &mut impl Canvas) {
+    c.text(&Text {
+        font,
+        bytes,
+        x: 0,
+        y: 0,
+        style: SUP,
+        tracking: 0,
+        direction: -1,
+    });
 }
 // Underlined and struck words measure their text again, which can open a font
 // file. Keep the values of the ordinary word loop out of that call.
@@ -549,7 +531,22 @@ fn token(bytes: &[u8], k: usize) -> &[u8] {
     &bytes[start..end]
 }
 #[inline(never)]
-fn draw_ruby(data: &RenderLine<'_>, i: u16, c: &mut impl Canvas, t: Text<'_>) -> Result<()> {
+fn draw_ruby(
+    data: &RenderLine<'_>,
+    i: u16,
+    c: &mut impl Canvas,
+    word: &Text<'_>,
+    font: i32,
+    bytes: &[u8],
+    y: i32,
+) -> Result<()> {
+    let t = Text {
+        font,
+        bytes,
+        y,
+        style: SUP,
+        ..*word
+    };
     let line = data.line;
     let mut count = 1;
     while i + count < line.count && data.word(i + count)?.style & 64 != 0 {

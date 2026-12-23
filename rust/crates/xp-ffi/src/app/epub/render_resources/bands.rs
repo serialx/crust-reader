@@ -901,13 +901,18 @@ impl FrozenPage {
         sample: &crate::app::epub::render::BandStatus,
         images: &mut alloc::vec::Vec<ResidentImage>,
     ) -> Option<alloc::boxed::Box<Self>> {
-        let mut status = Status::new(resources, receipt.status_top.try_into().ok()?, usize::MAX)?;
-        let painter = sample.painter(&mut status.target)?;
-        let fonts = status.target.fonts;
+        // Each result is built in its own slot. A moved copy would lie under the page scan.
+        let mut status = Status::new(resources, receipt.status_top.try_into().ok()?, usize::MAX);
+        let held = status.as_mut()?;
+        let mut painter = None;
+        if !sample.painter(&mut held.target, &mut painter) {
+            return None;
+        }
+        let fonts = held.target.fonts;
         let lease = crate::font_runtime::FontReadLease::acquire(fonts)?;
-        let mut body = None;
-        if receipt.images.is_none_or(|image| image.mixed) {
-            body = Some(gray::OwnedGlyphs::prepare(
+        let recorded = receipt.images.is_none_or(|image| image.mixed);
+        let mut body = if recorded {
+            gray::OwnedGlyphs::prepare(
                 resources,
                 bytes,
                 receipt.font,
@@ -915,13 +920,17 @@ impl FrozenPage {
                 receipt.top.into(),
                 fonts,
                 images.len(),
-            )?);
-        }
-        if !status.capture_page(resources, receipt, sample, &painter, images, &body) {
+            )
+        } else {
+            None
+        };
+        if recorded && body.is_none()
+            || !held.capture_page(resources, receipt, sample, &painter, images, &body)
+        {
             return None;
         }
         drop(lease);
-        Self::seal(receipt, sample, &mut body, images, status)
+        Self::seal(receipt, sample, &mut body, images, &mut status)
     }
 
     #[inline(never)]
@@ -930,7 +939,7 @@ impl FrozenPage {
         sample: &crate::app::epub::render::BandStatus,
         body: &mut Option<gray::OwnedGlyphs>,
         images: &mut alloc::vec::Vec<ResidentImage>,
-        status: Status,
+        status: &mut Option<Status>,
     ) -> Option<alloc::boxed::Box<Self>> {
         // The render lock keeps the panel geometry of the first check.
         let mut target = gray::snapshot()?;
@@ -939,6 +948,7 @@ impl FrozenPage {
         target.glyphs.buffer = ptr::null_mut();
         target.glyphs.strip = 1;
         let highlights = sample.highlights.copy()?;
+        let status = status.take()?;
         crate::app::stable_owner::allocate(|out: *mut Self| {
             out.write(Self {
                 references: 1.into(),

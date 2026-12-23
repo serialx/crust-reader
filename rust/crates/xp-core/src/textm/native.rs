@@ -96,6 +96,9 @@ impl Engine {
             }),
         }
     }
+    pub fn provider(&self) -> &Provider {
+        &self.provider
+    }
     // The hit test stays inline in every metric accessor; the refill is shared and out of line.
     #[inline(always)]
     #[optimize(speed)]

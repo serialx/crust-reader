@@ -370,7 +370,7 @@ unsafe fn load(
             id,
             mode,
             ptr::addr_of_mut!((*owner.cast_mut()).registry),
-            |path| load_face(owner, path),
+            |face| load_face(owner, face),
         )
         .unwrap_or(0)
 }
@@ -546,8 +546,8 @@ pub(crate) unsafe fn ensure_id(owner: *const Owner, id: i32) -> bool {
                 largest
             },
             ptr::addr_of_mut!((*owner.cast_mut()).registry),
-            |path| {
-                let face = load_face(owner, path);
+            |face| {
+                let face = load_face(owner, face);
                 loaded = face.is_some();
                 face
             },

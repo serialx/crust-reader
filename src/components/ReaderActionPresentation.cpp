@@ -30,7 +30,7 @@ bool ReaderActionPresentation::prepare(Frame& frame, const ReaderActionLabels& l
 struct ReaderActionPresentation::Active {
   GfxRenderer& renderer;
   PresentationSource root;
-  ReaderActionLabels labels;
+  const ReaderActionLabels& labels;
   Remember remember;
   PresentationSource::Use use;
   void* context;

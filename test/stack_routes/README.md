@@ -358,6 +358,35 @@ ordinary limits for stored replays; see the report for its current value.
 
 The resident XTC page is not covered by these routes.
 
+### XTC reader page
+
+The renderer keeps one root for the open XTC page. [xtc_page.py](xtc_page.py)
+binds the native root, `XtcSource::replay`, the labels of
+`ReaderActionPresentation.cpp` and the Rust page behind it, with the parser
+services, the status mask and the error page. The same slots hold the four
+operations of a copied page, with and without labels.
+
+The audit measures them behind every live caller, apart from the policy
+slots, and excludes no caller. `xtc-page.json` has every condition and
+`xtc-page-resident.json` has the routes in memory. The report prints
+`xtc-page/` rows with the ordinary limits. A stored call in the page or its
+parser that no edge resolves stops the audit. `xtc-page.sha256` pins the
+sources of the edges.
+
+These are the deepest routes of the root on the X3 `default` image at
+`74dca9103`. They pass the popup of a book that opens or builds its first section, which
+cannot meet a displayed XTC page. The number is an upper bound.
+
+| Task and condition | Total | Limit |
+| --- | ---: | ---: |
+| Loop, all conditions | 8,160 | 8,512 |
+| Render, all conditions | 7,168 | 7,360 |
+| Loop, in memory | 6,928 | 7,392 |
+| Render, in memory | 5,936 | 6,112 |
+
+The first drawing of a page turn is not a stored replay and is not measured
+here.
+
 ### The EPUB page below its action labels
 
 Before row 18 the port gate had no slot for the EPUB page, so the audit

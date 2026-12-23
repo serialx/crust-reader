@@ -17,6 +17,7 @@ import splash_text
 import text_logs
 import viewer_replay as viewer
 import xtc_chapters as xtc
+import xtc_page
 
 ROOT = Path(__file__).resolve().parents[2]
 POLICY = ROOT / "scripts/rust_ports/policy.txt"
@@ -644,6 +645,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     traces = indirect_sites(blocks, work / "firmware.elf", prefix)
     sites = inventory(slots, traces, native)
     chapters = {}  # Direct picker entries, not stored slots.
+    page_slots = {}  # Native root and copies of the XTC page, measured apart from the policy slots.
     proof = []
 
     @cache
@@ -946,6 +948,17 @@ def qualify(out, prefix, native=False, in_memory=False):
             require(choices <= direct[prepare], f"Missing replay arm {choices - direct[prepare]}")
         require(simple in direct[startup], "Missing startup delivery")
         bind("xp_ui_plan_scene", splash_text.RECORD, "ui_plan.rs:1558" if joined else "ui_plan.rs:1556")
+    if joined:
+        xtc_page.check_sources()
+        native_page = xtc_page.Routes(direct, frames, traces, one, bind)
+        root, writers = xtc_page.native_root(functions, blocks)
+        native_page.check_calls(traces, blocks)
+        page_slots[REPLAY] = {xtc_page.SLOT: root}
+        for owner, table in zip((xtc_page.GROUP, xtc_page.GROUP + "Labels"), native_page.operations(one)):
+            for kind, name in table.items():
+                page_slots.setdefault(kind, {})[f"{owner}.DetachedRows.{kind}"] = name
+        arms[xtc_page.GROUP] = {native_page.error}
+        freeze[xtc_page.GROUP] = native_page.freeze
     for callback in freeze.values():
         bind(record, callback, "ListBandPresentation.cpp:")
     walk = None
@@ -1217,6 +1230,11 @@ def qualify(out, prefix, native=False, in_memory=False):
             edge(group, footer, one("BaseTheme::drawButtonHints("), "KOReaderBands.cpp:68")
 
         picker.bind(edge, refresh[0])
+        error = anon + "drawPageError("
+        edge(xtc_page.GROUP, "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
+        edge(xtc_page.GROUP, validate, one(error, "::_FUN(void*, unsigned long, unsigned long)"), "ListBandPresentation.cpp:479")
+        edge(xtc_page.GROUP, "<xp_ui::boot::view::View>::centered",
+             one(error, "::_FUN(void*, unsigned long, long, unsigned char)"), "view.rs:")
 
     if viewer.UNDERLAY in freeze:
         viewer_edges = defaultdict(set)
@@ -1268,13 +1286,15 @@ def qualify(out, prefix, native=False, in_memory=False):
 
     adapter = one("PresentationSource::deliver(", "::_FUN(void*, unsigned char*, int, int)")
 
+    own = {name for table in page_slots.values() for name in table.values()}
+
     @cache
     def behind(slot, visitor, repeat=False, ready=False, rows=None):
         if slot is None:
             group, root = "Popup", visitor
         else:
             group = slot.split(".")[0]
-            root = next(values[slot] for values in (*slots.values(), chapters) if slot in values)
+            root = next(values[slot] for values in (*slots.values(), chapters, *page_slots.values()) if slot in values)
 
         # Sleep can invoke both saved recipes. Keep the Details loan and
         # its native copied list separate from the keyboard recorder.
@@ -1315,6 +1335,8 @@ def qualify(out, prefix, native=False, in_memory=False):
                 return set()  # sleep_device/rows.rs:139-142 rejects detached capture.
             if page and group in reader.GROUPS and visitor and n == feed and page.shows_popup(visitor):
                 return {page.feed}  # The label update installs its own feed, not a resident image.
+            if group == xtc_page.GROUP and n == feed and visitor and reader.Reader.shows_popup(visitor):
+                return {list_feed}  # The label update installs its own list frame.
             if n in resident_edges:
                 return {resident_edges[n]}
             if page and ready and n in page.prepares:
@@ -1342,6 +1364,8 @@ def qualify(out, prefix, native=False, in_memory=False):
             children = direct[n] | handlers[n] | joined_edges[recorder][n]
             if joined and group == xtc.GROUP:
                 children = picker.outgoing(slot, n, children, repeat)
+            if joined and group.startswith(xtc_page.GROUP) and group != xtc.GROUP and n != raster:
+                return native_page.outgoing(n, children, visitor, sites.get(n, ()))
             if page and group in reader.GROUPS and slot != "EpubPage." + PAINT:
                 return page.outgoing(n, children, visitor, root, sites.get(n, ()))
             if joined and group == "Transfer":
@@ -1495,11 +1519,13 @@ def qualify(out, prefix, native=False, in_memory=False):
             # not see the recipes of the visiting owner.
             nested.update({name: behind("ReaderActionRepeat.DetachedRows." + kind, None, True, ready)
                            for kind, name in reader.OPERATIONS.items()})
+        if joined and group.startswith(xtc_page.GROUP) and group != xtc.GROUP:
+            nested.update(native_page.nested(lambda n, inner: continuations(n, inner, terminal, size, set())))
         # The shared popup bounds are for option dialogs. Descend instead for the end page.
         message_only = ("ListBandPresentation::submitPopup(", "ListBandPresentation::recordPopups(")
         return continuations(root, outgoing, lambda n: None if n in resident_edges
                              or rows == "end" and n.startswith(message_only) else terminal(n),
-                             size, symbols if slot else {adapter}, feed,
+                             size, symbols | own if slot else {adapter}, feed,
                              splash_edges if root == "xp_splash_replay" else None, nested)
 
     # displayedSource() can point to an owned popup. presentationSource()
@@ -1533,6 +1559,14 @@ def qualify(out, prefix, native=False, in_memory=False):
         used_names = {n for r in chapter_routes for n in r["chain"]}
         chapter_report["frames"] = {n: frames[n] for n in sorted(used_names)}
         (out / "xtc-chapters.json").write_text(json.dumps(chapter_report, sort_keys=True) + "\n")
+
+    if joined:
+        kinds = {n: [s for s in group if s["kind"] in page_slots] for n, group in sites.items()}
+        stored = measure({n: paths[n] for n in paths if kinds.get(n)}, kinds, page_slots, visitors, overlay, behind, size)
+        used_names = {n for r in stored["routes"] for n in r["prefix"]} | {n for t in stored["tails"] for n in t["chain"]}
+        (out / ("xtc-page-resident.json" if in_memory else "xtc-page.json")).write_text(json.dumps(dict(
+            stored, elf=data["elf"], writers=writers, slots=page_slots,
+            frames={n: frames[n] for n in sorted(used_names)}), sort_keys=True) + "\n")
 
     def measured(exclude=None):
         return measure(paths, sites, slots, visitors, overlay, behind, size, exclude)

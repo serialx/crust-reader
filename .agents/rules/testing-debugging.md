@@ -17,7 +17,7 @@ with the reason.
 | Tier | Who and when | Checks |
 | --- | --- | --- |
 | Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 and X4 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. |
-| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, comparison port gate and [step cases](#case-selection) with paired heap. Qualify the full set before release or RC. |
+| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, comparison port gate and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. |
 
 For batch checks the parent below is the previous confirmed step. If a
 difference appears, bisect the step to find the unit and hold or repair
@@ -64,14 +64,15 @@ to the `cmake` command: the system `nm` cannot read the Rust objects, and
 `reader_lifecycle_abi` then fails on any revision.
 
 At the batch tier run full static analysis in a clean checkout of the same
-revision. Like the [CI job](../../.github/workflows/ci.yml#L39), reserve a
-package cache for checks only. Use physical paths (on macOS, `/private/tmp`
+revision. The command is [pio_check.py](../../scripts/pio_check.py), which runs
+`pio check` in parallel. Like the [CI job](../../.github/workflows/ci.yml#L39),
+reserve a package cache for checks only. Use physical paths (on macOS, `/private/tmp`
 for `/tmp`) so PlatformIO can recognize and skip package headers.
 
 ```sh
 PLATFORMIO_PACKAGES_DIR="$HOME/.platformio/cppcheck-packages" \
 PLATFORMIO_BUILD_DIR="$(pwd -P)/.pio/check" PLATFORMIO_RUN_JOBS=4 \
-pio check --fail-on-defect low --fail-on-defect medium --fail-on-defect high
+python3 scripts/pio_check.py --jobs 4 --fail-on-defect low --fail-on-defect medium --fail-on-defect high
 ```
 
 With a framework cached by `pio run`, the check can skip C3 code because
@@ -144,6 +145,11 @@ project name and trims checkout and package paths in C, C++ and Rust. Leave the 
 unset for normal development. Release profiles and `ui_oracle` keep their
 configured versions.
 
+Firmware and host builds use a compiler cache only when `ccache` is on PATH
+or `CRUST_CCACHE` names it. On the Mac mini it is in
+`/tmp/crust/keep/ccache/bin`. Put that directory on PATH. The cache does not
+change the image, see [repeat less work](../../scripts/gate.md#repeat-less-work).
+
 Keep generated reports out of commits. Read both stack reports, including the
 inherited excesses, and never raise a ceiling. Report
 [stack routes, image size and static RAM](hardware-resources.md) against
@@ -208,6 +214,9 @@ in both captures below.
 ```sh
 python3 test/ui_screens/setup_emulator.py --out EMULATOR_DIR
 ```
+
+Take a parent image and parent captures from [the store](../../scripts/gate.md#the-store)
+(`gate_store.py get-image`, `gate.py --store`), and use `--fresh` for repeats.
 
 Run comparisons in parallel, including real loopback transfers, web,
 live OPDS, plugin, Hub and NTP cases. Share one pool across all jobs on

@@ -110,7 +110,8 @@ this tier once per integration step on the stacked commits. Run the unit
 checks plus full static analysis (`pio check`), every board profile in the
 CI matrix, device_control, the comparison port gate and the
 [step cases](.agents/rules/testing-debugging.md#case-selection) with paired
-heap. Compare with the previous confirmed step. If a shared file changed,
+heap. Run `python3 scripts/check_cached_build.py` once per step.
+Compare with the previous confirmed step. If a shared file changed,
 these cases are the coverage core set and not the full matrix. This check
 is weaker, also for the changed files' own groups: name those groups or
 accept them in the hand-back. List the new or changed functions that no case

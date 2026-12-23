@@ -151,7 +151,7 @@ for several readings of a build, use `--fresh`, which never reads the store.
 By default `capture` also runs 2 % of the stored cases again (at least one)
 and fails if a repeat differs. Change the part with `--recheck`. The manifest
 records the cases and the `--seed` that chose them. On a difference keep the
-entry, repeat the case alone with `--fresh`, and find the cause before you delete it.
+entry, repeat the case with `--fresh`, and find the cause before you delete it.
 
 Card images contain the date of their capture. Do not compare raw files of a
 stored card with those of a new one.

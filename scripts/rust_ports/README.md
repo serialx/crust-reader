@@ -91,8 +91,12 @@ fail; retire their policy lines with the removed paths.
 
 ### X3 simple-screen comparison
 
-Check both builds when changing the comparison painter. Run the ordinary
-checker on the release object directory. Add `--fbf-compare` for the X3
+The comparison build and its port gate belong to the
+[batch tier](../../.agents/rules/testing-debugging.md#firmware-checks). A unit
+that changes the comparison painter runs the ordinary checker and the
+[feature check](../../.agents/rules/testing-debugging.md#feature-checks).
+At the batch tier check both builds. Run the ordinary checker on the release
+object directory. Add `--fbf-compare` for the X3
 build compiled with `XP_FBF_COMPARE=1`. Each run needs its matching native
 objects and Rust archive.
 

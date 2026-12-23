@@ -46,7 +46,9 @@ def build(work, main=HERE / "Lists.cpp", extra=None, compare=False):
     fake = replace_once(fake, "void measureSpace(int) {}",
                         "void measureSpace(int, int n) { note(\"space\", n); } bool active() { return false; }")
     fake = replace_once(fake, "const char* a, const char* b, bool back)",
-                        "const char* a, const char* b, bool back, void* = nullptr, const HeaderSample* = nullptr)")
+                        "const char* a, const char* b, bool back, void* = nullptr, const HeaderSample* = nullptr, "
+                        "bool themeRect = false)")
+    fake = replace_once(fake, "note(a, back);", "note(a, back);\n    if (themeRect) note(\"theme rect\");")
     # A live list accepts every handle of the current generation.
     fake = replace_once(fake, "!p.resource_valid(p.context, 0, 1) && (history->source.owner || "
                         "!p.resource_valid(p.context, 11, 1)) &&", "")

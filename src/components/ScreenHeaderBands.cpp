@@ -29,7 +29,8 @@ const HeaderSample& ListBandPresentation::headerSample() {
 }
 
 bool ListBandPresentation::screenHeader(const XpUiCommand& c, XpUiRect clip, const char* title, const char* trailing,
-                                        bool back, const freeink::Icon* actionIcon, const HeaderSample* frozen) {
+                                        bool back, const freeink::Icon* actionIcon, const HeaderSample* frozen,
+                                        bool themeRect) {
   if (!title && GUI.homeThemeKind() == 3) return true;
   struct Chrome {
     GfxRenderer& renderer;
@@ -38,8 +39,9 @@ bool ListBandPresentation::screenHeader(const XpUiCommand& c, XpUiRect clip, con
   };
   auto chrome = makeUniqueNoThrow<Chrome>(renderer, title ? homeTitle : nullptr);
   if (!chrome) return false;
-  chrome->header.capture(renderer, Rect{c.rect.x, c.rect.y, c.rect.w, c.rect.h}, title, trailing, back,
-                         frozen ? frozen : &headerSample());
+  const Rect rect = themeRect ? UITheme::getInstance().getHeaderRect(renderer, true, false)
+                              : Rect{c.rect.x, c.rect.y, c.rect.w, c.rect.h};
+  chrome->header.capture(renderer, rect, title, trailing, back, frozen ? frozen : &headerSample());
   if (actionIcon) chrome->header.setTrailingIcon(fui::bitmapFromIcon(*actionIcon));
   auto* owned = chrome.release();
   auto paint = [](void* p, const XpGlyphTarget*, const XpUiCommand*, XpUiRect) {

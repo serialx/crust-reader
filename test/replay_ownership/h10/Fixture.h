@@ -118,11 +118,13 @@ struct Props {
 struct BaseTheme {
   int kind{};
   int homeThemeKind() const { return kind; }
+  static inline Rect headerBand{};
   static Rect prepareHeader(const GfxRenderer&, Rect band, const char*, const char*, bool, fui::GfxRendererTarget&,
                             Props& props, const HeaderSample* s) {
     static char label[8];
     snprintf(label, sizeof(label), "%u%%", unsigned(s->percentage));
     props.status = {{label, s->charging}, s->clock};
+    headerBand = band;
     return band;
   }
   void drawButtonHints(GfxRenderer&, const char* a, const char* b, const char* c, const char* d) const {
@@ -156,6 +158,7 @@ struct UITheme {
   }
   auto& getMetrics() { return *this; }
   int getStatusBarHeight() { return 26; }
+  Rect getHeaderRect(const GfxRenderer&, bool front, bool side) { return {5, 6, front ? 70 : 0, side ? 0 : 8}; }
 };
 #define tr(name) #name
 static XpEpubStatusFacts layout;
@@ -191,7 +194,7 @@ struct ListBandPresentation {
   const HeaderSample* savedHeader() const { return saved; }
   const HeaderSample& headerSample();
   bool screenHeader(const XpUiCommand&, XpUiRect, const char*, const char*, bool, const freeink::Icon* = nullptr,
-                    const HeaderSample* = nullptr);
+                    const HeaderSample* = nullptr, bool = false);
   bool captureHeader(Paint, void*, const XpUiCommand&, XpUiRect, Release);
   bool footer(const XpUiCommand&, XpUiRect, MappedInputManager::Labels);
   enum class PopupUnderlay { None, Settings, StatusDigits } popupUnderlay{};

@@ -38,15 +38,8 @@ static_assert(sizeof(Delivery) == 32);
 static_assert(sizeof(XpReaderListResources) != sizeof(Delivery));
 using Bindings = XpReaderListLabels;
 const char* label(const Bindings& b, uint32_t handle) { return b.text(b.owner, handle); }
-XpUiCommand headerCommand(const XpUiCommand& source, uint8_t kind) {
-  auto command = source;
-  if (kind == XP_UI_READER_MENU || kind == XP_UI_READER_CHAPTERS) {
-    const auto r = UITheme::getInstance().getHeaderRect(renderer, true, false);
-    command.rect = {static_cast<int16_t>(r.x), static_cast<int16_t>(r.y), static_cast<int16_t>(r.width),
-                    static_cast<int16_t>(r.height)};
-  }
-  return command;
-}
+// These headers use the rectangle of the theme and not that of their command.
+constexpr bool themeHeader(uint8_t kind) { return kind == XP_UI_READER_MENU || kind == XP_UI_READER_CHAPTERS; }
 
 bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
   const auto& b = *static_cast<const Bindings*>(raw);
@@ -87,7 +80,7 @@ bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
     leaf.labels[0] = label(b, c.resource);
     leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
                      const SleepListLeaf& header) {
-      return frame.screenHeader(headerCommand(c, header.iconId), clip, header.labels[0], nullptr, true);
+      return frame.screenHeader(c, clip, header.labels[0], nullptr, true, nullptr, nullptr, themeHeader(header.iconId));
     };
     return leaf.labels[0] != nullptr;
   }
@@ -144,9 +137,10 @@ bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
   return describe(const_cast<Bindings*>(&b), c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
 }
 
+// This frame is below the option popup over a list, so it holds no copy of the command.
 [[gnu::noinline]] bool freezeReaderHeader(ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
                                           const char* title, uint8_t kind, const HeaderSample* frozen) {
-  return frame.screenHeader(headerCommand(c, kind), clip, title, nullptr, true, nullptr, frozen);
+  return frame.screenHeader(c, clip, title, nullptr, true, nullptr, frozen, themeHeader(kind));
 }
 
 // Live rows only. A detached sleep list needs the self-contained header leaf of describe.

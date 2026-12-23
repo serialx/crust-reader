@@ -202,7 +202,7 @@ DetachedRows::Operations twice{Detached::band, once.release, Detached::pixels, [
 page.canReleasePixels()
 detached->adopt(item.release(), canRepeat ? twice : once)
 [src/components/ReaderListPresentation.cpp]
-leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& header) { return frame.screenHeader(headerCommand(c, header.iconId), clip, header.labels[0], nullptr, true); }
+leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& header) { return frame.screenHeader(c, clip, header.labels[0], nullptr, true, nullptr, nullptr, themeHeader(header.iconId)); }
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& help) { return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect) { GUI.drawHelpText(renderer, Rect(c->rect.x, c->rect.y, c->rect.w, c->rect.h), static_cast<const char*>(p)); }, const_cast<char*>(help.labels[0]), c, clip); }
 ListBandPresentation::deliver(std::move(frame), request.visit, request.context, request.out)
 NavigationList::handoff(renderer, next)

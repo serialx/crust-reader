@@ -1,7 +1,7 @@
 """Compare live C3 capture decisions and the host Rust implementation to the H10 parent."""
 from difflib import unified_diff
 from pathlib import Path
-from subprocess import run
+from subprocess import DEVNULL, run
 import sys
 from tempfile import TemporaryDirectory
 
@@ -58,6 +58,7 @@ def capture(build, src=ROOT / "src"):
     run(["c++", "-std=c++20", "-I", ROOT / "rust/crates/xp-ffi/include",
          "-I", ROOT / "lib/GfxRenderer", "-I", build, HERE / "Capture.cpp", lib,
          "-o", native], check=True)
+    run([native, "rectangles"], stdout=DEVNULL, check=True, timeout=15)
     return trace(native)
 
 

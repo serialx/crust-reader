@@ -37,6 +37,20 @@ static void headers() {
   printf("read [%s]\n", events.c_str());
 }
 
+// A theme header ignores the rectangle of its command.
+static void rectangles() {
+  XpUiCommand command{};
+  command.rect = {1, 2, 3, 4};
+  ListBandPresentation frame{renderer};
+  const auto used = [&](bool theme) {
+    assert(frame.screenHeader(command, {}, "Rect", nullptr, true, nullptr, nullptr, theme));
+    const Rect& r = BaseTheme::headerBand;
+    return std::array{r.x, r.y, r.width, r.height};
+  };
+  assert((used(false) == std::array{1, 2, 3, 4}));
+  assert((used(true) == std::array{5, 6, 70, 8}));
+}
+
 static void titles() {
   printf("@title\n");
   XpUiCommand cut{};
@@ -128,7 +142,9 @@ static void preview(bool physical, bool swapped, Title mode, Failure failure = F
   printf("replay [%s]\n", events.c_str());
 }
 
-int main() {
+int main(int argc, char**) {
+  // The parent trace has no theme rectangle, so this check runs alone.
+  if (argc > 1) return rectangles(), 0;
   headers();
   titles();
   preview(false, false, Title::BOOK_TITLE);

@@ -58,6 +58,7 @@ static void check(uint8_t kind, bool percent, bool empty) {
   assert(noted(empty ? "" : kind == XP_UI_READER_END ? "Open" : "Select"));
   assert(noted("space", percent ? 3 : 1) == (kind == XP_UI_READER_MENU));
   assert(noted("bookmarks") == (kind == XP_UI_READER_BOOKMARKS));
+  assert(noted("theme rect") == (kind == XP_UI_READER_MENU || kind == XP_UI_READER_CHAPTERS));
   row = "New";
   labels[2] = row.c_str();
   trace.clear();

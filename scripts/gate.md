@@ -20,7 +20,9 @@ once. Use the same emulator identity on both sides. Install the
 in each checkout's ignored `platformio.local.ini`, including the update hooks.
 Follow the [version and build rules](../.agents/rules/testing-debugging.md#build-size-and-stack).
 Match the version text, tool versions, package paths and overrides. Absolute
-framework paths can appear in the image. The driver preserves local configuration
+framework paths can appear in the image. Only `default` check builds
+(`CRUST_CHECK_BUILD=1`) are independent of the checkout and package folders. A
+warning from `git_branch.py` names a framework cache that must be rebuilt first. The driver preserves local configuration
 and adds no firmware flags. When changing the C3 package path, start with a
 fresh checkout with empty build and SCons caches. Old object paths can
 otherwise coexist with new ones and fail the port gate. A cached Arduino
@@ -30,7 +32,7 @@ The examples assume the virtual environment is active. Set these paths to your
 local directories. Each output directory must be new and outside the checkout.
 
 ```sh
-store=/tmp/crust/baselines
+store=/tmp/crust/store
 identity=/tmp/crust/base/emulator/emulator-identity.json
 run=/tmp/crust/check-1
 ```
@@ -41,18 +43,19 @@ For unit and step runs follow [case selection](../.agents/rules/testing-debuggin
 Use [selected stages](#select-stages) for builds and whole groups. Run
 supplements and finer selections separately, and at the batch tier also
 device_control and the comparison gates.
-For a slice without a published full baseline, use the screen tools directly
-on both builds. Never publish a partial capture as a full baseline.
 The full example below covers the driver stages only. Replace `HEAD^` with the
 previous confirmed step. Without a coordinator, run both tiers against
 the task parent. For [firmware-identical builds](../.agents/rules/testing-debugging.md#firmware-identical-builds),
 select stages according to the proof for your tier.
 
 ```sh
-python3 scripts/gate.py --out "$run" --parent HEAD^ --store "$store" --identity "$identity" -j 1
+CRUST_CHECK_BUILD=1 python3 scripts/gate.py --out "$run" --parent HEAD^ \
+  --store "$store" --identity "$identity" -j 1
 ```
 
-After validating the baseline, the default order is
+With `--store` the driver first takes the images of the parent from
+[the store](#the-store) and fails if they are missing. After that the
+default order is
 `format rust host default ports analysis stack boards ui_oracle capture compare heap`.
 The host stage includes the Python and Node firmware statistics tests and
 the default CMake/CTest lane. The port check uses the freshly built objects
@@ -73,7 +76,8 @@ leaves the check `not_run`. A nonzero command fails the stage. Both stop the
 run with nonzero status. Preserve the logs and repeat failed checks in a fresh
 directory. Inspect the original static analysis and stack reports on both sides,
 including inherited excesses. Follow the rules for repeat captures when cases
-differ. There are no automatic retries or image-based skips.
+differ. There are no automatic retries. The comparison always runs: the
+store only saves the emulator run of a case that was captured before.
 
 `heap-pairs.json` lists the last internal and PSRAM diagnostics observed in
 each screen's marked interval while its expected activity was current. Each
@@ -82,53 +86,102 @@ no sample. The summary counts screens with a common bank on both sides.
 Periodic logging can miss short screens. Collect any required missing samples,
 warm repeats and returns separately and explain losses.
 
-## Publish a baseline
+## The store
 
-In the checkout of the qualified revision, publish its completed run for the
-next unit. The same command accepts a qualified external bundle with
-`pio.log`, `firmware-stats.json`, `check.log`, `stack-audit/`, `capture-build/`
-and `before/` plus its `READY` marker in the shared baseline layout. Only
-publish qualified measurements from a trusted source. Publication checks
-consistency and coverage. It cannot establish how external measurements were
-produced.
+[gate_store.py](gate_store.py) keeps parent images, their reports and single
+screen captures, so that units with the same parent do not repeat them. Use one
+directory for all workers of a machine, outside the repository.
+
+Look up the parent image by commit first, then its captures by image hash. One
+commit can give different image bytes: `ui_oracle` builds contain local paths.
+All workers must therefore use the stored image of a commit, not their own
+build of it.
+
+```sh
+python3 scripts/gate_store.py get-image --store "$store" --profile ui_oracle \
+  --commit "$parent" --out /tmp/crust/unit/parent-ui
+for side in parent candidate; do
+  python3 scripts/gate_store.py capture --store "$store" --build "$side-build" \
+    --emulator-identity "$identity" --out "$side" --jobs 3 --groups files display
+done
+python3 test/ui_screens/compare.py parent candidate --groups files display
+```
+
+`capture` takes the selection options of
+[capture.py](../test/ui_screens/README.md#capture-and-compare), or exact names with
+`--cases`. It copies the cases that the store has, runs `capture.py` for the
+others, stores these and writes the same manifest and directories. Each run has a
+`source`: `store` or `capture`. The caller takes the emulator slots.
+
+| Command | Purpose |
+| --- | --- |
+| `put-image --profile P --build DIR [--report PATH ...]` | Store the build of a clean `HEAD` with its audit and gate reports. The first image of a commit stays. |
+| `get-image --profile P --commit REV --out DIR` | Copy the image and its reports. Exit 1 if there is none. |
+| `capture` | See above. |
+| `prune --days N` | Delete entries that nobody used for N days. |
+
+The key of an image is its commit, profile, `platformio.local.ini` and host
+type. `default` images must be [check builds](../.agents/rules/testing-debugging.md#build-size-and-stack).
+Set `CRUST_CHECK_BUILD=1` for both `put-image` and `get-image`.
+
+The key of a capture is:
+
+- the SHA-256 of `firmware.bin`, `firmware.elf`, `partitions.bin` and `bootloader.bin`;
+- the case name and its full contract (settings, fixture bytes, card paths, steps, pacing, fault and screens);
+- the emulator identity. The files it names are hashed again on each use;
+- the GDB program and its version;
+- `capture.py`, all modules it imports and all repository files that this code names, for example `screens.json`.
+
+A changed key part is a miss. An entry appears with one rename, and a reader
+checks every file of its copy. A partial, changed or deleted entry is a miss, so
+you can delete the store or a part of it at any time. If the store cannot be
+written, the capture still succeeds and prints `Not stored`.
+
+**What is not stored.** Groups that open the Wi-Fi selection, network mode or
+web server screen, all groups with network names that have no proof, and each
+capture whose log shows one of these screens. In step 38 eleven such groups gave
+different heap values for the same image. The other network groups in the store
+gave equal wire bytes, pixels, refreshes, heap marks and card files in at least
+three runs of each of two images. Supplement scripts do not use the store.
+
+**Repeats.** A stored capture is one reading. When a rule asks for a repeat or
+for several readings of a build, use `--fresh`, which never reads the store.
+By default `capture` also runs 2 % of the stored cases again (at least one)
+and fails if a repeat differs. Change the part with `--recheck`. The manifest
+records the cases and the `--seed` that chose them. On a difference keep the
+entry, repeat the case alone with `--fresh`, and find the cause before you delete it.
+
+Card images contain the date of their capture. Do not compare raw files of a
+stored card with those of a new one.
+
+After a qualified run, store its images for the next units:
 
 ```sh
 python3 scripts/gate.py --publish "$run" --store "$store" --out /tmp/crust/publish-1
 ```
 
-To bootstrap without an older baseline, collect the inputs with the following
-command in the parent checkout. Finish qualification before publication.
-
-```sh
-python3 scripts/gate.py --out "$run" --identity "$identity" -j 1 \
-  --stages format rust host default ports analysis stack boards ui_oracle capture
-```
-
-The store key is the full Git commit and SHA-256 of the sorted harness hash
-map from [capture.py](../test/ui_screens/capture.py). Publication checks the
-four firmware digests and runs [compare.py](../test/ui_screens/compare.py)
-on the copied tree with both machines explicitly selected to require full
-coverage. It renames the completed directory into place and refuses an existing
-key. Use a local filesystem supporting sparse card images and on macOS use
-APFS clone copies. The candidate validates the key and report hashes, then
-uses the original comparator for emulator identity, inputs, settings, images
-and refreshes. A changed harness needs a new baseline.
+This needs a passed run of the clean `HEAD`. It stores the `default` image with
+size, audit, analysis and port reports if the run has the stages `default` and
+`stack`, and the `ui_oracle` image if it has that stage. The captures are
+already in the store. For a first parent run the same stages with `--parent HEAD`
+and without `--store`, then publish.
 
 ## Select stages
 
 ```sh
 python3 scripts/gate.py --out /tmp/crust/check-host --stages rust host -j 3
 python3 scripts/gate.py --out /tmp/crust/check-boards --stages boards --boards sticky x4pro
-python3 scripts/gate.py --out /tmp/crust/check-ui --parent HEAD^ --store "$store" \
-  --identity "$identity" --stages default ui_oracle capture compare heap --groups general
+CRUST_CHECK_BUILD=1 python3 scripts/gate.py --out /tmp/crust/check-ui --parent HEAD^ \
+  --store "$store" --identity "$identity" --stages default ui_oracle capture compare heap --groups general
 ```
 
 Selections keep the standard order and cover only those inputs. Supply
 `--source` with a previous run directory for capture from its frozen build or
 comparison and heap extraction from its capture. Standalone heap extraction
 also runs the comparator to check compatibility. Use matching default objects
-for standalone ports, analysis and stack stages. A baseline is required for
-compare and heap. Without `--store`, standalone build stages only measure the
+for standalone ports, analysis and stack stages. Compare and heap need `--store`
+and the parent's `ui_oracle` image in it. Default and stack need the parent's
+`default` image. Missing parent captures are made from the stored image. Without `--store`, standalone build stages only measure the
 checkout under test. Use `python3 -m unittest discover -s test -p test_gate.py`
 to exercise the driver without a device.
 

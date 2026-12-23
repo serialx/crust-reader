@@ -7,10 +7,6 @@ import sys
 
 UI = Path("test/ui_screens")
 ARTIFACTS = ("firmware.bin", "firmware.elf", "partitions.bin", "bootloader.bin")
-HARNESS = ("capture.py", "contracts.py", "fixtures.py", "fault.py", "screens.json")
-REPORTS = ("pio.log", "firmware-stats.json", "check.log", "stack-audit/summary.json",
-           "stack-audit/stack/candidate/default/selected-production-chains.json",
-           "stack-audit/sleep-continuations.json", "before/manifest.json")
 
 
 def read(path):
@@ -22,42 +18,12 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def harness():
-    return {name: digest(UI / name) for name in HARNESS}
-
-
-def bundle_path(store, revision):
-    key = hashlib.sha256(json.dumps(harness(), sort_keys=True).encode()).hexdigest()
-    return store / revision / key
-
-
 def stats(root):
     data = read(root / "firmware-stats.json")
     metrics = {name: data[name] for name in ("image", "ram", "flash")}
     if data["environment"] != "default" or not all(isinstance(v, int) and v > 0 for v in metrics.values()):
         raise ValueError("Incomplete default firmware measurements")
     return metrics
-
-
-def check_bundle(root, revision):
-    if not root.is_dir():
-        raise ValueError(f"No baseline matching revision {revision} and harness hash {root.name}")
-    manifest = read(root / "before/manifest.json")
-    if manifest["harness_sha256"] != harness():
-        raise ValueError("Baseline harness hash mismatch")
-    if manifest["status"] != "passed" or not manifest["runs"]:
-        raise ValueError("Incomplete baseline capture")
-    if read(root / "firmware-stats.json")["sha"] != revision:
-        raise ValueError("Baseline revision mismatch")
-    stats(root)
-    audit = read(root / "stack-audit/summary.json")
-    if audit["failures"]:
-        raise ValueError("Baseline stack audit failed")
-    stack_totals(root)
-    for name in ARTIFACTS:
-        if manifest["artifacts"][name] != digest(root / "capture-build" / name):
-            raise ValueError(f"Baseline firmware hash mismatch: {name}")
-    return {name: digest(root / name) for name in REPORTS}
 
 
 def differences(before, after):
@@ -70,6 +36,8 @@ def stack_totals(root):
     chains = read(work / "stack/candidate/default/selected-production-chains.json")
     continuations = read(work / "sleep-continuations.json")
     summary = read(work / "summary.json")
+    if summary["failures"]:
+        raise ValueError("Stack audit failed")
     if chains["elf_sha256"] != summary["elf"] or continuations["elf"] != summary["elf"]:
         raise ValueError("Stack reports are for different ELFs")
     routes = chains["routes"]

@@ -408,8 +408,8 @@ additional local scripts, includes and external runner fixtures separately.
   the capture driver, and [card fixture inputs](fixtures.py#L71) at lines
   71, 169 and 176 in scope. This includes the generated device fixtures,
   image corpus and XTC generator.
-- [gate.py](../../scripts/gate.py#L212) invokes PlatformIO and
-  [runs captures](../../scripts/gate.py#L305) on a snapshot. The source
+- [gate.py](../../scripts/gate.py#L210) invokes PlatformIO and
+  [runs captures](../../scripts/gate.py#L347) on a snapshot. The source
   filter, build hooks and capture scripts do not read the gate driver.
   The named size and comparison tools inspect artifacts independently.
   [rust_speed.py](../../scripts/rust_speed.py#L83) checks generated attributes
@@ -459,6 +459,12 @@ python3 test/ui_screens/compare.py "$CAPTURE_DIR/full-a" \
   "$CAPTURE_DIR/full-b" --json "$CAPTURE_DIR/comparison.json"
 python3 -m unittest discover -s test/ui_screens -v
 ```
+
+When several units share a parent, use `gate_store.py capture` in place of
+capture.py. It takes the same selection, reuses the stored captures of the
+same image, harness and fixtures and writes the same output. See
+[the store](../../scripts/gate.md#the-store) for its key, for the groups that
+it never stores and for repeats, which need `--fresh`.
 
 `matrix.py` runs four independent board/polarity shards with one to four concurrent
 emulators. Use `capture.py` directly for a focused run, for example

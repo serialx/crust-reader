@@ -10,10 +10,10 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import time
 
 import gate_evidence as evidence
+import gate_store
 
 STAGES = ("format", "rust", "host", "default", "ports", "analysis", "stack",
           "boards", "ui_oracle", "capture", "compare", "heap")
@@ -93,7 +93,7 @@ class Gate:
         tmp.write_text(json.dumps(self.summary, indent=2) + "\n")
         tmp.replace(self.out / "summary.json")
 
-    def command(self, *argv, cwd=".", log=None, output=None, env=None):
+    def command(self, *argv, cwd=".", log=None, output=None, env=None, emulator=False):
         log = log or f"{self.name}-{len(self.stage['commands']) + 1}.log"
         entry = dict(argv=list(map(str, argv)), cwd=cwd, log=log, environment=env or {},
                      exit_status=None)
@@ -106,7 +106,7 @@ class Gate:
             with contextlib.ExitStack() as files:
                 stream = files.enter_context((self.out / log).open("wb"))
                 stdout = files.enter_context((self.out / output).open("wb")) if output else stream
-                code = execute(entry["argv"], capture=self.name == "capture", cwd=cwd,
+                code = execute(entry["argv"], capture=emulator, cwd=cwd,
                                stdout=stdout, stderr=stream,
                                env={**os.environ, **self.env, **entry["environment"]})
                 entry["exit_status"] = code
@@ -225,8 +225,10 @@ class Gate:
                      output="firmware-stats.json")
         self.stage["after"] = evidence.stats(self.out)
         self.stage["image_sha256"] = evidence.digest(BUILD / "default/firmware.bin")
+        self.stage["check_build"] = os.getenv("CRUST_CHECK_BUILD") == "1"
+        self.freeze("default", "default-build")
         if self.base:
-            self.stage["before"] = evidence.stats(self.base)
+            self.stage["before"] = evidence.stats(self.base / "image")
 
     def analysis(self):
         self.pio("default", "check.log", "check", "--fail-on-defect", "low",
@@ -241,55 +243,81 @@ class Gate:
         self.command("python3", "test/stack_routes/audit.py", "--elf", BUILD / "default/firmware.elf",
                      "--out", self.out / "stack-audit", log="stack.log")
         if self.base:
-            before, after = map(evidence.stack_totals, (self.base, self.out))
+            before, after = map(evidence.stack_totals, (self.base / "image", self.out))
             self.stage["changed_routes"] = evidence.differences(before, after)
             self.stage["routes"] = len(after)
 
     def ui_oracle(self):
         self.build("ui_oracle", "ui.log")
-        snapshot = self.out / "capture-build"
+        self.freeze("ui_oracle", "capture-build")
+
+    def freeze(self, profile, name):
+        snapshot = self.out / name
         snapshot.mkdir()
-        for name in evidence.ARTIFACTS:
-            shutil.copyfile(BUILD / "ui_oracle" / name, snapshot / name)
-            (snapshot / name).chmod(0o444)
+        for artifact in evidence.ARTIFACTS:
+            shutil.copyfile(BUILD / profile / artifact, snapshot / artifact)
+            (snapshot / artifact).chmod(0o444)
         snapshot.chmod(0o555)
-        self.stage["artifacts"] = {name: evidence.digest(snapshot / name) for name in evidence.ARTIFACTS}
+        self.stage["artifacts"] = gate_store.artifacts(snapshot)
 
     def baseline(self):
-        self.base = evidence.bundle_path(self.args.store, self.parent)
-        self.summary["baseline"] = str(self.base)
-        hashes = evidence.check_bundle(self.base, self.parent)
-        if hashes != evidence.read(self.base / "hashes.json"):
-            raise ValueError("Baseline reports changed after publication")
+        # One commit can have different image bytes on different machines. Take
+        # the image of the parent by commit, then its captures by image hash.
+        store = gate_store.Store(self.args.store)
+        self.base = self.out / "parent"
+        self.base.mkdir()
+        wanted = [("default", "image", {"default", "stack"}), ("ui_oracle", "capture-build", {"capture", "compare", "heap"})]
+        images = {}
+        for profile, name, stages in wanted:
+            if not stages.intersection(self.args.stages):
+                continue
+            key = gate_store.image_key(self.parent, profile, True)
+            value = store.get("images", key, self.base / name)
+            if value is None:
+                raise ValueError(f"No stored {profile} image for parent {self.parent} with this platformio.local.ini")
+            if value["artifacts"] != gate_store.artifacts(self.base / name):
+                raise ValueError(f"Stored {profile} image has other hashes than its record")
+            images[profile] = value["artifacts"]
+        if "default" in images:
+            if os.getenv("CRUST_CHECK_BUILD") != "1":
+                raise ValueError("Set CRUST_CHECK_BUILD=1: the stored parent is a check build")
+            # A parent without its reports cannot be compared.
+            evidence.stats(self.base / "image")
+            evidence.stack_totals(self.base / "image")
+        self.summary["baseline"] = images
 
     def publish(self):
-        # Only publish complete matrices. The existing comparator validates every PNG
-        # and, with an explicit selection, checks the declared screen set too.
+        """Store the images and reports of a passed run of HEAD."""
         source = self.args.publish.resolve()
-        dest = evidence.bundle_path(self.args.store, self.head)
-        if dest.exists():
-            raise FileExistsError(f"Baseline already exists: {dest}")
-        if (source / "summary.json").exists():
-            summary = evidence.read(source / "summary.json")
-            if summary["result"] != "passed" or summary["revision"] != self.head:
-                raise ValueError("Publication requires successful results for HEAD")
-        elif not (source / "READY").is_file():
-            raise ValueError("External baseline is not marked READY")
-        hashes = evidence.check_bundle(source, self.head)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
-            # Preserve sparse emulator card images. An ordinary copy can expand to TB.
-            files = ["pio.log", "firmware-stats.json", "check.log", "stack-audit", "capture-build", "before"]
-            self.command("cp", "-cR" if sys.platform == "darwin" else "-a",
-                         *(source / f for f in files), tmp)
-            if evidence.check_bundle(Path(tmp), self.head) != hashes:
-                raise ValueError("Baseline changed while copying")
-            capture = Path(tmp) / "before"
-            self.command(sys.executable, UI / "compare.py", capture, capture, "--machines", "x3", "x4",
-                         "--json", self.out / "self-check.json")
-            (Path(tmp) / "hashes.json").write_text(json.dumps(hashes, indent=2) + "\n")
-            Path(tmp).rename(dest)
-        self.summary["published"] = str(dest)
+        summary = evidence.read(source / "summary.json")
+        if summary["result"] != "passed" or summary["revision"] != self.head:
+            raise ValueError("Publication requires successful results for HEAD")
+        gate_store.clean_commit(self.head)
+        store = gate_store.Store(self.args.store)
+        passed = {name for name, stage in summary["stages"].items() if stage["result"] == "passed"}
+        published = {}
+        # The next unit needs the size and the stack routes of its parent.
+        for profile, name, stages in (("default", "default-build", {"default", "stack"}),
+                                      ("ui_oracle", "capture-build", {"ui_oracle"})):
+            if not stages <= passed:
+                continue
+            stage = summary["stages"][profile]
+            if gate_store.artifacts(source / name) != stage["artifacts"]:
+                raise ValueError(f"Snapshot changed after build: {name}")
+            reports = {}
+            if profile == "default":
+                evidence.stats(source)
+                evidence.stack_totals(source)
+                files = [source / f for f in ("summary.json", "pio.log", "firmware-stats.json", "stack.log",
+                                              "ports-1.log", "check.log")]
+                files += sorted((source / "stack-audit").rglob("*.json"))
+                reports = {str(f.relative_to(source)): f for f in files if f.is_file()}
+            key = gate_store.image_key(self.head, profile, stage.get("check_build", False))
+            new = gate_store.put_image(store, key, source / name, reports)
+            published[profile] = "stored" if new else "already stored, kept the first image"
+        if not published:
+            raise ValueError("Nothing to publish: the run needs the stages default and stack, or ui_oracle")
+        self.summary["published"] = published
 
     def input_stage(self, name):
         if name in self.args.stages:
@@ -314,15 +342,30 @@ class Gate:
                 raise ValueError(f"Missing or writable snapshot file: {build / name}")
             if evidence.digest(build / name) != ui["artifacts"][name]:
                 raise ValueError(f"Snapshot changed after build: {name}")
-        if self.args.groups:
-            script, extra = "capture.py", ["--groups", *self.args.groups]
-        else:
-            script, extra = "matrix.py", ["--jobs", min(4, self.args.jobs)]
         with slot(self.args.slots):
-            self.command(sys.executable, UI / script, "--build", build, "--emulator-identity",
-                         self.args.identity, "--out", self.out / "before", *extra, log="capture.log")
-
+            self.screens(build, self.out / "before", "capture.log")
+            if self.base:
+                self.screens(self.base / "capture-build", self.base / "before", "capture-parent.log")
         self.stage["manifest_sha256"] = evidence.digest(self.out / "before/manifest.json")
+
+    def screens(self, build, out, log):
+        """Capture one side. With a store, run only the cases that it lacks."""
+        selection = ["--groups", *self.args.groups] if self.args.groups else []
+        jobs = min(4, self.args.jobs)
+        if self.args.store:
+            argv = [Path(gate_store.__file__), "capture", "--store", self.args.store, "--jobs", jobs,
+                    "--recheck", self.args.recheck, *selection]
+        elif selection:
+            argv = [UI / "capture.py", *selection]
+        else:
+            argv = [UI / "matrix.py", "--jobs", jobs]
+        if self.args.gdb:
+            argv += ["--gdb", self.args.gdb]
+        self.command(sys.executable, *argv, "--build", build, "--emulator-identity", self.args.identity,
+                     "--out", out, log=log, emulator=True)
+        manifest = evidence.read(out / "manifest.json")
+        if "store" in manifest:
+            self.stage.setdefault("store", {})[log] = manifest["store"]
 
     def candidate(self):
         root, capture = self.input_stage("capture")
@@ -332,6 +375,12 @@ class Gate:
         return path
 
     def compare(self):
+        if not (self.base / "before").exists():
+            # The candidate came from an earlier run through --source.
+            if not self.args.identity or not self.args.identity.is_file():
+                raise FileNotFoundError("Supply --identity pointing to emulator-identity.json")
+            with slot(self.args.slots):
+                self.screens(self.base / "capture-build", self.base / "before", "capture-parent.log")
         selection = ["--groups", *self.args.groups] if self.args.groups else []
         result = self.out / "comparison.json"
         self.command(sys.executable, UI / "compare.py", self.base / "before", self.candidate(),
@@ -360,8 +409,10 @@ def main():
     parser.add_argument("--cores", type=Path, default=Path.home() / ".platformio/crust-gate")
     parser.add_argument("--board-dir", type=Path)
     parser.add_argument("--groups", nargs="+")
-    parser.add_argument("--store", type=Path, help="shared baseline root")
-    parser.add_argument("--publish", type=Path, help="publish a qualified HEAD run instead of running checks")
+    parser.add_argument("--store", type=Path, help="shared store of parent images and captures")
+    parser.add_argument("--recheck", type=float, default=2, help="percent of stored captures to repeat")
+    parser.add_argument("--gdb", type=Path, help="GDB with Python support for the captures")
+    parser.add_argument("--publish", type=Path, help="store the images of a passed HEAD run instead of running checks")
     parser.add_argument("--source", type=Path, help="earlier run supplying a snapshot or capture")
     parser.add_argument("--identity", type=Path, help="emulator-identity.json")
     parser.add_argument("--slots", type=Path, nargs="+", help="alternative slot lock files")
@@ -369,7 +420,7 @@ def main():
     names = [name for name in STAGES if name in args.stages]
     if args.publish:
         if args.stages is not STAGES or args.groups or args.source:
-            parser.error("publication requires a complete run and takes no stage selection")
+            parser.error("publication takes no stage selection")
         names = ["publish"]
     elif args.store:
         names.insert(0, "baseline")
@@ -382,7 +433,7 @@ def main():
     if args.store:
         args.store = args.store.resolve()
         if args.store.is_relative_to(Path.cwd()):
-            parser.error("use a baseline store outside the repository")
+            parser.error("use a store outside the repository")
     args.out = args.out.resolve()
     if args.out.is_relative_to(Path.cwd()):
         parser.error("use a fresh output directory outside the repository")

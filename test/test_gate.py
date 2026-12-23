@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -13,6 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import gate
 import gate_evidence as evidence
+import gate_store
+
+
+def fake_build(path, **changes):
+    path.mkdir()
+    for name in gate_store.ARTIFACTS:
+        (path / name).write_bytes(changes.get(name.replace(".", "_"), name.encode()))
+    return path
 
 
 class GateTests(unittest.TestCase):
@@ -116,20 +125,107 @@ class GateTests(unittest.TestCase):
         self.assertIsNone(stages["rust"]["exit_status"])
         self.assertIn("cargo", result.stderr)
 
-    def test_rejects_wrong_harness_even_under_correct_key(self):
-        bundle = evidence.bundle_path(self.store, gate.revision("HEAD"))
-        (bundle / "before").mkdir(parents=True)
-        (bundle / "before/manifest.json").write_text('{"harness_sha256":{"capture.py":"bad"}}')
+    def test_does_not_fall_back_to_another_revision(self):
+        store = gate_store.Store(self.store)
+        build = fake_build(self.root / "build")
+        key = gate_store.image_key("0" * 40, "ui_oracle", False, self.checkout)
+        self.assertTrue(gate_store.put_image(store, key, build))
         result, stages = self.invoke("--store", self.store, "--stages", "compare")
-        self.assertIn("harness hash mismatch", result.stderr)
+        self.assertIn("No stored ui_oracle image for parent", result.stderr)
         self.assertEqual(stages["baseline"]["result"], "failed")
         self.assertEqual(stages["compare"]["result"], "not_run")
 
-    def test_does_not_fall_back_to_another_revision(self):
-        evidence.bundle_path(self.store, "other").mkdir(parents=True)
-        result, stages = self.invoke("--store", self.store, "--stages", "default")
-        self.assertIn("No baseline matching revision", result.stderr)
+    def test_parent_image_without_reports_is_refused(self):
+        key = gate_store.image_key(gate.revision("HEAD"), "default", True, self.checkout)
+        gate_store.put_image(gate_store.Store(self.store), key, fake_build(self.root / "build"))
+        with patch.dict(os.environ, CRUST_CHECK_BUILD="1"):
+            result, stages = self.invoke("--store", self.store, "--stages", "default")
+        self.assertIn("firmware-stats.json", result.stderr)
         self.assertEqual(stages["default"]["result"], "not_run")
+
+    def gate(self, **changes):
+        args = dict(out=self.out, source=None, store=self.store, publish=None, groups=["files"], jobs=1,
+                    stages=["default", "stack", "capture"], recheck=0, gdb=None)
+        self.out.mkdir(exist_ok=True)
+        result = gate.Gate(SimpleNamespace(**{**args, **changes}))
+        result.head = result.parent = "3" * 40
+        return result
+
+    def passed_run(self):
+        run = self.root / "run"
+        run.mkdir()
+        stages = {}
+        for profile, name in (("default", "default-build"), ("ui_oracle", "capture-build")):
+            build = fake_build(run / name, firmware_bin=profile.encode())
+            stages[profile] = dict(result="passed", artifacts=gate_store.artifacts(build), check_build=True)
+        stages["stack"] = dict(result="passed")
+        audit = run / "stack-audit"
+        chains = audit / "stack/candidate/default/selected-production-chains.json"
+        chains.parent.mkdir(parents=True)
+        chains.write_text('{"elf_sha256": "e", "routes": {"a": {"total": 5}}}')
+        (audit / "sleep-continuations.json").write_text('{"elf": "e", "rows": {}}')
+        (audit / "summary.json").write_text('{"elf": "e", "failures": []}')
+        (run / "firmware-stats.json").write_text('{"environment": "default", "image": 1, "ram": 2, "flash": 3}')
+        (run / "pio.log").write_text("log")
+        (run / "summary.json").write_text(json.dumps(dict(result="passed", revision="3" * 40, stages=stages)))
+        return run
+
+    def test_published_images_are_the_next_parent(self):
+        run = self.passed_run()
+        with patch.object(gate_store, "clean_commit"):
+            self.gate(publish=run).publish()
+            again = self.gate(publish=run)
+            again.publish()
+        self.assertIn("already stored", again.summary["published"]["default"])
+        after = self.gate()
+        with patch.dict(os.environ, CRUST_CHECK_BUILD="1"):
+            after.baseline()
+        self.assertEqual(evidence.stats(after.base / "image"), dict(image=1, ram=2, flash=3))
+        self.assertEqual(evidence.stack_totals(after.base / "image"), {"a": 5})
+        self.assertEqual((after.base / "capture-build/firmware.bin").read_text(), "ui_oracle")
+        self.assertEqual(list(after.summary["baseline"]), ["default", "ui_oracle"])
+        self.out = self.root / "unchecked"
+        with patch.dict(os.environ), self.assertRaisesRegex(ValueError, "Set CRUST_CHECK_BUILD"):
+            os.environ.pop("CRUST_CHECK_BUILD", None)
+            self.gate().baseline()
+
+    def test_publication_refuses_changed_or_partial_runs(self):
+        run = self.passed_run()
+        summary = evidence.read(run / "summary.json")
+        cases = {
+            "failed": (dict(summary, result="failed"), "requires successful results"),
+            "other revision": (dict(summary, revision="4" * 40), "requires successful results"),
+            "no audit": (dict(summary, stages={"default": summary["stages"]["default"]}), "Nothing to publish"),
+        }
+        with patch.object(gate_store, "clean_commit"):
+            for label, (value, message) in cases.items():
+                with self.subTest(label):
+                    (run / "summary.json").write_text(json.dumps(value))
+                    with self.assertRaisesRegex(ValueError, message):
+                        self.gate(publish=run).publish()
+            (run / "summary.json").write_text(json.dumps(summary))
+            (run / "stack-audit/summary.json").write_text('{"elf": "e", "failures": ["over"]}')
+            with self.assertRaisesRegex(ValueError, "Stack audit failed"):
+                self.gate(publish=run).publish()
+            (run / "default-build/firmware.elf").write_text("changed")
+            with self.assertRaisesRegex(ValueError, "Snapshot changed"):
+                self.gate(publish=run).publish()
+        self.assertFalse(self.store.exists())
+
+    def test_images_come_only_from_a_clean_checkout(self):
+        checkout = self.root / "git"
+        subprocess.run(["git", "init", "-q", checkout], check=True)
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+        subprocess.run(["git", "-C", checkout, *identity, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        commit = subprocess.check_output(["git", "-C", checkout, "rev-parse", "HEAD"], text=True).strip()
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(checkout)
+        gate_store.clean_commit(commit)
+        with self.assertRaisesRegex(ValueError, "clean checkout"):
+            gate_store.clean_commit("4" * 40)
+        Path("new").write_text("")
+        with self.assertRaisesRegex(ValueError, "clean checkout"):
+            gate_store.clean_commit(commit)
 
     def test_default_order_and_stop_on_missing_baseline(self):
         result, stages = self.invoke("--store", self.store)
@@ -313,6 +409,318 @@ class GateTests(unittest.TestCase):
         samples = evidence.samples(self.root, run)["home"]
         self.assertEqual(samples["internal"], dict(free=20, minimum=8, largest=7))
         self.assertEqual(samples["psram"]["free"], 50)
+
+
+FAKE_CAPTURE = """
+import argparse, json, os, pathlib, sys
+p = argparse.ArgumentParser()
+for name in ("--build", "--emulator-identity", "--gdb", "--out", "--machines", "--orientations", "--dark"):
+    p.add_argument(name)
+p.add_argument("--groups", nargs="+")
+p.add_argument("--themes", type=int, nargs="+")
+a = p.parse_args()
+here = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(here))
+import themes
+from contracts import expected_contract
+suite = json.loads((here / "screens.json").read_text())
+out = pathlib.Path(a.out); out.mkdir()
+runs = []
+with open(os.environ["CALLS"], "a") as calls:
+    for group in themes.variants(suite, a.themes):
+        if group["id"] not in a.groups:
+            continue
+        name = themes.case_name(group, a.machines, int(a.orientations), int(a.dark))
+        calls.write(name + "\\n")
+        if name == os.environ.get("FAIL"):
+            sys.exit(3)
+        (out / name / "run").mkdir(parents=True)
+        (out / name / "run/console.jsonl").write_text(os.environ.get("CONSOLE", "x"))
+        (out / name / "shot.png").write_text(name)
+        runs.append(dict(name=name, artifact_dir=name, exit_code=0, host_seconds=1,
+            contract=expected_contract(suite, group, a.machines, int(a.orientations), int(a.dark)),
+            screens=[dict(id=s["id"], image=name + "/shot.png", pixels_sha256=os.environ.get("PIXELS", "1"))
+                     for s in group["screens"]]))
+(out / "manifest.json").write_text(json.dumps(dict(schema=2, status="passed", runs=runs, turbo=False)))
+"""
+
+
+class StoreTests(unittest.TestCase):
+    """The store must miss when any input of a capture differs."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        # A copy of the harness, so that a test can change each file of it.
+        self.tree = Path(tmp.name).resolve() / "tree"
+        for name in gate_store.harness_files():
+            (self.tree / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, self.tree / name)
+        (self.tree / "scripts/gate_store.py").write_bytes((ROOT / "scripts/gate_store.py").read_bytes())
+        # Keep the real imports of capture.py: contracts.py needs its functions.
+        self.capture = self.tree / "test/ui_screens/capture.py"
+        fake = FAKE_CAPTURE.replace("\\\\n", "\\n")
+        self.capture.write_text(self.capture.read_text().split('if __name__ == ')[0]
+                                + "if __name__ == '__main__':\n    exec(" + repr(fake) + ")\n")
+        self.root = self.tree.parent
+        self.store = gate_store.Store(self.root / "store")
+        self.build = fake_build(self.root / "build")
+        self.calls = self.root / "calls"
+        self.gdb = self.root / "gdb"
+        self.gdb.write_text("#!/bin/sh\necho GDB 1\n")
+        self.gdb.chmod(0o755)
+        self.identity = self.root / "identity.json"
+        self.emulator = {}
+        for name in ("cli", "qemu", "rom"):
+            path = self.root / name
+            path.write_text(name)
+            self.emulator |= {name: str(path), name + "_sha256": gate_store.digest(path), name + "_version": "1"}
+        self.write_identity()
+        self.runs = 0
+
+    def write_identity(self):
+        self.identity.write_text(json.dumps(self.emulator))
+
+    def run_store(self, *args, status=0, recheck=0, groups=("files",), **env):
+        """Return the case names that the emulator had to capture."""
+        self.calls.write_text("")
+        self.runs += 1
+        self.out = self.root / f"out-{self.runs}"
+        selection = ["--machines", "x3", "--orientations", "0", "--dark", "0", "--groups", *groups]
+        result = subprocess.run(
+            [sys.executable, self.tree / "scripts/gate_store.py", "capture", "--store", self.store.root,
+             "--build", self.build, "--emulator-identity", self.identity, "--gdb", self.gdb, "--out", self.out,
+             "--recheck", str(recheck), *(args or selection)],
+            env=dict(os.environ, CALLS=str(self.calls), **env), capture_output=True, text=True)
+        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        self.stderr = result.stderr
+        return self.calls.read_text().split()
+
+    def test_second_run_uses_the_store_and_gives_the_same_capture(self):
+        first = self.run_store()
+        self.assertEqual(len(first), 6)  # The plain case and five theme samples.
+        before = evidence.read(self.out / "manifest.json")
+        self.assertEqual(self.run_store(), [])
+        after = evidence.read(self.out / "manifest.json")
+        self.assertEqual(after["status"], "passed")
+        self.assertEqual([r["source"] for r in after["runs"]], ["store"] * 6)
+        for left, right in zip(before["runs"], after["runs"], strict=True):
+            self.assertEqual({**left, "source": 0}, {**right, "source": 0})
+            self.assertEqual((self.out / right["screens"][0]["image"]).read_text(), right["name"])
+
+    def test_each_part_of_the_key_misses(self):
+        self.run_store("--cases", "x3-o0-d0-display")
+        self.assertEqual(self.run_store("--cases", "x3-o0-d0-display"), [])
+
+        def misses(label):
+            with self.subTest(label):
+                self.assertEqual(self.run_store("--cases", "x3-o0-d0-display"), ["x3-o0-d0-display"])
+
+        for name in gate_store.ARTIFACTS:
+            (self.build / name).write_text("other image")
+            misses(name)
+        for name in ("cli", "qemu", "rom"):
+            Path(self.emulator[name]).write_text("other " + name)
+            self.emulator[name + "_sha256"] = gate_store.digest(Path(self.emulator[name]))
+            self.write_identity()
+            misses(name)
+            self.emulator[name + "_version"] = "2"
+            self.write_identity()
+            misses(name + " version")
+        self.gdb.write_text("#!/bin/sh\necho GDB 2\n")
+        misses("gdb")
+        for name in gate_store.harness_files():
+            path = self.tree / name
+            if path.suffix == ".py":
+                path.write_text(path.read_text() + "\n# changed\n")
+            elif path.suffix == ".json":
+                path.write_text(path.read_text() + "\n")
+            else:
+                path.write_bytes(path.read_bytes() + b"\0")
+            misses(name)
+
+    def test_contract_and_case_are_part_of_the_key(self):
+        shared = dict(artifacts={}, harness={})
+        value = dict(run=1)
+        (self.root / "case").mkdir()
+        contract = dict(configs={"settings.json": {"orientation": 0}}, inputs={"a": "1"}, steps=["ready"])
+        key = dict(shared, case="x3-o0-d0-files", contract=contract)
+        self.store.put("captures", key, {"case": self.root / "case"}, value)
+        self.assertEqual(self.store.get("captures", key, self.root / "copy"), value)
+        for part, other in (("case", "x4-o0-d0-files"), *(("contract", dict(contract, **change)) for change in (
+                dict(configs={"settings.json": {"orientation": 1}}), dict(inputs={"a": "2"}), dict(steps=[])))):
+            self.assertIsNone(self.store.get("captures", dict(key, **{part: other}), self.root / "other"), part)
+
+    def test_changed_emulator_file_is_refused(self):
+        self.run_store()
+        Path(self.emulator["rom"]).write_text("changed on disk")
+        self.assertEqual(self.run_store(status=2), [])
+        self.assertIn("rom identity mismatch", self.stderr)
+
+    def entry(self):
+        path, = self.store.root.glob("captures/*/*")
+        return path
+
+    def test_damaged_entries_are_misses_and_are_replaced(self):
+        case = ("--cases", "x3-o0-d0-display")
+        self.run_store(*case)
+
+        def shot():
+            return next((self.entry() / "data").rglob("shot.png"))
+
+        damage = {
+            "changed file": lambda: shot().write_text("other"),
+            "missing file": lambda: shot().unlink(),
+            "extra file": lambda: (self.entry() / "data/extra").write_text(""),
+            "no record": lambda: (self.entry() / "entry.json").unlink(),
+            "cut record": lambda: (self.entry() / "entry.json").write_text('{"schema": 1'),
+            "wrong key": lambda: (self.entry() / "entry.json").write_text(
+                (self.entry() / "entry.json").read_text().replace("x3-o0-d0-display", "x4-o0-d0-display")),
+        }
+        for label, change in damage.items():
+            with self.subTest(label):
+                change()
+                self.assertEqual(self.run_store(*case), ["x3-o0-d0-display"])
+                self.assertIn("Ignoring store entry", self.stderr)
+                self.assertEqual(self.run_store(*case), [])
+
+    def test_deleting_the_store_only_costs_time(self):
+        self.run_store()
+        shutil.rmtree(self.store.root)
+        self.assertEqual(len(self.run_store()), 6)
+        self.assertEqual(self.run_store(), [])
+
+    def test_fresh_repeats_do_not_read_the_store(self):
+        case = "x3-o0-d0-display"
+        self.run_store("--cases", case)
+        for _ in range(2):
+            self.assertEqual(self.run_store("--fresh", "--cases", case), [case])
+            run, = evidence.read(self.out / "manifest.json")["runs"]
+            self.assertEqual(run["source"], "capture")
+        self.assertEqual(self.run_store("--cases", case), [])
+
+    def test_failed_capture_is_reported_and_not_stored(self):
+        case = "x3-o0-d0-display"
+        self.run_store("--cases", case, status=1, FAIL=case)
+        manifest = evidence.read(self.out / "manifest.json")
+        self.assertEqual((manifest["status"], manifest["runs"]), ("failed", []))
+        self.assertIn("exit 3", manifest["error"])
+        self.assertEqual(self.run_store("--cases", case), [case])
+
+    def test_unwritable_store_does_not_fail_the_capture(self):
+        self.store.root.write_text("not a directory")
+        self.assertEqual(len(self.run_store()), 6)
+        self.assertIn("Not stored", self.stderr)
+
+    def test_recheck_finds_a_wrong_entry(self):
+        case = ("--cases", "x3-o0-d0-display")
+        self.run_store(*case, PIXELS="wrong")
+        self.assertEqual(self.run_store(*case, recheck=1, PIXELS="wrong"), ["x3-o0-d0-display"])
+        self.assertEqual(evidence.read(self.out / "manifest.json")["store"]["rechecked"], ["x3-o0-d0-display"])
+        self.run_store(*case, recheck=1, status=1, PIXELS="right")
+        self.assertIn("stored capture differs from its repeat", self.stderr)
+
+    def test_radio_cases_are_never_stored(self):
+        for group in ("wifi-hold", "hotspot"):
+            self.assertEqual(self.run_store(groups=[group]), self.run_store(groups=[group]))
+        self.assertFalse((self.store.root / "captures").exists())
+        # A screen that starts the radio without being declared.
+        case = ("--cases", "x3-o0-d0-display")
+        self.run_store(*case, CONSOLE="Entering activity: WifiSelection")
+        self.assertEqual(self.run_store(*case), ["x3-o0-d0-display"])
+
+    def test_groups_that_varied_in_step_38_are_refused(self):
+        suite = evidence.read(ROOT / "test/ui_screens/screens.json")
+        groups = {group["id"]: gate_store.storable(group) for group in suite["groups"]}
+        for name in ("clock", "fixture-wifi-forget", "fixture-wifi-save", "fixture-wifi-save-long", "hotspot",
+                     "reader-sync", "transfer", "wifi", "wifi-forget-cancel", "wifi-hold", "wifi-populated"):
+            self.assertIsNotNone(groups[name], name)
+        for name in ("general", "reader", "fixture-upd-ota-1-theme0", "fixture-opds-browse", "koreader"):
+            self.assertIsNone(groups[name], name)
+        self.assertIsNotNone(gate_store.storable(dict(id="opds-new", screens=[dict(activity="Home")])))
+
+    def test_many_writers_and_a_deleter_never_expose_a_partial_entry(self):
+        source = self.root / "source"
+        source.mkdir()
+        for index in range(40):
+            (source / str(index)).write_text(str(index) * 100)
+        script = """
+import pathlib, sys
+sys.path.insert(0, sys.argv[1]); import gate_store, shutil
+store = gate_store.Store(sys.argv[2]); role = sys.argv[4]; out = pathlib.Path(sys.argv[5]); out.mkdir()
+hits = 0
+for turn in range(25):
+    if role == "delete":
+        for path in store.root.glob("captures/*/*"): shutil.rmtree(path, ignore_errors=True)
+        continue
+    try:
+        store.put("captures", {"case": 1}, {"case": pathlib.Path(sys.argv[3])}, 7)
+    except OSError as exc:
+        print("busy", exc, file=sys.stderr)
+    if store.get("captures", {"case": 1}, out / str(turn)) is not None:
+        hits += 1
+        files = {p.name: p.read_text() for p in (out / str(turn) / "case").iterdir()}
+        assert files == {str(i): str(i) * 100 for i in range(40)}
+print(hits)
+"""
+        processes = [subprocess.Popen([sys.executable, "-c", script, str(ROOT / "scripts"), str(self.store.root),
+                                       str(source), role, str(self.root / f"p{index}")],
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                     for index, role in enumerate(["write"] * 4 + ["delete"])]
+        results = [(*process.communicate(timeout=120), process.returncode) for process in processes]
+        for _, stderr, code in results:
+            self.assertEqual(code, 0, stderr)
+        self.assertGreater(sum(int(out or 0) for out, _, _ in results), 0)
+
+    def test_sparse_files_keep_their_holes_and_digest(self):
+        path = self.root / "card.img"
+        with path.open("wb") as stream:
+            stream.seek(1 << 28)
+            stream.write(b"data")
+            stream.truncate(1 << 30)
+        full = gate_store.content_digest(path)
+        gate_store.clone(path, self.root / "copy.img")
+        self.assertEqual(gate_store.content_digest(self.root / "copy.img"), full)
+        self.assertLess((self.root / "copy.img").stat().st_blocks * 512, 1 << 24)
+        with (self.root / "copy.img").open("r+b") as stream:
+            stream.seek((1 << 28) + 70000)
+            stream.write(b"x")
+        self.assertNotEqual(gate_store.content_digest(self.root / "copy.img"), full)
+
+    def test_first_image_of_a_commit_is_kept(self):
+        checkout = self.root / "checkout"
+        checkout.mkdir()
+        key = gate_store.image_key("1" * 40, "ui_oracle", False, checkout)
+        self.assertTrue(gate_store.put_image(self.store, key, self.build))
+        other = fake_build(self.root / "other", firmware_bin=b"built elsewhere")
+        self.assertFalse(gate_store.put_image(self.store, key, other))
+        value = self.store.get("images", key, self.root / "image")
+        self.assertEqual(value["artifacts"], gate_store.artifacts(self.build))
+        for changed in (dict(key, commit="2" * 40), dict(key, profile="default")):
+            self.assertIsNone(self.store.get("images", changed, self.root / "none"))
+        (checkout / "platformio.local.ini").write_text("[env:ui_oracle]\n")
+        self.assertNotEqual(gate_store.image_key("1" * 40, "ui_oracle", False, checkout), key)
+
+    def test_image_that_changes_while_it_is_stored_is_refused(self):
+        key = gate_store.image_key("1" * 40, "ui_oracle", False, self.root)
+        old = gate_store.artifacts(self.build)
+        (self.build / "firmware.elf").write_text("relinked")
+        with patch.object(gate_store, "artifacts", return_value=old), \
+                self.assertRaisesRegex(ValueError, "changed while"):
+            gate_store.put_image(self.store, key, self.build)
+        self.assertIsNone(self.store.get("images", key, self.root / "none"))
+
+    def test_default_image_needs_the_check_mode(self):
+        key = gate_store.image_key("1" * 40, "default", False, self.root)
+        with self.assertRaisesRegex(ValueError, "CRUST_CHECK_BUILD"):
+            gate_store.put_image(self.store, key, self.build)
+
+    def test_prune_keeps_recent_entries(self):
+        self.run_store("--cases", "x3-o0-d0-display", "x3-o0-d0-files")
+        old, new = sorted(self.store.root.glob("captures/*/*"))
+        os.utime(old / "entry.json", (0, 0))
+        self.assertEqual(self.store.prune(1), 1)
+        self.assertEqual(list(self.store.root.glob("captures/*/*")), [new])
 
 
 if __name__ == "__main__":

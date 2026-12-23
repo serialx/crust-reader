@@ -52,7 +52,7 @@ def choose(paths, size, blocks, root=ROOT, manifest=MANIFEST):
     return choices[winner], dict(disabled=disabled, alternatives=totals, winner=winner)
 
 
-def paint_paths(direct, blocks, traces, terminal, descend):
+def paint_paths(direct, blocks, traces, terminal, descend, files=True):
     def child(parent, start):
         matches = [n for n in direct[parent] if n.startswith(start)]
         require(len(matches) == 1, f"Missing or ambiguous splash edge {parent} -> {start}")
@@ -90,8 +90,8 @@ def paint_paths(direct, blocks, traces, terminal, descend):
     # list.rs:262 starts file metrics only after layout. font_registry.rs:
     # 258-284 can open a cold face both during lookup and at placement.
     metric = terminal(METRIC)
-    require(metric and "xp_native_sd_file_open" in metric[0], "Review SD metric open suffix")
-    return {
+    require(metric and ("xp_native_sd_file_open" in metric[0]) == files, "Review SD metric open suffix")
+    paths = {
         "wrapped": extend((), terminal(DRAW)),
         "styled": extend((DRAW,), terminal(RUN)),
         "run_init": extend((DRAW,), descend(child(DRAW, "<xp_ffi::text_run::Run>::new"))),
@@ -105,3 +105,6 @@ def paint_paths(direct, blocks, traces, terminal, descend):
         "metric_read": extend((*base, FACE, *lookup), terminal("xp_native_sd_file_read")),
         "metric_allocation": extend((*base, FACE, *lookup), terminal("heap_caps_malloc")),
     }
+    if not files:
+        del paths["metric_read"]
+    return paths

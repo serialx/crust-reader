@@ -182,6 +182,11 @@ HEADROOM = "lib/Logging/LogHeadroom.h"
 STACKS = dict(loop=16384, render=10240)
 ORDINARY = dict(loop=7392, render=5856)
 
+# A second measurement with a smaller condition. Every glyph and table is in
+# memory, and no text needs the Indic shaper.
+SHAPER = "xp_native_shape"
+FILES = ("HalStorage::", "HalFile::", "xp_native_sd_file", "ComplexShaper::attachFace")
+
 
 def supported(text):
     """BoundedLog.cpp conversion(): every other format uses the legacy logger."""
@@ -189,7 +194,7 @@ def supported(text):
 
 
 class Walk:
-    def __init__(self, functions, direct, blocks, traces, physical, logger, text=None, root=ROOT):
+    def __init__(self, functions, direct, blocks, traces, physical, logger, text=None, root=ROOT, resident=False):
         self.frames = {n: r["frame"] or 0 for n, r in functions.items()}
         self.direct, self.blocks, self.traces, self.root = direct, blocks, traces, root
         self.physical = {r["name"]: r for r in physical["functions"]}
@@ -198,6 +203,10 @@ class Walk:
         self.sources, self.formats = {}, defaultdict(set)
         self.bound, self.active = {}, []
         self.never = self.premises()
+        self.resident = resident
+        if resident:
+            for name in (SHAPER, OPEN):
+                require(name in self.frames, f"Review the font file condition: {name}")
         self.legacy = self.roots[LOG]["returning"]["bytes"]
         self.queued = self.queued_line()
 
@@ -259,6 +268,8 @@ class Walk:
             out.update(names or ())
         never = self.never - set(KERNING if kern else ()) - set(() if gray else GRAY_EDGES)
         out = {c for c in out if not {(None, c), (n, c)} & never}
+        if self.resident:
+            out = {c for c in out if c != SHAPER and not c.startswith(FILES)}
         if n.startswith(NESTED[0]):
             out = {c for c in out if not c.startswith(NESTED[1])}
         return {c for c in out if not c.startswith(PICTURES + FATAL)}
@@ -344,8 +355,20 @@ class Walk:
     def total(self, n):
         return self.cost(*self.tail(n))
 
+    @staticmethod
+    def in_memory(chain, extra):
+        """End a recorded text route before the shaper or a font file. Picture files stay."""
+        for i, n in enumerate(chain):
+            if n.startswith(PICTURES):
+                break
+            if (n == SHAPER or n.startswith(FILES)) and any(c.startswith(TEXT) for c in chain[:i]):
+                return tuple(chain[:i]), 0
+        return tuple(chain), extra
+
     def deepen(self, chain, extra):
         """Replace the recorded ending where a text call has a deeper one."""
+        if self.resident:
+            chain, extra = self.in_memory(chain, extra)
         best = tuple(chain), extra
         for i, n in enumerate(chain):
             if n.startswith(TEXT) and n in self.frames:

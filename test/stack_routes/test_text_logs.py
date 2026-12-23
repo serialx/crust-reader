@@ -112,6 +112,19 @@ class TextLogs(unittest.TestCase):
         self.assertEqual(walk.deepen((logs.GRAY, DRAW), 0)[0], (logs.GRAY, DRAW, "shape"))
         self.assertEqual(walk.deepen(("screen", DRAW), 0)[0], ("screen", DRAW, miss))
 
+    def test_the_in_memory_run_leaves_out_font_files_and_shaping(self):
+        calls = {DRAW: (100, ["glyph", logs.SHAPER, "xp_native_sd_file_open"]), "glyph": (30, []),
+                 logs.SHAPER: (600, []), "xp_native_sd_file_open": (900, [])}
+        self.assertEqual(self.walk(calls).total(DRAW), 1000)
+        walk = self.walk(calls)
+        walk.resident = True
+        self.assertEqual(walk.total(DRAW), 130)
+        for ending in (logs.SHAPER, "HalFile::read(void*, unsigned int)"):
+            self.assertEqual(walk.deepen(("screen", DRAW, ending), 5000), (("screen", DRAW, "glyph"), 0))
+        # A picture file is no font file, and a screen can open its own file.
+        for chain in ((DRAW, "xp_ffi::page_render::images::decode", logs.OPEN), ("screen", logs.OPEN)):
+            self.assertEqual(walk.in_memory(chain, 5000), (chain, 5000))
+
     def test_recursion_needs_a_level_count(self):
         calls = {DRAW: (100, ["loop"]), "loop": (32, ["loop"])}
         with self.assertRaisesRegex(ConfigError, "Unbounded text recursion"):

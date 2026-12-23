@@ -439,7 +439,7 @@ def shared_terminals(data, physical, frames, size, direct, walk=None):
             return max(endings, key=lambda pair: size(pair[0]) + pair[1])
         if walk and n == "xp_native_shape":
             # Its caller xp_shape_visual can be inlined. No recorded route names the shaper.
-            return walk.tail(n)
+            return ((n,), 0) if walk.resident else walk.tail(n)
         if n == "HalFile::~HalFile()":
             return (n,), physical["roots"]["HalFile::close()"]["returning"]["bytes"]
         if n.startswith("logPrintf("):
@@ -605,7 +605,8 @@ def native_bindings(functions, blocks):
     return {REPLAY: slots}, evidence
 
 
-def qualify(out, prefix, native=False):
+def qualify(out, prefix, native=False, in_memory=False):
+    """Measure every stored replay. An in-memory run leaves out font files and Indic shaping."""
     work = out / "stack/candidate/default"
     data = json.loads((out / "simple-screen-stack.json").read_bytes())
     physical = json.loads((out / "sleep/RESULT.json").read_bytes())
@@ -939,11 +940,12 @@ def qualify(out, prefix, native=False):
     walk = None
     if not native:
         walk = text_logs.Walk(functions, direct, blocks, traces, physical, data["task_logger_bytes"],
-                              text_logs.reader((work / "firmware.elf").read_bytes()))
+                              text_logs.reader((work / "firmware.elf").read_bytes()), resident=in_memory)
         selected = json.loads((work / "selected-production-chains.json").read_bytes())
         require(selected["elf_sha256"] == data["elf"], "Mixed text paint images")
         deeper = text_logs.screens(walk, selected["routes"], rows, size)
-        (out / "text-paint-stack.json").write_text(json.dumps(dict(elf=data["elf"], routes=deeper), sort_keys=True) + "\n")
+        name = "text-paint-resident.json" if in_memory else "text-paint-stack.json"
+        (out / name).write_text(json.dumps(dict(elf=data["elf"], routes=deeper), sort_keys=True) + "\n")
     terminal = shared_terminals(data, physical, frames, size, direct, walk)
 
     splash_edges = {}
@@ -951,7 +953,7 @@ def qualify(out, prefix, native=False):
         def descend(n):
             return continuations(n, direct.__getitem__, terminal, size, set())[None]
 
-        paint_paths = splash_text.paint_paths(direct, blocks, traces, terminal, descend)
+        paint_paths = splash_text.paint_paths(direct, blocks, traces, terminal, descend, files=not in_memory)
         splash_edges[splash_text.RECORD, splash_text.DRAW], splash_proof = splash_text.choose(paint_paths, size, blocks)
         proof.append(dict(caller=splash_text.FACE, target=splash_text.GLYPH, source="textm/native.rs:702",
                           pcs=[pc for pc, _, _ in traces[splash_text.FACE]]))
@@ -1530,6 +1532,11 @@ def qualify(out, prefix, native=False):
         raw["splash_text"] = report["splash_text"] = splash_proof
     if joined:
         report["joined_refs"] = receipts
+    if in_memory:
+        # The full run writes the evidence. This one only needs the totals.
+        (out / "replay-resident.json").write_text(json.dumps(dict(elf=data["elf"], routes=report["routes"],
+                                                                 tails=report["tails"]), sort_keys=True) + "\n")
+        return
     maxima = report["maxima"]
     # Only rows::deliver lends this paint, and only white.rs calls deliver.
     # Its tables are private to the release profile, so no registered replay

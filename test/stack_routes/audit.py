@@ -1620,6 +1620,8 @@ if options.screen_mode:
     if not (out / "simple-screen-stack.json").exists():
         screen.check_returncode()
     replay.qualify(out, options.tool_prefix)
+    if inspection["elf_sha256"] != SCREEN_BASE:
+        replay.qualify(out, options.tool_prefix, in_memory=True)
 elif inspection["elf_sha256"] != SCREEN_BASE:
     args.error("cannot qualify stored replay without the linked screen routes")
 report = subprocess.run([sys.executable, HERE / "report.py", out])

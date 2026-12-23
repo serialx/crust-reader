@@ -377,6 +377,14 @@ refuses a text that needs a font file. Below it the walk leaves out font
 misses and companion fonts. The shaper can still open its font there, so that
 branch stays. Source premises check this rule.
 
+`HalStorage::openPageJpeg` opens a JPEG of a book page the same way.
+
+The audit measures each route a second time without font file access and
+without Indic shaping. `replay-resident.json` and `text-paint-resident.json`
+hold these totals. A recorded text ending is cut before the shaper or the font
+file. Files of pictures stay, because this condition is about fonts only.
+The report does not check this second measurement yet.
+
 The replay totals use these endings. For the other recorded routes the audit
 writes `text-paint-stack.json` with the recorded value, the corrected total
 and the chain. The report checks each of them against the ordinary limit, or

@@ -9,6 +9,7 @@ import select_cases as plan
 
 ROOT = plan.HERE.parents[1]
 COVERAGE = json.loads((plan.HERE / 'coverage.json').read_text())
+STEP = json.loads(plan.core_set.CORE.read_text())['step']
 
 
 class ReachTests(unittest.TestCase):
@@ -21,7 +22,7 @@ class ReachTests(unittest.TestCase):
         result = plan.select(paths, [plan.mapped_groups(COVERAGE)], 38)
         self.assertEqual(result, plan.select(set(), [{}, {}], 38))
         # A real map always takes precedence over the exclusion list.
-        _, parts = plan.select(paths, [{'AGENTS.md': ['files']}], 38)
+        _, _, parts, _ = plan.select(paths, [{'AGENTS.md': ['files']}], 38)
         self.assertIn('x3-o0-d0-files', parts['reachable'])
 
     def test_shared_and_unknown_inputs(self):
@@ -37,11 +38,13 @@ class ReachTests(unittest.TestCase):
                      'rust/crates/xp-ffi/src/app/settings_tests.rs']:
             with self.subTest(path=path):
                 self.assertFalse(plan.host_only(path))
-                full, _ = plan.select({path}, [mapped], 38, [path + '=none'])
-                self.assertIn('shared inputs', full)
+                mode, reason, _, _ = plan.select({path}, [mapped], STEP, [path + '=none'])
+                self.assertEqual(mode, 'core')
+                self.assertIn('shared inputs', reason)
         for path in ['test/new_suite/main.rs', 'scripts/new.py', 'rust/Cargo.lock', 'src/new.cpp']:
-            full, _ = plan.select({path}, [mapped], 38)
-            self.assertIn('unknown reach', full)
+            mode, reason, _, _ = plan.select({path}, [mapped], STEP)
+            self.assertEqual(mode, 'core')
+            self.assertIn('unknown reach', reason)
 
     def test_modules_are_independent_and_resolve(self):
         seen = set()
@@ -54,16 +57,16 @@ class ReachTests(unittest.TestCase):
                     self.assertNotIn(path, seen)
                     self.assertFalse(plan.host_only(path))
                     seen.add(path)
-                full, _ = plan.select(set(module['paths']), [plan.mapped_groups(COVERAGE)], 38)
+                mode, reason, _, _ = plan.select(set(module['paths']), [plan.mapped_groups(COVERAGE)], STEP)
                 if module.get('full'):
-                    self.assertIn('shared inputs', full)
+                    self.assertIn('shared inputs', reason)
                 else:
-                    self.assertIsNone(full)
+                    self.assertEqual(mode, 'cases')
 
     def test_local_module_supplements_old_maps(self):
         path = 'rust/crates/xp-ffi/src/app/updates/manifest.rs'
-        full, parts = plan.select({path}, [{path: ['bookmarks']}, {}, plan.mapped_groups(COVERAGE)], 38)
-        self.assertIsNone(full)
+        mode, _, parts, _ = plan.select({path}, [{path: ['bookmarks']}, {}, plan.mapped_groups(COVERAGE)], 38)
+        self.assertEqual(mode, 'cases')
         names = set(parts['reachable'] + parts['guard'])
         for group in ['bookmarks', 'fixture-upd-font-2-theme3', 'update/', 'web/']:
             self.assertTrue(plan.inventory()[group] <= names)

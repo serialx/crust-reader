@@ -242,7 +242,8 @@ groups, supplements, axes, expected changes and omissions. Use the union of
 both revisions' [coverage maps](../../test/ui_screens/coverage.json), task
 cards and actual consumers, including Rust, generated inputs and callbacks.
 Map indirect and unmapped paths by hand. Expand an uncertain family fully.
-If its reach is unknown, run the release set. No timing cap overrides coverage.
+If its reach is unknown, run the [coverage core set](#coverage-core-set).
+No timing cap overrides coverage.
 
 **Unit.** Cover every affected state and transition, including error, cancel,
 commit, replay, warm entry and return where applicable. Use both boards where
@@ -255,10 +256,11 @@ real transfers for changed service flows and ordered effects for persistence.
 Keep explicit card cases. Report a source line for every reduced dimension.
 
 **Step.** Recompute that union on the stack, including joins. Repeat its
-cases against the previous confirmed step. Always include the fixed
+cases, or the core plan below, against the previous confirmed step. Always include the fixed
 [guard actions](../../test/ui_screens/guards.json) and the rotating slice.
 Run the [selector](../../test/ui_screens/README.md#planning-a-step) before
-capture. Record caller additions and any reason to run the full set.
+capture. Record caller additions and the reason that it prints for a core
+or full plan.
 
 - For the timeout actions check the saved minutes after Confirm, starting
   at 30. Down and Up give 31 and 25 on X3, 25 and 31 on X4. Count both
@@ -269,9 +271,10 @@ capture. Record caller additions and any reason to run the full set.
   transport changes run the full relevant service supplements, including
   real loopback, installed plugins and simulated clock sync as applicable.
 - Run the entire cold, warm and wake set for changes to sleep, power,
-  restart, storage, persistence or shared lifetimes. Run the full affected
-  matrix for shared rendering, input, allocator, ABI, SDK, build or harness
-  changes. Include expanded themes for changed style consumers.
+  restart, storage, persistence or shared lifetimes. For shared rendering,
+  input, allocator, ABI, SDK, build or harness changes run the coverage core
+  set, and name the groups and families that the change affects most.
+  Include expanded themes for changed style consumers.
 - Use the expanded theme set below. For the remaining stock, theme
   and supplemental cases take the bucket
   equal to the integration step number modulo 8. The bucket is the integer
@@ -288,8 +291,35 @@ fixture-opds-browse and both fixture-frontlight groups. Leave out a case that
 [repeats another planned case](../../test/ui_screens/README.md#theme-cases-that-repeat-another-case).
 Use supported variants only. Include new families as they are added.
 
-**Before release or RC.** Run the complete stock matrix, expanded theme
-families and all launch, update, sleep, restart, failure and service
+<a id="coverage-core-set"></a>
+**Coverage core set.** When a changed file is shared or its reach is unknown,
+the selector plans a `core` set, for a unit and for a step. The plan has the
+guards, the groups that you name with `--review` or `--include`, the rotating
+slice and the [core set](../../test/ui_screens/README.md#coverage-core-set). In its
+recording the core set executes each function that any capture.py case executes
+at least three times (or as often as the matrix does), each 16-byte code block
+at least once, and each group at least once on each board.
+
+- **This is weaker than the full matrix.** A fault that needs a rare
+  combination of state and no new code can pass the step and appear only at
+  the release. The supplement families (launch, update, sleep, wake, web and
+  the others) have no measured case in the set. If you do not name them,
+  only their guards and slice run. The rules above for service, session,
+  timing, sleep, power and storage changes still apply: name those families.
+- **A changed file's own groups run only in part unless you name them.** The
+  selector prints each mapped group that runs in part, with its number of
+  cases. Name it with `--review` or `--include`, or accept it by name in the
+  hand-back. A change with no shared or unknown file keeps all its mapped groups.
+- The selector refuses a set that is more than eight steps old, that does not
+  match the case matrix or that lacks a group on a board. Derive the set again,
+  or force the full matrix with `--full REASON`. Never edit the set by hand.
+- With each core plan, list the new or changed functions that no selected case
+  executes (`core_set.py unreached`). For each one add a case that reaches it,
+  or name it in the hand-back with the reason. Do this at both tiers.
+- A release and an RC run the full matrix, never the core set.
+
+**Before release or RC.** Select with `--full`. Run the complete stock matrix,
+expanded theme families and all launch, update, sleep, restart, failure and service
 supplements on both supported boards and polarities with paired heap.
 Include every supplement used since the last qualification. Compare with
 the previous qualified release using one harness. Recheck against the

@@ -305,19 +305,27 @@ python3 test/ui_screens/select_cases.py BASE_RELEASE CANDIDATE 39 --full RC
 
 Substitute the step number and actual changed paths. A review adds groups
 for one path. For a reviewed path with no emulator consumers, record the
-source reason and use `--review PATH=none`. This cannot remove mapped groups.
+source reason and use `--review PATH=none`. This cannot remove the mapped
+groups of a plan without a `core` line.
 Repeat the option for other paths. Use `--include` for card groups,
 callers and entire supplemental families (trailing slash). Check indirect
 consumers even for mapped paths. For shared changes add every affected
-family or use `--full REASON`. A `full` line gives the reason for
-full coverage. Missing maps, unknown paths and stale groups require it.
-Invalid revisions, steps and review arguments fail.
+family. A `core` line gives the reason for the [coverage core set](#coverage-core-set).
+Missing maps, unknown paths, shared inputs and stale groups require it.
+Under `core` the mapped groups of the changed files run only in part. Each
+`# changed file, in part` line gives such a group with its number of cases in
+the plan, and each `# supplement, in part` line a family that no changed file
+maps to. Name a group with `--review` or `--include` to run all its cases, or
+accept it by name in the hand-back.
+`--full REASON` forces the real full matrix. Use it before each release and RC.
+Invalid revisions, steps and review arguments fail, and so does a core plan
+whose set is old or does not match the matrix.
 
-The three sections are disjoint. Run every ID once with all required
+The four sections are disjoint. Run every ID once with all required
 observations and repeats. Under `full`, reachable contains everything
-outside the guards and the slice is empty. Otherwise the slice rotates
-through the remainder over eight steps. The selector plans coverage.
-Reconcile actual results against the plan before clearing a step.
+outside the guards and the core and slice sections are empty. Otherwise the
+slice rotates through the remainder over eight steps. The selector plans
+coverage. Reconcile actual results against the plan before clearing a step.
 
 - For unprefixed IDs use [capture and compare](#capture-and-compare).
   For example, `x3-o0-d0-transfer-t4` means
@@ -362,15 +370,91 @@ custom sleep, plugin, OPDS search, clock and web fixtures for these.
 They can require separate instrumented images. Inventory new supplements
 before selecting. Report unavailable fixtures and missing probes as gaps.
 
+### Coverage core set
+
+[core_set.json](core_set.json) is a part of the matrix that replaces it in a
+`core` plan. [core_set.py](core_set.py) records which code each capture.py
+case executes on one `ui_oracle` image with a small QEMU plugin
+([coverage.c](coverage.c)) and picks cases by new coverage per second until:
+
+- each function that any case executes runs in at least three chosen cases,
+  or in as many as the matrix has;
+- each 16-byte code block that any case executes runs in at least one;
+- each group has at least one case on each board that it supports.
+
+The file keeps the step, revision, image hashes and emulator identity of the
+recording, a digest of each group and the counts. The first set, for step 39,
+had 501 of 1,893 cases and 22 % of the recorded time.
+
+**What is weaker.** The set repeats code, not states. A fault that needs a rare
+combination of theme, orientation, polarity and data, and no other code block,
+can pass a step. “Executed” means that QEMU translated the instruction to run
+it. It does not mean that a check looked at the result. The prefixed supplement
+families are not in the recording and so not in the set. Release and RC
+qualification runs the full matrix.
+
+**Record and derive.** Use the image of the last confirmed step. The recording
+is one run of the capture.py matrix. Keep the records folder (about 60 MB)
+until the next recording.
+
+```sh
+python3 test/ui_screens/core_set.py record --build BUILD --emulator-identity EMULATOR_JSON --out OUT --jobs 4
+python3 test/ui_screens/core_set.py derive OUT/records --elf BUILD/firmware.elf \
+  --emulator-identity EMULATOR_JSON --step 39 --revision COMMIT
+```
+
+- The selector refuses a set that is more than eight steps older than the
+  planned step. Then make a new recording.
+- When the case matrix changes, the selector and `test_core_set.py` refuse the
+  set. Run only `derive` again with the same records, step and revision. It
+  drops retired cases. New and changed groups have no usable record, so all
+  their cases enter the set (`unmeasured`) until the next recording.
+- To share the work between machines, give each one a `--plan` file with a part
+  of the case names and pass all record folders to `derive`.
+
+**Changed code that no case executes.** `record --plan` captures exactly the
+unprefixed cases of a plan, with their coverage. Its output is an ordinary
+capture for `compare.py`, so the candidate side needs no second run. For the
+parent side add `--no-coverage`, or use stored captures of the same cases.
+
+```sh
+python3 test/ui_screens/select_cases.py PARENT CANDIDATE 40 > PLAN
+python3 test/ui_screens/core_set.py record --plan PLAN --build PARENT_BUILD --no-coverage \
+  --emulator-identity EMULATOR_JSON --out BEFORE
+python3 test/ui_screens/core_set.py record --plan PLAN --build CANDIDATE_BUILD \
+  --emulator-identity EMULATOR_JSON --out AFTER
+python3 test/ui_screens/compare.py BEFORE AFTER --json RESULT
+python3 test/ui_screens/core_set.py attach --emulator-identity EMULATOR_JSON --records AFTER/records \
+  --label wake-xtc -- test/ui_screens/guard_pair.py wake/x4-o0-d0-auto-xtc PARENT_BUILD CANDIDATE_BUILD \
+  --emulator-identity EMULATOR_JSON --out WAKE_OUT
+python3 test/ui_screens/core_set.py unreached PARENT_BUILD/firmware.elf CANDIDATE_BUILD/firmware.elf \
+  AFTER/records --plan PLAN --named NAMED
+```
+
+`attach` runs any other Python capture script, such as the guard and supplement
+runners, and records each emulator run that it starts. Records of other images
+are ignored. `unreached` compares the machine code of both images without link
+addresses and exits 1 while a new or changed function is neither executed nor
+named. For each one add a case that reaches it, or add a `PATTERN<TAB>REASON`
+line to `NAMED` and copy that file to the hand-back. In a pattern only `*` is
+special. A line that matches nothing also fails. The RISC-V toolchain must be
+on PATH or in `~/.platformio/packages`. The recorder adds no measurable time,
+and the comparison of the images takes about 20 seconds, so a unit can do this too.
+
+The list has limits. A function that the compiler inlined counts as part of its
+caller, and an unexecuted branch inside an executed function is not listed. A
+function can also be listed because the compiler made different code from the
+same source. Say so in the reason.
+
 ### Build inputs and exclusions
 
 The planner adds the current [coverage map](coverage.json) to both Git
 maps. Its `modules` entries keep caller evidence for shared and retired
 paths. A trailing `*` selects a group prefix, a trailing `/` selects a
-supplement family and `full` covers every case. The paths are exact, so
+supplement family and `full` selects the core set. The paths are exact, so
 a new module file still needs review. Module references to `app/` are
 relative to `rust/crates/xp-ffi/src/`. A shared input and an unknown path
-are separate reasons for full coverage.
+are separate reasons for the core set.
 
 [The host-only list](select_cases.py) suppresses only the unknown-path
 fallback. It cannot subtract mapped groups, guards, rotation or required

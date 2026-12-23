@@ -110,8 +110,13 @@ this tier once per integration step on the stacked commits. Run the unit
 checks plus full static analysis (`pio check`), every board profile in the
 CI matrix, device_control, the comparison port gate and the
 [step cases](.agents/rules/testing-debugging.md#case-selection) with paired
-heap. Compare with the previous confirmed step. Before each release or RC,
-also require full qualification against the previous qualified release.
+heap. Compare with the previous confirmed step. If a shared file changed,
+these cases are the coverage core set and not the full matrix. This check
+is weaker, also for the changed files' own groups: name those groups or
+accept them in the hand-back. List the new or changed functions that no case
+executes, and add a case or name them in the hand-back. Before each release
+or RC, also run the full matrix (`--full`) as qualification against the
+previous qualified release.
 If a difference appears, bisect the step to find the unit and hold or
 repair it. Confirm the step only when the batch tier passes.
 

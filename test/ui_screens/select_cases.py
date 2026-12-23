@@ -6,6 +6,7 @@ import hashlib
 import json
 import subprocess
 
+import core_set
 from capture import HERE
 from contracts import declared_cases
 import themes
@@ -168,12 +169,18 @@ def bucket(name):
 
 
 def select(changed, maps, step, reviews=(), include=(), full=None):
+    """Mode, reason, cases, and under 'core' the groups of changed files that run only in part.
+
+    'core' replaces 'full' when the reach is shared or unknown. It runs the groups named by a
+    review or an include completely. The mapped groups get only guards, core and slice cases.
+    """
     index = inventory()
     universe = set().union(*index.values())
     guards = set(json.loads((HERE / 'guards.json').read_text()))
     if guards - universe:
         raise ValueError(f'undeclared guards: {sorted(guards - universe)}')
     reviewed = set()
+    mapped = set()
     requested = set(include)
     for review in reviews:
         path, _, groups = review.partition('=')
@@ -184,42 +191,49 @@ def select(changed, maps, step, reviews=(), include=(), full=None):
             requested.update(groups.split(','))
     if requested - index.keys():
         raise ValueError(f'unknown groups or families: {sorted(requested - index.keys())}')
+    reasons = []
     if None in maps:
-        full = full or 'coverage map unavailable'
+        reasons.append('coverage map unavailable')
     unresolved = []
     shared = []
     for path in sorted(changed):
         groups = {g for table in maps if table for g in table.get(path, [])}
         if '*' in groups or shared_harness(path):
             shared.append(path)
-            continue
-        if not groups and path not in reviewed and not host_only(path):
+        elif not groups and path not in reviewed and not host_only(path):
             unresolved.append(path)
-        for group in sorted(groups):
+        for group in sorted(groups - {'*'}):
             if group.endswith('*'):
                 matches = {key for key in index if not key.endswith('/') and key.startswith(group[:-1])}
                 if matches:
-                    requested.update(matches)
+                    mapped.update(matches)
                     continue
             if group not in index:
-                full = full or f'unavailable group: {group}'
+                reasons.append(f'unavailable group: {group}')
             else:
-                requested.add(group)
-    reasons = []
+                mapped.add(group)
     if unresolved:
         reasons.append('unknown reach: ' + json.dumps(unresolved))
     if shared:
         reasons.append('shared inputs: ' + json.dumps(shared))
-    if reasons:
-        full = full or ', '.join(reasons)
-    for group in requested.copy():
-        if not group.endswith('/'):
-            for prefixes, families in DEPENDENCIES.items():
-                if group.startswith(prefixes):
-                    requested.update(families)
+    mode = 'full' if full else 'core' if reasons else 'cases'
+    if mode != 'core':
+        requested |= mapped
+    for groups in (requested, mapped):
+        for group in groups.copy():
+            if not group.endswith('/'):
+                for prefixes, families in DEPENDENCIES.items():
+                    if group.startswith(prefixes):
+                        groups.update(families)
     reachable = universe - guards if full else set().union(*(index[g] for g in requested)) - guards
-    rotating = {n for n in universe - guards - reachable if bucket(n) == step % 8}
-    return full, {'guard': sorted(guards), 'reachable': sorted(reachable), 'slice': sorted(rotating)}
+    core = set(core_set.load(index, step)) - guards - reachable if mode == 'core' else set()
+    rotating = {n for n in universe - guards - reachable - core if bucket(n) == step % 8}
+    parts = {'guard': sorted(guards), 'reachable': sorted(reachable), 'core': sorted(core), 'slice': sorted(rotating)}
+    chosen = guards | reachable | core | rotating
+    # The core set has no measured case of a supplement family, so report those too.
+    partial = {g: (len(index[g] & chosen), len(index[g]), g in mapped) for g in sorted(index)
+               if index[g] - chosen and (g in mapped or g.endswith('/'))} if mode == 'core' else {}
+    return mode, full or ', '.join(reasons), parts, partial
 
 
 def main():
@@ -229,7 +243,7 @@ def main():
     parser.add_argument('step', type=int)
     parser.add_argument('--review', action='append', default=[], metavar='PATH=GROUP[,GROUP...]')
     parser.add_argument('--include', action='append', default=[], metavar='GROUP_OR_FAMILY')
-    parser.add_argument('--full', metavar='REASON', help='force full coverage, e.g. release or shared ABI')
+    parser.add_argument('--full', metavar='REASON', help='force the real full matrix. Required before a release or RC')
     args = parser.parse_args()
     if args.step < 0 or args.full == '':
         parser.error('use a nonnegative step and a nonempty reason')
@@ -239,12 +253,16 @@ def main():
         changed = set(paths.split('\0')) - {''}
         # The planning checkout can supply new caller evidence for older revisions.
         local = mapped_groups(json.loads((HERE / 'coverage.json').read_text()))
-        full, parts = select(changed, [coverage(parent), coverage(candidate), local], args.step,
-                             args.review, args.include, args.full)
-    except (ValueError, subprocess.CalledProcessError) as exc:
+        mode, reason, parts, partial = select(changed, [coverage(parent), coverage(candidate), local],
+                                              args.step, args.review, args.include, args.full)
+    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
-    if full:
-        print('full', full)
+    if mode != 'cases':
+        print(mode, reason)
+    if mode == 'core':
+        print('# Not the full matrix. Name each group below with --review or --include, or accept it in the hand-back.')
+    for group, (some, count, mapped) in partial.items():
+        print(f'# {"changed file, in part" if mapped else "supplement, in part"}: {group} {some} of {count}')
     for label, names in parts.items():
         print(f'[{label}] {len(names)}')
         for name in names:

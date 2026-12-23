@@ -6,6 +6,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
+import core_set
 import guard_pair
 import opds_download
 import select_cases as plan
@@ -39,8 +40,9 @@ class SelectionTests(unittest.TestCase):
 
     def test_maps_are_additive_with_callers_and_supplements(self):
         maps = [{'source': ['files']}, {'source': ['opds']}]
-        full, parts = plan.select({'source', 'other'}, maps, 12, ['other=clock'], ['custom/'])
-        self.assertIsNone(full)
+        mode, _, parts, partial = plan.select({'source', 'other'}, maps, 12, ['other=clock'], ['custom/'])
+        self.assertEqual(mode, 'cases')
+        self.assertFalse(partial)
         reached = set(parts['reachable'])
         for group in ['files', 'opds', 'opds/', 'clock', 'clock/', 'custom/', 'rename/']:
             self.assertTrue(self.index[group] - self.guards.keys() <= reached)
@@ -48,24 +50,66 @@ class SelectionTests(unittest.TestCase):
             plan.select({'source'}, maps, 12, ['source=typo'])
 
     def test_review_cannot_remove_mapped_cases(self):
-        full, parts = plan.select({'docs', 'source'}, [{'source': ['files']}, {}], 3,
-                                  ['docs=none', 'source=none'])
-        self.assertIsNone(full)
+        mode, _, parts, _ = plan.select({'docs', 'source'}, [{'source': ['files']}, {}], 3,
+                                        ['docs=none', 'source=none'])
+        self.assertEqual(mode, 'cases')
         self.assertTrue(self.index['files'] - self.guards.keys() <= set(parts['reachable']))
 
-    def test_unknown_reach_and_release_are_full(self):
-        for maps, reason in [([{}, {}], None), ([None, {}], None), ([{'f': []}, {}], None),
-                             ([{'f': ['obsolete']}, {}], None), ([{'f': ['files']}, {}], 'RC')]:
-            full, parts = plan.select({'f'}, maps, 3, full=reason)
-            self.assertTrue(full)
+    def test_unknown_reach_runs_the_core_set(self):
+        core = json.loads(core_set.CORE.read_text())
+        step = core['step'] + 1
+        for maps, reason in [([{}, {}], 'unknown reach'), ([None, {'f': []}], 'coverage map unavailable'),
+                             ([{'f': ['obsolete']}, {}], 'unavailable group: obsolete'),
+                             ([{'f': ['*', 'clock']}, {}], 'shared inputs')]:
+            with self.subTest(reason=reason):
+                mode, why, parts, partial = plan.select({'f'}, maps, step)
+                self.assertEqual(mode, 'core')
+                self.assertIn(reason, why)
+                names = [n for part in parts.values() for n in part]
+                self.assertEqual(len(names), len(set(names)))
+                self.assertTrue(set(core['cases']) | self.guards.keys() <= set(names))
+                self.assertTrue({n for n in self.all if plan.bucket(n) == step % 8} <= set(names))
+                self.assertLess(len(names), len(self.all))
+        # Each group of a changed file that runs only in part is reported, with its supplements.
+        for group in ('clock', 'clock/'):
+            self.assertEqual(partial[group], (len(self.index[group] & set(names)), len(self.index[group]), True))
+        self.assertFalse(partial['wake/'][2])
+        self.assertNotIn('files', partial)
+
+    def test_core_plan_runs_named_groups_completely(self):
+        step = json.loads(core_set.CORE.read_text())['step']
+        maps = [{'wifi.rs': ['wifi', 'files'], 'shared': ['*']}, {}]
+        changed = {'wifi.rs', 'shared'}
+        for named in (dict(reviews=['wifi.rs=wifi']), dict(include=['wifi'])):
+            _, _, parts, partial = plan.select(changed, maps, step, **named)
+            names = {n for part in parts.values() for n in part}
+            self.assertTrue((self.index['wifi'] | self.index['opds/']) <= names)
+            self.assertNotIn('wifi', partial)
+            self.assertIn('files', partial)
+            self.assertTrue(self.index['files'] - names)
+        # Without the shared file the mapped groups run completely, as before.
+        mode, _, parts, partial = plan.select({'wifi.rs'}, maps, step)
+        self.assertEqual((mode, partial), ('cases', {}))
+        self.assertTrue(self.index['wifi'] | self.index['files'] <= {n for p in parts.values() for n in p})
+
+    def test_forced_full_is_the_real_matrix(self):
+        for maps in ([{'f': ['files']}, {}], [{}, {}], [None, {}]):
+            mode, why, parts, partial = plan.select({'f'}, maps, 3, full='RC')
+            self.assertEqual((mode, why, partial), ('full', 'RC', {}))
             self.assertEqual(set(parts['reachable']) | set(parts['guard']), self.all)
-            self.assertFalse(parts['slice'])
+            self.assertFalse(parts['slice'] or parts['core'])
+
+    def test_old_core_set_is_refused_but_full_still_works(self):
+        step = json.loads(core_set.CORE.read_text())['step'] + core_set.MAX_AGE + 1
+        with self.assertRaisesRegex(ValueError, 'core set refused: derived at step .*--full REASON'):
+            plan.select({'f'}, [{}, {}], step)
+        self.assertEqual(plan.select({'f'}, [{}, {}], step, full='RC')[0], 'full')
 
     def test_rotation_exactly_once_in_eight_steps(self):
         seen = set()
         for step in range(35, 43):
-            full, parts = plan.select(set(), [{}, {}], step)
-            self.assertIsNone(full)
+            mode, reason, parts, partial = plan.select(set(), [{}, {}], step)
+            self.assertEqual((mode, reason, partial), ('cases', '', {}))
             self.assertEqual(parts['guard'], sorted(self.guards))
             self.assertFalse(parts['reachable'])
             self.assertFalse(seen.intersection(parts['slice']))

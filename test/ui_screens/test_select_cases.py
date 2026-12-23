@@ -137,7 +137,8 @@ class SelectionTests(unittest.TestCase):
         toasts = '# In every step also run on the candidate: plugin_toast.py --cases '
         self.assertEqual(out.getvalue().splitlines()[-1],
                          toasts + 'sleep-xtc-gray sleep-xtc-gray-font sleep-xtc-gray-full')
-        self.assertTrue(out.getvalue().splitlines()[-2].endswith(': picture_recovery.py'))
+        self.assertTrue(out.getvalue().splitlines()[-3].endswith(': picture_recovery.py'))
+        self.assertTrue(out.getvalue().splitlines()[-2].endswith(': presentation_faults.py'))
         script, left, seen = None, 0, {}
         for line in out.getvalue().splitlines():
             if line.startswith('# runner: '):

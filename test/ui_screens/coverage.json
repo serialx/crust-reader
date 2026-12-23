@@ -1221,19 +1221,28 @@
     {
       "module": "Rendering, headers and retained lists",
       "paths": [
+        "lib/GfxRenderer/GfxRenderer.cpp",
         "lib/GfxRenderer/GfxRenderer.h",
+        "lib/GfxRenderer/PresentationSource.h",
         "rust/crates/xp-ffi/include/xp_simple_screen.h",
         "rust/crates/xp-ffi/src/app/header.rs",
         "rust/crates/xp-ffi/src/app/scene.rs",
         "rust/crates/xp-ffi/src/app/scene/list.rs",
         "rust/crates/xp-ui/src/header.rs",
+        "src/components/HeaderPaint.h",
+        "src/components/ListBandChrome.cpp",
         "src/components/ListBandPresentation.cpp",
         "src/components/ListBandPresentation.h",
+        "src/components/PreparedHeader.cpp",
+        "src/components/ReaderListPresentation.cpp",
+        "src/components/ResidentImageFrame.cpp",
+        "src/components/ScreenHeaderBands.cpp",
         "src/components/SimpleScreenPresentation.cpp",
+        "src/components/SleepListSource.cpp",
         "src/components/themes/BaseTheme.cpp",
         "src/components/themes/BaseTheme.h"
       ],
-      "reason": "app/scene.rs:5 and scene/list.rs:397-425 paint and freeze frames. Home, Files, Transfer and reader children call the shared header (app/home.rs:867, files/device/paint.rs:663, transfer/paint.rs:308, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:778 dispatches shared band resources.",
+      "reason": "app/scene.rs:5 and scene/list.rs:397-425 paint and freeze frames. Home, Files, Transfer and reader children call the shared header (app/home.rs:867, files/device/paint.rs:663, transfer/paint.rs:308, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:778 dispatches shared band resources. ReaderListPresentation.cpp:285-287 serves Files, Library and reader lists. ResidentImageFrame is used by main.cpp:321, RustEpubResources.cpp:209, the image viewer, popups and ScreenshotBands.cpp:55.",
       "full": true
     },
     {
@@ -1259,10 +1268,68 @@
         "src/activities/util/ConfirmationActivity.h",
         "src/activities/util/DialogActivity.h",
         "src/activities/util/IntervalSelectionActivity.h",
+        "src/components/NavigationList.cpp",
         "src/components/PopupPresentation.cpp"
       ],
-      "reason": "app/mod.rs:1812 dispatches dialogs. app/files/device/paint.rs:520, ko_settings/paint.rs:190, catalog/device/paint.rs:188 and epub/children/selection_render.rs:114 use the popup code. app/popup.rs:103 routes white notices. Shared underlay restoration spans parents. The former Activity.cpp:4 and SettingsActivity.cpp:29 at 1cafa5365 include the dialog and interval owners.",
+      "reason": "app/mod.rs:1812 dispatches dialogs. app/files/device/paint.rs:520, ko_settings/paint.rs:190, catalog/device/paint.rs:188 and epub/children/selection_render.rs:114 use the popup code. app/popup.rs:103 routes white notices. Shared underlay restoration spans parents. The former Activity.cpp:4 and SettingsActivity.cpp:29 at 1cafa5365 include the dialog and interval owners. NavigationList keeps a closed list below the next popup (MenuPresentation.cpp:79, WifiPresentation.cpp:86, SimpleScreenPresentation.cpp:597, EndOfBookOptions.cpp:20).",
       "full": true
+    },
+    {
+      "module": "Home kept while the next screen opens",
+      "paths": [
+        "rust/crates/xp-ffi/src/app/home/bands/navigation.rs"
+      ],
+      "reason": "app/home.rs:250 hands Home over, and ListBandPresentation replays it below a popup of the next load.",
+      "groups": [
+        "boot",
+        "broken-book",
+        "empty-files",
+        "files",
+        "general",
+        "home-*",
+        "image",
+        "launch/",
+        "library",
+        "opds",
+        "plugins",
+        "protected-book",
+        "reader",
+        "return/",
+        "transfer",
+        "wake/",
+        "xtc"
+      ]
+    },
+    {
+      "module": "List kept while the next screen opens",
+      "paths": [
+        "rust/crates/xp-ffi/src/app/epub/children/list_navigation.rs"
+      ],
+      "reason": "app/files/device/paint.rs:583, library_list/session/paint.rs:321 and epub/children/menu_underlay.rs:6 hand their list over, so that a popup during the next load can show it. app/mod.rs:1173 ends the load.",
+      "groups": [
+        "bookmarks",
+        "broken-book",
+        "clippings",
+        "dictionary",
+        "empty-files",
+        "files",
+        "footnotes",
+        "image",
+        "image-*",
+        "launch/",
+        "library",
+        "library-*",
+        "percent",
+        "protected-book",
+        "qr",
+        "reader",
+        "reader-*",
+        "return/",
+        "table-book",
+        "toolbar",
+        "xtc",
+        "xtc-*"
+      ]
     },
     {
       "module": "Translation scan of Rust test and oracle sources",
@@ -1326,13 +1393,28 @@
         "rust/crates/xp-ffi/src/plugin/catalog/credentials.rs",
         "rust/crates/xp-ffi/src/plugin/catalog/discovery.rs",
         "rust/crates/xp-ffi/src/plugin/drain.rs",
+        "src/util/PluginEvents.cpp",
         "src/util/PluginHttp.cpp"
       ],
-      "reason": "app/catalog/plugins/binding/mod.rs:13-28 binds the catalog and installer. src/util/PluginHttp.cpp:227-237 calls credential and token handling. web/server/device.rs:140-147 scans plugins and sync/protocol.rs:159 reads sidecars.",
+      "reason": "app/catalog/plugins/binding/mod.rs:13-28 binds the catalog and installer. src/util/PluginHttp.cpp:227-237 calls credential and token handling. web/server/device.rs:140-147 scans plugins and sync/protocol.rs:159 reads sidecars. src/util/PluginEvents.cpp:75 reads the manifests for plugin.rs:1048. main.cpp:1019 and SettingsActivity.cpp:295 refresh the subscriptions, and RustEpubResources.cpp:427 queues reader events. plugin_toast.py covers the messages of a drain.",
       "groups": [
-        "fixture-details-*", "fixture-hub-*", "fixture-ko*", "fixture-opds-*", "fixture-plugin-*",
-        "general", "koreader", "koreader-auth", "launch/", "opds", "opds-offline", "opds/",
-        "plugin-readme", "plugin/", "plugins", "reader-sync", "web/",
+        "fixture-details-*",
+        "fixture-hub-*",
+        "fixture-ko*",
+        "fixture-opds-*",
+        "fixture-plugin-*",
+        "general",
+        "koreader",
+        "koreader-auth",
+        "launch/",
+        "opds",
+        "opds-offline",
+        "opds/",
+        "plugin-readme",
+        "plugin/",
+        "plugins",
+        "reader-sync",
+        "web/",
         "overlay-plugin"
       ]
     },
@@ -1446,6 +1528,16 @@
       ]
     },
     {
+      "module": "Screenshot feedback",
+      "paths": [
+        "src/util/ScreenshotBands.cpp"
+      ],
+      "reason": "ScreenshotUtil.cpp:38 lends the shown frame to the screenshot. ScreenshotBands.cpp:38,68 draws and removes the border. Only menu-screenshot takes one from the menu. presentation_faults.py refuses the frame.",
+      "groups": [
+        "menu-screenshot"
+      ]
+    },
+    {
       "module": "Dialog replay",
       "paths": [
         "rust/crates/xp-ffi/src/app/startup/replay/dialog.rs"
@@ -1467,6 +1559,49 @@
       "groups": [
         "calibre", "hotspot", "launch/", "opds", "opds-offline", "opds/", "plugin/", "plugins", "sleep/",
         "transfer", "wake/", "web/", "wifi"
+      ]
+    },
+    {
+      "module": "Service message and form bands",
+      "paths": [
+        "src/components/KOReaderBands.cpp"
+      ],
+      "reason": "SimpleScreenPresentation.cpp:882 prepares and delivers these bands. app/koreader_view.rs, app/ko_settings.rs and app/catalog/shell/paint.rs:9 present KOReader, plugin hub, OPDS and plugin catalog frames with them.",
+      "groups": [
+        "fixture-details-*",
+        "fixture-hub-*",
+        "fixture-ko*",
+        "fixture-opds-*",
+        "fixture-plugin-*",
+        "koreader",
+        "koreader-auth",
+        "opds",
+        "opds-offline",
+        "opds/",
+        "overlay-hub",
+        "overlay-kosync",
+        "overlay-opds",
+        "overlay-plugin",
+        "plugin/",
+        "plugins",
+        "reader-sync",
+        "sleep/"
+      ]
+    },
+    {
+      "module": "Transfer and Calibre bands",
+      "paths": [
+        "src/components/TransferPresentation.cpp"
+      ],
+      "reason": "SimpleScreenPresentation.cpp:788,951 records and delivers the Transfer frame of app/transfer/paint.rs:362. A plugin message and sleep replay it.",
+      "groups": [
+        "calibre",
+        "hotspot",
+        "launch/",
+        "plugin/",
+        "sleep/",
+        "transfer",
+        "web/"
       ]
     },
     {

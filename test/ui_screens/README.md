@@ -925,6 +925,29 @@ that run must show another picture. The `interlaced` case has a GIF that the
 reader cannot decode: every screen must show its empty frame. Run the script in
 a unit that changes picture decoding, the pixel cache or the dictionary screens.
 
+### Pages that must be painted again after a loss
+
+A popup, screenshot feedback and the sleep screen paint a page again that
+another owner has already left. `presentation_faults.py` has three cases:
+
+- `moved-book`: the next book opens while the finished book moves to `/read`.
+  The panel must receive the same bytes as without the move.
+- `screenshot`: the frame for the border of a saved screenshot is refused. The
+  file must be complete and the page must stay without another refresh.
+- `second-sleep`: the reader sleeps with a transparent picture over its open
+  toolbar, so the page is painted once for the popup and again for the picture.
+  Only X3 has this toolbar.
+
+```sh
+python3 test/ui_screens/presentation_faults.py --build .pio/ui/ui_oracle \
+  --emulator-identity EMULATOR_JSON --out OUT --jobs 4
+```
+
+Hold one emulator slot for each job. All 14 runs take about half a minute. Each
+case also runs with a seeded fault and passes only if the judge rejects that
+run for the expected reason. Run the script in a unit that changes
+`PresentationSource`, `NavigationList`, `ScreenshotBands.cpp` or the sleep rows.
+
 ## Special fixtures
 
 All books, dictionary definitions, plugin help, BMP patterns, and settings are

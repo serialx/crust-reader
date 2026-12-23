@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Paint a retained page again after its owner, its book or its memory is gone.
+
+moved-book: the reader opens the next book from the end of a book, and the
+finished book moves to /read. The loading popup lies over the list of next
+books, which must be read again from the old folder. The panel must receive
+the same bytes as without the move.
+
+screenshot: the frame that shows the border around a saved screenshot cannot
+get its memory. The file must be saved with the same bytes, and the page must
+stay as it was, without another refresh.
+
+second-sleep: the reader sleeps with a transparent picture over its open
+toolbar. The page is painted once under the popup and again under the picture.
+Outside the picture the panel must still show the page and the toolbar. Only the
+UC8253 panel of X3 gets this directly painted toolbar.
+
+Each case also runs with a seeded fault, which the judge must reject. The
+debugger writes the refusals and the faults into the program in the emulator.
+No device, account or public network is used. Use the ui_oracle build.
+"""
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent / 'panel_reference')]
+import capture  # noqa: E402
+import fixtures  # noqa: E402
+import picture_recovery as recovery  # noqa: E402
+import reference  # noqa: E402
+
+# case: (group in screens.json, screens to open, extra fixture, settings, runs besides the seeded one)
+CASES = {
+    'moved-book': ('end-book-next', 2, '', {}, ('plain', 'moved')),
+    'screenshot': ('menu-screenshot', 2, '', {}, ('plain', 'refused')),
+    'second-sleep': ('toolbar', 2, '+overlay', {'sleepScreen': 7}, ('plain',)),
+}
+MACHINES = {'second-sleep': ['x3']}
+TRIGGERS = {
+    'moved-book': ['press:confirm', 'wait:5', 'wait-quiet:2'],
+    'screenshot': ['press:confirm', 'wait:6', 'wait-quiet:2'],
+    'second-sleep': ['press:power:1600', 'wait-log:Entering deep sleep', 'wait-quiet:2'],
+}
+PAGE = 'screenshot-image-page'  # The first screen of menu-screenshot.
+READ_LABELS = 'NextBookFinder::readNextLabels('
+FEEDBACK = 'ScreenshotUtil::withFeedback('
+PREPARE_FRAME = 'ResidentImageFrame::prepare('
+INSTALL_FRAME = 'ResidentImageFrame::installPrepared('
+PREPARE_PAGE = 'xp_toolbar_prepare'
+RELEASE_PAGE = 'xp_toolbar_release_pixels'
+RESET_PAGE = '<xp_ffi::app::epub::render::actions::DetachedRows>::reset'
+RETURN_ERROR = bytes.fromhex('7d558280')  # li a0,-1 and ret
+REFUSE = bytes.fromhex('01450100')  # li a0,0 and nop, in place of a call
+IGNORE = bytes.fromhex('05450100')  # li a0,1 and nop: the refusal is lost
+PICTURE = (96, 128)  # sleep-overlay.bmp, in the middle of the panel
+# What the judge must say about the seeded run. Any other reason would hide a broken case.
+SEEDED = {'moved-book': 'the panel bytes differ', 'screenshot': 'refreshes [',
+          'second-sleep': 'the last picture lost the page'}
+CRASH = re.compile(r'assert|Guru|abort')
+
+
+def find(table, name):
+    """The address of a C symbol, or of the one C++ or Rust function whose signature starts with name."""
+    places = {place for symbol, (place, _) in table.items() if symbol == name or symbol.startswith(name)}
+    if len(places) != 1:
+        raise RuntimeError(f'{name}: found {len(places)} functions, expected one')
+    return places.pop()
+
+
+def listing(elf, start, size):
+    """[(address, bytes in the instruction, instruction text)]"""
+    text = subprocess.run([recovery.tool('objdump'), '-dC', f'--start-address={start:#x}',
+                           f'--stop-address={start + size:#x}', str(elf)],
+                          check=True, capture_output=True, text=True).stdout
+    return [(int(at, 16), len(code) // 2, ' '.join(rest.split()))
+            for at, code, rest in re.findall(r'^\s*([0-9a-f]+):\t([0-9a-f]+)\s+(.*)$', text, re.M)]
+
+
+def only(rows, pattern, where):
+    """The one instruction that matches. Another count means that this script needs a review."""
+    found = [row for row in rows if re.search(pattern, row[2])]
+    if len(found) != 1 or found[0][1] != 4:
+        raise RuntimeError(f'{where}: found {found}, expected one instruction of 4 bytes for {pattern}')
+    return found[0][0]
+
+
+def patches(elf, case, mode):
+    """{address: bytes} for one run."""
+    if mode == 'plain' or (case, mode) == ('moved-book', 'moved'):
+        return {}
+    table = recovery.functions(elf)
+    if case == 'moved-book':
+        return {find(table, READ_LABELS): RETURN_ERROR}
+    if case == 'screenshot':
+        start = find(table, FEEDBACK)
+        size = next(size for place, size in table.values() if place == start)
+        rows = listing(elf, start, size)
+        prepare, install = (only(rows, r'^jal\b.*' + re.escape(f'<{name}'), FEEDBACK)
+                            for name in (PREPARE_FRAME, INSTALL_FRAME))
+        # The panel driver refuses an unprepared frame too, so the fault must pass both checks.
+        return {prepare: REFUSE} if mode == 'refused' else {prepare: IGNORE, install: IGNORE}
+    # Drop the page where only its pixels should go. The popup already has its page then, so the
+    # fault can show in the second picture only. Both functions take the page as their argument.
+    prepare, release = table[PREPARE_PAGE][0], table[RELEASE_PAGE][0]
+    only(listing(elf, prepare, table[PREPARE_PAGE][1]), r'^j\b.*DetachedRows>::prepare>', PREPARE_PAGE)
+    target = find(table, RESET_PAGE)
+    return {release: recovery.assemble(f' .option norvc\n j {target:#x}\n', release)}
+
+
+def screens_of(case, suite):
+    group_id, count, extra, settings, _ = CASES[case]
+    group, = (group for group in suite['groups'] if group['id'] == group_id)
+    return dict(group, screens=group['screens'][:count], fixture=group['fixture'] + extra,
+                settings=dict(group['settings'], **settings))
+
+
+def steps(case, group, machine):
+    """The debugger works between the mark and the next press."""
+    return [*capture.steps_for(group, machine), 'shot:before', 'mark:ready', 'wait:3', *TRIGGERS[case],
+            'shot:end', 'mark:end', 'heap:end']
+
+
+def run(args, identity, case, machine, mode):
+    out = args.out / f'{case}-{machine}-{mode}'
+    out.mkdir()
+    suite = json.loads((HERE / 'screens.json').read_text())
+    group = screens_of(case, suite)
+    settings = dict(suite['settings'], orientation=0, screenInverted=0, **group['settings'])
+    if case == 'moved-book' and mode != 'plain':
+        settings['moveFinishedToReadFolder'] = 1
+    capture.save(out / 'settings.json', settings)
+    capture.save(out / 'state.json', {'showBootScreen': True})
+    assets = fixtures.prepare(out, group['fixture'])
+    assets += [(out / name, '/.crosspoint') for name in ('settings.json', 'state.json')]
+    script = out / 'steps.txt'
+    script.write_text('\n'.join(steps(case, group, machine)) + '\n')
+    cmd = [identity['cli'], 'run', str(args.build), '--machine', machine, '--qemu', str(Path(identity['qemu']).parent),
+           '--sleep', 'off', '--rtc', '2026-01-01T09:00:00', '--input-quiet', '200', '--timeout', '90',
+           '--out', str(out / 'run'), '--script', str(script),
+           '--qemu-arg=-plugin', f"--qemu-arg={identity['wire_plugin']},out={out / 'wire'}"]
+    for path, target in assets:
+        cmd += ['--put', f'{path}={target}']
+    found = patches(args.build / 'firmware.elf', case, mode)
+    with tempfile.TemporaryDirectory(prefix='ui-oracle-gdb-') as temporary, \
+            (out / 'stdout.jsonl').open('w') as stdout, (out / 'stderr.log').open('w') as stderr:
+        socket = Path(temporary) / 'qemu.sock'
+        if found:
+            commands = out / 'patch.gdb'
+            # Loading the program takes seconds, so wait for the mark after it.
+            commands.write_text(f'''set pagination off
+set confirm off
+set remotetimeout 30
+file {args.build / 'firmware.elf'}
+python
+import time
+while '"ready"' not in open({str(stdout.name)!r}).read():
+    time.sleep(0.005)
+end
+target remote {socket}
+{recovery.debugger(found)}''')
+            cmd += ['--qemu-arg=-gdb', f'--qemu-arg=unix:{socket},server=on,wait=off']
+        with subprocess.Popen(cmd, stdout=stdout, stderr=stderr) as process:
+            try:
+                if found:
+                    with (out / 'gdb.log').open('w') as log:
+                        subprocess.run([str(args.gdb), '--batch', '-x', str(commands)],
+                                       stdout=log, stderr=log, timeout=120, check=True)
+                # A crashed guest ends the script early. The judge reports it.
+                process.wait(timeout=180)
+            except BaseException:
+                process.terminate()
+                process.wait(timeout=20)
+                raise
+    result = observe(out, identity['cli'], case, machine)
+    capture.save(out / 'result.json', result)
+    (out / 'run/card.img').unlink(missing_ok=True)
+    return result
+
+
+def observe(out, cli, case, machine):
+    rows = capture.records(out / 'run/run.jsonl')
+    console = capture.records(out / 'run/console.jsonl')
+    ready = next(row['t'] for row in rows if row.get('step') == 'mark' and row['name'] == 'ready')
+    later = [row['line'] for row in capture.refresh_rows(console) if row['t'] > ready]
+    try:
+        frames, _, _ = reference.wire(out / 'wire', 0x12 if machine == 'x3' else 0x20)
+        wire = hashlib.sha256('\n'.join(frames).encode()).hexdigest()
+    except (OSError, ValueError) as error:  # A crash can cut the recording.
+        wire = str(error)
+    result = dict(
+        shots={row['name']: row['pixels_sha256'] for row in rows if row.get('step') == 'shot'},
+        activities={row['name']: capture.activity_at(console, row['t']) for row in rows if row.get('step') == 'shot'},
+        heap=[(row['free'], row['min_free'], row['largest']) for row in rows if row.get('step') == 'heap'],
+        refreshes=[match[0] for line in later if (match := re.search(r'\[EPD\] display\w+.*', line))],
+        boots=sum('Entering activity: Boot' in row['line'] for row in console),
+        crash=[line for line in later if CRASH.search(line)],
+        moved=any('Moving finished epub: ' in line for line in later), wire_sha256=wire)
+    if case == 'screenshot':
+        result['files'] = saved(out, cli, later)
+    if case == 'second-sleep' and 'end' in result['shots']:
+        result['kept'] = page_kept(out / 'run/shots/before.png', out / 'run/shots/end.png')
+    return result
+
+
+def saved(out, cli, lines):
+    """The digest of each screenshot file that the firmware reported."""
+    found = []
+    for path in re.findall(r'Screenshot saved to (\S+)', '\n'.join(lines)):
+        copy = out / Path(path).name
+        subprocess.run([cli, 'sd', 'get', out / 'run/card.img', path, copy], check=True, stdout=subprocess.DEVNULL)
+        found.append(hashlib.sha256(copy.read_bytes()).hexdigest())
+    return found
+
+
+def page_kept(before, after):
+    """Is the screen outside the sleep picture still the page, and is there a picture in the middle?
+
+    The emulated X4 panel shows the gray sleep picture with black and white exchanged.
+    """
+    from PIL import Image, ImageChops
+    with Image.open(before) as first, Image.open(after) as second:
+        page, slept = (image.convert('L').point(lambda v: 255 * (v >= 128)) for image in (first, second))
+    left, top = ((full - part) // 2 for full, part in zip(page.size, PICTURE))
+    box = (left, top, left + PICTURE[0], top + PICTURE[1])
+    pictures = [image.crop(box).tobytes() for image in (page, slept)]
+    for image in (page, slept):
+        image.paste(0, box)
+    different = ImageChops.difference(page, slept)
+    outside = page.size[0] * page.size[1] - PICTURE[0] * PICTURE[1]
+    return different.histogram()[255] in (0, outside) and pictures[0] != pictures[1]
+
+
+def judge(case, plain, result):
+    """The reasons why this run did not paint the retained page again."""
+    bad = list(result['crash'])
+    if result['boots'] != 1:
+        bad.append(f"{result['boots']} boots")
+    if not {'before', 'end'} <= set(result['shots']):
+        return bad + ['the run has no last picture']
+    if case == 'second-sleep':
+        if result['activities']['end'] != 'Sleep':
+            bad.append(f"the last screen is {result['activities']['end']}")
+        if len(result['refreshes']) != 2:
+            bad.append(f"refreshes {result['refreshes']}, expected the popup and the picture")
+        if not result.get('kept'):
+            bad.append('the last picture lost the page or the toolbar')
+        return bad
+    if result['shots']['before'] != plain['shots']['before']:
+        bad.append('the screens differ before the case starts')
+    if result['activities'] != plain['activities']:
+        bad.append(f"screens {result['activities']}, expected {plain['activities']}")
+    if case == 'moved-book':
+        if not result['moved'] or plain['moved']:
+            bad.append('the wrong run moved the finished book')
+        for key, name in (('refreshes', 'refreshes'), ('wire_sha256', 'panel bytes')):
+            if result[key] != plain[key]:
+                bad.append(f'the {name} differ from the run without the move')
+        if result['shots']['end'] != plain['shots']['end']:
+            bad.append('the last picture differs from the run without the move')
+        return bad
+    if len(result['files']) != 1 or result['files'] != plain['files']:
+        bad.append(f"screenshot files {result['files']}, expected {plain['files']}")
+    if result['shots']['end'] != result['shots'][PAGE]:
+        bad.append('the last picture is not the page that the screenshot shows')
+    # The border and the page without it are the last two refreshes of the plain run.
+    if result['refreshes'] != plain['refreshes'][:-2]:
+        bad.append(f"refreshes {result['refreshes']}, expected {plain['refreshes'][:-2]}")
+    return bad
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--build', type=Path, required=True)
+    p.add_argument('--emulator-identity', type=Path, required=True)
+    p.add_argument('--out', type=Path, required=True)
+    p.add_argument('--machines', nargs='+', choices=['x3', 'x4'], default=['x3', 'x4'])
+    p.add_argument('--cases', nargs='+', choices=list(CASES), default=list(CASES))
+    p.add_argument('--jobs', type=int, default=1, help='emulators at the same time; hold one slot for each')
+    p.add_argument('--gdb', type=Path,
+                   default=Path.home() / '.platformio/packages/tool-riscv32-esp-elf-gdb/bin/riscv32-esp-elf-gdb')
+    args = p.parse_args()
+    args.build, args.out = args.build.resolve(), args.out.resolve()
+    identity = json.loads(args.emulator_identity.read_text())
+    for key in ('cli', 'qemu', 'wire_plugin'):
+        if capture.sha(identity[key]) != identity[key + '_sha256']:
+            raise ValueError(f'{key} identity mismatch')
+    args.out.mkdir(parents=True, exist_ok=False)
+    failed = 0
+    with ThreadPoolExecutor(args.jobs) as pool:
+        runs = {(case, machine, mode): pool.submit(run, args, identity, case, machine, mode)
+                for case in args.cases for machine in args.machines if machine in MACHINES.get(case, [machine])
+                for mode in (*CASES[case][4], 'seeded')}
+        for (case, machine, mode), future in runs.items():
+            plain = runs[case, machine, 'plain'].result()
+            if mode == 'plain' and case != 'second-sleep':
+                continue
+            bad = judge(case, plain, future.result())
+            passed = any(SEEDED[case] in line for line in bad) if mode == 'seeded' else not bad
+            failed += not passed
+            note = 'seeded fault ' + ('rejected' if passed else 'NOT rejected') if mode == 'seeded' else mode
+            print('PASS' if passed else 'FAIL', case, machine, note, *bad, sep=' | ', flush=True)
+    return 1 if failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

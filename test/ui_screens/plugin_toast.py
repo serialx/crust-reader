@@ -87,6 +87,9 @@ AFTER_PLUGINS = ('transfer', 'calibre')
 # way to the panel then, and a toast that finds the panel busy is dropped. So
 # alpha uses an address that never answers: beta is drained once the page rests.
 RETRY = ('join-transfer', 'join-sync')
+AGAIN = (*RETRY, 'sleep-transfer')  # Transfer drains again on its way to the sleep case too.
+# Transfer restarts the guest to join with a clean heap. Its picker belongs to the second boot.
+RESTARTS = ('join-transfer', 'sleep-transfer')
 # failed: the server rejects the second request of alpha, so its line stays
 # queued and beta is still served. refused: the popup cannot get its memory.
 # retry: the drain in the picker delivers nothing, so the next one does.
@@ -237,7 +240,13 @@ def run(build, identity, out, machine, dark, name, variant, gdb, port):
         with (out / 'run.log').open('w') as log, (out / 'stderr.log').open('w') as err:
             wanted = 'wifi-scan' if trigger == 'pick' else group.get('fault')
             denied = [POPUP] * (variant == 'refused') + [BATTERY] * (machine == 'x4' and trigger.endswith('sleep'))
-            if wanted or denied:
+            if variant == 'refused' and name in RESTARTS:
+                # The restart loads the program again, so refuse the popup only now. The
+                # battery does not matter here: the guest has joined before it sleeps.
+                code = fault.run_with_breakpoint(
+                    cmd, build, out, log, err, gdb, None, env=env, denied=[POPUP],
+                    after=(out / 'run/console.jsonl', 'Entering activity: WifiSelection', 1))
+            elif wanted or denied:
                 code = fault.run_with_breakpoint(cmd, build, out, log, err, gdb, wanted, env=env, denied=denied)
             else:
                 code = subprocess.run(cmd, stdout=log, stderr=err, env=env, timeout=240).returncode
@@ -263,20 +272,24 @@ def run(build, identity, out, machine, dark, name, variant, gdb, port):
     return result
 
 
-def expected_calls(trigger, variant, first):
+def expected_calls(trigger, variant, first, again=False):
+    """The requests of all drains. again: the screen under the picker drains once more after the join."""
     if trigger == 'join-sleep':
-        return ['/alpha/1', '/alpha/2', '/beta/1', '/alpha/{event.n}', '/beta/{event.n}']
+        # A rejected line stays first in its queue and holds back the line of sleep.enter.
+        alpha = '/alpha/2' if variant == 'failed' else '/alpha/{event.n}'
+        return expected_calls('join', variant, first, again) + [alpha, '/beta/{event.n}']
     if variant == 'retry':
         return ['/beta/1'] * 2 if first == 1 else ['/alpha/1', '/beta/1', '/alpha/1', '/alpha/2', '/beta/1']
     if variant == 'failed':
-        return ['/alpha/1', '/alpha/2', '/beta/1'] + (['/beta/{event.n}'] if trigger == 'sleep' else [])
+        return (['/alpha/1', '/alpha/2', '/beta/1'] + ['/alpha/2'] * again +
+                (['/beta/{event.n}'] if trigger == 'sleep' else []))
     calls = ['/alpha/1', '/alpha/2'] + (['/alpha/{event.n}'] if trigger == 'sleep' else []) + ['/beta/1']
     return calls  # Four lines per drain: sleep leaves the second line of beta.
 
 
 def check(result, activity, trigger, first_calls):
     where = f"{result['machine']} {result['case']} {result['variant']}"
-    calls = expected_calls(trigger, result['variant'], first_calls)
+    calls = expected_calls(trigger, result['variant'], first_calls, result['case'] in AGAIN)
     if [path for path, _ in result['calls']] != calls:
         raise RuntimeError(f"{where}: requests {result['calls']}, expected {calls}")
     # The activity on top when the drain ends.
@@ -291,17 +304,19 @@ def check(result, activity, trigger, first_calls):
         raise RuntimeError(f'{where}: the drain ran over {stack}, expected {activity}')
     # One refresh between a delivered request and the next request, and after
     # the last one before the drain ends.
-    drained = [i for i, (_, _, text) in enumerate(result['events']) if text.startswith('beta: drained')][-1]
+    drained = [i for i, (_, kind, text) in enumerate(result['events']) if kind == 'plugin' and ': drained' in text][-1]
     counts = [count for _, count in result['calls']]
     counts.append(sum(kind == 'refresh' for _, kind, _ in result['events'][:drained]))
+    # After the last request of the picker, and the last one before sleep, the screen changes.
+    moved = {first_calls - 1}
+    if trigger == 'join-sleep' or result['case'] in AGAIN and result['variant'] == 'failed':
+        moved |= {2} | ({len(calls) - 3} if trigger == 'join-sleep' else set())
     for i, (path, before, after) in enumerate(zip(calls, counts, counts[1:])):
         variant = result['variant']
         failed = (variant == 'refused' or variant == 'failed' and path == '/alpha/2' or
                   i < first_calls)
-        if i == first_calls - 1:
-            continue  # The picker closes and the next screen opens.
-        if trigger == 'join-sleep' and i == 2:
-            continue  # Likewise, and the server page updates.
+        if i in moved:
+            continue
         if after - before != (0 if failed else 1):
             raise RuntimeError(f'{where}: {after - before} refreshes after {path}')
 

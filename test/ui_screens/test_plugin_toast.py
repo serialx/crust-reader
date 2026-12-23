@@ -59,6 +59,40 @@ class ToastTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'ran over'):
             self.check(value, 'Details')
 
+    def test_the_second_drain_after_a_join(self):
+        joined = ['/alpha/1', '/alpha/2', '/beta/1']
+        for trigger, again, variant, calls in (
+                ('join', True, 'failed', [*joined, '/alpha/2']),
+                ('join', False, 'failed', joined),
+                ('join', True, 'refused', joined),
+                ('join-sleep', True, 'failed', [*joined, '/alpha/2', '/alpha/2', BETA]),
+                ('join-sleep', True, 'refused', [*joined, ALPHA, BETA]),
+                ('join-sleep', True, 'all', [*joined, ALPHA, BETA])):
+            with self.subTest(trigger=trigger, again=again, variant=variant):
+                self.assertEqual(toast.expected_calls(trigger, variant, 0, again), calls)
+
+    def transfer(self, *shown):
+        """Transfer with a rejected line: shown refreshes after each of the four requests."""
+        events = [[1, 'activity', 'Entering activity: CrossPointWebServer'], [1, 'activity', 'Entering activity: WifiSelection']]
+        calls, count = [], 0
+        for i, (path, refreshes) in enumerate(zip(['/alpha/1', '/alpha/2', '/beta/1', '/alpha/2'], shown, strict=True)):
+            calls.append([path, count])
+            events += [[None, 'refresh', DOWNLOAD]] * refreshes
+            count += refreshes
+            if i in (1, 3):
+                events.append([2, 'plugin', 'alpha: drained (stalled=1)'])
+            if i == 2:
+                events.append([2, 'plugin', 'beta: drained (stalled=0)'])
+                events.append([2, 'activity', 'Exiting activity: WifiSelection'])
+        return dict(case='join-transfer', variant='failed', machine='x3', calls=calls, events=events)
+
+    def test_a_rejected_line_is_sent_again_without_a_toast(self):
+        for after_the_picker in (1, 2):  # A toast, and possibly the page under the picker.
+            toast.check(self.transfer(1, 0, after_the_picker, 0), 'WifiSelection', 'join', 0)
+        for shown in ((1, 1, 1, 0), (1, 0, 1, 1), (0, 0, 1, 0)):
+            with self.subTest(shown=shown), self.assertRaisesRegex(RuntimeError, 'refreshes after'):
+                toast.check(self.transfer(*shown), 'WifiSelection', 'join', 0)
+
     def test_queues_and_silent_address(self):
         with tempfile.TemporaryDirectory() as tmp:
             for silent in (False, True):
@@ -132,6 +166,22 @@ class DeniedTests(unittest.TestCase):
                 order = [text.index('&first'), text.index('&second'), text.rindex('detach')]
                 self.assertEqual(order, sorted(order))
                 self.assertEqual(text.count('0x8082\n'), 2 + 2)
+
+    def test_denial_after_a_restart_waits_for_the_console(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            case, cmd = Path(tmp), []
+            original, fault.subprocess.Popen = fault.subprocess.Popen, Mock(side_effect=RuntimeError('stop'))
+            try:
+                with self.assertRaisesRegex(RuntimeError, 'stop'):
+                    fault.run_with_breakpoint(cmd, case, case, Mock(), Mock(), 'gdb', None, denied=['popup'],
+                                              after=(case / 'console', 'Entering', 1))
+            finally:
+                fault.subprocess.Popen = original
+            text = (case / 'denied.gdb').read_text()
+            self.assertNotIn('--qemu-arg=-S', cmd)  # The guest runs on until the restart.
+            self.assertNotIn('hbreak', text)
+            order = [text.index("count('Entering')"), text.index('target remote'), text.index('&popup'), text.rindex('detach')]
+            self.assertEqual(order, sorted(order))
 
 
 if __name__ == '__main__':

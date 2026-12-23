@@ -47,8 +47,12 @@ echo Denied {name}\\n
 ''' for name in functions)
 
 
-def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault, *, env=None, grid=False, denied=()):
-    """denied names C functions or mangled symbols that return false from this breakpoint on."""
+def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault, *, env=None, grid=False, denied=(), after=None):
+    """denied names C functions or mangled symbols that return false from this breakpoint on.
+
+    A restart of the guest reads the program from flash again and drops them. after=(file, text, count)
+    denies them only once the running guest has written the text to that file count times.
+    """
     with tempfile.TemporaryDirectory(prefix='ui-oracle-gdb-') as temporary:
         socket = Path(temporary) / 'qemu.sock'
         cmd += ['--qemu-arg=-gdb', '--qemu-arg=unix:' + str(socket) + ',server=on,wait=off']
@@ -126,6 +130,19 @@ disable 1
 {finish}
 end
 continue'''
+        elif fault is None and denied and after:
+            script = case / 'denied.gdb'
+            path, text, count = after
+            before_attach = f'''python
+import os, time
+deadline = time.monotonic() + 100
+while not os.path.exists({str(path)!r}) or open({str(path)!r}, errors='replace').read().count({text!r}) < {count}:
+    if time.monotonic() > deadline:
+        raise gdb.GdbError('The guest did not get to the place for the denial')
+    time.sleep(0.005)
+end
+'''
+            commands = 'detach\nquit'
         elif fault is None and denied:
             script = case / 'denied.gdb'
             commands = 'hbreak *xp_app_loop\ncontinue\ndetach\nquit'
@@ -155,7 +172,7 @@ delete breakpoints
                 commands += '\n' + inject + 'detach'
             else:
                 commands = inject + commands
-        if grid or fault != 'wifi-scan':
+        if grid or fault != 'wifi-scan' and not after:
             cmd.append('--qemu-arg=-S')
         script.write_text(f'''set pagination off
 set confirm off
@@ -172,7 +189,8 @@ file {build / 'firmware.elf'}
                         raise RuntimeError('Emulator GDB socket did not become ready')
                     time.sleep(0.05)
                 with (case / 'gdb.log').open('w') as log:
-                    subprocess.run([str(gdb), '--batch', '-x', str(script)], stdout=log, stderr=log, timeout=60, check=True)
+                    subprocess.run([str(gdb), '--batch', '-x', str(script)], stdout=log, stderr=log,
+                                   timeout=120 if after else 60, check=True)
                 return process.wait(timeout=120)
             except BaseException:
                 process.terminate()

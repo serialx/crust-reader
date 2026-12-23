@@ -881,7 +881,10 @@ the [network heap rule](../../.agents/rules/testing-debugging.md#network-heap-co
 
 `--variants failed` rejects one request, `refused` lets the popup fail as if
 memory was short, and `retry` rejects the drain in the picker so that Transfer
-or manual sync delivers the lines. A fixture reply takes one guest millisecond
+or manual sync delivers the lines. Those two screens drain once more after the
+join, so a rejected line is sent again there. Transfer also restarts the guest
+before it joins. The script refuses the popup only after that restart, which
+loads the program again. A fixture reply takes one guest millisecond
 and all other traffic is blocked. On X4 the script makes the battery reading
 fail, because the emulated 0% would skip the join before sleep.
 

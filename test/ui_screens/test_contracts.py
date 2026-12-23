@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 from PIL import Image
 from assemble import assemble
-from capture import HERE, save, sha, summarize
+from capture import HERE, check_awake, save, sha, steps_for, summarize, watches_start
 from compare import compare
-from contracts import declared_cases, expected_contract, executable_identity, input_files, validate_recording
+from contracts import contract_hash, declared_cases, expected_contract, executable_identity, input_files, validate_recording
 from fixtures import prepare
 
 
@@ -36,7 +36,7 @@ class ContractTests(unittest.TestCase):
             cmd += ['--put', str(path) + '=' + target]
         (self.case / 'run').mkdir()
         start = {'card': {'staged': [{'host': str(p), 'card_dir': t} for p, t in puts]},
-                 'pacing': {'input_quiet_ms': 200, 'key_hold_ms': 150, 'panel_idle_ms': 300, 'settle_ms': 200}}
+                 'pacing': {'input_quiet_ms': 200, 'key_hold_ms': 150, 'panel_idle_ms': 300, 'settle_ms': 20}}
         (self.case / 'run/run.jsonl').write_text(json.dumps(start) + '\n')
         self.run = {'name': self.case.name, 'machine': 'x3', 'orientation': 0, 'dark': 0,
                     'group': self.group['id'], 'command': cmd, 'exit_code': 0, 'host_seconds': 1,
@@ -177,12 +177,65 @@ class ContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Observation script changed'):
             validate_recording(self.case, self.run, self.contract)
 
+    def test_contract_hash_is_stable_and_covers_every_input(self):
+        base = contract_hash(self.contract, 'x3')
+        self.assertEqual(base, contract_hash(json.loads(json.dumps(self.contract)), 'x3'))
+        self.assertEqual(base, contract_hash(expected_contract(self.suite, self.group, 'x3', 0, 0), 'x3'))
+        seen = {base, contract_hash(self.contract, 'x4')}
+        for machine, orientation, dark in [('x3', 1, 0), ('x3', 0, 1)]:
+            seen.add(contract_hash(expected_contract(self.suite, self.group, machine, orientation, dark), machine))
+        for key, value in [('steps', self.contract['steps'][:-1]), ('input_quiet_ms', 0), ('theme', 1),
+                           ('boot', True), ('fault', 'boot-exit'), ('staged', []), ('inputs', {}), ('screens', [])]:
+            seen.add(contract_hash(dict(self.contract, **{key: value}), 'x3'))
+        self.assertEqual(len(seen), 12)
+        with patch('contracts.pacing', return_value={'settle_ms': 200}):
+            self.assertNotEqual(contract_hash(self.contract, 'x3'), base)
+
     def test_changed_pacing_rejected(self):
         path = self.case / 'run/run.jsonl'
         start = json.loads(path.read_text())
         start['pacing']['key_hold_ms'] = 10
         save(path, start)
         self.reject_assembly()
+
+
+class StartTests(unittest.TestCase):
+    def setUp(self):
+        self.suite = json.loads((HERE / 'screens.json').read_text())
+
+    def test_start_waits_for_the_event(self):
+        idle = r'wait-log:Going to low-power mode|\[MEM\] Free'
+        for group in self.suite['groups']:
+            steps, watched = steps_for(group, 'x3'), steps_for(group, 'x3', watch=True)
+            if group.get('boot'):
+                self.assertEqual(steps, watched)
+                continue
+            self.assertEqual(watched[0], 'ready')
+            count = 2 if group.get('awake') else 3
+            self.assertEqual(steps[:count], ['wait-log:Exiting activity: Boot', idle, 'wait-quiet:1'][::2 if count == 2 else 1])
+            self.assertEqual(steps[count:], watched[1:])
+            self.assertNotIn('ready', steps)
+
+    def test_every_starting_card_keeps_one_watched_case_per_board(self):
+        cards, watched = set(), []
+        for name, (group, machine, orientation, dark) in declared_cases(self.suite).items():
+            if group.get('boot'):
+                self.assertFalse(watches_start(self.suite, group, orientation, dark))
+                continue
+            card = group.get('fixture', 'empty'), machine
+            if watches_start(self.suite, group, orientation, dark):
+                self.assertTrue(name.startswith(machine + '-o0-d0-'))
+                self.assertEqual(expected_contract(self.suite, group, machine, 0, 0)['steps'][0], 'ready')
+                watched.append(card)
+            cards.add(card)
+        self.assertEqual(sorted(watched), sorted(cards))
+
+    def test_idle_screen_in_an_awake_group_fails(self):
+        idle, report = ({'line': line} for line in ['[5764] [DBG] [PWR] Going to low-power mode',
+                                                    '[10008] [INF] [MEM] Free: 1 bytes'])
+        check_awake([report, idle], 'busy')
+        with self.assertRaisesRegex(RuntimeError, 'awake'):
+            check_awake([idle, report], 'idle')
 
 
 class SelectionTests(unittest.TestCase):

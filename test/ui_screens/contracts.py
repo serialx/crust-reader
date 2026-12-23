@@ -1,9 +1,10 @@
 """Recording contracts shared by capture, migration, assembly and selection."""
+import hashlib
 import json
 import tempfile
 from pathlib import Path, PurePosixPath
 
-from capture import HERE, records, sha, steps_for
+from capture import HERE, RTC, pacing, records, sha, steps_for, watches_start
 from fixtures import prepare
 import themes
 
@@ -67,7 +68,8 @@ def expected_contract(suite, group, machine, orientation, dark, font_files=None)
         puts = [(p, '/.crosspoint') for p in sorted((case / 'config').iterdir())] + assets
         contract = {'fixture': group.get('fixture', 'empty'), 'configs': configs,
                 'inputs': input_files(case), 'staged': staged_files(case, puts),
-                'steps': steps_for(group, machine), 'input_quiet_ms': group.get('input_quiet_ms', 200),
+                'steps': steps_for(group, machine, watches_start(suite, group, orientation, dark)),
+                'input_quiet_ms': group.get('input_quiet_ms', 200),
                 'boot': group.get('boot', False), 'fault': group.get('fault'),
                 'screens': [{'id': s['id'], 'activity': s['activity']} for s in group['screens']
                             if machine in s.get('machines', ['x3', 'x4'])]}
@@ -83,6 +85,17 @@ def expected_contract(suite, group, machine, orientation, dark, font_files=None)
         contract['inputs'][source] = digest
         contract['staged'].append({'source': source, 'destination': '/.fonts/' + name, 'sha256': digest})
     return contract
+
+
+def contract_hash(contract, machine):
+    """Key for one case: every declared input of its run, without paths, times or build addresses.
+
+    It leaves out the firmware, the emulator, and the harness code. A store must
+    key those separately (executable_identity and harness_sha256 in the manifest).
+    """
+    boot, quiet = contract['boot'], contract['input_quiet_ms']
+    value = {'schema': 1, 'machine': machine, 'rtc': RTC, 'pacing': pacing(boot, quiet), 'contract': contract}
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
 def validate_recording(case, run, expected, legacy=False):
@@ -115,10 +128,7 @@ def validate_recording(case, run, expected, legacy=False):
                    for p in start['card']['staged']]
     if staged_files(case, actual_puts) != expected['staged']:
         raise ValueError(f'Recorded staging changed: {run["name"]}')
-    pacing = start['pacing']
-    wanted = {'input_quiet_ms': expected['input_quiet_ms'], 'key_hold_ms': 150,
-              'panel_idle_ms': 0 if expected['boot'] else 300, 'settle_ms': 0 if expected['boot'] else 200}
-    if pacing != wanted:
+    if start['pacing'] != pacing(expected['boot'], expected['input_quiet_ms']):
         raise ValueError(f'Recorded pacing changed: {run["name"]}')
 
 

@@ -594,7 +594,7 @@ marker, including navigation transitions. The first screenshot also owns a
 `startup` record from process boot (panel counter zero) through its `after-…`
 marker. Its ordered API requests, controller signatures, and cumulative panel
 count are compared independently. This covers the initial Boot-to-Home paint for
-every board, polarity, and home theme, even when `ready` finishes after it.
+every board, polarity, and home theme, even when the start wait finishes after it.
 For groups that navigate before their first shot, startup includes that navigation.
 `refresh_requests` records the ordered
 SDK calls (`full`, `half`, `fast`, `grayscale`, or `window`), not merely the last
@@ -681,6 +681,33 @@ synthetic. EPUB ZIP timestamps are fixed. The XTC fixture reuses
 fresh card, fixed RTC `2026-01-01T09:00:00`, `--sleep off`, no turbo and no ghosting.
 Only `wifi-populated` enables virtual access points.
 Normal captures wait for serial quiet and a settled panel.
+
+The first screen starts after the Boot exit log and `Going to low-power mode`,
+which the idle main loop logs three guest seconds after its last work
+(`lib/hal/HalPowerManager.cpp`), and then one quiet guest second. So the first
+press still finds the firmware in its idle state. The first memory report ends
+the wait if the firmware never becomes idle. Groups with `"awake": true` in
+`screens.json` open an activity that holds the CPU clock, so they skip the wait
+for idle. The CLI's `ready` waited for that memory report in every case, at ten
+guest seconds.
+
+One case per starting card and board still uses `ready` (`watches_start` in
+[capture.py](capture.py)): normal portrait, in the first group with that
+fixture. It keeps ten guest seconds of the first screen under observation, so
+a late repaint there changes its panel count. For an `awake` group this case
+also fails when the firmware becomes idle after all. The other cases stop
+watching earlier. Screens after the first were never watched longer than the
+one quiet second. Keep these cases in a focused run that asks about late repaints.
+
+The panel counts as settled after 20 ms of host time, 300 ms of guest time
+without a refresh and the quiet guest second. The two guest times decide the
+result. A longer host time only lets an idle guest run on.
+
+Each manifest entry has `contract_sha256`, a stable key for the case. It covers
+the staged card, the steps, the board, the clock and the pacing. It does not
+cover the firmware, the emulator or the harness code. Key those separately when
+you store captures (`contract_hash` in [contracts.py](contracts.py)).
+
 Sleep captures first wait for `Entering deep sleep`, emitted by
 `enterDeepSleep()` after sleep rendering and display/storage shutdown, then use
 the normal `wait-quiet:1` panel-settling step. A quiet gap during cover generation
@@ -714,7 +741,7 @@ the list. For `clipping-save`, it waits for `Reader action popup bands=` and
 then `Rendered page in` when the notice expires. Each wait consumes its match
 before the next wait starts. The usual panel quiet check follows these events.
 A quiet second alone can end during either transient screen. The emulator's
-200 ms host settling time covers fewer guest milliseconds on a busy host.
+20 ms host settling time covers fewer guest milliseconds on a busy host.
 Recapture both sides with the same harness before comparing these scripts.
 
 Bookmark and clipping lists retain a four-second wait before opening the menu

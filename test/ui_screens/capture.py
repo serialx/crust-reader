@@ -12,6 +12,15 @@ from pathlib import Path
 import themes
 
 HERE = Path(__file__).resolve().parent
+RTC = '2026-01-01T09:00:00'
+LOW_POWER = 'Going to low-power mode'  # HalPowerManager.cpp, after three idle guest seconds.
+FIRST_REPORT = '[MEM] Free'  # The periodic memory report, first at ten guest seconds.
+
+
+def pacing(boot, input_quiet_ms):
+    """The CLI's recorded pacing. Boot is photographed before the panel goes idle."""
+    return {'input_quiet_ms': input_quiet_ms, 'key_hold_ms': 150,
+            'panel_idle_ms': 0 if boot else 300, 'settle_ms': 0 if boot else 20}
 
 
 def sha(path):
@@ -53,8 +62,44 @@ def activity_at(console, timestamp):
     return active[-1] if active else None
 
 
-def steps_for(group, machine):
-    steps = [] if group.get('boot') else ['ready']
+def watches_start(suite, group, orientation, dark):
+    """One case per starting card and board still waits for `ready`, as every case did before.
+
+    It keeps ten guest seconds of the first screen under observation, so a late repaint there
+    changes its panel count.
+    """
+    if orientation or dark or group.get('boot'):
+        return False
+    first = next(g for g in suite['groups'] if not g.get('boot')
+                 and g.get('fixture', 'empty') == group.get('fixture', 'empty'))
+    return group['id'] == first['id'] and group.get('theme') == first.get('theme')
+
+
+def start_steps(group, watch):
+    """Wait for the event that completes the first screen, not for the ten-second report."""
+    if group.get('boot'):
+        return []
+    if watch:
+        return ['ready']
+    steps = ['wait-log:Exiting activity: Boot']
+    if not group.get('awake'):
+        # The main loop is idle, as it was after `ready`. If the firmware never gets there, the
+        # report ends the wait. `awake` groups open an activity that holds the CPU clock.
+        steps.append('wait-log:' + LOW_POWER + '|' + FIRST_REPORT.replace('[MEM]', r'\[MEM\]'))
+    return steps + ['wait-quiet:1']
+
+
+def check_awake(console, name):
+    """An idle first screen must not use the shorter wait of an `awake` group."""
+    for row in console:
+        if FIRST_REPORT in row['line']:
+            return
+        if LOW_POWER in row['line']:
+            raise RuntimeError(f'{name}: the first screen goes idle; remove "awake" from its group in screens.json')
+
+
+def steps_for(group, machine, watch=False):
+    steps = start_steps(group, watch)
     for screen in group['screens']:
         if machine not in screen.get('machines', ['x3', 'x4']):
             continue
@@ -239,7 +284,7 @@ def main():
     p.add_argument('--font-dir', type=Path, help='optional font families copied to each isolated card')
     p.add_argument('--gdb', type=Path, default=Path.home() / '.platformio/packages/tool-riscv32-esp-elf-gdb/bin/riscv32-esp-elf-gdb')
     args = p.parse_args()
-    from contracts import executable_identity, expected_contract, validate_recording
+    from contracts import contract_hash, executable_identity, expected_contract, validate_recording
     suite = json.loads((HERE / 'screens.json').read_text())
     groups = [g for g in themes.variants(suite, args.themes) if not args.groups or g['id'] in args.groups]
     if args.groups and set(args.groups) - {g['id'] for g in suite['groups']}:
@@ -260,7 +305,7 @@ def main():
                                ['capture.py', 'contracts.py', 'fixtures.py', 'fault.py', 'themes.py', 'screens.json']},
             'xtc_fixture_sha256': sha(HERE.parent / 'xtc_diff/generate.py'),
             'emulator': identity, 'executable_identity': executable_identity(identity), 'artifacts': artifacts,
-            'build': str(build), 'rtc': '2026-01-01T09:00:00', 'sleep': 'off', 'turbo': False,
+            'build': str(build), 'rtc': RTC, 'sleep': 'off', 'turbo': False,
             'ghosting': False, 'input_quiet_ms': 200, 'runs': [],
             'font_files': {str(path.relative_to(args.font_dir)): sha(path)
                            for path in sorted(args.font_dir.rglob('*')) if path.is_file()} if args.font_dir else {}}
@@ -293,12 +338,14 @@ def main():
                             shutil.copytree(args.font_dir, fonts)
                             assets.append((fonts, '/'))
                         script = case / 'steps.txt'
-                        script.write_text('\n'.join(steps_for(group, machine)) + '\n')
+                        watch = watches_start(suite, group, orientation, dark)
+                        portable = steps_for(group, machine, watch)
+                        script.write_text('\n'.join(portable) + '\n')
                         observe = themes.initial(group) is not None
                         if observe:
                             if probe is None:
                                 probe = themes.resolve(build, args.gdb)
-                            steps = themes.instrument(steps_for(group, machine), probe)
+                            steps = themes.instrument(portable, probe)
                             script = case / 'observed.txt'
                             script.write_text('\n'.join(steps) + '\n')
                         input_quiet = group.get('input_quiet_ms', meta['input_quiet_ms'])
@@ -308,8 +355,8 @@ def main():
                                '--timeout', '90', '--out', str(case / 'run'),
                                '--script', str(script), '--qemu-arg=-trace', '--qemu-arg=uc8279_refresh']
                         cmd.extend(['--qemu-arg=-D', '--qemu-arg=' + str(case / 'panel.trace')])
-                        if group.get('boot'):
-                            cmd.extend(['--settle', '0', '--panel-idle', '0'])
+                        pace = pacing(group.get('boot', False), input_quiet)
+                        cmd.extend(['--settle', str(pace['settle_ms']), '--panel-idle', str(pace['panel_idle_ms'])])
                         for path in sorted(config.iterdir()):
                             cmd.extend(['--put', str(path) + '=/.crosspoint'])
                         for asset, target in assets:
@@ -331,6 +378,8 @@ def main():
                             raise RuntimeError(f'{name} failed: see {case}')
                         if observe:
                             entry['theme_probe'] = probe
+                        if watch and group.get('awake'):
+                            check_awake(records(case / 'run/console.jsonl'), name)
                         entry['screens'] = summarize(case / 'run', group, machine, entry.get('theme_probe'))
                         entry['input_idle_timeouts'] = [r for r in records(case / 'run/run.jsonl')
                                                         if r.get('input_quiet_reached') is False]
@@ -339,6 +388,7 @@ def main():
                                                  for path in sorted(folder.rglob('*')) if path.is_file()}
                         entry['script_sha256'] = sha(case / 'steps.txt')
                         entry['contract'] = expected_contract(suite, group, machine, orientation, dark, meta['font_files'])
+                        entry['contract_sha256'] = contract_hash(entry['contract'], machine)
                         validate_recording(case, entry, entry['contract'])
                         for screen in entry['screens']:
                             if screen['activity_observed'] != screen['activity_expected']:

@@ -2870,6 +2870,7 @@
     {
       "id": "fixture-opds-loading",
       "fixture": "entry-opds-loading",
+      "awake": true,
       "screens": [
         {
           "id": "opds-fixture-loading",
@@ -2884,6 +2885,7 @@
     {
       "id": "fixture-opds-download",
       "fixture": "entry-opds-download",
+      "awake": true,
       "screens": [
         {
           "id": "opds-fixture-download",
@@ -2898,6 +2900,7 @@
     {
       "id": "fixture-opds-bytes",
       "fixture": "entry-opds-bytes",
+      "awake": true,
       "screens": [
         {
           "id": "opds-fixture-bytes",
@@ -2912,6 +2915,7 @@
     {
       "id": "fixture-opds-auth",
       "fixture": "entry-opds-auth",
+      "awake": true,
       "screens": [
         {
           "id": "opds-fixture-auth",
@@ -3043,6 +3047,7 @@
     {
       "id": "fixture-plugin-loading",
       "fixture": "entry-plugin-loading",
+      "awake": true,
       "rotates": false,
       "screens": [
         {
@@ -3058,6 +3063,7 @@
     {
       "id": "fixture-plugin-wifi",
       "fixture": "entry-plugin-wifi",
+      "awake": true,
       "rotates": false,
       "screens": [
         {
@@ -3073,6 +3079,7 @@
     {
       "id": "fixture-plugin-search",
       "fixture": "entry-plugin-search",
+      "awake": true,
       "rotates": false,
       "screens": [
         {
@@ -3088,6 +3095,7 @@
     {
       "id": "fixture-plugin-download",
       "fixture": "entry-plugin-download",
+      "awake": true,
       "rotates": false,
       "screens": [
         {
@@ -3133,6 +3141,7 @@
     {
       "id": "fixture-plugin-auth",
       "fixture": "entry-plugin-auth",
+      "awake": true,
       "rotates": false,
       "screens": [
         {
@@ -3148,6 +3157,7 @@
     {
       "id": "fixture-hub-download",
       "fixture": "entry-hub-download",
+      "awake": true,
       "rotates": false,
       "screens": [
         {
@@ -3193,6 +3203,7 @@
     {
       "id": "fixture-hub-loading",
       "fixture": "entry-hub-loading",
+      "awake": true,
       "rotates": false,
       "screens": [
         {
@@ -3350,6 +3361,7 @@
     {
       "id": "fixture-kosync-hash",
       "fixture": "entry-kosync-hash",
+      "awake": true,
       "rotates": true,
       "settings": {},
       "screens": [
@@ -3363,6 +3375,7 @@
     {
       "id": "fixture-kosync-fetch",
       "fixture": "entry-kosync-fetch",
+      "awake": true,
       "rotates": true,
       "settings": {},
       "screens": [
@@ -3376,6 +3389,7 @@
     {
       "id": "fixture-kosync-clippings",
       "fixture": "entry-kosync-clippings",
+      "awake": true,
       "rotates": true,
       "settings": {},
       "screens": [
@@ -3389,6 +3403,7 @@
     {
       "id": "fixture-kosync-uploading",
       "fixture": "entry-kosync-uploading",
+      "awake": true,
       "rotates": true,
       "settings": {},
       "screens": [
@@ -3487,6 +3502,7 @@
     {
       "id": "fixture-koauth-busy",
       "fixture": "entry-koauth-busy",
+      "awake": true,
       "rotates": false,
       "settings": {},
       "screens": [
@@ -3526,6 +3542,7 @@
     {
       "id": "fixture-koauth-signup-busy",
       "fixture": "entry-koauth-signup-busy",
+      "awake": true,
       "rotates": false,
       "settings": {},
       "screens": [
@@ -3565,6 +3582,7 @@
     {
       "id": "fixture-upd-ota-1-theme0",
       "fixture": "entry-upd-ota-1",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -3580,6 +3598,7 @@
     {
       "id": "fixture-upd-ota-1-theme1",
       "fixture": "entry-upd-ota-1",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -3595,6 +3614,7 @@
     {
       "id": "fixture-upd-ota-1-theme3",
       "fixture": "entry-upd-ota-1",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -3610,6 +3630,7 @@
     {
       "id": "fixture-upd-ota-2-theme0",
       "fixture": "entry-upd-ota-2",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -3625,6 +3646,7 @@
     {
       "id": "fixture-upd-ota-2-theme1",
       "fixture": "entry-upd-ota-2",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -3640,6 +3662,7 @@
     {
       "id": "fixture-upd-ota-2-theme3",
       "fixture": "entry-upd-ota-2",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -3655,6 +3678,7 @@
     {
       "id": "fixture-upd-ota-3-theme0",
       "fixture": "entry-upd-ota-3",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -3670,6 +3694,7 @@
     {
       "id": "fixture-upd-ota-3-theme1",
       "fixture": "entry-upd-ota-3",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -3685,6 +3710,7 @@
     {
       "id": "fixture-upd-ota-3-theme3",
       "fixture": "entry-upd-ota-3",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -3700,6 +3726,7 @@
     {
       "id": "fixture-upd-ota-4-theme0",
       "fixture": "entry-upd-ota-4",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -3715,6 +3742,7 @@
     {
       "id": "fixture-upd-ota-4-theme1",
       "fixture": "entry-upd-ota-4",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -3730,6 +3758,7 @@
     {
       "id": "fixture-upd-ota-4-theme3",
       "fixture": "entry-upd-ota-4",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -3745,6 +3774,7 @@
     {
       "id": "fixture-upd-ota-5-theme0",
       "fixture": "entry-upd-ota-5",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -3760,6 +3790,7 @@
     {
       "id": "fixture-upd-ota-5-theme1",
       "fixture": "entry-upd-ota-5",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -3775,6 +3806,7 @@
     {
       "id": "fixture-upd-ota-5-theme3",
       "fixture": "entry-upd-ota-5",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -3790,6 +3822,7 @@
     {
       "id": "fixture-upd-ota-6-theme0",
       "fixture": "entry-upd-ota-6",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -3805,6 +3838,7 @@
     {
       "id": "fixture-upd-ota-6-theme1",
       "fixture": "entry-upd-ota-6",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -3820,6 +3854,7 @@
     {
       "id": "fixture-upd-ota-6-theme3",
       "fixture": "entry-upd-ota-6",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -3880,6 +3915,7 @@
     {
       "id": "fixture-upd-sd-1-theme0",
       "fixture": "entry-upd-sd-1",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -3895,6 +3931,7 @@
     {
       "id": "fixture-upd-sd-1-theme1",
       "fixture": "entry-upd-sd-1",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -3910,6 +3947,7 @@
     {
       "id": "fixture-upd-sd-1-theme3",
       "fixture": "entry-upd-sd-1",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -3970,6 +4008,7 @@
     {
       "id": "fixture-upd-sd-3-theme0",
       "fixture": "entry-upd-sd-3",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -3985,6 +4024,7 @@
     {
       "id": "fixture-upd-sd-3-theme1",
       "fixture": "entry-upd-sd-3",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -4000,6 +4040,7 @@
     {
       "id": "fixture-upd-sd-3-theme3",
       "fixture": "entry-upd-sd-3",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -4105,6 +4146,7 @@
     {
       "id": "fixture-upd-cache-0-theme0",
       "fixture": "entry-upd-cache-0",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -4120,6 +4162,7 @@
     {
       "id": "fixture-upd-cache-0-theme1",
       "fixture": "entry-upd-cache-0",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -4135,6 +4178,7 @@
     {
       "id": "fixture-upd-cache-0-theme3",
       "fixture": "entry-upd-cache-0",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -4150,6 +4194,7 @@
     {
       "id": "fixture-upd-cache-1-theme0",
       "fixture": "entry-upd-cache-1",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -4165,6 +4210,7 @@
     {
       "id": "fixture-upd-cache-1-theme1",
       "fixture": "entry-upd-cache-1",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -4180,6 +4226,7 @@
     {
       "id": "fixture-upd-cache-1-theme3",
       "fixture": "entry-upd-cache-1",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -4195,6 +4242,7 @@
     {
       "id": "fixture-upd-cache-2-theme0",
       "fixture": "entry-upd-cache-2",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -4210,6 +4258,7 @@
     {
       "id": "fixture-upd-cache-2-theme1",
       "fixture": "entry-upd-cache-2",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -4225,6 +4274,7 @@
     {
       "id": "fixture-upd-cache-2-theme3",
       "fixture": "entry-upd-cache-2",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -4240,6 +4290,7 @@
     {
       "id": "fixture-upd-cache-3-theme0",
       "fixture": "entry-upd-cache-3",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -4255,6 +4306,7 @@
     {
       "id": "fixture-upd-cache-3-theme1",
       "fixture": "entry-upd-cache-3",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -4270,6 +4322,7 @@
     {
       "id": "fixture-upd-cache-3-theme3",
       "fixture": "entry-upd-cache-3",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -4285,6 +4338,7 @@
     {
       "id": "fixture-upd-font-1-theme0",
       "fixture": "entry-upd-font-1",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -4300,6 +4354,7 @@
     {
       "id": "fixture-upd-font-1-theme1",
       "fixture": "entry-upd-font-1",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -4315,6 +4370,7 @@
     {
       "id": "fixture-upd-font-1-theme3",
       "fixture": "entry-upd-font-1",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -4330,6 +4386,7 @@
     {
       "id": "fixture-upd-font-2-theme0",
       "fixture": "entry-upd-font-2",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -4345,6 +4402,7 @@
     {
       "id": "fixture-upd-font-2-theme1",
       "fixture": "entry-upd-font-2",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -4360,6 +4418,7 @@
     {
       "id": "fixture-upd-font-2-theme3",
       "fixture": "entry-upd-font-2",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -4375,6 +4434,7 @@
     {
       "id": "fixture-upd-font-3-theme0",
       "fixture": "entry-upd-font-3",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -4390,6 +4450,7 @@
     {
       "id": "fixture-upd-font-3-theme1",
       "fixture": "entry-upd-font-3",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -4405,6 +4466,7 @@
     {
       "id": "fixture-upd-font-3-theme3",
       "fixture": "entry-upd-font-3",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -4420,6 +4482,7 @@
     {
       "id": "fixture-upd-font-4-theme0",
       "fixture": "entry-upd-font-4",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -4435,6 +4498,7 @@
     {
       "id": "fixture-upd-font-4-theme1",
       "fixture": "entry-upd-font-4",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -4450,6 +4514,7 @@
     {
       "id": "fixture-upd-font-4-theme3",
       "fixture": "entry-upd-font-4",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -4465,6 +4530,7 @@
     {
       "id": "fixture-upd-font-5-theme0",
       "fixture": "entry-upd-font-5",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -4480,6 +4546,7 @@
     {
       "id": "fixture-upd-font-5-theme1",
       "fixture": "entry-upd-font-5",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -4495,6 +4562,7 @@
     {
       "id": "fixture-upd-font-5-theme3",
       "fixture": "entry-upd-font-5",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3
@@ -4510,6 +4578,7 @@
     {
       "id": "fixture-upd-font-6-theme0",
       "fixture": "entry-upd-font-6",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 0
@@ -4525,6 +4594,7 @@
     {
       "id": "fixture-upd-font-6-theme1",
       "fixture": "entry-upd-font-6",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 1
@@ -4540,6 +4610,7 @@
     {
       "id": "fixture-upd-font-6-theme3",
       "fixture": "entry-upd-font-6",
+      "awake": true,
       "rotates": false,
       "settings": {
         "uiTheme": 3

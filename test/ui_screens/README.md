@@ -334,7 +334,9 @@ Reconcile actual results against the plan before clearing a step.
   Follow the [emulator rules](../../.agents/rules/testing-debugging.md#emulator-comparison)
   before starting any capture. The runner takes one pair and repeats a web
   action when its heap fails the limits. Pass `--release` before a release
-  or RC and `--heap-shift` for an explained constant heap change.
+  or RC and `--heap-shift` for an explained constant heap change. Pass
+  `--slot N` with the reserved slot, so that parallel web actions use
+  different host ports.
 
 ```sh
 python3 test/ui_screens/guard_pair.py wake/x4-o0-d0-auto-xtc PARENT_BUILD CANDIDATE_BUILD \

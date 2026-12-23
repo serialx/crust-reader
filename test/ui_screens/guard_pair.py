@@ -17,6 +17,7 @@ import capture
 import fault
 import fixtures
 import network_heap
+import opds_download
 
 sys.path.insert(0, str(capture.HERE.parent / 'panel_reference'))
 from reference import wire
@@ -49,9 +50,9 @@ def steps(name, suite):
         'press:confirm', 'wait:8', 'wait-quiet:2', 'shot:server', 'heap:server']
 
 
-def web_requests():
+def web_requests(port):
     def send(request, expect):
-        with socket.create_connection(('127.0.0.1', 18080), timeout=8) as client:
+        with socket.create_connection(('127.0.0.1', port), timeout=8) as client:
             client.sendall(request)
             if expect is None:
                 return
@@ -69,9 +70,9 @@ def web_requests():
         send(b'GET /chunk.txt' + header + b'\r\n', 404)
 
 
-def run_web(cmd, build, root, out, err, gdb):
+def run_web(cmd, build, root, out, err, gdb, port):
     cmd += ['--wifi', '--hold', '--hold-timeout', '85']
-    env = dict(os.environ, X4NET='-nic user,model=esp32_wifi,hostfwd=tcp:127.0.0.1:18080-:80')
+    env = dict(os.environ, X4NET=f'-nic user,model=esp32_wifi,hostfwd=tcp:127.0.0.1:{port}-:80')
 
     def control(action, *items):
         subprocess.run([cmd[0], action, '--session', root / 'run', *items], check=True, timeout=35)
@@ -84,7 +85,7 @@ def run_web(cmd, build, root, out, err, gdb):
                 if worker.done() or time.monotonic() >= deadline:
                     raise RuntimeError('Web server did not start')
                 time.sleep(0.1)
-            web_requests()
+            web_requests(port)
             control('do', 'wait-quiet:2', 'shot:after', 'heap:after', 'press:back',
                     'wait:6', 'wait-quiet:2', 'shot:exit', 'heap:exit')
         finally:
@@ -171,7 +172,7 @@ def run(args, build, root, identity):
         cmd += ['--put', f'{path}={target}']
     with (root / 'stdout').open('w') as out, (root / 'stderr').open('w') as err:
         if args.case.startswith('web/'):
-            run_web(cmd, build, root, out, err, args.gdb)
+            run_web(cmd, build, root, out, err, args.gdb, args.port)
         else:
             subprocess.run(cmd, stdout=out, stderr=err, check=True)
     return observe(args.case, root, identity['cli'])
@@ -209,9 +210,14 @@ def main():
     p.add_argument('--emulator-identity', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--gdb', type=Path)
+    p.add_argument('--slot', type=int, help='emulator slot number, for a separate web port (default: $EMULATOR_SLOT or 1)')
     p.add_argument('--release', action='store_true', help='take three heap readings per build in network cases')
     p.add_argument('--heap-shift', type=int, default=0, help='explained constant heap change in bytes')
     args = p.parse_args()
+    try:
+        args.port = opds_download.resolve_port(slot=args.slot)
+    except ValueError as error:
+        p.error(str(error))
     if args.case.startswith('web/') and not args.gdb:
         p.error('Web capture requires --gdb')
     identity = json.loads(args.emulator_identity.read_text())

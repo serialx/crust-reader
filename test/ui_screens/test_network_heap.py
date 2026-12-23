@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import guard_pair
 import network_heap as heap
@@ -153,6 +154,16 @@ class PairTests(unittest.TestCase):
             'web/x3-calibre-held1', [5000, 4990, 5000], [4990, 5000, 5000],
             wire=lambda side, n: 'other' if (side, n) == ('candidate', 3) else 'same')
         self.assertEqual((differences['candidate'], verdict['action']), (['wire'], 'accept'))
+
+    def test_web_actions_in_two_slots_use_different_ports(self):
+        ports = []
+        with patch.object(guard_pair.fault, 'run_with_breakpoint', side_effect=RuntimeError) as start:
+            for port in (18080, 18081):
+                with tempfile.NamedTemporaryFile() as out, self.assertRaises(RuntimeError):
+                    guard_pair.run_web(['true'], None, Path(tempfile.gettempdir()), out, None, None, port)
+                ports.append(start.call_args.kwargs['env']['X4NET'])
+        self.assertIn('127.0.0.1:18080-:80', ports[0])
+        self.assertIn('127.0.0.1:18081-:80', ports[1])
 
     def test_offline_case_is_never_extended(self):
         taken, _, verdict = self.pairs('timeout/x3-o0-d0-up', [5000], [4996])

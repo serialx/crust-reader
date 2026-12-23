@@ -1,4 +1,4 @@
-#![feature(optimize_attribute)]
+#![feature(optimize_attribute, stmt_expr_attributes)]
 #![no_std]
 
 mod app;

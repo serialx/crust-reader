@@ -357,7 +357,9 @@ unsafe impl ReaderServices for BuildServices {
         counter: &mut i32,
         popup: &mut bool,
     ) -> assembly::Result<ImageProbe<()>> {
-        let show = || self.popup.unwrap().show();
+        // The popup draws the open page below this frame. A separate function costs it registers.
+        let show = #[inline(always)]
+        || self.popup.unwrap().show();
         unsafe {
             image::probe(
                 self.book,

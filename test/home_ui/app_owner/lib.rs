@@ -1,4 +1,4 @@
-#![feature(optimize_attribute)]
+#![feature(optimize_attribute, stmt_expr_attributes)]
 // Compile the production application bridge with the host allocator and test runtime.
 #[path = "../../../rust/crates/xp-ffi/src/app/mod.rs"]
 pub mod app;

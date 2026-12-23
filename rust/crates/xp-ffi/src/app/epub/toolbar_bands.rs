@@ -2,7 +2,9 @@
 extern crate alloc;
 use super::{
     children::toolbar_view::Loan,
+    option_popup::dialog,
     page_owner::LoadError,
+    render,
     render_resources::{
         physical::{Physical, Query},
         renderer::FrozenPage,
@@ -25,6 +27,7 @@ use xp_ui::{
 };
 
 mod direct;
+mod list;
 use direct::{recipe, xp_toolbar_replay, Device, Layers, Ptr};
 use recipe::{Actions, Leaf, Receipt};
 
@@ -40,6 +43,7 @@ enum Prepare {
     List,
     Drop,
     Borrow,
+    Capture,
 }
 /// Record the live dialog above the toolbar in `plan`.
 #[repr(C)]
@@ -75,6 +79,9 @@ struct List {
     popup: Raw,
     labels: *const ActionLabels,
     history: Raw,
+    /// Null shows a toolbar that nothing can replay.
+    receipt: *mut list::Receipt,
+    replay: Replay,
 }
 #[repr(C)]
 struct Borrow {
@@ -425,6 +432,14 @@ impl Frame {
                 },
             )
         } else {
+            let loan = Loan::new(paint);
+            let scene = list::Scene {
+                commands: view.commands,
+                count: view.command_count,
+                end: loan.end().cast(),
+            };
+            let receipt =
+                list::Receipt::save(scene, |h| loan.text(h), request.reader, request.popup);
             prepare(
                 Prepare::List,
                 &mut List {
@@ -436,6 +451,8 @@ impl Frame {
                     popup: request.popup,
                     labels: request.labels.map_or(ptr::null(), ptr::from_ref),
                     history: request.history,
+                    receipt: receipt.unwrap_or(ptr::null_mut()),
+                    replay: list::xp_toolbar_list_replay,
                 },
             )
         };
@@ -506,10 +523,6 @@ unsafe fn open_dialog(owner: &EpubSession) -> Raw {
     owner
         .overlay_popup(&owner.borrowed_resources())
         .map_or(ptr::null_mut(), |p| p.as_ptr())
-}
-#[no_mangle]
-unsafe extern "C" fn xp_epub_toolbar_popup(owner: &EpubSession) -> Raw {
-    open_dialog(owner)
 }
 
 // A released glyph cache has a new table generation but the same registered source faces.

@@ -36,9 +36,9 @@ use xp_ui::{ffi::SceneView, scene};
 
 extern crate alloc;
 
-mod handles {
+pub(super) mod handles {
     pub use xp_ui::reader_chrome::{
-        list::{PROGRESS, TITLE},
+        list::{HEADER, PROGRESS, TITLE},
         toolbar::{CONTENTS, NEXT, PAGE},
     };
 }

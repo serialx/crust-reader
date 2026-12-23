@@ -468,9 +468,6 @@ extern GfxRenderer renderer;
 extern "C" {
 // With labels, name the page below them. Without, name the root that paints both.
 PresentationSource::Replay xp_epub_page_actions(void* owner, ReaderActionLabels*);
-uint8_t* xp_epub_toolbar_spare(void* drawing, size_t* bytes, const void** labels);
-const char* xp_epub_toolbar_text(const void* labels, uint32_t handle);
-const OptionPopup* xp_epub_toolbar_popup(void* owner);
 struct XpFrozenEpubPage;
 void xp_epub_retain_page(const XpFrozenEpubPage*);
 bool xp_epub_frozen_rows(const XpFrozenEpubPage*, uint8_t* dest, uint16_t first, uint16_t count);
@@ -577,59 +574,26 @@ bool matchesPendingToolbarPage(const PendingToolbarPage& candidate);
 
 bool borrowPendingToolbar(const PresentationSource&, PresentationSource::Use, void*);
 
-// The command arena belongs to the open toolbar. It is invalidated before a new draw or teardown.
-struct ToolbarPresentation {
-  ListBandPresentation::Receipt receipt;
+// app/epub/toolbar_bands/list.rs owns this receipt and lends its labels for the copy below.
+struct ToolbarReceipt {
+  ListBandPresentation::Receipt list;
   void* reader;
+};
+struct ToolbarCapture {
+  const ToolbarReceipt* receipt;
   const XpUiCommand* commands;
-  const OptionPopup* dialog;
-  int16_t selection;
-  struct Label {
+  const struct Label {
     uint32_t handle;
     const char* text;
-  };
-  uint16_t labelCount;
-
-  static ToolbarPresentation* describeScene(void* owner, const XpUiScene& scene, const XpUiPaint& paint,
-                                            const OptionPopup* dialog) {
-    size_t bytes = 0;
-    const void* labels = nullptr;
-    uint8_t* spare = xp_epub_toolbar_spare(paint.context, &bytes, &labels);
-    if (bytes < sizeof(ToolbarPresentation) || scene.command_count > INT16_MAX) return nullptr;
-    static_assert(alignof(ToolbarPresentation) <= alignof(XpUiCommand));
-    auto* item = new (spare) ToolbarPresentation{};
-    auto* end = spare + bytes;
-    auto* entries = reinterpret_cast<Label*>(item + 1);
-    for (unsigned i = 0; i < scene.command_count; ++i) {
-      const auto& c = scene.commands[i];
-      if (c.kind != XP_UI_TEXT_HANDLE) continue;
-      const auto* value = xp_epub_toolbar_text(labels, c.resource);
-      if (!value) return nullptr;
-      auto* entry = entries + item->labelCount;
-      if (static_cast<size_t>(end - reinterpret_cast<uint8_t*>(entry)) < sizeof(Label)) return nullptr;
-      // Row and pagination strings live with the command arena. The title and progress borrow render inputs.
-      if (c.resource == XP_UI_READER_TITLE || c.resource == XP_UI_READER_PROGRESS ||
-          c.resource == XP_UI_READER_HEADER) {
-        const size_t len = strlen(value) + 1;
-        if (static_cast<size_t>(end - reinterpret_cast<uint8_t*>(entry + 1)) < len) return nullptr;
-        end -= len;
-        memcpy(end, value, len);
-        value = reinterpret_cast<const char*>(end);
-      }
-      new (entry) Label{c.resource, value};
-      ++item->labelCount;
-    }
-    item->reader = owner;
-    item->commands = scene.commands;
-    item->dialog = dialog;
-    item->selection = dialog ? dialog->currentSelection() : 0;
-    item->receipt.commands = scene.command_count;
-    item->receipt.source = {item, replay};
-    return item;
-  }
+  }* labels;
+  uint32_t labelCount;
+  DetachedRows* page;
+  DetachedRows* out;
+  const OptionPopup* dialog;
+  int32_t selection;
 
   static bool describe(void* p, const XpUiCommand& command, SleepListLeaf& leaf) {
-    const auto& item = *static_cast<ToolbarPresentation*>(p);
+    const auto& item = *static_cast<const ToolbarCapture*>(p);
     if (command.kind == XP_UI_BITMAP) {
       if (command.resource < XP_UI_READER_TOOL_CONTENTS || command.resource > XP_UI_READER_TOOL_NEXT) return false;
       leaf.kind = SleepListLeaf::Kind::Custom;
@@ -646,30 +610,22 @@ struct ToolbarPresentation {
       };
       return true;
     }
-    const auto* labels = reinterpret_cast<const Label*>(&item + 1);
     for (unsigned i = 0; i < item.labelCount; ++i) {
-      if (labels[i].handle == command.resource) {
-        leaf.labels[0] = labels[i].text;
+      if (item.labels[i].handle == command.resource) {
+        leaf.labels[0] = item.labels[i].text;
         return true;
       }
     }
     return false;
   }
 
-  static bool replay(void* p, PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat) {
-    auto& self = *static_cast<ToolbarPresentation*>(p);
-    if (self.dialog && xp_epub_toolbar_popup(self.reader) != self.dialog) return false;
-    if (use && !detached && borrowPendingToolbar(self.receipt.source, use, context)) return true;
-    DetachedRows page, scene;
-    if (!EpubPageRows::capture(self.reader, &page, repeat)) return false;
-    if (!captureSleepList(renderer, self.commands, self.receipt.commands, self.receipt, p, describe, scene, &page,
-                          self.dialog, self.selection))
-      return false;
-    PresentationSource::deliver(scene, use, context, detached);
-    return true;
+  bool capture() {
+    const auto& list = receipt->list;
+    return captureSleepList(renderer, commands, list.commands, list, this, describe, *out, page, dialog, selection);
   }
 };
 
+static_assert(offsetof(ToolbarReceipt, reader) == 52);
 }  // namespace
 
 bool captureRestoredPercentPage(const void* reader, DetachedRows& rows, bool repeat) {
@@ -760,7 +716,7 @@ bool matchesPendingToolbarPage(const PendingToolbarPage& candidate) {
   // app/epub/toolbar_bands/recipe.rs owns the direct receipt. Its reader follows the source.
   if (display.getController() == HalDisplay::Controller::UC8253)
     return *reinterpret_cast<void* const*>(update->presentation + 1) == candidate.reader;
-  return static_cast<const ToolbarPresentation*>(update->presentation->owner)->reader == candidate.reader;
+  return static_cast<const ToolbarReceipt*>(update->presentation->owner)->reader == candidate.reader;
 }
 
 bool borrowPendingToolbar(const PresentationSource& source, PresentationSource::Use use, void* context) {
@@ -812,7 +768,7 @@ void endReaderSleepPage() {
 
 namespace {
 // Wire layouts and operation order mirror app/epub/toolbar_bands.rs.
-enum class ToolbarOp : uint8_t { Dialog, Open, Direct, List, Drop, Borrow };
+enum class ToolbarOp : uint8_t { Dialog, Open, Direct, List, Drop, Borrow, Capture };
 struct ToolbarDialog {
   XpUiPlan* plan;
   const OptionPopup* popup;
@@ -841,6 +797,9 @@ struct ToolbarList {
   const OptionPopup* popup;
   const ReaderActionLabels* labels;
   void* history;
+  // Null shows a toolbar that nothing can replay.
+  ToolbarReceipt* receipt;
+  PresentationSource::Replay replay;
 };
 struct ToolbarBorrow {
   const PresentationSource* source;
@@ -896,8 +855,12 @@ bool finishToolbar(ToolbarUpdate& frame, void* owner, XpFrozenEpubPage* page, co
   auto& frame = *r.frame;
   if (!prepareToolbarLayers(frame, r.page, *r.paint, r.labels) || (r.popup && !frame.prepareReaderDialog(*r.popup)))
     return false;
-  if (auto* item = ToolbarPresentation::describeScene(r.owner, *r.scene, *r.paint, r.popup))
-    frame.record(item->receipt);
+  if (r.receipt) {
+    auto* list = new (&r.receipt->list) ListBandPresentation::Receipt{};
+    list->source = {r.receipt, r.replay};
+    list->commands = r.scene->command_count;
+    frame.record(*list);
+  }
   return frame.install() && finishToolbar(frame, r.owner, r.page, r.popup, r.history, nullptr);
 }
 }  // namespace
@@ -919,6 +882,8 @@ extern "C" bool xp_native_toolbar_prepare(ToolbarOp operation, void* request) {
       const auto& r = *static_cast<ToolbarBorrow*>(request);
       return borrowPendingToolbar(*r.source, r.use, r.context);
     }
+    case ToolbarOp::Capture:
+      return static_cast<ToolbarCapture*>(request)->capture();
   }
   return false;
 }

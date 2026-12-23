@@ -167,35 +167,6 @@ impl Drawing<'_, '_, '_> {
     not(feature = "reader-strips"),
     not(feature = "app-test")
 ))]
-#[no_mangle]
-unsafe extern "C" fn xp_epub_toolbar_spare(
-    drawing: &mut Drawing<'_, '_, '_>,
-    bytes: &mut usize,
-    labels: &mut *const c_void,
-) -> *mut u8 {
-    *labels = core::ptr::from_ref(drawing.rows).cast();
-    *bytes = drawing.spare.1 * core::mem::size_of::<Command>();
-    drawing.spare.0.cast()
-}
-
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "reader-strips"),
-    not(feature = "app-test")
-))]
-#[no_mangle]
-unsafe extern "C" fn xp_epub_toolbar_text(rows: &Rows<'_, '_>, handle: u32) -> *const u8 {
-    rows.text(handle)
-        .map_or(core::ptr::null(), |text| text.data)
-}
-
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "reader-strips"),
-    not(feature = "app-test")
-))]
 /// What the scene callback may borrow from the toolbar that is being painted.
 #[derive(Clone, Copy)]
 pub(in crate::app::epub) struct Loan<'a>(&'a Drawing<'a, 'a, 'a>);

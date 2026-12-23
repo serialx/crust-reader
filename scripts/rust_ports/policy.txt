@@ -430,6 +430,7 @@ rustslot Xtc.DisplaySource.paint xp_xtc_feed # Feed the page strip only while it
 rustslot Xtc.DisplayPlaneSource.paint_plane xp_xtc_plane # Feed one gray plane only while its transfer runs.
 rustslot Toolbar.PresentationSource.replay xp_toolbar_replay # The render lock pins the receipt in the toolbar command arena until the next draw or close.
 rustslot Toolbar.PresentationRows.paint xp_toolbar_paint # Copy one captured band to the synchronous visitor.
+rustslot ToolbarList.PresentationSource.replay xp_toolbar_list_replay # The render lock pins the list receipt in the toolbar command arena until the next draw or close.
 rustslot ToolbarRepeat.DetachedRows.band xp_toolbar_band # Paint the recorded toolbar into the strip that the owned page lends.
 rustslot ToolbarRepeat.DetachedRows.release xp_toolbar_release # Free the page rows, the overlay plan and their owner once.
 rustslot ToolbarRepeat.DetachedRows.prepare xp_toolbar_prepare # Rebuild the owned page. The recorded toolbar needs no reader.
@@ -458,11 +459,7 @@ owned xp_native_toolbar_prepare xp_native_draw_pixels textm # Draw prepared labe
 owned xp_native_toolbar_prepare xp_native_resolve textm # Resolve a label font.
 owned xp_native_toolbar_prepare xp_native_width textm # Measure the label.
 owned xp_native_toolbar_prepare xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
-owned xp_native_toolbar_prepare xp_epub_page_actions RUNTIME-READER # Read the committed page labels beneath the toolbar.
 owned xp_native_toolbar_prepare xp_epub_release_page RUNTIME-READER # Release the operations and source operands after replay.
-owned xp_native_toolbar_prepare xp_epub_toolbar_popup RUNTIME-READER # Validate the reader-owned option dialog before copying its labels.
-owned xp_native_toolbar_prepare xp_epub_toolbar_spare RUNTIME-READER # Borrow the unused command tail for the committed toolbar description.
-owned xp_native_toolbar_prepare xp_epub_toolbar_text RUNTIME-READER # Resolve the visible label while its command builder is alive.
 owned xp_native_toolbar_prepare xp_hal_clock_format clock # Format the visible header clock.
 owned xp_native_toolbar_prepare xp_hal_clock_read clock # Capture the visible header clock.
 owned xp_native_toolbar_prepare xp_hal_power_battery power # Capture the visible header battery value.

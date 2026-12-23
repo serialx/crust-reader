@@ -315,7 +315,8 @@ impl Cache {
     }
     /// List the glyphs of the text, reserve their slot and sort its entries.
     /// The list needs 2 KiB. It must not stay on the stack while prewarm logs a
-    /// line or unpacks a group, so prewarm writes the lines after this returns.
+    /// line or unpacks a group. A list that reached a cap returns before the
+    /// reservation, so that prewarm writes its lines first and calls again.
     #[inline(never)]
     #[optimize(speed)]
     unsafe fn collect(
@@ -323,6 +324,7 @@ impl Cache {
         font: &FontData,
         text: &[u8],
         groups: &mut [u16; 128],
+        reported: bool,
         io: &Services,
     ) -> Found {
         let mut needed = [0u32; 512];
@@ -381,6 +383,16 @@ impl Cache {
                 }
             }
         }
+        let found = Found {
+            count,
+            groups: group_count,
+            bytes,
+            glyph_cap: warned,
+            group_cap: group_warned,
+        };
+        if !reported && (warned || group_warned) {
+            return found;
+        }
         let slot = self.slots.get_unchecked_mut(usize::from(self.count));
         slot.buffer = (io.alloc)(bytes as usize);
         slot.entries = (io.alloc)(count * core::mem::size_of::<Entry>()).cast();
@@ -403,13 +415,7 @@ impl Cache {
                 slot.entries.add(j).write(key);
             }
         }
-        Found {
-            count,
-            groups: group_count,
-            bytes,
-            glyph_cap: warned,
-            group_cap: group_warned,
-        }
+        found
     }
     /// # Safety
     /// Same table and service contract as bitmap. At most eight prewarmed slots;
@@ -425,16 +431,19 @@ impl Cache {
         }
         (io.generation)(io.ctx);
         let mut groups = [0u16; 128];
-        let found = self.collect(font, text, &mut groups, io);
+        let mut found = self.collect(font, text, &mut groups, false, io);
         if found.glyph_cap {
             io.log(6, 512, 0, 0, 0);
+        }
+        if found.group_cap {
+            io.log(7, 0, 0, 0, 0);
+        }
+        if found.glyph_cap || found.group_cap {
+            found = self.collect(font, text, &mut groups, true, io);
         }
         let (count, group_count) = (found.count, found.groups);
         if count == 0 {
             return 0;
-        }
-        if found.group_cap {
-            io.log(7, 0, 0, 0, 0);
         }
         self.stats.groups = group_count as u16;
         let slot = self.slots.get_unchecked_mut(usize::from(self.count));

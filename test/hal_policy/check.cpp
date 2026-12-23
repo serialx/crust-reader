@@ -190,9 +190,9 @@ int main(int argc, char** argv) {
     printf("saved %u\n", Storage.writeFileAtomic("/a", bytes, sizeof(bytes)));
   } else if (!strcmp(argv[1], "font")) {
     fileOk = variant == 0;
-    HalFile file;
+    HalFile file, picture;
     printf("font %u\n", Storage.openFontFile("/font", file));
-    printf("jpeg %u\n", Storage.openPageJpeg("/page.jpg", file));
+    printf("jpeg %u\n", Storage.openPageJpeg("/page.jpg", picture));
   } else if (!strcmp(argv[1], "handoff")) {
     if (variant < 2) {
       shutdownOk = variant == 0;

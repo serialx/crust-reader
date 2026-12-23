@@ -97,6 +97,8 @@ def check_font_open(exe):
         expected = [line for tag, path, name in (('SDCF', '/font', 'font'), ('JPG', '/page.jpg', 'jpeg'))
                     for line in ('recursive take', f'sd open {path} 0', *[f'open failure {tag} {path}'][:variant],
                                  'recursive give', f'{name} {1 - variant}')]
+        # The two files close at the end of the scope, each in its own lock.
+        expected += ['recursive take', 'recursive give'] * 2
         if found != expected:
             raise ValueError(f'unexpected font open trace {variant}: {lines}')
 

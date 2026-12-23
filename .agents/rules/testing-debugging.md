@@ -18,7 +18,7 @@ with the reason.
 | --- | --- | --- |
 | Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 and X4 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. |
 | Join | The worker that puts several finished units on one branch | Builds, formatting, Rust and host tests, the stack audit, the port gate, and an emulator comparison only of the screen groups that two or more of its units touch, plus anything a conflict resolution changed |
-| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, comparison port gate and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. |
+| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, the [comparison image](#comparison-image) with its port gate and its stack audit, and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. |
 
 A join does not repeat the cases each unit already ran. Start the batch
 tier on the join commit at once. The accepted cost: a fault from the
@@ -32,8 +32,8 @@ With a coordinator, the unit worker reports each batch check as
 “not run in this unit, run at the batch tier”. Without a coordinator,
 the worker runs both tiers against the task parent.
 
-`device_control`, the comparison build (`XP_FBF_COMPARE=1`) and the
-comparison port gate belong to the batch tier only. A task card names the
+`device_control`, the comparison build (`XP_FBF_COMPARE=1`), its port gate
+and its stack audit belong to the batch tier only. A task card names the
 unit checks and no more. For a unit that changes serial control or
 comparison code, use the [feature checks](#feature-checks).
 
@@ -147,13 +147,29 @@ CRUST_CHECK_BUILD=1 pio run --disable-auto-clean -e default -j 2
 This keeps the configured base version and replaces the Git suffix with
 `-dev-check`. It fixes build timestamps and the cached app descriptor's
 project name and trims checkout and package paths in C, C++ and Rust. Leave the variable
-unset for normal development. Release profiles and `ui_oracle` keep their
-configured versions.
+unset for normal development. It also affects `ui_oracle`, so set it for both
+images there too. Release profiles ignore it and keep their configured
+versions.
 
 Firmware and host builds use a compiler cache only when `ccache` is on PATH
 or `CRUST_CCACHE` names it. On the Mac mini it is in
 `/tmp/crust/keep/ccache/bin`. Put that directory on PATH. The cache does not
 change the image, see [repeat less work](../../scripts/gate.md#repeat-less-work).
+
+<a id="comparison-image"></a>
+**Comparison image, batch tier only.** `scripts/gate.py` does not build this
+image, so a passed gate run says nothing about it. Build `default` with
+`-DXP_FBF_COMPARE=1` in a build directory of its own. Then run its port gate
+and its stack audit. The audit needs the finished audit of the `default`
+image of the same commit.
+
+```bash
+PLATFORMIO_BUILD_DIR="$PWD/.pio/fbf" PLATFORMIO_BUILD_FLAGS=-DXP_FBF_COMPARE=1 \
+  pio run --disable-auto-clean -e default -j 2
+python3 scripts/check_rust_ports.py --ssd1677-resident --fbf-compare --build-dir .pio/fbf/default
+python3 test/stack_routes/audit.py --elf .pio/fbf/default/firmware.elf --out build/stack-compare \
+  --unit-base-audit build/stack-audit --screen-mode compare
+```
 
 Keep generated reports out of commits. Read both stack reports, including the
 inherited excesses, and never raise a ceiling. Report
@@ -187,7 +203,8 @@ if proof is missing or even a version string differs.
 
 This proves equality only for `default`. For a change specific to another
 board family, also compare that family's profile the same way or run the
-normal checks. `CRUST_CHECK_BUILD` affects only `default`.
+normal checks. `CRUST_CHECK_BUILD` affects `default` and `ui_oracle`, no other
+profile.
 
 For a firmware-identical unit, skip the focused emulator comparison and
 heap measurements. Report `skipped, firmware byte-identical to parent`

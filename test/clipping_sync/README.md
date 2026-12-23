@@ -1,6 +1,9 @@
 # Native clipping sync through the Rust store
 
-`run.sh` composes the actual `clippingSync::run`, stateless native facade and
+The default host lane builds and runs both cases (`ctest -R clipping_sync`, see
+[CMakeLists.txt](CMakeLists.txt)). `run.sh` does the same without CMake.
+
+The test composes the actual `clippingSync::run`, stateless native facade and
 installed Rust App service with an in-memory physical volume. It covers both C3
 and S3 preprocessor branches. The host store uses the C3 capacity; these tests do
 not claim S3 target layout or device verification.

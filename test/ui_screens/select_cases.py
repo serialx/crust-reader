@@ -117,7 +117,7 @@ def revision(value):
 
 # See README "Build inputs and exclusions". Only reviewed host suites qualify.
 # New test directories and scripts need classification before they can be skipped.
-HOST_SUITES = set("""boot_ui cmake dictionary_ui font_installer font_manifest_reader home_ui
+HOST_SUITES = set("""boot_ui clipping_sync cmake dictionary_ui font_installer font_manifest_reader home_ui
 keyboard_oracle opds_client ota_policy plugin_catalog plugin_event_budget reader_children
 reader_document_id reader_protection replay_ownership settings_store stack_routes text_golden
 text_settings theme_oracle transfer_host ui_catalog ui_network ui_runtime ui_settings

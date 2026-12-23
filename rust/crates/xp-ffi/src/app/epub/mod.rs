@@ -440,6 +440,17 @@ impl EpubSession {
     }
 }
 
+/// The viewer lends its image through the owner of the reader action labels.
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "reader-strips"),
+    not(feature = "app-test")
+))]
+pub(in crate::app) use self::{
+    render::actions::{replay as replay_labels, Source as LabelledSource},
+    render_resources::ActionLabels,
+};
 #[cfg(all(
     feature = "display-uc8253",
     target_os = "none",

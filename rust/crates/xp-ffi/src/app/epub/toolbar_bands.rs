@@ -14,7 +14,11 @@ use super::{
     EpubSession, ResourceAccess,
 };
 use crate::{
-    app::{column_damage::History, scene::list::Replay, stable_owner::allocate},
+    app::{
+        column_damage::History,
+        scene::list::{xp_native_source_publish, Replay},
+        stable_owner::allocate,
+    },
     ui_plan::Plan,
 };
 use alloc::boxed::Box;
@@ -80,7 +84,7 @@ unsafe fn prepare<T>(operation: Prepare, request: &mut T) -> bool {
 
 /// Name the receipt on the panel, or none. The toolbar arena keeps it until the next draw.
 unsafe fn publish_source(source: *const recipe::Source) {
-    render::xp_native_reader_source(source.cast_mut().cast(), 4);
+    xp_native_source_publish(source.cast());
 }
 
 /// The direct receipt on the panel, if this reader published it.

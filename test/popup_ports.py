@@ -1,23 +1,23 @@
 """Fault probes on the compiled popup paths. Use the same arguments as theme_ports.py."""
 
 # RISC-V text section prefixes. Include data references, such as saved replay functions.
-ROOTS = dict(zip("CSDHJPRNATWG", (
+ROOTS = dict(zip("CSDHJPNATWG", (
     "EPUB.end_close", "Runtime.sleep_enter", "xp_native_dialog_begin",
     "xp_native_home_band_replay", "xp_native_join_network_handoff", "xp_native_popup_band",
-    "xp_native_reader_source", "xp_native_restore_navigation", "xp_native_simple_band_prepare",
+    "xp_native_restore_navigation", "xp_native_simple_band_prepare",
     "xp_native_toolbar_prepare", "xp_native_wifi_handoff",
     "xp_settings_shell_theme_reload",
 )))
 ROOTS.update(U="xp_native_home_restore_cover_underlay", Z="XP_PLUGIN_OUTBOX")
 SITES = {
-    "CDHJPRATWG": ("_ZN20ListBandPresentation12recordPopups", "_ZN9BaseTheme11popupBounds",
+    "CDHJPATWG": ("_ZN20ListBandPresentation12recordPopups", "_ZN9BaseTheme11popupBounds",
                      "_ZN9BaseTheme10paintPopup", "_ZN9BaseTheme18paintPopupProgress"),
     "CDHJATW": ("_ZN20ListBandPresentation7deliver", "_ZN20ListBandPresentation13restorePopups",
                  "_ZN20ListBandPresentation11submitPopup"),
     "A": ("_ZZZN12_GLOBAL__N_110describeKoEPvRK11XpUiCommandR13SleepListLeaf",),
-    # The EPUB reader, its direct toolbar and the dictionary record their labels in Rust. XTC and the viewer still use these.
-    "RT": ("_ZN24ReaderActionPresentation7prepare",),
-    "R": ("_ZN24ReaderActionPresentation6Active5popup", "_ZN24ReaderActionPresentation8Detached6pixels"),
+    # Every reader page and the viewer record their labels in Rust. Only the page below a list toolbar uses this.
+    "T": ("_ZZN12_GLOBAL__N_120prepareToolbarLayersER20ListBandPresentationP16XpFrozenEpubPageRK9XpUiPaint"
+          "PK18ReaderActionLabelsENUlPvRK13XpGlyphTargetE0_",),
     "PG": ("_ZN12_GLOBAL__N_115drawSourcePopup", "_Z21presentTransientPopup",
            "_ZN12_GLOBAL__N_117PopupPresentation8Snapshot7prepare"),
     "UPN": ("_Z20restorePopupUnderlay",),

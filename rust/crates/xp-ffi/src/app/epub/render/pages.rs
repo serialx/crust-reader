@@ -11,7 +11,7 @@ use crate::{
     app::{
         self,
         epub::{band_geometry::BandGeometry, EpubSession},
-        scene::list::{xp_native_splash_adopt, Operations, Rows, Use},
+        scene::list::{xp_native_source_forget, xp_native_splash_adopt, Operations, Rows, Use},
         stable_owner,
     },
     page_render::images::resident::history,
@@ -132,17 +132,17 @@ unsafe fn forget(reader: &EpubSession, exiting: bool) {
 }
 
 /// The page on the panel changed. Publish the root that lends it.
-pub(super) unsafe fn publish(reader: &EpubSession) -> bool {
+pub(super) unsafe fn publish(reader: &EpubSession) {
     forget(reader, false);
     super::actions::publish(
         ptr::from_ref(reader).cast_mut().cast(),
         super::replay::xp_epub_reader_replay,
-    )
+    );
 }
 
 pub(in crate::app::epub) unsafe fn close(reader: &EpubSession) {
     forget(reader, true);
-    super::xp_native_reader_source(ptr::from_ref(reader).cast_mut().cast(), 0);
+    xp_native_source_forget(ptr::from_ref(reader).cast_mut().cast());
 }
 
 /// Take one reference to a page that another operation already prepared.

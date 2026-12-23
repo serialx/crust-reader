@@ -1,3 +1,5 @@
+// Reference only. The native label owner as the firmware shipped it before the viewer moved to Rust (RP30).
+// p19, p20, h2 and dictionary_ui compare the Rust owner in app/epub/render/actions.rs with it.
 #include "ReaderActionPresentation.h"
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !defined(XP_HOME_BAND_TEST)

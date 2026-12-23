@@ -59,7 +59,7 @@ def locks(root):
         yield f"{key} {symbol}"
     for key in sorted(callbacks | set(policy["callback"])):
         if re.search(r"splash_|restore_navigation|sleep_(capture|publish)|screenshot|display_source|band|keyboard_rows|"
-                     r"popup_show|reader_source|toolbar", key):
+                     r"popup_show|toolbar", key):
             yield f"callback {key}"
     for key, targets in sorted(policy["dispatch"].items()):
         if ".detached." in key:
@@ -78,7 +78,7 @@ NATIVE = (
     r"^.*(?:\.replay|->replay|source\.owner|source->owner)\s*=(?!=).*",
     r"\b(?:publishPresentation|handoffPresentation|NavigationList::handoff|paintPage|(?:\w+\.)?use)\(",
     r"(?:root\(\)|[\w.]+)(?:->|\.)(?:withPresentationRows|captureDetachedRows|adopt|popup|band|releasePixels)\(",
-    r"\b(?:ReaderActionPresentation::replay|PresentationSource::deliver|request\.refresh)\(",
+    r"\b(?:PresentationSource::deliver|request\.refresh|renderer\.forgetDirectPresentation|display\.pendingResidentBaseline)\(",
     r"(?:ListBandPresentation|Frame)::deliver\(|xp_app_home_navigation_replay\(",
     r"display\.(?:setResidentTextSource|setFrameSource|deferResidentBaseline)\(",
     r"^.*(?:->replay [!=]=|\.paint_plane =|replay = replayRecordedList|->paintRows\(|\.display_source =)[^{\n]*",
@@ -86,7 +86,7 @@ NATIVE = (
 RUST = (
     r"(?<!for )Display(?:Plane)?Source \{|(?:static \w+: Operations = |struct )Operations \{",
     r"^.*\.(?:paint_plane|replay|source\.paint|source\.owner)\s*=(?!=).*",
-    r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar_prepare)\(",
+    r"xp_native_(?:home_band_replay|popup_band|toolbar_prepare|pending_baseline)\(|\bxp_native_source_(?:publish|forget)\(",
     r"(?:leaves|physical)\.source\(|\(self\.display_source\)\(",
     r"\(XP_READER_SYNC\.(?:bands|source|forget)\)\(|\bpublication::publish\(",
     r"Bands::(?:new|record|save_error|matches)\(|binding\.borrow\(|fn xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub)_replay\(",
@@ -247,7 +247,9 @@ EXTRA = {
         r"\(page\.capture\)\(|xp_native_splash_adopt\(|\(\w+\.operations\.(?:band|release)\)\(|Loan::new\(|let replay = [^;]+;",
         r"physical::(?:source|publish|prepare|wrap|actions|forget)\(|paint: Some\(\w+\)",
     ),
-    "app/viewer/device/bands.rs": (r"\bSource \{|bare: Self::bare|\brows::\w+\((?=page)|\.lend\(",),
+    "app/viewer/device/bands.rs": (
+        r"\bSource \{|LabelledSource \{|\breplay_labels\(|xp_native_sleep_publish\(|\brows::\w+\((?=page)|\.lend\(",
+    ),
     "app/viewer/device/rows.rs": (
         r"static \w+: Operations = Operations \{|fn (?:white|image)\w*\(|let mut rows = Rows \{|visit\((?=context)",
         r"xp_native_splash_adopt\(",
@@ -304,7 +306,7 @@ def sources(root):
             path = file.relative_to(root)
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
-                             r"xp_native_(?:reader_source|home_band_(?:replay|handoff)|popup_band|toolbar|restore_navigation|splash_)|"
+                             r"xp_native_(?:source_|pending_baseline|home_band_(?:replay|handoff)|popup_band|toolbar|restore_navigation|splash_)|"
                              r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:REPLAY|retain)|dialog::present|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"render::pages|publication::publish|xp_dictionary_replay|xp_option_page_band|lookup_bands::(?:submit|forget_options)|super::actions::|self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
                 continue
@@ -381,6 +383,14 @@ def compiled():
     if list(destinations(copy, slots)) == actual:
         raise ValueError("accepted swapped BaseTheme slots 9 and 10")
     print("Rejected swapped BaseTheme slots 9 and 10")
+
+
+# Two owners in this file have the same call. The text up to the call names the lookup.
+_SELECTION = (ROOT / FFI / "app/epub/children/selection_owned.rs").read_text()
+_START = _SELECTION.index("impl LookupData {\n    pub(super) fn forget_source")
+_CALL = "xp_native_source_forget("
+_OWNER = _SELECTION[_START:_SELECTION.index(_CALL, _START) + len(_CALL)]
+LOOKUP = _OWNER, _OWNER.replace(_CALL, "xp_native_source_keep(")
 
 
 def probes():
@@ -470,6 +480,21 @@ def probes():
         ("wrong splash replay", FFI / "app/startup/splash.rs", "xp_native_splash_publish(xp_splash_replay)",
          "xp_native_splash_publish(other)"),
         ("wrong viewer blank replay", FFI / "app/viewer/device/bands.rs", "replay: rows::white,", "replay: other,"),
+        ("wrong viewer root", FFI / "app/viewer/device/bands.rs",
+         "list::xp_native_sleep_publish(r.cast(), Record::replay);", "list::xp_native_sleep_publish(r.cast(), Record::bare);"),
+        ("wrong viewer page", FFI / "app/viewer/device/bands.rs", "page: Self::bare,", "page: Self::replay,"),
+        ("lost viewer labels", FFI / "app/viewer/device/bands.rs", "remember: Self::remember,", "remember: ignore,"),
+        ("viewer kept after exit", FFI / "app/viewer/device/bands.rs",
+         "list::xp_native_source_forget(self.record.get().cast());", ""),
+        ("reader kept after exit", FFI / "app/epub/render/pages.rs",
+         "xp_native_source_forget(ptr::from_ref(reader).cast_mut().cast());", ""),
+        ("XTC page kept after exit", FFI / "app/epub/xtc/page.rs",
+         "crate::app::scene::list::xp_native_source_forget(self.displayed.get().cast());", ""),
+        ("lookup kept after exit", FFI / "app/epub/children/selection_owned.rs", *LOOKUP),
+        ("definition kept after exit", FFI / "app/epub/children/definition_owned.rs",
+         "xp_native_source_forget(", "xp_native_source_keep("),
+        ("unpublished toolbar receipt", FFI / "app/epub/toolbar_bands.rs", "xp_native_source_publish(source.cast());", ""),
+        ("foreign baseline query", FFI / "app/epub/toolbar_bands/pending.rs", "NonNull::new(xp_native_pending_baseline())", "NonNull::new(ptr::null_mut())"),
         ("viewer blank not prepared", FFI / "app/viewer/device/rows.rs", "prepare: Some(white_prepare)", "prepare: None"),
         ("wrong viewer image rows", FFI / "app/viewer/device/rows.rs", "paint: image_paint,", "paint: other,"),
         ("wrong viewer feed", FFI / "app/viewer/device/passes.rs", "paint: Some(feed)", "paint: None"),

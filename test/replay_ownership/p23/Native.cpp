@@ -271,13 +271,21 @@ void* xp_native_simple_band_prepare(int, const void*, size_t operation, const vo
   return viewer::prepare(operands, operation) ? operands : nullptr;
 }
 #endif
-bool xp_native_reader_source(void* owner, uint8_t operation) {
-  if (operation == 9) {
-    CHECK(owner);
-    trace << " publish-white";
-  }
-  return viewer::source(owner, operation);
+bool p23_labels(void* owner, PresentationSource::Replay root, PresentationSource::Replay page,
+                const ReaderActionLabels* labels, bool (*remember)(void*, const ReaderActionLabels&),
+                PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat) {
+  return ReaderActionPresentation::replay(renderer, {owner, root}, page, *labels, remember, use, context, detached,
+                                          repeat);
 }
+void xp_native_sleep_publish(void* owner, PresentationSource::Replay replay) {
+  renderer.publishPresentation(owner, replay);
+}
+void xp_native_source_publish(const PresentationSource* source) {
+  CHECK(source);
+  trace << " publish-white";
+  renderer.publishPresentation(source);
+}
+void xp_native_source_forget(const void* owner) { renderer.forgetDirectPresentation(owner); }
 void xp_native_splash_adopt(DetachedRows* out, void* owner, const DetachedRows::Operations* operations) {
   out->adopt(owner, *operations);
 }

@@ -258,7 +258,7 @@ struct ReaderActionLabels {
   const char* messages[2]{};
   uint8_t progress[2]{noProgress, noProgress};
 };
-// Row 19 replaces this layer. The double nests the page like it and adds no pixels.
+// A double of the Rust labels (app/epub/render/actions.rs). It nests the page like them and adds no pixels.
 struct ReaderActionPresentation {
   using Remember = bool (*)(void*, const ReaderActionLabels&);
   static bool replay(GfxRenderer&, PresentationSource root, PresentationSource::Replay page, ReaderActionLabels labels,

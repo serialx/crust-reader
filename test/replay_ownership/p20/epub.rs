@@ -52,10 +52,6 @@ pub mod book_owner {
     }
 }
 pub mod render {
-    use crate::Raw;
-    extern "C" {
-        pub fn xp_native_reader_source(owner: Raw, operation: u8) -> bool;
-    }
     /// The interface of render/actions.rs over the native action layer. The p19 test compares
     /// the shipping file with that layer.
     pub mod actions {

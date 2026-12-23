@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 COMPONENTS = ROOT / "src/components"
+REFERENCE = ROOT / "test/replay_ownership/reference"
 sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
 from test_popup_resource import definition
 sys.path.insert(0, str(ROOT / "test"))
@@ -36,8 +37,8 @@ def generate(work):
 
 
 def replay_methods(work):
-    labels = (COMPONENTS / "ReaderActionPresentation.h").read_text()
-    action = (COMPONENTS / "ReaderActionPresentation.cpp").read_text()
+    labels = (REFERENCE / "ReaderActionPresentation.h").read_text()
+    action = (REFERENCE / "ReaderActionPresentation.cpp").read_text()
     popup = (COMPONENTS / "PopupPresentation.cpp").read_text()
     # Expose the snapshot and saved operands for assertions. Keep the production methods intact.
     overlay = definition(popup, "class PopupPresentation final").replace(

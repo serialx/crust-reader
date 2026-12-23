@@ -62,6 +62,62 @@ mod app {
             pub struct Paint([usize; 8]);
         }
     }
+    /// The interface of epub/render/actions.rs over the scripted layer of Native.cpp. The p19
+    /// test covers the shipping file.
+    pub mod epub {
+        use super::{scene::list, Raw};
+        #[repr(C)]
+        #[derive(Clone, Copy)]
+        pub struct ActionLabels {
+            pub messages: [*const u8; 2],
+            pub progress: [u8; 2],
+        }
+        pub struct LabelledSource {
+            pub owner: Raw,
+            pub root: list::Replay,
+            pub page: list::Replay,
+            pub labels: ActionLabels,
+            pub remember: unsafe fn(Raw, &ActionLabels) -> bool,
+        }
+        type Remember = unsafe fn(Raw, &ActionLabels) -> bool;
+        thread_local!(static STORE: core::cell::Cell<Option<Remember>> = const { core::cell::Cell::new(None) });
+        extern "C" {
+            fn p23_labels(
+                owner: Raw,
+                root: list::Replay,
+                page: list::Replay,
+                labels: &ActionLabels,
+                remember: unsafe extern "C" fn(Raw, &ActionLabels) -> bool,
+                visit: list::Use,
+                context: Raw,
+                out: Raw,
+                repeat: bool,
+            ) -> bool;
+        }
+        unsafe extern "C" fn remember(owner: Raw, labels: &ActionLabels) -> bool {
+            STORE.get().unwrap()(owner, labels)
+        }
+        pub unsafe fn replay_labels(
+            source: &LabelledSource,
+            visit: list::Use,
+            context: Raw,
+            out: Raw,
+            repeat: bool,
+        ) -> bool {
+            STORE.set(Some(source.remember));
+            p23_labels(
+                source.owner,
+                source.root,
+                source.page,
+                &source.labels,
+                remember,
+                visit,
+                context,
+                out,
+                repeat,
+            )
+        }
+    }
     pub mod popup {
         use super::Raw;
         #[repr(C)]

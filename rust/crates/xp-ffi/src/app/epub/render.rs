@@ -555,7 +555,8 @@ impl EpubSession {
             return false;
         }
         self.page_resources(access).remember(saved);
-        pages::publish(self)
+        pages::publish(self);
+        true
     }
 
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
@@ -858,16 +859,6 @@ unsafe extern "C" fn legacy_highlights(
     let call = unsafe { &*context.cast::<RenderCall<'_, '_>>() };
     assert_eq!(call.page.fixture_pointer(), page);
     call.highlights(call.page, font, left, top);
-}
-
-#[cfg(all(
-    feature = "display-uc8253",
-    not(feature = "reader-strips"),
-    target_os = "none",
-    not(feature = "app-test")
-))]
-extern "C" {
-    pub(super) fn xp_native_reader_source(owner: *mut core::ffi::c_void, operation: u8) -> bool;
 }
 
 #[cfg(all(

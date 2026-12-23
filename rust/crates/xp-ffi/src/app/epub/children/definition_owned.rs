@@ -224,9 +224,8 @@ impl DefinitionSession {
             not(feature = "app-test")
         ))]
         unsafe {
-            super::super::render::xp_native_reader_source(
+            crate::app::scene::list::xp_native_source_forget(
                 ptr::addr_of_mut!((*self.frame.get()).commands).cast(),
-                0,
             );
         }
     }

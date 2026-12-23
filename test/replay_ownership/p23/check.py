@@ -21,7 +21,7 @@ MODULES = ("bands", "rows", "passes", "composed")
 UTIL = ROOT / "src/activities/util"
 COMPONENTS = ROOT / "src/components"
 # The C3 sizes do not hold with host pointers. The firmware build checks them.
-SIZES = re.compile(r"^static_assert\(sizeof\((?:Source|Image|Frame::Popup|Compose)\).*?;\n", re.M | re.S)
+SIZES = re.compile(r"^static_assert\(sizeof\((?:Loan|Compose)\).*?;\n", re.M | re.S)
 BOARD = """#pragma once
 namespace BoardConfig {
 enum class DisplayController { UC8253, SSD1677, UC8179 };
@@ -47,13 +47,13 @@ def extract(work, edits):
     app.mkdir()
     components.mkdir()
     native, removed = SIZES.subn("", source(UTIL / "ViewerBands.cpp"))
-    if removed != 4:
+    if removed != 2:
         raise ValueError("The size checks of ViewerBands.cpp moved")
     (work / "ViewerBands.cpp").write_text(native)
     (work / "ViewerBands.h").write_text((UTIL / "ViewerBands.h").read_text())
     for name in ("ResidentImageFrame.cpp", "ResidentImageFrame.h"):
         (components / name).write_text(source(COMPONENTS / name))
-    for name in ("GfxRenderer.h", "ViewerImagePresentation.h", "components/ReaderActionPresentation.h"):
+    for name in ("GfxRenderer.h", "ViewerImagePresentation.h", "components/ListBandPresentation.h"):
         (work / name).write_text('#pragma once\n#include "World.h"\n')
     (work / "BoardConfig.h").write_text(BOARD)
     renderer = (ROOT / "lib/GfxRenderer/GfxRenderer.h").read_text()

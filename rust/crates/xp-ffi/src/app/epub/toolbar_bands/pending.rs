@@ -17,7 +17,7 @@ use crate::{
             option_popup::dialog,
             render::{
                 pages::{OpenPage, Strip, ROWS},
-                xp_epub_release_page, xp_native_reader_source,
+                xp_epub_release_page,
             },
             render_resources::{
                 physical::{Physical, Query},
@@ -42,6 +42,8 @@ use xp_core::glyph::GlyphTarget;
 extern crate alloc;
 extern "C" {
     fn freeink_x3_abandon_band();
+    /// The update whose rows the panel still needs, or null. Another screen may own it.
+    fn xp_native_pending_baseline() -> *mut Baseline;
 }
 
 /// The SDK's DeferredBaseline. The panel calls `release` once, when it no longer needs the rows.
@@ -339,9 +341,7 @@ unsafe extern "C" fn xp_toolbar_pending_paint(
 
 /// The update whose rows the panel still needs, if a toolbar owns the baseline.
 unsafe fn pending() -> Option<NonNull<Update>> {
-    let mut baseline: *mut Baseline = ptr::null_mut();
-    xp_native_reader_source(ptr::from_mut(&mut baseline).cast(), 5);
-    let baseline = NonNull::new(baseline)?;
+    let baseline = NonNull::new(xp_native_pending_baseline())?;
     let ours: unsafe extern "C" fn(*mut Baseline) = xp_toolbar_baseline_release;
     (baseline.as_ref().release as usize == ours as usize)
         .then(|| NonNull::new(Update::of(baseline.as_ptr())))?

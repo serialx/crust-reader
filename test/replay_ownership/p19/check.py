@@ -1,4 +1,4 @@
-"""Compare the Rust label adapter of the EPUB reader with the native one that the later rows still call.
+"""Compare the Rust owner of the reader action labels with the last native one, kept in ../reference.
 
 With --faults, also check that seeded defects in the Rust adapter fail the comparison.
 """
@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+REFERENCE = HERE.parent / "reference"
 sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
 from test_popup_resource import definition, replace_once
 
@@ -50,8 +51,8 @@ def native(work):
     header = (components / "ListBandPresentation.h").read_text()
     source = (components / "ListBandPresentation.cpp").read_text()
     theme = (components / "themes/BaseTheme.cpp").read_text()
-    labels = (components / "ReaderActionPresentation.h").read_text()
-    action = (components / "ReaderActionPresentation.cpp").read_text()
+    labels = (REFERENCE / "ReaderActionPresentation.h").read_text()
+    action = (REFERENCE / "ReaderActionPresentation.cpp").read_text()
     adopt = (ROOT / "src/activities/boot_sleep/StartupResources.cpp").read_text()
     methods = ("size_t ListBandPresentation::planBytes(", "bool ListBandPresentation::reservePopupPlans(",
                "bool ListBandPresentation::recordPopups(", "bool ListBandPresentation::paintRows(",
@@ -149,7 +150,7 @@ extern "C" fn test_owner_bytes(frame: bool) -> usize {
     assert "pub(in crate::app::epub) const ROWS: usize = 80;" in pages
     resources = (app / "epub/render_resources.rs").read_text()
     (work / "labels.rs").write_text("#[derive(Clone, Copy, Default)]\n#[repr(C)]\n" +
-                                    definition(resources, "pub(super) struct ActionLabels {"))
+                                    definition(resources, "pub(in crate::app) struct ActionLabels {"))
     (work / "band_geometry.rs").write_text(re.sub(
         r"^//!.*\n", "", (app / "epub/band_geometry.rs").read_text(), flags=re.M))
     glyph = (ROOT / "rust/crates/xp-core/src/glyph/mod.rs").read_text()

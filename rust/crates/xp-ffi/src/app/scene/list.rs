@@ -58,6 +58,12 @@ extern "C" {
         frame: Raw,
         operations: *const Operations,
     );
+    /// Make `replay` with its owner the source of the screen. The caller holds the render lock.
+    pub(in crate::app) fn xp_native_sleep_publish(owner: Raw, replay: Replay);
+    /// Make a source that stays at its address the source of the screen. Null names none.
+    pub(in crate::app) fn xp_native_source_publish(source: *const c_void);
+    /// Clear the source of the screen if `owner` published it with its replay.
+    pub(in crate::app) fn xp_native_source_forget(owner: Raw);
     fn freeink_x3_abandon_band();
 }
 

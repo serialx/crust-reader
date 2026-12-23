@@ -461,10 +461,25 @@ extern GfxRenderer renderer;
 #include <xp_ffi.h>
 
 #include "ReaderSleepPage.h"
-#include "activities/util/ViewerBands.h"
-#include "components/ReaderActionPresentation.h"
+#include "components/ListBandPresentation.h"
 #include "components/ResidentImageFrame.h"
 #include "components/SleepListSource.h"
+// Mirrors ActionLabels in app/epub/render_resources.rs.
+struct ReaderActionLabels {
+  static constexpr uint8_t noProgress = UINT8_MAX;
+  const char* messages[2];
+  uint8_t progress[2];
+
+  bool record(ListBandPresentation& frame) const {
+    for (unsigned i = 0; i < 2 && messages[i]; ++i) {
+      if (!frame.addMessage(messages[i], progress[i] == noProgress ? INT16_MIN : progress[i])) return false;
+    }
+    return true;
+  }
+};
+#if UINTPTR_MAX == UINT32_MAX
+static_assert(sizeof(ReaderActionLabels) == 12);
+#endif
 extern "C" {
 // With labels, name the page below them. Without, name the root that paints both.
 PresentationSource::Replay xp_epub_page_actions(void* owner, ReaderActionLabels*);
@@ -583,31 +598,11 @@ bool captureRestoredPercentPage(const void* reader, DetachedRows& rows, bool rep
   return EpubPageRows::capture(const_cast<void*>(reader), &rows, repeat);
 }
 
-extern "C" bool xp_native_reader_source(void* owner, uint8_t operation) {
-  if (operation >= 6 && operation <= 9) return viewer::source(owner, operation);
-  switch (operation) {
-    case 0:
-      renderer.forgetDirectPresentation(owner);
-      return true;
-    case 1: {
-      const auto& root = *static_cast<const PresentationSource*>(owner);
-      renderer.publishPresentation(root.owner, root.replay);
-      return true;
-    }
-    case 4:
-      // A toolbar receipt stays in its arena. Null when no picture can be replayed.
-      renderer.publishPresentation(static_cast<const PresentationSource*>(owner));
-      return true;
-    case 5:
-      *static_cast<HalDisplay::DeferredBaseline**>(owner) = display.pendingResidentBaseline();
-      return true;
-    case 14:
-      renderer.forgetDirectPresentation(owner);
-      return true;
-    default:
-      return false;
-  }
-}
+// The caller holds the render lock. A toolbar receipt stays in its arena and the blank viewer page is static.
+extern "C" void xp_native_source_publish(const PresentationSource* source) { renderer.publishPresentation(source); }
+extern "C" void xp_native_source_forget(const void* owner) { renderer.forgetDirectPresentation(owner); }
+// The update that still owns the settled rows of the panel, or null. Any screen may own it.
+extern "C" HalDisplay::DeferredBaseline* xp_native_pending_baseline() { return display.pendingResidentBaseline(); }
 
 namespace {
 bool prepareToolbarLayers(ListBandPresentation& frame, XpFrozenEpubPage* page, const XpUiPaint& paint,
@@ -617,8 +612,7 @@ bool prepareToolbarLayers(ListBandPresentation& frame, XpFrozenEpubPage* page, c
   };
   if (labels) {
     auto background = makeUniqueNoThrow<ListBandPresentation>(renderer, XpUiScene{});
-    if (!background || !background->prepareRaster(paintPage, page, nullptr) ||
-        !ReaderActionPresentation::prepare(*background, *labels))
+    if (!background || !background->prepareRaster(paintPage, page, nullptr) || !labels->record(*background))
       return false;
     if (!frame.prepareOverlay(
             [](void* p, const XpGlyphTarget& band) {

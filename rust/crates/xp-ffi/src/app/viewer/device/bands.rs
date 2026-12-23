@@ -1,5 +1,6 @@
 use super::*;
 use application::{
+    epub::{replay_labels, ActionLabels, LabelledSource},
     popup::xp_native_popup_band,
     scene::{self, SimpleScreen},
 };
@@ -26,13 +27,7 @@ struct Source {
     owner: Raw,
     replay: ReplayFn,
 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Labels {
-    messages: [*const u8; 2],
-    progress: [u8; 2],
-}
-const CLEAR: Labels = Labels {
+const CLEAR: ActionLabels = ActionLabels {
     messages: [ptr::null(); 2],
     progress: [255; 2],
 };
@@ -55,11 +50,8 @@ enum Base {
 
 #[repr(C)]
 pub(super) struct Record {
-    // This prefix is viewer::Source. Only the renderer's Remember callback
-    // writes labels, including during synchronous nested replay.
-    source: Source,
-    bare: ReplayFn,
-    labels: UnsafeCell<Labels>,
+    // `remember` writes the labels while a synchronous replay borrows the record.
+    labels: UnsafeCell<ActionLabels>,
     path: abi::Text,
     base: Base,
     generation: u32,
@@ -68,11 +60,8 @@ pub(super) struct Record {
     pub(super) selection: u8,
     pub(super) loading: bool,
     pending: bool,
-}
-#[repr(C)]
-struct ActionLoan {
-    record: Raw,
-    loan: Loan,
+    // Keeps the former heap block of the viewer, so fixed heap marks do not move.
+    _reserved: [MaybeUninit<u32>; 3],
 }
 #[repr(C)]
 struct Image {
@@ -90,7 +79,6 @@ pub(super) struct Popup {
     kind: u8,
 }
 extern "C" {
-    fn xp_native_reader_source(owner: Raw, operation: u8) -> bool;
     fn xp_native_dialog_begin(
         layout: *mut xp_ui::utility::Layout,
         object: Raw,
@@ -132,11 +120,6 @@ fn confirmation(path: &[u8], selection: u8) -> Option<Composed> {
 impl Record {
     pub(super) unsafe fn init(out: *mut Self) {
         out.write(Self {
-            source: Source {
-                owner: ptr::null_mut(),
-                replay: Self::replay,
-            },
-            bare: Self::bare,
             labels: UnsafeCell::new(CLEAR),
             path: abi::Text::from_bytes(b""),
             base: Base::White,
@@ -146,6 +129,7 @@ impl Record {
             selection: 255,
             loading: false,
             pending: false,
+            _reserved: [MaybeUninit::uninit(); 3],
         });
     }
     #[export_name = "xp_viewer_replay"]
@@ -178,7 +162,18 @@ impl Record {
             }
             return underlay.deliver(loan);
         }
-        xp_native_reader_source(raw(&mut ActionLoan { record: p, loan }), 7)
+        let source = LabelledSource {
+            owner: p,
+            root: Self::replay,
+            page: Self::bare,
+            labels: *r.labels.get(),
+            remember: Self::remember,
+        };
+        replay_labels(&source, use_rows, context, detached, repeat)
+    }
+    unsafe fn remember(p: Raw, labels: &ActionLabels) -> bool {
+        (*p.cast::<Self>()).labels.get().write(*labels);
+        true
     }
     unsafe extern "C" fn bare(
         p: Raw,
@@ -331,7 +326,7 @@ fn transfer(page: Option<&Page>) -> bool {
             }
         } else {
             refresh(Refresh::Half);
-            xp_native_reader_source(ptr::from_ref(&WHITE).cast_mut().cast(), 9);
+            list::xp_native_source_publish(ptr::from_ref(&WHITE).cast());
         }
         true
     }
@@ -454,11 +449,10 @@ impl Screen {
     fn publish(&self, v: &Visit, base: Base) {
         unsafe {
             let r = self.record.get();
-            (*r).source.owner = r.cast();
             (*r).base = base;
             (*r).path = v.path.wire();
             (*r).hints = v.hints;
-            xp_native_reader_source(r.cast(), 6);
+            list::xp_native_sleep_publish(r.cast(), Record::replay);
         }
     }
     #[inline(never)]
@@ -539,7 +533,7 @@ impl Screen {
                 v.model.retry.index = v.model.image.selected;
                 v.model.retry.current = 1;
                 unsafe {
-                    (*self.record.get()).labels.get().write(Labels {
+                    (*self.record.get()).labels.get().write(ActionLabels {
                         messages: [tr(STR_LOADING_POPUP).data, ptr::null()],
                         progress: [if bitmap { 50 } else { 20 }, 255],
                     });
@@ -613,7 +607,7 @@ impl Screen {
             transfer(None);
         }
         unsafe {
-            xp_native_reader_source(self.record.get().cast(), 8);
+            list::xp_native_source_forget(self.record.get().cast());
         }
     }
     #[inline(never)]

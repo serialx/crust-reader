@@ -157,22 +157,26 @@ mod app {
                     self.page != 0
                 }
             }
-            extern "C" {
-                fn xp_native_reader_source(owner: *mut core::ffi::c_void, operation: u8) -> bool;
-            }
             // The root stays out of this test. test/replay_ownership/p19 covers it.
             mod actions {
-                use core::ffi::c_void;
-                pub(super) unsafe fn publish(
-                    owner: *mut c_void,
-                    _: unsafe extern "C" fn(),
-                ) -> bool {
-                    super::xp_native_reader_source(owner, 1)
+                use crate::app::scene::list::{xp_native_sleep_publish, Replay};
+                pub(super) unsafe fn publish(owner: *mut core::ffi::c_void, root: Replay) {
+                    xp_native_sleep_publish(owner, root)
                 }
             }
             mod replay {
                 use super::{EpubSession, FrozenPage};
-                pub(super) unsafe extern "C" fn xp_epub_reader_replay() {}
+                use crate::app::scene::list::Use;
+                use core::ffi::c_void;
+                pub(super) unsafe extern "C" fn xp_epub_reader_replay(
+                    _: *mut c_void,
+                    _: Use,
+                    _: *mut c_void,
+                    _: *mut c_void,
+                    _: bool,
+                ) -> bool {
+                    unreachable!()
+                }
                 include!("references.rs");
                 pub(super) struct SavedPage {
                     reader: *const EpubSession,
@@ -213,7 +217,7 @@ mod app {
                 pages::ensure(reader)
             }
             #[no_mangle]
-            unsafe extern "C" fn test_publish(reader: &EpubSession) -> bool {
+            unsafe extern "C" fn test_publish(reader: &EpubSession) {
                 pages::publish(reader)
             }
             #[no_mangle]

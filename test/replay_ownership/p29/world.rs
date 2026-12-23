@@ -195,12 +195,6 @@ mod app {
                 let count = &(*page).0;
                 count.set(count.get() - 1);
             }
-            pub unsafe fn xp_native_reader_source(raw: *mut std::ffi::c_void, op: u8) -> bool {
-                assert_eq!(op, 5);
-                raw.cast::<*mut crate::Baseline>()
-                    .write(crate::world(|w| w.baseline.get()));
-                true
-            }
             pub mod pages {
                 use super::super::EpubSession;
                 use super::FrozenPage;
@@ -523,6 +517,10 @@ static FONTS: Fonts = Fonts(font_registry::Owner {
 });
 fn fonts() -> &'static font_registry::Owner {
     &FONTS.0
+}
+#[no_mangle]
+unsafe extern "C" fn xp_native_pending_baseline() -> *mut Baseline {
+    world(|w| w.baseline.get())
 }
 #[no_mangle]
 unsafe extern "C" fn freeink_x3_abandon_band() {

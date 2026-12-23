@@ -392,8 +392,9 @@ import xp_native_reader_white # Lend white rows when a chapter build lost the pa
 callback xp_native_reader_white # The visitor borrows white rows for this call. Detached rows own their white strip.
 owned Runtime.sleep_enter xp_epub_sleep_begin RUNTIME-SLEEP # Mark sleep entry and keep the page of a pending toolbar before plugin delivery.
 owned Runtime.sleep_enter xp_epub_release_page RUNTIME-SLEEP # Release the entry reference once the sleep consumer has its rows.
-import xp_native_reader_source # A completed UC8253 page publishes its live session under the render lock and forgets it on exit.
-callback xp_native_reader_source # Viewer replay borrows the session under the render lock. Only owned rows detach. Native consumers freeze the guarded page while its session is alive. Detached rows own the glyphs and status masks. XTC borrows the raster during transfer and lends its published replay until forget. Detached rows own their path and mask through release.
+import xp_native_pending_baseline # Read which update still owns the settled rows of the panel under the render lock.
+import xp_native_source_forget # Clear the source of a closed reader, page record or dictionary screen under the render lock.
+import xp_native_source_publish # Name a toolbar receipt in its arena, the static blank page, or no source, under the render lock.
 rustslot EpubPage.ReaderAction.page xp_epub_page_replay # The committed receipt names the bare page callback. Borrow the live reader under the render lock.
 rustslot EpubPage.PresentationRows.paint xp_epub_page_paint # Paint rows of the pinned page only during the live visitor.
 rustslot EpubOnce.DetachedRows.band xp_epub_rows_band # Paint one logical strip from the owned page after the render lock is released.
@@ -471,23 +472,6 @@ rustslot Keyboard.PresentationRows.paint xp_keyboard_paint # Copy a verified ban
 rustslot Keyboard.PresentationSource.replay xp_keyboard_replay # The render lock pins the keyboard receipt through capture of its last image.
 owned xp_native_toolbar_prepare xp_i18n_get i18n # Prepare localized option-dialog text through the shared UI painter.
 owned xp_native_home_band_replay xp_app_home_sleep_operand home # Transfer the prior Home model's visible logical operands before teardown.
-owned xp_native_reader_source xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned xp_native_reader_source xp_display_execute display # Preserve the ordinary refresh on a refused producer.
-owned xp_native_reader_source xp_display_execute_source display # Send the prepared reader and popup with its existing refresh mode.
-owned xp_native_reader_source xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.
-owned xp_native_reader_source xp_font_lookup font # Read the glyph from the active font.
-owned xp_native_reader_source xp_font_record_text font_runtime # Observe the text through the renderer font cache.
-owned xp_native_reader_source xp_font_registry_provider font_registry # Borrow the current scaled native provider.
-owned xp_native_reader_source xp_font_registry_query font_registry # Resolve font metrics.
-owned xp_native_reader_source xp_font_registry_source font_registry # Bind the glyph source.
-owned xp_native_reader_source xp_font_scanning font_runtime # Validate the current glyph target.
-owned xp_native_reader_source xp_font_screen_end font_runtime # Require complete SD pixels before admitting the popup scene.
-owned xp_native_reader_source xp_font_screen_pin_resident font_runtime # Freeze action popup text with physical SD misses disabled.
-owned xp_native_reader_source xp_i18n_get i18n # Prepare localized action popup text through the shared UI painter.
-owned xp_native_reader_source xp_native_draw_pixels textm # Draw prepared label pixels.
-owned xp_native_reader_source xp_native_resolve textm # Resolve a label font.
-owned xp_native_reader_source xp_native_width textm # Measure the label.
-owned xp_native_reader_source xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
 owned xp_native_home_band_replay xp_font_screen_scan_pixels font_runtime # Find SD glyphs before the overlay or header paints.
 owned xp_native_home_band_replay xp_font_screen_load_pixels font_runtime # Load missing glyphs after the preflight returns.
 owned xp_native_toolbar_prepare xp_font_screen_scan_pixels font_runtime # Find SD glyphs before the overlay or header paints.
@@ -751,15 +735,6 @@ owned xp_native_popup_band xp_ui_plan_replay ui_plan # The presentation paints i
 owned xp_native_popup_band xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned xp_native_popup_band xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
 owned xp_native_popup_band xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
-owned xp_native_reader_source xp_ui_plan_bytes ui_plan # The presenter charges nested plan metadata to the composite.
-owned xp_native_reader_source xp_ui_plan_create ui_plan # The presenter creates its fallible operation before installation.
-owned xp_native_reader_source xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.
-owned xp_native_reader_source xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
-owned xp_native_reader_source xp_ui_plan_ready ui_plan # The presenter checks for refusal before installing the source.
-owned xp_native_reader_source xp_ui_plan_replay ui_plan # The presentation paints its immutable records into the supplied strip.
-owned xp_native_reader_source xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
-owned xp_native_reader_source xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
-owned xp_native_reader_source xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
 owned xp_native_simple_band_prepare xp_ui_plan_bytes ui_plan # The presenter charges nested plan metadata to the composite.
 owned xp_native_simple_band_prepare xp_ui_plan_create ui_plan # The presenter creates its fallible operation before installation.
 owned xp_native_simple_band_prepare xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.
@@ -805,14 +780,12 @@ owned xp_native_home_band_replay xp_ui_plan_signature ui_plan # The receipt owne
 owned xp_native_join_network_handoff xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_join_network_handoff xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_popup_band xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
-owned xp_native_reader_source xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_simple_band_prepare xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_simple_band_prepare xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_toolbar_prepare xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_toolbar_prepare xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_wifi_handoff xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_wifi_handoff xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
-owned xp_native_reader_source xp_font_screen_load_pixels font_runtime # Stage missing toolbar glyphs before installation.
 owned xp_native_simple_band_prepare xp_ui_plan_page_source ui_plan # Record the first HTML page into the Details display plan.
 import freeink_x3_reverse_columns # X3 transfer copies the requested columns of each borrowed native row before return.
 # Recorded presentations hand their immutable drawing operands to the visit-owned column history.
@@ -889,8 +862,6 @@ owned xp_native_join_network_handoff xp_font_files_begin ui_plan # Lend the scre
 owned xp_native_join_network_handoff xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_popup_band xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_popup_band xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-owned xp_native_reader_source xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
-owned xp_native_reader_source xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_simple_band_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_simple_band_prepare xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_toolbar_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
@@ -902,7 +873,6 @@ owned xp_settings_shell_theme_reload xp_font_files_cancel ui_plan # Release unbo
 owned EPUB.end_close xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_dialog_begin xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_popup_band xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
-owned xp_native_reader_source xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_home_band_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_home_band_replay xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_join_network_handoff xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
@@ -1152,13 +1122,14 @@ rustslot ViewerWhite.DetachedRows.band xp_viewer_white_band # Lend the white str
 rustslot ViewerWhite.DetachedRows.release xp_viewer_white_release # Free the strip and the owner once.
 rustslot ViewerWhite.DetachedRows.prepare xp_viewer_white_prepare # Allocate the strip only when the page is read.
 rustslot ViewerWhite.DetachedRows.releasePixels xp_viewer_white_release_pixels # Free the strip and keep the owner.
+rustslot Viewer.PresentationSource.replay xp_viewer_replay # The renderer stores this root for the shown image, dialog or error until the next screen or forget. It borrows the record under the render lock.
 rustslot ViewerImage.PresentationRows.paint xp_viewer_image_paint # Lend the decoded image to one synchronous visit.
 rustslot ViewerImage.DetachedRows.band xp_viewer_image_band # Rasterize one band of the kept image.
 rustslot ViewerImage.DetachedRows.release xp_viewer_image_release # Free the strip, the image and the owner once.
 rustslot ViewerPasses.DisplaySource.paint xp_viewer_feed # Supply the current pass while a viewer transfer is installed.
 rustslot ViewerPasses.DisplayPlaneSource.paint_plane xp_viewer_feed_plane # Supply the named gray plane while a viewer transfer is installed.
 rustslot ViewerUnderlay.PresentationSource.replay xp_viewer_underlay_replay # Local source below one viewer popup.
-callback xp_native_sleep_publish # Retain xp_sleep_replay with the stable incoming owner until the guarded recheck, xp_xtc_replay with the record of the open XTC reader until forget, or a dictionary replay with the page record until its screen forgets it.
+callback xp_native_sleep_publish # Retain xp_sleep_replay with the stable incoming owner until the guarded recheck. Retain an EPUB, XTC, viewer or dictionary replay with the record of its open screen until that screen forgets it.
 callback xp_native_sleep_capture # Transfer the existing DetachedRows operations loan, including nested underlays, to the Rust sleep owner.
 callback xp_native_sleep_png # Lend the existing PNG decoder services for one probe or decode, until png_drop.
 import xp_native_sleep_abandon # Abort a rejected resident transfer through the existing display HAL.
@@ -1189,7 +1160,7 @@ import xp_native_sleep_orientation # Set the renderer orientation without transl
 import xp_native_sleep_png # Borrow the PNG converter read, target and yield functions through one decode.
 import xp_native_sleep_png_drop # Return the borrowed PNG file before closing it.
 import xp_native_sleep_product # Borrow the build-time product title.
-import xp_native_sleep_publish # Install the Rust sleep owner or the XTC page with its typed replay under the render guard.
+import xp_native_sleep_publish # Make the sleep owner, a reader page or the viewer record the source of the screen under the render guard.
 import xp_native_sleep_random # Use the Arduino exclusive upper bound for the sleep cycle.
 import xp_native_sleep_read_row # Read the next packed row using the HAL bitmap decoder.
 import xp_native_sleep_seek_row # Reposition an undithered cover decoder.

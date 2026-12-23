@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 FIXTURE = ROOT / "test/dictionary_ui"
+REFERENCE = HERE.parent / "reference"
 sys.path.insert(0, str(FIXTURE))
 import popup_recording
 from test_popup_resource import definition, replace_once
@@ -30,8 +31,8 @@ def extract(work):
 
     components = ROOT / "src/components"
     frame = (components / "ListBandPresentation.cpp").read_text()
-    labels = (components / "ReaderActionPresentation.h").read_text()
-    action = (components / "ReaderActionPresentation.cpp").read_text()
+    labels = (REFERENCE / "ReaderActionPresentation.h").read_text()
+    action = (REFERENCE / "ReaderActionPresentation.cpp").read_text()
     sleep = (ROOT / "src/activities/boot_sleep/SleepRows.cpp").read_text()
     return "\n".join([
         definition(frame, "bool ListBandPresentation::paintRows("),

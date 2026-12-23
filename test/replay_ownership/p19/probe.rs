@@ -448,9 +448,6 @@ mod app {
             include!("labels.rs");
         }
         pub mod render {
-            extern "C" {
-                fn xp_native_reader_source(owner: *mut core::ffi::c_void, operation: u8) -> bool;
-            }
             pub(super) mod pages {
                 use crate::app::epub::band_geometry::BandGeometry;
                 use core::{alloc::Layout, ptr::NonNull};

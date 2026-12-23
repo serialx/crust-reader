@@ -17,7 +17,9 @@ use crate::{
             },
         },
         popup::{self, Facts},
-        scene::list::{xp_native_splash_adopt, Operations, Replay, Rows, Use},
+        scene::list::{
+            xp_native_sleep_publish, xp_native_splash_adopt, Operations, Replay, Rows, Use,
+        },
         stable_owner::allocate,
         text_paint::XP_APP_TEXT_FACTS,
     },
@@ -47,22 +49,15 @@ const BUDGET: usize = 24 * 1024;
 const NO_PROGRESS: u8 = u8::MAX;
 
 /// One reader and the two callbacks that replay it.
-pub(in crate::app::epub) struct Source {
-    pub(in crate::app::epub) owner: Raw,
+pub(in crate::app) struct Source {
+    pub(in crate::app) owner: Raw,
     /// The renderer stores this callback again after a completed label update.
-    pub(in crate::app::epub) root: Replay,
+    pub(in crate::app) root: Replay,
     /// Lends the page without its labels.
-    pub(in crate::app::epub) page: Replay,
-    pub(in crate::app::epub) labels: ActionLabels,
+    pub(in crate::app) page: Replay,
+    pub(in crate::app) labels: ActionLabels,
     /// Only flash strings and their progress survive the update.
-    pub(in crate::app::epub) remember: unsafe fn(Raw, &ActionLabels) -> bool,
-}
-
-/// The renderer's PresentationSource.
-#[repr(C)]
-pub(super) struct Root {
-    pub(super) owner: Raw,
-    pub(super) replay: Replay,
+    pub(in crate::app) remember: unsafe fn(Raw, &ActionLabels) -> bool,
 }
 
 /// PopupRequest in PresentationSource.h. The label popups all use one fast refresh.
@@ -88,7 +83,7 @@ pub(in crate::app::epub) struct DetachedRows {
 const FRAME_BYTES: usize = 248;
 #[cfg(target_pointer_width = "32")]
 const _: () = {
-    assert!(size_of::<Request>() == 20 && size_of::<Root>() == 8);
+    assert!(size_of::<Request>() == 20);
     assert!(size_of::<DetachedRows>() == 12);
     assert!(core::mem::offset_of!(DetachedRows, allow_changed_source) == 0);
     assert!(core::mem::offset_of!(DetachedRows, owner) == 4);
@@ -643,9 +638,8 @@ unsafe fn same_box(text: &[u8], drawn: &[i32; 4]) -> bool {
 }
 
 /// Store the root of a completed reader update in the renderer.
-pub(super) unsafe fn publish(owner: Raw, replay: Replay) -> bool {
-    let mut root = Root { owner, replay };
-    super::xp_native_reader_source(ptr::from_mut(&mut root).cast(), 1)
+pub(super) unsafe fn publish(owner: Raw, replay: Replay) {
+    xp_native_sleep_publish(owner, replay)
 }
 
 /// Labels above detached rows. They can outlive the lock and the reader.
@@ -700,7 +694,7 @@ static REPEATED: Operations = Operations {
 
 /// Lend or detach a page with its labels. The caller holds the render lock and
 /// keeps the owner alive for this call.
-pub(in crate::app::epub) unsafe fn replay(
+pub(in crate::app) unsafe fn replay(
     source: &Source,
     visit: Use,
     context: Raw,

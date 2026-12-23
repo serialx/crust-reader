@@ -331,9 +331,9 @@ const _: () = assert!(core::mem::size_of::<StatusReading>() == 14);
 ))]
 #[derive(Clone, Copy, Default)]
 #[repr(C)]
-pub(super) struct ActionLabels {
-    pub(super) messages: [*const u8; 2],
-    pub(super) progress: [u8; 2],
+pub(in crate::app) struct ActionLabels {
+    pub(in crate::app) messages: [*const u8; 2],
+    pub(in crate::app) progress: [u8; 2],
 }
 
 #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]

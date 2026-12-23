@@ -401,11 +401,8 @@ void GfxRenderer::publishPresentation(void* owner, PresentationSource::Replay re
   assert(replay == (static_cast<Page*>(owner)->rust ? test_rust_root : nativeRoot));
   log("publish");
 }
-extern "C" bool xp_native_reader_source(void* raw, uint8_t operation) {
-  assert(operation == 1);
-  const auto& root = *static_cast<const PresentationSource*>(raw);
-  renderer.publishPresentation(root.owner, root.replay);
-  return true;
+extern "C" void xp_native_sleep_publish(void* owner, PresentationSource::Replay replay) {
+  renderer.publishPresentation(owner, replay);
 }
 
 extern "C" bool test_allocate(size_t bytes) {

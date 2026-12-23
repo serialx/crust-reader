@@ -60,7 +60,7 @@ def extract(work, edits):
     components = work / "components"
     components.mkdir()
     for name in ("ReaderActionPresentation.h", "ReaderActionPresentation.cpp"):
-        (components / name).write_text(source(COMPONENTS / name))
+        (components / name).write_text(source(HERE.parent / "reference" / name))
     for path in (work / "GfxRenderer.h", work / "Logging.h", components / "ListBandPresentation.h"):
         path.write_text('#pragma once\n#include "World.h"\n')
     (work / "esp_memory_utils.h").write_text("#pragma once\n// Labels that start with R stand for text in RAM.\n"
@@ -79,11 +79,8 @@ def extract(work, edits):
             ("bool", "releaseDetachedRows"), ("bool", "deliver"), ("bool", "prepare"), ("bool", "collect"),
             ("bool", "freezeResources"), ("bool", "paintRows"), ("uint32_t", "feed"), ("bool", "prepareRaster"),
             ("bool", "install"))]))
-    operations = definition(source(READER / "RustEpubResources.cpp"),
-                            'extern "C" bool xp_native_reader_source(void* owner, uint8_t operation)')
     (work / "native.inc").write_text(
-        'extern "C" bool xp_native_reader_source(void* owner, uint8_t operation) {\n  switch (operation) {\n' +
-        between(operations, "    case 14:", "    default:") + "    default:\n      std::abort();\n  }\n}\n")
+        definition(source(READER / "RustEpubResources.cpp"), 'extern "C" void xp_native_source_forget(') + "\n")
 
     glyph = (RUST / "xp-core/src/glyph/mod.rs").read_text()
     (work / "glyph.inc").write_text("".join(

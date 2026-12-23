@@ -60,7 +60,7 @@ pub(super) unsafe fn publish(owner: Raw, replay: Replay) {
 }
 pub(super) unsafe fn forget(owner: Raw) {
     #[cfg(target_os = "none")]
-    crate::app::epub::render::xp_native_reader_source(owner, 0);
+    crate::app::scene::list::xp_native_source_forget(owner);
     #[cfg(not(target_os = "none"))]
     let _ = owner;
 }

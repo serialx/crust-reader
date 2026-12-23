@@ -53,10 +53,13 @@ extern "C" bool test_allocate(size_t bytes) {
 extern "C" void test_free(size_t) { --live; }
 extern "C" uint8_t test_file = 1, test_orientation = 0;
 int published = 0, forgotten = 0;
-extern "C" bool xp_native_reader_source(void*, uint8_t operation) {
-  assert(operation < 2);
-  ++(operation ? published : forgotten);
-  return true;
+extern "C" void xp_native_sleep_publish(void* owner, PresentationSource::Replay replay) {
+  assert(owner && replay);
+  ++published;
+}
+extern "C" void xp_native_source_forget(const void* owner) {
+  assert(owner);
+  ++forgotten;
 }
 
 extern "C" {
@@ -64,7 +67,7 @@ void xp_epub_sleep_begin();
 void xp_epub_release_page(XpFrozenEpubPage*);
 bool xp_epub_page_replay(void*, PresentationSource::Use, void*, DetachedRows*, bool);
 bool test_ensure(Reader&);
-bool test_publish(Reader&);
+void test_publish(Reader&);
 void test_close(Reader&);
 XpFrozenEpubPage* test_borrow(const Reader*);
 XpFrozenEpubPage* test_shown(const Reader&);
@@ -89,7 +92,10 @@ void expect(const DetachedRows& rows, uint8_t page) {
 }
 struct Open {
   Reader reader;
-  Open() { assert(test_ensure(reader) && test_publish(reader)); }
+  Open() {
+    assert(test_ensure(reader));
+    test_publish(reader);
+  }
   void close() { test_close(reader); }
 };
 bool detach(Reader& reader, DetachedRows& rows, bool repeat) {
@@ -109,7 +115,8 @@ void lifetime() {
   // Another reader neither borrows nor closes this one.
   test_close(second);
   assert(live == 1 && !test_borrow(&first) && !test_borrow(nullptr));
-  assert(test_publish(first) && published == 1);
+  test_publish(first);
+  assert(published == 1);
   test_close(first);
   assert(!live && !renderer.readerPageRegistry && forgotten == 2);
 }
@@ -177,7 +184,8 @@ void shared() {
   expect(second, 7);
   // A new page forgets the old one, which stays readable for its last holder.
   reader.page = 9;
-  assert(test_publish(reader) && !test_borrow(&reader));
+  test_publish(reader);
+  assert(!test_borrow(&reader));
   assert(detach(reader, first, false) && reader.freezes == 2);
   expect(first, 9);
   expect(second, 7);
@@ -250,7 +258,8 @@ void fingerprints() {
   DetachedRows rows;
   assert(detach(open.reader, rows, true) && rows.releasePixels());
   rows.reset();
-  assert(test_publish(open.reader) && images.values == kept && live == 2);
+  test_publish(open.reader);
+  assert(images.values == kept && live == 2);
   test_fingerprints(6, 2);
   assert(images.count == 2 && images.layout == 6 && live == 2);
   test_fingerprints(0, 0);
@@ -314,7 +323,8 @@ void sleep() {
   rows.reset();
   assert(page->references == 1 && detach(reader, rows, true) && reader.freezes == 1 && registry().sleep.page == page);
   // Publishing a page keeps the page held for sleep, as before.
-  assert(test_publish(reader) && test_borrow(&reader) == page);
+  test_publish(reader);
+  assert(test_borrow(&reader) == page);
   xp_epub_release_page(page);
   assert(xp_native_sleep_take_page() == page && !registry().sleeping && !registry().sleep.page);
   xp_epub_release_page(page);
@@ -380,7 +390,7 @@ void race() {
       other.reset();
     });
     start();
-    if (round & 1) assert(test_publish(open.reader));
+    if (round & 1) test_publish(open.reader);
     open.close();
     serial.join();
     second.join();

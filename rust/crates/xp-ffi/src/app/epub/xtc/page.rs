@@ -221,7 +221,7 @@ impl Session {
             target_os = "none"
         ))]
         unsafe {
-            super::super::render::xp_native_reader_source(self.displayed.get().cast(), 14);
+            crate::app::scene::list::xp_native_source_forget(self.displayed.get().cast());
         }
     }
 

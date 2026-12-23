@@ -1,7 +1,7 @@
 #include "ViewerImagePresentation.h"
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include "ViewerBands.h"
-#include "components/ReaderActionPresentation.h"
+#include "components/ListBandPresentation.h"
 
 extern GfxRenderer renderer;
 
@@ -10,26 +10,13 @@ namespace {
 using Frame = ListBandPresentation;
 
 // Wire layouts and operation order mirror app/viewer/device/bands.rs.
-// Reader source operations 0..5 belong to the reader and its toolbar.
-enum class SourceOp : uint8_t { Publish = 6, Replay, Forget, White };
 enum class Prepare : size_t { Capture, Compose, Lend, Show, Drop };
 
-// The Rust session owns the live source and action labels. Only the
-// independently decoded pixels and their masks may outlive that session.
-struct Source {
-  PresentationSource root;
-  PresentationSource::Replay bare;
-  ReaderActionLabels actions;
-};
 struct Loan {
   PresentationSource::Use use;
   void* context;
   DetachedRows* detached;
   bool repeat;
-};
-struct Action {
-  Source* source;
-  Loan loan;
 };
 struct Image {
   ViewerPage* page;
@@ -37,9 +24,7 @@ struct Image {
   uint8_t hints;
   bool monoOnly, mask;
 };
-static_assert(sizeof(Source) == 24 && sizeof(Loan) == 16 && sizeof(Action) == 20);
-static_assert(sizeof(Image) == 12);
-static_assert(sizeof(Frame::Popup) == 8 && sizeof(ReaderActionLabels) == 12);
+static_assert(sizeof(Loan) == 16 && sizeof(Image) == 12 && sizeof(Frame::Popup) == 8);
 
 // One native list frame that composed.rs owns between these calls.
 struct Compose {
@@ -99,37 +84,6 @@ static_assert(sizeof(Compose) == 16 && sizeof(Lend) == 24);
   return ok;
 }
 }  // namespace
-
-bool source(void* ptr, uint8_t operation) {
-  switch (static_cast<SourceOp>(operation)) {
-    case SourceOp::Publish: {
-      const auto& root = static_cast<Source*>(ptr)->root;
-      renderer.publishPresentation(root.owner, root.replay);
-      return true;
-    }
-    case SourceOp::Replay: {
-      auto& request = *static_cast<Action*>(ptr);
-      auto& s = *request.source;
-      const auto& loan = request.loan;
-      return ReaderActionPresentation::replay(
-          renderer, s.root, s.bare, s.actions,
-          [](void* owner, const ReaderActionLabels& value) {
-            static_cast<Source*>(owner)->actions = value;
-            return true;
-          },
-          loan.use, loan.context, loan.detached, loan.repeat);
-    }
-    case SourceOp::Forget:
-      renderer.forgetDirectPresentation(ptr);
-      return true;
-    case SourceOp::White: {
-      renderer.publishPresentation(static_cast<const PresentationSource*>(ptr));
-      return true;
-    }
-    default:
-      return false;
-  }
-}
 
 // The simple-band caller retains stack storage for the installed source
 // until the synchronous transfer finishes. It also owns the pass sequence.

@@ -69,7 +69,7 @@ for path in (root / ffi / "src").rglob("*.rs"):
         types = listing[listing.index("type Raw"):listing.index("    fn freeink_x3_abandon_band")] + "}\n"
         src += "\npub(super) mod list {\nuse core::ffi::c_void;\n" + types + "}\n"
     if rel == ffi / "src/app/epub/render_resources.rs":
-        labels = "\n))]\n#[derive(Clone, Copy, Default)]\n#[repr(C)]\npub(super) struct ActionLabels {"
+        labels = "\n))]\n#[derive(Clone, Copy, Default)]\n#[repr(C)]\npub(in crate::app) struct ActionLabels {"
         assert src.count('not(feature = "app-test")' + labels) == 1
         src = src.replace('not(feature = "app-test")' + labels, 'feature = "app-test"' + labels)
     if rel.parent == children:

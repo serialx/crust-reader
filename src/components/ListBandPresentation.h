@@ -158,6 +158,16 @@ class ListBandPresentation {
   const HeaderSample* savedHeader() const { return original ? &original->status : nullptr; }
   bool prepareOption(const Popup& popup);
   bool prepareMessages(const Popup* messages, unsigned length);
+  // Record one more label above the raster, each in its own plan. INT16_MIN draws no progress bar.
+  bool addMessage(const char* message, int16_t value) {
+    Popup label{};
+    label.kind = Popup::Kind::Message;
+    label.message = message;
+    label.value = value;
+    if (!capturePopup(label, popupCount)) return false;
+    ++popupCount;
+    return true;
+  }
   const uint8_t* preparedBand(int first, int rows) { return paintRows(strip(), first, rows) ? strip() : nullptr; }
   bool deferBaseline(HalDisplay::DeferredBaseline*);
   bool prepareReaderDialog(const OptionPopup& popup);
@@ -192,7 +202,6 @@ class ListBandPresentation {
   unsigned bands() const { return calls; }
 
  private:
-  friend struct ReaderActionPresentation;
   struct Frozen;
   GfxRenderer& renderer;
   XpUiScene scene;

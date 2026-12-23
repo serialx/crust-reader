@@ -1,3 +1,5 @@
+// Reference only. The native label owner as the firmware shipped it before the viewer moved to Rust (RP30).
+// p19, p20, h2 and dictionary_ui compare the Rust owner in app/epub/render/actions.rs with it.
 #pragma once
 
 #include "ListBandPresentation.h"

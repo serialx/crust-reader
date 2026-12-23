@@ -14,6 +14,7 @@ import replay_owners as owners
 import replay_reader as reader
 from screen_stack import Image
 import splash_text
+import text_logs
 import xtc_chapters as xtc
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -410,8 +411,10 @@ def task_callers(direct, traces, one, bind):
     return callers
 
 
-def shared_terminals(data, physical, frames, size, direct):
-    """Reuse the screen audit's checked render, font and SD continuations."""
+def shared_terminals(data, physical, frames, size, direct, walk=None):
+    """Reuse the screen audit's checked render, font and SD continuations.
+
+    A walk replaces each recorded text ending by the deepest linked one."""
     shared = defaultdict(list)
     for row in data["routes"].values():
         chain = row["chain"]
@@ -429,7 +432,8 @@ def shared_terminals(data, physical, frames, size, direct):
     @cache
     def terminal(n):
         if n in shared:
-            return max(shared[n], key=lambda pair: size(pair[0]) + pair[1])
+            endings = [walk.deepen(*pair) for pair in set(shared[n])] if walk else shared[n]
+            return max(endings, key=lambda pair: size(pair[0]) + pair[1])
         if n == "HalFile::~HalFile()":
             return (n,), physical["roots"]["HalFile::close()"]["returning"]["bytes"]
         if n.startswith("logPrintf("):
@@ -926,7 +930,15 @@ def qualify(out, prefix, native=False):
         bind("xp_ui_plan_scene", splash_text.RECORD, "ui_plan.rs:1558" if joined else "ui_plan.rs:1556")
     for callback in freeze.values():
         bind(record, callback, "ListBandPresentation.cpp:")
-    terminal = shared_terminals(data, physical, frames, size, direct)
+    walk = None
+    if not native:
+        walk = text_logs.Walk(functions, direct, blocks, traces, physical, data["task_logger_bytes"],
+                              text_logs.reader((work / "firmware.elf").read_bytes()))
+        selected = json.loads((work / "selected-production-chains.json").read_bytes())
+        require(selected["elf_sha256"] == data["elf"], "Mixed text paint images")
+        deeper = text_logs.screens(walk, selected["routes"], rows, size)
+        (out / "text-paint-stack.json").write_text(json.dumps(dict(elf=data["elf"], routes=deeper), sort_keys=True) + "\n")
+    terminal = shared_terminals(data, physical, frames, size, direct, walk)
 
     splash_edges = {}
     if not native:

@@ -185,3 +185,35 @@ def sleep_reference(sleep, baseline):
         assert set(candidate[name]) == {"returning", "fatal"}
         baseline[name] = {kind: 0 for kind in candidate[name]}
     return baseline
+
+
+DISPATCH = ("ActivityManager::", "<xp_ffi::app::App>::activity_loop", "<xp_ui::app::Application<xp_ffi::app::Owner>>::")
+
+
+def text_screen(chain):
+    """Name the first screen function below the task and the shared dispatch."""
+    for name in chain:
+        if name.startswith(DISPATCH):
+            continue
+        if "xp_ffi::app::" in name or "xp_ffi::page_render::" in name:
+            return name
+    return chain[-1]
+
+
+def text_budgets(routes, limits, named):
+    """Group the corrected text routes by screen. A named route keeps its bound."""
+    groups, failures = {}, []
+    for name, row in sorted(routes.items()):
+        task = row["task"]
+        if task not in limits:
+            continue
+        bound = named.get(name)
+        limit = bound or limits[task] - RESERVE
+        key = (text_screen(row["chain"]) + (" [" + name + "]" if bound else ""), task)
+        group = groups.setdefault(key, dict(routes=0, over=0, total=0, limit=limit))
+        group["routes"] += 1
+        group["total"] = max(group["total"], row["total"])
+        if row["total"] > limit:
+            group["over"] += 1
+            failures.append(("text/" + name, row["recorded"], row["total"], limit))
+    return groups, failures

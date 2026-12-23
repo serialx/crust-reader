@@ -5,7 +5,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from budgets import KEYBOARD, RENDER_STACK, RESERVE, SLEEP, check, replay_alias, replay_budgets, replay_route, sleep_reference
+from budgets import KEYBOARD, RENDER_STACK, RESERVE, SLEEP, check, replay_alias, replay_budgets, replay_route, sleep_reference, text_budgets
 from json_routes import baseline_kind
 import open_routes
 import replay
@@ -188,6 +188,19 @@ if identity != SCREEN_BASE:
     failures.extend(violations)
     for name, value, limit in lines:
         print(f"{name:36} {value:5} / {limit:5} B")
+text_paints = {}
+if identity != SCREEN_BASE:
+    # The deepest linked ending of each text paint, with no exception list.
+    # The four keyboard bounds keep their own limit.
+    deeper = read(out / "text-paint-stack.json")
+    assert deeper["elf"] == identity
+    named = {"inherited/" + name: value for name, value in KEYBOARD.items()}
+    text_paints, violations = text_budgets(deeper["routes"], replay.LIMITS, named)
+    failures.extend(violations)
+    for (screen, task), row in sorted(text_paints.items()):
+        if row["over"]:
+            print(f"FAIL text paint {task}/{screen}: {row['over']} of {row['routes']} deeper routes "
+                  f"above {row['limit']} B, maximum {row['total']} B")
 
 summary = dict(
     elf=identity,
@@ -199,6 +212,7 @@ summary = dict(
     protected=protected,
     replay=replay_totals,
     replay_ceilings=used,
+    text_paints={task + "/" + screen: row for (screen, task), row in text_paints.items()},
     replay_routes=len(continuations["routes"]),
     replay_changed={k: m["total"] for k, m in matched.items() if m["total"] > m["before"]},
 )

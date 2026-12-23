@@ -1,0 +1,126 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import budgets
+from linked import ConfigError
+import text_logs as logs
+
+SOURCE = "rust/crates/xp-core/src/textm/native.rs"
+DRAW = "xp_ffi::app::text_paint::draw"
+
+
+class TextLogs(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.write("unbound(self.context, event)")
+        # The premises read the real sources in test_premises_match_the_tree.
+        patch = mock.patch.object(logs, "PREMISES", ())
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def write(self, line):
+        path = self.root / SOURCE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(line + "\n")
+
+    def walk(self, calls, traces=(), text=None, blocks=None, physical=()):
+        frames = {n: size for n, (size, _) in calls.items()}
+        functions = {n: dict(frame=size) for n, size in frames.items()}
+        functions[logs.LOG] = dict(frame=96)
+        direct = {n: set(children) for n, (_, children) in calls.items()}
+        direct[logs.LOG] = set()
+        roots = {logs.LOG: dict(returning=dict(bytes=2464))}
+        return logs.Walk(functions, direct, blocks or {n: "" for n in functions}, dict(traces),
+                         dict(functions=list(physical), roots=roots), 1232, text, self.root)
+
+    def site(self, name):
+        return {name: [(0x10, (name,), (f"./crates/xp-core/src/textm/native.rs:1",))]}
+
+    def test_follows_the_deeper_of_two_logs(self):
+        walk = self.walk({DRAW: (100, ["small", "large"]), "small": (10, [logs.LOG]), "large": (50, [logs.LOG])})
+        self.assertEqual(walk.tail(DRAW), ((DRAW, "large", logs.LOG), 1232 - 96))
+        self.assertEqual(walk.total(DRAW), 100 + 50 + 1232)
+
+    def test_an_unknown_format_uses_the_legacy_logger(self):
+        calls = {DRAW: (100, [logs.LOG])}
+        blocks = {DRAW: "addi a0,a0,1 # 3c000010 <x>", logs.LOG: ""}
+        for line, cost in (("Face %d: %s\n", 1232), ("%5.1f ms\n", 2464), (None, 2464)):
+            with self.subTest(line=line):
+                self.assertEqual(self.walk(calls, text=lambda _: line, blocks=blocks).total(DRAW), 100 + cost)
+
+    def test_binds_a_callback_by_its_statement(self):
+        calls = {DRAW: (100, []), logs.REGISTRY + "diagnostic": (30, [logs.LOG])}
+        with self.assertRaisesRegex(ConfigError, "Unbound text callback"):
+            self.walk(calls, self.site(DRAW)).tail(DRAW)
+        self.write("diagnostic(self.context, event, a, b)")
+        self.assertEqual(self.walk(calls, self.site(DRAW)).total(DRAW), 130 + 1232)
+        del calls[logs.REGISTRY + "diagnostic"]
+        with self.assertRaisesRegex(ConfigError, "Unlinked text callback"):
+            self.walk(calls, self.site(DRAW)).tail(DRAW)
+
+    def test_kerning_needs_the_prewarm_argument(self):
+        kern = logs.RESIDENT + "build_kern"
+        calls = {DRAW: (100, [logs.STYLE]), logs.SD + "prewarm": (8, [logs.STYLE]),
+                 logs.STYLE: (16, [kern]), kern: (400, []), logs.RESIDENT + "load_ligatures": (4, [])}
+        walk = self.walk(calls)
+        walk.never = set(logs.KERNING)
+        self.assertEqual(walk.total(DRAW), 116)
+        self.assertEqual(walk.total(logs.SD + "prewarm"), 424)
+        # A chain that starts in the prewarm keeps that argument.
+        self.assertEqual(walk.deepen((logs.SD + "prewarm", logs.STYLE), 0)[0][-1], kern)
+
+    def test_recursion_needs_a_level_count(self):
+        calls = {DRAW: (100, ["loop"]), "loop": (32, ["loop"])}
+        with self.assertRaisesRegex(ConfigError, "Unbounded text recursion"):
+            self.walk(calls).tail(DRAW)
+        with mock.patch.dict(logs.REPEATS, {"loop": 3}):
+            self.assertEqual(self.walk(calls).total(DRAW), 100 + 4 * 32)
+        calls = {DRAW: (100, ["a"]), "a": (1, ["b"]), "b": (1, ["a"])}
+        with self.assertRaisesRegex(ConfigError, "Recursive text route"):
+            self.walk(calls).tail(DRAW)
+
+    def test_deepen_never_shortens_a_recorded_route(self):
+        walk = self.walk({"screen": (10, [DRAW]), DRAW: (100, [logs.LOG])})
+        self.assertEqual(walk.deepen(("screen", DRAW), 5000), (("screen", DRAW), 5000))
+        self.assertEqual(walk.deepen(("screen", DRAW), 50), (("screen", DRAW, logs.LOG), 1136))
+
+    def test_budget_keeps_named_and_ordinary_limits_apart(self):
+        row = lambda total: dict(task="render", recorded=5000, total=total, chain=["xp_ffi::app::x::render"])
+        routes = dict(low=row(5856), high=row(5857), named=row(6577))
+        groups, failures = budgets.text_budgets(routes, dict(render=6656), dict(named=6576))
+        self.assertEqual(failures, [("text/high", 5000, 5857, 5856), ("text/named", 5000, 6577, 6576)])
+        self.assertEqual({k[0]: v["over"] for k, v in groups.items()},
+                         {"xp_ffi::app::x::render": 1, "xp_ffi::app::x::render [named]": 1})
+
+    def test_supported_formats(self):
+        for line in ("Font %d not found\n", "%08x %-5s 100%%\n", "%.*s %zu %lu\n"):
+            self.assertTrue(logs.supported(line), line)
+        for line in ("%f\n", "%5.1f\n", "%lld\n"):
+            self.assertFalse(logs.supported(line), line)
+
+
+class Tree(unittest.TestCase):
+    def test_premises_match_the_tree(self):
+        def read():
+            walk = object.__new__(logs.Walk)
+            walk.root = logs.ROOT
+            edges = {(a, b) for *_, rows in logs.PREMISES for a, b in rows}
+            walk.frames = {n: 0 for pair in edges for n in pair if n}
+            walk.direct = {a: {b for x, b in edges if x == a} for a, _ in edges if a}
+            return walk.premises()
+
+        self.assertIn(logs.KERNING[0], read())
+        original = Path.read_text
+        for path, *_ in logs.PREMISES:
+            changed = lambda file, *a, **k: "" if str(file).endswith(path) else original(file, *a, **k)
+            with self.subTest(path=path), mock.patch.object(Path, "read_text", changed):
+                with self.assertRaisesRegex(ConfigError, "Review text paint premise"):
+                    read()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -352,10 +352,26 @@ popup is drawn. A recorded route names the old parent and child only.
 when the linked image has the call, and `rebind-proof.json` lists each edge
 under `split frames`. A replaced parent must not call the child any more.
 
-The recorded chains end in the text shaping log. A replayed page can also log
-a damaged SD glyph, about 0.7 KB deeper. The audit does not record that
-branch below `page_render::direct::record`. Keep this in mind when you
-compare a total with the physical stack.
+### Text paints and their diagnostics
+
+A recorded route names one ending for each text painter. That ending was the
+shaping log or an SD transfer. [text_logs.py](text_logs.py) reads every linked
+call below the text painters, measurement and font calls instead. It follows
+the stored callbacks of the text provider, the SD font pool and the shaper.
+Each callback is bound by the source statement at the call. An unknown
+callback, a changed premise or an unknown recursion stops the audit.
+
+The deepest branch is not one of our log lines. When a font file cannot be
+opened, `SDCardManager::openFileForRead` prints a line to the serial port
+inside the open. A log line costs 1,232 B when `BoundedLog.cpp` supports its
+format, and the full legacy cost otherwise. Nested OpenType lookups are
+charged once. Each further level of a font adds about 880 B, up to eight.
+Sort functions keep their own frame only.
+
+The replay totals use these endings. For the other recorded routes the audit
+writes `text-paint-stack.json` with the recorded value, the corrected total
+and the chain. The report checks each of them against the ordinary limit, or
+against the named bound if the route has one. A failure here has no ceiling.
 
 ### Which source can still be live?
 

@@ -469,7 +469,7 @@ extern "C" {
 // With labels, name the page below them. Without, name the root that paints both.
 PresentationSource::Replay xp_epub_page_actions(void* owner, ReaderActionLabels*);
 struct XpFrozenEpubPage;
-void xp_epub_retain_page(const XpFrozenEpubPage*);
+void xp_epub_sleep_begin();
 bool xp_epub_frozen_rows(const XpFrozenEpubPage*, uint8_t* dest, uint16_t first, uint16_t count);
 void xp_epub_release_page(XpFrozenEpubPage*);
 }
@@ -479,12 +479,10 @@ struct ReleaseFrozenPage {
   void operator()(XpFrozenEpubPage* page) const { xp_epub_release_page(page); }
 };
 using FrozenPageOwner = std::unique_ptr<XpFrozenEpubPage, ReleaseFrozenPage>;
-
-class OpenReaderPage;
 }  // namespace
 
 // app/epub/render/pages.rs allocates and frees this registry and replays the page.
-// This mirror serves the pending toolbar (first) and the sleep bridge (sleep, sleeping).
+// This mirror serves the sleep bridge (sleep, sleeping).
 class ReaderPageRegistry {
  public:
   struct Images {
@@ -494,7 +492,7 @@ class ReaderPageRegistry {
     uint32_t layout;
     uint8_t committedPeer[32];
   } images;
-  OpenReaderPage* first;
+  void* first;
   struct SleepPage {
     XpFrozenEpubPage* page;
     XpFrozenEpubPage* release() { return std::exchange(page, nullptr); }
@@ -503,11 +501,6 @@ class ReaderPageRegistry {
   bool sleeping;
 
   static ReaderPageRegistry*& current() { return renderer.readerPageRegistry; }
-  void rememberSleepPage(XpFrozenEpubPage* page) {
-    if (!sleeping || sleep.page || !page) return;
-    xp_epub_retain_page(page);
-    sleep.page = page;
-  }
 };
 
 #if UINTPTR_MAX == UINT32_MAX
@@ -524,39 +517,6 @@ extern "C" bool xp_native_reader_white(PresentationSource::Use use, void* contex
 }
 
 namespace {
-// The toolbar's node in the registry list. Rust and this class both mask interrupts on the
-// single-core C3, because a serial screenshot releases its node outside the render lock.
-class OpenReaderPage {
-  static inline portMUX_TYPE mutex = portMUX_INITIALIZER_UNLOCKED;
-  OpenReaderPage* next = nullptr;
-  XpFrozenEpubPage* page = nullptr;
-
- public:
-  OpenReaderPage() = default;
-  OpenReaderPage(const OpenReaderPage&) = delete;
-  OpenReaderPage& operator=(const OpenReaderPage&) = delete;
-  ~OpenReaderPage() {
-    portENTER_CRITICAL(&mutex);
-    if (page) {
-      auto** link = &ReaderPageRegistry::current()->first;
-      while (*link != this) link = &(*link)->next;
-      *link = next;
-    }
-    portEXIT_CRITICAL(&mutex);
-  }
-
-  void record(void* owner, XpFrozenEpubPage* held) {
-    auto* registry = ReaderPageRegistry::current();
-    if (!registry || registry->images.reader != owner || !held) return;
-    portENTER_CRITICAL(&mutex);
-    next = registry->first;
-    registry->first = this;
-    page = held;
-    portEXIT_CRITICAL(&mutex);
-  }
-};
-static_assert(std::is_standard_layout_v<OpenReaderPage> && sizeof(OpenReaderPage) == 2 * sizeof(void*));
-
 // Adapters over the Rust reader replay (app/epub/render/actions.rs).
 struct EpubPageRows {
   static bool capture(void* owner, DetachedRows* detached, bool repeat) {
@@ -564,15 +524,6 @@ struct EpubPageRows {
     return root && root(owner, nullptr, nullptr, detached, repeat);
   }
 };
-
-struct PendingToolbarPage {
-  const void* reader;
-  const XpFrozenEpubPage* page;
-  uint8_t orientation;
-};
-bool matchesPendingToolbarPage(const PendingToolbarPage& candidate);
-
-bool borrowPendingToolbar(const PresentationSource&, PresentationSource::Use, void*);
 
 // app/epub/toolbar_bands/list.rs owns this receipt and lends its labels for the copy below.
 struct ToolbarReceipt {
@@ -644,7 +595,12 @@ extern "C" bool xp_native_reader_source(void* owner, uint8_t operation) {
       return true;
     }
     case 4:
-      return matchesPendingToolbarPage(*static_cast<const PendingToolbarPage*>(owner));
+      // A toolbar receipt stays in its arena. Null when no picture can be replayed.
+      renderer.publishPresentation(static_cast<const PresentationSource*>(owner));
+      return true;
+    case 5:
+      *static_cast<HalDisplay::DeferredBaseline**>(owner) = display.pendingResidentBaseline();
+      return true;
     case 14:
       renderer.forgetDirectPresentation(owner);
       return true;
@@ -676,72 +632,12 @@ bool prepareToolbarLayers(ListBandPresentation& frame, XpFrozenEpubPage* page, c
   return true;
 }
 
-// Rust records the direct toolbar into `overlay`.
-struct ToolbarLayers {
-  XpFrozenEpubPage* page = nullptr;
-  XpUiPlan* overlay = nullptr;
-  ~ToolbarLayers() { xp_ui_plan_drop(overlay); }
-};
-
-struct ToolbarUpdate : ListBandPresentation, HalDisplay::DeferredBaseline {
-  FrozenPageOwner page;
-  OpenReaderPage open;
-  bool deferred;
-  unsigned references = 1;
-  const PresentationSource* presentation = nullptr;
-  std::unique_ptr<ToolbarLayers> layers;
-  static ToolbarUpdate* pending() {
-    auto* baseline = display.pendingResidentBaseline();
-    return baseline && baseline->release == release ? static_cast<ToolbarUpdate*>(baseline) : nullptr;
-  }
-
-  ToolbarUpdate(const XpUiScene& scene, bool deferred)
-      : ListBandPresentation(::renderer, scene), DeferredBaseline{release}, deferred(deferred) {}
-
-  void drop() {
-    if (--references == 0) delete this;
-  }
-  static void release(DeferredBaseline* owner) {
-    auto* update = static_cast<ToolbarUpdate*>(owner);
-    update->drop();
-  }
-};
-
-bool matchesPendingToolbarPage(const PendingToolbarPage& candidate) {
-  auto* update = ToolbarUpdate::pending();
-  if (!update || update->page.get() != candidate.page || !update->presentation ||
-      update->presentation != renderer.presentationSource())
-    return false;
-  if (candidate.orientation != renderer.getOrientation()) return false;
-  // app/epub/toolbar_bands/recipe.rs owns the direct receipt. Its reader follows the source.
-  if (display.getController() == HalDisplay::Controller::UC8253)
-    return *reinterpret_cast<void* const*>(update->presentation + 1) == candidate.reader;
-  return static_cast<const ToolbarReceipt*>(update->presentation->owner)->reader == candidate.reader;
-}
-
-bool borrowPendingToolbar(const PresentationSource& source, PresentationSource::Use use, void* context) {
-  auto* update = ToolbarUpdate::pending();
-  if (!update || update->presentation != &source) return false;
-  // The screenshot settles DTM1 before its feedback. Its rows remain borrowed until the callback returns.
-  ++update->references;
-  PresentationRows rows{update, [](void* owner, uint8_t* out, int first, int count) {
-                          return static_cast<ToolbarUpdate*>(owner)->paintRows(out, first, count);
-                        }};
-  use(context, rows);
-  update->drop();
-  return true;
-}
 }  // namespace
 
 void beginReaderSleepPage() {
   if (!display.usesBandPath()) return;
   RenderLock lock;
-  auto* registry = ReaderPageRegistry::current();
-  if (!registry) return;
-  registry->sleeping = true;
-  auto* update = ToolbarUpdate::pending();
-  if (update && update->presentation && update->presentation == renderer.presentationSource())
-    registry->rememberSleepPage(update->page.get());
+  xp_epub_sleep_begin();
 }
 
 // The application already holds the render lock. Transfer the registry's
@@ -768,29 +664,15 @@ void endReaderSleepPage() {
 
 namespace {
 // Wire layouts and operation order mirror app/epub/toolbar_bands.rs.
-enum class ToolbarOp : uint8_t { Dialog, Open, Direct, List, Drop, Borrow, Capture };
+enum class ToolbarOp : uint8_t { Dialog, List, ListRows, ListDone, ListDrop, Defer, Capture };
 struct ToolbarDialog {
   XpUiPlan* plan;
   const OptionPopup* popup;
   int32_t selection;
 };
-struct ToolbarOpen {
-  const XpUiScene* scene;
-  bool deferred;
-  ToolbarUpdate* frame;
-  ToolbarLayers* layers;
-};
-struct ToolbarDirect {
-  ToolbarUpdate* frame;
-  void* owner;
-  XpFrozenEpubPage* page;
-  const PresentationSource* source;
-  void* history;
-  const OptionPopup* popup;
-};
+// Rust owns the storage of `frame`, inside the block that waits for the baseline.
 struct ToolbarList {
-  ToolbarUpdate* frame;
-  void* owner;
+  ListBandPresentation* frame;
   XpFrozenEpubPage* page;
   const XpUiScene* scene;
   const XpUiPaint* paint;
@@ -801,11 +683,23 @@ struct ToolbarList {
   ToolbarReceipt* receipt;
   PresentationSource::Replay replay;
 };
-struct ToolbarBorrow {
-  const PresentationSource* source;
-  PresentationSource::Use use;
-  void* context;
+struct ToolbarRows {
+  ListBandPresentation* frame;
+  uint8_t* out;
+  int32_t first, count;
 };
+struct ToolbarDone {
+  ListBandPresentation* frame;
+  const PresentationSource* source;
+  uint32_t bands;
+};
+struct ToolbarDefer {
+  // Null for the direct toolbar.
+  ListBandPresentation* list;
+  HalDisplay::DeferredBaseline* baseline;
+};
+static_assert(sizeof(ListBandPresentation) == 248 && alignof(ListBandPresentation) == 4);
+static_assert(sizeof(HalDisplay::DeferredBaseline) == 8);
 
 [[gnu::noinline]] bool recordToolbarDialog(const ToolbarDialog& r) {
   GfxRenderer::RecordScope record(renderer, *r.plan);
@@ -813,46 +707,8 @@ struct ToolbarBorrow {
   return true;
 }
 
-bool openToolbar(ToolbarOpen& r) {
-  auto frame = makeUniqueNoThrow<ToolbarUpdate>(r.scene ? *r.scene : XpUiScene{}, r.deferred);
-  if (!frame) return false;
-  if (!r.scene) {
-    // The frame owns the layers before Rust records into them.
-    r.layers = makeUniqueNoThrow<ToolbarLayers>().release();
-    if (!r.layers) return false;
-    frame->layers.reset(r.layers);
-  }
-  r.frame = frame.release();
-  return true;
-}
-
-bool finishToolbar(ToolbarUpdate& frame, void* owner, XpFrozenEpubPage* page, const OptionPopup* popup, void* history,
-                   const XpUiPlan* overlay) {
-  if (!frame.listWindow(ListBandPresentation::WindowScreen::Toolbar, history, overlay)) return false;
-  if (popup) popup->publishGeometry();
-  frame.page.reset(page);
-  frame.open.record(owner, page);
-  return true;
-}
-
-[[gnu::noinline]] bool prepareDirectToolbar(const ToolbarDirect& r) {
-  auto& frame = *r.frame;
-  auto* layers = frame.layers.get();
-  if (!frame.prepareRaster(
-          [](void* owner, const XpGlyphTarget& band) {
-            auto& layers = *static_cast<ToolbarLayers*>(owner);
-            return xp_epub_frozen_rows(layers.page, band.buffer, band.originY, band.rows) &&
-                   xp_ui_plan_replay(layers.overlay, &band);
-          },
-          layers, nullptr) ||
-      !frame.install() || !frame.preparedBand(residentpanel::first(), residentpanel::firstRows()))
-    return false;
-  frame.presentation = r.source;
-  return finishToolbar(frame, r.owner, r.page, r.popup, r.history, layers->overlay);
-}
-
 [[gnu::noinline]] bool prepareListToolbar(const ToolbarList& r) {
-  auto& frame = *r.frame;
+  auto& frame = *new (r.frame) ListBandPresentation(::renderer, *r.scene);
   if (!prepareToolbarLayers(frame, r.page, *r.paint, r.labels) || (r.popup && !frame.prepareReaderDialog(*r.popup)))
     return false;
   if (r.receipt) {
@@ -861,7 +717,7 @@ bool finishToolbar(ToolbarUpdate& frame, void* owner, XpFrozenEpubPage* page, co
     list->commands = r.scene->command_count;
     frame.record(*list);
   }
-  return frame.install() && finishToolbar(frame, r.owner, r.page, r.popup, r.history, nullptr);
+  return frame.install() && frame.listWindow(ListBandPresentation::WindowScreen::Toolbar, r.history);
 }
 }  // namespace
 
@@ -869,45 +725,29 @@ extern "C" bool xp_native_toolbar_prepare(ToolbarOp operation, void* request) {
   switch (operation) {
     case ToolbarOp::Dialog:
       return recordToolbarDialog(*static_cast<ToolbarDialog*>(request));
-    case ToolbarOp::Open:
-      return openToolbar(*static_cast<ToolbarOpen*>(request));
-    case ToolbarOp::Direct:
-      return prepareDirectToolbar(*static_cast<ToolbarDirect*>(request));
     case ToolbarOp::List:
       return prepareListToolbar(*static_cast<ToolbarList*>(request));
-    case ToolbarOp::Drop:
-      delete static_cast<ToolbarUpdate*>(request);
+    case ToolbarOp::ListRows: {
+      const auto& r = *static_cast<ToolbarRows*>(request);
+      return r.frame->paintRows(r.out, r.first, r.count);
+    }
+    case ToolbarOp::ListDone: {
+      auto& r = *static_cast<ToolbarDone*>(request);
+      r.source = r.frame->publishRecord();
+      r.bands = r.frame->bands();
       return true;
-    case ToolbarOp::Borrow: {
-      const auto& r = *static_cast<ToolbarBorrow*>(request);
-      return borrowPendingToolbar(*r.source, r.use, r.context);
+    }
+    case ToolbarOp::ListDrop:
+      std::destroy_at(static_cast<ListBandPresentation*>(request));
+      return true;
+    case ToolbarOp::Defer: {
+      const auto& r = *static_cast<ToolbarDefer*>(request);
+      return r.list ? r.list->deferBaseline(r.baseline) : display.deferResidentBaseline(r.baseline);
     }
     case ToolbarOp::Capture:
       return static_cast<ToolbarCapture*>(request)->capture();
   }
   return false;
-}
-
-extern "C" bool xp_native_toolbar_release(void* frame, const PresentationSource* previous) {
-  std::unique_ptr<ToolbarUpdate> finished(static_cast<ToolbarUpdate*>(frame));
-  const auto* published = finished->presentation;
-  const bool committed = !published || finished->bands() >= (residentpanel::height() + DetachedRows::bandHeight - 1) /
-                                                                DetachedRows::bandHeight;
-  if (!published) {
-    published = finished->publishRecord();
-  } else if (committed) {
-    renderer.publishPresentation(published);
-  } else {
-    // displayBuffer clears its source even when the replacement upload fails.
-    renderer.publishPresentation(previous);
-    published = nullptr;
-  }
-  LOG_INF("FBF", "Reader toolbar bands=%u", finished->bands());
-  if (finished->deferred && finished->deferBaseline(finished.get())) {
-    finished->presentation = published;
-    finished.release();
-  }
-  return committed;
 }
 #endif
 

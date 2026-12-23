@@ -30,8 +30,6 @@ def extract(work, root=ROOT):
         definition(startup, 'extern "C" void xp_native_splash_publish('),
         definition(popup, "bool restorePopupUnderlay("), restore,
         definition((components / "MenuPresentation.cpp").read_text(), 'extern "C" void xp_native_menu_forget('),
-        definition((reader / "RustEpubResources.cpp").read_text(),
-                   "bool borrowPendingToolbar(const PresentationSource& source,"),
         home, destructor,
         definition(simple, 'extern "C" void* xp_native_wifi_commit('),
         definition(simple, 'extern "C" void xp_native_wifi_relocate('),

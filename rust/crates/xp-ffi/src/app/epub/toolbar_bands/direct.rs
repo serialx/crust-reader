@@ -7,7 +7,7 @@ use super::super::{
     book_owner::log,
     option_popup::dialog,
     render::{actions::DetachedRows, pages, xp_epub_page_actions},
-    render_resources::ActionLabels,
+    render_resources::{renderer::FrozenPage, ActionLabels},
     EpubSession,
 };
 use crate::{
@@ -83,7 +83,7 @@ const BUDGET: usize = 24 * 1024;
 /// The page and the toolbar above it. The panel feed reads both.
 #[repr(C)]
 pub(super) struct Layers {
-    pub(super) page: *mut c_void,
+    pub(super) page: *mut FrozenPage,
     pub(super) overlay: Option<Box<Plan>>,
 }
 #[cfg(target_pointer_width = "32")]
@@ -105,12 +105,12 @@ impl Drop for Metrics {
 /// The physical services of the recipe on the device.
 pub(super) struct Device<L> {
     fonts: *const Owner,
-    layers: Option<L>,
+    layers: fn() -> Option<L>,
     visit: Use,
     context: Raw,
 }
 impl<L> Device<L> {
-    pub(super) unsafe fn new(layers: Option<L>) -> Self {
+    pub(super) unsafe fn new(layers: fn() -> Option<L>) -> Self {
         Self {
             fonts: fonts(),
             layers,
@@ -304,7 +304,7 @@ impl<L: AsMut<Option<Box<Plan>>>> Ports for Device<L> {
     }
 
     fn layers(&mut self) -> Option<L> {
-        self.layers.take()
+        (self.layers)()
     }
     fn commands(&mut self, count: usize) -> Option<Box<[scene::Command]>> {
         // Every entry is written before it is read.
@@ -334,7 +334,7 @@ impl<L: AsMut<Option<Box<Plan>>>> Ports for Device<L> {
         Ptr::new(unsafe { super::open_dialog(&*reader.get().cast::<EpubSession>()) })
     }
     fn borrow_pending(&mut self, source: &recipe::Source) -> bool {
-        unsafe { super::borrow_pending(ptr::from_ref(source).cast(), self.visit, self.context) }
+        unsafe { super::pending::borrow(ptr::from_ref(source).cast(), self.visit, self.context) }
     }
     #[inline(never)]
     fn title(
@@ -407,7 +407,7 @@ impl Detached {
         let available = BUDGET - size_of::<Self>() - 8;
         receipt
             .record(
-                &mut Device::<Unstaged>::new(None),
+                &mut Device::<Unstaged>::new(|| None),
                 &mut item.overlay,
                 Some(&Actions::from(&labels)),
                 available,
@@ -454,7 +454,7 @@ pub(super) unsafe extern "C" fn xp_toolbar_replay(
     let mut ports = Device::<Unstaged> {
         visit,
         context,
-        ..Device::new(None)
+        ..Device::new(|| None)
     };
     match receipt.admit(&mut ports, visit.is_some() && out.is_null()) {
         Admission::Borrowed => return true,

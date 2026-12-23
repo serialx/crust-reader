@@ -100,4 +100,4 @@ struct Labels;
 #include "frame.inc"
 void ListBandPresentation::includeHeaderMetrics() { abort(); }
 bool ListBandPresentation::text(const XpUiCommand&, XpUiRect, const char*) { abort(); }
-bool ListBandPresentation::listWindow(WindowScreen, void*, const XpUiPlan*) { abort(); }
+bool ListBandPresentation::listWindow(WindowScreen, void*) { abort(); }

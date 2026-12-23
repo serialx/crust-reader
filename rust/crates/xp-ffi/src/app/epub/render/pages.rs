@@ -28,10 +28,10 @@ use core::{
 extern crate alloc;
 
 type Raw = *mut c_void;
-pub(super) const ROWS: usize = 80;
+pub(in crate::app::epub) const ROWS: usize = 80;
 
-// RustEpubResources.cpp declares the same layout. The pending toolbar still
-// joins `first`, and the sleep bridge still owns `sleep` and `sleeping`.
+// RustEpubResources.cpp declares the same layout. The sleep bridge there takes
+// `sleep` and ends `sleeping`.
 #[repr(C)]
 struct Registry {
     images: history::ReaderImages,
@@ -40,8 +40,9 @@ struct Registry {
     sleeping: Cell<bool>,
 }
 
+/// One operation that shares its page while it is open.
 #[repr(C)]
-struct OpenPage {
+pub(in crate::app::epub) struct OpenPage {
     next: Cell<*const OpenPage>,
     page: Cell<*mut FrozenPage>,
 }
@@ -187,11 +188,28 @@ impl PageRef {
     // Sleep entry keeps the first page that any of its consumers prepares.
     unsafe fn remember_sleep(&self) {
         if let Some(registry) = registry() {
-            if registry.sleeping.get() && registry.sleep.get().is_null() {
-                retain(self.0.as_ref());
-                registry.sleep.set(self.0.as_ptr());
-            }
+            registry.remember_sleep(self.0);
         }
+    }
+}
+impl Registry {
+    unsafe fn remember_sleep(&self, page: NonNull<FrozenPage>) {
+        if self.sleeping.get() && self.sleep.get().is_null() {
+            retain(page.as_ref());
+            self.sleep.set(page.as_ptr());
+        }
+    }
+}
+
+/// Sleep entry starts under the render lock. Keep the page of a pending toolbar first.
+#[no_mangle]
+unsafe extern "C" fn xp_epub_sleep_begin() {
+    let Some(registry) = registry() else {
+        return;
+    };
+    registry.sleeping.set(true);
+    if let Some(page) = crate::app::epub::toolbar_bands::pending::page() {
+        registry.remember_sleep(page);
     }
 }
 impl Drop for PageRef {
@@ -201,7 +219,7 @@ impl Drop for PageRef {
 }
 
 impl OpenPage {
-    const fn new() -> Self {
+    pub(in crate::app::epub) const fn new() -> Self {
         Self {
             next: Cell::new(ptr::null()),
             page: Cell::new(ptr::null_mut()),
@@ -209,7 +227,11 @@ impl OpenPage {
     }
 
     // The node must stay at this address until it drops.
-    unsafe fn record(&self, reader: &EpubSession, page: &PageRef) {
+    pub(in crate::app::epub) unsafe fn record(
+        &self,
+        reader: &EpubSession,
+        page: NonNull<FrozenPage>,
+    ) {
         let Some(registry) = registry() else {
             return;
         };
@@ -219,7 +241,7 @@ impl OpenPage {
         let _lock = Critical::enter();
         self.next.set(registry.first.get());
         registry.first.set(self);
-        self.page.set(page.0.as_ptr());
+        self.page.set(page.as_ptr());
     }
 }
 impl Drop for OpenPage {
@@ -239,15 +261,15 @@ impl Drop for OpenPage {
     }
 }
 
-pub(super) struct Strip(NonNull<u8>);
+pub(in crate::app::epub) struct Strip(NonNull<u8>);
 impl Strip {
     fn layout() -> Layout {
         Layout::array::<u8>(BandGeometry::current().stride * ROWS).unwrap()
     }
-    pub(super) fn new() -> Option<Self> {
+    pub(in crate::app::epub) fn new() -> Option<Self> {
         NonNull::new(unsafe { alloc::alloc::alloc(Self::layout()) }).map(Self)
     }
-    pub(super) fn pixels(&self) -> *mut u8 {
+    pub(in crate::app::epub) fn pixels(&self) -> *mut u8 {
         self.0.as_ptr()
     }
 }
@@ -370,7 +392,7 @@ pub(super) unsafe extern "C" fn xp_epub_page_replay(
         return false;
     };
     let open = OpenPage::new();
-    open.record(reader, &page);
+    open.record(reader, page.0);
     let mut rows = Rows {
         owner: page.0.as_ptr().cast(),
         paint: xp_epub_page_paint,
@@ -392,7 +414,7 @@ unsafe fn detach(
     let Some(mut rows) = PageRows::new(page) else {
         return false;
     };
-    rows.open.record(reader, &rows.page);
+    rows.open.record(reader, rows.page.0);
     if !rows.prepare() {
         return false;
     }

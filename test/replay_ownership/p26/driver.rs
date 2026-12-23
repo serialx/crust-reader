@@ -174,7 +174,7 @@ struct Request<'a> {
     labels: Option<&'a ActionLabels>,
     deferred: bool,
     staged: usize,
-    history: Raw,
+    history: *mut u8,
 }
 struct Frame(PageLoan);
 impl Frame {

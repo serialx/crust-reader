@@ -85,12 +85,15 @@ SleepMoon.DisplaySource.paint xp_sleep_moon_feed
 SleepScene.DisplaySource.paint xp_sleep_scene_feed
 Splash.PresentationSource.replay xp_splash_replay
 TextSettings.PresentationSource.replay xp_text_settings_replay
+Toolbar.DisplaySource.paint xp_toolbar_feed
 Toolbar.PresentationRows.paint xp_toolbar_paint
 Toolbar.PresentationSource.replay xp_toolbar_replay
 ToolbarList.PresentationSource.replay xp_toolbar_list_replay
 ToolbarOnce.DetachedRows.band xp_toolbar_band
 ToolbarOnce.DetachedRows.planBytes xp_toolbar_plan_bytes
 ToolbarOnce.DetachedRows.release xp_toolbar_release
+ToolbarPending.DeferredBaseline.release xp_toolbar_baseline_release
+ToolbarPending.PresentationRows.paint xp_toolbar_pending_paint
 ToolbarRepeat.DetachedRows.band xp_toolbar_band
 ToolbarRepeat.DetachedRows.planBytes xp_toolbar_plan_bytes
 ToolbarRepeat.DetachedRows.prepare xp_toolbar_prepare

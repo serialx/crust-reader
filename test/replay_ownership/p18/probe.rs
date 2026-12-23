@@ -113,6 +113,17 @@ mod app {
                 render::FrozenPage::new(self.page.get(), self.orientation.get())
             }
         }
+        pub(in crate::app) mod toolbar_bands {
+            pub(in crate::app) mod pending {
+                use crate::app::epub::render::FrozenPage;
+                use core::ptr::NonNull;
+                #[no_mangle]
+                static mut test_pending: *mut FrozenPage = core::ptr::null_mut();
+                pub(in crate::app::epub) unsafe fn page() -> Option<NonNull<FrozenPage>> {
+                    NonNull::new(test_pending)
+                }
+            }
+        }
         pub mod render {
             use super::EpubSession;
             use core::sync::atomic::AtomicU32;
@@ -208,6 +219,19 @@ mod app {
             #[no_mangle]
             unsafe extern "C" fn test_close(reader: &EpubSession) {
                 pages::close(reader)
+            }
+            #[no_mangle]
+            unsafe extern "C" fn test_open(
+                reader: &EpubSession,
+                page: core::ptr::NonNull<FrozenPage>,
+            ) -> *mut pages::OpenPage {
+                let node = Box::into_raw(Box::new(pages::OpenPage::new()));
+                (*node).record(reader, page);
+                node
+            }
+            #[no_mangle]
+            unsafe extern "C" fn test_leave(node: *mut pages::OpenPage) {
+                drop(Box::from_raw(node));
             }
             #[no_mangle]
             unsafe extern "C" fn test_shown(reader: &EpubSession) -> *const FrozenPage {

@@ -22,8 +22,7 @@ def build(work):
     source = (ROOT / "src/activities/reader/RustEpubResources.cpp").read_text()
     white = (ROOT / "src/components/ResidentImageFrame.cpp").read_text()
     startup = (ROOT / "src/activities/boot_sleep/StartupResources.cpp").read_text()
-    end = "static_assert(std::is_standard_layout_v<OpenReaderPage> && sizeof(OpenReaderPage) == 2 * sizeof(void*));"
-    native = between(source, "namespace {\nstruct ReleaseFrozenPage", end) + end + "\n}\n"
+    native = between(source, "namespace {\nstruct ReleaseFrozenPage", "namespace {\n// Adapters over the Rust")
     (work / "native.inc").write_text("\n".join([
         definition(white, "struct WhitePage {") + ";",
         definition(white, "bool ResidentImageFrame::replayWhite("),

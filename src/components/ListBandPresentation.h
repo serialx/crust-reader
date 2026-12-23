@@ -136,7 +136,7 @@ class ListBandPresentation {
   using Raster = bool (*)(void*, const XpGlyphTarget&);
   bool prepareRaster(Raster paint, void* owner, Release release, uint8_t* sharedStrip = nullptr);
   enum class WindowScreen : uint8_t { None, PopupUnderlay, List, Keyboard, ReaderMenu, Popup, Toolbar };
-  bool listWindow(WindowScreen screen, void* history = nullptr, const XpUiPlan* toolbar = nullptr);
+  bool listWindow(WindowScreen screen, void* history = nullptr);
   uint32_t homePlanSignature() const;
   void homeWindow(void* history);
 

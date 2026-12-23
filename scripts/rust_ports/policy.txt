@@ -390,12 +390,10 @@ owned xp_native_home_band_replay xp_i18n_get i18n # The common popup compositor 
 import xp_native_reader_registry # Address the renderer pointer to the Rust reader registry under the render lock.
 import xp_native_reader_white # Lend white rows when a chapter build lost the partial section of the displayed page.
 callback xp_native_reader_white # The visitor borrows white rows for this call. Detached rows own their white strip.
-owned Runtime.sleep_enter xp_epub_retain_page RUNTIME-SLEEP # Sleep borrows the page used by a pending toolbar before plugin delivery.
-owned xp_native_toolbar_release xp_epub_release_page RUNTIME-READER # A completed synchronous toolbar releases its page.
+owned Runtime.sleep_enter xp_epub_sleep_begin RUNTIME-SLEEP # Mark sleep entry and keep the page of a pending toolbar before plugin delivery.
 owned Runtime.sleep_enter xp_epub_release_page RUNTIME-SLEEP # Release the entry reference once the sleep consumer has its rows.
 import xp_native_reader_source # A completed UC8253 page publishes its live session under the render lock and forgets it on exit.
 callback xp_native_reader_source # Viewer replay borrows the session under the render lock. Only owned rows detach. Native consumers freeze the guarded page while its session is alive. Detached rows own the glyphs and status masks. XTC borrows the raster during transfer and lends its published replay until forget. Detached rows own their path and mask through release.
-owned xp_native_reader_source xp_epub_release_page RUNTIME-READER # Release the operations and source operands after replay.
 rustslot EpubPage.ReaderAction.page xp_epub_page_replay # The committed receipt names the bare page callback. Borrow the live reader under the render lock.
 rustslot EpubPage.PresentationRows.paint xp_epub_page_paint # Paint rows of the pinned page only during the live visitor.
 rustslot EpubOnce.DetachedRows.band xp_epub_rows_band # Paint one logical strip from the owned page after the render lock is released.
@@ -431,6 +429,9 @@ rustslot Xtc.DisplayPlaneSource.paint_plane xp_xtc_plane # Feed one gray plane o
 rustslot Toolbar.PresentationSource.replay xp_toolbar_replay # The render lock pins the receipt in the toolbar command arena until the next draw or close.
 rustslot Toolbar.PresentationRows.paint xp_toolbar_paint # Copy one captured band to the synchronous visitor.
 rustslot ToolbarList.PresentationSource.replay xp_toolbar_list_replay # The render lock pins the list receipt in the toolbar command arena until the next draw or close.
+rustslot ToolbarPending.PresentationRows.paint xp_toolbar_pending_paint # Lend rows of the update that the panel baseline still needs. One reference covers the visitor.
+rustslot ToolbarPending.DeferredBaseline.release xp_toolbar_baseline_release # Give back the panel's one reference when the baseline is written or replaced.
+rustslot Toolbar.DisplaySource.paint xp_toolbar_feed # Feed the prepared page and overlay while the update is installed or pending.
 rustslot ToolbarRepeat.DetachedRows.band xp_toolbar_band # Paint the recorded toolbar into the strip that the owned page lends.
 rustslot ToolbarRepeat.DetachedRows.release xp_toolbar_release # Free the page rows, the overlay plan and their owner once.
 rustslot ToolbarRepeat.DetachedRows.prepare xp_toolbar_prepare # Rebuild the owned page. The recorded toolbar needs no reader.
@@ -441,9 +442,7 @@ rustslot ToolbarOnce.DetachedRows.release xp_toolbar_release # Free the page row
 rustslot ToolbarOnce.DetachedRows.planBytes xp_toolbar_plan_bytes # Charge the overlay plan to the composite.
 import xp_native_toolbar_prepare # Freeze the page and toolbar scene before installing the UC8253 source.
 callback xp_native_toolbar_prepare # Toolbar bindings last through geometry and glyph capture. The source owns all operands used in the upload.
-import xp_native_toolbar_release # Detach the menu source after the stock FAST operation.
 physical xp_native_toolbar_prepare xp_display_execute xp_display_execute_source # The SDK owns installation and detachment of the strip producer.
-physical xp_native_toolbar_release xp_display_execute xp_display_execute_source # The SDK owns installation and detachment of the strip producer.
 owned xp_native_toolbar_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_toolbar_prepare xp_epub_frozen_rows RUNTIME-READER # Paint the reconstructed text page before its menu.
 owned xp_native_toolbar_prepare xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.
@@ -459,7 +458,6 @@ owned xp_native_toolbar_prepare xp_native_draw_pixels textm # Draw prepared labe
 owned xp_native_toolbar_prepare xp_native_resolve textm # Resolve a label font.
 owned xp_native_toolbar_prepare xp_native_width textm # Measure the label.
 owned xp_native_toolbar_prepare xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
-owned xp_native_toolbar_prepare xp_epub_release_page RUNTIME-READER # Release the operations and source operands after replay.
 owned xp_native_toolbar_prepare xp_hal_clock_format clock # Format the visible header clock.
 owned xp_native_toolbar_prepare xp_hal_clock_read clock # Capture the visible header clock.
 owned xp_native_toolbar_prepare xp_hal_power_battery power # Capture the visible header battery value.
@@ -781,7 +779,6 @@ owned xp_native_toolbar_prepare xp_ui_plan_replay ui_plan # The presentation pai
 owned xp_native_toolbar_prepare xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned xp_native_toolbar_prepare xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
 owned xp_native_toolbar_prepare xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
-owned xp_native_toolbar_release xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.
 owned xp_native_wifi_handoff xp_ui_plan_bytes ui_plan # The presenter charges nested plan metadata to the composite.
 owned xp_native_wifi_handoff xp_ui_plan_create ui_plan # The presenter creates its fallible operation before installation.
 owned xp_native_wifi_handoff xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.

@@ -24,17 +24,18 @@ impl Visit {
 }
 
 #[repr(C)]
+#[derive(Default)]
 pub(super) struct Window {
-    previous: u32,
-    current: u32,
-    first: u16,
-    end: u16,
+    pub(super) previous: u32,
+    pub(super) current: u32,
+    pub(super) first: u16,
+    pub(super) end: u16,
 }
 
 // The prepared presentation holds the render lock and freezes all operands.
 #[no_mangle]
 #[optimize(speed)]
-unsafe extern "C" fn xp_app_column_damage(
+pub(super) unsafe extern "C" fn xp_app_column_damage(
     history: Option<&mut History>,
     screen: u8,
     plan: Option<&Plan>,

@@ -180,7 +180,7 @@ void ListBandPresentation::setWindow(WindowScreen screen, void* history, const X
   if (homeSource.window.current) homeSource.source.struct_size = sizeof(homeSource);
 }
 
-bool ListBandPresentation::listWindow(WindowScreen screen, void* history, const XpUiPlan* toolbar) {
+bool ListBandPresentation::listWindow(WindowScreen screen, void* history) {
   if (target.orientation != GfxRenderer::Portrait ||
       (display.getController() != HalDisplay::Controller::UC8253 && !BoardConfig::usesUc8279dBandPath()))
     return true;
@@ -188,11 +188,6 @@ bool ListBandPresentation::listWindow(WindowScreen screen, void* history, const 
   if (recording) recording->listWindows = true;
   if (screen == WindowScreen::PopupUnderlay) {
     setWindow(screen, nullptr, nullptr);
-    return true;
-  }
-  if (toolbar) {
-    // The direct toolbar plan includes the action labels and dialog.
-    setWindow(screen, history, toolbar);
     return true;
   }
   if (popupCount > 1 || (popupCount && !popupPlans)) return true;

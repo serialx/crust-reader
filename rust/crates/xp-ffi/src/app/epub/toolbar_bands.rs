@@ -14,9 +14,10 @@ use super::{
     EpubSession, ResourceAccess,
 };
 use crate::{
-    app::scene::list::{Replay, Use},
+    app::{column_damage::History, scene::list::Replay, stable_owner::allocate},
     ui_plan::Plan,
 };
+use alloc::boxed::Box;
 use core::{
     ffi::{c_void, CStr},
     ptr,
@@ -28,7 +29,9 @@ use xp_ui::{
 
 mod direct;
 mod list;
+pub(super) mod pending;
 use direct::{recipe, xp_toolbar_replay, Device, Layers, Ptr};
+use pending::Frame;
 use recipe::{Actions, Leaf, Receipt};
 
 type Raw = *mut c_void;
@@ -38,11 +41,11 @@ type Raw = *mut c_void;
 #[repr(u8)]
 enum Prepare {
     Dialog,
-    Open,
-    Direct,
     List,
-    Drop,
-    Borrow,
+    ListRows,
+    ListDone,
+    ListDrop,
+    Defer,
     Capture,
 }
 /// Record the live dialog above the toolbar in `plan`.
@@ -52,63 +55,32 @@ struct Dialog {
     popup: Raw,
     selection: i32,
 }
-#[repr(C)]
-struct Open {
-    /// Null for the direct toolbar.
-    scene: *const SceneView,
-    deferred: bool,
-    frame: Raw,
-    layers: *mut Layers,
-}
-#[repr(C)]
-struct Direct {
-    frame: Raw,
-    owner: *const EpubSession,
-    page: *mut FrozenPage,
-    source: *const recipe::Source,
-    history: Raw,
-    popup: Raw,
-}
+/// Build the native list in `frame` and lend it to the panel.
 #[repr(C)]
 struct List {
     frame: Raw,
-    owner: *const EpubSession,
     page: *mut FrozenPage,
     scene: *const SceneView,
     paint: *const Paint,
     popup: Raw,
     labels: *const ActionLabels,
-    history: Raw,
+    history: *mut History,
     /// Null shows a toolbar that nothing can replay.
     receipt: *mut list::Receipt,
     replay: Replay,
 }
-#[repr(C)]
-struct Borrow {
-    source: *const c_void,
-    visit: Use,
-    context: Raw,
-}
 
 extern "C" {
     fn xp_native_toolbar_prepare(operation: Prepare, request: Raw) -> bool;
-    fn xp_native_toolbar_release(frame: Raw, previous: *const recipe::Source) -> bool;
     fn xp_native_recorded_source() -> *const recipe::Source;
 }
 unsafe fn prepare<T>(operation: Prepare, request: &mut T) -> bool {
     xp_native_toolbar_prepare(operation, ptr::from_mut(request).cast())
 }
 
-/// Lend the rows of the toolbar whose baseline the panel still needs.
-unsafe fn borrow_pending(source: *const c_void, visit: Use, context: Raw) -> bool {
-    prepare(
-        Prepare::Borrow,
-        &mut Borrow {
-            source,
-            visit,
-            context,
-        },
-    )
+/// Name the receipt on the panel, or none. The toolbar arena keeps it until the next draw.
+unsafe fn publish_source(source: *const recipe::Source) {
+    render::xp_native_reader_source(source.cast_mut().cast(), 4);
 }
 
 /// The direct receipt on the panel, if this reader published it.
@@ -133,13 +105,6 @@ pub(super) enum Pending {
     Percent,
 }
 
-#[repr(C)]
-struct PendingToolbarPage {
-    reader: *const EpubSession,
-    page: *const FrozenPage,
-    orientation: u8,
-}
-
 struct PageLoan(ptr::NonNull<FrozenPage>);
 
 impl Drop for PageLoan {
@@ -152,12 +117,7 @@ impl EpubSession {
     unsafe fn borrow_toolbar_page(&self, orientation: Option<u8>) -> Option<PageLoan> {
         let held = PageLoan(super::render::pages::borrow(Some(self))?);
         if let Some(orientation) = orientation {
-            let mut candidate = PendingToolbarPage {
-                reader: self,
-                page: held.0.as_ptr(),
-                orientation,
-            };
-            if !super::render::xp_native_reader_source(ptr::from_mut(&mut candidate).cast(), 4) {
+            if !pending::matches(self, held.0, orientation) {
                 return None;
             }
         }
@@ -175,7 +135,7 @@ impl EpubSession {
     unsafe fn toolbar_page(
         &self,
         access: &ResourceAccess<'_>,
-    ) -> Result<super::Box<FrozenPage>, LoadError> {
+    ) -> Result<Box<FrozenPage>, LoadError> {
         let section = self.section(access).ok_or(LoadError::Source)?;
         let receipt = self
             .page_resources(access)
@@ -303,7 +263,7 @@ impl EpubSession {
             let mut loaded = None;
             if loan.is_none() && opened.is_none() {
                 match self.toolbar_page(access) {
-                    Ok(page) => loaded = Some(PageLoan(ptr::NonNull::from(super::Box::leak(page)))),
+                    Ok(page) => loaded = Some(PageLoan(ptr::NonNull::from(Box::leak(page)))),
                     Err(LoadError::Source) if attempt != 0 => {
                         history.set_overlay_backing(false);
                         self.model(|state| state.page_stored = false);
@@ -345,7 +305,7 @@ impl EpubSession {
                 staged: previous
                     .as_ref()
                     .map_or(0, |(_, frame)| frame.staged_bytes()),
-                history: ptr::from_mut(damage).cast(),
+                history: ptr::from_mut(damage),
             };
             let mut frame = None;
             self.render_overlay_to(access, &mut |view, paint| {
@@ -385,21 +345,27 @@ struct Request<'a> {
     deferred: bool,
     /// The frame that keeps the previous receipt counts against the new plan.
     staged: usize,
-    history: Raw,
+    history: *mut History,
 }
 
-/// One prepared toolbar on its way to the panel.
-struct Frame(Raw);
-impl Drop for Frame {
-    fn drop(&mut self) {
-        unsafe { xp_native_toolbar_prepare(Prepare::Drop, self.0) };
+/// The recorded layers move into the update when they are complete.
+struct Staged(Box<Layers>);
+impl Staged {
+    fn new() -> Option<Self> {
+        unsafe {
+            allocate(|out: *mut Layers| {
+                out.write(Layers {
+                    page: ptr::null_mut(),
+                    overlay: None,
+                });
+            })
+        }
+        .map(Self)
     }
 }
-/// The native frame owns the layers.
-struct Staged(*mut Layers);
-impl AsMut<Option<alloc::boxed::Box<Plan>>> for Staged {
-    fn as_mut(&mut self) -> &mut Option<alloc::boxed::Box<Plan>> {
-        unsafe { &mut (*self.0).overlay }
+impl AsMut<Option<Box<Plan>>> for Staged {
+    fn as_mut(&mut self) -> &mut Option<Box<Plan>> {
+        &mut self.0.overlay
     }
 }
 
@@ -407,30 +373,10 @@ impl Frame {
     /// The scene and its labels are borrowed for this call only.
     #[inline(never)]
     unsafe fn prepare(request: &Request<'_>, view: &SceneView, paint: &Paint) -> Option<Self> {
-        let direct = request.reader.leaves.query(Query::DirectToolbar) != 0;
-        let mut open = Open {
-            scene: if direct { ptr::null() } else { view },
-            deferred: request.deferred,
-            frame: ptr::null_mut(),
-            layers: ptr::null_mut(),
-        };
-        if !prepare(Prepare::Open, &mut open) {
-            return None;
-        }
-        let frame = Self(open.frame);
-        let ready = if direct {
-            let source = record(request, view, paint, open.layers)?;
-            prepare(
-                Prepare::Direct,
-                &mut Direct {
-                    frame: frame.0,
-                    owner: request.reader,
-                    page: request.page,
-                    source,
-                    history: request.history,
-                    popup: request.popup,
-                },
-            )
+        let mut frame = Self::new(request.deferred)?;
+        let ready = if request.reader.leaves.query(Query::DirectToolbar) != 0 {
+            let (layers, source) = record(request, view, paint)?;
+            frame.direct(layers, source, request.history)
         } else {
             let loan = Loan::new(paint);
             let scene = list::Scene {
@@ -440,34 +386,35 @@ impl Frame {
             };
             let receipt =
                 list::Receipt::save(scene, |h| loan.text(h), request.reader, request.popup);
-            prepare(
-                Prepare::List,
-                &mut List {
-                    frame: frame.0,
-                    owner: request.reader,
-                    page: request.page,
-                    scene: view,
-                    paint,
-                    popup: request.popup,
-                    labels: request.labels.map_or(ptr::null(), ptr::from_ref),
-                    history: request.history,
-                    receipt: receipt.unwrap_or(ptr::null_mut()),
-                    replay: list::xp_toolbar_list_replay,
-                },
-            )
+            frame.list(&mut List {
+                frame: ptr::null_mut(),
+                page: request.page,
+                scene: view,
+                paint,
+                popup: request.popup,
+                labels: request.labels.map_or(ptr::null(), ptr::from_ref),
+                history: request.history,
+                receipt: receipt.unwrap_or(ptr::null_mut()),
+                replay: list::xp_toolbar_list_replay,
+            })
         };
-        ready.then_some(frame)
-    }
-
-    /// True after a complete toolbar. The panel may keep the frame until its baseline is written.
-    unsafe fn release(self, previous: *const recipe::Source) -> bool {
-        xp_native_toolbar_release(core::mem::ManuallyDrop::new(self).0, previous)
+        if !ready {
+            return None;
+        }
+        frame.ready(
+            request.reader,
+            ptr::NonNull::new(request.page)?,
+            request.popup,
+        );
+        Some(frame)
     }
 }
 
+/// The heap block of one update.
+const UPDATE: usize = 280;
 /// Heap that the direct toolbar holds beside its plan: the update and the layers, each with
 /// its header. These numbers decide which plans are refused.
-const BUDGET: usize = 24 * 1024 - 280 - 8 - 16;
+const BUDGET: usize = 24 * 1024 - UPDATE - 8 - 16;
 
 /// The labels of the scene that is being painted.
 struct Live<'a>(Loan<'a>);
@@ -491,12 +438,11 @@ unsafe fn record(
     request: &Request<'_>,
     view: &SceneView,
     paint: &Paint,
-    layers: *mut Layers,
-) -> Option<*const recipe::Source> {
+) -> Option<(Box<Layers>, *const recipe::Source)> {
     let loan = Loan::new(paint);
     let actions = request.labels.map(Actions::from);
-    let (_, receipt) = recipe::prepare(
-        &mut Device::new(Some(Staged(layers))),
+    let (Staged(mut layers), receipt) = recipe::prepare(
+        &mut Device::new(Staged::new),
         recipe::Arena {
             commands: view.commands.cast_mut(),
             count: view.command_count,
@@ -514,8 +460,8 @@ unsafe fn record(
         request.staged,
         || (*request.page).toolbar_image_state(),
     )?;
-    (*layers).page = request.page.cast();
-    Some(ptr::addr_of!((*receipt.as_ptr()).source))
+    layers.page = request.page;
+    Some((layers, ptr::addr_of!((*receipt.as_ptr()).source)))
 }
 
 /// The dialog the reader has open now, or null.

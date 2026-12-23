@@ -144,9 +144,9 @@ extern "C" fn test_owner_bytes(frame: bool) -> usize {
         *(definition(popup, "pub(super) unsafe fn " + name + "(") for name in ("label_bounds", "record_label"))]))
     pages = (app / "epub/render/pages.rs").read_text()
     (work / "strip.rs").write_text("\n".join([
-        "pub(super) const ROWS: usize = 80;", between(pages, "pub(super) struct Strip(", "impl Strip {"),
+        "pub(super) const ROWS: usize = 80;", between(pages, "pub(in crate::app::epub) struct Strip(", "impl Strip {"),
         definition(pages, "impl Strip {"), definition(pages, "impl Drop for Strip {")]))
-    assert "pub(super) const ROWS: usize = 80;" in pages
+    assert "pub(in crate::app::epub) const ROWS: usize = 80;" in pages
     resources = (app / "epub/render_resources.rs").read_text()
     (work / "labels.rs").write_text("#[derive(Clone, Copy, Default)]\n#[repr(C)]\n" +
                                     definition(resources, "pub(super) struct ActionLabels {"))

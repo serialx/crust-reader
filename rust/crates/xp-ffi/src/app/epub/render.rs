@@ -1048,12 +1048,6 @@ mod replay {
         add_references(page, 1);
     }
 
-    // The native sleep bridge keeps the page of a pending toolbar.
-    #[no_mangle]
-    unsafe extern "C" fn xp_epub_retain_page(page: &FrozenPage) {
-        retain(page);
-    }
-
     #[no_mangle]
     pub(in crate::app::epub) unsafe extern "C" fn xp_epub_release_page(page: *mut FrozenPage) {
         if add_references(&*page, 1u32.wrapping_neg()) == 1 {

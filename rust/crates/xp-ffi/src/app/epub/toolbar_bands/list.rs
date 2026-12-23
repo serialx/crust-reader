@@ -144,6 +144,10 @@ impl Receipt {
         Some(receipt)
     }
 
+    pub(super) fn reader(&self) -> *const EpubSession {
+        self.reader
+    }
+
     #[inline(never)]
     unsafe fn capture(&self, repeat: bool) -> Option<DetachedRows> {
         let root = xp_epub_page_actions(&*self.reader, None)?;
@@ -181,7 +185,7 @@ pub(super) unsafe extern "C" fn xp_toolbar_list_replay(
     if !receipt.dialog.is_null() && open_dialog(&*receipt.reader) != receipt.dialog {
         return false;
     }
-    if visit.is_some() && out.is_null() && super::borrow_pending(raw, visit, context) {
+    if visit.is_some() && out.is_null() && super::pending::borrow(raw, visit, context) {
         return true;
     }
     match receipt.capture(repeat) {

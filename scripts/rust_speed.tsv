@@ -133,7 +133,7 @@ xp-core/src/utf8.rs	0.4507309	0.9807893	0.1193158	0		pub fn next(bytes: &[u8], p
 xp-core/src/utf8.rs	0.4684685	0.3198219	0.07047312	0		pub fn compose_in_place(bytes: &mut [u8]) -> usize {
 xp-core/src/xml.rs	0.2672154	0.2635157	0.09238084	0		fn scan_token(&mut self) -> Result<bool, (u32, usize)> {
 xp-core/src/xml.rs	0.4230608	0.4098127	0.1292128	0		pub fn next(&mut self) -> Event<'_> {
-xp-ffi/src/app/column_damage.rs	0.7370465	0.4312846	0.3835751	0		unsafe extern "C" fn xp_app_column_damage(
+xp-ffi/src/app/column_damage.rs	0.7370465	0.4312846	0.3835751	0		pub(super) unsafe extern "C" fn xp_app_column_damage(
 xp-ffi/src/app/driver.rs	0.1672459	0.1427985	0.1595126	0		fn iteration(app: &App, state: &mut State) {
 xp-ffi/src/app/driver.rs	0.2156959	0.1633734	0.215119	0		pub(super) fn run(app: &App) {
 xp-ffi/src/app/epub/children/definition_bands.rs	2.939828	2.831765	0	0		unsafe fn freeze_title(

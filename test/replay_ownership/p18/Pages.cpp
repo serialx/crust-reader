@@ -30,7 +30,7 @@ struct ResidentImageFrame {
   static bool replayWhite(void*, PresentationSource::Use, void*, DetachedRows*, bool);
 };
 
-// One section stands for the interrupt mask that Rust and the native toolbar node share on the device.
+// One section stands for the interrupt mask that all page operations share on the device.
 std::mutex section;
 extern "C" void test_lock() { section.lock(); }
 extern "C" void test_unlock() { section.unlock(); }
@@ -60,7 +60,7 @@ extern "C" bool xp_native_reader_source(void*, uint8_t operation) {
 }
 
 extern "C" {
-void xp_epub_retain_page(const XpFrozenEpubPage*);
+void xp_epub_sleep_begin();
 void xp_epub_release_page(XpFrozenEpubPage*);
 bool xp_epub_page_replay(void*, PresentationSource::Use, void*, DetachedRows*, bool);
 bool test_ensure(Reader&);
@@ -68,6 +68,10 @@ bool test_publish(Reader&);
 void test_close(Reader&);
 XpFrozenEpubPage* test_borrow(const Reader*);
 XpFrozenEpubPage* test_shown(const Reader&);
+void* test_open(const Reader&, XpFrozenEpubPage*);
+void test_leave(void*);
+// The page of the pending toolbar on the panel, or null.
+extern XpFrozenEpubPage* test_pending;
 void test_fingerprints(uint32_t layout, uint32_t count);
 }
 #include "native.inc"
@@ -318,9 +322,12 @@ void sleep() {
   assert(live == 1);
   // The pending toolbar retains its page before any consumer. Exit drops an untaken reference.
   assert(detach(reader, rows, false));
-  registry().sleeping = true;
-  registry().rememberSleepPage(registry().first ? test_borrow(&reader) : nullptr);
-  xp_epub_release_page(registry().sleep.page);
+  test_pending = test_shown(reader);
+  xp_epub_sleep_begin();
+  assert(registry().sleeping && registry().sleep.page == test_pending && test_pending->references == 2);
+  test_pending = nullptr;
+  xp_epub_sleep_begin();
+  assert(registry().sleep.page && registry().sleep.page->references == 2);
   open.close();
   assert(live == 3);
   rows.reset();
@@ -334,21 +341,20 @@ void toolbarNode() {
   assert(detach(reader, before, false));
   auto* page = test_borrow(&reader);
   {
-    // Native and Rust nodes share one list. Drop them out of order.
-    std::optional<OpenReaderPage> node(std::in_place);
-    node->record(&reader, page);
+    // A pending toolbar shares the page of detached rows. Drop them out of order.
+    void* node = test_open(reader, page);
     reader.page = 8;
     assert(detach(reader, after, true) && reader.freezes == 1);
     before.reset();
-    node.reset();
+    test_leave(node);
     expect(after, 7);
-    node.emplace();
-    node->record(&reader, page);
+    node = test_open(reader, page);
     after.reset();
     assert(test_borrow(nullptr) == page);
     xp_epub_release_page(page);
     test_publish(reader);
     assert(!test_borrow(nullptr));
+    test_leave(node);
   }
   xp_epub_release_page(page);
   open.close();

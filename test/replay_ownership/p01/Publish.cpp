@@ -158,18 +158,6 @@ struct WifiBands : SimpleBands {
 };
 #define LOG_INF(...) ((void)0)
 
-struct ToolbarUpdate {
-  const Source* presentation;
-  unsigned references = 1;
-  static ToolbarUpdate* pending();
-  void drop() {
-    assert(references);
-    --references;
-  }
-  bool paintRows(uint8_t*, int, int) { return references != 0; }
-};
-static ToolbarUpdate* pendingPage;
-ToolbarUpdate* ToolbarUpdate::pending() { return pendingPage; }
 struct ListBandPresentation {
   struct Receipt {
     Source source;
@@ -458,18 +446,6 @@ static void identity(bool rust) {
     publish(&renderer, nullptr);
   }
   wifiReplay();
-  ToolbarUpdate page{&first};
-  pendingPage = &page;
-  auto settle = [](void* raw, PresentationRows& rows) {
-    auto* page = static_cast<ToolbarUpdate*>(raw);
-    assert(page->references == 2);
-    page->drop();
-    pendingPage = nullptr;
-    uint8_t dst[99]{};
-    assert(rows.paintRows(dst, 0, 1));
-  };
-  assert(!borrowPendingToolbar(second, settle, &page));
-  assert(borrowPendingToolbar(first, settle, &page) && !page.references);
 }
 
 static void navigation(bool rust) {

@@ -289,7 +289,7 @@ static bool run() {
       f->homeWindow(&receipt);
     } else if (mode == "direct") {
       XpUiPlan toolbar{42};
-      f->listWindow(Screen::Toolbar, &receipt, &toolbar);
+      f->setWindow(Screen::Toolbar, &receipt, &toolbar);
     } else if (mode == "actions" || mode == "dialog" || mode == "raster") {
       auto actions = makeFrame();
       Popup labels[2]{};

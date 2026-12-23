@@ -22,7 +22,7 @@ class ReplayBudgets(unittest.TestCase):
         option = [owners.TEXT_POPUP, owners.OPTION]
         self.rows = [
             dict(task="render", prefix=section, total=5888, targets={"xp_splash_replay": dict(total=5888)}),
-            dict(task="render", prefix=option, total=7632, targets={"xp_text_settings_replay": dict(total=7632)}),
+            dict(task="render", prefix=option, total=6800, targets={"xp_text_settings_replay": dict(total=6800)}),
         ]
 
     def test_each_ceiling_rejects_one_more_frame(self):
@@ -90,9 +90,9 @@ class ReplayBudgets(unittest.TestCase):
 
     def test_combined_routes_keep_their_named_limits(self):
         """One join has a ceiling. The keyboard and the BMP log keep the limits of rulings 205 and 206."""
-        self.assertEqual(budgets.COMBINED, {"d1-transfer-nonselection-noop": 8672})
+        self.assertEqual(budgets.COMBINED, {"d1-transfer-nonselection-noop": 8032})
         keyboard, overrun = sorted(KEYBOARD)[0], sorted(OVERRUN)[0]
-        for name, task, limit in (("d1-transfer-nonselection-noop", "loop", 8672), (keyboard, "render", 6656),
+        for name, task, limit in (("d1-transfer-nonselection-noop", "loop", 8032), (keyboard, "render", 6656),
                                   (overrun, "loop", 8384), ("d1-transfer-child-exit", "loop", 8512)):
             for total, failed in ((limit, []), (limit + 16, [("combined/" + name, limit + 16, limit)])):
                 with self.subTest(name=name, total=total):
@@ -100,9 +100,10 @@ class ReplayBudgets(unittest.TestCase):
                     self.assertEqual(budgets.combined_budgets({name: 0}, [row], budgets.ALL), failed)
 
     def test_a_named_alias_is_charged_once(self):
-        row = dict(self.rows[1], total=7632)
-        self.assertEqual(budgets.combined_budgets({"native-textsettings-reject": 0}, [row], budgets.ALL), [])
-        self.assertEqual(budgets.combined_budgets({"other": 0}, [row], budgets.ALL), [("combined/other", 7632, 7360)])
+        row = dict(self.rows[1], total=6800)
+        ordinary = dict(budgets.ALL, render=6784)
+        self.assertEqual(budgets.combined_budgets({"native-textsettings-reject": 0}, [row], ordinary), [])
+        self.assertEqual(budgets.combined_budgets({"other": 0}, [row], ordinary), [("combined/other", 6800, 6784)])
 
     def test_each_named_bound_records_its_condition(self):
         names = {"loop/" + n for n in budgets.LOOP} | {"render/" + n for n in budgets.RENDER}
@@ -135,35 +136,35 @@ class ReplayBudgets(unittest.TestCase):
 
 
 class JoinedReplayBudgets(unittest.TestCase):
-    # Linked X3 maxima of the corrected audit, 23 Dec 2026.
+    # Linked X3 maxima after the option popup frame cut, 23 Dec 2026.
     cases = (
-        ("loop", budgets.WIFI_POLL, "xp_menu_replay", "", 8640),
-        ("loop", budgets.WIFI_POLL, "xp_update_replay", "", 8528),
-        ("render", budgets.SETTINGS_OPTION, "xp_recorded_list_replay", "", 7328),
-        ("loop", budgets.WIFI_POLL, "xp_transfer_replay", "", 8560),
-        ("loop", budgets.WIFI_POLL, "xp_catalog_replay", "", 8672),
-        ("loop", budgets.WIFI_POLL, "xp_hub_replay", "", 8720),
-        ("loop", budgets.WIFI_POLL, "xp_ko_settings_replay", "", 8672),
-        ("loop", budgets.WIFI_POLL, "xp_manual_sync_replay", "", 8720),
-        ("loop", budgets.WIFI_POLL, "xp_opds_replay", "", 8720),
-        ("loop", budgets.WIFI_POLL, "xp_plugin_catalog_replay", "", 8736),
+        ("loop", budgets.WIFI_POLL, "xp_menu_replay", "", 8048),
+        ("loop", budgets.WIFI_POLL, "xp_update_replay", "", 7888),
+        ("render", budgets.SETTINGS_OPTION, "xp_recorded_list_replay", "", 6448),
+        ("loop", budgets.WIFI_POLL, "xp_transfer_replay", "", 7952),
+        ("loop", budgets.WIFI_POLL, "xp_catalog_replay", "", 8016),
+        ("loop", budgets.WIFI_POLL, "xp_hub_replay", "", 8128),
+        ("loop", budgets.WIFI_POLL, "xp_ko_settings_replay", "", 8016),
+        ("loop", budgets.WIFI_POLL, "xp_manual_sync_replay", "", 8064),
+        ("loop", budgets.WIFI_POLL, "xp_opds_replay", "", 8128),
+        ("loop", budgets.WIFI_POLL, "xp_plugin_catalog_replay", "", 8144),
     ) + tuple(
         (task, prefix, target, name[len(target):], peak)
         for ((task, prefix, target), name), peak in zip(budgets.JOINED.items(), (
             # Transfer return and exit, in the order in replay_paths.py.
-            8320, 8304, 8320, 8336, 8320, 8304, 8336, 8320, 8368, 8288, 8352, 8336,
-            8400, 8320, 8384, 8304, 8368, 8288, 8720, 8368, 8288, 8352, 8336, 8688,
-            8576, 8544, 8288, 8320, 8304, 8288, 8640, 8288, 8608, 8288, 8608, 8576,
-            8288, 8320, 8304, 8288, 8640, 8288, 8608, 8288,
+            7712, 7696, 7712, 7728, 7712, 7696, 7728, 7712, 7760, 7680, 7744, 7728,
+            7792, 7712, 7776, 7696, 7760, 7680, 8112, 7760, 7680, 7744, 7728, 8080,
+            7968, 7936, 7680, 7712, 7696, 7680, 8032, 7680, 8000, 7680, 8000, 7968,
+            7680, 7712, 7696, 7680, 8032, 7680, 8000, 7680,
             # Manual sync, Home covers, Editor return and option popups.
-            8752, 8608, 8672, 8640, 8672,
-            7584, 7504, 7744, 7664, 7600, 7760, 7616,
-            8288, 8288, 8304, 7536, 7520,
+            8096, 7952, 8016, 7984, 8016,
+            6944, 6864, 7104, 7024, 6816, 6976, 6672,
+            7696, 7696, 7712, 6736, 6720,
         ), strict=True)
     )
 
     def test_transfer_aliases_charge_only_the_named_continuation(self):
-        for label, peak in (("d1-transfer-nonselection-noop", 8640), ("d1-transfer-child-exit", 8288)):
+        for label, peak in (("d1-transfer-nonselection-noop", 8032), ("d1-transfer-child-exit", 7680)):
             target = "xp_transfer_replay"
             row, = [r for r in self.rows if budgets.replay_route(r, target) == target + "/" + label]
             row = dict(row, total=peak)

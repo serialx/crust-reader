@@ -1295,18 +1295,6 @@
       "freeink::ui::GfxRendererTarget::measureText(unsigned short, char const*, freeink::ui::TextStyle) const"
     ]
   },
-  "freeink::ui::layoutText<freeink::ui::optionDialog<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::OptionDialogProps const&)::{lambda(char const*, freeink::ui::Rect)#1}>(freeink::ui::DrawTarget const&, freeink::ui::Rect, char const*, freeink::ui::TextStyle, freeink::ui::optionDialog<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::OptionDialogProps const&)::{lambda(char const*, freeink::ui::Rect)#1}&&)::{lambda(char const*, unsigned short, bool)#1}::operator()(char const*, unsigned short, bool) const": {
-    "source": "src/activities/network/NetworkUiBinding.cpp:14",
-    "targets": [
-      "freeink::ui::GfxRendererTarget::text(freeink::ui::Rect, char const*, freeink::ui::TextStyle)"
-    ]
-  },
-  "freeink::ui::layoutText<freeink::ui::optionDialog<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::OptionDialogProps const&)::{lambda(char const*, freeink::ui::Rect)#2}>(freeink::ui::DrawTarget const&, freeink::ui::Rect, char const*, freeink::ui::TextStyle, freeink::ui::optionDialog<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::OptionDialogProps const&)::{lambda(char const*, freeink::ui::Rect)#2}&&)::{lambda(char const*, unsigned short, bool)#1}::operator()(char const*, unsigned short, bool) const": {
-    "source": "src/activities/network/NetworkUiBinding.cpp:14",
-    "targets": [
-      "freeink::ui::GfxRendererTarget::text(freeink::ui::Rect, char const*, freeink::ui::TextStyle)"
-    ]
-  },
   "freezeListLeaf(GfxRenderer&, ListBandPresentation&, XpUiCommand const&, XpUiRect, SleepListLeaf const&)": {
     "source": "src/components/MenuPresentation.cpp:41",
     "targets": [
@@ -1369,12 +1357,6 @@
     "targets": [
       "ActivityManager::renderTaskTrampoline(void*)",
       "loopTask(void*)"
-    ]
-  },
-  "void freeink::ui::button<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::ButtonProps const&)": {
-    "source": "freeink-sdk/libs/ui/FreeInkUI/include/components/controls/button.h:58",
-    "targets": [
-      "freeink::ui::GfxRendererTarget::text(freeink::ui::Rect, char const*, freeink::ui::TextStyle)"
     ]
   },
   "void freeink::ui::header<24u>(freeink::ui::Frame<24u>&, freeink::ui::Rect, freeink::ui::HeaderProps const&)": {
@@ -2121,6 +2103,18 @@
     "source": "rust/crates/xp-ffi/src/app/epub/children/toolbar_view.rs:332",
     "targets": [
       "<xp_ffi::app::epub::EpubSession>::render_overlay::{closure#0}"
+    ]
+  },
+  "void option_dialog::paint<17u, OptionPopup::paintContent<true, OptionPopup, 17u>(GfxRenderer const&, int, OptionPopup const&, freeink::ui::InteractionBuffer<17u>&, OptionPopup const*)::{lambda(int)#1}>(freeink::ui::Frame<17u>&, freeink::ui::Rect, option_dialog::Dialog const&, int, int, int, unsigned short, OptionPopup::paintContent<true, OptionPopup, 17u>(GfxRenderer const&, int, OptionPopup const&, freeink::ui::InteractionBuffer<17u>&, OptionPopup const*)::{lambda(int)#1} const&)": {
+    "source": "src/components/OptionDialogPaint.h:126",
+    "targets": [
+      "RecordingUiTarget::text(freeink::ui::Rect, char const*, freeink::ui::TextStyle)"
+    ]
+  },
+  "void freeink::ui::layoutText<option_dialog::paintLines(freeink::ui::DrawTarget&, freeink::ui::Rect, char const*, freeink::ui::TextStyle)::{lambda(char const*, freeink::ui::Rect)#1}>(freeink::ui::DrawTarget const&, freeink::ui::Rect, char const*, freeink::ui::TextStyle, option_dialog::paintLines(freeink::ui::DrawTarget&, freeink::ui::Rect, char const*, freeink::ui::TextStyle)::{lambda(char const*, freeink::ui::Rect)#1}&&)": {
+    "source": "src/components/OptionDialogPaint.h:73",
+    "targets": [
+      "RecordingUiTarget::text(freeink::ui::Rect, char const*, freeink::ui::TextStyle)"
     ]
   }
 }

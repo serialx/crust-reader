@@ -139,6 +139,48 @@ def sd_callbacks(dwarf, sites, prepare, fetch):
     return found
 
 
+DIALOG = "src/components/OptionDialogPaint.h"
+SITE = re.compile(r"^.*\bjalr\s+(?!ra\b)\w+$", re.M)
+
+
+def route_dialog(steps, at, by_name, blocks, att, proof, label, instruction_edge):
+    """Replace the SDK's dialog and button below a frozen popup.
+
+    option_dialog draws both. Its labels go straight to the target, its title
+    and headline through layoutText. The frozen popup lends the recording
+    target, which forwards each text to the renderer's target.
+    """
+    sdk = steps[at+1]
+    wrapped = sdk.startswith("void freeink::ui::layoutText<freeink::ui::optionDialog<17u>")
+    if not wrapped and not sdk.startswith("void freeink::ui::button<17u>("):
+        return
+    text = "freeink::ui::GfxRendererTarget::text(freeink::ui::Rect, char const*, freeink::ui::TextStyle)"
+    recorded = text.replace("freeink::ui::GfxRendererTarget", "RecordingUiTarget")
+    end = steps.index(text, at)
+    assert end == at + 2 + wrapped, steps[at:end+1]
+
+    def one(prefix):
+        found, = [n for n in by_name if n.startswith(prefix)]
+        return found
+
+    paint = one("void option_dialog::paint<17u, OptionPopup::paintContent<true, OptionPopup, 17u>")
+    path = [steps[at], paint]
+    if wrapped:
+        # LTO may keep or inline the lambda that advances past the drawn lines.
+        lines = one("option_dialog::paintLines(")
+        if f"<{lines}>" not in blocks[paint]:
+            path.append(one("option_dialog::paint<17u, OptionPopup::paintContent<true, OptionPopup, 17u>"))
+        path += [lines, one("void freeink::ui::layoutText<option_dialog::paintLines(")]
+    proof.setdefault("option dialog", {})[label] = [
+        instruction_edge(a, b) for a, b in [*zip(path, path[1:]), (recorded, text)]]
+    sites = SITE.findall(blocks[path[-1]])
+    assert sites, path[-1]
+    edge = dict(caller=path[-1], callee=recorded, kind="virtual text of the lent target", source=DIALOG, mechanism=sites)
+    if edge not in att["edges"]:
+        att["edges"].append(edge)
+    steps[at:end] = [*path, recorded]
+
+
 def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction_edge, options):
     # Resolve the actual physical frame and preserve the source-selected native transition binding.
     install = "<xp_ui::app::Application<xp_ffi::app::Owner>>::install::<xp_ffi::app::App>"
@@ -583,6 +625,8 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
         else:
             steps[i-1:i+1] = ["<xp_ffi::app::epub::EpubSession>::present_list_popup",
                               "OptionPopup::paintFrozen(GfxRenderer&, int) const", helper]
+        if helper in steps:
+            route_dialog(steps, steps.index(helper), by_name, blocks, att, proof, name, instruction_edge)
     footnote = "<xp_ffi::app::epub::children::selection_owned::Footnote>::highlight"
     inst = footnote + "::<true>"
     log = "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"

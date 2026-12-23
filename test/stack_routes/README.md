@@ -214,47 +214,50 @@ text. The [physical reserve rule](../../.agents/rules/hardware-resources.md#link
 also requires 2,048 B free on the 16,384 B loop stack and 1,536 B free
 on the 10,240 B render stack, limiting physical render use to 8,704 B.
 
-**Little room is left.** These are the deepest routes without a name on the
-X3 `default` image of 23 Dec 2026:
+These are the deepest routes without a name on the X3 `default` image of
+23 Dec 2026, after the option popup got its own painter
+([OptionDialogPaint.h](../../src/components/OptionDialogPaint.h)):
 
 | Task and condition | Deepest route | Total | Room |
 | --- | --- | ---: | ---: |
-| Loop, all conditions | Plugin toast over the Wi-Fi picker with an option popup | 8,512 | 0 |
-| Loop, in memory | The same | 7,280 | 112 |
-| Render, all conditions | Row popup of the reader bookmark list | 7,216 | 144 |
-| Render, in memory | The same | 5,984 | 128 |
+| Loop, all conditions | Plugin toast over the Wi-Fi picker, and the keyboard rows below a popup before sleep | 7,840 | 672 |
+| Loop, in memory | The same | 6,608 | 784 |
+| Render, all conditions | Row popup of the reader bookmark list | 6,352 | 1,008 |
+| Render, in memory | Popup over an EPUB page | 5,536 | 576 |
 
-One more frame on the loop route fails the audit. Before you add a frame to
-the text painters, the font file open, the popup capture or the plugin toast,
-plan where the bytes come from.
+The first three now end in the header of the captured screen: the SDK's
+`header` has a frame of 1,424 B. Before you add a frame to the text painters,
+the font file open, the popup capture or the plugin toast, plan where the bytes
+come from.
 
-Routes above an ordinary limit have a named ceiling. Each ceiling is the
-measured value of its route on that image. **Before** is the ceiling from
+Some routes have a named ceiling, because they were above an ordinary limit
+before the option popup cut. Now all of them are below it. Their ceilings went
+down with them and still stop growth. Each ceiling is the measured value of its
+route on that image. **Before** is the ceiling from
 before the correction, when the audit missed the font file open. The last
 column is physical stack minus the named ceiling. All values are bytes.
 [bound-conditions.json](data/bound-conditions.json) names the condition of that
 value, and the report fails if the condition changes. In both checks a named
-route is compared with its ceiling only. The two splash ceilings are below the
-ordinary limit and still stop growth.
+route is compared with its ceiling only.
 
 | Task and route | Before | Ceiling | Physical margin |
 | --- | ---: | ---: | ---: |
 | Render, section popup over boot splash | 7,264 | 5,888 | 4,352 |
 | Render, direct section start over boot splash | 6,000 | 5,504 | 4,736 |
-| Render, Text Settings option popup | 6,352 | 7,632 | 2,608 |
-| Render, Text Settings option submission from a recorded Settings list | 5,984 | 7,328 | 2,912 |
-| Loop, Wi-Fi poll toast over Menu | 9,024 | 8,640 | 7,744 |
-| Loop, Wi-Fi poll toast over Update | 8,864 | 8,528 | 7,856 |
-| Loop, Wi-Fi poll toast over Transfer | 8,928 | 8,560 | 7,824 |
-| Loop, Wi-Fi poll toast over Catalog or KOReader settings | 8,992 | 8,672 | 7,712 |
-| Loop, Wi-Fi poll toast over Hub or OPDS | 9,104 | 8,720 | 7,664 |
-| Loop, Wi-Fi poll toast over manual sync | 9,040 | 8,720 | 7,664 |
-| Loop, Wi-Fi poll toast over plugin catalog | 9,120 | 8,736 | 7,648 |
-| Loop, Editor return over Hub or OPDS | 7,424 | 8,288 | 8,096 |
-| Loop, Editor return over plugin catalog | 7,440 | 8,304 | 8,080 |
-| Render, option popup over catalog screen | 6,272 | 7,536 | 2,704 |
-| Render, option popup over KOReader settings editor | 6,256 | 7,520 | 2,720 |
-| Loop, joined total of `d1-transfer-nonselection-noop` | — | 8,672 | 7,712 |
+| Render, Text Settings option popup | 6,352 | 6,800 | 3,440 |
+| Render, Text Settings option submission from a recorded Settings list | 5,984 | 6,448 | 3,792 |
+| Loop, Wi-Fi poll toast over Menu | 9,024 | 8,048 | 8,336 |
+| Loop, Wi-Fi poll toast over Update | 8,864 | 7,888 | 8,496 |
+| Loop, Wi-Fi poll toast over Transfer | 8,928 | 7,952 | 8,432 |
+| Loop, Wi-Fi poll toast over Catalog or KOReader settings | 8,992 | 8,016 | 8,368 |
+| Loop, Wi-Fi poll toast over Hub or OPDS | 9,104 | 8,128 | 8,256 |
+| Loop, Wi-Fi poll toast over manual sync | 9,040 | 8,064 | 8,320 |
+| Loop, Wi-Fi poll toast over plugin catalog | 9,120 | 8,144 | 8,240 |
+| Loop, Editor return over Hub or OPDS | 7,424 | 7,696 | 8,688 |
+| Loop, Editor return over plugin catalog | 7,440 | 7,712 | 8,672 |
+| Render, option popup over catalog screen | 6,272 | 6,736 | 3,504 |
+| Render, option popup over KOReader settings editor | 6,256 | 6,720 | 3,520 |
+| Loop, joined total of `d1-transfer-nonselection-noop` | — | 8,032 | 8,352 |
 
 All ceilings are permanent no-growth exceptions in [budgets.py](budgets.py).
 The joined replay paths approved on 23 Dec 2026 match the full ordered
@@ -274,14 +277,14 @@ largest value in a row applies only to the path that measured it.
 
 | Task and group | Paths | Ceiling range | Least physical margin |
 | --- | ---: | ---: | ---: |
-| Loop, Transfer return or exit through failure, restart or join toast | 44 | 8,288–8,720 | 7,664 |
-| Loop, manual sync joined | 5 | 8,608–8,752 | 7,632 |
-| Render, Home cover loading through draw, progress or restore | 7 | 7,504–7,760 | 2,480 |
+| Loop, Transfer return or exit through failure, restart or join toast | 44 | 7,680–8,112 | 8,272 |
+| Loop, manual sync joined | 5 | 7,952–8,096 | 8,288 |
+| Render, Home cover loading through draw, progress or restore | 7 | 6,672–7,104 | 3,136 |
 
 The Transfer toast in the first table and the 44 return or exit paths
 give 45 separate Transfer ceilings. The inherited labels
-`d1-transfer-nonselection-noop` (8,640 B) and `d1-transfer-child-exit`
-(8,288 B) share only their exact Transfer continuations. Their original
+`d1-transfer-nonselection-noop` (8,032 B) and `d1-transfer-child-exit`
+(7,680 B) share only their exact Transfer continuations. Their original
 prefixes still pass the recorded route gate. Only routes present in the image
 appear in the report.
 

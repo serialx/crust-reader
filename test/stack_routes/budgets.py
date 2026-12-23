@@ -40,7 +40,7 @@ CONDITIONS = json.loads((Path(__file__).parent / "data/bound-conditions.json").r
 
 # A recorded route joined to a stored replay. Its first part keeps the recorded
 # total and the growth check. This one join is above the ordinary limit.
-COMBINED = {"d1-transfer-nonselection-noop": 8672}
+COMBINED = {"d1-transfer-nonselection-noop": 8032}
 
 
 def condition(chain):
@@ -56,15 +56,15 @@ def condition(chain):
 # the drain has unwound, but the poll prefix still keeps these above 8512 B.
 # No other loop toast needs a ceiling here. See JOINED for the other joins.
 LOOP = {
-    "xp_menu_replay": 8640,
-    "xp_update_replay": 8528,
-    "xp_transfer_replay": 8560,
-    "xp_catalog_replay": 8672,
-    "xp_hub_replay": 8720,
-    "xp_ko_settings_replay": 8672,
-    "xp_manual_sync_replay": 8720,
-    "xp_opds_replay": 8720,
-    "xp_plugin_catalog_replay": 8736,
+    "xp_menu_replay": 8048,
+    "xp_update_replay": 7888,
+    "xp_transfer_replay": 7952,
+    "xp_catalog_replay": 8016,
+    "xp_hub_replay": 8128,
+    "xp_ko_settings_replay": 8016,
+    "xp_manual_sync_replay": 8064,
+    "xp_opds_replay": 8128,
+    "xp_plugin_catalog_replay": 8144,
 }
 WIFI_TOAST = frozenset(LOOP)
 
@@ -78,8 +78,8 @@ STARTUP = "xp_splash_replay/section-start"
 RENDER = {
     "xp_splash_replay": 5888,
     STARTUP: 5504,
-    "xp_text_settings_replay": 7632,
-    "xp_recorded_list_replay": 7328,
+    "xp_text_settings_replay": 6800,
+    "xp_recorded_list_replay": 6448,
 }
 ALIASES = {
     "xp_splash_replay": "section-open-render-prefix",

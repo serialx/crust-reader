@@ -646,33 +646,6 @@
     ]
   ],
   [
-    "void OptionPopup::paintContent<true, OptionPopup, 17u>(GfxRenderer const&, int, OptionPopup const&, freeink::ui::InteractionBuffer<17u>&, OptionPopup const*)",
-    "void freeink::ui::layoutText<freeink::ui::optionDialog<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::OptionDialogProps const&)::{lambda(char const*, freeink::ui::Rect)#1}>(freeink::ui::DrawTarget const&, freeink::ui::Rect, char const*, freeink::ui::TextStyle, freeink::ui::optionDialog<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::OptionDialogProps const&)::{lambda(char const*, freeink::ui::Rect)#1}&&)",
-    [
-      [
-        "freeink::ui::Rect freeink::ui::optionDialog<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::OptionDialogProps const&)"
-      ]
-    ]
-  ],
-  [
-    "void OptionPopup::paintContent<true, OptionPopup, 17u>(GfxRenderer const&, int, OptionPopup const&, freeink::ui::InteractionBuffer<17u>&, OptionPopup const*)",
-    "void freeink::ui::layoutText<freeink::ui::optionDialog<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::OptionDialogProps const&)::{lambda(char const*, freeink::ui::Rect)#2}>(freeink::ui::DrawTarget const&, freeink::ui::Rect, char const*, freeink::ui::TextStyle, freeink::ui::optionDialog<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::OptionDialogProps const&)::{lambda(char const*, freeink::ui::Rect)#2}&&)",
-    [
-      [
-        "freeink::ui::Rect freeink::ui::optionDialog<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::OptionDialogProps const&)"
-      ]
-    ]
-  ],
-  [
-    "void OptionPopup::paintContent<true, OptionPopup, 17u>(GfxRenderer const&, int, OptionPopup const&, freeink::ui::InteractionBuffer<17u>&, OptionPopup const*)",
-    "void freeink::ui::button<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::ButtonProps const&)",
-    [
-      [
-        "freeink::ui::Rect freeink::ui::optionDialog<17u>(freeink::ui::Frame<17u>&, freeink::ui::Rect, freeink::ui::OptionDialogProps const&)"
-      ]
-    ]
-  ],
-  [
     "xp_clippings_p17_p18_delete_for_path",
     "<xp_ffi::app::clippings_native::Native as xp_ffi::app::clippings::io::Io>::log",
     [

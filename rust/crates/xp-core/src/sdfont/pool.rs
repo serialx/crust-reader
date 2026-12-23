@@ -1433,6 +1433,83 @@ impl Cache {
     ) -> i32 {
         self.prewarm_input(PrewarmInput::Span(text), mask, metadata, kern, accumulate)
     }
+    /// Write the sorted code points of the request, with the ligatures they can
+    /// form, and return their count. Out of line: the text walk must not stay on
+    /// the stack while a style opens its font file. The buffer holds PAGE_LIMIT.
+    #[inline(never)]
+    unsafe fn codepoints(
+        &mut self,
+        input: &PrewarmInput<'_>,
+        p: *mut u32,
+        budget: usize,
+        mask: u8,
+        ligatures: bool,
+    ) -> usize {
+        let io = unsafe { &*self.services };
+        let mut count = 0;
+        let mut compacted = false;
+        for i in 0..input.count() {
+            let text = unsafe { input.text(i) };
+            let mut at = 0;
+            while count < budget {
+                let Some(cp) = crate::utf8::next(text, &mut at) else {
+                    break;
+                };
+                if crate::textm::shaping::position(cp) {
+                    continue;
+                }
+                if !compacted || !unsafe { table(p, count) }.contains(&cp) {
+                    unsafe { p.add(count).write(cp) };
+                    count += 1;
+                }
+                if count == budget && !compacted {
+                    count = sort_unique(unsafe { slice::from_raw_parts_mut(p, count) });
+                    compacted = true;
+                }
+            }
+            if count == budget {
+                break;
+            }
+        }
+        if !compacted {
+            count = sort_unique(unsafe { slice::from_raw_parts_mut(p, count) });
+        }
+        let sorted = count;
+        if count < PAGE_LIMIT && !unsafe { table(p, count) }.contains(&0xfffd) {
+            unsafe { p.add(count).write(0xfffd) };
+            count += 1;
+        }
+        if ligatures {
+            for style in 0..4 {
+                if mask & (1 << style) == 0 || !unsafe { self.has(style) } {
+                    continue;
+                }
+                let s = unsafe { &mut *self.resident(style) };
+                unsafe { s.load_ligatures(io) };
+                for pair in
+                    unsafe { table(s.ligature_pairs, usize::from(s.header.ligature_pair_count)) }
+                {
+                    if count >= PAGE_LIMIT {
+                        break;
+                    }
+                    let cp = pair.ligature_cp;
+                    let values = unsafe { table(p, count) };
+                    if values.contains(&(pair.pair >> 16))
+                        && values.contains(&(pair.pair & 65535))
+                        && !values.contains(&cp)
+                    {
+                        unsafe { p.add(count).write(cp) };
+                        count += 1;
+                    }
+                }
+            }
+        }
+        let cps = unsafe { slice::from_raw_parts_mut(p, count) };
+        if compacted || count != sorted {
+            sort_by_key(cps, |cp| *cp);
+        }
+        count
+    }
     // Keep each ABI entry's input adapter in its existing render-stack frame.
     #[inline(always)]
     unsafe fn prewarm_input(
@@ -1481,69 +1558,9 @@ impl Cache {
             io.log(Diagnostic::Codepoints, (PAGE_LIMIT * 4) as u32, 0, 0, 0);
             return -1;
         }
-        let p = buffer.data;
-        let mut count = 0;
-        let mut compacted = false;
-        for i in 0..text_count {
-            let text = unsafe { input.text(i) };
-            let mut at = 0;
-            while count < budget {
-                let Some(cp) = crate::utf8::next(text, &mut at) else {
-                    break;
-                };
-                if crate::textm::shaping::position(cp) {
-                    continue;
-                }
-                if !compacted || !unsafe { table(p, count) }.contains(&cp) {
-                    unsafe { p.add(count).write(cp) };
-                    count += 1;
-                }
-                if count == budget && !compacted {
-                    count = sort_unique(unsafe { slice::from_raw_parts_mut(p, count) });
-                    compacted = true;
-                }
-            }
-            if count == budget {
-                break;
-            }
-        }
-        if !compacted {
-            count = sort_unique(unsafe { slice::from_raw_parts_mut(p, count) });
-        }
-        let sorted = count;
-        if count < PAGE_LIMIT && !unsafe { table(p, count) }.contains(&0xfffd) {
-            unsafe { p.add(count).write(0xfffd) };
-            count += 1;
-        }
-        if !metadata && kern {
-            for style in 0..4 {
-                if mask & (1 << style) == 0 || !unsafe { self.has(style) } {
-                    continue;
-                }
-                let s = unsafe { &mut *self.resident(style) };
-                unsafe { s.load_ligatures(io) };
-                for pair in
-                    unsafe { table(s.ligature_pairs, usize::from(s.header.ligature_pair_count)) }
-                {
-                    if count >= PAGE_LIMIT {
-                        break;
-                    }
-                    let cp = pair.ligature_cp;
-                    let values = unsafe { table(p, count) };
-                    if values.contains(&(pair.pair >> 16))
-                        && values.contains(&(pair.pair & 65535))
-                        && !values.contains(&cp)
-                    {
-                        unsafe { p.add(count).write(cp) };
-                        count += 1;
-                    }
-                }
-            }
-        }
-        let cps = unsafe { slice::from_raw_parts_mut(p, count) };
-        if compacted || count != sorted {
-            sort_by_key(cps, |cp| *cp);
-        }
+        let count =
+            unsafe { self.codepoints(&input, buffer.data, budget, mask, !metadata && kern) };
+        let cps = unsafe { table(buffer.data, count) };
         let mut missed = 0;
         for style in 0..4 {
             if mask & (1 << style) == 0 || !unsafe { self.has(style) } {

@@ -311,32 +311,41 @@ pub(crate) unsafe fn glyph_slot(
     ptr::null()
 }
 
+/// The interface font that owns this slot, with its style. Out of line: the
+/// copied entries must not stay on the stack while a font file opens.
+#[cfg(any(test, feature = "sd-font-catalog"))]
+#[inline(never)]
+unsafe fn saved_face(owner: *const Owner, slot: *const *const FontData) -> Option<(i32, u8)> {
+    (*owner)
+        .builtin_ui
+        .iter()
+        .take_while(|saved| saved.id != 0)
+        .find_map(|saved| {
+            let entry = (*owner).registry.find(saved.id)?;
+            let style = entry.slots.iter().position(|&s| s == slot)?;
+            Some((saved.id, style as u8))
+        })
+}
+
 pub(crate) unsafe fn paint_slot(
     owner: *const Owner,
     slot: *const *const FontData,
     cp: u32,
 ) -> *const *const FontData {
     #[cfg(any(test, feature = "sd-font-catalog"))]
-    for saved in &(*owner).builtin_ui {
-        if saved.id == 0 {
-            break;
+    if let Some((id, style)) = saved_face(owner, slot) {
+        let selected = glyph_slot(owner, id, style, cp, false);
+        #[cfg(any(feature = "display-uc8253", feature = "app-test"))]
+        if !selected.is_null()
+            && selected != slot
+            && (*(*owner).cache.get()).screen_resident()
+            && !(*(*owner).cache.get()).file_metrics()
+            && !(*(*owner).cache.get()).scanning_pixels()
+            && crate::font::xp_font_coverage(slot.read(), cp)
+        {
+            crate::font_runtime::screen::report_miss(cp, id, style.into());
         }
-        if let Some(entry) = (*owner).registry.find(saved.id) {
-            if let Some(style) = entry.slots.iter().position(|&s| s == slot) {
-                let selected = glyph_slot(owner, saved.id, style as u8, cp, false);
-                #[cfg(any(feature = "display-uc8253", feature = "app-test"))]
-                if !selected.is_null()
-                    && selected != slot
-                    && (*(*owner).cache.get()).screen_resident()
-                    && !(*(*owner).cache.get()).file_metrics()
-                    && !(*(*owner).cache.get()).scanning_pixels()
-                    && crate::font::xp_font_coverage(slot.read(), cp)
-                {
-                    crate::font_runtime::screen::report_miss(cp, saved.id, style as u32);
-                }
-                return selected;
-            }
-        }
+        return selected;
     }
     #[cfg(feature = "vector-fonts")]
     for handle in crate::font_vector::publisher::handles((*owner).vector.get()) {

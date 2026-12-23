@@ -1,6 +1,7 @@
 """Build the Rust C ABI archive before PlatformIO resolves linker inputs."""
 
 import filecmp
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -42,6 +43,7 @@ else:
 
 command += ["build", "--locked", "--release", "-p", "xp-ffi", "--target", target]
 sys.path.insert(0, str(project / "scripts"))
+from gen_i18n import find_used_string_keys
 from rust_display_features import display_features
 from rust_sysroot import library
 
@@ -102,6 +104,9 @@ process_env["XP_I18N_BUILTIN_LANGS"] = env.GetProjectOption("custom_i18n_builtin
 process_env["XP_I18N_STRIP_UNUSED"] = "1"
 process_env["XP_I18N_EEGO_A4"] = "1" if "-DFREEINK_DEVICE_EEGO_A4=1" in env.GetProjectOption("build_flags") else "0"
 process_env["PYTHON"] = env.subst("$PYTHONEXE")
+# Same directories as xp-core/build.rs passes to the generator.
+used_keys = find_used_string_keys([str(project / name) for name in ("src", "lib", "rust/crates")])
+process_env["XP_I18N_USED_KEYS"] = hashlib.sha256("\n".join(sorted(used_keys)).encode()).hexdigest()
 for name in ("FREEINK_UC8279X4_GRAY_SPEED", "FREEINK_UC8279X4_QUALITY_COVERAGE_PCT"):
     value = next((str(d[1]) for d in defines
                   if isinstance(d, (tuple, list)) and len(d) == 2 and d[0] == name), None)

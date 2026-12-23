@@ -27,12 +27,14 @@ fn main() {
         if env::var("XP_I18N_EEGO_A4").as_deref() == Ok("0") {
             command.arg("--exclude-eego-a4");
         }
-        println!("cargo:rerun-if-changed={}", root.join("src").display());
-        println!("cargo:rerun-if-changed={}", root.join("lib").display());
-        println!(
-            "cargo:rerun-if-changed={}",
-            root.join("rust/crates").display()
-        );
+        // The output depends on the sources only through the set of keys they
+        // use. A caller that passes its hash spares a rebuild on other edits.
+        println!("cargo:rerun-if-env-changed=XP_I18N_USED_KEYS");
+        if env::var_os("XP_I18N_USED_KEYS").is_none() {
+            for sources in ["src", "lib", "rust/crates"] {
+                println!("cargo:rerun-if-changed={}", root.join(sources).display());
+            }
+        }
     }
     let output = command.output().expect("run i18n generator");
     assert!(

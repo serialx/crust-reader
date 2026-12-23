@@ -197,6 +197,26 @@ selects the sources and flags and decides the result. The cache
 (`~/.cache/crust/cppcheck`) is shared by all checkouts and holds only results
 without a finding, so a source with a finding is analysed on every run.
 
+**Firmware builds.** With [ccache](https://ccache.dev) on PATH,
+[compiler_cache.py](compiler_cache.py) compiles the C and C++ firmware sources
+through it. `CRUST_CCACHE` names another binary, or switches it off with 0. A
+[check build](../.agents/rules/testing-debugging.md#build-size-and-stack) shares
+objects between checkouts. Profiles never share objects: the debug data names
+`.pio/libdeps/<profile>`, and the image contains the hash of its ELF. An edit
+that changes no used translation key and no Rust source does not build the Rust
+library again.
+
+Once per integration step prove that these shortcuts did not change the image.
+Run this from the checkout of the step tip, with `pio` on PATH:
+
+```sh
+python3 scripts/check_cached_build.py -j 6
+```
+
+It builds `default` as usual with `CRUST_CHECK_BUILD=1`, then again from an
+empty build directory without any cache, and compares the BIN and ELF. Exit 1
+means that they differ. It then leaves both builds in `.pio` for inspection.
+
 ## Share a machine
 
 Each checkout admits one driver at a time because builds write generated headers.

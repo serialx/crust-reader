@@ -1,4 +1,5 @@
 import argparse
+import io
 import os
 import re
 import sys
@@ -173,6 +174,19 @@ def sanitize_identifier(name: str) -> str:
         sanitized = f"_{sanitized}"
     return sanitized
 
+def write_if_changed(path: str, text: str) -> bool:
+    """Leave an equal file and its mtime alone: Cargo and SCons watch these headers."""
+    try:
+        with open(path, "r", encoding="utf-8") as current:
+            if current.read() == text:
+                return False
+    except FileNotFoundError:
+        pass
+    with open(path, "w", encoding="utf-8") as out:
+        out.write(text)
+    return True
+
+
 def resolve_output_root():
     """Read --output-root from a standalone run only: the firmware pre-build
     execs this file under SCons, whose argv holds the PlatformIO flags."""
@@ -215,7 +229,7 @@ for root, _, files in os.walk(SRC_DIR):
             header_path = os.path.normpath(os.path.join(output_root, root, f"{base_name}.generated.h"))
             os.makedirs(os.path.dirname(header_path), exist_ok=True)
 
-            with open(header_path, "w", encoding="utf-8") as h:
+            with io.StringIO() as h:
                 h.write(HEADER_PREAMBLE)
                 h.write(HEADER_PRAGMA)
                 h.write(HEADER_INCLUDE)
@@ -239,8 +253,9 @@ for root, _, files in os.walk(SRC_DIR):
                 # echo it back as If-None-Match, enabling 304 responses.
                 etag = hashlib.sha256(compressed).hexdigest()[:16]
                 h.write(f'constexpr const char* {base_name}ETag = "\\"{etag}\\"";\n')
+                changed = write_if_changed(header_path, h.getvalue())
 
-            print(f"Generated: {header_path}")
+            print(f"{'Generated' if changed else 'Unchanged'}: {header_path}")
             print(f"  Original: {len(content)} bytes")
             print(f"  Minified: {len(processed)} bytes ({100*len(processed)/len(content):.1f}%)")
             print(f"  Compressed: {len(compressed)} bytes ({100*len(compressed)/len(content):.1f}%)")

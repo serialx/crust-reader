@@ -11,6 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import compiler_cache
 import pio_check
 
 
@@ -25,6 +26,80 @@ class Directory(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
+
+
+class WebHeaders(Directory):
+    def generate(self):
+        subprocess.run([sys.executable, "scripts/build_html.py"], cwd=self.root, check=True,
+                       stdout=subprocess.DEVNULL)
+
+    def test_only_a_changed_page_gets_a_new_header(self):
+        (self.root / "scripts").symlink_to(ROOT / "scripts")
+        (self.root / "src").mkdir()
+        for name in ("a.js", "b.js"):
+            (self.root / "src" / name).write_text("let x = 1;\n")
+        self.generate()
+        headers = [self.root / f"src/{name}Js.generated.h" for name in "ab"]
+        for header in headers:
+            os.utime(header, (1, 1))
+        kept = headers[0].read_bytes()
+        (self.root / "src/b.js").write_text("let x = 2;\n")
+        self.generate()
+        self.assertEqual(headers[0].stat().st_mtime, 1)
+        self.assertEqual(headers[0].read_bytes(), kept)
+        self.assertNotEqual(headers[1].stat().st_mtime, 1)
+        self.assertNotEqual(headers[1].read_bytes(), kept.replace(b"aJs", b"bJs"))
+        headers[0].write_text("damaged")
+        self.generate()
+        self.assertEqual(headers[0].read_bytes(), kept)
+
+
+class TranslationKeys(unittest.TestCase):
+    def test_build_scripts_scan_the_same_directories(self):
+        # A directory missing from the hash would leave Cargo with old tables.
+        rust = (ROOT / "rust/crates/xp-core/build.rs").read_text()
+        given = re.findall(r'\.arg\(root\.join\("([^"]+)"\)\)', rust)
+        watched = re.search(r"for sources in \[([^]]+)\]", rust).group(1)
+        hashed = re.search(r"for name in \(([^)]+)\)\]\)", (ROOT / "scripts/build_rust.py").read_text()).group(1)
+        self.assertEqual(given, ["src", "lib", "rust/crates"])
+        self.assertEqual(re.findall(r'"([^"]+)"', watched), given)
+        self.assertEqual(re.findall(r'"([^"]+)"', hashed), given)
+
+
+class CompilerCache(Directory):
+    def test_selection(self):
+        ccache = program(self.root / "ccache", "#!/bin/sh\n")
+        path = str(self.root)
+        self.assertEqual(compiler_cache.find_ccache({"PATH": path}), str(ccache))
+        self.assertIsNone(compiler_cache.find_ccache({"PATH": "/nonexistent"}))
+        self.assertIsNone(compiler_cache.find_ccache({"PATH": path, "CRUST_CCACHE": "0"}))
+        with self.assertRaises(RuntimeError):
+            compiler_cache.find_ccache({"PATH": path, "CRUST_CCACHE": "/nonexistent/ccache"})
+
+    def test_launcher_runs_the_compiler_and_follows_its_contents(self):
+        ccache = program(self.root / "ccache", '#!/bin/sh\necho "$CCACHE_BASEDIR"\nexec "$@"\n')
+        compiler = program(self.root / "g++", '#!/bin/sh\necho "one $1"\nexit 3\n')
+        launchers = self.root / "launchers"
+
+        def write():
+            compiler_cache.write_launchers(launchers, ccache, [compiler], self.root)
+            return (launchers / "g++").read_text()
+
+        first = write()
+        result = subprocess.run([launchers / "g++", "a b"], stdout=subprocess.PIPE, text=True)
+        self.assertEqual((result.returncode, result.stdout), (3, f"{self.root}\none a b\n"))
+        os.utime(launchers / "g++", (1, 1))
+        self.assertEqual(write(), first)
+        self.assertEqual((launchers / "g++").stat().st_mtime, 1)
+        program(compiler, '#!/bin/sh\necho "two $1"\n')
+        self.assertNotEqual(write(), first)
+
+    def test_prefix_drops_only_the_option_that_ccache_adds(self):
+        compiler_cache.write_launchers(self.root / "launchers", "ccache", [], self.root)
+        output = subprocess.check_output(
+            [self.root / "launchers/ccache-prefix", "printf", "[%s]", "-g", "-fdiagnostics-urls=always", "a b", "", "$x"],
+            text=True)
+        self.assertEqual(output, "[-g][a b][][$x]")
 
 
 class CrashReport(unittest.TestCase):
@@ -115,6 +190,55 @@ class Analysis(Directory):
         before = pio_check.suppressions(self.root)
         source.write_text("int x;\n")
         self.assertNotEqual(pio_check.suppressions(self.root), before)
+
+
+FAKE_PIO = """#!{python}
+import os, struct
+from pathlib import Path
+clean = os.environ.get("CRUST_CCACHE") == "0"
+assert os.environ["CRUST_CHECK_BUILD"] == "1"
+if clean:
+    assert not Path(".pio/build").exists() and not os.listdir(os.environ["PLATFORMIO_BUILD_CACHE_DIR"])
+if clean and os.environ.get("FAKE") == "fail":
+    raise SystemExit(5)
+body = b"differs!" if clean and os.environ.get("FAKE") == "differ" else b"the same"
+image = bytes([0xE9, 1]) + bytes(22) + struct.pack("<II", 0, 8) + body + bytes(16)
+directory = Path(".pio/build/default")
+directory.mkdir(parents=True, exist_ok=True)
+(directory / "firmware.bin").write_bytes(image)
+(directory / "firmware.elf").write_bytes(image)
+"""
+
+
+class CachedBuild(Directory):
+    def check(self, fake=""):
+        program(self.root / "pio", FAKE_PIO.format(python=sys.executable))
+        environment = {name: value for name, value in os.environ.items()
+                       if name not in ("PLATFORMIO_BUILD_DIR", "CRUST_CCACHE")}
+        environment.update(PATH=f"{self.root}:{environment['PATH']}", FAKE=fake)
+        return subprocess.run([sys.executable, ROOT / "scripts/check_cached_build.py"], cwd=self.root,
+                              env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def test_equal_builds_pass_and_keep_the_cached_directory(self):
+        marker = self.root / ".pio/build/ui_oracle/firmware.bin"
+        marker.parent.mkdir(parents=True)
+        marker.write_bytes(b"other profile")
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(marker.read_bytes(), b"other profile")
+        self.assertEqual([p.name for p in (self.root / ".pio").iterdir()], ["build"])
+
+    def test_a_stale_cached_image_fails_and_both_builds_remain(self):
+        result = self.check("differ")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        for name in ("build", "build-clean"):
+            self.assertTrue((self.root / ".pio" / name / "default/firmware.bin").is_file())
+        self.assertEqual(self.check().returncode, 2)  # Does not overwrite the evidence.
+
+    def test_failed_clean_build_is_not_a_pass(self):
+        result = self.check("fail")
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertTrue((self.root / ".pio/build/default/firmware.bin").is_file())
 
 
 if __name__ == "__main__":

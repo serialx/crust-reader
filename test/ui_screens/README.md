@@ -445,8 +445,9 @@ python3 test/ui_screens/core_set.py unreached PARENT CANDIDATE AFTER/records \
 ```
 
 `attach` runs any other Python capture script, such as the guard and supplement
-runners, and records each emulator run that it starts. Records of other images
-are ignored. `unreached` takes the changed lines from `git diff -U0` between the
+runners, and records each emulator run that it starts. For lane cases that ran on
+another image of the same commit, repeat `--elf` with the ELF of that image. Their
+functions are found by name. Records of all other images are ignored. `unreached` takes the changed lines from `git diff -U0` between the
 two commits, submodules included, and finds the functions that contain them in
 the DWARF line table of the candidate image. Build that image from the candidate
 commit. The command exits 1 while one of these functions is neither executed nor
@@ -506,8 +507,8 @@ runs on another image needs the ELF of that image. Name the `ui_oracle` ELF firs
 python3 KIT/lanes.py run --repo . --ui UI --sleep SLEEP --loop LOOP --out OUT --records LANES CASE...
 python3 test/ui_screens/core_set.py attach --emulator-identity EMULATOR_JSON --records LANES \
   --label timeout/x3-o0-d0-down -- test/ui_screens/guard_pair.py timeout/x3-o0-d0-down ...
-python3 test/ui_screens/core_set.py derive-lanes RECORDS LANES --elf UI/firmware.elf SLEEP/firmware.elf \
-  LOOP/firmware.elf --step 47 --revision COMMIT
+python3 test/ui_screens/core_set.py derive-lanes RECORDS LANES --elf UI/firmware.elf \
+  --elf SLEEP/firmware.elf --elf LOOP/firmware.elf --step 47 --revision COMMIT
 ```
 
 The selector refuses the list when it is more than eight steps old, when a

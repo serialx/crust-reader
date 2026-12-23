@@ -769,7 +769,8 @@ def reasons(path):
 
 
 def unreached(args):
-    elf_image = capture.sha(args.elf)
+    elf, *others = args.elf
+    elf_image = capture.sha(elf)
     rows = read_records(args.records)
     used = [r for r in rows.values() if r['image']['firmware.elf'] == elf_image]
     if not used:
@@ -780,10 +781,22 @@ def unreached(args):
         if absent := sorted(plan - {r['case'] for r in used}):
             raise ValueError(f'Planned cases without a record of the candidate: {absent}')
     lines = changed_lines(args.parent, args.candidate)
-    table = functions(args.elf)
-    changed = changed_functions(args.elf, table, lines)
+    table = functions(elf)
+    changed = changed_functions(elf, table, lines)
     executed = finder(table)
     reached = set().union(*(executed(marks(row)) for row in used))
+    # Lane cases can run on other images of the same commit. Those functions are found by name,
+    # and only when each function of that name ran there.
+    beside, elsewhere = 0, set()
+    for other in others:
+        rest = functions(other)
+        runs = [r for r in rows.values() if r['image']['firmware.elf'] == capture.sha(other)]
+        if not runs:
+            raise ValueError(f'No record belongs to {other}')
+        ran = set().union(*map(finder(rest), map(marks, runs)))
+        elsewhere |= {clean(rest[a][1]) for a in ran} - {clean(name) for a, (_, name) in rest.items() if a not in ran}
+        beside += len(runs)
+    reached |= {a for a in changed if clean(table[a][1]) in elsewhere}
     text = subprocess.run([tool('c++filt')], input='\n'.join(clean(table[a][1]) for a in sorted(changed)),
                           check=True, capture_output=True, text=True).stdout.splitlines()
     # Drop the crate hashes: they are long and change with the compiler.
@@ -792,7 +805,8 @@ def unreached(args):
     # One name can have several copies. It is reached when every changed copy is.
     lost = {title[a] for a in changed.keys() - reached}
     missing, unnamed, stale = judge(set(title.values()), set(title.values()) - lost, names)
-    print(f'{len(used)} records of the candidate, {len(rows) - len(used)} of other images ignored')
+    print(f'{len(used)} records of the candidate, {beside} of its other images, '
+          f'{len(rows) - len(used) - beside} of unknown images ignored')
     print(f'{len(lines)} changed files, {len(set().union(*changed.values()))} changed lines with code in this image')
     print(f'{len(title)} functions with a changed line, {len(changed.keys() & reached)} executed, {len(missing)} names not executed')
     for pattern in names:
@@ -852,7 +866,8 @@ def main():
     u.add_argument('parent', help='parent commit')
     u.add_argument('candidate', help='commit of the candidate image')
     u.add_argument('records', type=Path, nargs='+')
-    u.add_argument('--elf', type=Path, required=True, help='ui_oracle firmware.elf of the candidate')
+    u.add_argument('--elf', type=Path, action='append', required=True,
+                   help='firmware.elf of each recorded image of the candidate, the ui_oracle image first')
     u.add_argument('--plan', type=Path, help='require a record of each planned capture.py case')
     u.add_argument('--named', type=Path, help='lines of PATTERN<TAB>REASON for the hand-back')
     args = p.parse_args()

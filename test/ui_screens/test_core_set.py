@@ -341,13 +341,15 @@ void _start(void) {}
                 (root / 'firmware.bin').write_bytes(b'')
                 address = {name: a for a, (_, name) in core_set.functions(elf).items()}
 
-                def run(code, named=None, image=None):
+                def run(code, named=None, image=None, others=(), lanes=None):
                     records = root / 'records'
                     shutil.rmtree(records, ignore_errors=True)
                     records.mkdir()
                     (records / 'r.json').write_text(json.dumps(dict(
                         case='r', image=image or core_set.image(root), marks=packed(mask(*(address[n] for n in code))))))
-                    args = core_set.argparse.Namespace(parent=commits[0], candidate=commits[1], elf=elf, records=[records],
+                    if lanes:
+                        (records / 'lane.json').write_text(json.dumps(lanes))
+                    args = core_set.argparse.Namespace(parent=commits[0], candidate=commits[1], elf=[elf, *others], records=[records],
                                                        plan=None, named=named)
                     with redirect_stdout(io.StringIO()) as out, \
                             patch.object(core_set, 'HERE', root / 'test/ui_screens'):
@@ -369,6 +371,23 @@ void _start(void) {}
                 self.assertFalse(failed)
                 self.assertIn('[named] 1 added: no caller yet', text)
                 self.assertTrue(run(['added', 'caller', 'changed', 'shorter'], named=named)[0])
+                # A lane image of the same commit has other addresses.
+                lane = root / 'lane'
+                lane.mkdir()
+                (lane / 'firmware.bin').write_bytes(b'')
+                subprocess.run([core_set.tool('objcopy'), '--change-addresses=0x1000', str(elf),
+                                str(lane / 'firmware.elf')], check=True, capture_output=True)
+                other = {name: a for a, (_, name) in core_set.functions(lane / 'firmware.elf').items()}
+                self.assertNotEqual(other, address)
+                lanes = dict(case='sleep/x', image=core_set.image(lane), marks=packed(mask(other['added'])))
+                failed, text = run(['caller', 'changed', 'shorter'], lanes=lanes)
+                self.assertTrue(failed)
+                self.assertIn('0 of its other images, 1 of unknown images ignored', text)
+                failed, text = run(['caller', 'changed', 'shorter'], lanes=lanes, others=[lane / 'firmware.elf'])
+                self.assertFalse(failed)
+                self.assertIn('1 of its other images, 0 of unknown', text)
+                with self.assertRaisesRegex(ValueError, 'No record belongs to .*lane'):
+                    run(['caller'], others=[lane / 'firmware.elf'])
                 with self.assertRaisesRegex(ValueError, 'No record belongs to the candidate'):
                     run(['kept'], image={'firmware.bin': '', 'firmware.elf': ''})
 

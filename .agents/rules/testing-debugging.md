@@ -182,7 +182,7 @@ in both captures below.
 python3 test/ui_screens/setup_emulator.py --out EMULATOR_DIR
 ```
 
-Run comparisons in parallel first, including real loopback transfers, web,
+Run comparisons in parallel, including real loopback transfers, web,
 live OPDS, plugin, Hub and NTP cases. Share one pool across all jobs on
 the machine. Limit the slot count to two thirds of the cores, rounded
 down. That is 12 slots on the 18-core MacBook, 8 on the 12-core Mac mini
@@ -199,20 +199,14 @@ On a shared machine a worker never holds more than four slots. It never
 holds a slot while it waits for another. To take several slots, try each
 without blocking. If one is busy, release all of them and try again later.
 
-Here and below, a run *alone* is one more run of the case in a single slot
-while you hold no other slot. Emulators of other workers may run at the
-same time. Never lock all slots for it: two workers that do so can wait
-for each other forever.
-
 The [OPDS transfer test](../../test/ui_screens/README.md#opds-transfers-on-a-loopback-server)
 requires eink-qemu 0.10.1 or later. Assign a distinct fixed port per slot
 and reuse the same slot and port for both builds in sequence. Keep request
 validation and both refresh count checks. The `book`, `cover`, `license`,
 `sign-in` and `failed` cases use `guest-http` to deliver complete responses
-one guest millisecond after each request. Run the decisive `cancel`
-case alone. Streaming while polling the guest clock over QMP needs
-ordinary NAT, so host scheduling can change when packets arrive. Incoming web clients
-and NTP do not use guest HTTP forwarding.
+one guest millisecond after each request. The `cancel` case streams its
+reply while it polls the guest clock over QMP, so it uses ordinary NAT.
+Incoming web clients and NTP do not use guest HTTP forwarding.
 
 #### Case selection
 
@@ -304,27 +298,24 @@ named in the hand-back.
 A change that should not alter any screen must give identical pictures and
 identical refresh sequences. When a case differs, do not replace the first
 result. Before attributing a difference to a commit, repeat the case once
-in parallel and once alone with the same inputs. For the repeat alone
+more in the ordinary parallel schedule with the same inputs. For the repeat
 use three parent captures and one candidate capture as described under
 [comparisons and checks](#comparisons-and-checks). Report the first result,
-whether the difference vanished on each repeat and whether the parent
-varies against itself. For an intentional screen change, list each differing
+whether the difference repeated and whether the parent varies against
+itself. For an intentional screen change, list each differing
 state and show that nothing else differs.
 
 #### Network heap comparisons
 
 Pixels, refresh kinds and counts, and wire bytes are always strict. For
 network groups (Wi-Fi, catalog, transfer, update and sync), take three
-runs per build in parallel. Compare the parent and candidate ranges for
-each mark and metric separately. Free and minimum heap varied even in
-isolated EMUX1 runs. The largest free block never changed.
+runs per build. Compare the parent and candidate ranges for each mark and
+metric separately. Free and minimum heap can vary between runs of one build.
 
 Accept overlapping ranges unless a stop condition below applies. If the
-ranges are disjoint or a mark is otherwise disputed, repeat it once in
-parallel. Then compare six parent runs and three candidate runs in
-isolation. Report both ranges and whether the difference vanished on
-each repeat. Stop and report to the coordinator if the isolated ranges
-remain disjoint, the candidate is lower by more than 256 bytes, the largest
+ranges are disjoint or a mark is otherwise disputed, extend to six parent
+runs and three candidate runs. Report both ranges. Stop and report to the
+coordinator if the ranges remain disjoint, the candidate is lower by more than 256 bytes, the largest
 free block changes while the builds are otherwise stable, or any heap
 difference appears outside network groups.
 

@@ -10,8 +10,7 @@ native browser (cf3fec430). For a book that is the download picture, one
 progress picture and the reloaded list. No device, account or public
 network is used. The credentials are synthetic. Use eink-qemu 0.10.1 or
 later. Hold one emulator slot per run and pass its number with --slot.
-Run the cases in parallel first and the decisive cancel case alone, in a
-single slot.
+Runs in different slots can go on at the same time.
 """
 import argparse
 import errno

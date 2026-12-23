@@ -499,12 +499,12 @@ class StoreTests(unittest.TestCase):
 
     def test_second_run_uses_the_store_and_gives_the_same_capture(self):
         first = self.run_store()
-        self.assertEqual(len(first), 6)  # The plain case and five theme samples.
+        self.assertEqual(len(first), 4)  # The plain case and the three theme samples that do not repeat another case.
         before = evidence.read(self.out / "manifest.json")
         self.assertEqual(self.run_store(), [])
         after = evidence.read(self.out / "manifest.json")
         self.assertEqual(after["status"], "passed")
-        self.assertEqual([r["source"] for r in after["runs"]], ["store"] * 6)
+        self.assertEqual([r["source"] for r in after["runs"]], ["store"] * 4)
         for left, right in zip(before["runs"], after["runs"], strict=True):
             self.assertEqual({**left, "source": 0}, {**right, "source": 0})
             self.assertEqual((self.out / right["screens"][0]["image"]).read_text(), right["name"])
@@ -588,7 +588,7 @@ class StoreTests(unittest.TestCase):
     def test_deleting_the_store_only_costs_time(self):
         self.run_store()
         shutil.rmtree(self.store.root)
-        self.assertEqual(len(self.run_store()), 6)
+        self.assertEqual(len(self.run_store()), 4)
         self.assertEqual(self.run_store(), [])
 
     def test_fresh_repeats_do_not_read_the_store(self):
@@ -610,7 +610,7 @@ class StoreTests(unittest.TestCase):
 
     def test_unwritable_store_does_not_fail_the_capture(self):
         self.store.root.write_text("not a directory")
-        self.assertEqual(len(self.run_store()), 6)
+        self.assertEqual(len(self.run_store()), 4)
         self.assertIn("Not stored", self.stderr)
 
     def test_recheck_finds_a_wrong_entry(self):

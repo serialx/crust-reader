@@ -1,0 +1,14 @@
+[package]
+name = "xtc-resident-tests"
+version = "0.0.0"
+edition = "2021"
+publish = false
+[workspace]
+[features]
+default = ["display-uc8253"]
+display-uc8253 = []
+[dependencies]
+xp-core = { path = "../../../rust/crates/xp-core" }
+xp-ui = { path = "../../../rust/crates/xp-ui" }
+[lib]
+path = "lib.rs"

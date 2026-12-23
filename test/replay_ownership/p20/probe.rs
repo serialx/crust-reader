@@ -292,6 +292,7 @@ pub mod xtc_owner {
         pub struct Resident {
             content: u32,
             bytes: Vec<u8>,
+            merged: bool,
         }
         impl Drop for Resident {
             fn drop(&mut self) {
@@ -302,8 +303,10 @@ pub mod xtc_owner {
             owner: *mut Owner,
             index: u32,
             generation: *mut u32,
+            merged: bool,
         ) -> *mut Resident {
-            crate::note(c"load", index as i32);
+            // The heap blocks of a merged page are checked in test/xtc_owner/resident.
+            crate::note(if merged { c"load-merged" } else { c"load" }, index as i32);
             let mut bytes = Vec::new();
             let error = &(*owner).0.error;
             if bytes.try_reserve_exact(96).is_err() {
@@ -319,7 +322,7 @@ pub mod xtc_owner {
             }
             let content = crate::p20_content(index);
             *generation = mix(*generation ^ index, content);
-            stable_owner::allocate(|p: *mut Resident| p.write(Resident { content, bytes }))
+            stable_owner::allocate(|p: *mut Resident| p.write(Resident { content, bytes, merged }))
                 .map_or_else(
                     || {
                         error.set(8);
@@ -330,6 +333,7 @@ pub mod xtc_owner {
         }
         pub unsafe fn xp_xtc_resident_paint(p: &Resident, t: &GlyphTarget, pass: u8) -> bool {
             assert!(t.strip == 1 && t.buffer_len as i32 == t.rows * t.stride && t.plane == 0);
+            assert!(!p.merged || pass == 0);
             assert!((0..=2).contains(&pass) && t.origin_y >= 0 && t.origin_y + t.rows <= t.height);
             if !crate::p20_raster() {
                 return false;

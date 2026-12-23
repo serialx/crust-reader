@@ -2,7 +2,8 @@
 
 The test runs the shipping files app/epub/xtc/resident.rs, rows.rs and physical.rs and
 app/scene/list.rs. The native owner of the page made the golden trace on its last revision,
-74dca9103, where both owners gave equal traces.
+74dca9103, where both owners gave equal traces. Since then the detached rows ask for the merged
+plane of a page ("load-merged" where the native owner had "load"). Nothing else in the trace changed.
 """
 from difflib import unified_diff
 import os

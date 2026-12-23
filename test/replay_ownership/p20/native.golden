@@ -82,7 +82,7 @@ inverted: mono, gray and planes
      op 11 0
      op 12 1 XTR: Rendered page 3/3 (2-bit grayscale) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free object shown -> page
    capture 1: new 12 new object captured held repeat 0 -> page
-   read 0: open 12 new object load 2 new 96 new object close 0 free object new 7920 bands #5bf5e550 -> page
+   read 0: open 12 new object load-merged 2 new 96 new object close 0 free object new 7920 bands #5bf5e550 -> page
    end: close 0 free 12 drop-page 0 free 7920 free 96 free object free object
 feed: wrong strip, no rows, too many rows
    turn 0: load 0 new 96 new object status 1 new object new 7920 install-planes
@@ -135,17 +135,17 @@ detached: once and repeat
    turn 0: load 0 new 96 new object status 1 new object new 7920 install-planes
      op 1 0 panel #5bf931fc XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free object drop-status 0 free object shown -> page
    capture 0: new 12 new 7 mask 0 new object new object drop-status 0 free object new object captured held repeat 0 -> page
-   prepare 0: open 12 new object load 0 new 96 new object close 0 free object new 7920 ready -> page
+   prepare 0: open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 ready -> page
    read 0: bands #5bf931fc -> page
    release 0: drop-mask 0 free object drop-page 0 free 7920 free 96 free object released -> page
-   read 0: open 12 new object load 0 new 96 new object close 0 free object mask 0 new object new object drop-status 0 free object new 7920 bands #5bf931fc -> page
+   read 0: open 12 new object load-merged 0 new 96 new object close 0 free object mask 0 new object new object drop-status 0 free object new 7920 bands #5bf931fc -> page
    drop 0: free 12 free 7 drop-mask 0 free object drop-page 0 free 7920 free 96 free object free object -> page
    capture 1: new 12 new 7 mask 0 new object new object drop-status 0 free object new object captured held repeat 0 -> page
-   prepare 0: open 12 new object load 0 new 96 new object close 0 free object new 7920 ready -> page
+   prepare 0: open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 ready -> page
    prepare 0: ready -> page
    read 0: bands #5bf931fc -> page
    release 0: drop-mask 0 free object drop-page 0 free 7920 free 96 free object released -> page
-   prepare 0: open 12 new object load 0 new 96 new object close 0 free object mask 0 new object new object drop-status 0 free object new 7920 ready -> page
+   prepare 0: open 12 new object load-merged 0 new 96 new object close 0 free object mask 0 new object new object drop-status 0 free object new 7920 ready -> page
    read 0: bands #5bf931fc -> page
    end: close 0 free 12 free 7 drop-mask 0 free object drop-page 0 free 7920 free 96 free object free object
 detached: rows outlive the reader
@@ -153,26 +153,26 @@ detached: rows outlive the reader
      op 1 0 panel #5bf931fc XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free object drop-status 0 free object shown -> page
    capture 1: new 12 new 7 mask 0 new object new object drop-status 0 free object new object captured held repeat 0 -> page
    close 0: close 0 -> none
-   prepare 0: open 12 new object load 0 new 96 new object close 0 free object new 7920 ready -> none
+   prepare 0: open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 ready -> none
    read 0: bands #5bf931fc -> none
    release 0: drop-mask 0 free object drop-page 0 free 7920 free 96 free object released -> none
-   read 0: open 12 new object load 0 new 96 new object close 0 free object mask 0 new object new object drop-status 0 free object new 7920 bands #5bf931fc -> none
+   read 0: open 12 new object load-merged 0 new 96 new object close 0 free object mask 0 new object new object drop-status 0 free object new 7920 bands #5bf931fc -> none
    drop 0: free 12 free 7 drop-mask 0 free object drop-page 0 free 7920 free 96 free object free object -> none
    end:
 detached: no title
    turn 0: load 0 new 96 new object status 1 new object new 7920 install-planes
      op 1 0 panel #99816e98 XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free object drop-status 0 free object shown -> page
    capture 1: new 12 mask 0 new object new object drop-status 0 free object new object captured held repeat 0 -> page
-   read 0: open 12 new object load 0 new 96 new object close 0 free object new 7920 bands #99816e98 -> page
+   read 0: open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 bands #99816e98 -> page
    end: close 0 free 12 drop-mask 0 free object drop-page 0 free 7920 free 96 free object free object
 changed: other bytes
    turn 0: load 0 new 96 new object status 1 new object new 7920 install-planes
      op 1 0 panel #5bf931fc XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free object drop-status 0 free object shown -> page
    live 0: open 12 new object load 0 new 96 new object drop-page 0 free 96 free object close 0 free object refused -> page
    capture 1: new 12 new 7 mask 0 new object new object drop-status 0 free object new object captured held repeat 0 -> page
-   prepare 0: open 12 new object load 0 new 96 new object drop-page 0 free 96 free object close 0 free 12 free 7 free object drop-mask 0 free object free object refused empty -> page
+   prepare 0: open 12 new object load-merged 0 new 96 new object drop-page 0 free 96 free object close 0 free 12 free 7 free object drop-mask 0 free object free object refused empty -> page
    capture 3: new 12 new 7 mask 0 new object new object drop-status 0 free object new object captured held repeat 0 -> page
-   prepare 0: open 12 new object load 0 new 96 new object close 0 free object new 7920 ready -> page
+   prepare 0: open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 ready -> page
    read 0: bands #40a1445c -> page
    end: close 0 free 12 free 7 drop-mask 0 free object drop-page 0 free 7920 free 96 free object free object
 changed: another file with equal bytes
@@ -180,22 +180,22 @@ changed: another file with equal bytes
      op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free object shown -> page
    live 0: open 12 new object load 0 new 96 new object drop-page 0 free 96 free object close 0 free object refused -> page
    capture 0: new 12 new object captured held repeat 0 -> page
-   prepare 0: open 12 new object load 0 new 96 new object drop-page 0 free 96 free object close 0 free 12 free object free object refused empty -> page
+   prepare 0: open 12 new object load-merged 0 new 96 new object drop-page 0 free 96 free object close 0 free 12 free object free object refused empty -> page
    capture 2: new 12 new object captured held repeat 0 -> page
-   read 0: open 12 new object load 0 new 96 new object close 0 free object new 7920 bands #3b68df6e -> page
+   read 0: open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 bands #3b68df6e -> page
    live 0: open 12 new object load 0 new 96 new object close 0 free object new 512 new 7920 rows #3b68df6e free 512 free 7920 drop-page 0 free 96 free object lent -> page
    end: close 0 free 12 drop-page 0 free 7920 free 96 free object free object
 changed: between two readings
    turn 0: load 0 new 96 new object new 7920 install-planes
      op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free object shown -> page
    capture 1: new 12 new object captured held repeat 0 -> page
-   read 0: open 12 new object load 0 new 96 new object close 0 free object new 7920 bands #3b68df6e -> page
+   read 0: open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 bands #3b68df6e -> page
    release 0: drop-page 0 free 7920 free 96 free object released -> page
-   prepare 0: open 12 new object load 0 new 96 new object drop-page 0 free 96 free object close 0 free 12 free object free object refused empty -> page
+   prepare 0: open 12 new object load-merged 0 new 96 new object drop-page 0 free 96 free object close 0 free 12 free object free object refused empty -> page
    capture 3: new 12 new object captured held repeat 0 -> page
-   read 0: open 12 new object load 0 new 96 new object close 0 free object new 7920 bands #3b68df6e -> page
+   read 0: open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 bands #3b68df6e -> page
    release 0: drop-page 0 free 7920 free 96 free object released -> page
-   read 0: open 12 new object load 0 new 96 new object close 0 free object new 7920 bands #e597b77e -> page
+   read 0: open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 bands #e597b77e -> page
    end: close 0 free 12 drop-page 0 free 7920 free 96 free object free object
 lost file and damaged page
    turn 0: load 0 new 96 new object new 7920 install-planes
@@ -205,7 +205,7 @@ lost file and damaged page
    capture 1: new 12 new object captured held repeat 0 -> page
    prepare 0: open 12 free 12 free object refused empty -> page
    capture 1: new 12 new object captured held repeat 0 -> page
-   prepare 0: open 12 new object load 0 new 96 free 96 close 0 free 12 free object free object refused empty -> page
+   prepare 0: open 12 new object load-merged 0 new 96 free 96 close 0 free 12 free object free object refused empty -> page
    live 0: open 12 new object load 0 new 96 new object close 0 free object new 512 new 7920 rows #3b68df6e free 512 free 7920 drop-page 0 free 96 free object lent -> page
    end: close 0
 turned screen
@@ -213,7 +213,7 @@ turned screen
      op 1 0 panel #5bf931fc XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free object drop-status 0 free object shown -> page
    live 0: refused -> page
    capture 1: new 12 new 7 mask 0 new object new object drop-status 0 free object new object captured held repeat 0 -> page
-   read 0: open 12 new object load 0 new 96 new object close 0 free object new 7920 bands #5bf931fc -> page
+   read 0: open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 bands #5bf931fc -> page
    live 0: open 12 new object load 0 new 96 new object close 0 free object mask 0 new object new object drop-status 0 free object new 512 new 7920 rows #5bf931fc free 512 free 7920 drop-mask 0 free object drop-page 0 free 96 free object lent -> page
    end: close 0 free 12 free 7 drop-mask 0 free object drop-page 0 free 7920 free 96 free object free object
 status mask refused
@@ -224,7 +224,7 @@ status mask refused
    live 0: open 12 new object load 0 new 96 new object close 0 free object mask 0 drop-page 0 free 96 free object refused -> page
    capture 1: new 12 new 7 mask 0 free 12 free 7 refused empty 0 -> page
    capture 1: new 12 new 7 mask 0 new object new object drop-status 0 free object new object captured held repeat 0 -> page
-   read 0: open 12 new object load 0 new 96 new object close 0 free object new 7920 bands #5bf931fc -> page
+   read 0: open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 bands #5bf931fc -> page
    end: close 0 free 12 free 7 drop-mask 0 free object drop-page 0 free 7920 free 96 free object free object
 rollback: page without memory keeps the last one
    turn 0: load 0 new 96 new object status 1 new object new 7920 install-planes
@@ -232,7 +232,7 @@ rollback: page without memory keeps the last one
    turn 1: load 1 new 96 denied fonts 0 load 1 new 96 denied refused -> page
    live 0: open 12 new object load 0 new 96 new object close 0 free object mask 0 new object new object drop-status 0 free object new 512 new 7920 rows #5bf931fc free 512 free 7920 drop-mask 0 free object drop-page 0 free 96 free object lent -> page
    capture 1: new 12 new 7 mask 0 new object new object drop-status 0 free object new object captured held repeat 0 -> page
-   read 0: open 12 new object load 0 new 96 new object close 0 free object new 7920 bands #5bf931fc -> page
+   read 0: open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 bands #5bf931fc -> page
    turn 1: load 1 new 96 denied fonts 0 load 1 new 96 new object new 7920 install-planes
      op 1 0 panel #3785ad94 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free object shown -> page
    live 0: open 12 new object load 1 new 96 new object close 0 free object new 512 new 7920 rows #3785ad94 free 512 free 7920 drop-page 0 free 96 free object lent -> page
@@ -296,7 +296,7 @@ refused capture keeps the held one
    capture 1: new 12 denied refused held repeat 0 -> page
    capture 1: new 12 new 7 denied free 12 refused held repeat 0 -> page
    capture 1: new 12 denied refused held repeat 0 -> page
-   read 0: open 12 new object load 0 new 96 new object close 0 free object new 7920 bands #5bf931fc -> page
+   read 0: open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 bands #5bf931fc -> page
    end: close 0 free 12 free 7 drop-mask 0 free object drop-page 0 free 7920 free 96 free object free object
 error: page, visitor and capture
    turn 0: load 0 new 96 new object new 7920 install-planes
@@ -363,13 +363,13 @@ messages: two, progress, replay and capture
    message 3: open 12 new object load 0 new 96 new object close 0 free object mask 0 new object new object drop-status 0 free object new 512 new 7920 new 512 new 7920 popup Note -32768 new object new object popup Second 50 new object free 512 free 7920 drop-mask 0 free object drop-page 0 free 512 free 7920 free 96 free object free object free object free object transient -> page
    message 2: open 12 new object load 0 new 96 new object close 0 free object mask 0 new object new object drop-status 0 free object new 512 new 7920 new 512 new 7920 popup Note -32768 new object new object popup Second 50 new object free 512 free 7920 drop-mask 0 free object drop-page 0 free 512 free 7920 free 96 free object free object free object free object transient -> page
    live 0: open 12 new object load 0 new 96 new object close 0 free object mask 0 new object new object drop-status 0 free object new 512 new 7920 new 512 new 7920 popup Note -32768 new object new object popup Second 50 new object rows #30f59982 free 512 free 7920 drop-mask 0 free object drop-page 0 free 512 free 7920 free 96 free object free object free object free object lent -> page
-   capture 0: new object new 12 new 7 mask 0 new object new object drop-status 0 free object new object open 12 new object load 0 new 96 new object close 0 free object new 7920 new 512 new 7920 popup Note -32768 new object new object popup Second 50 new object captured held 20 -> page
+   capture 0: new object new 12 new 7 mask 0 new object new object drop-status 0 free object new object open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 new 512 new 7920 popup Note -32768 new object new object popup Second 50 new object captured held 20 -> page
    read 0: bands #30f59982 -> page
    release 0: kept -> page
-   capture 1: new object new 12 new 7 mask 0 new object new object drop-status 0 free object new object open 12 new object load 0 new 96 new object close 0 free object new 7920 new 512 new 7920 popup Note -32768 new object new object popup Second 50 new object free 12 free 512 free 7 free 7920 free object free object free object drop-mask 0 free object drop-page 0 free 7920 free 96 free object free object free object captured held repeat 20 -> page
+   capture 1: new object new 12 new 7 mask 0 new object new object drop-status 0 free object new object open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 new 512 new 7920 popup Note -32768 new object new object popup Second 50 new object free 12 free 512 free 7 free 7920 free object free object free object drop-mask 0 free object drop-page 0 free 7920 free 96 free object free object free object captured held repeat 20 -> page
    read 0: bands #30f59982 -> page
    release 0: free 512 free 7920 free object free object free object drop-mask 0 free object drop-page 0 free 7920 free 96 free object released -> page
-   read 0: open 12 new object load 0 new 96 new object close 0 free object mask 0 new object new object drop-status 0 free object new 7920 new 512 new 7920 popup Note -32768 new object new object popup Second 50 new object bands #30f59982 -> page
+   read 0: open 12 new object load-merged 0 new 96 new object close 0 free object mask 0 new object new object drop-status 0 free object new 7920 new 512 new 7920 popup Note -32768 new object new object popup Second 50 new object bands #30f59982 -> page
    close 0: close 0 -> none
    read 0: bands #30f59982 -> none
    end: free 12 free 512 free 7 free 7920 free object free object free object drop-mask 0 free object drop-page 0 free 7920 free 96 free object free object free object
@@ -382,7 +382,7 @@ messages: a new page drops them
      op 1 0 panel #3785ad94 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free object shown -> page
    live 0: open 12 new object load 1 new 96 new object close 0 free object new 512 new 7920 rows #3785ad94 free 512 free 7920 drop-page 0 free 96 free object lent -> page
    capture 1: new 12 new object captured held repeat 0 -> page
-   read 0: open 12 new object load 1 new 96 new object close 0 free object new 7920 bands #3785ad94 -> page
+   read 0: open 12 new object load-merged 1 new 96 new object close 0 free object new 7920 bands #3785ad94 -> page
    end: close 0 free 12 drop-page 0 free 7920 free 96 free object free object
 messages: label in RAM, refused and over a changed file
    turn 0: load 0 new 96 new object new 7920 install-planes
@@ -402,8 +402,8 @@ messages: changed file in a capture
      op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free object shown -> page
    message 0: open 12 new object load 0 new 96 new object close 0 free object new 512 new 7920 new 512 new 7920 popup Note -32768 new object new object install
      op 1 0 panel #31060274 log 8 free 512 free 7920 drop-page 0 free 96 free object detach free 512 free 7920 free object free object drawn -> page
-   capture 1: new object new 12 new object open 12 new object load 0 new 96 new object drop-page 0 free 96 free object close 0 free 12 free object free object free object refused empty 0 -> page
-   capture 3: new object new 12 new object open 12 new object load 0 new 96 new object close 0 free object new 7920 new 512 new 7920 popup Note -32768 new object new object captured held repeat 10 -> page
+   capture 1: new object new 12 new object open 12 new object load-merged 0 new 96 new object drop-page 0 free 96 free object close 0 free 12 free object free object free object refused empty 0 -> page
+   capture 3: new object new 12 new object open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 new 512 new 7920 popup Note -32768 new object new object captured held repeat 10 -> page
    read 0: bands #31060274 -> page
    release 0: free 512 free 7920 free object free object drop-page 0 free 7920 free 96 free object released -> page
    prepare 0: open 12 free 12 free object free object refused empty -> page
@@ -425,7 +425,7 @@ overlay: page below, then removed
    cover 0: -> overlay over page
    live 0: open 12 new object load 0 new 96 new object close 0 free object new 512 new 7920 rows #3b68df6e free 512 free 7920 drop-page 0 free 96 free object lent -> overlay over page
    capture 1: new 12 new object captured held repeat 0 -> overlay over page
-   read 0: open 12 new object load 0 new 96 new object close 0 free object new 7920 bands #3b68df6e -> overlay over page
+   read 0: open 12 new object load-merged 0 new 96 new object close 0 free object new 7920 bands #3b68df6e -> overlay over page
    cover 1: drop-overlay -> page
    live 0: open 12 new object load 0 new 96 new object close 0 free object new 512 new 7920 rows #3b68df6e free 512 free 7920 drop-page 0 free 96 free object lent -> page
    end: close 0 free 12 drop-page 0 free 7920 free 96 free object free object
@@ -457,4 +457,4 @@ forget: page, other screen, nothing
    close 0: close 0 -> none
    live 0: -> none
    end:
-23714 cases, trace 652ecce999a2c463
+23714 cases, trace 24a749b7bc66af0d

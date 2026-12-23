@@ -15,6 +15,7 @@ add_test(NAME xtc_owner_contract COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_S
 include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/rust_test.cmake)
 xp_rust_test(xtc_owner_rust ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml
   DOCS ARGS --offline --locked)
+xp_rust_test(xtc_owner_resident ${CMAKE_CURRENT_SOURCE_DIR}/resident/Cargo.toml ARGS --offline --locked)
 add_test(NAME xtc_owner_oracle_negative COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/oracle_negative.py $<TARGET_FILE:XtcOwnerContract>)
 add_executable(XtcOwnerAbi Abi.c)
 target_include_directories(XtcOwnerAbi PRIVATE ${REPO_ROOT}/rust/crates/xp-ffi/include)

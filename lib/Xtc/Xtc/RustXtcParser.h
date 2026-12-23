@@ -56,7 +56,7 @@ class RustXtcParser {
   uint32_t sourceIdentity() { return file.sourceIdentity(); }
 #endif
   XpResidentXtc* loadResidentPage(uint32_t index, uint32_t* generation = nullptr) {
-    auto* page = xp_xtc_resident_load(&owner, index, generation);
+    auto* page = xp_xtc_resident_load(&owner, index, generation, false);
 #if CONFIG_IDF_TARGET_ESP32C3
     if (page && generation) *generation ^= sourceIdentity();
 #endif

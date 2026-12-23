@@ -17,8 +17,8 @@ mod rows;
 
 // Match RustXtcParser::loadResidentPage on both first paint and replay.
 // Equal page bytes alone cannot identify a file replaced on the card.
-unsafe fn load(book: &Xtc, index: u32, generation: &mut u32) -> *mut Resident {
-    let page = xp_xtc_resident_load(book.owner, index, generation);
+unsafe fn load(book: &Xtc, index: u32, generation: &mut u32, merged: bool) -> *mut Resident {
+    let page = xp_xtc_resident_load(book.owner, index, generation, merged);
     if !page.is_null() {
         *generation ^= (XP_XTC_PHYSICAL.source_identity)(book.parser.as_ptr());
     }
@@ -159,7 +159,7 @@ impl Session {
             generation: orientation.into(),
             ..Default::default()
         };
-        let page = load(&book.parser, index, &mut saved.generation);
+        let page = load(&book.parser, index, &mut saved.generation, false);
         if page.is_null() {
             if (*Book::view(&book.parser, false).state).error.get()
                 != xp_core::book_io::xtc_reader::MEMORY_ERROR
@@ -224,12 +224,13 @@ impl Raster {
         }
         true
     }
-    unsafe fn open(&mut self, path: &[u8], saved: &Page, changed: bool) -> bool {
+    /// `merged` keeps one plane of a gray page. `paint` needs no more.
+    unsafe fn open(&mut self, path: &[u8], saved: &Page, changed: bool, merged: bool) -> bool {
         let Some(book) = Xtc::open(app::app().unwrap().resources, path) else {
             return false;
         };
         let mut generation = saved.orientation.into();
-        let page = load(&book, saved.index, &mut generation);
+        let page = load(&book, saved.index, &mut generation, merged);
         if page.is_null() {
             return false;
         }
@@ -267,7 +268,7 @@ unsafe extern "C" fn replay(raw: Raw, use_rows: Use, context: Raw, detached: Raw
         return Detached::capture(detached, d, target, raster).is_some();
     }
     if target.glyphs.orientation != d.page.orientation
-        || !raster.open(d.path.bytes().unwrap(), &d.page, false)
+        || !raster.open(d.path.bytes().unwrap(), &d.page, false, false)
         || !raster.restore(&d.page, &target)
     {
         return false;
@@ -339,7 +340,7 @@ impl Detached {
         }
         if !self
             .raster
-            .open(self.path.bytes(), &self.saved, self.changed)
+            .open(self.path.bytes(), &self.saved, self.changed, true)
             || !self.raster.restore(&self.saved, &self.target)
         {
             return false;

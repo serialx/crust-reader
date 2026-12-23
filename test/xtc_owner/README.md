@@ -30,6 +30,11 @@ paths, must establish actual request/free order. This suite does not establish
 SD timing, render pixels, Library/Sleep integration or hardware behavior; those
 have separate firmware smokes and the human device checklist.
 
+`resident/` tests the page that the display holds. A toast, a message and sleep hold only
+`plane 1 | plane 2` of a gray page. Against the full page the tests check the generation, the
+bytes read and their order, every row on both panels and in all orientations, the heap held, and
+each refused request and short file.
+
 The boundary composition compares the unchanged parent read engine with the
 production owner using scripted C3 allocation limits. It checks chapter counts
 around 76,695,845, multiplication-overflow counts, and stream sizes around 2 GiB,

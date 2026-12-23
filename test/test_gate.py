@@ -567,6 +567,24 @@ class StoreTests(unittest.TestCase):
             self.assertEqual({**left, "source": 0}, {**right, "source": 0})
             self.assertEqual((self.out / right["screens"][0]["image"]).read_text(), right["name"])
 
+    def test_stored_theme_case_without_its_plain_case(self):
+        theme, plain = "x3-o0-d0-files-t2", "x3-o0-d0-files"
+        everything = self.run_store()
+        self.assertIn(theme, everything)
+        shutil.rmtree(self.store.root)
+        self.assertEqual(self.run_store("--cases", theme), [theme])
+        # The plain case brings its theme samples again. The stored one stays.
+        self.assertEqual(self.run_store(), everything)
+        runs = {r["name"]: r["source"] for r in evidence.read(self.out / "manifest.json")["runs"]}
+        self.assertEqual(runs.pop(theme), "store")
+        self.assertEqual(set(runs.values()), {"capture"})
+        self.assertEqual(self.run_store(), [])
+
+    def test_a_stored_theme_case_that_differs_is_reported(self):
+        self.run_store("--cases", "x3-o0-d0-files-t2", PIXELS="wrong")
+        self.run_store(status=1, PIXELS="right")
+        self.assertIn("x3-o0-d0-files-t2: the stored capture differs from its repeat", self.stderr)
+
     def test_each_part_of_the_key_misses(self):
         self.run_store("--cases", "x3-o0-d0-display")
         self.assertEqual(self.run_store("--cases", "x3-o0-d0-display"), [])
@@ -780,6 +798,23 @@ print(hits)
             self.assertIsNone(self.store.get("images", changed, self.root / "none"))
         (checkout / "platformio.local.ini").write_text("[env:ui_oracle]\n")
         self.assertNotEqual(gate_store.image_key("1" * 40, "ui_oracle", False, checkout), key)
+
+    def test_check_build_of_the_screen_image_has_its_own_key(self):
+        def get(name, profile="ui_oracle", check=True):
+            key, value = gate_store.get_image(self.store, "1" * 40, profile, check, self.root / name)
+            return key and key["check_build"], value and value["artifacts"]
+
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
+        self.assertEqual(get("none"), (None, None))
+        plain = fake_build(self.root / "plain", firmware_bin=b"names a folder")
+        gate_store.put_image(self.store, gate_store.image_key("1" * 40, "ui_oracle", False), plain)
+        # An older step has only the ordinary build.
+        self.assertEqual(get("old"), (False, gate_store.artifacts(plain)))
+        gate_store.put_image(self.store, gate_store.image_key("1" * 40, "ui_oracle", True), self.build)
+        for check in (True, False):
+            self.assertEqual(get(f"new-{check}", check=check), (True, gate_store.artifacts(self.build)))
+        self.assertEqual(get("default", "default"), (None, None))
 
     def test_image_that_changes_while_it_is_stored_is_refused(self):
         key = gate_store.image_key("1" * 40, "ui_oracle", False, self.root)

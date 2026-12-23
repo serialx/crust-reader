@@ -219,11 +219,28 @@ class Store:
 
 # Images and reports: first by commit, since one commit can give different bytes.
 
+CHECKED = ("default", "ui_oracle")  # Profiles for which CRUST_CHECK_BUILD has an effect.
+
+
 def image_key(commit, profile, check, root=Path(".")):
     local = root / "platformio.local.ini"
-    return dict(commit=commit, profile=profile, check_build=check and profile == "default",
+    return dict(commit=commit, profile=profile, check_build=check and profile in CHECKED,
                 local_ini=digest(local) if local.is_file() else None,
                 host=f"{platform.system()}-{platform.machine()}")
+
+
+def get_image(store, commit, profile, check, dest):
+    """Copy the stored image of a commit to DEST. Return its key and value, or None twice.
+
+    A default image must match CHECK. For ui_oracle prefer the check build, which has the
+    same bytes in each folder. Older steps stored only an ordinary build of it.
+    """
+    for wanted in (True, False) if profile == "ui_oracle" else (check,):
+        key = image_key(commit, profile, wanted)
+        value = store.get("images", key, dest)
+        if value is not None:
+            return key, value
+    return None, None
 
 
 def artifacts(build):
@@ -588,6 +605,11 @@ class Capture:
         for name, (run, head, root) in captured.items():
             if name not in self.cases:
                 continue
+            if name in stored:
+                # capture.py adds the theme samples of a plain case. Keep the stored one and
+                # use the new one as a repeat.
+                self.same(name, run, stored, root, errors)
+                continue
             case = root / run["artifact_dir"]
             if run["contract"] != self.keys[name]["contract"]:
                 errors.append(f"{name}: recorded contract differs from the declared case")
@@ -617,6 +639,11 @@ class Capture:
             print(error, file=sys.stderr)
         return 1 if errors else 0
 
+    def same(self, name, run, stored, root, errors):
+        if observed(run) != observed(stored[name]["run"]):
+            errors.append(f"{name}: the stored capture differs from its repeat in {root}, "
+                          f"entry {self.store.path('captures', self.keys[name])}")
+
     def recheck(self, stored, errors):
         """Repeat a random part of the stored cases and require equal results."""
         count = min(len(stored), math.ceil(len(stored) * self.args.recheck / 100))
@@ -624,9 +651,8 @@ class Capture:
         repeated, failed = self.capture_all(names, "recheck")
         errors += failed
         for name in names:
-            if name in repeated and observed(repeated[name][0]) != observed(stored[name]["run"]):
-                errors.append(f"{name}: the stored capture differs from its repeat in {self.out / 'recheck'}, "
-                              f"entry {self.store.path('captures', self.keys[name])}")
+            if name in repeated:
+                self.same(name, repeated[name][0], stored, repeated[name][2], errors)
         return names
 
 
@@ -733,21 +759,21 @@ def main():
         except (ValueError, FileNotFoundError) as exc:
             parser.error(str(exc))
     commit = resolve(args.commit)
-    key = image_key(commit, args.profile, os.getenv("CRUST_CHECK_BUILD") == "1")
+    check = os.getenv("CRUST_CHECK_BUILD") == "1"
     store = Store(args.store)
     if args.command == "get-image":
         if args.out.exists():
             parser.error(f"output already exists: {args.out}")
         args.out.resolve().parent.mkdir(parents=True, exist_ok=True)
-        value = store.get("images", key, args.out.resolve())
+        _, value = get_image(store, commit, args.profile, check, args.out.resolve())
         if value is None:
-            print(f"No stored image for {json.dumps(key)}", file=sys.stderr)
+            print(f"No stored image for {json.dumps(image_key(commit, args.profile, check))}", file=sys.stderr)
             return 1
         print(json.dumps(value["artifacts"], indent=2))
         return 0
     try:
         clean_commit(commit)
-        new = put_image(store, key, args.build, {path.name: path for path in args.report})
+        new = put_image(store, image_key(commit, args.profile, check), args.build, {path.name: path for path in args.report})
     except (ValueError, FileNotFoundError) as exc:
         parser.error(str(exc))
     print("stored" if new else "kept the image that this commit already has")

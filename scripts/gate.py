@@ -255,6 +255,7 @@ class Gate:
 
     def ui_oracle(self):
         self.build("ui_oracle", "ui.log")
+        self.stage["check_build"] = os.getenv("CRUST_CHECK_BUILD") == "1"
         self.freeze("ui_oracle", "capture-build")
 
     def freeze(self, profile, name):
@@ -277,8 +278,7 @@ class Gate:
         for profile, name, stages in wanted:
             if not stages.intersection(self.args.stages):
                 continue
-            key = gate_store.image_key(self.parent, profile, True)
-            value = store.get("images", key, self.base / name)
+            _, value = gate_store.get_image(store, self.parent, profile, True, self.base / name)
             if value is None:
                 raise ValueError(f"No stored {profile} image for parent {self.parent} with this platformio.local.ini")
             if value["artifacts"] != gate_store.artifacts(self.base / name):

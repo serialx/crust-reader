@@ -96,7 +96,7 @@ command += ["--features", ",".join(features)]
 command += ["-Zbuild-std=core,alloc"]
 if riscv:
     command += ["--offline"]
-    if env["PIOENV"] == "default" and os.environ.get("CRUST_CHECK_BUILD") == "1":
+    if env["PIOENV"] in ("default", "ui_oracle") and os.environ.get("CRUST_CHECK_BUILD") == "1":
         command += ["-Ztrim-paths", "--config", 'profile.release.trim-paths="all"']
 
 process_env = os.environ.copy()

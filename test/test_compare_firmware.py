@@ -122,7 +122,7 @@ class CheckImageTests(unittest.TestCase):
     def test_loaded_bytes_change_the_image(self):
         self.assertNotEqual(self.build(b"/checkout"), self.build(b"/checkout", b"\1\2\3\5"))
 
-    def flags(self, **values):
+    def flags(self, profile="default", check="1", **values):
         class Env(dict):
             appended = []
 
@@ -132,16 +132,20 @@ class CheckImageTests(unittest.TestCase):
             def Append(self, **items):
                 self.appended += items.get("CCFLAGS", [])
 
-            def AddPostAction(self, *_):
-                pass
+            def AddPostAction(self, target, _):
+                self.actions.append(target)
 
             def AddBuildMiddleware(self, *_):
                 pass
 
-        env = Env(PIOENV="default", PROJECT_DIR=str(Path(__file__).parents[1]), ENV={}, **values)
-        env.appended = []
-        with patch.dict(os.environ, CRUST_CHECK_BUILD="1"), redirect_stdout(StringIO()):
+            def GetProjectOption(self, name, default):
+                return ["-DCROSSPOINT_VERSION=\\\"fixture\\\""]
+
+        env = Env(PIOENV=profile, PROJECT_DIR=str(Path(__file__).parents[1]), ENV={}, **values)
+        env.appended, env.actions = [], []
+        with patch.dict(os.environ, CRUST_CHECK_BUILD=check), redirect_stdout(StringIO()):
             self.module["inject_version"](env)
+        self.actions = env.actions
         return env.appended, env["ENV"]
 
     def test_framework_rebuild_gets_no_check_flags(self):
@@ -150,6 +154,17 @@ class CheckImageTests(unittest.TestCase):
         self.assertEqual(values, {"SOURCE_DATE_EPOCH": "0"})
         self.assertEqual(self.flags(CRUST_FRAMEWORK_REBUILD=False)[0], flags)
         self.assertEqual(self.flags(CRUST_FRAMEWORK_REBUILD=True), ([], {}))
+
+    def test_screen_image_can_be_a_check_build(self):
+        expected = self.flags()
+        self.assertEqual(self.flags("ui_oracle"), expected)
+        self.assertEqual(self.actions, ["$BUILD_DIR/${PROGNAME}.bin", "$BUILD_DIR/${PROGNAME}.elf"])
+        for profile, check in (("ui_oracle", "0"), ("gh_release", "1"), ("sticky", "1")):
+            self.assertEqual(self.flags(profile, check), ([], {}), profile)
+            self.assertEqual(self.actions, ["$BUILD_DIR/${PROGNAME}.elf"])
+        # The Rust paths are trimmed for the same profiles.
+        rust = (Path(__file__).parents[1] / "scripts/build_rust.py").read_text()
+        self.assertIn('env["PIOENV"] in ("default", "ui_oracle") and os.environ.get("CRUST_CHECK_BUILD")', rust)
 
     def test_checksum_and_digest_cover_the_image(self):
         image = bytearray(application())

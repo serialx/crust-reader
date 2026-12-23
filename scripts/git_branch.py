@@ -167,7 +167,31 @@ def warn_mapped_framework(env):
                      'with other package folders. Delete esp32c3/sdkconfig.crosspoint there to rebuild it.')
 
 
+def prepare_check_build(env, project_dir):
+    """Make the image independent of the checkout, the package folder and the clock."""
+    # Keep these flags out of the pass that rebuilds the cached framework. All
+    # later builds link its archives, which contain __FILE__ strings.
+    if env.get('CRUST_FRAMEWORK_REBUILD'):
+        return
+    warn_mapped_framework(env)
+    # Use UTC epoch for __DATE__ and __TIME__, and relative DWARF paths.
+    env['ENV']['SOURCE_DATE_EPOCH'] = '0'
+    # GCC may record the shell's logical path (e.g. /tmp on macOS)
+    # while PlatformIO supplies the physical checkout path.
+    # Framework sources keep their __FILE__ in the image. Their package
+    # folder is a local choice (PLATFORMIO_PACKAGES_DIR), so name it too.
+    packages = env.subst('$PROJECT_PACKAGES_DIR')
+    env.Append(CCFLAGS=['-fcanon-prefix-map', f'-ffile-prefix-map={packages}=/packages',
+                        f'-ffile-prefix-map={project_dir}=.'])
+    hash_loaded_elf(env)
+
+
 def inject_version(env):
+    project_dir = env['PROJECT_DIR']
+    # build_rust.py trims the Rust paths of the same profiles.
+    check = env['PIOENV'] in ('default', 'ui_oracle') and os.environ.get('CRUST_CHECK_BUILD') == '1'
+    if check:
+        prepare_check_build(env, project_dir)
     # Only applies to development environments; release envs set the
     # version via build_flags in platformio.ini and are unaffected.
     if env['PIOENV'] not in (
@@ -176,33 +200,17 @@ def inject_version(env):
     ):
         for flag in env.GetProjectOption('build_flags', []):
             if flag.startswith('-DCROSSPOINT_VERSION='):
-                stamp_descriptor(env, flag.split('=', 1)[1].strip('\\"'))
+                stamp_descriptor(env, flag.split('=', 1)[1].strip('\\"'), check)
                 break
         return
 
-    project_dir = env['PROJECT_DIR']
     base_version = get_base_version(project_dir)
-    check = env['PIOENV'] == 'default' and os.environ.get('CRUST_CHECK_BUILD') == '1'
     if check:
         version_string = f'{base_version}-dev-check'
     else:
         branch = get_git_branch(project_dir)
         short_sha = get_git_short_sha(project_dir)
         version_string = f'{base_version}-dev-{branch}-{short_sha}'
-    # Keep these flags out of the pass that rebuilds the cached framework. All
-    # later builds link its archives, which contain __FILE__ strings.
-    if check and not env.get('CRUST_FRAMEWORK_REBUILD'):
-        warn_mapped_framework(env)
-        # Use UTC epoch for __DATE__ and __TIME__, and relative DWARF paths.
-        env['ENV']['SOURCE_DATE_EPOCH'] = '0'
-        # GCC may record the shell's logical path (e.g. /tmp on macOS)
-        # while PlatformIO supplies the physical checkout path.
-        # Framework sources keep their __FILE__ in the image. Their package
-        # folder is a local choice (PLATFORMIO_PACKAGES_DIR), so name it too.
-        packages = env.subst('$PROJECT_PACKAGES_DIR')
-        env.Append(CCFLAGS=['-fcanon-prefix-map', f'-ffile-prefix-map={packages}=/packages',
-                            f'-ffile-prefix-map={project_dir}=.'])
-        hash_loaded_elf(env)
 
     def add_version(build_env, node):
         # Only these translation units depend on Git metadata. Keep library and

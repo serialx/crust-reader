@@ -243,8 +243,9 @@ extra_scripts =
 Keep this in `platformio.local.ini` and out of shipped environments.
 For [byte comparisons of the default firmware](../../.agents/rules/testing-debugging.md#build-size-and-stack),
 use `CRUST_CHECK_BUILD=1` on both `default` builds and run
-`scripts/compare_firmware.py` on the resulting files. The variable has no
-effect on `ui_oracle`. Keep the explicit version above for its captures.
+`scripts/compare_firmware.py` on the resulting files. With the variable
+`ui_oracle` also gives the same bytes in each folder. It keeps the explicit
+version above, because the captures show it.
 
 The guarded call at the end of `setup()` invokes the test source. No selector
 file means normal routing. The harness stages `/.crosspoint/ui-oracle-case.txt`

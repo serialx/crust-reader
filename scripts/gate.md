@@ -20,8 +20,9 @@ once. Use the same emulator identity on both sides. Install the
 in each checkout's ignored `platformio.local.ini`, including the update hooks.
 Follow the [version and build rules](../.agents/rules/testing-debugging.md#build-size-and-stack).
 Match the version text, tool versions, package paths and overrides. Absolute
-framework paths can appear in the image. Only `default` check builds
-(`CRUST_CHECK_BUILD=1`) are independent of the checkout and package folders. A
+framework paths can appear in the image. Only check builds
+(`CRUST_CHECK_BUILD=1`) of `default` and `ui_oracle` are independent of the
+checkout and package folders. A
 warning from `git_branch.py` names a framework cache that must be rebuilt first. The driver preserves local configuration
 and adds no firmware flags. When changing the C3 package path, start with a
 fresh checkout with empty build and SCons caches. Old object paths can
@@ -109,9 +110,10 @@ directory for all workers of a machine, outside the repository, and
 [copy new entries](#several-machines) between the machines.
 
 Look up the parent image by commit first, then its captures by image hash. One
-commit can give different image bytes: `ui_oracle` builds contain local paths.
-All workers must therefore use the stored image of a commit, not their own
-build of it.
+commit can give different image bytes: an ordinary `ui_oracle` build contains
+local paths. Build it with `CRUST_CHECK_BUILD=1`, which gives the same bytes in
+each folder. Images of older steps are ordinary builds, so all workers use the
+stored image of a commit, not their own build of it.
 
 ```sh
 python3 scripts/gate_store.py get-image --store "$store" --profile ui_oracle \
@@ -139,8 +141,9 @@ others, stores these and writes the same manifest and directories. Each run has 
 | `export --commit REV ... --out FILE` | Write the images of these commits and all captures of them to one archive. |
 | `import FILE` | Add the entries of an archive. |
 
-The key of an image is its commit, profile, `platformio.local.ini` and host
-type. `default` images must be [check builds](../.agents/rules/testing-debugging.md#build-size-and-stack).
+The key of an image is its commit, profile, `platformio.local.ini`, host type
+and whether it is a check build. For `ui_oracle` the driver and `get-image` prefer
+the check build and otherwise take the ordinary one. `default` images must be [check builds](../.agents/rules/testing-debugging.md#build-size-and-stack).
 Set `CRUST_CHECK_BUILD=1` for both `put-image` and `get-image`.
 
 The key of a capture is:

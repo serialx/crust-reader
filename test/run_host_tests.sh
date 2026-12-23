@@ -15,4 +15,4 @@ if [ "$lane" = default ]; then
 else
   cmake --build "$build" --target all xp_on_demand_binaries --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 fi
-exec ctest --test-dir "$build" --output-on-failure -j "${CTEST_PARALLEL_LEVEL:-4}" "$@"
+exec python3 "$(dirname "$0")/no_crash_report.py" ctest --test-dir "$build" --output-on-failure -j "${CTEST_PARALLEL_LEVEL:-4}" "$@"

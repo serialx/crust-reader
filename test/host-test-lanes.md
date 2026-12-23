@@ -1,3 +1,7 @@
 Configure with `cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release`.
 Run `test/run_host_tests.sh` for the default host suite or `test/run_host_tests.sh full` for every lane.
 The entry point accepts a lane name and an optional build directory. Use `mutation` for changes to an owner or its sensitivity harness, `historical` for reference implementations and recorders, and `exhaustive` for corpus and algorithm changes. Run the five-package Rust suite separately as in CI.
+
+With [ccache](https://ccache.dev) on PATH, [compiler_cache.cmake](cmake/compiler_cache.cmake) compiles the C and C++ sources through it at the next configure of an empty build directory. All checkouts share the cache of ccache itself (`ccache -p` shows the directory). Set `CRUST_CCACHE=0` while configuring for a build without it, or `CRUST_CCACHE=/path/to/ccache` for a binary that is not on PATH. The Rust archives and the compilers that Python tests start do not use it. CI installs no ccache and compiles everything.
+
+Some tests abort on purpose. The entry point starts CTest through [no_crash_report.py](no_crash_report.py), so these processes do not start the system crash reporter (macOS and Linux). Exit codes and signals do not change. To get a crash report, run the test binary directly or use `ctest` without the entry point.

@@ -147,8 +147,7 @@ class Routes:
         def deepest(slot):
             return behind(slot, None, True)[None]
 
-        capture, = (n for n in self.direct[self.page])
-        nested = {self.list: {None: deepest("RecordedList.parent")}, capture: {None: deepest("EpubPage.parent")}}
+        nested = {self.list: {None: deepest("RecordedList.parent")}, self.page: {None: deepest("EpubPage.parent")}}
         rebuild = root == self.prepare
         pages = sorted(self.base["prepare"] - {self.prepare})
         for name in pages:

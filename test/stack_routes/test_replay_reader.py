@@ -16,7 +16,7 @@ EPUB = "<xp_ffi::app::epub::EpubSession>::"
 
 def labels():
     page = reader.Reader.__new__(reader.Reader)
-    for name in ("popup", "strip", "prepare", "reset", "raster", "list_action", "capture"):
+    for name in ("popup", "strip", "prepare", "reset", "raster", "list_action", "capture", "strip_ready"):
         setattr(page, name, name)
     page.detach = reader.ACTION + "detach"
     page.visit, page.paint, page.feed = "xp_reader_action_visit", "xp_reader_action_paint", "xp_reader_action_feed"
@@ -158,16 +158,16 @@ class ReaderReplay(unittest.TestCase):
             self.assertEqual(out(page.strip, (), None, root, ()), rows)
         # The first EPUB capture owns pixels. A later sleep picture rebuilds them.
         # The first XTC capture opens its file for the labels.
-        self.assertEqual(out(page.prepare, (), None, reader.ROOT, ()), set())
+        self.assertEqual(out(page.strip_ready, (), None, reader.ROOT, ()), set())
         opened = {"xp_xtc_prepare", "xp_list_frozen_bytes"}
-        self.assertEqual(out(page.prepare, (), None, xtc.ROOT, ()), opened)
+        self.assertEqual(out(page.strip_ready, (), None, xtc.ROOT, ()), opened)
         # The page of the lookup notice always holds its strip (publication.rs: rows).
-        self.assertEqual(out(page.prepare, (), None, reader.NOTICE, ()), set())
+        self.assertEqual(out(page.strip_ready, (), None, reader.NOTICE, ()), set())
         self.assertEqual(out(page.reset, (), None, reader.NOTICE, ()), {"xp_dictionary_page_release"})
         self.assertEqual(out(page.release_pixels, (), None, reader.NOTICE, ()), {"xp_dictionary_page_release_pixels"})
         # It never enters the XTC list or its parser.
         self.assertEqual(out("list", {"kept"}, "visitor", reader.NOTICE, ()), {"kept"})
-        self.assertEqual(out(page.prepare, (), None, reader.OPERATIONS["prepare"], ()),
+        self.assertEqual(out(page.strip_ready, (), None, reader.OPERATIONS["prepare"], ()),
                          {"xp_epub_rows_prepare", "xp_epub_repeat_prepare", "xp_dictionary_page_prepare"} | opened)
         self.assertEqual(out(page.reset, (), None, xtc.ROOT, ()), xtc.RELEASE)
         self.assertEqual(out(page.release_pixels, (), None, xtc.ROOT, ()), {"xp_xtc_release_pixels"})
@@ -177,7 +177,7 @@ class ReaderReplay(unittest.TestCase):
         self.assertEqual(out("reader", (), "visitor", reader.ROOT, [dict(kind=reader.PAINT)]), {page.paint})
         # The page copy of a percent dialog starts above the root, but it is an EPUB page too.
         self.assertEqual(out(page.detach, {page.prepare}, None, page.capture, ()), {page.prepare, "xp_epub_page_replay"})
-        self.assertEqual(out(page.prepare, (), None, page.capture, ()), set())
+        self.assertEqual(out(page.strip_ready, (), None, page.capture, ()), set())
         self.assertEqual(out(xtc.PAGE + "replay", {"kept"}, None, page.capture, ()), {"kept"})
         with self.assertRaisesRegex(ConfigError, "Unresolved list raster"):
             out(page.raster, (), "visitor", reader.ROOT, ())

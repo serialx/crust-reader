@@ -1,10 +1,14 @@
 """Guard the stored reader toolbar: its writers, tables, requests and arms."""
 
 from collections import defaultdict
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
 from linked import ConfigError
+import replay
+import replay_owners as owners
 import toolbar_replay as toolbar
 
 WRITERS = {
@@ -58,6 +62,22 @@ def linked():
 
 
 class ToolbarReplay(unittest.TestCase):
+    def test_every_premise_is_pinned(self):
+        manifest = Path(toolbar.__file__).with_name("toolbar-replay.sha256")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = [root / line.split()[1] for line in manifest.read_text().splitlines()]
+            for file in files:
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes((owners.ROOT / file.relative_to(root)).read_bytes())
+            toolbar.check_sources(root)
+            for file in files:
+                original = file.read_bytes()
+                file.write_bytes(original + b"// changed\n")
+                with self.subTest(file=file.name), self.assertRaisesRegex(ConfigError, "Review toolbar replay"):
+                    toolbar.check_sources(root)
+                file.write_bytes(original)
+
     def test_missing_swapped_and_new_slots(self):
         toolbar.check_slots({"g": dict(toolbar.SLOTS), "h": {"Other.PresentationSource.replay": "x"}})
         for slot in toolbar.SLOTS:
@@ -164,6 +184,14 @@ class ToolbarReplay(unittest.TestCase):
             toolbar.Routes.locks({**graph, name % 3: {"vPortExitCritical"}})
         with self.assertRaisesRegex(ConfigError, "Missing model lock"):
             toolbar.Routes.locks({name % 1: {"vPortExitCritical"}})
+
+    def test_the_toolbar_has_no_limit_of_its_own(self):
+        import budgets
+        self.assertLessEqual(set(toolbar.ROOTS), set(owners.KNOWN))
+        self.assertFalse(set(toolbar.ROOTS) & {n.split("/")[0] for n in (*budgets.LOOP, *budgets.RENDER)})
+        policy = replay.POLICY.read_text()
+        for slot, name in toolbar.SLOTS.items():
+            self.assertIn(f"rustslot {slot} {name} ", policy)
 
 
 if __name__ == "__main__":

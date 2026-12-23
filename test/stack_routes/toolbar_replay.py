@@ -283,8 +283,6 @@ class Routes:
                 if site["kind"] not in OPERATIONS or site["mode"] not in ("detached", "sleep"):
                     continue
                 for task, path in sorted(set(paths[n])):
-                    if path[-1].startswith(ANON + "DialogRows::prepare("):
-                        continue  # A dictionary page (replay_owners.py: exclusion).
                     if site["kind"] == "prepare" and ready(path):
                         tail, extra = (self.dialogs.prepare,), 0
                     else:

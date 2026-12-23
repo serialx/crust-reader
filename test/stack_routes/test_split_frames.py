@@ -50,6 +50,22 @@ class SplitFrames(unittest.TestCase):
         self.assertEqual(self.rebind(["open", start, release], calls=calls), ["open", begin, fail, release])
         self.assertEqual(self.edges, [("open", begin), (begin, fail), (fail, release)])
 
+    def test_a_failed_image_logs_through_tail_jumps(self):
+        extract, message, loaned = (split.EXTRACT, split.LOG + "message", split.LOG + "with_bytes")
+        formatted = split.LOG + "formatted"
+        # Neither jump is in the call list, so edge() must find it in the disassembly.
+        calls = {extract: [message], message: [], loaned: [], formatted: []}
+        jumps = []
+
+        def edge(a, b):
+            jumps.append((a, b))
+            return dict(caller=a, callee=b)
+
+        self.edge = edge
+        self.assertEqual(self.rebind([extract, formatted], calls=calls), [extract, message, loaned, formatted])
+        self.assertEqual(jumps, [(extract, message), (message, loaned), (loaned, formatted)])
+        self.assertEqual(split.TAILS, set(jumps[1:]))
+
     def test_font_open_leaves_the_sdk_wrapper(self):
         recorded = [split.FONT_FILE, *split.WRAPPED, "volume"]
         calls = {split.FONT_FILE: [split.FONT_OPEN], split.FONT_OPEN: ["volume"], "volume": []}

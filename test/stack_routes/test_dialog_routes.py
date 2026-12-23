@@ -91,7 +91,7 @@ class DialogRoutes(unittest.TestCase):
         for root, rebuilt in ((owners.DIALOG, False), (found.prepare, True)):
             nested, tails = found.parents(behind, root)
             self.assertEqual(nested[found.list][None][0], ("RecordedList.parent",))
-            self.assertEqual(nested["page capture"][None][0], ("EpubPage.parent",))
+            self.assertEqual(nested[found.page][None][0], ("EpubPage.parent",))
             self.assertEqual(tails[found.prepare, found.prepare][0],
                              ("RecordedList.rebuild",) if rebuilt else (found.prepare,))
             for name in reader.ROWS["prepare"]:

@@ -417,11 +417,31 @@ replay is called:
 
 [reader-replay.sha256](reader-replay.sha256) pins these premises and
 `test_replay_reader.py` changes each one. If a file changes, check the
-proof before you update its digest. The dictionary and the page record of
-the image viewer (`xp_viewer_replay`) still use the native adapter
-`ReaderActionPresentation`, and the reader toolbar is another stored root.
-None has a slot yet, so the audit does not measure them (row 22, rows 26 to
-29 for the toolbar).
+proof before you update its digest. The dictionary pages and the image
+viewer have their own modules (`replay_dictionary.py`, `viewer_replay.py`).
+
+### The reader toolbar
+
+[toolbar_replay.py](toolbar_replay.py) measures the toolbar when its slots
+are in the policy. An X3 with either panel controller can run the measured
+image, so both receipts are charged everywhere:
+
+- `xp_toolbar_replay` is the direct toolbar. It rebuilds the page and never
+  the labels above it. `xp_toolbar_list_replay` copies its list through
+  `captureSleepList`, and the list copies the picture of the reader root.
+- While the panel still owes the baseline of a toolbar, both receipts lend
+  the rows of that pending update. The SDK gives its reference back through
+  `DeferredBaseline.release`, which is a stored call of its own.
+- The audit reads both row tables from the ELF, checks each function that
+  names a stored address, and reads the constant request that each caller
+  passes to `xp_native_toolbar_prepare`. A new caller stops the audit.
+- It binds every stored call of `toolbar_bands` to a source line. A stored
+  call without a line stops the audit.
+- Rows are ready when a capture asks for them. Only a later sleep picture,
+  which starts at `xp_toolbar_prepare`, rebuilds the strip of the page.
+
+[toolbar-replay.sha256](toolbar-replay.sha256) pins these premises and
+`test_toolbar_replay.py` changes each one.
 
 ### The image viewer
 

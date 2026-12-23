@@ -20,6 +20,7 @@ from screen_stack import Image
 import splash_text
 import image_files
 import text_logs
+import toolbar_replay as toolbar
 import viewer_replay as viewer
 import xtc_chapters as xtc
 import xtc_page
@@ -55,7 +56,7 @@ def bindings(lines, frames):
             require(operation in allowed, f"Unknown replay slot {slot}")
             kind = operation
         else:
-            require(kind in (REPLAY, USE, PAINT, FEED, PLANE, reader.PAGE, reader.POPUP), f"Unknown replay slot {slot}")
+            require(kind in (REPLAY, USE, PAINT, FEED, PLANE, reader.PAGE, reader.POPUP, toolbar.RELEASED), f"Unknown replay slot {slot}")
         require(name in frames, f"Unlinked rustslot {slot}: {name}")
         require(slot not in slots[kind], f"Duplicate rustslot {slot}")
         slots[kind][slot] = name
@@ -91,6 +92,8 @@ def classify(function):
         return REPLAY, "visit"
     if function == "xp_option_paint":
         return "band", "option"
+    if function.startswith(toolbar.FINISH):
+        return toolbar.RELEASED, "baseline"
     if function.startswith("PresentationRows::paintRows("):
         return PAINT, "paint"
     if function.startswith("DetachedRows::"):
@@ -128,8 +131,10 @@ def inventory(slots, traces, native=False):
                 kind, mode = hit
                 if native and kind not in (REPLAY, PAINT, FEED):
                     continue
-                if kind in OPTIONAL + (reader.PAGE,) and kind not in slots:
-                    continue  # Older policies have only native recipes and pages.
+                if kind in OPTIONAL + (reader.PAGE, toolbar.RELEASED) and kind not in slots:
+                    continue  # Older policies have only native recipes, pages and toolbars.
+                if kind == toolbar.RELEASED and not any("FreeInkDisplay.cpp:663" in l for l in locations):
+                    continue  # The other calls of the same function go to the panel driver.
                 names = [] if mode in ("keyboard", "option") or (native and kind != REPLAY) else targets(slots, kind)
                 sites[caller].append(dict(pc=pc, kind=kind, mode=mode, source=locations, targets=names))
     seen = {row["kind"] for group in sites.values() for row in group}
@@ -307,7 +312,8 @@ def measure(paths, sites, slots, visitors, overlay, behind, size, exclude=None):
                     alternatives = {}
                     skipped = {}
                     for slot, root in slots[kind].items():
-                        if exclude and (kind == REPLAY or slot.partition(".")[0] in reader.GROUPS + dictionary.GROUPS
+                        if exclude and (kind == REPLAY or slot.partition(".")[0]
+                                        in reader.GROUPS + dictionary.GROUPS + toolbar.GROUPS
                                         or root in owners.KEYBOARD_SLOTS | owners.COVER_SLOTS):
                             reason = exclude(chain, site["mode"], root)
                             if reason:
@@ -319,8 +325,13 @@ def measure(paths, sites, slots, visitors, overlay, behind, size, exclude=None):
                             if any("sleep_device" in v for v in chain) and slot.startswith("List."):
                                 continue
                             # Only a label update installs this feed. Its frame
-                            # removes it on drop (epub/render/actions.rs:406-440).
+                            # removes it on drop (epub/render/actions.rs:429-463).
                             if slot.startswith("ReaderAction.") and "xp_reader_action_popup" not in chain:
+                                continue
+                            # Only a new toolbar installs this feed. The panel keeps it until the
+                            # baseline is written (epub/toolbar_bands/pending.rs: Direct).
+                            if slot.startswith(toolbar.DIRECT + ".") and not any(
+                                    v == toolbar.SESSION + "prepare_toolbar" or v.startswith(toolbar.FINISH) for v in chain):
                                 continue
                             # Only a drawn page installs this one and removes it (epub/xtc/rows.rs: upload).
                             if slot.startswith(xtc_page.GROUP + ".") and xtc_page.UPLOAD not in chain:
@@ -651,6 +662,8 @@ def qualify(out, prefix, native=False, in_memory=False):
         reader.check_slots(slots)
         dictionary.check_sources()
         dictionary.check_slots(slots)
+        toolbar.check_sources()
+        toolbar.check_slots(slots)
     # A stored visitor is an argument of its caller's replay, not an owner to
     # dispatch. Its frames count inside the owner's chain, checked below.
     symbols = {name for kind, group in slots.items() if kind != USE for name in group.values()}
@@ -700,6 +713,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         shown = dictionary.Dictionary(functions, blocks, (work / "firmware.elf").read_bytes(), one, bind, traces,
                                       page, work)
         receipts["DictionaryPage"] = shown.evidence
+        receipts["Toolbar"] = toolbar.evidence(functions, blocks, (work / "firmware.elf").read_bytes())
     if joined:
         # SimpleScreenPresentation.cpp:685-691 takes the native Frozen
         # operations, never the outer keyboard recipe or Rust list table.
@@ -845,6 +859,36 @@ def qualify(out, prefix, native=False, in_memory=False):
         for task, path in prefixes(rows, direct, {upload})[upload]:
             paths[feed].append((task, path + display))
 
+        if joined:
+            # The panel may still owe the baseline of a toolbar. The next
+            # display call writes it from the stored feed and then gives the
+            # update back (FreeInkDisplay.cpp: finishResidentBaseline).
+            finish = one(toolbar.FINISH)
+            driver = one("freeink::RustPanelDriver::displayFinish(")
+            bind(finish, driver, "FreeInkDisplay.cpp:660")
+            operation = reader.leaves(work)["render_physical_operation"]
+            drawing = {n for n, calls in traces.items() if any("epub/render_physical.rs:40" in l for _, _, loc in calls for l in loc)}
+            for n in drawing:
+                bind(n, operation, "epub/render_physical.rs:40")
+            # Two more callers sit below another stored call, so no direct prefix
+            # leads to them. Neither shows a toolbar, and the check of the release
+            # below covers the bytes that they could add to their own refresh.
+            unlinked = {n for n in drawing if n.startswith((app + "viewer::device::operation",
+                                                            app + "epub::render_resources::renderer::bands::paint::<"))}
+            require(len(unlinked) == 2, f"Review unlinked display calls: {unlinked}")
+            drawing -= unlinked
+            above = prefixes(rows, callers, drawing | {finish, toolbar.SESSION + "prepare_toolbar"})
+            settle = to(operation, finish)
+            hal = "xp_hal_display_refresh"
+            redraw = (*to(operation, hal), *refresh[refresh.index(hal) + 1:], *display)
+            paths[finish] = above[finish] + [(task, path + settle) for n in drawing for task, path in above[n]]
+            for task, path in paths[finish]:
+                paths[feed].append((task, (*path, *to(driver, upload), *display)))
+            # A new toolbar installs its feed, then the reader asks for the refresh.
+            ask = to(toolbar.SESSION + "prepare_toolbar", toolbar.SESSION + "render_operation")[1:]
+            for task, path in above[toolbar.SESSION + "prepare_toolbar"]:
+                paths[feed].append((task, (*path, *ask, *redraw)))
+
         # The popup can read the captured parent again during upload. The
         # capture and preparation frames have returned by the time it does so.
         show = one("presentTransientPopup(")
@@ -968,6 +1012,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             dialogs = dialog_routes.Routes(direct, one)
             arms[dialog_routes.GROUP] = {dialogs.deliver}
             freeze[dialog_routes.GROUP] = freeze["Qr"]
+            freeze[toolbar.LIST] = freeze["Qr"]
             picker = xtc.Routes(direct, one)
             arms[xtc.GROUP] = {picker.prepare}
             freeze[xtc.GROUP] = picker.freeze
@@ -1269,6 +1314,21 @@ def qualify(out, prefix, native=False, in_memory=False):
         receipts["Dialog.tables"] = dialogs.bind(edge, bind, page and reader.ROWS,
                                                  (work / "firmware.elf").read_bytes(), blocks, functions)
         picker.bind(edge, refresh[0])
+        # RustEpubResources.cpp: ToolbarCapture lends the saved labels and the five icons.
+        capture_leaf = anon + "ToolbarCapture::describe("
+        edge(toolbar.LIST, "xp_ui_plan_scene", one(anon + "SleepList::build(", "::_FUN(void*, unsigned long, unsigned long)"),
+             "ui_plan.rs:1558")
+        edge(toolbar.LIST, operands, one(capture_leaf), "SleepListSource.cpp:111")
+        edge(toolbar.LIST, leaf, one(capture_leaf, "::_FUN(GfxRenderer&, ListBandPresentation&, XpUiCommand const&, "
+             "XpUiRect, SleepListLeaf const&)"), "SleepListSource.cpp:188")
+        icon, = (n for n in frames if n.startswith(capture_leaf) and (
+            n.endswith("_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")
+            or "{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)" in n))
+        edge(toolbar.LIST, stamp, icon, "ListBandPresentation.cpp:133")
+        bars = toolbar.Routes(functions, direct, traces, one, bind, reader.leaves(work), dialogs, reader.ROWS,
+                              reader.ROW_SLOTS, visitors.values())
+        option_tail = max((walk.deepen(tuple(chain[chain.index(bars.paint):]), row.get("terminal_extra", 0))
+                      for row in rows.values() if bars.paint in (chain := row["chain"])), key=lambda t: size(t[0]) + t[1])
 
     if viewer.UNDERLAY in freeze:
         viewer_edges = defaultdict(set)
@@ -1375,6 +1435,10 @@ def qualify(out, prefix, native=False, in_memory=False):
                 return {page.feed}  # The label update installs its own feed, not a resident image.
             if n in resident_edges:
                 return {resident_edges[n]}
+            if joined and group in toolbar.GROUPS:
+                known = bars.outgoing(group, n, visitor)
+                if known is not None:
+                    return known
             if page and ready and n in page.prepares | dictionary.PREPARES:
                 return set()  # The first capture still holds its strip.
             if page and group in dictionary.GROUPS:
@@ -1402,6 +1466,10 @@ def qualify(out, prefix, native=False, in_memory=False):
                     return {freeze[group], freeze["Qr"]}  # Shared SleepList::freeze for an owned label.
                 return {freeze[recorder]} if recorder in freeze else set(freeze.values())
 
+            if group == toolbar.LIST and n.startswith("freezeListLeaf("):
+                # ToolbarCapture::describe (RustEpubResources.cpp) knows one custom icon
+                # and labels, whose kind keeps its default Text (SleepListSource.h).
+                return {one("ListBandPresentation::text(")} | joined_edges[group][n]
             if group == "Message" and n.startswith("freezeListLeaf("):
                 return {one("ListBandPresentation::text(")}  # SimpleScreenPresentation.cpp:491-495.
             children = direct[n] | handlers[n] | joined_edges[recorder][n]
@@ -1459,14 +1527,14 @@ def qualify(out, prefix, native=False, in_memory=False):
                 children.discard("ListBandPresentation::restorePopups()")
             if native and n == root and group == "Message" and not repeat:
                 children.discard(capture_list)
-            list_visitor = group not in ("Qr", "Dialog") and not (native and group == "Splash")
+            list_visitor = group not in ("Qr", "Dialog", toolbar.LIST) and not (native and group == "Splash")
             if n == list_delivery and visitor and list_visitor:
                 # A live visit defers restore until the visitor asks for pixels.
                 children.discard("ListBandPresentation::restorePopups()")
                 children.discard(one("ListBandPresentation::releaseDetachedRows("))
             # Only native list rows supply the popup action. The Rust rows
             # and PresentationSource::deliver both publish null in that slot.
-            if group in ("Qr", "Splash", "Sleep", "Popup", "Keyboard", "Dialog"):
+            if group in ("Qr", "Splash", "Sleep", "Popup", "Keyboard", "Dialog", *toolbar.GROUPS):
                 children.discard(popup_action)
             if n == raster and visitor:
                 children.add(resident_paint(visitor))
@@ -1482,6 +1550,9 @@ def qualify(out, prefix, native=False, in_memory=False):
                     children.add(visitor)
             for site in sites.get(n, ()):
                 kind = site["kind"]
+                if group in toolbar.GROUPS:
+                    children.update(bars.rows(group, n, kind))
+                    continue
                 if group == dialog_routes.GROUP and kind in dialog_routes.OPERATIONS:
                     rows_below = dialogs.detached(n, kind)
                     if rows_below is not None:
@@ -1524,6 +1595,9 @@ def qualify(out, prefix, native=False, in_memory=False):
                     continue
                 elif kind != REPLAY:
                     targets_here = set(site["targets"])
+                    if kind == PAINT:
+                        # Only the two toolbar receipts lend these (epub/toolbar_bands/{direct,pending}.rs).
+                        targets_here -= {toolbar.PAINT, toolbar.PENDING_PAINT}
                     if joined and ready and group == "Sleep" and kind == "release" and site["mode"] == "sleep":
                         # During a teardown visit, Rows::prepare can reset
                         # the direct loan only on failure (sleep_rows.rs:
@@ -1554,14 +1628,14 @@ def qualify(out, prefix, native=False, in_memory=False):
             # visitor only after the copy returns (DetailsSurface.cpp:317).
             nested[copied_prepare] = continuations(
                 copied_prepare, lambda n: outgoing(n, None, True), terminal, size, symbols, feed, file_edges)
-        elif joined and group != "Details" and group not in reader.GROUPS + dictionary.GROUPS:
+        elif joined and group != "Details" and group not in reader.GROUPS + dictionary.GROUPS + toolbar.GROUPS:
             # A sleep recheck can call the outer cover table. The inner
             # operations use SleepList, independently of the visiting owner.
             nested = {name: behind(key, None, True, ready)
                       for entries in slots.values() for key, name in entries.items() if name in owners.COVER_SLOTS}
         if page and group in dictionary.GROUPS:
             nested = dict(dictionary_endings)
-        if page and group != "DictionaryPage":
+        if page and group not in ("DictionaryPage", *toolbar.GROUPS):
             # Each table has its own page below, whatever the visiting owner is.
             tables = ["DictionaryPage"] + ["OptionPage"] * (group != "OptionPage")
             # A dialog finds the pixels of the page that rows() just prepared.
@@ -1571,17 +1645,21 @@ def qualify(out, prefix, native=False, in_memory=False):
                            for name in tables for kind in dictionary.OPERATIONS})
             if group in reader.GROUPS:
                 nested[dictionary.PAINT] = behind("Dictionary." + PAINT, None)
-        if page and group not in reader.GROUPS + dictionary.GROUPS:
+        if page and group not in reader.GROUPS + dictionary.GROUPS + toolbar.GROUPS:
             # The label table has its own page below. Its reset() must
             # not see the recipes of the visiting owner.
             nested.update({name: behind("ReaderActionRepeat.DetachedRows." + kind, None, True, ready)
                            for kind, name in reader.OPERATIONS.items()})
             nested.update({name: behind(f"{xtc_page.GROUP}.DetachedRows.{kind}", None, True, ready)
                            for kind, name in xtc_page.OPERATIONS.items()})
+            nested.update({name: behind(f"{toolbar.REPEAT}.DetachedRows.{kind}", None, True, ready)
+                           for kind, name in toolbar.OPERATIONS.items()})
         tails = splash_edges if root == "xp_splash_replay" else {}
         if joined and group == dialog_routes.GROUP:
             below, tails = dialogs.parents(behind, root)
             nested.update(below)
+        if joined and group in toolbar.GROUPS:
+            nested, tails = bars.below_receipt(behind, root, descend, option_tail, size)
         # The shared popup bounds are for option dialogs. Descend instead for the end page.
         message_only = ("ListBandPresentation::submitPopup(", "ListBandPresentation::recordPopups(")
         return continuations(root, outgoing, lambda n: None if n in resident_edges
@@ -1607,7 +1685,20 @@ def qualify(out, prefix, native=False, in_memory=False):
                     (task, (*path, owned, popup, *tail, *popup_ops["band"])))
 
     if joined:
+        given, extra = behind(toolbar.PENDING + "." + toolbar.RELEASED, None)[None]
+        require(size(settle + given) + extra <= size(redraw), "Charge the toolbar release")
+        # A visit of the pending rows can itself settle the baseline (pending.rs: borrow).
+        for caller, visitor in sorted(visitors.items()):
+            if finish not in reachable(direct, {visitor}):
+                continue
+            for root in toolbar.ROOTS:
+                for task, path in sorted(set(paths[caller])):
+                    if not owners.exclusion(path, "visit", root):
+                        paths[finish].append((task, (*path, root, toolbar.BORROW, *to(visitor, finish))))
+
+    if joined:
         chapters.update(dialogs.entries(page.capture))
+        chapters.update(bars.entries())
         entries = picker.entries()
         chapters.update({xtc.GROUP + "." + name: n for name, n in entries.items()})
         found = prefixes(rows, callers, set(entries.values()))
@@ -1628,6 +1719,8 @@ def qualify(out, prefix, native=False, in_memory=False):
     if joined:
         painters = prefixes(rows, callers, set(dialog_routes.WRITERS))
         dialog_rows = dialogs.measure(paths, sites, painters, to, behind, size)
+        toolbar_rows = list(bars.measure(paths, sites, behind, size,
+                                         lambda chain: owners.pixels_ready(chain, "xp_details_prepare")))
     raw = measured()
     if native:
         report = raw
@@ -1648,6 +1741,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     if joined:
         report["joined_refs"] = receipts
         dialog_routes.join(report, dialog_rows)
+        dialog_routes.join(report, toolbar_rows, "toolbar")
     if in_memory:
         # The full run writes the evidence. This one only needs the totals.
         (out / "replay-resident.json").write_text(json.dumps(dict(elf=data["elf"], routes=report["routes"],

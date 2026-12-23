@@ -16,6 +16,7 @@ import re
 
 from graph_inventory import reachable
 from linked import _elf_words, require
+import toolbar_replay as toolbar
 import xtc_page as xtc
 
 ANON = "(anonymous namespace)::"
@@ -85,6 +86,7 @@ ROWS = defaultdict(set)
 for _slot, _name in SLOTS.items():
     if ".DetachedRows." in _slot and _slot not in xtc.SLOTS:
         ROWS[_slot.rpartition(".")[2]].add(_name)
+ROW_SLOTS = {name: slot for slot, name in SLOTS.items() if ".DetachedRows." in slot and slot not in xtc.SLOTS}
 
 IDENTITY = "HalFile::sourceIdentity()"
 
@@ -134,6 +136,12 @@ def check_slots(slots):
     require(actual == SLOTS, f"Review EPUB page bindings: {actual}")
 
 
+def leaves(work):
+    """The functions behind the resource table that ActivityManager.cpp installs."""
+    return {r["field"]: r["function"] for r in
+            json.loads((work / "linked-epub-leaves.json").read_text())["leaves"] if "function" in r}
+
+
 def tables(functions, blocks, elf):
     """Read the three page tables and the two label tables from the image."""
     address = lambda name: int(functions[name]["address"], 16) if name else 0
@@ -170,7 +178,7 @@ def published(direct, blocks, roots):
     """Return the one arm of xp_native_reader_source that a label update takes.
 
     actions.rs publish() passes the constant operation 1, and
-    RustEpubResources.cpp:983-987 only stores the root for it. The other
+    RustEpubResources.cpp:592-595 only stores the root for it. The other
     arms belong to the toolbar, XTC, dictionary and viewer sources.
     """
     source, publish = "xp_native_reader_source", ACTION + "publish"
@@ -197,18 +205,18 @@ class Reader:
         self.strip = method("Page", "paint")
         self.prepare = method("Detached", "prepare")
         self.reset = method("DetachedRows", "reset")
+        self.strip_ready = method("DetachedRows", "prepare")
         self.new, self.install = method("Storage", "new"), method("Frame", "install")
         self.release_pixels = "xp_reader_action_release_pixels"
         self.list_action = one("ListBandPresentation::deliver(", "::_FUN(void*, PopupRequest const&)")
         self.raster = one("ListBandPresentation::paintRows(")
-        self.capture = one(ANON + "EpubPageRows::capture(")
+        self.capture = one("captureRestoredPercentPage(")
         require({BODY, "xp_epub_page_actions"} <= direct[ROOT] and BODY in direct[xtc.ROOT]
                 and direct[NOTICE] == {BODY}
                 and self.detach in direct[BODY] and self.prepare in direct[self.detach]
-                and self.popup in direct[self.request], "Changed reader action labels")
+                and self.popup in direct[self.request] and self.strip_ready in direct[self.prepare], "Changed reader action labels")
 
-        leaf = {r["field"]: r["function"] for r in
-                json.loads((work / "linked-epub-leaves.json").read_text())["leaves"] if "function" in r}
+        leaf = leaves(work)
         query, source, turn = leaf["render_physical_query"], leaf["display_source"], leaf["render_orientation"]
         flash = {n for n in functions if re.fullmatch(
             r"XP_APP_TEXT_FACTS::\{lambda\(unsigned char const\*\)#\d\}::_FUN\(unsigned char const\*?\)", n)}
@@ -230,41 +238,41 @@ class Reader:
             if fixed:
                 self.fixed[caller].add(target)
 
-        call(self.capture, ROOT, "RustEpubResources.cpp:573")
+        call(self.capture, ROOT, "RustEpubResources.cpp:524")
         # The page and its rows depend on the stored root, so outgoing() selects these targets.
         for page in PAGES:
-            for line in ("700", "709"):  # A live visit, then a page without labels.
+            for line in ("723", "732"):  # A live visit, then a page without labels.
                 call(BODY, page, actions + line, False)
-            call(self.detach, page, actions + "730", False)
-        call(self.popup, refresh, actions + "598")
-        call(self.popup, min(flash), actions + "601")
+            call(self.detach, page, actions + "753", False)
+        call(self.popup, refresh, actions + "621")
+        call(self.popup, min(flash), actions + "624")
         for target in (remember, xtc.ROWS + "remember",
                        "xp_ffi::app::epub::children::lookup_bands::publication::" + NOTICE + "::remember"):
-            call(self.popup, target, actions + "602")
+            call(self.popup, target, actions + "625")
         call(frame, source, physical + "48")
         call(self.install, source, physical + "48")
         for caller in (self.install, self.feed, self.new):
             call(caller, query, physical + "37")
-        call(label_facts, facts, actions + "292")
-        for line in ("649", "657"):
+        call(label_facts, facts, actions + "315")
+        for line in ("672", "680"):
             call(self.prepare, turn, actions + line)
-        call(self.visit, self.paint, actions + "757", False)
+        call(self.visit, self.paint, actions + "776", False)
         for target in ("xp_epub_page_paint", *sorted(xtc.PAINT | NOTICE_ROWS["paint"])):
-            call(self.paint, target, actions + "158", False)
-            call(self.strip, target, actions + "158", False)
+            call(self.paint, target, actions + "184", False)
+            call(self.strip, target, actions + "184", False)
         for target in ("xp_epub_rows_band", *sorted(xtc.BAND | NOTICE_ROWS["band"])):
-            call(self.strip, target, actions + "163", False)
+            call(self.strip, target, actions + "131", False)
         for target in ("xp_epub_repeat_prepare", xtc.OPERATIONS["prepare"], *NOTICE_ROWS["prepare"]):
-            call(self.prepare, target, actions + "120", False)
+            call(self.strip_ready, target, actions + "146", False)
         # The page tables that a label can cover have no plan size (tables(),
         # xtc_page.py, replay_dictionary.py). Only the list of the XTC error page has one.
         require(all(names[4:] in ((), (None, None)) for names in TABLES.values()), "Unknown page plan size")
         for target in ("xp_reader_action_bytes", "xp_list_frozen_bytes"):
-            call(self.prepare, target, actions + "129", False)
+            call(self.prepare, target, actions + "155", False)
         for target in ("xp_epub_repeat_release_pixels", xtc.OPERATIONS["releasePixels"], *NOTICE_ROWS["releasePixels"]):
-            call(self.release_pixels, target, actions + "133", False)
+            call(self.release_pixels, target, actions + "159", False)
         for target in ("xp_epub_repeat_release", *sorted(xtc.RELEASE | NOTICE_ROWS["release"])):
-            call(self.reset, target, actions + "138", False)
+            call(self.reset, target, actions + "164", False)
         self.check_calls(traces, bound)
         self.xtc = xtc.Routes(direct, functions, traces, blocks, one, bind)
         self.evidence["Xtc"] = xtc.evidence(functions, blocks, elf)
@@ -273,7 +281,7 @@ class Reader:
 
         self.published = published(direct, blocks, set(SLOTS.values()) | {self.visit, remember})
         self.prepares = {"xp_epub_rows_prepare", "xp_epub_repeat_prepare", OPERATIONS["prepare"]}
-        self.detached = DETACHED
+        self.detached = DETACHED | set(toolbar.OPERATIONS.values())
 
     @staticmethod
     def check_calls(traces, bound):
@@ -291,7 +299,7 @@ class Reader:
         """Whether only an EPUB page can be behind this root.
 
         The capture below a percent dialog starts the EPUB root itself (bound
-        above: RustEpubResources.cpp:573), and only an EpubSession opens that
+        above: RustEpubResources.cpp:524), and only an EpubSession opens that
         dialog (epub/children/launch.rs: launch_owned_percent).
         """
         return root in EPUB_ROOTS or root == self.capture
@@ -313,7 +321,7 @@ class Reader:
             return self.published
         rows = self.rows(root)
         if n == BODY:
-            # actions.rs:687-704 returns from a live visit before the capture.
+            # actions.rs:710-727 returns from a live visit before the capture.
             return (children - {self.detach} if visitor else children) | rows["page"]
         if n == self.detach:
             return children | rows["page"]
@@ -325,14 +333,14 @@ class Reader:
         if n == self.visit:
             return children | {visitor}
         if n == self.request and visitor == OPTION_VISIT:
-            return set()  # actions.rs:556 refuses every option dialog.
+            return set()  # actions.rs:579 refuses every option dialog.
         if n == self.paint:
             return children | rows["paint"]
         if n == self.strip:
             # Only a capture without a visitor lends detached rows.
             live = visitor or root in (self.paint, self.request, self.feed)
             return children | rows["paint" if live else "band"]
-        if n == self.prepare:
+        if n == self.strip_ready:
             # A new EPUB capture already holds its strip. Only a later sleep
             # picture prepares it again (pages.rs PageRows and Repeated).
             # A new XTC capture opens the file here.
@@ -379,7 +387,8 @@ REPLACED = (
 
 
 def exclusion(chain, target):
-    if target == ROOT:
+    # toolbar_view.rs forgets both toolbar receipts when the session drops its toolbar.
+    if target in (ROOT, *toolbar.ROOTS):
         for name in chain:
             if name.startswith(REPLACED):
                 return "epub-replaced"
@@ -388,8 +397,8 @@ def exclusion(chain, target):
             if name == "<xp_ffi::app::epub::EpubSession>::load_book":
                 return "epub-before-page"
         return None
-    if target in DETACHED:
-        if target in REPEATABLE:
+    if target in DETACHED or target in toolbar.OPERATIONS.values():
+        if target in REPEATABLE | toolbar.REPEATABLE:
             # Only SleepRows.cpp:12 requests a repeatable capture. See the
             # same rule for the Details cover in replay_owners.py.
             if any(n.startswith("SerialScreenshotState writeSerialScreenshot") for n in chain):

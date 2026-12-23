@@ -11,6 +11,7 @@ from pathlib import Path
 from linked import require
 import replay_dictionary as dictionary
 import replay_reader as reader
+import toolbar_replay as toolbar
 import viewer_replay as viewer
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -92,6 +93,7 @@ KNOWN.update(JOINED.values())
 KNOWN.update(KO.values())
 CHAPTERS = JOINED["XtcChapters"]
 KNOWN.add(reader.ROOT)
+KNOWN.update(toolbar.ROOTS)
 SYNC_PROGRESS = {"<xp_ffi::app::epub::manual_sync::ManualSync>::" + name
                  for name in ("event", "run", "activate")}
 SECTION = "<xp_ffi::app::settings::section::Editor>::render_section"

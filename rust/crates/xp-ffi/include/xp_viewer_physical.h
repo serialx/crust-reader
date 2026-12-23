@@ -2,6 +2,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "xp_ffi.h"
+
 struct ViewerBitmap;
 struct ViewerPage;
 struct XpViewerSize {
@@ -29,5 +31,6 @@ struct XpViewerPhysical {
   bool (*write)(void*, uint32_t, const uint8_t*, size_t);
   uint32_t (*generation)(const ViewerPage*);
   void (*release)(ViewerPage*);
+  bool (*paint)(ViewerPage*, const XpGlyphTarget*, uint8_t pass);
 };
 extern "C" const XpViewerPhysical XP_VIEWER_PHYSICAL;

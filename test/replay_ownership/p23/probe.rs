@@ -1,4 +1,4 @@
-//! Run the shipping viewer bands and the same file over the Rust rows in one scripted world.
+//! Run the shipping viewer in a scripted world.
 #![allow(dead_code, unused_imports, unused_unsafe, clippy::all)]
 use core::ffi::c_void;
 type Raw = *mut c_void;
@@ -102,13 +102,11 @@ mod app {
             include!("list.inc");
         }
     }
-    #[path = "shipping.rs"]
-    pub mod shipping;
-    #[path = "switched.rs"]
-    pub mod switched;
+    #[path = "viewer.rs"]
+    pub mod viewer;
 }
 
-/// The services that the switch binds to the resource table, the renderer and the image leaves.
+/// The firmware binds these to the resource table, the renderer and the image leaves.
 mod physical {
     pub use super::app::xp_core::glyph::GlyphTarget;
     use super::{app::xp_core::glyph::Clip, Raw};
@@ -142,32 +140,69 @@ mod physical {
     }
 }
 
-enum Session {
-    Shipping(Box<app::shipping::Session>),
-    Switched(Box<app::switched::Session>),
+#[path = "SOURCE"]
+mod display_source;
+/// The firmware binds these to the epub leaves, the band geometry and the HAL.
+mod panel {
+    pub use super::display_source::{DisplayPlaneSource, DisplaySource};
+    use super::{physical::GlyphTarget, Raw};
+    extern "C" {
+        fn p23_inverted() -> bool;
+        fn p24_install(source: *mut DisplaySource) -> bool;
+        fn p24_abandon();
+        fn p24_x4() -> bool;
+        fn p24_raster(page: Raw, target: &GlyphTarget, pass: u8) -> bool;
+        fn p24_panel(out: *mut [i32; 4]);
+    }
+    fn fact(index: usize) -> i32 {
+        let mut out = [0; 4];
+        unsafe { p24_panel(&mut out) };
+        out[index]
+    }
+    pub fn width() -> i32 {
+        fact(0)
+    }
+    pub fn height() -> i32 {
+        fact(1)
+    }
+    pub fn first() -> u16 {
+        fact(2) as u16
+    }
+    pub fn first_rows() -> u16 {
+        fact(3) as u16
+    }
+    pub fn x4() -> bool {
+        unsafe { p24_x4() }
+    }
+    pub fn inverted() -> bool {
+        unsafe { p23_inverted() }
+    }
+    pub unsafe fn install(source: *mut DisplaySource) -> bool {
+        p24_install(source)
+    }
+    pub unsafe fn detach() {
+        p24_install(core::ptr::null_mut());
+    }
+    pub unsafe fn abandon() {
+        p24_abandon()
+    }
+    pub unsafe fn raster(page: Raw, target: &GlyphTarget, pass: u8) -> bool {
+        p24_raster(page, target, pass)
+    }
 }
+
+use app::viewer::Session;
 #[no_mangle]
-unsafe extern "C" fn p23_open(switched: bool) -> *mut c_void {
-    Box::into_raw(Box::new(if switched {
-        Session::Switched(app::switched::Session::new())
-    } else {
-        Session::Shipping(app::shipping::Session::new())
-    }))
-    .cast()
+unsafe extern "C" fn p23_open() -> Raw {
+    Box::into_raw(Session::new()).cast()
 }
 #[no_mangle]
 unsafe extern "C" fn p23_owner(session: Raw) -> Raw {
-    match &*session.cast::<Session>() {
-        Session::Shipping(s) => s.owner(),
-        Session::Switched(s) => s.owner(),
-    }
+    (*session.cast::<Session>()).owner()
 }
 #[no_mangle]
 unsafe extern "C" fn p23_step(session: Raw, operation: u8, argument: i32) {
-    match &mut *session.cast::<Session>() {
-        Session::Shipping(s) => s.step(operation, argument),
-        Session::Switched(s) => s.step(operation, argument),
-    }
+    (*session.cast::<Session>()).step(operation, argument)
 }
 #[no_mangle]
 unsafe extern "C" fn p23_close(session: Raw) {

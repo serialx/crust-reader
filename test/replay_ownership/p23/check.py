@@ -1,9 +1,7 @@
-"""Compare the native rows of the image viewer with their Rust owner.
+"""Run the image viewer over a scripted world and compare each physical call with the native owner.
 
-Both sides run the shipping app/viewer/device/bands.rs. One calls the shipping
-ViewerBands.cpp and ResidentImageFrame.cpp. The other gets the edits of SWITCH, which
-row 23 makes at its activation, and calls rows.rs. native.golden keeps the native trace for
-the time after that.
+This is the shipping app/viewer/device/{bands,rows,passes,composed}.rs over ViewerBands.cpp.
+native.golden is the trace of the native owner before Rust took over the rows and passes.
 """
 from difflib import unified_diff
 import os
@@ -19,35 +17,11 @@ sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
 from test_popup_resource import definition, replace_once
 
 APP = ROOT / "rust/crates/xp-ffi/src/app"
+MODULES = ("bands", "rows", "passes", "composed")
 UTIL = ROOT / "src/activities/util"
 COMPONENTS = ROOT / "src/components"
-SWITCH = (
-    ('type Use = Option<unsafe extern "C" fn(Raw, Raw)>;', "type Use = list::Use;"),
-    ("""        prepare(
-            Prepare::Bare,
-            raw(&mut Replay {
-                loan,
-                page: page.take(),
-                confirmation: ptr::null_mut(),
-                popups: ptr::null_mut(),
-            }),
-        )
-""", "        rows::image(page.take(), loan.use_rows, loan.context, loan.detached)\n"),
-    ("xp_native_reader_source(ptr::null_mut(), 9);",
-     "xp_native_reader_source(ptr::from_ref(&WHITE).cast_mut().cast(), 9);"),
-    ("#[derive(Clone, Copy, PartialEq, Eq)]\nenum Base {", """// The renderer keeps this address until the next screen, also after the viewer is gone.
-struct Blank(#[allow(dead_code)] Source);
-unsafe impl Sync for Blank {}
-static WHITE: Blank = Blank(Source {
-    owner: ptr::null_mut(),
-    replay: rows::white,
-});
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Base {"""),
-    ("type ReplayFn = unsafe extern \"C\" fn(Raw, Use, Raw, Raw, bool) -> bool;", "type ReplayFn = list::Replay;"),
-)
-# The C3 sizes do not hold with host pointers. The firmware build checks them, and c3.rs checks rows.rs.
-SIZES = re.compile(r"^static_assert\(sizeof\((?:Source|Image|Frame::Popup|ResidentImageFrame)\).*?;\n", re.M | re.S)
+# The C3 sizes do not hold with host pointers. The firmware build checks them.
+SIZES = re.compile(r"^static_assert\(sizeof\((?:Source|Image|Frame::Popup|Compose)\).*?;\n", re.M | re.S)
 BOARD = """#pragma once
 namespace BoardConfig {
 enum class DisplayController { UC8253, SSD1677, UC8179 };
@@ -102,18 +76,17 @@ def extract(work, edits):
     methods = "\n".join(definition(visit, f"    fn {name}(") for name in ("commit_image", "sibling"))
     (app / "visit.inc").write_text(f"impl Visit {{\n{methods}\n}}\n#[derive(Default)]\n" +
                                    definition(visit, "struct Progress {") + "\n" + definition(visit, "impl Progress {"))
-    bands = source(APP / "viewer/device/bands.rs")
-    (app / "bands.rs").write_text(bands)
-    for before, after in SWITCH:
-        bands = replace_once(bands, before, after)
-    (app / "bands_switched.rs").write_text(bands)
-    device = (HERE / "device.rs").read_text()
-    (app / "shipping.rs").write_text(device + '#[path = "bands.rs"]\nmod bands;\n')
-    (app / "switched.rs").write_text(device + 'use crate::{app::scene::list, physical};\nmod rows;\n'
-                                     '#[path = "bands_switched.rs"]\nmod bands;\n')
-    (app / "rows.rs").write_text(source(HERE / "rows.rs"))
-    for name in ("probe.rs", "c3.rs"):
-        (work / name).write_text((HERE / name).read_text())
+    device = APP / "viewer/device"
+    (app / "viewer.rs").write_text((HERE / "device.rs").read_text() +
+                                   "use crate::{app::scene::list, panel, physical};\n" +
+                                   "".join(f"mod {name};\n" for name in MODULES))
+    for name in MODULES:
+        (app / f"{name}.rs").write_text(source(device / f"{name}.rs"))
+    # Here xp_ui is a module, not a crate.
+    with (app / "composed.rs").open("a") as out:
+        out.write("use super::xp_ui;\n")
+    display = rust / "xp-ffi/src/display/source.rs"
+    (work / "probe.rs").write_text((HERE / "probe.rs").read_text().replace("SOURCE", str(display)))
 
 
 def rustc(*args):
@@ -122,8 +95,6 @@ def rustc(*args):
 
 def run(work, edits=()):
     extract(work, edits)
-    rustc("-Dwarnings", "--target", "riscv32imc-unknown-none-elf", "--crate-type=lib", "--emit=metadata",
-          work / "c3.rs", "-o", work / "libc3.rmeta")
     library = work / "libprobe.a"
     rustc("--crate-type=staticlib", "-Cpanic=abort", "-Cdebug-assertions=on", work / "probe.rs", "-o", library)
     exe = work / "viewer"
@@ -141,6 +112,5 @@ if __name__ == "__main__":
         output = run(Path(directory).resolve())
     expected = (HERE / "native.golden").read_text()
     if output != expected:
-        raise SystemExit("".join(unified_diff(expected.splitlines(True), output.splitlines(True), "native.golden",
-                                              "native and Rust")))
+        raise SystemExit("".join(unified_diff(expected.splitlines(True), output.splitlines(True), "native.golden", "Rust")))
     print(output.splitlines()[-1])

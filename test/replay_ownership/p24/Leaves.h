@@ -1,4 +1,4 @@
-// The display, the shipping popup entry and the two native sides of row 24.
+// The display and the shipping popup entry of row 24.
 // Read the installed source like the panel driver does, or like a driver with one fault.
 static void upload(uint8_t kind) {
   auto* s = display.source;
@@ -74,7 +74,6 @@ static bool presentTransientPopup(GfxRenderer&, const PopupRequest&) {
 static bool restorePopupUnderlay(GfxRenderer&, const PresentationSource*) { abort(); }
 bool ListBandPresentation::showWhitePopup(GfxRenderer&, const PopupRequest&) { abort(); }
 #include "popup.inc"
-#include "switched.inc"
 
 extern "C" {
 void p23_notice(const char* text, int32_t progress) {
@@ -121,18 +120,5 @@ void* xp_native_dialog_begin(void* layout, void* name, uint8_t selection) {
   return frame.release();
 }
 void* xp_native_simple_band_prepare(int, const void*, size_t operation, const void*, const void*, void* operands) {
-  return (switched ? viewer_switched::prepare : viewer::prepare)(operands, operation) ? operands : nullptr;
-}
-
-// The services of passes.rs.
-bool p24_install(XpDisplaySource* source) { return display.setResidentTextSource(source); }
-void p24_abandon() { display.abandonResidentText(); }
-bool p24_x4() { return BoardConfig::usesX4BandPath(); }
-bool p24_raster(ViewerPage* page, const XpGlyphTarget* target, uint8_t pass) {
-  return ViewerPage::raster(page, *target, pass);
-}
-void p24_panel(int32_t* out) {
-  const int values[] = {residentpanel::width(), residentpanel::height(), residentpanel::first(),
-                        residentpanel::firstRows()};
-  std::copy(std::begin(values), std::end(values), out);
+  return viewer::prepare(operands, operation) ? operands : nullptr;
 }

@@ -24,6 +24,78 @@ use xp_ui::app::Services;
 use xp_ui::scene::{Rect, Refresh};
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 mod bands;
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+mod composed;
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+mod passes;
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+mod rows;
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+mod panel {
+    use super::{physical::GlyphTarget, *};
+    use crate::app::epub::band_geometry::BandGeometry;
+    pub(super) use crate::display_source::{DisplayPlaneSource, DisplaySource};
+    extern "C" {
+        fn freeink_x3_abandon_band();
+    }
+    pub(super) fn width() -> i32 {
+        BandGeometry::current().width as i32
+    }
+    pub(super) fn height() -> i32 {
+        BandGeometry::current().height as i32
+    }
+    pub(super) fn first() -> u16 {
+        BandGeometry::current().first() as u16
+    }
+    pub(super) fn first_rows() -> u16 {
+        BandGeometry::current().first_rows() as u16
+    }
+    pub(super) fn x4() -> bool {
+        width() == 800
+    }
+    pub(super) fn inverted() -> bool {
+        app().epub.query(Query::Inverted) != 0
+    }
+    pub(super) unsafe fn install(source: *mut DisplaySource) -> bool {
+        (app().epub.display_source)(source) != 0
+    }
+    pub(super) unsafe fn detach() {
+        (app().epub.display_source)(ptr::null_mut());
+    }
+    pub(super) unsafe fn abandon() {
+        freeink_x3_abandon_band()
+    }
+    pub(super) unsafe fn raster(page: Raw, target: &GlyphTarget, pass: u8) -> bool {
+        (io().paint.unwrap())(page, target, pass)
+    }
+}
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+use crate::app::scene::list;
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+mod physical {
+    use super::*;
+    pub(super) use xp_core::glyph::GlyphTarget;
+    pub(super) unsafe fn allocate(bytes: usize) -> *mut u8 {
+        (app().resources.buffer_allocate)(abi::MEMORY_DEFAULT, bytes)
+    }
+    pub(super) unsafe fn free(data: *mut u8) {
+        (app().resources.buffer_release)(abi::MEMORY_DEFAULT, data)
+    }
+    pub(super) fn stride() -> usize {
+        application::epub::band_geometry::BandGeometry::current().stride
+    }
+    pub(super) unsafe fn target() -> GlyphTarget {
+        let mut page = MaybeUninit::uninit();
+        crate::page_render::direct::xp_native_render_target(page.as_mut_ptr());
+        page.assume_init().glyphs
+    }
+    pub(super) unsafe fn raster(page: Raw, target: &GlyphTarget) -> bool {
+        (io().paint.unwrap())(page, target, 0)
+    }
+    pub(super) unsafe fn release(page: Raw) {
+        (io().release.unwrap())(page)
+    }
+}
 #[cfg(not(feature = "band-only"))]
 mod buffered;
 mod diagnostic;
@@ -48,6 +120,7 @@ struct Leaves {
     write: Option<Write>,
     generation: Option<unsafe extern "C" fn(Raw) -> u32>,
     release: Option<unsafe extern "C" fn(Raw)>,
+    paint: Option<unsafe extern "C" fn(Raw, &xp_core::glyph::GlyphTarget, u8) -> bool>,
 }
 extern "C" {
     static XP_VIEWER_PHYSICAL: Leaves;

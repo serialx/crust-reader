@@ -1,5 +1,4 @@
-// The parent module of app/viewer/device/bands.rs over the scripted world. check.py includes it
-// twice: around the shipping file and around the same file with the two switched calls.
+// The parent module of app/viewer/device/bands.rs over the scripted world.
 use crate::app as application;
 use crate::app::{abi, xp_core, xp_ui};
 use boot::*;

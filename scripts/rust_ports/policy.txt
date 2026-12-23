@@ -1169,6 +1169,18 @@ rustslot SleepScene.DisplaySource.paint xp_sleep_scene_feed # Replay the pinned 
 rustslot SleepMoon.DisplaySource.paint xp_sleep_moon_feed # Paint the last page and bezel-adjusted moon.
 rustslot SleepImage.DisplaySource.paint xp_sleep_image_feed # Supply the current resident image band.
 rustslot SleepImage.DisplayPlaneSource.paint_plane xp_sleep_image_plane # Supply the requested gray plane from resident bytes.
+rustslot ViewerWhite.PresentationSource.replay xp_viewer_white_replay # Static source of the blank page. The renderer keeps it after the viewer has closed.
+rustslot ViewerWhite.PresentationRows.paint xp_viewer_white_paint # Lend white rows to one synchronous visit.
+rustslot ViewerWhite.DetachedRows.band xp_viewer_white_band # Lend the white strip of a detached page.
+rustslot ViewerWhite.DetachedRows.release xp_viewer_white_release # Free the strip and the owner once.
+rustslot ViewerWhite.DetachedRows.prepare xp_viewer_white_prepare # Allocate the strip only when the page is read.
+rustslot ViewerWhite.DetachedRows.releasePixels xp_viewer_white_release_pixels # Free the strip and keep the owner.
+rustslot ViewerImage.PresentationRows.paint xp_viewer_image_paint # Lend the decoded image to one synchronous visit.
+rustslot ViewerImage.DetachedRows.band xp_viewer_image_band # Rasterize one band of the kept image.
+rustslot ViewerImage.DetachedRows.release xp_viewer_image_release # Free the strip, the image and the owner once.
+rustslot ViewerPasses.DisplaySource.paint xp_viewer_feed # Supply the current pass while a viewer transfer is installed.
+rustslot ViewerPasses.DisplayPlaneSource.paint_plane xp_viewer_feed_plane # Supply the named gray plane while a viewer transfer is installed.
+rustslot ViewerUnderlay.PresentationSource.replay xp_viewer_underlay_replay # Local source below one viewer popup.
 callback xp_native_sleep_publish # Retain only xp_sleep_replay with the stable incoming owner until the guarded recheck.
 callback xp_native_sleep_capture # Transfer the existing DetachedRows operations loan, including nested underlays, to the Rust sleep owner.
 callback xp_native_sleep_png # Lend the existing PNG decoder services for one probe or decode, until png_drop.

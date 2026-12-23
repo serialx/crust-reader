@@ -231,8 +231,10 @@ const XpViewerPhysical XP_VIEWER_PHYSICAL{
       return out.io(out.context, op, bytes, len);
     },
     [](const ViewerPage* page) { return page->imageGeneration(); },
-    [](ViewerPage* page) { delete page; }
+    [](ViewerPage* page) { delete page; },
+    [](ViewerPage* page, const XpGlyphTarget* target, uint8_t pass) { return ViewerPage::raster(page, *target, pass); }
 #else
+    nullptr,
     nullptr,
     nullptr,
     nullptr,

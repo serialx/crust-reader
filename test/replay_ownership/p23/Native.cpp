@@ -1,4 +1,4 @@
-// Drive the shipping viewer bands and the same file over the Rust rows through equal scripts.
+// Drive the shipping viewer through scripts and record every physical call.
 #include "World.h"
 
 GfxRenderer renderer;
@@ -53,7 +53,6 @@ static uint32_t content(const uint8_t* path, size_t length) {
   for (size_t i = 0; i < length; ++i) value = hash(value, path[i]);
   return value;
 }
-static bool switched;
 static bool refreshing;
 static void show(const char* what, PresentationSource::Use use, void* context);
 
@@ -170,7 +169,7 @@ static void show(const char* what, PresentationSource::Use, void* context) {
 
 extern "C" {
 bool xp_viewer_white_replay(void*, PresentationSource::Use, void*, DetachedRows*, bool);
-void* p23_open(bool switched);
+void* p23_open();
 void* p23_owner(void*);
 void p23_step(void*, uint8_t operation, int32_t argument);
 void p23_close(void*);
@@ -207,6 +206,19 @@ uint8_t p23_fill(ViewerPage* page, const uint8_t* path, size_t length) {
 uint32_t p23_generation(const ViewerPage* page) { return hash(page->content, page->orientation); }
 void p23_release(ViewerPage* page) { delete page; }
 bool p23_diagnostic() { return true; }
+
+// The services of passes.rs.
+bool p24_install(XpDisplaySource* source) { return display.setResidentTextSource(source); }
+void p24_abandon() { display.abandonResidentText(); }
+bool p24_x4() { return BoardConfig::usesX4BandPath(); }
+bool p24_raster(ViewerPage* page, const XpGlyphTarget* target, uint8_t pass) {
+  return ViewerPage::raster(page, *target, pass);
+}
+void p24_panel(int32_t* out) {
+  const int values[] = {residentpanel::width(), residentpanel::height(), residentpanel::first(),
+                        residentpanel::firstRows()};
+  std::copy(std::begin(values), std::end(values), out);
+}
 
 #ifdef VIEWER_PASSES
 #include "Leaves.h"
@@ -256,20 +268,13 @@ void* xp_native_dialog_begin(void*, void* name, uint8_t selection) {
   return makeUniqueNoThrow<ListBandPresentation>(renderer, XpUiScene{}).release();
 }
 void* xp_native_simple_band_prepare(int, const void*, size_t operation, const void*, const void*, void* operands) {
-  // The switched file no longer asks native code for the bare image.
-  CHECK(!switched || operation != 6);
   return viewer::prepare(operands, operation) ? operands : nullptr;
 }
 #endif
-// The switch lets operation 9 publish the address it is given.
 bool xp_native_reader_source(void* owner, uint8_t operation) {
   if (operation == 9) {
-    CHECK(switched == (owner != nullptr));
+    CHECK(owner);
     trace << " publish-white";
-    if (owner) {
-      renderer.publishPresentation(static_cast<const PresentationSource*>(owner));
-      return true;
-    }
   }
   return viewer::source(owner, operation);
 }
@@ -337,8 +342,7 @@ static void describe(void* owner, const PresentationSource* source) {
   } else if (OwnedPresentation::from(source)) {
     trace << "overlay over ";
     describe(owner, OwnedPresentation::from(source)->root());
-  } else if (source->replay == ResidentImageFrame::replayWhite || source->replay == xp_viewer_white_replay) {
-    CHECK((source->replay == xp_viewer_white_replay) == switched);
+  } else if (source->replay == xp_viewer_white_replay) {
     trace << (renderer.direct(source) ? "direct " : "") << "white" << (source->owner ? " owned" : "");
   } else {
     trace << (renderer.direct(source) ? "direct " : "")
@@ -349,14 +353,13 @@ static void describe(void* owner, const PresentationSource* source) {
   }
 }
 
-static std::string run(const Case& c, int kind, bool rust) {
+static std::string run(const Case& c, int kind) {
   trace.str("");
-  switched = rust;
   board(kind);
   {
     std::string text;
     play({});
-    void* viewer = p23_open(rust);
+    void* viewer = p23_open();
     void* owner = p23_owner(viewer);
     bool open = true;
     std::unique_ptr<DetachedRows> capture;
@@ -467,14 +470,10 @@ static std::string run(const Case& c, int kind, bool rust) {
 static uint64_t traceDigest = 14695981039346656037u;
 static unsigned cases;
 static std::string check(const Case& c, int kind) {
-  const auto native = run(c, kind, false), rust = run(c, kind, true);
-  if (native != rust) {
-    std::fprintf(stderr, "%s on board %d\nC++ %s\nRust%s\n", c.name.c_str(), kind, native.c_str(), rust.c_str());
-    std::exit(1);
-  }
-  for (unsigned char byte : native) traceDigest = (traceDigest ^ byte) * 1099511628211u;
+  const auto text = run(c, kind);
+  for (unsigned char byte : text) traceDigest = (traceDigest ^ byte) * 1099511628211u;
   ++cases;
-  return native;
+  return text;
 }
 
 template <class Change>
@@ -685,10 +684,10 @@ static std::vector<Case> directed() {
   };
 }
 
-// The rows alone, as the lost partial page of a book lends them, with and without a message.
+// The rows alone, with and without a message. A lost partial page of a book still lends the
+// native rows (RustEpubResources.cpp), so both owners must agree.
 static std::string rows(int kind, bool rust, bool labels, bool live, unsigned bits) {
   trace.str("");
-  switched = rust;
   board(kind);
   const auto white = rust ? xp_viewer_white_replay : ResidentImageFrame::replayWhite;
   ReaderActionLabels values;

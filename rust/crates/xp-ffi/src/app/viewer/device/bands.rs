@@ -3,10 +3,11 @@ use application::{
     popup::xp_native_popup_band,
     scene::{self, SimpleScreen},
 };
+use composed::Composed;
 use core::mem;
 
-type Use = Option<unsafe extern "C" fn(Raw, Raw)>;
-type ReplayFn = unsafe extern "C" fn(Raw, Use, Raw, Raw, bool) -> bool;
+type Use = list::Use;
+type ReplayFn = list::Replay;
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub(super) struct Loan {
@@ -35,6 +36,13 @@ const CLEAR: Labels = Labels {
     messages: [ptr::null(); 2],
     progress: [255; 2],
 };
+// The renderer keeps this address until the next screen, also after the viewer is gone.
+struct Blank(#[allow(dead_code)] Source);
+unsafe impl Sync for Blank {}
+static WHITE: Blank = Blank(Source {
+    owner: ptr::null_mut(),
+    replay: rows::white,
+});
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Base {
     Uncommitted,
@@ -67,13 +75,6 @@ struct ActionLoan {
     loan: Loan,
 }
 #[repr(C)]
-struct Replay {
-    loan: Loan,
-    page: Raw,
-    confirmation: Raw,
-    popups: *mut Popup,
-}
-#[repr(C)]
 struct Image {
     page: Raw,
     rows: unsafe extern "C" fn(&xp_core::image::frame::Target, i32, i32, i32, i32, *const u8, u8),
@@ -82,19 +83,8 @@ struct Image {
     mask: bool,
 }
 #[repr(C)]
-struct Install {
-    frame: Raw,
-    page: Raw,
-}
-#[repr(C)]
-struct Diagnostic {
-    loan: Loan,
-    scene: *const xp_ui::ffi::SceneView,
-    paint: *const xp_ui::ffi::Paint,
-}
-#[repr(C)]
 #[derive(Clone, Copy, Default)]
-struct Popup {
+pub(super) struct Popup {
     message: *const u8,
     progress: i16,
     kind: u8,
@@ -108,20 +98,14 @@ extern "C" {
     ) -> *const c_void;
 }
 #[repr(usize)]
-enum Prepare {
+pub(super) enum Prepare {
     Capture,
-    Install,
-    Bw,
-    Lsb,
-    Msb,
-    Detach,
-    Bare,
-    Underlay,
-    Diagnostic,
+    Compose,
+    Lend,
     Show,
     Drop,
 }
-unsafe fn prepare(op: Prepare, args: Raw) -> bool {
+pub(super) unsafe fn prepare(op: Prepare, args: Raw) -> bool {
     !scene::xp_native_simple_band_prepare(
         SimpleScreen::Viewer,
         ptr::null(),
@@ -132,17 +116,17 @@ unsafe fn prepare(op: Prepare, args: Raw) -> bool {
     )
     .is_null()
 }
-fn raw<T>(item: &mut T) -> Raw {
+pub(super) fn raw<T>(item: &mut T) -> Raw {
     ptr::from_mut(item).cast()
 }
-fn confirmation(path: &[u8], selection: u8) -> Raw {
+fn confirmation(path: &[u8], selection: u8) -> Option<Composed> {
     unsafe {
-        xp_native_dialog_begin(
+        let frame = xp_native_dialog_begin(
             ptr::null_mut(),
             split(path).1.as_ptr().cast_mut().cast(),
             selection,
-        )
-        .cast_mut()
+        );
+        Composed::adopt(frame.cast_mut())
     }
 }
 impl Record {
@@ -164,6 +148,7 @@ impl Record {
             pending: false,
         });
     }
+    #[export_name = "xp_viewer_replay"]
     unsafe extern "C" fn replay(
         p: Raw,
         use_rows: Use,
@@ -218,15 +203,7 @@ impl Record {
         if page.generation() != r.generation || !page.hints(r.hints, true) {
             return false;
         }
-        prepare(
-            Prepare::Bare,
-            raw(&mut Replay {
-                loan,
-                page: page.take(),
-                confirmation: ptr::null_mut(),
-                popups: ptr::null_mut(),
-            }),
-        )
+        rows::image(page.take(), loan.use_rows, loan.context, loan.detached)
     }
 }
 pub(super) unsafe fn diagnostic(
@@ -234,14 +211,16 @@ pub(super) unsafe fn diagnostic(
     scene: &xp_ui::ffi::SceneView,
     paint: &xp_ui::ffi::Paint,
 ) -> bool {
-    let mut d = Diagnostic { loan, scene, paint };
-    if !prepare(Prepare::Diagnostic, raw(&mut d)) {
+    let Some(frame) = Composed::scene(scene, paint) else {
+        return false;
+    };
+    if loan.replaying() {
+        return frame.lend(None, loan);
+    }
+    if !frame.show() {
         return false;
     }
-    if !loan.replaying() {
-        refresh(Refresh::Half);
-        prepare(Prepare::Drop, d.loan.context);
-    }
+    refresh(Refresh::Half);
     true
 }
 
@@ -322,17 +301,11 @@ fn reopen(path: &[u8]) -> Result<Page> {
 #[inline(never)]
 fn transfer(page: Option<&Page>) -> bool {
     unsafe {
-        let mut slot = MaybeUninit::<[usize; 40]>::uninit();
-        let frame = slot.as_mut_ptr().cast();
-        if !prepare(
-            Prepare::Install,
-            raw(&mut Install {
-                frame,
-                page: page.map_or(ptr::null_mut(), |p| p.pixels),
-            }),
-        ) {
+        let mut slot = MaybeUninit::uninit();
+        let image = page.map_or(ptr::null_mut(), |p| p.pixels);
+        let Some(mut panel) = passes::install(&mut slot, image) else {
             return false;
-        }
+        };
         if let Some(p) = page {
             if !p.gray {
                 refresh(Refresh::Fast)
@@ -348,19 +321,19 @@ fn transfer(page: Option<&Page>) -> bool {
                     Refresh::Half as u8,
                     0,
                 );
-                prepare(Prepare::Lsb, frame);
+                panel.select(1);
                 operation(Kind::CopyLsb, 0, 0);
-                prepare(Prepare::Msb, frame);
+                panel.select(2);
                 operation(Kind::CopyMsb, 0, 0);
                 operation(Kind::GrayDisplay, 0, 0);
-                prepare(Prepare::Bw, frame);
+                panel.select(0);
                 operation(Kind::Cleanup, 0, 1);
             }
         } else {
             refresh(Refresh::Half);
-            xp_native_reader_source(ptr::null_mut(), 9);
+            xp_native_reader_source(ptr::from_ref(&WHITE).cast_mut().cast(), 9);
         }
-        prepare(Prepare::Detach, frame)
+        true
     }
 }
 
@@ -381,6 +354,7 @@ impl<'a> Underlay<'a> {
             progress: Default::default(),
         }
     }
+    #[export_name = "xp_viewer_underlay_replay"]
     unsafe extern "C" fn replay(
         p: Raw,
         use_rows: Use,
@@ -396,22 +370,11 @@ impl<'a> Underlay<'a> {
         })
     }
     fn deliver(&mut self, loan: Loan) -> bool {
-        let mut req = Replay {
-            loan,
-            page: ptr::null_mut(),
-            confirmation: ptr::null_mut(),
-            popups: self.popups.as_mut_ptr(),
-        };
-        match self.base {
-            Base::Confirmation => {
-                req.confirmation = confirmation(self.path, self.flags);
-                if req.confirmation.is_null() {
-                    return false;
-                }
-            }
+        let frame = match self.base {
+            Base::Confirmation => confirmation(self.path, self.flags),
             Base::Image | Base::Cover => match load(self.path, self.base == Base::Cover) {
                 Err(Error::Shortage) => return false,
-                Err(Error::Io) => {}
+                Err(Error::Io) => unsafe { Composed::over(ptr::null_mut()) },
                 Ok(mut page) => {
                     if self.base == Base::Image {
                         if !page.hints(self.flags, true) {
@@ -431,12 +394,12 @@ impl<'a> Underlay<'a> {
                             );
                         }
                     }
-                    req.page = page.take();
+                    unsafe { Composed::over(page.take()) }
                 }
             },
-            _ => {}
-        }
-        unsafe { prepare(Prepare::Underlay, raw(&mut req)) }
+            _ => unsafe { Composed::over(ptr::null_mut()) },
+        };
+        frame.is_some_and(|f| unsafe { f.lend(Some(&mut self.popups), loan) })
     }
     fn popup(&mut self, message: *const u8, bounds: &mut Rect, percent: i32) -> bool {
         let first = self.popups[0];
@@ -683,19 +646,13 @@ impl Screen {
         if result == Err(Error::Shortage) {
             v.model.retry.cover = 1;
             let restored = if selection <= 1 {
-                let frame = confirmation(path, selection);
-                if frame.is_null() {
-                    false
-                } else {
-                    unsafe {
-                        let ok = prepare(Prepare::Show, frame);
-                        if ok {
-                            refresh(Refresh::Fast)
-                        }
-                        prepare(Prepare::Drop, frame);
-                        ok
+                confirmation(path, selection).is_some_and(|frame| {
+                    let ok = unsafe { frame.show() };
+                    if ok {
+                        refresh(Refresh::Fast)
                     }
-                }
+                    ok
+                })
             } else {
                 transfer(None)
             };

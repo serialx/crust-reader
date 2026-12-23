@@ -769,7 +769,7 @@
       "source": "src/activities/util/ViewerBands.cpp",
       "status": "shared-implementation",
       "groups": ["image", "image-navigation", "image-png", "image-damaged"],
-      "reason": "Binds the viewer's hint masks and replay source."
+      "reason": "Binds the viewer's hint masks, its replay sources and the composed list frame that app/viewer/device/composed.rs owns."
     },
     {
       "source": "rust/crates/xp-ffi/src/app/viewer/device.rs",
@@ -1475,9 +1475,12 @@
     {
       "module": "Image viewer bands",
       "paths": [
-        "rust/crates/xp-ffi/src/app/viewer/device/bands.rs"
+        "rust/crates/xp-ffi/src/app/viewer/device/bands.rs",
+        "rust/crates/xp-ffi/src/app/viewer/device/composed.rs",
+        "rust/crates/xp-ffi/src/app/viewer/device/passes.rs",
+        "rust/crates/xp-ffi/src/app/viewer/device/rows.rs"
       ],
-      "reason": "app/viewer/device.rs:26 selects the band path. device/bands.rs:138-167 prepares confirmation and replay. Exercise image navigation, warm return and viewer restart.",
+      "reason": "app/viewer/device.rs:26 selects the band path. device/bands.rs prepares confirmation and replay, rows.rs lends the blank and the kept image, passes.rs feeds the panel and composed.rs owns the list frame below a popup. Exercise image navigation, warm return and viewer restart.",
       "groups": [
         "image", "image-*", "return/", "sleep/", "wake/"
       ]

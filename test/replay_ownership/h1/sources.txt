@@ -104,16 +104,11 @@ captureSleepList(renderer, commands, 23, receipt, owner, Surface::describe, froz
 PresentationSource::deliver(frozen, use, context, rows)
 receipt.source = {this, replay}
 [src/activities/util/ViewerBands.cpp]
-PresentationRows rows{&page, Frozen::paint}
-loan.use(loan.context, rows)
-DetachedRows::Operations ops{ [](void* raw, int first, int count) -> const uint8_t* { auto& rows = *static_cast<Frozen*>(raw); return Frozen::paint(raw, rows.scratch.get(), first, count) ? rows.scratch.get() : nullptr; }, [](void* p) { delete static_cast<Frozen*>(p); }}
-loan.detached->adopt(saved.release(), ops)
 Frame::deliver(std::move(frame), loan.use, loan.context, loan.detached)
-Frame::deliver(std::move(frame), d.loan.use, d.loan.context, d.loan.detached)
+Frame::deliver(std::move(frame), loan.use, loan.context, loan.detached)
 publishPresentation(root.owner, root.replay)
 ReaderActionPresentation::replay( renderer, s.root, s.bare, s.actions, [](void* owner, const ReaderActionLabels& value) { static_cast<Source*>(owner)->actions = value; return true; }, loan.use, loan.context, loan.detached, loan.repeat)
-PresentationSource white{nullptr, ResidentImageFrame::replayWhite}
-publishPresentation(&white)
+publishPresentation(static_cast<const PresentationSource*>(ptr))
 [src/components/KOReaderBands.cpp]
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& l) { return frame.screenHeader(c, clip, l.labels[0], nullptr, true, l.back ? &icon_search_32 : nullptr, reinterpret_cast<const HeaderSample*>(l.labels[2])); }
 leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& l) { struct Footer { GfxRenderer& renderer; const SleepListLeaf& leaf; } footer{renderer, l}; return frame.stamp( [](void* raw, const XpGlyphTarget*, const XpUiCommand*, XpUiRect) { auto& f = *static_cast<Footer*>(raw); const auto& s = f.leaf.labels; GUI.drawButtonHints(f.renderer, s[0], s[1], s[2], s[3]); const char* label = tr(STR_ERROR_GENERAL_FAILURE); BaseTheme::paintPopup(f.renderer, label, BaseTheme::popupBounds(f.renderer, label)); }, &footer, c, clip); }
@@ -813,16 +808,46 @@ fn xp_update_replay( canvas: Raw, visit: Use, context: Raw, out: Raw, repeat: bo
 xp_update_loan(canvas, &mut view.commands, &mut fonts)
 [rust/crates/xp-ffi/src/app/viewer/device/bands.rs]
 Source { owner: Raw, replay: ReplayFn, }
+Source { owner: ptr::null_mut(), replay: rows::white, }
 xp_native_reader_source(owner: Raw, operation: u8)
 Source { owner: ptr::null_mut(), replay: Self::replay, }
 bare: Self::bare
 xp_native_reader_source(raw(&mut ActionLoan { record: p, loan }), 7)
-xp_native_reader_source(ptr::null_mut(), 9)
+rows::image(page.take(), loan.use_rows, loan.context, loan.detached)
+.lend(None, loan)
+xp_native_reader_source(ptr::from_ref(&WHITE).cast_mut().cast(), 9)
+.lend(Some(&mut self.popups), loan)
 Source { owner: raw(self), replay: Self::replay, }
 xp_native_popup_band( message, bounds, percent, #[cfg(not(feature = "band-only"))] false, ptr::from_ref(&source).cast(), )
 (*r).source.owner = r.cast();
 xp_native_reader_source(r.cast(), 6)
 xp_native_reader_source(self.record.get().cast(), 8)
+[rust/crates/xp-ffi/src/app/viewer/device/passes.rs]
+DisplayPlaneSource { source: DisplaySource { struct_size: size_of::<DisplayPlaneSource>() as u32, ctx: owner.as_ptr().cast(), scratch: strip.as_ptr(), capacity: stride as u32 * u32::from(ROWS), rows: ROWS, width: width as u16, paint: Some(feed), }, paint_plane: Some(feed_plane), }
+panel::install(ptr::addr_of_mut!((*owner.as_ptr()).source.source))
+panel::detach()
+unsafe extern "C" fn feed(raw: Raw, dest: *mut u8, y: u16, rows: u16)
+panel::abandon()
+unsafe extern "C" fn feed_plane(raw: Raw, dest: *mut u8, y: u16, rows: u16, plane: u8)
+[rust/crates/xp-ffi/src/app/viewer/device/rows.rs]
+static WHITE_ROWS: Operations = Operations { band: white_band, release: white_release, prepare: Some(white_prepare), release_pixels: Some(white_release_pixels), scratch: None, bytes: None, all_prepared: false, }
+fn white(_: Raw, visit: Use, context: Raw, out: Raw, _: bool)
+xp_native_splash_adopt(out, owner.as_ptr().cast(), &WHITE_ROWS)
+let mut rows = Rows { owner: ptr::null_mut(), paint: white_paint, popup: None, scratch: ptr::null_mut(), }
+visit(context, &mut rows)
+fn white_paint(_: Raw, out: *mut u8, _: i32, count: i32)
+fn white_prepare(raw: Raw)
+fn white_band(raw: Raw, _: i32, _: i32)
+fn white_release_pixels(raw: Raw)
+fn white_release(raw: Raw)
+static IMAGE_ROWS: Operations = Operations { band: image_band, release: image_release, prepare: None, release_pixels: None, scratch: None, bytes: None, all_prepared: false, }
+fn image(pixels: Raw, visit: Use, context: Raw, out: Raw)
+let mut rows = Rows { owner: ptr::from_ref(&page).cast_mut().cast(), paint: image_paint, popup: None, scratch: ptr::null_mut(), }
+visit(context, &mut rows)
+xp_native_splash_adopt(out, owner.as_ptr().cast(), &IMAGE_ROWS)
+fn image_paint(raw: Raw, out: *mut u8, first: i32, count: i32)
+fn image_band(raw: Raw, first: i32, count: i32)
+fn image_release(raw: Raw)
 [rust/crates/xp-ffi/src/app/wifi/replay.rs]
 xp_native_wifi_loan(owner: Raw, expected: Replay, slot: *mut Raw)
 scene::xp_native_simple_band_prepare( SimpleScreen::Wifi, count, 0, view, resources, ptr::null_mut(), )

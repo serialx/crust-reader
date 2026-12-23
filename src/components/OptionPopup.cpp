@@ -2,91 +2,12 @@
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include <Memory.h>
-#include <PresentationSource.h>
 
 #include <cstring>
 
-#include "ListBandPresentation.h"
 #include "fontIds.h"
 
 extern MappedInputManager mappedInputManager;
-
-extern GfxRenderer renderer;
-
-namespace {
-struct DialogRows {
-  DetachedRows page;
-  std::unique_ptr<ListBandPresentation> frame;
-  std::unique_ptr<SavedOptionDialog> saved;
-  int selection;
-  GfxRenderer::Orientation orientation;
-
-  bool prepare(const OptionPopup* live) {
-    if (frame) return true;
-    if (page && !page.prepare()) return false;
-    auto next = makeUniqueNoThrow<ListBandPresentation>(renderer, XpUiScene{});
-    if (!next) return false;
-    next->accountUnderlay(page.planBytes());
-    ListBandPresentation::Popup option{};
-    option.value = selection;
-    if (live) {
-      option.kind = ListBandPresentation::Popup::Kind::Options;
-      option.options = live;
-    } else {
-      option.kind = ListBandPresentation::Popup::Kind::SavedOptions;
-      option.saved = saved.get();
-    }
-    auto paint = [](void* p, const XpGlyphTarget& target) {
-      const auto* band = static_cast<DetachedRows*>(p)->band(target.originY, target.rows);
-      if (!band) return false;
-      memcpy(target.buffer, band, target.bufferLen);
-      return true;
-    };
-    const auto previous = renderer.getOrientation();
-    renderer.setOrientation(orientation);
-    const bool ready =
-        (page ? next->prepareRaster(paint, &page, nullptr) : next->prepareWhite()) && next->prepareOption(option);
-    renderer.setOrientation(previous);
-    if (ready) frame = std::move(next);
-    return ready;
-  }
-};
-}  // namespace
-
-bool OptionPopup::wrapRows(DetachedRows& page, int selection, bool repeat) const {
-  auto dialog = makeUniqueNoThrow<DialogRows>();
-  if (!dialog) return false;
-  dialog->selection = selection;
-  dialog->orientation = renderer.getOrientation();
-  dialog->page.swap(page);
-  if (!dialog->prepare(this)) return false;
-  if (repeat) {
-    dialog->saved = SavedOptionDialog::capture(*this);
-    if (!dialog->saved) return false;
-  }
-  static constexpr DetachedRows::Operations once{
-      [](void* p, int y, int n) { return static_cast<DialogRows*>(p)->frame->preparedBand(y, n); },
-      [](void* p) { delete static_cast<DialogRows*>(p); },
-      nullptr,
-      nullptr,
-      nullptr,
-      [](void* p) -> size_t {
-        const auto& frame = static_cast<DialogRows*>(p)->frame;
-        return frame ? frame->planBytes() : 0;
-      }};
-  static constexpr DetachedRows::Operations twice{once.band,
-                                                  once.release,
-                                                  [](void* p) { return static_cast<DialogRows*>(p)->prepare(nullptr); },
-                                                  [](void* p) {
-                                                    auto& self = *static_cast<DialogRows*>(p);
-                                                    self.frame.reset();
-                                                    self.page.releasePixels();
-                                                  },
-                                                  nullptr,
-                                                  once.planBytes};
-  page.adopt(dialog.release(), repeat ? twice : once);
-  return true;
-}
 
 static void paintOptionHints(GfxRenderer& renderer) {
   const auto labels = mappedInputManager.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));

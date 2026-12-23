@@ -9,25 +9,8 @@ use xp_ui::{
     scene::{Command, Error, Rect},
 };
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub(super) struct Sample {
-    pub(super) message: abi::Text,
-    pub(super) percent: u16,
-    pub(super) charging: bool,
-    pub(super) clock: [u8; 10],
-}
-
-type Capture = unsafe extern "C" fn(*const c_void, &Sample, bool, &mut abi::Text) -> *mut c_void;
-extern "C" {
-    fn xp_native_dictionary_publish(
-        storage: *mut c_void,
-        owner: *const c_void,
-        capture: Capture,
-        sample: Option<&Sample>,
-        inline_actions: bool,
-    );
-}
+use super::publication;
+pub(super) use super::publication::{Capture, Sample};
 
 pub(super) struct LookupNotice {
     pub(super) layout: popup::Layout,
@@ -259,12 +242,7 @@ impl Rows {
     }
 }
 
-#[no_mangle]
-unsafe extern "C" fn xp_dictionary_rows_band(
-    owner: &mut Rows,
-    first: i32,
-    count: i32,
-) -> *const u8 {
+pub(super) unsafe fn rows_band(owner: &mut Rows, first: i32, count: i32) -> *const u8 {
     let panel_geometry = crate::app::epub::band_geometry::BandGeometry::current();
     let Some(f) = &mut owner.pixels else {
         return ptr::null();
@@ -314,11 +292,7 @@ unsafe extern "C" fn xp_dictionary_rows_band(
         ptr::null()
     }
 }
-#[no_mangle]
-unsafe extern "C" fn xp_dictionary_rows_prepare(
-    owner: &mut Rows,
-    first_page: Option<&abi::Text>,
-) -> bool {
+pub(super) unsafe fn rows_prepare(owner: &mut Rows, first_page: Option<&abi::Text>) -> bool {
     if let Some(first) = first_page {
         let bytes = (!first.data.is_null()).then(|| slice::from_raw_parts(first.data, first.len));
         return owner.prepare(bytes).is_some();
@@ -356,12 +330,10 @@ unsafe fn prepare_in_original_orientation(owner: &mut Rows) -> bool {
     (leaves.render_orientation)(current.glyphs.orientation);
     complete
 }
-#[no_mangle]
-unsafe extern "C" fn xp_dictionary_rows_release_pixels(owner: &mut Rows) {
+pub(super) fn rows_release_pixels(owner: &mut Rows) {
     owner.pixels = None;
 }
-#[no_mangle]
-unsafe extern "C" fn xp_dictionary_rows_drop(owner: *mut Rows) {
+pub(super) unsafe fn rows_drop(owner: *mut Rows) {
     drop(Box::from_raw(owner));
 }
 
@@ -396,7 +368,7 @@ pub(super) unsafe fn publish(
     capture: Capture,
     sample: &Sample,
 ) {
-    xp_native_dictionary_publish(storage, owner, capture, Some(sample), false);
+    publication::publish(storage, owner, capture, Some(sample), false);
 }
 
 pub(super) unsafe fn publish_lookup(drawing: &Drawing<'_>, visible: bool) {
@@ -412,7 +384,7 @@ pub(super) unsafe fn publish_lookup(drawing: &Drawing<'_>, visible: bool) {
         clock: [0; 10],
     };
     let frame = drawing.owner.frame.get();
-    xp_native_dictionary_publish(
+    publication::publish(
         ptr::addr_of_mut!((*frame).commands).cast(),
         ptr::from_ref(drawing.owner).cast(),
         capture_lookup,
@@ -469,7 +441,7 @@ unsafe extern "C" fn capture_footnote(
 }
 
 pub(in super::super) unsafe fn publish_footnote(owner: &Footnote) {
-    xp_native_dictionary_publish(
+    publication::publish(
         ptr::addr_of_mut!((*owner.frame.get()).commands).cast(),
         ptr::from_ref(owner).cast(),
         capture_footnote,

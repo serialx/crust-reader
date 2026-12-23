@@ -59,7 +59,7 @@ def locks(root):
         yield f"{key} {symbol}"
     for key in sorted(callbacks | set(policy["callback"])):
         if re.search(r"splash_|restore_navigation|sleep_(capture|publish)|screenshot|display_source|band|keyboard_rows|"
-                     r"popup_show|reader_source|dictionary_publish|toolbar", key):
+                     r"popup_show|reader_source|toolbar", key):
             yield f"callback {key}"
     for key, targets in sorted(policy["dispatch"].items()):
         if ".detached." in key:
@@ -88,7 +88,7 @@ RUST = (
     r"^.*\.(?:paint_plane|replay|source\.paint|source\.owner)\s*=(?!=).*",
     r"xp_native_(?:reader_source|home_band_replay|popup_band|toolbar_prepare|toolbar_release)\(",
     r"(?:leaves|physical)\.source\(|\(self\.display_source\)\(",
-    r"\(XP_READER_SYNC\.(?:bands|source|forget)\)\(|xp_native_dictionary_publish\(",
+    r"\(XP_READER_SYNC\.(?:bands|source|forget)\)\(|\bpublication::publish\(",
     r"Bands::(?:new|record|save_error|matches)\(|binding\.borrow\(|fn xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub)_replay\(",
     r"const REPLAY: crate::app::koreader_view::replay::Replay = \w+;",
     r"\(access\.white\.commit\)\(|\brows::(?:submit|deliver)\(",
@@ -108,7 +108,6 @@ EXTRA = {
     "ResidentImageFrame.cpp": (r"(?:paint\((?=context)|self\.paint\()",),
     "KOReaderBands.cpp": (r"Receipt\{source, header, 0, scene.command_count\}",),
     "app/koreader_view/replay.rs": (r"source: Source \{|ptr::fn_addr_eq\(|bands\.slot = [^;]+;",),
-    "DictionaryPresentation.cpp": (r"Publication\{(?=owner)|self\.capture\(",),
     "RustEpubResources.cpp": (
         r"XP_EPUB_OPTIONS\{|DeferredBaseline\{|image\.transfer\(",
         r"frame\((?=renderer, image\.paint)|frame->prepareRaster\((?=raster\.paint)",
@@ -218,6 +217,20 @@ EXTRA = {
         r"fn xp_option_\w+\(|\(source\.replay\)\(|popup\((?=\(\*rows\))|let mut rows = list::Rows \{|visit\(context",
         r"list::xp_native_splash_adopt\(|\((?:loan\.)?operations\.(?:band|release)\)\(",
     ),
+    "app/epub/option_popup/page.rs": (
+        r"static \w+: Operations = Operations \{|fn xp_option_\w+\(|XP_EPUB_OPTIONS\.rows\.white\.\w+\)\(|white::oriented\(",
+        r"page\.(?:prepare|release_pixels|plan_bytes|copy)\(|frame\.over\(|Loan::new\(|let operations = [^;]+;",
+    ),
+    "app/epub/option_popup/selection.rs": (r"lookup_bands::submit\(",),
+    "app/epub/children/clip.rs": (r"lookup_bands::forget_options\(",),
+    "app/epub/children/publication_physical.rs": (
+        r"xp_native_(?:recorded_source|sleep_displayed|sleep_publish)\((?=\)|owner, replay\))|page::wrap\(|actions::replay\(",
+    ),
+    "app/epub/children/publication.rs": (
+        r"static \w+: Operations = Operations \{|fn xp_dictionary_\w+\(|let mut view = Rows \{|visit\(context",
+        r"\(page\.capture\)\(|xp_native_splash_adopt\(|\(\w+\.operations\.(?:band|release)\)\(|Loan::new\(|let replay = [^;]+;",
+        r"physical::(?:source|publish|prepare|wrap|actions|forget)\(|paint: Some\(\w+\)",
+    ),
     "app/viewer/device/bands.rs": (r"\bSource \{|bare: Self::bare|\brows::\w+\((?=page)|\.lend\(",),
     "app/viewer/device/rows.rs": (
         r"static \w+: Operations = Operations \{|fn (?:white|image)\w*\(|let mut rows = Rows \{|visit\((?=context)",
@@ -275,9 +288,9 @@ def sources(root):
             path = file.relative_to(root)
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
-                             r"xp_native_(?:reader_source|home_band_(?:replay|handoff)|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
+                             r"xp_native_(?:reader_source|home_band_(?:replay|handoff)|popup_band|toolbar|restore_navigation|splash_)|"
                              r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:REPLAY|retain)|dialog::present|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
-                             r"render::pages|super::actions::|self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
+                             r"render::pages|publication::publish|xp_dictionary_replay|xp_option_page_band|lookup_bands::(?:submit|forget_options)|super::actions::|self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
                 continue
             rows = list(records(path, code))
             if rows:
@@ -358,6 +371,7 @@ def probes():
     """Exercise the same comparison on isolated copies of the parent inputs."""
     rows = FFI / "app/sleep_device/rows.rs"
     bands = FFI / "app/sleep_device/bands.rs"
+    children = FFI / "app/epub/children"
     faults = (
         ("wrong Wi-Fi replay", FFI / "app/wifi/replay.rs", "replay.write(xp_wifi_replay)", "replay.write(other)"),
         ("unchecked Wi-Fi relocation", FFI / "app/wifi/replay.rs", "xp_native_simple_current(next)", "true"),
@@ -431,6 +445,18 @@ def probes():
         ("wrong option visitor", FFI / "app/epub/option_popup/rows.rs", "Some(xp_option_visit)", "None"),
         ("wrong option paint", FFI / "app/epub/option_popup/rows.rs", "paint: xp_option_paint", "paint: other"),
         ("unreleased white loan", FFI / "app/epub/option_popup/rows.rs", "(operations.release)(owner);", ""),
+        ("wrong dictionary replay", children / "publication.rs", "        xp_dictionary_replay\n    };", "        other\n    };"),
+        ("wrong lookup replay", children / "publication.rs", "        xp_dictionary_lookup_replay\n    } else", "        other\n    } else"),
+        ("wrong dictionary paint", children / "publication.rs", "paint: xp_dictionary_paint,", "paint: other,"),
+        ("wrong dictionary feed", children / "publication.rs", "paint: Some(xp_dictionary_feed)", "paint: None"),
+        ("missing dictionary prepare", children / "publication.rs", "prepare: Some(xp_dictionary_page_prepare)", "prepare: None"),
+        ("unreleased dictionary page", children / "publication.rs", "(self.operations.release)(self.owner)", ""),
+        ("lost dictionary sample", children / "dictionary_redraw.rs", "capture, Some(sample), false);", "capture, None, false);"),
+        ("lost lookup messages", children / "dictionary_redraw.rs", "Some(&sample),\n        true,", "Some(&sample),\n        false,"),
+        ("missing page dialog prepare", FFI / "app/epub/option_popup/page.rs",
+         "prepare: Some(xp_option_page_prepare)", "prepare: None"),
+        ("uncharged page dialog", FFI / "app/epub/option_popup/page.rs", "bytes: Some(xp_option_page_bytes)", "bytes: None"),
+        ("labels kept for one page dialog", FFI / "app/epub/option_popup/page.rs", "if repeat { &REPEAT } else { &ONCE }", "&ONCE"),
         ("wrong export", bands, '"xp_sleep_moon_feed"', '"xp_sleep_scene_feed"'),
         ("wrong store", bands, "wire, scene_feed, None", "wire, moon_feed, None"),
         ("wrong owner", rows, "xp_native_sleep_publish(entry, replay)",

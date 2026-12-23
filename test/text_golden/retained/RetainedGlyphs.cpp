@@ -6,6 +6,7 @@
 #include <Memory.h>
 #include <PreparedGfxTarget.h>
 #include <PreparedScreenText.h>
+#include <PresentationSource.h>
 #include <ResidentPanelGeometry.h>
 #include <builtinFonts/all.h>
 #include <fontIds.h>
@@ -83,10 +84,6 @@ extern "C" {
 void guard_init(const XpLoadedFonts* const*, int32_t, int32_t);
 void guard_present(XpAppText, XpAppText, bool);
 void xp_test_screen_glyphs(void (*)(int32_t, uint8_t, uint32_t, bool));
-const uint8_t* xp_dictionary_rows_band(DictionaryRows*, int, int);
-bool xp_dictionary_rows_prepare(DictionaryRows*, const XpAppText*);
-void xp_dictionary_rows_release_pixels(DictionaryRows*);
-void xp_dictionary_rows_drop(DictionaryRows*);
 }
 
 namespace {
@@ -172,10 +169,8 @@ Bytes wire(const char* word) {
   return data;
 }
 std::map<std::string, std::string> dictionary;
-const void* published;
-CaptureDictionary capture;
-DictionarySample sample;
-DictionaryRows* rows;
+PresentationSource published;
+DetachedRows rows;
 XpDisplaySource* source;
 Bytes displayed(HalDisplay::BUFFER_SIZE);
 }  // namespace
@@ -243,19 +238,20 @@ extern "C" void guard_refresh(uint8_t) {
     memcpy(displayed.data() + y * 99, source->scratch, n * 99);
   }
 }
-extern "C" void xp_native_dictionary_publish(void*, const void* owner, CaptureDictionary fn,
-                                             const DictionarySample* value, bool) {
-  published = owner;
-  capture = fn;
-  sample = *value;
+extern "C" void xp_native_sleep_publish(void* owner, PresentationSource::Replay replay) { published = {owner, replay}; }
+extern "C" void xp_native_splash_adopt(DetachedRows* out, void* owner, const DetachedRows::Operations* operations) {
+  out->adopt(owner, *operations);
 }
+// Only a dialog over the page asks for these.
+extern "C" const PresentationSource* xp_native_recorded_source() { std::abort(); }
+extern "C" const PresentationSource* xp_native_sleep_displayed() { std::abort(); }
+extern "C" void freeink_x3_abandon_band() { std::abort(); }
 extern "C" void guard_detach() {
   check();
   phase = "detach";
-  assert(capture && !source);
-  XpAppText first{};
-  rows = capture(published, &sample, true, &first);
-  assert(rows && first.len && xp_dictionary_rows_prepare(rows, &first));
+  assert(published.replay && !source);
+  // The packed page is locked only for this first capture.
+  assert(published.replay(published.owner, nullptr, nullptr, &rows, true) && rows);
   check();
 }
 
@@ -279,20 +275,20 @@ void dictionaryCase(bool result) {
   for (int pass = 0; pass < 2; ++pass) {
     if (pass) {
       phase = "repeat";
-      xp_dictionary_rows_release_pixels(rows);
-      assert(xp_dictionary_rows_prepare(rows, nullptr));
+      rows.releasePixels();
+      assert(rows.prepare());
       check();
     }
     sdGuard::forbidReads(true);
     for (int y = 0; y < 528; y += 80) {
       const int count = std::min(80, 528 - y);
-      auto* pixels = xp_dictionary_rows_band(rows, y, count);
+      auto* pixels = rows.band(y, count);
       assert(pixels && !memcmp(pixels, displayed.data() + y * 99, count * 99));
     }
     sdGuard::forbidReads(false);
     assert(painted.empty());
   }
-  xp_dictionary_rows_drop(rows);
+  DetachedRows().swap(rows);
 }
 
 // Exercise the actual decoder and resident sink together. A successful PNG decode

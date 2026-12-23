@@ -1,8 +1,8 @@
 """Fault probes on the compiled popup paths. Use the same arguments as theme_ports.py."""
 
 # RISC-V text section prefixes. Include data references, such as saved replay functions.
-ROOTS = dict(zip("CSDIHJPRNATWG", (
-    "EPUB.end_close", "Runtime.sleep_enter", "xp_native_dialog_begin", "xp_native_dictionary_publish",
+ROOTS = dict(zip("CSDHJPRNATWG", (
+    "EPUB.end_close", "Runtime.sleep_enter", "xp_native_dialog_begin",
     "xp_native_home_band_replay", "xp_native_join_network_handoff", "xp_native_popup_band",
     "xp_native_reader_source", "xp_native_restore_navigation", "xp_native_simple_band_prepare",
     "xp_native_toolbar_prepare", "xp_native_wifi_handoff",
@@ -10,15 +10,15 @@ ROOTS = dict(zip("CSDIHJPRNATWG", (
 )))
 ROOTS.update(U="xp_native_home_restore_cover_underlay", Z="XP_PLUGIN_OUTBOX")
 SITES = {
-    "CDIHJPRATWG": ("_ZN20ListBandPresentation12recordPopups", "_ZN9BaseTheme11popupBounds",
+    "CDHJPRATWG": ("_ZN20ListBandPresentation12recordPopups", "_ZN9BaseTheme11popupBounds",
                      "_ZN9BaseTheme10paintPopup", "_ZN9BaseTheme18paintPopupProgress"),
     "CDHJATW": ("_ZN20ListBandPresentation7deliver", "_ZN20ListBandPresentation13restorePopups",
                  "_ZN20ListBandPresentation11submitPopup"),
     "A": ("_ZZZN12_GLOBAL__N_110describeKoEPvRK11XpUiCommandR13SleepListLeaf",),
-    "RT": ("_ZN12_GLOBAL__N_111ToolbarPlan6record", "_ZN12_GLOBAL__N_114ToolbarReceipt6replay"),
-    # The EPUB reader records its labels in Rust. XTC, the dictionary and the viewer still use these.
-    "IRT": ("_ZN24ReaderActionPresentation7prepare",),
-    "IR": ("_ZN24ReaderActionPresentation6Active5popup", "_ZN24ReaderActionPresentation8Detached6pixels"),
+    "RT": ("_ZN12_GLOBAL__N_111ToolbarPlan6record", "_ZN12_GLOBAL__N_114ToolbarReceipt6replay",
+           # The EPUB reader and the dictionary record their labels in Rust. XTC and the viewer still use this.
+           "_ZN24ReaderActionPresentation7prepare"),
+    "R": ("_ZN24ReaderActionPresentation6Active5popup", "_ZN24ReaderActionPresentation8Detached6pixels"),
     "PG": ("_ZN12_GLOBAL__N_115drawSourcePopup", "_Z21presentTransientPopup",
            "_ZN12_GLOBAL__N_117PopupPresentation8Snapshot7prepare"),
     "UPN": ("_Z20restorePopupUnderlay",),

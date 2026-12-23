@@ -16,20 +16,6 @@ out->adopt(owner, *operations)
 [src/activities/library/LibraryPhysical.cpp]
 leaf.custom = librarySleepHeader;
 leaf.custom = librarySleepMark;
-[src/activities/reader/DictionaryPresentation.cpp]
-PresentationSource optionSource{this, lendOptions}
-PresentationRows request{owner, nullptr, submit}
-use(context, request)
-self.capture(self.owner, &self.sample, repeat, &firstPage)
-DetachedRows::Operations once{ [](void* p, int y, int rows) { return xp_dictionary_rows_band(static_cast<DictionaryRows*>(p), y, rows); }, [](void* p) { xp_dictionary_rows_drop(static_cast<DictionaryRows*>(p)); }}
-DetachedRows::Operations twice{ once.band, once.release, [](void* p) { return xp_dictionary_rows_prepare(static_cast<DictionaryRows*>(p), nullptr); }, [](void* p) { xp_dictionary_rows_release_pixels(static_cast<DictionaryRows*>(p)); }}
-captured.adopt(page, repeat ? twice : once)
-PresentationSource::deliver(captured, use, context, detached)
-ReaderActionPresentation::replay(renderer, {p, replay}, capturePage, static_cast<Publication*>(p)->labels, remember, use, context, detached, repeat)
-request.refresh(renderer)
-publishPresentation(page, replay)
-Publication{owner, capture, sample ? *sample : DictionarySample{}, {}}
-publishPresentation(publication, inlineActions ? Publication::replay : Publication::capturePage)
 [src/activities/reader/EndOfBookOptions.cpp]
 NavigationList::handoff(renderer, new (std::nothrow) Navigation(*this, *receipt))
 [src/activities/reader/RustEpubResources.cpp]
@@ -149,12 +135,6 @@ handoffPresentation(next)
 ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &rows)
 rebuild(frozen)
 PresentationSource::deliver(frozen, use, context, detached)
-[src/components/OptionPopup.cpp]
-page.prepare()
-page.planBytes()
-DetachedRows::Operations once{ [](void* p, int y, int n) { return static_cast<DialogRows*>(p)->frame->preparedBand(y, n); }, [](void* p) { delete static_cast<DialogRows*>(p); }, nullptr, nullptr, nullptr, [](void* p) -> size_t { const auto& frame = static_cast<DialogRows*>(p)->frame; return frame ? frame->planBytes() : 0; }}
-DetachedRows::Operations twice{once.band, once.release, [](void* p) { return static_cast<DialogRows*>(p)->prepare(nullptr); }, [](void* p) { auto& self = *static_cast<DialogRows*>(p); self.frame.reset(); self.page.releasePixels(); }, nullptr, once.planBytes}
-page.adopt(dialog.release(), repeat ? twice : once)
 [src/components/PopupPresentation.cpp]
 parentRows.prepare()
 parentRows.planBytes()
@@ -426,13 +406,14 @@ super::settings::painted::recorded::parent(parent)
 dialog::present::<
 [rust/crates/xp-ffi/src/app/epub/base.rs]
 pages::close(self)
+[rust/crates/xp-ffi/src/app/epub/children/clip.rs]
+lookup_bands::forget_options(self.parent_storage(), self.popup.as_ptr())
 [rust/crates/xp-ffi/src/app/epub/children/definition_owned.rs]
 xp_native_reader_source( ptr::addr_of_mut!((*self.frame.get()).commands).cast(), 0, )
 [rust/crates/xp-ffi/src/app/epub/children/dictionary_redraw.rs]
-xp_native_dictionary_publish( storage: *mut c_void, owner: *const c_void, capture: Capture, sample: Option<&Sample>, inline_actions: bool, )
-xp_native_dictionary_publish(storage, owner, capture, Some(sample), false)
-xp_native_dictionary_publish( ptr::addr_of_mut!((*frame).commands).cast(), ptr::from_ref(drawing.owner).cast(), capture_lookup, Some(&sample), true, )
-xp_native_dictionary_publish( ptr::addr_of_mut!((*owner.frame.get()).commands).cast(), ptr::from_ref(owner).cast(), capture_footnote, None, false, )
+publication::publish(storage, owner, capture, Some(sample), false)
+publication::publish( ptr::addr_of_mut!((*frame).commands).cast(), ptr::from_ref(drawing.owner).cast(), capture_lookup, Some(&sample), true, )
+publication::publish( ptr::addr_of_mut!((*owner.frame.get()).commands).cast(), ptr::from_ref(owner).cast(), capture_footnote, None, false, )
 [rust/crates/xp-ffi/src/app/epub/children/displayed.rs]
 pub(in crate::app) const REPLAY: Option<Replay> = Some(xp_reader_list_replay);
 (*record).kind).write(kind)
@@ -467,6 +448,45 @@ displayed::retain( slot, kind as u8, empty, view.command_count, Rows::List(view.
 [rust/crates/xp-ffi/src/app/epub/children/percent.rs]
 dialog::Operands { kind: dialog::Owner::Percent, owner: core::ptr::from_ref(self).cast_mut().cast(), parent: core::ptr::from_ref(page).cast_mut().cast(), }
 dialog::present::<
+[rust/crates/xp-ffi/src/app/epub/children/publication.rs]
+(self.operations.band)(self.owner, first, count)
+(self.operations.release)(self.owner)
+static ONCE: Operations = Operations { band: xp_dictionary_page_band, release: xp_dictionary_page_release, prepare: None, release_pixels: None, scratch: None, bytes: None, all_prepared: false, }
+static REPEAT: Operations = Operations { prepare: Some(xp_dictionary_page_prepare), release_pixels: Some(xp_dictionary_page_release_pixels), ..ONCE }
+fn xp_dictionary_page_band(rows: Raw, first: i32, count: i32)
+fn xp_dictionary_page_release(rows: Raw)
+fn xp_dictionary_page_prepare(rows: Raw)
+physical::prepare(rows, None)
+fn xp_dictionary_page_release_pixels(rows: Raw)
+let replay = if lookup { xp_dictionary_lookup_replay } else { xp_dictionary_replay };
+physical::publish(storage, replay)
+(page.capture)(page.owner, &page.sample, repeat, &mut first)
+Loan::new(owner.as_ptr(), if repeat { &REPEAT } else { &ONCE })
+physical::prepare(owner.as_ptr(), Some(&first))
+physical::wrap(loan, page.options, page.selection, repeat)
+fn xp_dictionary_replay( raw: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
+xp_native_splash_adopt(out, owner, operations)
+let mut view = Rows { owner: ptr::from_ref(&loan).cast_mut().cast(), paint: xp_dictionary_paint, popup: None, scratch: ptr::null_mut(), }
+visit(context
+fn xp_dictionary_paint(raw: Raw, out: *mut u8, first: i32, count: i32)
+fn xp_dictionary_lookup_replay( raw: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
+physical::actions( root, xp_dictionary_replay, &labels, remember, visit, context, out, repeat, )
+let replay = (*displayed).replay;
+physical::forget(page.as_ptr().cast())
+DisplaySource { struct_size: size_of::<DisplaySource>() as u32, ctx: ptr::null_mut(), scratch: frame.strip.0.as_ptr(), capacity: (g.stride * ROWS) as u32, rows: ROWS as u16, width: g.width as u16, paint: Some(xp_dictionary_feed), }
+physical::source(source)
+physical::publish(page, replay)
+physical::source(ptr::null_mut())
+fn xp_dictionary_feed(raw: Raw, out: *mut u8, first: u16, rows: u16)
+[rust/crates/xp-ffi/src/app/epub/children/publication_physical.rs]
+xp_native_recorded_source()
+xp_native_sleep_displayed()
+xp_native_recorded_source()
+xp_native_sleep_displayed()
+xp_native_sleep_publish(owner, replay)
+xp_native_reader_source(owner, 0)
+page::wrap(rows, popup, selection, repeat)
+actions::replay( &actions::Source { owner: root.0, root: root.1, page, labels: *labels, remember, }, visit, context, out, repeat, )
 [rust/crates/xp-ffi/src/app/epub/children/qr.rs]
 Binding::qr( core::ptr::from_mut(layout).cast(), scene.commands.try_into().ok()?, payload, )
 scene::try_bands_with_owner( scene, crate::app::scene::SimpleScreen::Qr, payload.data, payload.len, view, paint, core::ptr::from_mut(&mut binding).cast(), )
@@ -477,7 +497,7 @@ xp_native_reader_source( ptr::addr_of_mut!((*self.frame.get()).commands).cast(),
 DisplaySource { struct_size: core::mem::size_of::<DisplaySource>() as u32, ctx: ptr::from_mut(&mut wire).cast(), scratch, capacity: (panel_geometry.stride * ROWS) as u32, rows: ROWS as u16, width: panel_geometry.width as u16, paint: Some(feed), }
 leaves.source(&mut source)
 leaves.source(ptr::null_mut())
-xp_native_dictionary_publish(frame.storage(), owner.cast(), replay, None, false)
+publication::publish(frame.storage(), owner.cast(), replay, None, false)
 [rust/crates/xp-ffi/src/app/epub/children/text/view/replay.rs]
 replay: xp_text_settings_replay,
 scene::xp_native_simple_band_prepare( scene::SimpleScreen::TextSettings, ptr::from_ref(&args).cast(), size_of::<Bands>(), view, paint, args.storage, )
@@ -495,6 +515,22 @@ Bands::new( raw, xp_manual_sync_replay, arena.capacity(), ptr::null_mut(), false
 binding.borrow(live, take, context, rows, repeat)
 [rust/crates/xp-ffi/src/app/epub/manual_sync.rs]
 (XP_READER_SYNC.forget)(self.raw())
+[rust/crates/xp-ffi/src/app/epub/option_popup/page.rs]
+page.prepare()
+white::oriented( self.orientation, &Source { live, saved: self.saved, selection: self.selection, title: true, }, page.plan_bytes(), )
+XP_EPUB_OPTIONS.rows.white.release)(self.saved)
+XP_EPUB_OPTIONS.rows.white.save)(live)
+let operations = if repeat { &REPEAT } else { &ONCE };
+Loan::new(Box::into_raw(dialog).cast(), operations)
+fn xp_option_page_band(raw: Raw, first: i32, count: i32)
+frame.over(first, count, |strip| page.copy(strip, first, count))
+fn xp_option_page_release(raw: Raw)
+fn xp_option_page_prepare(raw: Raw)
+fn xp_option_page_release_pixels(raw: Raw)
+page.release_pixels()
+fn xp_option_page_bytes(raw: Raw)
+static ONCE: Operations = Operations { band: xp_option_page_band, release: xp_option_page_release, prepare: None, release_pixels: None, scratch: None, bytes: Some(xp_option_page_bytes), all_prepared: false, }
+static REPEAT: Operations = Operations { prepare: Some(xp_option_page_prepare), release_pixels: Some(xp_option_page_release_pixels), ..ONCE }
 [rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs]
 (source.replay)( source.owner, Some(xp_option_visit), context, core::ptr::null_mut(), false, )
 fn xp_option_visit(context: Raw, rows: *mut list::Rows)
@@ -506,7 +542,7 @@ let mut rows = list::Rows { owner: core::ptr::from_mut(&mut loan).cast(), paint:
 visit(context
 (operations.release)(owner)
 [rust/crates/xp-ffi/src/app/epub/option_popup/selection.rs]
-rows::submit(_slot, popup)
+lookup_bands::submit(_slot[0], _slot[1], popup, selected)
 [rust/crates/xp-ffi/src/app/epub/option_popup/text_settings.rs]
 rows::submit(source, live)
 [rust/crates/xp-ffi/src/app/epub/option_popup/white.rs]

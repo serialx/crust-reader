@@ -493,31 +493,7 @@ owned xp_native_simple_band_prepare xp_epub_page_actions RUNTIME-READER # Recove
 
 
 
-import xp_native_dictionary_publish # Register the completed child and its live capture callback in the guarded renderer.
-callback xp_native_dictionary_publish # Renderer consumers call the registered function under the render lock. Child exit invalidates the owner.
 import xp_native_definition_band_own_title # Detach the borrowed header title into the consumer before sleep teardown.
-owned xp_native_dictionary_publish xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned xp_native_dictionary_publish xp_dictionary_rows_band DICTIONARY-WORDS # Rasterize a band from the command-owned glyphs, images and decorations.
-owned xp_native_dictionary_publish xp_dictionary_rows_drop DICTIONARY-WORDS # Release the command-owned logical and prepared page after delivery.
-owned xp_native_dictionary_publish xp_dictionary_rows_prepare DICTIONARY-WORDS # Rebuild private raster operands for the second sleep update after teardown.
-owned xp_native_dictionary_publish xp_dictionary_rows_release_pixels DICTIONARY-WORDS # Drop the first sleep upload's private pixels before the following update.
-owned xp_native_dictionary_publish xp_display_execute display # Preserve the ordinary refresh on a refused producer.
-owned xp_native_dictionary_publish xp_display_execute_source display # Send the prepared reader and popup with its existing refresh mode.
-owned xp_native_dictionary_publish xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.
-owned xp_native_dictionary_publish xp_font_lookup font # Read the glyph from the active font.
-owned xp_native_dictionary_publish xp_font_record_text font_runtime # Observe the text through the renderer font cache.
-owned xp_native_dictionary_publish xp_font_registry_provider font_registry # Borrow the current scaled native provider.
-owned xp_native_dictionary_publish xp_font_registry_query font_registry # Resolve font metrics.
-owned xp_native_dictionary_publish xp_font_registry_source font_registry # Bind the glyph source.
-owned xp_native_dictionary_publish xp_font_scanning font_runtime # Validate the current glyph target.
-owned xp_native_dictionary_publish xp_font_screen_end font_runtime # Require complete SD pixels before admitting the popup scene.
-owned xp_native_dictionary_publish xp_font_screen_load_pixels font_runtime # Load missing SD glyphs after the popup painter returns.
-owned xp_native_dictionary_publish xp_font_screen_pin_resident font_runtime # Freeze action popup text with physical SD misses disabled.
-owned xp_native_dictionary_publish xp_i18n_get i18n # Prepare localized action popup text through the shared UI painter.
-owned xp_native_dictionary_publish xp_native_draw_pixels textm # Draw prepared label pixels.
-owned xp_native_dictionary_publish xp_native_resolve textm # Resolve a label font.
-owned xp_native_dictionary_publish xp_native_width textm # Measure the label.
-owned xp_native_dictionary_publish xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
 owned xp_native_popup_band xp_book_bidi_should_shape textm # Draw the retained popup text and its underlay synchronously.
 owned xp_native_popup_band xp_font_glyph_miss font_runtime # Draw the retained popup text and its underlay synchronously.
 owned xp_native_popup_band xp_font_lookup font # Draw the retained popup text and its underlay synchronously.
@@ -577,6 +553,24 @@ rustslot ListFrozen.Prepared.planBytes xp_list_frozen_bytes # Charge all prepare
 rustslot Detached.PresentationRows.paint xp_detached_paint # Borrow a frozen frame only during the live visitor.
 rustslot Options.PresentationSource.use xp_option_visit # Borrow the published rows once under the render lock to submit a live option popup.
 rustslot Options.PresentationRows.paint xp_option_paint # Copy a band of the lent white dialog only during its live visitor.
+rustslot OptionPage.Basic.band xp_option_page_band # Read the page rows under the recorded dialog during one live delivery.
+rustslot OptionPage.Basic.release xp_option_page_release # Drop the saved labels, the dialog and the page rows once, in this order.
+rustslot OptionPage.Basic.planBytes xp_option_page_bytes # Charge the page plan and the dialog plan to the composite.
+rustslot OptionPage.DetachedRows.band xp_option_page_band # Read the same rows of a capture that outlives the screens.
+rustslot OptionPage.DetachedRows.release xp_option_page_release # Drop the captured dialog and its page once, after the last sleep update.
+rustslot OptionPage.DetachedRows.prepare xp_option_page_prepare # Rebuild the page and the dialog from the saved labels for another sleep update.
+rustslot OptionPage.DetachedRows.releasePixels xp_option_page_release_pixels # Drop the pixels between sleep updates. Keep the labels and the page recipe.
+rustslot OptionPage.DetachedRows.planBytes xp_option_page_bytes # Charge the captured page and dialog plans to the composite.
+rustslot Dictionary.PresentationSource.replay xp_dictionary_replay # Borrow the page of the open dictionary screen under the render lock until the screen forgets it.
+rustslot Lookup.PresentationSource.replay xp_dictionary_lookup_replay # Borrow the lookup notice and its action messages under the render lock until the notice closes.
+rustslot Dictionary.PresentationRows.paint xp_dictionary_paint # Copy a band of the captured page only during its live visitor.
+rustslot Dictionary.DisplaySource.paint xp_dictionary_feed # Feed the page with an open dialog to one display update.
+rustslot DictionaryPage.Basic.band xp_dictionary_page_band # Rasterize a band from the glyphs, images and decorations that the capture owns.
+rustslot DictionaryPage.Basic.release xp_dictionary_page_release # Release the captured page once after a live delivery.
+rustslot DictionaryPage.DetachedRows.band xp_dictionary_page_band # Rasterize the same rows after the screen and its model ended.
+rustslot DictionaryPage.DetachedRows.release xp_dictionary_page_release # Release the captured page once after the last sleep update.
+rustslot DictionaryPage.DetachedRows.prepare xp_dictionary_page_prepare # Rebuild the private raster operands for another sleep update.
+rustslot DictionaryPage.DetachedRows.releasePixels xp_dictionary_page_release_pixels # Drop the pixels of one sleep update before the next.
 rustslot Splash.PresentationSource.replay xp_splash_replay # Rebuild the renderer-owned portrait splash under the lock.
 import xp_native_splash_logo # Lend the immutable Logo120 bytes to the portrait plan.
 import xp_native_splash_publish # Publish the direct renderer pair after both uploads and frame release.
@@ -722,15 +716,6 @@ owned xp_native_dialog_begin xp_ui_plan_replay ui_plan # The presentation paints
 owned xp_native_dialog_begin xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned xp_native_dialog_begin xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
 owned xp_native_dialog_begin xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
-owned xp_native_dictionary_publish xp_ui_plan_bytes ui_plan # The presenter charges nested plan metadata to the composite.
-owned xp_native_dictionary_publish xp_ui_plan_create ui_plan # The presenter creates its fallible operation before installation.
-owned xp_native_dictionary_publish xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.
-owned xp_native_dictionary_publish xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
-owned xp_native_dictionary_publish xp_ui_plan_ready ui_plan # The presenter checks for refusal before installing the source.
-owned xp_native_dictionary_publish xp_ui_plan_replay ui_plan # The presentation paints its immutable records into the supplied strip.
-owned xp_native_dictionary_publish xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
-owned xp_native_dictionary_publish xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
-owned xp_native_dictionary_publish xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
 owned xp_native_home_band_prepare xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.
 owned xp_native_home_band_prepare xp_ui_plan_replay ui_plan # The presentation paints its immutable records into the supplied strip.
 owned xp_native_home_band_prepare xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
@@ -806,7 +791,6 @@ owned EPUB.end_close xp_ui_plan_scene ui_plan # The presenter records its scoped
 owned EPUB.end_close xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_dialog_begin xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_dialog_begin xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
-owned xp_native_dictionary_publish xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_home_band_prepare xp_app_home_record_art home # Home resolves its committed cover, icon or decoration into the presentation.
 owned xp_native_home_band_prepare xp_app_home_sleep_operand home # Home lends the same model operand for the live and reconstructed screen.
 owned xp_native_home_band_prepare xp_ui_plan_bytes ui_plan # The presenter charges the active parent against composite admission.
@@ -913,8 +897,6 @@ owned EPUB.end_close xp_font_files_begin ui_plan # Lend the screen fonts to sync
 owned EPUB.end_close xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_dialog_begin xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_dialog_begin xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-owned xp_native_dictionary_publish xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
-owned xp_native_dictionary_publish xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_join_network_handoff xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_join_network_handoff xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_popup_band xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
@@ -931,7 +913,6 @@ owned xp_settings_shell_theme_reload xp_font_files_begin ui_plan # Lend the scre
 owned xp_settings_shell_theme_reload xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned EPUB.end_close xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_dialog_begin xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
-owned xp_native_dictionary_publish xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_popup_band xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_reader_source xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_home_band_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
@@ -1189,7 +1170,7 @@ rustslot ViewerImage.DetachedRows.release xp_viewer_image_release # Free the str
 rustslot ViewerPasses.DisplaySource.paint xp_viewer_feed # Supply the current pass while a viewer transfer is installed.
 rustslot ViewerPasses.DisplayPlaneSource.paint_plane xp_viewer_feed_plane # Supply the named gray plane while a viewer transfer is installed.
 rustslot ViewerUnderlay.PresentationSource.replay xp_viewer_underlay_replay # Local source below one viewer popup.
-callback xp_native_sleep_publish # Retain xp_sleep_replay with the stable incoming owner until the guarded recheck, or xp_xtc_replay with the record of the open XTC reader until forget.
+callback xp_native_sleep_publish # Retain xp_sleep_replay with the stable incoming owner until the guarded recheck, xp_xtc_replay with the record of the open XTC reader until forget, or a dictionary replay with the page record until its screen forgets it.
 callback xp_native_sleep_capture # Transfer the existing DetachedRows operations loan, including nested underlays, to the Rust sleep owner.
 callback xp_native_sleep_png # Lend the existing PNG decoder services for one probe or decode, until png_drop.
 import xp_native_sleep_abandon # Abort a rejected resident transfer through the existing display HAL.

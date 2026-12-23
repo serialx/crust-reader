@@ -443,7 +443,7 @@ impl Clip {
             not(feature = "app-test")
         ))]
         {
-            (IO.forget_options)(self.parent_storage(), self.popup.as_ptr());
+            super::lookup_bands::forget_options(self.parent_storage(), self.popup.as_ptr());
             (IO.forget)(ptr::addr_of!((*self.frame.get()).commands[17]).cast());
         }
     }

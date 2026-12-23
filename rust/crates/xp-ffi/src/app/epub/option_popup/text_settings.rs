@@ -31,6 +31,7 @@ pub(in crate::app) unsafe fn popup(services: &Resources, live: *mut c_void, sour
                 live,
                 saved: core::ptr::null(),
                 selection: LIVE_TITLE,
+                title: true,
             },
             &XP_EPUB_OPTIONS,
         );

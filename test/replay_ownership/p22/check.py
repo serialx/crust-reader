@@ -1,13 +1,14 @@
-"""Compare the shipping dictionary publication with the Rust owner of row 22.
+"""Compare the shipping owners of a dictionary page with the native owners that they replaced.
 
-The native side is DictionaryPresentation.cpp and ResidentImageFrame.cpp. The Rust side is
-publication.rs. The shipping OptionPopup::wrapRows serves both: row 21 owns its Rust form.
-native.golden keeps the native trace for the time after the switch deletes that C++ code.
+native.golden is the trace of DictionaryPresentation.cpp, ResidentImageFrame.cpp and
+OptionPopup::wrapRows from the parent of row 22. The scripts, the scripted world and the
+random walks are the same, so equal traces mean the same steps, bands and records.
+publication.rs and option_popup/page.rs are the firmware files. owners.rs builds the modules
+around them, and white.rs and physical.rs supply the services below them.
 """
 from difflib import unified_diff
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -17,11 +18,8 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
 from test_popup_resource import definition, replace_once
 
-READER = ROOT / "src/activities/reader"
 COMPONENTS = ROOT / "src/components"
 RUST = ROOT / "rust/crates"
-# These hold only with C3 pointers. The firmware build checks them, and device.rs checks publication.rs.
-SIZES = re.compile(r"^static_assert\((?:size|align)of\(Publication\) <= .*?;\n", re.M)
 BOARD = """#pragma once
 #include <cstdint>
 namespace BoardConfig {
@@ -33,6 +31,11 @@ inline bool usesX4BandPath() { return ACTIVE.displayController != DisplayControl
 """
 FLAGS = ["-std=c++20", "-O2", "-UNDEBUG", "-DFREEINK_DEVICE_X3=1", "-DFREEINK_DEVICE_X4=1", "-DFREEINK_DRIVER_UC8253_X3=1",
          "-DCONFIG_IDF_TARGET_ESP32C3=1"]
+CALLS = """
+mod calls {
+    include!("calls.rs");
+}
+"""
 
 
 def extract(work, edits):
@@ -43,16 +46,6 @@ def extract(work, edits):
                 text = replace_once(text, before, after)
         return text
 
-    (work / "components").mkdir()
-    native, removed = SIZES.subn("", source(READER / "DictionaryPresentation.cpp"))
-    if removed != 2:
-        raise ValueError("The size checks of DictionaryPresentation.cpp moved")
-    (work / "DictionaryPresentation.cpp").write_text(native)
-    (work / "DictionaryPresentation.h").write_text(source(READER / "DictionaryPresentation.h"))
-    for name in ("ResidentImageFrame.cpp", "ResidentImageFrame.h"):
-        (work / "components" / name).write_text(source(COMPONENTS / name))
-    for name in ("GfxRenderer.h", "components/OptionPopup.h", "components/ReaderActionPresentation.h"):
-        (work / name).write_text('#pragma once\n#include "World.h"\n')
     (work / "BoardConfig.h").write_text(BOARD)
     renderer = (ROOT / "lib/GfxRenderer/GfxRenderer.h").read_text()
     start = renderer.index("  const PresentationSource* presentationSource() const {")
@@ -61,8 +54,6 @@ def extract(work, edits):
     # The world draws from the saved labels, so it reads the class like the widget does.
     (work / "options.inc").write_text("\n".join([
         definition(source(COMPONENTS / "OptionPopup.h"), "class SavedOptionDialog {") + ";",
-        "namespace {", definition(options, "struct DialogRows {") + ";", "}",
-        definition(options, "bool OptionPopup::wrapRows("),
         definition(options, "std::unique_ptr<SavedOptionDialog> SavedOptionDialog::capture(")]))
 
     glyph = (RUST / "xp-core/src/glyph/mod.rs").read_text()
@@ -75,8 +66,15 @@ def extract(work, edits):
     (work / "list.inc").write_text("use core::ffi::c_void;\n" + types.replace("pub(in crate::app)", "pub"))
     (work / "display_source.rs").write_text((RUST / "xp-ffi/src/display/source.rs").read_text())
     (work / "scene.rs").write_text((RUST / "xp-ui/src/scene.rs").read_text())
-    for name in ("publication.rs", "physical.rs", "probe.rs", "device.rs"):
-        (work / name).write_text(source(HERE / name))
+    epub = RUST / "xp-ffi/src/app/epub"
+    (work / "publication.rs").write_text(source(epub / "children/publication.rs") + CALLS)
+    page = source(epub / "option_popup/page.rs")
+    (work / "page.rs").write_text(replace_once(page, "extern crate alloc;\n", "use std_alloc as alloc;\n"))
+    owner = (RUST / "xp-ffi/src/app/stable_owner.rs").read_text()
+    (work / "allocate.inc").write_text(definition(owner, "pub(crate) unsafe fn allocate<T>("))
+    for name in ("owners.rs", "calls.rs", "physical.rs", "white.rs", "probe.rs", "device.rs"):
+        # A path inside a nested module starts at the directory of that module. Name the files in full.
+        (work / name).write_text(source(HERE / name).replace('#[path = "', f'#[path = "{work}/'))
 
 
 def rustc(*args):
@@ -106,5 +104,5 @@ if __name__ == "__main__":
     expected = (HERE / "native.golden").read_text()
     if output != expected:
         raise SystemExit("".join(unified_diff(expected.splitlines(True), output.splitlines(True), "native.golden",
-                                              "native and Rust")))
+                                              "Rust")))
     print(output.splitlines()[-1])

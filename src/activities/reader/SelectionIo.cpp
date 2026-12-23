@@ -4,7 +4,6 @@
 
 #include "ClippingStore.h"
 #include "CrossPointSettings.h"
-#include "DictionaryPresentation.h"
 #include "MappedInputManager.h"
 #include "components/OptionPopup.h"
 #include "components/UIScale.h"
@@ -50,8 +49,6 @@ struct SelectionIo {
   static_assert(sizeof(Directory) <= 64 * sizeof(uintptr_t) && alignof(Directory) <= alignof(uintptr_t));
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
   void (*forget)(const void*);
-  const PresentationSource* (*options)(const void*, const void*);
-  void (*forgetOptions)(const void*, OptionPopup*);
 #endif
   const char* (*directory)(Directory*, XpDictionaryRegistry*);
   void (*close)(Directory*);
@@ -64,8 +61,6 @@ extern "C" const SelectionIo XP_CLIP_SELECTION;
 const SelectionIo XP_CLIP_SELECTION{
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
     [](const void* storage) { renderer.forgetDirectPresentation(storage); },
-    [](const void* source, const void* parent) { return dictionaryOptionSource(source, parent); },
-    [](const void* parent, OptionPopup* popup) { forgetDictionaryOptions(parent, *popup); },
 #endif
     [](SelectionIo::Directory* slot, XpDictionaryRegistry* out) -> const char* {
       std::construct_at(slot);

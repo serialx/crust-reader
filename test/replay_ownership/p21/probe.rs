@@ -1,4 +1,4 @@
-//! Compile the firmware's option_popup/rows.rs and the host page owner against
+//! Compile the firmware's option_popup/rows.rs and option_popup/page.rs against
 //! the real PresentationSource.h. Options.cpp supplies the drawing services.
 #![allow(dead_code)]
 use core::ffi::c_void;
@@ -7,7 +7,8 @@ type Raw = *mut c_void;
 extern "C" {
     fn note(what: *const core::ffi::c_char, value: i32);
     fn permit(what: *const core::ffi::c_char) -> bool;
-    fn describe(live: Raw, saved: Raw, selection: i32, out: *mut u8, size: usize) -> bool;
+    fn describe(live: Raw, saved: *const c_void, selection: i32, out: *mut u8, size: usize)
+        -> bool;
     fn save_labels(live: Raw) -> Raw;
     fn release_labels(saved: Raw);
     fn orientation() -> i32;
@@ -45,7 +46,27 @@ mod app {
             include!(concat!(env!("WORK"), "/list.rs"));
         }
     }
+    pub mod stable_owner {
+        use std::alloc::{alloc, Layout};
+        use std::ptr::NonNull;
+        mod production {
+            use super::*;
+            include!(concat!(env!("WORK"), "/allocate.rs"));
+        }
+        /// The script may refuse the owner.
+        pub unsafe fn allocate<T>(initialize: impl FnOnce(*mut T)) -> Option<Box<T>> {
+            super::super::permit(c"dialog".as_ptr()).then(|| production::allocate(initialize))?
+        }
+    }
     pub mod epub {
+        pub mod children {
+            pub mod lookup_bands {
+                use crate::app::{epub::band_geometry::BandGeometry, scene::list::Operations};
+                use std::{mem::ManuallyDrop, ptr};
+                type Raw = *mut core::ffi::c_void;
+                include!(concat!(env!("WORK"), "/loan.rs"));
+            }
+        }
         pub mod band_geometry {
             pub struct BandGeometry {
                 pub stride: usize,
@@ -56,112 +77,156 @@ mod app {
                 }
             }
         }
-    }
-}
-mod option_popup {
-    use crate::xp_ui;
-    use core::ffi::c_void;
-    struct Rows {
-        selection: unsafe extern "C" fn(*mut c_void) -> i32,
-    }
-    struct Options {
-        rows: Rows,
-    }
-    static XP_EPUB_OPTIONS: Options = Options {
-        rows: Rows {
-            selection: crate::selected,
-        },
-    };
-    #[path = "/rows.rs"]
-    mod rows;
+        pub mod option_popup {
+            use crate::app::{
+                epub::children::lookup_bands::Loan,
+                scene::list::{xp_native_splash_adopt, Operations},
+            };
+            use crate::xp_ui;
+            use core::ffi::c_void;
+            pub struct Source {
+                pub live: *mut c_void,
+                pub saved: *const c_void,
+                pub selection: i16,
+                pub title: bool,
+            }
+            pub struct White {
+                pub save: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
+                pub release: unsafe extern "C" fn(*mut c_void),
+            }
+            pub struct Rows {
+                selection: unsafe extern "C" fn(*mut c_void) -> i32,
+                pub white: White,
+            }
+            pub struct Options {
+                pub rows: Rows,
+            }
+            pub static XP_EPUB_OPTIONS: Options = Options {
+                rows: Rows {
+                    selection: crate::selected,
+                    white: White {
+                        save: crate::save_labels,
+                        release: crate::release_labels,
+                    },
+                },
+            };
+            #[path = "/page.rs"]
+            mod page;
+            #[path = "/rows.rs"]
+            mod rows;
 
-    #[no_mangle]
-    unsafe extern "C" fn probe_submit(source: *const c_void, options: *mut c_void) -> bool {
-        rows::submit(source, options)
-    }
-    #[no_mangle]
-    unsafe extern "C" fn probe_deliver(
-        owner: *mut c_void,
-        operations: &'static crate::app::scene::list::Operations,
-        visit: crate::app::scene::list::Use,
-        context: *mut c_void,
-        out: *mut c_void,
-    ) {
-        rows::deliver(owner, operations, visit, context, out)
-    }
-}
-mod owner {
-    use super::*;
-    use crate::app::scene::list::Operations;
-    include!(concat!(env!("WORK"), "/allocate.rs"));
+            /// Stands for option_popup/white.rs. It keeps the allocations, the budget and the paint
+            /// order of the recorded dialog.
+            pub mod white {
+                use super::Source;
+                use crate::{describe, note, permit, set_orientation};
+                pub struct DialogFrame {
+                    used: usize,
+                    text: [u8; 64],
+                    strip: Vec<u8>,
+                    plan: bool,
+                }
+                impl Drop for DialogFrame {
+                    fn drop(&mut self) {
+                        unsafe { note(c"drop frame".as_ptr(), 0) }
+                    }
+                }
+                impl DialogFrame {
+                    unsafe fn new(source: &Source, charge: usize) -> Option<Box<Self>> {
+                        if !permit(c"frame".as_ptr()) {
+                            return None;
+                        }
+                        let mut frame = Box::new(Self {
+                            used: charge.min(24 * 1024),
+                            text: [0; 64],
+                            strip: Vec::new(),
+                            plan: false,
+                        });
+                        note(c"charge".as_ptr(), frame.used as i32);
+                        if !permit(c"strip".as_ptr()) {
+                            return None;
+                        }
+                        frame.strip = vec![0; 80 * 99];
+                        if frame.used >= 24 * 1024 || !permit(c"plan".as_ptr()) {
+                            return None;
+                        }
+                        frame.plan = true;
+                        assert!(source.title);
+                        let text = frame.text.as_mut_ptr();
+                        describe(source.live, source.saved, source.selection.into(), text, 64)
+                            .then_some(frame)
+                    }
+                    pub unsafe fn over(
+                        &mut self,
+                        first: i32,
+                        count: i32,
+                        base: impl FnOnce(*mut u8) -> bool,
+                    ) -> *const u8 {
+                        assert!(first >= 0 && count <= 80);
+                        if !base(self.strip.as_mut_ptr()) {
+                            return core::ptr::null();
+                        }
+                        for (to, from) in self.strip.iter_mut().zip(&self.text) {
+                            *to ^= from;
+                        }
+                        self.strip.as_ptr()
+                    }
+                    pub unsafe fn bytes(&self) -> usize {
+                        if self.plan {
+                            700
+                        } else {
+                            0
+                        }
+                    }
+                }
+                pub unsafe fn orientation() -> u8 {
+                    crate::orientation() as u8
+                }
+                pub unsafe fn oriented(
+                    target: u8,
+                    source: &Source,
+                    charge: usize,
+                ) -> Option<Box<DialogFrame>> {
+                    let current = crate::orientation();
+                    set_orientation(target.into());
+                    let frame = DialogFrame::new(source, charge);
+                    set_orientation(current);
+                    frame
+                }
+            }
 
-    pub struct Source {
-        live: Raw,
-        saved: Raw,
-        selection: i32,
-    }
-    /// Stands for the recorded dialog plan. ListBandPresentation in Options.cpp
-    /// is the same model, so both owners must ask for the same steps.
-    pub struct Overlay {
-        used: usize,
-        text: [u8; 64],
-        strip: Vec<u8>,
-        plan: bool,
-    }
-    impl Drop for Overlay {
-        fn drop(&mut self) {
-            unsafe { note(c"drop frame".as_ptr(), 0) }
-        }
-    }
-    impl Overlay {
-        unsafe fn reserve() -> Option<Box<Self>> {
-            permit(c"frame".as_ptr()).then(|| {
-                Box::new(Self {
-                    used: 0,
-                    text: [0; 64],
-                    strip: Vec::new(),
-                    plan: false,
-                })
-            })
-        }
-        unsafe fn charge(&mut self, bytes: usize) {
-            self.used = bytes.min(24 * 1024);
-            note(c"charge".as_ptr(), self.used as i32);
-        }
-        unsafe fn prepare(&mut self, _: &page::Page, source: &Source) -> bool {
-            if !permit(c"strip".as_ptr()) {
-                return false;
+            #[no_mangle]
+            unsafe extern "C" fn probe_wrap(
+                out: *mut c_void,
+                operations: &'static Operations,
+                page: *mut c_void,
+                live: *mut c_void,
+                selection: i32,
+                repeat: bool,
+            ) -> bool {
+                let Some(rows) = page::wrap(Loan::new(page, operations), live, selection, repeat)
+                else {
+                    return false;
+                };
+                let (owner, operations) = rows.into_parts();
+                xp_native_splash_adopt(out, owner, operations);
+                true
             }
-            self.strip = vec![0; 80 * 99];
-            if self.used >= 24 * 1024 || !permit(c"plan".as_ptr()) {
-                return false;
+
+            #[no_mangle]
+            unsafe extern "C" fn probe_submit(source: *const c_void, options: *mut c_void) -> bool {
+                rows::submit(source, options)
             }
-            self.plan = true;
-            let Source {
-                live,
-                saved,
-                selection,
-            } = *source;
-            describe(live, saved, selection, self.text.as_mut_ptr(), 64)
-        }
-        unsafe fn band(&mut self, page: &page::Page, first: i32, count: i32) -> *const u8 {
-            let bytes = count as usize * 99;
-            if !page.read(self.strip.as_mut_ptr(), first, count, bytes) {
-                return core::ptr::null();
+            #[no_mangle]
+            unsafe extern "C" fn probe_deliver(
+                owner: *mut c_void,
+                operations: &'static crate::app::scene::list::Operations,
+                visit: crate::app::scene::list::Use,
+                context: *mut c_void,
+                out: *mut c_void,
+            ) {
+                rows::deliver(owner, operations, visit, context, out)
             }
-            for (to, from) in self.strip.iter_mut().zip(&self.text) {
-                *to ^= from;
-            }
-            self.strip.as_ptr()
-        }
-        fn bytes(&self) -> usize {
-            self.used + if self.plan { 700 } else { 0 }
         }
     }
-    unsafe fn allocate<T>(initialize: impl FnOnce(*mut T)) -> Option<Box<T>> {
-        note(c"dialog bytes".as_ptr(), core::mem::size_of::<T>() as i32);
-        permit(c"dialog".as_ptr()).then(|| production::allocate(initialize))?
-    }
-    #[path = "/page.rs"]
-    mod page;
 }

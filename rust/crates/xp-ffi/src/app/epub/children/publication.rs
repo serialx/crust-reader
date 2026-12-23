@@ -1,14 +1,13 @@
 //! Rust owner of a published dictionary page: word selection, lookup notice, definition,
-//! plugin description and footnotes. Host preparation for the reader stage: nothing in the
-//! firmware names this module yet.
+//! plugin description and footnotes.
 //!
 //! The record lives in idle command slots of the screen that drew the page. Its address is the
 //! identity of the presentation. The screen forgets it before it draws again or closes. All
 //! calls run under the render lock.
-use super::{
+use super::publication_physical::{self as physical, BandGeometry, Labels, Text};
+use crate::{
+    app::scene::list::{xp_native_splash_adopt, Operations, Replay, Rows, Use},
     display_source::DisplaySource,
-    list::{xp_native_splash_adopt, Operations, Replay, Rows, Use},
-    physical::{self, BandGeometry, Text},
 };
 use core::{
     ffi::c_void,
@@ -29,14 +28,6 @@ pub struct Sample {
     pub clock: [u8; 10],
 }
 
-/// Messages that the reader actions drew over the lookup notice.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct Labels {
-    pub messages: [*const u8; 2],
-    pub progress: [u8; 2],
-}
-
 /// Return the rows of the screen, or null. The page bytes stay valid until the first
 /// preparation ends.
 pub type Capture = unsafe extern "C" fn(*const c_void, &Sample, bool, &mut Text) -> Raw;
@@ -46,6 +37,7 @@ pub struct Publication {
     owner: *const c_void,
     capture: Capture,
     sample: Sample,
+    /// Messages that the reader actions drew over the lookup notice.
     pub(super) labels: Labels,
     pub(super) options: Raw,
     pub(super) selection: i32,
@@ -61,14 +53,26 @@ pub struct Loan {
 impl Loan {
     /// # Safety
     /// The caller gives up `owner`, which must belong to `operations`.
-    pub(super) unsafe fn new(owner: Raw, operations: &'static Operations) -> Self {
+    pub(in crate::app::epub) unsafe fn new(owner: Raw, operations: &'static Operations) -> Self {
         Self { owner, operations }
     }
     pub(super) fn into_parts(self) -> (Raw, &'static Operations) {
         let loan = ManuallyDrop::new(self);
         (loan.owner, loan.operations)
     }
-    unsafe fn copy(&self, out: *mut u8, first: i32, count: i32) -> bool {
+    /// A refusal ends the rows: their owner must then be dropped.
+    pub(in crate::app::epub) unsafe fn prepare(&self) -> bool {
+        self.operations.prepare.is_none_or(|f| f(self.owner))
+    }
+    pub(in crate::app::epub) unsafe fn release_pixels(&self) {
+        if let Some(f) = self.operations.release_pixels {
+            f(self.owner);
+        }
+    }
+    pub(in crate::app::epub) unsafe fn plan_bytes(&self) -> usize {
+        self.operations.bytes.map_or(0, |f| f(self.owner))
+    }
+    pub(in crate::app::epub) unsafe fn copy(&self, out: *mut u8, first: i32, count: i32) -> bool {
         let band = (self.operations.band)(self.owner, first, count);
         if band.is_null() {
             return false;
@@ -220,7 +224,7 @@ unsafe extern "C" fn xp_dictionary_lookup_replay(
     out: Raw,
     repeat: bool,
 ) -> bool {
-    unsafe extern "C" fn remember(raw: Raw, labels: &Labels) -> bool {
+    unsafe fn remember(raw: Raw, labels: &Labels) -> bool {
         (*raw.cast::<Publication>()).labels = *labels;
         true
     }
@@ -255,7 +259,7 @@ unsafe fn current(
 ///
 /// # Safety
 /// `popup` stays valid until `forget_options` or until the page is forgotten.
-pub(super) unsafe fn submit(
+pub(in crate::app::epub) unsafe fn submit(
     selection: *const c_void,
     definition: *const c_void,
     popup: Raw,
@@ -286,7 +290,7 @@ pub(super) unsafe fn submit(
     false
 }
 
-pub(super) unsafe fn forget_options(definition: *const c_void, popup: Raw) {
+pub(in crate::app::epub) unsafe fn forget_options(definition: *const c_void, popup: Raw) {
     if let Some(page) = current(ptr::null(), definition) {
         if (*page.as_ptr()).options == popup {
             physical::forget(page.as_ptr().cast());

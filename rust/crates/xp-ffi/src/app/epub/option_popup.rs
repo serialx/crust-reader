@@ -7,17 +7,19 @@ use crate::app::{
 use core::{ffi::c_void, mem::MaybeUninit, ptr::NonNull};
 use xp_ui::scene::{Command, Kind, Rect};
 
-// Negative selections follow the live widget. A committed white dialog
-// carries the nonnegative selection that was actually displayed.
-const LIVE_TITLE: i32 = -1;
+// Negative selections follow the live widget. A committed dialog on white or
+// over a page carries the nonnegative selection that was actually displayed.
+const LIVE_TITLE: i16 = -1;
 #[cfg(not(all(feature = "band-only", target_os = "none", not(feature = "app-test"))))]
-const LIVE_MESSAGE: i32 = -2;
+const LIVE_MESSAGE: i16 = -2;
 
 #[repr(C)]
 struct Source {
     live: *mut c_void,
     saved: *const c_void,
-    selection: i32,
+    selection: i16,
+    /// Draw the bold title. Otherwise the body is a centered message.
+    title: bool,
 }
 
 #[cfg(not(feature = "app-test"))]
@@ -44,7 +46,7 @@ impl EpubSession {
         self.paint_interactive(popup, LIVE_TITLE);
     }
 
-    fn paint_interactive(&self, popup: NonNull<c_void>, _selection: i32) {
+    fn paint_interactive(&self, popup: NonNull<c_void>, _selection: i16) {
         // Historical lifecycle fixtures supply a fake popup and observe render calls.
         #[cfg(feature = "app-test")]
         unsafe {
@@ -58,6 +60,7 @@ impl EpubSession {
                     live: popup.as_ptr(),
                     saved: core::ptr::null(),
                     selection: _selection,
+                    title: _selection == LIVE_TITLE,
                 },
                 &XP_EPUB_OPTIONS,
             );
@@ -125,7 +128,7 @@ unsafe fn caption(services: &Resources, screen: Rect, cmd: &mut Command, title: 
 // The render lock protects the widget, renderer and all terminated text loans.
 #[inline(never)]
 unsafe fn compose(services: &Resources, source: &Source, options: &Options) -> bool {
-    let message = source.selection != LIVE_TITLE;
+    let message = !source.title;
     let mut facts = MaybeUninit::uninit();
     (services.theme_snapshot)(core::ptr::null_mut(), facts.as_mut_ptr());
     let facts = facts.assume_init_ref();
@@ -161,7 +164,7 @@ unsafe fn compose(services: &Resources, source: &Source, options: &Options) -> b
         w,
         h,
     };
-    let mut selected = source.selection;
+    let mut selected = source.selection.into();
     let first = (options.window)(source, card, visible, &mut selected);
     shape(card, 1, l.popup_radius, 0);
     if l.popup_border != 0 {
@@ -272,6 +275,7 @@ pub(crate) unsafe extern "C" fn xp_epub_test_options(
             live: popup,
             saved: core::ptr::null(),
             selection: if failure { 2 } else { -1 },
+            title: !failure,
         },
         options,
     );
@@ -332,7 +336,7 @@ impl EpubSession {
         }
     }
 
-    fn present_buffered(&self, popup: NonNull<c_void>, selection: i32) {
+    fn present_buffered(&self, popup: NonNull<c_void>, selection: i16) {
         if cfg!(all(
             feature = "band-only",
             target_os = "none",
@@ -473,6 +477,13 @@ unsafe fn prewarm(resources: &Resources, popup: *mut c_void, font: i32, count: u
 
 #[cfg(all(
     feature = "display-uc8253",
+    feature = "band-only",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(super) mod page;
+#[cfg(all(
+    feature = "display-uc8253",
     target_os = "none",
     not(feature = "app-test")
 ))]
@@ -503,6 +514,7 @@ pub(in crate::app) unsafe fn file_plain(popup: *mut c_void) -> bool {
             live: popup,
             saved: core::ptr::null(),
             selection: LIVE_TITLE,
+            title: true,
         },
         &XP_EPUB_OPTIONS,
     );

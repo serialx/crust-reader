@@ -72,7 +72,7 @@ mod lookup;
     not(feature = "reader-strips"),
     not(feature = "app-test")
 ))]
-mod lookup_bands;
+pub(super) mod lookup_bands;
 mod lookup_view;
 mod selection_owned;
 pub(in crate::app::epub) mod selection_physical;

@@ -71,7 +71,7 @@ def check_notice(work, target, expected):
         "pub(in crate::app) unsafe fn notice(", 'unsafe extern "C" fn feed(',
         "unsafe fn refresh(", "fn detach(")]
     methods.extend(["impl Frame {", *[definition(white, "unsafe fn " + name + "(")
-                                      for name in ("target", "paint", "install")], "}"])
+                                      for name in ("target", "paint", "paint_over", "install")], "}"])
     constants = re.findall(r"^const (?:OVERHEAD|BUDGET|NOTICE_BYTES):.*", white, re.M)
     (work / "white_notice.inc").write_text("\n".join(constants + methods))
     binary = work / "notice"

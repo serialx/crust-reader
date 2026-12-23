@@ -1,0 +1,1071 @@
+wrap deny=0 repeat=0 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+release page 0
+wrap deny=1 repeat=0 refuse=0 plan=5000
+allocate dialog 0
+release page 0
+wrapped 0 held 0 flags 1 1
+wrap deny=2 repeat=0 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 0
+release page 0
+wrapped 0 held 0 flags 1 1
+wrap deny=3 repeat=0 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 0
+drop frame 0
+release page 0
+wrapped 0 held 0 flags 1 1
+wrap deny=4 repeat=0 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 0
+drop frame 0
+release page 0
+wrapped 0 held 0 flags 1 1
+wrap deny=5 repeat=0 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+release page 0
+wrap deny=6 repeat=0 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+release page 0
+wrap deny=7 repeat=0 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+release page 0
+wrap deny=8 repeat=0 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+release page 0
+wrap deny=9 repeat=0 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+release page 0
+wrap deny=10 repeat=0 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+release page 0
+wrap deny=11 repeat=0 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+release page 0
+wrap deny=12 repeat=0 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+release page 0
+wrap deny=13 repeat=0 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+release page 0
+wrap deny=0 repeat=0 refuse=1 plan=5000
+allocate dialog 1
+prepare page 1
+release page 0
+wrapped 0 held 0 flags 1 1
+wrap deny=0 repeat=0 refuse=2 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+release page 0
+wrap deny=0 repeat=0 refuse=3 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+release page 0
+wrap deny=0 repeat=0 refuse=0 plan=0
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 0
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 700
+drop frame 0
+release page 0
+wrap deny=0 repeat=0 refuse=0 plan=24575
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 24575
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 25275
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 25275
+drop frame 0
+release page 0
+wrap deny=0 repeat=0 refuse=0 plan=24576
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 24576
+allocate strip 1
+drop frame 0
+release page 0
+wrapped 0 held 0 flags 1 1
+wrap deny=0 repeat=0 refuse=0 plan=30000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 24576
+allocate strip 1
+drop frame 0
+release page 0
+wrapped 0 held 0 flags 1 1
+wrap deny=0 repeat=1 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+allocate saved 1
+allocate labels 1
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 2
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record saved Error|Back|1|0|3
+prepared 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 3
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record saved Error|Back|1|0|3
+prepared 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+drop labels 0
+drop frame 0
+release page 0
+wrap deny=1 repeat=1 refuse=0 plan=5000
+allocate dialog 0
+release page 0
+wrapped 0 held 0 flags 1 1
+wrap deny=2 repeat=1 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 0
+release page 0
+wrapped 0 held 0 flags 1 1
+wrap deny=3 repeat=1 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 0
+drop frame 0
+release page 0
+wrapped 0 held 0 flags 1 1
+wrap deny=4 repeat=1 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 0
+drop frame 0
+release page 0
+wrapped 0 held 0 flags 1 1
+wrap deny=5 repeat=1 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+allocate saved 0
+drop frame 0
+release page 0
+wrapped 0 held 0 flags 1 1
+wrap deny=6 repeat=1 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+allocate saved 1
+allocate labels 0
+drop frame 0
+release page 0
+wrapped 0 held 0 flags 1 1
+wrap deny=7 repeat=1 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+allocate saved 1
+allocate labels 1
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 2
+allocate frame 0
+drop labels 0
+release page 0
+prepared 0
+wrap deny=8 repeat=1 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+allocate saved 1
+allocate labels 1
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 2
+allocate frame 1
+charge 5000
+allocate strip 0
+drop frame 0
+drop labels 0
+release page 0
+prepared 0
+wrap deny=9 repeat=1 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+allocate saved 1
+allocate labels 1
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 2
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 0
+drop frame 0
+drop labels 0
+release page 0
+prepared 0
+wrap deny=10 repeat=1 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+allocate saved 1
+allocate labels 1
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 2
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record saved Error|Back|1|0|3
+prepared 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 3
+allocate frame 0
+drop labels 0
+release page 0
+prepared 0
+wrap deny=11 repeat=1 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+allocate saved 1
+allocate labels 1
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 2
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record saved Error|Back|1|0|3
+prepared 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 3
+allocate frame 1
+charge 5000
+allocate strip 0
+drop frame 0
+drop labels 0
+release page 0
+prepared 0
+wrap deny=12 repeat=1 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+allocate saved 1
+allocate labels 1
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 2
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record saved Error|Back|1|0|3
+prepared 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 3
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 0
+drop frame 0
+drop labels 0
+release page 0
+prepared 0
+wrap deny=13 repeat=1 refuse=0 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+allocate saved 1
+allocate labels 1
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 2
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record saved Error|Back|1|0|3
+prepared 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 3
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record saved Error|Back|1|0|3
+prepared 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+drop labels 0
+drop frame 0
+release page 0
+wrap deny=0 repeat=1 refuse=1 plan=5000
+allocate dialog 1
+prepare page 1
+release page 0
+wrapped 0 held 0 flags 1 1
+wrap deny=0 repeat=1 refuse=2 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+allocate saved 1
+allocate labels 1
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 2
+release page 0
+drop labels 0
+prepared 0
+wrap deny=0 repeat=1 refuse=3 plan=5000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+allocate saved 1
+allocate labels 1
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 2
+allocate frame 1
+charge 5000
+allocate strip 1
+allocate plan 1
+record saved Error|Back|1|0|3
+prepared 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 5700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 3
+release page 0
+drop labels 0
+prepared 0
+wrap deny=0 repeat=1 refuse=0 plan=0
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 0
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+allocate saved 1
+allocate labels 1
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 700
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 2
+allocate frame 1
+charge 0
+allocate strip 1
+allocate plan 1
+record saved Error|Back|1|0|3
+prepared 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 700
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 3
+allocate frame 1
+charge 0
+allocate strip 1
+allocate plan 1
+record saved Error|Back|1|0|3
+prepared 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 700
+drop labels 0
+drop frame 0
+release page 0
+wrap deny=0 repeat=1 refuse=0 plan=24575
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 24575
+allocate strip 1
+allocate plan 1
+record live Error|Back|1|0|3
+allocate saved 1
+allocate labels 1
+wrapped 1 held 1 flags 1 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 25275
+page band 0 80
+band 0 80 00000000
+page band 80 80
+band 80 80 00000000
+page band 448 16
+band 448 16 00000000
+plan bytes 25275
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 2
+allocate frame 1
+charge 24575
+allocate strip 1
+allocate plan 1
+record saved Error|Back|1|0|3
+prepared 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 25275
+drop frame 0
+page pixels 0
+plan bytes 0
+prepare page 3
+allocate frame 1
+charge 24575
+allocate strip 1
+allocate plan 1
+record saved Error|Back|1|0|3
+prepared 1
+page band 0 80
+band 0 80 a50be86a
+page band 80 80
+band 80 80 20b7e78a
+page band 448 16
+band 448 16 bf4cdf6a
+plan bytes 25275
+drop labels 0
+drop frame 0
+release page 0
+wrap deny=0 repeat=1 refuse=0 plan=24576
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 24576
+allocate strip 1
+drop frame 0
+release page 0
+wrapped 0 held 0 flags 1 1
+wrap deny=0 repeat=1 refuse=0 plan=30000
+allocate dialog 1
+prepare page 1
+allocate frame 1
+charge 24576
+allocate strip 1
+drop frame 0
+release page 0
+wrapped 0 held 0 flags 1 1

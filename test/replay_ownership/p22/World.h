@@ -1,8 +1,8 @@
 #pragma once
 
-// One scripted world under the shipping dictionary publication and under its Rust owner. It
-// also serves the headers the shipping files include. Every physical call is traced, so two
-// runs with equal traces did the same work in the same order.
+// One scripted world under the shipping Rust owners of a dictionary page and of the dialog over
+// it. Every physical call is traced, so a run with the trace of the former native owners did
+// the same work in the same order.
 #include <BoardConfig.h>
 #include <Memory.h>
 #include <PresentationSource.h>
@@ -141,7 +141,6 @@ class OptionPopup {
   const char* name;
   explicit OptionPopup(const char* name) : name(name) {}
 
-  bool wrapRows(DetachedRows& rows, int selection, bool repeat) const;
   void publishGeometry() const { trace << " geometry " << name; }
   size_t optionCount() const { return options.size(); }
   const char* caption() const { return title.empty() ? nullptr : title.c_str(); }
@@ -170,39 +169,26 @@ class ListBandPresentation {
     int16_t value = INT16_MIN;
     Kind kind = Kind::Empty;
   };
-  using Raster = bool (*)(void*, const XpGlyphTarget&);
   explicit ListBandPresentation(GfxRenderer&, const XpUiScene&) {}
   void accountUnderlay(size_t bytes) { underlay = bytes; }
-  bool prepareRaster(Raster next, void* data, void (*release)(void*)) {
-    CHECK(!release);
+  bool prepareRaster() {
     XpPageTarget page{};
     renderer.pageTarget(page, false);
     target = page.glyphs;
     if (target.strip) return false;
-    paint = next;
-    owner = data;
     strip = makeUniqueNoThrow<uint8_t[]>(residentpanel::bandBytes());
     return strip != nullptr;
   }
-  bool prepareWhite() { std::abort(); }  // The dictionary always has a page.
   bool prepareOption(const Popup& popup);
-  size_t planBytes() const { return underlay + (plan ? 1000 : 0); }
-  const uint8_t* preparedBand(int first, int count) {
-    auto band = target;
-    band.buffer = strip.get();
-    band.strip = 1;
-    band.originY = first;
-    band.rows = count;
-    band.bufferLen = count * band.stride;
-    if (!paint(owner, band)) return nullptr;
-    for (uint32_t i = 0, at = first * band.stride; i < band.bufferLen; ++i, ++at) band.buffer[i] ^= seed >> (at & 15);
-    return band.buffer;
+  size_t planBytes() const { return plan ? 1000 : 0; }
+  uint8_t* pixels() const { return strip.get(); }
+  void paint(int first, int count) const {
+    const uint32_t bytes = count * target.stride;
+    for (uint32_t i = 0, at = first * target.stride; i < bytes; ++i, ++at) strip[i] ^= seed >> (at & 15);
   }
 
  private:
   XpGlyphTarget target{};
-  Raster paint = nullptr;
-  void* owner = nullptr;
   size_t underlay = 0;
   uint32_t seed = 0;
   std::unique_ptr<uint8_t[]> strip, plan;
@@ -219,5 +205,3 @@ struct ReaderActionPresentation {
   static bool replay(GfxRenderer&, PresentationSource root, PresentationSource::Replay page, ReaderActionLabels labels,
                      Remember, PresentationSource::Use, void*, DetachedRows*, bool repeat);
 };
-
-#include "components/ResidentImageFrame.h"

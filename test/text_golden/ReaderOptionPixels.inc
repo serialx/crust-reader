@@ -13,7 +13,8 @@ struct OptionFixture {
 struct OptionSource {
   OptionFixture* live;
   const void* saved;
-  int32_t selection;
+  int16_t selection;
+  bool title;
 };
 struct OptionAccess {
   int32_t (*begin)(const OptionSource*, int16_t, XpAppText*, XpUiRect*);

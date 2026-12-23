@@ -1,4 +1,4 @@
-// Drive the shipping dictionary publication and its Rust owner through equal scripts.
+// Drive the shipping dictionary publication and its dialog page through scripts.
 #include "World.h"
 
 GfxRenderer renderer;
@@ -46,8 +46,14 @@ void operator delete(void* data, size_t) noexcept { operator delete(data); }
 void operator delete[](void* data) noexcept { operator delete(data); }
 void operator delete[](void* data, size_t) noexcept { operator delete(data); }
 
-#include "DictionaryPresentation.cpp"
-#include "components/ResidentImageFrame.cpp"
+struct DictionaryRows;
+struct DictionarySample {
+  XpAppText message;
+  uint16_t percent;
+  bool charging;
+  char clock[10];
+};
+using CaptureDictionary = DictionaryRows* (*)(const void*, const DictionarySample*, bool, XpAppText* firstPage);
 #include "options.inc"
 
 bool ListBandPresentation::prepareOption(const Popup& popup) {
@@ -301,10 +307,6 @@ static void refresh() {
 }
 
 extern "C" {
-struct Parts {
-  void* owner;
-  const DetachedRows::Operations* operations;
-};
 void p22_publish(void* storage, const void* owner, CaptureDictionary, const DictionarySample*, bool lookup);
 bool p22_submit(const void* selection, const void* definition, const OptionPopup*, int32_t selected);
 void p22_forget_options(const void* definition, const OptionPopup*);
@@ -322,13 +324,31 @@ void p22_target(XpGlyphTarget* out) {
   renderer.pageTarget(page, false);
   *out = page.glyphs;
 }
-bool p22_wrap(Parts* parts, const OptionPopup* popup, int32_t selection, bool repeat) {
-  DetachedRows rows;
-  rows.adopt(parts->owner, *parts->operations);
-  if (!popup->wrapRows(rows, selection, repeat)) return false;
-  rows.take(parts->owner, parts->operations);
-  return true;
+// option_popup/white.rs composes the dialog. This keeps the order of its steps.
+uint32_t p22_orientation() { return renderer.getOrientation(); }
+ListBandPresentation* p22_dialog(uint8_t turned, const OptionPopup* live, const SavedOptionDialog* saved, int16_t value,
+                                 size_t charge) {
+  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, XpUiScene{});
+  if (!frame) return nullptr;
+  frame->accountUnderlay(charge);
+  CHECK(!live != !saved);
+  ListBandPresentation::Popup option;
+  option.kind = live ? ListBandPresentation::Popup::Kind::Options : ListBandPresentation::Popup::Kind::SavedOptions;
+  option.options = live;
+  option.saved = saved;
+  option.value = value;
+  const auto previous = renderer.getOrientation();
+  renderer.setOrientation(turned);
+  const bool ready = frame->prepareRaster() && frame->prepareOption(option);
+  renderer.setOrientation(previous);
+  return ready ? frame.release() : nullptr;
 }
+uint8_t* p22_dialog_strip(const ListBandPresentation* frame) { return frame->pixels(); }
+void p22_dialog_paint(const ListBandPresentation* frame, int32_t first, int32_t count) { frame->paint(first, count); }
+size_t p22_dialog_bytes(const ListBandPresentation* frame) { return frame->planBytes(); }
+void p22_dialog_drop(ListBandPresentation* frame) { delete frame; }
+SavedOptionDialog* p22_save(const OptionPopup* popup) { return SavedOptionDialog::capture(*popup).release(); }
+void p22_unsave(SavedOptionDialog* saved) { delete saved; }
 bool p22_actions(const PresentationSource* root, PresentationSource::Replay page, const ReaderActionLabels* labels,
                  ReaderActionPresentation::Remember remember, PresentationSource::Use use, void* context,
                  DetachedRows* out, bool repeat) {
@@ -348,37 +368,6 @@ void p22_free(uint8_t* data) { operator delete(data); }
 void xp_native_splash_adopt(DetachedRows* out, void* owner, const DetachedRows::Operations* operations) {
   out->adopt(owner, *operations);
 }
-}
-
-// One language at a time owns the records.
-static bool rust;
-static void publish(void* storage, const Screen& screen, const DictionarySample* sample) {
-  (rust ? p22_publish : xp_native_dictionary_publish)(storage, &screen, capture, sample, screen.lookup);
-}
-// Native submission as ReaderOptionAccess::request makes it: the source lends only its popup call.
-static bool submit(const void* selection, const void* definition, const OptionPopup& popup, int selected) {
-  if (rust) return p22_submit(selection, definition, &popup, selected);
-  const auto* source = dictionaryOptionSource(selection, definition);
-  if (!source) return false;
-  const Rect bounds{};
-  struct Update {
-    PopupRequest request;
-    bool drawn = false;
-  } update{{nullptr, bounds, selected, [](const GfxRenderer&) { refresh(); }, &popup}};
-  source->withPresentationRows(
-      [](void* p, PresentationRows& rows) {
-        auto& update = *static_cast<Update*>(p);
-        update.drawn = rows.popup && rows.popup(rows.owner, update.request);
-      },
-      &update);
-  return update.drawn;
-}
-static const OptionPopup* state(void* storage, ReaderActionLabels* labels, int32_t* selection) {
-  if (rust) return p22_state(storage, labels, selection);
-  const auto& page = *static_cast<Publication*>(storage);
-  *labels = page.labels;
-  *selection = page.selection;
-  return page.options;
 }
 
 // A popup or a settings list over the page, holding its source by address.
@@ -439,15 +428,14 @@ static void board(int kind) {
       kind ? BoardConfig::Board{800, 480, kind == 1 ? C::SSD1677 : C::UC8179} : BoardConfig::Board{792, 528, C::UC8253};
 }
 
-static std::string run(const Case& c, int kind, bool language) {
+static std::string run(const Case& c, int kind) {
   trace.str("");
-  rust = language;
   board(kind);
   {
     // The slots hold old commands until a page is complete.
     alignas(16) static uint8_t storage[ScreenCount][256];
     memset(storage, 0xc3, sizeof storage);
-    CHECK(sizeof(Publication) <= sizeof storage[0] && p22_record_bytes() <= sizeof storage[0]);
+    CHECK(p22_record_bytes() <= sizeof storage[0]);
     Screen screens[] = {{"words", false, false, "words page"},   {"definition", false, true, "entry"},
                         {"lookup", true, true, "book page"},     {"hidden", true, true, "book page"},
                         {"footnote", false, false, "note page"}, {"bare", true, true, ""}};
@@ -473,18 +461,18 @@ static std::string run(const Case& c, int kind, bool language) {
           screen.alive = true;
           DictionarySample sample{{nullptr, 0}, 73, true, "12:34"};
           if (step.argument != Hidden) sample.message = text(notice);
-          publish(storage[step.argument], screen, screen.sampled ? &sample : nullptr);
+          p22_publish(storage[step.argument], &screen, capture, screen.sampled ? &sample : nullptr, screen.lookup);
           memset(static_cast<void*>(&sample), 0xee, sizeof sample);
           last = step.argument;
           break;
         }
         case Options: {
           const auto& popup = popups[step.argument & 1];
-          trace << (submit(step.argument & 4 ? nullptr : storage[Words],
-                           step.argument & 2   ? nullptr
-                           : step.argument & 8 ? storage[Lookup]
-                                               : storage[Definition],
-                           popup, popup.selected)
+          trace << (p22_submit(step.argument & 4 ? nullptr : storage[Words],
+                               step.argument & 2   ? nullptr
+                               : step.argument & 8 ? storage[Lookup]
+                                                   : storage[Definition],
+                               &popup, popup.selected)
                         ? " drawn"
                         : " kept");
           break;
@@ -501,7 +489,7 @@ static std::string run(const Case& c, int kind, bool language) {
         case Retire: {
           const void* parent = step.argument & 2 ? nullptr : storage[Definition];
           const auto& popup = popups[step.argument & 1];
-          rust ? p22_forget_options(parent, &popup) : forgetDictionaryOptions(parent, popup);
+          p22_forget_options(parent, &popup);
           break;
         }
         case Forget:
@@ -598,7 +586,7 @@ static std::string run(const Case& c, int kind, bool language) {
       if (last >= 0) {
         ReaderActionLabels labels;
         int32_t selection;
-        const auto* popup = state(storage[last], &labels, &selection);
+        const auto* popup = p22_state(storage[last], &labels, &selection);
         trace << " [" << (popup ? popup->name : "-") << ' ' << selection << ' '
               << (labels.messages[0] ? labels.messages[0] : "-") << ' ' << int(labels.progress[0]) << ' '
               << (labels.messages[1] ? labels.messages[1] : "-") << ' ' << int(labels.progress[1]) << ']';
@@ -626,15 +614,11 @@ static const char* const outcomes[] = {" drawn",      " kept",    " captured",  
                                        " no-install", " no-band", " dialog-saved", " prepare-again"};
 static unsigned reached[std::size(outcomes)];
 static std::string check(const Case& c, int kind) {
-  const auto native = run(c, kind, false), owned = run(c, kind, true);
-  if (native != owned) {
-    std::fprintf(stderr, "%s on board %d\nC++ %s\nRust%s\n", c.name.c_str(), kind, native.c_str(), owned.c_str());
-    std::exit(1);
-  }
-  for (unsigned char byte : native) digest = (digest ^ byte) * 1099511628211u;
-  for (size_t i = 0; i < std::size(outcomes); ++i) reached[i] += native.find(outcomes[i]) != std::string::npos;
+  const auto owned = run(c, kind);
+  for (unsigned char byte : owned) digest = (digest ^ byte) * 1099511628211u;
+  for (size_t i = 0; i < std::size(outcomes); ++i) reached[i] += owned.find(outcomes[i]) != std::string::npos;
   ++cases;
-  return native;
+  return owned;
 }
 
 template <class Change>

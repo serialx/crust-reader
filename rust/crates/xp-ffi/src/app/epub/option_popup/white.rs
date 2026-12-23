@@ -32,10 +32,15 @@ extern "C" {
     fn xp_native_dictionary_record_end(storage: *mut usize);
 }
 
-unsafe fn record(source: &Source, captured: &mut u32, sd: bool) -> Option<Box<Plan>> {
+unsafe fn record(
+    source: &Source,
+    captured: &mut u32,
+    sd: bool,
+    budget: usize,
+) -> Option<Box<Plan>> {
     let app = crate::app::app()?;
     let g = BandGeometry::current();
-    let raw = xp_ui_plan_create(g.width as u16, g.height as u16, BUDGET);
+    let raw = xp_ui_plan_create(g.width as u16, g.height as u16, budget);
     let mut plan = Box::from_raw(NonNull::new(raw)?.as_ptr());
     let fonts = app
         .resources
@@ -92,8 +97,8 @@ type Raw = *mut c_void;
 pub(super) struct Access {
     commit: unsafe extern "C" fn(Raw, i32, u8, Replay),
     painted: unsafe extern "C" fn(Raw, *mut u8) -> i32,
-    save: unsafe extern "C" fn(Raw) -> Raw,
-    release: unsafe extern "C" fn(Raw),
+    pub(super) save: unsafe extern "C" fn(Raw) -> Raw,
+    pub(super) release: unsafe extern "C" fn(Raw),
 }
 
 struct Recorded {
@@ -111,7 +116,26 @@ struct Frame {
     calls: u16,
 }
 
-struct DialogFrame(Frame);
+pub(super) struct DialogFrame(Frame);
+
+impl DialogFrame {
+    /// Draw the dialog over the band that `base` writes. Null if either is lost.
+    pub(super) unsafe fn over(
+        &mut self,
+        first: i32,
+        rows: i32,
+        base: impl FnOnce(*mut u8) -> bool,
+    ) -> *const u8 {
+        if self.0.paint_over(first, rows, |strip, _| base(strip)) {
+            self.0.strip.as_ptr()
+        } else {
+            ptr::null()
+        }
+    }
+    pub(super) unsafe fn bytes(&self) -> usize {
+        xp_ui_plan_bytes(&self.0.recorded.as_ref().plan) + OVERHEAD
+    }
+}
 
 impl Drop for DialogFrame {
     fn drop(&mut self) {
@@ -267,19 +291,24 @@ impl Frame {
         Some(page)
     }
 
+    /// `charge` is the plan of the page below the dialog. Both share the budget.
     #[inline(never)]
-    unsafe fn new(source: &Source) -> Option<Box<DialogFrame>> {
+    unsafe fn new(source: &Source, charge: usize) -> Option<Box<DialogFrame>> {
         let app = crate::app::app()?;
         let frame = reserve()?;
         let page = Self::target()?;
         let g = BandGeometry::current();
         let mut generation = (*(*page.fonts).registry.generation).load(Ordering::Acquire);
         let strip = Buffer::allocate(app.resources, abi::MEMORY_DEFAULT, g.stride * 80)?;
+        // The recording needs its slot and at least one byte.
+        let budget = BUDGET
+            .checked_sub(charge)
+            .filter(|n| *n >= size_of::<usize>())?;
         let slot = reserve()?;
         let sd = crate::font_sd::control(page.fonts)
             .face(XP_EPUB_OPTIONS.rows.ui_font)
             .is_some();
-        let plan = record(source, &mut generation, sd)?;
+        let plan = record(source, &mut generation, sd, budget)?;
         let recorded = Box::write(slot, Recorded { plan, generation });
         Some(Box::write(
             frame,
@@ -294,6 +323,18 @@ impl Frame {
     }
 
     unsafe fn paint(&mut self, first: i32, rows: i32) -> bool {
+        self.paint_over(first, rows, |strip, bytes| {
+            ptr::write_bytes(strip, 255, bytes);
+            true
+        })
+    }
+
+    unsafe fn paint_over(
+        &mut self,
+        first: i32,
+        rows: i32,
+        base: impl FnOnce(*mut u8, usize) -> bool,
+    ) -> bool {
         let t = &mut self.target;
         if first < 0 || !(1..=80).contains(&rows) || first > t.height - rows {
             return false;
@@ -303,8 +344,7 @@ impl Frame {
         t.origin_y = first;
         t.rows = rows;
         t.strip = 1;
-        ptr::write_bytes(t.buffer, 255, t.buffer_len as usize);
-        xp_ui_plan_replay(&self.recorded.as_ref().plan, t)
+        base(t.buffer, t.buffer_len as usize) && xp_ui_plan_replay(&self.recorded.as_ref().plan, t)
     }
 }
 
@@ -337,11 +377,15 @@ pub(super) unsafe fn present(live: Raw) -> Option<()> {
     let app = crate::app::app()?;
     let access = &XP_EPUB_OPTIONS.rows;
     let selection = (access.selection)(live);
-    let mut frame = Frame::new(&Source {
-        live,
-        saved: ptr::null(),
-        selection,
-    })?;
+    let mut frame = Frame::new(
+        &Source {
+            live,
+            saved: ptr::null(),
+            selection: selection as i16,
+            title: false,
+        },
+        0,
+    )?;
     let mut source = MaybeUninit::uninit();
     if frame.0.install(app, &mut source)? {
         (XP_EPUB_OPTIONS.publish)(live);
@@ -427,21 +471,31 @@ unsafe extern "C" fn release(raw: Raw) {
     }
 }
 unsafe extern "C" fn bytes(raw: Raw) -> usize {
-    (*raw.cast::<Dialog>()).frame.as_ref().map_or(0, |f| {
-        xp_ui_plan_bytes(&f.0.recorded.as_ref().plan) + OVERHEAD
-    })
+    let frame = (*raw.cast::<Dialog>()).frame.as_ref();
+    frame.map_or(0, |f| f.bytes())
 }
 unsafe extern "C" fn retire(raw: Raw) {
     (*raw.cast::<Dialog>()).frame = None;
 }
 
-unsafe fn oriented(orientation: u8, source: &Source) -> Option<Box<DialogFrame>> {
-    let leaves = crate::app::app()?.epub;
+/// The live orientation. The target must not lie under a recording.
+#[inline(never)]
+pub(super) unsafe fn orientation() -> u8 {
     let mut page = MaybeUninit::uninit();
     crate::page_render::direct::xp_native_render_target(page.as_mut_ptr());
-    (leaves.render_orientation)(orientation);
-    let frame = Frame::new(source);
-    (leaves.render_orientation)(page.assume_init().glyphs.orientation);
+    page.assume_init().glyphs.orientation
+}
+
+pub(super) unsafe fn oriented(
+    target: u8,
+    source: &Source,
+    charge: usize,
+) -> Option<Box<DialogFrame>> {
+    let leaves = crate::app::app()?.epub;
+    let current = orientation();
+    (leaves.render_orientation)(target);
+    let frame = Frame::new(source, charge);
+    (leaves.render_orientation)(current);
     frame
 }
 
@@ -453,8 +507,10 @@ unsafe extern "C" fn prepare(raw: Raw) -> bool {
             &Source {
                 live: ptr::null_mut(),
                 saved: dialog.saved,
-                selection: dialog.selection,
+                selection: dialog.selection as i16,
+                title: false,
             },
+            0,
         );
     }
     dialog.frame.is_some()
@@ -493,8 +549,10 @@ unsafe extern "C" fn replay(live: Raw, visit: Use, context: Raw, out: Raw, repea
         &Source {
             live,
             saved: ptr::null(),
-            selection,
+            selection: selection as i16,
+            title: false,
         },
+        0,
     );
     if dialog.frame.is_none() {
         return false;

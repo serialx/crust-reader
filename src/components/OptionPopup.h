@@ -189,7 +189,6 @@ class OptionPopup {
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   void paintFrozen(GfxRenderer& renderer, int selection) const;
-  bool wrapRows(DetachedRows& rows, int selection, bool repeat) const;
   int currentSelection() const { return selectedIndex.load(); }
   void paintFrozenDialog(GfxRenderer& renderer, int selection) const { paintDialog<true>(renderer, selection); }
   void publishGeometry() const {

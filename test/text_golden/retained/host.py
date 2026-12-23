@@ -63,6 +63,15 @@ for path in (root / ffi / "src").rglob("*.rs"):
             crate::font_runtime::screen::trace::placed(font, (data.glyph_miss_ctx.addr() & 3) as u8, p.codepoint);
         }
         """ + anchor)
+    if rel == ffi / "src/app/scene.rs":
+        # The list painter needs the panel. The dictionary publication needs only its row types.
+        listing = (path.parent / "scene/list.rs").read_text()
+        types = listing[listing.index("type Raw"):listing.index("    fn freeink_x3_abandon_band")] + "}\n"
+        src += "\npub(super) mod list {\nuse core::ffi::c_void;\n" + types + "}\n"
+    if rel == ffi / "src/app/epub/render_resources.rs":
+        labels = "\n))]\n#[derive(Clone, Copy, Default)]\n#[repr(C)]\npub(super) struct ActionLabels {"
+        assert src.count('not(feature = "app-test")' + labels) == 1
+        src = src.replace('not(feature = "app-test")' + labels, 'feature = "app-test"' + labels)
     if rel.parent == children:
         if path.name in ("mod.rs", "selection_scene.rs", "lookup_view.rs", "definition_view.rs",
                          "selection_owned.rs", "footnote.rs"):
@@ -70,7 +79,8 @@ for path in (root / ffi / "src").rglob("*.rs"):
         if path.name == "mod.rs":
             src = src.replace('#[cfg(feature = "app-test")]\npub(in crate::app) mod text;', '#[cfg(not(feature = "app-test"))]\npub(in crate::app) mod text;')
             src += "\nmod guard;\n"
-        if path.name in ("definition_bands.rs", "dictionary_redraw.rs"):
+        if path.name in ("definition_bands.rs", "dictionary_redraw.rs", "publication_physical.rs"):
+            src = src.replace("app::app()", "crate::app::app()").replace("crate::crate::", "crate::")
             src = src.replace("crate::app::app()", "super::super::guard::bindings()")
         if path.name == "definition_physical.rs":
             src = src.replace("#[cfg(test)]", "")
@@ -96,13 +106,11 @@ viewer = (util / "ViewerImagePresentation.cpp").read_text()
 header = (util / "ViewerImagePresentation.h").read_text()
 decoder = (root / "lib/Epub/Epub/converters/ImageToFramebufferDecoder.h").read_text()
 band = (reader / "DefinitionBand.cpp").read_text()
-publication = (reader / "DictionaryPresentation.h").read_text()
 parts = [definition(decoder, "struct ResidentPixelOutput {") + ";",
          definition(header, "class ViewerImagePresentation {") + ";",
          definition(viewer, "static void drawImageHints(").replace("mappedInputManager", "mappedInput"),
          viewer[viewer.index("namespace {"):viewer.index("bool ViewerImagePresentation::readBitmap")].replace(
              "renderer.grayscaleCapabilities(HalDisplay::GrayscaleMode::Absolute).supported()", "false"),
          viewer[viewer.index("bool ViewerImagePresentation::captureHints"):viewer.index("uint32_t ViewerImagePresentation::imageGeneration")],
-         publication[publication.index("struct DictionaryRows;"):publication.index('extern "C"')],
          band[band.index("struct DefinitionBand {"):band.rindex("#endif")]]
 write(out / "owners.inc", "\n".join(parts))

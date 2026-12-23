@@ -1,8 +1,11 @@
-// The services the switch binds to existing imports. Here the scripted world supplies them.
+// The services below the shipping publication and dialog page. The scripted world supplies them.
 use crate::{
+    app::{
+        epub::{children::lookup_bands::Loan, option_popup::page},
+        scene::list::{Replay, Use},
+    },
+    display_source::DisplaySource,
     glyph::GlyphTarget,
-    list::{Operations, Replay, Use},
-    publication::{Labels, Loan},
     Raw,
 };
 use core::ffi::c_void;
@@ -12,6 +15,12 @@ use core::ffi::c_void;
 pub struct Text {
     pub data: *const u8,
     pub len: usize,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct Labels {
+    pub messages: [*const u8; 2],
+    pub progress: [u8; 2],
 }
 #[repr(C)]
 pub struct Source {
@@ -40,16 +49,10 @@ impl BandGeometry {
         (self.height - self.first).min(80)
     }
 }
-#[repr(C)]
-struct Parts {
-    owner: Raw,
-    operations: *const Operations,
-}
 
 extern "C" {
     fn p22_geometry(out: *mut BandGeometry);
     fn p22_target(out: *mut GlyphTarget);
-    fn p22_wrap(rows: &mut Parts, popup: Raw, selection: i32, repeat: bool) -> bool;
     fn p22_actions(
         root: *const Source,
         page: Replay,
@@ -83,7 +86,7 @@ extern "C" {
     #[link_name = "p22_inverted"]
     pub fn inverted() -> bool;
     #[link_name = "p22_source"]
-    pub fn source(source: *mut crate::display_source::DisplaySource) -> bool;
+    pub fn source(source: *mut DisplaySource) -> bool;
     #[link_name = "p22_abandon"]
     pub fn abandon();
     #[link_name = "p22_allocate"]
@@ -97,28 +100,29 @@ pub unsafe fn target() -> GlyphTarget {
     p22_target(out.as_mut_ptr());
     out.assume_init()
 }
-/// The option page of row 21. It takes the rows in every case.
 pub unsafe fn wrap(rows: Loan, popup: Raw, selection: i32, repeat: bool) -> Option<Loan> {
-    let (owner, operations) = rows.into_parts();
-    let mut parts = Parts { owner, operations };
-    p22_wrap(&mut parts, popup, selection, repeat)
-        .then(|| Loan::new(parts.owner, &*parts.operations))
+    page::wrap(rows, popup, selection, repeat)
 }
-/// The action layer of row 19.
+/// The action layer of row 19 calls back through the one function that the owner gave it.
 #[allow(clippy::too_many_arguments)]
 pub unsafe fn actions(
     root: (Raw, Replay),
     page: Replay,
     labels: &Labels,
-    remember: unsafe extern "C" fn(Raw, &Labels) -> bool,
+    remember: unsafe fn(Raw, &Labels) -> bool,
     visit: Use,
     context: Raw,
     out: Raw,
     repeat: bool,
 ) -> bool {
+    static mut REMEMBER: Option<unsafe fn(Raw, &Labels) -> bool> = None;
+    unsafe extern "C" fn call(raw: Raw, labels: &Labels) -> bool {
+        REMEMBER.unwrap()(raw, labels)
+    }
+    REMEMBER = Some(remember);
     let root = Source {
         owner: root.0,
         replay: root.1,
     };
-    p22_actions(&root, page, labels, remember, visit, context, out, repeat)
+    p22_actions(&root, page, labels, call, visit, context, out, repeat)
 }

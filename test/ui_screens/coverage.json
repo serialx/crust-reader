@@ -1038,7 +1038,7 @@
       "reason": "Supplies selection layout and input data and opens the dictionary for a lookup from selected text."
     },
     {
-      "source": "src/activities/reader/DictionaryPresentation.cpp",
+      "source": "rust/crates/xp-ffi/src/app/epub/children/publication.rs",
       "status": "shared-implementation",
       "groups": [
         "dictionary",
@@ -1047,7 +1047,28 @@
         "overlay-lookup",
         "overlay-footnote"
       ],
-      "reason": "Publishes completed dictionary screens and lends their rows to screenshots, popups and sleep."
+      "reason": "Publishes completed dictionary screens and lends their rows to screenshots, dialogs and sleep."
+    },
+    {
+      "source": "rust/crates/xp-ffi/src/app/epub/children/publication_physical.rs",
+      "status": "shared-implementation",
+      "groups": [
+        "dictionary",
+        "dictionary-pages",
+        "plugin-readme",
+        "overlay-lookup",
+        "overlay-footnote"
+      ],
+      "reason": "Binds the publication to the renderer source, the reader actions, the display and the page dialog."
+    },
+    {
+      "source": "rust/crates/xp-ffi/src/app/epub/option_popup/page.rs",
+      "status": "shared-implementation",
+      "groups": [
+        "dictionary",
+        "dictionary-pages"
+      ],
+      "reason": "Draws the error dialog of the word selection over the captured page, also for screenshots and sleep."
     },
     {
       "source": "src/activities/reader/DefinitionPayload.cpp",
@@ -1347,7 +1368,7 @@
         "rust/crates/xp-ffi/src/app/epub/render/actions.rs",
         "src/components/ReaderActionPresentation.cpp"
       ],
-      "reason": "app/epub/render.rs:982 replays the EPUB page with its labels. The clipping notice, the section build popup and the failed sync save draw them (epub/book_render.rs:620). The native file still serves the XTC page and the toolbar in RustEpubResources.cpp, DictionaryPresentation.cpp and ViewerBands.cpp.",
+      "reason": "app/epub/render.rs:982 replays the EPUB page with its labels. The clipping notice, the section build popup and the failed sync save draw them (epub/book_render.rs:620). The native file still serves the XTC page and the toolbar in RustEpubResources.cpp and ViewerBands.cpp.",
       "groups": [
         "bookmarks", "clippings", "dictionary", "dictionary-pages", "image", "image-navigation", "image-png",
         "reader", "reader-sync", "sleep/", "toolbar", "wake/", "xtc", "xtc-gray", "xtc-visits"

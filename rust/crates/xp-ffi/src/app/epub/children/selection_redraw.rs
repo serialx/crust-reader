@@ -132,7 +132,7 @@ struct Wire<'a> {
 unsafe extern "C" fn feed(ctx: *mut c_void, buf: *mut u8, first: u16, rows: u16) -> u32 {
     let panel_geometry = crate::app::epub::band_geometry::BandGeometry::current();
     let w = &mut *ctx.cast::<Wire>();
-    if buf != w.scratch || xp_dictionary_rows_band(w.rows, first.into(), rows.into()) != buf {
+    if buf != w.scratch || rows_band(w.rows, first.into(), rows.into()) != buf {
         crate::app::epub::render_resources::renderer::source_lost()
     }
     if w.inverted {
@@ -170,8 +170,7 @@ pub(in crate::app::epub::children) unsafe fn present(
     rows.prepare(Some(slice::from_raw_parts(page.bytes, page.len)))?;
     let scratch = rows.pixels.as_ref()?.scratch.as_ptr();
     let last = panel_geometry.first();
-    if xp_dictionary_rows_band(&mut rows, last as i32, panel_geometry.first_rows() as i32).is_null()
-    {
+    if rows_band(&mut rows, last as i32, panel_geometry.first_rows() as i32).is_null() {
         return refused(leaves, b"Band refusal: lookup band");
     }
     let mut wire = Wire {
@@ -196,6 +195,6 @@ pub(in crate::app::epub::children) unsafe fn present(
         crate::app::epub::render_resources::renderer::source_lost();
     }
     drop(rows);
-    xp_native_dictionary_publish(frame.storage(), owner.cast(), replay, None, false);
+    publication::publish(frame.storage(), owner.cast(), replay, None, false);
     Some(())
 }

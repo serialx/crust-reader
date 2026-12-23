@@ -1,5 +1,5 @@
-// The native owners and the Rust owners run the same scenarios. Each run prints
-// an ordered trace, and check.py requires equal traces.
+// The native and the Rust submit and deliver steps run the same scenarios. The page dialog
+// has only its Rust owner. check.py compares the ordered traces.
 #include <Memory.h>
 #include <PresentationSource.h>
 #include <xp_ffi.h>
@@ -20,25 +20,19 @@ bool permit(const char* what) {
   return ok;
 }
 int orientation() { return turned; }
-void set_orientation(int value) { note("orientation", turned = value); }
+void set_orientation(int value) { turned = value; }
 void refresh_panel(uint8_t mode) { note("refresh", mode); }
 }
 struct Rect {
   int x = 0, y = 0, w = 0, h = 0;
 };
 class GfxRenderer {
- public:
-  using Orientation = int;
-  int getOrientation() const { return orientation(); }
-  void setOrientation(int value) { set_orientation(value); }
 } renderer;
-struct XpUiScene {};
 
 template <class T>
 const char* label();
 template <class T, class... Args>
 std::unique_ptr<T> allocate(Args&&... args) {
-  if (!strcmp(label<T>(), "dialog")) note("dialog bytes", sizeof(T));
   if (!permit(label<T>())) return {};
   return std::unique_ptr<T>(new T(std::forward<Args>(args)...));
 }
@@ -57,7 +51,6 @@ class OptionPopup {
   std::vector<std::string> ownedStrings{"Back"};
   int firstOption = 0, selected = 0;
 #include "widget.inc"
-  bool wrapRows(DetachedRows& rows, int selection, bool repeat) const;
 };
 struct ReaderOptionAccess;
 #include "saved.inc"
@@ -85,66 +78,6 @@ extern "C" void release_labels(SavedOptionDialog* p) {
 }
 extern "C" int selected(const OptionPopup* p) { return p->selected; }
 
-// The allocation, budget and paint order of ListBandPresentation.cpp.
-struct ListBandPresentation {
-  struct Popup {
-    enum class Kind { Options, SavedOptions } kind;
-    int value;
-    const OptionPopup* options;
-    const SavedOptionDialog* saved;
-  };
-  using Raster = bool (*)(void*, const XpGlyphTarget&);
-  Raster raster{};
-  void* owner{};
-  size_t used = 0;
-  bool plan = false;
-  std::array<char, 64> text{};
-  std::vector<uint8_t> strip;
-  ListBandPresentation(GfxRenderer&, XpUiScene) {}
-  ~ListBandPresentation() { note("drop frame", 0); }
-  void accountUnderlay(size_t bytes) { note("charge", used = std::min<size_t>(bytes, 24 * 1024)); }
-  bool prepareRaster(Raster paint, void* p, void*) {
-    raster = paint;
-    owner = p;
-    if (!permit("strip")) return false;
-    strip.resize(80 * residentpanel::stride());
-    return true;
-  }
-  bool prepareWhite() {
-    return prepareRaster(
-        [](void*, const XpGlyphTarget& t) {
-          memset(t.buffer, 255, t.bufferLen);
-          return true;
-        },
-        nullptr, nullptr);
-  }
-  bool prepareOption(const Popup& p) {
-    if (used >= 24 * 1024 || !permit("plan")) return false;
-    plan = true;
-    assert((p.kind == Popup::Kind::Options) == (p.options != nullptr));
-    return describe(p.options, p.saved, p.value, text.data(), text.size());
-  }
-  const uint8_t* preparedBand(int first, int count) {
-    XpGlyphTarget t{};
-    t.buffer = strip.data();
-    t.bufferLen = count * residentpanel::stride();
-    t.originY = first;
-    t.rows = count;
-    if (!raster(owner, t)) return nullptr;
-    for (size_t i = 0; i < text.size(); ++i) strip[i] ^= text[i];
-    return strip.data();
-  }
-  size_t planBytes() const { return used + (plan ? 700 : 0); }
-};
-#include "dialog.inc"
-template <>
-const char* label<DialogRows>() {
-  return "dialog";
-}
-template <>
-const char* label<ListBandPresentation>() {
-  return "frame";
-}
 template <>
 const char* label<SavedOptionDialog>() {
   return "saved";
@@ -182,7 +115,7 @@ static const DetachedRows::Operations under{[](void* p, int first, int count) ->
                                             nullptr,
                                             [](void* p) { return static_cast<Under*>(p)->plan; }};
 
-extern "C" bool xp_option_page_wrap(DetachedRows&, const OptionPopup*, int, bool);
+extern "C" bool probe_wrap(DetachedRows&, const DetachedRows::Operations&, void*, const OptionPopup*, int, bool);
 extern "C" bool probe_submit(const PresentationSource*, const OptionPopup*);
 extern "C" void probe_deliver(void*, const DetachedRows::Operations*, PresentationSource::Use, void*, DetachedRows*);
 extern "C" void xp_native_splash_adopt(DetachedRows* out, void* owner, const DetachedRows::Operations* ops) {
@@ -201,22 +134,18 @@ static void read(const DetachedRows& rows) {
   note("plan bytes", rows.planBytes());
 }
 
-static void wrap(int denied, bool repeat, int refuse, size_t plan, bool white = false) {
-  printf("wrap deny=%d repeat=%d refuse=%d plan=%zu white=%d\n", denied, repeat, refuse, plan, white);
+static void wrap(int denied, bool repeat, int refuse, size_t plan) {
+  printf("wrap deny=%d repeat=%d refuse=%d plan=%zu\n", denied, repeat, refuse, plan);
   deny = denied;
   attempts = 0;
   turned = 3;
   DetachedRows page;
   page.allowChangedSource = page.forSleep = true;
-  Under* u = nullptr;
-  if (!white) {
-    u = new Under;
-    u->refuse = refuse;
-    u->plan = plan;
-    page.adopt(u, under);
-  }
+  auto* u = new Under;
+  u->refuse = refuse;
+  u->plan = plan;
   auto live = std::make_unique<OptionPopup>();
-  const bool ok = rust ? xp_option_page_wrap(page, live.get(), 0, repeat) : live->wrapRows(page, 0, repeat);
+  const bool ok = probe_wrap(page, under, u, live.get(), 0, repeat);
   printf("wrapped %d held %d flags %d %d\n", ok, bool(page), page.allowChangedSource, page.forSleep);
   assert(turned == 3);
   if (!ok) return;
@@ -224,11 +153,9 @@ static void wrap(int denied, bool repeat, int refuse, size_t plan, bool white = 
   live->title = "changed";
   live.reset();
   read(page);
-  if (u) {
-    u->lost = true;
-    read(page);
-    u->lost = false;
-  }
+  u->lost = true;
+  read(page);
+  u->lost = false;
   assert(!page.redrawScratch() && !page.allBandsPrepared() && page.canReleasePixels() == repeat);
   for (int i = 0; repeat && i < 2; ++i) {
     page.releasePixels();
@@ -308,11 +235,11 @@ int main(int argc, char**) {
   for (int mode : {0, 1, 2, 3}) submit(mode);
   for (bool detach : {false, true})
     for (bool lost : {false, true}) deliver(detach, lost);
+  if (!rust) return 0;
   for (bool repeat : {false, true}) {
     // Every allocation in turn, including those of the second preparation.
     for (int denied = 0; denied <= 13; ++denied) wrap(denied, repeat, 0, 5000);
     for (int refuse = 1; refuse <= 3; ++refuse) wrap(0, repeat, refuse, 5000);
     for (size_t plan : {0, 24 * 1024 - 1, 24 * 1024, 30000}) wrap(0, repeat, 0, plan);
-    wrap(0, repeat, 0, 0, true);
   }
 }

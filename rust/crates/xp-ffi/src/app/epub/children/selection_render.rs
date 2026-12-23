@@ -16,10 +16,6 @@ type Owner = *mut c_void;
 pub(super) struct Access {
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
     pub(super) forget: unsafe extern "C" fn(*const c_void),
-    #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-    options: unsafe extern "C" fn(*const c_void, *const c_void) -> *const c_void,
-    #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-    pub(super) forget_options: unsafe extern "C" fn(*const c_void, Owner),
     pub(super) directory:
         unsafe extern "C" fn(Owner, *mut crate::dictionary::registry::Registry) -> *const u8,
     pub(super) close: unsafe extern "C" fn(Owner),
@@ -108,9 +104,9 @@ pub(super) unsafe fn render(source: Source) {
     let popup = (*source).dialog();
     if !popup.is_null() {
         #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-        let slot = (XP_CLIP_SELECTION.options)((*source).storage(), (*source).parent_storage());
+        let slot = [(*source).storage(), (*source).parent_storage()];
         #[cfg(not(all(feature = "display-uc8253", not(feature = "reader-strips"))))]
-        let slot = ptr::null();
+        let slot = [ptr::null(); 2];
         super::super::option_popup::selection::present(app.resources, popup, slot);
         return;
     }

@@ -176,7 +176,7 @@ EXTRA = {
         r"scene::xp_native_simple_band_prepare\(|Binding::(?:message|crash|qr_binding)\(.*?\)\.deliver\(",
     ),
     "SimpleScreenPresentation.cpp": (
-        r"recordMenu\(|deliverMenu\(|deliverWifi\(|xp_wifi_capture_text\(|recordTransfer\(|deliverTransfer\(|deliverDetailsBands\(|prepareDetailsBands\(|replayReaderList\(",
+        r"deliverXtcChapters\(|recordMenu\(|deliverMenu\(|deliverWifi\(|xp_wifi_capture_text\(|recordTransfer\(|deliverTransfer\(|deliverDetailsBands\(|prepareDetailsBands\(|replayReaderList\(",
         r"rows\.take\(|freezeKeyboard\(",
         r"rows(?:->|\.)prepare\(|captureSleepList\(|RustActivityAdapter::(?:prepare|deliver)PaintedList\(",
     ),
@@ -188,6 +188,12 @@ EXTRA = {
     "app/sleep_device.rs": (r"rows::(?:capture|publish|unpublish|displayed|identity)\(",),
     "app/epub/option_popup.rs": (r"\((?:XP_EPUB_OPTIONS\.)?rows\.(?:source|submit)\)\(",),
     "app/viewer/device/bands.rs": (r"\bSource \{|bare: Self::bare",),
+    "app/epub/xtc/chapters/replay.rs": (
+        r"^.*replay: xp_xtc_chapters_replay,|fn xp_xtc_chapters_replay\(|binding\.delivery = [^;]+;|\bdeliver\((?=slot, )",
+        r"xp_native_simple_current\((?:slot|shown.cast\(\))\)|scene::xp_native_simple_band_(?:prepare|release)\(",
+        r"scene::forget_command_source\(",
+    ),
+    "XtcPhysical.cpp": (r"captureSleepList\(",),
     "app/epub/xtc/resident.rs": (r"bare: replay|let mut \w+ = (?:Image|Live|Adopt) \{|\bsource\(",),
     "app/sleep_device/bands.rs": (r"Frame::new\(|^.*(?:source\.source\.ctx =|epub\.display_source\))[^{\n]*",),
     "app/sleep_device/rows.rs": (
@@ -229,7 +235,7 @@ def sources(root):
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:reader_source|home_band_(?:replay|handoff)|popup_band|toolbar|dictionary_publish|restore_navigation|splash_)|"
-                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|reader_list)_replay|list_navigation::(?:Record|\{)|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
                 continue
             rows = list(records(path, code))
@@ -319,6 +325,10 @@ def probes():
         ("wrong KO receipt", FFI / "app/koreader_view/replay.rs", "replay: Some(replay)", "replay: None"),
         ("wrong recorded replay", FFI / "app/settings/painted/recorded.rs",
          "replay: xp_recorded_list_replay,", "replay: other,"),
+        ("wrong XTC chapter replay", FFI / "app/epub/xtc/chapters/replay.rs",
+         "replay: xp_xtc_chapters_replay,", "replay: other,"),
+        ("unchecked XTC chapter receipt", FFI / "app/epub/xtc/chapters/replay.rs",
+         "|| !xp_native_simple_current(slot)", ""),
         ("wrong transfer replay", FFI / "app/transfer/paint/replay.rs", "replay: xp_transfer_replay,", "replay: other,"),
         ("wrong Home replay", FFI / "app/home/bands.rs", "            xp_home_replay,", "            other,"),
         ("wrong menu replay", FFI / "app/startup/replay/menu.rs", "replay: xp_menu_replay,", "replay: other,"),

@@ -15,6 +15,11 @@ use xp_ui::{
     xtc,
 };
 
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+mod cuts;
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+mod replay;
+
 struct List {
     state: ListState,
     gate: SceneGate,
@@ -22,12 +27,15 @@ struct List {
     published: usize,
 }
 
+// Native painters read only the owner and its label callback (ChapterLabels).
 #[repr(C)]
 struct Frame {
     owner: *const Chapters,
     label: unsafe extern "C" fn(&Chapters, u32) -> *const u8,
-    publish: unsafe extern "C" fn(&Chapters),
-    cacheable: unsafe extern "C" fn(&Chapters, u32) -> bool,
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    shown: Cell<*mut replay::Shown>,
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    presented: Cell<u16>,
     commands: UnsafeCell<[Command; 78]>,
     hits: [UnsafeCell<[Interaction; 32]>; 2],
     hints: [*const u8; 4],
@@ -109,7 +117,8 @@ impl Chapters {
     fn rows(&self) -> &[XpXtcChapterRow] {
         unsafe { core::slice::from_raw_parts(self.rows, usize::from(self.count)) }
     }
-    unsafe extern "C" fn cacheable(&self, h: u32) -> bool {
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    fn named(&self, h: u32) -> bool {
         self.rows()
             .get(h.wrapping_sub(1) as usize)
             .is_some_and(|row| row.name_len != 0)
@@ -158,8 +167,11 @@ impl Chapters {
                 ptr::addr_of_mut!((*p).hits).write_bytes(0, 1);
                 ptr::addr_of_mut!((*p).owner).write(self);
                 ptr::addr_of_mut!((*p).label).write(Self::label);
-                ptr::addr_of_mut!((*p).publish).write(Self::publish);
-                ptr::addr_of_mut!((*p).cacheable).write(Self::cacheable);
+                #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+                {
+                    ptr::addr_of_mut!((*p).shown).write(Cell::new(ptr::null_mut()));
+                    ptr::addr_of_mut!((*p).presented).write(Cell::new(0));
+                }
                 let mut hints = [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
                     .map(|id| app.resources.translate(id).data);
                 (page::XP_XTC_PHYSICAL.chapters)(ptr::null_mut(), hints.as_mut_ptr());
@@ -176,9 +188,7 @@ impl Chapters {
     pub(in crate::app) fn exit(&self, app: &App) {
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         if let Some(frame) = self.frame.get() {
-            unsafe {
-                Self::bands(frame, ptr::null(), 0, ptr::null_mut());
-            }
+            unsafe { frame.forget() };
         }
         activity(app, b"Exiting activity: XtcReaderChapterSelection");
     }
@@ -250,32 +260,17 @@ impl Chapters {
             }
         }
     }
-    unsafe extern "C" fn publish(&self) {
+    #[cfg(any(
+        not(feature = "band-only"),
+        all(feature = "display-uc8253", target_os = "none")
+    ))]
+    fn publish(&self) {
         self.list.with(|list| {
             list.gate.publish(true);
             list.state.publish(&self.next.get(), self.scroll.get());
             list.build ^= 1;
             list.published = self.hits.get();
         });
-    }
-
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    unsafe fn bands(frame: &Frame, view: *const SceneView, bank: usize, cuts: *mut u8) -> bool {
-        use app::scene::*;
-        let installed = xp_native_simple_band_prepare(
-            SimpleScreen::XtcChapters,
-            cuts,
-            bank,
-            view,
-            ptr::null(),
-            ptr::from_ref(frame).cast_mut().cast(),
-        );
-        if installed.is_null() {
-            return false;
-        }
-        (app::app().unwrap().resources.refresh)(Refresh::Fast as u8);
-        xp_native_simple_band_release(installed);
-        true
     }
 
     #[inline(never)]
@@ -309,12 +304,11 @@ impl Chapters {
     }
 
     unsafe fn draw(&self, frame: &Frame, snapshot: ListState, bank: usize, _bands: bool) -> bool {
-        // XpChapterCuts stores only measured text lengths, never text.
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        let mut cuts = [0u32; 16];
+        let mut cuts = cuts::Cuts::new();
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         if _bands {
-            Self::bands(frame, ptr::null(), bank, cuts.as_mut_ptr().cast());
+            frame.take_cuts(&mut cuts);
         }
         let mut layout = xtc::Layout::default();
         (page::XP_XTC_PHYSICAL.chapters)(&mut layout, ptr::null_mut());
@@ -358,11 +352,14 @@ impl Chapters {
         };
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         if _bands {
-            return Self::bands(frame, &view, bank, cuts.as_mut_ptr().cast());
+            return self.present(frame, &view, bank, &mut cuts);
         }
         #[cfg(not(feature = "band-only"))]
-        return (page::XP_XTC_PHYSICAL.list)(&view, ptr::from_ref(frame).cast_mut().cast());
-        #[cfg(feature = "band-only")]
+        if (page::XP_XTC_PHYSICAL.list)(&view, ptr::from_ref(frame).cast_mut().cast()) {
+            self.publish();
+            (app.resources.refresh)(Refresh::Fast as u8);
+            return true;
+        }
         false
     }
 }

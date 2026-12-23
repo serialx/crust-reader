@@ -237,42 +237,28 @@ bool buffered(const uint8_t* bytes, uint32_t length, uint16_t width, uint16_t he
 }
 bool error(const char* text) { return drawPageError(renderer, text); }
 #endif
-// Rust owns both hit banks and the labels until it forgets the receipt.
-// Only the bank released by publish() may hold a presentation receipt.
-static_assert(sizeof(XpChapterCuts) == 64 && alignof(XpChapterCuts) <= alignof(uint32_t));
-struct ChapterFrame {
+// The Rust frame starts with these two words. It lends them, the commands and
+// the receipt slot only for one call under the render lock.
+struct ChapterLabels {
   const void* owner;
   const char* (*label)(const void*, uint32_t);
-  void (*publish)(const void*);
-  bool (*cacheable)(const void*, uint32_t);
-  XpUiCommand commands[78];
-  XpUiInteraction hits[2][32];
 
   const char* text(uint32_t handle) const { return label(owner, handle); }
-  XpUiPaint rustResources();
+  XpUiPaint paint();
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   static bool freeze(void*, ListBandPresentation&, const XpUiCommand&, XpUiRect);
-  static bool replay(void*, PresentationSource::Use, void*, DetachedRows*, bool);
-  void readCuts(XpChapterCuts&);
-  bool install(XpChapterCuts&, const XpUiScene&, ListBandPresentation&, ListBandPresentation::Receipt&);
-  void commit(XpChapterCuts&, const ListBandPresentation::Receipt&, unsigned, unsigned);
+  static bool describe(void*, const XpUiCommand&, SleepListLeaf&);
 #endif
 };
 
-// Match the Rust chapter frame even when the resident replay code is absent.
-static_assert(offsetof(ChapterFrame, publish) == 2 * sizeof(void*) &&
-              offsetof(ChapterFrame, cacheable) == 3 * sizeof(void*) &&
-              offsetof(ChapterFrame, commands) == 4 * sizeof(void*) &&
-              offsetof(ChapterFrame, hits) == 4 * sizeof(void*) + 78 * sizeof(XpUiCommand));
-
-XpUiPaint ChapterFrame::rustResources() {
+XpUiPaint ChapterLabels::paint() {
   return {this, nullptr, nullptr,
           [](void* p, uint32_t handle, uint32_t generation) -> uint8_t {
-            const char* value = static_cast<ChapterFrame*>(p)->text(handle);
+            const char* value = static_cast<ChapterLabels*>(p)->text(handle);
             return generation == 1 && value && strlen(value) < XP_UI_MAX_TEXT;
           },
           [](void* p, const XpGlyphTarget*, const XpUiCommand* command, XpUiRect clip) {
-            const auto& self = *static_cast<ChapterFrame*>(p);
+            const auto& self = *static_cast<ChapterLabels*>(p);
             const char* value = self.text(command->resource);
             if (command->kind == XP_UI_HINT_TEXT) {
               const auto old = renderer.getClipRect();
@@ -287,144 +273,41 @@ XpUiPaint ChapterFrame::rustResources() {
 }
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-void ChapterFrame::readCuts(XpChapterCuts& cuts) {
-  cuts.stride = 1;
-  const auto* current = renderer.presentationSource();
-  if (current && current->owner == this && current->replay == replay) {
-    const auto& receipt = *reinterpret_cast<const ListBandPresentation::Receipt*>(current);
-    const auto& clear = commands[0];
-    cuts.generation = clear.text_start | (uint32_t(clear.text_len) << 16);
-    // Nonempty chapter names are immutable while the XTC owns the arena.
-    for (unsigned i = 1; i < receipt.commands; ++i) {
-      const auto& c = commands[i];
-      if (!c.text_len || c.kind != XP_UI_TEXT_HANDLE || c.max_lines != 1 || c.align || c.resource >= XP_UI_XTC_TITLE)
-        continue;
-      if (!cuts.first) {
-        cuts.first = c.resource;
-        cuts.font = c.font;
-        cuts.width = c.rect.w;
-        cuts.style = c.style;
-      }
-      if (c.font == cuts.font && c.style == cuts.style && c.rect.w == cuts.width &&
-          c.resource - cuts.first < std::size(cuts.lengths))
-        cuts.lengths[c.resource - cuts.first] = c.text_len;
-    }
-  }
-
-  if (current && current->owner == this) renderer.forgetPresentation(current);
-}
-bool ChapterFrame::install(XpChapterCuts& cuts, const XpUiScene& scene, ListBandPresentation& frame,
-                           ListBandPresentation::Receipt& committed) {
-  UiPlanMetrics metrics(renderer.getFontMap().raw());
-  if (metrics.active()) {
-    for (unsigned i = 1; i < scene.command_count; ++i) {
-      const auto& c = scene.commands[i];
-      if (c.kind != XP_UI_TEXT_HANDLE || c.resource >= XP_UI_XTC_TITLE) continue;
-      if (cuts.first != c.resource) {
-        cuts.first = c.resource;
-        cuts.generation = 0;
-      }
-      break;
-    }
-  }
-
-  committed.source = {this, replay};
-  committed.commands = scene.command_count;
-  frame.record(committed);
-  frame.chapterCuts = metrics.active() ? &cuts : nullptr;
-  if (!frame.prepare(rustResources(), freeze, true) || !frame.install()) return false;
-  if (!metrics.active()) cuts.generation = 0;
-  publish(owner);
-  return true;
-}
-
-void ChapterFrame::commit(XpChapterCuts& cuts, const ListBandPresentation::Receipt& committed, unsigned buildHits,
-                          unsigned bands) {
-  // The Rust owner publishes the new hit bank before writing the receipt into the inactive one.
-  static_assert(sizeof(ListBandPresentation::Receipt) <= sizeof(hits[0]));
-  static_assert(alignof(ListBandPresentation::Receipt) <= alignof(XpUiInteraction));
-  auto* receipt = reinterpret_cast<ListBandPresentation::Receipt*>(hits[buildHits ^ 1]);
-  ::new (receipt) ListBandPresentation::Receipt(committed);
-  renderer.publishPresentation(&receipt->source);
-  LOG_INF("FBF", "XtcReaderChapterSelection bands=%u", bands);
-  if (!cuts.generation) return;
-  auto& clear = commands[0];
-  clear.text_start = uint16_t(cuts.generation);
-  clear.text_len = uint16_t(cuts.generation >> 16);
-  for (unsigned i = 1; i < committed.commands; ++i) {
-    auto& c = commands[i];
-    if (c.kind == XP_UI_TEXT_HANDLE && c.max_lines == 1 && !c.align && c.font == cuts.font && c.style == cuts.style &&
-        c.rect.w == cuts.width && c.resource - cuts.first < std::size(cuts.lengths) && c.resource &&
-        cacheable(owner, c.resource))
-      c.text_len = cuts.lengths[c.resource - cuts.first];
-  }
-}
-
-bool ChapterFrame::freeze(void* ctx, ListBandPresentation& frame, const XpUiCommand& command, XpUiRect clip) {
-  auto& owner = *static_cast<ChapterFrame*>(ctx);
+bool ChapterLabels::freeze(void* ctx, ListBandPresentation& frame, const XpUiCommand& command, XpUiRect clip) {
+  auto& self = *static_cast<ChapterLabels*>(ctx);
   if (frame.chapterCuts && command.kind == XP_UI_TEXT_HANDLE && command.resource < XP_UI_XTC_TITLE)
-    return frame.text(command, clip, owner.text(command.resource));
-  return frame.stamp(owner.rustResources().resource, ctx, command, clip);
+    return frame.text(command, clip, self.text(command.resource));
+  return frame.stamp(self.paint().resource, ctx, command, clip);
 }
 
-bool ChapterFrame::replay(void* ctx, PresentationSource::Use use, void* data, DetachedRows* detached, bool repeat) {
-  auto& self = *static_cast<ChapterFrame*>(ctx);
-  const auto* current = renderer.presentationSource();
-  if (!current || current->owner != ctx) return false;
-  const auto& receipt = *reinterpret_cast<const ListBandPresentation::Receipt*>(current);
-  if (receipt.commands > std::size(self.commands)) return false;
-  if (detached && repeat) {
-    auto commands = makeUniqueNoThrow<XpUiCommand[]>(receipt.commands);
-    if (!commands) return false;
-    std::copy_n(self.commands, receipt.commands, commands.get());
-    for (unsigned i = 0; i < receipt.commands; ++i)
-      if (commands[i].kind == XP_UI_HINT_TEXT) commands[i].kind = XP_UI_TEXT_HANDLE;
-    const auto describe = [](void* p, const XpUiCommand& c, SleepListLeaf& leaf) {
-      const auto& self = *static_cast<ChapterFrame*>(p);
-      leaf.labels[0] = self.text(c.resource);
-      if (c.resource >= XP_UI_XTC_FOOTER && c.resource < XP_UI_XTC_FOOTER + 4) {
-        leaf.kind = SleepListLeaf::Kind::Custom;
-        leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
-                         const SleepListLeaf& leaf) {
-          struct Hint {
-            GfxRenderer& renderer;
-            const char* label;
-          } hint{renderer, leaf.labels[0]};
-          return frame.stamp(
-              [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip) {
-                const auto& hint = *static_cast<Hint*>(p);
-                const auto old = hint.renderer.getClipRect();
-                hint.renderer.setClipRect(clip.x, clip.y, clip.w, clip.h);
-                BaseTheme::drawHintLabel(hint.renderer, c->font, hint.label, c->rect.x, c->rect.w, c->rect.y,
-                                         c->rect.h);
-                hint.renderer.setClipRect(old[0], old[1], old[2], old[3]);
-              },
-              &hint, c, clip);
-        };
-      }
-      return leaf.labels[0] != nullptr;
+bool ChapterLabels::describe(void* ctx, const XpUiCommand& c, SleepListLeaf& leaf) {
+  leaf.labels[0] = static_cast<const ChapterLabels*>(ctx)->text(c.resource);
+  if (c.resource >= XP_UI_XTC_FOOTER && c.resource < XP_UI_XTC_FOOTER + 4) {
+    leaf.kind = SleepListLeaf::Kind::Custom;
+    leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
+                     const SleepListLeaf& leaf) {
+      struct Hint {
+        GfxRenderer& renderer;
+        const char* label;
+      } hint{renderer, leaf.labels[0]};
+      return frame.stamp(
+          [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip) {
+            const auto& hint = *static_cast<Hint*>(p);
+            const auto old = hint.renderer.getClipRect();
+            hint.renderer.setClipRect(clip.x, clip.y, clip.w, clip.h);
+            BaseTheme::drawHintLabel(hint.renderer, c->font, hint.label, c->rect.x, c->rect.w, c->rect.y, c->rect.h);
+            hint.renderer.setClipRect(old[0], old[1], old[2], old[3]);
+          },
+          &hint, c, clip);
     };
-    if (captureSleepList(renderer, commands.get(), receipt.commands, receipt, ctx, describe, *detached)) return true;
   }
-  XpUiBuffer buffer{self.commands, nullptr, static_cast<uint16_t>(std::size(self.commands)), 0};
-  UiPlanMetrics metrics(renderer.getFontMap().raw());
-
-  const XpUiScene scene{buffer.commands, nullptr, nullptr, 1, receipt.commands, 0, 0, XP_UI_NONE, 0};
-  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
-  if (!frame) return false;
-  frame->replay(receipt);
-  if (!frame->prepare(self.rustResources(), freeze, true) || !frame->reproducesOriginal()) return false;
-  return ListBandPresentation::deliver(std::move(frame), use, data, detached);
+  return leaf.labels[0] != nullptr;
 }
 #endif
 #if !FREEINK_BAND_ONLY
 bool list(const XpUiScene* scene, void* raw) {
-  auto& frame = *static_cast<ChapterFrame*>(raw);
-  const auto paint = frame.rustResources();
-  if (!renderer.drawUiScene(*scene, &paint)) return false;
-  frame.publish(frame.owner);
-  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
-  return true;
+  const auto paint = static_cast<ChapterLabels*>(raw)->paint();
+  return renderer.drawUiScene(*scene, &paint);
 }
 #endif
 struct Physical {
@@ -453,22 +336,35 @@ extern "C" const Physical XP_XTC_PHYSICAL{
 #endif
 };
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-void xtcChapterCuts(void* raw, XpChapterCuts* cuts) {
-  auto& frame = *static_cast<ChapterFrame*>(raw);
-  if (!cuts) {
-    const auto* current = renderer.presentationSource();
-    if (current && current->owner == raw) renderer.forgetPresentation(current);
-    return;
+// Rust seeds the cuts and publishes its hit bank after this returns.
+bool installXtcChapters(ListBandPresentation& frame, ListBandPresentation::Receipt& receipt, XpChapterCuts& cuts,
+                        void* labels) {
+  UiPlanMetrics metrics(renderer.getFontMap().raw());
+  frame.record(receipt);
+  frame.chapterCuts = metrics.active() ? &cuts : nullptr;
+  if (!frame.prepare(static_cast<ChapterLabels*>(labels)->paint(), ChapterLabels::freeze, true) || !frame.install())
+    return false;
+  if (!metrics.active()) cuts.generation = 0;
+  return true;
+}
+
+// Rust checked the displayed slot and chose the copied or the frozen rows.
+void* deliverXtcChapters(const void* slot, const XpUiScene& scene, void* labels, PresentationSource::Use use,
+                         void* data, DetachedRows* detached, bool repeat, bool& delivered) {
+  const auto& receipt = *static_cast<const ListBandPresentation::Receipt*>(slot);
+  if (scene.command_count != receipt.commands) return nullptr;
+  if (repeat) {
+    delivered = captureSleepList(renderer, scene.commands, scene.command_count, receipt, labels,
+                                 ChapterLabels::describe, *detached);
+    return nullptr;
   }
-  frame.readCuts(*cuts);
-}
-bool installXtcChapters(void* raw, XpChapterCuts& cuts, const XpUiScene& scene, ListBandPresentation& frame,
-                        ListBandPresentation::Receipt& receipt) {
-  return static_cast<ChapterFrame*>(raw)->install(cuts, scene, frame, receipt);
-}
-void commitXtcChapters(XpChapterCuts& cuts, const ListBandPresentation::Receipt& receipt, unsigned bank,
-                       unsigned bands) {
-  static_cast<ChapterFrame*>(receipt.source.owner)->commit(cuts, receipt, bank, bands);
+  UiPlanMetrics metrics(renderer.getFontMap().raw());
+  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
+  if (!frame) return nullptr;
+  frame->replay(receipt);
+  delivered = frame->prepare(static_cast<ChapterLabels*>(labels)->paint(), ChapterLabels::freeze, true) &&
+              frame->reproducesOriginal() && ListBandPresentation::deliver(std::move(frame), use, data, detached);
+  return nullptr;
 }
 void* xtcError(const char* text, void* raw) {
   struct Delivery {

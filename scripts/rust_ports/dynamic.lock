@@ -54,6 +54,7 @@ XpEpubBookBorrow spine
 XpEpubBookBorrow spine_for_size
 XpEpubBookBorrow stream
 XpEpubBookBorrow toc
+XtcChapters.PresentationSource.replay xp_xtc_chapters_replay
 _ZN12_GLOBAL__N_1L9ALLOCATORE@Epub/Epub/Paragraph.cpp.o 3
 _ZN20ChapterPageAssembler5sink_E 0
 _ZN20ChapterPageAssembler5sink_E 10

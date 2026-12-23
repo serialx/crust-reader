@@ -39,7 +39,8 @@ run=/tmp/crust/check-1
 
 For unit and step runs follow [case selection](../.agents/rules/testing-debugging.md#case-selection).
 Use [selected stages](#select-stages) for builds and whole groups. Run
-device_control, comparison gates, supplements and finer selections separately.
+supplements and finer selections separately, and at the batch tier also
+device_control and the comparison gates.
 For a slice without a published full baseline, use the screen tools directly
 on both builds. Never publish a partial capture as a full baseline.
 The full example below covers the driver stages only. Replace `HEAD^` with the

@@ -99,6 +99,11 @@ Run the [focused cases](.agents/rules/testing-debugging.md#case-selection)
 against the parent on X3 and X4 where supported. Combine the task card,
 [coverage map](test/ui_screens/coverage.json) and caller review. Report
 paired heap on every selected case. Record what was deferred and why.
+The unit tier ends here. A unit with a coordinator does not build
+device_control or the comparison profile and does not run their gates.
+A unit that changes serial control or comparison code runs
+[`cargo check` with that feature set](.agents/rules/testing-debugging.md#feature-checks)
+instead. The task card names the unit checks and no batch check.
 
 **Batch tier.** The coordinator's preparation and integration workers run
 this tier once per integration step on the stacked commits. Run the unit

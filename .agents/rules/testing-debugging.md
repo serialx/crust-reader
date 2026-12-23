@@ -27,6 +27,11 @@ With a coordinator, the unit worker reports each batch check as
 “not run in this unit, run at the batch tier”. Without a coordinator,
 the worker runs both tiers against the task parent.
 
+`device_control`, the comparison build (`XP_FBF_COMPARE=1`) and the
+comparison port gate belong to the batch tier only. A task card names the
+unit checks and no more. For a unit that changes serial control or
+comparison code, use the [feature checks](#feature-checks).
+
 For the exception to the emulator and heap checks at either tier, see
 [firmware-identical builds](#firmware-identical-builds).
 
@@ -81,6 +86,28 @@ Outside CI's Linux image the command can fail on the unchanged code as
 well. The gate is then
 that the sorted findings of parent and candidate are identical and none is
 in a changed file; report the counts.
+
+### Feature checks
+
+A unit that changes code behind `serial-control` or `simple-band-compare`
+runs `cargo check` with that feature on the C3 target. The other features
+are those of the `default` profile (`scripts/build_rust.py:53`). Run the
+line for the code that changed. Each one stands for a build that only the
+batch tier makes.
+
+```sh
+export RUSTC_BOOTSTRAP=1
+C3=band-only,display-ssd1677,display-uc8179,display-uc8253,display-uc8279-x3,display-uc8279-x4,ssd1677-resident,sd-font-catalog,complex-shaping
+check() {
+  (cd rust && cargo check --locked --offline -p xp-ffi --target riscv32imc-unknown-none-elf \
+    -Zbuild-std=core,alloc --features "$C3,$1")
+}
+check serial-control
+check simple-band-compare
+```
+
+This checks the Rust code only. It does not find a C++ error, a link error
+or a missing port edge in these profiles. The batch tier finds those.
 
 ### Build, size and stack
 

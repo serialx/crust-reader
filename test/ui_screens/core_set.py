@@ -14,6 +14,7 @@ import re
 import runpy
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -348,94 +349,205 @@ def clean(name):
     return re.sub(r'17h[0-9a-f]{16}E?|\.llvm\.\d+|(?:\.(?:constprop|isra|part|cold|\d+))+$|\$[0-9a-f]+$', '', name)
 
 
-OUTLINED = 'OUTLINED_FUNCTION_'
-LOW = re.compile(r'(\w+)\s+(\w+),(?:(\w+),(-?\d+)|(-?\d+)\((\w+)\))')
-TARGET = re.compile(r'(?:0x)?([0-9a-f]+) <([^>]+?)(\+0x[0-9a-f]+)?>')
-STORES = ('sb', 'sh', 'sw')
-ACCESS = ('addi', 'lb', 'lbu', 'lh', 'lhu', 'lw', *STORES)
+# Changed source lines
+
+HUNK = re.compile(r'@@ -\S+ \+(\d+)(?:,(\d+))? @@')
 
 
-def normalize(name, lines, data):
-    """Code of one function without what the linker decides: addresses and call lengths."""
-    rows, known = [], {}  # known: registers that hold a link address
-    for address, text in lines:
-        step, _, comment = (part.strip() for part in text.replace('\t', ' ').partition('#'))
-        operation, _, operands = step.partition(' ')
-        fields = operands.split(',')
-        target = TARGET.search(comment if operation in ('jalr', 'jr') else step)
-        if target:
-            place = int(target[1], 16) if target[2] == name else clean(target[2]) + (target[3] or '')
-            if operation in ('jalr', 'jal', 'jr', 'j'):
-                # A far call is auipc and jalr, a near one is jal. The linker chooses.
-                if operation in ('jalr', 'jr') and rows and rows[-1][1].startswith('auipc'):
-                    address = rows.pop()[0]
-                step = 'call' if operation in ('jalr', 'jal') else 'j'
-            else:
-                step = step[:target.start()]
-            rows.append((address, step, place))
-            continue
-        value, place = None, None
-        if operation in ('lui', 'auipc'):
-            value = (int(fields[1], 16) << 12) + (address if operation == 'auipc' else 0) & 0xffffffff
-            step = f'{operation} {fields[0]},HIGH'
-        elif operation == 'mv' and fields[1] in known:
-            value = known[fields[1]]
-            step, place = f'addi {fields[0]},{fields[1]}', data(value)
-        elif operation == 'add' and (tables := known.keys() & fields[1:]):
-            value = known[min(tables)]  # an index into a table, whose low part can come later
-        elif operation in ACCESS and (match := LOW.fullmatch(step)):
-            base, offset = match[3] or match[6], int(match[4] or match[5])
-            if base in known or base == 'gp':
-                step = f'{operation} {fields[0]},{base}'
-                place = 'DATA' if base == 'gp' else data(known[base] + offset & 0xffffffff)
-                if operation == 'addi' and base != 'gp':
-                    value = known[base] + offset & 0xffffffff
-        # An early exit restores saved registers. The code after it still has the old values.
-        restore = operation == 'lw' and fields[0].startswith('s') and fields[1].endswith('(sp)')
-        if operation not in STORES and not operation.startswith('b') and not restore:
-            known.pop(fields[0], None)
-        if value is not None:
-            known[fields[0]] = value
-        rows.append((address, step, place))
-    ordinal = {address: i for i, (address, _, _) in enumerate(rows)}
-    where = lambda place: f'line {ordinal.get(place, "?")}' if isinstance(place, int) else place
-    return [step if place is None else f'{step} <{where(place)}>' for _, step, place in rows]
-
-
-def data_names(elf):
-    """Name the variable at a link address. Literals and merged variables have no stable name or offset."""
-    table = symbols(elf, 'bBdDrRgGsSvV')
-    order = sorted(table)
-
-    def find(address):
-        start = order[bisect.bisect_right(order, address) - 1] if order and address >= order[0] else None
-        if start is None or address >= start + table[start][0]:
-            return 'DATA'
-        name = clean(table[start][1])
-        return 'DATA' if name.startswith(('.L', 'anon.', '_MergedGlobals')) else f'{name}+{address - start}'
-    return find
-
-
-def bodies(elf):
-    """Symbol and digest of the normalized code of each function."""
-    text = subprocess.run([tool('objdump'), '-d', '--no-show-raw-insn', str(elf)],
-                          check=True, capture_output=True, text=True).stdout
-    raw, lines = {}, None
+def changed_lines(parent, candidate):
+    """Lines of each file that the candidate commit adds or changes, and the two lines around a pure deletion."""
+    text = subprocess.run(['git', '-c', 'core.quotePath=false', 'diff', '-U0', '--no-color', '--no-ext-diff', '--no-renames',
+                           '--submodule=diff', '--src-prefix=a/', '--dst-prefix=b/', parent, candidate, '--'],
+                          cwd=HERE.parents[1], check=True, capture_output=True).stdout.decode(errors='replace')
+    found, path, left = {}, None, 0
     for line in text.splitlines():
-        if line.endswith('>:'):
-            address, name = line[:-2].split(' <', 1)
-            raw[int(address, 16)] = (name, lines := [])
-        elif lines is not None and ':\t' in line:
-            address, step = line.split(':\t', 1)
-            lines.append((int(address, 16), step))
-    data = data_names(elf)
-    raw = {address: (name, normalize(name, lines, data)) for address, (name, lines) in raw.items()}
-    # An outlined piece has a new number in each link. Name it by its own code.
-    pattern = re.compile(rf'{OUTLINED}\d+')
-    pieces = {name: digest([pattern.sub(OUTLINED, s) for s in code])
-              for name, code in raw.values() if name.startswith(OUTLINED)}
-    return {address: (clean(name), digest([pattern.sub(lambda m: pieces.get(m[0], '?'), s) for s in code]))
-            for address, (name, code) in raw.items()}
+        if left:  # Content of a hunk. It can look like a header.
+            left -= line.startswith('+')
+        elif line.startswith('Submodule ') and '(commits not present)' in line:
+            raise ValueError(f'{line}: check out the submodule')
+        elif line.startswith('+++ '):
+            path = line[6:].rstrip('\t') if line.startswith('+++ b/') else None
+        elif path and (match := HUNK.match(line)):
+            start, left = int(match[1]), int(match[2] or 1)
+            found.setdefault(path, set()).update(range(start, start + left) if left else (start, start + 1))
+    return found
+
+
+def section(elf, wanted):
+    """Content of one section of a 32-bit little-endian ELF file."""
+    data = Path(elf).read_bytes()
+    if data[:6] != b'\x7fELF\1\1':
+        raise ValueError(f'Not a 32-bit little-endian ELF file: {elf}')
+    offset, = struct.unpack_from('<I', data, 32)
+    size, count, names = struct.unpack_from('<3H', data, 46)
+    rows = [struct.unpack_from('<10I', data, offset + size * i) for i in range(count)]
+    for name, _, flags, _, start, length, *_ in rows:
+        label = rows[names][4] + name
+        if data[label:data.index(b'\0', label)] == wanted.encode():
+            if flags & 0x800:
+                raise ValueError(f'Compressed section {wanted}: {elf}')
+            return data[start:start + length]
+    raise ValueError(f'No {wanted} in {elf}')
+
+
+def leb(data, at, signed=False):
+    value = shift = 0
+    while True:
+        byte = data[at]
+        at += 1
+        value |= (byte & 127) << shift
+        shift += 7
+        if byte < 128:
+            return value - (1 << shift) if signed and byte & 64 else value, at
+
+
+def text_at(data, at):
+    end = data.index(b'\0', at)
+    return data[at:end].decode(errors='replace'), end + 1
+
+
+def line_files(data, at, version, strings):
+    """File names of a line program header, by file number."""
+    if version < 5:
+        folders = ['']
+        while data[at]:
+            name, at = text_at(data, at)
+            folders.append(name)
+        at, files = at + 1, {}
+        while data[at]:
+            name, at = text_at(data, at)
+            folder, at = leb(data, at)
+            for _ in range(2):  # time and size
+                _, at = leb(data, at)
+            files[len(files) + 1] = folders[folder], name
+        return files
+    tables = []
+    for _ in range(2):  # folders, then files
+        formats, count = [], data[at]
+        at += 1
+        for _ in range(count):
+            content, at = leb(data, at)
+            form, at = leb(data, at)
+            formats.append((content, form))
+        count, at = leb(data, at)
+        rows = []
+        for _ in range(count):
+            row = {}
+            for content, form in formats:
+                if form == 0x08:  # string
+                    row[content], at = text_at(data, at)
+                elif form in (0x0e, 0x1f):  # strp, line_strp
+                    row[content] = text_at(strings[form], struct.unpack_from('<I', data, at)[0])[0]
+                    at += 4
+                elif form == 0x0f:  # udata
+                    row[content], at = leb(data, at)
+                elif form in (0x0b, 0x05, 0x1e):  # data1, data2, data16
+                    size = {0x0b: 1, 0x05: 2, 0x1e: 16}[form]
+                    row[content], at = int.from_bytes(data[at:at + size], 'little'), at + size
+                else:
+                    raise ValueError(f'Unknown form {form:#x} in the line table')
+            rows.append(row)
+        tables.append(rows)
+    folders, files = tables
+    return {i: (folders[row.get(2, 0)][1], row[1]) for i, row in enumerate(files)}
+
+
+def line_ranges(elf, lines):
+    """Start, end, file and line of the code of these source lines.
+
+    The table names the innermost line, so inlined code counts for every function that contains it.
+    """
+    data = section(elf, '.debug_line')
+    strings = {0x0e: section(elf, '.debug_str'), 0x1f: b''}
+    basenames = {path.rsplit('/', 1)[-1] for path in lines}
+
+    def source(folder, name):
+        """The repository path. Rust paths can start in rust/, C and C++ paths in the project folder."""
+        if name.rsplit('/', 1)[-1] not in basenames:
+            return None
+        whole = os.path.normpath(name if name.startswith('/') else folder + '/' + name if folder else name)
+        for path in lines:
+            if whole in (path, path.removeprefix('rust/')) or whole.startswith('/') and whole.endswith('/' + path):
+                return path
+
+    found, unit, programs = set(), 0, 0
+    while unit < len(data):
+        length, version = struct.unpack_from('<IH', data, unit)
+        if length >= 0xfffffff0 or version not in (2, 3, 4, 5):
+            raise ValueError(f'Unknown line table at {unit:#x} in {elf}')
+        end = unit + 4 + length
+        at = unit + 6 + (2 if version >= 5 else 0)
+        program = at + 4 + struct.unpack_from('<I', data, at)[0]
+        at += 4
+        step = data[at]
+        at += 2 if version >= 4 else 1  # and the operations of an instruction, always one here
+        base, width, first = struct.unpack_from('<xbBB', data, at)
+        sizes = data[at + 4:at + 3 + first]
+        if version >= 5 and not strings[0x1f]:
+            strings[0x1f] = section(elf, '.debug_line_str')
+        named = {i: path for i, (folder, name) in line_files(data, at + 3 + first, version, strings).items()
+                 if (path := source(folder, name))}
+        at, unit = program, end
+        if not named:
+            continue
+        programs += 1
+        address, file, line, previous = 0, 1, 1, None
+
+        def row():
+            """A line without an own instruction counts too: the compiler merged it into the next one."""
+            nonlocal previous
+            if previous and address >= previous[0]:
+                path = named.get(previous[1])
+                if path and previous[2] in lines[path]:
+                    found.add((previous[0], max(address, previous[0] + 1), path, previous[2]))
+            previous = address, file, line
+        while at < end:
+            code = data[at]
+            at += 1
+            if code >= first:
+                address += (code - first) // width * step
+                line += base + (code - first) % width
+                row()
+            elif code == 0:
+                size, at = leb(data, at)
+                if data[at] == 1:  # end of a sequence
+                    row()
+                    address, file, line, previous = 0, 1, 1, None
+                elif data[at] == 2:
+                    address, = struct.unpack_from('<I', data, at + 1)
+                at += size
+            elif code == 1:
+                row()
+            elif code == 2:
+                value, at = leb(data, at)
+                address += value * step
+            elif code == 3:
+                value, at = leb(data, at, signed=True)
+                line += value
+            elif code == 4:
+                file, at = leb(data, at)
+            elif code == 8:
+                address += (255 - first) // width * step
+            elif code == 9:
+                address += struct.unpack_from('<H', data, at)[0]
+                at += 2
+            else:
+                for _ in range(sizes[code - 1]):
+                    _, at = leb(data, at)
+    return found
+
+
+def changed_functions(elf, table, lines):
+    """Changed lines of each function in the table."""
+    order = sorted(table)
+    found = defaultdict(set)
+    for start, end, path, line in line_ranges(elf, lines):
+        i = max(bisect.bisect_right(order, start) - 1, 0)
+        while i < len(order) and order[i] < end:
+            if start < order[i] + table[order[i]][0]:
+                found[order[i]].add((path, line))
+            i += 1
+    return dict(found)
 
 
 def read_records(folders):
@@ -536,7 +648,7 @@ def derive(args):
           f'{block_count} blocks. {chosen:.0f} of {total:.0f} s = {100 * chosen / total:.1f} %')
 
 
-# New or changed functions that the selected cases do not execute
+# Changed functions that the selected cases do not execute
 
 def matches(name, pattern):
     """Only * is special: names contain brackets."""
@@ -567,7 +679,7 @@ def reasons(path):
 
 
 def unreached(args):
-    elf_image = capture.sha(args.candidate)
+    elf_image = capture.sha(args.elf)
     rows = read_records(args.records)
     used = [r for r in rows.values() if r['image']['firmware.elf'] == elf_image]
     if not used:
@@ -577,11 +689,9 @@ def unreached(args):
         plan = {n for n in planned(args.plan, inventory()) if '/' not in n}
         if absent := sorted(plan - {r['case'] for r in used}):
             raise ValueError(f'Planned cases without a record of the candidate: {absent}')
-    with ThreadPoolExecutor(3) as pool:
-        old, new, table = (f.result() for f in (pool.submit(bodies, args.parent), pool.submit(bodies, args.candidate),
-                                                pool.submit(functions, args.candidate)))
-    known = set(old.values())
-    changed = {a for a, row in new.items() if a in table and row not in known and not row[0].startswith(OUTLINED)}
+    lines = changed_lines(args.parent, args.candidate)
+    table = functions(args.elf)
+    changed = changed_functions(args.elf, table, lines)
     executed = finder(table)
     reached = set().union(*(executed(marks(row)) for row in used))
     text = subprocess.run([tool('c++filt')], input='\n'.join(clean(table[a][1]) for a in sorted(changed)),
@@ -590,14 +700,21 @@ def unreached(args):
     title = {a: re.sub(r'\[[0-9a-f]{16}\]', '', name) for a, name in zip(sorted(changed), text)}
     names = reasons(args.named) if args.named else {}
     # One name can have several copies. It is reached when every changed copy is.
-    lost = {title[a] for a in changed - reached}
+    lost = {title[a] for a in changed.keys() - reached}
     missing, unnamed, stale = judge(set(title.values()), set(title.values()) - lost, names)
     print(f'{len(used)} records of the candidate, {len(rows) - len(used)} of other images ignored')
-    print(f'{len(title)} new or changed functions, {len(changed & reached)} executed, {len(missing)} names not executed')
+    print(f'{len(lines)} changed files, {len(set().union(*changed.values()))} changed lines with code in this image')
+    print(f'{len(title)} functions with a changed line, {len(changed.keys() & reached)} executed, {len(missing)} names not executed')
     for pattern in names:
         print(f'[named] {sum(matches(n, pattern) for n in missing)} {pattern}: {names[pattern]}')
     print(f'[unnamed] {len(unnamed)}')
-    print(*unnamed, sep='\n', end='\n' if unnamed else '')
+    where = defaultdict(set)
+    for address, places in changed.items():
+        where[title[address]] |= places
+    for name in unnamed:
+        print(name)
+        for path in sorted({path for path, _ in where[name]}):
+            print(f'  # {path}:{",".join(str(n) for p, n in sorted(where[name]) if p == path)}')
     if stale:
         print('Named, but executed or unchanged:', *stale, sep='\n')
     return bool(unnamed or stale)
@@ -635,10 +752,11 @@ def main():
     d.add_argument('--step', type=int, required=True)
     d.add_argument('--revision', required=True)
     d.add_argument('--out', type=Path, default=CORE)
-    u = add('unreached', unreached, 'List new or changed functions that no recorded case executes.')
-    u.add_argument('parent', type=Path, help='ui_oracle firmware.elf of the parent')
-    u.add_argument('candidate', type=Path)
+    u = add('unreached', unreached, 'List functions with a changed source line that no recorded case executes.')
+    u.add_argument('parent', help='parent commit')
+    u.add_argument('candidate', help='commit of the candidate image')
     u.add_argument('records', type=Path, nargs='+')
+    u.add_argument('--elf', type=Path, required=True, help='ui_oracle firmware.elf of the candidate')
     u.add_argument('--plan', type=Path, help='require a record of each planned capture.py case')
     u.add_argument('--named', type=Path, help='lines of PATTERN<TAB>REASON for the hand-back')
     args = p.parse_args()
@@ -648,6 +766,8 @@ def main():
             p.error('attach needs a script')
     try:
         return args.run(args)
+    except subprocess.CalledProcessError as error:
+        p.exit(2, f'core_set.py: error: {error} {(error.stderr or b"")!r}\n')
     except (ValueError, OSError) as error:
         p.exit(2, f'core_set.py: error: {error}\n')
 

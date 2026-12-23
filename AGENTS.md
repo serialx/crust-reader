@@ -114,8 +114,8 @@ heap. Run `python3 scripts/check_cached_build.py` once per step.
 Compare with the previous confirmed step. If a shared file changed,
 these cases are the coverage core set and not the full matrix. This check
 is weaker, also for the changed files' own groups: name those groups or
-accept them in the hand-back. List the new or changed functions that no case
-executes, and add a case or name them in the hand-back. Before each release
+accept them in the hand-back. List the functions with a changed source line that
+no case executes, and add a case or name them in the hand-back. Before each release
 or RC, also run the full matrix (`--full`) as qualification against the
 previous qualified release.
 If a difference appears, bisect the step to find the unit and hold or

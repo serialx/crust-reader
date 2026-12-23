@@ -190,19 +190,34 @@ class Derivation(unittest.TestCase):
 
 
 class Unreached(unittest.TestCase):
-    def test_link_layout_is_not_a_change(self):
-        data = lambda address: {0x3fca04c8: 'table+0', 0x3fcb04c8: 'table+0'}.get(address, 'DATA')
-        far = [(0, 'lui a5,0x3fca0'), (4, 'addi a5,a5,1224'), (8, 'auipc ra,0x1'), (12, 'jalr 20(ra) # 1010 <g>'),
-               (16, 'beqz a0,18 <f+0x18>'), (20, 'lw a1,12(a0)'), (24, 'ret')]
-        near = [(100, 'lui a5,0x3fcb0'), (104, 'addi a5,a5,1224'), (108, 'jal 2000 <g>'),
-                (110, 'beqz a0,112 <f+0x12>'), (112, 'lw a1,12(a0)'), (114, 'ret')]
-        same = lambda lines: core_set.normalize('f', lines, data)
-        near[3] = (110, 'beqz a0,72 <f+0xe>')  # 0x72 = 114, the last line
-        self.assertEqual(same(far), same(near))
-        field = [(a, s.replace('lw a1,12', 'lw a1,16')) for a, s in near]
-        self.assertNotEqual(same(far), same(field))
-        callee = [(a, s.replace('<g>', '<h>')) for a, s in near]
-        self.assertNotEqual(same(far), same(callee))
+    def repository(self, root, *versions):
+        """One commit for each version of the files."""
+        git = lambda *args: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', *args],
+                                           cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+        git('init', '-q')
+        commits = []
+        for files in versions:
+            for name, text in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text)
+            git('add', '.')
+            git('commit', '-q', '-m', 'version')
+            commits.append(git('rev-parse', 'HEAD'))
+        return commits
+
+    def test_changed_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old = {'a.c': 'one\ntwo\nthree\nfour\n', 'gone.c': 'x\n', 'ü b.c': 'x\n'}
+            # The added lines look like headers of a diff.
+            new = {'a.c': 'one\n++ b/other.c\n@@ -1 +9 @@\ntwo\nfour\n', 'gone.c': '', 'ü b.c': 'y\n', 'new.c': 'n\n'}
+            parent, candidate = self.repository(root, old, new)
+            with patch.object(core_set, 'HERE', root / 'test/ui_screens'):
+                self.assertEqual(core_set.changed_lines(parent, candidate),
+                                 {'a.c': {2, 3, 4, 5}, 'gone.c': {0, 1}, 'ü b.c': {1}, 'new.c': {1}})
+                self.assertEqual(core_set.changed_lines(parent, parent), {})
+                with self.assertRaises(subprocess.CalledProcessError):
+                    core_set.changed_lines(parent, 'missing')
 
     def test_names_need_a_reason_and_go_stale(self):
         changed = {'app::web::put', 'app::web::get', 'app::files::open', 'app::done'}
@@ -223,53 +238,72 @@ class Unreached(unittest.TestCase):
     @unittest.skipUnless(shutil.which('riscv32-esp-elf-gcc') or
                          (Path.home() / '.platformio/packages/toolchain-riscv32-esp/bin/riscv32-esp-elf-gcc').exists(),
                          'needs the RISC-V toolchain')
-    def test_new_and_changed_functions_of_two_images(self):
-        source = '''int kept(int a) { return a * 3; }
-int changed(int a) { return a + STEP; }
-#if STEP > 1
-int added(int a) { return changed(a) ^ 5; }
-#endif
-int padding[STEP * 100]; int *look(int i) { return padding + i; }
-void _start(void) {}'''
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / 'f.c').write_text(source)
-            for name, step in (('old', 1), ('new', 2)):
-                (root / name).mkdir()
+    def test_functions_with_a_changed_line(self):
+        header = 'static inline __attribute__((always_inline)) int twice(int a) {\n  return a * 2;\n}\n'
+        source = """#include "f.h"
+int kept(int a) { return a * 3; }
+int changed(int a) {
+  return a + 1;
+}
+int caller(int a) { return twice(a) ^ 5; }
+int shorter(int a) {
+  a ^= 7;
+  a *= 5;
+  return a;
+}
+void _start(void) {}
+"""
+        moved = '\n\n' + source.replace('a + 1', 'a + 2').replace('  a ^= 7;\n', '') + 'int added(int a) { return a - 9; }\n'
+        for version in ('4', '5'):
+            with self.subTest(dwarf=version), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                commits = self.repository(root, {'rust/src/f.c': source, 'rust/src/f.h': header},
+                                          {'rust/src/f.c': moved, 'rust/src/f.h': header.replace('* 2', '* 6')})
+                # Rust names its files relative to rust/. The header has an absolute path.
                 subprocess.run([core_set.tool('gcc'), '-march=rv32imc', '-mabi=ilp32', '-O1', '-fno-inline', '-nostdlib',
-                                f'-DSTEP={step}', '-Wl,-Ttext=0x42000000', str(root / 'f.c'),
-                                '-o', str(root / name / 'firmware.elf')], check=True)
-                (root / name / 'firmware.bin').write_bytes(b'')
-            elf = root / 'new/firmware.elf'
-            address = {name: a for a, (_, name) in core_set.functions(elf).items()}
+                                f'-gdwarf-{version}', '-Wl,-Ttext=0x42000000', '-iquote', str(root / 'rust/src'),
+                                'src/f.c', '-o', '../firmware.elf'], check=True, cwd=root / 'rust')
+                elf = root / 'firmware.elf'
+                (root / 'firmware.bin').write_bytes(b'')
+                address = {name: a for a, (_, name) in core_set.functions(elf).items()}
 
-            def run(code, image='new', named=None):
-                records = root / 'records'
-                shutil.rmtree(records, ignore_errors=True)
-                records.mkdir()
-                (records / 'r.json').write_text(json.dumps(dict(
-                    case='r', image=core_set.image(root / image), marks=packed(mask(*code)))))
-                args = core_set.argparse.Namespace(parent=root / 'old/firmware.elf', candidate=elf, records=[records],
-                                                   plan=None, named=named)
-                with redirect_stdout(io.StringIO()) as out:
-                    failed = core_set.unreached(args)
-                return failed, out.getvalue()
+                def run(code, named=None, image=None):
+                    records = root / 'records'
+                    shutil.rmtree(records, ignore_errors=True)
+                    records.mkdir()
+                    (records / 'r.json').write_text(json.dumps(dict(
+                        case='r', image=image or core_set.image(root), marks=packed(mask(*(address[n] for n in code))))))
+                    args = core_set.argparse.Namespace(parent=commits[0], candidate=commits[1], elf=elf, records=[records],
+                                                       plan=None, named=named)
+                    with redirect_stdout(io.StringIO()) as out, \
+                            patch.object(core_set, 'HERE', root / 'test/ui_screens'):
+                        failed = core_set.unreached(args)
+                    return failed, out.getvalue()
 
-            failed, text = run([address['kept']])
-            self.assertTrue(failed)
-            self.assertIn('[unnamed] 2\nadded\nchanged\n', text)
-            self.assertFalse(run([address['added'], address['changed']])[0])
-            failed, text = run([address['changed']])
-            self.assertTrue(failed)
-            self.assertIn('[unnamed] 1\nadded\n', text)
-            named = root / 'named'
-            named.write_text('added\tno caller yet\n')
-            failed, text = run([address['changed']], named=named)
-            self.assertFalse(failed)
-            self.assertIn('[named] 1 added: no caller yet', text)
-            self.assertTrue(run([address['added'], address['changed']], named=named)[0])
-            with self.assertRaisesRegex(ValueError, 'No record belongs to the candidate'):
-                run([address['kept']], image='old')
+                # `kept` moved to another line and has the same text, so it is not listed.
+                failed, text = run(['kept'])
+                self.assertTrue(failed)
+                self.assertIn('[unnamed] 4\nadded\n  # rust/src/f.c:14\ncaller\n  # rust/src/f.h:2\n'
+                              'changed\n  # rust/src/f.c:6\nshorter\n', text)
+                self.assertFalse(run(['added', 'caller', 'changed', 'shorter'])[0])
+                failed, text = run(['caller', 'changed', 'shorter'])
+                self.assertTrue(failed)
+                self.assertIn('[unnamed] 1\nadded\n', text)
+                named = root / 'named'
+                named.write_text('added\tno caller yet\n')
+                failed, text = run(['caller', 'changed', 'shorter'], named=named)
+                self.assertFalse(failed)
+                self.assertIn('[named] 1 added: no caller yet', text)
+                self.assertTrue(run(['added', 'caller', 'changed', 'shorter'], named=named)[0])
+                with self.assertRaisesRegex(ValueError, 'No record belongs to the candidate'):
+                    run(['kept'], image={'firmware.bin': '', 'firmware.elf': ''})
+
+    def test_only_a_plain_elf_file_with_a_line_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'firmware.elf'
+            path.write_bytes(b'\x7fELF\2\1' + bytes(64))
+            with self.assertRaisesRegex(ValueError, 'Not a 32-bit'):
+                core_set.section(path, '.debug_line')
 
 
 class Recorder(unittest.TestCase):

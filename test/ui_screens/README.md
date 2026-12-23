@@ -427,24 +427,35 @@ python3 test/ui_screens/compare.py BEFORE AFTER --json RESULT
 python3 test/ui_screens/core_set.py attach --emulator-identity EMULATOR_JSON --records AFTER/records \
   --label wake-xtc -- test/ui_screens/guard_pair.py wake/x4-o0-d0-auto-xtc PARENT_BUILD CANDIDATE_BUILD \
   --emulator-identity EMULATOR_JSON --out WAKE_OUT
-python3 test/ui_screens/core_set.py unreached PARENT_BUILD/firmware.elf CANDIDATE_BUILD/firmware.elf \
-  AFTER/records --plan PLAN --named NAMED
+python3 test/ui_screens/core_set.py unreached PARENT CANDIDATE AFTER/records \
+  --elf CANDIDATE_BUILD/firmware.elf --plan PLAN --named NAMED
 ```
 
 `attach` runs any other Python capture script, such as the guard and supplement
 runners, and records each emulator run that it starts. Records of other images
-are ignored. `unreached` compares the machine code of both images without link
-addresses and exits 1 while a new or changed function is neither executed nor
-named. For each one add a case that reaches it, or add a `PATTERN<TAB>REASON`
-line to `NAMED` and copy that file to the hand-back. In a pattern only `*` is
-special. A line that matches nothing also fails. The RISC-V toolchain must be
-on PATH or in `~/.platformio/packages`. The recorder adds no measurable time,
-and the comparison of the images takes about 20 seconds, so a unit can do this too.
+are ignored. `unreached` takes the changed lines from `git diff -U0` between the
+two commits, submodules included, and finds the functions that contain them in
+the DWARF line table of the candidate image. Build that image from the candidate
+commit. The command exits 1 while one of these functions is neither executed nor
+named, and prints its changed lines. For each one add a case that reaches it, or
+add a `PATTERN<TAB>REASON` line to `NAMED` and copy that file to the hand-back. In
+a pattern only `*` is special. A line that matches nothing also fails. The RISC-V
+toolchain must be on PATH or in `~/.platformio/packages`. The recorder adds no
+measurable time, and this check takes a few seconds, so a unit can do this too.
 
-The list has limits. A function that the compiler inlined counts as part of its
-caller, and an unexecuted branch inside an executed function is not listed. A
-function can also be listed because the compiler made different code from the
-same source. Say so in the reason.
+The earlier check compared machine code. It listed unchanged functions, because
+the compiler numbers its shared fragments anew in each build. For step 38 it gave
+1,821 names, and only 20 of them contain a changed line.
+
+The list has limits.
+
+- An inlined function counts as part of each caller, so its line can list several
+  callers. An unexecuted branch inside an executed function is not listed.
+- After a pure deletion the two lines around it count as changed. If neither has
+  code in the function, the deletion is not listed. A function that is gone from
+  the image is not listed either.
+- Only lines in Git count. A change of a build flag, a generated file, a constant
+  table or the compiler can change code without a line in this list.
 
 ### Build inputs and exclusions
 

@@ -322,9 +322,11 @@ at least once, and each group at least once on each board.
 - The selector refuses a set that is more than eight steps old, that does not
   match the case matrix or that lacks a group on a board. Derive the set again,
   or force the full matrix with `--full REASON`. Never edit the set by hand.
-- With each core plan, list the new or changed functions that no selected case
-  executes (`core_set.py unreached`). For each one add a case that reaches it,
-  or name it in the hand-back with the reason. Do this at both tiers.
+- With each core plan, list the functions with a changed source line that no
+  selected case executes (`core_set.py unreached`). “Changed” means a line of
+  `git diff` in the line table of the image, also inlined, not a difference in
+  the machine code. For each one add a case that reaches it, or name it in the
+  hand-back with the reason and its host test. Do this at both tiers.
 - A release and an RC run the full matrix, never the core set.
 
 **Before release or RC.** Select with `--full`. Run the complete stock matrix,

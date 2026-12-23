@@ -1,4 +1,8 @@
-"""Exercise the UC8279d UI with a public .cpfont family. Emulator only."""
+"""Exercise the UC8279d UI with a public .cpfont family. Emulator only.
+
+--family is a folder FAMILY with the files FAMILY_8, _10, _12 and _14.cpfont. The unpacked
+public font of the sd-font fixture (fixtures.py) can serve as all four.
+"""
 import argparse
 import json
 from pathlib import Path
@@ -8,12 +12,17 @@ import subprocess
 from capture import activity_at, records, save, steps_for
 from fixtures import prepare
 
+# The interface font is built in and falls back to the reader font on the card. Only then does a
+# popup lend its labels before the first paint (ReaderOptionAccess::borrow).
+FALLBACK = 'reader-popups-fallback'
+
 
 def check_group(args, settings, group):
     case = args.out / group['id']
     case.mkdir(parents=True)
     config = dict(settings, **group.get('settings', {}))
-    config['uiFontFamilyName'] = args.family.name
+    if group['id'] != FALLBACK:
+        config['uiFontFamilyName'] = args.family.name
     save(case / 'settings.json', config)
     save(case / 'state.json', {'showBootScreen': True})
     files = [(case / name, '/.crosspoint') for name in ('settings.json', 'state.json')]
@@ -48,6 +57,9 @@ def check_group(args, settings, group):
         raise RuntimeError(failure.group() if failure else f'emulator exit {result.returncode}')
     if f'Found family: {args.family.name} (' not in text:
         raise RuntimeError('SD font not discovered')
+    if group['id'] == FALLBACK and (f'Loaded SD card font family: {args.family.name}' not in text or
+                                    'SD glyphs for UI fallback' in text):
+        raise RuntimeError('The family needs files of 8, 10, 12 and 14 pt and a script beyond Latin')
     console = records(run / 'console.jsonl')
     shots = {row['name']: row for row in records(run / 'run.jsonl') if row.get('step') == 'shot'}
     for screen in group['screens']:
@@ -67,14 +79,14 @@ def main():
     args = parser.parse_args()
     suite = json.loads(Path(__file__).with_name('screens.json').read_text())
     groups = {g['id']: g for g in suite['groups']}
-    # The UI font picker follows Theme. The reader now has one fewer item before Orientation.
+    # The UI font picker follows Theme, so the last screen of the group starts one row lower.
     display = groups['display']['screens']
     display.insert(-1, dict(id='ui-font-picker', activity='Settings',
                             steps=['press:back', 'press:down', 'press:confirm']))
-    groups['reader-popups']['screens'][0]['steps'].remove('press:down')
-    # Text Settings is the last item on this X3 menu.
-    groups['reader-text']['screens'][0]['steps'][4:] = ['press:up', 'press:confirm']
-    groups['controls']['screens'][1]['steps'] = ['press:down', 'press:confirm', 'press:confirm']
+    display[-1]['steps'].remove('press:down')
+    popups = groups['reader-popups']
+    groups[FALLBACK] = dict(popups, id=FALLBACK,
+                            settings=dict(popups['settings'], sdFontFamilyName=args.family.name, fontSize=14))
     # Use the preferred language to select each non-Latin keyboard, which also enables EN.
     layouts = []
     for index, language in enumerate('EN FR DE ES RU UK BE KK HE AR'.split()):
@@ -85,7 +97,7 @@ def main():
     selected = args.groups or [name for name in groups if name.startswith(('home-theme-', 'sleep-'))] + [
         'files', 'library', 'library-search', 'general', 'display', 'reader-settings',
         'controls', 'library-settings', 'status-cache', 'keyboard-layers', 'reader',
-        'reader-popups', 'toolbar', 'reader-text', 'reader-status-hidden'] + layouts
+        'reader-popups', FALLBACK, 'toolbar', 'reader-text', 'reader-status-hidden'] + layouts
     failed = []
     for name in selected:
         try:

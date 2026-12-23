@@ -323,6 +323,7 @@ add_test(NAME replay_ownership_update COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURR
 add_test(NAME replay_ownership_home COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p14/check.py)
 add_test(NAME replay_ownership_keyboard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p10/check.py)
 add_test(NAME replay_ownership_toolbar COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p26/check.py)
+add_test(NAME replay_ownership_dialog COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p25/check.py)
 
 xp_test_lanes()
 get_property(suite_dirs DIRECTORY PROPERTY SUBDIRECTORIES)

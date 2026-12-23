@@ -15,6 +15,7 @@ struct Source {
   const char* cachePath = "";
   int targetWidth = 0, targetHeight = 0;
   uint32_t freeHeap = 0;
+  uint32_t inputSize = 0;  // zero: ask the file, which must be open
   bool bmp = false;
   bool decoding = false;
   bool seekFailed = false;
@@ -161,7 +162,7 @@ struct Source {
         }
         break;
       case XP_GIF_DIAG_FrameEnd:
-        if (self.file.size() > 10 && a < self.file.size() - 10) {
+        if (const size_t size = self.inputSize ? self.inputSize : self.file.size(); size > 10 && a < size - 10) {
           if (self.bmp) {
             self.animated = true;
           } else {

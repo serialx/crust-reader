@@ -237,6 +237,7 @@ extern "C" void xp_native_page_image_codec_log(const XpPageImageCodecLog* state,
         source.cachePath = cache;
         source.targetWidth = image.width;
         source.targetHeight = image.height;
+        source.inputSize = state->input_size;
         source.freeHeap = state->free_heap;
         source.seekFailed = state->seek_failed != 0;
         GifCommon::Source::diagnostic(&source, event, a, b, c, d);

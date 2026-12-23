@@ -83,7 +83,8 @@ typedef struct {
   const XpPageImage* image;
   const uint8_t* cache;
   XpPageImageFile* input;
-  uint32_t free_heap, elapsed;
+  // input_size is zero before the input is open. A book member is not an open file.
+  uint32_t input_size, free_heap, elapsed;
   int32_t color, depth;
   uint8_t format, seek_failed;
 } XpPageImageCodecLog;

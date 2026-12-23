@@ -111,11 +111,55 @@ struct Output<'m, 'a> {
     receipt: MonoReceipt,
     header: usize,
     rows: usize,
+    // Bytes of the unfinished cache row.
+    column: usize,
     closed: bool,
     shortage: bool,
 }
 
 impl Output<'_, '_> {
+    // The cache writer sends its file as a byte stream. A write can hold many
+    // rows and can end inside one, because it ends at a 4 KiB file offset.
+    fn pack_rows(&mut self, mut bytes: &[u8]) -> bool {
+        let image = &mut self.image;
+        let height = (image.bottom - image.y) as usize;
+        let row_bytes = image.width.div_ceil(4);
+        while !bytes.is_empty() {
+            if self.rows == height {
+                return false;
+            }
+            let within = self.rows % image.rows_per_chunk;
+            if within == 0 && self.column == 0 {
+                let count = (height - self.rows).min(image.rows_per_chunk) * image.stride;
+                let mut chunk = Vec::new();
+                if chunk.try_reserve_exact(count).is_err() || image.chunks.try_reserve(1).is_err() {
+                    self.shortage = true;
+                    return false;
+                }
+                chunk.resize(count, 0);
+                image.chunks.push(chunk);
+            }
+            let (run, rest) = bytes.split_at(bytes.len().min(row_bytes - self.column));
+            let begin = within * image.stride;
+            self.receipt.include(run);
+            xp_core::image::span::pack_monochrome_run(
+                run,
+                &mut image.chunks.last_mut().unwrap()[begin..begin + image.stride],
+                self.column,
+                (image.x, image.y + self.rows as i32),
+                image.width,
+                self.receipt.dither,
+            );
+            self.column += run.len();
+            if self.column == row_bytes {
+                self.column = 0;
+                self.rows += 1;
+            }
+            bytes = rest;
+        }
+        true
+    }
+
     unsafe extern "C" fn read(raw: *mut c_void, offset: u32, dest: *mut u8, len: usize) -> usize {
         let out = &mut *raw.cast::<Self>();
         out.member
@@ -139,32 +183,7 @@ impl Output<'_, '_> {
                 out.header += 1;
                 value == expected
             }
-            1 if out.rows < height && len == image.width.div_ceil(4) => {
-                let within = out.rows % image.rows_per_chunk;
-                if within == 0 {
-                    let count = (height - out.rows).min(image.rows_per_chunk) * image.stride;
-                    let mut chunk = Vec::new();
-                    if chunk.try_reserve_exact(count).is_err()
-                        || image.chunks.try_reserve(1).is_err()
-                    {
-                        out.shortage = true;
-                        return false;
-                    }
-                    chunk.resize(count, 0);
-                    image.chunks.push(chunk);
-                }
-                let begin = within * image.stride;
-                let dest = &mut image.chunks.last_mut().unwrap()[begin..begin + image.stride];
-                out.receipt.pack(
-                    slice::from_raw_parts(bytes, len),
-                    dest,
-                    image.x,
-                    image.y + out.rows as i32,
-                    image.width,
-                );
-                out.rows += 1;
-                true
-            }
+            1 => out.pack_rows(slice::from_raw_parts(bytes, len)),
             2 => {
                 out.closed = out.header == 2 && out.rows == height;
                 out.closed
@@ -243,6 +262,7 @@ fn decode(
         },
         header: 0,
         rows: 0,
+        column: 0,
         closed: false,
         shortage: false,
     };

@@ -900,6 +900,27 @@ python3 test/ui_screens/plugin_toast.py --build .pio/ui/ui_oracle \
   --cases sleep-xtc-gray sleep-xtc-gray-full sleep-xtc-gray-font
 ```
 
+### Page pictures that must be decoded again
+
+A dictionary screen reads the page picture from its pixel cache. If the cache
+is gone, it decodes the extracted picture file, and if that is gone too, the
+picture in the book. `picture_recovery.py` paints a page with a JPEG, PNG or GIF
+picture, makes these files look missing in the emulator, and selects and looks
+up a word:
+
+```sh
+python3 test/ui_screens/picture_recovery.py --build .pio/ui/ui_oracle \
+  --emulator-identity EMULATOR_JSON --out OUT --jobs 4
+```
+
+Hold one emulator slot for each job. All jobs take about two minutes. The
+screens, refreshes and activities must equal those of a run with all files, and
+the log must show which file was missing and that the decoder ran. Each case
+also runs with a seeded fault, in which the recovery refuses the decoded bytes;
+that run must show another picture. The `interlaced` case has a GIF that the
+reader cannot decode: every screen must show its empty frame. Run the script in
+a unit that changes picture decoding, the pixel cache or the dictionary screens.
+
 ## Special fixtures
 
 All books, dictionary definitions, plugin help, BMP patterns, and settings are

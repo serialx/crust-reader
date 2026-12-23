@@ -45,6 +45,7 @@ pub(super) struct Log {
     image: *const Image,
     pub(super) cache: *const u8,
     input: *mut FileStorage,
+    input_size: u32,
     free_heap: u32,
     elapsed: u32,
     color: i32,
@@ -77,6 +78,7 @@ impl<'a, 'b> Decode<'a, 'b> {
             image: &physical.image,
             cache: physical.cache,
             input,
+            input_size: 0,
             free_heap: 0,
             elapsed: 0,
             color: -1,
@@ -262,7 +264,9 @@ impl Drop for Decode<'_, '_> {
     fn drop(&mut self) {
         // The pipeline is done; JPEGDEC already closed its input through Jpeg::drop.
         self.cache_op(FileOp::Drop);
-        if self.log.format != Format::Jpeg {
+        // A book member replaces the input file, which then was never opened.
+        let member = self.readback.is_some_and(|source| source.read.is_some());
+        if self.log.format != Format::Jpeg && !member {
             self.physical.scalar(FileOp::Close, 0);
         }
     }
@@ -323,6 +327,7 @@ pub(super) fn render_bitmap(context: &mut Decode<'_, '_>, format: Format) -> boo
         return false;
     }
     if format == Format::Gif {
+        context.log.input_size = size as u32;
         context.log.free_heap = context.physical.scalar(FileOp::FreeInternalHeap, 0) as u32;
     }
     let config = context.config();

@@ -114,6 +114,20 @@ void everyEvent() {
       }
   require(count > 200, "too few diagnostics ran");
 }
+// A picture read from the book has a size but no open file.
+void closedInput() {
+  lines.clear();
+  HalFile file{.open = false};
+  GifCommon::Source source{file};
+  source.path = "a.gif";
+  source.inputSize = 60;
+  for (const uint32_t end : {50u, 49u}) {
+    GifCommon::Source::diagnostic(&source, XP_GIF_DIAG_FrameEnd, end, 0, 0, 0);
+    expect(end == 50 ? ""
+                     : "Warning: Unsupported feature 'animation (using first frame only)' in image 'a.gif'. Image may "
+                       "not display correctly.\n");
+  }
+}
 }  // namespace
 
 void vTaskDelay(uint32_t) {}
@@ -131,5 +145,6 @@ int main() {
   scales();
   texts();
   everyEvent();
+  closedInput();
   std::puts("image diagnostics passed");
 }

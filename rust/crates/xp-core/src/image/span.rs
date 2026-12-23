@@ -360,6 +360,44 @@ pub fn pack_monochrome(
     }
 }
 
+/// Convert a part of a cache row that starts at cache byte `column` of the row.
+///
+/// `output` is the whole row. The parts of a row must arrive in order, because
+/// two cache bytes share an output byte and the second one is added to the first.
+pub fn pack_monochrome_run(
+    mut source: &[u8],
+    output: &mut [u8],
+    column: usize,
+    (x, y): (i32, i32),
+    width: usize,
+    dither: bool,
+) {
+    let mut at = column / 2;
+    if column % 2 != 0 {
+        let Some((&first, rest)) = source.split_first() else {
+            return;
+        };
+        let mut half = [0];
+        // White leaves the high half empty.
+        pack_monochrome(
+            &[0xff, first],
+            &mut half,
+            x,
+            y,
+            (width - at * 8).min(8),
+            dither,
+        );
+        output[at] |= half[0];
+        at += 1;
+        source = rest;
+    }
+    if !source.is_empty() {
+        let bytes = source.len().div_ceil(2);
+        let width = (width - at * 8).min(bytes * 8);
+        pack_monochrome(source, &mut output[at..at + bytes], x, y, width, dither);
+    }
+}
+
 /// A one-bit image can encode either ink or white paper in its set bits.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Packing {
@@ -544,6 +582,34 @@ mod tests {
                             assert_eq!(expected, actual);
                         }
                     }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_split_row_equals_the_whole_row() {
+        let source = core::array::from_fn::<_, 9, _>(|i| (i * 147 + 31) as u8);
+        for width in 1usize..=33 {
+            let source = &source[..width.div_ceil(4)];
+            for case in 0..8 {
+                let (x, y, dither) = (case & 1, case >> 1 & 1, case & 4 != 0);
+                let mut whole = [0u8; 5];
+                let whole = &mut whole[..width.div_ceil(8)];
+                pack_monochrome(source, whole, x, y, width, dither);
+                // Each set bit ends a part before that cache byte.
+                for cuts in 0..1u32 << (source.len() - 1) {
+                    let mut parts = [0u8; 5];
+                    let parts = &mut parts[..whole.len()];
+                    let mut start = 0;
+                    for end in 1..=source.len() {
+                        if end == source.len() || cuts >> (end - 1) & 1 != 0 {
+                            let run = &source[start..end];
+                            pack_monochrome_run(run, parts, start, (x, y), width, dither);
+                            start = end;
+                        }
+                    }
+                    assert_eq!(parts, whole, "width={width} case={case} cuts={cuts:b}");
                 }
             }
         }

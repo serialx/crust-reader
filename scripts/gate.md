@@ -62,6 +62,8 @@ the default CMake/CTest lane. The port check uses the freshly built objects
 and the same `--ssd1677-resident` option as the
 [default X4 build hook](check_rust_ports_build.py).
 The next PlatformIO command after the default build is the full static analysis.
+It runs [pio_check.py](pio_check.py), which is `pio check` with `-j` cppcheck
+processes at a time and a [result cache](#repeat-less-work).
 The stack stage compares linked route and sleep totals. All nine additional
 [CI boards](../.github/workflows/ci.yml) build in order. The UI build regenerates
 the normal translations after the board builds. The full capture uses
@@ -184,6 +186,16 @@ and the parent's `ui_oracle` image in it. Default and stack need the parent's
 `default` image. Missing parent captures are made from the stored image. Without `--store`, standalone build stages only measure the
 checkout under test. Use `python3 -m unittest discover -s test -p test_gate.py`
 to exercise the driver without a device.
+
+## Repeat less work
+
+These tools give the same results as the plain commands.
+
+**Static analysis.** `python3 scripts/pio_check.py` takes the options of
+`pio check` plus `--jobs N`, `--cache DIR` and `--no-cache`. PlatformIO still
+selects the sources and flags and decides the result. The cache
+(`~/.cache/crust/cppcheck`) is shared by all checkouts and holds only results
+without a finding, so a source with a finding is analysed on every run.
 
 ## Share a machine
 

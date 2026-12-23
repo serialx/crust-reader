@@ -188,6 +188,7 @@ class Gate:
         self.command("test/run_host_tests.sh", "default", "build/test", log="host.log")
 
     def pio(self, profile, log, *command):
+        program = ["pio"]
         # The pinned platform installs tools under core_dir/tools, outside packages_dir.
         if profile in BOARDS:
             kind = profile if profile in ("sticky", "onepage") else "prebuilt"
@@ -207,9 +208,12 @@ class Gate:
             directory = (BUILD.parent / "check" if checking else BUILD).resolve()
             packages = core / ("cppcheck-packages" if checking else "packages")
             env = {"PLATFORMIO_PACKAGES_DIR": os.getenv("PLATFORMIO_PACKAGES_DIR", str(packages))}
+            if checking:
+                program = ["python3", Path(__file__).with_name("pio_check.py"), "--jobs", self.args.jobs]
+                command = command[1:]
         env.update(PLATFORMIO_CORE_DIR=str(core), PLATFORMIO_BUILD_DIR=str(directory))
         with exclusive(core / ".crust-gate.lock"):
-            self.command("pio", *command, log=log, env=env)
+            self.command(*program, *command, log=log, env=env)
 
     def build(self, profile, log):
         self.pio(profile, log, "run", "--disable-auto-clean", "-e", profile, "-j", self.args.jobs)

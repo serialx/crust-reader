@@ -123,7 +123,9 @@ process_env["CARGO_TARGET_DIR"] = str(target_dir)
 # Setup is explicit: rustup must not fetch a missing pinned toolchain during pio.
 process_env["RUSTUP_AUTO_INSTALL"] = "0"
 try:
-    subprocess.run(command, cwd=workspace, env=process_env, check=True)
+    # `pio check` and IDEs only ask for the build settings, not for an archive.
+    if not env.IsIntegrationDump():
+        subprocess.run(command, cwd=workspace, env=process_env, check=True)
 except (OSError, subprocess.CalledProcessError) as error:
     fail(f"{error}; install the required toolchain first (docs/contributing/rust.md)")
 
@@ -134,7 +136,7 @@ if riscv:
     package = "framework-arduino-c61-skeleton-lib" if mcu == "esp32c61" else "framework-arduinoespressif32-libs"
     framework = Path(env.PioPlatform().get_package_dir(package))
     config = (framework / mcu / "sdkconfig").read_text()
-    if "# CONFIG_ESP_SYSTEM_USE_EH_FRAME is not set" in config:
+    if "# CONFIG_ESP_SYSTEM_USE_EH_FRAME is not set" in config and not env.IsIntegrationDump():
         toolchain = Path(env.PioPlatform().get_package_dir("toolchain-riscv32-esp"))
         objcopy = shutil.which("riscv32-esp-elf-objcopy", path=str(toolchain / "bin"))
         ar = shutil.which("riscv32-esp-elf-ar", path=str(toolchain / "bin"))

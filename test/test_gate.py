@@ -338,15 +338,16 @@ class GateTests(unittest.TestCase):
 
     def test_analysis_isolates_packages_and_build_from_default(self):
         path = self.fake_path()
-        pio = path / "pio"
-        pio.write_text("#!/bin/sh\nexit 0\n")
-        pio.chmod(0o755)
+        program = path / "python3"
+        program.write_text("#!/bin/sh\nexit 0\n")
+        program.chmod(0o755)
         with patch.dict(os.environ, PLATFORMIO_CORE_DIR=str(self.root / "core")):
             os.environ.pop("PLATFORMIO_PACKAGES_DIR", None)
-            result, stages = self.invoke("--stages", "analysis", path=path)
+            result, stages = self.invoke("--stages", "analysis", "--jobs", "2", path=path)
         self.assertEqual(result.returncode, 0)
         command, = stages["analysis"]["commands"]
-        self.assertEqual(command["argv"], ["pio", "check", "--fail-on-defect", "low",
+        self.assertEqual(command["argv"], ["python3", str(ROOT / "scripts/pio_check.py"), "--jobs", "2",
+                                           "--fail-on-defect", "low",
                                            "--fail-on-defect", "medium", "--fail-on-defect", "high"])
         self.assertEqual(command["environment"]["PLATFORMIO_BUILD_DIR"],
                          str((self.checkout / ".pio/check").resolve()))
@@ -355,9 +356,9 @@ class GateTests(unittest.TestCase):
 
     def test_failed_analysis_keeps_explicit_package_cache(self):
         path = self.fake_path()
-        pio = path / "pio"
-        pio.write_text('#!/bin/sh\necho "$PLATFORMIO_PACKAGES_DIR"\nexit 17\n')
-        pio.chmod(0o755)
+        program = path / "python3"
+        program.write_text('#!/bin/sh\necho "$PLATFORMIO_PACKAGES_DIR"\nexit 17\n')
+        program.chmod(0o755)
         packages = self.root / "custom-check-packages"
         with patch.dict(os.environ, PLATFORMIO_CORE_DIR=str(self.root / "core"),
                         PLATFORMIO_PACKAGES_DIR=str(packages)):

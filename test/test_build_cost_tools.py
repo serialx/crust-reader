@@ -11,12 +11,20 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import pio_check
 
 
 def program(path, text):
     path.write_text(text)
     path.chmod(0o755)
     return path
+
+
+class Directory(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
 
 
 class CrashReport(unittest.TestCase):
@@ -48,6 +56,65 @@ assert not libc.task_get_exception_ports(task, 1 << 13, masks, ctypes.byref(coun
 print(any(ports[:count.value]))
 """
         self.assertEqual(self.run_child(code).stdout, "False\n")
+
+
+class Analysis(Directory):
+    class Tool:
+        def __init__(self, finding=False, bad=False):
+            self._bad_input, self._defects, self.finding, self.bad = False, [], finding, bad
+
+        def execute_check_cmd(self, command):
+            work = Path(command[1].split("=", 1)[1])
+            self.reused = (work / "x.a1").exists()
+            finding = '<error id="uninitvar"/>' if self.finding else ""
+            (work / "x.a1").write_text(f'<analyzerinfo hash="1">{finding}</analyzerinfo>')
+            for name in ("x.s1", "checkers.txt", "files.txt"):  # cppcheck 2.20 writes these too.
+                (work / name).write_text(str(work))
+            self._bad_input = self.bad
+            if self.finding:
+                self._defects.append("uninitvar")
+
+    def analyse(self, key="key", **options):
+        tool = self.Tool(**options)
+        pio_check.analyse(tool, ["cppcheck", "x.cpp"], self.root / "cache", key)
+        self.assertEqual([p for p in (self.root / "cache").iterdir() if p.name.startswith("run-")], [])
+        return tool.reused
+
+    def test_a_clean_result_is_reused(self):
+        self.assertFalse(self.analyse())
+        self.assertTrue(self.analyse())
+        self.assertFalse(self.analyse(key="other"))
+
+    def test_a_finding_or_failed_run_is_never_stored(self):
+        for options in (dict(finding=True), dict(bad=True)):
+            self.assertFalse(self.analyse(key=str(options), **options))
+            self.assertFalse(self.analyse(key=str(options), **options))
+
+    def test_incomplete_or_empty_results_are_not_clean(self):
+        self.assertFalse(pio_check.is_clean({}))
+        self.assertFalse(pio_check.is_clean({"x.a1": b"<analyzerinfo>"}))
+        self.assertTrue(pio_check.is_clean({"x.a1": b"<analyzerinfo></analyzerinfo>"}))
+
+    def test_key_follows_options_includes_and_not_the_checkout(self):
+        def key(checkout, option="-DA", include="src", fixed="binary"):
+            project = self.root / checkout
+            project.mkdir(exist_ok=True)
+            includes = self.root / "includes"
+            includes.write_text(f"{project}/{include}")
+            return pio_check.entry_key(["cppcheck", option, f"--includes-file={includes}", f'"{project}/src/x.cpp"'],
+                                       project, project / "src/x.cpp", fixed)
+
+        self.assertEqual(key("one"), key("two"))
+        others = {key("one", option="-DB"), key("one", include="lib"), key("one", fixed="newer")}
+        self.assertEqual(len(others | {key("one")}), 4)
+
+    def test_removed_suppression_changes_the_fixed_part(self):
+        source = self.root / "src/x.cpp"
+        source.parent.mkdir()
+        source.write_text("// cppcheck-suppress uninitvar\nint x;\n")
+        before = pio_check.suppressions(self.root)
+        source.write_text("int x;\n")
+        self.assertNotEqual(pio_check.suppressions(self.root), before)
 
 
 if __name__ == "__main__":

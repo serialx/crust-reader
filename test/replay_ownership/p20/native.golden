@@ -1,0 +1,460 @@
+mono: page, status bar, half refresh, visitor
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3b68df6e free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   turn 1: load 1 new 96 new 32 status 2 new 8 new 7920 install-planes
+     op 1 0 panel #83c051e4 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 rows #83c051e4 free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 lent -> page
+   turn 18: load 2 new 96 new 32 status 3 new 8 new 7920 install-planes
+     op 1 0 half panel #fb8c7c0f XTR: Rendered page 3/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   live 0: open 12 new 4 load 2 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 rows #fb8c7c0f free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+mono: the status bar repaints the first band
+   turn 0: load 0 new 96 new 32 status 1 new 8 new 7920 install-planes
+     op 1 0 panel #5bf931fc XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   turn 1: load 1 new 96 new 32 status 2 new 8 new 7920 install-planes
+     op 1 0 plane #a06ae734 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 rows #a06ae734 free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+gray: passes through the feed
+   turn 8: load 0 new 96 new 32 new 7920 install-planes
+     op 3 0 panel #3b68df6e
+     op 15 0 panel #a971eb32
+     op 16 0 panel #d7acc517
+     op 11 0
+     op 12 1 XTR: Rendered page 1/3 (2-bit grayscale) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3b68df6e free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   turn 25: load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 half panel #3785ad94
+     op 5 0
+     op 15 0 panel #2b8bed80
+     op 16 0 panel #17fc3cf3
+     op 11 0
+     op 12 1 XTR: Rendered page 2/3 (2-bit grayscale) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3785ad94 free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+gray: passes through the planes
+   turn 8: load 0 new 96 new 32 new 7920 install-planes
+     op 3 0 plane #3b68df6e
+     op 15 0 plane #a971eb32
+     op 16 0 plane #d7acc517
+     op 11 0
+     op 12 1 XTR: Rendered page 1/3 (2-bit grayscale) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 25: load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 half plane #3785ad94
+     op 5 0
+     op 15 0 plane #2b8bed80
+     op 16 0 plane #17fc3cf3
+     op 11 0
+     op 12 1 XTR: Rendered page 2/3 (2-bit grayscale) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3785ad94 free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+gray: the base update reads nothing
+   turn 8: load 0 new 96 new 32 new 7920 install-planes
+     op 3 0
+     op 15 0 panel #61dab32
+     op 16 0 panel #d7acc517
+     op 11 0
+     op 12 1 XTR: Rendered page 1/3 (2-bit grayscale) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 25: load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 half
+     op 5 0
+     op 15 0 plane #2b8bed80
+     op 16 0 plane #17fc3cf3
+     op 11 0
+     op 12 1 XTR: Rendered page 2/3 (2-bit grayscale) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3785ad94 free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+inverted: mono, gray and planes
+   turn 0: load 0 new 96 new 32 status 1 new 8 new 7920 install-planes
+     op 1 0 panel #9bf2e483 XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 rows #5bf931fc free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 lent -> page
+   turn 9: load 1 new 96 new 32 new 7920 install-planes
+     op 3 0 panel #c06668eb
+     op 15 0 panel #cc6028ff
+     op 16 0 panel #dfefd98c
+     op 11 0
+     op 12 1 XTR: Rendered page 2/3 (2-bit grayscale) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 10: load 2 new 96 new 32 new 7920 install-planes
+     op 3 0 plane #9bf6312f
+     op 15 0 plane #a888f1a8
+     op 16 0 plane #7243115b
+     op 11 0
+     op 12 1 XTR: Rendered page 3/3 (2-bit grayscale) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   capture 1: new 12 new 304 captured held repeat 0 -> page
+   read 0: open 12 new 4 load 2 new 96 new 32 close 0 free 4 new 7920 bands #5bf5e550 -> page
+   end: close 0 free 12 drop-page 0 free 96 free 32 free 7920 free 304
+feed: wrong strip, no rows, too many rows
+   turn 0: load 0 new 96 new 32 status 1 new 8 new 7920 install-planes
+     op 1 0 ask  abandon1 panel #5bf931fc XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   turn 1: load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 ask  abandon1 panel #3785ad94 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 2: load 2 new 96 new 32 status 3 new 8 new 7920 install-planes
+     op 1 0 ask  abandon1 panel #fb8c7c0f XTR: Rendered page 3/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   live 0: open 12 new 4 load 2 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 rows #fb8c7c0f free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+feed: outside the panel, other first band, short first band
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 ask  abandon1 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 1: load 1 new 96 new 32 status 2 new 8 new 7920 install-planes
+     op 1 0 ask 0 panel #83c051e4 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   turn 2: load 2 new 96 new 32 new 7920 install-planes
+     op 1 0 ask  abandon1 panel #5bf5e550 XTR: Rendered page 3/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 2 new 96 new 32 close 0 free 4 new 512 new 7920 rows #5bf5e550 free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+feed: first band twice
+   turn 0: load 0 new 96 new 32 status 1 new 8 new 7920 install-planes
+     op 1 0 ask 0 panel #5bf931fc XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   turn 9: load 1 new 96 new 32 new 7920 install-planes
+     op 3 0 ask 0 panel #3785ad94
+     op 15 0 ask 0 panel #2b8bed80
+     op 16 0 ask 0 panel #17fc3cf3
+     op 11 0
+     op 12 1 XTR: Rendered page 2/3 (2-bit grayscale) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3785ad94 free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+feed: rows refused during the transfer
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel abandon refused@320 XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3b68df6e free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   turn 8: load 0 new 96 new 32 new 7920 install-planes
+     op 3 0 panel #3b68df6e
+     op 15 0 panel abandon refused@240
+     op 16 0 panel #d7acc517
+     op 11 0
+     op 12 1 XTR: Rendered page 1/3 (2-bit grayscale) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3b68df6e free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   turn 8: load 0 new 96 new 32 new 7920 install-planes
+     op 3 0 plane refused@400
+     op 15 0 plane #a971eb32
+     op 16 0 plane #d7acc517
+     op 11 0
+     op 12 1 XTR: Rendered page 1/3 (2-bit grayscale) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   end: close 0
+detached: once and repeat
+   turn 0: load 0 new 96 new 32 status 1 new 8 new 7920 install-planes
+     op 1 0 panel #5bf931fc XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   capture 0: new 12 new 7 mask 0 new 8 new 4 drop-status 0 free 8 new 304 captured held repeat 0 -> page
+   prepare 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 ready -> page
+   read 0: bands #5bf931fc -> page
+   release 0: drop-mask 0 free 4 drop-page 0 free 96 free 32 free 7920 released -> page
+   read 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 7920 bands #5bf931fc -> page
+   drop 0: free 12 free 7 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 7920 free 304 -> page
+   capture 1: new 12 new 7 mask 0 new 8 new 4 drop-status 0 free 8 new 304 captured held repeat 0 -> page
+   prepare 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 ready -> page
+   prepare 0: ready -> page
+   read 0: bands #5bf931fc -> page
+   release 0: drop-mask 0 free 4 drop-page 0 free 96 free 32 free 7920 released -> page
+   prepare 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 7920 ready -> page
+   read 0: bands #5bf931fc -> page
+   end: close 0 free 12 free 7 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 7920 free 304
+detached: rows outlive the reader
+   turn 0: load 0 new 96 new 32 status 1 new 8 new 7920 install-planes
+     op 1 0 panel #5bf931fc XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   capture 1: new 12 new 7 mask 0 new 8 new 4 drop-status 0 free 8 new 304 captured held repeat 0 -> page
+   close 0: close 0 -> none
+   prepare 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 ready -> none
+   read 0: bands #5bf931fc -> none
+   release 0: drop-mask 0 free 4 drop-page 0 free 96 free 32 free 7920 released -> none
+   read 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 7920 bands #5bf931fc -> none
+   drop 0: free 12 free 7 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 7920 free 304 -> none
+   end:
+detached: no title
+   turn 0: load 0 new 96 new 32 status 1 new 8 new 7920 install-planes
+     op 1 0 panel #99816e98 XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   capture 1: new 12 mask 0 new 8 new 4 drop-status 0 free 8 new 304 captured held repeat 0 -> page
+   read 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 bands #99816e98 -> page
+   end: close 0 free 12 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 7920 free 304
+changed: other bytes
+   turn 0: load 0 new 96 new 32 status 1 new 8 new 7920 install-planes
+     op 1 0 panel #5bf931fc XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 drop-page 0 free 96 free 32 close 0 free 4 refused -> page
+   capture 1: new 12 new 7 mask 0 new 8 new 4 drop-status 0 free 8 new 304 captured held repeat 0 -> page
+   prepare 0: open 12 new 4 load 0 new 96 new 32 drop-page 0 free 96 free 32 close 0 free 4 free 12 free 7 drop-mask 0 free 4 free 304 refused empty -> page
+   capture 3: new 12 new 7 mask 0 new 8 new 4 drop-status 0 free 8 new 304 captured held repeat 0 -> page
+   prepare 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 ready -> page
+   read 0: bands #40a1445c -> page
+   end: close 0 free 12 free 7 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 7920 free 304
+changed: another file with equal bytes
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 drop-page 0 free 96 free 32 close 0 free 4 refused -> page
+   capture 0: new 12 new 304 captured held repeat 0 -> page
+   prepare 0: open 12 new 4 load 0 new 96 new 32 drop-page 0 free 96 free 32 close 0 free 4 free 12 free 304 refused empty -> page
+   capture 2: new 12 new 304 captured held repeat 0 -> page
+   read 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 bands #3b68df6e -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3b68df6e free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0 free 12 drop-page 0 free 96 free 32 free 7920 free 304
+changed: between two readings
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   capture 1: new 12 new 304 captured held repeat 0 -> page
+   read 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 bands #3b68df6e -> page
+   release 0: drop-page 0 free 96 free 32 free 7920 released -> page
+   prepare 0: open 12 new 4 load 0 new 96 new 32 drop-page 0 free 96 free 32 close 0 free 4 free 12 free 304 refused empty -> page
+   capture 3: new 12 new 304 captured held repeat 0 -> page
+   read 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 bands #3b68df6e -> page
+   release 0: drop-page 0 free 96 free 32 free 7920 released -> page
+   read 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 bands #e597b77e -> page
+   end: close 0 free 12 drop-page 0 free 96 free 32 free 7920 free 304
+lost file and damaged page
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 refused -> page
+   live 0: open 12 new 4 load 0 new 96 free 96 close 0 free 4 refused -> page
+   capture 1: new 12 new 304 captured held repeat 0 -> page
+   prepare 0: open 12 free 12 free 304 refused empty -> page
+   capture 1: new 12 new 304 captured held repeat 0 -> page
+   prepare 0: open 12 new 4 load 0 new 96 free 96 close 0 free 4 free 12 free 304 refused empty -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3b68df6e free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+turned screen
+   turn 0: load 0 new 96 new 32 status 1 new 8 new 7920 install-planes
+     op 1 0 panel #5bf931fc XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   live 0: refused -> page
+   capture 1: new 12 new 7 mask 0 new 8 new 4 drop-status 0 free 8 new 304 captured held repeat 0 -> page
+   read 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 bands #5bf931fc -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 rows #5bf931fc free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 lent -> page
+   end: close 0 free 12 free 7 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 7920 free 304
+status mask refused
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 0: load 0 new 96 new 32 status 1 new 8 new 7920 install-planes
+     op 1 0 panel #5bf931fc XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 drop-page 0 free 96 free 32 refused -> page
+   capture 1: new 12 new 7 mask 0 free 7 free 12 refused empty 0 -> page
+   capture 1: new 12 new 7 mask 0 new 8 new 4 drop-status 0 free 8 new 304 captured held repeat 0 -> page
+   read 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 bands #5bf931fc -> page
+   end: close 0 free 12 free 7 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 7920 free 304
+rollback: page without memory keeps the last one
+   turn 0: load 0 new 96 new 32 status 1 new 8 new 7920 install-planes
+     op 1 0 panel #5bf931fc XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   turn 1: load 1 new 96 denied fonts 0 load 1 new 96 denied refused -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 rows #5bf931fc free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 lent -> page
+   capture 1: new 12 new 7 mask 0 new 8 new 4 drop-status 0 free 8 new 304 captured held repeat 0 -> page
+   read 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 bands #5bf931fc -> page
+   turn 1: load 1 new 96 denied fonts 0 load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3785ad94 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3785ad94 free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0 free 12 free 7 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 7920 free 304
+rollback: read shortage once and twice
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 1: load 1 new 96 free 96 fonts 0 load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3785ad94 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3785ad94 free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   turn 2: load 2 new 96 free 96 fonts 0 load 2 new 96 free 96 refused -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3785ad94 free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+rollback: refused strip, first band and source
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 1: load 1 new 96 new 32 new 7920 denied XTR: Band refusal: source-install 0 drop-page 0 free 96 free 32 fonts 0 load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3785ad94 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 2: load 2 new 96 new 32 new 7920 XTR: Band refusal: source-install 0 free 7920 drop-page 0 free 96 free 32 fonts 0 load 2 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #5bf5e550 XTR: Rendered page 3/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 1: load 1 new 96 new 32 new 7920 install-planes denied XTR: Band refusal: source-install 0 free 7920 drop-page 0 free 96 free 32 fonts 0 load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3785ad94 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3785ad94 free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+rollback: refused status bar
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 1: load 1 new 96 new 32 status 2 drop-page 0 free 96 free 32 fonts 0 load 1 new 96 new 32 status 2 new 8 new 7920 install-planes
+     op 1 0 panel #83c051e4 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   turn 2: load 2 new 96 new 32 status 3 new 8 denied drop-page 0 free 96 free 32 fonts 0 load 2 new 96 new 32 status 3 new 8 new 7920 install-planes
+     op 1 0 panel #fb8c7c0f XTR: Rendered page 3/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   live 0: open 12 new 4 load 2 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 rows #fb8c7c0f free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+rollback: wrong render target
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 1: load 1 new 96 new 32 XTR: Band refusal: source-install 0 drop-page 0 free 96 free 32 fonts 0 load 1 new 96 new 32 XTR: Band refusal: source-install 0 drop-page 0 free 96 free 32 refused -> page
+   turn 1: load 1 new 96 new 32 XTR: Band refusal: source-install 0 drop-page 0 free 96 free 32 fonts 0 load 1 new 96 new 32 XTR: Band refusal: source-install 0 drop-page 0 free 96 free 32 refused -> page
+   turn 1: load 1 new 96 new 32 XTR: Band refusal: source-install 0 drop-page 0 free 96 free 32 fonts 0 load 1 new 96 new 32 XTR: Band refusal: source-install 0 drop-page 0 free 96 free 32 refused -> page
+   turn 1: fonts 0 load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3785ad94 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3785ad94 free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 new 512 free 512 drop-page 0 free 96 free 32 refused -> page
+   live 0: refused -> page
+   capture 1: refused empty 0 -> page
+   capture 1: refused empty 0 -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3785ad94 free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+refused rows of a visitor
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 denied free 512 drop-page 0 free 96 free 32 refused -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 denied drop-page 0 free 96 free 32 refused -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 rows refused@400 free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3b68df6e free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+refused capture keeps the held one
+   turn 0: load 0 new 96 new 32 status 1 new 8 new 7920 install-planes
+     op 1 0 panel #5bf931fc XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   capture 1: new 12 new 7 mask 0 new 8 new 4 drop-status 0 free 8 new 304 captured held repeat 0 -> page
+   capture 1: new 12 denied refused held repeat 0 -> page
+   capture 1: new 12 new 7 denied free 12 refused held repeat 0 -> page
+   capture 1: new 12 denied refused held repeat 0 -> page
+   read 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 bands #5bf931fc -> page
+   end: close 0 free 12 free 7 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 7920 free 304
+error: page, visitor and capture
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 1: load 1 new 96 free 96 new 664 new 7920 new 4 text Page load error 1212 163,300,528,33 style 1 align 0 clip 528x792 install
+     op 1 0 panel #d9dc9c40 detach free 4 free 7920 free 664 error -> page
+   live 0: new 512 new 7920 new 4 text Page load error 1212 163,300,528,33 style 1 align 0 clip 528x792 rows #1b2a211a free 4 free 7920 free 512 lent -> page
+   capture 0: new 512 new 7920 new 4 text Page load error 1212 163,300,528,33 style 1 align 0 clip 528x792 new 96 free 512 captured held all 100 scratch -> page
+   prepare 0: ready -> page
+   read 0: bands #d9dc9c40 -> page
+   capture 1: new 512 new 7920 new 4 text Page load error 1212 163,300,528,33 style 1 align 0 clip 528x792 new 96 free 4 free 7920 free 96 free 512 captured held all 100 scratch -> page
+   release 0: kept -> page
+   read 0: bands #d9dc9c40 -> page
+   close 0: close 0 -> none
+   read 0: bands #12ddc5c0 -> none
+   end: free 4 free 7920 free 96
+error: inverted
+   turn 1: load 1 new 96 free 96 new 664 new 7920 new 4 text Page load error 1212 163,300,528,33 style 1 align 0 clip 528x792 install
+     op 1 0 panel #e3b259c0 detach free 4 free 7920 free 664 error -> page
+   live 0: new 512 new 7920 new 4 text Page load error 1212 163,300,528,33 style 1 align 0 clip 528x792 rows #1b2a211a free 4 free 7920 free 512 lent -> page
+   end: close 0
+error: refused scene, frame, plan and source
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 1: load 1 new 96 free 96 fonts 0 load 1 new 96 free 96 refused -> page
+   turn 1: load 1 new 96 free 96 fonts 0 load 1 new 96 free 96 refused -> page
+   turn 1: load 1 new 96 free 96 new 664 denied fonts 0 load 1 new 96 denied refused -> page
+   turn 1: load 1 new 96 free 96 new 664 new 7920 denied free 664 fonts 0 load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3785ad94 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 1: load 1 new 96 free 96 new 664 new 7920 new 4 denied error Cannot record list free 7920 free 664 fonts 0 load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3785ad94 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 1: load 1 new 96 free 96 new 664 new 7920 new 4 text Page load error 1212 163,300,528,33 style 1 align 0 clip 528x792 install denied free 4 free 7920 free 664 fonts 0 load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3785ad94 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   turn 1: load 1 new 96 free 96 new 664 new 7920 new 4 text Page load error 1212 163,300,528,33 style 1 align 0 clip 528x792 error Cannot record list free 4 free 7920 free 664 fonts 0 load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3785ad94 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3785ad94 free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+error: refused replay
+   turn 1: load 1 new 96 free 96 new 664 new 7920 new 4 text Page load error 1212 163,300,528,33 style 1 align 0 clip 528x792 install
+     op 1 0 panel #d9dc9c40 detach free 4 free 7920 free 664 error -> page
+   live 0: new 512 denied refused -> page
+   live 0: new 512 new 7920 denied free 512 refused -> page
+   capture 1: new 512 new 7920 new 4 denied error Cannot record list free 7920 free 512 refused empty 0 -> page
+   capture 1: new 512 new 7920 new 4 text Page load error 1212 163,300,528,33 style 1 align 0 clip 528x792 new 96 denied free 4 free 7920 free 512 refused empty 0 -> page
+   live 0: new 512 new 7920 new 4 text Page load error 1212 163,300,528,33 style 1 align 0 clip 528x792 rows #1b2a211a free 4 free 7920 free 512 lent -> page
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3b68df6e free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+messages: two, progress, replay and capture
+   turn 0: load 0 new 96 new 32 status 1 new 8 new 7920 install-planes
+     op 1 0 panel #5bf931fc XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 drop-status 0 free 8 shown -> page
+   message 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 install
+     op 1 0 panel #51965502 log 8 free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 detach free 4 free 24 free 7920 free 512 drawn -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 rows #51965502 free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 4 free 24 free 7920 free 512 lent -> page
+   message 1: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 popup Second -32768 new 4 install
+     op 1 0 panel #6eaf6f82 log 8 free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 detach free 4 free 4 free 24 free 7920 free 512 drawn -> page
+   message 10: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 popup Second -32768 new 4 popup Second 0 new 4 free 4 install
+     op 1 0 panel #23de2f82 log 8 free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 detach free 4 free 4 free 24 free 7920 free 512 drawn -> page
+   message 60: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 popup Second 0 new 4 popup Second 50 new 4 free 4 install
+     op 1 0 panel #30f59982 log 8 free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 detach free 4 free 4 free 24 free 7920 free 512 drawn -> page
+   message 30: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 popup Second 50 new 4 free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 4 free 4 free 24 free 7920 free 512 transient -> page
+   message 111: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 popup Second 50 new 4 free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 4 free 4 free 24 free 7920 free 512 transient -> page
+   message 3: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 popup Second 50 new 4 free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 4 free 4 free 24 free 7920 free 512 transient -> page
+   message 2: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 popup Second 50 new 4 free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 4 free 4 free 24 free 7920 free 512 transient -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 512 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 popup Second 50 new 4 rows #30f59982 free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 4 free 4 free 24 free 7920 free 512 lent -> page
+   capture 0: new 72 new 12 new 7 mask 0 new 8 new 4 drop-status 0 free 8 new 304 open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 popup Second 50 new 4 captured held 20 -> page
+   read 0: bands #30f59982 -> page
+   release 0: kept -> page
+   capture 1: new 72 new 12 new 7 mask 0 new 8 new 4 drop-status 0 free 8 new 304 open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 popup Second 50 new 4 free 4 free 4 free 24 free 7920 free 512 free 12 free 7 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 7920 free 304 free 72 captured held repeat 20 -> page
+   read 0: bands #30f59982 -> page
+   release 0: free 4 free 4 free 24 free 7920 free 512 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 7920 released -> page
+   read 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 mask 0 new 8 new 4 drop-status 0 free 8 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 popup Second 50 new 4 bands #30f59982 -> page
+   close 0: close 0 -> none
+   read 0: bands #30f59982 -> none
+   end: free 4 free 4 free 24 free 7920 free 512 free 12 free 7 drop-mask 0 free 4 drop-page 0 free 96 free 32 free 7920 free 304 free 72
+messages: a new page drops them
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   message 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 install
+     op 1 0 panel #31060274 log 8 free 7920 free 512 drop-page 0 free 96 free 32 detach free 4 free 24 free 7920 free 512 drawn -> page
+   turn 1: load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3785ad94 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3785ad94 free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   capture 1: new 12 new 304 captured held repeat 0 -> page
+   read 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 new 7920 bands #3785ad94 -> page
+   end: close 0 free 12 drop-page 0 free 96 free 32 free 7920 free 304
+messages: label in RAM, refused and over a changed file
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   message 2: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 new 512 new 7920 popup RAM label -32768 new 24 new 4 install
+     op 1 0 panel #6e5043f4 log 8 free 7920 free 512 drop-page 0 free 96 free 32 detach free 4 free 24 free 7920 free 512 drawn -> none
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   message 0: open 12 new 4 denied transient -> page
+   message 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 new 512 new 7920 popup Note -32768 free 7920 free 512 drop-page 0 free 96 free 32 free 7920 free 512 transient -> page
+   message 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 install denied free 7920 free 512 drop-page 0 free 96 free 32 free 4 free 24 free 7920 free 512 transient -> page
+   message 0: open 12 new 4 load 0 new 96 new 32 drop-page 0 free 96 free 32 close 0 free 4 transient -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3b68df6e free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0
+messages: changed file in a capture
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   message 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 install
+     op 1 0 panel #31060274 log 8 free 7920 free 512 drop-page 0 free 96 free 32 detach free 4 free 24 free 7920 free 512 drawn -> page
+   capture 1: new 72 new 12 new 304 open 12 new 4 load 0 new 96 new 32 drop-page 0 free 96 free 32 close 0 free 4 free 12 free 304 free 72 refused empty 0 -> page
+   capture 3: new 72 new 12 new 304 open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 new 512 new 7920 popup Note -32768 new 24 new 4 captured held repeat 10 -> page
+   read 0: bands #31060274 -> page
+   release 0: free 4 free 24 free 7920 free 512 drop-page 0 free 96 free 32 free 7920 released -> page
+   prepare 0: open 12 free 12 free 304 free 72 refused empty -> page
+   end: close 0
+messages: over the error page
+   turn 1: load 1 new 96 free 96 new 664 new 7920 new 4 text Page load error 1212 163,300,528,33 style 1 align 0 clip 528x792 install
+     op 1 0 panel #d9dc9c40 detach free 4 free 7920 free 664 error -> page
+   message 0: new 512 new 7920 new 4 text Page load error 1212 163,300,528,33 style 1 align 0 clip 528x792 new 512 new 7920 popup Note -32768 new 24 new 4 install
+     op 1 0 panel #3a9f3000 log 8 free 4 free 7920 free 512 detach free 4 free 24 free 7920 free 512 drawn -> page
+   live 0: new 512 new 7920 new 4 text Page load error 1212 163,300,528,33 style 1 align 0 clip 528x792 new 512 new 7920 popup Note -32768 new 24 new 4 rows #7becb4da free 4 free 7920 free 512 free 4 free 24 free 7920 free 512 lent -> page
+   capture 1: new 72 new 512 new 7920 new 4 text Page load error 1212 163,300,528,33 style 1 align 0 clip 528x792 new 96 free 512 new 512 new 7920 popup Note -32768 new 24 new 4 captured held 110 -> page
+   read 0: bands #3a9f3000 -> page
+   release 0: kept -> page
+   read 0: bands #73a05980 -> page
+   end: close 0 free 4 free 24 free 7920 free 512 free 4 free 7920 free 96 free 72
+overlay: page below, then removed
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   cover 0: -> overlay over page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3b68df6e free 7920 free 512 drop-page 0 free 96 free 32 lent -> overlay over page
+   capture 1: new 12 new 304 captured held repeat 0 -> overlay over page
+   read 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 7920 bands #3b68df6e -> overlay over page
+   cover 1: drop-overlay -> page
+   live 0: open 12 new 4 load 0 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3b68df6e free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   end: close 0 free 12 drop-page 0 free 96 free 32 free 7920 free 304
+overlay: reader leaves
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   cover 0: -> overlay over page
+   forget 0: drop-overlay -> none
+   live 0: -> none
+   turn 1: load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3785ad94 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   live 0: open 12 new 4 load 1 new 96 new 32 close 0 free 4 new 512 new 7920 rows #3785ad94 free 7920 free 512 drop-page 0 free 96 free 32 lent -> page
+   close 0: close 0 -> none
+   live 0: -> none
+   end:
+forget: page, other screen, nothing
+   forget 0: -> none
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   forget 0: -> none
+   live 0: -> none
+   turn 1: load 1 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3785ad94 XTR: Rendered page 2/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   foreign 0: -> foreign
+   forget 0: -> foreign
+   live 0: foreign refused -> foreign
+   turn 0: load 0 new 96 new 32 new 7920 install-planes
+     op 1 0 panel #3b68df6e XTR: Rendered page 1/3 (1-bit) 0 input-enabled 0 detach free 7920 drop-page 0 free 96 free 32 shown -> page
+   close 0: close 0 -> none
+   live 0: -> none
+   end:
+23714 cases, trace d42d2ce11903ae18

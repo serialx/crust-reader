@@ -102,7 +102,7 @@ text_settings theme_oracle transfer_host ui_catalog ui_network ui_runtime ui_set
 ui_updates ui_utility web_wire""".split())
 HOST_FILES = set("""test/CMakeLists.txt test/popup_ports.py test/test_gate.py
 test/test_plugin_browse_list_index.py test/test_rust_display_features.py test/theme_ports.py
-scripts/compare_firmware.py scripts/firmware_size_history.py scripts/rust_size.py
+scripts/compare_firmware.py scripts/firmware_size_history.py scripts/gate.py scripts/rust_size.py
 scripts/rust_speed.py scripts/rust_speed.tsv scripts/rust_ports/ports.lock
 scripts/rust_ports/dynamic.lock scripts/rust_ports/policy.txt scripts/rust_ports/fbf-compare.policy
 scripts/rust_ports/fbf-compare.lock scripts/rust_ports/fbf-compare.dynamic.lock""".split())
@@ -123,7 +123,7 @@ def host_only(path):
 def shared_harness(path):
     return path in ORACLE_INPUTS or path.startswith((
         'test/ui_screens/', 'test/panel_reference/', 'test/xtc_diff/', 'test/image_golden/',
-        'scripts/generate_device_control_fixtures.py', 'scripts/gate.py', 'scripts/gate_evidence.py',
+        'scripts/generate_device_control_fixtures.py', 'scripts/gate_evidence.py',
     ))
 
 

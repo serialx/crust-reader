@@ -377,7 +377,9 @@ additional local scripts, includes and external runner fixtures separately.
   lines 15–18 and 190–198 takes web assets from src. The
   [translation scan](../../scripts/gen_i18n.py#L284) lines 284–301 takes
   C, C++, headers and Rust under src, lib and rust/crates. It can read
-  Rust tests even when Cargo excludes them. Compare fixed version text
+  Rust tests even when Cargo excludes them. Keep those paths shared because
+  [the firmware build](../../scripts/build_rust.py#L102) enables unused-key
+  stripping. A new reference can retain a translation. Compare fixed version text
   because [git_branch.py](../../scripts/git_branch.py#L50) reads Git metadata.
 - Only the named host suites and individual test files qualify.
   [The unit-tests target](../../scripts/register_unit_tests_target.py#L18)
@@ -399,7 +401,10 @@ additional local scripts, includes and external runner fixtures separately.
   the capture driver, and [card fixture inputs](fixtures.py#L71) at lines
   71, 169 and 176 in scope. This includes the generated device fixtures,
   image corpus and XTC generator.
-- The named size and comparison tools inspect artifacts independently.
+- [gate.py](../../scripts/gate.py#L212) invokes PlatformIO and
+  [runs captures](../../scripts/gate.py#L305) on a snapshot. The source
+  filter, build hooks and capture scripts do not read the gate driver.
+  The named size and comparison tools inspect artifacts independently.
   [rust_speed.py](../../scripts/rust_speed.py#L83) checks generated attributes
   separately. Any edits to Rust sources still count. The hook list above
   excludes those tools. In contrast, build_rust.py lines 44–46 import

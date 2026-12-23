@@ -16,7 +16,7 @@ class ReachTests(unittest.TestCase):
         paths = {'AGENTS.md', '.agents/rules/testing-debugging.md', 'docs/crust-differences.md',
                  'test/stack_routes/linked.py', 'test/replay_ownership/h10/probe.rs',
                  'test/ui_network/usb_effects.rs', 'scripts/rust_ports/policy.txt',
-                 'scripts/rust_ports/ports.lock', 'scripts/rust_size.py'}
+                 'scripts/rust_ports/ports.lock', 'scripts/rust_size.py', 'scripts/gate.py'}
         self.assertTrue(all(map(plan.host_only, paths)))
         result = plan.select(paths, [plan.mapped_groups(COVERAGE)], 38)
         self.assertEqual(result, plan.select(set(), [{}, {}], 38))
@@ -32,7 +32,9 @@ class ReachTests(unittest.TestCase):
                      'test/xtc_diff/generate.py', 'scripts/generate_device_control_fixtures.py',
                      'src/activities/ActivityManager.cpp', 'lib/GfxRenderer/GfxRenderer.h',
                      'rust/crates/xp-ffi/src/app/scene/list.rs', 'scripts/rust_display_features.py',
-                     'rust/crates/xp-ui/src/keyboard/owner/tests.rs']:
+                     'rust/crates/xp-ui/src/keyboard/owner/tests.rs',
+                     'rust/crates/xp-ui/src/network/modes_owner/tests.rs',
+                     'rust/crates/xp-ffi/src/app/settings_tests.rs']:
             with self.subTest(path=path):
                 self.assertFalse(plan.host_only(path))
                 full, _ = plan.select({path}, [mapped], 38, [path + '=none'])
@@ -105,6 +107,8 @@ def check_reader(path, text):
         if re.search(rf"""["'/]{re.escape(name)}["'/]""", text):
             raise ValueError(f'{path} references excluded input {name}')
     for script in plan.HOST_FILES:
+        if re.search(rf'(?:pre|post):{re.escape(script)}(?:\s|$)', text):
+            raise ValueError(f'{path} runs {script}')
         if script.endswith('.py') and re.search(rf'\b(?:import|from) (?:scripts\.)?{Path(script).stem}\b', text):
             raise ValueError(f'{path} imports {script}')
     # Error messages point to the guide. Fixture writers create private copies on the test card.
@@ -134,13 +138,15 @@ class BuildInputTests(unittest.TestCase):
 
     def test_new_dependency_is_rejected(self):
         for line in ['#include "../test/stack_routes/new.h"', 'include_bytes!("../../docs/new.md")',
+                     'include_str!("../../scripts/gate.py")',
                      '#[path = "../../../test/ui_network/new.rs"]', '<!--#include file="../test/boot_ui/page" -->']:
             with self.assertRaises(ValueError):
                 check_includes('source', line)
         with self.assertRaises(ValueError):
             check_includes('test/ui_updates/UiUpdateOracle.cpp', '#include "scripted.inc"')
         for line in ['open("test/stack_routes/linked.py")', 'root.join("docs/new.md")',
-                     '(root / "scripts" / "rust_ports" / "policy.txt").read_text()', 'import rust_size']:
+                     '(root / "scripts" / "rust_ports" / "policy.txt").read_text()', 'import rust_size',
+                     'pre:scripts/gate.py', 'from scripts.gate import slot']:
             with self.assertRaises(ValueError):
                 check_reader('build', line)
         with self.assertRaises(ValueError):

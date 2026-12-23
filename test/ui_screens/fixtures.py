@@ -125,11 +125,14 @@ def extend(root, assets, extra):
     elif name == 'overlay':
         bitmap(root / 'sleep-overlay.bmp', overlay=True)
         return [(root / 'sleep-overlay.bmp', '/')]
-    elif name == 'sd-font':
+    elif name in ('sd-font', 'sd-ui-font'):
         folder = root / 'NotoSans'
         folder.mkdir()
         with gzip.open(TESTS / 'text_golden/fonts/NotoSans_14.cpfont.gz') as font:
-            (folder / 'NotoSans_14.cpfont').write_bytes(font.read())
+            data = font.read()
+        # The interface asks for its three sizes by file name.
+        for size in (14,) if name == 'sd-font' else (8, 10, 12):
+            (folder / f'NotoSans_{size}.cpfont').write_bytes(data)
         return [(folder, '/.fonts')]
     else:
         raise ValueError(f'Unknown fixture part: {extra}')
@@ -242,9 +245,11 @@ def prepare_base(case, kind):
         (root / 'Oracle.jpg').write_bytes(cover)
         (root / 'Oracle.txt').write_text(
             'Oracle reader screen. This deterministic paragraph has no private content.\n\n' * 80)
-    if kind in ('xtc', 'xtc-gray', 'home-cold-covers'):
+    if kind in ('xtc', 'xtc-gray', 'xtc-gray-full', 'home-cold-covers'):
         spec = importlib.util.spec_from_file_location('xtc_fixture', Path(__file__).resolve().parents[1] / 'xtc_diff/generate.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        (root / 'Oracle.xtc').write_bytes(module.book(depth=2 if kind == 'xtc-gray' else 1, width=480, height=800))
+        width, height = (528, 792) if kind == 'xtc-gray-full' else (480, 800)
+        depth = 2 if kind.startswith('xtc-gray') else 1
+        (root / 'Oracle.xtc').write_bytes(module.book(depth=depth, width=width, height=height))
     return [(p, '/') for p in sorted(root.iterdir())]

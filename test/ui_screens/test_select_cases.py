@@ -134,6 +134,9 @@ class SelectionTests(unittest.TestCase):
                 patch.object(plan, 'git', side_effect=lambda command, *_: 'f\0' if command == 'diff' else '{}'), \
                 patch.object(plan, 'coverage', return_value={}), redirect_stdout(out):
             plan.main()
+        toasts = '# In every step also run on the candidate: plugin_toast.py --cases '
+        self.assertEqual(out.getvalue().splitlines()[-1],
+                         toasts + 'sleep-xtc-gray sleep-xtc-gray-font sleep-xtc-gray-full')
         script, left, seen = None, 0, {}
         for line in out.getvalue().splitlines():
             if line.startswith('# runner: '):

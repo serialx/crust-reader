@@ -1,6 +1,7 @@
 """Host checks for the plugin toast cases and their order check."""
 import copy
 import json
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -69,14 +70,49 @@ class ToastTests(unittest.TestCase):
                     self.assertEqual(len((folder / 'events.jsonl').read_text().splitlines()), lines)
 
     def test_every_case_names_a_real_group(self):
-        groups = {g['id']: g for g in json.loads((toast.HERE / 'screens.json').read_text())['groups']}
-        for name, (group, count, _, trigger) in toast.CASES.items():
+        suite = json.loads((toast.HERE / 'screens.json').read_text())
+        for name, (group_id, count, _, trigger) in toast.CASES.items():
             with self.subTest(case=name):
-                self.assertLessEqual(count, len(groups[group]['screens']))
+                group = toast.find_group(suite, group_id)
+                self.assertLessEqual(count, len(group['screens']))
                 for machine in ('x3', 'x4'):
-                    lines = toast.steps(groups[group], count, trigger, 'all', machine)
+                    lines = toast.steps(group, count, trigger, 'all', machine)
                     self.assertIn('wait-log:\\[PEVT\\] beta: drained', lines)
                     self.assertEqual(any(line.startswith('press:power') for line in lines), trigger.endswith('sleep'))
+
+    def test_a_local_group_changes_only_its_fixture_and_settings(self):
+        suite = json.loads((toast.HERE / 'screens.json').read_text())
+        before = copy.deepcopy(suite)
+        base, full, font = (toast.find_group(suite, n) for n in ('xtc-gray', 'xtc-gray-full', 'xtc-gray-font'))
+        self.assertEqual((full['fixture'], full['settings']), ('xtc-gray-full', base['settings']))
+        self.assertEqual(font['settings'], dict(base['settings'], uiFontFamilyName='NotoSans'))
+        self.assertEqual(full['screens'], base['screens'])
+        self.assertEqual(suite, before)
+
+    def test_gray_fixtures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for kind, size in (('xtc-gray', (480, 800)), ('xtc-gray-full', (528, 792)),
+                               ('xtc-gray+sd-ui-font', (480, 800))):
+                case = Path(tmp) / kind
+                case.mkdir()
+                assets = {target + path.name: path for path, target in toast.fixtures.prepare(case, kind)}
+                page = assets['/Oracle.xtc'].read_bytes()
+                at = page.index(b'XTH\0')
+                self.assertEqual(struct.unpack_from('<HH', page, at + 4), size)
+            self.assertEqual({p.name for p in assets['/.fontsNotoSans'].iterdir()},
+                             {f'NotoSans_{n}.cpfont' for n in (8, 10, 12)})
+
+    def test_golden_names_real_cases_and_rejects_a_change(self):
+        golden = json.loads(toast.GOLDEN.read_text())
+        self.assertEqual(set(golden), {f'{c}-all-{m}-{d}' for c in toast.CASES if 'xtc' in c
+                                       for m in ('x3', 'x4') for d in (0, 1)})
+        value = dict(result(), triggers=20, transactions=300, wire_sha256='a', shots=[('page', 'p'), ('end', 'e')])
+        kept = {'case': toast.summary(value)}
+        toast.check_golden(value, 'case', kept)
+        toast.check_golden(value, 'no entry', kept)
+        for change in (dict(wire_sha256='b'), dict(shots=[('page', 'p'), ('end', 'f')]), dict(events=value['events'][:-2])):
+            with self.assertRaisesRegex(RuntimeError, 'differs from plugin_toast.golden.json'):
+                toast.check_golden(dict(value, **change), 'case', kept)
 
 
 class DeniedTests(unittest.TestCase):

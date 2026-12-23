@@ -1,0 +1,254 @@
+{
+  "sleep-xtc-gray-all-x3-0": {
+    "refreshes": [
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayGrayBuffer",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayBuffer mode=1"
+    ],
+    "triggers": 23,
+    "transactions": 341,
+    "wire_sha256": "1035d760d2dcda7f920f1117dee40dbea3f57f8dd2ce099a3fc63de7470e2321",
+    "end": "42845371bc8d48510bc54be1c1a0a78b0776966e93ddc857f247ad13ff17ccfa"
+  },
+  "sleep-xtc-gray-all-x3-1": {
+    "refreshes": [
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayGrayBuffer",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayBuffer mode=1"
+    ],
+    "triggers": 21,
+    "transactions": 312,
+    "wire_sha256": "ef870b07d57cd43ae5bbb48f3c78b880a1004f93cb0d79b40b501424e8c516b9",
+    "end": "42845371bc8d48510bc54be1c1a0a78b0776966e93ddc857f247ad13ff17ccfa"
+  },
+  "sleep-xtc-gray-all-x4-0": {
+    "refreshes": [
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayGrayBuffer",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayBuffer mode=1"
+    ],
+    "triggers": 13,
+    "transactions": 830,
+    "wire_sha256": "a30751211e56697fd2dbbf040c4917d6c62a738cfbac42fa151917201a4eeabd",
+    "end": "fb16f8bf8f72da9f83d8dda69efb832105105a05d750c8f31edfa49c9bcc1e42"
+  },
+  "sleep-xtc-gray-all-x4-1": {
+    "refreshes": [
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayGrayBuffer",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayBuffer mode=1"
+    ],
+    "triggers": 12,
+    "transactions": 657,
+    "wire_sha256": "4e4aef09f975292285f8b39e84dba0fea607af1ff47b0f6f57db05353e8812c4",
+    "end": "fb16f8bf8f72da9f83d8dda69efb832105105a05d750c8f31edfa49c9bcc1e42"
+  },
+  "sleep-xtc-gray-full-all-x3-0": {
+    "refreshes": [
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayGrayBuffer",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayBuffer mode=1"
+    ],
+    "triggers": 23,
+    "transactions": 341,
+    "wire_sha256": "e5a1f4a1fd36d0aae630002c38a49e531b25e89c6ea6c8fca625a5bc08b78c33",
+    "end": "42845371bc8d48510bc54be1c1a0a78b0776966e93ddc857f247ad13ff17ccfa"
+  },
+  "sleep-xtc-gray-full-all-x3-1": {
+    "refreshes": [
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayGrayBuffer",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayBuffer mode=1"
+    ],
+    "triggers": 21,
+    "transactions": 312,
+    "wire_sha256": "5094ed8741d872bafb49d8f7696d09d6c4a141c80f41f20b23c167cf0f925aa2",
+    "end": "42845371bc8d48510bc54be1c1a0a78b0776966e93ddc857f247ad13ff17ccfa"
+  },
+  "sleep-xtc-gray-full-all-x4-0": {
+    "refreshes": [
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayGrayBuffer",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayBuffer mode=1"
+    ],
+    "triggers": 13,
+    "transactions": 830,
+    "wire_sha256": "c22d5b2eaa8db4e02f23a3ca44f9529fcedcaeb7f4676aa1944e39b163e77f49",
+    "end": "fb16f8bf8f72da9f83d8dda69efb832105105a05d750c8f31edfa49c9bcc1e42"
+  },
+  "sleep-xtc-gray-full-all-x4-1": {
+    "refreshes": [
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayGrayBuffer",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayBuffer mode=1"
+    ],
+    "triggers": 12,
+    "transactions": 657,
+    "wire_sha256": "aad7f5062ddd7275c7cc1203055e38a4f22437c45f2147a3c4fa838af9e013bb",
+    "end": "fb16f8bf8f72da9f83d8dda69efb832105105a05d750c8f31edfa49c9bcc1e42"
+  },
+  "sleep-xtc-gray-font-all-x3-0": {
+    "refreshes": [
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayGrayBuffer",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayBuffer mode=1"
+    ],
+    "triggers": 23,
+    "transactions": 341,
+    "wire_sha256": "7c69942eb6a73f7e24c12b56212ff413744fcd14a23d3939cf7e80a2d4dbd890",
+    "end": "8d7b0f7da7bf91f58c7dc43e328d0fe9def35ffa42b1184a511a820b975f22a6"
+  },
+  "sleep-xtc-gray-font-all-x3-1": {
+    "refreshes": [
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayGrayBuffer",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayBuffer mode=1"
+    ],
+    "triggers": 21,
+    "transactions": 312,
+    "wire_sha256": "22cb880afdf3c930ee16af5d3739c1f35d33039f4a960e00527f7c576ad0f2b7",
+    "end": "8d7b0f7da7bf91f58c7dc43e328d0fe9def35ffa42b1184a511a820b975f22a6"
+  },
+  "sleep-xtc-gray-font-all-x4-0": {
+    "refreshes": [
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayGrayBuffer",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayBuffer mode=1"
+    ],
+    "triggers": 13,
+    "transactions": 830,
+    "wire_sha256": "67fd1023b09cdd2429ab3f4911fcae731c5f08a7f676c3ebef9a4e3d231b0ae3",
+    "end": "53f95f21ba7c2e4b1107aa863ede0edcc2a2ee857bf33f7d782b2bf91286bafc"
+  },
+  "sleep-xtc-gray-font-all-x4-1": {
+    "refreshes": [
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayGrayBuffer",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=2",
+      "displayBuffer mode=1",
+      "displayBuffer mode=1"
+    ],
+    "triggers": 12,
+    "transactions": 657,
+    "wire_sha256": "1a158c580d19aefb8420d6134479f8a76e2e500eb4df451a407b20968a1c7bf7",
+    "end": "53f95f21ba7c2e4b1107aa863ede0edcc2a2ee857bf33f7d782b2bf91286bafc"
+  }
+}

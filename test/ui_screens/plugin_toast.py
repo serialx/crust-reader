@@ -10,7 +10,8 @@ request and before the next one.
 
 result.json holds what two builds must share: requests, refresh requests and
 plugin log lines in guest order, controller modes, pictures and a digest of
-the ordered panel bytes. No device, account or public network is used. Use
+the ordered panel bytes. A case with an entry in plugin_toast.golden.json must
+also give those refreshes, panel bytes and last picture. No device, account or public network is used. Use
 eink-qemu 0.10.1 or later and the ui_oracle build.
 """
 import argparse
@@ -67,7 +68,18 @@ CASES = {
     'sleep-interval': ('display', 8, 'SleepTimeoutInterval', 'sleep'),
     'sleep-percent': ('percent', 1, 'EpubReaderPercentSelection', 'sleep'),
     'sleep-confirm': ('library-remove', 1, 'Confirmation', 'sleep'),
+    'sleep-xtc-gray': ('xtc-gray', 1, 'XtcReader', 'sleep'),
+    'sleep-xtc-gray-full': ('xtc-gray-full', 1, 'XtcReader', 'sleep'),
+    'sleep-xtc-gray-font': ('xtc-gray-font', 1, 'XtcReader', 'sleep'),
 }
+# The gray page of a C3 board is the largest thing a toast must read again
+# while Wi-Fi holds its memory. A page of 528x792 and an interface font from
+# the card leave less. name: (group to start from, fixture, more settings).
+GROUPS = {
+    'xtc-gray-full': ('xtc-gray', 'xtc-gray-full', {}),
+    'xtc-gray-font': ('xtc-gray', 'xtc-gray+sd-ui-font', {'uiFontFamilyName': 'NotoSans'}),
+}
+GOLDEN = HERE / 'plugin_toast.golden.json'
 # With plugins on, Home has a Plugins row before Transfer.
 AFTER_PLUGINS = ('transfer', 'calibre')
 # Transfer and sync drain again after the picker has closed. Without KOReader
@@ -152,6 +164,14 @@ def events(console):
     return out
 
 
+def find_group(suite, name):
+    base, fixture, settings = GROUPS.get(name, (name, None, {}))
+    group, = (g for g in suite['groups'] if g['id'] == base)
+    if fixture:
+        group = dict(group, id=name, fixture=fixture, settings=dict(group.get('settings', {}), **settings))
+    return group
+
+
 def steps(group, count, trigger, variant, machine):
     screens = [s for s in group['screens'] if machine in s.get('machines', ['x3', 'x4'])][:count]
     if group['id'] in AFTER_PLUGINS:
@@ -181,7 +201,7 @@ def run(build, identity, out, machine, dark, name, variant, gdb, port):
     # Requests of the drain that delivers nothing.
     first = 0 if variant != 'retry' else 1 if name == 'join-sync' else 2
     suite = json.loads((HERE / 'screens.json').read_text())
-    group, = (g for g in suite['groups'] if g['id'] == group_id)
+    group = find_group(suite, group_id)
     out.mkdir(parents=True, exist_ok=False)
     config = out / 'config'
     config.mkdir()
@@ -286,6 +306,20 @@ def check(result, activity, trigger, first_calls):
             raise RuntimeError(f'{where}: {after - before} refreshes after {path}')
 
 
+def summary(result):
+    """What the golden file keeps: the refreshes, the panel bytes and the last picture."""
+    return dict(refreshes=[text for _, kind, text in result['events'] if kind == 'refresh'],
+                triggers=result['triggers'], transactions=result['transactions'],
+                wire_sha256=result['wire_sha256'], end=dict(result['shots'])['end'])
+
+
+def check_golden(result, name, golden):
+    if name in golden and golden[name] != summary(result):
+        lines = [f'{key}: {summary(result)[key]}, expected {value}'
+                 for key, value in golden[name].items() if summary(result)[key] != value]
+        raise RuntimeError(f'{name} differs from {GOLDEN.name}: ' + '; '.join(lines))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--build', type=Path, required=True)
@@ -299,7 +333,10 @@ def main():
     p.add_argument('--slot', type=int, help='add the emulator slot number minus one to the port')
     p.add_argument('--gdb', type=Path,
                    default=Path.home() / '.platformio/packages/tool-riscv32-esp-elf-gdb/bin/riscv32-esp-elf-gdb')
+    p.add_argument('--update-golden', action='store_true',
+                   help='write the results of these cases to plugin_toast.golden.json')
     args = p.parse_args()
+    golden = json.loads(GOLDEN.read_text())
     port = resolve_port(args.port, args.slot)
     identity = json.loads(args.emulator_identity.read_text())
     for key in ['cli', 'qemu', 'wire_plugin']:
@@ -311,8 +348,13 @@ def main():
                 for variant in args.variants:
                     if variant == 'retry' and name not in RETRY:
                         continue
-                    run(args.build.resolve(), identity, args.out.resolve() / f'{name}-{variant}-{machine}-{dark}',
-                        machine, dark, name, variant, args.gdb, port)
+                    key = f'{name}-{variant}-{machine}-{dark}'
+                    result = run(args.build.resolve(), identity, args.out.resolve() / key,
+                                 machine, dark, name, variant, args.gdb, port)
+                    if args.update_golden:
+                        golden[key] = summary(result)
+                        capture.save(GOLDEN, golden)
+                    check_golden(result, key, golden)
                     print('PASS', name, variant, machine, dark, flush=True)
 
 

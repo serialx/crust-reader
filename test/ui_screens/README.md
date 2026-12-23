@@ -884,6 +884,22 @@ or manual sync delivers the lines. A fixture reply takes one guest millisecond
 and all other traffic is blocked. On X4 the script makes the battery reading
 fail, because the emulated 0% would skip the join before sleep.
 
+The three `sleep-xtc-gray` cases open a gray XTC page: 480x800, 528x792, and
+480x800 with the interface font from the card. The device has the least free
+memory there, so they must also match `plugin_toast.golden.json`: the refreshes,
+the ordered panel bytes and the last picture. A lost toast, a toast on a white
+page or a white sleep screen fails the run. After an intended change of these
+pictures, look at the frames and run the cases again with `--update-golden`.
+`select_cases.py` names them in the last line of each plan. Run them at every
+step, and in a unit that changes XTC pages, messages, sleep or the memory that
+Wi-Fi leaves:
+
+```sh
+python3 test/ui_screens/plugin_toast.py --build .pio/ui/ui_oracle \
+  --emulator-identity EMULATOR_JSON --out OUT --slot 1 \
+  --cases sleep-xtc-gray sleep-xtc-gray-full sleep-xtc-gray-font
+```
+
 ## Special fixtures
 
 All books, dictionary definitions, plugin help, BMP patterns, and settings are

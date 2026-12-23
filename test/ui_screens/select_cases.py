@@ -301,6 +301,9 @@ def main():
             if script != 'capture.py':
                 print(f'# runner: {script} for the next {len(some)}')
             print(*some, sep='\n')
+    # These have a golden file. As a supplement family they would invalidate the lane set.
+    toasts = sorted({name.split('-all-')[0] for name in json.loads((HERE / 'plugin_toast.golden.json').read_text())})
+    print('# In every step also run on the candidate: plugin_toast.py --cases', *toasts)
 
 
 if __name__ == '__main__':

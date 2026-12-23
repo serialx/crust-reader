@@ -13,7 +13,6 @@ from json_routes import baseline_kind
 import open_routes
 import replay
 import xtc_chapters
-import xtc_page
 from screen_stack import BASE as SCREEN_BASE
 
 out = Path(sys.argv[1])
@@ -218,14 +217,6 @@ if identity != SCREEN_BASE:
     failures.extend(violations)
     for name, value, limit in lines:
         print(f"{name:36} {value:5} / {limit:5} B")
-if identity != SCREEN_BASE:
-    for file, limits, note in (("xtc-page-resident.json", IN_MEMORY, " (in memory)"), ("xtc-page.json", ALL, "")):
-        stored = read(out / file)
-        assert stored["elf"] == identity
-        lines, violations = xtc_page.budgets(stored, limits)
-        failures.extend((name + note, total, limit) for name, total, limit in violations)
-        for name, value, limit in lines:
-            print(f"{name + note:36} {value:5} / {limit:5} B")
 text_paints = {}
 if identity != SCREEN_BASE:
     # The deepest linked ending of each text paint, with no exception list.

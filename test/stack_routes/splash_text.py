@@ -87,7 +87,7 @@ def paint_paths(direct, blocks, traces, terminal, descend, files=True):
     # Retain all paint_styled screen suffixes via their maximum, including
     # bitmap diagnostics and inflate. Also follow the plan's actual callbacks
     # and allocations. Width measurement need not leave the glyph resident.
-    # list.rs:262 starts file metrics only after layout. font_registry.rs:
+    # list.rs:264 starts file metrics only after layout. font_registry.rs:
     # 258-284 can open a cold face both during lookup and at placement.
     metric = terminal(METRIC)
     require(metric and ("xp_native_sd_file_open" in metric[0]) == files, "Review SD metric open suffix")

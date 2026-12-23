@@ -39,6 +39,21 @@ class ViewerReplay(unittest.TestCase):
         self.assertIsNone(groups[viewer.PAINTERS[0][0]])
         self.assertEqual(groups[viewer.WRITE], viewer.UNDERLAY)
 
+    def test_inlined_pipeline_keeps_its_services(self):
+        direct, traces, pipeline = linked()
+        closure = "xp_ffi::png::render::<xp_ffi::png::Services>::{closure#0}"
+        # A thunk makes no stored call and gets no binding.
+        self.assertNotIn(closure, edges(direct, traces))
+        del direct[pipeline], traces[pipeline]
+        direct[viewer.LOAD].discard(pipeline)
+        traces[closure] = [("2", [closure], ["image.rs:1"])]
+        found = edges(direct, traces)
+        self.assertEqual(found[closure], set(viewer.SERVICES))
+        viewer.check(direct, traces, found)
+        del found[closure]
+        with self.assertRaisesRegex(ConfigError, "Unbound viewer call in xp_ffi::png::render"):
+            viewer.check(direct, traces, found)
+
     def test_missing_or_new_call_stops_the_audit(self):
         direct, traces, pipeline = linked()
         found = edges(direct, traces)

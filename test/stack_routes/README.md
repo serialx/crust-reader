@@ -356,36 +356,7 @@ ordinary limits for stored replays; see the report for its current value.
 | Render, prepare | 4,752 | 4,672 | 5,856 |
 | Render, refresh | 2,288 | 2,368 | 5,856 |
 
-The resident XTC page is not covered by these routes.
-
-### XTC reader page
-
-The renderer keeps one root for the open XTC page. [xtc_page.py](xtc_page.py)
-binds the native root, `XtcSource::replay`, the labels of
-`ReaderActionPresentation.cpp` and the Rust page behind it, with the parser
-services, the status mask and the error page. The same slots hold the four
-operations of a copied page, with and without labels.
-
-The audit measures them behind every live caller, apart from the policy
-slots, and excludes no caller. `xtc-page.json` has every condition and
-`xtc-page-resident.json` has the routes in memory. The report prints
-`xtc-page/` rows with the ordinary limits. A stored call in the page or its
-parser that no edge resolves stops the audit. `xtc-page.sha256` pins the
-sources of the edges.
-
-These are the deepest routes of the root on the X3 `default` image at
-`74dca9103`. They pass the popup of a book that opens or builds its first section, which
-cannot meet a displayed XTC page. The number is an upper bound.
-
-| Task and condition | Total | Limit |
-| --- | ---: | ---: |
-| Loop, all conditions | 8,160 | 8,512 |
-| Render, all conditions | 7,168 | 7,360 |
-| Loop, in memory | 6,928 | 7,392 |
-| Render, in memory | 5,936 | 6,112 |
-
-The first drawing of a page turn is not a stored replay and is not measured
-here.
+The XTC page itself is measured with the action labels, see below.
 
 ### The EPUB page below its action labels
 
@@ -410,12 +381,11 @@ replay is called:
 
 [reader-replay.sha256](reader-replay.sha256) pins these premises and
 `test_replay_reader.py` changes each one. If a file changes, check the
-proof before you update its digest. The XTC page, the dictionary and the
-page record of the image viewer (`xp_viewer_replay`) still use the native
-adapter `ReaderActionPresentation`, and the reader toolbar is another
-stored root. None has a slot yet, so the audit does not measure them (rows
-20 and 22, rows 26 to 29 for the toolbar). The rows, the blank page and the
-passes of the viewer have slots.
+proof before you update its digest. The dictionary and the page record of
+the image viewer (`xp_viewer_replay`) still use the native adapter
+`ReaderActionPresentation`, and the reader toolbar is another stored root.
+None has a slot yet, so the audit does not measure them (row 22, rows 26 to
+29 for the toolbar).
 
 ### The image viewer
 
@@ -434,6 +404,39 @@ without a binding stops the audit.
 
 `test_viewer_replay.py` removes a binding, adds an unknown call and adds a
 second user of the symbol. Each one must fail.
+
+### The XTC page below the same labels
+
+The XTC reader stores its own root, `xp_xtc_replay`, over the same labels.
+[xtc_page.py](xtc_page.py) binds the page of `epub/xtc/resident.rs` with its
+rows, its file parser, the status mask and the error page. The labels hold
+one page at a time, so a route under a stored root never mixes the two.
+Only the label tables, which can hold either page, are charged for both.
+
+- The audit checks that `Session::publish` is the one writer of the root, and
+  reads the table that a copied page adopts from the ELF.
+- A visit opens the file and lends its rows. A copy gives its operands away,
+  and opens the file at once when it has a label. The first show of the error
+  page is not a stored replay.
+- A stored call of the page or its parser without a known target stops the
+  audit.
+- No caller is excluded. The deepest prefixes, a book that opens or builds its
+  first section, cannot meet a displayed XTC page. Their totals are an upper
+  bound and need no exception.
+
+The first commit of row 20 measured the native root with the same prefixes on
+the X3 `default` image of `74dca9103`.
+
+| Deepest route of the root | Native | Rust | Limit |
+| --- | ---: | ---: | ---: |
+| Loop, all conditions | 8,160 | 7,632 | 8,512 |
+| Render, all conditions | 7,168 | 6,640 | 7,360 |
+| Loop, in memory | 6,928 | 6,400 | 7,392 |
+| Render, in memory | 5,936 | 5,408 | 6,112 |
+
+[xtc-page.sha256](xtc-page.sha256) pins these premises. The page turn itself is
+not a stored replay. The audit measures only what its transfer reads
+(`xp_xtc_feed`), not the load of the page before it.
 
 ### Reader steps without a shared frame
 

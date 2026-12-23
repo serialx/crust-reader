@@ -66,8 +66,10 @@ LOADERS = (
     ("xp_gif::decode", (READ, LOG, DECODE + "progress", "<xp_ffi::gif::Frame as xp_gif::Rows>::row"), "gif.rs:"),
     ("<xp_gif::Codes>::refill", (READ,), "lib.rs:"),
 )
-# The generic image and PNG steps hold one Services record of decode.rs.
-GENERIC = re.compile(r"(?:<?xp_core::(?:png|image)::).*::<xp_ffi::(?:png::Services|image::Callbacks)>$")
+# The generic image and PNG steps hold one Services record of decode.rs. The
+# compiler can inline Pipeline::row into the row closure of xp_ffi::png::render.
+GENERIC = re.compile(r"<?xp_core::(?:png|image)::.*::<xp_ffi::(?:png::Services|image::Callbacks)>$"
+                     r"|xp_ffi::png::render::<xp_ffi::png::Services>::\{closure#0\}$")
 CHECKED = re.compile(r"<?xp_core::(?:png|image)::|<?xp_gif|xp_gif|xp_png|<?xp_ffi::(?:png|gif|image)::|xp_book_jpeg"
                      r"|JPEG|DecodeJPEG|<xp_ffi::app::viewer::|ViewerImagePresentation::|ViewerPage::")
 # A match compiled to a jump table, not a call.

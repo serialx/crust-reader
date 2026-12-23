@@ -1,4 +1,4 @@
-"""Guard the EPUB page tables, its action labels and the owners excluded around it."""
+"""Guard the reader pages, their action labels and the owners excluded around them."""
 
 from pathlib import Path
 import tempfile
@@ -9,6 +9,7 @@ from linked import ConfigError
 import replay
 import replay_owners as owners
 import replay_reader as reader
+import xtc_page as xtc
 
 EPUB = "<xp_ffi::app::epub::EpubSession>::"
 
@@ -20,7 +21,10 @@ def labels():
     page.detach = reader.ACTION + "detach"
     page.visit, page.paint, page.feed = "xp_reader_action_visit", "xp_reader_action_paint", "xp_reader_action_feed"
     page.request, page.release_pixels = "xp_reader_action_popup", "xp_reader_action_release_pixels"
-    page.fixed = {reader.ROOT: {"xp_epub_page_replay"}, "popup": {"refresh", "flash", "remember"}}
+    page.fixed = {"popup": {"refresh", "flash", "remember"}}
+    page.xtc = xtc.Routes.__new__(xtc.Routes)
+    page.xtc.lend, page.xtc.list, page.xtc.storage = "lend", "list", "storage"
+    page.xtc.plan, page.xtc.measure = {"valid", "record"}, "measure"
     page.published = {"store"}
     return page
 
@@ -115,7 +119,7 @@ class ReaderReplay(unittest.TestCase):
 
     def test_every_stored_call_of_the_labels_is_bound(self):
         traces = {name: [("a", [], []), ("b", [], [])] for name in
-                  (reader.ROOT, reader.ACTION + "facts", f"<{reader.ACTION}Live>::popup", "xp_reader_action_feed")}
+                  (reader.ROOT, xtc.ROOT, reader.BODY, reader.ACTION + "facts", f"<{reader.ACTION}Live>::popup", "xp_reader_action_feed")}
         traces["other"] = [("c", [], [])]  # Another module keeps its own proof.
         bound = {name: {"a", "b"} for name in traces if name != "other"}
         bound["other"] = set()
@@ -130,22 +134,32 @@ class ReaderReplay(unittest.TestCase):
         page = labels()
         out = page.outgoing
         # A live visit returns before the capture starts.
-        self.assertEqual(out(reader.ROOT, {page.detach, "actions"}, "visitor", reader.ROOT, ()),
-                         {"actions", "xp_epub_page_replay"})
-        self.assertIn(page.detach, out(reader.ROOT, {page.detach}, None, reader.ROOT, ()))
+        for root, target in ((reader.ROOT, "xp_epub_page_replay"), (xtc.ROOT, xtc.PAGE + "replay")):
+            self.assertEqual(out(reader.BODY, {page.detach, "actions"}, "visitor", root, ()), {"actions", target})
+            self.assertEqual(out(reader.BODY, {page.detach}, None, root, ()), {page.detach, target})
+            self.assertEqual(out(page.detach, {page.prepare}, None, root, ()), {page.prepare, target})
         self.assertEqual(out("xp_epub_page_replay", {"freeze"}, "visitor", reader.ROOT, ()), {"freeze", page.visit})
         self.assertEqual(out("xp_epub_page_replay", {"freeze"}, None, reader.ROOT, ()), {"freeze"})
         self.assertEqual(out(page.visit, (), "visitor", reader.ROOT, ()), {"visitor"})
         self.assertEqual(out(page.popup, (), "visitor", reader.ROOT, ()), {"refresh", "flash", "remember"})
         # The strip reads the visited page or the band of a capture.
-        for visitor, root in (("visitor", reader.ROOT), (None, page.paint), (None, page.feed)):
-            self.assertEqual(out(page.strip, (), visitor, root, ()), {"xp_epub_page_paint"})
-        for root in (reader.ROOT, reader.OPERATIONS["band"]):
-            self.assertEqual(out(page.strip, (), None, root, ()), {"xp_epub_rows_band", "xp_epub_repeat_band"})
-        # The first capture owns pixels. A later sleep picture rebuilds them.
+        epub, page_xtc = {"xp_epub_page_paint"}, xtc.PAINT
+        for visitor, root, rows in (("visitor", reader.ROOT, epub), ("visitor", xtc.ROOT, page_xtc),
+                                    (None, page.paint, epub | page_xtc), (None, page.feed, epub | page_xtc)):
+            self.assertEqual(out(page.strip, (), visitor, root, ()), rows)
+            self.assertEqual(out(page.paint, (), visitor, root, ()), rows)
+        epub = {"xp_epub_rows_band", "xp_epub_repeat_band"}
+        for root, rows in ((reader.ROOT, epub), (xtc.ROOT, xtc.BAND), (reader.OPERATIONS["band"], epub | xtc.BAND)):
+            self.assertEqual(out(page.strip, (), None, root, ()), rows)
+        # The first EPUB capture owns pixels. A later sleep picture rebuilds them.
+        # The first XTC capture opens its file for the labels.
         self.assertEqual(out(page.prepare, (), None, reader.ROOT, ()), set())
+        opened = {"xp_xtc_prepare", "xp_list_frozen_bytes"}
+        self.assertEqual(out(page.prepare, (), None, xtc.ROOT, ()), opened)
         self.assertEqual(out(page.prepare, (), None, reader.OPERATIONS["prepare"], ()),
-                         {"xp_epub_rows_prepare", "xp_epub_repeat_prepare"})
+                         {"xp_epub_rows_prepare", "xp_epub_repeat_prepare"} | opened)
+        self.assertEqual(out(page.reset, (), None, xtc.ROOT, ()), xtc.RELEASE)
+        self.assertEqual(out(page.release_pixels, (), None, xtc.ROOT, ()), {"xp_xtc_release_pixels"})
         self.assertEqual(out(page.reset, (), None, reader.ROOT, ()), {"xp_epub_rows_release", "xp_epub_repeat_release"})
         self.assertEqual(out("adopt", (), None, reader.ROOT, [dict(kind="release")]),
                          {"xp_epub_rows_release", "xp_epub_repeat_release"})
@@ -186,7 +200,12 @@ class ReaderReplay(unittest.TestCase):
         for name in (EPUB + "render", EPUB + "book_popup", EPUB + "loan_wifi_result", owners.AFTER_JOIN,
                      owners.BEFORE_SLEEP, "xp_native_sleep_capture", "unknown"):
             self.assertIsNone(reason(name))
-        # Only sleep asks for a capture that can be prepared again.
+        # Nothing is excluded for the XTC page.
+        for name in (*reader.REPLACED, EPUB + "load_book", owners.AFTER_JOIN):
+            self.assertIsNone(reason(name, target=xtc.ROOT))
+        for name in ("SerialScreenshotState writeSerialScreenshot(...)", "presentTransientPopup(...)"):
+            self.assertIsNone(reason(name, target="xp_xtc_prepare"))
+        # Only sleep asks for an EPUB capture that can be prepared again.
         for target in sorted(reader.REPEATABLE):
             self.assertEqual(reason("SerialScreenshotState writeSerialScreenshot(...)", target=target),
                              "single-screenshot")

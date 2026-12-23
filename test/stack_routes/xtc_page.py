@@ -1,10 +1,10 @@
-"""Stored replay of the XTC reader page on the linked X3 image.
+"""The XTC reader page below the shared action labels, on the linked X3 image.
 
-The renderer keeps one root for the open page. The root wraps the page of
-rust/crates/xp-ffi/src/app/epub/xtc/resident.rs with the action labels.
-Without a visitor the page copies its operands, and a labelled copy opens
-the file at once. Every callback below the root needs a linked call at its
-source line. A missing or new one stops the audit.
+The renderer keeps the root xp_xtc_replay for the open page. replay_reader.py
+follows the labels of app/epub/render/actions.rs around it. This module binds
+the page itself: app/epub/xtc/resident.rs with its rows, its file parser, the
+status mask and the error page, which is one list of app/scene/list.rs.
+Paths are relative to rust/crates/xp-ffi/src unless qualified.
 """
 
 from collections import defaultdict
@@ -13,86 +13,93 @@ from pathlib import Path
 import re
 
 from graph_inventory import reachable
-from linked import require
-from replay_reader import PAINT
+from linked import _elf_words, require
 
 GROUP = "Xtc"
-SLOT = GROUP + ".PresentationSource.replay"
+ROOT = "xp_xtc_replay"
 PAGE = "xp_ffi::app::epub::xtc::page::resident::"
-DETACHED = f"<{PAGE}Detached>::"
-ACTION = "ReaderActionPresentation::"
+ROWS = PAGE + "rows::"
+UPLOAD = ROWS + "upload"
+FEED = "xp_xtc_feed"
+LIST = "xp_ffi::app::scene::list::"
+SHOW = LIST + "show"
 ANON = "(anonymous namespace)::"
 SERVICES = "xp_ffi::xtc_owner::services::"
 PARSER = "xtc::RustXtcParser::{lambda"
-SOURCE = "xp_native_reader_source"
+OPERATIONS = {"band": "xp_xtc_band", "release": "xp_xtc_release", "prepare": "xp_xtc_prepare",
+              "releasePixels": "xp_xtc_release_pixels"}
+SLOTS = {
+    GROUP + ".PresentationSource.replay": ROOT,
+    GROUP + ".PresentationRows.paint": "xp_xtc_paint",
+    GROUP + ".DisplaySource.paint": FEED,
+    GROUP + ".DisplayPlaneSource.paint_plane": "xp_xtc_plane",
+    **{f"{GROUP}.DetachedRows.{kind}": name for kind, name in OPERATIONS.items()},
+}
+# What the labels can hold: a page, or the frozen list of the error page.
+PAINT = {"xp_xtc_paint", "xp_detached_paint"}
+BAND = {OPERATIONS["band"], "xp_list_frozen_band"}
+RELEASE = {OPERATIONS["release"], "xp_list_frozen_release"}
 # Modules that hold only code of this page and its file parser.
-OWN = ("epub/xtc/resident.rs", "/xtc_owner/mod.rs", "/xtc_owner/text.rs", "/xtc_owner/chapters.rs",
-       "/xtc_owner/resident.rs", "/book_io/xtc_reader.rs", "/bands/xtc_status.rs")
+OWN = ("epub/xtc/resident.rs", "epub/xtc/rows.rs", "epub/xtc/physical.rs", "/xtc_owner/mod.rs", "/xtc_owner/text.rs",
+       "/xtc_owner/chapters.rs", "/xtc_owner/resident.rs", "/book_io/xtc_reader.rs", "/render_resources/xtc_status.rs")
 
 
 def check_sources(root=Path(__file__).resolve().parents[2]):
-    """Pin the page owner, its parser, the status mask and the native root."""
+    """Pin the page owner, its rows, its parser and the status mask."""
     lines = Path(__file__).with_name("xtc-page.sha256").read_text().splitlines()
-    require(len(lines) == len(set(lines)) == 14, "Incomplete XTC page dependencies")
+    require(len(lines) == len(set(lines)) == 12, "Incomplete XTC page dependencies")
     for line in lines:
         digest, path = line.split()
         require(sha256((root / path).read_bytes()).hexdigest() == digest, f"Review XTC page replay: {path}")
 
 
-def native_root(functions, blocks):
-    """The function that operation 11 of xp_native_reader_source publishes."""
-    root, = (n for n in functions if n.startswith(ANON + "XtcSource::replay(") and "::{lambda" not in n)
-    ref = f'# {functions[root]["address"]} <{root}>'
+def evidence(functions, blocks, elf):
+    """The one writer of the root, and the table that a copied page adopts."""
+    ref = f'# {functions[ROOT]["address"]} <{ROOT}>'
     writers = {n: [line for line in body.splitlines() if ref in line] for n, body in blocks.items() if ref in body}
-    require(set(writers) == {SOURCE, root}, f"Review XTC page writers: {sorted(writers)}")
-    return root, writers
+    require(set(writers) == {"<xp_ffi::app::epub::xtc::Session>::publish", ROOT},
+            f"Review XTC page writers: {sorted(writers)}")
+    refs = set(re.findall(r"# (\w+) <" + ROWS + "PAGE>", blocks[PAGE + "replay"]))
+    require(len(refs) == 1, "Missing XTC page table")
+    ref, = refs
+    words = _elf_words(elf, int(ref, 16), 7)
+    expected = [int(functions[n]["address"], 16) for n in OPERATIONS.values()] + [0, 0]
+    require(words and words[:6] == expected and words[6] & 255 == 0, "Changed XTC page table")
+    return dict(writers=writers, address=ref, words=words)
 
 
 class Routes:
-    """Edges of the page, its parser services and the native labels."""
+    """Edges of the page and its parser services."""
 
-    def __init__(self, direct, frames, traces, one, bind):
-        self.direct = direct
+    def __init__(self, direct, frames, traces, blocks, one, bind):
         self.edges = defaultdict(set)
-        self.bound = defaultdict(set)
-        self.root = one(ANON + "XtcSource::replay(")
-        self.labels = one(ACTION + "replay(")
-        self.page = PAGE + "replay"
-        self.error = one("xtcError(")
-        self.show = one("prepareXtcError(")
-        self.pixels = one(ACTION + "Detached::pixels(")
-        self.prepare = one(ACTION + "Active::prepareFrame(")
-        self.popup = one(ACTION + "Active::popup(")
-        self.visit = one(ACTION + "Active::visit(")
-        rows, popup = "::_FUN(void*, unsigned char*, int, int)", "::_FUN(void*, PopupRequest const&)"
-        glyphs = "::_FUN(void*, XpGlyphTarget const&)"
-        self.paint, self.request = one(ACTION + "Active::visit(", rows), one(ACTION + "Active::visit(", popup)
-        self.live, self.copied = one(ACTION + "Active::prepareFrame(", glyphs), one(ACTION + "Detached::pixels(", glyphs)
-        self.lent = one(SOURCE + "::{lambda", rows)
-        self.list = one("ListBandPresentation::deliver(")
-        self.list_paint = one("ListBandPresentation::deliver(", rows)
-        self.list_popup = one("ListBandPresentation::deliver(", popup)
-        self.raster = one("ListBandPresentation::paintRows(")
-        self.restore = "ListBandPresentation::restorePopups()"
-        self.freeze = one(ANON + "drawPageError(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)")
-        require({self.pixels} <= direct[self.labels] and {self.prepare} <= direct[self.popup] & direct[self.visit]
-                and {self.list, self.show} <= direct[self.error] and PAGE + "error" in direct[self.page],
-                "Changed XTC page labels or error page")
+        bound = defaultdict(set)
+        page, error, lend = PAGE + "replay", ROWS + "error", ROWS + "lend"
+        self.lend, self.list = lend, LIST + "replay"
+        # Storage::prepare and freeze are inlined into the list, as into the splash.
+        require({error, lend, "xp_native_splash_adopt"} <= direct[page] and {self.list, SHOW} <= direct[error]
+                and {"<" + LIST + "Frame>::prepare", "xp_native_splash_adopt"} <= direct[self.list], "Changed XTC page or error page")
 
-        def edge(caller, target, line):
+        def edge(caller, target, line, fixed=True):
             pcs = {pc for pc, _, loc in traces[caller] if any(l.split(" ")[0].endswith(line) for l in loc)}
             require(pcs and target in frames, f"Missing {line}: {caller} -> {target}")
             bind(caller, target, line)
-            self.bound[caller] |= pcs
-            self.edges[caller].add(target)
+            bound[caller] |= pcs
+            if fixed:
+                self.edges[caller].add(target)
 
-        native = "ReaderActionPresentation.cpp:"
-        for line in ("151", "153", "157"):
-            edge(self.labels, self.page, native + line)
-        edge(self.popup, one(ANON + "refreshPopup("), native + "82")
-        edge(self.popup, one(ANON + "XtcSource::replay(", "ReaderActionLabels const&)"), native + "84")
-        for target in (self.live, self.copied, f"<{PAGE}Raster>::paint"):
-            edge(self.raster, target, "ListBandPresentation.cpp:557")
+        # The visitor of the labels. outgoing() adds it only to a visit.
+        visit = "xp_reader_action_visit"
+        edge(lend, visit, "xtc/rows.rs:233", False)
+        edge(self.list, visit, "scene/list.rs:530", False)
+        edge(error, one(ANON + "chapters(XpUiXtcLayout*"), "xtc/physical.rs:84")
+        for name in ("valid", "record"):
+            edge("xp_ui_plan_scene", PAGE + "physical::" + name, "ui_plan.rs:" + dict(valid="1558", record="1575")[name],
+                 False)
+        self.plan = {PAGE + "physical::valid", PAGE + "physical::record"}
+        self.measure = "<xp_ui::boot::view::View>::centered"
+        edge(self.measure, error + "::{closure#0}", "boot/view.rs:67", False)
+
         leaves = {n for n in frames if n.startswith(PARSER)}
         services = {n for n in frames if n.startswith(SERVICES)}
         require(len(leaves) == 9 and len(services) == 9, f"Review XTC parser services: {leaves | services}")
@@ -102,11 +109,11 @@ class Routes:
         memory = {one(resources, "::_FUN(unsigned char, unsigned int)"),
                   one(resources, "::_FUN(unsigned char, unsigned char*)")}
         for caller, calls in traces.items():
-            for pc, functions, lines in calls:
+            for pc, functions, _ in calls:
                 inner = functions[0]
                 if inner.startswith(("<xp_core::book_io::xtc_reader::Services>::", "xp_core::book_io::xtc_reader::")):
                     targets = services
-                elif caller.startswith((SERVICES, "<xp_ffi::xtc_owner::", "xp_xtc_owner_")):
+                elif inner.startswith(SERVICES) or caller.startswith((SERVICES, "<xp_ffi::xtc_owner::", "xp_xtc_owner_")):
                     targets = leaves
                 elif caller.startswith("<xp_ffi::app::home_books::Xtc"):
                     targets = {storage}
@@ -117,85 +124,33 @@ class Routes:
                 else:
                     continue
                 self.edges[caller] |= targets
-                self.bound[caller].add(pc)
+                bound[caller].add(pc)
+        self.check_calls(direct, traces, blocks, bound)
 
-    def check_calls(self, traces, blocks):
+    def check_calls(self, direct, traces, blocks, bound):
         """Reject a stored call of the page or its parser that no edge resolves."""
-        graph = {n: self.direct.get(n, set()) | self.edges.get(n, set()) for n in {*self.direct, *self.edges}}
-        # A stored replay always has a visitor or an output (PresentationSource.h).
-        # Only a first show takes the refresh in error().
-        graph[self.show] = set()
-        graph[SOURCE] = self.raster_source(graph.get(SOURCE, ()))
-        for caller in sorted(reachable(graph, {self.page, DETACHED + "prepare", DETACHED + "band"})):
-            if caller == PAGE + "error":
-                continue
+        graph = {n: direct.get(n, set()) | self.edges.get(n, set()) for n in {*direct, *self.edges}}
+        for caller in sorted(reachable(graph, {PAGE + "replay", *SLOTS.values()} - {ROOT})):
+            if caller == SHOW:
+                continue  # Only a first show. A stored replay has a visitor or an output.
             missing = {pc for pc, _, lines in traces.get(caller, ()) if any(p in lines[0] for p in OWN)}
-            missing -= self.bound[caller]
+            missing -= bound[caller]
             # An outlined sequence returns through t0.
             missing = {pc for pc in missing if not re.search(rf"^{pc}:.*\sjr\s+t0$", blocks[caller], re.M)}
             require(not missing, f"Unbound call in the XTC page: {caller} {sorted(missing)}")
 
-    def raster_source(self, children):
-        """page.rs reaches only operation 12, a lent raster, and 13, a detached copy."""
-        return {n for n in children if n.startswith((
-            "ListBandPresentation::prepareRaster(", "std::unique_ptr<ListBandPresentation", "DetachedRows::reset("))}
-
-    def operations(self, one):
-        """The stored tables of a copy: the Rust page, then the labels around it."""
-        names = dict(prepare="prepare", band="band", release="release", releasePixels="release_pixels")
-        page = {kind: DETACHED + name for kind, name in names.items()}
-        # ReaderActionPresentation.cpp: once.release, once.planBytes, twice.releasePixels.
-        drop, pixels = (one(self.labels.partition("(")[0] + "(", "{lambda(void*)#%d}::_FUN(void*)" % i) for i in (1, 3))
-        require("DetachedRows::reset()" in self.direct[drop], "Changed XTC label release")
-        return page, dict(prepare=self.pixels, band=one(ACTION + "Detached::band("), release=drop, releasePixels=pixels)
-
-    def nested(self, tails):
-        """Rows of the page itself. The labels read them from inside their own frame."""
-        def inner(n):
-            children = self.direct[n] | self.edges[n]
-            if n == self.list_paint:
-                children = children - {self.restore}  # drawPageError has no replay receipt.
-            return children - {self.live, self.copied}
-        return {n: tails(n, inner) for n in (self.lent, self.list_paint)}
-
-    def outgoing(self, n, children, visitor, sites):
-        """Return the callees of n while the XTC page is the stored source."""
-        children = set(children) | self.edges.get(n, set())
-        if n == self.labels:
-            return children - {self.pixels} if visitor else children
-        if n == SOURCE:
-            return self.raster_source(children) | ({self.visit} if visitor else set())
-        if n == self.visit:
-            return children | {visitor}
-        if n == self.error:
-            return children - {self.show}  # Only a first show has no visitor and no output.
+    def outgoing(self, n, children, visit):
+        """Callees of n below the stored page. visit is the label visitor, or None for a copy."""
+        if n == ROWS + "error":
+            return children - {SHOW}
+        if n == self.lend:
+            return children | {visit} if visit else children
+        if n == PAGE + "replay":
+            return children - ({"xp_native_splash_adopt"} if visit else {self.lend})
         if n == self.list:
-            # The error page has no receipt, so no saved popup.
-            children.discard(self.restore)
-            if visitor:
-                children = {c for c in children if not c.startswith("ListBandPresentation::releaseDetachedRows(")}
-                children.add(self.visit)
-            return children
-        if n == self.raster:
-            return children - {f"<{PAGE}Raster>::paint"}  # Only the inner frame of nested().
-        if visitor and n == visitor and self.list_popup in children:
-            children = children - {self.list_popup} | {self.request}
-        for site in sites:
-            if site["kind"] == PAINT:
-                children |= {self.lent, self.list_paint} if n.startswith(ACTION) else {self.paint}
-            elif site["mode"] == "detached" and (n.startswith(ACTION) or n == "DetachedRows::reset()"):
-                name = dict(prepare="prepare", band="band", release="release", releasePixels="release_pixels").get(site["kind"])
-                if name:  # The page has no plan size.
-                    children.add(DETACHED + name)
+            return children - {"xp_native_splash_adopt"} | {visit} if visit else children
+        if n == "xp_ui_plan_scene":
+            return self.plan
+        if n == self.measure:
+            return children | {ROWS + "error::{closure#0}"}
         return children
-
-
-def budgets(report, limits):
-    """The deepest route per task and stored slot, and those above a limit."""
-    names = {name: slot for table in report["slots"].values() for slot, name in table.items()}
-    lines = []
-    for key, row in sorted(report["maxima"].items()):
-        task, _, name = key.partition("/")
-        lines.append((f"xtc-page/{task}/{names[name]}", row["total"], limits[task]))
-    require(any(line[0].endswith(SLOT) for line in lines), "No task route for the XTC page")
-    return lines, [line for line in lines if line[1] > line[2]]

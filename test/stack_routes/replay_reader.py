@@ -1,9 +1,10 @@
-"""X3 continuations of the EPUB page and the action labels above it.
+"""X3 continuations of a reader page and the action labels above it.
 
-app/epub/render.rs stores one root for the open reader. It lends the page
-of app/epub/render/pages.rs and paints the committed action labels over it
-(app/epub/render/actions.rs). Charge that whole chain wherever a stored
-replay is called. Paths are relative to rust/crates/xp-ffi/src/app unless
+app/epub/render.rs stores one root for the open EPUB reader. It lends the
+page of app/epub/render/pages.rs and paints the committed action labels over
+it (app/epub/render/actions.rs). The XTC reader stores its own root over the
+same labels (xtc_page.py). Charge that whole chain wherever a stored replay
+is called. Paths are relative to rust/crates/xp-ffi/src/app unless
 qualified.
 """
 
@@ -15,17 +16,19 @@ import re
 
 from graph_inventory import reachable
 from linked import _elf_words, require
+import xtc_page as xtc
 
 ANON = "(anonymous namespace)::"
 ROOT = "xp_epub_reader_replay"
 ACTION = "xp_ffi::app::epub::render::actions::"
+BODY = ACTION + "replay"  # Both roots end here.
 PAGE = "ReaderAction.page"
 OPTION_VISIT = "xp_option_visit"  # option_popup/rows.rs: submit.
 POPUP = "PresentationRows.popup"
 REPLAY = "PresentationSource.replay"
 PAINT = "PresentationRows.paint"
 GROUPS = ("EpubPage", "EpubOnce", "EpubShared", "EpubRepeat",
-          "ReaderAction", "ReaderActionOnce", "ReaderActionRepeat")
+          "ReaderAction", "ReaderActionOnce", "ReaderActionRepeat", xtc.GROUP)
 SLOTS = {
     "EpubPage.PresentationSource.replay": ROOT,
     "EpubPage.ReaderAction.page": "xp_epub_page_replay",
@@ -51,6 +54,7 @@ SLOTS = {
     "ReaderActionRepeat.DetachedRows.prepare": "xp_reader_action_prepare",
     "ReaderActionRepeat.DetachedRows.releasePixels": "xp_reader_action_release_pixels",
     "ReaderActionRepeat.DetachedRows.planBytes": "xp_reader_action_bytes",
+    **xtc.SLOTS,
 }
 TABLES = {
     "ONCE": ("xp_epub_rows_band", "xp_epub_rows_release", None, None),
@@ -66,14 +70,28 @@ LABELS = {
 }
 OUTER = {name for names in LABELS.values() for name in names if name}
 INNER = {name for names in TABLES.values() for name in names if name}
-DETACHED = OUTER | INNER
+DETACHED = OUTER | INNER | set(xtc.OPERATIONS.values())
 # Only a repeatable capture installs these. Each ONCE owns the others.
-REPEATABLE = DETACHED - set(TABLES["ONCE"]) - set(LABELS["ONCE"])
+# The XTC page has one table for both.
+REPEATABLE = (OUTER | INNER) - set(TABLES["ONCE"]) - set(LABELS["ONCE"])
 # The label operations a stored table can call through DetachedRows.
 OPERATIONS = {"band": "xp_reader_action_band", "release": "xp_reader_action_release",
               "prepare": "xp_reader_action_prepare", "releasePixels": "xp_reader_action_release_pixels"}
 
 IDENTITY = "HalFile::sourceIdentity()"
+
+
+# The page of each stored root, and the rows it lends or gives away.
+EPUB_ROOTS = {ROOT, "xp_epub_page_replay", "xp_epub_page_paint"} | INNER
+EPUB_ROWS = dict(page={"xp_epub_page_replay"}, paint={"xp_epub_page_paint"}, first=set(),
+                 band={"xp_epub_rows_band", "xp_epub_repeat_band"},
+                 prepare={"xp_epub_rows_prepare", "xp_epub_repeat_prepare"},
+                 release={"xp_epub_rows_release", "xp_epub_repeat_release"},
+                 releasePixels={"xp_epub_rows_release_pixels", "xp_epub_repeat_release_pixels"})
+XTC_ROWS = dict(page={xtc.PAGE + "replay"}, paint=xtc.PAINT, first={xtc.OPERATIONS["prepare"], "xp_list_frozen_bytes"}, band=xtc.BAND,
+                prepare={xtc.OPERATIONS["prepare"], "xp_list_frozen_bytes"}, release=xtc.RELEASE,
+                releasePixels={xtc.OPERATIONS["releasePixels"]})
+PAGES = ("xp_epub_page_replay", xtc.PAGE + "replay")
 
 
 def identity_tail(direct, physical, frames):
@@ -172,7 +190,8 @@ class Reader:
         self.list_action = one("ListBandPresentation::deliver(", "::_FUN(void*, PopupRequest const&)")
         self.raster = one("ListBandPresentation::paintRows(")
         self.capture = one(ANON + "EpubPageRows::capture(")
-        require({self.detach, "xp_epub_page_actions"} <= direct[ROOT] and self.prepare in direct[self.detach]
+        require({BODY, "xp_epub_page_actions"} <= direct[ROOT] and BODY in direct[xtc.ROOT]
+                and self.detach in direct[BODY] and self.prepare in direct[self.detach]
                 and self.popup in direct[self.request], "Changed reader action labels")
 
         leaf = {r["field"]: r["function"] for r in
@@ -199,31 +218,44 @@ class Reader:
                 self.fixed[caller].add(target)
 
         call(self.capture, ROOT, "RustEpubResources.cpp:573")
-        for line in ("694", "703"):  # A live visit, then a page without labels.
-            call(ROOT, "xp_epub_page_replay", actions + line)
-        call(self.detach, "xp_epub_page_replay", actions + "724")
-        call(self.popup, refresh, actions + "592")
-        call(self.popup, min(flash), actions + "595")
-        call(self.popup, remember, actions + "596")
+        # The page and its rows depend on the stored root, so outgoing() selects these targets.
+        for page in PAGES:
+            for line in ("700", "709"):  # A live visit, then a page without labels.
+                call(BODY, page, actions + line, False)
+            call(self.detach, page, actions + "730", False)
+        call(self.popup, refresh, actions + "598")
+        call(self.popup, min(flash), actions + "601")
+        for target in (remember, xtc.ROWS + "remember"):
+            call(self.popup, target, actions + "602")
         call(frame, source, physical + "48")
         call(self.install, source, physical + "48")
         for caller in (self.install, self.feed, self.new):
             call(caller, query, physical + "37")
-        call(label_facts, facts, actions + "286")
-        for line in ("643", "651"):
+        call(label_facts, facts, actions + "292")
+        for line in ("649", "657"):
             call(self.prepare, turn, actions + line)
-        # The page depends on the visit, so outgoing() selects these targets.
-        call(self.visit, self.paint, actions + "751", False)
-        call(self.paint, "xp_epub_page_paint", actions + "152")
-        call(self.strip, "xp_epub_page_paint", actions + "152", False)
-        call(self.strip, "xp_epub_rows_band", actions + "157", False)
-        call(self.prepare, "xp_epub_repeat_prepare", actions + "114", False)
-        # Both page tables that a label can cover have no plan size (tables()).
+        call(self.visit, self.paint, actions + "757", False)
+        for target in ("xp_epub_page_paint", *sorted(xtc.PAINT)):
+            call(self.paint, target, actions + "158", False)
+            call(self.strip, target, actions + "158", False)
+        for target in ("xp_epub_rows_band", *sorted(xtc.BAND)):
+            call(self.strip, target, actions + "163", False)
+        for target in ("xp_epub_repeat_prepare", xtc.OPERATIONS["prepare"]):
+            call(self.prepare, target, actions + "120", False)
+        # The page tables that a label can cover have no plan size (tables(),
+        # xtc_page.py). Only the list of the XTC error page has one.
         require(all(names[4:] in ((), (None, None)) for names in TABLES.values()), "Unknown page plan size")
-        call(self.prepare, "xp_reader_action_bytes", actions + "123", False)
-        call(self.release_pixels, "xp_epub_repeat_release_pixels", actions + "127", False)
-        call(self.reset, "xp_epub_repeat_release", actions + "132", False)
+        for target in ("xp_reader_action_bytes", "xp_list_frozen_bytes"):
+            call(self.prepare, target, actions + "129", False)
+        for target in ("xp_epub_repeat_release_pixels", xtc.OPERATIONS["releasePixels"]):
+            call(self.release_pixels, target, actions + "133", False)
+        for target in ("xp_epub_repeat_release", *sorted(xtc.RELEASE)):
+            call(self.reset, target, actions + "138", False)
         self.check_calls(traces, bound)
+        self.xtc = xtc.Routes(direct, functions, traces, blocks, one, bind)
+        self.evidence["Xtc"] = xtc.evidence(functions, blocks, elf)
+        for caller, targets in self.xtc.edges.items():
+            self.fixed[caller] |= targets
 
         self.published = published(direct, blocks, set(SLOTS.values()) | {self.visit, remember})
         self.prepares = {"xp_epub_rows_prepare", "xp_epub_repeat_prepare", OPERATIONS["prepare"]}
@@ -233,7 +265,7 @@ class Reader:
     def check_calls(traces, bound):
         """Reject a stored call in the labels that no line above resolves."""
         for caller, calls in traces.items():
-            if caller == ROOT or ACTION in caller or caller.startswith("xp_reader_action_"):
+            if caller in (ROOT, xtc.ROOT) or ACTION in caller or caller.startswith("xp_reader_action_"):
                 missing = {pc for pc, _, _ in calls} - bound[caller]
                 require(not missing, f"Unbound call in the reader action labels: {caller} {sorted(missing)}")
 
@@ -241,34 +273,50 @@ class Reader:
     def shows_popup(visitor):
         return visitor == OPTION_VISIT or visitor.startswith(ANON + "drawSourcePopup(")
 
+    @staticmethod
+    def rows(root):
+        """The page behind a stored root. The label tables can hold either page."""
+        if root in EPUB_ROOTS:
+            return EPUB_ROWS
+        if root in xtc.SLOTS.values():
+            return XTC_ROWS
+        return {name: EPUB_ROWS[name] | XTC_ROWS[name] for name in EPUB_ROWS}
+
     def outgoing(self, n, children, visitor, root, sites):
-        """Return the callees of n while the EPUB page is the stored source."""
+        """Return the callees of n while a reader page is the stored source."""
         children = set(children) | self.fixed.get(n, set())
         if n == "xp_native_reader_source":
             return self.published
-        if n == ROOT:
-            # actions.rs:681-698 returns from a live visit before the capture.
-            return children - {self.detach} if visitor else children
+        rows = self.rows(root)
+        if n == BODY:
+            # actions.rs:687-704 returns from a live visit before the capture.
+            return (children - {self.detach} if visitor else children) | rows["page"]
+        if n == self.detach:
+            return children | rows["page"]
         if n == "xp_epub_page_replay":
             # pages.rs calls the visitor or the detach helper, never both.
             return children | ({self.visit} if visitor else set())
+        if root not in EPUB_ROOTS:
+            children = self.xtc.outgoing(n, children, self.visit if visitor else None)
         if n == self.visit:
             return children | {visitor}
         if n == self.request and visitor == OPTION_VISIT:
-            return set()  # actions.rs:550 refuses every option dialog.
+            return set()  # actions.rs:556 refuses every option dialog.
+        if n == self.paint:
+            return children | rows["paint"]
         if n == self.strip:
             # Only a capture without a visitor lends detached rows.
             live = visitor or root in (self.paint, self.request, self.feed)
-            return children | ({"xp_epub_page_paint"} if live else {"xp_epub_rows_band", "xp_epub_repeat_band"})
+            return children | rows["paint" if live else "band"]
         if n == self.prepare:
-            # A new capture already holds its strip. Only a later sleep
+            # A new EPUB capture already holds its strip. Only a later sleep
             # picture prepares it again (pages.rs PageRows and Repeated).
-            return children | ({"xp_epub_rows_prepare", "xp_epub_repeat_prepare"}
-                               if root == OPERATIONS["prepare"] else set())
+            # A new XTC capture opens the file here.
+            return children | (rows["prepare"] if root == OPERATIONS["prepare"] else rows["first"])
         if n == self.reset:
-            return children | {"xp_epub_rows_release", "xp_epub_repeat_release"}
+            return children | rows["release"]
         if n == self.release_pixels:
-            return children | {"xp_epub_rows_release_pixels", "xp_epub_repeat_release_pixels"}
+            return children | rows["releasePixels"]
         # The native list frame has no part in these labels.
         require(n != self.raster, f"Unresolved list raster in the EPUB page under {visitor or root}")
         if visitor and n == visitor:
@@ -279,7 +327,7 @@ class Reader:
             if site["kind"] == PAINT:
                 children.add(self.paint)
             elif site["kind"] == "release":
-                children.update(("xp_epub_rows_release", "xp_epub_repeat_release"))
+                children |= rows["release"]
         return children
 
 

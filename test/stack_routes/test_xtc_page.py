@@ -1,102 +1,97 @@
-"""Guard the stored replay of the XTC reader page."""
+"""Guard the XTC reader page below the shared action labels."""
 
 from collections import defaultdict
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from linked import ConfigError
-from replay_reader import PAINT
+import replay_owners as owners
 import xtc_page as page
 
-ROWS = "::_FUN(void*, unsigned char*, int, int)"
+ROWS = page.ROWS
 
 
 def routes():
-    """A page with short names. Only outgoing() and check_calls() read them."""
     r = page.Routes.__new__(page.Routes)
-    names = ("labels", "page", "error", "show", "pixels", "prepare", "popup", "visit", "paint", "request", "live",
-             "copied", "lent", "list", "list_paint", "list_popup", "raster", "freeze")
-    for name in names:
-        setattr(r, name, name)
-    r.labels, r.live, r.copied = page.ACTION + "replay(", page.ACTION + "live", page.ACTION + "copied"
-    r.page, r.restore = page.PAGE + "replay", "ListBandPresentation::restorePopups()"
-    r.edges, r.bound, r.direct = defaultdict(set), defaultdict(set), defaultdict(set)
+    r.edges = defaultdict(set)
+    r.lend, r.list = ROWS + "lend", page.LIST + "replay"
+    r.plan, r.measure = {"valid", "record"}, "measure"
     return r
 
 
 class XtcPage(unittest.TestCase):
     def test_a_visit_and_a_copy_take_different_arms(self):
-        r = routes()
-        r.edges[r.labels] = {r.page}
-        self.assertEqual(r.outgoing(r.labels, {r.pixels}, "visitor", ()), {r.page})
-        self.assertEqual(r.outgoing(r.labels, {r.pixels}, None, ()), {r.page, r.pixels})
-        release = "ListBandPresentation::releaseDetachedRows(x)"
-        self.assertEqual(r.outgoing(r.list, {r.restore, release}, "visitor", ()), {r.visit})
-        self.assertEqual(r.outgoing(r.list, {r.restore, release}, None, ()), {release})
-        self.assertEqual(r.outgoing(r.visit, {"x"}, "visitor", ()), {"x", "visitor"})
-        self.assertEqual(r.outgoing(r.error, {r.show, r.list}, None, ()), {r.list})
-
-    def test_only_two_operations_of_the_shared_source(self):
-        r = routes()
-        raster = "ListBandPresentation::prepareRaster(x)"
-        children = {raster, "DetachedRows::reset()", "viewer::source(x)", "GfxRenderer::publishPresentation(x)"}
-        self.assertEqual(r.outgoing(page.SOURCE, children, "visitor", ()), {raster, "DetachedRows::reset()", r.visit})
-        self.assertEqual(r.outgoing(page.SOURCE, children, None, ()), {raster, "DetachedRows::reset()"})
-
-    def test_stored_rows_and_copies(self):
-        r = routes()
-        paint, prepare = dict(kind=PAINT, mode="paint"), dict(kind="prepare", mode="detached")
-        self.assertEqual(r.outgoing("visitor", {r.list_popup}, "visitor", (paint,)), {r.request, r.paint})
-        self.assertEqual(r.outgoing(r.live, set(), "visitor", (paint,)), {r.lent, r.list_paint})
-        self.assertEqual(r.outgoing(page.ACTION + "pixels", set(), None, (prepare,)), {page.DETACHED + "prepare"})
-        self.assertEqual(r.outgoing("other", set(), None, (prepare,)), set())
-        # The labels read the page from inside their own frame. Each level has its own paint.
-        inner = f"<{page.PAGE}Raster>::paint"
-        r.edges[r.raster] = {r.live, r.copied, inner}
-        self.assertEqual(r.outgoing(r.raster, set(), None, ()), {r.live, r.copied})
-        nested = r.nested(lambda n, outgoing: outgoing(r.raster))
-        self.assertEqual(nested, {r.lent: {inner}, r.list_paint: {inner}})
+        out = routes().outgoing
+        body, error, lend, rows = page.PAGE + "replay", ROWS + "error", ROWS + "lend", page.LIST + "replay"
+        adopt = "xp_native_splash_adopt"
+        # A visit opens the page and lends rows. A copy gives its operands away.
+        self.assertEqual(out(body, {error, lend, adopt}, "visit"), {error, lend})
+        self.assertEqual(out(body, {error, lend, adopt}, None), {error, adopt})
+        self.assertEqual(out(lend, {"strip"}, "visit"), {"strip", "visit"})
+        self.assertEqual(out(lend, {"strip"}, None), {"strip"})
+        self.assertEqual(out(rows, {"prepare", adopt}, "visit"), {"prepare", "visit"})
+        self.assertEqual(out(rows, {"prepare", adopt}, None), {"prepare", adopt})
+        # A stored replay never shows the error page. Its one label has its own recorder.
+        self.assertEqual(out(error, {page.SHOW, rows}, None), {rows})
+        self.assertEqual(out("xp_ui_plan_scene", {"other"}, None), {"valid", "record"})
+        self.assertEqual(out("measure", {"text"}, None), {"text", error + "::{closure#0}"})
+        self.assertEqual(out("other", {"x"}, "visit"), {"x"})
 
     def test_an_unbound_call_stops_the_audit(self):
         r = routes()
         reader = "xp_xtc_owner_open"
-        r.direct.update({r.page: {reader}, reader: {"OUTLINED_FUNCTION_1", "other"}})
+        direct = {page.PAGE + "replay": {reader, page.SHOW}, reader: {"OUTLINED_FUNCTION_1", "other"}}
         at = lambda pc, line: (pc, ["f"], [line])
         traces = {reader: [at("10", "src/xtc_owner/mod.rs:60")], "other": [at("20", "src/font.rs:1")],
-                  "OUTLINED_FUNCTION_1": [at("30", "src/xtc_owner/text.rs:?")]}
+                  "OUTLINED_FUNCTION_1": [at("30", "src/xtc_owner/text.rs:?")],
+                  page.SHOW: [at("40", "app/epub/xtc/rows.rs:1")]}
         blocks = {"OUTLINED_FUNCTION_1": "30:\t8282 jr\tt0", reader: "10:\t9782 jalr\ta5"}
+        bound = defaultdict(set)
         with self.assertRaisesRegex(ConfigError, "Unbound call.*xp_xtc_owner_open"):
-            r.check_calls(traces, blocks)
-        r.bound[reader].add("10")
-        r.check_calls(traces, blocks)
+            r.check_calls(direct, traces, blocks, bound)
+        bound[reader].add("10")
+        r.check_calls(direct, traces, blocks, bound)
         blocks["OUTLINED_FUNCTION_1"] = "30:\t8782 jr\ta5"
         with self.assertRaisesRegex(ConfigError, "Unbound call.*OUTLINED"):
-            r.check_calls(traces, blocks)
+            r.check_calls(direct, traces, blocks, bound)
 
-    def test_one_native_writer(self):
-        root = page.ANON + "XtcSource::replay(void*)"
-        functions = {root: dict(address="42")}
-        blocks = {root: f"# 42 <{root}>", page.SOURCE: f"# 42 <{root}>"}
-        self.assertEqual(page.native_root(functions, blocks)[0], root)
-        blocks["other"] = blocks[root]
-        with self.assertRaisesRegex(ConfigError, "Review XTC page writers"):
-            page.native_root(functions, blocks)
+    def test_one_writer_and_one_table(self):
+        names = [page.ROOT, *page.OPERATIONS.values()]
+        functions = {n: dict(address=f"{0x42000000 + 16 * i:x}") for i, n in enumerate(names)}
+        address = [int(functions[n]["address"], 16) for n in page.OPERATIONS.values()]
+        root = f'addi # {functions[page.ROOT]["address"]} <{page.ROOT}>\n'
+        blocks = {"<xp_ffi::app::epub::xtc::Session>::publish": root, page.ROOT: root,
+                  page.PAGE + "replay": f"addi # 3c000000 <{ROWS}PAGE>\n"}
+        words = address + [0, 0, 0]
+        with patch.object(page, "_elf_words", lambda elf, at, count: words):
+            self.assertEqual(page.evidence(functions, blocks, b"")["words"], words)
+            for i in range(7):
+                original, words[i] = words[i], 1
+                with self.subTest(word=i), self.assertRaisesRegex(ConfigError, "Changed XTC page table"):
+                    page.evidence(functions, blocks, b"")
+                words[i] = original
+            with self.assertRaisesRegex(ConfigError, "Review XTC page writers"):
+                page.evidence(functions, dict(blocks, other=root), b"")
+            with self.assertRaisesRegex(ConfigError, "Missing XTC page table"):
+                page.evidence(functions, {**blocks, page.PAGE + "replay": ""}, b"")
 
-    def test_sources_are_pinned(self):
-        page.check_sources()
-        with tempfile.TemporaryDirectory() as empty, self.assertRaises(OSError):
-            page.check_sources(Path(empty))
-
-    def test_limits(self):
-        report = dict(slots={"replay": {page.SLOT: "root"}}, maxima={"loop/root": dict(total=8513)})
-        lines, bad = page.budgets(report, dict(loop=8512))
-        self.assertEqual((lines, bad), ([("xtc-page/loop/" + page.SLOT, 8513, 8512)],) * 2)
-        report["maxima"]["loop/root"]["total"] = 8512
-        self.assertEqual(page.budgets(report, dict(loop=8512))[1], [])
-        report["maxima"] = {}
-        with self.assertRaisesRegex(ConfigError, "No task route"):
-            page.budgets(report, dict(loop=8512))
+    def test_every_premise_is_pinned(self):
+        manifest = Path(page.__file__).with_name("xtc-page.sha256")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = [root / line.split()[1] for line in manifest.read_text().splitlines()]
+            for file in files:
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes((owners.ROOT / file.relative_to(root)).read_bytes())
+            page.check_sources(root)
+            for file in files:
+                original = file.read_bytes()
+                file.write_bytes(original + b"// changed\n")
+                with self.subTest(file=file.name), self.assertRaisesRegex(ConfigError, "Review XTC page replay"):
+                    page.check_sources(root)
+                file.write_bytes(original)
 
 
 if __name__ == "__main__":

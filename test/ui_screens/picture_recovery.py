@@ -19,6 +19,7 @@ No device, account or public network is used. Use the ui_oracle build.
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,7 +29,6 @@ from pathlib import Path
 
 import capture
 import fixtures
-from core_set import tool
 
 # format: (page of test_mixed_images.epub, name in the decoder's log line)
 FORMATS = {'jpeg': (1, 'JPEG'), 'png': (2, 'PNG'), 'gif': (2, 'GIF')}
@@ -44,6 +44,11 @@ WRITE = '<xp_ffi::page_render::images::resident::recovery::Output>::write'
 # Instructions that can move to another address.
 MOVABLE = {'addi', 'sw', 'mv', 'li'}
 READBACK = 'Cache stream started: readback'
+
+
+def tool(name):
+    name = 'riscv32-esp-elf-' + name
+    return shutil.which(name) or str(Path.home() / '.platformio/packages/toolchain-riscv32-esp/bin' / name)
 
 
 def gif_picture(files, interlaced=False):
@@ -312,12 +317,15 @@ def main():
             print('FAIL' if bad else 'PASS', kind, machine, *bad, sep=' | ', flush=True)
         for (kind, machine, mode, seeded), future in lost.items():
             bad = judge(kind, mode, plain[kind, machine].result(), future.result())
-            # The seeded fault must show in the picture, not only in the log.
-            passed = any('select differs' in line for line in bad) if seeded else not bad
+            if seeded:
+                # The fault must show in the picture, not only in the log.
+                passed = any('select differs' in line for line in bad)
+                note = 'seeded fault rejected' if passed else 'the seeded run shows no wrong picture'
+            else:
+                passed, note = not bad, 'recovered' if not bad else 'not recovered'
             failed += not passed
-            print('PASS' if passed else 'FAIL', kind, machine, mode,
-                  'seeded fault rejected' if seeded and passed else 'seeded fault accepted' if seeded else '',
-                  *([] if passed else bad), sep=' | ', flush=True)
+            print('PASS' if passed else 'FAIL', kind, machine, mode, note, *([] if passed else bad),
+                  sep=' | ', flush=True)
     return 1 if failed else 0
 
 

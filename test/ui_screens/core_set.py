@@ -58,8 +58,12 @@ def digest(value):
 
 
 def definitions(declared):
-    """Digest of each group's settings and screens. A recording with another digest is old."""
-    return {g['id']: digest([declared['settings'], g]) for g in declared['groups']}
+    """Digest of each group's settings and screens. A recording with another digest is old.
+
+    `awake` only tells capture.py how long to wait before the first step, so it does not count.
+    """
+    return {g['id']: digest([declared['settings'], {k: v for k, v in g.items() if k != 'awake'}])
+            for g in declared['groups']}
 
 
 def matrix(index, declared):

@@ -68,6 +68,12 @@ class CheckedInSet(unittest.TestCase):
         changed = copy.deepcopy(self.suite)
         next(g for g in changed['groups'] if g['id'] == 'files')['screens'][0]['steps'] = ['press:up']
         self.problem('case matrix changed: files', declared=changed)
+        # Only the wait before the first step depends on this mark, so old recordings stay valid.
+        waits = copy.deepcopy(self.suite)
+        for group in waits['groups']:
+            if not group.pop('awake', False):
+                group['awake'] = True
+        self.assertEqual(core_set.problems(self.core, self.index, declared=waits), [])
         added = copy.deepcopy(self.suite)
         added['groups'].append(dict(added['groups'][0], id='new-screen'))
         index = dict(self.index, **{'new-screen': {'x3-o0-d0-new-screen', 'x4-o0-d0-new-screen'}})

@@ -198,6 +198,14 @@ class DeviceControl:
             self._check_event(event)
         return batch
 
+    def _resume(self, sent):
+        """Keep reading where the last batch ended.
+
+        A crash logged between two commands lies before the new command's own
+        position; starting there would skip it."""
+        after = sent["after"]
+        return after if self.cursor is None else min(self.cursor, after)
+
     def _exchange(self, command, request_id, expected, timeout):
         with self.operation(timeout):
             self.claim()
@@ -208,11 +216,13 @@ class DeviceControl:
             }
             sent = self.api("/command", {"command": command})
             self.last_command.update(command_id=sent["command_id"], stage="written")
-            cursor = sent["after"]
+            cursor = self._resume(sent)
             while True:
                 batch = self.events(cursor)
                 cursor = batch["cursor"]
                 for event in batch["events"]:
+                    if event["seq"] <= sent["after"]:
+                        continue  # Checked for a crash, but not a reply to this command.
                     if event["type"] != "control" or event["id"] != request_id:
                         continue
                     self.last_command["stage"] = event["event"].lower()
@@ -322,6 +332,7 @@ class DeviceControl:
         result = self.api("/serial/" + action, {})
         self.boot = None
         self.last_state = None
+        self.cursor = None  # The requested disconnect is not a fault.
         self._synced = False
         if action == "reconnect":
             while result["state"] != "connected":
@@ -343,7 +354,7 @@ class DeviceControl:
             "command_id": sent["command_id"],
             "stage": "written",
         }
-        cursor = sent["after"]
+        cursor = self._resume(sent)
         while True:
             batch = self.events(cursor)
             cursor = batch["cursor"]

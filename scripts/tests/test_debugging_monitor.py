@@ -280,6 +280,21 @@ class SessionTests(SessionFixture):
         self.wait_for(lambda: self.session.status()["state"] == "disconnected")
         self.assertEqual(self.events("screenshot"), [])
 
+    def test_transfer_error_and_disconnected_state_are_published_together(self):
+        publish = self.session._publish
+
+        def slow_publish(kind, **fields):
+            event = publish(kind, **fields)
+            if kind == "screenshot_error":
+                time.sleep(0.1)  # Hold open the gap a loaded host can produce.
+            return event
+
+        self.session._publish = slow_publish
+        self.session.request("command", "SCREENSHOT")
+        self.ports[-1].incoming.put(b"SCREENSHOT_META:1:8:2:1:0:0\nSCREENSHOT_START:3\n")
+        self.wait_for(lambda: bool(self.events("screenshot_error")))
+        self.assertEqual(self.session.status()["state"], "disconnected")
+
     def test_commands_are_serialized_and_immediate_response_is_not_lost(self):
         self.ports[-1].on_write = lambda _data: self.ports[-1].incoming.put(b"ack\n")
         from concurrent.futures import ThreadPoolExecutor

@@ -249,6 +249,23 @@ class CliTests(monitor_tests.SessionFixture):
         self.assertFalse(any(b"CANCEL" in p for p in self.ports[-1].writes))
         self.assertFalse(self.session.status()["control_claimed"])
 
+    def test_crash_logged_between_two_commands_stops_the_next_one(self):
+        device = DeviceControl(f"http://127.0.0.1:{self.server.server_port}")
+        events = device.events
+
+        def crash_after_reply(cursor, wait=1):
+            batch = events(cursor, wait)
+            if any(e.get("event") == "INPUT_DONE" for e in batch["events"]):
+                self.ports[-1].incoming.put(b"abort() was called at PC 0x1234\n")
+                self.wait_for(lambda: self.session.read_events(batch["cursor"])["events"])
+            return batch
+
+        with device, patch.object(device, "events", side_effect=crash_after_reply):
+            device.press("confirm")
+            with self.assertRaises(ControlError) as failure:
+                device.state()
+        self.assertEqual(failure.exception.code, 6)
+
     def test_parse_entire_batch_before_mutation_and_reject_multiline_send(self):
         self.cli("run", "-", stdin="press confirm\npress power\n", expected=2)
         self.cli("send", "STATE 1\n", expected=2)

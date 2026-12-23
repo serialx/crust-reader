@@ -475,13 +475,17 @@ class DeviceSession:
                             raise OSError("Screenshot transfer timed out")
                         self._fail_screenshot("Screenshot timed out")
                 except OSError as exc:
-                    self._disconnect()
-                    self._set_state("disconnected", str(exc))
+                    # A client woken by the transfer error must not still read
+                    # "connected": publish the error and the state together.
+                    with self.condition:
+                        self._disconnect()
+                        self._set_state("disconnected", str(exc))
                     retry_at = time.monotonic() + 1
         finally:
             self.stopped.set()
-            self._disconnect()
-            self._set_state("stopped")
+            with self.condition:
+                self._disconnect()
+                self._set_state("stopped")
             while not self.jobs.empty():
                 future, *_ = self.jobs.get_nowait()
                 if future.set_running_or_notify_cancel():

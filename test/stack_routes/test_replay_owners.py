@@ -49,7 +49,7 @@ class ReplayOwnership(unittest.TestCase):
     def test_only_detached_toast_counts_and_keeps_nested_work(self):
         # Two different replay owners share a nested callback. Excluding
         # one must also remove its cost from the nested callback maximum.
-        toast = "xp_ffi::plugin::drain::replay"
+        toast = owners.TOAST
         paths = {toast: [("loop", (owners.AFTER_JOIN, toast)), ("loop", (owners.BEFORE_SLEEP, toast))]}
         sites = {toast: [dict(kind=replay.REPLAY, mode=m, pc=m) for m in ("visit", "capture")]}
         slots = {replay.REPLAY: {"reader": "xp_qr_replay", "boot": "xp_splash_replay"}}
@@ -73,13 +73,27 @@ class ReplayOwnership(unittest.TestCase):
         ]:
             self.assertEqual(owners.exclusion((n,), "visit", "xp_qr_replay"), reason)
         self.assertIsNone(owners.exclusion(("xp_native_restore_navigation",), "visit", "xp_splash_replay"))
-        option = "ReaderOptionAccess::request(...)"
+        option = owners.OPTION
         text = (owners.TEXT, owners.TEXT_POPUP, option)
         self.assertIsNone(owners.exclusion(text, "visit", "xp_text_settings_replay"))
         self.assertEqual(owners.exclusion(text, "visit", "xp_qr_replay"), "text-option-receipt")
         menu = (owners.EPUB + "present_list_popup", option)
         self.assertEqual(owners.exclusion(menu, "visit", "xp_text_settings_replay"), "private-option-receipt")
+        files = (owners.FILE_OPTIONS, option)
+        self.assertEqual(owners.exclusion(files, "visit", "xp_qr_replay"), "private-option-receipt")
         self.assertIsNone(owners.exclusion(("new", option), "visit", "xp_qr_replay"))
+
+    def test_new_option_caller_invalidates_private_receipts(self):
+        deliver = "xp_ffi::app::epub::option_popup::rows::deliver"
+        graph = {"<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::render": {owners.FILE_OPTIONS},
+                 "<xp_ffi::app::library_list::session::Screen as xp_ffi::app::Session>::render": {owners.FILE_OPTIONS},
+                 "xp_ffi::app::epub::option_popup::white::replay": {deliver}}
+        owners.check_option_callers(graph)
+        for target in (owners.FILE_OPTIONS, deliver):
+            with self.assertRaisesRegex(ConfigError, "Review callers"):
+                owners.check_option_callers({**graph, "new": {target}})
+        with self.assertRaisesRegex(ConfigError, "Review callers"):
+            owners.check_option_callers({})
 
     def test_new_dialog_launcher_invalidates_sd_error_proof(self):
         with self.assertRaisesRegex(ConfigError, "Review dialog launchers"):

@@ -11,9 +11,7 @@ LOOP_START = (
 )
 TOAST_CAPTURE = (
     "xp_plugin_drain_all",
-    "xp_ffi::plugin::drain::drain_file",
-    "xp_ffi::plugin::drain::replay",
-    "pluginevents::(anonymous namespace)::Delivery::operation(void*, unsigned long, unsigned long long)",
+    owners.TOAST,
     "BaseTheme::drawPopup(GfxRenderer const&, char const*) const",
     "(anonymous namespace)::drawSourcePopup(GfxRenderer const&, PopupRequest const&, PresentationSource const*) [clone .constprop.0]",
     "(anonymous namespace)::drawSourcePopup(GfxRenderer const&, PopupRequest const&, PresentationSource const*)::{lambda()#1}::operator()() const",
@@ -26,11 +24,8 @@ WIFI_POLL = LOOP_START + (
     "<xp_ui::network::wifi_owner::Wifi<xp_ffi::app::wifi::NativeHost>>::run",
     "<xp_ui::network::wifi::State>::apply::<xp_ui::network::wifi_owner::effects::Call<xp_ffi::app::wifi::NativeHost>>",
     "<xp_ui::network::wifi_owner::effects::Call<xp_ffi::app::wifi::NativeHost> as xp_ui::network::wifi::EffectHost>::call",
-    "<xp_ui::network::wifi_owner::effects::Call<xp_ffi::app::wifi::NativeHost>>::perform",
-    "<xp_ui::network::wifi_owner::effects::Call<xp_ffi::app::wifi::NativeHost>>::connected",
     owners.AFTER_JOIN,
 ) + TOAST_CAPTURE
-PRE_SLEEP = LOOP_START + ("xp_ffi::app::driver::sleep_events", owners.BEFORE_SLEEP) + TOAST_CAPTURE
 SETTINGS_OPTION = (
     "vPortTaskWrapper",
     "ActivityManager::renderTaskTrampoline(void*)",
@@ -39,7 +34,7 @@ SETTINGS_OPTION = (
     "<xp_ffi::app::settings::section::Editor as xp_ffi::app::Session>::render",
     owners.SECTION,
     owners.TEXT_POPUP,
-    "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))",
+    owners.OPTION,
 )
 
 # The full and direct popup paths share the final capture. A third path
@@ -59,12 +54,6 @@ DEFINITION = (
 )
 DRAIN = (
     "<xp_ui::app::Application<xp_ffi::app::Owner>>::drain::<xp_ffi::app::App>",
-)
-SLEEP_EVENT = (
-    "enterDeepSleep(bool, unsigned int*, unsigned char)",
-    "ActivityManager::goToSleep(bool)",
-    "(anonymous namespace)::send(XpAppEvent const&)",
-    "xp_app_event",
 )
 POP = (
     "<xp_ui::app::Application<xp_ffi::app::Owner>>::pop::<xp_ffi::app::App>",
@@ -92,10 +81,6 @@ DEFINITION_RETURN = POP_ACTIVITY + DEFINITION_RESULT + DELIVER
 KEY_RETURN = POP_ACTIVITY + KEY_RESULT + DELIVER
 CHILD_RETURN = POP_ACTIVITY + CHILD_RESULT + DELIVER
 
-ENTER = (
-    "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::enter",
-    "<xp_ffi::app::epub::manual_sync::ManualSync>::enter",
-)
 JOINED = (
     "<xp_ffi::app::epub::manual_sync::ManualSync>::joined",
 )
@@ -104,7 +89,6 @@ SYNC = (
     "xp_ui_koreader_sync",
 )
 
-SYNC_ENTER = ENTER + SYNC + JOIN_TOAST
 SYNC_JOINED = JOINED + SYNC + JOIN_TOAST
 EDITOR_RETURN = INPUT_RETURN + (owners.SECTION_RESULT,) + POPUP
 
@@ -215,14 +199,11 @@ TRANSFER = (
 )
 
 MANUAL_SYNC = (
-    ("input-enter", DRAIN_DEFINITION + SYNC_ENTER, 8480),
     ("input-joined", INPUT_RETURN + SYNC_JOINED, 8768),
-    ("enter", DRAIN_ACTIVITY + SYNC_ENTER, 8400),
     ("plain-joined", PLAIN_RETURN + SYNC_JOINED, 8624),
     ("definition-joined", DEFINITION_RETURN + SYNC_JOINED, 8688),
     ("keyboard-joined", KEY_RETURN + SYNC_JOINED, 8656),
     ("child-joined", CHILD_RETURN + SYNC_JOINED, 8688),
-    ("sleep-enter", LOOP_START + SLEEP_EVENT + DRAIN + SYNC_ENTER, 8400),
 )
 
 HOME = (

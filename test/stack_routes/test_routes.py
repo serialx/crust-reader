@@ -12,18 +12,15 @@ from current import CHILD_RESULT, DELIVER, POP_RESULT, bind_reader_record, resul
 from overlay_rebind import DIALOG_CREATE, DIALOG_OWNER, dialog_lifetimes, inline_binding
 from budgets import check, KEYBOARD, OVERRUN, replay_alias, replay_budgets
 import replay_owners as owners
+from replay_paths import TOAST_CAPTURE
 
 
 class ReplayBudgets(unittest.TestCase):
     def setUp(self):
         capture = "(anonymous namespace)::PopupPresentation::capture()"
-        toast = [owners.BEFORE_SLEEP, "xp_ffi::plugin::drain::replay", capture]
         section = [owners.EPUB + "book_initial_section", owners.EPUB + "book_popup", capture]
-        option = [owners.TEXT_POPUP, "ReaderOptionAccess::request()"]
+        option = [owners.TEXT_POPUP, owners.OPTION]
         self.rows = [
-            dict(task="loop", prefix=toast, targets={
-                "xp_qr_replay": dict(total=8064), "xp_text_settings_replay": dict(total=8032),
-                "xp_crash_replay": dict(total=7808)}),
             dict(task="render", prefix=section, total=7264, targets={"xp_splash_replay": dict(total=7264)}),
             dict(task="render", prefix=option, total=6352, targets={"xp_text_settings_replay": dict(total=6352)}),
         ]
@@ -31,7 +28,7 @@ class ReplayBudgets(unittest.TestCase):
     def test_each_ceiling_rejects_one_more_frame(self):
         used, failures = replay_budgets(self.rows, replay.LIMITS)
         self.assertEqual(failures, [])
-        self.assertEqual(len(used), 5)
+        self.assertEqual(len(used), 2)
         for row in self.rows:
             for target, value in row["targets"].items():
                 name = row["task"] + "/" + target
@@ -44,14 +41,14 @@ class ReplayBudgets(unittest.TestCase):
                     value["total"] = limit
 
     def test_permanent_ceilings_allow_smaller_routes(self):
-        for row in self.rows[1:]:
+        for row in self.rows:
             for value in row["targets"].values():
                 value["total"] = 5840
         self.assertEqual(replay_budgets(self.rows, replay.LIMITS)[1], [])
 
     def test_direct_section_start_has_its_own_limit_and_no_alias(self):
         path = ["wrapper", "trampoline", "loop", "xp_app_render", owners.EPUB + "render",
-                budgets.SECTION_START, *self.rows[1]["prefix"][1:]]
+                budgets.SECTION_START, *self.rows[0]["prefix"][1:]]
         target = "xp_splash_replay"
         row = dict(task="render", prefix=path, total=6000, targets={target: dict(total=6000)})
         self.assertFalse(replay_alias("section-open-render-prefix", row))
@@ -70,7 +67,7 @@ class ReplayBudgets(unittest.TestCase):
         self.assertEqual(budgets.RENDER_LIMIT, 8704)
         target = "xp_splash_replay"
         with patch.dict(budgets.RENDER, {target: 8720}):
-            self.rows[1]["targets"][target]["total"] = 8720
+            self.rows[0]["targets"][target]["total"] = 8720
             self.assertEqual(replay_budgets(self.rows, replay.LIMITS)[1],
                              [("replay/render/" + target, 8720, 8704)])
 
@@ -85,7 +82,7 @@ class ReplayBudgets(unittest.TestCase):
                                      [("replay/" + task + "/" + target, limit + 16, limit)])
 
     def test_alias_requires_the_matching_popup_and_winning_target(self):
-        for label, row in zip(("section-open-render-prefix", "native-textsettings-reject"), self.rows[1:]):
+        for label, row in zip(("section-open-render-prefix", "native-textsettings-reject"), self.rows):
             self.assertTrue(replay_alias(label, row))
             self.assertFalse(replay_alias("other", row))
             self.assertFalse(replay_alias(label, dict(row, prefix=["other"])))
@@ -93,19 +90,11 @@ class ReplayBudgets(unittest.TestCase):
 
 
 class JoinedReplayBudgets(unittest.TestCase):
-    # Linked X3 maxima, 23 Dec 2026. Keep both callers of each shared
-    # export in the inventory while faulting the smaller pre-sleep route.
+    # Ceilings of 23 Dec 2026. The loop toasts now measure less.
     cases = (
         ("loop", budgets.WIFI_POLL, "xp_menu_replay", "", 9024),
-        ("loop", budgets.WIFI_POLL, "xp_recorded_list_replay", "", 8752),
         ("loop", budgets.WIFI_POLL, "xp_update_replay", "", 8864),
-        ("loop", budgets.PRE_SLEEP, "xp_keyboard_prepare", "", 8032),
-        ("loop", budgets.PRE_SLEEP, "xp_keyboard_replay", "", 8032),
-        ("loop", budgets.PRE_SLEEP, "xp_menu_replay", "/pre-sleep", 8032),
-        ("loop", budgets.PRE_SLEEP, "xp_recorded_list_replay", "/pre-sleep", 7760),
-        ("loop", budgets.PRE_SLEEP, "xp_update_replay", "/pre-sleep", 7872),
         ("render", budgets.SETTINGS_OPTION, "xp_recorded_list_replay", "", 5984),
-        ("loop", budgets.WIFI_POLL, "xp_wifi_replay", "", 8816),
         ("loop", budgets.WIFI_POLL, "xp_transfer_replay", "", 8928),
         ("loop", budgets.WIFI_POLL, "xp_catalog_replay", "", 8992),
         ("loop", budgets.WIFI_POLL, "xp_hub_replay", "", 9104),
@@ -113,16 +102,6 @@ class JoinedReplayBudgets(unittest.TestCase):
         ("loop", budgets.WIFI_POLL, "xp_manual_sync_replay", "", 9040),
         ("loop", budgets.WIFI_POLL, "xp_opds_replay", "", 9104),
         ("loop", budgets.WIFI_POLL, "xp_plugin_catalog_replay", "", 9120),
-        ("loop", budgets.PRE_SLEEP, "xp_wifi_replay", "/pre-sleep", 7824),
-        ("loop", budgets.PRE_SLEEP, "xp_transfer_replay", "/pre-sleep", 7936),
-        ("loop", budgets.PRE_SLEEP, "xp_catalog_replay", "/pre-sleep", 8000),
-        ("loop", budgets.PRE_SLEEP, "xp_hub_replay", "/pre-sleep", 8112),
-        ("loop", budgets.PRE_SLEEP, "xp_ko_settings_replay", "/pre-sleep", 8000),
-        ("loop", budgets.PRE_SLEEP, "xp_manual_sync_replay", "/pre-sleep", 8048),
-        ("loop", budgets.PRE_SLEEP, "xp_opds_replay", "/pre-sleep", 8112),
-        ("loop", budgets.PRE_SLEEP, "xp_plugin_catalog_replay", "/pre-sleep", 8128),
-        ("loop", budgets.PRE_SLEEP, "xp_details_replay", "", 8048),
-        ("loop", budgets.PRE_SLEEP, "xp_home_replay", "", 7776),
     ) + tuple(
         (task, prefix, target, name[len(target):], peak)
         for ((task, prefix, target), name), peak in zip(budgets.JOINED.items(), (
@@ -132,7 +111,7 @@ class JoinedReplayBudgets(unittest.TestCase):
             8640, 8608, 7408, 7440, 7424, 7408, 8704, 7408, 8672, 7408, 8672, 8640,
             7408, 7440, 7424, 7408, 8704, 7408, 8672, 7408,
             # Manual sync, Home covers, Editor return and option popups.
-            8480, 8768, 8400, 8624, 8688, 8656, 8688, 8400,
+            8768, 8624, 8688, 8656, 8688,
             6672, 6592, 6656, 6576, 6496, 6480, 6176,
             7424, 7424, 7440, 6272, 6256,
         ), strict=True)
@@ -157,7 +136,7 @@ class JoinedReplayBudgets(unittest.TestCase):
     def test_exact_ceilings_and_one_more_frame(self):
         used, failures = replay_budgets(self.rows, replay.LIMITS)
         self.assertEqual(failures, [])
-        self.assertEqual(len(self.cases), 9 + 2 + 46 + 25 + 1 + 8)
+        self.assertEqual(len(self.cases), 9 + 1 + 44 + 5 + 7 + 3 + 2)
         self.assertEqual(len(used), len(self.cases))
         for row, (task, _, target, suffix, peak) in zip(self.rows, self.cases):
             name = task + "/" + target + suffix
@@ -166,6 +145,15 @@ class JoinedReplayBudgets(unittest.TestCase):
                 fault = dict(row, targets={target: dict(total=peak + 16)})
                 self.assertEqual(replay_budgets(self.rows + [fault], replay.LIMITS)[1],
                                  [("replay/" + name, peak + 16, peak)])
+
+    def test_unwound_toasts_have_no_ceiling(self):
+        sleep = (owners.BEFORE_SLEEP, *TOAST_CAPTURE)
+        for path, target in ((sleep, "xp_qr_replay"), (sleep, "xp_menu_replay"), (sleep, "xp_home_replay"),
+                             (budgets.WIFI_POLL, "xp_wifi_replay"), (budgets.WIFI_POLL, "xp_recorded_list_replay")):
+            for total, failed in ((7392, []), (7408, [("replay/loop/" + target, 7408, 7392)])):
+                with self.subTest(path=path[0], target=target, total=total):
+                    row = dict(task="loop", prefix=list(path), targets={target: dict(total=total)})
+                    self.assertEqual(replay_budgets(self.rows + [row], replay.LIMITS)[1], failed)
 
     def test_new_caller_or_target_keeps_ordinary_limit(self):
         for task, path, target, _, _ in self.cases:

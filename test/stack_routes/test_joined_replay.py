@@ -39,7 +39,7 @@ class JoinedReplay(unittest.TestCase):
         owners.check_joined_slots(slots)
         for group in slots.values():
             for slot in list(group):
-                if slot.split(".")[0] in owners.JOINED | owners.KO:
+                if slot.split(".")[0] in {*owners.JOINED, *owners.KO, "Options"}:
                     original = group.pop(slot)
                     with self.assertRaisesRegex(ConfigError, slot):
                         owners.check_joined_slots(slots)
@@ -60,18 +60,24 @@ class JoinedReplay(unittest.TestCase):
             self.assertEqual(replay.classify(detached + method), (slot, "sleep"))
             self.assertEqual(replay.classify("DetachedRows::" + slot + "()"), (slot, "detached"))
         self.assertEqual(replay.classify("xp_keyboard_band"), ("band", "keyboard"))
+        self.assertEqual(replay.classify(owners.OPTION), (replay.REPLAY, "visit"))
+        self.assertEqual(replay.classify("xp_option_paint"), ("band", "option"))
+        self.assertIsNone(replay.classify("xp_option_page_band"))
         with self.assertRaisesRegex(ConfigError, "Missing joined dispatch"):
             owners.check_joined_sites({"other": [dict(mode="detached", kind="band")]})
 
     def test_only_current_or_suspended_owners(self):
         for target in owners.JOINED.values():
             for caller in (owners.EPUB + "render", owners.EPUB + "load_book", *owners.SYNC_PROGRESS):
+                if target == owners.READER_LIST and caller == owners.EPUB + "render":
+                    continue  # The end page survives into the page's own calls.
                 self.assertTrue(owners.exclusion((caller,), "capture", target))
             for caller in (owners.BEFORE_SLEEP, "xp_native_sleep_capture", "unknown"):
                 self.assertIsNone(owners.exclusion((caller,), "capture", target))
             wifi = ("xp_ffi::app::wifi::poll", owners.AFTER_JOIN)
             self.assertEqual(bool(owners.exclusion(wifi, "capture", target)),
-                             target in ("xp_keyboard_replay", "xp_details_replay", "xp_home_replay"))
+                             target in ("xp_keyboard_replay", "xp_details_replay", "xp_home_replay",
+                                        owners.READER_LIST, owners.CHAPTERS))
 
     def test_details_repeat_ownership(self):
         for target in owners.COVER_SLOTS:
@@ -149,7 +155,7 @@ class JoinedReplay(unittest.TestCase):
 
     def test_ko_options_progress_and_overlays(self):
         for caller, receipt in owners.KO_OPTIONS.items():
-            path = [caller, owners.TEXT_POPUP, "ReaderOptionAccess::request(...)"]
+            path = [caller, owners.TEXT_POPUP, owners.OPTION]
             for target in owners.KNOWN:
                 self.assertEqual(bool(owners.exclusion(path, "visit", target)), target != receipt)
             self.assertIsNone(owners.exclusion(path, "visit", "future"))
@@ -228,8 +234,101 @@ class JoinedReplay(unittest.TestCase):
             with self.assertRaisesRegex(ConfigError, "Missing Home"):
                 replay.home_kind_site(block.replace("8(a1)", "4(a1)"), b"")
 
+    def test_reader_list_owners(self):
+        target = owners.READER_LIST
+        self.assertIn("ReaderList", replay.LIST_DELIVERY)
+        popup = "(anonymous namespace)::PopupPresentation::capture(...)"
+        # Every source of a live list or end page stays charged.
+        for caller in (owners.BEFORE_SLEEP, "xp_native_sleep_capture", "SerialScreenshotState writeSerialScreenshot",
+                       "ScreenshotUtil::withSource(...)", owners.EPUB + "render", owners.EPUB + "book_popup",
+                       "<xp_ffi::app::epub::children::owned::ChildTarget>::render", "new-owner"):
+            for mode in ("visit", "capture"):
+                self.assertIsNone(owners.exclusion((caller, popup), mode, target), caller)
+        session = "<xp_ffi::app::settings::section::Editor as xp_ffi::app::Session>::returned"
+        for caller, reason in ((session, "other-activity"), (owners.TRANSFER + "exit", "other-activity"),
+                               (owners.EPUB + "load_book", "epub-entry"), (owners.AFTER_JOIN, "ordinary-join"),
+                               (owners.SYNC_RUN, "manual-progress"),
+                               ("xp_native_restore_navigation", "navigation-origin")):
+            self.assertEqual(owners.exclusion((caller, popup), "capture", target), reason)
+        # The option popup reads exactly its own list. Files and Library lend theirs too.
+        path = (owners.EPUB + "present_list_popup", owners.OPTION)
+        self.assertIsNone(owners.exclusion(path, "visit", target))
+        self.assertTrue(owners.exclusion(path, "visit", "xp_menu_replay"))
+        for owner, rows in (("files::device", "files"), ("library_list::session", "library")):
+            path = (f"<xp_ffi::app::{owner}::Screen as xp_ffi::app::Session>::render", owners.FILE_OPTIONS,
+                    owners.OPTION)
+            self.assertIsNone(owners.exclusion(path, "visit", target))
+            self.assertEqual(owners.reader_rows(path, target), (rows,))
+            self.assertEqual(owners.exclusion(path, "visit", "xp_menu_replay"), "private-option-receipt")
+
+    def test_library_rebuild_popup_covers_the_displayed_list(self):
+        target = owners.READER_LIST
+        popup = "(anonymous namespace)::PopupPresentation::capture(...)"
+        session = "<xp_ffi::app::library_list::session::Screen as xp_ffi::app::Session>::"
+        for caller in ("input", "returned"):
+            path = (session + caller, owners.LIBRARY_REBUILD, popup)
+            for mode in ("visit", "capture"):
+                self.assertIsNone(owners.exclusion(path, mode, target))
+            self.assertEqual(owners.reader_rows(path, target), ("library",))
+            # No other receipt survives until the rebuild.
+            self.assertEqual(owners.exclusion(path, "capture", "xp_home_replay"), "library-rebuild")
+        # Entry runs after the previous owner has gone and before the first paint.
+        path = (owners.LIBRARY_ENTER, owners.LIBRARY_REBUILD, popup)
+        self.assertEqual(owners.exclusion(path, "capture", target), "other-activity")
+
+    def test_reader_rows_narrow_only_known_owners(self):
+        target = owners.READER_LIST
+        rows = owners.reader_rows
+        self.assertEqual(rows((owners.EPUB + "render", "x"), target), ("end",))
+        self.assertEqual(rows((owners.EPUB + "present_list_popup", "x"), target), ("list",))
+        for owner, kind in (("files::device", "files"), ("library_list::session", "library")):
+            path = (f"<xp_ffi::app::{owner}::Screen as xp_ffi::app::Session>::render",
+                    owners.FILE_OPTIONS, owners.OPTION)
+            self.assertEqual(rows(path, target), (kind,))
+        # Every list can be current under each of these, one kind at a time.
+        for caller in (owners.BEFORE_SLEEP, "xp_native_sleep_capture", "SerialScreenshotState writeSerialScreenshot",
+                       "<xp_ffi::app::epub::children::owned::ChildTarget>::render", "new-owner"):
+            self.assertEqual(rows((caller,), target), owners.ALL_ROWS)
+        self.assertIsNone(rows((owners.EPUB + "render",), "xp_menu_replay"))
+
+    def test_reader_list_has_no_ceiling(self):
+        # The maintainer decides each route. Nothing borrows another budget.
+        target = owners.READER_LIST
+        self.assertFalse([name for table in (budgets.LOOP, budgets.RENDER) for name in table if target in name])
+        for task, limit in (("loop", 7392), ("render", 5856)):
+            row = dict(task=task, prefix=["any"], targets={target: dict(total=limit)})
+            self.assertEqual(budgets.replay_budgets([row], replay.LIMITS)[1], [])
+            row["targets"][target]["total"] += 16
+            self.assertEqual(budgets.replay_budgets([row], replay.LIMITS)[1],
+                             [(f"replay/{task}/{target}", limit + 16, limit)])
+
+    def test_polygon_rows_never_recurse_in_the_sort(self):
+        loop = ("void std::__introsort_loop<int*, int, __gnu_cxx::__ops::_Iter_less_iter>"
+                "(int*, int*, int, __gnu_cxx::__ops::_Iter_less_iter) [clone .isra.0]")
+        fill = "GfxRenderer::fillPolygon(int const*, int const*, int, bool) const"
+        triangle = "freeink::ui::GfxRendererTarget::triangle(freeink::ui::Point)"
+        body = (f"10 <{loop}>:\n10: 1 li\ts5,64\n12: 1 sub\ts1,s2,s0\n16: 1 bge\ts5,s1,30 <{loop}+0x20>\n"
+                f"20: 1 jal\t10 <{loop}>\n")
+        texts = [(replay.ROOT / name).read_text() for name in replay.POLYGON_SOURCES]
+
+        def check(block=body, edges=(), sources=texts):
+            direct = {loop: {loop, "heap"}, fill: {loop}, triangle: {fill}, **dict(edges)}
+            replay.polygon_sort({loop: block}, direct, sources)
+            return direct[loop]
+
+        self.assertEqual(check(), set())
+        bad = [dict(edges={"other sort": {loop}}), dict(edges={"other polygon": {fill}}),
+               dict(block=body.replace(",64", ",8")), dict(block=body.replace("bge\ts5,s1", "bge\ts1,s5")),
+               dict(block=body.replace("10: 1 li", f"8: 1 jal\t10 <{loop}>\n10: 1 li")),
+               dict(sources=[texts[0].replace("(xs, ys, 3, ", "(xs, ys, n, "), *texts[1:]]),
+               dict(sources=[texts[0], texts[1].replace("count > 5", "count > 50"), texts[2]]),
+               dict(sources=[*texts[:2], texts[2].replace("nodeX[nodes++]", "nodeX[nodes++] = 0, nodeX[nodes++]")])]
+        for case in bad:
+            with self.subTest(case=list(case)), self.assertRaises(ConfigError):
+                check(**case)
+
     def test_shared_submit_does_not_share_receipt_or_budget(self):
-        path = [owners.SECTION, owners.TEXT_POPUP, "ReaderOptionAccess::request(...)"]
+        path = [owners.SECTION, owners.TEXT_POPUP, owners.OPTION]
         target = "xp_recorded_list_replay"
         self.assertIsNone(owners.exclusion(path, "visit", target))
         self.assertTrue(owners.exclusion(path, "visit", "xp_text_settings_replay"))

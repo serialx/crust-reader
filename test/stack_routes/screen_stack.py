@@ -24,6 +24,9 @@ RESOURCE = "xp_ffi::app::scene::simple::resource"
 VALID = "xp_ffi::app::scene::simple::valid"
 NATIVE = "SettingsUiActivity::render(RenderLock&&)"
 ADAPTER = "RustActivityAdapter::render(RenderLock&&)"
+LIST_LOAN = ("xp_native_simple_band_prepare", "replayReaderList(XpUiScene const&, void*)")
+SHELF = tuple(f"prepare{name}(ListBandPresentation&, XpUiScene const&, XpUiPaint const&, XpReaderListResources const&)"
+              for name in ("ReaderList", "Shelf"))
 DRAW = "GfxRenderer::drawUiScene(XpUiScene const&, XpUiPaint const*) const"
 PAINT = "RustActivityAdapter::paintRustScene(XpUiScene const&, bool)"
 OBSERVE = "xp_ffi::font_runtime::screen::observe"
@@ -247,7 +250,7 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
         high = 0
         for a, b in zip(chain, chain[1:]):
             high = max(high, active + frame[a])
-            active += frame[a] if full else live_frame(a, b)
+            active += frame[a] if full and (a, b) not in (LIST_LOAN, SHELF) else live_frame(a, b)
         return max(high, active + frame[chain[-1]] + extra)
 
     def record(label, task, chain, original=None, extra=0):
@@ -552,6 +555,15 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
             P + "paintBuffered()",
         ):
             assert n not in frame, ("release capture reachable", n)
+        # The reader's list loan leaves this frame before native delivery. Inherited
+        # routes may only rely on it while every jump restores the stack pointer.
+        image.edge(*LIST_LOAN)
+        image.prove_restored(*LIST_LOAN)
+        assert LIST_LOAN in image.restored, "charge the retained preparation frame"
+        # Files and Library leave the reader's preparation before it opens a frame.
+        image.edge(*SHELF)
+        image.prove_restored(*SHELF)
+        assert SHELF in image.restored, "charge the reader's preparation frame"
         if NATIVE in frame:
             band_render = image.one("RustActivityAdapter::renderBandList(")
             image.edge(NATIVE, band_render)

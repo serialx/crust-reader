@@ -5,9 +5,11 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from budgets import KEYBOARD, RENDER_STACK, SLEEP, check, replay_alias, replay_budgets, replay_route, sleep_reference
+from budgets import KEYBOARD, RENDER_STACK, RESERVE, SLEEP, check, replay_alias, replay_budgets, replay_route, sleep_reference
 from json_routes import baseline_kind
+import open_routes
 import replay
+import xtc_chapters
 from screen_stack import BASE as SCREEN_BASE
 
 out = Path(sys.argv[1])
@@ -46,6 +48,7 @@ else:
     continuations = read(out / "replay-stack.json")
     assert continuations["elf"] == identity
 matched = continuations["matched"]
+pinned = open_routes.load() if continuations["routes"] else {}
 for name, route in routes.items():
     before = KEYBOARD.get(name, baseline["routes"][name])
     task = route["task"]
@@ -54,9 +57,10 @@ for name, route in routes.items():
     if match:
         route["total"] = max(charge, match["total"])
         row = continuations["routes"][match["replay"]]
-        # For a named alias, gate the original prefix here and the
+        # For a named alias or a listed open route, gate the original prefix here and the
         # continuation once below. Still report the inclusive change.
-        if task == row["task"] and match["total"] == row["total"] and replay_alias(name, row):
+        same = task == row["task"] and match["total"] == row["total"]
+        if same and (replay_alias(name, row) or open_routes.listed(row, replay.LIMITS, pinned)):
             charge = max(charge, match["before"])
         else:
             charge = route["total"]
@@ -176,6 +180,15 @@ for name, row in sorted(continuations["maxima"].items()):
     else:
         print(f"{name:36} {value:5} / {ceiling:5} B")
 
+if identity != SCREEN_BASE:
+    chapters = read(out / "xtc-chapters.json")
+    assert chapters["elf"] == identity
+    ordinary = {task: limit - RESERVE for task, limit in replay.LIMITS.items()}
+    lines, violations = xtc_chapters.budgets(chapters, ordinary)
+    failures.extend(violations)
+    for name, value, limit in lines:
+        print(f"{name:36} {value:5} / {limit:5} B")
+
 summary = dict(
     elf=identity,
     reference=baseline["elf"],
@@ -193,5 +206,8 @@ summary = dict(
 print(
     f"{summary['routes']} routes, {summary['continuations']} sleep continuations, {len(changes)} changed totals"
 )
+code, lines = open_routes.verdict(failures, continuations["routes"], replay.LIMITS, pinned)
+print("\n".join(lines))
 if failures:
-    raise SystemExit(f"{len(failures)} stack budget failures (see summary.json). First five: {failures[:5]}")
+    print(f"{len(failures)} stack budget failures (see summary.json). First five: {failures[:5]}")
+raise SystemExit(code)

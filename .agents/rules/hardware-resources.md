@@ -106,9 +106,10 @@ Keep at least 2,048 bytes of physical reserve on the 16,384-byte X3 loop stack a
 bytes on the 10,240-byte render stack. The physical render limit is 8,704 bytes.
 Keep the ordinary replay growth limits at 7,392 bytes on loop and 5,856 bytes
 on render. Only the [named paths in the audit](../../test/stack_routes/README.md#replay-ceilings)
-may exceed them for new replay work. On loop these cover Wi-Fi poll and pre-sleep
-plugin toasts, Transfer return and exit (including the two inherited labels),
-manual sync entry and join, and the settings editor return popup. On render
+may exceed them for new replay work. On loop these cover plugin toasts after a
+join in the Wi-Fi picker, Transfer return and exit (including the two inherited
+labels), manual sync join, and the settings editor return popup. A plugin toast
+before sleep has no exception. On render
 these cover section popups over splash, Text Settings and recorded Settings
 list options, catalog and KOReader settings options, and Home cover loading.
 See `test/stack_routes/README.md:52`,

@@ -209,7 +209,7 @@
     ]
   ],
   [
-    "<xp_ffi::app::epub::EpubSession>::book_initial_section",
+    "<xp_ffi::app::epub::EpubSession>::book_open_section",
     "heap_caps_malloc",
     [
       [

@@ -125,9 +125,12 @@ def additional_routes(routes, one, bind, dispatcher):
     for name in ("theme", "button-glyph-error--guarded-emit", "wrapped-1-glyph-error--guarded-emit",
                  "wrapped-2-glyph-error--guarded-emit"):
         menu = routes["owned-menu-popup-" + name]["segments"]
-        request = one("ReaderOptionAccess::request(")
-        bind(render[-1], request, "rust/crates/xp-ffi/src/app/epub/option_popup.rs: file_options, rows.submit")
-        add("files-popup-" + name, render + menu[menu.index(request):])
+        request = "xp_ffi::app::epub::option_popup::rows::submit"
+        # The rows come from the same record and callback as a reader list.
+        assert menu[menu.index(request)+1:menu.index(request)+3] == [
+            "xp_reader_list_replay", "xp_ffi::app::epub::children::displayed::list_rows"]
+        add("files-popup-" + name, render + ["xp_ffi::app::epub::option_popup::file_options"]
+            + menu[menu.index(request):])
 
     measure = routes["native-filebrowser-measure-sd-open"]["segments"]
     height = next(i for i,n in enumerate(measure) if n.endswith("presentation::Metrics>::height"))

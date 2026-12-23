@@ -225,16 +225,16 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"
     ]
   },
-  "<xp_ffi::app::epub::EpubSession>::book_initial_section": {
-    "source": "rust/crates/xp-ffi/src/app/epub/mod.rs:276",
-    "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, unsigned char*, unsigned long)#1}::_FUN(void*, unsigned char*, unsigned long)"
-    ]
-  },
   "<xp_ffi::app::epub::EpubSession>::book_loading_log::receive": {
     "source": "rust/crates/xp-ffi/src/app/epub/mod.rs:276",
     "targets": [
       "<xp_ffi::app::epub::EpubSession>::book_format_log"
+    ]
+  },
+  "<xp_ffi::app::epub::EpubSession>::book_open_section": {
+    "source": "rust/crates/xp-ffi/src/app/epub/mod.rs:276",
+    "targets": [
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, unsigned char*, unsigned long)#1}::_FUN(void*, unsigned char*, unsigned long)"
     ]
   },
   "<xp_ffi::app::epub::EpubSession>::bookmark_returned": {
@@ -695,15 +695,15 @@
     ]
   },
   "ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation, std::default_delete<ListBandPresentation> >, void (*)(void*, PresentationRows&), void*, DetachedRows*)": {
-    "source": "src/activities/reader/RustEpubResources.cpp, ReaderOptionAccess::request",
+    "source": "rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs, submit",
     "targets": [
-      "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))::{lambda(void*, PresentationRows&)#1}::_FUN(void*, PresentationRows&)"
+      "xp_option_visit"
     ]
   },
   "<xp_ffi::app::epub::EpubSession>::present_list_popup": {
     "source": "rust/crates/xp-ffi/src/app/epub/option_popup.rs, rows.submit",
     "targets": [
-      "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))"
+      "xp_ffi::app::epub::option_popup::rows::submit"
     ]
   },
   "xp_ffi::app::epub::children::clip::words::extract": {
@@ -723,23 +723,23 @@
   "xp_ffi::app::epub::option_popup::selection::present": {
     "source": "rust/crates/xp-ffi/src/app/epub/option_popup/selection.rs, rows.submit",
     "targets": [
-      "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))"
+      "xp_ffi::app::epub::option_popup::rows::submit"
     ]
   },
   "(anonymous namespace)::Publication::lendOptions(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)": {
-    "source": "src/activities/reader/RustEpubResources.cpp, ReaderOptionAccess::request",
+    "source": "rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs, submit",
     "targets": [
-      "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))::{lambda(void*, PresentationRows&)#1}::_FUN(void*, PresentationRows&)"
+      "xp_option_visit"
     ]
   },
-  "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))": {
-    "source": "src/components/ReaderListPresentation.cpp:190, src/activities/reader/DictionaryPresentation.cpp, Publication::lendOptions",
+  "xp_ffi::app::epub::option_popup::rows::submit": {
+    "source": "src/components/ReaderListPresentation.cpp: recordReaderList, src/activities/reader/DictionaryPresentation.cpp, Publication::lendOptions",
     "targets": [
-      "(anonymous namespace)::replay(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)",
-      "(anonymous namespace)::Publication::lendOptions(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)"
+      "(anonymous namespace)::Publication::lendOptions(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)",
+      "xp_reader_list_replay"
     ]
   },
-  "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))::{lambda(void*, PresentationRows&)#1}::_FUN(void*, PresentationRows&)": {
+  "xp_option_visit": {
     "source": "src/components/ListBandPresentation.cpp:425-430, src/activities/reader/DictionaryPresentation.cpp, Publication::lendOptions",
     "targets": [
       "ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation, std::default_delete<ListBandPresentation> >, void (*)(void*, PresentationRows&), void*, DetachedRows*)::{lambda(void*, PopupRequest const&)#1}::_FUN(void*, PopupRequest const&)",
@@ -753,7 +753,7 @@
     ]
   },
   "xp_ffi::app::epub::option_popup::compose": {
-    "source": "src/activities/reader/RustEpubResources.cpp:1364",
+    "source": "src/activities/reader/RustEpubResources.cpp:1262",
     "targets": [
       "ReaderOptionAccess::start(ReaderOptionAccess::Source const*, short, XpAppText*, XpUiRect*)"
     ]
@@ -1156,8 +1156,7 @@
       "SettingsUiActivity::render(RenderLock&&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "textsettings::(anonymous namespace)::Capture::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "freezeNetworkModeRow(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
-      "prepareReaderList(ListBandPresentation&, XpUiScene const&, XpUiPaint const&, XpReaderListResources const&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
-      "(anonymous namespace)::deliver((anonymous namespace)::Delivery const&, XpUiScene const&, (anonymous namespace)::Bindings&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
+      "(anonymous namespace)::LiveRows::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "UpdateCanvas::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
     ]
   },
@@ -1166,13 +1165,12 @@
     "targets": [
       "<xp_ffi::app::keyboard::NativeHost as xp_ui::keyboard::owner::Host>::paint::paint::<xp_ui::keyboard::owner::PaintResources<xp_ffi::app::keyboard::NativeHost>>",
       "ListBandPresentation::footer(XpUiCommand const&, XpUiRect, MappedInputManager::Labels)::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)",
-      "prepareReaderList(ListBandPresentation&, XpUiScene const&, XpUiPaint const&, XpReaderListResources const&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "freezeLibraryHeader(ListBandPresentation&, XpUiCommand const&, XpUiRect, char const*, XpLibraryHeader&)::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)",
       "UpdateCanvas::rustResources()::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)"
     ]
   },
   "OptionPopup::confirmSelection()": {
-    "source": "src/components/OptionPopup.h:384",
+    "source": "src/components/OptionPopup.h:376",
     "targets": [
       "std::_Function_handler<void (int), rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*)#1}::operator()(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*) const::{lambda(int)#1}>::_M_invoke(std::_Any_data const&, int&&)"
     ]
@@ -1328,14 +1326,14 @@
     ]
   },
   "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*)#1}::_FUN(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*)": {
-    "source": "src/activities/reader/RustEpubResources.cpp:1686",
+    "source": "src/activities/reader/RustEpubResources.cpp:1562",
     "targets": [
       "xp_ffi::app::epub::children::bookmark_actions::label",
       "xp_ffi::app::epub::settings::label_at"
     ]
   },
   "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, unsigned char const*, unsigned long)#1}::_FUN(void*, unsigned char const*, unsigned long)": {
-    "source": "src/activities/reader/RustEpubResources.cpp:1568",
+    "source": "src/activities/reader/RustEpubResources.cpp:1444",
     "targets": [
       "HalFile::write(unsigned char const*, unsigned int)"
     ]
@@ -1355,7 +1353,7 @@
     ]
   },
   "std::_Function_handler<void (int), rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*)#1}::operator()(void*, XpAppText, XpAppText, unsigned long, long, unsigned char (*)(void*, unsigned long, unsigned char (*)(void*, XpAppText), void*), void*, void (*)(void*, long), void*) const::{lambda(int)#1}>::_M_invoke(std::_Any_data const&, int&&)": {
-    "source": "src/activities/reader/RustEpubResources.cpp:1688",
+    "source": "src/activities/reader/RustEpubResources.cpp:1564",
     "targets": [
       "xp_ffi::app::epub::children::bookmark_actions::choose"
     ]
@@ -2023,7 +2021,7 @@
   "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::render": {
     "source": "rust/crates/xp-ffi/src/app/epub/option_popup.rs: file_options, rows.submit",
     "targets": [
-      "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))"
+      "xp_ffi::app::epub::option_popup::rows::submit"
     ]
   },
   "XP_FILES_PHYSICAL::{lambda(XpAppLegacy const*, void*, XpAppText, bool)#19}::_FUN(XpAppLegacy const, XpAppLegacy const*, void*, bool)": {
@@ -2035,7 +2033,7 @@
   "<xp_ffi::app::library_list::session::Screen as xp_ffi::app::Session>::render": {
     "source": "rust/crates/xp-ffi/src/app/library_list/session.rs: Session for Screen",
     "targets": [
-      "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))"
+      "xp_ffi::app::epub::option_popup::rows::submit"
     ]
   },
   "xp_ffi::app::library_list::xp_library_list_open": {

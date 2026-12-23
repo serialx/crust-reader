@@ -364,8 +364,14 @@ void race() {
       ++ready;
       while (ready < 3) std::this_thread::yield();
     };
-    std::thread serial([&] { start(); shot.reset(); });
-    std::thread second([&] { start(); other.reset(); });
+    std::thread serial([&] {
+      start();
+      shot.reset();
+    });
+    std::thread second([&] {
+      start();
+      other.reset();
+    });
     start();
     if (round & 1) assert(test_publish(open.reader));
     open.close();
@@ -376,7 +382,8 @@ void race() {
 }
 
 int main() {
-  for (auto test : {lifetime, visit, once, shared, repeated, fingerprints, failures, lostPartial, sleep, toolbarNode, race}) {
+  for (auto test :
+       {lifetime, visit, once, shared, repeated, fingerprints, failures, lostPartial, sleep, toolbarNode, race}) {
     test();
     assert(!live && !renderer.readerPageRegistry);
   }

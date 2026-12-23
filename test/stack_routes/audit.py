@@ -14,6 +14,7 @@ import hashlib
 from current import qualify as qualify_current
 import linked
 import replay
+import split_frames
 from screen_stack import BASE as SCREEN_BASE
 from overlay_rebind import dialog_lifetimes, rebind_overlays, rebind_dialog
 from simple_screens import qualify as qualify_simple_screens
@@ -215,6 +216,10 @@ def rebind_dimensions(name, steps):
     if original in by_name or original not in steps:
         return
     i = steps.index(original)
+    if steps[i - 1] == split_frames.PROBE and split_frames.DECODED in by_name:
+        proof.setdefault("split frames", {})[name] = [call_edge(steps[i - 1], split_frames.DECODED)]
+        steps.insert(i, split_frames.DECODED)
+        i += 1
     probe = "xp_ffi::page_render::images::decode::probe"
     # The viewer and book probe share the borrowed decoder. When the
     # wrapper inlines, still charge the complete path through that frame.
@@ -907,6 +912,7 @@ for name, row in spec["routes"].items():
         proof["inlined toolbar open"] = call_edge(steps[i - 1], steps[i + 1])
         steps.pop(i)
 
+split_frames.rebind(spec["routes"], by_name, call_edge, proof)
 simple_proof = qualify_simple_screens(spec["routes"], by_name, blocks, call_edge)
 (work / "simple-screens.json").write_text(json.dumps(simple_proof, indent=2) + "\n")
 # Some layouts keep Page::load out of line and fold its FileSlot wrapper into the section.
@@ -1007,6 +1013,8 @@ for name, row in spec["routes"].items():
         caller, callee = steps[i - 1], steps[i + 1]
         assert caller == "<xp_ffi::app::epub::EpubSession>::render"
         contents = "<xp_ffi::app::epub::EpubSession>::book_contents"
+        if contents not in by_name:
+            contents = "<xp_ffi::app::epub::EpubSession>::render_contents"
         if contents in by_name and any(c["name"] == contents for c in by_name[caller]["calls"]) and any(
             c["name"] == callee for c in by_name[contents]["calls"]
         ):
@@ -1052,6 +1060,19 @@ for name, row in spec["routes"].items():
                 and any(c["name"] == steps[i+1] for c in by_name[page]["calls"])):
             proof["folded_render"].setdefault(name, []).append(call_edge(page, steps[i+1]))
             steps.insert(i+1, page)
+        walk = page if page in by_name else render
+        if i + 1 < len(steps) and steps[i+1] != page and not any(
+                c["name"] == steps[i+1] for owner in (render, walk) for c in by_name[owner]["calls"]):
+            # Ruby and decorations have their own frame below the page walk. Charge the largest.
+            nested = [n for n in split_frames.PAGE_STEPS if n in by_name
+                      and any(c["name"] == n for c in by_name[walk]["calls"])
+                      and any(c["name"] == steps[i+1] for c in by_name[n]["calls"])]
+            if nested:
+                nested = max(nested, key=lambda n: by_name[n]["frame"])
+                via = [walk, nested] if walk == page else [nested]
+                proof.setdefault("split frames", {}).setdefault(name, []).extend(
+                    call_edge(x, y) for x, y in zip([render, *via], [*via, steps[i+1]]))
+                steps[i+1:i+1] = via
         if i + 1 < len(steps) and any(c["name"] == steps[i+1] for c in by_name[render]["calls"]):
             if paint not in by_name:
                 proof["folded_render"].setdefault(name, []).extend([call_edge(page_painter(steps, i-1), render),
@@ -1394,6 +1415,7 @@ for name, route in spec["routes"].items():
         path.insert(2, end_paint)
     proof.setdefault("end view", {})[name] = [instruction_edge(a, b) for a, b in zip(path, path[1:])]
     chain[start:] = path[:-1] + menu[menu.index(end_theme):]
+split_frames.rebind(spec["routes"], by_name, call_edge, proof)
 opds_input = qualify_current(spec, by_name, blocks, att, work, proof)
 # Dialogs now draw directly from the call-scoped footer labels.
 footer = "DialogActivity::footer(XpUiRect, XpAppText const*) const"
@@ -1538,6 +1560,7 @@ for chain in wifi.values():
         else:
             continue
         att["edges"].append(dict(caller=a, callee=b, source=source, kind="Wi-Fi paint dispatch"))
+split_frames.rebind(spec["routes"], by_name, call_edge, proof)
 (work / "rebind-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
 attestations.write_text(json.dumps(att, indent=2) + "\n")
 routes_file.write_text(json.dumps(spec, indent=2) + "\n")
@@ -1581,6 +1604,7 @@ elif inspection["elf_sha256"] != SCREEN_BASE:
     args.error("cannot qualify stored replay without the linked screen routes")
 report = subprocess.run([sys.executable, HERE / "report.py", out])
 if screen and screen.returncode:
-    raise SystemExit(screen.returncode)
+    # Exit 1 is kept for the listed open routes (open_routes.py).
+    raise SystemExit(2)
 if report.returncode:
     raise SystemExit(report.returncode)

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import replay_owners as owners
 import replay_paths as paths
-from replay_paths import PRE_SLEEP, SETTINGS_OPTION, WIFI_POLL
+from replay_paths import SETTINGS_OPTION, WIFI_POLL
 
 # Ruling 205. The resident recordList / xp_ui_plan_scene path costs 880 B
 # against 608 B buffered. Only the remaining render headroom is available.
@@ -28,20 +28,12 @@ OVERRUN = {
 
 RESERVE = 800
 
-# Maintainer decision C, 22 Dec 2026. Pre-sleep plugin toast only.
-TOAST = {
-    "xp_qr_replay": 8064,             # Release 3: 7776 B.
-    "xp_text_settings_replay": 8032,  # Release 3: 7712 B.
-    "xp_crash_replay": 7808,          # Release 3: 7680 B.
-}
-
-# The shorter pre-sleep paths have separate ceilings even where the
-# Wi-Fi poll sets the maximum for the same export.
-WIFI_TOAST = {
+# Plugin toast after a join in the Wi-Fi picker. The toast now runs after
+# the drain has unwound, but the poll prefix still keeps these above 7392 B.
+# No other loop toast needs a ceiling here. See JOINED for the other joins.
+LOOP = {
     "xp_menu_replay": 9024,           # 7360 B free.
-    "xp_recorded_list_replay": 8752,  # 7632 B free.
     "xp_update_replay": 8864,         # 7520 B free.
-    "xp_wifi_replay": 8816,
     "xp_transfer_replay": 8928,
     "xp_catalog_replay": 8992,
     "xp_hub_replay": 9104,
@@ -50,36 +42,14 @@ WIFI_TOAST = {
     "xp_opds_replay": 9104,
     "xp_plugin_catalog_replay": 9120,
 }
-SLEEP_TOAST = {
-    "xp_keyboard_prepare": 8032,      # 8352 B free, same stack as replay.
-    "xp_keyboard_replay": 8032,       # 8352 B free.
-    "xp_menu_replay": 8032,           # 8352 B free.
-    "xp_recorded_list_replay": 7760,  # 8624 B free.
-    "xp_update_replay": 7872,         # 8512 B free.
-    "xp_wifi_replay": 7824,
-    "xp_transfer_replay": 7936,
-    "xp_catalog_replay": 8000,
-    "xp_hub_replay": 8112,
-    "xp_ko_settings_replay": 8000,
-    "xp_manual_sync_replay": 8048,
-    "xp_opds_replay": 8112,
-    "xp_plugin_catalog_replay": 8128,
-    "xp_details_replay": 8048,
-    "xp_home_replay": 7776,
-}
-
-
-def sleep_route(target):
-    return target + "/pre-sleep" if target in WIFI_TOAST else target
-
-
-LOOP = {**TOAST, **WIFI_TOAST, **{sleep_route(key): value for key, value in SLEEP_TOAST.items()}}
+WIFI_TOAST = frozenset(LOOP)
 
 # Permanent render ceilings on the 10 KiB stack.
 # The direct section start has a shorter prefix than book_initial_section.
+# Its popups are drawn from begin(), after the frame of start() has returned.
 RENDER_STACK = 10240
 RENDER_LIMIT = RENDER_STACK - 1536
-SECTION_START = "<xp_ffi::app::epub::section_owner::owner::ReaderSection>::start"
+SECTION_START = "<xp_ffi::app::epub::section_owner::owner::ReaderSection>::begin"
 STARTUP = "xp_splash_replay/section-start"
 RENDER = {
     "xp_splash_replay": 7264,         # 2976 B free.
@@ -128,10 +98,6 @@ def replay_route(row, target):
     if row["task"] == "loop":
         if target in WIFI_TOAST and tuple(path) == WIFI_POLL:
             return target
-        if target in SLEEP_TOAST and tuple(path) == PRE_SLEEP:
-            return sleep_route(target)
-        if target in TOAST and capture and owners.BEFORE_SLEEP in path and "xp_ffi::plugin::drain::replay" in path:
-            return target
     elif row["task"] == "render":
         if target == "xp_recorded_list_replay" and tuple(path) == SETTINGS_OPTION:
             return target
@@ -143,7 +109,7 @@ def replay_route(row, target):
             if capture and path[3:6] == ["xp_app_render", owners.EPUB + "render", SECTION_START]:
                 return STARTUP
         if target == "xp_text_settings_replay":
-            if owners.TEXT_POPUP in path and path[-1].startswith("ReaderOptionAccess::request("):
+            if owners.TEXT_POPUP in path and path[-1] == owners.OPTION:
                 return target
     return None
 

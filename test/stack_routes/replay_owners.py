@@ -9,13 +9,17 @@ from hashlib import sha256
 from pathlib import Path
 
 from linked import require
+import replay_reader as reader
 
 ROOT = Path(__file__).resolve().parents[2]
 EPUB = "<xp_ffi::app::epub::EpubSession>::"
 TEXT = "<xp_ffi::app::epub::children::text::Owner>::render"
 TEXT_POPUP = "xp_ffi::app::epub::option_popup::text_settings::popup"
+OPTION = "xp_ffi::app::epub::option_popup::rows::submit"
+FILE_OPTIONS = "xp_ffi::app::epub::option_popup::file_options"
 AFTER_JOIN = "xp_ffi::plugin::drain::after_join"
 BEFORE_SLEEP = "xp_ffi::plugin::drain::before_sleep"
+TOAST = "pluginevents::(anonymous namespace)::toast(void*)"
 TRANSFER = "<xp_ffi::app::transfer::Transfer as xp_ffi::app::Session>::"
 TRANSFER_RUN = "<xp_ffi::app::transfer::Run>::"
 TRANSFER_FAILURE = "<xp_ffi::app::transfer::Transfer>::failure"
@@ -37,7 +41,28 @@ JOINED = {
     "Keyboard": "xp_keyboard_replay",
     "Wifi": "xp_wifi_replay",
     "Details": "xp_details_replay",
+    "ReaderList": "xp_reader_list_replay",
+    "XtcChapters": "xp_xtc_chapters_replay",
 }
+READER_LIST = "xp_reader_list_replay"
+# Files and Library share the reader list record. Their option popup asks for
+# exactly the owner's slot (files/device/paint.rs, library_list/session/paint.rs).
+SHELF_RENDER = {
+    "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::render": "files",
+    "<xp_ffi::app::library_list::session::Screen as xp_ffi::app::Session>::render": "library",
+}
+LIBRARY = "<xp_ffi::app::library_list::session::Screen"
+LIBRARY_REBUILD = LIBRARY + ">::rebuild"
+LIBRARY_ENTER = LIBRARY + " as xp_ffi::app::Session>::enter"
+# The only constructors of the reader list record. epub/children/list.rs paints
+# the menu, chapters, bookmarks and clippings.
+READER_WRITERS = (
+    "<xp_ffi::app::files::device::paint::Target>::prepare",
+    "<xp_ffi::app::library_list::session::paint::Target>::prepare",
+    "<xp_ffi::app::epub::children::owned::ListFrame>::paint",
+    "<xp_ffi::app::epub::children::end::EndRows>::paint",
+    "xp_ffi::app::epub::children::menu_underlay::present::<",
+)
 KO = {
     "KoSettings": "xp_ko_settings_replay",
     "ManualSync": "xp_manual_sync_replay",
@@ -61,6 +86,8 @@ POPUP_DRAW = "<xp_ffi::app::abi::Resources>::popup_draw"
 SYNC_RUN = "<xp_ffi::app::epub::manual_sync::ManualSync>::run"
 KNOWN.update(JOINED.values())
 KNOWN.update(KO.values())
+CHAPTERS = JOINED["XtcChapters"]
+KNOWN.add(reader.ROOT)
 SYNC_PROGRESS = {"<xp_ffi::app::epub::manual_sync::ManualSync>::" + name
                  for name in ("event", "run", "activate")}
 SECTION = "<xp_ffi::app::settings::section::Editor>::render_section"
@@ -81,7 +108,7 @@ def check_sources(root=ROOT):
     # crediting any exclusion. Check whole files, including negative premises.
     manifest = Path(__file__).with_name("replay-owners.sha256")
     lines = manifest.read_text().splitlines()
-    require(len(lines) == 48, "Incomplete replay ownership dependencies")
+    require(len(lines) == 54, "Incomplete replay ownership dependencies")
     for line in lines:
         digest, path = line.split()
         require(sha256((root / path).read_bytes()).hexdigest() == digest,
@@ -121,6 +148,8 @@ FOREIGN = {
 
 
 def exclusion(chain, mode, target):
+    if reason := reader.exclusion(chain, target):
+        return reason
     if target in COVER_SLOTS:
         # page/replay.rs:80-102 adopts COVER only for repeat + output.
         # main.cpp:668 uses the false default. PopupPresentation.cpp:94
@@ -148,8 +177,8 @@ def exclusion(chain, mode, target):
     # src/main.cpp:416 calls join(false), so the callback at 403-404 is null.
     if "joinForSleepSync(SleepNetwork&)" in chain:
         return "silent-sync-join"
-    if "xp_ffi::plugin::drain::replay" in chain and mode == "visit":
-        # PluginEvents.cpp:382,440-441 passes a mutable std::string, never
+    if TOAST in chain and mode == "visit":
+        # PluginEvents.cpp:497,548-550 passes a mutable std::string, never
         # DROM. BaseTheme.cpp:615-618 takes the transient branch directly.
         return "ram-toast"
     if "<xp_ffi::app::viewer::device::bands::Underlay>::popup" in chain:
@@ -165,25 +194,28 @@ def exclusion(chain, mode, target):
         # Only OwnedPresentation::visit or the exact renderer splash.
         return "navigation-origin"
     # epub/children/owned.rs:129-141, files/device/paint.rs:514-521,
-    # library_list/session/paint.rs:535-547 and epub/option_popup.rs:370-394,
-    # 414-424 require the exact menu/list slot. Selection passes its own
+    # library_list/session/paint.rs:535-547 and epub/option_popup.rs:359-391,
+    # 405-412 require the exact menu/list slot. Selection passes its own
     # dictionary source (epub/children/selection_render.rs:106-114,
     # src/activities/reader/{SelectionIo.cpp:67,DictionaryPresentation.cpp:82-85}).
-    if chain[-1].startswith("ReaderOptionAccess::request(") and chain[-2] in (
+    if chain[-1] == OPTION and chain[-2] in (
         EPUB + "present_list_popup",
-        "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::render",
-        "<xp_ffi::app::library_list::session::Screen as xp_ffi::app::Session>::render",
+        FILE_OPTIONS,
         "xp_ffi::app::epub::option_popup::selection::present",
     ):
+        # epub/option_popup.rs: present_list_popup asks for the displayed reader list.
+        # Files and Library ask for their own slot. All three hold this record.
+        if target == READER_LIST and chain[-2] in (EPUB + "present_list_popup", FILE_OPTIONS):
+            return None
         return "private-option-receipt"
     if SECTION in chain and TEXT_POPUP in chain and target != "xp_recorded_list_replay":
         # settings/section/paint.rs:26-49 accepts only this command arena.
         return "settings-option-receipt"
     if TEXT in chain and TEXT_POPUP in chain and target != "xp_text_settings_replay":
-        # epub/children/text/view.rs:225-232 and option_popup/text_settings.rs:12-21.
+        # epub/children/text/view.rs:225-232 and option_popup/text_settings.rs:12-22.
         return "text-option-receipt"
     # ko_settings/paint.rs:188-192 and catalog/device/paint.rs:189-193
-    # ask ReaderSync.cpp:175-181 for this owner. text_settings.rs:12-21
+    # ask ReaderSync.cpp:175-181 for this owner. text_settings.rs:12-22
     # requires the identical non-null renderer source before submission.
     for caller, receipt in KO_OPTIONS.items():
         if caller in chain and TEXT_POPUP in chain and target != receipt:
@@ -243,6 +275,58 @@ def exclusion(chain, mode, target):
                 return FOREIGN[n]
             if n.startswith("<xp_ffi::app::transfer::Transfer as xp_ffi::app::Session>::"):
                 return "transfer"
+        return None
+    if target == READER_LIST:
+        # library_list/session.rs: choose(2 or 3), input after a retry and returned
+        # rebuild while the last Library list is still displayed. The popup is drawn
+        # over it. On enter the previous owner has exited and forgotten its source.
+        if LIBRARY_REBUILD in chain and LIBRARY_ENTER not in chain:
+            return None
+        # Files and Library (files/device.rs, library_list/session.rs) draw no other
+        # popup from the loop, and push only the dialog and the keyboard. The
+        # picker is a Files screen over the update screen, which draws after the
+        # picker was dropped (files/device.rs: exit). A reader
+        # or viewer opened from them replaces them first. So the rules below hold
+        # for them as for the reader. Sleep, screenshots, the BLE restart popup
+        # and unknown callers stay charged for every list.
+        #
+        # Only reader children and the EPUB and XTC end pages publish the rest.
+        # A leaving child is dropped, which forgets it (children/owned.rs:123-128,
+        # percent.rs:480-482). end_close hands it to navigation first (end.rs:54,
+        # src/activities/reader/RustEpubResources.cpp: end_close). A replacement
+        # drops the reader before the next owner enters (xp-ui/src/app/mod.rs:
+        # 161-199,218-257), so other activities and a new book load never see it.
+        # No child or end page can push Wi-Fi: only account sync does, after the
+        # menu has closed (epub/manual_sync/auth.rs:57, base.rs: handle_end_menu).
+        if AFTER_JOIN in chain:
+            return "ordinary-join"
+        if any(n in chain for n in SYNC_PROGRESS):
+            return "manual-progress"
+        for n in chain:
+            if n in FOREIGN and n not in (EPUB + "render", EPUB + "book_popup"):
+                return FOREIGN[n]
+            # Every Session owner is another activity. Neither a list child nor
+            # the end page pushes one: only a bookmark rename pushes, and that
+            # is the keyboard, which is not a Session.
+            if " as xp_ffi::app::Session>::" in n or n.startswith(SYNC_RUN.removesuffix("run")):
+                return "other-activity"
+        # A turn back from the end page can build a chapter while its rows are
+        # still displayed (base.rs: render_base, loop_owner.rs:159). Keep it.
+        return None
+    if target == CHAPTERS:
+        # xtc.rs pushes the picker over the XTC reader (epub/xtc/chapters.rs:
+        # create). Its only transition is a pop (xtc.rs finish), and exit
+        # forgets the receipt before the reader resumes. The global sheet
+        # only pops back to it (frontlight.rs:120-136). It never starts
+        # Wi-Fi, a transfer or a sync, so no network owner can be current
+        # above its picture. Pre-sleep and sleep capture precede the exit.
+        for n in chain:
+            if n in FOREIGN:
+                return FOREIGN[n]
+            if n.startswith(TRANSFER) or n in SYNC_PROGRESS:
+                return "network-owner"
+            if n in DETAILS_PARENTS or n in SHELL_EXIT.values() or n == SECTION_RESULT:
+                return "other-parent"
         return None
     if target in JOINED.values() or target in KO.values():
         # app/mod.rs:586-630,656-718,739-788,1519 uses replacement
@@ -342,6 +426,31 @@ def exclusion(chain, mode, target):
     return None
 
 
+ALL_ROWS = ("reader", "files", "library")
+
+
+def reader_rows(chain, target):
+    """Which displayed lists a caller can still find on the panel.
+
+    "reader" is every reader child, end page and percent popup. A record has one
+    kind, so labels, leaves and rebuilds of different kinds never mix.
+    """
+    if target != READER_LIST:
+        return None
+    if len(chain) > 2 and tuple(chain[-2:]) == (FILE_OPTIONS, OPTION) and chain[-3] in SHELF_RENDER:
+        return (SHELF_RENDER[chain[-3]],)
+    if LIBRARY_REBUILD in chain:
+        return ("library",)
+    # The percent popup is a child (children/activity.rs: render). No page level
+    # call runs while it is current, and it never owns an option popup.
+    if EPUB + "present_list_popup" in chain:
+        return ("list",)
+    # Only the end page is not a child, so only it survives into the page's own
+    # calls. Its rows have no header or help (xp-ui/src/reader_chrome/list.rs:
+    # 295-330,539-542), so the resident leaves are text, icons and the footer.
+    return ("end",) if any(n.startswith(EPUB) for n in chain) else ALL_ROWS
+
+
 def check_message_callers(direct):
     # Additional linked launchers could publish Message with a working SD.
     # All four dialog descriptors default to kind zero (confirmation):
@@ -364,9 +473,23 @@ def check_message_callers(direct):
     require(messages == {"setup()"}, f"Review full-screen message launchers: {messages}")
 
 
+def check_option_callers(direct):
+    # The private receipt holds for these screens only. The white tables
+    # stay private while the fallback alone hands its frame to deliver.
+    for target, expected in {
+        FILE_OPTIONS: {"<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::render",
+                       "<xp_ffi::app::library_list::session::Screen as xp_ffi::app::Session>::render"},
+        "xp_ffi::app::epub::option_popup::rows::deliver": {"xp_ffi::app::epub::option_popup::white::replay"},
+    }.items():
+        callers = {n for n, calls in direct.items() if target in calls}
+        require(callers == expected, f"Review callers of {target}: {callers}")
+
+
 def check_joined_slots(slots):
     expected = {f"{owner}.PresentationSource.replay": name for owner, name in (JOINED | KO).items()}
     expected.update({
+        "Options.PresentationSource.use": "xp_option_visit",
+        "Options.PresentationRows.paint": "xp_option_paint",
         "Keyboard.DetachedRows.prepare": "xp_keyboard_prepare",
         "Keyboard.DetachedRows.releasePixels": "xp_keyboard_release_pixels",
         "Keyboard.DetachedRows.release": "xp_keyboard_release",
@@ -385,7 +508,7 @@ def check_joined_slots(slots):
 def check_joined_sources(root=ROOT):
     manifest = Path(__file__).with_name("joined-replay.sha256")
     entries = [line.split() for line in manifest.read_text().splitlines()]
-    require(len({path for _, path in entries}) == len(entries) == 92, "Incomplete joined replay proof")
+    require(len({path for _, path in entries}) == len(entries) == 113, "Incomplete joined replay proof")
     for digest, path in entries:
         require(sha256((root / path).read_bytes()).hexdigest() == digest,
                 f"Review joined replay before narrowing: {path}")
@@ -422,6 +545,7 @@ def check_joined_sites(sites):
         ("SerialScreenshotState writeSerialScreenshot", "detached", {"prepare", "release", "band"}),
         ("<xp_ui::boot::sleep::rows::Rows<", "sleep", {"prepare", "release", "band"}),
         ("xp_ui::boot::sleep::prepare_artwork", "sleep", {"releasePixels"}),
+        ("xp_option_paint", "option", {"band"}),
         ("xp_keyboard_band", "keyboard", {"band"}),
         ("xp_keyboard_release_pixels", "keyboard", {"release"}),
         ("core::ptr::drop_glue::<alloc::boxed::Box<xp_ffi::app::keyboard::replay::Recipe", "keyboard", {"release"}),

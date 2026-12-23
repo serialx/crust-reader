@@ -136,7 +136,7 @@ have these linked callers on the ordinary X3 at 087f76485.
 | [Popup capture](../../src/components/PopupPresentation.cpp#L84) | Loop and render | Freeze the retained parent for a transient popup |
 | [Popup submission](../../src/components/themes/BaseTheme.cpp#L624) | Loop and render | Submit through the live list visitor |
 | [Popup restore](../../src/components/PopupPresentation.cpp#L238) | Loop and render | Paint the first strip and feed the resident upload |
-| [Reader option](../../src/activities/reader/RustEpubResources.cpp#L1414) | Render | Submit through the live list visitor |
+| [Reader option](../../rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs#L58) | Render | Submit through the live list visitor |
 | [Gray cleanup](../../src/activities/reader/RustEpubResources.cpp#L200) | Render | Repaint the source and clean up the resident baseline |
 | [Screenshot](../../src/util/ScreenshotUtil.cpp#L54) | Loop and render | Visit the source for file rows and feedback |
 | [Serial screenshot](../../src/main.cpp#L668) | Loop | Detach under the lock, then stream after unlocking |
@@ -157,6 +157,9 @@ alternative. `matched` retains the original screen measurement and its
 inclusive total. `sites` and `bindings` record instruction evidence.
 `plane_only` records the linked gray plane callback separately because
 [X3 does not dispatch that slot](../../rust/crates/xp-ffi/src/display.rs#L640).
+`white_only` does the same for the option paint. Only the
+[white fallback](../../rust/crates/xp-ffi/src/app/epub/option_popup/white.rs)
+lends it, and that module's own tables are not registered slots.
 
 `summary.json` gives the inclusive increases in `replay_changed` and
 task maxima by export in `replay`. `margin` uses the ordinary task ceiling.
@@ -202,33 +205,17 @@ The last column below is physical stack minus the named ceiling. All values are 
 
 | Task and route | Release 3 | Ceiling | Physical margin |
 | --- | ---: | ---: | ---: |
-| Loop, pre-sleep toast over QR | 7,776 | 8,064 | 8,320 |
-| Loop, pre-sleep toast over Text Settings | 7,712 | 8,032 | 8,352 |
-| Loop, pre-sleep toast over Crash | 7,680 | 7,808 | 8,576 |
 | Render, section popup over boot splash | 7,344 | 7,264 | 2,976 |
 | Render, direct section start over boot splash | — | 6,000 | 4,240 |
 | Render, Text Settings option popup | 6,064 | 6,352 | 3,888 |
 | Loop, Wi-Fi poll toast over Menu | — | 9,024 | 7,360 |
-| Loop, Wi-Fi poll toast over Recorded List | — | 8,752 | 7,632 |
 | Loop, Wi-Fi poll toast over Update | — | 8,864 | 7,520 |
-| Loop, pre-sleep toast over Keyboard (prepare and replay) | — | 8,032 | 8,352 |
-| Loop, pre-sleep toast over Menu | — | 8,032 | 8,352 |
-| Loop, pre-sleep toast over Recorded List | — | 7,760 | 8,624 |
-| Loop, pre-sleep toast over Update | — | 7,872 | 8,512 |
 | Render, Text Settings option submission from a recorded Settings list | — | 5,984 | 4,256 |
-| Loop, Wi-Fi poll toast over Wi-Fi picker | — | 8,816 | 7,568 |
 | Loop, Wi-Fi poll toast over Transfer | — | 8,928 | 7,456 |
 | Loop, Wi-Fi poll toast over Catalog or KOReader settings | — | 8,992 | 7,392 |
 | Loop, Wi-Fi poll toast over Hub or OPDS | — | 9,104 | 7,280 |
 | Loop, Wi-Fi poll toast over manual sync | — | 9,040 | 7,344 |
 | Loop, Wi-Fi poll toast over plugin catalog | — | 9,120 | 7,264 |
-| Loop, pre-sleep toast over Wi-Fi picker | — | 7,824 | 8,560 |
-| Loop, pre-sleep toast over Transfer | — | 7,936 | 8,448 |
-| Loop, pre-sleep toast over Catalog or KOReader settings | — | 8,000 | 8,384 |
-| Loop, pre-sleep toast over Hub or OPDS | — | 8,112 | 8,272 |
-| Loop, pre-sleep toast over manual sync or Details | — | 8,048 | 8,336 |
-| Loop, pre-sleep toast over plugin catalog | — | 8,128 | 8,256 |
-| Loop, pre-sleep toast over Home | — | 7,776 | 8,608 |
 | Loop, Editor return over Hub or OPDS | — | 7,424 | 8,960 |
 | Loop, Editor return over plugin catalog | — | 7,440 | 8,944 |
 | Render, option popup over catalog screen | — | 6,272 | 3,968 |
@@ -236,9 +223,17 @@ The last column below is physical stack minus the named ceiling. All values are 
 
 All ceilings are permanent no-growth exceptions in [budgets.py](budgets.py).
 The joined replay paths approved on 23 Dec 2026 match the full ordered
-task prefix and stored target. For targets shared by the two toasts,
-the plain name identifies Wi-Fi poll and the shorter route uses the suffix
-`/pre-sleep`. Both keyboard labels identify the same stack.
+task prefix and stored target. A plain name on loop identifies Wi-Fi poll.
+
+The plugin drain returns to `xp_plugin_drain_all` before it draws a toast,
+so its parser, delivery and exchange frames are gone by then
+([drain.rs](../../rust/crates/xp-ffi/src/plugin/drain.rs#L88)). All toasts
+before sleep, on entry to manual sync, and over the Wi-Fi picker and
+Recorded List are under the ordinary limit and have no ceiling. The toasts
+left in these tables measured at most 7,696 B after that change (23 Dec 2026).
+Their ceilings are unchanged. What keeps them above 7,392 B is the caller
+above the drain: 624 B of Wi-Fi poll, or a Transfer or sync result
+delivered through the activity stack.
 
 The table below summarizes the other approved groups. Each entry in
 [replay_paths.py](replay_paths.py) has its own ceiling in bytes. The
@@ -247,11 +242,11 @@ largest value in a row applies only to the path that measured it.
 | Task and group | Paths | Ceiling range | Least physical margin |
 | --- | ---: | ---: | ---: |
 | Loop, Transfer return or exit through failure, restart or join toast | 44 | 7,408–8,784 | 7,600 |
-| Loop, manual sync enter or joined | 8 | 8,400–8,768 | 7,616 |
+| Loop, manual sync joined | 5 | 8,624–8,768 | 7,616 |
 | Render, Home cover loading through draw, progress or restore | 7 | 6,176–6,672 | 3,568 |
 
-The two Transfer toasts in the first table and the 44 return or exit paths
-give 46 separate Transfer ceilings. The inherited labels
+The Transfer toast in the first table and the 44 return or exit paths
+give 45 separate Transfer ceilings. The inherited labels
 `d1-transfer-nonselection-noop` (8,704 B) and `d1-transfer-child-exit`
 (7,408 B) share only their exact Transfer continuations. Their original
 prefixes still pass the ordinary gate. Only routes present in the image
@@ -259,7 +254,7 @@ appear in the report.
 
 The larger render stack accommodates
 the file-backed glyph lookup during splash recording. The section popup
-through `book_initial_section` and the direct `ReaderSection::start`
+through `book_initial_section` and the direct `ReaderSection::begin`
 capture have separate bounds so the longer path cannot hide growth in
 the shorter one. The latter appears as `render/xp_splash_replay/section-start`.
 
@@ -268,6 +263,99 @@ initial section and Text Settings routes respectively. Only their replay
 continuations share those ceilings. Other callers of the same exports keep the
 ordinary rule. Inspect `replay_ceilings` in `summary.json` for the
 named exceptions in use.
+
+### Open routes
+
+[data/open-routes.json](data/open-routes.json) lists the stored replay routes
+that are above their ordinary limit and wait for a decision by the maintainer.
+Today these are seven render routes of the open EPUB page, 5,952 to 6,160 B:
+six draw a popup from the image probe and one draws the page.
+The list is not a ceiling. While one of these routes remains, the audit fails
+with exit status 1 and prints one `OPEN:` line. Any other failure prints an
+`UNEXPECTED` line for each problem and exits 2. This covers a new route or
+export above a limit, a listed route that grows by one byte, and every named
+ceiling. A Python error also exits 1, but without the `OPEN:` line, so read the
+last lines of the report and not only the status.
+
+A route is the task and its ordered caller chain, stored as a digest, because
+the program counter moves with each build. `end` names the last caller. After an
+improvement the report asks for a new list. Write it with
+`python3 test/stack_routes/open_routes.py "$OUT" --write`, never by hand, and
+review the difference. [test_open_routes.py](test_open_routes.py) pins the
+contents and each kind of failure.
+
+### XTC chapter picker
+
+The historical route list has no chain for this screen.
+[xtc_chapters.py](xtc_chapters.py) starts at the Rust `enter`, `input`,
+`render` and exit calls, follows every task prefix to them, and joins the
+label, paint, copy and refresh callbacks. `refresh` is the panel upload
+that reads the prepared list again. A missing symbol, call or source line
+stops the audit. `xtc-chapters.json` holds each chain and its `frames`.
+The report prints `xtc-chapters/` rows and applies the ordinary limits.
+
+Rust owns the displayed receipt, and `xp_xtc_chapters_replay` is a named
+policy slot. The replay table measures it behind every live caller. The
+export, the shared entry and `prepareXtcChapters` give their frames back
+before the jump to the next step. The audit checks that restored stack
+pointer at each jump and charges the frame when one check fails.
+
+These are the values on the X3 `default` image. The first column is the
+native source at `e29949b24`.
+
+| Task and route | Native | Rust | Ordinary limit |
+| --- | ---: | ---: | ---: |
+| Loop, enter | 6,000 | 6,000 | 7,392 |
+| Loop, input | 5,904 | 5,904 | 7,392 |
+| Loop, exit | 2,048 | 784 | 7,392 |
+| Loop, replay under the pre-sleep toast | 7,184 | 7,312 | 7,392 |
+| Render, prepare | 4,752 | 4,672 | 5,856 |
+| Render, refresh | 2,288 | 2,368 | 5,856 |
+
+The resident XTC page is not covered by these routes.
+
+### The EPUB page below its action labels
+
+Before row 18 the port gate had no slot for the EPUB page, so the audit
+could not charge it. Its native replay was already as deep.
+[replay_reader.py](replay_reader.py) now charges it wherever a stored
+replay is called:
+
+- The renderer stores the Rust root `xp_epub_reader_replay`. The audit
+  checks each function that names it, the publisher
+  `xp_native_reader_source`, and the pointer to `xp_epub_page_replay` in
+  the committed receipt.
+- It reads the three page tables (`ONCE`, `SHARED`, `REPEATED`) and the
+  two label tables from the ELF.
+- It binds every stored call of `epub/render/actions.rs` to a source line.
+  A stored call without a line stops the audit.
+- A live visit returns before the capture starts, and the label popup
+  refuses an option dialog. Neither arm is charged there.
+- `epub-replaced` and `epub-before-page` remove owners that cannot run
+  while the renderer names an EPUB page. `App::replace` exits the reader
+  first, and the reader loads its book before the first page.
+
+[reader-replay.sha256](reader-replay.sha256) pins these premises and
+`test_replay_reader.py` changes each one. If a file changes, check the
+proof before you update its digest. The XTC page, the dictionary and the
+image viewer still use the native adapter `ReaderActionPresentation`, and
+the reader toolbar is another stored root. None has a slot yet, so the
+audit does not measure them (rows 20 and 22 to 24, rows 26 to 29 for the
+toolbar).
+
+### Reader steps without a shared frame
+
+A popup of the reader can replay the whole page, so the section start, the
+image probe, the page load and the page paint return their frames before the
+popup is drawn. A recorded route names the old parent and child only.
+[split_frames.py](split_frames.py) inserts the new steps. It adds a step only
+when the linked image has the call, and `rebind-proof.json` lists each edge
+under `split frames`. A replaced parent must not call the child any more.
+
+The recorded chains end in the text shaping log. A replayed page can also log
+a damaged SD glyph, about 0.7 KB deeper. The audit does not record that
+branch below `page_render::direct::record`. Keep this in mind when you
+compare a total with the physical stack.
 
 ### Which source can still be live?
 
@@ -285,6 +373,26 @@ showing one of those receipts when it builds the first section. Splash
 can survive entry. A plugin toast during sleep preparation runs before
 exit and can cover QR, Text Settings or Crash. The SD error message
 precedes subscription loading. See the source lines beside each rule.
+The reader menu, chapter, bookmark and clipping lists, the end page rows
+and the percent popup share one record and one target,
+`xp_reader_list_replay`. A row popup is requested from `present_list_popup`
+and reads its own list, so only that route keeps the list copy. Files, the folder
+picker, Library and search store the same record and target. Their option
+popup reads their own list, and the popup of a Library rebuild can cover the
+displayed Library. A page
+render can still find the end page, but not a child list. Sleep,
+screenshot and direct child routes keep every alternative because the
+percent popup, Files or Library can be current. `reader_rows` names the kinds
+for a caller, and `list_kinds` in `replay.py` the labels, headers and custom
+leaves of each kind, so a route never mixes two kinds. `READER_WRITERS` names each function that may store this record, and
+the audit stops when the linked image shows another one.
+`prepareReaderList` leaves for `prepareShelf` before it opens its own frame, also
+proved from the stack pointer. A copied Library list draws its arrows as polygons.
+`polygon_sort` proves that their rows are too short for `std::sort` to recurse.
+The delivery call from `xp_native_simple_band_prepare` is a tail jump. The
+audit removes that caller's frame only after it finds the stack pointer
+restored before the jump.
+
 The [source manifest](replay-owners.sha256) pins those premises, including
 the absence of additional transitions. If a file changes, check the
 affected proof and update its digest only if it still holds. On a mismatch the source test fails and the audit

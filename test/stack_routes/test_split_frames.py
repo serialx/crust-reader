@@ -1,0 +1,55 @@
+import unittest
+
+import split_frames as split
+
+
+class SplitFrames(unittest.TestCase):
+    def setUp(self):
+        self.edges = []
+
+    def edge(self, a, b):
+        self.assertTrue(any(c["name"] == b for c in self.calls[a]["calls"]), (a, b))
+        self.edges.append((a, b))
+        return dict(caller=a, callee=b)
+
+    def rebind(self, chain, **calls):
+        self.calls = {a: dict(calls=[dict(name=b) for b in bs]) for a, bs in calls["calls"].items()}
+        routes = dict(route=dict(segments=list(chain)))
+        self.proof = {}
+        split.rebind(routes, self.calls, self.edge, self.proof)
+        return routes["route"]["segments"]
+
+    def test_inserts_the_linked_helper_path(self):
+        render, initial, opened = (split.EPUB + n for n in ("render", "book_initial_section", "book_open_section"))
+        calls = {render: [initial], initial: [opened], opened: ["read"], "read": []}
+        self.assertEqual(self.rebind([render, "read"], calls=calls), [render, initial, opened, "read"])
+        self.assertEqual(self.edges, [(render, initial), (initial, opened), (opened, "read")])
+        self.assertEqual(len(self.proof["split frames"]["route"]), 3)
+
+    def test_keeps_a_direct_call_and_an_unknown_one(self):
+        initial, opened = split.EPUB + "book_initial_section", split.EPUB + "book_open_section"
+        for calls in ({initial: ["read", opened], opened: ["read"], "read": []},
+                      {initial: [opened], opened: [], "read": []}):
+            with self.subTest(calls=calls):
+                self.assertEqual(self.rebind([initial, "read"], calls=calls), [initial, "read"])
+                self.assertEqual((self.edges, self.proof), ([], {}))
+
+    def test_replaces_only_a_parent_that_returned(self):
+        start, image, element = (split.STATE + n for n in ("start", "call_image", "image_element"))
+        calls = {"feed": [start, element], start: [], element: [image], image: []}
+        self.assertEqual(self.rebind(["feed", start, image], calls=calls), ["feed", element, image])
+        self.assertEqual(self.edges, [("feed", element), (element, image)])
+        self.edges.clear()
+        calls[start] = [image]
+        self.assertEqual(self.rebind(["feed", start, image], calls=calls), ["feed", start, image])
+        self.assertEqual(self.edges, [])
+
+    def test_section_popup_runs_from_begin(self):
+        start, begin, fail, release = (split.SECTION + n for n in ("start", "begin", "fail_build", "release_build"))
+        calls = {"open": [start, begin], start: [], begin: [fail], fail: [release], release: []}
+        self.assertEqual(self.rebind(["open", start, release], calls=calls), ["open", begin, fail, release])
+        self.assertEqual(self.edges, [("open", begin), (begin, fail), (fail, release)])
+
+
+if __name__ == "__main__":
+    unittest.main()

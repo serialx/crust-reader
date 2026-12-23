@@ -155,6 +155,11 @@ def qualify(spec, functions, blocks, att, work, proof):
         bind(caller, target, f"rust/crates/xp-ffi/src/app/network_modes.rs:{line}")
         proof.setdefault("network mode slots", {})[target] = hex(slot)
 
+    def visited(caller, visitor):
+        # The visitor is an argument of the replay call, not a table field.
+        ref = f'# {functions[visitor]["address"]} <{visitor}>'
+        require(ref in blocks[caller], f"Missing option visitor in {caller}")
+
     # Network mode entry and exit log directly through App.epub.log.
     # The frozen routes still name Activity's virtual lifecycle callbacks.
     for label, route in spec["routes"].items():
@@ -382,16 +387,13 @@ def qualify(spec, functions, blocks, att, work, proof):
             chain[i-1:i+1] = [render]
             popup = "xp_ffi::app::epub::option_popup::selection::present"
             if chain[i] == popup:
-                request = one("ReaderOptionAccess::request(")
-                table, = [line for line in symbols if line.endswith(" XP_EPUB_OPTIONS")]
-                slot = int(table.split()[0], 16) + 8 * 4
-                assert _elf_words(image, slot, 1) == [int(functions[request]["address"], 16)]
+                request = "xp_ffi::app::epub::option_popup::rows::submit"
                 lend = one("(anonymous namespace)::Publication::lendOptions(")
-                use = one(request, "::{lambda(void*, PresentationRows&)")
+                use = "xp_option_visit"
+                visited(request, use)
                 submit = one("(anonymous namespace)::Publication::submit(")
-                bind(popup, request, "option_popup/selection.rs, XP_EPUB_OPTIONS.rows.submit")
                 bind(request, lend, "DictionaryPresentation.cpp, Publication::optionSource")
-                bind(lend, use, "RustEpubResources.cpp, ReaderOptionAccess::request")
+                bind(lend, use, "option_popup/rows.rs, submit")
                 bind(use, submit, "DictionaryPresentation.cpp, Publication::lendOptions")
                 chain[i+1:i+1] = [request, lend, use, submit]
             elif chain[i] == "xp_ui_selection_view":
@@ -435,20 +437,22 @@ def qualify(spec, functions, blocks, att, work, proof):
                     bind(compose, start, "src/activities/reader/RustEpubResources.cpp, XP_EPUB_OPTIONS.begin")
                     chain[i+1:i+2] = [*path, start, "refreshSharedUiThemeTokens(short)"]
             else:
-                replay = one("(anonymous namespace)::replay(void*, void (*)(void*, PresentationRows&)")
+                # The reader's lists store the Rust record. Its rows return through the
+                # shared preparation entry, whose frame is gone before the tail call.
+                replay = "xp_reader_list_replay"
+                rows = "xp_ffi::app::epub::children::displayed::list_rows"
+                loan = one("replayReaderList(")
                 deliver = one("ListBandPresentation::deliver(")
-                request = one("ReaderOptionAccess::request(")
-                table, = [line for line in symbols if line.endswith(" XP_EPUB_OPTIONS")]
-                slot = int(table.split()[0], 16) + 8 * 4
-                assert _elf_words(image, slot, 1) == [int(functions[request]["address"], 16)]
-                bind(over, request, "rust/crates/xp-ffi/src/app/epub/option_popup.rs, rows.submit")
-                use = one(request, "::{lambda(void*, PresentationRows&)")
+                request = "xp_ffi::app::epub::option_popup::rows::submit"
+                use = "xp_option_visit"
+                visited(request, use)
                 popup = one(deliver, "::{lambda(void*, PopupRequest const&)")
-                bind(request, replay, "src/components/ReaderListPresentation.cpp:190, receipt.source")
-                bind(deliver, use, "src/activities/reader/RustEpubResources.cpp, ReaderOptionAccess::request")
+                bind(request, replay, "src/components/ReaderListPresentation.cpp, recordReaderList: args.replay")
+                bind(deliver, use, "rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs, submit")
                 bind(use, popup, "src/components/ListBandPresentation.cpp:425, rows.popup")
                 record = one("ListBandPresentation::recordPopups(")
-                chain[i+1:i+1] = [request, replay, one("(anonymous namespace)::deliver((anonymous namespace)::Delivery const&"),
+                chain[i+1:i+1] = [request, replay, rows, "xp_native_simple_band_prepare", loan,
+                                  one("(anonymous namespace)::visit(XpReaderListDelivery&"),
                                   deliver, use, popup, one("ListBandPresentation::submitPopup("),
                                   record, one(record, "::{lambda(XpUiPlan&)")]
         # Charge the OPF parser unless load calls run directly after inlining.
@@ -633,7 +637,11 @@ def qualify(spec, functions, blocks, att, work, proof):
             elif n.endswith("ReaderSection>::create") and chain[i+1].endswith("ReaderSection>::start"):
                 chain.pop(i)
             elif n.endswith(("ReaderSection>::open", "ReaderSection>::create", "ReaderSection>::load_cache")):
-                chain[i] = session + "book_initial_section"
+                opened = session + "book_open_section"
+                if opened in functions and not n.endswith("ReaderSection>::create"):
+                    chain[i:i+1] = [session + "book_initial_section", opened]
+                else:
+                    chain[i] = session + "book_initial_section"
             elif n.endswith("SdFontCacheCompat>::clear"):
                 chain[i] = "xp_ffi::font_sd::clear"
             elif n.endswith(">>::move_book"):
@@ -732,7 +740,7 @@ def qualify(spec, functions, blocks, att, work, proof):
                 del chain[i+1:]
             if n.startswith("OptionPopup::handleInput(") and chain[i+1].startswith("std::_Function_handler<void (int)"):
                 confirm = "OptionPopup::confirmSelection()"
-                bind(confirm, chain[i+1], "src/components/OptionPopup.h:384, selected option callback")
+                bind(confirm, chain[i+1], "src/components/OptionPopup.h:376, selected option callback")
                 chain.insert(i+1, confirm)
             if n.endswith(">>::move_book_with_state") and chain[i+1].startswith("CLIPPING_PHYSICAL::"):
                 bind(n, chain[i+1], "rust/crates/xp-ffi/src/app/clippings_native.rs, CLIPPING_PHYSICAL")
@@ -780,7 +788,7 @@ def qualify(spec, functions, blocks, att, work, proof):
                 break
             elif n.endswith("::Loaded>>::truncate") and n not in functions:
                 chain.pop(i)
-            elif a.endswith(">::book_initial_section") and n.startswith("rustEpubResources("):
+            elif a.endswith((">::book_initial_section", ">::book_open_section")) and n.startswith("rustEpubResources("):
                 bind(a, n, "rust/crates/xp-ffi/src/app/epub/section_owner/owner.rs, inlined load_cache file_read")
             elif "Uc8279X3>::finish_bw" in a and n.startswith("freeink::(anonymous namespace)::busTable"):
                 bind(a, n, "rust/crates/xp-display/src/ultrachip/x3.rs:289, wait for busy")
@@ -1058,8 +1066,8 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
     if owner == "FileBrowserActivity":
         i = chain.index("xp_app_render") + 1
         prefix = [SCREEN + "render", "<" + PAINT + "Display>::render_rows", "<" + PAINT + "Target>::prepare"]
-        prepare = ["xp_native_simple_band_prepare", one("prepareReaderList(")]
-        freeze = one("prepareReaderList(", "::{lambda(")
+        prepare = ["xp_native_simple_band_prepare", one("prepareReaderList("), one("prepareShelf(")]
+        freeze = one("(anonymous namespace)::LiveRows::freeze(")
     elif owner == "TextSettingsActivity":
         prefix = []
         freeze = one("textsettings::(anonymous namespace)::Capture::freeze(")
@@ -1093,8 +1101,9 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
     source = "src/components/ListBandPresentation.cpp:469-499 and " + owner + "::render"
     bind(callback, freeze, source)
     path = prefix + prepare + capture[3:-2] + [freeze]
-    if owner == "FileBrowserActivity":
-        path.append(one("freezeListLeaf("))
+    if owner == "FileBrowserActivity" and (hints in chain or any(n.startswith("GfxRenderer::drawUiText(") for n in chain)):
+        # The live callback paints a header itself, without the leaf below it.
+        path += [one("(anonymous namespace)::freezeLeaf("), one("freezeListLeaf(")]
     rebind_chrome(chain, label, one, bind, blocks, stamp, hints, i, path, owner, source)
 
 

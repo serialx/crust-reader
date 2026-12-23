@@ -3,49 +3,9 @@
 #include <FreeInkUI.h>
 
 #include <algorithm>
-#include <cstdio>
-#include <cstdlib>
-#include <string>
 
 #include "OptionDialogPaint.h"
-
-namespace fui = freeink::ui;
-
-struct Trace : fui::DrawTarget {
-  mutable std::string log;
-  template <class... Args>
-  void add(const char* format, Args... args) const {
-    char line[512];
-    snprintf(line, sizeof(line), format, args...);
-    log += line;
-  }
-  void style(fui::TextStyle s) const {
-    add(" %d %d %d %d %d %d %d\n", s.font, int(s.align), int(s.color), s.maxLines, s.bold, s.inverted, int(s.rotation));
-  }
-  fui::Size measureText(fui::FontId font, const char* s, fui::TextStyle t) const override {
-    add("measure %d %s", font, s);
-    style(t);
-    return {static_cast<int16_t>((t.bold ? 7 : 6) * strlen(s)), 16};
-  }
-  int16_t lineHeight(fui::FontId) const override { return 16; }
-  void paint(const char* op, fui::Rect r, fui::Paint p, int width, int radius, int corners) {
-    add("%s %d %d %d %d %d %d %d %d %d\n", op, r.x, r.y, r.width, r.height, int(p.kind), int(p.color), width, radius,
-        corners);
-  }
-  void fill(fui::Rect r, fui::Paint p, uint8_t radius, uint8_t corners) override {
-    paint("fill", r, p, 0, radius, corners);
-  }
-  void stroke(fui::Rect r, fui::Paint p, uint8_t width, uint8_t radius, uint8_t corners) override {
-    paint("stroke", r, p, width, radius, corners);
-  }
-  void text(fui::Rect r, const char* s, fui::TextStyle t) override {
-    add("text %d %d %d %d %s", r.x, r.y, r.width, r.height, s);
-    style(t);
-  }
-  void line(fui::Point, fui::Point, uint8_t, fui::Paint) override { abort(); }
-  void triangle(fui::Point, fui::Point, fui::Point, fui::Paint) override { abort(); }
-  void bitmap(fui::Rect, fui::BitmapRef, fui::BitmapMode, fui::Paint, fui::Rotation) override { abort(); }
-};
+#include "UiTrace.h"
 
 static const char* const labels[] = {"One", "", "A label that is much wider than the button can be", "4", "Five"};
 

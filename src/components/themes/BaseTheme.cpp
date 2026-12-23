@@ -28,6 +28,7 @@
 #include "RecentBooksStore.h"
 #include "clippings/SelectionGeometry.h"
 #include "components/HeaderBackTapTarget.h"
+#include "components/HeaderPaint.h"
 #include "components/PreparedStatusPreview.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
@@ -346,6 +347,11 @@ void BaseTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* top
 // looks like it overhangs the content columns.
 namespace {
 int headerBandTopShift() { return BaseTheme::HEADER_STATUS_TOP - UITheme::getInstance().getMetrics().topPadding; }
+
+// The returned table must not stay on the stack while the header reads a glyph.
+[[gnu::noinline]] void setPlainStyles(freeink::ui::StyleSet& styles) {
+  styles = freeink::ui::plainStyles(freeink::ui::Paint::solid(freeink::ui::Color::Black));
+}
 }  // namespace
 
 int BaseTheme::headerStatusInset() { return HEADER_STATUS_EDGE_INSET; }
@@ -399,7 +405,7 @@ void BaseTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::Head
   }
   props.leadingSize = headerButtonSize;
   props.trailingSize = headerButtonSize;
-  props.leadingStyles = freeink::ui::plainStyles(freeink::ui::Paint::solid(freeink::ui::Color::Black));
+  setPlainStyles(props.leadingStyles);
   const int16_t contentStrip = static_cast<int16_t>(metrics.batteryBarHeight);
   const int shift = headerBandTopShift();
   props.actionOffsetY =
@@ -537,7 +543,7 @@ void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
   ui.target.setFont(fui::GfxRendererTarget::FONT_LABEL, SMALL_FONT_ID);
   fui::HeaderProps props;
   const auto band = configureHeader(renderer, rect, title, subtitle, backButton, ui.target, tokens, props);
-  fui::header(ui.frame, band, props);
+  header_paint::paint(ui.target, band, props);
 }
 
 void BaseTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel) const {

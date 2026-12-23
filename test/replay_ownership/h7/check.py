@@ -13,6 +13,8 @@ SDK = ROOT / "freeink-sdk/libs/ui/FreeInkUI"
 # Ordered SDK trace at 5111c231b, including clipped calls and the six slot decisions.
 PARENT = "9a89aaf9df502682ad4812afcd62be74280b31d6183648a2a9e8322d70633b0c"
 sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
+sys.path.insert(0, str(HERE.parent))
+import sdk_painter
 from test_popup_resource import definition
 
 
@@ -63,22 +65,9 @@ def run(build):
 
 def dialogs(build):
     """Compare the firmware's dialog with the SDK's, then prove that a change is seen."""
-    header = (ROOT / "src/components/OptionDialogPaint.h").read_text()
-    faults = {"": ("", ""), "hit": ("frame.device().minTouchSize", "0"), "draw": ("dialog.pillRadius)", "0)"),
-              "height": ("messageStyle(dialog), 0)", "messageStyle(dialog), dialog.gap)")}
-    for name, (old, new) in faults.items():
-        if name and header.count(old) != 1:
-            raise SystemExit(f"dialog fault anchor changed: {name}")
-        work = build / f"dialog-{name}"
-        work.mkdir()
-        (work / "OptionDialogPaint.h").write_text(header.replace(old, new) if name else header)
-        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-UNDEBUG", "-I", work, "-I", SDK / "include",
-                        HERE / "Dialog.cpp", SDK / "src/FreeInkUI.cpp", "-o", work / "dialog"], check=True)
-        result = subprocess.run([work / "dialog"], stdout=subprocess.PIPE, text=True, timeout=30)
-        if bool(name) != (result.returncode != 0):
-            raise SystemExit(f"dialog comparison, fault {name or 'none'}: exit {result.returncode}\n{result.stdout[:4000]}")
-        if not name:
-            print(result.stdout, end="")
+    sdk_painter.check(build, HERE / "Dialog.cpp", ROOT / "src/components/OptionDialogPaint.h", {
+        "hit": ("frame.device().minTouchSize", "0"), "draw": ("dialog.pillRadius)", "0)"),
+        "height": ("messageStyle(dialog), 0)", "messageStyle(dialog), dialog.gap)")})
 
 
 if __name__ == "__main__":

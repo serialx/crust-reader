@@ -1,6 +1,8 @@
 #include "PreparedHeader.h"
 
 #include <cstdio>
+
+#include "HeaderPaint.h"
 #if XP_UI_PREPARED_TEXT
 #include <PreparedGfxTarget.h>
 #endif
@@ -88,31 +90,46 @@ class HomeHeaderTarget final : public RecordingUiTarget {
 }  // namespace
 #endif
 
-// cppcheck-suppress constParameterPointer // HomeHeaderTarget::text writes the fitted title through this command.
-void PreparedHeader::paint(const GfxRenderer& renderer, XpUiCommand* cut) const {
-  const auto fonts = uiScaleSpec();
+// Each path keeps only its own targets on the stack while the header draws.
 #if XP_UI_PREPARED_TEXT
-  PreparedGfxTarget target(renderer, SMALL_FONT_ID, fonts.bodyFontId, fonts.titleFontId, SMALL_FONT_ID);
-  static constexpr fui::InputSnapshot input{};
-  fui::InteractionBuffer<1> hits;
 #if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3) || defined(XP_HOME_BAND_TEST)
-  if (cut || (props.title && renderer.recordingPlan() && renderer.isSdCardFont(fonts.titleFontId))) {
-    fui::GfxRendererTarget native(renderer);
-    native.setFont(fui::GfxRendererTarget::FONT_SMALL, SMALL_FONT_ID);
-    native.setFont(fui::GfxRendererTarget::FONT_BODY, fonts.bodyFontId);
-    native.setFont(fui::GfxRendererTarget::FONT_TITLE, fonts.titleFontId);
-    native.setFont(fui::GfxRendererTarget::FONT_LABEL, SMALL_FONT_ID);
-    HomeHeaderTarget header(native, renderer, props.title, cut);
-    fui::Frame<1> homeFrame(header, device, input, hits);
-    fui::header(homeFrame, band, props);
-    return;
+// cppcheck-suppress constParameterPointer // HomeHeaderTarget::text writes the fitted title through this command.
+[[gnu::noinline]] static void paintRecorded(const GfxRenderer& renderer, XpUiCommand* cut, fui::Rect band,
+                                            const fui::HeaderProps& props) {
+  const auto fonts = uiScaleSpec();
+  fui::GfxRendererTarget native(renderer);
+  native.setFont(fui::GfxRendererTarget::FONT_SMALL, SMALL_FONT_ID);
+  native.setFont(fui::GfxRendererTarget::FONT_BODY, fonts.bodyFontId);
+  native.setFont(fui::GfxRendererTarget::FONT_TITLE, fonts.titleFontId);
+  native.setFont(fui::GfxRendererTarget::FONT_LABEL, SMALL_FONT_ID);
+  HomeHeaderTarget header(native, renderer, props.title, cut);
+  header_paint::paint(header, band, props);
+}
+#endif
+
+[[gnu::noinline]] static void paintPrepared(const GfxRenderer& renderer, fui::Rect band,
+                                            const fui::HeaderProps& props) {
+  const auto fonts = uiScaleSpec();
+  PreparedGfxTarget target(renderer, SMALL_FONT_ID, fonts.bodyFontId, fonts.titleFontId, SMALL_FONT_ID);
+  header_paint::paint(target.targetForPass(), band, props);
+}
+#endif
+
+void PreparedHeader::paint(const GfxRenderer& renderer, XpUiCommand* cut) const {
+#if XP_UI_PREPARED_TEXT
+#if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3) || defined(XP_HOME_BAND_TEST)
+  if (cut || (props.title && renderer.recordingPlan() && renderer.isSdCardFont(uiScaleSpec().titleFontId))) {
+    return paintRecorded(renderer, cut, band, props);
   }
 #endif
-  fui::Frame<1> frame(target.targetForPass(), device, input, hits);
-  fui::header(frame, band, props);
+  paintPrepared(renderer, band, props);
 #else
-  fui::GfxRendererFrame<1> ui(renderer, SMALL_FONT_ID, fonts.bodyFontId, fonts.titleFontId);
-  ui.target.setFont(fui::GfxRendererTarget::FONT_LABEL, SMALL_FONT_ID);
-  fui::header(ui.frame, band, props);
+  const auto fonts = uiScaleSpec();
+  fui::GfxRendererTarget target(renderer);
+  target.setFont(fui::GfxRendererTarget::FONT_SMALL, SMALL_FONT_ID);
+  target.setFont(fui::GfxRendererTarget::FONT_BODY, fonts.bodyFontId);
+  target.setFont(fui::GfxRendererTarget::FONT_TITLE, fonts.titleFontId);
+  target.setFont(fui::GfxRendererTarget::FONT_LABEL, SMALL_FONT_ID);
+  header_paint::paint(target, band, props);
 #endif
 }

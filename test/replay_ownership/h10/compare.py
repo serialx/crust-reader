@@ -1,6 +1,7 @@
 """Compare live C3 capture decisions and the host Rust implementation to the H10 parent."""
 from difflib import unified_diff
 from pathlib import Path
+import re
 from subprocess import DEVNULL, run
 import sys
 from tempfile import TemporaryDirectory
@@ -9,6 +10,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
 sys.path.insert(0, str(HERE.parent / "h3"))
+sys.path.insert(0, str(HERE.parent))
+import sdk_painter
 from extract import definition
 from check import steps
 
@@ -22,6 +25,8 @@ def methods(src):
                                       "MappedInputManager::Labels MappedInputManager::mapFrontLabels("]),
         ("PreparedHeader.cpp", ["void PreparedHeader::capture(", "void text(fui::Rect"]),
         ("ScreenHeaderBands.cpp", ["const HeaderSample& ListBandPresentation::headerSample(",
+                                   "struct Chrome {", "std::unique_ptr<Chrome> makeChrome(",
+                                   "void setActionIcon(",
                                    "bool ListBandPresentation::screenHeader(",
                                    "bool ListBandPresentation::captureHeader("]),
         ("ListBandChrome.cpp", ["bool ListBandPresentation::footer("]),
@@ -80,9 +85,55 @@ def compare(path):
     print(f"{path.name} matched {len(actual)} capture and replay cases")
 
 
+# HeaderProps fields that header_paint reads. Header.cpp varies each of them,
+# except the touch, tap and constant fields that draw nothing.
+HEADER_FIELDS = set("""title rightLabel titleText subtitleText styles titleOffsetY borderEdges leadingIcon leadingAction
+    leadingStyles leadingSize trailingIcon trailingAction trailingStyles trailingSize sidePadding actionOffsetY status
+    bleed""".split())
+STATUS_FIELDS = set("showBattery battery batteryLeft stripHeight edgeInset clockText clockCentered".split())
+BATTERY_FIELDS = set("percent charging label text glyphWidth glyphHeight gap".split())
+
+
+def header_fields(theme, prepared):
+    """Reject a header property that the firmware sets and header_paint does not know."""
+    set_here = "\n".join([*(definition(theme, s) for s in (
+        "void BaseTheme::applyHeaderStatus(", "freeink::ui::Rect BaseTheme::headerBand(",
+        "static inline freeink::ui::Rect configureHeader(")),
+        definition(prepared, "void setTrailingIcon(")])
+    found = [set(re.findall(pattern, set_here)) for pattern in (
+        r"\bprops\.(\w+)", r"\bstatus\.(\w+)", r"\bbattery\.(\w+)")]
+    unknown = [names - known for names, known in zip(found, (HEADER_FIELDS, STATUS_FIELDS, BATTERY_FIELDS))]
+    if any(unknown) or not all(found):
+        raise SystemExit(f"Review header_paint for these header properties: {unknown}")
+    for constant in ("status.batteryLeft = false;", "status.clockCentered = false;"):
+        if set_here.count(constant.split(" =")[0]) != 1 or constant not in set_here:
+            raise SystemExit(f"header_paint draws only the case: {constant}")
+
+
+def headers(build):
+    components = ROOT / "src/components"
+    theme = (components / "themes/BaseTheme.cpp").read_text()
+    prepared = (components / "PreparedHeader.h").read_text()
+    header_fields(theme, prepared)
+    for old, new in (("props.titleOffsetY = 0;", "props.subtitle = title;"),
+                     ("status.batteryLeft = false;", "status.batteryLeft = true;")):
+        assert old in theme
+        try:
+            header_fields(theme.replace(old, new), prepared)
+        except SystemExit:
+            continue
+        raise SystemExit(f"Accepted a header with {new}")
+    sdk_painter.check(build, HERE / "Header.cpp", components / "HeaderPaint.h", {
+        "order": ("target.stroke(body, ink, 1);", ""), "bolt": ("0x18, 0x30", "0x18, 0x31"),
+        "reserve": ("layout.batteryWidth - 8)", "layout.batteryWidth - 7)"),
+        "label": ("size.width + 6)", "size.width + 5)"),
+        "clock": ("rect.x + inset)", "rect.x + inset + 1)")})
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         build = Path(tmp)
         compare(capture(build))
         run(["rustc", "--edition=2021", "-Dwarnings", HERE / "probe.rs", "-o", build / "rust"], check=True)
         compare(trace(build / "rust"))
+        headers(build)

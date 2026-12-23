@@ -414,7 +414,7 @@ extern "C" uint32_t xp_native_page_jpeg(XpPageJpeg* state, XpPageJpegOp operatio
         if (argument == 2) {
           auto file = makeUniqueNoThrow<HalFile>();
           if (!file) return 2;
-          if (!Storage.openFileForRead("JPG", path, *file)) return 3;
+          if (!Storage.openPageJpeg(path, *file)) return 3;
           const auto size = file->size();
           state->result = jpeg->open(file.release(), size, jpegClose, jpegRead, jpegSeek, readerJpegDraw);
         } else {

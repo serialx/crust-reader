@@ -200,6 +200,15 @@ unsafe fn find_entry(slot: &Slot, index: u32) -> Option<usize> {
     }
     None
 }
+#[derive(Default)]
+struct Found {
+    count: usize,
+    groups: usize,
+    bytes: u32,
+    glyph_cap: bool,
+    group_cap: bool,
+}
+
 impl Cache {
     /// # Safety
     /// All state buffers belong to this cache and were allocated by `io.alloc`.
@@ -304,19 +313,18 @@ impl Cache {
         );
         self.scratch
     }
-    /// # Safety
-    /// Same table and service contract as bitmap. At most eight prewarmed slots;
-    /// each allocation is released through the same services on clear.
+    /// List the glyphs of the text, reserve their slot and sort its entries.
+    /// The list needs 2 KiB. It must not stay on the stack while prewarm logs a
+    /// line or unpacks a group, so prewarm writes the lines after this returns.
+    #[inline(never)]
     #[optimize(speed)]
-    pub unsafe fn prewarm(&mut self, font: &FontData, text: &[u8], io: &Services) -> i32 {
-        if font.groups.is_null() {
-            return 0;
-        }
-        if self.count >= 8 {
-            io.log(5, 8, 0, 0, 0);
-            return -1;
-        }
-        (io.generation)(io.ctx);
+    unsafe fn collect(
+        &mut self,
+        font: &FontData,
+        text: &[u8],
+        groups: &mut [u16; 128],
+        io: &Services,
+    ) -> Found {
         let mut needed = [0u32; 512];
         let mut count = 0usize;
         let mut warned = false;
@@ -328,8 +336,7 @@ impl Cache {
                     if count < 512 {
                         *needed.get_unchecked_mut(count) = index as u32;
                         count += 1;
-                    } else if !warned {
-                        io.log(6, 512, 0, 0, 0);
+                    } else {
                         warned = true;
                     }
                 }
@@ -359,9 +366,8 @@ impl Cache {
             }
         }
         if count == 0 {
-            return 0;
+            return Found::default();
         }
-        let mut groups = [0u16; 128];
         let (mut group_count, mut bytes, mut group_warned) = (0usize, 0u32, false);
         for &index in needed.get_unchecked(..count) {
             bytes += u32::from(font.glyph_at(index as usize).data_length);
@@ -370,45 +376,80 @@ impl Cache {
                 if group_count < 128 {
                     *groups.get_unchecked_mut(group_count) = group;
                     group_count += 1;
-                } else if !group_warned {
-                    io.log(7, 0, 0, 0, 0);
+                } else {
                     group_warned = true;
                 }
             }
         }
-        self.stats.groups = group_count as u16;
         let slot = self.slots.get_unchecked_mut(usize::from(self.count));
         slot.buffer = (io.alloc)(bytes as usize);
         slot.entries = (io.alloc)(count * core::mem::size_of::<Entry>()).cast();
+        if !slot.buffer.is_null() && !slot.entries.is_null() {
+            for (i, &index) in needed.get_unchecked(..count).iter().enumerate() {
+                slot.entries.add(i).write(Entry {
+                    index,
+                    offset: u32::MAX,
+                    aligned: 0,
+                });
+            }
+            // Keep entries sorted for binary lookup without another scratch allocation.
+            for i in 1..count {
+                let key = *slot.entries.add(i);
+                let mut j = i;
+                while j > 0 && (*slot.entries.add(j - 1)).index > key.index {
+                    slot.entries.add(j).write(*slot.entries.add(j - 1));
+                    j -= 1;
+                }
+                slot.entries.add(j).write(key);
+            }
+        }
+        Found {
+            count,
+            groups: group_count,
+            bytes,
+            glyph_cap: warned,
+            group_cap: group_warned,
+        }
+    }
+    /// # Safety
+    /// Same table and service contract as bitmap. At most eight prewarmed slots;
+    /// each allocation is released through the same services on clear.
+    #[optimize(speed)]
+    pub unsafe fn prewarm(&mut self, font: &FontData, text: &[u8], io: &Services) -> i32 {
+        if font.groups.is_null() {
+            return 0;
+        }
+        if self.count >= 8 {
+            io.log(5, 8, 0, 0, 0);
+            return -1;
+        }
+        (io.generation)(io.ctx);
+        let mut groups = [0u16; 128];
+        let found = self.collect(font, text, &mut groups, io);
+        if found.glyph_cap {
+            io.log(6, 512, 0, 0, 0);
+        }
+        let (count, group_count) = (found.count, found.groups);
+        if count == 0 {
+            return 0;
+        }
+        if found.group_cap {
+            io.log(7, 0, 0, 0, 0);
+        }
+        self.stats.groups = group_count as u16;
+        let slot = self.slots.get_unchecked_mut(usize::from(self.count));
         if slot.buffer.is_null() || slot.entries.is_null() {
-            io.log(8, bytes, count as u32, 0, 0);
+            io.log(8, found.bytes, count as u32, 0, 0);
             (io.free)(slot.buffer);
             (io.free)(slot.entries.cast());
             *slot = Slot::default();
             return count as i32;
         }
-        self.stats.page_bytes += bytes;
+        self.stats.page_bytes += found.bytes;
         self.stats.entry_bytes += (count * core::mem::size_of::<Entry>()) as u32;
         slot.font = font;
         slot.count = count as u16;
         self.count += 1;
-        for (i, &index) in needed.get_unchecked(..count).iter().enumerate() {
-            slot.entries.add(i).write(Entry {
-                index,
-                offset: u32::MAX,
-                aligned: 0,
-            });
-        }
-        // Keep entries sorted for binary lookup without another scratch allocation.
-        for i in 1..count {
-            let key = *slot.entries.add(i);
-            let mut j = i;
-            while j > 0 && (*slot.entries.add(j - 1)).index > key.index {
-                slot.entries.add(j).write(*slot.entries.add(j - 1));
-                j -= 1;
-            }
-            slot.entries.add(j).write(key);
-        }
         if !font.glyph_to_group.is_null() {
             map_group_offsets(font, slot, groups.get_unchecked(..group_count));
         } else {

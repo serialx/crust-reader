@@ -292,14 +292,19 @@ bool HalStorage::openFileForRead(const char* moduleName, const std::string& path
   return openFileForRead(moduleName, path.c_str(), file);
 }
 
-bool HalStorage::openFontFile(const char* path, HalFile& file) {
+// Inline in both callers, so that no frame holds the module name during the open.
+[[gnu::always_inline]] inline bool HalStorage::openForPaint(const char* moduleName, const char* path, HalFile& file) {
   StorageLock lock;  // ensure thread safety for the duration of this function
   FsFile fsFile = SDCard.open(path, O_RDONLY);
   const bool ok = static_cast<bool>(fsFile);
-  if (!ok) logReadOpenFailure("SDCF", path);
+  if (!ok) logReadOpenFailure(moduleName, path);
   file.impl.reset(new (std::nothrow) HalFile::Impl(std::move(fsFile)));
   return ok && file.impl != nullptr;
 }
+
+bool HalStorage::openFontFile(const char* path, HalFile& file) { return openForPaint("SDCF", path, file); }
+
+bool HalStorage::openPageJpeg(const char* path, HalFile& file) { return openForPaint("JPG", path, file); }
 
 bool HalStorage::openFileForWrite(const char* moduleName, const char* path, HalFile& file) {
   StorageLock lock;  // ensure thread safety for the duration of this function

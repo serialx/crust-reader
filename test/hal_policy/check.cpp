@@ -192,6 +192,7 @@ int main(int argc, char** argv) {
     fileOk = variant == 0;
     HalFile file;
     printf("font %u\n", Storage.openFontFile("/font", file));
+    printf("jpeg %u\n", Storage.openPageJpeg("/page.jpg", file));
   } else if (!strcmp(argv[1], "handoff")) {
     if (variant < 2) {
       shutdownOk = variant == 0;

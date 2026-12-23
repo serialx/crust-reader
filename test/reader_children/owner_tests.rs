@@ -207,13 +207,13 @@ fn toolbar_publication_cannot_overwrite_navigation_during_render() {
     painted.visible = 8;
     painted.drawn = 7;
     painted.drawn_count = 100;
-    owner.publish(&painted, Default::default());
+    owner.publish(&painted, &Default::default());
     assert_eq!(owner.visible_rows(), 7);
     assert!(owner.scroll(10, 100));
-    owner.publish(&painted, Default::default());
+    owner.publish(&painted, &Default::default());
     assert_eq!(owner.model.with(|m| m.navigation.top), 10);
     owner.reset_navigation(20, 16);
-    owner.publish(&painted, Default::default());
+    owner.publish(&painted, &Default::default());
     assert_eq!(owner.model.with(|m| m.navigation.top), 16);
     assert_eq!(owner.model.with(|m| m.navigation.selected), 20);
 }

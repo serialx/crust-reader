@@ -76,6 +76,7 @@ struct TestStorage {
     file.writable = false;
     return true;
   }
+  bool openPageJpeg(const char* path, HalFile& file) { return openFileForRead("JPG", path, file); }
   bool openFileForWrite(const char*, const std::string& path, HalFile& file) {
     file.close();
     file.bytes = &FileTest::files[path];

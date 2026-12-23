@@ -3,6 +3,7 @@ xp-core/src/bidi/mod.rs	0.2255492	0.1452689	0.514689	0		pub fn detect_paragraph_
 xp-core/src/bidi/mod.rs	0.5049508	0.4410338	0.3282219	0		fn range_type(cp: u32, table: &[(u32, u32, u8)], fallback: u8) -> u8 {
 xp-core/src/bidi/mod.rs	0.5644363	0.02613534	0.3418012	0		pub fn class(cp: u32) -> u8 {
 xp-core/src/font/cache.rs	0.1457789	0.1103712	0.1302041	0		unsafe fn find_entry(slot: &Slot, index: u32) -> Option<usize> {
+xp-core/src/font/cache.rs	0.239584	0.1344073	2.98691	0		unsafe fn collect(
 xp-core/src/font/cache.rs	0.239584	0.1344073	2.98691	0		pub unsafe fn prewarm(&mut self, font: &FontData, text: &[u8], io: &Services) -> i32 {
 xp-core/src/font/cache.rs	2.140752	2.047852	2.21734	0		unsafe fn compact(src: *const u8, dst: *mut u8, width: u8, height: u8) {
 xp-core/src/font/loaded.rs	0.03673467	0.1735086	0.06584203	0		pub fn find(&self, id: i32) -> Option<Entry> {
@@ -166,6 +167,8 @@ xp-ffi/src/font_registry.rs	1.180233	1.268233	0.1752767	0		unsafe extern "C" fn 
 xp-ffi/src/font_runtime.rs	0.3155295	0.2503594	0.005436498	0		pub(crate) unsafe fn scanning(owner: *const Owner) -> u8 {
 xp-ffi/src/font_sd.rs	0.3089566	0.1006421	0	0		pub unsafe extern "C" fn xp_sd_font_prepare_spans(
 xp-ffi/src/font_sd.rs	0.3282943	0.1590634	0	0		unsafe extern "C" fn miss(context: *mut c_void, cp: u32) -> *const Glyph {
+xp-ffi/src/font_sd.rs	0.3282943	0.1590634	0	0		unsafe extern "C" fn replay_miss(context: *mut c_void, cp: u32) -> *const Glyph {
+xp-ffi/src/font_sd.rs	0.3282943	0.1590634	0	0		unsafe extern "C" fn pool_miss(context: *mut c_void, cp: u32) -> *const Glyph {
 xp-ffi/src/font_sd.rs	0.3979384	0.1434232	0	0		unsafe fn with_pool_read<R>(
 xp-ffi/src/font_sd.rs	0.5065644	0.4677082	0	0		unsafe fn prepare<'a>(
 xp-ffi/src/font_sd.rs	0.5255244	0.2510953	0	0		pub unsafe extern "C" fn xp_sd_font_prepare(
@@ -173,7 +176,8 @@ xp-ffi/src/font_sd.rs	0.7982097	0.4264954	0	0		pub unsafe fn glyph(face: &mut Fa
 xp-ffi/src/page_render.rs	0.4246228	0.2338024	0.3649854	0		fn text(&mut self, t: &Text<'_>) {
 xp-ffi/src/page_render.rs	0.5317965	0.4165475	0.3201902	0		fn record(&mut self, font: i32, style: u8, visual: &[u8]) {
 xp-ffi/src/page_render.rs	0.661068	0.6112557	0.5350787	0		unsafe fn render<R: Resources>(
-xp-ffi/src/page_render.rs	4.790611	4.805246	3.552708	0		fn paint_visual(&mut self, t: &Text<'_>, font: i32, visual: &[u8]) {
+xp-ffi/src/page_render.rs	4.790611	4.805246	3.552708	0		fn prepare_visual(
+xp-ffi/src/page_render.rs	4.790611	4.805246	3.552708	0		fn paint_glyphs(
 xp-ffi/src/page_render/gray.rs	0.4298579	0.4178918	0.2612959	0		pub(crate) unsafe fn replay_to(&mut self, target: &direct::Target) -> bool {
 xp-ffi/src/page_render/gray.rs	1.026477	1.030163	0	0		unsafe fn replay_packed(
 xp-ffi/src/page_render/gray.rs	1.127834	1.097755	0	0		unsafe fn add_packed(&mut self, left: i16, top: i16, bitmap: Bitmap) {

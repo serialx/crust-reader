@@ -159,6 +159,7 @@ class HalStorage {
     readOpens++;
     return file.open(resolvePath(path).c_str(), "rb");
   }
+  bool openPageJpeg(const char* path, HalFile& file) { return openFileForRead("JPG", path, file); }
   bool openFileForWrite(const char*, const std::string& path, HalFile& file) { return file.open(path.c_str(), "wb"); }
   bool exists(const char* path) const {
     std::FILE* file = std::fopen(path, "rb");

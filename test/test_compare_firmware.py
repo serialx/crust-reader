@@ -1,13 +1,18 @@
 """Check diagnostics and byte coverage without building the reader."""
 
 from contextlib import redirect_stdout
+import hashlib
 from io import StringIO
 from pathlib import Path
+import os
+import runpy
 import struct
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from scripts.compare_firmware import compare
 
@@ -79,3 +84,80 @@ class CompareFirmwareTest(unittest.TestCase):
         for data in (b"", b"garbage", b"\x7fELF", application()[:-1]):
             with self.assertRaises(ValueError):
                 compare(data, data)
+
+
+class CheckImageTests(unittest.TestCase):
+    """The post-link step of CRUST_CHECK_BUILD in scripts/git_branch.py."""
+
+    def setUp(self):
+        with redirect_stdout(StringIO()):
+            self.module = runpy.run_path(str(Path(__file__).parents[1] / "scripts/git_branch.py"))
+
+    def build(self, debug, text=b"\1\2\3\4"):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            code = bytearray(elf())
+            code[52:56] = text
+            # The name of the string table is not loaded, like debug data.
+            names = code.index(b".shstrtab")
+            code[names:names + 9] = debug
+            (root / "firmware.elf").write_bytes(code)
+            image = bytearray(application())
+            image[32:36] = bytes.fromhex("3254cdab")
+            image[176:208] = hashlib.sha256(code).digest()
+            (root / "firmware.bin").write_bytes(self.module["seal_image"](image))
+            actions = {}
+            env = SimpleNamespace(subst=lambda _: str(root / "firmware.elf"),
+                                  AddPostAction=lambda name, action: actions.update({name: action}))
+            self.module["hash_loaded_elf"](env)
+            action, = actions.values()
+            action(None, [SimpleNamespace(get_abspath=lambda: str(root / "firmware.bin"))], env)
+            result = (root / "firmware.bin").read_bytes()
+        self.assertEqual(self.module["seal_image"](result), result)
+        return result
+
+    def test_debug_data_does_not_change_the_image(self):
+        self.assertEqual(self.build(b"/checkout"), self.build(b"/other/ab"[:9]))
+
+    def test_loaded_bytes_change_the_image(self):
+        self.assertNotEqual(self.build(b"/checkout"), self.build(b"/checkout", b"\1\2\3\5"))
+
+    def flags(self, **values):
+        class Env(dict):
+            appended = []
+
+            def subst(self, value):
+                return "/pk" if "PACKAGES" in value else value
+
+            def Append(self, **items):
+                self.appended += items.get("CCFLAGS", [])
+
+            def AddPostAction(self, *_):
+                pass
+
+            def AddBuildMiddleware(self, *_):
+                pass
+
+        env = Env(PIOENV="default", PROJECT_DIR=str(Path(__file__).parents[1]), ENV={}, **values)
+        env.appended = []
+        with patch.dict(os.environ, CRUST_CHECK_BUILD="1"), redirect_stdout(StringIO()):
+            self.module["inject_version"](env)
+        return env.appended, env["ENV"]
+
+    def test_framework_rebuild_gets_no_check_flags(self):
+        flags, values = self.flags()
+        self.assertIn("-ffile-prefix-map=/pk=/packages", flags)
+        self.assertEqual(values, {"SOURCE_DATE_EPOCH": "0"})
+        self.assertEqual(self.flags(CRUST_FRAMEWORK_REBUILD=False)[0], flags)
+        self.assertEqual(self.flags(CRUST_FRAMEWORK_REBUILD=True), ([], {}))
+
+    def test_checksum_and_digest_cover_the_image(self):
+        image = bytearray(application())
+        image[40] = 0x21
+        sealed = self.module["seal_image"](image)
+        self.assertEqual((len(sealed), sealed[-33]), (len(image), 0xEF ^ 0x21))
+        self.assertEqual(sealed[-32:], hashlib.sha256(sealed[:-32]).digest())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -7,7 +7,11 @@ Use the same version in the ESP app descriptor, including for release builds.
 """
 
 import configparser
+from functools import reduce
+import hashlib
+from operator import xor
 import os
+import struct
 import subprocess
 import sys
 
@@ -104,6 +108,65 @@ def stamp_descriptor(env, version, check=False):
     env.AddPostAction('$BUILD_DIR/${PROGNAME}.elf', stamp)
 
 
+def loaded_digest(stream):
+    """Hash what the device loads: the allocated sections and the entry point."""
+    from elftools.elf.elffile import ELFFile
+
+    elf = ELFFile(stream)
+    result = hashlib.sha256(struct.pack('<I', elf['e_entry']))
+    for section in elf.iter_sections():
+        if section['sh_flags'] & 2:  # SHF_ALLOC
+            data = b'' if section['sh_type'] == 'SHT_NOBITS' else section.data()
+            result.update(f"{section.name} {section['sh_addr']} {section['sh_size']} {len(data)}\n".encode())
+            result.update(data)
+    return result.digest()
+
+
+def seal_image(image):
+    """Write the checksum and SHA-256 of an ESP application image, as esptool does."""
+    checksum, position = 0xEF, 24
+    for _ in range(image[1]):
+        size, = struct.unpack_from('<I', image, position + 4)
+        checksum = reduce(xor, image[position + 8:position + 8 + size], checksum)
+        position += 8 + size
+    end = position | 15
+    body = bytes(image[:end]) + bytes([checksum])
+    return body + hashlib.sha256(body).digest()
+
+
+def hash_loaded_elf(env):
+    # esptool puts the SHA-256 of the whole ELF into the app descriptor. The
+    # debug data of the cached framework archives names the checkout and the
+    # package folder that built them, so that hash is local. In check images
+    # use a hash of the sections that the device loads.
+    def replace(source, target, env):
+        with open(env.subst('$BUILD_DIR/${PROGNAME}.elf'), 'rb') as stream:
+            digest = loaded_digest(stream)
+        path = target[0].get_abspath()
+        with open(path, 'rb') as stream:
+            image = bytearray(stream.read())
+        if image[32:36] != bytes.fromhex('3254cdab') or seal_image(image) != image:
+            raise RuntimeError('Unexpected ESP application image')
+        # esp_app_desc_t.app_elf_sha256 is uint8_t[32] at offset 144.
+        image[32 + 144:32 + 176] = digest
+        with open(path, 'wb') as stream:
+            stream.write(seal_image(image))
+
+    env.AddPostAction('$BUILD_DIR/${PROGNAME}.bin', replace)
+
+
+def warn_mapped_framework(env):
+    # Check builds before this rule rebuilt the framework with their own
+    # path map, which changed "/managed_components" to "/./managed_components".
+    archive = os.path.join(env.subst('$PROJECT_PACKAGES_DIR'), 'framework-arduinoespressif32-libs',
+                           'esp32c3', 'lib', 'libespressif__mdns.a')
+    if os.path.isfile(archive):
+        with open(archive, 'rb') as stream:
+            if b'/./managed_components/' in stream.read():
+                warn(f'{archive} was rebuilt by an old check build. This image differs from images made '
+                     'with other package folders. Delete esp32c3/sdkconfig.crosspoint there to rebuild it.')
+
+
 def inject_version(env):
     # Only applies to development environments; release envs set the
     # version via build_flags in platformio.ini and are unaffected.
@@ -122,15 +185,24 @@ def inject_version(env):
     check = env['PIOENV'] == 'default' and os.environ.get('CRUST_CHECK_BUILD') == '1'
     if check:
         version_string = f'{base_version}-dev-check'
-        # Use UTC epoch for __DATE__ and __TIME__, and relative DWARF paths.
-        env['ENV']['SOURCE_DATE_EPOCH'] = '0'
-        # GCC may record the shell's logical path (e.g. /tmp on macOS)
-        # while PlatformIO supplies the physical checkout path.
-        env.Append(CCFLAGS=['-fcanon-prefix-map', f'-ffile-prefix-map={project_dir}=.'])
     else:
         branch = get_git_branch(project_dir)
         short_sha = get_git_short_sha(project_dir)
         version_string = f'{base_version}-dev-{branch}-{short_sha}'
+    # Keep these flags out of the pass that rebuilds the cached framework. All
+    # later builds link its archives, which contain __FILE__ strings.
+    if check and not env.get('CRUST_FRAMEWORK_REBUILD'):
+        warn_mapped_framework(env)
+        # Use UTC epoch for __DATE__ and __TIME__, and relative DWARF paths.
+        env['ENV']['SOURCE_DATE_EPOCH'] = '0'
+        # GCC may record the shell's logical path (e.g. /tmp on macOS)
+        # while PlatformIO supplies the physical checkout path.
+        # Framework sources keep their __FILE__ in the image. Their package
+        # folder is a local choice (PLATFORMIO_PACKAGES_DIR), so name it too.
+        packages = env.subst('$PROJECT_PACKAGES_DIR')
+        env.Append(CCFLAGS=['-fcanon-prefix-map', f'-ffile-prefix-map={packages}=/packages',
+                            f'-ffile-prefix-map={project_dir}=.'])
+        hash_loaded_elf(env)
 
     def add_version(build_env, node):
         # Only these translation units depend on Git metadata. Keep library and
@@ -156,6 +228,9 @@ except NameError:
     class _Env(dict):
         def Append(self, **_):
             pass
+
+        def subst(self, value):
+            return value
 
         def AddPostAction(self, *_):
             pass

@@ -116,6 +116,9 @@ if original_sdkconfig.is_file():
         original_sdkconfig.replace(target_sdkconfig)
     # With no custom request, retain .orig so upstream reinstalls prebuilt archives.
 
+# git_branch.py keeps check-only flags out of the shared framework archives.
+env["CRUST_FRAMEWORK_REBUILD"] = rebuild
+
 constraints = env.GetProjectOption("custom_component_constraints", "").split()
 if constraints:
     os.environ["IDF_COMPONENT_CONSTRAINTS"] = ";".join(constraints)

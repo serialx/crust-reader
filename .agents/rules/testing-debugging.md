@@ -140,7 +140,7 @@ CRUST_CHECK_BUILD=1 pio run --disable-auto-clean -e default -j 2
 
 This keeps the configured base version and replaces the Git suffix with
 `-dev-check`. It fixes build timestamps and the cached app descriptor's
-project name and trims checkout paths in C, C++ and Rust. Leave the variable
+project name and trims checkout and package paths in C, C++ and Rust. Leave the variable
 unset for normal development. Release profiles and `ui_oracle` keep their
 configured versions.
 

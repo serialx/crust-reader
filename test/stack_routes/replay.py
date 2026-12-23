@@ -523,6 +523,14 @@ def home_kind_site(block, elf):
     return pc
 
 
+def adoption_table(body, name):
+    """Addresses of the table passed in a2. The caller checks the words stored there.
+    objdump gives no name when the table starts a 4 KiB page: lui, then mv a2,a2.
+    """
+    refs = re.findall(rf"addi\s+a2,.*?# (\w+) <{re.escape(name)}>", body)
+    return refs or [page + "000" for page in re.findall(r"lui\s+a2,0x(\w+)\n[^\n]*\smv\s+a2,a2(?=\n|$)", body)]
+
+
 def joined_bindings(functions, blocks, elf):
     """Require the actual receipt writers, including the four-word keyboard dispatch prefix."""
     writers = {
@@ -556,8 +564,7 @@ def joined_bindings(functions, blocks, elf):
     require(not writers and all(n.startswith(owners.READER_WRITERS) for n in stored),
             f"Review reader list receipt writers: {stored}")
     evidence["ReaderList.writers"] = sorted(stored)
-    refs = re.findall(r"addi\s+a2,.*?# (\w+) <xp_ffi::app::keyboard::replay::KEYBOARD>",
-                      blocks["xp_keyboard_replay"])
+    refs = adoption_table(blocks["xp_keyboard_replay"], "xp_ffi::app::keyboard::replay::KEYBOARD")
     require(len(refs) == 1, "Missing keyboard adoption table")
     address = int(refs[0], 16)
     names = ["xp_keyboard_" + op for op in ("band", "release", "prepare", "release_pixels")]
@@ -565,8 +572,7 @@ def joined_bindings(functions, blocks, elf):
     require(words and words[:6] == [int(functions[n]["address"], 16) for n in names] + [0, 0]
             and words[6] & 255 == 0, "Changed keyboard operations table")
     evidence["KEYBOARD"] = dict(address=refs[0], words=words)
-    refs = re.findall(r"addi\s+a2,.*?# (\w+) <xp_ffi::app::catalog::details::page::replay::cover::COVER>",
-                      blocks["xp_details_replay"])
+    refs = adoption_table(blocks["xp_details_replay"], "xp_ffi::app::catalog::details::page::replay::cover::COVER")
     require(len(refs) == 1, "Missing Details adoption table")
     words = _elf_words(elf, int(refs[0], 16), 7)
     names = ["xp_details_" + op for op in ("band", "release", "prepare", "release_pixels")]

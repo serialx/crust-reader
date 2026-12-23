@@ -201,6 +201,15 @@ class JoinedReplay(unittest.TestCase):
         for caller in (home + "load_covers", fill, "new-owner"):
             self.assertIsNone(owners.exclusion((caller, popup), "capture", target))
 
+    def test_adoption_table_on_a_page_start(self):
+        name = "cover::COVER"
+        named = "421e:\tlui\ta2,0x3c537\n4220:\taddi\ta2,a2,-1104 # 3c536bb0 <cover::COVER>\n4224:\tmv\ta0,s3\n"
+        page = "4220:\tlui\ta2,0x3c4c0\n4224:\tmv\ta2,a2\n4226:\tmv\ta0,s3\n"
+        self.assertEqual(["3c536bb0"], replay.adoption_table(named, name))
+        self.assertEqual(["3c4c0000"], replay.adoption_table(page, name))
+        self.assertEqual([], replay.adoption_table(named, "cover::OTHER"))
+        self.assertEqual([], replay.adoption_table(page.replace("mv\ta2,a2", "mv\ta2,s3"), name))
+
     def test_home_icon_target_is_loaded_from_the_reviewed_table_word(self):
         block = "10: 1234 lw a3,80(s8)\n14: 2345 lbu a0,4(s1)\n18: 9682 jalr a3\n"
         sites = [("18", [], [])]

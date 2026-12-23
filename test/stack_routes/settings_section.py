@@ -18,8 +18,9 @@ KO_HEIGHT = "xp_ffi::app::ko_settings::paint::height"
 def height_callback(blocks, rows):
     # LLVM can coalesce the two NativeHost adapters. Require the actual
     # initializer in this layout and charge the frame it selects.
-    callback, = [n for n in blocks if n.startswith("xp_ffi::app::") and n.endswith("::height")
-                 and f"<{n}>" in blocks[rows]]
+    found = [n for n in blocks if n.startswith("xp_ffi::app::") and n.endswith("::height") and f"<{n}>" in blocks[rows]]
+    assert len(found) == 1, ("height callback", rows, found)
+    callback, = found
     assert callback in (PAINTED_HEIGHT, KO_HEIGHT), callback
     return callback
 

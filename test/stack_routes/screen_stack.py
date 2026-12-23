@@ -11,11 +11,13 @@ import re
 import struct
 
 from widget_selectors import prove as prove_widget_selectors
+from compare_routes import RETIRED
 import settings_rows
 import settings_theme
 import settings_section
 
 BASE = "fd35edb216f6c273ff389b08f9da49eb13f72794c2e99f7e883424cafae734e4"
+SCENE_PAINT = "xp_ffi::app::scene::paint"
 SIMPLE = "xp_ffi::app::scene::simple::try_paint"
 RENDER = "xp_ui::ffi::render"
 WALK = "xp_ui::draw::walk"
@@ -208,6 +210,10 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
                                 "opds-list-", "opds-keyboard-", "opds-browser-")):
                 base["routes"][name] = 0
                 base["matched"]["paired/" + name] = 0
+    if mode == "compare":
+        assert not RETIRED & routes.keys()
+        for name in RETIRED:
+            del base["routes"][name], base["matched"]["paired/" + name]
     assert routes.keys() == base["routes"].keys()
     result = {}
     sleep = read(out / "sleep-continuations.json")
@@ -457,7 +463,7 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
         chain, extra = best(root, label.startswith(("crash/", "legacy/crash")), sealed=sealed or phase != "buffered",
                             phase=phase, keyboard=root.startswith("void freeink::ui::keyboard<0u>"))
         record(label, task, [*prefix, *chain], original, extra)
-        if root.startswith(("PreparedHeader::paint(", "void freeink::ui::keyboard<0u>")):
+        if root.startswith("PreparedHeader::paint("):
             result[label]["phase"] = phase
             result[label]["widget_target"] = target_bindings["phases"][phase]
 
@@ -704,7 +710,7 @@ def boot_view_into(image):
     return implementation
 
 
-def resident_headers(im, routes, names, linked, continuation, record):
+def resident_headers(im, routes, names, linked, continuation, record, mode):
     # Both views record a ListBandPresentation header. Only their paths
     # into prepare and their selected freeze callback differ.
     settings = names(routes["native-settingsui-header"])
@@ -715,7 +721,10 @@ def resident_headers(im, routes, names, linked, continuation, record):
     prepare = next(n for n in settings if n.startswith("ListBandPresentation::prepare("))
     assert prepare.startswith("ListBandPresentation::prepare(")
     crash = "CrashActivity::render(RenderLock&&)"
-    if crash in im.frame:
+    screens = {}
+    if mode == "compare":
+        into = None  # startup::present calls the comparison capture. capture() has its header.
+    elif crash in im.frame:
         band = next(n for n in settings if n.startswith("RustActivityAdapter::tryBandList("))
         source = settings.index(NATIVE)
         view = "BootUiActivity::paintBootView(XpUiBootView, XpUiRefresh, BootUiActivity::ViewData const&, unsigned short)"
@@ -732,9 +741,10 @@ def resident_headers(im, routes, names, linked, continuation, record):
         start = settings[:settings.index("xp_app_render")] + linked(
             "xp_app_render", "<xp_ffi::app::startup::Startup>::render", "xp_ffi::app::startup::present",
             "xp_native_simple_band_prepare", into, prepare)
-    im.indirect(callback, freeze, r"\w+", im.initializer(into, freeze))
-    im.edge(freeze, header)
-    crash_path = start + settings[settings.index(prepare)+1:plan+2] + [freeze, header]
+    if into:
+        im.indirect(callback, freeze, r"\w+", im.initializer(into, freeze))
+        im.edge(freeze, header)
+        screens["crash"] = start + settings[settings.index(prepare)+1:plan+2] + [freeze, header]
     stamp = im.one("ListBandPresentation::stamp(")
     paint = im.one(header + "::{lambda(void*, XpGlyphTarget")
     prepared = [im.one(n) for n in ("PreparedHeader::paint(", "paintRecorded(")
@@ -756,13 +766,16 @@ def resident_headers(im, routes, names, linked, continuation, record):
     else:
         im.indirect(sdk, text, r"\w+", [slot])
     # The title uses the file metric scope, as on keyboard labels.
-    font = names(routes["rust-keyboard-sdk-key-truncate-sd-open"])
+    # The comparison image has no SDK keyboard. Its deepest file open is the keyboard's own measurement.
+    font = names(routes["rust-keyboardentry-measure-sd-open" if mode == "compare"
+                        else "rust-keyboard-sdk-key-truncate-sd-open"])
     width = im.one("GfxRenderer::getTextWidth(")
     truncate, = (n for n in im.outgoing(text) if n.startswith("GfxRenderer::truncatedText"))
     engine = "<xp_core::textm::native::Engine>::width"
     linked(text, truncate, width, "xp_native_width", engine)
     first_width = [width, "xp_native_width"] + font[font.index(engine):]
-    for screen, path in (("crash", crash_path), ("settings", settings[:settings.index(header)+1])):
+    screens["settings"] = settings[:settings.index(header)+1]
+    for screen, path in screens.items():
         root = path + [stamp] + widget
         continuation("resident/" + screen + "/header", "render", root[:-1], sdk)
         record("resident/" + screen + "/title-SD", "render", root + [text, truncate] + first_width)
@@ -772,7 +785,7 @@ def historical_headers(im, routes, names, linked, continuation, record, mode):
     legacy = im.one("BaseTheme::drawHeader(")
     selected = names(routes["native-settingsui-header"])
     if "xp_ui_plan_scene" in selected and ADAPTER not in selected:
-        return resident_headers(im, routes, names, linked, continuation, record)
+        return resident_headers(im, routes, names, linked, continuation, record, mode)
     i = selected.index(ADAPTER)
     render_prefix = selected[:i]
     crash = "CrashActivity::render(RenderLock&&)"
@@ -1027,16 +1040,11 @@ def bind_prepared(im, indirect, widget_targets, replay_skips):
     # Both vtables use DrawTarget's ABI. Resolve the prepared-only continuation
     # separately from the original buffered call, which may still open an SD font.
     header = prepared_header(im)
-    key = im.one("KeyboardEntryActivity::paintKey(")
-    selector = im.one("PreparedScreenText::keyboardTarget(")
     header_selector = im.one("PreparedScreenText::preparingOrReplaying(")
-    owners = prove_widget_selectors(im, header, key, header_selector, selector, SDK_TARGET, PREPARED_TARGET)
+    owners = prove_widget_selectors(im, header, header_selector, SDK_TARGET, PREPARED_TARGET)
     bindings = {"owners": owners, "phases": {phase: row["table"] for phase, row in owners[header].items()}}
-    assert all(row == owners[key][phase]["table"] for phase, row in bindings["phases"].items())
-    for owner, select, widget in ((header, header_selector, header_painter(im)),
-                                  (key, selector, "void freeink::ui::keyboard<0u>")):
-        im.edge(owner, select)
-        im.edge(owner, im.one(widget))
+    im.edge(header, header_selector)
+    im.edge(header, header_painter(im))
     metrics = {}
     cache_lookup = next((n for n in im.frame if n.startswith("PreparedScreenText::widgetMetric(")), None)
     if cache_lookup is None and im.digest != ARCHIVED_UNCACHED_ELF:
@@ -1110,19 +1118,75 @@ def bind_prepared(im, indirect, widget_targets, replay_skips):
     return bindings
 
 
+START = "xp_ffi::app::startup::Startup>::"
+KO_PRESENT = "xp_ffi::app::koreader_view::paint::present"
+
+
+def simple_owners(im):
+    """Every caller of the comparison capture with its two Paint callbacks."""
+    found = {}
+    for owner in (n for n in im.blocks if SIMPLE in im.outgoing(n) and n != SIMPLE):
+        host, sep, view = owner.partition(">::paint")
+        if owner.startswith("<xp_ffi::app::dialog::NativeHost as "):
+            pair = ("xp_ffi::app::dialog::paint" + view, "xp_ffi::app::dialog::valid" + view)
+        elif sep:
+            pair = (host + ">::paint::paint" + view, host + ">::paint::valid" + view)
+        else:
+            module = owner.rsplit("::", 1)[0]
+            pair = {
+                "xp_ffi::app::startup": (module + "::resource", module + "::valid"),
+                "xp_ffi::app::koreader_view::paint": (module + "::draw", module + "::valid"),
+                # transfer/paint.rs:452 binds no resource callback in a band-only build.
+                "xp_ffi::app::transfer::paint": (None, module + "::valid"),
+            }[module]
+        found[owner] = pair
+    assert len(found) == 8, sorted(found)
+    return found
+
+
+def owner_prefixes(im, work, routes, names, linked):
+    """Task paths to the owners that the recorded route table does not name."""
+    render = names(routes["mode-painted-text-0"])
+    render = render[:render.index("xp_app_render") + 1]
+    enter = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::enter"
+    message = names(routes["r3-message-enter-text"])
+    message = message[:message.index(enter) + 1]
+    startup = "xp_ffi::app::startup::present"
+    session = read(work / "web-session.json")["routes"]["render-labels"]
+    transfer = session["path"][1:3]
+    evidence = session["edges"][0]
+    im.indirect(render[-1], transfer[0], r"\w+", [f"Session slot {evidence['slot']} from {evidence['witness']}"])
+    im.edge(*transfer)
+    editor = "<xp_ffi::app::ko_settings::Editor>::"
+    sync = "<xp_ffi::app::epub::manual_sync::ManualSync>::"
+    # setup() paints the cold splash on the loop task before the first loop().
+    boot = ["vPortTaskWrapper"] + linked(
+        "loopTask(void*)", "setup()", "ActivityManager::goToBoot()", im.one("(anonymous namespace)::navigate("),
+        "(anonymous namespace)::send(XpAppEvent const&)", "xp_app_event", message[-2], enter)
+    return {
+        startup: [
+            ("loop", message[:-1] + linked(enter, "<" + START + "enter", startup)),
+            ("loop", boot[:-1] + linked(enter, "<" + START + "enter", startup)),
+            ("render", render[:-1] + linked(render[-1], "<" + START + "render", startup)),
+        ],
+        "xp_ffi::app::transfer::paint::prepare": [("render", render + transfer)],
+        KO_PRESENT: [
+            ("render", render[:-1] + linked(render[-1], editor + "render", editor + "render::{closure#1}",
+                                            editor + "build", editor + "present", KO_PRESENT)),
+            ("render", render[:-1] + linked(render[-1], sync + "draw", sync + "draw::{closure#0}", sync + "present",
+                                            "xp_ui_koreader_view", KO_PRESENT)),
+        ],
+    }
+
+
 def capture(out, im, routes, names, record, continuation, linked, indirect, excluded):
     one = im.one
     chrome = one(P + "paintChrome(")
     header = one("PreparedHeader::paint(")
     prepared = one("PreparedHeader::capture(")
     sdk = header_painter(im)
-    stage = one(P + "paintResource(")
-    buf = P + "paintBuffered()"
-    band = next((n for n in im.frame if n.startswith(P + "paintBand(")), None)
-    strip = one("GfxRenderer::drawUiScene(XpUiScene const&, XpGlyphTarget")
     next_band = P + "nextComparisonBand()"
     rust_render = "<xp_ffi::app::scene::simple::Chrome>::render"
-    cpp_render = linked(DRAW, "xp_ui_render", RENDER)
     raster = linked(RENDER, WALK, RASTER)
     themes = []
     for table in ("BaseTheme", "LyraTheme", "Lyra3CoversTheme", "RoundedRaffTheme"):
@@ -1131,65 +1195,32 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
         im.indirect(chrome, n, "a6", [*im.lines(chrome, r"lw\s+a6,16\(a5\)"), fact])
         themes.append(n)
     assert len(set(themes)) == 3
-    for slot in (8, 48):
-        caller = chrome if slot == 8 else one("PreparedStatusPreview::paint(")
-        for table in ("BaseTheme", "LyraTheme", "Lyra3CoversTheme", "RoundedRaffTheme"):
-            target, fact = im.slot(table, slot)
-            reg = "a5"
-            im.indirect(caller, target, reg, [fact, *im.lines(caller, rf"lw\s+{reg},{slot}\(\w+\)")])
-            indirect[caller].add(target)
-    into = boot_view_into(im)
-    settings_capture = next((n for n in im.outgoing(NATIVE) if "::{lambda()#" in n), NATIVE)
-    crash_capture = next((n for n in im.outgoing(into) if "::{lambda()#" in n), into)
-    settings_step = [] if settings_capture == NATIVE else [im.edge(NATIVE, settings_capture)]
-    crash_step = [] if crash_capture == into else [im.edge(into, crash_capture)]
-    labels = [
-        n
-        for n in im.frame
-        if n.startswith("xp_native_simple_screen::{lambda")
-        or n.startswith(settings_capture + "::{lambda(void const*)")
-        or n.startswith("BootUiActivity::paintBootViewInto(")
-        and "::{lambda(void const*)" in n
-    ]
-    assert len(labels) == 4, labels
-    native_labels = next(n for n in labels if n.startswith(settings_capture))
-    settings_wrappers = {n for n in im.frame if n.endswith("::render(RenderLock&&)") and NATIVE in im.outgoing(n)}
-    settings_tables = [
-        t
-        for t in im.tables
-        if t.endswith("Activity") and im.tables[t][1] >= 156 and im.slot(t, 28)[0] in settings_wrappers | {NATIVE}
-    ]
-    for table in settings_tables:
-        fn, fact = im.slot(table, 144)
-        assert fn.endswith("::footerLabels() const")
-        im.indirect(native_labels, fn, "a5", [*im.lines(native_labels, r"lw\s+a5,144\(a5\)"), fact])
-        indirect[native_labels].add(fn)
+    for table in ("BaseTheme", "LyraTheme", "Lyra3CoversTheme", "RoundedRaffTheme"):
+        target, fact = im.slot(table, 8)
+        im.indirect(chrome, target, "a5", [fact, *im.lines(chrome, r"lw\s+a5,8\(\w+\)")])
+        indirect[chrome].add(target)
+    labels = [n for n in im.frame if n.startswith("xp_native_simple_screen::{lambda")]
+    assert len(labels) == 3, labels
     for fn in labels:
-        owner = fn.rsplit("::{lambda", 1)[0]
-        im.indirect(chrome, fn, "a5", im.initializer(owner, fn))
+        im.indirect(chrome, fn, "a5", im.initializer("xp_native_simple_screen", fn))
         indirect[chrome].add(fn)
     linked(chrome, prepared)
     linked(chrome, header, *[n for n in [prepared_header(im)] if n != header], sdk)
 
     def qualify_chrome(label, prefix, task="render"):
         for n in sorted({header, prepared, *themes, *indirect[chrome]}):
+            continuation(label + "/" + n, task, prefix + [chrome], n)
             if n == header:
-                if not label.endswith("/band"):
-                    continuation(label + "/" + n, task, prefix + [chrome], n)
-                if not label.endswith("/buffered"):
-                    for segment, phase in (("preparation", "preparation"), ("sealed", "replay")):
-                        continuation(f"{label}/{segment}/{n}", task, prefix + [chrome], n, phase=phase)
-            else:
-                continuation(label + "/" + n, task, prefix + [chrome], n)
-                if n in themes:
-                    continuation(label + "/sealed/" + n, task, prefix + [chrome], n, sealed=True)
+                for segment, phase in (("preparation", "preparation"), ("sealed", "replay")):
+                    continuation(f"{label}/{segment}/{n}", task, prefix + [chrome], n, phase=phase)
+            elif n in themes:
+                continuation(label + "/sealed/" + n, task, prefix + [chrome], n, sealed=True)
 
     constructor = one(P + "SimpleScreenPresentation(")
     destructor = one(P + "~SimpleScreenPresentation(")
     linked("xp_native_simple_screen", constructor, "xp_font_screen_begin")
     linked("xp_native_simple_release", destructor, "xp_font_screen_end")
-    owners = {n for n in im.blocks if "::NativeHost as " in n and SIMPLE in im.outgoing(n)}
-    assert len(owners) == 5
+    owners = simple_owners(im)
     validate = "xp_ui::draw::validate"
     valid_sink = "<xp_ui::ffi::Raster as xp_ui::draw::Sink>::resource_valid"
     valid_path = linked(RENDER, validate, valid_sink)
@@ -1205,25 +1236,17 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
     renderer = linked(SIMPLE, rust_render, RENDER)
     for a, b in ((rust_render, RENDER), (RASTER, RESOURCE), ("xp_native_simple_chrome", chrome), (chrome, header)):
         im.prove_restored(a, b)
-    for owner in sorted(owners):
-        # Both dialog instantiations have distinct paint and validation callbacks.
-        for role, dispatcher, slot in (("paint", RESOURCE, 16), ("valid", VALID, 12)):
-            (callback,) = [
-                n
-                for n in im.blocks
-                if n.startswith(owner.split(">::paint")[0] + ">" + "::paint::" + role)
-                and "<" + n + ">" in im.blocks[owner]
-            ]
-            im.indirect(
-                dispatcher,
-                callback,
-                "a5",
-                [*im.lines(dispatcher, rf"lw\s+a5,{slot}\(a0\)"), *im.initializer(owner, callback)],
-            )
-            if role == "paint":
-                paint_callback = callback
-        valid_callback = callback
-        source_roots = []
+    extra = owner_prefixes(im, out / "stack/candidate/default", routes, names, linked)
+    for owner, callbacks in sorted(owners.items()):
+        for dispatcher, slot, callback in ((RESOURCE, 16, callbacks[0]), (VALID, 12, callbacks[1])):
+            if callback is None:
+                continue
+            im.indirect(dispatcher, callback, "a5",
+                        [*im.lines(dispatcher, rf"lw\s+a5,{slot}\(a0\)"), *im.initializer(owner, callback)])
+        paint_callback, valid_callback = callbacks
+        im.edge(owner, SIMPLE)
+        im.edge(owner, SCENE_PAINT)
+        source_roots = [app_paint] if paint_callback and app_paint in im.outgoing(paint_callback) else []
         if "settings::NativeHost" in owner:
             # The settings callback releases its header frame before entering the four-label footer.
             footer = owner.split(">::paint")[0] + ">::footer"
@@ -1239,58 +1262,30 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
                     start = chain[:chain.index(RASTER) + 1]
                     record("settings/root-footer/" + label, row["task"],
                            start + [paint_callback, footer] + chain[chain.index(draw_footer):], label)
-        if "message::Empty" not in owner:
-            im.edge(paint_callback, app_paint)
-            source_roots.append(([], app_paint))
-        if "keyboard::NativeHost" in owner:
-            im.edge(paint_callback, "xp_keyboard_draw_key")
-        im.edge(owner, SIMPLE)
         candidates = [(label, names(r)) for label, r in routes.items() if r["task"] in LIMITS and owner in names(r)]
-        assert candidates, owner
+        assert bool(candidates) != (owner in extra), owner
         for label, chain in candidates:
             if RENDER not in chain or chain.index(owner) > chain.index(RENDER):
                 continue
             prefix = chain[: chain.index(owner) + 1]
             converted = prefix + renderer[:-1] + raster
-            if RASTER in chain:
-                cb = chain[chain.index(RASTER) + 1 :][:1]
-                if cb == [text_draw]:
-                    record(
-                        "direct-text/" + label,
-                        routes[label]["task"],
-                        converted + chain[chain.index(RASTER) + 1 :],
-                        label,
-                    )
+            if RASTER in chain and chain[chain.index(RASTER) + 1 :][:1] == [text_draw]:
+                record("direct-text/" + label, routes[label]["task"],
+                       converted + chain[chain.index(RASTER) + 1 :], label)
             if paint_callback in chain and "header" not in label and "footer" not in label:
-                record(
-                    "source/" + label,
-                    routes[label]["task"],
-                    converted + [RESOURCE] + chain[chain.index(paint_callback) :],
-                    label,
-                )
-        for task in sorted({routes[k]["task"] for k, _ in candidates}):
-            prefix = max(
-                (c[: c.index(owner) + 1] for k, c in candidates if routes[k]["task"] == task),
-                key=lambda p: sum(im.frame[n] for n in p),
-            )
-            owner_key = task + "/" + owner.split("::")[2] + "/" + ("empty" if "message::Empty" in owner else "view")
+                record("source/" + label, routes[label]["task"],
+                       converted + [RESOURCE] + chain[chain.index(paint_callback) :], label)
+        found = [(routes[k]["task"], c[: c.index(owner) + 1]) for k, c in candidates] or extra[owner]
+        for task in sorted({t for t, _ in found}):
+            prefix = max((p for t, p in found if t == task), key=lambda p: sum(im.frame[n] for n in p))
+            owner_key = task + "/" + owner_title(owner)
             converted = prefix + renderer[:-1] + raster
             qualify_chrome(owner_key, converted + [RESOURCE, "xp_native_simple_chrome"], task)
-            continuation(owner_key + "/source-entry", task, converted + [RESOURCE], paint_callback)
-            if "keyboard::NativeHost" in owner:
-                key = one("KeyboardEntryActivity::paintKey(")
-                linked("xp_keyboard_draw_key", key)
-                for segment, phase in (("buffered-key", "buffered"), ("preparation-key", "preparation"),
-                                       ("sealed-key", "replay")):
-                    continuation(owner_key + "/" + segment, task,
-                                 converted + [RESOURCE, paint_callback, "xp_keyboard_draw_key", key],
-                                 one("void freeink::ui::keyboard<0u>"),
-                                 original="rust-keyboard-sdk-key-truncate-sd-open" if phase == "buffered" else None,
-                                 phase=phase)
-            for path, root in source_roots:
-                continuation(owner_key + "/sealed/" + root, task, converted + [RESOURCE, paint_callback] + path, root,
-                             sealed=True)
-                continuation(owner_key + "/forward/" + root, task, converted + [RESOURCE, paint_callback] + path, root)
+            if paint_callback:
+                continuation(owner_key + "/source-entry", task, converted + [RESOURCE], paint_callback)
+            for root in source_roots:
+                continuation(owner_key + "/sealed/" + root, task, converted + [RESOURCE, paint_callback], root, sealed=True)
+                continuation(owner_key + "/forward/" + root, task, converted + [RESOURCE, paint_callback], root)
             continuation(owner_key + "/validate", task, prefix + renderer[:-1] + valid_path + [VALID], valid_callback)
             for n in ("xp_native_simple_screen", "xp_native_simple_release", "xp_native_simple_next_band"):
                 im.edge(SIMPLE, n)
@@ -1304,281 +1299,40 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
         (next_band, "PreparedScreenText::finishPass()"),
         (next_band, "PreparedScreenText::beginBand()"),
         (P + "prepareBands()", "xp_font_screen_seal"),
-        (buf, DRAW),
-        (strip, DRAW),
     ):
         im.edge(a, b)
 
-    # Physical rendering entry is virtual. Bind its slot for each native
-    # Settings implementation that uses the shared renderer in this image.
-    row = names(routes["native-settingsui-header"])
-    prefix = row[: row.index(ADAPTER)]
-    entry = prefix[-1]
-    tables = [t for t in im.tables if t.endswith("Activity") and im.tables[t][1] >= 152 and im.slot(t, 28)[0] == NATIVE]
-    wrappers = [n for n in im.frame if n.endswith("::render(RenderLock&&)") and NATIVE in im.outgoing(n)]
-    expected = {
-        "StatusBarSettingsActivity",
-        "HomeButtonSettingsActivity",
-    }
-    if "SettingsActivity::buildRustScene(XpUiScene&)" in im.frame:
-        expected.add("SettingsActivity")
-    assert {n.split("::")[0] for n in wrappers} == expected
-    for wrapper in wrappers:
-        cls = wrapper.split("::")[0]
-        slot = im.slot(cls, 28)
-        assert slot[0] == wrapper
-        im.indirect(entry, wrapper, r"\w+", [slot[1]])
-        im.edge(wrapper, NATIVE)
-        im.prove_restored(wrapper, NATIVE)
-        assert (wrapper, NATIVE) in im.restored, ("charge the retained Settings wrapper", wrapper)
-    assert {"AboutActivity", "LanguageSelectActivity"} <= set(tables)
-    assert not {"ClockSettingsActivity", "ClockSyncActivity", "TimezonePickerActivity",
-                "ButtonRemapActivity", "KeyboardLayoutsActivity"} & set(im.tables)
-    im.indirect(entry, NATIVE, r"\w+", [im.slot(t, 28)[1] for t in sorted(tables)])
-    prefix += [NATIVE]
-    for offset, title in ((96, "resources"), (132, "title"), (136, "trailing")):
-        for table in settings_tables:
-            fn = im.virtual(settings_capture, offset, table)
-            continuation("settings/admission/" + title + "/" + table, "render", prefix + settings_step, fn)
-    for label, r in routes.items():
-        chain = names(r)
-        if label.startswith("native-settingsui-") and ADAPTER in chain:
-            after = chain[chain.index(ADAPTER) + 1 :]
-            if after[0] in im.outgoing(NATIVE):
-                im.edge(NATIVE, after[0])
-                record("settings-direct/" + label, "render", prefix + after, label)
-            elif after[0].startswith("SettingsUiActivity::buildRustScene"):
-                im.indirect(NATIVE, after[0], "a5", [im.slot(t, 80)[1] for t in tables])
-                record("settings-direct/" + label, "render", prefix + after, label)
-    native_source = one("SettingsUiActivity::rustResources()::{lambda(void*, XpGlyphTarget")
-    im.indirect(stage, native_source, "a6", im.initializer("SettingsUiActivity::rustResources()", native_source))
-    for edge in (
-        (settings_capture, buf),
-        (NATIVE, PAINT),
-        (settings_capture, one(P + "prepareHeader(")),
-        (settings_capture, one(P + "~SimpleScreenPresentation(")),
-        (stage, chrome),
-        (stage, one("PreparedStatusPreview::paint(")),
-    ):
-        im.edge(*edge)
-    if band:
-        linked(buf, band, strip, DRAW)
-        band_wrapper = [buf, band, strip]
-    else:
-        sites = im.lines(buf, r"\sjalr?\s+.*<" + re.escape(DRAW) + ">$")
-        assert len(sites) == 2, sites
-        im.edge(buf, P + "beginComparison()")
-        im.edge(buf, next_band)
-        band_wrapper = [buf]
-    for mode, wrapper in (("buffered", [buf]), ("band", band_wrapper)):
-        route = prefix + settings_step + wrapper + cpp_render[:-1] + raster
-        im.raster_resource(stage, im.initializer(buf if mode == "buffered" or not band else band, stage))
-        im.prove_restored(RASTER, stage)
-        qualify_chrome("settings/" + mode, route + [stage])
-        continuation("settings/" + mode + "/preview", "render", route + [stage], one("PreparedStatusPreview::paint("))
-        for label, r in routes.items():
-            chain = names(r)
-            if (
-                label.startswith("native-settingsui-")
-                and native_source in chain
-                and not ("header" in label or "footer" in label)
-            ):
-                record(
-                    "settings/" + mode + "/ordinary/" + label,
-                    "render",
-                    route + [stage] + chain[chain.index(native_source) :],
-                    label,
-                )
-    for n in (one(P + "prepareHeader("), one(P + "~SimpleScreenPresentation("), buf):
-        continuation("settings/lifecycle/" + n, "render", prefix + settings_step, n)
-    crash = "CrashActivity::render(RenderLock&&)"
-    crash_view = (
-        "BootUiActivity::paintBootView(XpUiBootView, XpUiRefresh, BootUiActivity::ViewData const&, unsigned short)"
-    )
-    into = boot_view_into(im)
-    crash_source = one("BootUiActivity::rustResources()::{lambda(void*, XpGlyphTarget")
-    im.indirect(entry, crash, r"\w+", [im.slot("CrashActivity", 28)[1]])
-    assert im.slot("CrashActivity", 28)[0] == crash
-    crash_prefix = prefix[:-1] + linked(
-        crash, crash_view, one("bool BootUiActivity::paintBootViewWithCapacity<(unsigned short)19>"), into
-    )
-    finish = one("RustActivityAdapter::finishPaintedScene(")
-    publish = one("RustActivityAdapter::publishRustScene(")
-    linked(finish, publish, "xp_ui_scene_gate_publish")
-    reject = "RustActivityAdapter::rejectRustScene()"
-    for title, initial in (("settings", prefix), ("crash", crash_prefix)):
-        linked(initial[-1], finish)
-        record(title + "/publish", "render", initial + [finish, publish, "xp_ui_scene_gate_publish"])
-        if reject in im.outgoing(initial[-1]):
-            linked(initial[-1], reject)
-            continuation(title + "/reject", "render", initial, reject)
-    linked(crash_capture, buf)
-    linked(into, PAINT, DRAW)
-    im.indirect(stage, crash_source, "a6", im.initializer("BootUiActivity::rustResources()", crash_source))
-    for mode, wrapper in (("buffered", [buf]), ("band", band_wrapper)):
-        paint_prefix = crash_prefix + crash_step + wrapper + cpp_render[:-1] + raster
-        qualify_chrome("crash/" + mode, paint_prefix + [stage])
-        text = one("GfxRenderer::drawUiText(")
-        linked(crash_source, text)
-        continuation("crash/" + mode + "/source-text", "render", paint_prefix + [stage, crash_source], text)
-    for n in [one(P + "prepareHeader("), one(P + "~SimpleScreenPresentation("), next_band]:
-        if n == next_band:
-            linked(buf, n)
-            continuation("crash/" + n, "render", crash_prefix + crash_step + [buf], n)
-        else:
-            im.edge(crash_capture, n)
-            continuation("crash/" + n, "render", crash_prefix + crash_step, n)
-    legacy = one("BaseTheme::drawHeader(")
-    target, fact = im.slot("BaseTheme", 24)
-    assert legacy == target
-    im.indirect(crash_source, legacy, r"\w+", [fact])
 
-    valid_stage = one(P + "valid(")
-    native_valid = one("SettingsUiActivity::rustResources()::{lambda(void*, unsigned long")
-    im.indirect(valid_sink, valid_stage, "a3", im.initializer(buf, valid_stage))
-    im.indirect(valid_stage, native_valid, r"\w+", im.initializer("SettingsUiActivity::rustResources()", native_valid))
-    for mode, wrapper in (("buffered", [buf]), ("band", band_wrapper)):
-        continuation(
-            "settings/" + mode + "/ordinary-validate",
-            "render",
-            prefix + settings_step + wrapper + cpp_render[:-1] + valid_path + [valid_stage],
-            native_valid,
-        )
-    # Cold splash is entered synchronously from setup on the Arduino loop task.
-    boot = "BootActivity::onEnter()"
-    splash = "BootActivity::paintSplash()"
-    enter = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::enter"
-    thunk = one("ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#2}::_FUN")
-    launch = linked(
-        "loopTask(void*)",
-        "setup()",
-        "ActivityManager::goToBoot()",
-        one("(anonymous namespace)::navigate("),
-        "(anonymous namespace)::send(XpAppEvent const&)",
-        "xp_app_event",
-        "<xp_ui::app::Application<xp_ffi::app::Owner>>::replace::<xp_ffi::app::App>",
-        enter,
-    )
-    legacy_table = "ActivityManager::begin(XpAppRuntime const&)::legacy"
-    addr, _ = im.objects[legacy_table]
-    (ptr,) = struct.unpack("<I", im.bytes_at(addr + 8, 4))
-    assert im.address[ptr] == thunk
-    im.indirect(enter, thunk, "a5", [*im.lines(enter, r"lw\s+a5,8\(a2\)"), f"{legacy_table}+8 = {ptr:#x}"])
-    assert im.slot("BootActivity", 12)[0] == boot
-    im.indirect(thunk, boot, r"\w+", [im.slot("BootActivity", 12)[1]])
-    boot_prefix = ["vPortTaskWrapper", *launch, thunk, *linked(boot, splash)]
-    for n in (
-        one("BootSplashPresentation::prepare("),
-        "xp_font_screen_begin",
-        "xp_font_screen_seal",
-        "SimpleScreenFonts::~SimpleScreenFonts()",
-        one("GfxRenderer::compareUiBands("),
-    ):
-        im.edge(splash, n)
-        continuation(BOOT_BANDS if n.startswith("GfxRenderer::compareUiBands(") else "boot/" + n, "loop", boot_prefix, n)
-    metrics = one("BootSplashPresentation::textWidth(")
-    center = "<xp_ui::boot::view::View>::centered"
-    prep = one("BootSplashPresentation::prepare(")
-    linked(prep, "xp_ui_boot_view", center)
-    im.indirect(center, metrics, "a4", im.initializer(prep, metrics))
-    continuation("boot/title-width", "loop", boot_prefix + [prep, "xp_ui_boot_view", center], metrics)
-    # SD mount failure paints the message synchronously from setup().
-    message = one("ActivityManager::goToFullScreenMessage(")
-    early = linked("loopTask(void*)", "setup()", message, *launch[3:])
-    message_route = names(routes["r3-message-enter-text"])
-    dialog_enter = "<xp_ffi::app::dialog::Target>::enter"
-    message_owner = message_route[message_route.index(dialog_enter) + 1]
-    linked(enter, dialog_enter, message_owner, SIMPLE)
-    start = ["vPortTaskWrapper", *early, dialog_enter, message_owner]
-    pix = message_route[message_route.index(RASTER) + 1]
-    continuation("boot/sd-error-text", "loop", start + renderer[:-1] + raster, pix)
-    for n in ("xp_native_simple_screen", "xp_native_simple_release", "xp_native_simple_next_band"):
-        continuation("boot/sd-error/" + n, "loop", start + [SIMPLE], n)
-    callback = one("BootSplashPresentation::resources()::{lambda(void*, XpGlyphTarget")
-    im.raster_resource(callback, im.initializer("BootSplashPresentation::resources()", callback))
-    for mode, pre in (("buffered", []), ("band", [one("GfxRenderer::compareUiBands("), strip])):
-        linked(splash, *pre, DRAW)
-        continuation("boot/" + mode, "loop", boot_prefix + pre + cpp_render[:-1] + raster, callback)
+def owner_title(owner):
+    if "NativeHost as " in owner:
+        return owner.split("::")[2] + "/" + ("empty" if "message::Empty" in owner else "view")
+    return owner.split("::")[2] + "/view"
 
 
-BOOT_BANDS = "boot/compare-ui-bands"
-BOOT_SPELLINGS = (
-    BOOT_BANDS,
-    "boot/GfxRenderer::compareUiBands(XpUiScene const&, XpUiPaint const*) const",
-    "boot/GfxRenderer::compareUiBands(XpUiScene const&, XpUiPaint const*, PreparedScreenText&) const",
-)
-HEADER_PAINT = "PreparedHeader::paint(GfxRenderer const&) const"
+HEADER_PAINT = "PreparedHeader::paint(GfxRenderer const&, XpUiCommand*) const"
 SETTINGS_HEADER = "inherited/s1-render-header-BaseTheme--owned-list-header-bookmarks"
-
-
-def boot_key(routes):
-    found = routes.keys() & set(BOOT_SPELLINGS)
-    if len(found) != 1:
-        raise ValueError(f"expected exactly one boot band comparison route, found {sorted(found)}")
-    return found.pop()
+SEALED_HEADER = "render/keyboard/view/sealed/" + HEADER_PAINT
 
 
 def check_parent(report, parent):
     if parent["mode"] != report["mode"] or parent["elf"] == report["elf"]:
         raise ValueError("expected a distinct parent ELF in the same build mode")
     old, new = parent["routes"], report["routes"]
-    pairs = {key: [key] for key in old}
-    required = {SETTINGS_HEADER}
-    if report["mode"] == "compare":
-        pairs[boot_key(old)] = [boot_key(new)]
-        buffered_key = "render/keyboard/view/buffered-key"
-        source_key = "source/rust-keyboard-sdk-key-truncate-sd-open"
-        if buffered_key not in old and "widget_bindings" in report:
-            pairs[source_key].append(buffered_key)
-        for owner in ("settings", "crash"):
-            band = f"{owner}/band/"
-            previous = band + HEADER_PAINT
-            replay = band + "sealed/" + HEADER_PAINT
-            preparing = band + "preparation/" + HEADER_PAINT
-            if replay in old:
-                # A report with separate pass bounds already has the comparable replay row.
-                # The superseded duplicate under 'band' used the buffered target.
-                if previous in old:
-                    pairs[previous] = [f"{owner}/buffered/" + HEADER_PAINT]
-            else:
-                if previous not in old:
-                    raise ValueError(f"parent missing band header: {previous}")
-                pairs[previous] = [replay]
-                if "widget_bindings" in report:
-                    pairs[previous].append(preparing)
-            obsolete = f"{owner}/buffered/sealed/{HEADER_PAINT}"
-            if obsolete in old:
-                # This archived bound used the prepared target during the buffered pass.
-                pairs[obsolete] = [replay]
-            if owner == "crash":
-                required.update((replay, f"{owner}/buffered/" + HEADER_PAINT))
-        required.add(boot_key(new))
-    missing = {key: [k for k in targets if k not in new] for key, targets in pairs.items()
-               if any(k not in new for k in targets)}
+    required = {SETTINGS_HEADER} | ({SEALED_HEADER} if report["mode"] == "compare" else set())
+    missing = sorted(old.keys() - new.keys())
     if missing:
         raise ValueError(f"parent routes missing from candidate: {missing}")
-    totals = {}
-    dispositions = {}
-    for key, targets in pairs.items():
-        if targets != [key]:
-            dispositions[key] = {}
-        for target in targets:
-            before, after = old[key], new[target]
-            if before["task"] != after["task"]:
-                raise ValueError(f"task changed for {key} -> {target}")
-            values = [before["total"], after["total"]]
-            if targets != [key]:
-                dispositions[key][target] = values
-            # More than one historical spelling can bind a target. Enforce the tighter bound.
-            if target not in totals or before["total"] < totals[target][0]:
-                totals[target] = values
+    changed = sorted(k for k in old if old[k]["task"] != new[k]["task"])
+    if changed:
+        raise ValueError(f"task changed for {changed}")
+    totals = {k: [old[k]["total"], new[k]["total"]] for k in old}
     if required - totals.keys():
         raise ValueError(f"missing protected parent comparisons: {sorted(required - totals.keys())}")
     growing = {k: LIMITS[new[k]["task"]] - after for k, (before, after) in totals.items() if after > before}
     failures = sorted(k for k, margin in growing.items() if margin < 800)
-    report["parent"] = dict(elf=parent["elf"], matched=len(pairs), compared=len(totals), growing=len(growing),
+    report["parent"] = dict(elf=parent["elf"], compared=len(totals), growing=len(growing),
                             minimum_growing_margin=min(growing.values(), default=None),
-                            dispositions=dispositions, added=sorted(new.keys() - totals.keys()),
+                            added=sorted(new.keys() - totals.keys()),
                             protected={k: totals[k] for k in sorted(required)}, failures=failures)
     report["failures"] = sorted(set(report["failures"]) | set(failures))
 

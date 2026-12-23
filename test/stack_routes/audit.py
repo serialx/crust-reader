@@ -11,6 +11,7 @@ import argparse
 import gzip
 import hashlib
 
+import compare_routes
 from current import qualify as qualify_current
 import linked
 import replay
@@ -1586,6 +1587,11 @@ for chain in wifi.values():
             continue
         att["edges"].append(dict(caller=a, callee=b, source=source, kind="Wi-Fi paint dispatch"))
 split_frames.rebind(spec["routes"], by_name, call_edge, proof)
+if options.screen_mode == "compare":
+    proof["comparison"] = dict(
+        dialog=compare_routes.rebind_dialog(spec["routes"], att["edges"], blocks),
+        retired=compare_routes.retire(spec["routes"], by_name, blocks),
+        web=compare_routes.web_bands(blocks))
 (work / "rebind-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
 attestations.write_text(json.dumps(att, indent=2) + "\n")
 routes_file.write_text(json.dumps(spec, indent=2) + "\n")
@@ -1624,6 +1630,20 @@ if options.screen_mode:
         "--tool-prefix", options.tool_prefix, "--mode", options.screen_mode, "--output", out / "simple-screen-stack.json"])
     if not (out / "simple-screen-stack.json").exists():
         screen.check_returncode()
+    omissions = ["test_settings_rows.py"] if "xp_ffi::app::settings::section::create" in by_name else []
+    if options.screen_mode == "compare":
+        omissions.append("test_screen_edges.py")
+    # Each script removes linked instructions from this audit and requires a rejection.
+    controls = [subprocess.Popen([sys.executable, HERE / script, "--audit", out], stdout=subprocess.PIPE, text=True)
+                for script in omissions]
+    for script, process in zip(omissions, controls):
+        lines = process.communicate()[0].splitlines()
+        if process.returncode or not lines:
+            raise SystemExit(f"{script} failed after {len(lines)} rejected omissions")
+        print(f"{script}: {len(lines)} omissions rejected")
+    if options.screen_mode == "compare":
+        compare_routes.summarize(out)
+        raise SystemExit(2 if screen.returncode else 0)
     replay.qualify(out, options.tool_prefix)
     if inspection["elf_sha256"] != SCREEN_BASE:
         replay.qualify(out, options.tool_prefix, in_memory=True)

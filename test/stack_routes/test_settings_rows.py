@@ -1,90 +1,70 @@
-"""Deliberately remove linked Settings row continuations from a qualified X3 audit."""
+"""Deliberately remove linked Settings section continuations from a qualified X3 audit."""
 
 import argparse
+import gc
 from pathlib import Path
 import re
 from unittest.mock import patch
 
 import screen_stack as stack
-import settings_rows as rows
+import settings_section as section
+
+PREPARE = "<xp_ffi::app::settings::painted::Frame>::prepare"
+ROUTES = {
+    "settings-section/prepare", "settings-clock/prepare", "settings-section/rebuild-immediate",
+    "settings-section/rebuild-popup",
+} | {f"settings-{owner}/measure-sd-{end}" for owner in ("section", "clock") for end in ("open", "read", "error")}
+
+
+def omissions(image):
+    """One required call, callback or slot load for each step of the section paths."""
+    build, clock = section.EDITOR + ">::build", section.CLOCK + ">::build"
+    commit = image.one("<xp_ui::settings::section::Visit>::commit::")
+    rebuild = image.one("<xp_ffi::app::settings::section::edits::Store as xp_ui::settings::section::Edits>::rebuild")
+    reserve = image.one("<alloc::raw_vec::RawVecInner>::try_reserve_exact")
+    rows = section.ROWS if section.ROWS in image.frame else PREPARE
+    height = section.height_callback(image.blocks, rows)
+    calls = [
+        (section.EDITOR + ">::render_section", build, "section build"),
+        (build, PREPARE, "section preparation"),
+        (clock, PREPARE, "clock preparation"),
+        (PREPARE, "xp_native_simple_band_prepare", "recorded bands"),
+        (rows, section.VIEW, "row layout"),
+        (rows, height, "row height callback"),
+        (section.EDITOR + ">::poll", section.EDITOR + ">::activate", "activation"),
+        (section.EDITOR + ">::activate", section.EDITOR + ">::show::choose", "popup choice"),
+        (section.EDITOR + ">::choose", commit, "popup commit"),
+        (commit, rebuild, "dirty rebuild"),
+        (rebuild, reserve, "row allocation"),
+    ]
+    return [(caller, "<" + re.escape(target) + ">$", name) for caller, target, name in calls]
 
 
 def check(folder):
     report = stack.read(folder / "simple-screen-stack.json")
     image = stack.Image(folder / "stack/candidate/default")
     assert image.digest == report["elf"]
-    actual = report["routes"]
-    rows.check_coverage(actual)
-    required = [k for k in actual if k.startswith("settings-rows/") and "/linked-" not in k and k.endswith(
-        ("/release", "/acquire", "/acquire-assert", "/fatal", "growth/returning")
-    )]
-    for key in sorted(required):
-        try:
-            rows.check_coverage(actual.keys() - {key})
-        except AssertionError as error:
-            assert key in str(error), (key, error)
-        else:
-            raise AssertionError(("accepted missing route", key))
-        print("rejected missing route", key)
-
-    guard = report["settings_row_guard"]["acquire"]
-    assign, = [n for n in image.outgoing(rows.ROWS) if "::_M_fill_assign(" in n]
-    outlined = rows.NEW not in image.outgoing(rows.ROWS)
-    if outlined:
-        fill, = [n for n in image.outgoing(assign) if ">::basic_string(std::" in n]
-        allocation, = [n for n in image.outgoing(assign) if "::_M_allocate(" in n]
-    else:
-        fill, = [n for n in image.outgoing(assign) if "std::__do_uninit_fill_n<" in n]
-        allocation = rows.NEW
-    cases = [
-        (rows.SCENE, rows.ROWS, "dirty rebuild"),
-        (rows.ROWS, assign, "vector assign"),
-        (assign, fill, "string fill"),
-        (assign, allocation, "string-vector growth"),
-        (rows.NEW, "__cxa_throw", "allocator failure"),
-        (rows.REBUILD, guard, "input guard"),
-        (rows.SCENE, guard, "render guard"),
-        (guard, rows.DELAY, "contention delay"),
-        ("xTaskResumeAll", "vPortYield", "scheduler yield"),
-    ]
-    instructions = []
-    if rows.ATOMIC_LOAD in image.outgoing(guard):
-        cases.append((guard, rows.ATOMIC_LOAD, "outlined guard load"))
-        load, = image.lines(rows.ATOMIC_LOAD, r"lbu\s+a0,0\(a0\)")
-        instructions.append((rows.ATOMIC_LOAD, load, "atomic load leaf"))
-    for caller, target, name in cases:
-        site = image.lines(caller, r"\s(?:j|jalr?)\s+.*<" + re.escape(target) + ">$")[0]
-        instructions.append((caller, site, name))
-    if outlined:
-        growth, = [n for n in image.outgoing(rows.ROWS) if "::_M_realloc_append" in n]
-        for target in (allocation, growth):
-            site, = image.lines(rows.ROWS, r"\s(?:j|jalr?)\s+.*<" + re.escape(target) + ">$")
-            instructions.append((rows.ROWS, site, "outlined descriptor allocation"))
-    else:
-        reserve, grow = image.lines(rows.ROWS, r"\s(?:j|jalr?)\s+.*<" + re.escape(rows.NEW) + ">$")
-        instructions.extend([(rows.ROWS, reserve, "descriptor reserve"), (rows.ROWS, grow, "descriptor growth")])
-    for task, sites in report["settings_row_guard"]["release_sites"].items():
-        store, = [s for s in sites if re.search(r"\bsb\s+zero,", s)]
-        caller = actual["settings-rows/" + task + "/release"]["chain"][-1]
-        instructions.append((caller, store.strip(), task + " guard release"))
-
-    for caller, site, name in instructions:
+    missing = ROUTES - report["routes"].keys()
+    assert not missing, ("missing Settings routes", sorted(missing))
+    for caller, pattern, name in omissions(image):
         original = image.blocks[caller]
-        assert original.count(site) == 1
-        image.blocks[caller] = original.replace(site, "")
+        image.blocks[caller] = "\n".join(l for l in original.splitlines() if not re.search(pattern, l)) + "\n"
+        assert len(image.blocks[caller]) < len(original), (name, pattern)
         image.outgoing.cache_clear()
         try:
             with patch.object(stack, "Image", return_value=image):
                 stack.audit(folder, None, report["mode"])
         except AssertionError as error:
-            assert caller in str(error) or (outlined and rows.ROWS in str(error)), (name, error)
+            assert caller in str(error), (name, error)
         else:
-            raise AssertionError(("accepted missing instruction", name, site))
+            raise AssertionError(("accepted missing instruction", name, caller))
         finally:
             image.blocks[caller] = original
+            image.outgoing.cache_clear()
             image.proof.clear()
             image.restored.clear()
-        print("rejected missing instruction", name, site)
+            gc.collect()
+        print("rejected missing", name, "in", caller)
 
 
 if __name__ == "__main__":

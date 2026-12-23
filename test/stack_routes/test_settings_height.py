@@ -18,9 +18,9 @@ class SettingsHeight(unittest.TestCase):
                 self.assertEqual(self.selected(name), name)
 
     def test_require_one_initializer(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(AssertionError, "layout_rows"):
             self.selected()
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(AssertionError, "layout_rows"):
             self.selected(section.PAINTED_HEIGHT, section.KO_HEIGHT)
 
     def test_reject_unrelated_height(self):

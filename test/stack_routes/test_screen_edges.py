@@ -12,25 +12,29 @@ import screen_stack as stack
 def check(audit, base):
     image = stack.Image(audit / "stack/candidate/default")
     chrome = image.one(stack.P + "paintChrome(")
-    settings = stack.NATIVE
-    stage = image.one(stack.P + "paintResource(")
+    fallback = "<" + re.escape(stack.SCENE_PAINT) + ">$"
+    body = next(n for n in image.outgoing("xp_ffi::textm::draw_pixels")
+                if n.startswith("<xp_ffi::textm::native_draw<true, ") and " as core::ops::function::FnOnce<" in n)
+    startup, koreader = "xp_ffi::app::startup::present", stack.KO_PRESENT
     cases = [
         (stack.RESOURCE, r"\sjr\s+a5$", "forward source"),
         (stack.RESOURCE, r"<xp_native_simple_chrome>$", "chrome"),
+        (stack.VALID, r"\sjr\s+a5$", "forward validation"),
         (chrome, r"lw\s+a6,16\(a5\)", "theme footer slot"),
-        (stage, r"\s(?:jr|jalr)\s+a6$", "native source"),
-        (settings, r"<" + re.escape(stack.PAINT) + ">$", "native fallback"),
+        (chrome, r"<PreparedHeader::paint\(.+>$", "prepared header"),
         (stack.SIMPLE, r"<xp_native_simple_screen>$", "admission"),
+        (stack.SIMPLE, r"<xp_native_simple_next_band>$", "next band"),
         (stack.SIMPLE, r"<xp_native_simple_release>$", "release"),
-        ("BootActivity::paintSplash()", r"<xp_font_screen_seal>$", "boot seal"),
-        ("xp_ffi::textm::draw_pixels", r"\sjalr\s+s6$", "SD prewarm"),
+        (stack.P + "prepareBands()", r"<xp_font_screen_seal>$", "font seal"),
+        (startup, fallback, "startup fallback"),
+        (startup, r"<xp_ffi::app::startup::resource>$", "startup callback"),
+        (koreader, fallback, "KOReader fallback"),
+        ("<" + stack.START + "enter", "<" + startup + ">$", "splash"),
+        (body, r"\s(?:jalr|jr)\s+a3$", "SD prewarm"),
     ]
-    capture = next((n for n in image.outgoing(settings) if "::{lambda()#" in n), settings)
-    cases.append((capture, r"<SimpleScreenPresentation::paintBuffered\(\)>$", "native success"))
-    cases.append((chrome, r"<PreparedHeader::paint\(.+>$", "prepared header"))
     for caller, pattern, description in cases:
         original = image.blocks[caller]
-        modified = "\n".join(line for line in original.splitlines() if not re.search(pattern, line))
+        modified = "\n".join(line for line in original.splitlines() if not re.search(pattern, line)) + "\n"
         assert len(modified.splitlines()) < len(original.splitlines()), (description, pattern)
         image.blocks[caller] = modified
         image.outgoing.cache_clear()

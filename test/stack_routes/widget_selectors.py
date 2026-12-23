@@ -1,14 +1,14 @@
 """Follow the X3 RV32 instructions that construct the DrawTarget reference in SDK Frame.
 
 Addresses for stack and heap objects are distinct representatives. SDK frame layout
-is pinned: Frame::target_ is its first word. The renderer, presentation and active
-key keep their memory across passes. Each owner call starts with fresh stack data.
+is pinned: Frame::target_ is its first word. The renderer and presentation keep
+their memory across passes. Each owner call starts with fresh stack data.
 """
 
 import re
 from functools import cache
 
-# Distinct addresses for live C++ objects and the two independent paints.
+# Distinct addresses for live C++ objects and an independent paint.
 RENDERER, PRESENTATION, ACTIVITY = 0x100000, 0x110000, 0x120000
 STACK, HEAP = 0x200000, 0x300000
 LOADS = {"lw": 4, "lhu": 2, "lh": 2, "lbu": 1, "lb": 1}
@@ -30,15 +30,14 @@ def read(mem, addr, width):
     return None
 
 
-def prove(im, header, key, predicate, keyboard_selector, sdk, prepared):
+def prove(im, header, predicate, sdk, prepared):
     # HeaderPaint.h takes the target itself. An SDK widget takes its frame.
     own = header.startswith("paintPrepared(")
     painter = im.one("header_paint::paint(" if own else "void freeink::ui::header<1u>")
-    widgets = {painter, im.one("void freeink::ui::keyboard<0u>")}
+    widgets = {painter}
     tables = {im.tables[t][0] + 8: t for t in (sdk, prepared)}
     ctor = im.one("PreparedScreenText::PreparedScreenText(")
-    selectors = {predicate, keyboard_selector}
-    evidence = {}
+    selectors = {predicate}
 
     @cache
     def body(name):
@@ -86,7 +85,7 @@ def prove(im, header, key, predicate, keyboard_selector, sdk, prepared):
                     jump = index[int(args[-1], 16)]
                     known = left is not None and right is not None
                     taken = (left == right) == op.startswith("beq")
-                    if name in selectors or (name in (header, key) and d == "a0"):
+                    if name in selectors or (name == header and d == "a0"):
                         assert known, ("unresolved selector branch", line)
                         log += [(line, "taken" if taken else "fall through")]
                     if not known:
@@ -101,7 +100,7 @@ def prove(im, header, key, predicate, keyboard_selector, sdk, prepared):
                     a0, a1, a2 = (r.get(k) for k in ("a0", "a1", "a2"))
                     value = None
                     if target in widgets:
-                        ptr = a0 if own and target == painter else read(m, a0, 4)
+                        ptr = a0 if own else read(m, a0, 4)
                         vptr = read(m, ptr, 4)
                         assert vptr in tables, (name, line, ptr, vptr)
                         log += [(line, f"Widget at {a0:#x}, target at {ptr:#x}, vptr {vptr:#x} ({tables[vptr]})")]
@@ -112,8 +111,6 @@ def prove(im, header, key, predicate, keyboard_selector, sdk, prepared):
                         if target in selectors:
                             log += [(line, f"a0={a0}, a1={a1}")]
                             assert a0 == RENDERER, ("wrong renderer passed to selector", line)
-                            if target == keyboard_selector:
-                                assert read(m, a1, 4) == im.tables[sdk][0] + 8, ("buffered keyboard argument", line)
                         nested = dict(r, ra=rows[i][0])
                         outcomes = list(paths(target, nested, m, log, depth + 1))
                         assert len(outcomes) == 1, target
@@ -123,9 +120,8 @@ def prove(im, header, key, predicate, keyboard_selector, sdk, prepared):
                         value = r.get("a0")
                     elif target == "operator new(unsigned int, std::nothrow_t const&)":
                         assert a0 and a0 < 4096
-                        value = 0 if m.get("fail_new") else m["next_heap"]
-                        if value:
-                            m["next_heap"] += (a0 + 15) & ~15
+                        value = m["next_heap"]
+                        m["next_heap"] += (a0 + 15) & ~15
                     elif target in ("memcpy", "memset"):
                         assert a0 and a2 is not None and 0 <= a2 < 4096
                         for j in range(a2):
@@ -151,7 +147,7 @@ def prove(im, header, key, predicate, keyboard_selector, sdk, prepared):
                         write(m, addr, STORES[op], r.get(d))
                         phase_store = name.startswith("PreparedScreenText::") and (
                             addr == RENDERER or PRESENTATION <= addr < PRESENTATION + 64)
-                        if phase_store or r.get(d) in tables or (name in (header, key) and read(m, r.get(d), 4) in tables):
+                        if phase_store or r.get(d) in tables or (name == header and read(m, r.get(d), 4) in tables):
                             log += [(line, f"store {r.get(d)} at {addr:#x}")]
                     else:
                         value = read(m, addr, LOADS[op])
@@ -183,7 +179,7 @@ def prove(im, header, key, predicate, keyboard_selector, sdk, prepared):
                 r[d] = None if value is None else value & 0xffffffff
                 if (name in selectors and op == "mv") or r[d] in tables or read(m, r[d], 4) in tables:
                     log += [(line, f"{d}={r[d]}")]
-                if name in (header, key) and op == "addi" and args[1] == "sp" and d in ("a0", "a1", "a4"):
+                if name == header and op == "addi" and args[1] == "sp" and d in ("a0", "a1", "a4"):
                     log += [(line, f"{d}={r[d]:#x}")]
             else:
                 raise ValueError(("unbounded widget argument path", name))
@@ -195,44 +191,36 @@ def prove(im, header, key, predicate, keyboard_selector, sdk, prepared):
     # Begin with an active outer presentation. The scoped constructor clears
     # renderer.preparedText before buffered paint. Execute the actual pass
     # transitions so each selector sees the phase and pointers that code wrote.
-    for owner in (header, key):
-        memory = {"next_heap": HEAP}
-        write(memory, RENDERER, 4, PRESENTATION + 0x100)
-        write(memory, ACTIVITY + 28, 4, RENDERER)  # base Activity::renderer reference in the X3 ABI
-        (_, memory, lifecycle), = call(ctor, memory, PRESENTATION, RENDERER)
-        phases = {}
-        args = ((RENDERER,) if own else (ACTIVITY, RENDERER)) if owner == header else (ACTIVITY, ACTIVITY + 512, ACTIVITY + 1024)
+    memory = {"next_heap": HEAP}
+    write(memory, RENDERER, 4, PRESENTATION + 0x100)
+    write(memory, ACTIVITY + 28, 4, RENDERER)  # base Activity::renderer reference in the X3 ABI
+    (_, memory, lifecycle), = call(ctor, memory, PRESENTATION, RENDERER)
+    phases = {}
+    args = (RENDERER,) if own else (ACTIVITY, RENDERER)
 
-        def paint(case, initial, expected):
-            outcomes = call(owner, initial, *args)
-            actual = {regs.get("widget_target") for regs, _, _ in outcomes}
-            assert actual == {expected}, ("widget selector target", owner, case, actual, expected)
-            # Caller stack scratch is dead. Every input-dependent path must
-            # agree on every retained presentation and heap byte.
-            def retained(m):
-                return {k: v for k, v in m.items() if isinstance(k, str) or not STACK - 4096 <= k < STACK}
-            memory = retained(outcomes[0][1])
-            assert all(retained(m) == memory for _, m, _ in outcomes)
-            phases[case] = dict(table=actual.pop(), owner_paths=len(outcomes), lifecycle=lifecycle.copy(), witness=outcomes[0][2])
-            return memory
+    def paint(case, initial, expected):
+        outcomes = call(header, initial, *args)
+        actual = {regs.get("widget_target") for regs, _, _ in outcomes}
+        assert actual == {expected}, ("widget selector target", header, case, actual, expected)
+        # Caller stack scratch is dead. Every input-dependent path must
+        # agree on every retained presentation and heap byte.
+        def retained(m):
+            return {k: v for k, v in m.items() if isinstance(k, str) or not STACK - 4096 <= k < STACK}
+        memory = retained(outcomes[0][1])
+        assert all(retained(m) == memory for _, m, _ in outcomes)
+        phases[case] = dict(table=actual.pop(), owner_paths=len(outcomes), lifecycle=lifecycle.copy(), witness=outcomes[0][2])
+        return memory
 
-        def start_replay(initial, history):
-            for transition in ("finishPass", "beginBand"):
-                (returned, initial, writes), = call(f"PreparedScreenText::{transition}()", initial, PRESENTATION)
-                history.extend(writes)
-                assert returned["a0"] == 1, transition
-            return initial
+    def start_replay(initial, history):
+        for transition in ("finishPass", "beginBand"):
+            (returned, initial, writes), = call(f"PreparedScreenText::{transition}()", initial, PRESENTATION)
+            history.extend(writes)
+            assert returned["a0"] == 1, transition
+        return initial
 
-        memory = paint("buffered", memory, sdk)
-        (_, memory, writes), = call("PreparedScreenText::beginPreparation()", memory, PRESENTATION)
-        lifecycle.extend(writes)
-        empty = memory
-        memory = paint("preparation", memory, prepared)
-        if owner == key:
-            memory = paint("preparation with retained target", memory, prepared)
-            paint("preparation allocation failure", dict(empty, fail_new=True), None)
-        paint("replay", start_replay(memory, lifecycle), prepared)
-        if owner == key:
-            paint("replay without a prepared key", start_replay(empty, []), None)
-        evidence[owner] = phases
-    return evidence
+    memory = paint("buffered", memory, sdk)
+    (_, memory, writes), = call("PreparedScreenText::beginPreparation()", memory, PRESENTATION)
+    lifecycle.extend(writes)
+    memory = paint("preparation", memory, prepared)
+    paint("replay", start_replay(memory, lifecycle), prepared)
+    return {header: phases}

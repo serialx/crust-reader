@@ -4,6 +4,7 @@ import json
 import re
 
 import budgets
+import compare_routes
 import linked
 
 APP = "xp_ffi::app::"
@@ -277,12 +278,13 @@ def qualify(work, routes, functions, blocks, edge):
         ],
         6656,
     )
-    path(
-        "render-bands",
-        render,
-        draw + ["xp_native_simple_band_prepare", one("recordTransfer(")],
-        6656,
-    )
+    if compare_routes.TRY not in functions:
+        path(
+            compare_routes.WEB_BANDS,
+            render,
+            draw + [compare_routes.BAND, one("recordTransfer(")],
+            6656,
+        )
     proof["tables"]["relay"] = table(
         image,
         blocks,

@@ -11,51 +11,44 @@ import screen_stack as stack
 
 class ParentBudget(unittest.TestCase):
     def setUp(self):
-        self.band = "crash/band/" + stack.HEADER_PAINT
-        self.replay = "crash/band/sealed/" + stack.HEADER_PAINT
-        self.boot = stack.BOOT_SPELLINGS[1]
-        self.parent = dict(mode="compare", elf="parent", routes={})
-        self.tip = dict(mode="compare", elf="tip", routes={}, failures=[])
-        for report in (self.parent, self.tip):
-            for owner in ("settings", "crash"):
-                key = owner + "/band/" + ("sealed/" if report is self.tip else "") + stack.HEADER_PAINT
-                report["routes"][key] = dict(total=5504 if report is self.tip else 5984, task="render")
-                report["routes"][owner + "/buffered/" + stack.HEADER_PAINT] = dict(total=5984, task="render")
-            report["routes"][stack.SETTINGS_HEADER] = dict(total=6112, task="render")
-        self.parent["routes"][self.boot] = dict(total=3376, task="loop")
-        self.tip["routes"][stack.BOOT_BANDS] = dict(total=3392, task="loop")
+        rows = {stack.SEALED_HEADER: 5504, stack.SETTINGS_HEADER: 6112}
+        self.parent, self.tip = (
+            dict(mode="compare", elf=elf, routes={k: dict(total=v, task="render") for k, v in rows.items()}, failures=[])
+            for elf in ("parent", "tip"))
 
-    def test_semantic_totals(self):
+    def test_growth(self):
+        self.tip["routes"][stack.SEALED_HEADER]["total"] = 5520
+        self.tip["routes"]["new"] = dict(total=16, task="loop")
         stack.check_parent(self.tip, self.parent)
         result = self.tip["parent"]
-        self.assertEqual(result["dispositions"][self.boot], {stack.BOOT_BANDS: [3376, 3392]})
-        self.assertEqual(result["protected"][self.replay], [5984, 5504])
-        self.assertEqual(result["matched"], len(self.parent["routes"]))
-        self.assertEqual(result["growing"], 1)
+        self.assertEqual(result["protected"][stack.SEALED_HEADER], [5504, 5520])
+        self.assertEqual((result["compared"], result["growing"], result["added"]), (2, 1, ["new"]))
+        self.assertEqual(self.tip["failures"], [])
 
-    def test_prepared_only_growth(self):
-        self.tip["routes"][self.replay]["total"] = 6016
+    def test_growth_into_the_reserve(self):
+        self.tip["routes"][stack.SEALED_HEADER]["total"] = 6016
         stack.check_parent(self.tip, self.parent)
-        self.assertEqual(self.tip["failures"], [self.replay])
+        self.assertEqual(self.tip["failures"], [stack.SEALED_HEADER])
 
-    def test_renamed_boot_growth(self):
-        self.tip["routes"][stack.BOOT_BANDS]["total"] = 7408
-        stack.check_parent(self.tip, self.parent)
-        self.assertEqual(self.tip["failures"], [stack.BOOT_BANDS])
-
-    def test_missing_prepared_row_even_with_buffered_duplicate(self):
-        self.tip["routes"][self.band] = self.tip["routes"].pop(self.replay)
-        with self.assertRaisesRegex(ValueError, "parent routes missing"):
-            stack.check_parent(self.tip, self.parent)
-
-    def test_undisposed_parent_key(self):
+    def test_missing_parent_route(self):
         self.parent["routes"]["unexpected"] = dict(task="loop", total=32)
         with self.assertRaisesRegex(ValueError, "unexpected"):
             stack.check_parent(self.tip, self.parent)
 
-    def test_ambiguous_boot_alias(self):
-        self.tip["routes"][stack.BOOT_SPELLINGS[2]] = self.tip["routes"][stack.BOOT_BANDS]
-        with self.assertRaisesRegex(ValueError, "exactly one"):
+    def test_missing_protected_route(self):
+        for report in (self.parent, self.tip):
+            del report["routes"][stack.SEALED_HEADER]
+        with self.assertRaisesRegex(ValueError, "missing protected"):
+            stack.check_parent(self.tip, self.parent)
+
+    def test_changed_task(self):
+        self.tip["routes"][stack.SETTINGS_HEADER]["task"] = "loop"
+        with self.assertRaisesRegex(ValueError, "task changed"):
+            stack.check_parent(self.tip, self.parent)
+
+    def test_same_image(self):
+        self.tip["elf"] = "parent"
+        with self.assertRaisesRegex(ValueError, "distinct parent"):
             stack.check_parent(self.tip, self.parent)
 
 
@@ -89,7 +82,7 @@ class MetricGuard(unittest.TestCase):
 
 def check_linked(report_path, parent_path, audit_path):
     parent = stack.read(parent_path)
-    for key, excess in (("crash/band/sealed/" + stack.HEADER_PAINT, 6016), (stack.BOOT_BANDS, 7408)):
+    for key, excess in ((stack.SEALED_HEADER, 6016), (stack.SETTINGS_HEADER, 6400)):
         report = stack.read(report_path)
         report["routes"][key]["total"] = excess
         stack.check_parent(report, parent)
@@ -98,16 +91,12 @@ def check_linked(report_path, parent_path, audit_path):
     im = stack.Image(audit_path / "stack/candidate/default")
     assert im.digest == report["elf"]
     header = stack.prepared_header(im)
-    key, predicate, select = [im.one(prefix) for prefix in (
-        "KeyboardEntryActivity::paintKey(",
-        "PreparedScreenText::preparingOrReplaying(", "PreparedScreenText::keyboardTarget(")]
-    # Invert the header predicate and the keyboard allocation guard in the linked
-    # selectors. Also corrupt the consumer independently of the selector return.
+    predicate = im.one("PreparedScreenText::preparingOrReplaying(")
+    # Invert the header predicate in the linked selector. Also corrupt the
+    # consumer independently of the selector return.
     for caller, pattern, old, new, expected in (
         (predicate, r"snez\s+a0,a0$", "snez", "seqz", "buffered"),
-        (select, r"\sbne\s+", "bne", "beq", "preparation"),
         (header, r"bnez\s+a0,", "bnez", "beqz", "buffered"),
-        (key, r"mv\s+s7,a0$", "mv\ts7,a0", "addi\ts7,sp,120", "preparation"),
     ):
         (site,) = im.lines(caller, pattern)
         original = im.blocks[caller]
@@ -115,7 +104,7 @@ def check_linked(report_path, parent_path, audit_path):
         im.blocks[caller] = original.replace(site, site.replace(old, new, 1), 1)
         try:
             with unittest.TestCase().assertRaisesRegex(AssertionError, "widget selector target.*" + expected):
-                stack.prove_widget_selectors(im, header, key, predicate, select, stack.SDK_TARGET, stack.PREPARED_TARGET)
+                stack.prove_widget_selectors(im, header, predicate, stack.SDK_TARGET, stack.PREPARED_TARGET)
         finally:
             im.blocks[caller] = original
         print(f"Rejected wrong {expected} widget target at {site}")

@@ -22,7 +22,9 @@ Only the qualification inputs in this directory and the firmware sources are nee
 
 The simple-screen comparison reads `data/simple-screen-base.json.gz` from this checkout. It contains the original route, sleep and matched-callback totals derived from the base ELF with SHA-256 `fd35edb216f6c273ff389b08f9da49eb13f72794c2e99f7e883424cafae734e4`. The runner checks the uncompressed input digest before comparing the live, linked candidate routes. Read both `simple-screen-stack.json` and the integrated `summary.json`. The latter includes stored replay continuations. Both `failures` arrays must be empty for success. Inspect `inherited_excess` for unchanged routes already above their ceiling.
 
-For a comparison-enabled ELF, use the same entry point with its path and a new output directory. Run `python3 test/stack_routes/test_screen_edges.py --audit build/compare-stack-audit` on that output to check eleven deliberate omissions. Run `python3 test/stack_routes/test_screen_reference.py` to check that a changed reference allowance is rejected.
+For a comparison-enabled ELF, use the same entry point with its path and a new output directory. [compare_routes.py](compare_routes.py) lists the routes that this build leaves out and proves each one on the ELF. A listed route that comes back, or another route that disappears, stops the audit. Stored replays are qualified on the shipped image only, because the comparison build compiles several of their owners out. Its `summary.json` says so.
+
+The audit also runs its own negative controls. `test_settings_rows.py` removes eleven linked instructions of the Settings section from every audited image. `test_screen_edges.py` removes fourteen from a comparison image. Each omission must be rejected. To repeat one of them, give it `--audit` with the output directory of an audit. Run `python3 test/stack_routes/test_screen_reference.py` to check that a changed reference allowance is rejected.
 
 ## How the audit counts stack
 
@@ -96,15 +98,12 @@ python3 test/stack_routes/audit.py --elf "$RELEASE_ELF" --out "$OUT/release" \
   --unit-base-audit "$OUT/base" --screen-mode release
 python3 test/stack_routes/audit.py --elf "$COMPARE_ELF" --out "$OUT/compare" \
   --unit-base-audit "$OUT/base" --screen-mode compare
-python3 test/stack_routes/test_screen_edges.py --audit "$OUT/compare" --base-audit "$OUT/base"
 ```
 
 `simple-screen-stack.json` contains the linked frame sizes, indirect bindings,
 tail-transfer CFI, selected task chains, unit-base totals and budget failures.
 The diagnostic exercises capture, rejection, release and comparison. The
 ordinary image checks bypass and the shared native text/SD observation paths.
-The negative check removes one real instruction or target at a time from a copy
-of the diagnostic disassembly and checks that the audit rejects each omission.
 The unit gate applies the 800 B margin to growing paths. It lists unchanged or
 smaller over-ceiling paths separately under `inherited_excess`. The older
 integrated gate still runs independently.
@@ -112,8 +111,7 @@ integrated gate still runs independently.
 For the Rust Settings section, inspect the `settings-section/` routes in
 `simple-screen-stack.json` for preparation, SD font measurement and row
 rebuilds. The audit checks the theme guard separately in `settings_theme_guard`.
-`settings_row_guard` is empty on this path. The omission test in
-`test_settings_rows.py` requires a historical ELF with the native row guard.
+`settings_row_guard` is empty on this path.
 
 Run `python3 -m unittest discover -s test/stack_routes -p 'test_*.py'` for
 the host tests, including the Settings height callback checks in

@@ -212,9 +212,10 @@ detached->adopt(item.release(), canRepeat ? twice : once)
 [src/components/ReaderListPresentation.cpp]
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& header) { return frame.screenHeader(headerCommand(c, header.iconId), clip, header.labels[0], nullptr, true); }
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& help) { return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect) { GUI.drawHelpText(renderer, Rect(c->rect.x, c->rect.y, c->rect.w, c->rect.h), static_cast<const char*>(p)); }, const_cast<char*>(help.labels[0]), c, clip); }
-ListBandPresentation::deliver(std::move(frame), request.use, request.context, request.detached)
+ListBandPresentation::deliver(std::move(frame), request.visit, request.context, request.out)
 NavigationList::handoff(renderer, next)
-record->receipt.source = {record, replay}
+receipt->source = {receipt, args.replay}
+receipt->source.replay = replay;
 [src/components/ResidentImageFrame.cpp]
 DetachedRows::Operations ops{ [](void* raw, int, int) -> const uint8_t* { return static_cast<WhitePage*>(raw)->band.get(); }, [](void* raw) { delete static_cast<WhitePage*>(raw); }, WhitePage::prepare, [](void* raw) { static_cast<WhitePage*>(raw)->band.reset(); }}
 detached->adopt(page.release(), ops)
@@ -249,6 +250,7 @@ rows.take(binding.pixels->owner, binding.pixels->operations)
 NavigationList::handoff( renderer, new (std::nothrow) DeleteConfirmationOrigin(dialog.receipt, selection, std::move(copy)))
 RustActivityAdapter::deliverPaintedList(scene, list, rows->visit, rows->context, rows->out, rows->repeat)
 RustActivityAdapter::preparePaintedList(owner->frame, scene, list, binding.replay)
+replayReaderList(*scene, operands)
 deliverTransfer(void*, const XpUiScene&, const void*, PresentationSource::Use, void*, DetachedRows*, bool)
 deliverTransfer(binding->slot, *scene, resources->context, rows->visit, rows->context, rows->out, rows->repeat)
 deliverDetailsBands(binding->slot, *static_cast<const DetailsCopy*>(value), rows->visit, rows->context, rows->out, rows->repeat)
@@ -441,10 +443,34 @@ xp_native_dictionary_publish( storage: *mut c_void, owner: *const c_void, captur
 xp_native_dictionary_publish(storage, owner, capture, Some(sample), false)
 xp_native_dictionary_publish( ptr::addr_of_mut!((*frame).commands).cast(), ptr::from_ref(drawing.owner).cast(), capture_lookup, Some(&sample), true, )
 xp_native_dictionary_publish( ptr::addr_of_mut!((*owner.frame.get()).commands).cast(), ptr::from_ref(owner).cast(), capture_footnote, None, false, )
+[rust/crates/xp-ffi/src/app/epub/children/end.rs]
+replay: super::menu_underlay::REPLAY,
+menu_underlay::retain( args.storage, list::Screen::End, false, &view, &*drawing.rows, )
+[rust/crates/xp-ffi/src/app/epub/children/list.rs]
+replay: super::menu_underlay::REPLAY,
+menu_underlay::retain( args.storage, args.kind, args.flags & 1 != 0, &view, &*drawing.rows, )
 [rust/crates/xp-ffi/src/app/epub/children/lookup_bands.rs]
 DisplaySource { struct_size: core::mem::size_of::<DisplaySource>() as u32, ctx: ptr::from_mut(frame).cast(), scratch: scratch.as_ptr(), capacity: (panel_geometry.stride * ROWS) as u32, rows: ROWS as u16, width: panel_geometry.width as u16, paint: Some(Frame::feed), }
 leaves.source(&mut source)
 leaves.source(ptr::null_mut())
+[rust/crates/xp-ffi/src/app/epub/children/menu_underlay.rs]
+replay: REPLAY,
+Record::complete( slot, list::Screen::Menu, false, overlay.command_count, Rows::Percent(owner, parent), )
+replay_percent( owner: &Percent, parent: &EpubSession, count: u16, delivery: *mut Delivery, )
+pub(super) const REPLAY: Option<Replay> = Some(xp_reader_list_replay);
+(*record).kind).write(kind)
+(*record).empty).write(empty)
+(*record).count).write(count)
+(*record).rows).write(rows)
+fn xp_reader_list_replay( slot: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
+list_rows(slot, visit, context, out, repeat)
+percent_rows(slot, visit, context, out, repeat)
+delivery(slot, visit, context, out, repeat)
+scene::xp_native_simple_band_prepare( scene::SimpleScreen::ReaderList, ptr::null(), size_of::<Delivery>(), &view, ptr::null(), ptr::from_mut(&mut request).cast(), )
+Some(label)
+delivery(slot, visit, context, out, repeat)
+replay_percent(&*owner, &*parent, (*record).count, &mut request)
+Record::complete( slot, kind, empty, view.command_count, Rows::List(view.commands, rows.replay_labels()), )
 [rust/crates/xp-ffi/src/app/epub/children/qr.rs]
 Binding::qr( core::ptr::from_mut(layout).cast(), scene.commands.try_into().ok()?, payload, )
 scene::try_bands_with_owner( scene, crate::app::scene::SimpleScreen::Qr, payload.data, payload.len, view, paint, core::ptr::from_mut(&mut binding).cast(), )

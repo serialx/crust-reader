@@ -1,3 +1,9 @@
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+use super::menu_underlay::RowLabels as Labels;
 use super::{
     list::{self as drawing, Rows},
     menu::Items,
@@ -35,38 +41,36 @@ pub(super) struct MenuRows<'a> {
     pub(super) state: menu::State,
     pub(super) toggles: Toggles,
 }
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+#[inline]
+pub(super) fn replay_label(menu: &Menu, services: &abi::Resources, handle: u32) -> *const u8 {
+    let rows = MenuRows {
+        #[cfg(not(feature = "simple-band-compare"))]
+        owner: None,
+        services,
+        items: &menu.items,
+        title: &menu.title,
+        progress: &menu.progress,
+        state: unsafe { (*menu.frame.get()).menu },
+        toggles: Toggles::default(),
+    };
+    drawing::data(rows.text(handle))
+}
 impl Rows for MenuRows<'_> {
     #[cfg(all(
         feature = "display-uc8253",
         target_os = "none",
         not(feature = "simple-band-compare")
     ))]
-    fn replay_labels(&self) -> drawing::ReplayLabels {
-        unsafe extern "C" fn label(
-            p: *const core::ffi::c_void,
-            s: *const core::ffi::c_void,
-            h: u32,
-            _: u8,
-        ) -> *const u8 {
-            let menu = unsafe { &*p.cast::<Menu>() };
-            let rows = MenuRows {
-                owner: None,
-                services: unsafe { &*s.cast::<abi::Resources>() },
-                items: &menu.items,
-                title: &menu.title,
-                progress: &menu.progress,
-                state: unsafe { (*menu.frame.get()).menu },
-                toggles: Toggles::default(),
-            };
-            drawing::data(rows.text(h))
-        }
-        drawing::ReplayLabels {
-            owner: self
-                .owner
-                .map_or(core::ptr::null(), |p| core::ptr::from_ref(p).cast()),
-            context: core::ptr::from_ref(self.services).cast(),
-            text: Some(label),
-        }
+    fn replay_labels(&self) -> Labels {
+        Labels::Menu(
+            self.owner.map_or(core::ptr::null(), core::ptr::from_ref),
+            self.services,
+        )
     }
 
     fn text(&self, handle: u32) -> Option<abi::Text> {

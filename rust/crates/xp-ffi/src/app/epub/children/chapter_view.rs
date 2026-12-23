@@ -1,3 +1,9 @@
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+use super::menu_underlay::RowLabels as Labels;
 use super::{
     chapters::{Window, ROWS},
     list::{self as drawing, Rows},
@@ -147,6 +153,20 @@ fn chapter_text(
         _ => None,
     }
 }
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+#[inline]
+pub(super) fn replay_label(
+    window: &Window,
+    services: &abi::Resources,
+    present: bool,
+    handle: u32,
+) -> *const u8 {
+    drawing::data(chapter_text(window, services, present, handle))
+}
 impl Rows for ChapterRows<'_> {
     #[cfg(all(
         feature = "display-uc8253",
@@ -169,25 +189,8 @@ impl Rows for ChapterRows<'_> {
         target_os = "none",
         not(feature = "simple-band-compare")
     ))]
-    fn replay_labels(&self) -> drawing::ReplayLabels {
-        unsafe extern "C" fn label(
-            p: *const c_void,
-            s: *const c_void,
-            h: u32,
-            flags: u8,
-        ) -> *const u8 {
-            drawing::data(chapter_text(
-                unsafe { &*p.cast::<Window>() },
-                unsafe { &*s.cast::<abi::Resources>() },
-                flags & 2 != 0,
-                h,
-            ))
-        }
-        drawing::ReplayLabels {
-            owner: core::ptr::from_ref(&*self.window).cast(),
-            context: core::ptr::from_ref(self.services).cast(),
-            text: Some(label),
-        }
+    fn replay_labels(&self) -> Labels {
+        Labels::Chapters(&*self.window, self.services, self.present)
     }
 
     fn text(&self, handle: u32) -> Option<abi::Text> {

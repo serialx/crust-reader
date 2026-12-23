@@ -55,6 +55,13 @@ typedef struct {
 } XpSimpleChrome;
 
 struct HeaderSample;
+struct DetachedRows;
+struct PresentationRows;
+#ifdef __cplusplus
+typedef void (*XpReaderListVisit)(void*, PresentationRows&);
+#else
+typedef void (*XpReaderListVisit)(void*, struct PresentationRows*);
+#endif
 typedef struct {
   const void* owner;
   const void* context;
@@ -75,12 +82,32 @@ typedef struct {
   uint8_t kind;
   uint8_t flags;
   void* storage;
-  XpReaderLabels labels;
-  bool (*rebuild)(const void*, const void*, uint16_t, void*);
+  XpReaderLabels labels;  // Files and Library only, with no Rust replay
+  bool (*replay)(void*, XpReaderListVisit, void*, struct DetachedRows*, bool);
   void* delivery;
   uint16_t overlay_count;
   XpChapterCuts* cuts;
 } XpReaderListResources;
+// Labels borrowed for one synchronous visit, copy or preparation.
+typedef struct {
+  const char* (*text)(void*, uint32_t);
+  void* owner;
+  void* header;  // Library only
+  uint8_t kind;
+  uint8_t flags;
+  bool overlay;
+  bool repeat;
+} XpReaderListLabels;
+// One borrowed visit or copy. The receipt starts the retained record. The Rust
+// record itself owns the labels. A direct loan installs no frame.
+typedef struct {
+  const void* receipt;
+  XpReaderListVisit visit;
+  void* context;
+  struct DetachedRows* out;
+  XpReaderListLabels labels;
+} XpReaderListDelivery;
+enum { XP_READER_LIST_KIND = 52 };
 
 // Text Settings supplies its own frame loan in operands and releases it after refresh.
 // Other screens borrow scene arrays through release and freeze their resources.

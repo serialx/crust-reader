@@ -1,3 +1,9 @@
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+use super::menu_underlay::RowLabels as Labels;
 use super::{
     bookmark_owned::Bookmarks,
     bookmark_window::{Toc, Window, ROWS},
@@ -76,35 +82,30 @@ fn bookmark_text<N: Label>(
         _ => None,
     }
 }
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+#[inline]
+pub(super) fn replay_label(
+    window: &Window,
+    parent: &super::super::EpubSession,
+    handle: u32,
+) -> *const u8 {
+    let access = unsafe { parent.borrowed_resources() };
+    parent.with_bookmarks(&access, |rows| {
+        drawing::data(bookmark_text(parent.resources, window, rows, handle))
+    })
+}
 impl<N: Label> Rows for BookmarkRows<'_, N> {
     #[cfg(all(
         feature = "display-uc8253",
         target_os = "none",
         not(feature = "simple-band-compare")
     ))]
-    fn replay_labels(&self) -> drawing::ReplayLabels {
-        unsafe extern "C" fn label(
-            w: *const core::ffi::c_void,
-            p: *const core::ffi::c_void,
-            h: u32,
-            _: u8,
-        ) -> *const u8 {
-            let parent = unsafe { &*p.cast::<super::super::EpubSession>() };
-            let access = unsafe { parent.borrowed_resources() };
-            parent.with_bookmarks(&access, |rows| {
-                drawing::data(bookmark_text(
-                    parent.resources,
-                    unsafe { &*w.cast::<Window>() },
-                    rows,
-                    h,
-                ))
-            })
-        }
-        drawing::ReplayLabels {
-            owner: core::ptr::from_ref(&*self.window).cast(),
-            context: core::ptr::from_ref(self.parent).cast(),
-            text: Some(label),
-        }
+    fn replay_labels(&self) -> Labels {
+        Labels::Bookmarks(&*self.window, self.parent)
     }
 
     fn text(&self, handle: u32) -> Option<abi::Text> {

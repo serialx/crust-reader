@@ -1,3 +1,9 @@
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+use super::menu_underlay::RowLabels as Labels;
 use super::{
     clipping_window::{Row, Window, ROWS},
     list::{self as drawing, Rows},
@@ -58,30 +64,23 @@ fn clipping_text(window: &Window, services: &abi::Resources, handle: u32) -> Opt
         _ => None,
     }
 }
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+#[inline]
+pub(super) fn replay_label(window: &Window, services: &abi::Resources, handle: u32) -> *const u8 {
+    drawing::data(clipping_text(window, services, handle))
+}
 impl Rows for ClippingRows<'_> {
     #[cfg(all(
         feature = "display-uc8253",
         target_os = "none",
         not(feature = "simple-band-compare")
     ))]
-    fn replay_labels(&self) -> drawing::ReplayLabels {
-        unsafe extern "C" fn label(
-            p: *const core::ffi::c_void,
-            s: *const core::ffi::c_void,
-            h: u32,
-            _: u8,
-        ) -> *const u8 {
-            drawing::data(clipping_text(
-                unsafe { &*p.cast::<Window>() },
-                unsafe { &*s.cast::<abi::Resources>() },
-                h,
-            ))
-        }
-        drawing::ReplayLabels {
-            owner: core::ptr::from_ref(&*self.window).cast(),
-            context: core::ptr::from_ref(self.services).cast(),
-            text: Some(label),
-        }
+    fn replay_labels(&self) -> Labels {
+        Labels::Clippings(&*self.window, self.services)
     }
 
     fn text(&self, handle: u32) -> Option<abi::Text> {

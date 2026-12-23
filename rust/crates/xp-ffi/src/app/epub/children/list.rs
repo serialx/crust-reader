@@ -40,7 +40,7 @@ pub(super) trait Rows: list::Resources {
         target_os = "none",
         not(feature = "simple-band-compare")
     ))]
-    fn replay_labels(&self) -> ReplayLabels;
+    fn replay_labels(&self) -> super::menu_underlay::RowLabels;
     #[cfg(any(feature = "app-test", not(feature = "band-only")))]
     fn header_list(&self) -> u8 {
         1
@@ -67,9 +67,9 @@ pub(in crate::app) struct BandResources<K = list::Screen> {
     pub kind: K,
     pub flags: u8,
     pub storage: *mut c_void,
+    /// Files and Library only, together with an empty replay.
     pub labels: ReplayLabels,
-    pub rebuild:
-        Option<unsafe extern "C" fn(*const c_void, *const c_void, u16, *mut c_void) -> bool>,
+    pub replay: Option<crate::app::scene::list::Replay>,
     pub delivery: *mut c_void,
     pub overlay_count: u16,
     pub cuts: *mut super::chapter_view::Cuts,
@@ -81,6 +81,19 @@ pub(in crate::app) struct ReplayLabels {
     pub owner: *const c_void,
     pub context: *const c_void,
     pub text: Option<unsafe extern "C" fn(*const c_void, *const c_void, u32, u8) -> *const u8>,
+}
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+impl ReplayLabels {
+    /// Rust keeps the record. Native copies no label operands.
+    pub(super) const NONE: Self = Self {
+        owner: core::ptr::null(),
+        context: core::ptr::null(),
+        text: None,
+    };
 }
 #[cfg(all(
     feature = "display-uc8253",
@@ -289,8 +302,8 @@ impl ListFrame {
                 kind,
                 flags: u8::from(count == 0) | (u8::from(drawing.rows.present()) << 1),
                 storage: (&raw mut self.theme).cast(),
-                labels: drawing.rows.replay_labels(),
-                rebuild: None,
+                labels: ReplayLabels::NONE,
+                replay: super::menu_underlay::REPLAY,
                 delivery: core::ptr::null_mut(),
                 overlay_count: 0,
                 cuts: drawing.rows.chapter_cuts(),
@@ -305,6 +318,15 @@ impl ListFrame {
                     &paint,
                 )
             } {
+                unsafe {
+                    super::menu_underlay::retain(
+                        args.storage,
+                        args.kind,
+                        args.flags & 1 != 0,
+                        &view,
+                        &*drawing.rows,
+                    )
+                };
                 return Ok(Presentation {
                     list: prepared,
                     frame: self,

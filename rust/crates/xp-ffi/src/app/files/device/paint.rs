@@ -354,7 +354,7 @@ impl Target<'_> {
             text,
             frozen: ptr::null(),
             observed: ptr::null_mut(),
-            rebuild: None,
+            replay: None,
             delivery,
             overlay_count: 0,
             cuts: ptr::null_mut(),

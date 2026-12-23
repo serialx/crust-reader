@@ -30,6 +30,7 @@ Message.PresentationSource.replay xp_message_replay
 Opds.PresentationSource.replay xp_opds_replay
 PluginCatalog.PresentationSource.replay xp_plugin_catalog_replay
 Qr.PresentationSource.replay xp_qr_replay
+ReaderList.PresentationSource.replay xp_reader_list_replay
 RecordedList.PresentationSource.replay xp_recorded_list_replay
 Sleep.PresentationRows.paint xp_sleep_paint
 Sleep.PresentationSource.replay xp_sleep_replay

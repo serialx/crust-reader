@@ -1,5 +1,11 @@
 //! The end owner keeps the four labels and the commands through replay. Only
 //! selection and hit publication share the input lock.
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+use super::menu_underlay::RowLabels as Labels;
 use super::{
     super::{
         abi::{EndViewPhase as Phase, XpEpubEndView},
@@ -44,6 +50,35 @@ impl XpEpubEndView {
     }
 }
 
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+// end_close hands off the receipt before destroying the owner. Navigation
+// reopens the folder independently, without retaining these operands.
+// The row view stays off the frames of the other label owners.
+#[inline(never)]
+pub(super) unsafe fn replay_label(
+    owner: NonNull<c_void>,
+    services: &'static abi::Resources,
+    handle: u32,
+) -> *const u8 {
+    let Some(app) = crate::app::app() else {
+        return ptr::null();
+    };
+    let mut frame = MaybeUninit::zeroed();
+    (app.epub.end_view)(owner.as_ptr(), Phase::Rows, frame.as_mut_ptr());
+    drawing::data(
+        EndRows {
+            services,
+            leaves: app.epub,
+            owner,
+            frame: frame.assume_init_ref(),
+        }
+        .text(handle),
+    )
+}
 impl Rows for EndRows<'_> {
     fn text(&self, h: u32) -> Option<abi::Text> {
         match h {
@@ -70,35 +105,8 @@ impl Rows for EndRows<'_> {
         target_os = "none",
         not(feature = "simple-band-compare")
     ))]
-    fn replay_labels(&self) -> drawing::ReplayLabels {
-        // end_close hands off the receipt before destroying the owner. Navigation
-        // reopens the folder independently, without retaining this callback.
-        unsafe extern "C" fn label(
-            owner: *const c_void,
-            context: *const c_void,
-            h: u32,
-            _: u8,
-        ) -> *const u8 {
-            let app = crate::app::app().unwrap();
-            let services = &*context.cast::<abi::Resources>();
-            let owner = NonNull::new_unchecked(owner.cast_mut());
-            let mut frame = MaybeUninit::zeroed();
-            (app.epub.end_view)(owner.as_ptr(), Phase::Rows, frame.as_mut_ptr());
-            drawing::data(
-                EndRows {
-                    services,
-                    leaves: app.epub,
-                    owner,
-                    frame: frame.assume_init_ref(),
-                }
-                .text(h),
-            )
-        }
-        drawing::ReplayLabels {
-            owner: self.owner.as_ptr(),
-            context: ptr::from_ref(self.services).cast(),
-            text: Some(label),
-        }
+    fn replay_labels(&self) -> Labels {
+        Labels::End(self.owner, self.services)
     }
 }
 
@@ -257,8 +265,8 @@ impl EndRows<'_> {
                 kind: list::Screen::End,
                 flags: 0,
                 storage: frame.theme.cast(),
-                labels: drawing.rows.replay_labels(),
-                rebuild: None,
+                labels: drawing::ReplayLabels::NONE,
+                replay: super::menu_underlay::REPLAY,
                 delivery: ptr::null_mut(),
                 overlay_count: 0,
                 cuts: ptr::null_mut(),
@@ -270,7 +278,7 @@ impl EndRows<'_> {
                 generation: 1,
                 refresh: list.refresh,
             };
-            return scene::try_bands_with_owner(
+            let source = scene::try_bands_with_owner(
                 &scene,
                 scene::SimpleScreen::ReaderList,
                 ptr::from_ref(&args).cast(),
@@ -279,7 +287,15 @@ impl EndRows<'_> {
                 &paint,
                 _bands.as_mut_ptr().cast(),
             )
-            .ok_or(Error::Invalid);
+            .ok_or(Error::Invalid)?;
+            super::menu_underlay::retain(
+                args.storage,
+                list::Screen::End,
+                false,
+                &view,
+                &*drawing.rows,
+            );
+            return Ok(source);
         }
         if scene::paint(services, &view, &paint) == 0 {
             return Err(Error::Invalid);

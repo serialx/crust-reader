@@ -26,37 +26,27 @@ constexpr uint8_t FILES = 0xff;
 constexpr uint32_t intervalResource = 0x40000000;
 constexpr uint32_t intervalFooter = intervalResource | 1001;
 using Receipt = ListBandPresentation::Receipt;
-using Rebuild = decltype(XpReaderListResources::rebuild);
+using Delivery = XpReaderListDelivery;
+// Reader screens keep these operands in Rust (epub/children/menu_underlay.rs). Only
+// the receipt and the kind before them are shared. Files and Library still keep
+// their live operands here.
 struct ReaderRecord {
   Receipt receipt;
+  uint8_t kind, flags;
+  uint16_t reserved;
   const XpUiCommand* commands;
   const void* owner;
   const void* context;
-  union {
-    decltype(XpReaderLabels::text) text;
-    Rebuild rebuild;
-  };
-  uint16_t overlayCount;
-  uint8_t kind, flags;
+  decltype(XpReaderLabels::text) text;
 };
+static_assert(offsetof(ReaderRecord, receipt) == 0 && offsetof(ReaderRecord, kind) == XP_READER_LIST_KIND);
 static_assert(sizeof(ReaderRecord) <= sizeof(XpUiReaderTheme));
-static_assert(sizeof(ReaderRecord) <= sizeof(XpUiUtilityLayout));
-struct Delivery {
-  const ReaderRecord& record;
-  PresentationSource::Use use;
-  void* context;
-  DetachedRows* detached;
-  bool repeat;
-};
-struct Bindings {
-  const ReaderRecord& record;
-  const XpReaderListResources* current = nullptr;
-  void* owner = nullptr;
-  const char* label(uint32_t handle) const {
-    return current ? current->text(owner, handle) : record.text(record.owner, record.context, handle, record.flags);
-  }
-};
-XpUiCommand headerCommand(XpUiCommand command, uint8_t kind) {
+static_assert(sizeof(Receipt) <= sizeof(XpUiUtilityLayout));
+static_assert(sizeof(Delivery) == 32);
+using Bindings = XpReaderListLabels;
+const char* label(const Bindings& b, uint32_t handle) { return b.text(b.owner, handle); }
+XpUiCommand headerCommand(const XpUiCommand& source, uint8_t kind) {
+  auto command = source;
   if (kind == XP_UI_READER_MENU || kind == XP_UI_READER_CHAPTERS) {
     const auto r = UITheme::getInstance().getHeaderRect(renderer, true, false);
     command.rect = {static_cast<int16_t>(r.x), static_cast<int16_t>(r.y), static_cast<int16_t>(r.width),
@@ -66,42 +56,42 @@ XpUiCommand headerCommand(XpUiCommand command, uint8_t kind) {
 }
 
 bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
-  auto& b = *static_cast<Bindings*>(raw);
-  if (b.record.kind == LIBRARY) {
+  const auto& b = *static_cast<const Bindings*>(raw);
+  if (b.kind == LIBRARY) {
     if (c.resource == XP_UI_LIBRARY_FOOTER) {
       leaf.kind = SleepListLeaf::Kind::Footer;
-      for (unsigned i = 0; i < 4; ++i) leaf.labels[i] = b.label(0x80000120u + i);
+      for (unsigned i = 0; i < 4; ++i) leaf.labels[i] = label(b, 0x80000120u + i);
     } else if (c.kind == XP_UI_BITMAP) {
       leaf.kind = SleepListLeaf::Kind::Icon;
       leaf.icon = c.resource == XP_UI_READER_DELETE_ICON ? freeink::ui::bitmapFromIcon(icon_trash_2_24)
-                                                         : listIconFor(static_cast<UIIcon>(*b.label(c.resource)), 32);
+                                                         : listIconFor(static_cast<UIIcon>(*label(b, c.resource)), 32);
     } else {
-      const auto* text = b.label(c.resource);
+      const auto* text = label(b, c.resource);
       if (!describeLibraryLeaf(c, text, leaf) && !text) return false;
     }
     return true;
   }
-  if (b.record.kind == FILES) {
+  if (b.kind == FILES) {
     if (c.resource >= XP_UI_FILE_HEADER_FOLDER && c.resource <= XP_UI_FILE_HEADER_PICKER) {
       leaf.kind = SleepListLeaf::Kind::Header;
       leaf.back = true;
     } else if (c.resource == XP_UI_FILE_FOOTER) {
       leaf.kind = SleepListLeaf::Kind::Footer;
-      for (unsigned i = 0; i < 4; ++i) leaf.labels[i] = b.label(0x80000120u + i);
+      for (unsigned i = 0; i < 4; ++i) leaf.labels[i] = label(b, 0x80000120u + i);
       return true;
     } else if (c.kind == XP_UI_BITMAP) {
       leaf.kind = SleepListLeaf::Kind::Icon;
       leaf.icon = c.resource == XP_UI_READER_DELETE_ICON ? freeink::ui::bitmapFromIcon(icon_trash_2_24)
-                                                         : listIconFor(UITheme::getFileIcon(b.label(c.resource)));
+                                                         : listIconFor(UITheme::getFileIcon(label(b, c.resource)));
       return true;
     }
-    leaf.labels[0] = b.label(c.resource);
+    leaf.labels[0] = label(b, c.resource);
     return leaf.labels[0] != nullptr;
   }
   if (c.resource == XP_UI_READER_HEADER) {
     leaf.kind = SleepListLeaf::Kind::Custom;
-    leaf.iconId = b.record.kind;
-    leaf.labels[0] = b.label(c.resource);
+    leaf.iconId = b.kind;
+    leaf.labels[0] = label(b, c.resource);
     leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
                      const SleepListLeaf& header) {
       return frame.screenHeader(headerCommand(c, header.iconId), clip, header.labels[0], nullptr, true);
@@ -116,8 +106,8 @@ bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
   const bool keypad = c.resource == (intervalResource | 42);
   if (keypad || c.resource == XP_UI_READER_FOOTER || c.resource == intervalFooter) {
     const bool interval = c.resource == intervalFooter;
-    const bool end = b.record.kind == XP_UI_READER_END;
-    const bool emptyBookmarks = b.record.kind == XP_UI_READER_BOOKMARKS && (b.record.flags & 1);
+    const bool end = b.kind == XP_UI_READER_END;
+    const bool emptyBookmarks = b.kind == XP_UI_READER_BOOKMARKS && (b.flags & 1);
     auto mapped =
         keypad ? mappedInputManager.mapDirectionalLabels(tr(STR_BACK), tr(STR_SELECT), "<", ">", "^", "v")
                : mappedInputManager.mapLabels(tr(STR_BACK), emptyBookmarks ? "" : (end ? tr(STR_OPEN) : tr(STR_SELECT)),
@@ -130,12 +120,12 @@ bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
     return true;
   }
   if (c.kind == XP_UI_TEXT_HANDLE) {
-    leaf.labels[0] = b.label(c.resource);
+    leaf.labels[0] = label(b, c.resource);
     return leaf.labels[0] != nullptr;
   }
   if (c.resource == XP_UI_READER_HELP) {
     leaf.kind = SleepListLeaf::Kind::Custom;
-    leaf.labels[0] = b.label(c.resource);
+    leaf.labels[0] = label(b, c.resource);
     leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
                      const SleepListLeaf& help) {
       return frame.stamp(
@@ -155,47 +145,66 @@ bool describe(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
   return false;
 }
 
-bool deliver(const Delivery& request, const XpUiScene& scene, Bindings& bindings) {
-  auto& receipt = request.record.receipt;
-  if (request.detached && request.repeat &&
-      captureSleepList(renderer, scene.commands, scene.command_count, receipt, &bindings, describe, *request.detached))
-    return true;
-  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
-  if (!frame) return false;
+// Pointer results keep the calls below tail calls. The popup over a list is the
+// deepest render route, so neither step may leave a frame under the other.
+[[gnu::noinline]] Delivery* copy(Delivery& request, const XpUiScene& scene) {
+  const bool done =
+      captureSleepList(renderer, scene.commands, scene.command_count, *static_cast<const Receipt*>(request.receipt),
+                       &request.labels, describe, *request.out);
+  return done ? &request : nullptr;
+}
+
+// Keeps the scene from being spilled in visit, which would cost it 16 B.
+[[gnu::noinline]] ListBandPresentation* allocate(const XpUiScene& scene) {
+  return makeUniqueNoThrow<ListBandPresentation>(renderer, scene).release();
+}
+
+[[gnu::noinline]] Delivery* visit(Delivery& request, const XpUiScene& scene) {
+  std::unique_ptr<ListBandPresentation> frame(allocate(scene));
+  if (!frame) return nullptr;
   UiPlanMetrics metrics(renderer.getFontMap().raw());
-  if (bindings.record.kind == XP_UI_READER_MENU)
-    metrics.measureSpace(UI_10_FONT_ID, bindings.record.overlayCount ? 3 : 1);
-  if (bindings.record.kind == XP_UI_READER_BOOKMARKS)
+  if (request.labels.kind == XP_UI_READER_MENU) metrics.measureSpace(UI_10_FONT_ID, request.labels.overlay ? 3 : 1);
+  if (request.labels.kind == XP_UI_READER_BOOKMARKS)
     frame->popupUnderlay = ListBandPresentation::PopupUnderlay::Bookmarks;
-  frame->replay(receipt);
-  const XpUiPaint paint{&bindings, nullptr, nullptr, [](void*, uint32_t, uint32_t g) -> uint8_t { return g == 1; },
-                        nullptr};
+  frame->replay(*static_cast<const Receipt*>(request.receipt));
+  const XpUiPaint paint{&request.labels, nullptr, nullptr,
+                        [](void*, uint32_t, uint32_t g) -> uint8_t { return g == 1; }, nullptr};
   const auto freeze = [](void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
-    const auto& b = *static_cast<Bindings*>(p);
-    const auto& record = b.record;
-    if (record.kind == LIBRARY && c.resource == XP_UI_LIBRARY_HEADER) {
-      // Live replay must record the same operations as the painted header.
-      // Only a detached sleep list needs the self-contained header leaf.
-      auto* header = b.current ? static_cast<XpLibraryBinding*>(b.owner)->header
-                               : static_cast<XpLibraryHeader*>(const_cast<void*>(record.context));
-      return freezeLibraryHeader(frame, c, clip, b.label(c.resource), *header);
-    }
-    if (record.kind == FILES && (b.current ? b.current->flags : record.flags) && c.resource == XP_UI_FILE_HEADER_FOLDER)
-      return true;
+    const auto& b = *static_cast<const Bindings*>(p);
+    // Live replay must record the same operations as the painted header.
+    // Only a detached sleep list needs the self-contained header leaf.
+    if (b.kind == LIBRARY && c.resource == XP_UI_LIBRARY_HEADER)
+      return freezeLibraryHeader(frame, c, clip, label(b, c.resource), *static_cast<XpLibraryHeader*>(b.header));
+    if (b.kind == FILES && b.flags && c.resource == XP_UI_FILE_HEADER_FOLDER) return true;
     SleepListLeaf leaf;
     return describe(p, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
   };
-  return frame->prepare(paint, freeze, true) && frame->reproducesOriginal() &&
-         ListBandPresentation::deliver(std::move(frame), request.use, request.context, request.detached);
+  const bool done = frame->prepare(paint, freeze, true) && frame->reproducesOriginal() &&
+                    ListBandPresentation::deliver(std::move(frame), request.visit, request.context, request.out);
+  return done ? &request : nullptr;
 }
 
+// The caller retries a refused repeatable copy with one frozen plan.
+Delivery* deliver(Delivery& request, const XpUiScene& scene) {
+  return request.labels.repeat ? copy(request, scene) : visit(request, scene);
+}
+
+// Files and Library only. Reader screens store xp_reader_list_replay.
 bool replay(void* p, PresentationSource::Use use, void* context, DetachedRows* detached, bool repeat) {
   auto& record = *static_cast<ReaderRecord*>(p);
-  Delivery request{record, use, context, detached, repeat};
-  if (record.overlayCount) return record.rebuild(record.owner, record.context, record.overlayCount, &request);
   const XpUiScene scene{record.commands, nullptr, nullptr, 1, record.receipt.commands, 0, 0, XP_UI_NONE, 0};
-  Bindings bindings{record};
-  return deliver(request, scene, bindings);
+  Delivery request{&record.receipt,
+                   use,
+                   context,
+                   detached,
+                   {[](void* p, uint32_t handle) {
+                      const auto& r = *static_cast<const ReaderRecord*>(p);
+                      return r.text(r.owner, r.context, handle, r.flags);
+                    },
+                    &record, const_cast<void*>(record.context), record.kind, record.flags, false, detached && repeat}};
+  if (request.labels.repeat && copy(request, scene)) return true;
+  request.labels.repeat = false;
+  return visit(request, scene);
 }
 extern "C" void xp_app_reader_list_navigation_drop(void*);
 extern "C" bool xp_app_reader_list_navigation_rows(const void*, void*);
@@ -210,10 +219,10 @@ class ReaderListNavigation final : public NavigationList {
   void* navigation;
   uint8_t kind;
   bool rebuild(DetachedRows& rows) override {
-    ReaderRecord record{};
-    record.receipt = receipt;
-    record.kind = kind;
-    Delivery request{record, nullptr, nullptr, &rows, false};
+    Delivery request{};
+    request.receipt = &receipt;
+    request.out = &rows;
+    request.labels.kind = kind;
     return xp_app_reader_list_navigation_rows(navigation, &request);
   }
 };
@@ -228,29 +237,43 @@ extern "C" bool xp_native_reader_list_handoff(const void* slot, void* navigation
   return true;
 }
 
-bool deliverReaderList(const XpUiScene& scene, const XpUiPaint& paint, const XpReaderListResources& args) {
-  const auto& request = *static_cast<const Delivery*>(args.delivery);
-  Bindings bindings{request.record, &args, paint.context};
-  return deliver(request, scene, bindings);
+static Bindings borrow(const XpUiPaint& paint, const XpReaderListResources& args) {
+  auto* header = args.kind == LIBRARY ? static_cast<XpLibraryBinding*>(paint.context)->header : nullptr;
+  return {args.text, paint.context, header, args.kind, args.flags, args.overlay_count != 0, false};
 }
 
-void recordReaderList(ListBandPresentation& frame, const XpUiScene& scene, const XpReaderListResources& args) {
-  auto* record = ::new (args.storage) ReaderRecord{};
-  record->receipt.source = {record, replay};
-  record->receipt.commands = scene.command_count;
-  if (args.frozen) record->receipt.status = *args.frozen;
-  // Percent owns the menu operands. Its combined command buffer belongs only to this update.
-  record->commands = args.rebuild ? nullptr : scene.commands;
-  record->owner = args.labels.owner;
-  record->context = args.labels.context;
-  if (args.rebuild)
-    record->rebuild = args.rebuild;
-  else
+bool deliverReaderList(const XpUiScene& scene, const XpUiPaint& paint, const XpReaderListResources& args) {
+  auto& request = *static_cast<Delivery*>(args.delivery);
+  // The retained kind and the caller's copy mode stay with the request.
+  const uint8_t kind = request.labels.kind;
+  const bool repeat = request.labels.repeat;
+  request.labels = borrow(paint, args);
+  request.labels.kind = kind;
+  request.labels.repeat = repeat;
+  return deliver(request, scene);
+}
+
+void* replayReaderList(const XpUiScene& scene, void* request) {
+  return deliver(*static_cast<Delivery*>(request), scene);
+}
+
+static void recordReaderList(ListBandPresentation& frame, const XpUiScene& scene, const XpReaderListResources& args) {
+  // Rust adds its operands after a complete preparation and before publication.
+  auto* receipt = ::new (args.storage) Receipt{};
+  receipt->source = {receipt, args.replay};
+  receipt->commands = scene.command_count;
+  if (args.frozen) receipt->status = *args.frozen;
+  if (!args.replay) {
+    auto* record = static_cast<ReaderRecord*>(args.storage);
+    receipt->source.replay = replay;
+    record->kind = args.kind;
+    record->flags = args.flags;
+    record->commands = scene.commands;
+    record->owner = args.labels.owner;
+    record->context = args.labels.context;
     record->text = args.labels.text;
-  record->overlayCount = args.overlay_count;
-  record->flags = args.flags;
-  record->kind = args.kind;
-  frame.record(record->receipt);
+  }
+  frame.record(*receipt);
 }
 
 bool prepareReaderList(ListBandPresentation& frame, const XpUiScene& scene, const XpUiPaint& paint,
@@ -273,7 +296,7 @@ bool prepareReaderList(ListBandPresentation& frame, const XpUiScene& scene, cons
       return freezeLibraryHeader(frame, c, clip, args.text(source.context, c.resource),
                                  *static_cast<XpLibraryBinding*>(source.context)->header);
     if (args.kind == FILES && args.flags && c.resource == XP_UI_FILE_HEADER_FOLDER) return true;
-    Bindings bindings{*static_cast<const ReaderRecord*>(args.storage), &args, source.context};
+    Bindings bindings = borrow(source, args);
     SleepListLeaf leaf;
     return describe(&bindings, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
   };
@@ -293,7 +316,7 @@ bool prepareReaderList(ListBandPresentation& frame, const XpUiScene& scene, cons
   if (!frame.collect(paint, true) || !frame.freezeResources(freeze, &current) || !frame.install() ||
       (args.kind != XP_UI_READER_END && !frame.listWindow(ListBandPresentation::WindowScreen::ReaderMenu)))
     return false;
-  if (args.observed) *args.observed = static_cast<const ReaderRecord*>(args.storage)->receipt.status;
+  if (args.observed) *args.observed = static_cast<const Receipt*>(args.storage)->status;
   return true;
 }
 #endif

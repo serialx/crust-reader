@@ -788,6 +788,9 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
                                     const XpUiPaint* resources, void* operands) {
 #ifndef XP_HOME_BAND_TEST
   if (screen == XP_SIMPLE_VIEWER) return viewer::prepare(operands, length) ? operands : nullptr;
+  // The Rust record lends its rows here before any live frame is allocated.
+  if (screen == XP_SIMPLE_READER_LIST && length == sizeof(XpReaderListDelivery))
+    return replayReaderList(*scene, operands);
 #endif
   const auto* title = static_cast<const char*>(value);
 #if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)

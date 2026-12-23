@@ -80,3 +80,17 @@ unsafe extern "C" fn xp_app_reader_list_navigation_rows(
         Navigation::Chapters(nav) => unsafe { nav.rows(delivery) }.unwrap_or(false),
     }
 }
+
+/// The diagnostic build paints reader lists into the buffer and publishes none of
+/// them, so nothing stores this export there. Both builds share one slot list.
+#[cfg(feature = "simple-band-compare")]
+#[no_mangle]
+unsafe extern "C" fn xp_reader_list_replay(
+    _: *mut c_void,
+    _: crate::app::scene::list::Use,
+    _: *mut c_void,
+    _: *mut c_void,
+    _: bool,
+) -> bool {
+    false
+}

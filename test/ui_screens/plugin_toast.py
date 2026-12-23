@@ -63,6 +63,10 @@ CASES = {
     'sleep-text': ('reader-text', 1, 'TextSettings', 'sleep'),
     'sleep-crash': ('crash', 1, 'Crash', 'sleep'),
     'sleep-page': ('reader', 1, 'EpubReader', 'sleep'),
+    # Dialogs over a list, over a book page and over nothing.
+    'sleep-interval': ('display', 8, 'SleepTimeoutInterval', 'sleep'),
+    'sleep-percent': ('percent', 1, 'EpubReaderPercentSelection', 'sleep'),
+    'sleep-confirm': ('library-remove', 1, 'Confirmation', 'sleep'),
 }
 # With plugins on, Home has a Plugins row before Transfer.
 AFTER_PLUGINS = ('transfer', 'calibre')

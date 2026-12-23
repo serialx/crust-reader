@@ -1426,6 +1426,16 @@
       ]
     },
     {
+      "module": "Dialog replay",
+      "paths": [
+        "rust/crates/xp-ffi/src/app/startup/replay/dialog.rs"
+      ],
+      "reason": "app/dialog.rs:232 and epub/children/percent.rs:346 record confirmation, interval and percent frames. A plugin message before sleep, sleep and the sleep timeout replay them over their parent.",
+      "groups": [
+        "display", "image-cover", "library-remove", "percent", "sleep/", "timeout/"
+      ]
+    },
+    {
       "module": "Network mode menu",
       "paths": [
         "rust/crates/xp-ffi/src/app/network_modes.rs",

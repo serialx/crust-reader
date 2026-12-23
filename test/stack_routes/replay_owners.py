@@ -9,6 +9,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from linked import require
+import replay_dictionary as dictionary
 import replay_reader as reader
 import viewer_replay as viewer
 
@@ -151,7 +152,7 @@ FOREIGN = {
 
 
 def exclusion(chain, mode, target):
-    if reason := reader.exclusion(chain, target):
+    if reason := reader.exclusion(chain, target) or dictionary.exclusion(chain, target):
         return reason
     if reason := viewer.exclusion(chain, target):
         return reason
@@ -165,14 +166,8 @@ def exclusion(chain, mode, target):
             return "single-screenshot"
         if any(n.startswith("presentTransientPopup(") for n in chain):
             return "single-popup"
-        if chain[-1].startswith("(anonymous namespace)::DialogRows::prepare("):
-            return "dictionary-page"
         return None
     if target in KEYBOARD_SLOTS:
-        # Only dictionary pages enter wrapRows (DictionaryPresentation.cpp:
-        # 36-53). Its page is adopted with the dictionary operations.
-        if chain[-1].startswith("(anonymous namespace)::DialogRows::prepare("):
-            return "dictionary-page"
         if target != "xp_keyboard_replay":
             if not any("PopupPresentation::" in n for n in chain):
                 return None  # Detached sleep pixels can outlive the activity.
@@ -202,7 +197,7 @@ def exclusion(chain, mode, target):
     # library_list/session/paint.rs:535-547 and epub/option_popup.rs:359-391,
     # 405-412 require the exact menu/list slot. Selection passes its own
     # dictionary source (epub/children/selection_render.rs:106-114,
-    # src/activities/reader/{SelectionIo.cpp:67,DictionaryPresentation.cpp:82-85}).
+    # epub/children/publication.rs: current).
     if chain[-1] == OPTION and chain[-2] in (
         EPUB + "present_list_popup",
         FILE_OPTIONS,
@@ -554,7 +549,6 @@ def check_joined_sites(sites):
     for start, mode, kinds in (
         ("(anonymous namespace)::PopupPresentation::Snapshot::prepare(", "detached", {"band", "prepare"}),
         ("(anonymous namespace)::PopupPresentation::rows(", "detached", {"releasePixels"}),
-        ("(anonymous namespace)::DialogRows::prepare(", "detached", {"band", "prepare"}),
         ("PresentationSource::deliver(", "detached", {"band"}),
         ("SerialScreenshotState writeSerialScreenshot", "detached", {"prepare", "release", "band"}),
         ("<xp_ui::boot::sleep::rows::Rows<", "sleep", {"prepare", "release", "band"}),

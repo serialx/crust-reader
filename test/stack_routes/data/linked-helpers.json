@@ -623,20 +623,6 @@
     ]
   ],
   [
-    "(anonymous namespace)::Publication::submit(void*, PopupRequest const&)",
-    "OptionPopup::paintFrozen(GfxRenderer&, int) const",
-    [
-      [
-        "(anonymous namespace)::Publication::capturePage(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)",
-        "OptionPopup::wrapRows(DetachedRows&, int, bool) const",
-        "(anonymous namespace)::DialogRows::prepare(OptionPopup const*)",
-        "ListBandPresentation::prepareOption(ListBandPresentation::Popup const&)",
-        "ListBandPresentation::recordPopups(ListBandPresentation::Popup const*, unsigned int, unsigned int)",
-        "ListBandPresentation::recordPopups(ListBandPresentation::Popup const*, unsigned int, unsigned int)::{lambda(XpUiPlan&)#1}::operator()(XpUiPlan&) const"
-      ]
-    ]
-  ],
-  [
     "refreshSharedUiThemeTokens(freeink::ui::GfxRendererTarget const&)",
     "freeink::ui::themeTokensForLineHeight(short, unsigned short, unsigned short, unsigned short)",
     [

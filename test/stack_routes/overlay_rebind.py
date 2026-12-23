@@ -606,8 +606,8 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
                 proof.setdefault("toolbar scene callback", {})[name] = [
                     instruction_edge(a,b) for a,b in zip([closure,*via],[*via,scene])]
     native = "OptionPopup::render(GfxRenderer const&) const"
-    # option_popup/selection.rs, DictionaryPresentation.cpp and
-    # OptionPopup.cpp:23-60,123. The frozen popup records into the plan.
+    # option_popup/selection.rs, children/publication.rs and
+    # option_popup/page.rs. The frozen popup records into the plan.
     process = "OptionPopup::processRender(GfxRenderer&, MappedInputManager const&) const"
     for name, route in spec["routes"].items():
         steps = route["segments"]

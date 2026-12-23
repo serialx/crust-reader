@@ -355,8 +355,6 @@ class JoinedReplay(unittest.TestCase):
         self.assertFalse(owners.pixels_ready(("unknown", prepare), target))
         self.assertFalse(owners.pixels_ready(("sleep", "rebuild", prepare), target))
         self.assertFalse(owners.pixels_ready(("xp_native_sleep_capture",), "xp_keyboard_replay"))
-        self.assertEqual(owners.exclusion(("(anonymous namespace)::DialogRows::prepare(...)",),
-                                          "detached", target), "dictionary-page")
         self.assertIsNone(owners.exclusion(("future",), "detached", target))
 
 

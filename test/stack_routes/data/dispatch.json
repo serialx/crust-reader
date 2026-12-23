@@ -421,8 +421,8 @@
   "<xp_ffi::app::epub::children::clip::Clip>::apply": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/clip.rs, XP_CLIP_SELECTION.low_memory and error",
     "targets": [
-      "XP_CLIP_SELECTION::{lambda(unsigned int)#9}::_FUN(unsigned int)",
-      "XP_CLIP_SELECTION::{lambda(OptionPopup*, char const*, char const, bool*)#8}::_FUN(OptionPopup, char const, char const, char const*)"
+      "XP_CLIP_SELECTION::{lambda(unsigned int)#7}::_FUN(unsigned int)",
+      "XP_CLIP_SELECTION::{lambda(OptionPopup*, char const*, char const, bool*)#6}::_FUN(OptionPopup, char const, char const, char const*)"
     ]
   },
   "<xp_ffi::app::epub::children::clip::Clip>::input": {
@@ -720,30 +720,16 @@
       "XP_CLIP_SELECTION::{lambda(void const*)#1}::_FUN(void const)"
     ]
   },
-  "xp_ffi::app::epub::option_popup::selection::present": {
-    "source": "rust/crates/xp-ffi/src/app/epub/option_popup/selection.rs, rows.submit",
-    "targets": [
-      "xp_ffi::app::epub::option_popup::rows::submit"
-    ]
-  },
-  "(anonymous namespace)::Publication::lendOptions(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)": {
-    "source": "rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs, submit",
-    "targets": [
-      "xp_option_visit"
-    ]
-  },
   "xp_ffi::app::epub::option_popup::rows::submit": {
-    "source": "src/components/ReaderListPresentation.cpp: recordReaderList, src/activities/reader/DictionaryPresentation.cpp, Publication::lendOptions",
+    "source": "src/components/ReaderListPresentation.cpp: recordReaderList",
     "targets": [
-      "(anonymous namespace)::Publication::lendOptions(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)",
       "xp_reader_list_replay"
     ]
   },
   "xp_option_visit": {
-    "source": "src/components/ListBandPresentation.cpp:425-430, src/activities/reader/DictionaryPresentation.cpp, Publication::lendOptions",
+    "source": "src/components/ListBandPresentation.cpp:425-430",
     "targets": [
-      "ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation, std::default_delete<ListBandPresentation> >, void (*)(void*, PresentationRows&), void*, DetachedRows*)::{lambda(void*, PopupRequest const&)#1}::_FUN(void*, PopupRequest const&)",
-      "(anonymous namespace)::Publication::submit(void*, PopupRequest const&)"
+      "ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation, std::default_delete<ListBandPresentation> >, void (*)(void*, PresentationRows&), void*, DetachedRows*)::{lambda(void*, PopupRequest const&)#1}::_FUN(void*, PopupRequest const&)"
     ]
   },
   "xp_core::textm::draw::walk_glyphs::<xp_core::textm::native::DrawingFace, xp_core::textm::native::Codepoints, xp_ffi::textm::xp_ui_plan_text::{closure#0}>::{closure#1}": {

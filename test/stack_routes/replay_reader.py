@@ -2,8 +2,8 @@
 
 app/epub/render.rs stores one root for the open EPUB reader. It lends the
 page of app/epub/render/pages.rs and paints the committed action labels over
-it (app/epub/render/actions.rs). The XTC reader stores its own root over the
-same labels (xtc_page.py). Charge that whole chain wherever a stored replay
+it (app/epub/render/actions.rs). The XTC reader and the lookup notice store
+their own roots over the same labels (xtc_page.py, replay_dictionary.py). Charge that whole chain wherever a stored replay
 is called. Paths are relative to rust/crates/xp-ffi/src/app unless
 qualified.
 """
@@ -21,7 +21,8 @@ import xtc_page as xtc
 ANON = "(anonymous namespace)::"
 ROOT = "xp_epub_reader_replay"
 ACTION = "xp_ffi::app::epub::render::actions::"
-BODY = ACTION + "replay"  # Both roots end here.
+BODY = ACTION + "replay"  # Every root with labels ends here.
+NOTICE = "xp_dictionary_lookup_replay"
 PAGE = "ReaderAction.page"
 OPTION_VISIT = "xp_option_visit"  # option_popup/rows.rs: submit.
 POPUP = "PresentationRows.popup"
@@ -98,7 +99,11 @@ EPUB_ROWS = dict(page={"xp_epub_page_replay"}, paint={"xp_epub_page_paint"}, fir
 XTC_ROWS = dict(page={xtc.PAGE + "replay"}, paint=xtc.PAINT, first={xtc.OPERATIONS["prepare"], "xp_list_frozen_bytes"}, band=xtc.BAND,
                 prepare={xtc.OPERATIONS["prepare"], "xp_list_frozen_bytes"}, release=xtc.RELEASE,
                 releasePixels={xtc.OPERATIONS["releasePixels"]})
-PAGES = ("xp_epub_page_replay", xtc.PAGE + "replay")
+# The lookup notice: its page always owns a strip (replay_dictionary.py).
+NOTICE_ROWS = dict(page={"xp_dictionary_replay"}, paint={"xp_dictionary_paint"}, first=set(),
+                   band={"xp_dictionary_page_band"}, prepare={"xp_dictionary_page_prepare"},
+                   release={"xp_dictionary_page_release"}, releasePixels={"xp_dictionary_page_release_pixels"})
+PAGES = ("xp_epub_page_replay", xtc.PAGE + "replay", "xp_dictionary_replay")
 
 
 def identity_tail(direct, physical, frames):
@@ -117,7 +122,7 @@ def identity_tail(direct, physical, frames):
 def check_sources(root=Path(__file__).resolve().parents[2]):
     """Pin the page owner, its action labels, exits and capture requests."""
     lines = Path(__file__).with_name("reader-replay.sha256").read_text().splitlines()
-    require(len(lines) == len(set(lines)) == 15, "Incomplete EPUB page dependencies")
+    require(len(lines) == len(set(lines)) == 14, "Incomplete EPUB page dependencies")
     for line in lines:
         digest, path = line.split()
         require(sha256((root / path).read_bytes()).hexdigest() == digest, f"Review EPUB page replay: {path}")
@@ -198,6 +203,7 @@ class Reader:
         self.raster = one("ListBandPresentation::paintRows(")
         self.capture = one(ANON + "EpubPageRows::capture(")
         require({BODY, "xp_epub_page_actions"} <= direct[ROOT] and BODY in direct[xtc.ROOT]
+                and direct[NOTICE] == {BODY}
                 and self.detach in direct[BODY] and self.prepare in direct[self.detach]
                 and self.popup in direct[self.request], "Changed reader action labels")
 
@@ -232,7 +238,8 @@ class Reader:
             call(self.detach, page, actions + "730", False)
         call(self.popup, refresh, actions + "598")
         call(self.popup, min(flash), actions + "601")
-        for target in (remember, xtc.ROWS + "remember"):
+        for target in (remember, xtc.ROWS + "remember",
+                       "xp_ffi::app::epub::children::lookup_bands::publication::" + NOTICE + "::remember"):
             call(self.popup, target, actions + "602")
         call(frame, source, physical + "48")
         call(self.install, source, physical + "48")
@@ -242,21 +249,21 @@ class Reader:
         for line in ("649", "657"):
             call(self.prepare, turn, actions + line)
         call(self.visit, self.paint, actions + "757", False)
-        for target in ("xp_epub_page_paint", *sorted(xtc.PAINT)):
+        for target in ("xp_epub_page_paint", *sorted(xtc.PAINT | NOTICE_ROWS["paint"])):
             call(self.paint, target, actions + "158", False)
             call(self.strip, target, actions + "158", False)
-        for target in ("xp_epub_rows_band", *sorted(xtc.BAND)):
+        for target in ("xp_epub_rows_band", *sorted(xtc.BAND | NOTICE_ROWS["band"])):
             call(self.strip, target, actions + "163", False)
-        for target in ("xp_epub_repeat_prepare", xtc.OPERATIONS["prepare"]):
+        for target in ("xp_epub_repeat_prepare", xtc.OPERATIONS["prepare"], *NOTICE_ROWS["prepare"]):
             call(self.prepare, target, actions + "120", False)
         # The page tables that a label can cover have no plan size (tables(),
-        # xtc_page.py). Only the list of the XTC error page has one.
+        # xtc_page.py, replay_dictionary.py). Only the list of the XTC error page has one.
         require(all(names[4:] in ((), (None, None)) for names in TABLES.values()), "Unknown page plan size")
         for target in ("xp_reader_action_bytes", "xp_list_frozen_bytes"):
             call(self.prepare, target, actions + "129", False)
-        for target in ("xp_epub_repeat_release_pixels", xtc.OPERATIONS["releasePixels"]):
+        for target in ("xp_epub_repeat_release_pixels", xtc.OPERATIONS["releasePixels"], *NOTICE_ROWS["releasePixels"]):
             call(self.release_pixels, target, actions + "133", False)
-        for target in ("xp_epub_repeat_release", *sorted(xtc.RELEASE)):
+        for target in ("xp_epub_repeat_release", *sorted(xtc.RELEASE | NOTICE_ROWS["release"])):
             call(self.reset, target, actions + "138", False)
         self.check_calls(traces, bound)
         self.xtc = xtc.Routes(direct, functions, traces, blocks, one, bind)
@@ -272,7 +279,7 @@ class Reader:
     def check_calls(traces, bound):
         """Reject a stored call in the labels that no line above resolves."""
         for caller, calls in traces.items():
-            if caller in (ROOT, xtc.ROOT) or ACTION in caller or caller.startswith("xp_reader_action_"):
+            if caller in (ROOT, xtc.ROOT, NOTICE) or ACTION in caller or caller.startswith("xp_reader_action_"):
                 missing = {pc for pc, _, _ in calls} - bound[caller]
                 require(not missing, f"Unbound call in the reader action labels: {caller} {sorted(missing)}")
 
@@ -290,15 +297,17 @@ class Reader:
         return root in EPUB_ROOTS or root == self.capture
 
     def rows(self, root):
-        """The page behind a stored root. The label tables can hold either page."""
+        """The page behind a stored root. The label tables can hold any page."""
         if self.epub(root):
             return EPUB_ROWS
         if root in xtc.SLOTS.values():
             return XTC_ROWS
-        return {name: EPUB_ROWS[name] | XTC_ROWS[name] for name in EPUB_ROWS}
+        if root == NOTICE:
+            return NOTICE_ROWS
+        return {name: EPUB_ROWS[name] | XTC_ROWS[name] | NOTICE_ROWS[name] for name in EPUB_ROWS}
 
     def outgoing(self, n, children, visitor, root, sites):
-        """Return the callees of n while a reader page is the stored source."""
+        """Return the callees of n while a page with labels is the stored source."""
         children = set(children) | self.fixed.get(n, set())
         if n == "xp_native_reader_source":
             return self.published
@@ -311,7 +320,7 @@ class Reader:
         if n == "xp_epub_page_replay":
             # pages.rs calls the visitor or the detach helper, never both.
             return children | ({self.visit} if visitor else set())
-        if not self.epub(root):
+        if root != NOTICE and not self.epub(root):
             children = self.xtc.outgoing(n, children, self.visit if visitor else None)
         if n == self.visit:
             return children | {visitor}
@@ -380,8 +389,6 @@ def exclusion(chain, target):
                 return "epub-before-page"
         return None
     if target in DETACHED:
-        if chain[-1].startswith(ANON + "DialogRows::prepare("):
-            return "dictionary-page"  # DictionaryPresentation.cpp:37-53.
         if target in REPEATABLE:
             # Only SleepRows.cpp:12 requests a repeatable capture. See the
             # same rule for the Details cover in replay_owners.py.

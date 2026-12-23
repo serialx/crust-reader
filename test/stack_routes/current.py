@@ -379,6 +379,7 @@ def qualify(spec, functions, blocks, att, work, proof):
             bind("xp_ui_koreader_sync", service, "rust/crates/xp-ffi/src/app/epub/manual_sync.rs, ManualSync::services")
             chain[first:end] = [*prefix, sync + "event", sync + "run", "xp_ui_koreader_sync", service]
         white = "xp_ffi::app::epub::option_popup::white::present"
+        oriented = "xp_ffi::app::epub::option_popup::white::oriented"
         over = "<xp_ffi::app::epub::EpubSession>::present_list_popup"
         clip = "ClipSelectionActivity::render(RenderLock&&)"
         if clip in chain:
@@ -388,15 +389,10 @@ def qualify(spec, functions, blocks, att, work, proof):
             chain[i-1:i+1] = [render]
             popup = "xp_ffi::app::epub::option_popup::selection::present"
             if chain[i] == popup:
-                request = "xp_ffi::app::epub::option_popup::rows::submit"
-                lend = one("(anonymous namespace)::Publication::lendOptions(")
-                use = "xp_option_visit"
-                visited(request, use)
-                submit = one("(anonymous namespace)::Publication::submit(")
-                bind(request, lend, "DictionaryPresentation.cpp, Publication::optionSource")
-                bind(lend, use, "option_popup/rows.rs, submit")
-                bind(use, submit, "DictionaryPresentation.cpp, Publication::lendOptions")
-                chain[i+1:i+1] = [request, lend, use, submit]
+                # The publication captures the page and records the dialog over it. The
+                # native copy keeps the label suffix that white.rs replaces below.
+                chain[i+1:i+1] = ["xp_ffi::app::epub::children::lookup_bands::publication::rows",
+                                  "<xp_ffi::app::epub::option_popup::page::Dialog>::prepare", oriented]
             elif chain[i] == "xp_ui_selection_view":
                 chain[i] = "xp_ui::dictionary::ffi::selection_view"
             elif chain[i] == "ClipSelectionActivity::sampleLayout() const":
@@ -419,9 +415,9 @@ def qualify(spec, functions, blocks, att, work, proof):
                 assert _elf_words(image, slot, 1) == [int(functions[forget]["address"], 16)]
                 bind(render, forget, "selection_render.rs, XP_CLIP_SELECTION.forget(frame.storage())")
                 chain[i:] = [forget]
-        if white in chain or over in chain:
-            i = chain.index(white if white in chain else over)
-            if chain[i] == white:
+        if painter := next((n for n in (oriented, white, over) if n in chain), None):
+            i = chain.index(painter)
+            if painter != over:
                 compose = "xp_ffi::app::epub::option_popup::compose"
                 path = ["<xp_ffi::app::epub::option_popup::white::Frame>::new", compose]
                 if "xp_native_draw_pixels" in chain:
@@ -433,6 +429,10 @@ def qualify(spec, functions, blocks, att, work, proof):
                              one("xp_core::textm::native::with_shaping::", plan),
                              one("xp_core::textm::draw::walk::", plan), walk]
                     chain[i+1:chain.index("xp_font_glyph_miss")] = path
+                elif painter == oriented:
+                    require(chain[-1].startswith("GfxRenderer::drawText("), "Changed selection dialog label")
+                    chain[i+1:] = [*path, "xp_ffi::app::text_paint::paint", "xp_ffi::app::text_paint::draw",
+                                   "<xp_ffi::text_run::Run>::paint_styled", "xp_ui_plan_text"]
                 else:
                     start = one("ReaderOptionAccess::start(")
                     bind(compose, start, "src/activities/reader/RustEpubResources.cpp, XP_EPUB_OPTIONS.begin")

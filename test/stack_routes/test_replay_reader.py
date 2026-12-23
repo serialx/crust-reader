@@ -119,7 +119,7 @@ class ReaderReplay(unittest.TestCase):
 
     def test_every_stored_call_of_the_labels_is_bound(self):
         traces = {name: [("a", [], []), ("b", [], [])] for name in
-                  (reader.ROOT, xtc.ROOT, reader.BODY, reader.ACTION + "facts", f"<{reader.ACTION}Live>::popup", "xp_reader_action_feed")}
+                  (reader.ROOT, xtc.ROOT, reader.NOTICE, reader.BODY, reader.ACTION + "facts", f"<{reader.ACTION}Live>::popup", "xp_reader_action_feed")}
         traces["other"] = [("c", [], [])]  # Another module keeps its own proof.
         bound = {name: {"a", "b"} for name in traces if name != "other"}
         bound["other"] = set()
@@ -134,7 +134,8 @@ class ReaderReplay(unittest.TestCase):
         page = labels()
         out = page.outgoing
         # A live visit returns before the capture starts.
-        for root, target in ((reader.ROOT, "xp_epub_page_replay"), (xtc.ROOT, xtc.PAGE + "replay")):
+        for root, target in ((reader.ROOT, "xp_epub_page_replay"), (xtc.ROOT, xtc.PAGE + "replay"),
+                             (reader.NOTICE, "xp_dictionary_replay")):
             self.assertEqual(out(reader.BODY, {page.detach, "actions"}, "visitor", root, ()), {"actions", target})
             self.assertEqual(out(reader.BODY, {page.detach}, None, root, ()), {page.detach, target})
             self.assertEqual(out(page.detach, {page.prepare}, None, root, ()), {page.prepare, target})
@@ -143,21 +144,31 @@ class ReaderReplay(unittest.TestCase):
         self.assertEqual(out(page.visit, (), "visitor", reader.ROOT, ()), {"visitor"})
         self.assertEqual(out(page.popup, (), "visitor", reader.ROOT, ()), {"refresh", "flash", "remember"})
         # The strip reads the visited page or the band of a capture.
-        epub, page_xtc = {"xp_epub_page_paint"}, xtc.PAINT
+        epub, page_xtc, notice = {"xp_epub_page_paint"}, xtc.PAINT, {"xp_dictionary_paint"}
+        # A label table alone does not say which page it covers.
+        every = epub | page_xtc | notice
         for visitor, root, rows in (("visitor", reader.ROOT, epub), ("visitor", xtc.ROOT, page_xtc),
-                                    (None, page.paint, epub | page_xtc), (None, page.feed, epub | page_xtc)):
+                                    ("visitor", reader.NOTICE, notice),
+                                    (None, page.paint, every), (None, page.feed, every)):
             self.assertEqual(out(page.strip, (), visitor, root, ()), rows)
             self.assertEqual(out(page.paint, (), visitor, root, ()), rows)
         epub = {"xp_epub_rows_band", "xp_epub_repeat_band"}
-        for root, rows in ((reader.ROOT, epub), (xtc.ROOT, xtc.BAND), (reader.OPERATIONS["band"], epub | xtc.BAND)):
+        for root, rows in ((reader.ROOT, epub), (xtc.ROOT, xtc.BAND), (reader.NOTICE, {"xp_dictionary_page_band"}),
+                           (reader.OPERATIONS["band"], epub | xtc.BAND | {"xp_dictionary_page_band"})):
             self.assertEqual(out(page.strip, (), None, root, ()), rows)
         # The first EPUB capture owns pixels. A later sleep picture rebuilds them.
         # The first XTC capture opens its file for the labels.
         self.assertEqual(out(page.prepare, (), None, reader.ROOT, ()), set())
         opened = {"xp_xtc_prepare", "xp_list_frozen_bytes"}
         self.assertEqual(out(page.prepare, (), None, xtc.ROOT, ()), opened)
+        # The page of the lookup notice always holds its strip (publication.rs: rows).
+        self.assertEqual(out(page.prepare, (), None, reader.NOTICE, ()), set())
+        self.assertEqual(out(page.reset, (), None, reader.NOTICE, ()), {"xp_dictionary_page_release"})
+        self.assertEqual(out(page.release_pixels, (), None, reader.NOTICE, ()), {"xp_dictionary_page_release_pixels"})
+        # It never enters the XTC list or its parser.
+        self.assertEqual(out("list", {"kept"}, "visitor", reader.NOTICE, ()), {"kept"})
         self.assertEqual(out(page.prepare, (), None, reader.OPERATIONS["prepare"], ()),
-                         {"xp_epub_rows_prepare", "xp_epub_repeat_prepare"} | opened)
+                         {"xp_epub_rows_prepare", "xp_epub_repeat_prepare", "xp_dictionary_page_prepare"} | opened)
         self.assertEqual(out(page.reset, (), None, xtc.ROOT, ()), xtc.RELEASE)
         self.assertEqual(out(page.release_pixels, (), None, xtc.ROOT, ()), {"xp_xtc_release_pixels"})
         self.assertEqual(out(page.reset, (), None, reader.ROOT, ()), {"xp_epub_rows_release", "xp_epub_repeat_release"})
@@ -216,8 +227,6 @@ class ReaderReplay(unittest.TestCase):
             self.assertEqual(reason("presentTransientPopup(...)", target=target), "single-popup")
             self.assertIsNone(reason("xp_native_sleep_capture", target=target))
         self.assertLessEqual({"xp_reader_action_prepare", "xp_reader_action_release_pixels"}, reader.REPEATABLE)
-        for target in reader.DETACHED:
-            self.assertEqual(reason(reader.ANON + "DialogRows::prepare(void*)", target=target), "dictionary-page")
         for target in reader.DETACHED - reader.REPEATABLE:
             self.assertIsNone(reason("presentTransientPopup(...)", target=target))
 

@@ -202,8 +202,6 @@ class Routes:
                 if site["kind"] not in MEASURED or site["mode"] not in ("detached", "sleep"):
                     continue
                 for task, path in sorted(set(paths[n])):
-                    if path[-1].startswith(ANON + "DialogRows::prepare("):
-                        continue  # A dictionary page (replay_owners.py: exclusion).
                     if site["kind"] == "prepare" and owners.pixels_ready(path, "xp_details_prepare"):
                         tail, extra = (self.prepare,), 0
                     else:

@@ -11,6 +11,7 @@ import sys
 from graph_inventory import graph, reachable
 from linked import ConfigError, _elf_words, digest, require
 import dialog_routes
+import replay_dictionary as dictionary
 import replay_owners as owners
 import replay_reader as reader
 from screen_stack import Image
@@ -303,7 +304,7 @@ def measure(paths, sites, slots, visitors, overlay, behind, size, exclude=None):
                     alternatives = {}
                     skipped = {}
                     for slot, root in slots[kind].items():
-                        if exclude and (kind == REPLAY or slot.partition(".")[0] in reader.GROUPS
+                        if exclude and (kind == REPLAY or slot.partition(".")[0] in reader.GROUPS + dictionary.GROUPS
                                         or root in owners.KEYBOARD_SLOTS | owners.COVER_SLOTS):
                             reason = exclude(chain, site["mode"], root)
                             if reason:
@@ -320,6 +321,10 @@ def measure(paths, sites, slots, visitors, overlay, behind, size, exclude=None):
                                 continue
                             # Only a drawn page installs this one and removes it (epub/xtc/rows.rs: upload).
                             if slot.startswith(xtc_page.GROUP + ".") and xtc_page.UPLOAD not in chain:
+                                continue
+                            # Only publication.rs present() installs the feed of a
+                            # page with a dialog. It removes it before it returns.
+                            if slot.startswith("Dictionary.") != (dictionary.PRESENT in chain):
                                 continue
                         args = (slot, use, "xp_native_sleep_capture" in chain)
                         variants = [args]
@@ -640,6 +645,8 @@ def qualify(out, prefix, native=False, in_memory=False):
         reader.check_sources()
         xtc_page.check_sources()
         reader.check_slots(slots)
+        dictionary.check_sources()
+        dictionary.check_slots(slots)
     # A stored visitor is an argument of its caller's replay, not an owner to
     # dispatch. Its frames count inside the owner's chain, checked below.
     symbols = {name for kind, group in slots.items() if kind != USE for name in group.values()}
@@ -686,6 +693,9 @@ def qualify(out, prefix, native=False, in_memory=False):
         page = reader.Reader(functions, blocks, (work / "firmware.elf").read_bytes(), one, bind, direct,
                              traces, services, work)
         receipts["EpubPage"] = page.evidence
+        shown = dictionary.Dictionary(functions, blocks, (work / "firmware.elf").read_bytes(), one, bind, traces,
+                                      page, work)
+        receipts["DictionaryPage"] = shown.evidence
     if joined:
         # SimpleScreenPresentation.cpp:685-691 takes the native Frozen
         # operations, never the outer keyboard recipe or Rust list table.
@@ -809,6 +819,12 @@ def qualify(out, prefix, native=False, in_memory=False):
         bind(gray_base, gray_driver, "FreeInkDisplay.cpp:")
         require(refresh[-2] in direct[gray_driver], "Changed grayscale driver")
         gray_direct = [*gray_refresh[:gray_refresh.index(gray_base)+1], gray_driver, *refresh[-2:]]
+        if page:
+            # The dialog over a dictionary page uses the same application refresh.
+            shows = dictionary.PRESENT
+            bind(shows, refresh[0], "publication_physical.rs:74")
+            for task, path in prefixes(rows, callers, {shows}, immediate)[shows]:
+                paths.setdefault(feed, []).append((task, (*path, *refresh, *display)))
         for n in sorted(sources):
             # page.rs base() and the gray pass use the same renderer services.
             tail = max((gray_refresh, gray_direct), key=size) if n == gray else refresh
@@ -868,19 +884,10 @@ def qualify(out, prefix, native=False, in_memory=False):
                     proof.append(dict(caller=n, target=tail[0], source=site["source"][0], pcs=[site["pc"]]))
                     for task, path in paths[n]:
                         paths.setdefault(tail[-1], []).append((task, path + tail))
-        # Retain the option raster adapter in the unfiltered inventory.
-        dialog = one(anon + "DialogRows::prepare(")
-        dialog_band = one(dialog, "::_FUN(void*, XpGlyphTarget const&)")
-        bind(paint_rows, dialog_band, "ListBandPresentation.cpp:557")
-        option_band = one("OptionPopup::wrapRows(", "::_FUN(void*, int, int)")
-        require(paint_rows in direct[option_band], "Missing option raster")
         serial, = [n for n in replay if n.startswith("SerialScreenshotState writeSerialScreenshot")]
-        for n in sorted({serial} | {n for n in find("band") if any(s["mode"] == "sleep" for s in sites[n])}):
-            for task, path in paths[n]:
-                paths.setdefault(dialog_band, []).append((task, (*path, option_band, paint_rows, dialog_band)))
-                if n == serial:
-                    paths.setdefault(underlay, []).append((task, path + popup_ops["band"]))
-                    paths.setdefault(reset, []).append((task, path + popup_ops["release"]))
+        for task, path in paths[serial]:
+            paths.setdefault(underlay, []).append((task, path + popup_ops["band"]))
+            paths.setdefault(reset, []).append((task, path + popup_ops["release"]))
         cleanup_path = to(show, reset)[1:]
         first_band = to(show, paint_rows)[1:]
         for task, path in paths[capture]:
@@ -979,6 +986,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         name = "text-paint-resident.json" if in_memory else "text-paint-stack.json"
         (out / name).write_text(json.dumps(dict(elf=data["elf"], routes=deeper), sort_keys=True) + "\n")
     terminal = shared_terminals(data, physical, frames, size, direct, walk)
+    dictionary_endings = dictionary.endings(data, walk, size) if page else {}
 
     splash_edges = {}
     if not native:
@@ -1291,6 +1299,11 @@ def qualify(out, prefix, native=False, in_memory=False):
 
     adapter = one("PresentationSource::deliver(", "::_FUN(void*, unsigned char*, int, int)")
 
+    def resident_paint(visitor):
+        if visitor.startswith("ScreenshotUtil::"):
+            return one(anon + "Feedback::paint(")
+        return one(visitor.split("::{lambda")[0], "::_FUN(void*, XpGlyphTarget const&, unsigned char)")
+
     @cache
     def behind(slot, visitor, repeat=False, ready=False, rows=None):
         if slot is None:
@@ -1336,12 +1349,17 @@ def qualify(out, prefix, native=False, in_memory=False):
 
             if n == root and group == "Sleep" and slot in slots[REPLAY] and not visitor:
                 return set()  # sleep_device/rows.rs:139-142 rejects detached capture.
-            if page and group in reader.GROUPS and visitor and n == feed and page.shows_popup(visitor):
+            if page and group in (*reader.GROUPS, "Lookup") and visitor and n == feed and page.shows_popup(visitor):
                 return {page.feed}  # The label update installs its own feed, not a resident image.
             if n in resident_edges:
                 return {resident_edges[n]}
-            if page and ready and n in page.prepares:
+            if page and ready and n in page.prepares | dictionary.PREPARES:
                 return set()  # The first capture still holds its strip.
+            if page and group in dictionary.GROUPS:
+                children = direct[n] | handlers[n]
+                if n == raster and visitor:
+                    children |= {resident_paint(visitor)}
+                return shown.outgoing(n, children, group, visitor, root, sites.get(n, ()))
             if not native and n == prepare:
                 if group == "Message" and not repeat:
                     return {simple}  # Repeat capture requires an output, never a visitor.
@@ -1427,10 +1445,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             if group in ("Qr", "Splash", "Sleep", "Popup", "Keyboard", "Dialog"):
                 children.discard(popup_action)
             if n == raster and visitor:
-                if visitor.startswith("ScreenshotUtil::"):
-                    children.add(one(anon + "Feedback::paint("))
-                else:
-                    children.add(one(visitor.split("::{lambda")[0], "::_FUN(void*, XpGlyphTarget const&, unsigned char)"))
+                children.add(resident_paint(visitor))
             if visitor and ((n == list_delivery and list_visitor) or n == rows_delivery or any(
                     funcs[0].startswith((app + "scene::list::deliver", app + "sleep_device::rows::replay::"))
                     for _, funcs, _ in traces[n])):
@@ -1501,8 +1516,8 @@ def qualify(out, prefix, native=False, in_memory=False):
                         targets_here -= owners.COVER_SLOTS
                         if page:
                             # Only the percent dialog lends page rows below its own
-                            # frame. dialog_routes.py follows them.
-                            targets_here -= page.detached
+                            # frame, and only of an EPUB page. dialog_routes.py follows them.
+                            targets_here -= page.detached | dictionary.DETACHED
                     children.update(targets_here)
             return children
 
@@ -1515,12 +1530,24 @@ def qualify(out, prefix, native=False, in_memory=False):
             # visitor only after the copy returns (DetailsSurface.cpp:317).
             nested[copied_prepare] = continuations(
                 copied_prepare, lambda n: outgoing(n, None, True), terminal, size, symbols, feed)
-        elif joined and group != "Details" and group not in reader.GROUPS:
+        elif joined and group != "Details" and group not in reader.GROUPS + dictionary.GROUPS:
             # A sleep recheck can call the outer cover table. The inner
             # operations use SleepList, independently of the visiting owner.
             nested = {name: behind(key, None, True, ready)
                       for entries in slots.values() for key, name in entries.items() if name in owners.COVER_SLOTS}
-        if page and group not in reader.GROUPS:
+        if page and group in dictionary.GROUPS:
+            nested = dict(dictionary_endings)
+        if page and group != "DictionaryPage":
+            # Each table has its own page below, whatever the visiting owner is.
+            tables = ["DictionaryPage"] + ["OptionPage"] * (group != "OptionPage")
+            # A dialog finds the pixels of the page that rows() just prepared.
+            held = ready or group in ("Dictionary", "Lookup")
+            nested.update({slots[kind][f"{name}.DetachedRows.{kind}"]:
+                           behind(f"{name}.DetachedRows.{kind}", None, True, held)
+                           for name in tables for kind in dictionary.OPERATIONS})
+            if group in reader.GROUPS:
+                nested[dictionary.PAINT] = behind("Dictionary." + PAINT, None)
+        if page and group not in reader.GROUPS + dictionary.GROUPS:
             # The label table has its own page below. Its reset() must
             # not see the recipes of the visiting owner.
             nested.update({name: behind("ReaderActionRepeat.DetachedRows." + kind, None, True, ready)

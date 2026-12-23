@@ -500,15 +500,15 @@ def rebind_clip(spec, leaves, by_name, att, work):
     state = "<xp_ui::dictionary::selection::State>::"
     leaf = {v["field"]: v["function"] for v in leaves if "function" in v}
     table, = [s for s in (work / "symbols.txt").read_text().splitlines() if s.endswith(" XP_CLIP_SELECTION")]
-    slots = _elf_words((work / "firmware.elf").read_bytes(), int(table.split()[0], 16), 9)
+    slots = _elf_words((work / "firmware.elf").read_bytes(), int(table.split()[0], 16), 7)
 
     def physical(index, signature):
         name, = [n for n in by_name if n.startswith("XP_CLIP_SELECTION::{lambda(" + signature)]
         assert slots[index] == int(by_name[name]["address"], 16)
         return name
 
-    error = physical(7, "OptionPopup*, char")
-    low = physical(8, "unsigned int")
+    error = physical(5, "OptionPopup*, char")
+    low = physical(6, "unsigned int")
     settings = "<xp_ffi::app::epub::abi::XpEpubLeaves>::settings"
     for caller, target in [
         (settings, leaf["settings_snapshot"]), (extract, leaf["child_definition_heap"]),

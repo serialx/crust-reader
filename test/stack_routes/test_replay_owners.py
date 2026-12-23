@@ -18,6 +18,12 @@ class ReplayOwnership(unittest.TestCase):
                 _, path = line.split()
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 (root / path).write_bytes((owners.ROOT / path).read_bytes())
+            home = root / "src/components/ListBandChrome.cpp"
+            original = home.read_text()
+            home.write_text(original.replace(" || source != slot", ""))
+            with self.assertRaisesRegex(ConfigError, "ListBandChrome.cpp"):
+                owners.check_sources(root)
+            home.write_text(original)
             qr = root / "rust/crates/xp-ffi/src/app/epub/children/qr.rs"
             qr.write_text(qr.read_text().replace("Self::forget_layout(&self.frame.get_mut().layout);", ""))
             with self.assertRaisesRegex(ConfigError, "children/qr.rs"):
@@ -78,6 +84,20 @@ class ReplayOwnership(unittest.TestCase):
     def test_new_dialog_launcher_invalidates_sd_error_proof(self):
         with self.assertRaisesRegex(ConfigError, "Review dialog launchers"):
             owners.check_message_callers({"new": {"xp_app_dialog_push"}})
+
+    def test_only_viewer_input_can_reach_outlined_confirmation(self):
+        viewer = "<xp_ffi::app::viewer::device::Screen as xp_ffi::app::Session>::input"
+        confirm = "xp_ffi::app::viewer::confirm::<" + viewer + "::{closure#1}>"
+        launchers = (confirm, "<xp_ffi::app::updates::Screen>::confirm",
+                     "<xp_ffi::app::library_list::session::Screen>::confirm",
+                     "<xp_ffi::app::files::Session<u32>>::choose::<&xp_ffi::app::files::device::card::Card>::{closure#0}")
+        direct = {name: {"xp_app_dialog_push"} for name in launchers}
+        direct["setup()"] = {"ActivityManager::goToFullScreenMessage()"}
+        direct[viewer] = {confirm}
+        owners.check_message_callers(direct)
+        direct["new"] = {confirm}
+        with self.assertRaisesRegex(ConfigError, "Review viewer confirmation callers"):
+            owners.check_message_callers(direct)
 
     def test_symbol_without_initializer_is_insufficient(self):
         symbol = "(anonymous namespace)::CrashRecord::replay(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)"

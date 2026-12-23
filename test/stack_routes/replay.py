@@ -20,7 +20,7 @@ FEED = "DisplaySource.paint"
 PLANE = "DisplayPlaneSource.paint_plane"
 FROZEN = ("band", "release", "redrawScratch", "planBytes")
 OPTIONAL = ("prepare", "releasePixels")
-LIST_DELIVERY = {"Message", "TextSettings", "Crash", "RecordedList", "Menu", "Update"}
+LIST_DELIVERY = {"Message", "TextSettings", "Crash", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home"} | set(owners.KO)
 LIMITS = {"loop": 8192, "render": 6656}
 
 
@@ -206,7 +206,7 @@ def costs(frames, restored):
     return size
 
 
-def continuations(root, outgoing, terminal, size, symbols, upload=None, edge_tails=None):
+def continuations(root, outgoing, terminal, size, symbols, upload=None, edge_tails=None, nested=None):
     """Keep both the peak and the deepest path through each nested slot."""
     active = []
 
@@ -225,6 +225,8 @@ def continuations(root, outgoing, terminal, size, symbols, upload=None, edge_tai
                 # Only the exact recorder edge can use a command-specific bound.
                 if edge_tails and (n, child) in edge_tails:
                     tails = {None: edge_tails[n, child]}
+                elif nested and child in nested:
+                    tails = nested[child]
                 else:
                     tails = visit(child, uploaded or n == upload)
                 for key, (chain, extra) in tails.items():
@@ -256,7 +258,7 @@ def measure(paths, sites, slots, visitors, overlay, behind, size, exclude=None):
                     alternatives = {}
                     skipped = {}
                     for slot, root in slots[kind].items():
-                        if exclude and (kind == REPLAY or root in owners.KEYBOARD_SLOTS):
+                        if exclude and (kind == REPLAY or root in owners.KEYBOARD_SLOTS | owners.COVER_SLOTS):
                             reason = exclude(chain, site["mode"], root)
                             if reason:
                                 skipped[root] = reason
@@ -410,15 +412,72 @@ def longest_direct(direct, size):
     return to
 
 
+def home_services(functions, work):
+    # abi.rs:608-649 and RustAppResources.cpp:249-264,363-371. Inspect the
+    # actual X3 table since bitmap info and close have identical arguments.
+    root = "rustAppResources(GfxRenderer&, MappedInputManager&)::"
+    addresses = [int(line.split()[0], 16) for line in (work / "symbols.txt").read_text().splitlines()
+                 if line.endswith(" " + root + "resources")]
+    require(len(addresses) == 1, "Missing Home resources table")
+    words = _elf_words((work / "firmware.elf").read_bytes(), addresses[0], 21)
+    require(words, "Unreadable Home resources table")
+    result = {}
+    for field, index, signature, ordinal in (
+        ("thumbnail_path", 13, "XpAppText, long, unsigned char (*)(void*, XpAppText), void*", 1),
+        ("bitmap_open", 14, "XpAppText", 3),
+        ("bitmap_info", 15, "void*", 1),
+        ("bitmap_close", 16, "void*", 2),
+        ("icon_draw", 20, "unsigned char, XpUiRect", 1),
+    ):
+        target = root + f"{{lambda({signature})#{ordinal}}}::_FUN({signature})"
+        require(target in functions and int(functions[target]["address"], 16) == words[index],
+                f"Changed Home service {field}")
+        result[field] = target
+    return result
+
+
+def home_icon_site(block, sites):
+    # bands/sleep.rs:96 inlines without a line number in the X3 ELF.
+    # The resource pointer loads word 20. Only the icon byte load can
+    # intervene between the target load and the register call.
+    pattern = (r"\blw\s+(\w+),80\(\w+\)\n"
+               r"(?:\w+:\s+\w+\s+lbu\s+a0,4\(\w+\)\n)?"
+               r"(\w+):\s+\w+\s+jalr\s+\1$")
+    pcs = [pc for _, pc in re.findall(pattern, block, re.M)]
+    require(len(pcs) == 1 and pcs[0] in {pc for pc, _, _ in sites}, "Missing Home icon draw")
+    return pcs
+
+
+def home_kind_site(block, elf):
+    # The other register jump in the recorder is the local five-way Kind
+    # match (bands/sleep.rs:7-13). Verify all destinations in this function.
+    matches = re.findall(r"\blbu\s+a1,8\(a1\)\n.*slli\s+a1,a1,0x2\n.*\n"
+                         r".*addi\s+a2,a2,.* # (\w+) <.*\n.*add\s+a1,a1,a2\n.*\n"
+                         r".*lw\s+a1,0\(a1\)\n.*\n.*\n(\w+):\s+\w+\s+jr\s+a1$", block, re.M)
+    require(len(matches) == 1, "Missing Home art switch")
+    address, pc = matches[0]
+    words = _elf_words(elf, int(address, 16), 5)
+    require(words and all(f"\n{word:x}:" in block for word in words), "Nonlocal Home art switch")
+    return pc
+
+
 def joined_bindings(functions, blocks, elf):
     """Require the actual receipt writers, including the four-word keyboard dispatch prefix."""
     writers = {
         "xp_recorded_list_replay": "<xp_ffi::app::settings::painted::Frame>::prepare",
+        "xp_transfer_replay": "xp_ffi::app::transfer::paint::prepare",
+        "xp_home_replay": "<xp_ffi::app::home::Home>::paint_frame",
         "xp_menu_replay": "xp_ffi::app::startup::replay::menu::record",
         "xp_update_replay": "xp_ffi::app::updates::paint::replay::prepare",
         "xp_keyboard_replay": "<xp_ffi::app::keyboard::NativeHost as xp_ui::keyboard::owner::Host>::paint::<",
         "xp_keyboard_paint": "xp_keyboard_replay",
+        "xp_wifi_replay": "xp_wifi_capture_text",
+        "xp_details_replay": "<xp_ffi::app::catalog::details::page::Page as xp_ffi::app::catalog::details::View>::render",
     }
+    writers.update({name: caller for caller, name in owners.KO_OPTIONS.items()})
+    writers[owners.KO["ManualSync"]] = "<xp_ffi::app::epub::manual_sync::ManualSync>::draw"
+    for group, ty in owners.SHELLS.items():
+        writers[owners.KO[group]] = f"<xp_ffi::app::catalog::shell::Shell<{ty}> as xp_ffi::app::Session>::render"
     evidence = {}
     for symbol, writer in writers.items():
         ref = f'# {functions[symbol]["address"]} <{symbol}>'
@@ -435,6 +494,14 @@ def joined_bindings(functions, blocks, elf):
     require(words and words[:6] == [int(functions[n]["address"], 16) for n in names] + [0, 0]
             and words[6] & 255 == 0, "Changed keyboard operations table")
     evidence["KEYBOARD"] = dict(address=refs[0], words=words)
+    refs = re.findall(r"addi\s+a2,.*?# (\w+) <xp_ffi::app::catalog::details::page::replay::cover::COVER>",
+                      blocks["xp_details_replay"])
+    require(len(refs) == 1, "Missing Details adoption table")
+    words = _elf_words(elf, int(refs[0], 16), 7)
+    names = ["xp_details_" + op for op in ("band", "release", "prepare", "release_pixels")]
+    require(words and words[:6] == [int(functions[n]["address"], 16) for n in names] + [0, 0]
+            and words[6] & 255 == 0, "Changed Details operations table")
+    evidence["COVER"] = dict(address=refs[0], words=words)
     return evidence
 
 
@@ -594,6 +661,11 @@ def qualify(out, prefix, native=False):
         for a, b in zip(section_path[3:], section_path[4:]):
             require(b in callers[a], f"Missing Settings option edge {a} -> {b}")
         paths[option].append(("render", (*section_path, option)))
+        for caller in owners.KO_OPTIONS:
+            path = (*text_path[:4], caller, owners.TEXT_POPUP)
+            for a, b in zip(path[3:], path[4:]):
+                require(b in callers[a], f"Missing KO option edge {a} -> {b}")
+            paths[option].append(("render", (*path, option)))
 
     # Join the checked display HAL chain at refresh. The gray base can also fall
     # back to displayBuffer. Retain both X3 controllers and all caller frames.
@@ -704,7 +776,7 @@ def qualify(out, prefix, native=False):
     }
     prepare = "xp_native_simple_band_prepare"
     capture_list = one("captureSleepList(")
-    bind("xp_ui_plan_scene", record, "ui_plan.rs:1573" if joined else "ui_plan.rs:1556")
+    bind("xp_ui_plan_scene", record, "ui_plan.rs:1575" if joined else "ui_plan.rs:1556")
     if native:
         end = "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
         freeze["Message"] = one(anon + "MessagePresentation::replay(", end)
@@ -722,15 +794,33 @@ def qualify(out, prefix, native=False):
             settings = one("prepareSettingsBands(")
             painted = one("RustActivityAdapter::deliverPaintedList(")
             require(painted in direct[settings], "Missing painted list delivery")
+            arms["Wifi"] = {one("deliverWifi(")}
+            transfer = one("deliverTransfer(")
+            transfer_prepare = one(anon + "prepare(ListBandPresentation&, " + anon + "Operands&)")
+            deferred = one("captureNetworkSleepList(")
+            operands = one("captureListOperands(")
+            prepare_list = one(anon + "SleepList::prepare(")
+            require({deferred, transfer_prepare, list_delivery} <= direct[transfer] and operands in direct[deferred]
+                    and prepare_list in direct[operands], "Missing deferred network list capture")
+            arms["Transfer"] = {transfer}
+            freeze["Transfer"] = one(anon + "freezeTransfer(")
+            details = one("deliverDetailsBands(")
+            arms["Details"] = {details}
+            freeze["Details"] = one("deliverDetailsBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)")
             arms.update(RecordedList={settings}, Menu={one("deliverMenu(")},
                         Update={one("deliverUpdateBands(")}, Keyboard={one(anon + "freezeKeyboard(")})
+            freeze["Wifi"] = one(anon + "freezeWifi(")
+            freeze["Home"] = one(anon + "freezeHome(")
             freeze.update(RecordedList=one(anon + "freezePaintedRow("), Menu=one(anon + "MenuRows::freeze("),
                           Update=one("deliverUpdateBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"),
                           Keyboard=one(anon + "SimpleBands::freeze("))
+            for group in owners.KO:
+                arms[group] = {one("KOReaderBands::deliver(")}
+                freeze[group] = one(anon + "freezeKo(")
         for choices in arms.values():
             require(choices <= direct[prepare], f"Missing replay arm {choices - direct[prepare]}")
         require(simple in direct[startup], "Missing startup delivery")
-        bind("xp_ui_plan_scene", splash_text.RECORD, "ui_plan.rs:1556")
+        bind("xp_ui_plan_scene", splash_text.RECORD, "ui_plan.rs:1558" if joined else "ui_plan.rs:1556")
     for callback in freeze.values():
         bind(record, callback, "ListBandPresentation.cpp:")
     terminal = shared_terminals(data, physical, frames, size)
@@ -773,7 +863,7 @@ def qualify(out, prefix, native=False):
         edge("Keyboard", rebuild + "::draw", one(resources, ">::paint"), "replay.rs:211")
         valid = one(anon + "SimpleBands::valid(")
         validate = one("ListBandPresentation::recordList(", "::_FUN(void*, unsigned long, unsigned long)")
-        edge("Keyboard", "xp_ui_plan_scene", validate, "ui_plan.rs:1556")
+        edge("Keyboard", "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
         edge("Keyboard", validate, valid, "ListBandPresentation.cpp:479")
         edge("Keyboard", valid, rebuild + "::valid", "SimpleScreenPresentation.cpp:350")
         edge("Keyboard", rebuild + "::valid", one(resources, ">::valid"), "replay.rs:208")
@@ -783,6 +873,60 @@ def qualify(out, prefix, native=False):
             edge(group, one("captureListOperands("), one(start), "SleepListSource.cpp:111")
             if group != "RecordedList":
                 edge(group, leaf, one(start, "SleepListLeaf const&)"), "SleepListSource.cpp:188")
+        # WifiPresentation.cpp:23-79 uses one label adapter for the
+        # original commands and the network copy. SleepListSource.cpp:
+        # 259-265 defers the latter's pixel preparation until teardown.
+        wifi_valid = one("deliverWifi(", "::_FUN(void*, unsigned long, unsigned long)")
+        edge("Wifi", "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
+        edge("Wifi", validate, wifi_valid, "ListBandPresentation.cpp:479")
+        require("xp_native_wifi_loan" in direct["xp_wifi_replay"] and prepare in direct["xp_wifi_replay"],
+                "Missing Wi-Fi receipt loan or delivery")
+        require("xp_wifi_presented_labels" in direct[one(anon + "describeWifi(")], "Missing Wi-Fi label adapter")
+        wifi_stamp = anon + "stampWifi("
+        wifi_draw = one(wifi_stamp, "::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")
+        edge("Wifi", one("captureListOperands("), one(anon + "describeWifi("),
+             "SleepListSource.cpp:111")
+        edge("Wifi", leaf, one(wifi_stamp), "SleepListSource.cpp:188")
+        edge("Wifi", stamp, wifi_draw, "ListBandPresentation.cpp:133")
+        for method in ("drawSubHeader", "drawHelpText"):
+            edge("Wifi", wifi_draw, one("BaseTheme::" + method + "("), "WifiPresentation.cpp:")
+        require("xp_wifi_replay_text" in direct[wifi_draw], "Missing Wi-Fi text adapter")
+        # Transfer supplies two custom leaves. Sleep copies modules instead
+        # of a QR painter, and can reconstruct the stamp after teardown.
+        transfer_valid = one(anon + "prepare(ListBandPresentation&, " + anon + "Operands&)",
+                             "::_FUN(void*, unsigned long, unsigned long)")
+        edge("Transfer", "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
+        edge("Transfer", validate, transfer_valid, "ListBandPresentation.cpp:479")
+        describe = one(anon + "describeTransfer(")
+        edge("Transfer", operands, describe, "SleepListSource.cpp:111")
+        edge("Transfer", leaf, one(anon + "qr(GfxRenderer&"), "SleepListSource.cpp:188")
+        transfer_stamp = anon + "stamp(GfxRenderer&"
+        edge("Transfer", leaf, one(transfer_stamp), "SleepListSource.cpp:188")
+        draw = one(transfer_stamp, "::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")
+        edge("Transfer", stamp, draw, "ListBandPresentation.cpp:133")
+        for theme in ("BaseTheme", "LyraTheme"):
+            edge("Transfer", draw, one(theme + "::drawSubHeader("), "TransferPresentation.cpp:69")
+        edge("Transfer", "xp_assets_qr_bitmap", one(anon + "encode(void*, unsigned char const*"), "assets.rs:162")
+        edge("Home", "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
+        edge("Home", validate, one(app + "home::bands::valid"), "ListBandPresentation.cpp:479")
+        edge("Home", one("captureListOperands("), one(anon + "homeSleepLeaf("), "SleepListSource.cpp:111")
+        edge("Home", leaf, one(anon + "freezeHomeArt("), "SleepListSource.cpp:188")
+        edge("Home", "xp_native_home_thumbnail_rows", one(app + "home_thumbnail::decode_cover_row"),
+             "RustAppResources.cpp:125")
+        services = home_services(functions, work)
+        edge("Home", app + "home_books::thumbnail", services["thumbnail_path"], "home_books.rs:442")
+        edge("Home", services["thumbnail_path"], "<xp_ffi::app::resources::Text>::receive::sink",
+             "RustAppResources.cpp:251")
+        edge("Home", "<xp_ffi::app::resources::Bitmap>::open", services["bitmap_open"], "resources.rs:267")
+        art = "xp_app_home_record_art"
+        edge("Home", art, services["bitmap_info"], "resources.rs:273")
+        edge("Home", art, services["bitmap_close"], "resources.rs:279")
+        pcs = home_icon_site(blocks[art], traces[art])
+        joined_edges["Home"][art].add(services["icon_draw"])
+        proof.append(dict(caller=art, target=services["icon_draw"], source="bands/sleep.rs:96", pcs=pcs))
+        switch = home_kind_site(blocks[art], (work / "firmware.elf").read_bytes())
+        bound = {pc for r in proof if r["caller"] == art for pc in r["pcs"]}
+        require({pc for pc, _, _ in traces[art]} == bound | {switch}, "Unbound Home art callback")
         edge("RecordedList", leaf, one("freezeStatusPreview("), "SleepListSource.cpp:188")
         remap = anon + "describeRemapCaption("
         edge("RecordedList", leaf, one(remap, "SleepListLeaf const&)"), "SleepListSource.cpp:188")
@@ -791,6 +935,97 @@ def qualify(out, prefix, native=False):
         for method in ("drawSubHeader", "drawHelpText"):
             edge("RecordedList", caption, one("BaseTheme::" + method + "("), "RustActivityAdapter.cpp:")
         header = one("ListBandPresentation::screenHeader(")
+        # The temporary file loan can only wrap captureSleepList's full
+        # operations. It has no detached underlay. The copied list installs
+        # native Frozen pixels on each successful prepare.
+        operands = one("captureListOperands(")
+        copied_band = one("captureListOperands(", "#1}::_FUN(void*, int, int)")
+        copied_release = one("captureListOperands(", "#1}::_FUN(void*)")
+        copied_pixels = one("captureListOperands(", "#2}::_FUN(void*)")
+        copied_prepare = one(anon + "SleepList::prepare(")
+        copied_scratch = one("captureListOperands(", "#3}::_FUN(void*)")
+        copied_bytes = one("captureListOperands(", "#4}::_FUN(void*)")
+        require(f'<{freeze["Qr"]}>' in blocks[copied_prepare] and f'<{freeze["Details"]}>' in blocks[details],
+                "Changed Details copy or live recorder")
+        # Check the compiler's overload numbering against the installed
+        # table. The once table lacks prepare and cannot service a loan.
+        refs = re.findall(r"addi\s+.*?# (\w+) <captureListOperands\(.*::ops>", blocks[operands])
+        require(len(refs) == 1, "Missing copied list operations")
+        words = _elf_words((work / "firmware.elf").read_bytes(), int(refs[0], 16), 7)
+        copied = (copied_band, copied_release, copied_prepare, copied_pixels, copied_scratch, copied_bytes)
+        require(words and words[:6] == [int(functions[n]["address"], 16) for n in copied]
+                and words[6] & 255 == 0, "Changed copied list operations")
+        receipts["Details.inner"] = dict(address=refs[0], words=words)
+        for visitor in visitors.values():
+            bind(details, visitor, "PresentationSource.h:123")
+        edge("Details", details, copied_scratch, "PresentationSource.h:82")
+        edge("Details", details, copied_release, "PresentationSource.h:96")
+        for caller, target, line in (
+            ("xp_details_band", copied_band, 120),
+            ("xp_details_prepare", copied_prepare, 138),
+            ("xp_details_prepare", copied_release, 142),
+            ("xp_details_release_pixels", copied_pixels, 127),
+            ("xp_details_release", copied_release, 158),
+        ):
+            edge("Details", caller, target, f"details/page/replay.rs:{line}")
+        edge("Details", operands, one(anon + "Surface::describe("), "SleepListSource.cpp:111")
+        for name in frames:
+            if name.startswith(anon + "Surface::describe(") and "::_FUN(" in name:
+                if name.endswith("ListBandPresentation&, XpUiCommand const&, XpUiRect, SleepListLeaf const&)"):
+                    edge("Details", leaf, name, "SleepListSource.cpp:188")
+                elif name.endswith("XpGlyphTarget const*, XpUiCommand const*, XpUiRect)"):
+                    edge("Details", stamp, name, "ListBandPresentation.cpp:133")
+                elif name.endswith("SleepListLeaf const&)"):
+                    edge("Details", copied_prepare, name, "SleepListSource.cpp:155")
+                elif name.endswith("::_FUN(void*)"):
+                    edge("Details", copied_prepare, name, "SleepListSource.cpp:144")
+        require(len(joined_edges["Details"][leaf]) == 2 and len(joined_edges["Details"][stamp]) == 1
+                and len(joined_edges["Details"][copied_prepare]) == 4, "Missing Details cover or HTML leaf")
+        decoder = one(anon + "DetailsCover::prepare(")
+        for codec in ("Jpeg", "Png", "Gif"):
+            target = one(codec + "ToFramebufferConverter::decodeToFramebuffer(", "RenderConfig const&)")
+            edge("Details", decoder, target, "DetailsSurface.cpp:179")
+
+        # KOReaderBands.cpp:36-130 resolves the same operands on a visit
+        # and on a detached copy. deliver at 131-140 leaves Bindings.header
+        # null, so frozenTitle is only used during initial presentation.
+        # koreader_view.rs:178-185,200-229 and xp_ui_koreader.h:161-169
+        # limit the three non-shell resolvers to Title, Hints, Icon,
+        # Label and Centered. Keep the ordinary Header edge on the leaf.
+        # shell/paint.rs:254-294 can emit SearchTitle and Qr, not Centered.
+        describe = one(anon + "describeKo(")
+        custom = [n for n in frames if n.startswith((anon + "describeKo(", anon + "frozenTitle("))
+                  and n.endswith("SleepListLeaf const&)")]
+        def custom_leaf(callee):
+            matches = [n for n in custom if n.startswith(anon + "describeKo(") and callee in direct[n]]
+            require(len(matches) == 1, f"Review KO custom leaf for {callee}: {matches}")
+            return matches[0]
+
+        hints = custom_leaf(stamp)
+        centered = custom_leaf(one("ListBandPresentation::text("))
+        search = custom_leaf(header)
+        qr = custom_leaf(one("QrUtils::freeze("))
+        require(len(custom) == 5 and len({hints, centered, search, qr}) == 4, f"Review KO custom leaves: {custom}")
+        footer = one(anon + "describeKo(", "::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")
+        ko = app + "koreader_view::paint::"
+        shell = app + "catalog::shell::paint::"
+        labels = {"KoSettings": "ko_settings", "ManualSync": "epub::manual_sync", "Catalog": "catalog::device"}
+        for group in owners.KO:
+            if group in owners.SHELLS:
+                suffix = f"::<{owners.SHELLS[group]}>"
+                resolver, check = shell + "bands::resolve" + suffix, shell + "valid_view" + suffix
+            else:
+                resolver, check = ko + "bands::resolve", ko + "valid"
+                for line in (79, 80):
+                    edge(group, ko + "text", app + labels[group] + "::paint::text", f"koreader_view.rs:{line}")
+            edge(group, "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
+            edge(group, validate, check, "ListBandPresentation.cpp:479")
+            edge(group, one("captureListOperands("), describe, "SleepListSource.cpp:111")
+            edge(group, describe, resolver, "KOReaderBands.cpp:40")
+            for operation in ((hints, search, qr) if group in owners.SHELLS else (hints, centered)):
+                edge(group, leaf, operation, "SleepListSource.cpp:188")
+            edge(group, stamp, footer, "ListBandPresentation.cpp:133")
+            edge(group, footer, one("BaseTheme::drawButtonHints("), "KOReaderBands.cpp:68")
 
     callback(visit, file, "screenshot.rs:53")
     callback(visit, feedback, "screenshot.rs:60")
@@ -838,12 +1073,17 @@ def qualify(out, prefix, native=False):
             group = slot.split(".")[0]
             root = next(values[slot] for values in slots.values() if slot in values)
 
-        # On the joined image only KEYBOARD installs a Rust prepare.
+        # Sleep can invoke both saved recipes. Keep the Details loan and
+        # its native copied list separate from the keyboard recorder.
         recorder = "Keyboard" if joined and group == "Sleep" else group
 
-        def outgoing(n):
+        def outgoing(n, visitor=visitor, copied=False):
             if ready and n == "xp_keyboard_prepare":
                 return set()
+            if joined and ready and n == "xp_details_prepare":
+                return {copied_prepare}
+            if joined and ready and n == copied_prepare:
+                return set()  # Already has pixels (SleepListSource.cpp:168).
             if joined and n == settings and group == "RecordedList":
                 return {painted}
 
@@ -863,19 +1103,52 @@ def qualify(out, prefix, native=False):
                     return {splash_text.RECORD}
                 return {record} | joined_edges[recorder][n]
             if n == record:
-                if group in ("RecordedList", "Menu", "Update", "Message") and repeat:
+                if group == "Details":
+                    return {freeze["Qr" if copied or repeat or root != "xp_details_replay" else "Details"]}
+                if repeat and (group in ("RecordedList", "Menu", "Update", "Home", "Message") or group in owners.KO):
                     return {freeze[group], freeze["Qr"]}  # Shared SleepList::freeze for an owned label.
                 return {freeze[recorder]} if recorder in freeze else set(freeze.values())
 
             if group == "Message" and n.startswith("freezeListLeaf("):
                 return {one("ListBandPresentation::text(")}  # SimpleScreenPresentation.cpp:492-495.
             children = direct[n] | handlers[n] | joined_edges[recorder][n]
-            if joined and group in ("RecordedList", "Menu", "Update") and not repeat:
+            if joined and group == "Transfer":
+                # SleepRows.cpp:8-12 sets forSleep even on a single pass.
+                # PopupPresentation.cpp:83-84,94 forwards it to the root.
+                # TransferPresentation.cpp:167-168 returns the copy result
+                # directly, so there is no immediate fallback on failure.
+                if n == transfer and repeat:
+                    children -= {transfer_prepare, list_delivery}
+                if n == operands:
+                    # SleepListSource.cpp:236,262-266 passes deferPixels=true.
+                    # Preparation runs later, outside this callback.
+                    children.discard(prepare_list)
+            if joined and group == "Details":
+                if n in arms[group] and repeat:
+                    # DetailsSurface.cpp:302-313 returns from either copy
+                    # path before the plain resource recorder or visitor.
+                    children.difference_update((one("RustActivityAdapter::replayFrame("),
+                                                copied_release, copied_scratch))
+                if n == copied_prepare:
+                    # Both calls to captureSleepList in Details use the
+                    # null default (SleepListSource.h). The check at
+                    # SleepListSource.cpp:133 never installs an underlay.
+                    children.discard(one("ListBandPresentation::useDetachedUnderlay("))
+                if n == reset:
+                    # No underlay. A SleepList destructor only resets its
+                    # Frozen pixels. The producer's local release is
+                    # inlined in deliverDetailsBands and bound above.
+                    return {frozen_release}
+                if n == details and visitor:
+                    children.add(visitor)
+            if joined and not repeat and (group in ("RecordedList", "Menu", "Update", "Home") or group in owners.KO):
                 children.discard(capture_list)
                 if group == "RecordedList" and n == leaf:
                     # RustActivityAdapter.cpp:325-333 handles the header
                     # before the generic leaf. A repeat copy uses both.
                     children.discard(header)
+            if joined and group == "Wifi" and not repeat:
+                children.discard(one("captureNetworkSleepList("))
             if joined and group == "Keyboard" and n == reset:
                 # freezeKeyboard transfers the inner frame with take(),
                 # leaving its local rows empty even on the success path.
@@ -906,14 +1179,27 @@ def qualify(out, prefix, native=False):
                     for _, funcs, _ in traces[n])):
                 children.add(visitor)
             # A new Rust owner can also call the visitor directly.
-            if slot and not native and visitor and n == root and (group not in arms or group == "Keyboard"):
+            if slot and not native and visitor and n == root and ((group not in arms and group != "Home") or group == "Keyboard"):
                 if group == "Keyboard":
                     bind(n, visitor, "keyboard/replay.rs:129")
                 if traces[n]:
                     children.add(visitor)
             for site in sites.get(n, ()):
                 kind = site["kind"]
-                if kind == PAINT and group == "Keyboard":
+                if group == "Details" and n == details:
+                    # The inlined deliver/reset calls are bound above.
+                    continue
+                if kind == PAINT and group == "Details":
+                    children.update((paint, adapter))
+                elif group == "Details" and kind == "band" and n == copied_band:
+                    children.add(frozen_band)
+                elif group == "Details" and kind == "band" and n == adapter:
+                    children.add(copied_band)
+                elif group == "Details" and n == copied_scratch and kind == "redrawScratch":
+                    children.add(one("ListBandPresentation::releaseDetachedRows(", "#2}::_FUN(void*)"))
+                elif group == "Details" and n == copied_pixels and kind == "releasePixels":
+                    continue  # No detached underlay (DetailsSurface.cpp:306).
+                elif kind == PAINT and group == "Keyboard":
                     children.add("xp_keyboard_paint")
                 elif kind == PAINT and group in LIST_DELIVERY:
                     children.add(paint)
@@ -937,15 +1223,40 @@ def qualify(out, prefix, native=False):
                     continue
                 elif kind != REPLAY:
                     targets_here = set(site["targets"])
-                    if joined and group in LIST_DELIVERY | {"Qr", "Splash"}:
+                    if joined and ready and group == "Sleep" and kind == "release" and site["mode"] == "sleep":
+                        # During a teardown visit, Rows::prepare can reset
+                        # the direct loan only on failure (sleep_rows.rs:
+                        # 79-99). An unreleased SleepList succeeds without
+                        # rebuilding. Keep popup resets and later rebuilds.
+                        targets_here.discard("xp_details_release")
+                    if joined and group in LIST_DELIVERY | {"Qr", "Splash", "Details"}:
                         # None of these frames owns a keyboard underlay
                         # (SleepListSource.h default, simple and list constructors).
                         targets_here -= owners.KEYBOARD_SLOTS
+                    if joined and group in LIST_DELIVERY | {"Qr", "Splash", "Keyboard", "Details"}:
+                        # Fresh list frames and the inner frozen copy never
+                        # install a repeatable detached underlay.
+                        targets_here -= owners.COVER_SLOTS
                     children.update(targets_here)
             return children
 
+        nested = {}
+        if joined and root == "xp_details_replay" and not repeat:
+            # A single request may take either route. The live recorder
+            # goes through replayFrame (RustActivityAdapter.cpp:257-269).
+            # SleepList::build always binds SleepList::freeze and a null
+            # visitor (SleepListSource.cpp:159-163). The adapter calls the
+            # visitor only after the copy returns (DetailsSurface.cpp:317).
+            nested[copied_prepare] = continuations(
+                copied_prepare, lambda n: outgoing(n, None, True), terminal, size, symbols, feed)
+        elif joined and group != "Details":
+            # A sleep recheck can call the outer cover table. The inner
+            # operations use SleepList, independently of the visiting owner.
+            nested = {name: behind(key, None, True, ready)
+                      for entries in slots.values() for key, name in entries.items() if name in owners.COVER_SLOTS}
         return continuations(root, outgoing, lambda n: None if n in resident_edges else terminal(n),
-                             size, symbols if slot else {adapter}, feed, splash_edges if root == "xp_splash_replay" else None)
+                             size, symbols if slot else {adapter}, feed,
+                             splash_edges if root == "xp_splash_replay" else None, nested)
 
     # displayedSource() can point to an owned popup. presentationSource()
     # already unwraps it (GfxRenderer.h:262-269).

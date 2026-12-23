@@ -16,6 +16,11 @@ TEXT = "<xp_ffi::app::epub::children::text::Owner>::render"
 TEXT_POPUP = "xp_ffi::app::epub::option_popup::text_settings::popup"
 AFTER_JOIN = "xp_ffi::plugin::drain::after_join"
 BEFORE_SLEEP = "xp_ffi::plugin::drain::before_sleep"
+TRANSFER = "<xp_ffi::app::transfer::Transfer as xp_ffi::app::Session>::"
+TRANSFER_RUN = "<xp_ffi::app::transfer::Run>::"
+TRANSFER_FAILURE = "<xp_ffi::app::transfer::Transfer>::failure"
+TRANSFER_PAINT = {f"<xp_ui::network::{kind}::State>::paint::<xp_ffi::app::transfer::Run>"
+                  for kind in ("web", "calibre")}
 TERMINAL = {"xp_qr_replay", "xp_text_settings_replay", "xp_message_replay", "xp_crash_replay"}
 KNOWN = TERMINAL | {"xp_splash_replay", "xp_sleep_replay"}
 
@@ -25,16 +30,50 @@ KNOWN = TERMINAL | {"xp_splash_replay", "xp_sleep_replay"}
 # otherwise mistake this for the earlier native-only image).
 JOINED = {
     "RecordedList": "xp_recorded_list_replay",
+    "Transfer": "xp_transfer_replay",
     "Menu": "xp_menu_replay",
+    "Home": "xp_home_replay",
     "Update": "xp_update_replay",
     "Keyboard": "xp_keyboard_replay",
+    "Wifi": "xp_wifi_replay",
+    "Details": "xp_details_replay",
 }
+KO = {
+    "KoSettings": "xp_ko_settings_replay",
+    "ManualSync": "xp_manual_sync_replay",
+    "Catalog": "xp_catalog_replay",
+    "Hub": "xp_hub_replay",
+    "Opds": "xp_opds_replay",
+    "PluginCatalog": "xp_plugin_catalog_replay",
+}
+KO_OPTIONS = {
+    "<xp_ffi::app::ko_settings::Editor>::render": KO["KoSettings"],
+    "<xp_ffi::app::catalog::device::Screen as xp_ffi::app::Session>::render": KO["Catalog"],
+}
+SHELLS = {
+    "Hub": "xp_ffi::app::catalog::hub::Hub",
+    "Opds": "xp_ffi::app::catalog::opds::Opds",
+    "PluginCatalog": "xp_ffi::app::catalog::plugins::binding::screen::Catalog",
+}
+SHELL_EXIT = {name: f"<xp_ffi::app::catalog::shell::Shell<{ty}> as xp_ffi::app::Session>::exit"
+              for name, ty in SHELLS.items()}
+POPUP_DRAW = "<xp_ffi::app::abi::Resources>::popup_draw"
+SYNC_RUN = "<xp_ffi::app::epub::manual_sync::ManualSync>::run"
 KNOWN.update(JOINED.values())
+KNOWN.update(KO.values())
 SYNC_PROGRESS = {"<xp_ffi::app::epub::manual_sync::ManualSync>::" + name
                  for name in ("event", "run", "activate")}
 SECTION = "<xp_ffi::app::settings::section::Editor>::render_section"
 KEYBOARD_SLOTS = {"xp_keyboard_" + suffix for suffix in
                   ("replay", "prepare", "band", "release", "release_pixels", "paint")}
+
+
+DETAILS_PARENTS = {
+    f"<xp_ffi::app::catalog::shell::Shell<xp_ffi::app::catalog::{owner}> as xp_ffi::app::Session>::exit"
+    for owner in ("plugins::binding::screen::Catalog", "opds::Opds")
+}
+SECTION_RESULT = "<xp_ffi::app::settings::section::Editor as xp_ffi::app::Session>::returned"
+COVER_SLOTS = {"xp_details_" + suffix for suffix in ("prepare", "band", "release", "release_pixels")}
 
 
 def check_sources(root=ROOT):
@@ -82,6 +121,19 @@ FOREIGN = {
 
 
 def exclusion(chain, mode, target):
+    if target in COVER_SLOTS:
+        # page/replay.rs:80-102 adopts COVER only for repeat + output.
+        # main.cpp:668 uses the false default. PopupPresentation.cpp:94
+        # forwards the caller's flag, :200,203 explicitly supply false.
+        # Only SleepRows.cpp:12 can request repeat. A captured popup may
+        # retain the loan after exit, even on a later rebuild.
+        if any(n.startswith("SerialScreenshotState writeSerialScreenshot") for n in chain):
+            return "single-screenshot"
+        if any(n.startswith("presentTransientPopup(") for n in chain):
+            return "single-popup"
+        if chain[-1].startswith("(anonymous namespace)::DialogRows::prepare("):
+            return "dictionary-page"
+        return None
     if target in KEYBOARD_SLOTS:
         # Only dictionary pages enter wrapRows (DictionaryPresentation.cpp:
         # 36-53). Its page is adopted with the dictionary operations.
@@ -104,8 +156,10 @@ def exclusion(chain, mode, target):
         # viewer/device/bands.rs:452-467 passes its own local source.
         # BaseTheme.cpp:615-630,649-651 forbids fallback when provided.
         return "viewer-private-source"
-    if "xp_native_home_restore_cover_underlay" in chain:
-        return "home-receipt"  # ListBandChrome.cpp:166-174 checks replayHome.
+    if "xp_native_home_restore_cover_underlay" in chain and target != "xp_home_replay":
+        # home/bands.rs:123-133 checks owner, replay and embedded address.
+        # ListBandChrome.cpp requires that exact root again before restore.
+        return "home-receipt"
     if "xp_native_restore_navigation" in chain and target != "xp_splash_replay":
         # popup.rs:56-69, PopupPresentation.cpp:258-264, GfxRenderer.h:271-301.
         # Only OwnedPresentation::visit or the exact renderer splash.
@@ -128,6 +182,12 @@ def exclusion(chain, mode, target):
     if TEXT in chain and TEXT_POPUP in chain and target != "xp_text_settings_replay":
         # epub/children/text/view.rs:225-232 and option_popup/text_settings.rs:12-21.
         return "text-option-receipt"
+    # ko_settings/paint.rs:188-192 and catalog/device/paint.rs:189-193
+    # ask ReaderSync.cpp:175-181 for this owner. text_settings.rs:12-21
+    # requires the identical non-null renderer source before submission.
+    for caller, receipt in KO_OPTIONS.items():
+        if caller in chain and TEXT_POPUP in chain and target != receipt:
+            return "ko-option-receipt"
     if BEFORE_SLEEP in chain or "SleepNetwork::join(bool)" in chain:
         # driver.rs:72-105 and main.cpp:490-505 deliver BEFORE exit.
         # Only the SD error returns before subscription discovery (main.cpp:
@@ -136,7 +196,55 @@ def exclusion(chain, mode, target):
         if target == "xp_message_replay":
             return "sd-error-before-subscriptions"
         return None
-    if target in JOINED.values():
+    if target in KO.values():
+        # mod.rs:604-617,781-788 replaces the stack for OPDS and Plugins.
+        # catalog/{opds.rs:316,plugins/binding/screen.rs:399-405} create
+        # these roots. Only Hub can be pushed over Plugins (screen.rs:828).
+        # shell.rs:1065-1086 forgets before the restart popup, via
+        # shell/paint.rs:791-793. Keep the suspended parent over Hub.
+        for name, exit_fn in SHELL_EXIT.items():
+            if name == "Hub" and target == KO["PluginCatalog"]:
+                continue
+            if (exit_fn, POPUP_DRAW) in zip(chain, chain[1:]):
+                return "catalog-forgotten"
+        # manual_sync.rs:284-298 passes event 3 from run. abi.rs:67-77
+        # then runs sync directly, bypassing the after_join callback in
+        # run.rs:243-249. Keep the actual Enter and Connected paths.
+        if SYNC_RUN in chain and "xp_ui_koreader_sync" in chain and AFTER_JOIN in chain:
+            return "manual-sync-without-join"
+    if target == "xp_home_replay":
+        # mod.rs:1045-1087,764-788 routes every Home book and menu through
+        # replace. xp-ui/app/mod.rs:236-257 exits even suspended parents.
+        # mod.rs:1271 and home.rs:245-251 hand off the *unwrapped* root to
+        # NavigationList, including null on failure. GfxRenderer.h:294-305
+        # replaces even a pinned popup underlay. NavigationList.cpp:6-9
+        # clears the copied source. Navigation rebuild has no live binding.
+        # In particular the optional Home catalog route replaces Home
+        # before catalog/shell.rs:488 can push Wi-Fi. The global sheet
+        # (frontlight.rs:116-136) only pops. No ordinary join can keep Home.
+        # home.rs:192-235 loads the library before complete_entry. The
+        # initial model blocks render (xp-ui/home/activity.rs:13-58).
+        # mod.rs:744-761,1518-1520 and xp-ui/app/mod.rs:210-213,236-257
+        # only replace with a fresh Home, never push a second live one.
+        home = "<xp_ffi::app::home::Home>::"
+        if home + "enter" in chain and "<xp_ffi::app::home_books::Collection>::fill_library" in chain:
+            return "home-before-entry"
+        # The only paint_frame call forgets even an overlay root first
+        # (home.rs:288-294, ListBandChrome.cpp:164-167, GfxRenderer.h:303).
+        # Its grid popups at home.rs:462-477 precede preparation and
+        # publication. load_covers runs afterwards or on a retry. Keep
+        # those popups, restoration, frontlight, screenshots and sleep.
+        if home + "paint_frame" in chain and "xp_native_popup_band" in chain:
+            return "home-before-publish"
+        if any(n in chain for n in SYNC_PROGRESS):
+            return "manual-progress"
+        for n in chain:
+            if n in FOREIGN and FOREIGN[n] not in ("home", "home-library"):
+                return FOREIGN[n]
+            if n.startswith("<xp_ffi::app::transfer::Transfer as xp_ffi::app::Session>::"):
+                return "transfer"
+        return None
+    if target in JOINED.values() or target in KO.values():
         # app/mod.rs:586-630,656-718,739-788,1519 uses replacement
         # for reader, home, library, bitmap and transfer. The other
         # create calls are the frontlight, sleep and settings section.
@@ -156,15 +264,75 @@ def exclusion(chain, mode, target):
         # KO sync or updates, and updates can push Wi-Fi (section.rs:
         # 119-165, ko_settings.rs:302, updates/mod.rs:187-198).
         # Only progress reaches event/run (manual_sync.rs:308-335,
-        # paint.rs:234-239). It replaces at manual_sync.rs:141-153.
+        # paint.rs:225-230). It replaces at manual_sync.rs:141-153.
         # The pushed account form uses Login or SignUp (auth.rs:6-35).
-        if any(n in chain for n in SYNC_PROGRESS):
+        # Wi-Fi forgets the hit slot on build and exit (xp-ui/network/
+        # wifi_owner/mod.rs:311-314,650-651). app/mod.rs:1285 dispatches
+        # exit before the parent resumes. wifi.rs:451-461 can first hand
+        # off a WifiOrigin, whose copy clears the source (NavigationList.cpp:
+        # 6-9). No live Wi-Fi replay survives that pop. A keyboard push
+        # can leave the picker current on the panel. Keep both screenshot
+        # consumers, popup capture, the poll toast and pre-exit sleep.
+        # mod.rs:1275-1305 dispatches to ko_settings.rs:187-189,
+        # epub/manual_sync.rs:337-339, catalog/device.rs:357-358 and
+        # catalog/shell.rs:1065-1068. All forget via ReaderSync.cpp:
+        # 161-165 before replacement. Keep Wi-Fi join and pre-sleep
+        # callbacks, and the progress screen's own ManualSync receipt.
+        if target != KO["ManualSync"] and any(n in chain for n in SYNC_PROGRESS):
             return "manual-progress"
+        if target == "xp_transfer_replay":
+            # The effect method dispatches all calls in one match. A paint
+            # issues only Publish (zero changes) and Paint, neither of
+            # which can request a toast (web.rs:113-116, calibre.rs:97-100,
+            # transfer.rs:295-305,428-439,478-484).
+            if TRANSFER_PAINT.intersection(chain) and any(n in chain for n in (
+                    AFTER_JOIN, TRANSFER_FAILURE, TRANSFER_RUN + "restart")):
+                return "transfer-paint-only"
+            # Transfer::run passes the event unchanged (transfer.rs:135-146,
+            # 165-218). Only a Wi-Fi result or mode result can reach web
+            # start. Entry can select only mode zero, which pushes Wi-Fi.
+            # Exit and tick never start the server. PluginDrain is issued
+            # only by start (network/web.rs:117-257, transfer.rs:363).
+            if AFTER_JOIN in chain and any(TRANSFER + event in chain for event in ("enter", "input", "exit")):
+                return "transfer-not-joining"
+            # Event 1 can show the restart popup, but cannot push a child,
+            # allocate a DNS service or copy names (network/web.rs:136-155,
+            # network/calibre.rs:131-149, transfer.rs:240-243,340-346,433-474).
+            if TRANSFER + "exit" in chain and TRANSFER_FAILURE in chain:
+                return "transfer-exit"
+            # transfer.rs:182-200 forgets the root on replacement, including
+            # under a toast. Repaint forgets it before rewriting any label
+            # (transfer/paint.rs:373). A push does not imply either event.
+            # In particular, Calibre requests paint before pushing Wi-Fi
+            # (network/calibre.rs:120-131). Keep the poll toast even if the
+            # child usually paints first. Charge Transfer's own failures,
+            # restart and web PluginDrain (network/web.rs:235-253) too.
+            return next((FOREIGN[n] for n in chain if n in FOREIGN
+                         and n != AFTER_JOIN and FOREIGN[n] != "transfer"), None)
         for n in chain:
             if n in FOREIGN and n != AFTER_JOIN:
                 return FOREIGN[n]
             if n.startswith("<xp_ffi::app::transfer::Transfer as xp_ffi::app::Session>::"):
                 return "transfer"
+        # catalog/details.rs:62-85 can pop or open the description.
+        # page.rs:252-283, definition.rs:37-71,98-115,135-157 allow
+        # Definition and its clip. The global panel only pops (frontlight.rs:
+        # 120-122,207 onward). None pushes Wi-Fi. Leaving the child forgets
+        # its receipt before the catalog resumes (page.rs:219-227 and
+        # xp-ui/app/mod.rs:161-210). Keep pre-sleep and unknown callers.
+        if target == "xp_details_replay":
+            if AFTER_JOIN in chain and "xp_ffi::app::wifi::poll" in chain:
+                return "ordinary-join"
+            # xp-ui/app/mod.rs:161-179,197-206,247-251 exits the child
+            # before popping its parent or delivering a section result.
+            # DetailsSurface.cpp:127-132 forgets the unwrapped source.
+            # No descendant above Details is a catalog or Editor.
+            # Catalog teardown can show a restart popup (shell.rs:
+            # 1064-1089), but the Details receipt is already gone.
+            if any(n in DETAILS_PARENTS for n in chain):
+                return "catalog-parent-exit"
+            if SECTION_RESULT in chain:
+                return "section-result"
         if target == "xp_keyboard_replay" and AFTER_JOIN in chain and "xp_ffi::app::wifi::poll" in chain:
             # wifi::poll is a different current target (mod.rs:1019-1028).
             # Manual sync and transfer also run only on their own target.
@@ -178,28 +346,36 @@ def check_message_callers(direct):
     # Additional linked launchers could publish Message with a working SD.
     # All four dialog descriptors default to kind zero (confirmation):
     # updates/mod.rs:236-241, library_list/session.rs:259-269,
-    # viewer/mod.rs:28-38, files/mod.rs:63-68. Message is kind 2
+    # viewer/mod.rs:30-40, files/mod.rs:63-68. Message is kind 2
     # (dialog.rs:480-500). The separate native launch is setup's SD error.
+    viewer = "<xp_ffi::app::viewer::device::Screen as xp_ffi::app::Session>::input"
+    confirm = "xp_ffi::app::viewer::confirm::<" + viewer + "::{closure#1}>"
     dialogs = {n for n, calls in direct.items() if "xp_app_dialog_push" in calls}
     require(dialogs == {
         "<xp_ffi::app::updates::Screen>::confirm",
         "<xp_ffi::app::library_list::session::Screen>::confirm",
-        "<xp_ffi::app::viewer::device::Screen as xp_ffi::app::Session>::input",
+        confirm,
         "<xp_ffi::app::files::Session<u32>>::choose::<&xp_ffi::app::files::device::card::Card>::{closure#0}",
     }, f"Review dialog launchers: {dialogs}")
+    callers = {n for n, calls in direct.items() if confirm in calls}
+    require(callers == {viewer}, f"Review viewer confirmation callers: {callers}")
     messages = {n for n, calls in direct.items()
                 if any(c.startswith("ActivityManager::goToFullScreenMessage(") for c in calls)}
     require(messages == {"setup()"}, f"Review full-screen message launchers: {messages}")
 
 
 def check_joined_slots(slots):
-    expected = {f"{owner}.PresentationSource.replay": name for owner, name in JOINED.items()}
+    expected = {f"{owner}.PresentationSource.replay": name for owner, name in (JOINED | KO).items()}
     expected.update({
         "Keyboard.DetachedRows.prepare": "xp_keyboard_prepare",
         "Keyboard.DetachedRows.releasePixels": "xp_keyboard_release_pixels",
         "Keyboard.DetachedRows.release": "xp_keyboard_release",
         "Keyboard.DetachedRows.band": "xp_keyboard_band",
         "Keyboard.PresentationRows.paint": "xp_keyboard_paint",
+        "Details.DetachedRows.band": "xp_details_band",
+        "Details.DetachedRows.prepare": "xp_details_prepare",
+        "Details.DetachedRows.release": "xp_details_release",
+        "Details.DetachedRows.releasePixels": "xp_details_release_pixels",
     })
     actual = {slot: name for group in slots.values() for slot, name in group.items()}
     for slot, name in expected.items():
@@ -209,7 +385,7 @@ def check_joined_slots(slots):
 def check_joined_sources(root=ROOT):
     manifest = Path(__file__).with_name("joined-replay.sha256")
     entries = [line.split() for line in manifest.read_text().splitlines()]
-    require(len({path for _, path in entries}) == len(entries) == 37, "Incomplete joined replay proof")
+    require(len({path for _, path in entries}) == len(entries) == 92, "Incomplete joined replay proof")
     for digest, path in entries:
         require(sha256((root / path).read_bytes()).hexdigest() == digest,
                 f"Review joined replay before narrowing: {path}")
@@ -224,7 +400,10 @@ def pixels_ready(chain, target):
     # rebuild after that release MUST keep the complete prepare suffix.
     if target == "xp_sleep_replay":
         return True
-    if target != "xp_keyboard_prepare":
+    # Details copies use captureSleepList with deferPixels=false
+    # (DetailsSurface.cpp:302-312, SleepListSource.cpp:236,254-258).
+    # The outer prepare still calls SleepList::prepare on the ready path.
+    if target not in ("xp_keyboard_prepare", "xp_details_prepare"):
         return False
     if chain[-1].startswith("SerialScreenshotState writeSerialScreenshot"):
         return True

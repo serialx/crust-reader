@@ -5,7 +5,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from budgets import KEYBOARD, RENDER_STACK, SLEEP, check, replay_alias, replay_budgets, sleep_reference
+from budgets import KEYBOARD, RENDER_STACK, SLEEP, check, replay_alias, replay_budgets, replay_route, sleep_reference
 from json_routes import baseline_kind
 import replay
 from screen_stack import BASE as SCREEN_BASE
@@ -54,9 +54,9 @@ for name, route in routes.items():
     if match:
         route["total"] = max(charge, match["total"])
         row = continuations["routes"][match["replay"]]
-        # For the two aliases, gate the original prefix here and the
+        # For a named alias, gate the original prefix here and the
         # continuation once below. Still report the inclusive change.
-        if task == "render" and match["total"] == row["total"] and replay_alias(name, row):
+        if task == row["task"] and match["total"] == row["total"] and replay_alias(name, row):
             charge = max(charge, match["before"])
         else:
             charge = route["total"]
@@ -168,8 +168,11 @@ for name, row in sorted(continuations["maxima"].items()):
     replay_totals[name] = dict(total=value, margin=ceiling - value, pc=row["pc"],
                                physical_free=(RENDER_STACK if row["task"] == "render" else 16384) - value,
                                margin_8192=8192 - value, above_7092=value > 7092)
-    if name in used:
-        print(f"{name:36} {value:5} / {used[name]['ceiling']:5} B (named ceiling)")
+    task, target = name.split("/", 1)
+    route = replay_route(row, target)
+    key = task + "/" + route if route else None
+    if key in used:
+        print(f"{key:36} {value:5} / {used[key]['ceiling']:5} B (named ceiling)")
     else:
         print(f"{name:36} {value:5} / {ceiling:5} B")
 

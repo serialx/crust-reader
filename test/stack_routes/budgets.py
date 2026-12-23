@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 
 import replay_owners as owners
+import replay_paths as paths
+from replay_paths import PRE_SLEEP, SETTINGS_OPTION, WIFI_POLL
 
 # Ruling 205. The resident recordList / xp_ui_plan_scene path costs 880 B
 # against 608 B buffered. Only the remaining render headroom is available.
@@ -33,54 +35,20 @@ TOAST = {
     "xp_crash_replay": 7808,          # Release 3: 7680 B.
 }
 
-# Joined replay, 23 Dec 2026. Match the ordered symbols, since both toasts
-# reach the same capture PC and other callers can share the same receipt.
-LOOP_START = (
-    "vPortTaskWrapper",
-    "loopTask(void*)",
-    "loop()",
-    "ActivityManager::loop()",
-    "xp_app_loop",
-)
-TOAST_CAPTURE = (
-    "xp_plugin_drain_all",
-    "xp_ffi::plugin::drain::drain_file",
-    "xp_ffi::plugin::drain::replay",
-    "pluginevents::(anonymous namespace)::Delivery::operation(void*, unsigned long, unsigned long long)",
-    "BaseTheme::drawPopup(GfxRenderer const&, char const*) const",
-    "(anonymous namespace)::drawSourcePopup(GfxRenderer const&, PopupRequest const&, PresentationSource const*) [clone .constprop.0]",
-    "(anonymous namespace)::drawSourcePopup(GfxRenderer const&, PopupRequest const&, PresentationSource const*)::{lambda()#1}::operator()() const",
-    "presentTransientPopup(GfxRenderer&, PopupRequest const&)",
-    "(anonymous namespace)::PopupPresentation::capture(bool, bool, bool, bool, bool)",
-)
-WIFI_POLL = LOOP_START + (
-    "<xp_ffi::app::App>::activity_loop",
-    "xp_ffi::app::wifi::poll",
-    "<xp_ui::network::wifi_owner::Wifi<xp_ffi::app::wifi::NativeHost>>::run",
-    "<xp_ui::network::wifi::State>::apply::<xp_ui::network::wifi_owner::effects::Call<xp_ffi::app::wifi::NativeHost>>",
-    "<xp_ui::network::wifi_owner::effects::Call<xp_ffi::app::wifi::NativeHost> as xp_ui::network::wifi::EffectHost>::call",
-    "<xp_ui::network::wifi_owner::effects::Call<xp_ffi::app::wifi::NativeHost>>::perform",
-    "<xp_ui::network::wifi_owner::effects::Call<xp_ffi::app::wifi::NativeHost>>::connected",
-    owners.AFTER_JOIN,
-) + TOAST_CAPTURE
-PRE_SLEEP = LOOP_START + ("xp_ffi::app::driver::sleep_events", owners.BEFORE_SLEEP) + TOAST_CAPTURE
-SETTINGS_OPTION = (
-    "vPortTaskWrapper",
-    "ActivityManager::renderTaskTrampoline(void*)",
-    "ActivityManager::renderTaskLoop()",
-    "xp_app_render",
-    "<xp_ffi::app::settings::section::Editor as xp_ffi::app::Session>::render",
-    owners.SECTION,
-    owners.TEXT_POPUP,
-    "ReaderOptionAccess::request(PresentationSource const*, OptionPopup const*, long, void (*)(GfxRenderer const&))",
-)
-
 # The shorter pre-sleep paths have separate ceilings even where the
 # Wi-Fi poll sets the maximum for the same export.
 WIFI_TOAST = {
     "xp_menu_replay": 9024,           # 7360 B free.
     "xp_recorded_list_replay": 8752,  # 7632 B free.
     "xp_update_replay": 8864,         # 7520 B free.
+    "xp_wifi_replay": 8816,
+    "xp_transfer_replay": 8928,
+    "xp_catalog_replay": 8992,
+    "xp_hub_replay": 9104,
+    "xp_ko_settings_replay": 8992,
+    "xp_manual_sync_replay": 9040,
+    "xp_opds_replay": 9104,
+    "xp_plugin_catalog_replay": 9120,
 }
 SLEEP_TOAST = {
     "xp_keyboard_prepare": 8032,      # 8352 B free, same stack as replay.
@@ -88,6 +56,16 @@ SLEEP_TOAST = {
     "xp_menu_replay": 8032,           # 8352 B free.
     "xp_recorded_list_replay": 7760,  # 8624 B free.
     "xp_update_replay": 7872,         # 8512 B free.
+    "xp_wifi_replay": 7824,
+    "xp_transfer_replay": 7936,
+    "xp_catalog_replay": 8000,
+    "xp_hub_replay": 8112,
+    "xp_ko_settings_replay": 8000,
+    "xp_manual_sync_replay": 8048,
+    "xp_opds_replay": 8112,
+    "xp_plugin_catalog_replay": 8128,
+    "xp_details_replay": 8048,
+    "xp_home_replay": 7776,
 }
 
 
@@ -115,9 +93,37 @@ ALIASES = {
 }
 
 
+# One key per ordered prefix and stored export. Shorter calls cannot
+# borrow a longer caller's budget even when the capture PC is identical.
+JOINED = {}
+
+
+def register(task, target, suffix, path, ceiling):
+    limits = LOOP if task == "loop" else RENDER
+    name = target + "/" + suffix
+    key = (task, path, target)
+    assert key not in JOINED and name not in limits
+    JOINED[key] = name
+    limits[name] = ceiling
+
+
+for export, entries in (("xp_transfer_replay", paths.TRANSFER), ("xp_manual_sync_replay", paths.MANUAL_SYNC)):
+    for suffix, prefix, peak in entries:
+        register("loop", export, suffix, prefix, peak)
+for suffix, prefix, peak in paths.HOME:
+    register("render", "xp_home_replay", suffix, prefix, peak)
+for export, prefix, peak in paths.RETURN_POPUPS:
+    register("loop", export, "editor-return", prefix, peak)
+for export, prefix, peak in paths.OPTIONS:
+    register("render", export, "option", prefix, peak)
+
+
 def replay_route(row, target):
     """Match both ends of the named route. Other callers keep the reserve."""
     path = row["prefix"]
+    named = JOINED.get((row["task"], tuple(path), target))
+    if named:
+        return named
     capture = path[-1].startswith("(anonymous namespace)::PopupPresentation::capture(")
     if row["task"] == "loop":
         if target in WIFI_TOAST and tuple(path) == WIFI_POLL:
@@ -143,6 +149,10 @@ def replay_route(row, target):
 
 
 def replay_alias(label, row):
+    if row["task"] == "loop" and label in ("d1-transfer-nonselection-noop", "d1-transfer-child-exit"):
+        target = "xp_transfer_replay"
+        return (replay_route(row, target) == target + "/" + label
+                and row["targets"].get(target, {}).get("total") == row["total"])
     if row["task"] != "render":
         return False
     return any(label == alias and replay_route(row, target) == target

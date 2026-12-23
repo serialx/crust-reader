@@ -216,13 +216,46 @@ The last column below is physical stack minus the named ceiling. All values are 
 | Loop, pre-sleep toast over Recorded List | — | 7,760 | 8,624 |
 | Loop, pre-sleep toast over Update | — | 7,872 | 8,512 |
 | Render, Text Settings option submission from a recorded Settings list | — | 5,984 | 4,256 |
+| Loop, Wi-Fi poll toast over Wi-Fi picker | — | 8,816 | 7,568 |
+| Loop, Wi-Fi poll toast over Transfer | — | 8,928 | 7,456 |
+| Loop, Wi-Fi poll toast over Catalog or KOReader settings | — | 8,992 | 7,392 |
+| Loop, Wi-Fi poll toast over Hub or OPDS | — | 9,104 | 7,280 |
+| Loop, Wi-Fi poll toast over manual sync | — | 9,040 | 7,344 |
+| Loop, Wi-Fi poll toast over plugin catalog | — | 9,120 | 7,264 |
+| Loop, pre-sleep toast over Wi-Fi picker | — | 7,824 | 8,560 |
+| Loop, pre-sleep toast over Transfer | — | 7,936 | 8,448 |
+| Loop, pre-sleep toast over Catalog or KOReader settings | — | 8,000 | 8,384 |
+| Loop, pre-sleep toast over Hub or OPDS | — | 8,112 | 8,272 |
+| Loop, pre-sleep toast over manual sync or Details | — | 8,048 | 8,336 |
+| Loop, pre-sleep toast over plugin catalog | — | 8,128 | 8,256 |
+| Loop, pre-sleep toast over Home | — | 7,776 | 8,608 |
+| Loop, Editor return over Hub or OPDS | — | 7,424 | 8,960 |
+| Loop, Editor return over plugin catalog | — | 7,440 | 8,944 |
+| Render, option popup over catalog screen | — | 6,272 | 3,968 |
+| Render, option popup over KOReader settings editor | — | 6,256 | 3,984 |
 
 All ceilings are permanent no-growth exceptions in [budgets.py](budgets.py).
-The last eight rows were approved on 23 Dec 2026. They match the full
-ordered prefix and the target. For Menu, Recorded List and Update on loop,
-the plain target name in `replay_ceilings` identifies the Wi-Fi poll toast.
-The shorter toast route uses the suffix `/pre-sleep`. Both keyboard labels
-identify the same stack. Only routes present in the image appear in the report.
+The joined replay paths approved on 23 Dec 2026 match the full ordered
+task prefix and stored target. For targets shared by the two toasts,
+the plain name identifies Wi-Fi poll and the shorter route uses the suffix
+`/pre-sleep`. Both keyboard labels identify the same stack.
+
+The table below summarizes the other approved groups. Each entry in
+[replay_paths.py](replay_paths.py) has its own ceiling in bytes. The
+largest value in a row applies only to the path that measured it.
+
+| Task and group | Paths | Ceiling range | Least physical margin |
+| --- | ---: | ---: | ---: |
+| Loop, Transfer return or exit through failure, restart or join toast | 44 | 7,408–8,784 | 7,600 |
+| Loop, manual sync enter or joined | 8 | 8,400–8,768 | 7,616 |
+| Render, Home cover loading through draw, progress or restore | 7 | 6,176–6,672 | 3,568 |
+
+The two Transfer toasts in the first table and the 44 return or exit paths
+give 46 separate Transfer ceilings. The inherited labels
+`d1-transfer-nonselection-noop` (8,704 B) and `d1-transfer-child-exit`
+(7,408 B) share only their exact Transfer continuations. Their original
+prefixes still pass the ordinary gate. Only routes present in the image
+appear in the report.
 
 The larger render stack accommodates
 the file-backed glyph lookup during splash recording. The section popup

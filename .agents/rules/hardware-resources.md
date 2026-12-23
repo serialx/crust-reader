@@ -104,10 +104,13 @@ See `test/stack_routes/report.py:50`, `test/stack_routes/linked.py:688`.
 
 Keep at least 2,048 bytes of physical reserve on the 16,384-byte X3 loop stack and 1,536
 bytes on the 10,240-byte render stack. The physical render limit is 8,704 bytes.
-Keep the ordinary render growth limit at 5,856 bytes. Only the named replay paths
-in [the audit](../../test/stack_routes/README.md#replay-ceilings) may exceed
-that growth limit for new replay work.
-On loop, only the named replay paths in that table may exceed 7,392 bytes for new replay work.
+Keep the ordinary replay growth limits at 7,392 bytes on loop and 5,856 bytes
+on render. Only the [named paths in the audit](../../test/stack_routes/README.md#replay-ceilings)
+may exceed them for new replay work. On loop these cover Wi-Fi poll and pre-sleep
+plugin toasts, Transfer return and exit (including the two inherited labels),
+manual sync entry and join, and the settings editor return popup. On render
+these cover section popups over splash, Text Settings and recorded Settings
+list options, catalog and KOReader settings options, and Home cover loading.
 See `test/stack_routes/README.md:52`,
 `freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp:13`,
 `src/activities/ActivityManager.cpp:89`.

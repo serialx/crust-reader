@@ -513,8 +513,9 @@ def home_services(functions, work):
 def home_icon_site(block, sites):
     # bands/sleep.rs:96 inlines without a line number in the X3 ELF.
     # The resource pointer loads word 20. Only the icon byte load can
-    # intervene between the target load and the register call.
-    pattern = (r"\blw\s+(\w+),80\(\w+\)\n"
+    # intervene between the target load and the register call. objdump can
+    # append an address that it guessed from an earlier lui.
+    pattern = (r"\blw\s+(\w+),80\(\w+\)(?:\s+# [^\n]*)?\n"
                r"(?:\w+:\s+\w+\s+lbu\s+a0,4\(\w+\)\n)?"
                r"(\w+):\s+\w+\s+jalr\s+\1$")
     pcs = [pc for _, pc in re.findall(pattern, block, re.M)]

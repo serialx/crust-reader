@@ -214,7 +214,9 @@ class JoinedReplay(unittest.TestCase):
         block = "10: 1234 lw a3,80(s8)\n14: 2345 lbu a0,4(s1)\n18: 9682 jalr a3\n"
         sites = [("18", [], [])]
         self.assertEqual(replay.home_icon_site(block, sites), ["18"])
-        for other in (block.replace("80(", "84("), block.replace("jalr a3", "jalr a2"),
+        guessed = block.replace("80(s8)", "80(s8) # bf800050 <SYSTEM+0x5f740050>")
+        self.assertEqual(replay.home_icon_site(guessed, sites), ["18"])
+        for other in (guessed.replace("80(", "84("), block.replace("80(", "84("), block.replace("jalr a3", "jalr a2"),
                       block.replace("lbu a0", "lbu a3"), block + block):
             with self.assertRaisesRegex(ConfigError, "Home icon"):
                 replay.home_icon_site(other, sites)
